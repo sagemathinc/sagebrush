@@ -181,3 +181,21 @@ show(lambda: MatrixGroup([[F(1),1,0]]), lambda: MatrixGroup([F(2)]), lambda: Mat
      lambda: MatrixGroup([[F(0),1,0,1]]), lambda: MatrixGroup([[F(1),1],[0,1]]), lambda: MatrixGroup([[]]), lambda: MatrixGroup([[GF(5)(1),1,0,1],[F(1),1,0,1]]), lambda: MatrixGroup(["1101"]),
      lambda: MatrixGroup(identity_matrix(F,2),[1,2]), lambda: MatrixGroup(identity_matrix(F9,2),identity_matrix(GF(81,"a"),2)))
 print(MatrixGroup(identity_matrix(GF(4),2),identity_matrix(GF(8),2)).base_ring(), MatrixGroup(identity_matrix(N9,2),identity_matrix(N27,2),identity_matrix(F,2)).base_ring(), Sp(2,3,True))
+
+print("larger groups")
+print([G.is_solvable() for G in (SL(2,73), SL(2,81), GL(2,3), GL(2,4), Sp(4,2), GL(8,3), Sp(6,9), GL(1,101))])
+print([G.is_perfect() for G in (SL(2,73), SL(2,81), SL(2,3), GL(2,2), GL(2,4), Sp(4,2), GL(5,2), Sp(4,3))])
+print([G.exponent() for G in (SL(2,47), SL(2,3), GL(2,9), SL(3,3), GL(3,4), GL(4,2), Sp(4,2), Sp(4,3))])
+P = [MatrixGroup(G.gens()) for G in (SL(2,4), SL(2,8), SL(2,73), GL(8,2))]
+print([G.is_simple() for G in P[:2]], [G.is_solvable() for G in P[2:]], [G.is_perfect() for G in P[2:]], P[2].exponent())
+print(SL(2,73).is_isomorphic(P[2]), identity_matrix(GF(81),2) in SL(2,GF(9)), GL(2,Zmod(3)).gen(0) in GL(2,3), GL(2,3).gen(0) in GL(2,Zmod(3)))
+def gl2(q, *v): return MatrixGroup([matrix(GF(q),2,2,x) for x in v])
+C = [gl2(127,[3,0,0,27],[1,1,0,1]), gl2(6007,[0,1,1,0],[3,0,0,4005]), gl2(73,[5,0,0,1],[1,1,0,1]), gl2(5051,[1,1,0,1]), gl2(31,[1,1,0,1],[1,0,1,1],[1,0,0,-1])]
+print([(G.order(), G.is_solvable(), G.is_perfect(), G.is_simple()) for G in C])
+print(C[2].is_isomorphic(gl2(73,[1,0,0,11],[1,0,1,1])), C[3].is_isomorphic(gl2(5051,[1,2,0,1])), C[3].is_isomorphic(CyclicPermutationGroup(5051)), GL(4,2).is_isomorphic(AlternatingGroup(8)))
+E = [SymmetricGroup(3).subgroup([SymmetricGroup(3).one()]), SymmetricGroup(3).center(), PermutationGroup([()]), PermutationGroup([]), SymmetricGroup(1), AlternatingGroup(2), CyclicPermutationGroup(1), SL(1,7), SL(2,3).subgroup([SL(2,3).one()]), GL(1,2)]
+print([[int(G.is_isomorphic(X)) for X in E if G in E[7:] or X in E[:7]] for G in E], [G.is_isomorphic(CyclicPermutationGroup(2)) for G in E])
+# (generators whose images are found only after many wrong ones)
+A = [MatrixGroup([matrix(GF(3), 3, 3, v) for v in L]) for L in ([[2,1,1,2,0,0,2,2,0],[0,2,2,1,1,1,0,2,0],[0,0,2,2,1,1,1,0,1],[1,1,0,1,0,0,0,2,1]], [[1,2,2,1,0,1,0,2,2],[0,1,1,1,0,0,1,1,2]])]
+B = [MatrixGroup([matrix(GF(11), 2, 2, v) for v in L]) for L in ([[5,0,0,2],[0,10,5,2]], [[4,9,3,0],[9,0,1,5],[0,3,7,5]])]
+print([[G.is_isomorphic(H) for G in L for H in L] for L in (A, B)])

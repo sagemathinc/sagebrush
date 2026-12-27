@@ -87,7 +87,9 @@ The files of one folder: names, bytes, modification times and permission bits. L
 
 - folders that programs make again: `node_modules`, `__pycache__`, virtual environments, `.cache`, tool caches and any
   folder marked with a `CACHEDIR.TAG`; what the person adds to the list: a name, a pattern of names (`*.iso`), or a path,
-  where a star stands for a part of one name (`runs/*/*.tmp`).
+  where a star stands for a part of one name (`runs/*/*.tmp`). `/data` is the one at the folder's top alone, and
+  `/ data/`, between slashes, a path with a space at an end. (A host put back to a version from before these two doesn't
+  know them: it saves that folder again.)
 - a home folder's own settings, where sign-ins and keys are: the names right in it that start with a dot, and `Library`
   (macOS) or `AppData` (Windows), also when the folder that's saved is one above the home folder. None of them can be
   chosen as the folder itself. Putting a copy back goes by the same rule (`host/src/drive/settings.ts`).
@@ -96,12 +98,24 @@ The files of one folder: names, bytes, modification times and permission bits. L
 - links, sockets and devices; files over 64 MB (the browser's own reading limit). Each is counted, and the first of
   them named.
 - always, whatever the list says: the host's own state folder, and the one it hands its agents' files in.
+- the files right in a folder when these, and the folders in it that have something to save, are more than its list can
+  have (64 MB of names, times and pieces: some 300,000 files, fewer with long names): counted, and the folder named, before
+  anything else. The folders in it are saved, and so is everything else.
 - what can't be read now: counted, and the version that was saved before stays. A folder or file that has another name by
   now stays under the old one until it can be read, unless something new has that name. (It's known by its inode and when
   that was made. When the host's list of what it saved is lost these aren't known: then what's gone from the folder stays
   when it may be a folder or file that can't be read, or one that grew past 64 MB since the last save, as long as that's
   there.) A file that was moved into such a folder since the last save
   isn't seen there: it leaves the current version, and stays in the ones before.
+
+Nothing that's saved leaves the copy because of a limit. When something of the last version is still in a folder that has
+too many files by now (under its name there, or moved into it; known as above), the save stops before anything is sent, and
+says which folder it is: with fewer files in it, or left out by the person, saving goes on. So does a save whose version, with
+what's kept of what can't be read, would have more files than can be saved, or more files and folders than can be put back.
+
+At most 300,000 files are saved of a folder. The page says so when they're counted, before anything is sent, with the
+folders to leave out so that the rest fits (at most five, and as few files as that takes), and a button that does. A folder that has grown past it since stops being saved,
+and says so; its menu has the same choice.
 
 The folder is read by a process of its own, at low priority, one save at a time, in steps of 32 MB (a file bigger than
 that is a step of its own; very many small files are about ten steps), so memory stays bounded and a stop loses at most one step. A save starts a minute after the
@@ -110,7 +124,9 @@ changes. Only changed files are read; when the host's list of what it saved is l
 is stored already isn't sent again. What's gone from the folder is taken out of the copy last, after what's new is in it,
 and a file isn't written over in the copy before what was in it is saved under the name it has now, so a file that was
 moved is in every version there is on the way, also when a new file took its old name. Files whose names were exchanged
-go in one step, with nothing else when they're more than a step. (A move is known by which file it is, as above, or else
+go in one step, with nothing else when they're more than a step. Where the new files don't fit beside those that are gone
+(in a folder's list, or in what can be put back), they're stored first, in versions that `HEAD` doesn't name, and one step
+puts them all in their place. (A move is known by which file it is, as above, or else
 by the file's size and time. Not covered: names exchanged among files of more than 128 MB together, a copy made without its time over a
 file that was saved, and files of one size and time that were exchanged by copying.) Sending is held to 1 MB/s unless the person chooses otherwise. On a line that
 fails, it waits longer each time, up to half an hour.
@@ -212,9 +228,9 @@ agent.
 
 | | |
 |---|---|
-| `drive.status {}` | on or off, the folder, the state, the last save, what was left out |
+| `drive.status {}` | on or off, the folder, the state, the last save, what was left out; stopped by folders with too many files: which (`full`) |
 | `drive.reach {site}` | whether the host reaches that site, and it's one that takes hosts' folders; 5 s at most |
-| `drive.look {folder, git?, skip?}` | how many files and bytes would be saved; reads no file, sends nothing |
+| `drive.look {folder, git?, skip?}` | how many files and bytes would be saved, which folders have too many files when the last save stopped for them (`full`), and which to leave out so that the rest fits (`leave`); reads no file, sends nothing |
 | `drive.on {folder, site, volume, grant, …}` | start saving this folder there |
 | `drive.set {paused?, git?, skip?, rate?}` | pause or go on; what is left out; how fast |
 | `drive.save {emptied?}` | save now; `emptied`: the folder is empty on purpose, or the rest of its copy isn't wanted back |

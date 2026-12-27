@@ -124,6 +124,29 @@ test("finite field cat:= whose first entries are converted, saved 110 times at 1
 // S cat:= [K.1] makes all the entries again, in K. Charged for the one that S grows by, the process ended after 30 or 40.
 test("finite field cat:= promoting the field, saved 100 times at 96 MiB, completes or refuses in words", () =>
   convertedCopies(100, 96, "S := [F|a : j in [1..24000]];", "S cat:= [i]; S cat:= [K.1];"));
+// The entries to convert are counted before the cat is admitted: at the change of field 12 MB were asked for, not 53,
+// and the process ended.
+test("finite field cat:= promoting the field after 84 saved copies at 160 MiB completes or refuses in words", () =>
+  convertedCopies(120, 160, "S := [F|a : j in [1..79000]];", "if i eq 85 then S cat:= [K.1]; else S cat:= [F!i]; end if;"));
+// A field that is only inferred: its saved copies count too.
+test("finite field cat:= of a sequence without a declared field, saved 200 times at 96 MiB, completes or refuses in words", () =>
+  convertedCopies(200, 96, "S := [a]; S[24000] := a;", "S cat:= [F!i];"));
+
+// The same with fewer entries: the elements to make are counted also where the slots alone need no reading of the heap.
+test("finite field cat:= promoting the field of 21109 entries after 109 saved copies at 96 MiB completes or refuses in words", () =>
+  convertedCopies(110, 96, "S := [F|a : j in [1..21000]];", "if i eq 110 then S cat:= [K.1]; else S cat:= [F!i]; end if;"));
+// A cat that replaces nothing makes the entries anew each time.
+test("finite field cat into a larger field, 6 results saved at 96 MiB, completes or refuses in words", () =>
+  convertedCopies(6, 96, "T := [F|a : j in [1..24000]];", "S := T cat [K.1];"));
+
+// An element of GF(p) takes 60 bytes, not the 512 of one of GF(p^n): 38000 of them fit beside 55 saved copies.
+test("integers put into a sequence over GF(2) by cat:= are counted at what they take", () => {
+  const { spawnSync } = require("node:child_process");
+  const src = 'F := GF(2); S := [F|1 : j in [1..30000]]; H := [* *];\nfor i in [1..55] do S cat:= [F!i]; H[i] := S; end for;\nS cat:= [1..38000];\nprint #S, #H, S[#S], "continued";\n';
+  const r = spawnSync(process.execPath, ["--max-old-space-size=112", CLI, "--magma"], { input: src, encoding: "utf8", timeout: WALL(120000) });
+  assert.equal(r.status, 0, r.error?.message ?? r.stdout + r.stderr);
+  assert.equal(r.stdout.trim(), "68055 55 0 continued");
+});
 
 test("finite field cat:= overwriting a saved copy 40 times at 128 MiB completes, and reads the live heap only a few times", () => {
   const { spawnSync } = require("node:child_process");
@@ -223,17 +246,18 @@ test("a growing cat:= leaves those 8 MiB free after an ordinary cat's reading to
   const { spawnSync } = require("node:child_process");
   // Whole programs, the credit left as each statement leaves it. The heap
   // has 3 MiB free: enough for an ordinary cat, not for one that grows S.
-  const refused = (n: number) => `A concatenation of ${n} finite field entries ${n * 48 + 8 * 1024 * 1024} 3145824\n32768 0\n`;
+  // (512 bytes more for each entry to convert)
+  const refused = (n: number, made = 0) => `A concatenation of ${n} finite field entries ${n * 48 + 8 * 1024 * 1024 + 512 * made} 3145824\n32768 0\n`;
   const cases: [string, string][] = [
     ["S cat:= [F!i];", refused(32769)],
     ["if i eq 1 then print #(S cat [F!i]); end if; S cat:= [F!i];", "32769\n" + refused(32769)],
-    ["S cat:= [i];", refused(32769)],
+    ["S cat:= [i];", refused(32769, 1)],
     ["S cat:= [F!i,F!i];", refused(32770)],
     ["S := S cat [F!i];", "32792 24\n"],
     // (from an empty sequence, one after an ordinary cat's reading, and from a range)
-    ["if i eq 1 then T := S; S := [F|]; end if; S cat:= [1..32768];", refused(32768).replace("32768 0\n", "0 0\n")],
-    ["if i eq 1 then T := S; S := [F|]; print #(T cat [F!i]); end if; S cat:= [1..32768];", "32769\n" + refused(32768).replace("32768 0\n", "0 0\n")],
-    ["if i eq 1 then S := [1..32767]; end if; S cat:= [F.1];", refused(32768).replace("32768 0\n", "32767 0\n")],
+    ["if i eq 1 then T := S; S := [F|]; end if; S cat:= [1..32768];", refused(32768, 32768).replace("32768 0\n", "0 0\n")],
+    ["if i eq 1 then T := S; S := [F|]; print #(T cat [F!i]); end if; S cat:= [1..32768];", "32769\n" + refused(32768, 32768).replace("32768 0\n", "0 0\n")],
+    ["if i eq 1 then S := [1..32767]; end if; S cat:= [F.1];", refused(32768, 32767).replace("32768 0\n", "32767 0\n")],
   ];
   const py = [
     "import sys, _capacity, _magma",

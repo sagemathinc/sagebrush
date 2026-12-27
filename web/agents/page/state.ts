@@ -32,6 +32,7 @@ export const demoStill = new Set<string>();
 export const linuxFor = (id: string): boolean => LINUX_PROTO && !demoStill.has(id);
 // (the in-browser agents: each chat's own agent, chosen per chat; nothing starts until a turn needs it)
 type LinuxAgents = {
+  regrant(): void;
   agentOf(chat: string): { name: string; short: string } | null;
   turn(prompt: string, emit: (d: import("../../workspace/agent-chat/events").Draft) => void, chat: string): import("../../workspace/agent-chat/session").LocalTurn;
   choose(chat: string, opts?: { history?: boolean; carry?: (on: boolean) => void }): Promise<string | null>;
@@ -62,6 +63,8 @@ export let pageAgent: PageAgent | null = null;
 export type HostAgents = {
   /** a chat on a host, by its id */
   thread(id: string): import("../../workspace/agent-chat/events").Thread | null;
+  /** what the person changed of how a chat on a host is shown here (its Turns view) is kept in this browser */
+  keep(id: string): void;
   /** whether a chat is on a host (asks nothing of it) */
   has(id: string): boolean;
   /** the names of the hosts that can't be reached and haven't said what chats they have since the page opened */

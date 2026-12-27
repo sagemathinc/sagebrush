@@ -84,6 +84,8 @@ await hostPage("still", { ms: 5 }, async (K) => {
   // ---- a notebook
   const cell = (i) => `document.querySelectorAll("#artifacts .nb-root .cell")[${i}]`, idle = `!document.querySelector("#artifacts .cell.running, #artifacts .cell.queued")`;
   await click(row("run.ipynb")); await until(`!!document.querySelector("#artifacts .hnb-line")`);
+  // (the chat makes room for the pane: that is the press itself, and over once the chat is as wide in two frames)
+  await until(`new Promise((r) => { const w = () => document.querySelector("#send").getBoundingClientRect().right; requestAnimationFrame(() => { const a = w(); requestAnimationFrame(() => r(!!document.querySelector("#artifacts")?.offsetWidth && w() === a && a <= document.querySelector("#artifacts").getBoundingClientRect().left)); }); })`);
   await still("ST-nb-open", "a notebook opens: its cells are as high, and its bar as it is, from the first", async () => { await until(`!!${cell(3)}?.querySelector(".runb")`); await sleep(1200); }, [LOG, /^span\.hnb-saved/, /^(main|div\.composer|div#editor|div#log|div\.top)/]);
   await click(`${cell(0)}.querySelector(".runb")`); await until(`/^1/.test(${cell(0)}.querySelector(".out").innerText) && ${idle}`, 60000); await sleep(500);
   const run = async (id, msg, f) => { const m = await moved(f, [[/^(?!input|.*(hnb-|"Run all|"Stop|stale"$|"Auto))/], /^span\.hnb-(saved|link)/]); ok(id, !m.length, msg, m.slice(0, 8)); };

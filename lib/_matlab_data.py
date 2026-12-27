@@ -323,68 +323,26 @@ def gradient_(nargout, F, *h):
     return outs if nargout > 1 else outs[0]
 
 
-def _extrapolate(xe, xa, ga, xb, gb):
-    """the line through (xa, ga) and (xb, gb), at xe"""
-    r = ga + _m._div((xe - xa) * (gb - ga), xb - xa)
-    if not np.all(np.isfinite(r)):
-        r = np.where(np.isfinite(r), r, (ga / 4 + _m._div((xe - xa) * (gb / 4 - ga / 4), xb - xa)) * 4)
-    if max(abs(t) for x in (xe, xa, xb) for t in (x.real, x.imag)) > 2.0 ** 940:
-        # (a step may have passed the largest double)
-        t = 2.0 ** -60
-        r = np.where(np.isfinite(r), r, ga + _m._div((xe * t - xa * t) * (gb - ga), xb * t - xa * t))
-    return r
-
-
-def _del2_1(F, x, s):
-    """del2's term along axis 0, at coordinates x / s: half the second derivative, by centered
-    differences at the interior points; at the two ends, as MATLAB documents,
-    the interior's second differences extrapolated linearly (from the two
-    nearest; with one interior point, its value; with none, 0, as Octave's)"""
-    n = F.shape[0]
-    G = np.zeros(F.shape, dtype=np.result_type(F.dtype, x.dtype))
-    if n < 3:
-        return G
-    shp = (-1,) + (1,) * (F.ndim - 1)
-    h = np.diff(x).reshape(shp)
-    # (the three-point second derivative, halved: ((F+ - F)/h+ - (F - F-)/h-) / (h- + h+))
-    F = F if s == 1.0 else F * s * s
-    low, mid, high, y = slice(0, n - 2), slice(1, n - 1), slice(2, n), x.reshape(shp)
-
-    def half(y, h, F=F):
-        a, b = h[:-1], h[1:]
-        w, d = a + b, y[high] - y[low]
-        # (steps that go back, much longer than their sum: it is taken from the coordinates, or its digits cancel)
-        back = np.maximum(np.abs(a), np.abs(b)) > 4 * np.abs(d)
-        return _m._div(_m._div(F[high] - F[mid], b) - _m._div(F[mid] - F[low], a), np.where(back, d, w) if np.any(back) else w)
-
-    G[1:-1] = half(y, h)
-    off = _off(y, (h[:-1], low, mid), (h[1:], mid, high), (h[:-1] + h[1:], low, high)) \
-        | _off(F, (F[mid] - F[low], low, mid), (F[high] - F[mid], mid, high))
-    whole = np.isfinite(F) & np.isfinite(y)
-    off |= ~np.isfinite(G[1:-1]) & whole[low] & whole[mid] & whole[high]
-    if np.any(off):
-        # (large values over 2^6, so that their second differences stay in range too)
-        c = 2.0 ** -6 if float(np.max(np.abs(np.where(whole, F, 0)))) > 2.0 ** 900 else 1.0
-        G[1:-1] = np.where(off, half(y / 4, np.diff(y / 4, axis=0), F * c) * (0.0625 / c), G[1:-1])
-    if n == 3:
-        G[0] = G[-1] = G[1]
-    else:
-        G[0] = _extrapolate(x[0], x[1], G[1], x[2], G[2])
-        G[-1] = _extrapolate(x[-1], x[-2], G[-2], x[-3], G[-3])
-    return G
+def _matrices(f, *args, **kw):
+    """f(...) of lib/_matlab_matrices.py, its refusal as an error"""
+    from _matlab_matrices import MatrixFunctionError
+    try:
+        return f(*args, **kw)
+    except MatrixFunctionError as e:
+        raise _err(str(e))
 
 
 @_bs("del2")
 def del2_(U, *h):
-    """the discrete Laplacian over 2N (N the number of dimensions, at least 2):
-    so (u_xx + u_yy)/4 for a matrix, u_xx/4 for a vector"""
-    M = _md(U)
-    axes = _grad_axes(M)
-    coords = _spacing(h, axes, M.shape)
-    L = np.zeros(M.shape, dtype=M.dtype)
-    for ax, x in zip(axes, coords):
-        L = L + np.moveaxis(_del2_1(np.moveaxis(M, ax, 0), *x), 0, ax)
-    return _out(L / max(M.ndim, 2), _cls(U))
+    """del2(U), del2(U, h), del2(U, hx, hy, ..., hN) as its page describes it (lib/_matlab_matrices.py)"""
+    import _matlab_matrices
+    steps = []
+    for v in h:
+        if _istext(v) or not _m._isnumlike(v):
+            raise _err("Spacing values must be numeric.")
+        v = _vec(v)
+        steps.append(v.real if np.iscomplexobj(v) and not np.any(v.imag) else v)
+    return _m._unmat(_matrices(_matlab_matrices.del2, np.transpose(_m._arr(U)), *steps))
 
 
 # ------------------------------------------------------------------ detrend
@@ -581,41 +539,28 @@ def cov_(x, *args):
 
 @_bi("corrcoef")
 def corrcoef_(nargout, x, *args):
-    if nargout > 1:
-        raise _err("corrcoef: the p-values and confidence bounds are not supported in Sagebrush.")
+    """[R, P, RL, RU] = corrcoef(A), corrcoef(A, B), with the options Alpha and Rows, as its page describes it
+    (lib/_matlab_matrices.py)"""
+    import _matlab_matrices
+    if nargout > 4:
+        raise _err("Too many output arguments.")
     args = list(args)
-    if len(args) >= 2 and _istext(args[-2]) and _text(args[-2]).lower() == "rows":
-        if _text(args[-1]).lower() != "all":
-            raise _err("corrcoef: 'Rows', '%s' is not supported in Sagebrush." % _text(args[-1]))
-        args = args[:-2]
-    if any(_istext(a) for a in args):
-        raise _err("corrcoef: the option '%s' is not supported in Sagebrush." % _text([a for a in args if _istext(a)][0]))
-    if len(args) > 1:
-        raise _err("Too many input arguments.")
-    y = args[0] if args else None
-    # (one observation, as MATLAB documents it: corrcoef(A) of a scalar is
-    # NaN; of two scalars, 1, or NaN when they are equal)
-    if _m._numel(x) == 1 and (y is None or _m._numel(y) == 1):
-        if y is None:
-            return _math.nan
-        a, b = _vec(x)[0], _vec(y)[0]
-        return 1.0 if a != b and a == a and b == b else _math.nan
-    X = _variables(x, y)
-    # (a coefficient doesn't change with a variable's unit: the squares of very large or very small deviations would
-    # leave the range)
-    C = _products(_centred(X, 0)[1], max(X.shape[0] - 1, 1)) if X.shape[0] else _cov(X, 0)
-    # (as MATLAB documents: R(i, j) = C(i, j) / (sigma_i sigma_j), the
-    # coefficients between -1 and 1, and the diagonal 1 by convention, also
-    # for a constant variable; NaN for a variable with NaN, as Octave's)
-    s = np.sqrt(np.real(np.diag(C)))
-    with np.errstate(invalid="ignore", divide="ignore"):
-        R = C / (s.reshape((-1, 1)) * s.reshape((1, -1)))
-    m = np.abs(R)
-    R = np.where(m > 1, R / np.where(m > 1, m, 1.0), R)
-    ok = ~np.isnan(s)
-    for i in range(R.shape[0]):
-        R[i, i] = 1.0 if ok[i] else _math.nan
-    return _m._finish(_m._contig(R.T), _cls(x, *([y] if y is not None else [])))
+    y = args.pop(0) if args and not _istext(args[0]) else None
+    if len(args) % 2:
+        raise _err("corrcoef: name-value arguments must come in pairs.")
+    opts = {}
+    for k in range(0, len(args), 2):
+        name = _text(args[k]).lower() if _istext(args[k]) else ""
+        if name not in ("alpha", "rows"):
+            raise _err("corrcoef: the options are 'Alpha' and 'Rows'.")
+        v = args[k + 1]
+        opts[name] = (_text(v).lower() if _istext(v) else "") if name == "rows" else _m._arr(v) if _m._isnumlike(v) else "?"
+    for v in [x] + ([] if y is None else [y]):
+        if not _m._isnumlike(v) or type(v) is _m.Char:
+            raise _err("corrcoef: the data must be numeric.")
+    r = _matrices(_matlab_matrices.corrcoef, np.transpose(_m._arr(x)), None if y is None else np.transpose(_m._arr(y)),
+                  nargout=max(nargout, 1), **opts)
+    return _m._unmat(r) if nargout <= 1 else [_m._unmat(v) for v in r]
 
 
 # ------------------------------------------------------------------ rmmissing, fillmissing
@@ -631,6 +576,12 @@ _MOV_CELL = 40
 # (a moving statistic's arrays for each element: the data's copies, the counts, the accumulators and one offset's
 # shifted values and masks)
 _MOV_ELEMENT = 160
+# (offsets times elements, and 300 for each offset's own cost, from which a moving sum, mean or variance asks the kernel of
+# engine/algo-windows-roll-moments: there the loop takes as long as the kernel's first call.  Whether it is loaded already
+# doesn't count, so that a call gives the same digits each time)
+_MOV_KERNEL = 300_000
+# (elements from which fillmissing asks the kernel of engine/algo-frames-fill: below, the loop here takes less than fetching it)
+_FILL_KERNEL = 10_000
 
 
 def _missing_admit(A, what, axis, *others, fill=True, slices=False, extra=0):
@@ -1032,7 +983,7 @@ def fillmissing_(nargout, A, *args):
         # (a window reaching past the data's ends is cut there anyway, so it is never longer than the data: the same
         # result, with a moving median's work, each element's window sorted, bounded by the data's length)
         wins = (min(kb, max(Lw - 1, 0)), min(kf, max(Lw - 1, 0)))
-        if method == "movmedian":
+        if method == "movmedian" and _mov_kernel("median", Lw, Lw, *wins) is None:
             extra = (wins[0] + wins[1] + 1) * Lw * _MOV_CELL
     _missing_admit(A, "fillmissing", dim, *(o for o in (param, sp, loc) if o is not None and not _istext(o)), extra=extra)
     miss = _missing_locations(A, loc)
@@ -1083,11 +1034,15 @@ def fillmissing_(nargout, A, *args):
         if cls not in ("double", "single"):
             raise _err("fillmissing: a complex fill value for data of class %s is not supported in Sagebrush." % cls)
         F = F.astype(np.complex128)
-    out = F.copy()
-    tf = np.zeros(F.shape, dtype=bool)
-    for c in range(R):
-        if not Fm[:, c].any():
-            continue
+    out, tf, left = F.copy(), np.zeros(F.shape, dtype=bool), Fm.any(axis=0)
+    if F.size >= _FILL_KERNEL and method in ("previous", "next", "nearest", "linear") and left.any():
+        # (a compiled kernel fills the columns it can; without it, below)
+        try:
+            from _packs.frames_fill import fillmissing
+            out, tf, left = fillmissing(F, Fm, None if sp is None else t, method, endv, maxgap) or (out, tf, left)
+        except (ImportError, MemoryError, RuntimeError):
+            pass
+    for c in np.flatnonzero(left).tolist():
         p = consts[c] if method == "constant" else (wins if method in ("movmean", "movmedian") else None)
         out[:, c], tf[:, c] = _fill_vector(F[:, c], Fm[:, c], t, method, p, endv, maxgap)
     res = _from_front(out, how)
@@ -1148,8 +1103,9 @@ def _quantile_impl(x, p, rest, scale, fname):
     out = np.zeros((P.size, F.shape[1]))
     for c in range(F.shape[1]):
         col = F[:, c]
-        S = np.sort(col[~np.isnan(col)])  # (NaN: missing)
-        out[:, c] = _quantiles(S, P)
+        S = col[~np.isnan(col)]  # (NaN: missing)
+        large = np._large_rows(S, "between", P, -0.5, 0)
+        out[:, c] = _quantiles(np.sort(S) if large is None else large, P)
     d = _m._dims(x)
     if dim is None and len(d) == 2 and min(d) <= 1 and P.size > 1:
         # (a vector A, no dim: Q has p's orientation, as the page says, a vector "with the
@@ -1241,6 +1197,25 @@ def _mov_args(args, fname, takes_w):
     return w, axis, omit, ends
 
 
+# (a moving minimum, maximum or median is the packs' kernel's from this many window elements on: below, the arrays here take
+# less than loading it)
+_MOV_ORDER = 200_000
+
+
+def _mov_kernel(stat, n, L, kb, kf):
+    """the packs' moving minimum, maximum and median, for n elements in vectors of length L, or None where the window is
+    small or there is no kernel (no connection): then _moving computes it here, in time and, for a median, memory that
+    grow with the window"""
+    if stat not in ("max", "min", "median") or n * (min(kb, L) + min(kf, L) + 1) < _MOV_ORDER:
+        return None
+    try:
+        from _packs import windows_roll_order
+        windows_roll_order.ready()
+        return windows_roll_order.moving
+    except (ImportError, RuntimeError):
+        return None
+
+
 def _moving(A, kb, kf, stat, w, omit, ends):
     """stat over each window [i-kb, i+kf] down axis 0 of A (L-by-R)"""
     L, R = A.shape
@@ -1255,6 +1230,18 @@ def _moving(A, kb, kf, stat, w, omit, ends):
     if stat == "prod" and isinstance(ends, complex) and not np.iscomplexobj(A):
         return _moving_prod(A, kb, kf, omit, ends)
     real = not np.iscomplexobj(A)
+    if (stat in ("sum", "mean", "var", "std") and real and not isinstance(ends, complex)
+            and min(kb + kf + 1, 2 * L) * (R and A.size + 300) >= _MOV_KERNEL):
+        try:
+            from _packs.windows_roll_moments import moving
+            res = moving(A, kb, kf, stat, w, omit, ends)
+            if res is not None:
+                return res
+        except (ImportError, MemoryError, RuntimeError):
+            pass  # (no connection, or no room for it: the loop over the window's offsets below)
+    kernel = _mov_kernel(stat, A.size, L, kb, kf) if real else None
+    if kernel is not None:
+        return kernel(A, kb, kf, stat, omit, ends, _m._median_middle)
     fill = ends == "fill" or not isinstance(ends, str)
     if fill:
         # (Endpoints "fill" or a value: the nonexisting elements are NaN (-Inf for movmax, Inf for
@@ -1480,16 +1467,23 @@ def _mov_fill_copies(n, nb):
 
 def _mov_admit(x, fname, dims, axis, kb, kf, ends, median):
     """the moving statistic's work admitted before any copy of x: each element's arrays, and for a median each element's
-    window, cut at the data's length, sorted (with a fill, the copies of the fill value sorted with it)"""
+    window, cut at the data's length, sorted (with a fill, the copies of the fill value sorted with it) where it isn't the
+    packs' kernel that finds it"""
     n = _m._numel(x)
     L = dims[axis] if axis < len(dims) else 1
     need = n * _MOV_ELEMENT
     if median and not (ends == "discard" and kb + kf > L - 1):
         cb, cf = min(kb, max(L - 1, 0)), min(kf, max(L - 1, 0))
         rows = cb + cf + 1
-        if not isinstance(ends, str) and not _math.isnan(ends):
-            rows += _mov_fill_copies(rows, kb - cb + kf - cf)
-        need += rows * n * _MOV_CELL
+        filled = not isinstance(ends, str) and not _math.isnan(ends)
+        if _mov_kernel("median", n, L, kb, kf) is not None:
+            # (the kernel says what it needs itself; here only the data with the fill value around it, at most 5 L long,
+            # and the two middle values over all of that)
+            need += n * _MOV_ELEMENT if filled else 0
+        else:
+            if filled:
+                rows += _mov_fill_copies(rows, kb - cb + kf - cf)
+            need += rows * n * _MOV_CELL
     _m._admit_bytes(need, "%s of %d elements" % (fname, n))
 
 

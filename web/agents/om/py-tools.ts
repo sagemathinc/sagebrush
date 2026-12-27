@@ -12,13 +12,18 @@
 //     saved back through the file tools (file-tools.ts save: the same rules as write, so who it's by is the page's
 //     author for the chat's model, a file is never written over unless it is the version the run was given, nothing is
 //     written outside this browser, and a notebook or a board isn't saved from bytes). Nothing else the run wrote is kept.
+//   - Where My files is on, the person's files are at /cloud there too, read as Python opens them and saved after the run
+//     (py-cloud.ts), within what the person lets this chat do.
 //   - search finds Sagebrush's functions by what they do (search.ts).
 // notebook_check's code cells run here too (runCells): on a fresh interpreter of their own, in the notebook's language,
 // in a scratch folder, its files never saved.
 import { WorkerKernel } from "../../notebook/worker-kernel.js";
+import { RELAY_STATUS, writeAnswer } from "../../file-relay";
 import type { ToolOut, ToolSpec } from "./harness";
 import type { CellRun } from "./file-tools";
 import { searchFunctions } from "./search";
+import { CLOUD_ROOT, MY_FILES_AT } from "../../workspace/cloud-at";
+import type { PyCloud } from "./py-cloud";
 
 const S = { type: "string" };
 /** run_python's limit (ms), and how much of its output the model reads. */
@@ -29,19 +34,31 @@ export const START_MS = 60_000;
 const SAVE_STOP_MS = 3000;
 /** notebook_check's limits: each cell, and all of them. */
 export const CELL_MS = 20_000, CHECK_MS = 60_000;
+/** The most of a cell's error that's said (characters). */
+const ERROR_MAX = 600;
 /** The most of the working folder given to Python: files, all their bytes (each one's at most what's saved from a run,
  *  PAGE_READ_MAX), and how deep its folders go. */
 export const FOLDER_FILES = 200, FOLDER_MAX = 24 << 20, FOLDER_DEPTH = 16;
 
+const NO_ADDRESSES = "Addresses (browser:/…) don't work inside Python: use names relative to the working folder.";
 export const PY_TOOLS: ToolSpec[] = [
-  { name: "run_python", changes: true, args: { code: S }, required: ["code"], doc: `Run Python in this browser (** for powers) with Sage's functions built in (prime_pi, factor, EllipticCurve, ...), numpy and a subset of matplotlib; no installs. print() what you need. It runs in your working folder (the identity line says its address): open("data.csv"), savefig("plot.png"); what it saves there is kept (the result says [saved: …]) and the person can open it. Addresses (browser:/…) don't work inside Python: use names relative to the working folder. ${RUN_MS / 1000} s limit.` },
+  { name: "run_python", changes: true, args: { code: S }, required: ["code"], doc: `Run Python in this browser (** for powers) with Sage's functions built in (prime_pi, factor, EllipticCurve, ...), numpy and a subset of matplotlib; no installs. print() what you need. It runs in your working folder (the identity line says its address): open("data.csv"), plt.savefig("plot.png"); what it saves there is kept (the result says [saved: …]) and the person can open it. ${NO_ADDRESSES} ${RUN_MS / 1000} s limit.` },
   { name: "search", args: { query: S }, required: ["query"], doc: `Find Sagebrush's functions by what they do ("count primes", "plot a curve"): each one's call, what it does and an example. Use it before guessing a function's name.` },
 ];
 /** The same tools in a few words each (a model with a small context): the same names and arguments. */
 export const PY_TOOLS_LEAN: ToolSpec[] = [
-  { ...PY_TOOLS[0], doc: `run Python with Sage's functions, numpy and matplotlib in your working folder; print() what you need; savefig("x.png") keeps a file; ${RUN_MS / 1000} s` },
+  { ...PY_TOOLS[0], doc: `run Python with Sage's functions, numpy and matplotlib in your working folder; print() what you need; plt.savefig("x.png") keeps a file; ${RUN_MS / 1000} s` },
   { ...PY_TOOLS[1], doc: "find Sagebrush's functions by what they do" },
 ];
+
+/** The tools as told where Python has the person's files at /cloud. */
+export const withCloud = (specs: ToolSpec[]): ToolSpec[] => specs.map((t) => (t.name !== "run_python" ? t : {
+  ...t, doc: t.doc.includes(NO_ADDRESSES)
+    ? t.doc.replace(NO_ADDRESSES, `The person's files are there too, below ${MY_FILES_AT}/ (browser:/data/x.csv is open("${MY_FILES_AT}/data/x.csv")): open, os.listdir and glob work; what it writes there is saved when the run ends; it can't delete or rename what was there. Your own files: names relative to the working folder.`)
+    : `${t.doc}; the person's browser:/x.csv is open("${MY_FILES_AT}/x.csv")`,
+}));
+/** Whether Python can ask this page for files while it runs (memory shared with its worker). */
+export const canAsk = () => typeof SharedArrayBuffer === "function" && (globalThis as { crossOriginIsolated?: boolean }).crossOriginIsolated !== false;
 
 /** The chat's working folder, as a run of Python sees it: its files given to the interpreter, what it made saved back. */
 export type PyFolder = {
@@ -53,15 +70,18 @@ export type PyFolder = {
   files(): Promise<{ path: string; bytes: Uint8Array | null; sha256: string }[]>;
   /** keep what the run made or changed (base: the sha256 of the version it was given; null: a new file) */
   save(path: string, bytes: Uint8Array, base: string | null, signal?: AbortSignal): Promise<{ shown: string; ok: boolean; why?: string }>;
+  /** the person's files for one run, at /cloud there; null (or none): not here */
+  cloud?(): PyCloud | null;
 };
 
-type Sink = { out: string; images: number; wrote: Map<string, Uint8Array | null> | null };
+type Sink = { out: string; images: number; failed: { text: string; name: string; message: string } | null; wrote: Map<string, Uint8Array | null> | null };
 const defaultWorker = () => new Worker(new URL("../sagebrush-worker.js", import.meta.url), { type: "module", name: "sagebrush-agents-python" });
 let makeWorker: () => Worker = defaultWorker;
 /** A test's stand-in for the engine's worker (the same messages web/worker.ts speaks); none: the site's. */
 export function setPythonWorker(f: (() => Worker) | null) { makeWorker = f ?? defaultWorker; engine?.close(); engine = null; }
 
-type Ran = { text: string; error: boolean; images: number; stopped: boolean };
+/** (`failed`: the exception that ended it, its text as printed, its name and its message) */
+type Ran = { text: string; error: boolean; failed?: Sink["failed"]; images: number; stopped: boolean };
 const NOT_RUN = "(not run: stopped)";
 /** One interpreter in a worker: its files as this page gave them (by path: the sha256 given, or "py" for what a run
  *  wrote), its working folder, and its language (`load`) loaded once a generation, which its runs are in unless `mode`
@@ -73,14 +93,24 @@ class Interp {
   dir = "";
   primed = -1;
   sink: Sink | null = null;
+  /** the run's /cloud, and whether this interpreter asks for it (once it does, it does to its end) */
+  cloud: PyCloud | null = null;
+  asks = false;
   kernel() {
     if (this.k) return this.k;
     this.k = new (WorkerKernel as any)({
       createWorker: () => makeWorker(),
       // (every new interpreter, a restart's too: nothing of the page's files is there yet)
-      onStart: () => { this.held.clear(); this.dir = ""; },
+      onStart: () => { this.held.clear(); this.dir = ""; this.asks = false; },
       // (what Python wrote or deleted, while a run is in progress: kept for its end)
       onMessage: (m: any) => {
+        if (m?.liveRootsOn !== undefined || m?.fileTaken !== undefined) return true;
+        // (a file below /cloud: answered whatever comes, as Python waits for it)
+        if (m?.fileReq !== undefined) {
+          if (this.cloud) void this.cloud.answer(m);
+          else writeAnswer(m.buffer, RELAY_STATUS.ERROR, new TextEncoder().encode(JSON.stringify({ code: "EACCES", message: "the person's files aren't open to Python now" })));
+          return true;
+        }
         if (m?.fsChanged === undefined) return false;
         const p = String(m.fsChanged);
         this.held.set(p, "py");
@@ -99,6 +129,7 @@ class Interp {
     for (const f of files) if (this.held.get(f.path) !== f.sha256) { w.postMessage({ fsPut: f.path, data: f.bytes }); this.held.set(f.path, f.sha256); }
     for (const p of [...this.held.keys()]) if (!want.has(p)) { w.postMessage({ fsPut: p, data: null }); this.held.delete(p); }
     if (this.dir !== dir) { w.postMessage({ startDir: dir }); this.dir = dir; }
+    if (this.cloud && !this.asks) { w.postMessage({ liveRoots: [CLOUD_ROOT], livePlaces: { browser: MY_FILES_AT } }); this.asks = true; }
   }
   /** The interpreter started and its language loaded (one quiet run in it), once for each new one, in at most `ms`:
    *  null, or why not. Stopped, out of time or failed, it's let go (closed), so nothing asked of it ever runs. */
@@ -127,26 +158,27 @@ class Interp {
     const why = this.primed !== k.generation ? await this.begin(k, startMs, signal) : null;
     if (why !== null || signal?.aborted) return { text: why ?? NOT_RUN, error: true, images: 0, stopped: true };
     return new Promise((resolve) => {
-      const sink: Sink = { out: "", images: 0, wrote };
+      const sink: Sink = { out: "", images: 0, failed: null, wrote };
       this.sink = sink;
-      let settled = false, stopped = false;
-      const finish = (error: boolean) => { if (settled) return; settled = true; this.sink = null; clearTimeout(timer); signal?.removeEventListener("abort", onAbort); resolve({ text: sink.out, error, images: sink.images, stopped }); };
-      const timer = setTimeout(() => { stopped = true; sink.out += `\n[stopped: the ${ms / 1000} s limit]`; k.interrupt(); }, ms);
+      let settled = false, stopped = false, limit = "";
+      const finish = (error: boolean) => { if (settled) return; settled = true; this.sink = null; clearTimeout(timer); signal?.removeEventListener("abort", onAbort); resolve({ text: sink.out, error, failed: sink.failed, images: sink.images, stopped }); };
+      const timer = setTimeout(() => { stopped = true; sink.out += (limit = `\n[stopped: the ${ms / 1000} s limit]`); k.interrupt(); }, ms);
       const onAbort = () => { stopped = true; k.interrupt(); };
       signal?.addEventListener("abort", onAbort);
       k.execute(code, { mode: this.mode }, {
         start() {},
-        out(t: string) { sink.out += t; },
+        out(t: string, _err?: boolean, is?: { exception?: { ename?: unknown; evalue?: unknown } }) { sink.out += t; if (is?.exception) sink.failed = { text: t, name: String(is.exception.ename ?? ""), message: String(is.exception.evalue ?? "") }; },
         display(bundle: Record<string, unknown>) {
-          if (typeof bundle?.["image/png"] === "string" || typeof bundle?.["image/svg+xml"] === "string") { sink.images++; sink.out += `[figure ${sink.images}: not kept; savefig("name.png") saves it in your working folder]\n`; return; }
+          if (typeof bundle?.["image/png"] === "string" || typeof bundle?.["image/svg+xml"] === "string") { sink.images++; sink.out += `[figure ${sink.images}: not kept. To keep one, run it again: plt.savefig("name.png") before plt.show(), or for a plot of Sage's G = plot(...), then G.save("name.png")]\n`; return; }
           const p = bundle?.["text/plain"];
           sink.out += typeof p === "string" ? p + "\n" : "[a display: " + Object.keys(bundle ?? {}).join(", ") + "]\n";
         },
         interact() { sink.out += "[an interact: not shown here]\n"; },
-        clear() {},
+        // (clear_output(): what was shown so far is gone, as in a notebook; what we said of the limit stays)
+        clear() { sink.out = limit; sink.images = 0; },
         input(_p: string, reply: (s: string | null) => void) { sink.out += "[input() isn't available here]\n"; reply(null); },
         done(_ms: number, o: { error?: boolean } = {}) { finish(!!o.error); },
-        stopped(m: string) { sink.out += m; finish(true); },
+        stopped(m: string) { stopped = true; sink.out += m; finish(true); },
         skipped() { sink.out += "(not run)"; finish(true); },
       });
     });
@@ -171,14 +203,24 @@ const serial = <T>(f: () => Promise<T>, signal: AbortSignal | undefined, stopped
   });
 };
 
-const clip = (t: string) => (t.length > OUT_MAX ? t.slice(0, OUT_MAX) + `\n[... cut: ${t.length - OUT_MAX} more characters]` : t).trim();
+/** What the model reads of a run's output: as printed, its spaces too, without the last line's end. */
+const clip = (t: string) => (t.length > OUT_MAX ? t.slice(0, OUT_MAX) + `\n[... cut: ${t.length - OUT_MAX} more characters]` : t.replace(/\n$/, ""));
+/** What ended a cell, in a few words: from its exception's own line on (its name, a message of several lines, its notes);
+ *  else (another kind of error) the last line it printed. */
+function endOf(r: Ran): string {
+  const f = r.failed;
+  // (the line that begins with its name, and the message's start; a class of a module's says that before it)
+  const its = f?.name ? [...f.text.matchAll(/^([\w.]*\.)?(\w+)(?=:|$)/gm)].filter((m) => m[2] === f.name && (!f.message || f.text.startsWith(`: ${f.message.trimEnd()}`, m.index + m[0].length))) : [];
+  const t = its.length ? f!.text.slice(its.at(-1)!.index).trim() : r.text.trim().split("\n").filter(Boolean).at(-1) ?? "";
+  return (t.length > ERROR_MAX ? `${t.slice(0, ERROR_MAX)}…` : t) || "failed";
+}
 /** An error's next step, for a model: the function search, and plain paths rather than addresses in Python. */
-export function hintFor(text: string, folder: string): string {
+export function hintFor(text: string, folder: string, cloud = false): string {
   let t = text.replace(/\s*\(to find what is: sagebrush --search (\S+)[^)]*\)/g, (_m, w) => `. Try search("${w}")`);
   const attr = /'([A-Za-z_][\w.]*)' object has no attribute '([^']+)'/.exec(t);
   const name = attr ? `${attr[1]} ${attr[2]}` : /NameError: name '([^']+)' is not defined/.exec(t)?.[1] ?? /No module named '([^'.]+)/.exec(t)?.[1];
   if (name && !/Try search\(/.test(t)) t += `\nTry search("${name}") to find what Sagebrush has for it.`;
-  if (/(FileNotFoundError|No such file)[^\n]*'[a-z0-9-]{2,}:/.test(t)) t += `\nIn Python, use plain relative paths such as "plot.png" or "data/x.csv": the working folder is ${folder}. Addresses (browser:/…) don't work inside Python.`;
+  if (/(FileNotFoundError|No such file)[^\n]*'[a-z0-9-]{2,}:/.test(t)) t += `\nIn Python, use plain relative paths such as "plot.png" or "data/x.csv": the working folder is ${folder}. ${cloud ? `The person's files are below ${MY_FILES_AT}/ (browser:/x.csv is "${MY_FILES_AT}/x.csv"); no other address works inside Python.` : "Addresses (browser:/…) don't work inside Python."}`;
   return t;
 }
 
@@ -202,10 +244,11 @@ export function runPython(folder: PyFolder, code: string, signal?: AbortSignal, 
     const files = all.filter((f): f is typeof f & { bytes: Uint8Array } => !!f.bytes), pre = folder.path.replace(/\/$/, "") + "/";
     const left = all.filter((f) => !f.bytes).map((f) => (f.path.startsWith(pre) ? f.path.slice(pre.length) : f.path));
     const base = new Map<string, string>(files.map((f) => [f.path, f.sha256]));
-    const py = engineFor(folder.path);
+    const py = engineFor(folder.path), cloud = canAsk() ? folder.cloud?.() ?? null : null;
+    py.cloud = cloud;
     py.sync(folder.path, files);
     const wrote = new Map<string, Uint8Array | null>();
-    const r = await py.exec(code, ms, signal, wrote, startMs);
+    const r = await py.exec(code, ms, signal, wrote, startMs).finally(() => { py.cloud = null; });
     // (what it made or changed in its working folder, saved there; a delete, or a file elsewhere, isn't kept)
     const saved: string[] = [], failed: string[] = [], elsewhere: string[] = [];
     for (const [p, bytes] of wrote) {
@@ -214,7 +257,11 @@ export function runPython(folder: PyFolder, code: string, signal?: AbortSignal, 
       const s = await soonOnceStopped(folder.save(p, bytes, base.get(p) ?? null, signal), signal, { shown: p, ok: false, why: "stopped before it answered: it may still be saved" });
       if (s.ok) saved.push(s.shown); else failed.push(`${s.shown} (${s.why ?? "not saved"})`);
     }
-    const text = [r.error ? hintFor(clip(r.text), folder.address) : clip(r.text),
+    if (cloud) {
+      const c = await cloud.save(signal, (p, else_) => soonOnceStopped(p, signal, else_), !!r.stopped);
+      saved.push(...c.saved); failed.push(...c.failed);
+    }
+    const text = [r.error ? hintFor(clip(r.text), folder.address, !!cloud) : clip(r.text),
       saved.length ? `[saved: ${saved.join(", ")}]` : "",
       failed.length ? `[not saved: ${failed.join("; ")}]` : "",
       elsewhere.length ? `[not kept, outside your working folder: ${elsewhere.slice(0, 5).join(", ")}]` : "",
@@ -238,7 +285,7 @@ export function runCells(cells: string[], signal?: AbortSignal, mode = "python")
         if (signal?.aborted || left <= 0) { out.push({ ok: false, error: signal?.aborted ? "not run: stopped" : `not run: the check's ${CHECK_MS / 1000} s limit` }); continue; }
         if (!code.trim()) { out.push({ ok: true }); continue; }
         const r = await py.exec(code, Math.min(CELL_MS, left), signal, null, Math.min(START_MS, left));
-        out.push(r.error ? { ok: false, error: r.text.trim().split("\n").filter(Boolean).at(-1)?.slice(0, 300) ?? "failed" } : { ok: true });
+        out.push(r.error ? { ok: false, error: endOf(r) } : { ok: true });
       }
       return out;
     } finally { py.close(); }

@@ -237,6 +237,11 @@
   "class": "none",
   "owner": "Sage polynomials"
  },
+ "lib/_sage_poly.py :: _common_value :: except NotImplementedError: #0": {
+  "class": "none",
+  "owner": "univariate polynomials",
+  "reason": "no field where the coefficients and the value meet is known here: the call's own Horner's rule decides; refuses nothing"
+ },
  "lib/_sage_poly.py :: _degree_index :: raise TypeError(\"unsupported operand parent(s) for *: '<class 'list'>' and 'Rational Field'\") #0": {
   "class": "none",
   "owner": "Sage polynomials"
@@ -274,6 +279,10 @@
   "reason": "the bytes a constant operand's resultant, c^e, holds in the engine (zpoly.rs const_pow), a derived size that _admit_resultant admits; refuses nothing"
  },
  "lib/_sage_poly.py :: _univariate_subs :: raise TypeError(\"unsupported mix of keyword and positional arguments\") #0": {
+  "class": "none",
+  "owner": "Sage polynomials"
+ },
+ "lib/_sage_poly.py :: _univariate_subs :: raise TypeError(\"unsupported mix of keyword and positional arguments\") #1": {
   "class": "none",
   "owner": "Sage polynomials"
  },

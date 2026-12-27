@@ -11,6 +11,7 @@
 import { connect as tcp, createServer } from "node:net";
 import { join } from "node:path";
 import { browser } from "../../agents/a14-cases.mjs";
+import { agentsPagePolicy } from "../../csp-policy.mts";
 import { pairingUrl } from "../../../host/src/link/pair-link.ts";
 import { startTransport } from "../../../host/src/transport.ts";
 import { VerbTable } from "../../../host/src/verbs.ts";
@@ -194,6 +195,31 @@ try {
     ok(await seen(T, `!document.querySelector("dialog.sb-hosts-dlg") && /Paired with/.test(document.getElementById("toast").textContent)`, 5000) && await T.ev(`!!localStorage.getItem("sb-hosts-v1")`), "N-14: …it ends as it should: paired, the dialog gone, and said");
     ok(T.errors.length === 0, "N-15: no exceptions on the page", T.errors);
     gate.close();
+
+    // (the browser's question, closed with Escape. Headless Chrome shows none, so what a page sees of it is played here as
+    //  a window's Chrome 157 does it: the focus goes, the socket closes with it still "prompt", the focus is back)
+    const q2 = new URLSearchParams(L.pairing().query); q2.set("relay", "ws://127.0.0.1:9");
+    const E = await open(q2), n2 = devices();
+    await E.ev(`(() => { let has = true; window.opened = []; document.hasFocus = () => has; navigator.permissions.query = async () => ({ state: "prompt" });
+      window.WebSocket = class { constructor(u) { opened.push(u); this.readyState = 0; setTimeout(() => { has = false; dispatchEvent(new Event("blur")); }, 20); setTimeout(() => { this.readyState = 3; this.onclose({ code: 1006, reason: "" }); has = true; }, 300); } close() {} }; })()`);
+    const shut = await press(E), dials = await E.ev(`window.opened.map((u) => new URL(u).port)`);
+    ok(/closed without an answer/.test(shut) && dials.join() === "9" && devices() === n2, "N-18: the browser's question closed with Escape: the pairing stops there and says so, no other way is dialed, and the question doesn't come again", { shut, dials });
+  }
+  // ---- a relay at an IPv6 address, under the page's real policy: Chrome reaches one on the page's own origin alone
+  {
+    const serve = (hostname, headers = {}) => Bun.serve({ port: 0, hostname, fetch: (r, s) => (s.upgrade(r) ? undefined : new URL(r.url).pathname === "/entry.js" ? new Response(js, { headers: { "content-type": "text/javascript" } }) : new URL(r.url).pathname.startsWith("/api/") ? new Response("{}", { status: 401 }) : new Response(html, { headers: { "content-type": "text/html", ...headers } })), websocket: { message() {} } });
+    let six = null; try { six = serve("::1", { "content-security-policy": agentsPagePolicy() }); } catch { console.log("skip C-1, C-2: this computer has no ::1"); }
+    if (six) {
+      const far = serve("::1"), at = `http://[::1]:${six.port}`, q = new URLSearchParams(H.pairing().query);
+      q.set("relay", `ws://[::1]:${far.port}`); q.delete("port");
+      const P = await B.tab(); await go(P, `${at}/agents/#${q}`);
+      const opens = (u) => P.ev(`new Promise((r) => { const w = new WebSocket(${JSON.stringify(u)}); w.onopen = () => { w.close(); r(true); }; w.onerror = () => r(false); })`);
+      const got = [await opens(`ws://[::1]:${far.port}`), await opens(`ws://localhost:${far.port}`), await opens(`ws://[::1]:${six.port}/relay`)];
+      ok(got.join() === "false,true,true", "C-1: under the page's policy no socket opens to another port at [::1]; one by the name localhost does, and one to the page's own origin", got);
+      const said = await P.ev(`document.querySelector("dialog.sb-hosts-dlg[open]")?.textContent ?? ""`);
+      ok(/can't be used/.test(said) && /IPv6 address/.test(said) && /localhost/.test(said), "C-2: …so a link naming such a relay says at once that it can't be used, and what to do", said);
+      far.stop(true); six.stop(true);
+    }
   }
   // ---- pairing from the page: asked first, told where a link may come from
   {
@@ -788,12 +814,12 @@ try {
     ok(once.both === "/sub/a.ipynb,/sub/b.ipynb", "F-1: two files of a kept chat moved at once, in two tabs: both have their new names", once);
     ok(once.dropped === null && once.last === 2, "F-1: a chat taken out, or kept anew, while a file's new name is put in its copy: it stays out, and the newer copy stays", once);
     // (what the Agents page keeps of the hosts' chats: chat-cache.ts, agents/page/host-agents.ts)
-    const kept = () => P.ev(`(async () => ({ dbs: (await indexedDB.databases()).map((d) => d.name).filter((n) => n === "sagebrush-host-chats-v1" || n === "sagebrush-host-copies-v1" || n === "sagebrush-place-files-v1"), keys: [...Object.keys(localStorage), ...Object.keys(sessionStorage)].filter((k) => /^sb-host-(chat|draft|early|new|terms)/.test(k)) }))()`);
-    await P.ev(`(async () => { for (const k of ["lists", "pins", "choice"]) localStorage.setItem("sb-host-chat-" + k + "-v1", "{}"); sessionStorage.setItem("sb-host-draft-v1", "{}"); sessionStorage.setItem("sb-host-terms-v1", "[]"); localStorage.setItem("sb-host-early-v1", "[]"); localStorage.setItem("sb-host-new-v1", "[]"); for (const n of ["sagebrush-host-chats-v1", "sagebrush-host-copies-v1", "sagebrush-place-files-v1"]) await new Promise((r) => { const q = indexedDB.open(n, 1); q.onsuccess = () => { q.result.close(); r(); }; }); })()`);
+    const kept = () => P.ev(`(async () => ({ dbs: (await indexedDB.databases()).map((d) => d.name).filter((n) => n === "sagebrush-host-chats-v1" || n === "sagebrush-host-copies-v1" || n === "sagebrush-place-files-v1"), keys: [...Object.keys(localStorage), ...Object.keys(sessionStorage)].filter((k) => /^sb-host-(chat|draft|early|new|reader|terms)/.test(k)) }))()`);
+    await P.ev(`(async () => { for (const k of ["lists", "pins", "choice"]) localStorage.setItem("sb-host-chat-" + k + "-v1", "{}"); sessionStorage.setItem("sb-host-draft-v1", "{}"); sessionStorage.setItem("sb-host-terms-v1", "[]"); localStorage.setItem("sb-host-early-v1", "[]"); localStorage.setItem("sb-host-new-v1", "[]"); localStorage.setItem("sb-host-reader-v1", "[]"); for (const n of ["sagebrush-host-chats-v1", "sagebrush-host-copies-v1", "sagebrush-place-files-v1"]) await new Promise((r) => { const q = indexedDB.open(n, 1); q.onsuccess = () => { q.result.close(); r(); }; }); })()`);
     const k0 = await kept();
     await P.ev(`h.forget()`);
     const k1 = await kept();
-    ok(k0.dbs.length === 3 && k0.keys.length === 7 && !k1.dbs.length && !k1.keys.length, "F-1: forgetHosts forgets this browser's copies of the hosts' chats and files, what opens their folders saved in Cloud, their lists, pins, choices and new ones, what was typed before it was known whose they are, and which terminals this tab had there", { k0, k1 });
+    ok(k0.dbs.length === 3 && k0.keys.length === 8 && !k1.dbs.length && !k1.keys.length, "F-1: forgetHosts forgets this browser's copies of the hosts' chats and files, what opens their folders saved in Cloud, their lists, pins, choices and new ones, what was typed before it was known whose they are, and which terminals this tab had there", { k0, k1 });
     const r = await P.ev(`(async () => ({ ended: h.ended(), records: h.records().length, kept: localStorage.getItem("sb-hosts-v1"), db: await h.hasDeviceDb(), epoch: h.epoch() }))()`);
     ok(r.ended[0]?.reason === "signed out" && r.records === 0 && r.kept === null && r.db === false && r.epoch > e0, "F-1: forgetHosts closes this tab's own link, and forgets the records and the device key", r);
     const C = (generation, more) => ({ volume: "v1", password: "p1", folder: "/w", home: "/", generation, ...more });
@@ -1078,6 +1104,8 @@ try {
     ok(between.looked && between.last === 3, "O-4: …kept again while the copies to take back are being looked up: it stays", between);
     await again(P); const fails = await P.ev(`o.lateChat("fails")`);
     ok(fails.heard && fails.last === null, "O-4: a copy whose replacement couldn't be written, then the sign-out heard: gone", fails);
+    await again(P); const gone = await P.ev(`o.lateLeave()`);
+    ok(gone.heard && gone.was === 1 && gone.left === null, "O-4: a chat first kept as the page goes, then the sign-out heard: gone", gone);
     await again(P);
     const X = await B.tab(); await go(X, site + "/agents/"); const closed = await X.ev(`o.lateChat("closed")`);
     await new Promise((r) => setTimeout(r, 100)); await B.send("Target.closeTarget", { targetId: X.targetId }); await new Promise((r) => setTimeout(r, 1500));
