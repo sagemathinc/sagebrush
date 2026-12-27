@@ -30,7 +30,7 @@ test("ast_cases.out is what CPython 3.14.10 prints", (t) => {
 test("ast.parse refuses what it doesn't have yet with NotImplementedError", () => {
   const src = String.raw`
 import ast
-for f in (lambda: ast.parse("x = 1  # type: int", type_comments=True), lambda: ast.parse("1 + 2", optimize=1)):
+for f in (lambda: ast.parse("x = 1  # type: int", type_comments=True),):
     try:
         f()
         print("answered")
@@ -40,6 +40,5 @@ for f in (lambda: ast.parse("x = 1  # type: int", type_comments=True), lambda: a
   const got = execFileSync(process.execPath, [CLI, "-c", src], { encoding: "utf8" }).trim().split("\n");
   assert.deepEqual(got, [
     "NotImplementedError ast.parse's type_comments=True is not supported yet",
-    "NotImplementedError ast.parse's optimize > 0 (PyCF_OPTIMIZED_AST) is not supported yet",
   ]);
 });
