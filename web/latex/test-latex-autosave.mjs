@@ -500,6 +500,16 @@ for (const typed of [null, "A", "D"]) {
   check("shut: ...which the next page recovers and writes", f.text === "own", f.text);
 }
 
+// ---- the same with an edit undone while its save is under way and then refused: Saved, and the draft stays
+{
+  const f = fakeFile(), d = fakeDrafts(), t = fakeTimers(), e = editor(f, d, t), start = e.text;
+  e.type("own");
+  let refuse; e.page.io.write = () => new Promise((_, no) => (refuse = no));
+  const w = e.saver.flush(); e.page.io.shut = () => "another account"; e.type(start);
+  refuse(new Error("another account")); const r = await w; await settle();
+  check("shut: an undone edit's refused save leaves the draft from before", r === true && e.saver.state.k === "saved" && e.draft()?.text === "own", { r, st: e.saver.state, d: e.draft()?.text });
+}
+
 // ---- the same as drafts are recovered: one, several, or one as the file has it: all of them stay, and no version is made
 {
   for (const texts of [["one"], ["one", "two"], ["start"]]) {

@@ -135,6 +135,8 @@ export class AutoSaver {
     catch (e: any) {
       // (refused, and the text is the file's again meanwhile: nothing is unsaved)
       if (this.ui.dirty()) { this.fail(errorText(e)); return false; }
+      // (another account is in: the draft stays, as in settled)
+      if (this.io.shut?.()) return true;
       r = "saved"; g = this.gen;
     }
     if (r !== "saved") { this.show({ k: r }); return false; }
