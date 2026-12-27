@@ -523,6 +523,23 @@ Sagebrush's sum is the nearer one for these inputs, and pandas' is for some othe
 Ruling: December 22, 2026 (where the reference is less accurate, Sagebrush keeps the right answer).  Pinned by
 `test/python-deviations.test.ts`.
 
+## Small singular values of matrices with rows or columns of very different size
+
+| Input | NumPy 2.5.1 | Sagebrush | Exact value |
+|---|---|---|---|
+| `np.linalg.svdvals(D @ M)[-1]` with `D = np.diag([1e-12, 1, 1e12])`, `M = np.array([[2., 1, 1], [1, 3, 1], [1, 1, 4]])` | `0.0` | `1.468576323488312e-12` | `1.46857632348831...e-12` |
+| `np.linalg.cond([[1, 0, 1e-5], [0, 1e-50, 0], [0, 0, 1e-5], [0, 0, 0], [0, 0, 0]])` | `inf` | `1.00000000005e+50` | `1.00000000005...e+50` |
+
+LAPACK's result has an error up to $\varepsilon\sigma_1$ in each singular value, which can be all of a small one. Where the
+matrix is well conditioned once its rows and columns are scaled to one size, its entries determine the small values, and
+Sagebrush finds them by Jacobi rotations (`src/runtime/jacobi_svd.ts`). `matrix_rank` with a `tol` of 0, `cond` and `pinv`
+follow. The usual result stays where the two agree, and for any other matrix.
+
+With `hermitian=True` and a NaN in the lower triangle, the singular values are NaN where NumPy's or the iteration's would be
+finite numbers.
+
+Pinned by `test/linalg-orthogonal.test.ts`.
+
 ## `sin` and `cos`: the nearest float
 
 `math.sin`, `math.cos`, `np.sin` and `np.cos` give the float nearest to the exact value. The C library that CPython

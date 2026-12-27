@@ -155,3 +155,20 @@ for a in ([[inf, 0], [0, 1]], [[nan, 0], [0, 1]]):
 print(R([[inf, 1, 2]], tol=0.1), R(np.array([[3, inf], [0, 2]]), hermitian=True))
 `, "1 [('(1, 1)', 'tol'), ('(1, 3)', 'tol')]\nthe singular values are not finite, so the rank is not known \nthe singular values are not finite, so the rank is not known\nthe singular values are not finite, so the rank is not known\n1 2\n");
 });
+
+// (the exact values by mpmath, 60 digits; NumPy 2.5.1 has 0 for the smallest of the first three)
+test("small singular values of a matrix with rows and columns of very different size (B4388), and a NaN with hermitian=True (B6090)", () => {
+  run(HEAD + `
+M = np.array([[2., 1, 1], [1, 3, 1], [1, 1, 4]])
+D = np.diag([1e-12, 1, 1e12])
+want = [4242640687119.2851, 2.7284509239574833, 1.4685763234883122e-12]
+for a in (D @ M, (D @ M).T, np.vstack([np.zeros((4, 3)), D @ M])):
+    u, s, vh = np.linalg.svd(a, full_matrices=False)
+    print(bool(np.all(abs(s - want) < 1e-14 * np.array(want))), bool(abs(u.T @ u - np.eye(3)).max() < 1e-14),
+          bool(abs((u * s) @ vh - a).max() < 1e-14 * s[0]), bool(abs(np.linalg.cond(a) / 2.888948037131e24 - 1) < 1e-9))
+a = np.array([[1, 0, 1e-5], [0, 1e-50, 0], [0, 0, 1e-5], [0, 0, 0], [0, 0, 0]])
+print("%.9g" % np.linalg.cond(a), np.linalg.matrix_rank(a, tol=0), np.linalg.matrix_rank(a.T, tol=0))
+for b in ([[np.nan, 0], [0, 0]], [[0, 0, 0], [np.nan, 0, 0], [0, 0, 1]]):
+    print(np.linalg.svd(np.array(b), hermitian=True)[1], np.linalg.svd(np.array(b), compute_uv=False, hermitian=True))
+`, "True True True True\nTrue True True True\nTrue True True True\n1e+50 3 3\n[nan nan] [nan nan]\n[nan nan nan] [nan nan nan]\n");
+});

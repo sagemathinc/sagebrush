@@ -99,10 +99,10 @@ test("each widening operation is refused one byte under the typed buffers it all
       add("raw", () => m * n + W(0) + 2 * (m * n + k), () => call("L", "qr_raw", [A()]));
       add("r", () => m * n + W(0) + 2 * k * n, () => call("L", "qr_raw", [A(), true]));
     }
-    // (svd takes a tall matrix's QR first, on the module)
+    // (svd takes a tall matrix's QR first, on the module, of a copy)
     if (m !== n) {
       const mx = Math.max(m, n);
-      EXACT.set(`svd ${m} x ${n}`, () => 10 * m * n + 10 * k * k + 4 * (m + n) + nd0.ndQrUnits(mx, k, k) + 2 * k);
+      EXACT.set(`svd ${m} x ${n}`, () => 11 * m * n + 10 * k * k + 4 * (m + n) + nd0.ndQrUnits(mx, k, k) + 2 * k);
       QR.push([`svd ${m} x ${n}`, () => call("L", "svd", [at("QM", m, n), false, true])]);
     }
     QR.push([`qr_qtb ${m} x ${n}, a NaN in B`, () => call("L", "qr_qtb", [at("QM", m, n), at("QBN", m), true])]);
