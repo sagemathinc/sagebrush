@@ -182,6 +182,11 @@ const rejects = async (p) => { try { await p; return false; } catch { return tru
   ok(others.every((r) => /IPv6 address/.test(six(r).refused) && six(r).refused.includes(r)), "a link whose only way is a relay at an IPv6 address: refused, and why", six(others[0]));
   ok(others.every((r) => { const p = six(r, 41999).pairing; return p?.port === 41999 && !("relay" in p); }), "…with a port too: that one is used, the relay left out", six(others[0], 41999));
   ok(six("ws://[::1]:8000/relay", undefined, { protocol: "http:", host: "[::1]:8000", hostname: "[::1]" }).pairing?.relay === "ws://[::1]:8000/relay", "…on the page's own origin: read as any other");
+  const far = { protocol: "https:", host: "sagebrush.example", hostname: "sagebrush.example" }, asV6 = ["ws://[::ffff:127.0.0.1]:41970", "ws://[::ffff:7f00:1]:41970/relay"];
+  ok(asV6.every((r) => { const p = six(r, 41999, far).pairing; return p?.port === 41999 && !("relay" in p); }) && asV6.every((r) => /IPv6 address/.test(six(r, undefined, far).refused)), "…127.0.0.1 written as IPv6: the same, its port used, or refused as an IPv6 address", [six(asV6[0], 41999, far), six(asV6[0], undefined, far)]);
+  ok(["ws://[::ffff:10.0.0.1]:41970", "ws://[2001:db8::1]:41970", "ws://10.0.0.1:41970"].every((r) => /isn't a secure/.test(six(r, 41999, far).refused)), "…any other computer's address over ws: refused as before", six("ws://[::ffff:10.0.0.1]:41970", 41999, far));
+  const v6 = (protocol) => ({ protocol, host: "[::1]", hostname: "[::1]" });
+  ok([["ws://[::1]/relay", "https:"], ["wss://[::1]/relay", "http:"]].every(([r, on]) => { const p = six(r, 41999, v6(on)).pairing; return p?.port === 41999 && !("relay" in p); }) && six("ws://[::1]/relay", 41999, v6("http:")).pairing?.relay === "ws://[::1]/relay" && six("wss://[::1]/relay", 41999, v6("https:")).pairing?.relay === "wss://[::1]/relay", "…the same host on the other scheme's default port is another origin", [six("ws://[::1]/relay", 41999, v6("https:"))]);
   ok(["wss%3A%2F%2Fr.example%2Frelay%3Fx%3D1", "wss%3A%2F%2Fr.example%2Frelay%23x", "wss%3A%2F%2Fu%3Ap%40r.example%2Frelay"].every((r) => readPairing(url.replace("wss%3A%2F%2Frelay.example", r)).refused), "a link's relay with a query, a fragment or credentials: refused");
 }
 
@@ -626,14 +631,16 @@ const deadRelay = `ws://127.0.0.1:${dead.port}`;
 
   // (Escape or the X at the browser's question: the page sees the focus go and come back, the socket closed, still "prompt")
   const asking = async (over = {}) => {
-    const { focus = [false, true], failed = lost, after = "prompt", way = {} } = over, win = new EventTarget(), dials = [];
+    const { focus = [false, true], failed = lost, after = "prompt", way = {}, back = 20 } = over, win = new EventTarget(), dials = [];
     let has = true, s = "prompt";
     const connect = async (a) => {
       dials.push(Object.keys(a.way)[0]);
       if (dials.length > 1) return { failed: lost };
       if (!focus[0]) { has = false; win.dispatchEvent(new Event("blur")); }
       s = after;
-      setTimeout(() => { has = focus[1]; }, 20);
+      setTimeout(() => { has = focus[1]; }, back);
+      // (back: 0: the page has the focus again before the socket closes)
+      if (!back) await new Promise((r) => setTimeout(r, 5));
       return { failed };
     };
     const r = await pairFromLink({ ...both, relay: "ws://127.0.0.1:41970", ...way }, { ...opts, relays: ["wss://relay.example"], storage: memStorage(), connect, loopback: async () => s, question: () => unanswered(win, { hasFocus: () => has }) });
@@ -641,8 +648,21 @@ const deadRelay = `ws://127.0.0.1:${dead.port}`;
   };
   const esc = await asking();
   ok(esc.dials === "relay" && /closed without an answer.*choose Allow/.test(esc.message), "N-40: the browser's question closed unanswered: the pairing ends, the other way to this device isn't dialed", esc);
-  const on = { "nothing listens, no question": await asking({ focus: [true, true] }), "nothing listens, the question still open": await asking({ focus: [false, false] }), "blocked": await asking({ after: "denied" }), "no answer in time": await asking({ failed: { code: 4408, reason: "", unopened: true } }), "a socket that did open": await asking({ failed: { code: 1006, reason: "" } }) };
+  const on = { "nothing listens, no question": await asking({ focus: [true, true] }), "nothing listens, the question still open": await asking({ focus: [false, false] }), "blocked": await asking({ after: "denied" }), "no answer in time": await asking({ focus: [false, false], failed: { code: 4408, reason: "", unopened: true } }), "a socket that did open": await asking({ back: 0, failed: { code: 1006, reason: "" } }), "the focus gone and back before the port is tried": await asking({ back: 0, failed: { code: 4408, reason: "", unopened: true } }) };
   ok(Object.values(on).every((x) => x.dials === "relay,port" && !/without an answer/.test(x.message)), "N-41: …any other failure of the relay: the next way is tried, as before", on);
+  // (nothing listens at the relay, and its question is still open as the port is tried; closed then)
+  {
+    const win = new EventTarget(), dials = [];
+    let has = true;
+    const connect = async (a) => {
+      dials.push(Object.keys(a.way)[0]);
+      if (dials.length === 1) { has = false; win.dispatchEvent(new Event("blur")); return { failed: lost }; }
+      setTimeout(() => { has = true; }, 20);
+      return { failed: lost };
+    };
+    const r = await pairFromLink({ ...both, relay: "ws://127.0.0.1:41970" }, { ...opts, relays: ["wss://relay.example"], storage: memStorage(), connect, loopback: async () => "prompt", question: () => unanswered(win, { hasFocus: () => has }) });
+    ok(dials.join() === "relay,port" && /closed without an answer.*choose Allow/.test(r.message), "N-43: the relay's question closed once the port is being tried: said too", { dials, r });
+  }
   const afar = await asking({ way: { relay: "wss://relay.example" } });
   ok(afar.dials === "relay,port", "N-42: …and for a relay elsewhere, the focus says nothing", afar);
   const c4 = dialing(1), gone = await forgetHost(paired.record, { ...opts, device: dev, storage: st2, connect: c4, loopback: flips("prompt", "granted") });

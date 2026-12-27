@@ -33,10 +33,10 @@ export async function loopbackState(loc: Loc | undefined = here(), permissions: 
 }
 
 /** Begun before a socket to this device opens; asked, once it failed with the permission still "prompt", whether the
- *  person closed the browser's question without an answer: the page lost the focus to it while the socket waited, and has it
- *  again. Not so when nothing listens: the socket closes before the question is there, or with it still open. */
+ *  person closed the browser's question without an answer: the page lost the focus to it while the socket waited (or before:
+ *  the question an earlier way in brought up is still open), and has it again. Not so when nothing listens: the socket closes before the question is there, or with it still open. */
 export function unanswered(win: Pick<Window, "addEventListener"> | undefined = globalThis.window, doc: Pick<Document, "hasFocus"> | undefined = globalThis.document): () => Promise<boolean> {
-  let left = false;
+  let left = !!doc && !doc.hasFocus();
   win?.addEventListener("blur", () => { left = true; }, { once: true });
   return async () => {
     // (the focus comes back just after the socket's close event)
