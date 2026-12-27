@@ -1801,7 +1801,7 @@ def _packed_product(n, u, v):
     over ZZ, at most min(len(u), len(v)) (n - 1)^2, stays in its slot."""
     if len(u) < len(v):
         u, v = v, u
-    if len(v) < 24:
+    if len(v) - v.count(0) < 24:
         out = [0] * (len(u) + len(v) - 1)
         for j, y in enumerate(v):
             if y:

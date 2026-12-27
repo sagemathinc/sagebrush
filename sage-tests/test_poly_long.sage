@@ -30,3 +30,14 @@ d = f.derivative(); print(d.degree(), d[0], d[1] == 11000*10999, d(1) == 11000*2
 K.<a> = NumberField(QQ["X"].gen()^2 + 5); N.<y> = K[]; C.<w> = CC[]; F.<b> = PolynomialRing(GF(9, 'c')); M8.<e> = Zmod(8)[]
 for f in ((a*y)^3, y^4, (2*y^2)^3, w^5, (-w)^3, (2*w^2)^2, r^4, (3*r)^2, r^0, (GF(9, 'c').gen()*b)^5, b^8, (3*g^2)^4, (2*e)^2, (2*e)^3, (2*e)^5, (3*e^2)^3, (2*e + 4*e^2)^2): print(f, "|", f.degree(), f.parent())
 print((y^(2^12))(a) == a^(2^12), (g^(2^14)).degree(), ((3*g)^(2^14))(1) == GF(7)(3)^(2^14))
+# the signs of zero in powers of one term
+def sg(x): return str(float(x)) + ("" if abs(float(x)) else " %d" % copysign(1, float(x)))
+from math import copysign
+for F in (CDF, CC, ComplexField(100)):
+    P = F['t']
+    for c in (F(1), F(1, -0.0), F(1, 0), F(-1), F(0, 1), F(-1, -0.0)):
+        print(F, c, [[(sg(z.real()), sg(z.imag())) for z in (P([0, c])^k).list()[-1:]] for k in (1, 2, 3, 4, 7)])
+for F in (RR, RealField(100), RealField(4)):
+    P = F['t']
+    for v in ([0, 1], [F('-0.0'), 1], [0, F('-0.0'), 1], [F('-0.0'), 0, 1]): print(F, v, [[sg(z) for z in (P(v)^k).list()] for k in (1, 2, 3)])
+R4 = RealField(4)['x']; f = R4['y']([0, R4(3/2)]); print(float((f^11)[11][0]))
