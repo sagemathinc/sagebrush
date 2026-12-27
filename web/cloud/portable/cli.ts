@@ -44,7 +44,7 @@ import { restoreMarkers, unfinishedMessage } from "./backup/markers.ts";
 import { compareSince, compareWithDisk, filesToCompare, tryRoots, type Armed, type Compared } from "./disk-compare.ts";
 import { hashOf } from "./auth/deletion-begun.ts";
 import { aheadNoted, aheadSaid, storeAhead } from "./store-age.ts";
-import { ONLY_ITS_LOG, storeCounts, storeLost, SWEEP_OWED, sweepHeld, syncedCounts } from "./store-check.ts";
+import { ONLY_ITS_LOG, OLDER, storeCounts, storeLost, SWEEP_OWED, sweepHeld, syncedCounts } from "./store-check.ts";
 import { DiskGate, freshSite, siteBegun, halfMade, indexLost, integrityCheck, keepStopped, onlyItsLog, openDatabase, readRecord, recovery, setGate, syncNew } from "./disk-gate.ts";
 
 export interface SiteConfig {
@@ -796,7 +796,8 @@ async function check(argv: string[]) {
     if (lost) say(false, `${lost}: restore the site from a backup, or see RUNBOOK.md, section 12`);
     if (diskGood) {
       const n = storeCounts(dbFile, store);
-      if (!lost || n.missing) say(n.missing === 0, n.missing ? `${n.missing} of the ${n.listed} files the site's database lists aren't in ${store}: restore the site from a backup, or see RUNBOOK.md, section 12` : `every file the site's database lists is in its store (${n.listed})`);
+      // (one that is there, but not whole: the next line says so)
+      if (n.missing || (!lost && !n.notWhole)) say(n.missing === 0, n.missing ? `${n.missing} of the ${n.listed} files the site's database lists aren't in ${store}: restore the site from a backup, or see RUNBOOK.md, section 12` : `every file the site's database lists is in its store (${n.listed})`);
       if (!lost || n.damaged) say(n.damaged === 0, n.damaged ? `${n.damaged} of the ${n.indexed} files in ${store} are missing or have another size than they were stored with: restore the site from a backup, or see RUNBOOK.md, section 12` : `every file in its store has its size (${n.indexed})`);
       // (it can fail by itself, on one account's database: the rest is said all the same)
       let s = { listed: 0, gone: 0, notWhole: 0 }, of = "";
@@ -815,8 +816,8 @@ async function check(argv: string[]) {
       if (n.unnamed) console.log(`note ${n.unnamed} file(s) in ${join(store, "data")} that its index doesn't name (${n.missing + n.damaged + s.gone ? "its index may be older than they are: RUNBOOK.md, section 12, before anything else" : "an upload or a deletion that was cut short leaves such files; the next deletion of an account removes them"})`);
       const older = databaseOlder(dbFile, store);
       if (older) console.log(`note ${older} If you have the right share.sqlite, stop the server and put it back, with its -wal if there is one (RUNBOOK.md, section 12)`);
-      const held = sweepHeld(dbFile, store), owed = sweepOwed(dbFile);
-      if (held) console.log(`note while ${held}, the site removes none of the files that its index doesn't name${owed ? `. A cleanup has waited for this since ${owed}` : ""}. It ends when the right index is back, the files are taken out of the site's lists, or the accounts that synced them are deleted (RUNBOOK.md, section 12)`);
+      const held = sweepHeld(dbFile, store) ?? (older ? OLDER : null), owed = sweepOwed(dbFile);
+      if (held) console.log(`note while ${held}, the site removes none of the files that its index doesn't name${owed ? `. A cleanup has waited for this since ${owed}` : ""}. It ends when ${held === OLDER ? "the right share.sqlite is back" : "the right index is back, the files are taken out of the site's lists, or the accounts that synced them are deleted"} (RUNBOOK.md, section 12)`);
       else if (owed) console.log(`note files that the index doesn't name have waited since ${owed} to be removed, and nothing holds that back any more: the server does it at its next start, or with its daily jobs`);
     }
   } catch (e) {

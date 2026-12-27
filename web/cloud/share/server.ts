@@ -1901,17 +1901,24 @@ export async function drain(env: ShareEnv, budget = 50): Promise<void> {
         more = (await bucket.list({ prefix: r.key, limit: 1 })).objects.length > 0;
       } else {
         // (what came later stays, and doesn't hold up the end)
-        let cursor: string | undefined, page = 0;
+        let cursor: string | undefined;
         do {
           const l = await bucket.list({ prefix: r.key, limit: 1000, ...(cursor ? { cursor } : {}) });
           const old = l.objects.filter((o) => new Date(o.uploaded).valueOf() < until);
           if (old.length) await bucket.delete(old.map((o) => o.key));
           cursor = l.truncated ? l.cursor : undefined;
-        } while (cursor && ++page < 100);
-        more = !!cursor;
+        } while (cursor);
+        more = false;
       }
       const uploading = r.account_id ? await db.prepare("SELECT 1 AS x FROM reservations WHERE account_id = ?1 AND expires > ?2 LIMIT 1").bind(r.account_id, now()).first() : null;
       if (more || uploading) continue; // (again next time)
+      // (with INVENTORY: nobody can upload until this ends, and it ends in a later second than it was asked for, the
+      // unit it is recorded in: whatever came in that second is then from before the request, askedBefore)
+      if (env.INVENTORY && r.account_id) {
+        const p = await db.prepare("SELECT MAX(created) AS t FROM purges WHERE account_id = ?1 AND kind = 'self' AND status <> 'done'").bind(r.account_id).first<{ t: number | null }>();
+        const wait = ((p?.t ?? 0) + 1) * 1000 - Date.now();
+        if (wait > 0) await new Promise((done) => setTimeout(done, Math.min(wait, 3000)));
+      }
       // done: every purge of this account (they coalesce) is, but for an account deletion's (kind 'admin') whose sync
       // part isn't: one that hasn't got to its files (its sync part not called yet, or failed: it keeps its lease and is
       // retried when that ends), or, with sync bound, one whose synced data is still being deleted (scheduled runs it

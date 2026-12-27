@@ -13,7 +13,7 @@ import { ActorRefused, installFetchGate, PortableWebSocket, type PortableState, 
 import { PortableRuntime } from "./runtime";
 import { PortableD1, gatedD1 } from "./d1";
 import { gatedBucket, type PortableR2Bucket } from "./r2";
-import { aheadNoted, aheadSaid, atStart, stamp } from "./store-age.ts";
+import { aheadNoted, aheadSaid, atStart, kept, stamp } from "./store-age.ts";
 import { sweepHeld } from "./store-check.ts";
 import { PortableDiskBucket } from "./r2-disk";
 import type { PortableAssets } from "./assets";
@@ -182,7 +182,9 @@ export async function startSyncServer(opts: SyncServerOptions) {
   }
   const disk = opts.bucket instanceof PortableDiskBucket ? opts.bucket : null;
   // (before anything is served, or written: whether the database is older than the files, store-age.ts)
-  const ahead = opts.auth && disk ? atStart(d1.db, disk.dir) : null;
+  // (a site that `init` made, whoever does its sign-in; not a bare server of the tests)
+  const inventory = disk && kept(d1.db);
+  const ahead = inventory ? atStart(d1.db, disk.dir) : null;
   if (ahead) console.error(`${aheadSaid(ahead)} sagebrush-server check says more.`);
   const { SyncAccount } = await import("../sync/account.ts");
   const { SyncDoc } = await import("../sync/doc.ts");
@@ -237,7 +239,7 @@ export async function startSyncServer(opts: SyncServerOptions) {
     ...limits,
     SHARE_DB: state ? gatedD1(d1, (w) => state.beforeOutbound(w), (w) => state.afterOutbound(w)) : d1,
     SHARE_BUCKET: state ? gatedBucket(opts.bucket, state) : opts.bucket,
-    ...(opts.auth && disk ? { INVENTORY: { held: () => aheadNoted(d1.db)?.since ?? null } } : {}),
+    ...(inventory ? { INVENTORY: { held: () => aheadNoted(d1.db)?.since ?? null } } : {}),
     SYNC_ACCOUNT: runtime.namespace("SyncAccount", state),
     SYNC_DOC: runtime.namespace("SyncDoc", state),
     ...(relay ? { ...relayLimits, HOST_RELAY: runtime.namespace("HostRelay", state), HOST_RELAY_ACCOUNTS: "", HOST_RELAY_SELF: relay } : {}),
@@ -483,7 +485,7 @@ export async function startSyncServer(opts: SyncServerOptions) {
   const jobs = scheduled;
   if (jobs) scheduled = async () => {
     await jobs();
-    if (opts.auth) stamp(d1.db);
+    if (inventory) stamp(d1.db);
     await del.resume();
   };
   const daily = scheduled && (opts.site?.dailyHourUtc ?? 9) < 24 ? startDaily(d1.db, "site", scheduled, { hourUtc: opts.site?.dailyHourUtc ?? 9 }) : null;

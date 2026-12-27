@@ -13,11 +13,13 @@ import { openIndex } from "./store-check.ts";
 /** In selfhost_meta: the last time (ms) at which this database was with its store */
 export const STORE_STAMP = "store_stamp";
 /** In selfhost_meta: {since, after, files}: when it was seen that the database is older than its files, the stamp it had
- * then (both ms), and how many files it didn't know */
+ * then (both ms), and how many files it didn't know (seen again: at least so many, as only those since the last stamp count) */
 export const STORE_AHEAD = "store_ahead";
 export interface Ahead { since: number; after: number; files: number }
 
 const meta = (db: Database, k: string) => (db.query("SELECT v FROM selfhost_meta WHERE k = ?").get(k) as { v: string } | null)?.v;
+/** Whether this is a site's database, which has a place for the two: `init` makes it, with either kind of sign-in */
+export const kept = (db: Database) => has(db, "selfhost_meta");
 const has = (db: Database, t: string) => !!db.query("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?").get(t);
 
 /** The last time this database shows: its stamp or, without one yet, the last thing it recorded; 0: nothing at all */
@@ -52,13 +54,13 @@ export function storeAhead(db: Database, bucket: string): { after: number; files
 
 /** The note, if there is one */
 export function aheadNoted(db: Database): Ahead | null {
-  const v = has(db, "selfhost_meta") ? meta(db, STORE_AHEAD) : undefined;
+  const v = kept(db) ? meta(db, STORE_AHEAD) : undefined;
   return v === undefined ? null : JSON.parse(v);
 }
 
 const day = (ms: number) => new Date(ms).toISOString();
 /** What it means, in a sentence for the log and for check */
-export const aheadSaid = (a: Ahead) => `This site's database (data/share.sqlite) is older than its files: ${a.files} of them came after ${a.after ? day(a.after) : "all it has recorded"}, and it doesn't list them (seen ${day(a.since)}). They stay where they are: the daily jobs remove no file that isn't listed.`;
+export const aheadSaid = (a: Ahead) => `This site's database (data/share.sqlite) is older than its files: at least ${a.files} of them came after ${a.after ? day(a.after) : "all it has recorded"}, and it doesn't list them (seen ${day(a.since)}). They stay where they are: the daily jobs remove no file that isn't listed.`;
 
 export function stamp(db: Database, now = Date.now()): void {
   db.query("INSERT INTO selfhost_meta (k, v) VALUES (?1, ?2) ON CONFLICT (k) DO UPDATE SET v = ?2").run(STORE_STAMP, String(now));
@@ -69,7 +71,8 @@ export function atStart(db: Database, bucket: string, now = Date.now()): Ahead |
   return db.transaction(() => {
     const a = storeAhead(db, bucket);
     // (seen again, the same older copy put back a second time, say: what it holds is from before now, so since when is now)
-    if (a.files) db.query("INSERT INTO selfhost_meta (k, v) VALUES (?1, ?2) ON CONFLICT (k) DO UPDATE SET v = ?2").run(STORE_AHEAD, JSON.stringify({ since: now, after: aheadNoted(db)?.after ?? a.after, files: a.files }));
+    const was = aheadNoted(db);
+    if (a.files) db.query("INSERT INTO selfhost_meta (k, v) VALUES (?1, ?2) ON CONFLICT (k) DO UPDATE SET v = ?2").run(STORE_AHEAD, JSON.stringify({ since: now, after: was?.after ?? a.after, files: Math.max(a.files, was?.files ?? 0) }));
     stamp(db, now);
     return aheadNoted(db);
   })();

@@ -414,6 +414,9 @@ ok((await bucketOf(b)).length === 0 && named(b, [b.id]).join() === "selfhost_aud
   acct.close();
   const list = (k: string) => { const d = new Database(own, { readwrite: true }); try { d.query("INSERT INTO holdings VALUES (?, ?, 7)").run(sha(k), k); } finally { d.close(); } };
   const index = <T>(f: (d: Database) => T) => { const d = new Database(join(site, "bucket", "index.sqlite"), { readwrite: true }); try { return f(d); } finally { d.close(); } };
+  // (synced long ago: new, and with no record of their accounts, they would say that the database is older than its files)
+  const long = () => index((d) => d.query("UPDATE objects SET uploaded = 1 WHERE CAST(key AS TEXT) LIKE 's/%'").run());
+  long();
   const bytes = new TextEncoder().encode(key), row = index((d) => d.query("SELECT * FROM objects WHERE key = ?").get(bytes) as Row), columns = Object.keys(row);
   const has = () => [row.id, left].map((f) => existsSync(join(data, f))).join(), owed = () => db((d) => (d.query("SELECT count(*) AS n FROM selfhost_meta WHERE k = 'sweep_owed'").get() as Row).n);
   const checked = () => { const r = run("check", "--data", site); return { status: r.status, said: (r.stdout + r.stderr).split("\n").filter((l) => /synced on an earlier release/.test(l)).join("\n") }; };
@@ -429,6 +432,7 @@ ok((await bucketOf(b)).length === 0 && named(b, [b.id]).join() === "selfhost_aud
   const more = new PortableDiskBucket(join(site, "bucket"));
   await more.put(`s/${sha("sagebrush-account\n" + gid).slice(0, 32)}/unlisted`, "synced, and listed nowhere");
   more.close();
+  long();
   const had = await remains(gid);
   const status = await remove(G), bad = checked();
   ok(status === 0 && has() === "true,true" && owed() === 1 && /1 of the files synced on an earlier release aren't where/.test(said()), `while a synced file is missing from the index, a deletion removes no file that the index doesn't name (${status}; ${has()}; ${owed()}; ${said().slice(-400)})`);
