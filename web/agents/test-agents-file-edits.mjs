@@ -174,6 +174,14 @@ try {
     await until(`!!${own}`, 5000);
   };
 
+  // (a newer build is ready: its Reload shown, then pressed)
+  const stale = async () => {
+    await ev(`(() => { const f = window.fetch; window.fetch = (u, o) => /build\\.json/.test(String(u)) ? Promise.resolve(new Response(JSON.stringify({ build: "0123456789abcdef" }))) : f(u, o); })()`);
+    await ev(`window.__sbCheckPageBuild()`); await until(`!document.getElementById('page-reload').hidden`, 5000);
+  };
+  const reload = () => ev(`window.__same = true; document.getElementById('page-reload').click(), true`);
+  const notReloaded = () => until(`/Not reloaded/.test(document.querySelector('#toast')?.textContent ?? "") && !document.getElementById('page-reload').disabled`, 15000).then(() => true, () => false);
+
   const cases = {
     async backTexSaving() {
       await latex(); await T(`t.slowWrite = 2500`); await type(texSrc, "% last\n"); await comeBack();
@@ -600,8 +608,7 @@ try {
       await mine0("/words.txt", "original\n");
       await ev(`window.__same = true`); await type(own, "!"); await sleep(300);
       const saving = await ev(`${shown}.innerText + document.querySelector('#artifacts').innerText`);
-      left = []; await ev(`(() => { const f = window.fetch; window.fetch = (u, o) => /build\\.json/.test(String(u)) ? Promise.resolve(new Response(JSON.stringify({ build: "0123456789abcdef" }))) : f(u, o); })()`); await ev(`window.__sbCheckPageBuild()`);
-      await until(`!document.getElementById('page-reload').hidden`, 5000); await type(own, "?");
+      left = []; await stale(); await type(own, "?");
       await ev(`(document.getElementById('page-reload').click(), true)`);
       const a = await afresh(); await until(`!!${REG}`, 20000);
       ok("FE-mine-reload", a && (await mineText("/words.txt")) === "original\n!?" && !left.length, "the newer page's Reload just after a key: the file has it, and nothing is asked", { a, text: await mineText("/words.txt"), asked: left.length, saving: /Saving/.test(saving) });
@@ -611,11 +618,35 @@ try {
       await until(`/Saved/.test(document.querySelector('#artifacts').innerText)`, 8000);
       await ev(`window.__same = true`); await type(own, "mine"); await theirs("/words.txt", "theirs\n");
       await until(`/Not saved/.test(document.querySelector('#artifacts').innerText)`, 8000).catch(() => {});
-      left = []; stay = true; await ev(`(() => { const f = window.fetch; window.fetch = (u, o) => /build\\.json/.test(String(u)) ? Promise.resolve(new Response(JSON.stringify({ build: "0123456789abcdef" }))) : f(u, o); })()`); await ev(`window.__sbCheckPageBuild()`);
-      await until(`!document.getElementById('page-reload').hidden`, 5000);
+      left = []; stay = true; await stale();
       await ev(`(document.getElementById('page-reload').click(), true)`); await sleep(1500); stay = false;
-      const r = { asked: left.length, same: await ev(`!!window.__same`), typed: await ev(`${own}?.value ?? ""`), again: await ev(`!document.getElementById('page-reload').disabled`) };
-      ok("FE-mine-refused", r.asked === 1 && r.same && /mine/.test(r.typed) && r.again, "text that couldn't be saved: Reload asks, and Cancel keeps the page and the text", r);
+      const r = { asked: left.length, same: await ev(`!!window.__same`), typed: await ev(`${own}?.value ?? ""`), again: await ev(`!document.getElementById('page-reload').disabled`), said: await ev(`/Not reloaded: a change in an open file/.test(document.querySelector('#toast')?.textContent ?? "")`) };
+      ok("FE-mine-refused", !r.asked && r.same && /mine/.test(r.typed) && r.again && r.said, "text that couldn't be saved: Reload keeps the page and the text, and says so", r);
+    },
+    async reloadOpened() {
+      await ev(`${REG}.create("/here.tex", new TextEncoder().encode(${JSON.stringify(FILES["/paper.tex"])})).then(() => true)`);
+      await press("code.py"); await editText("# mine\n"); await stale(); left = []; await T(`t.slowWrite = 6000`); await reload();
+      await press("here.tex", "browser"); await until(`/Hello/.test(${texSrc}?.value ?? "") && !${texSrc}.readOnly`, 5500); await type(texSrc, "% late\n"); await type(texSrc, "% later\n");
+      const a = await afresh(30000); await until(`!!${REG}`, 20000); const t = await mineText("/here.tex");
+      ok("FE-reload-opened", a && /% late\n% later/.test(t) && !left.length, "Reload while a file is still being saved, another opened and typed in meanwhile: that is saved too", { a, t: t.slice(-60), asked: left.length });
+    },
+    async reloadStays() {
+      await latex(); await type(texSrc, "% first\n"); await until(`/% first/.test(window.__t.text("/paper.tex"))`, 10000);
+      await press("code.py"); await editText("# mine\n"); await T(`t.theirs("/code.py", "print('theirs')\\n")`); await until(`/changed elsewhere/.test(${barText})`, 10000);
+      await stale(); left = []; await reload(); const a = await notReloaded();
+      await press("paper.tex"); await until(`!!${texSrc}`, 10000); await sleep(200); const ro = await ev(`${texSrc}.readOnly`); await type(texSrc, "% later\n");
+      for (let i = 0; i < 60 && !/% later/.test(await file("/paper.tex")); i++) await sleep(100);
+      ok("FE-reload-stays", a && !ro && /% later/.test(await file("/paper.tex")) && !left.length, "Reload with a file that can't be saved: the page stays, and another, a LaTeX document, is written in and saved as before", { a, ro, asked: left.length });
+      await press("code.py"); await until(`/changed elsewhere/.test(${barText})`, 10000); const h = await held(); await sleep(700); await button("/Keep mine/"); await until(`/# mine/.test(window.__t.text("/code.py"))`, 8000); await sleep(500);
+      ok("FE-reload-settled", h && !(await held()), "...that file's own question answered and saved: leaving the page asks nothing more", { h, after: await held() });
+      await reload(); ok("FE-reload-then", await afresh(), "...and Reload loads the page again");
+    },
+    async reloadTexRefused() {
+      await latex(); await T(`const l = globalThis[Symbol.for("sagebrush.file-locations.v1")].registered.get("machine:test"); l.writeIfUnchanged = async () => { throw new Error("refused"); }`);
+      await ev(`(() => { const w = ${shown}.querySelector("iframe.tex-frame").contentWindow; window.__asked = 0; w.confirm = () => (window.__asked++, false); return true; })()`);
+      await type(texSrc, "% last\n"); await stale(); left = []; await reload(); const a = await notReloaded(); await sleep(1000);
+      const s = await ev(`({ same: !!window.__same, text: ${texSrc}?.value.slice(-30), ro: ${texSrc}?.readOnly, asked: window.__asked })`);
+      ok("FE-reload-tex-refused", a && s.same && /% last/.test(s.text) && s.ro === false && s.asked === 1 && !left.length, "a LaTeX document that can't be saved, its question answered with Cancel: asked once, the page stays with the edit", { a, ...s, browser: left.length });
     },
     async mineBrowserReload() {
       await mine0("/words.txt", "original\n"); const none = await held();
