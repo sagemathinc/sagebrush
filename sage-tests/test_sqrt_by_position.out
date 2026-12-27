@@ -1,0 +1,100 @@
+sqrt(a,None,True) [1 + O(3), 2 + O(3)]
+sqrt(a,False,True) [1 + O(3), 2 + O(3)]
+sqrt(a,True,True) [1 + O(3), 2 + O(3)]
+sqrt(a,algorithm='sage') 1 + O(3)
+sqrt(a,all=True) [1 + O(3), 2 + O(3)]
+sqrt(a,extend=False) 1 + O(3)
+sqrt(a,extend=False,all=True) [1 + O(3), 2 + O(3)]
+sqrt(a) 1 + O(3)
+sqrt(a,None) 1 + O(3)
+sqrt(a,False) 1 + O(3)
+sqrt(a,True) 1 + O(3)
+sqrt(a,False,True,'sage') [1 + O(3), 2 + O(3)]
+sqrt(a,False,False,'pari') 1 + O(3)
+sqrt(b,None,True) [2 + O(5^8), 3 + 4*5 + 4*5^2 + 4*5^3 + 4*5^4 + 4*5^5 + 4*5^6 + 4*5^7 + O(5^8)]
+sqrt(b,False,True) [2 + O(5^8), 3 + 4*5 + 4*5^2 + 4*5^3 + 4*5^4 + 4*5^5 + 4*5^6 + 4*5^7 + O(5^8)]
+sqrt(b,prec=5) TypeError
+sqrt(b,all=True,algorithm='pari') [2 + O(5^8), 3 + 4*5 + 4*5^2 + 4*5^3 + 4*5^4 + 4*5^5 + 4*5^6 + 4*5^7 + O(5^8)]
+sqrt(u,False,True) []
+sqrt(u,False) ValueError
+sqrt(m,None,True) [2, 7, 8, 13]
+sqrt(m,False,True) [2, 7, 8, 13]
+sqrt(m,True,True) [2, 7, 8, 13]
+sqrt(m,all=True) [2, 7, 8, 13]
+sqrt(m,True) 2
+sqrt(m,False) 2
+sqrt(f,None,True) [3, 4]
+sqrt(f,False,True) [3, 4]
+sqrt(f,False) 3
+sqrt(f,True) 3
+sqrt(n,False,True) []
+sqrt(n,False) ValueError
+sqrt(n,True) sqrt3
+sqrt(t,None,True) [t + 1, 2*t + 2]
+sqrt(t,False,True) [t + 1, 2*t + 2]
+sqrt(t,False) t + 1
+sqrt(4,None,True) 2
+sqrt(4,None,None,True) [2, -2]
+sqrt(4,None,True,True) [2, -2]
+sqrt(4,None,False) 2
+sqrt(2,None,False) ArithmeticError
+sqrt(4/9,None,None,True) [2/3, -2/3]
+sqrt(4/9,None,True,True) [2/3, -2/3]
+sqrt(2,20) 1.4142
+sqrt(2,20,True,True) [1.4142, -1.4142]
+sqrt(2.0,None,True) [1.41421356237310, -1.41421356237310]
+sqrt(2.0,True,True) [1.41421356237310, -1.41421356237310]
+sqrt(4.0,all=True) [2.00000000000000, -2.00000000000000]
+sqrt(CC(-4),True) [2.00000000000000*I, -2.00000000000000*I]
+sqrt(RealField(100)(4),True,True) [2.0000000000000000000000000000, -2.0000000000000000000000000000]
+sqrt(1+s,None,True) 1 + 1/2*s - 1/8*s^2 + 1/16*s^3 - 5/128*s^4 + 7/256*s^5 - 21/1024*s^6 + 33/2048*s^7 - 429/32768*s^8 + 715/65536*s^9 - 2431/262144*s^10 + 4199/524288*s^11 - 29393/4194304*s^12 + 52003/8388608*s^13 - 185725/33554432*s^14 + 334305/67108864*s^15 - 9694845/2147483648*s^16 + 17678835/4294967296*s^17 - 64822395/17179869184*s^18 + 119409675/34359738368*s^19 + O(s^20)
+sqrt(y,None,True) sqrt(y)
+sqrt(4,algorithm='sage') TypeError
+sqrt(RIF(4),True) 2.0
+sqrt(m,prec=20) 2.0000
+sqrt(f,prec=20) 1.4142
+sqrt(n,prec=20) 1.7320
+sqrt(t,prec=20) 1.4142
+sqrt(b,prec=20) TypeError
+sqrt(2.0,prec=100) 1.4142135623730950488016887242
+sqrt(-2.0,False) ValueError
+sqrt(-2.0,True) 1.41421356237310*I
+sqrt(-2.0,extend=False) ValueError
+sqrt(-2.0,extend=False,all=True) ValueError
+sqrt(CC(-4),prec=100) 2.0000000000000000000000000000*I
+sqrt(CC(-4),all=True) [2.00000000000000*I, -2.00000000000000*I]
+sqrt(2,100,None,True) [1.4142135623730950488016887242, -1.4142135623730950488016887242]
+sqrt(2,20,all=True) [1.4142, -1.4142]
+sqrt(2/3,20) 0.81650
+sqrt(2/3,None,False) ValueError
+sqrt(4,True) 2.0
+sqrt(2,True) 1.0
+sqrt(RealField(100)(2),None,True) [1.4142135623730950488016887242, -1.4142135623730950488016887242]
+sqrt(RealField(100)(2),prec=20) 1.4142
+sqrt(CDF(-4),True) [2.0*I, -2.0*I]
+sqrt(ComplexField(100)(-4),True) [2.0000000000000000000000000000*I, -2.0000000000000000000000000000*I]
+sqrt(pi,prec=20) 1.7725
+sqrt(pi,all=True) [sqrt(pi), -sqrt(pi)]
+sqrt(pi,None,True) sqrt(pi)
+sqrt(QQbar(2),True,True) [1.414213562373095?, -1.414213562373095?]
+sqrt(AA(2),None,True) 1.414213562373095?
+sqrt(QQbar(-4),all=True) [2*I, -2*I]
+sqrt(m,all=True),sqrt(f,all=True),sqrt(t,all=True) ([2, 7, 8, 13], [3, 4], [t + 1, 2*t + 2])
+sqrt(m,extend=False),sqrt(f,extend=False),sqrt(t,extend=False) (2, 3, t + 1)
+sqrt(n,extend=False) ValueError
+sqrt(n,all=True) []
+sqrt(4,None,None,True,5) TypeError
+sqrt(4,foo=3) TypeError
+sqrt(z9^2,None,True) [t, 2*t]
+sqrt(z9,False,True) []
+sqrt(QQbar(2),None,False) 1.414213562373095?
+sqrt(QQbar(2),True) [1.414213562373095?, -1.414213562373095?]
+sqrt(AA(3),True) [1.732050807568878?, -1.732050807568878?]
+sqrt(Mod(1,8),None,True) [1, 3, 5, 7]
+sqrt(Mod(1,8),all=True) [1, 3, 5, 7]
+sqrt(Mod(3,8),False,True) []
+sqrt(Mod(4,2^64+13),None,True) [2, 18446744073709551627]
+sqrt(9,None,None,True) [3, -3]
+sqrt(9) 3
+sqrt(Mod(4,15),None) 2
+sqrt(Mod(4,15),None,all=True) [2, 7, 8, 13]
