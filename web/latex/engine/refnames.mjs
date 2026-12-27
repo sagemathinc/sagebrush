@@ -1,4 +1,4 @@
-// The texts of cleveref's \cref and \Cref and hyperref's \nameref, and a footnote's mark in the document's own format
+// The texts of cleveref's \cref and \Cref and hyperref's \nameref, its \hyperref[label]{text}, and a footnote's mark in the document's own format
 // (\thefootnote), a lazy chunk (dist/sagebrush-latex-refnames.js): the main group reads the labels, marks the references
 // and keeps the formats, and asks for this when a document uses one of them (render.mjs
 // needRefNames; pipeline.mjs declaresRefNames preloads it). The CLI and the tests install it at once.
@@ -91,6 +91,23 @@ Object.assign(R, {
     }));
     return html.get(key);
   },
+  // (a \nameref in math, typeset where it stands: a title not made yet, or with references in it, is taken from the run
+  //  before, with that run's own list of references: render.mjs mathRef)
+  mathName(n) {
+    const title = this.labels.get(n.key)?.name;
+    if (title !== undefined && !title.includes("\u0001R")) return this.resolveRef(n, "tex");
+    if (!this.prior) { (this.mathAhead ??= []).push(n); return "??"; }
+    const now = [this.labels, this.bib, this.refs];
+    [this.labels, this.bib, this.refs] = [this.prior.labels, this.prior.bib, this.prior.refs];
+    try { return this.resolveRef(n, "tex"); } finally { [this.labels, this.bib, this.refs] = now; }
+  },
+  // (\hyperref[key]{text}: both ends wait until the label is known, linkEnd, and the text stays between them, so that a
+  //  title with it can still be copied by \nameref. The references in it keep their text alone, as \ref* does)
+  linkTo(key, h) {
+    h = h.replace(/<a\b[^>]*>|<\/a>/g, "").replace(/\u0001R(\d+)\u0002/g, (_, k) => this.refPh({ ...this.refs[+k], star: true }));
+    return this.refPh({ cmd: "hyperref", key }) + h + this.refPh({ cmd: "hyperref", key, end: true });
+  },
+  linkEnd(r, plain, L) { return plain || !L?.id ? "" : r.end ? "</a>" : '<a class="ref" href="#' + L.id + '">'; },
   // (each kind of cut said once, as a problem)
   nameSaid(why) { (this.nameWhy ??= new Set()).has(why) || (this.nameWhy.add(why), this.problem("expansion", "\\nameref: " + why)); },
   // cleveref's \cref and \Cref, with its defaults (TeX Live's; the correctness review's digest, gap 2): each kind named ("section 1",
