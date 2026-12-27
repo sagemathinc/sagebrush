@@ -148,8 +148,6 @@ Lines of `test_mpoly_mixed_names.out` that are Sagebrush's; every other line is 
 | 461 | `(y^2 + 1.0)/y` | `(y^2 + 1)/y` |
 | 462 | `y/y` | `1` |
 | 463 | `1.0/y/y` | `1/y^2` |
-| 468 | `z + x` | `refused` |
-| 469 | `z + x` | `refused` |
 | 470 | `z + 1.0/y` | `refused` |
 | 471 | `1.0/y*z` | `refused` |
 | 472 | `1.0/y/z` | `refused` |

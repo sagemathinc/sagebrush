@@ -465,8 +465,8 @@ ZZ 1/y+z of QQ[y,z] | (z*y + 1)/y
 (2, 'Real Dou', 'y,z', 0, 'g==') | False
 (2, 'Real Dou', 'y,z', 1, 'f==') | False
 (2, 'Real Dou', 'y,z', 1, '==f') | False
-(2, 'Real Dou', 'y,z', 1, 'f+') | refused
-(2, 'Real Dou', 'y,z', 1, '+f') | refused
+(2, 'Real Dou', 'y,z', 1, 'f+') | z + x
+(2, 'Real Dou', 'y,z', 1, '+f') | z + x
 (2, 'Real Dou', 'y,z', 1, 'g+') | refused
 (2, 'Real Dou', 'y,z', 1, 'g*') | refused
 (2, 'Real Dou', 'y,z', 1, 'g/') | refused
