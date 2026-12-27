@@ -1323,7 +1323,8 @@ export class VolumeSync {
     };
 
     /** The folders in which every file, here or in the volume (also one that couldn't be taken here), is one of `ps`: the
-     *  outermost, each with those in it. `from`: a folder all of `ps` are in, and none around it. */
+     *  outermost, each with those in it. `from`: a folder all of `ps` are in, and none around it, whose name the volume
+     *  has for another file by now: what is there no more, nor here, doesn't count. */
     const wholeFolders = (ps: string[], from = ""): [string, string[]][] => {
       if (!this.files.removeFolder) return [];
       const count = (files: Iterable<string>) => {
@@ -1331,7 +1332,7 @@ export class VolumeSync {
         for (const p of files) for (let i = p.lastIndexOf("/"); i > 0; i = p.lastIndexOf("/", i - 1)) n.set(p.slice(0, i), (n.get(p.slice(0, i)) ?? 0) + 1);
         return n;
       };
-      const go = count(ps), all = go.size ? count(new Set([...local.keys(), ...skipped, ...others, ...apart, ...away, ...Object.keys(agreed), ...Object.keys(unread)])) : go, out = new Map<string, string[]>();
+      const go = count(ps), all = go.size ? count(new Set([...local.keys(), ...skipped, ...others, ...apart, ...(from ? [] : [...away, ...Object.keys(agreed), ...Object.keys(unread)])])) : go, out = new Map<string, string[]>();
       for (const p of ps) for (let i = p.indexOf("/", from.length); i > 0; i = p.indexOf("/", i + 1)) {
         const d = p.slice(0, i);
         if (go.get(d) !== all.get(d)) continue;

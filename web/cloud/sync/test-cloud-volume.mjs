@@ -2333,11 +2333,14 @@ try {
     if (folder !== "workspace") for (const [what, at, here, want, there, whole] of [
       ["at its name", "d", null, "d=file", "d=file", "d"], ["at the name of the one around it", "o", null, "o=file", "o=file", "o"],
       ["at its name, one inside changed here", "d", (b) => b.put("d/s/y", "mine"), "d=file", null, ""], ["at its name, one in it made here", "d", (b) => b.put("d/new", "mine"), "d=file", null, "d/s"],
+      ["at its name, one moved out of it here", "d", (b) => (b.put("e", b.text("d/x")), b.del("d/x")), "d=file e=x", "d=file e=x", "d"], ["at its name, one deleted here", "d", (b) => b.del("d/x"), "d=file", "d=file", "d"],
+      ["at its name, one in it that can't be read here", "d", "unread", "d=file", "d=file", "d"],
       ["at its name, the page closed as it's gone", "d", "closed", "d=file", "d=file", "d"] ]) {
-      const d = await pair(folder), o = at === "o" ? "o/d" : "d";
+      const d = await pair(folder), o = at === "o" ? "o/d" : "d", { write } = d.b.sync;
+      if (here === "unread") { d.b.sync.write = async (p, ...x) => (p === "d/n" ? "unread" : write(p, ...x)); d.a.put("d/n", "not here"); }
       d.a.put(o + "/x", "x"); d.a.put(o + "/s/y", "y");
       await d.sa.sync(); await d.sb.sync();
-      d.a.del(o + "/x"); d.a.del(o + "/s/y"); d.a.put(at, "file");
+      d.a.del(o + "/x"); d.a.del(o + "/s/y"); if (here === "unread") d.a.del("d/n"); d.a.put(at, "file");
       await d.sa.sync();
       if (typeof here === "function") here(d.b);
       const f = d.b.sync, go = f.removeFolder;
