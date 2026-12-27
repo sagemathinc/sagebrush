@@ -79,11 +79,6 @@
   "owner": "Magma compatibility/runtime memory",
   "row": "inv-26"
  },
- "lib/_magma.py ::  :: _RANDOM_ENUM_MAX = 10 ** 6 #0": {
-  "class": "3",
-  "owner": "Magma compatibility",
-  "row": "inv-25"
- },
  "lib/_magma.py ::  :: _REAL_PREC_MAX = 1000 #0": {
   "class": "1+2",
   "owner": "Magma compatibility/runtime memory",
@@ -388,7 +383,7 @@
   "owner": "Magma compatibility",
   "reason": "The maximal order provides the integral basis and parent of a prime ideal or its generators."
  },
- "lib/_magma.py :: _MSymGroup.__iter__ :: if self.n ** 3 // 2 > _COLLECT_MAX: #0": {
+ "lib/_magma.py :: _MSymGroup.__iter__ :: if self.n * (self.n * (self.n + 1) // 2 - 1) > _COLLECT_MAX: #0": {
   "class": "2",
   "disposition": {
    "2": {
@@ -558,6 +553,16 @@
   "reason": "the collection bound: the free heap over the allowance for one element, no number of our own"
  },
  "lib/_magma.py :: _collect_refusal :: names what is too large (\"A matrix of more than %d entries\"), pos where #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "owner": "Magma compatibility/runtime memory",
+  "reason": "the collection bound: the free heap over the allowance for one element, no number of our own"
+ },
+ "lib/_magma.py :: _counted :: if n == _COLLECT_MAX: #0": {
   "class": "2",
   "disposition": {
    "2": {
@@ -858,6 +863,16 @@
   "class": "none",
   "owner": "Magma compatibility",
   "reason": "shares the existing ff.work reservation across a collection of coefficients"
+ },
+ "lib/_magma.py :: _kept_elements :: if isinstance(s, (MRange, _MResRing)) and (s.size() if isinstance(s, MRange) else s.m) > _COLLECT_MAX: #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "owner": "Magma compatibility/runtime memory",
+  "reason": "the collection bound: the free heap over the allowance for one element, no number of our own"
  },
  "lib/_magma.py :: _like :: budget = [] if isinstance(u, _MPairUniverse) else None #0": {
   "class": "none",

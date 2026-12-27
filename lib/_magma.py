@@ -3299,6 +3299,27 @@ def _iter(s, line=None, col=None):
     raise MagmaError("iteration over %s is not supported yet" % ("a " + t if t else "this object"), "for")
 
 
+_COLLECTIONS = (MSeq, MRange, MSet, MTuple, list, tuple)
+
+
+def _kept_elements(s):
+    """The elements of s for a caller that keeps them all: those of a
+    structure, which are made one at a time however many there are, refused
+    past what one collection may hold."""
+    if isinstance(s, (MSeq, MSet, MTuple, list, tuple)):
+        return _iter(s)
+    if isinstance(s, (MRange, _MResRing)) and (s.size() if isinstance(s, MRange) else s.m) > _COLLECT_MAX:
+        raise _collect_refusal()
+    return _counted(_iter(s))
+
+
+def _counted(xs):
+    for n, x in enumerate(xs):
+        if n == _COLLECT_MAX:
+            raise _collect_refusal()
+        yield x
+
+
 # Infinite structures, which Magma doesn't iterate over
 _NO_ITERATION = frozenset("RngInt FldRat FldRe FldCom RngUPol RngMPol FldNum FldQuad FldCyc FldFunRat".split())
 
@@ -3468,7 +3489,7 @@ def _coerce_struct(x, u):
         try:
             return u._collection_element(x) if isinstance(u, _MOrder) else u._magma_coerce(x)
         except MagmaError as e:
-            if not isinstance(u, (_MResRing, _MFFPolyRing)) and _refuses(e):
+            if _refuses(e) if not isinstance(u, (_MResRing, _MFFPolyRing)) else getattr(e, "_memory_refusal", False):
                 raise  # (a refusal of Sagebrush's, not Magma's error)
             return _NOCOERCE
     if (u is _ZZ or u is _QQ) and _is_ff(x):
@@ -8058,7 +8079,9 @@ def _logic(op, a, b, pos):
 def _reduce(op, s, pos=None):
     if isinstance(s, MSeq) and any(x is _UNDEF for x in s):
         raise MagmaError("All of the sequence elements must be defined" if op in ("+", "*") else "Undefined sequence element", "'&%s'" % op, True, pos)
-    items = _matalg().unordered(s, op) if op in ("+", "*") and isinstance(s, MSet) and _ff_lin_in(s) else list(_iter(s))
+    if not isinstance(s, _COLLECTIONS) or type(s) is MTuple:
+        raise _bad_types("&" + op, (s,), pos)  # (Integers(5): a structure, no collection)
+    items = _matalg().unordered(s, op) if op in ("+", "*") and isinstance(s, MSet) and _ff_lin_in(s) else list(_kept_elements(s))
     if op in ("and", "or") and not all(isinstance(x, bool) for x in items):
         raise _bad_types("&" + op, (s,), pos)
     if not items:
@@ -14385,6 +14408,7 @@ def _extreme(s, f, name):
         # (an end of it: a range is never walked)
         last = s.c * f(1, -1) > 0  # (the last element of an increasing range is its largest)
         return _multi([s.b if last else s.a, s.size() if last else 1])
+    _no_structure(name, s)
     items = list(_iter(s))
     if not items:
         raise _arg_error(name, "Argument 1 is not non-empty")
@@ -15686,8 +15710,15 @@ def IsEmpty(s):
     return len(s) == 0
 
 
+def _no_structure(name, s):
+    """Magma's error for the structure s where `name` takes a sequence or a set: Setseq(Integers(5))."""
+    if not isinstance(s, _COLLECTIONS):
+        raise _bad_types(name, (s,), _located(name))
+
+
 def Seqset(s):
-    return _carry(MSet(_iter(s), universe=_declared(s)), s)
+    _no_structure("Seqset", s)
+    return _carry(MSet(_kept_elements(s), universe=_declared(s)), s)
 
 
 @_signature("Subsets", "SetEnum", ret="SetEnum")
@@ -15721,6 +15752,7 @@ def _subsets(S, k):
 
 
 def SetToSequence(s):
+    _no_structure("SetToSequence", s)
     return _carry(MSeq(s.ordered() if isinstance(s, MSet) else s, _declared(s)), s)
 
 
@@ -15728,11 +15760,12 @@ Setseq = SetToSequence
 
 
 def SequenceToSet(s):
-    return _carry(MSet(_iter(s), universe=_declared(s)), s)
+    _no_structure("SequenceToSet", s)
+    return _carry(MSet(_kept_elements(s), universe=_declared(s)), s)
 
 
 def Set(s):
-    return _carry(MSet(_iter(s), universe=_declared(s)), s)
+    return _carry(MSet(_kept_elements(s), universe=_declared(s)), s)
 
 
 def _declared(s):
@@ -15831,7 +15864,7 @@ def Universe(s):
         u = _more().universe_of(w[1], s)
         if u is not None:
             return u
-    items = list(_iter(s))
+    items = list(_kept_elements(s))
     if not items:
         if isinstance(s, MRange):
             return _ZZ
@@ -15862,11 +15895,6 @@ def Universe(s):
 _SEEDED = []
 
 
-# Random(S) of a collection without a known size enumerates at most this
-# many elements (HARD-581-2)
-_RANDOM_ENUM_MAX = 10 ** 6
-
-
 def _random_elt(s, random):
     """Random(S): an element of S, chosen without enumerating S when its
     size is known: a finite field by its coefficients, a range by its
@@ -15876,6 +15904,12 @@ def _random_elt(s, random):
             return s.K(random.randrange(s.p))
         g = s.K.gen()
         return sum((s.K(random.randrange(s.p)) * g ** i for i in range(s.n)), s.K(0))
+    if isinstance(s, _MResRing):
+        return _MResElt(random.randrange(s.m), s)
+    if isinstance(s, _MSymGroup):
+        images = list(range(1, s.n + 1))
+        random.shuffle(images)
+        return _MPerm(s, tuple(images))
     if isinstance(s, MRange):
         n = s.size()
         if not n:
@@ -15893,11 +15927,7 @@ def _random_elt(s, random):
     elif isinstance(s, (MSeq, MTuple, list, tuple)):
         v = s
     else:
-        v = []
-        for x in _iter(s):
-            if len(v) == _RANDOM_ENUM_MAX:
-                raise MagmaError("Random of a structure of more than %d elements is not supported yet" % _RANDOM_ENUM_MAX, "'Random'")
-            v.append(x)
+        v = list(_kept_elements(s))
     v = list(v) if not isinstance(v, (list, tuple)) else v
     if not v:
         raise MagmaError("Argument 1 is not non-empty", "'Random'")
@@ -19603,9 +19633,9 @@ class _MSymGroup:
         # Every permutation in Magma's order: h*u, with h over the stabilizer
         # of 1 (outer, in this same order) and u over the coset
         # representatives for the image of 1 (inner).
-        # (one at a time, however many: kept are only the representatives, n points each, at most n of them at each
-        # of n - 1 levels)
-        if self.n ** 3 // 2 > _COLLECT_MAX:
+        # (one at a time, however many: kept are only the representatives, n points each: n of them at the first
+        # level, n - 1 at the next, ... and 2 at the last)
+        if self.n * (self.n * (self.n + 1) // 2 - 1) > _COLLECT_MAX:
             raise _collect_refusal("The coset representatives of a symmetric group, more than %d points in all")
         self._shown = True  # (Magma prints its generators from then on)
         for images in _sym_elements(self.n, 1):
