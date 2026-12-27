@@ -33,7 +33,7 @@
     "kind": "function",
     "signature": "E = mape(F, A)\nE = mape(F, A, 'all')\nE = mape(F, A, dim)\nE = mape(F, A, vecdim)\nE = mape(___, nanflag)\nE = mape(___, zeroflag)\nE = mape(___, Weights=W)",
     "summary": "The mean absolute percentage error between a forecast and the actual values.",
-    "doc": "The mean of 100*abs((A - F)./A), F the forecast and A the actual values, of equal or compatible sizes. 'omitzero' leaves out the zeros of A, and values so small that the error is Inf. W has the size of F, A or F - A, or is a vector as long as the dimension.",
+    "doc": "The mean of 100*abs((A - F)./A), F the forecast and A the actual values, of equal or compatible sizes. A zero in A makes the mean Inf ('includezero', the default), also where F is zero; 'omitzero' leaves out the zeros of A, and values so small that the error is Inf. W has the size of F, A or F - A, or is a vector as long as the dimension.",
     "examples": [
       {
         "code": "mape([11 18 33], [10 20 30])",
@@ -45,7 +45,7 @@
       }
     ],
     "differs": [
-      "An element where F and A are both zero is refused without 'omitzero': 0/0, which the page doesn't settle. So is a NaN where A is zero, with 'omitzero' alone."
+      "A NaN where A is zero is refused with 'omitzero' alone: the page doesn't say whether it is left out."
     ],
     "status": "partial",
     "see_also": [

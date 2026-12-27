@@ -247,16 +247,20 @@ def pagenorm_(X, p=None):
 def _own_tol(A, k, tol):
     """tol, or, for a singular value of page k that is tol itself but computed a little above it, that computed value: the
     page's rule is that singular values equal to tol are left out"""
-    if A.cls == "single" or A.a.dtype.kind == "c" or not A.a[k].size or not 1e-100 < tol < 1e100:
+    if A.cls == "single" or not A.a[k].size or not 0 < tol < _math.inf or not np.all(np.isfinite(A.a[k])):
         return tol
     M = A.matrix(k)
-    if not np.all(np.isfinite(M)) or _m._extreme(M, -459, 459):
+    # (scaled and, a complex page, made real as pinv does it: each singular value is there twice then)
+    e = _m._extreme(M, -459, 459)
+    t = _m._ldexp(tol, e)
+    if _m._ldexp(t, -e) != tol:
         return tol
-    # (as pinv computes them)
+    M = _m._scale2(M, e) if e else M
+    M = _m._realified(M) if M.dtype.kind == "c" else M
     _, s, vh = np.linalg.svd(M, full_matrices=False)
     for i in range(s.size):
-        if tol < s[i] <= tol + 1e-13 * s[0] and _stretch(M, vh[i]) <= tol:
-            return float(s[i])
+        if t < s[i] <= t + 1e-13 * s[0] and _stretch(M, vh[i]) <= t:
+            return _m._ldexp(float(s[i]), -e)
     return tol
 
 
@@ -407,7 +411,8 @@ def pagemrdivide_(nargout, B, A, transpA=None):
 
 def _pivoted(M, most):
     """Q, d and the order of the columns of a QR factorization of M with column pivoting, at most `most` steps: Gram-Schmidt,
-    each column orthogonalized twice (Q's columns orthonormal to rounding), d the magnitudes of R's diagonal"""
+    each column orthogonalized until its length stays (Q's columns orthonormal to rounding, also one that is only the
+    rounding errors of a dependent column), d the magnitudes of R's diagonal"""
     W = np.array(M)
     Q = np.zeros((M.shape[0], most), dtype=M.dtype)
     d, order = [], []
@@ -419,9 +424,21 @@ def _pivoted(M, most):
             break
         v = W[:, q] / norms[q]
         P = Q[:, :j]
-        if j:
+        size, tries = 0.0 if j else 1.0, 0
+        while size < 0.5:
             v = v - P @ (np.conj(P.T) @ v)
-            v = v / _m._col_norms(v.reshape((-1, 1)))[0]
+            size = float(_m._col_norms(v.reshape((-1, 1)))[0])
+            tries += 1
+            if size == 0 or tries == 4 and size < 0.5:
+                # (rounding errors that lie in P's span: any direction outside it, the unit vector farthest from it)
+                v = np.zeros(v.shape, dtype=v.dtype)
+                v[int(np.argmin(np.sum(np.abs(P) ** 2, axis=1)))] = 1
+                v = v - P @ (np.conj(P.T) @ v)
+                v = v / _m._col_norms(v.reshape((-1, 1)))[0]
+                v = v - P @ (np.conj(P.T) @ v)
+                v = v / _m._col_norms(v.reshape((-1, 1)))[0]
+                break
+            v = v / size
         Q[:, j] = v
         d.append(float(norms[q]))
         order.append(q)
@@ -430,45 +447,180 @@ def _pivoted(M, most):
     return Q[:, :len(d)], np.array(d), order
 
 
+def _exact_rank(A):
+    """the rank of the finite matrix A, its elements taken as the fractions they are. They are mapped to the integers modulo
+    a prime p, 1/2 to (p+1)/2 and i to a square root of -1 (there is one, as p = 4 q + 1): a ring homomorphism, so the rank
+    there is never above A's, and below it only if p divides all of A's largest nonzero minors; the largest of the ranks for
+    three primes next to 2^26, whose products are exact in this numpy's integers, too"""
+    best = 0
+    for p in (67108837, 67108777, 67108757):
+        powers = {}
+
+        def residue(x):
+            n, d = x.as_integer_ratio()
+            if d not in powers:
+                powers[d] = pow((p + 1) // 2, d.bit_length() - 1, p)
+            return n % p * powers[d] % p
+
+        R = [residue(x) for x in A.real.reshape(-1).tolist()]
+        if A.dtype.kind == "c":
+            i = next(t for t in (pow(g, (p - 1) // 4, p) for g in range(2, 100)) if t * t % p == p - 1)
+            R = [(x + i * residue(y)) % p for x, y in zip(R, A.imag.reshape(-1).tolist())]
+        R = np.array(R, dtype=np.int64).reshape(A.shape)
+        rank = 0
+        for c in range(A.shape[1]):
+            at = np.nonzero(R[rank:, c])[0]
+            if not at.size:
+                continue
+            i = rank + int(at[0])
+            row = R[i] * pow(int(R[i, c]), p - 2, p) % p
+            R[i] = R[rank]
+            R[rank] = row
+            R[rank + 1:] = (R[rank + 1:] - R[rank + 1:, c:c + 1] * row % p) % p
+            rank += 1
+            if rank == A.shape[0]:
+                break
+        best = max(best, rank)
+        if best == min(A.shape):
+            break
+    return best
+
+
+def _exact_solution(A, B, tol, alpha, rank):
+    """_min_norm's X in whole numbers, each element rounded once; rank is the rank if it is known, else None: then tol
+    decides it. With S = A' A, the columns are eliminated from S in the order of the largest remaining diagonal element,
+    which is the square of R's. With C the r chosen columns, A of rank r is C C^+ A, and with M = C' C and H = C' A
+    X = H' Z, where (H H' + alpha^2 M) Z = C' B (derived here: X = G' Y with G = M^-1 H, Y = M Z; the derivative of
+    norm(C G X - B)^2 + alpha^2 norm(X)^2 is 0). The eliminations are Bareiss's, whose divisions leave no remainder"""
+    if B.dtype.kind == "c" and A.dtype.kind != "c":
+        return _exact_solution(A, B.real, tol, alpha, rank) + 1j * _exact_solution(A, B.imag, tol, alpha, rank)
+    n, two = A.shape[1], A.dtype.kind == "c"
+    if two:
+        A, B = _m._realified(A), np.vstack([B.real, B.imag])
+
+    def whole(M, *more):
+        """M's columns, and the numbers `more`, times the same power of 2 that makes them whole, and its exponent"""
+        cols = [[x.as_integer_ratio() for x in c] for c in M.T.tolist()]
+        more = [x.as_integer_ratio() for x in more]
+        e = max([d.bit_length() for c in cols + [more] for _, d in c], default=1) - 1
+        return [[x * ((1 << e) // d) for x, d in c] for c in cols + [more]], e
+
+    cols, e = whole(A, tol or 0.0, alpha)
+    tol, alpha = cols.pop()
+    rhs, f = whole(B)
+    rhs.pop()
+    dot = lambda x, y: sum(a * b for a, b in zip(x, y) if a)
+    N = len(cols)
+    S = [[dot(x, y) if j >= i else 0 for j, y in enumerate(cols)] for i, x in enumerate(cols)]
+    S = [[S[min(i, j)][max(i, j)] for j in range(N)] for i in range(N)]
+    W, chosen, last = [list(row) for row in S], [], 1
+    while len(chosen) < min(A.shape) and (rank is None or len(chosen) < rank * (1 + two)):
+        q = max((j for j in range(n) if j not in chosen), key=lambda j: W[j][j])
+        if W[q][q] <= (tol * tol * last if rank is None else 0):
+            break
+        for q in (q, q + n) if two else (q,):
+            chosen.append(q)
+            row, d = W[q], W[q][q]
+            for i in range(N):
+                if i not in chosen:
+                    x, own = W[i][q], W[i]
+                    W[i] = [(d * a - x * b) // last for a, b in zip(own, row)]
+            last = d
+    r = len(chosen)
+    H = [S[q] for q in chosen]
+    K = [[dot(x, y) + alpha * alpha * x[q] for q, y in zip(chosen, H)] + [dot(cols[p], b) for b in rhs] for p, x in zip(chosen, H)]
+    last = 1
+    for j in range(r):
+        d, row = K[j][j], K[j]
+        for i in range(j + 1, r):
+            x = K[i][j]
+            K[i] = [(d * a - x * b) // last for a, b in zip(K[i], row)]
+        last = d
+    X = np.zeros((N, len(rhs)))
+    for c in range(len(rhs)):
+        z = [0] * r
+        for i in range(r - 1, -1, -1):
+            z[i] = (last * K[i][r + c] - sum(K[i][j] * z[j] for j in range(i + 1, r))) // K[i][i]
+        for q in range(N):
+            x = sum(h[q] * t for h, t in zip(H, z))
+            try:
+                X[q, c] = (x << max(e - f, 0)) / (last << max(f - e, 0))
+            except OverflowError:
+                X[q, c] = _math.inf if x > 0 else -_math.inf
+    return X[:n] + 1j * X[n:] if two else X
+
+
 def _min_norm(A, B, tol, alpha, single):
     """the X of least norm among those that minimize norm(A*X - B), A taken as of the rank that tol gives it: with
     A P = Q R, Q's first r columns Q1 and T = Q1' A, X = T^+ Q1' B; with alpha the minimizer of
-    norm(A*X - B)^2 + alpha^2 norm(X)^2, which is T' (T T' + alpha^2 I)^-1 Q1' B (derived here: X is in T's row space)"""
+    norm(A*X - B)^2 + alpha^2 norm(X)^2, which is T' (T T' + alpha^2 I)^-1 Q1' B (derived here: X is in T's row space).
+    Where a diagonal element of R is next to its own rounding error, or to tol, A's exact rank says whether it is 0; where
+    it isn't, and X depends on it, X is computed in whole numbers"""
     m, n = A.shape
     dt = np.complex128 if "c" in (A.dtype.kind, B.dtype.kind) else np.float64
     X = np.zeros((n, B.shape[1]), dtype=dt)
     if not X.size or not m:
         return X
     k = _m._extreme(A, -459, 459)
-    A = (_m._scale2(A, k) if k else A).astype(dt)
-    Q, d, _ = _pivoted(A, min(m, n))
+    M = (_m._scale2(A, k) if k else A).astype(dt)
+    Q, d, _ = _pivoted(M, min(m, n))
     if not d.size:
         return X
+    noise = max(m, n) * _m._EPS * d[0]
     if tol is None:
         cut = max(m, n) * (_m._EPS_SINGLE if single else _m._EPS) * d[0]
-        if np.any((d > cut) & (d <= 10 * cut)):
-            raise _err("pagelsqminnorm: a page is so close to a matrix of lower rank that its rank depends on the default "
-                       "tolerance, which isn't documented: give the tolerance.")
+        near = 10 * cut
+        unsure = (d > cut) & (d <= near)
     else:
-        cut = _m._ldexp(tol, k)
+        cut, near = _m._ldexp(tol, k), 100 * noise
+        unsure = (d > cut) & (d <= near) | (cut > 0) & (np.abs(d - cut) <= 1e-12 * d[0])
+    if np.any(unsure):
+        r = _exact_rank(A)
+        d, unsure = d[:r], unsure[:r]
     r = int(np.sum(d > cut))
-    if r == 0:
+    if r == 0 and not np.any(unsure):
         return X
-    Q = Q[:, :r]
-    C = np.conj(Q.T) @ B
-    T = np.conj(Q.T) @ A
-    if alpha:
+    a = _m._ldexp(alpha, k)
+    if tol is not None and (not _math.isfinite(a) or np.any(unsure & (d > near))):
+        return _exact_solution(A, B, tol, alpha, None)
+    # (each right-hand side by a power of 2 of its own, so that neither its products nor its sums leave the range)
+    kb = [_m._extreme(B[:, j], -459, 459) for j in range(B.shape[1])]
+    if any(kb):
+        B2 = np.stack([_m._scale2(B[:, j], e) for j, e in enumerate(kb)], axis=1)
+    else:
+        B2 = B
+    C = np.conj(Q.T) @ B2
+    vague = C[:unsure.size][unsure]
+    Q, C = Q[:, :r], C[:r]
+    T = np.conj(Q.T) @ M
+    if a and _math.isfinite(a):
         # (T T' + alpha^2 I = [T, alpha I] [T, alpha I]', so the least-norm solution y of [T, alpha I] y = Q1' B has
         # T' (T T' + alpha^2 I)^-1 Q1' B as its first n rows)
-        T = np.concatenate([T, _m._ldexp(alpha, k) * np.eye(r)], axis=1)
+        T = np.concatenate([T, a * np.eye(r)], axis=1)
     # (T' P = Z S, so T^+ = Z S^-H P')
-    Z, _, order = _pivoted(np.conj(T.T), r)
+    Z, z, order = _pivoted(np.conj(T.T), r)
+    if z.size < r or not _math.isfinite(a):
+        return _exact_solution(A, B, None, alpha, r)
     S = np.conj(Z.T) @ np.conj(T.T)[:, order]
     Y = np.zeros((r, B.shape[1]), dtype=dt)
     for i in range(r):
         Y[i] = (C[order[i]] - np.conj(S[:i, i]) @ Y[:i]) / np.conj(S[i, i])
     X = (Z @ Y)[:n]
-    return _m._scale2(X, k) if k else X
+    if np.any(unsure):
+        # (a row of T of norm h adds at most h norm(c)/alpha^2 to X, c its row of C)
+        with np.errstate(all="ignore"):
+            most = near * _m._col_norms(vague) / a / a if a else _math.inf
+            small = bool(np.all(most <= 1e-10 * _m._col_norms(X)))
+        if not small and tol is None:
+            raise _err("pagelsqminnorm: a page is so close to a matrix of lower rank that its rank depends on the default "
+                       "tolerance, which isn't documented: give the tolerance.")
+        if not small:
+            return _exact_solution(A, B, tol, alpha, None)
+    if k or any(kb):
+        X = np.stack([_m._scale2(X[:, j], k - e) for j, e in enumerate(kb)], axis=1)
+        if not np.all(np.isfinite(X)):
+            return _exact_solution(A, B, None, alpha, r)
+    return X
 
 
 @bs("pagelsqminnorm", sparse=True)

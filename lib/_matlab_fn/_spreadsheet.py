@@ -5,11 +5,14 @@ Written from the published formats: ECMA-376 for the XML parts, PKWARE's APPNOTE
 open specifications [MS-XLS] (records) and [MS-CFB] (the compound file around them).
 
 open_book(bytes) and new_book(kind, names) give a workbook: names, kinds ('worksheet' or another), cells(i), put(i, ...),
-add(name), save().  A cell's value is a float, a str, a bool, or one of the classes below; an empty cell isn't there.
+add(name), save().  A cell's value is a float, a str, a bool, or one of the classes below; an empty cell isn't there, nor
+one that holds an empty text (a formula's result for a cell to look empty): cells(i, blank) puts those in the dict blank,
+{(row, column): whether a formula is there}.
 A file is changed by replacing cells in it: everything else in it is kept as it is, and what a change would break (an
 array formula, a table, a macro project in an .xls file) is refused.
 """
 
+import math
 import re
 import struct
 import zlib
@@ -102,6 +105,14 @@ def check_sheet_name(name):
     if not 1 <= len(name) <= 31 or re.search(r"[\x00\x03:\\*?/\[\]]", name) or name[0] == "'" or name[-1] == "'":
         raise _err("'%s' can't be the name of a worksheet: a name has 1 to 31 characters, none of : \\ / ? * [ ], and "
                    "no ' at its ends." % name)
+
+
+def check_number(x, fn):
+    """refuses the finite numbers that a cell doesn't hold: Microsoft's "Excel specifications and limits" has 2.2251E-308 as
+    the least positive one, so the denormalized doubles are none"""
+    if 0 < abs(x) < 2.2250738585072014e-308:
+        raise _err("%s: %g is closer to 0 than the numbers a spreadsheet's cell holds (at least 2.2251e-308): write 0 instead of it."
+                   % (fn, x))
 
 
 def _too_long(v):
@@ -368,8 +379,9 @@ class Xlsx(Book):
             raise _err("The sheet '%s' is not a worksheet: it has no cells." % self.names[i])
         return self._part(self.parts[i])
 
-    def cells(self, i):
+    def cells(self, i, blank=None):
         text = self._text(self._sheet(i))
+        blank = {} if blank is None else blank
         self._load_shared()
         strings, dates, out, r = self._strings, self._dates, {}, -1
         data = _element("sheetData").search(text)
@@ -383,17 +395,23 @@ class Xlsx(Book):
                 if not body:
                     continue
                 t = a.get("t", "n")
+                f = _F.search(body)
+                at = _attrs(f.group(1)) if f else {}
+                if "ref" in at and at.get("t") in ("array", "dataTable"):
+                    # (all its cells are the formula's)
+                    blank[_ref(at["ref"])[2:]] = True
                 if t == "inlineStr":
                     s = _IS.search(body)
                     v = _runs(s.group(2) or "") if s else ""
                 else:
-                    f = _F.search(body) is not None
                     v = _V.search(body)
-                    v = v.group(2) if v else None
-                    if f and (self.stale or v is None and t != "str"):
+                    v = (v.group(2) or "") if v else None
+                    # (an empty value is a text's only: for a number it says that there is none)
+                    none = v is None or t != "str" and not v.strip()
+                    if f and (self.stale or none):
                         out[r, c] = NOT_CALCULATED
                         continue
-                    if v is None:
+                    if none:
                         continue
                     if t == "s":
                         v = strings[int(v)]
@@ -404,16 +422,22 @@ class Xlsx(Book):
                     elif t == "e":
                         v = ErrorValue(_unxml(v))
                     elif t == "n":
-                        if not v.strip():
-                            continue
-                        v = float(v)
+                        try:
+                            v = float(v)
+                        except ValueError:
+                            raise _bad("the number '%s'" % v[:40])
+                        if not math.isfinite(v):
+                            raise _err("The spreadsheet's cell %s%d has a number that Sagebrush can't hold." % (col_name(c), r + 1))
                         if a.get("s", "0") in dates:
                             v = DateValue(v)
                     else:
                         raise _err("The spreadsheet has a cell of the type '%s', which is not supported in Sagebrush." % t)
-                # (an empty text is what a formula gives for a cell to look empty: no data)
                 if v != "" or type(v) is not str:
                     out[r, c] = v
+                else:
+                    blank[r, c] = f is not None
+        for p in [p for p in blank if p in out]:
+            del blank[p]
         return out
 
     def put(self, i, cells, clear=False):
@@ -937,8 +961,9 @@ class Xls(Book):
             if depth == 0 or depth == 1 and t in (0xEC, 0x5D, 0x1B6, 0x1C, 0x23E):
                 return k, k
 
-    def cells(self, i):
+    def cells(self, i, blank=None):
         recs = self._sheet(i)
+        blank = {} if blank is None else blank
         stale = any(k == _UNCALCED for k, _ in recs)
         a, z = self._table(recs)
         out, dates, strings = {}, self.dates, self.strings
@@ -978,18 +1003,30 @@ class Xls(Book):
                 elif v[6:] != b"\xff\xff":
                     number(r, c, xf, struct.unpack("<d", v)[0])
                 elif v[0] == 0:
+                    # (its text is in the String record after it)
+                    out[r, c] = NOT_CALCULATED
                     text_at = (r, c)
                 elif v[0] == 1:
                     out[r, c] = bool(v[2])
                 elif v[0] == 2:
                     out[r, c] = _error(v[2])
+                elif v[0] == 3:
+                    # (an empty text, by FormulaValue)
+                    blank[r, c] = True
+                else:
+                    out[r, c] = NOT_CALCULATED
             elif k == _STRING and text_at is not None:
                 n = struct.unpack("<H", d[:2])[0]
                 if len(d) < 3 + n * (1 + (d[2] & 1)):
                     raise _err("A formula's text in this .xls file is too long for Sagebrush.")
                 out[text_at] = _short_text(d, 0, True)
+                if not out[text_at]:
+                    blank[text_at] = True
                 text_at = None
-        return {p: v for p, v in out.items() if type(v) is not str or v != ""}
+        for p in [p for p, v in out.items() if type(v) is str and v == ""]:
+            del out[p]
+            blank.setdefault(p, False)
+        return out
 
     def _text_index(self, s):
         if not self.known:

@@ -16,6 +16,7 @@ the end of the file, new data is appended, and messages this module doesn't know
 
 import os
 import struct
+import sys
 import zlib
 
 import numpy as np
@@ -514,6 +515,7 @@ class Object:
         self.msgs = []
         self.blocks = []            # (continuation blocks: address, size)
         self._links = self._attrs = self._chunks = None
+        self.gone = False           # (no hard link leads to it any more: it lives as long as an identifier does)
 
     # -- the header itself
 
@@ -665,6 +667,9 @@ class Object:
         return "datatype" if M_TYPE in ts else "group"
 
     def refcount(self):
+        """the hard links to it, and for a named datatype also the datasets and attributes that have it"""
+        if self.gone:
+            return 0
         if self.ver == 1:
             return _uint(self.prefix, 4, 4)
         d = self.find(M_REFCOUNT)
@@ -672,8 +677,15 @@ class Object:
 
     def count_link(self, delta):
         """one hard link more or fewer"""
+        if self.gone:
+            # (the header still has the 1 of the last link)
+            self.gone = delta < 1
+            return
         n = self.refcount() + delta
         if n < 1:
+            self.gone = True
+            if not self.f.using.get(self.addr):
+                self.f.free(self)
             return
         if self.ver == 1:
             self.prefix = self.prefix[:4] + struct.pack("<I", n) + self.prefix[8:]
@@ -737,18 +749,55 @@ class Object:
         """add the attribute, or replace the one of its name"""
         old = [x for x in self.attrs() if x.name != a.name]
         same = self.attr(a.name)
-        tracked = [x.order for x in self.attrs() if x.order is not None]
-        a.order = same.order if same is not None else (max(tracked) + 1 if tracked else 0)
+        if same is not None and same.type.addr is a.type.addr is None and same.type.key() == a.type.key() and \
+                same.space.dims == a.space.dims and same.cset == a.cset:
+            # (what has it open reads the new value)
+            self.change_attr(same, a.raw)
+            return
+        a.order = same.order if same is not None else self._next_order(self.attrs())
         self._write_attrs(old + [a])
+        self.f.count_type(a.type, 1)
+        if same is not None:
+            self.f.count_type(same.type, -1)
+
+    def change_attr(self, a, raw):
+        """another value for one of the attributes"""
+        old, a.raw = a.raw, raw
+        try:
+            self._write_attrs(self.attrs())
+        except BaseException:
+            a.raw = old
+            raise
 
     def delete_attr(self, name):
-        self._write_attrs([x for x in self.attrs() if x.name != name])
+        a = self.attr(name)
+        self._write_attrs([x for x in self.attrs() if x is not a])
+        self.f.count_type(a.type, -1)
+
+    def _next_order(self, attrs):
+        """the creation order that the next attribute gets: it never goes back"""
+        info = self.find(M_ATTRINFO)
+        return max([_uint(info, 2, 2) if info is not None and info[1] & 1 else 0] + [a.order + 1 for a in attrs if a.order is not None])
+
+    def _attr_info(self, attrs):
+        """[the Attribute Info message] for these attributes, all in the header.  A version 2 header that has attributes
+        has it (the format's section IV.A.2.v): the library takes their number to be 0 without it"""
+        old = next((m for m in self.msgs if m[0] == M_ATTRINFO), None)
+        if old is None and (self.ver == 1 or not attrs):
+            return []
+        un = self.f.undef.to_bytes(self.f.so, "little")
+        info = self.find(M_ATTRINFO) if old else bytes([0, self.flags >> 2 & 3])
+        fl = info[1]
+        n = struct.pack("<H", min(self._next_order(attrs), 65535)) if fl & 1 else b""
+        return [[M_ATTRINFO, old[1] & ~2 if old else 0, bytes([0, fl]) + n + un * (3 if fl & 2 else 2), old[3] if old else 0]]
 
     def _write_attrs(self, attrs):
         f = self.f
         f.want_write()
         keep, attrs = self.msgs, sorted(attrs, key=lambda a: a.name.encode("utf-8", "surrogateescape"))
+        info = self._attr_info(attrs)
         self.drop(M_ATTR, M_ATTRINFO)
+        self.msgs += info
         for a in attrs:
             name = a.name.encode("utf-8", "surrogateescape") + b"\0"
             if a.type.addr is not None:
@@ -761,8 +810,12 @@ class Object:
                 self.msgs = keep
                 raise H5Error("the attribute %s has more than 64 KB of data, which Sagebrush can't write" % a.name)
             self.msgs.append([M_ATTR, 0, body, (a.order or 0) & 0xFFFF])
+        try:
+            self.save()
+        except H5Error:
+            self.msgs = keep
+            raise
         self._attrs = attrs
-        self.save()
 
     # -- groups
 
@@ -922,6 +975,12 @@ class Object:
             return None
         n = _uint(d, 4, 4)
         return bytes(d[8:8 + n]) if n else "default"
+
+    def alloc_time(self):
+        """when the data get their place in the file: 1 at the creation, 2 all at the first write, 3 chunk by chunk"""
+        d = self.find(M_FILL)
+        k = 0 if d is None else d[1] & 3 if d[0] == 3 else d[1]
+        return k or {COMPACT: 1, CONTIGUOUS: 2}.get(self.layout()[0], 3)
 
     def layout(self):
         """(class, a dictionary of what the class has)"""
@@ -1152,8 +1211,34 @@ class Object:
             filters = []
         return np.frombuffer(decode_chunk(b, _prod(chunk) * es, filters, rec[2]), dtype=dt).reshape(tuple(chunk) + more)
 
-    def write_box(self, lo, a):
-        """write the array of elements a from lo on"""
+    def allocate(self):
+        """a place in the file for all of the data that have none, filled with the fill value"""
+        f = self.f
+        t, dt, k, v = self._start()
+        full = self.space.shape()
+        cls, lay = self.layout()
+        if self.space.count() == 0:
+            return
+        if cls == CONTIGUOUS and lay["addr"] == f.undef:
+            size = _prod(full) * t.size
+            addr = f.alloc(size)
+            f.fill(addr, size, None if type(v) is int else self._blank((1,), dt, k, v).tobytes())
+            self.put(M_LAYOUT, encode_layout(CONTIGUOUS, f, addr=addr, size=size))
+            self.save()
+        elif cls == CHUNKED:
+            have = self.chunks()
+            b = None
+            for at in self._cover((0,) * len(full), full, lay["chunk"]):
+                if at not in have:
+                    b = b or encode_chunk(self._blank(lay["chunk"], dt, k, v).tobytes(), self.filters)
+                    have[at] = (f.alloc(len(b)), len(b), 0)
+                    f.write(have[at][0], b)
+            if b is not None:
+                self._save_chunks()
+
+    def write_box(self, lo, a, pick=None):
+        """write the array of elements a from lo on; pick, of a's sizes, says which of them are new: the others are
+        what the dataset has there, and a chunk with nothing new isn't stored for them"""
         f = self.f
         f.want_write()
         t, dt, k, v = self._start()
@@ -1179,23 +1264,29 @@ class Object:
                 self.save()
                 return
             addr = lay["addr"]
-            if addr == f.undef:
-                size = _prod(full) * t.size
+            size = _prod(full) * t.size
+            if addr == f.undef and len(b) == size:
                 addr = f.alloc(size)
-                if len(b) != size:
-                    f.write(addr, self._blank(full, dt, k, v).tobytes())
-                f.write(addr + lo[0] * row, b)
+                f.write(addr, b)
                 self.put(M_LAYOUT, encode_layout(CONTIGUOUS, f, addr=addr, size=size))
                 self.save()
                 return
+            if addr == f.undef:
+                self.allocate()
+                addr = self.layout()[1]["addr"]
             f.write(addr + lo[0] * row, b)
             return
         chunk = lay["chunk"]
         have = self.chunks()
+        if not have and self.alloc_time() == 2:
+            self.allocate()
+            lay = self.layout()[1]
         filters = self.filters
         moved = lay["index"] != 0
         for at in self._cover(lo, hi, chunk):
             dst, src = _overlap(at, chunk, lo, hi)
+            if pick is not None and not pick[src].any():
+                continue
             old = have.get(at)
             whole = all(s.start == 0 and (s.stop == c or p * c + s.stop == n) for s, c, p, n in zip(dst, chunk, at, full))
             if old is not None and not whole:
@@ -1264,6 +1355,8 @@ class Object:
         else:
             self.put(M_SPACE, encode_space(Space(dims, sp.maxdims), f.sl))
             self.save()
+        if self.alloc_time() == 1:
+            self.allocate()
 
     def storage_size(self):
         cls, lay = self.layout()
@@ -1364,6 +1457,50 @@ class Heap:
 # ------------------------------------------------------------------ files
 
 
+class _Reading:
+    """a file open for reading by its descriptor, which tells it from every other one (open(path, "rb") has none here)"""
+
+    def __init__(self, path):
+        self.fd = os.open(path, os.O_RDONLY)
+        self.pos = 0
+        self.near, self.nearby = 0, b""     # (what was read last around a small read, and where it begins)
+
+    def fileno(self):
+        return self.fd
+
+    def seek(self, pos, whence=0):
+        self.pos = pos if whence == 0 else os.fstat(self.fd).st_size + pos
+
+    def tell(self):
+        return self.pos
+
+    def _get(self, n):
+        os.lseek(self.fd, self.pos, 0)
+        out = []
+        while n > 0:
+            b = os.read(self.fd, min(n, 1 << 26))
+            if not b:
+                break
+            out.append(b)
+            n -= len(b)
+        return out[0] if len(out) == 1 else b"".join(out)
+
+    def read(self, n):
+        k = self.pos - self.near
+        if n > 4096:
+            b = self._get(n)
+        else:
+            if not 0 <= k <= len(self.nearby) - n:
+                self.near, self.nearby = self.pos, self._get(65536)
+                k = 0
+            b = self.nearby[k:k + n]
+        self.pos += len(b)
+        return b
+
+    def close(self):
+        os.close(self.fd)
+
+
 class File:
     """an HDF5 file, open for reading or (write) changes, which go to the file at once"""
 
@@ -1372,10 +1509,12 @@ class File:
         self.write_ok = write or create
         self.objects = {}
         self.heaps = {}
+        self.users = 0          # (the identifiers and running functions that have it open)
+        self.using = {}         # (the same for its objects, by address)
         self.fh = None
         self.length = 0
         try:
-            self.fh = open(path, "w+b" if create else "r+b" if write else "rb")
+            self.fh = open(path, "w+b" if create else "r+b") if self.write_ok else _Reading(path)
         except OSError as e:
             raise H5Error("%s: %s" % (path, e.strerror or "it can't be opened"))
         try:
@@ -1386,16 +1525,6 @@ class File:
         except BaseException:
             self.close()
             raise
-
-    def upgrade(self):
-        """a file open for reading, open for changes from now on"""
-        if not self.write_ok:
-            try:
-                fh = open(self.path, "r+b")
-            except OSError as e:
-                raise H5Error("%s: %s" % (self.path, e.strerror or "it can't be opened"))
-            self.fh.close()
-            self.fh, self.write_ok = fh, True
 
     def close(self):
         if self.fh is not None:
@@ -1504,6 +1633,20 @@ class File:
         self.fh.seek(self.base + addr)
         self.fh.write(b)
 
+    def fill(self, addr, n, element):
+        """n bytes of a repeated element at addr, None for zeros"""
+        if element is None:
+            if self.base + addr >= self.size():
+                # (a file reads as zeros where it was made longer)
+                return
+            element = b"\0"
+        b = element * (min(n, 1 << 24) // len(element) + 1)
+        b = b[:len(b) - len(b) % len(element)]
+        while n > 0:
+            self.write(addr, b if n >= len(b) else b[:n])
+            addr += len(b)
+            n -= len(b)
+
     def size(self):
         self.fh.seek(0, 2)
         return self.fh.tell()
@@ -1564,6 +1707,31 @@ class File:
         o.save()
         self.objects[o.addr] = o
         return o
+
+    def count_type(self, t, delta):
+        """a dataset or attribute more or fewer that has the datatype, when that is a named one"""
+        if t.addr is not None:
+            self.object(t.addr).count_link(delta)
+
+    def free(self, o):
+        """an object that nothing leads to goes, and with it its links to others.  Its header is marked, so that a
+        reference left somewhere finds nothing"""
+        kind = o.kind
+        if kind == "datatype":
+            return
+        try:
+            for k in o.links().values() if kind == "group" else ():
+                if k.kind == "hard":
+                    self.object(k.target).count_link(-1)
+            if kind == "dataset":
+                self.count_type(o.type, -1)
+            for a in o.attrs():
+                self.count_type(a.type, -1)
+        except H5Error:
+            # (a part that can't be read: what it leads to keeps its count)
+            pass
+        self.write(o.addr, b"\0\0\0\0")
+        self.objects.pop(o.addr, None)
 
     def shared_ref(self, addr):
         """the message that stands for a named datatype"""
@@ -1772,7 +1940,7 @@ class File:
     def lookup(self, start, path, follow=True, seen=0):
         """(the group, the link) path names from the object start, following soft links on the way; (None, None) for
         the start or the root itself; None where a part isn't there"""
-        parts = [p for p in path.split("/") if p and p != "."]
+        parts = components(path)
         o = self.root if path.startswith("/") else start
         group = link = None
         for i, p in enumerate(parts):
@@ -1807,6 +1975,26 @@ class File:
         if k is None:
             return self.root if path.startswith("/") else start
         return self.follow(group, k, seen)
+
+
+def components(path):
+    """the names in a path: "." is where one is, and ".." a name like another"""
+    return [p for p in path.split("/") if p and p != "."]
+
+
+def names_itself(path):
+    """whether a path ends with ".", which no link is"""
+    return path.rstrip("/").split("/")[-1] == "."
+
+
+def new_name(path):
+    """the names in the path of something new"""
+    parts = components(path)
+    if not parts:
+        raise H5Error("the new object needs a name")
+    if names_itself(path):
+        raise H5Error("the name '%s' already exists: a last '.' is the group itself" % path)
+    return parts
 
 
 def group_messages(tracked=False):
@@ -1856,57 +2044,80 @@ def is_hdf5(path):
 # ------------------------------------------------------------------ open files
 
 
-_open = {}
+# (one File for a real file, whatever name it is opened by and however often, as in the HDF5 library)
+_open = []
+# (closes the identifiers that no variable holds any more, files_hdf5lib.py's sweep)
+leftover = [None]
 
 
-def _same(f, path):
-    """whether the path still leads to the open file, and not to a new one, or none"""
+def _ident(st):
+    return st.st_dev, st.st_ino
+
+
+def _opened(path):
+    """the open File that the path leads to, or None: a link leads to it too, a new file in the old one's place doesn't"""
     try:
-        a, b = os.fstat(f.fh.fileno()), os.stat(path)
-    except (OSError, ValueError):
-        return False
-    return (a.st_dev, a.st_ino) == (b.st_dev, b.st_ino)
+        at = _ident(os.stat(path))
+    except OSError:
+        return None
+    for f in _open:
+        if _ident(os.fstat(f.fh.fileno())) == at:
+            return f
+    return None
 
 
 def acquire(path, write=False, create=False):
-    """the file, shared by everything of this session that has it open; release it when done"""
-    key = os.path.realpath(path)
-    e = _open.get(key)
-    if e is not None and (create or not _same(e[0], path)):
-        # what was open is no more: its identifiers are closed
-        del _open[key]
-        e[0].close()
-        e = None
-    if e is not None:
-        if write:
-            e[0].upgrade()
-        e[1] += 1
-        return e[0]
-    f = File(path, write, create)
-    f.key = key
-    _open[key] = [f, 1]
+    """the file, shared by everything of this session that has it open; release it when done.  As in the library, an open
+    file can't be created anew, nor one open for reading only be opened for writing"""
+    f = _opened(path)
+    if f is not None and (create or write and not f.write_ok) and leftover[0] is not None:
+        leftover[0]()
+        f = _opened(path)
+    if f is not None and create:
+        raise H5Error("the file '%s' is open, so it can't be created anew: close its identifiers first" % path)
+    if f is not None and write and not f.write_ok:
+        raise H5Error("the file '%s' is already open for reading only, so it can't be opened for writing: close its identifiers first" % path)
+    if f is None:
+        nc = sys.modules.get("_matlab_fn.files_netcdf")
+        mode = nc.open_mode(path) if nc is not None else None
+        if mode == "write" or mode and (write or create):
+            raise H5Error("the file '%s' is open as a netCDF file: close it with netcdf.close first" % path)
+        f = File(path, write, create)
+        _open.append(f)
+    f.users += 1
     return f
 
 
-def hold(f):
-    """one more user of an open file"""
-    _open[f.key][1] += 1
+def open_mode(path):
+    """"read" or "write" for an open file, None for another"""
+    f = _opened(path)
+    return None if f is None else "write" if f.write_ok else "read"
+
+
+def hold(f, o=None):
+    """one more user of an open file, and of an object of it"""
+    f.users += 1
+    if o is not None:
+        f.using[o.addr] = f.using.get(o.addr, 0) + 1
 
 
 def settle():
     """every change is in the files"""
-    for f, _ in list(_open.values()):
+    for f in list(_open):
         if f.write_ok:
             f.flush()
 
 
-def release(f):
-    e = _open.get(f.key)
-    if e is None or e[0] is not f:
-        return
-    e[1] -= 1
+def release(f, o=None):
+    if o is not None:
+        f.using[o.addr] -= 1
+        if not f.using[o.addr]:
+            del f.using[o.addr]
+            if o.gone:
+                f.free(o)
+    f.users -= 1
     if f.write_ok:
         f.flush()
-    if e[1] <= 0:
-        del _open[f.key]
+    if f.users <= 0:
+        _open[:] = [x for x in _open if x is not f]
         f.close()

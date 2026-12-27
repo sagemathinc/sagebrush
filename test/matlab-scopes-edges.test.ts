@@ -161,3 +161,18 @@ test("missing strings of complex numbers, calendar durations as indicators, setx
     "disp([fseek(f, 1, o) ftell(f) fseek(f, 1, int8(-1)) ftell(f)]), try, fseek(f, 0, [0 0]); catch e, disp(e.message(1:17)), end, fclose(f);",
   ]), ["0 1 0", "1+2i", "1 0 0", "0 1", "0 1", "1 10", "1 1", "uint8", "1", "0 1 0 1", "fseek: the origin"]);
 });
+
+test("a persistent variable has the value a recursive call gave it, read and changed in place", () => {
+  assert.deepEqual(run([
+    "disp(fib(20)), disp(calls()), disp(seen(1)), disp(nest(1)), disp(place(1)), disp(grow(3)), disp(part(1)), disp(alias())",
+    "function r = fib(n), persistent memo c; if isempty(c), c = 0; memo = nan(1, 50); end; c = c + 1;",
+    "if n < 2, r = n; elseif ~isnan(memo(n)), r = memo(n); else, memo(n) = fib(n-1) + fib(n-2); r = memo(n); end; if n == 20, calls(c); end, end",
+    "function r = calls(v), persistent k; if nargin, k = v; end; r = k; end",
+    "function r = seen(n), persistent k; if n, k = 1; seen(0); r = k; else, k = 5; r = k; end, end",
+    "function r = nest(n), persistent k; if n, k = 1; in(); r = k; else, k = 8; r = k; end; function in(), k = k + 1; nest(0); k = k + 1; end, end",
+    "function r = place(n), persistent v; if n, v = [1 2 3]; w = v; v(2) = numel(place(0)); r = [v w]; else, v(3) = 9; v(4) = 7; r = v; end, end",
+    "function r = grow(n), persistent v; if isempty(v), v = 0; end; v = [v n]; v(end+1) = -n; if n, grow(n-1); end; r = v; end",
+    "function r = part(n), persistent s; if n, s.a = 1; s.b(3) = part(0); r = [s.a s.b]; else, s.a = 4; s.b = [7 7]; r = 5; end, end",
+    "function r = alias(), persistent v; if isempty(v), v = [1 2 3]; end; r = use(v); r = [r v]; function q = use(a), v(1) = 99; q = a; end, end",
+  ]), ["6765", "39", "5", "9", "1 4 9 7 1 2 3", "0 3 -3 2 -2 1 -1 0 0", "4 7 7 5", "1 2 3 99 2 3"]);
+});

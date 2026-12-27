@@ -76,6 +76,9 @@ test("Weights: what the pages exclude or leave open is refused", () => {
     ["median([1 2; 3 4], [1 2], Weights=[1 1])", "! median: Weights goes with one dimension, not with several or 'all'."],
     ["mean([1 2; 3 4], Weights=[1 1 1])", "! mean: the weights must be a vector of 2, the elements along the dimension, or an array of A's size."],
     ["mean([1 2; 3 4], Weights=[1 1 1; 1 1 1])", "! mean: the weights must be a vector of 2, the elements along the dimension, or an array of A's size."],
+    // ("If W is a vector, it must have the same length as the operating dimension")
+    ["mean([2 4], 1, Weights=[2 2])", "! mean: a vector of weights must have as many elements as the dimension it goes along, here 1; mean's page takes weights of A's size only where they are no vector."],
+    ["median([2; 4], 2, Weights=[1; 2])", "! median: a vector of weights must have as many elements as the dimension it goes along, here 1; median's page takes weights of A's size only where they are no vector."],
     ["mean([1 2], Weights=[-1 2])", "! mean: the weights must be nonnegative and finite."],
     ["mean([1 2], Weights=[1 Inf])", "! mean: the weights must be nonnegative and finite."],
     ["mean([1 2], Weights=int8([1 2]))", "! mean: the weights must be a real double or single array."],

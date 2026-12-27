@@ -43,6 +43,10 @@ export type ChatMeta = {
 
 export const LOG_FORMAT = 1;
 export const CHAT_ID_RE = /^[a-z2-7]{16}$/;
+/** How the id begins that a message of another host's has here (messages/away.ts). That host sends it again until its agent
+ *  has it, so what became of it has to be right whenever this one stops: it counts as had once it's written down that its
+ *  agent is being given it (a receipt, "dispatching"). */
+export const AWAY_ID = "ap-";
 const SESSION_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 const THREAD_RE = /^[0-9A-Za-z][0-9A-Za-z_-]{0,127}$/;
 // (a model or effort goes on an agent's argv as the value of --model or --effort: it starts with a letter or digit, so

@@ -137,7 +137,7 @@
     "kind": "function",
     "signature": "TF = issortedrows(A)\nTF = issortedrows(A, column)\nTF = issortedrows(___, direction)\nTF = issortedrows(___, Name, Value)",
     "summary": "Whether the rows of a matrix are sorted.",
-    "doc": "The first column decides, and where it has equal neighbors the next one. column names the columns to use, a negative one for descending order; direction ('ascend', 'descend', 'monotonic', 'strictascend', 'strictdescend' or 'strictmonotonic') is one text or one for each column. The options are 'MissingPlacement' ('auto', 'first', 'last') and 'ComparisonMethod' ('auto', 'real', 'abs').",
+    "doc": "The first column decides, and where it has equal neighbors the next one. column names the columns to use, a negative one for descending order; direction ('ascend', 'descend', 'monotonic', 'strictascend', 'strictdescend' or 'strictmonotonic') is one text, or a cell array or string array with one for each column of A or, with column, for each element of column. The options are 'MissingPlacement' ('auto', 'first', 'last') and 'ComparisonMethod' ('auto', 'real', 'abs').",
     "examples": [
       {
         "code": "disp(issortedrows([2 7; 2 5; 6 1]))",

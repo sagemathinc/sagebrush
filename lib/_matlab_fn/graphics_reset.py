@@ -7,7 +7,7 @@ from _matlab_fn import bs
 @bs("reset")
 def reset_(h):
     """reset(h): the properties of figures and axes at their defaults, but for Position, Units and, on a figure, its
-    number, its window's behaviour and tools and its size on paper; what they hold stays"""
+    number, its window's behaviour and tools, PaperPosition and PaperUnits; what they hold stays"""
     if isinstance(h, _m.ValueObj):
         # (reset(ds): the datastore as if nothing had been read)
         from _matlab_fn import files_datastore

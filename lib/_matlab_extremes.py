@@ -128,20 +128,33 @@ def complex_deg(name, A, real):
         # (from 700 on the factor e^|y| in two halves: it passes the largest double before its product with a small s or c)
         far = a > 700
         half = np.exp(np.where(far, a, 0.0) / 2)
+        # (next to 0 the sine is below the normal doubles, and e^|y|/2 may be past the largest: x 2^200, whose sine is
+        # x 2^200 pi/180, and e^|y| in four parts)
+        low = far & (A.real != 0) & (np.abs(A.real) < 2.0 ** -900)
+        quarter = np.exp(np.where(low, a, 0.0) / 4)
 
         def times(p, f):
             r = np.where(far, p * (half / 2) * half * (np.sign(y) if f is np.sinh else 1.0), p * f(np.where(far, 0.0, y)))
-            return np.where(p == 0, 0.0, r)
+            r = np.where(p == 0, 0.0, r)
+            if p is s and np.any(low):
+                u = np.where(low, A.real, 0.0) * 2.0 ** 200 * (_math.pi / 180)
+                u = u * (quarter / 2) * quarter * 2.0 ** -200 * quarter * quarter * (np.sign(y) if f is np.sinh else 1.0)
+                r = np.where(low, u, r)
+            return r
         re_, im = (times(s, np.cosh), times(c, np.sinh)) if name == "sind" else (times(c, np.cosh), -times(s, np.sinh))
     else:
         # (the numerator and the denominator divided by cosh(y)^2, so that nothing overflows: with t = tanh y, q = 1/cosh y,
         # |cos z|^2 / cosh(y)^2 = t^2 + (q cos x)^2, a sum without cancellation; sin z likewise with sin x)
+        # (at a zero of the denominator's cosine or sine a y that underflowed to 0 still has its sign)
+        pole = ((c if name in ("tand", "secd") else s) == 0) & (A.imag != 0)
+        y = np.where(pole & (y == 0), np.copysign(5e-324, A.imag), y)
         t = np.tanh(y)
         q = np.where(a > 20, 2 * np.exp(-a), 1 / np.cosh(np.where(a > 20, 0.0, y)))
         p = q * (c if name in ("tand", "secd") else s)
         h = np.hypot(t, p)
         if name in ("tand", "cotd"):
             re_ = p / h * (q * (s if name == "tand" else c) / h)
+            re_ = np.where(pole, 0.0, re_)
             im = t / h / h if name == "tand" else -t / h / h
         else:
             re_ = p / h / h

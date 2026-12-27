@@ -195,7 +195,7 @@
     "kind": "function",
     "signature": "M = mean(A)\nM = mean(A, dim)\nM = mean(A, vecdim)\nM = mean(A, 'all')\nM = mean(___, outtype)\nM = mean(___, nanflag)\nM = mean(___, Weights=W)",
     "summary": "The arithmetic mean of an array's elements along its first non-singleton dimension, a given dimension or dimensions, or all of them.",
-    "doc": "The mean of an integer, logical or char array is double, unless `outtype` is `'native'` for an integer class (rounded to it). With `'omitnan'`, NaN elements are left out. `mean([])` is NaN. With `Weights=W`, a vector with one nonnegative weight for each element along the dimension or an array of A's size, it is the weighted mean `sum(W.*A)/sum(W)`.",
+    "doc": "The mean of an integer, logical or char array is double, unless `outtype` is `'native'` for an integer class (rounded to it). With `'omitnan'`, NaN elements are left out. `mean([])` is NaN. With `Weights=W`, a vector with one nonnegative weight for each element along the dimension or, where that is no vector, an array of A's size, it is the weighted mean `sum(W.*A)/sum(W)`.",
     "examples": [
       {
         "code": "mean([2 4 9])",
@@ -229,7 +229,7 @@
     "kind": "function",
     "signature": "M = median(A)\nM = median(A, dim)\nM = median(A, vecdim)\nM = median(A, 'all')\nM = median(___, nanflag)\nM = median(___, Weights=W)",
     "summary": "The median of an array's elements: the middle value once sorted, or the mean of the two middle values.",
-    "doc": "By default a NaN makes the median NaN; `'omitnan'` leaves NaN elements out. The median of an integer class is in that class. `median([])` is NaN. Logical input gives a logical median. With `Weights=W`, a vector with one nonnegative weight for each element along the dimension or an array of A's size, it is the value at which the weights, summed in sorted order, pass half of their sum.",
+    "doc": "By default a NaN makes the median NaN; `'omitnan'` leaves NaN elements out. The median of an integer class is in that class. `median([])` is NaN. Logical input gives a logical median. With `Weights=W`, a vector with one nonnegative weight for each element along the dimension or, where that is no vector, an array of A's size, it is the value at which the weights, summed in sorted order, pass half of their sum.",
     "examples": [
       {
         "code": "median([3 1 2 10])",
