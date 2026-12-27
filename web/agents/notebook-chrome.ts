@@ -271,10 +271,10 @@ export function notebookChrome(o: {
     ds.hide();
   };
   // (File: what applies to a file beside the chat: a copy beside it, downloads, its address; New, Open, Upload, Rename,
-  //  Delete are the Files tree's, Share and Print the notebook page's own)
+  //  Delete are the Files tree's; Print or save as PDF is Ctrl+P's too: notebook/print-alone.ts)
   renderFileMenu(T.fileMenu, {
     attr: "data-f", hideDisabled: true,
-    keys: { ...(o.saveCopy ? { saveCopy: "duplicate" } : {}), ...(o.share ? { share: "share" } : {}) },
+    keys: { ...(o.saveCopy ? { saveCopy: "duplicate" } : {}), ...(o.share ? { share: "share" } : {}), print: "print" },
     downloads: [{ key: "ipynb", label: ".ipynb" }, { key: "py", label: ".py" }],
     extra: o.address ? [{ after: "saveCopy", key: "copyaddr", label: "Copy address", title: o.address }] : [],
     chosen: () => toggleFile(false),
@@ -297,6 +297,7 @@ export function notebookChrome(o: {
     if (!k) return;
     toggleFile(false);
     const comp = o.comp(), mod = o.mod();
+    if (k === "print") return void Promise.resolve(comp?.imagesReady?.()).catch(() => {}).then(() => alive && window.print());
     if (k === "share") return void o.share!().catch((err) => say(`Not shared: ${why(err)}`, 6000));
     if (k === "ipynb") void file().then((f) => { download(fileName(".ipynb"), f.text, "application/x-ipynb+json"); if (f.but) say(`Downloaded${f.but}`, 8000); }).catch((err) => say(`Not downloaded: ${why(err)}`, 5000));
     else if (k === "py" && !(mod && comp?.cells().length)) say("Not downloaded: the notebook isn't loaded", 5000);
@@ -642,6 +643,11 @@ export function notebookChrome(o: {
     },
     wire() {
       showOther();
+      // (printed: the notebook if it's shown, or the version of it that TimeTravel shows)
+      o.mod().printAlone?.(() => {
+        const old = top.querySelector<HTMLElement>(".hnb-tt:not([hidden]) .nb-artifact"), root = old ?? o.art, at = old ? ` · ${top.querySelector(".hnb-ttinfo")?.textContent ?? ""}` : "";
+        return root.getClientRects().length ? { root, name: fileName(""), line: `${LANG_NAME[o.comp()?.mode ?? "python"] ?? "Python"} notebook · Sagebrush (sagebrush.space) · ${new Date().toLocaleString()}${at}` } : null;
+      }, signal);
       if (filesItem) filesItem.hidden = runsIn() !== "this browser";
       const comp = o.comp();
       showMode(comp.mode);
