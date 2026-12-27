@@ -101,3 +101,31 @@ test("a persistent variable is one variable for all calls of its function: a cal
     "  function keep(), n = max(n, 1); end", "end",
   ]), ["4", "5", "4 3 2 1 0", "30", "1 2 3 100 2 3", "1 1", "10", "1 2", "1 2 3 4", "3", "3", "5"]);
 });
+
+test("a persistent or global array that grows at every call isn't searched or copied; an argument read from it is", () => {
+  // (counted in the translated program: _holds is the search for an argument in the variable's value, _own_in's cp its copy)
+  const dir = mkdtempSync(join(tmpdir(), "sb-grow-"));
+  const grow = (name: string, first: string, add: string, decl = "persistent") =>
+    `function r = ${name}(x), ${decl} q, r = []; if isempty(x), r = q; return, end, if isempty(q), q = ${first}; end, ${add}; end`;
+  const count = (lines: string[]) => {
+    writeFileSync(join(dir, "g.m"), lines.join("\n") + "\n");
+    const cmd = (...args: string[]) => spawnSync(process.execPath, [cli, ...args], { cwd: dir, encoding: "utf8" });
+    const py = cmd("--matlab", "--emit", "g.m");
+    assert.equal(py.status, 0, py.stderr);
+    writeFileSync(join(dir, "g.py"), "import _matlab as _c\n_n = [0, 0]\n_h, _o = _c._holds, _c._own_in\n"
+      + "def _holds(v, ids):\n    _n[0] += 1\n    return _h(v, ids)\n"
+      + "def _own_in(d, name, v, key):\n    r = _o(d, name, v, key)\n    _n[1] += r is not v\n    return r\n"
+      + "_c._holds, _c._own_in = _holds, _own_in\n" + py.stdout + "\nprint('searched', _n[0], 'copied', _n[1])\n");
+    const r = cmd("g.py");
+    assert.equal(r.status, 0, r.stderr + r.stdout);
+    return r.stdout.trim().split("\n").map((l) => l.trim().replace(/ +/g, " "));
+  };
+  assert.deepEqual(count(["for k = 1:50, a([k k+1]); b([k k+1]); c([k k+1]); end", "disp([numel(a([])) numel(b([])) numel(c([]))])",
+    grow("a", "{}", "q{end+1} = x"), grow("b", "struct('v', {})", "q(end+1).v = x"), grow("c", "{}", "q{end+1} = x", "global")]),
+  ["50 50 50", "searched 0 copied 0"]);
+  assert.deepEqual(count(["f(1); f(2)", "function f(k), persistent q; if k == 1, q = {[1 2]}; return, end, g(q{1}); disp(q{1}), function g(x), q{1}(1) = 9; disp(x), end, end"]),
+    ["1 2", "9 2", "searched 1 copied 1"]);
+  // (a function that returns a global gives its value)
+  assert.deepEqual(run(["s([1 2 3]); a = r(); a(1) = 9; disp(r()), show(r()), disp(r())", "function s(x), global g, g = x; end", "function g = r(), global g, end",
+    "function show(x), global g, g(2) = 100; disp(x), end"]), ["1 2 3", "1 2 3", "1 100 3"]);
+});

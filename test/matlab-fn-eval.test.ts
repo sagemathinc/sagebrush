@@ -105,6 +105,20 @@ test("a persistent variable's value, after a call of the function itself, in eva
     "     6    12", ...Array(4).fill("Clearing the global or persistent variable 'n' inside a function is not supported."), "     1     2", "     1     2"));
 });
 
+test("an argument that eval's text reads from a global or persistent variable keeps its value while the function called changes that variable", () => {
+  assert.equal(run(lines(
+    "global g; g = [1 2 3]; eval('show(g)'); show(eval('g')); disp(g); eval('c = {g}; show(c{:})'); eval('[~, k] = max(g); show(g(k:end))'); t(); u();",
+    "function show(x), global g, g(2) = g(2) * 10; g(3) = 7; disp(x), end",
+    "function t(), global g, g = {[1 2 3]}; eval('part(g{1}); disp(g{1})'); part(eval('g{1}')); disp(g{1}); end",
+    "function part(x), global g, g{1}(1) = g{1}(1) + 10; disp(x), end",
+    // (the function itself, called from its own text; evalin and a handle too)
+    "function u(k), persistent q; if nargin, q(1) = q(1) + 100; disp(k); return, end; q = [1 2]; eval('u(q)'); u(eval('q')); v(); f = @() q; q(2) = 5; u(f()); disp(q); end",
+    "function v(), u(evalin('caller', 'q')); end",
+  )), lines("     1     2     3", "     1    20     7", "     1   200     7", "     1   200     7", "        2000           7",
+    "     1     2     3", "    11     2     3", "    11     2     3", "    21     2     3",
+    "     1     2", "   101     2", "   201     2", "   301     2", "   401     5"));
+});
+
 test("eval and global variables the code declares", () => {
   assert.equal(run(lines(
     "global G", "G = 1; eval('G = G + 1;'); disp([G look()]); up(); disp(G)",

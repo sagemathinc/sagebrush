@@ -3060,10 +3060,10 @@ class Function:
         self.varargin = varargin
         self.varargout = varargout
 
-    def call(self, nargout, args):
+    def call(self, nargout, args, fresh=False):
         if nargout > self.nout and not self.varargout and not (nargout == 1 and self.nout == 0):
             raise _err("Too many output arguments.", "MATLAB:TooManyOutputs")
-        if _globals or _persistents:
+        if (_globals or _persistents) and not fresh:
             # (an argument that may be a global's or a persistent variable's value, or part of one: global_own looks
             # when the function changes one in place, and makes the change to a copy)
             held = [a for a in args if type(a) not in _PLAIN]
@@ -3502,8 +3502,9 @@ def bare(v, name, show):
     return NOVAL
 
 
-def paren(obj, args, nargout=1):
-    """obj(args): a call, or indexing (nargout True: one value, the base of a further index, which may be a Pend)"""
+def paren(obj, args, nargout=1, fresh=False):
+    """obj(args): a call, or indexing (nargout True: one value, the base of a further index, which may be a Pend). fresh:
+    no argument is a global's or a persistent variable's value, or part of one (Function.call)"""
     t = type(obj)
     if t is np.ndarray and nargout <= 1:
         # (fast paths: one element, by one or two scalar subscripts)
@@ -3540,7 +3541,7 @@ def paren(obj, args, nargout=1):
             if a is COLON:
                 # (a function gets a bare colon as the character ':')
                 args = [Char(":") if b is COLON else b for b in args]
-        r = obj.call(nargout, args)
+        r = obj.call(nargout, args, True) if fresh and t is Function else obj.call(nargout, args)
         if nargout == 1 and r is NOVAL:
             raise _err("Too many output arguments.", "MATLAB:TooManyOutputs")
         return r
@@ -3561,9 +3562,9 @@ def paren(obj, args, nargout=1):
 call = paren
 
 
-def paren_r(args, obj, nargout=1):
-    """paren(obj, args, nargout) with the arguments evaluated first: a named function's call (src/matlab.ts)"""
-    return paren(obj, args, nargout)
+def paren_r(args, obj, nargout=1, fresh=False):
+    """paren(obj, args, nargout, fresh) with the arguments evaluated first: a named function's call (src/matlab.ts)"""
+    return paren(obj, args, nargout, fresh)
 
 
 def _not_local(name):
