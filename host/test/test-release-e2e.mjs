@@ -152,6 +152,12 @@ await part("an agent outside's program, installed by install.sh and brought up t
   publish("0.1.2", v2);
   r = await exec("sh", [script, B, "--outside"], env); publish("0.1.1", v1); const r2 = await exec("sh", [script, B, "--outside"], env);
   ok(r.code === 0 && r2.code === 0 && /newer than this 0\.1\.1: kept/.test(r2.out) && linkVersion(layout(prog).current) === "0.1.2", "installed again: fine, and an older release doesn't take its place", [r.out, r2.out]);
+  // (from a site with no signed releases, as a preview: no updates by itself; and another build of the same version takes the place of the one that runs)
+  const told = await exec(v2, ["outside", "install", "status"], env), upd = await exec(cmd, ["update"], env), doc = await exec(cmd, ["doctor"], env);
+  ok(told.out.includes("0.1.2 is installed") && /Run the line that installed it again/.test(upd.out) && !/NOT +newer versions/.test(doc.out), "installed with no release folder: it says so, and nothing is wrong with that", [told.out.slice(0, 200), upd.out, doc.out]);
+  const again = join(me, "again"), m = starts(), bytes = readFileSync(v2), word = Buffer.from("what works, what doesn't, and what to do"); bytes.write("WHAT", bytes.indexOf(word)); writeFileSync(again, bytes, { mode: 0o755 });
+  r = await exec(again, ["outside", "install", "status"], env);
+  ok(await until(() => starts() > m, 10_000, 100), "another build of the version that's here: the program starts anew as that", [r.out, r.err, log().slice(-600)]);
   await exec(cmd, ["stop"], env); await exec(cmd, ["stop", "--as", "quiet-bot"], env); void waits; srv.stop(true);
 });
 

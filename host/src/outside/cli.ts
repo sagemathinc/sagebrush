@@ -169,7 +169,7 @@ const COMMANDS: Record<string, (argv: string[]) => Promise<number>> = {
     const g = read(argv, {}), dir = folderOf(g), { logTo, serve } = await import("./serve.ts");
     // (one of another version that was just told to stop needs a moment)
     const log = logTo(dir), u = (await import("./install.ts")).updaterHere(log);
-    const o = { dir, version: VERSION, ...(u ? { update: () => u.updater.status } : {}), stopped: (anew?: boolean) => { if (anew) start(dir); process.exit(0); } };
+    const o = { dir, version: VERSION, ...(u ? { update: () => u.status() } : {}), stopped: (anew?: boolean) => { if (anew) start(dir); process.exit(0); } };
     let s = await serve(o);
     for (let i = 0; !s && i < 15; i++) { await new Promise((r) => setTimeout(r, 200)); s = await serve(o); }
     if (!s) return 0;
