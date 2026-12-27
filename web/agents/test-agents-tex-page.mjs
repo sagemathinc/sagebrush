@@ -132,13 +132,29 @@ try {
   ok("TP-run", await seen(`${page}.document.querySelector('.tex-preview')?.textContent.replace(/[\\s,\u2009]/g, "").includes("1180591620717411303424and4711")`, 90000), "Run runs its Sage code, which reads a file beside it on the host, and the preview has the results", await ev(`[${page}.document.querySelector('.tex-status')?.textContent, ${page}.document.querySelector('.tex-preview')?.textContent.slice(0, 200)]`));
   ok("TP-run-lazy", (await fetched(`/sagebrush-latex-sandbox/`)).length === 1, "…with the classes fetched for it, once");
 
+  // ---- typed, and not taken by the host before the page is closed: found again as the file is opened, in another page
+  await press(row("one.tex"));
+  await until(`${named("one.tex")} && /The very first/.test(${src}?.value ?? "")`);
+  const frameOf = () => ev(`new URL(${shown}.querySelector("iframe.tex-frame").src).searchParams.get("tex")`), was = await frameOf();
+  await ev(`(globalThis[Symbol.for("sagebrush.file-locations.v1")].registered.get(${JSON.stringify(LOC)}).writeIfUnchanged = () => Promise.reject(new Error("not now")), true)`);
+  await ev(`(() => { const t = ${src}; t.focus(); const i = t.value.indexOf(" first"); t.setSelectionRange(i, i); return ${page}.document.execCommand("insertText", false, " own"); })()`);
+  await sleep(2500);
+  const before = readFileSync(at("one.tex"), "utf8");
+  await go(`${origin}/agents/?speed=20`);
+  await until(`!!${row("one.tex")}`);
+  ok("TP-draft-ready", await seen(ready, 20000), "the page loaded again: an editor's page is ready");
+  await press(row("one.tex"));
+  const found = await seen(`${named("one.tex")} && /The very own first/.test(${src}?.value ?? "")`, 20000), now = await frameOf();
+  ok("TP-draft", before === tex("The very first.") && found && now !== was, "typed, and not saved as the page was closed: there again as the file is opened, in another editor's page", { before, now, was, text: await ev(`${src}?.value`) });
+  ok("TP-draft-saved", await there(() => readFileSync(at("one.tex"), "utf8") === tex("The very own first.")), "…and written on the host", readFileSync(at("one.tex"), "utf8"));
+
   // ---- a browser that can't move a loaded frame: a page for each
   const { identifier } = await send("Page.addScriptToEvaluateOnNewDocument", { source: "delete Element.prototype.moveBefore;" });
   await go(`${origin}/agents/?speed=20`);
   await until(`!!${row("one.tex")} && !("moveBefore" in Element.prototype)`, 20000);
   ok("TP-nomove-none", !(await seen(`!!${spare}`, 3000)), "a browser that can't move a loaded frame: none is kept ready");
   await press(row("one.tex"));
-  ok("TP-nomove", await seen(`${named("one.tex")} && /The very first/.test(${src}?.value ?? "")`, 40000), "…and a .tex opens all the same");
+  ok("TP-nomove", await seen(`${named("one.tex")} && /The very own first/.test(${src}?.value ?? "")`, 40000), "…and a .tex opens all the same");
   await send("Page.removeScriptToEvaluateOnNewDocument", { identifier });
 
   // ---- the page alone: nothing in it
