@@ -235,7 +235,8 @@ export class DiskBackend implements Backend {
     const keys: string[] = [];
     const walk = async (dir: string, keyPrefix: string) => {
       let ents;
-      try { ents = await readdir(dir, { withFileTypes: true }); } catch { return; }
+      // (only what isn't there has no names: a folder that can't be read is an error, as in get)
+      try { ents = await readdir(dir, { withFileTypes: true }); } catch (e: any) { if (e.code === "ENOENT" || e.code === "ENOTDIR") return; throw e; }
       for (const e of ents) {
         if (e.isDirectory()) await walk(join(dir, e.name), keyPrefix + decSeg(e.name) + "/");
         else if (e.name.endsWith("~")) {
