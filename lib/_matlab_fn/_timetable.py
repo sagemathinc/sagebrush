@@ -467,7 +467,8 @@ class TimetableProperties(Properties):
                 if name == "StartTime":
                     opts["TimeStep"] = step
                 elif t.n:
-                    opts["StartTime"] = rows_of(t.times, [0])
+                    # (numbers are made as doubles, and take v's class below: made in a single start's class they would be off)
+                    opts["StartTime"] = float(raw(t.times)[0]) if kind(t.times) == "n" else rows_of(t.times, [0])
                 times, step = generated(t.n, opts, "timetable")
             if kind(times) == "n" and kind(v) == "n":
                 # (timetable's page: numeric row times take the class of the value assigned)
@@ -532,7 +533,14 @@ def moved(t, start):
         if any(np.any(np.abs(a - out) > slack(times, start)) for a in others):
             raise _err("Moving these row times to another StartTime is not supported in Sagebrush: by the calendar or the clock, and by the time "
                        "elapsed, they would be different. Set RowTimes.")
-    return like(times, out)
+    if kind(times) != "n":
+        return like(times, out)
+    # (not rounded: setprop gives them start's class)
+    out = _m._box(out.reshape(1, -1))
+    if _m.class_(start) == "double" and is_regular(times) is not None and is_regular(out) is None:
+        raise _err("Setting a double StartTime for these single row times is not supported in Sagebrush: they have one step only up to the "
+                   "rounding of single, so in double they would have none. Set RowTimes.")
+    return out
 
 
 def time_step(t):

@@ -296,7 +296,7 @@ class Plan:
         if not gone.any():
             return v
         c = _m._arr(constant_row(v, self.constant, name, "Constant")).reshape(-1)[0]
-        a = np.array(_m._arr(v))
+        a = np.array(_m._arr(v), dtype=np.result_type(_m._arr(v), c))
         a[gone.reshape(a.shape)] = c
         return _m._box(a)
 
@@ -426,6 +426,18 @@ def most(xs, k):
     return min(at.items(), key=lambda e: (-len(e[1]), e[0]))[1][0]
 
 
+def same_precision(name, times, new):
+    """refuses numeric row times, one single and the other double, of which some are the same only once rounded to single"""
+    if _m.class_(times) == _m.class_(new):
+        return
+    x, y = (raw(times), raw(new)) if _m.class_(times) == "single" else (raw(new), raw(times))
+    with np.errstate(over="ignore"):
+        r = y.astype(np.float32).astype(np.float64)
+    if np.any(np.isin(r[r != y], x)):
+        raise _err("%s: row times that are single for the one and double for the other, and the same only when rounded to single, are not "
+                   "supported in Sagebrush: convert them to one class first." % name)
+
+
 def new_times(plan, tts, spec, name):
     """the row times that a step, or a vector of times, says"""
     first = tts[0].times
@@ -452,6 +464,9 @@ def new_times(plan, tts, spec, name):
     if kind(times) != kind(first):
         raise _err("%s: the new row times must be %s values, as the timetable's are." % (name, KINDS[kind(first)]))
     same_zone(times, *(t.times for t in tts))
+    if kind(times) == "n":
+        for t in tts:
+            same_precision(name, t.times, times)
     y = raw(times)
     if not np.isfinite(y).all() or np.any(np.diff(y) <= 0):
         raise _err("%s: the new row times must be finite, all different and in ascending order." % name)
@@ -525,6 +540,9 @@ def synchronize_(*args):
     for t in tts:
         plan.check(raw(t.times))
     how = (_m._text(lead[0]) or "").lower() if lead and _m._istext(lead[0]) else "union" if not lead else ""
+    if how and kind(tts[0].times) == "n" and len({_m.class_(t.times) for t in tts}) > 1:
+        raise _err("synchronize: which class the new row times have when some timetables' are single and others' double is not known in "
+                   "Sagebrush: convert them to one class first, or give the new row times.")
     if how in ("union", "intersection", "commonrange", "first", "last"):
         if "TimeStep" in opts or "SampleRate" in opts:
             raise _err("synchronize: TimeStep and SampleRate go with 'regular'.")

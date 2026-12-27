@@ -335,6 +335,7 @@
       }
     ],
     "differs": [
+      "Row times that are single on one side and double on the other, and the same only when rounded to single, are refused: convert them to one class first.",
       "With a time zone, days and longer steps begin at the clock's midnights, and hours and shorter ones at its whole hours, minutes or seconds; a step that a change of the clock isn't a multiple of, such as six hours over a daylight saving change, is refused (the page doesn't say).",
       "Interpolation of data with NaN, 'nearest' halfway between two rows, a function of an empty bin, VariableContinuity, and time steps that don't divide a day (for datetimes) are refused. So are a timetable without sorted row times for 'previous', 'next' and 'nearest', and new row times that are not all different."
     ],
@@ -361,6 +362,7 @@
     ],
     "differs": [
       "Interpolation of data with NaN, 'nearest' halfway between two rows, a function of an empty bin, VariableContinuity, and time steps that don't divide a day (for datetimes) are refused. So are a timetable without sorted row times for 'previous', 'next' and 'nearest', and new row times that are not all different.",
+      "Timetables of which some have single and others double row times are refused unless the new row times are given: which class the result has is not known here.",
       "Timetables with a name in common must be variables, not expressions."
     ],
     "status": "partial",

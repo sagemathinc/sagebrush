@@ -201,6 +201,29 @@ test("timetable: TimeStep and SampleRate are those of the row times as they are 
     ["T.Properties.StartTime = datetime(2024, 2, 1)", /Set RowTimes/], ["U.Properties.StartTime = datetime(2024, 2, 1)", /another type/], ["U.Properties.StartTime = hours(NaN)", /not missing/], ["W.Properties.StartTime = hours(1)", /missing/]]);
 });
 
+test("single row times: properties set on them are made in double, and none is lost where the other times are double", () => {
+  const T = "timetable((1:4)', RowTimes=single((0:3)'))";
+  same([`R = ${T}; R.Properties.SampleRate = 10; S = ${T}; S.Properties.TimeStep = .1; A = ${T}; A.Properties.StartTime = .1; B = ${T}; B.Time(4) = 5; B.Properties.StartTime = .1;`,
+    "C = timetable((1:4)', RowTimes=(0:3)'); C.Properties.SampleRate = single(10); D = timetable((1:4)', RowTimes=single((0:3)'/10)); D.Properties.StartTime = single(1);",
+    "E = timetable((1:4)', SampleRate=10, StartTime=single(0)); E.Properties.StartTime = 0;",
+    "F = timetable([1; 2], RowTimes=single([0; 1]), VariableNames=\"a\"); G = timetable([3; 4], RowTimes=[.1; .2], VariableNames=\"b\"); H = synchronize(F, G, [0; .1; .2; 1]);"], [
+    ["isregular(R)", "true"], ["R.Properties.SampleRate", "10"], ["class(R.Time)", "'double'"], ["R.Time", "(0:3)'/10"], ["retime(R, (0:3)'/10).Var1", "[1; 2; 3; 4]"],
+    ["isregular(S)", "true"], ["S.Properties.TimeStep", ".1"], ["retime(S, (0:3)'*.1).Var1", "[1; 2; 3; 4]"],
+    ["A.Time", "(0:3)' + .1"], ["isregular(A)", "true"], ["retime(A, (0:3)' + .1).Var1", "[1; 2; 3; 4]"], ["B.Time", "[0; 1; 2; 5] + .1"],
+    ["class(C.Time)", "'single'"], ["C.Time", "single((0:3)'/10)"], ["isregular(C)", "true"], ["class(D.Time)", "'single'"], ["isregular(D)", "true"],
+    ["E.Time", "(0:3)'*.1"], ["isregular(E)", "true"], ["retime(E, (0:3)'*.1).Var1", "[1; 2; 3; 4]"],
+    [`retime(${T}, [1; 2.5; 3]).Var1`, "[2; NaN; 4]"], ["H.b", "[NaN; 3; 4; NaN]"], ["H.a", "[1; NaN; NaN; 2]"],
+  ]);
+  errors(["A = timetable([1; 2], RowTimes=single([0; 1]), VariableNames=\"a\"); B = timetable([3; 4], RowTimes=[.1; .2], VariableNames=\"b\"); S = timetable((1:4)', RowTimes=single((0:3)'/10)); D = timetable((1:4)', RowTimes=(0:3)'/10, VariableNames=\"d\");"], [
+    ["synchronize(A, B)", /which class/], ["synchronize(B, A)", /which class/], ["synchronize(A, B, 'last')", /which class/], ["synchronize(B, A, 'first')", /which class/], ["synchronize(A, B, 'regular', 'mean', 'TimeStep', .5)", /which class/],
+    ["retime(S, (0:3)'/10)", /same only when rounded/], ["retime(D, single((0:3)'/10), 'previous')", /same only when rounded/], ["synchronize(S, D, (0:3)'/10)", /same only when rounded/],
+    ["S.Properties.StartTime = 0", /Set RowTimes/]]);
+});
+
+test("fillwithconstant with a complex constant keeps its imaginary part", () => {
+  same(["T = timetable([1; NaN], RowTimes=[1; 2]);"], [["retime(T, [1; 2; 3], 'fillwithconstant', Constant=2+3i).Var1", "[1; 2+3i; 2+3i]"], ["retime(T, [1; 2], 'fillwithconstant', Constant=2+3i).Var1", "[1; 2+3i]"]]);
+});
+
 test("fillmissing of a timetable: gaps are as long as their row times say, which must increase", () => {
   const make = (t: string, f: string) => `${t} = timetable([1; NaN; 4], RowTimes=${f}([0; 1; 20]));`;
   const methods = ["previous", "next", "nearest", "linear", "spline", "pchip", "makima"];
