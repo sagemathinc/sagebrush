@@ -1543,8 +1543,20 @@ class HeckeOperator:
             sage: M = CuspForms(11)
             sage: M.T(2) == M.T(9), M.T(2) == -2, M.T(2) == M.T(3)
             (True, True, False)
+
+        So does a constant polynomial, and a square matrix c*I for c, whatever
+        its size.  Any other matrix is unequal, the operator's own too
+        (compare the two matrices instead).  A Python Fraction is in no ring::
+
+            sage: M.T(2) == M.T(2).matrix(), M.T(2) == QQ['x'](-2), M.T(2) == matrix(QQ, 2, 2, -2)
+            (True, True, True)
+            sage: T = CuspForms(23).T(5); T == T.matrix(), T.matrix() == T, T.matrix() == T.matrix()
+            (False, False, True)
+            sage: from fractions import Fraction
+            sage: M.T(2) == Fraction(-2)
+            False
         """
-        from sage_all import QQ, identity_matrix, parent
+        from sage_all import identity_matrix
         K, d = self._M.base_ring(), self._M.dimension()
         if isinstance(other, HeckeOperator):
             if self._M != other._M:
@@ -1552,11 +1564,16 @@ class HeckeOperator:
             if self._n == other._n:
                 return True
             matrix, charpoly = other._action, other.charpoly
-        elif isinstance(other, int) or parent(other) in (QQ, K):
-            c = K(other)
-            matrix, charpoly = lambda: c * identity_matrix(K, d), lambda: (self._M.hecke_polynomial(1).parent().gen() - c) ** d
         else:
-            return False
+            c = _as_constant(K, other)
+            if c is None:
+                return False
+            if not d or not c:
+                return True
+            c = c[0]
+            if c is None:
+                return False
+            matrix, charpoly = lambda: c * identity_matrix(K, d), lambda: (self._M.hecke_polynomial(1).parent().gen() - c) ** d
         try:
             return self._action() == matrix()
         except NotImplementedError:  # (no matrix with a character: the polynomials can still tell them apart)
@@ -1565,6 +1582,7 @@ class HeckeOperator:
             raise
 
     __hash__ = None  # (as in Sage)
+    _no_scalar = True  # (matrix == T asks T)
 
     def _action(self):
         from sage_all import identity_matrix
@@ -1573,6 +1591,58 @@ class HeckeOperator:
 
     def __repr__(self):
         return "Hecke operator T_%d on %s" % (self._n, self._M)
+
+
+def _as_constant(K, x):
+    """x read as a constant of K, as Sage's comparison of x with a Hecke
+    operator over K reads it: None when x isn't of a ring whose constants
+    map to K; else (c,), with c None when x isn't a constant; () for the
+    matrix without entries, which every constant equals.
+
+    EXAMPLES::
+
+        sage: from _sage_modular import _as_constant
+        sage: [_as_constant(QQ, x) for x in [2, 1/2, 2.0, GF(5)(2), 'a', matrix(QQ, 2, 2, 3), matrix(QQ, 0, 0)]]
+        [(2,), (1/2,), None, None, None, (3,), ()]
+        sage: R.<x> = ZZ[]; [_as_constant(GF(7), a) for a in [9, 1/2, R(9), x, QQ['x'](2)]]
+        [(2,), None, (2,), (None,), None]
+    """
+    from operator import index
+    from sage_all import QQ, ZZ, Rational, parent
+    import _parents
+    if isinstance(x, int) or type(x).__module__ == "numpy" and type(x).__name__.startswith(("int", "uint")):
+        return (K(index(x)),)
+    if isinstance(x, _Fr) and not isinstance(x, Rational):
+        return None  # (Python's own)
+    constant, empty = True, False
+    R = parent(x)
+    while True:
+        if _parents._is_a(x, _parents._POLYNOMIALS_SERIES):
+            c = x.constant_coefficient() if hasattr(x, "constant_coefficient") else x[0]
+            constant = constant and bool(x == c)
+            R, x = R.base_ring(), c
+            continue
+        from _sage_ffmat import _shape
+        s = _shape(x)
+        if s is None or s[0] != "matrix":
+            break
+        _, R, rows, ncols = s
+        if len(rows) != ncols:
+            return None
+        empty = empty or not ncols
+        x = R(rows[0][0] if ncols else 0)
+        constant = constant and all(bool(a == (x if i == j else 0)) for i, r in enumerate(rows) for j, a in enumerate(list.__iter__(r)))
+    if isinstance(R, type) or not (R is ZZ or R == K or R == QQ and not K.characteristic() or _maps_to(R, K)):
+        return None
+    return () if empty else (K(x) if constant else None,)
+
+
+def _maps_to(R, K):
+    """Whether the ring R is a field or ring of residues or a cyclotomic field inside K, a finite or a cyclotomic field."""
+    from sage_all import QQ
+    if K == QQ or not hasattr(R, "characteristic") or not hasattr(R, "is_exact") or not R.is_exact():
+        return False
+    return K.has_coerce_map_from(R)
 
 
 def _positive_index(n):
@@ -2658,6 +2728,10 @@ class _QSpace:
             Traceback (most recent call last):
             ...
             IndexError: n must be positive.
+            sage: CuspForms(1, 1).hecke_matrix(4), CuspForms(1, 1).hecke_polynomial(4)
+            ([], 1)
+            sage: CuspForms(11, 1).hecke_polynomial(4)  # sagebrush only
+            1
 
         A fraction is refused (Sage 10.10 truncates it: T_2 here)::
 
@@ -2670,7 +2744,7 @@ class _QSpace:
         n = _hecke_index(n)
         self._check_trivial()
         A, parts = self._amb(), self._parts()
-        if n == 1:
+        if n == 1 or not self.dimension():
             M = identity_matrix(QQ, self.dimension())
         elif parts in (["cusp"], ["cusp_new"]) and all(int(p) < _CUSP_HECKE_PRIME_BELOW for p, _ in ZZ(n).factor()):
             def at_prime(p):

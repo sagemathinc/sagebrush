@@ -2682,8 +2682,8 @@ class Series:
             sage: s + O(s^3) == s, R([s + O(s^3), 1]) == R([s, 1])  # sagebrush only
             (True, True)
         """
-        if type(o).__name__ == "ndarray":
-            return NotImplemented  # (the array answers for each of its values)
+        if type(o).__name__ in ("ndarray", "HeckeOperator"):
+            return NotImplemented  # (the array answers for each of its values; the operator for constants)
         if type(o).__name__ == "MFraction":
             return self._several_variables(o, _parents._op.eq)
         if type(o).__name__ == "FractionFieldElement":

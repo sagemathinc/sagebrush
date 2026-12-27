@@ -2465,6 +2465,16 @@ class _ModularSymbolsSubspace:
         """The coefficient field of the ambient space."""
         return self._A.base_ring()
 
+    def character(self):
+        """The character of the ambient space.
+
+        EXAMPLES::
+
+            sage: ModularSymbols(DirichletGroup(5).gen()^2).cuspidal_submodule().character()
+            Dirichlet character modulo 5 of conductor 5 mapping 2 |--> -1
+        """
+        return self._A.character()
+
     def _gamma1_parts(self):
         """One nontrivial cuspidal summand for each Galois orbit."""
         from _sage_modular import DirichletGroup, _dims

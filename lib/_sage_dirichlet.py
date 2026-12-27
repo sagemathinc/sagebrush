@@ -173,6 +173,16 @@ class DirichletCharacter:
         """
         return self.order() == 1
 
+    def base_ring(self):
+        """The ring the values are in, that of the character's group.
+
+        EXAMPLES::
+
+            sage: DirichletGroup(5).gen().base_ring(), kronecker_character(5).base_ring()
+            (Cyclotomic Field of order 4 and degree 2, Rational Field)
+        """
+        return self._G.base_ring()
+
     def __call__(self, a):
         """The value chi(a), an element of a cyclotomic field (0 if gcd(a, N) > 1).
 
