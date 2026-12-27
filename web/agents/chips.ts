@@ -5,7 +5,7 @@
 // never guessed. What a message says is untrusted: what's shown is the address as the tools read it (production's
 // parser, web/workspace/address.ts, through address-text.ts), and a chip is made of DOM nodes and textContent, never
 // of markup from the message.
-import { BROWSER_PLACE, format, type Address } from "../workspace/address";
+import { BROWSER_PLACE, format, fromHome, type Address } from "../workspace/address";
 import { CLOUD, findAddresses, parseKnown } from "../workspace/address-text";
 
 export type ChipPlaces = {
@@ -28,12 +28,12 @@ const unbadged = (place: string) => place === CLOUD || place === BROWSER_PLACE;
 
 /** A path's folder as shown: ~ for the home folder on a machine. */
 export function folderText(a: Address, p: ChipPlaces): string {
-  const dir = a.path.replace(/\/[^/]*$/, "") || "/", home = unbadged(a.place) ? null : p.home(a.place);
-  return home && (dir === home || dir.startsWith(home + "/")) ? "~" + dir.slice(home.length) : dir;
+  const dir = a.path.replace(/\/[^/]*$/, "") || "/";
+  return unbadged(a.place) ? dir : fromHome(dir, p.home(a.place));
 }
 /** An address as shown and copied: as the tools write it (~/… under a machine's home, where it's known). */
 export function shownAddress(a: Address, p: ChipPlaces): string {
-  try { return format(a, unbadged(a.place) ? null : p.home(a.place)); } catch { return format(a); }
+  try { return format(unbadged(a.place) ? a : { ...a, path: fromHome(a.path, p.home(a.place)) }); } catch { return format(a); }
 }
 /** `written`: the address as the message has it, where that isn't its canonical text: what Find looks in. */
 export function chipFor(a: Address, p: ChipPlaces, written?: string): HTMLElement {
@@ -54,6 +54,14 @@ export function chipFor(a: Address, p: ChipPlaces, written?: string): HTMLElemen
 function paintChip(c: HTMLElement, p: ChipPlaces) {
   const a = parseKnown(c.dataset.addr ?? "", () => true);
   if (!a) return;
+  // (its machine's home folder is known since: shown from there, and found by Find as the message has it still)
+  const was = c.dataset.addr!, now = shownAddress(a, p);
+  if (now !== was) {
+    c.dataset.addr = now;
+    if ((c.dataset.written ??= was) === now) delete c.dataset.written;
+    const dir = c.querySelector(".chip-dir");
+    if (dir) dir.textContent = folderText(a, p);
+  }
   const st = p.state(a), off = st === "offline" || st === "ambiguous";
   c.classList.toggle("offline", off);
   // (this browser's files are "My files" from when My files is on: a chip from before too)

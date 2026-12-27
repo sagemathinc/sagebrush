@@ -105,6 +105,10 @@ for (const a of ["browser:/n.md", `${CLOUD}:/My files/Shared/q.txt`, "lite:/etc/
   for (const l of ["sb://desk/~/data%3A10", "sb://desk/~/data%20", "sb://desk/home/ann/data%3A10"]) ok(/without meaning another file/.test(String(got(l))), `${l}: refused, for its address would be another file's`, got(l));
   at = "/";
   same("desk:/etc/hosts", ["/etc/hosts", "desk:~/etc/hosts"], "a machine whose home is its root: every path is in it");
+  {
+    const { fromHome } = await import("./address.ts"), say = (p, h) => fromHome(p, h);
+    ok(say("/a/x", "/") === "~/a/x" && say("/", "/") === "~" && say("~/x", "/") === "~/x" && say("/a/x", "/a") === "~/x" && say("/ab/x", "/a") === "/ab/x" && say("/a/x", null) === "/a/x", "a path from its home folder, also where that is the root");
+  }
   at = null;
   same("desk:~/x.py", ["/x.py", "desk:~/x.py"], "its home not known yet: ~ works");
   ok(/isn't known here until it has connected/.test(String(got("desk:/home/ann/x.py"))), "…and a whole path is refused, saying why", got("desk:/home/ann/x.py"));

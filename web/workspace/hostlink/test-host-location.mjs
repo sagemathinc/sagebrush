@@ -83,6 +83,34 @@ try {
     const early = await get(`test-host:${home}/notes.md`), tilde = await get("test-host:~/notes.md"), whole = await get(`test-host:${home}/notes.md`), inner = await get(`test-host:~${home}/notes.md`), out = await get(`test-host:${outside}/x`);
     ok(/until it has connected/.test(early) && tilde === "# notes\n" && whole === tilde && inner === "another file\n" && /outside test-host's home folder/.test(out), "ADDR", "a file by its ~/ address and by its whole path is the same one; before the host has said where its home is, and outside it, a path is refused", { early, tilde, whole, inner, out });
     ok(addressOf(L, "/notes.md") === "test-host:~/notes.md", "ADDR-of", "a file's address is one its agents read as that file", addressOf(L, "/notes.md"));
+    // (the host's home folder moved, on a later connection: every path here is from the first one, so none is read or
+    //  written from the other; back at the first, all as before)
+    let at = home, asked = 0;
+    const cbs = new Set(), moving = { ...conn, onState: (f) => (cbs.add(f), () => cbs.delete(f)), gen: () => asked, call: (m, p, ms) => (m === "fs.home" ? Promise.resolve({ result: { home: at } }) : conn.call(m, p, ms)) };
+    const again = (h) => { at = h; asked++; for (const f of [...cbs]) f(); };
+    writeFileSync(join(home, "proj", "notes.md"), "of the folder inside\n");
+    const M = hostLocation(moving, { id: "moving", label: "test host", place: "test-host" });
+    const read = async (a) => { try { const r = resolve(a, [M]); return dec((await r.loc.read(r.path)).bytes); } catch (e) { return e.message; } };
+    let learned = 0; M.onChange(() => learned++);
+    const unknown = M.home();
+    ok(unknown === null && await until(() => M.home() === home && learned === 1, 3000), "HOME-told", "who asks for the home folder before it's known is told once it is", { unknown, learned });
+    const before = await read(`test-host:${home}/notes.md`);
+    again(join(home, "proj"));
+    const moved = [await read(`test-host:${home}/notes.md`), await read(`test-host:${home}/proj/notes.md`), await read("test-host:~/notes.md")], put = await M.create("/new.md", enc("x")).then(() => "made", (e) => e.message);
+    ok(before === "# notes\n" && [...moved, put].every((x) => /home folder was .* and is .* now: reload/.test(x)) && !existsSync(join(home, "new.md")) && !existsSync(join(home, "proj", "new.md")), "HOME-moved", "its home folder moved: nothing is read or written by the old paths, and why is said", { before, moved, put });
+    again(home);
+    ok((await read(`test-host:${home}/notes.md`)) === before, "HOME-back", "the first home folder again: read as before");
+    // (asked on one connection, answered once there's another, whose home folder is another)
+    let hold = null;
+    const direct = moving.call;
+    moving.call = (m, p, ms) => (m === "fs.home" && hold === null ? new Promise((r) => { hold = () => r({ result: { home } }); }) : direct(m, p, ms));
+    again(home);
+    const late = read("test-host:~/notes.md");
+    await until(() => hold, 3000);
+    again(join(home, "proj")); hold();
+    ok(/home folder was .* now: reload/.test(await late), "HOME-late", "an answer from the connection before isn't taken for this one's", await late);
+    M.close();
+    rmSync(join(home, "proj", "notes.md"));
     rmSync(join(home, home.split("/")[1]), { recursive: true });
   }
   symlinkSync(join(home, ".sagebrush-host", "host-keys.json"), join(home, "keys-link"));
@@ -376,6 +404,13 @@ try {
     await wake();
     ok(await until(() => textA === "a, on the host\n", 8000) && C.copied() === null && C.writable(), "the host back: the document shows its file, live again", textA);
     ok(toldC > 0 && C.copied("/cc/a.txt") === null && dec((await C.read("/cc/a.txt")).bytes) === "a, on the host\n", "…and every read is the host's");
+    // (a copy saved from another home folder: none of its files is taken for this one's)
+    copy.home = () => join(home, "cc");
+    await drop(); await until(() => C.copied() !== null, 3000);
+    const other = await reason(C.read("/a.txt")), others = await reason(C.list("/"));
+    ok(other === "refused" && others === "refused", "a copy of another home folder than the host's: nothing is read from it", { other, others });
+    copy.home = () => home;
+    await wake();
     there = false;
     await drop();
     await new Promise((r) => setTimeout(r, 400));

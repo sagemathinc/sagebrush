@@ -5,7 +5,7 @@
 // registered Files locations (locations.ts) and the address is production's (web/workspace/address.ts: the host's
 // parser): an address whose place isn't one of them stays plain text. It registers itself through page/hooks.ts; in
 // the classic UI nothing here runs.
-import { addressable, addressOf, BROWSER_PLACE, CLOUD_PLACE, placeNames, resolve, tryParse, type Address } from "../../workspace/address";
+import { addressable, addressOf, BROWSER_PLACE, CLOUD_PLACE, format, isHomePath, placeNames, resolve, tryParse, type Address } from "../../workspace/address";
 import { locations, onLocations, type FileLocation } from "../../workspace/locations";
 import { changeRecent, noteRecent, recentFiles } from "../../workspace/files-tree";
 import { highlightMarkdown } from "../../notebook/highlight.js";
@@ -100,7 +100,7 @@ let gone = new Set<string>();
 /** The open and recent files looked for, where their place can say; the recent ones that are gone dropped. */
 async function checkFirst() {
   const by = new Map<FileLocation, { t: string; path: string }[]>();
-  for (const t of new Set([...openHere().map((f) => f.text), ...recentFiles()])) {
+  for (const t of new Set([...openHere().map((f) => f.text), ...recents()])) {
     const a = tryParse(t);
     if (!a) continue;
     try { const { loc, path } = resolve(a); if (loc.status() === "online") by.set(loc, [...(by.get(loc) ?? []), { t, path }]); } catch {}
@@ -112,6 +112,15 @@ async function checkFirst() {
   }));
   gone = away;
   if (gone.size) changeRecent((t) => (gone.has(t) ? null : t));
+}
+/** The recent files' addresses. One of a machine's saved as "/x" is from before its paths were its own (now it's saved as
+ *  ~/x): it meant the file of its home folder, and is made to say so. */
+function recents(): string[] {
+  changeRecent((t) => {
+    const a = tryParse(t);
+    return a && !isHomePath(a.path) && locsOf(a.place).some((l) => l.home) ? format({ ...a, path: a.path === "/" ? "~" : "~" + a.path }) : t;
+  });
+  return recentFiles();
 }
 const locById = (id: string) => locations().find((l) => l.id === id);
 
@@ -130,7 +139,7 @@ function start() {
     if (frame) return;
     frame = requestAnimationFrame(() => {
       frame = 0;
-      const now = JSON.stringify([placeNames().map((p) => [p, locsOf(p).map((l) => l.status())]), clashes()]);
+      const now = JSON.stringify([placeNames().map((p) => [p, locsOf(p).map((l) => [l.status(), l.home?.() ?? null])]), clashes()]);
       if (now === was) return;
       was = now;
       const log = document.getElementById("log");
@@ -161,6 +170,7 @@ function start() {
       if (!r || r.loc.id !== from.place || !(r.path === from.path || r.path.startsWith(from.path + "/"))) return null;
       return atFile(locById(to.place), to.path + r.path.slice(from.path.length), dir);
     };
+    recents();
     changeRecent((t) => f(t, false)?.text ?? t);
     atMenu?.filesChanged((x) => ({ ...x, ...f(x.text, x.dir) }));
   });
@@ -169,7 +179,7 @@ function start() {
   if (box) atMenu = mountAtMenu(box, {
     first: () => {
       const out = openHere().filter((f) => !gone.has(f.text));
-      for (const t of recentFiles()) {
+      for (const t of recents()) {
         const addr = tryParse(t);
         if (addr && opens(addr) && !gone.has(t)) out.push({ addr, text: t, dir: false, why: "recent" });
       }

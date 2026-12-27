@@ -70,6 +70,9 @@ function shownOf(a: Address): string {
   return shown;
 }
 
+/** A machine's path as its home folder has it: "~/…" under that folder, else as it is. Where home is "/", every path is. */
+export const fromHome = (path: string, home: string | null): string => (home === "/" && !isHomePath(path) ? "~" + (path === "/" ? "" : path) : homeRelative(path, home));
+
 /** An address (either form, or an Address) resolved to its location and path. Throws AddressError, saying why and what
  *  there is instead, for a bare path, an unknown place, a home folder where the place has none, a path that isn't in
  *  any of the place's folders, or a folder two locations claim. */
@@ -121,7 +124,7 @@ export function resolve(input: unknown, locs: FileLocation[] = locations()): Res
     //  which would be another file of that folder)
     const h = best.loc.home();
     if (h === null) throw new AddressError(`"${format(a)}": where ${a.place}'s home folder is isn't known here until it has connected: write ${a.place}:~/… for a file in it`);
-    const from = h === "/" ? "~" + (a.path === "/" ? "" : a.path) : homeRelative(a.path, h);
+    const from = fromHome(a.path, h);
     if (!isHomePath(from)) throw new AddressError(`"${format(a)}" is outside ${a.place}'s home folder (${h}), and only files in it are reached from here: ${a.place}:~/…`);
     const b: Address = { ...a, path: from };
     return { loc: best.loc, path: from.slice(1) || "/", a: b, shown: shownOf(b) };

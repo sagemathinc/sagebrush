@@ -484,6 +484,28 @@ try {
   await clearField();
   ok("ODD-no-errors", exceptions.length === 0, "no page exceptions", exceptions.slice(0, 3));
 
+  // ==== a machine whose paths start at its home folder: a chip from before that folder is known, once it is; the recent
+  //      files saved before the address said ~; and a home folder that is the root
+  await fresh({ threads: { current: "c1", threads: [{ id: "c1", title: "Home", applied_seq: 1, artifacts: [], entries: [{ kind: "user", id: "u1", text: "See testbox:/a/proj/x.py:3 and testbox:~/y.py", mode: "sent", time: 1 }] }] } });
+  await ev(`(localStorage.setItem("sb-files-recent-v1", JSON.stringify(["testbox:/x.py", "testbox:/a/x.py", "testbox:~/z.py"])), true)`);
+  await machine();
+  await ev(`(() => { let at = null; const L = ${REG}.get("machine:test"); L.home = () => at; L.versions = async (ps) => ps.map((path) => ({ path, version: "1" })); window.__home = (h) => { at = h; window.__testbox("online"); }; window.__home(null); return true; })()`);
+  const homeChip = () => ev(`(() => { const c = document.querySelector('#log .user .sb-chip'); return c && [c.dataset.addr, c.querySelector('.chip-dir').textContent, c.dataset.written ?? null, c.title.split(": ")[0]]; })()`);
+  await maybe(`document.querySelectorAll('#log .user .sb-chip').length === 2`, 5000);
+  const homeless = await homeChip();
+  await ev(`(window.__home("/a"), true)`);
+  await maybe(`document.querySelector('#log .user .sb-chip')?.dataset.addr === 'testbox:~/proj/x.py:3'`, 3000);
+  const homed = await homeChip();
+  ok("HOME-chip", JSON.stringify(homeless) === JSON.stringify(["testbox:/a/proj/x.py:3", "/a/proj", null, "testbox:/a/proj/x.py:3"]) && JSON.stringify(homed) === JSON.stringify(["testbox:~/proj/x.py:3", "~/proj", "testbox:/a/proj/x.py:3", "testbox:~/proj/x.py:3"]), "a chip from before its machine's home folder is known: shown from there once it is, and found as it's written", { homeless, homed });
+  await field();
+  await type("@");
+  await maybe(`!!document.querySelector('.at-menu button.at-file')`, 3000);
+  const old = await ev(`[...document.querySelectorAll('.at-menu button.at-file')].map((b) => b.dataset.addr)`);
+  ok("HOME-recent", ["testbox:~/x.py", "testbox:~/a/x.py", "testbox:~/z.py"].every((a) => old.includes(a)) && !old.includes("testbox:/x.py") && !old.includes("testbox:/a/x.py"), "recent files saved as paths of its home folder: the same files still", old);
+  await clearField();
+  const root = await ev(`(async () => { window.__home("/"); await new Promise((r) => setTimeout(r, 300)); return [...document.querySelectorAll('#log .user .sb-chip')].map((c) => [c.dataset.addr, c.querySelector('.chip-dir').textContent]); })()`);
+  ok("HOME-root", JSON.stringify(root) === JSON.stringify([["testbox:~/proj/x.py:3", "~/proj"], ["testbox:~/y.py", "~"]]), "its home folder the root: the chips stay as they are", root);
+
   // ==== Escape in the @ menu while a turn runs: the menu closes, the turn goes on; a second Escape (the menu closed)
   //      stops it, as before
   await fresh({ speed: 0.1 });
