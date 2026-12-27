@@ -65,7 +65,7 @@ const PLANTS = [
   ["…or for what was deleted here as the volume let go of it", "if (back.size)", "if (false)", 1],
   ["…or for one whose contents came in just then", "m.sha !== undefined && !m.out && tokenOf(m) === local.get(path)", "false", 1],
   ["…and were written since", "(away || of) && agreed", "away && agreed", 1],
-  ["one deleted from Trash too goes on standing for a file listed again since", "by.get(m.mark.at)?.trashed === false)", "false)", 400000597],
+  ["one deleted from Trash too goes on standing for a file listed again since", "by.get(m.mark.at)?.trashed === false)", "false)", 350000254],
   ["a commit found landed takes marks later than it for outdated", "marked.agree ? undefined : landed.since", "undefined", 1],
   ["a commit found landed is taken for sure though the marks aren't", "marked.agree ? undefined : UNSURE", "undefined", 639],
   ["a move and what becomes of its source are sent apart", "c.from === undefined || c.of !== undefined ? undefined :", "true ? undefined :", 1],
