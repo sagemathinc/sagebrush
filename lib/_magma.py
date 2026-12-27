@@ -15931,6 +15931,10 @@ def RemoveColumn(*args):
     return _inplace().lines("RemoveColumn", args, _ref_positions("RemoveColumn"))
 
 
+def _holds_record(x):
+    return isinstance(x, MRec) or isinstance(x, (MList, MTuple)) and any(map(_holds_record, x))
+
+
 def _index_of(name, s, x):
     if isinstance(s, _MFinField):
         s._require_conway("'%s'" % name)
@@ -15939,6 +15943,12 @@ def _index_of(name, s, x):
         if not isinstance(x, str):
             raise _bad_types(name, (s, x))
         return s.find(x) + 1
+    if isinstance(s, MList):
+        # (a list has no universe to bring x into: x is compared with each element, as by cmpeq)
+        if _holds_record(x) and any(map(_holds_record, s)):
+            # (Magma finds the very record x, not another with the same fields; the list here holds a copy)
+            raise MagmaError("finding a record in a list is not supported yet", "'%s'" % name)
+        return next((k for k, y in enumerate(s, 1) if x is y or _same(x, y)), 0)
     if isinstance(s, (MSeq, MRange, MSet)) and _FUN_FIELDS and (_ratfun().holds_functions(x) or _ratfun().holds_functions(s)):
         return _ratfun().index(name, s, x)
     if isinstance(x, MTuple) and isinstance(s, (MSeq, MSet)) and _takes_numbers(_witness_elt(s)):
