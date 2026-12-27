@@ -241,3 +241,95 @@ test("indexes: selections, nested assignments, structures and maps", () => {
     ["A:=AbelianGroup([4]); a:=A.1; a[1]:=2;", "Runtime error in :=: Bad attribute type"],
   ]);
 });
+
+test("the values Magma gives an index: elements of number fields and their orders, products, rings in one variable, records", () => {
+  rows([
+    ["K<w>:=QuadraticField(5); a:=(1+w)/2; a[1]; a[2]; Parent(a[1]); [a[1],2];", "1/2 1/2 Rational Field [ 1/2, 2 ]"],
+    ["a[3];", "Runtime error in '[]': Index 1 (3) should be in the range [1 .. 2]"],
+    ["a[0];", "Runtime error in '[]': Index 1 (0) should be in the range [1 .. 2]"],
+    ["a[true];", "Runtime error in '[]': Bad argument types"],
+    ["a[[1]];", "Runtime error in '[]': Bad argument types"],
+    ["a[1,1];", "Runtime error in '[]': Bad argument types"],
+    ["a[1]:=3;", "Runtime error in :=: Bad attribute type"],
+    ["K[1];", "Runtime error in '[]': Bad argument types"],
+    ["(K!3)[1]; (K!3)[2]; Type((K!3)[1]);", "3 0 FldRatElt"],
+    ["C<z>:=CyclotomicField(5); (z^2+3)[3]; (z^2+3)[1]; (z^2+3)[2]; (z^2+3)[5];", "1 3 0 Runtime error in '[]': Index 1 (5) should be in the range [1 .. 4]"],
+    ["P<x>:=PolynomialRing(Rationals()); N<c>:=NumberField(x^3-2); (c^2+5)[1]; (c^2/3+5)[3]; (c^2+5)[4];", "5 1/3 Runtime error in '[]': Index 1 (4) should be in the range [1 .. 3]"],
+    ["L:=[w,1]; L[1][2]; L[1,2]; <w,1>[1,2]; [*w*][1,2]; L[1,3];", "1 1 1 1 Runtime error in '[]': Index 1 (3) should be in the range [1 .. 2]"],
+    ["L[1,2]:=5;", "Runtime error in :=: Bad attribute type"],
+    ["O:=MaximalOrder(K); S:=[O|w,(1+w)/2,3]; [Eltseq(y) : y in S]; S[1][1]; S[1,2]; Parent(S[2][1]);", "[ [ -1, 2 ], [ 0, 1 ], [ 3, 0 ] ] -1 2 Rational Field"],
+    ["S[1][3];", "Runtime error in '[]': Index 1 (3) should be in the range [1 .. 2]"],
+    ["for d in [-27,45,2,-1] do Q<w>:=QuadraticField(d); Eltseq([MaximalOrder(Q)|w][1]); end for;", "[ -1, 2 ] [ -1, 2 ] [ 0, 1 ] [ 0, 1 ]"],
+    ["for f in [x^2-5,x^2+3,x^2-20,x^2-12,x^2-45,x^2-125,x^2+x+7,x^2+2*x+5,x^2+5*x-5] do Q<w>:=NumberField(f); Eltseq([MaximalOrder(Q)|w][1]); end for;", "[ 1, 2 ] [ 1, 2 ] [ 2, 4 ] [ 0, 2 ] [ -3, 6 ] [ -5, 10 ] [ -2, 3 ] [ -1, 2 ] [ -1, 3 ]"],
+    ["U:=Universe([<1,1/2>]); U[1]; U[2]; U[3];", "Integer Ring Rational Field Runtime error in '[]': Index 1 (3) should be in the range [1 .. 2]"],
+    ["U[[1]];", "Runtime error in '[]': Bad argument types"],
+    ["A:=PolynomialRing(Integers()); A[1] eq A; A[0]; [A][1,0];", "true Integer Ring Integer Ring"],
+    ["A[2];", "Runtime error in '[]': Index 1 (2) should be in the range [0 .. 1]"],
+    ["A[true];", "Runtime error in '[]': Bad argument types"],
+    ["R:=PolynomialRing(GF(5)); R[1] eq R; R[0]; D:=PolynomialRing(K); D[0] eq K; D[1] eq D;", "true Finite field of size 5 true true"],
+    ["Q:=quo<P|x^2+1>; Q[1] eq Q; Q[0]; I:=ideal<P|x^2>; I[1] eq I; I[0]; I[2];", "true Rational Field true Rational Field Runtime error in '[]': Index 1 (2) should be in the range [0 .. 1]"],
+    ["PolynomialRing(Rationals(),2)[1];", "Runtime error in '[]': Bad argument types"],
+    ["n:=Type(1); n[1];", "Runtime error in '[]': Bad argument types"],
+    ["M:=Matrix(2,2,[1,2,3,4]); [M][1,2]; [M][1,2,1]; [*Vector([1,2])*][1,2]; [*VectorSpace(GF(5),2)![1,2]*][1,2]; [*{@4,5@}*][1,2];", "(3 4) 3 2 2 5"],
+    ["[M][1,2,1,1];", "Runtime error in '[]': Bad argument types"],
+    ["[*{1,2}*][1,1];", "Runtime error in '[]': Bad argument types"],
+  ]);
+});
+
+test("a record's field by its name in brackets is assigned as with `, and holds a copy", () => {
+  rows([
+    ["r:=rec<recformat<a,b>|a:=1>; r[\"b\"]:=3; r`a; r`b;", "1 3"],
+    ["f:=\"b\"; r[f]:=4; r`b;", "4"],
+    ["r[\"b\"];", "Runtime error in '[]': Bad argument types"],
+    ["r[\"a\"]+:=1;", "Runtime error in '[]': Bad argument types"],
+    ["r[\"c\"]:=1;", "Runtime error in :=: Field 'c' is not in the record"],
+    ["r[\"c\"][1]:=1;", "Runtime error in :=: Field 'c' is not in the record"],
+    ["r[true]:=1;", "Runtime error in :=: Bad record field type"],
+    ["r[1][1]:=1;", "Runtime error in :=: Bad record field type"],
+    ["r[\"a\"][1]:=1;", "Runtime error in :=: Bad attribute type"],
+    ["delete r`b; r[\"b\"][1]:=1;", "Runtime error in :=: Field 'b' not defined"],
+    ["r[\"b\"]:=[1,2]; r[\"b\"][1]:=9; r[\"b\",2]:=8; r`b;", "[ 9, 8 ]"],
+    ["r[\"b\"][1]:=\"x\";", "Runtime error in :=: Sequence mutation failed"],
+    ["g:=rec<recformat<a:Integers()>|a:=1>; g[\"a\"]:=1/2;", "Runtime error in :=: RHS value invalid for field 'a'"],
+    ["g[\"a\"]:=4/2; g`a; Type(g`a);", "2 RngIntElt"],
+    ["L:=[1,2]; r[\"b\"]:=L; L[1]:=100; r`b; r[\"b\"][2]:=7; L;", "[ 1, 2 ] [ 100, 2 ]"],
+    ["L:=[1,2]; r`b:=L; L[1]:=100; r`b; r`b[2]:=7; L;", "[ 1, 2 ] [ 100, 2 ]"],
+    ["r[\"b\"]:=r; r[\"b\"][\"a\"]:=5; r`a; r`b`a;", "1 5"],
+    ["q:=r; q[\"a\"]:=0; r`a; q`a; s:=[r]; s[1][\"a\"]:=6; r`a; s[1]`a;", "1 0 1 6"],
+    ["procedure p(~z) z[\"b\"]:=11; end procedure; p(~r); r`b;", "11"],
+    ["T:=[[1],[2]]; r`b:=T; Append(~T,[3]); T[1][1]:=8; r`b;", "[ [ 1 ], [ 2 ] ]"],
+  ]);
+});
+
+test("an entry assigned keeps the vector's ring and its collection's universe", () => {
+  rows([
+    ["V:=VectorSpace(GF(3),2); H:=sub<V|V.1>; S:=[H|H.1]; S[1][1]:=2; S; Dimension(Universe(S)); Dimension(Parent(S[1])); S[1] in S;", "[ (2 0) ] 1 1 true"],
+    ["S[1][2]:=1;", "Runtime error in :=: Sequence mutation failed"],
+    ["T:=[[H|H.1]]; T[1][1][2]:=1;", "Runtime error in :=: Sequence mutation failed"],
+    ["T:=[[H|H.1]]; T[1,1,1]:=2; T; Dimension(Universe(T[1]));", "[ [ (2 0) ] ] 1"],
+    ["t:=<H.1,1>; t[1][2]:=1;", "Runtime error in :=: New component not in cartesian product"],
+    ["t:=<H.1,1>; t[1][1]:=2; t; Dimension(Parent(t[1]));", "<(2 0), 1> 1"],
+    ["L:=[*H.1*]; L[1][2]:=1; L; v:=H.1; v[2]:=1; v; Dimension(Parent(v));", "[* (1 1) *] (1 1) 2"],
+    ["F<x>:=GF(4); E<y>:=GF(16); v:=VectorSpace(E,2)![0,1]; v[1]:=x; v; v[1]:=GF(256)!y; v; v[2]:=GF(2)!1; v;", "( y^5 1) ( y 1) ( y 1)"],
+    ["v[1]:=GF(8).1;", "Runtime error in :=: RHS cannot be coerced into the coefficient ring"],
+    ["v[1]:=GF(3)!1;", "Runtime error in :=: RHS cannot be coerced into the coefficient ring"],
+    ["u:=VectorSpace(F,2)![x,1]; u[2]:=y^5; u; u[2]:=y;", "( x x) Runtime error in :=: RHS cannot be coerced into the coefficient ring"],
+    ["M:=Matrix(E,1,2,[0,1]); M[1,1]:=x; M;", "[ y^5 1]"],
+    ["A:=Matrix(2,2,[1,2,3,4]); B:=A[[1,1,2]]; B[1][1]:=9; B; A; #A[[1 : i in [1..1000]]];", "[ (9 2), (1 2), (3 4) ] [1 2] [3 4] 1000"],
+    ["A:=Matrix(GF(5),1,2,[3,4]); S:=[A[1]]; S[1,2]; S[1,2]+:=1; S;", "4 [ (3 0) ]"],
+  ]);
+});
+
+test("an entry of a vector over another ring is not assigned yet, and the vector stays as it is", () => {
+  for (const [ring, x] of [["Integers(6)", "8"], ["QuadraticField(5)", "1/2"], ["RealField(20)", "1/2"], ["PolynomialRing(Rationals())", "3"]]) {
+    const src = `R := ${ring}; A := Matrix(1, 2, [R|1, 2]); v := A[1]; w := v; v[1] := ${x};\nv eq w; Type(v[1]) eq Type(R!1);\n`;
+    const r = spawnSync(process.execPath, [CLI, "--magma"], { input: src, encoding: "utf8", timeout: WALL(60000) });
+    assert.match(r.stdout.replace(/\s+/g, " "), /assigning an entry of a vector over this ring is not supported yet true true $/, ring + r.stdout);
+  }
+});
+
+test("a row of a matrix selected many times is held once", () => {
+  const src = "A := Matrix(1, 20000, [1 : i in [1..20000]]); #A[[1 : i in [1..100000]]];\n";
+  const r = spawnSync(process.execPath, [CLI, "--magma"], { input: src, encoding: "utf8", timeout: WALL(60000) });
+  assert.equal(r.stdout.trim(), "100000", r.stderr);
+});

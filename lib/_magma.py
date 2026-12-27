@@ -3719,11 +3719,13 @@ def _index(s, i, pos=None):
         out = lambda k, j: MagmaError("Index %d (%d) should be in the range [1 .. %d]" % (k, j, n), "'[]'", True, pos)
         _admit_selection(i, n, pos, out)
         _integers_only(i, "Indexing sequence must consist of integers", pos)
-        rows = []
+        rows, made = [], {}
         for k, j in enumerate(i):
             if not 1 <= j <= n:
                 raise out(k + 1, j)
-            rows.append(row(j))
+            if j not in made:
+                made[j] = row(j)  # (each row once, however often it is asked for: a vector never changes in place)
+            rows.append(made[j])
         return MSeq(rows)
     if isinstance(s, (_MVector, _MFFVec)):
         _read_index(len(s) if isinstance(s, _MVector) else len(s.v), i, pos, False)
@@ -3775,7 +3777,7 @@ def _index(s, i, pos=None):
         if v is _UNDEF:
             raise MagmaError("Sequence element %d not defined" % i, "'[]'", True, pos)
         return v
-    if isinstance(s, str):
+    if isinstance(s, str) and not isinstance(s, _Cat):
         if isinstance(i, (MSeq, MRange)):
             # (an index outside the string is named by its place in the list)
             _admit_selection(i, len(s), pos, lambda k, j: MagmaError("Index %d (%d) should be in the range [1 .. %d]" % (k, j, len(s)), "'[]'", True, pos))
@@ -3819,7 +3821,22 @@ def _index(s, i, pos=None):
         raise bad()  # (f[1] is no coefficient, Coefficient(f, 1), and no value, Evaluate(f, 1), in Magma 2.18-5)
     if isinstance(s, _ValueNotModelled):
         s._refuse()
-    # (nothing else has an index in Magma: a number, a set, a map, a structure)
+    if isinstance(s, (_NFElt, _MOrderElt, _MOrderFraction)):
+        # (its i-th coefficient, a rational number, of an order's element too)
+        s = [_qelt(_Fraction(c)) for c in Eltseq(s)]
+        _read_index(len(s), i, pos, False)
+        return s[i - 1]
+    if isinstance(s, _MPairUniverse):
+        _read_index(len(s.rings), i, pos, False)
+        return s.rings[i - 1]
+    if _type_of(s) in ("RngUPol", "RngUPolRes"):
+        # (R[1] is R, a ring in one variable, its ideal or quotient, and R[0] what it is over)
+        if not _int_index(i):
+            raise bad()
+        if not 0 <= i <= 1:
+            raise MagmaError("Index 1 (%d) should be in the range [0 .. 1]" % i, "'[]'", True, pos)
+        return s if i else BaseRing(s.ring() if isinstance(s, _sfrac.PrincipalIdeal) else s)
+    # (nothing else has an index in Magma: a number, a set, a map, another structure)
     raise bad()
 
 
@@ -3836,8 +3853,8 @@ def _matrix_entry(M, idx, pos):
 
 def _index_multi(s, idx, pos=None):
     """S[i, j, ...] as written: for a sequence, string, tuple or indexed set
-    S[i][j]...; an element that can't be indexed is Magma's "Bad argument
-    types".  Anything else (a matrix) takes the indices together."""
+    S[i][j]..., whatever S[i] is.  Anything else (a matrix) takes the
+    indices together."""
     if isinstance(s, _smat.Matrix):
         # (A[i, j]: an entry, in A's ring: a rational one integral too)
         return _in_ring(s.base_ring(), _matrix_entry(s, idx, pos))
@@ -3846,8 +3863,6 @@ def _index_multi(s, idx, pos=None):
     if not isinstance(s, (MSeq, MRange, MTuple, list, str, MSet)):
         return _index(s, MTuple(idx), pos)
     for j in idx:
-        if not isinstance(s, (MSeq, MRange, MTuple, list, str)) and not (isinstance(s, MSet) and s.kind == "indexed"):
-            raise MagmaError("Bad argument types", "'[]'", True, pos)
         s = _index(s, j, pos)
     return s
 
@@ -3868,10 +3883,7 @@ def _assign_path(obj, path, val):
     obj = _cow(obj)
     if kind == "attr":
         if isinstance(obj, MRec) or _is_err(obj):
-            if len(path) == 1:
-                obj._set(i, val, pos)
-            else:
-                obj._set(i, _assign_path(obj._get(i, pos), path[1:], val), pos)
+            obj._set(i, _assign_path(obj._get(i, pos) if len(path) > 1 else None, path[1:], val), pos)
             return obj
         raise _no_attributes(i, pos)
     if isinstance(obj, MList):
@@ -3934,6 +3946,8 @@ def _assign_path(obj, path, val):
                 if e.where == ":=" and pos is not None:
                     e.pos = pos  # (said at the first "[", as Magma says it)
                 raise
+            if isinstance(child, (_MVector, _MFFVec)):
+                new = _admit_element(obj, new, pos)  # (still in the sequence's universe, perhaps a subspace)
         while len(obj) < i:
             obj.append(_UNDEF)
         obj[i - 1] = new
@@ -3948,7 +3962,10 @@ def _assign_path(obj, path, val):
             raise MagmaError("Tuple index out of range", ":=", False, pos)
         if len(path) == 1 and val is not _DELETE and not type(l[i - 1]) is type(val) is int:
             val = _more().tuple_component(l[i - 1], val, pos)
-        l[i - 1] = _assign_path(l[i - 1], path[1:], val)
+        new = _assign_path(l[i - 1], path[1:], val)
+        if len(path) > 1 and isinstance(new, (_MVector, _MFFVec)):
+            new = _more().tuple_component(l[i - 1], new, pos)
+        l[i - 1] = new
         return MTuple(l)
     if isinstance(obj, _smat.Matrix):
         return _matrix_assign(obj, path, val, pos)
@@ -3958,7 +3975,28 @@ def _assign_path(obj, path, val):
         return _vector_assign(obj, path, val, pos)
     if isinstance(obj, _ValueNotModelled):
         obj._refuse()
-    raise MagmaError("Bad record field type" if isinstance(obj, MRec) else "Bad attribute type", ":=", False, pos)
+    if isinstance(obj, MRec):
+        # (r["a"] := v is r`a := v, with words of its own)
+        if not isinstance(i, str):
+            raise MagmaError("Bad record field type", ":=", False, pos)
+        if i not in obj.fmt.names:
+            raise MagmaError("Field '%s' is not in the record" % i, ":=", False, pos)
+        if len(path) > 1:
+            if i not in obj.vals:
+                raise MagmaError("Field '%s' not defined" % i, ":=", False, pos)
+            try:
+                val = _assign_path(obj.vals[i], path[1:], val)
+            except MagmaError as e:
+                if e.where == ":=" and pos is not None:
+                    e.pos = pos  # (said at the first "[", as Magma says it)
+                raise
+        elif val is not _DELETE:
+            val = _own(val)
+        obj._set(i, val, pos)
+        return obj
+    if isinstance(i, str):
+        raise _no_attributes(i, pos)
+    raise MagmaError("Bad attribute type", ":=", False, pos)
 
 
 def _vector_assign(v, path, val, pos):
@@ -3975,7 +4013,9 @@ def _vector_assign(v, path, val, pos):
     if not 1 <= i <= len(entries):
         raise MagmaError("Vector index is not in the range [1 .. %d]" % len(entries), ":=", False, pos)
     if isinstance(v, _MFFVec):
-        x = _ffm_scalar(v.F, val.v if isinstance(val, _MResElt) and val.R.m % v.F.p == 0 else val)
+        x = _ff_into(v.F, val.v if isinstance(val, _MResElt) and val.R.m % v.F.p == 0 else val, None, ":=")
+    elif v._base is not _sa.ZZ and v._base is not _sa.QQ:
+        raise MagmaError("assigning an entry of a vector over this ring is not supported yet", ":=", True, pos)
     else:
         x = val.v if isinstance(val, _MResElt) and v._base is _sa.ZZ else _coerce_struct(val, _QQ if v._base is _sa.QQ else _ZZ)
         x = None if x is _NOCOERCE else x
@@ -16647,9 +16687,17 @@ class _MOrder:
     def _integral_basis(self):
         if self._basis is None:
             basis = IntegralBasis(self.K)
-            if self.K.degree() == 2 and basis[1]._c[0]:
-                # The order uses (a - 1)/2 for x^2 - 5, whereas IntegralBasis
-                # gives (a + 1)/2. In particular a has coordinates [1, 2].
+            if self.K.degree() == 2 and not self.K._quadratic and basis[1]._c[0]:
+                # IntegralBasis gives (a + 1)/2 for x^2 - 5, and so has the
+                # order of QuadraticField(5): a is [-1, 2]. The order of
+                # NumberField(x^2 - 5) uses (a - 1)/2: a is [1, 2]. So with
+                # (a + t)/m for every m that is a power of 2, but t = 1 stays
+                # where the polynomial has a term in x (checked against Magma).
+                m = basis[1]._c[1].denominator
+                shift = not m & m - 1 and (m * basis[1]._c[0] > 1 or not self.K._zf[1])
+            else:
+                shift = False
+            if shift:
                 basis[1] = basis[1] - 1
             self._basis = basis
         return self._basis
@@ -19115,7 +19163,7 @@ def _ffmat_assign(M, path, val, pos):
             raise MagmaError("Bad matrix %s index type" % what, ":=", False, pos)
         if not 1 <= v <= n:
             raise MagmaError("Matrix %s index is not in the range [1 .. %d]" % (what, n), ":=", False, pos)
-    c = _ffm_scalar(M.F, val)
+    c = _ff_into(M.F, val, None, ":=")
     if c is None:
         raise MagmaError("RHS cannot be coerced into the coefficient ring", ":=", False, pos)
     rows = [list(r) for r in M.M._rows]
