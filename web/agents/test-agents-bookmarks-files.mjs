@@ -75,4 +75,20 @@ await rig("agents-bookmarks-files", async (K) => {
   writeFileSync(join(home, "fourier.ipynb"), nb(cells.slice(0, -1)));
   await K.press(ROW); await seen(`${LIST}.length === 3`); await K.press("#marks-page .k-e:nth-child(1) .k-go");
   ok(await seen(`/That cell isn't in the notebook any more/.test(document.querySelector("#toast").innerText)`, 20_000), "deleted from it: said");
+
+  // ---- a notebook whose cells have no ids (nbformat 4.4): found by its first words and its place, after a reload too
+  const old = (l) => JSON.stringify({ cells: l.map((source) => ({ cell_type: "code", metadata: {}, source, outputs: [], execution_count: null })), metadata: { kernelspec: { name: "python3", display_name: "Python 3", language: "python" } }, nbformat: 4, nbformat_minor: 4 });
+  const src = [...Array.from({ length: 12 }, (_, i) => `x${i} = ${i}`), "same = 1\nshow(same)", ...Array.from({ length: 12 }, (_, i) => `y${i} = ${i}`), "same = 1\nshow(same)", "last = 1"], CELLS = `[...document.querySelectorAll("#artifacts .pane-host:not([hidden]) .cell")]`;
+  writeFileSync(join(home, "old.ipynb"), old(src));
+  await K.press("#threads .thread.on"); await open("/old.ipynb"); await P.until(`${CELLS}.length === ${src.length} && !!${CELLS}[25].querySelector(".mark-cell")`, 20_000);
+  await P.ev(`(${CELLS}[25].querySelector(".mark-cell").click(), true)`); await until(() => marks().some((m) => /old\.ipynb/.test(m.to)), 15_000);
+  const here = (i) => seen(`(() => { const e = ${CELLS}[${i}]; if (!e?.classList.contains("msg-here")) return false; const r = e.getBoundingClientRect(); return r.top >= 0 && r.bottom <= innerHeight; })()`, 20_000), to = async () => { await K.press(ROW); await P.until(`[...document.querySelectorAll("#marks-page .k-e")].some((e) => /old\\.ipynb/.test(e.innerText))`, 15_000); await P.ev(`([...document.querySelectorAll("#marks-page .k-e")].find((e) => /old\\.ipynb/.test(e.innerText)).querySelector(".k-go").click(), true)`); };
+  await K.press("#close"); await K.open(); await to();
+  ok(await here(25), "a cell without an id: after a reload its bookmark opens at it, not at the one with the same words before it", await P.ev(`document.querySelector("#toast")?.innerText`));
+  ok(await seen(`${CELLS}[25].querySelector(".mark-cell").getAttribute("aria-pressed") === "true" && ${CELLS}.filter((e) => e.querySelector(".mark-cell")?.getAttribute("aria-pressed") === "true").length === 1`), "…and its icon says that it's bookmarked, no other's");
+  await K.press("#close"); await seen(`!document.querySelector("#artifacts .tab.on")`);
+  writeFileSync(join(home, "old.ipynb"), old(src.slice(20))); await to();
+  ok(await here(5), "…moved up since: there", await P.ev(`document.querySelector("#toast")?.innerText`));
+  await P.ev(`(${CELLS}[5].querySelector(".mark-cell").click(), true)`);
+  ok(await until(() => !marks().some((m) => /old\.ipynb/.test(m.to)), 15_000), "…and its icon takes that bookmark off", marks().map((m) => m.to));
 });

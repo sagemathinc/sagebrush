@@ -67,6 +67,17 @@ await rig("agents-history", async (K) => {
   await P.ev(`(document.querySelector("#marks-page .k-foot input").click(), true)`);
   await go(sums); await sleep(6500); await K.press("#side-marks"); await tab("history");
   ok((await list()).length === 0 && /Nothing is noted here/.test(await P.ev(`document.querySelector("#marks-page").innerText`)), "turned off, nothing is noted", await list());
+  // ---- …in all this browser's tabs at once
+  await P.ev(`(document.querySelector("#marks-page .k-foot input").click(), true)`);
+  const Q = await K.B.tab(); await Q.navigate(`${K.origin}/agents/?speed=20&n=q`); await Q.until(`document.querySelectorAll("#threads .conn.on").length === 2`, 20_000);
+  await P.send("Page.bringToFront"); await P.ev(`(document.querySelector("#marks-page .k-foot input").click(), true)`);
+  await Q.send("Page.bringToFront"); await Q.ev(`(document.querySelector(${js(K.row(relay))}).click(), true)`); await sleep(7000);
+  await Q.ev(`(document.querySelector("#side-marks").click(), true)`); await Q.until(`!!document.querySelector('#marks-page [data-tab="history"]')`); await Q.ev(`(document.querySelector('#marks-page [data-tab="history"]').click(), true)`); await sleep(500);
+  ok((await Q.ev(LIST)).length === 0 && !(await Q.ev(`document.querySelector("#marks-page .k-foot input").checked`)), "turned off in one tab, another that was open notes nothing either, and says so", await Q.ev(LIST));
+  await Q.ev(`(document.querySelector("#marks-page .k-foot input").click(), true)`);
+  ok(await seen(`document.querySelector("#marks-page .k-foot input")?.checked === true`), "…and turned on again there, it's on here", await P.ev(`document.querySelector("#marks-page .k-foot")?.innerText`));
+  await Q.ev(`(document.querySelector("#marks-page .k-foot input").click(), true)`); await seen(`document.querySelector("#marks-page .k-foot input")?.checked === false`);
+  await P.send("Page.bringToFront");
   await K.size(390, 844, true); await P.ev(`(document.querySelector("#marks-page .k-foot input").click(), true)`); await go(sums); await sleep(6500); await K.press("#side-marks"); await tab("history"); await all(/Partial sums/);
   ok(await P.ev(`document.querySelector("#marks-page").scrollWidth <= innerWidth && document.querySelector("#marks-page .k-side").checkVisibility()`), "on a phone it fits, with a way to the left panel");
   await K.shot("history-phone");

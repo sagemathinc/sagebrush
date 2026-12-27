@@ -77,6 +77,8 @@ Notes and threads of a project stay on the host they were written on, as every t
 
 Two kinds, only ever signed by a browser of the person's ([design/bookmarks.md](../../design/bookmarks.md)). `mark`: a bookmark, one for each thing (`of`: a hash of its address), with a few lines of it; taken off, a version with `gone` and none of its words. `seen`: what was opened in one browser in one week. A copy from before these kinds refuses them, so a host has to be updated to carry them.
 
+**What is removed from history goes by numbers, not by a clock.** A removal has a number above every one its browser knew of, and each thing opened has the highest its browser knew of then. A removal takes what has a lower number: so everything opened by a browser that hadn't heard of it yet, also if that was a minute after, and nothing opened by one that had. Whoever finds a removed thing still in a record, or a record in two versions, writes it anew without it. A browser that couldn't keep something says so under the history.
+
 Reading them is one piece of code for the page and for hosts (`src/global/marks.ts`). Agents have one tool for both, `find_bookmark` (`src/tools/find-bookmark.ts`), for when the person asks for something of theirs: at most 20 of each, with their addresses, quoted. Nothing else tells an agent of them. An open model has the tool only by a switch of its own, off at first: on a host `readMarks` ([openmodels.md](openmodels.md)), in the page in the chat's model settings. That's a rule about tools, not a wall: the records are plain files on the host, as notes are, and an agent that runs commands as the person can read them.
 
 ## Agents in the page
@@ -156,7 +158,8 @@ A post wakes nobody unless the person asks. Then the page gives it to each conne
 | | Kept |
 |---|---|
 | A note | the last two versions by each one who wrote any (an undo goes back to the one before), and of a browser's the last two that say whose words they are. So the version in force always stays |
-| A bookmark | the last version; of two that didn't see each other, both, till one comes after them |
+| A bookmark | the version that counts: the highest number, then the highest id, the same one in every copy |
+| A week of history | the last version; of two that didn't see each other (two tabs, say), both, till one comes after them |
 | A browser's week of history | the last version, for a year after it came |
 | A thread that was ended | 14 days after the last word in it |
 | Any other thread | 60 days after the last word in it |

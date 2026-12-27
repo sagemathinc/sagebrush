@@ -19,13 +19,17 @@ import { uiNext } from "./ui-flag";
 const LOOKED_MS = 5000, EACH_MS = 1000, WRITE_MS = 10 * 60_000, OFF = "sb-history-off";
 /** Told as a line of this page's is new. */
 export const onHistory = new Set<() => void>();
+// (one setting for all this browser's tabs: read as it's asked for. `off` where a browser keeps nothing)
 let off = false;
-try { off = localStorage.getItem(OFF) === "1"; } catch {}
-export const historyOff = () => off;
+export const historyOff = () => { try { return localStorage.getItem(OFF) === "1" || off; } catch { return off; } };
 export function setHistoryOff(on: boolean) {
-  off = on;
-  try { if (on) localStorage.setItem(OFF, "1"); else localStorage.removeItem(OFF); } catch {}
+  off = false;
+  try { if (on) localStorage.setItem(OFF, "1"); else localStorage.removeItem(OFF); } catch { off = on; }
 }
+const tell = () => { for (const f of [...onHistory]) f(); };
+/** What was opened and couldn't be kept, in words for the History tab; "": all of it is. */
+let trouble = "", unkept = "";
+export const historyTrouble = () => trouble || unkept;
 const hist = () => globalNow()?.historyOf(browserName()) ?? null;
 export const historyNow = (): Seen[] | null => hist()?.all() ?? null;
 /** One thing taken out of it, on every device; null: all of it. Null, or why it wasn't. */
@@ -42,24 +46,28 @@ function look(was: Looked, key: string, thing: () => Thing | null): Looked {
   if (was.noted || now - was.since < LOOKED_MS) return was.noted && key && new Date(now).toDateString() !== new Date(was.since).toDateString() ? { key, since: now, noted: false } : was;
   const t = thing(), h = hist();
   if (!t || !h) return was;
-  h.saw(t);
-  for (const f of [...onHistory]) f();
+  const why = h.saw(t);
+  if (why) unkept = `“${t.title ?? "Something you opened"}” isn't listed here: ${why}.`;
+  tell();
   return { ...was, noted: true };
 }
 function tick() {
-  if (off || document.visibilityState !== "visible" || !globalNow()) { chat = { key: "", since: 0, noted: true }; file = { ...chat }; return; }
+  if (document.visibilityState !== "visible" || !globalNow()) { chat = { key: "", since: 0, noted: true }; file = { ...chat }; return; }
+  // (what was opened before that is still written, and what was removed taken out)
+  if (Date.now() - wrote > WRITE_MS) write();
+  if (historyOff()) { chat = { key: "", since: 0, noted: true }; file = { ...chat }; return; }
   // (over the board or the bookmarks nothing else is looked at; a task's view lies over its chat, and is that chat's)
   const over = !!overPlace(), t = current(), pane = paneOf(), a: Artifact | undefined = over ? undefined : pane.artifacts.find((x) => x.id === openArtifact);
   chat = look(chat, over || fileMode || !t.entries.length || isNewHostChat(t.id) ? "" : t.id, () => chatThing(t));
   const at = a?.path && theirs.has(a.id) ? fileTo(a.location, a.path) : null;
   file = look(file, at ?? "", () => fileThing(a!.location, a!.path!));
-  if (Date.now() - wrote > WRITE_MS) write();
 }
 function write() {
   const h = hist();
-  if (!h?.waits()) return;
+  if (!h) return;
   wrote = Date.now();
-  void h.flush().then((why) => { if (why) console.warn("history:", why); }, () => {});
+  if (!h.waits()) return;
+  void h.flush().then((why) => { const was = trouble; trouble = why ? `What you opened lately isn't kept yet: ${why}.` : ""; if (trouble !== was) tell(); }, () => {});
 }
 
 if (typeof window !== "undefined" && uiNext()) {
@@ -69,5 +77,6 @@ if (typeof window !== "undefined" && uiNext()) {
   setInterval(tick, EACH_MS);
   document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden") write(); });
   addEventListener("pagehide", write);
-  onProjects.add(() => { for (const f of [...onHistory]) f(); });
+  onProjects.add(tell);
+  window.addEventListener("storage", (e) => { if (e.key === OFF || e.key === null) tell(); });
 }

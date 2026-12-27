@@ -25,8 +25,8 @@ export const fits = (words: string, of: (string | undefined)[]): boolean => { co
 /** An address as an agent's tools take it, or as near as it gets. */
 function address(t: Thing): string {
   if (t.kind === "chat") return `chat ${flat(t.to)}`;
-  const c = /^cell:(\S+) ([^]*)$/.exec(t.to), a = c ? c[2] : t.to, b = /^in-[^/]+\/([^]*)$/.exec(a);
-  return `${flat(b ? b[1] : a)}${c ? `, cell ${flat(c[1])}` : ""}${b ? " (in the browser it was opened in)" : ""}`;
+  const was = /^old:\S+ ([^]*)$/.exec(t.to), to = was ? was[1] : t.to, c = /^cell:(\S+) ([^]*)$/.exec(to), a = c ? c[2] : to, b = /^in-[^/]+\/([^]*)$/.exec(a);
+  return `${flat(b ? b[1] : a)}${c ? `, cell ${flat(c[1])}` : ""}${b ? " (in the browser it was opened in)" : ""}${was ? " (not there any more: another file has that address now)" : ""}`;
 }
 const day = (at: number) => new Date(at).toISOString().slice(0, 10);
 const cut = (s: string) => (s.length > LINES ? `${s.slice(0, LINES - 1).replace(/[\ud800-\udbff]$/, "")}…` : s);

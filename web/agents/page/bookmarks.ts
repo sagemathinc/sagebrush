@@ -12,7 +12,7 @@ import { fileNow, isFile, lookFor, openFile } from "./bookmark-files";
 import { $, toast } from "./dom";
 import { globalNow, globalPart, isKnown, knownHere, onBack, onMarks, onProjects, onShut } from "./global";
 import { fileMode, leavePlaces, marksPlace, onlyPlace, placeMoves, showChat, stateOfNew, syncPlaceUrl } from "./home";
-import { forget, historyNow, historyOff, onHistory, setHistoryOff } from "./history";
+import { forget, historyNow, historyOff, historyTrouble, onHistory, setHistoryOff } from "./history";
 import { hooks } from "./hooks";
 import { onOurs, ourHosts } from "./host-live";
 import { over } from "./left";
@@ -78,7 +78,7 @@ async function load(): Promise<View | null> {
       marksChanged();
     },
     now, go,
-    history: { all: historyNow, off: historyOff, setOff: setHistoryOff, async remove(to) { const why = await forget(to); if (why) toast(`It wasn't ${to === null ? "cleared" : "removed"}: ${why}.`, 5000); } },
+    history: { all: historyNow, off: historyOff, trouble: historyTrouble, setOff: setHistoryOff, async remove(to) { const why = await forget(to); if (why) toast(`It wasn't ${to === null ? "cleared" : "removed"}: ${why}.`, 5000); } },
     at: (tab) => { at = tab; address(false); },
     projects: () => projectNames().filter((p) => !p.gone).map((p) => ({ id: p.id, name: p.name })),
     side: () => $("#home-side").click(),
