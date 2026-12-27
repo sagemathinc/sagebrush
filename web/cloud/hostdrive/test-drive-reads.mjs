@@ -1,6 +1,8 @@
 // A host's folder saved and put back (host/src/drive/save.ts, restore.ts) with each of its requests failing in turn, on the
 // real core (CLOUD_CORE=<module>, or the pinned one): what can't be read is never taken for what isn't there, nor for an
-// empty folder. Every request once, and every object read for good: no answer, 503, 403, 404, 410, "no such key", or an
+// empty folder; nothing's written while the last answer for something is one that couldn't be read (a first save starts a
+// copy only on the store's word that there's none); and the password, the right one here, is never said to be another.
+// Every request once, and every object read for good: no answer, 503, 403, 404, 410, "no such key", or an
 // answer cut short, changed or empty; a write also made with its answer lost; and each file of the host's own cache
 // damaged. Then HEAD has exactly what it had, or exactly what the save should make; a save says it's done only when it is;
 // nothing that's in the folder is changed by putting a copy back; and the next one, with nothing failing, ends as if
@@ -40,19 +42,19 @@ const server = createServer(async (req, res) => {
   const body = Buffer.concat(parts), url = new URL(req.url, "http://x"), list = url.searchParams.get("prefix"), path = decodeURIComponent(url.pathname).slice(2), v = volumes.get((list ?? path.slice(1)).split("/")[1]);
   const say = (status, b = "", tag) => { res.writeHead(status, { "content-length": Buffer.byteLength(b), ...(tag ? { etag: tag } : {}) }); res.end(b); };
   const code = (status, c) => say(status, `<Error><Code>${c}</Code></Error>`);
+  const had = list === null ? v.objects.get(path) : Buffer.from(`<ListBucketResult>${[...v.objects.keys()].filter((x) => x.startsWith("/" + list)).map((x) => `<Key>${x.slice(1)}</Key>`).join("")}</ListBucketResult>`);
   const answer = () => {
-    if (list !== null) return say(200, `<ListBucketResult>${[...v.objects.keys()].filter((x) => x.startsWith("/" + list)).map((x) => `<Key>${x.slice(1)}</Key>`).join("")}</ListBucketResult>`);
-    const had = v.objects.get(path);
+    if (list !== null) return say(200, had);
     if (req.method === "GET") return had ? say(200, had, etag(had)) : code(404, "NoSuchKey");
     if (req.headers["if-none-match"] ? had : req.headers["if-match"] && (!had || etag(had) !== req.headers["if-match"])) return code(412, "PreconditionFailed");
     v.objects.set(path, body);
     return say(200, "", etag(body));
   };
   const name = list !== null ? "list" : path.replace(/^\/vols\/[^/]*\//, "");
-  const fault = v.fault?.({ write: req.method === "PUT", name, had: list === null ? v.objects.get(path) : undefined });
-  v.calls?.push({ write: req.method === "PUT", name });
+  const call = { write: req.method === "PUT", name, unread: false }, fault = v.fault?.(call);
+  v.calls?.push(call);
   if (!fault) return answer();
-  fault({ req, res, say, code, answer, had: v.objects.get(path), path, v, body });
+  fault({ req, res, say, code, answer, had, path, v, body, call });
 });
 await new Promise((r) => server.listen(0, "127.0.0.1", r));
 const endpoint = `http://127.0.0.1:${server.address().port}`;
@@ -68,6 +70,14 @@ const READS = {
   "cut off": (x) => { x.res.writeHead(200, { "content-length": x.had.length, etag: etag(x.had) }); x.res.write(x.had.subarray(0, x.had.length >> 1), () => x.res.socket.destroy()); },
   "cut short": (x) => x.say(200, x.had.subarray(0, -1), etag(x.had)), changed: (x) => { const b = Buffer.from(x.had); b[b.length >> 1] ^= 1; x.say(200, b, etag(x.had)); }, empty: (x) => x.say(200, "", etag(x.had)),
 };
+const LISTS = { "its first 40 bytes": (x) => x.say(200, x.had.subarray(0, 40)), "a broken tag": (x) => x.say(200, x.had.toString().replace("</Key>", "</Kex>")) };
+/** the ways a request can fail */
+const ways = (c) => ({ ...EVERY, ...(c.write ? WRITES : READS), ...(c.name === "list" ? LISTS : {}) });
+/** One of them, met: what isn't there can't be damaged, nor a key a list doesn't have;
+ *  and all but the store's own word that there's none leaves it unread. */
+const meet = (how, f) => (x) => { if ((!x.had && READS[how]) || (LISTS[how] && !x.had.includes("<Key>"))) return x.answer(); x.call.unread = !x.call.write && how !== "\"no such key\""; f(x); };
+/** What was written while the last answer for `name` couldn't be read, or null. */
+const rash = (calls) => { const unread = new Set(); for (const c of calls) { if (c.write && unread.size) return `${c.name.slice(0, 20)} written, ${[...unread][0].slice(0, 20)} unread`; if (!c.write) unread[c.unread ? "add" : "delete"](c.name); } return null; };
 
 // ---- what's saved, and what's looked at then
 const old = clock() / 1000 - 600;
@@ -147,6 +157,10 @@ async function all(name, t, list) {
     total.runs++;
     if (r.s.error) total.errors++;
     const no = (why) => bad.push(`${title}: ${what}: ${why}: ${J([r.s.error?.message ?? r.s.r, r.after, r.left, r.next.error?.message]).slice(0, 700)}`);
+    if (rash(r.calls)) no(rash(r.calls));
+    if (r.s.error?.code === "password") no("the password is said to be another");
+    // (a list can be read again: it's no reason to stop)
+    if (/ list.*(cut|bytes|tag|empty)/.test(what) && r.s.error && r.s.error.status === undefined) no("a list that can't be read isn't taken for a failed request");
     if (t.back) {
       if (!same(r.after, was)) no("the copy isn't what it was");
       // (each file there is as it was or as saved, whole; and it's said to be done only when all of it is there)
@@ -167,17 +181,17 @@ async function all(name, t, list) {
   if (list === "kept" && !t.steps) ok(plain.s.r?.steps === 1 && calls.filter((c) => c.write && c.name.startsWith("repo/data/")).length <= 2, `${title}: only what changed is sent`, calls);
   for (const [i, c] of calls.entries()) {
     const nth = (f) => () => { let n = 0; return () => (n++ === i ? f : null); };
-    for (const [how, f] of Object.entries({ ...EVERY, ...(c.write ? WRITES : c.name === "list" ? {} : READS) })) jobs.push([`request ${i} (${c.write ? "put" : "get"} ${c.name.slice(0, 20)}) ${how}`, nth((x) => (x.had || c.write || !READS[how] ? f(x) : x.answer()))]);
+    for (const [how, f] of Object.entries(ways(c))) jobs.push([`request ${i} (${c.write ? "put" : "get"} ${c.name.slice(0, 20)}) ${how}`, nth(meet(how, f))]);
   }
   // (by the order they're first asked for: the core seals each run's objects anew, so their names differ)
   const reads = [...new Set(calls.filter((c) => !c.write).map((c) => c.name))];
   for (const [i, c] of reads.entries()) {
     const each = (f) => () => { const met = new Set(); return (q) => (!q.write && [...met.add(q.name)].indexOf(q.name) === i ? f : null); };
-    for (const [how, f] of Object.entries({ ...EVERY, ...(c === "list" ? {} : READS) })) jobs.push([`object ${i} (${c.slice(0, 20)}) always ${how}`, each((x) => (x.had || !READS[how] ? f(x) : x.answer()))]);
+    for (const [how, f] of Object.entries(ways({ name: c }))) jobs.push([`object ${i} (${c.slice(0, 20)}) always ${how}`, each(meet(how, f))]);
   }
   await inTurn(jobs, async ([what, f]) => look(what, await run(f())));
-  // (each file of the cache damaged: it's read again from the store)
-  const cached = existsSync(join(state0, "cache")) ? readdirSync(join(state0, "cache")) : [];
+  // (each file of the cache damaged: it's read again from the store. Putting back has none)
+  const cached = !t.back && existsSync(join(state0, "cache")) ? readdirSync(join(state0, "cache")) : [];
   await inTurn(cached.flatMap((n) => [["cut short", (b) => b.subarray(0, -1)], ["changed", (b) => { b[b.length >> 1] ^= 1; return b; }], ["empty", () => ""]].map((x) => [n, ...x])), async ([n, how, f]) => {
     const r = await run(undefined, (dir) => writeFileSync(join(dir, n), f(readFileSync(join(dir, n)))));
     look(`the cache's ${n.slice(0, 8)} ${how}`, r); seen.add(r.s.error ? "error" : "saved");
