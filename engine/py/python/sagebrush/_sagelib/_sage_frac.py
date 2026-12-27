@@ -1404,7 +1404,15 @@ class FractionFieldElement:
         if not n:
             return hash(n)
         if type(n).__name__ == "PolynomialInexact":
-            # (equal fractions hash alike, reduced or not, and as the equal one over QQ)
+            # (by the exact value: fractions of one value hash alike, reduced or not, and as the one over QQ;
+            # 1/(3*y) and RR(1/3)/y are equal by rounding only, and two keys, as in Sage)
+            import _sage_frac_more
+            exact = _sage_frac_more.exact_fraction(n, d) if d != 1 else None
+            if exact is not None:
+                if exact[1].degree() > 0:
+                    return _sage_frac_more.fraction_hash(*exact)
+                c = exact[1][0]
+                return hash(n.parent()([v / c for v in exact[0].list()]))
             f = FractionFieldElement(n, d, False)
             f.reduce()
             n, d = f._num, f._den

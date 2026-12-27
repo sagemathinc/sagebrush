@@ -106,9 +106,63 @@ def _hash_terms(f):
     return {((n, i),) if i else (): c for i, c in enumerate(f._c) if c}
 
 
+def _inexact(v):
+    return isinstance(v, (float, complex)) or type(v).__name__ in ("RealNumberMP", "_RealLiteralMP", "RealDoubleElement",
+                                                                   "ComplexNumberMP", "ComplexDoubleElement")
+
+
+def _exact_real(v):
+    """The rational value of a real number, or of a complex one with imaginary part 0, in the range of a double;
+    None for any other."""
+    if isinstance(v, complex) or type(v).__name__.startswith("Complex"):
+        z = complex(v)
+        if z.imag or z.imag != z.imag or type(v).__name__ == "ComplexNumberMP" and v.imag() != 0:
+            return None
+        v = v.real() if callable(v.real) else v.real
+    f = float(v)
+    if f != f or f in (float("inf"), float("-inf")) or not f and v:
+        return None
+    return _F(_sa()._real_qq(v))
+
+
+def _exact_values(terms):
+    """The dictionaries of terms with real coefficients made rational; as they are if one of these isn't real."""
+    out = []
+    for t in terms:
+        if not any(_inexact(v) for v in t.values()):
+            out.append(t)
+            continue
+        t = {m: _exact_real(v) if _inexact(v) else v for m, v in t.items()}
+        if None in t.values():
+            return terms
+        out.append(t)
+    return out
+
+
+def exact_fraction(n, d):
+    """The fraction n/d of polynomials over a real or complex field as one over QQ in lowest terms, by the exact
+    values of the coefficients; None if one of them isn't real, or is outside the doubles' range.
+
+    EXAMPLES::
+
+        sage: from _sage_frac_more import exact_fraction  # sagebrush only
+        sage: r = RR['r'].gen(); exact_fraction(2*r^2 - 2, 4*r - 4), exact_fraction(1/2*r, r + I)  # sagebrush only
+        ((1/2*r + 1/2, 1), None)
+    """
+    from _sage_poly import PolynomialRing
+    cs = [[_exact_real(c) for c in f._c] for f in (n, d)]
+    if any(None in c for c in cs):
+        return None
+    sa = _sa()
+    P = PolynomialRing(sa.QQ, n.parent().variable_name())
+    a, b = (P([sa.QQ(v) for v in c]) for c in cs)
+    f = a / b
+    return f.numerator(), f.denominator()
+
+
 def _ratio_hash(v):
-    """The hash of a coefficient over a nonconstant denominator: of a number by its first digits, as equal fractions
-    over RR, monic or not, differ in the last ones, and the equal one over QQ is not rounded."""
+    """The hash of a coefficient over a nonconstant denominator: of a real number by its value, whatever its parent;
+    of the others in a fraction with a complex coefficient by their first digits, which rounding leaves alone."""
     if hasattr(v, "_is_rational") and v._is_rational():
         v = v._c[0]
     elif type(v).__name__.startswith("IntegerMod"):
@@ -121,11 +175,12 @@ def _ratio_hash(v):
         from _sage_expr import _py_number
         v = _py_number(v._s) if v._s.startswith("n") else complex(v)
     if isinstance(v, (int, _F)) or type(v).__name__ in ("Integer", "Rational"):
-        try:
-            v = float(_F(v))
-        except OverflowError:
-            return hash(_F(v))
-    if isinstance(v, (float, complex)) or type(v).__name__ in ("RealNumber", "RealNumberMP", "RealDoubleElement", "ComplexNumberMP", "ComplexDoubleElement"):
+        return hash(_F(v))
+    if isinstance(v, complex) and not v.imag:
+        v = v.real
+    if type(v) is float and v - v == 0:
+        return hash(_F(v))
+    if _inexact(v):
         v = complex(v)
         return hash("%.10e %.10e" % (v.real + 0.0, v.imag + 0.0))
     return hash(v)
@@ -135,7 +190,7 @@ def fraction_hash(n, d):
     """One hash for equal fractions, whatever ring (one or more variables, ZZ, QQ or RR) and whatever unit n and d,
     which have no common factor, carry: both are divided by the coefficient of the denominator's last monomial."""
     from _sage_poly import poly_hash
-    a, b = _hash_terms(n), _hash_terms(d)
+    a, b = _exact_values((_hash_terms(n), _hash_terms(d)))
     c = b[max(b, key=lambda m: (sum(e for _, e in m), m))]
     if c != 1:
         if isinstance(c, (int, _F)) or type(c).__name__ in ("Integer", "Rational"):

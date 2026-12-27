@@ -10,14 +10,16 @@ two hashes `{a: 7}.get(b)` is `None` though `a == b`.
 | `(x + 2*y)/(3*y^2 - 6*x)`, the same rings | 252 | 0 |
 | `1/2` as a rational number and as a constant fraction | 136 | 0 |
 | fractions over GF(5) with other units in numerator and denominator | 9 | 0 |
-| `1/(3*x)` over QQ and RR | 9 | 0 |
+| `1/(3*x)` over QQ and RR | 9 | 4 |
 
 Sage also calls some equal polynomials unequal (18 lines `3*x + 1 unequal`): a fraction with denominator 1 over ZZ or QQ,
 and a polynomial over QQ or Q(sqrt(2)) in another order of the variables. Sagebrush has 6 of the 18, the fractions over QQ
 beside the polynomials over Q(sqrt(2)), and calls the other 12 equal.
 
-The hash divides numerator and denominator by one coefficient of the denominator. Over RR it takes the first eleven
-digits of each quotient, since equal fractions there can differ in the last ones.
+The hash divides numerator and denominator by one coefficient of the denominator. Over RR it follows the exact values of
+the coefficients. So `1/(3*r)` has the hash of `1/(3*x)` over QQ, but `(1/x)/RR(3)`, which is `0.333333333333333/r`, has
+another: the two are equal only once their products are rounded, and are two keys of a dictionary, as in Sage. Those are
+the 4 pairs in the last line.
 
 A fraction over ZZ equals its image over a finite field. The two have one hash where the denominator's coefficient that is
 divided out is 1 and the other coefficients are among 0, ..., p - 1; a residue counts as that integer. Of the 16 quotients

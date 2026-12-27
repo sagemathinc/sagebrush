@@ -1451,13 +1451,13 @@ class PolynomialInexact:
             # (the certified roots over CDF as well, where roots() is numerical)
             from _sage_matrix import _collect_roots
             for z, e in _collect_roots(self._coordinates(B), B):
-                items.append((P([-z, 1]), e))
+                items.append((P([B(0) - z, 1]), e))  # (0 - z: a zero without a sign, as Sage's)
         else:
             roots = self._coordinates(B, quadratics=True)
             if B is _sa().RDF and len(roots) == 2 and not any(y for x, y, e in roots) and self.degree() == 2:
                 roots = self._double_quadratic(roots)
             for x, norm, e in roots:
-                items.append((P([norm, -2*x, 1] if norm else [-x, 1]), e))
+                items.append((P([norm, B(0) - 2*x, 1] if norm else [B(0) - x, 1]), e))
 
         def key(item):
             f, _ = item
