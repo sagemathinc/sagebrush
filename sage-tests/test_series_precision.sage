@@ -143,3 +143,18 @@ G = LaurentSeriesRing(K, 'v'); v = G.gen()
 show("p-adic degrees", lambda: (G([0, K(0, 2)]).degree(), G([K(0, 2)], prec=4).degree(), (K(0, 2) + O(v)).degree(), (v^-1*K(0, 2) + K(0, 2) + O(v)).degree(), G(0).degree(), G(K(0, 2)).degree(), (v + K(0, 3)*v^2).degree()))
 show("a p-adic root", lambda: (1 + K(0, 2)*X).sqrt(3))
 show("a p-adic root, its precision", lambda: ((1 + K(0, 2)*X).sqrt(2).prec(), (4*X^2).sqrt().prec()))
+
+print("-- quo_rem of a power series by a Laurent series")
+g = L.gen(); s = QQ[['t']].gen()
+for o in [g, g^2, 1/g, 1 + g, g + g^2 + O(g^4), O(g^2), L(0)]:
+    show(o, lambda: [((f.quo_rem(o)), f.quo_rem(o)[0].parent()) for f in [s, s + s^2, s^3]])
+show("of precision 3", lambda: ((1 + s + O(s^3)).quo_rem(g), O(s^2).quo_rem(g), QQ[['t']](0).quo_rem(g^2)))
+show("a pole", lambda: QQ[['t']](0).quo_rem(1/g))
+
+print("-- p-adic coefficients in powers")
+V = PowerSeriesRing(K, 'z', default_prec=2).gen(); d = K(1, 2)
+show("prec", lambda: [((1 + 2*V + d*V^2)^e).prec() for e in [1/2, 3/2, -1/2]])
+show("prec", lambda: [(((1 + V)^2)^e).prec() for e in [1/2, 3/2]])
+h = O(x^2)
+show("nothing known", lambda: P([h, h, h]).discriminant())
+show("nothing known", lambda: P([h, h, h]).resultant(P([h, h])))

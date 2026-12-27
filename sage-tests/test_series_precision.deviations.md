@@ -18,3 +18,5 @@ In each of these lines Sage states a coefficient that isn't known, or refuses. A
 - `(1 + v^3 + O(v^7))^(1/3)` in characteristic 3: 1 + v + O(v^7) in Sage. 1 + v + c*v^3 has the cube 1 + v^3 + c*v^9, so v^3 isn't known. 1 + v + O(v^3) here.
 - `f.resultant(y + x)` for `f = 1 + x*y + O(x^2)*y^2`: -1 + x^2 in Sage, which drops the last coefficient. With x^2 there it is 1 - x^2 + x^4. A TypeError here, as the discriminant is in both.
 - Square roots over Qp with a coefficient O(5^2): Sage drops it and calls the root exact. The precisions of the coefficients and of the series are given here.
+- Powers to fractions over Qp, `((1 + z)^2)^(1/2)` too: Sage calls the root exact. The coefficients 1 + O(5^4), 2 + O(5^4) stand for many numbers, and most of those series have no polynomial as root, so the power has the O() of the default precision here.
+- `P([h, h, h]).discriminant()` for `h = O(x^2)`: 0 in Sage, though with x^2 for each h it is -3*x^4. A TypeError here.

@@ -286,3 +286,18 @@ an extension mod 4 | NotImplementedError
 p-adic degrees | (-1, 3, 0, 0, -1, -1, 1)
 a p-adic root | 1 + O(5^4) + O(5^2)*x + O(5^4)*x^2 + O(x^3)
 a p-adic root, its precision | (2, +Infinity)
+-- quo_rem of a power series by a Laurent series
+t | [((1, 0), Power Series Ring in t over Rational Field), ((1 + t, 0), Power Series Ring in t over Rational Field), ((t^2, 0), Power Series Ring in t over Rational Field)]
+t^2 | [((0, t), Power Series Ring in t over Rational Field), ((0, t + t^2), Power Series Ring in t over Rational Field), ((t, 0), Power Series Ring in t over Rational Field)]
+t^-1 | TypeError
+1 + t | [((t - t^2 + t^3 - t^4 + t^5 - t^6 + t^7 - t^8 + t^9 - t^10 + t^11 - t^12 + t^13 - t^14 + t^15 - t^16 + t^17 - t^18 + t^19 - t^20 + O(t^21), 0), Power Series Ring in t over Rational Field), ((t + O(t^21), 0), Power Series Ring in t over Rational Field), ((t^3 - t^4 + t^5 - t^6 + t^7 - t^8 + t^9 - t^10 + t^11 - t^12 + t^13 - t^14 + t^15 - t^16 + t^17 - t^18 + t^19 - t^20 + t^21 - t^22 + O(t^23), 0), Power Series Ring in t over Rational Field)]
+t + t^2 + O(t^4) | [((1 - t + t^2 + O(t^3), 0), Power Series Ring in t over Rational Field), ((1 + O(t^3), 0), Power Series Ring in t over Rational Field), ((t^2 - t^3 + t^4 + O(t^5), 0), Power Series Ring in t over Rational Field)]
+O(t^2) | ZeroDivisionError
+0 | ZeroDivisionError
+of precision 3 | ((0, 1 + t + O(t^3)), (O(t^1), 0), (0, 0))
+a pole | TypeError
+-- p-adic coefficients in powers
+prec | [2, 2, 2]
+prec | [2, 2]
+nothing known | TypeError
+nothing known | TypeError

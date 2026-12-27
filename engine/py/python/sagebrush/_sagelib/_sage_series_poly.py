@@ -958,6 +958,7 @@ class _SeriesPolynomial(_TowerPolynomial):
             raise TypeError("no resultant of %s and %s" % (self, other))
         if not a or not b:
             if not a and not b:
+                a._leading_known(), b._leading_known()
                 return a._ring._base(0)
             raise ValueError("The Sylvester matrix is not defined for zero polynomials")
         a._leading_known(), b._leading_known()
@@ -984,9 +985,9 @@ class _SeriesPolynomial(_TowerPolynomial):
             ValueError: The Sylvester matrix is not defined for zero polynomials
         """
         S, n = self._ring._base, self._n - 1
+        self._leading_known()
         if n < 0:
             return self._ring(0)
-        self._leading_known()
         d = self.derivative()
         if S._laurent and not d:
             # (no coefficient known to be nonzero)

@@ -2462,11 +2462,26 @@ class Series:
             ((z, 0), (z^-1, 0))
             sage: (z + z^2).quo_rem(QQ[['z']].gen())
             (1 + z, 0)
+
+        A power series stays one: it is divided in its ring by a Laurent series without a pole::
+
+            sage: x = QQ[['z']].gen(); x.quo_rem(z^2), x.quo_rem(z), x.quo_rem(z)[0].parent()
+            ((0, z), (1, 0), Power Series Ring in z over Rational Field)
+            sage: x.quo_rem(1/z)
+            Traceback (most recent call last):
+            ...
+            TypeError: z^-1 is not a power series
         """
         if isinstance(o, Series) and not _same_ring(self._R, o._R) or _poly_elt(o):
             # (a series of a ring that goes into this one, or the other way)
             S = (self + o).parent()
             if getattr(S, "_name", None) == self._R._name and isinstance(S, SeriesRing_):
+                if S._laurent and not self._R._laurent:
+                    o = S(o)
+                    if o._v < 0 and o._c or o._prec is not None and o._prec < 0:
+                        raise TypeError("%s is not a power series" % (o,))
+                    S = PowerSeriesRing(S._base, S._name, self._R._dp)
+                    o = Series(S, o._v if o._c else 0, o._c, o._prec)
                 if not _same_ring(S, self._R):
                     return S(self).quo_rem(S(o))
                 o = S(o)
@@ -2715,7 +2730,7 @@ class Series:
             # has a nonzero last term, so no 20-term root is raised to the 64th power.  Then both
             # sides have degree d D, admitted first, and compared)
             D, rem = divmod(int(self.degree()) * e.numerator, d)
-            if any(isinstance(c, Series) and _inexact(c) for c in r._c):
+            if any(_inexact(c) for c in r._c[1:]) or isinstance(r._c[0], Series) and _inexact(r._c[0]):
                 rem = 1  # (nor is a root known to a precision in the coefficients exact)
             if not rem and D < r._prec and r._v + len(r._c) - 1 == D:
                 _admit_slots(d * D + 1, "the exactness check of a rational power")
