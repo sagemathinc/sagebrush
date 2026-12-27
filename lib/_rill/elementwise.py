@@ -4,7 +4,7 @@ out because the runtime runs a written-out loop several times faster than map() 
 computes by a rule of R's.
 """
 from . import mem
-from .values import Lang, RList, RVector, Sym, sym
+from .values import Lang, RList, RVector, Sym, head_of
 
 # below this many elements the small lists beside the result aren't counted
 FEW = 4096
@@ -101,13 +101,10 @@ def warn_single(warn, array_first):
          "  Use c() or as.vector() instead." % ("array-vector" if array_first else "vector-array"))
 
 
-OPENING = sym("(")
-
-
 def is_variable(call):
     """whether the operand written first in an operator's call is a variable, in brackets or not"""
     operand = call.args[0][1] if isinstance(call, Lang) and call.args else None
-    while isinstance(operand, Lang) and operand.fn is OPENING and len(operand.args) == 1:
+    while head_of(operand) == "(" and len(operand.args) == 1:
         operand = operand.args[0][1]
     return isinstance(operand, Sym) and operand.name != "..."
 
