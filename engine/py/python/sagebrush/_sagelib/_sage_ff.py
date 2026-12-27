@@ -1822,11 +1822,12 @@ def _order_mod(a, n):
     return o
 
 
-# A part of prime order from _RHO_FROM up, in the units modulo an odd prime
-# of at most _RHO_MODULUS_BITS bits (the engine's Montgomery arithmetic), is
-# searched by the engine's Pollard rho (sagebrush.nf.dlog) where _bsgs would
-# build a table of sqrt(order) entries.  Below _RHO_FROM that table has at
-# most 2^14 entries and _bsgs takes a few milliseconds, as the call does.
+# In the units modulo an odd prime of at most _RHO_MODULUS_BITS bits (the
+# engine's Montgomery limit), a subgroup of prime order >= _RHO_FROM goes to
+# sagebrush.nf.dlog (index calculus or Pollard's rho) instead of _bsgs, which
+# would build a table of sqrt(order) entries.  Below _RHO_FROM that table has
+# at most 2^14 entries and _bsgs takes a few milliseconds, about the cost of
+# an engine call.
 _RHO_FROM = 1 << 28
 _RHO_MODULUS_BITS = 1024
 

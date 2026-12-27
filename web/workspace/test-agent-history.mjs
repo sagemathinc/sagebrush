@@ -11,6 +11,7 @@
 //      "before" labelled as a change whose result has no version; the notebook's next open records it as the agent's.
 //   8. a change made again is kept each time (another agent's, or A to B to A to B); a notebook from before cell ids
 //      kept whole; a reused name's state before credited to its own file's writer; a state before past the age bound kept.
+//   9. an agent connected by a pairing code: its notebook writes kept with its name; the rest written as before.
 // Refused writes (a stale revision, no TimeTravel, a plain view's author, a malformed one) keep nothing.
 //   CHROME=google-chrome bun web/workspace/test-agent-history.mjs
 import { spawn } from "node:child_process";
@@ -424,6 +425,86 @@ try {
     return bytes;
   })()`);
   check(JSON.stringify(aged) === JSON.stringify(["b", "c"]), "a plain file: the state before kept again when the version holding it is past the age bound, so it isn't lost: " + JSON.stringify(aged));
+
+  // ---- 9. an agent connected by a pairing code (forAgent's notebookAuthor): its changes to a notebook kept with its
+  //         name, and the state before them; a board and a data file written as ever; nothing it sends names an author
+  const conn = await A.ev(`(async () => {
+    const r = {}, told = [], P = (name, person = "Ada") => T.pairedAuthor("agent:Claude-Code", name, person);
+    const as = (name) => w.forAgent("agent:Claude-Code", { owner: () => "g", notebookAuthor: () => P(name), missed: () => (p) => told.push(p) });
+    const ag = as("Claude Code"), nb = (...c) => ({ mode: "python", cells: c.map((code, i) => ({ id: "c" + i, type: "code", code })) });
+    const steps = async (p) => (await versionsOf(await refOf(p))).map((v) => [v.meta?.step ?? null, v.meta?.author?.label ?? null, v.cells.join()]);
+    await w.create("/k.ipynb", { content: nb("person = 1") });
+    const a = await ag.read("/k.ipynb");
+    await ag.write("/k.ipynb", nb("agent = 1"), { base: a.rev, author: { ...P("Someone else") } });
+    r.first = await steps("/k.ipynb");
+    r.author = (await versionsOf(await refOf("/k.ipynb"))).at(-1).meta.author;
+    // (again, nobody else between: the state before is its own result, not kept twice; then by another agent's name)
+    await ag.write("/k.ipynb", nb("agent = 2"));
+    await as("Other agent").write("/k.ipynb", nb("other = 3"));
+    r.more = (await steps("/k.ipynb")).slice(2);
+    // (a stale revision: refused, nothing kept)
+    const n = (await steps("/k.ipynb")).length;
+    r.stale = await ag.write("/k.ipynb", nb("x"), { base: a.rev }).then(() => "written", (e) => e.code);
+    // (the state before can't be kept: nothing written; its result can't: written, and told)
+    const open = T.NB_HISTORY_HOOK.open, refuse = (step) => { T.NB_HISTORY_HOOK.open = async (id, main) => { const h = await open(id, main); return { ...h, keep: (doc, meta) => (meta.step === step ? Promise.reject(new Error("refused for the test")) : h.keep(doc, meta)) }; }; };
+    refuse("before"); r.before = await ag.write("/k.ipynb", nb("x")).then(() => "written", (e) => e.code + " " + /nothing was written/.test(e.message));
+    r.same = (await steps("/k.ipynb")).length === n && (await w.read("/k.ipynb")).content.cells[0].code === "other = 3";
+    refuse("after"); r.after = await ag.write("/k.ipynb", nb("agent = 4")).then(() => "written", (e) => e.code); r.told = told.slice();
+    T.NB_HISTORY_HOOK.open = open;
+    r.now = (await w.read("/k.ipynb")).content.cells[0].code;
+    // (written again as it is: a version of neither the state before nor the result, on a notebook with none too; then
+    //  what isn't a notebook, and a write from a read of another notebook that was at this path: nothing kept)
+    await w.create("/u.ipynb", { content: nb("u = 1") });
+    const u = await ag.read("/u.ipynb");
+    r.unchanged = [await ag.write("/u.ipynb", nb("u = 1"), { base: u.rev }).then((x) => x.rev > u.rev, (e) => e.message), (await steps("/u.ipynb")).length, told.length];
+    r.notNb = [await ag.write("/u.ipynb", { cells: "none" }).then(() => "written", (e) => e.code), (await steps("/u.ipynb")).length];
+    await w.create("/o.ipynb", { content: nb("o = 1") });
+    const o1 = await ag.read("/o.ipynb");
+    await w.remove("/o.ipynb");
+    await w.create("/o.ipynb", { content: nb("o = 2") });
+    r.other = [await ag.write("/o.ipynb", nb("o = 3"), { base: o1.rev }).then(() => "written", (e) => e.code), (await steps("/o.ipynb")).length, (await w.read("/o.ipynb")).content.cells[0].code, (await w.read("/o.ipynb")).rev === o1.rev];
+    // (its grant ends while the write waits for TimeTravel, or for the workspace: nothing written, nothing kept)
+    {
+      let live = true, go, asked;
+      const gate = new Promise((ok) => { go = ok; }), waits = new Promise((ok) => { asked = ok; });
+      T.NB_HISTORY_HOOK.open = async (id, main) => { asked(); await gate; return open(id, main); };
+      const gone = w.forAgent("agent:Claude-Code", { owner: () => "g", live: () => live, notebookAuthor: () => P("Claude Code"), missed: () => (p) => told.push(p) });
+      const wr = gone.write("/u.ipynb", nb("u = 9")).then(() => "written", (e) => e.message);
+      await waits; live = false; go();
+      r.ended = [await wr, (await steps("/u.ipynb")).length, (await w.read("/u.ipynb")).content.cells[0].code];
+      T.NB_HISTORY_HOOK.open = open;
+      live = true;
+      let free, held;
+      const has = new Promise((ok) => { held = ok; }), lock = w.locked(() => { held(); return new Promise((ok) => { free = ok; }); });
+      await has;
+      const made = gone.create("/late.txt", { content: enc.encode("1") }).then(() => "written", (e) => e.message);
+      live = false; free(); await lock;
+      r.endedFile = [await made, !!(await w.stat("/late.txt"))];
+    }
+    // (a page with no TimeTravel for agents gives none: written as before)
+    await w.forAgent("agent:Claude-Code", {}).write("/k.ipynb", nb("plain = 5")); r.plain = (await w.read("/k.ipynb")).content.cells[0].code;
+    await w.create("/k.board.json", { content: { nodes: [{ id: "n", text: "mine" }] } });
+    r.board = await ag.write("/k.board.json", { nodes: [{ id: "n", text: "agent" }] }).then(() => "written", (e) => e.message);
+    await w.create("/k.txt", { content: enc.encode("1") });
+    await ag.write("/k.txt", enc.encode("2")); await ag.write("/k.txt", enc.encode("3"));
+    r.file = (await w.history("/k.txt")).map((v) => [v.by, v.author ?? null]);
+    const line = (name, person) => T.authorText(P(name, person));
+    r.lines = [line("Claude Code"), line("Bad\\u202e\\n\\u0007 “name”, for Eve", null), line("\\u202e\\n"), T.reader.authorText(P("Claude Code"))];
+    r.long = P("x".repeat(79) + "\u{1F600}").label.length;
+    r.bad = [T.authorProblem({ ...P("a"), place: "elsewhere" }), T.reader.authorProblem({ ...P("a"), place: "elsewhere" }), T.reader.authorOf({ ...P("a"), extra: 1 })];
+    return r;
+  })()`);
+  check(JSON.stringify(conn.first) === JSON.stringify([["before", "Claude Code", "person = 1"], ["after", "Claude Code", "agent = 1"]]), "a connected agent's write of a notebook: the state before and its result, by the name the person allowed: " + JSON.stringify(conn.first));
+  check(conn.author?.place === "paired" && conn.author?.actor === "agent:Claude-Code" && conn.author?.person === "Ada", "...with the whole author, none of it from the call: " + JSON.stringify(conn.author));
+  check(JSON.stringify(conn.more) === JSON.stringify([["after", "Claude Code", "agent = 2"], ["after", "Other agent", "other = 3"]]) || JSON.stringify(conn.more) === JSON.stringify([["after", "Claude Code", "agent = 2"], ["before", "Other agent", "agent = 2"], ["after", "Other agent", "other = 3"]]), "...again: its own result isn't kept twice, and another connection has its own name: " + JSON.stringify(conn.more));
+  check(conn.stale === "conflict" && conn.before === "storage true" && conn.same, "...refused, on a stale revision or where the state before can't be kept: nothing written, nothing kept: " + JSON.stringify([conn.stale, conn.before, conn.same]));
+  check(conn.after === "written" && conn.now === "agent = 4" && JSON.stringify(conn.told) === '["/k.ipynb"]', "...its result not kept: written, and the person told: " + JSON.stringify([conn.after, conn.now, conn.told]));
+  check(JSON.stringify(conn.unchanged) === "[true,0,1]", "...a notebook written as it is: no version, before or after, and nothing told: " + JSON.stringify(conn.unchanged));
+  check(JSON.stringify(conn.notNb) === '["invalid",0]' && JSON.stringify(conn.other) === '["conflict",0,"o = 2",true]', "...what isn't a notebook, or a write from a read of another notebook that was there, at the same revision: refused, nothing kept: " + JSON.stringify([conn.notNb, conn.other]));
+  check(/^the grant ended/.test(conn.ended[0]) && conn.ended[1] === 0 && conn.ended[2] === "u = 1" && /^the grant ended/.test(conn.endedFile[0]) && !conn.endedFile[1], "...its grant ended while the change waited: not made, nothing kept: " + JSON.stringify([conn.ended, conn.endedFile]));
+  check(conn.plain === "plain = 5" && conn.board === "written" && conn.file.length === 2 && conn.file.every(([by, a]) => /^(person|agent:Claude-Code)$/.test(by) && a === null), "...a board, a data file, and a page with no TimeTravel for agents: written as before: " + JSON.stringify([conn.plain, conn.board, conn.file]));
+  check(JSON.stringify(conn.lines) === JSON.stringify(["“Claude Code”, connected by a pairing code, for Ada", "“Bad 'name', for Eve”, connected by a pairing code, for you", "“A connected agent”, connected by a pairing code, for Ada", "“Claude Code”, connected by a pairing code, for Ada"]) && conn.long === 79, "...as the views say it, whatever the name: " + JSON.stringify([conn.lines, conn.long]));
+  check(!!conn.bad[0] && !!conn.bad[1] && conn.bad[2] === null, "...a place that isn't one, or a field more, is no author, in both readers: " + JSON.stringify(conn.bad));
 
   // ---- 6. the file tools: every write in this browser carries the author; without one, nothing is written
   const tools = await A.ev(`(async () => {
@@ -1286,6 +1367,17 @@ try {
   })()`);
   check(removed.absent && removed.result === "missing" && !removed.restored && !removed.listed,
     "permanent deletion while recovery is pending stays permanent: " + JSON.stringify(removed));
+  // Written again as it is, with no editor open: nothing new to keep, so nothing missed.
+  const unchanged = await A.ev(`(async () => {
+    const path = "/unchanged.ipynb", doc = code => ({ mode: "python", cells: [{ id: "c", type: "code", code }] });
+    const { ref } = await w.create(path, { content: doc("a") });
+    const first = await agent.write(path, doc("b"), { base: (await record(ref)).rev });
+    const n = (await versionsOf(ref)).length;
+    const second = await agent.write(path, doc("b"), { base: (await record(ref)).rev });
+    return { late: [first.late ?? null, second.late ?? null], more: (await versionsOf(ref)).length - n, n };
+  })()`);
+  check(JSON.stringify(unchanged.late) === "[null,null]" && !unchanged.more && unchanged.n === 2,
+    "a notebook written again as it is, under the journal: no version more, none said to be missed: " + JSON.stringify(unchanged));
   const aborted = await A.ev(`(async () => {
     const path = "/abort.ipynb", content = { mode: "python", cells: [
       { id: "c", code: "print(1)", n: "1", outputs: [{ output_type: "stream", name: "stdout", text: "1" }] },

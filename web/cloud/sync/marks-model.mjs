@@ -80,6 +80,8 @@ export function memWorkspace(M) {
     all: () => [...entries.values()],
     files: () => [...entries.values()].filter((e) => e.kind === "file" && !inTrash(e.path)),
     trash: () => [...entries.values()].filter((e) => e.trashed),
+    async entryCount() { return entries.size; },
+    limits: { maxEntries: 1e6, maxFolderEntries: 1e6 },
     async stat(p) { return entries.get(p); },
     async list(root, { recursive, trash } = {}) { return [...entries.values()].filter((e) => (root === "/" ? trash || !inTrash(e.path) : e.path.startsWith(root + "/")) && (recursive || up(e.path) === root)); },
     async mkdir(p) { folders(p + "/x"); return entries.get(p); },
@@ -572,6 +574,17 @@ const CASES = {
     if ((await other.letGo(new Map([["x", sha]]))).length) return "its only contents go";
     await a.sync(), await b.sync(), await a.sync();
     return state({ x: "one" });
+  },
+  "contents are to go, and the record that says so can't be kept: they stay": async ({ a, b, state }) => {
+    await a.make("x", "one"), await a.make("y", "two"), await a.sync(), await b.sync();
+    const { record } = a.vs, sha = a.ws.entries.get("/x").sha256;
+    record.kept = async () => { throw new Error("no room"); };
+    const said = await a.vs.letGo(new Map([["x", sha]])).then(() => false, () => true);
+    delete record.kept;
+    if (!a.ws.entries.get("/x").bytes) return "they went";
+    if (!said) return "nothing says so";
+    await a.sync(), await b.sync(), await a.sync();
+    return state({ x: "one", y: "two" });
   },
   "two files that aren't here are moved and sent, and the contents of one come in just then": async ({ a, b, state }) => {
     await a.make("x", "one"), await a.make("y", "two"), await a.sync(), await b.sync(), await a.letGo("x"), await a.letGo("y");

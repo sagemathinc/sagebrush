@@ -41,17 +41,17 @@ if (!process.argv.includes("--plant")) {
 //  these rounds: the seeds are from before the sync put any together)
 const PLANTS = [
   ["a page lets go of contents before a sync of its own", "|| !this.rested", "", 1],
-  ["…or after one that was cut short", "this.rested = false;", "", 15323665],
+  ["…or after one that was cut short", "this.rested = false;", "", 377358035],
   ["…or of one a commit without an answer was to delete", "!unanswered.has(p) && ", "", 1],
   ["a cleared list's record keeps the sum of all its marks", "marks.filter((m) => m.trashed || m.path !== m.mark.at)", "marks", 1],
   ["a path whose entry this sync moved counts as a loss", "this.moved(m.at, tokenOf(m), null, true);", "void 0;", 1],
   ["…or its name here for the volume's own", "tokenOf(m), null, true)", "tokenOf(m), null)", 1],
-  ["…or that the volume has it is forgotten", "files[at] = was;", "void 0;", 6208211],
-  ["…or is, once the record is kept again", "if (!m.sent || m.was === null || b.files[at] !== m.was)", "", 10224908],
+  ["…or that the volume has it is forgotten", "files[at] = was;", "void 0;", 233462771],
+  ["…or is, once the record is kept again", "if (!m.sent || m.was === null || b.files[at] !== m.was)", "", 470022549],
   ["what a file's contents fetched since are isn't known for the volume's", "states.includes(t) && !states.includes(sha) ? [...states, sha] : states", "states", 1],
   ["the marks aren't compared with the record's sum", 'sumOf(tokens.values()) === (base?.cloud ?? "")', "true", 1],
   ["a sync that begins again knows nothing of what it listed", "this.moved(p, now, sha);", "", 1],
-  ["one put back from Trash is still taken for the volume's", "|| !!drop && !(m.at in agreed) && !drop.has(m.at)", "", 948339],
+  ["one put back from Trash is still taken for the volume's", "|| !!drop && !(m.at in agreed) && !drop.has(m.at)", "", 586178819],
   ["what is missing where the list and the record don't belong together is taken for deleted", "if (agree || !headSnap)", "if (true)", 1],
   ["…or is left missing", "!redo.has(p) && !missed.has(p) && ", "!redo.has(p) && ", 1],
   ["what was fetched here is the account's only at the path it was listed at", "took.has(identOf(e))", "changes.some((c) => c.was.id === identOf(e) && at(c.was.path) === e.path)", 1],
@@ -66,12 +66,13 @@ const PLANTS = [
   ["…or for one whose contents came in just then", "m.sha !== undefined && !m.out && tokenOf(m) === local.get(path)", "false", 1],
   ["…and were written since", "(away || of) && agreed", "away && agreed", 1],
   ["…or takes marks later than it for outdated", "were, marked.agree)", "were)", 1],
-  ["a commit found landed is taken for sure though the marks aren't", "marked.agree ? undefined : UNSURE", "undefined", 19205726],
+  ["a commit found landed is taken for sure though the marks aren't", "marked.agree ? undefined : UNSURE", "undefined", 498265265],
   ["a move and what becomes of its source are sent apart", "c.from === undefined || c.of !== undefined ? undefined :", "true ? undefined :", 1],
   ["…or the move alone, its old path gone since the sync looked", "|| await this.files.sha(from) !== null)", "|| true)", 1],
   ["a move takes what is at the old path by now", "...there ? {} : { of: v }", "...{}", 1],
   ["a file that isn't here is to be put together with the volume's, line by line", "if (isToken(now))", "if (false)", 1],
-  ["contents are let go of before the record says so", "this.saveBase({ ...base, files: next }, () => {});\n    const gone", "const gone", 1],
+  ["contents are let go of before the record says so", "this.saveBase({ ...base, files: next }, () => {});\n    await this.record.kept();\n    const gone", "const gone", 1],
+  ["…or is kept", "await this.record.kept();\n    const gone", "const gone", 1],
 ];
 const span = Number(process.env.SPAN ?? 3000);
 let missed = 0;

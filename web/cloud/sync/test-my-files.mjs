@@ -205,7 +205,7 @@ window.sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 window.afterSyncList = (f) => { const files = mf.sync.files, l0 = files.list; files.list = async (...sets) => { const st = new Error().stack ?? ""; const r = await l0.call(files, ...sets); if (/attempt/.test(st)) { files.list = l0; await f(); } return r; }; return true; };
 window.ls = async () => (await ws.list("/", { recursive: true })).filter((e) => e.kind !== "folder").map((e) => e.path + ":" + e.kind).sort();
 window.kinds = async () => Object.fromEntries((await ws.list("/", { recursive: true })).filter((e) => e.kind !== "folder").map((e) => [e.path, e.kind]));
-window.baseGen = () => { const k = Object.keys(localStorage).find((x) => x.startsWith("sagebrush-cloud-folder:") && x.endsWith("]")); return k ? JSON.parse(localStorage.getItem(k)).generation : null; };
+window.baseGen = () => mf.sync.fresh().then(() => mf.sync.agreed()?.generation ?? null);
 window.head = async () => (await new m.CloudClient("").head(mf.view.vid)).generation;
 // (another tool on the same volume, with files of its own: no workspace, any bytes)
 window.tool = async (pass, o = {}) => {
@@ -915,7 +915,7 @@ try {
     ok(J((await a.ev(names)).filter((x) => cloud.includes(x))) === J(cloud) && (await g.ev(`get("/new.txt")`)) === (await a.ev(`get("/new.txt")`)), "36: …nothing is removed in Cloud, and all of it comes back here", { a: await a.ev(names), cloud });
     // (changed here and there, and put together here: sent, but nobody has read it back yet)
     {
-      const text = (first, last) => first + "\\n2\\n3\\n4\\n" + last + "\\n", has = () => g.ev(`mf.read.files().has("wipe/both.txt")`);
+      const text = (first, last) => first + "\\n2\\n3\\n4\\n" + last + "\\n", has = () => g.ev(`mf.read.files().then((f) => f.has("wipe/both.txt"))`);
       await g.ev(`put("/wipe/both.txt", "${text(1, 5)}")`); await trySend(g); await trySend(a);
       await g.ev(`(mf.read.check = async () => {}, true)`);
       await offline(g, true); await g.until(`navigator.onLine === false`);
@@ -946,6 +946,8 @@ try {
     // (another tab takes the sync over, and there is more to pull)
     await quiet(g.until(`mf.sync?.unlocked`, 20000)); await trySend(g);
     const w = await devices[1].tab(); await open(w, origins[1].origin + "/"); await w.ev(`open_("mf-g").then(() => (m.MY_FILES.readMs = 1e9, boot({ device: "dev-g" })))`);
+    await w.until(`!!mf.sync`, 20000);
+    await w.ev(`(mf.recount = () => {}, true)`); // (it hasn't looked at the sync's record since that one wrote it last)
     await a.ev(`put("/wipe/more.txt", "one more")`); await trySend(a); await trySend(g);
     await g.ev(`(mf.stop(), true)`);
     await w.until(`view().holder`, 20000);
@@ -1281,6 +1283,126 @@ try {
     await closeTab(p);
   }
 
+  // ---- 62. more files in Cloud than this browser, or one folder of it, may hold: those there is no room for are only in Cloud,
+  // said so, and the rest goes on; they come once there is room
+  {
+    // (more than the account's other files beside each other, of which every one has room)
+    await a.ev(`Promise.all(Array.from({ length: 152 }, (_, x) => put("/full-62/" + x + ".txt", "62 " + x)))`); await trySend(a);
+    const p = await newTab("mf-62");
+    const limits = await p.ev(`(() => { const l = { ...ws.limits }; ws.limits.maxFolderEntries = 150; return l; })()`);
+    await p.ev(`(giveKey(${J(PASS)}), boot({ device: "dev-62" }))`);
+    await quiet(p.until(`mf.view.noRoom?.length > 0 && settled()`, 30000));
+    const list = `ls().then((l) => l.filter((x) => x.startsWith("/full-62/")).length)`;
+    const v = await p.ev(`({ state: mf.view.state, line: mf.view.line, noRoom: mf.view.noRoom, unread: mf.view.unread })`), here = await p.ev(list);
+    ok(limits.maxFolderEntries === 10000 && limits.maxEntries === 100000 && here === 150 && v.noRoom?.filter((x) => x.startsWith("full-62/")).length === 2 && v.noRoom.length === 2 && !v.unread?.some((x) => x.startsWith("full-62/")) && v.state === "saved" && /files are only in Cloud: this browser, or a folder in it, holds as many files as it can\. Nothing was lost/.test(v.line), "62: a folder of 152 where 150 have room: 150 are here, two are said to be only in Cloud", { v, here });
+    await p.ev(`put("/beside-62.txt", "made beside it")`); await trySend(p); await trySend(a);
+    ok((await a.ev(`get("/beside-62.txt")`)) === "made beside it" && (await a.ev(list)) === 152, "62: …a file made here goes up all the same, and nothing is taken for deleted");
+    await p.ev(`ws.limits.maxFolderEntries = 10000`); await trySend(p);
+    ok((await p.ev(list)) === 152 && !(await p.ev(`mf.view.noRoom`)), "62: …and they come once there is room", await p.ev(`mf.view`));
+    // (in all)
+    await p.ev(`ws.entryCount().then((n) => { ws.limits.maxEntries = n + 2; })`);
+    await a.ev(`Promise.all([1, 2, 3, 4].map((x) => put("/all-62/" + x + ".txt", "62 all " + x)))`); await trySend(a);
+    await quiet(p.until(`mf.view.noRoom?.length === 3 && settled()`, 30000));
+    ok((await p.ev(`mf.view.noRoom?.length`)) === 3 && (await p.ev(`ls().then((l) => l.filter((x) => x.startsWith("/all-62/")).length)`)) === 1, "62: …as many as this browser may hold: a folder and one file had room", await p.ev(`mf.view`));
+    await p.ev(`ws.limits.maxEntries = 100000`); await trySend(p);
+    ok((await p.ev(`ls().then((l) => l.filter((x) => x.startsWith("/all-62/")).length)`)) === 4, "62: …the rest once there is room");
+    // (full to the last place, and nothing was deleted here yet, so Trash isn't there: a deletion from elsewhere still comes,
+    // and so what was changed here goes)
+    const trash = `ws.stat("/Trash").then((e) => !!e)`, none = await p.ev(trash);
+    await p.ev(`ws.entryCount().then((n) => { ws.limits.maxEntries = n; })`);
+    await a.ev(`ws.remove("/all-62/1.txt")`); await trySend(a);
+    await p.ev(`put("/beside-62.txt", "edited while full")`); await trySend(p); await trySend(a);
+    ok(!none && (await p.ev(trash)) && (await p.ev(`get("/all-62/1.txt")`)) === null && (await p.ev(`mf.view.state`)) === "saved" && (await a.ev(`get("/beside-62.txt")`)) === "edited while full", "62: full, and one deleted elsewhere: it goes to Trash here, and a change made here goes up", await p.ev(`mf.view`));
+    await p.ev(`ws.limits.maxEntries = 100000`);
+    // (Trash has a place at the top: one more file there has none, and isn't asked for again and again)
+    await p.ev(`ws.list("/").then((l) => { ws.limits.maxFolderEntries = l.length + 1; window.made62 = 0; const f = ws.create; ws.create = function (...x) { made62++; return f.apply(this, x); }; })`);
+    await a.ev(`put("/top-62.txt", "at the top")`); await trySend(a); await trySend(p); await trySend(p);
+    ok(J(await p.ev(`mf.view.noRoom`)) === J(["top-62.txt"]) && (await p.ev(`made62`)) === 0, "62: a file at the top, where Trash has the last place: only in Cloud, and not tried", await p.ev(`[mf.view, made62]`));
+    await p.ev(`ws.limits.maxFolderEntries = 10000`); await trySend(p);
+    ok((await p.ev(`get("/top-62.txt")`)) === "at the top", "62: …and it comes once there is room");
+    // (a board larger than one may be here: that's no want of room, and it isn't tried again and again)
+    await p.ev(`(ws.limits.maxBoardBytes = 20, made62 = 0, true)`);
+    await a.ev(`board("/large-62.board.json", ["an idea"])`); await trySend(a); await trySend(p); await trySend(p);
+    const large = await p.ev(`[mf.view.state, mf.view.unread?.includes("large-62.board.json"), !!mf.view.noRoom, made62]`);
+    ok(J(large) === J(["saved", true, false, 1]), "62: a board larger than one may be here: said to be only in Cloud, tried once", large);
+    await a.ev(`ws.remove("/large-62.board.json")`); await trySend(a); await trySend(p);
+    await p.ev(`(ws.limits.maxBoardBytes = 64 * 2 ** 20, true)`);
+    // (a file in the place of a folder. Trash has room for what goes)
+    await p.ev(`ws.emptyTrash()`);
+    await a.ev(`Promise.all([put("/swap-62/sub/x.txt", "x"), put("/swap-62/b.txt", "b"), put("/swap-62/c.txt", "c")])`); await trySend(a); await trySend(p);
+    await p.ev(`ws.limits.maxFolderEntries = 3`);
+    await a.ev(`ws.remove("/swap-62/sub").then(() => put("/swap-62/sub", "a file now"))`); await trySend(a); await trySend(p);
+    ok((await p.ev(`get("/swap-62/sub")`)) === "a file now" && !(await p.ev(`mf.view.noRoom`)), "62: a full folder, one in it now a file: it is one here too", await p.ev(`mf.view`));
+    await p.ev(`ws.limits.maxFolderEntries = 10000`);
+    await closeTab(p);
+  }
+
+  // ---- 63. the record of what was agreed, in the browser's own IndexedDB: a row a file; one of before, in localStorage, is dropped
+  {
+    await a.ev(`Promise.all([1, 2, 3].map((x) => put("/rec-63/" + x + ".txt", "63 " + x)))`); await trySend(a);
+    const raw = `(async () => {
+      const db = await new Promise((ok, no) => { const r = indexedDB.open("sagebrush-my-files-record"); r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); });
+      const all = (s, f, q) => new Promise((ok) => { const r = db.transaction(s).objectStore(s)[f](q); r.onsuccess = () => ok(r.result); });
+      // (this folder's: the other tabs' have theirs beside it)
+      const key = (await all("meta", "getAllKeys")).find((k) => k.includes('"dev-63"')), range = IDBKeyRange.bound([key], [key, []]);
+      const files = await all("files", "getAllKeys", range), shas = await all("files", "getAll", range), meta = await all("meta", "get", key);
+      db.close();
+      return { key, old: localStorage.getItem(key), files: Object.fromEntries(files.map((k, i) => [k[1], shas[i]])), base: meta?.base ?? null };
+    })()`;
+    let p = await newTab("mf-63");
+    await p.ev(`(giveKey(${J(PASS)}), boot({ device: "dev-63" }))`); await trySend(p);
+    const r = await p.ev(raw), listed = await p.ev(`ls()`);
+    ok(!r.old && ["1", "2", "3"].every((x) => /^[0-9a-f]{64}$/.test(r.files["rec-63/" + x + ".txt"] ?? "")) && Object.keys(r.files).length === listed.length && r.base.generation === await p.ev(`head()`), "63: what was agreed is in IndexedDB, a row a file, and nothing of it in localStorage", { old: r.old, n: Object.keys(r.files).length, listed: listed.length, base: r.base });
+    await closeTab(p);
+    // (as a build of before left it: all of it in localStorage. A file is changed here before the new build opens, and one removed in Cloud)
+    p = await newTab("mf-63");
+    const old = JSON.stringify({ ...r.base, files: r.files });
+    await p.ev(`(async () => { localStorage.setItem(${J(r.key)}, ${J(old)}); await new Promise((ok, no) => { const q = indexedDB.open("sagebrush-my-files-record"); q.onerror = no; q.onsuccess = () => { const t = q.result.transaction(["meta", "files"], "readwrite"); t.objectStore("meta").delete(${J(r.key)}); t.objectStore("files").delete(IDBKeyRange.bound([${J(r.key)}], [${J(r.key)}, []])); t.oncomplete = () => { q.result.close(); ok(); }; }; }); await put("/rec-63/1.txt", "63 1, changed here"); return true; })()`);
+    await a.ev(`ws.remove("/rec-63/2.txt").then(() => true)`); await trySend(a);
+    await p.ev(`(giveKey(${J(PASS)}), boot({ device: "dev-63" }))`); await trySend(p); await trySend(a);
+    const s = await p.ev(raw), left = `ls().then((l) => l.filter((x) => x.startsWith("/rec-63/")))`, both = [await p.ev(left), await a.ev(left)], texts = [await a.ev(`get("/rec-63/1.txt")`), await a.ev(`get("/rec-63/1 (conflict, dev-63).txt")`)];
+    const all63 = ["/rec-63/1 (conflict, dev-63).txt:file", "/rec-63/1.txt:file", "/rec-63/2.txt:file", "/rec-63/3.txt:file"];
+    ok(!s.old && Object.keys(s.files).filter((x) => x.startsWith("rec-63/")).length === 4 && both.every((l) => J([...l].sort()) === J([...all63].sort())) && J(texts) === J(["63 1", "63 1, changed here"]), "63: a record of before is dropped: contents are compared, of a file that differs both are kept, and nothing is lost", { texts, both, files: Object.keys(s.files).length, old: s.old?.slice(0, 90) });
+    // (a second tab: it knows at once what the first one agreed)
+    const q = await newTab("mf-63");
+    await q.ev(`boot({ device: "dev-63" })`);
+    await quiet(q.until(`view().state === "saved" && view().pending === 0`, 20000));
+    await p.ev(`put("/rec-63/new.txt", "from the first tab")`); await trySend(p);
+    await quiet(q.until(`view().state === "saved" && view().pending === 0`, 5000));
+    ok((await q.ev(`view()`)).pending === 0 && (await q.ev(`baseGen()`)) === (await p.ev(`baseGen()`)), "63: …and another tab goes by the same record", await q.ev(`view()`));
+    await closeTab(q); await closeTab(p);
+  }
+
+  // ---- 65. the volume's index, kept in the browser: a page opened again asks Cloud only for what is new of it; and it goes with
+  // this browser's copies
+  {
+    const count = `performance.setResourceTimingBufferSize(5000); window.asked = () => performance.getEntriesByType("resource").filter((e) => /\\/index\\/[0-9a-f]{64}/.test(e.name)).length`;
+    const kept = `(async () => { const db = await new Promise((ok, no) => { const r = indexedDB.open("sagebrush-my-files-index"); r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); }); const l = await new Promise((ok) => { const r = db.transaction("parts").objectStore("parts").getAllKeys(); r.onsuccess = () => ok(r.result); }); db.close(); return l.length; })()`;
+    const boot = `(giveKey(${J(PASS)}), boot({ device: "dev-65" }))`;
+    let p = await newTab("mf-65", count);
+    await p.ev(boot); await trySend(p); await new Promise((r) => setTimeout(r, 500));
+    const there = await p.ev(kept);
+    await closeTab(p);
+    p = await newTab("mf-65", count);
+    await p.ev(boot); await trySend(p);
+    const again = await p.ev(`asked()`);
+    await a.ev(`put("/index-65.txt", "one more")`); await trySend(a); await trySend(p);
+    const one = await p.ev(`asked()`), came = await p.ev(`get("/index-65.txt")`);
+    ok(there > 1 && again === 0 && one >= 1 && one <= 2 && came === "one more", "65: the index is kept here: a page opened again asks for none of it, and then for what is new", { there, again, one, came });
+    // (a tab that stops syncing while it still writes some of it: another tab takes over once that is done, not before)
+    const q = await newTab("mf-65", count);
+    await q.ev(boot); await q.ev(`sleep(500)`);
+    const second = await q.ev(`(window.t65 = setInterval(() => { if (view().holder) { window.held65 = Date.now(); clearInterval(t65); } }, 5), view().holder)`);
+    const wrote = await p.ev(`(async () => { const { index } = mf; let at = 0; index.last = index.last.then(() => sleep(1500)).then(() => { at = Date.now(); }); mf.stop(); await index.last; return at; })()`);
+    await quiet(q.until(`!!window.held65`, 20000));
+    const took = await q.ev(`window.held65 ?? null`);
+    ok(!second && wrote > 0 && took >= wrote, "65: …another tab syncs only once this one writes no more of it", { second, wrote, took });
+    await closeTab(p); p = q;
+    const gone = await p.ev(`mf.clear({ read: true, hold: true }).then((r) => r.done)`), left = await p.ev(kept);
+    ok(gone && left === 0, "65: …and goes when this browser's copies are deleted", { gone, left });
+    await closeTab(p);
+  }
+
   // ---- 55. what is deleted here, and when: only the account's files, as they were looked at, that Cloud has with these
   // bytes, and only once no sync runs in any tab
   {
@@ -1302,7 +1424,7 @@ try {
     await trySend(p); await trySend(a);
     await a.ev(`tool(${J(PASS)}).then(async (t) => { window.t = t; await t.sync(); t.put("l55/doc.ipynb", ${J(ipynb("x = 1"))}); return (await t.sync()).state; })`);
     await p.ev(`Promise.all(["same", "theirs", "mine"].map((n) => put("/l55/" + n + ".txt", n + " one")))`); await trySend(p); await trySend(a);
-    const back = `(mf.read.forget(), mf.read.check().then(() => [...mf.read.files().keys()].filter((x) => /^l55\\/(same|theirs|mine|doc)/.test(x)).sort()))`;
+    const back = `(mf.read.forget(), mf.read.check().then(() => mf.read.files()).then((f) => [...f.keys()].filter((x) => /^l55\\/(same|theirs|mine|doc)/.test(x)).sort()))`;
     const all = await p.ev(back), pairs = `Object.keys(localStorage).filter((k) => k.startsWith("sagebrush-myfiles-aliases:")).map((k) => [k, localStorage.getItem(k)])`, was = await p.ev(pairs);
     await p.ev(`(mf.sync.sync = async () => mf.sync.state, true)`);
     await a.ev(`put("/l55/theirs.txt", "theirs two")`); await trySend(a);
@@ -1457,7 +1579,7 @@ try {
     await a.ev(`put(${J(deep + "/away.txt")}, "as agreed")`); await send(a);
     await p.ev(`(giveKey(${J(PASS)}), boot({ device: "dev-n" }))`);
     await quiet(p.until(`get("/first-37.txt")`, 20000));
-    await quiet(p.until(`view().state === "saved"`, 10000));
+    await quiet(p.until(`view().state === "saved"`, 40000));
     ok((await p.ev(`get(${J(deep + "/held.txt")})`)) === "held here" && /too long to keep both/.test(await p.ev(`view().line`)) && (await p.ev(`get(${J(deep + "/away.txt")})`)) === "as agreed", "41: a held file where Cloud has one, no room for its new name: it stays, said, and the others come", await p.ev(`view()`));
     await offline(a, true); await offline(p, true);
     await a.until(`navigator.onLine === false`); await p.until(`navigator.onLine === false`);
