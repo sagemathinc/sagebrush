@@ -8,7 +8,6 @@
 import { writerHandover } from "../page/handover";
 import type { Workspace } from "../workspace/api";
 import { imageFolder, saveImage } from "../workspace/image-store";
-import { OTHERS_WHY } from "../workspace/signed-in";
 import { canonical, cellForm, preflight, type NotebookEdit } from "../workspace/notebook-edit";
 import { docValue, ENVELOPE } from "../workspace/notebook-form";
 import type { Kept, PageRun } from "../workspace/run-verbs";
@@ -804,7 +803,7 @@ export function mountNotebook(ws: Workspace, path: string, box: HTMLElement, ui:
           return (names: string | string[], mode?: IDBTransactionMode, o?: IDBTransactionOptions) => {
             if (mode === "readwrite" && !(bound && alive)) throw new Error("this notebook was let go by the pane");
             // (this store isn't behind the workspace's lock, which refuses the rest)
-            if (mode === "readwrite" && ws.others) throw new Error(OTHERS_WHY);
+            if (mode === "readwrite" && ws.others) throw new Error(ws.othersWhy!);
             return t.transaction(names, mode, o);
           };
         const v = Reflect.get(t, p, t);

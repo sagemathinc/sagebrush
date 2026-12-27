@@ -269,7 +269,10 @@ async function main() {
   let store: CopyStore | null = null;
   // (the reader's own files, opened on the first need; null where this browser can't keep them)
   let wsP: Promise<Workspace | null> | null = null;
-  const workspace = () => (wsP ??= (import(new URL("/sagebrush-share-copy.js", location.href).href) as Promise<typeof import("./copy")>).then((m) => m.openWorkspace()).catch(() => { wsP = null; return null; }));
+  // (why nothing is saved from this page any more: another account, or nobody, is signed in here since)
+  let gone = "";
+  const files = { flush: async () => { nb?.flush(); await nb?.saved(); }, unsaved: () => (store?.unsaved ? 1 : 0), close: (why: string) => { gone = why; } };
+  const workspace = async () => { if (gone) throw new Error(gone); return (wsP ??= (import(new URL("/sagebrush-share-copy.js", location.href).href) as Promise<typeof import("./copy")>).then((m) => m.openWorkspace(files)).catch(() => { wsP = null; return null; })); };
   const keyOf = (f: File) => `${c.id}:${f.path}`;
   const fetchChecked = async (f: File) => {
     const resp = await fetch(fileUrl(f));
@@ -363,6 +366,8 @@ async function main() {
   class CopyStore extends MemoryStore {
     copy: { ws: Workspace; at: string; rev: number } | null;
     making: Promise<unknown> | null = null;
+    /** the last change isn't in the reader's copy */
+    unsaved = false;
     // (the book's text of every cell: a copy is made by an edit to it, not by a run, which only changes outputs)
     private text: string;
     constructor(doc: any, private f: File, copy: { ws: Workspace; at: string; rev: number } | null, private keep: boolean) { super(doc); this.copy = copy; this.text = textOf(doc); }
@@ -378,7 +383,9 @@ async function main() {
           const { rev: _r, id: _i, ...rest } = doc;
           this.copy.rev = (await this.copy.ws.write(this.copy.at, rest, { base: this.copy.rev })).rev;
         }
+        this.unsaved = false;
       } catch (e: any) {
+        this.unsaved = true;
         $("#status").textContent = e?.code === "theirs" ? `You already have a copy of this notebook: reload to open it (this change isn't saved).`
           : e?.code === "conflict" ? `Your copy was changed in another tab: reload to see it (this tab's change isn't saved).` : `Your copy couldn't be saved: ${String(e?.message ?? e).slice(0, 200)}`;
       }
