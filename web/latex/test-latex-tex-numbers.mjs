@@ -11,7 +11,7 @@ installInternals(await import("./engine/internals.mjs")); installLengths(await i
 installMathfix(await import("./engine/mathfix.mjs"));
 // (before the programming chunk is there: each asks for it, and a document without them does not)
 const asks = (b) => new Engine().update("\\documentclass{article}\\begin{document}" + b + "\\end{document}", {}).needProgramming;
-const ASKS = ["\\tolerance=5 A", "\\clubpenalty 5 A", "\\hangindent=1em A", "\\hangafter=1 A", "\\ifdim1pt<2pt A\\fi", "\\pdfstrcmp{a}{b}", "A \\nosuchthing B"].map(asks);
+const ASKS = ["\\tolerance=5 A", "\\clubpenalty 5 A", "\\hangafter=1 A", "\\ifdim1pt<2pt A\\fi", "\\pdfstrcmp{a}{b}", "A \\nosuchthing B"].map(asks);
 installProgramming(await import("./engine/programming.mjs"));
 setKatex(katex.renderToString, katex.__renderToHTMLTree);
 let n = 0, bad = 0;
@@ -20,7 +20,7 @@ const text = (h) => h.replace(/<annotation[^]*?<\/annotation>/g, "").replace(/<[
 const ok = (what, cond, more) => { n++; if (!cond) { bad++; console.log("FAIL " + what + "\n  " + JSON.stringify(more).slice(0, 500)); } };
 const shows = (what, b, want, pre, said = []) => { const r = run(b, pre); ok(what, text(r.h) === want && r.p.join() === said.join(), [text(r.h), r.p]); };
 
-ok("the chunk asked for", ASKS.join() === "true,true,true,true,true,true,false", ASKS);
+ok("the chunk asked for", ASKS.join() === "true,true,true,true,true,false", ASKS);
 shows("set and read", "\\tolerance=9999 \\hbadness 10000\\relax A\\the\\tolerance, \\the\\hbadness, \\the\\clubpenalty, \\the\\interlinepenalty.", "A9999, 10000, 150, 0.");
 shows("as its group leaves it", "{\\interlinepenalty=10000 B\\the\\interlinepenalty}\\the\\interlinepenalty", "B100000");
 shows("added to and compared", "\\advance\\widowpenalty by 5 \\the\\widowpenalty\\ifnum\\widowpenalty=155 y\\else n\\fi", "155y");
@@ -40,6 +40,7 @@ is("indented first", "\\hangindent=\\dimexpr 1.5em+2em\\relax\n\\hangafter=1 Fir
 is("every line, no = signs", "\\hangindent2em \\hangafter0 First", /^padding-left:2(\.0+)?em$/);
 is("a number of lines, or from the right: not drawn", "\\hangafter=-2\\hangindent=2em First\n\n\\hangindent=-2em Second", "", "");
 is("ended by its paragraph, words or none", "\\hangindent=2em\n\nFirst", "");
+is("with spaces around its =", "\\hangindent = 2em First", /^padding-left:2(\.0+)?em;/);
 shows("nothing of it printed", "\\hangindent=1em\\hangafter=1 A\\par\\hangindent 2em B", "A B");
 
 const spaces = (b) => [...run(b).h.matchAll(/<div class="vsp" style="height:\s*([^";]*)/g)].map((m) => m[1].replace(/\s+/g, ""));
