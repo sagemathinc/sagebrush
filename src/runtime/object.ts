@@ -1750,34 +1750,51 @@ export function setHardened(on: boolean): void {
 }
 export const isHardened = (): boolean => hardened;
 
-export function siteGet(name: string): (o: any) => any {
+// Each site is a closure of its own over its cache S. A person's code compiles the function that makes it for each site;
+// the library's modules (`library`, src/compile.ts) compile one for a kind, name and argument count: `--sage` makes
+// 17,934 sites at its start, of 2,478 kinds, most of them never called, and compiling each took 155 ms of it.
+const siteMakers = new Map<string, Function>();
+
+export function siteGet(name: string, library?: 1): (o: any) => any {
   // (mc, mv, mk: a __slots__ member's cache, which getattrMiss reads first; present from the start, so that its
   // test is one load of a field the object always has)
   const S = { c: null, v: -1, k: 0, val: undefined, tc: undefined as any, tv: -1, tval: undefined, mc: null as any, mv: -1, mk: "" };
-  const p = JSON.stringify(name);
-  const own = hardened ? `if (hasOwn.call(o, ${p})) { const t = o[${p}]; if (t !== undefined) return t; }` : `{ const t = o[${p}]; if (t !== undefined) return t; }`;
-  return new Function("S", "miss", "hasOwn", `"use strict"; return function get_${jsName(name)}(o) {
+  const key = `get${hardened ? "+" : "-"}${name}`;
+  let make = library === 1 ? siteMakers.get(key) : undefined;
+  if (make === undefined) {
+    const p = JSON.stringify(name);
+    const own = hardened ? `if (hasOwn.call(o, ${p})) { const t = o[${p}]; if (t !== undefined) return t; }` : `{ const t = o[${p}]; if (t !== undefined) return t; }`;
+    make = new Function("S", "miss", "hasOwn", `"use strict"; return function get_${jsName(name)}(o) {
   if (o != null && o.$cls === S.c && S.c.$ver === S.v) {
     if (S.k === 0) { ${own} }
     else if (o[${p}] === undefined || (S.c.$jsBase !== null && !hasOwn.call(o, ${p}))) return S.val;
   } else if (o === S.tc && o.$ver === S.tv) return S.tval;
   return miss(o, ${p}, S);
-};`)(S, getattrMiss, hasOwn);
+};`);
+    if (library === 1) siteMakers.set(key, make);
+  }
+  return make(S, getattrMiss, hasOwn);
 }
 
-export function siteSet(name: string): (o: any, v: any) => void {
+export function siteSet(name: string, library?: 1): (o: any, v: any) => void {
   // (mc, mv, mk: a __slots__ member's cache, which setattrMiss reads first, present from the start as siteGet's)
   const S = { c: null, v: -1, mc: null as any, mv: -1, mk: "" };
-  const p = JSON.stringify(name);
-  // A store to `__proto__` or `length` always takes the slow path (see putAttr).
-  const fast = name === "__proto__" || name === "length" ? "" : `if (o != null && o.$cls === S.c && S.c.$ver === S.v) { o[${p}] = v; return; }`;
-  return new Function("S", "miss", `"use strict"; return function set_${jsName(name)}(o, v) {
+  const key = `set${hardened ? "+" : "-"}${name}`;
+  let make = library === 1 ? siteMakers.get(key) : undefined;
+  if (make === undefined) {
+    const p = JSON.stringify(name);
+    // A store to `__proto__` or `length` always takes the slow path (see putAttr).
+    const fast = name === "__proto__" || name === "length" ? "" : `if (o != null && o.$cls === S.c && S.c.$ver === S.v) { o[${p}] = v; return; }`;
+    make = new Function("S", "miss", `"use strict"; return function set_${jsName(name)}(o, v) {
   ${fast}
   miss(o, ${p}, v, S);
-};`)(S, setattrMiss);
+};`);
+    if (library === 1) siteMakers.set(key, make);
+  }
+  return make(S, setattrMiss);
 }
 
-export function siteCall(name: string, n: number): (o: any, ...args: any[]) => any {
+export function siteCall(name: string, n: number, library?: 1): (o: any, ...args: any[]) => any {
   // (oc, ov: the class, and its version, of objects whose own dict holds the function called, a module's)
   const S: any = { next: 0, bk: 0, bfn: null, tc: undefined, tv: -1, tf: null, oc: null, ov: -1 };
   for (let i = 0; i < CALL_WAYS; i++) {
@@ -1785,11 +1802,14 @@ export function siteCall(name: string, n: number): (o: any, ...args: any[]) => a
     S["v" + i] = -1;
     S["f" + i] = null;
   }
-  const ps = Array.from({ length: n }, (_, i) => "a" + i).join(", ");
-  const c = n ? ", " : "";
-  const p = JSON.stringify(name);
-  const ways = Array.from({ length: CALL_WAYS }, (_, i) => `    if (k === S.c${i} && k.$ver === S.v${i}) return S.f${i}(o${c}${ps});`).join("\n");
-  return new Function("S", "miss", "kind", "hasOwn", `"use strict"; return function call_${jsName(name)}(o${c}${ps}) {
+  const key = `call${n}:${hardened ? "+" : "-"}${name}`;
+  let make = library === 1 ? siteMakers.get(key) : undefined;
+  if (make === undefined) {
+    const ps = Array.from({ length: n }, (_, i) => "a" + i).join(", ");
+    const c = n ? ", " : "";
+    const p = JSON.stringify(name);
+    const ways = Array.from({ length: CALL_WAYS }, (_, i) => `    if (k === S.c${i} && k.$ver === S.v${i}) return S.f${i}(o${c}${ps});`).join("\n");
+    make = new Function("S", "miss", "kind", "hasOwn", `"use strict"; return function call_${jsName(name)}(o${c}${ps}) {
   if (o != null) {
     const k = o.$cls;
     if (k !== undefined) {
@@ -1802,7 +1822,10 @@ ${ways}
   if (o === S.tc && o.$ver === S.tv) return S.tf(${ps});
   if (S.bk !== 0 && kind(o) === S.bk) return S.bfn(o${c}${ps});
   return miss(o, ${p}, [${ps}], S);
-};`)(S, callMethodMiss, builtinKind, hasOwn);
+};`);
+    if (library === 1) siteMakers.set(key, make);
+  }
+  return make(S, callMethodMiss, builtinKind, hasOwn);
 }
 
 // ------------------------------------------------------------------ exceptions
