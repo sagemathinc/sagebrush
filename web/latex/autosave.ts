@@ -36,6 +36,9 @@ export interface SaverIO {
   write(text: string): Promise<"saved" | "blocked" | "readonly">;
   /** Keep `text` as a version of this file, without writing the file (fid-checked). */
   keepVersion(text: string): Promise<void>;
+  /** Why nothing typed now may be kept for this file, not even a draft (another account was signed in here since it was
+   * opened); null: it may. */
+  shut?(): string | null;
 }
 
 export type SaveState = { k: "saved" } | { k: "edited" } | { k: "saving" } | { k: "blocked" } | { k: "readonly" } | { k: "failed"; why: string };
@@ -82,6 +85,9 @@ export class AutoSaver {
   edited(): void {
     if (this.disposed) return;
     const g = ++this.gen, text = this.ui.text();
+    // (the draft from before that stays as it is, the next page's to recover)
+    const why = this.io.shut?.();
+    if (why) { this.putting = Promise.resolve(false); this.fail(why); return; }
     const d: Draft = { fid: this.id.fid, writerId: this.id.writerId, gen: g, path: this.id.path(), baseRev: this.ui.rev(), text, t: this.now() };
     const kept = (e: unknown) => this.fail("this browser couldn't keep a copy of your edits (" + String((e as Error)?.message ?? e).slice(0, 120) + ")");
     let r: true | Promise<void>;
@@ -131,7 +137,7 @@ export class AutoSaver {
   /** The page's baseline moved to the editor's text at gen `upTo` (theirs taken, Keep mine written, a change
    * followed): this writer's drafts up to it removed; what is still pending written next. */
   settled(upTo = this.gen): void {
-    if (this.disposed) return;
+    if (this.disposed || this.io.shut?.()) return;
     void this.drafts.drop(this.id.fid, this.id.writerId, upTo).catch(() => {});
     if (this.ui.dirty()) { this.show({ k: "edited" }); this.schedule(); } else this.show({ k: "saved" });
   }

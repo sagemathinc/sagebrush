@@ -62,11 +62,12 @@ import { keepOffline } from "../keep-offline";
 import { answerChannel, type AnswerChannel } from "./channel";
 import { EditChannel, EDIT_BOUNDS, inlinePictures, utf8Length, type Kept } from "./edit-channel";
 import { PictureChannel, byReference } from "./edit-pictures";
-import { IdbPatchStore, openBoardHistoryDb, openHistoryDb, openBlobDb, onHistoryRefused, HISTORY_STOPPED } from "../notebook/stores.js";
+import { setSaveGate, IdbPatchStore, openBoardHistoryDb, openHistoryDb, openBlobDb, onHistoryRefused, HISTORY_STOPPED } from "../notebook/stores.js";
 // (each from its own module, never the workspace barrel: the barrel re-exports the sync client by value, which
 // would keep it in the frame's and exports' build without sync)
 import { Workspace, LIMITS, registerJournalWriter, stripBoard, type Entry } from "../workspace/api";
 import { migrate } from "../workspace/migrate";
+import { filesLocked, LOCKED_WHY, OTHERS_WHY } from "../workspace/signed-in";
 import { filesToggle } from "../workspace/files-toggle";
 import { backToAgentsTab } from "../workspace/mode-switch";
 import { filesResize } from "../workspace/resize";
@@ -143,14 +144,17 @@ const q = new URLSearchParams(location.search);
 // language and when last written) so that the notebook's Whiteboard opens
 // its language's latest: `?recent=MODE` (or a new one, if there is none);
 // `?new=MODE`, a new one.
-const LOCAL_LIST = "sagebrush-boards", MODES: readonly string[] = ITEM_MODES;
+// (while this browser's files are closed here, another account's or nobody's turn: what is made or changed then is kept
+// apart, as the notebook page's is, for the next page that has the files open brings the others in as theirs (migrate.ts))
+const APART = filesLocked(), KEPT_AS = APART ? "sagebrush-signed-out-board:" : "sagebrush-board:";
+const LOCAL_LIST = APART ? "sagebrush-signed-out-boards" : "sagebrush-boards", MODES: readonly string[] = ITEM_MODES;
 // (the list's bounds: its newest records, each title cut, HARD-7F9-2)
 const LOCAL_MAX = 200, TITLE_MAX = 200;
 // (why nothing is kept: said, and no board presented as kept, HARD-7F9-1)
 const STORAGE_REFUSED = "this browser's storage for this site is full, or turned off";
 type LocalBoard = { id: string; title: string; mode: string; at: number };
 const hex = (n: number) => [...crypto.getRandomValues(new Uint8Array(n))].map((b) => b.toString(16).padStart(2, "0")).join("");
-const localKey = (id: string) => "sagebrush-board:local:" + id;
+const localKey = (id: string) => KEPT_AS + "local:" + id;
 // (the list as found: each record checked, its title cut, one record an id
 // (its newest), none from the future, the newest LOCAL_MAX, newest first)
 function localBoards(): LocalBoard[] {
@@ -339,7 +343,7 @@ async function makeInWorkspace(w: Workspace, d: BoardDoc, here: boolean, signal?
   if (here) try { localStorage.setItem(hereKey(e.ref!), "1"); } catch {}
   return e.ref!;
 }
-const hereKey = (id: string) => "sagebrush-board:local:" + id + "#here";
+const hereKey = (id: string) => KEPT_AS + "local:" + id + "#here";
 const isHere = (key: string) => { try { return localStorage.getItem(key) === "1"; } catch { return false; } };
 const safeTitle = (t: unknown) => String(t ?? "").replace(/[\/\u0000-\u001f\u007f]/g, "-").trim().slice(0, 200).trim() || "Untitled board";
 /** The workspace's latest board in this language (not in Trash, not missing): its id. */
@@ -426,7 +430,13 @@ if (Object.hasOwn(RENAMED, q.get("doc") ?? "")) { q.set("doc", RENAMED[q.get("do
 // (?mermaid=TEXT: a flowchart given in the address; an exported file, its own)
 const source = unsaved ? "unsaved:" + unsaved : embedded() ? "embedded:" + location.pathname : q.get("doc") ?? (q.has("mermaid") ? "mermaid:" + q.get("mermaid") : "examples/sagebrush.board.json");
 const storeName = Object.keys(RENAMED).find((o) => RENAMED[o] === source) ?? source;
-const saveKey = "sagebrush-board:" + storeName;
+const saveKey = KEPT_AS + storeName;
+/** Whether nothing typed here now is kept as the files' own account's: another was in since this page opened them, or they
+ * are closed since. */
+const keepsNothing = () => (ws ? ws.others : filesLocked() && !APART);
+// (nor as a version of a board of the files)
+const noVersions = () => (ws ? ws.others : filesLocked());
+setSaveGate(() => (noVersions() ? (ws ? OTHERS_WHY : LOCKED_WHY) : null));
 const local = /^local:[0-9a-f]{12}$/.test(source);
 // (whether a board's code runs in the runner here: an opaque-origin sandboxed frame, design/runner.md; ?runner=0 only
 // on a loopback host, for tests: elsewhere a link could add it to someone else's code; in every browser but WebKit's,
@@ -841,8 +851,10 @@ function wsSave(id: string, d: BoardDoc, bridge?: string) {
   const w = ws!, refused = wsRefused;
   // (the workspace quarantined, being reset, or reset or upgraded elsewhere: nothing kept, not even the pending
   // copy in localStorage, and said: the correctness review's CORR-2A4-2 on 0eefec71)
-  if (w.quarantined || w.closed) {
-    wsRefused = new Error(w.closed ? "the workspace was reset or upgraded in another tab: reload this page" : "this browser's copy of your workspace was lost, is missing changes, or is being reset: nothing can be changed until that is settled");
+  // (another account in since this page was opened: the pending copy too would be the files' own account's at the next load.
+  // One kept before that is, and stays)
+  if (w.quarantined || w.closed || w.others) {
+    wsRefused = new Error(w.others ? OTHERS_WHY : w.closed ? "the workspace was reset or upgraded in another tab: reload this page" : "this browser's copy of your workspace was lost, is missing changes, or is being reset: nothing can be changed until that is settled");
     throw wsRefused;
   }
   // (the board journal: a tab that isn't this board's writer (another has it open) keeps nothing,
@@ -1486,6 +1498,7 @@ const host: BoardHost = {
       if (fromLocal) return;
       if (unsaved) throw new Error(STORAGE_REFUSED);
       if (local && ws) return wsSave(source.slice(6), d);
+      if (keepsNothing()) throw new Error(ws ? OTHERS_WHY : LOCKED_WHY);
       try { localStorage.setItem(saveKey, JSON.stringify(d)); } catch { throw new Error(STORAGE_REFUSED); }
       if (local && !listLocal(source.slice(6), d)) throw new Error(STORAGE_REFUSED);
     },
@@ -1596,6 +1609,7 @@ const host: BoardHost = {
   // TimeTravel: patchflow (in sagebrush-history.js) and a database of its own; not in an exported file
   // (each document its own: by its name beside it in this browser)
   // (the board journal: the journal store's versions, the ones from before it first, through a facade)
+  noVersions: () => source.startsWith("local:") && noVersions(),
   history: file ? undefined : journalOn ? journalHistory : async (id) => {
     const [mod, db] = await Promise.all([import(new URL("../sagebrush-history.js", import.meta.url).href) as Promise<HistoryModule>, openBoardHistoryDb()]);
     return db ? new BoardHistory(mod, new IdbPatchStore(db, historyKey(id), { followPhase: true }), pageMerge).init() : null;

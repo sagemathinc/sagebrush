@@ -76,10 +76,14 @@
 //  43. told of something newer while a look is on its way: looked again, with no timed look to rely on;
 //  44. a new file never takes an identity another file has;
 //  45. who is signed in here: an answer to an older question changes nothing; another account's turn counts from the first
-//      page that asked; its turn is forgotten once this account's changes are all in Cloud, not one that ended since;
+//      page that asked; its turn no longer counts once this account's changes are all in Cloud, but one that ended since does;
 //  46. signed out while this browser opens My files for the first time: it stays closed, and this browser is no copy;
 //  47. this browser was removed: only the removed device's keys go, not those of an approval in another tab since;
-//  48. the files to look at while a removal isn't finished: one listed as too large to save is refused, none of it read.
+//  48. the files to look at while a removal isn't finished: one listed as too large to save is refused, none of it read;
+//  66. two copies of one account's files in one browser, another account signed in between: each copy answers for its own
+//      changes only;
+//  67. a page that has the files open while another account is signed in here writes nothing any more, whoever is in when it
+//      does: a save that waited, too; signed out and in as the same account, it goes on.
 //
 //   CHROME=chromium node web/cloud/sync/test-my-files.mjs
 import { execFileSync } from "node:child_process";
@@ -181,7 +185,11 @@ let gate = null;
 window.gate = () => { window.atGate = false; let release; gate = new Promise((r) => (release = r)); window.release = () => { gate = null; release(); }; };
 window.open_ = async (name) => { window.ws ??= await m.Workspace.open(name ? { name, mainName: name + "-main" } : { name: "mf-ws", mainName: "mf-main" }); return true; };
 // (who is signed in here, as the account control writes it (signed-in.ts): an account's hash, or "" nobody)
-window.signAs = async (account) => { await m.signedIn.setSignedInHere(account); return true; };
+// (a page that has the files open loads again when another account is signed in, in any tab: here it is as one that has;
+//  \`stays\`: one that stays open, row 67)
+const again = () => { if (window.ws && !window.stays) ws.seen = m.signedIn.accountsSeen(); };
+addEventListener("storage", (e) => { if (e.key === m.signedIn.SIGNED_IN_KEY) again(); });
+window.signAs = async (account) => { await m.signedIn.setSignedInHere(account); again(); return true; };
 window.boot = async (o = {}) => {
   await open_();
   await signAs(o.account ?? ${J(A)});
@@ -1893,6 +1901,73 @@ try {
     }
   }
 
+  // ---- 66. two copies of one account's files in one browser (two workspaces), another account signed in between
+  {
+    const d = await device();
+    devices.push(d);
+    const tab = async (name) => { const P = await d.tab(); await open(P, origins[1].origin + "/"); await P.ev(`open_(${J(name)})`); await P.ev(`(giveKey(${J(PASS)}), boot({ device: ${J(name)}, since: 0 }))`); await unlock(P); await trySend(P); return P; };
+    const p = await tab("mf-66-one"), q = await tab("mf-66-two");
+    await p.ev(`put("/both-66.txt", "agreed 66")`); await trySend(p); await trySend(q);
+    ok((await q.ev(`get("/both-66.txt")`)) === "agreed 66", "66: two copies of an account's files in one browser: each has the other's file");
+    await offline(p, true); await p.until(`navigator.onLine === false`);
+    await p.ev(`signAs(${J(B)}).then(() => sleep(20)).then(() => Promise.all([put("/both-66.txt", "another's words 66"), put("/new-66.txt", "another's file 66")])).then(() => sleep(20)).then(() => signAs(${J(A)}))`);
+    // (the other copy looks first, and has nothing more to send)
+    await unlock(q); await trySend(q); await q.ev(`sleep(100)`); await trySend(q);
+    await offline(p, false); await unlock(p); await trySend(p); await trySend(q);
+    const r = { q: await q.ev(`Promise.all([texts().then((l) => l.some((x) => x.includes("another's words 66"))), texts().then((l) => l.some((x) => x.includes("another's file 66")))])`), one: await q.ev(`get("/both-66.txt")`), held: (await p.ev(`mf.heldFiles()`)).filter((x) => /66/.test(x)).length, p: await p.ev(`Promise.all([texts().then((l) => l.some((x) => x.includes("another's words 66"))), texts().then((l) => l.some((x) => x.includes("another's file 66")))])`) };
+    ok(!r.q[0] && !r.q[1] && r.one === "agreed 66", "66: …what the one had changed under the other account stays in it, whatever the other copy has looked at since", r);
+    ok(r.p[0] && r.p[1] && r.held === 2, "66: …kept there, held back", r);
+    await p.ev(`put("/both-66.txt", "its own again 66")`); await trySend(p); await trySend(q);
+    ok((await q.ev(`get("/both-66.txt")`)) === "its own again 66", "66: …and its account's own changes go up as ever");
+    // (200 changes of account, more than the list keeps apart: this account's own unsent edit falls into a time that is nobody's own)
+    await p.ev(`put("/own-66.txt", "agreed too 66")`); await trySend(p); await trySend(q);
+    await offline(p, true); await p.until(`navigator.onLine === false`);
+    await p.ev(`put("/own-66.txt", "its own, not sent 66").then(() => sleep(20)).then(async () => { for (let i = 0; i < 100; i++) { await signAs(${J(B)}); await signAs(${J(A)}); } })`);
+    await offline(p, false); await unlock(p); await trySend(p); await unlock(q); await trySend(q);
+    const o = { here: await p.ev(`texts().then((l) => l.some((x) => x.includes("its own, not sent 66")))`), held: (await p.ev(`mf.heldFiles()`)).filter((x) => /own-66/.test(x)).length, at: await q.ev(`get("/own-66.txt")`), there: await q.ev(`texts().then((l) => l.some((x) => x.includes("its own, not sent 66")))`), line: await p.ev(`view().held`) };
+    ok(o.here && ((o.held === 1 && o.line > 0 && o.at === "agreed too 66" && !o.there) || o.at === "its own, not sent 66"), "66: …200 changes of account later its own unsent edit is still here, held back and asked about, or it went up", o);
+    await closeTab(p); await closeTab(q);
+  }
+
+  // ---- 67. a page that has the files open while another account is signed in here writes nothing any more
+  {
+    const d = await device();
+    devices.push(d);
+    const tab = async (name) => { const P = await d.tab(); await open(P, origins[1].origin + "/"); await P.ev(`open_(${J(name)})`); return P; };
+    const q = await tab("mf-67"), p = await tab("mf-67"); // (p has it open from before it is an account's copy)
+    await q.ev(`(giveKey(${J(PASS)}), boot({ device: "dev-67", since: 0 }))`); await unlock(q);
+    await p.ev(`signAs(${J(A)}).then(() => put("/page-67.txt", "agreed 67")).then(() => (window.stays = true))`); await trySend(q);
+    // (its save waits for the workspace, or for the page to go on, as the account changes there and back)
+    const late = `(window.did = ws.putFile("/page-67.txt", new TextEncoder().encode("a late save 67")).then(() => "saved", (e) => e.code + ": " + e.message), window.made = ws.create("/made-67.txt", { content: new TextEncoder().encode("made late 67") }).then(() => "saved", (e) => e.code), true)`;
+    await q.ev(`(void ws.locked(() => new Promise((r) => (window.letGo67 = r))), true)`);
+    await q.until(`typeof window.letGo67 === "function"`);
+    await q.ev(`signAs(${J(B)})`);
+    const during = await p.ev(`ws.others`);
+    await p.ev(late);
+    await q.ev(`signAs(${J(A)}).then(() => letGo67())`);
+    const r = { during, did: await p.ev(`did`), made: await p.ev(`made`), here: await q.ev(`get("/page-67.txt")`), others: await p.ev(`ws.others`) };
+    await unlock(q); await trySend(q);
+    ok(r.during && r.others && /^locked: another account was signed in here/.test(r.did) && r.made === "locked" && r.here === "agreed 67" && !(await hasText(q, "late 67")) && !(await hasText(q, "late save 67")), "67: a page open across another account's time here: what it saves then, or once its account is back, is refused, and it says so", r);
+    // (one waiting for the lock as it begins; one that heard of nothing)
+    await p.ev(`(ws.seen = m.signedIn.accountsSeen(), true)`);
+    await q.ev(`(window.letGo67 = null, void ws.locked(() => new Promise((r) => (window.letGo67 = r))), true)`); await q.until(`!!window.letGo67`);
+    await p.ev(late); await p.ev(`sleep(50)`);
+    await q.ev(`signAs(${J(B)}).then(() => signAs(${J(A)})).then(() => letGo67())`);
+    const w = { did: await p.ev(`did`), made: await p.ev(`made`), here: await q.ev(`get("/page-67.txt")`) };
+    ok(/^locked:/.test(w.did) && w.made === "locked" && w.here === "agreed 67", "67: …so is a save that waited for the workspace as the account changed there and back", w);
+    await p.ev(`(ws.seen = m.signedIn.accountsSeen(), true)`);
+    // (asked before the lock, with it, and in the change's own transaction: each refuses by itself; a workspace has the
+    //  count from before it was opened, not from its end)
+    const asks = await p.ev(`(async () => { const out = []; for (const k of [1, 2, 3, 9]) { let n = 0; ws.own = () => { if (++n === k) throw Object.assign(new Error("asked"), { code: "locked" }); }; out.push(await ws.putFile("/asks-67.txt", new TextEncoder().encode("asks " + k)).then(() => n, (e) => e.message)); } delete ws.own; return out; })()`);
+    const opened = await p.ev(`(async () => { const n = m.signedIn.accountsSeen().n, opening = m.Workspace.open({ name: "mf-67-late", mainName: "mf-67-late-main" }); await signAs(${J(B)}); await signAs(${J(A)}); const w = await opening, r = [w.seen.n === n, m.signedIn.accountsSeen().n !== n]; w.close(); return r; })()`);
+    ok(J(asks) === J(["asked", "asked", "asked", 3]) && J(opened) === "[true,true]", "67: …asked at each of the three places, and counted from before the files were opened", { asks, opened });
+    await p.ev(`(ws.seen = m.signedIn.accountsSeen(), true)`);
+    const same = await q.ev(`signAs("").then(() => signAs(${J(A)})).then(() => true)`) && await p.ev(`ws.putFile("/page-67.txt", new TextEncoder().encode("its own 67")).then(() => ws.others)`);
+    await unlock(q); await trySend(q);
+    ok(same === false && (await q.ev(`get("/page-67.txt")`)) === "its own 67", "67: …but signed out and in again as the same account, it saves as before", same);
+    await closeTab(p); await closeTab(q);
+  }
+
   // ---- 45. who is signed in here, and since when (signed-in.ts), on a browser of its own
   {
     const d = await device();
@@ -1910,15 +1985,61 @@ try {
       out.fromAsked = s.awayFrom(me, between);
       const during = Date.now(); await sleep(5);
       await s.setSignedInHere(${J(A)}); await sleep(5);
-      s.forgetAway(me, during);
-      out.keptLater = s.awayFrom(me, during);
-      s.forgetAway(me, Date.now());
-      out.forgotten = !s.awayFrom(me, during);
+      out.keptLater = s.awayFrom(me, during, s.awayPast(me, during));
+      const past = s.awayPast(me, Date.now());
+      out.past = !s.awayFrom(me, during, past);
+      out.stays = s.awayFrom(me, during);
+      // (more turns than are kept: none of them is lost)
+      for (let i = 0; i < 40; i++) { await s.setSignedInHere(${J(C)}); await s.setSignedInHere(${J(A)}); }
+      out.kept = JSON.parse(localStorage.getItem("sagebrush-signed-in-turns")).length;
+      out.oldest = s.awayFrom(me, during) && s.awayFrom(me, between);
+      out.still = s.awayFrom(me, during, past);
+      // (who has been in: another account changes it for good, also where a tab puts back what was there; the same one doesn't)
+      const COUNT = "sagebrush-signed-in-count", seen = s.accountsSeen(), was = localStorage.getItem(COUNT);
+      await s.setSignedInHere(null); await s.setSignedInHere(${J(A)});
+      out.same = !s.othersSince(seen, me);
+      await s.setSignedInHere(${J(B)}); await s.setSignedInHere(${J(A)});
+      out.other = s.othersSince(seen, me);
+      const then = s.accountsSeen().n;
+      localStorage.setItem(COUNT, was); await sleep(200); // (80 changes in no time: the number is ahead of the clock)
+      await s.setSignedInHere(${J(B)});
+      out.grows = s.accountsSeen().n > then && s.othersSince(seen, me);
+      localStorage.clear();
+      const none = s.accountsSeen(); await s.setSignedInHere(${J(A)});
+      out.first = !s.othersSince(none, me);
+      await s.setSignedInHere(${J(B)}); await s.setSignedInHere(${J(A)});
+      out.between = s.othersSince(none, me);
+      // (60 times signed out and in again as the same one: B's time stays B's alone, and is nobody's where there was none)
+      const many = async () => { await sleep(3); const own = Date.now(); await sleep(3); for (let i = 0; i < 60; i++) { await s.setSignedInHere(null); await s.setSignedInHere(${J(A)}); } return own; };
+      localStorage.clear(); await s.setSignedInHere(${J(A)}); await sleep(3); await s.setSignedInHere(${J(B)}); await sleep(3);
+      const theirs = Date.now(); await sleep(3); await s.setSignedInHere(${J(A)});
+      const mine = await many();
+      out.theirs = s.awayFrom(me, theirs) && !s.awayFrom(other, theirs) && !s.awayFrom(me, mine) && !s.awayFrom(me, Date.now());
+      localStorage.clear(); await s.setSignedInHere(${J(A)}); await many();
+      out.alone = !s.awayFrom(me, null);
       return out;
     })()`);
+    ok(r.theirs && r.alone, "45: …signed out and in again 60 times: another account's turn before stays that one's, and this one's own stay its own", r);
+    ok(r.same && r.other && r.grows, "45: whether another account has been in here since: not for the same one out and in again, for good otherwise, also if a tab puts back what was there before", r);
+    ok(r.first && r.between, "45: …the first account ever is no other one, unless one came between", r);
+    // (a page opens the files before it has read its account: that one is no other, whichever page reads it first)
+    const u = await d.tab(), v = await d.tab();
+    await p.ev(`m.signedIn.setSignedInHere(${J(B)}).then(() => true)`);
+    for (const P of [u, v]) { await open(P, origins[1].origin + "/"); await P.ev(`(window.seen0 = m.signedIn.accountsSeen(), true)`); }
+    const others = (P) => P.ev(`m.accountHash(${J(A)}).then((me) => m.signedIn.othersSince(seen0, me))`);
+    await u.ev(`m.signedIn.setSignedInHere(${J(A)}).then(() => true)`); const early = await others(v); await v.ev(`m.signedIn.setSignedInHere(${J(A)}).then(() => true)`);
+    const first = [await others(u), await others(v)];
+    await p.ev(`m.signedIn.setSignedInHere(${J(B)}).then(() => m.signedIn.setSignedInHere(${J(A)})).then(() => true)`);
+    const then = [await others(u), await others(v)];
+    // (one that was B's, signed out, then A's)
+    await p.ev(`m.signedIn.setSignedInHere(${J(B)}).then(() => true)`); await open(u, origins[1].origin + "/");
+    await u.ev(`(window.seen0 = m.signedIn.accountsSeen(), m.signedIn.setSignedInHere(${J(B)}).then(() => m.signedIn.setSignedInHere(null)).then(() => m.signedIn.setSignedInHere(${J(A)})).then(() => true))`);
+    then.push(await others(u));
+    ok(early && !first[0] && !first[1] && then.every((x) => x), "45: …a page's own account, read after it opened the files, is no other one; one that comes later is", { early, first, then });
     ok(r.older, "45: an answer to a question older than what is known here: left out", r);
     ok(r.fromAsked, "45: another account's turn counts from the first page that asked and had no answer yet", r);
-    ok(r.keptLater && r.forgotten, "45: another account's turn: kept while it ended after this account's changes were sent, forgotten once they are", r);
+    ok(r.keptLater && r.past && r.stays, "45: another account's turn: counts while it ended after this account's changes were sent, no longer once they are, and stays in the list", r);
+    ok(r.kept <= 50 && r.oldest && r.still, "45: …after 80 more turns the list isn't longer than 50, and the oldest still count", r);
   }
 } catch (e) {
   console.error(e);
