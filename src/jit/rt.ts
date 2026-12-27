@@ -564,6 +564,14 @@ export const H = {
   exactSum(c: Ctx, a: NDArray): number {
     const d = a.data, w = a.shape[a.ndim - 1], step = a.strides[a.ndim - 1], m = a.ndim === 2 ? a.shape[0] : 1;
     let r = 0, size = 0;
+    // (a bool of another byte than 0 and 1, as np.frombuffer gives them, counts as one)
+    if (a.dt === D.bool) {
+      for (let i = 0, p = a.offset; i < m; i++, p += a.ndim === 2 ? a.strides[0] : 0) {
+        if (INTR[0] & 17) H.intr(c);
+        for (let j = 0, q = p; j < w; j++, q += step) r += +(d[q] !== 0);
+      }
+      return r;
+    }
     for (let i = 0, p = a.offset; i < m; i++, p += a.ndim === 2 ? a.strides[0] : 0) {
       if (INTR[0] & 17) H.intr(c);
       for (let j = 0, q = p; j < w; j++, q += step) { r += d[q]; size += Math.abs(d[q]); }

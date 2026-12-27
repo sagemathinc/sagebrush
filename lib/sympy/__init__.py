@@ -3453,7 +3453,7 @@ def _one_fraction(terms):
     """The sum of terms as (numerator, denominator), multiplied out."""
     over = {}
     for t in terms:
-        n, d = t.numerator_denominator()
+        n, d = t.numerator_denominator(normalize=False)
         over[d._s] = (over[d._s][0] + n if d._s in over else n), d
     n, d = _E.SR(0), _E.SR(1)
     for a, b in over.values():
@@ -5808,7 +5808,7 @@ def _expand(e, inner=False):
     1/(x**2 - x), with no factor cancelled)."""
     if _opname(e) == "add":
         return _sum(_expand(t) for t in e.operands())
-    n, d = e.numerator_denominator()
+    n, d = e.numerator_denominator(normalize=False)
     d = d.expand()
     if _opname(d) != "add":
         return e.expand()
@@ -5817,7 +5817,7 @@ def _expand(e, inner=False):
     for t in (n.operands() if _opname(n) == "add" else [n]):
         # (a term of the numerator with a denominator of its own joins it to this one, and that product is expanded
         # too, as SymPy's: (1/x + 1)/(x + 1) is 1/(x**2 + x) + 1/(x + 1))
-        nt = t.numerator_denominator()[1]
+        nt = t.numerator_denominator(normalize=False)[1]
         out.append(_expand(t / d, True) if not inner and not (nt.is_numeric() and _frac(nt) == 1) else t / d)
     return _sum(out)
 

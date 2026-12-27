@@ -12,9 +12,9 @@ import { TokState, decodeBytes } from "../pyparse/src/lexer";
 import * as TK from "../pyparse/src/tokens.gen";
 import { PyScanner } from "./py-scan";
 import { analyze, SyntaxErr } from "./scope";
-import { Emitter, Compiled } from "./emit";
+import { Emitter, Compiled, cleanDoc } from "./emit";
 import { encodeLineMap, expandLineMap } from "./linemap";
-import { R, ENTRY_FILE, ENTRY_NAME, frameState, type ScriptInfo } from "./runtime/index";
+import { R, ENTRY_FILE, ENTRY_NAME, frameState, type ScriptInfo, stacksAreText } from "./runtime/index";
 import { cwdPath, isBuiltinModule, isConfined, libraryModuleRan, oserr as fsOSError } from "./runtime/modules";
 import { dictDelete, StrLayout, callObj, getattr, isinstance, toPyExc } from "./runtime/object";
 import type { ParseWarning } from "../pyparse/src/index";
@@ -106,6 +106,15 @@ export function compile(source: string, filename: string, moduleName: string, ev
   const hook = opts.sage ? "__pyjs_sage_displayhook__" : "__pyjs_displayhook__";
   if (single === "cell") displayLast(mod.body, source, opts, hook);
   else if (single) displayExprs(mod.body, hook);
+  else if (!evalMode && !opts.library && !((opts.optimize ?? -1) >= 2)) {
+    // (a module's docstring is its __doc__, set where it stands, as CPython's compiler has it. Not the library's own
+    // files', whose texts are about this implementation)
+    const [st] = mod.body;
+    if (st?.k === "Expr" && st.value.k === "Const" && st.value.value.t === "str") {
+      const value: typeof st.value = { ...st.value, value: { t: "str", v: cleanDoc(st.value.value.v) } };
+      mod.body[0] = { k: "Assign", doc: true, line: st.line, targets: [{ k: "Name", line: st.line, id: "__doc__" }], value };
+    }
+  }
   try {
     return new Emitter(analyze(mod), builtinNames, moduleName, opts.auto, opts.stamped, opts.library).module(mod.body, evalMode);
   } catch (e) {
@@ -529,7 +538,7 @@ export function execModule(source: Source, filename: string, name: string, isPac
   }
   // (its lines: read when a traceback, a warning or the loop compiler asks for them)
   let lines: string[] | undefined;
-  const info: ScriptInfo = { filename, get lines() { return (lines ??= textOf(source).split("\n")); }, lineMap: compiled.lineMap, globals: new WeakRef(m), sage, module: true, stamped: compiled.stamped };
+  const info: ScriptInfo = { filename, get lines() { return (lines ??= textOf(source).split("\n")); }, lineMap: compiled.lineMap, code: stacksAreText() ? compiled.code : undefined, globals: new WeakRef(m), sage, module: true, stamped: compiled.stamped };
   R.scripts.set(jsName, info);
   const fn = script.runInThisContext();
   try {
@@ -675,7 +684,7 @@ R.loader.exec = (src: string, ns: any, mode: string, filename: string, opts: Com
   }
   if (mode === "check" || mode === "check-eval" || mode === "check-single") return null;
   const jsName = `py:<exec-${++execCounter}>`; // no spaces: it may become a //# sourceURL
-  const info: ScriptInfo = { filename, lines: src.split("\n"), lineMap: compiled.lineMap, globals: new WeakRef(ns), sage: copts.sage, stamped: true, optimize: copts.optimize, future: copts.future };
+  const info: ScriptInfo = { filename, lines: src.split("\n"), lineMap: compiled.lineMap, code: stacksAreText() ? compiled.code : undefined, globals: new WeakRef(ns), sage: copts.sage, stamped: true, optimize: copts.optimize, future: copts.future };
   R.scripts.set(jsName, info);
   return pyEntry(runInThisContext(compiled.code, { filename: jsName }), ns, R, frameState, info);
 };
