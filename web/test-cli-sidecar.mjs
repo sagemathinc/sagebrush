@@ -228,8 +228,8 @@ try {
     return { src: await ev(`[...document.querySelectorAll('dialog.sb-examples iframe')].map((f) => f.getAttribute('src'))`).catch(() => null), all: await frames(), frames: (await frames()).filter((u) => u.includes("/examples/")), errors: (await frames()).filter((u) => u.startsWith("chrome-error")), failed: [...failed] };
   };
   const nbId = cat.find((e) => e.kind === "notebook").id, texId = cat.find((e) => e.kind === "latex").id;
-  const a = await pick(nbId), b = await pick(texId);
-  ok("B-panel-frames", a.frames.some((u) => u.endsWith(`/examples/${nbId}/`)) && b.frames.some((u) => u.endsWith(`/examples/${texId}/preview.html`)) && !a.errors.length && !b.errors.length && !a.failed.length && !b.failed.length,
+  const a = await pick(nbId), b = await pick(texId), at = (u) => u.split("#")[0];
+  ok("B-panel-frames", a.frames.some((u) => at(u).endsWith(`/examples/${nbId}/`)) && b.frames.some((u) => at(u).endsWith(`/examples/${texId}/preview.html`)) && !a.errors.length && !b.errors.length && !a.failed.length && !b.failed.length,
     "the panel frames a notebook's page and a LaTeX document's preview, each loaded, nothing refused", { a, b });
   await ev(`(document.querySelector('dialog.sb-examples')?.close(), true)`);
   // New ▸ LaTeX document: the editor, its document rendered

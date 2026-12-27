@@ -250,7 +250,7 @@ try {
   await ev(`${REG}.create('/other.md', new TextEncoder().encode('other\\n')).then(() => true)`);
   await ev(`(() => { const L = ${REG}, v0 = L.versions.bind(L); globalThis.__gate = new Promise((r) => (globalThis.__release = r)); L.versions = async (ps) => { if (ps.includes('/other.md')) await globalThis.__gate; return v0(ps); }; return true; })()`);
   const chatA = await ev(`document.querySelector('#threads .thread.on')?.dataset.thread ?? ''`);
-  await say("OPENLATE", `/Opened[\\s\\S]{0,80}other\\.md/.test(${TEXT}(document.getElementById('log')))`);
+  await say("OPENLATE", `/Opening[\\s\\S]{0,80}other\\.md/.test(${TEXT}(document.getElementById('log')))`);
   await ev(`(document.getElementById('new').click(), true)`);
   await until(`(document.querySelector('#threads .thread.on')?.dataset.thread ?? '') !== ${JSON.stringify(chatA)}`);
   const chatB = await ev(`document.querySelector('#threads .thread.on').dataset.thread`);
