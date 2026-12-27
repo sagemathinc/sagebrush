@@ -216,6 +216,15 @@ def _nested(f, x, y):
     return _poly.PolynomialRing(_poly.PolynomialRing(f.base_ring(), x), y)(f)
 
 
+def _in_two(f, P):
+    """f of k[x, y, z] in k[x, y] when it has no z, for P over series in x with the variable y; else f."""
+    names, two = [str(v) for v in f.parent().variable_names()], [P._base._name, P._name]
+    if not set(two) < set(names) or not {str(v) for v in f.variables()} <= set(two) or two[0] == two[1]:
+        return f
+    i, j = map(names.index, two)
+    return _poly.PolynomialRing(f.base_ring(), two)({(e[i], e[j]): c for e, c in f.dict().items()})
+
+
 def _common(P, o, op):
     """The ring of polynomials over series in P's variables where o and P
     meet, Sage's TypeError if there is none.
@@ -299,6 +308,9 @@ def pair(f, s, op):
         x + y + y^2 + O(y^3)
     """
     P = f._ring
+    if op == "==" and type(s).__name__ == "MPolynomial":
+        # (a constant of QQ[x,y,z] in the variables that the ring hasn't: equality needs no common one)
+        s = _in_two(s, P)
     if not isinstance(f, _SeriesPolynomial):
         S = s._ring._base if isinstance(s, _SeriesPolynomial) else s.parent()
         P = _common(ring(S, P._name), f, op)
@@ -647,6 +659,9 @@ class _SeriesPolynomial(_TowerPolynomial):
         R, y = self._ring, self._ring._name
         kwds = _values((y, R._base._name), args, kwds)
         x = kwds.pop(y, None)
+        if type(x).__name__ in ("int", "Integer", "Rational") and not x and not kwds:
+            # (no term but the constant one, whatever is known of the others)
+            return self[0] if self._c else R._base(0)
         if x is None:
             if not kwds:
                 return self
@@ -722,6 +737,12 @@ class _SeriesPolynomial(_TowerPolynomial):
             return NotImplemented
         a, b = pair(self, other, "/")
         return _frac.FractionFieldElement(b, a, False) if isinstance(a, _SeriesPolynomial) else b / a
+
+    def __pow__(self, n):
+        n = operator.index(n)
+        if n < 0 and self.degree() == 0 and self[0].is_unit():
+            return type(self)(self._ring, [self._ring._base(self[0] ** n)])
+        return super().__pow__(n)
 
     def monic(self):
         return self / self.leading_coefficient()
