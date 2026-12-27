@@ -195,6 +195,7 @@ try {
   check(cl?.crlfRaw?.closed && cl.crlfRaw.files.length === 1 && cl.crlfRaw.said.length === 0 && cl.crlfRaw.codes[0] === "One\r\nTwo", "a raw and a code cell with Windows line endings, closed untouched: no copy, the raw text as it was", cl?.crlfRaw);
   check(cl?.counts?.closed && cl.counts.files.length === 1 && cl.counts.said.length === 0, "counts written otherwise than shown, closed untouched: no copy", cl?.counts);
   check(cl?.copiedOnce?.closed && cl.copiedOnce.files.filter((f) => /copy/.test(f)).length === 1 && J(cl.copiedOnce.copy) === J([["code", "x = 1"]]), "removed with something typed, kept by Save as a copy…, then closed: one copy", cl?.copiedOnce);
+  check(cl?.copiedClosing?.closed && cl.copiedClosing.files.filter((f) => /copy/.test(f)).length === 1 && J(cl.copiedClosing.copy) === J([["code", "x = 1"]]), "removed with something typed, kept by Save as a copy…, closed while that copy is being made: one copy", cl?.copiedClosing);
   check(keptAs(cl?.crlfTyped, [["markdown", "One\nTwo"], ["code", "x = 1\ny = 2\nz = 3"]]), "the same, typed in, its save refused, closed: what was typed kept as a copy", cl?.crlfTyped);
   check(keptAs(cl?.emptied, [["code", ""]]), "every cell deleted, the save refused, closed: kept as a copy, and said", cl?.emptied);
   check(errors.length === 0, "no page errors", errors);

@@ -1960,6 +1960,7 @@ export class Workspace {
           const mode = want.mode ?? rec.mode ?? e.mode;
           const doc = { ...want, ...(mode !== undefined ? { mode } : {}), name: splitExt(nameOf(e.path))[0], baseRev: rec.rev };
           if (store.history?.fitsCommit && !store.history.fitsCommit(doc, rec, meta)) throw new WorkspaceError("limit", `${path(p)}: this change with its author is too large for TimeTravel to keep and sync as one version. Nothing was written`);
+          await testStage("save");
           return heldFor([store, store.patches], () => store.saveHeadless(doc, rec, meta));
         }, undefined, collect);
         if (typeof out === "string") throw new WorkspaceError("storage", `not saved: ${out.slice(0, 300)}`);
@@ -1993,6 +1994,8 @@ export class Workspace {
       if (!sent && base !== undefined) {
         const now = await this.mainTx("notebooks", "readonly", (st) => st.get(ref));
         if (now && now.rev !== base) throw new WorkspaceError("conflict", `${path(p)} was changed elsewhere`, now);
+        // (nor is one from here on this one: tried again from the start, against the base)
+        continue;
       }
       const ok = await verified();
       if (ok) return opts.author && m.t === "wrote" && typeof m.late === "string" ? { ...ok, late: m.late.slice(0, 300) } : ok;

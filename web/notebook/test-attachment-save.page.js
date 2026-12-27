@@ -732,6 +732,16 @@ window.runClose = async () => {
     for (let i = 0; i < 100 && !(await w.list("/")).some((e) => e.path.startsWith("/made-copied (copy)")); i++) await new Promise((r) => setTimeout(r, 50));
     await new Promise((r) => setTimeout(r, 200));
   });
+  // (…closed while that copy is still being made)
+  out.copiedClosing = await made("/made-closing.ipynb", async (pane) => {
+    const ta = pane.el.querySelector(".cell textarea");
+    ta.value = "x = 1";
+    ta.dispatchEvent(new Event("input", { bubbles: true }));
+    await w.remove("/made-closing.ipynb");
+    for (let i = 0; i < 100 && !pane.sayings().actions; i++) await new Promise((r) => setTimeout(r, 50));
+    void w.locked(() => new Promise((r) => setTimeout(r, 700)));
+    pane.sayings().actions[0].run();
+  });
   // (every cell deleted: the editor shows one blank cell, as for a notebook with none, but the record has its cells)
   out.emptied = await made("/made-emptied.ipynb", (pane) => {
     for (let n = pane.el.querySelectorAll(".cell").length; n > 0; n--) pane.el.querySelector('.cell [data-a="del"]').click();

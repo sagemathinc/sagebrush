@@ -346,6 +346,29 @@ try {
     check(r.rev > old && J(both) === J(["written", "conflict"]) && J(codesOf(r2)) === J(["h = 1"]) && vs.filter((v) => v.step === "after").length === 1 && vs.at(-1).label === "agent:one",
       "W13h: two agents' same first cell at once, one from an earlier revision: one written, the other a conflict", { old, rev: r.rev, both, vs });
   }
+  // W13j: …both from the revision the record has, the first's save so long that the second has stopped waiting for an answer
+  // before it is made: nothing was asked of anybody, so what the record then holds isn't the second's
+  {
+    const p = "/w13j.ipynb";
+    await create(A, p, nbJson(["j = 0"]));
+    const ref = await refOf(A, p);
+    await versionsIn(ref);
+    const r = await read(A, p);
+    const both = await A.ev(`(async () => {
+      const put = (actor) => window.__sbTestWs.asAgent({ ...${J(AUTHOR)}, actor, label: actor }).write(${J(p)}, ${J({ cells: [{ ...nbJson(["j = 1"]).cells[0], id: "j" }] })}, { base: ${r.rev} }).then(() => "written", (e) => e.code ?? e.message);
+      let second = null, asks = 0;
+      window.__sbTestHeadless = async (s) => {
+        if (s === "acquire" && second) asks ||= Date.now();
+        if (s !== "save" || second) return;
+        second = put("agent:two");
+        for (let i = 0; i < 200 && !(asks && Date.now() - asks > 5800); i++) await new Promise((r) => setTimeout(r, 50));
+      };
+      try { return [await put("agent:one"), await second]; } finally { delete window.__sbTestHeadless; }
+    })()`);
+    const vs = await versionsIn(ref), r2 = await read(A, p);
+    check(J(both) === J(["written", "conflict"]) && J(codesOf(r2)) === J(["j = 1"]) && vs.filter((v) => v.step === "after").length === 1 && vs.at(-1).label === "agent:one",
+      "W13j: two agents' same document from the same revision, the first's save a long one: one written, the other a conflict", { both, vs });
+  }
   // W13i: a notebook with no cells open in another tab, left untouched (it shows one blank cell); and one whose record has
   // Windows line endings: an agent's write from the revision read is made there; once something is typed there, a conflict
   for (const [p, first, cells] of [["/w13i.ipynb", "", []], ["/w13i2.ipynb", "a = 1\nb = 2", [{ cell_type: "code", source: "a = 1\r\nb = 2", metadata: {}, outputs: [] }]]]) {

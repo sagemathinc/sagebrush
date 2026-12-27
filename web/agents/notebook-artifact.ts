@@ -254,6 +254,7 @@ export function mountNotebook(ws: Workspace, path: string, box: HTMLElement, ui:
   let guard: Guard = "open";
   let kept: any = null; // (the content a failed close kept frozen, for Download a copy)
   let copied: any = null; // (the content last saved as a copy, by Save as a copy…)
+  let copying: Promise<void> | null = null; // (that save, while it runs: a close waits for it, and doesn't make a second)
   let toIpynb: ((doc: any) => string) | null = null;
   // (gestures inside the notebook stopped at its root, before any cell's own handler, as the guard says: inert alone
   // doesn't stop a script's click() in every browser)
@@ -735,6 +736,7 @@ export function mountNotebook(ws: Workspace, path: string, box: HTMLElement, ui:
     // (3) is the content shown what the store has, all of it (ART-C2a r4)? (a save may have been refused with a
     // resolved "not saved", the pane may have let go with an edit pending, a save may still be waiting): if not, it
     // is kept as a copy first, whole (not a second time what Save as a copy… kept already)
+    if (copying) await Promise.race([copying, new Promise((r) => setTimeout(r, CLOSE_COPY_MS))]);
     const snap = comp.snapshot();
     const mayKeep = !onlyEdits || unsaved;
     const rec = mayKeep ? await stored().catch(() => undefined) : undefined;
@@ -953,7 +955,8 @@ export function mountNotebook(ws: Workspace, path: string, box: HTMLElement, ui:
       ui.saved("Not saved");
       ui.bar({ kind: "gone", text: `${why} What's shown here isn't saved anymore.`, actions: [{ label: "Save as a copy…", run: () => void saveCopy() }] });
     };
-    const saveCopy = async () => {
+    const saveCopy = () => (copying ??= copyNow().finally(() => { copying = null; }));
+    const copyNow = async () => {
       const snap = alive && nb === comp ? comp.snapshot?.() : null;
       if (!snap) return;
       try {
