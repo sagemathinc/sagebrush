@@ -245,7 +245,9 @@ export function openMessages(o: MessagesOptions) {
   }
   const setAgent = (conversation: string, p: NewName): SetAgent => setAgents([[conversation, p]])[0]!;
   /** The same for a client's call: those that come together (many chats put in a project) are one write, each answered
-   *  once it's on disk. */
+   *  once it's on disk. At most TOGETHER wait: a connection has only so many calls under way at once (transport.ts,
+   *  maxInflight, 64), and one more would be refused. */
+  const TOGETHER = 32;
   let setting: { of: readonly [string, NewName]; done: (r: SetAgent) => void; fail: (e: unknown) => void }[] = [];
   const setTogether = () => {
     const l = setting;
@@ -253,7 +255,10 @@ export function openMessages(o: MessagesOptions) {
     if (!l.length) return;
     try { const res = setAgents(l.map((x) => x.of)); l.forEach((x, i) => x.done(res[i]!)); } catch (e) { for (const x of l) x.fail(e); }
   };
-  const setAgentSoon = (conversation: string, p: NewName) => new Promise<SetAgent>((done, fail) => { if (setting.push({ of: [conversation, p], done, fail }) === 1) setImmediate(setTogether); });
+  const setAgentSoon = (conversation: string, p: NewName) => new Promise<SetAgent>((done, fail) => {
+    const n = setting.push({ of: [conversation, p], done, fail });
+    if (n >= TOGETHER) setTogether(); else if (n === 1) setImmediate(setTogether);
+  });
 
   /** Who a conversation's agent may write to: every other handle it shares a tag with. */
   function reachable(conversation: string) {

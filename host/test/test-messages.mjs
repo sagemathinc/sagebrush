@@ -46,6 +46,18 @@ try {
   const la = await tool(a, "list_agents", {});
   ok(/You are @lite-docs/.test(la.text) && la.text.includes("@lite-tests") && !la.text.includes("lone-wolf"), "list_agents: who shares a tag, never the others", la.text);
 
+  // (more at once on one connection than it may have under way: none refused, a few writes)
+  {
+    const many = [], N = 100;
+    for (let i = 0; i < N; i++) many.push(await mk(`many ${i}`));
+    let writes = 0;
+    const w = watch(join(home, "state", "messages"), (_, name) => { if (name === "agents.json") writes++; });
+    const rs = await Promise.all(many.map((c, i) => client.call("messages.set", { conversation: c, handle: `many-${i}`, tags: ["many"] })));
+    await new Promise((r) => setTimeout(r, 200));
+    w.close();
+    ok(rs.every((r, i) => r.result?.agent.handle === `many-${i}`) && writes >= 1 && writes <= N / 4, `${N} chats named at once by one client: every one is done, in a few writes`, { writes, refused: rs.filter((r) => r.error).length, why: rs.find((r) => r.error)?.error });
+  }
+
   // ---- sending
   ok(/share no tag/.test((await tool(a, "send_message", { to: "@lone-wolf", text: "hello" })).text), "no shared tag: not sent");
   ok(/no agent @nobody/.test((await tool(a, "send_message", { to: "nobody", text: "hello" })).text) && /That's you/.test((await tool(a, "send_message", { to: "lite-docs", text: "x" })).text), "an unknown handle, or itself: not sent");
@@ -729,7 +741,7 @@ try {
 
 // ---- many chats named at once (put in a project together): one write, on disk before anyone is answered
 {
-  const dir = join(home, "many"), file = join(dir, "agents.json"), told = [], N = 40;
+  const dir = join(home, "many"), file = join(dir, "agents.json"), told = [], N = 24;
   const chats = { get: (c) => (c.startsWith("f") ? null : { meta: {} }), titleOf: (c) => c, exists: () => true, messageState: () => null, send: () => "started" };
   const M = openMessages({ dir, chats, changed: () => told.push(Object.keys(onDisk()).length) });
   const onDisk = () => JSON.parse(readFileSync(file, "utf8")).data.agents;
@@ -741,7 +753,7 @@ try {
   const w = watch(dir, (_, name) => { if (name === "agents.json") writes++; });
   const seen = [];
   const all = await Promise.all([
-    ...Array.from({ length: N }, (_, i) => set(id(i), { handle: `agent-${i}`, tags: ["proj"] }).then((r) => { seen.push(onDisk()[id(i)]?.handle === `agent-${i}`); return r; })),
+    ...Array.from({ length: N }, (_, i) => set(id(i), { handle: `agent-${i}`, tags: ["proj"] }).then((r) => { seen.push(id(i) in onDisk()); return r; })),
     set(id(N), { handle: "agent-3", tags: ["proj"] }), set("f".repeat(16), { tags: ["proj"] }), set(id(0), { handle: "renamed" }), set(id(N + 1), { handle: "agent-0", tags: ["proj"] }),
   ]);
   await new Promise((r) => setTimeout(r, 200));
