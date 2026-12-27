@@ -93,6 +93,7 @@ import { workspaceOpened } from "./page/my-files";
 import { fileMode, goHome, leaveFiles, mountHome, placeMoves, startPlace, syncPlaceUrl, taskListed } from "./page/home";
 import { mountSideAccount } from "./page/account";
 import { followFiles } from "../workspace/account";
+import { othersHere, OTHERS_WHY } from "../workspace/signed-in";
 import { mountBoardPlace } from "./page/board";
 import "./page/activity";
 import "./page/usage";
@@ -516,12 +517,18 @@ installAgentHistory({
   IdbStore,
 });
 let retrying = false;
+/** What it does with the files it has open is said by its account hooks (page/my-files.ts). */
+const HOOKED = { close() {} };
 let stopReviewButton: (() => void) | null = null; // (the "Review changes" button shown while a branch exists)
 async function openWorkspace(again = false): Promise<boolean> {
   let why = "", locked = false;
   try {
     followFiles(); // (also where the page shows no account: signed out in another tab, it lets the files go too)
-    setWorkspace(await Workspace.open());
+    const w = await Workspace.open();
+    // (what this page has may be another account's, in here since it was loaded)
+    if (again && othersHere()) { w.letGo(OTHERS_WHY); throw Object.assign(new Error(OTHERS_WHY), { code: "locked" }); }
+    setWorkspace(w);
+    followFiles(HOOKED);
     mountSideFiles();
     // (the next UI, signed in: My files, this workspace its local copy, where the site has it)
     workspaceOpened();

@@ -77,7 +77,8 @@ const yetToOpen = (): boolean => { const b = filesBound(); return !(mf?.sync || 
   asks: () => !!(mf?.sync && ui) || yetToOpen(),
   signOut: (unsent: number | null, leave?: () => Promise<boolean>, more?: string) => (mf?.sync && ui ? ui.signOut(unsent, leave, more) : null),
   begun: async () => (await ui?.begun()) ?? false,
-  close: () => { mf?.stop(); workspace?.close(); },
+  close: (why: string) => { mf?.stop(); workspace?.letGo(why); },
+  others: () => !!workspace?.others,
   unsaved: () => [...hosts.values()].filter((h) => { try { return !!h.unsaved?.(); } catch { return false; } }).length,
 };
 
