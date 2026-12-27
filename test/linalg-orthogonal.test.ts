@@ -119,11 +119,39 @@ print(seen)
 # (hermitian=True: NumPy's come from eigh, [nan] for [[nan]], and a NaN above the diagonal is not read)
 for a in (np.array([[np.nan]]), np.full((2, 1, 1), np.nan)):
     print(np.linalg.svd(a, hermitian=True)[1].tolist(), np.linalg.svd(a, compute_uv=False, hermitian=True).tolist(),
-          np.linalg.pinv(a, hermitian=True).tolist(), np.linalg.matrix_rank(a, hermitian=True).tolist())
+          np.linalg.pinv(a, hermitian=True).tolist(), raises(lambda a: np.linalg.matrix_rank(a, hermitian=True), a))
 a = np.array([[np.nan, 0], [0, 3]]) # (a np.bool_ is as good as a bool)
 print([raises(lambda a: f(a, hermitian=np.bool_(False)), a) for f in (np.linalg.svd, np.linalg.pinv, np.linalg.matrix_rank)])
 print(np.linalg.svd(np.ones((3, 2)), full_matrices=np.bool_(False))[0].shape)
 a = np.zeros((3, 3)); a[0, 2] = np.nan
 print(np.linalg.svd(a, hermitian=True)[1], np.linalg.matrix_rank(a, hermitian=True))
-`, "{'SVD did not converge'}\n[nan] [nan] [[0.0]] 0\n[[nan], [nan]] [[nan], [nan]] [[[0.0]], [[0.0]]] [0, 0]\n['SVD did not converge', 'SVD did not converge', 'SVD did not converge']\n(3, 2)\n[0. 0. 0.] 0\n");
+# (a NaN on the diagonal: the values alone too, where NumPy 2.5.1's are the finite [0, 0]; they were [1, 0] here)
+print(np.linalg.svd(np.array([[np.nan, 0], [0, 1.0]]), compute_uv=False, hermitian=True))
+`, "{'SVD did not converge'}\n[nan] [nan] [[0.0]] the singular values are not finite, so the rank is not known\n[[nan], [nan]] [[nan], [nan]] [[[0.0]], [[0.0]]] the singular values are not finite, so the rank is not known\n['SVD did not converge', 'SVD did not converge', 'SVD did not converge']\n(3, 2)\n[0. 0. 0.] 0\n[nan nan]\n");
+});
+
+// (where this raises, NumPy 2.5.1 says 0, the rank of a zero matrix: numpy#4280)
+test("matrix_rank of a matrix with an Inf raises LinAlgError", () => {
+  run(HEAD + `
+R, inf, nan = np.linalg.matrix_rank, np.inf, np.nan
+seen = {}
+for a in ([[inf, 0], [0, 1]], [[1, inf], [0, 1]], [[inf, 1, 2], [0, 1, 3], [4, 5, 6]], [[1, inf, 2], [0, 1, 3]], [[inf]], [[inf, 1, 2]],
+          [[[1, 0], [0, 1]], [[inf, 0], [0, 1]]]):
+    for t in "f4", "f8", "c8", "c16":
+        for kw in ({}, {"rtol": 0.1}, {"tol": 0.1}):
+            try:
+                r = R(np.array(a, t), **kw)
+            except np.linalg.LinAlgError as e:
+                r = str(e)
+            seen.setdefault(str(r), set()).add((str(np.shape(a)), *kw))
+for k in sorted(seen):
+    print(k, sorted(seen[k]) if len(k) < 9 else "")
+for a in ([[inf, 0], [0, 1]], [[nan, 0], [0, 1]]):
+    try:
+        print(R(np.array(a), hermitian=True))
+    except np.linalg.LinAlgError as e:
+        print(e)
+# (one row, and a cutoff that isn't relative to the Inf; an Inf that hermitian=True doesn't read)
+print(R([[inf, 1, 2]], tol=0.1), R(np.array([[3, inf], [0, 2]]), hermitian=True))
+`, "1 [('(1, 1)', 'tol'), ('(1, 3)', 'tol')]\nthe singular values are not finite, so the rank is not known \nthe singular values are not finite, so the rank is not known\nthe singular values are not finite, so the rank is not known\n1 2\n");
 });
