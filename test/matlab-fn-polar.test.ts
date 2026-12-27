@@ -217,7 +217,10 @@ test("polarhistogram: one direction, one bin; bin limits leave out what is past 
   ["h = polarhistogram([0 2 4 6 -2 -4 -6 100 -100]*pi,(0:4)*pi/2); disp(h.Values)", "9 0 0 0"],
   ["h = polarhistogram([4*pi/3 -2*pi/3 10*pi/3 -8*pi/3],(0:3)*2*pi/3); disp(h.Values)", "0 0 4"],
   ["h = polarhistogram([1 1+2*pi 1-2*pi 0 2*pi -2*pi 1.01 1.01-2*pi 3],[0 0.5 1]); disp(h.Values)", "3 3"],
-  ["h = polarhistogram([1-eps/2 0.5 0.5-eps/4],[0 0.5 1]); disp(h.Values)", "1 2"],
+  // (one rounding below an edge is at the edge, as it is a turn later; more is below it)
+  ["h = polarhistogram([1-eps/2 0.5 0.5-eps/4 0.5-4*eps],[0 0.5 1]); disp(h.Values)", "1 3"],
+  ...[13, 26, 47, 52].map((n): [string, string] => [`h = polarhistogram([0 2*pi],${n}); disp([nnz(h.Values) h.Values(1) h.Values(end)])`, "1 2 0"]),
+  ["n = 0; for k = 0:35, a = k*2*pi/36; h = polarhistogram([a a+2*pi a-2*pi],linspace(0,2*pi,37)); n = n + (h.Values(k+1) == 3); end, disp(n)", "36"],
   ["h = polarhistogram([0.5 0.5+2*pi],'BinLimits',[0 1],'NumBins',2); disp(h.Values)", "0 1"],
   ["h = polarhistogram([0 1 1.0001 -0.1 -2*pi NaN Inf],'BinLimits',[0 1],'BinWidth',0.5); disp(h.Values)", "1 1"],
   ["h = polarhistogram([0 2*pi -0.1 pi/2],'BinLimits',[0 2*pi],'NumBins',4); disp(h.Values)", "2 1 0 0"],

@@ -81,7 +81,7 @@ def surface_(nargout, *args):
     X = _p._colvec(range(1, n + 1)) if X is None else _m.cp(X)
     Y = _p._colvec(range(1, m + 1)) if Y is None else _m.cp(Y)
     s = _p.PrimitiveSurface(ax, XData=X, YData=Y, ZData=_m.cp(Z), CData=_m.cp(C),
-                            CDataMode=_m.Char("auto" if C is Z else "manual"))
+                            CDataMode=_m.Char("manual" if len(pos) in (2, 4) else "auto"))
     try:
         _p._make(s, props)
     except _m.MatlabError:

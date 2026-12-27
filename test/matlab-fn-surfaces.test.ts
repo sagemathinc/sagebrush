@@ -135,6 +135,12 @@ test("surf, mesh, surface: RGB triplets are the colors, whatever the colormap", 
     // (the mean of the corners: red and blue)
     "surf(zeros(2), cat(3, [1 0; 1 0], zeros(2), [0 1; 0 1]), 'FaceColor', 'interp', 'EdgeColor', 'none')",
   ]), ["#ff0000", "#ff0000", "#ff0000", "#ff0000", "#800080"]);
+  // (a mesh's lines have their first vertices' colors, and the edges' colors don't change the faces')
+  const D = "C = cat(3, [1 0; 0 0], [0 1; 0 0], [0 0; 1 1])";
+  assert.deepEqual(colors([
+    `${D}; mesh(zeros(2), C)`, `${D}; mesh(zeros(2), C, 'LineWidth', 2); view(2)`,
+    `${D}; surf(zeros(2), C, 'FaceColor', 'flat', 'EdgeColor', 'interp'); view(3)`, `${D}; surf(zeros(2), C, 'FaceColor', 'interp', 'EdgeColor', 'flat')`,
+  ]), ["#0000ff #00ff00 #ff0000", "#0000ff #00ff00 #ff0000", "#0000ff #008080 #800080 #808000 #ff0000", "#0000ff #00ff00 #404080 #ff0000"]);
   assert.equal(run(["surf([1 5; 2 3], rand(2,2,3)); disp(clim)"]), "     0     1");
   assert.match(messages(["surf(zeros(2), ones(3))"])[0], /^surf: C must have the size of Z/);
 });
@@ -145,9 +151,10 @@ test("CDataMapping direct: the colors' own numbers, not places between the color
     at("surface", "2"), at("surf", "2"), at("mesh", "2"), at("surf", "2.9"), at("surf", "-4"), at("surf", "Inf"),
     // (without 'direct': 2 of [0 10] is in the first third)
     "surf(zeros(2), 2*ones(2), 'EdgeColor', 'none'); colormap(eye(3)); clim([0 10])",
-    // (a patch's integers count from 0)
+    // (integers count from 0)
+    ...["surf", "mesh", "surface"].flatMap((f) => [at(f, "uint8(1)").replace("*ones(2)", "*uint8(ones(2))"), at(f, "int8(5)").replace("*ones(2)", "*int8(ones(2))")]),
     ...["2", "uint8(2)"].map((v) => `patch([0 1 1], [0 0 1], [0 0 0], 'FaceVertexCData', ${v}, 'FaceColor', 'flat', 'EdgeColor', 'none', 'CDataMapping', 'direct'); colormap(eye(3)); view(3)`),
-  ]), ["#00ff00", "#00ff00", "#00ff00", "#00ff00", "#ff0000", "#0000ff", "#ff0000", "#00ff00", "#0000ff"]);
+  ]), ["#00ff00", "#00ff00", "#00ff00", "#00ff00", "#ff0000", "#0000ff", "#ff0000", ...Array(3).fill(["#00ff00", "#0000ff"]).flat(), "#00ff00", "#0000ff"]);
   assert.deepEqual(messages(["surf(zeros(2), 'CDataMapping', 'no')"]), ["CDataMapping must be 'scaled' or 'direct'."]);
 });
 
@@ -156,6 +163,8 @@ test("a surface's automatic colors follow its heights until CData is set", () =>
     "s = surface(zeros(2)); s.ZData = ones(2); disp(s.CDataMode); disp(s.CData(1)); s.ZData(2) = 7; disp(s.CData(2)); s.CData(1) = 4; disp(s.CDataMode); s.ZData = zeros(2); disp(s.CData(:)')",
     "s.CDataMode = 'auto'; disp(any(s.CData(:)))",
     "s = surface(zeros(2), ones(2)); disp(s.CDataMode); s = surface(zeros(2), 'CData', ones(2)); disp(s.CDataMode)",
+    // (the heights themselves given as colors are given colors)
+    "Z = [1 2; 3 4]; s = surface(Z, Z); s.ZData = -Z; disp([s.CDataMode ' ' mat2str(s.CData)]); s = surface(1:2, 1:2, Z, Z); s.ZData = -Z; disp([s.CDataMode ' ' mat2str(s.CData)]); s = surfc(Z, Z); s(1).ZData = -Z; disp([s(1).CDataMode ' ' mat2str(s(1).CData)]); s = mesh(Z, Z); s.ZData = -Z; disp([s.CDataMode ' ' mat2str(s.CData)])",
     "s = surfc(magic(3)); s(1).ZData = 2*magic(3); disp(s(1).CData(1)); s = mesh(magic(3)); s.ZData = zeros(3); disp(s.CData(1))",
-  ]), "auto\n     1\n     7\nmanual\n     4     7     1     1\n   0\nmanual\nmanual\n    16\n     0");
+  ]), "auto\n     1\n     7\nmanual\n     4     7     1     1\n   0\nmanual\nmanual\n" + "manual [1 2;3 4]\n".repeat(4) + "    16\n     0");
 });

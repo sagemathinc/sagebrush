@@ -1416,6 +1416,11 @@ def _direct(v, m, first=1):
     return None if v != v else int(math.floor(min(max(v, first), first + m - 1))) - first
 
 
+def _first(C):
+    """the number of the colormap's first color in the color data C: an integer class counts from 0"""
+    return 0 if _m.class_(C) in _m._INTS or _m.class_(C) == "logical" else 1
+
+
 def _value_rows(v, rows):
     """rows of a MATLAB matrix value as a float array, copying only those rows"""
     if type(v) is np.ndarray and v.ndim == 2:
@@ -5875,7 +5880,8 @@ from _graphics import Primitive as _Primitive, _fmt as _gfmt, _esc as _gesc, Inl
 
 class _Faces(_Primitive):
     """surface faces, drawn in the order given (far to near): [(points, fill, edge)], or (points, None, edge, True)
-    for an open line (a patch face cut by NaN corners: its edges only, not closed); a fifth item is the edge's width"""
+    for an open line (a patch face cut by NaN corners: its edges only, not closed; "side": of a face counted already);
+    a fifth item is the edge's width"""
     kind = "polygon"
 
     def __init__(self, faces, what="surface", thickness=0.6, alpha=None):
@@ -5907,7 +5913,7 @@ class _Faces(_Primitive):
         return "".join(out)
 
     def describe(self):
-        return "%s of %d faces" % (self.what, len(self.faces))
+        return "%s of %d faces" % (self.what, sum(1 for f in self.faces if len(f) < 4 or f[3] != "side"))
 
 
 class _LegendSwatch(_Primitive):
@@ -5987,18 +5993,19 @@ def _grid_colors(c, m, n, cmap, clim, z):
     pal = _palette(cmap)
     lo, hi = (clim[0], clim[1]) if len(clim) == 2 else (0.0, 1.0)
     direct = _m._text(c.props.get("CDataMapping", _m.Char("scaled"))) == "direct"
+    first = _first(C) if d is not None else 1
 
     def color(vs):
         v = vs[0] if len(vs) == 1 else sum(vs) / len(vs) if vs else math.nan
-        k = _direct(v, len(pal)) if direct else _cindex(v, lo, hi, len(pal))
+        k = _direct(v, len(pal), first) if direct else _cindex(v, lo, hi, len(pal))
         return pal[k] if k is not None else None
     return _m._mat(C).tolist() if d is not None else z, color
 
 
 def _surface_faces(c, proj, cmap, clim, shade=None):
     """a Surface's faces as (depth, points, fill, edge): its grid's quadrilaterals,
-    colored as FaceColor and EdgeColor say ('flat': the face's first vertex's CData,
-    'interp': their mean, approximately), lit by shade"""
+    colored as FaceColor and EdgeColor say ('flat': the face's or the grid line's first vertex's CData,
+    'interp': their mean, approximately), lit by shade; edges of different colors are lines after the face"""
     Zm = _m._mat(c.props["ZData"])
     m, n = Zm.shape
     if m < 2 or n < 2:
@@ -6021,27 +6028,42 @@ def _surface_faces(c, proj, cmap, clim, shade=None):
             vs = (P[i][j], P[i][j + 1], P[i + 1][j + 1], P[i + 1][j])
             if any(v[0] != v[0] or v[1] != v[1] for v in vs):
                 continue
-            if fmode == "interp" or emode == "interp":
-                col = color([cz[i][j], cz[i][j + 1], cz[i + 1][j + 1], cz[i + 1][j]])
-            else:
-                col = color([cz[i][j]])
-            fill = col if fmode in ("flat", "interp", "texturemap") else ffix
-            edge = col if emode in ("flat", "interp") else efix
-            if fill is None and edge is None:
+            q = (cz[i][j], cz[i][j + 1], cz[i + 1][j + 1], cz[i + 1][j])
+            fill = color(q) if fmode == "interp" else color(q[:1]) if fmode in ("flat", "texturemap") else ffix
+            edge, lines = efix, ()
+            if emode in ("flat", "interp"):
+                # (from each corner to the next one, the grid's lines begin at the corners 0, 1, 3 and 0)
+                sides = [color([q[a]] if emode == "flat" else (q[a], q[b])) for a, b in ((0, 1), (1, 2), (3, 2), (0, 3))]
+                edge = sides[0]
+                if sides.count(edge) < 4:
+                    edge, lines = None, sides
+            if fill is None and edge is None and not any(lines):
                 continue
             if shade is not None and fill is not None:
                 # (the normal: the cross product of the quadrilateral's diagonals, in the view's frame)
                 nrm = [(vs[2][(k + 1) % 3] - vs[0][(k + 1) % 3]) * (vs[3][(k + 2) % 3] - vs[1][(k + 2) % 3])
                        - (vs[2][(k + 2) % 3] - vs[0][(k + 2) % 3]) * (vs[3][(k + 1) % 3] - vs[1][(k + 1) % 3]) for k in range(3)]
                 fill = _hex(shade(tuple(int(fill[i:i + 2], 16) / 255 for i in (1, 3, 5)), nrm))
-            out.append(((vs[0][2] + vs[1][2] + vs[2][2] + vs[3][2]) / 4, [(v[0], v[1]) for v in vs], fill, edge))
+            far = (vs[0][2] + vs[1][2] + vs[2][2] + vs[3][2]) / 4
+            if fill is not None or edge is not None:
+                out.append((far, [(v[0], v[1]) for v in vs], fill, edge))
+            # (sides of one color that follow each other: one line)
+            run = []
+            for k, col in enumerate(lines):
+                if col is None:
+                    continue
+                if run and run[-1][0] == col and run[-1][1][-1] == k:
+                    run[-1][1].append((k + 1) % 4)
+                else:
+                    run.append((col, [k, (k + 1) % 4]))
+            out += [(far, [vs[k][:2] for k in ks], None, col, "side") for col, ks in run]
     return out
 
 
 def _wide(c, faces):
     """_surface_faces' faces with the surface's LineWidth, where it isn't the default"""
     w = _f(c.props.get("LineWidth", 0.5))
-    return faces if w == 0.5 else [f[:4] + (False, 0.1 + w) for f in faces]
+    return faces if w == 0.5 else [f[:4] + (f[4] if len(f) > 4 else False, 0.1 + w) for f in faces]
 
 
 def _patch_colors(c, which, cmap, clim, nf, nv, rows):
@@ -6066,8 +6088,7 @@ def _patch_colors(c, which, cmap, clim, nf, nv, rows):
     else:
         M = cmap.M
         if _m._text(c.props["CDataMapping"]) == "direct":
-            # (an integer class counts the colors from 0)
-            first = 0 if _m.class_(D) in _m._INTS or _m.class_(D) == "logical" else 1
+            first = _first(D)
             rgb = [tuple(M[k]) if k is not None else None for k in (_direct(t, len(M), first) for t in C[:, 0].tolist())]
         else:
             lo, hi = (clim[0], clim[1]) if len(clim) == 2 else (0.0, 1.0)

@@ -1490,8 +1490,17 @@ def _angle_counts(data, edges, limits=None):
     if limits is not None:
         a = a[(a >= limits[0]) & (a <= limits[1])]
     there = (a >= e[0]) & (a <= e[-1])
-    k = np.searchsorted(e, a[there], side="right") - 1
+    # (at an edge up to the rounding of both: 11*2*pi/36 is at the edge linspace(0, 2*pi, 37) has for it, as a turn later)
+    # (edges are computed from the ends, so their rounding is that of the largest; 0 is exact)
+    x, near = a[there], np.where(e == 0, 0.0, np.spacing(np.abs(e).max()))
+    k = np.searchsorted(e, x, side="right")
+    up = np.minimum(k, n)
+    # (but an angle just below the full circle's end is not at it)
+    k = np.where((e[up] - x <= np.spacing(np.abs(x)) + near[up]) & ~(full & (up == n)), np.maximum(k, up + 1), k) - 1
     k[k == n] = 0 if full else n - 1
+    if full:
+        # (a whole turn from the first edge, where the last one is rounded up)
+        k[x >= e[0] + _TAU] = 0
     count = np.bincount(k, minlength=n)
     a = a[~there] if limits is None else a[:0]
     # (half: from half a last place of the angle to less than one)
@@ -1504,7 +1513,7 @@ def _angle_counts(data, edges, limits=None):
         x, h = r[turns == t], half[turns == t]
         at, off = _moved(e, t)
         # (the edges' own rounding too, but for the end of the full circle, which is exact)
-        slack = np.spacing(np.abs(e)) / 2 + off
+        slack = near + off + np.where(e == 0, 0.0, np.spacing(np.abs(e)))
         if full:
             slack[-1] = 0.0
         k = np.searchsorted(at, x, side="right")
@@ -1553,9 +1562,9 @@ def polarhistogram_(nargout, *args):
         hi = max(v, default=0.0)
         # (a full circle: from 0 for angles from 0 to 2*pi, from -pi for those from -pi to pi)
         if lo >= 0 and hi <= _TAU:
-            edges = [_TAU * k / bins for k in range(bins + 1)]
+            edges = [_TAU * k / bins for k in range(bins)] + [_TAU]
         elif lo >= -math.pi and hi <= math.pi:
-            edges = [math.pi * (2 * k - bins) / bins for k in range(bins + 1)]
+            edges = [math.pi * (2 * k - bins) / bins for k in range(bins)] + [math.pi]
         else:
             raise _err("polarhistogram: where the bins start is not documented for angles outside both [0, 2*pi] and [-pi, pi]; pass the bin edges, or reduce the angles with mod(theta, 2*pi).")
     elif counts is None:
