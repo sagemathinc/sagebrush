@@ -272,5 +272,12 @@ for (const [pre, body] of [["\\newcommand{\\sectionname}{\\sage{1+1}}", "\\secti
 { const r = new Engine().update(doc("\\renewcommand{\\tablename}{\\sage{1+1}Tab}", FIG + FIG), { cold: true }); check(r.sageItems.length === 0, "an unused name's code isn't an item", r.sageItems.length); }
 { const r = new Engine().update(doc("\\usepackage{algpseudocode}", "\\begin{algorithmic}[1]\\State a\\addtocounter{ALG@line}{\\value{ALG@line}}\\State b\\end{algorithmic}"), { cold: true }); check(r.problems.some((p) => p.name === "value"), "a line number's \\value is said", r.problems); }
 
+// A title's references are links in the heading. The contents takes the whole title to the heading.
+{
+  const h = new Engine().update(doc(H, "\\tableofcontents\\section{Intro}\\label{i}\\section{See \\ref{i} and \\cite{a} again}" + BIB)).chunks.join("");
+  check(h.includes('<a href="#sec-2"><span class="tocnum">2</span>See 1 and [1] again</a>') &&
+    h.includes('See <a class="ref" href="#sec-1">1</a> and [<a href="#bib-1">1</a>] again'), "one link per contents entry", h);
+}
+
 console.log(fails.length ? `FAIL: ${fails.length} of ${checks}:\n  ${fails.join("\n  ")}` : `ok: the names a document prints, ${checks} checks`);
 process.exit(fails.length ? 1 : 0);
