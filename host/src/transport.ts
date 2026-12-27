@@ -121,7 +121,8 @@ export function startTransport(o: TransportOptions) {
       log(`a device (${fingerprint(e.key)}) ${removed ? "removed" : "signed out"}; ${set?.size ?? 0} connection(s) ended`);
       // (closed once what is already running has had its turn: a device removing itself still gets its reply)
       for (const l of [...(set ?? [])]) setTimeout(() => kill(l, 4403, removed ? "this device was removed" : "signed out"), 0);
-      try { o.onDeviceRemoved?.(e.key, !removed); } catch (err) { log(`a removed device's things didn't all end: ${(err as Error)?.message ?? err}`); }
+      // (what it began under an earlier key, before it signed out and in again, is its own as well)
+      for (const k of new Set([e.key, ...(e.type === "removed" ? e.was ?? [] : [])])) try { o.onDeviceRemoved?.(k, !removed); } catch (err) { log(`a removed device's things didn't all end: ${(err as Error)?.message ?? err}`); }
       direct?.removed(e.key);
       gone(e.key, e.type);
     } else log("pairing locked after too many wrong codes: make a new link on the host (its pair command) to unlock it");
