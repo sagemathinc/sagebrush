@@ -2,7 +2,7 @@
 
 Names as in `test_numpy_rational.sage`: `h = 1/2`, `z = QQ(4)`, `big = QQ(2^100)`; `i` is the int64 array [1, 2, 3], `f` the float64 array [0.5, 1.5], `c` the complex128 array [1j, 2]. Errors by class.
 
-Counted over a larger grid of 1353 rows: 66 differ (groups 1 to 6). Groups 7 to 9 are from later runs; there `b = QQ(2^63)`.
+Counted over a larger grid of 1353 rows: 66 differ (groups 1 to 6). Groups 7 to 10 are from later runs; there `b = QQ(2^63)`.
 
 **1. `s % a`, `s ^ a`, `divmod(s, a)`: Sage refuses, we treat both sides alike (47 rows, by choice).** `a % s`, `a ^ s` and `divmod(a, s)` have an answer, and the same rule gives one for the other side: `%` 15 rows, `divmod` 14, `^` 18. In 13 of the `^` rows both refuse, with another class of error; one of those, `i ^ big`, has the array on the left.
 
@@ -70,3 +70,9 @@ Counted over a larger grid of 1353 rows: 66 differ (groups 1 to 6). Groups 7 to 
 |---|---|---|
 | `np.floor(factorial(25)/2)` | 7755605021665493027651584 | 7755605021665492992000000 |
 | `np.trunc(b)` | TypeError | 9223372036854775808 |
+
+**10. `np.exp` of a whole number past int64 (by choice).** It is the exact power of e, as Sage gives for the integer `2^63` and for `exp(b)`; Sage's Rational has no `exp` method, so its `np.exp` refuses.
+
+| Input | Sage 10.10 | Sagebrush |
+|---|---|---|
+| `np.exp(b)` | TypeError | e^9223372036854775808 |
