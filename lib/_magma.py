@@ -3302,6 +3302,12 @@ def _iter(s, line=None, col=None):
 _COLLECTIONS = (MSeq, MRange, MSet, MTuple, list, tuple)
 
 
+def _is_collection(s):
+    """Whether s is a sequence, a set, a list or a tuple, or a value such as a sequence of subgroup records that says
+    itself what isn't supported."""
+    return isinstance(s, (_COLLECTIONS, _IsoNotModelled))
+
+
 def _kept_elements(s):
     """The elements of s for a caller that keeps them all: those of a
     structure, which are made one at a time however many there are, refused
@@ -8079,7 +8085,7 @@ def _logic(op, a, b, pos):
 def _reduce(op, s, pos=None):
     if isinstance(s, MSeq) and any(x is _UNDEF for x in s):
         raise MagmaError("All of the sequence elements must be defined" if op in ("+", "*") else "Undefined sequence element", "'&%s'" % op, True, pos)
-    if not isinstance(s, _COLLECTIONS) or type(s) is MTuple:
+    if not _is_collection(s) or type(s) is MTuple:
         raise _bad_types("&" + op, (s,), pos)  # (Integers(5): a structure, no collection)
     items = _matalg().unordered(s, op) if op in ("+", "*") and isinstance(s, MSet) and _ff_lin_in(s) else list(_kept_elements(s))
     if op in ("and", "or") and not all(isinstance(x, bool) for x in items):
@@ -15712,7 +15718,7 @@ def IsEmpty(s):
 
 def _no_structure(name, s):
     """Magma's error for the structure s where `name` takes a sequence or a set: Setseq(Integers(5))."""
-    if not isinstance(s, _COLLECTIONS):
+    if not _is_collection(s):
         raise _bad_types(name, (s,), _located(name))
 
 
