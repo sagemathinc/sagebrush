@@ -6960,9 +6960,10 @@ def _in(x, s, pos=None, op="in"):
         lin = y is not None and (_ff_lin_in(x) or _ff_lin_in(y))
         if lin and not _matalg().ff_compares(x, y):
             raise MagmaError("No valid universe containing all elements", "'%s'" % op, True, pos)
-        if y is not None:
+        if y is not None and not (isinstance(s, MSet) and s.plain()):
             # (the evidence of every member, not just the first, which may
-            # be empty: {a} in {{}, {b^5}}; the correctness review CORR-PR45-2)
+            # be empty: {a} in {{}, {b^5}}; the correctness review CORR-PR45-2;
+            # integers, rationals and strings give none)
             intern = {}  # (one slot numbering for both)
             ny, fy, _, _ = _ff_nest_scan(_ff_walk(s), intern)
             nx, fx, cx, _ = _ff_nest_scan([x], intern)
@@ -15551,8 +15552,9 @@ def Insert(s, i, x):
     # Python insert would put x at the end), admitted by the collection
     # bound before they are made, in one extend)
     pad = i - 1 - len(s)
-    if pad > 0 and len(s) + pad + 1 > _COLLECT_MAX:
-        raise _collect_refusal()
+    if pad > 0:
+        if len(s) + pad + 1 > _COLLECT_MAX:
+            raise _collect_refusal()
     s = _target(Insert, s, True, x)
     was = _rows_level(s)
     if pad > 0:
