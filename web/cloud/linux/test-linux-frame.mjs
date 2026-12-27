@@ -23,6 +23,7 @@
 //   - a turn's events, its model and thinking level on the agent's command line, steer and Stop;
 //   - a message's pictures, checked again here: given to Claude Code as image blocks and to Codex as image inputs, each
 //     after a line with its path, in a turn, a steer and a steer sent on as a follow-up; one bad picture refuses the turn;
+//   - a picture Codex drew goes to the page as bytes, right before its step's end; items of kinds not known here are said;
 //   - a steered turn's usage is the sum of its lines' results; a thinking level Claude Code doesn't take is neither on its
 //     command line nor reported;
 //   - Clear while a resumed process is still starting: the next message goes to a fresh session;
@@ -151,6 +152,8 @@ function fakeCodex(chat) {
       if (m.params.effort) th.effort = m.params.effort;
       F.codexTurns.push({ thread: m.params.threadId, text, model: m.params.model ?? null, effort: m.params.effort ?? null });
       cur = "turn-" + (++n); F.codexPrompts.push(text); reply({ turn: { id: cur } });
+      // ("items": what globalThis.__items has, each as Codex tells it, before its answer)
+      if (text === "items") for (const [i, item] of globalThis.__items.entries()) for (const method of ["item/started", "item/completed"]) send({ jsonrpc: "2.0", method, params: { threadId: thread, turnId: cur, item: { id: "it" + i, ...(method === "item/started" ? { type: item.type, status: "in_progress" } : item) } } });
       if (text !== "wait") { send({ jsonrpc: "2.0", method: "item/completed", params: { threadId: thread, turnId: cur, item: { type: "agentMessage", id: "i" + n, text: "codex: " + text } } }); me.end("completed"); }
     } else if (m.method === "turn/steer") {
       F.codexInputs.push(m.params.input);
@@ -651,6 +654,25 @@ try {
   const inputs = JSON.parse(await evalIn(G, "JSON.stringify(__fake.codexInputs.slice(-3))"));
   const given = (n, text) => [{ type: "text", text: `Picture 1 of 1 in the person's message: /Attachments/c1/${n}.png` }, { type: "image", url: `data:image/png;base64,${PNG}` }, { type: "text", text }];
   ok(JSON.stringify(inputs) === JSON.stringify([given(1, "wait"), given(2, "this too"), given(2, "this too")]), "  ...each an image input after a line with its path, the refused steer's kept for the follow-up", inputs);
+
+  // ---- a picture Codex drew: its bytes go to the page as a message of their own, right before its step's end; what Codex
+  //      did besides, each with a step in plain words, a kind not known here too
+  await evalIn(G, `globalThis.__items = ${JSON.stringify([
+    { type: "imageGeneration", status: "completed", revisedPrompt: "a numbat at dusk", result: PNG, savedPath: "/root/.codex/generated_images/t/a.png" },
+    { type: "imageGeneration", status: "failed", revisedPrompt: "a quoll", result: "", failure: { type: "usageLimitExceeded", limitId: "x", resetsAt: Math.floor(Date.now() / 1000) + 3600 } },
+    { type: "imageGeneration", status: "completed", revisedPrompt: "a bilby", result: "not base64!", savedPath: "/root/.codex/generated_images/t/b.png" },
+    { type: "imageView", path: "/root/plot.png" }, { type: "sleep", durationMs: 3000 }, { type: "hookPrompt" },
+    { type: "teleport", status: "completed" }, { type: "teleport", status: "completed" }, { type: "<b>", status: "completed" },
+  ])}; true`);
+  await codexTurn(780, "d1", "", "", "items");
+  ok(await until(() => finished(780, "completed"), 5000), "a Codex turn that draws: completed");
+  const from780 = JSON.parse(await ev(`JSON.stringify(__h.log.filter((m) => m.drew || m.event?.turn === 780).map((m) => m.drew ? { drew: [m.drew.turn, m.drew.call, m.drew.bytes instanceof Uint8Array, btoa(String.fromCharCode(...m.drew.bytes))] } : m.event.draft))`));
+  const at780 = from780.findIndex((m) => m.drew), end780 = from780[at780 + 1], rows780 = from780.filter((m) => m.type === "tool_call_started" || m.type === "tool_call_finished");
+  const said780 = (call) => rows780.filter((m) => m.call === call).map((m) => (m.type === "tool_call_started" ? m.name : [m.status, m.summary]));
+  ok(JSON.stringify(from780[at780]) === JSON.stringify({ drew: [780, "it0", true, PNG] }) && end780?.type === "tool_call_finished" && end780.call === "it0" && end780.status === "ok" && end780.summary === "a numbat at dusk" && from780.filter((m) => m.drew).length === 1 && !JSON.stringify(rows780).includes(PNG), "  ...its bytes in a message of their own right before its step's end, and in no event", from780.slice(Math.max(0, at780 - 1), at780 + 2));
+  ok(said780("it0")[0] === "Drew a picture" && /^not drawn: its picture limit is reached until \d{4}-/.test(said780("it1")[1]?.[1]) && said780("it1")[1][0] === "error" && JSON.stringify(said780("it2")[1]) === JSON.stringify(["error", "drawn, but it isn't a picture that can be shown here"]) && rows780.some((m) => /Codex has it at \/root\/\.codex\/generated_images\/t\/b\.png/.test(m.body ?? "")), "  ...one not drawn, and one that isn't a picture: each said, with why", [said780("it1"), said780("it2")]);
+  ok(said780("it3")[0] === "Looked at" && said780("it3")[1][1] === "/root/plot.png" && said780("it4")[0] === "Waited" && said780("it4")[1][1] === "3 s" && !said780("it5").length, "  ...a picture it looked at, a pause: in words; what was said to the model alone: nothing", [said780("it3"), said780("it4"), said780("it5")]);
+  ok(said780("it6")[0] === "Codex did something this version can't show:" && said780("it6")[1][1] === "teleport" && !said780("it7").length && said780("it8")[1][1] === "unnamed", "  ...a kind not known here: said, once a turn", [said780("it6"), said780("it7"), said780("it8")]);
 
   // ---- Clear while a turn's Codex is starting, that turn then finishing there: the next message is on a new thread
   await evalIn(G, "globalThis.__holdSpawn = new Promise((r) => (globalThis.__release = r)); true");
