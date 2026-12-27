@@ -112,10 +112,62 @@ export function takeIn(base: BoardDoc, mine: BoardDoc, theirs: BoardDoc): { doc:
   return { doc, same: canon(doc) === canon(theirs) };
 }
 
+/** The two orders, woven together if the entries they share are still in order. Keep a new
+ * prefix before the first old entry and a new suffix after the last, even if a step restores
+ * entries at either end. */
+function weave(left: string[], right: string[]): string[] | null {
+  const at = new Map(left.map((k, i) => [k, i])), out: string[] = [];
+  let i = 0, j = 0;
+  for (let n = 0; n < right.length; n++) {
+    const k = at.get(right[n]);
+    if (k === undefined) continue;
+    if (k < i) return null;
+    while (j < n) out.push(right[j++]);
+    while (i <= k) out.push(left[i++]);
+    j++;
+  }
+  return out.concat(left.slice(i), right.slice(j));
+}
+
+/** Number each sibling list on one scale before merging an undo. Otherwise restoring a
+ * deletion can put two notes at the same position and their ids decide which comes first. */
+function alignOrder(from: Recs, step: Recs, to: Recs) {
+  const sides = [from, step, to], lists = new Map<string, string[][]>();
+  sides.forEach((records, i) => {
+    for (const [key, r] of records) {
+      if (r.type === "doc") continue;
+      const group = r.type === "page" ? "pages" : JSON.stringify([r.type, r.page, r.type === "item" ? r.parent : ""]);
+      let list = lists.get(group);
+      if (!list) lists.set(group, list = [[], [], []]);
+      list[i].push(key);
+    }
+  });
+  for (const list of lists.values()) {
+    const [before, undo, current] = list;
+    if ([undo, current].some((side) => side.length === before.length && side.every((k, i) => k === before[i]))) continue;
+
+    // Give the surviving entries their old slots in order, even when the entries
+    // have traded places. E.g. from BC to DCB uses slots D,B,C: the merge sees
+    // B and C move, but an insertion of D alone would leave both in place.
+    const old = new Set(before);
+    const slots = (side: string[]) => {
+      const present = new Set(side), kept = before.filter((k) => present.has(k));
+      let i = 0;
+      return side.map((k) => old.has(k) ? kept[i++] : k);
+    };
+    const orders = [before, slots(undo), slots(current)];
+    const both = weave(before, orders[1]), all = both && weave(both, orders[2]);
+    if (!all) continue;
+    const pos = new Map(all.map((k, i) => [k, i]));
+    list.forEach((keys, i) => keys.forEach((k, j) => { sides[i].get(k)!.pos = pos.get(orders[i][j]); }));
+  }
+}
+
 /** An undo step (a whole board, from before the board went `from` → `to` elsewhere) with that change in it: what the person
  * did since the step is all that going back to it takes away. Null: it can't be. */
 export function carry(step: BoardDoc, from: BoardDoc, to: BoardDoc): BoardDoc | null {
   const [P, U, M] = onPages(from, step, to).map(records);
+  alignOrder(P, U, M);
   alignParallelEdges(P, U, M, canon);
   for (const k of [...U.keys()]) if (P.has(k) && !M.has(k)) U.delete(k);
   keepEnds(P, M, U);
