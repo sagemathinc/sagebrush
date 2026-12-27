@@ -98,19 +98,23 @@ def one(f):
 
 bad, took = 0, []
 with cf.ThreadPoolExecutor(workers) as ex:
-    for done in cf.as_completed([ex.submit(one, f) for f in files]):    # (each as it ends, not behind a slow one)
-        f, ref, got = done.result()
-        ok = got[0] == 0 and ref == got[1]
-        took.append((got[3], f))
-        # (flushed: a run that CI cuts off shows how far it got)
-        print("%-24s %s  (%d lines)  %.1f s" % (f, "ok" if ok else "DIFF", ref.count("\n"), got[3]), flush=True)
-        if not ok:
-            bad += 1
-            if got[0] != 0 or not got[1]:
-                report_death(*got)
-            if verbose or len(files) == 1:
-                for line in list(difflib.unified_diff(ref.splitlines(), got[1].splitlines(), "sage", "sagebrush", lineterm="", n=0))[:80]:
-                    print("  " + line[:300])
+    try:
+        for done in cf.as_completed([ex.submit(one, f) for f in files]):    # (each as it ends, not behind a slow one)
+            f, ref, got = done.result()
+            ok = got[0] == 0 and ref == got[1]
+            took.append((got[3], f))
+            # (flushed: a run that CI cuts off shows how far it got)
+            print("%-24s %s  (%d lines)  %.1f s" % (f, "ok" if ok else "DIFF", ref.count("\n"), got[3]), flush=True)
+            if not ok:
+                bad += 1
+                if got[0] != 0 or not got[1]:
+                    report_death(*got)
+                if verbose or len(files) == 1:
+                    for line in list(difflib.unified_diff(ref.splitlines(), got[1].splitlines(), "sage", "sagebrush", lineterm="", n=0))[:80]:
+                        print("  " + line[:300])
+    except BaseException:    # (Ctrl+C, a missing .out: the files still waiting don't start)
+        ex.shutdown(wait=False, cancel_futures=True)
+        raise
 if len(took) > 1:
     slowest = sorted(took, reverse=True)[:20]
     print("  the %d slowest, %.0f of %.0f s in all:" % (len(slowest), sum(s for s, _ in slowest), sum(s for s, _ in took)))

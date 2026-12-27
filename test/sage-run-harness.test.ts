@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, mkdirSync, writeFileSync, copyFileSync, rmSync, openSync, readFileSync } from "node:fs";
+import { mkdtempSync, mkdirSync, writeFileSync, copyFileSync, rmSync, openSync, closeSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -10,8 +10,8 @@ import { join } from "node:path";
 // beside a stand-in for dist/src/cli.js that runs each .sage file as JavaScript.
 const RUN = join(__dirname, "..", "..", "sage-tests", "run.py");
 
-function harness(programs: Record<string, [string, string]>, env: Record<string, string> = {}, args = ["test_"], log?: string) {
-  const dir = mkdtempSync(join(tmpdir(), "sage-run-"));
+function harness(programs: Record<string, [string, string | null]>, env: Record<string, string> = {}, args = ["test_"], log?: string) {
+  const dir = mkdtempSync(join(tmpdir(), "sage-run-")), out = log === undefined ? "pipe" : openSync(log, "w");
   try {
     mkdirSync(join(dir, "sage-tests"));
     mkdirSync(join(dir, "dist", "src"), { recursive: true });
@@ -19,12 +19,12 @@ function harness(programs: Record<string, [string, string]>, env: Record<string,
     writeFileSync(join(dir, "dist", "src", "cli.js"), "eval(require('fs').readFileSync(process.argv[3], 'utf8'));\n");
     for (const [name, [code, expected]] of Object.entries(programs)) {
       writeFileSync(join(dir, "sage-tests", `${name}.sage`), code);
-      writeFileSync(join(dir, "sage-tests", `${name}.out`), expected);
+      if (expected !== null) writeFileSync(join(dir, "sage-tests", `${name}.out`), expected);
     }
     // no -v: what ended a run is printed without it
-    const out = log === undefined ? "pipe" : openSync(log, "w");
     return spawnSync("python3", [join(dir, "sage-tests", "run.py"), ...args], { encoding: "utf8", env: { ...process.env, ...env }, stdio: ["ignore", out, "pipe"] });
   } finally {
+    if (out !== "pipe") closeSync(out);
     rmSync(dir, { recursive: true, force: true });
   }
 }
@@ -100,6 +100,32 @@ test("sage-tests/run.py: a file's line comes when it ends, not behind a slow one
     const wait = `const fs = require("fs"), end = Date.now() + 20000; (function look() { if (fs.readFileSync(${JSON.stringify(log)}, "utf8").includes("test_b.sage")) console.log(1); else if (Date.now() < end) setTimeout(look, 50); else console.log("test_b's line never came"); })()`;
     const r = harness({ test_a: [wait, "1\n"], test_b: ["console.log(1)", "1\n"] }, { SAGEBRUSH_CPUS: "2" }, ["test_"], log);
     assert.equal(r.status, 0, readFileSync(log, "utf8"));
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("sage-tests/run.py: Ctrl+C or a missing .out ends the run without starting the files still waiting", { skip: process.platform === "win32" }, () => {
+  const dir = mkdtempSync(join(tmpdir(), "sage-run-stop-")), log = join(dir, "started");
+  const run = (first: string, expected: string | null) => {
+    writeFileSync(log, "");
+    const starts = (name: string) => `require("fs").appendFileSync(${JSON.stringify(log)}, "${name} "); `;
+    const programs: Record<string, [string, string | null]> = { test_1: [starts("test_1") + first, expected] };
+    for (let i = 2; i < 9; i++) programs[`test_${i}`] = [starts(`test_${i}`) + "setTimeout(() => console.log(1), 1000)", "1\n"];
+    const r = harness(programs, { SAGEBRUSH_CPUS: "1" });
+    return { r, started: readFileSync(log, "utf8") };
+  };
+  try {
+    // (the one worker may take a file or two before the runner has stopped the rest; the last one is seconds away)
+    const stopped = run("process.kill(process.ppid, 'SIGINT'); setTimeout(() => console.log(1), 2000)", "1\n");
+    assert.match(stopped.started, /^test_1 /);
+    assert.doesNotMatch(stopped.started, /test_8/);
+    assert.match(stopped.r.stderr, /KeyboardInterrupt/);
+    assert.notEqual(stopped.r.status, 0);
+    const missing = run("", null);
+    assert.doesNotMatch(missing.started, /test_8/);
+    assert.match(missing.r.stderr, /FileNotFoundError/);
+    assert.notEqual(missing.r.status, 0);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
