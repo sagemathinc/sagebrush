@@ -1,4 +1,4 @@
-// ci: web-hosts.1 order=51 runner=bun chrome
+// ci: web-artifacts-hosts.1 order=7 runner=bun chrome
 // Signed out while the Agents page is open (page/signed-out.ts), in headless Chrome on the built page, with a real host
 // (host/src/main.ts, stand-ins for its agents) and this test's answer for who is signed in: the page says so by itself,
 // the host's chats are nowhere in it, in any tab nor in one opened then, its connections are closed, and nothing is
@@ -20,13 +20,14 @@ import { browser } from "./a14-cases.mjs";
 
 const { ok, done } = check("agents-signed-out"), sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let dist, who = "acct-1", unanswered = 0, questions = 0;
-// (what the site answers next to a tab, once each, before `who`; one with `held` waits for it)
+// (what the site answers next to a tab, once each, before `who`; one with `held` waits for it. `not`: never to that page of
+//  the tab (`page`), which is still there till the next one loads, and may ask by itself meanwhile)
 const next = [], by = {}; // (by: how often each tab has asked)
 const says = (who) => who === null ? Response.json({ error: "sign in first" }, { status: 401 }) : who === "404" ? new Response("not found", { status: 404 }) : who === "?" ? (unanswered++, new Response("later", { status: 503 })) : Response.json({ account_id: who, name: who === "acct-2" ? "Ben" : "Ada", email: "ada@example.com", usage: 0, limits: null });
 const port = await startServe(() => (dist = spawn("python3", [join(import.meta.dirname, "..", "serve.py"), "0"], { stdio: ["ignore", "pipe", "pipe"] }))).port;
 const site = Bun.serve({ port: 0, hostname: "127.0.0.1", idleTimeout: 60, fetch: async (r) => {
   const u = new URL(r.url);
-  if (u.pathname === "/api/share/me") { questions++; const of = r.headers.get("x-tab"); of && (by[of] = (by[of] ?? 0) + 1); const at = next.findIndex((x) => x.tab === r.headers.get("x-tab")), n = at < 0 ? undefined : next.splice(at, 1)[0]; if (n?.held) { n.asked?.(); await n.held; } return says(n ? n.who : who); }
+  if (u.pathname === "/api/share/me") { questions++; const of = r.headers.get("x-tab"); of && (by[of] = (by[of] ?? 0) + 1); const at = next.findIndex((x) => x.tab === of && x.not !== r.headers.get("x-page")), n = at < 0 ? undefined : next.splice(at, 1)[0]; if (n?.held) { n.asked?.(); await n.held; } return says(n ? n.who : who); }
   const a = await fetch(`http://127.0.0.1:${port}${u.pathname}${u.search}`), headers = new Headers(a.headers);
   for (const h of ["content-encoding", "content-length", "transfer-encoding"]) headers.delete(h);
   return new Response(a.body, { status: a.status, headers });
@@ -49,8 +50,9 @@ const asks = []; // (each question the page asked: answered yes)
 const tab = async (name = "") => {
   const P = await B.tab();
   // (its questions say which tab asks)
-  await P.send("Page.addScriptToEvaluateOnNewDocument", { source: `{ const f = window.fetch; window.fetch = (u, o) => f(u, String(u).startsWith("/api/share/me") ? { ...o, headers: { ...o?.headers, "x-tab": ${JSON.stringify(name)} } } : o); }` });
+  await P.send("Page.addScriptToEvaluateOnNewDocument", { source: `{ const f = window.fetch; window.fetch = (u, o) => f(u, String(u).startsWith("/api/share/me") ? { ...o, headers: { ...o?.headers, "x-tab": ${JSON.stringify(name)}, "x-page": String(performance.timeOrigin) } } : o); }` });
   B.handlers.add((m) => { if (m.sessionId === P.sessionId && m.method === "Page.javascriptDialogOpening") { asks.push(m.params.message); void P.send("Page.handleJavaScriptDialog", { accept: true }); } });
+  P.page = () => P.ev("String(performance.timeOrigin)");
   P.go = (q = "") => P.load(() => P.open(`${origin}/agents/?ui=next&speed=20${q}`));
   // (looked at again: the page asks the site, not more than once in five seconds)
   P.look = async () => { await sleep(5100); await P.send("Page.bringToFront"); await P.ev(`(window.dispatchEvent(new Event("focus")), true)`); };
@@ -264,7 +266,7 @@ try {
     let go, asked1; const held = new Promise((r) => { go = r; }), asked = new Promise((r) => { asked1 = r; });
     await P.type("still mine"); await sleep(5100);
     const { identifier } = await R.send("Page.addScriptToEvaluateOnNewDocument", { source: `{ const get = Storage.prototype.getItem, was = get.call(localStorage, "sagebrush-signed-in-asked"); window.__lag = true; Storage.prototype.getItem = function (k) { return k === "sagebrush-signed-in-asked" && window.__lag ? was : get.call(this, k); }; }` });
-    next.push({ tab: "R", who: "acct-2", held, asked: asked1 }, { tab: "R", who: then });
+    const not = await R.page(); next.push({ tab: "R", not, who: "acct-2", held, asked: asked1 }, { tab: "R", not, who: then });
     const loads = R.go("&home"); await Promise.race([asked, sleep(5000)]);
     const was = await P.ev(`localStorage.getItem("sagebrush-signed-in-asked")`);
     await sleep(300); await P.send("Page.bringToFront"); await P.ev(`(window.dispatchEvent(new Event("focus")), true)`);
@@ -281,7 +283,7 @@ try {
   // (a page's own first question, answered that late)
   {
     let go, asked1; const held = new Promise((r) => { go = r; }), asked = new Promise((r) => { asked1 = r; });
-    await sleep(5100); next.push({ tab: "R", who: "acct-2", held, asked: asked1 });
+    await sleep(5100); next.push({ tab: "R", not: await R.page(), who: "acct-2", held, asked: asked1 });
     const loads = R.go("&home");
     await Promise.race([asked, sleep(5000)]);
     const was = await P.ev(`localStorage.getItem("sagebrush-signed-in-asked")`);
@@ -297,7 +299,7 @@ try {
   for (const [late, then] of [["acct-2", "?"], [null, "?"], [null, "acct-1"], ["acct-2", "acct-1"]]) {
     let go, asked1; const held = new Promise((r) => { go = r; }), asked = new Promise((r) => { asked1 = r; });
     const NOW = `localStorage.getItem("sagebrush-signed-in") + JSON.parse(localStorage.getItem("sagebrush-signed-in-turns")).length`, before = await P.ev(NOW);
-    await sleep(5100); next.push({ tab: "R", who: late, held, asked: asked1 }, { tab: "R", who: then });
+    await sleep(5100); const not = await R.page(); next.push({ tab: "R", not, who: late, held, asked: asked1 }, { tab: "R", not, who: then });
     const loads = R.go("&home");
     await Promise.race([asked, sleep(5000)]);
     // (not for a moment)
@@ -394,10 +396,11 @@ try {
     const FACTS = `["sagebrush-signed-in", "sagebrush-signed-in-turns", "sb-hosts-owner"].map((k) => localStorage.getItem(k)).join(" ")`, OWNER = (id) => `localStorage.getItem("sb-hosts-owner") === "${id}"`;
     who = since === "signed in" ? "acct-1" : "acct-2"; await P.go("&home"); await seen(P, OWNER(who)); await sleep(500);
     let go, asked1; const held = new Promise((r) => { go = r; }), asked = new Promise((r) => { asked1 = r; });
-    next.push({ tab: "R", who: "acct-1", held, asked: asked1 }, { tab: "R", who: then });
+    const not = await R.page(); next.push({ tab: "R", not, who: "acct-1", held, asked: asked1 }, { tab: "R", not, who: then });
     const loads = R.go("&home"); await Promise.race([asked, sleep(5000)]);
     await R.ev(`(window.__wrong = 0, setInterval(() => { if (/Ada/.test(document.querySelector("#acctslot")?.innerText ?? "")) window.__wrong++; }, 20), true)`);
-    await sleep(300); who = "acct-2"; await P.go("&home"); const second = await seen(P, OWNER("acct-2")); await sleep(500);
+    const LAST = `localStorage.getItem("sagebrush-signed-in-asked")`, was = await P.ev(LAST);
+    await sleep(300); who = "acct-2"; await P.go("&home"); const second = await seen(P, `${OWNER("acct-2")} && ${LAST} !== ${JSON.stringify(was)}`); await sleep(500);
     const facts = await P.ev(FACTS);
     go(); await loads; for (let i = 0; i < 50 && next.length; i++) await sleep(100);
     await sleep(1500);
@@ -719,6 +722,16 @@ try {
   const q0 = questions; await memory(P);
   const opens = await seen(P, `!!${MEM} && /No notes yet/.test(${MEM}.innerText)`, 5000); await sleep(4000);
   ok(opens && questions === q0 && await P.ev("window.__same === true"), "Remove these chats, signed out: Memory opens in that page, and the site isn't asked again and again", { asked: questions - q0, text: await P.ev(`${MEM}?.innerText.slice(-200)`) });
+  // (the test's own way to an address: with a load of the page's own just asked for, which Chrome told of before)
+  let late = "";
+  for (const ms of [0, 5, 20, 50]) {
+    const n = N.loads; N.leaves = null;
+    await N.ev(`(setTimeout(() => location.reload(), 0), true)`);
+    for (const t0 = Date.now(); N.leaves === null && N.loads === n && Date.now() - t0 < 5000; ) await sleep(1);
+    await sleep(ms); await N.go(`&home&late=${ms}`);
+    if (!(await N.ev(`location.search.endsWith("late=${ms}")`))) late += ` ${ms}`;
+  }
+  ok(!late, "(a page that loads itself again as the test sends it elsewhere: it gets there)", late);
   ok(!N.errors.length, "(no page exceptions there)", N.errors.slice(0, 3));
   ok(!P.errors.length && !Q.errors.length && !R.errors.length, "no page exceptions", [...P.errors, ...Q.errors, ...R.errors].slice(0, 3));
 } catch (e) { ok(false, `the test ran to its end: ${String(e?.stack ?? e).slice(0, 600)}`); }

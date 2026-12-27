@@ -5,6 +5,7 @@
 // download that fails, and Try again; the host started again in the middle; and a host from before it waited.
 //   SAGEBRUSH_AGENTS=1 bun web/build.ts && CHROME=google-chrome bun web/agents/test-agents-host-install.mjs
 //   SHOTS=<folder>: pictures of it, wide and on a phone, with a package as big as Claude Code's
+import "../own-home.mjs";
 import { spawn } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";

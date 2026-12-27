@@ -5,6 +5,7 @@
 // up and down, and what's on the screen stays where it is; messages, a running turn and a question arrive meanwhile;
 // Jump to latest and a message sent lead back to the live chat; find in this chat steps through the whole of it.
 //   SAGEBRUSH_AGENTS=1 bun web/build.ts && CHROME=google-chrome bun web/agents/test-agents-host-past.mjs
+import "../own-home.mjs";
 import { spawn } from "node:child_process";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";

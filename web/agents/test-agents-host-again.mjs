@@ -5,6 +5,7 @@
 // when the network is back, the page is looked at again or the computer wakes. And one that stops answering is let go in
 // time, and what got no answer read again once it answers. On a held clock (host-line.mjs).
 //   SAGEBRUSH_AGENTS=1 bun web/build.ts && CHROME=google-chrome bun web/agents/test-agents-host-again.mjs
+import "../own-home.mjs";
 import { check } from "../../host/test/kit.mjs";
 import { OFF, ON, withHostLine } from "./host-line.mjs";
 

@@ -4,6 +4,7 @@
 // and goes on after the host stopped in the middle, whichever way it stopped.
 //   bun host/test/test-install.mjs
 // ci: checks.1 order=66 runner=bun
+import "../../web/own-home.mjs";
 import { cpSync, existsSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { agentPrograms } from "../src/agents/programs.ts";
