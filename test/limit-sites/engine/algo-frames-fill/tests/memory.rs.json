@@ -1,0 +1,27 @@
+{
+ "engine/algo-frames-fill/tests/memory.rs :: run :: .arg(if limit == 0 { \"unlimited\".into() } else { limit.to_string() }) #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxgap, max_iter, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-frames-fill/tests/memory.rs :: run :: .args([\"-c\", \"[ $1 = unlimited ] || ulimit -v $1 && exec \\\"$2\\\" --exact child --nocapture --test-threads=1\", \"sh\"]) #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxgap, max_iter, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-frames-fill/tests/memory.rs :: run :: .env(\"MALLOC_ARENA_MAX\", \"1\") #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxgap, max_iter, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-frames-fill/tests/memory.rs :: run :: assert!(out.status.success(), \"first {first}, limit {limit} kB: {:?} {}\", out.status, String::from_utf8_lossy(&out.stderr)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxgap, max_iter, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-frames-fill/tests/memory.rs :: run :: fn run(first: usize, count: usize, limit: usize) -> (String, usize, usize) { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxgap, max_iter, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}

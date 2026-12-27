@@ -55,6 +55,8 @@ function askSite(again = false): Promise<Site | null | undefined> {
     return Array.isArray(s?.hosts) ? s : undefined;
   }).catch(() => undefined).then((s) => { if (s === undefined) site = null; else has = s; tell(); return s; }));
 }
+// (another account's hosts may be here next: what the site has of them is asked anew)
+if (typeof window !== "undefined") window.addEventListener(HOSTS_FORGOTTEN, () => { site = has = null; folders.clear(); states.clear(); keptFor.clear(); });
 const SILENT = "The site didn't answer. Try again.";
 async function post(what: string, host: string, more: { grant?: string } = {}): Promise<any> {
   onlyOwner();

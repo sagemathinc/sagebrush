@@ -5,8 +5,9 @@ The nodes are CPython 3.14.10's classes (_ast's names, bases, _fields, _attribut
 repr), built from the tree of Sagebrush's parser (pyparse: CPython 3.14's grammar, so the tree, its positions and its
 SyntaxErrors are CPython's). parse is CPython's compile(source, filename, mode, PyCF_ONLY_AST) over a str or bytes source
 (PEP 263 coding declarations read) or an AST; literal_eval, dump, walk, the visitors, unparse and the location helpers
-are CPython's code. Not here yet, refused by name, never something that looks like an answer: type_comments=True,
-optimize > 0, compile()'s other PyCF_* flags and main.
+are CPython's code. optimize and PyCF_OPTIMIZED_AST change the tree as CPython 3.14's preprocessing does (_preprocess).
+Not here yet, refused by name, never something that looks like an answer: type_comments=True, PyCF_ALLOW_TOP_LEVEL_AWAIT
+and main.
 """
 from _operator import index as _index
 from _pyjs_ast import source as _source, tree as _tree
@@ -384,6 +385,12 @@ def parse(source, filename='<unknown>', mode='exec', *,
         if major != 3:
             raise ValueError(f"Unsupported major version: {major}")
         feature_version = minor
+    return _compile_tree(source, filename, mode, type_comments, feature_version, optimize, optimized)
+
+
+def _compile_tree(source, filename, mode, type_comments, feature_version, optimize, optimized, future=0, dont_imply_dedent=False):
+    """compile(source, filename, mode, PyCF_ONLY_AST | ...): optimized, PyCF_OPTIMIZED_AST's own bit; future, the
+    __future__ features' CO_ flags."""
     # (os.fspath only for a bytes or path-like filename: a str, or one of a subclass, is its own, and importing os's
     # lazy half here would make it part of every start that calls literal_eval; the bytes themselves, whatever a
     # subclass's methods say)
@@ -415,15 +422,13 @@ def parse(source, filename='<unknown>', mode='exec', *,
             source = bytes(view)
         except (TypeError, ValueError):  # (a released view's too)
             raise TypeError("compile() arg 1 must be a string, bytes or AST object") from None
-    if optimized:
-        raise NotImplementedError("ast.parse's optimize > 0 (PyCF_OPTIMIZED_AST) is not supported yet")
     if isinstance(source, AST):
         want = _MODE_NODES[mode]
         if not isinstance(source, _CLASSES[want]):
             raise TypeError(f"expected {want} node, got {type(source).__name__}")
         # (as CPython's compile: the tree converted (its types, required fields and positions), validated, and given
         # back as new nodes, so the result never shares a node with the tree given)
-        return _rebuild(source)
+        return _preprocess(_rebuild(source), optimize, optimized, future)
     if type_comments:
         raise NotImplementedError("ast.parse's type_comments=True is not supported yet")
     if isinstance(source, bytes):
@@ -447,13 +452,141 @@ def parse(source, filename='<unknown>', mode='exec', *,
     if mode == "exec" and not source.endswith("\n"):
         source += "\n"
     # (the parser applies sys.get_int_max_str_digits() to a decimal int literal as it reads it, as CPython's does)
+    barry = future & _CO_FUTURE_BARRY_AS_BDFL != 0
     if type(filename) is str:
-        return _build(_tree(source, filename, mode, feature_version))
+        tree = _build(_tree(source, filename, mode, feature_version, barry, dont_imply_dedent))
+        return _preprocess(tree, optimize, optimized, future) if optimized or optimize >= 2 else tree
     try:
-        return _build(_tree(source, str.__str__(filename), mode, feature_version))
+        tree = _build(_tree(source, str.__str__(filename), mode, feature_version, barry, dont_imply_dedent))
+        return _preprocess(tree, optimize, optimized, future) if optimized or optimize >= 2 else tree
     except SyntaxError as e:
         _name_file(e, filename)
         raise
+
+
+_CO_FUTURE_BARRY_AS_BDFL = 0x400000
+_CO_FUTURE_ANNOTATIONS = 0x1000000
+_ANNOTATION = {"arg": "annotation", "FunctionDef": "returns", "AsyncFunctionDef": "returns", "AnnAssign": "annotation"}
+
+
+def _preprocess(tree, optimize, optimized, future):
+    """CPython 3.14's preprocessing of a tree: at optimize 2 the docstrings go; with PyCF_OPTIMIZED_AST __debug__ is a
+    constant, a % format of a literal and a tuple is an f-string's node, and a match pattern's signed or complex number is
+    one constant. (Iteratively, as _build.)"""
+    if type(tree) is FunctionType:
+        return tree
+    if not future & _CO_FUTURE_ANNOTATIONS and type(tree) in (Module, Interactive):
+        for s in tree.body:
+            if type(s) is ImportFrom and s.module == "__future__" and not s.level and any(a.name == "annotations" for a in s.names):
+                future |= _CO_FUTURE_ANNOTATIONS
+    # (every node before its children; an annotation that is a string's text stays as it is written)
+    order = [tree]
+    for node in order:
+        kept = _ANNOTATION.get(type(node).__name__) if future & _CO_FUTURE_ANNOTATIONS else None
+        for name in node._fields:
+            v = getattr(node, name) if name != kept else None
+            if isinstance(v, AST):
+                order.append(v)
+            elif isinstance(v, list):
+                order.extend(x for x in v if isinstance(x, AST))
+    for node in reversed(order):
+        if optimized:
+            kept = _ANNOTATION.get(type(node).__name__) if future & _CO_FUTURE_ANNOTATIONS else None
+            for name in node._fields:
+                v = getattr(node, name) if name != kept else None
+                if isinstance(v, expr):
+                    setattr(node, name, _optimized(v, optimize))
+                elif isinstance(v, list):
+                    v[:] = [_optimized(x, optimize) if isinstance(x, expr) else x for x in v]
+            if type(node) is MatchValue:
+                node.value = _folded_pattern(node.value)
+            elif type(node) is MatchMapping:
+                node.keys[:] = [_folded_pattern(k) for k in node.keys]
+        if optimize >= 2 and type(node) in (Module, FunctionDef, AsyncFunctionDef, ClassDef) and _is_docstring(node.body):
+            doc = node.body.pop(0)
+            if not node.body:
+                # (as long as the word pass, CPython's)
+                node.body.append(Pass(lineno=doc.lineno, col_offset=doc.col_offset, end_lineno=doc.lineno, end_col_offset=doc.col_offset + 4))
+            elif _is_docstring(node.body):
+                # (the string that is first now is no docstring)
+                text = node.body[0].value
+                node.body[0].value = copy_location(JoinedStr([text]), node.body[0])
+    return tree
+
+
+def _is_docstring(body):
+    return bool(body) and type(body[0]) is Expr and type(body[0].value) is Constant and type(body[0].value.value) is str
+
+
+def _optimized(e, optimize):
+    if type(e) is Name:
+        if e.id == "__debug__" and type(e.ctx) is Load:
+            return copy_location(Constant(optimize <= 0), e)
+    elif type(e) is BinOp and type(e.op) is Mod and type(e.left) is Constant and type(e.left.value) is str \
+            and type(e.right) is Tuple and not any(type(x) is Starred for x in e.right.elts):
+        values = _format_values(e.left.value, e.right.elts)
+        if values is not None:
+            return copy_location(JoinedStr(values), e)
+    return e
+
+
+def _format_values(fmt, args):
+    """The f-string's values of fmt % args, or None: only %s, %r and %a, their width and precision of two digits at most,
+    as many as the arguments."""
+    values, n, i, end = [], 0, 0, len(fmt)
+
+    def nowhere(text):
+        return Constant(text, lineno=-1, col_offset=-1, end_lineno=-1, end_col_offset=-1)
+
+    def digits(i):
+        j = i
+        while j < end and fmt[j] in "0123456789":
+            j += 1
+        return fmt[i:j], j
+    while True:
+        text = ""
+        while i < end:
+            j = fmt.find("%", i)
+            if j < 0:
+                j = end
+            text += fmt[i:j]
+            i = j
+            if fmt[i:i + 2] != "%%":
+                break
+            text += "%"
+            i += 2
+        if text:
+            values.append(nowhere(text))
+        if i >= end:
+            return values if n == len(args) else None
+        if n >= len(args):
+            return None
+        i += 1
+        left = False
+        while i < end and fmt[i] in "-+ #0":
+            left = left or fmt[i] == "-"
+            i += 1
+        width, i = digits(i)
+        precision = None
+        if fmt[i:i + 1] == ".":
+            precision, i = digits(i + 1)
+        if len(width) > 2 or (precision is not None and len(precision) > 2) or i >= end or fmt[i] not in "sra":
+            return None
+        spec = ("" if left or not width else ">") + width + ("" if precision is None else f".{int(precision or 0)}")
+        arg = args[n]
+        values.append(copy_location(FormattedValue(arg, ord(fmt[i]), nowhere(spec) if spec else None), arg))
+        n += 1
+        i += 1
+
+
+def _folded_pattern(e):
+    if type(e) is UnaryOp and type(e.op) is USub and type(e.operand) is Constant:
+        return copy_location(Constant(-e.operand.value), e)
+    if type(e) is BinOp and type(e.op) in (Add, Sub):
+        left, right = _folded_pattern(e.left), e.right
+        if type(left) is Constant and type(right) is Constant:
+            return copy_location(Constant(left.value + right.value if type(e.op) is Add else left.value - right.value), e)
+    return e
 
 
 def _name_file(e, filename):
@@ -1555,10 +1688,12 @@ __all__ += ["parse", "unparse", "dump", "walk", "iter_fields", "iter_child_nodes
 
 # (compile()'s flag for a tree in place of code)
 PyCF_ONLY_AST = 0x400
+# (and for that tree as the compiler's first pass leaves it)
+PyCF_OPTIMIZED_AST = 0x8000 | PyCF_ONLY_AST
 
-# (CPython's names this module does not have yet: refused when asked for. compile() does not do what the other PyCF_*
+# (CPython's names this module does not have yet: refused when asked for. compile() refuses what the other two
 # flags ask, and main's default asks for type comments)
-_NOT_YET = {"PyCF_TYPE_COMMENTS", "PyCF_ALLOW_TOP_LEVEL_AWAIT", "PyCF_OPTIMIZED_AST", "main"}
+_NOT_YET = {"PyCF_TYPE_COMMENTS", "PyCF_ALLOW_TOP_LEVEL_AWAIT", "main"}
 
 
 def __getattr__(name):
