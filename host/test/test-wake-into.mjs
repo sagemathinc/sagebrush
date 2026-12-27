@@ -27,7 +27,7 @@ await part("what goes into a turn, and when", async () => {
   let t = Date.parse("2026-12-27T00:00:00Z"), runs = true, takes = true, shift = 0;
   const log = join(work, "a.log"), got = [], fate = new Map();
   writeFileSync(log, "");
-  const budget = new WakeBudget({ file: join(home, "b.json"), active: () => ["c1"], now: () => t });
+  const budget = new WakeBudget({ file: join(home, "b.json"), active: () => ["c1"], now: () => t + shift });
   const w = openWatches({ dir: join(home, "w1"), checker: new Checker({ resolvePath: () => null, inside: () => true }), hostPath: (p) => p, now: () => t + shift, elapsed: () => t, budget, every,
     deliver: (chat, id, text) => { if (runs) return "busy"; got.push({ how: "turn", id, text }); fate.set(id, true); return true; },
     waits: () => (runs ? "turn" : null), takes: () => runs && takes, into: (chat, id, text) => { got.push({ how: "into", id, text }); fate.set(id, null); return true; }, had: (chat, id) => fate.get(id) ?? (fate.has(id) ? null : false) });
@@ -43,7 +43,7 @@ await part("what goes into a turn, and when", async () => {
   ok(got.length === 1 && w.held()[0]?.n === 2, "two more within a minute: they wait", { got, held: w.held() });
   ok(w.held()[0].reason === "busy" && w.held()[0].minute === true, "…said to wait for that minute alone", w.held());
   takes = false; ok(w.held()[0].reason === "busy" && !w.held()[0].minute, "…not while the person's permission is waited for", w.held()); takes = true;
-  shift = -3_600_000; t += 21_000; w.tick(); shift = 0;
+  shift = -3_600_000; t += 21_000; w.tick();
   ok(got.length === 2 && got[1].how === "into" && /"two"/.test(got[1].text) && /"three"/.test(got[1].text) && !w.held().length, "…and go together once the minute is over even if the clock went back", got.slice(1));
   t += 61_000; await line("four");
   ok(got.length === 2 && w.held()[0]?.n === 1, "one that isn't known to be read yet: the next waits for that", got.slice(2));
