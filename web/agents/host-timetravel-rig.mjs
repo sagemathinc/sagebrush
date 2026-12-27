@@ -10,7 +10,8 @@ export const proj = dirname(file), home = dirname(proj), put = (n, t) => writeFi
 export const HOST = { old: false, silent: false };
 const call = VerbTable.prototype.call;
 VerbTable.prototype.call = function (name, ...a) { return HOST.silent && name === "history.add" ? new Promise(() => {}) : call.call(this, HOST.old && /^history\./.test(name) ? "history.none" : name, ...a); };
-
+/** In the page: what a history's name is without the account that is in ("" where it is another's: notebook/stores.js). */
+export const NAMES = `(async () => { const who = localStorage.getItem("sb-hosts-owner"), h = who ? [...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode("sagebrush-account\\n" + who)))].map((x) => x.toString(16).padStart(2, "0")).join("") : "", of = "of:" + h + ":"; return (name) => (name.startsWith(of) ? name.slice(of.length) : ""); })()`;
 export const on = (P) => {
   const { ev, seen, until, press, row, send } = P;
   const pane = `document.querySelector("#artifacts .pane-host:not([hidden])")`, q = (s) => `${pane}?.querySelector(${JSON.stringify(s)})`, T = (s) => `${pane}?.querySelector(".tt-panel:not([hidden])")?.querySelector(${JSON.stringify(s)})`;
@@ -49,10 +50,10 @@ export const on = (P) => {
       return null;
     },
     infoIs: (re, ms = 15000) => seen(`${re}.test(${T(".tt-info")}?.textContent ?? "")`, ms),
-    /** how many versions are kept in this browser of a host's files, by path */
-    kept: (dbs = ["sagebrush-history", "sagebrush-board-history"]) => ev(`Promise.all(${JSON.stringify(dbs)}.map((name) => new Promise((ok) => { const r = indexedDB.open(name); r.onupgradeneeded = () => r.transaction.abort(); r.onerror = () => ok([]); r.onsuccess = () => { const a = r.result.transaction("history").objectStore("history").getAllKeys(); a.onsuccess = () => { r.result.close(); ok(a.result); }; }; }))).then((l) => { const o = {}; for (const [nb] of l.flat()) { const m = /^place:machine:[^:]+:(.*)$/.exec(nb); if (m) o[m[1]] = (o[m[1]] ?? 0) + 1; } return o; })`),
+    /** how many versions are kept in this browser of a host's files, for the account that is in, by path */
+    kept: (dbs = ["sagebrush-history", "sagebrush-board-history"]) => ev(`${NAMES}.then((mine) => Promise.all(${JSON.stringify(dbs)}.map((name) => new Promise((ok) => { const r = indexedDB.open(name); r.onupgradeneeded = () => r.transaction.abort(); r.onerror = () => ok([]); r.onsuccess = () => { const a = r.result.transaction("history").objectStore("history").getAllKeys(); a.onsuccess = () => { r.result.close(); ok(a.result); }; }; }))).then((l) => { const o = {}; for (const [nb] of l.flat()) { const m = /^place:machine:[^:]+:(.*)$/.exec(mine(nb)); if (m) o[m[1]] = (o[m[1]] ?? 0) + 1; } return o; }))`),
     /** what this browser noted the host to have, by path */
-    sent: () => ev(`new Promise((ok) => { const r = indexedDB.open("sagebrush-timetravel"); r.onupgradeneeded = () => r.transaction.abort(); r.onerror = () => ok({}); r.onsuccess = () => { const o = {}, c = r.result.transaction("notes").objectStore("notes").openCursor(); c.onsuccess = () => { const x = c.result; if (!x) { r.result.close(); return ok(o); } const m = x.key[0] === "sent" && /^place:machine:[^:]+:(.*)$/.exec(x.key[2]); if (m) o[m[1]] = x.value.n; x.continue(); }; }; })`),
+    sent: () => ev(`${NAMES}.then((mine) => new Promise((ok) => { const r = indexedDB.open("sagebrush-timetravel"); r.onupgradeneeded = () => r.transaction.abort(); r.onerror = () => ok({}); r.onsuccess = () => { const o = {}, c = r.result.transaction("notes").objectStore("notes").openCursor(); c.onsuccess = () => { const x = c.result; if (!x) { r.result.close(); return ok(o); } const m = x.key[0] === "sent" && /^place:machine:[^:]+:(.*)$/.exec(mine(x.key[2])); if (m) o[m[1]] = x.value.n; x.continue(); }; }; }))`),
   };
   return O;
 };

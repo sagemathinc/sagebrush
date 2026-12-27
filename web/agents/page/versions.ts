@@ -3,13 +3,13 @@
 import type { HostConn } from "../../workspace/hostlink/host-location";
 import { ownerNow } from "../../workspace/hostlink/sign-out";
 import { everywhereOn } from "../../workspace/tt-on";
+import { hashOf } from "../../workspace/tt-whose";
 import type { Left, Side } from "../../workspace/tt-carry";
 import type { TreeAddr } from "../../workspace/files-tree";
 
 type Mod = typeof import("../host-timetravel");
 let loading: Promise<Mod> | null = null, here: { of: string; v: Promise<import("../host-timetravel").HostVersions> } | null = null;
 const load = () => (loading ??= (import(/* @vite-ignore */ new URL("./host-timetravel.js", import.meta.url).href) as Promise<Mod>).catch((e) => { loading = null; throw e; }));
-const hash = async (s: string) => Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(s))), (x) => x.toString(16).padStart(2, "0")).join("").slice(0, 32);
 let mine: () => Side | null = () => null;
 /** What gives My files as a volume (my-files.ts). */
 export const myFilesAre = (f: () => Side | null) => { mine = f; };
@@ -19,7 +19,7 @@ function versions() {
   if (here?.of !== of) {
     void here?.v.then((v) => v.again.stop(), () => {});
     // (never another account's My files, whoever is signed in by then)
-    const it = (here = { of, v: load().then(async (m) => new m.HostVersions(of && (await hash(of)), () => ((ownerNow() ?? "") === of ? mine() : null))) });
+    const it = (here = { of, v: load().then(async (m) => new m.HostVersions(await hashOf(of), () => ((ownerNow() ?? "") === of ? mine() : null))) });
     it.v.catch(() => { if (here === it) here = null; });
   }
   return here.v;

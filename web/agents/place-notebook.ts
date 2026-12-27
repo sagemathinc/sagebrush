@@ -16,6 +16,7 @@ import { emptyNotebook } from "../workspace/files-tree";
 import { historyOf, notebookChrome, notebookModule } from "./notebook-chrome";
 import { type DownloadFile, wholeNotebook } from "./notebook-whole";
 import { mergeNotebookText } from "./notebook-merge";
+import { withCellIds } from "../notebook/nbformat.js";
 import { analyzer, reactiveHere } from "./nb-analyzer";
 import { cellMark } from "./page/bookmark-files";
 import { HostKernelWorker, installProgram, ranMark, runsHere, sameSent, sameText, setRunsHere, stopsThere, stopThere, takeBack, textMark, type HostPlace, type Run, type Taken } from "./page/host-kernel";
@@ -139,7 +140,9 @@ export function mountPlaceNotebook(o: {
   let owed = false;
   // (each time the file's text was shown, counted, and the notebook as it was then: a save that was merged on its way with
   //  a change there says so)
-  let shows = 0, asShown: unknown = null, merged: string | null = null;
+  let shows = 0, asShown: unknown = null;
+  // (what was changed there and here, put together, and the file it was put together with)
+  let merged: { text: string; there: string } | null = null;
   const caughtUp = () => {
     if (!alive || closing || !owed || !comp || !mod || doc.state().kind !== "clean" || doc.unsaved()) return;
     owed = false;
@@ -284,26 +287,30 @@ export function mountPlaceNotebook(o: {
     state: said,
     typed,
     // (changed there and here: put together where that is plain, else asked)
-    merge: (base, mine, there) => (merged = comp && mod ? mergeNotebookText(mod, name, base, mine, there, late.includes(textMark("", there)), endedHere) : null),
+    merge: (base, mine, there) => {
+      const text = comp && mod ? mergeNotebookText(mod, name, base, mine, there, late.includes(textMark("", there)), endedHere) : null;
+      merged = text === null ? null : { text, there };
+      return text;
+    },
   });
   if (o.kept) { void doc.restore(o.kept.text, o.kept.base, o.kept.sent ?? null); const f = first! as (t: string) => void; first = null; f(doc.text()); }
 
   /** A document from the file's text, its cells marked as another place's (outputs drawn isolated). A cell the file gives
-   *  no id (an agent that wrote the notebook whole) takes the id of the cell shown here with the same type and text, in
-   *  order, so it's matched (its outputs kept) rather than made a new one. */
+   *  no id (an agent that wrote the notebook whole, or one older than ids) takes the id of the cell shown here with the
+   *  same type and text, in order, so it's matched (its outputs kept) rather than made a new one; any other, one by its
+   *  place: the same in every tab, and each time it's read. */
   function docOf(text: string): any {
     const d = mod.fromFile(name, text);
     let raw: any[] = [];
-    try { const j = JSON.parse(text); raw = Array.isArray(j?.cells) ? j.cells : []; } catch {}
-    const valid = (id: unknown) => typeof id === "string" && /^[a-zA-Z0-9_-]{1,64}$/.test(id);
-    if (comp && raw.length === d.cells.length && raw.some((c) => !valid(c?.id))) {
-      const here: any[] = comp.snapshot().cells ?? [];
-      const taken = new Set<string>(d.cells.filter((_c: any, i: number) => valid(raw[i]?.id)).map((c: any) => c.id));
+    try { const j = JSON.parse(text); raw = j.cells ?? j.worksheets.flatMap((w: any) => w?.cells ?? []); } catch {}
+    if (raw.length === d.cells.length && raw.some((c, i) => c?.id !== d.cells[i].id)) {
+      const here: any[] = comp?.snapshot().cells ?? [], taken = new Set<unknown>(raw.map((c) => c?.id));
       d.cells.forEach((c: any, i: number) => {
-        if (valid(raw[i]?.id)) return;
-        const m = here.find((h) => !taken.has(h.id) && (h.type ?? "code") === (c.type ?? "code") && h.code === c.code);
-        if (m) { c.id = m.id; taken.add(m.id); }
+        if (c.id === raw[i]?.id) return;
+        c.id = here.find((h) => !taken.has(h.id) && (h.type ?? "code") === (c.type ?? "code") && h.code === c.code)?.id ?? "";
+        taken.add(c.id);
       });
+      d.cells = withCellIds("", d.cells);
     }
     // (no time: none, also in place of the one shown)
     for (const c of d.cells) if (!c.type) { c.metadata = mod.withMark(c.metadata, "hostOutputs", true); c.ms ??= null; }
@@ -331,11 +338,11 @@ export function mountPlaceNotebook(o: {
     warned = false;
     // (a result that came just now isn't in the file yet, and stays: what's shown is more than the file then)
     // (merged with it: the doc has it, and saves it)
-    const more = !reloading && text !== merged && now() !== shownText;
+    const both = text === merged?.text ? merged : null, more = !reloading && !both && now() !== shownText;
     merged = null;
     chrome.fileChanged();
-    // (TimeTravel: what changed in the file is a version of its own, else the next one made here would be without it)
-    try { chrome.record(d, docOf(good), { elsewhere: true }); } catch {}
+    // (TimeTravel: the file as it was read is a version of its own; so is the notebook here then, if more was typed in it)
+    try { chrome.recordFile(both ? docOf(both.there) : d, reloading ? null : docOf(good)); } catch (e) { console.warn("history:", e); }
     if (reloading) { reloading = false; comp.adopt({ ...d, rev: ++rev }); }
     else remote?.({ ...d, rev: ++rev });
     shownText = now();
@@ -343,6 +350,7 @@ export function mountPlaceNotebook(o: {
     if (dirty) shownText = MORE;
     fileText = good = text;
     shows++; asShown = comp.snapshot();
+    chrome.record(asShown);
     chrome.mode();
     chrome.saved("Updated from the file");
     o.edited?.(dirty);
@@ -517,7 +525,7 @@ export function mountPlaceNotebook(o: {
     //  back to what it said)
     let back = 0, changedSince = false;
     comp.on("dirty", () => { if (closing) return; o.touched?.(); queueMicrotask(() => { if (alive && comp && !dirty && now() !== shownText) { dirty = true; o.edited?.(true); } }); if (["clean", "saving", "failed"].includes(doc.state().kind) && !away()) chrome.saved("Saving…"); changedSince = false; clearTimeout(back); back = window.setTimeout(() => { if (!alive || closing || changedSince || now() !== shownText) return; dirty = false; o.edited?.(false); if (doc.state().kind === "clean") chrome.saved(`Saved in ${loc.label}`); }, 1500); });
-    comp.on("change", (dd: any, base: any) => { changedSince = true; if (now() !== shownText) { dirty = true; o.edited?.(true); } chrome.record(dd, base); });
+    comp.on("change", (dd: any) => { changedSince = true; if (now() !== shownText) { dirty = true; o.edited?.(true); } chrome.record(dd); });
     chrome.startHistory();
     comp.on("saved", (t: unknown) => { if (!away() && typeof t === "string" && t.startsWith("not saved")) chrome.saved(`Not saved: ${t.replace(/^not saved:?\s*/, "")}`); });
     if (host) comp.on("running", (on: boolean) => {
@@ -651,6 +659,7 @@ export function mountPlaceNotebook(o: {
     keepMine: async () => {
       owed = true;
       await doc.keepMine();
+      if (alive && comp) chrome.record(comp.snapshot(), true);
       caughtUp();
     },
     // (Reload theirs: the file as it is now, the person's unsaved edits dropped by their choice)
