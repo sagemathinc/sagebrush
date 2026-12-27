@@ -64,6 +64,18 @@ print(json.dumps(["\\n".join(line.rstrip() for line in (r["stdout"] + r["stderr"
   });
 }
 
+test("beside the operators' own programs: complex numbers with a date are refused, and some errors are in Rill's words", { timeout: 60000 }, () => {
+  // [program, what R 4.5.3 prints, what Rill prints]
+  const cases = JSON.parse(readFileSync(join(DIR, "beside_operators.json"), "utf8")) as [string, string, string][];
+  const src = `import json, _rill
+with open(${JSON.stringify(join(DIR, "beside_operators.json"))}) as f:
+    cases = json.load(f)
+print(json.dumps([(r["stdout"] + r["stderr"]).strip() for r in _rill.run_cases([(str(i), c[0]) for i, c in enumerate(cases)])]))`;
+  const r = spawnSync(process.execPath, [CLI, "-c", src], { cwd: ROOT, encoding: "utf8", timeout: 50000, maxBuffer: 16 << 20 });
+  assert.equal(r.status, 0, r.stderr);
+  assert.deepEqual((JSON.parse(r.stdout) as string[]).map((out, i) => [cases[i][0], out]), cases.map(([program, , ours]) => [program, ours]));
+});
+
 test("§8.5: the measured peak of each call stays within its reservation, and one byte short is refused before it runs", { timeout: 300000 }, async () => {
   const shares = await Promise.all(["1/2", "2/2"].map((share) => run("python3", "peaks.py", share)));
   const got = shares.flatMap((out) => JSON.parse(out) as [string, string, number, number, string, number][]);
