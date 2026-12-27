@@ -40,7 +40,7 @@ import { migrate, migrationsOf } from "./migrate.ts";
 import { BackupError, macKeyFrom, macKeyText, newKey, readKey, recipientOf, selfTest, writeKeyFile } from "./backup/archive.ts";
 import { restoreMarkers, unfinishedMessage } from "./backup/markers.ts";
 import { compareSince, compareWithDisk, filesToCompare, tryRoots, type Armed, type Compared } from "./disk-compare.ts";
-import { DiskGate, freshSite, siteBegun, integrityCheck, keepStopped, openDatabase, readRecord, recovery, setGate } from "./disk-gate.ts";
+import { DiskGate, freshSite, siteBegun, halfMade, integrityCheck, keepStopped, openDatabase, readRecord, recovery, setGate } from "./disk-gate.ts";
 
 export interface SiteConfig {
   v: 1;
@@ -849,6 +849,10 @@ function setUp(dir: string, email?: string): boolean {
     const has = (t: string) => !!db.query("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?").get(t);
     if (!has("selfhost_meta") || !has("selfhost_accounts") || !db.query("SELECT 1 FROM selfhost_meta WHERE k = 'bootstrapped'").get()) return false;
     return email === undefined || byEmail(db, email)?.role === "admin";
+  } catch (e) {
+    // (init killed in the database's first write, before anything was in it)
+    if (halfMade(e)) return false;
+    throw e;
   } finally {
     db.close();
   }

@@ -437,6 +437,13 @@ ok(/relay is off/.test(run("admin", "--data", dir, "relay-token", "user@example.
     const r = looked();
     ok(r.status === 1 && /^FAIL this site has no first admin/m.test(r.stdout) && /^ok   the installed release: 1 files/m.test(r.stdout) && r.stderr.trim() === "", `check on a database with ${what}: no first admin, and the release's files are still compared (${r.status} ${r.stderr.trim().slice(0, 200)})`);
   }
+  // (killed in the database's very first write: init goes on from there too)
+  {
+    for (const x of ["", "-wal", "-shm"]) rmSync(file + x, { force: true });
+    const k = spawnSync(process.execPath, ["-e", `const { Database } = require("bun:sqlite"), d = new Database(process.argv.at(-1), { create: true }); d.run("PRAGMA cache_size = 2"); d.run("BEGIN"); d.run("CREATE TABLE t (x)"); for (let i = 0; i < 100; i++) d.run("INSERT INTO t VALUES (randomblob(3000))"); process.kill(process.pid, "SIGKILL");`, file]);
+    const left = existsSync(`${file}-journal`), c = looked(), i = run(...half2);
+    ok(k.signal === "SIGKILL" && left && /^FAIL this site has no first admin/m.test(c.stdout) && c.stderr.trim() === "" && i.status === 0 && /One-time password/.test(i.stdout), `a database killed in its first write: check says there is no first admin, and init makes it (${c.status} ${c.stderr.trim().slice(0, 150)}; ${i.status} ${i.stderr.trim().slice(0, 200)})`);
+  }
   for (const x of ["-wal", "-shm"]) rmSync(file + x, { force: true });
   writeFileSync(file, whole);
   list({ "MANIFEST.json": {} });

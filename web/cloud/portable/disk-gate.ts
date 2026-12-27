@@ -504,9 +504,40 @@ function bootTime(): number {
   return m ? Number(m[1]) * 1000 : Infinity;
 }
 
+/** Whether `e` is SQLite's refusal to read a database read-only that was left in the middle of a transaction with its
+ * undo journal beside it.  Ours keep a write-ahead log, so that is one killed while it was made, before it had one */
+export const halfMade = (e: unknown): boolean => (e as { code?: unknown } | null)?.code === "SQLITE_READONLY_ROLLBACK";
+
+/** `read` of a database opened read-only; one that is half made is first taken back by SQLite to before that transaction */
+function readDatabase<T>(f: string, read: (d: Database) => T): T {
+  const once = () => {
+    const d = new Database(f, { readonly: true });
+    try {
+      return read(d);
+    } finally {
+      d.close();
+    }
+  };
+  try {
+    return once();
+  } catch (e) {
+    if (!halfMade(e)) throw e;
+    const d = new Database(f, { readwrite: true });
+    try {
+      d.query("SELECT count(*) FROM sqlite_master").get();
+    } finally {
+      d.close();
+    }
+    // (the journal's removal made durable: back after a power cut, it would undo what is written from here on)
+    fsyncPath(dirname(f));
+    return once();
+  }
+}
+
 /**
- * Every database's PRAGMA integrity_check (opened read-only: nothing written, nothing checkpointed), and every object a
- * disk bucket's index lists present at its size.  The problems found, none when all is well.
+ * Every database's PRAGMA integrity_check (opened read-only: nothing written, nothing checkpointed, but for one left
+ * half made: readDatabase), and every object a disk bucket's index lists present at its size.  The problems found, none
+ * when all is well.
  */
 export function integrityCheck(dirs: string[], buckets: string[], say: (line: string) => void = () => {}): string[] {
   const problems: string[] = [];
@@ -518,13 +549,8 @@ export function integrityCheck(dirs: string[], buckets: string[], say: (line: st
       say(`Checking the databases: ${i} of ${all.length}. Please wait; a reboot would only start this over.`);
     }
     try {
-      const d = new Database(f, { readonly: true });
-      try {
-        const r = d.query("PRAGMA integrity_check").all() as { integrity_check: string }[];
-        if (r.length !== 1 || r[0].integrity_check !== "ok") problems.push(`${f}: ${r.slice(0, 5).map((x) => x.integrity_check).join("; ")}`);
-      } finally {
-        d.close();
-      }
+      const r = readDatabase(f, (d) => d.query("PRAGMA integrity_check").all() as { integrity_check: string }[]);
+      if (r.length !== 1 || r[0].integrity_check !== "ok") problems.push(`${f}: ${r.slice(0, 5).map((x) => x.integrity_check).join("; ")}`);
     } catch (e) {
       problems.push(`${f}: ${(e as Error).message}`);
     }
@@ -535,6 +561,8 @@ export function integrityCheck(dirs: string[], buckets: string[], say: (line: st
     try {
       const d = new Database(idx, { readonly: true });
       try {
+        // (killed before its index had a table: a bucket never used, if it holds no file)
+        if (!d.query("SELECT 1 FROM sqlite_master WHERE name = 'objects'").get() && !(existsSync(join(b, "data")) && readdirSync(join(b, "data")).length)) continue;
         for (const r of d.query("SELECT key, id, size FROM objects").iterate() as Iterable<{ key: Uint8Array; id: string; size: number }>) {
           const f = join(b, "data", r.id);
           const size = existsSync(f) ? statSync(f).size : -1;
