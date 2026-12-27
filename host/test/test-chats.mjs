@@ -53,6 +53,7 @@ let C = make();
 const m = C.create("claude", "first");
 ok(/^[a-z2-7]{16}$/.test(m.id) && m.agent === "claude" && !m.started && /^[0-9a-f-]{36}$/.test(m.session) && lists > 0, "a new conversation: an id, its agent, its own Claude Code session (not started yet); the list said to change");
 const L = C.get(m.id);
+const row = (id) => C.list().find((c) => c.id === id);
 ok(C.send(m.id, { id: "m1", text: "hello" }) === "started", "a message with no turn running: starts one");
 ok(await until(() => finishedTurns(L).length === 1), "the turn runs to its end");
 const ev = L.after(0);
@@ -70,6 +71,7 @@ ok(readdirSync(join(L.dir, "chunks")).length === 1 && readFileSync(join(L.dir, "
 ok(JSON.parse(readFileSync(join(L.dir, "meta.json"), "utf8")).v === 1 && C.get(m.id).meta.started === true, "meta.json is a versioned state file; the session is now started");
 ok(C.send(m.id, { id: "m1", text: "hello" }) === "duplicate" && L.after(0).filter((e) => e.params.id === "m1").length === 1, "the same message id again: 'duplicate', not logged or run twice");
 
+ok(row(m.id).activeSince === finishedTurns(L)[0].t && row(m.id).lastReply === "stub reply to: hello", "idle since the turn ended, with its reply");
 // (steer into a running turn; a plain message while one runs is queued, then runs as the next turn)
 ok(C.send(m.id, { id: "m2", text: "slow work" }) === "started");
 await sleep(300);
@@ -77,7 +79,9 @@ ok(C.send(m.id, { id: "m3", text: "steer this", steer: true }) === "delivered", 
 ok(L.after(0).some((e) => e.method === "chat.receipt" && e.params.id === "m3" && e.params.state === "delivered"), "…with a receipt");
 {
   // (one that says which turn it's for)
-  const now = L.after(0).findLast((e) => e.params.event?.type === "turn_started").params.turn_id, n = L.after(0).length;
+  const started = L.after(0).findLast((e) => e.params.event?.type === "turn_started");
+  ok(row(m.id).activeSince === started.t, "a steer leaves the running time at the start of the turn");
+  const now = started.params.turn_id, n = L.after(0).length;
   let no; try { C.send(m.id, { id: "m3b", text: "for this one", steer: true, turn: "tanother" }); } catch (e) { no = e.message; }
   ok(no === "the turn it was for has ended" && L.after(0).length === n, "a steer for a turn that isn't the one running: refused, nothing logged", [no, L.after(0).slice(n)]);
   ok(C.send(m.id, { id: "m3b", text: "for this one", steer: true, turn: now }) === "delivered" && C.send(m.id, { id: "m3b", text: "for this one", steer: true, turn: "tanother" }) === "duplicate", "…for the one running: delivered; and again, whatever it's said to be for: a duplicate");
@@ -234,12 +238,13 @@ const k = C.create("codex", "on codex");
   ok(r && /model: one of/.test(r.message) && C.get(k.id).meta.agent === "codex", "switching to Claude with a model naming no Claude line: refused, all of it (still on Codex)", r?.message);
   C.set(k.id, { model: "" });
 }
-C.send(k.id, { id: "k1", text: "hi codex" });
+C.send(k.id, { id: "k1", text: "hi codex\nmore" });
 ok(await until(() => finishedTurns(C.get(k.id)).length === 1));
 const th = C.get(k.id).meta.thread;
 ok(typeof th === "string" && th.length > 0, "Codex's thread for it: kept in its meta");
 C.stopAll();
 C = make();
+ok(row(k.id).activeSince === finishedTurns(C.get(k.id))[0].t && row(k.id).lastReply === "codex reply to: hi codex", "after a restart the list still has the end time and only the first line of the reply", row(k.id).lastReply);
 C.send(k.id, { id: "k2", text: "again" });
 ok(await until(() => finishedTurns(C.get(k.id)).length === 2) && C.get(k.id).meta.thread === th, "after a restart, the same thread (resumed)");
 

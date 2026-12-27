@@ -57,6 +57,7 @@ import { OpenModelDriver, type OpenModelOptions } from "../agents/openmodel/driv
 import { NOT_SIGNED_IN, type Account, type Emit, type Ended, type Turn } from "../agents/turn.ts";
 import { b32lower } from "../relay/wire.ts";
 import { CHAT_ID_RE, ConversationLog, LOG_FORMAT, validOption, validSteps, validTemperature, type ChatMeta, type LogEvent } from "./log.ts";
+import { scrubCredentials } from "../secrets.ts";
 import { Endings, LATE_STOP } from "./endings.ts";
 import { titleFrom } from "../../../web/workspace/agent-chat/title.ts";
 import { answerText, dismissedNote, isCommand, MAX_ASK_CALL, MAX_ASK_TURN, MAX_OPEN, Questions, WORK, type Asked, type Question } from "./questions.ts";
@@ -87,7 +88,7 @@ export type ChatsOptions = {
   /** its agent said that it isn't signed in here */
   onSignedOut?: (meta: ChatMeta) => void;
   /** the agent's name, and what it's in (messages.ts), for the list */
-  agentOf?: (id: string) => { handle?: string; tags?: readonly string[] };
+  agentOf?: (id: string) => { handle?: string; tags?: readonly string[]; wakes?: string[] };
   /** each event of every conversation, after it's logged */
   onEvent?: (e: LogEvent) => void;
   /** the list changed (a conversation made, removed, renamed, or its turn started or ended) */
@@ -136,6 +137,33 @@ function naming(was: Naming | null, id: string, text: string): Naming | null {
   return was && !says ? was : { id, text: text.slice(0, 8000), says, first: was?.first ?? firstLine(text) };
 }
 const cut = (s: string, max: number) => { const c = [...s]; return c.length > max ? c.slice(0, max - 1).join("") + "…" : s; };
+/** The list needs the time of the turn, even if the conversation changed again (a steer,
+ *  a title, a notice). Keep only the first line of the agent's latest message as it streams. */
+class Activity {
+  turn?: string;
+  lastReply = "";
+  private message?: unknown;
+  private line = "";
+  constructor(public activeSince: number) {}
+  apply(e: LogEvent) {
+    if (e.method === "chat.cleared") { this.lastReply = this.line = ""; return; }
+    if (e.method !== "turn.event") return;
+    const ev = e.params.event as { type?: string; message?: unknown; text?: string } | undefined;
+    if (ev?.type === "turn_started" || ev?.type === "turn_finished") {
+      this.turn = e.params.turn_id as string;
+      this.activeSince = e.t;
+      this.line = "";
+    } else if (ev?.type === "message_revised") {
+      this.message = ev.message;
+      this.line = "";
+    } else if (ev?.type === "text_delta" && typeof ev.text === "string") {
+      if (this.message !== ev.message) { this.message = ev.message; this.line = ""; }
+      if (this.line.length >= 400 || this.line.includes("\n")) return;
+      this.line = (this.line + ev.text).trimStart().slice(0, 400).replace(/[\r\u0085\u2028\u2029]/g, "\n");
+      if (this.line) this.lastReply = cut(scrubCredentials(firstLine(this.line)), 180);
+    }
+  }
+}
 /** how long after it was sent a personal message that waited as the host stopped still runs at the next start, and one that waited
  *  for a sign-in once there's one; an older one is dropped (nobody expects it to run now) */
 const KEEP_MS = 24 * 3_600_000;
@@ -183,6 +211,7 @@ export class Chats {
   private questions = new Map<string, Questions>();
   /** who ended each conversation's last turn, if its agent hasn't been told (endings.ts) */
   private endings = new Map<string, Endings>();
+  private activity = new WeakMap<ConversationLog, Activity>();
   /** the line each running turn began with ("": none), and whether its messages have one of the person's */
   private cutSaid = new Map<string, { line: string; person: boolean }>();
   /** who is ending a running turn, by its id: its last event says so */
@@ -320,11 +349,12 @@ export class Chats {
     // (each event as it's written, as when it's read back: what's open is always what the log says)
     let ready = false;
     const qs = new Questions(() => { if (ready && this.logs.get(l.meta.id) === l) this.o.onList?.(); });
-    const ends = new Endings();
-    if (!made) { for (const e of l.after(0, Number.MAX_SAFE_INTEGER)) { qs.apply(e); ends.apply(e); } ends.over(); }
+    const ends = new Endings(), activity = new Activity(l.meta.created);
+    this.activity.set(l, activity);
+    if (!made) { for (const e of l.after(0, Number.MAX_SAFE_INTEGER)) { qs.apply(e); ends.apply(e); activity.apply(e); } ends.over(); }
     this.questions.set(l.meta.id, qs);
     this.endings.set(l.meta.id, ends);
-    l.onEvent = (e) => { ends.apply(e); if (!this.applied) qs.apply(e); this.o.onEvent?.(e); };
+    l.onEvent = (e) => { ends.apply(e); activity.apply(e); if (!this.applied) qs.apply(e); this.o.onEvent?.(e); };
     l.onCloseError = (e) => this.o.log?.(`[chats] ${l.meta.id}: the log's chunk didn't close (${e.message}): it closes later`);
     this.logs.set(l.meta.id, l);
     // (what the log says of each message, by its last sending: it ran (its own turn logged an event, or a receipt
@@ -729,7 +759,9 @@ export class Chats {
   list() {
     return [...this.logs.values()].map((l) => {
       const open = this.questions.get(l.meta.id)!.open(), waits = this.openApprovals(l.meta.id), now = this.running.get(l.meta.id), off = now ? null : this.endings.get(l.meta.id)?.cut();
+      const { activeSince, lastReply } = this.activity.get(l)!;
       return {
+        activeSince, ...(lastReply ? { lastReply } : {}),
         ...this.shown(l), ...this.o.agentOf?.(l.meta.id), last: l.last, running: !!now, ...(now ? { turn: now.id } : {}), queued: this.queued.get(l.meta.id)?.length ?? 0,
         ...(open.length ? { asking: open.at(-1)!.text, questions: open.map((q) => ({ id: q.id, ...(q.title ? { title: q.title } : {}), text: cut(q.text, LIST_ASK), at: q.at })) } : {}),
         ...(waits.length ? { approvals: waits.map((a) => ({ id: a.id, text: cut(`${a.what}: ${a.text.trim().split("\n")[0]}`, LIST_ASK), at: a.at })) } : {}),
@@ -1230,6 +1262,9 @@ export class Chats {
     if (agent !== "open") started();
     const mine = t;
     this.running.set(chat, mine);
+    // Some drivers wait for their previous session to close before emitting turn_started.
+    const activity = this.activity.get(l)!;
+    if (activity.turn !== turnId) activity.activeSince = Date.now();
     this.telling.set(chat, (e) => this.running.get(chat) === mine && !over && emit(e));
     this.o.onList?.();
     void mine.done.then((outcome) => {

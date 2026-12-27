@@ -3,12 +3,15 @@
 //   chat.create {agent: "claude"|"codex"|"open", title?, key?} -> {conversation}   (its meta; "open": an open model,
 //                                                             chat.set model: its id; key: the client's own name for
 //                                                             it: the same one again gives the conversation it made)
-//   chat.list {}                                           -> {chats: [meta + last, running, turn?, queued, cut?],
+//   chat.list {}                                           -> {chats: [meta + last, running, turn?, queued, cut?, activeSince, lastReply?],
 //                                                             claudeModels,
 //                                                             modes, folder, home, work}   (turn: the one that runs; cut: {turn, by, why?}, the
 //                                                             last turn, if it was cut off and none has run since, and
 //                                                             who did it: person, host, program or nobody (the host was
 //                                                             killed);
+//                                                             activeSince: when the turn started or, if idle, ended
+//                                                             (creation before the first turn), lastReply: the first
+//                                                             line of the latest reply, shortened;
 //                                                             home: the home folder's path; work: the
 //                                                             folder the agents work in, as a path of the host's
 //                                                             files, fs.*; null when it's outside the home folder)
