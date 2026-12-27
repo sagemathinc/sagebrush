@@ -399,14 +399,22 @@ export class Editor {
       this.undos = this.undos.filter((s) => s.at >= this.outsideGone);
       this.redos = this.redos.filter((s) => s.at >= this.outsideGone);
     }
-    if (this.edgeSel !== null) {
-      const e = this.pg(was).edges?.[this.edgeSel], all = this.pg(now).edges ?? [], ends = (x: DocEdge) => !!e && x.from === e.from && x.to === e.to;
-      let i = all.findIndex((x) => ends(x) && x.label === e!.label);
-      if (i < 0) i = all.findIndex(ends);
-      this.edgeSel = i < 0 ? null : i;
-      this.selectEdge(this.edgeSel);
-    }
+    if (this.edgeSel !== null) this.followEdge(this.pg(was), this.pg(now), this.edgeSel);
     if (this.selected.some((id) => !this.board.item(id))) this.select(this.selected.filter((id) => this.board.item(id)));
+  }
+  // A lone arrow can be renamed. For parallel arrows the match must be unique on both
+  // sides: when one disappears, Delete mustn't take its neighbour too.
+  private followEdge(before: BoardPage, after: BoardPage, selected: number) {
+    const old = before.edges ?? [], edges = after.edges ?? [], edge = old[selected];
+    if (edge && before.id === after.id) {
+      const ends = (e: DocEdge) => e.from === edge.from && e.to === edge.to;
+      const same = (e: DocEdge) => ends(e) && e.label === edge.label && e.arrow === edge.arrow && e.line === edge.line && e.hidden === edge.hidden;
+      for (const matches of [ends, same]) {
+        const found = edges.filter(matches);
+        if (found.length === 1 && old.filter(matches).length === 1) return this.selectEdge(edges.indexOf(found[0]));
+      }
+    }
+    this.selectEdge(null);
   }
   /** Once nothing is being drawn, dragged or resized. */
   async still() {
