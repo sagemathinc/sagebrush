@@ -97,8 +97,8 @@ def _simple(f):
 
 def _read_bound(c):
     """A bound of one variable, as _read but within 10^-9: 99999999999999.75
-    is not 10^14. (A coefficient has no such limit: what it stands for doesn't
-    depend on its size.)"""
+    is not 10^14. (For a coefficient the difference doesn't matter: what it
+    stands for doesn't depend on its size.)"""
     q, given = _read(c), _frac(c)
     return q if abs(q - given) <= _F(1, 10**9) else given
 
