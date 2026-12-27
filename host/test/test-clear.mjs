@@ -5,7 +5,7 @@
 // in its own conversation finds nothing from before by words, nor by a search, but still opens an address.
 //   bun host/test/test-clear.mjs
 // ci: checks.1 order=65 runner=bun
-import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { startHost } from "../src/main.ts";
 import { openXchat } from "../src/xchat/xchat.ts";
@@ -87,6 +87,18 @@ try {
   await client.call("chat.clear", { conversation: d.id });
   ok(H.chats.get(d.id).meta.thread === undefined && !existsSync(join(agentDir(d.id), "codex-rollout.jsonl")), "cleared: no thread, and no copy of it");
 
+  // ---- all that's kept of the conversation for its agent, an open model's too, is gone before the log says so (a host
+  //      killed just after that has nothing of it to go on with)
+  {
+    const o = H.chats.create("open", "m"), l = H.chats.get(o.id), kept = ["claude-transcript.jsonl", "codex-rollout.jsonl", "codex-rollout.rel", "openmodel-session.json"], append = l.append.bind(l);
+    mkdirSync(agentDir(o.id), { recursive: true });
+    for (const f of kept) writeFileSync(join(agentDir(o.id), f), "{}");
+    let left = null;
+    l.append = (m, ...x) => { if (m === "chat.cleared") left = kept.filter((f) => existsSync(join(agentDir(o.id), f))); return append(m, ...x); };
+    await client.call("chat.clear", { conversation: o.id }); l.append = append;
+    ok(left?.length === 0 && kinds(o.id).at(-1) === "chat.cleared", "what's kept of it for its agent is gone before the log says that it's cleared", left);
+  }
+
   // ---- a message that waits for its agent's sign-in
   const out = process.env.STUB_OUT = join(home, "signed-out"); writeFileSync(out, "");
   const w = H.chats.create("claude", "waits");
@@ -98,6 +110,23 @@ try {
   await say(w.id, "and a new one"); await ends(w.id, 2);
   const said = evs(w.id).filter((e) => e.params.event?.type === "text_delta").map((e) => e.params.event.text).join("");
   ok(/and a new one/.test(said) && !/heron/.test(said), "…signed in, its agent has only what came after", said);
+
+  // ---- Stop, sent for a turn that has just ended because its agent isn't signed in: what waited behind it goes with it
+  for (const agent of ["claude", "codex"]) {
+    writeFileSync(out, "");
+    const x = H.chats.create(agent, "stopped late"), y = H.chats.create(agent, "and started again"), texts = (id) => evs(id).filter((e) => e.params.event?.type === "text_delta").map((e) => e.params.event.text).join("");
+    const gone = (id, m) => evs(id).some((e) => e.method === "chat.receipt" && e.params.state === "dropped" && e.params.id === m);
+    const behind = {};
+    for (const c of [x, y]) {
+      await say(c.id, "the first words"); const turn = await until(() => evs(c.id).find((e) => e.params.event?.type === "turn_started")?.params.turn_id);
+      await say(c.id, "the words behind"); behind[c.id] = `m${k}`; await ends(c.id, 1);
+      const r = await client.call("chat.interrupt", { conversation: c.id, turn });
+      ok(r.result?.interrupted === true && gone(c.id, behind[c.id]), `${agent}: Stop for the turn that wasn't signed in, just after it ended: the message behind it is dropped`, [r, evs(c.id).slice(-4)]);
+    }
+    if (agent === "codex") { client.close?.(); H.stop(); H = start(); client = await connect(); }
+    rmSync(out); H.chats.signedIn(agent);
+    for (const c of [x, y]) { await ends(c.id, 2); await Bun.sleep(200); ok(/first words/.test(texts(c.id)) && !/words behind/.test(texts(c.id)) && kinds(c.id).filter((e) => e === "turn_started").length === 2, `…signed in${agent === "codex" ? ", after a restart" : ""}: only the message that had been refused goes`, texts(c.id)); }
+  }
 
   // ---- what its agent asked, and what was stopped, before: told to nobody after
   const asks = async (id, q) => { H.chats.ask(id, [{ text: q }]); return evs(id).findLast((e) => e.method === "chat.ask").params.id; };

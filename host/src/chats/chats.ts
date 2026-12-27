@@ -1163,6 +1163,8 @@ export class Chats {
     this.telling.set(chat, (e) => this.running.get(chat) === mine && !over && emit(e));
     this.o.onList?.();
     void mine.done.then((outcome) => {
+      // (the person's Stop came after its last event, and before this)
+      stopped ||= this.enders.get(turnId)?.by === "person";
       this.enders.delete(turnId); this.cutSaid.delete(turnId);
       if (fresh) {
         this.freshRuns.delete(chat);
@@ -1305,8 +1307,12 @@ export class Chats {
     if (late && !again) this.owe(l!, { stop: { turn_id: late.turn, agent: late.agent } });
     const owing = late ? this.payOwed(l!) : null;
     if (t) { if (late?.next && !again && !this.waiting(chat)) this.tellStopped(chat, t); }
-    // (what waits behind another turn, whose program couldn't be installed, isn't this one's)
-    else if (turn === undefined || late && r?.id === late.turn) this.endNow(chat, { by: "person", why: "stopped" });
+    // (what waits behind it goes with it, as at a restart: one that wasn't signed in just ended, say. Not what waits behind
+    //  another turn, whose program couldn't be installed)
+    else if (turn === undefined || late && (r?.id ?? this.ungiven.get(chat)?.turn ?? late.turn) === late.turn) {
+      if (late && r) this.enders.set(r.id, { by: "person", why: "stopped" });
+      this.endNow(chat, { by: "person", why: "stopped" });
+    }
     if (late) this.o.onList?.();
     if (owing) throw new Error(`this host can't write that down now (${owing.message}): if it starts again before it can, the agent may go on`);
     return !!late;
