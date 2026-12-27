@@ -87,11 +87,14 @@ export function stopNeverLoaded(err, seen) {
 }
 
 /** Whether the second window's page was served and never ran: after the approvals window's page signed, the app's page
- * was asked for once more, no request of any window followed it, and only the first window's page ever started. */
+ * was asked for once more, no request of any window followed it, and only the first window's page ever started.  Not when the log says of a cause
+ * of its own: the page server's trouble ("[app] a page …", "[app] a connection …": the line above is written before the
+ * page is sent), the approvals page's ("[signer] probe report: hung"), or requests no longer logged ("cap reached"). */
 export function secondNeverLoaded(err) {
   const lines = err.split("\n"), asked = lines.map((l, i) => [i, /^\[localhost\] #\d+ url="([^"]*)" .*\bstatus=(\d+)/.exec(l)]).filter(([, m]) => m);
-  const [at, last] = asked.at(-1) ?? [-1, null], signed = lines.findIndex((l) => /^\[signer\] signed \d+ /.test(l));
+  const [at, last] = asked.at(-1) ?? [-1, null], signed = lines.findIndex((l) => /^\[signer\] signed \d+ \(signature \d+\) for signer$/.test(l));
   return last?.[1] === "/" && last[2] === "200" && signed >= 0 && at > signed
+    && !/^(\[app\] a (page|connection) |\[signer\] probe report: |\[localhost\] cap reached)/m.test(err)
     && asked.filter(([, m]) => m[1].startsWith("/sagebrush-app.js")).length === 1
     && lines.filter((l) => l.startsWith("[page] start ")).length === 1 && !lines.slice(at).some((l) => l.startsWith("[page] "));
 }

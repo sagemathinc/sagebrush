@@ -241,6 +241,8 @@ ok(CONTROL_NAMES.every((n) => controlNamesIn(Buffer.from(`\0${n}\0`)).join() ===
   const again = async (a, b, control) => { let n = 0; const r = await signerControl(control, async () => [a, b][n++], () => {}); return { r, n }; };
   const none = w(stalled), cap = w([...stalled, ...main], { control: "cap" });
   ok(!none.ok && none.notRun && !cap.ok && cap.notRun, "the second window's page served, then nothing of it: not run, with no control and with cap");
+  const both = (after) => w([req(1, "/"), req(2, APP), START, ...LOADED.slice(1), d(1, "main"), s(1, 1, "main"), d(2, "signer"), s(2, 2, "signer"), ...after], { control: "cap+check" });
+  ok(!both([]).notRun && both([req(3, "/")]).notRun, "with cap+check, the same after both windows signed");
   const good = w([...stalled, SECOND]), x = await again(none, good), y = await again(none, none);
   ok(good.ok && x.n === 2 && x.r === good, "a second window that never loaded: launched once more, and the second launch counts");
   ok(y.n === 2 && !y.r.ok, "a second window that never loaded twice fails, and no third launch");
@@ -251,6 +253,11 @@ ok(CONTROL_NAMES.every((n) => controlNamesIn(Buffer.from(`\0${n}\0`)).join() ===
     "its page wasn't served": w([...first, req(5, "/", "404(missing)")]),
     "its page was never asked for": w(first),
     "the last page asked for was before the signature": w([req(1, "/"), req(2, APP), START, req(3, "/"), ...LOADED.slice(1), d(1, "signer"), s(1, 1, "signer")]),
+    "only the main window had signed before it, with cap+check": w([req(1, "/"), req(2, APP), START, ...LOADED.slice(1), d(1, "main"), s(1, 1, "main"), req(3, "/"), d(2, "signer"), s(2, 2, "signer")], { control: "cap+check" }),
+    "its page wasn't sent in full": w([...stalled, "[app] a page file wasn't sent in full: / (Connection reset by peer (os error 10054))"]),
+    "a connection to the page server failed": w([...stalled, "[app] a connection to the page server failed (os error 10054)"]),
+    "the approvals page's signing reply came too late": w([...stalled, "[signer] probe report: hung"]),
+    "later requests weren't logged": w([...stalled, "[localhost] cap reached; later requests not logged"]),
     "the window didn't open": w(stalled, { out: refusedLine.replace("; second window opened", "; second window open failed: no window") }),
     "another call reached the command": w([...stalled, ...main]),
     "a second signature": w([...stalled, d(2, "signer"), s(2, 2, "signer")]),
