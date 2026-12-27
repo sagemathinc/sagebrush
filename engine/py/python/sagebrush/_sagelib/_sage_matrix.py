@@ -6898,7 +6898,8 @@ def matrix(*args, **kwds):
                 for j in range(c):
                     v = ent(i, j)
                     if base is sa.ZZ or base is sa.QQ:
-                        x = _norm(_exact_rows(base, ((v,),))[0][0])
+                        # (a Fraction by itself: _norm would keep one that doesn't convert)
+                        x = _norm(_F(v) if isinstance(v, _F) else _exact_rows(base, ((v,),))[0][0])
                         if base is sa.ZZ and not isinstance(x, int):
                             raise TypeError("no conversion of this rational to integer")
                     else:
