@@ -5822,7 +5822,7 @@ def _expand(e, inner=False):
     return _sum(out)
 
 
-def _marked(e, marks):
+def _marked(e, marks, stem):
     """e with a new symbol for each infinity that is a factor and each
     constant's infinite power, which marks has by that symbol; a function's
     argument as it is."""
@@ -5830,19 +5830,19 @@ def _marked(e, marks):
         return e
 
     def mark(v):
-        m = "_oo%d" % len(marks)
+        m = "%s%d" % (stem, len(marks))
         marks[m] = v
         return _E.Expression(_E._sym_s(m))
     if not e._names() and _kind(e) == "pow":
         return mark(e)
     if _kind(e) != "mul":
-        args = [_marked(a, marks) for a in e.operands()]
+        args = [_marked(a, marks, stem) for a in e.operands()]
         return _sum(args) if _kind(e) == "add" else args[0] ** args[1]
     r = _E.SR(1)
     for f in e.operands():
         if _infinite(f):
             f = mark(_E.SR(float("inf"))) * _num_sign(f)
-        r = r * _marked(f, marks)
+        r = r * _marked(f, marks, stem)
     return r
 
 
@@ -5857,12 +5857,17 @@ def expand(e, **hints):
         return e
     if _has_inf(e._e._s):
         # (each infinite coefficient a positive symbol meanwhile, for oo*(x + 1)*(x - 1) to be oo*x**2 - oo)
-        marks = {}
-        r, kinds = _marked(e._e, marks), dict(e._kinds or {})
+        # (each with a name of its own, that none of the expression's symbols has)
+        marks, stem = {}, "_oo"
+        while any(str(v).startswith(stem) for v in e._e._names()):
+            stem += "_"
+        r, kinds = _marked(e._e, marks, stem), dict(e._kinds or {})
         kinds.update((m, "positive") for m, v in marks.items() if _kind(v) == "num")
         r = _fn_expand(r, kinds) if _has_fn(r._s) else _expand(r)
         for m, v in marks.items():
-            r = _oo_norm(r, kinds, _E.Expression(_E._sym_s(m)), v)
+            # (without their signs: an infinity already back would take the next one's symbol in as a finite number, and
+            # oo*(x + 1) + oo*(x - 1) is nan)
+            r = _oo_norm(r, e._kinds, _E.Expression(_E._sym_s(m)), v)
         return _wrap(_oo_norm(r, e._kinds), e._kinds)
     r = _fn_expand(e._e, e._kinds) if _has_fn(e._e._s) else _expand(e._e)
     return _wrap(_norm(r, e._kinds) if _rooted(r) and (e._kinds or not _in_form(r)) else r, e._kinds, False)

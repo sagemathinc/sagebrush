@@ -1,7 +1,7 @@
 # oo, -oo and nan: arithmetic, sums, products and powers, subs, diff, expand, LaTeX and the assumptions is_real and the like.
 import operator as op
 from fractions import Fraction
-from sympy import (E, Float, Function, Integer, N, Rational, cos, diff, exp, expand, latex, log, nan, oo, pi, sin, solve, sqrt,
+from sympy import (E, Float, Function, Integer, N, Rational, Symbol, cos, diff, exp, expand, latex, log, nan, oo, pi, sin, solve, sqrt,
                    symbols, sympify, tan)
 
 x, y, z = symbols("x y z")
@@ -68,6 +68,16 @@ expand((x+oo)**2)
 expand((x+oo)*(x-oo))
 expand(oo*x*(x+1))
 expand(oo*(r+1))
+expand(oo*(x+1)+oo*(x-1))
+expand(oo*(x+1)+oo*(x-1)).subs(x,-2)
+expand(oo*(x+1)-oo*(y+1))
+expand(oo*(x+1)+oo*(x+2))
+expand(oo*(x+1)+oo*(y-1)+oo*x)
+expand(oo*(p+1)-oo*(p+2))
+expand((oo*(x+1)+oo*(x-1))*y)
+expand((x+1)*(y+oo)-oo*(x-1))
+expand(oo*Symbol('_oo0'))
+expand(oo*(Symbol('_oo0')+1)*(Symbol('_oo_1')-1))
 (x+oo).subs(oo,5)
 (oo*x).subs(oo,2)
 (-oo*x).subs(oo,2)
