@@ -1003,7 +1003,7 @@
   .ft-head { display: flex; align-items: center; gap: 4px; flex: 1 1 0; min-width: 0; } .ft-place .ft-name { flex: 0 1 auto; }
   .ft-place:is(:hover, :focus-within, .sel) .ft-dot.on + .ft-status { display: none; } /* (a connected one's name needs that room beside its buttons) */
   .ft-place .ft-acts { gap: 0; } .ft-place .ft-act { padding: 0 2px; } /* ("This browser" whole beside them, also in a wide font) */
-  .ft-place .ft-root { flex: 0 0 auto; font-size: 11.5px; } .ft-place .ft-root:empty { display: none; }
+  .ft-place .ft-root { flex: 0 0 auto; color: var(--muted); font-size: 11.5px; white-space: nowrap; } .ft-place .ft-root:empty { display: none; }
   /* (the file shown beside the chat: its row marked, as VS Code marks the open editor's) */
   .ft-row.shown { background: rgba(74,107,73,.10); } .ft-row.shown .ft-name { font-weight: 600; } .ft-row.shown.sel { background: rgba(26,115,232,.14); }
   /* (the tree's messages, near the Files panel, with Undo) */
