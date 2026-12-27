@@ -42,9 +42,10 @@ export function activity(a: Activity, off: boolean, chat = "") {
 }
 
 export type Agent = Activity & { chat: string; title: string; handle?: string; host: { id: string; name: string; state: "on" | "wait" | "off" } };
-/** The agents on hosts that are in a project, by their name. (One not made on its host yet too.) */
+/** The agents on hosts that are in a project: all their hosts have in it, as list_agents says them to the agents there, also
+ *  those with an empty chat, which the list leaves out. (One not made on its host yet too.) */
 export function agentsIn(project: string): Agent[] {
-  return (hostAgents?.hosts() ?? []).flatMap((h) => h.chats.filter((c) => c.tags?.includes(project)).map((c) => { const handle = hostAgents!.agentIn(c.id)?.handle; return { ...c, chat: c.id, ...(handle ? { handle } : {}), host: { id: h.id, name: h.name, state: h.state } }; }));
+  return (hostAgents?.hosts(true) ?? []).flatMap((h) => h.chats.filter((c) => c.tags?.includes(project)).map((c) => ({ ...c, chat: c.id, host: { id: h.id, name: h.name, state: h.state } })));
 }
 /** A project's coordinator, as the person chose it: null: none was. here: that agent. gone: it left the project, was
  *  removed or has no name, so there's none (as its hosts have it: host/src/global/coordinator.ts). Neither: not known now. */
@@ -64,9 +65,11 @@ export async function worksWith(host: string): Promise<Set<string> | null> {
 /** What an agent just put in a project can do there now, in a few words. */
 export async function nowIn(chat: string, project: string): Promise<string> {
   const all = agentsIn(project), me = all.find((a) => a.chat === chat), P = calledTag(project);
-  if (!me?.handle) return "Without a name it neither gets messages nor sends any: its ⋯, then Project…, gives it one.";
+  if (!me) return "";
+  // (a host from before every agent had a name)
+  if (!me.handle && me.updated !== Infinity) return `It has no name for messages yet, so it neither gets nor sends any: its ⋯, then Name and project…, gives it one.`;
   const there = all.filter((a) => a.chat !== chat && a.handle && a.updated !== Infinity);
-  if (!there.length) return "No other agent there has a name, so there's nobody to write to yet.";
+  if (!there.length) return "No other agent is there yet, so there's nobody to write to.";
   const later = me.updated === Infinity ? "From its first message on it can" : "It can now", far = there.filter((a) => a.host.id !== me.host.id), its = far.length ? await worksWith(me.host.id) : null;
   const near = there.filter((a) => a.host.id === me.host.id || its?.has(a.host.id)), off = there.filter((a) => !near.includes(a)), hosts = [...new Set(off.map((a) => a.host.name))].join(" and ");
   if (hostAgents?.about(chat)?.agent === "Open model") return `${near.length === 1 ? `@${near[0].handle}` : near.length ? `${near.length} agents there` : "None of the others"} can write to it now. An open model can't write to other agents.`;

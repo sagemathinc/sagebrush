@@ -23,7 +23,10 @@ import { newChatMenu } from "./host-agents";
 import { hasOpenModel, openModelSettings } from "./open-models";
 import { openProjectPage } from "./project-page";
 import { activity, coordinatorOf, localActivity } from "./project-who";
-import { moveTo, projectMenu, projectWindow } from "./projects";
+import { moveTo, projectMenu, projectWindow, retitled } from "./projects";
+import { nameBeside, nameFrom } from "../../workspace/agent-name";
+import { whoWords } from "../dialog-head";
+import { aboutChat } from "./chat-about";
 import { untilLetGo } from "../../workspace/agent-chat/held-key";
 import { focusBack } from "../../workspace/focus-back";
 import { icon } from "../../workspace/icons";
@@ -59,7 +62,7 @@ function threadMenu(t: Thread, at: HTMLElement, rowBtn: HTMLButtonElement, pos?:
   });
   }
   for (const m of hooks.sideMenuItems) if (!!m.host === host && (m.shows?.(t) ?? true)) item(m.label, () => m.run(t));
-  if (uiNext()) item("Project…", () => projectWindow(t.id));
+  if (uiNext()) item(host ? "Name and project…" : "Project…", () => projectWindow(t.id));
   item("Delete", () => { if (host) hostAgents?.remove(t.id); else void deleteThread(t); }, true);
   const r = at.getBoundingClientRect();
   if (!uiNext()) Object.assign(menu.style, { left: `${Math.round(r.left)}px`, top: `${Math.round(r.bottom + 4)}px` });
@@ -119,7 +122,7 @@ function renameThread(t: Thread, rowBtn: HTMLButtonElement) {
     if (done) return;
     done = true;
     const v = input.value.trim().slice(0, 120), on = !!hostAgents?.thread(t.id);
-    if (keep && v && (v !== t.title || (said && !on && !t.named))) { t.title = v; if (on) hostAgents!.rename(t.id, v); else { t.named = true; delete t.made; save(); } }
+    if (keep && v && (v !== t.title || (said && !on && !t.named))) { const was = t.title; t.title = v; if (on) { hostAgents!.rename(t.id, v); retitled(t.id, was); } else { t.named = true; delete t.made; save(); } }
     input.remove(); sidebarKey = ""; renderSidebar();
   };
   input.onkeydown = (e) => { if (e.key === "Enter") { e.preventDefault(); finish(true, true); byKey(t.id); } else if (e.key === "Escape") { e.preventDefault(); finish(false); byKey(t.id); } else if (e.key === "Tab") { /* (on from the row, either way) */ finish(true); focusRow(t.id); } };
@@ -127,7 +130,7 @@ function renameThread(t: Thread, rowBtn: HTMLButtonElement) {
 }
 async function deleteThread(t: Thread) {
   if (isRunning(t)) { toast("Stop this chat's agent before deleting the chat.", 5000); return; }
-  if (!confirm(`Delete the chat "${t.title}"? Its messages are removed from this browser; files it made stay.`)) return;
+  if (!confirm(`Delete the chat ${whoWords(aboutChat(t.id))}? Its messages are removed from this browser; files it made stay.`)) return;
   // (the next UI: from Home the chat isn't shown, so there is nothing of it to leave, and Home stays as it is)
   // (asked before anything of it is put away: Cancel leaves it as it was)
   if (!(await mayEndThread(t.id))) return;
@@ -415,6 +418,10 @@ export function renderSidebar() {
     a.className = "thread" + (t.id === state.current && !fileMode ? " on" : "");
     a.dataset.thread = t.id;
     a.append(Object.assign(document.createElement("span"), { className: "tname", textContent: t.title }));
+    // (its name for messages, where it isn't the title: beside it, in the row's one line)
+    //  (one that nobody writes to yet: only where it isn't just what its host made of the title, or for want of one)
+    const called = on?.handle ?? "";
+    if (nameBeside(t.title, called) && (on!.tags?.length || (nameFrom(t.title) !== called && !/^agent-\d+$/.test(called)))) a.append(Object.assign(document.createElement("small"), { className: "tas", textContent: `@${called}` }));
     if (leads) a.append(leadSign(leads));
     a.title = place ? `${t.title}, ${place === "this browser" ? "in" : "on"} ${place}` : t.title;
     if (on ? listedIn(on.tags) : listedHere(t)) {

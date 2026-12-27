@@ -13,8 +13,8 @@ export function nameFrom(title: string): string {
   for (const w of wordsOf(title)) { if (s && s.length + w.length > 23) break; s += (s ? "-" : "") + w.slice(0, 24); }
   return s.length < 3 || NOT.has(s) ? "" : s;
 }
-/** The title and the name are one to a person: whoever knows the one knows the other. */
-export const sameName = (title: string, name: string) => wordsOf(title).join("-") === name;
+/** Whether a name is said beside the title: not where they are one to a person, who knows the other from the one. */
+export const nameBeside = (title: string, name: string) => !!name && wordsOf(title).join("-") !== name;
 /** `base`, or with the first number that makes it free: relay-tests, relay-tests-2. Without a base: agent-1. */
 export function freeName(base: string, free: (name: string) => boolean): string {
   if (base && free(base)) return base;

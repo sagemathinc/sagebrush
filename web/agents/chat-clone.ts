@@ -8,11 +8,14 @@
 // A host's chat is cloned by its host (chat.clone, autohost src/main.ts cloneChat); a browser's here. Plain DOM.
 import { sinceClear, type Artifact, type Thread, type Turn, type UserEntry } from "../workspace/agent-chat/events";
 import { messageKey } from "../workspace/agent-chat/preface";
+import { type About, headFor, whoWords } from "./dialog-head";
 
 /** `tags`, `coordinator`: the authority the person left ticked (all of the source's, by default) */
 export type CloneOpts = { summary: number; sensors: boolean; handle?: string; title: string; tags?: string[]; coordinator?: boolean };
 type HostChat = { hostId: string; host: string };
 export type CloneDeps = {
+  /** which chat it is, as the dialog's title says it */
+  about: About;
   /** the chat's host, if it's a host's chat */
   hostOf(t: Thread): HostChat | null;
   /** what answers in the chat, in words ("Claude on lite", "Qwen3.5-9B (OpenRouter)", "Claude in your browser") */
@@ -100,7 +103,7 @@ export function cloneDialog(t: Thread, d: CloneDeps): Promise<string | null> {
   style();
   return new Promise((done) => {
     const dlg = el("div", { className: "cl-dlg" });
-    dlg.setAttribute("role", "dialog"); dlg.setAttribute("aria-label", "Clone this agent");
+    dlg.setAttribute("role", "dialog"); dlg.setAttribute("aria-label", `Clone: ${whoWords(d.about)}`);
     const from = document.activeElement as HTMLElement | null;
     const close = (v: string | null) => { dlg.remove(); from?.focus?.({ preventScroll: true }); done(v); };
     const h = d.hostOf(t), tt = t as Thread & { handle?: string; tags?: string[] };
@@ -108,12 +111,12 @@ export function cloneDialog(t: Thread, d: CloneDeps): Promise<string | null> {
     const title = el("input", { type: "text", value: `${t.title} (clone)`.slice(0, 120), className: "cl-title" });
     title.setAttribute("aria-label", "The clone's name");
     const handle = tt.handle ? el("input", { type: "text", value: d.nextHandle(tt.handle), className: "cl-handle", spellcheck: false }) : null;
-    handle?.setAttribute("aria-label", "The clone's handle");
+    handle?.setAttribute("aria-label", "The clone's name for messages");
     const rows: [string, Node | string][] = [
       ["Name", title],
       ["Agent", `${d.agentWords(t)}${d.settingsWords(t) ? ` · ${d.settingsWords(t)}` : ""}`],
       ["Where", h ? `On ${h.host} (its working folder there)` : "In this browser"],
-      ...(handle ? [["Handle", el("span", {}, "@", handle, el("small", { textContent: ` (this one is @${tt.handle}: handles are unique)` }))] as [string, Node]] : []),
+      ...(handle ? [["Name for messages", el("span", {}, "@", handle, el("small", { textContent: ` (this one is @${tt.handle}: no two have one name)` }))] as [string, Node]] : []),
       ...(files.length ? [["Open files", files.map((a) => a.title).slice(0, 6).join(", ") + (files.length > 6 ? `, and ${files.length - 6} more` : "")]] as [string, string][] : []),
     ];
     // (the same authority as the source, all of it ticked: one click clones it; unticking is possible, never needed)
@@ -150,7 +153,7 @@ export function cloneDialog(t: Thread, d: CloneDeps): Promise<string | null> {
       close(r.id);
     };
     const box = el("div", { className: "cl-box" },
-      el("h2", { textContent: "Clone this agent" }),
+      headFor(el("h2"), "Clone", d.about),
       el("p", { textContent: "A new, empty chat with the same agent and settings." }),
       dl, sumRow, sensRow,
       err, el("div", { className: "cl-foot" }, cancel, ok));

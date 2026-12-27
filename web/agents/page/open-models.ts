@@ -6,6 +6,8 @@
 //
 // The loop, the picker and the OpenAI SDK are a chunk of their own (om/chunk.ts, dist/agents/open-models.js), fetched
 // the first time a chat needs them; the page's bundle carries only the chat's model's name (om/label.ts).
+import { headFor } from "../dialog-head";
+import { aboutChat } from "./chat-about";
 import type { Draft, Thread } from "../../workspace/agent-chat/events";
 import type { LocalTurn } from "../../workspace/agent-chat/session";
 import { leftOut, openedAgain } from "../om/folder";
@@ -152,7 +154,7 @@ function give(om: ReturnType<Chunk["openModels"]>, t: Thread, m: OpenModel) {
 }
 /** The settings of a chat's open model in this browser, in their window (`at`: at that row). */
 export async function openModelSettings(t: Thread, at?: "steps") {
-  try { (await load()).om.settings($("#agent-opts"), t.id, () => void chooseOpenModel(t), at); } catch (e) { toast(`Couldn't load the open models: ${String((e as Error)?.message ?? e).slice(0, 200)}`, 8000); }
+  try { (await load()).om.settings($("#agent-opts"), t.id, () => void chooseOpenModel(t), at); const h = document.getElementById("om-set-title"); if (h) headFor(h, "Agent and model", aboutChat(t.id)); } catch (e) { toast(`Couldn't load the open models: ${String((e as Error)?.message ?? e).slice(0, 200)}`, 8000); }
 }
 /** "Model settings" in what a turn says when it ended at its limit of steps (workspace/message-link.ts stoppedAt): a click
  *  or Enter opens those of the chat shown, wherever its model runs. */

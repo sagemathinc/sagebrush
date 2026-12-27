@@ -138,16 +138,19 @@ export type HostAgents = {
   };
   /** the chat list's sections: each host's chats (`row` draws one), and how many hosts there are; `update`: a version of
    *  its own that can be installed there now */
-  hosts(): { id: string; name: string; state: "on" | "wait" | "off"; words: string; /** what to say where it lists no chat, if not that there is none */ none?: string; update?: string; chats: { id: string; title: string; tags?: string[]; /** when it was last written in (one not made yet: Infinity) */ updated: number; activeSince?: number; lastReply?: string; wakes?: string[]; pinned?: boolean; running: boolean; waiting: boolean; questions: { id?: string; text: string; at: number }[] }[] }[];
+  /** The person's hosts with their chats; `all`: also those no one has written in or named yet, which the list leaves out. */
+  hosts(all?: boolean): { id: string; name: string; state: "on" | "wait" | "off"; words: string; /** what to say where it lists no chat, if not that there is none */ none?: string; update?: string; chats: { id: string; title: string; tags?: string[]; /** its name for messages */ handle?: string; /** when it was last written in (one not made yet: Infinity) */ updated: number; activeSince?: number; lastReply?: string; wakes?: string[]; pinned?: boolean; running: boolean; waiting: boolean; questions: { id?: string; text: string; at: number }[] }[] }[];
   /** resolves once it's shown, or stays closed */
   open(id: string): void | Promise<void>;
   /** the chat shown with its agent's questions beside it, at `question` */
   answer(id: string, question?: string): void;
   /** the host's own window, at its sign-ins or its updates if that's what was pressed */
-  panel(host: string, view?: "main" | "signins" | "updates"): void;
+  panel(host: string, view?: "main" | "signins" | "updates" | "agents"): void;
   /** a new chat there, in that project if one is given */
   create(host: string, project?: string): void;
   /** a chat's agent as others know it: its name, and its projects and groups; null: it's on no host */
+  /** the first agent-1, agent-2, … that none of the person's agents is called */
+  suggested(): string;
   agentIn(id: string): { title: string; host: string; handle?: string; tags: string[] } | null;
   /** the person's word on both; null once it's so, or why not */
   putIn(id: string, a: { handle: string; tags: string[] }): Promise<string | null>;
