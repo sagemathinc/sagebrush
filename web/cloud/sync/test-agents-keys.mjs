@@ -82,6 +82,9 @@ try {
     await type(P, end);
     await press(P, "Go on");
   };
+  /** P's localStorage filled (whether anything still fits), and emptied of that again */
+  const fill = (P) => P.ev(`(() => { let n = 0; for (let k = 1 << 22; k >= 1; k >>= 1) for (;;) { try { localStorage.setItem("full-" + n, "x".repeat(k)); n++; } catch { break; } } try { localStorage.setItem("sagebrush-more", "1"); return true; } catch { return false; } })()`);
+  const empty = (P) => P.ev(`(Object.keys(localStorage).filter((k) => k.startsWith("full-")).forEach((k) => localStorage.removeItem(k)), true)`);
   /** the sessions that wait to be answered */
   const sessionsOf = (P) => P.ev(`fetch("/api/sync/v1/e2e/enroll").then((r) => r.json()).then((x) => x.waiting.map((w) => w.session))`);
   const line = (P) => P.ev(`(${PLACE})?.text ?? null`);
@@ -516,7 +519,7 @@ try {
   await gone(a);
   ok(true, "a: it asks about c no longer, by itself, once c goes on with the recovery code");
   // (a browser whose localStorage is full, until it is said)
-  const room = await c.ev(`(() => { let n = 0; for (let k = 1 << 22; k >= 1; k >>= 1) for (;;) { try { localStorage.setItem("full-" + n, "x".repeat(k)); n++; } catch { break; } } try { localStorage.setItem("sagebrush-more", "1"); return true; } catch { return false; } })()`);
+  const room = await fill(c);
   ok(!room, "(c's localStorage is full)");
   await type(c, "not a code");
   await press(c, "Go on");
@@ -602,7 +605,7 @@ try {
   await has(c, "Remove the ones you lost", 40000);
   const back = [await waits(c), await unsaid(c)];
   ok(back[0].cloud && back[0].first === null && /not syncing yet/.test(back[0].place?.text) && back[1] === 1, "c: the page reloaded before it was said, its localStorage full: asked again, nothing opened or sent", back);
-  await c.ev(`(Object.keys(localStorage).filter((k) => k.startsWith("full-")).forEach((k) => localStorage.removeItem(k)), true)`);
+  await empty(c);
   const dated = await c.ev(`[...${DLG}.querySelectorAll(".mfk-tick")].map((x) => x.innerText.replace(/\\s+/g, " "))`);
   ok(dated.length > 0 && dated.every((x) => /added .*20\d\d.*\d:\d\d/.test(x)) && /This browser stays/.test(await text(c)), "c: each of the others with when it was added, to the minute; and that this browser isn't one of them", dated);
   await c.ev(`(${DLG}.querySelectorAll("input[type=checkbox]").forEach((x) => { x.checked = true; }), true)`);
@@ -953,8 +956,11 @@ try {
       await press(n, "Remove");
     };
     await title(g, "This browser was removed", 60000);
+    // (its localStorage is full as it begins)
+    ok(!(await fill(g)), "(g's localStorage is full)");
     await press(g, "Approve it again");
     await has(g, "It asks there about this one");
+    await empty(g);
     await title(n, "Is this you?", 40000);
     // (what it says as it gives up is lost: its first try still waits)
     origins[5].refuse((method, url) => method === "POST" && /\/enroll\/\w+\/2$/.test(url));
@@ -972,10 +978,17 @@ try {
     origins[5].refuse(null);
     // (it looks at once when the page is seen again, and else every 10 s)
     const still = await sessionsOf(g);
+    const looked = async () => {
+      await g.until(`performance.getEntriesByType("resource").some((x) => new URL(x.name).pathname === "/api/sync/v1/e2e/enroll")`, 30000);
+      await sleep(1000);
+      return text(g);
+    };
     await g.ev(`(performance.clearResourceTimings(), document.dispatchEvent(new Event("visibilitychange")), true)`);
-    await g.until(`performance.getEntriesByType("resource").some((x) => new URL(x.name).pathname === "/api/sync/v1/e2e/enroll")`, 20000);
-    await sleep(1000);
-    ok(!!firstTry && still.includes(firstTry) && (await text(g)) === null, "g: its own first try, which still waits, isn't asked about there once it's approved", { firstTry, still, text: await text(g) });
+    const says = await looked();
+    ok(!!firstTry && still.includes(firstTry) && says === null, "g: its own first try, which still waits, isn't asked about there once it's approved", { firstTry, still, says });
+    await load(g, 5);
+    const says2 = await looked();
+    ok((await sessionsOf(g)).includes(firstTry) && says2 === null, "g: nor by a page loaded anew", says2);
     ok(true, "g: given up and begun again while n asks about it: Show code there shows the digits of the last try");
     await removeFirst(2);
     await has(n, "Removed “", 60000);

@@ -651,6 +651,19 @@ try {
     ok(r === true && s !== lost && only === true, "one that begins again waits once, with its last try", [r, only]);
     await one.run(`window.ap = await (await load()).approveEnrollment(${J(s)}, { pollMs: 50 }); return 1`);
     ok(J((await one.run(`return (await load()).waitingEnrollments()`)).ok) === J([]), "and not once one of them has answered");
+    {
+      // (what it says as it gives up is lost too: the first try still waits when the browser is one of the account's)
+      const three = await open(await site(A), vid), was = (await one.run(`return (await load()).waitingEnrollments()`)).ok;
+      r = await three.run(`try { await K.DeviceKeys.enroll("three", acct, async (m, p, x) => { if (m === "POST" && p.endsWith("/2")) throw new Error("no request"); const r = await K.sameOrigin(m, p, x); if (m === "POST") throw new Error("no answer"); return r; }); } catch (e) { return String(e.message); }`);
+      const its = ((await one.run(`return (await load()).waitingEnrollments()`)).ok ?? []).filter((x) => !was.includes(x));
+      await enroll(one, three, "three");
+      const theirs = (await two.run(`window.en = await K.DeviceKeys.enroll("two", acct); return en.session`)).ok;
+      const list = async () => [(await one.run(`return (await load()).waitingEnrollments()`)).ok, (await three.run(`return (await load()).waitingEnrollments()`)).ok];
+      const now = await list();
+      await three.reload();
+      const later = await list();
+      ok(r.ok === "no answer" && its.length === 1 && [now, later].every(([a, b]) => a?.includes(its[0]) && a.includes(theirs) && b && !b.includes(its[0]) && b.includes(theirs)), "a browser's own first try, its answer lost, still waits once it is approved: the others are told, it isn't, after a reload either; and it is told of another's", { r, its, theirs, now, later });
+    }
     r = await one.run(`const k = await load(), out = []; for (const seq of [1000, 0]) { const real = k.t; k.t = async (m, p, ...a) => { const r = await real(m, p, ...a); return { ...r, json: { ...r.json, seq } }; }; await k.waitingEnrollments(); out.push(k.behind); k.t = real; } await k.waitingEnrollments(); return [...out, k.behind];`);
     ok(J(r.ok) === J([true, false, false]), "asking also tells whether the account's devices changed since this one read them", r);
   }
