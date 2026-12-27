@@ -6,7 +6,7 @@
 import { focusBack } from "./focus-back";
 import { signInUrl, type ShareStatus } from "../share-client/upload";
 import { askOwner, copyOf, deleteDb, forgetHosts, onlyHere, ownerAsked, ownerKnown, ownerNow, signingOut, type Whose } from "./hostlink/sign-out";
-import { accountAsked, doubtHere, filesLocked, olderThanKnown, outdated, setSignedInHere, SIGNED_IN_KEY } from "./signed-in";
+import { accountAsked, doubtHere, filesLocked, setSignedInHere, SIGNED_IN_KEY } from "./signed-in";
 
 /** The account's endpoint: a 2xx with JSON means signed in, 401 signed out; anything else (another status, a parse or
  * network error, or the 10 s timeout) hides the control. */
@@ -59,8 +59,7 @@ const askSite = async (): Promise<AccountState> => {
     const t = Date.now(), { a, asked } = await askedTwice(await readAccount(AbortSignal.timeout(10_000)), t);
     if (a.state === "none" || signingOut()) return a;
     const id = a.state === "in" ? a.id : null;
-    if (await outdated(id, asked)) continue;
-    if (!olderThanKnown(asked)) await setSignedInHere(id, asked).catch(() => {});
+    if (!(await setSignedInHere(id, asked).catch(() => true))) continue;
     return a;
   }
   return { state: "none" };
@@ -408,8 +407,7 @@ export function mountAccount(slot: HTMLElement, host: AccountHost = {}): { ready
     // (who is signed in here, for every tab (signed-in.ts): written before anything follows it; not known, left as it was.
     //  An answer that is out of date is neither written nor shown: asked again)
     const id = a.state === "in" ? a.id : null;
-    if (a.state !== "none" && (await outdated(id, asked).catch(() => false))) a = await askSite();
-    else if (a.state !== "none") await setSignedInHere(id, asked).catch(() => {});
+    if (a.state !== "none" && !(await setSignedInHere(id, asked).catch(() => true))) a = await askSite();
     if (!gone) draw(a);
     if (a.state !== "none") void followLock(true);
     return a;

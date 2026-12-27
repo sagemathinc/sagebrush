@@ -91,7 +91,7 @@ async function ask(ms: number, behind = false) {
       let n = 0;
       await askOwner(async () => (n++ ? (await askedTwice(await readAccount(AbortSignal.timeout(10_000)), Date.now())).a : first));
     }
-    await setSignedInHere(id, at);
+    if (!(await setSignedInHere(id, at))) return;
     // (hidden by it, or shown again: that's follow's)
     if (hidden() === hid && (was || shut) && !hid) { shut = false; reopenGlobal(); }
   } finally { asking = false; }
