@@ -82,10 +82,16 @@ export function openProjectPage(id: string) {
   const together = el("dd"), key = el("dd", { textContent: id });
   together.style.minHeight = "2lh";
   /** Which of the computers that have its agents work together, as they say (asked while Details is open). */
-  let asked = 0;
-  async function drawTogether() {
-    const mine = ++asked, hosts = [...new Map(agentsIn(id).map((a) => [a.host.id, a.host])).values()];
+  let asked = 0, computers = "";
+  async function drawTogether(l: Agent[]) {
+    const hosts = [...new Map(l.filter((a) => a.host.id).map((a) => [a.host.id, a.host])).values()];
+    // A turn can redraw the window many times without changing its computers.
+    const sig = JSON.stringify(hosts);
+    if (sig === computers) return;
+    computers = sig;
+    const mine = ++asked;
     if (hosts.length < 2) { together.textContent = hosts.length ? `Its agents are all on ${hosts[0].name}.` : "It has no agents on a computer."; return; }
+    together.textContent = "Checking…";
     const says = await Promise.all(hosts.map(async (h) => [h, await worksWith(h.id)] as const));
     if (mine !== asked) return;
     const known = says.filter(([, s]) => s), apart = known.flatMap(([h, s]) => hosts.filter((x) => x.id > h.id && !s!.has(x.id)).map((x) => `${h.name} and ${x.name} don't work together now, so their agents can't write to each other.`)), quiet = says.filter(([, s]) => !s).map(([h]) => h.name);
@@ -96,7 +102,7 @@ export function openProjectPage(id: string) {
     el("dt", { textContent: "Messages" }), el("dd", { textContent: "An agent that gets one acts on it with what it may do on its own computer. An open model gets them, but can't write any." }),
     el("dt", { textContent: "Chats in this browser" }), el("dd", { textContent: "are only listed here: they get no messages, and none of the project's notes." }),
     el("dt", { textContent: "Computers" }), together, el("dt", { textContent: "Project id" }), key));
-  details.addEventListener("toggle", () => { if (details.open) void drawTogether(); });
+  details.addEventListener("toggle", () => { if (details.open) void drawTogether(its()); else computers = ""; });
   const x = Object.assign(button("✕", () => d.close(), "hp-x"), { title: "Close" });
   x.setAttribute("aria-label", "Close");
   d.prepend(el("div", { className: "hp-head" }, head, x));
@@ -122,6 +128,7 @@ export function openProjectPage(id: string) {
     const c = coordinatorOf(id), lead = c?.here && c.chat;
     for (const a of l) row(a, lead);
     drawLead(l);
+    if (details.open) void drawTogether(l);
     none.hidden = l.length > 0;
     const on = l.filter((a) => a.running && a.host.state === "on").length, t = l.length ? `${l.length}${on ? ` · ${on} working now` : ""}` : "";
     if (count.textContent !== t) count.textContent = t;

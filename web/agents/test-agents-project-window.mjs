@@ -59,6 +59,13 @@ await rig("agents-project-window", async (K) => {
     const row = ${D}.querySelector('[data-agent="' + id + '"]'), tip = document.querySelector('#threads .thread[data-thread="' + id + '"]').title;
     return !!row.title && tip.endsWith(row.title);
   })`), "PW-tip: running, idle and waiting rows have the same words in the left panel");
+  await P.ev(`(${D}.querySelector(".hp-details").open = true, true)`);
+  await P.until(`${D}.querySelector(".hp-details").innerText.includes("big-server")`);
+  H2.messages.setAgent(up, { tags: [] });
+  ok(await seen(`${D}.querySelector(".hp-details").innerText.includes("all on lite")`, 2500), "PW-computers: Details follows the last agent on a computer out of the project");
+  H2.messages.setAgent(up, { tags: [S] });
+  await P.until(`!!${D}.querySelector('[data-agent="${up}"]')`);
+  await P.ev(`(${D}.querySelector(".hp-details").open = false, true)`);
   await K.dark(false); await K.shot("project-light"); await K.dark(true); await K.shot("project-dark"); await K.dark(false);
   await P.ev(`(${one(loose)}.click(), true)`);
   ok(await seen(`document.querySelector('#ask-drawer:not([hidden]) .ask-q')?.textContent.includes("Which tests")`, 2500), "PW-answer: press to go to the question");
