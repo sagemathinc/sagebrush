@@ -63,6 +63,8 @@ export class PatchHistory {
     this.from = null; this.lastSnap = null; this.olds = []; this.backing = null; this.backTo = 0; this.snapping = null;
     this.store = store; this.codec = codec; this.session = null; this.listeners = new Set(); this.edits = null;
     this.paused = false; this.pausedForDebt = null; this.refusedTime = null; this.tail = null; this.rebuilding = null; this.again = false; this.gen = 0;
+    // (read anew, as another tab has cleared it or it moved: there is no session till this is done)
+    this.anew = null;
     this.clientId = makeClientId(); this.lastMs = 0; this.version = 1;
     // (the store as the session sees it: its append noting a refusal, the rest as they are)
     this.guarded = new Proxy(store, { get: (t, k) => (k === "append" ? (env) => this.appendMade(env) : typeof t[k] === "function" ? t[k].bind(t) : t[k]) });
@@ -230,7 +232,7 @@ export class PatchHistory {
     this.begin(got);
     this.snapshotDue(true);
     this.unclear?.();
-    this.unclear = this.store.onClear?.(() => this.init().then(() => this.emit()));
+    this.unclear = this.store.onClear?.(() => (this.anew = this.init().then(() => this.emit())));
     return this;
   }
   on(f) { this.listeners.add(f); return () => this.listeners.delete(f); }

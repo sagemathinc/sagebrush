@@ -284,6 +284,7 @@ export class NotebookHistory extends PatchHistory {
     this.lastHere = now;
     const run = async () => {
       await this.takeStored();
+      if (!this.session) await this.anew?.catch(() => {});
       if (!this.session) return;
       // (the newest hundred: `was` is among them, but in a tab that wasn't told of a hundred versions)
       for (const t of this.editTimes().slice(-100).reverse()) {

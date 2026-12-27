@@ -499,12 +499,11 @@ export function notebookChrome(o: {
       if (now !== whose && whose !== null) return false;
       whose = now; elsewhere = false;
       if (!begun) return true;
-      const at = key, before = [histories, ...taking.keys()], was = h;
-      h = null; was?.close();
-      begun = begun.then(() => Promise.all([store?.appending, ...before])).then(() => me.open(undefined, at, now, null));
+      const at = key, before = [histories, ...taking.keys()], left = leave(null);
+      begun = begun.then(() => left).then(() => Promise.all([store?.appending, ...before])).then(() => me.open(undefined, at, now, null));
       return true;
     };
-    const written = () => historyLeft(Promise.resolve(begun).then(() => store?.appending));
+    const written = (left?: Promise<unknown>) => historyLeft(Promise.all([begun, left]).then(() => store?.appending));
     const versions = (): any[] => (mine() && (all?.versions() ?? h?.versions())) || [];
     async function everywhere() {
       try { [tt, hist] = await Promise.all([import(/* @vite-ignore */ new URL("sagebrush-tt.js", SITE).href), import(/* @vite-ignore */ new URL("sagebrush-history.js", SITE).href)]); } catch (e) { console.warn("history:", e); return; }
@@ -518,13 +517,16 @@ export function notebookChrome(o: {
     // (what isn't kept yet, in order, with whose it is and when it was made: the history isn't open, or the file's version
     //  before it is being looked for)
     const queue: { doc: any; file?: { was: any; meta?: { elsewhere: true } }; who: string | null; at: number }[] = [];
-    let keeping: Promise<void> | null = null, opening: any = null, wall: number | null = null;
+    let keeping: Promise<void> | null = null, wall: number | null = null;
+    /** those being opened, or closed: what waits still goes into them */
+    const also = new Set<any>();
     /** Into `to`, `who`'s history: what waits and is theirs. */
     function keep(to = h, who = whose): Promise<void> {
       if (keeping) return keeping.then(() => keep(to, who));
       const all = (async () => {
-        // (no session: it's being read anew, as another tab has cleared it, or it moved)
-        for (let i; to?.session && (to === h || to === opening) && !asking && (i = queue.findIndex((q) => q.who === who)) >= 0; ) {
+        for (let i; to && (to === h || also.has(to)) && !asking && (i = queue.findIndex((q) => q.who === who)) >= 0; ) {
+          // (it's being read anew, as another tab has cleared it, or it moved)
+          if (!to.session) { await to.anew?.catch(() => {}); if (!to.session) return; continue; }
           const [x] = queue.splice(i, 1);
           wall = x.at;
           try { if (x.file) await to.read(x.doc, x.file.was, x.file.meta); else to.typed(x.doc); } catch (e) { console.warn("history:", e); }
@@ -532,6 +534,17 @@ export function notebookChrome(o: {
         }
       })().finally(() => { if (keeping === all) keeping = null; });
       return (keeping = all);
+    }
+    /** This page has it open no longer: closed once all that `who` typed in it is kept. */
+    function leave(who: string | null): Promise<unknown> {
+      const its = h;
+      h = null;
+      if (!its || theirs) return Promise.resolve();
+      const typed = queue.filter((q) => q.who === who && !q.file), close = () => { also.delete(its); try { its.close(); } catch {} };
+      if (!its.session && typed.length) { also.add(its); return keep(its, who).finally(close); }
+      for (const x of typed) { queue.splice(queue.indexOf(x), 1); wall = x.at; try { its.typed(x.doc); } catch {} wall = null; }
+      close();
+      return Promise.resolve();
     }
     function draw(toEnd = false) {
       const vs = versions();
@@ -603,7 +616,7 @@ export function notebookChrome(o: {
         try {
           const [hmod, db] = await Promise.all([import(/* @vite-ignore */ new URL("sagebrush-history.js", SITE).href), mod.openHistoryDb()]);
           await first;
-          if (!main && alive && mine()) await o.another?.(at);
+          if (!main && alive && ownerNow() === who) await o.another?.(at);
           // (closed meanwhile: what was typed in it is kept all the same)
           if (!alive && !queue.some((q) => q.who === who && !q.file)) return;
           if (!db) { why = "TimeTravel needs this browser's storage, which is not available here."; return; }
@@ -615,13 +628,13 @@ export function notebookChrome(o: {
           // (as the notebook page's own: web/page/session.ts startHistory)
           const drain = () => hh.drain(main, { reconcile: async (r: any) => { if (r) await hh.keepVersion({ ...r, cells: withCellIds(at, r.cells ?? []) }, r.historyAutosaveId ? { autosaveId: r.historyAutosaveId } : undefined); } });
           if (main) await drain();
-          opening = hh;
+          also.add(hh);
           await keep(hh, who);
-          opening = null;
+          also.delete(hh);
           if (!alive || (placed && whose !== who)) return hh.close();
           h = hh;
           void keep();
-          h.on(() => { if (h === hh && hh.session && queue.length) void keep(); if (!sec.hidden) draw(false); });
+          h.on(() => { if (!sec.hidden) draw(false); });
           if (!sec.hidden) draw(true);
           return main && drain;
         } catch (e) { why = `TimeTravel couldn't load: ${String((e as Error)?.message ?? e).slice(0, 200)}`; if (!sec.hidden) draw(true); }
@@ -660,8 +673,7 @@ export function notebookChrome(o: {
       record(doc: any, file?: { was: any; meta?: { elsewhere: true } }) { if (!mine()) return; queue.push({ doc, file, who: whose, at: Date.now() }); void keep(); },
       close() {
         all?.close(); all = null; off?.();
-        if (!theirs) try { if (h?.session) for (const x of queue.splice(0)) if (!x.file && x.who === whose) h.typed(x.doc); h?.close(); } catch {}
-        h = null; written();
+        written(leave(whose));
         try { view?.destroy?.(); } catch {}
       },
     };
