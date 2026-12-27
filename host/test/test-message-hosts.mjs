@@ -98,6 +98,31 @@ const two = async (names = ["Studio", "Big server"], o) => { const W = world(nam
   ok(/5 s ago already/.test(s4) && /^Delivered to .*waits there/.test(s5), "within 20 s of its turn it's a retry, after that a new one", [s4, s5]);
   W.end();
 }
+// The recipient queued it on reconnect. The sender hasn't heard that yet when the same text is sent again.
+for (const stop of [true, false]) {
+  let wait, release, answer;
+  const W = await two(undefined, { wait: () => wait?.() }), a = W.agent(0, 0), b = W.agent(1, 0, ["t"], true), [A, B] = W.hosts;
+  const text = "check the build", send = () => W.send(0, a, "a-1-0@big-server", text);
+  await W.on(0, 1); W.off(0, 1);
+  const first = await send();
+  W.eat = (_, __, method) => {
+    if (method === "peer.message" && !release) wait = () => new Promise((r) => { release = r; wait = null; });
+  };
+  const reconnect = W.on(0, 1);
+  await until(() => !!release);
+  const queued = B.chats.waiting(b).join();
+  if (stop) B.chats.stop(b);
+  const retry = send().then((r) => { answer = r; });
+  // A new message waits behind the first until its answer comes.
+  const before = await until(() => !!answer || A.chats.notices(a).length > 0);
+  release(); await Promise.all([reconnect, retry]);
+  B.chats.finish(b); await W.on(0, 1);
+  const notices = A.chats.notices(a), ids = W.messages(0).map((m) => m.params.id);
+  const once = before && /^Held/.test(first) && queued === text && B.chats.texts(b).join() === text && !B.chats.waiting(b).length && !held(A);
+  if (stop) ok(once && /^Delivered/.test(answer) && ids.length === 2 && ids[0] !== ids[1] && notices.length === 1 && A.chats.all.get(a).about[0] === ids[0] && /the person stopped/.test(notices[0]), "Stop before the queue's answer arrives: the retry is a new message, and only the first is reported stopped", [answer, ids, notices, B.chats.texts(b)]);
+  else ok(once && /already waits in its queue/.test(answer) && ids.length === 1 && !notices.length, "no Stop before the queue's answer arrives: the retry finds the queued message, delivered once", [answer, ids, notices, B.chats.texts(b)]);
+  W.end();
+}
 // ================= in their order, whatever holds one up
 {
   const W = await two(), a = W.agent(0, 0), b = W.agent(1, 0), c = W.agent(0, 1), [A, B] = W.hosts, to = "a-1-0@big-server";

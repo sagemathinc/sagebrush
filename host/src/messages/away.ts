@@ -116,7 +116,7 @@ export function openAway(c: Core, others: Others | undefined) {
   const held = (id: string) => c.state().held.filter((m) => m.host === id && !m.over && !cut.has(m.id)), still = (m: Held) => c.state().held.find((x) => x.id === m.id && !x.over), pairOf = (m: Held) => `${m.from}>${m.to}@${m.host}`;
   /** Those that went and aren't there, by an answer since this host started: known to wait here only. */
   const back = new Set<string>();
-  /** A retry may ask about the same message as a reconnect. Only an answer about the latest attempt counts. */
+  /** A retry may ask about the same message as a reconnect. An answer that it isn't there must be about the latest attempt. */
   const attempts = new Map<string, { pending: boolean }>();
   /** It may be there: its answer didn't come. */
   const maybe = (m: Held) => !!m.went && !m.there && !back.has(m.id);
@@ -172,15 +172,15 @@ export function openAway(c: Core, others: Others | undefined) {
   /** Ask a host what became of these. False: it can't say now. */
   async function ask(id: string, l: Held[]): Promise<boolean> {
     for (let i = 0; i < l.length; i += ASK_MAX) {
-      const part = l.slice(i, i + ASK_MAX).filter((m) => !attempts.get(m.id)?.pending);
-      if (!part.length) continue;
-      const sent = part.map((m) => attempts.get(m.id)), got = (await others!.call(id, "peer.became", { messages: part.map((m) => ({ id: m.id, to: m.to })) }, CALL_MS)).result?.states;
+      const part = l.slice(i, i + ASK_MAX);
+      // "It isn't here" counts only if we asked after the latest send finished. A send in progress
+      // when we asked (null) may have arrived since, even if its answer has come by now.
+      const sent = part.map((m) => { const a = attempts.get(m.id); return a?.pending ? null : a; });
+      const got = (await others!.call(id, "peer.became", { messages: part.map((m) => ({ id: m.id, to: m.to })) }, CALL_MS)).result?.states;
       if (!Array.isArray(got) || got.length !== part.length) return false;
-      // "It isn't here" from before it went says nothing about where it is now.
-      const current = (m: Held, k: number) => sent[k] === attempts.get(m.id) && still(m);
-      const lost = part.filter((m, k) => got[k] === null && current(m, k));
+      const lost = part.filter((m, k) => got[k] === null && sent[k] === attempts.get(m.id) && still(m));
       if (lost.length) { try { if (lost.some((m) => still(m)!.there)) change(new Set(lost.map((m) => m.id)), { there: undefined }); } catch (e) { log(`[messages] ${(e as Error).message}`); return false; } for (const m of lost) back.add(m.id); }
-      part.forEach((m, k) => { if (got[k] && current(m, k)) settle(still(m)!, got[k]); });
+      part.forEach((m, k) => { if (got[k] && still(m)) settle(still(m)!, got[k]); });
     }
     return true;
   }
