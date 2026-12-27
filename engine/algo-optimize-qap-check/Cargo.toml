@@ -1,0 +1,17 @@
+[package]
+name = "sagebrush-algos-optimize-qap-check"
+version = "0.1.0"
+edition = "2021"
+license = "MIT OR Apache-2.0"
+description = "Independent check of quadratic assignment results: values, exchanges, optimality and the FAQ steps by other means"
+
+[lib]
+name = "qap_check"
+
+# the library uses the standard library only; the tests run the pack
+
+[dev-dependencies]
+qap = { path = "../algo-optimize-qap", package = "sagebrush-algos-optimize-qap" }
+
+[lints]
+workspace = true

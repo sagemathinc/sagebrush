@@ -1106,12 +1106,17 @@ if (hasSite) rmSync(join(siteDir, "public", "agents"), { recursive: true, force:
   const { RELAY_ORIGINS, RELAY_SELF_HOSTS } = await import("./csp-policy.mts");
   // (where "Add a host" installs a host from; not set: the page says hosts can't be added from it)
   const { hostReleasesFrom } = await import("./workspace/hostlink/install-line.ts");
+  // (what carries notebooks' contents, a file of its own that only a page whose sync is on fetches (workspace/page-sync.ts),
+  //  named by its hash, so that a page never gets another build's)
+  const ns = await Bun.build(<any>{ metafile: true, entrypoints: [join(here, "workspace", "notebook-sync.ts")], outdir: join(DIST, ".agents-om"), naming: "notebook-sync.js", target: "browser", format: "esm", minify: true });
+  if (!ns.success) { for (const l of ns.logs) console.error(l); process.exit(1); }
+  const nsBytes = readFileSync(join(DIST, ".agents-om", "notebook-sync.js")), notebookSync = `notebook-sync-${new Bun.CryptoHasher("sha256").update(nsBytes).digest("hex").slice(0, 16)}.js`;
   // (the page's build id (agents/page/page-version.ts): a placeholder in agents.js, then the hash of the page's own files
   //  (agents.js with the placeholder, index.html, chats-early.js, first-paint.js) in its place and in build.json beside it, so an open
   //  page can tell a newer one is there; the same sources, the same id)
   const PAGE_BUILD_TOKEN = "sbpagebuild00000";
   let agentsNamed = "";
-  const r = await Bun.build(<any>{ metafile: true, entrypoints: [join(here, "agents", "page.ts")], outdir: join(DIST, "agents"), naming: "agents.js", target: "browser", format: "esm", minify: true, define: { ...LATEX_DEFINE, ...SPACE_DEFINE, __SB_PAGE_BUILD__: JSON.stringify(PAGE_BUILD_TOKEN), __SB_RELAYS__: JSON.stringify(RELAY_ORIGINS), __SB_RELAY_SELF_HOSTS__: JSON.stringify(RELAY_SELF_HOSTS), __SB_HOST_RELEASE__: JSON.stringify(hostReleasesFrom(process.env.SAGEBRUSH_HOST_RELEASE)) } });
+  const r = await Bun.build(<any>{ metafile: true, entrypoints: [join(here, "agents", "page.ts")], outdir: join(DIST, "agents"), naming: "agents.js", target: "browser", format: "esm", minify: true, define: { ...LATEX_DEFINE, ...SPACE_DEFINE, __SB_PAGE_BUILD__: JSON.stringify(PAGE_BUILD_TOKEN), __SB_NOTEBOOK_SYNC__: JSON.stringify(notebookSync), __SB_RELAYS__: JSON.stringify(RELAY_ORIGINS), __SB_RELAY_SELF_HOSTS__: JSON.stringify(RELAY_SELF_HOSTS), __SB_HOST_RELEASE__: JSON.stringify(hostReleasesFrom(process.env.SAGEBRUSH_HOST_RELEASE)) } });
   if (!r.success) {
     for (const l of r.logs) console.error(l);
     process.exit(1);
@@ -1127,7 +1132,8 @@ if (hasSite) rmSync(join(siteDir, "public", "agents"), { recursive: true, force:
     //  reload of the page asks for no script at all. A name of its own, not a ?h= of agents.js: a page of another build
     //  never gets this one's script by its own name, it's not found)
     agentsNamed = `agents-${pageBuild}.js`;
-    for (const f of readdirSync(join(DIST, "agents"))) if (/^agents-[0-9a-f]+\.js$/.test(f)) rmSync(join(DIST, "agents", f));
+    for (const f of readdirSync(join(DIST, "agents"))) if (/^(agents|notebook-sync)-[0-9a-f]+\.js$/.test(f)) rmSync(join(DIST, "agents", f));
+    writeFileSync(join(DIST, "agents", notebookSync), nsBytes);
     copyFileSync(js, join(DIST, "agents", agentsNamed));
     writeFileSync(join(DIST, "agents", "build.json"), JSON.stringify({ build: pageBuild }) + "\n");
   }
@@ -1184,7 +1190,7 @@ if (hasSite) rmSync(join(siteDir, "public", "agents"), { recursive: true, force:
     mkdirSync(join(siteDir, "public", "agents"), { recursive: true });
     mkdirSync(join(siteDir, "public", "agents", "connect"), { recursive: true });
     mkdirSync(join(siteDir, "public", "agents", "fleet"), { recursive: true });
-    for (const f of ["index.html", "agents.js", agentsNamed, "build.json", "chats-early.js", "md-editor.js", "open-models.js", "webllm-worker.js", "board.js", "activity.js", "usage.js", "memory.js", "global.js", "connect/index.html", "connect/copy.js", "connect.md", "fleet/index.html", "fleet/fleet.js", "fleet/host.js"]) copyFileSync(join(DIST, "agents", f), join(siteDir, "public", "agents", f));
+    for (const f of ["index.html", "agents.js", agentsNamed, notebookSync, "build.json", "chats-early.js", "md-editor.js", "open-models.js", "webllm-worker.js", "board.js", "activity.js", "usage.js", "memory.js", "global.js", "connect/index.html", "connect/copy.js", "connect.md", "fleet/index.html", "fleet/fleet.js", "fleet/host.js"]) copyFileSync(join(DIST, "agents", f), join(siteDir, "public", "agents", f));
   }
 }
 // The service worker, once every page it keeps is written
@@ -1201,7 +1207,7 @@ const { agentsPagePolicy, machinePagePolicy, pagePolicy, frameOptions } = await 
 // page, by its first script, with the page of its own it has in a pane.
 // (not the open models' two chunks: they are of use only with a model, gigabytes the browser keeps by itself or not)
 const PAGES: Record<string, string[]> = {
-  "agents/": [...readdirSync(join(DIST, "agents")).filter((f) => /^agents-[0-9a-f]{16}\.js$|^(activity|board|global|md-editor|memory|usage)\.js$/.test(f)).sort().map((f) => "agents/" + f), "sagebrush-notebook.js"],
+  "agents/": [...readdirSync(join(DIST, "agents")).filter((f) => /^(agents|notebook-sync)-[0-9a-f]{16}\.js$|^(activity|board|global|md-editor|memory|usage)\.js$/.test(f)).sort().map((f) => "agents/" + f), "sagebrush-notebook.js"],
   "board/": ["board/board.js"],
   ...(existsSync(join(DIST, "sagebrush-latex.js")) ? { "sagebrush-latex.js": [...readdirSync(DIST).filter((f) => /^sagebrush-latex-[a-z-]+\.js$/.test(f)).sort(), "tex-frame/"] } : {}),
 };

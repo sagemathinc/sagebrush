@@ -1354,7 +1354,7 @@ class Rational(_Fraction):
         # Fraction may otherwise dispatch to the reflected power with a
         # float base. Preserve the exact rational for modular exponents.
         # (to a symbolic power too: before Python 3.14 Fraction calls it with float(self))
-        if _real_kind(e) in ("rr", "rdf") or isinstance(e, (_Expr, _sage_ff_mod().IntegerMod)):
+        if _real_kind(e) in ("rr", "rdf") or isinstance(e, (_Expr, SymbolicFunction, _sage_ff_mod().IntegerMod)):
             return NotImplemented
         return Rational._pow(self, e)
 
@@ -3900,7 +3900,7 @@ def factor(n, proof=None, **kwds):
         return n.factor(**{k: v for k, v in kwds.items() if k not in ("algorithm", "int_", "verbose")})
     if isinstance(n, (_Polynomial, _Expr)) or (not isinstance(n, (int, _Fraction)) and hasattr(n, "factor")):
         F = n.factor()
-        if proof and not isinstance(F, _Expr):
+        if proof and not isinstance(F, (_Expr, SymbolicFunction)):
             # the integer factors (a polynomial's content, ...) proven prime
             for p, _ in F:
                 if type(p) is _Polynomial and p.degree() == 0:
@@ -5920,6 +5920,11 @@ def binomial(n, k):
     if type(k).__name__ == "NumberFieldElement" and k._is_rational():
         # (int(k) truncates: binomial(5, K(-3/2)) was 0)
         k = _q(k._rational_())
+    if "Expression" in (type(n).__name__, type(k).__name__):
+        from _sage_expr import _lifted
+        r = _lifted(binomial, (n, k))
+        if r is not None:
+            return r
     if _symbolic(n) or _symbolic(k):
         return _symbolic_fun("binomial", n, k)
     k0 = k
@@ -6800,6 +6805,11 @@ def factorial(n, algorithm=None, hold=False):
         ...
         OverflowError: factorial(1000000000) has about 2.85e+10 bits; Sagebrush's integers have at most 1073741824
     """
+    if type(n).__name__ == "Expression":
+        from _sage_expr import _lifted
+        r = _lifted(factorial, (n,), {'algorithm': algorithm, 'hold': hold})
+        if r is not None:
+            return r
     if isinstance(n, (str, bytes)) or n is None:
         # (SR would read a text as an expression)
         raise _no_factorial(n) if algorithm is None else TypeError("factorial of a number, not of %s" % type(n))
