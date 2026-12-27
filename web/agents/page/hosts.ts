@@ -145,7 +145,7 @@ function hostsList(d: HTMLDialogElement) {
     d.dataset.first = first;
     (d.querySelector("h3") as HTMLElement).textContent = hid || list.length ? "Your hosts" : "Add a host";
     const what = d.querySelector(".sb-hosts-what") as HTMLElement;
-    what.textContent = hid || list.length ? "" : "A host runs Claude Code, Codex and open models for you, on your own Linux machine or Mac."; what.hidden = !what.textContent;
+    what.textContent = hid || list.length ? "" : "A host is your own Linux machine or Mac, where agents run."; what.hidden = !what.textContent;
     addingTo.get(d)?.();
   }
   if (hid) { box.replaceChildren(Object.assign(document.createElement("p"), { className: "muted", textContent: inDoubt() ? "Checking who is signed in here…" : "You are signed out. Sign in to see the hosts this browser is paired with." })); return; }
@@ -214,14 +214,14 @@ async function howToAdd(box: HTMLElement, none: boolean, stop: AbortSignal, left
   const tag = (name: string, text: string) => Object.assign(document.createElement(name), { textContent: text });
   const own = ownRelay(location);
   // (hosts are paired browser by browser: in another one of the person's, nothing has to be installed again)
-  const already = () => p("sb-hosts-already", tag("b", "Already a host?"), ...(accountHosts() ? [" One that another of your browsers uses comes here by itself once Sagebrush is open there. Else run "] : [" Run "]), tag("code", "~/.sagebrush-host/bin/current pair"), " on it, and open the link in this browser.");
+  const already = () => { const d = document.createElement("details"); d.className = "sb-hosts-already"; d.append(tag("summary", "Already added it elsewhere?"), p("", ...(accountHosts() ? ["It comes here by itself once Sagebrush is open in the browser that has it. Else run "] : ["Run "]), tag("code", "~/.sagebrush-host/bin/current pair"), " on it, and open the link in this browser.")); return d; };
   const parts = (relay: string | undefined, t: { make: HTMLElement; list: HTMLElement } | null) => !RELEASE
     ? [p("", "Hosts can't be added from this site yet: it doesn't offer their installer."), already(), ...(t ? [t.make, t.list] : [])]
     // (before the line: what a host installed by it lets its agents do)
-    : [p("sb-hosts-reach", ...asYou("there").flatMap((x, i) => (i ? [tag("br", ""), x] : [x]))), p("", tag("b", none ? "On that machine" : "To add another, on that machine"), ", run this in a terminal:"), commandLine(installLine(RELEASE, { site: location.origin, relay, askToken: !!t })), ...(t ? [t.make] : []),
+    : [p("sb-hosts-reach", ...asYou("there").flatMap((x, i) => (i ? [tag("br", ""), x] : [x]))), p("", tag("b", none ? "Run this in a terminal there:" : "To add another, run this in a terminal there:")), commandLine(installLine(RELEASE, { site: location.origin, relay, askToken: !!t })), ...(t ? [t.make] : []),
       p("muted small", relay
-        ? `It installs the agent host and shows a pairing link: open it in this browser.${t ? "" : " Put your relay token in SB_RELAY_TOKEN there first."}`
-        : "It installs the agent host and shows a pairing link: open it in a browser on that same machine."), already(), ...(t ? [t.list] : [])];
+        ? `Then open the pairing link it shows in this browser.${t ? "" : " Put your relay token in SB_RELAY_TOKEN there first."}`
+        : "Then open the pairing link it shows, in a browser on that same machine."), already(), ...(t ? [t.list] : [])];
   const room = document.createElement("div");
   room.className = "sb-hosts-room";
   room.inert = true;
