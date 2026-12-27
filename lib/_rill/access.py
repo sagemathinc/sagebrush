@@ -108,7 +108,6 @@ def names_(sess, call, args):
 # (classes whose x[] is x here: the part one-index, which reads other classes' x[], leaves them to their own code)
 _WHOLE = frozenset(("Date", "difftime", "factor", "POSIXt", "Dlist"))
 _PLAIN = frozenset(("names", "dim", "dimnames"))
-_reader = None
 
 
 def _assigning(call):
@@ -116,23 +115,9 @@ def _assigning(call):
     return isinstance(call.fn, Sym) and call.fn.name in ("<-", "<<-", "=")
 
 
-def _by_part(sess, call, args, refused):
-    """x[...] by the part one-index (parts/one_index/), which reads parts of matrices, arrays, one-way tables and
-    vectors with other attributes.  refused: what a step of an assignment (names(m[1:2]) <- v) isn't done for."""
-    if _assigning(call):
-        raise NotSupported(refused)
-    if args[0][1] is MISSING:
-        raise RError("argument is missing, with no default")        # ("["(, 1), R 4.5.3)
-    cls = (getattr(args[0][1], "attrs", None) or {}).get("class")
-    for name in cls.data if isinstance(cls, RVector) else ():
-        # (Rill doesn't call a program's own methods for `[` yet; its value is never replaced by another)
-        if sess._binding("[." + name, sess.frame)[0] is not None:
-            raise NotSupported("a method of the program's own for `[`")
-    global _reader
-    if _reader is None:
-        from .parts import Joined
-        _reader = Joined("[", "one-index", False)
-    return _reader(sess, call, args)
+def _by_part(*args):
+    from .rare import by_part
+    return by_part(*args)
 
 
 def _odd_index(i):
@@ -174,7 +159,8 @@ def index(sess, call, args):
     if len(args) > 2:
         x = args[0][1]
         if dims(x) is not None and set(x.attrs) <= {"dim", "dimnames"}:
-            cell = _matrix_element(x, args[1:], call)
+            from .mat import matrix_element
+            cell = matrix_element(x, args[1:], call)
             return cell if cell is not None else _by_part(sess, call, given, "indexing a matrix by row and column")
         if isinstance(x, RVector) and "dim" in (x.attrs or {}):
             return _by_part(sess, call, given, "indexing an array")
@@ -310,31 +296,6 @@ def _index_factor(sess, call, args):
         remap = {c: j + 1 for j, c in enumerate(used)}
         return make([None if c is None else remap[c] for c in codes], [levels[c - 1] for c in used], ordered,
                     picked_names)
-
-
-def _matrix_element(x, subscripts, call):
-    """m[i, j] for one cell, named by two numbers; None for any other part of a matrix."""
-    from .mat import dims
-    if len(subscripts) != 2 or any(name is not None for name, _ in subscripts):
-        return None
-    row, col = (v for _, v in subscripts)
-    if not all(isinstance(v, RVector) and v.type in ("integer", "double") and len(v.data) == 1
-               and v.data[0] is not None and 1 <= v.data[0] <= INT_MAX for v in (row, col)):
-        return None
-    i, j = int(row.data[0]), int(col.data[0])
-    nr, nc = dims(x)
-    if i > nr or j > nc:
-        raise RError("subscript out of bounds", call)
-    with mem.reserve(1, x.type):
-        cell = RVector(x.type, [x.data[(j - 1) * nr + i - 1]])
-    labels = x.attrs.get("dimnames")
-    if labels is not None:
-        # (a cell keeps its label if only the rows or only the columns have labels: cbind(a = 1:2, b = 3:4)[1, 2] is
-        # named b, and with both it has no name; R 4.5.3, and help(drop), Value)
-        rows, cols = labels.data
-        if (rows is NULL) != (cols is NULL):
-            cell.attrs = {"names": RVector("character", [cols.data[j - 1] if rows is NULL else rows.data[i - 1]])}
-    return cell
 
 
 def _positions(i, x, call):
