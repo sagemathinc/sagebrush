@@ -100,6 +100,8 @@ async function opened(host: string): Promise<CopyAccess | null> {
 export function dropByKeys() { for (const h of byKeys.keys()) folders.delete(h); byKeys.clear(); names.clear(); sealed.clear(); keysFor = null; site = null; }
 /** The copies the site has, in a word: whether they're others than before. */
 export const sitesHosts = (): string => (has?.hosts ?? []).map((h) => h.host + h.volume).sort().join();
+/** Which copy of a host's the account's keys open here now; "": none. */
+export const keyedCopy = (host: string): string => byKeys.get(host)?.volume ?? "";
 /** The host of a copy that's open here without it, as its record; null: none. */
 export const savedHost = (host: string): HostRecord | null => (byKeys.has(host) && !hostRecords().some((r) => r.id === host) ? { id: host, name: names.get(host) || "A host", key: "", paired: 0 } : null);
 /** the folder of each host's copy that this browser opens, and its home folder */
