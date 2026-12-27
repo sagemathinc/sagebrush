@@ -60,12 +60,13 @@ try {
   for (let i = 0; i < 300 && !targets?.some((t) => t.type === "page"); i++) targets = await fetch(`http://127.0.0.1:${cdpPort}/json`).then((r) => r.json(), () => sleep(100).then(() => undefined));
   const cdp = new WebSocket(targets.find((t) => t.type === "page").webSocketDebuggerUrl);
   await new Promise((r) => (cdp.onopen = r));
-  let n = 0, exceptions = [], requests = [];
+  let n = 0, exceptions = [], requests = [], who = []; // (who: what the page hears of who is signed in, while that's this test's to say)
   const waiting = new Map();
   cdp.onmessage = (e) => {
     const m = JSON.parse(e.data);
     if (m.id && waiting.has(m.id)) { waiting.get(m.id)(m.result ?? m.error); waiting.delete(m.id); }
     else if (m.method === "Runtime.exceptionThrown") exceptions.push(m.params.exceptionDetails.exception?.description ?? m.params.exceptionDetails.text);
+    else if (m.method === "Fetch.requestPaused") { const a = who.length > 1 ? who.shift() : who[0]; void send("Fetch.fulfillRequest", { requestId: m.params.requestId, responseCode: a ? a[0] : 503, responseHeaders: [{ name: "content-type", value: "application/json" }], body: Buffer.from(JSON.stringify(a?.[1] ?? {})).toString("base64") }); }
     else if (m.method === "Network.requestWillBeSent") requests.push(m.params.request.url);
     else if (m.method === "Page.javascriptDialogOpening") cdp.send(JSON.stringify({ id: ++n, method: "Page.handleJavaScriptDialog", params: { accept: true } }));
   };
@@ -445,13 +446,13 @@ try {
     ok(await seen(`${width} === 30 && /read only · saved copy/.test(${says})`), "one opened now: from the copy, and said to be", [await ev(width), await ev(says)]);
     start();
     ok(await seen(`${width} === 30 && /read only/.test(${says}) && !/copy|connected/.test(${says})`, 40_000), "the host back, the same picture there: not said to be the copy any more", await ev(says));
-    // (a board: the same)
+    // (a board, which is edited in its place: the same)
     await press(row("plan.board.json"));
-    const first = await seen(`!!document.querySelector('#artifacts iframe.board-frame') && /Shown live from the file/.test(${says})`);
+    const first = await seen(`!!document.querySelector('#artifacts iframe.board-frame') && ${says} === "Saved"`);
     stop();
-    ok(first && await seen(`/Read only · lab box isn't connected/.test(${says})`) && (await sleep(1000), /isn't connected/.test(await ev(says))), "a board open from the host: it stays the host's while that's off", await ev(says));
+    ok(first && await seen(`/^Not connected/.test(${says})`) && (await sleep(1000), /^Not connected/.test(await ev(says))), "a board open from the host: it stays the host's while that's off", await ev(says));
     start();
-    ok(await seen(`/Shown live from the file/.test(${says})`, 40_000), "…and is live again after", await ev(says));
+    ok(await seen(`${says} === "Saved"`, 40_000), "…and is its file again after", await ev(says));
     // (the site has no place for hosts' folders any more, while this host's is saved)
     H.drive.set({ paused: false });
     ok(await seen(`/saved in Cloud/.test((${place})?.textContent ?? "")`, 40_000), "(its line, and a file's versions, while the site has a place for it)", await line());
@@ -474,8 +475,26 @@ try {
   // (the list of hosts can't be read: that isn't a list with none)
   await ev(`(() => { const k = "sb-hosts-v1", v = localStorage.getItem(k); localStorage.setItem(k, "{"); window.dispatchEvent(new Event("sb-hosts-changed")); return new Promise((r) => setTimeout(() => { localStorage.setItem(k, v); window.dispatchEvent(new Event("sb-hosts-changed")); r(true); }, 700)); })()`);
   // (what's in it: an empty one is made by whoever looks)
-  const rows = await ev(`new Promise((done) => { const r = indexedDB.open("sagebrush-host-copies-v1"); r.onerror = () => done(-1); r.onsuccess = () => { const db = r.result, end = (n) => { db.close(); done(n); }; if (!db.objectStoreNames.contains("rows")) return end(0); const q = db.transaction("rows").objectStore("rows").count(); q.onsuccess = () => end(q.result); q.onerror = () => end(-1); }; })`);
+  const count = () => ev(`new Promise((done) => { const r = indexedDB.open("sagebrush-host-copies-v1"); r.onerror = () => done(-1); r.onsuccess = () => { const db = r.result, end = (n) => { db.close(); done(n); }; if (!db.objectStoreNames.contains("rows")) return end(0); const q = db.transaction("rows").objectStore("rows").count(); q.onsuccess = () => end(q.result); q.onerror = () => end(-1); }; })`);
+  const rows = await count();
   ok(rows === 1, "the list of hosts unreadable for a moment: what opens their copies stays", rows);
+
+  // ---- it isn't certain who is signed in, or nobody is: the copy is out of sight, isn't asked for, and what opens it stays
+  for (const [it, says] of [["it isn't certain who is signed in", [[200, { account_id: "somebody-else", name: "Ada", email: "ada@example.com", usage: 0, limits: null }], null]], ["nobody is signed in", [[401, { error: "sign in first" }]]]]) {
+    const notice = `!!document.getElementById("signed-out")`, text = `(document.body.innerText + [...document.querySelectorAll("textarea, dialog")].map((e) => e.value ?? e.textContent).join())`, look = async () => { await sleep(5100); await ev(`(window.dispatchEvent(new Event("focus")), true)`); };
+    const opened = async () => { await seen(`/read only copy/.test((${place})?.textContent ?? "")`, 40_000); await unfold(place); await seen(`!!${row("proj")}`); await unfold(row("proj")); await seen(`!!${row("notes.txt")}`); await press(row("notes.txt")); return seen(`(${art}).includes(${JSON.stringify(SECRET)}) || ${text}.includes(${JSON.stringify(SECRET)})`); };
+    ok(await opened() && await versionsOf("notes.txt", 1), "(a file open from the copy, and its versions)", await ev(text));
+    who = says; await send("Fetch.enable", { patterns: [{ urlPattern: "*/api/share/me*" }] });
+    await look();
+    const gone = `${notice} && !/notes\\.txt|lab box/.test(${text}) && !${text}.includes(${JSON.stringify(SECRET)}) && !document.querySelector("dialog.sb-drive-dlg")`;
+    ok(await seen(gone), `${it}: the file, its versions and its host are out of sight`, await ev(text));
+    await sleep(500); requests = [];
+    await go(`${origin}/agents/?speed=20`); await sleep(1500);
+    ok(await seen(gone, 3000) && !requests.some((u) => u.includes("/api/drive/")), "…also in a page loaded then, which asks the site for nothing of it", [await ev(text), requests.filter((u) => u.includes("/api/drive/"))]);
+    ok((await count()) === 1, "…and what opens the copy is still here", await count());
+    await send("Fetch.disable"); await look();
+    ok(await seen(`!${notice}`) && await opened(), "the same person after all: the copy opens again", await line());
+  }
 
   // ---- signed out: nothing here opens the copy
   ok(dbs.includes("sagebrush-host-copies-v1") , "(what opens the copy is kept in this browser)", dbs);
@@ -495,6 +514,9 @@ try {
   const out = `[...document.querySelectorAll('.sbacct-menu *')].find((b) => b.children.length === 0 && b.textContent.trim() === "Sign out")`;
   await seen(`!!${out}`);
   await press(out);
+  const sure = `[...document.querySelectorAll('dialog.sbacct-ask[open] button')].find((b) => b.textContent === "Sign out")`;
+  await seen(`!!${sure}`);
+  await press(sure);
   await sleep(1500);
   ok(await seen(`indexedDB.databases().then((x) => !x.some((d) => d.name === "sagebrush-host-copies-v1"))`), "signed out: what opened the copy is gone from this browser", await isDb());
 

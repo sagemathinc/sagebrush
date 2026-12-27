@@ -1074,7 +1074,7 @@ def _rational_power(b, e):
         a, d = root(b.numerator), root(b.denominator)
         if a is not None and d is not None:
             r = _Fraction(a, d) ** p
-            return Integer(r.numerator) if r.denominator == 1 else Rational._from_coprime_ints(r.numerator, r.denominator)
+            return Rational._from_coprime_ints(r.numerator, r.denominator)
     return SR(Integer(b.numerator) if b.denominator == 1 else Rational._from_coprime_ints(b.numerator, b.denominator)) ** SR(Rational._from_coprime_ints(p, q))
 
 
@@ -1365,7 +1365,24 @@ class Rational(_Fraction):
     def __rpow__(self, b):
         if isinstance(b, (int, _Fraction)) and not isinstance(b, bool) and self._denominator != 1:
             return _rational_power(_Fraction(b), self)
+        if isinstance(b, int) and not isinstance(b, bool):
+            return Rational._pow(QQ(b), self)  # (3^(4/2) is in QQ, as the exponent)
         return Rational._rpow(self, b)
+
+    def __round__(self, ndigits=None):
+        """round(q), an integer, a half to the even one; round(q, n), the double nearest q rounded to n digits, in RDF,
+        as Sage.
+
+        EXAMPLES::
+
+            sage: round(5/2), round(1/3, 2), round(1/200, 2), round(1/3, 2).parent()
+            (2, 0.33, 0.01, Real Double Field)
+        """
+        if ndigits is None or _operator.index(ndigits) == 0:
+            return Integer(_Fraction.__round__(self))
+        from _sage_qqbar import _double
+        from _sage_rdf import RDF
+        return RDF(round(_double(self), ndigits))
 
     # (copy, deepcopy and pickle as Fraction does them call the class with
     # (numerator, denominator); Rational(a, b) is Sage's, b a base: these
@@ -3358,6 +3375,19 @@ def _prime_from(c, step, proof):
         c += step
 
 
+def _nearest_bound(x):
+    """The integer nearest to x, a half to the even one: a bound of prime_range that needn't be an integer itself."""
+    if isinstance(x, int) or isinstance(x, _Fraction) and x.denominator == 1:
+        return int(x)
+    if isinstance(x, str):
+        return int(ZZ(x))  # (a string is an integer's: a TypeError for "7/2")
+    try:
+        f = float(x)
+    except (TypeError, ValueError, AttributeError, NotImplementedError):
+        return int(x)  # (a residue, a complex number that is real, ...; a TypeError for another)
+    return round(f)
+
+
 def prime_range(start, stop=None):
     """The primes p with start <= p < stop (or 2 <= p < start).
 
@@ -3372,12 +3402,16 @@ def prime_range(start, stop=None):
 
         sage: prime_range(7/2, 11.5), prime_range(2, 11/2)
         ([5, 7, 11], [2, 3, 5])
+
+    A bound that is a real number is rounded to the nearest integer first (a half to the even one): 3.1 is 3, and
+    3.5 is 4::
+
+        sage: prime_range(3.1), prime_range(3.5), prime_range(3.1, 6), prime_range(3.5, 11)
+        ([2], [2, 3], [3, 5], [5, 7])
     """
     if stop is None:
         start, stop = 2, start
-    # (the least integers not below the bounds: start <= p < stop is the same for them; a string is an integer's)
-    start, stop = (_zz_arg(t) if isinstance(t, (int, str)) else _math.ceil(t) for t in (start, stop))
-    start = max(start, 2)
+    start, stop = max(_nearest_bound(start), 2), _nearest_bound(stop)
     if stop <= start:
         return []
     _admit_prime_sieve(start, stop, "prime_range")
@@ -3588,11 +3622,24 @@ def prime_divisors(n):
         return list(_residues().residue_factor(n))
     if _inexact_number(n):
         return [q for q, _ in factor(n)]  # (a unit's: none)
+    if type(n).__name__ == "NumberFieldElement":
+        return _element_order([p for p, _ in n._prime_powers()])
+    if type(n).__name__ in ("AlgebraicReal", "AlgebraicNumber") and n:
+        return []  # (a unit of its field)
     n = abs(Integer(n))
     return [] if n == 1 else [Integer(q) for q, _ in factor(n)]
 
 
 prime_factors = prime_divisors
+
+
+def _element_order(xs):
+    """Elements of a number field in the order of a quadratic field or of a field in RR; those of another field, which
+    have none, as they stand."""
+    import _sage_nf
+    if len(xs) < 2 or not (xs[0].parent().degree() == 2 or _sage_nf._more()._nf_real(xs[0].parent())):
+        return xs
+    return sorted(xs, key=_cmp_to_key(lambda x, y: -1 if x < y else int(x != y)))
 
 
 def _scalar_cmp_left(a, b):
@@ -3953,9 +4000,12 @@ def divisors(n):
     if type(n) is _Fraction:
         # (Sage takes a Python Fraction as a rational, which has no divisors method)
         raise AttributeError("'sage.rings.rational.Rational' object has no attribute 'divisors'")
-    if type(n).__name__ == "NumberFieldElement" and n._is_rational():
-        # (int(n) truncates: divisors(K(-3/2)) was [1])
-        n = _QQ(n._rational_())
+    if type(n).__name__ == "NumberFieldElement":
+        # (in its own field: 2 is a square times a unit in Q(sqrt(2)). A prime of the denominator divides nothing)
+        ds = [n.parent()(1)]
+        for p, e in n._prime_powers():
+            ds = [d * p ** k for k in range(max(e, 0) + 1) for d in ds]
+        return _element_order(ds)
     if isinstance(n, _Fraction):
         if not n:
             raise ArithmeticError("factorization of 0 is not defined")
@@ -3970,6 +4020,8 @@ def divisors(n):
         if not hasattr(n, "parent"):
             raise AttributeError("%r object has no attribute 'divisors'" % type(n).__name__)
         factor(n)
+        return [n.parent()(1)]
+    elif type(n).__name__ in ("AlgebraicReal", "AlgebraicNumber") and n:
         return [n.parent()(1)]
     elif isinstance(n, int) and n == 0:
         raise ValueError("n must be nonzero")
@@ -3990,10 +4042,8 @@ def number_of_divisors(n):
         sage: number_of_divisors(28), number_of_divisors(2^10 * 3^5)
         (6, 66)
     """
-    if _residue(n) or _inexact_number(n):
-        # (of the integer that represents a residue, as Sage; a real number: an integer or a TypeError)
-        n = ZZ(n)
-    n = _zz_arg(n)
+    # (of the integer that n is or, for a residue, that represents it, as Sage; a TypeError for 1/4, which has none)
+    n = ZZ(n)
     if n == 0:
         raise ValueError("input must be nonzero")
     return prod(e + 1 for _, e in factor(n))
@@ -4172,11 +4222,9 @@ def is_squarefree(n):
     kind = type(n).__name__
     if kind in ("AlgebraicReal", "AlgebraicNumber"):
         return bool(n)  # (a unit of its field, as an inexact number)
-    if kind == "NumberFieldElement" and n._is_rational():
-        # (as Sage, by the ideal it generates: refused where a prime may ramify, else that of the rational)
-        n = _q(n._rational_())
-        if n.denominator != 1:
-            return False
+    if kind == "NumberFieldElement":
+        # (in its own field, where a prime number may be a square)
+        return bool(n) and all(e == 1 for _, e in n._prime_powers(False))
     if kind == "Expression":
         if n == 0:
             return False
@@ -4597,11 +4645,126 @@ def _nf_gcd(args, listed, op):
     if i is None:
         return None
     if listed or len(args) > 2:  # (Sage takes two arguments or a list)
-        r, f = int(op == "lcm"), gcd if op == "gcd" else lcm
+        r, f = ZZ(int(op == "lcm")), gcd if op == "gcd" else lcm
         for a in args:
             r = f(r, a)
         return r
     return getattr(args[i], op)(args[1 - i])
+
+
+def _of_python(x):
+    """Whether x is a number of Python's or NumPy's, no element of a ring of Sage's (an int can't be told from one)."""
+    return _parents._numpy_kind(type(x)) is not None or type(x) is bool or type(x) is not int and not hasattr(x, "parent")
+
+
+def _in_real_field(x):
+    """A number as an element of ZZ, QQ, RDF, CDF, or of its own field: Python's and NumPy's numbers have none."""
+    if not _of_python(x):
+        return ZZ(x) if type(x) is int else x
+    if not _inexact_number(x):
+        return ZZ(int(x))
+    from _sage_rdf import RDF, CDF
+    return CDF(complex(x)) if isinstance(x, complex) or _parents._numpy_kind(type(x)) == "complex" else RDF(float(x))
+
+
+def _takes_in(P, x):
+    """Whether an element of P has a gcd with x, a Python or NumPy float or complex, as in Sage: QQ has none with them,
+    a field of 53 bits only with Python's own, one of more bits with none."""
+    if P is QQ or P is ZZ:
+        return P is ZZ
+    kind, own = str(P), _parents._numpy_kind(type(x))
+    is_complex = isinstance(x, complex) or own == "complex"
+    if "Double" in kind:
+        return "Complex" in kind or not is_complex
+    if "Complex" in kind and not is_complex:
+        return True
+    return P.precision() < 53 or P.precision() == 53 and own is None and ("Complex" in kind or not is_complex)
+
+
+def _in_common_field(a, b, op):
+    """(P, a, b, whole): a and b, elements of ZZ, QQ, real or complex fields, in their common field P, and whether both
+    are integers in a real one. As in Sage, an error for an infinity or a NaN of RDF where an integer is asked for."""
+    P = (a + b).parent()
+    a, b = P(a), P(b)
+    if "Complex" in str(P):
+        return P, a, b, False
+    for x in (a, b):
+        if "Double" in str(P):
+            if x.is_infinity():
+                raise OverflowError("cannot convert float infinity to integer")
+            if op != "gcd" and x.is_NaN():
+                raise ValueError("cannot convert float NaN to integer")
+        if not x.is_integer():
+            return P, a, b, False
+    return P, a, b, True
+
+
+def _algebraic_gcd(args, listed, op):
+    """gcd or lcm of numbers one of which is algebraic, beside an element of AA or of a real or complex field, else None: in
+    the field where they meet, as Sage, that of two integers there, else 1."""
+    names = {type(a).__name__ for a in args}
+    if names.isdisjoint(_ALGEBRAIC) or "AlgebraicReal" not in names and not any(_inexact(a) for a in args) or any(_poly_like(a) for a in args):
+        return None
+    if any(type(a) in (float, complex) for a in (args[1:] if op == "gcd" and not listed else args)):
+        return None  # (Python's float has no gcd or lcm of its own: _rounded_gcd's rules)
+    from _sage_nt_more import _gcd_inexact, _inexact_field, _lcm_inexact
+    K, f = _inexact_field(args), _gcd_inexact if op == "gcd" else _lcm_inexact  # (a TypeError without a common field)
+    if listed:  # (as Sage folds a list, from 0 or 1: lcm([2.5, AA(6)]) is lcm(lcm(1, 2.5), AA(6)))
+        r = int(op == "lcm")
+        for a in args:
+            r = (gcd if op == "gcd" else lcm)(r, a)
+        return r
+    r = K(args[0])
+    for a in args[1:]:
+        r = f(r, K(a))
+    if "AlgebraicNumber" in names and type(r).__name__ == "AlgebraicReal":
+        from _sage_qqbar import QQbar
+        return QQbar(r)
+    return r
+
+
+def _rounded_gcd(args, listed, op):
+    """gcd or lcm of numbers one of which is an element of RR, RDF, CC, ..., else None: in their common field, as Sage,
+    that of two integers there; of other numbers, which are units, 1 (0 for gcd(0, 0) and for lcm(0, x)). Where Sage
+    takes them to no common field (1/2 and a Python float), an AttributeError for gcd, and for lcm that of two integers."""
+    if not any(_inexact_number(a) for a in args) or not all(
+            isinstance(a, (int, _Fraction)) or _inexact_number(a) or _parents._numpy_kind(type(a)) for a in args):
+        return None
+    python = [_of_python(a) for a in args]
+    if not listed and len(args) != 2:
+        raise TypeError("%s takes two numbers or a list" % op)
+    if listed and op == "gcd":
+        # (in their common field first: RDF takes 1/2 and a float)
+        args = [_in_real_field(a) for a in args]
+        P = sum(args).parent()
+        r = ZZ(0)
+        for a in args:
+            r = gcd(r, P(a))
+        return r
+    if listed:
+        r = ZZ(1)
+        for p, a in zip(python, args):
+            if p and _inexact_number(a):
+                # (a Python or NumPy float is only taken in by the real or complex number before it)
+                P = r.parent() if hasattr(r, "parent") else ZZ
+                if P in (ZZ, QQ) or not _takes_in(P, a):
+                    raise AttributeError("a Python or NumPy float or complex has no lcm")
+                a = P(a)
+            r = lcm(r, a)
+        return r
+    a, b = (_in_real_field(x) for x in args)
+    if python[1] and _inexact_number(args[1]) and not _takes_in(a.parent(), args[1]):
+        if op == "gcd":
+            raise AttributeError("%s has no gcd with the %s %s" % (args[0], type(args[1]).__name__, args[1]))
+        python[0] = True
+    if op == "lcm" and python[0]:
+        if any(_parents._numpy_kind(type(x)) in ("float", "complex") and type(x).__name__ != "float64" for x in args):
+            raise TypeError("a NumPy number is an integer of ZZ only as an np.float64")
+        return ZZ(ZZ(args[0]).lcm(ZZ(args[1])))
+    P, x, y, whole = _in_common_field(a, b, op)
+    if whole:
+        return P(gcd(ZZ(x), ZZ(y)) if op == "gcd" else lcm(ZZ(x), ZZ(y)))
+    return P(0 if (not x and not y if op == "gcd" else not x or not y) else 1)
 
 
 def gcd(*args):
@@ -4621,22 +4784,28 @@ def gcd(*args):
         sage: gcd(10, Mod(10, 49)), gcd([12, 18, Mod(8, 12)])
         (1, 2)
 
+    Beside a real number of a fixed precision it is one of that field, where only integers have a gcd other than 1::
+
+        sage: gcd(2.0, 4), gcd(2.0, 1/2), lcm(4, 6.0)
+        (2.00000000000000, 1.00000000000000, 12.0000000000000)
+
     Two large integers go to the engine (its half-gcd; from 2^15 bits under
     CPython, 2^11 in the browser)::
 
         sage: gcd(3^50000 * 2^10, 6^41300) == 2^10 * 3^41300
         True
-
-    Real numbers have the gcd of the integers they are, else 1, in their field::
-
-        sage: gcd(6.0, 4), gcd(0.5, 1), gcd(-1/2)
-        (2.00000000000000, 1.00000000000000, 1/2)
     """
     listed = len(args) == 1
     if listed:
         if isinstance(args[0], _Fraction):
             return abs(args[0])
         args = tuple(args[0])
+    if set(map(type, args)) == {int}:
+        # (by far the most frequent arguments, before every other question)
+        if len(args) == 2 and _engine_size(*args, _ENGINE_GCD_MIN_BITS):
+            return int(_zz("zz_gcd", *args)["g"], 16)
+        return _math.gcd(*args)
+    if listed:
         if len(args) == 1 and _residue(args[0]):
             return _residues().residue_gcd(args[0], args[0].parent()(0))
     if len(args) == 2 and _of_residues(args):
@@ -4648,25 +4817,20 @@ def gcd(*args):
         for a in args[1:]:
             r = gcd(r, a)
         return r
-    ints = all(isinstance(a, int) for a in args)  # (the common case, before the others' tests)
-    nf = None if ints or any(_poly_like(a) for a in args) else _nf_gcd(args, listed, "gcd")
-    if nf is not None:
-        return nf
-    if not ints and any(_inexact(a) or type(a).__name__ == "AlgebraicReal" for a in args) and not any(_poly_like(a) for a in args):
-        from _sage_nt_more import _inexact_field, _inexact_fold, _xgcd_inexact
-        if listed:  # (as Sage folds a list, from 0: lcm([2.5, 6]) is lcm(lcm(1, 2.5), 6) = 6.0)
-            _inexact_field(args)  # (their common field; TypeError without one)
-            r = 0
-            for a in args:
-                r = gcd(r, a)
-            return r
-        return _inexact_fold(args, lambda a, b: _xgcd_inexact(a, b)[0])
     if any(_poly_like(a) for a in args):
         if len(args) != 2 or type(args[0]) is not _Polynomial and isinstance(args[0], _Fraction):
             args = _polynomial_first(args, 0)
         r = args[0]
         for a in args[1:]:
             r = r.gcd(a) if hasattr(r, "gcd") and not isinstance(r, int) else a.gcd(r)
+        return r
+    nf = _nf_gcd(args, listed, "gcd")
+    if nf is not None:
+        return nf
+    r = _algebraic_gcd(args, listed, "gcd")
+    if r is None:
+        r = _rounded_gcd(args, listed, "gcd")
+    if r is not None:
         return r
     if any(isinstance(a, _Fraction) for a in args):
         _no_other_ring(args)
@@ -4703,28 +4867,18 @@ def lcm(*args):
         sage: lcm(GF(7)(3), 11), lcm([12, GF(7)(3), 11])
         (1, 1)
     """
-    listed, pair = len(args) == 1, len(args) == 2
+    listed = len(args) == 1
     if listed:
         args = tuple(args[0])
+    if set(map(type, args)) == {int}:
+        return _math.lcm(*args)
+    if listed:
         if len(args) == 1 and _residue(args[0]):
             return _residues().residue_lcm(args[0].parent()(1), args[0])
     if (listed or len(args) > 2) and _of_residues(args):
         return _residues().residue_lcm_list(args)
     if len(args) == 2 and _of_residues(args):
         return _residues().residue_lcm(*args)
-    ints = all(isinstance(a, int) for a in args)
-    nf = None if ints or any(_poly_like(a) for a in args) else _nf_gcd(args, listed, "lcm")
-    if nf is not None:
-        return nf
-    if not ints and any(_inexact(a) or type(a).__name__ == "AlgebraicReal" for a in args) and not any(_poly_like(a) for a in args):
-        from _sage_nt_more import _inexact_field, _inexact_fold, _lcm_inexact
-        if listed:  # (as Sage folds a list, from 1: lcm([2.5, 6]) is lcm(lcm(1, 2.5), 6) = 6.0)
-            _inexact_field(args)  # (their common field; TypeError without one)
-            r = 1
-            for a in args:
-                r = lcm(r, a)
-            return r
-        return _inexact_fold(args, _lcm_inexact)
     if any(_poly_like(a) for a in args):
         if len(args) != 2 or type(args[0]) is not _Polynomial and isinstance(args[0], _Fraction):
             args = _polynomial_first(args, 1)
@@ -4732,9 +4886,17 @@ def lcm(*args):
         for a in args[1:]:
             r = r.lcm(a) if hasattr(r, "lcm") and not isinstance(r, int) else a.lcm(r)
         return r
+    nf = _nf_gcd(args, listed, "lcm")
+    if nf is not None:
+        return nf
+    r = _algebraic_gcd(args, listed, "lcm")
+    if r is None:
+        r = _rounded_gcd(args, listed, "lcm")
+    if r is not None:
+        return r
     if any(isinstance(a, _Fraction) for a in args):
         _no_other_ring(args)
-        r = QQ(1 if listed else args[0])  # (lcm([7/2]) is lcm(1, 7/2) = 7, as Sage)
+        r = QQ(1) if listed else abs(QQ(args[0]))  # (lcm([7/2]) is lcm(1, 7/2) = 7, as Sage)
         for a in args if listed else args[1:]:
             r = QQ(r).lcm(a)
         return r
@@ -4826,6 +4988,24 @@ def _xgcd_int(a, b):
     return (g, s, (g - s * a) // b if b else 0)
 
 
+_ALGEBRAIC = ("AlgebraicReal", "AlgebraicNumber")
+
+
+def _field_xgcd(a, b):
+    """xgcd(a, b) in the common field of a and b, numbers of which one is in a real, a complex or an algebraic field: as
+    Sage, that of two integers there, else (1, 1/a, 0) or (1, 0, 1/b)."""
+    if type(a + b).__name__ in _ALGEBRAIC:
+        P, whole = (a + b).parent(), True
+        x, y = P(a), P(b)
+        if not (x in ZZ and y in ZZ):
+            raise ValueError("cannot coerce %s to an integer" % (x if x not in ZZ else y,))
+    else:
+        P, x, y, whole = _in_common_field(a, b, "xgcd")
+    if whole:
+        return tuple(P(r) for r in xgcd(ZZ(x), ZZ(y)))
+    return (P(1), 1 / x, P(0)) if x else (P(1), P(0), 1 / y) if y else (P(0), P(0), P(0))
+
+
 def xgcd(a, b=None):
     """(g, s, t) with g = gcd(a, b) = s*a + t*b; for a list v (b omitted), (g, c_1, ..., c_k) with
     g = gcd(v) = sum(c_i * v_i), folding the pairwise xgcd from the left, as Sage's.
@@ -4834,15 +5014,8 @@ def xgcd(a, b=None):
 
         sage: xgcd(240, 46), xgcd(1/3, 2)
         ((2, -9, 47), (1/3, 1, 0))
-        sage: xgcd([30, 42, 70]), xgcd([12, 18]), xgcd([6])
-        ((2, 36, -24, -1), (6, -1, 1), (6, 1))
-        sage: xgcd([-6]), xgcd([]), xgcd([GF(5)(3)])
-        ((6, -1), (0,), (1, 2))
-
-    Real numbers: the integers' xgcd when both are integers, else the unit 1::
-
-        sage: xgcd(-2.0, 4), xgcd(0.5, 1)
-        ((2.00000000000000, -1.00000000000000, 0.000000000000000), (1.00000000000000, 2.00000000000000, 0.000000000000000))
+        sage: xgcd([30, 42, 70]), xgcd([12, 18]), xgcd([6]), xgcd([-2]), xgcd([])
+        ((2, 36, -24, -1), (6, -1, 1), (6, 1), (2, -1), (0,))
 
     Large integers (from 2^9 bits of the smaller one under CPython, 2^10
     in the browser) go to the engine (its half-gcd), with the same
@@ -4853,29 +5026,53 @@ def xgcd(a, b=None):
         sage: g, s, t = xgcd(-3^700 * 5^9, (2^1200 + 1) * 5^9); g, s % 10^9, t % 10^9
         (1953125, 556519018, 105071947)
     """
+    if type(a) is int and type(b) is int:
+        return _xgcd_int(a, b)
     if b is None:
         if _poly_like(a) or _other_ring(a):
             raise TypeError("xgcd takes a list or two elements, not only %s" % (a,))  # (its coefficients aren't a list)
-        # (folded from 0, as Sage's: the gcd of [-1] is 1, with cofactor -1; from the first element where
-        # xgcd has no rule for its ring)
-        g, cs, a = 0, [], list(a)
-        if len(a) == 1 and _residue(a[0]):
-            return _residues().residue_xgcd(a[0], a[0].parent()(0))[:2]
-        if _of_residues(a):
-            a = _residues().residue_universe(a)
-            g, cs, a = a[0], [1], a[1:]
-        elif a and not (isinstance(a[0], (int, _Fraction)) or _inexact(a[0]) or _poly_like(a[0])):
-            g, cs, a = a[0], [1], a[1:]
-        for x in a:
+        v = list(a)
+        if not v:
+            return (ZZ(0),)
+        if len(v) == 1 and not _residue(v[0]):
+            # (beside 0, so that the gcd of one element is the normal one: 2 for -2)
+            x = v[0]
+            if type(x).__name__ == "Expression":
+                if not getattr(x, "_gaussian", False) or not x.imag():
+                    raise AttributeError("an expression of the Symbolic Ring has no xgcd")
+                return (ZZ(1), 1 / x)
+            if _inexact_number(x) or _parents._numpy_kind(type(x)) or isinstance(x, (int, _Fraction)) or type(x).__name__ in _ALGEBRAIC:
+                x, zero = _in_real_field(x), ZZ(0)
+            elif not x and (_poly_like(x) or type(x).__name__ == "PolynomialInexact"):
+                P = x.parent()
+                return (x, P(int(P.characteristic() > 0 or P.base_ring() is ZZ)))
+            elif hasattr(x, "_is_rational") or _poly_like(x):
+                zero = x.parent()(0)
+            else:
+                return (x, ZZ(1))
+            g, c, _ = xgcd(x, zero)
+            return (g, c)
+        if len(v) == 1:
+            return _residues().residue_xgcd(v[0], v[0].parent()(0))[:2]
+        if _of_residues(v):
+            v = _residues().residue_universe(v)
+        over_ZZ = next((x.parent() for x in v if isinstance(x, _Polynomial) and x.base_ring() is ZZ), None)
+        if over_ZZ is not None and any(isinstance(x, _Fraction) and not isinstance(x, int) for x in v):
+            v = [over_ZZ.change_ring(QQ)(x) if isinstance(x, (int, _Fraction)) or x.parent() == over_ZZ else x for x in v]
+        g, cs = v[0], [1]
+        for x in v[1:]:
             g, u, w = xgcd(g, x)
             cs = [c * u for c in cs] + [w]
         return tuple([g] + cs)
-    if isinstance(a, int) and isinstance(b, int):
-        return _xgcd_int(int(a), int(b))
     if _of_residues((a, b)):
         return _residues().residue_xgcd(a, b)
     if type(a) is not int and isinstance(a, _Fraction) and isinstance(b, _Polynomial) and b.base_ring() is ZZ:
         b = b.change_ring(QQ)
+    if isinstance(b, _Fraction) and type(b) is not int and isinstance(a, _Polynomial) and a.base_ring() is ZZ:
+        a = a.change_ring(QQ)
+    if any(type(x).__name__ in _ALGEBRAIC or _inexact_number(x) for x in (a, b)) and all(
+            type(x).__name__ in _ALGEBRAIC or isinstance(x, (int, _Fraction)) or _inexact_number(x) or _parents._numpy_kind(type(x)) for x in (a, b)):
+        return _field_xgcd(_in_real_field(a), _in_real_field(b))
     if hasattr(a, "_is_rational") or hasattr(b, "_is_rational"):
         return a.xgcd(b) if hasattr(a, "_is_rational") else b.parent()(a).xgcd(b)
     if _poly_like(a) or _poly_like(b):
@@ -4893,14 +5090,13 @@ def xgcd(a, b=None):
                     R = R.change_ring(QQ)
             a, b = R(a), R(b)
         return a.xgcd(b)
-    if _inexact(a) or _inexact(b):
-        from _sage_nt_more import _xgcd_inexact
-        return _xgcd_inexact(a, b)
     if isinstance(a, _Fraction) or isinstance(b, _Fraction):
         _no_other_ring((a, b))
         # QQ is not Euclidean under // and %: Rational.xgcd scales the
         # numerators' xgcd (xgcd(1/3, 2) is (1/3, 1, 0))
         return QQ(a).xgcd(b)
+    if isinstance(a, int) and isinstance(b, int):
+        return _xgcd_int(int(a), int(b))
     x0, x1, y0, y1 = 1, 0, 0, 1
     while b:
         q, a, b = a // b, b, a % b
@@ -7172,6 +7368,7 @@ def add(x, /, start=None):
 
 
 from functools import reduce
+from functools import cmp_to_key as _cmp_to_key
 mul = prod
 
 

@@ -357,11 +357,16 @@ const newChat = (title, model = m.id) => { const c = H.chats.create("open", titl
   ok(await until(() => finished(L).length === 1), "(a strict model asking for another chat)");
   const o1 = offered(seen.at(-1).body);
   ok(o1.includes("ask_person") && o1.includes("local_note") && !o1.includes("untagged_peek") && !o1.includes("chat_peek") && !o1.includes("gh_peek") && !o1.includes("odd_peek") && !called.length && events(L).some((e) => e.type === "tool_call_finished" && e.status === "error"), "a strict model: the host's tools that reach nothing beyond its conversation (ask_person) only; a chats or gh tool isn't offered, and a direct call to one is refused", o1);
+  const elsewhere = newChat("someone else's"); elsewhere.L.append("chat.message", { id: "e1", author: "person", text: "the numbat plan" });
+  const far = `message:${elsewhere.id}/e1`, seek = () => H.tools.call(id, "find_message", { link: far });
+  const no = await seek(), mine = await H.tools.call(id, "find_message", { link: `message:${id}/re1` });
+  ok(o1.includes("find_message") && !mine.isError && mine.text.includes("> peek") && no.isError && !no.text.includes("numbat"), "…find_message, for its own chat: a link to another chat's message is refused, and shows none of it", { mine, no });
   const on = H.models.set(m.id, { readChats: true });
   H.chats.send(id, { id: "re2", text: "peek now" });
   ok(await until(() => finished(L).length === 2), "(readChats on)");
   const o2 = offered(seen.at(-1).body);
   ok(on.readChats === true && on.warnings.includes(CHATS_WARNING) && o2.includes("chat_peek") && !o2.includes("gh_peek") && called.includes("chat_peek"), "readChats on: the chats tools offered and run (its warning in the model's settings); gh still not", o2);
+  ok((await seek()).text.includes("> the numbat plan"), "…find_message reads another chat's message then");
   const on2 = H.models.set(m.id, { ghReads: true, run: true });
   H.chats.send(id, { id: "re3", text: "and gh" });
   ok(await until(() => finished(L).length === 3), "(every switch on)");
@@ -392,6 +397,8 @@ const newChat = (title, model = m.id) => { const c = H.chats.create("open", titl
   ok([free, said].every((n) => lastUser(seen.at(-1).body).includes(n)) && !body.includes("gateway is internal"), "a conversation switched to an open model: the matching notes come again (the person's decisions too, which it has nowhere else), without the private ones", lastUser(seen.at(-1).body));
   ok(asOpen[0].includes(free) && !/gateway is internal|wombat care|secret-care/.test(asOpen.join()) && !asOpen[1].includes(priv), "…nor do its memory tools give them", asOpen);
   ok(/rollout-plan/.test(checked) && /acme\/quiet/.test(checked) && !/rollout-plan|acme\/quiet/.test(body + await use("memory_read", { id: said })), "…nor what a note's checks found, of a file or a PR it may not read", checked);
+  const back = [await use("find_message", { words: "wombat", max: 20 }), await use("find_message", { max: 20 }), await use("find_message", { link: `message:${c.id}/w1` })];
+  ok(back[0].includes(`message:${c.id}/w2`) && !back.join().includes(priv) && !back.join().includes(`${c.id}/w1,`) && !/where is/.test(back[2]), "…nor does it find what was said in the chat while it was Claude Code's", back);
   const wrote = [];
   for (const path of ["~/no-such.txt", "/etc/no-such"]) wrote.push(await use("memory_write", { kind: "fact", description: `a file ${path}`, checks: [{ kind: "file-exists", path }] }));
   ok(!/test-host:|There's no file now/.test(wrote.join()), "…nor of this computer's folders, when a note it writes has a file's check", wrote);
@@ -553,6 +560,12 @@ const newChat = (title, model = m.id) => { const c = H.chats.create("open", titl
   H.chats.send(c.id, { id: "x2b", text: "next" });
   ok(await until(() => finished(c.L).length === 2), "(2b)");
   ok(!readFileSync(sessFile, "utf8").includes(KEY) && !JSON.stringify(seen.at(-1).body).includes(KEY), "(2) a key in a reply is scrubbed from the kept session too, so a switch's handover never carries it");
+  // (2c) cleared: the model's next request has nothing of before
+  await H.chats.clear(c.id);
+  const gone = !existsSync(sessFile);
+  H.chats.send(c.id, { id: "x2c", text: "who are you" });
+  ok(await until(() => finished(c.L).length === 3), "(2c)");
+  ok(gone && !/say it|next/.test(JSON.stringify(seen.at(-1).body.messages.filter((m) => m.role !== "system"))) && JSON.stringify(seen.at(-1).body.messages).includes("who are you"), "(2c) cleared: its kept session is gone, and the model gets the new message alone", seen.at(-1).body.messages.map((m) => m.role));
   // (3) a steer accepted near the step cap reaches the model
   // (4) a steer's continuation doesn't get a fresh web search allowance
   let release; gate = new Promise((r) => (release = r));
