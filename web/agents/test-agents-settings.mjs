@@ -162,6 +162,12 @@ try {
   await ev(`(document.querySelector("#other").contentWindow.localStorage.setItem("sagebrush-theme", "dark"), true)`);
   ok("ST-other", await seen(`document.documentElement.dataset.theme === "dark"`, 3000) && (await dark()), "chosen in another tab: this one has it at once");
 
+  await press("#side-settings");
+  await ev(`(document.querySelector("#other").contentWindow.localStorage.setItem("sb-term-theme", "light"), true)`);
+  ok("ST-term-other", await seen(`${term}.classList.contains("light") && document.querySelector('${SET} [aria-label="Terminal"] input:checked').value === "light"`, 2000), "a change in another tab reaches both the terminal and its open setting");
+  await choose("Terminal", "dark");
+  await choose("Terminal", "page");
+  await shut();
   // ---- kept: dark from the first paint on, before the page's script is there; and in the notebook page
   await send("Network.enable");
   await send("Network.setBypassServiceWorker", { bypass: true });

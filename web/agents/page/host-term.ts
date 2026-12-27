@@ -54,7 +54,8 @@ const THEMES = {
 export type TermLook = "light" | "dark" | "page";
 export const termLook = (): TermLook => { const l = get(LOOK); return l === "light" || l === "page" ? l : "dark"; };
 const look = (): keyof typeof THEMES => { const l = termLook(); return l === "page" ? (isDark() ? "dark" : "light") : l; };
-let redress = () => {};
+export const onTermLook = new Set<() => void>();
+const redress = () => { for (const f of onTermLook) f(); };
 export function setTermLook(l: TermLook) { set(LOOK, l); redress(); }
 const theme = () => THEMES[look()];
 
@@ -588,9 +589,9 @@ function makeDock() {
     whole.textContent = f ? "Smaller" : "Full screen"; whole.title = f ? "Back to its panel" : "Fill the window";
     for (const s of sessions) s.fit();
   };
-  redress = dress; onTheme(dress);
+  onTermLook.add(dress); onTheme(dress);
   const fullOr = () => { root.classList.toggle("full"); dress(); if (shown) show(shown); };
-  look2.onclick = () => { set(LOOK, look() === "light" ? "dark" : "light"); dress(); shown?.term?.focus(); };
+  look2.onclick = () => { setTermLook(look() === "light" ? "dark" : "light"); shown?.term?.focus(); };
   whole.onclick = fullOr;
   const draw = () => {
     for (const s of sessions) {
@@ -776,5 +777,8 @@ if (typeof window !== "undefined" && uiNext()) {
   for (const e of [HOSTS_CHANGED, HOSTS_FORGOTTEN]) window.addEventListener(e, gone);
   onOurs.add(gone);
   // (in another tab too)
-  window.addEventListener("storage", (e) => { if (e.key === null || e.key === HOSTS_KEY) gone(); });
+  window.addEventListener("storage", (e) => {
+    if (e.key === null || e.key === LOOK) redress();
+    if (e.key === null || e.key === HOSTS_KEY) gone();
+  });
 }
