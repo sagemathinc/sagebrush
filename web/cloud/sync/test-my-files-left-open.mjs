@@ -51,7 +51,7 @@ try {
   const digits = await b.until(`!!${DLG}?.querySelector(".mfk-digits")`, 40000).then(() => b.ev(`${DLG}.querySelector(".mfk-digits").textContent`));
   await a.until(`!!${DLG}?.querySelector("input")`, 30000);
   await a.ev(`(${DLG}.querySelector("input").value = ${J(digits)}, true)`); await press(a, "Go on");
-  await a.until(`/choose They match/.test(${DLG}?.innerText ?? "")`, 30000);
+  await a.until(`/click "They match"/.test(${DLG}?.innerText ?? "")`, 30000);
   await press(b, "They match"); await press(a, "Done");
   await a.until(`localStorage.getItem("sagebrush-myfiles-bound") === ${J(hashOf(A))}`, 40000);
   const put = (P, p, text) => P.ev(`${W}.putFile(${J(p)}, new TextEncoder().encode(${J(text)})).then(() => true)`);
