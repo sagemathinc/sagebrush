@@ -59,7 +59,7 @@ try {
     const cdp = new WebSocket(t.webSocketDebuggerUrl);
     await socketOpen(cdp);
     let n = 0;
-    const waiting = new Map(), T = { held: [], hold: false, me: null, meWait: 0, mathWait: 0, exceptions: [] };
+    const waiting = new Map(), T = { held: [], hold: false, me: null, meWait: 0, mathWait: 0, noStyle: false, exceptions: [] };
     cdp.onmessage = async (e) => {
       const m = JSON.parse(e.data);
       if (m.id && waiting.has(m.id)) (waiting.get(m.id)(m.result ?? m.error), waiting.delete(m.id));
@@ -67,6 +67,7 @@ try {
         const { requestId, request } = m.params;
         if (/\/agents(-[0-9a-f]+)?\.js/.test(request.url)) { if (T.hold) T.held.push(requestId); else void T.send("Fetch.continueRequest", { requestId }); return; }
         if (/sagebrush-math\.js/.test(request.url)) { await sleep(T.mathWait); void T.send("Fetch.continueRequest", { requestId }); return; }
+        if (/katex\.min\.css/.test(request.url)) { if (!T.noStyle) void T.send("Fetch.continueRequest", { requestId }); return; }
         if (m.params.resourceType === "Document") {
           const body = T.page(await (await fetch(request.url)).text());
           return void T.send("Fetch.fulfillRequest", { requestId, responseCode: 200, responseHeaders: [{ name: "content-type", value: "text/html; charset=utf-8" }], body: Buffer.from(body).toString("base64") });
@@ -91,7 +92,7 @@ try {
     await T.send("Page.enable"); await plainBox(T.send);
     await T.send("Network.enable");
     await T.send("Network.setCacheDisabled", { cacheDisabled: true });
-    await T.send("Fetch.enable", { patterns: [{ urlPattern: "*/agents/agents*.js*" }, { urlPattern: "*/sagebrush-math.js*" }, { urlPattern: "*/api/share/me*" }, { urlPattern: "*/auth/logout*" }] });
+    await T.send("Fetch.enable", { patterns: [{ urlPattern: "*/agents/agents*.js*" }, { urlPattern: "*/sagebrush-math.js*" }, { urlPattern: "*/katex.min.css*" }, { urlPattern: "*/api/share/me*" }, { urlPattern: "*/auth/logout*" }] });
     await T.send("Emulation.setDeviceMetricsOverride", { width: 1400, height: 900, deviceScaleFactor: 1, mobile: false });
     return T;
   };
@@ -245,6 +246,11 @@ try {
     A.mathWait = 0;
     ok("FP-math-asked", await A.ev(`["/sagebrush-math.js", "/katex/katex.min.css"].every((p) => { const l = performance.getEntriesByType("resource").filter((e) => new URL(e.name).pathname === p); return l.length > 0 && l[0].startTime < performance.getEntriesByType("resource").find((e) => /agents-[0-9a-f]+\\.js/.test(e.name)).responseEnd; })`), "…their script and styles asked for before the page's own script is there", await A.ev(`performance.getEntriesByType("resource").map((e) => [new URL(e.name).pathname, Math.round(e.startTime), Math.round(e.responseEnd)])`));
     ok("FP-math-raw", !fr.some((f) => /\\frac/.test(f.msgs.map((x) => x[1]).join())), "…and are never seen as TeX");
+    // (their stylesheet neither comes nor fails)
+    A.noStyle = true;
+    await reload(A, { wait: 2000 });
+    ok("FP-math-no-style", await A.until(`!!document.querySelector("#log .katex")`, 8000), "…their stylesheet doesn't come: they're drawn all the same, after 3 s");
+    A.noStyle = false;
   }
 
   // ---- an agent in this browser: the header says it from the first frame, never a demo or a choice to make
@@ -357,7 +363,7 @@ try {
     const w = await reload(A, { path: "/agents/?ui=next" }), ws = still(w, (f) => f.at.start);
     ok("FP-home-host", w.length > 3 && w[0].at.start.some((x) => x[0] === "sb-hosts-home") && ws.same, "…with Add a host among them, where the page offers it", ws.was);
     // (a build that names this site's installer has it written into the page: web/build.ts)
-    const kept = [{ urlPattern: "*/agents/agents*.js*" }, { urlPattern: "*/sagebrush-math.js*" }, { urlPattern: "*/api/share/me*" }, { urlPattern: "*/auth/logout*" }];
+    const kept = [{ urlPattern: "*/agents/agents*.js*" }, { urlPattern: "*/sagebrush-math.js*" }, { urlPattern: "*/katex.min.css*" }, { urlPattern: "*/api/share/me*" }, { urlPattern: "*/auth/logout*" }];
     let built = "";
     A.page = (html) => html.replace(/(id="sb-hosts-home" data-at=")([^"]*)"/, (_, a, sites) => { built = sites; return `${a}example.org ${new URL(origin).hostname}"`; });
     await seed(A, [], {});
