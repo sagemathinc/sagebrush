@@ -368,6 +368,17 @@ try {
   const tw = await W.open(wid);
   ok(tw.entries.length === 1 && tw.entries[0].marker === "woken" && tw.entries[0].mode === "note" && !tw.entries[0].receipt, "in the chat, a line once, whatever is said of it after; and no one else's message", tw.entries);
 
+  // ---- what a watch saw while the agent worked: a line where it went into the turn
+  {
+    const ev = (seq, event) => w(seq, "turn.event", { turn_id: "t1", agent: "claude", event }), said = "[From this host (Sagebrush): what it saw.]\n[watch w0123abcd, fired 2026-12-24 07:00 UTC, still armed] 1 new line";
+    const log = [w(1, "chat.message", { id: "p1", author: "person", text: "go", turn_id: "t1" }), ev(2, { type: "turn_started" }), ev(4, { type: "text_delta", message: "a", text: "before" }),
+      w(5, "chat.message", { id: "h1", author: "host", text: said, steer: true }), w(6, "chat.receipt", { id: "h1", state: "dispatching", turn_id: "t1" }), w(7, "chat.receipt", { id: "h1", state: "delivered", turn_id: "t1" }), w(8, "chat.receipt", { id: "h1", state: "read", turn_id: "t1" }),
+      ev(10, { type: "text_delta", message: "b", text: "after" }), ev(11, { type: "turn_finished", outcome: "completed" })];
+    const t = await new HostChats({ call: (m, p) => Promise.resolve(m === "chat.events" ? { result: { events: log.filter((x) => x.seq > p.after), last: 11 } } : { result: { chats: [] } }) }).open(wid);
+    const turn = t.entries.find((x) => x.kind === "turn"), line = t.entries.find((x) => x.id === "h1");
+    ok(turn?.parts.map((x) => x.id ?? x.kind).join() === "a,h1,b" && line?.marker === "woken" && line.text === "Came in while it worked: 1 new line", "what a watch saw while the agent worked: a line where it went into the turn", { parts: turn?.parts, line });
+  }
+
   // ---- a wake that a new session answers, not the chat's agent
   {
     const id = "defghijklmnopqrs", fresh = { sensor: "s0123abcd", title: "disk", instructions: "Tidy." }, log = [];

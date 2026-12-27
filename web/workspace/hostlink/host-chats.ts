@@ -845,7 +845,7 @@ export class HostChats {
       case "chat.message": {
         if (typeof p.id !== "string" || typeof p.text !== "string") break;
         // (the host's own, a wake: a line across the chat, never a message of the person's)
-        if (p.author === "host" && !user(p.id)) t.entries.push({ kind: "user", id: p.id, text: wokenBy(p.text, !!p.fresh), mode: "note", time: e.t, marker: "woken", ...(p.fresh ? { fresh: true as const } : {}) });
+        if (p.author === "host" && !user(p.id)) t.entries.push({ kind: "user", id: p.id, text: wokenBy(p.text, !!p.fresh, p.steer === true), mode: "note", time: e.t, marker: "woken", ...(p.fresh ? { fresh: true as const } : {}) });
         if (p.author !== "person") break;
         // (a steer with no turn running started one: it's an ordinary message; one into a running turn waits for the
         //  agent's receipt)
@@ -874,8 +874,10 @@ export class HostChats {
           break;
         }
         const u = user(p.id);
-        if (!u || u.marker) break;
+        if (!u || u.marker && p.state !== "delivered") break;
         if (p.state === "delivered") {
+          // (what a watch saw, into the running turn: the same line, where it went in)
+          if (u.marker) { const turn = runningTurn(t); if (turn && !turn.parts.some((x) => x.kind === "steer" && x.id === u.id)) turn.parts.push({ kind: "steer", id: u.id }); break; }
           u.mode = "steer"; u.receipt = "delivered"; delete u.settled;
           // (it went into the running turn: shown there, where it went in, before what the agent says after it)
           const turn = runningTurn(t);
@@ -944,7 +946,7 @@ export class HostChats {
 
 /** What a wake says, in one line: each watch's or sensor's own words start a line (what they quote never does: it's
  *  indented, or in quotes on the same line). fresh: a new session answers it, not the chat's agent. */
-export function wokenBy(text: string, fresh = false): string {
+export function wokenBy(text: string, fresh = false, into = false): string {
   const cut = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1)}…` : s), said: string[] = [], lines = text.split("\n");
   for (const [i, l] of lines.entries()) {
     const s = /^\[sensor s[0-9a-f]{8} ("(?:[^"\\]|\\.)*")\] (.*)$/.exec(l), w = !s && /^\[watch w[0-9a-f]{8}[^\]]*\] (.*)$/.exec(l);
@@ -955,7 +957,7 @@ export function wokenBy(text: string, fresh = false): string {
     } else if (w) said.push(cut(w[1], 160));
     else if (l.startsWith("[the message board] ")) said.push("your post on the board");
   }
-  return !said.length ? "Woken by its computer" : `${fresh ? "New session for" : "Woken by"} ${said[0]}${said.length > 1 ? `, and ${said.length - 1} more` : ""}`;
+  return !said.length ? "Woken by its computer" : `${into ? "Came in while it worked:" : fresh ? "New session for" : "Woken by"} ${said[0]}${said.length > 1 ? `, and ${said.length - 1} more` : ""}`;
 }
 /** A stretch of a conversation's log as a thread of its own, wherever in the log it is: what a person looks at far back
  *  (page/host-past.ts). What began before it is missing from it, and a turn it doesn't see the end of is drawn as over,
