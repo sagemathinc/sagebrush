@@ -1126,6 +1126,14 @@ a `TypeError` in both.
 
 Pinned by `test/sage-deviations.test.ts`.
 
+## Divergent sums of powers, and relations nobody has decided
+
+`sum(1/k^x, k, 1, oo)` is `zeta(x)` with `assume(x > 1)`, and `ValueError: Sum is divergent.` with `assume(x < 1)`, where
+Sage 10.10 leaves both sums as they are: the sum of $1/k^s$ diverges for every real $s \le 1$. With
+`assume(x, 'rational')`, `solve(x == pi + e, x)` is `[x == pi + e]` (Sage: `[]`): nobody knows whether $\pi + e$ is
+rational. `(log(1/4)/log(2)).is_integer()` is `True` (Sage: `False`), since it is $-2$. The rows are in
+`sage-tests/test_symbolic_answers_own.sage`.
+
 ## Ranges: no number before the end is lost, and list and iterator agree
 
 A range has the numbers start + k step before its end, and the end itself if a step comes within the tolerance (1/100000 step) of
