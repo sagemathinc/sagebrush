@@ -201,6 +201,8 @@ test("calls that lead to a read: a name as it is written, sample() of a table, N
     ['x <- data.frame(a = 1, b = 2); b <- "a"; `$<-`(x, b, 5)', "  a b\n1 1 5\n"],
     ['x <- data.frame(a = 1); `$<-`(x, "b", 5)', "  a b\n1 1 5\n"],
     ['v <- NA_character_; "$<-"(data.frame(a = 1), v, 2)', "  a v\n1 1 2\n"],
+    // (do.call() gives the name as a value)
+    ['x <- data.frame(a = 1, b = 2); do.call("$<-", list(x, "b", 7))', "  a b\n1 1 7\n"],
     ["e <- list2env(list(a = 1)); y <- '$<-'(e, e, 4); e$e; e$a", "[1] 4\n[1] 1\n"],
     ['x <- data.frame(a = 1); `$<-`(x, paste("b"), 5)', "Error: Sagebrush's R doesn't support $<- with this kind of name yet\n"],
     ["t <- table(1:2); class(sample(t, 1)); dim(sample(t)); names(sample(t, 1)) %in% c('1', '2')", '[1] "integer"\n[1] 2\n[1] TRUE\n'],
