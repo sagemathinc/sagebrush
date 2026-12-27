@@ -1,14 +1,15 @@
 // The global memory's and board's part of the page (/agents/global.js, loaded by page/global.ts): the copy, what carries it to the
 // person's hosts, and what answers the window and the agents.
 import { signKey } from "../../workspace/hostlink/sign-key";
-import { COPY_ASK, COPY_WHOSE, copyOf, copyWaits } from "../../workspace/hostlink/sign-out";
+import { COPY_ASK, COPY_WHOSE, copyOf } from "../../workspace/hostlink/sign-out";
 import { check, inOrder, isSigned, type Rec } from "../../../host/src/global/records";
 import { openBoard } from "./board";
-import { openCarry } from "./carry";
+import { openCarry } from "../../../host/src/global/carry";
 import { openCopy } from "./copy";
 import { browserDb } from "./db";
 import { openNotes } from "./notes";
 import { openServe } from "./serve";
+import { openTogether } from "./together";
 import { openTools } from "./tools";
 
 /** Held, shared, by each change from the moment it's asked for (the click) till it's in the storage. */
@@ -38,28 +39,32 @@ function beginIn(db: ReturnType<typeof browserDb>): Promise<() => void> {
   });
 }
 
+/** Written in this browser, by the person or an agent (not what the page says of their hosts by itself). */
+const mine = (r: { from?: string; rec: Rec }) => !r.from && r.rec.kind !== "host";
+
 export async function openGlobal() {
   const db = browserDb(), chan = typeof BroadcastChannel === "function" ? new BroadcastChannel("sagebrush-global") : null;
   // (another tab's writes that come while this one still reads: read after)
-  const early: string[] = [];
-  let heard = (ids: string[]) => { early.push(...ids); };
-  if (chan) chan.onmessage = (e) => { if (Array.isArray(e.data)) heard(e.data.filter((x) => typeof x === "string")); };
-  const copy = await openCopy({ db, signer: signKey, tell: (ids) => chan?.postMessage(ids), begin: () => beginIn(db) });
-  heard = (ids) => void db.get(ids).then((l) => copy.heard(l), () => {});
-  if (early.length) heard(early);
-  const notes = openNotes(copy), carry = openCarry(copy, undefined, () => !copyWaits()), board = await openBoard(copy, notes, { peers: carry.peers, flush: carry.flush, told: db.told });
+  const early: [string[], unknown?][] = [];
+  let heard = (ids: string[], went?: unknown) => { early.push([ids, went]); }, last: Promise<unknown> = Promise.resolve();
+  if (chan) chan.onmessage = (e) => { if (Array.isArray(e.data)) heard(e.data.filter((x) => typeof x === "string")); else if (e.data?.went) heard([], e.data.went); };
+  const copy = await openCopy({ db, signer: signKey, tell: (ids, went) => chan?.postMessage(went ? { went } : ids), begin: () => beginIn(db) });
+  // (one after another, as they were told)
+  heard = (ids, went) => { last = last.then(async () => copy.heard(ids.length ? await db.get(ids) : [], went)).catch(() => {}); };
+  for (const x of early) heard(...x);
+  const notes = openNotes(copy), carry = openCarry(copy), board = await openBoard(copy, notes, { peers: carry.peers, flush: carry.flush, told: db.told });
   return {
-    copy, notes, board, carry, call: openServe(notes, board), tools: openTools(notes, board),
+    copy, notes, board, carry, together: openTogether(copy), call: openServe(notes, board), tools: openTools(notes, board),
     /** What is called right after this was asked for at `at` (performance.now). */
     since(at: number) { from = at; setTimeout(() => { if (from === at) from = undefined; }, 0); },
     /** whether something here was written in this browser */
-    writtenHere: () => [...copy.rows()].some((r) => !r.from),
+    writtenHere: () => [...copy.rows()].some(mine),
     /** …as the storage has it once all that was being written as this is asked, in any tab, is in it. `none`: called if
      *  there's nothing, before anything more is written. Throws if it can't be told. */
     async written(none: () => void) {
       const at = { at: Date.now(), own: exact(), page: PAGE };
       const look = async () => {
-        if ((await db.load()).rows.some((r) => !r.from && check(r.rec).ok)) return true;
+        if ((await db.load()).rows.some((r) => mine(r) && check(r.rec).ok)) return true;
         try { await db.settled(at); } catch {}
         none();
         return false;
