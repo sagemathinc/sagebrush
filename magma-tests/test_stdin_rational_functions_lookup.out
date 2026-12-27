@@ -1,0 +1,363 @@
+## 0
+[t - 1    -t]
+[    0    -t]
+[t + 1     t]
+[    0   3*t]
+[    t   t^2]
+[    0 2*t^2]
+[t - 1    -t]
+[    0    -t]
+## 1
+[       2       -t]
+[       0 -2*t + 3]
+## 2
+[    3  -3/2]
+[    0 3/2/t]
+## 3
+[1/2]
+## 4
+Runtime error in '/:=': Argument 1 is not invertible
+
+t
+## 5
+Runtime error in '/:=': Argument 1 is not invertible
+
+t
+## 6
+[-t + 1      t]
+[     0      t]
+[(-t + 1)/t          1]
+[         0          1]
+## 7
+[ 4 -2]
+[-3  1]
+## 8
+Runtime error in 'IsDivisibleBy': Bad argument types
+
+## 9
+Runtime error in 'IsDivisibleBy': Bad argument types
+
+## 10
+Runtime error in '+': Bad argument types
+Argument types given: RngUPolElt[FldFin], FldFinElt
+
+## 11
+Runtime error in '+': Bad argument types
+Argument types given: RngUPolElt[FldFin], FldFinElt
+
+Runtime error in 'div': Bad argument types
+Argument types given: RngUPolElt[FldFin], FldFinElt
+
+## 12
+true false 1 0
+## 13
+true
+true
+## 14
+true true
+## 15
+true
+true
+true
+true
+false
+1
+## 16
+true
+false
+1
+## 17
+true
+false
+false
+1
+## 18
+true
+true
+false
+1
+## 19
+true
+false
+false
+1
+## 20
+true
+1
+## 21
+true
+1
+true
+true
+false
+true
+## 22
+true
+## 23
+[
+    1/2*t,
+    1/2*t
+]
+## 24
+true
+## 25
+[
+    <x, [ 3 .. 4 ]>,
+    <x^2, [ 1 .. 2 ]>
+]
+## 26
+[
+    <x, [ 1 .. 2 ]>,
+    <x, [ 3 .. 4 ]>
+]
+[
+    <x, [ 1 .. 2 ]>,
+    <x, [ 3, 4 ]>
+]
+## 27
+[
+    <0, {* false *}>,
+    <1, {* true *}>
+]
+## 28
+[
+    <1, {* false *}>,
+    <1, {* true *}>
+]
+## 29
+1
+x^2 + 4
+## 30
+false
+true
+Runtime error in 'in': No valid universe containing all elements
+
+false
+Runtime error in 'in': No valid universe containing all elements
+
+## 31
+Runtime error in 'in': No valid universe containing all elements
+
+true
+Runtime error in 'in': No valid universe containing all elements
+
+Runtime error in 'in': No valid universe containing all elements
+
+false
+1
+0
+Runtime error in 'Index': Cannot coerce element into the universe
+
+Runtime error in 'Index': Cannot coerce element into the universe
+
+## 32
+Runtime error in 'in': No valid universe containing all elements
+
+Runtime error in 'in': No valid universe containing all elements
+
+false
+true
+Runtime error in 'in': No valid universe containing all elements
+
+## 33
+true
+true
+false
+true
+Runtime error in 'in': No valid universe containing all elements
+
+false
+1
+Runtime error in 'Index': Cannot coerce element into the universe
+
+## 34
+Runtime error in 'in': No valid universe containing all elements
+
+true
+Runtime error in 'in': No valid universe containing all elements
+
+Runtime error in 'in': No valid universe containing all elements
+
+Runtime error in 'Index': Cannot coerce element into the universe
+
+1
+## 35
+false
+Runtime error in 'in': No valid universe containing all elements
+
+false
+Runtime error in 'in': No valid universe containing all elements
+
+2
+0
+## 36
+true
+1
+Runtime error in 'in': No valid universe containing all elements
+
+## 37
+true
+true
+Runtime error in 'in': No valid universe containing all elements
+
+## 38
+false
+true
+false
+true
+2
+## 39
+true
+true
+false
+true
+## 40
+true
+Runtime error in 'in': No valid universe containing all elements
+
+1
+true
+## 41
+0
+0
+true
+1
+1
+## 42
+[
+    <x, []>,
+    <x, [ 1, 2 ]>,
+    <x, [ 1 .. 3 ]>,
+    <x, [ 1 .. 1000000000000 ]>,
+    <x, [ 1 .. 999999999999 by 2 ]>,
+    <x, [ 3 .. 4 ]>,
+    <x^2, [ 1 .. 2 ]>
+]
+## 43
+true 2*w
+true $.1^7*w
+Runtime error in 'IsDivisibleBy': Bad argument types
+
+Runtime error in 'IsDivisibleBy': Bad argument types
+
+true 2*L.1*z
+Runtime error in 'IsDivisibleBy': Bad argument types
+
+## 44
+Runtime error in 'IsDivisibleBy': Bad argument types
+
+Runtime error in 'IsDivisibleBy': Bad argument types
+
+true 3*x
+true 2
+Runtime error in 'IsDivisibleBy': Bad argument types
+
+Runtime error in 'IsDivisibleBy': Bad argument types
+
+Runtime error in 'IsDivisibleBy': Bad argument types
+
+## 45
+[t - 1    -2]
+[   -3 t - 4]
+[  -2*t      t]
+[ 3/2*t -1/2*t]
+[t + 1     2]
+[    3 t + 4]
+[  -2*t      t]
+[ 3/2*t -1/2*t]
+## 46
+Runtime error in '-:=': Bad argument types
+
+t
+Runtime error in '/:=': Bad argument types
+
+t
+[t^2   t 2*t]
+[3*t 4*t 5*t]
+
+>> <t,<1,2>> in {<t,1>};
+             ^
+Runtime error in 'in': No valid universe containing all elements
+
+
+>> <t,{1}> in {<t,1>};
+           ^
+Runtime error in 'in': No valid universe containing all elements
+
+
+>> <t,{1}> in {<t,1.5>};
+           ^
+Runtime error in 'in': No valid universe containing all elements
+
+
+>> <t,<1>> in [<t,1.5>];
+           ^
+Runtime error in 'in': No valid universe containing all elements
+
+
+>> {t} in {t};
+       ^
+Runtime error in 'in': No valid universe containing all elements
+
+
+>> <t> in [t];
+       ^
+Runtime error in 'in': No valid universe containing all elements
+
+
+>> <t,1> in [t];
+         ^
+Runtime error in 'in': No valid universe containing all elements
+
+
+>> {* t *} in {t};
+           ^
+Runtime error in 'in': No valid universe containing all elements
+
+
+>> <1,2> in {v};
+         ^
+Runtime error in 'in': No valid universe containing all elements
+
+
+>> {1} in [v];
+       ^
+Runtime error in 'in': No valid universe containing all elements
+
+
+>> Index([t],{1});
+        ^
+Runtime error in 'Index': Cannot coerce element into the universe
+
+
+>> Index([t],<t>);
+        ^
+Runtime error in 'Index': Cannot coerce element into the universe
+
+
+>> Index([<t,1>],<t,{1}>);
+        ^
+Runtime error in 'Index': Cannot coerce element into the universe
+
+
+>> <t,<1,2>> in {<t,x>};
+             ^
+Runtime error in 'in': No valid universe containing all elements
+
+true
+false
+
+>> [<1,2>] in [[t]];
+           ^
+Runtime error in 'in': No valid universe containing all elements
+
+
+>> {<1,2>} in {{t}};
+           ^
+Runtime error in 'in': No valid universe containing all elements
+
+
+>> <t,<1,2>> in {<t,GF(5)!1>};
+             ^
+Runtime error in 'in': No valid universe containing all elements
+
