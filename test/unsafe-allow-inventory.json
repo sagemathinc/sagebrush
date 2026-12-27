@@ -190,6 +190,12 @@
    "audit": "Can it produce or alter an Obligations, Operation, Reservation, Growth or Context (directly, generically or through a pointer)? No. Test glue: a System-forwarding counting allocator (the composition's reserved peak against the live heap). alloc, dealloc and realloc pass the caller's own pointer, layout and size to System unchanged; the counting only updates two process-wide atomics (LIVE, PEAK) with fetch_add, fetch_sub and fetch_max (no allocation, no locks), and touches no memory the allocator hands out."
   },
   {
+   "file": "engine/arith/tests/lent_alloc.rs",
+   "item": "impl GlobalAlloc for Counting",
+   "hash": "dc70ff839cf3c355e2c60c4bee101496186388f28c5ae9e3b8fa0a80acb8973b",
+   "audit": "Can it produce or alter an Obligations, Operation, Reservation, Growth or Context (directly, generically or through a pointer)? No. Test glue: a System-forwarding counting allocator with test-only failure injection (what the polynomial ops tell their memory's lender against the live heap, and each of their large buffers failed in turn). alloc and dealloc pass the caller's own pointer and layout to System unchanged (realloc is GlobalAlloc's default, by these two); the counting only updates process-wide atomics (LIVE, PEAK, FAIL) with fetch_add, fetch_sub, fetch_max and load (no allocation, no locks), and touches no memory the allocator hands out. alloc can refuse one allocation of at least 1 MiB, the one a set count reaches, by returning null without calling System, which GlobalAlloc's contract allows (the caller's try_reserve_exact sees the failure)."
+  },
+  {
    "file": "engine/arith/tests/nmod_fast_alloc.rs",
    "item": "impl GlobalAlloc for Counting",
    "hash": "fc89395d11661cb5f1db6ebe1f02b9940e134ef9692eb28c96eb8dfe01401891",
@@ -224,6 +230,12 @@
    "item": "impl GlobalAlloc for Counting",
    "hash": "fc89395d11661cb5f1db6ebe1f02b9940e134ef9692eb28c96eb8dfe01401891",
    "audit": "Can it produce or alter an Obligations, Operation, Reservation, Growth or Context (directly, generically or through a pointer)? No. Test glue, in the classgroup crate's ecm_peak test binary only: a System-forwarding counting allocator (each pre-sieve ECM stage's peak against its charged bound), the same code as siqs_peak.rs. alloc, dealloc and realloc pass the caller's own pointer, layout and size to System unchanged; the counting only updates this thread's const-initialized Cell counters (no allocation, try_with so a thread's exit is safe), and touches no memory the allocator hands out."
+  },
+  {
+   "file": "engine/classgroup/tests/gsieve_peak.rs",
+   "item": "impl GlobalAlloc for Counting",
+   "hash": "fc89395d11661cb5f1db6ebe1f02b9940e134ef9692eb28c96eb8dfe01401891",
+   "audit": "Can it produce or alter an Obligations, Operation, Reservation, Growth or Context (directly, generically or through a pointer)? No. Test glue: a System-forwarding counting allocator (the index calculus's peak against its charged bound). alloc, dealloc and realloc pass the caller's own pointer, layout and size to System unchanged; the counting only updates this thread's const-initialized Cell counters (no allocation, try_with so a thread's exit is safe), and touches no memory the allocator hands out."
   },
   {
    "file": "engine/classgroup/tests/siqs_peak.rs",
@@ -1040,6 +1052,12 @@
    "item": "impl GlobalAlloc for Counting",
    "hash": "c20e9df7228adb3484790cc50e9027a6789548a77a9d5c107329fcad28776095",
    "audit": "Can it produce or alter an Obligations, Operation, Reservation, Growth or Context (directly, generically or through a pointer)? No. Test glue: a System-forwarding counting allocator. alloc and dealloc pass the caller's own pointer and layout to System unchanged (realloc is GlobalAlloc's default, through those two); the counting only updates this thread's const-initialized Cell counters (no allocation, try_with so a thread's exit is safe), and touches no memory the allocator hands out. Here it measures a parsed JSON request's peak against json_tree_bound and a refused request's allocations."
+  },
+  {
+   "file": "engine/web/tests/loan_count.rs",
+   "item": "impl GlobalAlloc for Failing",
+   "hash": "1cbd26e002e3ed63703e7168938c72bf01fd681238eb81e178c421bbe93f6866",
+   "audit": "Can it produce or alter an Obligations, Operation, Reservation, Growth or Context (directly, generically or through a pointer)? No. Test glue: a System-forwarding allocator with test-only failure injection (each large buffer of a division failed in turn, and the ledger's counts read after it by the test, never here). alloc and dealloc pass the caller's own pointer and layout to System unchanged (realloc is GlobalAlloc's default, by these two); the counting only updates one process-wide atomic (FAIL) with load and fetch_sub (no allocation, no locks), and touches no memory the allocator hands out. alloc can refuse one allocation of at least 1 MiB, the one a set count reaches, by returning null without calling System, which GlobalAlloc's contract allows (the caller's try_reserve_exact sees the failure)."
   },
   {
    "file": "engine/web/tests/new_run.rs",
