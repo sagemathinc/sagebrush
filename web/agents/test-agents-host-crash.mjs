@@ -18,6 +18,7 @@ VerbTable.prototype.register = function (v) { return register.call(this, { ...v,
 await hostPage("agents-host-crash", { ms: 5 }, async (K) => {
   const { ok, ev, seen, until, sleep } = K, js = JSON.stringify, NAME = "lab box";
   const OFF = `!document.querySelector("#threads .thost .conn.on")`, ON = `!!document.querySelector("#threads .thost .conn.on")`;
+  console.log(`seed ${SEED}`);
   let H = K.host(NAME), n = 0;
   /** typed in the box, and not sent */
   const write = async (text) => {
@@ -40,7 +41,7 @@ await hostPage("agents-host-crash", { ms: 5 }, async (K) => {
     await sleep(300); await write(t); await sleep(500);
     // (a note, which goes the way of any message there and needs no agent)
     await ev(`(document.querySelector("#note").click(), true)`); await until(HAS, 5000); await sleep(at);
-    void K.send("Page.crash"); await sleep(600);
+    await K.crash();
     await K.go(`${K.origin}/agents/?ui=next&chat=${own}&speed=${950 + ++n}`); await sleep(500);
     const w = await ev(`[${HAS}, document.querySelector("#editor").innerText.includes(${js(t)}) || (document.querySelector("#editor textarea")?.value ?? "").includes(${js(t)})]`);
     ok(`HD-own-${at}`, w[0] || w[1], `a chat of this browser's own, dead ${at} ms after its note was shown: it's in the chat, or in the box`, w);
@@ -48,7 +49,6 @@ await hostPage("agents-host-crash", { ms: 5 }, async (K) => {
   }
 
   await K.pair(H);
-  console.log(`seed ${SEED}`);
   const away = async () => { H.stop(); await until(OFF); await sleep(1500); }, fresh = async () => { await ev(`(document.querySelector('#threads .thost[data-key^="host:"] .tnew-host').click(), true)`); await until(`document.querySelector("#threads .thread.on")?.dataset.thread.startsWith("host-")`); };
   const there = () => H.chats.list().flatMap((c) => K.said(H, c.id));
   /** how many times each is at the host, waits in a new chat, is in the record of those on their way, and is in a box */
@@ -58,7 +58,7 @@ await hostPage("agents-host-crash", { ms: 5 }, async (K) => {
   };
   const one = (w) => js(w) === "[1,0,0,0]" || js(w) === "[0,0,0,1]";
   const settled = async (all, ms) => { let w; for (const t0 = Date.now(); Date.now() - t0 < ms; await sleep(100)) { w = await where(all); if (w.every(one)) break; } await sleep(300); w = await where(all); return { ok: w.every(one), w }; };
-  const die = async () => { void K.send("Page.crash"); await sleep(600); slow = 0; await K.go(`${K.origin}/agents/?ui=next&home&speed=${500 + ++n}`); };
+  const die = async () => { await K.crash(); slow = 0; await K.go(`${K.origin}/agents/?ui=next&home&speed=${500 + ++n}`); };
 
   const every = [], KINDS = ["there", "new", "waited", "two", "back", "typed"];
   for (let i = 0; i < ROUNDS; i++) {
