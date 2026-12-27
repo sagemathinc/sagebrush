@@ -68,7 +68,7 @@
   #threads .tgroup { font-size: 12px; color: var(--muted); padding: 8px 9px 2px; }
   /* (the next UI: a section for each paired host, and this browser's own; page/sidebar.ts) */
   #threads .thost { display: flex; align-items: center; padding: 8px 4px 3px 5px; font-size: 13px; }
-  #threads .thost[draggable="true"] { cursor: grab; } #threads .thost.dragging { opacity: .4; } #threads .thost.dropto { box-shadow: 0 -2px 0 var(--accent, #3d6e3e) inset; }
+  #threads .thost[draggable="true"] { cursor: grab; } #threads .thost.dragging { opacity: .4; } #threads .thost.dropto { box-shadow: 0 -2px 0 var(--accent, #3d6e3e) inset; } #threads .thost.dropto.up { box-shadow: 0 2px 0 var(--accent, #3d6e3e) inset; }
   #threads .thost .thost-name { flex: 1; min-width: 0; text-align: left; border: 0; background: transparent; color: inherit; font: inherit; font-weight: 600; cursor: pointer; padding: 3px 0; display: flex; align-items: center; gap: 7px; overflow: hidden; white-space: nowrap; }
   #threads .thost .thost-name:hover { color: var(--ink); }
   #threads .thost .conn { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--muted); box-sizing: border-box; }
@@ -952,6 +952,7 @@
   .ft { font-size: 13.5px; user-select: none; outline: none; }
   /* (every row as high, one of words too: what takes its place moves nothing below) */
   .ft-row { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; box-sizing: border-box; padding: 2px 2px 2px 4px; cursor: pointer; border-radius: 5px; margin: 0 0 0 4px; min-height: 25px; outline: none; }
+  .ft-row[hidden] { display: none; } /* (a dragged row scrolled out of view: kept in the page, for its drag's end, and taking no room or drop) */
   .ft-row:hover { background: rgba(0,0,0,.05); }
   .ft-row.sel { background: rgba(26,115,232,.12); } .ft-row:focus-visible { box-shadow: inset 0 0 0 1px var(--accent2, #1a73e8); }
   .ft-row.cut { opacity: .5; } .ft-row.off { color: var(--muted); } .ft-row.off .ft-ic { filter: grayscale(1); opacity: .6; }
@@ -971,6 +972,7 @@
   .ft-hist-cell { margin: 0 0 2px; } .ft-hist-cell.markdown { background: none; } .ft-hist-out { margin: 0 0 8px; padding-left: 12px; border-left: 2px solid var(--line, #ddd); font-size: 12px; white-space: pre-wrap; }
   .ft-trash-view { border-top: 1px solid var(--line, #ddd); margin-top: 8px; padding-top: 8px; max-height: 36vh; overflow: auto; } .ft-trash-view-head { font-size: 12px; color: var(--muted); margin-bottom: 6px; }
   .ft-row.droparea { background: rgba(26,115,232,.09); } /* the rows shown under the folder a drop goes into */
+  .ft-row.ft-above { box-shadow: inset 0 2px 0 var(--accent2); } .ft-row.ft-below { box-shadow: inset 0 -2px 0 var(--accent2); } /* where a dragged place would stand */
   .ft-row.dragging { opacity: .45; } .ft-row.pending .ft-name { color: var(--muted); } .ft-row.pending .ft-ic { opacity: .6; }
   .ft-caret { width: 12px; flex: none; font-size: 10px; color: var(--muted); text-align: center; }
   .ft-ic { width: 18px; flex: none; text-align: center; font-size: 13px; color: var(--muted); } .ft-lock { color: var(--muted); }
