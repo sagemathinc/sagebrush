@@ -1358,8 +1358,8 @@ class Polyhedron_:
 
             sage: polytopes.cube().polar().n_vertices()
             6
-            sage: Polyhedron([(0, 0), (4, 0), (0, 4)], base_ring=QQ).polar().vertices()
-            (A vertex at (3/4, 3/4), A vertex at (0, -3/4), A vertex at (-3/4, 0))
+            sage: Polyhedron([(0, 0), (4, 0), (0, 4)], base_ring=QQ).polar().vertices()  # sagebrush only (Sage: another order)
+            (A vertex at (-3/4, 0), A vertex at (0, -3/4), A vertex at (3/4, 3/4))
         """
         lattice = self._ring == "ZZ"
         if lattice:
