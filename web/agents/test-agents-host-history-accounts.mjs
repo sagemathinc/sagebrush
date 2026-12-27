@@ -91,6 +91,10 @@ async function cases(A, B) {
     await fresh(); await A.T.account("a"); await A.T.hold(); await A.T.open("m", X); await A.T.type("m", "a1"); await A.T.close("m"); await A.T.rename(X, Y); await sleep(50); await A.T.account("b"); await A.T.free(); await A.T.settled(); await sleep(100); await A.T.settled();
     const cy = await looks("a", Y);
     ok("HA-rename-written", has(cy, "a1"), "one closed and renamed with a version still to be written: that is under its new name too", cy);
+    // (open in another tab too, under the name it had and the one it gets)
+    await fresh(); await made("a", X, "a at x"); await made("a", Y, "a at y"); await B.go(url); await B.T.open("x", X); await B.T.open("y", Y); await sleep(80); await A.T.rename(X, Y); await A.T.settled(); await sleep(100); await B.T.type("x", "x later"); await B.T.type("y", "y later"); await B.T.settled(); await sleep(80);
+    const tx = await A.T.look(X), ty = await A.T.look(Y);
+    ok("HA-rename-tabs", has(tx, "x later") && !has(tx, "a at x") && has(ty, "y later") && has(ty, "a at x"), "renamed while it, and the one it goes over, are open in another tab: what is typed there after is kept, whole", { tx, ty });
     // (the note of it outlives the sign-out, for whoever made them; and the page that would have done it)
     await fresh(); await made("b", X, "b1"); await made("a", X, "a1"); await B.go(url); await B.T.hold(); await A.T.rename(X, Y); await sleep(50); await A.T.account(null); await A.go(url); await B.T.free(); await A.T.settled(); await sleep(100); await A.T.settled();
     const ry = await looks("a", Y), rb = await looks("b", Y);
@@ -108,6 +112,10 @@ async function cases(A, B) {
     await fresh(); await A.T.open("m", X); await sleep(80); await A.T.type("m", "n1"); await A.T.account("a"); await A.T.account(null); await A.T.type("m", "n2"); await A.T.settled(); await sleep(60);
     const nb = await looks("b", X), na = await looks("a", X);
     ok("HA-nobody-parted", has(nb, "n2") && !has(nb, "n1") && has(na, "n1") && !has(na, "n2"), "versions made one from the other that go to two accounts: each has its own, whole", { nb, na });
+    // (an account's visit in between took what there was: what the page adds after is whole, for whoever looks)
+    await fresh(); await B.go(url); await A.T.open("m", X); await sleep(80); await A.T.type("m", "n1"); await A.T.settled(); await B.T.account("a"); await B.T.look(X); await B.T.account(null); await sleep(50); await A.T.type("m", "n2"); await A.T.settled(); await sleep(60);
+    const n = await B.T.look(X), va = await looks("b", X), vb = await looks("a", X);
+    ok("HA-nobody-between", has(n, "n2") && !has(n, "n1") && has(va, "n2") && !has(va, "n1") && has(vb, "n1") && !has(vb, "n2"), "…also with an account in and out in another tab meanwhile", { n, va, vb });
     // (typed before the history had opened, and written once somebody else was in)
     await fresh(); await A.T.account("a"); await A.T.account(null); await B.go(url); await B.T.hold(); await A.T.rename("/q.ipynb", "/q2.ipynb"); await A.T.open("m", X); await A.T.type("m", "n1"); await sleep(50); await B.T.account("b"); await B.T.account("a"); await B.T.free(); await A.T.settled(); await sleep(150); await A.T.settled();
     const qa = await looks("a", X), qb = await looks("b", X);
@@ -164,13 +172,18 @@ async function any(tabs, seed) {
   /** a clear that waits takes what is written meanwhile too */
   let clears = [];
   const settle = async () => { clears = []; if (held) { await held.T.free(); held = null; } for (let i = 0; i < 2; i++) { await tabs[0].T.settled(); await sleep(40); } };
-  const as = async (id, t = pick(tabs)) => { say("account", id); await t.T.account(id); who = id; ins.push({ id, n }); };
+  const as = async (id, t = pick(tabs)) => {
+    say("account", id); await t.T.account(id); who = id;
+    // (a tab may read the storage a moment later)
+    for (const x of tabs) while ((await x.T.ownerNow() ?? null) !== id) await sleep(2);
+    ins.push({ id, n });
+  };
   for (let i = 0; i < 90; i++) {
     const t = pick(tabs), mine = [...open].filter(([, b]) => b.t === t), r = rnd(100);
     if (r < 14) { const id = pick(["a", "b", "c", null].filter((x) => x !== who)); await as(id, t); }
     else if (r < 32 && open.size < 6) { const k = `k${books++}`, path = pick(paths); say(tabs.indexOf(t), "open", k, path, who); await t.T.open(k, path); open.set(k, { t, path, of: who }); if (rnd(2)) await sleep(rnd(60)); }
     else if (r < 72 && mine.length) {
-      const [k, b] = pick(mine), text = `t${n++}`;
+      const now = mine.filter(([, b]) => b.of === null || b.of === who), [k, b] = pick(now.length && rnd(5) ? now : mine), text = `t${n++}`;
       if (b.of === null) b.of = who;
       say(tabs.indexOf(t), "type", k, b.path, text, b.of, who); await t.T.type(k, text);
       texts.set(text, { of: b.of, late: b.of !== who, n: n - 1, k, paths: new Set([b.path]), t, maybe: clears.some((c) => c.path === b.path && (c.of === b.of || b.of === null)) }); ever.get(b.path).add(b.of);

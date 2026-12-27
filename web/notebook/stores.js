@@ -517,15 +517,18 @@ export async function settleHistory(db, id, who, made, parted) {
   const others = [];
   for (const h of await historiesOf(db, id)) if (h.who) for (const r of await all(h.name)) { others.push(r.env); of.set(r.time, h.who); }
   const envs = await parted([...others, ...loose.map(({ r }) => r.env)].filter(Boolean), of, loose.flatMap(({ r }) => (r.env ? [r.time] : [])));
+  /** @type {Set<string>} */ const told = new Set();
   await new IdbPatchStore(db, id).changed((st) => {
     for (const { r, was } of loose) {
       const env = envs.get(r.time) ?? r.env, to = r.env && !envs.has(r.time) ? null : (of.get(r.time) ?? null), nb = to === null ? id : historyOfAccount(to, id);
       if (to === was && env === r.env) continue;
+      told.add(r.nb).add(nb);
       // (another tab may have done it meanwhile)
       const g = st.getKey([r.nb, r.time]);
       g.onsuccess = () => { if (g.result === undefined) return; if (nb !== r.nb) st.delete([r.nb, r.time]); st.put({ ...r, nb, env }); };
     }
   });
+  toldAnew(told, true);
 }
 /** The histories of `from`, and of what is in it if it's a folder, go on as those of `to`, but for those named in `open`: a
  * page has them open, and sees to them itself. `who`'s, whose doing it is, go over what an earlier notebook of that name left;
@@ -793,6 +796,14 @@ function getHistoryChannel() {
     historyChannel.onmessage = (ev) => { if (ev.data?.from !== (ev.data?.acked ? releases.from : tabId)) for (const f of historySubs) f(ev.data); };
   }
   return historyChannel;
+}
+/** What is kept of these histories is another now: those open in the other tabs begin again from it (`here`: in this one too). */
+function toldAnew(ids, here = false) {
+  for (const id of ids) {
+    const m = { from: tabId, id, clear: true };
+    getHistoryChannel()?.postMessage(m);
+    if (here) for (const f of historySubs) try { f(m); } catch (e) { console.warn("history:", e); }
+  }
 }
 /** A patch received from the server and stored (sync 2c-3) told to this notebook's history in every tab, this one's
  * too (the sender may be the writer's tab): `id` is the history key, `env` the patch. */
@@ -1167,7 +1178,10 @@ export class IdbPatchStore {
         const r = st.getKey(this.range(id));
         r.onsuccess = () => { if (r.result === undefined) go(); else taken = true; };
       });
-      if (!taken) this.id = id;
+      if (taken) return;
+      const was = this.id;
+      this.id = id;
+      toldAnew([was, id]);
     });
   }
   /** `f(st)` in a transaction of its own, with the workspace's word and lock, and its fence read there; it rejects, with nothing
