@@ -1,0 +1,78 @@
+0 is_singular NotImplementedError
+1 is_singular NotImplementedError
+2 is_singular NotImplementedError
+3 is_singular True
+4 is_singular False
+5 is_singular False
+6 is_singular NotImplementedError
+7 is_singular False
+8 is_singular True
+9 is_singular False
+9 det -1 + O(q^2) + O(t^2)
+9 inverse [(-1 + O(q^2)) + O(t^2)  (1 + O(q^2)) + O(t^2)]
+[ (1 + O(q^2)) + O(t^2)        O(q^2) + O(t^2)]
+9 rank 2
+9 adjugate [1 + O(t^2)         -1]
+[        -1     O(q^2)]
+10 is_singular False
+10 det -1 + O(q^2)
+10 inverse [(-1 + O(q^2))  (1 + O(q^2))]
+[ (1 + O(q^2))        O(q^2)]
+10 rank 2
+10 adjugate [     1     -1]
+[    -1 O(q^2)]
+11 is_singular NotImplementedError
+11 det O(q^2)
+11 inverse NotImplementedError
+11 rank NotImplementedError
+11 adjugate [     1      0]
+[     0 O(q^2)]
+12 is_singular NotImplementedError
+12 det O(q^2)*t
+12 inverse NotImplementedError
+12 rank NotImplementedError
+12 adjugate [1 + O(q^2)*t           -1]
+[          -1            1]
+q False
+q False
+1 + q True
+1 + q True
+O(q^2) False
+O(q^2) False
+1 + O(q^2) True
+1 + O(q^2) True
+O(q^0) NotImplementedError
+O(q^0) NotImplementedError
+0 False
+0 False
+w True
+w True
+1/w + O(w) True
+1/w + O(w) True
+O(w^2) NotImplementedError
+O(w^2) NotImplementedError
+2 + v False
+2 + v False
+-1 + O(v) True
+-1 + O(v) True
+u True
+u True
+2*u False
+2*u False
+z False
+z False
+1 + z True
+1 + z True
+q + t False
+q + t False
+1 + q + t True
+1 + q + t True
+RIF(0, 1) NotImplementedError
+RIF(0, 1) NotImplementedError
+RIF(1, 2) True
+RIF(1, 2) True
+a False
+a False
+X(3) True
+X(3) True
+False

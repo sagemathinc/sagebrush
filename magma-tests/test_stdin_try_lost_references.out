@@ -1,0 +1,52 @@
+false
+false
+false
+false
+false
+true
+7
+1
+false
+1
+false
+true
+true
+false
+false
+false false
+false
+1 5
+0
+1 5
+5 1
+0
+5
+0
+false
+false
+false
+
+F(
+)
+>> function F() try error "x"; catch e for e,j in [e] do print 1; end for;
+                                                   ^
+Runtime error: Variable 'e' has not been initialized
+
+
+F(
+)
+>> function F() try error "x"; catch e for j,e in [e] do print 1; end for;
+                                                   ^
+Runtime error: Variable 'e' has not been initialized
+
+5 1
+4
+0
+true
+1
+false
+2
+false
+8
+true
+8

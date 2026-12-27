@@ -135,12 +135,15 @@ let stdinBuf = "", stdinEof = false;
 // (with an encoding of its own: bytes per character of the last chunk decoded, as CPython's TextIOWrapper keeps to
 // size the next chunk of a sized read, its b2cratio)
 let stdinRatio = 0;
+// (the text the last chunk gave)
+let stdinLast = "";
 // (decoded text after what is buffered: a lone high surrogate then a lone low one would be one character, refused as
 // within one read)
 function stdinAppend(t: string): void {
   const last = stdinBuf.length ? stdinBuf.charCodeAt(stdinBuf.length - 1) : 0, first = t.length ? t.charCodeAt(0) : 0;
   if (last >= 0xd800 && last < 0xdc00 && first >= 0xdc00 && first < 0xe000) refuseMerge();
   stdinBuf += t;
+  stdinLast = t;
 }
 // (UTF-8 decoded as a stream: a character whose bytes two reads split is one character, not two U+FFFD; a leading
 // byte order mark kept, U+FEFF, as CPython's stdin keeps it)
@@ -155,6 +158,7 @@ function stdinDecode(codec: StreamCodec, b: Uint8Array, final: boolean): string 
   }
 }
 function stdinFill(chunk = 8192): boolean {
+  stdinLast = "";
   if (stdinEof) {
     // (bytes that end mid-character raise again at each read, as CPython's)
     if (stdin.codec !== null) stdinAppend(stdinDecode(stdin.codec, new Uint8Array(0), true));
@@ -176,27 +180,35 @@ function stdinFill(chunk = 8192): boolean {
     stdinRatio = chars > 0 ? n / chars : 0;
     stdinAppend(t);
   } else if (n === 0) {
-    stdinBuf += stdinDecoder.decode();
-  } else stdinBuf += stdinDecoder.decode(new Uint8Array(b.buffer, b.byteOffset, n), { stream: true });
+    stdinBuf += stdinLast = stdinDecoder.decode();
+  } else stdinBuf += stdinLast = stdinDecoder.decode(new Uint8Array(b.buffer, b.byteOffset, n), { stream: true });
   return n > 0;
 }
 // (read() of a stdin with an encoding of its own: all that is left decoded at once, as CPython's read(); with a size,
 // a chunk at a time until there is that much, each chunk 8192 bytes or the bytes the characters still wanted take at
 // the last chunk's ratio, whichever is more, as CPython's)
-function stdinTake(codec: StreamCodec, size: number): string {
+function stdinTake(codec: StreamCodec | null, size: number): string {
   if (size >= 0) {
-    // (size counts characters: an astral one is two of the string's units; each chunk's counted once)
-    let have = cpCount(stdinBuf);
+    // (size counts characters: an astral one is two of the string's units. What is buffered is looked at only as far as
+    // size, each chunk after it counted once)
+    let k = 0, have = 0;
+    for (; have < size && k < stdinBuf.length; have++) k += stdinBuf.codePointAt(k)! > 0xffff ? 2 : 1;
     while (have < size) {
-      const before = stdinBuf.length;
       const more = stdinFill(Math.max(8192, Math.floor(Math.max(stdinRatio, 1) * (size - have))));
-      have += cpCount(stdinBuf.slice(before));
+      const n = cpCount(stdinLast);
+      if (have + n <= size) k = stdinBuf.length;
+      else for (let i = have; i < size; i++) k += stdinBuf.codePointAt(k)! > 0xffff ? 2 : 1;
+      have += n;
       if (!more) break;
     }
-    let k = 0;
-    for (let i = 0; i < size && k < stdinBuf.length; i++) k += stdinBuf.codePointAt(k)! > 0xffff ? 2 : 1;
     const r = stdinBuf.slice(0, k);
     stdinBuf = stdinBuf.slice(k);
+    return r;
+  }
+  if (codec === null) {
+    while (stdinFill());
+    const r = stdinBuf;
+    stdinBuf = "";
     return r;
   }
   const all: Uint8Array[] = [], b = new Uint8Array(65536);
@@ -229,7 +241,23 @@ export function stdinReadline(): string {
   return line;
 }
 export const stdin = new StdStream(0, "<stdin>");
-Ty.method(streamType, "readline", (s: StdStream, _n: any = -1) => (s.fd === 0 ? stdinReadline() : raise(T.OSError, "not readable")));
+Ty.method(streamType, "readline", (s: StdStream, n: any = -1) => {
+  if (s.fd !== 0) raise(T.OSError, "not readable");
+  const size = Number(ssizeArg(n));
+  if (size < 0) return stdinReadline();
+  // (at most size characters of the line, an astral one counted as one)
+  let k = 0;
+  for (let i = 0; i < size; i++) {
+    while (k >= stdinBuf.length) if (!stdinFill()) break;
+    if (k >= stdinBuf.length) break;
+    const c = stdinBuf.codePointAt(k)!;
+    k += c > 0xffff ? 2 : 1;
+    if (c === 10) break;
+  }
+  const line = stdinBuf.slice(0, k);
+  stdinBuf = stdinBuf.slice(k);
+  return line;
+});
 // (the size as CPython's _Py_convert_optional_to_ssize_t takes it: None, or an int by __index__; else a TypeError, before
 // anything is read)
 function readSize(n: any): number {
@@ -260,12 +288,7 @@ Ty.method(streamType, "readlines", (s: StdStream, hint: any = -1) => {
 Ty.method(streamType, "read", (s: StdStream, n: any = -1) => {
   if (s.fd !== 0) raise(T.OSError, "not readable");
   const size = readSize(n);
-  if (stdin.codec !== null) return stdinTake(stdin.codec, size);
-  while (stdinFill());
-  const k = size < 0 ? stdinBuf.length : size;
-  const r = stdinBuf.slice(0, k);
-  stdinBuf = stdinBuf.slice(k);
-  return r;
+  return stdinTake(stdin.codec, size);
 });
 
 // ------------------------------------------------------------------ builtin functions
@@ -488,7 +511,7 @@ export class SumAcc {
       case 1: {
         const x = exactFloat(v) ? O.fv(v)! : longValue(v);
         if (x !== undefined) this.f!.add(x);
-        else this.enter(O.add(this.total(), v), 2);
+        else this.enter(O.add(this.total(), widened(v)), 2);
         return;
       }
       case 2: {
@@ -497,13 +520,13 @@ export class SumAcc {
           this.im!.add(v.im);
           return;
         }
-        const x = exactFloat(v) ? O.fv(v)! : longValue(v);
+        const x = exactFloat(v) ? O.fv(v)! : longValue(v) ?? floatValue(v);
         if (x !== undefined) this.f!.add(x);
-        else this.enter(O.add(this.total(), v), 3);
+        else this.enter(O.add(this.total(), widened(v)), 3);
         return;
       }
       default:
-        this.s = O.add(this.s, v);
+        this.s = O.add(this.s, doubled(this.s) ? widened(v) : v);
     }
   }
   total(): any {
@@ -525,10 +548,37 @@ const exactFloat = (x: any) => (typeof x === "number" && !isInt(x)) || x instanc
 function longValue(x: any): number | undefined {
   if (typeof x === "boolean") return +x;
   if (typeof x === "number") return isInt(x) ? x : undefined;
+  if (numpyOwn(x)) return undefined;
   const u = unbox(x);
   if (typeof u === "number" && isInt(u) && u !== x) return u;
   if (typeof u === "bigint" && Number.isFinite(Number(u))) return Number(u);
   return undefined;
+}
+// NumPy's scalars but np.float64, no ints or floats to CPython: added as they are
+const numpyOwn = (x: any): boolean => {
+  const f64 = O.f64Type();
+  if (f64 === null || x === null || typeof x !== "object") return false;
+  if (generic === null) generic = f64.$mro.find((c: any) => c.$name === "generic");
+  return typeOf(x).$mro.includes(generic) && !(x instanceof f64.$ctor);
+};
+let generic: any = null;
+// a np.float64, a complex or a np.complex128: what an integer is added to as a double
+const doubled = (x: any): boolean => {
+  if (x === null || typeof x !== "object") return false;
+  return x.constructor === O.f64Class() || typeOf(x) === T.complex || (typeOf(x).$name === "complex128" && numpyOwn(x));
+};
+// (a NumPy integer past 2**53, which its own addition to a float refuses here, as the np.float64 NumPy makes of it)
+function widened(x: any): any {
+  if (!numpyOwn(x)) return x;
+  const u = unbox(x);
+  return typeof u === "bigint" || (typeof u === "number" && Math.abs(u) > 9007199254740992) ? callObj(O.f64Type(), [O.mkfloat(Number(u))]) : x;
+}
+// an instance of a float subclass (np.float64 is one) as a double: CPython's sum of complex numbers takes these too, its
+// sum of floats only exact ones
+function floatValue(x: any): number | undefined {
+  if (x === null || typeof x !== "object" || !isinstance(x, T.float) || numpyOwn(x)) return undefined;
+  const u = unbox(x);
+  return typeof u === "number" ? u : u instanceof FloatBox ? O.fv(u)! : undefined;
 }
 // Neumaier's compensated sum, as CPython's sum keeps it
 class CompSum {

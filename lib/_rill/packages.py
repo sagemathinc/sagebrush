@@ -71,6 +71,8 @@ def preflight_library(call, plan):
 
 
 def search(sess, call, args):
+    if sess.search_path is not None:
+        return RVector("character", [".GlobalEnv"] + [place.label for place in sess.search_path] + ["package:base"])
     return RVector("character", [".GlobalEnv"] + ["package:" + n for n in sess.attached]
                    + ["package:" + n for n in DEFAULT[:-1]] + ["Autoloads", "package:base"])
 

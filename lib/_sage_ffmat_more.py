@@ -9,7 +9,7 @@ import itertools
 from fractions import Fraction as _F
 
 import _sage_ff as _ff
-from _sage_ffmat import (FFMatrix, FFVector, FFSubspace, _Basis, _nf_ring, _admit_size, _complex_kind, _echelon, _field_elements, _in_ring,
+from _sage_ffmat import (FFMatrix, FFVector, FFSubspace, _Basis, _nf_ring, _admit_size, _complex_kind, _echelon, _field_elements, _in_ring, _inexact_kind,
                          _mod_ring, _never_meets, _num_kind, _pushout, _real_numeric_kind, _real_part_field, _rhs_entries,
                          _ring_class, _scalar_parent, _vector_pushout, identity_matrix, _sa, _vec_base)
 
@@ -1335,6 +1335,9 @@ class FFMatrixMethods:
             # field, CDF(1, 2)/matrix(RDF, ...) over CDF as Sage)
             # (a Python complex is refused, as Sage: complex(1, 2)/M fails there)
             F = _pushout(self._base, o)
+            if F is not None and _inexact_kind(F) is not None and _inexact_kind(self._base) is not None and type(o) is not complex and not (_complex_kind(o) is not None and not _inexact_kind(self._base)[0]):
+                # (a number of a lower precision: the matrix rounded to it first)
+                return FFMatrix(F, [[F(x) for x in r] for r in self._rows], self._ncols)._rdivide(F(o))
             if F is None or _complex_kind(o) is None or type(o) is complex:
                 return NotImplemented
             c = F(o)
@@ -1520,9 +1523,13 @@ def _matrix_divide(A, B):
         [-1  5]
         sage: vector(QQ, [1, 2]) / matrix(QQ, [[2, 1], [1, 1]])
         (-1, 3)
+        sage: vector([polygen(QQ), 2]) / matrix(AA, [[2, 0], [0, 1]]), vector([polygen(GF(7))]) / matrix(GF(7), [[2]])
+        ((1/2*x, 2), (4*x))
     """
     RA, RB = A.base_ring(), B.base_ring()
-    if RA is not RB and (_nf_ring(RA) or _nf_ring(RB)):
+    import _sage_ffmat
+    from _sage_matrix import _poly_base
+    if RA is not RB and (_nf_ring(RA) or _nf_ring(RB) or _poly_base(RA) or _sage_ffmat._poly_ring(RA)):
         return B.solve_left(A)
     # (B's ring first: of RDF and RR, or CDF and CC, B's, as Sage's
     # B.solve_left(A): matrix(RR, ...)/matrix(RDF, ...) is over RDF)

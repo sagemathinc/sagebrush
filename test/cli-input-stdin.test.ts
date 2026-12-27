@@ -85,3 +85,19 @@ for (const [what, call] of [["input()", "input()"], ["sys.stdin.readline()", "sy
 test("Sage mode reads it too", () => {
   assert.equal(run(["--sage", "-c", "n = Integer(input('n? ')); print(n^2)"], "12\n").stdout, "n? 144\n");
 });
+
+test("sys.stdin's read(n) and readline(n) count characters, one beyond U+FFFF as one, whatever the encoding", () => {
+  const code = "import sys\nr = sys.stdin\nprint(ascii([r.read(1), r.readline(1), r.readline(9), r.readline(0), r.readline(2), r.read(3), r.readline(), r.readline(-1), r.read(2), r.read(), r.readline(3), r.read(1)]))";
+  // (CPython 3.14's line)
+  const want = "['\\U0001f603', 'a', '\\U0001f603b\\n', '', 'cd', 'e\\nf', '\\n', 'gh\\n', '\\U0001f603\\U0001f603', 'x\\n', '', '']\n";
+  for (const enc of [undefined, "utf-8"]) {
+    const env = { ...process.env };
+    delete env.PYTHONIOENCODING;
+    if (enc) env.PYTHONIOENCODING = enc;
+    const r = spawnSync(process.execPath, [CLI, "-c", code], { input: "😃a😃b\ncde\nf\ngh\n😃😃x\n", encoding: "utf8", timeout: 120000, env });
+    assert.equal(r.stdout, want, r.stderr);
+  }
+  // (more than one chunk)
+  const long = "é😃".repeat(40000) + "\nend";
+  assert.equal(run(["-c", "import sys; r = sys.stdin; a = r.readline(79999); print(len(a), ascii(a[-1]), ascii(r.read(3)), r.read())"], long).stdout, "79999 '\\xe9' '\\U0001f603\\ne' nd\n");
+});

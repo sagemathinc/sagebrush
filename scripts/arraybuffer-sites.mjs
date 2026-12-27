@@ -364,11 +364,14 @@ export const GENERATED = {
       "scripts/agents-notices.mjs":
         "0d3aee62cdf29befbaa8ae944223661267dcac57a3a6897fb822581080cfba34",
 
+      "scripts/algos-archive.mjs":
+        "a2a5ef6befd28e710b830053159d7ad46156e16c27dc80acf2ab54e21bea4b33",
+
       "scripts/ascii-source.mjs":
         "9734fb2acf90c9e4424e5d9b034533fe6068247f9ddce420b55932d56269ddf0",
 
       "scripts/build-cli.mjs":
-        "e8b74fa06cc5b5cc51da343f1a58d1a451dbce8d031977bdc13abae5d5e1a1af",
+        "eba86561bd0187acfbac293f9d05d751803872603480e35ed531bdc56f096cbd",
 
       "scripts/build-id.mjs":
         "e20c7f48ea0cc6b3bcf8dd0381396055b3cd738fc65ca160618e592b6910c179",
@@ -383,10 +386,13 @@ export const GENERATED = {
         "cf7ddb9772d3607d30327e31270474b37c0d0b266adb30fc6784125ddaf4df32",
 
       "scripts/lazy-lib.mjs":
-        "848d837390864247f95956769751162241e4600396e9e99d506e40af75dff9fe",
+        "9097c9d5e03d4e020affc5e77863a2867ef8e1d3d6ffcb9a72e6412850e9557a",
 
       "scripts/packages.mjs":
         "ce6c19776746fd2095f805bd3f9272d2f0b02db7df5fbac055af2d3baf761ede",
+
+      "scripts/packs-notices.mjs":
+        "9e508a9692a6c7b25d7316bbb270315278f1edf4592d0b6d7540e1025b83a261",
 
       "scripts/plotly-notices.mjs":
         "afb201975ba8ee5c6105a311c5fdd04ceffea1914124c06db9aaf271a3f1e2c1",
