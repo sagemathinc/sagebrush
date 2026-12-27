@@ -108,7 +108,8 @@ export function fromRecords(rs: Records): BoardDoc {
       const { type: _a, page: _b, parent: _c, pos: _d, ...n } = plain(r);
       return n.kind === "group" ? { ...n, children: tree(n.id) } : n;
     });
-    return { nodes: tree(""), edges: edges.filter((e) => e.page === pid).sort(byPos).map((e) => { const { type: _a, page: _b, id: _c, pos: _d, ...rest } = plain(e); return rest; }) };
+    // (`$eid`: an id of the edge's own, in a file: lossless.ts)
+    return { nodes: tree(""), edges: edges.filter((e) => e.page === pid).sort(byPos).map((e) => { const { type: _a, page: _b, id: _c, pos: _d, $eid, ...rest } = plain(e); return $eid === undefined ? rest : { ...rest, id: $eid }; }) };
   };
   if (paged) {
     d.pages = rs.get({ type: "page" }).slice().sort(byPos).map((p) => {

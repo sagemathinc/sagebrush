@@ -199,6 +199,8 @@ const sameContent = (rec: any, snap: any) => docValue(rec) === docValue(snap) ||
 export type NotebookExtras = {
   chrome?: (o: { art: HTMLElement; nbRoot: HTMLElement; notice: string; comp(): any; mod(): any; kernel(): any; stopKernel(): void; whole(): Promise<Whole>; flush(): Promise<void> }) => NotebookChrome;
   reactive?: boolean;
+  /** the page's own button for a cell, at the end of its toolbar (a bookmark) */
+  cellButton?: (cell: any) => HTMLElement | null;
 };
 export const NOTICE = "Runs here when you click Run, with this browser workspace's full notebook access: the code can read and change any file in your workspace, not only the folders you gave the agent. An agent allowed to read this folder can read the outputs.";
 /**
@@ -809,7 +811,7 @@ export function mountNotebook(ws: Workspace, path: string, box: HTMLElement, ui:
     };
     // (reactive in the next UI, as the notebook page and the prototype's pane are: a person's Run reruns what depends on
     //  what it changed; an agent's edit still runs nothing (applyEdits, run: false))
-    const comp = (nb = mod.createNotebook(nbRoot, { kernel: k, assetBase: SITE.href, ...(extras.reactive ? { reactive: reactiveHere(), analyzer } : { reactive: false }), remotePictures: "click", images, refuseRun, cantRun: (m: string) => !!cantRun(m) }));
+    const comp = (nb = mod.createNotebook(nbRoot, { kernel: k, cellButton: extras.cellButton, assetBase: SITE.href, ...(extras.reactive ? { reactive: reactiveHere(), analyzer } : { reactive: false }), remotePictures: "click", images, refuseRun, cantRun: (m: string) => !!cantRun(m) }));
     // (tests, loopback pages only: Run all, for which the pane has no button, test-agents-artifacts.mjs)
     if (/^(127\.0\.0\.1|localhost)$/.test(location.hostname)) (globalThis as any).__sbTestPaneRunAll = () => comp.runAllGesture();
 
@@ -866,6 +868,8 @@ export function mountNotebook(ws: Workspace, path: string, box: HTMLElement, ui:
     attached = true;
     docRef = ref;
     chrome?.wire();
+    // (its saves leave their versions beside it, as on the notebook page: kept as they come. Under the journal its store keeps them)
+    if (!jstore && chrome) { const drain = chrome.keepHistory(ref, db); inner.onHistoryCommit = async () => { await (await drain)?.(); }; }
     const owned = () => alive && nb === comp && comp.store === mine;
     ui.saved("Saved");
     if (jstore) showWriter(comp);

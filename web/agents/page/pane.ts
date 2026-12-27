@@ -10,6 +10,7 @@ import { $, esc, toast } from "./dom";
 import type { Released } from "./files";
 import type { Leaving } from "../../workspace/my-files";
 import { paneHeld } from "./first-paint";
+import { fileMark } from "./bookmark-files";
 import { hooks } from "./hooks";
 import { closedHere, mountHost } from "./pane-hosts";
 import { textWaits } from "./location-file";
@@ -19,6 +20,7 @@ import { HOSTS_FORGOTTEN, isHostChat, isNewHostChat } from "../../workspace/host
 import { atHost, oldForm } from "./location-file";
 import { uiNext } from "./ui-flag";
 import { current, save, session } from "./session";
+import { openedPane, paneShut, shutPane } from "./pane-shut";
 import { moveTab, pinOnUse, pinTab, type TabArt } from "./tabs";
 import { noteStale } from "./page-version";
 import { sidebarPressed } from "./sidebar";
@@ -286,6 +288,7 @@ export async function saveDownload(f: DownloadFile | null) {
 async function closePaneOf(threadId: string) {
   if (paneOf().id !== threadId) return;
   if (!(await releaseHosts(threadId, true)) || paneOf().id !== threadId) return;
+  if (threadId !== FILES.id) shutPane(threadId);
   setOpenArtifact(null);
   setFullscreen(false);
   renderArtifacts();
@@ -395,8 +398,8 @@ const tried = new Set<string>();
 /** the tabs shown here that were previews when they were, by chat and artifact, as they are now */
 const previewed = new Map<string, TabArt>();
 
-/** The thread's latest artifact whose tab the person hasn't closed (null: none). */
-export const lastOpen = (t: Thread): string | null => { const c = closedOf(t); return [...t.artifacts].reverse().find((x) => !c.has(x.id))?.id ?? null; };
+/** The thread's latest artifact whose tab the person hasn't closed (null: none, or the whole panel is closed there). */
+export const lastOpen = (t: Thread): string | null => { if (paneShut(t.id)) return null; const c = closedOf(t); return [...t.artifacts].reverse().find((x) => !c.has(x.id))?.id ?? null; };
 export const closedOf = (t: Thread) => new Set((Array.isArray(t.closed) ? t.closed : []).filter((x): x is string => typeof x === "string"));
 function reopenTab(t: Thread, id: string) {
   const c = closedOf(t);
@@ -550,6 +553,7 @@ export function renderArtifacts() {
     return;
   }
   if ((a as TabArt).preview || previewed.has(`${thread.id}\n${a.id}`)) previewed.set(`${thread.id}\n${a.id}`, a);
+  if (thread !== FILES) openedPane(thread.id);
   // (shown again: its tab is back, #1792)
   reopenTab(thread, a.id);
   const closed = closedOf(thread);
@@ -590,7 +594,7 @@ export function renderArtifacts() {
     const along = head.querySelector(".tabs")?.scrollLeft ?? 0, shownWas = head.querySelector<HTMLElement>(".tab.on")?.dataset.tab;
     head.innerHTML = uiNext()
       ? (fileMode ? `<button class="sb-side-toggle" id="pane-side" title="Show the sidebar" aria-label="Show the sidebar"></button>` : "") +
-        `<div class="tabs">${tabs}</div>` +
+        `<div class="tabs">${tabs}</div><span id="mark-file"></span>` +
         (fileMode ? "" : toHomeable(a) ? `<button class="icon" id="to-home" title="Open in Home, on its own at full width">⇱</button>` : full) +
         `<button class="icon" id="close" title="Close">✕</button>`
       : `<div class="tabs">${tabs}</div>` +
@@ -599,6 +603,8 @@ export function renderArtifacts() {
         `<button class="icon" id="copy" title="Copy">⧉</button>` +
         full +
         `<button class="icon" id="close" title="Close">✕</button>`;
+    const mark = head.querySelector("#mark-file"), markB = mark && fileMark(a);
+    if (markB) mark.replaceWith(markB); else mark?.remove();
     const bar = head.querySelector<HTMLElement>(".tabs"), shown = bar?.querySelector<HTMLElement>(".tab-wrap.on");
     if (bar && shown && bar.scrollWidth > bar.clientWidth) { bar.scrollLeft = along; if (shownWas !== a.id) shownInSight(bar); }
     barWide?.disconnect();
@@ -618,8 +624,12 @@ export function renderArtifacts() {
     // (tabs dragged into another order, kept with the place: the left half of a tab is before it, the right half after
     //  it, so a tab can go last too)
     for (const w of head.querySelectorAll<HTMLElement>("[data-drag]")) {
-      w.addEventListener("dragstart", (e) => { e.dataTransfer?.setData("application/x-sb-tab", w.dataset.drag!); e.dataTransfer!.effectAllowed = "move"; w.classList.add("dragging"); });
-      w.addEventListener("dragend", () => w.classList.remove("dragging"));
+      w.addEventListener("dragstart", (e) => { e.dataTransfer?.setData("application/x-sb-tab", w.dataset.drag!); e.dataTransfer!.effectAllowed = "move"; w.classList.add("dragging");
+        // (…or onto an agent in the chat list: its file open beside that one, page/drop-file.ts)
+        const its = thread.artifacts.find((x) => x.id === w.dataset.drag);
+        hooks.fileDrag?.carry(its?.path ? [{ place: its.location ?? "browser", path: its.path }] : null);
+      });
+      w.addEventListener("dragend", () => { w.classList.remove("dragging"); hooks.fileDrag?.carry(null); });
       const after = (e: DragEvent) => { const r = w.getBoundingClientRect(); return e.clientX > r.left + r.width / 2; };
       w.addEventListener("dragover", (e) => {
         if (!e.dataTransfer?.types.includes("application/x-sb-tab")) return;

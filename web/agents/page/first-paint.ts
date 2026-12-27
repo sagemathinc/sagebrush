@@ -210,8 +210,8 @@ export function firstDraw() {
     // (the classic page after all: nothing of the first paint stays in it, its layout neither)
     if (F) { F.over = true; held = false; F.box?.remove(); for (const n of document.querySelectorAll("#log > .first-was")) n.remove(); }
     if (F?.next) {
-      document.body.classList.remove("file-main", "home-empty", "board-on", "has-artifact", "fullscreen", "first-chat");
-      for (const id of ["side-board", "side-memory"]) $(`#${id}`).hidden = true;
+      document.body.classList.remove("file-main", "home-empty", "board-on", "marks-on", "has-artifact", "fullscreen", "first-chat");
+      for (const id of ["side-board", "side-memory", "side-marks"]) $(`#${id}`).hidden = true;
     }
     // (nor a record: where no choice of UI is kept, first-paint.js takes one for the next UI's)
     if (!uiNext()) drop();
@@ -426,7 +426,7 @@ function write() {
     const rows = listShape();
     // (whose the hosts are isn't known yet: the record stays as it was)
     if (!rows) return;
-    const id = state.current, theirs = !!hostAgents?.has(id) || isHostChat(id) || isNewHostChat(id), chat = !fileMode && !is("board-on");
+    const id = state.current, theirs = !!hostAgents?.has(id) || isHostChat(id) || isNewHostChat(id), chat = !fileMode && !is("board-on") && !is("marks-on");
     const rec: Record<string, unknown> = { v: 1, w: innerWidth, ...rows, listTop: Math.round($("#side-agents .sec-b").scrollTop), ...(space3dHere() ? {} : { flat: true }) };
     if (chat) {
       const h = (e: HTMLElement) => round(e.getBoundingClientRect().height);

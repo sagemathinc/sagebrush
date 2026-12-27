@@ -252,6 +252,15 @@ try {
   await say("again READIT", `/done READIT/.test([...document.querySelectorAll('#log .turn')].at(-1)?.innerText ?? '') && document.querySelector('#stop').hidden`);
   ok("F-note-closed", /again READIT\n\n\[Sagebrush: [\s\S]*- shown [^\n]*: browser:\/spiral\.ipynb \(notebook\)\]$/.test(asked.at(-1)?.text ?? "") && !/notes\.md/.test(asked.at(-1)?.text ?? ""), "a file whose tab was closed: not in the note", asked.at(-1)?.text);
 
+  // ---- the file shown is in a place this chat may not use: the note says there is one, not its name, nor that another is it
+  {
+    const id = await ev(`document.querySelector('#threads .thread.on')?.dataset.thread ?? ''`), key = JSON.stringify(`sb-may-use:${id}`), was = await ev(`localStorage.getItem(${key})`);
+    await ev(`(localStorage.setItem(${key}, '{"at":{"browser":"off"}}'), true)`);
+    await say("off READIT", `/done READIT/.test([...document.querySelectorAll('#log .turn')].at(-1)?.innerText ?? '') && document.querySelector('#stop').hidden`);
+    ok("F-note-off", id && /off READIT\n\n\[Sagebrush: [\s\S]*- shown: a file you aren't given \(its place is off for this chat\. Ask the person to allow it[^\n]*none of the others\]$/.test(asked.at(-1)?.text ?? "") && !/spiral\.ipynb/.test(asked.at(-1)?.text?.split("off READIT").at(-1) ?? ""), "a file shown whose place is off for the chat: said, without its name", asked.at(-1)?.text);
+    await ev(`(${JSON.stringify(was)} === null ? localStorage.removeItem(${key}) : localStorage.setItem(${key}, ${JSON.stringify(was)}), true)`);
+  }
+
   // ---- open answered after the person switched to another chat: the file goes to the chat whose agent asked (#21554 r1-25)
   await ev(`${REG}.create('/other.md', new TextEncoder().encode('other\\n')).then(() => true)`);
   await ev(`(() => { const L = ${REG}, v0 = L.versions.bind(L); globalThis.__gate = new Promise((r) => (globalThis.__release = r)); L.versions = async (ps) => { if (ps.includes('/other.md')) await globalThis.__gate; return v0(ps); }; return true; })()`);

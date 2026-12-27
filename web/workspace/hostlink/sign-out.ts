@@ -65,8 +65,14 @@ export const HOST_ANSWERS = "sb-host-answers-v1";
 /** What's written for the computers' message boards and not posted, in the tab's storage, by computer and thread
  *  ("<host>/<thread>"; agents/board/view.ts). */
 export const BOARD_DRAFTS = "sb-host-board-drafts-v1";
+/** When the person last looked at the message board in this browser (agents/page/board.ts). */
+export const BOARD_SEEN = "sb-board-seen-v1";
 /** Where the person was reading in each chat, in the tab's storage: a list of [chat, place] (agents/page/read-place.ts). */
 export const READ_PLACES = "sb-read-places-v1";
+/** What the person has read of the hosts' chats, and the view each is in, by chat (agents/page/host-reads.ts). */
+export const HOST_READS = "sb-host-reads-v1";
+/** The chats, this browser's too, whose panel the person closed (agents/page/pane-shut.ts). */
+export const PANE_SHUT = "sb-pane-shut-v1";
 /** The terminals of this tab's own on the computers, in the tab's storage: a list of {host, id, name, what}
  *  (agents/page/host-term.ts). */
 export const HOST_TERMS = "sb-host-terms-v1";
@@ -85,6 +91,16 @@ export const HOST_FACTS = "sb-host-facts-v1";
 export const HOST_KERNELS = "sb-host-kernels-v1";
 /** The files moved whose other traces here haven't all followed yet (agents/moves.ts): a list, each with where it was and is. */
 export const FILES_MOVED = "sb-files-moved-v1";
+/** What this browser knows of its hosts in the account's own list (account-local.ts): with it, the list this browser took
+ *  last tells what changed here since. Gone at a sign-out, so that hosts gone from here then are never taken for hosts the
+ *  person removed. */
+export const HOSTS_ACCOUNT = "sb-hosts-account-v1";
+/** The hosts paired here while nobody was signed in, by id, with when: this browser's own till the person says otherwise. */
+export const HOSTS_ALONE = "sb-hosts-alone-v1";
+/** The account's browsers that came in with the recovery code and that the person lets use their hosts, by id. */
+export const HOSTS_LET_IN = "sb-hosts-let-in-v1";
+/** Dispatched on window when the person moves a section of the chat list or pins a host's chat. */
+export const HOSTS_ARRANGED = "sb-hosts-arranged";
 /** The Agents page's own records, in which some of it is of the hosts: the drafts by chat (agents/page/drafts.ts), Home's
  *  tabs (home.ts), the chat list's sections (sidebar.ts), and in sessionStorage the unsaved text of files elsewhere
  *  (location-file.ts, a key each: the prefix, then the place's id and the path as JSON). FILE_KEPT_PREFIX: the same of the
@@ -161,10 +177,10 @@ export function forgetKept(host?: string, tab = false, chat: (id: string) => boo
   edit(BOARD_DRAFTS, (v) => { const its = v["new/host"] === host; return without(v, (k) => host === undefined || k.split("/")[0] === host || (its && k.startsWith("new/")) || (k === "last/host" && v[k] === host)); }, () => sessionStorage);
   edit(HOST_TERMS, (v) => (Array.isArray(v) && host !== undefined ? v.filter((x) => x?.host !== host) : []), () => sessionStorage);
   edit(NOTE_DRAFTS, (v) => without(v, (k) => host === undefined || k === `new ${host}` || k.startsWith(`${host}/`)), () => sessionStorage);
-  edit(HOST_CHAT_PINS, (v) => without(v, (id) => host === undefined || ids.has(id) || chat(id)));
+  for (const k of [HOST_CHAT_PINS, HOST_READS]) edit(k, (v) => without(v, (id) => host === undefined || ids.has(id) || chat(id)));
   edit(READ_PLACES, (v) => (Array.isArray(v) ? v.filter((x) => typeof x?.[0] === "string" && !(ids.has(x[0]) || chat(x[0]) || (host === undefined && (isNewHostChat(x[0]) || isHostChat(x[0]))))) : []), () => sessionStorage);
   // (at a sign-out, by what the id is: one deleted on its host from elsewhere is in no list any more)
-  edit(DRAFTS_KEY, (v) => without(v, (id) => ids.has(id) || chat(id) || (host === undefined && (isNewHostChat(id) || isHostChat(id)))));
+  for (const k of [DRAFTS_KEY, PANE_SHUT]) edit(k, (v) => without(v, (id) => ids.has(id) || chat(id) || (host === undefined && (isNewHostChat(id) || isHostChat(id)))));
   edit(HOST_ANSWERS, (v) => without(v, (k) => host === undefined || ids.has(k.split("/")[0]) || chat(k.split("/")[0])));
   if (host !== undefined) edit(HOST_EARLY, (v) => (Array.isArray(v) ? v.filter((x) => !ids.has(x?.chat) && !chat(x?.chat)) : []));
   edit(HOST_SENT, (v) => (Array.isArray(v) && host !== undefined ? v.filter((x) => x?.host !== host) : []));
@@ -401,12 +417,12 @@ function forgetNow(id?: string) {
   // (the records first, so whatever shows the hosts, told by dropLinks, finds none)
   try { localStorage.removeItem(HOSTS_KEY); } catch {}
   forgetKept();
-  for (const k of [HOST_CHAT_LISTS, HOST_CHAT_PINS, HOST_CHAT_CHOICE, HOST_NEW, HOST_SENT, HOST_ANSWERS, HOST_MODELS]) { try { localStorage.removeItem(k); } catch {} }
+  for (const k of [HOSTS_ACCOUNT, HOSTS_ALONE, HOSTS_LET_IN, HOST_CHAT_LISTS, HOST_CHAT_PINS, HOST_READS, HOST_CHAT_CHOICE, HOST_NEW, HOST_SENT, HOST_ANSWERS, HOST_MODELS]) { try { localStorage.removeItem(k); } catch {} }
   try { sessionStorage.removeItem(HOST_DRAFT); sessionStorage.removeItem(BOARD_DRAFTS); sessionStorage.removeItem(HOST_TERMS); sessionStorage.removeItem(NOTE_DRAFTS); } catch {}
   if (out) {
     try { localStorage.removeItem(OWNER_KEY); } catch {}
     copySettled(); links.unmarked = undefined;
-    try { localStorage.removeItem(COPY_TOLD); } catch {}
+    try { localStorage.removeItem(COPY_TOLD); localStorage.removeItem(BOARD_SEEN); } catch {}
     // (this browser's own chats' words in it stay, as their drafts do; those for a chat that wasn't made yet, a host's
     //  maybe, go)
     let own: unknown[] = [];

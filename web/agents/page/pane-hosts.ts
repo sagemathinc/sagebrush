@@ -7,6 +7,7 @@ import { mountNotebook, type NotebookExtras, type NotebookUi } from "../notebook
 import { notebookChrome, type NotebookChrome } from "../notebook-chrome";
 import { locations } from "../../workspace/locations";
 import { openingOver } from "./place-board";
+import { travelMore } from "./text-history";
 import { mountPlaceTexFrame, placeAddress, placeHead } from "./place-views";
 import { mountSpaceView } from "./space-view";
 import { uiNext } from "./ui-flag";
@@ -14,6 +15,7 @@ import { openAddress } from "./addresses";
 import { $, esc, toast, toastKept } from "./dom";
 import { askFrame, mountFile, mountTexFrame } from "./files";
 import { pinTab, threadOfKey } from "./tabs";
+import { cellMark } from "./bookmark-files";
 import { hooks } from "./hooks";
 import { offerLeft } from "./location-file";
 import { hereName, onMyFiles } from "./my-files";
@@ -78,7 +80,7 @@ export function mountHost(threadId: string, a: Artifact, h: Host) {
     const path = a.path, ws = workspace;
     const extras: NotebookExtras = bh ? {
       reactive: true,
-      chrome: (o) => (chrome = notebookChrome({ ...o, path, where: () => "Runs in this browser", whereTitle: () => o.notice, savedIn: hereName(), address: placeAddress(locations().find((l) => l.id === "browser")!, path), workspace: async () => ws, toast, history: null })),
+      chrome: (o) => (chrome = notebookChrome({ ...o, path, where: () => "Runs in this browser", whereTitle: () => o.notice, savedIn: hereName(), address: placeAddress(locations().find((l) => l.id === "browser")!, path), workspace: async () => ws, toast, history: "" })),
     } : {};
     const ui: NotebookUi = {
       saved: (t) => (chrome ? chrome.saved(t) : (saved.textContent = t)),
@@ -95,7 +97,7 @@ export function mountHost(threadId: string, a: Artifact, h: Host) {
       ...(bh ? { open: (to: string) => void openAddress(placeAddress(locations().find((l) => l.id === "browser")!, to)!) } : {}),
     };
     // (the handle at once: closing never waits for the mount, nor for any read it makes, ART-C2)
-    const nb = mountNotebook(workspace, a.path, $(".file-body", h.el), ui, agentCellsByPath.get(a.path) ?? Promise.resolve(null), extras);
+    const nb = mountNotebook(workspace, a.path, $(".file-body", h.el), ui, agentCellsByPath.get(a.path) ?? Promise.resolve(null), { ...extras, cellButton: cellMark });
     h.nb = nb;
     h.copy = nb.copyText;
     h.flush = nb.flush;
@@ -141,6 +143,8 @@ export function mountHost(threadId: string, a: Artifact, h: Host) {
       host.className = "board-host";
       host.append(frame, openingOver(frame).el);
       body.append(host);
+      // (its versions are the board page's own, over the board; asked for in this head's ⋯ too, where every file has it)
+      if (head.classList.contains("place-head")) head.append(" ", travelMore(() => (frame.contentWindow as { sagebrushBoard?: { timeTravel(on?: boolean): Promise<boolean> } } | null)?.sagebrushBoard?.timeTravel));
       // (this page about to load afresh, back from the browser's cache: a board whose last changes aren't kept in the
       //  files says no)
       h.leave = () => askFrame(frame, "html[data-asks]");

@@ -2,11 +2,11 @@
 // only), a place of its own
 // like Home: the sidebar's Board row, with how many threads need the person, its address (?board, or ?board=<computer>/<thread>)
 // and the board itself, a file fetched when it's first opened (agents/board.js, board/view.ts).
-import { BOARD_DRAFTS, HOSTS_FORGOTTEN } from "../../workspace/hostlink/sign-out";
+import { BOARD_DRAFTS, BOARD_SEEN, HOSTS_FORGOTTEN } from "../../workspace/hostlink/sign-out";
 import { HOSTS_CHANGED } from "../../workspace/hostlink/hosts";
 import { openBoards } from "../board/data";
 import { $, toast } from "./dom";
-import { boardPlace, fileMode, placeMoves, stateOfNew, syncPlaceUrl } from "./home";
+import { boardPlace, fileMode, leavePlaces, onlyPlace, placeMoves, stateOfNew, syncPlaceUrl } from "./home";
 import { boardWaits } from "./first-paint";
 import { heldHere, isKnown, knownHere, onBack, onShut, threadHere, withGlobal } from "./global";
 import { onOurs, openLink } from "./host-live";
@@ -15,7 +15,7 @@ import { keepPlace } from "./read-place";
 import { md, typeset } from "./render";
 import { state } from "./session";
 import { sayTitle } from "./sidebar";
-import { delegateUi, openArtifact } from "./state";
+import { openArtifact } from "./state";
 import { uiNext } from "./ui-flag";
 
 type View = import("../board/view").View;
@@ -24,6 +24,16 @@ const row = () => $<HTMLButtonElement>("#side-board"), root = () => $("#board-pa
 
 const boards = openBoards({ hosts: withGlobal.hosts, link: withGlobal.link, open: (r, quiet) => withGlobal.open(r, (x) => openLink(x, undefined, quiet)), hide: { thread: threadHere, note: heldHere }, changed: (host, thread) => { drawRow(); view?.changed(host, thread); } });
 
+/** How many threads agents ended since the person last looked at the board, here or in another tab: said on its row,
+ *  quietly. (Never looked yet: from now on.) */
+function endedSince(): number {
+  let at = 0;
+  try { at = Number(localStorage.getItem(BOARD_SEEN)) || 0; } catch { return 0; }
+  const l = at ? boards.ended(at) : [], looking = boardPlace.on && document.visibilityState === "visible";
+  // (a host's clock may be ahead of this one's: what's seen is seen)
+  if (!at || (l.length && looking)) try { localStorage.setItem(BOARD_SEEN, String(Math.max(Date.now(), ...l))); } catch {}
+  return looking ? 0 : l.length;
+}
 /** The sidebar's row: there once a board is (this page has one of its own: page/global.ts). */
 function drawRow() {
   const b = row(), all = boards.all(), n = boards.need();
@@ -34,7 +44,9 @@ function drawRow() {
   const c = $(".bcount", b), text = n ? String(n) : "", title = n ? `${n} ${n === 1 ? "thread needs" : "threads need"} you` : "";
   if (c.textContent !== text) c.textContent = text;
   c.hidden = !n; c.title = title;
-  b.setAttribute("aria-label", title ? `Board: ${title}` : "Board");
+  const over = endedSince(), e = $(".bdone", b), ended = over ? `${over} ended since you last looked` : "";
+  e.textContent = over ? `${over} done` : ""; e.hidden = !over; e.title = ended;
+  b.setAttribute("aria-label", title || ended ? `Board: ${[title, ended].filter(Boolean).join(", ")}` : "Board");
 }
 async function load(): Promise<View | null> {
   if (view) return view;
@@ -52,7 +64,7 @@ async function load(): Promise<View | null> {
 function address(push: boolean) {
   if (over) return; // (as home.ts's: a document that is over no longer moves the address)
   const q = new URLSearchParams(location.search);
-  for (const k of ["home", "chat", "file", "task", "new", "board"]) q.delete(k);
+  for (const k of ["home", "chat", "file", "task", "new", "board", "bookmarks"]) q.delete(k);
   const extra = q.toString(), url = `${location.pathname}?board${at ? `=${encodeURIComponent(at).replace("%2F", "/")}` : ""}${extra ? `&${extra}` : ""}${location.hash}`;
   if (url === location.pathname + location.search + location.hash) return;
   if (push) history.pushState(stateOfNew(), "", url); else history.replaceState(history.state, "", url);
@@ -62,6 +74,7 @@ async function show(thread = "", push = true) {
   // (drawn before in this page: what was typed in this tab is the last person's till it's known who is here)
   if (view && !isKnown() && !(await knownHere())) return;
   const was = boardPlace.on;
+  onlyPlace(boardPlace);
   boardPlace.on = true; at = thread; under = openArtifact; placeMoves();
   keepPlace();
   document.body.classList.add("board-on");
@@ -92,10 +105,7 @@ function hide(say = true) {
   drawRow();
   if (say) syncPlaceUrl();
 }
-/** (a chat opened from elsewhere than the sidebar; `same`: the one behind the board, which nothing else draws: the
- *  address says it again; not with a task's view over it, which goes then, and the address with it: the task is no step
- *  of its own on the way) */
-export const leaveBoard = (same = false) => hide(same && delegateUi.showing() === null);
+boardPlace.hide = hide;
 let under: string | null = null;
 boardPlace.pop = (q) => {
   if (!q.has("board")) { hide(false); return false; }
@@ -111,13 +121,14 @@ export function mountBoardPlace() {
   // (whatever opens a chat or a file from the sidebar leaves the board, also the one that is shown behind it)
   $("nav.side").addEventListener("click", (e) => {
     const t = (e.target as Element).closest?.<HTMLElement>("#threads .thread");
-    if (boardPlace.on && t?.dataset.thread === state.current && !fileMode) leaveBoard(true);
+    if (boardPlace.on && t?.dataset.thread === state.current && !fileMode) leavePlaces(true);
     else if (boardPlace.on && (e.target as Element).closest?.("#brand, #new, #threads .thread, #threads .asks-row, #tasks button.task, #side-files .ft-row:not(.ft-dir)")) hide(false);
   }, true);
   const sync = () => boards.sync();
   onOurs.add(sync);
   window.addEventListener(HOSTS_CHANGED, sync);
-  window.addEventListener("storage", (e) => { if (e.key === null || e.key === "sb-hosts-v1") sync(); });
+  window.addEventListener("storage", (e) => { if (e.key === null || e.key === "sb-hosts-v1") sync(); else if (e.key === BOARD_SEEN) drawRow(); });
+  document.addEventListener("visibilitychange", () => { if (boardPlace.on) drawRow(); });
   window.addEventListener(HOSTS_FORGOTTEN, gone);
   onShut.add(() => { if (!boardPlace.on || view) return gone(); boards.sync(); waitsHere(); drawRow(); });
   onBack.add(() => { if (boardPlace.on && !view) void show(at, false); });

@@ -32,6 +32,7 @@ export const ALLOWANCES = [
 // (the calls the census can't place, each reviewed: not a dir in the repository.  A new one fails until it is placed
 // (rooted at tmpdir() or a variable made from it) or reviewed and listed here; one no longer found fails too)
 export const UNPLACED = {
+  "web/agents/test-agents-bookmarks-files.mjs :: mkdirSync(join(home, \"teaching\"))": "home is the folder of $STUB_LOG, which projects-kit.mjs makes under its tempHome()",
   "web/cocalc/test-conat-wire.mjs :: mkdir(\"d/e\")": "an fs.project-<id> wire call to a fake socket (the request's shape), not on disk",
   "web/atlas/test-atlas.mjs :: mkdirSync(shots)": "$SHOTS, the screenshots' dir the person running it names",
   "web/test-app-agent-bundle.mjs :: mkdirSync(part)": "fetchChecked's fill callback: part is the .part path beside dest, under the test's mkdtempSync(join(tmpdir(), ...)) root",
@@ -44,6 +45,7 @@ export const UNPLACED = {
   "web/share/test-download-deps.mjs :: mkdir(\"/proj/_code\")": "a folder in the page's workspace (IndexedDB), not on disk",
   "web/share/test-download-deps.mjs :: mkdir(\"/other\")": "a folder in the page's workspace (IndexedDB), not on disk",
   "web/share/test-share-copy-race.mjs :: mkdir(p)": "a fake workspace's method (a Map), not a call",
+  "web/agents/test-agents-drop-file.mjs :: mkdirSync(join(home, \"notes\"))": "home is the folder of $STUB_LOG, which projects-kit.mjs puts under its tempHome (a mkdtempSync in tmpdir())",
   "web/agents/test-agents-location-files.mjs :: mkdir()": "a stand-in location's method (it throws), in the source the page evaluates: not a call, no dir",
   "web/workspace/test-location-doc.mjs :: mkdir()": "a stand-in location's method (it throws): not a call, no dir",
   "web/test-pathlib-worker.mjs :: mkdir(parents=True)": "words in a check's message (Python's Path.mkdir), not a call",

@@ -1,0 +1,188 @@
+// This browser's side of the account's list of hosts (../account-list.ts): what it has now, as such a list, and the
+// account's list put in its place here: the host records (hosts.ts), the order of the chat list's sections and the pinned
+// chats. All in localStorage, and `settle` does it in one go, so nothing of another tab's or the person's comes between.
+//
+// - A host paired while nobody was signed in is this browser's own (HOSTS_ALONE), till the person puts it in the account.
+// - So is one the account has no room for, and one whose key in the account isn't the key pinned here: that key is never
+//   taken; this browser keeps its own, and says so.
+// - `paired`, by which the page tells one pairing from the next, stays this browser's; when the account's list says the
+//   host was paired (`at`) is kept beside it (HOSTS_ACCOUNT).
+// - A host without a relay has its port in the list. For any other the port is this device's affair, and stays here.
+import { inOrder, listName, mergeLists, moveIn, type AccountList, type ListedHost } from "../account-list";
+import { forgetHostRecord, hostRecords, HOSTS_CHANGED, keepHost, type HostRecord } from "./hosts";
+import { copyHidden, forgetKept, HOST_CHAT_LISTS, HOST_CHAT_PINS, HOSTS_ACCOUNT, HOSTS_ALONE, HOSTS_KEY, HOSTS_LET_IN, isHostChat, ownerNow, SIDE_ORDER_KEY, undoOnForget } from "./sign-out";
+
+/** A host as this browser last found it in the account's list. */
+type Known = { /** its record's here then */ paired: number; at: number; by: string;
+  /** this browser has been let in there */
+  in?: true;
+  /** the account's key for it is another one */
+  other?: true };
+export type Followed = { account: string; hosts: Record<string, Known>; /** hosts in the list that this browser couldn't keep, or doesn't yet (added by a browser that waits for the person's word): never taken for removed here */ not: string[]; /** hosts that were in the list and are gone, by when they were paired: the same entry never comes back, only the host paired again */ over?: Record<string, number>; /** the keys the person's other browsers sign with (sign-key.ts), and those this one had */ signers?: string[] };
+
+const json = (k: string): unknown => { try { return JSON.parse(localStorage.getItem(k) ?? "null"); } catch { return null; } };
+const map = (k: string): Record<string, unknown> => { const v = json(k); return v && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, unknown>) : {}; };
+/** Written only when it says something new; whether it did. */
+const put = (k: string, v: unknown): boolean => { const s = JSON.stringify(v); if (localStorage.getItem(k) === s) return false; localStorage.setItem(k, s); return true; };
+
+/** What this browser keeps of `account`'s list; null when it follows none: signed out since, or its records are gone (then
+ *  what isn't here says nothing). */
+export function followed(account: string): Followed | null {
+  const v = json(HOSTS_ACCOUNT) as Partial<Followed> | null;
+  if (!v || v.account !== account || typeof v.hosts !== "object" || !v.hosts || !Array.isArray(v.not)) return null;
+  return Array.isArray(json(HOSTS_KEY)) || (!Object.keys(v.hosts).length && localStorage.getItem(HOSTS_KEY) === null) ? (v as Followed) : null;
+}
+const isAlone = (r: HostRecord) => map(HOSTS_ALONE)[r.id] === r.paired;
+/** The hosts of this browser alone: paired while nobody was signed in. */
+export const aloneHosts = (): HostRecord[] => hostRecords().filter(isAlone);
+export function setAlone(r: HostRecord, on: boolean) {
+  const v = map(HOSTS_ALONE);
+  if (on) v[r.id] = r.paired; else delete v[r.id];
+  put(HOSTS_ALONE, v);
+}
+export const letIn = (): string[] => { const v = json(HOSTS_LET_IN); return Array.isArray(v) ? v.filter((x) => typeof x === "string") : []; };
+export const setLetIn = (id: string) => put(HOSTS_LET_IN, [...letIn().filter((x) => x !== id), id].slice(-200));
+
+/** `host` let this browser in, or (`on` false) doesn't. */
+export function setIn(account: string, host: string, on: boolean) {
+  const f = followed(account), k = f?.hosts[host];
+  if (!f || !k || !!k.in === on) return;
+  if (on) k.in = true; else delete k.in;
+  put(HOSTS_ACCOUNT, f);
+}
+
+/** A host in the list that isn't kept here is to be forgotten: gone from here, as one that was kept is. */
+export function setNot(account: string, host: string) { const f = followed(account); if (f?.not.includes(host)) put(HOSTS_ACCOUNT, { ...f, not: f.not.filter((x) => x !== host) }); }
+
+const BROWSER = "browser", keyOf = (id: string) => (id === BROWSER ? BROWSER : `host:${id}`);
+/** The sections in the order they're shown: what the person moved, else the hosts as they came, then this browser. */
+function shown(hosts: HostRecord[]): string[] {
+  const l = json(SIDE_ORDER_KEY), order = Array.isArray(l) ? l : [], at = (id: string) => { const i = order.indexOf(keyOf(id)); return i < 0 ? 1e9 : i; };
+  return [...hosts.map((h) => h.id), BROWSER].sort((a, b) => at(a) - at(b));
+}
+/** `now`, the hosts and this browser's chats as they stand, with what else the person placed among them, which is this
+ *  browser's alone (projects, My files in Files): the first and the last stay so, any other stays under what it was under. */
+function withOthers(now: string[]): string[] {
+  const l = json(SIDE_ORDER_KEY), old = (Array.isArray(l) ? l : []).filter((k): k is string => typeof k === "string"), other = (k: string) => k !== BROWSER && !k.startsWith("host:");
+  const out = [...now], last = old.findLastIndex((k) => !other(k));
+  old.forEach((k, i) => { if (!other(k) || out.includes(k)) return; const under = old.slice(0, i).findLast((x) => out.includes(x)); if (i > last) out.push(k); else out.splice(under === undefined ? 0 : out.indexOf(under) + 1, 0, k); });
+  return out;
+}
+/** `l` with its sections in this order: only those that were moved get another place. */
+function arranged(l: AccountList, order: string[]): AccountList {
+  const place = new Map(l.hosts.map((h) => [h.id, h.place]).concat([[BROWSER, l.here]] as never) as [string, number][]);
+  // (the most that stand in order as they are stay: the longest rising run)
+  const best: number[] = [], from: number[] = [];
+  let end = -1;
+  const before = (a: string, b: string) => place.get(a)! < place.get(b)! || (place.get(a) === place.get(b) && a < b);
+  order.forEach((id, i) => {
+    best[i] = 1; from[i] = -1;
+    for (let j = 0; j < i; j++) if (before(order[j], id) && best[j] + 1 > best[i]) { best[i] = best[j] + 1; from[i] = j; }
+    if (end < 0 || best[i] > best[end]) end = i;
+  });
+  const stay = new Set<string>();
+  for (let i = end; i >= 0; i = from[i]) stay.add(order[i]);
+  for (let i = order.length - 1; i >= 0; i--) if (!stay.has(order[i])) l = moveIn(l, order[i], order[i + 1] ?? null);
+  return l;
+}
+
+/** The hosts this browser has now that are the account's, their order and the pinned chats, as a list, told from the one it
+ *  took last (`base`; null: none). `me`: this browser in the account. */
+export function localList(account: string, base: AccountList | null, me: string, now: number): AccountList {
+  const f = followed(account), B = new Map(base?.hosts.map((h) => [h.id, h])), recs = hostRecords().filter((r) => !isAlone(r));
+  const most = Math.max(base?.here ?? -1, ...(base?.hosts.map((h) => h.place) ?? []));
+  const hosts = recs.map((r, i): ListedHost => {
+    const b = B.get(r.id), k = f?.hosts[r.id], same = k?.paired === r.paired;
+    if (b && same && k!.other) return b;
+    return { id: r.id, key: r.key, name: listName(r.name), ...(r.relay ? { relay: r.relay } : { port: r.port! }), place: b?.place ?? most + 1 + i, at: same ? k!.at : r.paired, by: same ? k!.by : me, ...(b?.sig && same && b.by === k!.by && b.at === k!.at && b.key === r.key ? { sig: b.sig } : {}) };
+  });
+  const not = (f?.not ?? []).flatMap((id) => (hosts.some((h) => h.id === id) ? [] : B.get(id) ?? []));
+  const list = arranged({ hosts: [...hosts, ...not], here: base?.here ?? most + 1 + recs.length, pins: [], vouchers: base?.vouchers ?? [], signers: base?.signers ?? [] }, shown(recs));
+  // (a pinned chat's host: as the page last listed it, else as the list had it)
+  const of = new Map<string, string>(), was = new Map(base?.pins.map((p) => [p.chat, p])), have = new Set(list.hosts.map((h) => h.id));
+  for (const p of base?.pins ?? []) of.set(p.chat, p.host);
+  for (const [h, l] of Object.entries(map(HOST_CHAT_LISTS))) if (Array.isArray(l)) for (const c of l) if (typeof c?.id === "string") of.set(c.id, h);
+  for (const [chat, on] of Object.entries(map(HOST_CHAT_PINS))) {
+    const host = of.get(chat);
+    if (on && host && have.has(host) && isHostChat(chat)) list.pins.push({ host, chat, at: was.get(chat)?.host === host ? was.get(chat)!.at : now });
+  }
+  for (const p of base?.pins ?? []) if (not.some((h) => h.id === p.host)) list.pins.push(p);
+  return list;
+}
+
+const signing = (l: AccountList, by: string, at: number, key?: string): AccountList => (!key || l.signers.some((s) => s.key === key && s.by === by) ? l : { ...l, signers: [...l.signers.filter((s) => s.key !== key), { by, key, at }] });
+/** The keys whose word is the person's here because their browser is one of the account's; none unless the account is signed
+ *  in here for certain. */
+export function accountSigners(): string[] {
+  const o = ownerNow(), l = o === null || copyHidden() ? null : followed(o)?.signers;
+  return Array.isArray(l) ? l.filter((x) => typeof x === "string") : [];
+}
+
+export type Settled = { /** the account's list, with what changed here */ list: AccountList; /** hosts it has no room for */ left: string[]; /** hosts it has another key for */ otherKey: string[] };
+/** What `theirs` says is there now, and what changed here since `base`, made one, and put in place here. `key`: what this
+ *  browser signs with; `counts`: whether a browser's word is the person's here; `adder`: who truly added a host, null when
+ *  that isn't known; `mayAdopt`: whether this browser may put its own word in the place of one that doesn't count here. */
+export function settle(account: string, base: AccountList | null, theirs: AccountList, me: string, now: number, o: { key?: string; counts?: (browser: string) => boolean; adder?: (h: ListedHost) => { id: string; removed: boolean } | null; mayAdopt?: boolean } = {}): Settled {
+  const f = followed(account), over = { ...f?.over };
+  if (theirs.hosts.some((h) => over[h.id] === h.at)) theirs = { ...theirs, hosts: theirs.hosts.filter((h) => over[h.id] !== h.at || base?.hosts.some((b) => b.id === h.id)) };
+  // (paired here while signed out, and in the account all the same: it's the account's)
+  for (const r of aloneHosts()) if (theirs.hosts.some((h) => h.id === r.id)) setAlone(r, false);
+  const mine = signing(localList(account, base, me, now), me, now, o.key), recs = hostRecords(), was = shown(recs);
+  const m = mergeLists(base, mine, theirs);
+  // (a host kept here whose adder was removed, isn't known, or doesn't count here: this browser's word takes that one's
+  //  place, so the others go on having it, and a browser that comes later gets it)
+  const held = new Map(recs.filter((r) => !isAlone(r)).map((r) => [r.id, r.key])), adder = (h: ListedHost) => (o.adder ? o.adder(h) : { id: h.by, removed: false }) ?? (h.by === me && held.get(h.id) === h.key ? { id: me, removed: false } : null);
+  const good = (h: ListedHost) => { const a = adder(h); return !!a && !a.removed && (a.id === me || !o.counts || o.counts(a.id)); };
+  m.list.hosts = m.list.hosts.map((h) => { if (held.get(h.id) !== h.key || good(h)) return h; const a = adder(h); return !a || a.removed || o.mayAdopt ? { ...h, by: me, sig: undefined } : h; });
+  const L = new Map(m.list.hosts.map((h) => [h.id, h]));
+  const next: Followed = { account, hosts: {}, not: [] }, left = m.left.map((h) => h.id), otherKey: string[] = [];
+  next.signers = m.list.signers.filter((s) => s.key !== o.key && (s.by === me || o.counts?.(s.by) === true)).map((s) => s.key);
+  // (paired here by its link: it has let this browser in)
+  const known = (r: HostRecord, h: ListedHost, other: boolean): Known => ({ paired: r.paired, at: h.at, by: h.by, ...(f?.hosts[r.id]?.paired !== r.paired || f.hosts[r.id].in ? { in: true as const } : {}), ...(other ? { other: true as const } : {}) });
+  const gone: string[] = [];
+  let changed = false;
+  for (const r of recs) {
+    const h = L.get(r.id);
+    if (isAlone(r) || left.includes(r.id)) continue;
+    if (!h) { gone.push(r.id); continue; }
+    if (h.key !== r.key) { otherKey.push(r.id); next.hosts[r.id] = known(r, h, true); continue; }
+    next.hosts[r.id] = known(r, h, false);
+    const now2: HostRecord = { id: r.id, name: h.name, key: r.key, ...(h.relay ? { relay: h.relay } : {}), ...(h.relay ? (r.port ? { port: r.port } : {}) : { port: h.port! }), paired: r.paired };
+    if (["name", "relay", "port"].some((k) => now2[k as "name"] !== r[k as "name"])) { keepHost(now2); changed = true; }
+  }
+  // (in the list's order: the hosts' own lists show them as they were kept)
+  for (const h of inOrder(m.list)) {
+    if (recs.some((r) => r.id === h.id)) continue;
+    // (added by a browser that waits for the person's word, or by nobody known: in the list, and nothing is done with it)
+    if (!good(h)) { next.not.push(h.id); continue; }
+    const r: HostRecord = { id: h.id, name: h.name, key: h.key, ...(h.relay ? { relay: h.relay } : { port: h.port! }), paired: h.at };
+    if (!keepHost(r)) { next.not.push(h.id); continue; }
+    changed = true;
+    next.hosts[h.id] = { paired: r.paired, at: h.at, by: h.by };
+    // (another tab's sign-out heard late: this write came after it)
+    undoOnForget(() => { if (hostRecords().some((x) => x.id === r.id && x.paired === r.paired)) forgetHostRecord(r.id); });
+  }
+  // (pins before the hosts that go: a host's go with it)
+  const pins = map(HOST_CHAT_PINS), want = new Set(m.list.pins.map((p) => p.chat));
+  for (const p of [...(base?.pins ?? []), ...mine.pins]) if (!want.has(p.chat)) delete pins[p.chat];
+  for (const c of want) pins[c] = true;
+  if (put(HOST_CHAT_PINS, pins)) changed = true;
+  for (const id of gone) { forgetKept(id); forgetHostRecord(id); changed = true; }
+  // (the order: the list's, with this browser's own hosts where they stood, each after the one it was under)
+  const order = [...inOrder(m.list).filter((h) => next.hosts[h.id]).map((h) => ({ id: h.id, place: h.place })), { id: BROWSER, place: m.list.here }].sort((a, b) => a.place - b.place || (a.id < b.id ? -1 : 1)).map((x) => x.id);
+  was.forEach((id, i) => { if (order.includes(id) || gone.includes(id)) return; const j = i ? order.indexOf(was[i - 1]) : -1; order.splice(j + 1, 0, id); });
+  if (order.join() !== shown(hostRecords()).join()) { put(SIDE_ORDER_KEY, withOthers(order.map(keyOf))); changed = true; }
+  for (const h of base?.hosts ?? []) if (!L.has(h.id) && !left.includes(h.id)) { delete over[h.id]; over[h.id] = h.at; }
+  if (Object.keys(over).length) next.over = Object.fromEntries(Object.entries(over).slice(-100));
+  put(HOSTS_ACCOUNT, next);
+  if (changed) try { window.dispatchEvent(new Event(HOSTS_CHANGED)); } catch {}
+  return { list: m.list, left, otherKey };
+}
+/** This browser isn't one of the account's any more: the hosts it had from its list go, with what was kept of them; those of
+ *  this browser alone stay. How many stay. */
+export function leaveAccount(account: string): number {
+  const f = followed(account);
+  for (const id of Object.keys(f?.hosts ?? {})) { forgetKept(id); forgetHostRecord(id); }
+  if ((json(HOSTS_ACCOUNT) as Partial<Followed> | null)?.account === account) try { localStorage.removeItem(HOSTS_ACCOUNT); localStorage.removeItem(HOSTS_LET_IN); } catch {}
+  return hostRecords().length;
+}

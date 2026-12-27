@@ -183,8 +183,8 @@ old command can't see the new host come up, so it's run with `--no-wait`.)
 ## Uninstalling
 
 `sagebrush-host uninstall` stops and removes the service. It deletes nothing of yours, and names what stays:
-- `~/.sagebrush-host`: conversations, messages between agents, memory, paired devices, the host's keys, its relay token, the installed versions,
-  and its copies of Claude Code and Codex;
+- `~/.sagebrush-host`: conversations, messages between agents, memory, paired devices, the
+  host's keys, its relay token, the installed versions, and its copies of Claude Code and Codex;
 - `~/.sagebrush-host-private`: each conversation's private settings, for every host of yours on this computer;
 - `~/sagebrush-open-models`: the files open models worked on (look through it first);
 - `~/sagebrush-agents`: the files agents made in chats where you limited what they may do (look through it first).

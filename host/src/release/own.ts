@@ -22,6 +22,9 @@ const SENSOR_FILE = /^\.?s[0-9a-f]{8}(\.[0-9a-f]{64})?\.json(\.[0-9a-f]{12}\.tmp
 const THREAD_FILE = /^t[0-9a-f]{10}\.json$|^\.t[0-9a-f]{10}\.json\.[0-9a-f]{12}\.tmp$/;
 /** In global/records/: a record, also half written. */
 const RECORD_FILE = /^\.?[0-9a-f]{40}\.json(\.[0-9a-f]{12}\.tmp)?$/;
+/** In history/doc/ and history/names/ (src/history), some folders down: packed files, also half written. */
+const HISTORY_FILE = /^[0-9a-f]{32}\.\d{1,15}\.jsonl\.gz$|^[0-9a-f]{64}\.big\.gz$|^\.[0-9a-f]{12}\.part$/;
+const packed = (p: string, deep: number): boolean => isRealFolder(p) && every(p, (c) => (HISTORY_FILE.test(c) ? isFile(join(p, c)) : deep > 0 && /^([0-9a-f]{1,64}|[hps]|moves)$/.test(c) && packed(join(p, c), deep - 1)));
 /** Its folders, and what of theirs is the host's. */
 const FOLDERS: Record<string, (name: string, path: string) => boolean> = {
   versions: (n, p) => VERSION_RE.test(n) && isFolder(p) && every(p, (c) => VERSION_FILE.test(c) && isFile(join(p, c))) && manifestIsOurs(p, n),
@@ -33,6 +36,7 @@ const FOLDERS: Record<string, (name: string, path: string) => boolean> = {
   messages: files("agents.json", "rates.json"),
   board: (n, p) => files("told.json", "person.json")(n, p) || (/^(threads|old)$/.test(n) && isFolder(p) && every(p, (c) => THREAD_FILE.test(c) && isFile(join(p, c)))),
   xchat: files("settings.json"),
+  history: (n, p) => (/^(state\.json|last\.jsonl|\.last\.jsonl\.[0-9a-f]{12}\.tmp)$/.test(n) && isFile(p)) || (/^(doc|names)$/.test(n) && packed(p, 4)),
   search: files("index.db", "index.db-wal", "index.db-shm", "index.db-journal"),
   usage: files("usage.db", "usage.db-wal", "usage.db-shm", "usage.db-journal"),
   watches: files("watches.json", "budget.json"),
@@ -43,6 +47,8 @@ const FOLDERS: Record<string, (name: string, path: string) => boolean> = {
   logs: files("host.log"),
   // (a summary waiting for its clone's first turn, also half written)
   clones: (n, p) => (n === "clones.json" || /^\.?brief-[a-z2-7]{16}\.txt(\.[0-9a-f]{12}\.tmp)?$/.test(n)) && isFile(p),
+  // (an agent's file being taken in, and what such an agent is told first: agentfile/take.ts INCOMING)
+  incoming: (n, p) => (/^[a-z2-7]{16}$/.test(n) && isRealFolder(p)) || (/^\.?brief-[a-z2-7]{16}\.json(\.[0-9a-f]{12}\.tmp)?$|^(up|out)-[a-z2-7]{16}\.sbagent(\.part)?$/.test(n) && isFile(p)),
   // (its folder saved in the person's cloud: what's turned on, the list of what's saved, and the objects it keeps at hand)
   drive: (n, p) => (/^(drive\.json|saved\.sqlite(-wal|-shm)?|start\.json(\.part)?)$/.test(n) && isFile(p)) || (n === "cache" && isFolder(p) && every(p, (c) => /^[0-9a-f]{64}(\.part)?$/.test(c) && isFile(join(p, c)))),
 };

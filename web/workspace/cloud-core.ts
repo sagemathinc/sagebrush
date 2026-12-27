@@ -70,6 +70,8 @@ export interface Repo {
   /** Replaces the loaded index with these files. A successful edit() adds its own new index file to the loaded set, so a
    *  next edit() on the same repo keeps naming it; call loadIndex with HEAD's list after any push that didn't commit. */
   loadIndex(indexIds: string[], fetch: Fetch): Promise<void>;
+  /** One index file that says what all of these say, for HEAD to name in their place. What is loaded stays as it is. */
+  mergeIndex(indexIds: string[], fetch: Fetch): Promise<Bytes>;
   snapshot(id: string, fetch: Fetch): Promise<Snapshot>;
   list(snap: Snapshot, dir: string, fetch: Fetch): Promise<Node[]>;
   read(snap: Snapshot, path: string, fetch: Fetch): Promise<Bytes>;
@@ -77,7 +79,8 @@ export interface Repo {
    *  is fetched. No such file: false. */
   holds(snap: Snapshot, path: string, bytes: Bytes, fetch: Fetch): Promise<boolean>;
   diff(base: Snapshot | null, head: Snapshot, fetch: Fetch): Promise<DiffEntry[]>;
-  edit(base: Snapshot | null, changes: Change[], fetch: Fetch, opts: { device: string; time_ms: number }): Promise<Staged>;
+  /** (`generation`, the commit this is for: only for what goes along with it, tt-hidden.ts. No core is given it) */
+  edit(base: Snapshot | null, changes: Change[], fetch: Fetch, opts: { device: string; time_ms: number; generation?: number }): Promise<Staged>;
 }
 
 export interface Core {

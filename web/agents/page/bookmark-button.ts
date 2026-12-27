@@ -1,0 +1,129 @@
+// The Agents page's next UI: the bookmark icon (design/bookmarks.md), one and the same on everything that can be
+// bookmarked: a press sets it, another takes it off, and it asks nothing. Here are the icon itself, and where it stands on
+// a message, on an agent's turn and in a chat's header. The bookmarks are kept in this page's copy of what all of the
+// person's agents and browsers share (page/global.ts, agents/global/marks.ts); nobody signed in: no icon.
+//   - A turn has one icon, whatever it has of messages: what is kept is the message whose words are selected, else the
+//     turn's last, as that has its answer. (A turn is one thing to the person; taking the icon off takes off whichever it was.)
+import type { Thread, Turn, UserEntry } from "../../workspace/agent-chat/events";
+import { isNewHostChat } from "../../workspace/hostlink/sign-out";
+import { icon } from "../../workspace/icons";
+import { messageLink } from "../../workspace/message-link";
+import type { Thing } from "../global/marks";
+import { saysAt } from "../find-message";
+import { PROJECT_TAG } from "../project-names";
+import { toast } from "./dom";
+import { globalNow, globalPart, onMarks, onProjects, onShut } from "./global";
+import { hooks } from "./hooks";
+import "./message-links"; // (its button beside each message is there first)
+import { current } from "./session";
+import { hostAgents } from "./state";
+import { uiNext } from "./ui-flag";
+
+/** What one icon is of: `key`, the thing's address (a message's without the part of its turn; null: it has none yet), and
+ *  what is kept of it, asked as it's pressed. */
+type Of = { key: () => string | null; thing: () => Thing | null };
+const each = new WeakMap<HTMLButtonElement, Of>();
+/** The entry a message's address is in: a turn's, whichever of its messages it names. */
+const keyOf = (to: string) => /^message:[^/]+\/[^/]+/.exec(to)?.[0] ?? to;
+let on = new Map<string, string[]>();
+function read() {
+  on = new Map();
+  for (const m of globalNow()?.marks.all() ?? []) { const k = keyOf(m.to), l = on.get(k); if (l) l.push(m.to); else on.set(k, [m.to]); }
+}
+function say(b: HTMLButtonElement) {
+  const k = each.get(b)?.key(), is = !!k && on.has(k), t = is ? "Remove the bookmark" : "Bookmark";
+  if (b.getAttribute("aria-pressed") !== String(is)) b.setAttribute("aria-pressed", String(is));
+  if (b.title !== t) b.title = t;
+}
+/** The icon, for one thing. */
+export function markButton(of: Of, cls = ""): HTMLButtonElement {
+  const b = Object.assign(document.createElement("button"), { type: "button", className: `mark-b ${cls}`.trim() });
+  b.setAttribute("aria-label", "Bookmark");
+  b.append(icon("bookmark"));
+  each.set(b, of);
+  say(b);
+  // (a pointer's press takes the selection away: what it says is read before)
+  let pressed: Thing | null = null;
+  b.onpointerdown = () => { pressed = of.thing(); };
+  b.onclick = (e) => { const t = (e.detail ? pressed : null) ?? of.thing(); pressed = null; void press(b, of, t); };
+  return b;
+}
+async function press(b: HTMLButtonElement, of: Of, thing: Thing | null) {
+  const key = of.key();
+  if (!key || !thing) { toast("This chat is still being made. Try again in a moment.", 4000); return; }
+  const p = await globalPart(true);
+  if (!p) { toast("Bookmarks can't be kept here now.", 4000); return; }
+  read();
+  const was = on.get(key), r = was ? await Promise.all(was.map((to) => p.marks.remove(to))).then((l) => l.find((x) => "why" in x) ?? l[0]) : await p.marks.set(thing);
+  if ("why" in r) toast(`It wasn't ${was ? "taken off" : "kept"}: ${r.why}.`, 5000);
+  marksChanged();
+}
+/** Every icon on the page as the bookmarks now are. */
+export function marksChanged() {
+  read();
+  for (const b of document.querySelectorAll<HTMLButtonElement>(".mark-b")) say(b);
+}
+
+// ---- of a chat, and what's said in it
+const nowId = (id: string) => hostAgents?.nowId(id) ?? id;
+const entryId = (e: UserEntry | Turn) => (e.kind === "turn" ? e.turn_id : e.id);
+/** Where a chat is: its host, its project, its title. */
+function about(chat: Thread): Pick<Thing, "where" | "project" | "host" | "title"> {
+  const h = hostAgents?.about(chat.id), a = hostAgents?.agentIn(chat.id), project = a ? a.tags.find((t) => PROJECT_TAG.test(t)) : (chat as { project?: string }).project;
+  return { title: a?.title ?? chat.title, ...(a ? { where: a.host } : {}), ...(h ? { host: h.host } : {}), ...(project && PROJECT_TAG.test(project) ? { project } : {}) };
+}
+const agentOf = (chat: Thread, e?: Turn) => (e?.agent ?? hostAgents?.about(chat.id)?.agent ?? "Claude").replace(/ in browser$/, "");
+
+/** What is kept of a chat: its title, and what was asked in it first. */
+export function chatThing(t: Thread): Thing | null {
+  const id = nowId(t.id), first = t.entries.find((e): e is UserEntry => e.kind === "user" && !e.marker);
+  return isNewHostChat(id) ? null : { kind: "chat", to: id, who: agentOf(t), ...about(t), ...(first?.text.trim() ? { lines: first.text } : {}) };
+}
+
+/** The icon beside a message's Copy (after it, as Copy link is). */
+function onMessage(node: HTMLElement, chat: Thread, e: UserEntry | Turn) {
+  const selected = (): number | undefined => {
+    const s = getSelection(), at = s?.rangeCount && !s.isCollapsed ? s.getRangeAt(0).startContainer : null, el = at instanceof Element ? at : at?.parentElement;
+    const p = el && node.contains(el) ? el.closest<HTMLElement>("[data-part]") : null;
+    return p ? Number(p.dataset.part) : undefined;
+  };
+  const link = (part?: string) => (isNewHostChat(nowId(chat.id)) ? null : messageLink(nowId(chat.id), entryId(e), part));
+  const b = markButton({
+    key: () => link(),
+    thing() {
+      if (e.kind === "user") { const to = link(); return to ? { kind: "message", to, lines: e.text, who: "You", ...about(chat) } : null; }
+      const i = selected(), says = (n: number) => { const p = e.parts[n]; return p?.kind === "message" && saysAt({ entry: e, part: n }).trim() ? p.id : undefined; };
+      const part = i !== undefined && says(i) !== undefined ? i : e.parts.findLastIndex((_, n) => says(n) !== undefined);
+      const to = part < 0 ? link() : link(says(part));
+      return to ? { kind: "message", to, lines: part < 0 ? "" : saysAt({ entry: e, part }), who: agentOf(chat, e), ...about(chat) } : null;
+    },
+  }, "copy-msg mark-msg");
+  const copy = [...node.children].find((c) => c.matches(".link-msg")) ?? [...node.children].find((c) => c.matches(".copy-msg:not(.remember-msg)"));
+  if (copy) copy.after(b); else node.append(b);
+}
+
+if (typeof window !== "undefined" && uiNext()) {
+  hooks.entryNode.push((node, thread, e) => {
+    if (e.kind === "user") { if (!e.marker && node.matches(".user")) onMessage(node, thread, e); return; }
+    onMessage(node, thread, e);
+    for (const el of node.querySelectorAll<HTMLElement>(".inline-steer[data-steer]")) {
+      const u = thread.entries.find((x): x is UserEntry => x.kind === "user" && x.id === el.dataset.steer);
+      if (u) onMessage(el, thread, u);
+    }
+  });
+  hooks.start.push(({ headerTools }) => {
+    const b = markButton({
+      key: () => (isNewHostChat(nowId(current().id)) ? null : nowId(current().id)),
+      thing: () => chatThing(current()),
+    }, "mark-chat");
+    headerTools.prepend(b);
+    // (nothing said yet: nothing to come back to. Its room is kept, so nothing beside it moves as the first message is sent)
+    const draw = () => { b.classList.toggle("mark-none", !current().entries.length); say(b); };
+    hooks.headerRender.push(draw);
+    hooks.threadRender.push(draw);
+    draw();
+  });
+  onMarks.add(marksChanged);
+  onProjects.add(marksChanged);
+  onShut.add(marksChanged);
+}

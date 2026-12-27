@@ -1,10 +1,8 @@
 // The order the person gave the sidebar's sections by dragging them: one for Agents (its hosts, projects and this browser's
 // chats) and for Files (the same hosts, My files or This browser), so a host moved in one is moved in the other. Each shows
 // what it has of the list; what only the other one has keeps its place in it.
-import { SIDE_ORDER_KEY } from "../../workspace/hostlink/sign-out";
+import { HOSTS_ARRANGED, SIDE_ORDER_KEY } from "../../workspace/hostlink/sign-out";
 
-/** Told once it's changed here. */
-const ARRANGED = "sb-hosts-arranged";
 let was: string | null = null, list: string[] = [];
 export function sideOrder(): string[] {
   let now: string | null = null;
@@ -26,10 +24,10 @@ export function moveSection(from: string, to: string, shown: string[]) {
   if (i < 0 || j < 0 || i === j) return;
   all.splice(i, 1); all.splice(j, 0, from);
   try { localStorage.setItem(SIDE_ORDER_KEY, JSON.stringify(all)); } catch {}
-  dispatchEvent(new Event(ARRANGED));
+  dispatchEvent(new Event(HOSTS_ARRANGED));
 }
 /** `f` whenever the order is changed, here or in another tab. */
 export function onSideOrder(f: () => void) {
-  addEventListener(ARRANGED, f);
+  addEventListener(HOSTS_ARRANGED, f);
   addEventListener("storage", (e) => { if (e.key === SIDE_ORDER_KEY || e.key === null) f(); });
 }

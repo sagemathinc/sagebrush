@@ -38,7 +38,7 @@ function harness(name, extra = {}) {
   const delivered = [];
   const checker = new Checker({ resolvePath: hostPath, inside: () => true, gh: () => GH, cacheMs: 0 });
   const budget = extra.budget ?? null;
-  const ws = openWatches({ dir, checker, hostPath: extra.hostPath ?? hostPath, inside: extra.inside, fdDir: extra.fdDir, reach: extra.reach, now, budget: budget ?? undefined, every: { pr: 3_600_000, repo: 3_600_000, tick: 3_600_000, batch: 30, read: 0, ...extra.every }, deliver: extra.deliver ?? ((chat, id, text) => { delivered.push({ chat, id, text }); return true; }), others: extra.others });
+  const ws = openWatches({ dir, checker, hostPath: extra.hostPath ?? hostPath, inside: extra.inside, fdDir: extra.fdDir, reach: extra.reach, waits: extra.waits, now, budget: budget ?? undefined, every: { pr: 3_600_000, repo: 3_600_000, tick: 3_600_000, batch: 30, read: 0, ...extra.every }, deliver: extra.deliver ?? ((chat, id, text) => { delivered.push({ chat, id, text }); return true; }), others: extra.others });
   return { ws, delivered, dir, checker };
 }
 const sleepMs = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -181,6 +181,43 @@ await part("validation, PRs, repos, files", async () => {
   }
 
 });
+await part("paid OpenRouter chats", async () => {
+  const notices = [], file = join(home, "paid.json");
+  let paid = true;
+  const open = () => new WakeBudget({ file, now, active: () => ["a", "b"], costs: (chat) => paid && chat !== "free", notice: (chat, text) => notices.push([chat, text]) });
+  const b = open();
+  for (let i = 0; i < 99; i++) b.record("a", "a" + i);
+  ok(b.room("a") && b.view().paidDaily === 100, "the hundredth wake fits");
+  const { ws, delivered } = harness("paid", { budget: b });
+  ws.wake("a", "hundred"); await settle();
+  ws.wake("a", "held"); ws.wake("b", "another chat"); await settle(); ws.tick();
+  ok(delivered.length === 2 && b.used() === 101 && /100.*24 hours/.test(b.spent("a").why) && notices.length === 1 &&
+    notices[0][0] === "a" && /Activity/.test(notices[0][1]), "at 100 a paid chat waits, told once where to change it, another chat goes", notices);
+  ws.stop();
+  const again = open(), next = harness("paid", { budget: again });
+  again.set({ raise: true }); next.ws.tick();
+  ok(!again.room("a") && notices.length === 1 && !next.delivered.length, "restart and host raise neither repeat the notice nor lift the per-chat limit");
+  again.set({ paidDaily: 101 }); next.ws.tick(); await settle();
+  ok(open().view().paidDaily === 101 && next.delivered.length === 1 && /held/.test(next.delivered[0].text) && !again.room("a"), "raising the paid limit releases the held wake once, saved across restart");
+  paid = false;
+  ok(again.room("a"), "switch away from the paid model releases its limit");
+  paid = true; t += 86_400_001;
+  ok(again.room("a") && !again.used(), "the paid limit rolls over after 24 hours");
+  next.ws.stop();
+  const r = harness("paid-time", { budget: again });
+  const repeat = (c, n) => r.ws.add(c, { kind: "time", every_minutes: n });
+  ok(/5 minutes/.test(repeat("a", 4).why) && repeat("a", 5).ok && repeat("free", 1).ok, "five minutes between repeats for paid models only");
+  paid = false; repeat("b", 1); paid = true;
+  t += 60_000; r.ws.tick(); await settle();
+  r.ws.add("b", { kind: "time", in_minutes: 1 });
+  t += 60_000; r.ws.tick(); await settle();
+  const count = () => r.delivered.filter((d) => d.chat === "b").length;
+  ok(count() === 1, "nearby one-offs and a short repeat set before a model change wait together");
+  t += 240_000; r.ws.tick(); await settle();
+  ok(count() === 2, "the reminders go after five minutes");
+  r.ws.stop();
+});
+
 await part("batching, the budget, hardening", async () => {
   // ---- batching, the pause, the budget, ending mid-poll, persistence
   {
@@ -192,7 +229,7 @@ await part("batching, the budget, hardening", async () => {
     // (a wake on its way when the person pauses: held, listed, not sent)
     ws.add("c1", { kind: "time", in_minutes: 0, note: "on its way" });
     ws.tick(); ws.setPaused(true); await settle();
-    ok(delivered.length === 1 && ws.held()[0]?.n === 1 && /paused/.test(ws.held()[0].why), "paused: a wake on its way is held and listed, not sent", ws.held());
+    ok(delivered.length === 1 && ws.held()[0]?.n === 1 && /paused/.test(ws.held()[0].why) && ws.held()[0].reason === "paused", "paused: a wake on its way is held and listed, not sent", ws.held());
     // (while paused nothing is checked: a reminder due meanwhile fires on resume, once)
     ws.add("c1", { kind: "time", in_minutes: 0, note: "while paused" });
     ws.tick(); await settle();
@@ -210,7 +247,7 @@ await part("batching, the budget, hardening", async () => {
     const { ws, delivered } = harness("budget", { budget });
     ws.add("c1", { kind: "time", in_minutes: 0, note: "one" }); ws.tick(); await settle();
     ws.add("c1", { kind: "time", in_minutes: 0, note: "two" }); ws.tick(); await settle();
-    ok(delivered.length === 1 && /budget is used \(1 of 1/.test(ws.held()[0]?.why ?? ""), "past the wake budget: held, with why", ws.held());
+    ok(delivered.length === 1 && /budget is used \(1 of 1/.test(ws.held()[0]?.why ?? "") && ws.held()[0].reason === "limit" && JSON.stringify(ws.held()[0].limit) === '{"of":"host","used":1,"limit":1}', "past the wake budget: held, with why", ws.held());
     budget.set({ raise: true }); ws.tick(); await settle();
     ok(delivered.length === 2 && /"two"/.test(delivered[1].text), "the person raises it: the held wake goes");
     ok(budget.view().raised === BUDGET.raise && budget.view().limit === budget.view().raised + (budget.view().daily ?? BUDGET.base), "…and what was allowed for a day is said apart", budget.view());
@@ -279,21 +316,29 @@ await part("batching, the budget, hardening", async () => {
     ws.add("c1", { kind: "time", in_minutes: 0, note: "once" });
     ws.tick(); await settle();
     for (let i = 0; i < 5; i++) ws.tick();
-    ok(calls === 1 && /delivery failed/.test(ws.held()[0]?.why ?? ""), "a delivery that failed: held, not tried again at once", { calls, held: ws.held() });
+    ok(calls === 1 && /delivery failed/.test(ws.held()[0]?.why ?? "") && ws.held()[0].reason === "failing" && ws.held()[0].error === "can't now" && ws.held()[0].since === t, "a delivery that failed: held with what went wrong and since when, not tried again at once", { calls, held: ws.held() });
     t += 10_000; ws.tick();
-    ok(calls === 2, "…tried again after a wait", calls);
+    ok(calls === 2 && ws.held()[0].since === t - 10_000, "…tried again after a wait, still said since the first", [calls, ws.held()]);
     fail = false; t += 20_000; ws.tick();
     ok(calls === 3 && delivered.length === 1 && ws.held().length === 0, "…and sent once when it can be");
     ws.stop();
   }
   {
     // (a conversation whose turn runs: the wake is held, not queued behind it, and sent when it's free)
-    let busy = true;
-    const { ws, delivered } = harness("busy", { deliver: (chat, id, text) => { if (busy) return "busy"; delivered.push({ chat, id, text }); return true; } });
+    let busy = true, wait = "turn";
+    const { ws, delivered } = harness("busy", { waits: () => wait, deliver: (chat, id, text) => { if (busy) return "busy"; delivered.push({ chat, id, text }); return true; } });
     ws.add("c1", { kind: "time", in_minutes: 0, note: "while busy" });
     ws.tick(); await settle(); ws.tick();
     ok(delivered.length === 0 && ws.held()[0]?.n === 1 && /waiting/.test(ws.held()[0].why), "a turn runs: the wake is held, listed", ws.held());
-    busy = false; ws.tick();
+    // (said as what it is: an ordinary wait, for that turn's end; and how many new lines there are, if that's all)
+    ok(ws.held()[0].reason === "busy" && !("lines" in ws.held()[0]), "…for that turn's end", ws.held());
+    writeFileSync(join(work, "busy.log"), "old\n"); ws.add("c2", { kind: "file", path: "/busy.log" }); ws.tick(); appendFileSync(join(work, "busy.log"), "a\nb\n"); ws.tick(); await settle();
+    const two = ws.held().find((x) => x.conversation === "c2");
+    ok(two?.reason === "busy" && two.n === 1 && two.lines === 2, "…two new lines in a watched file, seen together", two);
+    wait = "restart"; busy = false; ws.tick();
+    ok(delivered.length === 0 && ws.held().every((x) => x.reason === "restart"), "the host is about to restart: nothing is given now, and it's no failure", ws.held());
+    ws.cancel("c2", two && ws.list("c2")[0].id); ws.forget("c2"); wait = null;
+    ok(ws.held()[0].reason === "soon", "…nothing in the way: about to go", ws.held()); ws.tick();
     ok(delivered.length === 1 && /while busy/.test(delivered[0].text) && ws.held().length === 0, "…and sent as the conversation is free, once");
     ws.stop();
   }
@@ -638,8 +683,18 @@ await part("the assembled host", async () => {
     ok(list.items.length === 1 && list.items[0].source === "watch" && list.items[0].conversation === id && list.paused === false && list.budget.limit === 2000, "sensor.list: one overview of what can wake the agents, with the budget (2,000 a day)", list);
     ok((await client.call("sensor.pause", { paused: true })).result.paused === true && (await client.call("sensor.list", {})).result.items[0].state === "paused", "sensor.pause: the person's pause");
     ok((await client.call("sensor.budget", { daily: 0 })).error?.code === -32602 && (await client.call("sensor.budget", { daily: 7 })).result.budget.limit === 7, "sensor.budget: the person's number (a bad one refused)");
+    ok(list.budget.paidDaily === 100 && (await client.call("sensor.budget", { paidDaily: 99 })).error?.code === -32602 &&
+      (await client.call("sensor.budget", { paidDaily: 123 })).result?.budget.paidDaily === 123, "Activity sets the paid chat budget, at least 100");
+    const minutes = (provider, model) => {
+      const m = H.models.add({ provider, model, key: "test-model-key", base: "http://127.0.0.1:1234/v1" });
+      const c = H.chats.create("open", model); H.chats.set(c.id, { model: m.id });
+      const w = H.watches.add(c.id, { kind: "time", every_minutes: 1 });
+      if (w.ok) H.watches.cancel(c.id, w.watch.id);
+      return w.ok;
+    };
+    ok(!minutes("openrouter", "test/paid") && minutes("openrouter", "test/model:free") && minutes("endpoint", "own"), "paid OpenRouter only, leaving free models and endpoints alone");
     ok(H.tools.using("gh").includes("watch") && H.tools.using("gh").includes("memory_read") && !H.tools.using("gh").includes("unwatch"), "the tools that read through the host's GitHub sign-in are tagged (an open model's list can leave them out)", H.tools.using("gh"));
-    ok(H.tools.uses("watch")?.join() === "gh" && ["unwatch", "watches"].every((n) => H.tools.uses(n)?.length === 0), "every watch tool says what it reaches (a tool that doesn't say is never offered to an open model)");
+    ok(["watch", "unwatch", "watches"].every((n) => H.tools.uses(n)?.length === 0), "every watch tool says what it reaches (a tool that doesn't say is never offered to an open model)");
     const wid = list.items[0].id;
     ok((await client.call("sensor.end", { id: wid })).result.ended === true && (await client.call("sensor.end", { id: "../x" })).error?.code === -32602, "sensor.end: the person ends any watch; a bad id refused");
     // (a wake delivered as the host's message, waiting for the next turn if one runs)
@@ -694,11 +749,12 @@ await part("a file watch's reach", async () => {
   const inside = (p) => within(real, p) && !within(realHost, p);
   // (the host's own file, there for what's refused below to be refused for its place, not for want of a file)
   writeFileSync(join(hostDir, "host-keys.json"), "SECRET of the host\n");
-  // (the conversation's model: strict, or with run on; with or without the watch tool's switch; or Claude Code)
-  const strict = { cwd: box, strict: true, hostDir, allow: new Set(["gh"]) }, open = { ...strict, cwd: real, strict: false, allow: new Set(["gh", "run"]) };
+  // (the conversation's model: strict, or with run on, each without "Read GitHub", which its file watches don't need;
+  //  with it; or Claude Code)
+  const strict = { cwd: box, strict: true, hostDir, allow: new Set() }, open = { ...strict, cwd: real, strict: false, allow: new Set(["run"]) }, reads = { ...strict, allow: new Set(["gh"]) };
   const setup = (name, first, extra = {}) => {
     const who = { now: first };
-    const reach = watchReach({ models: () => (who.now === "claude" ? null : ["m"]), reach: () => who.now, work: real, hostPath: paths, uses: ["gh"] });
+    const reach = watchReach({ models: () => (who.now === "claude" ? null : ["m"]), reach: () => who.now, work: real, hostPath: paths });
     return { who, reach, ...harness(name, { hostPath: paths, inside, reach, ...extra }) };
   };
   const all = (d) => d.map((x) => x.text).join("\n");
@@ -794,7 +850,7 @@ await part("a file watch's reach", async () => {
     ok(!all(delivered).includes("NOT-ITS") && /plain file/.test(ws.overview()[0].checked?.error ?? ""), "a link swapped in between the check and the open: what was opened is checked, and refused", ws.overview()[0].checked);
     ws.stop();
   }
-  for (const [what, to] of [["strict", strict], ["without its switch", { ...open, allow: new Set(["run"]) }], ["gone", null]]) {
+  for (const [what, to] of [["strict", strict], ["gone", null]]) {
     const f = file("top/live.log"), { ws, delivered, who } = setup(`reach-live-${what}`, open);
     ws.add("c1", { kind: "file", path: "/top/live.log" });
     who.now = to;
@@ -845,13 +901,37 @@ await part("a file watch's reach", async () => {
   {
     // (GitHub: with the switch as before; without it, ended the same way)
     gh({ prs: { 900: pr() } });
-    const { ws, delivered, who } = setup("reach-gh", strict);
+    const { ws, delivered, who } = setup("reach-gh", reads);
     ok(ws.add("c1", { kind: "pr", repo: "acme/app", number: 900 }).ok && await firstReads(ws), "a strict model with GitHub reads on: a PR watch armed");
     gh({ prs: { 900: pr({ headRefOid: "bbbbbbb2222222" }) } }); await ws.pollNow(); await settle();
     ok(/head moved/.test(all(delivered)), "…and it says what happens", all(delivered));
-    who.now = { ...strict, allow: new Set() };
+    file("box/on.log"); ws.add("c1", { kind: "file", path: "on.log" });
+    who.now = strict;
     gh({ prs: { 900: pr({ headRefOid: "ccccccc3333333", title: "UNSAID title" }) } }); await ws.pollNow(); await settle();
-    ok(!/UNSAID/.test(all(delivered)) && /GitHub reads, which watches come with, are off/.test(delivered.at(-1).text) && ws.list("c1")[0].state === "ended" && !/head moved/.test(ws.describe(ws.list("c1")[0])), "…GitHub reads turned off: it ends, saying so and nothing of the PR", all(delivered));
+    ok(!/UNSAID/.test(all(delivered)) && /needs "Read GitHub", which is off for the model/.test(delivered.at(-1).text) && ws.list("c1")[0].state === "ended" && !/head moved/.test(ws.describe(ws.list("c1")[0])), "…GitHub reads turned off: it ends, saying so and nothing of the PR", all(delivered));
+    appendFileSync(join(box, "on.log"), "still its own\n"); ws.tick(); await settle();
+    ok(/"still its own"/.test(all(delivered)) && ws.list("c1")[1].state === "armed", "…its file watch goes on", all(delivered));
+    ws.stop();
+  }
+  {
+    // (without "Read GitHub": nothing of GitHub is watched, however it's asked, and gh isn't run)
+    gh({ prs: { 900: pr() } });
+    const { ws, reach, who } = setup("reach-nogh", strict), before = ghCalls().length;
+    const asks = [{ kind: "pr", repo: "acme/app", number: 900 }, { kind: "pr" }, { kind: "repo", repo: "acme/app", events: ["push"] }, { kind: "pr", repo: "acme/app", number: 900, path: "a.log" }];
+    const no = asks.map((a) => ws.add("c1", a));
+    await ws.pollNow(); await settle();
+    ok(no.every((r) => !r.ok && /needs "Read GitHub", which is off.*the person can turn it on in this chat's "Agent and model…"/.test(r.why)) && !ws.list("c1").length && ghCalls().length === before, "without Read GitHub: a pull request or a repository isn't watched, and the switch is named", no);
+    who.now = open;
+    ok(!ws.add("c1", asks[0]).ok && !ws.github("c1") && ws.files("c1") === "host", "…nor with run on");
+    who.now = { ...strict, locked: true };
+    ok(/^this host lets no open model read GitHub/.test(ws.add("c1", asks[0]).why), "…on a host that lets no open model have it, no switch is promised", ws.add("c1", asks[0]));
+    // (a turn under way on a model that has it, the next on one that hasn't: both must)
+    const two = watchReach({ models: () => ["a", "b"], reach: (m) => (m === "a" ? reads : strict), work: real, hostPath: paths });
+    ok(!two.github("c1") && /Read GitHub/.test(two.why("c1", "pr")) && two.files("c1") === "read", "…nor while one of the conversation's two models hasn't it");
+    who.now = null;
+    ok(ws.files("c1") === null && !ws.github("c1") && !ws.add("c1", { kind: "file", path: "a.log" }).ok && !ws.add("c1", asks[0]).ok && !reach.opened("c1", join(box, "a.log")), "a model that's gone: neither files nor GitHub");
+    who.now = "claude";
+    ok(ws.github("c1") && ws.add("c1", asks[0]).ok, "Claude Code: a pull request, as before");
     ws.stop();
   }
   {

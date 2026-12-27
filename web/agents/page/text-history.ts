@@ -1,5 +1,5 @@
 // TimeTravel of a text file in the pane (web/timetravel/): Markdown and code, of a place (location-file.ts) or this
-// browser's (files.ts); and what the LaTeX editor's frame asks this page for its own (place-views.ts).
+// browser's (files.ts); a place's whiteboard; and what the LaTeX editor's frame asks this page for its own (place-views.ts).
 import { moreButton, textHistory, type TextHistory, type TextHistoryOptions } from "../../timetravel/text-history";
 import { ownHistory } from "../../timetravel/own-files";
 import type { FileLocation } from "../../workspace/locations";
@@ -33,8 +33,20 @@ export function historySource(loc: Pick<FileLocation, "id" | "kind">, path: stri
     },
   };
 }
+/** The ⋯ of a file whose versions its own page in a frame keeps and shows (a whiteboard of this browser's): `of` gives that
+ *  page's TimeTravel, once it is there. */
+export function travelMore(of: () => ((on?: boolean) => Promise<boolean>) | undefined): HTMLButtonElement {
+  let shown = false;
+  const module = new URL("./timetravel.js", import.meta.url).href, say = (t: string) => toast(t, 3000);
+  const h = { get shown() { return shown; }, async show(on: boolean) { const f = of(); if (!f) return say("The whiteboard is still opening. Try again in a moment."); shown = await f(on); } };
+  const b = moreButton(h, { module, say }, { button: "mode-toggle place-more", menu: "tmenu" });
+  // (closed in the board itself, or opened there: as it is by now)
+  const open = b.onclick!;
+  b.onclick = async (ev) => { shown = (await of()?.()) ?? false; open.call(b, ev); };
+  return b;
+}
 /** …and its ⋯ at the end of `head`, `box` the file's own view. */
-export function fileHistory(head: HTMLElement, box: HTMLElement, src: Source, o: Pick<TextHistoryOptions, "name" | "text" | "may" | "revert" | "looks" | "source">): TextHistory & { more: HTMLButtonElement } {
+export function fileHistory(head: HTMLElement, box: HTMLElement, src: Source, o: Pick<TextHistoryOptions, "name" | "text" | "may" | "revert" | "looks" | "source" | "board" | "settled">): TextHistory & { more: HTMLButtonElement } {
   const module = new URL("./timetravel.js", import.meta.url).href, say = (t: string) => toast(t, 3000);
   const h = textHistory({
     ...src, ...o, module, say,

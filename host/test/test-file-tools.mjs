@@ -30,6 +30,11 @@ const part = await call("read", { path: "lite:~/p/x.py", offset: 2, limit: 1 });
 ok(/lines 2-2 of 3/.test(part.text) && /more: read with offset 3/.test(part.text), "offset and limit: part of it, and where the rest starts", part.text);
 const bare = await call("read", { path: "p/x.py" });
 ok(bare.isError && /bare path/.test(bare.text) && /lite:~\/p\/x\.py/.test(bare.text), "a bare path: refused, saying the address to write", bare.text);
+const whole = await call("read", { path: `${home}/p/x.py` });
+ok(!whole.isError && whole.text === rd.text, "a whole path, as the note of what's open gives it: this host's file, by its address", whole.text);
+writeFileSync(join(home, "p", "log:10"), "the file of that name\n");
+ok(/the file of that name/.test((await call("read", { path: `${home}/p/log:10` })).text), "…the file of just that name, never a line of another");
+ok((await call("read", { path: `${home}/.sagebrush-host/host-keys.json` })).isError, "…and not the host's own folder");
 ok((await call("read", { path: "other:~/p/x.py" })).isError && (await call("read", { path: "cloud:/x" })).isError, "another place, or Cloud: refused");
 const keys = await call("read", { path: "lite:~/.sagebrush-host/host-keys.json" });
 ok(keys.isError && !/secret/.test(keys.text) && /own folder/.test(keys.text), "the host's own folder: refused, nothing of it shown", keys.text);
@@ -114,6 +119,29 @@ ok(!/[\ud800-\udbff](?![\udc00-\udfff])/.test(remo.text) && /the line goes on/.t
 // (an absolute address outside home)
 const outside = join(root, "outside.txt"); writeFileSync(outside, "outside\n");
 ok(/outside/.test((await call("read", { path: `lite:${outside}` })).text), "an absolute address outside home reads that file");
+
+// ================= a notebook, as Markdown text
+{
+  const out = [{ output_type: "execute_result", execution_count: 1, data: { "text/plain": "4" }, metadata: {} }];
+  const nb = JSON.stringify({ cells: [{ cell_type: "markdown", id: "m", metadata: {}, source: "# Title" }, { cell_type: "code", id: "a", metadata: {}, source: "x = 2\nx + 2", execution_count: 1, outputs: out }, { cell_type: "code", id: "b", metadata: {}, source: "x = 3\nx + 5", execution_count: null, outputs: [] }], metadata: { kernelspec: { name: "python3", display_name: "Python 3" } }, nbformat: 4, nbformat_minor: 5 });
+  const at = join(home, "p", "n.ipynb"), path = "lite:~/p/n.ipynb", cells = () => JSON.parse(readFileSync(at, "utf8")).cells, src = (c) => [c.source].flat().join(""), revIn = (t) => /revision (sha256:[0-9a-f]{16})/.exec(t)?.[1];
+  writeFileSync(at, nb);
+  let n = await call("read", { path });
+  ok(!n.isError && /\{code-cell\} python/.test(n.text) && /# Title/.test(n.text) && !/"cell_type"/.test(n.text) && revIn(n.text), "read of a notebook: its Markdown text, never its JSON, with the file's revision", n.text);
+  let e = await call("edit", { path, old_string: "x + 5", new_string: "x + 50", expected_revision: revIn(n.text) });
+  ok(!e.isError && src(cells()[2]) === "x = 3\nx + 50" && cells()[1].id === "a" && cells()[1].outputs.length === 1 && cells().length === 3, "edit of a cell: that cell changed, the others with their ids and outputs", [e.text, cells()]);
+  ok(/Its revision now: sha256:/.test(e.text) && !(await call("edit", { path, old_string: "# Title", new_string: "# A title", expected_revision: /now: (sha256:[0-9a-f]{16})/.exec(e.text)?.[1] })).isError, "…and on, with the revision it gave");
+  n = await call("read", { path });
+  e = await call("edit", { path, old_string: "x = ", new_string: "y = ", replace_all: true, expected_revision: revIn(n.text) });
+  ok(!e.isError && src(cells()[1]) === "y = 2\nx + 2" && src(cells()[2]) === "y = 3\nx + 50" && src(cells()[0]) === "# A title", "replace_all in a notebook: each place", [e.text, cells()]);
+  n = await call("read", { path });
+  const was = readFileSync(at, "utf8");
+  e = await call("edit", { path, old_string: "# A title", new_string: "# A title\n\n```\nnever closed", expected_revision: revIn(n.text) });
+  ok(e.isError && /merge or drop cells/.test(e.text) && readFileSync(at, "utf8") === was, "an edit that would swallow the cells after it: refused, nothing changed", e.text);
+  e = await call("write", { path, content: "# New\n\n```{code-cell} python\n1 + 1\n```\n", expected_revision: revIn(n.text) });
+  ok(!e.isError && cells().length === 2 && cells()[1].cell_type === "code" && src(cells()[1]) === "1 + 1", "write of a notebook: from Markdown text", [e.text, cells()]);
+  ok((await call("write", { path: "lite:~/p/bad.ipynb", content: '{"a": 1}' })).isError && !existsSync(join(home, "p", "bad.ipynb")), "…JSON that is no notebook: refused");
+}
 
 // ================= ls, search, copy, move, trash
 const l = await call("ls", { path: "lite:~" });

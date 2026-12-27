@@ -36,7 +36,7 @@ Two browsers of the person's have each other's records through a host both are p
 The person's hosts reach each other through the relay they're on, with no page open, and keep their copies in step. Their agents see the same global notes and board, and write to each other ([memory.md](memory.md), Messages between agents). The relay passes on what it can't read, and keeps nothing.
 
 **Which hosts.** A record of kind `host` says whether a host works with the person's others. It names the key of the host's channel, and a browser signs it.
-- The page signs one by itself for each host it's paired with, from the key it pinned as it paired: once it has everything the host was told of hosts, and only if no browser known there said yes and nobody said no. So there's nothing to set up.
+- The page signs one by itself for each host it uses, one paired there or one that another of the person's browsers added, from the key it pinned (not for a host added by a browser that still waits for the person's word): once it has everything the host was told of hosts, and only if no browser known there said yes and nobody said no. So there's nothing to set up.
 - The person turns it off, or on again, in the host's window under Details ("Other hosts"), which also says which hosts it's connected to. Forgetting a host turns it off. Pairing with it again turns it on. A sign-out changes nothing.
 - A yes counts while its browser is the person's. It still does after that browser signed out, and until it's removed: a signed-out browser stays in the host's list of browsers, with no way in, and Remove is there for it too.
 - A no counts from any browser that ever was the person's, and holds until a yes that comes after it. Of a yes and a no that didn't see each other, the no holds.
@@ -75,9 +75,17 @@ A project is a **tag** with an id that never changes (`pj-` and 16 letters) and 
 
 Notes and threads of a project stay on the host they were written on, as every tag's. Its agents on several hosts write to each other with messages, and to `global`.
 
+## Bookmarks and history
+
+Two kinds, only ever signed by a browser of the person's ([design/bookmarks.md](../../design/bookmarks.md)). `mark`: a bookmark, one for each thing (`of`: a hash of its address), with a few lines of it; taken off, a version with `gone` and none of its words. `seen`: what was opened in one browser in one week. A copy from before these kinds refuses them, so a host has to be updated to carry them.
+
+**What is removed from history goes by numbers, not by a clock.** A removal has a number above every one its browser knew of, and each thing opened has the highest its browser knew of then. A removal takes what has a lower number: so everything opened by a browser that hadn't heard of it yet, also if that was a minute after, and nothing opened by one that had. Whoever finds a removed thing still in a record, or a record in two versions, writes it anew without it. A browser that couldn't keep something says so under the history.
+
+Reading them is one piece of code for the page and for hosts (`src/global/marks.ts`). Agents have one tool for both, `find_bookmark` (`src/tools/find-bookmark.ts`), for when the person asks for something of theirs: at most 20 of each, with their addresses, quoted. Nothing else tells an agent of them. An open model has the tool only by a switch of its own, off at first: on a host `readMarks` ([openmodels.md](openmodels.md)), in the page in the chat's model settings. That's a rule about tools, not a wall: the records are plain files on the host, as notes are, and an agent that runs commands as the person can read them.
+
 ## Agents in the page
 
-They have the host agents' tools, by the same names: `memory_index`, `memory_search`, `memory_read`, `memory_brief`, `memory_write`, `memory_archive`; `board_post`, `board_reply`, `board_read`, `board_search`, `board_claim`, `board_done`. The page answers from its copy.
+They have the host agents' tools, by the same names: `memory_index`, `memory_search`, `memory_read`, `memory_brief`, `memory_write`, `memory_archive`; `board_post`, `board_reply`, `board_read`, `board_search`, `board_claim`, `board_done`, `find_bookmark`. The page answers from its copy.
 
 A conversation starts with the person's decisions and pinned notes, the index, the person's posts that hold, and the open threads. Later messages bring what's new. These come with the message, not in the agent's instructions: the frame has one set of instructions for all chats, and memory can be turned off for one chat. When a decision changes, the next message says so. `memory_index` gives all of it again, the board's part too, for an agent whose context was compacted. The first time an agent in a browser is given the person's decisions, a line on the page says so, and where to turn it off for a chat.
 
@@ -153,11 +161,14 @@ A post wakes nobody unless the person asks. Then the page gives it to each conne
 | | Kept |
 |---|---|
 | A note | the last two versions by each one who wrote any (an undo goes back to the one before), and of a browser's the last two that say whose words they are. So the version in force always stays |
+| A bookmark | the version that counts: the highest number, then the highest id, the same one in every copy |
+| A week of history | the last version; of two that didn't see each other (two tabs, say), both, till one comes after them |
+| A browser's week of history | the last version, for a year after it came |
 | A thread that was ended | 14 days after the last word in it |
 | Any other thread | 60 days after the last word in it |
 | A thread in which the person said something they haven't ended or withdrawn (one that was to hold until a day, too) | for good |
 | A thread with a question nobody answered, or a rule the person hasn't kept or dropped | until that's done, then as above |
-| What the person wrote and no host has yet, older versions too | until a host has it |
+| What the person wrote and no host has yet, older versions too (of a bookmark or a week of history, only the last) | until a host has it |
 | What the person said of their browsers and hosts | for good |
 
 **The days are those a copy has lived with a record**, not dates. Each copy looks every six hours and as it starts, and counts the time since it last looked: at most a day, and never less than nothing. So a wrong clock makes nothing old, and a computer that was off for months is a day older. What others say of a record's age is only shown. A host keeps this count in `ages.json`, beside its records; if that can't be read, it counts from then on. A page keeps it with its records.

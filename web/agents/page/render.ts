@@ -18,7 +18,7 @@ import { fileOpened, hooks } from "./hooks";
 import { renderArtifacts } from "./pane";
 import { atEnd, keepPlace, letGo, watchSize } from "./read-place";
 import { answer } from "./send";
-import { agentName, current, isRunning, queues, session } from "./session";
+import { agentName, current, interrupt, isRunning, queues, session } from "./session";
 import { renderSidebar } from "./sidebar";
 import { mdWanted } from "./md-composer";
 import * as pictures from "./pictures";
@@ -93,22 +93,24 @@ if (typeof document !== "undefined") document.addEventListener("click", loadRemo
 /** The same for what's said in a chat: a link to a message is one the page goes to (message-links.ts). */
 export const chatMd = (src: string): string => md(src, { links: uiNext() });
 
-// (the next UI: a press on a line that opens (a tool's row, steps, a thinking block) holds its turn as it's drawn until
+// (the next UI: a press on a line that opens (a tool's row, steps, a thinking block), or on Stop within a turn, holds its turn as it's drawn until
 //  the release's click is done: drawn again on each piece of an answer, the line pressed would be gone by then, and
 //  nothing would open. As the chat list's rows, page/sidebar.ts)
 let pressedLine: Element | null = null, turnHeld = false;
 if (typeof window !== "undefined" && uiNext()) {
-  const press = (e: Event) => { pressedLine = e.target instanceof Element ? e.target.closest("#log summary") : null; };
+  const press = (e: Event) => { pressedLine = e.target instanceof Element ? e.target.closest("#log summary, #log [data-stop-turn]") : null; };
   const up = () => { const was = pressedLine; if (was) setTimeout(() => { if (pressedLine === was) pressedLine = null; if (turnHeld && !pressedLine) { turnHeld = false; renderThread(); } }, 0); };
   addEventListener("pointerdown", (e) => { if (e.button === 0) press(e); }, true);
   addEventListener("keydown", (e) => { if (e.key === " ") press(e); }, true);
   for (const t of ["pointerup", "pointercancel", "keyup"]) addEventListener(t, up, true);
   addEventListener("blur", up); // (the window's)
 }
-/** A turn's node in place of the one it was: the focus on a line that opens stays on it, or on the steps it's in now. */
+/** A turn's node in place of the one it was: the focus on a line that opens stays on it, or on the steps it's in now; on
+ *  Stop, on Stop. */
 function replaceTurn(was: HTMLElement, node: HTMLElement) {
-  const at = document.activeElement, k = at?.matches("summary") && was.contains(at) ? (at.parentElement as HTMLElement).dataset.k : undefined;
+  const at = document.activeElement, stop = !!at?.matches("[data-stop-turn]") && was.contains(at), k = at?.matches("summary") && was.contains(at) ? (at.parentElement as HTMLElement).dataset.k : undefined;
   was.replaceWith(node);
+  if (stop) node.querySelector<HTMLElement>("[data-stop-turn]")?.focus({ preventScroll: true });
   if (k === undefined || !uiNext()) return;
   const det = [...node.querySelectorAll<HTMLElement>("details[data-k]")].find((d) => d.dataset.k === k);
   (det?.parentElement?.closest("details:not([open])") ?? det)?.querySelector<HTMLElement>("summary")?.focus({ preventScroll: true });
@@ -426,7 +428,7 @@ function turnNode(thread: Thread, turn: Turn): HTMLElement {
     ...(hostAgents?.label(thread.id) ? { place: `on ${hostAgents.label(thread.id)!.host}` } : {}),
     ...(hostAgents ? { dontGoOn: (t: Turn) => hostAgents!.dontGoOn(thread.id, t) } : {}),
     ...(!turn.outcome && hostAgents?.lost(thread.id) ? { lost: hostAgents.lost(thread.id)! } : {}),
-    ...(uiNext() ? { next: true, retryable: (t: Turn) => retryableOf(thread, t), retry: (t: Turn, other: boolean) => void retryTurn(thread, t, other) } : {}),
+    ...(uiNext() ? { next: true, retryable: (t: Turn) => retryableOf(thread, t), retry: (t: Turn, other: boolean) => void retryTurn(thread, t, other), stop: (t: Turn) => (thread === current() && isRunning(thread) && !session.inOtherTab(thread, t) ? () => interrupt(thread) : null) } : {}),
     ...(hostAgents?.has(thread.id) && hooks.hostSignIn ? { signIn: (t: Turn) => hostAgents!.signIn(thread.id, t.error!.signIn!) } : {}),
   });
   // (a steer shown inside the turn keeps its own Copy, as it had as a message of its own)

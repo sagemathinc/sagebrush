@@ -4,6 +4,7 @@
 import type { Artifact, Thread, Turn, UserEntry } from "../../workspace/agent-chat/events";
 import type { HostRecord } from "../../workspace/hostlink/hosts";
 import type { SessionHost } from "../../workspace/agent-chat/session";
+import type { Wait } from "../activity/data";
 import type { Host } from "./pane";
 
 /** An item of a chat's ⋯ menu in the chat list, before Delete: shown where `shows` says (always without it). `host`: one
@@ -22,7 +23,8 @@ export type MayUseRow = { label: string; shows?: (chat: string) => boolean; on: 
  *  redrawn keeps it, moved where its tools go. */
 export type PageSlots = { headerTools: HTMLElement };
 
-export type HostButton = { label: string; run: (host: string) => void; waits?: (host: string) => number };
+/** (`more`: under its Details, not among its buttons) */
+export type HostButton = { label: string; more?: true; run: (host: string) => void; waits?: (host: string) => number };
 /** What such a button says. */
 export const saysWaits = (b: HostButton, host: string) => { const n = b.waits?.(host); return n ? `${b.label} ${n} ${n === 1 ? "waits" : "wait"} for you` : b.label; };
 export const hooks = {
@@ -54,6 +56,10 @@ export const hooks = {
   hostPanel: [] as HostButton[],
   /** Whenever the chat list may have changed (renderSidebar), before it's drawn. */
   sideRender: [] as (() => void)[],
+  /** What's to be said of a host's chat's wake-ups that haven't reached its agent (page/activity.ts); null: nothing. */
+  wakesWait: (() => null) as (chat: string) => Wait | null,
+  /** After what can start agents by itself, or what waits of it, changed. */
+  activity: [] as (() => void)[],
   /** "What it may use": its lines after the places, in this order ("Memory and board", say). */
   mayUse: [] as MayUseRow[],
   /** The ids of this browser's chats (page.ts). */
@@ -67,6 +73,9 @@ export const hooks = {
   /** Opens a terminal of a host's running the program's own sign-in for one of its sign-ins (host-accounts.ts), `done` once
    *  it ends; null where the page has no such terminal. */
   hostSignIn: null as ((host: HostRecord, which: { agent: "claude" | "codex"; id: string }, done: () => void) => void) | null,
+  /** A file dragged onto an agent (page/drop-file.ts): files are carried from now on (null: that drag is over), what
+   *  letting go does said beside the pointer, and the same without a drag, the agent picked from a list. */
+  fileDrag: null as { carry: (files: { place: string; path: string }[] | null) => void; says: (e: DragEvent, text: string) => void; choose: (file: { place: string; path: string }) => void } | null,
   /** The pane's hosts for kinds of artifact. */
   paneHosts: [] as PaneHost[],
   /** A notebook's cell started or stopped running, in the pane or behind it. */

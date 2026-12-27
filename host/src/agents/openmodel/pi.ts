@@ -16,9 +16,13 @@ import type { AssistantMessage, Model, ToolCall } from "@earendil-works/pi-ai";
 import { openAICompletionsApi } from "@earendil-works/pi-ai/api/openai-completions.lazy";
 import { CREDIT_LIMIT, errText, FREE_LIMITED, FREE_WAIT_MAX, MAX_RETRIES, NO_CREDITS, NO_PROVIDER, OPENROUTER, providerFailure, providerOf, retryMs, WordsError, type Privacy } from "./words.ts";
 import { chargedOf } from "../../../../web/workspace/agent-chat/prices.ts";
+import { CIRCLE_STOP, circling, EMPTY_NUDGE, LAST_REPLY, senderOf, STEER_PREFIX, TEXT_CALL_NUDGE, TOO_LONG } from "../../../../web/workspace/agent-chat/long-turn.ts";
+export { EMPTY_NUDGE, keptOf, LAST_REPLY, STEER_PREFIX, STEPS_CUT, TEXT_CALL_NUDGE, trimSession } from "../../../../web/workspace/agent-chat/long-turn.ts";
 
 /** A tool as the model is told it (its arguments as JSON Schema properties). */
-export type ToolSpec = { name: string; args: Record<string, unknown>; required: string[]; doc: string };
+export type ToolSpec = { name: string; args: Record<string, unknown>; required: string[]; doc: string;
+  /** a call with other arguments than these comes to the tool too, which says what is wrong with it (else Pi refuses it) */
+  loose?: boolean };
 export type ToolOut = { text: string; isError?: boolean; /** why it ended, for its row, when its output doesn't begin with that */ why?: string };
 export type Tools = { call(name: string, args: Record<string, unknown>, signal: AbortSignal): Promise<ToolOut> };
 /** One step of a run: a model turn's tool call (or its answer, tool "final"), and what it gave. */
@@ -38,13 +42,6 @@ export const WEB_TURN_MAX = 5;
 export const RETRY_AFTER_MAX = 30_000;
 /** How many identical calls in a row end a run (no person is asked on a host: the run ends, saying why). */
 export const REPEAT_STOP = 5;
-/** …and how many times over two, three or four calls, each with the same result every time: a model going in circles. (More
- *  of them than of one call: it may be waiting for something.) */
-export const CIRCLE_STOP = 10;
-/** How much of a run's transcript a request has at most, in characters of JSON (some 70,000 tokens), and what it's cut to
- *  then: well under it, so what's sent stays the same for many steps (a provider charges less for what it has just read).
- *  A model with less room says so: these are halved, and it's asked again. */
-export const SENT_MAX = 240_000;
 /** A free model's rate limit: at most this many waits, each at least FREE_MIN_WAIT (a test's shorter one: retryMs). */
 export const FREE_TRIES = 8;
 const FREE_MIN_WAIT = () => Math.min(1000, retryMs());
@@ -190,19 +187,11 @@ export function piOpenAI(o: { base: string; key: () => string; model: string; na
   return spec;
 }
 
-const paramsOf = (t: ToolSpec) => ({ type: "object", properties: t.args, required: t.required, additionalProperties: false });
+const paramsOf = (t: ToolSpec) => ({ type: "object", properties: t.args, required: t.required, additionalProperties: t.loose === true });
 const textOf = (m: AssistantMessage) => m.content.filter((c): c is { type: "text"; text: string } => c.type === "text").map((c) => c.text).join("").trim();
 /** what a tool result gives the model at most (tools.ts keeps its outputs under it, their notes included) */
 const RESULT_MAX = 10_000;
 const clip = (s: string) => (s.length > RESULT_MAX ? s.slice(0, RESULT_MAX) + `\n[... cut: ${s.length - RESULT_MAX} more characters]` : s);
-export const EMPTY_NUDGE = "Your last reply was empty. Reply to the person now: call a tool if you still need one, or give your answer.";
-export const TEXT_CALL_NUDGE = "Your last reply was a tool call written as text, not a call: it has been run for you. Now reply to the person in plain words (or call a tool the proper way).";
-export const LAST_REPLY = "You have one reply left: give your final answer now.";
-export const STEER_PREFIX = "The person adds, while you work: ";
-/** What stands in a transcript for steps cut away. */
-export const STEPS_CUT = "[Earlier steps of this work were left out here, to make room. What they changed is as they left it.]";
-const TOO_LONG = /context (?:length|window|size)|maximum context|too many (?:input )?tokens|prompt is too long|exceeds? the (?:model's )?(?:maximum|context)/i;
-
 /** A reply whose whole text is a tool call written as JSON, in one of the explicit forms models use for it: gpt-oss's
  *  {"turn_meta": {...}}, or {"name"|"tool": "write", "arguments"|"args": {...} or its JSON text}. Its tool must be one
  *  of `tools` (name -> its argument names), and every argument one of that tool's: an ordinary JSON answer (say
@@ -265,26 +254,9 @@ export async function runAgentPi(spec: PiSpec, tools: Tools, prompt: string, o: 
   const byId = new Map<string, Step>();
   const failing = new Map<string, number>();
   let stuck: string | null = null, lastKey = "", streak = 0;
-  // (the last calls, each with its result: the same few, over and over, get it nowhere)
-  const lately: string[] = [];
-  const circles = (k: string, r: string) => {
-    lately.push(`${k}\n${r}`); if (lately.length > 4 * CIRCLE_STOP) lately.shift();
-    for (let p = 2; p <= 4; p++) { const l = lately.slice(-p * CIRCLE_STOP); if (l.length === p * CIRCLE_STOP && l.every((x, i) => x === l[i % p])) return p; }
-    return 0;
-  };
-  // (what a request is given of the transcript: all of it, or once that's too long what was asked and the latest steps, the
-  //  same until it's too long again)
-  let most = SENT_MAX, head: { was: number; put: AgentMessage[] } | null = null;
-  const sentOf = (all: AgentMessage[]) => {
-    const now = head ? [...head.put, ...all.slice(head.was)] : all;
-    if (JSON.stringify(now).length <= most) return now;
-    const sys = now.filter((m) => (m as { role?: string }).role === "system"), kept = trimSession(now.filter((m) => (m as { role?: string }).role !== "system"), most / 2);
-    // (one message alone is longer than that: it's sent, and the provider says)
-    if (!kept.length) return now;
-    head = { was: all.length, put: [...sys, ...kept] };
-    return head.put;
-  };
-  const round = (k: string, r: string) => { const p = circles(k, r); if (p && !stuck) stuck = `the same ${p} calls ${CIRCLE_STOP} times over, with the same results`; };
+  // (the same few calls over and over, with the same results, get it nowhere)
+  const rounds = circling(), sent = senderOf();
+  const round = (k: string, r: string) => { const p = rounds.add(k, r); if (p && !stuck) stuck = `the same ${p} calls ${CIRCLE_STOP} times over, with the same results`; };
   const callKey = (tool: string, args: unknown) => { try { return tool + " " + JSON.stringify(args ?? {}).replace(/\s+/g, " "); } catch { return tool; } };
   const agentTools: AgentTool<any>[] = o.specs.map((t) => ({
     name: t.name, label: t.name, description: t.doc, parameters: paramsOf(t), executionMode: "sequential",
@@ -307,7 +279,7 @@ export async function runAgentPi(spec: PiSpec, tools: Tools, prompt: string, o: 
     initialState: { systemPrompt: o.system, model: spec.model, thinkingLevel: "off", tools: agentTools, messages: (o.session ?? []).filter((m) => (m as { role?: string }).role !== "system") },
     streamFn: spec.stream({ maxTokens: o.maxTokens, temperature: o.temperature }),
     toolExecution: "sequential",
-    transformContext: async (all) => sentOf(all),
+    transformContext: async (all) => sent.of(all),
     // (every queued message goes in at the next model turn: one at a time would leave a person's steer behind a nudge,
     //  and lose it when the run ends at the step cap)
     steeringMode: "all",
@@ -403,8 +375,7 @@ export async function runAgentPi(spec: PiSpec, tools: Tools, prompt: string, o: 
   try {
     await agent.prompt(prompt);
     // (longer than the model takes: less of it, and on from where it was)
-    while ((stop as RunStop) === "error" && TOO_LONG.test(errors.at(-1) ?? "") && most > SENT_MAX / 16 && !o.signal.aborted) {
-      most = Math.min(most, JSON.stringify(sentOf(agent.state.messages)).length) / 2; head = null;
+    while ((stop as RunStop) === "error" && TOO_LONG.test(errors.at(-1) ?? "") && !o.signal.aborted && sent.less(agent.state.messages)) {
       const all = agent.state.messages; let n = all.length; while (n && (all[n - 1] as { role?: string }).role === "assistant") n--;
       agent.state.messages = all.slice(0, n);
       errors.pop(); stop = "cap";
@@ -416,41 +387,4 @@ export async function runAgentPi(spec: PiSpec, tools: Tools, prompt: string, o: 
   else if (stuck && stop !== "final") { stop = "stuck"; errors.push(`stopped: ${stuck}`); }
   if (stop === "cap") errors.push(answer === null && calls < cap ? "ended without an answer" : `no final answer in ${o.maxSteps} steps`);
   return { answer, stop, steps, turns: calls, tokensIn, tokensOut, cost, errors, ...(truncated ? { truncated: true } : {}), session: agent.state.messages.filter((m) => (m as { role?: string }).role !== "system") };
-}
-
-// (a person's message: Pi keeps it as text, or as parts)
-const saidIn = (c: unknown) => (typeof c === "string" ? c : Array.isArray(c) ? c.map((p: any) => (p?.type === "text" ? String(p.text ?? "") : "")).join("") : null);
-/** What of a run's transcript the next turn has: all of it, as long as a request may have it; else as much as one is cut to,
- *  the model being told what was left out. */
-export const keptOf = (all: AgentMessage[]): AgentMessage[] => (JSON.stringify(all).length <= SENT_MAX ? all : trimSession(all, SENT_MAX / 2));
-/** A turn of many steps, too long by itself: what was asked, and its latest steps. The results of its older calls are cut
- *  short first, then its first steps go, each call with its result. None: not even its last step fits. */
-function latestSteps(s: AgentMessage[], chars: number): AgentMessage[] {
-  const l = [...s], size = (m: unknown) => JSON.stringify(m).length + 1;
-  let n = JSON.stringify(l).length, at = 1;
-  for (let i = 0; i < l.length && n > chars; i++) {
-    const m = l[i] as any;
-    if (m?.role !== "toolResult" || !Array.isArray(m.content)) continue;
-    const cut = { ...m, content: m.content.map((p: any) => (p?.type === "text" && String(p.text ?? "").length > 300 ? { ...p, text: String(p.text).slice(0, 300) + " [… cut here, to make room]" } : p)) };
-    n -= size(m) - size(cut); l[i] = cut;
-  }
-  if (n > chars) n += STEPS_CUT.length + 60;
-  // (what the person added on the way is kept: it holds for the steps after it)
-  const added: AgentMessage[] = [];
-  while (at < l.length && (n > chars || (at > 1 && (l[at] as { role?: string }).role !== "assistant"))) { const m = l[at++] as any; if (m?.role === "user" && saidIn(m.content)?.startsWith(STEER_PREFIX)) added.push(m); else n -= size(m); }
-  return at === 1 ? l : at < l.length ? [l[0], ...added, { role: "user", content: STEPS_CUT, timestamp: 0 }, ...l.slice(at)] : [];
-}
-/** A conversation's Pi transcript, kept with it: at most `chars` characters of JSON, whole exchanges dropped from the
- *  start (an exchange: from a person's message to the next one), so a tool call never loses its result; of one too long by
- *  itself, its latest steps. */
-export function trimSession(s: AgentMessage[], chars = 60_000): AgentMessage[] {
-  let out = s;
-  const nudge = (t: string) => t.startsWith(STEER_PREFIX) || t === EMPTY_NUDGE || t.startsWith(TEXT_CALL_NUDGE) || t === LAST_REPLY || t === STEPS_CUT;
-  const person = (m: AgentMessage) => { if ((m as { role?: string }).role !== "user") return false; const t = saidIn((m as { content?: unknown }).content); return t !== null && !nudge(t); };
-  while (JSON.stringify(out).length > chars) {
-    const next = out.findIndex((m, i) => i > 0 && person(m));
-    if (next > 0) { out = out.slice(next); continue; }
-    return latestSteps(out, chars);
-  }
-  return out;
 }

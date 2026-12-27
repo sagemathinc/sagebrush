@@ -164,6 +164,7 @@ ok(H.accounts.signIn("claude", "m-ller-lab-work") === null, "…and nobody can s
 rmSync(join(home, "hold-logout"));
 r = await removing;
 ok(r.result?.removed === true && !existsSync(d1) && !file().some((a) => a.id === "m-ller-lab-work"), "removed: signed out, off the list, its folder deleted", r);
+ok((await call("accounts.who", { identity: snapshot.identity })).result?.who === "person@example.com, max", "…its name still known, as the computer's own sign-in had turns under the same one");
 ok(JSON.stringify((await listed("claude")).accounts.map((a) => a.id)) === '["default"]' && existsSync(join(defaults, "claude", "secret")), "the computer's own sign-in is as it was");
 await call("accounts.add", { agent: "codex", name: "twice" });
 const both = await chosen("codex", "twice"), twice = await Promise.all([1, 2].map(() => call("accounts.remove", both)));
@@ -207,6 +208,15 @@ ok(r.error?.code === ERR.NOT_ALLOWED, "one that isn't there: said", r);
   const why = async (id) => { try { await A.remove("claude", id); return "removed"; } catch (e) { return e.message; } };
   for (const id of ["hand", "odd", "deep", "up"]) ok(/wasn't added here/.test(await why(id)), `a folder the host didn't make (${id}): can't be removed`);
   ok(await why("link") === "removed" && existsSync(join(mine, "thesis.txt")) && lstatSync(named).isSymbolicLink(), "a link in its place: off the list, what it leads to untouched");
+  // (the names kept for past turns: with a sign-in go those only it had, not another's, nor one kept before it was written whose it was)
+  const [a, b, c, d0] = ["a", "b", "c", "d"].map((x) => x.repeat(32)), kept = () => readState(join(d, "accounts.json"), ACCOUNTS);
+  writeState(join(d, "accounts.json"), ACCOUNTS, { accounts: [{ id: "default", agent: "claude" }, { id: "gone", agent: "claude", configDir: join(root, `claude-${"e".repeat(16)}`) }],
+    identities: { [a]: "one@example.com", [b]: "both@example.com", [c]: "own@example.com", [d0]: "old@example.com" }, signIns: { [a]: ["claude/gone"], [b]: ["claude/gone", "claude/default"], [c]: ["claude/default"] } });
+  const N = accountChoice(d, () => {}, { programs: H.programs });
+  ok(N.who(a) === "one@example.com", "(a name kept for a past turn is there while its sign-in is)");
+  await N.remove("claude", "gone");
+  ok(N.who(a) === undefined && !/one@/.test(readFileSync(join(d, "accounts.json"), "utf8")), "a sign-in removed: the name only it had is forgotten, in the file too", kept());
+  ok([b, c, d0].every((x) => N.who(x)) && JSON.stringify(kept().signIns) === JSON.stringify({ [b]: ["claude/default"], [c]: ["claude/default"] }), "…and no other's", kept());
   // (the same name's form isn't enough: a folder of that form someone made by hand, with their notes in it)
   const d3 = join(home, "fs3"), theirs = join(d3, "accounts", `claude-${"c".repeat(16)}`), linked = join(home, "linked"); mkdirSync(theirs, { recursive: true }); mkdirSync(linked);
   writeFileSync(join(theirs, "notes.txt"), "x"); signInAt(linked); symlinkSync(linked, join(d3, "accounts", `claude-${"d".repeat(16)}`));

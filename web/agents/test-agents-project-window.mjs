@@ -3,7 +3,7 @@
 // it, on which computer, and how each is, drawn in place as that changes; what it gives them and what it doesn't; its notes
 // in Memory. The fold is the arrow's alone.
 //   SAGEBRUSH_AGENTS=1 bun web/build.ts && CHROME=google-chrome bun web/agents/test-agents-project-window.mjs
-import { rig, until } from "./projects-kit.mjs";
+import { rig, sleep, until } from "./projects-kit.mjs";
 
 await rig("agents-project-window", async (K) => {
   const { ok, P, H1, H2, seen } = K;
@@ -14,20 +14,45 @@ await rig("agents-project-window", async (K) => {
   await K.has("Sagebrush", ["Relay tests", "Upgrade the kernels"]);
   const D = `document.querySelector("dialog.project-page[open]")`, shut = () => seen(`!${D}`), name = (id) => P.ev(`(document.querySelector('${K.sec(id)} .thost-name').click(), true)`);
   /** each agent's line, as it's read out */
-  const ROWS = `[...document.querySelectorAll("dialog.project-page[open] .pp-row")].map((b) => b.textContent.replace(/ last active .*/, " last active …"))`, rows = () => P.ev(ROWS), are = (want, ms) => seen(`JSON.stringify([...${ROWS}].sort()) === ${JSON.stringify(JSON.stringify([...want].sort()))}`, ms);
+  const ROWS = `[...document.querySelectorAll("dialog.project-page[open] .pp-row")].map((b) => [...b.children].slice(0,4).map(e => e.textContent).join("").replace(/ idle since .*/, " idle since …").replace(/ last active .*/, " last active …"))`, rows = () => P.ev(ROWS), are = (want, ms) => seen(`JSON.stringify([...${ROWS}].sort()) === ${JSON.stringify(JSON.stringify([...want].sort()))}`, ms);
 
   await name(S);
   ok(await seen(`${D}?.querySelector("h3").textContent === "Sagebrush"`) && await K.has("Sagebrush", ["Relay tests", "Upgrade the kernels"]), "PW-open: a project's name opens its window; its chats stay as they are in the list");
-  ok(await are(["Relay tests @relay-tests on lite idle, last active …", "Upgrade the kernels no name yet on big-server idle, last active …"]), "PW-who: its agents: what others call each, its computer, how it is", await rows());
+  ok(await are(["Relay tests @relay-tests on lite idle since …", "Upgrade the kernels no name yet on big-server idle since …"]), "PW-who: its agents: what others call each, its computer, how it is", await rows());
   ok(await P.ev(`(() => { const t = ${D}.innerText; return /can write to each other, also from one computer to another when the two work together/.test(t) && /as its word, never as yours/.test(t) && /on the computer they were written on\\. They aren't copied to the others/.test(t) && /no files, terminals or commands of one computer to agents on another/.test(t); })()`), "PW-says: what it gives them, and what it doesn't", await P.ev(`${D}.innerText`));
   await K.shot("a14-window");
   // (one comes in from elsewhere, one is renamed: in place)
   await P.ev(`(window.__row = ${D}.querySelector(".pp-row"), true)`);
   H1.messages.setAgent(loose, { handle: "tries", tags: [S] }); H1.chats.set(relay, { title: "Relay suites" });
-  ok(await are(["Relay suites @relay-tests on lite idle, last active …", "Try something @tries on lite idle, last active …", "Upgrade the kernels no name yet on big-server idle, last active …"]) && await P.ev(`window.__row.isConnected`), "PW-now: it changes while it's open, each line in its place", await rows());
+  ok(await are(["Relay suites @relay-tests on lite idle since …", "Try something @tries on lite idle since …", "Upgrade the kernels no name yet on big-server idle since …"]) && await P.ev(`window.__row.isConnected`), "PW-now: it changes while it's open, each line in its place", await rows());
   await P.ev(`(${D}.querySelector(".hp-details").open = true, true)`);
   ok(await seen(`/lite and big-server don't work together now|big-server and lite don't work together now/.test(${D}.innerText)`), "PW-apart: Details: which of its computers don't work together", await P.ev(`${D}.querySelector(".hp-details").innerText`));
   await K.shot("a14-details");
+
+  // Keep the same row under the pointer, even while its turn starts and finishes.
+  const one = (id) => `${D}.querySelector('.pp-row[data-agent="${id}"]')`, text = (id) => `${one(id)}.textContent`;
+  await P.ev(`(${D}.querySelector(".hp-details").open = false, true)`);
+  const pos = await P.ev(`${one(relay)}.getBoundingClientRect().top`);
+  H1.chats.send(relay, { id: "check", text: "slow Check the relay\nSecond line" });
+  ok(await seen(`/running since/.test(${text(relay)})`, 3000), "PW-run: when this turn started", await rows());
+  ok(await seen(`/idle since/.test(${text(relay)}) && /stub reply to:/.test(${text(relay)}) && !/Second line/.test(${text(relay)})`, 3000), "PW-idle: time and just the first line of the reply", await rows());
+  ok(await P.ev(`${one(relay)}.getBoundingClientRect().top === ${pos} && window.__row.isConnected`), "PW-still: the agent stays put");
+  ok(await seen(`/messages/.test(${text(relay)}) && /nothing wakes it: write to it/.test(${text(up)})`, 500), "PW-wakes: a named peer and an agent with no wake source", await rows());
+  const alarm = H2.watches.add(up, { kind: "time", in_minutes: 60, note: "Later" });
+  ok(await seen(`/reminder/.test(${text(up)})`, 1800), "PW-reminder: an armed reminder appears while open", await rows());
+  H2.watches.cancel(null, alarm.watch.id);
+  ok(await seen(`/nothing wakes it/.test(${text(up)})`, 1800), "PW-cancel: removing the last wake changes the line");
+  H1.chats.ask(loose, [{ text: "Which tests should I run?" }]);
+  H2.chats.send(up, { id: "build", text: "slower Rebuild" });
+  ok(await seen(`/waiting for you/.test(${text(loose)}) && /Which tests/.test(${text(loose)}) && /running since/.test(${text(up)})`, 1700), "PW-ask: what needs an answer", await rows());
+  ok(await P.ev(`["${up}", "${relay}", "${loose}"].every(id => {
+    const row = ${D}.querySelector('[data-agent="' + id + '"]'), tip = document.querySelector('#threads .thread[data-thread="' + id + '"]').title;
+    return !!row.title && tip.endsWith(row.title);
+  })`), "PW-tip: running, idle and waiting rows have the same words in the left panel");
+  await K.dark(false); await K.shot("project-light"); await K.dark(true); await K.shot("project-dark"); await K.dark(false);
+  await P.ev(`(${one(loose)}.click(), true)`);
+  ok(await seen(`document.querySelector('#ask-drawer:not([hidden]) .ask-q')?.textContent.includes("Which tests")`, 2500), "PW-answer: press to go to the question");
+  await name(S); await P.until(`!!${D}`);
 
   // ---- to its notes, and a new chat
   await P.ev(`(async () => { ${D}.close(); return true; })()`);
@@ -46,6 +71,56 @@ await rig("agents-project-window", async (K) => {
   await P.ev(`(${D}.querySelector('[aria-label="Close"]').click(), true)`); await shut();
   await K.press(`${K.sec(S)} .tcaret`);
   ok(await K.has("Sagebrush", []) && !(await P.ev(`!!${D}`)), "PW-fold: the arrow folds it, and opens nothing");
+
+  // ---- the list's columns: each chat's place ends where the others' do, whether its agent works, waits, is pinned or has a
+  // long name, in a wide panel and a narrow one, with the page larger and smaller; and so do the headings' counts
+  await K.press(`${K.sec(S)} .tcaret`);
+  const alone = K.chat(H1, "In no project"), idle = K.chat(H2, "Notes");
+  H2.messages.setAgent(idle, { tags: [S] });
+  H1.chats.set(relay, { title: "Relay suites with a name longer than the panel is wide" });
+  H2.chats.send(up, { id: "goes-on", text: "cutoff" });
+  await seen(`!!document.querySelector('${K.row(up)} .dot') && !!document.querySelector('${K.row(idle)} .tplace') && !!document.querySelector('${K.row(alone)}') && /longer/.test(document.querySelector('${K.row(relay)}').textContent)`, 15_000);
+  await K.press(`.trow:has([data-thread="${idle}"]) .thread-more`); await K.item("Pin");
+  await seen(`!!document.querySelector('.trow:has([data-thread="${idle}"]) .tpin')`);
+  const COLUMNS = `(() => { const box = (e) => e.getBoundingClientRect(), rows = [...document.querySelectorAll("#threads .trow")].filter((r) => r.querySelector(".tplace"));
+    return { ends: rows.map((r) => box(r.querySelector(".tplace")).right), dots: [...document.querySelectorAll("#threads .trow .dot")].map((d) => box(d).left - box(d.closest(".thread").querySelector(".tplace")).right), names: rows.map((r) => box(r.querySelector(".tname")).width), places: rows.map((r) => box(r.querySelector(".tplace")).width / box(r.querySelector(".thread")).width),
+      over: rows.map((r) => box(r.querySelector(".tplace")).left - box(r.querySelector(".tname")).right), more: [...document.querySelectorAll("#threads .trow > .thread-more")].map((b) => box(b).right), wide: document.querySelector("#threads").scrollWidth <= document.querySelector("#threads").clientWidth }; })()`;
+  const same = (l) => l.length > 1 && Math.max(...l) - Math.min(...l) < 0.6, seenAt = {}, side = (px) => P.ev(`(document.querySelector("nav.side").style.width = "${px || ""}" , true)`);
+  for (const [zoom, panel] of [[1, ""], [1, "200px"], [1, "420px"], [0.8, ""], [1.25, ""], [1.5, ""]]) {
+    await P.send("Emulation.setDeviceMetricsOverride", { width: Math.round(1400 / zoom), height: Math.round(900 / zoom), deviceScaleFactor: zoom, mobile: false }); await side(panel); await sleep(120);
+    const c = await P.ev(COLUMNS);
+    seenAt[`${zoom * 100}% ${panel}`] = { ...c, ok: c.ends.length === 4 && same(c.ends) && same(c.more) && c.dots.length >= 1 && c.dots.every((d) => d > 2 && d < 12) && c.names.every((n) => n > 24) && c.places.every((x) => x < 0.5) && c.over.every((x) => x >= 0) && c.wide };
+  }
+  ok(Object.values(seenAt).every((x) => x.ok), "PW-columns: the computers' names end in one column, with the dot or without, pinned or not, beside a long name, in a narrow panel and at 80 to 150 %", Object.fromEntries(Object.entries(seenAt).filter(([, x]) => !x.ok)));
+  await P.send("Emulation.setDeviceMetricsOverride", { width: 1400, height: 900, deviceScaleFactor: 2, mobile: false }); await side("");
+  for (const [d, how] of [[false, "light"], [true, "dark"]]) { await K.dark(d); await K.shot(`columns-${how}`); await side("200px"); await K.shot(`columns-narrow-${how}`); await side(""); }
+  await K.dark(false);
+  for (const k of [S, `host:${K.idOf(H1)}`]) await K.press(`${K.sec(k)} .tcaret`);
+  await seen(`document.querySelectorAll("#threads .tcount").length === 2`);
+  const counts = await P.ev(`[...document.querySelectorAll("#threads .tcount")].map((e) => e.getBoundingClientRect().right)`);
+  ok(same(counts), "PW-counts: how many chats a closed project has, and a closed computer: under one another", counts);
+  await K.shot("columns-counts");
+  for (const k of [S, `host:${K.idOf(H1)}`]) await K.press(`${K.sec(k)} .tcaret`);
+  await K.size(1400, 900); await P.ev(`(document.querySelector("nav.side").removeAttribute("style"), true)`);
+
+  // ---- a wake-up that comes as an agent works waits for its turn's end: said so on its line, as an ordinary thing; what
+  // does hold one is said as that, in the left list's words too
+  await name(S); await are(["x"], 300);
+  H1.chats.send(relay, { id: "count", text: "slower Count" });
+  await seen(`/running since/.test(${text(relay)})`, 3000);
+  H1.watches.add(relay, { kind: "time", in_minutes: 0, note: "Look" }); H1.watches.tick();
+  const lineOf = () => P.ev(`(() => { const e = ${one(relay)}.querySelector(".pp-line"), row = document.querySelector('#threads .thread[data-thread="${relay}"]'); row.onfocus(); return { words: e.textContent.trim(), holds: e.classList.contains("holds"), plain: getComputedStyle(e).color === getComputedStyle(${one(relay)}.querySelector(".pp-wake")).color, tip: row.title.split("\\n").includes(e.textContent.trim()) }; })()`);
+  await seen(`/update came/.test(${text(relay)})`, 3000);
+  const calm = await lineOf();
+  ok(calm.words === "1 update came. relay-tests sees it when this turn ends." && !calm.holds && calm.plain && calm.tip, "PW-wait: what comes during a turn waits for its end: said calmly", calm);
+  await K.shot("wait-light"); await K.dark(true); await K.shot("wait-dark"); await K.dark(false);
+  H1.watches.setPaused(true); await seen(`/are paused/.test(${text(relay)})`, 3000);
+  const held = await lineOf();
+  ok(held.words === "Wake-ups are paused on lite. 1 update waits until you resume." && held.holds && !held.plain && held.tip, "PW-held: paused by the person: said as what holds it", held);
+  await K.shot("held-light"); await K.dark(true); await K.shot("held-dark"); await K.dark(false);
+  H1.watches.setPaused(false);
+  await until(() => !H1.watches.held().length && !H1.chats.isRunning(relay), 15_000);
+  await P.ev(`(${D}.close(), true)`);
 
   // ---- an agent's line is the way to its chat; one that isn't connected says so
   await name(S); await are(["x"], 300);

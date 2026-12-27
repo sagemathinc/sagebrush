@@ -73,9 +73,9 @@ function failure(r: Reply): HostFileError {
   if (r.timeout) return new HostFileError("the host didn't answer in time", "offline");
   return new HostFileError("no answer from the host", "offline");
 }
-const b64 = (b: Uint8Array) => { let s = ""; for (let i = 0; i < b.length; i += 0x8000) s += String.fromCharCode(...b.subarray(i, i + 0x8000)); return btoa(s); };
+export const b64 = (b: Uint8Array) => { let s = ""; for (let i = 0; i < b.length; i += 0x8000) s += String.fromCharCode(...b.subarray(i, i + 0x8000)); return btoa(s); };
 const sizeText = (n: number) => (n < 2 ** 30 ? `${Math.round(n / 2 ** 20)} MB` : `${(n / 2 ** 30).toFixed(1)} GB`);
-const unb64 = (s: string) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
+export const unb64 = (s: string) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
 /** A location path as given ("/a/b", a trailing "/" taken off), or null if it isn't one ("..", ".", empty segments). */
 const pathOf = (p: string): string | null => {
   if (typeof p !== "string" || !p.startsWith("/")) return null;
@@ -98,7 +98,8 @@ export type HostLocationOptions = {
 };
 
 export function hostLocation(conn: HostConn, o: HostLocationOptions): FileLocation & { readonly place: { name: string }; close(): void } {
-  let home: string | null = null;
+  // (`told`: as last said, kept while the host is away)
+  let home: string | null = null, told: readonly string[] = [];
   const listeners = new Set<() => void>();
   const tell = () => { for (const f of [...listeners]) { try { f(); } catch {} } };
   // (the folders listed, the last one last; those of open files, with who follows them; and those watched on this
@@ -169,11 +170,14 @@ export function hostLocation(conn: HostConn, o: HostLocationOptions): FileLocati
     if (r.result === undefined) throw failure(r);
     return r.result as T;
   }
+  const clean = (h: string) => h.replace(/\/+$/, "") || "/";
   async function top(): Promise<string> {
     if (home !== null && conn.online()) return home;
-    const h = await call<{ home: string }>("fs.home", {});
+    const h = await call<{ home: string; real?: string }>("fs.home", {});
     if (typeof h?.home !== "string" || !h.home.startsWith("/")) throw new HostFileError("the host didn't say where its home folder is");
-    home = h.home.replace(/\/+$/, "") || "/";
+    home = clean(h.home);
+    // (`real`: where a home folder that is a link leads, by which an agent there may write its files' paths)
+    told = [...new Set([home, ...(typeof h.real === "string" && h.real.startsWith("/") ? [clean(h.real)] : [])])];
     return home;
   }
   const abs = async (given: string) => {
@@ -342,11 +346,18 @@ export function hostLocation(conn: HostConn, o: HostLocationOptions): FileLocati
     throw new HostFileError(`${p} kept changing while it was read`, "conflict");
   }
 
+  /** (the host away since this page was opened: as its saved copy has it) */
+  const homesNow = () => { const c = told.length ? null : o.copy?.home(); return c ? [clean(c)] : told; };
   return {
     id: `machine:${o.id}`,
     label: o.label,
     kind: "machine",
     place: { name: o.place },
+    homes: homesNow,
+    async homesSoon() {
+      if (!homesNow().length) try { await (conn.online() ? top() : copyNow()); } catch {}
+      return homesNow();
+    },
     caps: { restore: true },
     trashDir: HOST_TRASH_DIR,
     // ("trash:/<id>/where/it/was")

@@ -7,6 +7,7 @@ import { langOf } from "../../code/langs";
 import { modeKey, modeOf, rememberMode, type DocMode } from "../../doc-mode";
 import type { Artifact, Thread } from "../../workspace/agent-chat/events";
 import { guardGestures, type Guard } from "../notebook-artifact";
+import { lineView } from "./to-line";
 import { toast, toastKept } from "./dom";
 import { md, typeset } from "./render";
 import { picturesOf } from "./pictures";
@@ -31,7 +32,6 @@ import { createFiles, type Files, type PlaceIO, type TreeAddr, type TreePlace } 
 import { placeIOOf } from "../../workspace/place-io";
 import { copyPath } from "../../workspace/copy-name";
 import { lf, withEnds } from "../../workspace/line-ends";
-import { sha256Hex } from "../../workspace/sha256-hex";
 import { locations, onLocations, registerLocation, type FileLocation, type LocationEntry } from "../../workspace/locations";
 import { CLOUD_PLACE } from "../../workspace/address";
 import { browserLocation } from "../../workspace/location-browser";
@@ -42,10 +42,12 @@ import { bySideOrder, moveSection, onSideOrder } from "./side-order";
 import { openMyFiles } from "./my-files-window";
 import { openGallery } from "../../examples/open";
 import { spaceOffered } from "../../workspace/space-gate";
-import { mergeText, resolveText } from "../../workspace/review/merge3";
+import { joinTexts } from "../../workspace/merge-both";
 import { headOf, placesIn, tailOf } from "../../workspace/text-place";
 import { uiNext } from "./ui-flag";
 import { deletedFiles, earlierVersions, myFiles, myFilesKeys, myFilesView, onMyFiles } from "./my-files";
+import { versionsAlong, versionsMoved } from "./versions";
+import { everywhereOn } from "../../workspace/tt-on";
 import { sizeWords } from "../../workspace/size-words";
 import { texOpeningOver } from "./place-board";
 
@@ -62,7 +64,7 @@ export const LATEX_URL = new URL("../sagebrush-latex.js", import.meta.url).href;
 // appears once the file and its revision are read, so no write goes without a base and no late read replaces an
 // edit; writes are tracked, so flush waits for them. A change made elsewhere meanwhile (another tab, another of the
 // person's browsers, an agent) is put together with what was typed here, by lines, and the typing goes on; the same
-// lines changed on both sides, the text here is a copy beside the file from then on, and what is typed goes there. (The
+// lines changed on both sides, or lines next to each other (merge-lines.ts), the text here is a copy beside the file from then on, and what is typed goes there. (The
 // classic page: after a conflict nothing more is written, and the text stays here.) dispose saves the editor's latest text (the LaTeX editor's own debounce included), then destroys it.
 /** A text file's copy beside it, never over another: "name (copy).ext", "name (copy 2).ext", ... */
 async function keepFileCopy(path: string, text: string, signal?: AbortSignal): Promise<string> {
@@ -97,7 +99,6 @@ export function mountFile(a: Artifact, box: HTMLElement, saved: HTMLElement): Fi
   let inflight: Promise<void> = Promise.resolve();
   let writes = 0; // (those not ended yet: until then, what the file has isn't known)
   let stopped = false; // (a conflict or refusal: nothing more is written from here)
-  const opened = Date.now();
   let since = 0; // (when what isn't written yet was first typed)
   let latest: () => string = () => text; // (the editor's current text, its unsent edits included)
   // (an editor may give the file's text in a form of its own: without its last line end or first blank lines, with \n for
@@ -126,15 +127,11 @@ export function mountFile(a: Artifact, box: HTMLElement, saved: HTMLElement): Fi
   const together = async (raw: string, now: string) => {
     const name = path.split("/").pop();
     let base = savedText!;
-    // (this file under another name: moved by the person, or by the sync, which keeps both of two versions of it)
-    const all = fid === undefined ? [] : (await workspace!.list("/", { recursive: true })).filter((e) => e.kind === "file" && !e.trashed);
-    let own = fid === undefined ? at : all.find((e) => e.fid === fid)?.path;
-    why = `${name} was deleted or replaced elsewhere`;
-    // (moved in another of the person's browsers: gone here, and the same text came under another name since it was opened)
-    if (!own) {
-      const sha = await sha256Hex(new TextEncoder().encode(base)), came = all.filter((e) => e.sha256 === sha && e.created >= opened);
-      if (came.length === 1) { own = came[0].path; fid = came[0].fid; rev = came[0].rev ?? 0; }
-    }
+    // (this file under another name: moved by the person, or by the sync, which keeps both of two versions of it: its
+    //  identity says so. Moved in another of the person's browsers, it is gone here, and nothing tells the one that came
+    //  from any other with the same text: what was typed is kept beside where it was)
+    const own = fid === undefined ? at : (await workspace!.list("/", { recursive: true })).find((e) => e.kind === "file" && !e.trashed && e.fid === fid)?.path;
+    why = `${name} was deleted, moved or replaced elsewhere`;
     if (own && own !== at) {
       why = (await workspace!.stat(path)) ? `${name} was changed elsewhere too` : `${name} was moved`;
       at = own;
@@ -145,9 +142,8 @@ export function mountFile(a: Artifact, box: HTMLElement, saved: HTMLElement): Fi
     for (let i = 0; own && draw && i < 20; i++) {
       const r = await workspace!.read(mine).catch((e) => { if ((e as { code?: string }).code === "missing") return null; throw e; });
       const theirs = r && r.entry.kind === "file" && r.entry.fid === fid ? textOf(r.content) : null;
-      const m = theirs === null ? null : mergeText(base, now, theirs);
-      if (!r || !m || m.conflicts) { why = m ? `${name} was changed elsewhere meanwhile, in the same lines` : `${name} was deleted or moved elsewhere`; break; }
-      const all = resolveText(m, {});
+      const all = theirs === null ? null : joinTexts(mine, base, now, theirs);
+      if (!r || all === null) { why = theirs === null ? `${name} was deleted or moved elsewhere` : `${name} was changed elsewhere meanwhile, in the same lines or right beside them`; break; }
       let to = r.rev;
       if (all !== theirs) {
         const w = await workspace!.write(mine, all, { base: to, ...(fid ? { fid } : {}), admit }).catch((e) => { if ((e as { code?: string }).code === "conflict") return null; throw e; });
@@ -178,10 +174,11 @@ export function mountFile(a: Artifact, box: HTMLElement, saved: HTMLElement): Fi
   const write = () => {
     clearTimeout(timer);
     since = 0;
-    const raw = latest(), now = value(); // (the text as it is now: what this write writes, whenever its turn comes)
     writes++;
     inflight = inflight.then(async () => {
       if (!open || stopped || rev < 0) return;
+      // (the text as it is at this one's turn: a write before it may have put a change made elsewhere into it)
+      const raw = latest(), now = value();
       // (nothing new to write: said as saved once the text shown is the file's, so no "Saving…" stays, #1617)
       if (now === savedText) return void (value() === savedText && guard === "open" && say(said()));
       try {
@@ -373,7 +370,8 @@ export function mountFile(a: Artifact, box: HTMLElement, saved: HTMLElement): Fi
         const resized = new ResizeObserver(fit);
         resized.observe(ta);
         // (let go with the editor, when the pane lets this file go)
-        destroyEditor = () => resized.disconnect();
+        const lines = lineView("browser", path, () => (mode === "edit" ? ta : view));
+        destroyEditor = () => { resized.disconnect(); lines.off(); };
         const show = () => {
           // (its label says what it does: no aria-pressed beside it, which would say the opposite)
           toggle.textContent = mode === "edit" ? "View" : "✎ Edit";
@@ -409,6 +407,7 @@ export function mountFile(a: Artifact, box: HTMLElement, saved: HTMLElement): Fi
           paint(hl, t + "\n"); fit();
         };
         show();
+        lines.drawn();
       }
       drew();
       if (tt) { tt.opened(latest()); tt.more.hidden = false; }
@@ -754,9 +753,13 @@ export function mountFilesTree(container: HTMLElement, how: TreeOpen) {
         ...(hostAgents ? { chats: hostAgents.follow(from.path, follow) } : {}),
         ...(from.place !== "browser" && to.place !== "browser" ? { histories: movedHistories(from, to, went) } : {}),
       }));
+      versionsMoved(from, to);
       setHeadKey("");
       renderArtifacts();
     },
+    ...(everywhereOn() ? { histories: versionsAlong } : {}),
+    // (dragged, also onto an agent in the chat list; the menu's way to the same: page/drop-file.ts)
+    ...(hooks.fileDrag ? { carries: hooks.fileDrag.carry, dragSays: hooks.fileDrag.says, beside: hooks.fileDrag.choose } : {}),
     toast: (t, o) => treeToast(t, o),
     copyText: (t) => void navigator.clipboard.writeText(t).then(() => treeToast(`Copied ${t}`, { ms: 2500 }), () => treeToast("Couldn't copy it: this browser didn't allow it", { ms: 4000 })),
     preview: previewIn,

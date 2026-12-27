@@ -90,10 +90,15 @@ const sysOf = (b) => textOf(b.messages[0].content);
 {
   const c = chat(), r = await c.say("Hello", says("Hi."));
   const sys = sysOf(r.bodies[0]), names = r.bodies[0].tools.map((x) => x.function.name);
-  ok(GLOBAL_TOOLS.length === 12 && GLOBAL_TOOLS.every((t) => names.includes(t.name)) && OM_TOOLS.every((t) => names.includes(t.name)), "an open model has the memory and message board tools, with its own", names);
+  ok(GLOBAL_TOOLS.length === 13 && GLOBAL_TOOLS.every((t) => names.includes(t.name) === (t.name !== "find_bookmark")) && OM_TOOLS.every((t) => names.includes(t.name)), "an open model has the memory and message board tools, with its own", names);
   ok(sys.includes(placeMap({ memory: true })) && sys.includes(GLOBAL_INSTRUCTION), "its instructions hold the map of the place, and the lines about memory and the board");
   for (const [what, re] of [["whiteboards", /Whiteboard[^\n]*\.board\.json with \{"format":"sagebrush-board"/], ["the message board", /"Post on the \(message\) board" is board_post/], ["memory", /"Remember that …" is memory_write/], ["Sage notebooks", /\{code-cell\} sage makes a Sage notebook/], ["LaTeX", /LaTeX \(\.tex\)/], ["3D spaces", /\.space\.json/], ["other agents", /Other agents: you can't list/], ["where files go", /Where files go: browser:\/ \(My files\)/]]) ok(re.test(sys), `…the map names ${what}`);
   ok(textOf(r.bodies[0].messages.at(-1).content).endsWith("[The person's own word: decimals, never fractions]") && c.mem.given.join() === "true", "the person's own decisions go with their message, as with Claude's and Codex's, and are said to have gone");
+  // (their bookmarks and history: by the person's switch for this chat's model; else neither offered nor answered)
+  const no = chat(), rn = await no.say("What did I bookmark?", makes("find_bookmark", { query: "zeta" }), says("I can't look there."));
+  ok(!JSON.stringify(rn.bodies).includes('"name":"find_bookmark","description"') && no.mem.calls.length === 0, "find_bookmark isn't among an open model's tools, and a call of it reaches nothing", no.mem.calls);
+  const yes = chat({ model: { marks: true } }), ry = await yes.say("What did I bookmark?", makes("find_bookmark", { query: "zeta" }), says("The zeta plot."));
+  ok(ry.bodies[0].tools.some((x) => x.function.name === "find_bookmark") && yes.mem.calls[0]?.[1] === "find_bookmark", "…with the switch on, it has it", yes.mem.calls);
   const r2 = await c.say("And now?", says("Now."));
   ok(!textOf(r2.bodies[0].messages.at(-1).content).includes("decimals") && JSON.stringify(r2.bodies[0]).includes("decimals"), "…once: with the next message only what's new, the rest in what it was told before");
   const off = await chat({ on: false }).say("Hello", says("Hi."));

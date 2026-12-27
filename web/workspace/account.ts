@@ -466,7 +466,7 @@ const SITE_KEY_DB = "sagebrush-site-key-v1";
  *  (askSignOut; `asks`: whether it isn't). `more`: what else the person is told.
  *  `opening`: whether that can be asked, once My files has opened here or can't; null: nothing to wait for. `begun`: whether
  *  something begun here may still make this browser one of the account's. */
-type PageHooks = { opening?: () => Promise<boolean> | null; begun?: () => Promise<boolean>; close?: () => void; asks?: () => boolean; signOut?: (unsent: number | null, leave?: () => Promise<boolean>, more?: string) => Promise<boolean> | null; flush?: () => Promise<unknown>; unsent?: () => Promise<number | null>; unsaved?: () => number };
+type PageHooks = { /** past versions the hosts don't have, in words */ versions?: () => Promise<string>; opening?: () => Promise<boolean> | null; begun?: () => Promise<boolean>; close?: () => void; asks?: () => boolean; signOut?: (unsent: number | null, leave?: () => Promise<boolean>, more?: string) => Promise<boolean> | null; flush?: () => Promise<unknown>; unsent?: () => Promise<number | null>; unsaved?: () => number };
 const pageHooks = (): PageHooks => ((globalThis as { __sbAccountHooks?: PageHooks }).__sbAccountHooks ?? {});
 const flushPage = (ms: number) => { const f = pageHooks().flush; return f ? Promise.race([f().then(() => {}, () => {}), new Promise<void>((r) => setTimeout(r, ms))]) : Promise.resolve(); };
 const unsavedOpen = () => { try { return pageHooks().unsaved?.() ?? 0; } catch { return 0; } };
@@ -547,8 +547,9 @@ export async function signOutGuard(o: { flush?: () => Promise<unknown>; unsent?:
   // (what stays here was said, and what wasn't sent)
   if (open === "keep") return leave();
   const n = unsent ? await unsent().catch(() => null) : 0;
-  const asked = o.unsent ? null : hooks.signOut?.(n, leave, hostsWords());
+  const past = (await hooks.versions?.().catch(() => "")) ?? "", asked = o.unsent ? null : hooks.signOut?.(n, leave, [hostsWords(), past].filter(Boolean).join(" "));
   if (asked) return asked;
+  if (past && !ask(`${past} Sign out?`)) return false;
   if (!o.unsent && (await hooks.begun?.().catch(() => false)) && !ask(BEGUN_QUESTION)) return false;
   return (n === null ? ask(UNKNOWN_QUESTION) : !(n > 0) || ask(unsentQuestion(n))) && (await leave());
 }

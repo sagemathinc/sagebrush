@@ -65,20 +65,21 @@ export function openHostPage(d: HTMLDialogElement, h: Host, first: HostView = "m
   };
   let unwatch: (() => void) | undefined;
   const watch = (on: boolean) => { unwatch?.(); unwatch = on ? watchWay(r, drawReached) : undefined; };
+  const added = (more: boolean) => hooks.hostPanel.filter((b) => !!b.more === more).map((b) => Object.assign(button(saysWaits(b, r.id), () => { d.close(); b.run(r.id); }), { name: b.label, value: r.id }));
   const details = el("details", { className: "hp-details" }, el("summary", { textContent: "Details" }),
     el("dl", {}, el("dt", { textContent: "Host id" }), id, el("dt", { textContent: "Reached" }), reached, el("dt", { textContent: "Paired with" }), paired.el, el("dt", { textContent: "Other hosts" }), others.el), paired.note,
-    el("div", { className: "row" }, button("Forget this host", () => h.forget(d))), down);
+    el("div", { className: "row" }, ...added(true), button("Forget this host", () => h.forget(d))), down);
 
   // (what its agents can reach: both of the ways it may be said have their place at once, so it's as high whichever shows)
-  const lines = (l: string[]) => el("p", {}, ...l.map((textContent) => el("span", { textContent }))), plain = lines(asYou("on this host")), other = lines(NOT_KNOWN);
+  const lines = (l: string[]) => el("p", {}, ...l.map((textContent) => el("span", { textContent }))), plain = lines(asYou("on this host")), other = lines(NOT_KNOWN), no = el("p", { className: "hp-no" });
 
   views.main = el("section", { className: "hp-main" },
     el("div", { className: "hp-row hp-state" }, dot, state, again),
     el("div", { className: "hp-row hp-h" }, el("span", { className: "hp-v", textContent: "Sign-ins" }), button("Manage…", () => show("signins"), "hp-act")),
     ...si.rows,
     el("div", { className: "hp-row hp-ver" }, el("span", { className: "hp-k", textContent: "Version" }), version, up),
-    el("div", { className: "hp-reach" }, plain, other),
-    el("div", { className: "row" }, Object.assign(button("New chat", () => { d.close(); h.create(); }, "primary"), { autofocus: true, title: `A new chat on ${r.name}` }), Object.assign(button("Terminal", () => { d.close(); h.terminal(); }), { title: `Your shell on ${r.name}` }), ...hooks.hostPanel.map((b) => Object.assign(button(saysWaits(b, r.id), () => { d.close(); b.run(r.id); }), { name: b.label, value: r.id }))),
+    el("div", { className: "hp-reach" }, plain, other, no),
+    el("div", { className: "row" }, Object.assign(button("New chat", () => { d.close(); h.create(); }, "primary"), { autofocus: true, title: `A new chat on ${r.name}` }), Object.assign(button("Terminal", () => { d.close(); h.terminal(); }), { title: `Your shell on ${r.name}` }), ...added(false)),
     details);
   details.addEventListener("toggle", () => watch(details.open));
   views.signins = el("section", { className: "hp-over" }, si.view);
@@ -90,15 +91,18 @@ export function openHostPage(d: HTMLDialogElement, h: Host, first: HostView = "m
 
   function draw() {
     if (!d.isConnected) return;
-    const chats = h.chats(), n = chats.length, working = link.client ? chats.filter((c) => c.running).length : 0, why = h.state() === "off" && link.down ? whyAway(r.name, link.down) : "";
+    const chats = h.chats(), n = chats.length, working = link.client ? chats.filter((c) => c.running).length : 0, why = h.state() === "off" && link.down && !link.no ? whyAway(r.name, link.down) : "";
     const t = `${h.words()} · ${n} ${n === 1 ? "chat" : "chats"}${working ? ` (${working} working now)` : ""}${why ? ` · ${why}` : ""}`;
     if (state.textContent !== t) state.textContent = state.title = t;
     dot.className = `conn ${h.state()}`;
     // (its place is kept while there's nothing to press)
     again.classList.toggle("off", !!link.client);
     again.disabled = !!link.client || h.state() === "wait";
-    plain.classList.toggle("on", facts.deployment === "account");
-    other.classList.toggle("on", !!facts.deployment && facts.deployment !== "account");
+    // (why it lets this browser in no more, or not yet: there, as nothing is known of it then)
+    no.textContent = link.client ? "" : link.no?.text ?? "";
+    no.classList.toggle("on", !!no.textContent);
+    plain.classList.toggle("on", !no.textContent && facts.deployment === "account");
+    other.classList.toggle("on", !no.textContent && !!facts.deployment && facts.deployment !== "account");
     down.textContent = why ? `Not connected: ${why}` : "";
     paired.draw(); others.draw(); si.draw(); drawVersion(); drawReached();
   }

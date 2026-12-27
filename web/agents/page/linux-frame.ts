@@ -13,7 +13,7 @@
 import { hostFrame, okArg, okChat, type AgentId, type CodexModel, type FrameCall, type FrameHost, type FrameHostOptions, type FrameLook, type ToolGrant, type ToolResult } from "../../workspace/agent-frame-host";
 import { rowOf, rows } from "./runs-on";
 import type { Draft as ChatDraft } from "../../workspace/agent-chat/events";
-import type { LocalTurn } from "../../workspace/agent-chat/session";
+import type { LocalTurn, OpenFiles } from "../../workspace/agent-chat/session";
 import type { MessagePictures } from "../../workspace/message-pictures";
 import { pinPlaces, readsOthers, setOthers } from "./may-use";
 import { locations } from "../../workspace/locations";
@@ -22,7 +22,8 @@ import type { OwnTab, OwnTerminal } from "./host-term";
 
 export type LinuxAgents = {
   agentOf(chat: string): { name: string; short: string } | null;
-  turn(prompt: string, emit: (d: ChatDraft) => void, chat: string): LocalTurn;
+  /** `opened`: the files open beside the chat as the person sent it */
+  turn(prompt: string, emit: (d: ChatDraft) => void, chat: string, opened?: OpenFiles): LocalTurn;
   /** the page's own words to the person, in the chat's turn that runs now (false: none does) */
   tell(chat: string, text: string): boolean;
   choose(chat: string, opts?: { history?: boolean; carry?: (on: boolean) => void }): Promise<string | null>;
@@ -51,6 +52,8 @@ export type LinuxFrameDeps = {
   cloud?: FrameHostOptions["cloud"];
   /** the pictures a message of the person's shows, being read (null: it shows none), to go with it */
   pictures?(message: string): Promise<MessagePictures> | null;
+  /** what is open beside the chat (`opened`: as a message was sent; else now), as a note after it; "" for nothing */
+  beside?(chat: string, opened?: OpenFiles): string;
   /** what goes to the agent after a message of the person's (their memory: page/global.ts); given: whether it did; afresh:
    *  the chat's agent starts again with nothing */
   more?(chat: string, message: string): Promise<string>;
@@ -74,6 +77,8 @@ const AGENTS: Record<AgentId, { short: string; name: string; maker: string }> = 
   claude: { short: "Claude", name: "Claude in browser", maker: "Anthropic's Claude Code" },
   codex: { short: "Codex", name: "Codex in browser", maker: "OpenAI's Codex" },
 };
+/** A command of the agent's own program ("/compact"): it goes as it is. */
+const isCommand = (text: string) => /^\s*\/[A-Za-z][\w:-]*(\s|$)/.test(text);
 const isAgent = (a: unknown): a is AgentId => a === "claude" || a === "codex";
 // (the Claude models offered, each by its exact ID and named with its version: what the menu says is what runs. A chat's
 //  older choice (an alias, an older ID, none) reads as the current model of its line, Opus by default)
@@ -330,7 +335,7 @@ export function linuxAgents(d: LinuxFrameDeps): LinuxAgents {
   let told = 0;
   return {
     agentOf: (id) => { const a = chatOf(id).agent; return a ? { name: AGENTS[a].name, short: AGENTS[a].short } : null; },
-    turn(prompt, emit, id) {
+    turn(prompt, emit, id, opened) {
       const c = chatOf(id);
       if (!c.agent || !okChat(id)) {
         let finish!: () => void; const done = new Promise<void>((r) => (finish = r));
@@ -346,7 +351,10 @@ export function linuxAgents(d: LinuxFrameDeps): LinuxAgents {
       //  interrupted, and Retry)
       emit({ type: "turn_started" });
       // (its pictures: those of the person's own message, never of a conversation given before it, below)
-      const pictures = d.pictures?.(prompt) ?? null, more = d.more?.(id, prompt);
+      // (what is open beside the chat goes after it, and then their memory; not after a command of the agent's own program)
+      const pictures = d.pictures?.(prompt) ?? null, beside = isCommand(prompt) ? "" : d.beside?.(id, opened) ?? "", memory = d.more?.(id, prompt);
+      let remembered = false;
+      const more = memory || beside ? (memory ?? Promise.resolve("")).catch(() => "").then((t) => { remembered = !!t; return beside + t; }) : undefined;
       // (a clear the frame hasn't had: first, on the same port as the turn)
       const forgot = c.forget;
       if (forgot !== undefined) h.clear(id);
@@ -355,7 +363,7 @@ export function linuxAgents(d: LinuxFrameDeps): LinuxAgents {
       const preamble = typeof c.preamble === "string" && c.preamble ? c.preamble : null;
       if (preamble) prompt = `${preamble}\n\n---\n\nThe person's new message:\n\n${prompt}`;
       const accepted = forgot === undefined && !preamble && !more ? undefined : (sent: boolean) => {
-        if (more) d.given?.(id, sent);
+        if (memory) d.given?.(id, sent && remembered);
         const k = chatOf(id);
         if (forgot !== undefined && k.forget === forgot) delete k.forget;
         if (preamble && k.preamble === preamble) delete k.preamble;
@@ -374,7 +382,7 @@ export function linuxAgents(d: LinuxFrameDeps): LinuxAgents {
       const mine = { emit }, over = () => { if (telling.get(id) === mine) telling.delete(id); };
       telling.set(id, mine);
       void t.done.then(over, over);
-      return { ...t, steer: (text) => t.steer(text, d.pictures?.(text) ?? null) } as LocalTurn;
+      return { ...t, steer: (text) => t.steer(text + (isCommand(text) ? "" : d.beside?.(id) ?? ""), d.pictures?.(text) ?? null) } as LocalTurn;
     },
     tell(id, text) {
       const t = telling.get(id), message = `page-${++told}`;

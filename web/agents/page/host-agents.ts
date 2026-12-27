@@ -20,7 +20,7 @@ import { chatCache, keepOnlyHosts } from "../../workspace/hostlink/chat-cache";
 import { hostRecords, HOSTS_CHANGED, type HostRecord } from "../../workspace/hostlink/hosts";
 import { IMAGE_NAME } from "../../workspace/image-store";
 import { claim, fates, readSent, shareFate, writeSent, type KeptSent } from "../../workspace/hostlink/sent-record";
-import { forgetKept, forgetSeen, HOST_CHAT_CHOICE, HOST_CHAT_LISTS, HOST_CHAT_PINS, HOST_DRAFT, HOST_MODELS, HOST_NEW, HOST_SENT, HOSTS_FORGOTTEN, hostsHidden, ownerSettled, isHostChat, isNewHostChat, linkEpoch, newHostChat } from "../../workspace/hostlink/sign-out";
+import { forgetKept, forgetSeen, HOST_CHAT_CHOICE, HOST_CHAT_LISTS, HOST_CHAT_PINS, HOST_DRAFT, HOST_MODELS, HOST_NEW, HOST_SENT, HOSTS_ARRANGED, HOSTS_FORGOTTEN, hostsHidden, ownerSettled, isHostChat, isNewHostChat, linkEpoch, newHostChat } from "../../workspace/hostlink/sign-out";
 import { $, esc, toast } from "./dom";
 import { finish } from "../moves";
 import { following } from "./files";
@@ -36,7 +36,7 @@ import { factsOf } from "./host-facts";
 import { addModel, type Call, type Done, type May, modelLine, modelPart, readModels, saveMay, type OpenModels } from "./host-models";
 import { openHostPage, panels, type HostView } from "./host-page";
 import { updatesOf } from "./host-update";
-import { forget as forgetIt, openHostsDialog } from "./hosts";
+import { forget as forgetIt, forgetAsks, openHostsDialog } from "./hosts";
 import { chatMade, closedOf, hostKey, lastOpen, mayEndThread, mayLeaveThread, moveHost } from "./pane";
 import { submit as sendNow } from "./send";
 import { forgetPlace, placeCame, toPlace } from "./read-place";
@@ -58,14 +58,16 @@ import { uiNext } from "./ui-flag";
 import { bare, modeWords, mountApprovals, syncApprovals, syncUse, useOf } from "./host-may";
 import { codexDefault, defaultLevel, modelsFrom, type Row, rowOf, rows, runsOn } from "./runs-on";
 import { drawLine, lineMenu, lineOf, stepRows, STEPS_NOTE, stepWords, temperatureRows, TEMPERATURE_NOTE } from "../om/settings";
-import { cloneHost, clonesWaiting, mountClones } from "./host-clone";
+import { importAgent, mountAgentFiles } from "./host-agent-file";
+import { type Cloner, cloneHost, clonesWaiting, mountClones } from "./host-clone";
 import { clearDialog } from "../chat-clear";
 import { openBeside } from "./open-beside";
 import { mountNames } from "./host-names";
+import { forgetReads } from "./host-reads";
+import { movePane, paneShut } from "./pane-shut";
 import { hostState, stateMark } from "./host-state";
 import { hostSearch, type HostToSearch } from "./host-search";
 import { hostPast } from "./host-past";
-import { leftSaid } from "./kept-files";
 
 const LISTS = HOST_CHAT_LISTS, PINS = HOST_CHAT_PINS, LAST = HOST_CHAT_CHOICE, DRAFT = HOST_DRAFT;
 const readJson = <T>(k: string, def: T): T => { try { const v = JSON.parse(localStorage.getItem(k) ?? "null"); return v && typeof v === "object" ? (v as T) : def; } catch { return def; } };
@@ -473,7 +475,7 @@ function listed(l: Live) {
   l.known = there;
   const ask = left.filter((c) => !l.doubted.has(c));
   for (const c of ask) l.doubted.set(c, was.get(c) ?? null);
-  lists[l.record.id] = keptList([...l.chats.chats.map(({ approvals: _, ...c }) => c), ...[...l.doubted].flatMap(([id, c]) => (c && !there.has(id) ? [c] : []))]);
+  lists[l.record.id] = keptList([...l.chats.chats.map(({ approvals: _, lastReply: _reply, wakes: _wakes, ...c }) => c), ...[...l.doubted].flatMap(([id, c]) => (c && !there.has(id) ? [c] : []))]);
   writeJson(LISTS, lists);
   // (a new chat's, made there and not written in by it, that someone has written in since: a chat of its own)
   for (const d of drafts.values()) if (d.host === l.record.id && !d.making && used(l, d.made)) { d.made = undefined; d.key = newHostChat(); }
@@ -500,7 +502,7 @@ async function letGo(l: Live, ids: string[]) {
   for (const c of ids) l.doubted.delete(c);
   if (!sure.length) return;
   for (const c of sure) { dropDraft(c); forgetAnswers(c, true); cache.drop(l.record.id, c); }
-  unpin(...sure);
+  unpin(...sure); forgetReads(...sure); for (const id of sure) movePane(id);
   const lists = readJson<Record<string, ChatSummary[]>>(LISTS, {}), k = lists[l.record.id];
   if (Array.isArray(k)) { lists[l.record.id] = k.filter((c) => !sure.includes(c?.id)); writeJson(LISTS, lists); }
 }
@@ -701,7 +703,7 @@ function drawn(l: Live, id: string) {
   placed(l, t);
   const had = arts.get(id), turn = runningTurn(t);
   arts.set(id, new Set(t.artifacts.map(seenAs)));
-  if (had && turn && id === state.current && !fileMode) { const a = t.artifacts.findLast((x) => !had.has(seenAs(x)) && x.turn_id === turn.turn_id); if (a) setOpenArtifact(a.id); }
+  if (had && turn && id === state.current && !fileMode && !paneShut(id)) { const a = t.artifacts.findLast((x) => !had.has(seenAs(x)) && x.turn_id === turn.turn_id); if (a) setOpenArtifact(a.id); }
   keep(l, id);
   if (up && id === state.current) schedule();
 }
@@ -873,13 +875,17 @@ async function sendAgain(l: Live, id: string, mid: string) { const r = await l.c
 const resending = new Set<string>();
 const mayResend = (id: string) => { const l = hostOf(id); return !!l?.link.client && !resending.has(id) && !l.chats.telling(id) && !updatesOf(l.link).holds() && !remote(id)?.running(); };
 /** A message sent again, as a new one: its reply was cut off, or failed. What's in the chat's box stays there. */
-async function resend(id: string, text: string) {
+async function resend(id: string, text: string, cutOff: boolean) {
   const l = hostOf(id);
   if (!l || !mayResend(id)) return;
   resending.add(id);
-  const mid = l.chats.idFor(id, text), free = hold(id, text, mid), context = besideOf(l, l.chats.thread(id));
+  const mid = l.chats.newMessageId(), free = hold(id, text, mid), context = besideOf(l, l.chats.thread(id));
   // (no answer: it stays in the chat, in doubt, like any other)
-  try { const r = await l.chats.send(id, text, { id: mid, context }); if ("failed" in r) toast(`Not sent again: ${r.failed}`, 6000); } finally { free(); resending.delete(id); redraw(); }
+  try {
+    const r = await l.chats.send(id, text, { id: mid, context });
+    if ("failed" in r) toast(`Not sent again: ${r.failed}`, 6000);
+    else if (cutOff && "state" in r && r.state !== "withdrawn") toast("Sent again. The first one may have been read too.", 6000);
+  } finally { free(); resending.delete(id); redraw(); }
 }
 /** chats whose message waits for their host's connection, or for its update: the one last sent there */
 const waits = new Map<string, { text: string; mode: UserEntry["mode"]; /** the turn it's guidance for */ turn?: string }>();
@@ -1055,6 +1061,7 @@ async function first(d: Draft, text: string) {
     putDraft(was, "", true);
     became.set(was, made.id);
     chatMade(was, made.id);
+    movePane(was, made.id);
     drafts.delete(was);
     // (called by the message meanwhile, till its host says)
     const name = (title: string) => { const c = summaryOf(made.id); if (c) c.title = title; };
@@ -1340,7 +1347,7 @@ function panel(id: string, view?: HostView) {
   openHostPage(dialog("host-page-dlg", l.record.name), { link: l.link, chats: () => l.chats.chats, words: () => words(l), state: () => stateOf(l), create: () => void create(id), terminal: () => openHostShell(l.record), forget: (d) => void forget(l, d) }, view);
 }
 async function forget(l: Live, d: HTMLDialogElement) {
-  if (!confirm(`Forget ${l.record.name} in this browser? Its chats and files stay on it; to reach it again, pair it with a new link from it.${leftSaid(l.record.id)}`)) return;
+  if (!confirm(forgetAsks(l.record))) return;
   d.close();
   await forgetIt(l.record);
   sync();
@@ -1553,9 +1560,9 @@ const hostAgents: import("./state").HostAgents = {
       // (one there that no one has written in or named, with no file open beside it, isn't listed but as the one shown, as
       //  in this browser)
       const empty = (c: ChatSummary) => !l.chats.thread(c.id)?.artifacts.length && !c.last && !c.title && !c.running && !c.queued && !pins[c.id] && c.id !== state.current && !attaching.has(c.id) && !hasDraft(c.id);
-      const mine = l.chats.chats.filter((c) => !making(c) && (c.last || !made.has(c.id)) && !empty(c)).sort((a, b) => b.updated - a.updated).map((c) => ({ id: c.id, title: titleOf(c), tags: tagsOf(c), updated: c.updated, pinned: !!pins[c.id], running: !!c.running && !!l.link.client, ...asksOf(c) }));
+      const mine = l.chats.chats.filter((c) => !making(c) && (c.last || !made.has(c.id)) && !empty(c)).sort((a, b) => b.updated - a.updated).map((c) => ({ id: c.id, title: titleOf(c), tags: tagsOf(c), updated: c.updated, activeSince: c.activeSince, lastReply: c.lastReply, wakes: c.wakes, pinned: !!pins[c.id], running: !!c.running && !!l.link.client, ...asksOf(c) }));
       const fresh = its.map((d) => ({ id: d.thread.id, title: d.thread.title, tags: d.tags, updated: Infinity, pinned: !!pins[d.thread.id], running: d.making, waiting: false, questions: [] }));
-      return { id: l.record.id, name: l.record.name, state: stateOf(l), words: words(l), update: updatesOf(l.link).ready ?? undefined, chats: [...[...fresh, ...mine].filter((c) => c.pinned), ...[...fresh, ...mine].filter((c) => !c.pinned)] };
+      return { id: l.record.id, name: l.record.name, state: stateOf(l), words: words(l), none: l.link.no?.short, update: updatesOf(l.link).ready ?? undefined, chats: [...[...fresh, ...mine].filter((c) => c.pinned), ...[...fresh, ...mine].filter((c) => !c.pinned)] };
     });
   },
   open: (id) => show(id),
@@ -1594,7 +1601,7 @@ const hostAgents: import("./state").HostAgents = {
       if (id === state.current) renderHeader();
     });
   },
-  pin(chat) { const id = nowId(chat), p = readJson<Record<string, true>>(PINS, {}); if (p[id]) delete p[id]; else p[id] = true; writeJson(PINS, p); redraw(); },
+  pin(chat) { const id = nowId(chat), p = readJson<Record<string, true>>(PINS, {}); if (p[id]) delete p[id]; else p[id] = true; writeJson(PINS, p); window.dispatchEvent(new Event(HOSTS_ARRANGED)); redraw(); },
   remove(chat) {
     const id = nowId(chat);
     if (drafts.get(id)?.making) { toast("This chat is being made on its host: delete it once it is.", 4000); return; }
@@ -1622,7 +1629,7 @@ const hostAgents: import("./state").HostAgents = {
       try {
         const e = await l.chats.remove(id);
         if (e) { toast(e, 4000); if (was) renderAll(); return; } // (still there: its files opened again)
-        cache.drop(l.record.id, id); looked.delete(id); dropDraft(id); forgetAnswers(id, true); unpin(id);
+        cache.drop(l.record.id, id); looked.delete(id); dropDraft(id); forgetAnswers(id, true); unpin(id); forgetReads(id); movePane(id);
         if (state.current === id) goOn(id); else redraw();
         void coordinatorAfter(id, null).then((x) => { if (x.said) toast(x.said, 6000); });
       } finally { deleting.delete(id); }
@@ -1708,7 +1715,7 @@ export function newChatMenu(anchor: HTMLElement, here: () => void, project?: str
   const host = (l: Live) => {
     const b = item(`On ${l.record.name}`, "…", () => void create(l.record.id, project)), sub = b.lastElementChild!;
     b.classList.add("on-host");
-    sub.before(stateMark(l.link, (s) => { sub.textContent = s.dot === "off" ? "Write now, send once it's back" : "Claude Code or Codex"; }));
+    sub.before(stateMark(l.link, (s) => { sub.textContent = s.dot === "off" ? "Write now, send once it's back" : "Runs without this page"; }));
   };
   const order = { on: 0, wait: 1, off: 2 }, hosts = (which = (_l: Live) => true) => { for (const l of [...live.values()].filter(which).sort((a, b) => order[hostState(a.link).dot] - order[hostState(b.link).dot] || a.record.name.localeCompare(b.record.name))) host(l); }, off = (l: Live) => hostState(l.link).dot === "off";
   hosts((l) => !off(l));
@@ -1717,7 +1724,7 @@ export function newChatMenu(anchor: HTMLElement, here: () => void, project?: str
   item("In this browser", inTab(), here);
   menu.lastElementChild!.lastElementChild!.classList.add("new-in-tab");
   hosts(off);
-  if (!project) item("New project…", "", newProject);
+  if (!project) { item("New project…", "", newProject); if (live.size) item("Import an agent…", "", importAgent); }
   item("Add a host…", "", openHostsDialog);
   if (d) { d.append(menu, el("div", { className: "row" }, el("button", { type: "button", textContent: "Cancel", onclick: () => d.close() }))); d.showModal(); }
   else {
@@ -1754,19 +1761,22 @@ let cloned = 0, shownClone = 0; // (the clones the person made here, counted: th
 if (typeof window !== "undefined" && uiNext()) {
   setHostAgents(hostAgents);
   sayWhileReading((id) => loads.has(id));
-  const of = (id: string) => { const l = drafts.has(id) ? undefined : hostOf(id), s = summaryOf(id); return l && s ? { record: l.record, link: l.link, title: titleOf(s) } : null; };
+  const of = (id: string) => { const l = drafts.has(id) ? undefined : hostOf(id), s = summaryOf(id); return l && s ? { record: l.record, link: l.link, title: titleOf(s), agent: s.agent } : null; };
   mountNames({ of, dialog });
+  // (the person went elsewhere since they asked for it: they stay there. Of two clones, the later one is shown)
+  const making = (host: string) => {
+    const at = placeMoves(), n = ++cloned;
+    return (id: string) => { const l = live.get(host); if (l) void l.chats.refresh().then(() => { if (placeMoves() !== at || n < shownClone || !session.chat(id)) return; shownClone = n; return bringChat(id, show); }); };
+  };
+  const runs: Cloner["runs"] = (host, agent, model, effort) => { const l = live.get(host); return l ? runsThere(l, { agent, model, effort }) : { model: "", effort: "" }; };
   mountClones({
     of,
-    runs: (host, agent, model, effort) => { const l = live.get(host); return l ? runsThere(l, { agent, model, effort }) : { model: "", effort: "" }; },
+    runs,
     mode: (host, agent, id) => { const m = live.get(host)?.chats.modes[agent]; const w = m ? modeWords(m, id) : "?"; return w.includes("?") ? "" : w; },
-    // (the person went elsewhere since they asked for it: they stay there. Of two clones, the later one is shown)
-    making(host) {
-      const at = placeMoves(), n = ++cloned;
-      return (id) => { const l = live.get(host); if (l) void l.chats.refresh().then(() => { if (placeMoves() !== at || n < shownClone || !session.chat(id)) return; shownClone = n; return bringChat(id, show); }); };
-    },
+    making,
     dialog, redraw,
   });
+  mountAgentFiles({ of, runs, making, dialog, hosts: () => [...live.values()].map((l) => ({ record: l.record, link: l.link })).sort((a, b) => a.record.name.localeCompare(b.record.name)) });
   mountApprovals({
     of(id) { const l = drafts.has(id) ? undefined : hostOf(id), x = l && hostAgents.label(id); return l && x ? { host: l.record.name, agent: x.agent, chats: l.chats } : null; },
     waiting(id) { const c = summaryOf(id); return c ? approvalsOf(c) : []; },

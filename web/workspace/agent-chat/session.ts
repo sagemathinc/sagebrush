@@ -36,7 +36,7 @@ export interface Saved {
 }
 
 /** The files open beside a chat, by address, the one the person was looking at marked. */
-export type OpenFiles = { address: string; shown?: boolean }[];
+export type OpenFiles = ({ address: string; shown?: boolean } | { address: null; shown: true; why: string })[];
 
 /** A turn the page runs itself (the Agents page's scripted demo). */
 export interface LocalTurn {

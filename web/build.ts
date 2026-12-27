@@ -466,6 +466,10 @@ if (!reviewResult.success) { for (const l of reviewResult.logs) console.error(l)
 // the signed-in account has a key chain (web/workspace/sync-e2e.ts), never at a page's start; the site's only
 const e2eResult = await Bun.build(<any>{ entrypoints: [join(here, "workspace", "e2e-start.ts")], outdir: DIST, naming: "sagebrush-e2e.js", target: "browser", format: "esm", minify: true });
 if (!e2eResult.success) { for (const l of e2eResult.logs) console.error(l); process.exit(1); }
+// TimeTravel as it's shown (web/timetravel/view.ts): a text file's panel, and every browser's versions of a notebook, board or
+// text file, read in a worker, the same file. Fetched when TimeTravel is first shown.
+const ttResult = await Bun.build(<any>{ metafile: true, entrypoints: [join(here, "timetravel", "view.ts")], outdir: DIST, naming: "sagebrush-tt.js", target: "browser", format: "esm", minify: true });
+if (!ttResult.success) { for (const l of ttResult.logs) console.error(l); process.exit(1); }
 // The DEV cloud drive: loaded by ?cloud= on the site, never precached.
 const cloudResult = await Bun.build(<any>{ metafile: true, entrypoints: [join(here, "workspace", "cloud-boot.ts")], outdir: DIST, naming: "sagebrush-cloud.js", target: "browser", format: "esm", minify: true, define: CLOUD_CORE_DEFINE });
 // The GPU kernel's preview (web/notebook/remote-ui.js): loaded only by a page opened with ?remote=1.  Wherever
@@ -506,7 +510,7 @@ const examplesPanelResult = await Bun.build(<any>{ metafile: true, entrypoints: 
 const gradescopeResult = await Bun.build(<any>{ metafile: true, entrypoints: [join(here, "notebook", "gradescope", "dialog.ts")], outdir: DIST, naming: "sagebrush-gradescope.js", target: "browser", format: "esm", minify: true });
 // the code page (1a, web/code/page.ts): a .py, .sage, .m, .mag, .js, .json or .txt file at /?code=<fid>, fetched only there
 const codePageResult = await Bun.build(<any>{ metafile: true, entrypoints: [join(here, "code", "page.ts")], outdir: DIST, naming: "sagebrush-code.js", target: "browser", format: "esm", minify: true });
-const builds: [string, any][] = [["Plotly", plotlyResult], ["PDF previews", pdfResult], ["PDF previews' worker (copied)", pdfWorkerResult], ["the worker", result], ["the console", consoleResult], ["math", mathResult], ["MyST", mystResult], ["the graph view", graphResult], ["the 3D viewer's headset mode", viewerXrResult], ["the notebook component", notebookResult], ["TimeTravel", historyResult], ["the analyzer", analyzeResult], ["the shared collection page", shareResult], ["the reader's own copy", shareCopyResult], ["the Share dialog's analysis", shareDepsResult], ["Share folder's dialog", shareFolderResult], ["Your shares' dialog", shareMineResult], ["the agent connection", agentResult], ["the cloud drive", cloudResult], ["the GPU kernel's preview", remoteResult], ["the terminal on your computer", remoteTermResult], ["the app self-test's COI diagnosis", selftestResult], ["the desktop app's own module", desktopResult], ["the export", exportResult], ["the export's worker", exportWorkerResult], ["Push to GitHub", gitpushResult], ["Push to GitHub's worker", gitpushWorkerResult], ["the Examples… panel", examplesPanelResult], ["PDF for Gradescope", gradescopeResult], ["the code page", codePageResult]];
+const builds: [string, any][] = [["Plotly", plotlyResult], ["PDF previews", pdfResult], ["PDF previews' worker (copied)", pdfWorkerResult], ["the worker", result], ["the console", consoleResult], ["math", mathResult], ["MyST", mystResult], ["the graph view", graphResult], ["the 3D viewer's headset mode", viewerXrResult], ["the notebook component", notebookResult], ["TimeTravel", historyResult], ["TimeTravel's panel (sagebrush-tt.js)", ttResult], ["the analyzer", analyzeResult], ["the shared collection page", shareResult], ["the reader's own copy", shareCopyResult], ["the Share dialog's analysis", shareDepsResult], ["Share folder's dialog", shareFolderResult], ["Your shares' dialog", shareMineResult], ["the agent connection", agentResult], ["the cloud drive", cloudResult], ["the GPU kernel's preview", remoteResult], ["the terminal on your computer", remoteTermResult], ["the app self-test's COI diagnosis", selftestResult], ["the desktop app's own module", desktopResult], ["the export", exportResult], ["the export's worker", exportWorkerResult], ["Push to GitHub", gitpushResult], ["Push to GitHub's worker", gitpushWorkerResult], ["the Examples… panel", examplesPanelResult], ["PDF for Gradescope", gradescopeResult], ["the code page", codePageResult]];
 for (const r of [result, consoleResult, mathResult, mystResult, plotlyResult, pdfResult, pdfWorkerResult, graphResult, viewerXrResult, mdEditorResult, notebookResult, historyResult, analyzeResult, shareResult, shareCopyResult, shareDepsResult, shareFolderResult, shareMineResult, agentResult, cloudResult, remoteResult, remoteTermResult, selftestResult, desktopResult, exportResult, exportWorkerResult, gitpushResult, gitpushWorkerResult, examplesPanelResult, gradescopeResult, codePageResult]) {
   if (!r.success) {
     for (const m of r.logs) console.error(m);
@@ -861,10 +865,18 @@ const SHIPPED_BOARDS = JSON.stringify(Object.fromEntries(boardFiles().filter(([f
   const bd = await Bun.build(<any>{ metafile: true, entrypoints: [join(here, "agents", "board", "view.ts")], outdir: join(DIST, ".agents-om"), naming: "board.js", target: "browser", format: "esm", minify: true });
   if (!bd.success) { for (const l of bd.logs) console.error(l); process.exit(1); }
   builds.push(["the Agents page's message board (agents/board.js)", bd]);
+  // (the person's bookmarks, the next UI's: as the board)
+  const bm = await Bun.build(<any>{ metafile: true, entrypoints: [join(here, "agents", "bookmarks", "view.ts")], outdir: join(DIST, ".agents-om"), naming: "bookmarks.js", target: "browser", format: "esm", minify: true });
+  if (!bm.success) { for (const l of bm.logs) console.error(l); process.exit(1); }
+  builds.push(["the Agents page's bookmarks (agents/bookmarks.js)", bm]);
   // (what can wake the person's agents, the next UI's window: a file of its own, fetched when it's first opened)
   const ac = await Bun.build(<any>{ metafile: true, entrypoints: [join(here, "agents", "activity", "view.ts")], outdir: join(DIST, ".agents-om"), naming: "activity.js", target: "browser", format: "esm", minify: true });
   if (!ac.success) { for (const l of ac.logs) console.error(l); process.exit(1); }
   builds.push(["the Agents page's activity (agents/activity.js)", ac]);
+  // (TimeTravel's versions of the person's hosts' files: fetched once a host is listed, page/host-files.ts)
+  const ht = await Bun.build(<any>{ metafile: true, entrypoints: [join(here, "agents", "host-timetravel.ts")], outdir: join(DIST, ".agents-om"), naming: "host-timetravel.js", target: "browser", format: "esm", minify: true });
+  if (!ht.success) { for (const l of ht.logs) console.error(l); process.exit(1); }
+  builds.push(["the versions of the hosts' files (agents/host-timetravel.js)", ht]);
   // (what they used and what it costs, the next UI's window: as the one above)
   const us = await Bun.build(<any>{ metafile: true, entrypoints: [join(here, "agents", "usage", "view.ts")], outdir: join(DIST, ".agents-om"), naming: "usage.js", target: "browser", format: "esm", minify: true });
   if (!us.success) { for (const l of us.logs) console.error(l); process.exit(1); }
@@ -1119,7 +1131,9 @@ if (hasSite) rmSync(join(siteDir, "public", "agents"), { recursive: true, force:
   copyFileSync(join(DIST, ".agents-om", "timetravel.js"), join(DIST, "agents", "timetravel.js"));
   copyFileSync(join(DIST, ".agents-om", "webllm-worker.js"), join(DIST, "agents", "webllm-worker.js"));
   copyFileSync(join(DIST, ".agents-om", "board.js"), join(DIST, "agents", "board.js"));
+  copyFileSync(join(DIST, ".agents-om", "bookmarks.js"), join(DIST, "agents", "bookmarks.js"));
   copyFileSync(join(DIST, ".agents-om", "activity.js"), join(DIST, "agents", "activity.js"));
+  copyFileSync(join(DIST, ".agents-om", "host-timetravel.js"), join(DIST, "agents", "host-timetravel.js"));
   copyFileSync(join(DIST, ".agents-om", "usage.js"), join(DIST, "agents", "usage.js"));
   copyFileSync(join(DIST, ".agents-om", "memory.js"), join(DIST, "agents", "memory.js"));
   copyFileSync(join(DIST, ".agents-om", "global.js"), join(DIST, "agents", "global.js"));
@@ -1168,7 +1182,7 @@ if (hasSite) rmSync(join(siteDir, "public", "agents"), { recursive: true, force:
     mkdirSync(join(siteDir, "public", "agents"), { recursive: true });
     mkdirSync(join(siteDir, "public", "agents", "connect"), { recursive: true });
     mkdirSync(join(siteDir, "public", "agents", "fleet"), { recursive: true });
-    for (const f of ["index.html", "agents.js", agentsNamed, "build.json", "chats-early.js", "md-editor.js", "timetravel.js", "open-models.js", "webllm-worker.js", "board.js", "activity.js", "usage.js", "memory.js", "global.js", "outside.js", "connect/index.html", "connect/copy.js", "connect.md", "fleet/index.html", "fleet/fleet.js", "fleet/host.js"]) copyFileSync(join(DIST, "agents", f), join(siteDir, "public", "agents", f));
+    for (const f of ["index.html", "agents.js", agentsNamed, "build.json", "chats-early.js", "md-editor.js", "timetravel.js", "host-timetravel.js", "open-models.js", "webllm-worker.js", "board.js", "bookmarks.js", "activity.js", "usage.js", "memory.js", "global.js", "outside.js", "connect/index.html", "connect/copy.js", "connect.md", "fleet/index.html", "fleet/fleet.js", "fleet/host.js"]) copyFileSync(join(DIST, "agents", f), join(siteDir, "public", "agents", f));
   }
 }
 // The service worker, once every page it keeps is written
@@ -1337,7 +1351,7 @@ if (hasSite) mkdirSync(join(siteDir, "public", "s"), { recursive: true });
 // the GitHub push were, until Nov 2).
 // (the 3D view's workspace module, in a build with it only; kept out of the list literal below, which tests read)
 const SPACE_FILES = SPACE ? ["sagebrush-space3d.js"] : [];
-const SITE_FILES = ["version.json", "index.html", "sagebrush-app.js", ...SPACE_FILES, "sagebrush-viewer3d-xr.js", "sagebrush-mdeditor.js", "alpha-banner.js", "THIRD-PARTY-NOTICES.txt", "llms.txt", "board-format.md", "board-host-protocol.md", "board-format.schema.json", "capabilities.md", "docs-index.json", "docs-index-python.json", "docs-index-matlab.json", "docs-index-magma.json", ...UPSTREAM_FILES, "sagebrush-worker.js", "sagebrush-console.js", "sagebrush-math.js", "sagebrush-myst.js", "sagebrush-plotly.js", ...PDF_FILES, "sagebrush-viewer3d.js", "sagebrush-graphview.js", "sagebrush-notebook.js", "sagebrush-history.js", "sagebrush-analyze.js", "sagebrush-share.js", "sagebrush-share-copy.js", "s/index.html", "sagebrush-share-deps.js", "sagebrush-share-folder.js", "sagebrush-share-mine.js", "sagebrush-agent.js", "sagebrush-agent-run.js", "sagebrush-review.js", "sagebrush-e2e.js", "sagebrush-cloud.js", "sagebrush-remote.js", "sagebrush-remote-terminal.js", "s/og.png", "badge/open-in-sagebrush.svg", "runner/index.html", "fallback/index.html", ...fallbackFiles, "embed/index.html", "sagebrush-engine.wasm", "sw.js", "manifest.webmanifest", "offline-inventory.json", "sagebrush-raster.wasm", "sagebrush-nd.wasm", "sagebrush-mp.wasm", "sagebrush-skltree.wasm", "sagebrush-cloud-core.wasm", "sagebrush-export.js", "sagebrush-export-worker.js", "sagebrush-gitpush-panel.js", "sagebrush-gitpush-worker.js", "sagebrush-examples-panel.js", "sagebrush-gradescope.js", "sagebrush-code.js"];
+const SITE_FILES = ["version.json", "index.html", "sagebrush-app.js", ...SPACE_FILES, "sagebrush-viewer3d-xr.js", "sagebrush-mdeditor.js", "alpha-banner.js", "THIRD-PARTY-NOTICES.txt", "llms.txt", "board-format.md", "board-host-protocol.md", "board-format.schema.json", "capabilities.md", "docs-index.json", "docs-index-python.json", "docs-index-matlab.json", "docs-index-magma.json", ...UPSTREAM_FILES, "sagebrush-worker.js", "sagebrush-console.js", "sagebrush-math.js", "sagebrush-myst.js", "sagebrush-plotly.js", ...PDF_FILES, "sagebrush-viewer3d.js", "sagebrush-graphview.js", "sagebrush-notebook.js", "sagebrush-history.js", "sagebrush-tt.js", "sagebrush-analyze.js", "sagebrush-share.js", "sagebrush-share-copy.js", "s/index.html", "sagebrush-share-deps.js", "sagebrush-share-folder.js", "sagebrush-share-mine.js", "sagebrush-agent.js", "sagebrush-agent-run.js", "sagebrush-review.js", "sagebrush-e2e.js", "sagebrush-cloud.js", "sagebrush-remote.js", "sagebrush-remote-terminal.js", "s/og.png", "badge/open-in-sagebrush.svg", "runner/index.html", "fallback/index.html", ...fallbackFiles, "embed/index.html", "sagebrush-engine.wasm", "sw.js", "manifest.webmanifest", "offline-inventory.json", "sagebrush-raster.wasm", "sagebrush-nd.wasm", "sagebrush-mp.wasm", "sagebrush-skltree.wasm", "sagebrush-cloud-core.wasm", "sagebrush-export.js", "sagebrush-export-worker.js", "sagebrush-gitpush-panel.js", "sagebrush-gitpush-worker.js", "sagebrush-examples-panel.js", "sagebrush-gradescope.js", "sagebrush-code.js"];
 /** web/dist's top-level bundles the site doesn't serve: the desktop app's self-test (app/build-frontend.mjs). */
 const NOT_ON_SITE = ["sagebrush-selftest.js", "sagebrush-desktop.js", "sagebrush-ipc-probe.js", "sagebrush-terminal-probe.js"]; // (and the LaTeX editor's, sagebrush-latex*, copied below in a LaTeX build)
 {

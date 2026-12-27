@@ -169,16 +169,16 @@ try {
   await press(b, "They match");
   await press(a, "Done");
   await saved(b);
-  ok(await there(b, H1.id) && /lab box/.test(await line(b, H1.id)) && /read only copy/.test(await b.until(`/read only copy/.test((${place(H1.id)})?.innerText ?? "")`, 15000).then(() => line(b, H1.id), () => line(b, H1.id))), "approved, it has the host's copy in its Files, under the host's name, though it never met the host", await line(b, H1.id));
+  ok(await b.until(`/^\\W*lab box\\s+saved in Cloud/.test((${place(H1.id)})?.innerText ?? "")`, 30000).then(() => true, () => false), "approved, it has the host itself in its Files, as the first one has it: the account's hosts are its hosts", await line(b, H1.id));
   ok((await download(b, 1, H1.id, "/proj/data.bin")).equals(BYTES), "a file there is what's on the host, byte for byte");
-  ok(await find(b, H1.id, "/proj/notes.txt") && !(await b.ev(`!!${row(H1.id, "/other.txt")}`)), "and only what is saved");
+  ok(await find(b, H1.id, "/proj/notes.txt") && (await find(b, H1.id, "/other.txt")), "and what isn't saved is there too");
   // (another name, and something new in the folder)
   await H1.call({ fn: "name", name: "lab two" });
   await H1.call({ fn: "write", path: "proj/later.txt", bytes: Buffer.from("saved later\n").toString("base64") });
   await status(H1, (s) => s.state === "saved" && s.saved.files === 3);
   await load(b, 1);
   await saved(b);
-  ok(await b.until(`/lab two/.test((${place(H1.id)})?.innerText ?? "")`, 30000).then(() => true, () => false) && (await download(b, 1, H1.id, "/proj/later.txt")).toString() === "saved later\n", "the host renamed and its folder changed: so is the copy's place, after a reload", await line(b, H1.id));
+  ok(await b.until(`/lab box\\s+saved in Cloud/.test((${place(H1.id)})?.innerText ?? "")`, 30000).then(() => true, () => false) && (await download(b, 1, H1.id, "/proj/later.txt")).toString() === "saved later\n", "the host names itself anew and its folder changes: what's new is there after a reload, the host under the name it was paired by", await line(b, H1.id));
 
   // (one saved from there, which the first browser hasn't met yet)
   const H0 = await host("other box", { "proj/own.txt": "saved from the second browser\n" });
@@ -224,10 +224,16 @@ try {
   ok((await line(c, H1.id)) === null, "in with the recovery code: nothing opens till it's said which other browsers stay", await line(c, H1.id));
   const code2 = await sheet(c);
   await title(c, "Your other browsers").then(() => press(c, "Remove the ticked ones"));
+  await c.until(`!!${button(MFK, "Go on")}`, 60000);
+  ok(/lab box isn't connected, and still lets it in until one of your browsers reaches it\./.test(await text(c)), "the others removed: the host that's off is named", await text(c));
+  await press(c, "Go on");
+  await title(c, "Your hosts");
+  ok(/Your hosts are listed again: lab box\./.test(await text(c)), "…and the account's hosts are listed, with the way in at each; not the one that was forgotten with the browser that added it", await text(c));
+  await press(c, "Go on");
   await c.until(`!${MFK} || !!${button(MFK, "Done")} || !!${button(MFK, "Close")}`, 60000);
   await c.ev(`(${MFK}?.close(), true)`);
   await saved(c);
-  ok(code2 !== code && await there(c, H1.id) && /lab two/.test(await line(c, H1.id)), "the host and every browser lost: with the recovery code, a new browser has the copy", await line(c, H1.id));
+  ok(code2 !== code && (await c.until(`/lab box\\s+offline · read only copy/.test((${place(H1.id)})?.innerText ?? "")`, 30000).then(() => true, () => false)), "the host and every browser lost: with the recovery code, a new browser has the copy", await line(c, H1.id));
   ok((await download(c, 2, H1.id, "/proj/data.bin")).equals(BYTES) && (await download(c, 2, H1.id, "/proj/last.txt")).toString() === "the last save\n", "…each file byte for byte, the last save's too");
   ok((await there(c, H0.id)) && (await download(c, 2, H0.id, "/proj/own.txt")).toString() === "saved from the second browser\n", "…and the other host's, saved from a browser that was removed since");
   ok((await keyed(c)).every((v) => v.epoch === 3 || v.epoch === 2) && J(await c.ev(`indexedDB.databases().then((x) => x.map((d) => d.name))`)).includes("sagebrush-host-copies-v1"), "(sealed again for the chain as it is now)", await keyed(c));
@@ -237,7 +243,7 @@ try {
   await pair(c, 2, H2);
   await there(c, H1.id);
   await menu(c, place(H1.id), "Saved in Cloud…");
-  ok(await has(c, "lab two isn't paired with this browser. Its saved copy is read only.", DLG), "its dialog says that the host isn't paired here", await text(c, DLG));
+  ok(await has(c, "lab box is off. Its saved copy is read only.", DLG), "its dialog says that the host is off", await text(c, DLG));
   await press(c, "Restore…", DLG);
   await c.until(`${DLG}?.querySelector("input")?.value === "~/proj"`, 15000).catch(() => {});
   await press(c, "Restore", DLG);
@@ -260,14 +266,14 @@ try {
   await load(c, 2);
   await saved(c);
   await sleep(2500);
-  ok((await line(c, H1.id)) === null, "…nor under a higher number", await line(c, H1.id));
+  ok(/lab box\s+offline$/.test(await line(c, H1.id)), "…nor under a higher number", await line(c, H1.id));
   await store.put(`vols/${V1}/HEAD`, now);
   const strange = "z".repeat(26);
   await db.prepare("UPDATE host_drives SET host = ?2 WHERE volume = ?1").bind(V1, strange).run();
   await load(c, 2);
   await saved(c);
   await sleep(2500);
-  ok((await line(c, strange)) === null && (await line(c, H1.id)) === null, "the copy under another host's name: not opened");
+  ok((await line(c, strange)) === null && /lab box\s+offline$/.test(await line(c, H1.id)), "the copy under another host's name: not opened", [await line(c, strange), await line(c, H1.id)]);
   await db.prepare("UPDATE host_drives SET host = ?2 WHERE volume = ?1").bind(V1, H1.id).run();
   await load(c, 2);
   ok(await there(c, H1.id) && (await find(c, H1.id, "/proj/last.txt")), "(as it was: there again)");
@@ -280,9 +286,12 @@ try {
   await menu(c, place(H1.id), "Saved in Cloud…");
   await press(c, "Delete the copy", DLG);
   await press(c, "Delete it for good", DLG);
-  await c.until(`!${place(H1.id)}`, 40000).catch(() => {});
+  await c.until(`!${DLG}`, 40000).catch(() => {});
+  await load(c, 2);
+  await saved(c);
+  await sleep(2500);
   const at2 = [await text(c, DLG), (await db.prepare("SELECT * FROM host_drives").all()).results];
-  ok((await line(c, H1.id)) === null && (await keyed(c)).every((v) => v.vid !== V1) && (await keyed(c)).length === 2, "the copy deleted: its place is gone, and what opened it from the site", [await line(c, H1.id), await keyed(c), at2]);
+  ok(/lab box\s+offline$/.test(await line(c, H1.id)) && (await keyed(c)).every((v) => v.vid !== V1) && (await keyed(c)).length === 2, "the copy deleted: the host is only off then, and what opened the copy is gone from the site", [await line(c, H1.id), await keyed(c), at2]);
   const V2 = (await copies()).find((x) => x.host === H2.id).volume;
   const put = (i, v) => fetch(`${origins[i].origin}/api/sync/v1/e2e/volume-key/${v}`, { method: "PUT", headers: { "content-type": "application/json" }, body: "{}" }).then((r) => r.status);
   ok((await put(2, V2)) !== 404 && (await put(2, V1)) === 404 && (await put(3, V2)) === 404, "a key is taken for the account's own copies only: not for one that's deleted, nor another account's", [await put(2, V2), await put(2, V1), await put(3, V2)]);

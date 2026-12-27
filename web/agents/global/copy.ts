@@ -1,12 +1,12 @@
 // The page's copy of the global records (host/src/global/records.ts has the rules, host/docs/global.md the design): what
 // the person's agents share across their hosts and with the agents in this page. Kept in this browser (db.ts); given to
 // and taken from each host the page is connected to (carry.ts).
-//   - Whose word: this browser's own signatures, and those of a browser the person vouched for here (`vouch`), are the
-//     person's. No host's word makes a record theirs.
+//   - Whose word: this browser's own signatures, and those of a browser the person vouched for here (`vouch`), or that is one of
+//     their account's (`theirs`), are the person's. No host's word makes a record theirs.
 //   - Changes go one after another (`turn`), so a version comes after what is here as it's made.
 import { sha256Hex } from "../../sha256";
 import { hasCredential } from "../../../host/src/secrets";
-import { afterOf, bytesOf, check, COPY_BYTES, COPY_MAX, Gone, isSigned, type Kept, type Lived, livedAt, notGiven, oldVersions, overOf, type Rec, type Said, sinceOf, textOf, THREAD_MAX, trustedKeys, VERSIONS_MAX, wordsIn } from "../../../host/src/global/records";
+import { afterOf, bytesOf, check, COPY_BYTES, COPY_MAX, Gone, isSigned, type Kept, type Lived, livedAt, notGiven, oldVersions, overOf, type Rec, type Said, sinceOf, textOf, THREAD_MAX, trustedKeys, versioned, VERSIONS_MAX, wordsIn } from "../../../host/src/global/records";
 import { everTheirs, wordRoom } from "../../../host/src/global/hostword";
 import { openShares, spent } from "../../../host/src/global/shares";
 import { signedBy, type SignKey } from "../../workspace/hostlink/sign-key";
@@ -41,7 +41,7 @@ export const idOf = (r: Rec) => hashOf(textOf(r)).slice(0, 40);
 const DIGITS = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";
 export const codeOf = (key: string) => [...BigInt(`0x${hashOf(key).slice(0, 25)}`).toString(32).padStart(20, "0")].map((c) => DIGITS[parseInt(c, 32)]).join("").replace(/(.{5})(?=.)/g, "$1 ");
 
-export type CopyOptions = { db: Db; signer: () => Promise<SignKey>; now?: () => number; /** another tab is told */ tell?: (ids: string[]) => void; verify?: typeof signedBy; /** (tests) how many records one share is, and the whole copy */ share?: number; most?: number };
+export type CopyOptions = { db: Db; signer: () => Promise<SignKey>; now?: () => number; /** the keys of the person's other browsers, by the account (page/global.ts) */ theirs?: () => string[]; /** another tab is told */ tell?: (ids: string[]) => void; verify?: typeof signedBy; /** (tests) how many records one share is, and the whole copy */ share?: number; most?: number };
 export async function openCopy(o: CopyOptions) {
   const now = o.now ?? Date.now, verify = o.verify ?? signedBy, most = o.most ?? COPY_MAX;
   const all = new Map<string, Kept>(), rows = new Map<string, Row>(), about = new Map<string, Kept[]>(), size = new Map<string, number>(), listeners = new Set<(ids: string[]) => void>();
@@ -68,12 +68,15 @@ export async function openCopy(o: CopyOptions) {
     const l = (about.get(r.rec.of) ?? []).filter((x) => x.id !== r.id);
     if (l.length) about.set(r.rec.of, l); else about.delete(r.rec.of);
   }
+  /** What there is on whose word is the person's: the account's other browsers as this one's own yes to each, made before any no. */
+  const words = (): Kept[] => [...all.values(), ...(o.theirs?.() ?? []).map((of): Kept => ({ id: `account ${of}`, rec: { kind: "browser", of, by: { key: key.key }, after: [], data: { mine: true } } as unknown as Rec, person: true, since: 0 }))];
   /** Whose word is the person's, looked at again when a browser was vouched for, or no longer. */
   function settle() {
-    const next = trustedKeys([key.key], all.values());
-    if (next.size === keys.size && [...next].every((x) => keys.has(x))) return;
+    const next = trustedKeys([key.key], words());
+    if (next.size === keys.size && [...next].every((x) => keys.has(x))) return false;
     keys = next;
     for (const r of rows.values()) hold(r);
+    return true;
   }
   const tell = (ids: string[], elsewhere = true) => { rev++; if (elsewhere && ids.length) o.tell?.(ids); for (const f of [...listeners]) { try { f(ids); } catch (e) { console.warn("global:", e); } } };
   for (const r of had) if (check(r.rec).ok) hold(r);
@@ -81,13 +84,14 @@ export async function openCopy(o: CopyOptions) {
   /** What the person wrote, and no host has yet. */
   const onlyHere = (k: Kept) => isSigned(k.rec.by) && !rows.get(k.id)?.there;
   /** Inside a turn: what nothing hangs on any more goes (records.ts): a note's older versions, of all or of `notes`, but for
-   *  the person's that no host has yet; and threads that are over, once a host has all of one. The hosts' own boards keep
+   *  the person's that no host has yet (a bookmark's or a history's go at once, also in a browser with no host: what was
+   *  taken off is gone, and a week of history is written anew many times); and threads that are over, once a host has all of one. The hosts' own boards keep
    *  those they had. */
   async function letGo(notes?: Iterable<string>): Promise<number> {
-    const old = (x: Kept[]) => oldVersions(x).filter((k) => !onlyHere(k)), threads: [string, string[]][] = [];
+    const old = (x: Kept[]) => oldVersions(x).filter((k) => k.rec.kind !== "note" || !onlyHere(k)), threads: [string, string[]][] = [];
     const l = notes ? [...new Set(notes)].flatMap((of) => old(about.get(of) ?? [])) : [...about].flatMap(([of, x]) => {
-      if (x[0].rec.kind === "note") return old(x);
       const o = overOf(x, hadFor);
+      if (versioned(x[0].rec.kind) && o.length < x.length) return old(x);
       if (!o.length || !o.every((k) => rows.get(k.id)?.there)) return [];
       threads.push([of, o.map((k) => k.id)]);
       return o;
@@ -108,7 +112,7 @@ export async function openCopy(o: CopyOptions) {
     return given;
   }
 
-  const room1 = (r: Rec) => wordRoom(r, isSigned(r.by) && keys.has(r.by.key), r.kind === "host" || r.kind === "outside" ? everTheirs([key.key], all.values()) : keys, all.values());
+  const room1 = (r: Rec) => wordRoom(r, isSigned(r.by) && keys.has(r.by.key), r.kind === "host" || r.kind === "outside" ? everTheirs([key.key], words()) : keys, all.values());
   /** Why there's no room for one more, or null. `with1`: of the same, about to be kept with it; `more`: of any. */
   function full(r: Rec, with1 = 0, more = 0): { why: string } | null {
     const count = all.size + more, words = room1(r);
@@ -116,7 +120,7 @@ export async function openCopy(o: CopyOptions) {
     if (words && count < most + words) return null;
     if (count >= most || bytes >= COPY_BYTES) return { why: "this browser holds the records it can" };
     if (isSigned(r.by) && keys.has(r.by.key)) return null;
-    if ((about.get(r.of) ?? []).filter((k) => !k.person).length + with1 >= (r.kind === "note" ? VERSIONS_MAX : THREAD_MAX)) return { why: "there are too many versions of that already" };
+    if ((about.get(r.of) ?? []).filter((k) => !k.person).length + with1 >= (versioned(r.kind) ? VERSIONS_MAX : THREAD_MAX)) return { why: "there are too many versions of that already" };
     return null;
   }
   /** Room in a host's share: the oldest it brought that says nothing any more goes. False: there is none. */
@@ -150,7 +154,7 @@ export async function openCopy(o: CopyOptions) {
       if (gone.has(id)) { if (last) got.had++; else went.push([at, x]); return; }
       if (isSigned(c.rec.by) && !(await verify(c.rec.by.key, c.rec.sig!, textOf(c.rec)))) { got.refused.push({ at, id, why: "its signature is wrong" }); return; }
       // (a version of a note that a later one here stands for)
-      const here = c.rec.kind === "note" ? about.get(c.rec.of) : undefined;
+      const here = versioned(c.rec.kind) ? about.get(c.rec.of) : undefined;
       if (here && oldVersions([...here, { id, rec: c.rec, person: false, since: 0, from }]).some((k) => k.id === id)) { got.had++; return; }
       const no = hasCredential(wordsIn(c.rec)) ? { why: "it contains what looks like a credential" } : full(c.rec);
       if (no) { got.refused.push({ at, id, ...no }); return; }
@@ -170,7 +174,7 @@ export async function openCopy(o: CopyOptions) {
     if (add.length) try { await o.db.put(add.filter((r) => rows.has(r.id)), back.map(([of]) => of)); } catch (e) { for (const r of add) drop(r); for (const b of back) gone.add(...b); tell([], false); throw e; }
     settle();
     // (a tab that can't clear out now does it later)
-    if (add.length) { await letGo(add.filter((r) => r.rec.kind === "note").map((r) => r.rec.of)).catch(() => {}); tell(got.took); }
+    if (add.length) { await letGo(add.filter((r) => versioned(r.rec.kind)).map((r) => r.rec.of)).catch(() => {}); tell(got.took); }
     return got;
   }
   type Make = { kind: Rec["kind"]; of: string; data: object; by: "person" | Omit<Said, "host" | "name"> };
@@ -192,7 +196,7 @@ export async function openCopy(o: CopyOptions) {
     const bad = whole ? out.find((r): r is { why: string } => "why" in r) : undefined;
     if (bad) return list.map(() => bad);
     if (checked) return [];
-    if (rows1.length) { await o.db.put(rows1); for (const r of rows1) hold(r); settle(); const kept = new Map(rows1.map((r) => [r.id, all.get(r.id)!])); await letGo(rows1.filter((r) => r.rec.kind === "note").map((r) => r.rec.of)).catch(() => {}); tell(rows1.map((r) => r.id)); return out.map((r) => ("why" in r ? r : kept.get(r.id)!)); }
+    if (rows1.length) { await o.db.put(rows1); for (const r of rows1) hold(r); settle(); const kept = new Map(rows1.map((r) => [r.id, all.get(r.id)!])); await letGo(rows1.filter((r) => versioned(r.rec.kind)).map((r) => r.rec.of)).catch(() => {}); tell(rows1.map((r) => r.id)); return out.map((r) => ("why" in r ? r : kept.get(r.id)!)); }
     return out.map((r) => ("why" in r ? r : all.get(r.id)!));
   }
   async function make(kind: Rec["kind"], of: string, data: object, by: Make["by"]): Promise<Kept> {
@@ -234,6 +238,8 @@ export async function openCopy(o: CopyOptions) {
       return [...by].map(([key, x]) => ({ key, code: codeOf(key), ...x }));
     },
     /** The person says whether another browser is theirs. */
+    /** The account's browsers changed. */
+    known: () => { if (!over && settle()) tell([], false); },
     vouch: (key: string, mine: boolean) => turn(() => make("browser", key, { mine }, "person")),
     onChange: (f: (ids: string[]) => void) => { listeners.add(f); return () => void listeners.delete(f); },
     stop: () => { over = true; clearInterval(every); listeners.clear(); },

@@ -47,6 +47,7 @@ export type Approval = ShortApproval & { what: string; cwd?: string; why?: strin
  *  joined by "/"; the first of each is the default. `careful`: what a chat held back gets as it changes to this agent. */
 export type Modes = { parts: { label: string; choices: { id: string; label: string; about: string }[] }[]; careful: string };
 export type ChatSummary = {
+  activeSince?: number; lastReply?: string; wakes?: string[];
   id: string; title: string; agent: AgentKind; created: number; updated: number;
   model?: string; effort?: string; /** an open model's, if the person chose them: its temperature, and the most steps a turn (0: no limit) */ temperature?: number; maxSteps?: number; asking?: string; questions?: ShortQuestion[];
   /** its mode, if not its agent's default, and the folder the person chose for it; what its agent waits to be allowed */
@@ -711,6 +712,8 @@ export class HostChats {
   /** The id a message goes with: that of the same text in the box that didn't go (if the host has that one after all, it
    *  says "duplicate"), else a new one. */
   idFor(conversation: string, text: string): string { this.hear(); return this.of(conversation).find((p) => p.text === text && p.at === undefined && !p.taken)?.id ?? newId(); }
+  /** Retry of a cut-off reply starts a new exchange even if the box holds the same words. */
+  newMessageId() { return newId(); }
   /** A message whose fate isn't known, from before the page was loaded again, or sent otherwise (an answer to a question):
    *  in doubt since `at`, or in the box. */
   unanswered(conversation: string, text: string, id: string, at?: number, steer?: boolean, passed?: boolean, turn?: string, mark?: number) {
@@ -849,7 +852,7 @@ export class HostChats {
         // (one this browser showed as it was sent: now in its place)
         if (c.sending?.delete(p.id)) t.entries = t.entries.filter((x) => !(x.kind === "user" && x.id === p.id));
         const steer = p.steer === true && !!runningTurn(t);
-        const entry: UserEntry = { kind: "user", id: p.id, text: p.text, mode: steer ? "steer" : "sent", time: e.t };
+        const entry: UserEntry = { kind: "user", id: p.id, text: p.text, mode: steer ? "steer" : "sent", time: e.t, ...(p.theirs === true ? { theirs: true as const } : {}) };
         if (steer) entry.receipt = "steering";
         if (typeof p.answers === "string" && QUESTION_ID_RE.test(p.answers)) entry.answers = t.asked?.[p.answers]?.text ?? p.answers;
         // (an answer that never reached the agent, sent again: here now, not where it was)

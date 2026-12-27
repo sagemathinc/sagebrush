@@ -111,6 +111,10 @@ for (const agent of ["claude", "codex"]) {
   ok(now === "stopped" && E.became(c.id, "ap-s") === "stopped", "the person stops it just then: stopped, also after a restart", [now, E.became(c.id, "ap-s")]); E.stopAll();
   const said = (l, id) => l.map((k) => { const X = open(k.to), b = X.became(id, "ap-s"); X.stopAll(); return [k.line, b]; }), then = said(at, c.id);
   ok(then.length > 1 && then.every(([, b]) => b === "stopped"), "…and where the host is killed after any line of that", then);
+  // (…and one that waits behind it, which the same Stop takes back)
+  const w = begin(); w.C.send(w.id, { id: "ap-w", text: "and one more", from }); const waited = w.C.became(w.id, "ap-w"), at3 = await killed(w.C, w.id, w.dir, ["ap-s", "ap-w"], async () => { w.C.interrupt(w.id); await until(() => !w.C.isRunning(w.id), 5000); }), end = w.C.became(w.id, "ap-w"); w.C.stopAll();
+  const then3 = at3.map((k) => { const X = open(k.to), b = X.became(w.id, "ap-w"); X.stopAll(); return [k.line, b]; });
+  ok(waited === "queued" && end === "stopped" && then3.length > 1 && then3.every(([, b]) => b === "stopped"), "…one that waited behind it: the same, whichever line of that was the last", [waited, end, then3]);
   const h = begin(), at2 = await killed(h.C, h.id, h.dir, ["ap-s"], async () => { h.C.stopAll(); await until(() => !h.C.isRunning(h.id), 5000); }), then2 = said(at2, h.id);
   ok(then2.length && then2.every(([, b]) => b === "queued"), "…a host that stops, killed after any line of that: it waits there again", then2);
   // (its program is being installed: the turn waits, over a restart too)

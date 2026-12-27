@@ -23,7 +23,7 @@ import type { ToolTable } from "../../tools/table.ts";
 import { noMemory, placeFor } from "../../share.ts";
 import { wasKilled } from "../tools.ts";
 import { agentEnv } from "../turn.ts";
-import { editKeepsCells, looksLikeJson, notebookFromText, notebookText, readOnlyRanges, roundTrips } from "./notebook-text.ts";
+import { notebookEdited, notebookForm as formOf, notebookJson as jsonOf, notebookText, notebookWritten } from "./notebook-text.ts";
 import type { ToolOut, ToolSpec, Tools } from "./pi.ts";
 import { errText } from "./words.ts";
 
@@ -67,8 +67,8 @@ export function pathFor(raw: unknown, cwd: string, strict: boolean, hostDir?: st
   if (hostDir && (inside(resolve(hostDir), abs) || (existsSync(hostDir) && inside(realpathSync(hostDir), real)))) throw new Error("that is the agent host's own folder: not for its agents' tools");
   if (!strict) return abs;
   const root = realpathSync(cwd);
-  if (!inside(root, real)) throw new Error("strict mode: only files in the working folder");
-  if (relative(root, real).split(sep).some((part) => part.startsWith("."))) throw new Error("strict mode: no file or folder whose name starts with \".\"");
+  if (!inside(root, real)) throw new Error(`strict mode: only files in the working folder (${root}) can be read here. The person can allow commands with the switch "Run commands" in this chat's settings ("Agent and model…").`);
+  if (relative(root, real).split(sep).some((part) => part.startsWith("."))) throw new Error(`strict mode: only files in the working folder (${root}) whose names don't start with "." can be read here. The person can allow commands with the switch "Run commands" in this chat's settings ("Agent and model…").`);
   return real;
 }
 
@@ -79,7 +79,7 @@ export type OpenToolsOptions = {
   chat?: string;
   /** the host's tools for agents, called for this conversation */
   table?: ToolTable;
-  /** the reaches this model is allowed (the tags of tools/table.ts `uses` it may get: "gh", "chats", "run"); a host tool
+  /** the reaches this model is allowed (the tags of tools/table.ts `uses` it may get: "gh", "chats", "run", "memory"); a host tool
    *  is offered only if every one of its tags is here (an unknown tag never is). Default: none, so only the host tools
    *  that reach nothing beyond the conversation. */
   allow?: ReadonlySet<string>;
@@ -96,8 +96,8 @@ export function toolSpecs(o: OpenToolsOptions): ToolSpec[] {
   const allow = o.allow ?? new Set<string>();
   // (a tool that doesn't say what it reaches (no `uses`) is never offered: a forgotten tag fails closed)
   const host = (o.table?.withUses(o.chat) ?? []).filter((t) => t.uses !== null && t.uses.every((u) => allow.has(u))).map((t) => {
-    const s = t.inputSchema as { properties?: Record<string, unknown>; required?: string[] };
-    return { name: t.name, args: s.properties ?? {}, required: s.required ?? [], doc: t.description };
+    const s = t.inputSchema as { properties?: Record<string, unknown>; required?: string[]; additionalProperties?: unknown };
+    return { name: t.name, args: s.properties ?? {}, required: s.required ?? [], doc: t.description, ...(s.additionalProperties === true ? { loose: true } : {}) };
   });
   return [...FILE_TOOLS, ...(o.strict() ? [] : [RUN_TOOL]), ...host.filter((h) => !FILE_TOOLS.some((f) => f.name === h.name) && h.name !== "run")];
 }
@@ -107,7 +107,7 @@ export function openTools(chat: string, o: OpenToolsOptions): Tools {
   const names = () => new Set(toolSpecs(o).map((t) => t.name));
   return {
     async call(name, args, signal): Promise<ToolOut> {
-      if (!names().has(name)) return { text: `There is no tool ${String(name).slice(0, 64)} here${name === "run" && o.strict() ? " (strict mode: no commands)" : ""}.`, isError: true };
+      if (!names().has(name)) return { text: `There is no tool ${String(name).slice(0, 64)} here${name === "run" && o.strict() ? " (strict mode: no commands). The person can allow commands with the switch \"Run commands\" in this chat's settings (\"Agent and model…\")" : ""}.`, isError: true };
       try {
         switch (name) {
           case "ls": return ls(pathFor(args.path ?? ".", o.cwd, o.strict(), o.hostDir));
@@ -132,12 +132,7 @@ function ls(p: string): ToolOut {
 
 const isNotebook = (p: string) => /\.ipynb$/i.test(p);
 const nameOf = (p: string) => p.split(sep).pop()!;
-/** A notebook's text form, if it gives back exactly its cells (notebook-text.ts roundTrips); else null: the notebook is
- *  read and edited as its JSON, so no cell or output is ever lost to the text form. */
-function notebookForm(p: string, raw: string): string | null {
-  const t = notebookText(nameOf(p), raw);
-  return t !== null && roundTrips(nameOf(p), raw, t) ? t : null;
-}
+const notebookForm = (p: string, raw: string) => formOf(nameOf(p), raw), notebookJson = (p: string, text: string) => jsonOf(nameOf(p), text);
 /** The file as the model sees it: a notebook's text form (when it round-trips), else the file's text. */
 function textForm(p: string, bytes: Buffer): { text: string; note?: string } {
   if (isNotebook(p)) {
@@ -193,13 +188,6 @@ function checkRevision(p: string, a: Record<string, unknown>, replacing: boolean
   if (exists && typeof a.expected_revision === "string" && a.expected_revision !== revOf(readFileSync(p))) return { text: `${p} changed since you read it (revision ${revOf(readFileSync(p))}): read it again`, isError: true };
   return null;
 }
-/** A notebook's .ipynb JSON as given: a real notebook (cells, nbformat 4), or a reason it isn't. */
-function notebookJson(p: string, text: string): string | null {
-  let v: any;
-  try { v = JSON.parse(text); } catch { return "isn't valid JSON"; }
-  if (!v || typeof v !== "object" || Array.isArray(v) || !Array.isArray(v.cells) || !Number.isInteger(v.nbformat) || v.nbformat < 4) return "isn't a notebook's JSON (cells, nbformat 4)";
-  return notebookText(nameOf(p), text) === null ? "isn't a notebook this host can read" : null;
-}
 function write(p: string, a: Record<string, unknown>): ToolOut {
   if (typeof a.content !== "string") return { text: "content: the file's text", isError: true };
   if (a.content.length > WRITE_MAX) return { text: `content: at most ${WRITE_MAX} characters`, isError: true };
@@ -208,14 +196,9 @@ function write(p: string, a: Record<string, unknown>): ToolOut {
   const old = existsSync(p) ? readFileSync(p, "utf8") : null;
   let text = a.content;
   if (isNotebook(p)) {
-    // (JSON that parses: a notebook's own, checked; anything else is the Markdown form (even one that starts with "{"))
-    let json = false;
-    if (looksLikeJson(a.content)) { try { JSON.parse(a.content); json = true; } catch {} }
-    if (json) { const why = notebookJson(p, a.content); if (why) return { text: `${p}: that ${why}; write the notebook in its Markdown form`, isError: true }; }
-    else {
-      if (old !== null && notebookText(nameOf(p), old) !== null && notebookForm(p, old) === null) return { text: `${p}: this notebook's Markdown form would lose some of its cells: write it as its .ipynb JSON`, isError: true };
-      text = notebookFromText(nameOf(p), a.content, old);
-    }
+    const w = notebookWritten(nameOf(p), a.content, old);
+    if ("why" in w) return { text: `${p}: ${w.why}`, isError: true };
+    text = w.text;
   }
   put(p, text);
   return { text: `${old === null ? "Wrote" : "Replaced"} ${p} (revision ${revOf(text)})` };
@@ -234,14 +217,13 @@ function edit(p: string, a: Record<string, unknown>): ToolOut {
   const at = form.indexOf(a.old_string);
   if (at < 0) return { text: `old_string isn't in ${p}: read it again`, isError: true };
   if (form.indexOf(a.old_string, at + 1) >= 0) return { text: `old_string is in ${p} more than once: give more of it`, isError: true };
-  if (nb !== null && readOnlyRanges(nb).some(([s, e]) => at < e && at + a.old_string.length > s)) return { text: `that's in a read-only part of ${p} (its head line, or a cell's last outputs): change the cell's code, and run it`, isError: true };
   const next = form.slice(0, at) + a.new_string + form.slice(at + a.old_string.length);
   let text = next;
-  // (an edit changes only the cells it touches: one that would merge or drop another (an unclosed ``` fence in
-  //  Markdown takes in the cells after it) is refused, so no cell or output is lost to it)
-  const kept = nb === null ? null : editKeepsCells(nameOf(p), nb, at, at + a.old_string.length, next);
-  if (nb !== null && !kept) return { text: `${p}: that edit would merge or drop cells it doesn't touch (a \`\`\` fence left open in Markdown takes in the cells after it): close the fence, or edit those cells too: nothing changed`, isError: true };
-  if (nb !== null) text = notebookFromText(nameOf(p), next, raw, kept!);
+  if (nb !== null) {
+    const w = notebookEdited(nameOf(p), raw, nb, [at], a.old_string, a.new_string);
+    if ("why" in w) return { text: `${p}: ${w.why}`, isError: true };
+    text = w.text;
+  }
   else if (isNotebook(p) && notebookText(nameOf(p), raw) !== null) { const why = notebookJson(p, next); if (why) return { text: `${p}: after that edit the notebook ${why}: nothing changed`, isError: true }; }
   put(p, text);
   return { text: `Edited ${p} (revision ${revOf(text)})` };

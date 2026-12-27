@@ -5,10 +5,12 @@
 import { knowOwner } from "../../workspace/account";
 import type { FrameCall, ToolResult, ToolSchema } from "../../workspace/agent-frame-host";
 import { HOSTS_CHANGED, type HostRecord } from "../../workspace/hostlink/hosts";
-import { CHAT_MEMORY_OFF, COPY_ASK, COPY_TOLD, COPY_WHOSE, copyHidden, copyOf, copySettled, copyWaits, dropCopy, HOSTS_FORGOTTEN, ownerNow, ownerSettled } from "../../workspace/hostlink/sign-out";
+import { CHAT_MEMORY_OFF, COPY_ASK, COPY_TOLD, COPY_WHOSE, copyHidden, copyOf, copySettled, copyWaits, dropCopy, HOSTS_ACCOUNT, HOSTS_FORGOTTEN, ownerNow, ownerSettled } from "../../workspace/hostlink/sign-out";
 import { dropSignKey } from "../../workspace/hostlink/sign-key";
+import { accountSigners } from "../../workspace/hostlink/account-local";
 import type { GlobalPart } from "../global/index";
 import { type HostLink, linkOf, onOurs, ourHosts } from "./host-live";
+import { onAccountHosts } from "./host-follow";
 import { toast } from "./dom";
 import { askWhose } from "./global-whose";
 import { GLOBAL_INSTRUCTION, GLOBAL_NAMES, GLOBAL_TOOLS } from "./global-tools";
@@ -31,9 +33,13 @@ const BOARD = new Set(["post", "claim", "done", "decide"]);
 /** Told with the copy as it's opened, as a project or whose word is the person's changes in it, and with null as it goes. */
 export const onProjects = new Set<(p: GlobalPart | null) => void>();
 const tellProjects = () => { for (const f of [...onProjects]) f(part); };
+/** Told as a bookmark or a line of history changes in it (of the copy itself: onProjects). */
+export const onMarks = new Set<() => void>();
+const MARKS = new Set(["mark", "seen"]);
 /** Something of the copy changed: the board's threads one by one, anything else all of it. */
 function news(ids: string[]) {
   const l = ids.map((id) => part?.copy.get(id)?.rec);
+  if (l.some((r) => r && MARKS.has(r.kind))) { for (const f of [...onMarks]) f(); if (l.every((r) => r && MARKS.has(r.kind))) return; }
   if (!l.length || l.some((r) => !r || r.kind === "project" || r.kind === "browser")) tellProjects();
   if (!l.length || l.some((r) => !r || !BOARD.has(r.kind))) return changed();
   for (const thread of new Set(l.map((r) => r!.of))) for (const f of [...link.notify]) { try { f("board.changed", { thread }); } catch (e) { console.warn("global:", e); } }
@@ -100,7 +106,7 @@ export function globalPart(pressed = false): Promise<GlobalPart | null> {
     if (!(await known(over))) return null;
     const m = (await import(new URL("./global.js", import.meta.url).href)) as typeof import("../global/index");
     if (over()) return null;
-    const p = await theirs(m.openGlobal, over);
+    const p = await theirs(() => m.openGlobal(accountSigners), over);
     if (!p || over()) { p?.stop(); return null; }
     part = p; whose = ownerNow(); failed = ""; link.down = undefined;
     link.client = { call: p.call } as unknown as HostLink["client"];
@@ -197,6 +203,9 @@ if (typeof window !== "undefined" && uiNext()) {
   window.addEventListener(COPY_ASK, ask);
   window.addEventListener("storage", (e) => { if (e.key !== COPY_WHOSE) return; if (e.newValue !== null) ask(); else if (waits === "later") { waits = ""; void globalPart(); } });
   onOurs.add(meet);
+  // (what the account's other browsers signed is the person's, once it's known which they are)
+  onAccountHosts(() => part?.copy.known());
+  window.addEventListener("storage", (e) => { if (e.key === HOSTS_ACCOUNT) part?.copy.known(); });
   setTimeout(() => void globalPart(), 1000);
 }
 
@@ -227,8 +236,8 @@ async function partNow(): Promise<GlobalPart | null> {
   onWaits.add(asked);
   try { return await Promise.race([globalPart(), wait]); } finally { onWaits.delete(asked); }
 }
-/** An agent's call: the chat is the page's word (the frame host's), whatever its arguments say. */
-export async function globalCall(c: Pick<FrameCall, "chat" | "name" | "args">): Promise<ToolResult> {
+/** An agent's call: the chat, and what its agent is (`who`), are the page's word (the frame host's), whatever its arguments say. */
+export async function globalCall(c: Pick<FrameCall, "chat" | "name" | "args"> & { who?: string }): Promise<ToolResult> {
   const say = (text: string, isError = false): ToolResult => ({ content: [{ type: "text", text }], ...(isError ? { isError: true } : {}) });
   if (!chatMemory(c.chat)) return say("The person turned memory and the board off for this chat.", true);
   if (copyHidden()) return say("Nobody is signed in here now: the person's memory and the board are shut.", true);
@@ -236,7 +245,7 @@ export async function globalCall(c: Pick<FrameCall, "chat" | "name" | "args">): 
   if (waits && copyOf() !== null) return say("This browser keeps notes for the person who was signed in before. Until they sign in again, or delete them, memory and the board aren't open here.", true);
   if (waits) return say("The person hasn't said yet whether what was written in this browser before they signed in is theirs. Until then their memory and the board aren't open here.", true);
   if (!p) return say(`The person's memory can't be opened in this browser now${failed ? ` (${failed})` : ""}.`, true);
-  try { const r = await p.tools.call(c.chat, c.name, c.args); return globalNow() === p ? say(r.text, r.isError) : say("The person signed out.", true); } catch (e) { return say(String((e as Error)?.message ?? e), true); }
+  try { const r = await p.tools.call(c.chat, c.name, c.args, c.who); return globalNow() === p ? say(r.text, r.isError) : say("The person signed out.", true); } catch (e) { return say(String((e as Error)?.message ?? e), true); }
 }
 /** What goes to the agent after a message of the person's: "" when there's nothing new, it's off, or it takes too long. */
 export function globalContext(chat: string, message: string): Promise<string> {

@@ -6,6 +6,7 @@
 //   bun host/test/test-check-tools.mjs
 // ci: checks.1 order=92 runner=bun
 import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, symlinkSync, writeFileSync } from "node:fs";
+import { getPriority } from "node:os";
 import { join } from "node:path";
 import { startHost } from "../src/main.ts";
 import { Place } from "../src/files/place.ts";
@@ -26,11 +27,13 @@ process.env.TMPDIR = tmp;
 // (the program's stand-in: what it's given is in RAN; a word in the file's text says what it does)
 const RAN = join(home, "ran.log"), PNG = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47]), Buffer.from("page two")]);
 writeFileSync(join(home, "sb.mjs"), `
-import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { appendFileSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { spawn } from "node:child_process";
+import { getPriority, tmpdir } from "node:os";
 const a = process.argv.slice(2), file = a[2], text = readFileSync(file, "utf8"), at = (n) => a[a.indexOf(n) + 1];
+const profile = a[0] === "latex" && /hang/.test(text) ? mkdtempSync(tmpdir() + "/sb-latex-") : undefined;
 const child = /child/.test(text) ? spawn("sleep", ["300"], { stdio: "inherit" }).pid : undefined;
-appendFileSync(${JSON.stringify(RAN)}, JSON.stringify({ a, cwd: process.cwd(), pid: process.pid, child, env: Object.keys(process.env) }) + "\\n");
+appendFileSync(${JSON.stringify(RAN)}, JSON.stringify({ a, cwd: process.cwd(), pid: process.pid, priority: getPriority(), child, profile, env: Object.keys(process.env) }) + "\\n");
 if (/hang/.test(text)) await new Promise((r) => setTimeout(r, 60000));
 if (/dies/.test(text)) { console.error("Error: no browser here"); process.exit(3); }
 if (/flood/.test(text)) { for (;;) await new Promise((r) => process.stdout.write("x".repeat(1 << 16), r)); }
@@ -66,6 +69,13 @@ const end = async (chat = A) => { writeFileSync(HOLD, "-none-"); await until(() 
   ok(r.images?.length === 1 && r.images[0].mimeType === "image/png" && r.images[0].data === PNG.toString("base64") && /page 2 of 3/.test(r.text), "the page asked for is the picture", r.images);
   ok(run.a.slice(0, 3).join() === `latex,render,${doc}` && run.cwd === join(home, "work", "paper"), "the program is given the file, in its folder", run);
   ok(!run.env.includes("SB_HOST_TOKEN") && readdirSync(join(home, "work", "paper")).join() === "doc.tex" && !readdirSync(tmp).some((n) => n.startsWith("sb-latex-build-")), "nothing is left beside the document, nor in the temporary folder", readdirSync(tmp));
+  // The renderer resolves inputs inside its working folder, relative to the real document.
+  mkdirSync(join(home, "work", "paper", "links"));
+  symlinkSync("../doc.tex", join(home, "work", "paper", "links", "alias.tex"));
+  const linked = await call("latex_build", { path: "lab:~/work/paper/links/alias.tex" }), via = ran().at(-1);
+  ok(!linked.isError && via.cwd === run.cwd && realpathSync(via.a[2]) === doc &&
+    linked.text.includes("lab:~/work/paper/links/alias.tex") && linked.text.includes("lab:~/work/paper/ch/one.tex:7:"),
+    "a linked document builds in its own folder and names its inputs there, keeping the requested address", linked.text);
   file("work/paper/ok.tex", "fine");
   const first = await call("latex_build", { path: "lab:~/work/paper/ok.tex" });
   ok(/^Built: .*0 errors, 0 warnings/.test(first.text) && first.images[0].data === Buffer.from("one").toString("base64"), "no problems, and no page said: the first", first);
@@ -89,6 +99,10 @@ const end = async (chat = A) => { writeFileSync(HOLD, "-none-"); await until(() 
   const r = await call("notebook_check", { path: "lab:~/work/a b.ipynb", timeout_s: 9 }), run = ran().at(-1);
   ok(!r.isError && /^Checked, with problems: .*: 3 code cells \(sage\), 2 not fine\./.test(r.text) && /cell 2: failed: ZeroDivisionError: division by zero\ncell 3: not run/.test(r.text), "a notebook: which cells failed, and their errors", r.text);
   ok(run.a.join("|") === `notebook|run|${nb}|--json|--timeout|9` && run.cwd === join(home, "work") && readFileSync(nb, "utf8") === was, "run in its folder, and never written into", run.a);
+  if (process.platform !== "win32" && Bun.which("nice")) {
+    const priorities = [ran().find((x) => x.a[0] === "latex").priority, run.priority];
+    ok(priorities.every((n) => n >= Math.min(19, getPriority() + 1)), "the build and notebook check run in the host's place for programs, with lower priority than the host", priorities);
+  }
   file("work/fine.ipynb", "fine");
   ok(/^Checked: .*1 code cell \(sage\), none failed\./.test((await call("notebook_check", { path: "lab:~/work/fine.ipynb" })).text) && ran().at(-1).a.at(-1) === "60", "none failed; a cell has 60 seconds if nothing is said");
   // (held back: its agent runs it by its own program's rules)
@@ -154,6 +168,9 @@ const end = async (chat = A) => { writeFileSync(HOLD, "-none-"); await until(() 
   const late = await T.call("a", "notebook_check", { path: "lab:~/work/hang.ipynb" }), p = ran().at(-1);
   ok(late.isError && /didn't finish in time/.test(late.text) && await until(() => !alive(p.pid) && !alive(p.child), 5000).then(() => true, () => false), "past its time: ended, with what it started", late);
   ok(seen.length === 2 && seen[0][0] === p.pid && seen[0][1] === true && seen[1][0] === p.pid && seen[1][1] === false, "the host knows of it while it runs", seen);
+  file("work/paper/hang.tex", "hang");
+  const build = await T.call("a", "latex_build", { path: "lab:~/work/paper/hang.tex" }), profile = ran().at(-1).profile;
+  ok(build.isError && /didn't finish in time/.test(build.text) && profile && !existsSync(profile), "a timed-out build leaves no Chrome profile in the temporary folder", { build, profile });
   const much = await T.call("a", "notebook_check", { path: "lab:~/work/flood.ipynb" }), f = ran().at(-1).pid;
   ok(much.isError && /more than this host reads/.test(much.text) && await until(() => !alive(f), 5000).then(() => true, () => false), "one that prints without end: ended", much);
   const runs = ["a", "b"].map((c) => T.call(c, "notebook_check", { path: "lab:~/work/hang.ipynb" }));

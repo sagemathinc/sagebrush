@@ -156,7 +156,11 @@ export type PlaceOptions = {
   copyMax?: { entries: number; bytes: number };
   /** tests only: called at the steps where another process could act (Race) */
   race?: Race;
+  /** told what became of files, by their real paths, once it's done (history/history.ts): moved (to the Trash and back
+   *  too), copied, written */
+  told?: Told;
 };
+export type Told = (what: "moved" | "copied" | "wrote", path: string, to?: string) => void;
 
 export class Place {
   readonly home: string;
@@ -167,7 +171,10 @@ export class Place {
   private kept = new Map<string, Kept>();
   private copyMax: { entries: number; bytes: number };
   private race: Race;
+  private tell: Told;
   constructor(o: PlaceOptions) {
+    // (what's done is done: nobody's failure to hear of it is this one's)
+    this.tell = (what, path, to) => { try { o.told?.(what, path, to === undefined ? undefined : realish(to, true)); } catch {} };
     this.race = o.race ?? (() => {});
     this.copyMax = o.copyMax ?? { entries: COPY_ENTRIES_MAX, bytes: COPY_BYTES_MAX };
     const h = normPath(o.home), d = normPath(o.dir);
@@ -176,6 +183,8 @@ export class Place {
     this.trashDir = join(d, "trash");
     this.dirAtStart = realish(d);
   }
+  /** The home folder's real path now (its own, where that can't be told). */
+  homeReal(): string { try { return realish(this.home); } catch { return this.home; } }
   /** The host's folder: as configured, as it was when the host started, and its real path now. */
   private roots(): string[] {
     let now = this.dirAtStart; try { now = realish(this.dir); } catch {}
@@ -474,7 +483,9 @@ export class Place {
       if (e?.code === "EEXIST") throw new FsError(`${abs} already exists`, "exists");
       throw fsError(e);
     }
-    return result();
+    const done = result();
+    this.tell("wrote", abs, abs);
+    return done;
     } finally { if (mine >= 0) { try { closeSync(mine); } catch {} } }
   }
   mkdir(p: unknown) {
@@ -494,7 +505,9 @@ export class Place {
     this.movable(from); this.reach(to, true); this.reach(dirname(to));
     this.refuseTaken(to); this.refuseInside(from, to);
     if (!existsSync(dirname(to))) throw new FsError(`no folder ${dirname(to)}`, "not_found");
+    const real = realish(from, true);
     moveNoReplace(from, to, this.race);
+    this.tell("moved", real, to);
     return { from, to };
   }
   /** A copy on this computer, recursive, links copied as links; never over anything. Bounded (COPY_ENTRIES_MAX,
@@ -535,6 +548,7 @@ export class Place {
       this.race("copy:before-place");
       moveNoReplace(part, to, this.race);
     } catch (e) { try { rmSync(part, { recursive: true, force: true }); } catch {} throw fsError(e); }
+    this.tell("copied", rf, to);
     return { from, to, files: n.files, dirs: n.dirs, bytes: n.bytes };
   }
 
@@ -561,7 +575,9 @@ export class Place {
     const meta = join(this.trashDir, ".meta", id + ".json"), tmp = `${meta}.${process.pid}.part`;
     writeFileSync(tmp, JSON.stringify(item), { mode: 0o600 });
     renameSync(tmp, meta);
+    const real = realish(abs, true);
     try { moveNoReplace(abs, join(this.trashDir, id), this.race, { dev: l.dev, ino: l.ino }); } catch (e) { try { unlinkSync(meta); } catch {} throw fsError(e); }
+    this.tell("moved", real, join(this.trashDir, id));
     return item;
   }
   trashList(): TrashItem[] {
@@ -587,7 +603,9 @@ export class Place {
     for (let i = 1; exists(to); i++) { const tail = ` (restored${i > 1 ? " " + i : ""})${m[2] ?? ""}`; to = join(dirname(orig), bytesCut(m[1], 255 - Buffer.byteLength(tail)) + tail); }
     this.reach(to, true); this.reach(dirname(to));
     try { mkdirSync(dirname(to), { recursive: true }); } catch (e) { throw fsError(e); }
+    const was = realish(join(this.trashDir, id), true);
     moveNoReplace(join(this.trashDir, id), to, this.race);
+    this.tell("moved", was, to);
     try { unlinkSync(metaF); } catch {}
     return { id, path: to, ...(to !== orig ? { was: orig } : {}) };
   }

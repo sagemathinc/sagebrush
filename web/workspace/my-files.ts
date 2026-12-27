@@ -28,6 +28,9 @@
 import type { Workspace, Entry } from "./api";
 import { CloudClient, CloudError } from "./cloud-client";
 import type { Repo } from "./cloud-core";
+import { MyVersions } from "./my-files-versions";
+import { withoutHistories } from "./tt-hidden";
+import { everywhereOn } from "./tt-on";
 import { sha256, VolumeSync, type BaseStore, type SyncState } from "./cloud-volume";
 import { DriveHistory, type Deleted, type Version } from "./cloud-history";
 import { Feed } from "./my-files-feed";
@@ -315,6 +318,8 @@ export class MyFiles {
   private read: ReadBack | null = null;
   private reading: ReturnType<typeof setTimeout> | null = null;
   private copy: Copy | null = null;
+  /** TimeTravel's versions, this browser's and the others' (null too where they don't go to the drive: tt-on.ts) */
+  private versions: MyVersions | null = null;
   /** this browser's copies are being deleted: nothing syncs, and `alone` is told once no other tab does */
   private clearing: { alone: () => void } | null = null;
   /** …which only one tab does at a time, under a lock of its own, from before the open files are let go of until it's over */
@@ -528,6 +533,7 @@ export class MyFiles {
     this.client.forget();
     this.keysAt = 0;
     this.sync.setRepo(null);
+    this.versions?.lock();
     this.feed?.stop();
     this.onSyncState(this.syncState);
   }
@@ -644,6 +650,10 @@ export class MyFiles {
       await sync.ended();
       if (o.read && this.online()) await Promise.race([read.check(), new Promise<void>((r) => setTimeout(r, MY_FILES.aloneMs))]).catch((e) => console.warn("my files: read back", e));
       const files = read.files();
+      // (a file with versions the drive wasn't seen to have stays here, with them)
+      const waiting = await this.versionsWaiting();
+      if (!waiting) return await none();
+      for (const p of waiting) files.delete(p);
       const stay = open.filter((p) => files.delete(p.slice(1).normalize("NFC")));
       this.quiet();
       this.forgetPast();
@@ -651,6 +661,7 @@ export class MyFiles {
       await sync.forget(files);
       read.forget();
       const wiped = await copy.wipe(files);
+      await this.versions?.wiped();
       done = true;
       return { done, wiped, kept: await this.left(), open: stay };
     } finally {
@@ -738,7 +749,7 @@ export class MyFiles {
   // ---- the sync, this tab's or another's
   private volume(vid: string, repo: Repo | null): { sync: VolumeSync; files: Copy } {
     const { ws } = this.h;
-    const files = myFilesFiles(ws, { scope: vid, owned: (entries) => this.owned(entries), adopt: (e) => this.adopt(e), away: (at) => awayFrom(this.me, at), disown: (e) => this.disown(e), ...(this.store ? { store: this.store } : {}) });
+    const files = myFilesFiles(ws, { scope: vid, owned: (entries) => this.owned(entries), adopt: async (e) => { await this.versions?.pulled(e); await this.adopt(e); }, away: (at) => awayFrom(this.me, at), disown: (e) => this.disown(e), ...(this.store ? { store: this.store } : {}) });
     // (what a pull wrote here was read from Cloud)
     const write = files.write;
     files.write = async (path, bytes, ...how) => {
@@ -750,11 +761,18 @@ export class MyFiles {
     const sync = new VolumeSync(files, { vid, client: this.client, device: this.h.device, ...(repo ? { repo } : {}), ...(this.h.store ? { store: this.h.store } : {}), ...(this.h.hooks ? { hooks: this.h.hooks } : {}) });
     return { sync, files };
   }
+  private versionsOf(vid: string, ended = () => Promise.resolve()): MyVersions {
+    const { ws, device } = this.h;
+    return new MyVersions({ ws, vid, client: this.client, device, account: this.me, ended, open: async () => (await this.h.keys.open(vid)).repo, owned: (entries) => this.owned(entries),
+      still: () => !this.stopped && !this.away(), sends: () => this.view.holder && !this.stopped && !this.clearing && !!this.sync?.unlocked && this.online() && !this.away() });
+  }
   private attach(vid: string, repo: Repo | null) {
-    const { ws } = this.h, { sync, files } = this.volume(vid, repo);
+    const versions = (this.versions = everywhereOn() ? this.versionsOf(vid, async () => { await this.sync?.ended(); }) : null);
+    versions?.start();
+    const { ws } = this.h, { sync, files } = this.volume(vid, repo && (versions?.hide(repo) ?? withoutHistories(repo)));
     this.sync = sync;
     this.copy = files;
-    this.read = new ReadBack({ sync, files, client: this.client, store: this.store, open: async () => (await this.h.keys.open(vid)).repo });
+    this.read = new ReadBack({ sync, files, client: this.client, store: this.store, open: async () => withoutHistories((await this.h.keys.open(vid)).repo) });
     this.set({ vid, state: repo ? "syncing" : "locked", ...(repo ? { need: undefined } : {}) });
     sync.onState((s) => { this.syncState = s; this.onSyncState(s); });
     const unwatch = ws.watch(() => { this.recount(); if (this.view.holder) this.kick(MY_FILES.settleMs); });
@@ -803,6 +821,7 @@ export class MyFiles {
     if (this.clearing) return this.clearing.alone();
     // (what that one read back is known here before this one's first sync moves on from there)
     this.read?.known();
+    this.versions?.send();
     // (taken over from another tab: what that one last said stands until this one finds otherwise)
     const said = this.view.state === "saved" || this.view.state === "waiting";
     this.set({ holder: true, ...(this.online() ? (said ? {} : { state: "syncing" as const }) : { state: "offline" as const }) });
@@ -853,7 +872,7 @@ export class MyFiles {
       try {
         const { repo } = await this.h.keys.open(sync.vid);
         if (this.sync !== sync || this.clearing || this.away()) return false;
-        sync.setRepo(repo);
+        sync.setRepo(this.versions?.hide(repo) ?? withoutHistories(repo));
         this.set({ need: undefined, ...(this.view.state === "locked" ? { state: "syncing" as const } : {}) });
         return true;
       } catch (e) {
@@ -896,7 +915,7 @@ export class MyFiles {
     if (!this.sync) return this.pendingNow();
     this.sync.files.fresh?.();
     if (this.view.holder) {
-      if (this.online() && (await this.ensureRepo())) await Promise.race([this.sync.sync(), deadline]);
+      if (this.online() && (await this.ensureRepo())) await Promise.race([this.sync.sync().then(() => this.versions?.flush(ms)), deadline]);
     } else if (this.ch) {
       const id = Math.random().toString(36).slice(2);
       await Promise.race([deadline, new Promise<void>((done) => {
@@ -924,6 +943,21 @@ export class MyFiles {
       const p = await sync.pending(), { undecided } = await this.unowned(await this.h.ws.list("/", { recursive: true }));
       return p.paths.filter((x) => !this.isTooLarge(x, p.shas[x])).length + undecided.length;
     } catch { return this.view.pending || null; }
+  }
+  /** My files as a volume that files with past versions come from or go to; null: not open here. */
+  versionsSide() { return this.versions?.side() ?? null; }
+  /** …and the files whose past versions (TimeTravel) it wasn't seen to have (null: not known). */
+  async versionsWaiting(): Promise<string[] | null> {
+    if (!everywhereOn()) return [];
+    try {
+      if (this.versions) return await this.versions.waiting();
+      this.me ||= await accountHash(this.h.account);
+      const b = await readMyFiles(this.h.ws);
+      if (b === "unreadable") return null;
+      if (!b || b.account !== this.me) return [];
+      const v = this.versionsOf(b.vid);
+      try { return await v.waiting(); } finally { v.stop(); }
+    } catch { return null; }
   }
   /** Too large for Cloud as it is now (the version the sync found too large; a file changed since is waiting again). */
   private isTooLarge(path: string, sha: string | null | undefined) {
@@ -974,6 +1008,7 @@ export class MyFiles {
         if (now === "starting" || now === "locked" || now === "syncing" || (this.view.pending > 0 && (s.state === "pushing" || now === "saved" || now === "waiting"))) this.set({ state: "syncing", message: undefined, quota: undefined });
         break;
       case "idle":
+        void this.versions?.synced(s.generation !== this.at).catch((e) => console.warn("history:", e));
         this.at = s.generation;
         this.lookedAt = Date.now();
         if (!this.stopped) this.feed?.start();
@@ -988,7 +1023,8 @@ export class MyFiles {
         this.tooLarge = new Map(Object.entries(s.too_large_at ?? {}));
         this.set({ state: "saved", message: undefined, quota: undefined, unread: said(s.unread), nameTaken: apartFrom(said(s.name_taken), s.too_long), tooLong: s.too_long });
         // (Cloud answered as this account: it is the one signed in here, and everything it changed is sent)
-        forgetAway(this.me, this.askedAt);
+        // (once the past versions that aren't its own are noted as such)
+        { const { me, askedAt } = this; void (this.versions?.others() ?? Promise.resolve()).then(() => forgetAway(me, askedAt)).catch((e) => console.warn("my files: turns", e)); }
         if (accountStill(this.me, this.askedAt)) this.kick(0);
         this.read?.keep(s.generation);
         this.readSoon();
@@ -1056,7 +1092,7 @@ export class MyFiles {
     if (!this.past) {
       const o = await this.h.keys.open(sync.vid).catch((e) => { if (e instanceof NeedsKeys) return null; throw e; });
       if (!o || this.sync !== sync || this.stopped) throw new Error("My files isn't open here yet");
-      this.past ??= { of: new DriveHistory(o.repo, this.client, sync.vid, () => this.sync === sync && !this.stopped && !this.away()), until: setTimeout(() => {}, 0) };
+      this.past ??= { of: new DriveHistory(withoutHistories(o.repo), this.client, sync.vid, () => this.sync === sync && !this.stopped && !this.away()), until: setTimeout(() => {}, 0) };
     }
     clearTimeout(this.past.until);
     this.past.until = setTimeout(() => this.forgetPast(), MY_FILES.pastMs);
@@ -1249,6 +1285,8 @@ export class MyFiles {
     this.ch = null;
     this.sync?.stop();
     this.sync = null;
+    this.versions?.stop();
+    this.versions = null;
   }
   private quiet() {
     for (const f of this.timers.splice(0)) try { f(); } catch {}

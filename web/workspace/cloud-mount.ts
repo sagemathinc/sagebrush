@@ -6,6 +6,7 @@ import { CloudClient } from "./cloud-client.ts";
 import { pageDevice } from "./cloud-device.ts";
 import type { Core } from "./cloud-core.ts";
 import { VolumeSync, type BaseStore, type Files, type SyncState } from "./cloud-volume.ts";
+import { withoutHistories } from "./tt-hidden.ts";
 
 /** What the page tells the person before they choose or type a passphrase. */
 export const PASSPHRASE_COPY =
@@ -70,7 +71,7 @@ export async function mountCloud(param: "new" | string, host: MountHost): Promis
     try {
       const vid = creating ? await VolumeSync.create(client, host.core, pass) : param;
       if (creating) host.setVolumeInUrl?.(vid);
-      const repo = await VolumeSync.open(client, host.core, vid, pass);
+      const repo = withoutHistories(await VolumeSync.open(client, host.core, vid, pass));
       const files = typeof host.files === "function" ? await host.files(vid) : host.files;
       const sync = new VolumeSync(files, { vid, client, repo, device: host.device, ...(host.store ? { store: host.store } : {}) });
       // (a volume opened on this folder for the first time: whatever it already holds would be uploaded to it, so say how

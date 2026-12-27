@@ -4,6 +4,7 @@
 // (saved, waiting to sync, offline, a conflict); where it doesn't (no /api/cloud/v1, signed out), nothing changes.
 // Also here: what the account control flushes before a sign-in or a sign-out (workspace/account.ts): the open files'
 // edits, then My files' changes; and what it counts as not in Cloud yet.
+import { flushVersions, myFilesAre, versionsWait } from "./versions";
 import type { Leaving, MyFiles, MyFilesView } from "../../workspace/my-files";
 import type { KeysUI, Notice } from "../../workspace/my-files-keys-ui";
 import type { TrashItem } from "../../workspace/files-tree";
@@ -11,6 +12,10 @@ import type { HistoryUI } from "../../workspace/files-history";
 import { SyncOwner } from "../../workspace/sync-owner";
 import { accountChanged, setAccountHere } from "./account-here";
 import { letFilesGo } from "./pane";
+import { knowOwner } from "../../workspace/account";
+import type { AccountHosts } from "../../workspace/hostlink/account-hosts";
+import { ownerNow } from "../../workspace/hostlink/sign-out";
+import { follow } from "./host-follow";
 import { hosts, workspace } from "./state";
 import { toast } from "./dom";
 import { uiNext } from "./ui-flag";
@@ -63,6 +68,9 @@ export function onMyFiles(f: () => void): () => void {
   return () => subs.delete(f);
 }
 
+/** My files as a volume whose files' past versions go along with them (versions.ts). */
+myFilesAre(() => mf?.versionsSide() ?? null);
+
 /** The open files' edits written (every pane's, at most what each needs). */
 const flushOpen = () => Promise.all([...hosts.values()].map((h) => Promise.resolve().then(() => h.flush?.()).catch(() => {})));
 
@@ -78,7 +86,8 @@ const yetToOpen = (): boolean => { const b = filesBound(); return !(mf?.sync || 
 // (the account control's hooks: before a sign-in or sign-out, the open files saved and My files' changes sent; then what
 //  still isn't in Cloud, counted)
 (globalThis as { __sbAccountHooks?: unknown }).__sbAccountHooks = {
-  flush: async () => { await flushOpen(); await starting; if (mf) await mf.flush(8000); },
+  flush: async () => { await flushOpen(); await starting; await Promise.all([mf?.flush(8000), flushVersions(7000)]); },
+  versions: versionsWait,
   // (My files not here yet, and these files are its copy: not known, never "none")
   unsent: async () => { const b = filesBound(); return mf ? mf.pendingNow() : b !== null && !lockedFor(b) ? null : 0; },
   // (this browser holds My files' copies: the sign-out is asked in a dialog of its own, which deletes them)
@@ -101,7 +110,7 @@ export function setAccount(id: string | null, mail = "") {
 /** The workspace opened (page.ts). */
 export function workspaceOpened() {
   // (this browser's files, for the tests: an address of this machine only)
-  if (/^(localhost|127\.0\.0\.1)$/.test(location.hostname)) (globalThis as { __pageFiles?: unknown }).__pageFiles = { w: workspace };
+  if (/^(localhost|127\.0\.0\.1)$/.test(location.hostname)) (globalThis as { __pageFiles?: unknown }).__pageFiles = { w: workspace, get mf() { return mf; } };
   maybeStart();
 }
 
@@ -121,9 +130,11 @@ function maybeStart() {
   if (mf || starting || !account || !workspace || !uiNext()) return;
   const ws = workspace, who = account;
   const at = accountHash(who).then((h) => (h === signedInAtLoad && signedInHere() === h ? loadedAt : Date.now()), () => Date.now());
-  starting = Promise.all([import(/* @vite-ignore */ new URL("../sagebrush-cloud.js", import.meta.url).href), at]).then(([m, since]: [NonNullable<typeof chunk> & { bootMyFiles(ws: unknown, o: { account: string; email: string; since?: number; nudgeWorkspaceSync?: () => void; leave?: (over: Promise<void>) => Leaving }): { mf: MyFiles; ui: KeysUI } }, number]) => {
+  starting = Promise.all([import(/* @vite-ignore */ new URL("../sagebrush-cloud.js", import.meta.url).href), at]).then(([m, since]: [NonNullable<typeof chunk> & { bootMyFiles(ws: unknown, o: { account: string; email: string; since?: number; nudgeWorkspaceSync?: () => void; leave?: (over: Promise<void>) => Leaving; ours?: () => Promise<boolean> }): { mf: MyFiles; ui: KeysUI; hosts: AccountHosts | null } }, number]) => {
     chunk = m;
-    ({ mf, ui } = m.bootMyFiles(ws, { account: who, email, since, nudgeWorkspaceSync: () => SyncOwner.of(ws).nudge("off"), leave: letFilesGo }));
+    const r = m.bootMyFiles(ws, { account: who, email, since, nudgeWorkspaceSync: () => SyncOwner.of(ws).nudge("off"), leave: letFilesGo, ours: async () => (await knowOwner()) === "in" && ownerNow() === who });
+    ({ mf, ui } = r);
+    if (r.hosts) follow(r.hosts);
     mf.onCopied = copied;
     // (this browser is one of the account's from now on, or isn't any more)
     let keyed = "";

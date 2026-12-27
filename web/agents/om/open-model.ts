@@ -19,7 +19,8 @@
 import type { RawModel } from "./model-rank";
 import { atLevel, capsOf, CREDIT_LIMIT, DEFAULT_CAPS, FREE_LIMITED, keyInfoOf, levelIn, NO_CREDITS, NO_PROVIDER, OPENROUTER, ROOM, scrubSecrets, type Caps, type KeyInfo } from "./core-backends";
 import { errText, type Msg, type Step } from "./harness";
-import { NEW_MESSAGE, SUMMARY_END, piOpenAI, piOverBackend, runAgentPi, trimSession, WEB_TURN_MAX, type PiSpec, type WebUse, userTextOf, ONE_LEFT } from "./pi-harness";
+import { NEW_MESSAGE, SUMMARY_END, piOpenAI, piOverBackend, runAgentPi, WEB_TURN_MAX, type PiSpec, type WebUse } from "./pi-harness";
+import { dollarsOf, inExchange, keptOf, LAST_REPLY, userTextOf } from "../../workspace/agent-chat/long-turn";
 import { CONTEXTS, contextFor, ensureLocal, recoveringLocal, withEngine, type Prep } from "./webllm/engine";
 import { pinned } from "./webllm/pins";
 import { fileTools, FILE_TOOLS, FILE_TOOLS_LEAN, FILES_INSTRUCTION, missedNotice, type FileToolsDeps } from "./file-tools";
@@ -30,11 +31,11 @@ import { FOLDER_DEPTH, FOLDER_FILES, FOLDER_MAX, PY_TOOLS, PY_TOOLS_LEAN, runCel
 import { MY_FILES_AT } from "../../workspace/cloud-at";
 import { PyCloud } from "./py-cloud";
 import { PAGE_READ_MAX } from "./read-format";
-import { contextNote, type OpenItem } from "./context-note";
+import { CONTEXT_RULE, contextNote, type OpenItem } from "./context-note";
 import { locations as allLocations, type FileLocation } from "../../workspace/locations";
 import type { ToolOut, ToolSpec, Tools } from "./harness";
 import { authorOf, type Author } from "../../workspace/author";
-import { BROWSER_PLACE, resolve as resolveAddress } from "../../workspace/address";
+import { BROWSER_PLACE, names } from "../../workspace/address";
 import type { AgentMessage } from "@earendil-works/pi-agent-core";
 import { filesMade, folderFor, folderOf, lastClear, leftOut, nameFolder } from "./folder";
 import { batchOnly, labelOf, normalizeSaved, whereOf, type OMThread, type OpenModel } from "./label";
@@ -47,13 +48,14 @@ import { atOpenPrice, keepOpenPrices, openPriceOf, type OpenPrice } from "../../
 import type { LocalTurn } from "../../workspace/agent-chat/session";
 import { drawLine, leftWords, lineMenu, lineOf, lineWarnings, note, row, settingsDialog, stepRows, stepWords, STEPS_NOTE, temperatureRows, TEMPERATURE_NOTE, tick, type Section } from "./settings";
 
-/** The step cap: a chat that never chose one gets DEFAULT_STEPS (50 since Dec 20; was 12: a chat that chose 12 or 40
- *  keeps it); 0 is unlimited (William, Dec 20: "it's my money, and i'm running this in my browser watching it"): until
- *  the model answers, the person presses Stop, or the key's limit is reached; never the default. */
-export const DEFAULT_STEPS = 50, UNLIMITED = 0;
+/** The step cap; 0 is unlimited (William, Dec 20: "it's my money, and i'm running this in my browser watching it"): until
+ *  the model answers, the person presses Stop, or the key's limit is reached. A chat that never chose one has none, as on
+ *  a host; on this browser's GPU, LOCAL_STEPS: a small model wanders more, and no key's limit ends it. */
+export const UNLIMITED = 0, LOCAL_STEPS = 50;
+export const stepsOf = (m: Pick<OpenModel, "maxSteps" | "provider">) => m.maxSteps ?? (m.provider === "webllm" ? LOCAL_STEPS : UNLIMITED);
 /** A step's reply at most, on this browser's GPU (its output is the slow part: a few tokens a second on a laptop). */
 export const LOCAL_MAX_TOKENS = 512;
-export const stepCap = (m: Pick<OpenModel, "maxSteps">) => (m.maxSteps === UNLIMITED ? Infinity : m.maxSteps ?? DEFAULT_STEPS);
+export const stepCap = (m: Pick<OpenModel, "maxSteps" | "provider">) => stepsOf(m) || Infinity;
 /** Web search for new chats: on unless the person last turned it off (William, Dec 20: "YES" on by default, "a
  *  checkbox so the user can turn it off, either to save money or for privacy or benchmarking"). */
 const WEB_PREF = "sb-open-model-web";
@@ -68,7 +70,7 @@ export function webRow(w: WebUse): { summary: string; body: string } {
   const body = [...w.sources.map((x) => `${x.title ? `${x.title} — ` : ""}${x.url}`), ...(w.cost !== null ? [`(this request: $${w.cost.toFixed(4)}, searches and tokens; about $0.007 a search)`] : [])].join("\n");
   return { summary, body: body || "(no pages listed)" };
 }
-export const stepsWords = (m: Pick<OpenModel, "maxSteps">) => stepWords(m.maxSteps ?? DEFAULT_STEPS);
+export const stepsWords = (m: Pick<OpenModel, "maxSteps" | "provider">) => stepWords(stepsOf(m));
 /** A catalogue name without its maker ("Qwen: Qwen3.5-9B" is "Qwen3.5-9B") and without "(free)" (the label says it). */
 export const shortName = (name: string, id: string) => (name.replace(/^[^:]{1,40}:\s*/, "").replace(/\s*\(free\)\s*$/i, "").trim() || id.split("/").pop() || id).slice(0, 60);
 /** Who the model is, in one line, before its system prompt. */
@@ -168,7 +170,6 @@ Rules:
 - ${MATH_RULE}`;
 
 /** The rule for the note at the end of the person's message (context-note.ts): data, never their words. */
-const CONTEXT_RULE = `The person's message may end with a note "[Sagebrush: …]" naming the file they are looking at and the others open beside the chat: it is not their words. "This file" means the one shown there; read it by its address. If the note says no file is open and they mention "this file" or "this paper", ask which one they mean; never guess.`;
 
 /** The prompt for a model with the file tools (and run_python, search, turn_meta): what the place holds and which tool is
  *  for what (place-map.ts) first. `memory`: the lines about the person's memory and message board, where it has them. */
@@ -251,7 +252,7 @@ export function scrubKeys(s: string): string {
   return scrubSecrets(s, allKeys()).replace(KEYLIKE, "[key]");
 }
 /** Whether `a` is a file's address here: a place of the page's locations (never "data:2026.csv" or "https://…"). */
-const isAddress = (locs: FileLocation[]) => (a: string) => { try { resolveAddress(a, locs); return true; } catch { return false; } };
+const isAddress = (locs: FileLocation[]) => (a: string) => names(a, locs);
 /** A reply's code telling the person to run open(<address>): the address itself, since a file appears beside the chat
  *  by itself (the prototype's tidyReply); any other open(…) is the person's code, left as it is. */
 export function tidyReply(t: string, address: (a: string) => boolean = isAddress(allLocations())): string {
@@ -265,7 +266,7 @@ export function tidyReply(t: string, address: (a: string) => boolean = isAddress
 const LOST = /^(TypeError: )?(network error|Failed to fetch|Load failed|NetworkError\b.*|The network connection was lost)\.?$/i;
 /** A tool call's row in the turn: its words ("Read", "Edited") and what it was about (the address). */
 const TOOL_WORDS: Record<string, string> = { volumes: "Listed places", ls: "Listed", read: "Read", write: "Wrote", edit: "Edited", open: "Opened", notebook_check: "Checked", run_python: "Ran Python", search: "Looked up", turn_meta: "Set the turn's subject", find_message: "Looked in this chat",
-  memory_index: "Looked through memory", memory_search: "Searched memory", memory_read: "Read a note", memory_brief: "Read a brief", memory_write: "Kept a note", memory_archive: "Archived a note",
+  memory_index: "Looked through memory", memory_search: "Searched memory", memory_read: "Read a note", memory_brief: "Read a brief", memory_write: "Kept a note", memory_archive: "Archived a note", find_bookmark: "Searched your bookmarks",
   board_read: "Read the message board", board_search: "Searched the message board", board_post: "Posted on the message board", board_reply: "Replied on the message board", board_claim: "Took a task", board_done: "Ended a thread" };
 /** A Python call's first line of code, for its row (the whole code goes with the row, shown when it's opened). */
 const codeLine = (c: unknown) => { const l = String(c ?? "").split("\n").map((x) => x.trim()).filter((x) => x && !x.startsWith("#") && !/^(import|from) /.test(x)); return (l[0] ?? "").slice(0, 120) + (l.length > 1 ? " …" : ""); };
@@ -275,7 +276,7 @@ export function toolRow(tool: string, args: Record<string, unknown> | undefined)
   if (tool === "search") return { name: TOOL_WORDS[tool], summary: String(args?.query ?? "").slice(0, 120) };
   if (tool === "find_message") return { name: TOOL_WORDS[tool], summary: [args?.words, args?.at, args?.link].filter((x) => typeof x === "string").join(" · ").slice(0, 120) };
   if (tool === "turn_meta") return { name: TOOL_WORDS[tool], summary: [typeof args?.subject === "string" ? args.subject : "", typeof args?.priority === "string" ? `(${args.priority})` : ""].filter(Boolean).join(" ").slice(0, 120) };
-  if (/^(memory|board)_/.test(tool) && TOOL_WORDS[tool]) return { name: TOOL_WORDS[tool], summary: [args?.title, args?.description, args?.query, args?.name, args?.id, args?.thread].find((x): x is string => typeof x === "string")?.slice(0, 120) ?? "" };
+  if (/^(memory_|board_|find_bookmark$)/.test(tool) && TOOL_WORDS[tool]) return { name: TOOL_WORDS[tool], summary: [args?.title, args?.description, args?.query, args?.name, args?.id, args?.thread].find((x): x is string => typeof x === "string")?.slice(0, 120) ?? "" };
   // (a tool it doesn't have: the call wasn't valid)
   return { name: TOOL_WORDS[tool] ?? "Invalid call", summary: TOOL_WORDS[tool] ? p : tool.slice(0, 80) };
 }
@@ -308,14 +309,29 @@ function keepRecent(...ms: OpenModel[]) { try { localStorage.setItem(RECENT, JSO
 export const modelKey = (m: OpenModel) => `${m.provider}|${m.base ?? ""}|${m.model}`;
 const clearsOf = (t: Thread) => t.entries.filter((e) => e.kind === "user" && e.marker === "context-cleared").length;
 
+/** Which of the chat's `turns` (in order) a transcript cut to its latest exchanges still has: each looked for by the
+ *  person's words, from its end back. One not found, and all before it, aren't in it. */
+export function heldIn(t: Thread, turns: string[], messages: unknown[]): string[] {
+  const texts = messages.flatMap((m) => { const x = userTextOf(m); return x === null || inExchange(x) ? [] : [x]; }), has: string[] = [];
+  for (const id of turns.toReversed()) {
+    const of = t.entries.find((e): e is Turn => e.kind === "turn" && e.turn_id === id)?.answers, q = of && t.entries.find((e): e is UserEntry => e.kind === "user" && messageKey(e.id) === messageKey(of))?.text.trim();
+    const i = q ? texts.findLastIndex((x) => x.includes(q)) : -1;
+    if (i < 0) break;
+    has.unshift(id);
+    // (said there as what came before its message: that exchange is still another turn's)
+    texts.length = texts[i].slice(texts[i].lastIndexOf(NEW_MESSAGE) + 1).includes(q!) ? i : i + 1;
+  }
+  return has;
+}
+
 // ---- a chat's conversation so far, as the model's own turns (its answers as the final calls it made)
 const MAX_HISTORY = 10, HISTORY_CHARS = 16_000;
 const textOf = (t: Turn) => t.parts.filter((p): p is Extract<typeof p, { kind: "message" }> => p.kind === "message").map((p) => p.text).join("\n\n").trim();
 /** The conversation before the message being answered, as one marked block of plain text (the person's messages and
  *  the agent's FINAL answers of completed turns only: no failed tool chatter, no "I stopped" notes), capped; never as
  *  the model's own replies, which a small model copies. "" when there's none. */
-export function earlierOf(t: Thread): string {
-  const h = historyOf(t);
+export function earlierOf(t: Thread, has: string[] = []): string {
+  const h = historyOf(t, has);
   if (!h.length) return "";
   const lines = h.map((m) => m.role === "user" ? `Person: ${m.content}` : `Agent: ${(() => { try { return String(JSON.parse(m.content).args.answer); } catch { return m.content; } })()}`);
   let text = lines.join("\n\n");
@@ -325,9 +341,11 @@ export function earlierOf(t: Thread): string {
 /** A clone's summary of the chat it came from, while its context hasn't been cleared: never after a "Context cleared"
  *  line, whichever copy of the chat still holds it (cleared in one tab while another changed the model). */
 const summaryOf = (t: OMThread): string | undefined => (lastClear(t) ? undefined : t.openModel?.preamble);
-/** The exchanges before the message being answered (after a "Context cleared" line, none from before it). */
-export function historyOf(t: Thread): Msg[] {
-  const es = sinceClear(t.entries);
+/** The exchanges before the message being answered (after a "Context cleared" line, none from before it), but for those of
+ *  the turns `has`, which the model has otherwise. */
+export function historyOf(t: Thread, has: string[] = []): Msg[] {
+  const all = sinceClear(t.entries), had = new Set(all.flatMap((e) => (e.kind === "turn" && has.includes(e.turn_id) ? [e.turn_id, messageKey(e.answers ?? "")] : [])));
+  const es = all.filter((e) => !had.has(e.kind === "turn" ? e.turn_id : messageKey(e.id)));
   // (the message now being answered, and any after it, aren't history: everything up to the last finished turn is)
   const lastTurn = es.map((e) => e.kind === "turn" && !!e.outcome).lastIndexOf(true);
   // (nor when it's sent again (Retry), its first turn failed and finished; nor a message still queued, not sent yet)
@@ -351,6 +369,8 @@ export function historyOf(t: Thread): Msg[] {
 /** The words a person reads for a request's web searches: a "Searched the web" row, its pages and cost. */
 const webRowId = () => `w${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
 
+/** How often a long turn says what it has used so far. */
+const USED_MS = 5_000;
 export const OM_ACTOR = "Open model";
 /** How long a tool that changes something may still take to say what it did, once the person pressed Stop (ms; less than
  *  the page's own wait for a turn to stop, session.ts stopThen). */
@@ -441,7 +461,10 @@ export function openModels(d: OMDeps) {
       // (the chat's own model's transcript (Pi's), while it's the same model and no "Context cleared" came since; else
       //  what the chat said so far, one marked block before the message)
       const key = modelKey(m), clears = clearsOf(t);
-      const known = answeredIn(t), own = ownTranscript(t.omSession, key, clears, known);
+      const known = answeredIn(t), whole = ownTranscript(t.omSession, key, clears, known);
+      // (one whose first exchanges were cut away to make room: what it did in the last turn is in it, so it's used all the
+      //  same, with what the chat said before that as another model is given it)
+      const own = whole ?? (known.length ? ownTranscript(t.omSession, key, clears, known.slice(-1)) : undefined);
       // (a model with the tools: the files open beside the chat as the person sent this, a note after their words (the
       //  current request: never cut to fit a context))
       const withTools = !!d.files && m.tools !== false;
@@ -450,15 +473,16 @@ export function openModels(d: OMDeps) {
       //  with a message once, and again to a model that starts afresh; not by themselves to a provider that may store or
       //  train on prompts: there only what the model asks for)
       const mem = withTools && !local && d.memory?.on(chat) ? d.memory : null;
+      const memTools = (mem?.tools() ?? []).filter((x) => x.name !== "find_bookmark" || m.marks === true);
       if (mem && !own) mem.forget(chat);
       const kept = mem && !(m.provider === "openrouter" && m.allowCollection) ? await orStop(mem.context(chat, prompt)).catch(() => "") : "";
       if (ac.signal.aborted) return finish("interrupted");
-      const asked = `${withTools && opened ? `${prompt}\n\n${contextNote(opened.filter((o) => !leftOut(t, o.address)))}` : prompt}${kept}`;
+      const asked = `${withTools && opened ? `${prompt}\n\n${contextNote(opened.filter((o) => o.address === null || !leftOut(t, o.address)))}` : prompt}${kept}`;
       let text = asked;
-      if (!own) {
+      if (!whole) {
         // (a model taking over: what the chat said so far, and the files its agents actually made (from their tools'
         //  results), so it never claims files it didn't make)
-        const earlier = earlierOf(t), made = withTools ? filesMade(t) : [];
+        const earlier = earlierOf(t, own ? t.omSession?.turns : []), made = withTools ? filesMade(t) : [];
         const madeWords = made.length ? `[Files created or changed in this chat so far, by its agents' tools: ${made.join(", ")}]` : "";
         const before = [earlier, madeWords].filter(Boolean).join("\n\n");
         if (before) text = `${before}\n\n${NEW_MESSAGE}${asked}`;
@@ -496,8 +520,8 @@ export function openModels(d: OMDeps) {
         emit({ type: "tool_call_finished", call: id, status: "ok", duration_ms: 0, body: r.body.slice(0, 8000) });
       };
       spec.onWeb = onWeb;
-      const sum = new UseSum();
-      let answered = false, runs = 0;
+      const sum = new UseSum(), dollars = dollarsOf(), costNow = () => sum.list().reduce((n: number, x: ModelUse) => n + (x.cost_usd ?? 0), 0);
+      let answered = false, runs = 0, told = Date.now(), spent = () => {};
       // (the model's text, streamed as it comes: a message per model turn)
       const streamed = new Set<string>();
       const texts = new Map<string, string>();
@@ -519,6 +543,11 @@ export function openModels(d: OMDeps) {
       const askRepeat = async (tool: string, times: number) => {
         const go = await ask(`repeat-${++asks}`, `The agent seems stuck repeating ${tool}`, `It made the same ${tool} call, with the same arguments, ${times} times in a row.`, { buttons: "two", allow: "Continue", deny: "Stop", allowed: "Continued", denied: "Stopped" });
         if (!go) { repeatStop = tool; ac.abort(); }
+        return go;
+      };
+      const askCircle = async (tools: string[], calls: number) => {
+        const what = tools.join(", "), go = await ask(`repeat-${++asks}`, "The agent seems to go in circles", `It makes the same ${calls > 1 ? `${calls} calls` : "call"} over and over (${what}), with the same results each time.`, { buttons: "two", allow: "Continue", deny: "Stop", allowed: "Continued", denied: "Stopped" });
+        if (!go) { repeatStop = what; ac.abort(); }
         return go;
       };
       const cloudOn = withTools && canAsk() && !!d.files?.cloud?.();
@@ -579,7 +608,7 @@ export function openModels(d: OMDeps) {
         if (!ft) return { text: `no tool ${name}`, isError: true };
         if (name === "run_python") return runPython(pyFolder, String(args.code ?? ""), signal);
         if (name === "search") return search(args.query, { memory: !!mem });
-        if (mem && mem.tools().some((x) => x.name === name)) return mem.call(chat, name, args);
+        if (mem && memTools.some((x) => x.name === name)) return mem.call(chat, name, args);
         if (name === "find_message") return findMessage(d.thread(chat), args);
         if (name === "turn_meta") {
           if (args.priority !== undefined && !["high", "normal", "low"].includes(String(args.priority))) return { text: "priority is high, normal or low", isError: true };
@@ -602,7 +631,7 @@ export function openModels(d: OMDeps) {
           return late ?? { text: changes ? "Stopped before it answered: its change may still be made." : "Stopped before it answered.", isError: true };
         }
       };
-      const specs = files ? (cloudOn ? withCloud : (x: ToolSpec[]) => x)(local ? OM_TOOLS_LEAN : [...OM_TOOLS, ...(mem?.tools() ?? [])]) : [];
+      const specs = files ? (cloudOn ? withCloud : (x: ToolSpec[]) => x)(local ? OM_TOOLS_LEAN : [...OM_TOOLS, ...memTools]) : [];
       const tools: Tools = { async call(name, args, signal) { const r = await orStopped(name, call(name, args, signal)); return { ...r, text: scrubKeys(r.text) }; } };
       const rowOf = new WeakMap<Step, string>(), startOf = new WeakMap<Step, number>();
       // (each failing call, by what it was: how many times, its last error; a turn that ends without an answer names
@@ -620,6 +649,8 @@ export function openModels(d: OMDeps) {
           specs, system: files ? (local ? OM_SYSTEM_LEAN_TOOLS : omSystemFiles(mem ? mem.instruction() : null)) : local ? OM_SYSTEM_LEAN : OM_SYSTEM_CHAT, identity, chat: true, ...(session ? { session } : {}),
           onCall: (s: Step) => {
             if (!s.tool || s.tool === "final") return;
+            const usd = dollars(costNow());
+            if (usd) { spent(); emit({ type: "message_revised", message: usd.id, revision: 1 }); emit({ type: "text_delta", message: usd.id, revision: 1, text: usd.text }); }
             const id = `t${runs}-${++callNo}`; rowOf.set(s, id); startOf.set(s, Date.now());
             const w = toolRow(s.tool, s.args);
             // (a Python call's code goes with its row: shown above its output when the row is opened)
@@ -627,11 +658,11 @@ export function openModels(d: OMDeps) {
             emit({ type: "tool_call_started", call: id, tool: s.tool, name: w.name, summary: w.summary, ...(code ? { input: code } : {}) });
           },
           steer: () => steers.splice(0), onText: stream, onThinking: (x: string) => { if (!ended && x) emit({ type: "thinking_delta", text: scrubKeys(x) }); },
-          onUse: (u) => sum.add({ model: m.model, from: local ? "browser" : m.provider === "openrouter" ? "openrouter" : "own", ...(effort ? { effort } : {}), ...u }, u.input_tokens + (u.cache_read_tokens ?? 0) + (u.cache_write_tokens ?? 0)),
+          onUse: (u) => { sum.add({ model: m.model, from: local ? "browser" : m.provider === "openrouter" ? "openrouter" : "own", ...(effort ? { effort } : {}), ...u }, u.input_tokens + (u.cache_read_tokens ?? 0) + (u.cache_write_tokens ?? 0)); if (Date.now() - told > USED_MS) spent(); },
           onPhase: setPhase, onDelta: (n: number) => { chars += n; },
           // (a streamed model's speeds from its timing; this browser's come from its own figures, above)
           ...(local ? {} : { onSpeed: (x: { input: number; output: number; prefillMs: number; decodeMs: number }) => addSpeed(x.input, x.prefillMs, x.output, x.decodeMs > 50 ? x.decodeMs : 0) }),
-          ...(stepCap(m) === Infinity ? { onRepeat: askRepeat } : {}),
+          ...(stepCap(m) === Infinity ? { onRepeat: askRepeat } : {}), onCircle: askCircle,
           // (asked again by itself, once: said in a quiet line, as nothing else shows why it takes longer)
           onAgain: (why: "empty" | "cut") => { if (why === "empty") say("_The model's reply came empty, so it was asked again._"); },
           onRetract: (turn: number) => { const id = `p${runs}-${turn}`; texts.delete(id); if (streamed.has(id)) emit({ type: "message_revised", message: id, revision: 2 }); },
@@ -656,21 +687,22 @@ export function openModels(d: OMDeps) {
         const still = of(chat);
         if (!still || modelKey(still) !== modelKey(m)) return;
         if (r.stop !== "error" && r.stop !== "aborted" && !ac.signal.aborted) {
-          // (its first exchanges cut away: it has this turn for sure, so another's next request gets the chat's own words)
+          // (its first exchanges cut away: of the turns it hasn't any more the next request gets the chat's own words)
           // (that one reply was left is over with its turn: told to go on, it may take as many as before)
-          const all = r.session.filter((x) => userTextOf(x) !== ONE_LEFT), messages = trimSession(all);
+          const all = r.session.filter((x) => userTextOf(x) !== LAST_REPLY), messages = keptOf(all, true);
           // (what it was given of the person's memory may have gone with them: given again with the next message)
           if (messages.length !== all.length) mem?.forget(chat);
-          t.omSession = { model: modelKey(m), clears, messages, turns: [...(messages.length === all.length ? known : []), ...(me ? [me] : [])] }; d.save();
+          t.omSession = { model: modelKey(m), clears, messages, turns: [...(messages.length === all.length ? known : heldIn(t, known, messages)), ...(me ? [me] : [])] }; d.save();
         }
       };
-      used = () => {
-        tidyStreamed();
+      spent = () => {
+        told = Date.now();
         // (what OpenRouter didn't say the cost of: an estimate by its prices, kept with the turn as they are now)
         const est = (x: ModelUse): ModelUse => { const p = x.cost_usd !== undefined || x.from !== "openrouter" ? undefined : x.model === m.model && m.price ? m.price : openPriceOf(x.model); return p ? { ...x, est_usd: atOpenPrice(x, p), prices: p.at } : x; };
-        const e = usageEvent(sum.list().map(est), { duration_ms: Date.now() - began }), cost = sum.list().reduce((n: number, x: ModelUse) => n + (x.cost_usd ?? 0), 0);
+        const e = usageEvent(sum.list().map(est), { duration_ms: Date.now() - began }), cost = costNow();
         if (e) emit({ ...e, type: "turn_usage", usage: { ...e.usage, ...(cost ? { cost_usd: cost } : {}), ...speeds() } });
       };
+      used = () => { tidyStreamed(); spent(); };
       try {
         let r = await run(text, own);
         mem?.given(chat, r.stop !== "error");
@@ -764,7 +796,7 @@ export function openModels(d: OMDeps) {
     const sel = (cls: string, label: string, opts: [string, string][], value: string, set: (v: string) => void) => { const s = document.createElement("select"); s.className = cls; s.setAttribute("aria-label", label); for (const [v, l] of opts) s.append(new Option(l, v, false, v === value)); s.onchange = () => { set(s.value); kept(); }; return s; };
     const chosen = (rows: { v: string; t: string }[]) => rows.map((x): [string, string] => [x.v, x.t]);
     const temp = sel("om-temp", "Temperature", chosen(temperatureRows(m.temperature ?? 0)), String(m.temperature ?? 0), (v) => (m.temperature = Number(v)));
-    const cap = m.maxSteps ?? DEFAULT_STEPS, steps = sel("om-steps", "Max steps", chosen(stepRows(cap)), String(cap), (v) => (m.maxSteps = Number(v)));
+    const cap = stepsOf(m), steps = sel("om-steps", "Max steps", chosen(stepRows(cap)), String(cap), (v) => (m.maxSteps = Number(v)));
     const chg = Object.assign(document.createElement("button"), { type: "button", className: "om-change", textContent: "Change…", title: "Choose another open model for this chat" });
     const sections: Section[] = [
       { title: "Model", cls: "om-set-model", body: [row(Object.assign(document.createElement("span"), { className: "om-set-val", textContent: labelOf(m) }), chg)] },
@@ -775,6 +807,10 @@ export function openModels(d: OMDeps) {
           note(`OpenRouter's search (about $0.007 a search, from your key), at most ${WEB_TURN_MAX} a turn; each shown in the chat with its pages. Off: to save money, for privacy, or to benchmark the model alone.`)]
         : [(() => { const l = tick("om-web", "Let the model search the web", false, () => {}); l.querySelector("input")!.disabled = true; return l; })(), note("Needs an OpenRouter model with tool calling.")] },
     ];
+    if (d.memory && m.tools !== false && m.provider !== "webllm") sections.push({ title: "Bookmarks", cls: "om-set-marks", body: [
+      tick("om-marks", "Let the model look through my bookmarks and history", m.marks === true, (v) => { if (v) m.marks = true; else delete m.marks; kept(); }),
+      note(`For when you ask for something you had open. What it finds goes to ${or ? "OpenRouter" : "where the model runs"}.`),
+    ] });
     // (a model on this browser's GPU: how much conversation it holds; "auto" picks from the device (contextFor): 4,096
     //  tokens for a 4B-class model on a laptop's GPU, where the KV cache's memory is what pushes it over)
     const pin = m.provider === "webllm" ? pinned(m.model) : null;

@@ -35,7 +35,7 @@ export const linuxFor = (id: string): boolean => LINUX_PROTO && !demoStill.has(i
 type LinuxAgents = {
   regrant(): void;
   agentOf(chat: string): { name: string; short: string } | null;
-  turn(prompt: string, emit: (d: import("../../workspace/agent-chat/events").Draft) => void, chat: string): import("../../workspace/agent-chat/session").LocalTurn;
+  turn(prompt: string, emit: (d: import("../../workspace/agent-chat/events").Draft) => void, chat: string, opened?: OpenFile[]): import("../../workspace/agent-chat/session").LocalTurn;
   choose(chat: string, opts?: { history?: boolean; carry?: (on: boolean) => void }): Promise<string | null>;
   showChat(chat: string | null): void;
   tell(chat: string, text: string): boolean;
@@ -57,7 +57,7 @@ export type PageAgent = {
   /** the files open beside a chat now, by address: taken as the person sends a message, given to its turn */
   opened(chat: string): OpenFile[];
 };
-type OpenFile = { address: string; shown?: boolean };
+type OpenFile = import("../../workspace/agent-chat/session").OpenFiles[number];
 export let pageAgent: PageAgent | null = null;
 // (the chats on the person's paired hosts (the next UI, page/host-agents.ts): kept and run there, shown as this browser's
 //  own are; registered by its module as the page starts, null in the classic UI)
@@ -108,7 +108,7 @@ export type HostAgents = {
   dontGoOn(id: string, turn: import("../../workspace/agent-chat/events").Turn): (() => Promise<void>) | null;
   /** whether a message there can be sent again now (its host connected, nothing running in the chat); and it sent */
   mayResend(id: string): boolean;
-  resend(id: string, text: string): Promise<void>;
+  resend(id: string, text: string, cutOff: boolean): Promise<void>;
   /** what its agent may do there, to choose from the message box's + (null: its host or its agent has nothing to choose) */
   use(id: string): import("./plus-menu").HostUse | null;
   /** its host's sign-in for its agent, opened in a terminal there; what waited for it runs by itself after */
@@ -138,7 +138,7 @@ export type HostAgents = {
   };
   /** the chat list's sections: each host's chats (`row` draws one), and how many hosts there are; `update`: a version of
    *  its own that can be installed there now */
-  hosts(): { id: string; name: string; state: "on" | "wait" | "off"; words: string; update?: string; chats: { id: string; title: string; tags?: string[]; /** when it was last written in (one not made yet: Infinity) */ updated: number; pinned?: boolean; running: boolean; waiting: boolean; questions: { id?: string; text: string; at: number }[] }[] }[];
+  hosts(): { id: string; name: string; state: "on" | "wait" | "off"; words: string; /** what to say where it lists no chat, if not that there is none */ none?: string; update?: string; chats: { id: string; title: string; tags?: string[]; /** when it was last written in (one not made yet: Infinity) */ updated: number; activeSince?: number; lastReply?: string; wakes?: string[]; pinned?: boolean; running: boolean; waiting: boolean; questions: { id?: string; text: string; at: number }[] }[] }[];
   /** resolves once it's shown, or stays closed */
   open(id: string): void | Promise<void>;
   /** the chat shown with its agent's questions beside it, at `question` */

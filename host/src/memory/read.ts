@@ -256,7 +256,7 @@ export function openReader(o: ReaderOptions) {
    *  didn't write. What the host says of a note comes first, on every line, and the note's own words are quoted,
    *  so those can't pass for it. */
   function index(scopes: Set<string>, viewer: Viewer, opts: { budget?: number; kind?: Kind } = {}): string {
-    const whole = standingPart(scopes).ids;
+    const whole = viewer?.open ? new Set<string>() : standingPart(scopes).ids;
     const all = o.all().filter((n) => visible(n, scopes) && mayView(n, viewer) && !replaced(n) && !n.untrusted && (opts.kind ? n.kind === opts.kind : !whole.has(n.id)))
       .sort((a, b) => b.updated - a.updated || (a.id < b.id ? -1 : 1));
     if (!all.length) return "";

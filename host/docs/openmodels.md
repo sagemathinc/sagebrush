@@ -31,6 +31,8 @@ A paired device sends it once, over the host's encrypted channel (`models.add`).
   words and never retried. `:batch` model ids (OpenRouter's Batch API only) are refused.
 - A turn has no step limit, unless the person chooses one for the conversation (Max steps, with its Temperature:
   `chat.set`). It ends with its answer, Stop, its key's limit, or one of the guards.
+  Where its provider says what it costs, the chat has a line at each full dollar ("This turn has cost $3 so far."), with
+  Stop beside it: it asks nothing, and the turn goes on.
 - Guards: an empty reply is asked again once; a tool call written as text (gpt-oss) is run for it, at most twice, with a
   nudge; the same failing call a third time, the same call 5 times in a row, or the same two, three or four calls 10 times
   over with the same results, ends the run with a note saying so.
@@ -60,19 +62,30 @@ person turns run on for a model.
   (`SB_`/`SAGEBRUSH_` tokens) are kept out of `run`'s environment and scrubbed from what the model is shown, but that
   only stops accidental display: it is not a boundary. Give such a model only scoped, low-value keys.
   `models.set {id, run: false}` turns it off again.
-- **The host's own tools, by what they reach.** A strict model gets only the host's tools that reach nothing beyond
-  its conversation (`ask_person` and the like). A tool that reaches further carries a tag (`uses` in
-  `src/tools/table.ts`), and is offered only when the person turned on that reach for the model, each its own switch
-  in `models.set`, off by default, with its own warning in the model's settings:
+- **The host's own tools.** Each tool declares its scope in `uses` in `src/tools/table.ts`.
+  A model gets a tool when its switches cover every required tag. The person can change
+  these switches in the chat's model settings or with `models.set`.
 
   | tag | switch | what it reaches |
   |---|---|---|
   | `chats` | `readChats` | the host's other conversations (not private ones): what it reads there could steer it |
+  | `memory` | `useNotes` | shared notes and board posts, including writing and archiving notes |
   | `gh` | `ghReads` | GitHub as the host's sign-in sees it, private repositories included |
+  | `marks` | `readMarks` | the person's bookmarks and history (`find_bookmark`), from all their devices |
   | `run` | `run` | running a program (a script sensor, as `run` itself) |
+
+  **Use your notes and the board** starts on for OpenRouter when collection is denied.
+  It starts off for custom endpoints and when providers may store or train on prompts.
+  Existing models follow these defaults until the person chooses. The other three switches start off.
+  Turning notes off stops new automatic notes and board updates and removes their tools on the next turn.
+  Earlier conversation history stays in the session. Open models never receive private notes or a note's
+  file or GitHub checks through memory. The usual project scopes and rules for agent posts apply.
 
   A tool meant for strict models says so with `uses: []`. A tool with no `uses` at all, or with a tag none of these
   name, is never offered to an open model (a forgotten tag fails closed); a call to a tool not offered is refused.
+  Where only a part of a tool needs a reach (`partly`), the tool is offered without it: `watch` for files its own read
+  tool can read and for reminders, and for pull requests and repositories with `ghReads`. The model isn't told of the
+  part it hasn't, and asking for it is refused with the name of the switch.
   Claude Code and Codex get every host tool, whatever its tags.
 - **Strict on this host (`--open-models-strict`, or `SB_OPEN_MODELS_STRICT=1`):** no open model on the host gets run
   or any of these reaches, whatever its choices (`models.list` says `strict: true`). Commands get a boundary of their own with the isolation

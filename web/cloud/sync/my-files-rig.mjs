@@ -34,11 +34,12 @@ export function checks() {
   };
 }
 
-function barePage(account) {
+/** `more`: [file (from web/workspace), names] the page has too, in `m`. */
+function barePage(account, more = []) {
   const wasm = join(here, "../../../wasm", WASM_NAME);
   const dir = mkdtempSync(join(tmpdir(), "sb-my-files-rig-"));
   writeFileSync(join(dir, "entry.ts"), [["api.ts", "Workspace"], ["cloud-client.ts", "CloudClient"], ["my-files.ts", "MyFiles, MY_FILES, NeedsKeys"], ["cloud-volume.ts", "VolumeSync"],
-    ["../sync-protocol/protocol.ts", "accountHash"], ["location-browser.ts", "browserLocation"], ["size-words.ts", "sizeWords"], ["paths.ts", "TRASH"]].map(([f, names]) => `export { ${names} } from ${J(join(ws, f))};`).join("\n")
+    ["../sync-protocol/protocol.ts", "accountHash"], ["location-browser.ts", "browserLocation"], ["size-words.ts", "sizeWords"], ["paths.ts", "TRASH"], ...more].map(([f, names]) => `export ${names[0] === "*" ? names : `{ ${names} }`} from ${J(join(ws, f))};`).join("\n")
     + `\nexport * as signedIn from ${J(join(ws, "signed-in.ts"))};\nexport * as coreModule from ${J(join(ws, existsSync(wasm) ? "cloud-core-wasm.ts" : "cloud-core-mock.ts"))};`);
   const js = execFileSync("bun", ["build", join(dir, "entry.ts"), "--format", "esm", "--target", "browser"], { encoding: "utf8", maxBuffer: 64 << 20 });
   rmSync(dir, { recursive: true, force: true });
@@ -66,6 +67,8 @@ window.get = async (p) => { try { const r = await ws.read(p); return r.entry.kin
 window.ready = true;
 </script>`;
   const pages = { "/": { type: "text/html", body }, "/m.js": { type: "text/javascript", body: js } };
+  if (more.length) pages["/sagebrush-tt.js"] = { type: "text/javascript", body: execFileSync("bun", ["build", join(ws, "../timetravel/view.ts"), "--format", "esm", "--target", "browser"], { encoding: "utf8", maxBuffer: 64 << 20 }) };
+  if (more.some(([, names]) => names === "* as hist")) pages["/sagebrush-history.js"] = { type: "text/javascript", body: `import { hist } from "/m.js";\nexport const { NotebookHistory } = hist;` };
   if (existsSync(wasm)) pages[`/wasm/${WASM_NAME}`] = { type: "application/wasm", body: readFileSync(wasm) };
   return pages;
 }
@@ -102,9 +105,9 @@ export class DriveKeys {
 export const PLACE = `(() => { const row = document.querySelector('#side-files-body .ft-place[data-place="browser"]'); const t = (c) => row?.querySelector(c)?.textContent ?? ""; return row ? { label: t(".ft-name"), line: t(".ft-status") || (row.querySelector(".ft-dot")?.title ?? ""), used: t(".ft-root"), usedTitle: row.querySelector(".ft-root")?.title ?? "" } : null; })()`;
 
 /** `n` devices of one account on the bare page, or the built one: { h, bucket, tab(i), origins, close() }. */
-export async function rig({ account, n = 2, built = false, more = {} }) {
+export async function rig({ account, n = 2, built = false, more = {}, code = [] }) {
   if (built && !(existsSync(join(DIST, "agents", "agents.js")) && existsSync(join(DIST, "sagebrush-cloud.js")))) throw new Error("web/dist has no built Agents page: SAGEBRUSH_AGENTS=1 bun web/build.ts first");
-  const pages = built ? { "/sagebrush-cloud.js": cloudChunk() } : barePage(account);
+  const pages = built ? { "/sagebrush-cloud.js": cloudChunk() } : barePage(account, code);
   const h = await startCloud({ accounts: [account], cloud: true, ...more });
   const devices = [], origins = [];
   const close = async () => {
@@ -115,7 +118,10 @@ export async function rig({ account, n = 2, built = false, more = {} }) {
   try {
     for (let i = 0; i < n; i++) {
       origins.push(await deviceOrigin({ target: h.url, cookie: await h.signIn(account), pages, ...(built ? { files: DIST, isolated: true } : {}) }));
-      devices.push(await device());
+      const d = await device(), tab = d.tab.bind(d);
+      // (web/workspace/tt-on.ts)
+      d.tab = async (...a) => { const P = await tab(...a); if (globalThis.sbHistories) await P.send("Page.addScriptToEvaluateOnNewDocument", { source: "globalThis.sbHistories = true" }); return P; };
+      devices.push(d);
     }
     const bucket = await h.mf.getR2Bucket("CLOUD_BUCKET", "sync");
     return {

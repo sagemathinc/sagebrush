@@ -36,31 +36,54 @@ export const file = join(home, "proj", "run.ipynb"), notebook = JSON.stringify({
 for (const f of ["run", "n1", "n2", "n3", "n4", "n5", "n6"]) writeFileSync(join(home, "proj", `${f}.ipynb`), notebook);
 const STUBS = new URL("../../host/test/stubs/", import.meta.url).pathname;
 process.env.STUB_LOG = join(home, "stub.log");
-const hostOpts = { dir: join(home, ".sagebrush-host"), name: "lab box", home, work: join(home, "work"), origins: [origin], site: origin, given: { claude: join(STUBS, "claude"), codex: join(STUBS, "codex") }, log: () => {} };
-export const H = startHost({ ...hostOpts, port: 0 });
+export const hostOpts = { dir: join(home, ".sagebrush-host"), name: "lab box", home, work: join(home, "work"), origins: [origin], site: origin, given: { claude: join(STUBS, "claude"), codex: join(STUBS, "codex") }, log: () => {} };
+export let H = startHost({ ...hostOpts, port: 0 });
+/** The host stopped, `meanwhile`, and started again where it was. */
+export async function hostAgain(meanwhile = () => {}) { const port = H.transport.loopbackPort; H.stop(); await meanwhile(); H = startHost({ ...hostOpts, port }); }
 const LOC = `machine:${H.transport.keys.id}`;
 
-/** The page, paired with the host, and what a suite does with it. */
-export async function openPage() {
+/** The page, paired with the host, and what a suite does with it. `other`: in another browser, with nothing of the first one's. */
+export async function openPage(other = false) {
   const cdpPort = await devtoolsPort(profile, undefined, { child: chrome });
   let targets;
   for (let i = 0; i < 300 && !targets; i++) targets = await fetch(`http://127.0.0.1:${cdpPort}/json`).then((r) => r.json(), () => sleep(100).then(() => undefined));
-  const cdp = new WebSocket(targets.find((t) => t.type === "page").webSocketDebuggerUrl);
+  let page = targets.find((t) => t.type === "page");
+  if (other) {
+    const all = new WebSocket((await fetch(`http://127.0.0.1:${cdpPort}/json/version`).then((r) => r.json())).webSocketDebuggerUrl);
+    await new Promise((r) => (all.onopen = r));
+    const ask = (method, params) => new Promise((r) => { all.onmessage = (e) => { const m = JSON.parse(e.data); if (m.id === 1) r(m.result); }; all.send(JSON.stringify({ id: 1, method, params })); });
+    const { browserContextId } = await ask("Target.createBrowserContext", {}), { targetId } = await ask("Target.createTarget", { url: "about:blank", browserContextId, width: 1600, height: 900 });
+    page = { webSocketDebuggerUrl: `ws://127.0.0.1:${cdpPort}/devtools/page/${targetId}` };
+  }
+  const cdp = new WebSocket(page.webSocketDebuggerUrl);
   await new Promise((r) => (cdp.onopen = r));
   let n = 0;
-  const waiting = new Map(), exceptions = [];
+  const waiting = new Map(), exceptions = [], frames = new Map(), contexts = new Map();
   cdp.onmessage = (e) => {
     const m = JSON.parse(e.data);
     if (m.id && waiting.has(m.id)) (waiting.get(m.id)(m.result ?? m.error), waiting.delete(m.id));
     else if (m.method === "Runtime.exceptionThrown") exceptions.push(m.params.exceptionDetails.exception?.description ?? m.params.exceptionDetails.text);
+    else if (m.method === "Target.attachedToTarget") { frames.set(m.params.sessionId, 1); cdp.send(JSON.stringify({ id: ++n, method: "Runtime.enable", sessionId: m.params.sessionId })); }
+    else if (m.method === "Target.detachedFromTarget") frames.delete(m.params.sessionId);
+    else if (m.method === "Runtime.executionContextCreated" && !m.sessionId && m.params.context.auxData?.isDefault) contexts.set(m.params.context.id, 1);
+    else if (m.method === "Runtime.executionContextDestroyed" && !m.sessionId) contexts.delete(m.params.executionContextId);
     else if (m.method === "Page.javascriptDialogOpening") cdp.send(JSON.stringify({ id: ++n, method: "Page.handleJavaScriptDialog", params: { accept: true } }));
   };
-  const send = (method, params = {}) => new Promise((r) => { const id = ++n; waiting.set(id, r); cdp.send(JSON.stringify({ id, method, params })); });
+  const send = (method, params = {}, sessionId) => new Promise((r) => { const id = ++n; waiting.set(id, r); if (sessionId) setTimeout(() => { if (waiting.delete(id)) r({}); }, 5000); cdp.send(JSON.stringify({ id, method, params, ...(sessionId ? { sessionId } : {}) })); });
+  /** in a frame of the page, whichever process has it: the newest where `is` holds (`frameCalls`: first, once) */
+  const frameCalls = () => send("Target.setAutoAttach", { autoAttach: true, waitForDebuggerOnStart: false, flatten: true });
+  const inFrame = async (is, expression) => {
+    const at = async (x, s, contextId) => { const r = await send("Runtime.evaluate", { expression: x, awaitPromise: true, returnByValue: true, ...(contextId ? { contextId } : {}) }, s); if (r.exceptionDetails) throw new Error(JSON.stringify(r.exceptionDetails).slice(0, 300)); return r.result?.value; };
+    for (const [s, c] of [...[...frames.keys()].reverse().map((s) => [s]), ...[...contexts.keys()].reverse().map((c) => [undefined, c])]) if (await at(`!!(${is})`, s, c).catch(() => false)) return at(expression, s, c);
+    throw new Error("no such frame");
+  };
   const ev = async (expression) => { const r = await send("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true }); if (r.exceptionDetails) throw new Error(JSON.stringify(r.exceptionDetails).slice(0, 300)); return r.result?.value; };
   const until = async (expr, ms = 20000) => { const t = Date.now(); while (Date.now() - t < ms) { if (await ev(expr).catch(() => false)) return true; await sleep(50); } throw new Error("timeout: " + expr); };
   const seen = async (expr, ms = 10000) => { try { await until(expr, ms); return true; } catch { return false; } };
   await send("Runtime.enable");
   await send("Page.enable");
+  // (web/workspace/tt-on.ts)
+  if (globalThis.sbHistories) await send("Page.addScriptToEvaluateOnNewDocument", { source: "globalThis.sbHistories = true" });
   await send("Emulation.setDeviceMetricsOverride", { width: 1600, height: 900, deviceScaleFactor: 1, mobile: false });
   // (the notebooks' interpreters that are there now: made, and not ended)
   await send("Page.addScriptToEvaluateOnNewDocument", { source: `(() => {
@@ -132,7 +155,7 @@ export async function openPage() {
   await press(`document.querySelector('dialog[open] .sb-yes')`);
   // (paired and connected: New asks where from then on)
   await until(`!document.querySelector("dialog[open]") && !!document.querySelector("#threads .thost .conn")?.classList.contains("on") && /lab box/.test(document.querySelector("#threads")?.innerText)`, 30000);
-  return { ev, seen, until, send, press, key, rename, go, kernels, left, shot, row, nb, cell, out, run, idle, opened, show, TICKS, chats, current, toChat, newChat, asked, act, book, books, bookButton, shut, exceptions, notebook };
+  return { ev, seen, until, send, press, key, rename, go, kernels, left, shot, frameCalls, inFrame, row, nb, cell, out, run, idle, opened, show, TICKS, chats, current, toChat, newChat, asked, act, book, books, bookButton, shut, exceptions, notebook };
 }
 /** Runs a suite: its checks counted, everything ended after. */
 export async function suite(run) {

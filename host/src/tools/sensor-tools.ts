@@ -33,7 +33,7 @@ export function registerSensorTools(t: ToolTable, ss: Sensors, held: (chat: stri
       fresh.wake(chat, text);
       return "Its agent is woken with it once this run ends.";
     },
-    uses: [],
+    uses: ["messages"],
   });
   t.register({
     name: "sensor_propose",
@@ -83,7 +83,7 @@ export function registerSensorTools(t: ToolTable, ss: Sensors, held: (chat: stri
     name: "sensors",
     description: "This conversation's sensors: approved or waiting for the person, paused or ended, and each one's last run.",
     inputSchema: { type: "object", properties: {}, additionalProperties: false },
-    handler: (chat) => { const mine = ss.list(chat); return mine.length ? mine.map((s) => `- ${ss.describe(s)}`).join("\n") : "This conversation has no sensors. sensor_propose proposes one."; },
+    handler: (chat) => { const mine = ss.list(chat); return mine.length ? mine.map((s) => `- ${ss.describe(s)}`).join("\n") : "This conversation has no sensors."; },
     uses: [],
   });
   t.register({

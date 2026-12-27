@@ -33,7 +33,7 @@ export const clock = { ahead: 0 };
 const now = () => Date.now() + clock.ahead;
 /** (db, key: those of another, for the same browser once more) */
 export const browser = async (o = {}) => {
-  const db = o.db ?? memDb(), key = o.key ?? (await signer()), copy = await openCopy({ db, signer: async () => key, now, most: o.most }), notes = openNotes(copy, now);
+  const db = o.db ?? memDb(), key = o.key ?? (await signer()), copy = await openCopy({ db, signer: async () => key, theirs: o.theirs, now, most: o.most }), notes = openNotes(copy, now);
   const carry = openCarry(copy), board = await openBoard(copy, notes, { peers: carry.peers, flush: carry.flush, told: db.told, now });
   return { db, key, copy, notes, board, carry, together: openTogether(copy), outside: openOutside(copy, now), tools: openTools(notes, board), call: asWindow(openServe(notes, board), notes) };
 };

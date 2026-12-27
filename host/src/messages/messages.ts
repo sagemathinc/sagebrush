@@ -111,12 +111,12 @@ const RATES_STATE: StateFormat<Rates> = {
 };
 
 /** what messages need of the conversations (Chats) */
-type ChatsLike = Pick<Chats, "get" | "send" | "messageState" | "exists" | "became" | "titleOf"> & Partial<Pick<Chats, "isRunning" | "turnOf" | "givenNow">>;
+type ChatsLike = Pick<Chats, "get" | "send" | "messageState" | "exists" | "became" | "titleOf"> & Partial<Pick<Chats, "isRunning" | "turnOf" | "givenNow" | "resolveSenders">>;
 export type MessagesOptions = { dir: string; chats: ChatsLike; others?: Others; /** the person's agents outside */ outsiders?: Outsiders; log?: (s: string) => void; /** about: which message it's of, and it's on disk when this returns; again: it may have been said already. False: not now */ alert?: (conversation: string, text: string, about?: string, again?: boolean) => boolean | void; now?: () => number; retryMs?: number; /** how long another host's list of agents is waited for */ listMs?: number;
   /** the host's own secrets (its relay token, its open models' keys, its agents' tool tokens): never sent, by value (one
    *  shorter than 16 characters: masked) */
   known?: () => readonly string[];
-  /** an agent's name or tags changed */
+  /** an agent's name or tags, or the person's pause, changed */
   changed?: () => void };
 export type Messages = ReturnType<typeof openMessages>;
 /** What away.ts goes on from: the state and its writing, and the guards, which are one for both. */
@@ -176,6 +176,7 @@ export function openMessages(o: MessagesOptions) {
     for (const [k, v] of sends) {
       let s = v;
       const ms = v.to ? o.chats.messageState(v.to, v.id) : null;
+      if (ms?.uncertain) continue; // until the sender chooses to repeat it
       if (v.state === "queued" && v.to) {
         // (a conversation that can't be opened for now can't say: kept until it can)
         if (ms?.state === "queued" || (!ms && !o.chats.get(v.to) && o.chats.exists(v.to))) continue;
@@ -203,6 +204,10 @@ export function openMessages(o: MessagesOptions) {
   const hadName = (handle: string) => [...new Set([...named(handle), ...st.retired.flatMap((r) => (r.handle === handle && r.by && entry(r.by) ? r.by : []))])];
   /** The one a conversation's agent means by a handle: there's never a second one it may write to. */
   const meant = (conversation: string, handle: string) => named(handle, entry(conversation)?.tags ?? []).find((c) => c !== conversation);
+
+  // A message from before the sender's conversation was recorded: match its original
+  // deduplication record, never a new owner of the same handle.
+  o.chats.resolveSenders?.((to, id, text) => Object.keys(st.agents).find((c) => sends.get(sendKey(c, to, text))?.id === id));
 
   /** Why a conversation can't have this handle with these tags (see the top), or null. `own`: which conversation it is. */
   function taken(handle: string, tags: readonly string[], own?: string): string | null {
@@ -277,7 +282,7 @@ export function openMessages(o: MessagesOptions) {
   function deliver(held: Held): { ok: true } | { ok: false; why: string } {
     try {
       const m = mask(held);
-      const r = o.chats.send(m.toConversation, { id: m.id, text: m.text, from: m.from });
+      const r = o.chats.send(m.toConversation, { id: m.id, text: m.text, from: m.from, ...(m.fromConversation ? { fromConversation: m.fromConversation } : {}) });
       // (a duplicate: a held one given before, whose delivery couldn't be recorded then: it's where it was)
       const was = r === "duplicate" ? o.chats.messageState(m.toConversation, m.id) : null;
       const queued = r === "queued" || was?.state === "queued";
@@ -338,9 +343,12 @@ export function openMessages(o: MessagesOptions) {
     const same = st.held.find((x) => keyOf(x) === key);
     if (same && !(same.expires && same.expires < t)) return `This same message to @${them.handle} is already held; it goes once.`;
     const prev = sends.get(key);
+    const prior = prev && o.chats.messageState(toConv, prev.id);
+    const again = prior?.uncertain && prior.told;
     // (a queue that can't be asked (its conversation can't be opened for now) never says it already waits)
-    if (prev && (prev.state === "delivered" || o.chats.get(toConv))) {
+    if (prev && !again && (prev.state === "delivered" || o.chats.get(toConv))) {
       prev.n++;
+      if (prior?.uncertain) return `Your message to @${them.handle} may not have been read. The host stopped during delivery. This retry did not send another copy.`;
       return prev.state === "queued" ? `This same message to @${them.handle} already waits in its queue; it goes once.`
         : `Delivered to @${them.handle} ${Math.round((t - prev.at) / 1000)} s ago already: the same message isn't sent twice.`;
     }
@@ -358,6 +366,7 @@ export function openMessages(o: MessagesOptions) {
     }
     const r = deliver(m);
     if (r.ok) count();
+    if (r.ok && again) return `Sent again to @${them.handle}. The first one may have been read too.${told}`;
     return r.ok ? `Delivered to @${them.handle}.${told}` : `Not delivered: ${r.why}.`;
   }
 
@@ -388,6 +397,7 @@ export function openMessages(o: MessagesOptions) {
   /** The person's pause: held while on; on resume, what's held is delivered (see flushHeld). */
   function setPaused(on: boolean): { ok: true; delivered: number; discarded: number } | { ok: false; why: string } {
     try { commit({ ...st, paused: on }); } catch (e) { return { ok: false, why: (e as Error).message }; }
+    try { o.changed?.(); } catch {}
     if (on) return { ok: true, delivered: 0, discarded: 0 };
     const r = flushHeld();
     void away.flush(); desk.resumed();

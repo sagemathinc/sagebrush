@@ -12,6 +12,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync 
 import { tmpdir } from "node:os";
 import { dirname, join, relative, sep } from "node:path";
 import { shownFile, SHOWN_MAX } from "../agents/shown.ts";
+import { placeFor } from "../share.ts";
 import { agentEnv } from "../agents/turn.ts";
 import { FsError, type Place } from "../files/place.ts";
 import type { registerFileTools } from "./file-tools.ts";
@@ -45,17 +46,23 @@ export function registerCheckTools(t: ToolTable, o: CheckToolsOptions) {
   const last = (r: Ran) => (r.err || r.out).trim().split("\n").slice(-3).join(" ").slice(0, 400);
 
   /** The program, run once for `chat`: what it printed. It leads a group of its own, all of which ends with it. */
-  function sagebrush(chat: string, args: string[], cwd: string, ms: number): Promise<Ran> {
+  function sagebrush(chat: string, args: string[], cwd: string, ms: number, tmp?: string): Promise<Ran> {
     const cmd = o.command();
     if (!cmd) throw new FsError("the sagebrush program isn't on this host, so this can't be done here (the person installs it: curl -fsSL https://get.sagebrush.space/install.sh | sh)");
     if (running.has(chat)) throw new FsError("another build or check of yours is still running: wait for it");
     if (running.size >= L.atOnce) throw new FsError(`${running.size} builds and checks are running on this host now: try again in a while`);
     return new Promise((done, fail) => {
-      const p = spawn(cmd[0], [...cmd.slice(1), ...args], { cwd, stdio: ["ignore", "pipe", "pipe"], detached: true, env: agentEnv() as NodeJS.ProcessEnv });
+      const env = agentEnv() as NodeJS.ProcessEnv;
+      // Keep Chrome's profile under the build folder, even if the renderer is killed before its cleanup.
+      if (tmp) env.TMPDIR = env.TEMP = env.TMP = tmp;
+      const place = placeFor([...cmd, ...args], env, cwd);
+      let p: ReturnType<typeof spawn>;
+      try { p = spawn(place.argv[0], place.argv.slice(1), { cwd, stdio: ["ignore", "pipe", "pipe"], detached: true, env }); }
+      catch (e) { place.over(); throw e; }
       const out: Buffer[] = [];
       let size = 0, err = "", late = false, over = false;
       const kill = () => { if (p.pid) try { process.kill(-p.pid, "SIGKILL"); } catch {} };
-      const end = (f: () => void) => { if (over) return; over = true; clearTimeout(timer); kill(); running.delete(chat); o.onProcess?.(p.pid, false); f(); };
+      const end = (f: () => void) => { if (over) return; over = true; clearTimeout(timer); kill(); place.over(); running.delete(chat); o.onProcess?.(p.pid, false); f(); };
       const stop = (said: string) => end(() => fail(new FsError(said)));
       const timer = setTimeout(() => { late = true; kill(); }, ms);
       running.set(chat, () => stop("stopped: the turn it was for ended"));
@@ -84,11 +91,13 @@ export function registerCheckTools(t: ToolTable, o: CheckToolsOptions) {
     description: "Build a .tex file and see it, as the person's LaTeX editor shows it: whether it built, each error and warning with its file and line, how many pages (or beamer frames), and one of them as a picture (page: which; the first if you don't say). Nothing is written beside the document. After you change a .tex, build it, look at the page, and tell the person what the build said.",
     inputSchema: { type: "object", properties: { path: ADDR, page: { type: "integer" } }, required: ["path"], additionalProperties: false },
     handler: answer(async (a, chat) => {
-      const r = fileOf(a.path, /\.tex$/i, "isn't a .tex file: latex_build builds LaTeX documents (notebook_check checks a notebook)"), dir = dirname(r.abs);
+      const r = fileOf(a.path, /\.tex$/i, "isn't a .tex file: latex_build builds LaTeX documents (notebook_check checks a notebook)");
+      // The renderer resolves inputs relative to the real document, inside its working folder.
+      const doc = realpathSync(r.abs), dir = dirname(doc);
       const tmp = mkdtempSync(join(tmpdir(), "sb-latex-build-"));
       try {
         mkdirSync(join(tmp, "out"));
-        const run = await sagebrush(chat, ["latex", "render", r.abs, "-o", join(tmp, "out", "doc.html"), "--png", join(tmp, "png"), "--json"], dir, L.buildMs), j = report(run);
+        const run = await sagebrush(chat, ["latex", "render", doc, "-o", join(tmp, "out", "doc.html"), "--png", join(tmp, "png"), "--json"], dir, L.buildMs, tmp), j = report(run);
         if (!j?.check) throw new FsError(`the build didn't finish${run.late ? " in time" : ""}: ${last(run)}`);
         const probs: any[] = Array.isArray(j.check.problems) ? j.check.problems : [], shots: any[] = Array.isArray(j.png?.pages) ? j.png.pages : [];
         const errors = probs.filter((p) => p.severity === "error").length, unit = j.check.class === "beamer" ? "frame" : "page";

@@ -35,7 +35,7 @@ function saidIn(t: Thread): Said[] {
   const out: Said[] = [];
   const es = sinceClear(t.entries), fresh = es.findLastIndex((e) => e.kind === "user" && e.marker === "agent-switched" && !e.text.includes(GIVEN_SO_FAR));
   for (const e of es.slice(fresh + 1)) {
-    if (e.kind === "user") { if (!e.marker && heard(e)) out.push({ link: messageLink(t.id, e.id), t: e.time, who: "the person", text: e.text }); continue; }
+    if (e.kind === "user") { if (!e.marker && heard(e)) out.push({ link: messageLink(t.id, e.id), t: e.time, who: e.theirs ? "someone else, not the person" : "the person", text: e.text }); continue; }
     const seen = new Set<string>();
     e.parts.forEach((p, i) => { if (p.kind === "message" && !seen.has(p.id)) { seen.add(p.id); out.push({ link: messageLink(t.id, e.turn_id, p.id), t: p.time ?? e.started, who: "the agent", text: saysAt({ entry: e, part: i }) }); } });
   }

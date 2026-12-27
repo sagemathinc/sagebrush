@@ -202,6 +202,11 @@ try {
   // (ticked: nothing there is changed, and it's said what Save would do; Cancel leaves it all as it was)
   const checked = (k) => ev(`document.querySelector(${JSON.stringify(box(k))})?.checked`), save = async () => { await button("Save"); return seen(`!document.querySelector("dialog.host-chat-dlg")`); };
   const again0 = async () => { await settings(); await seen(`!!document.querySelector(${JSON.stringify(box("run"))})`); };
+  ok("O-notes", await checked("useNotes") === true && await has(S, /Use your notes and the board/), "notes and the board start on for a provider that excludes collection", await text(S));
+  if (await checked("useNotes")) {
+    await pick(box("useNotes")); await save(); await again0();
+  }
+  ok("O-notes-off", await checked("useNotes") === false && models()[0].useNotes === false && !models()[0].readChats, "turn notes off, save and reopen without changing other chats");
   ok("O-every", await has(S, /What Agent 1B may do on lab box\s+In every chat on lab box that uses this model, not only this one\./), "it's said that the switches are for every chat there with that model", await text(S));
   await pick(box("run")); await sleep(400);
   ok("O-run-waits", await has(S, /Not saved yet\. With Save, it may run commands as you, which can read your keys on lab box: in every chat on lab box that uses this model, not only this one\./) && models()[0].run === false && await ev(`document.activeElement?.dataset.k === "run" && document.activeElement.checked`), "a switch ticked: said what Save would do and for which chats, nothing changed there", [await text(S), models()[0]]);
@@ -218,6 +223,12 @@ try {
   ok("O-run-off", models()[0].run === false && await checked("run") === false && await ev(`!document.querySelector("dialog.host-chat-dlg .hcs-warn")`), "and off again");
   await pick(box("readChats")); await pick(box("web")); await save(); await again0();
   ok("O-each", await checked("web") === false && models()[0].readChats && !models()[0].web && !models()[0].ghReads, "several at once, each on its own", models()[0]);
+
+  // (their bookmarks and history: a switch of its own; not shown for a host that doesn't have it)
+  const offFirst = await checked("readMarks"); await pick(box("readMarks"));
+  const wouldLook = await has(S, /With Save, it may look through your bookmarks and history/); await save(); await again0();
+  ok("O-marks", offFirst === false && wouldLook && models()[0].readMarks === true && await checked("readMarks") && await has(S, /Bookmarks are on: /), "find things in their bookmarks and history: off at first, and saved when ticked", await text(S));
+  await pick(box("readMarks")); await save(); await again0();
 
   // (saved, and then the list doesn't come: the switch is as the host said it is)
   await sleep(1500); // (the lists asked for before are in)
@@ -252,6 +263,7 @@ try {
   await ev(`(() => { const x = document.querySelector(".om-dlg .om-sort"); x.value = [...x.options].find((y) => y.value !== x.value).value; x.onchange(); })()`);
   ok("O-free-sorted", await has(".om-dlg .om-train", /Allow it on lab box/) && !/this chat/.test(await text(".om-dlg .om-train")), "the list sorted anew under the question: the same question", await text(".om-dlg .om-train"));
   await ev(`document.querySelector(".om-dlg .om-train-model").click()`);
+  ok("O-notes-collection", await has(S, /Off by default.*store or train/) && await checked("useNotes") === false, "collection allowed, notes off with the reason", await text(S));
   ok("O-free-added", await has(S, /its providers may train on what it's sent/) && models().find((m) => m.model.endsWith(":free"))?.allowCollection === true && await ev(`Object.entries(${JSON.stringify(OWN)}).every(([k, v]) => localStorage.getItem(k) === v)`), "allowed there; what this browser keeps is as it was", models());
   await ev(`(Object.keys(${JSON.stringify(OWN)}).forEach((k) => localStorage.removeItem(k)), true)`);
   // (another one is the first of the list now, the chat's own the last)
@@ -293,9 +305,10 @@ try {
   await at0(far.id); await settings(); await seen(`[...document.querySelectorAll("dialog.host-chat-dlg option")].some((o) => o.textContent === "Open model")`); await row("Agent", "open");
   await another(); await until(`!!document.querySelector('.om-dlg [data-tab="endpoint"]')`, 15000); await ev(`document.querySelector('.om-dlg [data-tab="endpoint"]').click()`);
   await typeKey(".om-dlg .om-url", OR0); await typeKey(".om-dlg .om-model", "local-7b"); await pick(".om-dlg .om-use");
-  ok("O-strict", await has(S, /local-7b at 127\.0\.0\.1:\d+[^]*Its key\s+None\./) && await has(S, /started so that no open model may do more/) && await ev(`["run", "readChats", "ghReads"].every((k) => document.querySelector('dialog.host-chat-dlg [data-k="' + k + '"]').disabled) && !document.querySelector(${JSON.stringify(box("web"))})`), "an endpoint without a key; a strict host's switches stay off", await text(S));
-  H2.models.set(H2.models.list()[0].id, { run: true, readChats: true, ghReads: true }); await button("Cancel"); await settings(); await seen(`[...document.querySelectorAll("dialog.host-chat-dlg option")].some((o) => o.textContent === "Open model")`); await row("Agent", "open");
-  ok("O-strict-off", await has(S, /started so that no open model may do more/) && await ev(`["run", "readChats", "ghReads"].every((k) => { const e = document.querySelector('dialog.host-chat-dlg [data-k="' + k + '"]'); return e.disabled && !e.checked; })`) && models2()[0].run, "allowed before the host was started so: shown off, as they are", await text(S));
+  ok("O-notes-endpoint", await has(S, /Off by default.*endpoint/) && await checked("useNotes") === false, "an endpoint starts with notes off and says why", await text(S));
+  ok("O-strict", await has(S, /local-7b at 127\.0\.0\.1:\d+[^]*Its key\s+None\./) && await has(S, /started so that no open model may do more/) && await ev(`["run", "readChats", "ghReads", "useNotes", "readMarks"].every((k) => document.querySelector('dialog.host-chat-dlg [data-k="' + k + '"]').disabled) && !document.querySelector(${JSON.stringify(box("web"))})`), "an endpoint without a key; a strict host's switches stay off", await text(S));
+  H2.models.set(H2.models.list()[0].id, { run: true, readChats: true, ghReads: true, useNotes: true }); await button("Cancel"); await settings(); await seen(`[...document.querySelectorAll("dialog.host-chat-dlg option")].some((o) => o.textContent === "Open model")`); await row("Agent", "open");
+  ok("O-strict-off", await has(S, /started so that no open model may do more/) && await ev(`["run", "readChats", "ghReads", "useNotes"].every((k) => { const e = document.querySelector('dialog.host-chat-dlg [data-k="' + k + '"]'); return e.disabled && !e.checked; })`) && models2()[0].run, "allowed before the host was started so: shown off, as they are", await text(S));
   await button("Cancel");
 
   // ---- the model last chosen for a new chat there: the next one's too, from New chat and in the place of the last chat

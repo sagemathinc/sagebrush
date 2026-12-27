@@ -53,6 +53,7 @@ let C = make();
 const m = C.create("claude", "first");
 ok(/^[a-z2-7]{16}$/.test(m.id) && m.agent === "claude" && !m.started && /^[0-9a-f-]{36}$/.test(m.session) && lists > 0, "a new conversation: an id, its agent, its own Claude Code session (not started yet); the list said to change");
 const L = C.get(m.id);
+const row = (id) => C.list().find((c) => c.id === id);
 ok(C.send(m.id, { id: "m1", text: "hello" }) === "started", "a message with no turn running: starts one");
 ok(await until(() => finishedTurns(L).length === 1), "the turn runs to its end");
 const ev = L.after(0);
@@ -70,6 +71,7 @@ ok(readdirSync(join(L.dir, "chunks")).length === 1 && readFileSync(join(L.dir, "
 ok(JSON.parse(readFileSync(join(L.dir, "meta.json"), "utf8")).v === 1 && C.get(m.id).meta.started === true, "meta.json is a versioned state file; the session is now started");
 ok(C.send(m.id, { id: "m1", text: "hello" }) === "duplicate" && L.after(0).filter((e) => e.params.id === "m1").length === 1, "the same message id again: 'duplicate', not logged or run twice");
 
+ok(row(m.id).activeSince === finishedTurns(L)[0].t && row(m.id).lastReply === "stub reply to: hello", "idle since the turn ended, with its reply");
 // (steer into a running turn; a plain message while one runs is queued, then runs as the next turn)
 ok(C.send(m.id, { id: "m2", text: "slow work" }) === "started");
 await sleep(300);
@@ -77,7 +79,9 @@ ok(C.send(m.id, { id: "m3", text: "steer this", steer: true }) === "delivered", 
 ok(L.after(0).some((e) => e.method === "chat.receipt" && e.params.id === "m3" && e.params.state === "delivered"), "…with a receipt");
 {
   // (one that says which turn it's for)
-  const now = L.after(0).findLast((e) => e.params.event?.type === "turn_started").params.turn_id, n = L.after(0).length;
+  const started = L.after(0).findLast((e) => e.params.event?.type === "turn_started");
+  ok(row(m.id).activeSince === started.t, "a steer leaves the running time at the start of the turn");
+  const now = started.params.turn_id, n = L.after(0).length;
   let no; try { C.send(m.id, { id: "m3b", text: "for this one", steer: true, turn: "tanother" }); } catch (e) { no = e.message; }
   ok(no === "the turn it was for has ended" && L.after(0).length === n, "a steer for a turn that isn't the one running: refused, nothing logged", [no, L.after(0).slice(n)]);
   ok(C.send(m.id, { id: "m3b", text: "for this one", steer: true, turn: now }) === "delivered" && C.send(m.id, { id: "m3b", text: "for this one", steer: true, turn: "tanother" }) === "duplicate", "…for the one running: delivered; and again, whatever it's said to be for: a duplicate");
@@ -234,12 +238,13 @@ const k = C.create("codex", "on codex");
   ok(r && /model: one of/.test(r.message) && C.get(k.id).meta.agent === "codex", "switching to Claude with a model naming no Claude line: refused, all of it (still on Codex)", r?.message);
   C.set(k.id, { model: "" });
 }
-C.send(k.id, { id: "k1", text: "hi codex" });
+C.send(k.id, { id: "k1", text: "hi codex\nmore" });
 ok(await until(() => finishedTurns(C.get(k.id)).length === 1));
 const th = C.get(k.id).meta.thread;
 ok(typeof th === "string" && th.length > 0, "Codex's thread for it: kept in its meta");
 C.stopAll();
 C = make();
+ok(row(k.id).activeSince === finishedTurns(C.get(k.id))[0].t && row(k.id).lastReply === "codex reply to: hi codex", "after a restart the list still has the end time and only the first line of the reply", row(k.id).lastReply);
 C.send(k.id, { id: "k2", text: "again" });
 ok(await until(() => finishedTurns(C.get(k.id)).length === 2) && C.get(k.id).meta.thread === th, "after a restart, the same thread (resumed)");
 
@@ -397,6 +402,21 @@ C.stopAll();
   const seqs = (l) => l.after(0, 1e9).map((e) => e.seq).join();
 
   await part("round 2: chunks", async () => {
+  // Fail the first sync of close in a separate process. The live log must still hold the message.
+  {
+    const { ld, L } = mk("aaaaaaaaaaaaaaaz");
+    L.append("chat.message", { id: "m1", text: "one" }, true);
+    const result = execFileSync(process.execPath, ["-e", `
+      import fs from "node:fs";
+      import { mock } from "bun:test";
+      mock.module("node:fs", () => ({ ...fs, fsyncSync() { throw new Error("sync failed"); } }));
+      const { ConversationLog } = await import(${JSON.stringify(new URL("../src/chats/log.ts", import.meta.url).pathname)});
+      const log = new ConversationLog(${JSON.stringify(ld)});
+      try { log.close(); } catch (e) { console.log(e.message); }
+    `], { encoding: "utf8" });
+    ok(/sync failed/.test(result) && readFileSync(join(ld, "live.jsonl"), "utf8").includes("m1") && !readdirSync(join(ld, "chunks")).length,
+      "a chunk that cannot sync leaves the live message in place and no closed chunk", result);
+  }
   // (a) a chunk in place, but live.jsonl couldn't be emptied: nothing after it is lost, and no number is used twice
   {
     const { ld, L } = mk("aaaaaaaaaaaaaaac");
@@ -1057,6 +1077,10 @@ for (const agent of ["claude", "codex"]) await part(`${agent} not signed in on t
   ok(errs.length === 1 && errs[0].code === "host_not_signed_in" && errs[0].message === `${n} isn't signed in on this host.` && errs[0].agent === agent && errs[0].account === "work" && errs[0].waits === true, `${n} not signed in: said once, with the sign-in it needs`, errs);
   ok(!/login|401/i.test(JSON.stringify(evs(a.id))) && replies(a.id) === "", "…and nothing of the program's own words for it", evs(a.id));
   ok(heard.includes(a.id), "…the host asks that sign-in again");
+  const w = C3.create(agent).id;
+  C3.wake(w, { id: "waiting-wake", text: "wake while signed out" });
+  ok(await ends(w, 1) && evs(w).some((e) => e.waits) && await C3.clear(w) && C3.had(w, "waiting-wake") === true,
+    "Clear retires a wake waiting for sign-in so its watch cannot give it again");
   C3.withdraw(b.id, "b1");
   C3.signedIn(agent === "claude" ? "codex" : "claude");
   ok(!C3.isRunning(a.id), "the other program signed in: nothing runs");
@@ -1074,7 +1098,9 @@ for (const agent of ["claude", "codex"]) await part(`${agent} not signed in on t
   const last = evs(a.id).at(-1).turn;
   ok(evs(a.id).filter((e) => e.type === "turn_error").length === 2, "its sign-in gone since: said again");
   execFileSync("rm", [sign]);
-  ok(C3.retry(a.id, last) && await ends(a.id, 4) && replies(a.id).includes(`${agent} later words`), "Try again gives it the message");
+  const retried = C3.retry(a.id, last);
+  ok(retried && !C3.queued.has(a.id), "retrying the only waiting message leaves no empty queue");
+  ok(retried && await ends(a.id, 4) && replies(a.id).includes(`${agent} later words`), "Try again gives it the message");
   // (what isn't a sign-in on this host is said as the program says it, and nothing waits)
   out(); C3.send(a.id, { id: "a3", text: agent === "claude" ? "apikey is wrong" : "elsewhere it fails" }); await ends(a.id, 5);
   ok(evs(a.id).findLast((e) => e.type === "turn_error").code === agent && !C3.retry(a.id, evs(a.id).at(-1).turn), "a key or a service of the person's own refused: its own words, and nothing waits", evs(a.id).slice(-3));

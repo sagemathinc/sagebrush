@@ -6,34 +6,37 @@
 import type { Watches } from "../watches/watches.ts";
 import type { ToolTable } from "./table.ts";
 
-/** What a watch tool reaches (pr and repo watches read through the host's GitHub sign-in). Files are no part of it: a
- *  file watch has the reach of the agent's own file reading (watches/reach.ts), whatever switch is on. */
-export const WATCH_USES = ["gh"] as const;
 const FILE_DOC = { host: "file {path, regex?} (new lines appended to a file; path is its address (<host>:~/x), ~/x or the absolute path).", read: "file {path, regex?} (new lines appended to a file in your working folder, its path as read takes it)." };
-/** What an agent is told of the watch tool: file watches only where it can have them. */
-function told(files: "host" | "read" | null) {
+/** What an agent is told of the watch tool: only the kinds it can have now. */
+function told(files: "host" | "read" | null, github: boolean, minutes = 1) {
   return {
     description: [
       "Watch something and get a message from this host when it happens, instead of checking again and again. Kinds:",
-      "pr {repo, number, events?: [head, checks, closed, comment, label], comment_regex?, label?} (default events: head, checks, closed);",
-      "repo {repo, events: [issue, pr, release, push], label?, title_regex?, base?, branch?};",
+      ...(github ? ["pr {repo, number, events?: [head, checks, closed, comment, label], comment_regex?, label?} (default events: head, checks, closed);",
+      "repo {repo, events: [issue, pr, release, push], label?, title_regex?, base?, branch?};"] : []),
       "time {at? (ISO time) | in_minutes? | every_minutes?, note} (a reminder);",
+      ...(minutes > 1 ? [`On this paid model, reminders for this chat are at least ${minutes} minutes apart.`] : []),
       ...(files ? [FILE_DOC[files]] : []),
       "until_hours ends it sooner (default 7 days; at most 30). The first look is the baseline: only what happens after you set it wakes you.",
     ].join(" "),
     inputSchema: {
       type: "object",
       properties: {
-        kind: { type: "string", enum: ["pr", "repo", "time", ...(files ? ["file"] : [])] },
-        repo: { type: "string" }, number: { type: "number" },
-        events: { type: "array", items: { type: "string" } },
-        comment_regex: { type: "string" }, title_regex: { type: "string" }, ...(files ? { regex: { type: "string" }, path: { type: "string" } } : {}),
-        label: { type: "string" }, base: { type: "string" }, branch: { type: "string" },
+        // (without GitHub the schema takes any kind and argument: a call for a pull request then comes to the handler, whose
+        //  words name the switch, and isn't refused before it as an unknown word)
+        kind: { type: "string", ...(github ? { enum: ["pr", "repo", "time", ...(files ? ["file"] : [])] } : { description: files ? "time or file" : "time" }) },
+        ...(github ? {
+          repo: { type: "string" }, number: { type: "number" },
+          events: { type: "array", items: { type: "string" } },
+          comment_regex: { type: "string" }, title_regex: { type: "string" },
+          label: { type: "string" }, base: { type: "string" }, branch: { type: "string" },
+        } : {}),
+        ...(files ? { regex: { type: "string" }, path: { type: "string" } } : {}),
         at: { type: "string" }, in_minutes: { type: "number" }, every_minutes: { type: "number" }, note: { type: "string" },
         until_hours: { type: "number" },
       },
       required: ["kind"],
-      additionalProperties: false,
+      additionalProperties: !github,
     },
   };
 }
@@ -41,11 +44,13 @@ function told(files: "host" | "read" | null) {
 export function registerWatchTools(t: ToolTable, ws: Watches) {
   t.register({
     name: "watch",
-    ...told("host"),
-    told: (chat) => told(ws.files(chat)),
+    ...told("host", true),
+    told: (chat) => told(ws.files(chat), ws.github(chat), ws.reminderMinutes(chat)),
     // (what the calling conversation's agent may not read is refused here, whatever it was told: watches.ts add)
     handler: (chat, a) => { const r = ws.add(chat, a); return r.ok ? r.text : `Not watching: ${r.why}`; },
-    uses: WATCH_USES,
+    // (pull requests and repositories are read through the host's GitHub sign-in. A file watch has the reach of the
+    //  agent's own file reading, and a reminder none: watches/reach.ts)
+    uses: [], partly: ["gh"],
   });
   t.register({
     name: "unwatch",

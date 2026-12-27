@@ -5,6 +5,7 @@
 //   bun web/agents/test-open-beside.mjs
 import { openBeside, OPEN_MAX } from "./page/open-beside.ts";
 import { contextNote, validateContext } from "../../host/src/xchat/context-note.ts";
+import { contextNote as noteHere } from "./om/context-note.ts";
 
 let failures = 0, passes = 0;
 const ok = (c, msg, detail) => { console.log((c ? "ok   " : "FAIL ") + msg + (c || detail === undefined ? "" : "\n  " + JSON.stringify(detail).slice(0, 900))); if (!c) failures++; else passes++; };
@@ -33,6 +34,13 @@ ok(!refused.length, "no file's name makes the host refuse the message", refused.
 ok(!hidden.length && said > 1e6, "…and none it takes is left out", [hidden.slice(0, 20), said]);
 ok(openBeside([here(`/${"x".repeat(600)}`)]) === undefined && openBeside([here("/a[1].txt", true), here("/b.txt")]).open.map((f) => f.address).join() === "/b.txt", "a name too long, or with brackets: left out, the others said");
 ok(["x.R", "x.board.json", "x.sage", "x", "x.c++", "é.日本"].every((n) => validateContext(openBeside([here(`/${n}`)])).ok), "every kind of file is one the host takes");
+
+// (the same for an agent in this browser)
+{
+  const off = { address: null, shown: true, why: "its place is off for this chat" }, two = noteHere([{ address: "browser:/a.md" }, off]);
+  ok(/^- shown: a file you aren't given \(its place is off for this chat\)/m.test(two) && two.indexOf("aren't given") < two.indexOf("browser:/a.md") && /none of the others/.test(two), "in this browser: a file shown that the chat isn't given: said, so that \"this file\" isn't taken for another", two);
+  ok(/aren't given/.test(noteHere([off])) && noteHere([{ address: "browser:/a.md", shown: true }]).includes("- shown (you're looking at this): browser:/a.md (Markdown)") && /no file open/.test(noteHere([])), "…alone, or none", noteHere([off]));
+}
 
 console.log(`${passes}/${passes + failures} passed${failures ? "" : ", all passed"}`);
 process.exit(failures ? 1 : 0);

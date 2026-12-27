@@ -6,7 +6,7 @@
 // each with ✎ Edit where the place is writable.
 // Its text and the person's edits are the LocationDoc's (web/workspace/location-doc.ts): written on the version they
 // started from; a change made elsewhere meanwhile shown around the caret, which stays at the same words, and merged with
-// what isn't saved yet; the same lines changed on both sides: asked, never written over (the pane's bar: Reload theirs, Keep mine,
+// what isn't saved yet; the same lines, or lines next to each other, changed on both sides: asked, never written over (the pane's bar: Reload theirs, Keep mine,
 // Save as new); what couldn't be written on Close kept as a copy beside it, or offered as a download, never dropped.
 // A read-only location (Cloud for now) shows the file without ✎ Edit.
 import type { Artifact, Thread } from "../../workspace/agent-chat/events";
@@ -15,7 +15,7 @@ import { locations, onLocations } from "../../workspace/locations";
 import { copyPath } from "../../workspace/copy-name";
 import { readOnlyWords } from "../../workspace/copied";
 import { LocationDoc, type DocState, type Sent } from "../../workspace/location-doc";
-import { mergeText, resolveText } from "../../workspace/review/merge3";
+import { joinTexts } from "../../workspace/merge-both";
 import { placesIn } from "../../workspace/text-place";
 import { drawTokens, tokensOf } from "../../code/tokens";
 import { langOf } from "../../code/langs";
@@ -30,6 +30,7 @@ import { copyText, md, typeset } from "./render";
 import { picturesOf } from "./pictures";
 import { fileLinks, inPlace, mdButtons, mdComing, mdFile, turned, type MdFile } from "./md-file";
 import { save, session, state } from "./session";
+import { lineView } from "./to-line";
 import { fileHistory, historySource } from "./text-history";
 import { FILES, paneOf, saveHome } from "./home";
 import { kindOf } from "../../workspace/paths";
@@ -37,7 +38,7 @@ import { hosts, workspace } from "./state";
 import { addTab, type OpenInto, placeFor, type TabHow, pinTab, threadOfKey } from "./tabs";
 import { uiNext } from "./ui-flag";
 import { over } from "./left";
-import { boardFrame, mergeBoards } from "./place-board";
+import { asWas, boardFrame, boardLook, mergeBoards } from "./place-board";
 import { drawTooLarge, mountPlaceTexFrame, mountShownFile, placeAddress, placeDownload, placeHead, tooLargeOver } from "./place-views";
 import { mountSpaceView, spaceFilesOf } from "./space-view";
 import { spaceOffered } from "../../workspace/space-gate";
@@ -137,17 +138,17 @@ function following(l: FileLocation): FileLocation {
  *  tab is there, and shown, when that chat is shown again). This browser's notebook or board opens as the Files section
  *  opens it (the notebook itself), never as its document's JSON. `how`: the tree's single click (a preview tab) or double
  *  click. `into`: the chat the person opened it from, where another may be shown by now. */
-export function openLocationFile(loc: FileLocation, e: LocationEntry, threadId?: string, how: TabHow = {}, into?: OpenInto) {
+export function openLocationFile(loc: FileLocation, e: LocationEntry, threadId?: string, how: TabHow = {}, into?: OpenInto): Promise<void> | undefined {
   // (the Files tree's open: in the place shown, Home's tabs or the chat's pane, page/home.ts)
   const art = placeArtifact(loc.id, e.path);
   // (one tab of it, whichever way it was opened: `art`'s, or one of the other form that can't be closed now)
   // (…the one its agent wrote, where the chat has it)
   const its = async (t: Thread) => {
     const id = art.location ? art.id : await oneTab(t, e.path);
-    return (art.location && t.artifacts.find((a) => a.turn_id && a.location === art.location && a.path === art.path)) || (t.artifacts.find((a) => a.id === id) ?? art);
+    return (art.location && t.artifacts.find((a) => a.turn_id && a.location === art.location && a.path === art.path)) || (t.artifacts.find((a) => a.id === id) ?? t.artifacts.find((a) => art.location && a.location === art.location && a.path === art.path) ?? art);
   };
   // (the person's: through addTab, which leaves the chat shown as it is where that isn't the one it was opened in)
-  if (threadId === undefined) return void placeFor(into).then(async (t) => { if (t) await addTab(t, await its(t), how); });
+  if (threadId === undefined) return placeFor(into).then(async (t) => { if (t) await addTab(t, await its(t), how); });
   const thread = session.chat(threadId);
   if (!thread) return;
   void its(thread).then((a) => {
@@ -401,6 +402,8 @@ const copyName = (path: string) => copyPath(path.split("/").pop()!);
 
 const askFor = (a: Artifact) => void locations().find((l) => l.id === a.location)?.reach?.();
 function mount(threadId: string, a: Artifact, h: Host, carry: Carry | null = null) {
+  // (a tab kept from version 47, which opened a host's "~/x" by that name and found nothing: the file at /x of its home)
+  if (atHost(a) && a.path!.startsWith("~/")) a.path = a.path!.slice(1);
   let path = a.path!; // (this, its name and its key: a notebook that runs is renamed as it is, h.moved)
   h.el.toggleAttribute("data-at-host", atHost(a));
   // (the classic UI: a location's file never opens as the workspace file at the same path; said where it opens)
@@ -633,6 +636,8 @@ function mountText(a: Artifact, h: Host, loc: FileLocation, head: ReturnType<typ
     if (isMd) { view.className = "doc board-text place-view"; view.innerHTML = md(t, { picture: pictures.get }); typeset(view); }
     else { view.className = "place-view"; const pre = document.createElement("pre"); pre.className = "code code-view"; paint(pre, t); view.replaceChildren(pre); }
   };
+  // (a line of it asked for with its address: in code and plain text)
+  const lines = lineView(loc.id, path, () => (isMd || isBoard || shownAsIs || large || !doc.holds() ? null : mode === "edit" ? ta : view.querySelector<HTMLElement>("pre.code-view")));
   const key = keptKey(loc.id, path);
   let old = !!before?.old;
   const keptNow = (): Kept => ({ text: doc.text(), base: doc.baseSha(), sent: doc.unanswered(), place: loc.label, ...(old ? { old } : {}) });
@@ -648,7 +653,7 @@ function mountText(a: Artifact, h: Host, loc: FileLocation, head: ReturnType<typ
   const edited = (t: string) => {
     if (closing) return;
     doc.edit(t);
-    tt?.typed(t);
+    tt.typed(t);
     // (drawn on a board the file isn't now: asked, never written over what's there)
     if (bd && doc.unshown() && doc.unsaved()) doc.dispute();
     keep();
@@ -664,12 +669,13 @@ function mountText(a: Artifact, h: Host, loc: FileLocation, head: ReturnType<typ
   //  once for its place, as code first runs)
   const runsHere = `Code in this whiteboard runs in this browser, not on ${loc.label}.`, note = Object.assign(document.createElement("span"), { className: "place-note", title: runsHere });
   if (isBoard) saved.before(note);
-  const bd = isBoard ? boardFrame({ name, edited: (t) => edited(t), say: (why) => { boardSay = why; if (!gone) paintState(); }, runs: () => { if (gone || toldRuns.has(loc.id)) return; paintState(); if (note.textContent) { toldRuns.add(loc.id); toast(runsHere, 6000); } } }) : null;
+  const bd = isBoard ? boardFrame({ name, edited: (t) => edited(t), say: (why) => { boardSay = why; if (!gone) paintState(); }, runs: () => { if (gone || toldRuns.has(loc.id)) return; paintState(); if (note.textContent) { toldRuns.add(loc.id); toast(runsHere, 6000); } }, travel: () => void tt.show(true) }) : null;
   // (its versions, TimeTravel's: what is typed, and each change that comes from elsewhere. The copy this browser keeps of it,
   //  shown while the file is read, is none)
-  const tt = isBoard ? null : fileHistory(head.head, box, historySource(loc, path), {
+  const tt = fileHistory(head.head, box, historySource(loc, path), {
     name, text: () => (doc.holds() ? doc.text() : null), may: () => !closing && doc.holds() && (doc.writable() || doc.waits()),
-    revert: (t) => { edited(t); tt?.flush(); show(false); },
+    revert: (t) => { edited(bd ? asWas(t, doc.text()) : t); tt.flush(); show(false); },
+    ...(bd ? { board: () => { const b = boardLook(name); return { ...b, show: (t: string) => b.show(asWas(t, doc.text())) }; }, settled: () => bd.settle() } : {}),
     ...(isMd ? { looks: (e: HTMLElement, t: string) => { e.className = "doc board-text"; e.innerHTML = md(t, { picture: pictures.get }); typeset(e); } } : {}),
     source: (e, t) => paint(e, t),
   });
@@ -678,7 +684,8 @@ function mountText(a: Artifact, h: Host, loc: FileLocation, head: ReturnType<typ
     // (the file's text, shown: only ever with nothing of the person's lost from it; the caret, the selection and the block
     //  being written stay, so the next key goes where the last one did)
     text: (t) => {
-      if (read) tt?.came(t); else tt?.opened(t);
+      queueMicrotask(lines.drawn);
+      if (read) tt.came(t); else tt.opened(t);
       read ||= !doc.copied();
       if (bd) show();
       else if (mode === "edit" && !isMd) {
@@ -693,11 +700,12 @@ function mountText(a: Artifact, h: Host, loc: FileLocation, head: ReturnType<typ
       else if (mode === "edit") show();
       else drawView(t);
     },
-    // (by lines, as an agent's proposal is; the same or touching lines changed on both sides: asked)
-    merge: (base, mine, theirs) => { if (bd) return mergeBoards(base, mine, theirs); const m = mergeText(base, mine, theirs); return m.conflicts ? null : resolveText(m, {}); },
+    // (by lines, as My files' sync does it, never a guess: the same or touching lines changed on both sides, or one of
+    //  several equal ones, asked)
+    merge: (base, mine, theirs) => (bd ? mergeBoards(base, mine, theirs) : joinTexts(path, base, mine, theirs)),
     composing: () => composing && box.contains(document.activeElement),
     ...(isBoard ? { live: true as const } : {}),
-    state: () => { if (gone) return; paintState(); keep(); },
+    state: () => { if (gone) return; paintState(); keep(); lines.drawn(); },
   });
   // (what an input method is still composing, "ni" on its way to 你, is the browser's: a text put in the box then would keep
   //  both. A change made elsewhere is shown, and merged, once it's done; after the input event that ends it)
@@ -727,7 +735,7 @@ function mountText(a: Artifact, h: Host, loc: FileLocation, head: ReturnType<typ
   onUnkept.add(paintState);
   // (its place connected, or lost: what the head says of it, though nothing of the file changed)
   const offWay = loc.onChange(() => { if (!gone && !closing) paintState(); });
-  const letGo = () => { gone = true; void tt?.close(); ed?.destroy(); pictures.end(); off(); offWay(); onUnkept.delete(paintState); ro.disconnect(); clearTimeout(timer); bd?.dispose(); unsavedDocs.delete(isUnsaved); guardLeave(); };
+  const letGo = () => { gone = true; void tt.close(); ed?.destroy(); pictures.end(); off(); offWay(); onUnkept.delete(paintState); ro.disconnect(); lines.off(); clearTimeout(timer); bd?.dispose(); unsavedDocs.delete(isUnsaved); guardLeave(); };
   drops.get(h)!.end = () => { letGo(); doc.dispose(); void shownAsIs?.dispose(); };
   // (`tried`: its editor was waited for: as it is now, whichever is here)
   function show(focus = true, tried = false) {
@@ -761,7 +769,7 @@ function mountText(a: Artifact, h: Host, loc: FileLocation, head: ReturnType<typ
   ta.oninput = () => { paint(hl, ta.value + "\n"); fit(); edited(ta.value); };
   function paintState() {
     const st = doc.state();
-    if (tt) tt.more.hidden = !doc.holds() || !!shownAsIs || !!(st.kind === "gone" && st.large);
+    tt.more.hidden = !doc.holds() || !!shownAsIs || !!(st.kind === "gone" && st.large);
     // (not text after all (a data file): shown as it is, read only)
     if (st.kind === "gone" && st.why === "not a text file" && !shownAsIs) {
       toggle.hidden = true;

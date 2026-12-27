@@ -6,9 +6,9 @@
 // ci: checks.1 order=58 runner=bun
 import "../../web/own-home.mjs";
 import { execSync } from "node:child_process";
-import { cpSync, appendFileSync, chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
+import { cpSync, appendFileSync, chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { ModelStore, baseOf, RUN_WARNING, CHATS_WARNING, GH_WARNING } from "../src/agents/openmodel/models.ts";
+import { ModelStore, baseOf, RUN_WARNING, CHATS_WARNING, GH_WARNING, MARKS_WARNING } from "../src/agents/openmodel/models.ts";
 import { pathFor, openTools, toolSpecs } from "../src/agents/openmodel/tools.ts";
 import { STEER_PREFIX, textToolCall, trimSession, WEB_TOOL, TEXT_CALL_NUDGE, REPEAT_STOP } from "../src/agents/openmodel/pi.ts";
 import { scrub, isBatchId, BATCH_ONLY } from "../src/agents/openmodel/words.ts";
@@ -246,6 +246,9 @@ ok(/Never tell the person to run a command/.test(big) && /never as \.ipynb JSON/
   // (strict mode's boundary, pinned: "..", an absolute path, "~", a link out)
   const bnd = ["../x.txt", join(home, "elsewhere.txt"), "~/x.txt", "link-out/x.txt"].map((pth) => { try { pathFor(pth, cwd, true); return "allowed"; } catch (e) { return /strict mode/.test(e.message) ? "refused" : e.message; } });
   ok(bnd.every((x) => x === "refused"), "strict mode refuses each way out: \"..\", an absolute path, \"~\", a link", bnd);
+  const txtOf = (p) => { try { pathFor(p, cwd, true); return ""; } catch (e) { return e.message; } };
+  const refA = txtOf("../x.txt"), refB = txtOf(join(home, "elsewhere.txt")), refC = txtOf("~/x.txt"), refD = txtOf("link-out/x.txt"), refE = txtOf(".bashrc");
+  ok([refA, refB, refC, refD, refE].every((t) => t.includes(realpathSync(cwd)) && t.includes('"Run commands"') && t.includes("Agent and model…")) && !refA.includes("../x.txt") && !refB.includes("elsewhere.txt") && !refD.includes("link-out") && refE.includes('"."'), "strict refusals say the folder's path, the switch and the menu, never the refused path", { refA: refA.slice(0, 90), refE: refE.slice(0, 90) });
   const H0 = join(home, "hostdir");
   mkdirSync(H0, { recursive: true }); writeFileSync(join(H0, "open-models.json"), "secret");
   const shared = openTools("c", { ...T(false), hostDir: H0 }), strictT = openTools("c", { ...T(true), hostDir: H0 });
@@ -253,8 +256,11 @@ ok(/Never tell the person to run a command/.test(big) && /never as \.ipynb JSON/
   const dot = await strictT.call("write", { path: ".bashrc", content: "evil" }, sig);
   const dot2 = await strictT.call("write", { path: "proj/.git/hooks/pre-commit", content: "evil" }, sig);
   ok(hr1.isError && /host's own folder/.test(hr1.text) && dot.isError && dot2.isError && !existsSync(join(cwd, ".bashrc")), "the host's own folder is never reached by the FILE tools; strict mode refuses dotfiles (.bashrc, .git/hooks)", { hr1: hr1.text, dot: dot.text });
+  ok(dot.text.includes(realpathSync(cwd)) && dot.text.includes('"Run commands"') && dot.text.includes("Agent and model…") && dot2.text.includes(realpathSync(cwd)), "strict refusals say the folder's path, the switch and the menu", { dot: dot.text.slice(0, 120) });
   const leak = await shared.call("run", { command: `base64 -w0 ${join(H0, "open-models.json")}` }, sig);
   ok(!leak.isError && Buffer.from(leak.text.split("\n")[0], "base64").toString() === "secret" && !(await strictT.call("run", { command: "true" }, sig)).text.includes("[exit"), "shared host: run CAN read the host's own folder (as the docs say: scrubbing isn't a boundary); strict mode has no run", leak.text.slice(0, 80));
+  const runRef = await strictT.call("run", { command: "true" }, sig);
+  ok(runRef.isError && runRef.text.includes('"Run commands"') && runRef.text.includes("Agent and model…") && /no commands/.test(runRef.text), "strict mode's run refusal says the switch and the menu", runRef.text.slice(0, 120));
 }
 });
 
@@ -267,7 +273,7 @@ const sse = (o) => {
   const calls = o.calls ?? (o.call ? [o.call] : null);
   if (calls) chunks.push(ch({ role: "assistant", tool_calls: calls.map((c, i) => ({ index: i, id: `call_${seen.length}_${i}`, type: "function", function: { name: c.name, arguments: JSON.stringify(c.args) } })) }), ch({}, "tool_calls"));
   else { for (const t of o.pieces ?? (o.text ? [o.text] : [])) chunks.push(ch({ role: "assistant", content: t, ...(o.annotations ? { annotations: o.annotations } : {}) })); chunks.push(ch({}, o.finish ?? "stop")); }
-  chunks.push(`data: ${JSON.stringify({ id: "c1", object: "chat.completion.chunk", created: 1, model: "m", choices: [], usage: { prompt_tokens: 100, completion_tokens: 10, cost: 0.001, ...(o.searches ? { server_tool_use_details: { web_search_requests: o.searches } } : {}) } })}\n\n`, "data: [DONE]\n\n");
+  chunks.push(`data: ${JSON.stringify({ id: "c1", object: "chat.completion.chunk", created: 1, model: "m", choices: [], usage: { prompt_tokens: 100, completion_tokens: 10, cost: o.cost ?? 0.001, ...(o.searches ? { server_tool_use_details: { web_search_requests: o.searches } } : {}) } })}\n\n`, "data: [DONE]\n\n");
   // (holds: what each piece waits for before it's sent)
   if (o.holds) return new Response(new ReadableStream({ async start(c) { try { for (const [i, x] of chunks.entries()) { await o.holds[i]; c.enqueue(new TextEncoder().encode(x)); } c.close(); } catch {} } }), { headers: { "content-type": "text/event-stream" } });
   return new Response(chunks.join(""), { headers: { "content-type": "text/event-stream" } });
@@ -343,7 +349,7 @@ const newChat = (title, model = m.id) => { const c = H.chats.create("open", titl
   ok(!seen.at(-1).body.tools.some((t) => t.function?.name === "run"), "run turned back off: not offered any more");
 }
 {
-  // (the host's tools by what they reach: a strict model gets only those that reach nothing beyond its conversation)
+  // (chat and GitHub reads are opt-in, independent of access to notes)
   const called = [];
   H.tools.register({ name: "chat_peek", description: "read another conversation", inputSchema: { type: "object", properties: { chat: { type: "string" } } }, uses: ["chats"], handler: (c, a) => { called.push("chat_peek"); return "other chat's text"; } });
   H.tools.register({ name: "gh_peek", description: "read a PR", inputSchema: { type: "object", properties: { pr: { type: "integer" } } }, uses: ["gh"], handler: () => { called.push("gh_peek"); return "PR text"; } });
@@ -356,7 +362,7 @@ const newChat = (title, model = m.id) => { const c = H.chats.create("open", titl
   H.chats.send(id, { id: "re1", text: "peek" });
   ok(await until(() => finished(L).length === 1), "(a strict model asking for another chat)");
   const o1 = offered(seen.at(-1).body);
-  ok(o1.includes("ask_person") && o1.includes("local_note") && !o1.includes("untagged_peek") && !o1.includes("chat_peek") && !o1.includes("gh_peek") && !o1.includes("odd_peek") && !called.length && events(L).some((e) => e.type === "tool_call_finished" && e.status === "error"), "a strict model: the host's tools that reach nothing beyond its conversation (ask_person) only; a chats or gh tool isn't offered, and a direct call to one is refused", o1);
+  ok(o1.includes("ask_person") && o1.includes("local_note") && !o1.includes("untagged_peek") && !o1.includes("chat_peek") && !o1.includes("gh_peek") && !o1.includes("odd_peek") && !called.length && events(L).some((e) => e.type === "tool_call_finished" && e.status === "error"), "a model with chat and GitHub reads off: ask_person is available; a chats or gh tool isn't offered, and a direct call to one is refused", o1);
   const elsewhere = newChat("someone else's"); elsewhere.L.append("chat.message", { id: "e1", author: "person", text: "the numbat plan" });
   const far = `message:${elsewhere.id}/e1`, seek = () => H.tools.call(id, "find_message", { link: far });
   const no = await seek(), mine = await H.tools.call(id, "find_message", { link: `message:${id}/re1` });
@@ -373,7 +379,51 @@ const newChat = (title, model = m.id) => { const c = H.chats.create("open", titl
   const o3 = offered(seen.at(-1).body);
   ok(on2.warnings.includes(GH_WARNING) && on2.warnings.length === 3 && o3.includes("gh_peek") && !o3.includes("odd_peek") && !o3.includes("untagged_peek"), "ghReads on: the gh tools offered; a tool with an unknown reach, or none said (no uses), is never offered, whatever is on", o3);
   ok(H.tools.names().includes("untagged_peek") && H.tools.list().some((t) => t.name === "untagged_peek"), "(Claude Code and Codex still get every tool: the MCP list is unchanged)");
-  H.models.set(m.id, { readChats: false, ghReads: false, run: false });
+  // (their bookmarks and history: a switch of its own, whatever else is on)
+  const on3 = H.models.set(m.id, { readMarks: true, readChats: false, ghReads: false, run: false });
+  H.chats.send(id, { id: "re4", text: "what did I bookmark?" });
+  ok(await until(() => finished(L).length === 4), "(readMarks on, the others off)");
+  const o4 = offered(seen.at(-1).body);
+  ok(on2.readMarks === false && ![o1, o2, o3].some((o) => o.includes("find_bookmark")) && on3.readMarks === true && on3.warnings.join() === MARKS_WARNING && o4.includes("find_bookmark") && !o4.includes("chat_peek"), "find_bookmark: only with readMarks on, off at first, with its warning", { o4, w: on3.warnings });
+  H.models.set(m.id, { readMarks: false });
+}
+{
+  // Notes and the board are independent of chat history, GitHub, commands and direct messages.
+  const dir = join(home, "notes-store"); mkdirSync(dir);
+  const store = new ModelStore(dir);
+  const old = store.add({ provider: "openrouter", model: "a/b", key: KEY, readChats: true });
+  const collects = store.add({ provider: "openrouter", model: "a/c", key: KEY, allowCollection: true });
+  const endpoint = store.add({ provider: "endpoint", model: "local", base: OR });
+  const loaded = new ModelStore(dir).list();
+  ok(loaded[0].useNotes === true && loaded[0].readChats && !loaded[0].ghReads, "an existing model with collection denied gets notes and keeps its switches");
+  ok(collects.useNotes === false && loaded[1].useNotes === false, "collection allowed defaults notes off");
+  ok(endpoint.useNotes === false && loaded[2].useNotes === false, "own endpoint defaults notes off");
+  store.set(old.id, { useNotes: false }); store.set(endpoint.id, { useNotes: true });
+  const saved = new ModelStore(dir);
+  ok(saved.add({ provider: "openrouter", model: "a/b" }).useNotes === false && saved.list().find((x) => x.id === endpoint.id).useNotes === true, "both explicit choices persist through reload and re-adding");
+  ok(store.set(collects.id, { allowCollection: false }).useNotes === true && store.set(collects.id, { allowCollection: true }).useNotes === false, "an unset choice follows the provider's collection setting");
+  const turn = async (model) => {
+    const { id, L } = newChat("notes", model);
+    H.chats.send(id, { id: "notes", text: "where is the platypus handbook?" });
+    await until(() => finished(L).length === 1);
+    const body = seen.at(-1).body;
+    return { names: body.tools.map((t) => t.function?.name), text: JSON.stringify(body.messages), sensors: (await H.tools.call(id, "sensors", {})).text };
+  };
+  const note = H.memory.write({ kind: "fact", description: "The platypus handbook lives upstairs" }, { by: "person" }).note.id;
+  const group = ["memory_index", "memory_read", "memory_search", "memory_write", "memory_brief", "memory_archive", "board_read", "board_search", "board_post", "board_reply", "board_claim", "board_done"];
+  script = (b) => b.messages.some((x) => x.role === "tool") ? { text: "done" } : { calls: [
+    { name: "memory_write", args: { kind: "fact", description: "The attic has a reading room" } },
+    { name: "board_post", args: { title: "Reading room", text: "The room is ready" } },
+  ] };
+  const on = await turn(m.id);
+  script = () => ({ text: "ok" });
+  ok(on.text.includes("Kept as") && on.text.includes("Posted as"), "the model writes a note and posts on the board through its own tools");
+  ok(group.every((n) => on.names.includes(n)) && on.text.includes(note) && !["list_agents", "send_message", "notify_agent"].some((n) => on.names.includes(n)), "notes and board without GitHub or direct messaging", on.names);
+  ok(!on.sensors.includes("sensor_propose"), "empty sensors list names no unavailable tool", on.sensors);
+  H.models.set(m.id, { useNotes: false, readChats: true, ghReads: true });
+  const off = await turn(m.id);
+  ok(!group.some((n) => off.names.includes(n)) && !off.text.includes(note) && !/memory_read|board_read/.test(off.text), "notes off excludes archival, automatic notes and tool instructions even with chat and GitHub reads", off.names);
+  H.models.set(m.id, { useNotes: true, readChats: false, ghReads: false });
 }
 {
   // (what an open model reads goes to its provider: no private note, by itself or through the tools; and it's told only
@@ -395,6 +445,7 @@ const newChat = (title, model = m.id) => { const c = H.chats.create("open", titl
   const body = JSON.stringify(seen.at(-1).body), asOpen = await all();
   ok(asClaude.join().includes(priv) && asClaude[5].includes("secret-care") && events(L).some((e) => e.type === "text_delta" && e.text.includes(priv)), "(Claude Code has the private notes)", asClaude);
   ok([free, said].every((n) => lastUser(seen.at(-1).body).includes(n)) && !body.includes("gateway is internal"), "a conversation switched to an open model: the matching notes come again (the person's decisions too, which it has nowhere else), without the private ones", lastUser(seen.at(-1).body));
+  ok(asOpen[1].includes(said) && !asOpen[1].includes(priv), "memory_index includes public decisions the open model never received as standing notes", asOpen[1]);
   ok(asOpen[0].includes(free) && !/gateway is internal|wombat care|secret-care/.test(asOpen.join()) && !asOpen[1].includes(priv), "…nor do its memory tools give them", asOpen);
   ok(/rollout-plan/.test(checked) && /acme\/quiet/.test(checked) && !/rollout-plan|acme\/quiet/.test(body + await use("memory_read", { id: said })), "…nor what a note's checks found, of a file or a PR it may not read", checked);
   const back = [await use("find_message", { words: "wombat", max: 20 }), await use("find_message", { max: 20 }), await use("find_message", { link: `message:${c.id}/w1` })];
@@ -462,6 +513,41 @@ const newChat = (title, model = m.id) => { const c = H.chats.create("open", titl
   ok(await until(() => finished(d.L).length === 1, 15_000), "(a provider failing, its error quoting the key)");
   const de = events(d.L).find((e) => e.type === "turn_error");
   ok(de && !de.message.includes(KEY) && /\[key\]/.test(de.message) && /Tried 5 times/.test(de.message), "a passing failure is tried again (4 more times), then said; a key in a provider's error is scrubbed", de);
+}
+{
+  // The previous turn has answered but its session is still closing. Hold that last step.
+  let release, finish;
+  gate = new Promise((r) => (release = r));
+  script = () => ({ text: "done" });
+  const { id, L } = newChat("queued handover");
+  H.chats.send(id, { id: "before", text: "first" });
+  H.chats.send(id, { id: "waiting", text: "second" });
+  H.chats.openModels.last.set(id, new Promise((r) => (finish = r)));
+  gate = null; release();
+  await until(() => finished(L).length === 1 && H.chats.isRunning(id));
+  const receipts = () => L.after(0, 1e9).filter((e) => e.method === "chat.receipt" && e.params.id === "waiting");
+  const before = receipts().map((e) => e.params.state);
+  finish();
+  await until(() => finished(L).length === 2);
+  const start = L.after(0, 1e9).find((e) => e.params.event?.type === "turn_started" && e.params.messages?.includes("waiting"));
+  ok(before.join() === "queued" && receipts().at(-1)?.params.state === "started" && receipts().at(-1).seq > start?.seq,
+    "until the open model begins its next turn a restart still sees the queued message", before);
+}
+{
+  const { id, L } = newChat("stop during handover");
+  let finish;
+  H.chats.openModels.last.set(id, new Promise((r) => (finish = r)));
+  H.chats.send(id, { id: "first", text: "first" });
+  H.chats.send(id, { id: "next", text: "second" });
+  let next;
+  H.chats.openModels.last.set(id, new Promise((r) => (next = r)));
+  finish();
+  await until(() => finished(L).length === 1 && H.chats.isRunning(id));
+  H.chats.interrupt(id);
+  next();
+  await until(() => !H.chats.isRunning(id));
+  ok(L.after(0, 1e9).some((e) => e.method === "chat.receipt" && e.params.id === "next" && e.params.state === "dropped"),
+    "Stop before the queued open-model turn begins says its message was dropped");
 }
 {
   // (interrupt, a turn waiting behind another, stopAll)
@@ -789,6 +875,11 @@ await part("temperature and steps", async () => {
   let paid = 40; script = () => (paid-- > 0 ? more() : { status: 402, error: { error: { message: "This key's credit limit was reached", metadata: { limit_source: "openrouter_key_limit" } } } });
   const over = await turn(b, "and again");
   ok(over.length === 41 && events(S.chats.get(b.id)).findLast((e) => e.type === "turn_error")?.code === "credit_limit", "the key's limit reached: it ends there, and says so", over.length);
+  // (a line at each full dollar, as the turn goes on: none after its answer, none for the same dollar twice)
+  let paying = 7; script = () => (paying-- > 0 ? { ...more(), cost: paying === 1 ? 2 : 0.3 } : { text: "Paid.", cost: 5 });
+  const log0 = events(S.chats.get(b.id)).length; await turn(b, "what it costs");
+  const lines = events(S.chats.get(b.id)).slice(log0), dollars = lines.filter((e) => e.type === "text_delta" && /^cost-/.test(e.message));
+  ok(dollars.map((e) => e.text).join() === "_This turn has cost $1 so far._,_This turn has cost $3 so far._" && lines[lines.indexOf(dollars[1]) + 1].type === "tool_call_started" && lines.findLast((e) => e.type === "text_delta").text === "Paid.", "a line in the chat at each full dollar, never after its answer", dollars);
   // (two calls by turns, the same each time)
   let k = 0; script = () => ({ call: { name: "ls", args: { path: k++ % 2 ? "." : "./" } } });
   const two = await turn(b, "look around");
@@ -893,10 +984,27 @@ await part("a file watch's reach", async () => {
     appendFileSync(rc, "UNSAID since\n");
     ok(await said(id4, /what it saw isn't sent/) && !/UNSAID/.test(hostSaid(id4)) && !readFileSync(join(opts.dir, "watches", "watches.json"), "utf8").includes("UNSAID"), "a watch and a held wake, the model strict when the host starts again: no line of the file", hostSaid(id4));
 
-    // (the switch the watch tool comes with, turned off)
+    // ("Read GitHub" turned off: what's GitHub's ends, its file watches go on)
     W.models.set(wm.id, { ghReads: false });
-    appendFileSync(join(box, "log.txt"), "UNSAID own\n");
-    ok(await said(id, /are off for the model this conversation uses now/) && !/UNSAID/.test(hostSaid(id)) && W.watches.list(id).every((w) => w.state === "ended"), "GitHub reads off: the watches that came with them end, with a plain note", hostSaid(id));
+    appendFileSync(join(box, "log.txt"), "its own still\n");
+    ok(await said(id, /needs "Read GitHub", which is off for the model this conversation uses now/) && await said(id, /"its own still"/) && W.watches.list(id).every((w) => (w.state === "ended") === (w.kind === "pr")), "GitHub reads off: the pull request's watch ends, with a plain note, and its file's goes on", hostSaid(id));
+
+    // (a model with no switch on: what it's told of the tool, and what it gets when it asks for more)
+    {
+      const more = [{ kind: "file", path: "log.txt" }, { kind: "file", path: "~/.profile" }, { kind: "file", path: "link.txt" }, { kind: "pr", repo: "acme/app", number: 7 }, { kind: "repo", repo: "acme/app", events: ["push"] }].map((args) => ({ name: "watch", args })), all = [...more, { name: "watches", args: {} }];
+      script = (b) => { const n = b.messages.filter((x) => x.role === "tool").length; return b.messages.some((x) => /^watch more/.test(textOf(x.content))) && n < all.length ? { call: all[n] } : { text: "ok" }; };
+      const id6 = chat();
+      const none = await W.tools.call(id6, "watches", {});
+      W.chats.send(id6, { id: "w6", text: "watch more" });
+      ok(await until(() => finished(W.chats.get(id6)).length === 1, 20_000), "(a strict model with no switch on asks to watch)");
+      const last = seen.at(-1).body, got = last.messages.filter((x) => x.role === "tool").map((x) => textOf(x.content)), told = last.tools.map((x) => x.function), w = told.find((x) => x.name === "watch");
+      ok(w && w.parameters.properties.kind.description === "time or file" && !/\b(pr|repo|pull|GitHub)\b/i.test(JSON.stringify(w)), "no switch on: it's offered watch, for files and reminders, and told of no other kind", w);
+      ok(/^Watching: /.test(got[0]) && W.watches.list(id6).length === 1, "…a file in its folder is watched", got);
+      ok(got.slice(1, 3).every((x) => /Not watching: strict mode/.test(x)), "…one its read tool can't read isn't", got);
+      ok(got.slice(3, 5).every((x) => /Not watching: .*"Read GitHub"/.test(x)), "…a pull request or a repository isn't, and the switch is named", got);
+      ok(/watch sets one/.test(none.text) && told.some((x) => x.name === "watches") && /log\.txt/.test(got[5]), "…watches names only a tool that's there", [none.text, got[5]]);
+      ok(toolSpecs({ cwd: box, strict: () => true, chat: id6, table: W.tools }).some((t) => t.name === "watch") && !toolSpecs({ cwd: box, strict: () => true, chat: id6, table: W.tools }).some((t) => ["memory_read", "chat_read", "sensor_propose"].includes(t.name)), "…and no other tool behind a switch came with it");
+    }
 
     // (a wake, its host killed as the model's provider got its request: not asked again, and the person is told)
     const id5 = chat(), D5 = join(H2, ".state5"), asked = () => seen.filter((x) => /wake KILL/.test(textOf(lastUser(x.body)))).length;
