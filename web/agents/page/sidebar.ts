@@ -70,15 +70,23 @@ function threadMenu(t: Thread, at: HTMLElement, rowBtn: HTMLButtonElement, pos?:
   if (uiNext()) {
     const x = pos?.x ?? r.left, y = pos?.y ?? r.bottom + 4;
     Object.assign(menu.style, { left: `${Math.round(Math.max(4, Math.min(x, innerWidth - menu.offsetWidth - 6)))}px`, top: `${Math.round(Math.max(4, Math.min(y, innerHeight - menu.offsetHeight - 6)))}px` });
-    menu.querySelector<HTMLButtonElement>("button")?.focus({ preventScroll: true });
-    menu.addEventListener("keydown", (e) => {
-      const bs = [...menu.querySelectorAll<HTMLButtonElement>("button")], i = bs.indexOf(document.activeElement as HTMLButtonElement);
-      if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); bs[(i + (e.key === "ArrowDown" ? 1 : bs.length - 1)) % bs.length]?.focus(); }
-      else if (e.key === "Escape") { e.preventDefault(); menu.remove(); focusRow(t.id); }
-    });
+    menuKeys(menu, () => focusRow(t.id));
   }
-  const off = (e: Event) => { if (!menu.contains(e.target as Node)) { menu.remove(); removeEventListener("pointerdown", off, true); } };
-  addEventListener("pointerdown", off, true);
+}
+/** A chat or project menu: arrows move inside it. Tab continues from the sidebar, in either direction. */
+export function menuKeys(menu: HTMLElement, back: () => void) {
+  menu.querySelector("button")?.focus({ preventScroll: true });
+  menu.addEventListener("keydown", (e) => {
+    if (e.key === "Tab" || e.key === "Escape") {
+      if (e.key === "Escape") e.preventDefault();
+      menu.remove();
+      back();
+    } else if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+      e.preventDefault();
+      const bs = [...menu.querySelectorAll("button")], i = bs.indexOf(document.activeElement as HTMLButtonElement);
+      bs[(i + (e.key === "ArrowDown" ? 1 : bs.length - 1)) % bs.length]?.focus();
+    }
+  });
 }
 /** A long press (a touch held still for half a second) on `el`: `f` at the touch's place, its click then swallowed. */
 function longPress(el: HTMLElement, f: (x: number, y: number) => void) {
@@ -326,8 +334,9 @@ export function renderSidebar() {
       const inside = !closed ? [] : s.key === "browser" ? all.map(howHere) : pid ? groups.find((g) => g.id === pid)!.its.map((x) => x.on ?? howHere(x.t)) : hosts.find((h) => h.id === id)!.chats.filter((c) => !listedIn(c.tags));
       const asks = inside.filter((c) => c.waiting).length, asked = asks ? Object.assign(document.createElement("span"), { className: "twait tasks", textContent: asks > 1 ? `?${asks}` : "?", title: `${asks} ${asks === 1 ? "chat waits" : "chats wait"} for you` }) : null, cut = inside.filter((c) => c.stopped && !c.waiting).length, cuts = cut ? stopMark(`${cut} ${cut === 1 ? "chat" : "chats"} stopped`, cut > 1 ? `!${cut}` : "!") : null, busy = inside.some((c) => c.running) ? Object.assign(document.createElement("span"), { className: "dot", title: "working" }) : null;
       const more = pid ? Object.assign(document.createElement("button"), { type: "button", className: "thread-more", textContent: "⋯", title: "About, rename or remove this project" }) : null;
-      if (more) { more.setAttribute("aria-label", `More for ${s.name}`); more.onclick = () => projectMenu(pid, more, !s.count); }
-      head.append(caret, name, ...(asked ? [asked] : []), ...(cuts ? [cuts] : []), ...(busy ? [busy] : []), ...waits, ...(upd ? [upd] : []), ...(closed && s.count ? [Object.assign(document.createElement("span"), { className: "tcount", textContent: String(s.count) })] : []), ...(more ? [more] : []), add);
+      // (a heading without one keeps its room, so that the counts are under one another)
+      if (more) { more.setAttribute("aria-label", `More for ${s.name}`); more.onclick = () => projectMenu(pid, more); }
+      head.append(caret, name, ...(asked ? [asked] : []), ...(cuts ? [cuts] : []), ...(busy ? [busy] : []), ...waits, ...(upd ? [upd] : []), ...(closed && s.count ? [Object.assign(document.createElement("span"), { className: "tcount", textContent: String(s.count) })] : []), ...(more ? [more] : groups.length ? [Object.assign(document.createElement("span"), { className: "tmore-room" })] : []), add);
       head.ondragstart = (e) => { e.dataTransfer?.setData("text/sb-section", s.key); head.classList.add("dragging"); };
       head.ondragend = () => head.classList.remove("dragging");
       const takes = (e: DragEvent) => !!e.dataTransfer?.types.includes("text/sb-section");
@@ -416,17 +425,22 @@ export function renderSidebar() {
     if (on ? listedIn(on.tags) : listedHere(t)) {
       const off = !!on && hosts.some((h) => h.state !== "on" && h.chats.includes(on));
       const title = a.title;
-      const tip = () => { a.title = title + "\n" + activity(on ?? localActivity(t, isRunning(t)), off).tip; };
+      const tip = () => { a.title = title + "\n" + activity(on ?? localActivity(t, isRunning(t)), off, on ? t.id : "").tip; };
       tip();
       a.onpointerenter = a.onfocus = tip;
     }
+    // (beside the name: at the row's end it would push what's there)
+    if (t.pinned) { const pin = Object.assign(document.createElement("span"), { className: "tpin", title: "Pinned" }); pin.setAttribute("role", "img"); pin.setAttribute("aria-label", "Pinned"); pin.append(icon("pin")); a.append(pin); }
     // (before its name: a long one would push it out of sight)
     if (on ? on.waiting : asksHere(t)) a.prepend(Object.assign(document.createElement("span"), { className: "twait", textContent: "?", title: "Waiting for you: the agent asked you something" }));
     // (how its last turn ended, if not well: a mark before its name, and the words after it)
     const stop = on ? on.stopped : isRunning(t) ? null : stoppedHere(t);
     if (stop) { a.prepend(stopMark(stopWords(stop))); a.append(Object.assign(document.createElement("small"), { className: "tplace tstopped", textContent: END_SHORT[stop.kind] })); }
     else if (place) a.append(Object.assign(document.createElement("small"), { className: "tplace", textContent: place }));
-    if (on ? on.running : isRunning(t)) a.append(Object.assign(document.createElement("span"), { className: "dot", title: "working" }));
+    // (the dot has its room also when it isn't there: what's before it stays where it is, one row under the other)
+    const end = Object.assign(document.createElement("span"), { className: "tend" });
+    if (on ? on.running : isRunning(t)) end.append(Object.assign(document.createElement("span"), { className: "dot", title: "working" }));
+    a.append(end);
     a.onclick = () => {
       if (on) { hostAgents!.open(t.id); return; }
       void showChat(t.id);
@@ -440,7 +454,6 @@ export function renderSidebar() {
       a.addEventListener("keydown", (e) => { if (e.key === "ContextMenu" || (e.shiftKey && e.key === "F10")) { e.preventDefault(); threadMenu(t, more, a, undefined, !!on); } });
       longPress(wrap, (x, y) => threadMenu(t, more, a, { x, y }, !!on));
     }
-    if (t.pinned) { const pin = Object.assign(document.createElement("span"), { className: "tpin", title: "Pinned" }); pin.setAttribute("role", "img"); pin.setAttribute("aria-label", "Pinned"); pin.append(icon("pin")); wrap.append(pin); }
     wrap.prepend(a);
     wrap.append(more);
     list.append(wrap);
@@ -546,6 +559,9 @@ export function watchSidebarPress() {
   };
   addEventListener("pointerdown", (e) => {
     up(); dragOver();
+    // One outside-press handler for all menus, including those dismissed by key.
+    const menu = document.querySelector(".tmenu");
+    if (menu && !menu.contains(e.target as Node)) menu.remove();
     if (e.button === 0 && e.target instanceof Node && $("#threads").contains(e.target)) sidebarPressed = true;
   }, true);
   addEventListener("pointerup", up, true);

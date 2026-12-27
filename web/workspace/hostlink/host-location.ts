@@ -99,7 +99,7 @@ export type HostLocationOptions = {
 
 export function hostLocation(conn: HostConn, o: HostLocationOptions): FileLocation & { readonly place: { name: string }; close(): void } {
   // (`told`: as last said, kept while the host is away)
-  let home: string | null = null, told: string | null = null;
+  let home: string | null = null, told: readonly string[] = [];
   const listeners = new Set<() => void>();
   const tell = () => { for (const f of [...listeners]) { try { f(); } catch {} } };
   // (the folders listed, the last one last; those of open files, with who follows them; and those watched on this
@@ -170,11 +170,14 @@ export function hostLocation(conn: HostConn, o: HostLocationOptions): FileLocati
     if (r.result === undefined) throw failure(r);
     return r.result as T;
   }
+  const clean = (h: string) => h.replace(/\/+$/, "") || "/";
   async function top(): Promise<string> {
     if (home !== null && conn.online()) return home;
-    const h = await call<{ home: string }>("fs.home", {});
+    const h = await call<{ home: string; real?: string }>("fs.home", {});
     if (typeof h?.home !== "string" || !h.home.startsWith("/")) throw new HostFileError("the host didn't say where its home folder is");
-    home = told = h.home.replace(/\/+$/, "") || "/";
+    home = clean(h.home);
+    // (`real`: where a home folder that is a link leads, by which an agent there may write its files' paths)
+    told = [...new Set([home, ...(typeof h.real === "string" && h.real.startsWith("/") ? [clean(h.real)] : [])])];
     return home;
   }
   const abs = async (given: string) => {
@@ -344,16 +347,16 @@ export function hostLocation(conn: HostConn, o: HostLocationOptions): FileLocati
   }
 
   /** (the host away since this page was opened: as its saved copy has it) */
-  const homeNow = () => told ?? (o.copy?.home()?.replace(/\/+$/, "") || null);
+  const homesNow = () => { const c = told.length ? null : o.copy?.home(); return c ? [clean(c)] : told; };
   return {
     id: `machine:${o.id}`,
     label: o.label,
     kind: "machine",
     place: { name: o.place },
-    home: homeNow,
-    async homeSoon() {
-      if (homeNow() === null) try { await (conn.online() ? top() : copyNow()); } catch {}
-      return homeNow();
+    homes: homesNow,
+    async homesSoon() {
+      if (!homesNow().length) try { await (conn.online() ? top() : copyNow()); } catch {}
+      return homesNow();
     },
     caps: { restore: true },
     trashDir: HOST_TRASH_DIR,

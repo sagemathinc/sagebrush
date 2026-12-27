@@ -220,6 +220,19 @@ try {
   const rows = file ? readFileSync(join(downs, file), "utf8").trim().split("\r\n") : [];
   ok("US-file", rows[0]?.startsWith("day,place,chat,title,agent,model") && [[-2, total], [-4, paid]].every(([i, x]) => Math.abs(rows.slice(1).reduce((s, r) => s + Number(r.split(",").at(i)), 0) - x) < 0.02) && rows.some((r) => r.includes(",Here and free,")) && rows.some((r) => r.includes(",lab box,")), "…each day, chat and model, what was paid and the API price each coming to the same", [rows.length, rows[1], total, paid]);
 
+  // ---- how much of the subscriptions is used, as the host was told it
+  {
+    const S = `[...document.querySelectorAll("${D} .use-subscription")].map((x) => x.innerText.replace(/\\s+/g, " ").trim())`, at = Math.floor(Date.now() / 1000);
+    ok("US-subs-none", await seen(`${S}.length >= 2 && ${S}.every((x) => /Not known until its first message/.test(x))`), "each subscription of the hosts, with nothing said of it yet: not 0%", await ev(S));
+    H.accounts.report("claude", "default", { rateLimitType: "five_hour", utilization: 0.42, resetsAt: at + 14 * 60 + 20 }); H.accounts.report("claude", "default", { status: "rejected", rateLimitType: "seven_day", resetsAt: at + 48 * 3600 });
+    ok("US-subs", await seen(`${S}.some((x) => /^Claude Code lab box's own .*5-hour 42% resets in 14 minutes Week 100% resets in 2 days At its limit until .* Updated just now$/.test(x))`), "…as the host is told more, the window says it: the percentages, the resets, the limit", await ev(S));
+    await ev(`(document.querySelector("${D} .use-subs").scrollIntoView({ block: "center" }), true)`); await shot("usage-subs-1280-light");
+    await size(390, 800, true); await ev(`(document.documentElement.dataset.theme = "dark", document.querySelector("${D} .use-subs").scrollIntoView({ block: "center" }), true)`); await sleep(300); await shot("usage-subs-390-dark");
+    ok("US-subs-phone", await ev(`document.documentElement.scrollWidth <= innerWidth && [...document.querySelectorAll("${D} .lim *")].every((x) => { const r = x.getBoundingClientRect(); return !r.width || (r.right <= innerWidth && x.scrollWidth <= x.clientWidth + 1); })`), "on a phone all of it can be read");
+    ok("US-subs-even", await ev(`new Set([...document.querySelectorAll("${D} .use-subscription .lim-heard")].map((x) => Math.round(x.closest(".use-subscription").getBoundingClientRect().bottom - x.getBoundingClientRect().bottom))).size === 1`), "…and what isn't known yet leaves no empty space: the last line is as far from the next entry in all");
+    await ev(`(delete document.documentElement.dataset.theme, true)`); await size(1280, 900);
+  }
+
   // ---- a phone
   await size(390, 800, true); await sleep(300);
   await shot("usage-phone");

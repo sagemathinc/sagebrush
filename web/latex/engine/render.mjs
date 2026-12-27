@@ -1289,11 +1289,10 @@ class Renderer {
       if (this.cls === "report" || this.cls === "book") { flow.pageBreak(); this.col = 1; }
     }
     const id = this.nid("sec");
-    // (only a numbered heading is a label's target: a \label after a starred one, or one past secnumdepth, is the last
-    //  numbered one's, as in TeX)
+    // (a starred heading, or one past secnumdepth, inherits the last number but has its own link destination)
     if (num || numbered) { this.setTarget(num, id, n.cmd); if (num === "") this.target.empty = true; }
     // (hyperref's \autoref: "Appendix" for the top level after \appendix; a starred heading by its level, with the last number)
-    if (!num) this.target = { ...this.target, auto: n.cmd === "chapter" ? "chapter" : "section" };
+    if (!num) this.target = { ...this.target, id, auto: n.cmd === "chapter" ? "chapter" : "section" };
     else if (this.appendix && n.cmd === (this.book ? "chapter" : "section")) this.target.auto = "appendix";
     if (hide) num = "";   // (amsbook's chapter past secnumdepth: counted, not printed)
     const [sh, title] = this.listed(n.star && !/^(ams(art|proc|book)$|revtex4)/.test(this.cls) ? null : this.cites.toc, this.listLevel(n.cmd), n, ctx);
@@ -1990,12 +1989,21 @@ class Renderer {
   }
   // (a \cite or \ref in math is typeset where it stands, so its number must be known there: one before the bibliography or
   //  its \label isn't yet, as in LaTeX's first run. The render then runs a second time, as LaTeX does, taking such a
-  //  reference from the first run's labels and bibliography (render, below). \nameref is left as it was: its titles are
-  //  copies of this run's own)
+  //  reference from the first run's labels and bibliography (render, below). A title's placeholders also need
+  //  the list of references from the run that made the title.)
   refTex(n) { return this.mathRef(n).split(TAG_TEX).map((x, k) => (k % 2 ? x : texText(x))).join(""); }
   mathRef(n) {
     // (a label of the row being read: its number isn't known before the row's end, \notag or \tag)
     const inRow = this.rowHad !== undefined && this.labelKeys.indexOf(String(n.key), this.rowHad) >= 0;
+    if (n.cmd === "nameref" && refNames) {
+      const title = this.labels.get(n.key)?.name;
+      if (title === undefined || title.includes("\u0001R")) {
+        if (!this.prior?.refs) { (this.mathAhead ??= []).push(n); return "??"; }
+        const now = [this.labels, this.bib, this.refs];
+        [this.labels, this.bib, this.refs] = [this.prior.labels, this.prior.bib, this.prior.refs];
+        try { return this.resolveRef(n, "tex"); } finally { [this.labels, this.bib, this.refs] = now; }
+      }
+    }
     if (n.cmd !== "nameref" && (inRow || !this.refKnown(n))) {
       if (this.prior) {
         const now = [this.labels, this.bib];
@@ -2029,6 +2037,7 @@ class Renderer {
     if (/^([cC]ref|nameref)$/.test(r.cmd) && !refNames) { this.needRefNames = true; return ""; }
     if (r.cmd === "cref" || r.cmd === "Cref") return this.cref(r, plain);
     const L = this.labels.get(r.key);
+    if (r.cmd === "hyperref") return plain || !L?.id ? "" : r.end ? "</a>" : '<a class="ref" href="#' + L.id + '">';
     if (!L) { const [a, b] = r.cmd === "eqref" ? "()" : ["", ""]; return plain ? a + "??" + b : a + '<span class="missing" title="' + esc(r.key) + '">??</span>' + b; }
     if (r.cmd === "nameref") return this.nameRef(r, plain, L);
     // (an equation's \tag, or a number with TeX in it: typeset, and an empty one is empty, as LaTeX prints it)
@@ -2055,10 +2064,14 @@ class Renderer {
   }
   // (natbib's note before a citation, "[see 1, p. 5]": its text and a space, first inside the brackets)
   preNote(r, plain) { return r.pre && r.pre.trim() ? this.noteHtml(r.pre, plain) + " " : ""; }
+  // Inside a link, strip other links after resolving deferred references and citations.
+  linkText(h) {
+    return h.replace(/\u0001R(\d+)\u0002/g, (_, k) => this.resolveRef(this.refs[+k], false)).replace(/<a\b[^>]*>|<\/a>/g, "");
+  }
   // (depth: tocdepth; past it nothing under the heading)
   linesHtml(name, lines, depth = 9) {
     if (!lines?.length) return "";
-    return '<div class="toc"><h2>' + name + "</h2>" + lines.filter((t) => t.level <= depth).map((t) => '<div class="toc' + Math.min(3, t.level) + '"><a' + (t.id ? ' href="#' + t.id + '"' : "") + ">" + (t.num ? '<span class="tocnum">' + esc(t.num) + "</span>" : "") + t.title.replace(/<a [^>]*>|<\/a>/g, "") + "</a></div>").join("") + "</div>";
+    return '<div class="toc"><h2>' + name + "</h2>" + lines.filter((t) => t.level <= depth).map((t) => '<div class="toc' + Math.min(3, t.level) + '"><a' + (t.id ? ' href="#' + t.id + '"' : "") + ">" + (t.num ? '<span class="tocnum">' + esc(t.num) + "</span>" : "") + this.linkText(t.title) + "</a></div>").join("") + "</div>";
   }
   // an item rendered: shown, unless in the preamble; inside a title field (\title, \author, \date, \institute, \thanks),
   // kept with that field instead, and shown only if \maketitle or \titlepage prints it (run)
@@ -2326,7 +2339,19 @@ const CMDS = {
   hyperlink: function (nodes, i, ctx, flow) { const [a, j] = this.arg(nodes, i); const [b, j2] = this.arg(nodes, j); flow.html('<a class="ref" href="#' + htId(this.str(a)) + '">' + this.inline(b, this.innerCtx(ctx)) + "</a>", ctx.st); return j2; },
   hypertarget: function (nodes, i, ctx, flow) { const [a, j] = this.arg(nodes, i); const [b, j2] = this.arg(nodes, j); flow.html(this.htTarget(this.str(a)) + this.inline(b, this.innerCtx(ctx)), ctx.st); return j2; },
   href: function (nodes, i, ctx, flow) { const [a, j] = this.arg(nodes, i); const [b, j2] = this.arg(nodes, j); const s = safeUrl(this.str(a).replace(/\\([#%&_~$])/g, "$1")); const inner = this.inline(b, this.innerCtx(ctx)); flow.html(s ? '<a href="' + esc(s) + '" target="_blank" rel="noopener noreferrer">' + inner + "</a>" : inner, ctx.st); return j2; },
-  hyperref: function (nodes, i, ctx, flow) { const [, j] = this.opt(nodes, i); const [b, j2] = this.arg(nodes, j); flow.html(this.inline(b, this.innerCtx(ctx)), ctx.st); return j2; },
+  // Defer both ends until the label is known. Keep the text in place so a title can still be copied
+  // by \nameref. Inside the link, references keep their text alone, as with \ref*.
+  hyperref: function (nodes, i, ctx, flow) {
+    const [o, j] = this.opt(nodes, i), [b, j2] = this.arg(nodes, j);
+    let h = this.inline(b, this.innerCtx(ctx));
+    if (o) {
+      const key = this.str(o);
+      h = h.replace(/<a\b[^>]*>|<\/a>/g, "").replace(/\u0001R(\d+)\u0002/g, (_, k) =>
+        "\u0001R" + (this.refs.push({ ...this.refs[+k], star: true }) - 1) + "\u0002");
+      h = this.refPh({ cmd: "hyperref", key }) + h + this.refPh({ cmd: "hyperref", key, end: true });
+    }
+    flow.html(h, ctx.st); return j2;
+  },
   texorpdfstring: function (nodes, i, ctx, flow) { const [a, j] = this.arg(nodes, i); const [, j2] = this.arg(nodes, j); this.walk(a, ctx, flow); return j2; },
   ensuremath: function (nodes, i, ctx, flow) { const [a, j] = this.arg(nodes, i); flow.html(this.math(this.mathStr(a), false), ctx.st); return j; },
   fbox: function (nodes, i, ctx, flow) { const [a, j] = this.arg(nodes, i); flow.html('<span class="tex-fbox">' + this.inline(a, this.inBox(ctx)) + "</span>", ctx.st); return j; },
@@ -2628,7 +2653,7 @@ export function render(events, intern, opts) {
   //  bibliography for those (mathRef): only when one of their keys is known by the end; once, so a document costs at most two
   //  runs, three with a \tag that holds one)
   if (R.mathAhead?.some((n) => R.refKeys(n).some(Boolean))) {
-    const again = () => { const R2 = new Renderer(opts); R2.prior = { labels: R.labels, bib: R.bib }; chunks = R2.run(events, intern); return R2; }, was = R;
+    const again = () => { const R2 = new Renderer(opts); R2.prior = { labels: R.labels, bib: R.bib, refs: R.refs }; chunks = R2.run(events, intern); return R2; }, was = R;
     R = again();
     // (a \tag whose own \ref or \cite was ahead is right in the second run's labels: a third, as LaTeX's)
     for (const [k, L] of R.labels) if (L.tex !== was.labels.get(k)?.tex) { R = again(); break; }

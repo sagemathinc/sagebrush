@@ -49,7 +49,7 @@ const A = await browser(), M = openMarks(A.copy, () => Date.now() + clock.ahead)
   ok(m.lines.includes("\n\nmore") && !m.lines.includes("\n\n\n"), "its lines stay lines, without the empty ones", m.lines.slice(0, 80));
   const e = await M.set(thing({ to: "message:aaaaaaaaaaaaaaaa/m3", lines: `${"x ".repeat(295)}😀😀😀😀😀😀😀😀😀😀😀` })), w = M.all()[0].lines;
   ok("id" in e && w.isWellFormed(), "cut between two characters, never in one", w.slice(-8));
-  ok("why" in (await M.set(thing({ to: "x".repeat(1001) }))), "what can't be kept says why");
+  ok("why" in (await M.set(thing({ to: "x".repeat(9001) }))), "what can't be kept says why");
 }
 {
   const H = host(tempHome(), "one"), L = await pair(H), B = await browser(), N = openMarks(B.copy), L2 = await pair(H);
@@ -66,5 +66,32 @@ const A = await browser(), M = openMarks(A.copy, () => Date.now() + clock.ahead)
   await M.remove(TO); await settle(A, L); await settle(B, L2);
   ok(!M.has(TO) && !N.has(TO), "…and taken off once, it's off in both");
   A.copy.stop(); B.copy.stop(); await H.stop();
+}
+
+// ---- a file renamed to where another's bookmark still is
+{
+  const P = await browser(), M = openMarks(P.copy);
+  await M.set({ kind: "file", to: "lite:~/backups.md", title: "backups.md", lines: "the old text", where: "lite:~" });
+  await M.set({ kind: "file", to: "lite:~/current.md", title: "current.md", lines: "the current text", where: "lite:~" });
+  const cur = M.all().find((x) => x.title === "current.md"); await M.move(cur.to, { ...cur, to: "lite:~/backups.md", title: "backups.md" });
+  const at = M.all().find((x) => x.to === "lite:~/backups.md"), old = M.all().find((x) => x.lines === "the old text");
+  ok(at?.lines === "the current text" && old && old.to !== at.to && old.to.endsWith("lite:~/backups.md") && M.all().length === 2, "renamed to where a deleted file's bookmark is: each keeps its own words, and the address is the renamed one's", M.all());
+  P.copy.stop();
+}
+// ---- taken off, put back and taken off while another browser was away: none of its words are left there
+{
+  const S = await signer(), db1 = (await browser()).db, P = await browser({ db: db1, key: S }), M = openMarks(P.copy), Q = await browser(), N = openMarks(Q.copy);
+  await P.copy.vouch(Q.copy.key, true); await Q.copy.vouch(P.copy.key, true);
+  await M.set(thing()); const give = (a, b) => b.copy.add([...a.copy.all()].map((k) => k.rec), "elsewhere");
+  await give(P, Q); const m = N.all()[0]; await N.remove(TO); await N.set(m); await N.remove(TO);
+  await give(Q, P); await P.copy.clear(); await give(P, Q);
+  const left = [P, Q].map((b) => [...b.copy.all()].filter((k) => JSON.stringify(k.rec.data).includes("narrower")).length);
+  ok(!M.has(TO) && !N.has(TO) && left.join() === "0,0" && P.copy.of(M.idOf(TO)).length === 1, "removed, undone and removed while it was away: its words are on neither", left);
+  P.copy.stop(); Q.copy.stop();
+}
+{
+  const P = await browser(), M = openMarks(P.copy), r = await M.set({ kind: "file", to: "lite:/Annual  Report.txt", title: "Annual  Report.txt" }), k = await M.set({ kind: "file", to: `lite:/ghp_${"a1B2c3D4e5".repeat(4)}.md`, title: "k" });
+  ok("id" in r && M.has("lite:/Annual  Report.txt") && "why" in k, "a name with two spaces is kept; an address with a key in it isn't, and says why", [r, k]);
+  P.copy.stop();
 }
 done();

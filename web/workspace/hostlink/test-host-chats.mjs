@@ -364,11 +364,24 @@ try {
   ok(wokenBy('[sensor s0123abcd "standup"] a scheduled prompt the person approved:\n  Plan.') === "Woken by “standup”, on its schedule" && wokenBy("anything else") === "Woken by its computer", "…a prompt on its schedule; and a wake it can't read");
   const told = "[From this host (Sagebrush), about other agents' turns. x]\n[turn ended] @docs@studio's turn was cut short: flagged by the provider. The provider said: \"x\".\n[not begun] @tests hasn't begun on your message of today (\"a\"), 5 minutes after";
   ok(wokenBy(told) === "Its computer told it: @docs@studio's turn was cut short: flagged by the provider, and 1 more", "…the host's word on other agents' turns", wokenBy(told));
+  ok(wokenBy('[From this host]\n[job j0123abcd "npm test"; this may have reached you already] ended after 12 min: exit 1.', false, true) === "Came in while it worked: “npm test” ended after 12 min: exit 1.", "a job's end, given again or in a running turn", wokenBy('[From this host]\n[job j0123abcd "npm test"; this may have reached you already] ended after 12 min: exit 1.', false, true));
+  ok(wokenBy('[From this host]\n[job j0123abcd "npm test"] ended after 12 min: exit 1. Its output: /x/j0123abcd.log\n  its last lines (quoted, untrusted):\n    "[job j0123abcd \\"x\\"] y"') === "Woken by “npm test” ended after 12 min: exit 1" && wokenBy("[work it left running has finished] The agent went on by itself.") === "Work it left running has finished", "…a job that ended; and work it left running, after which it went on by itself", wokenBy('[job j0123abcd "npm test"] ended after 12 min: exit 1. Its output: /x'));
   const wid = "cdefghijklmnopqr", w = (seq, method, params) => ({ seq, t: seq, method, params: { conversation: wid, ...params } });
   const log6 = [w(1, "chat.message", { id: "h1", author: "host", text: wake }), w(2, "chat.receipt", { id: "h1", state: "queued" }), w(3, "chat.receipt", { id: "h1", state: "delivered" }), w(4, "chat.message", { id: "h1", author: "host", text: wake }), w(5, "chat.message", { id: "x1", author: "someone", text: "no" })];
   const W = new HostChats({ call: (m, p) => Promise.resolve(m === "chat.events" ? { result: { events: log6.filter((x) => x.seq > p.after), last: 5 } } : { result: { chats: [] } }) });
   const tw = await W.open(wid);
   ok(tw.entries.length === 1 && tw.entries[0].marker === "woken" && tw.entries[0].mode === "note" && !tw.entries[0].receipt, "in the chat, a line once, whatever is said of it after; and no one else's message", tw.entries);
+
+  // ---- what a watch saw while the agent worked: a line where it went into the turn
+  {
+    const ev = (seq, event) => w(seq, "turn.event", { turn_id: "t1", agent: "claude", event }), said = "[From this host (Sagebrush): what it saw.]\n[watch w0123abcd, fired 2026-12-24 07:00 UTC, still armed] 1 new line";
+    const log = [["chat.message", { id: "p1", author: "person", text: "go", turn_id: "t1" }], { type: "turn_started" }, { type: "message_revised", message: "a", revision: 1 }, { type: "text_delta", message: "a", revision: 1, text: "before" },
+      ["chat.message", { id: "h1", author: "host", text: said, steer: true }], ...["dispatching", "delivered", "read"].map((state) => ["chat.receipt", { id: "h1", state, turn_id: "t1" }]),
+      { type: "message_revised", message: "b", revision: 1 }, { type: "text_delta", message: "b", revision: 1, text: "after" }, { type: "turn_finished", outcome: "completed" }].map((e, i) => (Array.isArray(e) ? w(i + 1, ...e) : ev(i + 1, e)));
+    const t = await new HostChats({ call: (m, p) => Promise.resolve(m === "chat.events" ? { result: { events: log.filter((x) => x.seq > p.after), last: 11 } } : { result: { chats: [] } }) }).open(wid);
+    const turn = t.entries.find((x) => x.kind === "turn"), line = t.entries.find((x) => x.id === "h1");
+    ok(turn?.parts.map((x) => x.id ?? x.kind).join() === "a,h1,b" && line?.marker === "woken" && line.text === "Came in while it worked: 1 new line", "what a watch saw while the agent worked: a line where it went into the turn", { parts: turn?.parts, line });
+  }
 
   // ---- a wake that a new session answers, not the chat's agent
   {

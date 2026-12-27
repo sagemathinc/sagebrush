@@ -6,6 +6,7 @@
 //
 // A version is made of what the person typed, half a second after the last key, as a notebook's; and of each change that
 // came from elsewhere, with who made it where that is known.
+import { singleEdit } from "../latex/posmap";
 import type { Author } from "../workspace/author";
 
 /** Who a version is by, as it is kept with it: none, the person here. `at`: when, where that isn't when it was kept. */
@@ -67,22 +68,51 @@ const AFTER_MS = 500; // (a notebook's: notebook.js's "change")
 export function textHistory(o: TextHistoryOptions): TextHistory {
   let last: string | null = null; // (the text the versions so far come to)
   let now = "", timer = 0, over = false, on = false;
-  let kept: Promise<Kept | null> | null = null, turn: Promise<unknown> = Promise.resolve();
+  let kept: Promise<Kept | null> | null = null, turn: Promise<unknown> | null = null;
   const load = () => (kept ??= (async () => {
     const key = await o.key();
     if (key === null) return null;
     const m = await bundle(o.module);
-    await o.ready?.();
     return m.keep(key, o, (x) => show(x));
   })().catch((e) => { console.warn("history:", e); kept = null; throw e; }));
+  // If loading fails, keep the changes for the next attempt. Store just the changed span between
+  // successive texts so typing offline doesn't keep a whole file for every pause.
+  type Writer = (k: Kept, text: string, base: string) => Promise<void>;
+  const waiting: { base: string | null; from: number; to: number; insert: string; write: Writer }[] = [];
+  let tail: string | null = null;
+  const replay = async (k: Kept) => {
+    let text = "";
+    tail = null;
+    for (const e of waiting.splice(0)) {
+      const base = e.base ?? text;
+      text = base.slice(0, e.from) + e.insert + base.slice(e.to);
+      await e.write(k, text, base);
+    }
+  };
   // (one at a time, in the order they happened)
-  const then = (f: (k: Kept) => unknown) => { const p = turn.then(load).then((k) => k && f(k)); turn = p.catch(() => {}); return p; };
+  const then = (f: (k: Kept) => unknown, failed?: () => void) => {
+    // Wait for moves already under way. A later rename may itself be waiting for this view to close.
+    const p = (turn ?? o.ready?.() ?? Promise.resolve()).then(load).then(async (k) => {
+      if (!k) return;
+      if (waiting.length) await replay(k);
+      return f(k);
+    }, failed);
+    turn = p.catch(() => {});
+    return p;
+  };
+  const edit = (text: string, base: string, write: Writer) => {
+    void then((k) => write(k, text, base), () => {
+      const [{ from, to, insert }] = singleEdit(base, text);
+      waiting.push({ base: tail === base ? null : base, from, to, insert: text.slice(from, from + insert), write });
+      tail = text;
+    }).catch(() => {});
+  };
   const flush = () => {
     if (!timer) return;
     clearTimeout(timer); timer = 0;
     const base = last ?? "", text = now;
     last = text;
-    if (base !== text) void then((k) => k.typed(text, base)).catch(() => {});
+    if (base !== text) edit(text, base, (k, t, b) => k.typed(t, b));
   };
   async function show(x: boolean) {
     if (over || x === on) return;
@@ -110,7 +140,7 @@ export function textHistory(o: TextHistoryOptions): TextHistory {
       last = text;
       // (asked at once: who is at work now may not be, a moment later)
       const by = Promise.resolve(o.who?.(text)).catch(() => null);
-      if (base !== null) void then(async (k) => k.came(text, base, (await by) ?? { elsewhere: true })).catch(() => {});
+      if (base !== null) edit(text, base, async (k, t, b) => k.came(t, b, (await by) ?? { elsewhere: true }));
     },
     flush,
     get shown() { return on; },
@@ -118,8 +148,12 @@ export function textHistory(o: TextHistoryOptions): TextHistory {
     close() {
       flush();
       over = true;
-      if (!kept) return Promise.resolve();
-      return turn.then(() => kept).then((k) => k?.close()).catch(() => {});
+      if (!turn) return Promise.resolve();
+      return turn.then(async () => {
+        const k = await (waiting.length ? load() : kept);
+        if (!k) return;
+        try { if (waiting.length) await replay(k); } finally { await k.close(); }
+      }).catch(() => {});
     },
   };
 }

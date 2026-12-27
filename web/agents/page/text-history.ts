@@ -48,15 +48,23 @@ export function travelMore(of: () => ((on?: boolean) => Promise<boolean>) | unde
 /** …and its ⋯ at the end of `head`, `box` the file's own view. */
 export function fileHistory(head: HTMLElement, box: HTMLElement, src: Source, o: Pick<TextHistoryOptions, "name" | "text" | "may" | "revert" | "looks" | "source" | "board" | "settled">): TextHistory & { more: HTMLButtonElement } {
   const module = new URL("./timetravel.js", import.meta.url).href, say = (t: string) => toast(t, 3000);
+  let closed = false, panel: HTMLElement | undefined;
   const h = textHistory({
     ...src, ...o, module, say,
     // (after it: the head and the view stay side by side, as the page's styles know them)
-    place: (p) => box.after(p),
-    shown: (on) => { box.hidden = on; head.classList.toggle("tt-on", on); },
+    place: (p) => { if (!closed) { panel = p; box.after(p); } },
+    shown: (on) => { if (closed) return; box.hidden = on; head.classList.toggle("tt-on", on); },
   });
   const more = moreButton(h, { module, say }, { button: "mode-toggle place-more", menu: "tmenu" });
   more.hidden = true;
-  head.append(" ", more);
+  const space = document.createTextNode(" ");
+  head.append(space, more);
   const close = h.close;
-  return Object.assign(h, { more, close: () => { more.remove(); const p = close(); historyLeft(p); return p; } });
+  return Object.assign(h, { more, close: () => {
+    // The pane can be reused for a replacement before this history finishes writing.
+    closed = true;
+    space.remove(); more.remove(); panel?.remove();
+    if (head.classList.contains("tt-on")) { box.hidden = false; head.classList.remove("tt-on"); }
+    const p = close(); historyLeft(p); return p;
+  } });
 }

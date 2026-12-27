@@ -141,6 +141,18 @@ await suite(async ({ ev, seen, until, send, press, rename, go, row, exceptions, 
   const bin = await ev(`${mine}.trash("/own2.md").then((e) => e.path)`), kept1 = (await own()).length;
   await ev(`${mine}.unlink(${JSON.stringify(bin)}).then(() => true)`);
   ok("TT-own-gone", kept1 === 1 && await (async () => { for (const t = Date.now(); Date.now() - t < 5000; await sleep(100)) if (!(await own()).length) return true; return false; })(), "in the Trash its versions stay; deleted for good, they go too", await kept());
+  // (another tab moves the file away and puts another in its place)
+  await ev(`${mine}.create("/replace.py", "first").then(() => true)`);
+  await until(`!!${ownRow("replace.py")}`, 10000); await press(ownRow("replace.py"));
+  await until(`${q(".place-name")}?.textContent === "replace.py"`, 10000);
+  await travel(); await leave();
+  await ev(`${mine}.rename("/replace.py", "/moved.py").then(() => ${mine}.create("/replace.py", "second")).then(() => true)`);
+  await until(`${q(".code-view")}?.textContent === "second"`, 10000);
+  await travel();
+  ok("TT-replaced", /^Version 1 of 1/.test(await info()) && (await body()).trim() === "second", "a different file at the same path has its own history", [await info(), await body()]);
+  await ev(`${mine}.rename("/replace.py", "/second.py").then(() => ${mine}.create("/replace.py", "second")).then(() => true)`);
+  ok("TT-replaced-same", await seen(`!${P(0)} && !${q(".file-body")}.hidden`, 5000), "even with identical text the previous file's history closes and the editor returns");
+  if (await ev(`!!${P(0)}`)) await leave();
 
   // ---- a sign-out in another tab: nothing kept of any file is taken away, a host's too (it's nowhere else), and none of a
   //      host's is in sight or can be opened while nobody is signed in

@@ -4,6 +4,7 @@
 // a program put or changed in the folder is never followed, shown as whole, or taken for "no history".
 //   bun host/test/test-history.mjs
 // ci: checks.1 order=59 runner=bun
+import "../../web/workspace/tt-on-suites.mjs";
 import { appendFileSync, copyFileSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
 import { gzipSync } from "node:zlib";
 import { join } from "node:path";

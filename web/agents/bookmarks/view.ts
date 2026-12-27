@@ -20,7 +20,7 @@ export type ViewOptions = {
   go: (m: Mark) => void;
   projects: () => { id: string; name: string }[];
   /** what they opened; off: nothing is noted in this browser. remove: one thing, or (null) all of it, on every device */
-  history: { all: () => Seen[] | null; off: () => boolean; setOff: (on: boolean) => void; remove: (to: string | null) => Promise<void> };
+  history: { all: () => Seen[] | null; off: () => boolean; /** why something isn't kept, in words; "": all is */ trouble: () => string; setOff: (on: boolean) => void; remove: (to: string | null) => Promise<void> };
   /** the tab shown: "" the bookmarks, "history" */
   at: (tab: string) => void;
   /** show the sidebar (a narrow window) */
@@ -138,7 +138,7 @@ export function mountBookmarks(root: HTMLElement, o: ViewOptions): View {
     const q = search.value.trim(), its = pick(all, names), other = q ? pick<Mark>(his ? marks : onceADay(seen), names).length : 0;
     for (const b of tabs) { const is = b.dataset.tab === tab; b.setAttribute("aria-selected", String(is)); b.tabIndex = is ? 0 : -1; }
     // (drawn anew only where something of it changed: a list that is read or pressed stays as it is)
-    const sig = JSON.stringify([tab, its.slice(0, most).map(({ m, n }) => [m.to, m.at, n, m.project && names.get(m.project), on.has(m.to), his ? dayName(m.at) : ago(m.at)]), its.length, q, other, his && [o.history.off(), seen.length > 0]]);
+    const sig = JSON.stringify([tab, its.slice(0, most).map(({ m, n }) => [m.to, m.at, n, m.project && names.get(m.project), on.has(m.to), his ? dayName(m.at) : ago(m.at)]), its.length, q, other, his && [o.history.off(), o.history.trouble(), seen.length > 0]]);
     if (!fresh && sig === drawn) return;
     drawn = sig;
     const at = document.activeElement as HTMLElement | null, had = at && list.contains(at) ? (["to", "mark"] as const).map((k) => [k, at.dataset[k]] as const).find(([, v]) => v) : undefined;
@@ -164,7 +164,7 @@ export function mountBookmarks(root: HTMLElement, o: ViewOptions): View {
     const keep = el("input", "", { type: "checkbox", checked: !o.history.off() }), button = (text: string, run: () => void) => { const b = el("button", "k-more", { type: "button" }, text); b.onclick = run; return b; };
     keep.onchange = () => { o.history.setOff(!keep.checked); draw(); };
     const clear = button("Clear all history", () => { feet(true, true, true); foot.querySelector<HTMLElement>(".k-more")?.focus(); });
-    foot.replaceChildren(el("label", "", {}, keep, " Keep history in this browser"), ...(sure ? [el("span", "", {}, "Clear it on all your devices?"), button("Clear", () => void o.history.remove(null).then(() => { changed(); feet(true, !!o.history.all()?.length); })), button("Cancel", () => feet(true, some))] : some ? [clear] : []));
+    foot.replaceChildren(el("label", "", {}, keep, " Keep history in this browser"), ...(o.history.trouble() ? [el("span", "k-trouble", { role: "status", dir: "auto" }, o.history.trouble())] : []), ...(sure ? [el("span", "", {}, "Clear it on all your devices?"), button("Clear", () => void o.history.remove(null).then(() => { changed(); feet(true, !!o.history.all()?.length); })), button("Cancel", () => feet(true, some))] : some ? [clear] : []));
   }
   /** Another tab. `same`: with what is typed and chosen as it is. */
   function to(t: string, same = false) {

@@ -372,7 +372,14 @@ export function openDriveDialog(record: HostRecord, path?: string) {
   }
   /** a copy put back: on which host, in which folder */
   async function putBack() {
-    const a = await opened(id);
+    let a = await opened(id);
+    if (!a && back && !closed) {
+      // (a host of the account's that this browser never met: the account's keys open its copy, a moment after the page's start)
+      body.replaceChildren(el("h3", { textContent: `Restore the copy of ${record.name}` }), el("p", { role: "status", textContent: "One moment…" }));
+      row.replaceChildren(button("Cancel", () => { back = false; draw(); }));
+      await savedElsewhere().catch((e) => console.warn("saved in Cloud: keys", e));
+      a = await opened(id);
+    }
     if (!back || closed) return;
     const can = hostRecords().filter((r) => states.has(r.id) && linkOf(r).client);
     const on = el("select", { ariaLabel: "Host" }), to = el("input", { type: "text", ariaLabel: "Folder", spellcheck: false });

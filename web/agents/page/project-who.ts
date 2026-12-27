@@ -4,6 +4,7 @@
 import type { Thread } from "../../workspace/agent-chat/events";
 import { END_ROW, type EndKind, hereEnd, sentence } from "../../workspace/agent-chat/turn-end";
 import { calledTag, projectNames } from "../project-names";
+import { hooks } from "./hooks";
 import { linkOf, ourHosts } from "./host-live";
 import { ago } from "./questions";
 import { hostAgents } from "./state";
@@ -34,7 +35,9 @@ export function localActivity(t: Thread, running: boolean): Activity {
     lastReply: reply && reply.kind === "message" ? reply.text.trim().split(/[\r\n]/, 1)[0].slice(0, 180) : undefined, wakes: [] };
 }
 
-export function activity(a: Activity, off: boolean) {
+/** `chat`: whose it is, for what its host says of wake-ups that haven't reached it: that stands in its line, unless it asks
+ *  the person something (`holds`: something holds them). */
+export function activity(a: Activity, off: boolean, chat = "") {
   const q = a.questions.find((x) => x.id) ?? a.questions[0];
   const at = a.activeSince && new Date(a.activeSince), today = new Date();
   const since = at && Number.isFinite(at.getTime()) ? ` since ${at.toDateString() === today.toDateString() ? "" : at.getFullYear() === today.getFullYear() ? date.format(at) + ", " : at.toLocaleDateString() + ", "}${time.format(at)}` : "";
@@ -43,9 +46,10 @@ export function activity(a: Activity, off: boolean) {
   const status = off ? "not connected" + when : a.waiting ? "waiting for you" : a.running ? "running" + since
     : a.stopped ? stopWords(a.stopped).replace("S", "s") + since.replace(" since", ",")
     : since ? "idle" + since : !last || a.wakes ? "not started" : "idle" + when;
-  const line = off ? "" : a.waiting ? q?.text ?? "" : a.running ? "" : a.stopped?.says ? `“${a.stopped.says}”` : a.lastReply ?? "";
+  const wait = off || a.waiting || !chat ? null : hooks.wakesWait(chat);
+  const line = off ? "" : a.waiting ? q?.text ?? "" : a.stopped?.says && !a.running ? `“${a.stopped.says}”` : wait ? wait.words : a.running ? "" : a.lastReply ?? "";
   const wake = off ? "" : !a.wakes ? "wake sources unknown" : a.wakes.length ? "wakes on " + a.wakes.join(", ") : "nothing wakes it: write to it";
-  return { status, line, wake, question: !off && a.waiting ? q?.id : undefined, tip: [status, line, wake].filter(Boolean).join("\n") };
+  return { status, line, holds: !!wait?.holds, wake, question: !off && a.waiting ? q?.id : undefined, tip: [status, line, wake].filter(Boolean).join("\n") };
 }
 
 export type Agent = Activity & { chat: string; title: string; handle?: string; host: { id: string; name: string; state: "on" | "wait" | "off" } };

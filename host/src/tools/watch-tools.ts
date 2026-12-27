@@ -17,7 +17,7 @@ function told(files: "host" | "read" | null, github: boolean, minutes = 1) {
       "time {at? (ISO time) | in_minutes? | every_minutes?, note} (a reminder);",
       ...(minutes > 1 ? [`On this paid model, reminders for this chat are at least ${minutes} minutes apart.`] : []),
       ...(files ? [FILE_DOC[files]] : []),
-      "until_hours ends it sooner (default 7 days; at most 30). The first look is the baseline: only what happens after you set it wakes you.",
+      "until_hours ends it sooner (default 7 days; at most 30). The first look is the baseline: only what happens after you set it wakes you. While you work, what it sees comes into your turn (a reminder waits until your turn ends): you needn't end your turn to hear it.",
     ].join(" "),
     inputSchema: {
       type: "object",

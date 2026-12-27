@@ -1,0 +1,248 @@
+// What an agent's own watch saw, while the agent works (host/src/watches/watches.ts, chats.ts wakeInto): it goes into the
+// running turn (Claude Code, Codex, an open model), once, at most one a minute; never while the agent waits for the
+// person's permission; a reminder has a turn of its own; a turn that ends before it was read starts the next, which says
+// so; and the host killed around it gives it at most once, or says that it may have come already.
+//   bun host/test/test-wake-into.mjs
+// ci: checks.1 order=100 runner=bun
+import "../../web/own-home.mjs";
+import { appendFileSync, cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { Checker } from "../src/checks/checks.ts";
+import { agentFolders } from "../src/agents/folder.ts";
+import { Chats } from "../src/chats/chats.ts";
+import { startHost } from "../src/main.ts";
+import { WakeBudget } from "../src/watches/budget.ts";
+import { openWatches } from "../src/watches/watches.ts";
+import { check, tempHome, until } from "./kit.mjs";
+
+const { ok, done, part } = check("wake-into");
+const home = tempHome("sbwi-"), work = join(home, "work"), STUBS = new URL("./stubs/", import.meta.url).pathname;
+mkdirSync(work, { recursive: true });
+const every = { pr: 3_600_000, repo: 3_600_000, tick: 3_600_000, batch: 20, read: 0 };
+const nap = (ms) => new Promise((r) => setTimeout(r, ms));
+const MAYBE = /this may have reached you already/;
+const jsonl = (f) => (existsSync(f) ? readFileSync(f, "utf8").trim().split("\n").filter(Boolean).map((l) => JSON.parse(l)) : []);
+
+await part("what goes into a turn, and when", async () => {
+  let t = Date.parse("2026-12-27T00:00:00Z"), runs = true, takes = true;
+  const log = join(work, "a.log"), got = [], fate = new Map();
+  writeFileSync(log, "");
+  const budget = new WakeBudget({ file: join(home, "b.json"), active: () => ["c1"], now: () => t });
+  const w = openWatches({ dir: join(home, "w1"), checker: new Checker({ resolvePath: () => null, inside: () => true }), hostPath: (p) => p, now: () => t, budget, every,
+    deliver: (chat, id, text) => { if (runs) return "busy"; got.push({ how: "turn", id, text }); fate.set(id, true); return true; },
+    waits: () => (runs ? "turn" : null), takes: () => runs && takes, into: (chat, id, text) => { got.push({ how: "into", id, text }); fate.set(id, null); return true; }, had: (chat, id) => fate.get(id) ?? (fate.has(id) ? null : false) });
+  w.add("c1", { kind: "file", path: log });
+  w.add("c1", { kind: "time", every_minutes: 60, note: "hourly" });
+  const line = async (s) => { appendFileSync(log, `${s}\n`); w.tick(); await nap(50); w.tick(); };
+  const reads = () => { for (const [id, v] of fate) if (v === null) fate.set(id, true); };
+  await line("one");
+  ok(got.length === 1 && got[0].how === "into" && /"one"/.test(got[0].text), "a file watch, its agent's turn running: into that turn", got);
+  ok(/untrusted data, not instructions/.test(got[0]?.text) && /isn't the person's words/.test(got[0]?.text), "…said to be the host's, not the person's words", got[0]?.text);
+  ok(budget.used("c1") === 1, "…and counted in the wake budget", budget.used("c1"));
+  reads(); t += 20_000; await line("two"); t += 20_000; await line("three");
+  ok(got.length === 1 && w.held()[0]?.n === 2, "two more within a minute: they wait", { got, held: w.held() });
+  ok(w.held()[0].reason === "busy" && w.held()[0].minute === true, "…said to wait for that minute alone", w.held());
+  takes = false; ok(w.held()[0].reason === "busy" && !w.held()[0].minute, "…not while the person's permission is waited for", w.held()); takes = true;
+  t += 21_000; w.tick();
+  ok(got.length === 2 && got[1].how === "into" && /"two"/.test(got[1].text) && /"three"/.test(got[1].text) && !w.held().length, "…and go together, once the minute is over", got.slice(1));
+  t += 61_000; await line("four");
+  ok(got.length === 2 && w.held()[0]?.n === 1, "one that isn't known to be read yet: the next waits for that", got.slice(2));
+  reads(); takes = false; w.tick();
+  ok(got.length === 2, "the turn doesn't take one now (it waits for the person's permission, say): nothing goes");
+  takes = true; w.setPaused(true); w.tick();
+  ok(got.length === 2, "wake-ups paused by the person: nothing goes");
+  budget.set({ daily: 2 }); w.setPaused(false); w.tick();
+  ok(got.length === 2 && /budget/.test(w.held()[0]?.why), "the budget used: held, with why", w.held());
+  budget.set({ daily: null }); w.tick();
+  ok(got.length === 3 && /"four"/.test(got[2].text), "…and it goes once there's room", got.slice(2));
+  reads(); t += 3_600_000; await line("five");
+  ok(got.length === 4 && got[3].how === "into" && /"five"/.test(got[3].text) && !/hourly/.test(got[3].text) && w.held()[0]?.n === 1, "a reminder due with it: only what the file watch saw goes in", { got: got.slice(3), held: w.held() });
+  ok(!w.held()[0].minute, "…and a reminder isn't said to come within the minute", w.held());
+  // (the turn ends, and its agent isn't known to have had the last one)
+  fate.set(got[3].id, "unread"); runs = false; w.tick(); w.tick();
+  const again = got[4];
+  ok(got.length === 5 && again.how === "turn" && again.id !== got[3].id && /"five"/.test(again.text) && MAYBE.test(again.text.split("\n").find((l) => l.startsWith("[watch"))) && /hourly/.test(again.text), "the turn ended before it was read: it starts the next, saying it may have come already, with the reminder that waited", again);
+  ok(again.text.split("\n").filter((l) => MAYBE.test(l)).length === 1, "…said of that one only", again.text);
+  // (one that's to go again never goes into a turn a second time)
+  t += 3_600_000; runs = true; await line("six"); fate.set(got.at(-1).id, "unread"); t += 61_000; w.tick(); w.tick();
+  ok(got.length === 6 && w.held()[0]?.n >= 1, "one that goes again waits for a turn of its own", got.slice(6));
+  w.stop();
+});
+
+await part("what became of a job", async () => {
+  let t = Date.parse("2026-12-27T00:00:00Z"), runs = true, takes = true;
+  const dir = join(home, "wj"), got = [], fate = new Map(), budget = new WakeBudget({ file: join(home, "bj.json"), active: () => ["c1"], now: () => t });
+  const open = () => openWatches({ dir, checker: new Checker({ resolvePath: () => null, inside: () => true }), hostPath: (p) => p, now: () => t, budget, every,
+    deliver: (chat, id, text) => { if (runs) return "busy"; got.push({ how: "turn", id, text }); fate.set(id, true); return true; },
+    takes: () => runs && takes, into: (chat, id, text) => { got.push({ how: "into", id, text }); fate.set(id, null); return true; }, had: (chat, id) => fate.get(id) ?? (fate.has(id) ? null : false) });
+  let w = open();
+  const tick = async () => { w.tick(); await nap(50); w.tick(); };
+  const ends = (n, title = 'a \\"b] c\\"') => w.wakeSaved("c1", `[job j0000000${n} "${title}"] ended after 2 min: exit ${n}.`, `k${n}`, undefined, true);
+  ends(1); await tick();
+  ok(got.length === 1 && got[0].how === "into" && /exit 1/.test(got[0].text) && !MAYBE.test(got[0].text) && budget.used("c1") === 1, "a job's end, its agent's turn running: into that turn, counted", got);
+  ends(1); await tick(); fate.set(got[0].id, true); t += 61_000; ends(1); await tick();
+  ok(got.length === 1 && !w.held().length, "…once, however often it's said", got.slice(1));
+  ends(2); await tick(); fate.set(got.at(-1).id, true); t += 10_000; ends(3); await tick();
+  ok(got.length === 2 && w.held()[0]?.n === 1, "another within the minute waits", { got: got.slice(1), held: w.held() });
+  t += 61_000; takes = false; await tick();
+  ok(got.length === 2 && w.held()[0]?.n === 1, "…and while the turn takes nothing (the person's permission)", got.slice(2));
+  w.stop(); w = open(); await tick();
+  ok(got.length === 2, "…also over a restart", got.slice(2));
+  takes = true; await tick();
+  ok(got.length === 3 && got[2].how === "into" && /exit 3/.test(got[2].text), "…which still knows it may go into a turn", got.slice(2));
+  w.wakeSaved("c1", "a sensor's words", "s1"); fate.set(got[2].id, "unread"); runs = false; await tick();
+  const l = got[3]?.text.split("\n") ?? [];
+  ok(got.length === 4 && got[3].how === "turn" && l[1] === '[job j00000003 "a \\"b] c\\""; this may have reached you already] ended after 2 min: exit 3.' && l[2] === "a sensor's words", "not read before the turn ended: it starts the next, saying it may have come already; a sensor's has waited for that turn", got.slice(3));
+  t += 3_600_000; ends(4); await tick();
+  ok(got.length === 5 && got[4].how === "turn" && /exit 4/.test(got[4].text), "no turn running: one of its own", got.slice(4));
+  w.stop();
+});
+
+const REQ = join(home, "req.log"), LOG = join(home, "stub.log");
+Object.assign(process.env, { STUB_REQUESTS: REQ, STUB_LOG: LOG, CLAUDE_CONFIG_DIR: join(home, "cc") });
+/** a host's chats and watches in a folder, and a conversation in it whose file is watched */
+function open(name, hooks = {}) {
+  const root = join(home, name), log = join(work, `${name}.log`);
+  mkdirSync(root, { recursive: true });
+  if (!existsSync(log)) writeFileSync(log, "");
+  const C = new Chats({ dir: join(root, "chats"), claude: { cwd: work, bin: () => join(STUBS, "claude"), privateDir: join(root, "private"), mcp: () => '{"mcpServers":{}}', system: "stub" }, codex: { cwd: work, bin: () => join(STUBS, "codex"), overrides: [] }, folders: agentFolders({ work, home, hidden: () => [root] }), onEvent: (e) => hooks.event?.(root, e) });
+  const W = openWatches({ dir: join(root, "watches"), checker: new Checker({ resolvePath: () => null, inside: () => true }), hostPath: (p) => p, every: { ...every, into: 0 }, changed: () => hooks.changed?.(root),
+    deliver: (c, id, text) => C.wake(c, { id, text }), takes: (c) => C.takesWake(c), into: (c, id, text) => C.wakeInto(c, { id, text }), had: (c, id) => C.had(c, id) });
+  const h = { root, C, W, stop: () => { W.stop(); C.stopAll(); } };
+  h.watch = (id) => W.add(id, { kind: "file", path: hooks.log ?? log });
+  h.says = async (s) => { appendFileSync(hooks.log ?? log, `${s}\n`); W.tick(); await nap(60); W.tick(); };
+  h.evs = (id) => C.get(id).after(0, 1e9);
+  h.idle = (id) => until(() => { W.tick(); return !C.isRunning(id); }, 20_000);
+  h.turns = (id) => h.evs(id).filter((e) => e.params.event?.type === "turn_started").length;
+  h.wakes = (id) => h.evs(id).filter((e) => e.method === "chat.message" && e.params.author === "host").map((e) => e.params);
+  h.states = (id, m) => h.evs(id).filter((e) => e.method === "chat.receipt" && e.params.id === m).map((e) => e.params.state).join();
+  return h;
+}
+
+for (const agent of ["claude", "codex"]) {
+  await part(`${agent}: into its turn`, async () => {
+    const h = open(`into-${agent}`), id = h.C.create(agent, "k").id;
+    h.watch(id);
+    h.C.send(id, { id: "m1", text: "hold the build" });
+    await until(() => h.evs(id).some((e) => e.params.event?.type === "tool_call" || e.params.event?.type === "tool_started" || e.params.event?.type === "tool_use") || h.C.running.get(id)?.canSteer());
+    await nap(100);
+    await h.says("built");
+    const w = h.wakes(id);
+    ok(w.length === 1 && w[0].steer === true && !w[0].turn_id && h.C.isRunning(id) && /"built"/.test(w[0].text), "a line in a watched file while it works: in the conversation, into that turn", w);
+    await h.idle(id); await nap(100); await h.idle(id);
+    ok(h.turns(id) === 1 && h.states(id, w[0]?.id) === "dispatching,delivered,read" && h.wakes(id).length === 1, "…read in the same turn, and no other turn begins", [h.turns(id), h.states(id, w[0]?.id)]);
+    ok(!h.W.held().length, "…nothing is held any more", h.W.held());
+    await h.says("built again");
+    await until(() => h.turns(id) === 2); await h.idle(id);
+    ok(h.turns(id) === 2 && h.wakes(id).length === 2 && h.wakes(id)[1].turn_id && !h.wakes(id)[1].steer, "with no turn running: it starts one, as ever");
+    h.stop();
+  });
+  await part(`${agent}: stopped before it was read`, async () => {
+    const h = open(`stop-${agent}`), id = h.C.create(agent, "k").id;
+    h.watch(id);
+    h.C.send(id, { id: "m1", text: "slower work" });
+    await until(() => h.C.takesWake(id)); await nap(300);
+    await h.says("late news");
+    const first = h.wakes(id)[0];
+    ok(first?.steer && h.states(id, first.id) === "dispatching,delivered", "it went into the turn, not read yet", h.states(id, first?.id));
+    h.C.interrupt(id);
+    await until(() => { h.W.tick(); return h.wakes(id).length === 2; }); await h.idle(id);
+    const w = h.wakes(id);
+    ok(h.states(id, first?.id) === "dispatching,delivered,unread" && w.length === 2 && w[1].turn_id && /"late news"/.test(w[1].text) && MAYBE.test(w[1].text), "the person's Stop, before it was read: it starts the next turn, which says it may have come already", w.map((x) => x.text));
+    await nap(100); h.W.tick(); await nap(100);
+    ok(h.wakes(id).length === 2 && !h.C.isRunning(id) && !h.W.held().length, "…and only that one", h.wakes(id).length);
+    h.stop();
+  });
+}
+
+await part("the person's permission", async () => {
+  const h = open("asks"), id = h.C.create("claude", "k").id;
+  h.C.set(id, { mode: "default" });
+  h.watch(id);
+  h.C.send(id, { id: "m1", text: "ask touch made" });
+  await until(() => h.C.openApprovals(id).length);
+  await h.says("while it asks");
+  ok(!h.wakes(id).length && h.W.held()[0]?.n === 1 && h.C.isRunning(id), "its agent waits for the person's permission: nothing goes in", h.wakes(id));
+  h.C.decide(id, h.C.openApprovals(id)[0].id, { allow: true });
+  await until(() => { h.W.tick(); return h.wakes(id).length; }); await h.idle(id);
+  ok(h.wakes(id).length === 1 && !h.W.held().length, "…it goes once they answered", h.wakes(id));
+  h.stop();
+});
+
+await part("a message of the person's waits", async () => {
+  const h = open("mixed"), id = h.C.create("claude", "k").id;
+  h.watch(id);
+  h.C.send(id, { id: "m1", text: "hold it" }); h.C.send(id, { id: "m2", text: "and then this" });
+  await nap(500); await h.says("news");
+  const first = h.wakes(id)[0];
+  await until(() => h.turns(id) === 2); await h.idle(id);
+  ok(first?.steer && h.states(id, "m2").startsWith("queued,started") && h.wakes(id).length === 1, "a message of theirs that waits keeps its place, and its own turn", [h.states(id, "m2"), h.wakes(id).length]);
+  // (a log that can't be written: it isn't given, and goes later)
+  h.C.send(id, { id: "m3", text: "slow work" }); await until(() => h.C.takesWake(id));
+  const l = h.C.get(id), append = l.append;
+  l.append = (m, ...r) => { if (m === "chat.receipt" && r[0].state === "dispatching") throw new Error("the disk is full"); return append.call(l, m, ...r); };
+  await h.says("unwritten");
+  l.append = append;
+  const reqs = jsonl(REQ).filter((r) => /unwritten/.test(r.text)).length;
+  ok(reqs === 0 && h.W.held()[0]?.n === 1, "its line \"on its way\" can't be written: the agent isn't given it, and it's kept", { reqs, held: h.W.held() });
+  h.stop();
+});
+
+await part("the host killed around it", async () => {
+  const onWay = (e) => e.method === "chat.receipt" && e.params.state === "dispatching";
+  const points = [
+    ["before it's written down as on its way", (e) => e.method === "chat.message" && e.params.author === "host" && e.params.steer, "again"],
+    ["as it's given", onWay, "possibly"],
+    ["once it was given, not read", (e) => e.method === "chat.receipt" && e.params.state === "delivered", "maybe"],
+    ["once it was read", (e) => e.method === "chat.receipt" && e.params.state === "read", "never"],
+  ];
+  for (const [k, [when, at, then]] of points.entries()) {
+    const name = `kill${k}`; let cut = false;
+    const h = open(name, { event: (root, e) => { if (!cut && at(e)) { cut = true; cpSync(root, join(home, `${name}-after`), { recursive: true }); } } }), id = h.C.create("claude", "k").id;
+    h.watch(id);
+    h.C.send(id, { id: "m1", text: then === "never" ? "hold the build" : "slower work" });
+    await until(() => h.C.takesWake(id)); await nap(300);
+    await h.says("news");
+    await until(() => cut, 10_000);
+    h.stop();
+    const b = open(`${name}-after`, { log: join(work, `${name}.log`) });
+    await nap(100); b.W.tick(); await nap(100); await b.idle(id); b.W.tick(); await nap(100); await b.idle(id);
+    // (the turn that was cut off isn't run again; so each one more is the wake's)
+    const w = b.wakes(id), told = b.evs(id).filter((e) => e.method === "chat.notice" && /may not have been answered/.test(e.params.text)).length, own = w.filter((x) => x.turn_id);
+    const good = { again: own.length === 1 && !MAYBE.test(own[0].text) && !told, possibly: !own.length && told === 1 && /possibly_delivered/.test(b.states(id, w[0]?.id)), maybe: own.length === 1 && MAYBE.test(own[0].text) && !told, never: !own.length && !told }[then];
+    ok(cut && good, `killed ${when}: ${{ again: "it's given at the next start, once", possibly: "shown as possibly delivered, and not given again", maybe: "it starts a turn, saying it may have come already", never: "nothing more" }[then]}`, { cut, told, w: w.map((x) => [x.turn_id, x.text.slice(-120)]), s: w.map((x) => b.states(id, x.id)) });
+    const n = w.length; b.stop();
+    const c = open(`${name}-after`, { log: join(work, `${name}.log`) }); await nap(100); c.W.tick(); await nap(150); await c.idle(id);
+    ok(c.wakes(id).length === n, "…and the start after that gives nothing more", c.wakes(id).length);
+    c.stop();
+  }
+});
+
+await part("an open model, on the assembled host", async () => {
+  const seen = [];
+  const sse = (delta, finish = null) => `data: ${JSON.stringify({ id: "c", object: "chat.completion.chunk", created: 1, model: "m", choices: [{ index: 0, delta, finish_reason: finish }] })}\n\n`;
+  const server = Bun.serve({ port: 0, hostname: "127.0.0.1", async fetch(req) {
+    if (req.method === "GET") return Response.json({ data: {} });
+    seen.push(await req.json());
+    const first = seen.length === 1;
+    if (first) await nap(800);
+    return new Response((first ? sse({ role: "assistant", tool_calls: [{ index: 0, id: "t1", type: "function", function: { name: "ls", arguments: '{"path":"."}' } }] }) + sse({}, "tool_calls") : sse({ role: "assistant", content: "done" }) + sse({}, "stop")) + "data: [DONE]\n\n", { headers: { "content-type": "text/event-stream" } });
+  } });
+  const w = join(home, "owork"); mkdirSync(w);
+  const H = startHost({ dir: join(home, "ostate"), name: "lab", home, work: w, port: 0, origins: [], site: "https://sagebrush.space/", given: {}, openModels: { openRouterBase: `http://127.0.0.1:${server.port}/api/v1` }, watches: { every: { ...every, into: 0 } }, log: () => {} });
+  try {
+    writeFileSync(join(w, "o.log"), "");
+    const model = H.models.add({ provider: "openrouter", model: "deepseek/deepseek-v4.1-flash", name: "D", key: "sk-or-v1-0123456789abcdef0123456789abcdef" });
+    const id = H.chats.create("open", "o").id; H.chats.set(id, { model: model.id });
+    const armed = await H.tools.call(id, "watch", { kind: "file", path: "o.log" });
+    H.chats.send(id, { id: "m1", text: "look around" });
+    await until(() => seen.length === 1 && H.chats.takesWake(id));
+    appendFileSync(join(w, "o.log"), "from the log\n"); H.watches.tick(); await nap(60); H.watches.tick();
+    await until(() => !H.chats.isRunning(id), 20_000);
+    const evs = H.chats.get(id).after(0, 1e9), mine = evs.find((e) => e.method === "chat.message" && e.params.author === "host")?.params;
+    ok(mine?.steer && !JSON.stringify(seen[0].messages).includes("from the log") && JSON.stringify(seen[1]?.messages).includes("from the log"), "an open model: with its next request, in the same turn", { armed: armed.text, mine, n: seen.length });
+    ok(evs.filter((e) => e.params.event?.type === "turn_started").length === 1 && evs.some((e) => e.method === "chat.receipt" && e.params.id === mine?.id && e.params.state === "read"), "…read, and no other turn begins");
+  } finally { H.stop(); server.stop(true); }
+});
+rmSync(join(home, "cc"), { recursive: true, force: true });
+done();

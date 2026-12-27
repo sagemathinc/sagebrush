@@ -64,6 +64,8 @@ import { type Cloner, cloneHost, clonesWaiting, mountClones } from "./host-clone
 import { clearDialog } from "../chat-clear";
 import { openBeside } from "./open-beside";
 import { mountNames } from "./host-names";
+import { forgetReads } from "./host-reads";
+import { movePane, paneShut } from "./pane-shut";
 import { hostState, stateMark } from "./host-state";
 import { hostSearch, type HostToSearch } from "./host-search";
 import { hostPast } from "./host-past";
@@ -501,7 +503,7 @@ async function letGo(l: Live, ids: string[]) {
   for (const c of ids) l.doubted.delete(c);
   if (!sure.length) return;
   for (const c of sure) { dropDraft(c); forgetAnswers(c, true); cache.drop(l.record.id, c); }
-  unpin(...sure);
+  unpin(...sure); forgetReads(...sure); for (const id of sure) movePane(id);
   const lists = readJson<Record<string, ChatSummary[]>>(LISTS, {}), k = lists[l.record.id];
   if (Array.isArray(k)) { lists[l.record.id] = k.filter((c) => !sure.includes(c?.id)); writeJson(LISTS, lists); }
 }
@@ -702,7 +704,7 @@ function drawn(l: Live, id: string) {
   placed(l, t);
   const had = arts.get(id), turn = runningTurn(t);
   arts.set(id, new Set(t.artifacts.map(seenAs)));
-  if (had && turn && id === state.current && !fileMode) { const a = t.artifacts.findLast((x) => !had.has(seenAs(x)) && x.turn_id === turn.turn_id); if (a) setOpenArtifact(a.id); }
+  if (had && turn && id === state.current && !fileMode && !paneShut(id)) { const a = t.artifacts.findLast((x) => !had.has(seenAs(x)) && x.turn_id === turn.turn_id); if (a) setOpenArtifact(a.id); }
   keep(l, id);
   if (up && id === state.current) schedule();
 }
@@ -1060,6 +1062,7 @@ async function first(d: Draft, text: string) {
     putDraft(was, "", true);
     became.set(was, made.id);
     chatMade(was, made.id);
+    movePane(was, made.id);
     drafts.delete(was);
     // (called by the message meanwhile, till its host says)
     const name = (title: string) => { const c = summaryOf(made.id); if (c) c.title = title; };
@@ -1110,7 +1113,7 @@ function remote(id: string): RemoteChat | null {
       return l?.link.client && l.listed ? !!summaryOf(id)?.running : !!(l?.chats.thread(id) && runningTurn(l.chats.thread(id)!));
     },
     submit: (text, mode) => submit(id, text, mode),
-    interrupt() { const l = hostOf(id), turn = l?.chats.turnIn(id); if (l) void ensure(l).then(async (ok) => { const e = ok ? await l.chats.interrupt(id, turn) : null; if (e) toast(e, 4000); }); },
+    interrupt() { const l = hostOf(id), turn = l?.chats.turnIn(id); if (l) void ensure(l).then(async (ok) => { const e = ok ? await l.chats.interrupt(id, turn) : null; if (e) toast(e, 4000); else if (ok) for (const f of hooks.stopped) f(id); }); },
   };
 }
 
@@ -1639,7 +1642,7 @@ const hostAgents: import("./state").HostAgents = {
       try {
         const e = await l.chats.remove(id);
         if (e) { toast(e, 4000); if (was) renderAll(); return; } // (still there: its files opened again)
-        cache.drop(l.record.id, id); looked.delete(id); dropDraft(id); forgetAnswers(id, true); unpin(id);
+        cache.drop(l.record.id, id); looked.delete(id); dropDraft(id); forgetAnswers(id, true); unpin(id); forgetReads(id); movePane(id);
         if (state.current === id) goOn(id); else redraw();
         void coordinatorAfter(id, null).then((x) => { if (x.said) toast(x.said, 6000); });
       } finally { deleting.delete(id); }
@@ -1725,7 +1728,7 @@ export function newChatMenu(anchor: HTMLElement, here: () => void, project?: str
   const host = (l: Live) => {
     const b = item(`On ${l.record.name}`, "…", () => void create(l.record.id, project)), sub = b.lastElementChild!;
     b.classList.add("on-host");
-    sub.before(stateMark(l.link, (s) => { sub.textContent = s.dot === "off" ? "Write now, send once it's back" : "Keeps running when you close this page"; }));
+    sub.before(stateMark(l.link, (s) => { sub.textContent = s.dot === "off" ? "Write now, send once it's back" : "Runs without this page"; }));
   };
   const order = { on: 0, wait: 1, off: 2 }, hosts = (which = (_l: Live) => true) => { for (const l of [...live.values()].filter(which).sort((a, b) => order[hostState(a.link).dot] - order[hostState(b.link).dot] || a.record.name.localeCompare(b.record.name))) host(l); }, off = (l: Live) => hostState(l.link).dot === "off";
   hosts((l) => !off(l));

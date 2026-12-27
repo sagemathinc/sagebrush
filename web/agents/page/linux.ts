@@ -34,7 +34,8 @@ import { submit } from "./send";
 import { current, state } from "./session";
 import { addMarker } from "./sidebar";
 import { demoStill, editor, linuxClaude, linuxOf, linuxOpen, pageAgent, pendingFirst, setLinuxClaude, setPendingFirst, workspace } from "./state";
-import { chooseOpenModel, hasOpenModel, linuxCloudHere, openModelMemory, runCellsHere, searchHere, stopOpenModel } from "./open-models";
+import { contextNote } from "../om/context-note";
+import { chooseOpenModel, hasOpenModel, linuxCloudHere, openFiles, openModelMemory, runCellsHere, searchHere, stillOpen, stopOpenModel } from "./open-models";
 import { uiNext } from "./ui-flag";
 import { PI_MARK, PI_TITLE } from "../../workspace/agent-chat/pi-mark";
 import type { Thread } from "../../workspace/agent-chat/events";
@@ -114,7 +115,7 @@ export async function frameCall(c: FrameCall, signal: AbortSignal): Promise<Tool
     const t = JSON.stringify(r?.result ?? null);
     return text(t.length > RUN_OUT ? JSON.stringify({ cut: true, result: t.slice(0, RUN_OUT) }) : t);
   }
-  if (isGlobalTool(c.name)) return globalCall(c);
+  if (isGlobalTool(c.name)) return globalCall({ ...c, who: linuxOf(c.chat)?.short });
   if (c.name === SEARCH_TOOL.name) { const r = await searchHere(c.args.query, chatMemory(c.chat) && globalTools().length > 0); return text(r.text, r.isError); }
   if (c.name === FIND_MESSAGE.name) { const r = findMessage(state.threads.find((t) => t.id === c.chat), c.args); return text(r.text, r.isError); }
   if (!FILE_TOOLS.some((t) => t.name === c.name)) return text(`no tool ${c.name}`, true);
@@ -144,7 +145,7 @@ export async function offerLinuxClaude(): Promise<void> {
   const origin = linuxOrigin();
   if (!origin) return;
   try {
-    setLinuxClaude(linuxAgents({ origin, panel: ownTerminal, ...(uiNext() ? { icon: terminalIcon } : {}), grant: () => linuxGrant({ tools: globalTools(), instruction: globalInstruction() }), call: frameCall, cloud, pictures: picturesOf, more: globalContext, given: globalGiven, afresh: globalForget, say: (t) => toast(t, 8000), may: linuxOpen, begun: linuxBegun, off: linuxOff }));
+    setLinuxClaude(linuxAgents({ origin, panel: ownTerminal, ...(uiNext() ? { icon: terminalIcon } : {}), grant: () => linuxGrant({ tools: globalTools(), instruction: globalInstruction() }), call: frameCall, cloud, pictures: picturesOf, beside: (chat, opened = openFiles(chat)) => { const o = stillOpen(chat, opened); return o.length ? `\n\n${contextNote(o)}` : ""; }, more: globalContext, given: globalGiven, afresh: globalForget, say: (t) => toast(t, 8000), may: linuxOpen, begun: linuxBegun, off: linuxOff }));
     // (My files turned on, or off, while Linux runs: said to it, once each, also where it's offered again after a no)
     if (cloudWas === null) onMyFiles(() => { if (cloud.on() !== cloudWas) { cloudWas = !cloudWas; linuxClaude?.regrant(); } });
     cloudWas = cloud.on();

@@ -8,7 +8,7 @@
 //   SAGEBRUSH_AGENTS=1 bun web/build.ts && CHROME=google-chrome bun web/agents/test-agents-host-links.mjs
 import "../own-home.mjs";
 import { spawn } from "node:child_process";
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -35,11 +35,15 @@ const chrome = spawn(process.env.CHROME ?? "chromium", ["--headless", "--no-sand
 
 // (the host: its home a temp folder with a project in it, removed at the end unless KEEP=1; its own folder inside that
 //  home)
-const home = realpathSync(mkdtempSync(join(tmpdir(), "sb-agents-hostlhome-")));
-mkdirSync(join(home, ".bell", "in"), { recursive: true });
-mkdirSync(join(home, "proj"));
+const real = realpathSync(mkdtempSync(join(tmpdir(), "sb-agents-hostlhome-"))), home = real + "-link";
+// (a link, as a home folder on another disk often is)
+symlinkSync(real, home);
+mkdirSync(join(real, ".bell", "in"), { recursive: true });
+mkdirSync(join(real, "proj"));
 writeFileSync(join(home, ".bell", "codex-1"), "the bell rang\n");
 writeFileSync(join(home, "proj", "fit.py"), "a = 1\nb = 2\n");
+const LONG = Array.from({ length: 900 }, (_, i) => `line_${i + 1} = ${i + 1}  # "x"`).join("\n") + "\n";
+writeFileSync(join(home, "proj", "long.py"), LONG);
 writeFileSync(join(home, "proj", "a b.log"), "spaced out\n");
 writeFileSync(join(home, "proj", "old.txt"), "an old recent one\n");
 const STUBS = new URL("../../host/test/stubs/", import.meta.url).pathname;
@@ -93,11 +97,11 @@ try {
   const turn = (id, text, tools) => ({ kind: "turn", turn_id: id, state: "completed", outcome: "completed", parts: [{ kind: "message", id: `m${id}`, revision: 1, text, truncated: false }, ...Object.keys(tools).map((call) => ({ kind: "tool", call }))], tools, attention: {}, usage: null, error: "", notices: [], started: 1, ended: 2 });
   const woke = (path) => ({ kind: "user", id: `w${path.length}`, mode: "note", time: 3, marker: "woken", text: wokenBy(`[watch w0123abcd] 1 new line in ${JSON.stringify(path)}\n  (quoted, untrusted) "x"`) });
   const kept = { current: "c1", threads: [{ id: "c1", title: "Links", applied_seq: 4, artifacts: [{ id: `loc:${LOC}:~/proj/old.txt`, title: "old.txt", path: "~/proj/old.txt", location: LOC, body: "", turn_id: "", kind: "code", lang: "txt" }], entries: [
-    { kind: "user", id: "u1", text: `See lab-box:~/proj/fit.py:2 and lab-box:/etc/hosts and lab-box:~/.bell`, mode: "sent", time: 1 },
-    turn("T1", `I read \`lab-box:${home}/proj/fit.py\`.`, { c1: { call: "c1", tool: "file", name: "Read", summary: `lab-box:~/.bell/codex-1`, status: "ok", output: "x" } }),
+    { kind: "user", id: "u1", text: `See lab-box:~/proj/fit.py:2 and lab-box:~/proj/long.py:500 and browser:/mine.py:700-702 and lab-box:/etc/hosts and lab-box:~/.bell`, mode: "sent", time: 1 },
+    turn("T1", `I read \`lab-box:${home}/proj/fit.py\`, then \`lab-box:${real}/proj/a b.log\` and \`lab-box:~/proj/long.py:300-302\`.`, { c1: { call: "c1", tool: "file", name: "Read", summary: `lab-box:~/.bell/codex-1`, status: "ok", output: "x" } }),
     woke("lab-box:~/.bell/codex-1"), woke("lab-box:~/proj/a b.log"),
   ] }] };
-  await ev(`(localStorage.clear(), localStorage.setItem("sb-ui", "next"), localStorage.setItem("sb-hosts-preview", "1"), localStorage.setItem("sagebrush-agents-preview-v1", ${JSON.stringify(JSON.stringify(kept))}), localStorage.setItem("sb-files-recent-v1", ${JSON.stringify(JSON.stringify(["lab-box:/proj/old.txt", `lab-box:${home}/proj/fit.py`]))}), true)`);
+  await ev(`(localStorage.clear(), localStorage.setItem("sb-ui", "next"), localStorage.setItem("sb-hosts-preview", "1"), localStorage.setItem("sagebrush-agents-preview-v1", ${JSON.stringify(JSON.stringify(kept))}), localStorage.setItem("sb-files-recent-v1", ${JSON.stringify(JSON.stringify(["lab-box:/proj/old.txt", `lab-box:${home}/proj/fit.py`, "lab-box:~/proj/fit.py:9"]))}), true)`);
   exceptions = [];
   await send("Page.navigate", { url: "about:blank" });
   await go(`${origin}/agents/?speed=20&chat=c1#${H.transport.pairing().query}`);
@@ -107,7 +111,9 @@ try {
   // (its own new chat is shown once it's paired: back to the one with the links)
   await send("Page.navigate", { url: "about:blank" });
   await go(`${origin}/agents/?speed=20&chat=c1`);
-  await until(`!!${row("proj/")} && document.querySelectorAll("#log .sb-chip .chip-badge.live").length >= 7`, 20000);
+  await until(`!!${row("proj/")} && document.querySelectorAll("#log .sb-chip .chip-badge.live").length >= 10`, 20000);
+
+  await ev(`globalThis[Symbol.for("sagebrush.file-locations.v1")].registered.get("browser").create("/mine.py", new TextEncoder().encode(${JSON.stringify(LONG)})).then(() => true)`);
 
   const tabs = () => ev(`[...document.querySelectorAll("#artifacts [data-tab]")].map((t) => t.dataset.tab + (t.classList.contains("on") ? " on" : ""))`);
   const pane = `([...document.querySelectorAll("#artifacts .pane-host")].find((h) => !h.hidden)?.innerText ?? "")`;
@@ -136,7 +142,30 @@ try {
   await press(chip("#log .marker", "codex-1")); await until(on("/.bell/codex-1"), 5000).catch(notYet);
   await press(row("proj/")); await press(row("fit.py"));
   ok("HL-tree", await seen(on("/proj/fit.py")) && (await count("fit.py")) === 1, "and opened from the Files tree: that tab again", await tabs());
+  const copies = `[...document.querySelectorAll("#artifacts .pane-host")].find((h) => !h.hidden)?.querySelector(".place-copy")?.title`;
+  ok("HL-copy", await seen(`${copies} === "lab-box:~/proj/fit.py"`), "its Copy address has the file under the home folder", await ev(copies));
   ok("HL-one-address", (await seen(`[...new Set([...document.querySelectorAll("#log .sb-chip")].filter((c) => c.querySelector(".chip-name").textContent === "fit.py").map((c) => c.querySelector(".chip-dir").textContent))].join() === "~/proj" && ![...document.querySelectorAll("#log .sb-chip")].some((c) => c.dataset.addr.includes("sb-agents-host"))`)), "both chips say the same folder, and copy the same address", await ev(`[...document.querySelectorAll("#log .sb-chip")].map((c) => c.innerText)`));
+
+  // ---- the home folder is a link: a file by its real path
+  await press(chip("#log .turn .msg", "a b.log"));
+  ok("HL-real", await seen(on("/proj/a b.log")) && (await count("a b.log")) === 1, "a file by its real path, the home folder being a link: the same tab", [await tabs(), await ev(toasted)]);
+
+  // ---- at a line: code scrolls there and marks it; the editor selects it; one that's open already goes there too
+  const shownHost = `[...document.querySelectorAll("#artifacts .pane-host")].find((h) => !h.hidden)`;
+  // (the line numbers at the mark's top and bottom, by the marks' own place over the drawn text, and whether it's in view)
+  const mark = `(() => { const h = ${shownHost}, m = h?.querySelector(".place-lines"), pre = m?.parentElement; if (!m) return null; const lh = parseFloat(getComputedStyle(pre).lineHeight), pad = parseFloat(getComputedStyle(pre).paddingTop), a = m.getBoundingClientRect(), b = h.getBoundingClientRect(); return [Math.round((m.offsetTop - pad) / lh) + 1, Math.round(m.offsetHeight / lh), a.top > b.top && a.bottom < b.bottom].join(); })()`;
+  const goes = async (id, sel, want, msg) => { await press(sel); ok(id, await seen(`${mark} === ${JSON.stringify(want)}`), msg, [await ev(mark), await ev(toasted)]); await until(`!${shownHost}.querySelector(".place-lines")`, 6000).catch(notYet); };
+  await goes("HL-line", chip("#log .user", "long.py"), "500,1,true", "…:500: the file is opened at that line, marked for a moment");
+  await goes("HL-line-again", chip("#log .turn .msg", "long.py"), "300,3,true", "…and with it open, lines 300-302 of it: there");
+  await goes("HL-line-mine", chip("#log .user", "mine.py"), "700,3,true", "a file of this browser's too");
+  const noted = await ev(`JSON.parse(localStorage.getItem("sb-files-recent-v1")).slice(0, 2)`);
+  ok("HL-line-recent", noted.join() === "browser:/mine.py,lab-box:~/proj/long.py", "…and each is one recent file, by no line of it", noted);
+  await press(chip("#log .user", "long.py")); await until(on("/proj/long.py"), 5000);
+  await press(`[...${shownHost}.querySelectorAll(".mode-toggle:not(.place-copy):not(.place-reload)")].find((b) => !b.hidden && b.offsetParent !== null)`);
+  const field = `${shownHost}?.querySelector("textarea.lf-edit")`;
+  await until(`!!${field}`, 5000);
+  await press(chip("#log .turn .msg", "long.py"));
+  ok("HL-line-edit", await seen(`(() => { const t = ${field}, lh = parseFloat(getComputedStyle(t).lineHeight), y = 299 * lh - t.scrollTop; return /^line_300 = [^]*line_302 = 302  # "x"$/.test(t.value.slice(t.selectionStart, t.selectionEnd)) && y > 0 && y < t.clientHeight; })()`), "in the editor: the lines selected, in view", await ev(`(() => { const t = ${field}; return [t?.selectionStart, t?.selectionEnd, t?.scrollTop, t?.clientHeight]; })()`));
 
   // ---- what isn't a file Files shows
   const before = (await tabs()).length;
@@ -157,7 +186,7 @@ try {
   const offered = `[...document.querySelectorAll(".at-menu button.at-file")].map((b) => b.dataset.addr).filter((a) => a.startsWith("lab-box:"))`;
   ok("HL-at", await seen(`${offered}.includes("lab-box:~/proj/fit.py") && ${offered}.includes("lab-box:~/proj/old.txt") && ${offered}.every((a) => a.startsWith("lab-box:~/"))`) , "@ offers a host's files as host:~/…", await ev(offered));
   const recent = await ev(`JSON.parse(localStorage.getItem("sb-files-recent-v1"))`), hosts = recent.filter((t) => t.startsWith("lab-box:"));
-  ok("HL-recent", hosts.every((t) => t.startsWith("lab-box:~/")) && new Set(hosts).size === hosts.length && hosts.includes("lab-box:~/proj/old.txt") && hosts.includes("lab-box:~/proj/fit.py"), "the recent files: each once, those kept in the old form too", recent);
+  ok("HL-recent", hosts.every((t) => t.startsWith("lab-box:~/")) && new Set(hosts).size === hosts.length && !recent.some((t) => /:[\d-]+$/.test(t)) && hosts.includes("lab-box:~/proj/old.txt") && hosts.includes("lab-box:~/proj/fit.py"), "the recent files: each once, by no line of theirs, those kept in the old form too", recent);
   await send("Input.insertText", { text: "fit" });
   await until(`${offered}[0] === "lab-box:~/proj/fit.py"`, 5000).catch(notYet);
   for (const type of ["keyDown", "keyUp"]) await send("Input.dispatchKeyEvent", { type, key: "Enter", code: "Enter", windowsVirtualKeyCode: 13 });
@@ -180,6 +209,6 @@ try {
   server?.kill("SIGKILL");
   await sleep(200);
   rmSync(profile, { recursive: true, force: true });
-  if (process.env.KEEP !== "1") rmSync(home, { recursive: true, force: true });
+  if (process.env.KEEP !== "1") { rmSync(home, { force: true }); rmSync(real, { recursive: true, force: true }); }
 }
 process.exit(code);

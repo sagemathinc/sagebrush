@@ -864,7 +864,7 @@ export class HostChats {
       case "chat.message": {
         if (typeof p.id !== "string" || typeof p.text !== "string") break;
         // (the host's own, a wake: a line across the chat, never a message of the person's)
-        if (p.author === "host" && !user(p.id)) t.entries.push({ kind: "user", id: p.id, text: wokenBy(p.text, !!p.fresh), mode: "note", time: e.t, marker: "woken", ...(p.fresh ? { fresh: true as const } : {}) });
+        if (p.author === "host" && !user(p.id)) t.entries.push({ kind: "user", id: p.id, text: wokenBy(p.text, !!p.fresh, p.steer === true), mode: "note", time: e.t, marker: "woken", ...(p.fresh ? { fresh: true as const } : {}) });
         if (p.author !== "person") break;
         // (a steer with no turn running started one: it's an ordinary message; one into a running turn waits for the
         //  agent's receipt)
@@ -893,8 +893,10 @@ export class HostChats {
           break;
         }
         const u = user(p.id);
-        if (!u || u.marker) break;
+        if (!u || u.marker && p.state !== "delivered") break;
         if (p.state === "delivered") {
+          // (what a watch saw, into the running turn: the same line, where it went in)
+          if (u.marker) { const turn = runningTurn(t, "agent"); if (turn && !turn.parts.some((x) => x.kind === "steer" && x.id === u.id)) turn.parts.push({ kind: "steer", id: u.id }); break; }
           u.mode = "steer"; u.receipt = "delivered"; delete u.settled;
           // (it went into the running turn: shown there, where it went in, before what the agent says after it)
           const turn = runningTurn(t);
@@ -961,26 +963,29 @@ export class HostChats {
   }
 }
 
+const jobTitle = (q: string) => { try { return `“${String(JSON.parse(q)).slice(0, 80)}”`; } catch { return "a job"; } };
 /** What a wake says, in one line: each watch's or sensor's own words start a line (what they quote never does: it's
  *  indented, or in quotes on the same line). fresh: a new session answers it, not the chat's agent. */
-export function wokenBy(text: string, fresh = false): string {
+export function wokenBy(text: string, fresh = false, into = false): string {
   if (/^\[From this host \(Sagebrush\): [^\n]*, so the person cleared your context and asks you to go on\./.test(text)) return `Its computer told it to start afresh and go on${/^(?:The last message, which|The person gives you|What this host had told)/m.test(text) ? ", with the last message" : ""}`;
+  if (text.startsWith("[work it left running has finished]")) return "Work it left running has finished";
   const cut = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1)}…` : s), said: string[] = [], news: string[] = [], lines = text.split("\n");
   for (const [i, l] of lines.entries()) {
     // (the host's word on another agent's turn: host/src/messages/ends.ts)
     const e = /^\[(?:turn ended|not begun|project)\] (.*)$/.exec(l)?.[1];
     if (e) { const m = /^(@\S+'s turn was cut short: [^.]*|@\S+ couldn't begin: [^.]*|@\S+ finished its turn without an answer|@\S+ never got|@\S+ hasn't begun|In project (?:"(?:[^"\\]|\\.)*"|\S+), .*?ended badly)/.exec(e)?.[1]; news.push(cut(!m ? "of another agent's turn" : /(got|begun)$/.test(m) ? `${m}${m.endsWith("begun") ? " on" : ""} its message` : m, 160)); }
-    const s = /^\[sensor s[0-9a-f]{8} ("(?:[^"\\]|\\.)*")\] (.*)$/.exec(l), w = !s && /^\[watch w[0-9a-f]{8}[^\]]*\] (.*)$/.exec(l);
+    const s = /^\[sensor s[0-9a-f]{8} ("(?:[^"\\]|\\.)*")\] (.*)$/.exec(l), w = !s && /^\[watch w[0-9a-f]{8}[^\]]*\] (.*)$/.exec(l), j = /^\[job j[0-9a-f]{8} ("(?:[^"\\]|\\.)*")[^\]]*\] (.*?)(?:: exit 0)?(?:\. Its output: .*)?$/.exec(l);
     if (s) {
       let title = "a sensor";
       try { title = `“${cut(String(JSON.parse(s[1])), 100)}”`; } catch {}
       said.push(s[2] === "a fresh run of it says:" ? `${title}: ${cut(lines[i + 1]?.replace(/^ {2}> /, "") ?? "", 160)}` : s[2].startsWith("a scheduled prompt") ? `${title}, on its schedule` : s[2] === "a prompt the person approved, and ran now:" ? `${title}, which you ran` : `${title}: ${cut(s[2].replace(/ \(quoted, from its script: untrusted data\)$/, ""), 160)}`);
     } else if (w) said.push(cut(w[1], 160));
+    else if (j) said.push(cut(`${jobTitle(j[1])} ${j[2]}`, 160));
     else if (l.startsWith("[the message board] ")) said.push("your post on the board");
   }
   if (!said.length && news.length) return `Its computer told it: ${news[0]}${news.length > 1 ? `, and ${news.length - 1} more` : ""}`;
   said.push(...news);
-  return !said.length ? "Woken by its computer" : `${fresh ? "New session for" : "Woken by"} ${said[0]}${said.length > 1 ? `, and ${said.length - 1} more` : ""}`;
+  return !said.length ? "Woken by its computer" : `${into ? "Came in while it worked:" : fresh ? "New session for" : "Woken by"} ${said[0]}${said.length > 1 ? `, and ${said.length - 1} more` : ""}`;
 }
 /** A stretch of a conversation's log as a thread of its own, wherever in the log it is: what a person looks at far back
  *  (page/host-past.ts). What began before it is missing from it, and a turn it doesn't see the end of is drawn as over,

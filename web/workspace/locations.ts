@@ -72,10 +72,11 @@ export interface FileLocation {
    *  address (it's still drawn in Files). */
   readonly place?: { name: string; dir?: string };
   /** Its top is its place's home folder (a machine's): "/x" here is the address "place:~/x". That folder's own path there,
-   *  as the place last said it, or null while it hasn't. A location without it: its paths are the place's own. */
-  home?(): string | null;
-  /** …asked for where it isn't known yet; null: the place, and its saved copy, can't say now. Never throws. */
-  homeSoon?(): Promise<string | null>;
+   *  as the place last said it, then, where that is or goes through a link, its real one; none while it hasn't. A location
+   *  without it: its paths are the place's own. */
+  homes?(): readonly string[];
+  /** …asked for where it isn't known yet; none: the place, and its saved copy, can't say now. Never throws. */
+  homesSoon?(): Promise<readonly string[]>;
   writable(): boolean;
   status(): LocationStatus;
   /** The person asks for something of it (a file pressed, Reload): connected now if it isn't, also where the page no

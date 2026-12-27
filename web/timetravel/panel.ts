@@ -3,6 +3,7 @@
 import { authorOf, versionLine } from "../workspace/author";
 import { reviewLineDiff } from "../workspace/review/line-diff";
 import { everywhere, isAt, sliderAt, type Everywhere } from "./everywhere";
+import { keptWhere } from "../workspace/tt-on";
 import { boardText } from "./board-form";
 import type { TextLog } from "./log";
 import type { By, TextHistoryOptions } from "./text-history";
@@ -75,7 +76,7 @@ export function panel(log: TextLog, o: TextHistoryOptions, at: { key: string; wh
     sec = el("section", "tt-panel"); sec.hidden = true; sec.setAttribute("aria-label", "TimeTravel");
     const head = el("div", "tt-bar");
     head.append(el("b", "", "TimeTravel"), prev, slider, next, info, views, revert, clear, close);
-    const note = el("p", "tt-note", `The ${o.board ? "whiteboard" : "text"} as it was, version by version. Reverting adds a new version, so it can be undone here too. `);
+    const note = el("p", "tt-note", `The ${o.board ? "whiteboard" : "text"} as it was, version by version${keptWhere()}. Reverting adds a new version, so it can be undone here too. `);
     if (o.board) { views.hidden = true; body.classList.add("tt-board"); }
     note.append(saved); sec.append(head, note, body);
     o.place(sec);

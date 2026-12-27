@@ -4,6 +4,7 @@
 import type { Artifact, Thread, Turn, UserEntry } from "../../workspace/agent-chat/events";
 import type { HostRecord } from "../../workspace/hostlink/hosts";
 import type { SessionHost } from "../../workspace/agent-chat/session";
+import type { Wait } from "../activity/data";
 import type { Host } from "./pane";
 
 /** An item of a chat's ⋯ menu in the chat list, before Delete: shown where `shows` says (always without it). `host`: one
@@ -53,8 +54,14 @@ export const hooks = {
   /** Buttons of a computer's own page (host-agents.ts panel), each given the computer's id once it's pressed. `waits`: how
    *  many things there wait for the person, said on the button and beside the computer's name in the chat list. */
   hostPanel: [] as HostButton[],
+  /** After the person's Stop reached a chat's computer, with the chat's id. */
+  stopped: [] as ((chat: string) => void)[],
   /** Whenever the chat list may have changed (renderSidebar), before it's drawn. */
   sideRender: [] as (() => void)[],
+  /** What's to be said of a host's chat's wake-ups that haven't reached its agent (page/activity.ts); null: nothing. */
+  wakesWait: (() => null) as (chat: string) => Wait | null,
+  /** After what can start agents by itself, or what waits of it, changed. */
+  activity: [] as (() => void)[],
   /** "What it may use": its lines after the places, in this order ("Memory and board", say). */
   mayUse: [] as MayUseRow[],
   /** The ids of this browser's chats (page.ts). */

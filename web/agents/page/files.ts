@@ -7,6 +7,7 @@ import { langOf } from "../../code/langs";
 import { modeKey, modeOf, rememberMode, type DocMode } from "../../doc-mode";
 import type { Artifact, Thread } from "../../workspace/agent-chat/events";
 import { guardGestures, type Guard } from "../notebook-artifact";
+import { lineView } from "./to-line";
 import { toast, toastKept } from "./dom";
 import { md, typeset } from "./render";
 import { picturesOf } from "./pictures";
@@ -46,6 +47,7 @@ import { headOf, placesIn, tailOf } from "../../workspace/text-place";
 import { uiNext } from "./ui-flag";
 import { deletedFiles, earlierVersions, myFiles, myFilesKeys, myFilesView, onMyFiles } from "./my-files";
 import { versionsAlong, versionsMoved } from "./versions";
+import { everywhereOn } from "../../workspace/tt-on";
 import { sizeWords } from "../../workspace/size-words";
 import { texOpeningOver } from "./place-board";
 
@@ -203,12 +205,20 @@ export function mountFile(a: Artifact, box: HTMLElement, saved: HTMLElement): Fi
     return inflight;
   };
   // (its versions, TimeTravel's: what is typed, and each change that comes from elsewhere)
-  const tt = uiNext() && saved.parentElement ? fileHistory(saved.parentElement, box, historySource({ id: "browser", kind: "browser" }, path, () => fid), {
-    name: path.split("/").pop()!, text: () => (rev < 0 ? null : latest()), may: () => open && !stopped && guard === "open" && rev >= 0,
-    revert: (t) => { text = t; draw?.(t); changed(t); tt?.flush(); },
-    ...(a.kind === "markdown" ? { looks: (e: HTMLElement, t: string) => { e.className = "doc board-text"; e.innerHTML = md(t); typeset(e); } } : {}),
-    source: (e, t) => (t.length <= FILE_COLOR_MAX ? drawTokens(e, tokensOf(t, langOf(path) ?? blockLang(t, /\.([^./]+)$/.exec(path)?.[1] ?? ""))) : (e.textContent = t)),
-  }) : null;
+  let tt: ReturnType<typeof fileHistory> | null = null;
+  // Keep the identity fixed even while a last write to the previous history is still queued.
+  const startHistory = (id: string | undefined) => {
+    void tt?.close();
+    if (!uiNext() || !saved.parentElement) return;
+    tt = fileHistory(saved.parentElement, box, historySource({ id: "browser", kind: "browser" }, path, () => id), {
+      name: path.split("/").pop()!, text: () => (rev < 0 ? null : latest()), may: () => id === fid && open && !stopped && guard === "open" && rev >= 0,
+      revert: (t) => { text = t; draw?.(t); changed(t); tt?.flush(); },
+      ...(a.kind === "markdown" ? { looks: (e: HTMLElement, t: string) => { e.className = "doc board-text"; e.innerHTML = md(t); typeset(e); } } : {}),
+      source: (e, t) => (t.length <= FILE_COLOR_MAX ? drawTokens(e, tokensOf(t, langOf(path) ?? blockLang(t, /\.([^./]+)$/.exec(path)?.[1] ?? ""))) : (e.textContent = t)),
+    });
+    tt.opened(latest());
+    tt.more.hidden = false;
+  };
   const changed = (value: string) => {
     if (!alive) return;
     text = value;
@@ -259,12 +269,15 @@ export function mountFile(a: Artifact, box: HTMLElement, saved: HTMLElement): Fi
         const t = textOf(r.content);
         if (t === null) return;
         rev = r.rev;
+        const previous = fid;
         fid = r.entry.kind === "file" ? r.entry.fid : undefined;
-        if (t === savedText) continue;
-        text = savedText = t;
-        draw(t);
-        drew();
-        tt?.came(t);
+        if (t !== savedText) {
+          text = savedText = t;
+          draw(t);
+          drew();
+          if (previous === fid) tt?.came(t);
+        }
+        if (previous !== fid) startHistory(fid);
       } while (again);
     })().catch(() => {}).finally(() => { looking = null; });
   };
@@ -368,7 +381,8 @@ export function mountFile(a: Artifact, box: HTMLElement, saved: HTMLElement): Fi
         const resized = new ResizeObserver(fit);
         resized.observe(ta);
         // (let go with the editor, when the pane lets this file go)
-        destroyEditor = () => resized.disconnect();
+        const lines = lineView("browser", path, () => (mode === "edit" ? ta : view));
+        destroyEditor = () => { resized.disconnect(); lines.off(); };
         const show = () => {
           // (its label says what it does: no aria-pressed beside it, which would say the opposite)
           toggle.textContent = mode === "edit" ? "View" : "✎ Edit";
@@ -404,9 +418,10 @@ export function mountFile(a: Artifact, box: HTMLElement, saved: HTMLElement): Fi
           paint(hl, t + "\n"); fit();
         };
         show();
+        lines.drawn();
       }
       drew();
-      if (tt) { tt.opened(latest()); tt.more.hidden = false; }
+      startHistory(fid);
     },
     () => {
       if (!alive) return;
@@ -753,7 +768,7 @@ export function mountFilesTree(container: HTMLElement, how: TreeOpen) {
       setHeadKey("");
       renderArtifacts();
     },
-    histories: versionsAlong,
+    ...(everywhereOn() ? { histories: versionsAlong } : {}),
     // (dragged, also onto an agent in the chat list; the menu's way to the same: page/drop-file.ts)
     ...(hooks.fileDrag ? { carries: hooks.fileDrag.carry, dragSays: hooks.fileDrag.says, beside: hooks.fileDrag.choose } : {}),
     toast: (t, o) => treeToast(t, o),

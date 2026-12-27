@@ -20,6 +20,8 @@ Whatever is gone, or on a computer that's off, still shows its lines and says so
 **Where it's kept.** With your notes: signed records, in this browser and on your computers (`host/src/global/records.ts`), carried between them end to end encrypted. Sagebrush's servers have no copy. Signed out, it's hidden as notes are.
 - A new kind, `mark`: one per thing, its id a hash of the address, so two browsers that bookmark one thing make one. Removing is a version of it, without the lines.
 - **History isn't a record per visit**: records never change and a copy holds 50,000. Each browser keeps one record a week, `seen`, of what was opened there, written anew at most every 10 minutes (a second one once it nears a record's 48 KB, about 300 lines). The page merges them. A year is some 50 to 150 records for a browser. The times are that browser's own clock's, for showing only.
+- **Cleared or removed is gone**, on every device, as soon as it hears of it. A device that is off or offline then loses what it opened till it hears of it, too: no clock is asked which came first.
+- A cell in a notebook that keeps no ids is found by its first words and the place it had. A bookmark whose address another file got keeps its words, and says that the file isn't there.
 - Only the last version of a `mark` or `seen` stays, in the page and in hosts, so the words of one taken off go too. `seen` older than a year goes.
 - A host from before this refuses the new kinds. It must be updated to carry them.
 

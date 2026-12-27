@@ -90,10 +90,10 @@ try {
     const no = async (t) => { try { return `opened ${(await resolveSoon(t, all)).path}`; } catch (e) { return e; } };
     const r0 = resolve("test-host:~/.bell/codex-1:10", all);
     ok(r0.path === "/.bell/codex-1" && r0.shown === "test-host:~/.bell/codex-1:10" && dec((await F.read(r0.path)).bytes) === "ring\n", "host:~/…: the file at that path of its home folder, its lines kept, a hidden folder's too, and before the host has said where its home is", r0.path);
-    ok(F.home() === home, "where its home folder is, once a file of it was read", F.home());
+    ok(F.homes()[0] === home, "where its home folder is, once a file of it was read", F.homes());
     const G = hostLocation(conn, { id: "fresh-home2", label: "test host", place: "test-host" });
     let early = null; try { resolve(`test-host:${home}/notes.md`, [G]); } catch (e) { early = e; }
-    ok(early instanceof HomeUnknown && nameable(`test-host:${home}/notes.md`, [G]) && G.home() === null, "host:/abs before that: not known yet, and never read as a path of the home folder", early?.message);
+    ok(early instanceof HomeUnknown && nameable(`test-host:${home}/notes.md`, [G]) && !G.homes().length, "host:/abs before that: not known yet, and never read as a path of the home folder", early?.message);
     const r1 = await resolveSoon(`test-host:${home}/notes.md:3-4`, [G]);
     ok(r1.path === "/notes.md" && r1.shown === "test-host:~/notes.md:3-4" && dec((await G.read(r1.path)).bytes) === "# notes\n", "…the host is asked: the same file, by the same address as ~/…", r1);
     ok((await resolveSoon(`test-host:${home}`, all)).path === "/" && resolve("test-host:~", all).path === "/", "the home folder itself, either way: the top");
@@ -106,7 +106,12 @@ try {
     ok(got.every((x) => !x.isError && /ring/.test(x.text)) && got[0].text === got[1].text, "the browser's models read it by either address", got.map((x) => x.text));
     const ls = await T.call("ls", { path: "test-host:~/.bell" }), top = await T.call("volumes", {}), etc = await T.call("read", { path: "test-host:/etc/hosts" });
     ok(!ls.isError && /in\/\n/.test(ls.text) && /test-host:~ /.test(top.text) && etc.isError && /outside the home folder/.test(etc.text), "…list its folders, are told of it as host:~, and why one outside isn't read", [ls.text, top.text, etc.text]);
-    F.close(); G.close();
+    // (a home folder that is a link: the file by its path through the link, and by the real one, is one)
+    const way = join(root, "way"), linked = { ...conn, call: async (m, p, ms) => (m === "fs.home" ? { result: { home: way, real: home } } : conn.call(m, p, ms)) };
+    symlinkSync(home, way);
+    const W = hostLocation(linked, { id: "linked", label: "test host", place: "test-host" }), both = await Promise.all([way, home].map((h) => resolveSoon(`test-host:${h}/proj/a.txt`, [W])));
+    ok(both.every((r) => r.path === "/proj/a.txt" && r.shown === "test-host:~/proj/a.txt") && dec((await W.read("/proj/a.txt")).bytes) === "one\n" && (await resolveSoon(`test-host:${home}`, [W])).path === "/", "a home folder that is a link: its files by either path, the link's or the real one, are the same", both.map((r) => r.path));
+    F.close(); G.close(); W.close();
   }
 
   // ---- listing: the home folder at the top

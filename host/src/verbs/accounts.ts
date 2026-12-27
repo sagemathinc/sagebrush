@@ -1,11 +1,13 @@
 // The verbs of the host's Claude Code and Codex sign-ins (agents/accounts.ts), for the person's clients; a peer host
 // can't call them, and no agent has a tool for them.
 //   accounts.list {}                  -> {agents: [{agent, name, installed, managed, accounts: [{id, key, signedIn, unknown?, who?, removable, inUse}]}]}
+//                                       (usage {five?, week?: {used 0..1, resets}, limited?, at?}, times in ms: how much of it is used, as last
+//                                       reported (pool.ts usedOf); {}: nothing yet. An older host has no such field, an older page passes it by)
 //                                       (unknown: the program couldn't say whether it's signed in; never told as signed out)
 //   host.facts {}                     -> {agents: [as accounts.list, each and each sign-in with asking?, unknown?], devices, left: [as device.list], ends: true}
 //                                       all a host's own window shows, at once: the sign-ins as last heard (asking: not
 //                                       yet), asked again behind the answer. accounts.list waits for the programs
-//   accounts.who {identity}           -> {who?} (a past turn, even after sign-out)
+//   accounts.who {identity}           -> {who?} (a past turn, even after sign-out, till that sign-in is removed)
 //   accounts.add {agent, name?}       -> {id}               (not signed in yet: that's done in a terminal on the host)
 //   accounts.signout {agent, id, key} -> {signedOut: true}
 //   accounts.remove {agent, id, key}  -> {removed: true, folderLeft?: true}    (signed out, and its folder deleted; folderLeft: it

@@ -4,6 +4,7 @@
 // editors keep of a text file, a notebook and a board in their own history databases. A row for each way a version could be
 // lost, or shown where it shouldn't be.
 //   CHROME=chromium node web/cloud/sync/test-timetravel-drive.mjs
+import "../../workspace/tt-on-suites.mjs";
 import { checks, rig } from "./my-files-rig.mjs";
 import { crash, offline } from "../../workspace/cloud-devices.mjs";
 
@@ -213,7 +214,7 @@ try {
   ok(same(l, [["texts/long.md"], false, true]), "no place to spare in the index: a version waits, and goes along with the next file", l);
   await a.ev(`(m.DRIVE.room = 50, true)`);
   l = await a.ev(`mf.client.head(mf.view.vid).then((h) => [h.generation, h.index.length])`);
-  ok(l[0] > 40 && l[1] < 25, "after many pushes the drive has few index files", l);
+  ok(l[0] > 25 && l[1] < 20, "after many pushes the drive has few index files", l);
 
   // ---- this browser's storage wiped
   await a.ev(`edit("/texts/wiped.md", "before the wipe")`); await a.ev(`sent()`);

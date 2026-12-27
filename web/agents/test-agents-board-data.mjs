@@ -30,14 +30,14 @@ const boards = openBoards({ hosts: () => hosts, link: (r) => (r.id === "a" ? a :
 boards.sync();
 ok(boards.get("a").on === false && !boards.get("a").loaded && a.said.length === 0, "a computer that isn't connected: nothing is asked");
 a.on(); await sleep(20);
-ok(boards.get("a").has && boards.get("a").threads.has("t1") && a.said.length === 3, "connected: its board is read", a.said);
+ok(boards.get("a").has && boards.get("a").threads.has("t1") && a.said.slice().sort().join() === "board.list,board.list,board.mine,board.proposals", "connected: its board is read, the threads that are done too", a.said);
 
 a.said.length = 0; a.threads = [head("t1", { waiting: true }), head("t2")];
 a.tell("t2"); a.tell("t1"); a.tell("t2"); await sleep(20);
 ok(a.said.filter((m) => m === "board.thread").length === 2 && !a.said.includes("board.list") && boards.get("a").threads.has("t2"), "threads changed: each is asked for once, never the whole list", a.said);
 ok(boards.need() === 1, "a question that waits counts");
 a.said.length = 0; for (let i = 0; i < 9; i++) a.tell(`t${i}`); await sleep(20);
-ok(a.said.join() === "board.list,board.mine,board.proposals", "many at once: the board is read again instead", a.said);
+ok(a.said.slice().sort().join() === "board.list,board.list,board.mine,board.proposals", "many at once: the board is read again instead", a.said);
 a.threads = [head("t1", { waiting: true, state: "done" })]; a.tell("t1"); a.tell("t2"); await sleep(20);
 ok(boards.get("a").threads.size === 0 && boards.need() === 0, "done: out of the list, and nothing waits", [...boards.get("a").threads.keys()]);
 ok(needs({ threads: new Map([["t", head("t", { waiting: true, state: "done" })]]), proposals: [], mine: [] }).size === 0 && [...needs({ threads: new Map(), proposals: [{ thread: head("t"), post: {} }, { thread: head("t"), post: {} }], mine: [{ thread: "u", doubt: true }, { thread: "v" }] })].map(([k, v]) => k + JSON.stringify(v)).join() === 't{"rules":2},u{"doubt":true}', "what needs the person: a rule, one in doubt; not a question whose thread is done");

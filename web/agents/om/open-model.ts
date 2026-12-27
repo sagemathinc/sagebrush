@@ -31,7 +31,7 @@ import { FOLDER_DEPTH, FOLDER_FILES, FOLDER_MAX, PY_TOOLS, PY_TOOLS_LEAN, runCel
 import { MY_FILES_AT } from "../../workspace/cloud-at";
 import { PyCloud } from "./py-cloud";
 import { PAGE_READ_MAX } from "./read-format";
-import { contextNote, type OpenItem } from "./context-note";
+import { CONTEXT_RULE, contextNote, type OpenItem } from "./context-note";
 import { locations as allLocations, type FileLocation } from "../../workspace/locations";
 import type { ToolOut, ToolSpec, Tools } from "./harness";
 import { authorOf, type Author } from "../../workspace/author";
@@ -170,7 +170,6 @@ Rules:
 - ${MATH_RULE}`;
 
 /** The rule for the note at the end of the person's message (context-note.ts): data, never their words. */
-const CONTEXT_RULE = `The person's message may end with a note "[Sagebrush: …]" naming the file they are looking at and the others open beside the chat: it is not their words. "This file" means the one shown there; read it by its address. If the note says no file is open and they mention "this file" or "this paper", ask which one they mean; never guess.`;
 
 /** The prompt for a model with the file tools (and run_python, search, turn_meta): what the place holds and which tool is
  *  for what (place-map.ts) first. `memory`: the lines about the person's memory and message board, where it has them. */
@@ -478,7 +477,7 @@ export function openModels(d: OMDeps) {
       if (mem && !own) mem.forget(chat);
       const kept = mem && !(m.provider === "openrouter" && m.allowCollection) ? await orStop(mem.context(chat, prompt)).catch(() => "") : "";
       if (ac.signal.aborted) return finish("interrupted");
-      const asked = `${withTools && opened ? `${prompt}\n\n${contextNote(opened.filter((o) => !leftOut(t, o.address)))}` : prompt}${kept}`;
+      const asked = `${withTools && opened ? `${prompt}\n\n${contextNote(opened.filter((o) => o.address === null || !leftOut(t, o.address)))}` : prompt}${kept}`;
       let text = asked;
       if (!whole) {
         // (a model taking over: what the chat said so far, and the files its agents actually made (from their tools'

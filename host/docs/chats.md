@@ -38,7 +38,9 @@ conversations open as usual.
   when it wasn't an interrupt (`stopped`, `restart`, `storage`, `not_started`, `withdrawn`, `said_again`: the same words were
   sent again after an install failed; `late`: it waited for a sign-in and was sent over a day ago). A dropped message never ran. Then,
   of a steer, `read`, once its agent is known to have it; and of an answer (or a message that carried a dismissal's
-  note) whose turn a restart ended before its agent had it, `unread`: its question is open again.
+  note) whose turn a restart ended before its agent had it, `unread`: its question is open again. What a watch saw
+  that went into a running turn (`author` `host`, `steer`) has the same receipts; `unread` when that turn ended without
+  its agent known to have it: it's given again, in a turn of its own (sensors.md).
 - `chat.stop`: the person pressed Stop, for the turn `turn_id` of `agent`; before what follows from it, and also when that
   turn had ended by itself just before.
 - `turn.event`: a turn's event, as the drivers emit it, with its `turn_id` and the `agent` that ran it (`claude` or
@@ -189,9 +191,11 @@ address of a message there still opens.
 own sentence. `twice`: the provider's filter stopped its last two turns, so the person is asked to look. `stuck`: it was
 refused at once both times (or couldn't even be compacted), so something earlier in its context sets the filter off and
 every message will be refused; what would wake the agent waits. The host never retries such a turn, changes its words or
-gives it to another provider. `chat.afresh` is the person's way out: `turn` is the refused one they saw; the context is
-cleared as `chat.clear` does, and the agent is told by the host its name, its projects and to go on from its notes; with
-`again: true` also, quoted, what was refused last. What the person or other agents wrote and still waits there isn't
+gives it to another provider. `chat.afresh` is the person's way out, after a turn the filter stopped (once is enough) or
+one that says `full`: the chat is too long for its model, and couldn't be made shorter. `turn` is the one they saw; the
+context is cleared as `chat.clear` does, so the agent's next session has its instructions and standing notes as a first one
+has, and the agent is told by the host why, its name, its projects and to go on from its notes; with `again: true` also,
+quoted, what that turn had. What the person or other agents wrote and still waits there isn't
 dropped: it runs after that.
 
 `claudeModels` is the Claude models the host offers, for a client's model menu: `[{id, label, line}]` in menu order,

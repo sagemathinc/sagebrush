@@ -3,6 +3,7 @@
 // and what its Changes show (panel.ts's line diff's input).
 //   bun web/timetravel/test-text-log.mjs
 import { createImmerDbCodec, PatchHistory } from "../notebook/patch-history.js";
+import { textHistory } from "./text-history.ts";
 import { TextLog } from "./log.ts";
 import { needed, once, signOf } from "./once.ts";
 import { fileHistoryKey, ownHistory } from "./own-files.ts";
@@ -22,6 +23,39 @@ const shelf = () => {
 const open = (s) => new TextLog({ PatchHistory, createImmerDbCodec }, s.tab()).init();
 const texts = (l) => l.versions().map((v) => l.textAt(v.time));
 const AGENT = { kind: "agent", actor: "agent:claude", label: "Claude Code", place: "this browser", person: null };
+// A lazy bundle whose writer is supplied by the test. Each history can fail its first few loads.
+const writerModule = "data:text/javascript;base64," + btoa('export function keep(key, o) { if (o.failures > 0) { o.failures--; throw "offline (expected)"; } return o; }');
+{
+  const events = [];
+  const h = textHistory({ module: writerModule, failures: 2, key: () => "retry", text: () => "ab",
+    came: (text, base) => events.push([base, text].join("-")), show: () => events.push("shown"), close() {} });
+  h.opened("ab"); h.came("a12b"); h.came("ab");
+  await h.show(true); await h.close();
+  ok("TL-retry", events.join() === "ab-a12b,a12b-ab,shown", "a retry keeps the initial text and edits in order before showing history", events);
+}
+{
+  const old = globalThis.window;
+  globalThis.window = globalThis;
+  try {
+    for (const failures of [0, 1]) {
+      const events = [];
+      const h = textHistory({ module: writerModule, failures, key: () => "first", typed: (text, base) => events.push(base, text), close: () => events.push("closed") });
+      h.opened("original"); h.typed("last"); await h.close();
+      ok(failures ? "TL-close-retry" : "TL-close-first", events.join() === "original,last,closed", failures ? "close retries a failed load even when there is no next edit" : "closing flushes the first edit and releases its history before returning", events);
+    }
+  } finally { if (old === undefined) delete globalThis.window; else globalThis.window = old; }
+}
+{
+  // (a rename waits for the file's closing history, even as its bundle is being fetched)
+  const events = [];
+  let moves = Promise.resolve();
+  const h = textHistory({ module: writerModule, key: () => "old", ready: () => moves, came: () => events.push("written"), close: () => events.push("closed") });
+  h.opened("base"); h.came("change");
+  await Promise.resolve();
+  moves = h.close().then(() => events.push("moved"));
+  await Promise.race([moves, Bun.sleep(1000)]);
+  ok("TL-moving", events.join() === "written,closed,moved", "the history closes before its own rename, even on first load", events);
+}
 
 {
   const s = shelf(), l = await open(s);
@@ -57,13 +91,15 @@ const AGENT = { kind: "agent", actor: "agent:claude", label: "Claude Code", plac
     { id: 1, t: 10, author: undefined, text: "mine" }, { id: 2, t: 20, author: AGENT, step: "before", text: "mine 2" }, { id: 3, t: 20, author: AGENT, step: "after", text: "its\r\nown" },
     { id: 4, t: 30, author: { ...AGENT, label: "x\u202e" }, step: "after", text: "forged" },
   ];
-  const ws = { pathOfFile: async (f) => (f === "f1" ? { ok: true, path: "/a.md" } : { ok: false, why: "none" }), history: async () => kept, versionById: async (_p, id) => enc.encode(kept.find((v) => v.id === id).text) };
+  const ws = { pathOfFile: async (f) => (f === "f1" ? { ok: true, path: "/a.md" } : { ok: false, why: "none" }), history: async () => kept.map((v) => ({ ...v, fid: "f1" })), versionById: async (_p, id) => enc.encode(kept.find((v) => v.id === id).text) };
   const h = ownHistory(() => ws, () => "f1");
   ok("TO-key", h.key() === fileHistoryKey("f1") && !/:s\d+$/.test(fileHistoryKey("s12")) && ownHistory(() => ws, () => undefined).key() === null, "kept by the file, not its name", h.key());
   const e = await h.earlier(0), late = await h.earlier(20);
   ok("TO-earlier", e.length === 2 && e[0].by.step === "before" && e[1].by.at === 20 && late.length === 0, "what agents here wrote before, with their names and when; nothing else, nor what is known already", e);
   ok("TO-who", (await h.who("its\nown"))?.author?.label === "Claude Code" && (await h.who("something else")) === null, "a change is an agent's only if it's the text that agent wrote");
   ok("TO-gone", (await ownHistory(() => ws, () => "f2").who("its\nown")) === null && (await ownHistory(() => null, () => "f1").earlier(0)).length === 0, "a file that's gone, or no files open: nobody's");
+  const replaced = ownHistory(() => ({ ...ws, history: async () => kept.map((v) => ({ ...v, fid: "other" })) }), () => "f1");
+  ok("TO-replaced", !(await replaced.earlier(0)).length && !(await replaced.who("its\nown")), "a replacement between path lookup and history lookup contributes no versions or author");
 }
 {
   // ("A one" = the browser A made "one"; "~B one": it came into B's; the same letters: the same document)

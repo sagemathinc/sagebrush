@@ -61,6 +61,8 @@ check(u.className === "user other", "a kept message with a hostile mode: class o
     const delivered = { kind: "user", id: "s", mode: "steer", text: "go", receipt: "delivered", context: "[<updates>]" };
     const inline = turnNode({ ...t, entries: [delivered] }, { ...turn, parts: [{ kind: "steer", id: "s" }] }, hooks).innerHTML;
     check(inline.includes("inline-steer") && inline.includes("<pre>[&lt;updates&gt;]</pre>"), "delivered steer keeps its disclosure inside the turn", inline);
+    const woke = turnNode({ ...t, entries: [{ kind: "user", id: "h", mode: "note", marker: "woken", text: "Came in: <b>x</b>" }] }, { ...turn, parts: [{ kind: "steer", id: "h" }] }, hooks).innerHTML;
+    check(/<div class="marker" role="separator"[^>]*><span>Came in: &lt;b&gt;x&lt;\/b&gt;<\/span><\/div>/.test(woke) && !woke.includes("inline-steer"), "what a watch saw, in the turn: a line there, not a message of the person's", woke);
     const busy = userNode({ kind: "user", id: "r", mode: "steer", text: "go", receipt: "rejected", receipt_reason: "busy", context: "[updates]" }, hooks.md).innerHTML;
     check(busy.includes("Task updates weren’t sent to the agent") && !busy.includes("also told") && busy.includes("<pre>[updates]</pre>"), "busy steer disclosure says the updates were not sent", busy);
     check(/<details class="told" data-k="told:c"><summary>Sagebrush also told the agent: task updates \(from the task agents' work\)<\/summary><pre>\[Sagebrush: &lt;b&gt;task&lt;\/b&gt; merged\]<\/pre><\/details>/.test(html) && !/<details[^>]* open/.test(html), "a message with a preface: shown folded under it, as text (its markup escaped)", html);

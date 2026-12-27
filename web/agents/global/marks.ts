@@ -1,9 +1,10 @@
 // The person's bookmarks in this page's copy (host/src/global/records.ts, kind mark; design/bookmarks.md): one record for
 // one thing, its id from the thing's address, so that two browsers that bookmark the same thing make one bookmark. Only
 // what a browser of the person's signed counts.
-import { scrubCredentials } from "../../../host/src/secrets";
+import { hasCredential, scrubCredentials } from "../../../host/src/secrets";
 import { cutLine } from "../../../host/src/memory/read";
 import { type Mark, marksIn, type Thing } from "../../../host/src/global/marks";
+import { addressOk, TO_MAX } from "../../../host/src/global/records";
 import { hashOf, type Copy } from "./copy";
 
 export type { Mark, Thing };
@@ -16,6 +17,10 @@ export function firstLines(s: string, max = 600): string {
   return l.length <= max ? l : `${l.slice(0, max - 1).replace(/[\ud800-\udbff]$/, "").trimEnd()}…`;
 }
 const line = (s: string | undefined, max: number) => (s === undefined ? undefined : cutLine(scrubCredentials(s.slice(0, max * 12)), max) || undefined);
+/** Why a thing with this address can't be kept, or null. */
+export const whyNotKept = (to: string): string | null => (to.length > TO_MAX ? "its address is too long" : !addressOk(to) ? "its name has a character in it that can't be shown" : hasCredential(to) ? "its address has what looks like a key in it" : null);
+/** Where a bookmark goes whose address another file has now: what was kept of it stays, and it opens nothing. */
+export const OLD = /^old:[0-9a-f]{8} /;
 /** What is kept of one. */
 export const shown = (t: Thing): Thing => ({ ...t, title: line(t.title, 200), where: line(t.where, 300), who: line(t.who, 80), lines: t.lines === undefined ? undefined : firstLines(t.lines) || undefined });
 
@@ -35,15 +40,21 @@ export function openMarks(copy: Copy, now: () => number = Date.now) {
     all: (): Mark[] => [...each().values()],
     has: (to: string): boolean => each().has(to),
     /** Set; one there is already stays as it is. `at`: when it was set first, for one put back. */
-    set: (t: Thing & { at?: number }): Promise<Done> => copy.turn(async () => (each().has(t.to) ? { id: idOf(t.to) } : make(t.to, { ...shown(t), at: t.at ?? now() }))),
+    set: (t: Thing & { at?: number }): Promise<Done> => copy.turn(async () => { const why = whyNotKept(t.to); return each().has(t.to) ? { id: idOf(t.to) } : why ? { why } : make(t.to, { ...shown(t), at: t.at ?? now() }); }),
     /** Taken off: what was shown of it goes with it. */
     remove: (to: string): Promise<Done> => copy.turn(async () => { const m = each().get(to); return m ? make(to, { kind: m.kind, to, gone: true }) : { id: idOf(to) }; }),
-    /** The thing is at another address now: its bookmark is, as it was set. */
+    /** The thing is at another address now: its bookmark is, as it was set. One that is there already is of what was there
+     *  before: it keeps its words, beside it. All of it is written, or nothing. */
     move: (from: string, t: Mark): Promise<Done> => copy.turn(async () => {
-      const m = each().get(from);
-      if (!m) return { id: idOf(t.to) };
-      const r = each().has(t.to) ? { id: idOf(t.to) } : await make(t.to, { ...shown(t), at: m.at });
-      return "why" in r ? r : make(from, { kind: m.kind, to: from, gone: true });
+      const m = each().get(from), was = each().get(t.to), put = (to: string, data: object) => ({ kind: "mark" as const, of: idOf(to), data, by: "person" as const });
+      if (!m || from === t.to) return { id: idOf(t.to) };
+      const why = whyNotKept(t.to), old = was && `old:${hashOf(JSON.stringify(was)).slice(0, 8)} ${t.to}`;
+      if (why) return { why };
+      try {
+        const r = await copy.makeAll([...(was && old && !whyNotKept(old) ? [put(old, { ...was, to: old })] : []), put(t.to, { ...shown(t), at: m.at }), put(from, { kind: m.kind, to: from, gone: true })], true);
+        const no = r.find((x): x is { why: string } => "why" in x);
+        return no ?? { id: idOf(t.to) };
+      } catch (e) { return { why: String((e as Error)?.message ?? e) }; } finally { l = null; }
     }),
   };
 }

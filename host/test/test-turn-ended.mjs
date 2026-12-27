@@ -178,6 +178,7 @@ await part("a chat whose provider refuses everything", async () => {
   ok(H.chats.isStuck(x) && l.length === 1 && /It was refused before too: something earlier in its chat sets off/.test(l[0]) && STUCK.test(await tool(H, boss, "list_agents")), "refused at once, and before too: whatever it's asked is; its sender and list_agents say so", l);
   H.watches.wakeSaved(x, "[watch w00000000, fired] a build failed", "k1"); await sleep(1500); H.watches.wakeSaved(x, "[watch w00000000, fired] a build failed too", "k2"); await sleep(700);
   ok(!woke(x) && held(x) === 1 && ends(H, x).length === 4, "what wakes it waits, tried against nothing, and that's said once", [woke(x), held(x)]);
+  ok(H.watches.held().find((h) => h.conversation === x)?.reason === "refused", "…and the list of what waits says why", H.watches.held());
   ok(/^Not cleared: you aren't the coordinator/.test(await tool(H, boss, "clear_agent", { to: "coder", text: "go on" })) && H.chats.isStuck(x), "an agent that coordinates no project of its can't clear it");
   await H.chats.clear(x); await until(() => woke(x), 5000);
   ok(!H.chats.isStuck(x) && woke(x) === 1, "the person clears its context: what waited comes");

@@ -24,7 +24,7 @@ export function openProjectPage(id: string) {
   const rows = new Map<string, { el: HTMLElement; now: HTMLElement; line: HTMLElement; wake: HTMLElement; name: HTMLElement; as: HTMLElement; at: HTMLElement; said: string; called: string }>();
   /** One agent's line: its chat's name, what others call it, its computer, and how it is. A press shows its chat. */
   function row(a: Agent, lead?: string) {
-    const off = a.host.state !== "on", info = activity(a, off);
+    const off = a.host.state !== "on", info = activity(a, off, a.chat);
     let r = rows.get(a.chat);
     if (!r) {
       const name = el("span", { className: "pp-name" }), as = el("span", { className: "pp-as" }), at = el("span", { className: "pp-at" }), now = el("span", { className: "pp-now" });
@@ -54,6 +54,7 @@ export function openProjectPage(id: string) {
     const dot = !off && (a.waiting || a.running || stopped) ? el("span", { className: a.waiting ? "pp-ask" : a.running ? "dot" : "pp-stop" }) : null;
     r.now.replaceChildren(" ", ...(dot ? [dot] : []), info.status);
     put(r.line, info.line && " " + info.line);
+    r.line.classList.toggle("holds", info.holds);
     put(r.wake, info.wake && " " + info.wake);
   }
   function its(): Agent[] {
@@ -82,10 +83,16 @@ export function openProjectPage(id: string) {
   const together = el("dd"), key = el("dd", { textContent: id });
   together.style.minHeight = "2lh";
   /** Which of the computers that have its agents work together, as they say (asked while Details is open). */
-  let asked = 0;
-  async function drawTogether() {
-    const mine = ++asked, hosts = [...new Map(agentsIn(id).map((a) => [a.host.id, a.host])).values()];
+  let asked = 0, computers = "";
+  async function drawTogether(l: Agent[]) {
+    const hosts = [...new Map(l.filter((a) => a.host.id).map((a) => [a.host.id, a.host])).values()];
+    // A turn can redraw the window many times without changing its computers.
+    const sig = JSON.stringify(hosts);
+    if (sig === computers) return;
+    computers = sig;
+    const mine = ++asked;
     if (hosts.length < 2) { together.textContent = hosts.length ? `Its agents are all on ${hosts[0].name}.` : "It has no agents on a computer."; return; }
+    together.textContent = "Checking…";
     const says = await Promise.all(hosts.map(async (h) => [h, await worksWith(h.id)] as const));
     if (mine !== asked) return;
     const known = says.filter(([, s]) => s), apart = known.flatMap(([h, s]) => hosts.filter((x) => x.id > h.id && !s!.has(x.id)).map((x) => `${h.name} and ${x.name} don't work together now, so their agents can't write to each other.`)), quiet = says.filter(([, s]) => !s).map(([h]) => h.name);
@@ -96,7 +103,7 @@ export function openProjectPage(id: string) {
     el("dt", { textContent: "Messages" }), el("dd", { textContent: "An agent that gets one acts on it with what it may do on its own computer. An open model gets them, but can't write any." }),
     el("dt", { textContent: "Chats in this browser" }), el("dd", { textContent: "are only listed here: they get no messages, and none of the project's notes." }),
     el("dt", { textContent: "Computers" }), together, el("dt", { textContent: "Project id" }), key));
-  details.addEventListener("toggle", () => { if (details.open) void drawTogether(); });
+  details.addEventListener("toggle", () => { if (details.open) void drawTogether(its()); else computers = ""; });
   const x = Object.assign(button("✕", () => d.close(), "hp-x"), { title: "Close" });
   x.setAttribute("aria-label", "Close");
   d.prepend(el("div", { className: "hp-head" }, head, x));
@@ -122,13 +129,14 @@ export function openProjectPage(id: string) {
     const c = coordinatorOf(id), lead = c?.here && c.chat;
     for (const a of l) row(a, lead);
     drawLead(l);
+    if (details.open) void drawTogether(l);
     none.hidden = l.length > 0;
     const near = l.filter((a) => a.host.state === "on"), on = near.filter((a) => a.running).length, cut = near.filter((a) => a.stopped && !a.running && !a.waiting).length, t = l.length ? `${l.length}${on ? ` · ${on} working now` : ""}${cut ? ` · ${cut} stopped` : ""}` : "";
     if (count.textContent !== t) count.textContent = t;
   }
-  hooks.sideRender.push(draw);
+  hooks.sideRender.push(draw); hooks.activity.push(draw);
   const clock = setInterval(draw, 30_000);
-  d.addEventListener("close", () => { clearInterval(clock); const i = hooks.sideRender.indexOf(draw); if (i >= 0) hooks.sideRender.splice(i, 1); });
+  d.addEventListener("close", () => { clearInterval(clock); for (const l of [hooks.sideRender, hooks.activity]) { const i = l.indexOf(draw); if (i >= 0) l.splice(i, 1); } });
   draw();
   d.showModal();
 }

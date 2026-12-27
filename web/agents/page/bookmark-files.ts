@@ -2,14 +2,17 @@
 // the pane that shows one, what is kept of it (its name, its first lines, where it is), whether it's still there, and
 // opening it. It's kept by its address (web/workspace/address.ts: `lite:~/notes.md`), so one bookmark is of one file
 // whichever chat it was opened beside; a file renamed or moved in Sagebrush takes its bookmark along.
-//   - A cell's is `cell:<its id>` and the notebook's address: it's found by its id, wherever it is in the notebook by then.
+//   - A cell's is `cell:<its id>` and the notebook's address: it's found by its id, wherever it is in the notebook by then. In
+//     a notebook that keeps no ids (before nbformat 4.5) each opening makes new ones: then by its first words, and the
+//     nearest to where it was of those that have the same.
+//   - One whose address another file has now is `old:…` and that address: its words are kept, and it opens nothing.
 //   - This browser's own files are another's `browser:/…` too: unless they are the person's My files, the same in all of
 //     their browsers, the address has which browser it is before it.
 import type { Artifact } from "../../workspace/agent-chat/events";
 import { addressOf, BROWSER_PLACE, resolve, tryParse } from "../../workspace/address";
 import { locations, type FileLocation } from "../../workspace/locations";
 import type { Mark, Now } from "../bookmarks/view";
-import type { Thing } from "../global/marks";
+import { firstLines, OLD, type Thing } from "../global/marks";
 import { openAddress } from "./addresses";
 import { markButton, marksChanged } from "./bookmark-button";
 import { globalNow } from "./global";
@@ -33,7 +36,7 @@ function kept(text: string): string | null {
 }
 /** The address here of one that's kept, a cell's notebook's; null: another browser's own file. */
 function here(of: string): string | null {
-  const to = CELL.exec(of)?.[2] ?? of, m = OWN.exec(to);
+  const now = of.replace(OLD, ""), to = CELL.exec(now)?.[2] ?? now, m = OWN.exec(to);
   return !m ? to : m[1] === globalNow()?.copy.me ? m[2] : null;
 }
 const locOf = (place: string | undefined) => locations().find((l) => l.id === (place ?? "browser"));
@@ -93,15 +96,34 @@ function picOf(cell: Cell): string | undefined {
   }
 }
 let soon = 0;
+type CellEl = HTMLElement & { cell?: Cell };
+/** Which of a notebook's cells a bookmark is of: the one with its id, else by its words and place. */
+function cellOf(m: Pick<Mark, "to" | "lines" | "nth">, cells: Cell[]): Cell | undefined {
+  const id = CELL.exec(m.to)?.[1], its = cells.find((c) => c.id === id);
+  if (its || !m.lines) return its;
+  const near = (is: (words: string) => boolean) => cells.map((c, i) => ({ c, i })).filter(({ c }) => is(firstLines(c.ta.value))).sort((a, b) => Math.abs(a.i - (m.nth ?? 0)) - Math.abs(b.i - (m.nth ?? 0)))[0]?.c;
+  // (changed since: by its first line, if that says enough)
+  const first = m.lines.split("\n")[0];
+  return near((w) => w === m.lines) ?? (first.length >= 8 ? near((w) => w.split("\n")[0] === first) : undefined);
+}
+const cellsOf = (cell: Cell): Cell[] => [...(cell.el.parentElement?.querySelectorAll<CellEl>(".cell") ?? [])].flatMap((e) => e.cell ?? []);
 /** The icon in a cell's toolbar. */
 export function cellMark(cell: Cell): HTMLButtonElement | null {
   if (!uiNext()) return null;
-  const to = () => { const f = notebookOf(cell), at = f && fileTo(f.place, f.path); return at ? `cell:${cell.id} ${at}` : null; };
+  /** its address: the one it's bookmarked under, if it is */
+  const to = () => {
+    const f = notebookOf(cell), at = f && fileTo(f.place, f.path);
+    if (!at) return null;
+    const own = `cell:${cell.id} ${at}`, p = globalNow()?.marks, l = !p || p.has(own) ? [] : p.all().filter((m) => m.kind === "cell" && CELL.exec(m.to)?.[2] === at && m.lines);
+    if (!l.length) return own;
+    const all = cellsOf(cell);
+    return l.find((m) => cellOf(m, all) === cell)?.to ?? own;
+  };
   const b = markButton({
     key: to,
     thing() {
       const f = notebookOf(cell), t = f && fileThing(f.place, f.path), at = to();
-      return t && at ? { ...t, kind: "cell", to: at, lines: cell.ta.value, pic: picOf(cell) } : null;
+      return t && at ? { ...t, kind: "cell", to: at, lines: cell.ta.value, nth: Math.max(0, cellsOf(cell).indexOf(cell)), pic: picOf(cell) } : null;
     },
   }, "mark-cell");
   // (made before the notebook is in the page: which file it's of is known then)
@@ -109,14 +131,14 @@ export function cellMark(cell: Cell): HTMLButtonElement | null {
   return b;
 }
 /** The cell shown, once its notebook is, and marked for a moment. */
-async function toCell(id: string) {
-  const cells = () => [...(shownHost()?.el.querySelectorAll<HTMLElement & { cell?: Cell }>(".cell") ?? [])];
+async function toCell(m: Mark) {
+  const cells = () => [...(shownHost()?.el.querySelectorAll<CellEl>(".cell") ?? [])];
   let done = false;
   const stop = () => { done = true; }, TYPES = ["pointerdown", "wheel", "keydown"];
   for (const t of TYPES) addEventListener(t, stop, { capture: true, passive: true, once: true });
   let marked: HTMLElement | null = null, since = 0, none = 0;
   for (const t0 = Date.now(); !done && Date.now() - t0 < 20_000 && !(since && Date.now() - since > 2200); await new Promise((r) => setTimeout(r, 60))) {
-    const l = cells(), at = l.find((e) => e.cell?.id === id);
+    const l = cells(), its = cellOf(m, l.flatMap((e) => e.cell ?? [])), at = its && l.find((e) => e.cell === its);
     if (at) {
       since ||= Date.now(); none = 0;
       // (kept in view for a moment: the notebook goes back to where it was last left, and what's above it is still drawn)
@@ -125,7 +147,7 @@ async function toCell(id: string) {
       if (at !== marked) { marked?.classList.remove("msg-here"); (marked = at).classList.add("msg-here"); at.focus({ preventScroll: true }); }
       continue;
     }
-    // (all its cells are drawn at once: none with that id a while after is none; nor one that goes as the notebook, shown
+    // (all its cells are drawn at once: none that fits a while after is none; nor one that goes as the notebook, shown
     //  as it was last seen here, is read again)
     if (l.length > 1 || l[0]?.cell?.ta.value) none ||= Date.now();
     if (none && Date.now() - none > (since ? 600 : 2000)) { toast("That cell isn't in the notebook any more.", 5000); break; }
@@ -141,7 +163,7 @@ let missing = new Set<string>();
 export async function lookFor(ms: Mark[]): Promise<boolean> {
   const by = new Map<FileLocation, { to: string; path: string }[]>(), next = new Set<string>();
   for (const m of ms) {
-    const a = isFile(m) ? tryParse(here(m.to) ?? "") : null;
+    const a = isFile(m) && !OLD.test(m.to) ? tryParse(here(m.to) ?? "") : null;
     try { const r = a && resolve(a); if (r && r.loc.status() === "online") by.set(r.loc, [...(by.get(r.loc) ?? []), { to: m.to, path: r.path }]); } catch {}
   }
   await Promise.all([...by].map(async ([loc, xs]) => {
@@ -156,6 +178,7 @@ export async function lookFor(ms: Mark[]): Promise<boolean> {
   return news;
 }
 export function fileNow(m: Mark): Now {
+  if (OLD.test(m.to)) return { gone: "it isn't there any more", why: "That file isn't there any more: another file has its name now. What it said when you bookmarked it stays here until you remove the bookmark." };
   const at = here(m.to), words = "What it said when you bookmarked it stays here until you remove the bookmark.";
   if (at === null) return globalNow() ? { gone: "in another browser", why: "That file is in the browser it was made in, and isn't here." } : {};
   const a = tryParse(at);
@@ -166,8 +189,8 @@ export function fileNow(m: Mark): Now {
   return r.loc.status() === "online" ? {} : { off: `${r.loc.label} is ${r.loc.status() === "locked" ? "locked" : "off"}` };
 }
 export function openFile(m: Mark) {
-  const at = here(m.to), cell = CELL.exec(m.to)?.[1];
-  if (at !== null) void openAddress(at).then(() => { if (cell) void toCell(cell); });
+  const at = here(m.to);
+  if (at !== null) void openAddress(at).then(() => { if (CELL.test(m.to)) void toCell(m); });
 }
 
 if (typeof window !== "undefined" && uiNext()) {
@@ -175,7 +198,7 @@ if (typeof window !== "undefined" && uiNext()) {
   hooks.fileMoved.push((from, to) => {
     const p = globalNow();
     for (const m of p?.marks.all() ?? []) {
-      const at = isFile(m) ? tryParse(here(m.to) ?? "") : null;
+      const at = isFile(m) && !OLD.test(m.to) ? tryParse(here(m.to) ?? "") : null;
       let r: ReturnType<typeof resolve> | null = null;
       try { r = at && resolve(at); } catch {}
       if (!r || r.loc.id !== from.place || !(r.path === from.path || r.path.startsWith(from.path + "/"))) continue;

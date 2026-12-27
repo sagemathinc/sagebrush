@@ -77,7 +77,7 @@ const chat = "aaaaaaaaaaaaaaaa", G = new Set(["global", "host"]);
   const w = (await row("board.post", { title: "Freeze", text: "Merge nothing today", scope: "global" })).result, pid = w.post.id;
   ok(w.post.holds && w.thread.scope === "global" && P.copy.of(w.thread.id)[0].person && (await row("board.post", { title: "Freeze", text: "Merge nothing today" })).result.post.id === pid, "the person posts: signed, an instruction; sent twice, it's there once", w);
   const m2 = P.tools.forMessage("chat-9", "x");
-  ok(/From the person, on the message board[^]*Merge nothing today/.test(m2), "it goes to a chat's agent whole", m2);
+  ok(/From the person, on the message board[^]*follow each as if they had sent it here\. What asks for nothing \(a thanks, a remark\) needs nothing, not even a reply\.[^]*Merge nothing today/.test(m2), "it goes to a chat's agent whole, to be followed where it asks for something", m2);
   P.tools.started("chat-9", true);
   ok(!P.tools.forMessage("chat-9", "x").includes("Merge nothing"), "…once");
   const Q = await browser({ db: P.db, key: P.key });
