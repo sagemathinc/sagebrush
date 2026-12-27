@@ -73,8 +73,8 @@ const wakes = (h: Host, chat: string) => { const a = hostAgents?.agentIn(chat)?.
 const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 const set = (b: HTMLElement, title: string) => { if (b.title !== title) { b.title = title; b.setAttribute("aria-label", title); } };
 function draw() {
-  const hosts = activity.all(), wait = activity.waiting(), now = running().length + things.running() + hosts.reduce((n, h) => n + h.jobs.length, 0), cut = stopped().length, live = hosts.reduce((n, h) => n + h.items.filter((i) => !ended(i) && !i.state.startsWith("waiting") && !asleep(h, i)).length, 0);
-  side.hidden = !hosts.length && !now && !cut && !things.any();
+  const hosts = activity.all(), wait = activity.waiting(), now = running().length + things.running() + hosts.reduce((n, h) => n + h.jobs.length, 0), halted = stopped(), cut = halted.filter((s) => !s.then).length, live = hosts.reduce((n, h) => n + h.items.filter((i) => !ended(i) && !i.state.startsWith("waiting") && !asleep(h, i)).length, 0);
+  side.hidden = !hosts.length && !now && !halted.length && !things.any();
   side.classList.toggle("on", now > 0);
   const badge = $(".bcount", side);
   badge.hidden = !wait;
