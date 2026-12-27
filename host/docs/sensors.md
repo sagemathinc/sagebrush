@@ -40,7 +40,7 @@ A watch is data, never a command. An agent sets one with the `watch` tool. It be
   - If the host can't take it now (it's restarting for an upgrade, or the conversation's log couldn't be read at start), it's tried again after 10 s, then 20 s and so on, at most every 10 minutes; the overview says "delivery failed; trying again".
   - If it's in the conversation but its turn can't start, the person is told so in a notice, and it's never written again.
   - It's never dropped. Past 300 held for one conversation, the oldest are counted and said as a number.
-- **Into a running turn** (`chats.ts` `wakeInto`): what an agent's own `pr`, `repo` or `file` watch saw reaches the agent at the next step of the turn it runs (Claude Code, Codex, open models), so it needn't end its turn to hear it.
+- **Into a running turn** (`chats.ts` `wakeInto`): what an agent's own `pr`, `repo` or `file` watch saw, and what became of a job of its own, reaches the agent at the next step of the turn it runs (Claude Code, Codex, open models), so it needn't end its turn to hear it.
   - A reminder, a sensor and a schedule wait for a turn of their own.
   - At most one message a minute goes into a turn; what comes meanwhile goes together in the next. None goes while the agent waits for the person's permission, nor before it's known to have read the last one.
   - The pause and the wake budget hold these as they hold every wake, and each counts as one.
@@ -56,7 +56,7 @@ A job is a command an agent starts that goes on after its turn: a long build, a 
 
 - **Who may start one:** an agent that runs commands without asking (the default mode; an open model with "Run commands" on), in its own folder. Not a fresh run's.
 - **Limits:** four at once in a conversation. There is no limit on how long one runs.
-- **Its end** wakes its agent once, as a wake like any other (held, paused and counted as those are): how it ended, and its last 15 lines, quoted as untrusted text. An end the agent asked for itself isn't told.
+- **Its end** wakes its agent once, as a wake like any other (held, paused and counted as those are), into the turn it runs if one does, by the rules above: how it ended, and its last 15 lines, quoted as untrusted text. An end the agent asked for itself isn't told.
 - **Quiet:** one that has printed nothing for three hours is said to its agent once, and shown so to the person. It goes on.
 - **Its output** goes to `<host>/jobs/<id>.log`: the first 256 KB and the last 1 to 2 MB, with a line between them that says how much is left out. The files of a conversation's last 20 ended jobs are kept, for a week.
 - **Ending one** (`job_end`; for the person `job.end`, of one or of all in a conversation) asks its whole process group to end, and after 5 s makes it. Only a group this host started, while its leader is known to be the same process.

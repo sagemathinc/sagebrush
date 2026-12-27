@@ -66,6 +66,35 @@ await part("what goes into a turn, and when", async () => {
   w.stop();
 });
 
+await part("what became of a job", async () => {
+  let t = Date.parse("2026-12-27T00:00:00Z"), runs = true, takes = true;
+  const dir = join(home, "wj"), got = [], fate = new Map(), budget = new WakeBudget({ file: join(home, "bj.json"), active: () => ["c1"], now: () => t });
+  const open = () => openWatches({ dir, checker: new Checker({ resolvePath: () => null, inside: () => true }), hostPath: (p) => p, now: () => t, budget, every,
+    deliver: (chat, id, text) => { if (runs) return "busy"; got.push({ how: "turn", id, text }); fate.set(id, true); return true; },
+    takes: () => runs && takes, into: (chat, id, text) => { got.push({ how: "into", id, text }); fate.set(id, null); return true; }, had: (chat, id) => fate.get(id) ?? (fate.has(id) ? null : false) });
+  let w = open();
+  const tick = async () => { w.tick(); await nap(50); w.tick(); };
+  const ends = (n, title = 'a \\"b] c\\"') => w.wakeSaved("c1", `[job j0000000${n} "${title}"] ended after 2 min: exit ${n}.`, `k${n}`, undefined, true);
+  ends(1); await tick();
+  ok(got.length === 1 && got[0].how === "into" && /exit 1/.test(got[0].text) && !MAYBE.test(got[0].text) && budget.used("c1") === 1, "a job's end, its agent's turn running: into that turn, counted", got);
+  ends(1); await tick(); fate.set(got[0].id, true); t += 61_000; ends(1); await tick();
+  ok(got.length === 1 && !w.held().length, "…once, however often it's said", got.slice(1));
+  ends(2); await tick(); fate.set(got.at(-1).id, true); t += 10_000; ends(3); await tick();
+  ok(got.length === 2 && w.held()[0]?.n === 1, "another within the minute waits", { got: got.slice(1), held: w.held() });
+  t += 61_000; takes = false; await tick();
+  ok(got.length === 2 && w.held()[0]?.n === 1, "…and while the turn takes nothing (the person's permission)", got.slice(2));
+  w.stop(); w = open(); await tick();
+  ok(got.length === 2, "…also over a restart", got.slice(2));
+  takes = true; await tick();
+  ok(got.length === 3 && got[2].how === "into" && /exit 3/.test(got[2].text), "…which still knows it may go into a turn", got.slice(2));
+  w.wakeSaved("c1", "a sensor's words", "s1"); fate.set(got[2].id, "unread"); runs = false; await tick();
+  const l = got[3]?.text.split("\n") ?? [];
+  ok(got.length === 4 && got[3].how === "turn" && l[1] === '[job j00000003 "a \\"b] c\\""; this may have reached you already] ended after 2 min: exit 3.' && l[2] === "a sensor's words", "not read before the turn ended: it starts the next, saying it may have come already; a sensor's has waited for that turn", got.slice(3));
+  t += 3_600_000; ends(4); await tick();
+  ok(got.length === 5 && got[4].how === "turn" && /exit 4/.test(got[4].text), "no turn running: one of its own", got.slice(4));
+  w.stop();
+});
+
 const REQ = join(home, "req.log"), LOG = join(home, "stub.log");
 Object.assign(process.env, { STUB_REQUESTS: REQ, STUB_LOG: LOG, CLAUDE_CONFIG_DIR: join(home, "cc") });
 /** a host's chats and watches in a folder, and a conversation in it whose file is watched */
