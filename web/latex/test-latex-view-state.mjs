@@ -271,7 +271,7 @@ try {
   await t.ev(`document.querySelector(${link}).click()`);
   check(await t.ev(`!!document.querySelector(".tex-preview .toolarge") && /preview doesn't show/.test(${said})`), "a target inside an oversized table is reported as omitted");
 
-  // Open two files of the same place, with a fresh frame id each time (place-views.ts).
+  // Open two files of the same place, with a fresh frame id each time and the document's own the same (place-views.ts).
   await views({});
   await t.ev(`window.pane = (path) => {
     window.frame?.remove();
@@ -279,7 +279,7 @@ try {
     const fid = crypto.randomUUID(), bytes = new TextEncoder().encode("Hello");
     window.onmessage = ({ source, data: d }) => {
       if (source !== f.contentWindow || d?.t !== "place" || d.fid !== fid) return;
-      const value = d.op === "hello" ? { path, address: "host:" + path, place: "host", label: "Host", acts: [] }
+      const value = d.op === "hello" ? { path, address: "host:" + path, place: "host", label: "Host", acts: [], doc: path.charCodeAt(1).toString(16).padStart(16, "0") }
         : d.op === "list" ? [] : d.path === path ? { bytes, size: bytes.length, etag: "1" } : null;
       source.postMessage({ t: "place-reply", fid, id: d.id, value }, location.origin);
     };
