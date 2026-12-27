@@ -5,7 +5,7 @@
 // (both are there, and the person is asked); another account's stays kept, out of sight; an earlier text is asked about; and
 // nothing is left kept once it's in the file. The keeper: web/agents/page/kept-files.ts.
 //   SAGEBRUSH_AGENTS=1 bun web/build.ts && CHROME=google-chrome bun web/page/test-typed-back.mjs
-// (REP=4 types and leaves four times in each cell; ONLY=txt, say, one editor; ONLY=rule: which text goes in by itself)
+// (REP=4 types and leaves four times in each cell; ONLY=txt, say, one editor; ONLY=rule: which text goes in by itself; ONLY=code: what is done with, on a file's own page)
 import { spawn } from "node:child_process";
 import { join } from "node:path";
 import { check } from "../../host/test/kit.mjs";
@@ -61,6 +61,14 @@ const typeIn = async (P, f, page) => {
   asked.length = 0;
   for (const c of "zqzq") { const k = { key: c, windowsVirtualKeyCode: c.toUpperCase().charCodeAt(0) }; await P.send("Input.dispatchKeyEvent", { type: "keyDown", text: c, ...k }); await P.send("Input.dispatchKeyEvent", { type: "keyUp", ...k }); }
   if (!(await P.ev(`/zqzq/.test(${TEXT(page)})`))) throw new Error(`not typed in ${f}`);
+};
+/** the same in the file's own page that is open already */
+const typeIn2 = async (P) => {
+  await P.send("Page.bringToFront");
+  if (!(await P.ev(`!!(${FIELD(true)})`))) await P.ev(`(${EDIT(true)}?.click(), 1)`);
+  await P.until(`!!(${FIELD(true)})`, 15_000);
+  await P.ev(`(() => { const e = ${FIELD(true)}; e.focus(); e.setSelectionRange(e.value.length, e.value.length); })()`);
+  await P.send("Input.insertText", { text: "zqzq" });
 };
 const HOW = {
   "a link": async (P) => { await P.send("Runtime.evaluate", { expression: `(() => { const a = document.createElement("a"); a.href = "/version.json"; document.body.append(a); a.click(); })()`, userGesture: true }); await P.until(`location.pathname === "/version.json" && document.readyState === "complete"`, 15_000); return P; },
@@ -291,6 +299,95 @@ try {
       const back = await until(async () => (await read(f)) === "first");
       ok(before === "firstzqzq" && back && (await P.ev(TEXT(true))) === "first", "on its own page: what was typed undone while its save was on its way, and the tab closed: the file is as it was again", [before, await read(f), await P.ev(TEXT(true)), await kept(f)]);
       await P.send("Page.close").catch(() => {});
+    }
+  }
+  // ---- on its own page: a text that is in the file, or let go of, isn't there to put back any more, in any tab
+  if (!process.env.ONLY || process.env.ONLY === "code") {
+    const make = async () => { const f = `/c${++n}.py`; await write(f, "first"); await A.until(`!!${row(f)}`, 15_000); return f; };
+    const bar = (P) => P.ev(`document.querySelector(".code-page .code-bar:not([hidden])")?.innerText ?? ""`), text = async (P) => (await P.ev(TEXT(true))).trim();
+    const refused = (P, on) => P.ev(`(() => { const w = window.__sbTestWs; window.__write ??= w.write.bind(w); w.write = ${on} ? async () => { throw new Error("disk full"); } : window.__write; return true; })()`);
+    const more = async (P, t) => { await P.send("Page.bringToFront"); await P.ev(`(${FIELD(true)}.focus(), 1)`); await P.send("Input.insertText", { text: t }); };
+    const inTab = (P, f) => P.ev(`Object.keys(sessionStorage).filter((k) => k.includes(${J(f)})).length`);
+    // (the browser's store with no room, for a text or a note; what the tab's own loses before the file has it)
+    const full = `(() => { const put = Storage.prototype.setItem, drop = Storage.prototype.removeItem;
+      Storage.prototype.setItem = function (k, v) { if (this === localStorage && /^sb-(host-file-kept|draft-settled):/.test(k)) throw new DOMException("full", "QuotaExceededError"); return put.call(this, k, v); };
+      Storage.prototype.removeItem = function (k) { if (this === sessionStorage && /^sb-location-unsaved:/.test(k) && this.getItem(k)) window.__gone = document.querySelector(".code-page .code-edit textarea")?.value ?? "nothing shown"; return drop.call(this, k); }; })()`;
+    const fullTab = async () => { const P = await B.tab(); await P.send("Page.addScriptToEvaluateOnNewDocument", { source: full }); return P; };
+    const close = async (...l) => { for (const P of l) await P.send("Page.close").catch(() => {}); };
+    const quiet = async (P, f, t) => { await sleep(2200); const got = { text: await text(P), bar: await bar(P), file: await read(f), kept: await kept(f), tab: await inTab(P, f) }; return [got.text === t && !got.bar && got.file === t && !got.kept.length && !got.tab, got]; };
+    for (const how of ["saved", "let go of"]) {
+      const f = await make(), P = await fullTab();
+      await open(P, f, true); await refused(P, true); await typeIn2(P);
+      const had = await until(async () => !!(await inTab(P, f)));
+      if (how === "saved") { await refused(P, false); await more(P, "!"); await until(async () => /!$/.test(await read(f))); await sleep(700); }
+      await write(f, "later");
+      if (how !== "saved") { await seen(P, `!!document.querySelector(".code-page .code-bar:not([hidden]) button")`); await P.ev(`(document.querySelector(".code-page .code-bar button").click(), 1)`); }
+      await until(async () => (await text(P)) === "later"); await sleep(700);
+      await open(P, f, true);
+      const [good, got] = await quiet(P, f, "later");
+      ok(had && good, `on its own page, with no room in the browser's store: a text ${how}, and the file changed since: the tab has nothing of it to put back`, { had, ...got });
+      await close(P);
+    }
+    {
+      const f = await make(), P = await fullTab();
+      await open(P, f, true); await refused(P, true); await typeIn2(P); await until(async () => !!(await inTab(P, f)));
+      await write(f, "first, changed"); await sleep(300);
+      await P.send("Page.navigate", { url: origin + "/version.json" }); await P.until(`location.pathname === "/version.json"`, 15_000);
+      await open(P, f, true);
+      const back = await seen(P, `/zqzq/.test(${TEXT(true)})`), gone = await P.ev("window.__gone ?? null");
+      ok(back && gone === null && (await inTab(P, f)) === 1, "on its own page, with no room in the browser's store: the tab's copy that is put back stays till the text is somewhere else", { back, gone, tab: await inTab(P, f) });
+      await close(P);
+    }
+    // (left by a link, kept by the browser for Back; put back and saved by another tab meanwhile, and the file changed since)
+    {
+      const f = await make(), P = await B.tab();
+      await open(P, f, true); await refused(P, true); await typeIn2(P); await sleep(900);
+      // (as the browser holds such a page: left, and still)
+      await P.ev(`(() => { const w = window.__sbTestWs, orig = w.pathOfFile.bind(w); let go; const held = new Promise((ok) => (go = ok)); w.pathOfFile = async (...a) => { await held; return orig(...a); }; window.__thaw = () => { go(); dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true })); }; dispatchEvent(new PageTransitionEvent("pagehide", { persisted: true })); return true; })()`);
+      const Q = await B.tab(); await open(Q, f, true);
+      const took = await until(async () => /zqzq/.test(await read(f))); await sleep(700);
+      await write(f, "later"); await sleep(300);
+      await P.send("Page.bringToFront");
+      await P.ev("(window.__thaw(), 1)"); await sleep(1500);
+      const still = await text(P);
+      await open(P, f, true);
+      const [good, got] = await quiet(P, f, "later");
+      ok(took && good, "on its own page: a text put back and saved by another tab, the file changed since, and the page it was typed in back by the Back button and loaded again: it's in no tab any more", { took, still, ...got });
+      await close(P, Q);
+    }
+    // (typed over a version the file has no more, asked about, and not answered: asked again, in this tab and another)
+    {
+      const f = await make(), P = await B.tab();
+      await open(P, f, true); await refused(P, true); await typeIn2(P); await sleep(900); await close(P);
+      await write(f, "later");
+      const got = [];
+      for (let i = 0; i < 3; i++) { const Q = await B.tab(); await open(Q, f, true); await seen(Q, `/zqzq/.test(${TEXT(true)})`, 4000); if (i === 1) { await open(Q, f, true); await seen(Q, `/zqzq/.test(${TEXT(true)})`, 4000); } await sleep(1500); got.push([await text(Q), /changed elsewhere/.test(await bar(Q)), await read(f)]); await close(Q); await sleep(300); }
+      ok(got.every((g) => J(g) === J(["firstzqzq", true, "later"])), "on its own page: a text over a version the file has no more is asked about each time it's opened till it's answered, and never saved over the file's by itself", got);
+    }
+    // (not saved here, and the file changed elsewhere to that very text: another tab wrote it)
+    {
+      const f = await make(), P = await B.tab();
+      await open(P, f, true); await refused(P, true); await typeIn2(P); await sleep(900);
+      await write(f, "firstzqzq"); await sleep(900);
+      const one = [await bar(P), (await kept(f)).length];
+      await write(f, "later");
+      const [good, got] = await quiet(P, f, "later");
+      ok(!one[0] && !one[1] && good, "on its own page: a text not saved here that another tab wrote in the file is unsaved no more: nothing is asked or kept, and the page follows the file on", { one, ...got });
+      await close(P);
+    }
+    // (written as its page ended, which never knew; another tab that has the file open shows it, and the file is changed since)
+    {
+      const f = await make(), Q = await B.tab(), P = await B.tab();
+      await open(Q, f, true); await open(P, f, true);
+      await P.ev(`(() => { const w = window.__sbTestWs, orig = w.write.bind(w); w.write = async (...a) => { await orig(...a); window.__landed = true; await new Promise(() => {}); }; return true; })()`);
+      await typeIn2(P); await P.until("!!window.__landed", 8000);
+      const had = (await kept(f)).length; await close(P);
+      await until(async () => /zqzq/.test(await text(Q))); await sleep(2200);
+      await write(f, "later"); await sleep(300);
+      const C = await B.tab(); await open(C, f, true);
+      const [good, got] = await quiet(C, f, "later");
+      ok(had && good, "on its own page: a text written as its page ended, seen in the file by another tab, and changed since: not put back in a third", { had, ...got });
+      await close(Q, C);
     }
   }
   // ---- a notebook's text that isn't the last one typed (that didn't fit) is offered, never put in by itself

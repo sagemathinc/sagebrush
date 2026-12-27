@@ -7,7 +7,7 @@
 // A draft has the keeper's id in both, for life; one saved or let go is noted by the keeper as settled, and what the database
 // still has of it goes then. Outside the editor's own chunk: the page that opens the editor gives it (boot.ts, boot-place.ts).
 // Drafts of version 48 and before (drafts.ts) are found by the document's own id, and put back as they were.
-import { claimDraft, draftHere, fileUnkept, follow, isKept, keepFile, keepNow, mayBeLeft, ownLeft, settledSince, settling, takeLeft, theirs, typedNow, typedOn, whose } from "../agents/page/kept-files";
+import { claimDraft, draftHere, fileUnkept, follow, isKept, keepFile, keepNow, mayBeLeft, ownLeft, settledSince, settling, signedOutOf, takeLeft, theirs, typedAt, typedOn, whose } from "../agents/page/kept-files";
 import type { Kept } from "../agents/page/location-file";
 import type { Sent } from "../workspace/location-doc";
 import { hostRecords } from "../workspace/hostlink/hosts";
@@ -37,7 +37,7 @@ type File = {
   /** where file `fid` of this browser is now */
   where?(fid: string): Promise<string | null>;
 };
-type Row = { file: string; id: string; at: number; place: string; of?: string; seen?: any; text: string; base: string | null; sent?: Sent | null; old?: 0 | 1 | 2 | true; /** put back, and undone by the person: only asked about */ down?: 1 };
+type Row = { file: string; id: string; at: number; place: string; of?: string; seen?: any; text: string; /** the drafts it was typed on from, each up to when */ was?: { id: string; at: number }[]; base: string | null; sent?: Sent | null; old?: 0 | 1 | 2 | true; /** put back, and undone by the person: only asked about */ down?: 1 };
 
 // (an input method is composing: the text and its selection stay as they are)
 let composing = false;
@@ -127,16 +127,21 @@ export function keptTex<W extends { readUpTo: any; write: any }>(ws: W, fid: str
   const before = browserDrafts(), mine = file.place === "browser", rowFile = JSON.stringify([file.place, file.fid ?? file.path]);
   const keyAt = (path: string) => UNSAVED_PREFIX + JSON.stringify([file.place, path]);
   let late: string | null = null, lateTill = 0;
-  let k = keyAt(file.path), typed: string | null = null, last: Draft | null = null, since: string | null = null, said = "";
+  let k = keyAt(file.path), last: Draft | null = null, since: string | null = null, said = "";
   // (a file moved here from a host: what was typed there is still that host's)
   const dbOf = (its: { of?: string }) => (its.of || !mine || typedOn(k) ? TEX_KEPT_DB : OWN_DB);
   // (one write to the database at a time, the newest text next)
   let next: { db: string; row: Row } | null = null, storing: Promise<void> | null = null;
+  // (in the place of the texts it was typed on from)
+  const putRow = (st: IDBObjectStore, row: Row) => {
+    st.put(row);
+    for (const w of row.was ?? []) { const q = st.get([row.file, w.id]); q.onsuccess = () => { if (q.result && !(q.result.at > w.at)) st.delete([row.file, w.id]); }; }
+  };
   const store = (db: string, row: Row) => {
     next = { db, row };
     return (storing ??= (async () => {
       try {
-        while (next) { const n: { db: string; row: Row } = next; next = null; try { await tx<void>(n.db, "readwrite", (st) => { st.put(n.row); }); } catch (e) { if (!next) throw e; } }
+        while (next) { const n: { db: string; row: Row } = next; next = null; try { await tx<void>(n.db, "readwrite", (st) => putRow(st, n.row)); } catch (e) { if (!next) throw e; } }
       } finally { storing = null; }
     })());
   };
@@ -148,15 +153,16 @@ export function keptTex<W extends { readUpTo: any; write: any }>(ws: W, fid: str
     if (!kept(file.place)) return before.put(d) as true | Promise<void>;
     const v: Kept = { text: d.text, base: baseOf(d.baseRev), sent, old: since === null ? 0 : since === d.text ? 1 : 2, ...(file.label ? { place: file.label } : {}), ...(file.fid ? { fid: file.fid } : {}) };
     // (only typing makes it a later text: one put back, or kept again with what is known of its base since, was typed when it was)
-    const its = whose(k), was = draftHere(k), at = was && d.text === typed ? was.at : typedNow(k), id = draftHere(k)!.id;
-    typed = d.text;
-    if (!paired(file.place)) return Promise.reject(new Error("this computer was forgotten in this browser"));
+    const its = whose(k), at = typedAt(k, v), { id, from: was, others } = draftHere(k)!;
+    // (shown again by the Back button, and another page's since)
+    if (others) return true;
+    if (signedOutOf(k) || !paired(file.place)) return Promise.reject(new Error("this computer was forgotten in this browser"));
     keepFile(k, v, at);
     // (at once; a long text within half a second, or as the page goes)
     const there = d.text.length <= SMALL && isKept(k);
     // (another account was in: the keeper says so, and nothing is kept)
     if (!its) return isKept(k) || Promise.reject(new Error(fileUnkept(k)));
-    const row: Row = { file: rowFile, id, at, place: file.place, ...its, text: v.text, base: v.base, sent, old: v.old };
+    const row: Row = { file: rowFile, id, at, place: file.place, ...its, text: v.text, ...(was ? { was } : {}), base: v.base, sent, old: v.old };
     const stored = store(dbOf(its), row).catch(() => { if (!isKept(k)) throw new Error(fileUnkept(k) || "this browser has no room"); });
     if (!there) return stored;
     stored.catch(() => {});
@@ -174,12 +180,12 @@ export function keptTex<W extends { readUpTo: any; write: any }>(ws: W, fid: str
   /** Nothing of this page's draft is kept any more: it's in the file, or let go. */
   const forget = async () => {
     const d = draftHere(k);
-    last = typed = since = asked = null; said = "";
+    last = since = asked = null; said = "";
     keepFile(k, null);
-    if (!d) return;
+    if (d?.text === undefined) return;
     if (next && next.row.at <= d.at) next = null;
     await storing?.catch(() => {});
-    await Promise.all([TEX_KEPT_DB, OWN_DB].map((db) => dropRow(db, rowFile, d.id, d.at)));
+    await Promise.all([TEX_KEPT_DB, OWN_DB].flatMap((db) => [d, ...(d.from ?? [])].map((x) => dropRow(db, rowFile, x.id, x.at))));
   };
   /** What pages gone before this one left of the file, the later text of it: this page's from here on. */
   const left = async (): Promise<Kept | null> => {
@@ -190,16 +196,21 @@ export function keptTex<W extends { readUpTo: any; write: any }>(ws: W, fid: str
       await follow(k, file.fid, file.where).catch(() => {});
     }
     // (this very page's, whose editor of the file was closed for another file's; or a page's that is gone)
-    const own = draftHere(k), here = !!own && !settledSince(k, own.id, own.at);
-    let v = here ? ownLeft(k) : mayBeLeft(k) ? await takeLeft(k, "text") : null;
-    const its = here || v ? draftHere(k) : null;
+    const own = draftHere(k), here = own?.text !== undefined, mineRow = here ? ownLeft(k) : null;
+    let v: Kept | null = here ? mineRow : mayBeLeft(k) ? await takeLeft(k, "text") : null;
+    let at = here ? mineRow?.at ?? 0 : v ? draftHere(k)!.at : 0;
+    // (whether `row` is a later text of that very draft, or typed on from it)
+    const later = (row: Row) => {
+      const d = draftHere(k)!;
+      return row.at > at && (row.id === d.id || (here ? !!d.from?.some((w) => w.id === row.id && row.at <= w.at) : !!row.was?.some((w) => w.id === d.id)));
+    };
     const all = (await Promise.all([TEX_KEPT_DB, OWN_DB].map(async (db) => (await rowsOf(db, rowFile)).map((row) => ({ db, row }))))).flat().sort((a, b) => b.row.at - a.row.at);
     let down: Row | null = null;
     for (const { db, row } of all) {
       if (!(row.at > Date.now() - DAYS * 86_400_000) || settledSince(k, row.id, row.at)) { void dropRow(db, rowFile, row.id, row.at); continue; }
       if (!theirs(row.place, row)) continue;
       if (row.down) { down ??= row; continue; }
-      if (its ? row.id === its.id && (row.at > its.at || !v) : !v && await claimDraft(k, row.id, row.at)) v = { text: row.text, base: row.old ? null : row.base, sent: row.old ? null : row.sent, old: row.old, ...(file.fid ? { fid: file.fid } : {}) };
+      if (here ? later(row) : (!v || later(row)) && await claimDraft(k, row)) at = row.at, v = { text: row.text, base: row.old ? null : row.base, sent: row.old ? null : row.sent, old: row.old, ...(file.fid ? { fid: file.fid } : {}) };
     }
     // (asked about when there's nothing else of it)
     if (!v && down) { turned = down; return { text: (down as Row).text, base: null, old: 1 }; }
@@ -221,7 +232,6 @@ export function keptTex<W extends { readUpTo: any; write: any }>(ws: W, fid: str
       // (written as an edit only over the version it was typed on, or over the page's own last write, which landed as it went)
       const same = !v.old && ((v.fid ?? undefined) === file.fid && v.base === now.sha || (!!v.sent && v.sent.text === now.text && v.sent.on !== now.sha));
       asked = same ? null : { rev: now.rev, base: v.old ? null : v.base };
-      typed = v.text;
       if (v.sent) { late = v.sent.text; lateTill = Date.now() + LATE_MS; }
       since = v.old && !turned ? (v.old === 2 ? "\0" : v.text) : null;
       said = turned ? "You typed this here before and took it back, so it isn't in the file." : !v.old ? "" : v.old === 2 ? "You typed on from an earlier text of yours, and it isn't saved here: what you had typed after that one couldn't be kept." : "This is an earlier text of yours, not saved here: what you typed after it couldn't be kept.";

@@ -1,12 +1,13 @@
 // ci: web-hosts.1 order=61 runner=bun chrome
 // A picture Codex draws, on the Agents page, in headless Chromium against the assembled host and the stand-in Codex: while
 // it draws, a step says so; then the picture is in the chat, in the room it was given before it was read; a click opens it
-// beside; it's there after a reload and in another browser; one that failed says so, and one whose file is gone keeps its box.
+// beside; it's there after a reload and in another browser; a second one of the same turn is shown
+// too; one that failed says so, and one whose file is gone keeps its box. More pictures than the page holds don't keep it reading.
 //   SAGEBRUSH_AGENTS=1 bun web/build.ts && CHROME=google-chrome bun web/agents/test-agents-drawn.mjs
 //   (SHOTS=DIR: pictures of it there)
 import "../own-home.mjs";
 import { spawn } from "node:child_process";
-import { mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -124,6 +125,25 @@ try {
   ok("DR-reload", await seen(drawn, 30000), "there after a reload", await ev(box));
   await anew(); await show(A);
   ok("DR-other", await seen(drawn, 30000), "there in another browser of the person's", await ev(box));
+
+  // ---- two in one turn, the second finished right after the first was shown
+  const D = H.chats.create("codex", "Two quokkas").id, shown2 = `[...document.querySelectorAll("#log .drawn img")].filter((i) => i.naturalWidth === 1536).length`;
+  await show(D);
+  writeFileSync(join(home, "drawing"), "");
+  say(D, "draw2 wait a quokka");
+  await until(`${shown2} === 1`); await sleep(200);
+  rmSync(join(home, "drawing"));
+  ok("DR-two", await seen(`${shown2} === 2`, 4000), "two in one turn, the second right after the first is seen: both are shown", await ev(`[...document.querySelectorAll("#log .drawn")].map((b) => !!b.querySelector("img"))`));
+  await over(D);
+
+  // ---- more in one message than the page holds at a time (60): each read, and then no more of them
+  const E = H.chats.create("codex", "Many").id, some = readFileSync(join(home, "Attachments", readdirSync(join(home, "Attachments"))[0]));
+  for (let i = 0; i < 70; i++) writeFileSync(join(home, "Attachments", `many-${i}.png`), some);
+  let reads = 0; at["fs.read"] = async (raw) => { if (/many-/.test(JSON.stringify(raw))) reads++; };
+  say(E, `slow ${Array.from({ length: 70 }, (_, i) => `![](Attachments/many-${i}.png)`).join("\n")}`); await show(E); await over(E);
+  await sleep(4000); const first = reads; await sleep(3000);
+  ok("DR-many", first >= 70 && reads === first, "70 pictures in one message, of which the page holds 60: each is read, and it doesn't go on reading", [first, reads]);
+  delete at["fs.read"];
 
   // ---- not drawn, and gone
   const B = H.chats.create("codex", "Quolls").id;
