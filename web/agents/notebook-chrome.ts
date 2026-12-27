@@ -14,10 +14,10 @@ import { consolePanel, consolePanelMarkup } from "../notebook-console";
 import { shellTerminal } from "../shell/open-shell";
 import { TAB } from "../shell/presence";
 import type { Whole } from "./notebook-whole";
-import { historyOfAccount, openHistoryDb, renameHistories, settleHistory } from "../notebook/stores.js";
+import { historyOfAccount, openHistoryDb, renameHistories, setAside, settleHistory } from "../notebook/stores.js";
 import { accountHash } from "../sync-protocol/protocol";
 import { ownerNow, tabOwner } from "../workspace/hostlink/sign-out";
-import { whoMade } from "../workspace/signed-in";
+import { turnsSince, whoMade } from "../workspace/signed-in";
 import { type At, finish, others } from "./moves";
 
 const SITE = new URL("../", import.meta.url);
@@ -88,6 +88,8 @@ const writing = new Set<Promise<void>>();
 export async function historiesQuiet() { for (let l: unknown = null; l !== histories || writing.size; ) { l = histories; await Promise.all([l, ...writing]); } }
 /** What TimeTravel says on a page left open from before. */
 const OTHER_NOW = "The account signed in here has changed since this page was opened: reload it to use TimeTravel.";
+/** …and of versions from before it was noted who was signed in as each was made. */
+const SET_ASIDE = "Versions from before this update are kept, but not shown: there's no note of whose they are.";
 
 export type NotebookChrome = {
   /** the toolbar, the line, the kernel's details and the panels: put above the notebook */
@@ -466,10 +468,13 @@ export function notebookChrome(o: {
     const head = el("div", "hnb-tthead");
     head.append(el("b", "", "TimeTravel"), prev, slider, next, info, el("span", "sp"), revert, clear, close);
     const viewEl = el("div", "nb-artifact"), viewRoot = el("div", "nb-root");
+    // (below the version shown, so nothing moves as it comes)
+    const asideEl = el("p", "muted hnb-ttnote", SET_ASIDE);
+    asideEl.hidden = true;
     viewEl.append(viewRoot);
-    sec.append(head, el("p", "muted hnb-ttnote", "The cells as they were, version by version, kept in this browser (outputs are not kept). Reverting adds a new version, so it can be undone here too."), viewEl);
+    sec.append(head, el("p", "muted hnb-ttnote", "The cells as they were, version by version, kept in this browser (outputs are not kept). Reverting adds a new version, so it can be undone here too."), viewEl, asideEl);
     top.append(sec);
-    let h: any = null, view: any = null, why = "", store: any = null, begun: Promise<void> | null = null;
+    let h: any = null, view: any = null, why = "", aside = false, store: any = null, begun: Promise<void> | null = null;
     /** whose history it is: the account of the page as it was opened */
     let whose = tabOwner(), elsewhere = false;
     /** which opening of it is the one now */
@@ -496,6 +501,7 @@ export function notebookChrome(o: {
     const versions = () => (mine() && h?.versions()) || [];
     function draw(toEnd = false) {
       const vs = versions(), atEnd = +slider.value === +slider.max;
+      asideEl.hidden = !aside || !mine();
       slider.max = String(Math.max(0, vs.length - 1));
       if (toEnd || atEnd) slider.value = slider.max;
       const v = vs[+slider.value];
@@ -554,6 +560,7 @@ export function notebookChrome(o: {
           if (!db) { why = "TimeTravel needs this browser's storage, which is not available here."; return; }
           const its = new mod.IdbPatchStore(db, await settled(db, at, who)), hh = new hmod.NotebookHistory(its).keepDated();
           store = its;
+          const some = await setAside(db, at, turnsSince()).catch(() => false);
           // (another one of this notebook here may be reading it anew: after that)
           do { await hh.clearing?.done; await hh.init(); } while (hh.clearing);
           const waited = () => {
@@ -564,6 +571,7 @@ export function notebookChrome(o: {
           };
           waited();
           if (!alive || n !== turn) return hh.close();
+          aside = some;
           h = hh;
           h.on(() => { if (!sec.hidden) draw(false); });
           if (!sec.hidden) draw(true);
@@ -586,6 +594,13 @@ export function notebookChrome(o: {
         }).catch((e: unknown) => { console.warn("history:", e); return null; });
         taking.push({ who, was, taken });
         histories = taken;
+        // (what is set aside under that name, once all of the move is done)
+        void taken.then(() => histories).then(async () => {
+          const some = store ? await setAside(store.db, key, turnsSince()) : aside;
+          if (!alive || some === aside) return;
+          aside = some;
+          if (!sec.hidden) draw(false);
+        }).catch(() => {});
       },
       record(doc: any, base: any) {
         if (!base || !mine()) return;

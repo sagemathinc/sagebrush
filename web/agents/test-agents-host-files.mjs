@@ -432,8 +432,8 @@ try {
     await inT(`!!${inp}`, 5000); await T.ev(`(${inp}.select(), true)`); await T.send("Input.insertText", { text: "base9b.txt" }); await key("Enter", 13);
     await inT(`!!${row("base9b.txt")}`, 10000); await sleep(500);
     await T.press(row("base9b.txt"));
-    const back9 = await inT(`/base just left/.test(${shown})`, 8000), its9 = await T.ev(`Object.keys(localStorage).filter((k) => /base9/.test(k)).map((k) => k + localStorage.getItem(k)).join(" ")`);
-    ok("HF-nolocks-moved", back9 && /base9b/.test(its9) && !/"gone"/.test(its9), "…a closed page's text, its file renamed: put back at once when it's opened, and this page's then", { back9, its9, there: readdirSync(join(home, "proj")).filter((x) => /base9/.test(x)) });
+    const back9 = await inT(`/base just left/.test(${shown})`, 8000), its9 = await T.ev(`Object.keys(localStorage).filter((k) => /base9/.test(k)).map((k) => k + localStorage.getItem(k)).join(" ")`), on9 = await T.ev(`Object.keys(localStorage).filter((k) => /base9/.test(k)).every((k) => JSON.parse(localStorage.getItem(k)).on > Date.now() - 60000)`);
+    ok("HF-nolocks-moved", back9 && /base9b/.test(its9) && on9, "…a closed page's text, its file renamed: put back at once when it's opened, and this page's then", { back9, its9, there: readdirSync(join(home, "proj")).filter((x) => /base9/.test(x)) });
     await T.die();
 
     // (an earlier text left, the last one too long: offered, never saved by itself)
@@ -602,7 +602,7 @@ try {
         await open(); await X.until(`/^base11/.test(${ask})`, 8000).catch(notYet);
         const was = await look();
         // (and another tab, where such a text was given up for the file's, with words typed since)
-        await ev(`(localStorage.setItem(${JSON.stringify(rec11[0].replace("base11b.csv", "base6.csv"))}, ${JSON.stringify(rec11[1])}), true)`);
+        await ev(`(localStorage.setItem(${JSON.stringify(rec11[0].replace("base11b.csv", "base6.csv").replace(/"[^"]*"\]$/, '"d-six"]'))}, ${JSON.stringify(rec11[1])}), true)`);
         const Y = await anotherTab(), six = row("base6.csv", "browser");
         const openSix = () => opened(Y, six);
         await openSix(); await Y.until(`/^base6/.test(${ask})`, 8000);
@@ -615,7 +615,7 @@ try {
         //  the file then renamed, every name a copy could have taken)
         const REG = `globalThis[Symbol.for('sagebrush.file-locations.v1')].registered.get('browser')`, NB = JSON.stringify({ ...JSON.parse(rec11[1]), text: "waiting notebook words", as: "notebook" });
         await ev(`Promise.all(["/base17.csv", ...${JSON.stringify(Array.from({ length: 50 }, (_, i) => copyPath("/base17b.csv", i + 1)))}].map((p) => ${REG}.create(p, new TextEncoder().encode("base")))).then(() => true)`);
-        await ev(`(localStorage.setItem(${JSON.stringify(rec11[0])}.replace(/\\/[^"]*base11b\\.csv/, "/base17.csv"), ${JSON.stringify(NB)}), true)`);
+        await ev(`(localStorage.setItem(${JSON.stringify(rec11[0])}.replace(/\\/[^"]*base11b\\.csv/, "/base17.csv").replace(/"[^"]*"\\]$/, '"d-17"]'), ${JSON.stringify(NB)}), true)`);
         const Z = await anotherTab(), waits = `/can't be shown in this view/.test(${ask})`, held = `[localStorage, sessionStorage].map((s) => Object.keys(s).map((k) => s.getItem(k)).filter((v) => /waiting notebook words/.test(v)).join()).join("|")`;
         await opened(Z, row("base17.csv", "browser"));
         const third = [await Z.until(waits, 8000).then(() => true, notYet)];
@@ -625,7 +625,7 @@ try {
         third.push(await Z.ev(held));
         // (…and one more, where words of this browser's own can't be saved beside such a text)
         await ev(`${REG}.create("/base18.csv", new TextEncoder().encode("base")).then(() => true)`);
-        await ev(`(localStorage.setItem(${JSON.stringify(rec11[0])}.replace(/\\/[^"]*base11b\\.csv/, "/base18.csv"), ${JSON.stringify(NB)}), true)`);
+        await ev(`(localStorage.setItem(${JSON.stringify(rec11[0])}.replace(/\\/[^"]*base11b\\.csv/, "/base18.csv").replace(/"[^"]*"\\]$/, '"d-18"]'), ${JSON.stringify(NB)}), true)`);
         const W = await anotherTab(); await opened(W, row("base18.csv", "browser")); await W.until(`/base18.*can't be shown in this view/.test(${ask})`, 8000).catch(notYet);
         for (let i = 0; i < 5 && !(await W.ev(`!!${box}`)); i++) { await W.ev(`(${toggle}?.click(), true)`); await W.until(`!!${box}`, 2000).catch(notYet); }
         await W.ev(`((r) => { r.write = async () => { throw new Error("refused for the test"); }; })(${REG}), true`);
