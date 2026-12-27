@@ -252,6 +252,10 @@ async function cases(A, B) {
     ok("HA-before-unknown", has(gone[0], "b1") && !gone.some((l) => has(l, "a1")) && left > 0, "what nobody can be named for is set aside: nobody is shown it, and it's still there", { gone, left });
     await A.T.account("a"); await A.T.opened("m", X); await A.T.opened("n", Y); const said = [await A.T.aside("m"), await A.T.aside("n")]; await A.T.account("b"); said.push(await A.T.aside("m"));
     ok("HA-set-aside", said[0] === "Versions from before this update are kept, but not shown: there's no note of whose they are." && said[1] === null && said[2] === null, "TimeTravel of a notebook with such versions says that they are kept, of another one nothing, and neither does a page left open", said);
+    await A.T.account("a"); await A.T.opened("m", "/q.ipynb"); const re = [await A.T.aside("m")];
+    for (const [from, to] of [["/q.ipynb", X], [X, "/z.ipynb"], ["/z.ipynb", "/d/z.ipynb"], ["/d", "/e"]]) { await A.T.rename(from, to); await A.T.settled(); await sleep(60); re.push(await A.T.aside("m")); }
+    await A.T.opened("m", "/q.ipynb"); await A.T.rename("/q.ipynb", "/w.ipynb"); await A.T.settled(); await sleep(60); re.push(await A.T.aside("m"));
+    ok("HA-set-aside-renamed", re[0] === null && re.slice(1, 5).every((x) => x === said[0]) && re[5] === null, "one that is open and gets the name of such a notebook says it from then on, and so it does under every later name, its folder's too", re);
     // (turns that were joined, and two that may both have been: neither one's)
     for (const [id, l] of [["joined", (t) => [{ who: "*", from: 0, read: 0, to: t }, { who: H.a, from: t + 1, read: t + 1, to: null }]], ["several", (t) => [{ who: H.a, from: 0, read: 0, to: t }, { who: H.b, from: 0, read: t, to: t }, { who: H.a, from: t + 1, read: t + 1, to: null }]]]) {
       await kept(["a", "a1"]); await turns(l(await now())); await sleep(5); await A.T.account("a"); await made("a", X, "a2");

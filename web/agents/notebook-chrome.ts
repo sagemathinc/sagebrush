@@ -587,6 +587,13 @@ export function notebookChrome(o: {
         }).catch((e: unknown) => { console.warn("history:", e); return null; });
         taking.push({ who, was, taken });
         histories = taken;
+        // (what is set aside under that name, once all of the move is done)
+        void taken.then(() => histories).then(async () => {
+          const some = store ? await setAside(store.db, key, turnsSince()) : aside;
+          if (!alive || some === aside) return;
+          aside = some;
+          if (!sec.hidden) draw(false);
+        }).catch(() => {});
       },
       record(doc: any, base: any) {
         if (!base || !mine()) return;
