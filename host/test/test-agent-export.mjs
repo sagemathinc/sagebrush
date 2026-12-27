@@ -8,6 +8,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync
 import { createHash } from "node:crypto";
 import { join } from "node:path";
 import { open } from "../../web/zip/read.ts";
+import { make } from "../src/agentfile/make.ts";
 import { AgentFile } from "../src/agentfile/write.ts";
 import { startHost } from "../src/main.ts";
 import { ownEntries } from "../src/release/own.ts";
@@ -93,6 +94,46 @@ try {
   ok(/Its tool calls and thinking, messages from other agents/.test(r2.out) && /What the agent has in its context/.test(r2.out), "…which is said", r2.out);
   const withc = join(home, "withc.sbagent"), r3 = await cli("export", "@numbats", withc, "--for-other", "--context"), c3 = String((await unzip(withc))["context/claude.jsonl"]), k3 = c3.trim().split("\n").map((x) => JSON.parse(x));
   ok(r3.code === 0 && c3.includes("THE SUMMARY") && c3.includes("TOOLRESULT") && !/SEALED|kkkk/.test(c3) && k3.every((x, i) => x.parentUuid === (i ? k3[i - 1].uuid : null)), "…with its context, where the person says so: without its thinking, each line on the one before", c3);
+
+  // (a picture's address at the start of a message doesn't turn the words after it into picture data)
+  {
+    const chat = H.chats.create("claude", "Pictures").id, data = "data:image/png;base64,YQ==", known = "example-to-be-masked";
+    await say(chat, `${data}\n${known}`);
+    const out = join(home, "picture.sbagent"), made = make({ out, chat: join(dir, "chats", chat), other: true, context: false, attachments: att, known: [known], agent: { program: "claude", title: "Pictures" }, from: { name: "attic", id: "f".repeat(64) }, by: "test" });
+    const z = await unzip(out);
+    ok(made.keys > 0 && !Object.values(z).some((b) => b.includes(known)) && z["transcript.md"].includes(`${data}\n[key]`), "a message beginning with a data URL is masked and the replacements counted", made);
+  }
+
+  // (the turn began, but it is still waiting for a sign-in)
+  {
+    const marker = process.env.STUB_OUT = join(home, "signed-out"), chat = H.chats.create("claude", "Waiting").id;
+    await say(chat, "Hi there");
+    writeFileSync(marker, ""); writeFileSync(join(att, "private.txt"), "PRIVATE FILE");
+    await say(chat, `UNSENT WORDS \`${att}/private.txt\``);
+    const failed = evs(chat).find((e) => e.params.event?.waits);
+    ok(failed?.params.event.code === "host_not_signed_in", "the program asked for a sign-in");
+    const mine = join(home, "waiting.sbagent"), theirs = join(home, "shared.sbagent");
+    await cli("export", chat, mine); const z = await unzip(mine);
+    ok(/\*\*Person \(not sent yet\)\*\*[^\n]*\n\nUNSENT WORDS/.test(z["transcript.md"]) && z["files/private.txt"]?.includes("PRIVATE FILE") && !(await cli("import", mine)).out.includes("UNSENT WORDS"), "for oneself, the message waiting for sign-in is marked and has its file");
+    const shared = await cli("export", chat, theirs, "--for-other"), x = await unzip(theirs);
+    ok(!/UNSENT WORDS|private\.txt|PRIVATE FILE/.test(Object.values(x).join()) && /1 message of yours that never reached/.test(shared.out), "for someone else, the waiting message and its attachment stay behind", shared.out);
+    const at = join(dir, "chats", chat, "agent", "claude-transcript.jsonl"), before = readFileSync(at), withc = join(home, "waiting-context.sbagent");
+    writeFileSync(at, J([cl(1, "user", evs(chat).findLast((e) => e.method === "chat.message").params.text)]));
+    const requested = await cli("export", chat, withc, "--for-other", "--context");
+    writeFileSync(at, before);
+    ok(!/UNSENT WORDS|private\.txt/.test(Object.values(await unzip(withc)).join()) && /context.*waiting for/i.test(requested.out), "even with context requested, a rejected message recorded by the program stays behind", requested.out);
+    rmSync(marker); delete process.env.STUB_OUT;
+    await cli("import", theirs, "--theirs"); await say(newest("Waiting"), "Hello");
+    ok(told().includes("Hi there") && !told().includes("UNSENT WORDS"), "the new agent isn't told what the old one never received");
+    H.chats.set(chat, { title: "" });
+    const named = join(home, "unnamed.sbagent");
+    await cli("export", chat, named, "--for-other");
+    ok(H.chats.titleOf(chat).includes("UNSENT WORDS") && !/UNSENT WORDS/.test(Object.values(await unzip(named)).join()), "the file's title also leaves out a waiting message that named the chat");
+    if (!failed || !H.chats.retry(chat, failed.params.turn_id) || !await until(() => !H.chats.isRunning(chat), 20_000)) throw new Error("the turn didn't run again");
+    const again = join(home, "retried.sbagent"); await cli("export", chat, again, "--for-other");
+    const sent = await unzip(again);
+    ok(sent["log.jsonl"].includes("UNSENT WORDS") && sent["files/private.txt"]?.includes("PRIVATE FILE"), "once the message has reached the agent, its words and attachment travel together");
+  }
 
   // ================= what isn't made
   const no = async (what, re, ...a) => { const x = await cli("export", ...a); ok(x.code === 1 && re.test(x.err), what, x); };

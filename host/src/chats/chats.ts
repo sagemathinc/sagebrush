@@ -663,12 +663,12 @@ export class Chats {
   /** `clean`: what another conversation's agent is told it through (the known keys replaced). It has the whole line, before
    *  the cut, or a key that runs over the cut would be left there in part; so has a title that is such a cut line itself
    *  (a page for an older host stored it as one). */
-  titleOf(chat: string, clean: (s: string) => string = (s) => s): string {
+  titleOf(chat: string, clean: (s: string, message?: string) => string = (s) => s): string {
     const l = this.logs.get(chat), t = l?.meta.title;
     if (!l) return "";
     const n = !t || t.length >= NAME || t.endsWith("…") ? this.named(l) : null;
     if (t && !(n && (n.first.startsWith(t) || titleFrom(n.text).title === t))) return clean(t);
-    return n ? titleFrom(clean(n.text)).title : "";
+    return n ? titleFrom(clean(n.text, n.id)).title : "";
   }
   private named(l: ConversationLog) {
     let n = this.names.get(l.meta.id);

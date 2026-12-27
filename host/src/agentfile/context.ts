@@ -81,8 +81,10 @@ export const rolloutName = (id: string, now: number) => { const t = new Date(now
 /** A line of it, or of a log, with every text through `mask`. (A sealed part, or a picture's data, isn't words: changed, the
  *  program would refuse it.) */
 export function maskAll(v: any, mask: (s: string) => string): any {
-  const sealed = (k: string, of: Obj) => k === "signature" || k === "encrypted_content" || (k === "data" && (of.type === "base64" || of.type === "redacted_thinking"));
-  if (typeof v === "string") return /^data:[\w/+.-]+;base64,/.test(v) ? v : mask(v);
+  const sealed = (k: string, of: Obj) => k === "signature" || k === "encrypted_content" ||
+    k === "data" && (of.type === "base64" || of.type === "redacted_thinking") ||
+    k === "image_url" && of.type === "input_image" && /^data:image\/[\w.+-]+;base64,[A-Za-z0-9+/]+={0,2}$/.test(of[k]);
+  if (typeof v === "string") return mask(v);
   if (Array.isArray(v)) return v.map((x) => maskAll(x, mask));
   return v && typeof v === "object" ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, typeof x === "string" && sealed(k, v) ? x : maskAll(x, mask)])) : v;
 }

@@ -6,6 +6,7 @@
 //   holds what the chat doesn't show: then without thinking and without what only the model's maker can read.
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
+import { NOT_SIGNED_IN } from "../agents/turn.ts";
 import { scrubCredentials } from "../secrets.ts";
 import { attachmentName } from "./attachment.ts";
 import { contextOf, linesOf, maskAll, withoutThinking } from "./context.ts";
@@ -15,16 +16,42 @@ import { AgentFile } from "./write.ts";
 export type Make = {
   out: string; chat: string; other: boolean; context: boolean; attachments: string; known: string[];
   agent: { program: Program; title: string; name?: string; model?: string; effort?: string }; from: { name: string; id: string }; by: string;
+  /** which message named it, if any */ titleFrom?: string;
   /** those found already, in its title */ keys?: number;
 };
 export type Made = { title: string; size: number; messages: number; files: number; context: number | null; keys: number; left_out: string[] };
 const FILES = 500_000_000, NOT_OTHERS = new Set(["thinking_delta", "tool_call_started", "tool_call_finished", "turn_meta", "turn_error"]);
 
 /** The log's events in order, whole: its closed chunks, then what follows them. */
-function* logOf(chat: string): Generator<unknown> {
+function* logOf(chat: string): Generator<Record<string, any>> {
   let last = 0;
   const files = readdirSync(join(chat, "chunks")).filter((f) => /^\d+-\d+\.jsonl$/.test(f)).sort((a, b) => parseInt(a) - parseInt(b)).map((f) => join(chat, "chunks", f)), live = join(chat, "live.jsonl");
   for (const f of existsSync(live) ? [...files, live] : files) for (const e of linesOf(readFileSync(f, "utf8"))) if (Number(e.seq) > last) { last = Number(e.seq); yield e; }
+}
+
+/** A turn can start without the program ever taking its messages. The host keeps the reason on the turn, but
+ *  the file leaves out instructions to retry. Give those messages waiting receipts instead, unless tried again. */
+function forFile(chat: string) {
+  const failed = new Set<string>(), waiting = new Set<string>();
+  const seen = asSeen((function* () {
+    let turn: string | undefined, ids: string[] = [], t = 0;
+    for (const x of logOf(chat)) {
+      const e = eventOf(x), p = x.params, ev = p?.event;
+      if (e) { yield e; t = e.t; }
+      if (!p) continue;
+      if (x.method === "turn.event") {
+        if (ev?.type === "turn_started") {
+          turn = p.turn_id; ids = (e?.params.messages as string[] | undefined) ?? [];
+          for (const id of ids) waiting.delete(id);
+        } else if (turn && turn === p.turn_id && (ev?.type === "turn_error" && ev.code === NOT_SIGNED_IN && ev.waits === true || ev?.type === "model_prep" && ev.state === "failed" && ev.step !== "back")) {
+          failed.add(turn);
+          for (const id of ids) waiting.add(id);
+        }
+      } else if (x.method === "chat.message" || x.method === "chat.receipt" && p.state === "dropped") waiting.delete(p.id);
+    }
+    for (const id of waiting) yield { t, method: "chat.receipt", params: { id, state: "queued" } };
+  })());
+  return { ...seen, failed, waiting };
 }
 
 export function make(j: Make): Made {
@@ -32,11 +59,12 @@ export function make(j: Make): Made {
   const mask = (s: string) => { const t = scrubCredentials(s, j.known); if (t !== s) keys += Math.max(1, t.split("[key]").length - s.split("[key]").length); return t; };
   // ---- its events, as the person sees the chat; for someone else, of the two of them only (and the pictures it drew)
   const drawn = new Set<string>(), step = (p: Record<string, any>) => `${p.turn_id}\n${p.event.call}`;
-  const seen = asSeen((function* () { for (const x of logOf(j.chat)) { const e = eventOf(x); if (e) yield e; } })()), { unsent, fresh } = seen, kept = new Set<unknown>();
+  const seen = forFile(j.chat), { unsent, fresh, failed, waiting } = seen, kept = new Set<unknown>();
   if (j.other) for (const e of seen.events) { const p = e.params as Record<string, any>; if (p.event?.picture) drawn.add(step(p)); }
   const log = !j.other ? seen.events : seen.events.filter((e) => {
     const p = e.params as Record<string, any>;
     // (of a sensor's own run also what it asked, and what was written into it)
+    if (e.method === "turn.event" && failed.has(p.turn_id)) return false;
     if (e.method === "chat.notice" || fresh.has(p.turn_id)) return void others++;
     if (e.method === "chat.message") { if (p.author !== "person") return void others++; if (unsent.has(p.id)) return void never++; kept.add(p.id); }
     if (e.method === "chat.receipt") return kept.has(p.id);
@@ -45,7 +73,10 @@ export function make(j: Make): Made {
   });
   if (!log.some((e) => e.method === "chat.message")) throw new Error("there's no message in this chat yet");
 
-  const title = mask(line(j.agent.title)) || "A chat", f = new AgentFile(j.out), left: string[] = [];
+  // (even its title can have come from a message that stays behind)
+  const omitTitle = j.other && j.titleFrom && !kept.has(j.titleFrom);
+  if (omitTitle) keys = 0;
+  const title = omitTitle ? "A chat" : mask(line(j.agent.title)) || "A chat", f = new AgentFile(j.out), left: string[] = [];
   try {
     // ---- the files the person attached, by the names their messages have for them
     const there = existsSync(j.attachments) ? readdirSync(j.attachments, { withFileTypes: true }).filter((d) => d.isFile()).map((d) => d.name).sort((a, b) => b.length - a.length) : [], given = new Map<string, string | null>();
@@ -114,10 +145,13 @@ export function make(j: Make): Made {
 
     // ---- what its agent still has in its context
     const { program } = j.agent, at = join(j.chat, "agent", program === "claude" ? "claude-transcript.jsonl" : "codex-rollout.jsonl");
-    const wanted = !j.other || j.context, raw = wanted && existsSync(at) ? contextOf(program, readFileSync(at, "utf8"), { id: "00000000-0000-4000-8000-000000000000", cwd: "/", now: Date.now() }) : null;
+    // (the program can have written down a message before it refused it)
+    const withheld = j.other && j.context && waiting.size > 0;
+    const wanted = !j.other || j.context && !withheld, raw = wanted && existsSync(at) ? contextOf(program, readFileSync(at, "utf8"), { id: "00000000-0000-4000-8000-000000000000", cwd: "/", now: Date.now() }) : null;
     const c = raw && j.other ? withoutThinking(program, raw) : raw;
     if (c) f.add(`context/${program}.jsonl`, [...linesOf(c.text)].map((l) => JSON.stringify(maskAll(l, mask))).join("\n") + "\n");
-    if (!wanted) left.push("What the agent has in its context: a new agent gets the end of the chat, quoted");
+    if (withheld) left.push("The agent's context may contain a message still waiting for its program. A new agent gets the end of the chat instead");
+    else if (!wanted) left.push("What the agent has in its context: a new agent gets the end of the chat, quoted");
     else if (!c) left.push("What the agent had in its context: there's none kept. A new agent gets the end of the chat instead");
     else if (c.compacted) left.push("What the agent did before its last summary, but for the chat's own messages: it doesn't have that here either");
     if (j.other) left.push(tools || others ? "Its tool calls and thinking, messages from other agents, what woke it, and its sensors' own runs" : "Its thinking");
