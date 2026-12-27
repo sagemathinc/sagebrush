@@ -10,7 +10,10 @@ import { addressOf } from "../../workspace/address";
 import { downloadButton, MIME, renderShownFile, type ShownFile } from "../../workspace/file-show";
 import { toast } from "./dom";
 import { md } from "./render";
-import { workspace } from "./state";
+import { hostAgents, workspace } from "./state";
+import { state } from "./session";
+import { allLinks } from "./host-live";
+import { preloadBlocked } from "../../preload";
 import { historySource } from "./text-history";
 import { askFrame, filesTree, type Released } from "./files";
 import { texOpeningOver } from "./place-board";
@@ -128,12 +131,29 @@ function texFrame(): TexFrame {
   addEventListener("message", on);
   return { frame, fid, asked, stop: () => removeEventListener("message", on) };
 }
-/** Keep an editor's page ready, from when the page is next idle on (host-files.ts: once a host is paired here). */
+// An idle main thread can have a whole chat still on the wire. Wait for two quiet seconds on the hosts' sockets
+// and since the last resource arrived. Only the spare waits: texFrameIn can always start a frame of its own.
+const TEX_QUIET_MS = 2000;
+let warming = false;
+const skipSpare = () => !!preloadBlocked() ||
+  (matchMedia("(max-width: 900px)").matches && (navigator.maxTouchPoints > 0 || matchMedia("(pointer: coarse)").matches));
 export function keepTexReady() {
   spareWanted = true;
-  if (!canMove || spare || !__SB_LATEX__) return;
+  if (!canMove || spare || warming || !__SB_LATEX__ || skipSpare()) return;
+  warming = true;
   const make = () => {
-    if (spare || !spareWanted) return;
+    warming = false;
+    if (spare || !hostAgents || skipSpare()) return;
+    const links = allLinks();
+    if (!links.length) return;
+    const since = performance.now() - TEX_QUIET_MS;
+    if (hostAgents.unheard()?.asked.length !== 0 || hostAgents.opening(state.current) || hostAgents.reading(state.current)
+      || links.some(({ client, opening }) => opening || (client && (client.waiting || client.silent() < TEX_QUIET_MS)))
+      || performance.getEntriesByType("resource").some((r) => r.startTime + r.duration > since)) {
+      keepTexReady();
+      return;
+    }
+    if (!links.some((l) => l.client)) return;
     const at = el("div", "tex-spare");
     at.setAttribute("aria-hidden", "true");
     at.inert = true;
@@ -144,8 +164,10 @@ export function keepTexReady() {
     document.body.append(at);
     spare = { f, at };
   };
-  // (Safari has no requestIdleCallback)
-  setTimeout(() => (globalThis.requestIdleCallback ?? ((f: () => void, _?: object) => setTimeout(f, 0)))(make, { timeout: 5_000 }), 1_000);
+  setTimeout(() => {
+    if (typeof requestIdleCallback === "function") requestIdleCallback(make);
+    else make();
+  }, TEX_QUIET_MS);
 }
 /** An editor's page in `host`: the one kept ready, if it has loaded and can be moved there; else a new one. */
 function texFrameIn(host: HTMLElement): TexFrame {
