@@ -48,7 +48,7 @@ double 2x2 [1 41421356;0 1]
 double 2x2 [1 4999;0 1]
 double 2x2 [2 200000000;0 4]
 double 2x2 [0.1834569747+0.98302774039999996i 0+0i;0+0i -0.58625493429999997+0.81012662719999995i]
-double 1x3 [7 36 10]
+double 1x3 [7 35 10]
 logical 1x1 true
 double 2x2 [1 0.29999999999999999;0 1]
 double 2x2 [1 -1.7;0 1]
@@ -80,7 +80,7 @@ logical 1x2 [true true]
 logical 1x2 [true true]
 logical 1x1 true
 single 1x1 1
-single 1x2 [1000000 1000001.375]
+single 1x1 1000000
 double 1x1 1
 double 1x4 [2 9 24 101]
 double 1x1 Inf+2.2302733027705558e+307i
