@@ -1,0 +1,12 @@
+{
+ "lib/_magma_inplace.py :: _elements :: if n > _m._COLLECT_MAX: #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "owner": "Magma compatibility/runtime memory",
+  "reason": "The elements of a range are written out to be sorted by a function: the collection bound, before they are made"
+ }
+}

@@ -221,7 +221,7 @@
   "SmithForm": "> D := SmithForm(Matrix(Integers(), 2, 2, [2, 4, 6, 8]));\n> D;\n[2 0]\n[0 4]",
   "Solution": "> A := Matrix(Rationals(), 2, 2, [1, 2, 3, 4]);\n> Solution(A, Vector(Rationals(), [4, 6]));\n(1 1)",
   "Solution(MtrxS, ModTupRngElt)": "> Solution(Matrix(Integers(), 2, 2, [2, 0, 0, 2]), Vector(Integers(), [2, 4]));\n(1 2)",
-  "Sort": "> Sort([5, 1, 4]);\n[ 1, 4, 5 ]",
+  "Sort": "> Sort([5, 1, 4]);\n[ 1, 4, 5 ]\n> Sort([\"pear\", \"fig\", \"apple\"], func<a, b | #a - #b>);\n[ fig, pear, apple ]\n(1, 2)\n> S := [30, 10, 20];\n> Sort(~S, ~p);\n> S;\n[ 10, 20, 30 ]\n> p;\n(1, 2, 3)",
   "Sprint": "> s := Sprint([1, 2]);\n> #s;\n8",
   "Sprintf": "> Sprintf(\"%o squared is %o\", 7, 49);\n7 squared is 49",
   "Sqrt": "> Sqrt(RealField(15) ! 3);\n1.73205080756888",
@@ -340,6 +340,17 @@
   "LaguerrePolynomial": "> P<x> := PolynomialRing(Rationals()); LaguerrePolynomial(3); LaguerrePolynomial(2, 1/2);\n-1/6*x^3 + 3/2*x^2 - 3*x + 1\n1/2*x^2 - 5/2*x + 15/8",
   "GegenbauerPolynomial": "> P<x> := PolynomialRing(Rationals()); GegenbauerPolynomial(3, 1/2); GegenbauerPolynomial(2, 3);\n5/2*x^3 - 3/2*x\n24*x^2 - 3",
   "DicksonFirst": "> P<x> := PolynomialRing(Integers()); DicksonFirst(4, 3);\nx^4 - 12*x^2 + 18",
-  "DicksonSecond": "> P<x> := PolynomialRing(Integers()); DicksonSecond(4, 3);\nx^4 - 9*x^2 + 9"
+  "DicksonSecond": "> P<x> := PolynomialRing(Integers()); DicksonSecond(4, 3);\nx^4 - 9*x^2 + 9",
+  "ParallelSort": "> S := [3, 1, 2]; T := [\"c\", \"a\", \"b\"];\n> ParallelSort(~S, ~T);\n> S;\n[ 1, 2, 3 ]\n> T;\n[ a, b, c ]",
+  "Prune": "> Prune([1, 2, 3]);\n[ 1, 2 ]",
+  "SwapRows": "> A := Matrix(2, 2, [1, 2, 3, 4]);\n> SwapRows(A, 1, 2);\n[3 4]\n[1 2]",
+  "SwapColumns": "> A := Matrix(2, 2, [1, 2, 3, 4]);\n> SwapColumns(A, 1, 2);\n[2 1]\n[4 3]",
+  "AddRow": "> A := Matrix(2, 2, [1, 2, 3, 4]);\n> AddRow(A, 10, 1, 2);\n[ 1  2]\n[13 24]",
+  "AddColumn": "> A := Matrix(2, 2, [1, 2, 3, 4]);\n> AddColumn(A, 10, 1, 2);\n[ 1 12]\n[ 3 34]",
+  "MultiplyRow": "> A := Matrix(2, 2, [1, 2, 3, 4]);\n> MultiplyRow(A, 5, 2);\n[ 1  2]\n[15 20]",
+  "MultiplyColumn": "> A := Matrix(2, 2, [1, 2, 3, 4]);\n> MultiplyColumn(A, 5, 2);\n[ 1 10]\n[ 3 20]",
+  "RemoveRow": "> A := Matrix(3, 2, [1, 2, 3, 4, 5, 6]);\n> RemoveRow(A, 2);\n[1 2]\n[5 6]",
+  "RemoveColumn": "> A := Matrix(2, 3, [1, 2, 3, 4, 5, 6]);\n> RemoveColumn(A, 1);\n[2 3]\n[5 6]",
+  "ChangeRing(Mtrx, Rng)": "> A := Matrix(2, 2, [1, 2, 3, 9]);\n> ChangeRing(A, GF(7));\n[1 2]\n[3 2]"
  }
 }

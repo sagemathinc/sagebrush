@@ -124,6 +124,16 @@
   "owner": "Magma compatibility",
   "reason": "Divisors of a factorization: the collection bound, as Insert's, before the divisors are made"
  },
+ "lib/_magma.py :: Exclude :: if s.size() > _COLLECT_MAX: #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "owner": "Magma compatibility/runtime memory",
+  "reason": "A range that loses an element between its ends is written out: the collection bound, before its elements are made"
+ },
  "lib/_magma.py :: Explode :: if n > _COLLECT_MAX: #0": {
   "class": "2",
   "disposition": {
@@ -148,6 +158,16 @@
   "class": "none",
   "owner": "magma",
   "reason": "Routes a field past 10^7 to Magma's own quadratic fields or refusal, as before, with no Conway search."
+ },
+ "lib/_magma.py :: Include :: if n >= _COLLECT_MAX: #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "owner": "Magma compatibility/runtime memory",
+  "reason": "A range that takes an element other than its next one is written out: the collection bound, before its elements are made; a longer range is made from its ends without it"
  },
  "lib/_magma.py :: Insert :: if len(s) + pad + 1 > _COLLECT_MAX: #0": {
   "class": "2",
@@ -545,6 +565,16 @@
   "explained": true,
   "owner": "Magma compatibility/runtime memory",
   "row": "inv-26"
+ },
+ "lib/_magma.py :: _coordinates_into :: x = _as_seq(x) if isinstance(x, MRange) and x.size() < _COLLECT_MAX else x #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "owner": "Magma compatibility/runtime memory",
+  "reason": "A range as an element's coordinates is written out only below the collection bound; a longer one is no element of any ring here and gets Magma's error"
  },
  "lib/_magma.py :: _cyclic_group :: if n > _COLLECT_MAX: #0": {
   "class": "2",

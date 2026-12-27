@@ -10564,6 +10564,10 @@ class _MPolyVariable:
 # translator emits it: (the callee, the positions passed by reference),
 # for the procedures that check them (AssignNames).
 _REFCALL = [None]
+# (the intrinsics that check a variable without a value themselves: Sort(~S, ~p) gives p its first, and for the others
+# Magma says which argument has none)
+_CHECKED_REFS = frozenset(("Sort ParallelSort Prune Include Exclude SwapRows SwapColumns AddRow AddColumn MultiplyRow MultiplyColumn "
+                           "RemoveRow RemoveColumn").split())
 
 
 def _refcall(*args, **kw):
@@ -10590,7 +10594,7 @@ def _refcall(*args, **kw):
             for i in refs:
                 if i not in getattr(prog, "_mrefs", ()) and i < len(prog._mparams):
                     raise MagmaError("Argument %d must be a value (not a variable reference)" % (i + 1), "procedure call", False, at)
-        elif any(a is _UNASSIGNED for a in args):
+        elif any(a is _UNASSIGNED for a in args) and getattr(f, "__name__", None) not in _CHECKED_REFS:
             # (an intrinsic given a variable without a value)
             raise _bad_types(getattr(f, "__name__", "procedure call"), args)
         if _user_fn(prog):
@@ -12888,10 +12892,12 @@ _CALL_POS_NAMES = frozenset((
     "IdentityMatrix ZeroMatrix ScalarMatrix DiagonalMatrix MatrixRing MatrixAlgebra HorizontalJoin VerticalJoin "
     "DirectSum InsertBlock BlockMatrix IsSymmetric Minors Adjoint NullspaceMatrix IsConsistent "
     "ModularSymbols Newforms Polynomial PolynomialRing RSpace DihedralGroup Evaluate NumberField IsSquare IsUnit Sqrt"
+    " Sort ParallelSort Prune Exclude SwapRows SwapColumns AddRow AddColumn MultiplyRow MultiplyColumn RemoveRow RemoveColumn"
     " MaximalOrder Signature IntegralBasis ClassNumber ClassGroup UnitGroup Regulator UnitRank Decomposition "
     "LeadingMonomial Content PrimitivePart ContentAndPrimitivePart Contpp HasRoot IsMonic Reductum TrailingTerm TrailingCoefficient Exponents Support SquarefreePart IsDivisibleBy "
     "Interpolation ChebyshevT ChebyshevFirst ChebyshevU ChebyshevSecond HermitePolynomial LegendrePolynomial LaguerrePolynomial GegenbauerPolynomial BernoulliPolynomial DicksonFirst DicksonSecond CyclotomicPolynomial SwinnertonDyerPolynomial BaseRing CoefficientRing Denominator Terms Monomials Degree").split())
 _CALLPOS = []
+_IN_BODY = object()  # (in _CALLPOS, no call: from here on the calls are made by a function an intrinsic calls, Sort's comparison)
 
 
 def _call(*args, **kw):
@@ -12986,6 +12992,8 @@ def _call_pos(name):
     for pos, n in reversed(_CALLPOS):
         if n == name:
             return pos
+        if n is _IN_BODY:
+            return None  # (a call in the body of a function that an intrinsic calls: not on the statement's line)
     line, col = _pos[0], _pos[1]
     text = _src[1][line - 1] if 0 < line <= len(_src[1]) else ""
     rx = _re.compile(r"%s\s*\(" % _re.escape(name))
@@ -13172,7 +13180,11 @@ def _change_ring_poly(f, R):
     return _cr_poly(f, R)
 
 
-_unimplemented_signature("ChangeRing", "Mtrx", "Rng", ret="Mtrx")
+@_signature("ChangeRing", "Mtrx", "Rng", ret="Mtrx")
+def _change_ring_matrix(A, R):
+    """The matrix or vector A with its entries in the ring R."""
+    import _magma_matrix
+    return _magma_matrix.change_ring_of(A, R)
 
 
 def RootsInSplittingField(*args):
@@ -14818,8 +14830,13 @@ def _into(x, d, ring):
     t = d[0]
     num = isinstance(x, (int, _Fraction)) and not isinstance(x, bool)
     if t == "Z" and isinstance(x, MReal):
-        x = _more().real_int(x)  # (2.0 goes in, as Integers()!2.0)
-        return _NOCOERCE if x is None else x
+        # (the integer a real is, exactly: 1.0 and 2.0^100, not 1 + 2^-50)
+        if not x.m:
+            return 0
+        if x.e >= 0:
+            return x.m << x.e
+        low = (x.m & -x.m).bit_length() - 1  # (the zero bits at the end)
+        return x.m >> -x.e if low >= -x.e else _NOCOERCE
     if t == "Z":
         return int(x) if num and _Fraction(x).denominator == 1 else _NOCOERCE
     if t == "Q":
@@ -14880,6 +14897,37 @@ class _Refused(Exception):
     """A value _like refused, for callers with their own error."""
 
 
+def _coordinates_into(name, s, R, x, cannot):
+    """The sequence x as the element of R (the integers, the rationals or a finite field) that R!x is, for Include(s, x)
+    and Exclude(s, x): [3] is the integer 3, [1, 2] over GF(25) is 1 + 2*w.  Magma's error for one that is none, and
+    for a set or a tuple x."""
+    words, y = "Illegal coercion", _NOCOERCE
+    if isinstance(x, (MSeq, MRange)):
+        x = _as_seq(x) if isinstance(x, MRange) and x.size() < _COLLECT_MAX else x
+        if isinstance(x, MSeq) and not x and isinstance(R, _MFinField) and (
+                x.universe is _ZZ or isinstance(x.universe, _MFinField) and x.universe.p == R.p and R.n % x.universe.n == 0):
+            return R.K(0)  # (no coordinates: all are 0)
+        if isinstance(x, MSeq) and len(x) not in (1, 2) and R is _QQ and all(_num(c) or isinstance(c, MReal) for c in x):
+            words = "Sequence must have length 2 to lift into this field"
+        if isinstance(x, MSeq) and isinstance(R, _MFinField) and x and (
+                all(type(c) is int for c in x) or all(_is_ff(c) and _ffwrap(c.parent()).n == 1 and _ffwrap(c.parent()).p == R.p for c in x)):
+            if len(x) == 1:
+                return R.K(int(x[0]))
+            if len(x) > R.n:
+                words, x = "Sequence must have length %d to lift into this finite field" % R.n, "a"
+        try:
+            y = _ring_into(R, x)
+        except MagmaError as e:
+            words = str(e).split("\n", 1)[0]
+            if "not supported yet" in words:
+                raise
+    if y is not _NOCOERCE and y is not None:
+        return y
+    if isinstance(s, MSet):
+        raise MagmaError(words, "'%s'" % name, False)
+    raise MagmaError(cannot, "'%s'" % name)
+
+
 def _lift(name, s, x, cannot="Cannot lift element into sequence"):
     """x converted into the universe of s, for Include, Exclude, Append and
     Insert (the declared universe, else that of an element); Magma's
@@ -14890,12 +14938,21 @@ def _lift(name, s, x, cannot="Cannot lift element into sequence"):
     if _groups_in(s):
         _groups().universe(s)  # (declared from here on, when only its elements said it)
     if isinstance(getattr(s, "universe", None), (MSet, MSeq, MRange)):
-        # ({U | 1} for a set U takes only U's elements)
-        x = _member_of(s.universe, x)
-        if x is _NOCOERCE:
-            raise MagmaError("Object is not in the set" if isinstance(s, MSet) else cannot, "'%s'" % name, True, _located(name))
-        return x
+        # ({U | 1}, U a set or a sequence: x as the element of U it is)
+        U = s.universe
+        y = _member_of(U, x)
+        if y is not _NOCOERCE:
+            return y
+        if not isinstance(s, MSet):
+            raise MagmaError(cannot, "'%s'" % name)
+        _lift(name, _as_set(U), x)  # (the error of an x that doesn't go into U's own universe first, as Magma's)
+        raise MagmaError("Object is not in the %s" % ("set" if isinstance(U, MSet) else "sequence"), "'%s'" % name, False)
     w = _universe(s, True)
+    if name in ("Include", "Exclude") and isinstance(x, (MSeq, MRange, MTuple, MSet)):
+        R = getattr(s, "universe", None) if w is None or isinstance(getattr(s, "universe", None), _MFinField) else w[1] if w[0] == "struct" else _ZZ if type(w[1]) is int else _QQ if isinstance(w[1], _Fraction) else (
+            _ffwrap(w[1].parent()) if _is_ff(w[1]) else None)
+        if R is _ZZ or R is _QQ or isinstance(R, _MFinField):
+            return _coordinates_into(name, s, R, x, cannot)
     if isinstance(getattr(s, "universe", None), (_MFinField, _MFFPolyRing, _MMRing, _MResRing, _MPairUniverse, _MFunRat, _AbGroup, _MPolyQuotient)) or _is_perm_group(getattr(s, "universe", None)):
         # (declared, and known to _coerce_struct: Integers(5) too, so that 7
         # appended is 2, never 7, CORR-3FA-1)
@@ -14986,30 +15043,100 @@ def _lift(name, s, x, cannot="Cannot lift element into sequence"):
             u = w[1] if w[0] == "struct" else (_ffwrap(w[1].parent()) if _is_ff(w[1]) else None)
             if isinstance(x, _MPerm) and _is_perm_group(u) and (_groups().same_points(x.G, u) or x.G._n != u._n):
                 raise MagmaError("Could not find a covering group", "'%s'" % name, False)
-            if _is_ff(x) and isinstance(u, _MFinField) and u.p == _ffwrap(x.parent()).p:
+            if _is_ff(x) and isinstance(u, _MFinField):
                 # (a field's element into a set over a field it doesn't go
                 # into: Magma's words for K!x, Include({E!1}, a))
                 raise MagmaError("No embedding known into LHS field", "'%s'" % name, False)
+            if isinstance(u, _MFinField) and isinstance(x, _Fraction):
+                raise MagmaError("Division by zero", "'%s'" % name, False)  # (1/5 into GF(5))
+            if u is _ZZ or type(w[1]) is int:
+                if isinstance(x, _Fraction):
+                    raise MagmaError("Rational argument is not a whole integer", "'%s'" % name, False)
+                if _is_ff(x):
+                    raise MagmaError("Element not from a prime field", "'%s'" % name, False)
+            if isinstance(x, (MSeq, MRange)) and isinstance(w[1], MSeq) and len(w[1]):
+                raise MagmaError("Cannot lift sequence", "'%s'" % name, False)  # ([1/2] into { [ 1 ] })
             words = _matalg().ff_lift_words(x, w[1]) if isinstance(x, _MFFMat) or isinstance(w[1], _MFFMat) else "Illegal coercion"
             raise MagmaError(words, "'%s'" % name, False)
         raise MagmaError(cannot, "'%s'" % name, True, _call_pos(name) if name == "Append" else None)
     return y
 
 
-def Include(s, x):
-    x = _lift("Include", s, x)
-    if isinstance(s, MSet):
-        t = _own(s)
-        t.add(x)
-        _settle(t)
-        return t
-    s = _own(_as_seq(s))
-    if not any(_cmpeq(x, y) for y in s):
-        was = _rows_level(s)
-        s.append(x)
-        _settle(s)
-        _row_written(s, -1, was)
-    return s
+def _as_set(U):
+    """The set U, or a set over the sequence U's universe, for what the universe takes."""
+    if isinstance(U, MSet):
+        return U
+    t = MSet((), universe=getattr(U, "universe", None))
+    if isinstance(U, MRange):
+        t._inf = _ZZ
+    elif t.universe is None:
+        t._wit = _first_defined(U)
+    return t
+
+
+def _ref_positions(name):
+    """The positions given by reference in the call of the intrinsic `name` being made, () when it is a function's."""
+    rc = _REFCALL[0]
+    return rc[1] if rc is not None and rc[0] is globals()[name] else ()
+
+
+def _member_args(name, args, kinds):
+    """The collection S and the element x of Include(S, x) and Exclude(S, x), S of one of the kinds of set or a
+    sequence, by value or by reference."""
+    ok = len(args) == 2 and _ref_positions(name) in ((), (0,))
+    s = args[0] if args else None
+    if not ok or not (s is _UNASSIGNED or isinstance(s, (MSeq, MRange)) or isinstance(s, MSet) and s.kind in kinds):
+        raise _bad_types(name, args)
+    if s is _UNASSIGNED:
+        raise _inplace()._uninitialized(name, args)
+    return args
+
+
+def _plain_key(x):
+    """Whether two elements of one universe like x are equal just when their keys are (no scan needed)."""
+    return isinstance(x, (int, str, _Fraction)) or type(x) in (MTuple, MSeq) and all(map(_plain_key, x))
+
+
+def _place(s, x):
+    """The position (from 0) of the first element of the sequence s equal to x, an element of its universe, or -1."""
+    if isinstance(x, (int, str)):
+        try:
+            return s.index(x)
+        except ValueError:
+            return -1
+    return next((k for k, y in enumerate(s) if y is not _UNDEF and _cmpeq(x, y)), -1)
+
+
+def Include(*args):
+    """Include(S, x) and Include(~S, x): S with x in it, at its end if the elements have places; a multiset with one
+    more x.  An S that has x is unchanged."""
+    s, x = _member_args("Include", args, ("set", "indexed", "multi"))
+    x = _own(_lift("Include", s, x))
+    if isinstance(s, MRange):
+        n = s.size()
+        if _in_range(x, s):
+            return s
+        if n and x == s.a + n * s.c:
+            return MRange(s.a, x, s.c)  # (its next element: a longer range, as Magma's)
+        if n >= _COLLECT_MAX:
+            raise _collect_refusal()
+        s = _as_seq(s)
+    elif isinstance(s, MSeq):
+        s = _own(s)
+        if _place(s, x) >= 0:
+            return s
+    else:
+        s = _own(s)
+        s.range = None  # (no longer printed as a range, as Magma's, even with nothing added)
+        if s.kind == "multi" or x not in s and (_plain_key(x) or not _cmpeq_in(x, s)):
+            s.add(x)
+            _settle(s)
+        return s
+    was = _rows_level(s)
+    s.append(x)
+    _settle(s)
+    _row_written(s, -1, was)
+    return _fact_settle(s)
 
 
 def _trim(s):
@@ -15019,22 +15146,38 @@ def _trim(s):
     return s
 
 
-def Exclude(s, x):
-    if isinstance(s, MSet) and s.kind == "indexed":
-        raise _bad_types("Exclude", (s, x), _located("Exclude"))
+def Exclude(*args):
+    """Exclude(S, x) and Exclude(~S, x): S without x, a sequence without the first one, a multiset with one fewer.
+    An S without x is unchanged."""
+    s, x = _member_args("Exclude", args, ("set", "multi"))
     x = _lift("Exclude", s, x)
-    if isinstance(s, MSet):
-        t = _own(s)
-        _remember(t)
-        t.remove(x)
-        return t
-    s = _own(_as_seq(s))
-    _remember(s)
-    for k, y in enumerate(s):
-        if _cmpeq(x, y):
+    if isinstance(s, MRange):
+        if not _in_range(x, s):
+            return s
+        if x == s.a:
+            return MRange(s.a + s.c, s.b, s.c)
+        if x == s.b:
+            return MRange(s.a, s.b - s.c, s.c)
+        if s.size() > _COLLECT_MAX:
+            raise _collect_refusal()
+        s = _as_seq(s)
+        del s[(x - s[0]) // (s[1] - s[0])]
+        return s
+    s = _own(s)
+    if isinstance(s, MSeq):
+        k = _place(s, x)
+        if k >= 0:
+            _remember(s)
             del s[k]
-            break
-    return _trim(s)
+            _trim(s)
+        return s
+    s.range = None
+    if x not in s:
+        x = _NOCOERCE if _plain_key(x) else next((y for y in s.items if _cmpeq(x, y)), _NOCOERCE)
+    if x is not _NOCOERCE:
+        _remember(s)
+        s.remove(x)
+    return s
 
 
 def Remove(s, i):
@@ -15104,27 +15247,67 @@ class Perm(tuple):
         return "".join(cycles) or "Id"
 
 
-def Sort(s, f=None):
-    _complete(s, "Sort", more=() if f is None else (f,))
-    items = list(s)
-    if f is None:
-        _no_made("Sort", items, one=True)
-        _require_order(items, "Sort")
-        items = sorted(items, key=_matrix_sort_key(items))
-        if isinstance(s, MSet):
-            return _carry(MSet(items, kind="indexed", universe=_declared(s)), s)
-        return _carry(MSeq(items, _declared(s)), s)
-    import functools
-    order = sorted(range(len(items)), key=functools.cmp_to_key(lambda i, j: f(items[i], items[j])))
-    if isinstance(s, MSet):
-        # (an indexed set, without the permutation, as Magma's)
-        return _carry(MSet((items[i] for i in order), kind="indexed", universe=_declared(s)), s)
-    # the permutation taking positions in the result to positions in s
-    # (keeping a declared universe as the default sort does, CORR-CBA-2)
-    done = _carry(MSeq((items[i] for i in order), _declared(s)), s)
-    if _REFCALL[0] is not None and _REFCALL[0][1] == (0,):
-        return done  # (Sort(~S, f): no permutation asked for, nothing printed)
-    return _multi([done, Perm(i + 1 for i in order)])
+def _inplace():
+    """Sort, Prune and the row and column operations, loaded with the first call of one."""
+    import _magma_inplace
+    return _magma_inplace
+
+
+def Sort(*args):
+    """Sort(S), Sort(S, f), Sort(~S), Sort(~S, ~p), Sort(~S, f), Sort(~S, f, ~p): the sequence or indexed set S in
+    increasing order, or in the order of the comparison function f (f(a, b) negative: a before b), and the
+    permutation p with sorted[i] = S[i^p]."""
+    return _inplace().sort(args, _ref_positions("Sort"))
+
+
+def ParallelSort(*args):
+    """ParallelSort(~S, ~T): the sequence S in increasing order, the entries of T moved as S's are."""
+    return _inplace().parallel_sort(args, _ref_positions("ParallelSort"))
+
+
+def Prune(*args):
+    """Prune(S), Prune(~S): the sequence, list, tuple or string S without its last element."""
+    return _inplace().prune(args, _ref_positions("Prune"))
+
+
+def SwapRows(*args):
+    """SwapRows(A, i, j), SwapRows(~A, i, j): the matrix A with rows i and j exchanged."""
+    return _inplace().lines("SwapRows", args, _ref_positions("SwapRows"))
+
+
+def SwapColumns(*args):
+    """SwapColumns(A, i, j), SwapColumns(~A, i, j): the matrix A with columns i and j exchanged."""
+    return _inplace().lines("SwapColumns", args, _ref_positions("SwapColumns"))
+
+
+def AddRow(*args):
+    """AddRow(A, c, i, j), AddRow(~A, c, i, j): the matrix A with c times row i added to row j."""
+    return _inplace().lines("AddRow", args, _ref_positions("AddRow"))
+
+
+def AddColumn(*args):
+    """AddColumn(A, c, i, j), AddColumn(~A, c, i, j): the matrix A with c times column i added to column j."""
+    return _inplace().lines("AddColumn", args, _ref_positions("AddColumn"))
+
+
+def MultiplyRow(*args):
+    """MultiplyRow(A, c, i), MultiplyRow(~A, c, i): the matrix A with row i multiplied by c."""
+    return _inplace().lines("MultiplyRow", args, _ref_positions("MultiplyRow"))
+
+
+def MultiplyColumn(*args):
+    """MultiplyColumn(A, c, i), MultiplyColumn(~A, c, i): the matrix A with column i multiplied by c."""
+    return _inplace().lines("MultiplyColumn", args, _ref_positions("MultiplyColumn"))
+
+
+def RemoveRow(*args):
+    """RemoveRow(A, i), RemoveRow(~A, i): the matrix A without row i."""
+    return _inplace().lines("RemoveRow", args, _ref_positions("RemoveRow"))
+
+
+def RemoveColumn(*args):
+    """RemoveColumn(A, i), RemoveColumn(~A, i): the matrix A without column i."""
+    return _inplace().lines("RemoveColumn", args, _ref_positions("RemoveColumn"))
 
 
 def _index_of(name, s, x):
@@ -17405,6 +17588,9 @@ def _matrix_fits(R, x):
 
 
 def Matrix(*args):
+    if 1 <= len(args) <= 2 and isinstance(args[-1], (_smat.Matrix, _MVector) + _FFLIN):
+        import _magma_matrix
+        return _magma_matrix.matrix_from(args)
     R = None
     # Vector rows need both dimensions unless all three parameters are inferred.
     if len(args) == 2 or (len(args) == 3 and _is_ring(args[0])):
@@ -18582,6 +18768,8 @@ def _ff_collection(args):
 def _ff_matrix_sig(args):
     # Magma 2.18-5 takes vector rows with both dimensions or with
     # the field and dimensions all inferred.
+    if 1 <= len(args) <= 2 and isinstance(args[-1], _FFLIN):
+        return True  # (Matrix(A), Matrix(R, A))
     if not args or not isinstance(_matrix_vector_base(args[-1]), _MFinField):
         return None
     if len(args) == 1:
@@ -18643,9 +18831,8 @@ _FF_SIGS = {
     "Eltseq": lambda a: (len(a) == 1 and isinstance(a[0], (_MFFMat, _MFFVec))) or None,
     "Determinant": _M1, "Rank": _M1, "EchelonForm": _M1, "Kernel": _M1, "NullSpace": _M1, "Nullspace": _M1, "Transpose": _M1, "NumberOfRows": _M1, "NumberOfColumns": _M1,
     "Nrows": _M1, "Ncols": _M1, "CharacteristicPolynomial": _M1, "MinimalPolynomial": lambda a: _M1(a) or None, "Trace": lambda a: _M1(a) or None,
-    # (of a polynomial or its ring: its signatures check the rest; of a
-    # matrix, Magma has one: refused in words)
-    "ChangeRing": lambda a: (len(a) >= 1 and isinstance(a[0], (_MFFPoly, _MFFPolyRing))) or None,
+    # (of a polynomial or its ring, a matrix or a vector: its signatures check the rest)
+    "ChangeRing": lambda a: (len(a) >= 1 and isinstance(a[0], (_MFFPoly, _MFFPolyRing) + _FFLIN)) or None,
     "RootsInSplittingField": lambda a: _P1(a) or (False if any(isinstance(x, _MFFPoly) for x in a) else None),
 }
 for _n in ("Gcd", "GCD", "GreatestCommonDivisor", "Lcm", "LCM", "LeastCommonMultiple"):
@@ -18669,14 +18856,18 @@ for _n in ("Basis", "Zero"):
 # (those that only move a collection's elements, or count them: any collection)
 for _n in ("Seqset", "SequenceToSet", "Set", "Setseq", "SetToSequence", "IsEmpty", "Remove", "Subsets"):
     _FF_SIGS[_n] = lambda a: (_ff_collection(a) and all(map(_int, a[1:]))) or None
-for _n in ("Append", "Include", "Exclude", "Insert", "Index", "Position", "Reverse", "Multiplicity"):
+for _n in ("Append", "Include", "Exclude", "Insert", "Index", "Position", "Reverse", "Multiplicity", "Sort", "ParallelSort", "Prune"):
     _FF_SIGS[_n] = _ff_collection
+_LINE_NAMES = "SwapRows SwapColumns AddRow AddColumn MultiplyRow MultiplyColumn RemoveRow RemoveColumn".split()
+for _n in _LINE_NAMES:
+    _FF_SIGS[_n] = lambda a: True  # (they check their arguments themselves)
 
 
 # Intrinsics that take any values, whatever they hold, and those that only
 # move a collection's elements: the guard looks at their own arguments, not
 # inside them (an Append in a loop doesn't walk the sequence each time).
-_FF_PLAIN = frozenset("Parent Type ISA Sprint Sprintf Append Include Exclude Insert Index Position Reverse Explode".split())
+_FF_PLAIN = frozenset("Parent Type ISA Sprint Sprintf Append Include Exclude Insert Index Position Reverse Explode Sort ParallelSort Prune".split()
+                      + _LINE_NAMES)
 
 
 # the named parameters of an intrinsic over finite fields whose call the
@@ -19702,7 +19893,7 @@ def _identity(G):
 # here (None: any position).  Checked against Magma.
 _STR_ARGS = {"Sprint": None, "Sprintf": None, "Type": None, "Parent": None, "ISA": None, "Index": None, "Position": None,
              "Append": {1}, "Include": {1}, "Exclude": {1}, "Insert": {2},
-             "Reverse": {0}, "StringToInteger": {0}, "EllipticCurve": {0},
+             "Reverse": {0}, "Prune": {0}, "StringToInteger": {0}, "EllipticCurve": {0},
              "ModularSymbols": {0}, "Newforms": {0}, "PolynomialRing": {2},
              "CyclicGroup": {0}, "DihedralGroup": {0}}  # (a category is a string underneath: CyclicGroup(GrpPerm, n))
 # Intrinsics taking integers only, at these positions: a rational there,
@@ -19827,8 +20018,8 @@ def _common_kind(name, args):
     return args
 
 
-# (what Sort(~S) and Reverse(~S) take, by reference; the other intrinsics' calls by reference aren't checked)
-_BY_REF_TYPES = {"Sort": ("SeqEnum", "SetIndx"), "Reverse": ("SeqEnum",)}
+# (what Reverse(~S) takes, by reference; Sort and those of _CHECKED_REFS check theirs, the others' aren't checked)
+_BY_REF_TYPES = {"Reverse": ("SeqEnum",)}
 
 
 def _takes(name, args):

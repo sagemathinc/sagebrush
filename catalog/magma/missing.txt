@@ -19,7 +19,6 @@ EchelonForm
 ElementaryDivisors
 EllipticCurve
 Eltseq
-Exclude
 Format
 FourDescent
 Gamma0
@@ -28,7 +27,6 @@ HeckePolynomial
 HermiteForm
 HyperellipticCurve
 Image
-Include
 Insert
 IntegralBasis
 Inverse

@@ -166,7 +166,9 @@ TABLE = {
     "Remove": (["sequences and sets"], "A sequence without its i-th element."),
     "Insert": (["sequences and sets"], "A sequence with an element inserted at position i."),
     "Reverse": (["sequences and sets"], "A sequence in reverse order."),
-    "Sort": (["sequences and sets"], "A sequence in increasing order, or by a comparison function."),
+    "Sort": (["sequences and sets"], "A sequence in increasing order, or in the order of a comparison function; the permutation too."),
+    "ParallelSort": (["sequences and sets"], "Sort a sequence and move the entries of a second one the same way, by reference."),
+    "Prune": (["sequences and sets"], "A sequence, list, tuple or string without its last element."),
     "Index": (["sequences and sets"], "The first position of an element in a sequence (0 if absent)."),
     "Position": (["sequences and sets"], "The same as Index."),
     "IsEmpty": (["sequences and sets"], "Whether a set or sequence is empty."),
@@ -304,7 +306,15 @@ TABLE = {
     "Trace": (["number fields", "matrices"], "The trace of an element or of a square matrix, by the type of its argument."),
     "MinimalPolynomial": (["number fields", "finite fields", "matrices"], "The minimal polynomial of an algebraic number, of a finite field element (optionally over a subfield), or of a square matrix."),
     # matrices
-    "Matrix": (["matrices"], "A matrix from rows or from a size and entries."),
+    "Matrix": (["matrices"], "A matrix from rows, from a size and entries, or from a matrix, over another ring too."),
+    "SwapRows": (["matrices"], "A matrix with two rows exchanged."),
+    "SwapColumns": (["matrices"], "A matrix with two columns exchanged."),
+    "AddRow": (["matrices"], "A matrix with a multiple of one row added to another."),
+    "AddColumn": (["matrices"], "A matrix with a multiple of one column added to another."),
+    "MultiplyRow": (["matrices"], "A matrix with one row multiplied by a scalar."),
+    "MultiplyColumn": (["matrices"], "A matrix with one column multiplied by a scalar."),
+    "RemoveRow": (["matrices"], "A matrix without one of its rows."),
+    "RemoveColumn": (["matrices"], "A matrix without one of its columns."),
     "HermiteForm": (["matrices"], "The Hermite normal form of an integer matrix."),
     "EchelonForm": (["matrices"], "The echelon form of a matrix."),
     "Kernel": (["matrices"], "The kernel {v : v * A = 0} of a matrix, a subspace with its echelonized basis, and its inclusion map."),
@@ -869,7 +879,26 @@ FF""",
 [ 3, 2, 1 ]""",
     "Sort": """\
 > Sort([5, 1, 4]);
-[ 1, 4, 5 ]""",
+[ 1, 4, 5 ]
+> Sort(["pear", "fig", "apple"], func<a, b | #a - #b>);
+[ fig, pear, apple ]
+(1, 2)
+> S := [30, 10, 20];
+> Sort(~S, ~p);
+> S;
+[ 10, 20, 30 ]
+> p;
+(1, 2, 3)""",
+    "ParallelSort": """\
+> S := [3, 1, 2]; T := ["c", "a", "b"];
+> ParallelSort(~S, ~T);
+> S;
+[ 1, 2, 3 ]
+> T;
+[ a, b, c ]""",
+    "Prune": """\
+> Prune([1, 2, 3]);
+[ 1, 2 ]""",
     "Index": """\
 > Index([7, 8, 9], 8);
 2""",
@@ -1422,6 +1451,46 @@ Rational Field""",
 > K<w> := QuadraticField(7);
 > MinimalPolynomial(1 + w);
 $.1^2 - 2*$.1 - 6""",
+    "SwapRows": """\
+> A := Matrix(2, 2, [1, 2, 3, 4]);
+> SwapRows(A, 1, 2);
+[3 4]
+[1 2]""",
+    "SwapColumns": """\
+> A := Matrix(2, 2, [1, 2, 3, 4]);
+> SwapColumns(A, 1, 2);
+[2 1]
+[4 3]""",
+    "AddRow": """\
+> A := Matrix(2, 2, [1, 2, 3, 4]);
+> AddRow(A, 10, 1, 2);
+[ 1  2]
+[13 24]""",
+    "AddColumn": """\
+> A := Matrix(2, 2, [1, 2, 3, 4]);
+> AddColumn(A, 10, 1, 2);
+[ 1 12]
+[ 3 34]""",
+    "MultiplyRow": """\
+> A := Matrix(2, 2, [1, 2, 3, 4]);
+> MultiplyRow(A, 5, 2);
+[ 1  2]
+[15 20]""",
+    "MultiplyColumn": """\
+> A := Matrix(2, 2, [1, 2, 3, 4]);
+> MultiplyColumn(A, 5, 2);
+[ 1 10]
+[ 3 20]""",
+    "RemoveRow": """\
+> A := Matrix(3, 2, [1, 2, 3, 4, 5, 6]);
+> RemoveRow(A, 2);
+[1 2]
+[5 6]""",
+    "RemoveColumn": """\
+> A := Matrix(2, 3, [1, 2, 3, 4, 5, 6]);
+> RemoveColumn(A, 1);
+[2 3]
+[5 6]""",
     "Matrix": """\
 > A := Matrix(Integers(), 2, 3, [1, 2, 3, 4, 5, 6]);
 > A;
@@ -1637,6 +1706,8 @@ SIGNATURES = {
                          "> P<x> := PolynomialRing(Integers());\n> ChangeRing(P, GF(25));\nUnivariate Polynomial Ring over GF(5^2)\nMapping from: RngUPol: P to Univariate Polynomial Ring over GF(5^2)"),
         "RngUPolElt, Rng": ("The polynomial with each coefficient coerced into R; between finite fields into an overfield or a subfield.",
                             "> K<b> := GF(16); U<u> := PolynomialRing(K); F<a> := GF(4);\n> ChangeRing(u^2 + b^5*u + 1, F);\n$.1^2 + a*$.1 + 1"),
+        "Mtrx, Rng": ("The matrix with each entry coerced into R (the integers, the rationals or a finite field); of a vector, the vector.",
+                      "> A := Matrix(2, 2, [1, 2, 3, 9]);\n> ChangeRing(A, GF(7));\n[1 2]\n[3 2]"),
         "CrvEll, FldFin": ("An elliptic curve over the rationals reduced modulo the field's characteristic (# is its number of points); where the model is singular, a plane curve.",
                            "> E := EllipticCurve([0, -1, 1, -10, -10]);\n> #ChangeRing(E, GF(101));\n111"),
     },
