@@ -83,8 +83,9 @@ export type NotebookChrome = {
   wire(): void;
   /** the file has another name now (`history`: the key its TimeTravel is kept under then) */
   renamed(path: string, address: string | null, history: string | null): void;
-  /** TimeTravel: an edit recorded (doc, its base), and the history opened (after wire) */
-  record(doc: unknown, base: unknown): void;
+  /** TimeTravel: an edit recorded (doc, its base; "head": the notebook as it is now, whatever was here), and the history opened
+   *  (after wire). `elsewhere`: it was changed where its file is, not in this notebook. */
+  record(doc: unknown, base: unknown, meta?: { elsewhere: true }): void;
   startHistory(): void;
   /** Python's files: a message of the kernel's (true when it was one) and the files given to a new interpreter */
   pyFileMessage(m: any): boolean;
@@ -435,7 +436,7 @@ export function notebookChrome(o: {
     sec.append(head, el("p", "muted hnb-ttnote", "The cells as they were, version by version, kept in this browser (outputs are not kept). Reverting adds a new version, so it can be undone here too."), viewEl);
     top.append(sec);
     let h: any = null, view: any = null, why = "", store: any = null, begun: Promise<void> | null = null;
-    const queue: { doc: any; base: any }[] = [];
+    const queue: { doc: any; base: any; meta?: { elsewhere: true } }[] = [];
     const versions = () => h?.versions() ?? [];
     function draw(toEnd = false) {
       const vs = versions(), atEnd = +slider.value === +slider.max;
@@ -446,7 +447,7 @@ export function notebookChrome(o: {
       prev.disabled = !v || v.index === 0;
       next.disabled = !v || v.index === vs.length - 1;
       if (!v) { info.textContent = why || (h ? "No versions yet." : "Loading the history…"); view?.load({ mode: o.comp()?.mode ?? "python", cells: [] }); return; }
-      info.textContent = `Version ${v.index + 1} of ${vs.length} · ${new Date(v.ms).toLocaleString()}`;
+      info.textContent = `Version ${v.index + 1} of ${vs.length} · ${new Date(v.ms).toLocaleString()}${h.metaOf(v.time)?.elsewhere ? " · changed elsewhere" : ""}`;
       const doc = h.docAt(v.time);
       view ??= o.mod().createNotebook(viewRoot, { readOnly: true, mode: doc.mode, assetBase: SITE.href, remotePictures: "click" });
       view.load(doc);
@@ -499,7 +500,7 @@ export function notebookChrome(o: {
           await hh.init();
           if (!alive) return hh.close();
           h = hh;
-          for (const { doc, base } of queue.splice(0)) if (base) h.record(doc, base === "head" ? h.docOfHead() : base);
+          for (const { doc, base, meta } of queue.splice(0)) if (base) h.record(doc, base === "head" ? h.docOfHead() : base, meta);
           h.on(() => { if (!sec.hidden) draw(false); });
           if (!sec.hidden) draw(true);
         } catch (e) { why = `TimeTravel couldn't load: ${String((e as Error)?.message ?? e).slice(0, 200)}`; if (!sec.hidden) draw(true); }
@@ -510,7 +511,7 @@ export function notebookChrome(o: {
         const p: Promise<void> = Promise.resolve(begun).then(() => store?.renameTo(now)).catch((e: unknown) => console.warn("history:", e)).finally(() => taking.delete(p));
         taking.add(p);
       },
-      record(doc: any, base: any) { if (!base) return; if (h) h.record(doc, base); else queue.push({ doc, base }); },
+      record(doc: any, base: any, meta?: { elsewhere: true }) { if (!base) return; if (h) h.record(doc, base === "head" ? h.docOfHead() : base, meta); else queue.push({ doc, base, meta }); },
       close() { try { h?.close(); } catch {} try { view?.destroy?.(); } catch {} },
     };
   }
@@ -558,7 +559,7 @@ export function notebookChrome(o: {
       if (!kpop.hidden) drawPop();
       if (history) tt?.renamed(history);
     },
-    record: (doc, base) => tt?.record(doc, base),
+    record: (doc, base, meta) => tt?.record(doc, base, meta),
     startHistory: () => void tt?.start(),
     pyFileMessage,
     pyFilesNow: () => [...pyFiles],
