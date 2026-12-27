@@ -4532,7 +4532,8 @@ def _packed_power(f, n):
 
 
 def _long_product(a, b):
-    """The integer a b, by products of at most 2^26 bits: Stop is heard between two of them, never within one."""
+    """The integer a b, by products of at most 2^26 bits.  Stop is heard where a pass of a loop begins, never within a
+    product of integers, so the shorter products are made in one."""
     if a.bit_length() + b.bit_length() <= 1 << 26:
         return a * b
     if abs(a) < abs(b):
@@ -4540,9 +4541,10 @@ def _long_product(a, b):
     h = a.bit_length() // 2
     hi, lo = a >> h, a & ((1 << h) - 1)
     if a != b:
-        return (_long_product(hi, b) << h) + _long_product(lo, b)
-    x, z, m = _long_product(hi, hi), _long_product(lo, lo), hi + lo
-    return (x << (2 * h)) + ((_long_product(m, m) - x - z) << h) + z
+        x, z = [_long_product(u, b) for u in (hi, lo)]
+        return (x << h) + z
+    x, z, m = [_long_product(u, u) for u in (hi, lo, hi + lo)]
+    return (x << (2 * h)) + ((m - x - z) << h) + z
 
 
 def _joined(c, w):

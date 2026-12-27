@@ -31,5 +31,10 @@
   "explained": true,
   "owner": "Sage kernel",
   "reason": "Graph workspace estimates against a quarter of the heap raise SagebrushMemoryError."
+ },
+ "lib/_sage_graph_search.py :: solver :: raise NotImplementedError(\"%s solver selection\" % what) #0": {
+  "class": "coverage",
+  "owner": "Sage kernel",
+  "reason": "The requested graph algorithm, solver or weighting option is unavailable."
  }
 }
