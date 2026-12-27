@@ -314,6 +314,17 @@ test("NumPy and pandas: more values nearer to the exact one", () => {
   for (const [ours, reference, exact] of near) assert.ok(Math.abs(ours - exact) < Math.abs(reference - exact));
 });
 
+test("NumPy: a polynomial beside a NumPy integer, and scalars NumPy refuses; Boolean weights of a histogram", () => {
+  const out = run([
+    "import math, numpy as np",
+    "print(repr(np.int64(3) - np.poly1d([1, 2])), repr(3 - np.poly1d([1, 2])))", // NumPy: array([2, 1]) first
+    "print(math.trunc(np.float32(1.5)), round(np.bool_(True)), np.sqrt(2**64))", // NumPy: TypeError each
+    "import matplotlib; matplotlib.use('agg'); import matplotlib.pyplot as plt",
+    "print(plt.hist([0, 0], bins=1, weights=[True, True])[0].tolist())", // Matplotlib: [1.0]
+  ].join("\n"));
+  assert.equal(out, "poly1d([-1,  1]) poly1d([-1,  1])\n1 1 4294967296.0\n[2.0]");
+});
+
 test("NumPy, pandas and Matplotlib: answers the definition decides, or that depend on the reference's CPU", () => {
   const out = run(PANDAS + [
     "print(np.fft.irfft(np.array([7+0j])[:0], n=4).tolist(), np.fft.irfft(np.array([9+0j])[:0], n=4).tolist())",

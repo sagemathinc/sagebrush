@@ -529,6 +529,10 @@
    "kind": "host",
    "owner": "host"
   },
+  "web/notebook/notebook.js :: drawn :: t.innerHTML = renderMarkdown(text, { attachments, fileFolder: folder, fileImage: (p) => ({ url: `blob:${p}`, w: 1, h: 1 }), cocalcBlobs, myst: directives?.plainHook() }); #0": {
+   "kind": "none",
+   "owner": "host"
+  },
   "web/notebook/output-frames.js :: createOutputFrames :: export function createOutputFrames({ srcdoc = null, url = null, cap = DEFAULT_CAP, root = null, onEvent = () => {}, loadMs = LOAD_MS, commitMs = COMMIT_MS } = {}) { #0": {
    "kind": "renderer",
    "owner": "renderer"

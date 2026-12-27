@@ -77,9 +77,9 @@ export function readState<T>(path: string, f: StateFormat<T>): T {
   return value;
 }
 
-/** Write a state file at the format's current version, atomically (see the top of this file). */
-export function writeState<T>(path: string, f: StateFormat<T>, data: T): void {
-  writeFileAtomic(path, JSON.stringify({ v: f.version, data }));
+/** Write a state file at the format's current version, atomically (see the top of this file; `settle`: writeFileAtomic's). */
+export function writeState<T>(path: string, f: StateFormat<T>, data: T, settle?: (dir: string) => void): void {
+  writeFileAtomic(path, JSON.stringify({ v: f.version, data }), settle);
 }
 
 /** The folders that weren't there and couldn't be made as the host started: only these are made later. One that was there
@@ -99,8 +99,9 @@ export function openFolder(dir: string, log: (s: string) => void = () => {}): vo
 export const filesIn = (dir: string): string[] => (unmade.has(dir) && !isThere(dir) ? [] : readdirSync(dir));
 
 /** Write a text file atomically, as a state file is written (mode 0600, every byte, flushed, renamed in, the folder
- *  flushed): a crash leaves the old file or the new one, never a part. */
-export function writeFileAtomic(path: string, text: string): void {
+ *  flushed): a crash leaves the old file or the new one, never a part. `settle` flushes the folder for a caller that has to
+ *  know: what it throws is thrown, and the new file is there by then, but not for certain after a power cut. */
+export function writeFileAtomic(path: string, text: string, settle?: (dir: string) => void): void {
   const tmp = join(dirname(path), `.${basename(path)}.${randomBytes(6).toString("hex")}.tmp`);
   let fd: number;
   // (its folder couldn't be made as the host started, for want of room: now, maybe)
@@ -119,6 +120,7 @@ export function writeFileAtomic(path: string, text: string): void {
   } catch (e) { closeSync(fd); rmSync(tmp, { force: true }); throw e; }
   closeSync(fd);
   try { renameSync(tmp, path); } catch (e) { rmSync(tmp, { force: true }); throw e; }
+  if (settle) return settle(dir);
   // (the folder's entry too, so the rename survives a power cut; some file systems refuse fsync on a folder)
   try { const d = openSync(dirname(path), "r"); try { fsyncSync(d); } finally { closeSync(d); } } catch {}
 }

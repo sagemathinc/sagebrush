@@ -188,6 +188,9 @@ try {
     ok(many && t.pressed && !t.bar && t.trash[2] > 0, "…and with the side panel opened over it, a press on Trash is Trash's", t);
     await P.send("Emulation.clearDeviceMetricsOverride");
   } finally { A.stop?.(); }
+  // (till the page knows that it's gone: one reloaded before that looks for its agent again, and the stand-in answers nothing
+  //  in a page that had one)
+  ok(await seen(`document.querySelector("#connect").textContent === "Connect Claude"`), "the agent stopped: the page says it isn't connected", await text("#who"));
 
   // ---- the stand-in: for tests on this device, and nowhere else on the new page
   const answers = async () => { await write("What can you do?"); await enter(); return seen(`document.querySelectorAll("#log .turn").length > 0`, 3000); };
