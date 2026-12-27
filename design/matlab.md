@@ -426,9 +426,9 @@ ones, but not `KeyboardInterrupt` (Ctrl-C) or `SystemExit`.
 
 ## Classes (classdef)
 
-Value and handle classes, inheritance, events, enumerations and metaclass
-objects are supported; operator overloading, indexing overloads, property
-methods and validation, and dynamic properties are still to come.
+Value and handle classes, inheritance, events, enumerations, metaclass
+objects and a class's own indexing are supported; operator overloading,
+property methods and validation, and dynamic properties are still to come.
 
 - **Files:** a class is a classdef file found as a function is: `Name.m` in
   the current folder or on the path, `@Name/Name.m` (whose other files are
@@ -619,8 +619,8 @@ call) follow MATLAB's documentation of them and are checked against Octave
   as integers where they are, else as the shortest text that reads back as
   the double, as Octave writes them. `ConvertInfAndNaN` and `PrettyPrint`
   are supported. Complex and sparse values are refused, as MATLAB refuses them;
-  so are object arrays, datetime, categorical, containers.Map and
-  enumerations; MATLAB's tables are missing in Sagebrush.
+  so are object arrays, tables, datetime, categorical, containers.Map and
+  enumerations.
 - **Decoding:** arrays of numbers become column vectors (nulls NaN), arrays of
   numeric (or of logical) arrays of one size an array of one more dimension,
   arrays of objects with the same names in the same order struct arrays,
