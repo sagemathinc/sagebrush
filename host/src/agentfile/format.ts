@@ -182,6 +182,8 @@ export class Settle {
       const m = this.own.get(p.turn_id); if (m !== undefined && type !== "turn_started" && type !== "turn_info") this.ran.set(m, true);
     }
   }
+  /** the questions asked in it */
+  get asked() { return this.qs.asked(); }
   end(): Event[] {
     const out: Event[] = [], add = (method: string, params: Record<string, unknown>) => { const e = { t: this.t, method, params }; this.qs.apply(e); out.push(e); };
     for (const turn_id of this.open) add("turn.event", { turn_id, event: { type: "turn_finished", outcome: "interrupted" } });
