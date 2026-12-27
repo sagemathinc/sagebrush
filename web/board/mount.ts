@@ -2772,7 +2772,8 @@ export function mountBoard(root: HTMLElement, host: BoardHost) {
   let viewing: BoardDoc | null = null;
   let liveCode: Board["code"] = null;
   const slider = $("ttslider") as HTMLInputElement;
-  let all: Everywhere<BoardDoc> | null = null, ttAt: { time: string; end: boolean } | null = null;
+  // (`ttTo`: the number the slider was moved to, until that version is here; this browser's own alone, without `all`)
+  let all: Everywhere<BoardDoc> | null = null, ttAt: { time: string; end: boolean } | null = null, ttTo: number | null = null;
   async function openTimeTravel() {
     const g = historyGen;
     const h = await recordNow();
@@ -2788,24 +2789,25 @@ export function mountBoard(root: HTMLElement, host: BoardHost) {
     // (code is shown, not run: the live outputs are the board's as it is now)
     liveCode = board.code;
     board.setCode(null);
-    ttAt = null;
-    slider.max = slider.value = String(h.versions().length - 1);
+    ttAt = ttTo = null;
     ttUpdate();
     slider.focus();
     // (the other browsers' come to it: this one's are there at once)
     const more = await host.everywhere?.(docId, h, () => { if (!$("tt").hidden) ttUpdate(); }).catch((e) => { console.warn("board: TimeTravel:", e); return null; });
     if (g !== historyGen || destroyed || $("tt").hidden || all) return more?.close();
     all = more ?? null;
+    if (all && ttTo !== null) { all.goTo(ttTo); ttTo = null; }
     ttUpdate();
   }
   function ttUpdate() {
     const vs: (Version & { where?: string; same?: string[] })[] = (all ?? boardHistory)?.versions() ?? [];
     // (the one shown stays, whatever came before it; the newest, if that was it)
     // (the earlier ones come as the slider is moved to them: web/timetravel/everywhere.ts)
-    const before = all?.earlier ?? 0, gone = all?.arrived();
+    const before = (all ? all.earlier : boardHistory?.earlier?.()) ?? 0, gone = all ? all.arrived() : ttTo === null ? undefined : ttTo < before ? null : vs[ttTo - before];
     slider.max = String(Math.max(0, before + vs.length - 1));
     if (gone === null) { $("ttwhen").textContent = "Loading earlier versions…"; ($("ttrevert") as HTMLButtonElement).disabled = true; return; }
-    if (gone) ttAt = { time: gone.time, end: gone.index === vs.length - 1 };
+    ttTo = null;
+    if (gone) ttAt = { time: gone.time, end: gone.time === vs.at(-1)?.time };
     const at = !ttAt || ttAt.end ? vs.length - 1 : vs.findIndex((x) => x.time === ttAt!.time || x.same?.includes(ttAt!.time)), i = at < 0 ? vs.length - 1 : at, v = vs[i];
     slider.value = String(before + i);
     if (!v) return;
@@ -2835,7 +2837,15 @@ export function mountBoard(root: HTMLElement, host: BoardHost) {
     if (now) redraw().catch(fail);
   }
   let ttFrame = 0;
-  slider.oninput = () => { const n = Number(slider.value), v = all ? all.goTo(n) : boardHistory?.versions()[n]; if (v) ttAt = { time: v.time, end: slider.value === slider.max }; if (!ttFrame) ttFrame = requestAnimationFrame(() => { ttFrame = 0; ttUpdate(); }); };
+  slider.oninput = () => {
+    const n = Number(slider.value), h = boardHistory, v = all?.goTo(n);
+    if (v) ttAt = { time: v.time, end: slider.value === slider.max };
+    else if (!all) {
+      ttTo = n;
+      if (n < (h?.earlier?.() ?? 0)) void h!.back!(n).then(() => { if (!$("tt").hidden && h === boardHistory && !all) ttUpdate(); }).catch((e) => { ttTo = null; ttUpdate(); fail(e); });
+    }
+    if (!ttFrame) ttFrame = requestAnimationFrame(() => { ttFrame = 0; ttUpdate(); });
+  };
   $("timetravel").onclick = () => (host.timeTravel ? host.timeTravel() : openTimeTravel());
   $("ttclose").onclick = () => closeTimeTravel();
   $("ttrevert").onclick = async () => {

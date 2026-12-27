@@ -1,0 +1,73 @@
+// ci: web-browser/board-c order=51
+// A whiteboard of 760 versions in this browser (web/board/mount.ts, web/notebook/patch-history.js): the page reads the last
+// ones, and the earlier ones as TimeTravel's slider is moved there, which stays where it was put.  Serve web/dist first
+// (python3 web/serve.py 8765), then
+//   node web/board/test-history-long.mjs
+import { spawn } from "node:child_process";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { devtoolsPort } from "../test-port.mjs";
+
+const base = process.env.SB_URL ?? "http://127.0.0.1:8765/", sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const profile = mkdtempSync(join(tmpdir(), "sb-history-long-"));
+const chrome = spawn(process.env.CHROME ?? "chromium", ["--headless", "--no-sandbox", "--remote-debugging-port=0", "--window-size=1280,800", `--user-data-dir=${profile}`, "about:blank"], { stdio: "ignore" });
+let count = 0, failed = 0;
+const ok = (c, what, detail) => { count++; if (!c) failed++; console.log((c ? "ok   " : "FAIL ") + what + (c ? "" : "  " + JSON.stringify(detail)?.slice(0, 600))); };
+
+/** On the page: this board's history made `to` versions long, as an editor of another tab makes them. */
+const grow = async (to) => {
+  const h = await import("/sagebrush-history.js"), codec = h.createImmerDbCodec({ primaryKeys: ["type", "page", "id"], stringCols: ["title", "text", "code", "detail", "label", "intro"] }), envs = [];
+  const db = await new Promise((ok, no) => { const r = indexedDB.open("sagebrush-board-history"); r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); });
+  const rows = await new Promise((ok, no) => { const r = db.transaction("history").objectStore("history").getAll(); r.onsuccess = () => ok(r.result.filter((x) => x.env && x.nb.startsWith("board:local:"))); r.onerror = () => no(r.error); });
+  const p = await new h.PatchHistory({ loadInitial: async () => ({ patches: rows.map((x) => x.env), hasMore: false }), append: (e) => { envs.push(JSON.parse(JSON.stringify(e))); }, subscribe: () => () => {} }, codec).init();
+  for (let i = rows.length; i < to; i++) p.commit(p.committed().set({ type: "doc", page: "", id: "", title: `mark ${i}.` }));
+  await new Promise((ok, no) => { const tx = db.transaction("history", "readwrite"); for (const env of envs) tx.objectStore("history").put({ nb: rows[0].nb, time: env.time, env }); tx.oncomplete = ok; tx.onabort = () => no(tx.error); });
+  db.close();
+  return rows.length;
+};
+/** …what of its versions is read from the database, from now on. */
+const counted = `(() => { const g = IDBObjectStore.prototype.getAll; window.__read = 0; IDBObjectStore.prototype.getAll = function (...a) { const q = g.apply(this, a); q.addEventListener("success", () => { window.__read += q.result.filter((x) => x?.env).length; }); return q; }; })()`;
+
+try {
+  const port = await devtoolsPort(profile);
+  let target;
+  for (let i = 0; i < 300 && !target; i++) { target = (await (await fetch(`http://127.0.0.1:${port}/json`)).json().catch(() => [])).find((t) => t.type === "page"); if (!target) await sleep(100); }
+  const ws = new WebSocket(target.webSocketDebuggerUrl), waiting = new Map();
+  await new Promise((r) => (ws.onopen = r));
+  let n = 0;
+  ws.onmessage = (e) => { const m = JSON.parse(e.data); waiting.get(m.id)?.(m.result ?? m.error); waiting.delete(m.id); };
+  const send = (method, params = {}) => new Promise((ok, no) => { const id = ++n, t = setTimeout(() => no(new Error(`${method}: no answer within 60 s`)), 60_000); waiting.set(id, (r) => { clearTimeout(t); ok(r); }); ws.send(JSON.stringify({ id, method, params })); });
+  const ev = async (expression) => { const r = await send("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true }); if (r.exceptionDetails) throw new Error(JSON.stringify(r.exceptionDetails).slice(0, 400)); return r.result?.value; };
+  const until = async (expr, ms = 20_000) => { for (const t = Date.now(); Date.now() - t < ms; await sleep(50)) if (await ev(expr).catch(() => false)) return true; return false; };
+  const at = (k) => `document.querySelector('[data-sbb="${k}"]')`, says = `${at("ttwhen")}.textContent`;
+  const go = async (search) => { await send("Page.navigate", { url: `${base}board/${search}` }); await until("window.sagebrush?.board?.snapshot?.().doc != null", 60_000); };
+  const travel = async () => { await ev(`(${at("timetravel")}.click(), true)`); await until(`/^Version/.test(${says})`); };
+  const moved = (i) => ev(`(${at("ttslider")}.value = "${i}", ${at("ttslider")}.dispatchEvent(new Event("input")), true)`);
+  const bar = () => ev(`[${says}.split(" · ")[0], ${at("ttslider")}.value, ${at("ttslider")}.max]`), same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+  for (const m of ["Page.enable", "Runtime.enable"]) await send(m);
+  await send("Page.addScriptToEvaluateOnNewDocument", { source: counted });
+
+  await go("?new=python");
+  await ev(`window.sagebrush.board.edit((d) => { d.title = "first"; d.nodes = [{ id: "n", title: "kept" }]; }).then(() => 1)`);
+  await until(`window.sagebrush.board.versions().then((l) => l.length > 0)`);
+  await sleep(300);
+  const search = await ev("location.search"), had = await ev(`(${grow})(700)`);
+  // (opened with all of them once: what the file has is one more version, and a snapshot is kept; then more are made)
+  await go(search); await travel();
+  ok(had > 0 && same(await bar(), ["Version 701 of 701", "700", "700"]), "700 versions: TimeTravel is at the newest", [had, await bar()]);
+  await sleep(500);
+  await ev(`(${grow})(760)`);
+  await go(search); await travel();
+  const read = await ev("window.__read"), top = await bar();
+  ok(same(top, ["Version 761 of 761", "760", "760"]) && read < 200, "…opened again, 60 later: how many there are is known, and not all of them were read", [top, read]);
+  await moved(10);
+  ok(await until(`/^Version 11 of 761/.test(${says})`) && same(await bar(), ["Version 11 of 761", "10", "760"]) && (await ev("document.title + document.body.innerText")).includes("mark 10."), "the slider moved to the eleventh: it's read, and shown, and the slider stays there", [await bar(), await ev("document.title")]);
+  await moved(11);
+  ok(await until(`/^Version 12 of 761/.test(${says})`), "…and the next from there", await bar());
+  await moved(760);
+  ok(await until(`/^Version 761 of 761/.test(${says})`), "…and back at the newest", await bar());
+  ok(same(await ev(`(async () => { const b = window.sagebrush.board, l = await b.versions(); return [l.length, (await b.version(20)).title]; })()`), [761, "mark 20."]), "an agent that asks for the versions is told of all", null);
+} catch (e) { ok(false, "the suite ran to its end: " + (e?.stack ?? e)); } finally { chrome.kill("SIGKILL"); await sleep(200); rmSync(profile, { recursive: true, force: true }); }
+console.log(failed ? `${failed} of ${count} FAILED` : `${count}/${count} checks passed`);
+process.exit(failed ? 1 : 0);
