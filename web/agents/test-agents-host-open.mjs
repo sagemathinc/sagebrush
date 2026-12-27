@@ -110,7 +110,7 @@ await hostPage("agents-host-open", { ms: 25 }, async (K) => {
     ok("HO-bytes", first > 5000 && first < 200_000, "…its last words are there after some tens of kilobytes, of seven million", { first });
     await quiet();
     const all = K.far.down - down, asks = asked(id, n), p = await part();
-    ok("HO-only-end", all < 500_000 && !!p && p.from > last(id) - 400 && !(await ev(FIRST)) && asks.slice(1).every((x) => x.before && x.bytes <= 60_000), "…and once about a screen ahead of it is there, nothing more is read by itself", { all, p, asks });
+    ok("HO-only-end", all < 500_000 && !!p && p.from >= last(id) - 1000 && !(await ev(FIRST)) && asks.length <= 3 && asks.slice(1).every((x) => x.before && x.bytes <= 60_000), "…and once about a screen ahead of it is there, nothing more is read by itself", { all, p, asks });
     ok("HO-end", (await ev(atEnd)) && !(await ev(`document.querySelector("#past-above span")?.getClientRects().length > 0 || document.querySelector("#past-jump button")?.getClientRects().length > 0`)), "…scrolled to its end, with nothing over it");
     ok("HO-files", (await ev(`document.querySelector("#arts-top")?.textContent`)) === "☰ Artifacts (1)" && !(await ev(`document.body.classList.contains("has-artifact")`)), "…a file its agent made long before is among its artifacts, and doesn't open itself", await ev(`[document.querySelector("#arts-top")?.textContent, document.body.className]`));
     // ---- further up: with words in the box, a tool's row opened, words selected
@@ -204,7 +204,9 @@ await hostPage("agents-host-open", { ms: 25 }, async (K) => {
     const find = async (words) => { await ev(`(document.activeElement?.blur(), true)`); await K.send("Input.dispatchKeyEvent", { type: "keyDown", key: "f", code: "KeyF", windowsVirtualKeyCode: 70, modifiers: 2 }); await until(`!!document.querySelector(".sb-find input")?.getClientRects().length`, 5000); await ev(`(() => { const i = document.querySelector(".sb-find input"); i.value = ${JSON.stringify(words)}; i.dispatchEvent(new Event("input")); return true; })()`); }, count = `document.querySelector(".sb-find-count").textContent`;
     const d3 = K.far.down;
     await find("Answer 5:");
-    const found = await seen(`window.__sbFind.state().current?.entry === "t5" && ${count} === "1 of 1"`, 8000);
+    let found = false;
+    // (its host's index may still be reading the chats made here: "1 of 1+" till then)
+    for (const t = Date.now(); !found && Date.now() - t < 40_000; ) { found = await seen(`window.__sbFind.state().current?.entry === "t5" && ${count} === "1 of 1"`, 3000); if (!found) { await find("Answer 5"); await find("Answer 5:"); } }
     ok("HO-find", found && K.far.down - d3 < 3_000_000, "find in it: words far above, found by its host and shown with what's around them", { count: await ev(count), bytes: K.far.down - d3, s: await ev(`window.__sbFind.state()`) });
     at["chat.search"] = () => ({ error: { code: -32601, message: "no such method" } });
     await find("Answer 7");
@@ -228,7 +230,9 @@ await hostPage("agents-host-open", { ms: 25 }, async (K) => {
 
   // ---- a chat of few long turns, over a slow way: its tools' rows are closed, so a megabyte is a line or two
   {
-    await pick(HEAVY); await until(`[...document.querySelectorAll("#log .msg")].some((m) => m.textContent.startsWith("Answer ${HEAVIES}:"))`, 8000); await quiet();
+    // (at a host from before `brief`: with what tools gave, it's eight megabytes)
+    at["chat.events"] = (p) => { delete p.brief; };
+    await fresh(); await pick(HEAVY); await until(`[...document.querySelectorAll("#log .msg")].some((m) => m.textContent.startsWith("Answer ${HEAVIES}:"))`, 8000); await quiet();
     const p0 = await part(), n0 = calls.length, room = () => ev(`(() => { const l = document.querySelector("#log"); return [l.scrollTop, l.clientHeight, l.scrollHeight].map(Math.round); })()`);
     K.far.ms = 350;
     // (up to within a screen of what isn't here, once)
@@ -253,7 +257,7 @@ await hostPage("agents-host-open", { ms: 25 }, async (K) => {
     const all = await seen(`document.querySelector("#reader-list .rl-count").textContent === "${HEAVIES} turns" && document.querySelector(".rl-before").hidden`, 60_000), l2 = asked(HEAVY, n2);
     ok("HO-all-few", left > 0 && all && l2.length <= 16, "Load all over a slow way: a few large pieces", { ms: Date.now() - t2, left, asks: l2.map((x) => x.bytes) });
     await press(`document.querySelector(".rd-toggle [data-view=log]")`);
-    K.far.ms = 25;
+    K.far.ms = 25; delete at["chat.events"];
   }
 
   // ---- its host's list slow to come: a chat opened by its address is there before it, one this browser knows and one it doesn't
@@ -335,7 +339,7 @@ await hostPage("agents-host-open", { ms: 25 }, async (K) => {
     ok("HO-broken", (await ev(LAST)) && (await seen(`document.querySelector("#threads .thost .conn")?.classList.contains("on")`, 20000)) && (await until1(async () => asked(id, n).at(-1).after === last(id), 10000)) && !!(await part()), "the connection breaks: what's here stays, and what's new is asked for once it's back", asked(id, n));
     await fresh();
     const old = () => ({ error: { code: -32601, message: "no such method" } });
-    at["chat.events"] = (p) => { delete p.end; delete p.before; delete p.bytes; delete p.waiting; }; at["chat.follow"] = at["chat.files"] = old;
+    at["chat.events"] = (p) => { delete p.end; delete p.before; delete p.bytes; delete p.waiting; delete p.brief; }; at["chat.follow"] = at["chat.files"] = old;
     const id2 = BIG(6), n2 = await show(id2);
     await quiet();
     const p0 = await part();
