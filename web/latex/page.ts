@@ -1125,7 +1125,7 @@ export async function mount(root: HTMLElement, host: Host): Promise<void> {
   // printMode(true) puts the page in its print layout for a browser an agent drives, whose own print-to-PDF (CDP
   // Page.printToPDF) then makes the file, and printMode(false) puts it back)
   const sb = ((globalThis as any).sagebrush ??= {});
-  const handle = { print: () => void printPreview(say), printMode: (on: boolean) => { if (inDoc) inDoc.printMode(!!on); else void reader().then((m) => m.printMode(!!on), () => {}); }, fid: host.fid };
+  const handle = { print: () => { if (inDoc) inDoc.print(); else void printPreview(say); }, printMode: (on: boolean) => { if (inDoc) inDoc.printMode(!!on); else void reader().then((m) => m.printMode(!!on), () => {}); }, fid: host.fid };
   sb.latex = handle;
   // (left in its print layout, by an agent's printMode(true) then the page left or another file opened: put back, as
   //  the layout hides all but this preview, and the slide page would stay the next page's paper)
