@@ -5566,13 +5566,15 @@ def _zx_by_int(a, b):
 
 
 def _zx_floor(o, a, b, pos):
-    """A polynomial over the integers div or mod an integer, as Magma 2.18-5
-    does it: coefficient by coefficient, with floor division (the remainder
-    has the divisor's sign), so a = b*(a div b) + (a mod b)."""
+    """a div b and a mod b, a a polynomial over the integers and b an
+    integer: coefficient by coefficient, the quotient the floor, so that a
+    remainder is 0 or has b's sign and a = b*(a div b) + (a mod b).
+    (Rewritten from public sources: Magma 2.18's printed answers; the floor
+    and its mod: D. E. Knuth, The Art of Computer Programming 1, 1.2.4.)"""
+    b = int(b)
     if b == 0:
         raise MagmaError("Division by zero", "'%s'" % o, True, pos)
-    cs = [int(c) for c in a.list()]
-    return a.parent()([c // b for c in cs] if o == "div" else [c % b for c in cs])
+    return a.parent()([int(c) // b if o == "div" else int(c) % b for c in a.list()])
 
 
 def _pow(a, b, pos=None, op="^"):
@@ -11439,116 +11441,194 @@ def _ffp_ring(a, b):
     return a.R if isinstance(a, _MFFPoly) else b.R
 
 
+# What meets a polynomial over a finite field, and the arithmetic: rewritten
+# from public sources, Magma 2.18's printed answers (which values meet, the
+# errors) and D. E. Knuth, The Art of Computer Programming 2, 4.6.1 (division)
+# and 4.6.3 (powers).
+
+def _ffp_inside(K, F):
+    """Whether the finite field K lies in F (F itself, or a subfield; beside
+    a field with a presentation of its own only along its tower)."""
+    return K is F or (K.p == F.p and F.n % K.n == 0 and not _ff_unrelated(K, F))
+
+
+def _ffp_meets(R, x):
+    """Whether x goes into R by itself, as an operand: an integer, a rational
+    with a denominator prime to p, an element of R's field or of a subfield,
+    a polynomial whose coefficients are such."""
+    if isinstance(x, _MFFPoly):
+        return _ffp_inside(x.R.F, R.F)
+    if _is_ff(x):
+        return _ffp_inside(_ffwrap(x.parent()), R.F)
+    if _zq_poly(x):
+        return x.parent().base_ring() == _sp.ZZ or all(c.denominator % R.F.p for c in x._c)
+    return _num(x) and (_int(x) or x.denominator % R.F.p != 0)
+
+
+def _ffp_common(a, b):
+    """The ring in which a op b is formed, a or b a polynomial over a finite
+    field: of two such rings the one whose field contains the other's.  None
+    where one of them doesn't go into the other's ring."""
+    for x, y in ((a, b), (b, a)):
+        if isinstance(x, _MFFPoly) and _ffp_meets(x.R, y):
+            return x.R
+    return None
+
+
+def _ffp_bring(R, x, where):
+    """x, which meets R (_ffp_meets), as a polynomial of lib/_sage_ff.py."""
+    p = R._lift(x)
+    if p is None:
+        cs = x.p._c if isinstance(x, _MFFPoly) else x._c if isinstance(x, _sp.Polynomial) else [x]
+        paid = []  # (one budget for all the coefficients' embeddings)
+        p = R.P([_ff_into(R.F, c if _is_ff(c) else _Fraction(int(c.numerator), int(c.denominator)), paid, where) for c in cs])
+    return p
+
+
+def _ffp_divisor(R, x, where):
+    """The number x as f / x takes it, an element of R's field, or None:
+    here (and in no other operation) Magma coerces by value, an element of a
+    larger field that lies in R's, a residue modulo a multiple of p, a
+    rational element of a number field."""
+    if isinstance(x, _MResElt):
+        return R.F.K(int(x.v)) if x.R.m % R.F.p == 0 else None
+    x = _rational(x)
+    return _ff_into(R.F, x, None, where) if _is_ff(x) or _num(x) else None
+
+
 def _ffpoly_check(op, a, b, pos):
-    """Magma's rules for a polynomial over a finite field with another value
-    (in an operation), checked against Magma 2.18: nothing if they meet, else
-    Magma's error, or "not supported yet" for what Magma computes but
-    Sagebrush doesn't.  The same ring's polynomials, integers, the field's
-    elements (and its prime field's), and rationals whose denominators are
-    prime to p meet; another characteristic's polynomials are "not
-    compatible", its elements and reals "Bad argument types"."""
-    o = op[:-2] if op.endswith(":=") else op
-    left = isinstance(a, _MFFPoly)
-    x, y = (a, b) if left else (b, a)
-    R, F = x.R, x.R.F
-    unsupported = lambda what: MagmaError("%s is not supported yet" % what, "'%s'" % o, True, pos)
-    if o == "^":
-        if not left:
-            # (2^x: Magma coerces 2 into the ring first, then has no power)
-            if R._lift(y) is not None:
-                raise MagmaError("Bad argument types\nArgument types given: RngUPolElt[FldFin], RngUPolElt[FldFin]", "'%s'" % o, True, pos)
-            raise _bad_types(op, (a, b), pos)
-        if _int(y):
-            if y < 0 and op == "^:=" and x.p.degree() != 0:
-                # (f ^:= -1 asks for an inverse, which a polynomial of
-                # positive degree (or 0) doesn't have: Magma's words there
-                # differ from f^-1's, #2961; a nonzero constant has one)
-                raise MagmaError("Argument 1 is not invertible", "'^:='", True, pos)
-            if y < 0 and op != "^:=":
-                raise MagmaError("Argument 2 (%d) should be >= 0" % y, "'%s'" % o, True, pos)
-            return
-        if isinstance(y, _Fraction):
-            # (Magma names the exponent a polynomial: it coerced it first)
-            raise MagmaError("Bad argument types\nArgument types given: RngUPolElt[FldFin], RngUPolElt[FldFin]", "'%s'" % o, True, pos)
+    """Magma's rules for a op b, a or b a polynomial over a finite field: None
+    where they meet (_ffpoly_op forms it), else Magma's error, or "not
+    supported yet" for what Magma computes and Sagebrush doesn't."""
+    assign = op.endswith(":=")
+    o = op[:-2] if assign else op
+    where = "'%s'" % op
+    f, x = (a, b) if isinstance(a, _MFFPoly) else (b, a)
+
+    def error(words):
+        # (the operators that change their first argument mark it "~")
+        if assign and o != "^":
+            return MagmaError("%s\nArgument types given: %s ~, %s" % (words, _ext_type(a), _ext_type(b)), where, True, pos)
+        return _incompatible("C" if words == "Arguments are not compatible" else "B", op, a, b, pos)
+    if _ffp_common(a, b) is not None:
+        if o != "^":
+            return None
+        if f is not a or not _int(b):
+            # (both have gone into the ring when Magma finds no such power)
+            raise _bad_types(op, (f, f), pos)
+        if assign:
+            if b < 0 and a.p.degree() != 0:
+                raise MagmaError("Argument 1 is not invertible", where, True, pos)
+        elif abs(b) >= 1 << 30:
+            raise MagmaError("Argument 1 (%d) is too large" % b, where, True, pos)
+        elif b < 0:
+            raise MagmaError("Argument 2 (%d) should be >= 0" % b, where, True, pos)
+        return None
+    if isinstance(x, _MFFPoly) or _zq_poly(x):
+        if o == "^":
+            raise error("Bad argument types")
+        if isinstance(x, _MFFPoly) and x.R.F.p == f.R.F.p and not _ff_unrelated(x.R.F, f.R.F):
+            # (Magma goes to the smallest field containing both)
+            raise MagmaError("arithmetic of polynomials over %s and %s is not supported yet" % (_gf_name(a.R.F), _gf_name(b.R.F)), where, True, pos)
+        raise error("Arguments are not compatible")
+    if _is_ff(x) or _num(x) or isinstance(x, (MReal, _MResElt, _NFElt)):
+        if op == "/" and f is a:
+            if _ffp_divisor(f.R, x, where) is not None:
+                return None
+            raise error("Arguments are not compatible")
+        raise error("Bad argument types")
+    if isinstance(x, _MPerm) or _is_perm_group(x):
+        if o == "^" and f is a:
+            raise MagmaError("Cannot apply permutation to this object", "'^'", True, pos)
         raise _bad_types(op, (a, b), pos)
-    if isinstance(y, _MFFPoly):
-        if y.R is R:
-            if o == "/" and F.n > 1:
-                raise unsupported("dividing polynomials over a finite field that isn't a prime field (rational functions)")
-            return
-        if y.R.F.p != F.p:
-            raise _incompatible("C", o, a, b, pos)
-        raise unsupported("arithmetic of polynomials over two finite fields of one characteristic")
-    if o == "/" and not left and F.n > 1:
-        raise unsupported("dividing by a polynomial over a finite field that isn't a prime field (rational functions)")
-    if _int(y):
-        return
-    if isinstance(y, _Fraction):
-        if y.denominator % F.p == 0:
-            raise _bad_types(op, (a, b), pos)
-        if o in ("div", "mod"):
-            raise unsupported("div and mod of a polynomial over a finite field and a rational")
-        return
-    if _is_ff(y):
-        Ky = _ffwrap(y.parent())
-        if y.parent() is F.K or (Ky.n == 1 and Ky.p == F.p):
-            return
-        if Ky.p != F.p:
-            raise _bad_types(op, (a, b), pos)
-        raise unsupported("arithmetic of a polynomial over a finite field and an element of another field")
-    if isinstance(y, (bool, str, MReal)):
+    if isinstance(x, (_MVector, _smat.Matrix) + _FFLIN):
+        raise MagmaError("arithmetic of a polynomial over a finite field and a %s is not supported yet" %
+                         ("vector" if isinstance(x, (_MVector, _MFFVec)) else "matrix"), where, True, pos)
+    if isinstance(x, _MFunRatElt) and x.F._ground is f.R.F and o == "^":
+        raise _bad_types(op, (x, x), pos)  # (both have gone into the field of fractions)
+    if (isinstance(x, _NOARITH + (MMap, MRec, MRecFormat, _MFFMatSpace, _MVectorSpace, _MSubspace, _ECurveQ)) or _is_struct(x) or
+            _is_ring(x) or _program_type(x) is not None) and not isinstance(x, (_smat.MatrixSpace_, _MOrder) if o == "*" else _smat.MatrixSpace_):
         raise _bad_types(op, (a, b), pos)
-    raise unsupported("arithmetic of a polynomial over a finite field and a %s" % _type_of(y))
+    raise MagmaError("arithmetic of a polynomial over a finite field and a %s is not supported yet" %
+                     ("matrix space" if isinstance(x, _smat.MatrixSpace_) else "vector space" if isinstance(x, _MFFVecSpace) else
+                      "point of a curve" if isinstance(x, _ECPointQ) else _type_of(x)), where, True, pos)
 
 
 def _ffpoly_op(o, a, b, pos):
-    """a o b (o one of + - * / div mod ^), one of them a polynomial over a
-    finite field, once _ffpoly_check has let them meet."""
-    R = _ffp_ring(a, b)
+    """a o b, once _ffpoly_check has let them meet (o is one of + - * / /:=
+    div mod ^)."""
+    where = "'%s'" % o
     if o == "^":
-        f, e = a.p, b
-        if f.degree() < 1:
-            return _MFFPoly(R, R.P([f._c[0] ** e]) if f._c else (R.P([R.F.K(1)]) if e == 0 else f))
-        d = f.degree() * e
-        if d > _COLLECT_MAX:
-            raise MagmaError("a polynomial of degree more than %d is not supported yet" % _COLLECT_MAX, "'^'", True, pos)
-        if not any(f._c[:-1]):
-            # (a monomial c*x^k: c^e x^(k e), made directly)
-            z = R.F.K(0)
-            return _MFFPoly(R, R.P([z] * d + [f._c[-1] ** e]))
-        # (by squarings and products, Polynomial_ff.__pow__'s: the longest
-        # operand is the last square, f^(2^k) for 2^k the top bit of e, of
-        # deg f 2^k + 1 coefficients (the partial products are shorter): the
-        # engine's when that is within its length, so f^3 of degree 32769 is
-        # too, its operands f and f^2)
-        top = f.degree() * (1 << max(e.bit_length() - 1, 0)) + 1  # (e = 0: f^0 is 1, no product at all)
-        if not _ffp_engine(f, _sff._ENGINE_POLY_MUL_MAX, top):
-            _ffp_admit(d * d // 2, R, "a power", "^")
-        return _MFFPoly(R, f ** e)
-    f, g = R._lift(a), R._lift(b)
+        return _ffp_power(a, b, pos)
+    by_number = o == "/" and not isinstance(b, (_MFFPoly, _sp.Polynomial))
+    R = a.R if by_number else _ffp_common(a, b)
+    if R is None:
+        raise _bad_types(o, (a, b), pos)
+    f = _ffp_bring(R, a, where)
+    if by_number:
+        c = _ffp_divisor(R, b, where)
+        if c is None:
+            raise _incompatible("C", o, a, b, pos)
+        if not c:
+            raise MagmaError("Argument 2 is not a unit", where, True, pos)
+        return _MFFPoly(R, _ffp_times(R, f, R.P([1 / c]), o))
+    g = _ffp_bring(R, b, where)
     if o == "+":
         return _MFFPoly(R, f + g)
     if o == "-":
         return _MFFPoly(R, f - g)
     if o == "*":
-        if not _ffp_engine(f, _sff._ENGINE_POLY_MUL_MAX, f.degree() + 1, g.degree() + 1):
-            _ffp_admit(max(f.degree(), 0) * max(g.degree(), 0), R, "a product", "*")
-        return _MFFPoly(R, f * g)
-    if o in ("/", "/:=") and isinstance(b, _MFFPoly):
-        return _fun_quotient(_MFFPoly(R, f), b, pos, o)
-    o = "/" if o == "/:=" else o
-    if not g._c:
-        if o == "/":
-            raise MagmaError("Argument 2 is not a unit", "'/'", True, pos)
-        raise MagmaError("Division by zero", "'%s'" % o, True, pos)
+        return _MFFPoly(R, _ffp_times(R, f, g, o))
+    if o == "/:=":
+        # (the quotient stays in the ring: g is to be a unit there)
+        if g.degree() != 0:
+            raise MagmaError("Argument 1 is not invertible", where, True, pos)
+        return _MFFPoly(R, _ffp_times(R, f, R.P([1 / g._c[0]]), o))
+    if g.degree() < 0:
+        raise MagmaError("Division by zero", where, True, pos)
     if o == "/":
-        # (by a scalar)
-        return _MFFPoly(R, f * R.P([1 / g._c[0]]))
-    # (a dividend shorter than g: no step, the quotient 0)
-    if not _ffp_engine(f, _sff._ENGINE_POLY_DIV_MAX, f.degree() + 1):
-        _ffp_admit(max(f.degree() - g.degree() + 1, 0) * max(g.degree(), 1), R, "a division", o)
+        q = _fun_quotient(_MFFPoly(R, f), _MFFPoly(R, g), pos, o)
+        if q is None:
+            raise MagmaError("a quotient of polynomials over %s is not supported yet" % _gf_name(R.F), where, True, pos)
+        return q
+    # f = q*g + r with deg r < deg g (Knuth's Algorithm D: deg f - deg g + 1 steps of deg g + 1 products)
+    m, n = _sff._flen(f), _sff._flen(g)
+    if m >= n and not _ffp_engine(f, _sff._ENGINE_POLY_DIV_MAX, m, n):
+        _ffp_admit((m - n + 1) * n, R, "a division", o)
     q, r = f.quo_rem(g)
     return _MFFPoly(R, q if o == "div" else r)
+
+
+def _ffp_times(R, f, g, o):
+    """f * g, admitted by the products the engine or the Python loop makes:
+    that loop passes over the zeros of its first factor."""
+    m, n = _sff._flen(f), _sff._flen(g)
+    if not _ffp_engine(f, _sff._ENGINE_POLY_MUL_MAX, m, n):
+        u, v = (sum(1 for c in h._c if c) for h in (f, g))
+        if u * n > v * m:
+            f, g, u, n = g, f, v, m
+        _ffp_admit(u * n, R, "a product", o)
+    return f * g
+
+
+def _ffp_power(f, e, pos):
+    """f^e, e an integer; a negative e only for a unit (f ^:= e)."""
+    R, p = f.R, f.p
+    n = _sff._flen(p)
+    if e < 0 and n != 1:
+        raise MagmaError("Argument 1 is not invertible", "'^'", True, pos)
+    if e == 0 or n == 0:
+        return _MFFPoly(R, R.P([R.F.K(1)] if e == 0 else []))
+    d = (n - 1) * e
+    if d > _COLLECT_MAX:
+        raise MagmaError("a polynomial of degree more than %d is not supported yet" % _COLLECT_MAX, "'^'", True, pos)
+    if not any(p._c[:-1]):
+        # (c^(q-1) = 1 for the leading coefficient c)
+        return _MFFPoly(R, R.P([R.F.K(0)] * d + [p._c[-1] ** (e % (R.F.q - 1))]))
+    # (the longest factor is the last square, f^(2^k) with 2^k the highest binary digit of e: Knuth 4.6.3)
+    if not _ffp_engine(p, _sff._ENGINE_POLY_MUL_MAX, ((n - 1) << (int(e).bit_length() - 1)) + 1):
+        _ffp_admit(d * d // 2, R, "a power", "^")
+    return _MFFPoly(R, p ** e)
 
 
 def _ffpoly_eq(a, b, op, pos):
@@ -12639,6 +12719,10 @@ def _nf_is_square(y):
 
 
 def Isqrt(n):
+    """The integer part of the square root of n >= 0 (rewritten from public
+    sources: Magma 2.18's printed answers)."""
+    if not _int(n):
+        raise _bad_types("Isqrt", (n,))
     if n < 0:
         raise _arg_error("Isqrt", "Argument 1 is not non-negative")
     return _math.isqrt(n)
@@ -13998,40 +14082,81 @@ def SquarefreePartialFractionDecomposition(f):
     return MSeq(out)
 
 
+# (Intseq and Seqint are rewritten from public sources:
+# Magma 2.18's printed answers; the two conversions by divide and conquer,
+# R. P. Brent and P. Zimmermann, Modern Computer Arithmetic, section 1.7)
+
 def Intseq(n, b=10, s=None):
-    """The base b digits of n >= 0, least significant first; with s, padded
-    with zeros to at least s digits (never cut)."""
-    if b < 2:
-        raise MagmaError("Argument 2 (%d) should be >= 2" % b, "'Intseq'")
+    """The digits of n >= 0 in base b >= 2 (10 if not given), the least
+    first, none for 0; with s, zeros after them up to s digits at least."""
+    args = (n, b) if s is None else (n, b, s)
+    if not all(_int(x) for x in args):
+        raise _bad_types("Intseq", args)
     if n < 0:
-        raise MagmaError("Argument 1 (%d) should be >= 0" % n, "'Intseq'")
-    d = list(_sa.digits(n, b))
-    if s is not None:
-        if isinstance(s, bool) or not isinstance(s, int):
-            raise _bad_types("Intseq", [n, b, s])
-        if s < 0:
-            raise MagmaError("Argument 3 (%d) is not small and non-negative" % s, "'Intseq'", True)
-        if s > _COLLECT_MAX:
-            raise MagmaError("a sequence of more than %d elements is not supported yet" % _COLLECT_MAX, "'Intseq'")
-        d += [0] * (s - len(d))
-    return MSeq(d)
+        raise _arg_error("Intseq", "Argument 1 (%d) should be >= 0" % n)
+    if b < 2:
+        raise _arg_error("Intseq", "Argument 2 (%d) should be >= 2" % b)
+    if s is not None and not 0 <= s < 2 ** 30:
+        raise _arg_error("Intseq", "Argument 3 (%d) is not small and non-negative" % s)
+    # (admitted before any digit is made: n has at least this many)
+    if max(s or 0, (n.bit_length() - 1) // b.bit_length()) > _COLLECT_MAX:
+        raise _collect_refusal()
+    powers, p = [], b
+    while p <= n:  # b, b^2, b^4, ...
+        powers.append(p)
+        if 2 * p.bit_length() - 1 > n.bit_length():
+            break  # (the next square is above n)
+        p *= p
+    digits = [n]
+    while powers:
+        p, half = powers.pop(), []
+        for x in digits:
+            if x < p:
+                half += (x, 0)
+            else:
+                q, r = divmod(x, p)
+                half += (r, q)
+        digits = half
+    while digits and not digits[-1]:
+        digits.pop()
+    if len(digits) > _COLLECT_MAX:
+        raise _collect_refusal()
+    if s is not None and s > len(digits):
+        digits.extend([0] * (s - len(digits)))
+    return MSeq(digits, _ZZ)
 
 
 def Seqint(s, b=None):
-    given = (s,) if b is None else (s, b)
-    b = 10 if b is None else b
+    """The integer whose digits in base b >= 2 (10 if not given) are s, the
+    least first: each in 0 .. b - 1, or Magma's error, for the last that
+    isn't."""
+    args = (s,) if b is None else (s, b)
+    if not isinstance(s, (MSeq, MRange)) or b is not None and not _int(b) or _ext_type(s) not in ("SeqEnum[RngIntElt]", "SeqEnum[Any]"):
+        raise _bad_types("Seqint", args)
+    if b is None:
+        b = 10
     if b < 2:
-        raise MagmaError("Argument 2 (%d) should be >= 2" % b, "'Seqint'")
-    s = list(s)
-    if not all(_int(d) for d in s):
-        raise _bad_types("Seqint", given)
-    for i, d in enumerate(s):
+        raise _arg_error("Seqint", "Argument 2 (%d) should be >= 2" % b)
+    if isinstance(s, MRange) and s.size() > _COLLECT_MAX:
+        raise _collect_refusal()
+    x = list(s)
+    for i in range(len(x), 0, -1):
+        d = x[i - 1]
+        if d is _UNDEF:
+            raise _arg_error("Seqint", "Undefined sequence element")
+        if not _int(d):
+            raise _bad_types("Seqint", args)
         if not 0 <= d < b:
-            raise _arg_error("Seqint", "Sequence digit %d should be >= 0 and < %d" % (i + 1, b))
-    r = 0
-    for d in reversed(s):
-        r = r * b + d
-    return r
+            raise _arg_error("Seqint", "Sequence digit %d should be >= 0 and < %d" % (i, b))
+    # (the result, the power beside it and the products being made)
+    _poly_admit(len(x) * b.bit_length() // 2, "Seqint of %d digits" % len(x))
+    while len(x) > 1:
+        if len(x) % 2:
+            x.append(0)
+        x = [x[i] + x[i + 1] * b if x[i + 1] else x[i] for i in range(0, len(x), 2)]
+        if len(x) > 1:
+            b *= b
+    return x[0] if x else 0
 
 
 def ChineseRemainderTheorem(a, m):
@@ -19226,13 +19351,20 @@ def _orbit(G, x):
 @_signature("Stabilizer", "GrpPerm", "RngIntElt", ret="GrpPerm")
 def _stabilizer(G, x):
     """The stabilizer of a point (its generators Sagebrush's own)."""
-    return _groups().stabilizer(G, x)
+    return _own_gens(_groups().stabilizer(G, x))
+
+
+def _own_gens(H):
+    """H marked as given by generators that needn't be Magma's: its
+    conjugacy classes' order would show them (lib/_magma_classes.py)."""
+    H.own_gens = True
+    return H
 
 
 @_signature("Stabiliser", "GrpPerm", "RngIntElt", ret="GrpPerm")
 def _stabiliser(G, x):
     """Stabilizer's other spelling, as Magma has both."""
-    return _groups().stabilizer(G, x, "Stabiliser")
+    return _own_gens(_groups().stabilizer(G, x, "Stabiliser"))
 
 
 @_signature("IsTransitive", "GrpPerm", ret="BoolElt")
@@ -19256,7 +19388,7 @@ def _is_solvable(G):
 @_signature("DerivedSubgroup", "GrpPerm", ret="GrpPerm")
 def _derived_subgroup(G):
     """The commutator subgroup (its generators Sagebrush's own)."""
-    return _groups().derived_subgroup(G)
+    return _own_gens(_groups().derived_subgroup(G))
 
 
 @_signature("IsAbelian", "GrpAb", ret="BoolElt")
