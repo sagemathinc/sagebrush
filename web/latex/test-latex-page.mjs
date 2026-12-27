@@ -2403,7 +2403,7 @@ try {
     check(await until(`document.querySelector(".tex-preview").textContent.includes("Changed elsewhere.")`, 15000), "the macros file changed elsewhere: the preview shows the new macro", await ev(`document.querySelector(".tex-preview").textContent.slice(0, 200)`));
     // (its folder moved away: a notice of the folder alone, and the file is no longer there)
     await ev(`${W}.rename("/shared", "/shared-away").then(() => 1)`);
-    check(await until(`document.querySelector(".tex-preview").textContent.includes("input: ../shared/macros: not found")`, 15000), "the macros file's folder renamed: the preview says it isn't found", await ev(`document.querySelector(".tex-preview").textContent.slice(0, 200)`));
+    check(await until(`document.querySelector(".tex-preview").textContent.includes("../shared/macros}: not found in")`, 15000), "the macros file's folder renamed: the preview says it isn't found", await ev(`document.querySelector(".tex-preview").textContent.slice(0, 200)`));
   }
 
   // ---- images under overlapping renders (the correctness review i1c01 A3-1): the first image read held (the test build's hook),
