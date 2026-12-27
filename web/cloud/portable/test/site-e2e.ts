@@ -18,6 +18,7 @@ import { PortableAssets } from "../assets";
 import { buildAssetManifest } from "../asset-manifest";
 import { bootstrap } from "../auth/store";
 import { makeOtp, makeVerifier, normalizeOtp } from "../auth/password";
+import { freePort } from "./free-port.ts";
 
 const dir = process.argv[2];
 if (!dir) throw new Error("usage: site-e2e.ts <run dir>");
@@ -48,13 +49,7 @@ const pkg = JSON.stringify({ pkg: 1 });
 const pkgHash = createHash("sha256").update(pkg).digest("hex");
 await engines.put(`pkg/${pkgHash}.json`, pkg);
 
-const free = () => {
-  const l = Bun.listen({ hostname: "127.0.0.1", port: 0, socket: { data() {} } });
-  const p = l.port;
-  l.stop(true);
-  return p;
-};
-const port = free(), fport = free();
+const port = freePort(), fport = freePort();
 const origin = `http://site.localhost:${port}`, filesOrigin = `http://files.localhost:${fport}`;
 const seen: Request[] = [];
 let diskFault: GateTestHooks["fault"];

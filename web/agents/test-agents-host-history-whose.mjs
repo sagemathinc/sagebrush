@@ -75,5 +75,11 @@ await suite(async (A) => {
   await as("acct-5"); const l6 = await versions();
   await as("acct-6"); const l7 = await versions();
   ok("HW-several", l5.some((x) => /before anyone/.test(x)) && !l6.some((x) => /before anyone/.test(x)) && l7.some((x) => /before anyone/.test(x)) && l6.length > 1 && l7.length > 1 && l6.length + l7.length >= l5.length, "versions of two accounts' time in one history: each has those of its own", [l5.length, l6, l7]);
+  // (from before it was noted who was in: its own line, below the version shown, so that nothing moves as it comes)
+  await A.ev(`(localStorage.removeItem("sagebrush-signed-in-turns"), true)`); await before([[hash("acct-6"), 1, 1]]);
+  await as("acct-6"); await A.ev(`(document.querySelector('[data-nb="timetravel"]').click(), true)`); await A.until(`/^Version/.test(${info})`, 10000); await sleep(800);
+  const line = await A.ev(`(() => { const p = [...${tt}.querySelectorAll(".hnb-ttnote")].at(-1), v = ${tt}.querySelector(".nb-artifact"); return { text: p.checkVisibility() && p.textContent, below: p.getBoundingClientRect().top >= v.getBoundingClientRect().bottom, one: p.getClientRects().length === 1 && p.offsetHeight < 40 }; })()`);
+  ok("HW-set-aside", /^Versions from before this update are kept, but not shown/.test(line.text) && line.below && line.one, "versions from before that was noted: one line below the version shown says that they are kept", line);
+  await A.shot("set-aside");
   ok("HW-quiet", !A.exceptions.length, "nothing thrown in the page", A.exceptions);
 });
