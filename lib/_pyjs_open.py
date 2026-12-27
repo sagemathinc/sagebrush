@@ -727,14 +727,28 @@ _BUFFER = 131072
 _ALL = 1 << 62
 
 
+# (the attributes of a TextFile or a BinaryFile that are its own)
+_OURS = frozenset("""name mode encoding errors closed _telling _newline _readnl _data _raw _idx _wrapped _wpos _told _lone
+_parts _len _pos _lim _ratio _anew _edge _wide _seen _got _size _standard _start _buf""".split())
+
+
 class _Mixin:
     _standard = None  # (the standard stream's descriptor it closes, open()'s _standard)
     # (the file is read whole at the open, where CPython reads it a buffer at a time, when its bytes are asked for. So
     # that what is written to it meanwhile is seen as there: _seen is what _fs.look said of the file before it was read
     # (None: it isn't looked at again), and _got how many of its bytes CPython would have by now. A read past them looks
-    # at the file; if it has changed the object becomes CPython's own reader of it, with the bytes it would have, _live)
+    # at the file; if it has changed the object becomes CPython's own reader of it, with the bytes it would have, _live.
+    # A method bound before that, `readline = f.readline`, is still one of these: each passes its call on then; the ones called
+    # for each line or few bytes know it by _lim or _got, -1 then: __class__ takes longer to look up)
     _seen = None
     _got = _ALL
+    _size = _BUFFER
+
+    def _bare(self):
+        # (what the program itself has set on the object, which stays: the rest is this class's)
+        kept = {k: v for k, v in self.__dict__.items() if k not in _OURS}
+        self.__dict__.clear()
+        return kept
 
     def _watch(self, seen, size=_BUFFER):
         if seen is not None:
@@ -771,6 +785,8 @@ class _Mixin:
         self._got = _ALL
 
     def close(self):
+        if not isinstance(self, _Mixin):
+            return self.close()
         super().close()
         if self._standard is not None:
             fd, self._standard = self._standard, None
@@ -778,17 +794,25 @@ class _Mixin:
 
     # (what a file opened only to read shares: TextFile and BinaryFile)
     def readable(self):
+        if not isinstance(self, _Mixin):
+            return self.readable()
         self._closed_check(_PLAIN)
         return True
 
     def writable(self):
+        if not isinstance(self, _Mixin):
+            return self.writable()
         return False
 
     def seekable(self):
+        if not isinstance(self, _Mixin):
+            return self.seekable()
         self._closed_check(_PLAIN)
         return True
 
     def isatty(self):
+        if not isinstance(self, _Mixin):
+            return self.isatty()
         self._closed_check(_PLAIN)
         return False
 
@@ -797,23 +821,33 @@ class _Mixin:
             raise ValueError(msg or _DOT)
 
     def __iter__(self):
+        if not isinstance(self, _Mixin):
+            return iter(self)
         self._closed_check()
         return self
 
     def __enter__(self):
+        if not isinstance(self, _Mixin):
+            return self.__enter__()
         self._closed_check()
         return self
 
     def __exit__(self, *exc):
+        if not isinstance(self, _Mixin):
+            return self.__exit__(*exc)
         self.close()
 
     def readlines(self, hint=None):
+        if not isinstance(self, _Mixin):
+            return self.readlines(hint)
         # (the hint first, then closed, as CPython's IOBase.readlines)
         hint = io._index_hint(hint, "argument should be integer or None, not '%s'")
         self._closed_check()
         return io._readlines(self, hint, False, isinstance(self, io.TextIOBase))
 
     def writelines(self, lines):
+        if not isinstance(self, _Mixin):
+            return self.writelines(lines)
         self._closed_check()
         for line in lines:
             self.write(line)
@@ -893,22 +927,25 @@ class TextFile(_Mixin, io.StringIO):
             return False
         got, lim, total = self._got, self._lim, len(self._data)
         if end > self._len and not line:
-            got, lim = total, self._len
+            got, lim = max(got, total), max(lim, self._len)
         while lim < end and got < total:
             g = min(total, got + (8192 if line else max(8192, int(max(self._ratio, 1.0) * (end - lim)))))
             c = self._chars(g)
             self._ratio = (g - got) / (c - lim) if c > lim else 0.0
             got, lim = g, max(c, lim)
+        if got >= total and lim < end:
+            # (a read that finds the end: nothing waits any more)
+            lim = max(lim, self._len)
         self._got, self._lim = got, lim
         return False
 
     def _chars(self, g):
         # (how many characters the file's first g bytes give)
         n, data = self._len, self._data
-        if g >= len(data):
-            return n
         # (a "\r" at the end waits for what follows, unless newline is a line end's own)
-        held = not self._newline and data[g - 1] == 13
+        held = not self._newline and g > 0 and data[g - 1:g] == b"\r"
+        if g >= len(data):
+            return n - held
         if n == len(data) and not self._lone:
             return g - held
         if self._edge is not None:
@@ -944,12 +981,14 @@ class TextFile(_Mixin, io.StringIO):
         start, size, mode, ratio = c & (1 << 64) - 1, self._size, self.mode, self._ratio
         anew = self._anew
         rest = self._data[start:self._got]
+        # (the end was found, so a last "\r" doesn't wait for what follows)
+        ended = self._lim >= self._len and rest[-1:] == b"\r" and self._got >= len(self._data)
         args = self.encoding, self.errors, self._newline
         b = io.BufferedReader(raw, size)
         b._read_buf = rest
-        self.__dict__.clear()
+        kept = self._bare()
         self.__class__ = io.TextIOWrapper
-        self.__init__(b, *args)
+        io.TextIOWrapper.__init__(self, b, *args)
         self.mode, self._newline = mode, args[2]
         # (the decoder as it was before rest, then all of rest decoded and the characters given skipped, tell()'s numbers)
         p, flags, feed, eof, skip = self._unpack_cookie(c)
@@ -960,16 +999,23 @@ class TextFile(_Mixin, io.StringIO):
             self._CHUNK_SIZE = len(rest)
             self._read_chunk()
             del self._CHUNK_SIZE
+            if ended:
+                self._decoded_chars += d.decode(b"", True)
             self._decoded_chars_used = skip
         self._b2cratio = ratio
         # (CPython's are read past its buffer)
         b._reset_read_buf()
         self._telling = telling
+        self.__dict__.update(kept, _lim=-1, _pos=0)
 
     def __repr__(self):
+        if self.__class__ is not TextFile:
+            return repr(self)
         return "<_io.TextIOWrapper name=%r mode=%r encoding=%r>" % (self.name, self.mode, self.encoding)
 
     def __next__(self):
+        if self._lim < 0:
+            return next(self)
         self._telling = False
         line = self.readline()
         if not line:
@@ -983,9 +1029,11 @@ class TextFile(_Mixin, io.StringIO):
             s = self._parts[0][self._pos:self._pos + size]
             self._pos += len(s)
             return s
+        if self.__class__ is not TextFile:
+            return self.read(size)
         size = -1 if size is None else _index(size)
         self._closed_check()
-        end = self._len + 1 if size < 0 else self._pos + size
+        end = max(self._len, self._pos) + 1 if size < 0 else self._pos + size
         if end > self._lim and size:
             if self._take(end):
                 return self.read(size)
@@ -994,6 +1042,8 @@ class TextFile(_Mixin, io.StringIO):
         return super().read(size)
 
     def readline(self, size=-1):
+        if self._lim < 0:
+            return self.readline(size)
         if size != -1 or type(size) is not int:
             size = _index(size)
         if self.closed:
@@ -1015,8 +1065,9 @@ class TextFile(_Mixin, io.StringIO):
         line = super().readline(size)
         if size and self._seen is not None:
             end = self._pos
-            if end >= self._len and line[-1:] not in ("\n", "\r") and not 0 <= size <= len(line):
-                end = self._len + 1
+            nl = self._readnl
+            if end >= self._len and not line.endswith(nl or ("\n", "\r")) and not 0 <= size <= len(line):
+                end = max(end, self._len) + 1
             if end > self._lim:
                 self._pos = p
                 if self._take(end, True):
@@ -1025,6 +1076,8 @@ class TextFile(_Mixin, io.StringIO):
         return line
 
     def write(self, s):
+        if self.__class__ is not TextFile:
+            return self.write(s)
         # (the argument first, as CPython's TextIOWrapper)
         if not isinstance(s, str):
             raise TypeError("write() argument must be str, not %s" % ("None" if s is None else type(s).__name__))
@@ -1032,6 +1085,8 @@ class TextFile(_Mixin, io.StringIO):
         raise io.UnsupportedOperation("not writable")
 
     def readlines(self, hint=None):
+        if self.__class__ is not TextFile:
+            return self.readlines(hint)
         hint = io._index_hint(hint, "argument should be integer or None, not '%s'")  # (once)
         self._telling = False
         lines = super().readlines(hint)
@@ -1039,10 +1094,14 @@ class TextFile(_Mixin, io.StringIO):
         return lines
 
     def truncate(self, size=None):
+        if self.__class__ is not TextFile:
+            return self.truncate(size)
         self.flush()
         raise io.UnsupportedOperation("truncate")
 
     def flush(self):
+        if self.__class__ is not TextFile:
+            return self.flush()
         self._closed_check()
         self._telling = True
 
@@ -1097,6 +1156,8 @@ class TextFile(_Mixin, io.StringIO):
         return self._wrapped
 
     def tell(self):
+        if self.__class__ is not TextFile:
+            return self.tell()
         self._closed_check()
         if not self._telling:
             raise OSError("telling position disabled by next() call")
@@ -1132,6 +1193,8 @@ class TextFile(_Mixin, io.StringIO):
         return b + len(part[:j].encode(self._idx[1]))
 
     def seek(self, cookie, whence=0):
+        if self.__class__ is not TextFile:
+            return self.seek(cookie, whence)
         self._closed_check()
         # (a text file seeks only to a position tell() gave, or by 0 from the current position or the end, as CPython's
         # TextIOWrapper)
@@ -1220,10 +1283,11 @@ class BinaryFile(_Mixin, io.BytesIO):
         if raw is not None:
             start, got, size = self._start, self._got, self._size
             buf, p = bytes(self._buf[start:got]), self._pos
-            self.__dict__.clear()
+            kept = self._bare()
             self.__class__ = io.BufferedReader
-            self.__init__(raw, size)
+            io.BufferedReader.__init__(self, raw, size)
             self._read_buf, self._read_pos = buf, p - start
+            self.__dict__.update(kept, _got=-1)
             return True
         if self._seen is None or not n:
             return False
@@ -1247,9 +1311,13 @@ class BinaryFile(_Mixin, io.BytesIO):
         return False
 
     def __repr__(self):
+        if self.__class__ is not BinaryFile:
+            return repr(self)
         return "<_io.BufferedReader name=%r>" % (self.name,)
 
     def read(self, size=-1):
+        if self._got < 0:
+            return self.read(size)
         self._closed_check("read of closed file")
         if type(size) is int and 0 < size <= self._got - self._pos:
             b = bytes(self._buf[self._pos:self._pos + size])
@@ -1263,9 +1331,11 @@ class BinaryFile(_Mixin, io.BytesIO):
         return super().read(size)
 
     def read1(self, size=-1):
+        if self.__class__ is not BinaryFile:
+            return self.read1(size)
         self._closed_check("read of closed file")
         # (read1() is read1 of a buffer's size, as CPython's; what the buffer has, or one read past it)
-        size = _BUFFER if _index(size) < 0 else _index(size)
+        size = self._size if _index(size) < 0 else _index(size)
         if self._seen is not None and size:
             if self._pos >= self._got:
                 if self._take(0):
@@ -1277,6 +1347,8 @@ class BinaryFile(_Mixin, io.BytesIO):
         return super().read(size)
 
     def peek(self, size=0):
+        if self.__class__ is not BinaryFile:
+            return self.peek(size)
         _index(size)
         self._closed_check("peek of closed file")
         p = self._pos
@@ -1285,9 +1357,13 @@ class BinaryFile(_Mixin, io.BytesIO):
         return bytes(self._buf[p:p + _BUFFER if self._seen is None else self._got])
 
     def readinto1(self, b):
+        if self.__class__ is not BinaryFile:
+            return self.readinto1(b)
         return self._into(b, "readinto1", True)
 
     def readinto(self, b):
+        if self.__class__ is not BinaryFile:
+            return self.readinto(b)
         return self._into(b, "readinto", False)
 
     def _into(self, b, name, once):
@@ -1325,6 +1401,8 @@ class BinaryFile(_Mixin, io.BytesIO):
         return len(data)
 
     def readline(self, size=-1):
+        if self._got < 0:
+            return self.readline(size)
         self._closed_check("readline of closed file")
         p = self._pos
         if type(size) is int and size == -1:
@@ -1345,22 +1423,32 @@ class BinaryFile(_Mixin, io.BytesIO):
         return line
 
     def __next__(self):
+        if self._got < 0:
+            return next(self)
         line = self.readline()
         if not line:
             raise StopIteration
         return line
 
     def write(self, b):
+        if self.__class__ is not BinaryFile:
+            return self.write(b)
         raise io.UnsupportedOperation("write")
 
     def truncate(self, size=None):
+        if self.__class__ is not BinaryFile:
+            return self.truncate(size)
         self._closed_check("truncate of closed file")
         raise io.UnsupportedOperation("truncate")
 
     def flush(self):
+        if self.__class__ is not BinaryFile:
+            return self.flush()
         self._closed_check()
 
     def seek(self, pos, whence=0):
+        if self.__class__ is not BinaryFile:
+            return self.seek(pos, whence)
         whence = _index(whence)
         if whence not in (0, 1, 2):
             raise ValueError("whence value %d unsupported" % whence)
@@ -1379,6 +1467,8 @@ class BinaryFile(_Mixin, io.BytesIO):
         return super().seek(pos)
 
     def tell(self):
+        if self.__class__ is not BinaryFile:
+            return self.tell()
         self._closed_check(_PLAIN)
         return super().tell()
 

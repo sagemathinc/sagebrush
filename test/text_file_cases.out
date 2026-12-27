@@ -160,6 +160,292 @@ changed idx b'ab'
 changed peek b'cdef'
 changed into1 (3, bytearray(b'cde'))
 changed tell 5
+bound readline [] 'ab\n'
+bound then (False, 'log', 'endtwo\nthree\nfour')
+bound readline [] ''
+bound then (False, 'log', 'ab\nendtwo\nthree\nfour')
+bound readline [] 'ab'
+bound then (False, 'log', '\nendtwo\nthree\nfour')
+bound read [] 'ab\nendtwo\nthree\nfour'
+bound then (False, 'log', '')
+bound read [] 'ab'
+bound then (False, 'log', '\nendtwo\nthree\nfour')
+bound readlines [] ['ab\n', 'endtwo\n', 'three\n', 'four']
+bound then (False, 'log', '')
+bound readlines [] ['ab\n']
+bound then (False, 'log', 'endtwo\nthree\nfour')
+bound tell [] 4
+bound then (False, 'log', 'ab\nendtwo\nthree\nfour')
+bound seek [] 0
+bound then (False, 'log', 'one\nab\nendtwo\nthree\nfour')
+bound seek [] 26
+bound then (False, 'log', '')
+bound close [] None
+bound then (True, 'log', True)
+bound readable [] True
+bound then (False, 'log', 'ab\nendtwo\nthree\nfour')
+bound writable [] False
+bound then (False, 'log', 'ab\nendtwo\nthree\nfour')
+bound seekable [] True
+bound then (False, 'log', 'ab\nendtwo\nthree\nfour')
+bound isatty [] False
+bound then (False, 'log', 'ab\nendtwo\nthree\nfour')
+bound flush [] None
+bound then (False, 'log', 'ab\nendtwo\nthree\nfour')
+bound write [] UnsupportedOperation not writable
+bound then (False, 'log', 'ab\nendtwo\nthree\nfour')
+bound write [] TypeError write() argument must be str, not bytes
+bound then (False, 'log', 'ab\nendtwo\nthree\nfour')
+bound writelines [] None
+bound then (False, 'log', 'ab\nendtwo\nthree\nfour')
+bound writelines [] UnsupportedOperation not writable
+bound then (False, 'log', 'ab\nendtwo\nthree\nfour')
+bound truncate [] UnsupportedOperation truncate
+bound then (False, 'log', 'ab\nendtwo\nthree\nfour')
+bound __iter__ [] 'itself'
+bound then (False, 'log', 'ab\nendtwo\nthree\nfour')
+bound __enter__ [] 'itself'
+bound then (False, 'log', 'ab\nendtwo\nthree\nfour')
+bound __exit__ [] None
+bound then (True, 'log', True)
+bound __next__ [] 'ab\n'
+bound then (False, 'log', 'endtwo\nthree\nfour')
+bound __repr__ [] "<_io.TextIOWrapper name='f' mode='r' encoding='UTF-8'>"
+bound then (False, 'log', 'ab\nendtwo\nthree\nfour')
+bound readline ['newline'] 'ab\r\n'
+bound then (False, 'log', 'endtwo\r\nthree\nfour')
+bound readline ['newline'] ''
+bound then (False, 'log', 'ab\r\nendtwo\r\nthree\nfour')
+bound readline ['newline'] 'ab'
+bound then (False, 'log', '\r\nendtwo\r\nthree\nfour')
+bound read ['newline'] 'ab\r\nendtwo\r\nthree\nfour'
+bound then (False, 'log', '')
+bound read ['newline'] 'ab'
+bound then (False, 'log', '\r\nendtwo\r\nthree\nfour')
+bound readlines ['newline'] ['ab\r\n', 'endtwo\r\n', 'three\n', 'four']
+bound then (False, 'log', '')
+bound readlines ['newline'] ['ab\r\n']
+bound then (False, 'log', 'endtwo\r\nthree\nfour')
+bound tell ['newline'] 4
+bound then (False, 'log', 'ab\r\nendtwo\r\nthree\nfour')
+bound seek ['newline'] 0
+bound then (False, 'log', 'one\nab\r\nendtwo\r\nthree\nfour')
+bound seek ['newline'] 26
+bound then (False, 'log', '')
+bound close ['newline'] None
+bound then (True, 'log', True)
+bound readable ['newline'] True
+bound then (False, 'log', 'ab\r\nendtwo\r\nthree\nfour')
+bound writable ['newline'] False
+bound then (False, 'log', 'ab\r\nendtwo\r\nthree\nfour')
+bound seekable ['newline'] True
+bound then (False, 'log', 'ab\r\nendtwo\r\nthree\nfour')
+bound isatty ['newline'] False
+bound then (False, 'log', 'ab\r\nendtwo\r\nthree\nfour')
+bound flush ['newline'] None
+bound then (False, 'log', 'ab\r\nendtwo\r\nthree\nfour')
+bound write ['newline'] UnsupportedOperation not writable
+bound then (False, 'log', 'ab\r\nendtwo\r\nthree\nfour')
+bound write ['newline'] TypeError write() argument must be str, not bytes
+bound then (False, 'log', 'ab\r\nendtwo\r\nthree\nfour')
+bound writelines ['newline'] None
+bound then (False, 'log', 'ab\r\nendtwo\r\nthree\nfour')
+bound writelines ['newline'] UnsupportedOperation not writable
+bound then (False, 'log', 'ab\r\nendtwo\r\nthree\nfour')
+bound truncate ['newline'] UnsupportedOperation truncate
+bound then (False, 'log', 'ab\r\nendtwo\r\nthree\nfour')
+bound __iter__ ['newline'] 'itself'
+bound then (False, 'log', 'ab\r\nendtwo\r\nthree\nfour')
+bound __enter__ ['newline'] 'itself'
+bound then (False, 'log', 'ab\r\nendtwo\r\nthree\nfour')
+bound __exit__ ['newline'] None
+bound then (True, 'log', True)
+bound __next__ ['newline'] 'ab\r\n'
+bound then (False, 'log', 'endtwo\r\nthree\nfour')
+bound __repr__ ['newline'] "<_io.TextIOWrapper name='f' mode='r' encoding='UTF-8'>"
+bound then (False, 'log', 'ab\r\nendtwo\r\nthree\nfour')
+bound readline ['mode'] b'ab\r\n'
+bound then (False, 'log', b'endtwo\r\nthree\nfour')
+bound readline ['mode'] b''
+bound then (False, 'log', b'ab\r\nendtwo\r\nthree\nfour')
+bound readline ['mode'] b'ab'
+bound then (False, 'log', b'\r\nendtwo\r\nthree\nfour')
+bound read ['mode'] b'ab\r\nendtwo\r\nthree\nfour'
+bound then (False, 'log', b'')
+bound read ['mode'] b'ab'
+bound then (False, 'log', b'\r\nendtwo\r\nthree\nfour')
+bound readlines ['mode'] [b'ab\r\n', b'endtwo\r\n', b'three\n', b'four']
+bound then (False, 'log', b'')
+bound readlines ['mode'] [b'ab\r\n']
+bound then (False, 'log', b'endtwo\r\nthree\nfour')
+bound tell ['mode'] 4
+bound then (False, 'log', b'ab\r\nendtwo\r\nthree\nfour')
+bound seek ['mode'] 0
+bound then (False, 'log', b'one\nab\r\nendtwo\r\nthree\nfour')
+bound seek ['mode'] 26
+bound then (False, 'log', b'')
+bound close ['mode'] None
+bound then (True, 'log', True)
+bound readable ['mode'] True
+bound then (False, 'log', b'ab\r\nendtwo\r\nthree\nfour')
+bound writable ['mode'] False
+bound then (False, 'log', b'ab\r\nendtwo\r\nthree\nfour')
+bound seekable ['mode'] True
+bound then (False, 'log', b'ab\r\nendtwo\r\nthree\nfour')
+bound isatty ['mode'] False
+bound then (False, 'log', b'ab\r\nendtwo\r\nthree\nfour')
+bound flush ['mode'] None
+bound then (False, 'log', b'ab\r\nendtwo\r\nthree\nfour')
+bound write ['mode'] UnsupportedOperation write
+bound then (False, 'log', b'ab\r\nendtwo\r\nthree\nfour')
+bound write ['mode'] UnsupportedOperation write
+bound then (False, 'log', b'ab\r\nendtwo\r\nthree\nfour')
+bound writelines ['mode'] None
+bound then (False, 'log', b'ab\r\nendtwo\r\nthree\nfour')
+bound writelines ['mode'] UnsupportedOperation write
+bound then (False, 'log', b'ab\r\nendtwo\r\nthree\nfour')
+bound truncate ['mode'] UnsupportedOperation truncate
+bound then (False, 'log', b'ab\r\nendtwo\r\nthree\nfour')
+bound __iter__ ['mode'] 'itself'
+bound then (False, 'log', b'ab\r\nendtwo\r\nthree\nfour')
+bound __enter__ ['mode'] 'itself'
+bound then (False, 'log', b'ab\r\nendtwo\r\nthree\nfour')
+bound __exit__ ['mode'] None
+bound then (True, 'log', True)
+bound __next__ ['mode'] b'ab\r\n'
+bound then (False, 'log', b'endtwo\r\nthree\nfour')
+bound read1 ['mode'] b'ab\r\nend'
+bound then (False, 'log', b'two\r\nthree\nfour')
+bound read1 ['mode'] b'ab'
+bound then (False, 'log', b'\r\nendtwo\r\nthree\nfour')
+bound peek ['mode'] b'ab\r\nend'
+bound then (False, 'log', b'ab\r\nendtwo\r\nthree\nfour')
+bound readinto ['mode'] 3
+bound then (False, 'log', b'\nendtwo\r\nthree\nfour')
+bound readinto1 ['mode'] 3
+bound then (False, 'log', b'\nendtwo\r\nthree\nfour')
+bound __repr__ ['mode'] "<_io.BufferedReader name='f'>"
+bound then (False, 'log', b'ab\r\nendtwo\r\nthree\nfour')
+bound readline ['buffering', 'mode'] b'ab\r\n'
+bound then (False, 'log', b'endtwo\r\nthree\nfour')
+bound readline ['buffering', 'mode'] b''
+bound then (False, 'log', b'ab\r\nendtwo\r\nthree\nfour')
+bound readline ['buffering', 'mode'] b'ab'
+bound then (False, 'log', b'\r\nendtwo\r\nthree\nfour')
+bound read ['buffering', 'mode'] b'ab\r\nendtwo\r\nthree\nfour'
+bound then (False, 'log', b'')
+bound read ['buffering', 'mode'] b'ab'
+bound then (False, 'log', b'\r\nendtwo\r\nthree\nfour')
+bound readlines ['buffering', 'mode'] [b'ab\r\n', b'endtwo\r\n', b'three\n', b'four']
+bound then (False, 'log', b'')
+bound readlines ['buffering', 'mode'] [b'ab\r\n']
+bound then (False, 'log', b'endtwo\r\nthree\nfour')
+bound tell ['buffering', 'mode'] 4
+bound then (False, 'log', b'ab\r\nendtwo\r\nthree\nfour')
+bound seek ['buffering', 'mode'] 0
+bound then (False, 'log', b'one\nab\r\nendtwo\r\nthree\nfour')
+bound seek ['buffering', 'mode'] 26
+bound then (False, 'log', b'')
+bound close ['buffering', 'mode'] None
+bound then (True, 'log', True)
+bound readable ['buffering', 'mode'] True
+bound then (False, 'log', b'ab\r\nendtwo\r\nthree\nfour')
+bound writable ['buffering', 'mode'] False
+bound then (False, 'log', b'ab\r\nendtwo\r\nthree\nfour')
+bound seekable ['buffering', 'mode'] True
+bound then (False, 'log', b'ab\r\nendtwo\r\nthree\nfour')
+bound isatty ['buffering', 'mode'] False
+bound then (False, 'log', b'ab\r\nendtwo\r\nthree\nfour')
+bound flush ['buffering', 'mode'] None
+bound then (False, 'log', b'ab\r\nendtwo\r\nthree\nfour')
+bound write ['buffering', 'mode'] UnsupportedOperation write
+bound then (False, 'log', b'ab\r\nendtwo\r\nthree\nfour')
+bound write ['buffering', 'mode'] UnsupportedOperation write
+bound then (False, 'log', b'ab\r\nendtwo\r\nthree\nfour')
+bound writelines ['buffering', 'mode'] None
+bound then (False, 'log', b'ab\r\nendtwo\r\nthree\nfour')
+bound writelines ['buffering', 'mode'] UnsupportedOperation write
+bound then (False, 'log', b'ab\r\nendtwo\r\nthree\nfour')
+bound truncate ['buffering', 'mode'] UnsupportedOperation truncate
+bound then (False, 'log', b'ab\r\nendtwo\r\nthree\nfour')
+bound __iter__ ['buffering', 'mode'] 'itself'
+bound then (False, 'log', b'ab\r\nendtwo\r\nthree\nfour')
+bound __enter__ ['buffering', 'mode'] 'itself'
+bound then (False, 'log', b'ab\r\nendtwo\r\nthree\nfour')
+bound __exit__ ['buffering', 'mode'] None
+bound then (True, 'log', True)
+bound __next__ ['buffering', 'mode'] b'ab\r\n'
+bound then (False, 'log', b'endtwo\r\nthree\nfour')
+bound read1 ['buffering', 'mode'] b'ab\r\n'
+bound then (False, 'log', b'endtwo\r\nthree\nfour')
+bound read1 ['buffering', 'mode'] b'ab'
+bound then (False, 'log', b'\r\nendtwo\r\nthree\nfour')
+bound peek ['buffering', 'mode'] b'ab\r\n'
+bound then (False, 'log', b'ab\r\nendtwo\r\nthree\nfour')
+bound readinto ['buffering', 'mode'] 3
+bound then (False, 'log', b'\nendtwo\r\nthree\nfour')
+bound readinto1 ['buffering', 'mode'] 3
+bound then (False, 'log', b'\nendtwo\r\nthree\nfour')
+bound __repr__ ['buffering', 'mode'] "<_io.BufferedReader name='f'>"
+bound then (False, 'log', b'ab\r\nendtwo\r\nthree\nfour')
+bound iter ['two\n']
+bound close (None, True)
+bound iter [b'two\n']
+bound close (None, True)
+steps r.readline() 'one\n'
+steps list(r) ['two\n', 'three\n']
+steps r.readline() 'one\n'
+steps r.read(4) 'two\n'
+steps r.read() '\nthree\n'
+steps r.readline() 'one\n'
+steps list(r) ['two\r\n', 'three\n']
+steps r.readline(0) ''
+steps r.read() '\n\n'
+steps r.read(1) 'a'
+steps r.readline(10) 'bc\ndef'
+steps r.seek(5) 5
+steps r.read() '3456'
+steps r.tell() 9
+steps r.seek(5) 5
+steps r.read() ''
+steps r.tell() 5
+steps r.read() '3456'
+steps r.tell() 9
+steps r.seek(5) 5
+steps r.read(2) '34'
+steps r.tell() 7
+steps r.seek(5) 5
+steps r.read(2) ''
+steps r.tell() 5
+steps r.read(2) '34'
+steps r.tell() 7
+steps r.seek(5) 5
+steps r.readline() '3456'
+steps r.tell() 9
+steps r.seek(5) 5
+steps r.readline() ''
+steps r.tell() 5
+steps r.readline() '3456'
+steps r.tell() 9
+steps r.seek(5) 5
+steps r.readline(3) '345'
+steps r.tell() 8
+steps r.seek(5) 5
+steps r.readline(3) ''
+steps r.tell() 5
+steps r.readline(3) '345'
+steps r.tell() 8
+steps r.seek(5) 5
+steps r.readlines() ['3456']
+steps r.tell() 9
+steps r.seek(5) 5
+steps r.readlines() []
+steps r.tell() 5
+steps r.readlines() ['3456']
+steps r.tell() 9
+steps r.read1() b'abcd'
+steps r.read1(2) b'ef'
+steps r.read1() b'ghxy'
 replaced twice ('first', 0, 'first')
 replaced twice (b'first', 0, b'first')
 changed lines ['a\n', 'a\n']

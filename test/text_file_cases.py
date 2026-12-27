@@ -470,6 +470,41 @@ W(b'abc',"f"); r=open('f','rb'); r.read1(1); A(b'def'); t("changed read1",lambda
 class Two:
     def __index__(s): return 2
 r=open('f','rb'); t("changed idx",lambda:r.readline(Two())); t("changed peek",lambda:r.peek(3)); b=bytearray(3); t("changed into1",lambda:(r.readinto1(b),b)); t("changed tell",r.tell)
+# (a method bound before the file changed, called after the object reads on; what the program has set on the object stays)
+CALLS = {"readline": ((), (0,), (2,)), "read": ((), (2,)), "readlines": ((), (1,)), "tell": ((),), "seek": ((0,), (0, 2)),
+    "close": ((),), "readable": ((),), "writable": ((),), "seekable": ((),), "isatty": ((),), "flush": ((),),
+    "write": (("x",), (b"x",)), "writelines": (((),), (["x"],)), "truncate": ((),), "__iter__": ((),), "__enter__": ((),),
+    "__exit__": ((None, None, None),), "__next__": ((),), "read1": ((), (2,)), "peek": ((),), "readinto": ((bytearray(3),),),
+    "readinto1": ((bytearray(3),),), "__repr__": ((),)}
+for kw in {}, {"newline": ""}, {"mode": "rb"}, {"mode": "rb", "buffering": 4}:
+    for n, argss in CALLS.items():
+        for a in argss:
+            W(b"one\nab\r\nend", "f"); r = open("f", **kw); r.label = "log"
+            if hasattr(r, n):
+                m = getattr(r, n); r.read(1); A(b"two\r\nthree\nfour")
+                def go():
+                    r.read(3); v = m(*a); return "itself" if v is r else v
+                t("bound %s %s" % (n, sorted(kw)), go); t("bound then", lambda: (r.closed, r.label, r.closed or r.read()))
+            r.close()
+for m, end in ("r", ""), ("rb", b""):
+    W(b"one\n", "f"); r = open("f", m); i = iter(r.readline, end); next(i); A(b"two\n"); t("bound iter", lambda: list(i))
+    W(b"abc", "f"); r = open("f", m); c = r.close; A(b"d"); r.read(); t("bound close", lambda: (c(), r.closed))
+# (each step an expression, or bytes appended)
+def steps(first, kw, *todo):
+    W(first, "f"); r = open("f", **kw)
+    for x in todo:
+        if isinstance(x, bytes): A(x)
+        else: t("steps " + x, lambda: eval(x, {"r": r}))
+    r.close()
+steps(b"one\ntwo\r", {}, "r.readline()", b"\nthree\n", "list(r)")
+steps(b"one\ntwo\r", {}, "r.readline()", "r.read(4)", b"\nthree\n", "r.read()")
+steps(b"one\ntwo\r", {"newline": ""}, "r.readline()", b"\nthree\n", "list(r)")
+steps(b"\r", {}, "r.readline(0)", b"\n", "r.read()")
+steps(b"abc\n", {"newline": "\r\n"}, "r.read(1)", b"def", "r.readline(10)")
+for x in "r.read()", "r.read(2)", "r.readline()", "r.readline(3)", "r.readlines()":
+    steps(b"abc", {}, "r.seek(5)", b"123456", x, "r.tell()")
+    steps(b"abc", {}, "r.seek(5)", x, "r.tell()", b"123456", x, "r.tell()")
+steps(b"abcdefgh", {"mode": "rb", "buffering": 4}, "r.read1()", b"xyz", "r.read1(2)", "r.read1()")
 # (replaced twice, the second file with the first's inode, perhaps)
 for m in ("r", "rb"):
     W(b"first", "f"); r = open("f", m)

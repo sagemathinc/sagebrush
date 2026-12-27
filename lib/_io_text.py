@@ -611,7 +611,8 @@ class _BufferedIOMixin(BufferedIOBase):  # (Sagebrush: io's BufferedIOBase)
     @_c_method("BufferedReader", 0, 1, "truncate")  # (Sagebrush: C's)
     def truncate(self, pos=None, /):
         self._checkClosed()
-        self._checkWritable()
+        if not self.writable():  # (Sagebrush: C's message)
+            raise UnsupportedOperation("truncate")
 
         # Flush the stream.  We're mixing buffered I/O with lower-level I/O,
         # and a flush may be necessary to synch both views of the current
