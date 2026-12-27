@@ -729,18 +729,49 @@ def _route(A):
     return "schur"
 
 
+def _parts_schur(A):
+    """the complex Schur form A = Q T Q^H by those of A's strongly connected parts, in an order in which A is block
+    triangular in them: no part's rounding reaches the eigenvalues of another. In [0 0 1; 0 -eps 0; -1 1 -2] the double
+    -1 of the first and last index leaves -eps as it is"""
+    n = A.shape[0]
+    if np.all(A != 0):
+        return _schur(A)
+    R = _reach(A)
+    parts = _index_parts(R & R.T)
+    if len(parts) == 1:
+        return _schur(A)
+    # (a part reaches more indices than any it leads to)
+    parts.sort(key=lambda p: -int(np.sum(R[int(p[0])])))
+    order = np.concatenate(parts)
+    T = np.array(np.array(A[order])[:, order], dtype=np.complex128)
+    U = np.eye(n, dtype=np.complex128)
+    at = 0
+    for p in parts:
+        k = at + p.size
+        if p.size > 1:
+            q, t = _schur(np.array(T[at:k, at:k]))
+            T[:at, at:k] = T[:at, at:k] @ q
+            T[at:k, k:] = np.conj(q.T) @ T[at:k, k:]
+            T[at:k, at:k] = t
+            U[at:k, at:k] = q
+        at = k
+    Q = np.zeros((n, n), dtype=np.complex128)
+    Q[order] = U
+    return Q, T
+
+
 def _triangular_form(A):
     """(Q, T) with A = Q T Q^H and T upper triangular: Q None (the identity) and T A itself for an upper
     triangular A, Q the permutation p (a tuple ('P', p)) for a permutation of one (T = A[p][:, p], _tri_perm;
-    the reversal for a lower triangular A), else the complex Schur form; for a real A, the Schur form's
-    eigenvalues within rounding of the real axis put on it"""
+    the reversal for a lower triangular A), else the complex Schur form, of each strongly connected part of A
+    alone (_parts_schur); for a real A, the Schur form's eigenvalues within rounding of the real axis put on it"""
     n = A.shape[0]
     p = _tri_perm(A)
     if p is not None:
         if np.array_equal(p, np.arange(n)):
             return None, np.array(A, dtype=np.complex128)
         return ("P", p), np.array(np.array(A[p])[:, p], dtype=np.complex128)
-    Q, T = _schur(A)
+    Q, T = _parts_schur(A)
     if A.dtype.kind != "c":
         i = np.arange(n)
         d = np.array(T[i, i])
