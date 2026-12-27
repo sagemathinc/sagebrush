@@ -33,13 +33,22 @@ def _q(x):
         return x
     if hasattr(x, "numerator") and hasattr(x, "denominator"):
         n, d = x.numerator, x.denominator
-        n = n() if callable(n) else n
-        d = d() if callable(d) else d
-        return _F(int(n), int(d))
+        n = _whole(n() if callable(n) else n)
+        d = _whole(d() if callable(d) else d)
+        if n is not None and d:
+            return _F(n, d)
+    n = _whole(x)
+    return float(x) if n is None else _F(n)
+
+
+def _whole(x):
+    """The int that x equals, or None: int() alone cuts 0.70000000000000001, a number with more digits than a double, and
+    sqrt(2)."""
     try:
-        return _F(int(x))
+        n = int(x)
+        return n if bool(x == n) else None
     except Exception:
-        return float(x)
+        return None
 
 
 def _out(f, ring):
@@ -2026,7 +2035,7 @@ def Polyhedron(vertices=None, rays=None, lines=None, ieqs=None, eqns=None, ambie
     got_H = ieqs is not None or eqns is not None
     if got_V and got_H:
         raise ValueError("cannot specify both H- and V-representation.")
-    rname = None
+    rname, number = None, _coerce_number
     if base_ring is not None:
         rname = {"Integer Ring": "ZZ", "Rational Field": "QQ", "Real Double Field": "RDF"}.get(repr(base_ring))
         if rname is None:
@@ -2036,17 +2045,22 @@ def Polyhedron(vertices=None, rays=None, lines=None, ieqs=None, eqns=None, ambie
                 raise ValueError("the only allowed inexact ring is 'RDF' with backend 'cdd'")
             else:
                 raise NotImplementedError("polyhedra over %r are not available in sagebrush yet" % (base_ring,))
+        if rname == "RDF":
+            # (a coordinate typed with more digits than a double is rounded to one)
+            def number(x):
+                y = _coerce_number(x)
+                return float(x) if isinstance(y, _RF) else y
     if got_V or not got_H:
         vs = [list(v) for v in (vertices or [])]
         rs = [list(r) for r in (rays or [])]
         ls = [list(l) for l in (lines or [])]
         allv = [x for v in vs + rs + ls for x in v]
         n = _row_length(vs + rs + ls, ambient_dim, 0)
-        conv = [_finite(_coerce_number(x)) for x in allv]
+        conv = [_finite(number(x)) for x in allv]
         if any(isinstance(x, _RF) for x in conv):
             raise ValueError("the only allowed inexact ring is 'RDF' with backend 'cdd'")
         ring = rname or _ring_name([float(x) if isinstance(x, float) else x for x in conv] or [0])
-        cv = lambda v: [_coerce_number(x) for x in v]
+        cv = lambda v: [number(x) for x in v]
         if ring == "ZZ" and rname is None and any(_F(x).denominator != 1 for x in conv if not isinstance(x, float)):
             ring = "QQ"
         if ring == "ZZ" and rname is None and any(isinstance(x, _F) and type(x) is not _F for x in allv):
@@ -2067,8 +2081,8 @@ def Polyhedron(vertices=None, rays=None, lines=None, ieqs=None, eqns=None, ambie
                     raise ValueError("PPL::%s(e):\ne == 0, but the origin cannot be a %s." % (kind, kind))
         P = _make_V([cv(v) for v in vs], [cv(r) for r in rs], [cv(l) for l in ls], n, ring)
         return _set_class(_integral_vertices(P), backend)
-    ie = [[_finite(_coerce_number(x)) for x in r] for r in (ieqs or [])]
-    eq = [[_finite(_coerce_number(x)) for x in r] for r in (eqns or [])]
+    ie = [[_finite(number(x)) for x in r] for r in (ieqs or [])]
+    eq = [[_finite(number(x)) for x in r] for r in (eqns or [])]
     n = _row_length(ie + eq, ambient_dim, 1)
     allv = [x for r in ie + eq for x in r]
     if any(isinstance(x, _RF) for x in allv):

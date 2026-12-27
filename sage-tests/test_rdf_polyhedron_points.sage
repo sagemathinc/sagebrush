@@ -46,3 +46,13 @@ S = Polyhedron(vertices=[[10^9,10^9,0],[10^9+1,10^9,0],[10^9,10^9+1,0]], base_ri
 print([S.contains([10^9+1/4,10^9+1/4,10.0^-k]) for k in [1,2,3,4,5]], S.contains([10^9+1/4,10^9+1/4,0]))
 print([Polyhedron(vertices=[[0,0],[2-10.0^-k,0],[0,2-10.0^-k]], base_ring=RDF).integral_points() for k in [3,4,10,13]])
 print([Polyhedron(vertices=[[10^9,0]], base_ring=RDF).contains([10^9,10.0^-k]) for k in [1,2,3,4,5]])
+# Numbers with more digits than a double, and constants.
+S = Polyhedron(vertices=[[0,0],[1,0],[0,1]], base_ring=RDF)
+print(S.contains([0.70000000000000001, 0.7]), S.contains([0.70000000000000001, 0.2]), S.interior_contains([0.33333333333333333, 0.33333333333333333]), S.relative_interior_contains([0.33333333333333333, 1/3]))
+P = Polyhedron(vertices=[[100.0],[200.0]], base_ring=RDF)
+print(P.contains([200.10000000000000001]), P.interior_contains([100.26035143276764]), P.contains([RealField(100)(150)]), P.contains([sqrt(2)]), P.contains([100*sqrt(2)]))
+Q = Polyhedron(vertices=[[0,0],[1,0],[0,1]])
+print(Q.contains([0.70000000000000001, 0.7]), Q.contains([0.70000000000000001, 0.2]), Q.contains([sqrt(2),0]), Q.contains([sqrt(2)/2,0]), Q.interior_contains([sqrt(2)/2,sqrt(2)/2]), Q.contains([-0.00000000000000000001,0]))
+h = Q.Hrepresentation(0); print([Q.contains([RealField(200)(1)/3,2/3]), Q.contains([QQbar(1/3),2/3]), Q.contains([AA(2).sqrt(),0])])
+V = Polyhedron(vertices=[[0.70000000000000001,0],[1,0.12345678901234567890]], base_ring=RDF); print(V.n_vertices(), V.contains([0.7,0]))
+print(Q.contains([pi/4,1/5]), Q.contains([exp(1)/2,0]), Q.contains([3/7,GF(7)(0).lift()]), S.dilation(2.50000000000000000001).volume())
