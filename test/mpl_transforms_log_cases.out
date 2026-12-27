@@ -284,3 +284,61 @@ tight (1.2, 0.2) (1.4, 0.2) False ((220, 300), (168, 171, 248, 291))
 tight (1.2, 0.2) (1.4, 0.2) True ((220, 220), None)
 tight (1.2, 0.2) (1.2, 0.2) False ((220, 220), None)
 tight (1.2, 0.2) (1.2, 0.2) True ((220, 220), None)
+mask fill first (30, (140, 199, 151, 249))
+mask zoom first (79, (100, 298, 171, 249))
+mask edge first (9, (137, 199, 150, 252))
+mask open first (3, (140, 199, 247, 252))
+mask turned first (30, (150, 248, 200, 259))
+mask fill start (30, (140, 199, 151, 249))
+mask zoom start (79, (100, 298, 171, 249))
+mask edge start (9, (137, 199, 150, 252))
+mask open start (35, (137, 199, 150, 252))
+mask turned start (30, (150, 248, 200, 259))
+mask fill end (30, (140, 199, 150, 248))
+mask zoom end (79, (100, 298, 150, 228))
+mask edge end (9, (137, 199, 147, 249))
+mask open end (35, (137, 199, 147, 249))
+mask turned end (30, (151, 249, 200, 259))
+mask fill two (0, None)
+mask zoom two (0, None)
+mask edge two (12, (127, 230, 150, 274))
+mask open two (5, (139, 230, 197, 227))
+mask turned two (0, None)
+mask fill none UserWarning Data has no positive values, and therefore cannot be log-scaled.
+mask zoom none UserWarning Data has no positive values, and therefore cannot be log-scaled.
+mask edge none UserWarning Data has no positive values, and therefore cannot be log-scaled.
+mask open none UserWarning Data has no positive values, and therefore cannot be log-scaled.
+mask turned none UserWarning Data has no positive values, and therefore cannot be log-scaled.
+mask fill one (0, None)
+mask zoom one (0, None)
+mask edge one (0, None)
+mask open one (0, None)
+mask turned one (0, None)
+mask bar 01 ((4, (149, 202, 130, 219)), (0, None))
+mask bar 10 ((28, (147, 299, 175, 240)), (0, None))
+mask bar 11 ((3, (149, 202, 178, 237)), (0, None))
+mask neg 01 ((23, (143, 232, 127, 222)), (0, None))
+mask neg 10 ((30, (122, 277, 175, 240)), (0, None))
+mask neg 11 ((19, (143, 232, 175, 240)), (0, None))
+mask barh 01 ((28, (159, 224, 100, 252)), (0, None))
+mask barh 10 ((4, (180, 269, 197, 250)), (0, None))
+mask barh 11 ((3, (162, 221, 197, 250)), (0, None))
+mask hist 01 ((9, (167, 202, 125, 274)), (0, None))
+mask hist 10 ((24, (197, 299, 167, 256)), (0, None))
+mask hist 11 ((5, (167, 202, 170, 253)), (0, None))
+mask hh 01 ((24, (143, 232, 100, 202)), (0, None))
+mask hh 10 ((9, (125, 274, 197, 232)), (0, None))
+mask hh 11 ((5, (146, 229, 197, 232)), (0, None))
+mask own 01 ((2, (197, 202, 130, 169)), (0, None))
+mask own 10 ((9, (247, 299, 175, 217)), (0, None))
+mask own 11 ((2, (197, 202, 178, 214)), (0, None))
+clip tick x [[False], [], [True, True, True, True, True, True, True, True, True], []]
+clip tick y [[True, True, True, True, True, True, True, True, True], [], [False, False], []]
+clip tick xm [[True, True, True, True, True, True, True, True, True], [], [True, True, True, True, True, True, True, True, True], []]
+clip tick ym [[True, True, True, True, True, True, True, True, True], [], [True, True, True, True, True, True, True, True, True], []]
+clip tick labels [[False, False], [], [True, True, True, True, True, True, True, True, True], []]
+clip tick more [[False, False, False], [], [True, True, True, True, True, True, True, True, True], []]
+clip tick again [[True], [], [True, True, True, True, True, True, True, True, True], []]
+clip tick reset [[True, True], [], [True, True, True, True, True, True, True, True, True], []]
+clip tick both [[False, False, False, False], [], [True, True, True, True, True, True, True, True, True], []]
+clip tick pyplot [[False, False], [], [True, True, True, True, True, True, True, True, True], []]

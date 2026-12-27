@@ -1315,6 +1315,21 @@ def _near(pts, close, most=1e5):
     return pts
 
 
+def _runs(pts, close):
+    """the outlines left of one whose corners at None are left out (nonpositive='mask'), as matplotlib draws them: each run of
+    corners is one of its own, and the last goes on to the first corner of all, if the outline is closed and neither end is
+    left out"""
+    runs, run = [], []
+    for p in pts + [None]:
+        if p is not None:
+            run.append(p)
+        elif run:
+            runs, run = runs + [run], []
+    if close and len(runs) > 1 and pts[0] is not None and pts[-1] is not None:
+        runs[-1].append(pts[0])
+    return [r for r in runs if len(r) > 1]
+
+
 class Polygon(Primitive):
     kind = "polygon"
 
@@ -1375,25 +1390,16 @@ class Polygon(Primitive):
         else:
             keep = [True] * len(xs)
         pts = [P.map(x, y, clamp=False, clip=clip) if k else None for x, y, k in zip(xs, ys, keep)]
+        cuts = o.get("subpaths")
+        # (subpaths: several closed outlines in one path, a ring's two circles)
+        parts = [pts[a:b] for a, b in zip(cuts, cuts[1:] + [len(pts)])] if cuts else [pts]
         if not all(keep):
-            # (each run of corners between those left out is an outline of its own, not joined to the next, as matplotlib's; the
-            # last one closed)
-            runs, run = [], []
-            for p in pts + [None]:
-                if p is not None:
-                    run.append(p)
-                elif run:
-                    runs, run = runs + [run], []
-            last = keep[-1] and runs[-1] if runs else None
-            pts, parts = [p for r in runs for p in r], [(r, close and r is last) for r in runs if len(r) > 1]
+            parts = [(run, False) for part in parts for run in _runs(part, close and not o.get("open"))]
         else:
-            pts, parts = [p for p in pts if p is not None], None
+            parts = [([p for p in part if p is not None], close) for part in parts]
+        pts = [p for part, _ in parts for p in part]
         if len(pts) < 2:
             return ""
-        cuts = o.get("subpaths") if len(pts) == len(xs) else None
-        # (subpaths: several closed outlines in one path, a ring's two circles)
-        if parts is None:
-            parts = [(pts[a:b], close) for a, b in zip(cuts, cuts[1:] + [len(pts)])] if cuts else [(pts, close)]
         if not all(-1e5 <= v <= 1e5 for p in pts for v in p):
             # (a run not closed is filled as if it were)
             parts = [(_near(part, shut or o.get("fill", True)), shut) for part, shut in parts]
@@ -1471,17 +1477,24 @@ class Rects(Primitive):
             # picture, its edge too, as matplotlib's nonpositive='clip')
             if x != x or y != y or w != w or h != h:
                 continue
-            if getattr(P, "far", None) is not None and any(log and not f and min(u, u + v) <= 0 for u, v, log, f in zip(
-                    (x, y), (w, h), (P.xlog, P.ylog), P.far)):
-                continue  # (nonpositive='mask': two corners left out)
+            # (nonpositive='mask' leaves out the two corners of an end at 0 or less: the edge between the other two stays)
+            masked = getattr(P, "far", None) is not None and any(log and not f and min(u, u + v) <= 0 for u, v, log, f in zip(
+                (x, y), (w, h), (P.xlog, P.ylog), P.far))
             # (Sage's log axes: a bar from 0 starts at the axis)
             sage_log = hasattr(P, "log_bases")
             if sage_log and P.ylog and y <= 0:
                 h, y = y + h - P.ylo, P.ylo
             if sage_log and P.xlog and x <= 0:
                 w, x = x + w - P.xlo, P.xlo
-            a, b = P.map(x, y, clip=not sage_log), P.map(x + w, y + h, clip=not sage_log)
-            if a is None or b is None:
+            if masked:
+                a = b = None
+                line = _runs([None if any(log and not f and v <= 0 for v, log, f in zip(p, (P.xlog, P.ylog), P.far)) else P.map(*p, clip=True)
+                              for p in ((x, y), (x + w, y), (x + w, y + h), (x, y + h))], True)
+                line = [_near(r, False) for r in line]
+                line = "".join("M" + "L".join(_fmt(u) + " " + _fmt(v) for u, v in r) for r in line if r)
+            else:
+                a, b, line = P.map(x, y, clip=not sage_log), P.map(x + w, y + h, clip=not sage_log), None
+            if not line if masked else a is None or b is None:
                 continue
             if styles:
                 s = styles[i]
@@ -1494,6 +1507,11 @@ class Rects(Primitive):
                     continue
                 e, wd, al = s["edge"], abs(s["width"]), s["alpha"]
                 stroke = e and e != "none" and wd != 0
+                if masked:
+                    if stroke:
+                        out.append('<path d="%s" fill="none"%s%s stroke="%s" stroke-width="%s"%s/>' % (
+                            line, cut, _alpha_each(al), _esc(e), "%g" % wd, _dash_attrs(s, s["dash"])))
+                    continue
                 out.append('<rect x="%s" y="%s" width="%s" height="%s" fill="%s"%s%s%s%s/>' % (
                     _fmt(min(a[0], b[0])), _fmt(min(a[1], b[1])), _fmt(abs(b[0] - a[0])), _fmt(abs(b[1] - a[1])),
                     _esc(s["fill"]), cut, _alpha_each(al),
@@ -1503,6 +1521,10 @@ class Rects(Primitive):
             c = colors[i % len(colors)] if colors else fill
             e = edges[i % len(edges)] if edges else edge
             wd = lws[i % len(lws)] if lws else lw
+            if masked:
+                if e and e != "none" and wd != 0:
+                    out.append('<path d="%s" fill="none" stroke="%s" stroke-width="%s"%s/>' % (line, _esc(e), "%g" % wd, dashes))
+                continue
             out.append('<rect x="%s" y="%s" width="%s" height="%s" fill="%s"%s/>' % (
                 _fmt(min(a[0], b[0])), _fmt(min(a[1], b[1])), _fmt(abs(b[0] - a[0])), _fmt(abs(b[1] - a[1])), _esc(c),
                 ' stroke="%s" stroke-width="%s"%s' % (_esc(e), "%g" % wd, dashes) if e and e != "none" and wd != 0 else ""))

@@ -861,6 +861,8 @@ class Line(Primitive):
         else:
             if hasattr(P, "log_bases"):
                 points = P.log_line(self.xs, self.ys)
+            elif P.far is not None and P.beyond(*P.lowest(self)):
+                points = P.far_line(*P.lowest(self))
             else:
                 points = P.map_all(self.xs, self.ys) if hasattr(P, "map_all") else [P.map(x, y) for x, y in zip(self.xs, self.ys)]
             for p in points:
@@ -1291,6 +1293,43 @@ def _dash_attrs(o, dash):
         ' stroke-dashoffset="%s"' % _fmt(o["dash_offset"]) if o.get("dash_offset") else "")
 
 
+def _near(pts, close, most=1e5):
+    """the part of the polygon (close) or line of the pixels pts within most of 0 on both axes: cut where its edges cross that
+    square (Sutherland and Hodgman), so that they keep their directions; outside the figure it goes along the square"""
+    if not all(math.isfinite(v) for p in pts for v in p):
+        return [tuple(max(-most, min(most, v)) for v in p) for p in pts]
+    for axis in (0, 1):
+        for sign in (1, -1):
+            out, prev = [], pts[-1] if close and pts else None
+            for p in pts:
+                a, b = (sign * p[axis] <= most, prev is not None and sign * prev[axis] <= most)
+                if prev is not None and a != b:
+                    t = (sign * most - prev[axis]) / (p[axis] - prev[axis])
+                    q = [u + t * (v - u) for u, v in zip(prev, p)]
+                    q[axis] = sign * most
+                    out.append(tuple(q))
+                if a:
+                    out.append(p)
+                prev = p
+            pts = out
+    return pts
+
+
+def _runs(pts, close):
+    """the outlines left of one whose corners at None are left out (nonpositive='mask'), as matplotlib draws them: each run of
+    corners is one of its own, and the last goes on to the first corner of all, if the outline is closed and neither end is
+    left out"""
+    runs, run = [], []
+    for p in pts + [None]:
+        if p is not None:
+            run.append(p)
+        elif run:
+            runs, run = runs + [run], []
+    if close and len(runs) > 1 and pts[0] is not None and pts[-1] is not None:
+        runs[-1].append(pts[0])
+    return [r for r in runs if len(r) > 1]
+
+
 class Polygon(Primitive):
     kind = "polygon"
 
@@ -1321,16 +1360,20 @@ class Polygon(Primitive):
     def rings(self):
         """Each closed outline's (xs, ys): one, unless the polygon was made of several (options["rings"], each
         outline's first index in xs and ys, as a fill_between's regions)"""
+        return self._split(self.xs, self.ys)
+
+    def _split(self, xs, ys):
         starts = self.options.get("rings")
         if starts is None:
-            return [(self.xs, self.ys)]
-        ends = list(starts[1:]) + [len(self.xs)]
-        return [(self.xs[a:b], self.ys[a:b]) for a, b in zip(starts, ends)]
+            return [(xs, ys)]
+        ends = list(starts[1:]) + [len(xs)]
+        return [(xs[a:b], ys[a:b]) for a, b in zip(starts, ends)]
 
     def svg(self, P):
         # (each outline its own path, painted in turn as matplotlib paints a collection's polygons: an overlap
         # painted twice, never cancelled by the other's winding)
-        return "".join(self._svg_ring(P, xs, ys) for xs, ys in self.rings())
+        rings = self.rings() if getattr(P, "far", None) is None else self._split(*P.lowest(self))
+        return "".join(self._svg_ring(P, xs, ys) for xs, ys in rings)
 
     def _svg_ring(self, P, xs, ys, o=None, close=True):
         if o is None:
@@ -1340,14 +1383,29 @@ class Polygon(Primitive):
                 # without its closing segment)
                 face = "" if not o.get("fill", True) else self._svg_ring(P, xs, ys, dict(o, edgecolor=None))
                 return face + self._svg_ring(P, xs, ys, dict(o, fill=False), close=False)
-        pts = [P.map(x, y, clip=o.get("log_clip", False)) for x, y in zip(xs, ys)]
-        pts = [p for p in pts if p is not None]
+        clip, far = o.get("log_clip", False), getattr(P, "far", None)
+        if clip and far is not None and not all(far):
+            # (nonpositive='mask': a corner of 0 or less on that axis is left out)
+            keep = [not any(log and not f and v is not None and v <= 0 for v, log, f in zip(p, (P.xlog, P.ylog), far)) for p in zip(xs, ys)]
+        else:
+            keep = [True] * len(xs)
+        pts = [P.map(x, y, clamp=False, clip=clip) if k else None for x, y, k in zip(xs, ys, keep)]
+        cuts = o.get("subpaths")
+        # (subpaths: several closed outlines in one path, a ring's two circles)
+        parts = [pts[a:b] for a, b in zip(cuts, cuts[1:] + [len(pts)])] if cuts else [pts]
+        if not all(keep):
+            parts = [(run, False) for part in parts for run in _runs(part, close and not o.get("open"))]
+        else:
+            parts = [([p for p in part if p is not None], close) for part in parts]
+        pts = [p for part, _ in parts for p in part]
         if len(pts) < 2:
             return ""
-        cuts = o.get("subpaths") if len(pts) == len(xs) else None
-        # (subpaths: several closed outlines in one path, a ring's two circles)
-        d = "".join("M" + "L".join(_fmt(x) + " " + _fmt(y) for x, y in part) + ("Z" if close else "")
-                    for part in ([pts[a:b] for a, b in zip(cuts, cuts[1:] + [len(pts)])] if cuts else [pts]))
+        if not all(-1e5 <= v <= 1e5 for p in pts for v in p):
+            # (a run not closed is filled as if it were)
+            parts = [(_near(part, shut or o.get("fill", True)), shut) for part, shut in parts]
+        d = "".join("M" + "L".join(_fmt(x) + " " + _fmt(y) for x, y in part) + ("Z" if shut else "") for part, shut in parts if part)
+        if not d:
+            return ""
         fill = to_color(o.get("color"), "#1f77b4") if o.get("fill", True) else "none"
         edge = to_color(o.get("edgecolor"))
         a = o.get("alpha")
@@ -1419,14 +1477,24 @@ class Rects(Primitive):
             # picture, its edge too, as matplotlib's nonpositive='clip')
             if x != x or y != y or w != w or h != h:
                 continue
+            # (nonpositive='mask' leaves out the two corners of an end at 0 or less: the edge between the other two stays)
+            masked = getattr(P, "far", None) is not None and any(log and not f and min(u, u + v) <= 0 for u, v, log, f in zip(
+                (x, y), (w, h), (P.xlog, P.ylog), P.far))
             # (Sage's log axes: a bar from 0 starts at the axis)
             sage_log = hasattr(P, "log_bases")
             if sage_log and P.ylog and y <= 0:
                 h, y = y + h - P.ylo, P.ylo
             if sage_log and P.xlog and x <= 0:
                 w, x = x + w - P.xlo, P.xlo
-            a, b = P.map(x, y, clip=not sage_log), P.map(x + w, y + h, clip=not sage_log)
-            if a is None or b is None:
+            if masked:
+                a = b = None
+                line = _runs([None if any(log and not f and v <= 0 for v, log, f in zip(p, (P.xlog, P.ylog), P.far)) else P.map(*p, clip=True)
+                              for p in ((x, y), (x + w, y), (x + w, y + h), (x, y + h))], True)
+                line = [_near(r, False) for r in line]
+                line = "".join("M" + "L".join(_fmt(u) + " " + _fmt(v) for u, v in r) for r in line if r)
+            else:
+                a, b, line = P.map(x, y, clip=not sage_log), P.map(x + w, y + h, clip=not sage_log), None
+            if not line if masked else a is None or b is None:
                 continue
             if styles:
                 s = styles[i]
@@ -1439,6 +1507,11 @@ class Rects(Primitive):
                     continue
                 e, wd, al = s["edge"], abs(s["width"]), s["alpha"]
                 stroke = e and e != "none" and wd != 0
+                if masked:
+                    if stroke:
+                        out.append('<path d="%s" fill="none"%s%s stroke="%s" stroke-width="%s"%s/>' % (
+                            line, cut, _alpha_each(al), _esc(e), "%g" % wd, _dash_attrs(s, s["dash"])))
+                    continue
                 out.append('<rect x="%s" y="%s" width="%s" height="%s" fill="%s"%s%s%s%s/>' % (
                     _fmt(min(a[0], b[0])), _fmt(min(a[1], b[1])), _fmt(abs(b[0] - a[0])), _fmt(abs(b[1] - a[1])),
                     _esc(s["fill"]), cut, _alpha_each(al),
@@ -1448,6 +1521,10 @@ class Rects(Primitive):
             c = colors[i % len(colors)] if colors else fill
             e = edges[i % len(edges)] if edges else edge
             wd = lws[i % len(lws)] if lws else lw
+            if masked:
+                if e and e != "none" and wd != 0:
+                    out.append('<path d="%s" fill="none" stroke="%s" stroke-width="%s"%s/>' % (line, _esc(e), "%g" % wd, dashes))
+                continue
             out.append('<rect x="%s" y="%s" width="%s" height="%s" fill="%s"%s/>' % (
                 _fmt(min(a[0], b[0])), _fmt(min(a[1], b[1])), _fmt(abs(b[0] - a[0])), _fmt(abs(b[1] - a[1])), _esc(c),
                 ' stroke="%s" stroke-width="%s"%s' % (_esc(e), "%g" % wd, dashes) if e and e != "none" and wd != 0 else ""))
@@ -2161,6 +2238,11 @@ def _even_steps(vals, v):
     return i + max(0.0, (v - vals[i]) / (vals[i + 1] - vals[i]))
 
 
+def _far_scales(o):
+    """_Placed.far of the matplotlib Axes with the options o"""
+    return tuple((o.get("_%sscale_kw" % a) or {}).get("nonpositive", "clip") != "mask" for a in "xy")
+
+
 class _Placed:
     """Data -> pixel mapping of a laid-out panel."""
 
@@ -2302,6 +2384,55 @@ class _Placed:
                     yield clip(xy, prev)
             yield point
             prev, mapped = xy, point
+
+    # (matplotlib's Axes: whether a value of 0 or less on its x and on its y axis, a log one, is far below its low end
+    # (nonpositive='clip', the default), not left out ('mask'); None: no log axis, or another front end's)
+    far = None
+
+    def lowest(self, prim):
+        """prim's xs and ys, 0 for a value of -inf on a log axis (matplotlib's logarithm of both is far below the axis)"""
+        return [[0.0 if v is None and u == -math.inf else v for u, v in zip(raw, vs)] if log and None in vs else vs
+                for raw, vs, log in ((prim._xdata, prim.xs, self.xlog), (prim._ydata, prim.ys, self.ylog))]
+
+    def beyond(self, xs, ys):
+        """whether far_line draws a line of these points otherwise than map_all"""
+        return any(log and far and any(v is not None and v <= 0 for v in vs)
+                   for log, far, vs in zip((self.xlog, self.ylog), self.far, (xs, ys)))
+
+    def far_line(self, xs, ys):
+        """map(x, y) of each point of a line on log axes, one of 0 or less 1000 decades below 1, as matplotlib's: a segment
+        to such a point drawn up to the edge of the figure, None where the line is broken"""
+        wide, high = getattr(self, "fig", None) or (self.left + self.w, self.top + self.h)
+        ends = (-10.0, wide + 10.0), (-10.0, high + 10.0)
+
+        def out(p, q):
+            # (where the segment from p to q, far away, leaves the figure; None if p is past that edge already)
+            t = 1.0
+            for a, b, (lo, hi) in zip(p, q, ends):
+                if b > hi:
+                    t = min(t, (hi - a) / (b - a)) if a < hi else 0.0
+                elif b < lo:
+                    t = min(t, (lo - a) / (b - a)) if a > lo else 0.0
+            return tuple(a + t * (b - a) for a, b in zip(p, q)) if t > 0 else None
+
+        prev = None  # (the point before, and whether it is far)
+        for x, y in zip(xs, ys):
+            p = None if x is None or y is None else self.map(x, y, clamp=False, clip=True)
+            low = [log and p is not None and v <= 0 for v, log in ((x, self.xlog), (y, self.ylog))]
+            if p is None or p[0] != p[0] or p[1] != p[1] or any(b and not f for b, f in zip(low, self.far)):
+                prev = None
+                yield None
+                continue
+            bad = any(low)
+            if bad:
+                if prev is not None and not prev[1]:
+                    yield out(prev[0], p)
+                yield None
+            else:
+                if prev is not None and prev[1]:
+                    yield out(p, prev[0])
+                yield tuple(max(-1e5, min(1e5, v)) for v in p)
+            prev = p, bad
 
     def map_all(self, xs, ys):
         """map(x, y) of each point, clamped, in one loop (the same numbers:
@@ -3750,6 +3881,8 @@ class Panel:
         P.markup = o.get("markup")
         if (xlog or ylog) and "xbase" in o:
             P.log_bases = float(o["xbase"]), float(o["ybase"])
+        elif (xlog or ylog) and o.get("autoscale") == "matplotlib":
+            P.far = o.get("far", (True, True))
         P.prims = self._data_prims()  # (the panel's data, for a quiver's eps as matplotlib's dataLim gives it)
         P.mirror = getattr(self, "_mirror", (False, False))
         P.fig = getattr(self, "_fig", None) or (x + w, y + h)  # (the figure's size, for figure coordinates)
@@ -3945,7 +4078,8 @@ class Panel:
                 continue
             if top_x:
                 # (the x axis above the panel, as a colorbar above its Axes has it: the ticks up, their labels above)
-                tick.append("M%s %s%s" % (_fmt(p[0]), _fmt(P.top), self._mark("x", "major", -1, 4)))
+                if o.get("xtick_marks") is not False:
+                    tick.append("M%s %s%s" % (_fmt(p[0]), _fmt(P.top), self._mark("x", "major", -1, 4)))
                 if (o.get("xtick_label2") if o.get("xtick_label2") is not None else o.get("xtick_labels") is not False) \
                         and math.isfinite(xrot):
                     labels.append(self._top_label_svg(s, p[0], P, ts, xrot) if xrot else
@@ -3966,6 +4100,10 @@ class Panel:
             if o.get("xtick_labels") is False or not math.isfinite(xrot):
                 continue
             ly = (P.top + P.h if frame else min(max(ax_y, P.top), P.top + P.h)) + self._xtick_base(ts)
+            if o.get("xtick_place"):
+                # (matplotlib's ha=, va= or rotation_mode= of tick labels)
+                labels.append(self._x_label_svg(s, p[0], ly - ts * 0.8, ts, xrot, xw, "tick"))
+                continue
             if xrot:
                 # (turned as matplotlib's default rotation_mode places it:
                 # the turned label's box centred under the tick, its top

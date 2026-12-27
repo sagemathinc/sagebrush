@@ -6783,6 +6783,11 @@ class Axes:
             o["_" + k + "_labels_other"] = props["visible"]
             if props["visible"] and a == "y":
                 _not_drawn("set_yticks()", "visible=True (the labels on the right)")
+        if "clip_on" in props:
+            # (the labels there are now: _axes_geometry.clipped)
+            key, there = "_" + k + "_clip_on", o.get("_" + a + "minor" if minor else a + "ticks")
+            n = len(self._minor_ticks(a)[0]) if minor else len(self._ticklabels(a) if there is None else there)
+            o[key] = [props["clip_on"]] * n + (o.get(key) or [])[n:]
         if any(n in props for n in ("ha", "va", "mode")):
             old = o.get(k + "_place") or ("center", None, "default")
             o[k + "_place"] = tuple(props.get(n, v) for n, v in zip(("ha", "va", "mode"), old))
@@ -6853,7 +6858,7 @@ class Axes:
             if kw.get("reset"):
                 # (the ticks of both kinds remade: what set_ticks gave their labels is lost, another kind's labelsize kept)
                 for kind, k in (("major", "tick"), ("minor", "minor")):
-                    for name in (a + k + "_place", "_" + a + k + "_weight"):
+                    for name in (a + k + "_place", "_" + a + k + "_weight", "_" + a + k + "_clip_on"):
                         self._opts.pop(name, None)
                     kept, key = "_" + a + k + "_size_kw", a + k + "_size"
                     if which in (kind, "both"):
@@ -7426,10 +7431,11 @@ class Axes:
         if not near and not far:
             return []
         labels = self._minor_ticklabels(a) if minor else self._ticklabels(a)
+        from matplotlib._axes_geometry import TickText, clipped
+        clipped(self, a, "minor" if minor else "tick", labels)
         if near and far:
             # (shown on both sides: those of the near side, then of the far one, as matplotlib's label1 and label2)
-            from matplotlib._axes_geometry import TickText
-            labels = labels + [TickText(t._v, t._text, t._rot, a, True) for t in labels]
+            labels = labels + [TickText(t._v, t._text, t._rot, a, True, t._clip_on) for t in labels]
         return labels
 
     def _minor_ticklabels(self, a):
@@ -8496,12 +8502,12 @@ _AxesBase = Axes
 
 # (the Text properties tick labels take that change nothing drawn here, and those matplotlib draws and this doesn't; the
 # rest are read: _tick_text_props)
-_TICK_SILENT = frozenset("""animated antialiased clip_box clip_on clip_path figure gid in_layout label language mouseover parse_math
+_TICK_SILENT = frozenset("""animated antialiased clip_box clip_path figure gid in_layout label language mouseover parse_math
     picker rasterized snap sketch_params transform_rotates_text url wrap zorder""".split())
 _TICK_UNDRAWN = frozenset("""agg_filter alpha backgroundcolor bbox family font_features fontfamily fontfeatures fontname
     fontstretch fontstyle fontvariant linespacing ma math_fontfamily multialignment name path_effects position stretch style text
     transform usetex variant x y""".split())
-_TICK_READ = frozenset("""c color font font_properties fontproperties fontsize fontweight ha horizontalalignment rotation
+_TICK_READ = frozenset("""c clip_on color font font_properties fontproperties fontsize fontweight ha horizontalalignment rotation
     rotation_mode size va verticalalignment visible weight""".split())
 
 
@@ -8518,6 +8524,8 @@ def _tick_text_props(a, kw):
             out["rotation"] = _text_rotation(v)
         elif k == "visible":
             out["visible"] = bool(v)
+        elif k == "clip_on":
+            out["clip_on"] = v
         elif k == "rotation_mode":
             out["mode"] = T._rotation_mode(v) or "default"
         elif k in ("ha", "horizontalalignment"):

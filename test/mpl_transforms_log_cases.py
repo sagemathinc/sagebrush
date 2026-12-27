@@ -151,3 +151,28 @@ for p,q in (((.5,.5),(1.5,.5)),((.5,.5),(.5,1.5)),((.31,.27),(-.4,.27)),((1.2,.2
         def ti():
             f,a=F(); a.add_patch(FancyArrowPatch(p,q,arrowstyle='-',shrinkA=0,shrinkB=0,color='r',lw=3,clip_on=c)); return red(f,bbox_inches='tight',pad_inches=.1)
         show('tight %s %s %s'%(p,q,c),ti)
+
+
+# nonpositive='mask' leaves out corners: the runs of an outline between them, its last one joined to the first corner; a bar's far
+# edge; with the number of red pixels in hundreds.  clip_on= given to tick labels
+def ma(k,lx=0,ly=1,m='mask',v=(.1,10)):
+    f,a=F(); k(a)
+    if lx: a.set_xscale('log',nonpositive=m)
+    if ly: a.set_yscale('log',nonpositive=m)
+    a.set_xlim(*((.1,10) if lx else (0,4))); a.set_ylim(*(v if ly else (0,4)))
+    b=io.BytesIO(); f.savefig(b,format='png',dpi=100); b.seek(0); q=(plt.imread(b)*255+.5).astype(int); q=q[...,0]-q[...,1]>90
+    return int(q.sum())//100,rows(q)
+O={'first':([1,1,3,3],[4,0,1,4]),'start':([1,1,3,3],[0,4,4,1]),'end':([1,1,3,3],[1,4,4,0]),'two':([1,1.5,2,2.5,3,3.5],[4,0,4,.5,-1,5]),'none':([1,2,3],[0,-1,0]),'one':([1,2,3],[0,3,0])}
+for n,(x,y) in O.items():
+    show('mask fill '+n,lambda:ma(lambda a:a.fill(x,y,color='red',lw=0))); show('mask zoom '+n,lambda:ma(lambda a:a.fill(x,y,color='red',lw=0),v=(1,3)))
+    show('mask edge '+n,lambda:ma(lambda a:a.fill(x,y,facecolor='none',edgecolor='red',lw=4)))
+    show('mask open '+n,lambda:ma(lambda a:a.add_patch(Polygon(list(zip(x,y)),closed=False,facecolor='red',edgecolor='red',lw=4))))
+    show('mask turned '+n,lambda:ma(lambda a:a.fill(y,x,color='red',lw=0),1,0))
+for n,k in dict(bar=lambda a,**k:a.bar([1,2],[1,3],**k),neg=lambda a,**k:a.bar([1,2],[-1,3],bottom=[2,.5],**k),barh=lambda a,**k:a.barh([1,2],[1,3],**k),hist=lambda a,**k:a.hist([1,1,2,3],bins=[.5,1.5,2.5,3.5],**k),
+                hh=lambda a,**k:a.hist([1,1,2,3],bins=[.5,1.5,2.5,3.5],orientation='horizontal',**k),own=lambda a,**k:a.bar([1,2],[1,3],**k)[1].set_edgecolor('none')).items():
+    for l in ((0,1),(1,0),(1,1)): show('mask %s %d%d'%((n,)+l),lambda:(ma(lambda a:k(a,edgecolor='red',lw=4),*l),ma(lambda a:k(a,edgecolor='red',lw=0),*l)))
+def tk(k):
+    f,a=plt.subplots(); a.set_xlim(0,4); a.set_ylim(0,4); k(a); return [[t.get_clip_on() for t in g(minor=m)] for g in (a.get_xticklabels,a.get_yticklabels) for m in (False,True)]
+for n,k in dict(x=lambda a:a.set_xticks([.5],['A'],clip_on=False),y=lambda a:a.set_yticks([.5,1],['A','B'],clip_on=False),xm=lambda a:a.set_xticks([.5],['A'],minor=True,clip_on=False),ym=lambda a:a.set_yticks([.5,1.5],['A','B'],minor=True,clip_on=False),
+                labels=lambda a:(a.set_xticks([1,2]),a.set_xticklabels(['A','B'],clip_on=False)),more=lambda a:(a.set_xticks([1,2],['A','B'],clip_on=False),a.set_xticks([1,2,3])),again=lambda a:(a.set_xticks([1,2],['A','B'],clip_on=False),a.set_xticks([1],['Q'],clip_on=True)),
+                reset=lambda a:(a.set_xticks([1,2],['A','B'],clip_on=False),a.tick_params(axis='x',reset=True)),both=lambda a:(a.set_xticks([1,2],['A','B'],clip_on=False),a.tick_params(labeltop=True)),pyplot=lambda a:(a.set_xticks([1,2]),plt.xticks(clip_on=False))).items(): show('clip tick '+n,lambda:tk(k))
