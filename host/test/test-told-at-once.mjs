@@ -102,6 +102,22 @@ for (const agent of ["claude", "codex"]) {
   });
 }
 
+await part("the person's Stop, when its agent has it and hasn't shown that yet", async () => {
+  // (the stand-in takes a message, says so in its own record, and then thinks for a while)
+  process.env.STUB_THINK_MS = "1500";
+  const h = open("stop-had"), [id, a] = h.three("claude"), has = (x) => given().some((g) => g.includes(x));
+  h.C.send(id, { id: "m1", text: "go" });
+  await h.takes(id); await until(() => has("go"), 5000);
+  h.M.send(a, "kay", "had by now"); await until(() => has("> had by now"), 10_000);
+  h.C.interrupt(id); await h.idle(id); delete process.env.STUB_THINK_MS;
+  const m = h.of(id, "had by now"), s = h.states(id, m), l = h.evs(id), at = (f) => l.findIndex(f);
+  ok(h.turns(id) === 1 && s === "dispatching,delivered,read", "its own record has it: read, not dropped", [h.turns(id), s]);
+  ok(at((e) => e.params.id === m && e.params.state === "read") < at((e) => e.params.event?.type === "turn_finished"), "…and that's said before the turn's end is, so its sender is told of that", l.slice(-6).map((e) => e.params.state ?? e.params.event?.type));
+  h.C.send(id, { id: "m2", text: "and now" }); await h.idle(id);
+  ok(given().filter((x) => x.includes("> had by now")).length === 1, "…and it isn't given again", given().slice(-3));
+  h.stop();
+});
+
 await part("the person's permission", async () => {
   const h = open("asks"), [id, a] = h.three("claude");
   h.C.set(id, { mode: "default" });
