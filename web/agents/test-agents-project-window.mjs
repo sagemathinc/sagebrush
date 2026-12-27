@@ -127,6 +127,15 @@ await rig("agents-project-window", async (K) => {
   await K.press(`${K.sec(S)} .tcaret`);
   ok(await K.has("Sagebrush", [], 1500), "PW-full-fold: even with storage full a project can be folded");
   await P.ev("window.restoreStorage()");
+  await full("sb-side-order");
+  await P.ev(`(() => {
+    const dataTransfer = new DataTransfer();
+    dataTransfer.setData("text/sb-section", "project:${S}");
+    document.querySelector('${K.sec(C)}').dispatchEvent(new DragEvent("drop", { dataTransfer, bubbles: true, cancelable: true }));
+    return true;
+  })()`);
+  ok(await P.ev(`${K.LIST}.findIndex(l => l[0] === "Sagebrush") < ${K.LIST}.findIndex(l => l[0] === "CoCalc")`), "PW-full-order: a dropped section moves even if the order cannot be saved");
+  await P.ev("window.restoreStorage()");
   await K.stop(H2);
   await name(S);
   ok(await seen(`${ROWS}.some((t) => t.startsWith("Upgrade the kernels") && / not connected, last active …$/.test(t))`, 30_000), "PW-away: its computer isn't connected: that is said, and when it was last active", await rows());
