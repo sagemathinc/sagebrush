@@ -564,6 +564,12 @@ test("a Run that waited: nothing it runs gets what a cell it left alone made bef
   // (one that has never run is in no graph: `_` isn't the output above it)
   nb = await go(["o = 0", "1", "2", "print(_)"], [], 2, "5", [0, 1]);
   assert.deepEqual([nb.ran, nb.note(2), nb.note(3)], [["c1"], OWN, NEEDS]);
+  // (nor is it where the one above it isn't run only for what it needs, and showed none before)
+  nb = await go(["o = 0", "x = 1", "x = 2", "10", "print(x)", "print(_)"], [[2, "y = 2"], [4, "x"]], 2, "y = 3");
+  assert.deepEqual([nb.ran, nb.note(4), nb.note(5)], [["c1", "c3"], NEEDS, NEEDS]);
+  // (a print shows none)
+  nb = await go(["o = 0", "1", "print(2)", "print(_)"], [], 2, "print(3)");
+  assert.deepEqual([nb.ran, nb.note(2), nb.note(3)], [["c1", "c3"], OWN, undefined]);
   // (one that shows none, before and now: no matter to `_`)
   nb = await go(["o = 0", "1", "b = 2", "print(_)"], [[2, "b = 3"]], 2, "b = 4");
   assert.deepEqual([nb.ran, nb.note(3)], [["c1", "c3"], undefined]);

@@ -625,7 +625,20 @@ export class Reactive {
     const texts = new Map(this.host.cells().map((c) => [c.id, c.code]));
     const out = needing([...this.leave.keys(), ...first]);
     for (const id of needing([...out].filter((x) => this.inFile.has(x) || this.orphans.has(x) || (this.theirs.has(x) && !this.typed.has(x))))) this.inFile.add(id);
-    for (const id of out) if (!this.leave.has(id)) this.leaveAlone(id, this.theirs.has(id), texts.get(id));
+    for (const id of out) if (!this.leave.has(id)) this.leaveRegistered(id, this.theirs.has(id), texts.get(id));
+  }
+  // (leaveAlone of a cell registered with the text it was to run)
+  private leaveRegistered(id: string, written: boolean, now: string | undefined): string {
+    if (this.wouldShow(id)) this.mayShow.add(id);
+    return this.leaveAlone(id, written, now);
+  }
+  private wouldShow(id: string): boolean {
+    const reg = this.registered.get(id);
+    return !!reg?.analysis?.mayShow && !this.prints(reg.source);
+  }
+  // Whether a cell's last line is only print(...): it shows no value, though the analysis can't say so.
+  private prints(code: string, graph = this.graph): boolean {
+    return !graph.definers.has("print") && /(^|\n)print\([^()\n]*\)\s*$/.test(code);
   }
   // Whether an output name (`_`, `__`, `___`) that a cell reads may be from one of `left`: going up the page from it, one of
   // them that showed a value or may, before as many that showed one as the name counts.
@@ -636,7 +649,7 @@ export class Reactive {
     let more = outs.has("___") ? 3 : outs.has("__") ? 2 : 1;
     for (let k = cells.findIndex((c) => c.id === id) - 1; k >= 0 && more; k--) {
       const c = cells[k].id;
-      if (left.has(c) && (this.shown.has(c) || this.mayShow.has(c))) return true;
+      if (left.has(c) && (this.shown.has(c) || this.mayShow.has(c) || (!this.leave.has(c) && this.wouldShow(c)))) return true;
       if (this.shown.has(c)) more--;
     }
     return false;
@@ -728,7 +741,7 @@ export class Reactive {
     // (another's aren't: it may write a file it names, if it writes any)
     const mayWrite = (id: string, f: string) => !ran.has(id) && code.get(id)!.includes(f.slice(f.lastIndexOf("/") + 1)) && /write|save|dump|\bto_\w+\(|["'][rbt]*[wax+][bt+]*["']/.test(code.get(id)!);
     // (print(x) shows none)
-    const prints = (id: string) => !g.definers.has("print") && /(^|\n)print\([^()\n]*\)\s*$/.test(code.get(id)!);
+    const prints = (id: string) => this.prints(code.get(id)!, g);
     const from = (doubt: Set<string>) => {
       const may = (id: string) => (doubt.has(id) || !ran.has(id)) && !!g.analysis(id)?.mayShow && !prints(id);
       const shows = (id: string) => ran.has(id) && !doubt.has(id) && this.shown.has(id);
@@ -1284,7 +1297,7 @@ export class Reactive {
       this.inFile = inFile;
       for (const c of cells) if (blocked.has(c.id) || this.theirs.has(c.id)) for (const text of new Set([c.code, seen!.get(c.id)?.code ?? c.code])) {
         const a = await this.host.analyze(text);
-        if (!("error" in a) && a.mayShow) this.mayShow.add(c.id);
+        if (!("error" in a) && a.mayShow && !this.prints(text)) this.mayShow.add(c.id);
       }
       // (only said: nothing ran, so one that was up to date still is, and its value can be used)
       for (const id of blocked) this.host.status(id, { state: "stale", why: "changed", note: this.leaveAlone(id, changed.has(id), cells.find((c) => c.id === id)!.code), left: this.leaving });
@@ -1700,7 +1713,7 @@ export class Reactive {
       if (from.length) {
         if (from.some((p) => this.inFile.has(p))) this.inFile.add(id);
         stale.add(id);
-        this.markStale(id, "changed", this.leaveAlone(id, false, this.host.cells().find((c) => c.id === id)?.code));
+        this.markStale(id, "changed", this.leaveRegistered(id, false, this.host.cells().find((c) => c.id === id)?.code));
         continue;
       }
       if ([...this.graph.invalidatedBy(id)].some((p) => raisedOpaque.has(p))) {

@@ -8,20 +8,21 @@ import test from "node:test";
 import { analyzeCell, type CellAnalysis } from "../src/dataflow";
 import { Reactive, type CellInfo, type RunReport } from "../src/notebook-reactive";
 
-let state = Number(process.env.SEED ?? 5), version = 0;
+let state = Number(process.env.SEED ?? 77), version = 0;
 const N = Number(process.env.N ?? 2500);
 const random = () => ((state = (state * 48271) % 2147483647) / 2147483647), below = (n: number) => Math.floor(random() * n), pick = <T>(a: T[]) => a[below(a.length)];
-const NAMES = "abcdef";
+const NAMES = "abcdef", SHOWS = /^(\d+|[a-f])$/;
 /** Cell `i` of `n`: it defines its own name, by another cell's; or prints one, or changes a list; or shows a value, or prints the last one shown. */
 function code(i: number, n: number): string {
   const own = NAMES[i], k = ++version, r = random(), dep = NAMES[below(n)], dep2 = NAMES[below(n)];
-  if (r < 0.2) return `${own} = ${k}`;
-  if (r < 0.65) return dep === own ? `${own} = ${k}` : `${own} = ${dep} + ${k}`;
-  if (r < 0.75) return `print(${dep}, ${k})`;
-  if (r < 0.85) return dep === own ? `${own} = [${k}]` : `${dep}.append(${k})`;
-  if (r < 0.87) return `z${i} = ${k}`;
-  if (r < 0.9) return `${k}`;
-  if (r < 0.93) return `print(_, ${k})`;
+  if (r < 0.17) return `${own} = ${k}`;
+  if (r < 0.53) return dep === own ? `${own} = ${k}` : `${own} = ${dep} + ${k}`;
+  if (r < 0.63) return `print(${dep}, ${k})`;
+  if (r < 0.73) return dep === own ? `${own} = [${k}]` : `${dep}.append(${k})`;
+  if (r < 0.75) return `z${i} = ${k}`;
+  if (r < 0.79) return `${k}`;
+  if (r < 0.85) return dep;
+  if (r < 0.92) return `print(_, ${k})`;
   return dep === own || dep2 === own ? `${own} = ${k}` : `${own} = ${dep} + ${dep2} + ${k}`;
 }
 /** Runs a cell on `values`, each a value's whole making as text; false: it reads a name that isn't there. */
@@ -40,12 +41,12 @@ test("a Run that waited executes no text the person hadn't seen, and no cell ano
   for (let t = 0; t < N; t++) {
     const seed = state, n = 2 + below(4), theirs = new WeakSet<object>(), values = new Map<string, string>(), story: string[] = [];
     const cell = (i: number, source: string, other: boolean, manual?: boolean): CellInfo => { const v = {}; if (other) theirs.add(v); return { id: `c${i}`, code: source, version: v, manual } as CellInfo; };
-    let cells = Array.from({ length: n }, (_, i) => cell(i, code(i, n), false, random() < 0.12)), log: { id: string; code: string; from: string[] }[] = [];
+    let cells = Array.from({ length: n }, (_, i) => cell(i, code(i, n), false, random() < 0.12)), log: { id: string; code: string; from: string[]; out: boolean; shown: Set<string> }[] = [];
     let during: (() => void) | null = null, midway = false;
     const forget = (names: string[]) => { for (const k of names) values.delete(k); };
     const r = new Reactive({
       cells: () => cells, elsewhere: (v: object) => theirs.has(v), analyze: async (c: string) => analyzeCell(c),
-      execute: async (id: string, c: string, names: string[]) => { forget(names); log.push({ id, code: c, from: [...r.graph.parents(id)] }); if (during && random() < 0.5) { during(); during = null; } return { ok: evaluate(c, values), ms: 1, shown: /^\d+$/.test(c) }; },
+      execute: async (id: string, c: string, names: string[]) => { forget(names); log.push({ id, code: c, from: [...r.graph.parents(id)], out: /\b_\b/.test(c), shown: new Set(r.shown) }); if (during && random() < 0.5) { during(); during = null; } return { ok: evaluate(c, values), ms: 1, shown: SHOWS.test(c) }; },
       forget: async (names: string[]) => forget(names), status() {},
     } as unknown as ConstructorParameters<typeof Reactive>[0]);
     r.budget = random() < 0.5 ? Infinity : 0;
@@ -74,6 +75,11 @@ test("a Run that waited executes no text the person hadn't seen, and no cell ano
       // (of one Run alone, and what changed before it began)
       if (!second && !midway) for (const l of log) if (changed.has(l.id)) say("a changed cell, with its older text", how());
       if (!second) for (const l of log) if (l.from.some((id) => report.notRun?.includes(id))) say("a cell that reads one left alone", how());
+      // (by the page, not by the graph: going up from a reader of `_`, one left alone that shows a value, before one that showed it)
+      if (!second && !midway) for (const l of log) if (l.out) for (let k = cells.findIndex((c) => c.id === l.id) - 1; k >= 0; k--) {
+        if (report.notRun?.includes(cells[k].id)) { if (SHOWS.test(cells[k].code)) { say("a cell whose _ is one left alone", how()); break; } }
+        if (l.shown.has(cells[k].id)) break;
+      }
       if (!second) for (const l of log) if (typed.has(l.id)) say("a cell it was pressed for, typed in since", how());
     }
     look();
