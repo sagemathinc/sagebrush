@@ -210,6 +210,13 @@ function editor(f, drafts, timers, page = fakePage(f)) {
   check("readonly-write-keeps-draft", !ok && e.saver.state.k === "readonly" && !e.saver.failed && e.draft()?.text === "mixed endings edit" && f.writes === 0, { ok, st: e.saver.state, d: e.draft() });
 }
 
+{
+  const f = fakeFile(), d = fakeDrafts(), t = fakeTimers(), e = editor(f, d, t);
+  d.putFail = new Error("QuotaExceededError");
+  e.type("mine"); t.fire(); await settle();
+  check("file-write-despite-draft-quota", f.text === "mine" && e.saver.state.k === "saved", { text: f.text, state: e.saver.state });
+}
+
 // ---- 10. two editors of one file (two tabs): each its own draft, never replacing the other's
 {
   const f = fakeFile(), d = fakeDrafts(), t = fakeTimers(), a = editor(f, d, t), b = editor(f, d, t);
