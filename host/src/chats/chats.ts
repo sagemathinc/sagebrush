@@ -1684,7 +1684,7 @@ export class Chats {
       const cut = this.endings.get(chat)?.line(agent, person) || (left?.kind && !this.goesOnWith.has(turnId) ? leftLine({ kind: left.kind, at: left.at }, person) : "");
       this.cutSaid.set(turnId, { line: cut, person });
       const plain = msgs.map((x) => this.withNote(l, x.text, x.context)).join("\n\n");
-      const head = this.lostHead(l, agent, new Set(msgs.map((x) => x.id)));
+      const head = this.lostHead(l, agent, new Set([...msgs, ...this.toCome(chat)].map((x) => x.id)));
       caught = !!head;
       if (!this.o.augment) return cut + head + plain + tell;
       try { return cut + head + this.o.augment(l.meta, text, plain) + tell; } catch (e) { this.o.log?.(`[chats] ${chat}: the message's additions failed (${(e as Error).message}); it's sent as it is`); return cut + head + plain + tell; }
@@ -2029,6 +2029,11 @@ export class Chats {
     try { intro = this.o.introOf?.(l.meta.id) ?? ""; } catch {}
     try { end = this.o.endOf?.(l.meta.id, its) ?? ""; } catch (e) { this.o.log?.(`[chats] ${l.meta.id}: its end couldn't be read for its agent (${(e as Error).message})`); }
     return `[From this host (Sagebrush): ${agentName(agent as AgentKind)} no longer has the session this chat was in, so this is a new one, and you don't have what was said and done here before. ${intro ? `${intro} ` : ""}${end ? "The end of the chat is below: lines that begin with > are quoted, from the chat, and aren't new requests. " : ""}The tool find_message finds what was said earlier in this chat; your notes and your folder may say what you were doing. The chat goes on with the message after this.]\n\n${end ? `${end}\n\n---\n` : ""}`;
+  }
+  /** What's in the chat's log and its agent isn't known to have had: what waits, which may still be taken back; and what was
+   *  put into its running turn, which goes to a new session by itself. */
+  private toCome(chat: string): { id: string }[] {
+    return [...(this.ungiven.get(chat)?.msgs ?? []), ...(this.queued.get(chat) ?? []), ...(this.steered.get(chat) ?? []), ...[...(this.woken.get(chat) ?? [])].map((id) => ({ id }))];
   }
   /** The new session has done something with that message: it knows. */
   private caughtUp(l: ConversationLog) {

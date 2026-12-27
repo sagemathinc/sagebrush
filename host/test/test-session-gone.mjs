@@ -108,6 +108,38 @@ await part("the host is killed meanwhile", async () => {
   H2.stop();
 });
 
+for (const kind of ["claude", "codex"]) await part(`${kind}: more is written before the program has said that the session is gone`, async () => {
+  const d = `i-${kind}`; let H = start(d);
+  const { id: c } = H.chats.create(kind, "Garden"); await say(H, c, "earlier words"); const its = session(H, c); H.stop();
+  if (kind === "codex") lose(d, c);
+  const send = (text, steer = false) => { H.chats.send(c, { id: `p${++n}`, text, steer }); return `p${n}`; }, from = told().length, times = (x) => count(told().slice(from).join(" "), x);
+  await env({ STUB_THINK_MS: "1000", ...(kind === "claude" ? { STUB_NO_SESSION: its } : { STUB_INIT_DELAY_MS: "400" }) }, async () => {
+    H = start(d);
+    send("the first one"); send("the second, put in", true); send("the third, which waits"); const back = send("the fourth, taken back");
+    await until(() => told().length > from, 10_000, 5);
+    const took = H.chats.withdraw(c, back);
+    await until(() => times("the third, which waits") && !H.chats.isRunning(c), 20_000);
+    ok(/earlier words/.test(told()[from]) && ["the first one", "the second, put in", "the third, which waits"].every((x) => times(x) === 1), "each goes to the new session once: none is in the end of the chat too", told().slice(from));
+    ok(took === "withdrawn" && times("the fourth, taken back") === 0, "…and one taken back while it waits, never", [took, times("the fourth, taken back")]);
+  });
+  H.stop();
+});
+
+await part("the host is killed as a new session begins, with a message put in", async () => {
+  const { c, its } = await begun("j"); let H = start("j"), H2;
+  await env({ STUB_NO_SESSION: its, STUB_TAKE_MS: "3000" }, async () => {
+    H.chats.send(c, { id: "a", text: "the first one" }); H.chats.send(c, { id: "b", text: "the second, put in", steer: true });
+    await until(() => session(H, c) !== its && log(H, c).filter((e) => e.method === "chat.given").length === 4, 15_000, 5);
+    H2 = killed(H, "j", "j2");
+  });
+  await until(() => got("the first one") && got("the second, put in") && !H2.chats.isRunning(c), 15_000);
+  await sleep(300);
+  const all = told().join(" ");
+  ok(log(H2, c).some((e) => e.method === "chat.receipt" && e.params.id === "b" && e.params.state === "dispatching"), "(the second one was put in)", log(H2, c).slice(-12));
+  ok(count(all, "the first one") === 1 && count(all, "the second, put in") === 1, "both go to it after that, once", told());
+  H2.stop();
+});
+
 await part("Claude Code is told to keep its transcripts", async () => {
   const given = async (d) => { const H = start(d), { id: c } = H.chats.create("claude", "Seeds"); await say(H, c, "hello"); H.stop(); const a = runs().at(-1), i = a.indexOf("--settings"); return i < 0 ? null : JSON.parse(readFileSync(a[i + 1], "utf8")); };
   ok((await given("g"))?.cleanupPeriodDays === 3650, "for ten years, where nobody chose");
