@@ -187,7 +187,10 @@ export function merge3(base: BoardDoc, ours: BoardDoc, theirs: BoardDoc): { doc:
   }
   // (a page removed on one side: its items, kept by the other, go to the first page; a group removed: its members to the top level)
   const pages = new Set(out.filter((r) => r.type === "page").map((r) => r.page)), paged = out.some((r) => r.type === "doc" && r.paged);
-  const first = out.filter((r) => r.type === "page").sort((a, b) => (a.pos ?? 0) - (b.pos ?? 0))[0]?.page ?? "";
+  // Pages inserted at the same position must come out in the same order in both tabs.
+  const ordered = out.filter((r) => r.type === "page").sort((a, b) => (a.pos ?? 0) - (b.pos ?? 0) || (a.page < b.page ? -1 : 1));
+  ordered.forEach((r, i) => { r.pos = i; });
+  const first = ordered[0]?.page ?? "";
   const groups = new Set(out.filter((r) => r.type === "item" && r.kind === "group").map((r) => JSON.stringify([r.page, r.id])));
   for (const r of out) {
     if ((r.type === "item" || r.type === "edge") && paged && !pages.has(r.page)) r.page = first;
