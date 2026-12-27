@@ -1073,7 +1073,7 @@ const jobTitle = (q: string) => { try { return `“${String(JSON.parse(q)).slice
 /** What a wake says, in one line: each watch's or sensor's own words start a line (what they quote never does: it's
  *  indented, or in quotes on the same line). fresh: a new session answers it, not the chat's agent. */
 export function wokenBy(text: string, fresh = false, into = false): string {
-  if (/^\[From this host \(Sagebrush\): [^\n]*, so the person cleared your context and asks you to go on\./.test(text)) return `Its computer told it to start afresh and go on${/^(?:The last message, which|The person gives you|What this host had told)/m.test(text) ? ", with the last message" : ""}`;
+  if (/^\[From this host \(Sagebrush\): [^\n]*, so the person cleared your context and asks you to go on\./.test(text)) return `Its host told it to start afresh and go on${/^(?:The last message, which|The person gives you|What this host had told)/m.test(text) ? ", with the last message" : ""}`;
   const again = /^\[From this host \(Sagebrush\): your last turn was cut short at [\d: -]+ UTC: ([^.\n]*)\./.exec(text)?.[1];
   if (again) return `Went on by itself, after its turn was cut short: ${again}`;
   if (text.startsWith("[work it left running has finished]")) return "Work it left running has finished";

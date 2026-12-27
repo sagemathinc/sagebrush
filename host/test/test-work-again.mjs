@@ -48,7 +48,7 @@ await part("a cleared context, after commands had run", async () => {
     down(); ok(await H.chats.clearAndGoOn(c, row(H, c).stopped.turn, true), `${kind}: cleared to go on, with what it had been asked`); await ended(H, c, 2); up();
     let t = hosts(H, c)[0].text;
     ok(LOOK.test(t) && /Your last turn had begun a step already\./.test(t) && /\nThe steps your last turn had begun, as this host saw them:\n> [\w ]+: make \(done\)/.test(t) && t.endsWith("once more:\n> do:step,full run make once"), "…it's told which commands had run, and to look first", t);
-    ok(wokenBy(t) === "Its computer told it to start afresh and go on, with the last message", "…one line of it in the chat", wokenBy(t));
+    ok(wokenBy(t) === "Its host told it to start afresh and go on, with the last message", "…one line of it in the chat", wokenBy(t));
     // (the fresh one is cut short too, by a passing fault)
     await ended(H, c, 3); t = again(H, c)[0]?.text ?? "";
     ok(times(t, "do:step,full run make once") === 1 && times(t, "make (done)") === 1 && /The person had written:\n> do:step/.test(t) && /This host had told you:\n> \[From this host \(Sagebrush\): this chat had become too long/.test(t), "…and cut short in turn it goes on with the same, all of it once", t);
