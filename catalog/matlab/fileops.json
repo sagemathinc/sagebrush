@@ -74,7 +74,7 @@
     "doc": "values is a struct array, an element for each match, with the full name and 1, 0 or NaN (not on this system) for each attribute. attribs are '+w', '-w', '+x' and '-x', separated by spaces; users are 'a', 'u', 'g' and 'o'; 's' takes in all that is in a folder.",
     "examples": [
       {
-        "code": "f=fopen('p.txt','w'); fprintf(f,'pear'); fclose(f);\nfileattrib('p.txt', '-w');\n[ok, v] = fileattrib('p.txt');\ndisp(v.UserWrite), fileattrib('p.txt', '+w');",
+        "code": "d = tempname; mkdir(d); old = cd(d);\nf=fopen('p.txt','w'); fprintf(f,'pear'); fclose(f);\nfileattrib('p.txt', '-w');\n[ok, v] = fileattrib('p.txt');\ndisp(v.UserWrite), fileattrib('p.txt', '+w');\ncd(old); rmdir(d, 's')",
         "expected": "     0\n"
       }
     ],
@@ -126,7 +126,7 @@
     "doc": "* fits any characters of a name, also in a folder's name, and ** all folders below. listing is an n-by-1 struct array with the fields name, folder, date, bytes, isdir and datenum. SortOrder is \"lexicographic\" (the default) or \"natural\", which puts file2 before file10.",
     "examples": [
       {
-        "code": "f=fopen('p.fruit','w'); fprintf(f,'pear'); fclose(f);\nd = dir('*.fruit');\ndisp(d.name), disp(d.bytes), disp(d.isdir)",
+        "code": "d = tempname; mkdir(d); old = cd(d);\nf=fopen('p.fruit','w'); fprintf(f,'pear'); fclose(f);\nr = dir('*.fruit');\ndisp(r.name), disp(r.bytes), disp(r.isdir)\ncd(old); rmdir(d, 's')",
         "expected": "p.fruit\n     4\n   0\n"
       }
     ],
@@ -153,7 +153,7 @@
     "doc": "list is one character vector with the names in columns.",
     "examples": [
       {
-        "code": "f=fopen('p.veg','w'); fprintf(f,'pear'); fclose(f);\nlist = ls('*.veg');\ndisp(strtrim(list))",
+        "code": "d = tempname; mkdir(d); old = cd(d);\nf=fopen('p.veg','w'); fprintf(f,'pear'); fclose(f);\nlist = ls('*.veg');\ndisp(strtrim(list))\ncd(old); rmdir(d, 's')",
         "expected": "p.veg\n"
       }
     ],
@@ -179,7 +179,7 @@
     "doc": "s has a field for the path and one with a cell array of names for each kind: m, mlapp, mlx, mat, mex, mdl, slx, sfx, p, classes and packages. The folder can be a partial path of one on the search path, and s then has an element for each folder found.",
     "examples": [
       {
-        "code": "mkdir geo/+shapes\nf=fopen('geo/area1.m','w'); fclose(f);\ns = what('geo');\ndisp(s.m), disp(s.packages)",
+        "code": "d = tempname; mkdir(d); old = cd(d);\nmkdir geo/+shapes\nf=fopen('geo/area1.m','w'); fclose(f);\ns = what('geo');\ndisp(s.m), disp(s.packages)\ncd(old); rmdir(d, 's')",
         "expected": "    {'area1.m'}\n    {'shapes'}\n"
       }
     ],
@@ -206,7 +206,7 @@
     "doc": "Setting it takes the folder set before off the search path.",
     "examples": [
       {
-        "code": "mkdir mine\nuserpath('mine')\n[~, name] = fileparts(userpath)\nuserpath('clear')",
+        "code": "d = tempname; mkdir(d); old = cd(d);\nmkdir mine\nuserpath('mine')\n[~, name] = fileparts(userpath)\nuserpath('clear')\ncd(old); rmdir(d, 's')",
         "expected": "\nname =\n\n    'mine'\n\n"
       }
     ],
@@ -232,7 +232,7 @@
     "doc": "The current folder comes first, then the search path. The result is a string array of the size of name. EntryType is \"auto\" (a file, or else a folder), \"file\" or \"folder\".",
     "examples": [
       {
-        "code": "f=fopen('p.txt','w'); fprintf(f,'pear'); fclose(f);\np = resolveFilePath([\"p.txt\" \"no.txt\"]);\ndisp(ismissing(p))",
+        "code": "d = tempname; mkdir(d); old = cd(d);\nf=fopen('p.txt','w'); fprintf(f,'pear'); fclose(f);\np = resolveFilePath([\"p.txt\" \"no.txt\"]);\ndisp(ismissing(p))\ncd(old); rmdir(d, 's')",
         "expected": "   0   1\n"
       }
     ],
@@ -258,7 +258,7 @@
     "doc": "target is the absolute path the link leads to, or missing when there is no link or no target.",
     "examples": [
       {
-        "code": "f=fopen('p.txt','w'); fprintf(f,'pear'); fclose(f);\nisSymbolicLink('p.txt')",
+        "code": "d = tempname; mkdir(d); old = cd(d);\nf=fopen('p.txt','w'); fprintf(f,'pear'); fclose(f);\nisSymbolicLink('p.txt')\ncd(old); rmdir(d, 's')",
         "expected": "\nans =\n\n  logical\n\n   0\n\n"
       }
     ],
@@ -284,7 +284,7 @@
     "doc": "The standard streams 0, 1 and 2 are not among them. fclose(\"all\") closes them all.",
     "examples": [
       {
-        "code": "f = fopen('a.txt','w');\ndisp(isequal(openedFiles, f))\nfclose(f);",
+        "code": "d = tempname; mkdir(d); old = cd(d);\nf = fopen('a.txt','w');\ndisp(isequal(openedFiles, f))\nfclose(f);\ncd(old); rmdir(d, 's')",
         "expected": "   1\n"
       }
     ],
@@ -308,7 +308,7 @@
     "doc": "Its properties are AbsolutePath, Type, Readable, Writable, UserExecute, GroupRead, GroupWrite, GroupExecute, OtherRead, OtherWrite and OtherExecute. Setting one of the permissions changes the file at once.",
     "examples": [
       {
-        "code": "f=fopen('p.txt','w'); fprintf(f,'pear'); fclose(f);\np = filePermissions('p.txt');\np.UserExecute = true;\ndisp(p.Type), disp(p.UserExecute)",
+        "code": "d = tempname; mkdir(d); old = cd(d);\nf=fopen('p.txt','w'); fprintf(f,'pear'); fclose(f);\np = filePermissions('p.txt');\np.UserExecute = true;\ndisp(p.Type), disp(p.UserExecute)\ncd(old); rmdir(d, 's')",
         "expected": "File\n   1\n"
       }
     ],
@@ -335,7 +335,7 @@
     "doc": "values is one value for all the names, or one for each. For a symbolic link, PermissionsTarget=\"target\" changes the file it leads to.",
     "examples": [
       {
-        "code": "f=fopen('p.txt','w'); fprintf(f,'pear'); fclose(f);\np = filePermissions('p.txt');\nsetPermissions(p, [\"GroupWrite\" \"OtherRead\"], false)\ndisp([p.GroupWrite p.OtherRead])",
+        "code": "d = tempname; mkdir(d); old = cd(d);\nf=fopen('p.txt','w'); fprintf(f,'pear'); fclose(f);\np = filePermissions('p.txt');\nsetPermissions(p, [\"GroupWrite\" \"OtherRead\"], false)\ndisp([p.GroupWrite p.OtherRead])\ncd(old); rmdir(d, 's')",
         "expected": "   0   0\n"
       }
     ],

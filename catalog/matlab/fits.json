@@ -181,7 +181,7 @@
     "doc": "The file must be open for changes.",
     "examples": [
       {
-        "code": "import matlab.io.*\nf = fits.createFile('!t.fits');\nfits.createImg(f, 'int16', [2 3]);\nfits.deleteFile(f)\nisfile('t.fits')",
+        "code": "import matlab.io.*\nd = tempname; mkdir(d); old = cd(d);\nf = fits.createFile('!t.fits');\nfits.createImg(f, 'int16', [2 3]);\nfits.deleteFile(f)\nisfile('t.fits')\ncd(old); rmdir(d, 's')",
         "expected": "\nans =\n\n  logical\n\n   0\n\n"
       }
     ],
