@@ -16199,9 +16199,10 @@ def Newforms(S):
     return out
 
 
-def qExpansion(f, prec=12):
+def qExpansion(f, prec=None):
     if not isinstance(f, MNewform):
-        raise _no_curve("qExpansion", f, prec)
+        raise _no_curve("qExpansion", *((f,) if prec is None else (f, prec)))
+    prec = 12 if prec is None else prec
     return _PowerSeries(_qexp(f._known(prec - 1), prec))
 
 
@@ -16393,7 +16394,7 @@ def _no_curve(name, *args):
     """The error of an argument that is no curve (no form for qExpansion)."""
     if isinstance(args[0], (bool, str, MSet, MTuple, MList) + (() if name == "jInvariant" else (int, _Fraction, MSeq, MRange))):
         # (jInvariant takes a number of the upper half plane, or two periods, in Magma)
-        return _bad_types(name, args if name != "qExpansion" or args[1] != 12 else args[:1])
+        return _bad_types(name, args)
     return MagmaError("%s of this argument is not supported yet" % name, "'%s'" % name)
 
 
@@ -20472,7 +20473,10 @@ def _common_kind(name, args):
     return args
 
 
-# (what Sort(~S) and Reverse(~S) take, by reference; the other intrinsics' calls by reference aren't checked)
+# (what Sort(~S) and Reverse(~S) take, by reference)
+# (the intrinsics with a form that changes its first argument, Append(~S, x): src/magma.ts's IN_PLACE; given a reference
+# any other one, or one of these at another place, is Magma's "Bad argument types", its variable left as it is)
+_IN_PLACE = frozenset("Append AssignNames ChangeUniverse Exclude ExtractRep Include Insert Prune Remove Reverse Rotate Sort Undefine".split())
 _BY_REF_TYPES = {"Sort": ("SeqEnum", "SetIndx"), "Reverse": ("SeqEnum",)}
 
 
@@ -20554,6 +20558,8 @@ def _guarded(name, f):
                 raise MagmaError("%s of this polynomial or its ring is not supported yet" % name, "'%s'" % name)
         by_ref = _REFCALL[0] is not None and _REFCALL[0][0] is intrinsic
         if by_ref:
+            if name not in _IN_PLACE or _REFCALL[0][1] != (0,) and not (name == "Sort" and _REFCALL[0][1] == (0, 2)):
+                raise _bad_types(name, args, _call_pos(name))
             if name in _BY_REF_TYPES and args and _dispatch_type(args[0]) not in _BY_REF_TYPES[name]:
                 raise _bad_types(name, args, _call_pos(name))
         elif tuple(map(type, args)) not in taken:

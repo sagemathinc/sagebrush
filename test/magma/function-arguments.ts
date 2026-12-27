@@ -146,3 +146,29 @@ test("lists take any value; the curve and form intrinsics refuse what is neither
     ["x:=[3,1]; Sort(~x); x; Append(~x,5); x; Include(~x,7); x; Exclude(~x,7); x; Reverse(~x); x; Insert(~x,1,0); x;", "[ 1, 3 ] [ 1, 3, 5 ] [ 1, 3, 5, 7 ] [ 1, 3, 5 ] [ 5, 3, 1 ] [ 0, 5, 3, 1 ]"],
   ]);
 });
+
+test("an argument by reference that the intrinsic doesn't change is refused, and its variable keeps its value", () => {
+  const bad = (name: string, types: string, after: string) => `Runtime error in '${name}': Bad argument types Argument types given: ${types} ${after}`;
+  rows([
+    ["f:=func<x|x>; L:=[*1,f*]; try Index(~L,f); catch e print \"caught\"; end try; #L;", "caught 2"],
+    ["Index(~L,f); #L;", bad("Index", "List ~, UserProgram", "2")],
+    ["Position(~L,f); #L;", bad("Position", "List ~, UserProgram", "2")],
+    ["Index(~L,1); #L;", bad("Index", "List ~, RngIntElt", "2")],
+    ["L:=[*1*]; x:=\"a\"; try Insert(L,1,~x); catch e print \"caught\"; end try; x;", "caught a"],
+    ["Insert(L,1,~x); x;", bad("Insert", "List, RngIntElt, MonStgElt ~", "a")],
+    ["i:=1; Insert(L,~i,f); i;", bad("Insert", "List, RngIntElt ~, UserProgram", "1")],
+    ["Insert(~L,1,~x); L; x;", bad("Insert", "List ~, RngIntElt, MonStgElt ~", "[* 1 *] a")],
+    ["S:=[1,2]; Index(~S,1); S;", bad("Index", "SeqEnum[RngIntElt] ~, RngIntElt", "[ 1, 2 ]")],
+    ["y:=2; Include(S,~y); y;", bad("Include", "SeqEnum[RngIntElt], RngIntElt ~", "2")],
+    ["Append(S,~y); y;", bad("Append", "SeqEnum[RngIntElt], RngIntElt ~", "2")],
+    ["Max(~S); S;", bad("Max", "SeqEnum[RngIntElt] ~", "[ 1, 2 ]")],
+    ["Setseq(~S); S;", bad("Setseq", "SeqEnum[RngIntElt] ~", "[ 1, 2 ]")],
+    ["n:=5; Factorization(~n); n;", bad("Factorization", "RngIntElt ~", "5")],
+    ["Sprint(~n); n;", bad("Sprint", "RngIntElt ~", "5")],
+    ["g:=func<a,b|a-b>; Sort(S,~g); Type(g);", bad("Sort", "SeqEnum[RngIntElt], UserProgram ~", "UserProgram")],
+    ["A:=Matrix(2,2,[1,2,3,4]); Determinant(~A); A[1,1];", bad("Determinant", "AlgMatElt[RngInt] ~", "1")],
+    ["S:=[3,1,2]; Sort(~S); S; Sort(~S,func<a,b|b-a>); S; Reverse(~S); S; Remove(~S,1); S;", "[ 1, 2, 3 ] [ 3, 2, 1 ] [ 1, 2, 3 ] [ 2, 3 ]"],
+    ["L:=[*1,2*]; Append(~L,f); #L; Insert(~L,1,\"a\"); #L; L[1];", "3 4 a"],
+    ["qExpansion(5,12);", "Runtime error in 'qExpansion': Bad argument types Argument types given: RngIntElt, RngIntElt"],
+  ]);
+});
