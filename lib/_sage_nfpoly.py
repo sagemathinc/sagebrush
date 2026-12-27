@@ -519,7 +519,8 @@ class Polynomial_nf:
 
     def __init__(self, ring, coeffs):
         K = ring._base
-        c = [K(a) for a in coeffs]
+        zero = K(0)
+        c = [K(a) if type(a) is not int or a else zero for a in coeffs]
         while c and not c[-1]:
             c.pop()
         self._ring = ring
@@ -963,6 +964,9 @@ class Polynomial_nf:
             from _sage_poly import _EACH_MADE, _admit_terms
             d = (len(self._c) - 1) * e
             _admit_terms(d + 1, "A power of degree %d of a polynomial" % d, _EACH_MADE)
+            if not any(self._c[:-1]):
+                # (c x^k: no product of long lists of zeros)
+                return Polynomial_nf(self._ring, [0] * d + [self._c[-1] ** e])
         while e:
             if e & 1:
                 r = r * b

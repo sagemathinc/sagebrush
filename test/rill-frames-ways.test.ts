@@ -293,6 +293,29 @@ test("a function with an order of evaluation: what isn't evaluated is handed on 
 
 // ---- what a call has kept for the parts
 
+/** held(start, length): whether a vector of this length can be reached from there. */
+const HELD = `from _rill import values as _values
+def held(start, length):
+    stack, seen = [start], set()
+    while stack:
+        v = stack.pop()
+        if id(v) in seen or isinstance(v, (str, int, float, type)) or v is None:
+            continue
+        seen.add(id(v))
+        if type(v) is _values.RVector:
+            if len(v.data) == length:
+                return True
+        elif isinstance(v, dict):
+            stack.extend(v.values())
+        elif isinstance(v, (list, tuple)):
+            stack.extend(v)
+        for kind in type(v).__mro__:
+            names = kind.__dict__.get("__slots__", ())
+            stack.extend(getattr(v, n, None) for n in ((names,) if isinstance(names, str) else names) if n not in ("sess", "rill") and type(v).__name__ != "_Gone")
+        stack.extend(getattr(v, "__dict__", None) and [x for n, x in v.__dict__.items() if n not in ("sess", "rill")] or ())
+    return False
+`;
+
 test("a call's arguments and note are let go when it ends, however it ends, and can't be asked for afterwards", { timeout: 240000 }, () => {
   const over = (what: string) => refused(`the ${what} of a call that has ended`);
   check([
@@ -322,6 +345,7 @@ print("".join(out), end="")
   beside((run) => {
     const out = run(`import json
 from _rill import base
+from _rill.values import MISSING
 from _rill.eval import NotSupported, RError, Session
 from _rill.parse import parse
 def stop(sess, call, args):
@@ -336,10 +360,121 @@ for way, src in json.loads(${JSON.stringify(JSON.stringify(Object.entries(ways))
         pass
     frame = s.globals["k"].enclosing
     call = frame.call
-    print(way, frame.args, frame.note, *([] if not hasattr(call, "note") or not call.args and call.note is None else ["its call has them"]))
+    print(way, frame.args, frame.note, *([] if not hasattr(call, "note") or call.note is None and all(v is MISSING for _, v in call.args) else ["its call has them"]))
 `);
     assert.equal(out, Object.keys(ways).map((w) => `${w} None None\n`).join(""));
   });
+});
+
+test("whichever way a call was made, nothing that is left of it has a value its function has overwritten", { timeout: 240000 }, () => {
+  const mk = "mk <- function(x, ...) { k <<- function() x; x <- 0; 1 }; big <- function() numeric(5000); ";
+  const ways = {
+    "do.call, a Run": "do.call(run_noted, list(mk, big()))", "do.call": "do.call(mk, list(big()))", "do.call by name": "do.call('mk', list(x = big()))",
+    "a list": "do.call('mk', list(list(1, big())))", "a function's variable": "do.call('mk', list((function(b) { b; function() 1 })(big())))",
+    "`...`, a Run": "(function(...) run_named(mk, ...))(big())", "`...`": "(function(...) mk(...))(big())", "`...`, a Run in it": "(function(...) run_noted(mk, ...))(big())",
+    lapply: "lapply(list(big()), mk)", "a further argument": "sapply(1, function(i, x) mk(x), x = big())", "a further argument itself": "sapply(1, function(i, x) { k <<- function() x; x <- 0; 1 }, x = big())",
+    Map: "Map(mk, list(big()))", Reduce: "Reduce(function(x, y) mk(x), list(big(), 1))", "an error": "caught(do.call(run_noted, list(function(x) { k <<- function() x; x <- 0; stop('e') }, big())))",
+    "return()": "do.call(run_noted, list(function(x) { k <<- function() x; x <- 0; return(1) }, big()))", "Recall()": "do.call(run_noted, list(function(x, n = 1) { k <<- function() x; x <- 0; if (n) Recall(numeric(5000), 0) else 1 }, big()))",
+    "a target that was kept": "k <- mk; escape_caught({ v <- big(); v }); rm(v)",
+  };
+  beside((run) => {
+    const out = run(HELD + `import json
+from _rill.eval import Session
+from _rill.parse import parse
+for way, src in json.loads(${JSON.stringify(JSON.stringify(Object.entries(ways)))}):
+    s = Session(lambda t: None, lambda t: None)
+    for e in parse(${JSON.stringify(mk)} + src):
+        s.evaluate(e)
+    print(way, *["has it"] * held([s.globals["k"], getattr(s.part_view, "late", None) if hasattr(s, "part_view") else None], 5000))
+`);
+    assert.equal(out, Object.keys(ways).map((w) => w + "\n").join(""));
+  });
+});
+
+test("a target that is kept holds nothing of its call's arguments", { timeout: 240000 }, () => {
+  beside((run) => {
+    const out = run(HELD + `from _rill.eval import Session
+from _rill.parse import parse
+s = Session(lambda t: None, lambda t: None)
+for e in parse("for (i in 1:10) do.call(keep_checking, list(numeric(5000)))"):
+    s.evaluate(e)
+import sys
+KEPT = next(m.KEPT for m in list(sys.modules.values()) if hasattr(m, "KEPT") and hasattr(m, "SEEN"))
+print(len(KEPT), [t.ended for t in KEPT] == [True] * 10, held(KEPT, 5000))
+`);
+    assert.equal(out, "10 True False\n");
+  });
+});
+
+test("a call that has ended still has its number of arguments, and shows itself in an error or refuses", { timeout: 240000 }, () => {
+  const count = "function(a, b, n = nargs()) function() n", mk = "mk <- function(x, y, z = stop('late')) function() z; ";
+  const long = "w".repeat(120), gone = refused("showing the arguments of a call that has ended");
+  check([
+    [`run_noted(${count}, 1, 2)(); do.call(${count}, list(numeric(5000)))(); sapply(1, ${count}, b = 2)[[1]](); mk <- ${count}; do.call('mk', list(3, 4))()`, "[1] 2\n[1] 1\n[1] 2\n[1] 2\n"],
+    [mk + "f <- do.call('mk', list(1, y = 'b')); f()", 'Error in mk(1, y = "b") : late\nCalls: f\n'],
+    [mk + "f <- do.call('mk', list(2.5, quote(u + v))); f()", "Error in mk(2.5, u + v) : late\nCalls: f\n"],
+    [mk + "f <- do.call(mk, list(numeric(5000))); f()", "Error in (function (x, y, z = stop(\"late\"))  : late\nCalls: f\n"],
+    [mk + "f <- lapply(list(numeric(5000)), mk)[[1]]; f()", "Error in FUN(X[[i]], ...) : late\nCalls: f\n"],
+    [mk + "f <- run_noted(mk, numeric(5000)); f()", "Error in run_noted(mk, numeric(5000)) : late\nCalls: f\n"],
+    [mk + "f <- run_named(mk, numeric(5000)); f()", "Error in f : late\n"],
+    [mk + "f <- do.call('run_named', list(mk, c(1, 2, 3))); f()", "Error in f : late\n"],
+    [mk + "f <- do.call('mk', list(numeric(5000))); f()", gone],
+    [mk + "f <- do.call('mk', list(numeric(5000))); tryCatch(f(), error = function(e) conditionMessage(e))", '[1] "late"\n'],
+    // (an error on its way shows the call as it was)
+    [`mk <- function(x) { x <- 0; stop('now') }; do.call('mk', list('${long}'))`, `Error in mk("${long}") : \n  now\nCalls: do.call -> mk\n`],
+    [mk + `f <- do.call('mk', list('${long}')); f()`, `Error in mk("${long}") : \n  late\nCalls: f\n`],
+    [mk + `f <- do.call('mk', list('${"w".repeat(5000)}')); f()`, gone],
+    [mk + "f <- do.call('mk', list(y ~ x)); f()", "Error in mk(y ~ x) : late\nCalls: f\n"],
+    [mk + `f <- mk('${long}'); f()`, `Error in mk("${long}") : \n  late\nCalls: f\n`],
+  ]);
+});
+
+test("the check of a method sees what was written, however the call came to its generic", { timeout: 240000 }, () => {
+  const show = (call: string) => `cat(${call}, sep = '\\n')`;
+  const direct = ["x=call probed()", "beta=call 1 + 1"], f = "f <- function(...) kinds(...); ", g = "g <- function(...) f(...); ";
+  const cases: [string, string[]][] = [
+    [show("kinds(x = probed(), beta = 1 + 1)"), direct],
+    [f + show("f(x = probed(), beta = 1 + 1)"), direct],
+    [f + g + show("g(x = probed(), beta = 1 + 1)"), direct],
+    ["f <- function(...) kinds(probed(), ...); " + show("f(beta = u, 2, z = 1 + 1)").replace("cat", "u <- 1; cat"), ["=call probed()", "beta=name u", "=value 2", "z=call 1 + 1"]],
+    ["f <- function(x, b) kinds(x, beta = b); " + show("f(probed(), 1 + 1)"), ["=name x", "beta=name b"]],
+    // (another name; one of R's functions in between; an empty argument)
+    ["k <- kinds; f <- function(...) k(...); " + show("f(x = probed(), beta = 1 + 1)"), direct],
+    [f + show("invisible(f(x = probed(), beta = 1 + 1))"), direct],
+    [f + show("f(x = probed(), , beta = 1 + 1)"), direct],
+    // (a function of the program called again by Recall())
+    ["f <- function(n, ...) if (n) Recall(0, ...) else kinds(...); " + show("f(1, x = probed(), beta = 1 + 1)"), direct],
+    // (do.call() gives values, and what is quoted as it is; lapply() writes X[[i]])
+    ["u <- 5; " + show("do.call(kinds, list(x = probed(), beta = 2, z = quote(u + 1)))"), ['x=value a b', "beta=value 2", "z=call u + 1"]],
+    [show("lapply(list(probed()), kinds, beta = 1 + 1)[[1]]"), ["=call X[[i]]", "beta=call 1 + 1"]],
+    [f + show("lapply(list(probed()), f, beta = 1 + 1)[[1]]"), ["=call X[[i]]", "beta=call 1 + 1"]],
+    [f + g + show("lapply(list(probed()), g, beta = 1 + 1)[[1]]"), ["=call X[[i]]", "beta=call 1 + 1"]],
+    [f + show("do.call(f, list(x = probed(), beta = 2))"), ["x=value a b", "beta=value 2"]],
+    ["h <- function(a, ...) kinds(...); " + show("do.call(h, list(1, probed(), 2))"), ["=value a b", "=value 2"]],
+    // (do.call() while an lapply() runs; the code of on.exit(); a function called back from within)
+    [f + show("lapply(list(1), function(i) do.call(f, list(probed(), 2)))[[1]]"), ["=value a b", "=value 2"]],
+    ["f <- function(...) { on.exit(cat(kinds(...), sep = '\\n')); NULL }; invisible(lapply(list(probed()), f, beta = 1 + 1))", ["=call X[[i]]", "beta=call 1 + 1"]],
+    ["f <- function(...) call_by(function() kinds(...)); " + show("lapply(list(probed()), f, beta = 1 + 1)[[1]]"), ["=call X[[i]]", "beta=call 1 + 1"]],
+    // (a function that lapply() made, called once lapply() is over; a value of several numbers)
+    ["f <- function(...) function() kinds(x = probed(), ...); " + show("lapply(list(2), f)[[1]]()"), ["x=call probed()", "=call X[[i]]"]],
+    [show("do.call(kinds, list(probed(), 1:3))"), ["=value a b", "=value 1 2 3"]],
+    // (a Run, whose own call is another: the values it gave)
+    [show("run_named(kinds, probed(), 2)"), ["=value a b", "=value 2"]],
+    // (a generic that evaluates its arguments itself and hands on the values)
+    [show("kinds_lazy(x = probed(), beta = 1 + 1)"), direct],
+    ["f <- function(...) kinds_lazy(...); " + show("f(x = probed(), beta = 1 + 1)"), direct],
+    ["f <- function(...) kinds_lazy(beta = 1 + 1, ...); " + show("f(x = probed(), 3)"), ["beta=call 1 + 1", "x=call probed()", "=value 3"]],
+    // (a replacement)
+    ["x <- probed(); kinds(x, 1 + 1) <- 9; " + show("x"), ["=name `*tmp*`", "=call 1 + 1", "value=value 9"]],
+    ["f <- function(...) { x <- probed(); kinds(x, ...) <- 9; x }; " + show("f(1 + 1)"), ["=name `*tmp*`", "=call 1 + 1", "value=value 9"]],
+  ];
+  check(cases.map(([src, kinds]): [string, string] => [src, kinds.join("\n") + "\n"]));
+  const no = (call: string, calls: string) => `Error in ${call} : \n  'beta' isn't written out\nCalls: ${calls}\n`;
+  check([
+    ["literal(x = probed(), beta = 2); f <- function(...) literal(...); f(x = probed(), beta = 2)", "[1] 2\n[1] 2\n"],
+    ["literal(x = probed(), beta = 1 + 1)", no("literal.probed(x = probed(), beta = 1 + 1)", "literal -> literal.probed")],
+    ["f <- function(...) literal(...); f(x = probed(), beta = 1 + 1)", "Error in literal.probed(...) : 'beta' isn't written out\nCalls: f -> literal -> literal.probed\n"],
+  ]);
 });
 
 test("an error in a function that a Run called, and one in a default evaluated after it, still show the call", { timeout: 240000 }, () => {
@@ -354,12 +489,14 @@ test("a value that a function has overwritten is freed: 190 large ones where 600
   // (each vector takes about 2 MB, each check wants 20 MB free: kept, they are refused after about 0.45 GB)
   const programs = {
     overwritten: "mk <- function(x) { x <- length(x); function() x }; l <- lapply(1:190, function(i) mk(numeric(300000))); l[[3]]()",
+    "given by a Run in do.call()": "mk <- function(x) { x <- length(x); function() x }; l <- lapply(1:190, function(i) do.call(run_noted, list(mk, numeric(300000)))); l[[3]]()",
+    "given by do.call()": "mk <- function(x) { x <- length(x); function() x }; l <- lapply(1:190, function(i) do.call('mk', list(numeric(300000)))); l[[3]]()",
     "given by a Run": "mk <- function(x) { x <- length(x); function() x }; l <- lapply(1:190, function(i) run_noted(mk, numeric(300000))); l[[3]]()",
     "its caller's variable": "mk <- function(x) { x <- x + 1; function() x }; g <- function(i) { big <- numeric(300000); small <- length(big) + i; mk(small) }; l <- lapply(1:190, g); l[[3]]()",
   };
   beside((run) => {
     const out = Object.values(programs).map((src) => run(`import sys\n_rill.run(${JSON.stringify(src)}, sys.stdout.write, sys.stdout.write)\n`, 600));
-    assert.deepEqual(out, ["[1] 300000\n", "[1] 300000\n", "[1] 300004\n"]);
+    assert.deepEqual(out, ["[1] 300000\n", "[1] 300000\n", "[1] 300000\n", "[1] 300000\n", "[1] 300004\n"]);
   });
 });
 

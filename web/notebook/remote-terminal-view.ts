@@ -11,6 +11,8 @@ import { Terminal, FitAddon, TOOLBAR_CSS, BUTTON_CSS, ensureXtermCss, safeTermin
 export { webHref, webLinksIn } from "../term/xterm-view.ts";
 // (and what the Agents page's terminal on a host is made of: web/agents/page/host-term.ts, which loads this chunk)
 export { ensureXtermCss, extraKeysRow } from "../term/xterm-view.ts";
+// (what's typed far away, shown before its echo is here)
+export { predictor } from "../term/predict.ts";
 /** The extra-keys row's look, for the row of this class. */
 export const KEYS_CSS = (row: string) => `${row}{${TOOLBAR_CSS} flex:none}${row} button{${BUTTON_CSS}}`;
 
@@ -26,7 +28,7 @@ const SEQUENCES = /^(\x1b(\[M[^]{3}|\[(?!M)[0-?]*[ -/]*[@-~]|O[^]|[\]P][^\x07\x1
 
 /**
  * xterm in `body`, as every terminal here draws one: the safe options (web/term/xterm-view.ts), copy and paste keys,
- * pastes as plain text, keys sent while a replay draws, and the fit to its box.  The caller disconnects the observer
+ * pastes as plain text, what's typed or pasted sent while a replay draws, and the fit to its box.  The caller disconnects the observer
  * and disposes the terminal.
  */
 export function attachXterm(body: HTMLElement, o: { onTitle: (t: string) => void; input: (data: string | Uint8Array) => void; replaying?: () => boolean; onResize: (rows: number, cols: number) => void }): { term: Terminal; fit: FitAddon; observer: ResizeObserver } {
