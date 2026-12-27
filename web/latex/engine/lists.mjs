@@ -171,10 +171,15 @@ export function install(R, M, CMDS, { mayLoadAms, labelFill, CAT, mkChar, isCs, 
       if (within) this.setS("cl:" + within, meaning("data", { data: [...(this.getS("cl:" + within)?.data ?? []), c] }), true);
     };
     M.said = function (name) { this.mark({ k: "own", kind: "command", name }); };
+    // (the page, as \thepage prints it: known once the document has set it, until its next \pagenumbering. A page may have
+    //  ended since, so a number that reads it is said all the same)
+    M.pageNow = function () { return this.getS("kv:page") ?? null; };
+    M.pagePut = function (v) { this.setS("kv:page", v ?? undefined, true); };
+    wrap("defThe", function (g, c, body) { if (c === "page") this.pagePut(null); g.call(this, c, body); });
     // a number read: the value, in the form f where one is asked for (else as a register, which ends the number)
     M.noNumber = function (c, f) {
-      const v = this.ctrNow(c), s = v === null ? null : f ? f(v) : String(v);
-      if (s === null) this.said("value");
+      const page = c === "page", v = page ? this.pageNow() : this.ctrNow(c), s = v === null ? null : f ? f(v) : String(v);
+      if (page || s === null) this.said("value");
       this.pushList([...this.str2toks(s ?? "0"), ...(f ? [] : [mkChar(CAT.SPACE, 32)])]);
     };
     // (\advance\value{c} by 3: local, as TeX has it, so the value before is put back where the group ends)
@@ -220,14 +225,16 @@ export function install(R, M, CMDS, { mayLoadAms, labelFill, CAT, mkChar, isCs, 
       pkg(o) { if (mayLoadAms("pkg", o.names)) this.setS("sb:ams", 1, true); },
       cls(o) { if (mayLoadAms("cls", o.cls, o.opt)) this.setS("sb:ams", 1, true); },
       ctr(o) {
-        let v = o.from === undefined ? o.v : this.ctrNow(o.from);
+        let v = o.from === undefined ? o.v : o.from === "page" ? this.pageNow() : this.ctrNow(o.from);
+        if (o.name === "page") { const w = o.add ? this.pageNow() : 0; this.pagePut(v === null || w === null ? null : v + w); return; }
+        if (o.from === "page") v = null;
         if (o.add) { const w = this.ctrNow(o.name); v = v === null || w === null ? null : v + w; }
         // (one the machine has just set, or passes on as it is in a group, as it is)
         if (o.add || o.from !== undefined || v !== this.ctrNow(o.name)) this.ctrPut(o.name, v);
         else if (this.backs && !this.isLocal) for (const g of this.groups) g.ctrBack?.delete(o.name);
         if (o.name === "equation" && !o.add && this.getS("sb:eqs") === "l") eqState(this, "x");
       },
-      ctrstep(o) { if (this.counterReg(o.name) < 0) this.ctrStep(o.name); },
+      ctrstep(o) { if (o.name === "page") { const v = this.pageNow(); this.pagePut(v === null ? null : v + 1); } else if (this.counterReg(o.name) < 0) this.ctrStep(o.name); },
       rsc(o) { if (this.counterReg(o.name) < 0) this.ctrStep(o.name); },
       be(o) {
         const env = o.env, base = env.replace(/\*$/, ""), thm = this.getS("sb:tc:" + env);

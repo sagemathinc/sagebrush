@@ -91,8 +91,19 @@ check(text(run("article", "\\newcounter{a}\\newcounter{b}\\counterwithin{a}{b}\\
 { const r = run("article", "", "\\begin{enumerate}\\item A \\ifnum\\value{enumi}>5 b\\else s\\fi.\\end{enumerate}");
   check(text(r) === "1.As." && !r.problems.length, "\\ifnum\\value{enumi} is decided", [text(r), r.problems]); }
 
-{ const r = run("article", "", "\\setcounter{page}{3}\\ifodd\\arabic{page} odd\\else even\\fi");
-  check(r.problems.some((p) => p.name === "value"), "\\ifodd\\arabic{page} is said (#19690)", r.problems); }
+// (the page the document has set decides a test, as pdflatex has it on that page; said, as the page may have ended since)
+for (const [body, want] of [
+  ["\\setcounter{page}{3}Page \\ifodd\\arabic{page}odd\\else even\\fi.", "Pageodd."], ["\\setcounter{page}{3}\\ifodd\\value{page}odd\\else even\\fi", "odd"], ["\\setcounter{page}{3}\\ifodd\\thepage odd\\else even\\fi", "odd"],
+  ["\\setcounter{page}{3}\\ifcase\\value{page}a\\or b\\or c\\or d\\fi", "d"], ["\\setcounter{page}{3}\\addtocounter{page}{1}\\ifnum\\value{page}=4 y\\else n\\fi", "y"], ["\\setcounter{page}{4}\\stepcounter{page}\\ifodd\\value{page}odd\\else even\\fi", "odd"],
+  ["{\\setcounter{page}{3}}\\ifodd\\value{page}odd\\else even\\fi", "odd"], ["\\setcounter{page}{-2}\\ifnum\\value{page}<0 y\\else n\\fi", "y"], ["\\setcounter{section}{5}\\setcounter{page}{\\value{section}}\\ifodd\\value{page}odd\\else even\\fi", "odd"],
+]) {
+  const r = run("article", "", body);
+  check(text(r) === want && r.problems.some((p) => p.name === "value"), body + " (#19690)", [text(r), r.problems.map((p) => p.name)]);
+}
+// (one it hasn't set, or whose numbering has begun anew, isn't known: said)
+for (const body of ["\\ifodd\\value{page}odd\\else even\\fi", "\\addtocounter{page}{1}\\ifodd\\value{page}odd\\else even\\fi", "\\setcounter{page}{3}\\pagenumbering{roman}\\ifodd\\value{page}odd\\else even\\fi"]) {
+  const r = run("article", "", body); check(r.problems.some((p) => p.name === "value"), body + " is said (#19690)", r.problems);
+}
 
 if (fails.length) { console.log("FAIL: " + fails.length + " of " + checks + ":\n  " + fails.join("\n  ")); process.exit(1); }
 console.log("ok: " + checks + " counter checks");

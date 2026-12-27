@@ -16,9 +16,10 @@ const roman = (n) => [["m", 1000], ["cm", 900], ["d", 500], ["cd", 400], ["c", 1
 const FORMS = { value: String, arabic: String, roman: (n) => (n < 1e4 ? roman(n) : null), Roman: (n) => (n < 1e4 ? roman(n).toUpperCase() : null), alph: (n) => (n === 0 ? "" : n > 0 && n < 27 ? String.fromCharCode(96 + n) : null), Alph: (n) => (n === 0 ? "" : n > 0 && n < 27 ? String.fromCharCode(64 + n) : null) };
 const chars = (x, name) => [...x].map((ch) => mkChar(/^(Roman|alph|Alph)$/.test(name) ? CAT.LETTER : CAT.OTHER, ch.charCodeAt(0)));
 const TEXTS = Object.entries(FORMS).map(([name, f]) => ["m:" + name, meaning("xprim", { name, fn(t) {
-  const c = this.readCounterName(), v = counterNow(this, c), x = v === null ? null : f(v);
+  // (the page the document has set, engine/lists.mjs: said too, as a page may have ended since)
+  const c = this.readCounterName(), page = c === "page" ? this.pageNow?.() ?? null : null, v = page ?? counterNow(this, c), x = v === null ? null : f(v);
   // (letters, but \roman's, as LaTeX makes them)
-  if (x !== null) this.pushList(chars(x, name));
+  if (x !== null) { if (page !== null) this.said("value"); this.pushList(chars(x, name)); }
   else if (name === "value") this.back(this.csTok("c@" + c)); else { this.pushList([B, ...this.str2toks(c), E]); this.pushList([t], "back", { noexpand: true }); }
 } })]);
 // (the number an \edef kept, engine/lists.mjs's snapshot)
