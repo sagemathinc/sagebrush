@@ -135,6 +135,24 @@ const nid = (i) => `${Date.now().toString(36)}-${i.toString(16).padStart(8, "0")
   ok(gone.length === 4 && !retry.took.length && [B, C].every((x) => gone.every((r) => x.copy.gone(idOf(r)))), "two tabs make room at once: both archived notes stay gone on reopening", [gone.length, retry]);
   for (const x of [A, B, C]) x.carry.stop();
 }
+// The second tab edits before it hears that the first made room. With three places it already knew one version had gone.
+for (const share of [3, 2]) {
+  let t = Date.now();
+  const now = () => t, A = await browser({ share, now }), reopen = () => browser({ share, now, db: A.db, key: A.key });
+  const id = nid(1250), first = said("note", id, note({ description: "original" })), versions = [first];
+  if (share === 3) for (const description of ["second", "third"]) versions.push(said("note", id, note({ description }), {}, versions.at(-1)));
+  await A.copy.add(versions, "hostA");
+  const end = said("note", id, note({ description: "put away", archived: true }), {}, versions.at(-1));
+  await A.copy.add([end], "hostA");
+  const B = await reopen();
+  t += 61_000;
+  await A.copy.add([said("note", nid(1251), note({ description: "new" }))], "hostA");
+  const edit = await B.call("memory.edit", { id, body: "changed here" });
+  const C = await reopen(), retry = await C.copy.add([first], "hostA"), changes = (await C.call("memory.changes", {})).result.entries;
+  const undo = await C.call("memory.undo", { entry: changes[0]?.id });
+  ok(A.copy.gone(idOf(first)) && !B.copy.gone(idOf(first)) && edit.result && retry.took.length === 1 && changes.length === 1 && undo.result && C.notes.get(id).body === "", `an edit in another tab after an eviction can still be undone after reopening (share of ${share})`, [edit.error, retry, changes.length, undo.error]);
+  for (const x of [A, B, C]) x.carry.stop();
+}
 // ---- whose word it is, where that comes with it
 {
   const P = await browser({ most: 1 }), O = await signer(), H = { id: "a".repeat(26), name: "studio", key: "k".repeat(43) }, sign = async (who, r) => { const x = { v: 2, after: [], n: 1, by: { key: who.key }, ...r }; return { ...x, sig: await who.sign(textOf(x)) }; };

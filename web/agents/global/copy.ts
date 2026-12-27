@@ -124,12 +124,10 @@ export async function openCopy(o: CopyOptions) {
   const wanted = (ids: string[]) => whatWent(ids.flatMap((id) => all.get(id) ?? []), about, gone);
   async function put(list: Row[], ofs: string[]) {
     if (!ofs.length) return o.db.put(list);
-    // A concurrent eviction of the same note may include this update. Leave that whole group excluded.
-    const known = new Map(gone.list()), back = (g: Gone) => {
-      for (const of of ofs) {
-        const ids = g.back(of);
-        if (ids && ids.some((id) => !known.get(of)?.includes(id))) g.add(of, ids);
-      }
+    // Another tab may have evicted more versions since we looked. Only a record that didn't itself
+    // go in that eviction is news for its note or thread.
+    const want = new Set(ofs), back = (g: Gone) => {
+      for (const r of list) if (want.has(r.rec.of) && !g.has(r.id)) g.back(r.rec.of);
     };
     await o.db.put(list, editGone(back));
     back(gone);
@@ -196,8 +194,8 @@ export async function openCopy(o: CopyOptions) {
     const bad = whole ? out.find((r): r is { why: string } => "why" in r) : undefined;
     if (bad) return list.map(() => bad);
     if (rows1.length) {
-      // What is made here always asks for the rest of the same note or thread (whatWent).
-      await put(rows1, [...new Set(rows1.map((r) => r.rec.of).filter((of) => gone.some(of)))]);
+      // A local edit asks for the rest even if we have yet to hear of the first eviction.
+      await put(rows1, rows1.map((r) => r.rec.of));
       for (const r of rows1) hold(r);
       settle(); tell(rows1.map((r) => r.id));
     }
