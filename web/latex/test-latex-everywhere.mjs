@@ -50,8 +50,8 @@ try {
     const origin = `http://${host}:${port}`;
     await send("Page.navigate", { url: `${origin}/` });
     // (the page up: its File menu drawn, and the editor's hooks installed where it is on)
-    await settle(`document.readyState === 'complete' && !!document.querySelector('#filemenu [data-item="open"]')`);
-    await sleep(500);
+    // (the hooks come after the menu, on a busy machine more than half a second after)
+    await settle(`document.readyState === 'complete' && !!document.querySelector('#filemenu [data-item="open"]') && typeof window.__sbTex === 'function'`);
     const ed = await ev(`({ hooks: typeof window.__sbTex === 'function', newLatex: !!document.querySelector('#filemenu [data-item="newLatex"]') })`).catch((e) => ({ error: String(e) }));
     ok(`E-editor-${host}`, ed.hooks === true && ed.newLatex === true, `on ${host}: the LaTeX editor is on (its hooks; File ▸ New ▸ LaTeX document)`, ed);
     const cat = await ev(`fetch('/examples/index.json', { cache: 'no-cache' }).then(async (r) => ({ status: r.status, ...(r.ok ? await r.json().then((j) => ({ n: j?.examples?.length ?? 0, kinds: (j?.examples ?? []).map((e) => e.kind) }), () => ({ n: 0, kinds: [] })) : { n: 0, kinds: [] }) }), (e) => ({ status: String(e) }))`);
