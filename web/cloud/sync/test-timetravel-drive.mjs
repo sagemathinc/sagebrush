@@ -230,6 +230,23 @@ try {
   l = await c.ev(`log("/own/back.md")`);
   ok(same(l, ["a's", "b's"]), "deleted and put back in a browser that never changed it: its history again", l);
 
+  // ---- two files that swap names while a browser is offline, and three in a circle, one of them with no version yet
+  await a.ev(`edit("/swap/x.md", "x1", "x2").then(() => edit("/swap/y.md", "y1", "y2")).then(() => put("/swap/z.md", "z, never edited"))`); await a.ev(`sent()`); await pull(b);
+  const moved = (P, ...l) => P.ev(`(async () => { for (const [p, q] of ${J(l)}) await ws.rename("/swap/" + p, "/swap/" + q); return true; })()`), files = async (P, ...l) => Promise.all(l.map(async (p) => [await P.ev(`get("/swap/${p}")`), await P.ev(`log("/swap/${p}")`)]));
+  await offline(a); await moved(a, ["x.md", "t"], ["y.md", "x.md"], ["t", "y.md"]);
+  await offline(a, false); await a.until("settled()", 30000); await a.ev(`sent()`); await pull(b); await pull(c);
+  l = [];
+  for (const P of [a, b, c]) l.push(await files(P, "x.md", "y.md"));
+  ok(l.every((x) => same(x, [["y2", ["y1", "y2"]], ["x2", ["x1", "x2"]]])), "two files swapped names, offline: each history goes with its file, in every browser", l);
+  await b.ev(`edit("/swap/x.md", "y3").then(() => sent())`); await pull(a); await a.ev(`edit("/swap/y.md", "x3").then(() => sent())`); await pull(b); await pull(c);
+  l = [await files(b, "x.md", "y.md"), await files(c, "x.md", "y.md")];
+  ok(l.every((x) => same(x, [["y3", ["y1", "y2", "y3"]], ["x3", ["x1", "x2", "x3"]]])), "…and what each browser writes next is in that file's alone", l);
+  await offline(b); await moved(b, ["x.md", "t"], ["z.md", "x.md"], ["y.md", "z.md"], ["t", "y.md"]);
+  await offline(b, false); await b.until("settled()", 30000); await b.ev(`sent()`); await pull(a);
+  await a.ev(`edit("/swap/x.md", "z2").then(() => edit("/swap/y.md", "y4")).then(() => edit("/swap/z.md", "x4")).then(() => sent())`); await pull(b); await pull(c);
+  l = [await files(b, "x.md", "y.md", "z.md"), await files(c, "x.md", "y.md", "z.md")];
+  ok(l.every((x) => same(x, [["z2", ["z2"]], ["y4", ["y1", "y2", "y3", "y4"]], ["x4", ["x1", "x2", "x3", "x4"]]])), "three in a circle, one with no history yet: the same, and that one begins its own", l);
+
   // ---- the page gone in the middle of a push
   for (const [what, at] of [["as it uploads", /\/objects\//], ["as it commits", /\/commit/]]) {
     let gone = false;

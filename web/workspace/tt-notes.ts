@@ -17,8 +17,10 @@ export type Sent = {
 };
 /** This document is the drive's file at `path` (tt-names.ts life), as of the last sync, noted once for all of them (the place's
  *  row "at"). `at`: it was, in that commit, and isn't known to be since: in Trash, renamed, or gone from the drive. `h`: the
- *  history its versions here went to. */
-export type FileNote = { h?: string; path: string; at?: number };
+ *  history its versions here went to. `old`: …before a sync wrote the drive's file into it. `got`: that was in these
+ *  commits and at these times, and before them it was the file at `path` as of the commit `seen`, which may have been another.
+ *  `cut`: it was, and the versions made here up to then are the other's. */
+export type FileNote = { h?: string; old?: string; got?: { seen: number; all: [at: number, ms: number][] }; cut?: number; path: string; at?: number };
 /** A folder renamed here that the drive's index doesn't have yet. */
 export type Rename = { seq: number; path: string; to: string };
 
