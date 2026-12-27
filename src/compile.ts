@@ -11,8 +11,16 @@ import { astValue } from "./ast-tree";
 import { TokState, decodeBytes } from "../pyparse/src/lexer";
 import * as TK from "../pyparse/src/tokens.gen";
 import { PyScanner } from "./py-scan";
+<<<<<<< HEAD
 import { analyze, Scope, SyntaxErr } from "./scope";
 import { Emitter, Compiled } from "./emit";
+||||||| 6d1412df15a
+import { analyze, SyntaxErr } from "./scope";
+import { Emitter, Compiled } from "./emit";
+=======
+import { analyze, SyntaxErr } from "./scope";
+import { Emitter, Compiled, cleanDoc } from "./emit";
+>>>>>>> refs/remotes/origin/master
 import { encodeLineMap, expandLineMap } from "./linemap";
 import { R, ENTRY_FILE, ENTRY_NAME, frameState, type ScriptInfo } from "./runtime/index";
 import { cwdPath, isBuiltinModule, isConfined, libraryModuleRan, oserr as fsOSError } from "./runtime/modules";
@@ -111,6 +119,15 @@ export function compile(source: string, filename: string, moduleName: string, ev
   const hook = opts.sage ? "__pyjs_sage_displayhook__" : "__pyjs_displayhook__";
   if (single === "cell") displayLast(mod.body, source, opts, hook);
   else if (single) displayExprs(mod.body, hook);
+  else if (!evalMode && !opts.library && !((opts.optimize ?? -1) >= 2)) {
+    // (a module's docstring is its __doc__, set where it stands, as CPython's compiler has it. Not the library's own
+    // files', whose texts are about this implementation)
+    const [st] = mod.body;
+    if (st?.k === "Expr" && st.value.k === "Const" && st.value.value.t === "str") {
+      const value: typeof st.value = { ...st.value, value: { t: "str", v: cleanDoc(st.value.value.v) } };
+      mod.body[0] = { k: "Assign", doc: true, line: st.line, targets: [{ k: "Name", line: st.line, id: "__doc__" }], value };
+    }
+  }
   try {
     return new Emitter(analyze(mod), builtinNames, moduleName, opts.auto, opts.stamped, opts.library).module(mod.body, evalMode, mod.future, single || opts.expression ? undefined : mod.doc);
   } catch (e) {
