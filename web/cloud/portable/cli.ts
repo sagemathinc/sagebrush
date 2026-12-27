@@ -40,7 +40,7 @@ import { migrate, migrationsOf } from "./migrate.ts";
 import { BackupError, macKeyFrom, macKeyText, newKey, readKey, recipientOf, selfTest, writeKeyFile } from "./backup/archive.ts";
 import { restoreMarkers, unfinishedMessage } from "./backup/markers.ts";
 import { compareSince, compareWithDisk, filesToCompare, tryRoots, type Armed, type Compared } from "./disk-compare.ts";
-import { DiskGate, freshSite, integrityCheck, keepStopped, openDatabase, readRecord, recovery, setGate } from "./disk-gate.ts";
+import { DiskGate, freshSite, siteBegun, integrityCheck, keepStopped, openDatabase, readRecord, recovery, setGate } from "./disk-gate.ts";
 
 export interface SiteConfig {
   v: 1;
@@ -213,6 +213,7 @@ function writeConfig(dir: string, c: SiteConfig) {
   closeSync(d);
 }
 export function readConfig(dir: string): SiteConfig {
+  siteThere(dir);
   const p = paths(dir).config;
   const st = lstatSync(p);
   if ((st.mode & 0o077) !== 0) die(`${p} is readable by others (chmod 600 it)`);
@@ -226,6 +227,8 @@ export function readConfig(dir: string): SiteConfig {
 async function ensureKeyFile(dir: string, raw: string | undefined): Promise<{ file: string; recipient: string; mac: Uint8Array }> {
   const file = resolve(raw ?? `${dir}.backup-key`);
   if (file === dir || file.startsWith(dir + "/")) die("the backup key goes outside the data directory (a backup of the directory mustn't carry the key that opens it)");
+  // (an init stopped between making the file and writing it: an empty file holds no key)
+  if (existsSync(file) && lstatSync(file).isFile() && lstatSync(file).size === 0) unlinkSync(file);
   if (existsSync(file)) {
     const k = await readKey(file).catch((e) => die(`${file}: ${(e as Error).message}`));
     return { file, recipient: await recipientOf(k.identity), mac: k.mac };
@@ -289,16 +292,18 @@ async function init(argv: string[]) {
     c = { ...c, public_url: new URL(c.public_url).origin, files_url: new URL(c.files_url!).origin };
     writeConfig(dir, c);
   }
-  const db = await openDb(dir);
-  const existing = db.query("SELECT v FROM selfhost_meta WHERE k = 'bootstrapped'").get();
-  if (existing) {
-    const a = byEmail(db, email);
-    if (c.auth === "workos" && a?.role === "admin") return console.log(`Already set up; ${email} is invited as the admin (WorkOS).`);
-    die("this site is already set up. To get a new one-time password for an admin, run: sagebrush-server admin reset EMAIL");
+  // (set up before, and maybe cut short right after: nothing is opened to write, and the disk-state record is left for
+  // serve to decide.  Exit 3, for a script that runs init again: this address is an admin's already)
+  if (setUp(dir, email)) {
+    if (c.auth === "workos") return console.log(`Already set up; ${email} is invited as the admin (WorkOS).`);
+    console.error(`sagebrush-server: this site is already set up, and ${email} is an admin of it. For a new one-time password, run: sagebrush-server admin reset ${email}`);
+    process.exit(3);
   }
-  // (the disk-state record is made before the admin, so whatever keeps it from being made stops init while it can still
-  // be run again; and once more at the end, when the databases are closed)
-  freshSite(paths(dir).state);
+  if (setUp(dir)) die("this site is already set up, with another admin. To get a new one-time password for an admin, run: sagebrush-server admin reset EMAIL");
+  // (recorded as being written to before the first database is: whatever keeps the record from being made stops init here,
+  // while it can still be run again; "clean" at the end, when they are closed)
+  siteBegun(paths(dir).state);
+  const db = await openDb(dir);
   if (c.auth === "builtin") {
     const otp = makeOtp();
     // (offline, once: init holds its lock and no server runs, so the process's scrypt gate is free; busy can't happen,
@@ -325,6 +330,9 @@ async function admin(argv: string[]) {
   if (op === "relay-token") {
     const wrong = relayProblem(c.relay);
     if (wrong) die(wrong);
+    // (before the token is made: it is shown once, with the relay's address)
+    const badOrigin = originProblems(c);
+    if (badOrigin.length) die(badOrigin.join("; "));
     if (!c.relay) die("the relay is off: turn it on first (sagebrush-server relay --data DIR on)");
     if (c.relay!.accounts !== "*" && !c.relay!.accounts.includes(canonEmail(email ?? "") ?? "")) die("the relay isn't on for that account (sagebrush-server relay --data DIR on --accounts ...)");
   }
@@ -429,6 +437,7 @@ async function serve(argv: string[]) {
   const rec = recovery(p.state, [p.data, p.state], [p.bucket], () => integrityChild(dir), (armed) => compareChild(dir, armed));
   if (!rec.ok) die(rec.message);
   if (rec.note) console.log(`Disk state: ${rec.note}.`);
+  if (!setUp(dir)) die(UNFINISHED);
   const g = new DiskGate(p.state);
   setGate(g);
   keepStopped(g);
@@ -734,6 +743,7 @@ async function check(argv: string[]) {
   const dbFile = join(paths(dir).data, "share.sqlite");
   if (!diskGood) console.log("note the databases weren't read: the disk-state record isn't clean (above)");
   else if (existsSync(dbFile)) {
+    say(setUp(dir), setUp(dir) ? "init finished: the first admin was made" : UNFINISHED);
     const db = new Database(dbFile, { readonly: true });
     const names = new Set((db.query("SELECT name FROM portable_migrations").all() as { name: string }[]).map((r) => r.name));
     const want: string[] = [];
@@ -754,14 +764,16 @@ async function check(argv: string[]) {
     const t = (v: unknown) => (typeof v === "number" ? new Date(v * 1000).toISOString() : "never");
     console.log(`note daily jobs: last attempt ${job?.last_attempt_day || "never"} (${t(job?.last_attempt_at)}), last success ${t(job?.last_success_at)}${job?.last_error ? `, last error: ${job.last_error}` : ""}`);
     db.close();
-  } else console.log("note no database yet (init makes it)");
+  } else say(false, UNFINISHED);
   const share = resolve(arg(argv, "share") ?? process.env.SAGEBRUSH_SHARE ?? join(dirname(process.execPath), "..", "share"));
   const manifestFile = join(share, "..", "MANIFEST.json");
   if (existsSync(manifestFile)) {
     const m = JSON.parse(readFileSync(manifestFile, "utf8")) as { files: Record<string, { sha256: string; size: number }> };
     const root = dirname(manifestFile);
     let bad2 = 0;
-    for (const [rel, e] of Object.entries(m.files)) {
+    // (a list with nothing in it says nothing of the files)
+    if (!Object.keys(m.files ?? {}).length) say(false, `${manifestFile} lists no files: the download isn't whole`);
+    for (const [rel, e] of Object.entries(m.files ?? {})) {
       if (rel === "MANIFEST.json") continue;
       const f = join(root, rel);
       let okFile = false;
@@ -778,7 +790,7 @@ async function check(argv: string[]) {
         if (bad2 <= 10) console.log(`FAIL the installed file ${rel} differs from the release's manifest`);
       }
     }
-    say(bad2 === 0, `the installed release: ${Object.keys(m.files).length} files against MANIFEST.json${bad2 ? `, ${bad2} differ` : ""}`);
+    say(bad2 === 0, `the installed release: ${Object.keys(m.files ?? {}).length} files against MANIFEST.json${bad2 ? `, ${bad2} differ` : ""}`);
   } else console.log(`note no release MANIFEST.json at ${manifestFile} (a source checkout)`);
   process.exit(failed ? 1 : 0);
 }
@@ -825,6 +837,21 @@ export function downloadsProblem(n: unknown): string | null {
 function siteThere(dir: string): void {
   if (!existsSync(paths(dir).config)) die(`no site in ${dir} yet: sagebrush-server init makes it`);
 }
+/** Whether init went on to its end: the first admin made (and `email`'s account an admin, where one is given).  The
+ * database is only read */
+function setUp(dir: string, email?: string): boolean {
+  const f = join(paths(dir).data, "share.sqlite");
+  if (!existsSync(f)) return false;
+  const db = new Database(f, { readonly: true });
+  try {
+    const has = (t: string) => !!db.query("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?").get(t);
+    if (!has("selfhost_meta") || !has("selfhost_accounts") || !db.query("SELECT 1 FROM selfhost_meta WHERE k = 'bootstrapped'").get()) return false;
+    return email === undefined || byEmail(db, email)?.role === "admin";
+  } finally {
+    db.close();
+  }
+}
+const UNFINISHED = "this site has no first admin: its init was cut short. Run the same init again";
 /** The site's origin and its relay's address, in the one spelling the pages and the hosts take (config.json may be
  * written by hand) */
 function originOf(c: SiteConfig): string {

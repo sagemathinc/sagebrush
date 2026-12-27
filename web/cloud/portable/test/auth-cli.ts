@@ -411,12 +411,30 @@ ok(/relay is off/.test(run("admin", "--data", dir, "relay-token", "user@example.
   // (a state folder that can't be made: no admin yet either, so the same init goes on once it can)
   writeFileSync(join(none, "state"), "in the way");
   const args = ["init", "--data", none, "--admin-email", "a@example.org", "--public-url", "https://notebooks.example.org", "--files-url", "https://files.example.org"];
+  // (and one killed as it made the backup key's file)
+  writeFileSync(`${none}.backup-key`, "", { mode: 0o600 });
   const first = run(...args);
   rmSync(join(none, "state"));
   const again = run(...args);
   ok(first.status !== 0 && !/One-time password/.test(first.stdout) && again.status === 0 && /One-time password/.test(again.stdout), `an init whose state folder can't be made is run again: the admin and the password (${first.status}, ${again.status} ${again.stderr.trim().slice(0, 200)})`);
+  // (killed after the migrations and before the admin: neither check nor serve takes it for a site, and init goes on)
+  const half = join(root, "half-made"), half2 = args.map((x) => (x === none ? half : x)), rec = join(half, "state", "disk-state.json");
+  const h0 = run(...half2), arm = (f = rec) => writeFileSync(f, JSON.stringify({ ...JSON.parse(readFileSync(f, "utf8")), state: "armed" }));
+  { const q = new Database(join(half, "data", "share.sqlite")); q.run("DELETE FROM selfhost_meta WHERE k = 'bootstrapped'"); q.run("DELETE FROM selfhost_accounts"); q.close(); }
+  const chk = run("check", "--data", half), srv = run("serve", "--data", half, "--share", share);
+  ok(h0.status === 0 && chk.status === 1 && /^FAIL this site has no first admin/m.test(chk.stdout) && srv.status === 2 && /no first admin.*Run the same init again/.test(srv.stderr), `a site whose init was cut short before its admin: check fails and serve refuses, saying what to run (${chk.status}, ${srv.status}: ${srv.stderr.trim().slice(0, 200)})`);
+  arm();
+  const h1 = run(...half2);
+  ok(h1.status === 0 && /One-time password/.test(h1.stdout) && JSON.parse(readFileSync(rec, "utf8")).state === "clean", `…and the same init again makes the admin (${h1.status} ${h1.stderr.trim().slice(0, 200)})`);
+  // (killed after the admin, or a server killed while it wrote: known as set up, its record left as it is)
+  arm();
+  const h2 = run(...half2), h3 = run(...half2.map((x) => (x === "a@example.org" ? "b@example.org" : x)));
+  ok(h2.status === 3 && /already set up, and a@example\.org is an admin/.test(h2.stderr) && h3.status === 2 && JSON.parse(readFileSync(rec, "utf8")).state === "armed", `init for a site that is set up: 3 for its admin's address, 2 for another, whatever its disk-state record says, which stays (${h2.status}, ${h3.status})`);
   // (an origin written by hand, and a label with spaces around it)
   const f = join(none, "config.json"), c = JSON.parse(readFileSync(f, "utf8"));
+  writeFileSync(f, JSON.stringify({ ...c, relay: { accounts: "*" }, public_url: "not-a-url" }), { mode: 0o600 });
+  const nowhere = run("admin", "--data", none, "relay-token", "a@example.org"), left = run("admin", "--data", none, "relay-tokens", "a@example.org");
+  ok(nowhere.status === 2 && /public_url isn't a URL/.test(nowhere.stderr) && left.status === 0 && left.stdout.trim() === "", `relay-token on a site without an address: refused, and no token made (${nowhere.status} ${left.stdout.trim()})`);
   writeFileSync(f, JSON.stringify({ ...c, public_url: "HTTPS://Notebooks.example.org:443/" }), { mode: 0o600 });
   const on = run("relay", "--data", none, "on"), t = run("admin", "--data", none, "relay-token", "a@example.org", "--label", `\t${"x".repeat(100)} `);
   ok(/ at wss:\/\/notebooks\.example\.org\/relay, when/.test(on.stdout) && t.stdout.includes("--relay wss://notebooks.example.org/relay --site https://notebooks.example.org\n"), `an origin with a slash at its end, in capitals: the address said is the one a host takes (${on.stdout.trim()} ${on.stderr.trim()} ${t.stdout.split("\n").at(-2)} ${t.stderr.trim()})`);

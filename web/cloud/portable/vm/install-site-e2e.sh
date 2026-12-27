@@ -50,6 +50,8 @@ for p in 80 443 8787 8788; do
 done
 refuses "a relay account that's no address" "doesn't accept --relay-for.*The site wasn't changed; installed on this machine:.* caddy" --download "$OLD" "${A[@]}" --relay-for nobody
 b=$(changed "$OLD" "$W/stale" 'echo changed >> share/site/index.html')
+e=$(changed "$OLD" "$W/unlisted" 'rm MANIFEST.json'); refuses "a release without the list of its files" "has no .*MANIFEST.json" --download "$e" "${A[@]}" --local-ca; rm -r "$W/unlisted"
+e=$(changed "$OLD" "$W/unlisted" 'echo "{\"files\":{}}" > MANIFEST.json'); refuses "a release whose list is empty" "own check found a problem" --download "$e" "${A[@]}" --local-ca; rm -r "$W/unlisted"
 refuses "a release whose files aren't those it lists" "own check found a problem" --download "$b" "${A[@]}" --local-ca; grep -q "^FAIL.*share/site/index.html\|^FAIL.*file" "$W/out"; ok $? "…and says what its check found"; rm -r "$W/stale"
 refuses "an admin email that's no address" "doesn't accept these names or this email" --download "$OLD" --site sage.test --files files.test --admin-email nobody
 no=$(changed "$OLD" "$W/nosignup" 'mv bin/sagebrush-server bin/real; printf "#!/bin/bash\n[ \$1 != signup ] || exit 2\nexec \"\${0%%/*}/real\" \"\$@\"\n" > bin/sagebrush-server; chmod 755 bin/sagebrush-server')
@@ -81,12 +83,16 @@ sudo grep -q admin@example.org $D/config.json && answers sage.test /relay/v1/hos
 ! run --download "$OLD" "${A[@]}" && grep -q "a site here already" "$W/out"; ok $? "the first install's options again: refused, says what to leave out"
 B=$(sudo sha256sum $D/config.json)
 sudo touch $S/first-install; run --download "$OLD" "${A2[@]}" --local-ca && grep -q "set up already" "$W/out" && [ ! -e $S/first-install ]; ok $? "a first install cut short after the server started, with a space after the address: gone on with"
+sudo systemctl kill -s KILL sagebrush; sudo systemctl stop sagebrush; sudo sed -i 's/"state":"clean"/"state":"armed"/' $D/state/disk-state.json; sudo touch $S/first-install
+sudo grep -q '"state":"armed"' $D/state/disk-state.json && run --download "$OLD" "${A[@]}" --local-ca && grep -q "set up already" "$W/out" && answers sage.test / 200; ok $? "…and one cut short as its server was killed while it wrote"
 run --download "$OLD" --relay-for "--x@example.org" && sudo grep -q -- '--x@example.org' $D/config.json && run --download "$OLD" --relay-for admin@example.org; ok $? "--relay-for an address that starts with two hyphens"
 # (Caddy's own formatting, then a comment and spaces: still this script's line, once)
 sudo cp -a /etc/caddy/Caddyfile "$W/Caddyfile"; echo "import /etc/caddy/sagebrush.caddy" | sudo tee /etc/caddy/Caddyfile > /dev/null; sudo caddy fmt --overwrite /etc/caddy/Caddyfile > /dev/null
 run --download "$OLD" && answers sage.test / 200; ok $? "a Caddyfile with nothing but this script's line, as caddy fmt writes it"
 printf '\timport  /etc/caddy/sagebrush.caddy  # the notebooks \n' | sudo tee /etc/caddy/Caddyfile > /dev/null
 run --download "$OLD" --local-ca && answers sage.test / 200 && [ "$(sudo grep -c sagebrush.caddy /etc/caddy/Caddyfile)" = 1 ]; ok $? "…and with a comment and spaces: known as its own"
+{ printf '\xef\xbb\xbf{\n\tgrace_period 5s\n}\n'; cat <(sudo cat "$W/Caddyfile"); } | sudo tee /etc/caddy/Caddyfile > /dev/null
+run --download "$OLD" && answers sage.test / 200; ok $? "a Caddyfile that begins with a byte order mark and Caddy's own options"
 sudo cp -a "$W/Caddyfile" /etc/caddy/Caddyfile; sudo systemctl reload caddy
 B=$(sudo sha256sum $D/config.json)
 run --download "$OLD" && answers sage.test / 200 && [ "$B" = "$(sudo sha256sum $D/config.json)" ] && ! grep -q -- --previous $UNIT; ok $? "the same download again: the site as it was"
@@ -189,6 +195,8 @@ admin create member@example.org > /dev/null; kept > "$W/kept"
 [ "$(grep -c @example.org "$W/kept")" = 2 ] && [ "$(grep -c site "$W/kept")" = 2 ] && ! routes && grep -q 'sage\.test' "$W/active" && grep -q 'files\.test' "$W/active"; ok $? "before it is removed: two accounts, the backup key, and Caddy serves both of its names"
 # (/etc/caddy closed to others, and this script's line with a comment and a space after it)
 sudo chgrp caddy /etc/caddy; sudo chmod 0750 /etc/caddy; sudo sed -i --follow-symlinks 's|^import /etc/caddy/sagebrush.caddy$|& # notebooks |' /etc/caddy/Caddyfile
+echo 'import /etc/caddy/other-sagebrush.caddy*' | sudo tee -a /etc/caddy/Caddyfile > /dev/null; block "### The program" 1 | grep '^! sudo grep' > "$W/look"; [ "$(bash "$W/look" | grep -c .)" = 1 ]; ok $? "the look at the Caddyfile shows this script's line, and no other site's of a like name"
+sudo sed -i --follow-symlinks '/other-sagebrush/d' /etc/caddy/Caddyfile
 { block "### The program" 1; block "### The program" 2; } > "$W/remove"; block "### The program" 2 | grep -q "rm -r /opt/sagebrush" && sudo grep -q "notebooks $" /etc/caddy/Caddyfile && bash -e "$W/remove" > "$W/out" 2>&1 && sudo chmod 0755 /etc/caddy && gone && [ -L /etc/caddy/Caddyfile ] && [ "$(head -2 "$W/kept")" = "$(sudo sha256sum $D/config.json $D.backup-key)" ]; ok $? "the program removed: the site is off, the data and Caddy's other site stay, a Caddyfile that's a link still one"
 sudo chmod 0755 /etc/caddy
 sudo mv -T /etc/caddy/Caddyfile.e2e /etc/caddy/Caddyfile

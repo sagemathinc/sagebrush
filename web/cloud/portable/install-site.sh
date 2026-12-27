@@ -137,6 +137,7 @@ need zstd curl openssl python3 caddy
 id caddy > /dev/null 2>&1 && [ -f "$CADDY" ] || refuse "Caddy is here, but not as its package sets it up (a caddy user, and $CADDY): this script doesn't change it"
 mkdir "$T/x"; tar --zstd -xf "$T/$F" -C "$T/x" --no-same-owner; chmod -R go-w "$T/x"; rm "$T/$F"
 BIN="$T/x/$N/bin/sagebrush-server"; [ -x "$BIN" ] || refuse "$F has no $N/bin/sagebrush-server"
+[ -s "$T/x/$N/MANIFEST.json" ] || refuse "$F has no $N/MANIFEST.json, the list of its files: it isn't a whole release"
 "$BIN" --version
 if [ -d "$R" ] && ! diff -rq "$T/x/$N" "$R" > "$T/diff.log" 2>&1; then
   head -3 "$T/diff.log" >&2
@@ -195,8 +196,8 @@ fi
 
 # (Caddy: as its own user, on a copy beside its Caddyfile, so what that imports is found)
 TRY=$(mktemp /etc/caddy/.sagebrush-try.XXXXXX); chgrp caddy "$TRY"; chmod 0640 "$TRY"
-# (Caddy takes no empty file)
-{ echo "# a copy, to try"; grep -vE "$IMPORT" "$CADDY" || true; } > "$TRY"
+# (Caddy takes no empty file; at the end, for a mark at a file's start belongs there)
+{ grep -vE "$IMPORT" "$CADDY" || true; printf '\n# a copy, to try\n'; } > "$TRY"
 as_caddy adapt --config "$TRY" --adapter caddyfile > "$T/own/adapted" 2> "$T/own/caddy.log" || { tail -5 "$T/own/caddy.log" >&2; refuse "Caddy doesn't accept $CADDY as it is (above)"; }
 THEIRS=$(python3 -I -c '
 import json, sys
@@ -243,9 +244,9 @@ id sagebrush > /dev/null 2>&1 || useradd --system --home "$D" --shell /usr/sbin/
 MADE=
 if [ -n "$NEW" ]; then
   step "The site"
-  if as "$BIN" admin --data "$D/site" list 2> /dev/null | cut -f1 | grep -qixF -e "$EMAIL"; then echo "It's set up already."
-  # (the admin's one-time password is in what this prints, and nowhere else)
-  else as "$BIN" init --data "$D/site" --admin-email "$EMAIL" --public-url "https://$SITE" --files-url "https://$FILES"; MADE=1; fi
+  # (the admin's one-time password is in what this prints, and nowhere else.  3: set up before, with this admin)
+  rc=0; as "$BIN" init --data "$D/site" --admin-email "$EMAIL" --public-url "https://$SITE" --files-url "https://$FILES" 2> "$T/own/init.log" || rc=$?
+  case $rc in 0) MADE=1; cat "$T/own/init.log" >&2 ;; 3) echo "It's set up already." ;; *) cat "$T/own/init.log" >&2; die "the site can't be set up (above)" ;; esac
 fi
 [ -z "$SIGNUP" ] || as "$BIN" signup --data "$D/site" on
 relay as "$BIN" relay --data "$D/site"

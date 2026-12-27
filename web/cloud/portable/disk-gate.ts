@@ -124,6 +124,13 @@ export function makeReserve(stateDir: string): void {
   fsyncPath(stateDir);
 }
 
+/** The record while init makes the databases: "armed", as any server's that is writing.  An init that is cut short leaves
+ * it so, and what is there is checked before it is served */
+export function siteBegun(stateDir: string): void {
+  makeReserve(stateDir);
+  writeRecord(stateDir, { state: "armed", boot_id: bootId(), at: new Date().toISOString(), up: uptime() ?? undefined });
+}
+
 /** A fresh site's record ("clean", this boot) and reserve: init, and a start on a directory with no database yet */
 export function freshSite(stateDir: string): void {
   makeReserve(stateDir);
