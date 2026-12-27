@@ -279,7 +279,7 @@ FOLDERS.mine = (later) => {
     ident: fresh,
     // (as the real one: known by its identity, but one let go before stays so)
     async adopt(p, idents) { if (!f.files.has(p) || !idents.includes(id(p))) return null; if (!let_go.has(id(p))) held.delete(p); return id(p); },
-    async which(p, idents) { return f.files.has(p) && idents.includes(id(p)) ? id(p) : null; },
+    async which(p, idents) { return f.files.has(p) && (!idents || idents.includes(id(p))) ? id(p) : null; },
     // (one that's gone: as Trash says of that very file; not there, as with one renamed, it isn't known when it went, and so
     //  whose doing it was, once another account was in)
     async foreign(p, idents = []) {
@@ -3764,7 +3764,10 @@ try {
       ws.create = async (path, o) => { if (path === d.cut) { d.cut = null; await create(path, o); not.add(ws.entries.get(path).fid); throw new Error("the page closed"); } if (path === d.refuse) { d.refuse = null; throw new Error("the disk failed"); } return create(path, o); };
       const commit = async (...a) => { if (d.fail) { d.fail = false; throw new CloudError(503, "unavailable", "injected"); } if (!d.lose) return client.commit(...a); d.lose = false; d.late = () => client.commit(...a); throw new CloudError(503, "unavailable", "timed out"); };
       const files = myFilesFiles(ws, { scope: vid, store, owned: async () => (e) => !not.has(e.fid), adopt: async (e) => void (e && not.delete(e.fid)), disown: async (e) => void not.add(e.fid), away: async (at) => !!d.turn && (at === null || (at >= d.turn[0] && at <= d.turn[1])) });
-      const open = async (f, c, device, s) => new VolumeSync(f, { vid, client: c, repo: await VolumeSync.open(client, mockCore, vid, pass), device, store: s, now: () => ++d.clock });
+      // (two changes of a file named "both" are put together by its lines, and of one named "both, and a copy" mine is kept too)
+      const merge = (path, ...of) => { const [b, m, t] = of.map((x) => dec.decode(x).split("|")); return path.startsWith("both") ? { bytes: enc.encode(b.map((x, i) => (m[i] === x ? t[i] : m[i])).join("|")), ...(path === "both" ? {} : { keepCopy: true }) } : null; };
+      const open = async (f, c, device, s) => new VolumeSync(f, { vid, client: c, repo: await VolumeSync.open(client, mockCore, vid, pass), device, store: s, now: () => ++d.clock, merge });
+      d.files = files;
       d.sync = await open(files, { ...client, commit }, "dev-a", store);
       d.write = async (path, text) => { const e = ws.entries.get(path); if (e) await ws.write(path, enc.encode(text)); else await ws.create(path, { content: enc.encode(text) }); ws.entries.get(path).updated = d.clock; };
       // (a file, or a folder with what's in it, put in Trash)
@@ -3988,6 +3991,17 @@ try {
         if (had?.[1] === is) throw new Error("the same file");
         await moved(d);
       }, ...both],
+      "an older page synced since, and knows of no identities; changed since, and the push fails after a pull": [async (d) => {
+        await d.write("/deep", "first"); await d.sync.sync();
+        // (it sent another file's text, and left the first one's identity where it was)
+        const is = d.ws.entries.get("/deep").fid; let had;
+        d.bin("/deep"); await d.write("/deep", "mine"); await d.sync.sync();
+        await record(d, (b) => { had = b.idents.deep; b.idents.deep = [createHash("sha256").update("first").digest("hex"), is]; });
+        if (had?.[1] === is) throw new Error("the same file");
+        await d.elsewhere.sync(); d.there.put("z", "last"); await d.elsewhere.sync(); await d.write("/deep", "mine 2"); d.fail = true;
+        if ((await d.sync.sync()).state !== "error" || d.here() !== "deep=mine 2 z=last") throw new Error("not as it was to be: " + d.here());
+        await moved(d);
+      }, "deep=mine z=last", "deep=mine notes=theirs z=last"],
       "deleted, and Trash emptied": [async (d) => {
         await d.write("/deep", "mine"); await d.sync.sync(); await d.other(null); d.bin("/deep"); d.ws.entries.delete("/Trash/1");
       }, "deep=mine", "deep=mine"],
@@ -4029,6 +4043,55 @@ try {
         d.turn = [d.clock, d.clock + 50]; d.bin("/deep"); d.clock += 100; await d.sync.sync();
         d.bin("/deep"); await d.write("/deep", "mine"); await d.sync.sync(); await moved(d);
       }, ...both],
+      "written back by a sync that was cut off, and deleted": [async (d) => {
+        await d.write("/deep", "mine"); await d.write("/z", "last"); await d.sync.sync(); await d.other(null);
+        await d.ws.rename("/deep", "/deep 2"); await d.ws.rename("/z", "/z 2"); d.refuse = "/z";
+        if ((await d.sync.sync()).state !== "error" || d.here() !== "deep 2=mine deep=mine z 2=last") throw new Error("not cut off: " + d.here());
+        d.bin("/deep");
+      }, "deep 2=mine z=last z 2=last", "deep 2=mine z 2=last z=last"],
+      ...Object.fromEntries(["", ", the push failing once"].map((how) => ["written back by a sync that was cut off at that very file, and deleted" + how, [async (d) => {
+        await d.write("/deep", "mine"); await d.write("/z", "one"); await d.sync.sync(); await d.other(null);
+        await d.ws.rename("/deep", "/deep 2"); d.cut = "/deep";
+        if ((await d.sync.sync()).state !== "error" || d.here() !== "deep 2=mine deep=mine z=one") throw new Error("not cut off: " + d.here());
+        d.bin("/deep");
+        if (how) { d.fail = true; if ((await d.sync.sync()).state !== "error") throw new Error("the push didn't fail"); }
+      }, "deep 2=mine z=one", "deep 2=mine z=one"]])),
+      "changed by a pull that then failed, and deleted, the push failing once": [async (d) => {
+        await d.write("/deep", "before"); await d.write("/keep", "one"); await d.sync.sync(); await d.elsewhere.sync();
+        d.there.put("deep", "after"); d.there.put("z", "last"); await d.elsewhere.sync();
+        d.refuse = "/z"; if ((await d.sync.sync()).state !== "error" || d.here() !== "deep=after keep=one") throw new Error("not cut off: " + d.here());
+        await d.other(null); d.bin("/deep"); d.fail = true; if ((await d.sync.sync()).state !== "error") throw new Error("the push didn't fail");
+      }, "keep=one z=last", "keep=one z=last"],
+      "changed here, the push failing after a pull, and deleted": [async (d) => {
+        await d.write("/deep", "first"); await d.write("/keep", "one"); await d.sync.sync(); await d.elsewhere.sync();
+        d.there.put("z", "last"); await d.elsewhere.sync(); await d.write("/deep", "mine"); d.fail = true;
+        if ((await d.sync.sync()).state !== "error" || d.here() !== "deep=mine keep=one z=last") throw new Error("not as it was to be: " + d.here());
+        await d.other(null); d.bin("/deep");
+      }, "keep=one z=last", "keep=one z=last"],
+      "written back, renamed and deleted, and another of the same bytes in its place, renamed; the push fails": [async (d) => {
+        await d.write("/deep", "mine"); await d.sync.sync();
+        d.turn = [d.clock, d.clock + 50]; d.bin("/deep"); d.clock += 100; await d.sync.sync();
+        d.ws.entries.delete("/Trash/1"); await d.ws.rename("/deep", "/z"); d.bin("/z"); await d.write("/deep", "mine"); await d.sync.sync();
+        await d.ws.rename("/deep", "/notes"); d.fail = true; await d.sync.sync(); await d.other("/notes", "theirs");
+      }, ...both],
+      "saved again as it was sent, and deleted": [async (d) => {
+        await d.write("/deep", "first"); await d.write("/keep", "one"); await d.sync.sync(); await d.write("/deep", "mine");
+        const { read } = d.files; d.files.read = async (p) => { d.files.read = read; await d.write("/deep", "latest"); return read(p); };
+        await d.sync.sync(); if ((await d.cloud()) !== "deep=latest keep=one") throw new Error("not sent as saved: " + (await d.cloud()));
+        await d.other(null); d.bin("/deep");
+      }, "keep=one", "keep=one"],
+      ...Object.fromEntries(["", ", saved again before that", ", the push's answer lost", ", the push failing", ", saved again before that, the push failing"].flatMap((how) => ["both", "both, and a copy"].map((name) => [
+        `put together with another device's${name === "both" ? "" : ", mine kept beside it"}${how}, and deleted`, [async (d) => {
+          await d.write("/" + name, "a|b|c"); await d.write("/keep", "one"); await d.sync.sync(); await d.elsewhere.sync();
+          d.there.put(name, "a|b|C"); await d.elsewhere.sync(); await d.write("/" + name, "A|b|c");
+          // (listed, and then saved again)
+          if (how.includes("saved")) { const { list } = d.files; d.files.list = async (...a) => { d.files.list = list; const l = await list(...a); await d.write("/" + name, "AA|b|c"); return l; }; }
+          if (how.includes("lost")) d.lose = true; else if (how.includes("failing")) d.fail = true;
+          const s = await d.sync.sync(), mine = how.includes("saved") ? "AA|b|c" : "A|b|c", copy = `${name} (conflict, dev-a)`, all = [...(name === "both" ? [] : [`${copy}=${mine}`]), `${name}=${mine.replace("c", "C")}`, "keep=one"].sort().join(" ");
+          await d.late?.();
+          if (s.state !== (how.includes("push") ? "error" : "idle") || d.here() !== all) throw new Error("not put together: " + JSON.stringify([s, d.here(), all]));
+          await d.other(null); d.bin("/" + name); if (name !== "both") d.bin("/" + copy);
+        }, "keep=one", "keep=one"]]))),
       "new from another device, and deleted here": [async (d) => {
         await d.write("/keep", "one"); await d.sync.sync(); await d.elsewhere.sync(); d.there.put("deep", "mine"); await d.elsewhere.sync(); await d.sync.sync(); await d.other(null); d.bin("/deep");
       }, "keep=one", "keep=one"],
@@ -4197,6 +4260,21 @@ try {
       a.keep(null); await a.kept();
       ok(one === "__proto__=sha 3,f3 a=sha 1,f1 b=sha 2,f2" && read.idents["__proto__"]?.[1] === "f3" && Object.keys(read.files).length === 3 && two === "a=sha 1,f1 b=sha 2,another" && seen.b[1] === "another" && allOf(idb, "files").length === 0,
         "which file each was: kept beside the record, a row a file, and gone with it: " + JSON.stringify([one, two, allOf(idb, "files").length]));
+    }
+    // …said while a write of the record is under way that then fails: written with the next one
+    {
+      let full = true, refused = 0;
+      const idb = fakeIndexedDB({ full: () => { if (full) refused++; return full; } }), a = new RecordStore("k", null, idb.page()), one = { generation: 1, snapshot: "s", files: { a: "sha 1", b: "sha 2" }, idents: { a: ["sha 1", "f1"] } };
+      await a.fresh();
+      a.keep(one);
+      await Promise.resolve(); await Promise.resolve();
+      a.keep({ ...one, idents: { ...one.idents, b: ["sha 2", "f2"] } });
+      const e = await a.kept().then(() => null, (e) => e);
+      full = false;
+      await a.kept();
+      const b = new RecordStore("k", null, idb.page()); await b.fresh();
+      const got = JSON.stringify(b.base()?.idents);
+      ok(e?.name === "QuotaExceededError" && refused === 1 && got === '{"a":["sha 1","f1"],"b":["sha 2","f2"]}', "which file each was, said while a write that then fails is under way: kept by the next one: " + JSON.stringify([e?.name, refused, got]));
     }
     // another tab that counts while the copies here are being deleted from a record of before: a file deleted there stays deleted
     {

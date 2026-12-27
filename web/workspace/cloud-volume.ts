@@ -57,8 +57,8 @@ export interface Files {
   ident?(path: string): string;
   /** the file at `path` is the volume's, if it is one of those made as `idents`: which, or null */
   adopt?(path: string, idents: string[]): Promise<string | null>;
-  /** the one of `idents` the file at path is, whoever's it is; null: none of them. Nothing changes */
-  which?(path: string, idents: string[]): Promise<string | null>;
+  /** the one of `idents` the file at path is, whoever's it is, or without them its own; null: none. Nothing changes */
+  which?(path: string, idents?: string[]): Promise<string | null>;
   /** whether what differs at `path` here (written, made or removed) was done by someone else than the volume's account
    *  (another account signed in here then): not sent as its change; what was written is set aside, no longer the
    *  volume's (`disown`), and the volume's own is written back. One that's gone was removed by whoever put the file that is
@@ -407,10 +407,6 @@ class Journal {
   madeAs(p: string): string[] | null {
     const as = this.as.get(p), l = as === undefined ? this.idents.get(p) : [as];
     return l?.length && this.made.get(p)?.some((x) => x !== null) ? l : null;
-  }
-  /** …each it surely put there, with what that was */
-  madeHere(): Map<string, Ident> {
-    return new Map([...this.as].flatMap(([p, as]) => { const [sha, ...more] = this.did.get(p) ?? []; return sha && !more.length ? [[p, [sha, as]] as const] : []; }));
   }
   /** `ident` is dealt with: its file is known for the volume's by now, or was never made */
   said(ident: string) {
@@ -1235,7 +1231,7 @@ export class VolumeSync {
     // (what p may have here without the person having changed it)
     const known = (p: string): States => journal.did.get(p) ?? [baseFiles[p] ?? owed[p] ?? null].flat();
     const skipped = new Set<string>(), others = new Set<string>(), apart = new Set<string>(), lookalikes = this.files.lookalikes === true;
-    const whose = journal.madeHere(), list: Files["list"] = async (...sets) => {
+    const whose = new Map<string, Ident>(), list: Files["list"] = async (...sets) => {
       const ids = new Map<string, string>(), l = await this.files.list(sets[0], sets[1], sets[2], ids);
       for (const [p, id] of ids) if (l.has(p)) whose.set(p, [l.get(p)!, id]);
       return l;
@@ -1327,7 +1323,9 @@ export class VolumeSync {
     for (const [p, sha] of [...ours]) if (sha === null && p in unread) { ours.delete(p); delete agreed[p]; }
     // (what someone else than the volume's account did here isn't its change: `redo`, the volume's own written back, as
     //  if it had changed there; what they wrote over it first moved aside, below)
-    const removed = new Set(base?.removed), was = (p: string) => journal.madeAs(p) ?? identIn(base, p);
+    const removed = new Set(base?.removed), went = new Map<string, string[]>(), was = (p: string) => went.get(p) ?? journal.madeAs(p) ?? identIn(base, p);
+    // (which file each that's gone was, as it is known now: once a base is kept below, the journal no longer says)
+    for (const [p, sha] of ours) if (sha === null) went.set(p, was(p));
     if (this.files.foreign) for (const [p, sha] of [...ours]) {
       if ((sha === null && removed.has(p)) || !(await this.files.foreign(p, was(p)))) continue;
       ours.delete(p);
@@ -1348,7 +1346,12 @@ export class VolumeSync {
     /** `Base.idents`, of these files. */
     const identsOf = (files: Record<string, string | null>): { idents?: Record<string, Ident> } => {
       const of: Record<string, Ident> = Object.create(null);
-      for (const p in files) for (const x of [whose.get(p), base?.idents?.[p]]) if (x && x[0] === files[p]) { of[p] = x; break; }
+      for (const p in files) {
+        const x = whose.get(p), l = went.get(p), was = base?.idents?.[p], sha = files[p];
+        if (x && x[0] === sha) of[p] = x;
+        else if (l) { if (sha !== null && l.length === 1) of[p] = [sha, l[0]]; }
+        else if (was && was[0] === sha) of[p] = was;
+      }
       return Object.keys(of).length ? { idents: of } : {};
     };
     const baseNow = (generation: number, snapshot: string | null, time = headSnap?.time_ms): Base => ({ generation, snapshot, ...(time === undefined ? {} : { time }), files: agreed, owed, away: [...away], ...(Object.keys(unread).length ? { unread } : {}), ...(twins.size ? { twins: [...twins] } : {}), ...(removed.size ? { removed: [...removed].filter((p) => p in agreed && ours.get(p) === null) } : {}), ...identsOf(agreed) });
@@ -1400,7 +1403,6 @@ export class VolumeSync {
       this.noted([copy]); // (before it is made: one never made isn't said. Left noted then, for another tab may be the one that made it)
       if (!(await moveTo(p, copy, sha))) return false;
       ours.delete(p);
-      if (whose.has(p)) whose.set(copy, whose.get(p)!);
       listed(copy, sha);
       ours.set(copy, sha);
       this.noted([copy]); // (…again: another tab may have found the name free just before, and taken it off)
@@ -1589,10 +1591,11 @@ export class VolumeSync {
         }
         journal.expect(expected);
       };
-      // (the file at p, that was `now`, written over with `sha`: still the one it was)
-      const stays = async (p: string, now: string | null, sha: string) => {
+      // (the file at p, listed here, has `sha` in it by now, or that and what was put together with it: still the one it
+      //  was, which a save since it was listed doesn't change)
+      const stays = async (p: string, sha: string) => {
         const x = whose.get(p);
-        if (x && x[0] === now && (await this.files.which?.(p, [x[1]]))) whose.set(p, [sha, x[1]]);
+        if (x && (await this.files.which?.(p, [x[1]]))) whose.set(p, [sha, x[1]]);
       };
       for (const [i, p] of written.entries()) {
         if (i === plain) await readReady();
@@ -1662,7 +1665,7 @@ export class VolumeSync {
               if (put === true) {
                 this.isJoined(base, p, note);
                 if (is !== sha) merged.set(p, is);
-                await stays(p, now, sha);
+                await stays(p, sha);
                 break;
               }
             }
@@ -1691,7 +1694,7 @@ export class VolumeSync {
             // (the room kept for it is another's)
             if (put === "unread" && now === null && Object.keys(unread).some(forRoom)) this.again = true;
           }
-          if (put === true) { if (ident === undefined) await stays(p, now, sha); else whose.set(p, [sha, ident]); }
+          if (put === true) { if (ident === undefined) await stays(p, sha); else whose.set(p, [sha, ident]); }
           if (put) break;
           // (something new here, perhaps in its way: listed again, and ours as any other, but for what this pull wrote)
           if (now === null) {
@@ -1791,7 +1794,7 @@ export class VolumeSync {
 
     // (ours, pushed on HEAD; a file over the core's per-file limit is kept here and named, never sent)
     const changes: Change[] = [];
-    const pushed: Record<string, string | null> = Object.create(null);
+    const pushed: Record<string, string | null> = Object.create(null), from = new Map<string, Ident>(); // (`from`: which files that was read from)
     const missing: string[] = [];
     for (const [p] of ours) {
       // (a name in another form than this device lists: gone, its file sent under the name it has here)
@@ -1802,6 +1805,7 @@ export class VolumeSync {
       }
       // (asked again right before it's read: a file that isn't the volume's is never sent, whatever path brought it here)
       if (this.files.owned && !(await this.files.owned(p))) continue;
+      const is = await this.files.which?.(p);
       // (gone, or not the volume's any more, as it was read: the next sync looks at it again, the others go up)
       const bytes = await this.files.read(p).catch(async (e) => {
         if ((await this.files.sha(p)) !== null && (await this.files.owned?.(p)) !== false) throw e;
@@ -1822,6 +1826,7 @@ export class VolumeSync {
       if (now === agreed[p]) continue; // (as the volume has it already)
       changes.push({ path: p, bytes, mtime_ms: this.now() });
       pushed[p] = now;
+      if (is && (await this.files.which!(p, [is]))) from.set(p, [now, is]);
     }
     // (deletions, all looked at again after the last wait before the push: something that isn't synced may have the name of
     // any of them by now)
@@ -1896,6 +1901,8 @@ export class VolumeSync {
     staged.objects.push(...fewer.made);
     const inBatch = new Set(batch.map((c) => c.path));
     const sent: Sent = { snapshot: staged.snapshot, on: head.snapshot, files: Object.assign(Object.create(null), Object.fromEntries(Object.entries(pushed).filter(([p]) => inBatch.has(p)))) };
+    // (by what was sent, which is no longer what was listed where it was put together, or saved again, since)
+    for (const [p, x] of from) if (inBatch.has(p)) whose.set(p, x);
     Object.assign(sent, identsOf(sent.files));
     let generation: number | "moved";
     try {

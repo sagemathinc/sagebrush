@@ -280,7 +280,7 @@ export function myFilesFiles(ws: Workspace, o: MyFilesOptions): Files & Copy {
     ident: (rel) => newIdent(kindOf(at(rel))),
     async which(rel, idents) {
       const e = await statFile(rel), ident = e && identOf(e);
-      return ident && idents.includes(ident) ? ident : null;
+      return ident && (!idents || idents.includes(ident)) ? ident : null;
     },
     async adopt(rel, idents) {
       const e = await statFile(rel), ident = e && identOf(e);
