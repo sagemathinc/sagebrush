@@ -24,8 +24,7 @@ export type FileNote = { h?: string; old?: string; got?: { seen: number; all: [a
 /** A folder renamed here that the drive's index doesn't have yet. */
 export type Rename = { seq: number; path: string; to: string };
 
-/** ("owner": whose what is kept here of a host's files is, by the host: web/agents/host-timetravel.ts) */
-type What = "sent" | "file" | "rename" | "place" | "again" | "owner";
+type What = "sent" | "file" | "rename" | "place" | "again";
 const wrap = <T>(r: IDBRequest<T>) => new Promise<T>((ok, no) => { r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); });
 
 export class Notes {

@@ -221,6 +221,41 @@ ok((await B.tt.read(md("/papers/b.md"))) === null, "to the Trash, and a new file
   put("d1/x.md", "of its own by now\n"); await add(A, "/d1/x.md", [line("gone too")]); const had = (await ids("/d1/x.md"))?.length;
   rmSync(join(home, "d1"), { recursive: true }); await fs("fs.rename", { from: join(home, "d2"), to: join(home, "d1") });
   ok(had === 1 && (await ids("/d1/x.md")) === null, "…or renamed to there", [had, await ids("/d1/x.md")]);
+
+  // (a file made through the host where another program took one away; and no other: a program that saves over it)
+  const make = (n, text) => fs("fs.write", { path: join(home, n), data: Buffer.from(text).toString("base64"), create: true });
+  for (const [n, how, go] of [["m1.md", "removed", () => unlinkSync(join(home, "m1.md"))], ["m2.md", "moved away", () => renameSync(join(home, "m2.md"), join(home, "m2 away.md"))]]) {
+    put(n, `the first ${n}\n`); const l0 = line("the first's"), was = await add(A, `/${n}`, [l0]), late = line("the first's, made away"), l1 = line("the new one's");
+    go(); await make(n, "made anew\n");
+    const at = await ids(`/${n}`), id = await B.tt.fileId(`/${n}`); await add(B, `/${n}`, [l1], id); await add(A, `/${n}`, [late], was.is);
+    ok(at === null && id !== was.is && same(await ids(`/${n}`), [l1.id]) && same(await its(A, was.is), [l0.id, late.id]), `${how} by a program, and a file made anew under its name: an id and versions of its own, and the first one's stay with the first`, [at, await ids(`/${n}`), await its(A, was.is)]);
+  }
+  put("m3.md", "one\n"); const s1 = line("before"), kept3 = await add(A, "/m3.md", [s1]); put(".m3.tmp", "two\n"); renameSync(join(home, ".m3.tmp"), join(home, "m3.md"));
+  const s2 = line("after"); await add(B, "/m3.md", [s2], await B.tt.fileId("/m3.md")); const { etag } = await fs("fs.stat", { path: join(home, "m3.md") });
+  await fs("fs.write", { path: join(home, "m3.md"), data: Buffer.from("three\n").toString("base64"), etag });
+  ok((await A.tt.fileId("/m3.md")) === kept3.is && same(await ids("/m3.md"), [s1.id, s2.id]), "a program that saves by writing a new file over the old one, and a save through the host: the history goes on", await ids("/m3.md"));
+
+  // (the same for one that has only its id yet, and its first version comes when another file is in its place)
+  const later = [];
+  for (const how of ["copy", "rename", "make"]) {
+    const n = `n-${how}.md`; put(n, "the first\n"); const h = await A.tt.fileId(`/${n}`), l0 = line("the first's first"), l1 = line("the other's");
+    unlinkSync(join(home, n)); put("n.other", `another, ${how}\n`);
+    if (how === "make") await make(n, "another\n"); else await fs(`fs.${how}`, { from: join(home, "n.other"), to: join(home, n) });
+    const id = await B.tt.fileId(`/${n}`); await add(B, `/${n}`, [l1], id);
+    later.push([n, h, l0, l1, id]);
+  }
+  for (const x of [A, B, C]) x.off();
+  H.stop(); H = host.now = start(home); await A.connect(); await B.connect();
+  for (const [n, h, l0, l1, id] of later) {
+    const r = await add(A, `/${n}`, [l0], h);
+    ok(r.got.size === 1 && r.is === h && h !== id && same(await ids(`/${n}`), [l1.id]) && same(await its(B, h), [l0.id]), `${n}: a first version that comes when another file has its place stays with the file it was made for`, [r.is === h, await ids(`/${n}`), await its(B, h)]);
+  }
+  // (…also if so many ids were given since that the host no longer knows it)
+  put("o1.md", "the first\n"); const o1 = await A.tt.fileId("/o1.md"), lo = [line("of the first"), line("of the other")], given0 = LIMITS.given; LIMITS.given = 2;
+  for (const n of ["o2", "o3", "o4"]) { put(`${n}.md`, n); await A.tt.fileId(`/${n}.md`); }
+  LIMITS.given = given0; await fs("fs.trash", { path: join(home, "o1.md") }); await make("o1.md", "the other\n"); await add(B, "/o1.md", [lo[1]]);
+  const ro = await add(A, "/o1.md", [lo[0]], o1);
+  ok(ro.got.size === 1 && same(await ids("/o1.md"), [lo[1].id]) && same(await its(A, o1), [lo[0].id]), "…nor into it when the host has let go of its id", [await ids("/o1.md"), await its(A, o1)]);
   mkdirSync(join(home, "real2")); symlinkSync(join(home, "real2"), join(home, "link2")); put("s1.md", "s\n"); const s0 = line("s"); await add(A, "/s1.md", [s0]);
   await fs("fs.rename", { from: join(home, "s1.md"), to: join(home, "link2/s1.md") });
   ok(same(await ids("/link2/s1.md") ?? [], [s0.id]) && same(await ids("/real2/s1.md") ?? [], [s0.id]), "moved into a folder through a link: its history goes along");

@@ -464,9 +464,10 @@ export const openBlobDb = ({ onVersionChange } = {}) => open("sagebrush-blobs", 
 /** @param {{ onVersionChange?: () => void }} [opts] */
 export const openShareSentDb = ({ onVersionChange } = {}) => open("sagebrush-share-sent", { records: { keyPath: "key" } }, onVersionChange);
 
-/** The histories kept under `from`, and under what is in it if it's a folder, by their names.
- * @param {IDBDatabase} db @param {string} from */
-export async function historiesUnder(db, from) {
+/** The histories kept under `from`, and under what is in it if it's a folder, go on under `to` (IdbPatchStore's renameTo),
+ * but for those in `open`: a page has them open, and sees to them itself.
+ * @param {IDBDatabase} db @param {string} from @param {string} to @param {Set<string>} open */
+export async function renameHistories(db, from, to, open) {
   /** @type {string[]} */ const ids = [];
   await new Promise((ok, no) => {
     const r = db.transaction("history", "readonly").objectStore("history").openKeyCursor(IDBKeyRange.bound([from, ""], [from + "/\uffff", "\uffff"]));
@@ -474,17 +475,42 @@ export async function historiesUnder(db, from) {
       const c = r.result;
       if (!c) return ok(undefined);
       const id = /** @type {[string, string]} */ (c.key)[0];
-      if (id === from || id.startsWith(from + "/")) ids.push(id);
+      if ((id === from || id.startsWith(from + "/")) && !open.has(id)) ids.push(id);
       c.continue([id, "\uffff"]);
     };
     r.onerror = () => no(r.error);
   });
-  return ids;
+  for (const id of ids) await new IdbPatchStore(db, id).renameTo(to + id.slice(from.length));
 }
-/** …go on under `to` (IdbPatchStore's renameTo), but for those in `open`: a page has them open, and sees to them itself.
- * @param {IDBDatabase} db @param {string} from @param {string} to @param {Set<string>} open */
-export async function renameHistories(db, from, to, open) {
-  for (const id of await historiesUnder(db, from)) if (!open.has(id)) await new IdbPatchStore(db, id).renameTo(to + id.slice(from.length));
+
+/** The histories kept under a place's names (`of`, how they all begin) are `who`'s from now on ("": nobody's in particular), who
+ * has the place here now. Those of the account before are set aside for it, under a name with that account in it, and `who`'s
+ * own, set aside before, are back; what nobody in particular made goes on with `who`. All in one transaction, or nothing of
+ * it (it rejects). Nothing is deleted.
+ * `makers(ms)`: the accounts that may have made a version then. It's asked only where it isn't noted yet whose they are: a history
+ * with versions from one account's time is that one's; one with several accounts' stays aside.
+ * @param {IDBDatabase} db @param {string} of @param {string} who @param {(ms: number) => string[]} makers @returns {Promise<void>} */
+export async function historiesFor(db, of, who, makers) {
+  const whose = ["whose:" + of, ""], aside = (/** @type {string} */ w) => `was:${w}:`;
+  if ((await idb(db, "history", "readonly", (st) => st.get(whose)))?.who === who) return;
+  await new Promise((ok, no) => {
+    const tx = db.transaction("history", "readwrite"), st = tx.objectStore("history");
+    const each = (from, f, done) => { const r = st.openCursor(IDBKeyRange.bound([from, ""], [from + "\uffff", "\uffff"])); r.onsuccess = () => { const c = r.result; if (!c) return done(); f(c); c.continue(); }; };
+    // (beside what is there already: a version's name is its own)
+    const move = (from, to, done) => each(from, (c) => { const nb = to(c.value.nb); if (nb === null) return; st.put({ ...c.value, nb }); c.delete(); }, done);
+    const back = () => { st.put({ nb: whose[0], time: whose[1], who }); if (who) move(aside(who) + of, (nb) => nb.slice(aside(who).length), () => {}); };
+    const r = st.get(whose);
+    r.onsuccess = () => {
+      const was = r.result?.who;
+      if (was === who) return;
+      if (was !== undefined) return was === "" ? back() : move(of, (nb) => aside(was) + nb, back);
+      /** @type {Map<string, Set<string>>} */ const by = new Map();
+      each(of, (c) => { const l = by.get(c.value.nb) ?? new Set(); for (const w of makers(c.value.env?.wall ?? NaN)) l.add(w); by.set(c.value.nb, l); },
+        () => move(of, (nb) => { const l = [...(by.get(nb) ?? [])]; return l.some((w) => w !== who) ? aside(l.length > 1 ? "several" : l[0]) + nb : null; }, back));
+    };
+    tx.oncomplete = () => ok(undefined);
+    tx.onabort = () => no(tx.error ?? new Error("the histories' owner wasn't noted"));
+  });
 }
 
 /** The SHA-256 of bytes, in hex (a 53-bit hash, "c53:...", where there is no crypto.subtle: not a secure context). */

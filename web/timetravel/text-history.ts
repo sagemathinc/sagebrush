@@ -8,6 +8,7 @@
 // came from elsewhere, with who made it where that is known.
 import { singleEdit } from "../latex/posmap";
 import type { Author } from "../workspace/author";
+import { sameAccount } from "../workspace/signed-in";
 import type { Look } from "./space-look";
 
 /** Who a version is by, as it is kept with it: none, the person here. `at`: when, where that isn't when it was kept. */
@@ -84,10 +85,14 @@ const AFTER_MS = 500; // (a notebook's: notebook.js's "change")
 export function textHistory(o: TextHistoryOptions): TextHistory {
   let last: string | null = null; // (the text the versions so far come to)
   let now = "", timer = 0, over = false, on = false;
+  const same = sameAccount();
+  let still = () => true;
   let kept: Promise<Kept | null> | null = null, turn: Promise<unknown> | null = null;
   const load = () => (kept ??= (async () => {
     const key = await o.key();
-    if (key === null) return null;
+    // (a place's is an account's: one open since before it changed adds nothing)
+    if (key?.startsWith("place:")) still = same;
+    if (key === null || !still()) return null;
     const m = await bundle(o.module);
     return m.keep(key, o, (x) => show(x));
   })().catch((e) => { console.warn("history:", e); kept = null; throw e; }));
@@ -109,7 +114,7 @@ export function textHistory(o: TextHistoryOptions): TextHistory {
   const then = (f: (k: Kept) => unknown, failed?: () => void) => {
     // Wait for moves already under way. A later rename may itself be waiting for this view to close.
     const p = (turn ?? o.ready?.() ?? Promise.resolve()).then(load).then(async (k) => {
-      if (!k) return;
+      if (!k || !still()) return;
       if (waiting.length) await replay(k);
       return f(k);
     }, failed);
@@ -179,7 +184,7 @@ export function textHistory(o: TextHistoryOptions): TextHistory {
       return turn.then(async () => {
         const k = await (waiting.length ? load() : kept);
         if (!k) return;
-        try { if (waiting.length) await replay(k); } finally { await k.close(); }
+        try { if (waiting.length && still()) await replay(k); } finally { await k.close(); }
       }).catch(() => {});
     },
   };

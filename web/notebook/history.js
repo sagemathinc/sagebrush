@@ -162,6 +162,8 @@ export function textHash(s) {
 
 // (exact: two versions have one key only when their records are the same, character for character)
 const keyOfRecords = (records) => textHash(records.map(canon).join("\n"));
+// (what a notebook says, whatever its cells' ids: one written by a program may have none, and get others in each tab)
+const contentKey = (doc) => keyOfRecords(recordsOf({ ...doc, cells: (doc.cells ?? []).map((c, i) => ({ ...c, id: `${i}` })) }));
 // (the content key of the last version an agent's change kept for a notebook, in this browser, any tab: S6's
 // "before" not kept again when another tab's history hasn't merged that version yet)
 const KEPT = "sb-tt-kept:";
@@ -182,18 +184,21 @@ export class NotebookHistory extends PatchHistory {
     }
     super.close();
   }
+  // (the versions other tabs have stored, whether or not they were told here yet)
+  async takeStored() {
+    await this.store.appending;
+    const latest = await this.store.latestVersionTime();
+    if (!latest || !this.session || this.editTimes().includes(latest)) return;
+    const { patches } = await this.store.loadInitial();
+    this.session?.applyRemoteBatch(patches);
+  }
   // The editor, an opener and a headless agent can all arrive after
   // the same record put. Serialize their reads of the committed head.
   // Each append also checks the id in its own IndexedDB transaction.
   async drain(main, { through = Infinity, finish, reconcile } = {}) {
     const run = async () => {
-      await this.store.appending;
-      const latest = await this.store.latestVersionTime();
+      await this.takeStored();
       if (!this.session) throw new Error("TimeTravel closed during replay");
-      if (latest && !this.editTimes().includes(latest)) {
-        const { patches } = await this.store.loadInitial();
-        this.session?.applyRemoteBatch(patches);
-      }
       let seen, after = -1;
       for (;;) {
         const { row, record } = reconcile
@@ -261,6 +266,42 @@ export class NotebookHistory extends PatchHistory {
       env: { ...preview, wall: ms, time: encodePatchId(Math.max(ms, this.seenMs() + 1), id) },
     };
   }
+  // A notebook that is a file somewhere, open in several tabs, browsers and programs at once: each of its versions is a
+  // notebook that was somewhere, the file as read or an editor as typed, and never one put together here.
+  /** The editor's notebook, as it is now: a version if it isn't what was read or typed here last. */
+  typed(doc) {
+    const now = contentKey(doc);
+    if (!this.session || now === this.lastHere) return null;
+    this.lastHere = now;
+    return this.keepAsIs(doc);
+  }
+  /** Its file as read, `was` before that: a version, but for one that another tab typed, or read there too, after `was`.
+   * `was` null: what was here before doesn't matter, only whether the newest version is this. */
+  async read(doc, was, meta) {
+    const now = contentKey(doc), before = was && contentKey(was);
+    // (only its results changed: what was typed here meanwhile is what it was)
+    if (now === before) return;
+    this.lastHere = now;
+    const run = async () => {
+      await this.takeStored();
+      if (!this.session) return;
+      // (the newest hundred: `was` is among them, but in a tab that wasn't told of a hundred versions)
+      for (const t of this.editTimes().slice(-100).reverse()) {
+        const k = contentKey(this.docAt(t));
+        if (k === now) return;
+        if (!was || k === before) break;
+      }
+      this.keepAsIs(doc, meta);
+      await this.store.appending;
+    };
+    const locks = globalThis.navigator?.locks;
+    await (locks ? locks.request("sagebrush-history-read:" + this.store.id, run) : run());
+  }
+  keepAsIs(doc, meta) {
+    const newest = this.head();
+    if (newest && contentKey(this.docAt(newest)) === contentKey(doc)) return null;
+    return this.commit(this.withRecords(recordsOf(doc)), meta, true);
+  }
   /** The head with what `doc` changed from `base` merged in (record's version, before it is committed). */
   mergedWith(doc, base) {
     // (versioned records only: the journal's records stay as they are)
@@ -268,7 +309,11 @@ export class NotebookHistory extends PatchHistory {
     const head = [...cur.get({ type: "settings" }), ...cur.get({ type: "cell" })];
     // (a history with no versions (new, or cleared: TimeTravel's Clear) has nothing to undo: the document is its first
     // version whatever it was made from)
-    const want = exactRecords3(base?.noVersions || !head.length ? [] : recordsOf(base), head, recordsOf(doc));
+    return this.withRecords(exactRecords3(base?.noVersions || !head.length ? [] : recordsOf(base), head, recordsOf(doc)));
+  }
+  /** What's committed with `want` as its settings and cells. */
+  withRecords(want) {
+    const cur = this.committed(), head = [...cur.get({ type: "settings" }), ...cur.get({ type: "cell" })];
     let next = cur;
     const kept = new Set(want.map((r) => canon({ type: r.type, id: r.id })));
     for (const r of head) if (!kept.has(canon({ type: r.type, id: r.id }))) next = next.delete({ type: r.type, id: r.id });

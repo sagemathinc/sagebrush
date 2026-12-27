@@ -217,6 +217,19 @@ export function awayFrom(who: string, at: number | null, past: readonly string[]
 export function awayPast(who: string, before: number, past: readonly string[] = []): string[] {
   return turns().filter((t) => t.who !== "" && t.who !== who && ((t.to !== null && t.to < before) || past.includes(nameOf(t)))).map(nameOf);
 }
+/** The accounts that were, or may have been, signed in here at `at`. */
+export const inHereAt = (at: number): string[] => [...new Set(turns().filter((t) => t.who !== "" && at >= t.from && at <= (t.to ?? Infinity)).map((t) => t.who))];
+/** The localStorage key with the id of the account this browser's hosts are of: the last one seen signed in here
+ *  (hostlink/sign-out.ts, which keeps it). */
+export const OWNER_KEY = "sb-hosts-owner";
+/** The id of the account this browser's hosts are of, as last known. */
+export const ownerNow = (): string | null => get(OWNER_KEY);
+/** Asked later: whether what is open since now is still that account's (one signed in since, where nobody was, goes on with it;
+ *  a sign-out alone changes nothing). Another tab may have let another one in before this one hears it. */
+export function sameAccount(): () => boolean {
+  let whose = ownerNow();
+  return () => { const now = ownerNow(), other = !!now && !!whose && now !== whose; if (!other) whose = now ?? whose; return !other; };
+}
 
 /** This browser's workspace is `account`'s copy of its My files (null: nobody's). */
 export function setFilesBound(account: string | null) {

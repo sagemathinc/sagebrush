@@ -17,6 +17,8 @@ import type { Whole } from "./notebook-whole";
 import { withCellIds } from "../notebook/nbformat.js";
 import { openBoardHistoryDb, openHistoryDb, renameHistories } from "../notebook/stores.js";
 import { Notes } from "../workspace/tt-notes";
+import { sameAccount } from "../workspace/signed-in";
+import { ours } from "../workspace/tt-whose";
 import { type At, finish } from "./moves";
 import { everywhereOn, keptWhere } from "../workspace/tt-on";
 
@@ -60,13 +62,15 @@ async function renamedIn(from: At, to: At, open: Set<string>) {
   // (a whiteboard's are in a database of their own)
   for (const its of [openHistoryDb, openBoardHistoryDb]) {
     const db = await its();
-    if (db) try { await renameHistories(db, historyOf(from.place, from.path), historyOf(to.place, to.path), open); } finally { db.close(); }
+    if (db) try { for (const at of [from, to]) await ours(db, historyOf(at.place, at.path)); await renameHistories(db, historyOf(from.place, from.path), historyOf(to.place, to.path), open); } finally { db.close(); }
   }
 }
 /** Where a place's notebook has its history in this browser. */
 export const historyOf = (place: string, path: string) => `place:${place}:${path}`;
 // (first, those that a page before didn't get to)
 let histories: Promise<void> = finish("histories", (from, to) => renamedIn(from, to, new Set())).catch(() => {});
+/** Before what is kept under `key` is read (tt-whose.ts). */
+export async function ownHistories(key: string): Promise<void> { for (const its of [openHistoryDb, openBoardHistoryDb]) { const db = await its(); if (db) try { await ours(db, key); } finally { db.close(); } } }
 /** done once every rename so far has taken its histories along */
 export const historiesMoved = () => histories;
 /** A file's history, let go as its view closes (`written`: once all of it is): a rename waits for it. */
@@ -97,8 +101,12 @@ export type NotebookChrome = {
   wire(): void;
   /** the file has another name now (`history`: the key its TimeTravel is kept under then) */
   renamed(path: string, address: string | null, history: string | null): void;
-  /** TimeTravel: an edit recorded (doc, its base), and the history opened (after wire) */
-  record(doc: unknown, base: unknown, meta?: { elsewhere: true }): void;
+  /** TimeTravel: the notebook as it is here now, a version if something was changed (`kept`: chosen over what another has
+   *  written since, so also if nothing was); */
+  record(doc: unknown, kept?: boolean): void;
+  /** …its file as read, `was` before that (null: taken in place of what was here), a version if no tab has kept it yet; */
+  recordFile(doc: unknown, was: unknown): void;
+  /** …and the history opened (after wire) */
   startHistory(): void;
   /** its file changed where it is: it may be another one by now, with the same name, whose history is another too */
   fileChanged(): void;
@@ -469,7 +477,6 @@ export function notebookChrome(o: {
     sec.append(head, el("p", "muted hnb-ttnote", `The cells as they were, version by version${keptWhere()} (outputs are not kept). Reverting adds a new version, so it can be undone here too.`), viewEl);
     top.append(sec);
     let h: any = null, view: any = null, why = "", store: any = null, begun: Promise<any> | null = null, theirs: (() => Promise<boolean>) | null = null, asking = false, off: (() => void) | null = null;
-    const queue: { doc: any; base: any; meta?: { elsewhere: true } }[] = [];
     // (every browser's versions with this one's, a bundle of its own fetched as this is first shown: web/timetravel/view.ts)
     let tt: typeof import("../timetravel/view") | null = null, all: ReturnType<typeof import("../timetravel/view").everywhere<any>> | null = null, at: { time: string; end: boolean } | null = null, hist: any = null;
     const versions = (): any[] => all?.versions() ?? h?.versions() ?? [];
@@ -482,6 +489,20 @@ export function notebookChrome(o: {
     const go = (i: number) => { const v = all ? all.goTo(Math.max(0, i)) : versions()[Math.max(0, Math.min(versions().length - 1, i))], l = versions(); if (v) at = { time: v.time, end: v.index === l.length - 1 }; draw(); };
     // (`shows`: what is on the screen, which Revert makes the notebook)
     let drawn = "", shows: { doc: any; n: number; of: number } | null = null;
+    // (the account has changed, and this page, of the one before, hasn't heard it yet: it adds nothing to a place's)
+    const account = sameAccount(), same = () => !key?.startsWith("place:") || account();
+    // (what isn't kept yet, in order: the history isn't open, or the file's version before it is being looked for)
+    const queue: { doc: any; file?: { was: any; meta?: { elsewhere: true } } }[] = [];
+    let keeping = false;
+    async function keep() {
+      if (keeping) return;
+      keeping = true;
+      for (let x; h && !asking && (x = queue.shift()); ) {
+        if (!same()) continue;
+        try { if (x.file) await h.read(x.doc, x.file.was, x.file.meta); else h.typed(x.doc); } catch (e) { console.warn("history:", e); }
+      }
+      keeping = false;
+    }
     function draw(toEnd = false) {
       const vs = versions();
       if (toEnd) at = null;
@@ -548,13 +569,14 @@ export function notebookChrome(o: {
       async open(main?: IDBDatabase) {
         const at = key;
         const comp = o.comp(), mod = o.mod();
-        if (!main) queue.push({ doc: comp.snapshot(), base: "head" });
+        if (!main) queue.unshift({ doc: comp.snapshot(), file: { was: null } });
         try {
           const [hmod, db] = await Promise.all([import(/* @vite-ignore */ new URL("sagebrush-history.js", SITE).href), mod.openHistoryDb()]);
           await histories;
           if (!main) await o.another?.(at);
-          if (!alive) return;
+          if (!alive || !same()) return;
           if (!db) { why = "TimeTravel needs this browser's storage, which is not available here."; return; }
+          await ours(db, at);
           const hh = new hmod.NotebookHistory((store = new mod.IdbPatchStore(db, at)));
           await hh.init();
           // (as the notebook page's own: web/page/session.ts startHistory)
@@ -562,7 +584,7 @@ export function notebookChrome(o: {
           if (main) await drain();
           if (!alive) return hh.close();
           h = hh;
-          for (const { doc, base, meta } of queue.splice(0)) if (base) h.record(doc, base === "head" ? h.docOfHead() : base, meta);
+          await keep();
           h.on(() => { if (!sec.hidden) draw(false); });
           if (!sec.hidden) draw(true);
           return main && drain;
@@ -588,13 +610,13 @@ export function notebookChrome(o: {
         const other = await o.another(key, async () => { h = null; await its.appending; was.close(); }).catch(() => false);
         asking = false;
         if (!alive) return;
-        if (!other) { for (const { doc, base, meta } of queue.splice(0)) h?.record(doc, base === "head" ? h.docOfHead() : base, meta); return; }
+        if (!other) return void keep();
         queue.length = 0;
         show(false);
         begun = this.open();
       },
-      record(doc: any, base: any, meta?: { elsewhere: true }) { if (!base) return; if (h && !asking) h.record(doc, base, meta); else queue.push({ doc, base, meta }); },
-      close() { all?.close(); all = null; off?.(); if (!theirs) try { h?.close(); } catch {} try { view?.destroy?.(); } catch {} },
+      record(doc: any, file?: { was: any; meta?: { elsewhere: true } }) { if (!same()) return; queue.push({ doc, file }); void keep(); },
+      close() { all?.close(); all = null; off?.(); if (!theirs) try { for (const x of queue.splice(0)) if (!x.file && same()) h?.typed(x.doc); h?.close(); } catch {} h = null; try { view?.destroy?.(); } catch {} },
     };
   }
   const keys = item("Keyboard shortcuts", "Keyboard shortcuts (H in command mode)", "H");
@@ -641,7 +663,8 @@ export function notebookChrome(o: {
       if (!kpop.hidden) drawPop();
       if (history) tt?.renamed(history);
     },
-    record: (doc, base, meta) => tt?.record(doc, base, meta),
+    record: (doc, kept) => tt?.record(doc, kept ? { was: null } : undefined),
+    recordFile: (doc, was) => tt?.record(doc, { was, meta: { elsewhere: true } }),
     startHistory: () => void tt?.start(),
     fileChanged: () => void tt?.changed(),
     keepHistory: async (key, main) => tt?.start(key, main) ?? null,
