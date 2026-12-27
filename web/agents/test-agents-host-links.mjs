@@ -290,7 +290,7 @@ try {
   H = startHost({ ...hostOpts, home: other, port: hostPort });
   await until(`!!${moved}?.querySelector(".chip-badge.live")`, 60000);
   await press(moved);
-  ok("HL-moved", asHome && await seen(`/moved\\.txt is outside the home folder of lab box/.test(${toasted})`) && await count("moved.txt") === 0, "a file given by its whole path, its host's home folder another one since: refused, never the new home's file of that name", [asHome, await ev(toasted), await tabs(), await ev(pane)]);
+  ok("HL-moved", asHome && await seen(`/lab box's home folder was .* and is .* now: reload this page/.test(${pane})`) && await ev(`!/another home's/.test(${pane})`), "a file given by its whole path, its host's home folder another one since: its tab says so, never with the new home's file of that name", [asHome, await ev(toasted), await tabs(), await ev(pane)]);
   ok("HL-no-errors", exceptions.length === 0, "no page exceptions", exceptions.slice(0, 3));
 
   console.log(`${checks - fails}/${checks} passed${fails ? "" : ", all passed"}`);
