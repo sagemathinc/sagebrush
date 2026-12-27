@@ -24,7 +24,7 @@ import type { Files, BaseStore } from "./cloud-volume";
 import { sha256 } from "./cloud-volume";
 import { asRead, changed, codeOf, dropEmpty, makeAt } from "./cloud-volume-ws";
 import { FIRST_REV, newIdent } from "./ident";
-import { MAX_PATH, kindOf, nameOf, normPath, parentOf, within, TRASH } from "./paths";
+import { MAX_PATH, kindOf, nameOf, normPath, within, TRASH } from "./paths";
 import { fromFile, toIpynb } from "../notebook/ipynb.js";
 import { canonical, type BoardDoc } from "../board/doc";
 import { boardJson } from "./upload";
@@ -381,13 +381,7 @@ export function myFilesFiles(ws: Workspace, o: MyFilesOptions): Files & Copy {
       // (never a file that isn't the account's)
       if (!(await mine(e))) return false;
       const was = await still(rel, e, expect);
-      if (!was || !(await unless(ws.remove(at(rel), was)))) return false;
-      // (the last one in its folder: a folder deleted, moved or renamed elsewhere doesn't stay here with nothing in it)
-      for (let d = parentOf(at(rel)); d !== "/" && !(await ws.list(d).catch(() => [0])).length; d = parentOf(d)) {
-        const f = await ws.stat(d);
-        if (f?.kind !== "folder" || !(await dropEmpty(ws, f))) break;
-      }
-      return true;
+      return !!was && unless(ws.remove(at(rel), was));
     },
     async removeFolder(folder, files) {
       here();
