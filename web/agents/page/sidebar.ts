@@ -598,9 +598,13 @@ let fingerHeld = false;
 export function sortItem(part: string, item: (label: string, f: () => void, danger: boolean, on: boolean) => void) {
   const on = !orderOf(part);
   item(part === "browser" ? "Sort by newest" : "Sort by latest activity", () => {
+    // (changed in another browser while the menu was open: it is as this press wants it)
+    if (on !== !orderOf(part)) return;
+    // (as the list shows them: it keeps still under the pointer, whatever they do)
+    const all = drawn(), i = all.findIndex((x) => x.matches(".thost") && x.dataset.key === part), rows = i < 0 ? [] : partAt(all, i).in.flatMap((x) => (x.matches(".trow") ? idIn(x) ?? [] : []));
     order = new Map();
     if (!on) byActivity(part);
-    else if (byHand(part)) toast("The agents stay in this order now. Drag one to move it.", 5000);
+    else if (byHand(part, rows)) toast("The agents stay in this order now. Drag one to move it.", 5000);
   }, false, on);
 }
 /** The sign of a project's coordinator, in words too. */

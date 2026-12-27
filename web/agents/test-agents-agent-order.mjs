@@ -135,6 +135,13 @@ await rig("agents-agent-order", async (K) => {
   await sort(K.sec(lite)); await is(LITE, "Cai,Dot,Ben", Q); await sleep(500);
   await Q.P.send("Page.bringToFront"); await sort(K.sec(lite), Q);
   ok(await is(LITE, "Cai,Ben,Dot", Q) && await is(LITE, "Cai,Ben,Dot"), "AO-off-two: by the latest activity in one, turned off in the other: the order it had, in both", [await part(K, LITE), await part(Q, LITE)]);
+  // (a menu left open while the other browser changes it: the press wants what is so already)
+  await Q.P.ev(`(document.querySelector('${K.sec(lite)} .thread-more').click(), true)`);
+  await P.send("Page.bringToFront"); await sort(K.sec(lite)); await is(LITE, "Cai,Dot,Ben", Q); await sleep(300);
+  await Q.P.send("Page.bringToFront"); await Q.item(SORT); await sleep(800);
+  const same = await part(Q, LITE);
+  await sort(K.sec(lite), Q);
+  ok(same === "Cai,Dot,Ben" && await is(LITE, "Cai,Ben,Dot", Q) && await is(LITE, "Cai,Ben,Dot"), "…pressed in a menu that was open since before the other browser did: nothing more happens, and the order isn't lost", [same, await part(Q, LITE)]);
   await Q.P.send("Page.bringToFront"); g = await Q.drag(K.row(d)); await g.over(await by(c, false, Q)); await g.drop(); await away(Q);
   ok(await is(LITE, "Dot,Cai,Ben", Q) && await is(LITE, "Dot,Cai,Ben"), "…and the other way");
   // (both at once, neither knowing of the other's)
@@ -171,9 +178,12 @@ await rig("agents-agent-order", async (K) => {
   ok(await is("In this browser", "One,Three,Two") && (await pmenu(`#threads .thost[data-key="browser"]`)) === "Sort by newest", "AO-own: this browser's own chats are sorted the same way");
   // (one nobody sorted, turned off: it stays as it is now)
   const HOST2 = K.sec(`host:${K.idOf(H2)}`), up2 = chat(H2, "Second"); await works(H2, up); await works(H2, up2);
-  const name2 = await P.ev(`${K.LIST}.find((s) => s.includes("Upgrade"))[0]`); await is(name2, "Second,Upgrade"); await sort(HOST2);
+  const name2 = await P.ev(`${K.LIST}.find((s) => s.includes("Upgrade"))[0]`); await is(name2, "Second,Upgrade");
+  // (the pointer over the list keeps it still, whatever its agents do: what is seen is what stays)
+  await K.mouse("mouseMoved", await by(up2), { buttons: 0, button: "none" }); await works(H2, up); await sleep(450);
+  const shows = await part(K, name2); await sort(HOST2); await away(); await sleep(1500);
   const told = await K.said(); await works(H2, up); await sleep(1000);
-  ok((await part(K, name2)) === "Second,Upgrade" && /stay in this order/.test(told) && (await pmenu(HOST2)) === SORT, "AO-freeze: turned off where nobody had sorted: it stays as it was then, and the page says so", [await part(K, name2), told]);
+  ok(shows === "Second,Upgrade" && (await part(K, name2)) === shows && /stay in this order/.test(told) && (await pmenu(HOST2)) === SORT, "AO-freeze: turned off where nobody had sorted: it stays as it was then, and the page says so", [await part(K, name2), told]);
   await sort(HOST2); ok(await is(name2, "Upgrade,Second"), "…and back by the latest activity");
   await K.open();
   ok(await is("In this browser", "One,Three,Two") && !JSON.stringify([...H1.global.all()].map((k) => k.rec.data)).includes(mine[0]), "…after a reload too, and only here");

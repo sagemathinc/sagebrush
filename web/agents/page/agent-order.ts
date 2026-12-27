@@ -73,8 +73,8 @@ export function place(part: string, ids: string[], id: string, to: Place): () =>
 /** A part goes by the latest activity again, and keeps the order it had for later. */
 export const byActivity = (part: string) => set(part, [], orderOf(part));
 /** No longer by the latest activity: in the order it had before, or as it is now. True: that is what it is now. */
-export function byHand(part: string): boolean {
-  const was = all()[wasKey(part)], now = drawn.get(part) ?? [];
+export function byHand(part: string, /** as the list shows them (none: it's folded) */ rows: string[]): boolean {
+  const was = all()[wasKey(part)], seen = new Set(rows), now = [...rows, ...(drawn.get(part) ?? []).filter((id) => !seen.has(id))];
   set(part, was ?? short(now, new Set(now)));
   return !was;
 }
