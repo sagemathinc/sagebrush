@@ -11,6 +11,7 @@ import { downloadButton, MIME, renderShownFile, type ShownFile } from "../../wor
 import { toast } from "./dom";
 import { md } from "./render";
 import { askFrame, filesTree, type Released } from "./files";
+import type { madeIn } from "../../workspace/agent-made-tex";
 import { sha256Hex } from "../../workspace/sha256-hex";
 import { signedInHere } from "../../workspace/signed-in";
 
@@ -172,13 +173,12 @@ function texFrameIn(host: HTMLElement): TexFrame {
 }
 
 // A .tex of another place in the pane: the LaTeX editor on its own page, /tex-frame/?tex=<fid>&place=1&embed=1
-// (latex/frame.ts), in a frame of this site: the same editor as a workspace .tex's (files.ts mountTexFrame), with its
-// toolbar and its File menu. The file is
+// (latex/frame.ts), in a frame of this site, with its toolbar and its File menu; a .tex of this browser's too. The file is
 // read and written here, for it, through the place's own verbs (its FileLocation: read with its sha, writeIfUnchanged on
 // that sha), asked by message ({t: "place", fid, id, op}) and answered only to that frame, of this very origin; only
 // within the document's folder (reads: it and what's under it, as \input and pictures need; writes: the document and
 // the files beside it, its results and comments). A change to the place's files is told to the frame.
-export function mountPlaceTexFrame(box: HTMLElement, o: { loc: FileLocation; path: string; address: string; edited?: () => void }): FileHost & { settle: () => Promise<void>; stay: () => void } {
+export function mountPlaceTexFrame(box: HTMLElement, o: { loc: FileLocation; path: string; address: string; edited?: () => void; made?: ReturnType<typeof madeIn> }): FileHost & { settle: () => Promise<void>; stay: () => void } {
   let alive = true;
   const writing = new Set<Promise<boolean>>(); // (each: whether it was written)
   const loc = o.loc;
@@ -261,7 +261,7 @@ export function mountPlaceTexFrame(box: HTMLElement, o: { loc: FileLocation; pat
     // (`doc`: the same each time the file of this name is opened, for this account: what was typed and not saved is found again
     //  by it, also when the sync has meanwhile kept both versions, and the file of this name is the other one. The frame's own
     //  fid is another each time: it may have been loaded before the file was chosen)
-    hello: async () => ({ path: o.path, address: o.address, place: loc.id, label: loc.label, acts: [], doc: (await sha256Hex(new TextEncoder().encode(`${signedInHere() ?? ""}\0${loc.id}\0${o.path}`))).slice(0, 16) }),
+    hello: async () => ({ path: o.path, address: o.address, place: loc.id, label: loc.label, acts: [], runs: !!o.made, doc: (await sha256Hex(new TextEncoder().encode(`${signedInHere() ?? ""}\0${loc.id}\0${o.path}`))).slice(0, 16) }),
     read: async (d) => {
       if (!inside(d.path)) throw new Error("not in this document's folder");
       const r = await readOf(d.path);
@@ -282,6 +282,8 @@ export function mountPlaceTexFrame(box: HTMLElement, o: { loc: FileLocation; pat
       try { return await writeAt(d); } finally { askAgain(); }
     },
     list: async (d) => { if (!inside(d.path) && d.path !== folder) return []; return (await listing(d.path)).map((e) => ({ name: e.path.slice(e.path.lastIndexOf("/") + 1), kind: e.kind === "folder" ? "dir" : "file", size: e.size })); },
+    // (a paired agent's .tex runs once by itself: the pairing is asked, for the file with these bytes)
+    "may-run": async (d) => !!o.made && typeof d.etag === "string" && o.made.ask(d.etag),
     act: async (d) => { if (d.what === "copy") copyAddress(o.address); return true; },
   };
   const writeAt = async (d: any): Promise<unknown> => {
@@ -319,9 +321,9 @@ export function mountPlaceTexFrame(box: HTMLElement, o: { loc: FileLocation; pat
   // (the place says something changed, not which file: the document's folder told, so what the page read there is looked
   //  at again)
   const unwatch = loc.onChange(() => { askAgain(); if (large) void smaller(); else if (loc.status() === "online") changed(folder); }, o.path);
-  // (as a workspace .tex: files.ts mountTexFrame)
+  o.made?.on((etag) => { if (alive) frame.contentWindow?.postMessage({ t: "place-made", fid, etag }, location.origin); });
   const mayClose = () => askFrame(frame, ".tex-page[data-view] .tex-main");
-  const dispose = async () => { alive = false; removeEventListener("message", onMessage); unwatch(); frame.remove(); };
+  const dispose = async () => { alive = false; removeEventListener("message", onMessage); unwatch(); o.made?.close(); frame.remove(); };
   let releasing: Promise<Released> | null = null;
   return {
     text: () => frame.contentDocument?.querySelector<HTMLTextAreaElement>(".tex-src")?.value ?? "",

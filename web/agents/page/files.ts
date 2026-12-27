@@ -488,11 +488,9 @@ export function mountFile(threadId: string, a: Artifact, box: HTMLElement, saved
   };
 }
 
-// A .tex in the pane: the LaTeX editor's own page, /?tex=<fid>&latex=1&embed=1, in a frame of this site (its page's
-// frame-ancestors 'self'): no header, Agent or pairing of its own there, the document alone by default. Made only when
-// its tab is opened (mountHost), dropped with it. The pane asks it before closing, {t: "may-close", id}, and the
-// editor's leave guard answers, its edit written or the person asked ({t: "may-close", id, ok}); only from that frame,
-// of this very origin. The file is the editor's to write: nothing here writes it.
+// The LaTeX editor and a board are pages of their own, in a frame in the pane. The pane asks one before closing,
+// {t: "may-close", id}, and its leave guard answers, its edit written or the person asked ({t: "may-close", id, ok}); only
+// from that frame, of this very origin.
 const TEX_CLOSE_MS = 30_000;
 /** Whether the page in `frame` (the LaTeX editor's, a board's) has everything kept, asked of it once `ready` is there
  * (before that there is nothing in it to keep: nor in a page that never loaded, the network gone, say, whose document is
@@ -516,55 +514,6 @@ export const askFrame = (frame: HTMLIFrameElement | null, ready: string): Promis
   addEventListener("message", on);
   w.postMessage({ t: "may-close", id }, location.origin);
 });
-export function mountTexFrame(path: string, box: HTMLElement, wide = false): FileHost & { settle: () => Promise<void>; stay: () => void } {
-  let alive = true;
-  let frame: HTMLIFrameElement | null = null;
-  let text = "";
-  const host = document.createElement("div");
-  host.className = "tex-host";
-  box.append(host);
-  void workspace!.stat(path).then(
-    (e) => {
-      if (!alive) return;
-      if (!e || e.kind !== "file" || !e.fid) return void (host.textContent = "(not in this browser's workspace)");
-      frame = document.createElement("iframe");
-      frame.className = "tex-frame";
-      frame.title = path.split("/").pop()!;
-      frame.style.cssText = "display:block;width:100%;height:100%;border:0;background:#fff";
-      // (wide: in Home, at full width, the source and the PDF side by side, as on its own page)
-      frame.src = "/?tex=" + encodeURIComponent(e.fid) + "&latex=1&embed=1" + (wide ? "&view=both" : "");
-      host.append(frame);
-    },
-    () => alive && (host.textContent = "(not in this browser's workspace)"),
-  );
-  // (Copy: the file as read at open; the editor in the frame has the latest)
-  void workspace!.read(path).then((r) => { if (typeof r.content === "string") text = r.content; else if (r.content instanceof Uint8Array) text = new TextDecoder().decode(r.content); }, () => {});
-  // (no editor in the frame yet: nothing typed there to keep. Its parts are there before it has read the file; it can
-  //  be typed in, and hears this question, from when its view is set (data-view), in one step with both)
-  const mayClose = () => askFrame(frame, ".tex-page[data-view] .tex-main");
-  const dispose = async () => {
-    alive = false;
-    frame?.remove();
-    frame = null;
-  };
-  let releasing: Promise<Released> | null = null;
-  return {
-    text: () => (frame?.contentDocument?.querySelector<HTMLTextAreaElement>(".tex-src")?.value ?? text),
-    flush: async () => {},
-    // (asked as before a close: its edit written, or the person asked in the frame)
-    leave: mayClose,
-    // (renamed next: its last edit written first)
-    settle: async () => { if (!(await mayClose())) throw new Error(`${path.split("/").pop()}'s last edit isn't written yet`); },
-    stay: () => frame?.contentWindow?.postMessage({ t: "stay" }, location.origin),
-    release: () => (releasing ??= mayClose().then(async (ok): Promise<Released> => {
-      if (!ok) return { ok: false, why: `${path}: the LaTeX editor didn't confirm it could close (its last edit isn't written yet, you chose to stay, or it didn't answer within 30 seconds).` };
-      await dispose();
-      return { ok: true };
-    }).finally(() => (releasing = null))),
-    dispose,
-    download: () => null,
-  };
-}
 
 // ---- the next UI's Files tree (?ui=next, page landing N3): the prototype's tree (web/workspace/files-tree.ts) over every
 //      registered Files location (locations.ts: This browser, a Cloud volume, a machine), each seen through

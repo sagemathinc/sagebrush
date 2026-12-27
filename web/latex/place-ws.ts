@@ -1,7 +1,7 @@
 // A .tex in a place (a host's folders, or Cloud's My files) in the LaTeX editor's own page (William, Dec 19: "I just
 // tried latex and again all the controls are missing"): the page (page.ts mount) binds to a workspace, and this is one,
 // for the one document, over the Agents page's own connection to that place. The editor's page runs in a frame of the
-// Agents page (/?tex=<fid>&place=1&embed=1, this site's own); each read, write, stat and listing is asked of the
+// Agents page (/tex-frame/?tex=<fid>&place=1&embed=1, this site's own); each read, write, stat and listing is asked of the
 // page around it by message (placeBridge below), which does it with the place's own verbs (fs.read, fs.write with
 // etags, ... on a host; My files' volume) and only for the document's folder and what is under it. Compiling stays here,
 // in this browser: the files a document reads (\input, \include, its pictures, its results) are read the same way, from
@@ -12,6 +12,8 @@
 // version: of the place's etag, or, where it has none, of the bytes' hash, so a version has the same one in every page:
 // a draft names the version it was made on) and its `updated` (the same); a write over a revision that isn't the place's
 // now is a conflict, as a workspace's is.
+
+import type { MadeChannel } from "../workspace/agent-made-tex";
 
 /** The place's verbs, asked of the page around the frame. */
 export type PlaceBridge = {
@@ -25,6 +27,10 @@ export type PlaceBridge = {
   act(what: string): void;
   /** told when a file of the place changed (by anyone: this page's own writes too) */
   onChange(f: (path: string) => void): () => void;
+  /** whether the document with this etag may run once by itself: a paired agent made it so (workspace/agent-made-tex.ts) */
+  mayRun(etag: string): Promise<boolean>;
+  /** told the etag an agent made it with */
+  onMade(f: (etag: string) => void): () => void;
 };
 export type PlaceInfo = {
   path: string; address: string; place: string; label: string;
@@ -32,6 +38,8 @@ export type PlaceInfo = {
   acts: { key: string; label: string; title: string }[];
   /** the document's own id (16 hex), the same each time it's opened there (none: the frame's stands for it) */
   doc?: string;
+  /** the page around can be asked mayRun (a file of this browser's) */
+  runs?: boolean;
 };
 
 const err = (code: string, message: string) => Object.assign(new Error(message), { code });
@@ -144,6 +152,17 @@ export function placeWorkspace(bridge: PlaceBridge, fid: string, info: PlaceInfo
     watch(f: (c: any) => void) { watchers.add(f); return () => watchers.delete(f); },
     async mkdir() { throw err("unsupported", "not here"); },
     identity: { workspace: "place:" + info.place },
+    /** The pairing's channel (workspace/agent-made-tex.ts) for this document, by the page around: its revisions are this
+     *  page's own numbers, so each is asked about by its etag. */
+    madeChannel(): MadeChannel {
+      const off = bridge.onMade((etag) => c.onmessage?.({ data: { t: "tex-made", fid, rev: revOf(etag) } }));
+      const c: MadeChannel = {
+        onmessage: null,
+        postMessage(q) { const etag = tags.get(q.rev); if (etag) void bridge.mayRun(etag).then((ok) => { if (ok) c.onmessage?.({ data: { t: "tex-may-run", id: q.id, ok } }); }, () => {}); },
+        close: () => void off(),
+      };
+      return c;
+    },
   };
 }
 
@@ -152,12 +171,13 @@ export function placeWorkspace(bridge: PlaceBridge, fid: string, info: PlaceInfo
 export function frameBridge(target: Window, fid: string): PlaceBridge {
   let seq = 0;
   const waiting = new Map<number, (v: any) => void>();
-  const changes = new Set<(p: string) => void>();
+  const changes = new Set<(p: string) => void>(), makes = new Set<(etag: string) => void>();
   addEventListener("message", (e: MessageEvent) => {
     if (e.source !== target || e.origin !== location.origin) return;
     const d = e.data;
     if (d?.t === "place-reply" && d.fid === fid && waiting.has(d.id)) { const f = waiting.get(d.id)!; waiting.delete(d.id); f(d); }
     else if (d?.t === "place-changed" && d.fid === fid && typeof d.path === "string") for (const f of changes) f(d.path);
+    else if (d?.t === "place-made" && d.fid === fid && typeof d.etag === "string") for (const f of makes) f(d.etag);
   });
   const ask = (op: string, args: Record<string, unknown> = {}): Promise<any> => new Promise((ok, no) => {
     const id = ++seq;
@@ -172,5 +192,7 @@ export function frameBridge(target: Window, fid: string): PlaceBridge {
     list: (path) => ask("list", { path }),
     act: (what) => void ask("act", { what }).catch(() => {}),
     onChange: (f) => { changes.add(f); return () => changes.delete(f); },
+    mayRun: (etag) => ask("may-run", { etag }).then((ok) => ok === true),
+    onMade: (f) => { makes.add(f); return () => makes.delete(f); },
   };
 }
