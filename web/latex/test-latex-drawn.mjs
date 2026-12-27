@@ -1,0 +1,43 @@
+// ci: web-browser/latex order=52 runner=bun chrome
+// The same preview as a long document, with the threshold lowered so a few paragraphs will do.
+//   CHROME=google-chrome bun web/latex/test-latex-drawn.mjs
+import { execFileSync } from "node:child_process";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import assert from "node:assert/strict";
+
+const dir = mkdtempSync(join(tmpdir(), "latex-drawn-"));
+try {
+  const entry = join(dir, "probe.js");
+  writeFileSync(entry, `
+    import { drawnList, DRAW, PATCH_BUDGET } from ${JSON.stringify(join(import.meta.dir, "drawn.ts"))};
+    import { asWords } from ${JSON.stringify(join(import.meta.dir, "diff.ts"))};
+    DRAW.all = 1; PATCH_BUDGET.ms = Infinity;
+    const right = document.querySelector("main"), preview = right.firstChild;
+    const v = drawnList({ right, preview, drew() {} }), out = {};
+    const add = Array.from({ length: 60 }, (_, i) => {
+      const h = '<div>First   words</div><div>See <b>part ' + i + '</b> now</div>';
+      return { ps: [h], bs: [h.length], ...asWords(h) };
+    });
+    v.change([{ from: 0, drop: 0, add }], null, false);
+    v.patch(() => {
+      const s = getSelection(), els = v.els(), a = els[40].firstChild, b = els[44].firstChild;
+      const start = a.data.indexOf("part"), end = b.data.indexOf(" now");
+      s.setBaseAndExtent(b, end, a, start);
+      v.at(40); v.at(44);
+      out.backwards = s.anchorNode?.parentElement === els[44].querySelector("b") &&
+        s.focusNode?.parentElement === els[40].querySelector("b") && s.toString().startsWith("part 40") && s.toString().endsWith("part 44");
+      document.querySelector("pre").textContent = JSON.stringify(out);
+      v.stop();
+    });
+  `);
+  const build = await Bun.build({ entrypoints: [entry], outdir: dir, naming: "bundle.js" });
+  if (!build.success) throw new AggregateError(build.logs);
+  const html = join(dir, "test.html");
+  writeFileSync(html, '<!doctype html><main style="height:120px;overflow:auto"><div></div></main><pre></pre><script src="bundle.js"></script>');
+  const dom = execFileSync(process.env.CHROME || "chromium", ["--headless", "--no-sandbox", "--disable-gpu", "--user-data-dir=" + join(dir, "profile"), "--dump-dom", "file://" + html], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] });
+  const out = JSON.parse(/<pre>([^<]+)<\/pre>/.exec(dom)[1]);
+  assert.ok(out.backwards, "a backwards selection across two placeholders survives drawing both ends");
+  console.log("ok: drawing the LaTeX preview");
+} finally { rmSync(dir, { recursive: true, force: true, maxRetries: 5 }); }
