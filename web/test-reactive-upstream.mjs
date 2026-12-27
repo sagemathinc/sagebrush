@@ -11,7 +11,7 @@
 //     none asked, then the cell; the line goes once nothing it needs is unrun;
 //     a remote kernel's Run (which runs only the cell): the line, with no button;
 //   - a cell pressed while another runs, then typed in: not run, said in the cell and to a screen reader, gone once it is
-//     run again; its first text back by its turn: it runs;
+//     run again, not before; its first text back by its turn: it runs;
 //   - where the dependencies the analyzer sees miss the definition (exec): the NameError offers a cell that may define
 //     the name, and its button runs that cell and this one again; a name defined only below the cell isn't run
 //     first (a run from the top hasn't reached it), and the NameError offers the cell that defines it;
@@ -214,6 +214,20 @@ try {
   await set([null, "b = 2\nb"]);
   const inTime2 = await during(async () => { await type(1, "+"); await back(); });
   ok(inTime2 && (await out(1)) === "2" && (await out(2)) === "102" && !/not run/.test(await time(1)), `a letter typed and taken away again: it runs (${JSON.stringify([inTime2, await out(1), await out(2), await time(1)])})`);
+
+  // …and it stays said while other cells run, until this one does; each Run that leaves it is heard
+  await fresh("python", ["import time\ntime.sleep(1.5)\n1", "x = 1", "y = x\ny"]);
+  await run([0, 1, 2]);
+  await ev(`(() => { window.__said = []; for (const e of document.querySelectorAll('[aria-live="polite"]')) new MutationObserver(() => { if (/not run/.test(e.textContent)) window.__said.push(e.textContent); }).observe(e, { childList: true, characterData: true, subtree: true }); return 1; })()`);
+  const pressTyped = async (text) => { await press(0); await until("sagebrush.notebook.cells()[0].el.classList.contains('running')", 10000); await press(2); await type(2, text); const still = await has(0, "running"); await until("!sagebrush.notebook.reactive.busy", 20000); return still; };
+  const t1 = await pressTyped(" + 1"), note1 = await time(2);
+  await run([1]);
+  const note2 = await time(2), t2 = await pressTyped(" + 2"), heard = await ev("window.__said");
+  const notRunLine = "not run: changed after you pressed Run";
+  ok(t1 && t2 && note1 === notRunLine && note2 === notRunLine && JSON.stringify(heard) === JSON.stringify([`Cell 3 ${notRunLine}`, `Cell 3 ${notRunLine}`]), `why it wasn't run stays while a cell it needs runs, and a second Run left is heard too (${JSON.stringify([t1, t2, note1, note2, heard])})`);
+  await press(2);
+  await until("sagebrush.notebook.cells()[2].out.textContent.trim() === '4'", 15000).catch(() => {});
+  ok((await out(2)) === "4" && !/not run/.test(await time(2)), `run again: the line is gone (${JSON.stringify([await out(2), await time(2)])})`);
 
   // the analyzer can't see exec's definition: the NameError offers the cell that defines it
   await fresh("python", ["exec('q = 5')", "print(q)"]);

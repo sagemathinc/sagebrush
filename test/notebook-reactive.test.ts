@@ -535,6 +535,65 @@ test("a Run that waited doesn't run the cell it was pressed for with what was ty
   assert.deepEqual([rep.ran.includes("c1"), nb.r.submitted("c1")], [true, "b = 5"]);
 });
 
+test("a Run that waited: nothing it runs gets what a cell it left alone made before", async () => {
+  const OWN = "not run: changed after you pressed Run", NEEDS = "not run: a cell it needs changed after you pressed Run";
+  // `edits`, then Run all behind another action, and cell `at` typed in while it waits
+  const go = async (codes: string[], edits: [number, string][], at: number, text: string, first: number[] = codes.map((_, i) => i)) => {
+    const nb = notebook(codes, [], true, true);
+    nb.r.budget = Infinity;
+    await nb.r.load();
+    if (first.length === codes.length) await nb.r.runAll();
+    else await nb.r.run(first.map((i) => `c${i}`));
+    for (const [i, code] of edits) nb.set(i, code);
+    const before = nb.r.run(["c0"]), p = nb.r.runAll();
+    nb.set(at, text);
+    await before;
+    nb.log.length = 0;
+    const rep = await p, note = (i: number) => { const x = nb.states.get(`c${i}`); return x?.state === "stale" ? x.note : undefined; };
+    return { ...nb, rep, note, ran: rep.ran.filter((id) => id !== "c0") };
+  };
+  // the older code of the cell left alone still defines x: print(x) would show 2, where the page as pressed and as it is has 1
+  let nb = await go(["o = 0", "x = 1", "x = 2", "print(x)"], [[2, "y = 2"]], 2, "y = 3");
+  assert.deepEqual([nb.ran, nb.rep.notRun!.sort(), nb.note(2), nb.note(3)], [["c1"], ["c2", "c3"], OWN, NEEDS]);
+  // (pressed again: as the page is)
+  assert.deepEqual([(await nb.r.runAll()).ran, nb.r.effective("c3")], [["c0", "c1", "c2", "c3"], "print(x)"]);
+  // `_` is from the cell left alone once the one between shows no value any more: known only as that one has run
+  nb = await go(["o = 0", "1", "2", "3", "print(_)", "z = _"], [[2, "4"], [3, "a = 3"]], 2, "5");
+  assert.deepEqual([nb.ran, nb.note(2), nb.note(4), nb.note(5)], [["c1", "c3"], OWN, NEEDS, NEEDS]);
+  assert.deepEqual((await nb.r.runAll()).ran.length, 6);
+  // (one that has never run is in no graph: `_` isn't the output above it)
+  nb = await go(["o = 0", "1", "2", "print(_)"], [], 2, "5", [0, 1]);
+  assert.deepEqual([nb.ran, nb.note(2), nb.note(3)], [["c1"], OWN, NEEDS]);
+  // (one that shows none, before and now: no matter to `_`)
+  nb = await go(["o = 0", "1", "b = 2", "print(_)"], [[2, "b = 3"]], 2, "b = 4");
+  assert.deepEqual([nb.ran, nb.note(3)], [["c1", "c3"], undefined]);
+  // (nor when the names count to cells below it)
+  nb = await go(["o = 0", "1", "2", "3", "print(_)"], [[1, "7"]], 1, "8");
+  assert.deepEqual(nb.ran, ["c2", "c3", "c4"]);
+});
+
+test("a Run that waited: each cell not run says its own reason, the same action's once", async () => {
+  const nb = await shared(["o = 0", "x = 1", "print(x)", "y = 1", "print(y)", "print(x, y)"]), said: [string, CellState][] = [];
+  await nb.r.runAll();
+  const status = nb.r.host.status;
+  nb.r.host.status = (id, s) => { if (s.state === "stale") said.push([id, s]); status(id, s); };
+  const press = async (x: string) => {
+    const first = nb.r.run(["c0"]), p = nb.r.runAll();
+    nb.write(1, x, false);
+    nb.write(3, `y = ${x.length}${said.length}`);
+    await first;
+    return p;
+  };
+  await press("x = 2");
+  // (typed here; written by another program; and both)
+  assert.deepEqual([1, 2, 3, 4, 5].map((i) => nb.note(`c${i}`)), ["not run: changed after you pressed Run", "not run: a cell it needs changed after you pressed Run",
+    "not run: changed in the file after you pressed Run", "not run: a cell it needs changed in the file after you pressed Run", "not run: a cell it needs changed in the file after you pressed Run"]);
+  const left = () => new Set(said.map(([, s]) => (s as { left?: object }).left)), first = left();
+  assert.ok(first.size === 1 && !first.has(undefined));
+  await press("x = 3");
+  assert.equal(left().size, 2);
+});
+
 test("a Run that waited doesn't run a cell that needs one another program took away meanwhile", async () => {
   const make = async (codes: string[]) => {
     const nb = await shared(codes), gone = new Set<string>();

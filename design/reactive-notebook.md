@@ -297,9 +297,14 @@ the person saw as they pressed it, or doesn't run:
   changed after you pressed Run" until it is run again. So a line half typed
   never runs. The texts are compared: a letter typed and taken away again
   changes nothing.
+- "Needs" is by the page and by the graph as it is at the cell's turn: a cell
+  left alone keeps the code it last ran, so one that would read a name from
+  that code, or whose `_` would be its output, isn't run either.
 - A cell the Run only brings along (a stale or edited one that the pressed cell
   needs) runs as it is by then, unless another program wrote it (a notebook
   whose code has a host's files).
+- As it is today, Run all also runs a cell added after it was pressed, if it was
+  added before the action began.
 - Once an action has begun, its cells run as they were at its start.
 - A notebook that isn't reactive runs each cell as it was pressed, as Jupyter
   does.

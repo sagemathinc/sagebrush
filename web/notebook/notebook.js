@@ -2310,7 +2310,7 @@ export function createNotebook(root, opts = {}) {
       setFailed(cell, false);
       if (kept && same) kept.after = cell.metadata;
       cell.time.textContent = "";
-      cell.stoppedAfter = null;
+      cell.stoppedAfter = cell.notRun = null;
       freshen(cell);
       cell.errorRun = null;
       clearProblem(cell);
@@ -2862,13 +2862,16 @@ export function createNotebook(root, opts = {}) {
     clearProblem(cell);
     if (st.note === NOT_RUN && editedSince.has(cell.version)) st = { ...st, note: "not run: changed after you pressed Run" };
     else if (sinceHere && st.note?.startsWith("not run: a cell ")) st = { ...st, note: st.note.replace(" changed in the file after ", " changed after ") };
-    // (why it wasn't run stays said when the cells are gone through again in the notebook's new language: setMode)
-    if (st.state === "stale" && st.why === "loaded" && cell.notRun) st = { state: "stale", why: "changed", note: cell.notRun };
-    else if (st.state === "stale" && st.why === "changed" && st.note) {
-      // (said aloud, once: the person who pressed Run may be typing in the cell, or be elsewhere on the page)
-      if (st.note.startsWith("not run: changed ") && cell.notRunSaid !== st.note) announce(`Cell ${cell.position ?? index(cell) + 1} ${st.note}`);
-      cell.notRun = cell.notRunSaid = st.note;
-    } else if (st.state === "queued") cell.notRun = cell.notRunSaid = null;
+    if (st.state === "stale" && st.why === "changed" && st.note) {
+      // (said aloud, once for each Run (`left`): the person who pressed it may be typing in the cell, or be elsewhere on the page)
+      if (st.note.startsWith("not run: changed ") && !(st.left && cell.notRunSaid === st.left)) announce(`Cell ${cell.position ?? index(cell) + 1} ${st.note}`);
+      cell.notRun = st.note;
+      cell.notRunSaid = st.left;
+    }
+    // (why it wasn't run stays said until it is run again, whatever else makes it stale meanwhile: another cell's Run, the
+    // cells gone through again in the notebook's new language (setMode))
+    else if (st.state === "stale" && cell.notRun) st = { state: "stale", why: "changed", note: cell.notRun };
+    else if (st.state === "queued" || (st.state === "error" && st.submitted)) cell.notRun = cell.notRunSaid = null;
     if (st.state === "queued") {
       cls.remove("stale", "cancelled", "error");
       cls.add("queued");
