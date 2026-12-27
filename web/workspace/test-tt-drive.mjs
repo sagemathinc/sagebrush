@@ -53,7 +53,7 @@ const memNotes = () => {
 };
 /** A device: its files (path -> { doc, bytes }), its sync and its place for versions. */
 async function device(client, vid, name) {
-  const files = new Map(), trash = new Map(), renames = [], store = new Map();
+  const files = new Map(), trash = new Map(), renames = [], store = new Map(), told = new Map();
   let docs = 0, still = true;
   const open = async () => whole(await VolumeSync.open(client, mockCore, vid, PASS));
   const drive = new TtDrive({
@@ -73,6 +73,8 @@ async function device(client, vid, name) {
   sync.setRepo(withoutHistories(repo, drive.along(repo)));
   const file = (path) => ({ path, kind: "text", doc: files.get(path)?.doc });
   return {
+    /** up to when what each document here was before is seen to (tt-notes.ts Sent `told`) */
+    told,
     files, trash, drive, sync, file, leave: () => { still = false; },
     edit(path, text) { void put(path, enc.encode(text)); },
     rename(path, to) { files.set(to, files.get(path)); files.delete(path); },
@@ -81,7 +83,9 @@ async function device(client, vid, name) {
     restore(path) { files.set(path, trash.get(path)); trash.delete(path); },
     /** versions kept here, as lines; answers those the drive was seen to have so far */
     add(path, ...ids) { return this.addAll(path, ids, false); },
-    addAll(path, ids, all = true) { const got = { ids: [] }; drive.add(file(path), ids.map((id) => ({ id: `e ${id}`, at: { text: id } })), { all }).then((s) => { got.ids = [...s].map((x) => x.slice(2)); }, (e) => { got.no = e.name; got.before = e.before; }); return got; },
+    addAll(path, ids, all = true, to = file(path), cut = told.get(to.doc) ?? 0) { const got = { ids: [] }; drive.add(to, ids.map((id) => ({ id: `e ${id}`, at: { text: id } })), { all, cut }).then((s) => { got.ids = [...s].map((x) => x.slice(2)); }, (e) => { got.no = e.name; got.before = e.before; if (e.before) told.set(to.doc, e.before); got.cuts = e.cuts; }); return got; },
+    /** …of the history `h`, whichever file has it */
+    back(h, ids) { return this.addAll("", ids, false, { path: "", kind: "text", h }); },
     async go() { const s = await sync.sync(); if (s.state === "idle") await drive.synced(false); return s; },
     async confirm() { await drive.turn(async () => drive.confirm(await drive.head())); await 0; },
     async log(path) { const f = await drive.read(file(path)); if (!f) return null; const r = await readLogs(f), p = parted(r); return { l: [...p.versions.lines.values()].map((x) => x.at.text).sort(), who: [...p.who.values()].sort(), lost: r.damaged.length + r.unread.length }; },
@@ -187,6 +191,65 @@ const a = await device(client, vid, "dev-a"), b = await device(client, vid, "dev
     }
   }
 }
+// ---- two files with the same contents that swap names: not a byte is written on the other device, and a version that waited
+// there is still the file's it was made in
+{
+  const lists = (d, ...l) => Promise.all(l.map(async (p) => (await d.log(p))?.l ?? null)), sync = async (d) => { await d.go(); await d.drive.now(); await d.confirm(); };
+  // (what tt-sender.ts does with what a history doesn't take: up to each cut to that one's, the rest again)
+  const again = async (d, p, kept, l) => {
+    const cuts = kept.cuts ?? [], rest = l.filter(([, ms]) => !cuts.some((c) => ms < c.ms)), here = [];
+    for (const [v, ms] of l) { const c = cuts.find((x) => ms < x.ms); if (c?.h) d.back(c.h, [v]); else if (c) here.push(v); }
+    const got = rest.length && kept.no ? d.addAll(p, rest.map(([v]) => v)) : null;
+    await sync(d); return { here, got };
+  };
+  const real = Date.now; let clock = real(); Date.now = () => (clock += 5);
+  const swap = (d, p, q) => { d.rename(p, "e-t"); d.rename(q, p); d.rename("e-t", q); };
+  let k = 0;
+  for (const [what, xs, ys] of [["", ["x old"], ["y old"]], [", the one with no version yet", [], ["y old"]], [", the other with none", ["x old"], []], [", neither with any", [], []]]) {
+    const x = `e${++k}/x.md`, y = `e${k}/y.md`, c = await device(client, vid, "dev-c" + k);
+    a.edit(x, "same"); a.edit(y, "same"); if (xs.length) a.add(x, ...xs); if (ys.length) a.add(y, ...ys);
+    await sync(a); await sync(b);
+    const l = [["offline", Date.now()], ["undone", Date.now()]], kept = b.add(x, "offline", "undone");
+    swap(a, x, y); await a.go(); await a.drive.agree(); await a.drive.now(); await a.confirm();
+    let pulled = 0; const was = b.drive.pulled.bind(b.drive); b.drive.pulled = (...z) => (pulled++, was(...z)); await b.go(); b.drive.pulled = was;
+    await sync(b); const { here } = await again(b, x, kept, l);
+    await sync(a); await c.go();
+    const want = [ys.length ? ys : null, xs.length ? ["offline", "undone", ...xs] : null];
+    is([pulled, await lists(c, x, y), await lists(a, x, y), here], [0, want, want, xs.length ? [] : ["offline", "undone"]], `two files with the same contents swapped${what}: what waited goes to its own file's history${xs.length ? "" : ", which there is none of: it stays here"}`);
+    b.edit(x, "next"); b.add(x, "next"); await sync(b); await c.go(); await a.go();
+    is([await lists(c, x, y)], [[[...ys, "next"].sort(), want[1]]], "…and what is made after is the file's that is there now");
+    c.drive.close();
+  }
+  // (told, and its page gone before that was noted: the next one is told the same)
+  {
+    const x = "eg/x.md", y = "eg/y.md", c = await device(client, vid, "dev-cg");
+    for (const p of [x, y]) { a.edit(p, "same"); a.add(p, `${p} old`); }
+    await sync(a); await sync(b);
+    const l = [["offline", Date.now()]], first = b.add(x, "offline"); swap(a, x, y); await sync(a); await b.go(); await sync(b); await 0;
+    b.told.clear();
+    const kept = b.add(x, "offline"); await sync(b); await 0;
+    await again(b, x, kept, l); await sync(b); await c.go();
+    is([first.no, kept.cuts, await lists(c, x, y)], ["Anew", first.cuts, [[`${y} old`], [`${x} old`, "offline"]]], "told of it, and the page gone before that was noted: the next one is told again");
+    c.drive.close();
+  }
+  // (there and back again, and there: each of what was made in between is of the file that was there then)
+  const x = "e/x.md", y = "e/y.md", c = await device(client, vid, "dev-c"), l = [];
+  for (const p of [x, y]) { a.edit(p, "same"); a.add(p, `${p} old`); }
+  await sync(a); await sync(b);
+  let kept; b.drive.plan = async () => []; // (no version goes from there meanwhile)
+  for (let i = 0; i < 3; i++) { l.push([`in ${i % 2 ? y : x}, ${i}`, Date.now()]); kept = b.add(x, l.at(-1)[0]); swap(a, x, y); await sync(a); await b.go(); await sync(b); }
+  l.push([`in ${y}, 3`, Date.now()]); kept = b.add(x, l.at(-1)[0]); delete b.drive.plan;
+  await sync(b); await again(b, x, kept, l); await c.go();
+  const of = (p) => [...l.map(([v]) => v).filter((v) => v.includes(p)), `${p} old`].sort();
+  is(await lists(c, x, y), [of(y), of(x)], "swapped three times while versions waited: each is of the file that was there as it was made");
+  // (more agreements since than are kept: whose they are isn't known, and they stay here)
+  DRIVE.agreed = 3; b.drive.plan = async () => [];
+  const old = [["too old", Date.now()]]; kept = b.add(x, "too old"); swap(a, x, y);
+  for (let i = 0; i < 6; i++) { await sync(a); await b.go(); await sync(b); a.edit("e/more.md", `${i}`); }
+  delete b.drive.plan; await sync(b); const { here } = await again(b, x, kept, old); await c.go(); DRIVE.agreed = 500;
+  is([here, await lists(c, x, y)], [["too old"], [of(x), of(y)]], "…and from before all that is known: it stays here, and is in neither");
+  Date.now = real; c.drive.close();
+}
 // ---- two folders that swap names: what is in each keeps its versions
 {
   for (const x of ["1", "2"]) for (const p of ["a.md", "b.md"]) { a.edit(`s${x}/${p}`, `${x} ${p}`); a.add(`s${x}/${p}`, `of ${x} ${p}`); }
@@ -199,28 +262,29 @@ const a = await device(client, vid, "dev-a"), b = await device(client, vid, "dev
 // ---- any order of names changed, files made, deleted and written on two devices: what a list has is that file's
 {
   // (the last ones each found something of their own)
-  const [N, first = 1] = process.argv.slice(2).map(Number), seeds = N ? Array.from({ length: N }, (_, i) => first + i) : [...Array.from({ length: 24 }, (_, i) => i + 1), 283, 1023, 1176, 2133, 2231, 10050, 10122, 20016, 20211, 30048, 40156];
+  const [N, first = 1] = process.argv.slice(2).map(Number), seeds = N ? Array.from({ length: N }, (_, i) => first + i) : [...Array.from({ length: 24 }, (_, i) => i + 1), 283, 1023, 1176, 2133, 2231, 10050, 10122, 20016, 20211, 30048, 40156, 570156, 1520139, 2570136, 4570314, 6560082];
   for (const seed of seeds) {
     if (bad.length > 5) break;
     let x = seed; const int = (k) => { x = (x + 0x6d2b79f5) | 0; let t = Math.imul(x ^ (x >>> 15), 1 | x); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) % k; };
     const client = cloud(), vid = await VolumeSync.create(client, mockCore, PASS), a = await device(client, vid, "a"), b = await device(client, vid, "b"), all = new Map(), did = [];
     let files = 0, edits = 0;
     const its = (d, p) => dec.decode(d.files.get(p).bytes).split(" ")[0], names = Array.from({ length: 5 }, (_, i) => `n${i}`);
-    const waits = [], write = (d, p, f) => {
+    const cuts = new Map(), waits = [], write = (d, p, f) => {
       const v = `${f} ${++edits}`; d.edit(p, v);
-      if (int(4)) { const t = { d, v, got: null, p, doc: d.files.get(p).doc, ms: Date.now() }; t.got = d.add(p, v); waits.push(t); (all.get(f) ?? all.set(f, new Set()).get(f)).add(v); }
+      if (int(4)) { const t = { d, v, got: null, p, doc: d.files.get(p).doc, ms: Date.now() }; t.got = d.addAll(p, [v], false, undefined, cuts.get(t.doc) ?? 0); waits.push(t); (all.get(f) ?? all.set(f, new Set()).get(f)).add(v); }
     };
     // (what a history doesn't take is given again, as tt-sender.ts does it: all that was made in this document, but for what is
     //  from before another file was written into it)
-    const cuts = new Map(), again = async (d) => {
+    const again = async (d) => {
       for (const t of waits) if (t.d === d && t.got.no) {
         const p = [...d.files].find(([, x]) => x.doc === t.doc)?.[0], since = Math.max(cuts.get(t.doc) ?? 0, t.got.before ?? 0);
         cuts.set(t.doc, since);
         // (of two that are copies one of the other there's no telling here)
-        if (!both && p !== undefined && t.ms < since && its(d, p) === t.v.split(" ")[0]) held.push(["held back", p, t.v]);
+        const of = (x) => t.got.cuts?.find((c) => x.ms < c.ms);
+        if (!both && p !== undefined && t.ms < since && !of(t)?.h && its(d, p) === t.v.split(" ")[0]) held.push(["held back", p, t.v]);
         const l = waits.filter((x) => x.d === d && x.doc === t.doc && x.ms >= since);
-        for (const x of waits) if (x.d === d && x.doc === t.doc && x.ms < since && x.got.no) x.got = { here: true };
-        if (p !== undefined && l.length) { const got = d.addAll(p, l.map((x) => x.v)); for (const x of l) x.got = got; } else t.got = { here: true };
+        for (const x of waits) if (x.d === d && x.doc === t.doc && x.ms < since && x.got.no) x.got = of(x)?.h ? d.back(of(x).h, [x.v]) : { here: true };
+        if (p !== undefined && l.length) { const got = d.addAll(p, l.map((x) => x.v), true, undefined, since); for (const x of l) x.got = got; } else t.got = { here: true };
       }
     };
     const settle = async (d) => { for (let i = 0; i < 3; i++) { const st = await d.go(); if (st.state !== "idle") did.push(JSON.stringify(st)); await d.drive.agree(); await d.drive.now().catch((e) => did.push(String(e?.stack ?? e))); await 0; await d.confirm(); await again(d); } };
@@ -259,6 +323,68 @@ const a = await device(client, vid, "dev-a"), b = await device(client, vid, "dev
     for (const [f, l] of all) for (const v of l) if (!drive.has(v)) wrong.push(["lost", f, v]);
     is(wrong, [], `seed ${seed} (${did.join(", ").slice(0, 900)})`);
     a.drive.close(); b.drive.close();
+  }
+}
+// ---- the same with files of the same contents: one device changes names, offline or not, the other writes for a while without
+// a sync, what it writes undone before the file is saved or not. A version is its file's that was at that path when the two last
+// agreed, and a device that has never seen any of it finds each history whole
+{
+  const [N, first = 1] = process.argv.slice(2).map(Number), seeds = N ? Array.from({ length: N }, (_, i) => first + i) : [...Array.from({ length: 40 }, (_, i) => i + 1), 6520037];
+  for (const seed of seeds) {
+    if (bad.length > 5) break;
+    let x = seed + 7e8; const int = (k) => { x = (x + 0x6d2b79f5) | 0; let t = Math.imul(x ^ (x >>> 15), 1 | x); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) % k; };
+    const client = cloud(), vid = await VolumeSync.create(client, mockCore, PASS), a = await device(client, vid, "a"), b = await device(client, vid, "b"), did = [], real = Date.now;
+    let clock = real(), edits = 0; Date.now = () => (clock += 5);
+    const names = Array.from({ length: 4 }, (_, i) => (i > 2 ? `d/n${i}` : `n${i}`)), all = new Map(), waits = [], text = (d, p) => dec.decode(d.files.get(p).bytes);
+    // (which file is where: in the drive, and as each device last agreed)
+    let drive = new Map(names.map((p, i) => [p, `F${i}`])); const has = new Map([[a, new Map(drive)], [b, new Map(drive)]]), dirty = new Map([[a, new Set()], [b, new Set()]]);
+    const keep = (d, p) => { const f = has.get(d).get(p), v = `${f} ${++edits}`, t = { d, v, doc: d.files.get(p).doc, ms: Date.now() }; t.got = d.add(p, v); waits.push(t); (all.get(f) ?? all.set(f, []).get(f)).push(v); did.push(`${d === a ? "a" : "b"} types ${v} in ${p}`); };
+    const again = (d) => {
+      for (const t of waits) if (t.d === d && t.got.no) {
+        const { cuts = [] } = t.got, p = [...d.files].find(([, z]) => z.doc === t.doc)[0], its = waits.filter((z) => z.d === d && z.doc === t.doc);
+        if (cuts.length) for (const z of its) if (z.got.ids?.length) z.of = "sent";
+        const l = its.filter((z) => !z.of);
+        for (const z of l) { const c = cuts.find((q) => z.ms < q.ms); if (c) { z.of = c.h ?? "none"; z.got = c.h ? d.back(c.h, [z.v]) : { here: true }; } }
+        const rest = l.filter((z) => !z.of), got = rest.length ? d.addAll(p, rest.map((z) => z.v)) : null;
+        for (const z of rest) z.got = got;
+      }
+    };
+    const sync = async (d) => { const st = await d.go(); if (st.state !== "idle") did.push(JSON.stringify(st)); if (int(3)) { await d.drive.now().catch((e) => did.push(String(e?.stack ?? e))); await d.confirm(); again(d); } };
+    const settle = async (d) => { for (let i = 0; i < 4; i++) { await d.go(); await d.drive.agree(); await d.drive.now(); await d.confirm(); await 0; again(d); } has.set(d, new Map(drive)); dirty.get(d).clear(); };
+    for (const p of names) { a.edit(p, "same"); if (int(3)) keep(a, p); }
+    const had = new Set(all.keys());
+    await settle(a); await settle(b);
+    for (let round = 0; round < 7; round++) {
+      const d = int(2) ? a : b, o = d === a ? b : a;
+      DRIVE.alongMs = int(4) ? 8000 : 0;
+      await settle(d); did.push(`${d === a ? "a" : "b"} up to date`);
+      for (let k = 1 + int(4); k > 0; k--) {
+        const free = names.filter((p) => !dirty.get(o).has(p)), p = free[int(free.length || 1)], q = free[int(free.length || 1)], op = int(6);
+        if (op < 3 && p !== q) {
+          did.push(`${d === a ? "a" : "b"} swaps ${p} ${q}`); d.rename(p, "t"); d.rename(q, p); d.rename("t", q);
+          const m = has.get(d), [f, g] = [m.get(p), m.get(q)]; m.set(p, g); m.set(q, f);
+        } else if (op === 3 && p) { keep(d, p); if (int(2)) { d.edit(p, `text ${int(2)}`); did.push("saved"); } }
+        // (the other, which knows nothing of this yet: undone, or saved where the drive has what it had)
+        else { const r = names[int(4)]; keep(o, r); if (!int(3) && (dirty.get(o).has(r) || text(d, r) === text(o, r))) { o.edit(r, `text ${int(2)}`); dirty.get(o).add(r); did.push("saved"); } }
+        if (!int(5)) { did.push("syncs"); drive = new Map(has.get(d)); await sync(d); }
+      }
+      did.push("settles"); drive = new Map(has.get(d)); await settle(d);
+      if (int(3)) { did.push("the other too"); await settle(o); }
+    }
+    DRIVE.alongMs = 8000;
+    for (const d of [a, b, a, b, a, b]) await settle(d);
+    Date.now = real;
+    const c = await device(client, vid, "c"), wrong = []; await c.go();
+    for (const d of [c, a, b]) for (const [p, f] of drive) {
+      const l = (await d.log(p))?.l ?? [], want = all.get(f) ?? [], name = d === a ? "a" : d === b ? "b" : "c";
+      for (const v of l) if (!want.includes(v)) wrong.push(["another's", name, p, f, v]);
+      for (const v of want) if (!l.includes(v) && !waits.find((t) => t.v === v).got.here) wrong.push(["not there", name, p, f, v]);
+    }
+    // (only what is of a file that had no history yet stays where it was made)
+    for (const t of waits) if (t.got.here && had.has(t.v.split(" ")[0])) wrong.push(["kept here", t.v]);
+    if (wrong.length && process.env.WHY) console.log(did.join("\n"), wrong);
+    is([wrong, a.files.size], [[], 4], `the same contents, seed ${seed} (${did.join(", ").slice(0, 700)})`);
+    for (const d of [a, b, c]) d.drive.close();
   }
 }
 // ---- a folder renamed: one line, and all in it keep theirs

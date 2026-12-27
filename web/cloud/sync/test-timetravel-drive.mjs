@@ -250,6 +250,35 @@ try {
   l = [await files(b, "x.md", "y.md", "z.md"), await files(c, "x.md", "y.md", "z.md")];
   ok(l.every((x) => same(x, [["z2", ["z2"]], ["y4", ["y1", "y2", "y3", "y4"]], ["x4", ["x1", "x2", "x3", "x4"]]])), "three in a circle, one with no history yet: the same, and that one begins its own", l);
 
+  // ---- two files with the same contents swap names while another browser is offline, with versions waiting there: no file's bytes
+  // change where it is, and what was typed in one is still that one's
+  for (const [dir, dies] of [["same", false], ["same2", true]]) {
+    const at = (n) => `/${dir}/${n}.md`, both = async (P) => [await P.ev(`get("${at("x")}")`), await P.ev(`log("${at("x")}")`), await P.ev(`get("${at("y")}")`), await P.ev(`log("${at("y")}")`)];
+    await a.ev(`edit("${at("x")}", "x old", "same").then(() => edit("${at("y")}", "y old", "same"))`); await a.ev(`sent()`); await pull(b);
+    await offline(b); await b.ev(`edit("${at("x")}", "x offline", "same")`);
+    await offline(a); await a.ev(`(async () => { for (const [p, q] of [["x", "t"], ["y", "x"], ["t", "y"]]) await ws.rename("/${dir}/" + p + ".md", "/${dir}/" + q + ".md"); return true; })()`);
+    await offline(a, false); await a.until("settled()", 30000); await a.ev(`sent()`);
+    if (dies) {
+      // (it hears of the swap, can write nothing, and its page goes)
+      let shut = true;
+      r.origins[0].rewrite((url) => (shut && /\/commit/.test(url) ? 503 : null));
+      await offline(b, false); await b.until("settled()", 30000).catch(() => {});
+      await b.ev(`mf.flush(3000)`);
+      const w = await b.ev(`mf.versionsWaiting()`);
+      ok(w.length === 1 && w[0].startsWith(dir + "/"), "…as long as they can't go, they are known to be only here", w);
+      await crash(b).catch(() => {}); shut = false; r.origins[0].rewrite(() => null);
+      b = await start(r, 1, "dev-b");
+    } else { await offline(b, false); await b.until("settled()", 30000); }
+    for (const P of [b, a, b, a]) await P.ev(`sent()`);
+    const want = ["same", ["y old", "same"], "same", ["x old", "same", "x offline", "same"]], w = await b.ev(`mf.versionsWaiting()`);
+    await pull(c);
+    l = []; for (const P of [a, b, c]) l.push(await both(P));
+    ok(l.every((x) => same(x, want)) && same(w, []), `two files with the same contents swapped names${dies ? ", and the page went before they were sent" : ""}: what waited in another browser goes to the file it was typed in, and none is left`, [l, w]);
+    await b.ev(`edit("${at("x")}", "y new").then(() => edit("${at("y")}", "x new")).then(() => sent())`); await pull(c);
+    l = await both(c);
+    ok(same(l, ["y new", [...want[1], "y new"], "x new", [...want[3], "x new"]]), "…and what is typed next in each is in its own", l);
+  }
+
   // ---- the page gone in the middle of a push
   for (const [what, at] of [["as it uploads", /\/objects\//], ["as it commits", /\/commit/]]) {
     let gone = false;
