@@ -91,6 +91,10 @@ async function cases(A, B) {
     await fresh(); await A.T.account("a"); await A.T.hold(); await A.T.open("m", X); await A.T.type("m", "a1"); await A.T.close("m"); await A.T.rename(X, Y); await sleep(50); await A.T.account("b"); await A.T.free(); await A.T.settled(); await sleep(100); await A.T.settled();
     const cy = await looks("a", Y);
     ok("HA-rename-written", has(cy, "a1"), "one closed and renamed with a version still to be written: that is under its new name too", cy);
+    // (what was made under that name since, in another tab, stays)
+    await fresh(); await made("a", X, "a at x"); await B.go(url); await B.T.hold(); await A.T.rename(X, Y); await B.T.open("y", Y); await sleep(80); await B.T.type("y", "y since"); await B.T.free(); await A.T.settled(); await sleep(100);
+    const since = await A.T.look(Y);
+    ok("HA-rename-since", has(since, "y since") && has(since, "a at x"), "…or is made under the new name while the rename still waits", since);
     // (open in another tab too, under the name it had and the one it gets)
     await fresh(); await made("a", X, "a at x"); await made("a", Y, "a at y"); await B.go(url); await B.T.open("x", X); await B.T.open("y", Y); await sleep(80); await A.T.rename(X, Y); await A.T.settled(); await sleep(100); await B.T.type("x", "x later"); await B.T.type("y", "y later"); await B.T.settled(); await sleep(80);
     const tx = await A.T.look(X), ty = await A.T.look(Y);
@@ -181,10 +185,10 @@ async function any(tabs, seed) {
   for (let i = 0; i < 90; i++) {
     const t = pick(tabs), mine = [...open].filter(([, b]) => b.t === t), r = rnd(100);
     if (r < 14) { const id = pick(["a", "b", "c", null].filter((x) => x !== who)); await as(id, t); }
-    else if (r < 32 && open.size < 6) { const k = `k${books++}`, path = pick(paths); say(tabs.indexOf(t), "open", k, path, who); await t.T.open(k, path); open.set(k, { t, path, of: who }); if (rnd(2)) await sleep(rnd(60)); }
+    else if (r < 32 && open.size < 6) { const k = `k${books++}`, path = pick(paths); say(tabs.indexOf(t), "open", k, path, who); await t.T.open(k, path); ever.get(path).add(who); open.set(k, { t, path, of: who }); if (rnd(2)) await sleep(rnd(60)); }
     else if (r < 72 && mine.length) {
       const now = mine.filter(([, b]) => b.of === null || b.of === who), [k, b] = pick(now.length && rnd(5) ? now : mine), text = `t${n++}`;
-      if (b.of === null) b.of = who;
+      if (b.of === null) { b.of = who; ever.get(b.path).add(who); }
       say(tabs.indexOf(t), "type", k, b.path, text, b.of, who); await t.T.type(k, text);
       texts.set(text, { of: b.of, late: b.of !== who, n: n - 1, k, paths: new Set([b.path]), t, maybe: clears.some((c) => c.path === b.path && (c.of === b.of || b.of === null)) }); ever.get(b.path).add(b.of);
       await sleep(2 + rnd(8));
@@ -228,7 +232,7 @@ async function any(tabs, seed) {
   }
   for (const [t, m] of texts) { const of = m.of ?? next(m.n) ?? null; if (!m.late && !m.maybe && of !== null && !seen.get(of).has(t)) wrong.push(`${t}, of ${of}, made at ${[...m.paths][0]}, is lost`); }
   ok(`HA-any-${seed}`, !wrong.length, `${texts.size} versions in any order (${[...texts.values()].filter((x) => !x.late && !x.maybe).length} to find): everyone's own, and all of it`, wrong.slice(0, 6));
-  if (wrong.length && process.env.LOG) console.log(log.join("\n"));
+  if (wrong.length && process.env.LOG) console.log(log.join("\n"), "\n" + (await tabs[0].T.rows()).map((r) => r.slice(0, 2).join(" ").replace("place:machine:a:", "")).join("\n"));
 }
 
 let code = 1;

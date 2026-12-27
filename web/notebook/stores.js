@@ -533,12 +533,12 @@ export async function settleHistory(db, id, who, made, parted) {
 /** The histories of `from`, and of what is in it if it's a folder, go on as those of `to`, but for those named in `open`: a
  * page has them open, and sees to them itself. `who`'s, whose doing it is, go over what an earlier notebook of that name left;
  * any other account's go too where it has none of that name, and else both stay as they are.
- * @param {IDBDatabase} db @param {string} from @param {string} to @param {string | undefined} who @param {Set<string>} open
+ * @param {IDBDatabase} db @param {string} from @param {string} to @param {number} at when @param {string | undefined} who @param {Set<string>} open
  * @param {(id: string) => Promise<unknown>} settle settleHistory, of one notebook */
-export async function renameHistories(db, from, to, who, open, settle) {
+export async function renameHistories(db, from, to, at, who, open, settle) {
   const now = (/** @type {string} */ id) => to + id.slice(from.length);
   for (const id of new Set((await historiesOf(db, from, true)).flatMap((h) => [h.id, now(h.id)]))) await settle(id);
-  for (const h of await historiesOf(db, from, true)) if (!open.has(h.name)) await new IdbPatchStore(db, h.name).renameTo(h.who === null ? now(h.id) : historyOfAccount(h.who, now(h.id)), h.who === who ? "over" : "free");
+  for (const h of await historiesOf(db, from, true)) if (!open.has(h.name)) await new IdbPatchStore(db, h.name).renameTo(h.who === null ? now(h.id) : historyOfAccount(h.who, now(h.id)), h.who === who ? "over" : "free", at);
 }
 
 /** The SHA-256 of bytes, in hex (a 53-bit hash, "c53:...", where there is no crypto.subtle: not a secure context). */
@@ -1157,26 +1157,27 @@ export class IdbPatchStore {
     return this.deleteQueued(opts, true);
   }
   /** The notebook has another name now: its versions are kept under `id` from here on, those so far too, over what an
-   *  earlier notebook of that name left (`where` "free": only if nothing is there; "beside": with what is there); all of them, or
-   *  none (then it rejects, and they stay where they are). After the appends asked for before it. (No journal store's: its rows
-   *  are the document's.)
-   *  @param {string} id @param {"over" | "free" | "beside"} [where] */
-  renameTo(id, where = "over") {
+   *  earlier notebook of that name left (`where` "free": only if nothing is there; "beside": with what is there, as also where
+   *  something was made there since it was renamed, `at`); all of them, or none (then it rejects, and they stay where they are).
+   *  After the appends asked for before it. (No journal store's: its rows are the document's.)
+   *  @param {string} id @param {"over" | "free" | "beside"} [where] @param {number} [at] */
+  renameTo(id, where = "over", at = Date.now()) {
     id = admitId(id);
     return this.queue(async () => {
       if (!this.db || this.journal || id === this.id) return;
       let taken = false;
       await this.changed((st) => {
-        const go = () => {
+        const go = (over = false) => {
           for (const mark of ["", UNSAVED]) {
-            if (where === "over") st.delete(this.range(mark + id));
+            if (over) st.delete(this.range(mark + id));
             const r = st.openCursor(this.range(mark + this.id));
             r.onsuccess = () => { const c = r.result; if (!c) return; st.put({ ...c.value, nb: mark + id }); c.delete(); c.continue(); };
           }
         };
-        if (where !== "free") return go();
-        const r = st.getKey(this.range(id));
-        r.onsuccess = () => { if (r.result === undefined) go(); else taken = true; };
+        if (where === "beside") return go();
+        // (a version's id begins with when it was made)
+        const r = st.getKey(where === "free" ? this.range(id) : IDBKeyRange.bound([id, at.toString(36).padStart(11, "0")], [id, "\uffff"]));
+        r.onsuccess = () => { if (where === "over") go(r.result === undefined); else if (r.result === undefined) go(); else taken = true; };
       });
       if (taken) return;
       const was = this.id;

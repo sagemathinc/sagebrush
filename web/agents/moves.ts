@@ -29,10 +29,10 @@ export function noted(from: At, to: At, work: () => Partial<Record<Part, Promise
 }
 /** What the pages before left of `part`, finished by `f`, in the order the files were moved. (Without locks, a move of the
  *  last minute may be another page's that is at it.) */
-export async function finish(part: Part, f: (from: At, to: At, of?: string | null) => Promise<unknown>): Promise<void> {
+export async function finish(part: Part, f: (from: At, to: At, at: number, of?: string | null) => Promise<unknown>): Promise<void> {
   const mine = (n: Note) => n.left.includes(part);
   for (const n of read().filter(mine)) {
     if (!navigator.locks && Date.now() - n.at < ALONE_MS) continue;
-    await alone(n.id, async () => { if (read().some((x) => x.id === n.id && mine(x))) { await f(n.from, n.to, n.of).catch((e) => console.warn("moved:", e)); done(n.id, part); } }).catch(() => {});
+    await alone(n.id, async () => { if (read().some((x) => x.id === n.id && mine(x))) { await f(n.from, n.to, n.at, n.of).catch((e) => console.warn("moved:", e)); done(n.id, part); } }).catch(() => {});
   }
 }
