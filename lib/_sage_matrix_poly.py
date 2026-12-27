@@ -1047,7 +1047,7 @@ def _charpoly(A, var="x", algorithm=None):
     if not A.is_square():
         raise ValueError("matrix must be square")
     from _sage_poly import PolynomialRing
-    P, M = A._poly, A._rows
+    P, M = A.base_ring(), A._rows
     zero, v = P(0), [P(1)]
     for r in range(len(M)):
         # (the first column of the Toeplitz matrix: 1, -a, -R C, -R M C, ...)

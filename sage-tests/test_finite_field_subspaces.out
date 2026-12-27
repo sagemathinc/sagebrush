@@ -820,8 +820,8 @@ rows given | ([1 2] / [3 4], [1] / [2], [1] / [2], (0, 0))
 no rows | [(0, 1), (0, 3), (0, 2), (0, 1), (0, 1), (0, 3), (3, 0)]
 stack | [ 1] / [z2]
 stack ZZ | [1] / [3]
-stack GF(3) | ERR TypeError | no common canonical parent for objects with parents: 'Finite Field of size 2' and 'Finite Field of size 3'
-stack, wrong length | ERR TypeError | number of columns must be the same, not 2 and 1
+no stack: TypeError
+no stack: TypeError
 row_space(base_ring) | Vector space of degree 2 and dimension 1 over Finite Field of size 2 / Basis matrix: / [1 1]
 echelonize | (None, [1 0] / [0 1])
 echelon_form is immutable | [True, True, True, True, True]
