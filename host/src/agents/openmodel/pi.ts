@@ -191,6 +191,8 @@ export const EMPTY_NUDGE = "Your last reply was empty. Reply to the person now: 
 export const TEXT_CALL_NUDGE = "Your last reply was a tool call written as text, not a call: it has been run for you. Now reply to the person in plain words (or call a tool the proper way).";
 export const LAST_REPLY = "You have one reply left: give your final answer now.";
 export const STEER_PREFIX = "The person adds, while you work: ";
+/** …and how one starts that isn't the person's: another agent's message. */
+export const TOLD_PREFIX = "This came while you work, and isn't the person's words: ";
 
 /** A reply whose whole text is a tool call written as JSON, in one of the explicit forms models use for it: gpt-oss's
  *  {"turn_meta": {...}}, or {"name"|"tool": "write", "arguments"|"args": {...} or its JSON text}. Its tool must be one
@@ -231,7 +233,7 @@ export type RunOpts = {
   system: string; specs: ToolSpec[];
   /** the conversation's Pi transcript so far (tool calls and results too) */
   session?: AgentMessage[];
-  /** the person's words while the run works: taken at each model turn's end */
+  /** what came while the run works, each saying whose words it is (STEER_PREFIX, TOLD_PREFIX): taken at each model turn's end */
   steer?: () => string[];
   onText?: (turn: number, delta: string) => void;
   /** that model turn's streamed text is taken back (it was a tool call written as text, run for it instead) */
@@ -304,7 +306,7 @@ export async function runAgentPi(spec: PiSpec, tools: Tools, prompt: string, o: 
       if (stuck) return { action: "end" };
       if (calls >= cap) return { action: "end" };
       if (toolResults.length && calls === cap - 1) agent.steer({ role: "user", content: LAST_REPLY, timestamp: Date.now() });
-      for (const t of o.steer?.() ?? []) agent.steer({ role: "user", content: STEER_PREFIX + t, timestamp: Date.now() });
+      for (const t of o.steer?.() ?? []) agent.steer({ role: "user", content: t, timestamp: Date.now() });
       return undefined;
     },
   });
@@ -377,7 +379,7 @@ export async function runAgentPi(spec: PiSpec, tools: Tools, prompt: string, o: 
  *  start (an exchange: from a person's message to the next one), so a tool call never loses its result. */
 export function trimSession(s: AgentMessage[], chars = 60_000): AgentMessage[] {
   let out = s;
-  const nudge = (t: string) => t.startsWith(STEER_PREFIX) || t === EMPTY_NUDGE || t.startsWith(TEXT_CALL_NUDGE) || t === LAST_REPLY;
+  const nudge = (t: string) => t.startsWith(STEER_PREFIX) || t.startsWith(TOLD_PREFIX) || t === EMPTY_NUDGE || t.startsWith(TEXT_CALL_NUDGE) || t === LAST_REPLY;
   // (a person's message: Pi keeps it as text, or as parts)
   const textOf = (c: unknown) => (typeof c === "string" ? c : Array.isArray(c) ? c.map((p: any) => (p?.type === "text" ? String(p.text ?? "") : "")).join("") : null);
   const person = (m: AgentMessage) => { if ((m as { role?: string }).role !== "user") return false; const t = textOf((m as { content?: unknown }).content); return t !== null && !nudge(t); };
