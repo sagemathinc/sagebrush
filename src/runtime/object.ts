@@ -926,16 +926,18 @@ function reservedAttr(o: any, name: string): never {
   const why = reservedName(name) ? "names starting with '$' belong to the runtime" : "it is the runtime's own field of this type";
   raise(T.AttributeError, `'${typeName(o)}' object attribute '${name}' is reserved: ${why}`);
 }
-// An array's length and elements are its list's, not attributes.
+// An array's own length and elements are its list's: a Python attribute of such a name, on an instance of a class made
+// from list or tuple, is the property `$a_length` (a `$` key, which no Python name reaches).
 const arraySlot = (o: any, name: string): boolean => Array.isArray(o) && (name === "length" || /^\d+$/.test(name));
+const propOf = (o: any, name: string): string => (arraySlot(o, name) ? `$a_${name}` : name);
 // A JS-backed layout's own implementation field (bytes' `a`), which is the runtime's, not an attribute.
 const implField = (o: any, name: string): boolean => o.$cls !== undefined && o.$cls.$impl !== undefined && o.$cls.$impl.has(name);
-const ownAttr = (o: any, name: string): boolean => hasOwn.call(o, name) && !arraySlot(o, name) && !implField(o, name);
+const ownAttr = (o: any, name: string): boolean => hasOwn.call(o, propOf(o, name)) && !implField(o, name);
 export function putAttr(o: any, name: string, v: any): void {
   // (every Python-named write comes here: setattr, the store cache, an
   // instance's __dict__ and its assignment, import *)
   if (implField(o, name)) reservedAttr(o, name);
-  if (arraySlot(o, name)) raise(T.AttributeError, `'${typeName(o)}' object attribute '${name}' is not supported`);
+  name = propOf(o, name);
   // Namespace proxies must take their set trap: defining on the proxy would
   // put the name on its empty JavaScript target instead of in the Python
   // mapping.  (import * writes through both the exact-dict and layered forms.)
@@ -1098,7 +1100,7 @@ export function genericGetattr(o: any, name: string, t: PyType, dflt?: any, hook
     }
     return hook ? descrGetOrGetattr(d, o, t, key) : descrGet(d, o, t);
   }
-  if (ownDict) return isType(o) ? o.$dict.get(name) : o[name];
+  if (ownDict) return isType(o) ? o.$dict.get(name) : o[propOf(o, name)];
   if (typeof o === "function" && o.$attrs !== undefined && o.$attrs.has(name)) return o.$attrs.get(name);
   if (d !== undefined) return hook ? descrGetOrGetattr(d, o, t, key) : descrGet(d, o, t);
   const gf = hook ? lookupType(t, "__getattr__") : undefined;
@@ -1480,7 +1482,7 @@ export function genericDelattr(o: any, name: string, t: PyType, key: any = name)
     if (t.$mro.includes(T.BaseException as any)) raise(T.TypeError, "cannot delete __dict__");
     if (isinstance(o, T.module)) raise(T.AttributeError, "readonly attribute");
     detachInstanceDict(o);
-    for (const k of attrNames(o)) delete o[k];
+    for (const k of attrNames(o)) delete o[propOf(o, k)];
     return;
   }
   let d = lookupType(t, name);
@@ -1498,7 +1500,7 @@ export function genericDelattr(o: any, name: string, t: PyType, key: any = name)
   const lazy = hasInstanceDict(o) ? o[NS_LAZY] : undefined;
   const unloaded = lazy !== undefined && callObj(getattr(lazy, "_delete"), [name]) === true;
   if (hasInstanceDict(o) && ownAttr(o, name)) {
-    delete o[name];
+    delete o[propOf(o, name)];
     forgetKeyObject(o, name);
     return;
   }
@@ -1561,6 +1563,7 @@ function getattrMiss(o: any, name: string, S: any): any {
       const d = lookupType(cls, name);
       if (d === undefined || !isDataDescriptor(d)) {
         if (ownAttr(o, name)) {
+          if (arraySlot(o, name)) return o[propOf(o, name)]; // (never cached: the fast path reads the property `name`)
           // The fast path answers with any property of that name, so a name
           // that is also on the JavaScript prototype chain of the class's
           // instances (a list or dict subclass's `constructor`, `push`) is
@@ -2164,9 +2167,12 @@ function numAlias(d: PyDict, k: any, h: Hash): any {
 
 // The live `__dict__` of an instance: a PyDict whose `$m` is this Map-like
 // view of the object's own (non-`$`) properties.
-const isAttrKey = (o: any, k: string) => k[0] !== "$" && !arraySlot(o, k) && !implField(o, k);
+const isAttrKey = (o: any, k: string) => k[0] !== "$" && !implField(o, k);
 /** The names in an instance's attribute dict (its `__dict__`, `vars()`, `dir()`). */
-export const attrNames = (o: any): string[] => Object.keys(o).filter((k) => isAttrKey(o, k));
+export const attrNames = (o: any): string[] =>
+  Array.isArray(o)
+    ? Object.keys(o).flatMap((k) => (k.startsWith("$a_") ? [k.slice(3)] : isAttrKey(o, k) && !arraySlot(o, k) ? [k] : []))
+    : Object.keys(o).filter((k) => isAttrKey(o, k));
 export class AttrMap {
   // (what it held when the instance got another dict: its iterators go on in that, as CPython's on the old dict)
   frozen: Map<string, any> | null = null;
@@ -2175,10 +2181,10 @@ export class AttrMap {
     return attrNames(this.o);
   }
   get(k: any): any {
-    return typeof k === "string" && isAttrKey(this.o, k) && hasOwn.call(this.o, k) ? this.o[k] : undefined;
+    return typeof k === "string" && isAttrKey(this.o, k) && hasOwn.call(this.o, propOf(this.o, k)) ? this.o[propOf(this.o, k)] : undefined;
   }
   has(k: any): boolean {
-    return typeof k === "string" && isAttrKey(this.o, k) && hasOwn.call(this.o, k);
+    return typeof k === "string" && isAttrKey(this.o, k) && hasOwn.call(this.o, propOf(this.o, k));
   }
   set(k: any, v: any): this {
     if (typeof k !== "string") raise(T.TypeError, `instance __dict__ keys must be str here, not '${typeName(k)}'`);
@@ -2188,11 +2194,11 @@ export class AttrMap {
   }
   delete(k: any): boolean {
     if (!this.has(k)) return false;
-    delete this.o[k];
+    delete this.o[propOf(this.o, k)];
     return true;
   }
   clear(): void {
-    for (const k of this.names()) delete this.o[k];
+    for (const k of this.names()) delete this.o[propOf(this.o, k)];
   }
   get size(): number {
     return this.names().length;
@@ -2224,7 +2230,7 @@ export class AttrMap {
     return this.walk(this.names());
   }
   at(k: string): any {
-    return this.frozen !== null ? this.frozen.get(k) : this.o[k];
+    return this.frozen !== null ? this.frozen.get(k) : this.o[propOf(this.o, k)];
   }
   keys(): IterableIterator<string> {
     return this.started();
@@ -2245,7 +2251,7 @@ export class AttrMap {
     return this.entries();
   }
   forEach(f: (v: any, k: string) => void): void {
-    for (const k of this.names()) f(this.o[k], k);
+    for (const k of this.names()) f(this.o[propOf(this.o, k)], k);
   }
 }
 const instanceDicts = new WeakMap<object, PyDict>();
@@ -2298,7 +2304,7 @@ export function adoptInstanceDict(o: any, d: PyDict): string | null {
   }
   const items = [...d.$m];
   detachInstanceDict(o);
-  for (const k of attrNames(o)) delete o[k];
+  for (const k of attrNames(o)) delete o[propOf(o, k)];
   for (const [k, v] of items) putAttr(o, k, v);
   (d as any).$m = new AttrMap(o);
   d.$buckets = null;
