@@ -11,12 +11,19 @@
 //     them). So a file that was moved is in every version, also when another has its old name by now.
 //   - What can't be read, or is too big, keeps what was saved of it; when it has another name now (known by which file it
 //     is), under the old one. Where the list doesn't say which one it was, what's gone and may be it is kept.
+//   - A host's disk with no room for that list (or the cache) doesn't keep the folder from being saved: the list is made
+//     from HEAD in memory then, for this one save, and the one on the disk is taken away before: what it knows (which
+//     folder is which) would be older than the version saved.
+//   - Versions without a HEAD are no new place: nothing is written there. Only a first save that was cut off leaves that by
+//     itself, and it's known by start.json, kept from before anything is stored until HEAD is there, with the HEAD that's
+//     to be sent as soon as it is: the next save sends that very one, and goes on from it.
 //   - A file written so lately that a second write could have the same time isn't trusted: it's read again next time.
 import { Database } from "bun:sqlite";
 import { closeSync, constants, fstatSync, mkdirSync, openSync, readdirSync, readFileSync, readSync, realpathSync, renameSync, rmSync, statSync, utimesSync, writeFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
-import type { Change, Core, Repo, Snapshot } from "../../../web/workspace/cloud-core.ts";
-import { under } from "../files/place.ts";
+import { partsOf, type Change, type Core, type Repo, type Snapshot } from "../../../web/workspace/cloud-core.ts";
+import { settleFolder, under } from "../files/place.ts";
+import { isThere, writeFileAtomic } from "../state-file.ts";
 import { CACHED } from "./cached.ts";
 import { mergeIndexes, RepoKey } from "./repo-key.ts";
 import type { VolumeStore } from "./s3.ts";
@@ -62,6 +69,9 @@ export type SaveOptions = { store: VolumeStore; core: Core; progress?: (p: { fil
 type Row = { size: number; mtime: number; ctime: number; id: string; mode: number };
 const SAME = (a: Row, f: Found) => a.size === f.size && a.mtime === Math.floor(f.mtimeMs) && a.mode === f.mode && a.ctime === f.ctimeMs && a.id === f.id;
 
+/** SQLite's word that the disk has no room for it, or that it can't write there: nothing about what's in the file. */
+const noList = (e: unknown) => /^SQLITE_(FULL|CANTOPEN|READONLY_DIRECTORY|IOERR(?!_(SHORT_)?READ))/.test(String((e as { code?: unknown }).code));
+
 function openList(path: string): Database {
   const open = () => {
     const db = new Database(path, { create: true });
@@ -70,18 +80,18 @@ function openList(path: string): Database {
     db.query("SELECT COUNT(id) FROM files").get(); db.query("SELECT COUNT(id) FROM dirs").get();
     return db;
   };
-  // (it can be made again from HEAD: a damaged one is no loss; one in use is no damaged one)
-  try { return open(); } catch (e) { if (/^SQLITE_(BUSY|LOCKED)/.test(String((e as { code?: unknown }).code))) throw e; for (const x of ["", "-wal", "-shm"]) rmSync(path + x, { force: true }); return open(); }
+  // (it can be made again from HEAD: a damaged one is no loss; one in use, or that a full disk can't open, isn't damaged)
+  try { return open(); } catch (e) { if (/^SQLITE_(BUSY|LOCKED)/.test(String((e as { code?: unknown }).code)) || noList(e)) throw e; for (const x of ["", "-wal", "-shm"]) rmSync(path + x, { force: true }); return open(); }
 }
 
 /** Objects the core reads again at every step (the folder's own trees, the index files), kept here, still sealed. */
 class Cache {
-  constructor(private dir: string) { mkdirSync(dir, { recursive: true, mode: 0o700 }); }
+  constructor(private dir: string) { try { mkdirSync(dir, { recursive: true, mode: 0o700 }); } catch {} }
   private at(key: string) { return join(this.dir, key.slice(key.lastIndexOf("/") + 1)); }
   get(key: string): Uint8Array | null { try { const p = this.at(key), b = readFileSync(p); const t = new Date(); utimesSync(p, t, t); return new Uint8Array(b); } catch { return null; } }
   put(key: string, bytes: Uint8Array) { const p = this.at(key); try { writeFileSync(p + ".part", bytes, { mode: 0o600 }); renameSync(p + ".part", p); } catch { rmSync(p + ".part", { force: true }); } }
   /** (only what this put there: a file of the person's that came to be among them isn't touched) */
-  private own() { return readdirSync(this.dir).filter((n) => CACHED.test(n)); }
+  private own() { try { return readdirSync(this.dir).filter((n) => CACHED.test(n)); } catch { return []; } }
   clear() { for (const n of this.own()) rmSync(join(this.dir, n), { force: true }); }
   trim(most = CACHE_MAX) {
     const all = this.own().flatMap((n) => { try { const s = statSync(join(this.dir, n)); return [{ p: join(this.dir, n), size: s.size, t: s.mtimeMs }]; } catch { return []; } }).sort((a, b) => b.t - a.t);
@@ -91,6 +101,18 @@ class Cache {
 }
 
 const unb64 = (s: string) => new Uint8Array(Buffer.from(s, "base64"));
+/** A first save under way (start.json): the config and the key file it made, and the HEAD it was about to send, if it came to
+ *  that. No version after the first is ever made while it's there. */
+type Start = { key?: string; config?: string; head?: string };
+const startAt = (state: string) => join(state, "start.json");
+/** null: none. (One that can't be read isn't none: that's thrown) */
+function readStart(state: string): Start | null {
+  if (!isThere(startAt(state))) return null;
+  const text = readFileSync(startAt(state), "utf8");
+  try { const s = JSON.parse(text) as Start; return s && typeof s === "object" ? s : null; } catch { return null; }
+}
+const keepStart = (state: string, s: Start) => writeFileAtomic(startAt(state), JSON.stringify(s), settleFolder);
+const endStart = (state: string) => { rmSync(startAt(state), { force: true }); settleFolder(state); };
 /** The volume's config and key file: opened with the password; made first when there's no repository yet. */
 async function openRepo(store: VolumeStore, core: Core, password: string, state: string): Promise<{ repo: Repo; key: () => RepoKey }> {
   for (let made = false; ; made = true) {
@@ -109,18 +131,16 @@ async function openRepo(store: VolumeStore, core: Core, password: string, state:
     // (the key file first: a config is only there with a key that opens it. The two are kept here till the config is
     //  stored, and a save that was stopped between them goes on with the same: another key file beside the config's own
     //  would open nothing, and a reader that tries only the first would be told the password is wrong)
-    const begun = join(state, "start.json");
-    let start: { key: string; config: string };
-    try { start = JSON.parse(readFileSync(begun, "utf8")); await core.open(unb64(start.config), unb64(start.key), password); }
+    let start = readStart(state);
+    try { await core.open(unb64(start!.config!), unb64(start!.key!), password); }
     catch {
       const config = await core.createConfig(), key = await core.createKey(password);
       start = { key: Buffer.from(key).toString("base64"), config: Buffer.from(config).toString("base64") };
-      writeFileSync(begun + ".part", JSON.stringify(start), { mode: 0o600 }); renameSync(begun + ".part", begun);
+      keepStart(state, start);
     }
-    const key = unb64(start.key);
+    const key = unb64(start!.key!);
     await store.create(`repo/keys/${new Bun.CryptoHasher("sha256").update(key).digest("hex")}`, key);
-    await store.create("repo/config", unb64(start.config));
-    rmSync(begun, { force: true });
+    await store.create("repo/config", unb64(start!.config!));
   }
 }
 
@@ -204,6 +224,32 @@ function inOrder(tied: number, files: Found[], saved: Map<string, Row>, inWay: (
 }
 
 export async function save(job: SaveJob, o: SaveOptions): Promise<Saved> {
+  const list = join(job.state, "saved.sqlite");
+  try { return await saveWith(job, o, list); }
+  catch (e) {
+    if (!noList(e)) throw e;
+    try { for (const x of ["", "-wal", "-shm"]) rmSync(list + x, { force: true }); settleFolder(job.state); } catch { throw e; }
+    return saveWith(job, o, ":memory:");
+  }
+}
+/** HEAD, or null in a place where nothing was ever saved; nothing is written there but the HEAD of a first save that was
+ *  cut off as it sent it. */
+async function readHead(store: VolumeStore, state: string) {
+  const start = readStart(state);
+  let read = await store.get("HEAD");
+  if (!read) {
+    const there = await store.names("repo/snapshots/"), first = start?.head ? enc.encode(start.head) : null;
+    if (there.length && (!start || !(await store.get("repo/config")) || (first && !there.includes(parseHead(first).snapshot)))) throw new SaveError("broken", "the saved copy's HEAD isn't there");
+    if (there.length && first) {
+      await store.swap("HEAD", first, null);
+      read = await store.get("HEAD");
+      if (!read) throw new SaveError("broken", "the saved copy's HEAD isn't there");
+    }
+  }
+  if (read && start) endStart(state);
+  return read;
+}
+async function saveWith(job: SaveJob, o: SaveOptions, list: string): Promise<Saved> {
   const { store } = o, stepBytes = o.step?.bytes ?? STEP_BYTES, tied = o.step?.tied ?? TIED_MAX, now = o.now ?? Date.now;
   // ---- what's there: the folder first (it costs nothing when it's gone)
   let realRoot: string;
@@ -216,21 +262,21 @@ export async function save(job: SaveJob, o: SaveOptions): Promise<Saved> {
   if (w.stopped) throw new SaveError("many", "the folder has too many files");
 
   mkdirSync(job.state, { recursive: true, mode: 0o700 });
-  const db = openList(join(job.state, "saved.sqlite")), cache = new Cache(join(job.state, "cache"));
+  const db = openList(list), cache = new Cache(join(job.state, "cache"));
   try {
-    const { repo, key } = await openRepo(store, o.core, job.password, job.state);
-    const read = await store.get("HEAD");
+    // (before anything is written)
+    const read = await readHead(store, job.state), { repo, key } = await openRepo(store, o.core, job.password, job.state);
     let head = read ? parseHead(read.body) : null, etag = read?.etag ?? null;
     if (head && head.host !== job.host) throw new SaveError("other-host", "another host saves there");
     const staged = new Map<string, Uint8Array>();
-    const fetch = async (k: string) => {
+    const fetch = partsOf(async (k: string) => {
       const kept = staged.get(k) ?? cache.get(k);
       if (kept) return kept;
       const r = await store.get(`repo/${k}`);
       if (!r) throw Object.assign(new Error("not there"), { status: 404 });
       cache.put(k, r.body);
       return r.body;
-    };
+    });
     /** `f`, once more without what the cache has if it was damaged */
     const trusted = async <T>(f: () => Promise<T>): Promise<T> => {
       try { return await f(); } catch (e) { if ((e as { kind?: string }).kind !== "CorruptBlob") throw e; cache.clear(); return f(); }
@@ -306,6 +352,8 @@ export async function save(job: SaveJob, o: SaveOptions): Promise<Saved> {
     /** HEAD moved to these, from the version this save goes on from */
     const moveHead = async (snapshot: string, index: string[]) => {
       const h: Head = { snapshot, generation: (head?.generation ?? 0) + 1, host: job.host, time: Math.floor(now() / 1000), index };
+      const first = !head;
+      if (first) keepStart(job.state, { ...readStart(job.state), head: JSON.stringify(h) });
       let e: string | null = null, x: unknown = new SaveError("moved", "something else saved there meanwhile");
       try { e = await store.swap("HEAD", enc.encode(JSON.stringify(h)), etag); } catch (y) { x = y; }
       if (e === null) {
@@ -315,6 +363,7 @@ export async function save(job: SaveJob, o: SaveOptions): Promise<Saved> {
         e = r!.etag;
       }
       head = h; etag = e;
+      if (first) endStart(job.state);
     };
     const fewer = async () => {
       if (!head || head.index.length <= (o.step?.index ?? INDEX_MANY)) return;
@@ -335,6 +384,7 @@ export async function save(job: SaveJob, o: SaveOptions): Promise<Saved> {
       for (const b of s.objects) staged.set(b.key, b.bytes);
       const next = await repo.snapshot(s.snapshot, fetch);
       if (!base || next.tree !== base.tree) {
+        if (!head && !readStart(job.state)) keepStart(job.state, {});
         for (const role of ["data", "index", "snapshot"]) for (const b of s.objects) if (b.role === role) await store.create(`repo/${b.key}`, b.bytes);
         // (the last data object has this step's trees, which the next one reads)
         const trees = s.objects.filter((b) => b.role === "data").at(-1);

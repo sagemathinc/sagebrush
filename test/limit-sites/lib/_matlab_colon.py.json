@@ -1,0 +1,12 @@
+{
+ "lib/_matlab_colon.py ::  :: TOO_LARGE = \"Maximum variable size allowed by the program is exceeded.\" #0": {
+  "class": "none",
+  "owner": "MATLAB front end",
+  "reason": "refuses nothing beyond MATLAB: a colon range with an infinite end point, whose elements are infinitely many; the census matches 'Maximum' in the message"
+ },
+ "lib/_matlab_colon.py :: _part :: part[:] = np.minimum(part, b) if d > 0 else np.maximum(part, b) #0": {
+  "class": "none",
+  "owner": "MATLAB front end",
+  "reason": "refuses nothing beyond MATLAB: a colon range with an infinite end point, whose elements are infinitely many; the census matches 'Maximum' in the message"
+ }
+}

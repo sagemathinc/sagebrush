@@ -22,10 +22,10 @@ test("a call through a variable an earlier input assigned is located at its '(' 
   assert.equal(b.get("f"), "var");
   assert.deepEqual(s.touched, ["f"]);
   assert.equal(located(magmaToPython("f(1, 2);", "<stdin>", { recover: "session", session: s })), true);
-  // (a function defined later is the user's own again)
+  // (a function defined later is the user's own again; the number of its arguments is checked at the "(")
   magmaToPython("function f(x) return x; end function;", "<stdin>", { recover: "session", session: s });
   assert.equal(b.get("f"), "fn");
-  assert.equal(located(magmaToPython("f(1, 2);", "<stdin>", { recover: "session", session: s })), false);
+  assert.equal(located(magmaToPython("f(1, 2);", "<stdin>", { recover: "session", session: s })), true);
   // (an input that doesn't translate, a cell's syntax error, runs nothing and leaves the bindings as they were)
   assert.throws(() => magmaToPython("k := ChangeRing; f := 1; k(;", "<cell>", { session: s }), MagmaSyntaxError);
   assert.equal(b.has("k"), false);

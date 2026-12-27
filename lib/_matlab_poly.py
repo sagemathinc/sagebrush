@@ -14,8 +14,8 @@ import _matlab as _m
 from _matlab import _bi, _box, _bs, _dims, _err, _farr, _finish, _isnumlike, _istext, _mat, _numel, _scalar, _text, _unmat, Cell, Char, class_, Str, StrArr
 
 
-# (the most element steps conv, polyval or interp1 may do in single arithmetic: conv's
-# products, polyval's coefficients times points, interp1's queries times columns)
+# (the most element steps conv or polyval may do in single arithmetic: conv's
+# products, polyval's coefficients times points)
 _SINGLE_STEPS_WORK = 20_000_000
 
 
@@ -850,9 +850,6 @@ def interp1_n(*args):
         if class_(a) not in ("double", "single"):
             raise _err("interp1 of %s input is not supported; x, v and xq are double or single, as its page says." % class_(a))
     single = _m._float_class(*args[:3]) == "single"
-    # (which of x, v and xq are single: a step of the linear formula is single when an operand is)
-    x_single, v_single, q_single = (False, class_(args[0]) == "single", class_(args[1]) == "single") \
-        if len(args) == 2 else tuple(class_(a) == "single" for a in args[:3])
     if single and method in ("pchip", "spline", "makima", "cubic"):
         raise _err("interp1's '%s' method with single values is not supported in Sagebrush: its slopes would "
                    "have to be computed in single arithmetic at each step." % method)
@@ -885,9 +882,6 @@ def interp1_n(*args):
     if Q.dtype.kind == "c":
         raise _err("interp1 at complex query points is not supported in Sagebrush.")
     qs = Q.reshape(-1).astype(np.float64)
-    if single and qs.size * V.shape[1] > _SINGLE_STEPS_WORK:
-        raise _err("interp1 at %d query points for %d column%s of values is not supported in Sagebrush: "
-                   "too much work." % (qs.size, V.shape[1], "s" * (V.shape[1] != 1)))
     nofill = method in ("pchip", "spline", "makima")
     if method == "cubic":
         # (cubic convolution, since R2020b, for evenly spaced points; for others the page's fallback, spline)
@@ -922,45 +916,29 @@ def interp1_n(*args):
     nanq = qs != qs
     outside = (qs < lo) | (qs > hi) | nanq
     if extrap is not None and extrap != "extrap":
-        fill, fv = outside, _scalar(extrap)
+        fill, fv = outside & ~nanq, _scalar(extrap)
     else:
         fill, fv = (outside if extrap != "extrap" and not nofill else np.zeros(qs.size, dtype=bool)), _math.nan
-    # (a NaN query that is not filled gives NaN; the rest are interpolated)
+    # (a NaN query gives NaN for every method, with 'extrap' and with an extrapolation value too: one run in MATLAB
+    # R2026b (26.2) Update 2, 2026-12-27, made with permission for this question only)
     nan_left = nanq & ~fill
     live = ~(fill | nan_left)
     k = np.clip(np.searchsorted(Xa, qs, side="right") - 1, 0, len(X) - 2)
     xk, xk1 = Xa[k], Xa[k + 1]
-    def lin(y0, y1):
-        if single:
-            # (the piece's slope times the query's distance from the piece's start, plus the
-            # start value; each step single when an operand is. Of the usual forms, this one
-            # alone matched Octave's results on queries chosen so that the forms all differ)
-            R = lambda z, on: _m._single_values(z) if on else z
-            dy, w, dq = R(y1 - y0, v_single), R(xk1 - xk, x_single), R(qs - xk, q_single or x_single)
-            sl = R(dy / w, v_single or x_single)
-            up = R(sl * dq, True)
-            r = R(up + y0, True)
-            # (a step that leaves single's range, or its full precision at the small end: in double)
-            out_ = np.zeros(qs.shape, dtype=bool)
-            for a, b in ((dy, y1 - y0), (w, xk1 - xk), (dq, qs - xk), (sl, (y1 - y0) / (xk1 - xk)), (up, (y1 - y0) / (xk1 - xk) * (qs - xk))):
-                out_ |= np.isfinite(b) & (np.isinf(a) | (b != 0) & (np.abs(b) < 2.0 ** -126))
-            r = np.where(out_, _m._single_values(line(y0, y1)), r) if np.any(out_) else r
-            return np.where(qs == xk, y0, np.where(qs == xk1, y1, r))
-        # (at a sample point, the sample, whatever its neighbour: y0 + (y1 - y0) may round, or be NaN)
-        return np.where(qs == xk, y0, np.where(qs == xk1, y1, line(y0, y1)))
 
-    def line(y0, y1):
-        w, dq = xk1 - xk, qs - xk
-        # (points, or a query and a point, so far apart that their difference overflows: halves)
-        t = np.where(np.isinf(w) | np.isinf(dq), (qs / 2 - xk / 2) / (xk1 / 2 - xk / 2), dq / w)
-        dy = y1 - y0
-        # (finite values so far apart that their difference overflows: each times its own weight)
-        far = np.isinf(dy) & np.isfinite(y0) & np.isfinite(y1) & (t >= 0) & (t <= 1)
-        return np.where(far, y0 * (1 - t) + y1 * t, y0 + t * dy)
-
+    if method == "linear":
+        # (computed in double, rounded once at the end for single; a complex v's parts apart, x and xq being real)
+        import _matlab_interp
+        ext, away = extrap == "extrap", fv if extrap is not None and extrap != "extrap" else _math.nan
+        if V.dtype.kind == "c":
+            out.real = _matlab_interp.linear_values(Xa, V.real, qs, ext, away)
+            out.imag = _matlab_interp.linear_values(Xa, V.imag, qs, ext, 0.0 if extrap is not None and not ext else _math.nan)
+            out.imag[nanq | (outside & (not ext))] = 0.0
+        else:
+            out = _matlab_interp.linear_values(Xa, V, qs, ext, away)
     # (every query is computed, and the filled ones replaced afterwards)
     with np.errstate(all="ignore"):
-        for j in range(V.shape[1]):
+        for j in range(V.shape[1] if method != "linear" else 0):
             col = V[:, j]
             if cubic:
                 def piecewise(y):
@@ -989,16 +967,8 @@ def interp1_n(*args):
                     vals = np.where((qs - xk) < (xk1 - qs), yk, yk1)
                 elif method == "previous":
                     vals = np.where(qs >= xk1, yk1, yk)
-                elif method == "next":
-                    vals = np.where(qs <= xk, yk, yk1)
-                elif V.dtype.kind == "c":
-                    # (a complex v is interpolated in its real and imaginary parts separately, x
-                    # and xq being real: an Inf or NaN in one part leaves the other part as it is)
-                    vals = np.empty(qs.size, dtype=np.complex128)
-                    vals.real = lin(yk.real, yk1.real)
-                    vals.imag = lin(yk.imag, yk1.imag)
                 else:
-                    vals = lin(yk, yk1)
+                    vals = np.where(qs <= xk, yk, yk1)
             out[:, j] = np.where(fill, fv, np.where(nan_left, _math.nan, vals))
     if vec:
         r = _box(out.reshape(-1).reshape(Q.shape))

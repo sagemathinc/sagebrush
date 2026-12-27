@@ -412,20 +412,12 @@ def _pp_shaped(vals, dims, xq):
 
 
 def _ppval(br, C, dim, xs):
-    """values at xs (a flat array): each piece's polynomial in x - breaks(i),
-    the end pieces extended beyond the breaks; one row per dimension"""
-    pieces = br.size - 1
-    k = np.searchsorted(br[1:-1], xs, side="right") if pieces > 1 else np.zeros(xs.size, dtype=np.int64)
-    t = xs - br[k]
-    out = np.zeros((dim, xs.size), dtype=C.dtype)
-    for di in range(dim):
-        rows = C[k * dim + di]
-        v = np.zeros(xs.size, dtype=C.dtype)
-        for j in range(C.shape[1]):
-            v = v * t + rows[:, j]
-        out[di] = v
-    out[:, np.isnan(xs)] = np.nan
-    return out
+    """values at xs (a flat array), one row per component: lib/_matlab_interp.py"""
+    import _matlab_interp
+    try:
+        return _matlab_interp.ppval_values(br, C, dim, xs)
+    except ValueError as e:
+        raise _err(str(e))
 
 
 def _cubic_coefs(x, y, d):
