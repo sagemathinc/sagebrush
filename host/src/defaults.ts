@@ -35,7 +35,7 @@ export const DEFAULTS = {
   // ---- the person's other hosts (peers/peers.ts, transport.ts)
   /** those one host works with at once */
   linkedHosts: 32,
-  /** calls of one other host's at once after a quiet spell (all its records take some 150), then a minute; past them its
+  /** calls of one other host's at once after a quiet spell (all its records take some 260), then a minute; past them its
    *  connection is closed */
   hostCallBurst: 300, hostCallsPerMinute: 120,
   /** …and what it says is new, in a minute (main.ts says it at most ten times a second) */

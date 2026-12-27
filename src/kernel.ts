@@ -501,6 +501,9 @@ export function interactNote(spec: any): string {
   }
   if (more) values.push(`and ${more} more`);
   // (it is this kernel, not Jupyter, that can't draw them yet: front ends draw widgets for kernels speaking their protocol)
+  if (controls.some((c) => c?.kind === "button" && c.manual === true)) {
+    return "[The Sagebrush kernel can't show the Run Interact button in Jupyter yet. The function has not run.]";
+  }
   const said = spec?.name === "widgets_changed"
     ? "The Sagebrush kernel can't show these widgets' controls in Jupyter yet; they keep their values"
     : `The Sagebrush kernel can't show interact controls in Jupyter yet, so ${String(spec?.name ?? "f").slice(0, 40)} ran once with its default values`;

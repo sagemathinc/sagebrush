@@ -2281,9 +2281,9 @@ class QuotientRing_:
 
     def random_element(self, *args, **kwds):
         """A random representative of degree below the modulus degree."""
-        from _sage_poly import _admit_terms
+        from _sage_poly import _EACH_MADE, _admit_terms
         n = int(self.degree())
-        _admit_terms(n, "Sampling a polynomial residue")
+        _admit_terms(n, "Sampling a polynomial residue", _EACH_MADE)
         return self([self.base_ring().random_element(*args, **kwds) for _ in range(n)])
 
     def modulus(self):

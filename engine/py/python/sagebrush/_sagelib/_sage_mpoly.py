@@ -2936,6 +2936,8 @@ class MPolynomial:
             return self.change_ring(SR) == o.change_ring(SR)
         elif isinstance(o, MPolynomial) and _varies_over_symbols(self, o):
             return False
+        elif getattr(type(o), "_no_scalar", False):
+            return NotImplemented
         else:
             t = type(o)
             if self._ring._engine == "q" and t is not MPolynomial and t is not int:

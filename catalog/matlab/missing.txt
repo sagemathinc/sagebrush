@@ -67,7 +67,6 @@ clf
 clim
 clock
 close
-colon
 colorbar
 colormap
 colororder
@@ -300,7 +299,6 @@ lt
 lu
 magic
 mat2cell
-mat2str
 material
 mesh
 meshgrid

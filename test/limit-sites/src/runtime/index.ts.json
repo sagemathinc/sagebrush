@@ -4,6 +4,16 @@
   "owner": "the display formatters (agents UI)",
   "reason": "IPython's catch_format_error: a formatter's NotImplementedError says it has no such format, so it is left out quietly; refuses nothing of Sagebrush's"
  },
+ "src/runtime/index.ts :: formatOne :: if (limit === null && firefoxStacks && raisedFrames(e).cut) out.push(`  [the outermost calls are missing: Firefox keeps only the last ${framesKept()} JavaScript calls]\\n`); #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "Firefox's own limit: it keeps the innermost 128 JavaScript frames of a stack whatever Error.stackTraceLimit says. No limit of ours; a traceback that misses frames says so"
+ },
+ "src/runtime/index.ts :: framesKept :: const framesKept = (): number => (stacksAreText() && firefoxStacks ? Math.min(FIREFOX_FRAMES, Error.stackTraceLimit) : Error.stackTraceLimit); #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "Firefox's own limit: it keeps the innermost 128 JavaScript frames of a stack whatever Error.stackTraceLimit says. No limit of ours; a traceback that misses frames says so"
+ },
  "src/runtime/index.ts :: interrupted :: if (O.truth(O.gt(f, 2))) return raise(T.NotImplementedError); #0": {
   "class": "none",
   "owner": "Python standard library",
