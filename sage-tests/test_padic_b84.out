@@ -49,7 +49,7 @@
 16 Teichmuller cap PrecisionError
 16 Teichmuller prime TypeError
 16 Teichmuller zero (0, O(5^2), 1 + O(5^3))
-17 low precision square root PrecisionError
+17 low precision square root []
 17 nonsquare control ([], False)
 19 unary inverse (3 + 2*5 + 2*5^2 + O(5^3), 5-adic Field with capped relative precision 3)
 19 inverse unknown PrecisionError
