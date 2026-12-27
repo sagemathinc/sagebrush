@@ -36,17 +36,40 @@ export function defines(name: string): boolean {
 /** Each .math[data-tex] under root, typeset. `macros`: KaTeX macros to use (a chat's: agents/chat-macros.ts), copied for
  *  each formula so a \gdef in one can't leak into the next; KaTeX's own maxExpand bounds them. `tex`: each formula's
  *  source as it's rendered (a chat's: its definitions taken out, since they apply through `macros`). `together` (without
- *  `macros`): what one defines at its top level (\newcommand, \def) the later ones know. */
-export function typeset(root: Element, opts: { macros?: Record<string, string>; tex?: (s: string) => string; together?: boolean } = {}) {
+ *  `macros`): what one defines at its top level (\newcommand, \def) the later ones know. `still`: put there once the fonts
+ *  they're set in are there, the rarer ones too (\mathbb, \mathbf), all at once; at once if they are already. */
+export function typeset(root: Element, opts: { macros?: Record<string, string>; tex?: (s: string) => string; together?: boolean; still?: boolean } = {}) {
   void ready();
-  const shared = newMacros();
+  const shared = newMacros(), made: [HTMLElement, HTMLElement, string | undefined][] = [];
   for (const el of root.querySelectorAll<HTMLElement>(".math[data-tex]")) {
     try {
-      const tex = opts.tex ? opts.tex(el.dataset.tex ?? "") : el.dataset.tex ?? "";
-      katex.render(tex, el, { displayMode: el.classList.contains("display"), throwOnError: false, output: "htmlAndMathml", ...(opts.macros ? { macros: { ...opts.macros }, maxExpand: 1000 } : opts.together ? sharedMacros(tex, shared) : {}) });
-      if (opts.together) unnumbered(el);
+      const tex = opts.tex ? opts.tex(el.dataset.tex ?? "") : el.dataset.tex ?? "", into = opts.still ? document.createElement("span") : el;
+      if (opts.still) made.push([el, into, el.dataset.tex]);
+      katex.render(tex, into, { displayMode: el.classList.contains("display"), throwOnError: false, output: "htmlAndMathml", ...(opts.macros ? { macros: { ...opts.macros }, maxExpand: 1000 } : opts.together ? sharedMacros(tex, shared) : {}) });
+      if (opts.together) unnumbered(into);
     } catch {
       // left as the source text
     }
   }
+  // (one whose source is another by then has been, or will be, typeset anew)
+  const put = () => { for (const [el, into, tex] of made) if (into.firstChild && el.dataset.tex === tex) el.replaceChildren(...into.childNodes); };
+  const wait = made.length ? fontsOf(made.map((m) => m[1])) : null;
+  if (wait) void wait.then(put); else put();
+}
+// (the classes of KaTeX's parts whose fonts have been asked for and are there: which font a part has goes by them)
+const there = new Set<string>();
+/** The fonts `boxes`, formulas typeset and not in the page yet, are set in, loaded: null if they are there; else done once
+ *  they are, or haven't come in 3 s. The browser says which: it asks for a font as what's set in it is laid out, seen or not. */
+function fontsOf(boxes: HTMLElement[]): Promise<void> | null {
+  const names = new Set(boxes.flatMap((b) => [...b.querySelectorAll("[class]")].map((e) => e.getAttribute("class")!)));
+  if ([...names].every((c) => there.has(c))) return null;
+  const off = document.createElement("div");
+  off.style.cssText = "position: fixed; top: 0; left: 0; width: 0; height: 0; overflow: hidden; visibility: hidden";
+  off.append(...boxes);
+  document.body.append(off);
+  off.getBoundingClientRect();
+  const late = [...document.fonts].filter((f) => f.status === "loading" && /^["']?KaTeX_/.test(f.family)), all = () => { for (const c of names) there.add(c); };
+  off.remove();
+  if (!late.length) { all(); return null; }
+  return Promise.race([Promise.all(late.map((f) => f.loaded)).then(all), new Promise<void>((r) => setTimeout(r, 3000))]).catch(() => {});
 }

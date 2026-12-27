@@ -335,7 +335,7 @@ export function chatTexts(thread: Thread): string[] {
 
 /** The page's math module (web/math.ts), loaded when there's math. */
 export interface MathModule {
-  typeset(el: Element, o?: { macros?: Record<string, string>; tex?: (s: string) => string }): void;
+  typeset(el: Element, o?: { macros?: Record<string, string>; tex?: (s: string) => string; /** shown once every font they're set in is there */ still?: boolean }): void;
   defines?(name: string): boolean;
   /** its stylesheet and fonts are there */
   ready?(): Promise<void>;
