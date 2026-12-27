@@ -17,7 +17,8 @@
 //     pr, repo or file watch saw while its agent is mid-turn goes into that turn, at most once a minute (the rest
 //     together), and not while the agent waits for the person's permission; a reminder, a sensor or a schedule waits for
 //     a turn of its own, as does what the running turn can't take; never dropped. One that went into a turn that ended
-//     without its agent known to have it starts the next, saying that it may have reached it already. What a wake
+//     without its agent known to have it starts the next, saying that it may have reached it already. What the agent
+//     was shown first, as it asked (shown, news), isn't told again. What a wake
 //     quotes (titles, comments, lines) is untrusted text, quoted, said to be data and not instructions.
 //   - The person's controls: pause every wake on the host (held, listed, sent on resume), the wake budget (budget.ts:
 //     past it, wakes are held, never dropped), and ending any watch. One overview lists everything that can wake their
@@ -379,6 +380,38 @@ export function openWatches(o: WatchesOptions) {
     changed();
     return false;
   }
+  /** What an agent has been shown when it asked, before it was told: held wakes with these keys go no more, and one that's
+   *  in its turn doesn't go again if that turn ends before it's known to be read. */
+  function shown(chat: string, keys: string[]) {
+    const { held, taken } = st, all = held[chat] ?? [], n = st.sending[chat] ?? 0, mine = all.filter((h, i) => i >= n && keys.includes(h.key));
+    for (const h of st.sent?.[chat]?.lines ?? []) if (keys.includes(h.key)) known.add(`${chat}/${h.key}`);
+    if (!mine.length) return;
+    letGo(chat, mine);
+    // (not written: it stays as it was, and is told in its turn)
+    if (!flush()) st = { ...st, held, taken };
+    changed();
+  }
+  const known = new Set<string>();
+  /** Held wakes let go, their senders' own keys kept as taken (written by the caller). */
+  function letGo(chat: string, mine: Held[]) {
+    const { [chat]: all = [], ...held } = st.held, rest = all.filter((h) => !mine.includes(h));
+    st = { ...st, held: rest.length ? { ...held, [chat]: rest } : held, taken: [...(st.taken ?? []), ...mine.filter((h) => h.once).map((h) => ({ key: h.key, at: now() }))].slice(-MAX_TAKEN) };
+  }
+  /** What a conversation's watches saw and its agent hasn't been told yet, for the agent that asks: whole, and then not told
+   *  again. Reminders wait for their turn; nothing goes while the person pauses wake-ups. */
+  function news(chat: string): string {
+    if (stopped || st.paused) return "";
+    checkReach(chat);
+    const { held, taken } = st, n = st.sending[chat] ?? 0, mine: Held[] = [];
+    let size = 0;
+    for (const h of (held[chat] ?? []).slice(n)) { if (h.from && joins(h)) { if (mine.length && (size += h.line.length + 1) > MESSAGE_CHARS) break; if (mine.length === 0) size = h.line.length; mine.push(h); } }
+    if (!mine.length) return "";
+    const text = mine.map(stateNow).join("\n");
+    letGo(chat, mine);
+    if (!flush()) { st = { ...st, held, taken }; return ""; }
+    changed();
+    return text;
+  }
   /** Whether one with this key is held, or was delivered (as far back as those are kept). */
   const hasWake = (chat: string, key: string) => !!st.held[chat]?.some((h) => h.key === key) || !!st.taken?.some((x) => x.key === key);
   function hold(chat: string, lines: Held[]) {
@@ -423,7 +456,7 @@ export function openWatches(o: WatchesOptions) {
       if (had === "unread") {
         here.delete(chat);
         const { [chat]: _g, ...goes } = st.goes ?? {};
-        st = { ...st, goes, held: { ...st.held, [chat]: [...m.lines.map((h) => ({ ...h, again: true as const })), ...(st.held[chat] ?? [])] }, lost: m.lost ? { ...st.lost, [chat]: (st.lost[chat] ?? 0) + m.lost } : st.lost };
+        st = { ...st, goes, held: { ...st.held, [chat]: [...m.lines.filter((h) => !known.delete(`${chat}/${h.key}`)).map((h) => ({ ...h, again: true as const })), ...(st.held[chat] ?? [])] }, lost: m.lost ? { ...st.lost, [chat]: (st.lost[chat] ?? 0) + m.lost } : st.lost };
         continue;
       }
       if (had) { const { [chat]: _g, ...goes } = st.goes ?? {}; st = { ...st, goes }; continue; }
@@ -896,7 +929,7 @@ export function openWatches(o: WatchesOptions) {
       }));
       return [...mine, ...sources.flatMap((f) => { try { return f(); } catch { return []; } })];
     },
-    wake, wakeSaved, hasWake,
+    wake, wakeSaved, hasWake, shown, news,
     isPaused: () => st.paused,
     /** The person's pause of every wake on this host: held (listed), sent on resume. Written before it applies. */
     setPaused(on: boolean) {

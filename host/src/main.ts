@@ -543,6 +543,7 @@ export function startHost(o: HostOptions) {
       ...o.jobs, dir: join(o.dir, "jobs"), log, onProcess: running.onProcess, changed: () => transport?.notify("job.changed", {}),
       env: () => Object.fromEntries(Object.entries(agentEnv()).filter(([, v]) => typeof v === "string" && !secrets().some((x) => x.length >= 8 && v.includes(x)))),
       tell: (chat, line, key) => !ch.get(chat) || watches!.wakeSaved(chat, line, key, undefined, true),
+      shown: (chat, keys) => watches!.shown(chat, keys),
       where: (chat) => {
         if (ch.freshRun(chat)) return { why: "a session a sensor started ends with its run, so it starts no jobs: use your own shell" };
         const meta = ch.get(chat)?.meta;

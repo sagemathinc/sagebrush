@@ -100,13 +100,13 @@ A message goes to an agent's name on this host (`tests`; the code says `handle`)
 - `send_message` delivers into the other conversation as that agent's message (`author: agent`, `from: <name>`).
 - The receiving agent is given it framed as quoted material from that agent, never as the person's instructions.
 - The sender is the calling conversation's name, from the tool endpoint's token.
-- What one agent sends another goes in the order it was sent. While one waits, whatever for, the next waits behind it.
+- What one agent sends another goes in the order it was sent. While one waits, whatever for, the next waits behind it. An agent that works gets it into its turn ([agents.md](agents.md)).
 
 **On another host**
 - `list_agents` shows who there shares a tag, with only the tags they share, what each does now, and no chat's title. The same tag on two hosts is one group. A name that two agents there have for the sender (it's in both their projects) is refused, never guessed. It asks for the tags of the agent that wants to know. A message asks about the one agent it's for.
 - Tags go to another host as hashes, keyed with what only the two hosts can work out ([global.md](global.md), What each can do).
 - A message is written to this host's disk first. If the other host isn't connected, is paused, or has had as many as it takes for now, it's held here (at most 1,000 in all), listed by `messages.list`, and goes in its turn as soon as it can. The sender is told that it's held and why. Its text stays here until the other host has just said that the two agents still share a tag.
-- It has one id, and one state: it waits here, it waits in the recipient's queue there, or it's over (delivered, or not). Only the other host's answer about that id changes it. Where an answer got lost, that host is asked what became of the id before anything is done or said. So it arrives once, or it's said that it didn't. It has arrived when its agent is given it, which the other host writes down first: stopped just before that, it waits there again.
+- It has one id, and one state: it waits here, it waits there (in the recipient's queue, or in its turn, not read yet), or it's over (delivered, or not). Only the other host's answer about that id changes it. Where an answer got lost, that host is asked what became of the id before anything is done or said. So it arrives once, or it's said that it didn't. It has arrived when its agent is given it, which the other host writes down first: stopped just before that, it waits there again.
 - One that waited in a queue there as that host stopped waits there again as it's back. One that was dropped there all the same (its agent's program broke off, a full disk) goes again, before those sent after it. One that the person's Stop dropped doesn't.
 - `within_minutes` counts from the call.
 - Which host it's from is the receiving host's own word, from the record the person signed. The name and tags are the sending host's word.

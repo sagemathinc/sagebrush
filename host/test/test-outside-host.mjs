@@ -77,6 +77,12 @@ ok(hello.me.called === "sagebrush" && JSON.stringify(hello.me.projects) === JSON
   await c.call("outside.took", { ids: its.map((m) => m.id) });
   ok(its.length === 1 && its[0].from === "tests" && its[0].text.endsWith("@sagebrush it's red again. @secret too.") && /answer its author \(send_message\)/.test(its[0].text) && /@sagebrush@outside got it as a message from you/.test(await post) && /@secret wasn't sent it/.test(await post), "a post on the board that names it goes to it as a message, once", [its, await post]);
   await c.call("outside.done", { ids: its.map((m) => m.id) });
+  // (its agent at work: it comes into that turn)
+  H.chats.send(tests, { id: "p1", text: "hold the build" }); await until(() => H.chats.takesWake(tests));
+  const turns = () => H.chats.get(tests).after(0, 1e9).filter((e) => e.params.event?.type === "turn_started").length, k = turns();
+  const mid = (await c.call("outside.send", { id: "m3", to: "tests", text: "While you work" })).result;
+  ok(mid.state === "starting" && H.chats.isRunning(tests), "its agent works: it goes into that turn, and isn't said to be read yet", mid);
+  ok(await until(async () => (await became("m3")).turn === "ended", 20_000) && turns() === k && came(H, tests).filter((m) => m.text === "While you work").length === 1, "…read there, and its sender hears how that turn ended", [await became("m3"), turns() - k]);
 }
 // ================= its key in two places
 {
