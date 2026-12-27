@@ -26,6 +26,13 @@ export const END_ROW: Record<EndKind, string> = {
 /** …beside a name in a narrow list, where the whole is in its tip. */
 export const END_SHORT: Record<EndKind, string> = { filter: "flagged", full: "too long", limit: "limit reached", credit: "no credit", signin: "signed out", overloaded: "overloaded", network: "no connection", program: "cut off", host: "cut off", stopped: "stopped", unknown: "error" };
 
+/** When a turn that goes on by itself does: "at 14:05", with its day if that's another. */
+export function againAt(at: number, now = Date.now()): string {
+  if (at - now < 60_000) return "in a moment";
+  const d = new Date(at), today = d.toDateString() === new Date(now).toDateString();
+  return `${today ? "" : `on ${d.toLocaleDateString(undefined, { month: "short", day: "numeric" })} `}at ${d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}`;
+}
+
 /** A provider's sentence as it's quoted elsewhere: one line, nothing in it that can't be seen, not too long. */
 export function sentence(s: unknown, max = 300): string {
   const c = [...String(s ?? "").replace(/[\p{C}\p{Zl}\p{Zp}\s]+/gu, " ").trim()];

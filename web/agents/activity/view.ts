@@ -43,7 +43,7 @@ export type ViewOptions = {
   /** the turns running now, on every computer and in this browser */
   running: () => Running[];
   /** the agents whose last turn didn't end well, the latest first: why in a few words, and what the provider said */
-  stopped: () => { id: string; title: string; where: string; words: string; says: string; at: number }[];
+  stopped: () => { id: string; title: string; where: string; words: string; says: string; at: number; /** that it goes on by itself, and when */ then?: string }[];
   /** stops one: what went wrong, if anything did */
   stop: (r: Running) => Promise<string | null>;
   openChat: (id: string) => void;
@@ -338,7 +338,7 @@ export function mountActivity(o: ViewOptions): View {
   function stops(): Kid {
     const l = o.stopped(), few = l.length > FEW + 1 && !shownAll.has("Stopped") ? l.slice(0, FEW) : l;
     return l.length > 0 && el("section", "act-things act-stops", {}, el("h4", "", {}, "Stopped"), ...few.map((s) => el("div", "act-run", { "data-stopped": s.id },
-      el("span", "act-dot bad", { "aria-hidden": "true" }), el("span", "act-t", { title: s.title }, s.title), el("span", "act-sub", { title: s.says }, `${s.words}, ${ago(s.at)}, ${s.where}`),
+      el("span", s.then ? "act-dot" : "act-dot bad", { "aria-hidden": "true" }), el("span", "act-t", { title: s.title }, s.title), el("span", "act-sub", { title: s.says }, `${s.words}, ${ago(s.at)}, ${s.where}${s.then ? `. ${s.then}` : ""}`),
       button("Open", `stopped ${s.id}`, () => { win.close(); o.openChat(s.id); }, "btn", { "aria-label": `Open ${s.title}` }))),
       few.length < l.length && button(`${l.length - few.length} more`, "more Stopped", () => { shownAll.add("Stopped"); draw(); }, "act-more-of"));
   }

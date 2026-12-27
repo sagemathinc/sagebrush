@@ -344,6 +344,22 @@ export function accountChoice(stateDir: string, log: (s: string) => void = () =>
       for (const m of members) if (!(m.limited_until && m.limited_until > Date.now())) saving(`${meta.agent}/${m.id}`, () => pool.report(m.id, { status: "rejected" }));
       log(`the subscription ${id} (${meta.agent}) is limited: the next turns use another while there is one`);
     },
+    /** …when a turn of its can run again (ms): now, if another subscription has room. null: its program didn't say until when
+     *  this one is limited, and there's no other. Asked before `limited` marks it so for a while of our own guessing. */
+    freeAt(meta: ChatMeta): number | null {
+      const k = meta.agent as AgentKind, id = current.get(key(meta));
+      if (!id || !AGENT_KINDS.includes(k)) return null;
+      const pool = poolOf(k), mine = together(k, id), now = Date.now();
+      const at = pool.members.filter((m) => { const s = spec(k, m.id); return !!s && !leaving.has(placeOf(s)) && folderOf(s) !== "replaced" && known.get(kid(s))?.signedIn !== false; })
+        .map((m) => (mine.includes(m.id) && !(m.limited_until && m.limited_until > now) ? Infinity : availableAt(m, pool.cost(), now)));
+      const first = Math.min(...at);
+      return Number.isFinite(first) ? first : null;
+    },
+    /** Whether this conversation's program says now that it's signed in. */
+    async signedInNow(meta: ChatMeta): Promise<boolean> {
+      const id = current.get(key(meta)), s = id && AGENT_KINDS.includes(meta.agent as AgentKind) ? spec(meta.agent as AgentKind, id) : undefined;
+      return !!s && !!o.programs && (await ask(s))?.signedIn === true;
+    },
     who: (id: string) => Object.hasOwn(names.identities, id) ? names.identities[id] : undefined,
     accounts: () => specs.map((a) => ({ ...a })),
     /** A conversation is gone. */

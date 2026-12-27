@@ -46,7 +46,7 @@ export function openProjectPage(id: string) {
     const as = a.handle ? ` @${a.handle}` : a.host.id ? " no name yet" : "", leads = a.chat === lead;
     if (r.called !== as + leads) { r.called = as + leads; r.as.replaceChildren(as, ...(leads ? [", ", leadSign(calledTag(id)), " coordinator"] : [])); }
     put(r.at, ` ${a.host.id ? "on" : "in"} ${a.host.name}`);
-    const stopped = !off && !a.waiting && !a.running && !!a.stopped, kind = JSON.stringify([info, a.running, a.waiting, stopped]);
+    const stopped = !off && !a.waiting && !a.running && !!a.stopped && !a.stopped.again, kind = JSON.stringify([info, a.running, a.waiting, stopped]);
     if (r.said === kind) return;
     r.said = kind;
     r.el.title = info.tip;
@@ -131,7 +131,7 @@ export function openProjectPage(id: string) {
     drawLead(l);
     if (details.open) void drawTogether(l);
     none.hidden = l.length > 0;
-    const near = l.filter((a) => a.host.state === "on"), on = near.filter((a) => a.running).length, cut = near.filter((a) => a.stopped && !a.running && !a.waiting).length, t = l.length ? `${l.length}${on ? ` · ${on} working now` : ""}${cut ? ` · ${cut} stopped` : ""}` : "";
+    const near = l.filter((a) => a.host.state === "on"), on = near.filter((a) => a.running).length, cut = near.filter((a) => a.stopped && !a.stopped.again && !a.running && !a.waiting).length, t = l.length ? `${l.length}${on ? ` · ${on} working now` : ""}${cut ? ` · ${cut} stopped` : ""}` : "";
     if (count.textContent !== t) count.textContent = t;
   }
   hooks.sideRender.push(draw); hooks.activity.push(draw);

@@ -13,7 +13,7 @@ import { fileMode, leavePlaces, showChat } from "./home";
 import { hooks } from "./hooks";
 import { linkOf, onOurs, openLink, ourHosts } from "./host-live";
 import { openThings } from "./open-things";
-import { stoppedHere, stopWords } from "./project-who";
+import { goesOn, stoppedHere, stopWords } from "./project-who";
 import { session, state } from "./session";
 import { hostAgents } from "./state";
 import { uiNext } from "./ui-flag";
@@ -34,7 +34,7 @@ const running = () => [
 /** The agents whose last turn didn't end well, the latest first. */
 const stopped = () => [
   ...state.threads.filter((t) => !session.isRunning(t)).flatMap((t) => { const s = stoppedHere(t); return s ? [{ id: t.id, title: t.title, where: "in this browser", words: stopWords(s), says: s.says, at: s.at }] : []; }),
-  ...(hostAgents?.hosts() ?? []).flatMap((h) => h.chats.flatMap((c) => (c.stopped ? [{ id: c.id, title: c.title, where: `on ${h.name}`, words: stopWords(c.stopped), says: c.stopped.says, at: c.stopped.at }] : []))),
+  ...(hostAgents?.hosts() ?? []).flatMap((h) => h.chats.flatMap((c) => (c.stopped ? [{ id: c.id, title: c.title, where: `on ${h.name}`, words: stopWords({ kind: c.stopped.kind }), says: c.stopped.says, at: c.stopped.at, ...(c.stopped.again ? { then: goesOn(c.stopped.again) } : {}) }] : []))),
 ].sort((a, b) => b.at - a.at);
 async function load(): Promise<View | null> {
   if (view) return view;

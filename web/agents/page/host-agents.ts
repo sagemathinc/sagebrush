@@ -1478,7 +1478,7 @@ const hostAgents: import("./state").HostAgents = {
       const no = (await ensure(l)) ? await l.chats.afresh(id, turn.turn_id, again) : `${l.record.name} can't be reached`;
       if (no !== null) toast(`Not done: ${no}`, 6000);
     } } };
-    return GOES_ON.has(s.kind) && mayResend(id) ? { goOn: () => void resend(id, GO_ON, false) } : {};
+    return { ...(s.again ? { again: s.again } : {}), ...(GOES_ON.has(s.kind) && mayResend(id) ? { goOn: () => void resend(id, GO_ON, false) } : {}) };
   },
   mayResend, resend, clear, clearable: (id) => clearable(nowId(id)),
   settings: (id, at) => settings(id, at),

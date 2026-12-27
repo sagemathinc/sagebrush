@@ -60,14 +60,14 @@ export type ChatSummary = {
   cut?: { turn: string; by: string; why?: string };
   /** how that turn ended, if not well, nor by the person's Stop (host/docs/chats.md; a host from before says nothing).
    *  Read with stoppedOf. */
-  stopped?: { turn: string; kind: string; at: number; says?: string; twice?: boolean; stuck?: boolean };
+  stopped?: { turn: string; kind: string; at: number; says?: string; twice?: boolean; stuck?: boolean; /** when it goes on by itself (host/src/chats/goes-on.ts) */ again?: number };
 };
-export type Stopped = { turn: string; kind: EndKind; at: number; says: string; twice: boolean; stuck: boolean };
+export type Stopped = { turn: string; kind: EndKind; at: number; says: string; twice: boolean; stuck: boolean; again?: number };
 /** …as it's shown: a kind this page doesn't know is an unknown one. null: it goes on, or ended well. */
 export function stoppedOf(c: Pick<ChatSummary, "stopped" | "running"> | null | undefined): Stopped | null {
   const s = c?.stopped;
   if (!s || typeof s !== "object" || c.running || typeof s.turn !== "string") return null;
-  return { turn: s.turn, kind: isEndKind(s.kind) ? s.kind : "unknown", at: Number.isFinite(s.at) ? s.at : 0, says: sentence(s.says), twice: s.twice === true || s.stuck === true, stuck: s.stuck === true };
+  return { turn: s.turn, kind: isEndKind(s.kind) ? s.kind : "unknown", at: Number.isFinite(s.at) ? s.at : 0, says: sentence(s.says), twice: s.twice === true || s.stuck === true, stuck: s.stuck === true, ...(typeof s.again === "number" && s.again > 0 && s.again < 8e15 ? { again: s.again } : {}) };
 }
 /** The chats of a host's list that this browser keeps, the latest first: 500 of them, and no more than this many characters. */
 export const LIST_KEPT = 400_000;
@@ -752,8 +752,9 @@ export class HostChats {
   async retry(conversation: string, turn: string): Promise<boolean | { failed: string }> { const r = await this.change(conversation, "chat.retry", { turn }, { till: "known" }), x = r.result as { retried?: unknown } | undefined; return x ? x.retried === true : { failed: why(r) }; }
   /** Stop. `turn`: the one the person saw running as they pressed (a later one goes on); none: whatever runs. */
   async interrupt(conversation: string, turn?: string, of?: Place): Promise<string | null> { const r = await this.change(conversation, "chat.interrupt", turn ? { turn } : {}, { of, till: turn ? "gone" : "known", must: !of }); return r.result ? null : why(r); }
-  /** Whether a conversation's agent would still be told to go on with this turn: its last, cut off, and not by the person. */
-  mayGoOn(conversation: string, turn: Turn): boolean { const c = this.chats.find((x) => x.id === conversation); return !!c?.cut && !c.running && c.cut.turn === turn.turn_id && c.cut.by !== "person" && turn.cut?.by !== "person"; }
+  /** Whether a conversation's agent would still be told to go on with this turn: its last, cut off, and not by the person;
+   *  or it goes on by itself. */
+  mayGoOn(conversation: string, turn: Turn): boolean { const c = this.chats.find((x) => x.id === conversation), s = stoppedOf(c); if (s?.again && s.turn === turn.turn_id && turn.cut?.by !== "person") return true; return !!c?.cut && !c.running && c.cut.turn === turn.turn_id && c.cut.by !== "person" && turn.cut?.by !== "person"; }
   /** The person's Stop for such a turn: null once the host has it, else why not. */
   async dontGoOn(conversation: string, turn: string): Promise<string | null> {
     const r = await this.change(conversation, "chat.interrupt", { turn });
@@ -968,6 +969,8 @@ const jobTitle = (q: string) => { try { return `“${String(JSON.parse(q)).slice
  *  indented, or in quotes on the same line). fresh: a new session answers it, not the chat's agent. */
 export function wokenBy(text: string, fresh = false, into = false): string {
   if (/^\[From this host \(Sagebrush\): [^\n]*, so the person cleared your context and asks you to go on\./.test(text)) return `Its computer told it to start afresh and go on${/^(?:The last message, which|The person gives you|What this host had told)/m.test(text) ? ", with the last message" : ""}`;
+  const again = /^\[From this host \(Sagebrush\): your last turn was cut short at [\d: -]+ UTC: ([^.\n]*)\./.exec(text)?.[1];
+  if (again) return `Went on by itself, after its turn was cut short: ${again}`;
   if (text.startsWith("[work it left running has finished]")) return "Work it left running has finished";
   const cut = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1)}…` : s), said: string[] = [], news: string[] = [], lines = text.split("\n");
   for (const [i, l] of lines.entries()) {

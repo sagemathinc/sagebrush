@@ -28,7 +28,7 @@ for (const x of ["claude", "codex"]) chmodSync(join(STUBS, x), 0o755);
 Object.assign(process.env, { STUB_LOG: join(home, "stub.log"), STUB_DOWN: join(home, "down"), STUB_OUT: join(home, "out"), CODEX_HOME: join(home, "codex"), CLAUDE_CONFIG_DIR: join(home, "claude") });
 
 const start = (dir, name, more = {}) => {
-  const said = [], H = startHost({ dir: join(home, dir), name, work: join(home, `${dir}-w`), port: 0, origins: [], site: "https://sagebrush.space/", given: { claude: join(STUBS, "claude"), codex: join(STUBS, "codex") }, log: (l) => said.push(l), peers: { awayMs: 2000, retryMs: 500 }, watches: { every: { batch: 80, tick: 100 } }, ends: { gather: 1200, quiet: 1500, tick: 200 }, ...more });
+  const said = [], H = startHost({ dir: join(home, dir), name, work: join(home, `${dir}-w`), port: 0, origins: [], site: "https://sagebrush.space/", given: { claude: join(STUBS, "claude"), codex: join(STUBS, "codex") }, log: (l) => said.push(l), peers: { awayMs: 2000, retryMs: 500 }, watches: { every: { batch: 80, tick: 100 } }, ends: { gather: 1200, quiet: 1500, tick: 200 }, goesOn: { waits: [] }, ...more });
   return Object.assign(H, { said });
 };
 let n = 0;

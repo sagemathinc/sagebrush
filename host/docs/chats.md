@@ -187,7 +187,7 @@ agent's own look back at its conversation (`find_message`, `chat_read`, `chat_se
 address of a message there still opens.
 
 `stopped`, in the list, is how the last turn ended, if not well nor by the person's Stop, until another turn begins:
-`{turn, kind, at, says?, twice?, stuck?}`. `kind` is one of `web/workspace/agent-chat/turn-end.ts`, `says` the provider's
+`{turn, kind, at, says?, twice?, stuck?, again?}`. `kind` is one of `web/workspace/agent-chat/turn-end.ts`, `says` the provider's
 own sentence. `twice`: the provider's filter stopped its last two turns, so the person is asked to look. `stuck`: it was
 refused at once both times (or couldn't even be compacted), so something earlier in its context sets the filter off and
 every message will be refused; what would wake the agent waits. The host never retries such a turn, changes its words or
@@ -197,6 +197,18 @@ context is cleared as `chat.clear` does, so the agent's next session has its ins
 has, and the agent is told by the host why, its name, its projects and to go on from its notes; with `again: true` also,
 quoted, what that turn had. What the person or other agents wrote and still waits there isn't
 dropped: it runs after that.
+
+**A turn that a passing fault cut short goes on by itself** (`src/chats/goes-on.ts`): after `overloaded` and `network`,
+about 30 seconds later, then 2, 8, 20 and 60 minutes, at most five tries in a row; after `limit`, once a sign-in it can use
+has room, if its program said until when. Never after any other kind (the filter's refusals above all), nor a command, a
+fresh run or a turn that only had notices. The plan, `again: {at, n}`, is in the turn's own `turn_finished` event, and
+`again` in the list is its time. It's a new turn, begun by the host's message (`again`: the turn it goes on with), which
+says that the last one was cut short and why, which steps it had begun, that they may have run, and what it had been given.
+Once that message is on its way to the agent (`dispatching`) it's never given a second time, also if the host is killed.
+Whatever anyone writes goes first: that turn begins by being told of the one cut short, and the plan is over; so it is with
+`chat.interrupt {turn}` for that turn, and with `chat.clear`. Wakes wait till it's over. A plan more than a day overdue (the
+computer was off) isn't taken up. A sign-in that failed is looked at again after 1, 5 and 20 minutes: if the program says
+that it's signed in by then, what waited goes on.
 
 `claudeModels` is the Claude models the host offers, for a client's model menu: `[{id, label, line}]` in menu order,
 the default first (today `{id: "claude-opus-5-6", label: "Opus 5.6", line: "opus"}`, then Fable 5.2, Sonnet 5.6 and

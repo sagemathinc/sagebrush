@@ -34,7 +34,7 @@ import { type AgentFiles, openAgentFiles } from "./agentfile/files.ts";
 import { openImport, type Import } from "./agentfile/take.ts";
 import { openStanding, standingNotes } from "./agents/standing.ts";
 import { AGENT_KINDS, agentName, agentPrograms, MIN_VERSION, type AgentKind, type ProgramsOptions, type ChatAgent } from "./agents/programs.ts";
-import { Chats } from "./chats/chats.ts";
+import { Chats, type ChatsOptions } from "./chats/chats.ts";
 import { claudeMcpConfig, claudeQuiet, codexMcpEnv, codexMcpOverrides, codexQuiet, defaultServer, type ServerCommand } from "./tools/agent-config.ts";
 import { UsageBook } from "./chats/usage-book.ts";
 import { registerUsageVerbs } from "./verbs/usage.ts";
@@ -172,6 +172,8 @@ export type HostOptions = {
   peers?: Parameters<typeof openPeers>[0]["times"];
   /** (tests: how soon a project's coordinator is told) */
   ends?: Parameters<typeof openEnds>[0]["times"];
+  /** a turn that goes on by itself (chats/goes-on.ts): for tests, shorter times */
+  goesOn?: ChatsOptions["goesOn"];
   /** how programs are found and pinned (tests: a stand-in PATH or registry) */
   programs?: Pick<ProgramsOptions, "which" | "pins" | "platform">;
   log?: (s: string) => void;
@@ -405,7 +407,7 @@ export function startHost(o: HostOptions) {
         return name || its.length ? `You're ${name ? `@${name}` : "an agent"}${its.length ? `, in project ${its.join(" and ")}` : ""}.` : "";
       },
       onLimited: (meta) => accounts.limited(meta),
-      onSignedOut: (meta) => accounts.signedOut(meta),
+      onSignedOut: (meta) => accounts.signedOut(meta), signedInNow: (meta) => accounts.signedInNow(meta), freeAt: (meta) => accounts.freeAt(meta), goesOn: o.goesOn,
       onEvent: (e) => { transport?.notify("chat.event", { event: e }); chatIndex?.added(e); usage?.added(e); },
       onList: () => transport?.notify("chat.list", { chats: chats!.list() }),
       augment, standing: (meta) => (meta.agent === "codex" ? standingNotes(notesFor(meta.id)) : ""),
@@ -511,7 +513,7 @@ export function startHost(o: HostOptions) {
     };
     // (and only what the conversation's own agent may read now, for an open model)
     const reach = watchReach({ models: (chat) => ch.openModelsOf(chat), reach: (id) => { const m = models.get(id); return m ? openReach(m) : null; }, work, hostPath });
-    watches = openWatches({ ...o.watches, dir: wdir, checker, hostPath, names: paths, reach, inside: (real) => within(work, real) && !hidden.some((h) => within(h, real)), budget, deliver: (chat, id, text, fresh, notices) => ch.wake(chat, { id, text, ...(fresh ? { fresh } : {}), ...(notices ? { notices } : {}) }), takes: (chat) => ch.takesWake(chat), into: (chat, id, text) => ch.wakeInto(chat, { id, text }), waits: (chat) => (ch.paused ? "restart" : ch.isRunning(chat) ? "turn" : ch.isStuck(chat) ? "refused" : null), had: (chat, id) => ch.had(chat, id), gaveUp: (chat, id, n) => ch.sayGaveUp(chat, id, n), others: () => sensors?.live() ?? 0, log, changed: sourcesChanged });
+    watches = openWatches({ ...o.watches, dir: wdir, checker, hostPath, names: paths, reach, inside: (real) => within(work, real) && !hidden.some((h) => within(h, real)), budget, deliver: (chat, id, text, fresh, notices) => ch.wake(chat, { id, text, ...(fresh ? { fresh } : {}), ...(notices ? { notices } : {}) }), takes: (chat) => ch.takesWake(chat), into: (chat, id, text) => ch.wakeInto(chat, { id, text }), waits: (chat) => (ch.paused ? "restart" : ch.isRunning(chat) || ch.goesOnAt(chat) ? "turn" : ch.isStuck(chat) ? "refused" : null), had: (chat, id) => ch.had(chat, id), gaveUp: (chat, id, n) => ch.sayGaveUp(chat, id, n), others: () => sensors?.live() ?? 0, log, changed: sourcesChanged });
     registerWatchTools(tools, watches);
     // (what an agent starts that goes on after its turn: only where its agent runs commands without asking, in its folder)
     const js = (jobs = openJobs({

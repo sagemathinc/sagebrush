@@ -22,7 +22,7 @@ import { listedIn, projectNames } from "../project-names";
 import { newChatMenu } from "./host-agents";
 import { hasOpenModel, openModelSettings } from "./open-models";
 import { openProjectPage } from "./project-page";
-import { END_SHORT } from "../../workspace/agent-chat/turn-end";
+import { againAt, END_SHORT } from "../../workspace/agent-chat/turn-end";
 import { activity, coordinatorOf, localActivity, stoppedHere, stopWords } from "./project-who";
 import { moveTo, projectMenu, projectWindow } from "./projects";
 import { untilLetGo } from "../../workspace/agent-chat/held-key";
@@ -332,7 +332,7 @@ export function renderSidebar() {
       });
       // (closed: whether any of its chats waits for the person, how many, and whether one works)
       const inside = !closed ? [] : s.key === "browser" ? all.map(howHere) : pid ? groups.find((g) => g.id === pid)!.its.map((x) => x.on ?? howHere(x.t)) : hosts.find((h) => h.id === id)!.chats.filter((c) => !listedIn(c.tags));
-      const asks = inside.filter((c) => c.waiting).length, asked = asks ? Object.assign(document.createElement("span"), { className: "twait tasks", textContent: asks > 1 ? `?${asks}` : "?", title: `${asks} ${asks === 1 ? "chat waits" : "chats wait"} for you` }) : null, cut = inside.filter((c) => c.stopped && !c.waiting).length, cuts = cut ? stopMark(`${cut} ${cut === 1 ? "chat" : "chats"} stopped`, cut > 1 ? `!${cut}` : "!") : null, busy = inside.some((c) => c.running) ? Object.assign(document.createElement("span"), { className: "dot", title: "working" }) : null;
+      const asks = inside.filter((c) => c.waiting).length, asked = asks ? Object.assign(document.createElement("span"), { className: "twait tasks", textContent: asks > 1 ? `?${asks}` : "?", title: `${asks} ${asks === 1 ? "chat waits" : "chats wait"} for you` }) : null, cut = inside.filter((c) => c.stopped && !c.stopped.again && !c.waiting).length, cuts = cut ? stopMark(`${cut} ${cut === 1 ? "chat" : "chats"} stopped`, cut > 1 ? `!${cut}` : "!") : null, busy = inside.some((c) => c.running) ? Object.assign(document.createElement("span"), { className: "dot", title: "working" }) : null;
       const more = pid ? Object.assign(document.createElement("button"), { type: "button", className: "thread-more", textContent: "⋯", title: "About, rename or remove this project" }) : null;
       // (a heading without one keeps its room, so that the counts are under one another)
       if (more) { more.setAttribute("aria-label", `More for ${s.name}`); more.onclick = () => projectMenu(pid, more); }
@@ -435,7 +435,9 @@ export function renderSidebar() {
     if (on ? on.waiting : asksHere(t)) a.prepend(Object.assign(document.createElement("span"), { className: "twait", textContent: "?", title: "Waiting for you: the agent asked you something" }));
     // (how its last turn ended, if not well: a mark before its name, and the words after it)
     const stop = on ? on.stopped : isRunning(t) ? null : stoppedHere(t);
-    if (stop) { a.prepend(stopMark(stopWords(stop))); a.append(Object.assign(document.createElement("small"), { className: "tplace tstopped", textContent: END_SHORT[stop.kind] })); }
+    // (one that goes on by itself is nothing to do: when, and no mark)
+    if (stop && "again" in stop && stop.again) a.append(Object.assign(document.createElement("small"), { className: "tplace tagain", textContent: `goes on ${againAt(stop.again)}`, title: stopWords(stop) }));
+    else if (stop) { a.prepend(stopMark(stopWords(stop))); a.append(Object.assign(document.createElement("small"), { className: "tplace tstopped", textContent: END_SHORT[stop.kind] })); }
     else if (place) a.append(Object.assign(document.createElement("small"), { className: "tplace", textContent: place }));
     // (the dot has its room also when it isn't there: what's before it stays where it is, one row under the other)
     const end = Object.assign(document.createElement("span"), { className: "tend" });
