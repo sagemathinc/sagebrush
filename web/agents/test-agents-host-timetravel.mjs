@@ -69,6 +69,8 @@ const every = went[0] + went[1] - 1;
   ok("HT-closed", !before && await C.all("/proj/late.md", 40000) >= 2, "the page closed in the middle of it: they go once it's open again", [before, await C.kept(), await C.sent()]);
 
   // ---- a sign-out
+  // (what is there is noted a moment after the host has it: till then it's said to wait)
+  await C.until(`Promise.resolve(__sbAccountHooks.versions()).then((w) => !w)`, 20000);
   HOST.old = true;
   await hostAgain(); await C.online();
   await C.openFile("both.md"); await C.type("\nOnly in C.\n"); await sleep(500);

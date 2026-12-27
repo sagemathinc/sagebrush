@@ -54,8 +54,8 @@ const usable = (s, from, [root]) => hashString(root.snapshot) === from.sum && !s
 const lastIndexOf = (l, x) => { for (let i = l.length - 1; i >= 0; i--) if (l[i] === x) return i; return -1; };
 
 export class PatchHistory {
-  /** @param store a patchflow PatchStore, with clear(); @param codec an immer-db codec (createImmerDbCodec); @param [opts]
-   *  {recent: true}: opened from its last snapshot */
+  /** @param store a patchflow PatchStore, with clear(); @param codec an immer-db codec (createImmerDbCodec); @param {{recent?: boolean}} opts
+   *  recent: opened from its last snapshot */
   constructor(store, codec, opts = {}) {
     this.recent = !!opts.recent && typeof store.loadFrom === "function";
     // (the snapshot the session begins with ({n, at}, null: with the first version), the last one there is, the stretches
