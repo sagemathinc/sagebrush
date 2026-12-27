@@ -8,7 +8,11 @@ import { Engine, installProgramming } from "./engine/pipeline.mjs";
 import { setKatex, installLengths, installInternals, installMathfix } from "./engine/render.mjs";
 import { safePreviewHtml } from "../safe-preview.ts";
 installInternals(await import("./engine/internals.mjs")); installLengths(await import("./engine/lengths.mjs"));
-installMathfix(await import("./engine/mathfix.mjs")); installProgramming(await import("./engine/programming.mjs"));
+installMathfix(await import("./engine/mathfix.mjs"));
+// (before the programming chunk is there: each asks for it, and a document without them does not)
+const asks = (b) => new Engine().update("\\documentclass{article}\\begin{document}" + b + "\\end{document}", {}).needProgramming;
+const ASKS = ["\\tolerance=5 A", "\\clubpenalty 5 A", "\\hangindent=1em A", "\\hangafter=1 A", "\\ifdim1pt<2pt A\\fi", "\\pdfstrcmp{a}{b}", "A \\nosuchthing B"].map(asks);
+installProgramming(await import("./engine/programming.mjs"));
 setKatex(katex.renderToString, katex.__renderToHTMLTree);
 let n = 0, bad = 0;
 const run = (b, pre = "") => { const r = new Engine().update("\\documentclass{article}\n" + pre + "\n\\begin{document}\n" + b + "\n\\end{document}\n", {}); return { h: safePreviewHtml(r.chunks.join("\n")), p: r.problems.filter((x) => x.kind !== "quietpackage").map((x) => x.name) }; };
@@ -16,6 +20,7 @@ const text = (h) => h.replace(/<annotation[^]*?<\/annotation>/g, "").replace(/<[
 const ok = (what, cond, more) => { n++; if (!cond) { bad++; console.log("FAIL " + what + "\n  " + JSON.stringify(more).slice(0, 500)); } };
 const shows = (what, b, want, pre, said = []) => { const r = run(b, pre); ok(what, text(r.h) === want && r.p.join() === said.join(), [text(r.h), r.p]); };
 
+ok("the chunk asked for", ASKS.join() === "true,true,true,true,true,true,false", ASKS);
 shows("set and read", "\\tolerance=9999 \\hbadness 10000\\relax A\\the\\tolerance, \\the\\hbadness, \\the\\clubpenalty, \\the\\interlinepenalty.", "A9999, 10000, 150, 0.");
 shows("as its group leaves it", "{\\interlinepenalty=10000 B\\the\\interlinepenalty}\\the\\interlinepenalty", "B100000");
 shows("added to and compared", "\\advance\\widowpenalty by 5 \\the\\widowpenalty\\ifnum\\widowpenalty=155 y\\else n\\fi", "155y");

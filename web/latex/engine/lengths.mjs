@@ -25,7 +25,18 @@ const LINE = /^\\(?:textwidth|linewidth|columnwidth|hsize)$/;
 const inSp = (v, r) => Math.trunc(v * 65536 + Math.sign(v) * r) / 65536;
 
 /** The renderer's methods; the second argument is what they use of render.mjs. */
-export function install(proto, { LENGTHS, SIZE_EM, PT, CAT, isCs, catOf, codeOf, cssDim }) {
+export function install(proto, { CMDS, LENGTHS, SIZE_EM, PT, CAT, isCs, catOf, codeOf, cssDim }) {
+  // (\addvspace: the larger of it and the space before it)
+  CMDS.addvspace = function (nodes, i, ctx, flow) {
+    const k = CMDS.vspace.call(this, nodes, i, ctx, flow), it = flow.cur().items, [b, a] = [1, 2].map((n) => /^<div class="vsp" style="height:([^"]*)"><\/div>$/.exec(it[it.length - n])?.[1]);
+    if (a && b) it.splice(-2, 2, '<div class="vsp" style="height:max(' + a + "," + b + ')"></div>');
+    return k;
+  };
+  // (\hangindent: every line of its paragraph but the first further in, or, \hangafter 0, all; another number of lines, or a
+  //  length from the right: not drawn)
+  const hang = (flow, w, n) => { flow.hang = Object.assign((f) => (!w || n === "no" ? "" : ' style="padding-left:' + w + (n ? "" : ";text-indent:" + (f.pni ? "calc(0em - " : "calc(1.5em - ") + w + ")") + '"'), { w, n }); };
+  CMDS.hangindent = function (nodes, i, ctx, flow) { const [d, j] = this.dimen(nodes, i, ctx, false, true); hang(flow, /-/.test(d) ? "" : d, flow.hang?.n); return j; };
+  for (const n of ["all", "no"]) CMDS["sb@hang" + n] = (nodes, i, ctx, flow) => { hang(flow, flow.hang?.w, n); return i; };
   // (TeX's <dimen>, <glue> and number, read as TeX reads them, for every length: an argument's text, an assignment, \kern's
   //  amount. tok(k): the k-th token, a character, "\\name" or " ". A sign or several, then digits with a point or comma and
   //  one unit in either case (true allowed), or a register or an expression with or without a number before it; one space

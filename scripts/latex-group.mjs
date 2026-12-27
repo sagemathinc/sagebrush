@@ -100,7 +100,7 @@ export const LATEX_LAZY_CAPS = {
   INTERACT: kib("the LaTeX interact chunk", 11, 5),
   // (LaTeX's own programming commands, engine/internals.mjs: \@startsection, \@for, a package's options, short verbatim
   //  characters; the main group has their names only)
-  INTERNALS: kib("the LaTeX programming commands chunk", 9, 4),
+  INTERNALS: kib("the LaTeX programming commands chunk", 10, 4),
   // (the astronomy journal abbreviations' text, engine/journals.mjs: fetched when a document uses one)
   JOURNALS: kib("the LaTeX journal abbreviations chunk", 3, 1),
   // (lengths of the document's own, expressions and \kern's, engine/lengths.mjs: fetched when a document has one)
