@@ -723,6 +723,14 @@ export class Chats {
         });
       }
     }
+    // (the person's Stop, and the host gone before it was settled: what went into that turn is looked for as at a Stop
+    //  (hadAtStop); only its own line, whole, says that the agent had it)
+    if (h && gone && T === began && stops.has(T!)) for (const [id, n] of h.steers) {
+      const r = state.get(id)!;
+      if (said.get(id)!.p.author !== "agent" || r.unread !== T && r.s !== "dispatching" || ambiguous.has(id) || !n.mark || !n.sum || this.o.alone === false) continue;
+      try { if (!hadWhole(this.driver(h.agent).after(n.mark, true), n.sum)) continue; } catch { continue; }
+      r.s = "ran"; r.known = true; delete r.off; delete r.unread; had.add(id);
+    }
     // A synced start without evidence of work can fall on either side of the handoff. Don't
     // replay it, even if its "started" receipt was torn. A turn still waiting for its program
     // hasn't reached the agent and follows the ordinary preparation path above.
