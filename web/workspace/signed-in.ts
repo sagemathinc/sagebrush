@@ -51,8 +51,9 @@ let firstHere: { who: string; before: number; with: number } | null = null;
  *  the one known here now; if it isn't, no number is its. */
 function readFirst(who: string, known = true) {
   if (!who || firstHere) return;
-  const c = known ? /^(\d+) \S+ (\d+)$/.exec(get(COUNT_KEY) ?? "") : null;
-  firstHere = { who, before: Number(c?.[2] ?? -1), with: Number(c?.[1] ?? -1) };
+  // (`who`'s own number only: another tab writes the number before the name)
+  const c = known ? /^(\d+) (\S+) (\d+)$/.exec(get(COUNT_KEY) ?? "") : null, its = c?.[2] === who;
+  firstHere = { who, before: its ? Number(c![3]) : -1, with: its ? Number(c![1]) : -1 };
 }
 
 const get = (k: string): string | null => { try { return typeof localStorage === "undefined" ? null : localStorage.getItem(k); } catch { return null; } };
