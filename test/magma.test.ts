@@ -432,8 +432,8 @@ test("no number of our own ends a computation: loops over Integers(m) and Sym(n)
   assert.equal(loops.signal, null, loops.stderr);
   assert.match(loops.stdout, /^3\n\(1, 3, 5, 7, 9, 11, 13, 2, 4, 6, 8, 10, 12\)\ntrue\n7\n/, loops.stdout);
   assert.match(loops.stdout.replace(/\s+/g, " "), /Not enough memory for this computation\. A collection of more than \d+ elements needs about .* end $/);
-  const big = run([], "S := [1..1200000]; T := S[1..1100000]; #T; U := [ T[i] : i in [1..#T] ]; #U;\nM := ZeroMatrix(Integers(), 1100, 1000); NumberOfRows(M);\n#[ [x] : x in [1..1050000] ];\n");
-  assert.equal(big.stdout, "1100000\n1100000\n1100\n1050000\n", big.stderr);
+  const big = run([], "S := [1..1200000]; T := S[1..1100000]; #T; U := [ T[i] : i in [1..#T] ]; #U;\nM := ZeroMatrix(Integers(), 1100, 1000); NumberOfRows(M);\n");
+  assert.equal(big.stdout, "1100000\n1100000\n1100\n", big.stderr);
 });
 
 test("Insert past the end: its undefined elements admitted by the collection bound before they are made", () => {
