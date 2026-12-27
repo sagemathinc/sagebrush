@@ -2284,9 +2284,15 @@ class FFVector:
         """v, a combination of self (and of the vector o): in the subspace
         they are both elements of, if they are."""
         S = self._space
-        if S is not None and v._base is self._base:
-            T = S if o is None else getattr(o, "_space", None)
-            v._space = S if T is S else S._with(T) if T is not None else None
+        if S is None:
+            return v
+        T = S if o is None else getattr(o, "_space", None)
+        if T is S:
+            if v._base is self._base:
+                v._space = S
+        elif isinstance(S, FFSubspace) and isinstance(T, FFSubspace) and (S._base is T._base is v._base or _mod_ring(v._base)):
+            # (over two fields: in the sum of the two subspaces over the field where they meet)
+            v._space = S._over(v._base)._with(T._over(v._base))
         return v
 
     def __radd__(self, o):
@@ -4770,8 +4776,8 @@ class FFMatrixSpace:
             [0 0]
         """
         if isinstance(entries, dict):
-            # (the entries by their positions, zeros elsewhere)
-            return _sa().matrix(self._base, self._nrows, self._ncols, entries)
+            # (the entries by their positions, zeros elsewhere and for None)
+            return _sa().matrix(self._base, self._nrows, self._ncols, {k: 0 if c is None else c for k, c in entries.items()})
         if isinstance(entries, FFMatrix):
             for axis, expected, actual in (("rows", self._nrows, entries.nrows()),
                                            ("columns", self._ncols, entries.ncols())):
@@ -5338,7 +5344,11 @@ class FFVectorSpace:
             K = self._base
             if isinstance(K, _ff.IntegerModRing_) and _mod_ring(R):
                 # (by value, one entry after the other: Z/4's are in Z/6's as Z/2 takes both, GF(4)'s 1 is in Z/2)
-                return not (K._n == 1 and _ff._is_finite_field(R)) and all(c in K for c in v)
+                # where the characteristics have a common factor, or both are plain residues, one of them modulo 1)
+                if _gcd(int(K.characteristic()), int(R.characteristic())) == 1 and (
+                        not isinstance(R, _ff.IntegerModRing_) or R._is_gf or K._n != 1 and (R._n != 1 or K._is_gf)):
+                    return False
+                return all(c in K for c in v)
             if K.has_coerce_map_from(R):
                 return True
             if type(R).__name__ == "IntegerModRing_" and int(R.order()) % int(K.characteristic()) == 0:
@@ -5582,6 +5592,19 @@ class FFSubspace(FFVectorSpace):
                     v = [a + c * b if b else a for a, b in zip(v, r)]
             out.append(v)
         return out
+
+    def _over(self, K):
+        """This subspace over the larger field K.
+
+        EXAMPLES::
+
+            sage: v = (GF(4)^4).subspace([[1, 0, 0, 0]]).gen(0) + (GF(8)^4).subspace([[0, 1, 0, 0]]).gen(0)
+            sage: v.parent().dimension(), v.parent().base_ring()
+            (2, Finite Field in z6 of size 2^6)
+        """
+        if K is self._base:
+            return self
+        return FFSubspace(K, self._n, [[K(c) for c in r] for r in self._basis])
 
     def _with(self, T):
         """The parent of a sum of an element of this space and one of the space

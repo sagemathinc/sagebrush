@@ -1522,6 +1522,14 @@ that `constraints()` shows, without any tolerance, as in Sage.
 Pinned by `sage-tests/test_milp_kinds_dev.sage`, `test_milp_scales_dev.sage` and two rows of `test_milp_backends.sage`; the answers that agree by `sage-tests/test_milp_kinds.sage`,
 `test_milp_numbers.sage`, `test_milp_doubles.sage` and `test_milp_repeated.sage`.
 
+## Finite fields: exponents in a string, and the map from Python's int
+
+| Input | Sage 10.10 | Sagebrush |
+|---|---|---|
+| `GF(9, 'a')['x']('4^0.5 == 2')` | `0`: the exponent is cut to 0 | `1`: `4^0.5` is 2 |
+| `GF(9).coerce_map_from(int).is_injective()` | `AttributeError` | `False` |
+| `GF(4)['x'](0)(matrix(GF(2), [[1]])).base_ring() == GF(4)` | `False`: a second field that also prints as `Finite Field in z2 of size 2^2` | `True`, as for every other polynomial of the ring |
+
 ## Sums of quotient ring elements and other elements
 
 An element of a quotient of a polynomial ring in several variables meets a number or a polynomial over the common ring of
