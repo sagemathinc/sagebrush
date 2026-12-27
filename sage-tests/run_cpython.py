@@ -33,7 +33,7 @@ files = sorted(f for f in os.listdir(PRE) if f.startswith("test_") and f.endswit
 own = "--own" in sys.argv
 # These call histogram or pass arrays, which need NumPy, as in Sage. The other files run without it: the Sage layer itself
 # must not depend on it.
-NUMPY = {"test_plot_extras.py", "test_plot_pdf.py"}
+NUMPY = {"test_cusps_no_numbers.py", "test_hecke_operator_constants.py", "test_plot_extras.py", "test_plot_pdf.py"}
 have_numpy = importlib.util.find_spec("numpy") is not None
 if "--numpy" in sys.argv:
     if not have_numpy or not NUMPY <= set(files):

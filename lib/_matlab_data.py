@@ -1558,20 +1558,12 @@ def zscore_(nargout, X, flag=None, dim=None):
     while M.ndim <= max(axes):
         M = M.reshape(M.shape + (1,))
     ax = tuple(axes)
-    n = _m._prod([M.shape[a] for a in axes])
-    den = max(n - 1, 1) if w == 0 else max(n, 1)
-    if n:
-        mu, dev, k = _centred(M, ax)
-    else:
-        mu = np.full([1 if a in ax else s for a, s in enumerate(M.shape)], np.nan)
-        dev, k = M - mu, np.zeros(mu.shape, dtype=np.int64)
-    with np.errstate(invalid="ignore", divide="ignore"):
-        sigma = np.sqrt(np.sum((dev * np.conj(dev)).real, axis=ax, keepdims=True) / den) if n else mu.real.copy()
-        Z = dev / np.where(sigma == 0, 1.0, sigma)
+    import _matlab_rescale
+    Z, mu, sigma = _matlab_rescale.zscore(M, int(w), ax)
     cls = _cls(X)
     if nargout <= 1:
         return _out(Z, cls)
-    return [_out(Z, cls), _out(mu, cls), _out(_shifted(sigma, -k) if np.any(k) else sigma, cls)]
+    return [_out(Z, cls), _out(mu, cls), _out(sigma, cls)]
 
 
 def _centred(M, ax, ok=None, constant=True):
@@ -1706,10 +1698,9 @@ def _col_std(F, ok, n):
 @_bi("rescale")
 def rescale_(nargout, A, *args):
     """R = rescale(A, l, u, 'InputMin', m, 'InputMax', M): A's elements scaled linearly to [l, u] (0 and 1 by default)
-    by the least and greatest of A's elements (NaN aside) unless given, results held to [l, u]; l, u, m and M
-    compatible with A (a row: by column, a column: by row); constant data gives l, or NaN when [l, u] holds an
-    infinity (MATLAB's rescale page), and an infinite extremum NaN everywhere.  single data gives single, all else
-    double"""
+    by the least and greatest of A's elements (NaN aside) unless given; l, u, m and M compatible with A (a row: by
+    column, a column: by row).  The arithmetic and its rules: lib/_matlab_rescale.py.  single data gives single, all
+    else double"""
     args = list(args)
     bounds = []
     while args and not _istext(args[0]):
@@ -1732,48 +1723,19 @@ def rescale_(nargout, A, *args):
     if np.iscomplexobj(_m._arr(A)) if _m._isnumlike(A) else True:
         raise _err("First argument must be a real numeric or logical array.", "MATLAB:rescale:InvalidA")
     M = _md(A)
-    with np.errstate(invalid="ignore"):
-        fin = M[~np.isnan(M)]
     lo, hi = (_real_data(_md(b), "rescale", "in its bounds") for b in bounds) if bounds else (np.zeros((1, 1)), np.ones((1, 1)))
-    if "inputmin" in opts:
-        m = _real_data(_md(opts["inputmin"]), "rescale", "in its bounds")
-    else:
-        m = np.full((1, 1), fin.min() if fin.size else _math.nan)
-    if "inputmax" in opts:
-        Mx = _real_data(_md(opts["inputmax"]), "rescale", "in its bounds")
-    else:
-        Mx = np.full((1, 1), fin.max() if fin.size else _math.nan)
+    given = [_real_data(_md(opts[k]), "rescale", "in its bounds") if k in opts else None for k in ("inputmin", "inputmax")]
+    # (an N-D size's trailing ones)
+    lo, hi, m, Mx = (b if b is None or b.ndim >= M.ndim else b.reshape(b.shape + (1,) * (M.ndim - b.ndim)) for b in [lo, hi] + given)
+    import _matlab_rescale
     try:
-        shape = np.broadcast_shapes(*(t.shape + (1,) * (M.ndim - t.ndim) if t.ndim < M.ndim else t.shape for t in (M, lo, hi, m, Mx)))
-    except ValueError:
-        raise _err("rescale: the bounds must be compatible with the size of A.")
-    if tuple(shape) != M.shape:
-        raise _err("rescale: the bounds must be compatible with the size of A.")
-    if np.any(lo > hi):
-        raise _err("Lower bound argument must be less than or equal to the upper bound argument.",
-                   "MATLAB:rescale:OutMinGreaterThanOutMax")
-    with np.errstate(invalid="ignore", divide="ignore", over="ignore"):
-        # (elements outside [m, M] are held to [l, u] at the end, which is the page's setting them to m or M first)
-        X = M
-        # (the range's width over the data's, times each element's distance from the minimum, then held to [l, u]: of the
-        # forms tried, the one closest to MATLAB's results (observed MATLAB R2026b, 2026-11-24); a range so narrow that
-        # its reciprocal overflows gives NaN at the minimum and u elsewhere, as MATLAB's)
-        R = lo + (X - m) * ((hi - lo) / (Mx - m))
-        # (an interval so wide that u - l overflows, as [-1e308, 1e308]: its half-width, doubled at the end)
-        wide = np.isinf(hi - lo) & np.isfinite(lo) & np.isfinite(hi)
-        if np.any(wide):
-            R = np.where(wide, lo + (X - m) * ((hi / 2 - lo / 2) / (Mx - m)) * 2, R)
-        R = np.where(np.isnan(R), R, np.minimum(np.maximum(R, lo), hi))
-        # (where the range overflows, as for [-1e308 1e308], scaled by the extrema's largest magnitude first; an
-        # infinite extremum makes every element NaN, as MATLAB's do, observed MATLAB R2026b, 2026-11-24)
-        big = np.isinf(Mx - m) & np.isfinite(m) & np.isfinite(Mx)
-        if np.any(big):
-            sc = np.maximum(np.abs(m), np.abs(Mx))
-            R = np.where(big, lo + (X / sc - m / sc) / (Mx / sc - m / sc) * (hi - lo), R)
-        R = np.where(np.isinf(m) | np.isinf(Mx), _math.nan, R)
-        flat = (Mx == m) & ~np.isnan(M)
-        R = np.where(flat, np.where(np.isinf(lo) | np.isinf(hi), _math.nan, lo + np.zeros(R.shape)), R)
-    return _out(np.broadcast_to(R, M.shape), _cls(A))
+        R = _matlab_rescale.rescale(M, lo, hi, m, Mx)
+    except ValueError as e:
+        if "l must not exceed u" in str(e):
+            # (the identifier MATLAB R2026b printed, 2026-11-24, test/matlab-prep.test.ts; the words are ours)
+            raise _err(str(e), "MATLAB:rescale:OutMinGreaterThanOutMax")
+        raise _err(str(e))
+    return _out(R, _cls(A))
 
 
 _NORMALIZE_METHODS = ("zscore", "norm", "scale", "range", "center", "medianiqr")
