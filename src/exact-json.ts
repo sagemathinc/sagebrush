@@ -194,9 +194,23 @@ export function attachmentNotes(c: any): Record<string, string> | null {
 /** The attachments of a cell from such a version, its `numbers` marked.  (Two versions merged can have the notes of both.) */
 export const versionAttachments = (c: any): any => putNumbers({ metadata: { sagebrush: { numbers: c.numbers } }, attachments: c.attachments }, 10 * NOTES_MAX).attachments;
 /** Such a version's cell record as versions are merged: its attachments with every number in them that JSON may have changed
- * marked, those that are as they were too.  (One from a version that says nothing of them: as it is.) */
-export function mergeRecord(r: any): any {
-  if (!r?.numbers || !r.attachments) return r;
+ * marked, those that are as they were too.  One from a version that says nothing of them: as one of `known` (such records of
+ * the same cell, marked) has it, where that is still the value, or it would count as another number than theirs. */
+export function mergeRecord(r: any, known: any[] = []): any {
+  if (!r?.attachments) return r;
+  if (!r.numbers) {
+    if (!known.length) return r;
+    const out = { ...r, attachments: structuredClone(r.attachments) };
+    for (const todo: any[] = [[out.attachments, known.map((c) => c.attachments)]]; todo.length;) {
+      const [o, theirs] = todo.pop();
+      for (const k of Object.keys(o)) {
+        const at = theirs.filter((t: any) => object(t) && Object.hasOwn(t, k)).map((t: any) => t[k]);
+        if (object(o[k])) todo.push([o[k], at]);
+        else if (unsure(o[k])) o[k] = at.find((v: any) => isMark(v) && JSON.stringify(valueOf(v)) === JSON.stringify(o[k])) ?? o[k];
+      }
+    }
+    return out;
+  }
   const { numbers: _, ...c } = r, out = { ...c, attachments: structuredClone(versionAttachments(r)) };
   for (const todo: any[] = [out.attachments]; todo.length;) {
     const o = todo.pop();

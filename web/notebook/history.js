@@ -57,13 +57,18 @@ const records3 = dbMerge3((s) => plain.fromString(s), (d) => plain.toString(d), 
 // (a cell's attachments and the notes of their numbers (cellRecord) are two fields: merged as one, so that no note is ever
 //  put on another side's number)
 const noted = (d) => d.get({ type: "cell" }).some((c) => c.numbers);
-const linesOf = (rs) => rs.map((r) => JSON.stringify(mergeRecord(r))).join("\n");
+/** The lines to merge of each of `sides` (the base first; each its records), a number that one says nothing of as another has it. */
+const linesOf = (sides) => {
+  const known = new Map();
+  for (const r of sides.flat()) if (r.type === "cell" && r.numbers && r.attachments) known.set(r.id, [...(known.get(r.id) ?? []), mergeRecord(r)]);
+  return sides.map((rs) => rs.map((r) => JSON.stringify(mergeRecord(r, r.type === "cell" ? known.get(r.id) : undefined))).join("\n"));
+};
 const recordsIn = (lines) => lines.split("\n").filter((l) => l !== "").map((l) => JSON.parse(l));
 const codec = {
   ...plain,
   merge3(base, a, b, ancestors) {
     if (![base, a, b].some(noted)) return records3(base, a, b, ancestors);
-    const [l0, la, lb, ...more] = [base, a, b, ...(ancestors ?? [])].map((d) => linesOf(recordsIn(plain.toString(d))));
+    const [l0, la, lb, ...more] = linesOf([base, a, b, ...(ancestors ?? [])].map((d) => recordsIn(plain.toString(d))));
     return plain.fromString(recordsIn(mergeDbStrings({ ...SCHEMA, base: l0, a: la, b: lb, ...(ancestors ? { ancestors: more } : {}) })).map((r) => JSON.stringify(mergedRecord(r))).join("\n"));
   },
 };
@@ -73,7 +78,8 @@ export const notebookCodec = codec;
 /** The store's merge of a notebook's records (journal.js notebookKind.apply): db-merge3.ts's own mergeDbStrings over
  * them, `b` the later side.  Never a clash. */
 export function exactRecords3(base, a, b) {
-  return recordsIn(mergeDbStrings({ ...SCHEMA, base: linesOf(base), a: linesOf(a), b: linesOf(b) })).map(mergedRecord);
+  const [l0, la, lb] = linesOf([base, a, b]);
+  return recordsIn(mergeDbStrings({ ...SCHEMA, base: l0, a: la, b: lb })).map(mergedRecord);
 }
 /** An edit of a text (base -> local) merged into a newer version of it (base -> remote), as cocalc-ai's mergeText
  * (sync/editor/generic/string-merge3.ts at 0b8b7547, written here from its rules, not copied): nothing either side

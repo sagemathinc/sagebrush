@@ -122,11 +122,13 @@ try {
   for (const [what, r] of Object.entries(mg?.back ?? {})) check(r.ok, `a version put back, ${what}: its own numbers, shown and after a reload`, r);
   check(Object.keys(mg?.back ?? {}).length === 4, "four versions put back", mg?.back);
   check(J(mg?.lag) === J({ got: ["x=9007199254740995"], other: "other" }), "an editor behind its history saves another cell: the newer number stays exact", mg?.lag);
-  check(mg?.lagBack?.found && [mg.lagBack.shown, mg.lagBack.got].every((l) => l.length && l.every((n) => ["223456789012345678", "123456789012345679"].includes(n))), "…puts back an older version: each number is the newer one or that version's, never a third", mg?.lagBack);
+  check(mg?.lagBack?.found && J([mg.lagBack.shown, mg.lagBack.got]) === J([["123456789012345679"], ["123456789012345679"]]) && mg.lagBack.past, "…puts back an older version: the later change stands, as for any attachment two sides replaced, and the newer number is in the history", mg?.lagBack);
   for (const r of mg?.lagMerge ?? []) check(r.cells === 2 && r.id === "123456789012345680" && r.list, `…merges the cell with one that has ${r.n} such numbers: the newer number, and all of those`, r);
   check(mg?.lagMerge?.length === 3, "three such merges", mg?.lagMerge);
   for (const [what, r] of Object.entries(mg?.older ?? {})) check(r.said && r.code === "o" && J(r.shown) === J(r.want) && J(r.got) === J(r.want), `a version from before versions noted such numbers, put back: ${what} it has as the notebook does stays exact`, r);
   check(Object.keys(mg?.older ?? {}).length === 2, "two older versions", mg?.older);
+  for (const [what, r] of Object.entries(mg?.upgraded ?? {})) check(r.silent && r.said.length === 0 && J(r.shown) === J(r.want) && J(r.got) === J(r.want), `a notebook whose versions say nothing of such numbers, ${what}: saved, the number exact`, r);
+  check(Object.keys(mg?.upgraded ?? {}).length === 6, "six such edits", mg?.upgraded);
   const bg = mg?.big;
   check(bg?.before === true && bg.version === true, "a large integer in a raw cell's JSON attachment: exact in the version its history keeps", bg);
   check(bg?.back === true && bg.reloaded === true, "the cell cut, then brought back from that version: the integer exact, shown and after a reload", bg);

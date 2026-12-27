@@ -522,11 +522,12 @@ window.runArriving = async () => {
   await w.activateJournal();
   const hdb = await W.openHistoryDb();
   const Kit = N.journalClasses({ IdbStore: W.IdbStore, IdbPatchStore: W.IdbPatchStore });
-  const journaled = async (path, content) => {
-    const id = (await w.create(path, { content })).ref, store = () => new Kit.JournalStore(w.main, hdb, id, null, H);
-    const st = store(), nb = createNotebook(document.body.appendChild(document.createElement("div")), { kernel, reactive: false });
+  const journaled = async (path, content, how = H) => opened((await w.create(path, { content })).ref, how);
+  const opened = async (id, how = H) => {
+    const store = (h = H) => new Kit.JournalStore(w.main, hdb, id, null, h);
+    const st = store(how), nb = createNotebook(document.body.appendChild(document.createElement("div")), { kernel, reactive: false });
     await nb.attach(st);
-    return { nb, st, at: (f) => st.history.versions().filter((v) => v.time).map((v) => st.history.docAt(v.time)).find(f), done: async () => { nb.destroy(); await st.release(); }, again: async () => { const s = store(), d = await s.load(); await s.release(); return d; } };
+    return { nb, st, next: () => opened(id), at: (f) => st.history.versions().filter((v) => v.time).map((v) => st.history.docAt(v.time)).find(f), done: async () => { nb.destroy(); await st.release(); }, again: async () => { const s = store(), d = await s.load(); await s.release(); return d; } };
   };
   {
     const BIG = "9007199254740993";
@@ -587,8 +588,8 @@ window.runArriving = async () => {
     const first = e.at((d) => all(d).join() === I9);
     e.st.history.record(inFile(num({ x: FAR })), e.st.history.docOfHead()); await e.st.patches.appending;
     e.nb.replace(first); await e.nb.saved();
-    const shown = all(e.nb.snapshot()); await e.done();
-    out.lagBack = { found: !!first, shown, got: all(await e.again()) };
+    const shown = all(e.nb.snapshot()), past = !!e.at((d) => all(d).join() === FAR); await e.done();
+    out.lagBack = { found: !!first, past, shown, got: all(await e.again()) };
   }
   out.lagMerge = [];
   for (const n of [99, 100, 150]) {
@@ -612,6 +613,29 @@ window.runArriving = async () => {
     const shown = all(e.nb.snapshot()); await e.done();
     const d = await e.again();
     out.older[what] = { said, code: d.cells[0].code, shown, got: all(d), want: [x] };
+  }
+  // (a notebook whose versions are all from before that (`early`: its history as it was kept then), edited now: a number they
+  //  say nothing of isn't changed by it)
+  const less = (rs) => rs.map(({ numbers: _, ...r }) => r), bare = (d) => (!d.cells ? d : { ...d, cells: d.cells.map((c) => (c.attachments ? { ...c, numbers: null } : c)) });
+  const early = { ...H, toRecords: (d) => H.toRecords(bare(d)), recordsOf: (d) => H.recordsOf(bare(d)), exactRecords3: (...x) => less(H.exactRecords3(...x.map(less))),
+    NotebookHistory: class extends H.NotebookHistory { record(d, b, m) { return super.record(bare(d), b && bare(b), m); } mergedWith(d, b) { return super.mergedWith(bare(d), b && bare(b)); } keepVersion(d, m) { return super.keepVersion(bare(d), m); } } };
+  out.upgraded = {};
+  for (const type of ["raw", "markdown"]) for (const what of ["joined with the next cell", "its first version put back", "an attachment put back"]) {
+    const own = (l) => l.replaceAll('"cell_type":"raw"', `"cell_type":"${type}"`), id1 = num({ orders: I8 }), both = num({ orders: I8, report: "null" });
+    const join = what.startsWith("joined"), took = what.startsWith("its first");
+    const e = await journaled(`/upgraded-${Object.keys(out.upgraded).length}.ipynb`, inFile(own(join ? id1 + num({ report: "null" }, "{}", "two") : took ? `,{"cell_type":"raw","id":"one","metadata":{},"source":"a"}` : both)), early);
+    if (took) e.nb.replace(inFile(own(both))); else if (!join) e.nb.replace(inFile(own(id1)));
+    const c = e.nb.cells()[0]; c.ta.value = "changed"; c.ta.dispatchEvent(new Event("input")); await e.nb.saved(); await e.done();
+    const f = await e.next(), said = [], silent = f.st.history.versions().filter((v) => v.time).every((v) => !H.recordsOf(f.st.history.docAt(v.time)).some((r) => r.numbers));
+    if (join) {
+      const el = f.nb.cells()[1].el;
+      el.focus(); el.dispatchEvent(new KeyboardEvent("keydown", { key: "m", shiftKey: true, bubbles: true }));
+      for (let i = 0; i < 100 && f.nb.cells().length > 2; i++) await new Promise((r) => setTimeout(r, 20));
+      f.nb.flush();
+    } else f.nb.replace(f.at((d) => d.cells[0].code === "o"));
+    await f.nb.saved().catch((x) => said.push(String(x?.message ?? x)));
+    const has = (d) => [d.cells.length, Object.keys(d.cells[1].attachments ?? {}).sort().join(), all(d).join()], shown = has(f.nb.snapshot()); await f.done();
+    out.upgraded[`${type}: ${what}`] = { silent, said, shown, got: has(await f.again()), want: [2, took ? "" : "orders,report", took ? "" : I8] };
   }
   {
     const cell = (a) => ({ mode: "python", cells: [{ id: "one", type: "raw", code: "a", ...(a ? { attachments: a } : {}) }] });
