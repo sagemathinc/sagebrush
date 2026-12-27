@@ -332,6 +332,16 @@ def _character_ring(chi):
     return _space_base_ring(m)
 
 
+def _space_character(chi):
+    """A space's character, over the space's own base ring, as Sage's: equal
+    spaces have equal characters, whatever field chi was given over."""
+    R = _character_ring(chi)
+    if chi is None or chi.parent().base_ring() == R:
+        return chi
+    from _sage_dirichlet import DirichletGroup
+    return DirichletGroup(chi.modulus(), R)(chi)
+
+
 def _space_base_ring(m):
     """QQ, or Q(zeta_m) for m > 2."""
     if m <= 2:
@@ -1093,9 +1103,7 @@ class ModularSymbols:
         """
         if self._gamma1:
             return None
-        if self._chi is not None:
-            return self._chi
-        return _trivial_character(self._N)
+        return _space_character(self._chi) or _trivial_character(self._N)
 
     def _m(self):
         return self._chi.order() if self._chi is not None else 1
@@ -2812,12 +2820,12 @@ class ModularForms(_QSpace):
 
             sage: ModularForms(11, 2).character()
             Dirichlet character modulo 11 of conductor 1 mapping 2 |--> 1
+            sage: ModularForms(DirichletGroup(5).gen()^2, 2).character().parent()
+            Group of Dirichlet characters modulo 5 with values in Rational Field
         """
         if self._gamma1:
             return None
-        if self._chi is not None:
-            return self._chi
-        return _trivial_character(self._N)
+        return _space_character(self._chi) or _trivial_character(self._N)
 
     def dimension(self):
         """The dimension of the space.

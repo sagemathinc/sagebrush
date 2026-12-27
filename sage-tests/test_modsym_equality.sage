@@ -39,3 +39,14 @@ try:
     print(ModularSymbols(a, 3, base_ring=QQ))
 except TypeError:
     print("TypeError")
+# the character of a space has its values in the space's base ring, whatever
+# field it was given over, also when an equal space was made before
+K = CyclotomicField(72)
+def over(chi, m):
+    N = chi.modulus()
+    return [d for d in DirichletGroup(N, CyclotomicField(m)) if all(K(d(a)) == K(chi(a)) for a in range(N))][0]
+for c, ms in ((DirichletGroup(5).gen()^2, (4, 6, 1, 12)), (DirichletGroup(9).gen()^2, (6, 9, 3, 18)), (DirichletGroup(13).gen()^4, (12, 24, 3, 36))):
+    for A in (ModularSymbols, CuspForms, ModularForms):
+        for m in ms:
+            d = over(c, m); S = A(d, 2)
+            print(A.__name__, c.modulus(), m, S.character().parent(), S.character() == d, S.base_ring())
