@@ -940,7 +940,10 @@ class Parser {
 
   private undoStatement() {
     const journal = this.bindJournal;
-    for (let k = journal.length - 1; k >= 0; k--) this.setTop(journal[k][0], journal[k][1]);
+    for (let k = journal.length - 1; k >= 0; k--) {
+      this.setTop(journal[k][0], journal[k][1]);
+      this.decls[0].delete(journal[k][0]);  // (what a definition that isn't run declares says nothing)
+    }
     this.bindJournal = [];
   }
 
@@ -961,6 +964,10 @@ class Parser {
     }
   }
 
+  // Whether the statement just read always leaves the function it is in: a return, an error, an if with an else whose
+  // parts all end so.
+  private returned = false;
+
   // Top-level statements become functions: their assignments must reach the
   // module (global x), except inside function bodies.
   private top = false;
@@ -974,8 +981,10 @@ class Parser {
     this.hoisted.push([]);
     parseWork.statements++;
     this.stmtLevel++;
+    const first = this.peek();
     try {
       this.deeper(() => this.stmt());
+      if (first.t !== "kw" || !["return", "error", "if"].includes(first.v)) this.returned = false;
     } finally {
       this.stmtLevel--;
       const h = this.hoisted.pop()!;
@@ -1368,7 +1377,7 @@ class Parser {
       // Magma 2.18-5 does: _m._call_bare)
       const whole = this.calls.get(e.code);
       // (a direct call's parameters checked as a statement's: _m._opts_ok_stmt)
-      const code = whole && this.direct.has(whole) ? this.direct.get(whole)!
+      const code = whole && this.directs.has(whole) ? this.directs.get(whole)!
         : whole && /^\(*_m\._call\(/.test(whole) ? whole.replace("_m._call(", "_m._call_bare(")
         : whole && /^\(*(?:_m\._kwc\()?_m\._opts_ok\(/.test(whole) ? whole.replace("_m._opts_ok(", "_m._opts_ok_stmt(") : this.all(e.code);
       this.emit(`_m._show_values(${code}${this.atTop() ? ", _mhistory" : ""})`);
@@ -1597,18 +1606,25 @@ class Parser {
     let c = this.expr();
     this.expect("then");
     this.emit(`if _m._bool(${c}):`);
-    this.block(() => this.statements(["elif", "else", "end"]));
+    let all = true;
+    const part = (ends: string[]) => this.block(() => {
+      this.returned = false;
+      this.statements(ends);
+      all &&= this.returned;
+    });
+    part(["elif", "else", "end"]);
     while (this.eat("elif")) {
       // conditions may need hoisted helpers: evaluate them inside else
       c = this.expr();
       this.expect("then");
       this.emit(`elif _m._bool(${c}):`);
-      this.block(() => this.statements(["elif", "else", "end"]));
+      part(["elif", "else", "end"]);
     }
     if (this.eat("else")) {
       this.emit("else:");
-      this.block(() => this.statements(["end"]));
-    }
+      part(["end"]);
+    } else all = false;
+    this.returned = all;
     this.expect("end");
     this.expect("if");
     this.expect(";");
@@ -1846,7 +1862,9 @@ class Parser {
       while (this.eat(",")) vals.push(val());
     }
     this.expect(";");
+    this.returned = true;
     if (!fn) return;
+    if (fn.procedure === vals.length > 0) this.reject(t, fn.procedure ? "procedures cannot return a value" : "functions must return a value");
     if (fn.procedure) this.emit(`return ${this.procReturn(fn)}`);
     else if (vals.length === 1) this.emit(`return ${this.all(vals[0])}`);
     else this.emit(`return _m.Multi([${vals.join(", ")}])`);
@@ -1971,6 +1989,7 @@ class Parser {
       while (this.eat(","));
       this.expect(";");
       this.emit(`if _m._bool(${c}): _m._error([${args.join(", ")}], ${pos})`);
+      this.returned = false;
       return;
     }
     const args: string[] = [], list = this.listStart(args);
@@ -1978,6 +1997,7 @@ class Parser {
     while (this.eat(","));
     this.expect(";");
     this.emit(`_m._error([${args.join(", ")}], ${pos})`);
+    this.returned = true;
   }
 
   // ---- functions
@@ -2153,6 +2173,11 @@ class Parser {
   }
   private localsOpen = false; // a function's `local` declarations may still come
 
+  /** A function's parameters, read from the token at `from` on: none is a reference. */
+  noRefs(refs: string[], from: number) {
+    if (refs.length) this.reject(this.toks.slice(from, this.i).find((t) => t.v === "~" && t.t === "op")!, "Reference parameters are only allowed in procedures");
+  }
+
   /**
    * function/procedure ... end function; as a Python def named `name`.
    * Its free names are captured when the def runs (keyword-only default
@@ -2163,8 +2188,10 @@ class Parser {
    */
   functionBody(kind: "function" | "procedure", name: string, own: string | undefined, frame: Frame, late?: Late) {
     this.expect("(");
-    const p = this.params(")", true);
+    const p0 = this.i, p = this.params(")", true);
     this.expect(")");
+    if (kind === "function") this.noRefs(p.refs, p0);
+    if (frame.decl) [frame.decl.n, frame.decl.refs] = [p.py.length, p.refs.length];
     const fn: Fn = { name, refs: p.refs, procedure: kind === "procedure", depth: this.capturing + 1 };
     const bad = new Map<string, { read: Tok; decl: Tok }>();
     let lines: string[] = [];
@@ -2180,6 +2207,7 @@ class Parser {
     this.fns.push(fn);
     this.capturing++;
     this.scopeIds.push(++this.scopeCount);
+    this.decls.push(new Map());
     this.bindings.push(new Map([...p.py, ...p.optNames].map((v) => [v, "var"])));
     const saveForwards = new Map(this.forwards), saveLocals = this.localsOpen;
     this.localsOpen = true;
@@ -2201,8 +2229,10 @@ class Parser {
             this.emit(`if ${n} is _m._DFLT:`);
             this.block(() => this.emit(`${n} = ${v}`));
           });
+          this.returned = false;
           this.statements(["end"]);
-          if (fn.procedure) this.emit(`return ${this.procReturn(fn)}`);
+          if (frame.decl) frame.decl.returns = this.returned;
+          this.emit(fn.procedure ? `return ${this.procReturn(fn)}` : "_m._no_return()");
         });
         this.emit("except Exception as _mfe:");
         this.block(() => {
@@ -2221,6 +2251,7 @@ class Parser {
       this.fns.pop();
       this.scopeIds.pop();
       this.bindings.pop();
+      this.decls.pop();
       this.forwards = saveForwards;
       this.localsOpen = saveLocals;
       this.out = saveOut;
@@ -2304,8 +2335,14 @@ class Parser {
     const def = this.fresh("_mf");
     const was = this.bound(name);
     // (its own name, read in its body, is the function: a call not wrapped)
+    const had = this.bindings[this.bindings.length - 1].has(name);
     this.bind(name, kind === "procedure" ? "proc" : "fn");
-    const lines = this.functionBody(kind, def, name, { label: t.v, line: t.line });
+    const decl: Decl = { n: -1, procedure: kind === "procedure", refs: 0, returns: true };
+    const mine = this.decls[this.decls.length - 1], prev = mine.get(name);
+    mine.set(name, decl);
+    const lines = this.functionBody(kind, def, name, { label: t.v, line: t.line, decl });
+    // (defined inside an if, say, after another one of its name: which of the two holds is known when it runs)
+    if (had && this.stmtLevel > 1 && (!prev || prev.n !== decl.n || prev.refs !== decl.refs || prev.procedure !== decl.procedure || !prev.returns)) decl.n = -1;
     this.expect(";");
     lines.push(`_m._named(${def}, ${JSON.stringify(name)})`);
     // fills the cell of a forward of this name declared in the same scope;
@@ -2331,7 +2368,63 @@ class Parser {
   // and `calls` maps that text (and the text of it in parentheses) to the
   // bare call, for those contexts (all()).
   private calls = new Map<string, string>();
-  private direct = new Map<string, string>(); // (a procedure's call through _m._call: the plain one)
+  // (calls of procedures through _m._call, with their direct form: for one that is a whole statement)
+  private directs = new Map<string, string>();
+  /** What a function defined by its name in this input declares, by lexical scope as bindings: null for a name that
+   * isn't such a function's; unknown (n: -1) for one of an earlier input. */
+  private decls: Map<string, Decl>[] = [new Map()];
+  // (the names a call of which can't be known from the one definition read so far: _m._call looks at what they hold)
+  private unsettled: ((name: string, at: number) => boolean) | null = null;
+  /** The names of this input that get a value in more than one way: defined or assigned twice (in a branch not taken, in
+   * a loop after the call, by a definition Magma rejects), given to a procedure as ~f, a quantifier's witness, or the
+   * variable of a loop, a comprehension or a where, which are read after the calls of them.  By the tokens alone, so a
+   * name too many is possible: its calls go through _m._call, with the same answers.  Said for the call at a token: what
+   * another function's body gives its own variables says nothing about it. */
+  private unsettledAt(name: string, at: number): boolean {
+    if (this.unsettled) return this.unsettled(name, at);
+    // (body: the program is 0, each function's or procedure's body the next; how often each gives a name a value)
+    type Body = { up: number; times: Map<string, number> };
+    const T = this.toks, bodies: Body[] = [{ up: -1, times: new Map() }], body = new Int32Array(T.length);
+    let b = 0;
+    const given = (n: string, by = 1) => void bodies[b].times.set(pyName(n), (bodies[b].times.get(pyName(n)) ?? 0) + by);
+    for (let k = 0; k < T.length; k++) {
+      const v = T[k].t === "str" ? "" : T[k].v;
+      if (v === "function" || v === "procedure") {
+        if (T[k - 1]?.t === "kw" && T[k - 1].v === "end") b = Math.max(bodies[b].up, 0);
+        else {
+          if (T[k + 1]?.t === "id") given(T[k + 1].v);
+          b = bodies.push({ up: b, times: new Map() }) - 1;
+        }
+      } else if (v === "~" && T[k + 1]?.t === "id") given(T[k + 1].v, 2);
+      else if (v === "in" || v === "is" || v === ":=") {
+        // (the names a, b before it: a, b in S; where a, b is v; a, b := v)
+        let q = k - 1;
+        const names: string[] = [];
+        while (T[q]?.t === "id") {
+          names.push(T[q].v);
+          if (T[q - 1]?.v !== ",") break;
+          q -= 2;
+        }
+        for (const n of names) if (v === ":=" && T[q - 1]?.v !== "where") given(n); else given(n, 2);
+      }
+      body[k] = b;
+    }
+    const witnesses = new Set([...this.witnesses].map(pyName));
+    this.unsettled = (n, k) => {
+      let times = witnesses.has(n) ? 2 : 0;
+      for (let q = body[k]; q >= 0 && times < 2; q = bodies[q].up) times += bodies[q].times.get(n) ?? 0;
+      return times > 1;
+    };
+    return this.unsettled(name, at);
+  }
+
+  private declared(name: string): Decl | null {
+    for (let k = this.bindings.length - 1; k >= 0; k--) {
+      const b = this.bindings[k].get(name);
+      if (b) return b !== "var" ? this.decls[k].get(name) ?? { n: -1, procedure: false, refs: 0, returns: false } : null;
+    }
+    return null;
+  }
   private firstValue(call: string): string {
     const e = `_m._first(${call})`;
     this.calls.set(e, call);
@@ -2769,7 +2862,13 @@ class Parser {
     // its captures are keyword arguments too, never parameters)
     // (a procedure call statement given parameters: checked against what its program declares, at the "(",
     // before the call (its captures are never parameters); any other call's through _m._call, below)
-    const viaCall = located || !named;
+    // (a program's function by its name, given what it declares: called directly; else through _m._call, which
+    // checks its arguments' count, a procedure where a value is needed, and a function that ends without a return;
+    // a procedure's call that is a whole statement is a direct one again, stmt())
+    const decl = named && !located && !a.refs.length ? this.declared(pyName(head.v)) : null;
+    const settled = !named || !this.unsettledAt(pyName(head.v), h0);
+    const direct = !!decl && settled && decl.n === a.nPos && !decl.refs;
+    const viaCall = located || !named || !settled || (!!decl && !(direct && !decl.procedure && decl.returns));
     // (a program's function or procedure given parameters, called directly: checked against what it declares, at
     // the "(", before the call (its captures are never parameters); a call through _m._call is checked there)
     const optsAt = `${JSON.stringify([...new Set(a.kwNames)])}, (${lp.line}, ${lp.col}), ${a.nPos}`;
@@ -2792,18 +2891,15 @@ class Parser {
       const names = a.refs.map((r) => (r.kind === "name" ? r.py : null));
       const inPlace = named && IN_PLACE.has(head.v) && !this.bindings.some((b) => b.has(pyName(head.v)));
       for (const n of names) if (n !== null) this.tryRefs?.add(n);
-      const to = inPlace || !names.some((n) => n !== null) ? ""
-        : `, _mto=(${this.atTop() ? "globals()" : "None"}, ${names.map((n) => (n === null ? "None" : JSON.stringify(n))).join(", ")})`;
+      const to = inPlace ? ""
+        : `, _mto=(${this.atTop() ? "globals()" : "None"}, (${lp.line}, ${lp.col}), ${names.map((n) => (n === null ? "None" : JSON.stringify(n))).join(", ")})`;
       e = `_m._refcall(${e}, [${a.refPos.join(", ")}], ${a.code}${mal}${to})`;
     }
     else {
       // (a callee that isn't a name, 2(3), (f)(x), g()(3), goes through _m._call too, which refuses a value
       // that isn't a function at its "(", as Magma does)
-      // (a procedure has no value: a call of one inside an expression is refused there; one that is the whole
-      // statement goes to it directly, so that a recursion takes no more stack: exprStatement's caller)
-      const proc = named && !viaCall && !a.kwNames.length && this.bound(pyName(head.v)) === "proc";
-      const call = viaCall || proc ? `_m._call(${lp.line}, ${lp.col}, ${e}${a.code ? ", " + a.code : ""})` : `${e}(${a.code})`;
-      if (proc) this.direct.set(call, `${e}(${a.code})`);
+      const call = viaCall ? `_m._call(${lp.line}, ${lp.col}, ${e}${a.code ? ", " + a.code : ""})` : `${e}(${a.code})`;
+      if (decl && direct && decl.procedure) this.directs.set(call, `${e}(${a.code})`);
       e = this.firstValue(call);
     }
     return e;
@@ -3043,7 +3139,7 @@ class Parser {
       const inner = this.calls.get(e);
       if (inner !== undefined) {
         this.calls.set(`(${e})`, `(${inner})`);
-        if (this.direct.has(inner)) this.direct.set(`(${inner})`, this.direct.get(inner)!);
+        if (this.directs.has(inner)) this.directs.set(`(${inner})`, this.directs.get(inner)!);
       }
       return `(${e})`;
     }
@@ -3077,13 +3173,15 @@ class Parser {
       const frame: Frame = { label: this.fnLabel?.i === this.i ? this.fnLabel.name : null, line: this.peek().line };
       const kind = this.next().v;
       this.expect("<");
-      const p = this.params("|", kind === "func");
+      const p0 = this.i, p = this.params("|", kind === "func");
       this.expect("|");
+      if (kind === "func") this.noRefs(p.refs, p0);
       const bodyAt = this.peek();
       if (kind === "func") {
         // its free names are captured when it is made, as a function's
         this.capturing++;
         this.bindings.push(new Map([...p.py, ...p.optNames].map((v) => [v, "var"])));
+        this.decls.push(new Map());
         const b0 = this.uses.length;
         const self = { name: this.fresh("_msf"), fns: this.fns.length, used: false };
         this.shortSelf.push(self);
@@ -3111,6 +3209,7 @@ class Parser {
         } finally {
           this.capturing--;
           this.bindings.pop();
+          this.decls.pop();
           this.shortSelf.pop();
           this.loopVars = saveLoopVars;
         }
@@ -3682,6 +3781,15 @@ type PathEl = { kind: "attr"; code: string; line: number; col: number } | { kind
 interface Frame {
   label: string | null;
   line: number;
+  decl?: Decl;
+}
+/** What a function's definition says of its calls: how many arguments and how many of them references, and whether its
+ * last statement is a return. */
+interface Decl {
+  n: number;
+  refs: number;
+  procedure: boolean;
+  returns: boolean;
 }
 // (a function's parameter names as one string, "a,b", not a list: no nesting the parser's depth bound counts)
 const paramNames = (names: string[]) => JSON.stringify(names.join(","));
