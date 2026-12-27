@@ -574,6 +574,8 @@ class PolynomialRingInexact:
             Converting an expression of degree 1099511627776 to a dense polynomial needs about 35185 GB
             sage: R(SR.var('t')^2 + 1)
             t^2 + 1.00000000000000
+            sage: R(QQ[['t']].gen()/2 + 1)
+            0.500000000000000*t + 1.00000000000000
 
         Growing operations are admitted before their coefficients are built: a shift and a power
         past the memory, and (with the memory taken for almost none, for the example) a product and a square::
@@ -610,6 +612,10 @@ class PolynomialRingInexact:
             # (its numbers exact: 1/3 is the base's, not the float's)
             from _sage_ff import _eval_str
             return self(_eval_str(x, self._name, self.gen(), _sa().QQ, decimals="exact"))
+        if type(x).__name__ == "Series":
+            # (the known coefficients of a power series, as over QQ)
+            from _sage_poly import _series_list
+            return self(_series_list(x, self))
         p = _symbolic_poly(x, self)
         if p is not None:
             return p

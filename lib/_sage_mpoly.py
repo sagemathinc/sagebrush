@@ -893,6 +893,8 @@ class MPolynomialRing_(_ParentMethods):
             (s, s*u, True, z)
             sage: A(B(s)), A['s','z'](s).degree()
             (s, 0)
+            sage: t = QQ[['y']].gen(); R = QQ['x,y']; R(t^2/2 + 1), R(1 + O(t^2) - O(t^2) == 1)
+            (1/2*y^2 + 1, 1)
             sage: f = PolynomialRing(ZZ, 2, 'x,y')({(i, 0): 1 for i in range(1000)})
             sage: PolynomialRing(ZZ, 1100, 'z')(f)  # sagebrush only
             Traceback (most recent call last):
@@ -1000,6 +1002,18 @@ class MPolynomialRing_(_ParentMethods):
             if len(cs) <= 1:
                 return self(cs[0] if cs else 0)
             raise TypeError("cannot convert %r into %r" % (x, self))
+        if type(x).__name__ == "Series":
+            # (an exact series is a polynomial in its variable, or a constant)
+            if x._prec is not None or x._v < 0 and any(x._c):
+                raise TypeError("unable to convert %r to an element of %r" % (x, self))
+            if not any(x._c):
+                return self.zero()
+            if x._v == 0 and len(x._c) == 1:
+                return self(x._c[0])
+            if self.characteristic() and not x.parent().characteristic() and x.parent().base_ring() is not _sa().ZZ:
+                raise TypeError("unable to convert %r to an element of %r" % (x, self))
+            _admit_conversion(x._v + len(x._c), self)
+            return self(_sage_poly.PolynomialRing(x.parent().base_ring(), x._R._name)([0] * x._v + list(x._c)))
         if hasattr(x, "_s") and hasattr(x, "_op"):
             if self._base is _sa().SR:
                 # (the symbol t is a constant of SR['t, u'], not its variable)
