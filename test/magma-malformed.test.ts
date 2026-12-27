@@ -333,7 +333,8 @@ test("the parser's recursion: every cycle passes a charge, and at most 12 calls 
   // (and a generator's computed index, G.n, G.(n), G.#X: fifteen)
   // (another variable of for x, y in S: sixteen; where's value makes one more, and a tuple's element, now read as any
   // other expression, one less)
-  assert.equal(a.charged, 16);
+  // (the loops after a comma, for x in S, y in T: seventeen)
+  assert.equal(a.charged, 17);
   // (the audit itself: a charge taken away, or made beside the recursive call, is a cycle with none)
   for (const [from, to] of [
     ["b = this.deeper(() => this.selectExpr());", "b = this.selectExpr();"],

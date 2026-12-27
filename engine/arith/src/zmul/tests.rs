@@ -90,7 +90,7 @@ fn products_match_zpoly_mul_within_their_work() {
         // the counted loops (packing, unpacking) plus the word product's
         // proven bound (bigint's own tests count it) are within the admitted work
         // (the schoolbook is counted with the rest; the NTT by bigint's own tests)
-        let ntt = if p.schoolbook { 0 } else { mul_words_local_work(p.wa, p.wb).unwrap() };
+        let ntt = if p.schoolbook { 0 } else { mul_words_local_work64(p.wa as u64, p.wb as u64).unwrap() };
         assert!(counted + ntt <= p.admitted.work, "{}x{}: {} + {} > {}", la, lb, counted, ntt, p.admitted.work);
     }
 }

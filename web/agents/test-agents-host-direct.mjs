@@ -22,6 +22,9 @@ await hostPage("host-direct page", { ms: 100 }, async (K) => {
   // (a host that doesn't take this page on its own port: only the relay and a direct connection are left)
   const H = K.host("lab box", { origins: [], direct: "local" }), T = H.transport;
   const isDirect = async (ms = 15000) => { for (const t = Date.now(); Date.now() - t < ms; await sleep(50)) if (T.direct.pid && T.direct.size === 1 && far.size === 0) return true; return false; };
+  /** the host's own count of its connections comes to `n` (it hears of a close a moment later than the page), and for one it
+   *  is the direct one then */
+  const counts = async (n, ms = 5000) => { for (const t = Date.now(); Date.now() - t < ms; await sleep(20)) if (T.connections() === n && T.direct.size === n && far.size === 0) return true; return false; };
   const byRelay = async (ms = 15000) => { for (const t = Date.now(); Date.now() - t < ms; await sleep(50)) if (far.size > 0) return true; return false; };
   /** the next time the page dials the relay: how long till the host hears it there (0: it doesn't) */
   const dialed = async () => { const end = performance.now() + 30_000; let t = 0; while (relayAt <= t || !t) { await sleep(10); if (!t && far.size) t = performance.now(); if (performance.now() > end) return 0; } return relayAt - t; };
@@ -30,7 +33,7 @@ await hostPage("host-direct page", { ms: 100 }, async (K) => {
   const id = await K.chat(H);
   await K.listen();
   const first = K.talk(H, id, "one", 60, 50);
-  ok("HD-direct", await isDirect() && T.connections() === 1, "the page goes over to a direct connection, and the relay's is closed", [T.direct.size, far.size, T.connections()]);
+  ok("HD-direct", await isDirect() && await counts(1), "the page goes over to a direct connection, and the relay's is closed", [T.direct.size, far.size, T.connections()]);
   await first;
   const one = await K.heard("one", 60);
   ok("HD-moved", one.ok && await K.quiet(), "…in the middle of a chat: none of it lost or doubled, and nothing said about it", [one.got, await ev(`window.away`)]);
@@ -87,12 +90,14 @@ await hostPage("host-direct page", { ms: 100 }, async (K) => {
   let gone = false;
   for (let i = 0; i < 60 && !gone; i++) { gone = T.direct.size === 0; await sleep(50); }
   ok("HD-left", gone, "the page is reloaded: its direct connection is closed at once", T.direct.size);
-  ok("HD-reload", await isDirect(20000) && T.connections() === 1, "…and the page is direct again", [T.direct.size, far.size, T.connections()]);
+  ok("HD-reload", await isDirect(20000) && await counts(1), "…and the page is direct again", [T.direct.size, far.size, T.connections()]);
 
   // ---- removed at the host
   const key = T.sessions.list().devices[0].key;
   T.sessions.remove(key, key);
-  ok("HD-removed", await seen(`!document.querySelector("#threads .thost .conn")?.classList.contains("on")`, 5000) && T.connections() === 0 && T.direct.size === 0, "this browser removed at the host: let go at once, on the direct way too", [T.connections(), T.direct.size]);
+  // (both from the removal on)
+  const [off, none] = await Promise.all([seen(`!document.querySelector("#threads .thost .conn")?.classList.contains("on")`, 3000), counts(0, 1000)]);
+  ok("HD-removed", off && none, "this browser removed at the host: let go at once, on the direct way too", [off, none, T.connections(), T.direct.size]);
   await sleep(4000);
   ok("HD-gone", T.connections() === 0 && T.direct.size === 0, "…and it doesn't get in again", [T.connections(), T.direct.size]);
 });

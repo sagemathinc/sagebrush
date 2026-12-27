@@ -107,6 +107,57 @@ await suite(async () => {
     const o3 = await ev(`${cellJs(1)}.querySelector('.out').textContent`);
     const states = await ev(`[...document.querySelectorAll('${PANE} .cell')].map((c) => c.className + ' ' + c.querySelector('.n')?.textContent + ' ' + (c.querySelector('.time')?.textContent ?? ''))`);
     ok(/AGENT-RAN 1/.test(o3) && !/AGENT-RAN 2/.test(o3), "the person's Run runs that cell only: the agent's cell that reads it isn't rerun with it (no autorun)", { o3, states });
+    // ---- opened by its card in the chat, and a cell clicked as soon as it's drawn, while the notebook still looks once
+    //      more at its file (this browser's storage busy just then): the focus stays in the cell
+    await call("workspace.create", { path: "/notes/click.ipynb", content: docFor("/notes/click.ipynb", [{ code: "c = 3" }]), mode: "python" });
+    await openNotebook("/notes/click.ipynb");
+    await ev(`document.querySelector('${HEAD} #close').click()`);
+    await until(`document.querySelectorAll('#artifacts .nb-root .cell').length === 0`);
+    const cell3 = `[...document.querySelectorAll('${PANE} .nb-root .cell textarea')].find((t) => t.value === "c = 3")`;
+    const press = async (el) => {
+      const at = await ev(`(() => { const e = ${el}; e.scrollIntoView({ block: "nearest" }); const r = e.getBoundingClientRect(); return [r.x + Math.min(40, r.width / 2), r.y + r.height / 2]; })()`);
+      for (const type of ["mousePressed", "mouseReleased"]) await send("Input.dispatchMouseEvent", { type, x: at[0], y: at[1], button: "left", clickCount: 1 });
+    };
+    await ev(`(async () => {
+      const db = await new Promise((ok, no) => { const r = indexedDB.open("sagebrush-workspace"); r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); });
+      const F = (window.__clicked = { over: false });
+      const seen = new MutationObserver(() => {
+        if (!${cell3}) return;
+        seen.disconnect();
+        const t = db.transaction([...db.objectStoreNames], "readwrite"), s = t.objectStore(db.objectStoreNames[0]), end = performance.now() + 1500;
+        const more = () => { if (performance.now() < end) s.count().onsuccess = more; };
+        more();
+        t.oncomplete = () => { F.over = true; db.close(); };
+      });
+      seen.observe(document.querySelector('#artifacts'), { childList: true, subtree: true });
+      return true; })()`);
+    await press(`document.querySelector('[data-artifact="/notes/click.ipynb"]')`);
+    await until(`!!${cell3}`, 30000);
+    await press(cell3);
+    const early = await ev(`({ in: document.activeElement === ${cell3}, over: window.__clicked.over })`);
+    await until(`window.__clicked.over && !!document.querySelector('${PANE} .saved')?.textContent`, 30000);
+    await sleep(500);
+    const late = await ev(`({ in: document.activeElement === ${cell3}, at: document.activeElement?.className })`);
+    ok(early.in && !early.over && late.in, "a cell the person clicked into while its notebook was still opening keeps the focus", { early, late });
+    // (two notebooks opened one after the other, each read of this browser's files slow: the first is ready while the second,
+    //  whose cell the person is in, is still opening)
+    for (const [n, code] of [["a", "a = 4"], ["b", "b = 5"]]) {
+      await call("workspace.create", { path: `/notes/click-${n}.ipynb`, content: docFor(`/notes/click-${n}.ipynb`, [{ code }]), mode: "python" });
+      await openNotebook(`/notes/click-${n}.ipynb`);
+      await ev(`document.querySelector('${HEAD} #close').click()`);
+      await until(`document.querySelectorAll('#artifacts .nb-root .cell').length === 0`);
+    }
+    const cellB = `[...document.querySelectorAll('${PANE} .nb-root .cell textarea')].find((t) => t.value === "b = 5")`;
+    await ev(`(() => { const w = window.__pageFiles.w; for (const m of ["stat", "read"]) { const f = w[m]; w[m] = async (...x) => { await new Promise((r) => setTimeout(r, 400)); return f.apply(w, x); }; } return true; })()`);
+    await press(`document.querySelector('[data-artifact="/notes/click-a.ipynb"]')`);
+    await sleep(220);
+    await press(`document.querySelector('[data-artifact="/notes/click-b.ipynb"]')`);
+    await until(`!!${cellB}`, 30000);
+    await press(cellB);
+    const first = await ev(`document.activeElement === ${cellB}`), lost = [];
+    for (let i = 0; i < 30; i++) { await sleep(100); if (!(await ev(`document.activeElement === ${cellB}`))) { lost.push(await ev(`document.activeElement?.outerHTML.slice(0, 160)`)); break; } }
+    await ev(`(() => { const w = window.__pageFiles.w; for (const m of ["stat", "read"]) delete w[m]; return true; })()`);
+    ok(first && !lost.length, "…also while a notebook opened just before it is still opening behind it", { first, lost });
   }
 
   // ======================================================================== saved, with its base; reopened
