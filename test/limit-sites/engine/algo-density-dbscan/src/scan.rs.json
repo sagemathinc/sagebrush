@@ -1,0 +1,7 @@
+{
+ "engine/algo-density-dbscan/src/scan.rs :: signs_of_exact_sums :: let (big, small) = (f64::MAX, f64::from_bits(1)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (max_iter, tol, max_cluster_size) and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}

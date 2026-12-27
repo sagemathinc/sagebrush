@@ -1,0 +1,17 @@
+{
+ "engine/algo-partition-birch/src/lib.rs ::  :: pub use input::{Points, MAX_ABS, MAX_WEIGHT, MIN_WEIGHT}; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (max_iter, tol, max_cluster_size) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-partition-birch/src/lib.rs ::  :: pub use tree::{Entry, Global, LeafEntry, LimitedReport, Node, Params, Tree, MAX_ROUNDS}; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (max_iter, tol, max_cluster_size) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-partition-birch/src/lib.rs ::  :: pub use ward::{ward_labels, ward_labels_low, MAX_SIZE}; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (max_iter, tol, max_cluster_size) and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}
