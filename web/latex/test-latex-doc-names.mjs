@@ -285,5 +285,15 @@ for (const [pre, body] of [["\\newcommand{\\sectionname}{\\sage{1+1}}", "\\secti
   check(h.includes('<a class="ref" href="#sec-2">After</a> (<a class="ref" href="#sec-2">1</a>)'), "label after a starred section", h);
 }
 
+// A title used in a formula can itself refer to something farther down the page.
+{
+  const e = new Engine();
+  for (const name of ["Intro", "Revised", "Intro"]) {
+    const body = "$\\nameref{i}$ and $\\nameref{s}$\\section{" + name + "}\\label{i}\\section{See \\ref{i}}\\label{s}";
+    const h = e.update(doc(H, body)).chunks.join("").split("<h2")[0].replace(/<math[^]*?<\/math>|<[^>]+>|\s/g, "");
+    check(h === name + "andSee1", "forward names in formulas, " + name, h);
+  }
+}
+
 console.log(fails.length ? `FAIL: ${fails.length} of ${checks}:\n  ${fails.join("\n  ")}` : `ok: the names a document prints, ${checks} checks`);
 process.exit(fails.length ? 1 : 0);
