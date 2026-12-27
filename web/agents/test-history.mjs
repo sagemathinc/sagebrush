@@ -26,7 +26,8 @@ ok(weekOf(Date.UTC(2026, 11, 28)) === "2026w53" && weekOf(Date.UTC(2027, 0, 3)) 
   ok(!JSON.stringify(recs(A).map((r) => r.rec.data)).match(/ghp_|words of the file/) && X.all()[0].title === "[key]", "no key, and none of its words", X.all()[0]);
 }
 {
-  await X.clear();
+  // (what is opened in the very millisecond of a clearing goes with it)
+  await X.clear(); clock.ahead += 1000;
   for (let i = 0; i < 700; i++) X.saw(thing(`${"long".repeat(20)}-${i}.md`, { where: "big-server:~/a/folder/with/a/long/name" }));
   const r = await X.flush(), big = recs(A).map((k) => JSON.stringify(k.rec).length);
   ok(!r && X.all().length === 700 && recs(A).length >= 2 && big.every((n) => n < 48 * 1024), "more than a record holds goes in a second one", [r, X.all().length, big]);
