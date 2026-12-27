@@ -112,6 +112,17 @@ const words = (p) => p.nodes.map((n) => n.text).join();
   ok("BM-pages-sure", [r.p, r.q].every((d) => d?.pages.map(words).join("|") === "Costs,c,for the costs|Plans, of May,p"), "reversed, a note on each as it was: both sides' changes, each on its page", r);
   r = both(two, (d) => { d.pages[1].nodes[0].text = "Costs, of May"; }, (d) => { d.pages.unshift(p("Cover", "by all")); d.pages.pop(); d.pages.push(copy(d.pages[1])); });
   ok("BM-pages-other", r.asked, "one deleted that the other changed: asked", r);
+  // (alike but for one note: put in another order, or that note's words changed? The file says neither)
+  const alike = board({ pages: [p("April", "$20"), p("May", "$20")] }), months = board({ pages: [p("April", "TBD"), p("May", "yes", "$20"), p("June", "TBD")] });
+  asked("BM-pages-one-note", alike, add(1, "for May"), (d) => { d.pages[0].nodes[0].text = "May"; d.pages[1].nodes[0].text = "April"; }, "each has the other's heading now, and the first was written on: asked");
+  asked("BM-pages-one-left", board({ pages: [p("April", "$500"), p("May", "$20")] }), (d) => { d.pages[1].nodes[0].text = "June"; }, (d) => { d.pages[0].nodes = [note("a", "May")]; d.pages[1].nodes = [note("a", "July")]; }, "a heading as the other page's was, and nothing else left: asked");
+  asked("BM-pages-one-moved", months, (d) => { d.pages[2].nodes.pop(); }, (d) => { d.pages.push(d.pages.shift()); ["April 2027", "June", "May 2027"].forEach((x, i) => { d.pages[i].nodes[0].text = x; }); }, "the first put last, with new headings, one of them another page's: asked");
+  // (…and what people do every day is joined, with no word of it asked)
+  const word = (i, k, t) => (d) => { d.pages[i].nodes[k].text = t; }, page = (i) => (d) => { d.pages.splice(i, 0, p("Notes", "none")); }, on = (d) => d?.pages.map(words).join("|"), joins = (id, one, other, want, what, b = alike) => { const r = both(b, one, other); ok(id, on(r.p) === want && on(r.q) === want, what, r); };
+  for (const [i, want] of ["Notes,none|April,$30|May,$20", "April,$30|Notes,none|May,$20", "April,$30|May,$20|Notes,none"].entries()) joins(`BM-pages-added-${i}`, word(0, 1, "$30"), page(i), want, `a note edited, and a page put ${["first", "between", "last"][i]} by the other: both`);
+  joins("BM-pages-each", word(0, 1, "$30"), word(1, 0, "June"), "April,$30|June,$20", "each edited a note on another page: both");
+  joins("BM-pages-same", word(0, 1, "q"), word(0, 0, "Plans, of May"), "Plans, of May,q|Costs,c", "each edited another note of one page: both", two);
+  joins("BM-pages-note", word(1, 0, "June"), add(0, "more"), "April,$20,more|June,$20", "a heading edited, and a note put on another page: both");
 }
 
 // ---- two writers, at random: a model that knows which page and note is which says what the joined board has

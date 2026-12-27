@@ -69,6 +69,7 @@ function samePages(now: Page[], was: Page[]): { at: number[]; unsure: Set<number
   [now, was].forEach((l, k) => l.forEach((p, i) => { const c = onIt(p); (as.get(c) ?? as.set(c, [[], []]).get(c)!)[k].push(i); }));
   const alike = (j: number) => as.get(onIt(was[j]))!;
   for (const [x, y] of as.values()) for (const i of x) { const j = y.find((j) => may(i, j)); if (j !== undefined) take(i, j); }
+  const whole = new Set(had);
   // (what tells a page from every other: its title, unless that's another's too but for its number, and each note that's
   //  only on it; `whose`: the page of `was` that has such a mark, or those alike)
   const marks = (p: Page) => { const t = typeof p.title === "string" ? p.title.replace(/\d+/g, "").trim() : ""; return new Set([...(t ? [`title ${t}`] : []), ...[...notesOf(p, true)].map((n) => `note ${n}`)]); };
@@ -85,9 +86,21 @@ function samePages(now: Page[], was: Page[]): { at: number[]; unsure: Set<number
   //  is none of these has a mark of it: it may be the copy)
   const copied = new Set(now.flatMap((_, i) => (at[i] < 0 ? [...N[i]].map((m) => only(whose, m)) : [])));
   const unsure = new Set(was.flatMap((_, j) => (byId.has(j) ? [] : !had.has(j) || copied.has(alike(j)[1][0]) || alike(j)[0].length !== alike(j)[1].length && alike(j)[0].length + alike(j)[1].length > 2 ? [j] : [])));
+  // (nor of one that's in another place now, from either end, with one note only to say so, where it may be another page with
+  //  that note rewritten: one that's nowhere as it was, or of which all the rest is here. Unless the title says which)
+  const its = (p: Page) => notesOf(p, false), titleOf = (p: Page) => (typeof p.title === "string" ? p.title.trim() : "");
+  at.forEach((j, i) => {
+    if (j < 0 || byId.has(j) || alike(j)[1].some((c) => c === i || was.length - c === now.length - i)) return;
+    const t = titleOf(was[j]), [own, old] = [now[i], was[j]].map((p) => notesOf(p, true)), ids = its(now[i]);
+    if (was.some((q, c) => {
+      const w = notesOf(q, true), both = [...its(q)].filter((n) => ids.has(n));
+      if (alike(j)[1].includes(c) || t && t === titleOf(now[i]) && t !== titleOf(q) || !both.length) return false;
+      return (whole.has(c) ? both.length - [...own].filter((n) => w.has(n)).length : [...own].filter((n) => !w.has(n) && old.has(n)).length) < 2;
+    })) unsure.add(j);
+  });
   // (not sure, but in its place: the only page changed, none moved, with the same title and a note of the same id. So what's
   //  shown goes on being shown)
-  const [i] = at.flatMap((j, i) => (j < 0 ? [i] : [])), its = (p: Page) => notesOf(p, false);
+  const [i] = at.flatMap((j, i) => (j < 0 ? [i] : []));
   if (i !== undefined && now.length === was.length && at.every((j, k) => (k === i ? j < 0 : j === k)) && may(i, i) && GIVEN.test(String(was[i].id)) && (now[i].title ?? "") === (was[i].title ?? "") && [...its(now[i])].some((n) => its(was[i]).has(n))) at[i] = i;
   return { at, unsure };
 }
