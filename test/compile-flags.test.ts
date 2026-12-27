@@ -49,7 +49,7 @@ test("one Sage statement still compiles in single mode, whose check reads Python
 });
 
 // (CPython reads the caller's locals: they can't be found on the stack here, and a global of that name is no answer)
-test("eval and exec called by another name refuse the caller's local names and a class body, and write no global", () => {
+test("eval and exec called by another name refuse the caller's local names, and exec in a class body, and write no global", () => {
   const src = String.raw`v = 100
 def t(l, f):
     try: r = f()
@@ -75,9 +75,16 @@ except NotImplementedError as x: print(x)
 print([e("w") for u in [1]] if 0 else e("v"))
 t("class", lambda: exec("class C:\n e=exec; e('v=4')", {"v": 3}))
 t("class2", lambda: exec("class C:\n v=5\n w=list(map(eval,['v']))", {"v": 3}))
+t("class3", lambda: exec("class C:\n w=list(map(eval,['__qualname__']))", {}))
+def j(x): e = eval; return e("locals().get('x', 0)")
+t("locals", lambda: j(9))
+t("barry", lambda: exec(compile("def f(v):\n e=eval\n return e('v')\nif 1 <> 2: print(f(9))", "x", "exec", 0x400000), {"v": 5}))
+t("late", lambda: eval("(lambda v,\n e: e('v'))(1, eval)", {"v": 5}))
 `;
   const got = execFileSync(process.execPath, [CLI, "-c", src], { encoding: "utf8" }).trim().split("\n").map((l) => l.replace(/NotImplementedError: |: pass globals.*/g, ""));
   const local = "eval called by another name can't read the caller's local variable 'v' yet";
   assert.deepEqual(got, [`param -> ${local}`, `local -> ${local}`, `free -> ${local}`, "global -> 100", "declared -> 101", "1", "write -> 101", `lambda -> ${local}`, `comp -> ${local}`, local, "101",
-    "class -> exec called by another name in a class body is not supported yet", "class2 -> eval called by another name in a class body is not supported yet"]);
+    "class -> exec called by another name in a class body is not supported yet", `class2 -> ${local}`,
+    "class3 -> eval called by another name can't read the caller's local variable '__qualname__' yet",
+    "locals -> locals() in code that eval runs, called by another name, can't show the caller's local variables yet", `barry -> ${local}`, `late -> ${local}`]);
 });

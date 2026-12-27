@@ -1794,24 +1794,30 @@ function inC(f: Frame): boolean {
   }
   return false;
 }
-// The namespace of the code that calls exec or eval by another name, or by map: a module's own; in a function, as
-// CPython's snapshot of its locals, a new one over its globals. The locals themselves can't be found on the stack, so
-// their names are refused, never read from the globals; so is a class body, whose namespace can't be found either.
+// The namespace of the code that calls exec or eval by another name, or by map: a module's own; in a function or a
+// comprehension, as CPython's snapshot of its locals, a new one over its globals. The locals themselves can't be found on
+// the stack, so their names are refused, never read from the globals; so are a class body's, where exec, which would
+// write to its namespace, is refused.
 function callerNamespace(fn: string): any {
   const comps: Frame[] = [];
   const f = callerFrame(comps), ns = f?.info.globals?.deref();
   if (!f || ns === undefined) return undefined;
   const at = f.first ?? f.line;
   const module = f.kind === "module";
-  if (!module && f.kind === undefined && new RegExp(`(?:^|[;:])\\s*class\\s+${f.name.replace(/\W/g, "")}\\b`).test(f.info.lines[at - 1] ?? "")) {
-    raise(T.NotImplementedError, `${fn} called by another name in a class body is not supported yet: pass globals() and locals()`);
+  if (module && !comps.length) return ns;
+  const inClass = !module && f.kind === undefined && new RegExp(`(?:^|[;:])\\s*class\\s+${f.name.replace(/\W/g, "")}\\b`).test(f.info.lines[at - 1] ?? "");
+  if (inClass && fn !== "eval") raise(T.NotImplementedError, `${fn} called by another name in a class body is not supported yet: pass globals() and locals()`);
+  const hidden = new Set<string>(inClass ? ["__module__", "__qualname__", "__firstlineno__", "__doc__", "__annotate__", "__conditional_annotations__"] : []);
+  for (const [line, klass] of [...(module ? [] : [[at, inClass]]), ...comps.map((c) => [c.first ?? c.line, false])] as [number, boolean][]) {
+    const names = M.loader.localNames(f.info, line, klass);
+    if (names === null) raise(T.NotImplementedError, `${fn} called by another name can't tell the caller's local variables here yet: pass globals() and locals()`);
+    for (const k of names!) hidden.add(k);
   }
-  const hidden = new Set<string>();
-  for (const line of [...(module ? [] : [at]), ...comps.map((c) => c.first ?? c.line)]) for (const k of M.loader.localNames(f.info, line)) hidden.add(k);
-  const own = module ? ns : layered(Obj.namespaceOf(new Obj.PyDict()), Obj.realGlobals(ns));
+  const own = layered(Obj.namespaceOf(new Obj.PyDict()), Obj.realGlobals(ns));
   if (!hidden.size) return own;
   const check = (k: any) => {
     if (hidden.has(k)) raise(T.NotImplementedError, `${fn} called by another name can't read the caller's local variable '${k}' yet: pass globals() and locals()`);
+    if (k === Obj.NS_LOCALS) raise(T.NotImplementedError, `locals() in code that ${fn} runs, called by another name, can't show the caller's local variables yet: pass globals() and locals()`);
   };
   return new Proxy(own, {
     get: (t, k) => (check(k), Reflect.get(t, k)),

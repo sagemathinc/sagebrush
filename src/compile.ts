@@ -11,7 +11,7 @@ import { astValue } from "./ast-tree";
 import { TokState, decodeBytes } from "../pyparse/src/lexer";
 import * as TK from "../pyparse/src/tokens.gen";
 import { PyScanner } from "./py-scan";
-import { analyze, Scope, SyntaxErr } from "./scope";
+import { analyze, closureNames, Scope, SyntaxErr } from "./scope";
 import { Emitter, Compiled, cleanDoc } from "./emit";
 import { encodeLineMap, expandLineMap } from "./linemap";
 import { R, ENTRY_FILE, ENTRY_NAME, frameState, type ScriptInfo } from "./runtime/index";
@@ -698,27 +698,37 @@ R.loader.exec = (src: string, ns: any, mode: string, filename: string, opts: Com
   return pyEntry(runInThisContext(compiled.code, { filename: jsName }), ns, R, frameState, info);
 };
 
-// (parsed once for a script: only a call of exec or eval by another name in a function asks)
-const scopesOf = new WeakMap<object, Scope | null>();
-R.loader.localNames = (script: { lines: string[]; sage?: boolean }, line: number): Set<string> => {
-  let top = scopesOf.get(script);
-  if (top === undefined) {
-    try {
-      top = analyze(parse(script.lines.join("\n"), "", "exec", { sage: script.sage }));
-    } catch {
-      top = null; // (an expression over several lines, eval's own, say)
+// (parsed once for a script, and looked up once for a line: only a call of exec or eval by another name asks)
+const scopesOf = new WeakMap<object, { top: Scope | null; names: Map<string, Set<string>> }>();
+R.loader.localNames = (script, line, inClass): Set<string> | null => {
+  let known = scopesOf.get(script);
+  if (known === undefined) {
+    let top: Scope | null = null;
+    // (the text of an exec, a module or a cell; or eval's, which may be an expression over several lines)
+    for (const mode of ["exec", "eval"] as const) {
+      try {
+        top = analyze(parse(script.lines.join("\n"), "", mode, { sage: script.sage, future: script.future }));
+        break;
+      } catch {}
     }
-    scopesOf.set(script, top);
+    scopesOf.set(script, (known = { top, names: new Map() }));
   }
-  const names = new Set<string>();
-  const visit = (s: Scope, around: Scope[]) => {
+  if (known.top === null) return null;
+  const key = `${inClass}${line}`;
+  let names = known.names.get(key);
+  if (names !== undefined) return names;
+  known.names.set(key, (names = new Set()));
+  const visit = (s: Scope) => {
     for (const [node, c] of s.children) {
-      const all = c.kind === "class" ? around : [...around, c];
-      if ((node as { line?: number }).line === line) for (const t of all) for (const set of [t.bound, t.params, t.iterVars]) for (const n of set) if (!t.globals.has(n)) names.add(n);
-      visit(c, all);
+      if ((node as { line?: number }).line === line && (c.kind === "class") === inClass) {
+        for (const set of [c.bound, c.params, c.iterVars]) for (const n of set) if (!c.globals.has(n)) names.add(n);
+        // (an enclosing function's name only where the code here uses it, CPython's free variable)
+        if (!inClass) for (const n of closureNames(c).frees) names.add(n);
+      }
+      visit(c);
     }
   };
-  if (top !== null) visit(top, []);
+  visit(known.top);
   return names;
 };
 

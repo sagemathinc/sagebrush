@@ -162,3 +162,43 @@ for text in ("from __future__ import annotations", "pass\nfrom __future__ import
              "def f():\n from __future__ import division", "from __future__ import nope", "from __future__ import braces", "from __future__ import *",
              "from .__future__ import nope", "'d'\nfrom __future__ import annotations as z, division\nx = 1", "def f(a: (await g())): pass"):
     show(repr(text), lambda: hex(compile(text, "x", "exec").co_flags))
+
+# -- class bodies, comprehensions and enclosing functions
+src = """
+from operator import call
+x = 5
+class C:
+    v = list(map(eval, ["1", "[2, 3]", "x"]))
+    w = sorted(["3", "1"], key=eval)
+    D = dict(zip("ab", map(eval, ["1", "2"])))
+def deco(c): return c
+def g():
+    @deco
+    class K(object):
+        "doc"
+        w = sorted(["3", "x"], key=eval)
+        f = [k for k in map(eval, ["x+1"])]
+    return K
+print(C.v, C.w, C.D, g().w, g().f)
+print([call(fn, s) for fn, s in [(exec, "x=2"), (eval, "x")]], x)
+print({call(eval, s) for s in ["x"]}, {s: call(eval, s) for s in ["x"]}, x)
+print(list(call(fn, s) for fn, s in [(exec, "x=2"), (eval, "x")]), x)
+def outer(x):
+    def inner():
+        e = eval
+        return e("x")
+    return inner()
+print(outer(9))
+def deep(n):
+    return [list(map(eval, ["x"])) for i in range(n)]
+print(deep(2))
+def h():
+    e = exec
+    e("x = 7; print(x)")
+    return x
+print(h(), x)
+"""
+exec(src, {"__name__": "m"})
+exec("from operator import call\nprint([call(eval, s) for s in ['x', 'x+1']], call(eval, 'x'))", {"x": 5}, {"x": 11})
+exec(compile("def f(y):\n e=eval\n return e('x')\nif 1 <> 2: print(f(9))", "x", "exec", 0x400000), {"x": 5})
+print(eval("(lambda e:\n e('xx'))(eval)"))
