@@ -44,7 +44,7 @@ await hostPage("agents-host-full", { ms: 5 }, async (K) => {
   const boxes = (t) => ev(`Object.values(JSON.parse(localStorage.getItem("sagebrush-agents-drafts-v1") ?? "{}")).filter((d) => d.split("\\n\\n").includes(${js(t)})).length`);
   /** The browser dies; back in a tab of its own (nothing of the old tab's), or in the same one. */
   const die = async (sameTab, lost) => {
-    void K.send("Page.crash"); await sleep(600); letIn(lost ? "lost" : "");
+    await K.crash(); letIn(lost ? "lost" : "");
     await K.send("Page.navigate", { url: `${K.origin}/favicon.ico` }); await sleep(400);
     await ev(`(localStorage.removeItem("x-fill"), ${sameTab ? "0" : `sessionStorage.clear()`}, true)`);
     await K.go(`${K.origin}/agents/?ui=next&home&speed=${500 + ++n}`); await until(ON, 30000);

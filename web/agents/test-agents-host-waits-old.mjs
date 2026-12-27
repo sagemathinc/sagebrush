@@ -105,7 +105,7 @@ await hostPage("agents-host-waits-old", { ms: 5 }, async (K) => {
   // ---- the browser dies with a message on its way (its host half a second off, each way)
   const die = async (id, t, ready, msg) => {
     await until(ready); const kept = await ev(`Object.keys(localStorage).filter((k) => localStorage.getItem(k).includes(${js(t)}))`), url = await ev(`location.href`);
-    void K.send("Page.crash"); await sleep(800); K.far.ms = 5; await K.go(url); await until(ON, 30000);
+    await K.crash(); K.far.ms = 5; await K.go(url); await until(ON, 30000);
     ok(`${id}-kept`, kept.length > 0, `${msg}: it's in the browser's storage on its way`, kept);
     await at(id, `${t}:host`, "…the browser died then: it's at the host, once");
   };

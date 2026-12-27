@@ -6,6 +6,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { devtoolsPort, startServe } from "../test-port.mjs";
+import { browserCall, deadline, notYet, socketOpen } from "../test-deadline.mjs";
 import { plainBox } from "./plain-box.mjs";
 import { startHost } from "../../host/src/main.ts";
 import { openAdmission } from "../../host/src/relay/admission.ts";
@@ -75,20 +76,22 @@ export async function hostPage(name, { ms = 100, chromeArgs = [], /** the page i
     let targets;
     for (let i = 0; i < 300 && !targets; i++) targets = await fetch(`http://127.0.0.1:${cdpPort}/json`).then((r) => r.json(), () => sleep(100).then(() => undefined));
     const cdp = new WebSocket(targets.find((t) => t.type === "page").webSocketDebuggerUrl);
-    await new Promise((r) => (cdp.onopen = r));
-    let n = 0, pairs = 0;
+    await socketOpen(cdp);
+    let n = 0, pairs = 0, crashed;
     const waiting = new Map(), exceptions = [];
     cdp.onmessage = (e) => {
       const m = JSON.parse(e.data);
       if (m.id && waiting.has(m.id)) (waiting.get(m.id)(m.result ?? m.error), waiting.delete(m.id));
+      else if (m.method === "Inspector.targetCrashed") crashed?.();
       else if (m.method === "Runtime.exceptionThrown") exceptions.push(m.params.exceptionDetails.exception?.description ?? m.params.exceptionDetails.text);
       else if (m.method === "Page.javascriptDialogOpening") cdp.send(JSON.stringify({ id: ++n, method: "Page.handleJavaScriptDialog", params: { accept: true } }));
     };
-    const send = (method, params = {}) => new Promise((r) => { const id = ++n; waiting.set(id, r); cdp.send(JSON.stringify({ id, method, params })); });
+    const send = (method, params = {}) => browserCall(method, params, (r) => { const id = ++n; waiting.set(id, r); cdp.send(JSON.stringify({ id, method, params })); return () => waiting.delete(id); });
     const ev = async (expression) => { const r = await send("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true }); if (r.exceptionDetails) throw new Error(JSON.stringify(r.exceptionDetails).slice(0, 300)); return r.result?.value; };
-    const seen = async (expr, ms = 10000) => { const t = Date.now(); while (Date.now() - t < ms) { if (await ev(expr).catch(() => false)) return true; await sleep(50); } return false; };
+    const seen = async (expr, ms = 10000) => { const t = Date.now(); while (Date.now() - t < ms) { if (await ev(expr).catch(notYet)) return true; await sleep(50); } return false; };
     const until = async (expr, ms = 20000) => { if (!(await seen(expr, ms))) throw new Error("timeout: " + expr); };
     globalThis.look = () => ev(`[document.body.innerText.slice(0, 900), document.querySelector('dialog[open]')?.innerText ?? ''].join(' -- ')`);
+    await send("Inspector.enable");
     await send("Runtime.enable");
     await send("Page.enable"); await plainBox(send);
     await send("Emulation.setDeviceMetricsOverride", { width: 1400, height: 900, deviceScaleFactor: 1, mobile: false });
@@ -98,6 +101,16 @@ export async function hostPage(name, { ms = 100, chromeArgs = [], /** the page i
     const said = (h, id) => (h.chats.get(id)?.after(0, 1e6) ?? []).filter((e) => e.method === "chat.message").map((e) => e.params.text);
     const K = {
       ok, ev, seen, until, send, go, home, origin, relay, relayUrl, far, logs, exceptions, sleep, chrome, said,
+      // Page.crash need never answer. Navigating before Chrome reports the crash can leave the new page's
+      // first request waiting for the old renderer.
+      async crash() {
+        try {
+          await deadline(name, "Inspector.targetCrashed", () => new Promise((resolve) => {
+            crashed = resolve;
+            cdp.send(JSON.stringify({ id: ++n, method: "Page.crash" }));
+          }));
+        } finally { crashed = undefined; }
+      },
       press: (sel) => ev(`(${sel}.click(), true)`),
       /** what the host's own window says under Details of how it's reached, once it's like `re` (or after `ms`) */
       async way(re = /ms there and back$/, ms = 10000) {
