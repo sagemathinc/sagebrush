@@ -49,6 +49,7 @@ body.side-hidden #board-page .toggle { display: inline-grid; }
 #board-page .state { font-size: 12px; line-height: 18px; border-radius: 6px; padding: 0 7px; border: 1px solid #d5d1c4; background: var(--card); color: var(--ink); white-space: nowrap; }
 #board-page .state.claimed { background: #fdf0d5; border-color: #ecd5a0; color: #6b4300; }
 #board-page .state.done { background: none; border-color: transparent; padding: 0; color: var(--ok); }
+#board-page .asks { color: var(--muted); font-size: 12.5px; }
 #board-page .you { color: var(--wait); font-weight: 600; font-size: 12.5px; }
 #board-page .foot { display: none; }
 #board-page .b-more { align-self: center; display: block; margin: 8px auto; }

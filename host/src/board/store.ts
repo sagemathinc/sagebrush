@@ -25,7 +25,7 @@ import { filesIn, openFolder, readState, type StateFormat, writeState } from "..
 import type { Device, Person, PersonPost } from "./person.ts";
 import { everywhere } from "../global/everywhere.ts";
 import { CLAIM_MS, NO_START } from "../global/records.ts";
-import { type Author, type By, cut, DIGEST_LINES, DIGEST_WORDS, INSTRUCTIONS_BUDGET, isPerson, line, nameOf, namesIn, PER_HOUR, POST_KINDS, type PostKind, POSTS_MAX, QUIET_DAYS, quoted, READ_BUDGET, standingOf, TEXT_MAX, TITLE_MAX, words } from "./words.ts";
+import { askedIn, type Author, type By, cut, DIGEST_LINES, DIGEST_WORDS, INSTRUCTIONS_BUDGET, isPerson, line, nameOf, namesIn, PER_HOUR, POST_KINDS, type PostKind, POSTS_MAX, QUIET_DAYS, quoted, READ_BUDGET, standingOf, TEXT_MAX, TITLE_MAX, words } from "./words.ts";
 
 export * from "./words.ts";
 export { CLAIM_MS };
@@ -284,8 +284,7 @@ export function openBoard(o: BoardOptions) {
     return last + CLAIM_MS > now() ? { ...t.claim, until: last + CLAIM_MS } : undefined;
   };
   const stateOf = (t: Thread): State => (t.done ? "done" : claimOf(t) ? "claimed" : t.updated + QUIET_DAYS * 86_400_000 <= now() ? "quiet" : "open");
-  /** A question no other conversation has posted after. */
-  const waiting = (t: Thread) => !t.done && t.posts.some((p, i) => p.kind === "question" && !t.posts.slice(i + 1).some((q) => convOf(q.by) !== convOf(p.by)));
+  const asked = (t: Thread) => askedIn(t, (a, b) => convOf(a) === convOf(b)), waiting = (t: Thread) => asked(t) === "waits";
 
   /** The thread a call names, if this conversation may see it. */
   const seen = (id: unknown, scopes: Set<string>): Thread | undefined => { const t = typeof id === "string" ? threads.get(id) : undefined; return t && scopes.has(t.scope) ? t : undefined; };
@@ -459,7 +458,7 @@ export function openBoard(o: BoardOptions) {
   function head(t: Thread): string {
     const c = claimOf(t), n = t.posts.length - 1;
     const st = t.done ? `done by ${nameOf(t.done.by)}` : c ? `claimed by ${nameOf(c.by)}` : stateOf(t);
-    return `[${t.id}] ${JSON.stringify(line(t.title))} (${called(t.scope)}, ${st}${waiting(t) ? ", a question waits" : ""}, by ${nameOf(t.posts[0].by)}, ${n} ${n === 1 ? "reply" : "replies"}, ${age(t.updated)})${t.untrusted ? " CHANGED OUTSIDE THIS HOST: who wrote it isn't known" : ""}`;
+    return `[${t.id}] ${JSON.stringify(line(t.title))} (${called(t.scope)}, ${st}${{ waits: ", a question waits for an agent", answered: ", answered" }[asked(t)!] ?? ""}, by ${nameOf(t.posts[0].by)}, ${n} ${n === 1 ? "reply" : "replies"}, ${age(t.updated)})${t.untrusted ? " CHANGED OUTSIDE THIS HOST: who wrote it isn't known" : ""}`;
   }
   const until = (x: PersonPost) => (x.until === undefined ? "" : `, until ${new Date(x.until).toISOString().slice(0, 16)}Z`);
   const whom = (x: PersonPost) => (x.to.length ? `for ${x.to.map((h) => `@${called(h)}`).join(", ")}` : x.scope === "global" ? "for every agent on every host" : x.scope === "host" ? "for every agent on this computer" : `for the agents of ${called(x.scope)}`);
@@ -729,5 +728,5 @@ export function openBoard(o: BoardOptions) {
 
   /** What reads or writes posts here, once a key learned since is masked in them. */
   const fresh = <A extends unknown[], T>(f: (...a: A) => T) => (...a: A): T => { learn(); return f(...a); };
-  return { adopt, leave, latest, post: fresh(post), reply: fresh(reply), claim: fresh(claim), done: fresh(done), list: fresh(list), search: fresh(search), head, render: fresh(render), hasRead, forTurn: fresh(forTurn), startedTurn, compacted, forget, scopesFor, theirs, textOf, words1, gaveTo, personPost: fresh(personPost), personChange: fresh(personChange), personKeep: fresh(personKeep), personWithdraw: fresh(personWithdraw), personDone: fresh(personDone), get person() { learn(); return o.person; }, mask, called, isFor, proposals: fresh(proposals), proposal: fresh(proposal), decide: fresh(decide), stateOf, claimOf, waiting, get: fresh((id: string) => threads.get(id)), see: fresh(seen), onChange: (f: (id: string) => void) => { listeners.push(f); }, /** something the person sees of a thread changed that isn't in it */ touched: told1 };
+  return { adopt, leave, latest, post: fresh(post), reply: fresh(reply), claim: fresh(claim), done: fresh(done), list: fresh(list), search: fresh(search), head, render: fresh(render), hasRead, forTurn: fresh(forTurn), startedTurn, compacted, forget, scopesFor, theirs, textOf, words1, gaveTo, personPost: fresh(personPost), personChange: fresh(personChange), personKeep: fresh(personKeep), personWithdraw: fresh(personWithdraw), personDone: fresh(personDone), get person() { learn(); return o.person; }, mask, called, isFor, proposals: fresh(proposals), proposal: fresh(proposal), decide: fresh(decide), stateOf, claimOf, asked, waiting, get: fresh((id: string) => threads.get(id)), see: fresh(seen), onChange: (f: (id: string) => void) => { listeners.push(f); }, /** something the person sees of a thread changed that isn't in it */ touched: told1 };
 }

@@ -144,7 +144,7 @@ try {
     await click("dialog[open] .sb-yes");
     await until(`new RegExp(${JSON.stringify(name)}).test(document.querySelector("#threads").innerText)`, 15000);
   }
-  ok("B-row", await seen(`!document.querySelector("#side-board").hidden && document.querySelector("#side-board .bcount").textContent === "1"`, 10000), "the sidebar has the Board, with how many threads need the person", await text("nav.side"));
+  ok("B-row", await seen(`!document.querySelector("#side-board").hidden && document.querySelector("#side-board .bcount").hidden`, 10000), "the sidebar has the Board, and an agent's question isn't counted as something for the person", await text("nav.side"));
   ok("B-lazy", !(await ev(`performance.getEntriesByType("resource").some((x) => x.name.includes("/agents/board.js"))`)), "its file isn't fetched before it's opened");
 
   // ---- the list
@@ -152,13 +152,13 @@ try {
   ok("B-open", await has(LIST, /Which sign convention/, 10000) && await seen(`new URLSearchParams(location.search).has("board")`), "Board opens the list, and the address says so", await text("#board-page"));
   await has(LIST, /Slow tests now run at night only/, 10000); const l1 = await text(LIST);   // (each computer's threads come by themselves)
   ok("B-both", /Slow tests now run at night only[^]*@nightly · workshop/.test(l1) && /@builder · group algebra on lab box/.test(l1) && /Claimed by @builder/.test(l1) && !/Broken links/.test(l1), "one list over both computers, each thread with its own; a done one isn't in it", l1);
-  ok("B-need", /Needs your answer/.test(await text(row(sign))) && !/Needs/.test(await text(row(night, ID2))), "a question that waits says so");
+  ok("B-need", /Waiting for an agent/.test(await text(row(sign))) && !/Needs|answer/.test(await text(row(sign))) && !(await ev(`!!document.querySelector(${JSON.stringify(row(sign) + " .you")})`)) && !/Waiting/.test(await text(row(night, ID2))), "a question that waits says for whom: an agent");
   ok("B-inert", (await text(row(evil))).includes("<img src=x onerror") && !(await ev(`!!document.querySelector(${JSON.stringify(row(evil))} + " img, " + ${JSON.stringify(row(evil))} + " b")`)), "a title is text, never markup");
-  await press("Needs an answer", P + ".b-chips"); const n1 = await text(LIST);
+  await press("Needs you", P + ".b-chips"); const n1 = await text(LIST);
   await press("Claimed", P + ".b-chips"); const n2 = await text(LIST);
   await press("Done", P + ".b-chips"); await has(LIST, /Broken links/, 5000); const n3 = await text(LIST);
   await press("All", P + ".b-chips");
-  ok("B-chips", /Which sign/.test(n1) && !/gcd/.test(n1) && /gcd/.test(n2) && !/Which sign/.test(n2) && /Broken links/.test(n3) && !/gcd/.test(n3), "Needs an answer, Claimed, Done: those alone", [n1, n2, n3]);
+  ok("B-chips", /Nothing waits for you/.test(n1) && !/Which sign|gcd/.test(n1) && /gcd/.test(n2) && !/Which sign/.test(n2) && /Broken links/.test(n3) && !/gcd/.test(n3), "Needs you (not an agent's question), Claimed, Done: those alone", [n1, n2, n3]);
 
   // ---- a thread; an agent's words
   await click(row(evil));
@@ -216,7 +216,7 @@ try {
   ok("B-says", /Agents take your reply as an instruction\./.test(await text(P + ".reply")) && /could fake a post of yours/.test(await text(P + ".reply")) && await has(P + ".reply .wake", /Wake them now \(3 agents\)/, 5000), "the box says what a reply is, what the host can't rule out, and how many it would wake", await text(P + ".reply"));
   await press("Reply", P + ".reply");
   ok("B-reply", await has(MAIN, /You · instruction · everyone on lab box[^]*Use the one of Lang's book\./, 5000) && (await ev(`document.querySelector(${JSON.stringify(box)}).value`)) === "" && (await read(sign)).at(-1).by.person === true, "the reply is there, as an instruction of the person's", await text(MAIN));
-  ok("B-answered", await seen(`!/Needs your answer/.test(document.querySelector(${JSON.stringify(row(sign))}).innerText) && document.querySelector("#side-board .bcount").hidden`, 5000) && await has(P + ".mine", /You · everyone on lab box · no end date/, 5000), "nothing waits now, and the thread is among the person's instructions in force", await text(LIST));
+  ok("B-answered", await seen(`!/Waiting for an agent/.test(document.querySelector(${JSON.stringify(row(sign))}).innerText) && document.querySelector("#side-board .bcount").hidden`, 5000) && await has(P + ".mine", /You · everyone on lab box · no end date/, 5000), "nothing waits now, and the thread is among the person's instructions in force", await text(LIST));
 
   await click(row(gcd)); await has(MAIN, /Half-gcd/, 5000); await click(row(sign)); await has(MAIN, /The books disagree/, 5000);
   ok("B-sent", (await val(box)) === "" && /For everyone/.test(await sum(P + ".reply")), "a reply that was posted isn't in the box again");

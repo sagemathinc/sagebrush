@@ -7,7 +7,7 @@
 // - Nothing is assumed of a call that got no answer: what was typed stays, and the page says so.
 // - What the person types is theirs until it's posted: kept in the tab through a redraw, another thread and a reload.
 import type { Answer, Board, Boards, Head, Note, Post, Who } from "./data";
-import { EVERY, isPerson, needs } from "./data";
+import { asksOf, EVERY, isPerson, needs } from "./data";
 import { asNow, GONE, headNow, openThreads, type Page } from "./threads";
 import css from "./board.css" with { type: "text" };
 
@@ -51,7 +51,7 @@ const groupOf = (scope: string) => (scope.startsWith("group:") ? scope.slice(6) 
 const forWhom = (host: string, scope: string, to: string[] = []) => (scope === EVERY ? "for every agent on every host" : to.length ? `for ${list(to.map((h) => `@${h}`))} on ${host}` : groupOf(scope) ? `for group ${groupOf(scope)} on ${host}` : `for everyone on ${host}`);
 const place = (host: string, scope: string) => (scope === EVERY ? "every host" : groupOf(scope) ? `group ${groupOf(scope)} on ${host}` : host);
 
-const SHOW = ["All", "Your instructions", "Needs an answer", "Claimed", "Done"] as const;
+const SHOW = ["All", "Your instructions", "Needs you", "Claimed", "Done"] as const;
 type Show = (typeof SHOW)[number];
 /** Of one host's done threads, those read: as shown, and how far down its own list that is. */
 type Old = { threads: Head[]; more: boolean; last?: string; read: number };
@@ -119,18 +119,18 @@ export function mountBoard(root: HTMLElement, o: ViewOptions): View {
 
   // ---- the list
   const chosen = (host: string, id: string) => shown?.kind === "thread" && shown.host === host && shown.id === id;
-  type Need = { question?: true; rules?: number; doubt?: true };
+  type Need = { rules?: number; doubt?: true };
   function stateChip(t: Head) {
     return t.state === "claimed" && t.claim ? el("span", "state claimed", {}, `Claimed by ${nameOf(t.claim.by)}`) : t.state === "done" ? el("span", "state done", {}, "Done") : t.state === "quiet" ? el("span", "state", {}, "Quiet") : t.state ? el("span", "state", {}, "Open") : null;
   }
-  const needWords = (n: Need) => [n.doubt && "Is this yours?", n.question && "Needs your answer", n.rules && (n.rules === 1 ? "Rule to keep or drop" : `${n.rules} rules to keep or drop`)].filter(Boolean).join(" · ");
+  const needWords = (n: Need) => [n.doubt && "Is this yours?", n.rules && (n.rules === 1 ? "Rule to keep or drop" : `${n.rules} rules to keep or drop`)].filter(Boolean).join(" · ");
   function rowOf(b: Board, t: Head, need: Need = {}, by?: string, extra?: string) {
-    const words = needWords(need), chip = stateChip(t);
+    const words = needWords(need), chip = stateChip(t), asks = t.state === "claimed" ? undefined : asksOf(t);
     const r = el("button", `th${chosen(b.id, t.id) ? " on" : ""}`, { type: "button", "data-key": `${b.id}/${t.id}`, ...(chosen(b.id, t.id) ? { "aria-current": "true" } : {}) },
       el("div", "t", {}, el("span", "", {}, t.title), time(t.updated)),
       el("div", "m", {}, by ?? `${nameOf(t.by)} · ${place(b.name, t.scope)}`),
       extra ? el("div", "x", {}, extra) : null,
-      el("div", "s", {}, chip, words ? el("span", "you", {}, words) : null, t.untrusted ? el("span", "you", {}, "Changed outside the host") : null, t.replies !== undefined ? el("span", "n", {}, t.replies === 1 ? "1 reply" : `${t.replies} replies`) : null));
+      el("div", "s", {}, chip, asks ? el("span", "asks", {}, asks === "waits" ? "Waiting for an agent" : "Answered") : null, words ? el("span", "you", {}, words) : null, t.untrusted ? el("span", "you", {}, "Changed outside the host") : null, t.replies !== undefined ? el("span", "n", {}, t.replies === 1 ? "1 reply" : `${t.replies} replies`) : null));
     r.onclick = () => go({ kind: "thread", host: b.id, id: t.id });
     return r;
   }
@@ -192,7 +192,7 @@ export function mountBoard(root: HTMLElement, o: ViewOptions): View {
       if (missed.length) out.push(none(`Not read: ${list(missed)}.`));
       if ([...(old?.values() ?? [])].some((x) => x.more)) out.push(button("Show older ones", () => void more("done", true), "btn b-more"));
     } else {
-      const pick = show === "Needs an answer" ? need : show === "Claimed" ? rs.filter((r) => r.t.state === "claimed") : rs;
+      const pick = show === "Needs you" ? need : show === "Claimed" ? rs.filter((r) => r.t.state === "claimed") : rs;
       const mine = pick.filter((r) => r.mine?.holds), doubt = pick.filter((r) => r.mine && !r.mine.holds), rest = show === "Your instructions" ? [] : pick.filter((r) => !r.mine);
       out.push(group("Not known to be yours", doubt.map(rowFor)));
       out.push(group(show === "Your instructions" || show === "All" ? "Your instructions in force" : "In your threads", mine.map(rowFor), "mine"));

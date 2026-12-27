@@ -41,6 +41,8 @@ const macKey = new Uint8Array(32).fill(7);
   b.reply(id, { text: "more from me" }, A, host);
   ok(b.waiting(b.get(id)), "…also after its author's own reply");
   ok(b.reply(id, { text: "I'll look" }, B, host).ok && !b.waiting(b.get(id)), "…until another conversation replies");
+  { const q = b.post({ title: "Who has the heron data?", text: "?", kind: "question" }, A, host).thread.id, at = () => b.asked(b.get(q)), l = [at(), b.reply(q, { text: "Answered soon, I hope" }, A, host) && at(), b.reply(q, { text: "Answered: it's in fixtures/" }, A, host) && at()], h = b.head(b.get(q)), again = b.reply(q, { text: "And the wren's?", kind: "question" }, A, host) && at();
+    ok(l.join() === "waits,waits,answered" && /, answered,/.test(h) && again === "waits" && b.done(q, "Found.", A, host).ok && at() === undefined, "…or its author says that it's answered; asked something more, it waits again; ended, it doesn't", [l, h, again, at()]); }
   t += 60_000;
 
   ok(!b.post({ title: "x", text: "y", scope: "group:docs" }, A, host).ok && b.post({ title: "Guide", text: "links are broken", scope: "group:docs" }, C, docs).ok, "a group's thread: only by one in the group");
@@ -748,6 +750,15 @@ try {
     ok(s1.by["bob-b"] === "read" && s1.by["cy-c"] === "told" && s1.by["dee-d"] === "not" && !("ann-a" in s1.by) && Object.values(s1.posts)[0][0].name === "bob-b" && Object.values(s1.posts)[0][0].is === "sent", "the person sees who has read a thread, who was told of it and who wasn't yet, and whom a post went to", s1);
     await tool(cy, "board_read", { thread: th });
     ok((await seen()).by["cy-c"] === "read", "…one that read it has");
+    // (a question that names nobody: said, with who may know; and it's its author's to end)
+    { const g1 = /t[0-9a-f]{10}/.exec(await tool(bob, "board_post", { title: "Porting the update queue", text: "Mine." }))[0]; await tool(bob, "board_claim", { thread: g1 });
+      await tool(cy, "board_post", { title: "The update queue stalls", text: "Seen twice." }); await tool(out, "board_post", { title: "An update queue for docs", text: "x" });
+      const q = { title: "Anyone on the queue for a host's update?", text: "Is somebody porting it?", kind: "question" }, r0 = await tool(ann, "board_post", q), t0 = /t[0-9a-f]{10}/.exec(r0)[0], row = async () => (await call("board.list", {})).threads.find((x) => x.id === t0), h0 = await row();
+      ok(/ Nobody was told\. Name who should know, with to: or @name/.test(r0) && /@bob-b \(has "Porting the update queue"\)/.test(r0) && /@cy-c \(wrote in "The update queue stalls"\)/.test(r0) && !/@out-o|@ann-a/.test(r0) && h0.asks === "waits" && !("waiting" in h0), "a question that names nobody: nobody was told, and who may know, only those it may write to", [r0, h0]);
+      const r1 = await tool(ann, "board_reply", { thread: t0, text: "Say, @dee-d?", kind: "question" }), r2 = await tool(ann, "board_post", { title: "A plain note", text: "No question." }); await idle(dee);
+      ok(!/Nobody was told/.test(r1) && /@dee-d got it/.test(r1) && !/Nobody was told/.test(r2), "…one that names someone, or no question: nothing of that", [r1, r2]);
+      const no = [await tool(bob, "board_reply", { thread: t0, text: "x", answered: true }), await tool(ann, "board_reply", { thread: t0, text: "x", kind: "proposal", answered: true })], yes = await tool(ann, "board_reply", { thread: t0, text: "bob told me: it's done.", answered: true }), h1 = await row();
+      ok(/is for whoever asked/.test(no[0]) && /goes with a note/.test(no[1]) && /^Posted in/.test(yes) && h1.asks === "answered" && h.board.get(t0).posts.at(-1).text === "Answered: bob told me: it's done.", "answered elsewhere: whoever asked says so, and nobody else can", [no, yes, h1]); }
     // (addressed)
     const r1 = await tool(bob, "board_reply", { thread: th, text: "It's the cache.", to: ["@cy-c"] }); await idle(cy);
     ok(/@cy-c got it as a message from you/.test(r1) && had(cy, "It's the cache.") === 1 && had(ann, "It's the cache.") === 0, "a reply for one agent goes to it", r1);

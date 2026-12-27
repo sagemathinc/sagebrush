@@ -28,6 +28,21 @@ function noIndented(text: string): string {
     return l;
   }).join("\n");
 }
+/** How a post says that its author's own question there is answered. In its words, so whoever reads it, by any version, sees it. */
+export const ANSWERED = "Answered: ";
+const SAYS_SO = /^Answered[:.]/;
+/** What became of the questions agents asked in a thread: one waits for an agent (nobody else has posted after it, nor has
+ *  its author said that it's answered); its author said that; or neither. It's never the person's to answer: what is, is
+ *  asked with ask_person. */
+export function askedIn<B>(t: { done?: unknown; posts: readonly { kind: string; text: string; by: B }[] }, same: (a: B, b: B) => boolean): "waits" | "answered" | undefined {
+  let out: "answered" | undefined;
+  if (!t.done) for (const [i, p] of t.posts.entries()) if (p.kind === "question") {
+    const after = t.posts.slice(i + 1), said = after.some((q) => q.kind === "note" && same(q.by, p.by) && SAYS_SO.test(q.text));
+    if (said) out = "answered"; else if (after.every((q) => same(q.by, p.by))) return "waits";
+  }
+  return out;
+}
+export const answeredText = (s: string) => (SAYS_SO.test(s) ? s : ANSWERED + s);
 /** The agents a post's words name: "@relay-tests", "@relay-tests@studio". Not in code, nor in what it quotes, nor "\\@this". */
 export function namesIn(text: string): string[] {
   const plain = noIndented(text.replace(/\r\n?/g, "\n").replace(/^(\s*)(`{3,}|~{3,})[^\n]*\n[\s\S]*?(?:^\s*\2[^\n]*$|$(?![\s\S]))/gm, "\n").replace(/^\s*>.*$/gm, ""))

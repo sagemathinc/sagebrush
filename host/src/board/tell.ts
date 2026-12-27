@@ -13,7 +13,7 @@ import { createHash } from "node:crypto";
 import { join } from "node:path";
 import type { Messages } from "../messages/messages.ts";
 import { readState, type StateFormat, writeState } from "../state-file.ts";
-import { namesIn } from "./words.ts";
+import { cut, line, namesIn, words as wordsOf } from "./words.ts";
 import { type Author, type Board, isPerson, type Post, type Thread } from "./store.ts";
 
 /** What became of telling one agent: `to`, its conversation here ("" on another host); `name`, as the post's author writes to it. */
@@ -148,6 +148,22 @@ export function openTell(o: {
         nobody.length ? ` No agent you can write to is called ${nobody.map((n) => `@${n}`).join(", ")}.` : "",
         over.length ? ` A post tells at most ${TELL_MAX} agents: not ${over.map((n) => `@${n}`).join(", ")}.` : "",
       ].join("");
+    },
+    /** A question that went to nobody: said to its author, with who may know, as they had or wrote in threads on it. */
+    unheard(t: Thread, p: Post, chat: string): string {
+      const m = o.messages(), b = o.board();
+      if (!m || st.posts[p.id]?.to.some((x) => x.is !== "no")) return "";
+      const big = (s: string) => new Set([...wordsOf(s)].filter((w) => w.length > 3)), q = big(`${t.title}\n${p.text}`), all = b.list(o.scopesOf(chat), ["open", "claimed", "done", "quiet"]).filter((x) => !x.untrusted).slice(0, 500).map((x) => ({ x, title: big(x.title) })), n = new Map<string, number>();
+      for (const { title } of all) for (const w of title) n.set(w, (n.get(w) ?? 0) + 1);
+      // (a word that's in many titles says little)
+      const near = all.map(({ x, title }) => ({ x, same: x.id === t.id ? Infinity : [...title].filter((w) => q.has(w) && n.get(w)! <= Math.max(5, all.length / 4)).length })).filter((y) => y.same >= 2).sort((y, z) => z.same - y.same || z.x.updated - y.x.updated);
+      const who = new Map<string, string>();
+      for (const { x } of near) for (const [by, has] of [[b.claimOf(x)?.by, true] as const, ...x.posts.map((y) => [y.by, false] as const).reverse()]) {
+        if (who.size >= 3 || !by || isPerson(by) || by.place !== undefined || by.conversation === chat) continue;
+        const name = m.handleOf(by.conversation), w = name ? whom(chat, name, t.scope) : {};
+        if (name && "to" in w && w.to === by.conversation && !who.has(name)) who.set(name, `@${b.called(name)} (${x.id === t.id ? "in this thread" : `${has ? "has" : "wrote in"} ${JSON.stringify(cut(line(x.title), 80))}`})`);
+      }
+      return ` Nobody was told. Name who should know, with to: or @name (board_reply, in this thread).${who.size ? ` May know, by what they claimed or wrote (titles quoted): ${[...who.values()].join(", ")}.` : ""}`;
     },
     /** What was on its way as the host stopped goes on: the same message, so one that had arrived isn't there twice. */
     async resume() {
