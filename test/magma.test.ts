@@ -647,7 +647,8 @@ test("functions take the values of their free variables when they are defined", 
   assert.match(py("function f(n) return n + a; end function;"), /^\s*_m\._named\((_mf\d+), "f"\)\n[\s\S]*^\s*f = \1$/m);
   // the function's own name is the function itself; parameters and locals are not captured
   const rec = py("function f(n) x := n; return f(x - 1); end function;");
-  assert.match(rec, /def (_mf\d+)\(n, \/, \*\*_mkw\):[\s\S]*\1\(/);
+  // (itself out of a cell of its own, filled after the def: a later function of the same Python name isn't called)
+  assert.match(rec, /def (_mf\d+)\(n, \/, \*, _mself=\[None\], \*\*_mkw\):[\s\S]*return _mself\[0\]\([\s\S]*\1\.__kwdefaults__\["_mself"\]\[0\] = \1\n/);
   // forward: each execution binds the name to a new cell (an unresolved
   // forward); f captures it through the name; g's top-level definition
   // fills the cell the name holds; inside a function, the cell of the
