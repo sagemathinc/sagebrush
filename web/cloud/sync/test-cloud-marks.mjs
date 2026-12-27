@@ -48,7 +48,7 @@ const PLANTS = [
   ["a path whose entry this sync moved counts as a loss", "this.moved(m.at, tokenOf(m), null, true);", "void 0;", 1],
   ["…or its name here for the volume's own", "tokenOf(m), null, true)", "tokenOf(m), null)", 1],
   ["…or that the volume has it is forgotten", "files[at] = was;", "void 0;", 711286738],
-  ["…or is, once the record is kept again", "if (!m.sent || m.was === null || b.files[at] !== m.was)", "", 1],
+  ["…or is, once the record is kept again", "if (!m.sent || m.was === null || b.files[at] !== m.was)", "", 664760765],
   ["what a file's contents fetched since are isn't known for the volume's", "states.includes(t) && !states.includes(sha) ? [...states, sha] : states", "states", 1],
   ["the marks aren't compared with the record's sum", 'sumOf(tokens.values()) === (base?.cloud ?? "")', "true", 1],
   ["a sync that begins again knows nothing of what it listed", "this.moved(p, now, sha);", "", 1],
