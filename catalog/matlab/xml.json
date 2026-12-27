@@ -1,0 +1,513 @@
+[
+  {
+    "name": "matlab.io.xml.dom.Document",
+    "kind": "function",
+    "signature": "doc = matlab.io.xml.dom.Document()\ndoc = matlab.io.xml.dom.Document(rootName)\ndoc = matlab.io.xml.dom.Document(uri, rootName)\ndoc = matlab.io.xml.dom.Document(___, doctypeName, publicId, systemId)",
+    "summary": "An XML document: a tree of nodes that its methods make, find, import and rename.",
+    "doc": "The nodes are handle objects: every variable that holds one shares it. A method is called as `createElement(doc, name)` or `doc.createElement(name)`. The namespaces and classes are reached by their full names or after `import matlab.io.xml.dom.*`.",
+    "aliases": [
+      "createAttribute",
+      "createAttributeNS",
+      "createCDATASection",
+      "createComment",
+      "createDocumentFragment",
+      "createElement",
+      "createElementNS",
+      "createProcessingInstruction",
+      "createTextNode",
+      "getDocumentElement",
+      "getElementByID",
+      "getElementsByTagName",
+      "getElementsByTagNameNS",
+      "importNode",
+      "renameNode",
+      "createNSResolver",
+      "getDOMConfig",
+      "normalizeDocument"
+    ],
+    "examples": [
+      {
+        "code": "import matlab.io.xml.dom.*\nd = Document(\"garden\");\nbed = createElement(d, \"bed\");\nappendChild(bed, createTextNode(d, \"6 < 7\"));\nappendChild(getDocumentElement(d), bed);\nw = DOMWriter;\nw.Configuration.XMLDeclaration = false;\ndisp(writeToString(w, d))",
+        "expected": "<garden><bed>6 &lt; 7</bed></garden>\n"
+      }
+    ],
+    "differs": [
+      "normalizeDocument, getDOMConfig (the Configuration property) and createNSResolver are refused.",
+      "xmlread and xmlwrite are not there: use Parser and DOMWriter."
+    ],
+    "status": "partial",
+    "see_also": [
+      "matlab.io.xml.dom.Parser",
+      "matlab.io.xml.dom.DOMWriter"
+    ],
+    "tags": [
+      "files"
+    ]
+  },
+  {
+    "name": "getDocumentURI",
+    "kind": "function",
+    "signature": "uri = getDocumentURI(doc)",
+    "summary": "What a document says of itself: its URI, encodings, XML version and standalone flag.",
+    "doc": "A document made by `parseFile` has the file's URI. The encoding and the version are those its XML declaration gives, else ''.",
+    "aliases": [
+      "setDocumentURI",
+      "getInputEncoding",
+      "getXmlEncoding",
+      "getXMLStandalone",
+      "setXMLStandalone",
+      "getXMLVersion",
+      "getBaseURI"
+    ],
+    "examples": [
+      {
+        "code": "import matlab.io.xml.dom.*\nd = parseString(Parser, \"<?xml version='1.0' standalone='yes'?><a/>\");\ndisp(getXMLVersion(d)), disp(getXMLStandalone(d))",
+        "expected": "1.0\n   1\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "see_also": [
+      "matlab.io.xml.dom.Document"
+    ],
+    "tags": [
+      "files"
+    ]
+  },
+  {
+    "name": "getDoctype",
+    "kind": "function",
+    "signature": "t = getDoctype(doc)",
+    "summary": "A document's type (DOCTYPE): its name and its public and system identifiers.",
+    "doc": "It is an empty object when the document has none.",
+    "aliases": [
+      "getEntities",
+      "getInternalSubset",
+      "getNotations",
+      "getPublicID",
+      "getSystemID",
+      "getName"
+    ],
+    "examples": [
+      {
+        "code": "import matlab.io.xml.dom.*\nd = Document(\"plan\", \"plan\", \"-//ex//plan\", \"plan.dtd\");\nt = getDoctype(d);\ndisp(getName(t)), disp(getSystemID(t))",
+        "expected": "plan\nplan.dtd\n"
+      }
+    ],
+    "differs": [
+      "For a document type with declarations of its own, the entities, the notations and the internal subset's text are refused."
+    ],
+    "status": "partial",
+    "see_also": [
+      "matlab.io.xml.dom.Document"
+    ],
+    "tags": [
+      "files"
+    ]
+  },
+  {
+    "name": "getAttribute",
+    "kind": "function",
+    "signature": "value = getAttribute(element, name)",
+    "summary": "Reads and removes an element's attributes, by name or by namespace and local name.",
+    "doc": "The value is '' when the element has no such attribute; `hasAttribute` tells the two apart. `getAttributes` gives all of them as a NamedNodeMap.",
+    "aliases": [
+      "getAttributeNS",
+      "getAttributeNode",
+      "getAttributeNodeNS",
+      "getAttributes",
+      "hasAttribute",
+      "hasAttributeNS",
+      "hasAttributes",
+      "removeAttribute",
+      "removeAttributeNS",
+      "removeAttributeNode",
+      "getOwnerElement",
+      "getSpecified",
+      "getValue",
+      "getSchemaTypeInfo"
+    ],
+    "examples": [
+      {
+        "code": "import matlab.io.xml.dom.*\nd = parseString(Parser, \"<car doors='5'/>\");\ncar = getDocumentElement(d);\ndisp(getAttribute(car, \"doors\")), disp(hasAttribute(car, \"roof\"))",
+        "expected": "5\n   0\n"
+      }
+    ],
+    "differs": [
+      "getSchemaTypeInfo is refused.",
+      "The order of the attributes in getAttributes and in written markup is the one they were added in; MATLAB's page gives none.",
+      "getSpecified and the removing methods are refused in a document whose DTD gives attributes default values."
+    ],
+    "status": "partial",
+    "see_also": [
+      "setAttribute"
+    ],
+    "tags": [
+      "files"
+    ]
+  },
+  {
+    "name": "setAttribute",
+    "kind": "function",
+    "signature": "setAttribute(element, name, value)",
+    "summary": "Adds an attribute to an element or changes its value; marks attributes as IDs.",
+    "doc": "The value is text; markup in it is escaped when the document is written.",
+    "aliases": [
+      "setAttributeNS",
+      "setAttributeNode",
+      "setAttributeNodeNS",
+      "setIDAttribute",
+      "setIDAttributeNS",
+      "setIDAttributeNode",
+      "setValue",
+      "isID"
+    ],
+    "examples": [
+      {
+        "code": "import matlab.io.xml.dom.*\nd = Document(\"lamp\"); lamp = getDocumentElement(d);\nsetAttribute(lamp, \"watts\", \"40\"); setAttribute(lamp, \"watts\", \"60\");\nsetIDAttribute(lamp, \"watts\", true);\ndisp(getTagName(getElementByID(d, \"60\")))",
+        "expected": "lamp\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "see_also": [
+      "getAttribute"
+    ],
+    "tags": [
+      "files"
+    ]
+  },
+  {
+    "name": "getChildren",
+    "kind": "function",
+    "signature": "nodes = getChildren(node)",
+    "summary": "Walks an XML tree: children, siblings, parent, owner document and the order of two nodes.",
+    "doc": "`getChildren` gives an array of nodes, `getChildNodes` a NodeList that follows later changes. Where there is no node, the result is an empty object (`isempty`).",
+    "aliases": [
+      "getChildNodes",
+      "getChildElementCount",
+      "hasChildNodes",
+      "getFirstChild",
+      "getLastChild",
+      "getFirstElementChild",
+      "getLastElementChild",
+      "getNextSibling",
+      "getPreviousSibling",
+      "getNextElementSibling",
+      "getPreviousElementSibling",
+      "getParentNode",
+      "getOwnerDocument",
+      "compareDocumentPosition",
+      "DOCUMENT_POSITION_DISCONNECTED",
+      "DOCUMENT_POSITION_PRECEDING",
+      "DOCUMENT_POSITION_FOLLOWING",
+      "DOCUMENT_POSITION_CONTAINS",
+      "DOCUMENT_POSITION_CONTAINED_BY",
+      "getNodeIndex"
+    ],
+    "examples": [
+      {
+        "code": "import matlab.io.xml.dom.*\nd = parseString(Parser, \"<row><a/><b/><c/></row>\");\nfor n = getChildren(getDocumentElement(d))\n  disp(getNodeName(n))\nend",
+        "expected": "a\nb\nc\n"
+      }
+    ],
+    "differs": [
+      "getNodeIndex is refused."
+    ],
+    "status": "partial",
+    "see_also": [
+      "appendChild",
+      "getLength"
+    ],
+    "tags": [
+      "files"
+    ]
+  },
+  {
+    "name": "appendChild",
+    "kind": "function",
+    "signature": "child = appendChild(node, child)",
+    "summary": "Changes an XML tree: adds, inserts, replaces, removes and copies nodes.",
+    "doc": "A node that is elsewhere in the document is moved. A document fragment puts its children there instead of itself. A node of another document must be imported with `importNode`. `insertBefore(node, new, child)` puts one before a child.",
+    "aliases": [
+      "replaceChild",
+      "removeChild",
+      "cloneNode",
+      "isSameNode",
+      "isEqualNode",
+      "child"
+    ],
+    "examples": [
+      {
+        "code": "import matlab.io.xml.dom.*\nd = parseString(Parser, \"<row><a/><b/></row>\"); r = getDocumentElement(d);\nappendChild(r, getFirstChild(r));\ndisp(getNodeName(getFirstChild(r)))",
+        "expected": "b\n"
+      }
+    ],
+    "differs": [
+      "isEqualNode of two elements with the same names and different attributes or children is refused."
+    ],
+    "status": "partial",
+    "see_also": [
+      "getChildren",
+      "matlab.io.xml.dom.Document"
+    ],
+    "tags": [
+      "files"
+    ]
+  },
+  {
+    "name": "getNodeName",
+    "kind": "function",
+    "signature": "name = getNodeName(node)",
+    "summary": "A node's name, type, value, text and namespace.",
+    "doc": "The text of an element is that of all the text below it. setTextContent replaces an element's children by one Text node.",
+    "aliases": [
+      "getTagName",
+      "getNodeType",
+      "getNodeTypeName",
+      "getNodeValue",
+      "setNodeValue",
+      "getTextContent",
+      "setTextContent",
+      "getLocalName",
+      "getPrefix",
+      "getNamespaceURI",
+      "isDefaultNamespace",
+      "lookupNamespaceURI",
+      "lookupPrefix"
+    ],
+    "examples": [
+      {
+        "code": "import matlab.io.xml.dom.*\nd = parseString(Parser, \"<x:a xmlns:x='urn:z'>one<b>two</b></x:a>\"); a = getDocumentElement(d);\ndisp(getNodeType(a)), disp(getLocalName(a)), disp(getNamespaceURI(a)), disp(getTextContent(a))",
+        "expected": "     1\na\nurn:z\nonetwo\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "see_also": [
+      "getAttribute"
+    ],
+    "tags": [
+      "files"
+    ]
+  },
+  {
+    "name": "getData",
+    "kind": "function",
+    "signature": "text = getData(node)",
+    "summary": "Reads and edits the characters of Text, CDATASection, Comment and ProcessingInstruction nodes.",
+    "doc": "The first character has the index 0. A count past the end stops at the end. `splitText` makes two nodes of one.",
+    "aliases": [
+      "setData",
+      "appendData",
+      "insertData",
+      "deleteData",
+      "replaceData",
+      "substringData",
+      "splitText",
+      "getTarget"
+    ],
+    "examples": [
+      {
+        "code": "import matlab.io.xml.dom.*\nt = createTextNode(Document(), 'blackbird');\nreplaceData(t, 0, 5, 'red'); appendData(t, 's');\ndisp(getData(t)), disp(substringData(t, 3, 4))",
+        "expected": "redbirds\nbird\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "see_also": [
+      "getNodeName"
+    ],
+    "tags": [
+      "files"
+    ]
+  },
+  {
+    "name": "getLength",
+    "kind": "function",
+    "signature": "n = getLength(list)",
+    "summary": "The number of items of a NodeList, a NamedNodeMap or a fragment, or of characters of a Text; the items one by one.",
+    "doc": "`item` counts from 0 and `node` from 1; past the end they give an empty object.",
+    "aliases": [
+      "item",
+      "node",
+      "getNamedItem",
+      "getNamedItemNS"
+    ],
+    "examples": [
+      {
+        "code": "import matlab.io.xml.dom.*\nd = parseString(Parser, \"<r><v>4</v><v>9</v></r>\");\nl = getElementsByTagName(d, \"v\");\ndisp(getLength(l)), disp(getTextContent(item(l, 0))), disp(getTextContent(node(l, 2)))",
+        "expected": "     2\n4\n9\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "see_also": [
+      "getChildren",
+      "getAttribute"
+    ],
+    "tags": [
+      "files"
+    ]
+  },
+  {
+    "name": "matlab.io.xml.dom.Parser",
+    "kind": "function",
+    "signature": "p = matlab.io.xml.dom.Parser()\ndoc = parseFile(p, path)\ndoc = parseString(p, text)",
+    "summary": "Reads XML markup from a file or from text into a Document.",
+    "doc": "Options are properties of `p.Configuration`: Comments, Namespaces, LoadExternalDTD and DisallowDoctype can be changed. Malformed markup is an error that names the line and the column.",
+    "aliases": [
+      "parseFile",
+      "parseString"
+    ],
+    "examples": [
+      {
+        "code": "import matlab.io.xml.dom.*\nd = parseString(Parser, \"<year><m>May</m><m>June</m></year>\");\ndisp(getTextContent(getLastChild(getDocumentElement(d))))",
+        "expected": "June\n"
+      }
+    ],
+    "differs": [
+      "Validation, schemas, XInclude, external DTDs, and references to entities the document declares are refused.",
+      "An ErrorHandler or an EntityResolver is refused: handle classes cannot be derived in Sagebrush yet.",
+      "The words of the errors, and the line and column they name, are Sagebrush's own."
+    ],
+    "status": "partial",
+    "see_also": [
+      "matlab.io.xml.dom.Document",
+      "matlab.io.xml.xpath.Evaluator"
+    ],
+    "tags": [
+      "files"
+    ]
+  },
+  {
+    "name": "matlab.io.xml.dom.DOMWriter",
+    "kind": "function",
+    "signature": "w = matlab.io.xml.dom.DOMWriter()\ntext = writeToString(w, doc)\nwriteToFile(w, doc, path)\nwriteToFile(w, doc, path, encoding)\nwrite(w, doc, fileWriter)",
+    "summary": "Writes an XML document as text, to a file or to a FileWriter.",
+    "doc": "Options are properties of `w.Configuration`: XMLDeclaration, DTD, BOM, DiscardDefaultContent and SplitCDATASections. A namespace that no attribute declares is declared where it is first needed. The encodings are UTF-8, US-ASCII, ISO-8859-1, UTF-16, UTF-16LE and UTF-16BE; a character the encoding lacks is written as a reference.",
+    "aliases": [
+      "writeToString",
+      "writeToFile",
+      "setNewLine",
+      "getNewLine"
+    ],
+    "examples": [
+      {
+        "code": "import matlab.io.xml.dom.*\nd = Document(\"note\"); setTextContent(getDocumentElement(d), \"tea & cake\");\ndisp(writeToString(DOMWriter, d))",
+        "expected": "<?xml version=\"1.0\" encoding=\"UTF-16\" standalone=\"no\" ?><note>tea &amp; cake</note>\n"
+      }
+    ],
+    "differs": [
+      "FormatPrettyPrint = true is refused.",
+      "A document type is refused unless Configuration.DTD is false.",
+      "How a quote, > or a line break in an attribute's value is escaped is Sagebrush's choice (&quot;, &gt;, &#xA;); an element without children is <a/>."
+    ],
+    "status": "partial",
+    "see_also": [
+      "matlab.io.xml.dom.Document",
+      "matlab.io.xml.dom.FileWriter"
+    ],
+    "tags": [
+      "files"
+    ]
+  },
+  {
+    "name": "matlab.io.xml.dom.FileWriter",
+    "kind": "function",
+    "signature": "f = matlab.io.xml.dom.FileWriter(path)\nf = matlab.io.xml.dom.FileWriter(path, encoding)\nwrite(f, text)\nclose(f)",
+    "summary": "A text file that takes both text and a DOMWriter's markup.",
+    "doc": "The file is emptied when the writer is made; `close` lets another FileWriter open it.",
+    "aliases": [
+      "flush"
+    ],
+    "examples": [
+      {
+        "code": "import matlab.io.xml.dom.*\nf = FileWriter(\"o.txt\");\nwrite(f, \"start \"); write(DOMWriter, Document(\"q\"), f); close(f)\ntype o.txt",
+        "expected": "start <?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"no\" ?><q/>\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "see_also": [
+      "matlab.io.xml.dom.DOMWriter"
+    ],
+    "tags": [
+      "files"
+    ]
+  },
+  {
+    "name": "matlab.io.xml.xpath.Evaluator",
+    "kind": "function",
+    "signature": "ev = matlab.io.xml.xpath.Evaluator()\nr = evaluate(ev, expression, fileOrNode)\nr = evaluate(ev, expression, fileOrNode, resultType)\nc = compileExpression(ev, expression)",
+    "summary": "Evaluates XPath 1.0 expressions on an XML file or on a node of a document.",
+    "doc": "Without a result type the value is a string: for nodes, the text of the first. A name without a prefix is one in no namespace; prefixes are those the document declares.",
+    "aliases": [
+      "evaluate",
+      "compileExpression"
+    ],
+    "examples": [
+      {
+        "code": "import matlab.io.xml.dom.*\nimport matlab.io.xml.xpath.*\nd = parseString(Parser, \"<s><n>3</n><n>8</n></s>\");\ndisp(evaluate(Evaluator, \"sum(//n)\", d)), disp(evaluate(Evaluator, \"//n[. > 5]\", d, EvalResultType.Number))",
+        "expected": "11\n     8\n"
+      }
+    ],
+    "differs": [
+      "A PrefixResolver is refused, and so are expressions with prefixes in compileExpression.",
+      "The namespace axis, variables and the functions XSLT adds (key, document, format-number, ...) are refused.",
+      "EvalResultType.Boolean of nodes is XPath's boolean(): true when there is one."
+    ],
+    "status": "partial",
+    "see_also": [
+      "matlab.io.xml.xpath.EvalResultType",
+      "matlab.io.xml.dom.Parser"
+    ],
+    "tags": [
+      "files"
+    ]
+  },
+  {
+    "name": "matlab.io.xml.xpath.EvalResultType",
+    "kind": "function",
+    "signature": "matlab.io.xml.xpath.EvalResultType.NodeSet",
+    "summary": "What evaluate gives: Node, NodeSet, Number, Boolean or String.",
+    "doc": "NodeSet is an array of nodes in document order, Node the first of them.",
+    "examples": [
+      {
+        "code": "import matlab.io.xml.dom.*\nimport matlab.io.xml.xpath.*\nd = parseString(Parser, \"<s><n/><n/></s>\");\ndisp(numel(evaluate(Evaluator, \"//n\", d, EvalResultType.NodeSet)))",
+        "expected": "     2\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "see_also": [
+      "matlab.io.xml.xpath.Evaluator"
+    ],
+    "tags": [
+      "files"
+    ]
+  },
+  {
+    "name": "matlab.io.xml.transform.Transformer",
+    "kind": "function",
+    "signature": "matlab.io.xml.transform.Transformer()",
+    "summary": "XSLT transformations: refused with an error that says so.",
+    "doc": "An XPath Evaluator and the methods of a Document can do the work of a small stylesheet.",
+    "examples": [
+      {
+        "code": "try, matlab.io.xml.transform.Transformer(); catch err, disp(err.message), end",
+        "expected": "matlab.io.xml.transform.Transformer (XSLT) is not supported in Sagebrush yet.\n"
+      }
+    ],
+    "differs": [
+      "Nothing of it works yet."
+    ],
+    "status": "stub-error",
+    "see_also": [
+      "matlab.io.xml.xpath.Evaluator"
+    ],
+    "tags": [
+      "files"
+    ]
+  }
+]

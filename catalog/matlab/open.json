@@ -1,0 +1,42 @@
+[
+  {
+    "name": "edit",
+    "kind": "function",
+    "signature": "edit\nedit file\nedit file1 ... fileN",
+    "summary": "Opens files in MATLAB's Editor; here a program gets a warning that nothing was opened, and goes on.",
+    "doc": "A program run by Sagebrush has no Editor window to open. The names are checked, a warning says that nothing was opened, and the next statement runs. A binary file (a MAT-file, P-code, a MEX file) and a path whose folder doesn't exist are errors.",
+    "examples": [
+      {
+        "code": "try, edit results.mat, catch e, disp(e.message), end",
+        "expected": "edit: 'results.mat' is a binary file, which cannot be edited as text.\n"
+      }
+    ],
+    "differs": [
+      "No file is opened, and a file that doesn't exist is not created: a warning says so."
+    ],
+    "status": "partial",
+    "see_also": ["open", "which", "type"],
+    "tags": ["files"]
+  },
+  {
+    "name": "open",
+    "kind": "function",
+    "signature": "open name\nA = open(name)",
+    "summary": "Reads a MAT-file into a structure; for a file that MATLAB would show in a window, warns that nothing was opened.",
+    "doc": "For a MAT-file, A is a structure with a field for each variable of the file. Code, documents, web pages and other files would open in a window, which a program run by Sagebrush doesn't have: a warning says that nothing was opened, A is empty, and the program goes on. A name that is neither a file nor a function is an error.",
+    "examples": [
+      {
+        "code": "f = [tempname '.mat'];\nw = [2 7 1];\nsave(f, 'w');\nA = open(f);\ndelete(f);\nA.w",
+        "expected": "\nans =\n\n     2     7     1\n\n"
+      }
+    ],
+    "differs": [
+      "Files are not shown in a window, and variables not in the Variables editor.",
+      "A MAT-file needs an output: without one, open stops with an error.",
+      "FIG-files, .exe files and functions of your own named openxxx for files .xxx are not supported."
+    ],
+    "status": "partial",
+    "see_also": ["load", "edit", "which"],
+    "tags": ["files"]
+  }
+]

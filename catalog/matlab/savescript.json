@@ -1,0 +1,35 @@
+[
+  {
+    "name": "matlab.io.saveVariablesToScript",
+    "kind": "function",
+    "signature": "matlab.io.saveVariablesToScript(filename)\nmatlab.io.saveVariablesToScript(filename, varnames)\nmatlab.io.saveVariablesToScript(filename, Name=Value)\n[r1, r2] = matlab.io.saveVariablesToScript(...)",
+    "summary": "Writes a script that makes workspace variables again when it runs.",
+    "doc": "The script filename.m (`.m` is added when missing) has an assignment for each variable: all of the workspace's, those in `varnames`, or those whose names match one of the regular expressions of `RegExp`. A variable with an array of more than `MaximumArraySize` elements (1000), or nested deeper than `MaximumNestingLevel` (20), goes to a MAT-file of the same name, which the script loads. `r1` lists the variables in the script, `r2` those in the MAT-file. `SaveMode` is `\"create\"` (a new script), `\"update\"` (new values for the variables the script already has) or `\"append\"` (also new variables, at the end). `MaximumTextWidth` (76) is where lines wrap. An N-D array is written as one row vector, or with `MultidimensionalFormat=[p q]` as slices of these two dimensions. Numbers have the digits that give back the same value.",
+    "examples": [
+      {
+        "code": "speed = [3 4.25; -1 0.1];\nlabel = \"run 7\";\nmatlab.io.saveVariablesToScript(\"trial\", [\"speed\" \"label\"])\ntype trial.m",
+        "expected": "% Variables saved by matlab.io.saveVariablesToScript in Sagebrush: run this script to make them again.\n\nlabel = \"run 7\";\n\nspeed = ...\n  [3 4.25;\n   -1 0.1];\n"
+      },
+      {
+        "code": "few = 1:3;\nmany = 1:50;\n[r1, r2] = matlab.io.saveVariablesToScript(\"parts\", {'few', 'many'}, MaximumArraySize=10);\ndisp(r1{1}), disp(r2{1})\ntype parts.m",
+        "expected": "few\nmany\n% Variables saved by matlab.io.saveVariablesToScript in Sagebrush: run this script to make them again.\n\nfew = [1 2 3];\n\nload('parts.mat', 'many');\n"
+      }
+    ],
+    "differs": [
+      "A call inside a function is refused: only the variables of a script or the Command Window can be saved.",
+      "The text of the script (its first comment, line breaks, how structures and cell arrays are built) is Sagebrush's own.",
+      "Without MATFileVersion the MAT-file is a version 7 file, not 7.3; MATFileVersion=\"v7.3\" is refused when a MAT-file is needed.",
+      "Function handles, datetime and other objects, and string arrays that would go to the MAT-file (too large, or with missing values) are refused, and nothing is written: Sagebrush's MAT-files can't hold them.",
+      "update and append are refused for a script that has anything but assignments, comments and the load of its MAT-file; update needs the script to exist.",
+      "Variable names together with RegExp are refused, as are 64-bit integers beyond 2^53, and a variable named like a function that the script calls."
+    ],
+    "status": "partial",
+    "see_also": [
+      "save",
+      "load"
+    ],
+    "tags": [
+      "files"
+    ]
+  }
+]

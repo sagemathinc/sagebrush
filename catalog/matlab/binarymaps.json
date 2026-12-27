@@ -1,0 +1,84 @@
+[
+  {
+    "name": "memmapfile",
+    "kind": "function",
+    "signature": "m = memmapfile(filename)\nm = memmapfile(filename, Name, Value, ...)",
+    "summary": "Maps a binary file: m.Data is the file's contents, read and written as an array.",
+    "doc": "The names are `Writable` (false), `Offset` in bytes (0), `Format` (`'uint8'`) and `Repeat` (`Inf`, as often as the format fits). `Format` is the name of a numeric class, which makes `Data` a column, or a cell array with a row `{class, dimensions, field}` for each part of a repetition, which makes `Data` a column of structures. The properties can be changed later. With `Writable` true, an assignment such as `m.Data(3) = 5` or `m.Data(2).x(1, :) = 0` changes the file; the class and size of `Data` stay. The bytes are little-endian.",
+    "examples": [
+      {
+        "code": "f = fopen('mapped.bin', 'w'); fwrite(f, [3 6 9 12], 'int16'); fclose(f);\nm = memmapfile('mapped.bin', 'Format', 'int16', 'Writable', true);\nm.Data(2) = -1; fprintf('%d ', m.Data), fprintf('\\n')",
+        "expected": "3 -1 9 12 \n"
+      },
+      {
+        "code": "f = fopen('mapped.bin', 'w'); fwrite(f, 1:12); fclose(f);\nm = memmapfile('mapped.bin', 'Format', {'uint8', [2 2], 'a'; 'uint8', [1 2], 'b'});\nfprintf('%d ', size(m.Data), m.Data(2).a, m.Data(2).b), fprintf('\\n')",
+        "expected": "2 1 7 8 9 10 11 12 \n"
+      }
+    ],
+    "differs": [
+      "Data is read from the file at each use: copy it first (d = m.Data) where a loop reads its elements.",
+      "A copy of a map has properties of its own; the page doesn't say whether MATLAB's copies share them.",
+      "Arrays, operators and comparisons of maps are refused, and so are 64-bit integers of more than 53 bits."
+    ],
+    "status": "partial",
+    "see_also": [
+      "fread",
+      "fwrite",
+      "multibandread"
+    ],
+    "tags": [
+      "files"
+    ]
+  },
+  {
+    "name": "multibandread",
+    "kind": "function",
+    "signature": "X = multibandread(filename, size, precision, offset, interleave, byteorder)\nX = multibandread(___, subset1, subset2, subset3)",
+    "summary": "Reads rows by columns by bands from a binary file of interleaved data.",
+    "doc": "`size` is `[rows columns bands]`, `precision` one of fread's (`'uint8'` gives doubles, `'*uint8'` keeps the class, `'uint8=>single'` converts), `offset` the bytes before the data, and `interleave` `'bsq'` (band after band), `'bil'` (each row, band after band) or `'bip'` (each pixel's bands together). A subset is `{dimension, method, index}`: the dimension `'Row'`, `'Column'` or `'Band'`, the method `'Direct'` (a vector of indices; the default) or `'Range'` (`[start increment stop]` or `[start stop]`).",
+    "examples": [
+      {
+        "code": "f = fopen('bands.bin', 'w'); fwrite(f, 1:12); fclose(f);\nX = multibandread('bands.bin', [2 3 2], 'uint8', 0, 'bip', 'ieee-le', {'Band', 'Direct', 2})",
+        "expected": "\nX =\n\n     2     4     6\n     8    10    12\n\n"
+      }
+    ],
+    "differs": [
+      "Bit precisions ('ubit4'), 'char' and 64-bit integers of more than 53 bits are refused."
+    ],
+    "status": "partial",
+    "see_also": [
+      "multibandwrite",
+      "fread",
+      "memmapfile"
+    ],
+    "tags": [
+      "files"
+    ]
+  },
+  {
+    "name": "multibandwrite",
+    "kind": "function",
+    "signature": "multibandwrite(data, filename, interleave)\nmultibandwrite(data, filename, interleave, start, totalsize)\nmultibandwrite(___, param, value, ...)",
+    "summary": "Writes rows by columns by bands to a binary file of interleaved data.",
+    "doc": "`interleave` is `'bsq'`, `'bil'` or `'bip'`, as in multibandread. With `start` (`[row column band]`) and `totalsize` each call writes a part: the first makes the whole file, with the fill value where data is missing, and the later ones replace their parts. The parameters are `'precision'` (the class of the data by default), `'offset'` (bytes before the data; a file that exists is then kept), `'machfmt'` (`'ieee-le'`, `'ieee-be'`, ...) and `'fillvalue'` (one number, or one for each band).",
+    "examples": [
+      {
+        "code": "multibandwrite(uint8(cat(3, [1 2; 3 4], [5 6; 7 8])), 'bands.bin', 'bil')\nf = fopen('bands.bin'); disp(fread(f)'), fclose(f);",
+        "expected": "     1     2     5     6     3     4     7     8\n"
+      }
+    ],
+    "differs": [
+      "With start and totalsize, a file that exists must have the size of the whole file (or end at the offset): another one is refused, not replaced.",
+      "A fill value other than 0 for a new file with an offset is refused: write the bytes before the offset first.",
+      "Bit precisions and 'char' are refused."
+    ],
+    "status": "partial",
+    "see_also": [
+      "multibandread",
+      "fwrite"
+    ],
+    "tags": [
+      "files"
+    ]
+  }
+]

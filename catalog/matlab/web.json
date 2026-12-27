@@ -1,0 +1,162 @@
+[
+  {
+    "name": "weboptions",
+    "kind": "function",
+    "signature": "options = weboptions\noptions = weboptions(Name=Value)",
+    "summary": "Options for webread, websave and webwrite.",
+    "doc": "An object with the options CharacterEncoding, UserAgent, Timeout, Username, Password, BasicAuthenticationMethod, KeyName, KeyValue, ContentType, ContentReader, MediaType, RequestMethod, ArrayFormat, HeaderFields and CertificateFilename. `options.Name` reads one and `options.Name = v` sets it; a value the option can't have is an error.",
+    "examples": [
+      {
+        "code": "o = weboptions(Timeout=12, ArrayFormat='php');\no.ContentType = 'text';\ndisp(o.Timeout), disp(o.ArrayFormat), disp(o.ContentType)",
+        "expected": "    12\nphp\ntext\n"
+      }
+    ],
+    "differs": [
+      "secretID, MediaType and RequestMethod objects are not supported.",
+      "A password is always displayed as eight stars."
+    ],
+    "status": "partial",
+    "see_also": [
+      "webread",
+      "websave",
+      "webwrite"
+    ],
+    "tags": [
+      "web"
+    ]
+  },
+  {
+    "name": "webread",
+    "kind": "function",
+    "signature": "data = webread(url)\ndata = webread(url, name, value, ...)\ndata = webread(___, options)",
+    "summary": "Reads the content of a web address pinned in the folder's snapshot.",
+    "doc": "Query names and values are added to the address. The content type decides the result: JSON is decoded as jsondecode does, plain text, HTML and XML give a character vector, other binary content a uint8 column. The options ContentType, ContentReader, CharacterEncoding and ArrayFormat are followed.",
+    "examples": [
+      {
+        "code": "try, webread('file:///tmp/a.txt'), catch e, disp(e.message), end",
+        "expected": "webread: the address must start with http:// or https://.\n"
+      }
+    ],
+    "differs": [
+      "Sagebrush's programs have no access to the network: only an address pinned in the folder's .sagebrush-data snapshot is read, any other is refused.",
+      "Images, audio, tables and XML document objects are refused; ContentType 'binary' gives the bytes.",
+      "Requests other than GET, and the options for credentials and header fields, are refused.",
+      "Logical values, and numbers whose text depends on the number of digits (0.123456), are refused in a query: give text.",
+      "Not confirmed: in a query's names and values every character except letters, digits, '-', '.', '_' and '~' is percent-encoded, and a space is '+'."
+    ],
+    "status": "partial",
+    "see_also": [
+      "websave",
+      "weboptions",
+      "jsondecode"
+    ],
+    "tags": [
+      "web"
+    ]
+  },
+  {
+    "name": "websave",
+    "kind": "function",
+    "signature": "outfilename = websave(filename, url)\noutfilename = websave(filename, url, name, value, ...)\noutfilename = websave(___, options)",
+    "summary": "Saves the content of a web address pinned in the folder's snapshot to a file.",
+    "doc": "The bytes are saved as they are, whatever the options ContentType and ContentReader say, under the name given. The result is the file's full name.",
+    "examples": [
+      {
+        "code": "try, websave('', 'https://example.org/'), catch e, disp(e.message), end",
+        "expected": "websave: the file's name is empty.\n"
+      }
+    ],
+    "differs": [
+      "Sagebrush's programs have no access to the network: only an address pinned in the folder's .sagebrush-data snapshot is read, any other is refused.",
+      "Not confirmed: a file that exists is replaced.",
+      "Requests other than GET, and the options for credentials and header fields, are refused.",
+      "Logical values, and numbers whose text depends on the number of digits (0.123456), are refused in a query: give text.",
+      "Not confirmed: in a query's names and values every character except letters, digits, '-', '.', '_' and '~' is percent-encoded, and a space is '+'."
+    ],
+    "status": "partial",
+    "see_also": [
+      "webread",
+      "weboptions"
+    ],
+    "tags": [
+      "web"
+    ]
+  },
+  {
+    "name": "webwrite",
+    "kind": "function",
+    "signature": "response = webwrite(url, name, value, ...)\nresponse = webwrite(url, data)\nresponse = webwrite(___, options)",
+    "summary": "Sends data to a web service: always refused in Sagebrush.",
+    "doc": "Sagebrush's programs have no access to the network, so a call stops with an error.",
+    "examples": [
+      {
+        "code": "try, webwrite('https://example.org/', 'a', 1), catch e, disp(e.message), end",
+        "expected": "webwrite: access to the network is not supported in Sagebrush, so data can't be sent to a web service.\n"
+      }
+    ],
+    "differs": [
+      "Every call is refused."
+    ],
+    "status": "stub-error",
+    "see_also": [
+      "webread",
+      "weboptions"
+    ],
+    "tags": [
+      "web"
+    ]
+  },
+  {
+    "name": "urlread",
+    "kind": "function",
+    "signature": "str = urlread(URL)\nstr = urlread(URL, Name, Value)\n[str, status] = urlread(___)",
+    "summary": "Reads the text at a pinned web address or in a local file (older function: use webread or fileread).",
+    "doc": "The options Get, Charset, Timeout and UserAgent are taken. With a second output, a file that can't be read or a server's error gives status 0 and empty text instead of an error.",
+    "examples": [
+      {
+        "code": "[str, ok] = urlread('file:///no/such/file.txt');\ndisp(isempty(str)), disp(ok)",
+        "expected": "   1\n     0\n"
+      }
+    ],
+    "differs": [
+      "Sagebrush's programs have no access to the network: only an address pinned in the folder's .sagebrush-data snapshot is read, any other is refused. That refusal is an error also with a second output.",
+      "ftp addresses, Post and the options for credentials are refused.",
+      "Logical values, and numbers whose text depends on the number of digits (0.123456), are refused in a query: give text.",
+      "Not confirmed: in a query's names and values every character except letters, digits, '-', '.', '_' and '~' is percent-encoded, and a space is '+'."
+    ],
+    "status": "partial",
+    "see_also": [
+      "webread",
+      "fileread"
+    ],
+    "tags": [
+      "web"
+    ]
+  },
+  {
+    "name": "matlab.net.URI",
+    "kind": "class",
+    "signature": "uri = matlab.net.URI(destination)\nuri = matlab.net.URI(destination, name, value, ...)\nuri = matlab.net.URI(destination, queryVector)\nuri = matlab.net.URI(___, format)\nuri = matlab.net.URI(___, 'literal')",
+    "summary": "A web address and its parts.",
+    "doc": "The properties Scheme, UserInfo, Host, Port, Path, Query and Fragment hold the decoded parts; EncodedURI, EncodedAuthority, EncodedPath and EncodedQuery their encoded text. string and char give the whole address. 'literal' says that the destination is encoded already.",
+    "examples": [
+      {
+        "code": "u = matlab.net.URI('https://example.org/my notes', 'page', [4 5]);\ndisp(string(u))\nu.Path = {'a#b', 'c'};\ndisp(u.EncodedPath)",
+        "expected": "https://example.org/my%20notes?page=4,5\n/a%23b/c\n"
+      }
+    ],
+    "differs": [
+      "Showing a URI without a semicolon, comparing with ==, IPv6 hosts and reading a property that isn't set are refused.",
+      "Logical values, and numbers whose text depends on the number of digits (0.123456), are refused in a query: give text.",
+      "Not confirmed: in a query's names and values every character except letters, digits, '-', '.', '_' and '~' is percent-encoded, and a space is '+'."
+    ],
+    "status": "partial",
+    "see_also": [
+      "matlab.net.QueryParameter",
+      "webread"
+    ],
+    "tags": [
+      "web"
+    ]
+  }
+]

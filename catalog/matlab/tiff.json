@@ -1,0 +1,695 @@
+[
+  {
+    "name": "Tiff",
+    "kind": "function",
+    "signature": "t = Tiff(filename)\nt = Tiff(filename, mode)",
+    "summary": "Opens a TIFF file to read and write its tags, directories, strips and tiles.",
+    "doc": "The modes: \"r\" (default), \"w\", \"w8\" (a new BigTIFF file), \"a\" and \"r+\". t is a handle: its copies share the file, and close(t) ends it. Files of either byte order are read, without compression or with LZW, Deflate or PackBits, in strips or tiles, chunky or in planes, of 1, 8, 16, 32 or 64 bits per sample. Tiff.Compression, Tiff.Photometric and the other constants hold the tags' values by name, and Tiff.TagID the tags' numbers.",
+    "examples": [
+      {
+        "code": "t = Tiff('a.tif', 'w'); s.ImageLength = 2; s.ImageWidth = 2; s.BitsPerSample = 8; s.Photometric = Tiff.Photometric.MinIsBlack; setTag(t, s); write(t, uint8([1 2; 3 4])); close(t); t = Tiff('a.tif'); A = read(t)",
+        "expected": "\nA =\n\n  2×2 uint8 matrix\n\n   1   2\n   3   4\n\n"
+      },
+      {
+        "code": "Tiff.TagID.SubIFD",
+        "expected": "\nans =\n\n   330\n\n"
+      }
+    ],
+    "differs": [
+      "Refused: JPEG, CCITT, SGILog and JPEG 2000 compression, reversed bits (FillOrder 2), floating-point predictors, subsampled YCbCr images in separate planes, arrays of Tiff objects, and in setTag characters other than ASCII ones.",
+      "Tiff.TagID has 72 tags, those that MATLAB's documentation names; MATLAB has 74. Tiff.Compression and Tiff.Photometric have the documented names too: MATLAB may have more.",
+      "The object's display is Sagebrush's own, and so are the texts of the errors.",
+      "Not confirmed: that a tag absent from a file has TIFF 6.0's default in getTag, and the number of Tiff.Photometric.LinearRaw. An object that is never closed is closed when the program ends, not when its variable is cleared."
+    ],
+    "status": "partial",
+    "see_also": [
+      "getTag",
+      "setTag",
+      "read",
+      "write",
+      "close",
+      "imread",
+      "imwrite"
+    ],
+    "upstream_version": "MATLAB R2026b",
+    "tags": [
+      "images"
+    ]
+  },
+  {
+    "name": "Tiff.getVersion",
+    "kind": "function",
+    "signature": "v = Tiff.getVersion()",
+    "summary": "The version text of the LibTIFF library that MATLAB has.",
+    "doc": "MATLAB R2026b's text, for programs that look at it.",
+    "examples": [
+      {
+        "code": "v = Tiff.getVersion(); v(1:7)",
+        "expected": "\nans =\n\n    'LIBTIFF'\n\n"
+      }
+    ],
+    "differs": [
+      "Sagebrush has its own TIFF code, and no LibTIFF."
+    ],
+    "status": "full",
+    "see_also": [
+      "Tiff"
+    ],
+    "upstream_version": "MATLAB R2026b",
+    "tags": [
+      "images"
+    ]
+  },
+  {
+    "name": "Tiff.getTagNames",
+    "kind": "function",
+    "signature": "names = Tiff.getTagNames()",
+    "summary": "Refused: the names of the tags.",
+    "doc": "MATLAB lists 74 names, and its documentation names 72 of them: fieldnames(Tiff.TagID) lists those.",
+    "examples": [
+      {
+        "code": "try, Tiff.getTagNames(), catch e, disp(e.message), end",
+        "expected": "Tiff.getTagNames is not supported in Sagebrush: MATLAB lists 74 tags, and its documentation names 72 of them. fieldnames(Tiff.TagID) lists those.\n"
+      }
+    ],
+    "differs": [
+      "Always an error."
+    ],
+    "status": "partial",
+    "see_also": [
+      "Tiff"
+    ],
+    "upstream_version": "MATLAB R2026b",
+    "tags": [
+      "images"
+    ]
+  },
+  {
+    "name": "Tiff.TagID",
+    "kind": "function",
+    "signature": "Tiff.TagID.ImageWidth\nTiff.Photometric.MinIsBlack\nTiff.Compression.LZW",
+    "summary": "The numbers of a TIFF file's tags and of their values, by name.",
+    "doc": "Each is a structure: fieldnames(Tiff.Compression) lists the names it has. setTag and getTag take a tag's name or its number.",
+    "examples": [
+      {
+        "code": "disp(Tiff.Photometric.MinIsBlack), disp(Tiff.TagID.ImageWidth)",
+        "expected": "     1\n   256\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "see_also": [],
+    "upstream_version": "MATLAB R2026b",
+    "tags": [
+      "images"
+    ],
+    "aliases": [
+      "Tiff.Compression",
+      "Tiff.ExtraSamples",
+      "Tiff.Group3Options",
+      "Tiff.InkSet",
+      "Tiff.JPEGColorMode",
+      "Tiff.Orientation",
+      "Tiff.Photometric",
+      "Tiff.PlanarConfiguration",
+      "Tiff.ResolutionUnit",
+      "Tiff.SGILogDataFmt",
+      "Tiff.SampleFormat",
+      "Tiff.SubFileType",
+      "Tiff.Thresholding",
+      "Tiff.YCbCrPositioning"
+    ]
+  },
+  {
+    "name": "getTag",
+    "kind": "function",
+    "signature": "v = getTag(t, tagID)",
+    "summary": "The value of a tag of a Tiff object's current directory.",
+    "doc": "tagID is the tag's name or number.",
+    "examples": [
+      {
+        "code": "t = Tiff('a.tif', 'w'); setTag(t, struct('ImageLength', 2, 'ImageWidth', 3, 'Photometric', Tiff.Photometric.MinIsBlack, 'BitsPerSample', 8, 'RowsPerStrip', 1)); write(t, uint8([1 2 3; 4 5 6])); getTag(t, 'ImageWidth'), close(t)",
+        "expected": "\nans =\n\n     3\n\n"
+      }
+    ],
+    "differs": [
+      "Not confirmed: the defaults of absent tags (TIFF 6.0's), and that several SubIFD offsets are a row."
+    ],
+    "status": "partial",
+    "see_also": [
+      "Tiff",
+      "setTag"
+    ],
+    "upstream_version": "MATLAB R2026b",
+    "tags": [
+      "images"
+    ]
+  },
+  {
+    "name": "setTag",
+    "kind": "function",
+    "signature": "setTag(t, tagID, value)\nsetTag(t, s)",
+    "summary": "Sets one tag, or those of a structure, in a Tiff object's current directory.",
+    "doc": "SubIFD is set to the number of subdirectories that the next calls of writeDirectory make. In a directory that is in the file already, rewriteDirectory writes what was set.",
+    "examples": [
+      {
+        "code": "t = Tiff('a.tif', 'w'); setTag(t, 'Software', 'mine'); getTag(t, 'Software'), close(t)",
+        "expected": "\nans =\n\n    'mine'\n\n"
+      }
+    ],
+    "differs": [
+      "Refused: JPEG, CCITT and SGILog values and options, FillOrder 2, and characters other than ASCII ones."
+    ],
+    "status": "partial",
+    "see_also": [
+      "Tiff",
+      "getTag",
+      "rewriteDirectory"
+    ],
+    "upstream_version": "MATLAB R2026b",
+    "tags": [
+      "images"
+    ]
+  },
+  {
+    "name": "read",
+    "kind": "function",
+    "signature": "A = read(t)\n[Y, Cb, Cr] = read(t)",
+    "summary": "The image of a Tiff object's current directory.",
+    "doc": "A is of the class that BitsPerSample and SampleFormat say, logical for 1 bit. A YCbCr image has three outputs, Cb and Cr smaller when they are subsampled.",
+    "examples": [
+      {
+        "code": "t = Tiff('a.tif', 'w'); setTag(t, struct('ImageLength', 2, 'ImageWidth', 3, 'Photometric', Tiff.Photometric.MinIsBlack, 'BitsPerSample', 8, 'RowsPerStrip', 1)); write(t, uint8([1 2 3; 4 5 6])); A = read(t), close(t)",
+        "expected": "\nA =\n\n  2×3 uint8 matrix\n\n   1   2   3\n   4   5   6\n\n"
+      }
+    ],
+    "differs": [
+      "Refused: a YCbCr image as one output."
+    ],
+    "status": "partial",
+    "see_also": [
+      "Tiff",
+      "write",
+      "readEncodedStrip",
+      "readEncodedTile",
+      "imread"
+    ],
+    "upstream_version": "MATLAB R2026b",
+    "tags": [
+      "images"
+    ]
+  },
+  {
+    "name": "write",
+    "kind": "function",
+    "signature": "write(t, A)\nwrite(t, Y, Cb, Cr)",
+    "summary": "Writes the image of a Tiff object's current directory, in strips or tiles as its tags say.",
+    "doc": "ImageLength, ImageWidth and Photometric must be set, and the class of A must be the one of BitsPerSample and SampleFormat. `write(w, doc, fileWriter)` of a matlab.io.xml.dom.DOMWriter writes an XML document.",
+    "examples": [
+      {
+        "code": "t = Tiff('a.tif', 'w'); setTag(t, struct('ImageLength', 2, 'ImageWidth', 3, 'Photometric', Tiff.Photometric.MinIsBlack, 'BitsPerSample', 8, 'RowsPerStrip', 1)); write(t, uint8([1 2 3; 4 5 6])); numberOfStrips(t), close(t)",
+        "expected": "\nans =\n\n     2\n\n"
+      }
+    ],
+    "differs": [
+      "Refused: a YCbCr image as one array."
+    ],
+    "status": "partial",
+    "see_also": [
+      "Tiff",
+      "read",
+      "writeDirectory",
+      "imwrite"
+    ],
+    "upstream_version": "MATLAB R2026b",
+    "tags": [
+      "images"
+    ]
+  },
+  {
+    "name": "readEncodedStrip",
+    "kind": "function",
+    "signature": "A = readEncodedStrip(t, n)\n[Y, Cb, Cr] = readEncodedStrip(t, n)",
+    "summary": "One strip of a Tiff object's image.",
+    "doc": "The strips count from 1; the last one ends with the image.",
+    "examples": [
+      {
+        "code": "t = Tiff('a.tif', 'w'); setTag(t, struct('ImageLength', 2, 'ImageWidth', 3, 'Photometric', Tiff.Photometric.MinIsBlack, 'BitsPerSample', 8, 'RowsPerStrip', 1)); write(t, uint8([1 2 3; 4 5 6])); A = readEncodedStrip(t, 2), close(t)",
+        "expected": "\nA =\n\n  1×3 uint8 row vector\n\n   4   5   6\n\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "see_also": [
+      "Tiff",
+      "read",
+      "numberOfStrips"
+    ],
+    "upstream_version": "MATLAB R2026b",
+    "tags": [
+      "images"
+    ]
+  },
+  {
+    "name": "readEncodedTile",
+    "kind": "function",
+    "signature": "A = readEncodedTile(t, n)\n[Y, Cb, Cr] = readEncodedTile(t, n)",
+    "summary": "One tile of a Tiff object's image.",
+    "doc": "The tiles count from 1, by rows; what lies outside the image is left out.",
+    "examples": [
+      {
+        "code": "t = Tiff('a.tif', 'w'); setTag(t, struct('ImageLength', 20, 'ImageWidth', 40, 'Photometric', 1, 'BitsPerSample', 8, 'TileWidth', 16, 'TileLength', 16)); write(t, zeros(20, 40, 'uint8')); size(readEncodedTile(t, 6)), close(t)",
+        "expected": "\nans =\n\n     4     8\n\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "see_also": [
+      "Tiff",
+      "read",
+      "numberOfTiles"
+    ],
+    "upstream_version": "MATLAB R2026b",
+    "tags": [
+      "images"
+    ]
+  },
+  {
+    "name": "writeEncodedStrip",
+    "kind": "function",
+    "signature": "writeEncodedStrip(t, n, A)\nwriteEncodedStrip(t, n, Y, Cb, Cr)",
+    "summary": "Writes one strip of a Tiff object's image.",
+    "doc": "Missing rows are filled, and rows too many left out with a warning. A strip that is there already can be written again when it isn't compressed.",
+    "examples": [
+      {
+        "code": "t = Tiff('a.tif', 'w'); setTag(t, struct('ImageLength', 2, 'ImageWidth', 3, 'Photometric', Tiff.Photometric.MinIsBlack, 'BitsPerSample', 8, 'RowsPerStrip', 1)); write(t, uint8([1 2 3; 4 5 6])); writeEncodedStrip(t, 2, uint8([7 8 9])); A = read(t), close(t)",
+        "expected": "\nA =\n\n  2×3 uint8 matrix\n\n   1   2   3\n   7   8   9\n\n"
+      }
+    ],
+    "differs": [
+      "Refused: data whose columns or samples aren't the strip's.",
+      "Not confirmed: that missing rows are zeros."
+    ],
+    "status": "partial",
+    "see_also": [
+      "Tiff",
+      "write",
+      "readEncodedStrip"
+    ],
+    "upstream_version": "MATLAB R2026b",
+    "tags": [
+      "images"
+    ]
+  },
+  {
+    "name": "writeEncodedTile",
+    "kind": "function",
+    "signature": "writeEncodedTile(t, n, A)\nwriteEncodedTile(t, n, Y, Cb, Cr)",
+    "summary": "Writes one tile of a Tiff object's image.",
+    "doc": "A has TileWidth columns; missing rows are filled, and rows too many left out with a warning.",
+    "examples": [
+      {
+        "code": "t = Tiff('a.tif', 'w'); setTag(t, struct('ImageLength', 20, 'ImageWidth', 40, 'Photometric', 1, 'BitsPerSample', 8, 'TileWidth', 16, 'TileLength', 16)); writeEncodedTile(t, 6, 3*ones(16, 'uint8')); sum(readEncodedTile(t, 6), 'all'), close(t)",
+        "expected": "\nans =\n\n    96\n\n"
+      }
+    ],
+    "differs": [
+      "Refused: data whose columns or samples aren't the tile's.",
+      "Not confirmed: that missing rows are zeros."
+    ],
+    "status": "partial",
+    "see_also": [
+      "Tiff",
+      "write",
+      "readEncodedTile"
+    ],
+    "upstream_version": "MATLAB R2026b",
+    "tags": [
+      "images"
+    ]
+  },
+  {
+    "name": "readRGBAImage",
+    "kind": "function",
+    "signature": "[RGB, alpha] = readRGBAImage(t)",
+    "summary": "A Tiff object's image as colors and alpha.",
+    "doc": "A uint8 array of red, green and blue, whatever the image's Photometric; alpha is 255 everywhere for an image without one.",
+    "examples": [
+      {
+        "code": "t = Tiff('a.tif', 'w'); setTag(t, struct('ImageLength', 2, 'ImageWidth', 3, 'Photometric', Tiff.Photometric.MinIsBlack, 'BitsPerSample', 8, 'RowsPerStrip', 1)); write(t, uint8([1 2 3; 4 5 6])); [RGB, alpha] = readRGBAImage(t); size(RGB), close(t)",
+        "expected": "\nans =\n\n     2     3     3\n\n"
+      }
+    ],
+    "differs": [
+      "Refused: images that need rounding or a color conversion: 16 bits, YCbCr, CMYK, L*a*b*, unassociated alpha, a color map finer than 8 bits, and orientations other than TopLeft."
+    ],
+    "status": "partial",
+    "see_also": [
+      "Tiff",
+      "read"
+    ],
+    "upstream_version": "MATLAB R2026b",
+    "tags": [
+      "images"
+    ]
+  },
+  {
+    "name": "readRGBAStrip",
+    "kind": "function",
+    "signature": "[RGB, alpha] = readRGBAStrip(t, row)",
+    "summary": "The strip with a row of the image, as colors and alpha.",
+    "doc": "A uint8 array of red, green and blue, whatever the image's Photometric; alpha is 255 everywhere for an image without one.",
+    "examples": [
+      {
+        "code": "t = Tiff('a.tif', 'w'); setTag(t, struct('ImageLength', 2, 'ImageWidth', 3, 'Photometric', Tiff.Photometric.MinIsBlack, 'BitsPerSample', 8, 'RowsPerStrip', 1)); write(t, uint8([1 2 3; 4 5 6])); [RGB, alpha] = readRGBAStrip(t, 2); alpha, close(t)",
+        "expected": "\nalpha =\n\n  1×3 uint8 row vector\n\n   255   255   255\n\n"
+      }
+    ],
+    "differs": [
+      "Refused: images that need rounding or a color conversion: 16 bits, YCbCr, CMYK, L*a*b*, unassociated alpha, a color map finer than 8 bits, and orientations other than TopLeft."
+    ],
+    "status": "partial",
+    "see_also": [
+      "Tiff",
+      "readRGBAImage"
+    ],
+    "upstream_version": "MATLAB R2026b",
+    "tags": [
+      "images"
+    ]
+  },
+  {
+    "name": "readRGBATile",
+    "kind": "function",
+    "signature": "[RGB, alpha] = readRGBATile(t, row, col)",
+    "summary": "The tile with a pixel of the image, as colors and alpha.",
+    "doc": "A uint8 array of red, green and blue, whatever the image's Photometric; alpha is 255 everywhere for an image without one.",
+    "examples": [
+      {
+        "code": "t = Tiff('a.tif', 'w'); setTag(t, struct('ImageLength', 20, 'ImageWidth', 40, 'Photometric', 1, 'BitsPerSample', 8, 'TileWidth', 16, 'TileLength', 16)); write(t, zeros(20, 40, 'uint8')); size(readRGBATile(t, 18, 1)), close(t)",
+        "expected": "\nans =\n\n     4    16     3\n\n"
+      }
+    ],
+    "differs": [
+      "Refused: images that need rounding or a color conversion: 16 bits, YCbCr, CMYK, L*a*b*, unassociated alpha, a color map finer than 8 bits, and orientations other than TopLeft."
+    ],
+    "status": "partial",
+    "see_also": [
+      "Tiff",
+      "readRGBAImage"
+    ],
+    "upstream_version": "MATLAB R2026b",
+    "tags": [
+      "images"
+    ]
+  },
+  {
+    "name": "isTiled",
+    "kind": "function",
+    "signature": "tf = isTiled(t)",
+    "summary": "Whether a Tiff object's image is stored in tiles.",
+    "doc": "True when the tag TileWidth is there.",
+    "examples": [
+      {
+        "code": "t = Tiff('a.tif', 'w'); setTag(t, struct('ImageLength', 2, 'ImageWidth', 3, 'Photometric', Tiff.Photometric.MinIsBlack, 'BitsPerSample', 8, 'RowsPerStrip', 1)); write(t, uint8([1 2 3; 4 5 6])); isTiled(t), close(t)",
+        "expected": "\nans =\n\n  logical\n\n   0\n\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "see_also": [
+      "Tiff"
+    ],
+    "upstream_version": "MATLAB R2026b",
+    "tags": [
+      "images"
+    ]
+  },
+  {
+    "name": "numberOfStrips",
+    "kind": "function",
+    "signature": "n = numberOfStrips(t)",
+    "summary": "The number of strips of a Tiff object's image.",
+    "doc": "Of all planes together, when the samples are in separate planes.",
+    "examples": [
+      {
+        "code": "t = Tiff('a.tif', 'w'); setTag(t, struct('ImageLength', 2, 'ImageWidth', 3, 'Photometric', Tiff.Photometric.MinIsBlack, 'BitsPerSample', 8, 'RowsPerStrip', 1)); write(t, uint8([1 2 3; 4 5 6])); numberOfStrips(t), close(t)",
+        "expected": "\nans =\n\n     2\n\n"
+      }
+    ],
+    "differs": [
+      "An error for an image in tiles."
+    ],
+    "status": "full",
+    "see_also": [
+      "Tiff"
+    ],
+    "upstream_version": "MATLAB R2026b",
+    "tags": [
+      "images"
+    ]
+  },
+  {
+    "name": "numberOfTiles",
+    "kind": "function",
+    "signature": "n = numberOfTiles(t)",
+    "summary": "The number of tiles of a Tiff object's image.",
+    "doc": "Of all planes together, when the samples are in separate planes.",
+    "examples": [
+      {
+        "code": "t = Tiff('a.tif', 'w'); setTag(t, struct('ImageLength', 20, 'ImageWidth', 40, 'Photometric', 1, 'BitsPerSample', 8, 'TileWidth', 16, 'TileLength', 16)); numberOfTiles(t), close(t)",
+        "expected": "\nans =\n\n     6\n\n"
+      }
+    ],
+    "differs": [
+      "An error for an image in strips."
+    ],
+    "status": "full",
+    "see_also": [
+      "Tiff"
+    ],
+    "upstream_version": "MATLAB R2026b",
+    "tags": [
+      "images"
+    ]
+  },
+  {
+    "name": "computeStrip",
+    "kind": "function",
+    "signature": "n = computeStrip(t, row)\nn = computeStrip(t, row, plane)",
+    "summary": "The number of the strip with a row.",
+    "doc": "A row outside the image is taken to its edge. plane is for images in separate planes.",
+    "examples": [
+      {
+        "code": "t = Tiff('a.tif', 'w'); setTag(t, struct('ImageLength', 2, 'ImageWidth', 3, 'Photometric', Tiff.Photometric.MinIsBlack, 'BitsPerSample', 8, 'RowsPerStrip', 1)); write(t, uint8([1 2 3; 4 5 6])); computeStrip(t, 9), close(t)",
+        "expected": "\nans =\n\n     2\n\n"
+      }
+    ],
+    "differs": [
+      "An error for a row that isn't whole, and in separate planes without plane."
+    ],
+    "status": "full",
+    "see_also": [
+      "Tiff"
+    ],
+    "upstream_version": "MATLAB R2026b",
+    "tags": [
+      "images"
+    ]
+  },
+  {
+    "name": "computeTile",
+    "kind": "function",
+    "signature": "n = computeTile(t, [row col])\nn = computeTile(t, [row col], plane)",
+    "summary": "The number of the tile with a pixel.",
+    "doc": "A pixel outside the image is taken to its edge. plane is for images in separate planes.",
+    "examples": [
+      {
+        "code": "t = Tiff('a.tif', 'w'); setTag(t, struct('ImageLength', 20, 'ImageWidth', 40, 'Photometric', 1, 'BitsPerSample', 8, 'TileWidth', 16, 'TileLength', 16)); computeTile(t, [17 17]), close(t)",
+        "expected": "\nans =\n\n     5\n\n"
+      }
+    ],
+    "differs": [
+      "An error for numbers that aren't whole, and in separate planes without plane."
+    ],
+    "status": "full",
+    "see_also": [
+      "Tiff"
+    ],
+    "upstream_version": "MATLAB R2026b",
+    "tags": [
+      "images"
+    ]
+  },
+  {
+    "name": "currentDirectory",
+    "kind": "function",
+    "signature": "n = currentDirectory(t)",
+    "summary": "The number of a Tiff object's current directory, from 1.",
+    "doc": "In a new file, writeDirectory makes it 1, then 2, as MATLAB's page shows.",
+    "examples": [
+      {
+        "code": "t = Tiff('a.tif', 'w'); writeDirectory(t); writeDirectory(t); currentDirectory(t), close(t)",
+        "expected": "\nans =\n\n     2\n\n"
+      }
+    ],
+    "differs": [
+      "Refused where the documentation doesn't say what MATLAB returns: in a new file before the first writeDirectory, in a directory that is being appended, and in a subdirectory."
+    ],
+    "status": "partial",
+    "see_also": [
+      "Tiff",
+      "setDirectory"
+    ],
+    "upstream_version": "MATLAB R2026b",
+    "tags": [
+      "images"
+    ]
+  },
+  {
+    "name": "lastDirectory",
+    "kind": "function",
+    "signature": "tf = lastDirectory(t)",
+    "summary": "Whether no directory follows a Tiff object's current one.",
+    "doc": "True too for a new directory that isn't in the file yet.",
+    "examples": [
+      {
+        "code": "t = Tiff('a.tif', 'w'); setTag(t, struct('ImageLength', 2, 'ImageWidth', 3, 'Photometric', Tiff.Photometric.MinIsBlack, 'BitsPerSample', 8, 'RowsPerStrip', 1)); write(t, uint8([1 2 3; 4 5 6])); writeDirectory(t); setTag(t, struct('ImageLength', 1, 'ImageWidth', 1, 'Photometric', 1, 'BitsPerSample', 8)); write(t, uint8(9)); close(t); t = Tiff('a.tif'); lastDirectory(t), close(t)",
+        "expected": "\nans =\n\n  logical\n\n   0\n\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "see_also": [
+      "Tiff"
+    ],
+    "upstream_version": "MATLAB R2026b",
+    "tags": [
+      "images"
+    ]
+  },
+  {
+    "name": "nextDirectory",
+    "kind": "function",
+    "signature": "nextDirectory(t)",
+    "summary": "Makes the next directory of the file the current one.",
+    "doc": "An error after the last.",
+    "examples": [
+      {
+        "code": "t = Tiff('a.tif', 'w'); setTag(t, struct('ImageLength', 2, 'ImageWidth', 3, 'Photometric', Tiff.Photometric.MinIsBlack, 'BitsPerSample', 8, 'RowsPerStrip', 1)); write(t, uint8([1 2 3; 4 5 6])); writeDirectory(t); setTag(t, struct('ImageLength', 1, 'ImageWidth', 1, 'Photometric', 1, 'BitsPerSample', 8)); write(t, uint8(9)); close(t); t = Tiff('a.tif'); nextDirectory(t); read(t), close(t)",
+        "expected": "\nans =\n\n  uint8\n\n   9\n\n"
+      }
+    ],
+    "differs": [
+      "Refused from a subdirectory. Changes that aren't in the file yet are an error."
+    ],
+    "status": "partial",
+    "see_also": [
+      "Tiff",
+      "setDirectory"
+    ],
+    "upstream_version": "MATLAB R2026b",
+    "tags": [
+      "images"
+    ]
+  },
+  {
+    "name": "setDirectory",
+    "kind": "function",
+    "signature": "setDirectory(t, n)",
+    "summary": "Makes the file's n-th directory the current one.",
+    "doc": "The directories count from 1.",
+    "examples": [
+      {
+        "code": "t = Tiff('a.tif', 'w'); setTag(t, struct('ImageLength', 2, 'ImageWidth', 3, 'Photometric', Tiff.Photometric.MinIsBlack, 'BitsPerSample', 8, 'RowsPerStrip', 1)); write(t, uint8([1 2 3; 4 5 6])); writeDirectory(t); setTag(t, struct('ImageLength', 1, 'ImageWidth', 1, 'Photometric', 1, 'BitsPerSample', 8)); write(t, uint8(9)); close(t); t = Tiff('a.tif'); setDirectory(t, 2); currentDirectory(t), close(t)",
+        "expected": "\nans =\n\n     2\n\n"
+      }
+    ],
+    "differs": [
+      "Changes that aren't in the file yet are an error."
+    ],
+    "status": "full",
+    "see_also": [
+      "Tiff",
+      "nextDirectory"
+    ],
+    "upstream_version": "MATLAB R2026b",
+    "tags": [
+      "images"
+    ]
+  },
+  {
+    "name": "setSubDirectory",
+    "kind": "function",
+    "signature": "setSubDirectory(t, offset)",
+    "summary": "Makes the directory at a place in the file the current one.",
+    "doc": "The places are the values of the tag SubIFD.",
+    "examples": [
+      {
+        "code": "t = Tiff('a.tif', 'w'); setTag(t, struct('ImageLength', 2, 'ImageWidth', 3, 'Photometric', Tiff.Photometric.MinIsBlack, 'BitsPerSample', 8, 'SubIFD', 1)); write(t, uint8([1 2 3; 4 5 6])); writeDirectory(t); setTag(t, struct('ImageLength', 1, 'ImageWidth', 1, 'Photometric', 1, 'BitsPerSample', 8)); write(t, uint8(9)); close(t); t = Tiff('a.tif'); setSubDirectory(t, getTag(t, 'SubIFD')); read(t), close(t)",
+        "expected": "\nans =\n\n  uint8\n\n   9\n\n"
+      }
+    ],
+    "differs": [
+      "rewriteDirectory of a subdirectory is refused."
+    ],
+    "status": "full",
+    "see_also": [
+      "Tiff",
+      "setTag"
+    ],
+    "upstream_version": "MATLAB R2026b",
+    "tags": [
+      "images"
+    ]
+  },
+  {
+    "name": "writeDirectory",
+    "kind": "function",
+    "signature": "writeDirectory(t)",
+    "summary": "Writes a Tiff object's current directory, and begins a new one.",
+    "doc": "It is needed only between the images of a file: close writes the last one.",
+    "examples": [
+      {
+        "code": "t = Tiff('a.tif', 'w'); setTag(t, struct('ImageLength', 2, 'ImageWidth', 3, 'Photometric', Tiff.Photometric.MinIsBlack, 'BitsPerSample', 8, 'RowsPerStrip', 1)); write(t, uint8([1 2 3; 4 5 6])); writeDirectory(t); setTag(t, struct('ImageLength', 1, 'ImageWidth', 1, 'Photometric', 1, 'BitsPerSample', 8)); write(t, uint8(9)); close(t); t = Tiff('a.tif'); nextDirectory(t); lastDirectory(t), close(t)",
+        "expected": "\nans =\n\n  logical\n\n   1\n\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "see_also": [
+      "Tiff",
+      "write",
+      "close"
+    ],
+    "upstream_version": "MATLAB R2026b",
+    "tags": [
+      "images"
+    ]
+  },
+  {
+    "name": "rewriteDirectory",
+    "kind": "function",
+    "signature": "rewriteDirectory(t)",
+    "summary": "Writes the changed tags of a directory that is in the file already.",
+    "doc": "The file is opened with \"r+\". The directory goes to the end of the file, and the pointer to it is changed.",
+    "examples": [
+      {
+        "code": "t = Tiff('a.tif', 'w'); setTag(t, struct('ImageLength', 2, 'ImageWidth', 3, 'Photometric', Tiff.Photometric.MinIsBlack, 'BitsPerSample', 8, 'RowsPerStrip', 1)); write(t, uint8([1 2 3; 4 5 6])); close(t); t = Tiff('a.tif', 'r+'); setTag(t, 'Artist', 'me'); rewriteDirectory(t); close(t); t = Tiff('a.tif'); getTag(t, 'Artist'), close(t)",
+        "expected": "\nans =\n\n    'me'\n\n"
+      }
+    ],
+    "differs": [
+      "Not confirmed: that the directory stays the current one. close warns of changed tags that weren't written."
+    ],
+    "status": "partial",
+    "see_also": [
+      "Tiff",
+      "setTag"
+    ],
+    "upstream_version": "MATLAB R2026b",
+    "tags": [
+      "images"
+    ]
+  }
+]

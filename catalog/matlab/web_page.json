@@ -1,0 +1,29 @@
+[
+  {
+    "name": "web",
+    "kind": "function",
+    "signature": "web(url)\nweb(url, opt1, ..., optN)\nstat = web(___)",
+    "summary": "Shows a web or mail address as a link to open, and a text:// page as HTML output.",
+    "doc": "`url` is a character vector or a string scalar. An `http://`, `https://` or `mailto:` address becomes a link in a notebook's output; a program run on the command line writes the address on stderr. The status is then 1: no system browser was found. What follows `text://` is HTML: a notebook shows it, with its own rules for what HTML output may hold, and the command line writes it to a temporary file and says where. The options are `'-browser'`, `'-new'`, `'-noaddressbox'` and `'-notoolbar'`; `'-browser'` with a `text://` page is an error.",
+    "examples": [
+      {
+        "code": "try, web('notes/today.html'), catch e, disp(e.message), end",
+        "expected": "web: only http://, https://, mailto: and text:// addresses are supported in Sagebrush; local files and documentation pages are not.\n"
+      },
+      {
+        "code": "try, web('text://<p>Hi</p>', '-browser'), catch e, disp(e.message), end",
+        "expected": "web: a text:// page can't be opened in the system browser.\n"
+      }
+    ],
+    "differs": [
+      "No browser is started and nothing is fetched: the person opens the link, and the status of an address is always 1.",
+      "There is no HTML Viewer: web without arguments, local files, documentation pages, and the second and third output are refused.",
+      "The status of a text:// page is refused: its value is not documented.",
+      "'-new', '-noaddressbox' and '-notoolbar' change nothing: each page is an output of its own, without a toolbar."
+    ],
+    "status": "partial",
+    "tags": [
+      "web"
+    ]
+  }
+]
