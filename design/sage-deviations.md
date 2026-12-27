@@ -1602,6 +1602,10 @@ A bound given to `set_min` or `set_max` is a real number or None, and is checked
 | solver GLPK: an integer `x`, `p.set_max(x, 3 - 1/10^20)` | `3.0`, above the bound | `2.0` |
 | solver GLPK: an integer `x`, `p.set_max(x, 0.999999999)`, then also `x == 1` | `MIPSolverException` twice, for the fractional bound | `0.0`, then `MIPSolverException`: 1 is above the maximum. With HiGHS both programs have a solution, as in Sage: its tolerance for integers is 1e-8 (Sage `1.0` and `0.999999999`, here `1.0` twice) |
 | HiGHS: a real `x` with `p.set_max(x, 99999999999999.75)`, and `y == x` with an integer `y`, or `p.set_min(x, 10^14)` | `99999999999999.0`; `MIPSolverException` | `100000000000000.0` twice, above the maximum by less than the tolerance for doubles below |
+| HiGHS and GLPK: an integer `n` with a row of large doubles, `7*n <= 999999999999999.5`, `2*n <= 1999999999999999.0` | `142857142857142.0`, `999999999999999.0` | one more, `142857142857143.0`, `1000000000000000.0`: the tolerance for doubles below reaches the next integer |
+| HiGHS and GLPK: an integer `n` with a row of decimals, `0.7*n == 2100000000` (HiGHS), `1e-9*n == 2` (GLPK) | `MIPSolverException`, by the last bits of the doubles | `3000000000.0`, `2000000000.0`, the solution of the decimals |
+| GLPK: an integer `n`, `200000.01 + 0.0001*n <= 200000.02` | `100.0` | `99.0`; `100.0` for the same row with `max=200000.02` |
+| HiGHS: an integer `n` with a row of large exact numbers, minimize `n` with `1/3*n >= 55249244110721/3`; `1/49*n == 205155502890/49` | `55249244110722.0`; `MIPSolverException` | `55249244110721.0`; `205155502890.0`: the optimum of the numbers as they are |
 | HiGHS and GLPK: maximize `x` with the row `0.1*x <= 0.3`, or `1/10*x <= 3/10` | `2.9999999999999996`, the quotient of the doubles | `3.0`: the optimum is 3 |
 | `q = copy(p); q.set_min(x, 1)` with a whole family `x` of `p` | changes the minimum in `p`, and not in `q` | changes it in `q`, and not in `p` |
 | a row multiplied by a small or large double, `3*s*x + 2*s*y + 2*s*z <= 4*s` with binary variables and `s = 1e-8` or `1e12` | GLPK: all three are 1, or all are 0; HiGHS refuses most small rows | the optimum of `s = 1`; HiGHS refuses the same rows |
@@ -1614,7 +1618,7 @@ with a double in it has a tolerance of $2^{-48}$ of the size of its numbers. It 
 the rows that fix the answer repeat one another but for the last bits, as an equation and three times that equation do. Rows and bounds of integers and rationals have none. PPL solves the rational rows
 that `constraints()` shows, without any tolerance, as in Sage.
 
-The bounds of integer variables, and rows with one integer variable, have no such tolerance where it would reach the next integer: `7*n <= 999999999999999.5` gives 142857142857142.
+The bounds of an integer variable (`set_min`, `set_max`) have no such tolerance: with `p.set_max(n, 99999999999999.75)` the largest `n` is 99999999999999. A row with one integer variable has it, see the table.
 
 Pinned by `sage-tests/test_milp_kinds_dev.sage`, `test_milp_scales_dev.sage`, `test_milp_large_bounds_dev.sage` and two rows of `test_milp_backends.sage`; the answers that agree by `sage-tests/test_milp_kinds.sage`,
 `test_milp_numbers.sage`, `test_milp_doubles.sage`, `test_milp_large_bounds.sage` and `test_milp_repeated.sage`.

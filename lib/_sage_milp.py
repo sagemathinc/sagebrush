@@ -1407,10 +1407,7 @@ class MixedIntegerLinearProgram:
             raise MIPSolverException("%s: Solver run failed" % name)
         sign = _F(1) if self._max else _F(-1)
         c = [sign * _read(obj._c.get(i, 0)) for i in range(n)]
-        rows = []
-        for _, f, l, h in self._rows:
-            side = _read_bound if sum(1 for v in f._c.values() if v) == 1 else _read
-            rows.append(([_read(f._c.get(i, 0)) for i in range(n)], None if l is None else side(l), None if h is None else side(h)))
+        rows = [([_read(f._c.get(i, 0)) for i in range(n)], None if lo is None else _read(lo), None if hi is None else _read(hi)) for _, f, lo, hi in self._rows]
         lo = [None if b is None else _read_bound(b) for b in self._lo]
         hi = [None if b is None else _read_bound(b) for b in self._hi]
         ints = [i for i, t in enumerate(self._types) if t != "real"]
@@ -1423,7 +1420,7 @@ class MixedIntegerLinearProgram:
             [abs(_frac(f._k)) if any(isinstance(b, float) for b in (f._k, l, h, *f._c.values())) else None
              for _, f, l, h in self._rows], [size(b) for b in self._lo], [size(b) for b in self._hi])
         if not self._ppl:
-            self._whole_bounds(rows, lo, hi, set(ints), sizes)
+            self._whole_bounds(lo, hi, ints, sizes)
         # (a double as given, not as _read, divided as HiGHS does)
         if self._highs:
             quotients = {}
@@ -1469,36 +1466,19 @@ class MixedIntegerLinearProgram:
         self._objval = float(obj._k) if _infinite(obj._k) else _number(sign * val + _read(obj._k), self._ppl)
         return self._objval
 
-    def _whole_bounds(self, rows, lo, hi, integral, sizes):
-        """Round the bounds of integer variables that are doubles inward, and
-        so the sides of a row with one such variable, divided by its
-        coefficient, where the noise of doubles of this size is above the
-        solver's tolerance: it would let n be 10^14 for n <= 99999999999999.75.
-        HiGHS adds its tolerance first; GLPK's bounds hold as they are, and
-        its rows up to its tolerance (see _NOISE)."""
-        def inward(l, u, tol):
-            if self._highs:
-                return _integer_bounds(l, None, _F(1), tol)[0], _integer_bounds(None, u, _F(1), tol)[1]
-            return None if l is None else -((-l + tol) // 1), None if u is None else (u + tol) // 1
-
+    def _whole_bounds(self, lo, hi, integral, sizes):
+        """Round the bounds of integer variables that are doubles inward: the
+        noise of doubles of this size (see _NOISE) would let n be 10^14 for
+        n <= 99999999999999.75. HiGHS adds its tolerance first; GLPK's bounds
+        hold as they are."""
         for i in integral:
-            l, u = inward(*(None if b is None else _frac(b) for b in (self._lo[i], self._hi[i])), _INT_TOL if self._highs else 0)
+            l, u = (None if b is None else _frac(b) for b in (self._lo[i], self._hi[i]))
+            if self._highs:
+                l, u = _integer_bounds(l, None, _F(1), _INT_TOL)[0], _integer_bounds(None, u, _F(1), _INT_TOL)[1]
             if sizes.lo[i] is not None:
-                lo[i], sizes.lo[i] = l, None
+                lo[i], sizes.lo[i] = -(-l // 1), None
             if sizes.hi[i] is not None:
-                hi[i], sizes.hi[i] = u, None
-        for r, (_, f, l, h) in enumerate(self._rows):
-            cols = [i for i, c in f._c.items() if c]
-            if sizes.rows[r] is None or len(cols) != 1 or cols[0] not in integral:
-                continue
-            a, given = abs(rows[r][0][cols[0]]), abs(_frac(f._c[cols[0]]))
-            tol = _INT_TOL * min(1, 1 / a) if self._highs else _PRIMAL_TOL
-            if all(_noise(sizes.rows[r], _frac(b)) <= tol * a for b in (l, h) if b is not None):
-                continue
-            quotient = (lambda b: _F(float(b) / float(given))) if self._highs else (lambda b: _frac(b) / given)
-            l, u = inward(*(None if b is None else quotient(b) for b in (l, h)), tol)
-            rows[r] = rows[r][0], None if l is None else l * a, None if u is None else u * a
-            sizes.rows[r] = None
+                hi[i], sizes.hi[i] = u // 1, None
 
     def get_objective_value(self):
         """The optimal value found by the last solve().
@@ -1646,7 +1626,8 @@ def _integer_bounds(lower, upper, step, tol, keep=(0, 0)):
         # (1 - 1e-8) + 1e-8 rounds back to 1 at the inclusive boundary.
         # An exact b counts as it is, not as its double: float(10^9/3) is
         # below 10^9/3, and beyond 2^53 a double can be above b by one.
-        f = float(b)
+        # (as a plain fraction: a Rational's // doesn't round down)
+        b, f = _F(b), float(b)
         shifted = b if abs(_F(f) - b) > tol else max(b, _F(f + float(tol)))
         return (shifted // step) * step
 
