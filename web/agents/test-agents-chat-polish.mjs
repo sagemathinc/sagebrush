@@ -459,6 +459,10 @@ try {
   await until(`!!document.querySelector('.cl-dlg')`, 3000);
   const dlg = await ev(`(() => { const d = document.querySelector('.cl-dlg'); return { title: d.querySelector('.cl-title').value, rows: [...d.querySelectorAll('dt')].map((x) => x.textContent), agent: [...d.querySelectorAll('dd')][1]?.textContent, files: [...d.querySelectorAll('dd')].at(-1)?.textContent, summary: d.querySelector('.cl-summary').disabled }; })()`);
   ok("CL-dialog", dlg.title === `${src.title} (clone)` && dlg.rows.join() === "Name,Agent,Where,Open files" && /scripted/i.test(dlg.agent) && dlg.files !== "none" && dlg.summary, "Clone…: its name, agent, where, the open files; no summary for an agent that can't take one", dlg);
+  await key("Tab", 0, "Tab", 9);
+  const atName = await ev(`document.activeElement.matches(".cl-title")`);
+  await key("Tab", 8, "Tab", 9);
+  ok("CL-tab", atName && await ev(`document.activeElement.matches(".cl-go")`), "Tab after Clone goes to the name, Shift+Tab back to Clone");
   await click(".cl-dlg .cl-go");
   await until(`!document.querySelector('.cl-dlg')`, 3000);
   await sleep(500);

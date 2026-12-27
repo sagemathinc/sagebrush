@@ -42,6 +42,8 @@ function style() {
   if (styled) return; styled = true;
   document.head.append(el("style", { textContent: `
   .cl-dlg { position: fixed; inset: 0; background: rgba(0,0,0,.35); z-index: 2100; display: flex; align-items: center; justify-content: center; font: 14px system-ui, sans-serif; }
+  dialog.cl-dlg { margin: 0; padding: 0; border: 0; width: 100%; height: 100%; max-width: none; max-height: none; }
+  dialog.cl-dlg::backdrop { background: transparent; }
   .cl-box { background: var(--card, #fff); color: var(--ink, #111); border-radius: 14px; box-shadow: 0 12px 40px #0004; width: min(520px, calc(100vw - 24px)); padding: 16px 18px 12px; box-sizing: border-box; }
   .cl-box h2 { margin: 0 0 4px; font-size: 18px; }
   .cl-box p { margin: 0 0 10px; color: var(--muted, #666); font-size: 13px; }
@@ -101,11 +103,11 @@ export const clonePreamble = (t: Thread, n: number) => { const x = lastExchanges
 export function cloneDialog(t: Thread, d: CloneDeps): Promise<string | null> {
   style();
   return new Promise((done) => {
-    const dlg = el("div", { className: "cl-dlg" });
+    const dlg = el("dialog", { className: "cl-dlg" });
     dlg.setAttribute("role", "dialog"); dlg.setAttribute("aria-label", "Clone this agent");
     const from = document.activeElement as HTMLElement | null;
     const none = () => close(null);
-    const close = (v: string | null) => { removeEventListener(CLOSE_MENUS, none); dlg.remove(); focusBack(() => from, { preventScroll: true }); done(v); };
+    const close = (v: string | null) => { if (!dlg.isConnected) return; removeEventListener(CLOSE_MENUS, none); dlg.close(); dlg.remove(); focusBack(() => from, { preventScroll: true }); done(v); };
     const h = d.hostOf(t), tt = t as Thread & { handle?: string; tags?: string[] };
     const files = openFilesOf(t);
     const title = el("input", { type: "text", value: `${t.title} (clone)`.slice(0, 120), className: "cl-title" });
@@ -158,13 +160,23 @@ export function cloneDialog(t: Thread, d: CloneDeps): Promise<string | null> {
       dl, sumRow, sensRow,
       err, el("div", { className: "cl-foot" }, cancel, ok));
     dlg.append(box);
+    dlg.oncancel = (e) => { e.preventDefault(); close(null); };
+    dlg.onclose = () => close(null);
     dlg.onpointerdown = (e) => { if (e.target === dlg) close(null); };
     dlg.addEventListener("keydown", (e) => {
-      if (e.key === "Escape") { e.stopPropagation(); close(null); }
+      if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); close(null); }
+      else if (e.key === "Tab" && !e.ctrlKey && !e.metaKey && !e.altKey) {
+        const last = ok.disabled ? cancel : ok;
+        if (e.target === (e.shiftKey ? title : last)) {
+          e.preventDefault();
+          (e.shiftKey ? last : title).focus();
+        }
+      }
       else if (e.key === "Enter" && !e.isComposing && !e.repeat && e.target instanceof HTMLInputElement && !ok.disabled) { e.preventDefault(); ok.click(); }
     });
     document.body.append(dlg);
     addEventListener(CLOSE_MENUS, none);
-    ok.focus();
+    ok.autofocus = true;
+    dlg.showModal();
   });
 }
