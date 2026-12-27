@@ -46,9 +46,8 @@
 // Notification to every paired client: board.changed {thread} (a thread's id).
 import { ERR } from "../protocol.ts";
 import type { Device, PersonPost } from "../board/person.ts";
-import { ASKS_NOTHING } from "../board/words.ts";
+import { ASKS_NOTHING, namesIn } from "../board/words.ts";
 import { FROM, headOf, KEEP_MAX, keepable, keptNote } from "../board/kept.ts";
-import { namesIn } from "../board/tell.ts";
 import type { Memory } from "../memory/store.ts";
 import { type Board, isPerson, line, nameOf, PAGE_ONLY, type Post, type State, type Thread, THREAD_RE, SCOPE_RE } from "../board/store.ts";
 import { MASKED } from "../secrets.ts";
