@@ -158,5 +158,10 @@
   "class": "coverage",
   "owner": "symbolic linear algebra",
   "reason": "a determinant that is zero only to its entries' precision proves neither answer; refused as Sage does for series; not a cap"
+ },
+ "lib/_sage_matrix_sr.py :: is_invertible :: raise NotImplementedError(\"whether this matrix is invertible can't be determined: its determinant is known to the precision of its entries only\") #0": {
+  "class": "coverage",
+  "owner": "symbolic linear algebra",
+  "reason": "what is known of the determinant doesn't tell whether it is a unit; not a cap"
  }
 }

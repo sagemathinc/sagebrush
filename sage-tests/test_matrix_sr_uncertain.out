@@ -33,3 +33,46 @@
 12 rank NotImplementedError
 12 adjugate [1 + O(q^2)*t           -1]
 [          -1            1]
+q False
+q False
+1 + q True
+1 + q True
+O(q^2) False
+O(q^2) False
+1 + O(q^2) True
+1 + O(q^2) True
+O(q^0) NotImplementedError
+O(q^0) NotImplementedError
+0 False
+0 False
+w True
+w True
+1/w + O(w) True
+1/w + O(w) True
+O(w^2) NotImplementedError
+O(w^2) NotImplementedError
+2 + v False
+2 + v False
+-1 + O(v) True
+-1 + O(v) True
+u True
+u True
+2*u False
+2*u False
+z False
+z False
+1 + z True
+1 + z True
+q + t False
+q + t False
+1 + q + t True
+1 + q + t True
+RIF(0, 1) NotImplementedError
+RIF(0, 1) NotImplementedError
+RIF(1, 2) True
+RIF(1, 2) True
+a False
+a False
+X(3) True
+X(3) True
+False

@@ -690,6 +690,54 @@ def is_singular(a):
     return z
 
 
+def _unit(e):
+    """Whether e is a unit of its ring: True, False, or None where the terms
+    that are known don't tell.  A power series is one if its constant term
+    is, a Laurent series if its first coefficient that isn't 0 is (over a
+    domain), a polynomial by its coefficients."""
+    from _sage_series import Series, _is_unit
+    if not isinstance(e, Series):
+        z = _LooseEntries(int).is_zero(e)
+        if z is not False:
+            # (a p-adic O(5^3) too may be another number)
+            return None if z is None or _finite(getattr(e, "precision_absolute", None)) else False
+        return bool(_is_unit(e, e.parent())) if hasattr(e, "parent") else True
+    B, exact = e._R._base, e._prec is None
+    c = next((c for c in e._c if not _LooseEntries(int).is_plain_zero(c)), None) if e._R._laurent else e[0] if exact or e._prec > 0 else None
+    if c is None:
+        return False if exact else None
+    if isinstance(c, Series) or c == 0:
+        u = _unit(c)
+    else:
+        u = True if B.is_field() else bool(_is_unit(B(c), B))
+    if u is False and e._R._laurent and not (isinstance(c, Series) or B.is_integral_domain()):
+        return None
+    # (a first coefficient that isn't a unit, or one that may be 0: the next may be the first)
+    return None if u is False and e._R._laurent and _uncertain(c) and c == 0 else u
+
+
+def is_invertible(a):
+    """Whether the determinant is a unit of the entries' ring; refused where
+    what is known of the entries doesn't tell.
+
+    EXAMPLES::
+
+        sage: R.<q> = PowerSeriesRing(QQ)
+        sage: [matrix([[f, 0], [0, 1]]).is_invertible() for f in (q, 1 + q, O(q^2), 1 + O(q^2))]
+        [False, True, False, True]
+        sage: P.<t> = QQ[]
+        sage: matrix([[t, 1], [1, 0]]).is_invertible(), matrix([[t, 1], [1, 1]]).is_invertible()
+        (True, False)
+    """
+    d = det(a)
+    if not _ffmat_loose(a):
+        return bool(d != 0)
+    u = _unit(d)
+    if u is None:
+        raise NotImplementedError("whether this matrix is invertible can't be determined: its determinant is known to the precision of its entries only")
+    return u
+
+
 def charpoly(a, var):
     """The characteristic polynomial, over SR.
 

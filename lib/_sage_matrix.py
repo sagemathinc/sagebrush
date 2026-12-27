@@ -3417,6 +3417,9 @@ class Matrix:
         """
         if not self.is_square():
             return False
+        if self._base is _sa().SR:
+            import _sage_matrix_sr
+            return _sage_matrix_sr.is_invertible(self)
         d = self.det()
         if self._base is _sa().ZZ:
             return d in (1, -1)

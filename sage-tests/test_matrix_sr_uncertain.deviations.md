@@ -14,6 +14,9 @@ Ours answers what the known coefficients prove and refuses the rest.
   and the rank where it is proved.
 - The adjugates are cofactors, as in test_matrix_sr_methods: that of `[[z, 1], [1, 1]]` is `[1 -1] [-1 O(q^2)]`; Sage's
   `[1 + O(q^2) -1] [-1 0]` has 0 in the place of the entry O(q^2).
+- `is_invertible` where what is known of the determinant doesn't tell: Sage gives False for a determinant `O(q^0)` over
+  `QQ[['q']]` and `O(w^2)` over `QQ(('w'))`, though each may be a unit, and True for the interval from 0 to 1, though it
+  may be 0. Ours raises NotImplementedError. `O(q^2)` over `QQ[['q']]` is False in both: its constant term is 0.
 
 160 random 2 x 2 and 3 x 3 matrices over `QQ[['q']][['t']]`, four times each with random coefficients in place of the
 unknown terms: no determinant, adjugate, inverse, rank or `is_singular` of ours contradicts them.
