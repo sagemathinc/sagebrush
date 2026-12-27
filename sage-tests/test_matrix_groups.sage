@@ -195,3 +195,7 @@ print([(G.order(), G.is_solvable(), G.is_perfect(), G.is_simple()) for G in C])
 print(C[2].is_isomorphic(gl2(73,[1,0,0,11],[1,0,1,1])), C[3].is_isomorphic(gl2(5051,[1,2,0,1])), C[3].is_isomorphic(CyclicPermutationGroup(5051)), GL(4,2).is_isomorphic(AlternatingGroup(8)))
 E = [SymmetricGroup(3).subgroup([SymmetricGroup(3).one()]), SymmetricGroup(3).center(), PermutationGroup([()]), PermutationGroup([]), SymmetricGroup(1), AlternatingGroup(2), CyclicPermutationGroup(1), SL(1,7), SL(2,3).subgroup([SL(2,3).one()]), GL(1,2)]
 print([[int(G.is_isomorphic(X)) for X in E if G in E[7:] or X in E[:7]] for G in E], [G.is_isomorphic(CyclicPermutationGroup(2)) for G in E])
+# (generators whose images are found only after many wrong ones)
+A = [MatrixGroup([matrix(GF(3), 3, 3, v) for v in L]) for L in ([[2,1,1,2,0,0,2,2,0],[0,2,2,1,1,1,0,2,0],[0,0,2,2,1,1,1,0,1],[1,1,0,1,0,0,0,2,1]], [[1,2,2,1,0,1,0,2,2],[0,1,1,1,0,0,1,1,2]])]
+B = [MatrixGroup([matrix(GF(11), 2, 2, v) for v in L]) for L in ([[5,0,0,2],[0,10,5,2]], [[4,9,3,0],[9,0,1,5],[0,3,7,5]])]
+print([[G.is_isomorphic(H) for G in L for H in L] for L in (A, B)])
