@@ -153,6 +153,8 @@ export class PortableDiskBucket implements PortableR2Bucket {
     onDisk("mkdir", true, () => mkdirSync(this.data, { recursive: true }));
     this.db = openDatabase(join(dir, "index.sqlite"));
     this.db.run("PRAGMA journal_mode=WAL");
+    // (as disk-gate.ts syncNew)
+    onDisk("sync-new", true, () => fsyncDir(dir));
     this.db.run("PRAGMA synchronous=FULL");
     // (what is deleted is overwritten in the file, not left in its free pages: actor.ts)
     this.db.run("PRAGMA secure_delete=ON");

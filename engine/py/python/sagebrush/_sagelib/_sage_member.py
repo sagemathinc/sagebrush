@@ -101,7 +101,8 @@ def number_field_member(K, x):
             return P == K
         # (one of the two fields contains the other, and the value is in K)
         import _sage_nf_more
-        return _sage_nf_more._embedded_convert(x, K) is not None
+        image = _sage_nf_more._embedded_image
+        return image(x, K) is not None or image(K.gen(), P) is not None and _sage_nf_more._embedded_convert(x, K) is not None
     if _is_real(x) or _is_a(x, _ALGEBRAIC) or getattr(parent_of(x), "_symbolic_ring", False):
         # (these have no ring in common with a field that isn't embedded in the complex numbers)
         if not _has_embedding(K):
