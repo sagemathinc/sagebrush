@@ -4346,8 +4346,9 @@ def _map_takes(x, space):
         return _NOCOERCE if isinstance(x, MSet) else _coerce_struct(x, space)
     if isinstance(space, (_MSubspace, _MVectorSpace, _MFFVecSpace)):
         # (its element, whose parent the rule sees: V.1 of the full space goes into a subspace, a subspace's vector
-        # into the full space; a sequence of coordinates is a vector, one of vectors has an image for each)
-        if isinstance(x, (MSet, MTuple)) or isinstance(x, MSeq) and isinstance(_first_defined(x), (_MVector, _MFFVec, MSeq, MRange, MSet, MTuple)):
+        # into the full space; a sequence of coordinates is a vector, [[1, 2]] too (_vector_row), one of vectors has an
+        # image for each)
+        if isinstance(x, (MSet, MTuple)) or isinstance(x, MSeq) and isinstance(_first_defined(x), (_MVector, _MFFVec, MSet, MTuple)):
             return _NOCOERCE
         return _space_takes(space, x)
     if isinstance(space, _MOrder):
@@ -4408,8 +4409,6 @@ class MMap:
             if x.kind == "multi":
                 raise MagmaError("Element is not in the domain of the map", "map application", True, _CALLPOS[-1][0] if _CALLPOS else None)
             return _map_set_image(self, x)
-        if isinstance(x, (MSeq, MRange)) and isinstance(self.dom, (_MFFVecSpace, _MVectorSpace, _MSubspace)) and len(x) and _int(x[0]):
-            return self._image(_coerce(self.dom, x))  # (a vector's coordinates: that vector)
         if isinstance(x, (MSeq, MRange)) and (
                 isinstance(self.dom, _MATRIX_SPACES) or _map_takes(x, self.dom) is _NOCOERCE):
             return _more().seq_image(self, x)
@@ -11295,7 +11294,7 @@ def _zq_operands(name, args):
 
 def _field_element(x):
     """Whether x is an element of a field Magma mode has numbers of: none is prime or irreducible, as Magma's."""
-    return isinstance(x, (_MFunRatElt, _Fraction, MReal, _MNFElt)) or _is_ff(x)
+    return isinstance(x, (_MFunRatElt, _Fraction, MReal, _MNFElt, _MComplex)) or _is_ff(x)
 
 
 def IsIrreducible(f):
@@ -12062,6 +12061,8 @@ def _arg_error(name, msg):
 
 
 def IsPrime(n, *, Proof=None):
+    if isinstance(n, _MIntFact):
+        return [e for _, e in _pairs("IsPrime", n)] == [1]
     if isinstance(n, _sfrac.PrincipalIdeal):
         if n.ring() is not _sp.ZZ or not n.gen():
             raise MagmaError("IsPrime of this ideal is not supported yet", "'IsPrime'")
@@ -12084,6 +12085,8 @@ def IsPrime(n, *, Proof=None):
 
 
 def IsProbablePrime(n, *, Bases=None):
+    if isinstance(n, MSeq):
+        raise _bad_types("IsProbablePrime", (n,))
     if Bases is not None and Bases <= 0:
         raise MagmaError("Value for 'Bases' must be small and positive", "'IsProbablePrime'")
     # the exact answer: a prime passes for any bases, and Magma's bases are
@@ -12222,7 +12225,28 @@ def _int_arg(name, n):
     return n
 
 
+_NO_FACT = "Sequence not a factorization list (must be a sequence of ordered <prime, exponent> tuples)"
+
+
+def _pairs(name, F):
+    """The pairs (p, e) of an integer's factorization F, as they are: one changed by F[1] := <4, 1> is taken as it
+    stands, as Magma's (Divisors too); a p below 2 or an e below 0 is refused in the words it has for a sequence."""
+    if not all(isinstance(t, MTuple) and len(t) == 2 and _int(t[0]) and _int(t[1]) and t[0] > 1 and t[1] >= 0 for t in F):
+        raise _arg_error(name, _NO_FACT)
+    return [(int(p), int(e)) for p, e in F]
+
+
+def _power_sums(pairs, k):
+    """The product of the sums 1 + p^k + ... + p^(k e): the sum of the k-th powers of the divisors."""
+    out = 1
+    for p, e in pairs:
+        out *= (p ** (k * (e + 1)) - 1) // (p ** k - 1) if k else e + 1
+    return out
+
+
 def PrimeDivisors(n):
+    if isinstance(n, _MIntFact):
+        return MSeq(p for p, _ in _pairs("PrimeDivisors", n))
     if _int_arg("PrimeDivisors", n) == 0:
         raise _arg_error("PrimeDivisors", "Argument 1 is not non-zero")
     return MSeq(p for p, _ in _sa.factor(abs(n)))
@@ -12280,38 +12304,60 @@ def Divisors(*args):
 
 
 def NumberOfDivisors(n):
+    if isinstance(n, _MIntFact):
+        return _power_sums(_pairs("NumberOfDivisors", n), 0)
     if n < 1:
         raise _arg_error("NumberOfDivisors", "Argument 1 is not positive")
     return _sa.number_of_divisors(n)
 
 
 def SumOfDivisors(n):
+    if isinstance(n, _MIntFact):
+        return _power_sums(_pairs("SumOfDivisors", n), 1)
     if n < 1:
         raise _arg_error("SumOfDivisors", "Argument 1 is not positive")
     return _sa.sigma(n)
 
 
 def DivisorSigma(k, n):
+    if not _int(k):
+        raise _bad_types("DivisorSigma", (k, n))
     if k < 0:
         raise _arg_error("DivisorSigma", "Argument 1 (%d) should be >= 0" % k)
+    if isinstance(n, _MIntFact):
+        return _power_sums(_pairs("DivisorSigma", n), k)
     if n < 1:
         raise _arg_error("DivisorSigma", "Argument 2 (%d) should be >= 1" % n)
     return _sa.sigma(n, k)
 
 
 def EulerPhi(n):
+    if type(n) is MSeq and (isinstance(_first_defined(n), MTuple) or not len(n) and n.universe is None):
+        # (a sequence of pairs, when it is a factorization)
+        if not _fact_ok(n):
+            raise _arg_error("EulerPhi", _NO_FACT)
+        n = _MIntFact(n, n.universe)
+    if isinstance(n, _MIntFact):
+        return _math.prod((p - 1) * p ** max(e - 1, 0) for p, e in _pairs("EulerPhi", n))
+    if isinstance(n, MSeq):
+        raise _bad_types("EulerPhi", (n,))
     if n < 1:
         raise _arg_error("EulerPhi", "Argument 1 is not positive")
     return _sa.euler_phi(n)
 
 
 def MoebiusMu(n):
+    if isinstance(n, _MIntFact):
+        pairs = _pairs("MoebiusMu", n)
+        return 0 if any(e > 1 for _, e in pairs) else (-1) ** len(pairs)
     if n < 1:
         raise _arg_error("MoebiusMu", "Argument 1 (%d) should be >= 1" % n)
     return _sa.moebius(n)
 
 
 def IsPrimePower(n):
+    if isinstance(n, _MIntFact):
+        return len(_pairs("IsPrimePower", n)) < 2  # (Magma's, of 1's too: IsPrimePower(1) is its error)
     if n < 2:
         raise _arg_error("IsPrimePower", "Argument 1 (%d) should be >= 2" % n)
     F = _sa.factor(n)
@@ -12608,6 +12654,9 @@ def Fibonacci(n):
 def IsSquare(n):
     _not_made("IsSquare", n, yet=_sfrac.QuotientElement)
     # (false and no root: s, r := IsSquare(n) leaves r unassigned, as Magma's)
+    if isinstance(n, _MIntFact):
+        pairs = _pairs("IsSquare", n)
+        return _no_root() if any(e % 2 for _, e in pairs) else _multi([True, _MIntFact([MTuple([p, e // 2]) for p, e in pairs], n.universe)])
     if _is_ff(n):
         return _multi([True, _ff_sqrt(n)]) if n.is_square() else _no_root()
     if isinstance(n, int) and n >= 0:
@@ -15156,23 +15205,6 @@ def Reverse(s):
     return t
 
 
-class Perm(tuple):
-    """A permutation of 1..n (images), printed in cycle notation."""
-
-    def __repr__(self):
-        seen, cycles = set(), []
-        for i in range(1, len(self) + 1):
-            if i in seen or self[i - 1] == i:
-                continue
-            c, j = [], i
-            while j not in seen:
-                seen.add(j)
-                c.append(j)
-                j = self[j - 1]
-            cycles.append("(" + ", ".join(map(str, c)) + ")")
-        return "".join(cycles) or "Id"
-
-
 def Sort(s, f=None):
     _complete(s, "Sort", more=() if f is None else (f,))
     items = list(s)
@@ -15193,7 +15225,8 @@ def Sort(s, f=None):
     done = _carry(MSeq((items[i] for i in order), _declared(s)), s)
     if _REFCALL[0] is not None and _REFCALL[0][1] == (0,):
         return done  # (Sort(~S, f): no permutation asked for, nothing printed)
-    return _multi([done, Perm(i + 1 for i in order)])
+    # (of Sym(#S), of Sym(1) for an empty one, as Magma's)
+    return _multi([done, _MPerm(_MSymGroup(len(order) or 1), [i + 1 for i in order] or [1])])
 
 
 def _index_of(name, s, x):
@@ -17066,6 +17099,23 @@ def _mod_result(r, op, a, b=None):
     return _MModMat(r._base, r._rows, r.ncols()) if mod else r
 
 
+def _vector_row(V, x):
+    """The entries of the vector V!x, x a sequence, and Magma's words for the k-th that isn't in V's ring: x's own elements,
+    or those of its one row, V![[1, 2]].  (Checked against Magma 2.18-5.)"""
+    size = lambda s: s.size() if isinstance(s, MRange) else len(s)
+    k, row = size(x), None if isinstance(x, MRange) else _first_defined(x)
+    if isinstance(row, (_MVector, _MFFVec)):
+        raise MagmaError("Illegal coercion\nLHS: %s\nRHS: [%s]" % (V._cat(), _type_of(row)), "'!'", False)
+    rows = isinstance(row, (MSeq, MRange)) and k != V.n
+    if k != (1 if rows else V.n):
+        raise MagmaError("Sequence argument length (%d) should be %d to be coerced into a matrix or vector" % (k, 1 if rows else V.n), "'!'", True)
+    if not rows:
+        return x, "Cannot coerce sequence element %d into the coefficient ring"
+    if size(row) != V.n:
+        raise MagmaError("All sequences in sequence must have %d elements for coercion into this matrix" % V.n, "'!'", True)
+    return row, "Cannot coerce element %d of sequence 1 into the coefficient ring"
+
+
 class _MVectorSpace:
     """The parent of a vector: Magma's full vector space (over the
     rationals) or RSpace (over the integers) of a degree (ModTupFld,
@@ -17139,23 +17189,26 @@ class _MVectorSpace:
                 raise MagmaError("Cannot coerce element from source coefficent ring into the destination coefficient ring", "'!'", True)
             return self._vector([int(a) for a in x] if self.base is _sa.ZZ else list(x))
         if isinstance(x, (MSeq, MRange)):
-            # V![a, b, ...]: a vector of the sequence's elements, each in
-            # the coefficient ring
-            n = x.size() if isinstance(x, MRange) else len(x)
-            if n != self.n:
-                raise MagmaError("Sequence argument length (%d) should be %d to be coerced into a matrix or vector" % (n, self.n), "'!'", True)
+            # V![a, b, ...]: a vector of the sequence's elements, each in the coefficient ring as R!a is: a sequence
+            # too, [1, 2] being the rational 1/2 (a range is none)
+            row, words = _vector_row(self, x)
             out = []
-            for k, a in enumerate(x):
+            for k, a in enumerate(row):
                 if isinstance(a, bool):
                     y = None
                 elif isinstance(a, (int, _Fraction)):
                     y = _coerce_struct(a, R)
+                elif isinstance(a, MSeq):
+                    try:
+                        y = _coerce(R, a)
+                    except MagmaError:
+                        y = _NOCOERCE
                 else:
-                    y = _NOCOERCE if isinstance(a, str) else None  # (a string: Magma's words)
+                    y = _NOCOERCE if isinstance(a, (str, MRange, _MVector, _MFFVec)) else None  # (a string: Magma's words)
                 if y is None:
                     raise MagmaError("coercion of a sequence of these elements into a vector space is not supported yet", "'!'", True)
                 if y is _NOCOERCE:
-                    raise MagmaError("Cannot coerce sequence element %d into the coefficient ring" % (k + 1), "'!'", True)
+                    raise MagmaError(words % (k + 1), "'!'", True)
                 out.append(y)
             return self._vector(out)
         if isinstance(x, int) and not isinstance(x, bool) and x == 0:
@@ -18089,7 +18142,8 @@ class _MSubspace:
     def _magma_coerce(self, x):
         v = _ffvec_coerce(self.A, x) if self.ff else self.A._magma_coerce(x)
         if not self._reduce(v.v if self.ff else list(v)):
-            rhs = "[%s]" % _ext_type(x[0]) if isinstance(x, MSeq) and len(x) else _ext_type(x)
+            row = isinstance(x, MSeq) and _first_defined(x)
+            rhs = "[%s]" % ("[]" if isinstance(row, (MSeq, MRange)) else _ext_type(row)) if isinstance(x, MSeq) and len(x) else _ext_type(x)
             raise MagmaError("Result is not in the given structure\nLHS: %s\nRHS: %s" % (self._cat(), rhs), "'!'", False)
         return self._vec(v.v if self.ff else list(v))
 
@@ -18172,10 +18226,21 @@ def _ffvec_coerce(V, x):
             out.append(y)
         return _MFFVec(F, out)
     if isinstance(x, (MSeq, MRange)):
-        n = x.size() if isinstance(x, MRange) else len(x)
-        if n != V.n:
-            raise MagmaError("Sequence argument length (%d) should be %d to be coerced into a matrix or vector" % (n, V.n), "'!'", True)
-        return _MFFVec(F, [F._magma_coerce(e, budget) for e in x])
+        row, words = _vector_row(V, x)
+        if row is not x or isinstance(_first_defined(x), MSeq):
+            # (a row, or entries that are sequences: a matrix of one row, by its rules)
+            return _ffmore()._ffm_from_sequence(_MFFMatSpace(F, 1, V.n), x, None)._magma_index(1)
+        out = []
+        for k, e in enumerate(x):
+            try:
+                out.append(F._magma_coerce(e, budget))
+            except _FFRefusal:
+                raise
+            except MagmaError as err:
+                if "not supported" in str(err) or "choice of generator" in str(err):
+                    raise
+                raise MagmaError(words % (k + 1), "'!'", True)
+        return _MFFVec(F, out)
     raise MagmaError("Illegal coercion", "'!'", True)
 
 
