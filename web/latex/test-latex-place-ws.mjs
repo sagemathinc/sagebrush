@@ -59,6 +59,14 @@ for (const etags of [true, false]) {
   const c = await throws(ws.write(DOC, enc("mine again"), { fid: FID, base: w.rev }));
   ok(c?.code === "conflict" && dec(P.f.get(DOC).bytes) === "theirs, written elsewhere", `${what}: a write over a revision that isn't the place's now: a conflict, theirs kept`, c?.message);
   ok((await throws(ws.createByPerson("/home/u/paper/intro.tex", { content: enc("x") })))?.code === "exists" && (await ws.createByPerson(DOC + ".comments.json", { content: enc("{}") })).path === DOC + ".comments.json", `${what}: create: "exists" for one there, made for one that isn't`);
+  // (another page's, later: the same version has the same revision, another one another; a text kept is a file beside it)
+  const later = placeWorkspace(P.bridge, FID, { path: DOC, address: "lite:" + DOC, place: "lite", label: "lite", acts: [] });
+  const intro = "/home/u/paper/intro.tex", v1 = (await ws.readUpTo(DOC, 1 << 20)).entry.rev, i1 = (await ws.readUpTo(intro, 1 << 20)).entry.rev;
+  const i2 = (await later.readUpTo(intro, 1 << 20)).entry.rev, v2 = (await later.readUpTo(DOC, 1 << 20)).entry.rev;
+  ok(v1 === v2 && i1 === i2 && v1 !== i1 && [v1, i1].every((r) => Number.isSafeInteger(r) && r > 0), `${what}: a version's revision is the same in a page opened later`, [v1, v2, i1, i2]);
+  const k1 = await ws.keepVersion({ path: DOC }, enc("not saved")), k2 = await ws.keepVersion({ path: DOC }, enc("nor this"));
+  const beside = (k) => dec(P.f.get("/home/u/paper/" + k).bytes);
+  ok(k1 === "main (unsaved).tex" && k2 === "main (unsaved 2).tex" && beside(k1) === "not saved" && beside(k2) === "nor this", `${what}: a text kept as a version is a file beside it, never over another`, [k1, k2]);
   const seen = [];
   ws.watch((ch) => seen.push(...ch.ops.map((o) => o.path)));
   await ws.stat("/home/u/paper/parts/one/a.tex");

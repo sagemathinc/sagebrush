@@ -63,6 +63,8 @@ export type FileToolsDeps = {
   katex?(): Promise<Katex | null>;
   /** what the person lets this chat do with a place's file now (unset: read and change this browser's, read others') */
   may?(loc: FileLocation, path: string): "off" | "read" | "write";
+  /** this browser's files are the person's My files, in Cloud: Python has them at /cloud */
+  cloud?(): boolean;
   /** the folder of a location's where agents may change files, if it names one ("~/agents", say); null: none known */
   agentsFolder?(loc: FileLocation): string | null;
   /** the signed-in person's name (who the agent works for), or null: the page's */

@@ -16,6 +16,7 @@ import { bootMockCloud } from "../cloud-volume/mock-demo.ts";
 import { MyFiles, timedFetch, type MyFilesHost } from "./my-files.ts";
 import { DriveKeys } from "./my-files-keys.ts";
 import { KeysUI } from "./my-files-keys-ui.ts";
+export { showDeleted, showVersions } from "./files-history.ts";
 import type { Asker } from "./new-browser-ask.ts";
 
 export const CORE: Core = wasmCore;

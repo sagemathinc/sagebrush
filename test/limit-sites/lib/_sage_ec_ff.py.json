@@ -64,11 +64,6 @@
   "owner": "elliptic curves",
   "reason": "a TypeError for a coordinate that is not in the field, Sage's coercion message; refuses nothing for size"
  },
- "lib/_sage_ec_ff.py :: EllipticCurve_finite_field.lift_x :: raise NotImplementedError(\"lift_x(extend=True) with x outside %s is not available in Sagebrush yet\" % (self._R,)) #0": {
-  "class": "coverage",
-  "owner": "elliptic curves",
-  "reason": "lift_x(extend=True) for an x in an extension field: unsupported, not a cap"
- },
  "lib/_sage_ec_ff.py :: EllipticCurve_finite_field.lift_x :: raise NotImplementedError(\"lift_x(extend=True) with y outside %s is not available in Sagebrush yet\" % (self._R,)) #0": {
   "class": "coverage",
   "owner": "elliptic curves",
@@ -98,6 +93,16 @@
   "class": "coverage",
   "owner": "elliptic curves",
   "reason": "Elliptic curve arithmetic for a model, field or algorithm outside the supported cases."
+ },
+ "lib/_sage_ec_ff.py :: _ExtensionCurve.lift_x :: raise NotImplementedError(\"lift_x with x in %s for a curve over %s is not available in Sagebrush yet\" % (S, R)) #0": {
+  "class": "coverage",
+  "owner": "elliptic curves",
+  "reason": "lift_x with x in a field larger than the extension field the curve is over (the curve would have to be mapped there): unsupported, not a cap"
+ },
+ "lib/_sage_ec_ff.py :: _ExtensionCurve.lift_x :: raise NotImplementedError(\"lift_x(extend=True) with y outside %s is not available in Sagebrush yet\" % (R,)) #0": {
+  "class": "coverage",
+  "owner": "elliptic curves",
+  "reason": "lift_x(extend=True) on a curve over an extension field when y needs a larger field: unsupported, not a cap"
  },
  "lib/_sage_ec_ff.py :: _check_order_algorithm :: raise NotImplementedError(\"unknown algorithm %r\" % (algorithm,)) #0": {
   "class": "none",
