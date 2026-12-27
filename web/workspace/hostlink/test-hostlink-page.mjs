@@ -90,7 +90,9 @@ try {
     ok(/./.test(await err(P, `t.kept().then(() => t.exportPrivate("pkcs8"))`) ?? "") && /./.test(await err(P, `t.exportPrivate("jwk")`) ?? "") && /./.test(await err(P, `t.exportPrivate("raw")`) ?? ""), "K-2: exportKey of its private half fails (pkcs8, jwk, raw)");
     await go(P, site + "/");
     ok((await P.ev(`t.deviceKey().then((d) => [...d.publicRaw].join(","))`)) === a && a.split(",").length === 32, "K-3: the same key after a reload");
-    ok((await P.ev(`JSON.stringify(Object.keys(localStorage)).includes("x25519") || JSON.stringify(Object.values(localStorage)).length > 4000`)) === false, "K-4: nothing of the key in localStorage");
+    // (the room signed-in.ts keeps is left out of the count by its name, and is spaces only)
+    const stored = await P.ev(`(() => { const { "sagebrush-signed-in-room": room = "", ...rest } = { ...localStorage }; return { room: /^ *$/.test(room), named: JSON.stringify(Object.keys(localStorage)).includes("x25519"), size: JSON.stringify(Object.values(rest)).length }; })()`);
+    ok(stored.room && !stored.named && stored.size <= 4000, "K-4: nothing of the key in localStorage", stored);
     const noFallback = await P.ev(`t.withoutX25519()`);
     ok(/can't hold a Sagebrush device key/.test(noFallback?.message ?? "") && noFallback.kept === false, "K-5: without WebCrypto X25519, a plain failure and no key kept", noFallback);
   }
