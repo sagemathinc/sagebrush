@@ -426,7 +426,7 @@ The restore doesn't put the backup key on the new machine. The next backup doesn
 
 ### Files that an earlier release synced
 
-Earlier releases could sync people's files to the server, where whoever runs the server could read them. This release doesn't: nobody can turn sync on, and nothing goes up or comes down. What was synced before is still on the server's disk, in the backups made since, and in every new one; this release doesn't delete it. To delete one account with everything synced for it, use `delete` (section 8). A file that a browser had only listed, and not downloaded yet, can't be downloaded there any more. A browser that had sync on turns it off by itself, and keeps its files.
+Earlier releases could sync people's files to the server, where whoever runs the server could read them. This release doesn't: nobody can turn sync on, and nothing goes up or comes down. What was synced before is still on the server's disk, in the backups made since, and in every new one; this release doesn't delete it. `check` doesn't count these files: if the site's store was ever copied or repaired by hand, keep a copy of the `bucket` folder before you delete an account. To delete one account with everything synced for it, use `delete` (section 8). A file that a browser had only listed, and not downloaded yet, can't be downloaded there any more. A browser that had sync on turns it off by itself, and keeps its files.
 
 An earlier release offers sync again. If you have to go back to one, tell your people not to turn sync on there: their files would go to the server as before.
 
