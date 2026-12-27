@@ -112,3 +112,8 @@ run("a matrix is no dtype",
 run("np.full of an array without elements reads no value",
     "np.full(0, None, int, like=m)", *["np.full(%s)" % a for a in ("0, None, int", "0, None, float", "(2, 0), None, int", "0, None, np.uint8", "0, None, complex", "0, None, bool",
     "0, None, 'U3'", "0, 'x', int", "0, 'x', float", "0, b'x', int", "0, 'x', bool", "0, {}, int", "(0, -1), None, int", "-1, None, int", "1, None, int", "1, 'x', int", "1, '7', int", "1, None, float")])
+
+run("fromiter's array of no items has its type's stride",
+    "np.fromiter([], int, like=m).strides", *["np.fromiter(%s).strides" % a for a in ("[], int", "[], float", "[], bool", "[], object", "[], complex", "[], 'U3'", "[], int, 0", "[1], int, 0", "[1], int, -5", "[1], int")],
+    "np.fromiter([], int)", "np.fromiter([], int).flags.owndata", "np.fromiter([], int).base", "np.fromiter([], int).flags.writeable", "np.fromiter([], 'U3')", "np.fromiter([], int).sum()",
+    "np.concatenate([np.fromiter([], int), np.fromiter([1], int)])", "np.append(np.fromiter([], float), 1)")

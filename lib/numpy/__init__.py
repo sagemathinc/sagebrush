@@ -2542,6 +2542,9 @@ def fromiter(iter=_FROMITER_NO_ARG, dtype=_FROMITER_NO_ARG, count=_FROMITER_NO_A
         for i, v in enumerate(values):
             out[i] = v
         return out
+    if not values:
+        # (NumPy's array of no items has the stride of its type)
+        return _np._own(empty(1, dtype=d)[:0], True)
     return array(values, dtype=d)
 
 
