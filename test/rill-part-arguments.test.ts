@@ -35,7 +35,7 @@ function outputs(about: string): Promise<[string, string][]> {
 }
 
 test("the parts' functions take their arguments as R's do", { timeout: 240000, concurrency: 2 }, async (t) => {
-  assert.equal(GROUPS.reduce((n, g) => n + g.calls.length, 0), 972);
+  assert.equal(GROUPS.reduce((n, g) => n + g.calls.length, 0), 984);
   await Promise.all(TOPICS.map((about) => t.test(about, { timeout: 220000 }, async () => {
     const got = await outputs(about);
     const calls = GROUPS.filter((g) => g.about === about).flatMap((g) => g.calls.map((c) => [g.setup, ...c]));

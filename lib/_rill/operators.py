@@ -39,6 +39,11 @@ def _classed(args):
 SHORT = 256
 
 
+def _between_time_differences(args, classed):
+    """Two operands, and every one with a class a time difference: what dates.py answers or refuses."""
+    return len(args) == 2 and all(has_class(v, "difftime") for v in classed)
+
+
 def short_pair(op):                                             # row 77 of arithmetic's BASIS.md
     """x op y for two short vectors without attributes, as long as each other or one of them a single element, if
     nothing but the operation is left to do; None if there is more to look at"""
@@ -102,6 +107,9 @@ def _arithmetic(op):
             if any(has_class(v, "Date") for v in classed):
                 from .dates import arithmetic
                 return arithmetic(sess, call, args)
+            if op in "+-" and _between_time_differences(args, classed):
+                from .dates import with_time_difference
+                return with_time_difference(sess, call, args)
             if any(has_class(v, "factor") for v in classed):
                 if any(has_class(v, "data.frame") for v in classed):                # M106 of rounding's BASIS.md
                     raise RError(NO_NUMBER, call)
@@ -146,6 +154,9 @@ def _comparison(op):
         if classed and any(has_class(v, "Date") for v in classed):
             from .dates import comparison
             return comparison(sess, call, args)
+        if classed and _between_time_differences(args, classed):
+            from .dates import with_time_difference
+            return with_time_difference(sess, call, args)
         # (numbers beside texts are compared as as.character() writes them, which adapt.py asks of the running call)
         _RUNNING.append((view(sess), call))
         try:
