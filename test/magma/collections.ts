@@ -116,3 +116,51 @@ test("rows shared many times in a sequence are read once when it is made", () =>
   ]);
   assert.deepEqual(parts.slice(0, 2), ["3000", "3001"]);
 });
+
+// Sort, Prune, Include and Exclude: rewritten from public sources: Magma 2.18's printed answers (the
+// values are pinned whole in magma-tests/test_stdin_sort_forms.m and test_stdin_include_prune.m).
+test("Sort by a comparison function that raises, sorts itself or gives no order: S keeps its value, and every sort ends", () => {
+  const rows: [string, string][] = [
+    ["S := [3, 1, 2]; Sort(~S, func<a, b | a div (b - 1)>);", "Runtime error in 'div': Division by zero"],
+    ["S;", "[ 3, 1, 2 ]"],
+    ["S := [3, 1, 2]; Sort(~S, func<a, b | \"x\">, ~p);", "Runtime error in 'Sort': The comparison function must return an integer, a rational or a real number, not a value of type MonStgElt"],
+    ["S; assigned p;", "[ 3, 1, 2 ] false"],
+    // (the state of the failed call is gone: these are not taken for calls by reference)
+    ["Sort([3, 1, 2]); Prune([3, 1, 2]); Include([3], 1);", "[ 1, 2, 3 ] [ 3, 1 ] [ 3, 1 ]"],
+    ["f := function(a, b) t := [b, a]; Sort(~t, func<x, y | y - x>, ~q); Sort(~t); return a - b; end function;", ""],
+    ["S := [4, 2, 3, 1]; Sort(~S, f, ~p); S; p;", "[ 1, 2, 3, 4 ] (1, 4)"],
+    // (no order at all)
+    ["#Sort([1..1000], func<a, b | -1>), #Sort([1..1000], func<a, b | 1>), #Sort([1..1000], func<a, b | (a*b mod 3) - 1>);", "1000 1000 1000"],
+    // (equal ones keep their places: Magma 2.18-5 may exchange them)
+    ["T, p := Sort([5, 3, 9, 1, 3], func<a, b | a - b>); T; p;", "[ 1, 3, 3, 5, 9 ] (1, 4)(3, 5)"],
+    ["Sort([3, 1, 2], func<a | a>);", "Runtime error in 'Sort': The comparison function must be a function of two arguments"],
+  ];
+  const parts = session(rows);
+  rows.forEach(([stmt, want], i) => assert.ok(want.startsWith("Runtime") ? parts[i].endsWith(want) : parts[i] === want, `${stmt}\n${parts[i]}`));
+});
+
+test("a sort by a comparison function calls it at most n*ceil(log2 n) times", () => {
+  // (each call prints a dot)
+  const r = spawnSync(process.execPath, [CLI, "--magma"], { encoding: "utf8", timeout: WALL(60000),
+    input: 'S := [ (i*7919) mod 1009 : i in [1..1000] ]; T := Sort(S, function(a, b) printf "."; return a - b; end function); T eq Sort(S);\n' });
+  assert.equal(r.status, 0, r.stderr);
+  const dots = r.stdout.split(".").length - 1;
+  assert.ok(dots >= 999 && dots <= 10000, `${dots} calls`);
+  assert.match(r.stdout, /true/);
+});
+
+test("ranges of 2^60 elements are sorted, cut and extended by their ends, and a million integers are sorted", () => {
+  const rows: [string, string][] = [
+    ["Sort([1..2^60]); Sort([2^60..1 by -1]);", "[ 1 .. 1152921504606846976 ] [ 1 .. 1152921504606846976 ]"],
+    ["Prune([1..2^60]); Exclude([1..2^60], 1); Exclude([1..2^60], 2^60);", "[ 1 .. 1152921504606846975 ] [ 2 .. 1152921504606846976 ] [ 1 .. 1152921504606846975 ]"],
+    ["Include([1..2^60], 7); Include([1..2^60], 2^60 + 1);", "[ 1 .. 1152921504606846976 ] [ 1 .. 1152921504606846977 ]"],
+    ["S := [ -i : i in [1..10^6] ]; Sort(~S); S[1], S[10^6];", "-1000000 -1"],
+  ];
+  const parts = session(rows);
+  rows.forEach(([stmt, want], i) => assert.equal(parts[i], want, stmt));
+});
+
+test("a sequence goes into a set of numbers by its coordinates, also a range (Magma 2.18-5 reads something else there)", () => {
+  const parts = session([["Include({Integers() | }, [3..3]), Include({Rationals() | }, [1..2]), Include({GF(5) | }, [3..3]);", ""]]);
+  assert.equal(parts[0], "{ 3 } { 1/2 } { 3 }");
+});

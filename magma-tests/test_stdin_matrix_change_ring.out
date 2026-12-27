@@ -1,0 +1,110 @@
+[1 2 3]
+[4 0 2]
+[1 2 3]
+[4 5 7]
+true
+[1 2 3]
+[4 5 7]
+Full KMatrixSpace of 2 by 3 matrices over GF(5)
+[4 3]
+[0 5]
+[4 3]
+[0 5]
+[ 1  6]
+[ 0 10]
+Full Matrix Algebra of degree 2 over Integer Ring
+true
+[1 2]
+[3 4]
+[     1      2]
+[     3      4]
+[1 2]
+[3 4]
+Full Matrix Algebra of degree 2 over GF(5^2)
+[1 0]
+[  1   0]
+[1 0 1]
+[0 1 1]
+[1 0 1]
+[0 1 1]
+[  8]
+10000000000000000000000000000000000000007
+[1 2 3]
+[1 2 3]
+(1 2 3)
+(3 3)
+[1 2 3]
+1
+1
+
+>> Matrix(Integers(), B);
+         ^
+Runtime error in 'Matrix': Cannot coerce element from source coefficent ring 
+into the destination coefficient ring
+
+
+>> Matrix(GF(2), B);
+         ^
+Runtime error in 'Matrix': Cannot coerce element from source coefficent ring 
+into the destination coefficient ring
+
+
+>> Matrix(Rationals(), C);
+         ^
+Runtime error in 'Matrix': Cannot coerce element from source coefficent ring 
+into the destination coefficient ring
+
+
+>> Matrix(GF(7), C);
+         ^
+Runtime error in 'Matrix': Cannot coerce element from source coefficent ring 
+into the destination coefficient ring
+
+
+>> Matrix(GF(2), Matrix(F, 1, 1, [w]));
+         ^
+Runtime error in 'Matrix': Cannot coerce element from source coefficent ring 
+into the destination coefficient ring
+
+
+>> ChangeRing(B, Integers());
+             ^
+Runtime error in 'ChangeRing': Cannot coerce element from source coefficent ring
+into the destination coefficient ring
+
+
+>> ChangeRing(C, Rationals());
+             ^
+Runtime error in 'ChangeRing': Cannot coerce element from source coefficent ring
+into the destination coefficient ring
+
+
+>> ChangeRing(A);
+             ^
+Runtime error in 'ChangeRing': Bad argument types
+Argument types given: ModMatRngElt[RngInt]
+
+
+>> ChangeRing(A, 5);
+             ^
+Runtime error in 'ChangeRing': Bad argument types
+Argument types given: ModMatRngElt[RngInt], RngIntElt
+
+
+>> ChangeRing(Vector([1/2]), Integers());
+             ^
+Runtime error in 'ChangeRing': Cannot coerce element from source coefficent ring
+into the destination coefficient ring
+
+
+>> Matrix(A, 5);
+         ^
+Runtime error in 'Matrix': Bad argument types
+Argument types given: ModMatRngElt[RngInt], RngIntElt
+
+
+>> Matrix(5);
+         ^
+Runtime error in 'Matrix': Bad argument types
+Argument types given: RngIntElt
+

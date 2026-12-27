@@ -198,6 +198,8 @@ export function open(at: HTMLElement, o: Parts): MessageBox & { source(on?: bool
   const focusAt = (a: number, f = a) => { const n = ed.m.T.length; ed.m.set(Math.max(0, Math.min(a, n)), Math.max(0, Math.min(f, n))); ed.focus(); };
   if (o.caret) focusAt(o.caret.a, o.caret.f);
   if (o.room) ed.makeRoom(o.room.at, o.room.on);
+  // (the @ menu, if it's open from the box this one is in place of, is this one's now)
+  if (o.caret) tell("md-moved");
   return {
     get value() { return value(); },
     set value(v: string) { set(v); },
