@@ -6871,6 +6871,15 @@ class MFraction:
         """
         return self ** -1
 
+    def __invert__(self):
+        """
+        EXAMPLES::
+
+            sage: R.<x,y> = QQ[]; ~(x/y), ~(2*x/y)
+            (y/x, y/(2*x))
+        """
+        return self ** -1
+
     def is_unit(self):
         """Whether it has an inverse: unless it is 0."""
         return bool(self._num)
