@@ -107,8 +107,8 @@ class Panel(_Panel):
         above = o.get("xaxis_side") == "top"
         for kind in ("tick", "minor"):
             rot, on = _tick_angle(o.get("x%s_rotation" % kind)), o.get("x%s_labels" % kind)
-            if above and kind == "tick" and o.get("xtick_label2") is not None:
-                on = bool(o["xtick_label2"])
+            if above and o.get("x%s_label2" % kind) is not None:
+                on = bool(o["x%s_label2" % kind])
             if rot is None or on is False:
                 continue
             g, bold = self._tick_reach("x", "major" if kind == "tick" else kind), o.get("x%s_weight" % kind) == "bold"
@@ -391,11 +391,15 @@ class Panel(_Panel):
         ygap, ynear = self._ytick_gap(), self._ytick_gap("minor")
         geo = o.get("tick_geo") or {}
         apart = o.get("tick_colors") or geo or o.get("xtick_label_color") or o.get("ytick_label_color")
-        if o.get("xtick_top") and o.get("xaxis_side") != "top":
+        top_x = o.get("xaxis_side") == "top"
+        # (the marks on the side that isn't the x axis's own)
+        xfar = "bottom" if top_x else "top"
+        xat = {"top": (P.top, -1), "bottom": (P.top + P.h, 1)}
+        if o.get("xtick_" + xfar):
             for v, _ in xt:
                 p = P.map(v, P.ylo, clamp=False)
                 if p is not None:
-                    tick.append("M%s %s%s" % (_fmt(p[0]), _fmt(P.top), self._mark("x", "major", -1, 4)))
+                    tick.append("M%s %s%s" % (_fmt(p[0]), _fmt(xat[xfar][0]), self._mark("x", "major", xat[xfar][1], 4)))
         sides = [o.get(k) for k in ("ytick_left", "ytick_right", "ytick_labels_left", "ytick_labels_right")]
         if any(sides):
             # (tick_params(right=, labelright=), or a twin's or a colorbar's on the left: the side that isn't the axis's own)
@@ -435,18 +439,24 @@ class Panel(_Panel):
                     if o.get("yminor_" + side):
                         mt.append("M%s %s%s" % (_fmt(x), _fmt(p[1]), self._mark("y", "minor", way, 2.3)))
                     if lab and o.get("yminor_labels_" + side) and mangle is not None:
-                        ylabels.append(self._ytick_turned(lab, ys, mangle, x + way * ynear, p[1], way > 0, heavy).replace("<text", "<text" + mw, 1) if mangle else
+                        ylabels.append(self._ytick_turned(lab, yn, mangle, x + way * ynear, p[1], way > 0, heavy).replace("<text", "<text" + mw, 1) if mangle else
                                        '<text x="%s" y="%s" text-anchor="%s" dominant-baseline="middle"%s>%s</text>' % (
                                            _fmt(x + way * ynear), _fmt(p[1]), "start" if way > 0 else "end", mw, lab))
                 if a == "x":
-                    if o.get("xminor_top") and o.get("xaxis_side") != "top":
-                        mt.append("M%s %s%s" % (_fmt(p[0]), _fmt(P.top), self._mark("x", "minor", -1, 2.3)))
+                    if o.get("xminor_" + xfar):
+                        mt.append("M%s %s%s" % (_fmt(p[0]), _fmt(xat[xfar][0]), self._mark("x", "minor", xat[xfar][1], 2.3)))
                     if o.get("xminor_marks") is not False:
-                        mt.append("M%s %s%s" % (_fmt(p[0]), _fmt(ax_y), self._mark("x", "minor", 1, 2.3 if frame else 1.7)))
-                    if lab and o.get("xminor_labels_top") and mangle is not None:
+                        mt.append("M%s %s%s" % (_fmt(p[0]), _fmt(P.top), self._mark("x", "minor", -1, 2.3)) if top_x else
+                                  "M%s %s%s" % (_fmt(p[0]), _fmt(ax_y), self._mark("x", "minor", 1, 2.3 if frame else 1.7)))
+                    shown, below = o.get("xminor_labels") is not False, o.get("xminor_labels") is not False
+                    if top_x:
+                        # (as the major ones there: above unless turned off, below for labelbottom=True)
+                        shown = shown if o.get("xminor_label2") is None else o["xminor_label2"]
+                        below = o.get("xminor_labels") is True
+                    if lab and (shown if top_x else o.get("xminor_labels_top")) and mangle is not None:
                         # (labeltop for the minor ticks: their labels above the panel too, as matplotlib's label2)
                         labels.append(self._top_label_svg(lab, p[0], P, xs, mrot if mangle else 0, "minor", mw))
-                    if lab and o.get("xminor_labels") is not False and mangle is not None:
+                    if lab and below and mangle is not None:
                         ly = (P.top + P.h if frame else min(max(ax_y, P.top), P.top + P.h)) + self._xtick_base(xs, "minor")
                         if o.get("xminor_place"):
                             labels.append(self._x_label_svg(lab, p[0], ly - xs * 0.8, xs, mangle, heavy, "minor", mw))

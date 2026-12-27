@@ -177,7 +177,7 @@ _PROPS = frozenset("""agg_filter animated antialiased clip_box clip_on clip_path
 # caller reads them or nothing is drawn differently)
 _SANS = ("sans-serif", "sans serif", "sans", "DejaVu Sans")
 _DATA = object()  # (a Text given no transform: the data of the Axes it is added to; None is the figure's pixels)
-_USUAL = {"agg_filter": (), "antialiased": (True,), "clip_box": (), "clip_on": (False,), "clip_path": (), "family": _SANS,
+_USUAL = {"agg_filter": (), "antialiased": (True,), "clip_box": (), "clip_on": (False, True), "clip_path": (), "family": _SANS,
           "fontfamily": _SANS, "fontname": _SANS, "name": _SANS, "fontfeatures": (), "fontstretch": ("normal", 500),
           "stretch": ("normal", 500), "fontvariant": ("normal",), "variant": ("normal",), "in_layout": (True,), "language": (),
           "linespacing": (1.2, "normal"), "ma": ("left",), "multialignment": ("left",), "math_fontfamily": ("dejavusans",),
@@ -243,6 +243,8 @@ def _set_props(t, kw, error, title=False, new=False):
         elif k == "text" and not new:
             t.set_text(v)
         elif k in _USUAL:
+            if k == "clip_on":
+                t._clip_on = v
             _undrawn(t, k, v, title or not hasattr(t, "_prim"))
         elif k not in _PROPS:
             raise AttributeError(error % (k,))

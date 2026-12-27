@@ -6175,13 +6175,16 @@ class Axes:
         weight = _text_weight(kw)
         rot = _text_rotation(kw.get("rotation", 0))
         ma, ma_error = _text_multialignment(kw)
-        return _text_more(_Annotation(_text_draw_errors(self._add(annotation(
+        a = _text_more(_Annotation(_text_draw_errors(self._add(annotation(
             "" if text is None else text, xy, xytext, xycoords, textcoords, arrowprops, annotation_clip, kw, size_pt,
             fontsize=size_pt * PT, color=to_color(kw.get("color", kw.get("c", rcParams._given("text.color")))), rotation=rot,
             horizontal_alignment=kw.get("horizontalalignment", kw.get("ha", "left")),
             vertical_alignment=kw.get("verticalalignment", kw.get("va", "baseline")),
             multialignment=ma, weight=_weight_opt(weight),
             rotation_mode=kw.get("rotation_mode") or "default", **_text_look(kw))), rot, ma_error), "text.Text")._weighted(weight), kw, self)
+        if "clip_on" in kw:
+            a._clip_on = kw["clip_on"]
+        return a
 
     def pie(self, x, explode=None, labels=None, colors=None, autopct=None, pctdistance=0.6, shadow=False,
             labeldistance=1.1, startangle=0, radius=1, counterclock=True, wedgeprops=None, textprops=None,
@@ -6705,7 +6708,7 @@ class Axes:
             self._opts["_%s%s_labels_other" % (a, kind)] = on
             if a == "y":
                 self._opts["y%s_labels_%s" % (kind, side)] = on
-        elif not (a == "x" and self._opts.get("xaxis_side") == "top"):
+        else:
             self._opts["%s%s_%s" % (a, kind, side)] = on
 
     def _ticks_shown(self, a):
@@ -6713,7 +6716,7 @@ class Axes:
         for k in ("tick_labels", "tick_marks", "minor_labels", "minor_marks"):
             self._opts.pop(a + k, None)
             self._opts.pop("_" + a + k + "_other", None)
-        for k in ("top", "left", "right", "labels_left", "labels_right"):
+        for k in ("top", "bottom", "left", "right", "labels_left", "labels_right"):
             self._opts.pop(a + "tick_" + k, None)
             self._opts.pop(a + "minor_" + k, None)
 
@@ -6833,16 +6836,6 @@ class Axes:
             raise ValueError("keyword %s is not recognized; valid keywords are %s" % (bad[0], _TICK_KEYS + ["grid_" + k for k in _GRID_KEYS]))
         if kw.get("reset"):
             self._tick_rc("xy" if axis == "both" else axis)
-            for a in "xy" if self._opts.get("_colorbar") and which != "minor" else "":
-                side = self._opts.get(a + "axis_side")
-                if axis in (a, "both") and side:
-                    # (a bar's on the right or on top: their labels on the usual side then, marks on both sides of a
-                    # vertical one, as matplotlib's)
-                    self._ticks_shown(a)
-                    self._opts.update({"xtick_labels": True, "_xtick_labels_other": False} if a == "x" else
-                                      {"ytick_right": True} if side == "left" else
-                                      {"ytick_labels": False, "_ytick_labels_other": True, "ytick_left": True,
-                                       "ytick_labels_left": True})
         if kw.get("reset") or any(k in kw for k in ("color", "labelcolor", "colors")):
             self._tick_colors_set("xy" if axis == "both" else axis, which, kw)
         self._tick_geo_set("xy" if axis == "both" else axis, which, kw)
@@ -6902,7 +6895,9 @@ class Axes:
         # (bottom/left: whether the tick marks are drawn, as matplotlib's; those on the right: right)
         kinds = {"major": ("tick",), "minor": ("minor",), "both": ("tick", "minor")}[which]
         marks = tuple(k + "_marks" for k in kinds)
-        for a, name in (("x", "bottom"), ("y", "right" if twin else "left")):
+        over = self._opts.get("xaxis_side") == "top"
+        near = {"x": "top" if over else "bottom", "y": "right" if twin else "left"}
+        for a, name in near.items():
             # (reset=True: those of which= drawn again first, as matplotlib's remade ticks)
             if kw.get("reset") and axis in (a, "both"):
                 for k in marks + (() if twin or self._opts.get(a + "axis_side") else keys):
@@ -6911,22 +6906,26 @@ class Axes:
                 for k in marks:
                     self._opts[a + k] = bool(kw[name])
         # (the ticks on the side that isn't the axis's own: above the plot, on its right, a twin's or a vertical bar's on
-        # its left; the x labels above are _xtick_labels_other)
-        for a, far in (("x", "top"), ("y", "left" if twin else "right")):
+        # its left, a bar's with its axis on top below it; the x labels above are _xtick_labels_other)
+        for a, far in (("x", "bottom" if over else "top"), ("y", "left" if twin else "right")):
             if axis not in (a, "both"):
                 continue
             for kind in kinds:
-                if kw.get("reset") and not self._opts.get("_colorbar"):
-                    # (marks on both sides then, whatever rcParams say, labels on the usual one, as matplotlib's)
+                if kw.get("reset"):
+                    # (marks on both sides then, whatever rcParams say, labels below and on the left, a colorbar's too, as
+                    # matplotlib's)
                     self._far_ticks(a, kind, "marks", True, far)
-                    self._opts[a + kind + "_marks"] = True
+                    self._opts[a + kind + "_marks"] = kw.get(near[a]) is None or bool(kw[near[a]])
                     self._opts[a + kind + "_labels"] = not (a == "y" and twin)
-                    self._far_ticks(a, kind, "labels", a == "y" and twin, far)
+                    self._far_ticks(a, kind, "labels", a == "y" and twin, "top" if a == "x" else far)
                 for part, name in (("", "marks"), ("label", "labels")):
-                    if kw.get(part + far) is not None:
-                        self._far_ticks(a, kind, name, bool(kw[part + far]), far)
+                    side = "top" if part and a == "x" else far
+                    if kw.get(part + side) is not None:
+                        self._far_ticks(a, kind, name, bool(kw[part + side]), side)
                 name = "labelbottom" if a == "x" else "labelright" if twin else "labelleft"
                 if kw.get(name) is not None:
+                    if a == "x" and over:
+                        self._opts.setdefault("_x%s_labels_other" % kind, True)  # (those above, as they were)
                     self._opts[a + kind + "_labels"] = bool(kw[name])
 
     def _draw_rect(self):
@@ -7638,11 +7637,17 @@ class Axes:
         if self._opts.get("exact"):
             tw._opts["exact"] = self._opts["exact"]
         tw._twin_host = self
-        # (its ticks and labels on the right only, its host's on the left: labels there if there were any, as matplotlib's)
-        for ax in (tw,) if "_twin_host" in self.__dict__ else (tw, self):
-            shown = ax._opts.get("ytick_labels") is not False or bool(ax._opts.get("ytick_labels_right"))
+        # (its ticks and labels on the right only, its host's on the left, a twin's own too: labels there if there were any,
+        # as matplotlib's)
+        for ax in (tw, self):
+            shown = ax._opts.get("ytick_labels") is not False or bool(ax._opts.get("_ytick_labels_other"))
             ax._ticks_shown("y")
-            if not shown:
+            if ax is self and "_twin_host" in self.__dict__:
+                for kind in ("tick", "minor"):
+                    ax._opts["y%s_marks" % kind] = ax._opts["y%s_labels" % kind] = False
+                    ax._far_ticks("y", kind, "marks", True, "left")
+                    ax._far_ticks("y", kind, "labels", shown, "left")
+            elif not shown:
                 ax._opts["ytick_labels"] = ax._opts["yminor_labels"] = False
         # (its place and options, which plt.subplot compares; and the twins, one list for all of them)
         tw._projection_init = (Axes, {"sharex": self})
@@ -8395,7 +8400,7 @@ class Axes:
         if self._opts.get("_xminor_labels_other"):
             o["xminor_labels_top"] = True
         # (labeltop as set (None if not): a top x axis's labels are matplotlib's label2, shown by it)
-        o["xtick_label2"] = self._opts.get("_xtick_labels_other")
+        o["xtick_label2"], o["xminor_label2"] = self._opts.get("_xtick_labels_other"), self._opts.get("_xminor_labels_other")
         o.setdefault("frame", True)
         if self._pie_ticks():
             o["axes"], o["frame_hidden"] = True, True

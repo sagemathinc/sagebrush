@@ -125,3 +125,29 @@ show('fx fill',lambda:fx(lambda a,x:a.fill([1,2,3],[0,3,0],'r')))
 show('fx neg',lambda:fx(lambda a,x:a.fill_between(x,-1,x+1,color='r')))
 def tc(b):
     f,a=F(); t=a.set_title('HHHH',color='r',weight='bold'); t.set_clip_on(b); return red(f)
+
+
+# fills and lines on log axes: nonpositive='mask', a zoomed view, -inf; clip_on given; straight FancyArrowPatches in a tight box
+from matplotlib.patches import Polygon
+INF=float('inf')
+S=dict(fb=lambda a:a.fill_between([1,3],[1,1],color='r',lw=0),fb2=lambda a:a.fill_between([0,1],[0,100],color='r',lw=0),fb3=lambda a:a.fill_between([0,1,2,4],[.5,-1,3,1],[0,.2,.3,5],color='r',lw=0),
+ fill=lambda a:a.fill([1,2,3],[0,3,0],'r',lw=0),edge=lambda a:a.add_patch(Polygon([(0,-2),(2,20),(4,.5)],fill=False,edgecolor='r',lw=4)),bar=lambda a:a.bar([1,2],[1,3],color='r'),
+ step=lambda a:a.fill_between([0,1,2,4],[.5,2,3,1],step='mid',color='r',lw=0),ninf=lambda a:a.fill([1,2,3],[-INF,3,.5],'r',lw=0),l1=lambda a:a.plot([1,3],[1,-INF],'r',lw=3),l2=lambda a:a.plot([1,2,3],[1,-INF,5],'r',lw=3),l3=lambda a:a.plot([1,2,3],[1,INF,5],'r',lw=3))
+for n,k in S.items():
+    for m in ('clip','mask'):
+        for v in ((.1,10),(1,1.01),(10,.1),(2,2.0001)):
+            def fl():
+                f,a=F(); a.set_yscale('log',nonpositive=m); a.set_xlim(0,4); k(a); a.set_ylim(*v); return red(f)
+            show('%s %s %s'%(n,m,v),fl)
+    def li():
+        f,a=F(); k(a); a.set_xlim(1,1.0001); a.set_ylim(1,1.00001); return red(f)
+    if n[0]!='l': show('%s linear'%n,li)
+def cl(k):
+    f,a=F(); k=k(f,a); return [k(clip_on=v).get_clip_on() for v in (False,True)]+[k().get_clip_on()]
+for n,k in dict(ann=lambda f,a:lambda **k:a.annotate('A',(.5,.5),**k),title=lambda f,a:lambda **k:a.set_title('A',**k),xlabel=lambda f,a:lambda **k:a.set_xlabel('A',**k),ylabel=lambda f,a:lambda **k:a.set_ylabel('A',**k),suptitle=lambda f,a:lambda **k:f.suptitle('A',**k)).items(): show('clip '+n,lambda:cl(k))
+show('clip ticks',lambda:(lambda f,a:[t.get_clip_on() for t in (a.get_xticklabels()[0],a.get_yticklabels()[0],a.contourf([[0,1],[2,3]]))])(*F()))
+for p,q in (((.5,.5),(1.5,.5)),((.5,.5),(.5,1.5)),((.31,.27),(-.4,.27)),((1.2,.2),(1.4,.2)),((1.2,.2),(1.2,.2))):
+    for c in (False,True):
+        def ti():
+            f,a=F(); a.add_patch(FancyArrowPatch(p,q,arrowstyle='-',shrinkA=0,shrinkB=0,color='r',lw=3,clip_on=c)); return red(f,bbox_inches='tight',pad_inches=.1)
+        show('tight %s %s %s'%(p,q,c),ti)

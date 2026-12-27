@@ -36,7 +36,7 @@ def c10(k,x=1):
 for k in (dict(top=True,bottom=False),dict(top=True),dict(bottom=False),dict(labeltop=True),dict(labeltop=True,labelbottom=False)): show(10,lambda:c10(k))
 for k in (dict(right=True,left=False),dict(right=True),dict(labelright=True),dict(labelright=True,labelleft=False)): show(9,lambda:c10(k,0))
 def auto(k,ax):
-    f=plt.figure(figsize=(4,3)); a=f.add_axes([.25,.25,.5,.5]); a.plot([0,1]); a.tick_params(axis=ax,colors='red',**k); return px(f),svg(f)
+    f=plt.figure(figsize=(4,3)); a=f.add_axes([.25,.25,.5,.5]); a.plot([0,1]); a.tick_params(axis=ax,colors='red',**k); return px(f),sorted(svg(f))
 for k in (dict(left=False,right=True,labelleft=False,labelright=True),dict(right=True),dict(labelright=True)): show(9,lambda:auto(k,'y'))
 for k in (dict(top=True,bottom=False,labeltop=True,labelbottom=False),dict(top=True),dict(labeltop=True)): show(10,lambda:auto(k,'x'))
 def c11():
@@ -53,7 +53,7 @@ def st(s,k={},yl=(0,1),**kw):
     f=plt.figure(figsize=(4,3)); a=f.add_axes([.2,.2,.6,.5]); t=f.suptitle(s,**kw); b=arr(f).astype(int)[:58]; m=b.sum(2)<255+3*60; return s,kw,rows(m),svg(f)[-2:]
 for s,kw in (("AAA\nBBB",{}),("AAA\nBBB",{'color':'red'}),("AAA\nBBB",{'fontsize':9}),("AAA\nBBB",{'x':.2,'ha':'left'}),("AAA\nBBB",{'y':.9}),("AAA\nBBB",{'va':'bottom','y':.9})): show('st',lambda:st(s,**kw))
 def layout(g):
-    f,a=plt.subplots(figsize=(4,3)); f.suptitle("AAA\nBBB"); a.set_title("T"); getattr(f,g)() if g!='c' else f.set_layout_engine('constrained'); f.canvas.draw(); return g,[round(float(v),3) for v in a.get_position().bounds]
+    f,a=plt.subplots(figsize=(4,3)); f.suptitle("AAA\nBBB"); a.set_title("T"); getattr(f,g)() if g!='c' else f.set_layout_engine('constrained'); f.canvas.draw(); return g,[round(float(v)*s) for v,s in zip(a.get_position().bounds,(400,300)*2)]
 show('st',lambda:layout('tight_layout'))
 def sup(n):
     f=plt.figure(figsize=(4,3)); f.add_axes([.3,.3,.5,.5]); getattr(f,n)("AAA\nBBB",color='red'); return n,px(f)
@@ -91,10 +91,10 @@ for k in ('AA\nBB',):
         f=plt.figure(figsize=(4,3)); a=f.add_axes([.25,.25,.5,.5]); a.set_yticks([.5],['WWWW']); a.set_xticks([.5],['WW']); a.tick_params(**kw); b=io.BytesIO(); f.savefig(b,format='png',dpi=100,bbox_inches='tight'); b.seek(0); return kw,plt.imread(b).shape
     show('tight',tb)
     def tl():
-        f,a=plt.subplots(figsize=(4,3)); a.set_yticks([.5],['WWWW']); a.set_xticks([.5],['WW']); a.tick_params(**kw); a.set_title('T'); f.tight_layout(); return kw,[int(200*v) for v in a.get_position().bounds]
+        f,a=plt.subplots(figsize=(4,3)); a.set_yticks([.5],['WWWW']); a.set_xticks([.5],['WW']); a.tick_params(**kw); a.set_title('T'); f.tight_layout(); return kw,[round(float(v)*s) for v,s in zip(a.get_position().bounds,(400,300)*2)]
     show('layout',tl)
 def sm():
-    f,ax=plt.subplots(2,2,figsize=(4,3),sharex=True,sharey=True); ax[0,0].plot([1e6,3e6],[1e6,3e6]); [a.tick_params(top=True,right=True,labelright=True,which='both') for a in ax.flat]; return svg(f)
+    f,ax=plt.subplots(2,2,figsize=(4,3),sharex=True,sharey=True); ax[0,0].plot([1e6,3e6],[1e6,3e6]); [a.tick_params(top=True,right=True,labelright=True,which='both') for a in ax.flat]; return sorted(svg(f))
 show('shared',sm)
 for n,h in H.items():
   for tw in (0,1):
@@ -102,7 +102,7 @@ for n,h in H.items():
         f,ax=plt.subplots(1,2,figsize=(6,3)); a=ax[0]; a.set_yticks([.5],['WWWW']); a.set_xticks([.5],['WW']); a.set_yticks([.2],['QQQQQ'],minor=True); a.set_ylabel('L'); a.set_title('T'); b=None
         if tw: b=a.twinx(); b.set_yticks([.5],['ZZZ']); b.set_ylabel('R'); h(f,b,a)
         else: h(f,a,None)
-        f.tight_layout(); return [[int(300*v) for v in x.get_position().bounds] for x in ax]
+        f.tight_layout(); return [[round(float(v)*s) for v,s in zip(x.get_position().bounds,(600,300)*2)] for x in ax]
     show('layout '+n+str(tw),tl2)
 
 
@@ -117,3 +117,34 @@ def go(k,do='clear'):
 K=[{},dict(labelbottom=False),dict(length=12),dict(length=12,which='both'),dict(colors='red'),dict(color='red'),dict(labelcolor='red'),dict(labelsize=20),dict(pad=15),dict(direction='in'),dict(width=5),dict(top=True,right=True),dict(labelrotation=45),dict(left=False),dict(labeltop=True),dict(labelright=True,labelleft=False),dict(top=True,which='both')]
 for d in ('none','clear','reset'):
     for k in K: show(d,lambda:go(k,d))
+
+
+# a reset with sides turned off, minor labels of another size on the right, colorbars' sides, a twin's twin
+import itertools
+def G():
+    f=plt.figure(figsize=(4,4),dpi=100); a=f.add_axes([.25,.25,.5,.5]); a.set_xticks([]); a.set_yticks([]); return f,a
+def red(f):
+    m=arr(f); return rows(m[...,0]-m[...,1]>102)
+for ax,(p,q) in dict(x=('bottom','top'),y=('left','right')).items():
+    for u,v,w,z in itertools.product((None,False,True),(None,False),('major','both'),(0,1)):
+        def rs():
+            f,a=G(); b=a.twinx() if z else a; b.set_yticks([]); t=b.set_xticks if ax=='x' else b.set_yticks; t([.5]); t([.3],minor=True)
+            b.tick_params(axis=ax,which=w,reset=True,color='red',length=15,width=3,**{n:s for n,s in ((p,u),(q,v)) if s is not None}); return red(f)
+        show('off %s %s %s %s %d'%(ax,u,v,w,z),rs)
+for s,r,sd in itertools.product((6,20),(0,45,90),('left','right')):
+    def ml():
+        f,a=G(); a.set_yticks([.5],['LONG'],minor=True); a.tick_params(axis='y',labelsize=14)
+        a.tick_params(axis='y',which='minor',labelright=sd=='right',labelleft=sd=='left',labelcolor='red',labelsize=s,labelrotation=r); return red(f)
+    show('minor label %s %s %s'%(s,r,sd),ml)
+for loc,(p,q) in dict(top=('top','bottom'),bottom=('bottom','top'),left=('left','right'),right=('right','left')).items():
+    for m,r,(u,v),lab in itertools.product((0,1),(False,True),((None,None),(False,True),(True,False),(None,False)),('','label')):
+        def cb():
+            f,a=G(); h=f.add_axes([0,0,.05,.05]); h.set_visible(False); f.colorbar(h.imshow([[0.,1.]]),cax=a,location=loc,ticks=[.5]); ax='x' if loc in('top','bottom') else 'y'
+            if m: (a.set_xticks if ax=='x' else a.set_yticks)([.25],['c'],minor=True)
+            k={lab+n:s for n,s in ((p,u),(q,v)) if s is not None}
+            a.tick_params(axis=ax,which='minor' if m else 'major',colors='red',length=15,width=3,labelsize=16,**k,**({'reset':True} if r else {})); return red(f)
+        show('bar %s %s %s %s %s %s'%(loc,m,r,u,v,lab),cb)
+for off in (False,True):
+    def tt():
+        f,a=G(); b=a.twinx(); b.set_yticks([.5],['ABC']); b.tick_params(labelright=not off); c=b.twinx(); c.set_yticks([.7],['QQ']); b.tick_params(axis='y',labelcolor='red',color='red',width=3); return red(f),svg(f)
+    show('twin of a twin %s'%off,tt)

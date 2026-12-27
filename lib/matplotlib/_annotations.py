@@ -379,7 +379,12 @@ def annotation_svg(t, P, p):
             box = (min(box[0], ext[0]), min(box[1], ext[1]), max(box[2], ext[2]), max(box[3], ext[3]))
         if o.get("clip_axes") or o.get("patch") and o.get("clip") is not False:
             box = (max(box[0], P.left), max(box[1], P.top), min(box[2], P.left + P.w), min(box[3], P.top + P.h))
-        ok = all(math.isfinite(v) for v in box) and box[2] > box[0] and box[3] > box[1]
+            # (nothing of it inside)
+            if box[2] < box[0] or box[3] < box[1]:
+                box = (math.nan,) * 4
+        # (a patch's box counts with a width or a height, as matplotlib's Axes.get_tightbbox has it: a line across, or up)
+        thin = o.get("patch") and (box[2] > box[0] or box[3] > box[1])
+        ok = all(math.isfinite(v) for v in box) and (thin or box[2] > box[0] and box[3] > box[1])
         out = ['<g data-tight="%s">' % (" ".join(_fmt(v) for v in box) if ok else "none")] + out + ["<!--/tight--></g>"]
     return "".join(out)
 

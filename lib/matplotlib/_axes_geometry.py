@@ -416,6 +416,9 @@ class TickText:
     def get_visible(self):
         return True  # (a hidden one isn't listed)
 
+    def get_clip_on(self):
+        return True
+
     def __repr__(self):
         x, y = self.get_position()
         return "Text(%r, %r, %r)" % (x, y, self._text)
