@@ -205,7 +205,7 @@ window.sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 window.afterSyncList = (f) => { const files = mf.sync.files, l0 = files.list; files.list = async (...sets) => { const st = new Error().stack ?? ""; const r = await l0.call(files, ...sets); if (/attempt/.test(st)) { files.list = l0; await f(); } return r; }; return true; };
 window.ls = async () => (await ws.list("/", { recursive: true })).filter((e) => e.kind !== "folder").map((e) => e.path + ":" + e.kind).sort();
 window.kinds = async () => Object.fromEntries((await ws.list("/", { recursive: true })).filter((e) => e.kind !== "folder").map((e) => [e.path, e.kind]));
-window.baseGen = () => { const k = Object.keys(localStorage).find((x) => x.startsWith("sagebrush-cloud-folder:") && x.endsWith("]")); return k ? JSON.parse(localStorage.getItem(k)).generation : null; };
+window.baseGen = () => mf.sync.fresh().then(() => mf.sync.agreed()?.generation ?? null);
 window.head = async () => (await new m.CloudClient("").head(mf.view.vid)).generation;
 // (another tool on the same volume, with files of its own: no workspace, any bytes)
 window.tool = async (pass, o = {}) => {
@@ -915,7 +915,7 @@ try {
     ok(J((await a.ev(names)).filter((x) => cloud.includes(x))) === J(cloud) && (await g.ev(`get("/new.txt")`)) === (await a.ev(`get("/new.txt")`)), "36: …nothing is removed in Cloud, and all of it comes back here", { a: await a.ev(names), cloud });
     // (changed here and there, and put together here: sent, but nobody has read it back yet)
     {
-      const text = (first, last) => first + "\\n2\\n3\\n4\\n" + last + "\\n", has = () => g.ev(`mf.read.files().has("wipe/both.txt")`);
+      const text = (first, last) => first + "\\n2\\n3\\n4\\n" + last + "\\n", has = () => g.ev(`mf.read.files().then((f) => f.has("wipe/both.txt"))`);
       await g.ev(`put("/wipe/both.txt", "${text(1, 5)}")`); await trySend(g); await trySend(a);
       await g.ev(`(mf.read.check = async () => {}, true)`);
       await offline(g, true); await g.until(`navigator.onLine === false`);
@@ -946,6 +946,8 @@ try {
     // (another tab takes the sync over, and there is more to pull)
     await quiet(g.until(`mf.sync?.unlocked`, 20000)); await trySend(g);
     const w = await devices[1].tab(); await open(w, origins[1].origin + "/"); await w.ev(`open_("mf-g").then(() => (m.MY_FILES.readMs = 1e9, boot({ device: "dev-g" })))`);
+    await w.until(`!!mf.sync`, 20000);
+    await w.ev(`(mf.recount = () => {}, true)`); // (it hasn't looked at the sync's record since that one wrote it last)
     await a.ev(`put("/wipe/more.txt", "one more")`); await trySend(a); await trySend(g);
     await g.ev(`(mf.stop(), true)`);
     await w.until(`view().holder`, 20000);
@@ -1335,6 +1337,42 @@ try {
     await closeTab(p);
   }
 
+  // ---- 63. the record of what was agreed, in the browser's own IndexedDB: a row a file; one of before, in localStorage, is dropped
+  {
+    await a.ev(`Promise.all([1, 2, 3].map((x) => put("/rec-63/" + x + ".txt", "63 " + x)))`); await trySend(a);
+    const raw = `(async () => {
+      const db = await new Promise((ok, no) => { const r = indexedDB.open("sagebrush-my-files-record"); r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); });
+      const all = (s, f, q) => new Promise((ok) => { const r = db.transaction(s).objectStore(s)[f](q); r.onsuccess = () => ok(r.result); });
+      // (this folder's: the other tabs' have theirs beside it)
+      const key = (await all("meta", "getAllKeys")).find((k) => k.includes('"dev-63"')), range = IDBKeyRange.bound([key], [key, []]);
+      const files = await all("files", "getAllKeys", range), shas = await all("files", "getAll", range), meta = await all("meta", "get", key);
+      db.close();
+      return { key, old: localStorage.getItem(key), files: Object.fromEntries(files.map((k, i) => [k[1], shas[i]])), base: meta?.base ?? null };
+    })()`;
+    let p = await newTab("mf-63");
+    await p.ev(`(giveKey(${J(PASS)}), boot({ device: "dev-63" }))`); await trySend(p);
+    const r = await p.ev(raw), listed = await p.ev(`ls()`);
+    ok(!r.old && ["1", "2", "3"].every((x) => /^[0-9a-f]{64}$/.test(r.files["rec-63/" + x + ".txt"] ?? "")) && Object.keys(r.files).length === listed.length && r.base.generation === await p.ev(`head()`), "63: what was agreed is in IndexedDB, a row a file, and nothing of it in localStorage", { old: r.old, n: Object.keys(r.files).length, listed: listed.length, base: r.base });
+    await closeTab(p);
+    // (as a build of before left it: all of it in localStorage. A file is changed here before the new build opens, and one removed in Cloud)
+    p = await newTab("mf-63");
+    const old = JSON.stringify({ ...r.base, files: r.files });
+    await p.ev(`(async () => { localStorage.setItem(${J(r.key)}, ${J(old)}); await new Promise((ok, no) => { const q = indexedDB.open("sagebrush-my-files-record"); q.onerror = no; q.onsuccess = () => { const t = q.result.transaction(["meta", "files"], "readwrite"); t.objectStore("meta").delete(${J(r.key)}); t.objectStore("files").delete(IDBKeyRange.bound([${J(r.key)}], [${J(r.key)}, []])); t.oncomplete = () => { q.result.close(); ok(); }; }; }); await put("/rec-63/1.txt", "63 1, changed here"); return true; })()`);
+    await a.ev(`ws.remove("/rec-63/2.txt").then(() => true)`); await trySend(a);
+    await p.ev(`(giveKey(${J(PASS)}), boot({ device: "dev-63" }))`); await trySend(p); await trySend(a);
+    const s = await p.ev(raw), left = `ls().then((l) => l.filter((x) => x.startsWith("/rec-63/")))`, both = [await p.ev(left), await a.ev(left)], texts = [await a.ev(`get("/rec-63/1.txt")`), await a.ev(`get("/rec-63/1 (conflict, dev-63).txt")`)];
+    const all63 = ["/rec-63/1 (conflict, dev-63).txt:file", "/rec-63/1.txt:file", "/rec-63/2.txt:file", "/rec-63/3.txt:file"];
+    ok(!s.old && Object.keys(s.files).filter((x) => x.startsWith("rec-63/")).length === 4 && both.every((l) => J([...l].sort()) === J([...all63].sort())) && J(texts) === J(["63 1", "63 1, changed here"]), "63: a record of before is dropped: contents are compared, of a file that differs both are kept, and nothing is lost", { texts, both, files: Object.keys(s.files).length, old: s.old?.slice(0, 90) });
+    // (a second tab: it knows at once what the first one agreed)
+    const q = await newTab("mf-63");
+    await q.ev(`boot({ device: "dev-63" })`);
+    await quiet(q.until(`view().state === "saved" && view().pending === 0`, 20000));
+    await p.ev(`put("/rec-63/new.txt", "from the first tab")`); await trySend(p);
+    await quiet(q.until(`view().state === "saved" && view().pending === 0`, 5000));
+    ok((await q.ev(`view()`)).pending === 0 && (await q.ev(`baseGen()`)) === (await p.ev(`baseGen()`)), "63: …and another tab goes by the same record", await q.ev(`view()`));
+    await closeTab(q); await closeTab(p);
+  }
+
   // ---- 55. what is deleted here, and when: only the account's files, as they were looked at, that Cloud has with these
   // bytes, and only once no sync runs in any tab
   {
@@ -1356,7 +1394,7 @@ try {
     await trySend(p); await trySend(a);
     await a.ev(`tool(${J(PASS)}).then(async (t) => { window.t = t; await t.sync(); t.put("l55/doc.ipynb", ${J(ipynb("x = 1"))}); return (await t.sync()).state; })`);
     await p.ev(`Promise.all(["same", "theirs", "mine"].map((n) => put("/l55/" + n + ".txt", n + " one")))`); await trySend(p); await trySend(a);
-    const back = `(mf.read.forget(), mf.read.check().then(() => [...mf.read.files().keys()].filter((x) => /^l55\\/(same|theirs|mine|doc)/.test(x)).sort()))`;
+    const back = `(mf.read.forget(), mf.read.check().then(() => mf.read.files()).then((f) => [...f.keys()].filter((x) => /^l55\\/(same|theirs|mine|doc)/.test(x)).sort()))`;
     const all = await p.ev(back), pairs = `Object.keys(localStorage).filter((k) => k.startsWith("sagebrush-myfiles-aliases:")).map((k) => [k, localStorage.getItem(k)])`, was = await p.ev(pairs);
     await p.ev(`(mf.sync.sync = async () => mf.sync.state, true)`);
     await a.ev(`put("/l55/theirs.txt", "theirs two")`); await trySend(a);
