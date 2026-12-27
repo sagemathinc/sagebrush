@@ -76,6 +76,7 @@
 // {chats} (when the list changes); and accounts.changed {} when an agent's program was installed here (its models may be
 // asked for now, chat.models). A client that missed some (it was offline) asks chat.events after its last seq.
 import type { Chats } from "../chats/chats.ts";
+import type { ListChanges } from "../chats/list-changes.ts";
 import { CHAT_ID_RE } from "../chats/log.ts";
 import { QUESTION_ID_RE } from "../chats/questions.ts";
 import { claudeModelList } from "../agents/claude-models.ts";
@@ -133,7 +134,7 @@ const keyOf = (o: Record<string, unknown>) => {
 };
 const plain = (f: () => unknown) => { try { return f(); } catch (e) { if (e instanceof VerbError) throw e; throw new VerbError(ERR.BAD_PARAMS, (e as Error).message); } };
 
-export function registerChatVerbs(t: VerbTable, chats: Chats, models?: { get(): Promise<Models> }, where: { home: string; work: string | null } = { home: "", work: "/" }, index?: () => ChatIndex | null) {
+export function registerChatVerbs(t: VerbTable, chats: Chats, models?: { get(): Promise<Models> }, where: { home: string; work: string | null } = { home: "", work: "/" }, index?: () => ChatIndex | null, changes?: () => ListChanges | null) {
   const known = (c: string) => { const l = chats.get(c); if (!l) throw new VerbError(ERR.BAD_PARAMS, "no such conversation on this host"); return l; };
 
   t.register({
@@ -141,7 +142,7 @@ export function registerChatVerbs(t: VerbTable, chats: Chats, models?: { get(): 
     params: (raw) => { const o = obj(raw); return { agent: agentOf(o.agent), title: str(o, "title", { max: 200, def: "" }), key: o.key === undefined ? undefined : keyOf(o) }; },
     handler: (p) => ({ conversation: plain(() => chats.create(p.agent, p.title, p.key)) }),
   });
-  t.register({ name: "chat.list", params: (raw) => (obj(raw), {}), handler: () => ({ chats: chats.list(), claudeModels: claudeModelList(), modes: MODES, folder: chats.folders?.none() ?? null, ...where }) });
+  t.register({ name: "chat.list", params: (raw) => ({ changes: obj(raw).changes === true }), handler: (p, ctx) => ({ ...(changes?.()?.whole(ctx.conn, p.changes) ?? { chats: chats.list() }), claudeModels: claudeModelList(), modes: MODES, folder: chats.folders?.none() ?? null, ...where }) });
   t.register({
     name: "chat.send",
     params: (raw) => {

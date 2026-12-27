@@ -161,7 +161,7 @@ conversation. While the index is still being made it reads the conversations ins
 
 ```
 chat.create {agent: "claude"|"codex", title?, key?}         -> {conversation}   (the same key again: the one it made)
-chat.list {}                                                -> {chats: [meta + handle?, tags?, last, running, turn?, queued, cut?, stopped?], claudeModels}
+chat.list {changes?: true}                                  -> {n?, chats: [meta + handle?, tags?, last, running, turn?, queued, cut?, stopped?], claudeModels}
 chat.send {conversation, id, text, steer?, turn?}           -> {state: started|delivered|queued|duplicate}
 chat.events {conversation, after, max?}                     -> {events, last}
 chat.search {query, matchCase?, wholeWord?, conversation?, max?} -> {hits, more, cut, reading?, unread?}
@@ -230,7 +230,10 @@ snippets, at most 2,000. A newer search on the same connection ends the last one
 
 **Notifications to every paired client:**
 - `chat.event {event}`, for each new event;
-- `chat.list {chats}`, when the list changes;
+- `chat.changed {n, chats, gone}`, when the list changes, to a connection that asked for it with `changes: true`: the
+  chats that are new or changed, the ids of those that are gone, and the list's number, one more than the last. One that
+  finds a number missing asks for the list again;
+- `chat.list {chats}`, the whole list, when it changes, to every other (an older page);
 - `accounts.changed {}`, when an agent's program was installed on the host, whoever waited for it: `chat.models` may
   have more to say now;
 - `chat.models {claude, codex}`, when what `chat.models` answers changed: the programs were asked again (after an hour, or

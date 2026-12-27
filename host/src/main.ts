@@ -35,6 +35,7 @@ import { openImport, type Import } from "./agentfile/take.ts";
 import { openStanding, standingNotes } from "./agents/standing.ts";
 import { AGENT_KINDS, agentName, agentPrograms, MIN_VERSION, type AgentKind, type ProgramsOptions, type ChatAgent } from "./agents/programs.ts";
 import { Chats, type ChatsOptions } from "./chats/chats.ts";
+import { ListChanges } from "./chats/list-changes.ts";
 import { claudeMcpConfig, claudeQuiet, codexMcpEnv, codexMcpOverrides, codexQuiet, defaultServer, type ServerCommand } from "./tools/agent-config.ts";
 import { UsageBook } from "./chats/usage-book.ts";
 import { registerUsageVerbs } from "./verbs/usage.ts";
@@ -351,6 +352,9 @@ export function startHost(o: HostOptions) {
   let place: Place | null = null, files: ReturnType<typeof registerFsVerbs> | null = null, terms: Terms | null = null, kernels: Kernels | null = null, checks: CheckTools | null = null, jobs: Jobs | null = null, drive: Drive | null = null;
   try {
     const verbs = new VerbTable(log);
+    // (a change is told at once, and what changes right after that together; before there are chats, there's no list)
+    let lists: ListChanges | null = null;
+    const tellList = spaced(() => lists?.tell(), LIST_MS);
     // Index the wake sources once when they change. A poll or a sensor run that
     // leaves the same kinds armed needn't send the whole chat list again.
     let wakeKinds = new Map<string, string[]>();
@@ -366,7 +370,7 @@ export function startHost(o: HostOptions) {
       }
       if (next.size === wakeKinds.size && [...next].every(([id, l]) => l.join() === wakeKinds.get(id)?.join())) return;
       wakeKinds = next;
-      transport?.notify("chat.list", { chats: chats!.list() });
+      tellList();
     };
     chats = new Chats({
       dir: chatsDir, folders,
@@ -414,7 +418,7 @@ export function startHost(o: HostOptions) {
       onLimited: (meta) => accounts.limited(meta),
       onSignedOut: (meta) => accounts.signedOut(meta), signedInNow: (meta) => accounts.signedInNow(meta), freeAt: (meta) => accounts.freeAt(meta), wakesPaused: () => !!watches?.isPaused(), goesOn: o.goesOn,
       onEvent: (e) => { transport?.notify("chat.event", { event: e }); chatIndex?.added(e); usage?.added(e); if (e.method === "chat.receipt" || e.method === "chat.stop" || e.method === "chat.cleared" || OF_TURNS.has(String((e.params.event as { type?: unknown } | undefined)?.type))) messages?.outside.happened(String(e.params.conversation)); },
-      onList: () => transport?.notify("chat.list", { chats: chats!.list() }),
+      onList: tellList,
       onNamed: (id) => { try { messages?.named(id); } catch (e) { log(`[messages] ${id} has no name for messages yet: ${(e as Error).message}`); } },
       augment, standing: (meta) => (meta.agent === "codex" ? standingNotes(notesFor(meta.id)) : ""),
       contextNote: (_meta, context) => { const v = validateContext(context); return v.ok ? contextNote(v.value) : ""; },
@@ -436,7 +440,8 @@ export function startHost(o: HostOptions) {
       log,
     });
     registerChatTools(tools, chats);
-    registerChatVerbs(verbs, chats, choices, workIn(o.home ?? homedir(), work), () => chatIndex);
+    registerChatVerbs(verbs, chats, choices, workIn(o.home ?? homedir(), work), () => chatIndex, () => lists);
+    lists = new ListChanges(() => chats!.list(), (make) => transport?.each(make));
     registerAccountVerbs(verbs, accounts, log, (ctx) => (transport ? devicesFor(transport.sessions, ctx) : { devices: [] }));
     // (this host's files: the person's clients (fs.*) and the agents' tools; the host's own folder is never reachable)
     // (and their versions, for TimeTravel in each of the person's browsers: only in the host's own folder)
@@ -470,7 +475,7 @@ export function startHost(o: HostOptions) {
     // (who waits for an agent hears when its turn ends without an answer; a project's coordinator, of its agents')
     ends = openEnds({ dir: mdir, chats, wake: (chat, line, key) => !!watches?.wakeSaved(chat, line, key), handleOf: (c) => messages?.handleOf(c), tagsOf: (c) => messages?.tagsOf(c) ?? [], held: (id) => messages?.heldFor(id), host: globalKeys.id, place: (id) => messages?.placeNow(id) ?? id, others, projects: () => projectsOf(global.all()), called: (id) => naming.called(id), known: knownSecrets, log, times: o.ends });
     const conns = openOutsideConns({ peers, changed: () => transport?.notify("outside.changed", {}) });
-    messages = openMessages({ dir: mdir, chats, others, ends, never: (id, why) => tell.undelivered(id, why), outsiders: { list: peers.outside, instead: peers.instead, connected: conns.connected, tell: conns.tell, changed: () => transport?.notify("outside.changed", {}) }, log, known: knownSecrets, changed: () => { transport?.notify("chat.list", { chats: ch.list() }); conns.tellAll(); }, alert: (conv, text, about, again) => { try { return ch.notice(conv, text, about, again); } catch (e) { log(`[messages] the person couldn't be told: ${(e as Error).message}`); return false; } } });
+    messages = openMessages({ dir: mdir, chats, others, ends, never: (id, why) => tell.undelivered(id, why), outsiders: { list: peers.outside, instead: peers.instead, connected: conns.connected, tell: conns.tell, changed: () => transport?.notify("outside.changed", {}) }, log, known: knownSecrets, changed: () => { tellList(); conns.tellAll(); }, alert: (conv, text, about, again) => { try { return ch.notice(conv, text, about, again); } catch (e) { log(`[messages] the person couldn't be told: ${(e as Error).message}`); return false; } } });
     const msgs = messages, named = inProjects(tools, naming);
     registerMemoryTools(named, memory, checker, (chat) => messages!.handleOf(chat), scopesOf, (chat) => (watches!.files(chat) === "host" ? paths : undefined), (chat) => chats!.openModelsOf(chat) !== null);
     const globalNotes = bridgeMemory({ global, memory, me: globalMe, log });
@@ -662,6 +667,18 @@ function gathered(say: (ids: string[]) => void, ms: number) {
 }
 /** the events that change what became of a message */
 const OF_TURNS = new Set(["turn_started", "turn_finished"]);
+/** Do it now, and once more for all the times it's asked within `ms` after that: or within ten times what it took, so that
+ *  something slow (a long list, many windows) never takes more than a tenth of the time. */
+function spaced(run: () => void, ms: number) {
+  let waits = false, again = false;
+  const go = () => {
+    waits = true; again = false;
+    const t = performance.now();
+    try { run(); } finally { setTimeout(() => { waits = false; if (again) go(); }, Math.max(ms, 10 * (performance.now() - t))).unref?.(); }
+  };
+  return () => { if (waits) again = true; else go(); };
+}
+const LIST_MS = 100;
 const RETRY_MS = 3000, SAY_MS = 3_600_000;
 /** How long a pairing link waits for the relay to take this host, or refuse it, so that what's said with it is so. */
 const RELAY_SAYS_MS = 5000;

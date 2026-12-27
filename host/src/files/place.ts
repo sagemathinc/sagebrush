@@ -191,6 +191,9 @@ export class Place {
     return [...new Set([this.dir, this.dirAtStart, now])];
   }
   private inRoots(p: string) { return this.roots().some((r) => under(p, r)); }
+  /** Whether a name of the folder `abs` (`real`: its real path) is the host's own folder, for a listing: where that is, is
+   *  looked up once, not for each name. (What's opened is checked by itself: reach) */
+  private ownIn(abs: string, real: string) { const roots = this.roots(); return (name: string) => { const a = join(real, name), b = join(abs, name); return roots.some((r) => under(a, r) || under(b, r)); }; }
 
   // ---- the rule
   /** `abs` checked: refused if it, or its real path (the entry itself, with `entry`), is in the host's folder. Its
@@ -248,7 +251,8 @@ export class Place {
       const h = opendirSync(abs);
       try { for (let e; (e = h.readSync()); ) { if (names.length >= LIST_MAX) { truncated = true; break; } names.push(e.name); } } finally { h.closeSync(); }
     } catch (e) { throw fsError(e); }
-    const entries = names.filter((n) => !this.inRoots(join(real, n)) && !this.inRoots(join(abs, n))).map((n) => this.entryOf(abs, n)).filter((e): e is Entry => !!e);
+    const own = this.ownIn(abs, real);
+    const entries = names.filter((n) => !own(n)).map((n) => this.entryOf(abs, n)).filter((e): e is Entry => !!e);
     const isDir = (e: Entry) => e.kind === "dir" || e.target === "dir";
     entries.sort((a, b) => Number(isDir(b)) - Number(isDir(a)) || natCmp(a.name, b.name));
     return { path: abs, entries, ...(truncated ? { truncated: true } : {}) };
@@ -284,6 +288,7 @@ export class Place {
     if (k && k.mtime === st.mtimeMs && k.ctime === st.ctimeMs && Date.now() - k.at < KEEP_MS) { k.used = Date.now(); return k; }
     const dirs: string[] = [], files: string[] = [], kind = new Map<string, number>();
     let truncated = false;
+    const own = this.ownIn(abs, real);
     try {
       const h = opendirSync(abs);
       try {
@@ -291,7 +296,7 @@ export class Place {
           if (dirs.length + files.length >= PAGE_NAMES_MAX) { truncated = true; break; }
           const name = String(de.name);
           if (!hidden && name.startsWith(".")) continue;
-          if (this.inRoots(join(real, name)) || this.inRoots(join(abs, name))) continue;
+          if (own(name)) continue;
           const t = de.isDirectory() ? 1 : de.isSymbolicLink() ? 2 : 0;
           let isDir = t === 1;
           if (t === 2) { try { isDir = statSync(join(abs, name)).isDirectory(); } catch {} }

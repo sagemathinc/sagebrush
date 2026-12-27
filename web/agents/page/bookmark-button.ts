@@ -58,10 +58,10 @@ async function press(b: HTMLButtonElement, of: Of, thing: Thing | null) {
   if ("why" in r) toast(`It wasn't ${was ? "taken off" : "kept"}: ${r.why}.`, 5000);
   marksChanged();
 }
-/** Every icon on the page as the bookmarks now are. */
+/** Every icon made here as the bookmarks now are (the list of them draws its own: bookmarks/view.ts). */
 export function marksChanged() {
   read();
-  for (const b of document.querySelectorAll<HTMLButtonElement>(".mark-b")) say(b);
+  for (const b of document.querySelectorAll<HTMLButtonElement>(".mark-b")) if (each.has(b)) say(b);
 }
 
 // ---- of a chat, and what's said in it

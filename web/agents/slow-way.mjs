@@ -13,7 +13,7 @@ export function slowWay(to, ms) {
     open(c) {
       if (state.held) { c.end(); return; }
       state.open.add(c); c.up = true; c.early = [];
-      void Bun.connect({ hostname: "127.0.0.1", port: to, socket: { open(h) { h.up = true; h.peer = c; c.peer = h; for (const d of c.early) later(h, d); }, data(h, d) { later(c, d); }, drain: flush, close() { c.end(); } } });
+      void Bun.connect({ hostname: "127.0.0.1", port: to, socket: { open(h) { h.up = true; h.peer = c; c.peer = h; for (const d of c.early) later(h, d); }, data(h, d) { later(c, d); }, drain: flush, close() { c.end(); }, connectError() { c.end(); } } }).catch(() => {});
     },
     data(c, d) { if (c.peer) later(c.peer, d); else c.early?.push(Buffer.from(d)); },
     drain: flush,

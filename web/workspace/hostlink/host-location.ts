@@ -22,7 +22,7 @@ import type { FileLocation, LocationEntry, LocationStatus, WriteResult } from ".
 import type { HostCopy } from "./host-copy";
 import type { FileCache } from "../file-cache";
 import type { Reply } from "./host-client";
-import { readInParts, unlessStopped, walk } from "./host-download";
+import { listing, readInParts, unlessStopped, walk } from "./host-download";
 
 /** The host's connection, as this location needs it (the page shares one per host with its chats). */
 export type HostConn = {
@@ -282,23 +282,27 @@ export function hostLocation(conn: HostConn, o: HostLocationOptions): FileLocati
   }
   /** a folder as the host lists it now, and watched */
   async function listLive(dir: string): Promise<LocationEntry[]> {
-    const r = await call<{ entries: HostEntry[] }>("fs.list", { path: await abs(dir) });
+    // (all of it: more than the host gives at once comes by pages)
+    const es = (await listing(call, await abs(dir))) as HostEntry[];
+    looked(dir);
+    return es.map((e) => shownAs(dir, e)).filter((e): e is LocationEntry => !!e);
+  }
+  /** One of the folder's, as it's shown; null: not a file anyone can open here. */
+  function shownAs(dir: string, e: HostEntry): LocationEntry | null {
+    if (typeof e?.name !== "string" || !e.name || e.name.includes("/")) return null;
+    // (a link is shown as what it leads to; one that leads nowhere this host shows (gone, or into the host's own
+    //  folder) isn't a file anyone can open here)
+    const kind = e.kind === "dir" || e.target === "dir" ? "folder" : e.kind === "file" || e.target === "file" ? "file" : null;
+    return kind && { path: join(dir, e.name), kind, size: kind === "folder" ? 0 : e.size, mtime_ms: e.mtime, version: version(e) };
+  }
+  /** A folder was listed: it's watched from now on. */
+  function looked(dir: string) {
     const at = listed.indexOf(dir);
     if (at >= 0) listed.splice(at, 1);
     listed.push(dir);
     if (listed.length > WATCH_MAX) listed.shift();
     if (watched.has(dir)) void ask(dir);
     settle();
-    const out: LocationEntry[] = [];
-    for (const e of Array.isArray(r?.entries) ? r.entries : []) {
-      if (typeof e?.name !== "string" || !e.name || e.name.includes("/")) continue;
-      // (a link is shown as what it leads to; one that leads nowhere this host shows (gone, or into the host's own
-      //  folder) isn't a file anyone can open here)
-      const kind = e.kind === "dir" || e.target === "dir" ? "folder" : e.kind === "file" || e.target === "file" ? "file" : null;
-      if (!kind) continue;
-      out.push({ path: join(dir, e.name), kind, size: kind === "folder" ? 0 : e.size, mtime_ms: e.mtime, version: version(e) });
-    }
-    return out;
   }
   const trashPath = (t: TrashItem) => { const r = rel(t.path) ?? t.path; return `${HOST_TRASH_DIR}/${t.id}${r}`; };
   const trashId = (p: string) => {
@@ -401,6 +405,17 @@ export function hostLocation(conn: HostConn, o: HostLocationOptions): FileLocati
         if (!es) throw notSaved(dir);
         return es.map((e) => ({ path: join(dir, e.name), kind: e.dir ? "folder" as const : "file" as const, size: e.dir ? 0 : e.size, mtime_ms: e.mtime, version: e.version }));
       });
+    },
+
+    async listPage(given, x) {
+      const dir = pathOf(given) ?? given, whole = async () => ({ full: true as const, entries: await this.list(given) });
+      if (dir === HOST_TRASH_DIR || standIn() || !conn.online()) return whole();
+      const r = await call<{ entries: HostEntry[]; offset?: number; total?: number; version?: string; found?: Record<string, number> }>("fs.list", { path: await abs(dir), ...x });
+      // (an older host lists it whole; so is one that fits in a page: what's hidden in it is then there to be shown)
+      if (typeof r?.total !== "number" || typeof r.version !== "string" || !Array.isArray(r.entries) || r.total <= x.limit) return whole();
+      looked(dir);
+      // (each keeps its place in the order: a link that leads nowhere is there too)
+      return { offset: r.offset ?? x.offset, total: r.total, version: r.version, ...(r.found ? { found: r.found } : {}), entries: r.entries.map((e) => shownAs(dir, e) ?? { path: join(dir, String(e.name)), kind: "file" as const, size: 0, mtime_ms: e.mtime, version: version(e) }) };
     },
 
     // (sha256 here is a content token, not a digest: the host's etag, given back as writeIfUnchanged's base, which the

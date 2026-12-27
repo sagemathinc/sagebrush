@@ -153,6 +153,12 @@ function follow(link: HostLink) {
     else if (method === "chat.list") {
       const chats = (p as { chats?: unknown } | null)?.chats, now = Array.isArray(chats) ? chats.filter((x) => x?.running === true).map((x) => x.id).sort().join() : running;
       if (now !== running) { running = now; soon(); }
+    } else if (method === "chat.changed") {
+      const p2 = p as { chats?: unknown; gone?: unknown } | null, s = new Set(running ? running.split(",") : []);
+      for (const c of Array.isArray(p2?.chats) ? p2.chats : []) if (c?.running === true) s.add(c.id); else s.delete(c?.id);
+      for (const id of Array.isArray(p2?.gone) ? p2.gone : []) s.delete(id);
+      const now = [...s].sort().join();
+      if (now !== running) { running = now; soon(); }
     } else if (method === "chat.event") {
       const e = (p as { event?: { method?: unknown; params?: { event?: { type?: unknown } } } } | null)?.event, type = e?.method === "turn.event" ? e.params?.event?.type : null;
       if (type === "turn_started" || type === "turn_finished") soon();

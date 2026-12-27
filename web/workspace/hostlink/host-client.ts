@@ -210,7 +210,7 @@ export async function connectHost(a: HostAddress, o: ConnectOptions): Promise<{ 
         else if (m && typeof m.method === "string" && m.id === undefined) { try { o.onNotify?.(m.method, m.params); } catch {} }
       } catch {
         // (anything that isn't this host's next message: the channel ends, for good)
-        kill(4400, "a bad channel message");
+        kill(4400, "something sent on it was missing or damaged");
       }
     });
   };

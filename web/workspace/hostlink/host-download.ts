@@ -84,7 +84,7 @@ type Listed = { entries?: Entry[]; total?: number; version?: string; truncated?:
 type WalkOptions = { signal?: AbortSignal; found?: (files: number) => void; wait?: (ms: number) => Promise<void> };
 /** All that's in one folder (the host's path), as it was at one moment: its pages are all of one version of it, or it's
  *  listed again from its start; one that never holds still is refused, never given in part. `page` may refuse more. */
-async function listing(call: Call, path: string, page: (all: Entry[]) => void, o: WalkOptions): Promise<Entry[]> {
+export async function listing(call: Call, path: string, page: (all: Entry[]) => void = () => {}, o: WalkOptions = {}): Promise<Entry[]> {
   const wait = o.wait ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)));
   for (let again = 0; again <= LIST_TRIES; again++) {
     if (again) await unlessStopped(wait(LIST_WAIT_MS * 2 ** (again - 1)), o.signal);
