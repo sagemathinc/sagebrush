@@ -5133,6 +5133,10 @@ def _beside_vector(name, f):
                 import _sage_common_ring
                 if type(o) is Series and r is (name == "__eq__") and _sage_common_ring.by_numbers(self._R, o._R) == "apart":
                     return not r  # (O(x^3) over GF(5) and over QQ)
+                if (r is (name == "__eq__") and type(o).__name__ == "FractionFieldElement" and _names(o.parent()._R) == (self._R._name,)
+                        and _exact_ring(self._R._base) and _exact_ring(o.parent()._R.base_ring())):
+                    # (f = n/d where f d = n: in the common ring the series of n/d is cut off)
+                    return (self * o.denominator() == o.numerator()) is (name == "__eq__")
                 return r
         except (NotImplementedError, TypeError) as e:
             if type(o).__name__ == "RealIntervalElement" or type(e) is NotImplementedError and rests_on_rounding(self, o):
