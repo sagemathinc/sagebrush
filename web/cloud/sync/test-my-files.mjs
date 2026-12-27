@@ -223,7 +223,7 @@ window.tool = async (pass, o = {}) => {
   const f = { list: async () => new Map(await Promise.all([...files].map(async ([p, b]) => [p, await sha(b)]))), sha: async (p) => (files.has(p) ? sha(files.get(p)) : null), read: async (p) => files.get(p), write: async (p, b) => (files.set(p, new Uint8Array(b)), true), remove: async (p) => files.delete(p), rename: async (x, y) => (files.set(y, files.get(x)), files.delete(x), "done") };
   const client = o.client ?? new m.CloudClient(""), kept = new Map(), vid = mf.view.vid;
   const sync = new m.VolumeSync(f, { vid, client, device: "tool", repo: await m.VolumeSync.open(client, core, vid, pass), store: { get: (k) => kept.get(k) ?? null, set: (k, v) => void kept.set(k, v) }, ...(o.now ? { now: o.now } : {}) });
-  return { put: (p, t) => void files.set(p, enc.encode(t)), text: (p) => (files.has(p) ? dec.decode(files.get(p)) : null), paths: () => [...files.keys()].sort(), sync: () => sync.sync() };
+  return { put: (p, t) => void files.set(p, enc.encode(t)), del: (p) => void files.delete(p), text: (p) => (files.has(p) ? dec.decode(files.get(p)) : null), paths: () => [...files.keys()].sort(), sync: () => sync.sync() };
 };
 window.ready = true;
 </script>`;
@@ -1625,10 +1625,10 @@ try {
     ok(file62 === "a file now" && way62.trash.includes("/w62k/") && !way62.trash.some((p) => p.startsWith("/w62k/") && p !== "/w62k/") && J(put62) === J(["/w62k", "/w62k (2)/", "/w62k (2)/in/", "/w62k (2)/in/y.txt", "/w62k (2)/x.txt"]), "62: …a file made at its name there: the folder whole in Trash here, and put back with all that was in it", { file62, way62, put62 });
     // (one beside them that this browser can't read is only in Cloud: the folder stays)
     await a.ev(`put("/w62m/x.txt", "x").then(() => tool(${J(PASS)})).then(async (t) => { await mf.flush(); window.t = t; await t.sync(); t.put("w62m/n.ipynb", "{ not a notebook"); return (await t.sync()).state; })`); await trySend(g);
-    const only62 = await g.ev(`view().unread`);
+    const only62 = await g.ev(`mf.view.unread ?? []`);
     await a.ev(`(async () => { await t.sync(); t.del("w62m/x.txt"); await t.sync(); })().then(() => true)`); await trySend(g);
     const lone62 = await at62(g);
-    ok(only62?.some((p) => p.endsWith("w62m/n.ipynb")) && lone62.here.includes("/w62m/") && !lone62.here.includes("/w62m/x.txt") && lone62.trash.includes("/w62m/x.txt") && !lone62.trash.includes("/w62m/"), "62: …one beside it that this browser can't read, only in Cloud: the folder stays, its file goes by itself", { only62, lone62 });
+    ok(only62?.some((p) => p.endsWith("w62m/n.ipynb")) && lone62.here.includes("/w62m/") && !lone62.here.includes("/w62m/x.txt") && lone62.trash.includes("/w62m/x.txt") && !lone62.trash.includes("/w62m/"), "62: …one beside it that this browser can't read, only in Cloud: the folder stays, its file goes by itself", { only62, here: lone62.here.filter((p) => p.startsWith("/w62m")), trash: lone62.trash.filter((p) => p.startsWith("/w62m")) });
     // (a file written here once the sync has listed it, and one written as the folder goes: kept, with what was written)
     for (const [k, when] of [["h", "stat"], ["i", "remove"]]) {
       await a.ev(`(async () => { await put("/w62${k}/x.txt", "x"); await put("/w62${k}/y.txt", "y"); })()`); await trySend(a); await trySend(g);
