@@ -175,20 +175,18 @@ let state;
   WANT["notes/a.md"] = "ALPHA 2\n";
   ok(!n.error && same((await copyOf(v)).files, WANT) && n.again === false, "a change that keeps the size and the time is seen", n.error?.message);
   // (written just now: saved, but looked at again)
-  // (its change time kept at now till the save has read it, however long a busy machine takes to get there)
-  const q = join(F, "now.txt");
-  writeFileSync(q, "one");
-  const touching = setInterval(() => chmodSync(q, statSync(q).mode & 0o777), 50);
-  const a = await saveIn(v, F, { ...R, state });
-  clearInterval(touching);
+  // (changed a second before the save reads it, however long a busy machine took to get there: when it first says how much
+  //  there is to read, the file is touched and the save held for that second, well inside the two that it takes for lately.
+  //  Only then: what the save keeps of the file is as it stays)
+  const written = (p) => { let first = true; writeFileSync(p, "one"); return () => { if (first) { chmodSync(p, statSync(p).mode & 0o777); Bun.sleepSync(1000); } first = false; }; };
+  const a = await saveIn(v, F, { ...R, state, progress: written(join(F, "now.txt")) });
   ok(a.again === true, "a file written this moment: saved, and looked at again");
   await Bun.sleep(2100);
   const b = await saveIn(v, F, { ...R, state });
   ok(b.again === false && b.generation === a.generation && b.steps === 0, "and once it's settled, HEAD stays: the same bytes are no new version", [a.generation, b.generation]);
   WANT["now.txt"] = "one";
   // (…also when it looks the same as then, a second write within the clock's tick: read again, not taken for saved)
-  writeFileSync(join(F, "tick.txt"), "one");
-  await saveIn(v, F, { ...R, state });
+  await saveIn(v, F, { ...R, state, progress: written(join(F, "tick.txt")) });
   let read = 0;
   await saveIn(v, F, { ...R, state, progress: (p) => { read = p.ofFiles; } });
   ok(read === 1, "a file saved in the moment it was written is read again, though nothing of it looks changed", read);
