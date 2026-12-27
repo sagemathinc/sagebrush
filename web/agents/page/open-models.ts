@@ -108,17 +108,19 @@ function turn(prompt: string, emit: (d: Draft) => void, chat: string, opened = o
   };
 }
 
-/** Choose (or change) the open model of a chat: the picker, then the chat's agent set and the page drawn for it. */
-export async function chooseOpenModel(t = current()) {
+/** Choose (or change) the open model of a chat: the picker, then the chat's agent set and the page drawn for it. Whether
+ *  the person chose one (the chat's model being another object says nothing: a merge with another tab's copy makes one). */
+export async function chooseOpenModel(t = current()): Promise<boolean> {
   let got: Awaited<ReturnType<typeof load>>;
-  try { got = await load(); } catch (e) { toast(`Couldn't load the open models: ${String((e as Error)?.message ?? e).slice(0, 200)}`, 8000); return; }
+  try { got = await load(); } catch (e) { toast(`Couldn't load the open models: ${String((e as Error)?.message ?? e).slice(0, 200)}`, 8000); return false; }
   const m = await got.c.pickOpenModel(modelOf(t.id));
-  if (!m) return;
+  if (!m) return false;
   if (isRunning(t)) interrupt(t);
   got.om.set(t as OMThread, m);
   session.agentChanged(t);
   renderAll();
   renderHeader();
+  return true;
 }
 
 /** An open model for one of the person's hosts: chosen in the same picker, with its key (`_key`: given to the host

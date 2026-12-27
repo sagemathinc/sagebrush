@@ -206,7 +206,10 @@ export function linuxAgents(d: LinuxFrameDeps): LinuxAgents {
     return new Promise((done) => {
       const dlg = el("div", { className: "lp-dlg" });
       dlg.setAttribute("role", "dialog");
-      const close = (v: string | null) => { dlg.remove(); if (unchoose === none) unchoose = null; done(v); };
+      // (wherever the keyboard is, and taken: the Escape that closes the chooser doesn't also stop a running turn. One in a
+      //  dialog opened over it is that dialog's)
+      const esc = (e: KeyboardEvent) => { if (e.key !== "Escape" || (e.target instanceof Element && e.target.closest("dialog"))) return; e.preventDefault(); e.stopPropagation(); close(null); };
+      const close = (v: string | null) => { removeEventListener("keydown", esc, true); dlg.remove(); if (unchoose === none) unchoose = null; done(v); };
       const none = () => close(null);
       unchoose?.();
       unchoose = none;
@@ -238,7 +241,7 @@ export function linuxAgents(d: LinuxFrameDeps): LinuxAgents {
         box.replaceChildren(el("h2", { textContent: a.short }), el("p", { textContent: "Where should it run?" }), here, there, ...(carryRow ? [carryRow] : []), why, el("div", { className: "lp-row lp-row2" }, back, cancel().firstChild!));
         here.focus();
       };
-      dlg.addEventListener("keydown", (e: KeyboardEvent) => { if (e.key === "Escape") close(null); });
+      addEventListener("keydown", esc, true);
       dlg.onpointerdown = (e: PointerEvent) => { if (e.target === dlg) close(null); };
       dlg.append(box);
       document.body.append(dlg);
