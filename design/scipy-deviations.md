@@ -121,3 +121,18 @@ Proof. Both rows normalize to the distribution $(1)$, and the distance of equal 
 Pinned by `test/scipy-deviations.test.ts`.
 
 Ruling: under the general rule of December 21, 2026.
+
+## `scipy.stats`: bounds between two points, a NaN bound, complex arguments
+
+| Input | SciPy 1.18.1 | Sagebrush |
+|---|---|---|
+| `binom(2, .5).expect(lb=.5, ub=1.5)` | `0.8488263631567753` | `0.5` |
+| `binom(2, .5).expect(lb=1, ub=1.5)` | `1.0` | `0.5` |
+| `gaussian_kde([[0, 1, 0], [0, 0, 1]]).integrate_box([-inf, -inf], [0, nan])` | `0.0` | `nan` |
+| `uniform.cdf(np.array([.5+1j]))` | `[0.5+1.j]` | `NotImplementedError` |
+
+Proof. `expect` sums $k\,p(k)$ over the points of the support between the bounds. Between $\frac12$ and $\frac32$, and between $1$ and $\frac32$, the only one is $k = 1$, with $1 \cdot \frac12$. SciPy starts its steps at the bound itself, so it evaluates the binomial formula at $\frac12$, and it runs one step past an upper bound that is not a point. The mass of a box with an unknown bound is unknown, and SciPy's result for one and three dimensions is `nan`. A distribution function has real arguments. SciPy orders complex numbers by their real part and puts them in the formula for the real line; no function of a complex argument was promised, and a real result would hide the imaginary part.
+
+Pinned by `test/scipy-deviations.test.ts`.
+
+Ruling: under the general rule of December 21, 2026. Complex arguments are refused in words.

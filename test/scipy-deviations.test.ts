@@ -229,3 +229,27 @@ assert D.is_valid_dm(np.array([[False, True], [False, False]]), tol=.5) is False
 assert D.is_valid_dm(np.array([[False, False], [True, False]]), tol=.5) is False
 `);
 });
+
+test("scipy.stats: bounds between two points, a box with a NaN bound, complex arguments", () => {
+  run(`
+import numpy as np
+from scipy import stats
+b = stats.binom(2, .5)
+for lb, ub, want in ((.5, 1.5, .5), (1, 1.5, .5), (.5, 2, 1.), (1.2, 1.8, 0.), (-.5, .5, 0.), (-3.5, 9.5, 1.)):
+    assert abs(b.expect(lb=lb, ub=ub) - want) < 1e-14, (lb, ub)
+assert abs(b.expect(lb=.5, ub=1.5, conditional=True) - 1) < 1e-14
+assert abs(stats.binom(200, .5).expect(lb=89.5, ub=110.5) - stats.binom(200, .5).expect(lb=90, ub=110)) < 1e-9
+assert abs(stats.binom(2, .5, loc=3).expect(lb=3.5, ub=4.5) - 2) < 1e-14
+k = stats.gaussian_kde([[0, 1, 0], [0, 0, 1]])
+assert np.isnan(k.integrate_box([-np.inf] * 2, [0, np.nan])) and np.isnan(k.integrate_box([np.nan, 0], [1, 1]))
+for f in (lambda: stats.uniform.cdf(np.array([.5 + 1j])), lambda: stats.expon.pdf(.5 + 1j), lambda: stats.gamma.pdf([.5 + 1j], 2),
+          lambda: stats.norm.pdf(1, loc=1j), lambda: stats.binom.pmf(1 + 1j, 2, .5)):
+    try:
+        f()
+    except NotImplementedError as e:
+        assert "complex" in str(e)
+    else:
+        raise AssertionError("the imaginary part was dropped")
+assert stats.uniform.cdf(np.array([.5 + 0j])).tolist() == [.5]
+`);
+});

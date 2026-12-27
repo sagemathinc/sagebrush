@@ -68,10 +68,22 @@ def _ibeta_root(a, b, p):
     return x, y, lx
 
 
+def _real(a):
+    """a as float64.  Its imaginary part isn't dropped and text isn't read as a number"""
+    a = np.asarray(a)
+    if a.dtype.kind == "c":
+        if np.any(a.imag != 0):
+            raise NotImplementedError("scipy.stats distributions of complex numbers are not in Sagebrush")
+        a = a.real
+    elif a.dtype.kind in "US":
+        raise TypeError("scipy.stats distributions take numbers, not text (dtype %s)" % (a.dtype,))
+    return np.asarray(a, dtype=float)
+
+
 def _flat(*arrays):
     """the arguments broadcast together, as float64 copies flattened to 1-d (the
     computation's masks need an axis), and the broadcast shape to restore"""
-    b = np.broadcast_arrays(*[np.asarray(a, dtype=float) for a in arrays])
+    b = np.broadcast_arrays(*[_real(a) for a in arrays])
     shape = b[0].shape
     return shape, [np.array(x, dtype=float).reshape(-1) for x in b]
 
@@ -1597,6 +1609,13 @@ class rv_discrete(_Dist):
         a, b = self._support(*args)
         lo = a if lb is None else lb - loc
         hi = b if ub is None else ub - loc
+        if not self._sample:
+            # The terms are at the support's points between the bounds: a bound between two points is not one itself.
+            start = a if _math.isfinite(a) else 0
+            if lb is not None and _math.isfinite(lo):
+                lo = start + _math.ceil((lo - start) / self.inc) * self.inc
+            if ub is not None and _math.isfinite(hi):
+                hi = start + _math.floor((hi - start) / self.inc) * self.inc
 
         def term(x):
             return (x + loc if func is None else func(x + loc)) * self.pmf(x, *args)
@@ -3007,6 +3026,9 @@ ortho_group = _OrthoGroup()
 
 def __getattr__(name):
     # (the bootstrap's result and warning classes, from the statistics chunk when first asked for)
+    if name == "FitError":
+        from _scipy_rv import FitError
+        return FitError
     if name in ("BootstrapResult", "DegenerateDataWarning", "ConstantInputWarning", "NearConstantInputWarning"):
         import _scipy_stats_py
         return getattr(_scipy_stats_py, name)
