@@ -6,7 +6,7 @@
 //     this browser. One signed by a browser that isn't known is asked about, and no agent follows it.
 //   - What an agent of this page posts is stamped with this browser and its chat, whatever its call says.
 import { FROM, headOf, KEEP_MAX, keepable, keptNote } from "../../../host/src/board/kept";
-import { answeredText, askedIn, cut, DIGEST_LINES, DIGEST_WORDS, INSTRUCTIONS_BUDGET, line, nameOf, PER_HOUR, POST_KINDS, type PostKind, POSTS_MAX, QUIET_DAYS, quoted, READ_BUDGET, standingOf, TEXT_MAX, TITLE_MAX, words } from "../../../host/src/board/words";
+import { answeredText, askedIn, askedSince, cut, DIGEST_LINES, DIGEST_WORDS, INSTRUCTIONS_BUDGET, line, nameOf, PER_HOUR, POST_KINDS, type PostKind, POSTS_MAX, QUIET_DAYS, quoted, READ_BUDGET, standingOf, TEXT_MAX, TITLE_MAX, words } from "../../../host/src/board/words";
 import { everywhere } from "../../../host/src/global/everywhere";
 import { boardOf, CLAIM_MS, type GBy, type GPost, type GThread, type Kept, type PostData, sameBy } from "../../../host/src/global/records";
 import type { R } from "../../../host/src/memory/read";
@@ -115,7 +115,7 @@ export async function openBoard(copy: Copy, notes: Notes, o: BoardOptions) {
     if (t && t.posts.length >= POSTS_MAX) return no(`that thread has its ${POSTS_MAX} posts: start a new one`);
     const title = t ? undefined : line(i.title!);
     // (sent again as its answer was lost: the one there is)
-    for (const x of t ? [t] : all().values()) { const p = x.posts.find((q) => q.by === "person" && !q.ended && q.text === i.text && copy.tick() - (at2(x.id, q.id) ?? 0) < AGAIN_MS && q.until === i.until); if (p && (t || x.title === title)) return { ok: true, t: x, p }; }
+    for (const x of t ? [t] : all().values()) { const p = x.posts.find((q) => q.by === "person" && !q.ended && q.text === i.text && copy.tick() - (at2(x.id, q.id) ?? 0) < AGAIN_MS && q.until === i.until && !(t && askedSince(t.posts, q.id))); if (p && (t || x.title === title)) return { ok: true, t: x, p }; }
     const id = t?.id ?? newId("t"), post = newId("p");
     await copy.make("post", id, { post, ...(title ? { title } : {}), kind: "note", text: i.text, ...(i.until !== undefined ? { until: i.until } : {}) } satisfies PostData, "person");
     return { ok: true, ...findPost(post, id)! };
@@ -173,7 +173,7 @@ export async function openBoard(copy: Copy, notes: Notes, o: BoardOptions) {
   }
   const kindOf = (k: unknown): PostKind | null => (k === undefined ? "note" : (POST_KINDS as readonly unknown[]).includes(k) ? (k as PostKind) : null);
   const NO_KIND = `kind is one of ${POST_KINDS.join(", ")}`, noThread = (id: unknown) => no(`there's no thread ${line(String(id)).slice(0, 40)}`);
-  const again = (t: GThread, chat: string, text: unknown, kind: PostKind) => t.posts.find((p) => isMine(p.by, chat) && p.text === text && p.kind === kind && now() - p.at < AGAIN_MS);
+  const again = (t: GThread, chat: string, text: unknown, kind: PostKind, reply = false) => t.posts.find((p) => isMine(p.by, chat) && p.text === text && p.kind === kind && now() - p.at < AGAIN_MS && !(reply && kind === "note" && askedSince(t.posts, p.id)));
   const agentPost = (chat: string, a: Record<string, unknown>) => guarded<{ t: GThread; like: GThread[] }>(async () => {
     const kind = kindOf(a.kind);
     if (!kind) return no(NO_KIND);
@@ -198,7 +198,7 @@ export async function openBoard(copy: Copy, notes: Notes, o: BoardOptions) {
       if (!t.posts.some((p) => p.kind === "question" && isMine(p.by, chat))) return no("answered: true is for whoever asked, and you asked nothing in that thread");
       if (typeof a.text === "string" && a.text.trim()) a.text = answeredText(a.text);
     }
-    const before = again(t, chat, a.text, kind);
+    const before = again(t, chat, a.text, kind, true);
     if (before) return { ok: true, t, post: before.id };
     const why = badWords(a.text) ?? tooMany(chat);
     if (why) return no(why);

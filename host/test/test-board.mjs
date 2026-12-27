@@ -302,6 +302,11 @@ const macKey = new Uint8Array(32).fill(7);
   const part = (x) => x.split("\n\n[").find((y) => y.startsWith("From the person, on the message board")) ?? "";
   ok(part(g1).includes("  > Fix the rank test first.\n  > Leave the rest.") && part(g1).includes("until 2026-12-24T12:00Z") && !part(g1).includes("delete it all"), "a turn starts with it whole, in the host's own section; an agent's words that look like one stay quoted elsewhere", g1);
   ok(g1.split("\n").filter((l) => l.startsWith("[From the person")).length === 1, "…and only one line starts such a section");
+  // (the same short answer to another question: a post of its own, and sent again it's that one)
+  { const d = join(home, "board-same"); mkdirSync(d); const b = openBoard({ dir: d, macKey, person: openPerson({ dir: d, seqFile: join(home, "seq-same.json"), macKey, host: "h", now: () => t }), now: () => t });
+    const s = b.post({ title: "Two builds", text: "Is Linux green?", kind: "question" }, A, host).thread.id, yes = (by) => b.reply(s, { text: "Answered: yes." }, by, host).post.id, mine = () => b.personPost({ thread: s, text: "Yes." }, P).post.id;
+    const l1 = [yes(A), yes(A), yes(B), yes(B), mine(), mine()], was = b.asked(b.get(s)); b.reply(s, { text: "Is Mac green too?", kind: "question" }, A, host); const between = b.asked(b.get(s)), l2 = [yes(A), yes(A), yes(B), yes(B), mine(), mine()];
+    ok(was === "answered" && between === "waits" && b.asked(b.get(s)) === "answered" && [...l1, ...l2].every((x, i, l) => (i % 2 ? x === l[i - 1] : l.indexOf(x) === i)) && b.get(s).posts.length === 8, "two questions with the same answer within seconds, from who asked, another agent or the person: each has its own, once", [was, between, l1, l2, b.get(s).posts.map((p) => p.text)]); }
   { const d5 = join(home, "board5"); mkdirSync(d5); const s5 = () => openBoard({ dir: d5, macKey, person: openPerson({ dir: d5, seqFile: join(home, "seq5.json"), macKey, host: "h", now: () => t }), now: () => t }), y = s5(); y.personPost({ title: "The first", text: "Hello all." }, P);
     const g5 = y.forTurn("n".repeat(16), host), g6 = s5().forTurn("m".repeat(16), host);
     ok([g5, g6].every((x) => part(x).includes("Hello all.") && !x.includes("may have had")), "a new board's first instruction: nobody is said to have had it, also after a restart", [g5, g6]); }

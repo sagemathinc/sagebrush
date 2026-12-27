@@ -42,6 +42,9 @@ export function askedIn<B>(t: { done?: unknown; posts: readonly { kind: string; 
   }
   return out;
 }
+/** Whether a question came into the thread after that post: the same words then answer that one, and aren't a call sent
+ *  again as its answer was lost. */
+export const askedSince = <P extends { id: string; kind: string }>(posts: readonly P[], id: string) => posts.slice(posts.findIndex((p) => p.id === id) + 1).some((p) => p.kind === "question");
 export const answeredText = (s: string) => (SAYS_SO.test(s) ? s : ANSWERED + s);
 /** The agents a post's words name: "@relay-tests", "@relay-tests@studio". Not in code, nor in what it quotes, nor "\\@this". */
 export function namesIn(text: string): string[] {

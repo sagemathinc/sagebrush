@@ -236,6 +236,14 @@ const chat = "aaaaaaaaaaaaaaaa", G = new Set(["global", "host"]);
   ok(ids.size === n && (await P.call("board.list", { after: last })).result && (await P.call("board.list", { after: "t0000ffffff" })).error, "the threads, a page at a time: all of them, also from one that has left the list");
 }
 
+// ================= the same short answer to another question
+{
+  const P = await browser(), T = (n, a) => P.tools.call("chat-1", n, a), q = /t[0-9a-f]{10}/.exec((await T("board_post", { title: "Where is the wren data?", text: "?", kind: "question" })).text)[0], of = async () => (await P.call("board.list", {})).result.threads.find((x) => x.id === q).asks;
+  const yes = async () => /p[0-9a-f]{10}/.exec((await T("board_reply", { thread: q, text: "Yes.", answered: true })).text)?.[0], own = async () => (await P.call("board.post", { thread: q, text: "Yes." })).result.post.id;
+  const l1 = [await yes(), await yes(), await own(), await own()]; await T("board_reply", { thread: q, text: "And the robin data?", kind: "question" }); const between = await of(), l2 = [await yes(), await yes(), await own(), await own()];
+  ok(between === "waits" && await of() === "answered" && [...l1, ...l2].every((x, i, l) => x && (i % 2 ? x === l[i - 1] : l.indexOf(x) === i)), "another question with the same answer within seconds: that has its own, once, from who asked or the person", [between, await of(), l1, l2]);
+}
+
 // ================= with two hosts
 const home = tempHome(), H1 = host(home, "lite"), H2 = host(home, "dev");
 try {
