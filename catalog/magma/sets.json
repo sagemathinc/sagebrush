@@ -78,5 +78,241 @@
     "tags": [
       "sequences and sets"
     ]
+  },
+  {
+    "name": "ChangeUniverse",
+    "kind": "function",
+    "signature": "(<SeqEnum> S, <Str> U) -> SeqEnum",
+    "summary": "A sequence or set with its elements coerced into U; also ChangeUniverse(~S, U).",
+    "examples": [
+      {
+        "code": "ChangeUniverse([1, 7], GF(3));",
+        "expected": "[ 1, 1 ]\n"
+      }
+    ],
+    "differs": [
+      "A multiset keeps its number of elements when two of them become equal; Magma's loses some."
+    ],
+    "status": "partial",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "sets"
+    ]
+  },
+  {
+    "name": "IndexedSetToSequence",
+    "kind": "function",
+    "signature": "(<SetIndx> S) -> SeqEnum",
+    "summary": "The sequence of the elements of an indexed set.",
+    "examples": [
+      {
+        "code": "IndexedSetToSequence({@ 3, 1 @});",
+        "expected": "[ 3, 1 ]\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "sets"
+    ]
+  },
+  {
+    "name": "IndexedSetToSet",
+    "kind": "function",
+    "signature": "(<SetIndx> S) -> SetEnum",
+    "summary": "The set of the elements of an indexed set.",
+    "examples": [
+      {
+        "code": "IndexedSetToSet({@ 3, 1 @});",
+        "expected": "{ 1, 3 }\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "sets"
+    ]
+  },
+  {
+    "name": "IsComplete",
+    "kind": "function",
+    "signature": "(<SeqEnum> S) -> BoolElt",
+    "summary": "Whether each entry of a sequence is defined.",
+    "examples": [
+      {
+        "code": "S := [1, 2]; S[4] := 1; IsComplete(S);",
+        "expected": "false\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "sets"
+    ]
+  },
+  {
+    "name": "Isetseq",
+    "kind": "function",
+    "signature": "(<SetIndx> S) -> SeqEnum",
+    "summary": "The sequence of the elements of an indexed set, as IndexedSetToSequence.",
+    "examples": [
+      {
+        "code": "Isetseq({@ 3, 1 @});",
+        "expected": "[ 3, 1 ]\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "sets"
+    ]
+  },
+  {
+    "name": "Isetset",
+    "kind": "function",
+    "signature": "(<SetIndx> S) -> SetEnum",
+    "summary": "The set of the elements of an indexed set, as IndexedSetToSet.",
+    "examples": [
+      {
+        "code": "Isetset({@ 3, 1 @});",
+        "expected": "{ 1, 3 }\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "sets"
+    ]
+  },
+  {
+    "name": "Multiplicities",
+    "kind": "function",
+    "signature": "(<SetMulti> S) -> SeqEnum",
+    "summary": "How often each element of the multiset S is in it, in the order in which S lists its elements.",
+    "examples": [
+      {
+        "code": "Multiplicities({* 5, 7, 7 *});",
+        "expected": "[ 1, 2 ]\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "sets"
+    ]
+  },
+  {
+    "name": "Multiset",
+    "kind": "function",
+    "signature": "(<SeqEnum> S) -> SetMulti",
+    "summary": "The multiset of the elements of a sequence or set, each as often as it is there.",
+    "examples": [
+      {
+        "code": "Multiset([1, 2, 2, 3, 3, 3]);",
+        "expected": "{* 1, 2^^2, 3^^3 *}\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "sets"
+    ]
+  },
+  {
+    "name": "MultisetToSet",
+    "kind": "function",
+    "signature": "(<SetMulti> S) -> SetEnum",
+    "summary": "The set of the elements of a multiset.",
+    "examples": [
+      {
+        "code": "MultisetToSet({* 1^^3, 2 *});",
+        "expected": "{ 1, 2 }\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "sequences and sets"
+    ]
+  },
+  {
+    "name": "Multisets",
+    "kind": "function",
+    "signature": "(<SetEnum> S, <RngIntElt> k) -> SetEnum",
+    "summary": "The multisets of k elements of the set S.",
+    "examples": [
+      {
+        "code": "#Multisets({1..5}, 3);",
+        "expected": "35\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "sequences and sets"
+    ]
+  },
+  {
+    "name": "SequenceToMultiset",
+    "kind": "function",
+    "signature": "(<SeqEnum> S) -> SetMulti",
+    "summary": "The multiset of the elements of a sequence.",
+    "examples": [
+      {
+        "code": "SequenceToMultiset([1, 1, 2]);",
+        "expected": "{* 1^^2, 2 *}\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "sequences and sets"
+    ]
+  },
+  {
+    "name": "SetToIndexedSet",
+    "kind": "function",
+    "signature": "(<SetEnum> S) -> SetIndx",
+    "summary": "The indexed set of the elements of a set.",
+    "examples": [
+      {
+        "code": "SetToIndexedSet({1, 2});",
+        "expected": "{@ 1, 2 @}\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "sets"
+    ]
+  },
+  {
+    "name": "SetToMultiset",
+    "kind": "function",
+    "signature": "(<SetEnum> S) -> SetMulti",
+    "summary": "The multiset with each element of S once.",
+    "examples": [
+      {
+        "code": "SetToMultiset({1, 2});",
+        "expected": "{* 1, 2 *}\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "sequences and sets"
+    ]
   }
 ]

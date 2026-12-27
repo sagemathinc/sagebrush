@@ -783,5 +783,23 @@
     "tags": [
       "matrices"
     ]
+  },
+  {
+    "name": "ElementToSequence",
+    "kind": "function",
+    "signature": "(<Any> x) -> SeqEnum",
+    "summary": "The entries of a matrix or vector, the coefficients of a polynomial or field element, as Eltseq.",
+    "examples": [
+      {
+        "code": "ElementToSequence(Matrix(2, 2, [1, 2, 3, 4]));",
+        "expected": "[ 1, 2, 3, 4 ]\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "matrices"
+    ]
   }
 ]

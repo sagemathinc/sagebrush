@@ -690,5 +690,79 @@
     "tags": [
       "structures"
     ]
+  },
+  {
+    "name": "Booleans",
+    "kind": "function",
+    "signature": "() -> Bool",
+    "summary": "The structure of the values true and false.",
+    "examples": [
+      {
+        "code": "Booleans(); #Booleans(); [b : b in Booleans()];",
+        "expected": "Boolean Structure\n2\n[ false, true ]\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "structures"
+    ]
+  },
+  {
+    "name": "Category",
+    "kind": "function",
+    "signature": "(<Any> x) -> Cat",
+    "summary": "The type of a value, as Type.",
+    "examples": [
+      {
+        "code": "Category(1/2);",
+        "expected": "FldRatElt\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "structures"
+    ]
+  },
+  {
+    "name": "Id",
+    "kind": "function",
+    "signature": "(<Str> G) -> Elt",
+    "summary": "The identity of a group, or the 1 of a ring.",
+    "examples": [
+      {
+        "code": "Id(AbelianGroup([2, 3])); Id(Integers());",
+        "expected": "0\n1\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "structures"
+    ]
+  },
+  {
+    "name": "One",
+    "kind": "function",
+    "signature": "(<Rng> R) -> RngElt",
+    "summary": "The 1 of a ring.",
+    "examples": [
+      {
+        "code": "One(GF(5));",
+        "expected": "1\n"
+      }
+    ],
+    "differs": [
+      "One of an abelian group is not supported yet: Magma's is its element [1, ..., 1], not its identity."
+    ],
+    "status": "partial",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "structures"
+    ]
   }
 ]
