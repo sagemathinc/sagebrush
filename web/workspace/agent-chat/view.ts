@@ -245,7 +245,7 @@ export function turnNode(thread: Thread, turn: Turn, h: TurnHooks): HTMLElement 
   if (h.next) foldSteps(parts, steps, going);
   // (its last line stands under a line of steps: that one takes the turn's own space below, so it moves nothing as it comes)
   if (h.next && /^<details class="(?:steps|tool)\b/.test(parts.at(-1) ?? "")) div.classList.add("step-last");
-  if (going) div.classList.add("going");
+  if (h.next && going) div.classList.add("going");
   // (a failed or interrupted turn: Retry, which sends the same message again as a new turn below; once retried, said so)
   const failed = turn.outcome === "error" || turn.outcome === "interrupted";
   // (the provider refuses every message: another try is no way on)
@@ -454,9 +454,9 @@ function stepsLine(det: HTMLElement, scope: string) {
   return {
     was: said.some((k) => openChoice.get(k)) || rows.some((k) => openChoice.get(`${scope}|${k}`) && !with_.has(k)) || (said.length ? false : undefined),
     choose(open: boolean) {
-      for (const k of lines) { openChoice.delete(k); shutWith.delete(k); }
-      remember(openChoice, lines[0], open);
-      if (!open) remember(shutWith, lines[0], new Set(rows));
+      // (each of its calls' lines: a file's row that leaves it makes two of it)
+      const shut = new Set(rows);
+      for (const k of lines) { shutWith.delete(k); remember(openChoice, k, open); if (!open) remember(shutWith, k, shut); }
     },
   };
 }
