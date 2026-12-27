@@ -1211,19 +1211,20 @@ The rest:
   before tspan does, can take tiny steps until the run is interrupted:
   many tiny steps in a row can also be a fast transient, after which the
   steps grow again;
-- linprog finds no feasible point (exitflag -2) when a constraint is off by
+- linprog's answer counts as proved when it satisfies the constraints as
+  given and its multipliers show that no point is cheaper, or that no point
+  satisfies them. Where the first attempt's isn't, the rows, the columns and
+  the costs are divided by powers of 2 near the geometric middle of their
+  coefficients, since the tolerances are for coefficients near 1. Where that
+  isn't proved either (columns that nearly depend on each other, as the
+  powers in a polynomial fit), the same method runs on integers, without
+  rounding: every double is a whole number over a power of 2. A limit on the
+  iterations that the user sets is for all attempts together.
+  It finds no feasible point (exitflag -2) when a constraint is off by
   more than 1e-9 of the size of its own terms (or of 1), at most 1e-7
   (ConstraintTolerance's default) unless rounding needs more, 1e-12 of that
-  size, and a second attempt, each row divided by a power of 2 near its
-  largest coefficient, finds none either. That attempt's point, and its
-  direction when it is unbounded, must satisfy the rows as given to 1e-12 of
-  the size of their terms, after a move into the bounds. A limit on the
-  iterations that the user sets is for both attempts. The answer
-  counts as proved when it satisfies the constraints as given and its
-  multipliers show that no point is cheaper. Where that fails, the rows, the
-  columns and the costs are divided by powers of 2 near the geometric middle
-  of their coefficients, since the tolerances are for coefficients near 1,
-  and the answer found then needs the same proof.
+  size, and a last attempt, each row divided by a power of 2 near its
+  largest coefficient, finds none either.
   So a row of tiny coefficients counts as much as any other:
   `linprog(1,-1e-13,-1e-13,[],[],0,2)` is 1, the least x with
   -1e-13 x <= -1e-13, where MATLAB R2026b prints 0, off by less than its

@@ -110,6 +110,24 @@ test("linprog: rows, columns and costs of very different sizes", () => {
     "2 6 -36 1", "1 1 1 1"]);
 });
 
+test("linprog: columns that nearly depend on each other, as the powers in a polynomial fit", () => {
+  // The least largest error of a polynomial of degree d at the 30 points. f must be the largest error of x's own
+  // polynomial, and the multipliers must give the same value (weak duality), which proves that no polynomial is better.
+  const out = run([
+    "o = optimoptions('linprog', 'Display', 'none'); t = linspace(0, 1, 30)'; y = round(exp(2 * t), 6);",
+    "for d = [3 5 7]",
+    "  X = t .^ (d:-1:0); A = [X -ones(30, 1); -X -ones(30, 1)]; b = [y; -y];",
+    "  [x, f, g, ~, l] = linprog([zeros(d + 1, 1); 1], A, b, [], [], [], [], o);",
+    "  fprintf('%d %d %d %.5e\\n', g, abs(max(abs(X * x(1:end-1) - y)) - f) < 1e-12, all(l.ineqlin >= 0) && abs(-b' * l.ineqlin - f) < 1e-12, f)",
+    "end",
+    // (x1 + 1e-13 x2 <= 10 and 1e-13 x1 + x2 <= 1e-13 with x >= 0: x1 is at most 1)
+    "[x, f, g] = linprog([-1; 0], [1e-13 1; 1 1e-13], [1e-13; 10], [], [], [0; 0], [20; 20], o); fprintf('%g %g %g %d\\n', x, f, g)",
+    // (a limit on the iterations counts those of every attempt)
+    "[~, ~, g, u] = linprog(1, [1e5; -1e5], [1e5; -100000.00005], [], [], 0, [], optimoptions(o, 'MaxIterations', 3)); fprintf('%d %d\\n', g, u.iterations)",
+  ]);
+  assert.deepEqual(out, ["1 1 1 1.49827e-02", "1 1 1 1.22241e-04", "1 1 1 6.98507e-07", "1 0 -1 1", "0 3"]);
+});
+
 test("expm: a large independent block leaves the others' digits alone", () => {
   // (exp([1 1; 1 1]) is [e^2 + 1, e^2 - 1; e^2 - 1, e^2 + 1] / 2)
   const out = run([

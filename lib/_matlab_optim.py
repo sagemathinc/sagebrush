@@ -7,7 +7,7 @@ lsqcurvefit and linprog.  Each is written from its documentation page and a publ
   Wright, algorithms 3.5, 3.6 and 6.1), the gradient by forward differences unless the function supplies it;
 - lsqcurvefit: the Levenberg-Marquardt method (Marquardt, J. SIAM 11, 1963), its steps projected onto the bounds;
 - linprog: the two-phase simplex method with Bland's rule (Dantzig; Bland, Math. Oper. Res. 2, 1977), the
-  Lagrange multipliers from the final basis.
+  Lagrange multipliers from the final basis; where these don't prove the answer, the same method on integers.
 
 The exit flags, the output structures' fields (in MATLAB's order), the default 'final' display texts and the
 error identifiers are those of an observed MATLAB R2026b run (values and identifiers only).  The iterates are this
@@ -834,9 +834,9 @@ def linprog_(nargout, f, A=None, b=None, Aeq=None, beq=None, lb=None, ub=None, o
             if np.any(r1 != 1) or np.any(r2 != 1):
                 # (a limit the user set is for both; the answer must hold for the constraints as they were given)
                 again = _simplex(c, A1 / r1[:, None], b1 / r1, Ae / r2[:, None], be / r2, lo, hi, maxit - it if user else maxit)
+                it += again[5]
                 if again[0] == 3 and user or again[0] in (0, 2) and _holds(again, A1, b1, Ae, be, lo, hi):
-                    status, x, y_rows, y_eq, red, more = again
-                    it += more
+                    status, x, y_rows, y_eq, red = again[:5]
                     if status == 0:
                         y_rows, y_eq = y_rows / r1, y_eq / r2
         if status == 0:
@@ -928,8 +928,8 @@ def _least(g, lo, hi, size):
 
 def _optimal(res, c, Ai, bi, Ae, be, lo, hi):
     """whether res's point satisfies the constraints and its multipliers prove that no point is cheaper: they are
-    nonnegative for the rows of Ai, and the bound they give (weak duality) is the point's cost, up to 1e-9 of the size
-    of the terms"""
+    nonnegative for the rows of Ai, and the bound they give (weak duality) is the point's cost, up to 1e-9 of the cost's
+    terms or the rounding of the others"""
     if not _satisfies(res[1], Ai, bi, Ae, be, lo, hi):
         return False
     x, y, z = res[1], res[2], res[3]
@@ -940,8 +940,11 @@ def _optimal(res, c, Ai, bi, Ae, be, lo, hi):
     if not np.all(np.isfinite(part)):
         return False
     held = ~np.isnan(at)
-    gap = np.sum(np.abs(left[held] * (x[held] - at[held]))) + np.sum(np.abs(y * (bi - Ai @ x)))
-    return bool(gap <= 1e-9 * (np.abs(c) @ np.abs(x) + np.abs(bi) @ y + np.abs(be) @ np.abs(z)))
+    # (what _least takes for rounding counts too: with large multipliers it can be more than the cost)
+    gap = (np.sum(np.abs(left[held] * (x[held] - at[held]))) + np.sum(np.abs(left[~held] * x[~held]))
+           + np.sum(np.abs(y * (bi - Ai @ x))))
+    cost = np.abs(c) @ np.abs(x)
+    return bool(gap <= max(1e-9 * cost, 1e-15 * (cost + np.abs(bi) @ y + np.abs(be) @ np.abs(z))))
 
 
 def _impossible(res, Ai, bi, Ae, be, lo, hi):
@@ -958,8 +961,8 @@ def _impossible(res, Ai, bi, Ae, be, lo, hi):
 
 def _solved(c, Ai, bi, Ae, be, lo, hi, maxit, user):
     """_simplex's result where the constraints and the multipliers prove it.  Its tolerances are for coefficients of
-    ordinary size, so where the proof fails _balanced_simplex is asked, whose answer needs the same proof.  A limit on
-    the pivots that the user set is for both"""
+    ordinary size, so where the proof fails _balanced_simplex is asked, whose answer needs the same proof.  Where that fails too,
+    _exact_simplex decides.  A limit on the pivots that the user set is for all of them"""
     given = Ai, bi, Ae, be, lo, hi
 
     def proved(r):
@@ -967,16 +970,26 @@ def _solved(c, Ai, bi, Ae, be, lo, hi, maxit, user):
     first = _simplex(c, *given, maxit)
     if first[0] == 3 or proved(first):
         return first
-    other = _balanced_simplex(c, *given, maxit - first[5] if user else maxit)
+    left = maxit - first[5] if user else maxit
+    other = _balanced_simplex(c, *given, left)
     it = first[5] + other[5]
     if proved(other) or other[0] == 3 and user:
         return other[:5] + (it,)
+    # (columns that nearly depend on each other, as the powers in a polynomial fit: rounding misleads both attempts)
+    try:
+        exact = _exact_simplex(c, *given, left - other[5] if user else _math.inf)
+    except OverflowError:
+        exact = None
+    if exact is not None:
+        it += exact[5]
+        if exact[0] in (0, 2, 3) or _impossible(exact, *given):
+            return exact[:5] + (it,)
+    # (no point satisfies the constraints exactly, but one may but for rounding)
     if other[0] == 0 and _satisfies(other[1], *given) and (
             first[0] == 0 and (c @ other[1] < c @ first[1] or not _satisfies(first[1], *given))):
         # (neither is proved: the cheaper point of the two that satisfy the constraints)
         return other[:5] + (it,)
-    # (without a feasible point linprog_ tries once more, and counts these pivots only then)
-    return first[:5] + (it if first[0] != 1 else first[5],)
+    return first[:5] + (it,)
 
 
 def _balanced_simplex(c, Ai, bi, Ae, be, lo, hi, maxit):
@@ -1165,6 +1178,173 @@ def _simplex(c, Ai, bi, Ae, be, lo, hi, maxit, relative=False):
     upper = np.where(np.abs(upper) < 1e-12, 0.0, upper)
     y_ineq = np.where(np.abs(y_ineq) < 1e-12, 0.0, y_ineq)
     return 0, x, y_ineq, -y[mi:], (lower, upper), it[0]
+
+
+def _whole(values):
+    """(integers, q): the doubles times their least common denominator q, a power of 2; no rounding"""
+    pairs = [float(v).as_integer_ratio() for v in values]
+    q = max([d for _, d in pairs] or [1])
+    return [p * (q // d) for p, d in pairs], q
+
+
+def _exact_pivot(M, D, basic, free, r, k):
+    """exchange the basic variable of row r and the nonbasic one of column k in the table M / D of integers: the new D.
+    Each entry stays a determinant of the constraints' numbers, so the divisions leave no rest (Edmonds, J. Res. NBS
+    71B, 1967)"""
+    top = M[r]
+    p = top[k]
+    for i, row in enumerate(M):
+        if i != r:
+            f = row[k]
+            row = [(a * p - f * t) // D for a, t in zip(row, top)] if f else [a * p // D for a in row] if p != D else row
+            row[k] = -f
+            M[i] = row
+    top[k] = D
+    if p < 0:
+        M[:] = [[-a for a in row] for row in M]
+        p = -p
+    basic[r], free[k] = free[k], basic[r]
+    return p
+
+
+def _exact_loop(M, D, basic, free, costs, closed, it, maxit, first=None):
+    """primal simplex steps on the table of integers until no cost in the row `costs` is negative: (0, D), (2, D,
+    column) when the cost has no lower bound, (3, D) at maxit steps.  The most negative cost enters; after many steps
+    without progress it is the smallest index, Bland's rule, which can't cycle.  Ties of the ratio test go to the
+    variable `first`, then to the smallest index"""
+    still = 0
+    while True:
+        cost = M[costs]
+        able = [k for k, v in enumerate(free) if cost[k] < 0 and v not in closed]
+        if not able:
+            return 0, D
+        if still > 2 * (len(basic) + len(free)):
+            enter = min(able, key=lambda k: free[k])
+        else:
+            enter = min(able, key=lambda k: cost[k])
+        row = None
+        for i in range(len(basic)):
+            a = M[i][enter]
+            if a > 0:
+                d = -1 if row is None else M[i][-1] * M[row][enter] - M[row][-1] * a
+                if d < 0 or d == 0 and basic[row] != first and (basic[i] == first or basic[i] < basic[row]):
+                    row = i
+        if row is None:
+            return 2, D, enter
+        if it[0] >= maxit:
+            return 3, D
+        still = still + 1 if M[row][-1] == 0 else 0
+        D = _exact_pivot(M, D, basic, free, row, enter)
+        it[0] += 1
+
+
+def _exact_simplex(c, Ai, bi, Ae, be, lo, hi, maxit):
+    """_simplex's result without rounding: every double is a whole number over a power of 2, so the two-phase simplex
+    method runs on a table of integers with one common denominator, and only its answer is rounded.  OverflowError
+    where that is beyond the largest double"""
+    n = c.size
+    zs = []  # (variable j, sign): x_j = bound + sign * z with z >= 0; two z for a variable without bounds
+    bounds = [0.0] * n
+    for j in range(n):
+        if np.isfinite(lo[j]) or np.isfinite(hi[j]):
+            zs.append((j, 1 if np.isfinite(lo[j]) else -1))
+            bounds[j] = float(lo[j] if np.isfinite(lo[j]) else hi[j])
+        else:
+            zs.extend([(j, 1), (j, -1)])
+    nz = len(zs)
+    base, qb = _whole(bounds)
+    both = [j for j in range(n) if np.isfinite(lo[j]) and np.isfinite(hi[j])]
+    given = [(a, b) for a, b in zip(Ai.tolist(), bi.tolist())]
+    given += [([1.0 if k == j else 0.0 for k in range(n)], float(hi[j])) for j in both]
+    mi = len(given)
+    given += [(a, b) for a, b in zip(Ae.tolist(), be.tolist())]
+    M, scale = [], []  # (each constraint's coefficients of z and its right side, and what it was multiplied by)
+    for a, b in given:
+        v, q = _whole(list(a) + [b])
+        M.append([v[j] * s * qb for j, s in zs] + [v[n] * qb - sum(v[j] * base[j] for j in range(n) if v[j])])
+        scale.append(q * qb)
+    m = len(M)
+    cw, qc = _whole(c.tolist())
+    M.append([cw[j] * s for j, s in zs] + [0])
+    D = 1
+    free, basic = list(range(nz)), list(range(nz, nz + m))  # (the z, then each row's slack)
+    closed = set(range(nz + mi, nz + m))  # (an equation's slack is 0)
+    it = [0]
+
+    def multipliers(row, by):
+        # (the costs in that row of the table: a slack's is its constraint's multiplier)
+        y, r = np.zeros(m), np.zeros(nz)
+        for k, v in enumerate(free):
+            if v < nz:
+                r[v] = M[row][k] / (D * by)
+            elif v < nz + m:
+                y[v - nz] = M[row][k] * scale[v - nz] / (D * by)
+        return y, r
+    # (in each equation a z takes the slack's place, or the equation follows from the others or contradicts them)
+    r = mi
+    while r < len(basic):
+        k = max((k for k in range(nz) if free[k] < nz), key=lambda k: abs(M[r][k]), default=None)
+        if k is not None and M[r][k]:
+            D = _exact_pivot(M, D, basic, free, r, k)
+            r += 1
+        elif M[r][-1]:
+            return 1, None, None, None, None, it[0]
+        else:
+            del M[r], basic[r]
+    if any(M[i][-1] < 0 for i in range(len(basic))):
+        # (phase 1: by how much, at the least, all the constraints must be loosened)
+        loose = nz + m
+        rows = len(basic)
+        for i, row in enumerate(M):
+            row.insert(-1, -D if i < rows else 0)
+        M.append([0] * len(free) + [D, 0])
+        free.append(loose)
+        D = _exact_pivot(M, D, basic, free, min(range(rows), key=lambda i: M[i][-1]), len(free) - 1)
+        it[0] += 1
+        res = _exact_loop(M, D, basic, free, rows + 1, closed, it, maxit, loose)
+        D = res[1]
+        if res[0] == 3:
+            return 3, None, None, None, None, it[0]
+        if M[-1][-1]:
+            y, _ = multipliers(rows + 1, 1)
+            y = y / (float(np.max(np.abs(y))) or 1.0)
+            return 1, None, y[:Ai.shape[0]], y[mi:], None, it[0]
+        if loose in basic:
+            r = basic.index(loose)
+            k = next((k for k, v in enumerate(free) if M[r][k] and v not in closed), None)
+            if k is None:
+                del M[r], basic[r]
+            else:
+                D = _exact_pivot(M, D, basic, free, r, k)
+        del M[-1]
+        if loose in free:
+            k = free.index(loose)
+            del free[k]
+            for row in M:
+                del row[k]
+    res = _exact_loop(M, D, basic, free, len(basic), closed, it, maxit)
+    D = res[1]
+    if res[0] == 3:
+        return 3, None, None, None, None, it[0]
+    at = [v * D for v in base]
+    for i, v in enumerate(basic):
+        if v < nz:
+            at[zs[v][0]] += zs[v][1] * M[i][-1] * qb
+    x = np.array([v / (D * qb) for v in at])
+    if res[0] == 2:
+        d = [0] * n
+        for v, t in [(free[res[2]], D)] + [(v, -M[i][res[2]]) for i, v in enumerate(basic)]:
+            if v < nz:
+                d[zs[v][0]] += zs[v][1] * t
+        most = max(abs(t) for t in d)
+        return 2, (x, np.array([t / most for t in d])), None, None, None, it[0]
+    y, r = multipliers(len(basic), qc)
+    lower, upper = np.zeros(n), np.zeros(n)
+    for k, (j, s) in enumerate(zs):
+        (lower if s > 0 else upper)[j] = r[k] if np.isfinite(lo[j]) or np.isfinite(hi[j]) else 0.0
+    for k, j in enumerate(both):
+        upper[j] = y[Ai.shape[0] + k]
+    return 0, x, y[:Ai.shape[0]], y[mi:], (lower, upper), it[0]
 
 
 def _regular(B):
