@@ -1,0 +1,32 @@
+# Integer programs whose variables have no bounds, or very many values: the
+# search ends, with the optimum or the proof that there is no integer point.
+def solve(solver, low, rows, obj, nonnegative=False, real=(), least=None):
+    p = MixedIntegerLinearProgram(solver=solver, maximization=not low)
+    v = p.new_variable(integer=True, nonnegative=nonnegative); r = p.new_variable(real=True, nonnegative=True)
+    w = [r[i] if i in real else v[i] for i in range(len(obj))]
+    for a, lower, upper in rows:
+        p.add_constraint(p.sum(c*x for c, x in zip(a, w)), min=lower, max=upper)
+    if least is not None:
+        for x in w: p.set_min(x, least)
+    p.set_objective(p.sum(c*x for c, x in zip(obj, w)) if any(obj) else None)
+    try:
+        return p.solve()
+    except Exception as e:
+        return e
+print(solve('GLPK', True, [((2, 2), 5, None)], (1, 1)))
+print(solve('GLPK', True, [((1, -1), 1/2, None)], (1, 1), True), solve('PPL', True, [((1, -1), 1/2, None)], (1, 1), True))
+print(solve('GLPK', True, [((1, 1), 3.5, None)], (1, 1)))
+print(solve('GLPK', True, [((1, 1), -3.5, None)], (1, 1)))
+print(solve('GLPK', True, [((1, 1), -22/7, None)], (1, 1)))
+print(solve('GLPK', True, [((1, 1), -3.5, None)], (1, 1), least=-10^6))
+print(solve('GLPK', True, [((2, 2, 2), 5, None)], (1, 1, 1)))
+print(solve('GLPK', False, [((1, 1), None, 9000000.75)], (1, 2), True), solve('PPL', False, [((1, 1), None, 9000000.75)], (1, 2), True))
+print(solve('GLPK', True, [((1, 1, 0), 3, None), ((1, -1, 0), 2, None), ((0, 1, 1), 1/2, None)], (3, 1, 1)))
+# no integer point
+for s in ('GLPK', 'PPL'):
+    print(solve(s, True, [((6, 10, 15), 1, 1)], (1, 1, 1), True))
+    print(solve(s, False, [((2, 2), 5, 5)], (0, 0), True))
+# unbounded: GLPK looks at the relaxation only
+print(solve('GLPK', False, [((2, 2), 5, 5)], (1, 0)))
+print(solve('GLPK', False, [((2, -2), 5, None)], (1, 1), True))
+print(solve('GLPK', True, [((1, 1), 7/2, None)], (1, 0)))
