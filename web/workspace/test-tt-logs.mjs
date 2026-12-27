@@ -2,6 +2,7 @@
 // TimeTravel in every browser, piece by piece: the logs' files (tt-logs.ts), the index of names (tt-names.ts) and a
 // history from its lines (tt-history.ts). The random runs of three browsers are test-tt-logs-model.mjs.
 //   bun web/workspace/test-tt-logs.mjs
+import "./tt-on-suites.mjs";
 import { Session, MemoryPatchStore, decodePatchId } from "patchflow";
 import { notebookCodec as codec } from "../notebook/history.js";
 import { createImmerDbCodec } from "../notebook/history.js";
@@ -286,6 +287,18 @@ const said = (at, h, path, b = by) => ({ at, k: 0, by: b, h, path });
   is((await N.give(w, [], by, hid(9), "copy", hid(1))).from, hid(1), "a copy says of which history it is");
   await z.add({ ...said(5, hid(9), "copy"), from: hid(1) });
   is((await N.give(new N.Names(z.lines, 9), [], by, hid(9), "moved")).from, hid(1), "…also once it is moved");
+}
+{
+  // where the file that was at a path went, for who doesn't know yet: with its folder; one that ended, nowhere, and one put in its
+  // place is the one that went on; one put back elsewhere is there
+  const ended = (at, k, ...l) => ({ at, k, by, ended: l, ms: 1 }), folder = { at: 3, k: 0, by, move: "d", to: "e" }, A = said(1, hid(1), "d/x"), B = { ...said(2, hid(2), "d/x"), k: 1 }, y = { ...said(1, hid(3), "d/y"), k: 1 };
+  for (const [what, was, now, ...l] of [
+    ["its folder renamed", [hid(1), "e/x"], hid(1)], ["it ended before that", null, undefined, ended(2, 0, "d/x")], ["…with another in its place", [hid(2), "e/x"], hid(2), ended(2, 0, "d/x"), B],
+    ["…another ended", [hid(1), "e/x"], hid(1), ended(2, 0, "d/y")], ["it ended after that", null, undefined, ended(4, 0, "e/x")], ["…and was put back elsewhere", [hid(1), "z"], undefined, ended(4, 0, "e/x"), said(5, hid(1), "z")]]) {
+    const x = index(); await x.add(A, y, folder, ...l);
+    const w = new N.Names(x.lines, 9), got = await w.was("d/x");
+    is([got ? [got.h, got.path] : null, await w.at("e/x")], [was, now], `where the file went that was at a path: ${what}`);
+  }
 }
 {
   // found by its contents: one history and one file, or nothing
@@ -620,6 +633,57 @@ async function merge(h, base, mine, theirs, c = codec, docs = []) {
   const count = async (h, l) => (await H.linesFor(h, l, codec, null)).lines.filter((l) => l.id.startsWith("v ")).length;
   const small = await typed(Array.from({ length: 20 }, (_, i) => [String(i).repeat(500)]));
   is([await count(h1, one), await count(h2, many), await count(H.historyOf(linesOf(small), codec), small)], [0, 1, 0], "…once the steps are both 256 KB and four times the document");
+}
+{
+  // a version that doesn't go (another account's, or too long): the one made on it has its whole document, whatever goes before
+  const a = await typed([["one"], ["one\n\nnot yours"], ["one\n\nnot yours\n\nmine"], ["one\n\nnot yours\n\nmine too"]]), h = H.historyOf(linesOf(a), codec), go = [a[0], a[2], a[3]];
+  const { lines } = await H.linesFor(h, go, codec, 0, new Set([a[1].time])), back = H.historyOf(lines, codec), s = await H.openHistory(back, codec);
+  is([back.envs.map((e) => e.time), back.aside, s.versions().map((x) => s.verifyValue(x)), lines.filter((l) => l.id.startsWith("v ")).length], [go.map((e) => e.time), [], ["ok", "ok", "ok"], 1], "one made on a version that doesn't go is read without it, and so is what follows");
+  s.close();
+  is(H.historyOf((await H.linesFor(h, go, codec, 0)).lines, codec).envs.length, 1, "(…which it couldn't be by its patch alone)");
+}
+{
+  // …and one made on another file's, whose place this one took: a first version of its own, with nothing missing
+  const a = await typed([["another file's"], ["another file's", "typed"], ["typed", "and more"]]), h = H.historyOf(linesOf(a), codec);
+  const { lines } = await H.linesFor(h, a.slice(1), codec, null, new Set(), new Set([a[0].time])), back = H.historyOf(lines, codec);
+  is([back.whole, back.envs.map((e) => [e.time, e.parents])], [true, [[a[1].time, []], [a[2].time, [a[1].time]]]], "made on another file's version: the first of its own, and all of it is there");
+}
+
+// ---- what a page shows of them (web/timetravel/everywhere.ts, worker.ts), with the worker here
+{
+  const { Everywhere, ASK, answer, serve } = { ...(await import("../timetravel/everywhere.ts")), ...(await import("./tt-ask.ts")), ...(await import("../timetravel/worker.ts")) };
+  let page = null, hold = false, asked = 0;
+  globalThis.document ??= { hidden: false };
+  globalThis.Worker = class { constructor() { page = this; serve(); } postMessage(m) { asked++; if (!hold) globalThis.onmessage({ data: m }); } terminate() { page = null; } };
+  globalThis.postMessage = (m) => page?.onmessage?.({ data: m });
+  ASK.hereMs = 200;
+  const until = async (f, ms = 3000) => { for (const t = Date.now(); Date.now() - t < ms; await new Promise((r) => setTimeout(r, 10))) if (f()) return true; return false; };
+  const shows = (files) => {
+    let news = () => {};
+    const its = { files }, off = answer({ id: "place", read: async () => its.files, watch: (f) => { news = f; return () => {}; } }, () => ({ path: "a", kind: "notebook" }));
+    const all = new Everywhere({ key: () => "k", kind: "notebook", local: () => null, doc: (r) => r, changed() {} });
+    return { its, all, off, news: () => news(null), close() { all.close(); off.off(); } };
+  };
+  const a = await typed([["one"], ["one", "two"], ["one", "two", "three"]]), log = L.newId(), files = async (l) => (await L.addTo(new Map(), log, l)).write;
+  // the third there with its whole document, and the second on its way
+  const third = (await H.linesFor(H.historyOf(linesOf(a), codec), [a[2]], codec, null, new Set([a[1].time]))).lines, some = await files([...linesOf([a[0]]), ...third]);
+  const x = shows(some);
+  await until(() => x.all.looked);
+  is([x.all.versions().map((v) => [v.time, v.base, !!v.gap]), /couldn't be read/.test(x.all.words)], [[[a[0].time, null, false], [a[2].time, a[1].time, true]], true], "a version that isn't there yet: it is said that some are missing, and what was made on it isn't said to be made on another");
+  x.its.files = await files(linesOf(a)); x.news();
+  await until(() => x.all.versions().length === 3);
+  is([x.all.versions().map((v) => [v.base, !!v.gap]), x.all.words], [[[null, false], [a[0].time, false], [a[1].time, false]], ""], "…and once it is there, nothing is missing");
+  x.close();
+  // the place closed as the worker is at it, and open again
+  hold = true; asked = 0;
+  const y = shows(some);
+  await until(() => asked > 0);
+  y.off.shut();
+  await until(() => y.all.looked, 500);
+  const shut = [y.all.versions().length, /aren't shown now/.test(y.all.words)];
+  hold = false; y.news();
+  is([shut, await until(() => y.all.versions().length === 2)], [[0, true], true], "a place closed while its versions are read: none is shown, and once it is open again they are");
+  y.close();
 }
 {
   // no text in this part goes through patchflow's merge of texts, nor what is made of it: it can write what nobody typed
