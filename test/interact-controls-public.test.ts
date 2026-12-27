@@ -5,6 +5,7 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { interactNote } from "../src/kernel";
 
 const cli = join(__dirname, "..", "src", "cli.js");
 const root = join(__dirname, "..", "..");
@@ -30,4 +31,20 @@ test("interact page descriptions, initial calls, two edits, and recovery", () =>
   assert.match(r.stdout, /recovery and refusals passed/);
   assert.match(r.stdout, /shared controls passed/);
   assert.doesNotMatch(r.stderr + r.stdout, /AssertionError|Traceback|NameError/);
+});
+
+// (the .out files are ipywidgets 8.1.8's own answers)
+test("ipywidgets' interact: starts and steps of its sliders, in Sage and in Python mode", () => {
+  const want = readFileSync(join(root, "test/interact_widgets.out"), "utf8");
+  assert.equal(run("test/interact_widgets.sage").stdout, want);
+  const r = spawnSync(process.execPath, [cli, "-c", "exec(open('test/interact_widgets.sage').read())"], { encoding: "utf8", cwd: root });
+  assert.equal(r.stdout, want, r.stderr);
+});
+
+test("a manual interact without a page says that nothing ran", () => {
+  const button: Record<string, unknown> = { kind: "button", text: "Run Interact", value: 0 };
+  const spec = { name: "f", controls: [{ name: "z", kind: "selector", value: 0, options: ["1", "2"] }, button] };
+  assert.match(interactNote(spec), /ran once/);
+  button.manual = true;
+  assert.match(interactNote(spec), /Run Interact.*has not run/);
 });

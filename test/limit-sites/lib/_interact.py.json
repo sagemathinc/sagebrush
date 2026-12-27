@@ -1,4 +1,9 @@
 {
+ "lib/_interact.py :: _Slider.__init__ :: (b - a) // step < 1000 or any(abs(x) > sys.float_info.max for x in (a, b, step))): #0": {
+  "class": "none",
+  "owner": "interact",
+  "reason": "A bound of the mathematics, a chosen range or a name with min, max or limit in it; it refuses no size."
+ },
  "lib/_interact.py :: _Slider.__init__ :: a, b = _num(vmin), _num(100 if vmax is None else vmax) #0": {
   "class": "none",
   "owner": "interact",
@@ -34,9 +39,10 @@
   "owner": "interact",
   "reason": "A bound of the mathematics, a chosen range or a name with min, max or limit in it; it refuses no size."
  },
- "lib/_interact.py :: _Slider._drawn :: if lo + k * step > self.vmax: #0": {
+ "lib/_interact.py :: _Slider._drawn :: if lo + k * step > _digits(self.vmax): #0": {
   "class": "none",
-  "owner": "Sage interact controls"
+  "owner": "interact",
+  "reason": "A bound of the mathematics, a chosen range or a name with min, max or limit in it; it refuses no size."
  },
  "lib/_interact.py :: _Slider.spec :: for k in (\"min\", \"max\", \"step\", \"value\")}) #0": {
   "class": "none",
@@ -45,16 +51,6 @@
  "lib/_interact.py :: _Slider.spec :: s = {\"kind\": self.kind, \"min\": self.vmin, \"max\": self.vmax, \"step\": self.step, \"value\": self.default, #0": {
   "class": "none",
   "owner": "Sage interact controls"
- },
- "lib/_interact.py :: _ipy_control :: c.default = min(max(initial, c.vmin), c.vmax) #0": {
-  "class": "none",
-  "owner": "python",
-  "reason": "matched text (max as a statistic, minmax, method names, docstrings) that refuses nothing"
- },
- "lib/_interact.py :: _ipy_control :: raise NotImplementedError(\"interact: a float slider's NaN default %r is not supported in Sagebrush\" % (initial,)) #0": {
-  "class": "coverage",
-  "owner": "python",
-  "reason": "a case of ipywidgets' interact Sagebrush doesn't implement (a float slider's NaN Decimal default, which ipywidgets passes through as nan): raised at setup, never another starting value; not a cap"
  },
  "lib/_interact.py :: _room :: if count * size > limit: #0": {
   "class": "2",

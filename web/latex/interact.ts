@@ -35,6 +35,7 @@ function controlOf(c: any): Record<string, unknown> | null {
   else if (Array.isArray(v) && v.length === 2 && v.every(num)) o.value = [v[0], v[1]];
   for (const k of ["labels", "options"]) if (Array.isArray(c[k])) o[k] = c[k].slice(0, INTERACT_LIMITS.options).map((x: unknown) => String(x).slice(0, L));
   if (typeof c.text === "string") o.text = c.text.slice(0, L);
+  if (c.kind === "button" && c.manual === true) o.manual = true;
   return o;
 }
 export function interactsOf(list: unknown) {
@@ -89,7 +90,7 @@ function controlHtml(c: any): string {
     const opts = Array.isArray(c.options) ? c.options : [];
     w = "<select disabled>" + opts.map((o: unknown, i: number) => '<option value="' + i + '"' + (i === v ? " selected" : "") + ">" + esc(String(o)) + "</option>").join("") + "</select>";
   } else if (c.kind === "checkbox") w = '<input type="checkbox" disabled' + (v === true ? " checked" : "") + ">";
-  else if (c.kind === "button") w = '<button disabled data-clicks="0">' + esc(String(c.text ?? c.label ?? "")) + "</button>";
+  else if (c.kind === "button") w = '<button disabled data-clicks="0"' + (c.manual ? " data-manual" : "") + ">" + esc(String(c.text ?? c.label ?? "")) + "</button>";
   else if (c.kind === "color" && typeof v === "string" && /^#[0-9a-fA-F]{6}$/.test(v)) w = '<input type="color" disabled value="' + esc(v) + '">';
   else w = '<input type="text" disabled value="' + esc(String(v ?? "")) + '">';
   return '<label class="si-c"' + attrs + ">" + label + " " + w + "</label>";
@@ -266,14 +267,21 @@ export function live(root: ParentNode, s: InteractSession | null, ids: RunIds): 
     if (!wired.has(w)) {
       wired.add(w); w.dataset.live = "1"; w.removeAttribute("title");
       for (const el of Array.from(w.querySelectorAll<HTMLInputElement | HTMLSelectElement | HTMLButtonElement>("input,select,button"))) el.disabled = false;
-      const changed = () => { if (!ours(k, iid, st)) return apply(w, st.values), dead(w); st.values = read(w); for (const c of copies(iid)) if (c !== w) apply(c, st.values); apply(w, st.values); send(s, k, iid, st); };
+      const manual = w.querySelector("button[data-manual]");
+      const changed = (button?: HTMLButtonElement) => {
+        if (!ours(k, iid, st)) return apply(w, st.values), dead(w);
+        st.values = read(w);
+        for (const c of copies(iid)) if (c !== w) apply(c, st.values);
+        apply(w, st.values);
+        if (!manual || button === manual) send(s, k, iid, st);
+      };
       // (typed into, a Password's own value is sent from now on, an empty one too)
       const typed = (e: Event) => { const c = (e.target as HTMLElement).closest<HTMLElement>(".si-c[data-secret]"); if (c) c.dataset.typed = "1"; };
       // (text runs on change (Enter, or leaving it), as the notebook's (agents-ui's A1); the others as they move)
       const text = (e: Event) => /^(text|password)$/.test((e.target as HTMLInputElement).type);
       w.addEventListener("input", (e) => { typed(e); if (!text(e)) changed(); });
       w.addEventListener("change", (e) => { typed(e); if (text(e)) changed(); });
-      w.addEventListener("click", (ev) => { const b = (ev.target as HTMLElement).closest?.("button[data-clicks]") as HTMLButtonElement | null; if (b) { b.dataset.clicks = String(+(b.dataset.clicks ?? 0) + 1); changed(); } });
+      w.addEventListener("click", (ev) => { const b = (ev.target as HTMLElement).closest?.("button[data-clicks]") as HTMLButtonElement | null; if (b) { b.dataset.clicks = String(+(b.dataset.clicks ?? 0) + 1); changed(b); } });
     }
     apply(w, st.values);
     if (st.outs !== null) { const o = w.querySelector(".si-outs"); if (o) o.innerHTML = st.outs; }

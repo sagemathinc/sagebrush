@@ -138,9 +138,14 @@ seen = []
 @interact
 def manual(x=[1,2,3],auto_update=False):
     seen.append(x)
-assert len(pages[-1]["controls"]) == 1
-twice(pages[-1],"x",1,2)
-assert seen == [1,2,3]
+page = pages[-1]
+run = page["controls"][-1]
+assert run["kind"] == "button" and run["text"] == "Run Interact" and run["manual"] is True
+assert seen == []
+ui._update(page["id"],json.dumps({"x":1}),True)
+assert seen == []
+ui._update(page["id"],json.dumps({run["name"]:1}),True)
+assert seen == [2]
 
 def gen():
     yield 1
@@ -180,20 +185,24 @@ assert seen == [16,4/3,32] and targets[-4:] == [page["id"],None,page["id"],None]
 check(input_box("4+5",type=sqrt),"input","4+5",3,[("16",4),("25",5)])
 check(input_box("4+5",type=str),"input","4+5","4+5",[("bad text","bad text"),("","")])
 check(slider(0,1,1/3,3/5),"slider",1,1/3,[(2,2/3),(3,QQ(1))])
-check((0,1,1/3),"slider",0,QQ(0),[(1,1/3),(3,QQ(1))])
+check((0,1,1/3),"slider",0,float(0),[(float(1/3),float(1/3)),(1,float(1))],ints=False)
 check(1/3,"slider",7,1/3,[(0,-1/3),(1,-7/30)])
 check(3.5,"slider",3.5,float(3.5),[(0,float(0)),(1,float(1))],min=-3.5,max=10.5,step=0.1)
 check(range(4),"selector",0,0,[(2,2),(3,3)])
 check({"one":1,"two":2},"selector",0,1,[(1,2),(0,1)],options=["one","two"])
 check(("wrapped",slider(2,6)),"slider",2,2,[(3,3),(4,4)],"wrapped")
+small = selector(["a","b"],nrows=0,ncols=-1,width="10em").spec()
+assert small["buttons"] and all(k not in small for k in ("nrows","ncols","width"))
+small = input_box("123",type=str,width=2.5,height=0).spec()
+assert "width" not in small and "rows" not in small
 for bad in [lambda: slider([]), lambda: slider([1,2],4), lambda: slider([1,2],step_size=1),
             lambda: slider(2,1), lambda: slider(1,2,0), lambda: slider(1,2,-1),
             lambda: slider(1/2,2), lambda: slider(0,1,1/3,2), lambda: slider(0,float("inf")),
             lambda: range_slider(0,1,1/3), lambda: range_slider([1,2]),
             lambda: range_slider(1,5,default=(4,2)), lambda: range_slider(1,5,default=2),
             lambda: selector([1,2],default=9), lambda: selector([(1,"a"),2]),
-            lambda: selector([1],nrows=-1), lambda: input_box("4",type=7),
-            lambda: input_box("4",height=0), lambda: color_selector("no-such"), lambda: text_control(3),
+            lambda: input_box("4",type=7),
+            lambda: color_selector("no-such"), lambda: text_control(3),
             lambda: ui._sage_control("bad",(1,2,3,4))]:
     try:
         bad()

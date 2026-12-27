@@ -1647,6 +1647,7 @@ export function createNotebook(root, opts = {}) {
       it.setters[c.name] = (i) => { if (i == null) sel.selectedIndex = -1; else sel.value = i; it.values[c.name] = i == null ? null : +i; };
     } else if (c.kind === "button") {
       // (ipywidgets' Button: the value counts the clicks)
+      if (c.manual) it.manual = c.name;
       const b = v.appendChild(h("button", "", { id, textContent: c.text }));
       b.onclick = () => set((it.values[c.name] ?? 0) + 1);
       it.setters[c.name] = (x) => { it.values[c.name] = +x; };
@@ -1873,6 +1874,15 @@ export function createNotebook(root, opts = {}) {
       appendText(it.out, "The interpreter restarted: run this cell again.\n", true);
       for (const w of it.waiters.splice(0)) w();
       return;
+    }
+    // Keep the previous output while editing a manual interact. A click
+    // submits all its values together, even on a page sending partial edits.
+    if (it.manual && names.length) {
+      if (!names.includes(it.manual)) {
+        if (!it.busy) for (const w of it.waiters.splice(0)) w();
+        return;
+      }
+      names = Object.keys(it.values);
     }
     const fb = fallbackOf(kernel);
     let move;

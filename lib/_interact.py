@@ -21,6 +21,7 @@ import builtins
 import json
 import math
 import re
+import sys
 
 _interacts = {}
 _next = [0]
@@ -83,10 +84,8 @@ def _digits(n):
 
 def _snap(x, lo, step, hi):
     x = min(hi, max(lo, x))
-    q = (x - lo) / step if isinstance(x - lo, float) or isinstance(step, float) else None
-    # (0.1, 0.5, 0.2) starts at 0.1 + 0.2: a quotient of floats a few last
-    # places below a whole number is that number.
-    k = round(q) if q is not None and math.isfinite(q) and abs(q - round(q)) <= 1e-12 * max(1, abs(q)) else int((x - lo) // step)
+    delta = x - lo
+    k = delta // step if isinstance(delta, int) and isinstance(step, int) else int(delta / step)
     return lo + k * step
 
 
@@ -113,15 +112,19 @@ def _items(values):
 
 def _match(values, target):
     for i, v in enumerate(values):
-        if v is target:
-            return i
-    for i, v in enumerate(values):
         try:
-            if v == target:
+            if v is target or v == target:
                 return i
         except (TypeError, ValueError, ArithmeticError):
             continue
     return None
+
+
+def _check_choice(c):
+    if c.default is not None:
+        v = c.values[c.default]
+        if not (v == v):
+            raise ValueError("the initial choice must compare equal to itself")
 
 
 def _nearest_index(values, default):
@@ -184,14 +187,13 @@ class _Slider(Control):
             if default is None:
                 # (on a range a few last places wide the rounded quartiles can cross)
                 default = tuple(sorted((_quarter(a, b, self.ints), _quarter(b, a, self.ints))))
-            start = tuple(self._coordinate(x) for x in _pair(default))
+            start = self._range_start(default)
         else:
             start = self._coordinate(0 if default is None else default)
-        # Past 2^53 two integers can share a page coordinate. A slider of up
-        # to a thousand such values sends their places instead. On a longer
-        # one the handle can't be set to single integers anyway: it sends a
-        # double, and the start stays exact.
-        if self.ints and any(_wide(x) for x in (a, b, step)) and (b - a) // step < 1000:
+        # Small wide grids and bounds beyond binary64 need exact labels.
+        # Longer grids with finite bounds keep the exact start in Python.
+        if self.ints and any(_wide(x) for x in (a, b, step)) and (
+                (b - a) // step < 1000 or any(abs(x) > sys.float_info.max for x in (a, b, step))):
             self._indexed(a, b, step, start, label)
         else:
             super().__init__(start, label)
@@ -207,6 +209,7 @@ class _Slider(Control):
     def _indexed(self, a, b, step, start, label):
         # No page coordinate may alias another integer. Off-grid starting
         # positions (including quartiles) also need a round-trip position.
+        self._indexed_bounds = a, b, step
         count = (b - a) // step + 1
         _room(count + 2, 128 + max(abs(a), abs(b)).bit_length())
         values = list(range(a, b + 1, step))
@@ -219,12 +222,19 @@ class _Slider(Control):
         indices = tuple(values.index(x) for x in starts)
         self.default = indices if self.kind == "range" else indices[0]
 
+    def _range_start(self, default):
+        left, right = default
+        pair = tuple(map(int if self.ints else float, (left, right)))
+        return tuple(self._coordinate(x) for x in _pair(pair))
+
     def _coordinate(self, x):
         if self.ints:
             x = int(x)
         else:
             try:
-                x = _num(float(x))
+                x = float(x)
+                if math.isnan(x):
+                    raise ValueError("a slider handle needs a number")
             except OverflowError:
                 x = self.vmax if x > 0 else self.vmin
         return min(self.vmax, max(self.vmin, x))
@@ -258,9 +268,9 @@ class _Slider(Control):
     def _drawn(self, d):
         """What the page sends for the start d of a handle nobody has moved: d's double, or that on the
         slider's steps, as a browser places it (half a step goes up)."""
-        t, lo, step = _digits(d), int(self.vmin), int(self.step)
+        t, lo, step = map(_digits, (d, self.vmin, self.step))
         k = (2 * (t - lo) + step) // (2 * step)
-        if lo + k * step > self.vmax:
+        if lo + k * step > _digits(self.vmax):
             k -= 1
         return float(d), float(lo + k * step)
 
@@ -270,7 +280,7 @@ class _Slider(Control):
         out = [self._exact(x) for x in xs]
         if self.values is None and self.ints:
             for i, d in enumerate(self._starts()):
-                if isinstance(d, int) and _wide(d) and i not in self._moved:
+                if i not in self._moved and (_wide(d) or (len(xs) == 2 and (d - self.vmin) % self.step)):
                     if float(xs[i]) in self._drawn(d):
                         out[i] = self.field(d) if self.field is not None else d
                     else:
@@ -340,9 +350,7 @@ class checkbox(Control):
 
 
 def _dimension(x):
-    if not isinstance(x, int) or x <= 0:
-        raise ValueError("control dimensions must be positive integers")
-    return int(x)
+    return int(x) if isinstance(x, int) and 0 < x < 2**53 else None
 
 
 class _InputBox(Control):
@@ -357,8 +365,9 @@ class _InputBox(Control):
 
     def spec(self):
         s = super().spec()
-        s["width"] = self.width
-        if self.height > 1:
+        if self.width is not None:
+            s["width"] = self.width
+        if self.height is not None and self.height > 1:
             s["rows"] = self.height
         return s
 
@@ -423,39 +432,26 @@ def _label(v):
     return v if isinstance(v, str) else repr(v)
 
 
+def _start(initial, fallback, ints):
+    if initial is not None:
+        try:
+            return int(initial) if ints else float(initial)
+        except OverflowError:
+            if not ints:
+                return initial  # the slider clamps it against its bounds
+        except (TypeError, ValueError, ArithmeticError):
+            pass
+    return fallback
+
+
 def _ipy_control(name, default, initial=None):
-    """ipywidgets' abbreviations (lib/ipywidgets); `initial` is the parameter's own default when a
-    control was given separately (interact(f, n=(0, 10)) with def f(n=3)).
-    A slider starts there only if it is a number: a parameter whose default is
-    the abbreviation itself (def f(n=(0, 10))) starts in the middle."""
-    import numbers
-    from decimal import Decimal
-    c = _ipy_abbreviate(default)
-    # (as ipywidgets: a parameter's own default sets the slider's value only when it is a number, held within
-    # the slider's range; any other default, a tuple or a string, leaves the slider at its own starting value)
-    number = isinstance(initial, (int, float)) and not isinstance(initial, bool)
-    # (another kind of real number, a Decimal or a Fraction: made the slider's type first, as ipywidgets' CInt and
-    # CFloat, int() truncating; one int() can't take, NaN or an infinity, leaves an int slider at its start)
-    other = not number and not isinstance(initial, bool) and isinstance(initial, (numbers.Real, Decimal))
-    if other and isinstance(c, _Slider) and c.values is None:
-        if c.ints:
-            try:
-                initial = int(initial)
-            except (ValueError, OverflowError):
-                return c
-        else:
-            if float(initial) != float(initial):
-                raise NotImplementedError("interact: a float slider's NaN default %r is not supported in Sagebrush" % (initial,))
-            initial = float(initial)
-        number = True
-    if number and isinstance(c, _Slider) and c.values is None:
-        c.default = min(max(initial, c.vmin), c.vmax)
-    elif initial is not None and isinstance(c, _Selector) and initial in c.values:
-        c.default = c.values.index(initial)
+    c = _ipy_abbreviate(default, initial)
+    if initial is not None and isinstance(c, _Selector):
+        _select_start(c, initial)
     return c
 
 
-def _ipy_abbreviate(default):
+def _ipy_abbreviate(default, initial=None):
     if isinstance(default, (Control, fixed)):
         return default
     if isinstance(default, bool):
@@ -471,7 +467,7 @@ def _ipy_abbreviate(default):
             mid = a + (mid - a) // step * step  # (as ipywidgets: (0, 10, 2) starts at 4, on a step)
         if len(default) == 3 and not ints:
             mid = a + round((mid - a) / step) * step
-        return _Slider(a, b, step, mid)
+        return _Slider(a, b, step, _start(initial, mid, ints))
     if isinstance(default, range):
         vals = list(default)
         return _Slider(vals, default=vals[len(vals) // 2] if vals else None)
@@ -485,14 +481,27 @@ def _si():
     return _sage_interact
 
 
-def _options(values, label_first):
+def _iterable(value):
+    # Number field elements and vectors can expose their coordinates here.
+    # As in Sage, they are single mathematical objects in abbreviations.
+    if not hasattr(value, "__iter__"):
+        return False
+    from _sage_matrix import Vector
+    nf = sys.modules.get("_sage_nf")
+    return not isinstance(value, Vector) and not (nf is not None and isinstance(value, nf.NumberFieldElement))
+
+
+def _options(values, label_first, slider_default=None):
     if isinstance(values, dict):
         return _items(values.values()), list(map(str, values))
     items = _items(values)
     if not items:
         return items, None
     value_first = not label_first and isinstance(items[0], tuple) and len(items[0]) == 2
-    if all(isinstance(v, (tuple, list)) and len(v) == 2 for v in items):
+    if all(type(v) in (tuple, list) and len(v) == 2 for v in items):
+        if slider_default is not None:
+            error = TypeError if isinstance(items[0], tuple) else ValueError
+            raise error("a slider of caption pairs cannot take a separate default")
         k = 1 if value_first else 0
         return [v[1 - k] for v in items], [str(v[k]) for v in items]
     if value_first:
@@ -529,14 +538,18 @@ def _field(numbers):
 def _sage_slider(c, vmin, vmax, step_size, default, label, display_value):
     import sage_all as sa
     c.display_value = bool(display_value)
-    if isinstance(vmin, (list, tuple, range, dict)) or hasattr(vmin, "__next__"):
+    if _iterable(vmin):
         if c.kind == "range":
             raise NotImplementedError("a range control requires numeric bounds")
         if vmax is not None or step_size is not None:
             raise TypeError("supply either options or numeric bounds and a step")
         # (a dict's keys are the choices here: Sage 10.10 passes 'A' for {'A': 7})
-        values, c.spec_labels = (_items(vmin), None) if isinstance(vmin, dict) else _options(vmin, True)
+        if isinstance(vmin, dict):
+            values = _items(vmin)
+        else:
+            values, c.spec_labels = _options(vmin, True, slider_default=default)
         c._choices(values, default, label)
+        _check_choice(c)
         return
     c.field = _field((vmin, vmax, step_size))
     if c.field is sa.QQ:
@@ -553,7 +566,7 @@ def _sage_slider(c, vmin, vmax, step_size, default, label, display_value):
         else:
             if not a <= default <= b:
                 raise ValueError("the rational default is outside the slider")
-            index = int((sa.QQ(default) - a) // step)
+            index = int((default - a) / step)
         _room(last + 1)
         c._choices(sa.srange(a, b, step, include_endpoint=True), None, label)
         c.default = index
@@ -577,10 +590,11 @@ class range_slider(_RangeSlider):
 
 class selector(_Selector):
     def __init__(self, values, label=None, default=None, nrows=None, ncols=None, width=None, buttons=False):
-        self.layout = {k: _dimension(v) for k, v in (("nrows", nrows), ("ncols", ncols), ("width", width))
-                       if v is not None}
+        self.layout = {k: int(v) for k, v in (("nrows", nrows), ("ncols", ncols), ("width", width))
+                       if _dimension(v) is not None}
         values, self.spec_labels = _options(values, False)
         super().__init__(values, label, default, buttons or nrows is not None or ncols is not None)
+        _check_choice(self)
 
     def spec(self):
         return dict(super().spec(), **self.layout)
@@ -593,6 +607,12 @@ class input_box(_InputBox):
         if self.type is str:
             return str(v)
         value = sage_eval(str(v).strip(), locals=vars(__main__))
+        if self.type in (list, tuple, set, frozenset):
+            from sage_all import Rational, CC, parent, real_part, imag_part
+            if isinstance(value, Rational):
+                value = (value,)
+            elif parent(value) is CC:
+                value = (real_part(value), imag_part(value))
         return value if self.type is None else self.type(value)
 
 
@@ -611,6 +631,9 @@ class color_selector(_ColorSelector):
 class text_control(_TextControl):
     _passed = True
 
+    def __init__(self, value=""):
+        super().__init__("" if value is None else value)
+
 
 def _rational_control(a, b, step, initial):
     import sage_all as sa
@@ -626,40 +649,71 @@ def _rational_control(a, b, step, initial):
 
 def _tuple_control(bounds, initial):
     import sage_all as sa
-    if len(bounds) not in (2, 3):
+    if len(bounds) not in (2, 3) or any(v is None for v in bounds):
         raise ValueError("use two slider bounds and an optional step")
     a, b = bounds[:2]
     step = bounds[2] if len(bounds) == 3 else None
-    if isinstance(initial, tuple):
-        initial = None  # (def f(x=(0, 10)) with x=(0, 10) given too: the control is no start)
     field = _field(bounds)
-    if field is sa.QQ:
-        if initial is None:
-            initial = (a + b) // 2 if isinstance(a, int) and isinstance(b, int) else (a + b) / 2
-            if step is not None and step > 0:
-                initial = _snap(initial, a, step, b)
-        return _rational_control(a, b, step, initial)
+    if field is sa.RR and any(sa.parent(v) is sa.SR for v in bounds):
+        a, b = float(a), float(b)
+        step = None if step is None else float(step)
+    if isinstance(a, int) and isinstance(b, int):
+        mid = (a + b) // 2
+    else:
+        mid = a + (b - a) / 2
+    if step is not None:
+        if step <= 0:
+            raise ValueError("a tuple slider needs a positive step")
+        mid = _snap(mid, a, step, b)
     if field is not None:
         a, b = float(a), float(b)
         step = None if step is None else float(step)
+    return _Slider(a, b, step, _start(initial, mid, field is None))
+
+
+def _select_start(c, initial, explicit=False):
+    i = _match(c.values, initial)
+    if i is not None:
+        c.default = i
+    elif explicit:
+        raise ValueError("the starting choice is absent from the options")
+
+
+def _labeled_control(control, initial):
+    from copy import copy
+    c = copy(control)
+    if hasattr(c, "_moved"):
+        c._moved = set()
     if initial is None:
-        if all(isinstance(v, int) for v in bounds[:2]):
-            initial = (bounds[0] + bounds[1]) // 2
-        else:
-            initial = a / 2 + b / 2
-        if step is not None:
-            if step <= 0:
-                raise ValueError("a tuple slider needs a positive step")
-            initial = _snap(initial, a, step, b)
-    return _Slider(a, b, step, initial)
+        return c
+    if hasattr(c, "_indexed_bounds"):
+        # A new starting handle may add an off-step position to the grid.
+        try:
+            _Slider.__init__(c, *c._indexed_bounds, default=initial, display_value=c.display_value)
+        except (TypeError, ValueError, ArithmeticError):
+            return copy(control)
+    elif isinstance(c, checkbox) and isinstance(initial, bool):
+        c.default = initial
+    elif isinstance(c, _InputBox) and isinstance(initial, str):
+        c.default = initial
+    elif getattr(c, "values", None) is not None:
+        _select_start(c, initial)
+    elif isinstance(c, _RangeSlider):
+        try:
+            c.default = c._range_start(initial)
+        except (TypeError, ValueError, ArithmeticError):
+            pass
+    elif isinstance(c, _Slider):
+        c.default = c._coordinate(_start(initial, c.default, c.ints))
+    return c
 
 
-def _sage_control(name, default, initial=None):
-    import sage_all as sa
+def _sage_control(name, default, initial=None, *, explicit=False):
     if isinstance(default, (Control, fixed)):
         return default
     if name == "auto_update" and default is False:
         return fixed(False)
+    import sage_all as sa
     if isinstance(default, bool):
         return checkbox(default)
     if isinstance(default, str):
@@ -670,23 +724,16 @@ def _sage_control(name, default, initial=None):
         if len(default) == 2:
             first, second = default
             if isinstance(first, str):
-                c = _sage_control(name, second, initial)
+                c = _sage_control(name, second, initial, explicit=explicit)
                 if not isinstance(c, (fixed, text_control)):
-                    if isinstance(second, Control):
-                        from copy import copy
-                        c = copy(c)
+                    if not isinstance(second, tuple):
+                        c = _labeled_control(c, initial)
                     c.label = first
                 return c
-            if isinstance(second, (tuple, list, range, dict)) or hasattr(second, "__next__"):
-                return _sage_control(name, second, first)
+            if not isinstance(second, str) and _iterable(second):
+                # The start in the abbreviation, then the function's own default where it fits.
+                return _labeled_control(_sage_control(name, second, first, explicit=True), initial)
         return _tuple_control(default, initial)
-    if isinstance(default, (list, range, dict)):
-        values, labels = _options(default, True)
-        c = _Selector(values, default=initial)
-        c.spec_labels = labels
-        return c
-    if hasattr(default, "__next__"):
-        return slider(default, default=initial)
     if isinstance(default, (int, sa.Rational)) or sa._real_kind(default) is not None:
         v = default
         a, b = (min(-v, 3 * v), max(-v, 3 * v)) if v else (0, 1)
@@ -697,6 +744,17 @@ def _sage_control(name, default, initial=None):
         return _Slider(a, b, default=v)
     if hasattr(default, "nrows") and hasattr(default, "ncols"):
         return input_box("matrix(%r)" % [list(row) for row in default.rows()])
+    if _iterable(default):
+        if hasattr(default, "__next__"):
+            c = slider(default)
+        else:
+            values, labels = _options(default, True)
+            c = _Selector(values)
+            c.spec_labels = labels
+        if initial is not None:
+            _select_start(c, initial, explicit)
+        _check_choice(c)
+        return c
     return input_box(str(default))
 
 
@@ -757,6 +815,7 @@ class _Interact:
 
     def __init__(self, f, controls, positional=()):
         self.f, self.controls, self.positional = f, controls, list(positional)
+        self.manual = None
 
     def run(self, values, partial=False):
         """Run the function with the given control values.
@@ -765,6 +824,13 @@ class _Interact:
 
             sage: from _interact import _interacts  # sagebrush only
         """
+        if self.manual is not None:
+            clicks = int(values.pop(self.manual, self.clicks))
+            self.pending.update(values)
+            if clicks <= self.clicks:
+                return
+            self.clicks = clicks
+            values = self.pending
         # The fallback sends just the edit. A widget owns its live value, so leave
         # omitted widgets out of the update. Abbreviations have no widget of
         # their own: keep their last input here for the function's other arguments.
@@ -901,6 +967,10 @@ def interact(f=None, layout=None, _abbrev=None, **controls):
             if all(isinstance(x, int) for x in vs) and any(_wide(x) for x in vs):
                 s["exact"] = [str(int(x)) for x in vs] if isinstance(v, tuple) else str(int(v))
         spec["controls"].append(s)
+    if _abbrev is None and controls.get("auto_update", defaults.get("auto_update")) is False:
+        it.manual = "auto_update"
+        it.pending, it.clicks = {}, 0
+        spec["controls"].append(dict(button("Run Interact").spec(), name=it.manual, label="", manual=True))
     # without a host that draws controls (CPython), run once with the
     # defaults, as Sage does on the command line
     host = getattr(builtins, "__pyjs_host__", None)
