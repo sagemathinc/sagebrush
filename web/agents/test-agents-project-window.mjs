@@ -171,7 +171,8 @@ await rig("agents-project-window", async (K) => {
   const extra = await K.project("Extra");
   ok(await seen(`document.querySelector('${K.sec(extra)} .thost-name')?.textContent === "Extra"`, 2000), "PW-no-cache: a saved project appears even when its name cannot be cached");
   await P.ev("window.restoreStorage()");
-  await K.press(`${K.sec(S)} .tcaret`);
+  // (open to begin with, however the rows before left it)
+  if (!(await P.ev(`document.querySelector('${K.sec(S)} .tcaret').getAttribute("aria-expanded") === "true"`))) await K.press(`${K.sec(S)} .tcaret`);
   await P.until(`document.querySelector('${K.sec(S)} .tcaret').getAttribute("aria-expanded") === "true"`);
   await full("sb-side-folded");
   await K.press(`${K.sec(S)} .tcaret`);
