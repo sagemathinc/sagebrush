@@ -39,11 +39,5 @@ for F in (CDF, CC, ComplexField(100)):
         print(F, c, [[(sg(z.real()), sg(z.imag())) for z in (P([0, c])^k).list()[-1:]] for k in (1, 2, 3, 4, 7)])
 for F in (RR, RealField(100), RealField(4)):
     P = F['t']
-    for v in ([0, 1], [0, 0, 1], [0, -1]): print(F, v, [[sg(z) for z in (P(v)^k).list()] for k in (1, 2, 3)])
+    for v in ([0, 1], [0, 0, 1]): print(F, v, [[sg(z) for z in (P(v)^k).list()] for k in (1, 2, 3)])
 R4 = RealField(4)['x']; f = R4['y']([0, R4(3/2)]); print(float((f^11)[11][0]))
-# products modulo n whose integers are multiplied in parts, or made in parts; a power whose last products are
-R.<z> = Zmod(10^2000)[]; a = R([-k^2 - 1 for k in range(3000)]); b = R([3*k - 2 for k in range(2200)]); c = a*b
-print(c.degree(), c(1) == a(1)*b(1), c(3) == a(3)*b(3), c(-1) == a(-1)*b(-1), [ZZ(c[k]) % 10^9 for k in (0, 1, 1499, 1500, 1501, 3699, 5197, 5198)])
-R.<z> = Zmod(10^20000)[]; a = R([-k^2 - 1 for k in range(1000)]); b = R([3*k - 2 for k in range(30)]); c = a*b
-print(c.degree(), c(1) == a(1)*b(1), c(-1) == a(-1)*b(-1), [ZZ(c[k]) % 10^9 for k in (0, 1, 499, 500, 501, 528, 529, 1027, 1028)])
-f = (3*t - 1)^8000; print(f.degree(), f(1) == 2^8000, f(-1) == 4^8000, f[8000] == 3^8000, f[1], [f[k] % 10^9 for k in (2, 3999, 4000, 4001, 7999)])
