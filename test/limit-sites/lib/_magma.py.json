@@ -59,6 +59,11 @@
   "owner": "Magma compatibility/integers",
   "reason": "Magma 2.18-5's own refusals, in its words (NthPrime past pi(10^10), PrimesInInterval's upper limit from 2^49), measured as a black box: compatibility, not a Sagebrush cap"
  },
+ "lib/_magma.py ::  :: _OF_COLLECTIONS = frozenset(\"Max Maximum Min Minimum Reverse Sort Set Seqset SequenceToSet Setseq SetToSequence IsEmpty Index Position Include Exclude Append Insert Remove\".split()) #0": {
+  "class": "none",
+  "owner": "magma mode",
+  "reason": "a list of intrinsics' names, whose Max and Min are functions; refuses nothing for size"
+ },
  "lib/_magma.py ::  :: _OWN_CONTAINERS_MAX = 0 #0": {
   "class": "none",
   "owner": "Magma compatibility/runtime memory",
@@ -587,7 +592,7 @@
   "explained": true,
   "owner": "Magma compatibility",
   "reason": "the same walk counts the entries of vectors as it does those of matrices"
-  },
+ },
  "lib/_magma.py :: _ff_promote :: paid = _ff_collection_budget(U, xs, where) #0": {
   "class": "none",
   "owner": "Magma compatibility",

@@ -2029,12 +2029,41 @@ def _cyc_items(items, where):
     return _into_universe(items, P, "seq")
 
 
-def _no_common_universe(items, kind):
+def _is_point(x):
+    """A point of an elliptic curve, over a finite field or the rationals."""
+    return isinstance(x, _POINTS) or isinstance(x, _ECPointQ)
+
+
+_POINT_ERRORS = {"sequence": ("No valid universe containing all elements", "[ ... ]"), "set": ("Cannot coerce argument %d into the universe", "{ ... }"),
+                 "indexed set": ("Cannot coerce argument %d into the universe", "{@ ... @}"), "multiset": ("Cannot coerce argument %d into the universe", "{* ... *}")}
+
+
+def _points_alone(items, kind, pos):
+    """Magma's error for points of curves beside anything else, or beside points over another field, in a collection
+    written without a universe."""
+    if not any(getattr(t, "_lazy_magma_type", None) == "PtEll" or t.__name__ == "EllipticCurvePoint" for t in set(map(type, items))):
+        return
+    field = lambda x: None if not _is_point(x) else _QQ if isinstance(x, _ECPointQ) else x.E.F
+    first = None
+    for k, x in enumerate(items):
+        if x is _UNDEF:
+            continue
+        if first is None:
+            first = [field(x)]
+        elif field(x) is not first[0]:
+            text, where = _POINT_ERRORS[kind]
+            if pos is None:  # (a comprehension)
+                raise MagmaError(_POINT_ERRORS["sequence"][0], "%s construction" % kind, False)
+            raise MagmaError(text % (k + 1) if "%" in text else text, where, True, pos)
+
+
+def _no_common_universe(items, kind, pos=None):
     """Magma refuses a collection literal (or comprehension) written without
     a universe whose elements have none in common (#2961): strings,
     categories, booleans and sequences (ranges among them) coerce into
     nothing else, so one of them beside an element of another kind has no
     universe ([3, "4"], [3, true], [3, [4]], [3, [4..5]], ["a", Type(3)])."""
+    _points_alone(items, kind, pos)
     seen = None
     for x in items:
         if x is _UNDEF:
@@ -2441,7 +2470,7 @@ def _seq(items, universe=None, pos=None):
         # positive characteristic, including when the scalar comes first.
         universe = next((x.R for x in items if isinstance(x, _MAnalytic)), None)
     if universe is None:
-        _no_common_universe(items, "sequence")
+        _no_common_universe(items, "sequence", pos)
         items = _cyc_items(items, "[ ... ]")
     if universe is None and _MMPoly:
         universe = next((x.R for x in items if isinstance(x, _MMPoly)), None)
@@ -2549,7 +2578,7 @@ def _set_universe(items, pos=None):
 def _set(items, universe=None, derived=False, pos=None):
     made, items = items, list(items)
     if universe is None:
-        _no_common_universe(items, "set")
+        _no_common_universe(items, "set", pos)
         if items and _is_struct(items[0]):
             category = _struct_cat(items[0])
             for k, x in enumerate(items, 1):
@@ -2574,7 +2603,7 @@ def _set(items, universe=None, derived=False, pos=None):
 def _iset(items, universe=None, derived=False, pos=None):
     made, items = items, list(items)
     if universe is None:
-        _no_common_universe(items, "indexed set")
+        _no_common_universe(items, "indexed set", pos)
         items = _collection_items(_cyc_items(items, "{@ ... @}"), "{@ ... @}")
     items = _into_universe(list(items), universe, "indexed")
     items, inf = _literal_parent(items, "indexed", pos) if universe is None else (items, None)
@@ -2593,7 +2622,7 @@ def _iset(items, universe=None, derived=False, pos=None):
 def _mset(items, universe=None, derived=False, pos=None):
     made, items = items, list(items)
     if universe is None:
-        _no_common_universe(items, "multiset")
+        _no_common_universe(items, "multiset", pos)
         items = _collection_items(_cyc_items(items, "{* ... *}"), "{* ... *}")
     items = _into_universe(list(items), universe, "multi")
     given = items
@@ -3804,7 +3833,7 @@ def _index(s, i, pos=None):
             raise bad()
         if not 1 <= i <= 3:
             raise MagmaError("Index 1 (%d) should be in the range [1 .. 3]" % i, "'[]'", True, pos)
-        return _m_num(s[i - 1])
+        return _qelt(s[i - 1])  # (a rational number, 1 too, as Eltseq(P)'s)
     if isinstance(s, _sp.Polynomial):
         raise bad()  # (f[1] is no coefficient, Coefficient(f, 1), and no value, Evaluate(f, 1), in Magma 2.18-5)
     if callable(s):
@@ -4868,6 +4897,12 @@ class _MCoercionMap(MMap):
     def _into(S, x):
         """S!x, or a MagmaError: only a coercion into S itself (an element whose parent is S), never a Python error
         (a structure, or an element S!x doesn't take, as Magma's "Illegal coercion")."""
+        if _is_curve(S) or _points_space(S) is not None:
+            # (a curve's points, given by coordinates or as another curve's too: S's own)
+            y = _map_takes(x, S)
+            if y is _NOCOERCE:
+                raise MagmaError("Illegal coercion")
+            return y
         if isinstance(S, (MSeq, MSet, MRange)):
             if not _in(x, S):
                 raise MagmaError("not an element")
@@ -15270,6 +15305,10 @@ def _lift(name, s, x, cannot="Cannot lift element into sequence"):
             if name in ("Include", "Exclude") or isinstance(s, MSet) and name in ("Index", "Position"):
                 raise MagmaError("Illegal coercion", "'%s'" % name, False, _located(name))
             raise MagmaError(cannot, "'%s'" % name)
+    if _is_point(x) and (len(s) or _fixed_universe(s) is not None):
+        # (a point beside elements of another kind)
+        into_set = isinstance(s, MSet) and name in ("Include", "Exclude")
+        raise MagmaError("Illegal coercion" if into_set else cannot, "'%s'" % name, not into_set)
     if isinstance(s, MSeq) and isinstance(s.universe, _MMRing) and name in ("Append", "Insert", "Include"):
         s.universe.admit_length(len(s) + 1)
     if _groups_in(s):
@@ -16269,6 +16308,8 @@ def aInvariants(E):
         if "aInvariants" not in E._own_intrinsics:
             raise _bad_types("aInvariants", (E,), _call_pos("aInvariants"))  # (a point)
         return E._own_intrinsics["aInvariants"](E)
+    if not isinstance(E, _ECurveQ):
+        raise _bad_types("aInvariants", (E,), _call_pos("aInvariants"))
     return MSeq(E.a_invariants())
 
 
@@ -16277,6 +16318,8 @@ def jInvariant(E):
         if "jInvariant" not in E._own_intrinsics:
             raise _bad_types("jInvariant", (E,), _call_pos("jInvariant"))  # (a point)
         return E._own_intrinsics["jInvariant"](E)
+    if not isinstance(E, _ECurveQ):
+        raise _bad_types("jInvariant", (E,), _call_pos("jInvariant"))
     return _m_num(E.j_invariant())
 
 
@@ -20283,6 +20326,9 @@ def _takes(name, args):
     return known
 
 
+_OF_COLLECTIONS = frozenset("Max Maximum Min Minimum Reverse Sort Set Seqset SequenceToSet Setseq SetToSequence IsEmpty Index Position Include Exclude Append Insert Remove".split())
+
+
 def _guarded(name, f):
     strs, bools = _STR_ARGS.get(name, ()), _BOOL_ARGS.get(name, ())
     ints = _INT_ARGS.get(name, ())
@@ -20310,6 +20356,8 @@ def _guarded(name, f):
                 raise _bad_types(name, _common_kind(name, args), _call_pos(name))
             if all(type(a) in _ONE_TYPE for a in args):
                 taken.add(tuple(map(type, args)))
+        if name in _OF_COLLECTIONS and args and _is_point(args[0]):
+            raise _bad_types(name, args, _call_pos(name))  # (a point's coordinates are no collection)
         pre = _ARGS_BEFORE_PARAMS.get(name)
         if pre is not None and kw:
             pre(args)  # (its argument's error first, as Magma's: ClassGroup(5 : Proof := 3))
@@ -20340,7 +20388,12 @@ def _guarded(name, f):
                 raise _bad_types(name, args, _located(name))
         if kw:
             _check_params(name, f, args, kw)
-        return f(*args, **kw)
+        try:
+            return f(*args, **kw)
+        except (AttributeError, TypeError):
+            if any(_is_point(a) or getattr(a, "_points", False) is True for a in args):
+                raise _bad_types(name, args, _call_pos(name)) from None  # (no intrinsic for points)
+            raise
 
     if name in _CALL_POS_NAMES:
         located = intrinsic

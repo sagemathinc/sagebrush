@@ -291,9 +291,7 @@ class MPointSet:
             g = _math.gcd(*v)
             v = [c // g for c in v]
         elif isinstance(x, (MSeq, MRange)):
-            v = list(x)
-            if not 2 <= len(v) <= 3:
-                raise MagmaError("Illegal coercion\nLHS: CrvEll\nRHS: [%s]" % _m._elt_type(x), "'!'", False)
+            v = _coordinates(x)
         else:
             raise bad()
         if any(isinstance(c, (MSeq, MRange)) and len(c) > E.F.n for c in v):
@@ -481,9 +479,7 @@ class MPointSetQ:
                 return x
             v = [x[i] for i in range(3)]
         elif isinstance(x, (MSeq, MRange)):
-            v = list(x)
-            if not 2 <= len(v) <= 3:
-                raise MagmaError("Illegal coercion\nLHS: CrvEll\nRHS: [%s]" % _m._elt_type(x), "'!'", False)
+            v = _coordinates(x)
         else:
             raise bad
         if not all(_int(c) or isinstance(c, _m._Fraction) for c in v):
@@ -518,6 +514,13 @@ def _ordered(F):
     primitive element that depends on the fields of that size the program has made (one order in a program with
     ext< GF(3) | t^2+t+2 > alone, another with GF(9) beside it).  GF(4) has one polynomial, so one order."""
     return F.n == 1 or F.q == 4 or F.q > _m._FF_POWERS_MAX or not F.free and _m._ffsub.conway_ok(F.K)
+
+
+def _coordinates(x):
+    """The two or three coordinates in the sequence x."""
+    if not 2 <= (x.size() if isinstance(x, MRange) else len(x)) <= 3:  # (before a long range is written out)
+        raise MagmaError("Illegal coercion\nLHS: CrvEll\nRHS: [%s]" % _m._elt_type(x), "'!'", False)
+    return list(x)
 
 
 def _need_order(F):
