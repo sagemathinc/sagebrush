@@ -6,7 +6,9 @@
 //   sensor.budget {daily?: n|null, raise?}  -> {budget}                         (the person's number, or +1,000 today)
 //   sensor.pending {}                       -> {proposals}   (each with its whole spec and sha: what the person approves;
 //                                                             invisible characters in it counted and marked)
-//   sensor.approve {id, sha}                -> {approved}    (only the proposal with that sha: the one they saw)
+//   sensor.approve {id, sha, fresh?}        -> {approved}    (only the proposal with that sha: the one they saw; fresh:
+//                                                             true, its instructions for new sessions were shown too:
+//                                                             one that has them is refused without)
 //   sensor.reject {id}, sensor.resume {id}, sensor.run {id}
 //   sensor.suspend {id}                     -> {suspended}   (one sensor's or schedule's own pause; sensor.resume ends it)
 //   sensor.runs {id}                        -> {runs}        (its runs kept, the last first)
@@ -70,12 +72,17 @@ export function registerSensorApprovalVerbs(t: VerbTable, ss: Sensors) {
   t.register({
     name: "sensor.approve",
     params: (raw) => {
-      const o = obj(raw); only(o, ["id", "sha"]);
+      const o = obj(raw); only(o, ["id", "sha", "fresh"]);
       if (typeof o.id !== "string" || !/^s[0-9a-f]{8}$/.test(o.id)) refused("id is a sensor's id");
       if (typeof o.sha !== "string" || !/^[0-9a-f]{64}$/.test(o.sha)) refused("sha is the proposal's sha256, as sensor.pending gave it");
-      return { id: o.id as string, sha: o.sha as string };
+      if (o.fresh !== undefined && o.fresh !== true) refused("fresh is true, or left out");
+      return { id: o.id as string, sha: o.sha as string, fresh: o.fresh === true };
     },
-    handler: (p) => { const r = ss.approve(p.id, p.sha); return r.ok ? { approved: true } : refused(r.why); },
+    handler: (p) => {
+      if (!p.fresh && ss.pending().some((x) => x.id === p.id && x.sha === p.sha && x.spec.fresh)) refused("reload the page to read all of it, then approve it");
+      const r = ss.approve(p.id, p.sha);
+      return r.ok ? { approved: true } : refused(r.why);
+    },
   });
   t.register({ name: "sensor.reject", params: idParam, handler: (p) => ({ rejected: ss.reject(p.id) }) });
   t.register({ name: "sensor.resume", params: idParam, handler: (p) => { const r = ss.resume(p.id); return r.ok ? { resumed: true } : refused(r.why); } });

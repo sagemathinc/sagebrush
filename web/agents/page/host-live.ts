@@ -24,10 +24,12 @@ import { deploymentOf } from "../../workspace/hostlink/deployment";
 import type { HostConn } from "../../workspace/hostlink/host-location";
 import { changes, InTurn } from "../../workspace/hostlink/in-turn";
 import { directOf, type DirectMode } from "../../../host/src/link/direct-offer.ts";
+import { hostFiles } from "../../workspace/file-cache";
 import { hostLinkAuth, relaysFor } from "./hosts";
 
 export type WayIn = "near" | "direct" | "relay";
 export type HostLink = {
+  /** as it was last paired */
   record: HostRecord;
   client: HostClient | null;
   /** how it says it's deployed (hostlink/deployment.ts), as it last answered hello here; only ever shown */
@@ -71,8 +73,16 @@ export type HostLink = {
   readonly answers: Set<() => void>;
   /** when it was last opened */
   since: number;
+  /** when the first of those tries was */
+  lost: number;
+  /** it said that it was stopping as the connection closed, and hasn't been reached since */
+  stopped: boolean;
   /** the host said no to this browser (removed there, say): not tried by itself */
   refused: boolean;
+  /** …because this browser isn't one of its own any more, and it hasn't been open since: nothing of it is kept here; and those
+   *  told each time it says so, to let go what they keep */
+  removed: boolean;
+  readonly letGo: Set<() => void>;
   /** forgotten (dropLink): never opened again; a host paired again gets a new link */
   dropped: boolean;
 };
@@ -126,7 +136,7 @@ const admitted = (why: string) => { if (/^(signed out|not admitted: (sign in|the
 /** The host's link (not opened by this). */
 export function linkOf(record: HostRecord): HostLink {
   let l = links.get(record.id);
-  if (!l) { l = { record, client: null, gen: 0, notify: new Set(), state: new Set(), tried: new Set(), opening: null, tries: 0, since: 0, refused: false, quiet: false, missed: false, answers: new Set(), way: null, port: null, direct: null, left: new Set(), dropped: false, skipped: false }; links.set(record.id, l); }
+  if (!l) { l = { record, client: null, gen: 0, notify: new Set(), state: new Set(), tried: new Set(), opening: null, tries: 0, since: 0, lost: 0, stopped: false, refused: false, removed: false, letGo: new Set(), quiet: false, missed: false, answers: new Set(), way: null, port: null, direct: null, left: new Set(), dropped: false, skipped: false }; links.set(record.id, l); }
   // (paired again since: its ways in may be others)
   else if (record.paired > l.record.paired) l.record = record;
   return l;
@@ -159,7 +169,7 @@ export function connection(L: HostLink) {
       if (c.ended) return false;
       const was = L.client, quiet = L.quiet;
       mine = c;
-      L.client = c; L.way = way; L.down = undefined; L.gen++; L.since = Date.now(); L.refused = L.missed = L.quiet = false; clearTimeout(L.timer);
+      L.client = c; L.way = way; L.down = undefined; L.gen++; L.since = Date.now(); L.refused = L.removed = L.missed = L.quiet = L.stopped = false; clearTimeout(L.timer);
       L.port = portOf(hello);
       L.direct = directOf(hello);
       L.deployment = deploymentOf(hello.result);
@@ -190,6 +200,8 @@ function over(L: HostLink, c: { code: number; reason: string }, why = L.away ?? 
   L.down = why;
   // (4403: this browser was let go there; or a relay's own, which says what it doesn't admit now, and may later)
   L.refused = c.code === 4403 && !/^(not admitted|signed out$)/.test(c.reason);
+  L.stopped = !L.away && c.code === 4410;
+  if (c.code === 4403 && c.reason === REMOVED) letGo(L);
   admitted(c.reason);
   again(L);
 }
@@ -241,6 +253,13 @@ function quietly(L: HostLink, why: string) {
   void open(L, true, true).then(drop);
 }
 
+/** The host itself says that this browser isn't one of its own any more: what's kept here of its files goes, as when it's
+ *  forgotten here, and of its chats and models (host-agents.ts), its files' names (host-files.ts) and its sign-ins
+ *  (host-facts.ts). (Not for a relay's no, which may be over once the person signs in.) */
+const letGo = (L: HostLink) => { L.removed = true; hostFiles().drop(L.record.id, "/"); each(L.letGo); };
+/** how it says so as it closes the connection (host/src/transport.ts) */
+const REMOVED = "this device was removed";
+
 /** Open the host's link if it isn't open (one attempt at a time, shared): true when it's open. `quiet`: nobody asked for
  *  it, so no way in is tried that the browser would ask the person about (one asked for while such an attempt is under
  *  way goes on to that way, if need be). */
@@ -279,7 +298,7 @@ async function open(L: HostLink, quiet: boolean, both = false): Promise<void> {
     // (forgotten while it was opening: the new connection closed at once, never kept)
     if (L.dropped) { if ("client" in h) { try { h.client.close(1000, "forgotten"); } catch {} } return; }
     L.skipped = "failed" in h && skipped;
-    if ("failed" in h) { L.down = L.away ?? (h.blocked ? "your browser doesn't let this site reach apps on this device" : h.failed); L.refused = !!h.refused; admitted(h.failed); again(L); return; }
+    if ("failed" in h) { L.down = L.away ?? (h.blocked ? "your browser doesn't let this site reach apps on this device" : h.failed); L.refused = !!h.refused; if (h.removed) letGo(L); admitted(h.failed); again(L); return; }
     // (closed as it was opened)
     if (!take(h.client, "port" in h.way ? "near" : "relay", h.hello)) over(L, h.client.ended!);
   })().finally(() => { L.opening = null; each(L.tried); });
@@ -297,7 +316,7 @@ async function first<T>(all: Promise<T>[], will: (x: T) => boolean, letGo: (x: T
  *  code or a relay's own words. What only says that nobody answered is said as what may be the cause. */
 export function whyAway(name: string, down = ""): string {
   if (typeof navigator !== "undefined" && navigator.onLine === false) return "this device is offline";
-  if (/this device was removed|isn't paired|not paired/.test(down)) return `${name} doesn't accept this browser any more: pair it again`;
+  if (/this device was removed|isn't paired|not paired/i.test(down)) return `${name} doesn't accept this browser any more: pair it again`;
   if (/not admitted: not your host/.test(down)) return `${name} belongs to another account`;
   if (/not admitted|relay's sign-in failed/.test(down)) return `sign in to reach ${name}`;
   if (!down || /^closed \(\d+\)$|^(host )?not connected$|^the host (couldn't be reached|didn't answer|is stopping)|^it stopped answering$|^idle$/.test(down)) return `${name} may be off, or its host program not running`;
@@ -313,6 +332,8 @@ const GONE_MS = 10_000, SILENT_MS = 1500, AFTER_MS = 3000, SAY_MS = 1500;
 /** the first wait before another try, and the longest: while the page is looked at (the longest a person waits once the
  *  host is back), and in the background */
 const LOOKED_MS = [1000, 15_000], BEHIND_MS = [30_000, 300_000];
+/** the longest while it's looked at and hasn't been away for long: one just lost is likely started again, and waited for */
+const SOON_MS = [[60_000, 4000], [600_000, 8000]];
 const looked = () => typeof document === "undefined" || document.visibilityState !== "hidden";
 /** Whether the host still answers; if not, the connection is closed (and opened again). One question at a time. (`soon`: for
  *  a better way than the relay, till that is tried beside it.) */
@@ -372,7 +393,9 @@ export const isQuiet = (id: string) => !!links.get(id)?.quiet;
 function again(L: HostLink) {
   clearTimeout(L.timer);
   if (L.dropped || L.refused) return;
-  const [first, most] = looked() ? LOOKED_MS : BEHIND_MS;
+  const now = Date.now();
+  if (!L.tries) L.lost = now;
+  const [first, longest] = looked() ? LOOKED_MS : BEHIND_MS, most = looked() ? SOON_MS.find(([t]) => now - L.lost < t)?.[1] ?? longest : longest;
   L.timer = setTimeout(() => retry(L), Math.min(most, first * 2 ** Math.min(L.tries++, 20)) * (0.5 + Math.random() / 2));
 }
 function retry(L: HostLink) {
@@ -421,20 +444,22 @@ export function dropLink(id: string) {
   for (const o of [...L.left]) try { o.close(1000, "forgotten"); } catch {}
   each(L.state);
   each(drops, L);
-  L.notify.clear(); L.state.clear(); L.tried.clear(); L.answers.clear();
+  L.notify.clear(); L.state.clear(); L.tried.clear(); L.answers.clear(); L.letGo.clear();
   try { c?.close(1000, "forgotten"); } catch {}
 }
 
 // (a host whose record is gone, forgotten or signed out, here or in another tab, in either UI: its link goes with it, so
 //  nothing left on the page dials it again)
 if (typeof window !== "undefined") {
+  // (paired again, here or in another tab: one that had refused this browser takes it now; one being opened meanwhile, with
+  //  the key the host had removed, once that's over)
+  const anew = (L: HostLink) => { if (L.refused) { L.refused = false; L.tries = 0; retry(L); } };
   const gone = () => {
     const now = new Map(hostRecords().map((r) => [r.id, r]));
     for (const [id, L] of [...links]) {
       const r = now.get(id);
       if (!r) dropLink(id);
-      // (paired again, here or in another tab: one that had refused this browser takes it now)
-      else if (r.paired > L.record.paired) { L.record = r; if (L.refused) { L.refused = false; L.tries = 0; retry(L); } }
+      else if (r.paired > L.record.paired) { L.record = r; if (L.opening) void L.opening.then(() => anew(L), () => anew(L)); else anew(L); }
     }
   };
   window.addEventListener(HOSTS_CHANGED, gone);
