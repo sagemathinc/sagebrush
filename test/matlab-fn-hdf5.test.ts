@@ -241,7 +241,7 @@ test("HDF5: what is refused, and leaves no file behind", () => {
     fails("h5create('e.h5', '/r', 3)"), fails("h5write('e.h5', '/r', [1 2 3])"), fails("h5write('e.h5', '/r', ones(2, 3) * 1i)"),
     fails("h5read('e.h5', '/r', [1 1], [3 1])"), fails("h5read('e.h5', '/q')"), fails("h5readatt('e.h5', '/r', 'q')"),
     fails("h5read('https://example.org/a.h5', '/r')"), fails("h5read('cut.h5', '/t')"), fails("h5read('text.h5', '/t')"),
-    fails("H5D.read(4)"), fails("H5T.set_size(H5D.get_type(H5D.open(H5F.open('e.h5'), 'r')), 0)"), fails("H5S.create_simple(2, 3, [])"), fails("H5F.mount(1)"),
+    fails("H5D.read(4)"), fails("H5T.set_size(H5T.copy(H5D.get_type(H5D.open(H5F.open('e.h5'), 'r'))), 0)"), fails("H5S.create_simple(2, 3, [])"), fails("H5F.mount(1)"),
     fails("H5S.close(H5T.copy('H5T_NATIVE_INT'))"),
   ], { "cut.h5": inflateSync(Buffer.from(FILES.new, "base64")).subarray(0, 700), "text.h5": Buffer.from("no data\n") },
   dir => assert.equal(existsSync(join(dir, "n.h5")), false));
@@ -264,4 +264,90 @@ test("HDF5: what is refused, and leaves no file behind", () => {
     "This HDF5 function is not available in Sagebrush: it is about a part of the library or of the format that Sagebrush doesn't have.",
     "The HDF5 identifier is a datatype, where a dataspace is needed.",
   ].join("\n") + "\n");
+});
+
+// the answers below are libhdf5's for the same calls (2.0.0, called from outside through h5py), unless a line says otherwise
+const X3 = "h5create('a.h5', '/x', 3, 'Datatype', 'int32'), h5write('a.h5', '/x', int32([1 2 3]))";
+const P = "'H5P_DEFAULT'";
+const TRUNC = (n: string) => `H5F.create('${n}', 'H5F_ACC_TRUNC', ${P}, ${P})`;
+
+test("HDF5: a file that is open is not created anew, whatever name leads to it, and keeps its data and identifiers", () => {
+  const open = "H5F.create: the file 'a.h5' is open, so it can't be created anew: close its identifiers first\n";
+  assert.equal(run([X3, "f = H5F.open('a.h5', 'H5F_ACC_RDWR'); x = H5D.open(f, '/x');", fails(TRUNC("a.h5")), fails(TRUNC("./a.h5")),
+    "H5F.close(f)", fails(TRUNC("a.h5")), "disp(H5D.read(x)'), H5D.close(x), clear f, f = " + TRUNC("a.h5") + "; disp(H5L.exists(f, 'x', 'H5P_DEFAULT'))",
+    "clear f, h5create('a.h5', '/y', 2), f = H5F.open('a.h5'); y = H5D.open(f, 'y'); delete('a.h5'), h5create('a.h5', '/z', 1), disp(H5D.read(y)')"]),
+    open + open.replace("'a.h5'", "'./a.h5'") + open + "   1   2   3\n     0\n     0     0\n");
+});
+
+test("HDF5: opening a file again shares it: no identifier is closed, and its access mode is one", () => {
+  const no = (who: string) => `${who}: the file 'a.h5' is already open for reading only, so it can't be opened for writing: close its identifiers first\n`;
+  assert.equal(run([X3, "f = H5F.open('a.h5'); x = H5D.open(f, '/x'); h5read('a.h5', '/x'); g = H5F.open('a.h5'); h5info('a.h5'); disp([H5I.is_valid(f) H5I.is_valid(x)]), disp(H5D.read(x)')",
+    fails("H5F.open('a.h5', 'H5F_ACC_RDWR')"), fails("h5write('a.h5', '/x', int32([4 5 6]))"), fails("h5writeatt('a.h5', '/x', 'u', 1)"), "disp(H5D.read(x)')",
+    "clear f g x, f = H5F.open('a.h5', 'H5F_ACC_RDWR'); g = H5F.open('a.h5'); disp([H5F.get_intent(f) H5F.get_intent(g)]), h5write('a.h5', '/x', int32([4 5 6])), disp(H5D.read(H5D.open(g, 'x'))')",
+    "clear f g, f = H5F.open('a.h5'); disp(H5F.get_intent(f))"]),
+    "     1     1\n   1   2   3\n" + no("H5F.open") + no("h5write") + no("h5writeatt") + "   1   2   3\n     1     1\n   4   5   6\n     0\n");
+});
+
+test("HDF5: an identifier counts as open as long as a variable leads to it, and in a function that is running", () => {
+  const no = "h5write: the file 'a.h5' is already open for reading only, so it can't be opened for writing: close its identifiers first\n";
+  const write = fails("h5write('a.h5', '/x', int32([7 8 9]))");
+  assert.equal(run([X3, "f = H5F.open('a.h5'); s.q = {H5D.open(f, 'x')}; clear f", write, "g = @() H5D.read(s.q{1}); clear s", write, "disp(g()'), clear g", write,
+    "leak('a.h5'), h5write('a.h5', '/x', int32([1 1 1])), inside('a.h5')",
+    "function leak(n)", "f = H5F.open(n);", "end", "function inside(n)", "leak(n)", write, "end"]),
+    no + no + "   1   2   3\nno error\n" + no);
+});
+
+test("HDF5: identifiers of one attribute share its value", () => {
+  assert.equal(run([X3, "h5writeatt('a.h5', '/x', 'n', 3), f = H5F.open('a.h5', 'H5F_ACC_RDWR'); x = H5D.open(f, 'x'); a = H5A.open(x, 'n'); b = H5A.open(x, 'n');",
+    "H5A.write(a, 'H5ML_DEFAULT', 42), disp([H5A.read(a) H5A.read(b) h5readatt('a.h5', '/x', 'n')]), h5writeatt('a.h5', '/x', 'n', 5), disp([H5A.read(a) H5A.read(b)])",
+    "H5A.delete(x, 'n'), disp(H5A.read(b))", fails("H5A.write(b, 'H5ML_DEFAULT', 1)"),
+    "c = H5A.create(x, 'n', 'H5T_NATIVE_DOUBLE', H5S.create('H5S_SCALAR'), 'H5P_DEFAULT'); disp([H5A.read(b) H5A.read(c)])"]),
+    "    42    42    42\n     5     5\n     5\nH5A.write: the attribute was deleted.\n     5     0\n");
+});
+
+test("HDF5: an object without a link has the count 0 and no name, and one with another link that name", () => {
+  const show = (v: string) => `s = H5O.get_info(${v}); disp(sprintf('%d [%s]', s.rc, H5I.get_name(${v})))`;
+  assert.equal(run([X3, `p = ${P}; f = H5F.open('a.h5', 'H5F_ACC_RDWR'); x = H5D.open(f, 'x'); H5L.delete(f, 'x', p)`, show("x"), "disp(H5D.read(x)')",
+    "h5create('a.h5', '/x', 1)", show("x"), "H5O.link(x, f, 'y', p, p)", show("x"),
+    "H5L.create_hard(f, 'y', f, 'z', p, p), H5L.delete(f, 'y', p)", show("x"),
+    "H5L.create_soft('/z', f, 'soft', p, p), t = H5D.open(f, 'soft');", show("t"), "H5L.delete(f, 'soft', p)", show("t"),
+    // a group that goes takes its links to others with it, when its last identifier is closed
+    "g = H5G.create(f, 'g', p, p, p); H5L.create_hard(f, 'z', g, 'k', p, p), H5L.delete(f, 'g', p)", show("g"), show("x"), "H5G.close(g)", show("x"),
+    // a named datatype is counted by the datasets that have it, which keep it
+    "q = H5T.copy('H5T_STD_I16LE'); H5T.commit(f, 'q', q), d = H5D.create(f, 'd', q, H5S.create_simple(1, 2, []), p);", show("q"),
+    "H5L.delete(f, 'q', p), H5D.write(d, 'H5ML_DEFAULT', 'H5S_ALL', 'H5S_ALL', p, int16([8 9]))", show("q"), "clear f x t g q d, disp(h5read('a.h5', '/d')'), disp(h5read('a.h5', '/z')')"]),
+    "0 []\n   1   2   3\n0 []\n1 [/y]\n1 [/z]\n1 [/soft]\n1 [/z]\n0 []\n2 [/z]\n1 [/z]\n2 [/q]\n1 []\n   8   9\n   1   2   3\n");
+});
+
+test("HDF5: when a dataset's data get their place in the file", () => {
+  const make = (n: string, time: string, chunk: string) =>
+    `q = H5P.create('H5P_DATASET_CREATE'); ${chunk && `H5P.set_chunk(q, ${chunk}), `}H5P.set_alloc_time(q, 'H5D_ALLOC_TIME_${time}'), d = H5D.create(f, '${n}', 'H5T_IEEE_F64LE', H5S.create_simple(1, 9, 20), q);`;
+  const show = "disp([H5D.get_space_status(d) H5D.get_storage_size(d)])";
+  const two = `s = H5D.get_space(d); H5S.select_hyperslab(s, 'H5S_SELECT_SET', 0, 8, 2, 1), H5D.write(d, 'H5ML_DEFAULT', H5S.create_simple(1, 2, []), s, ${P}, [1 2]), ${show}`;
+  assert.equal(run([`f = ${TRUNC("a.h5")}; q = H5P.create('H5P_DATASET_CREATE'); H5P.set_alloc_time(q, 'H5D_ALLOC_TIME_EARLY'), H5P.set_fill_value(q, 'H5T_NATIVE_INT', int32(7))`,
+    "d = H5D.create(f, 'e', 'H5T_STD_I32LE', H5S.create_simple(1, 3, []), q);", show, "disp(H5D.read(d)')",
+    make("c", "EARLY", "3"), show, "H5D.set_extent(d, 14),", show, make("i", "INCR", "3"), show, two, "disp(H5D.read(d)')",
+    `s = H5D.get_space(d); H5S.select_elements(s, 'H5S_SELECT_SET', [8 0]), d = H5D.create(f, 'p', 'H5T_IEEE_F64LE', s, q); H5D.write(d, 'H5ML_DEFAULT', H5S.create_simple(1, 2, []), s, ${P}, [1 2]), ${show}`.replace("'p', 'H5T_IEEE_F64LE', s, q", "'p', 'H5T_IEEE_F64LE', H5S.create_simple(1, 9, 20), q"),
+    make("l", "LATE", "3"), show, two, "clear f d s, h5create('a.h5', '/w', 9, 'ChunkSize', 3), h5write('a.h5', '/w', [1 2], 1, 2, 8), f = H5F.open('a.h5'); d = H5D.open(f, 'w');", show]),
+    "     2    12\n   7   7   7\n     2    72\n     2   120\n     0     0\n     1    48\n     1     0     0     0     0     0     0     0     2\n     1    48\n     0     0\n     2    72\n     1    48\n");
+});
+
+test("HDF5: '.' in a path is where one is; a null dataspace is not simple; a dataset's datatype can't be changed", () => {
+  const locked = "The datatype can't be changed: it is locked, a predefined one, or that of a dataset, an attribute or the file. Change a copy made with H5T.copy.\n";
+  const itself = (who: string, n: string) => `${who}: the name '${n}' already exists: a last '.' is the group itself\n`;
+  assert.equal(run(["h5create('a.h5', '/./x', 2), h5write('a.h5', '/./x', [1 2]), h5create('a.h5', '/g/././y', 1), i = h5info('a.h5'); disp([i.Datasets.Name ' ' i.Groups.Name ' ' i.Groups.Datasets.Name])",
+    fails("h5create('a.h5', '/n/.', 2)"),
+    `f = H5F.open('a.h5', 'H5F_ACC_RDWR'); s = H5S.create_simple(1, 2, []); d = H5D.create(f, '/./z', 'H5T_STD_I32LE', s, ${P}); disp(H5I.get_name(d))`, fails(`H5D.create(f, 'n/.', 'H5T_STD_I32LE', s, ${P})`),
+    `disp([H5L.exists(f, './g', ${P}) H5L.exists(f, 'g/.', ${P}) H5L.exists(f, '/', ${P})])`, fails(`H5L.delete(f, 'g/.', ${P})`),
+    "disp([H5S.is_simple(H5S.create('H5S_NULL')) H5S.is_simple(H5S.create('H5S_SCALAR')) H5S.is_simple(H5S.create('H5S_SIMPLE')) H5S.is_simple(s)]), H5S.set_extent_none(s), disp(H5S.is_simple(s))",
+    "t = H5D.get_type(d);", fails("H5T.set_order(t, 'H5T_ORDER_BE')"), fails("H5T.set_size(t, 2)"),
+    "h5writeatt('a.h5', '/x', 'a', 1), t = H5A.get_type(H5A.open(H5D.open(f, 'x'), 'a'));", fails("H5T.set_order(t, 'H5T_ORDER_BE')"), "t = H5T.copy(t); H5T.set_order(t, 'H5T_ORDER_BE'), disp(H5T.get_order(t))"]),
+    "x /g y\n" + itself("h5create", "/n/.") + "/z\n" + itself("H5D.create", "n/.") + "     1     0     1\nThere is no link 'g/.'.\n     0     1     1     1\n     0\n" + locked + locked + locked + "     1\n");
+});
+
+test("HDF5: H5I.get_file_id gives the identifier of the opening an object came from", () => {
+  assert.equal(run([X3, "f = H5F.open('a.h5'); g = H5F.open('a.h5'); x = H5D.open(f, 'x'); i = H5I.get_file_id(x); disp([i.identifier == f.identifier, H5I.get_ref(i), H5I.get_ref(f), H5I.get_ref(g)])",
+    "H5F.close(i), disp([H5I.is_valid(f) H5I.get_ref(f)]), clear i, i = H5I.get_file_id(f); disp(H5I.get_ref(f)), clear i, disp(H5I.get_ref(f))",
+    "H5F.close(f), disp(H5I.is_valid(f)), i = H5I.get_file_id(x); j = H5I.get_file_id(x); disp([i.identifier == j.identifier, i.identifier == g.identifier, H5I.get_ref(j)]), disp(H5D.read(x)')"]),
+    "     1     2     2     1\n     1     1\n     2\n     1\n     0\n     1     0     2\n   1   2   3\n");
 });

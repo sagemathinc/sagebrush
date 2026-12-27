@@ -74,9 +74,7 @@ def h5create_(nargout, filename, ds, sz, *args):
     if c.is_url(name):
         raise _err("Reading or writing HDF5 files over the network is not supported in Sagebrush.")
     path = _location(ds, "h5create")
-    parts = [p for p in path.split("/") if p]
-    if not parts:
-        raise _err("h5create: the dataset needs a name.")
+    parts = h5.new_name(path)
     for k in ("CustomFilterID", "CustomFilterParameters", "SZIPEncodingMethod", "SZIPPixelsPerBlock"):
         if k in o:
             raise _err("h5create: the option %s is not supported in Sagebrush: its filters are deflate, shuffle and fletcher32." % k)
@@ -217,8 +215,11 @@ def h5write_(nargout, filename, ds, data, start=None, count=None, stride=None):
             o.write_box(tuple(lo), a)
         elif a.size:
             b = np.array(o.read_box(tuple(lo), tuple(hi)))
-            b[tuple(slice(0, None, k) for k in step)] = a
-            o.write_box(tuple(lo), b)
+            at = tuple(slice(0, None, k) for k in step)
+            pick = np.zeros([h - s for s, h in zip(lo, hi)], dtype=bool)
+            b[at] = a
+            pick[at] = True
+            o.write_box(tuple(lo), b, pick)
     return _m.NOVAL
 
 
@@ -422,7 +423,7 @@ def h5info_(nargout, filename, loc=None, *args):
     path = _location(loc, "h5info") if loc is not None else "/"
     with c.opened(p) as f:
         o = _object(f, path)
-        path = "/" + "/".join(x for x in path.split("/") if x)
+        path = "/" + "/".join(h5.components(path))
         name = path.split("/")[-1]
         if o.kind == "group":
             r = _group_info(f, o, path, {o.addr: path})
@@ -564,7 +565,7 @@ def h5disp_(nargout, filename, *args):
     out = ["HDF5 %s " % os.path.basename(p)]
     with c.opened(p) as f:
         o = _object(f, path)
-        path = "/" + "/".join(x for x in path.split("/") if x)
+        path = "/" + "/".join(h5.components(path))
         if o.kind == "group":
             _show_group(f, o, path, "", out, mode == "min", {o.addr: path})
         elif o.kind == "dataset":
