@@ -1660,6 +1660,8 @@ class MatrixSpace_:
         [1 2]
         [3 4]
     """
+    _sparse = False  # (sparse=True changes only how a dict is read)
+
     def __init__(self, base, nrows, ncols):
         nrows, ncols = _dimensions(nrows, ncols)
         self._base, self._nrows, self._ncols = base, nrows, ncols
@@ -1684,7 +1686,7 @@ class MatrixSpace_:
             True
         """
         if isinstance(entries, dict):
-            return matrix(self._base, self._nrows, self._ncols, entries, sparse=False)
+            return matrix(self._base, self._nrows, self._ncols, entries, sparse=self._sparse)
         return matrix(self._base, self._nrows, self._ncols, entries)
 
     def base_extend(self, R):
@@ -1879,14 +1881,19 @@ def MatrixSpace(base, nrows, ncols=None, sparse=False):
 
         sage: MatrixSpace(ZZ, 2, 3)
         Full MatrixSpace of 2 by 3 dense matrices over Integer Ring
+        sage: d = {(0, 0): 1, (-1, 0): 0}; MatrixSpace(GF(5), 1)(d), MatrixSpace(GF(5), 1, sparse=True)(d)
+        ([0], [1])
     """
     import _sage_ffmat
     if _sage_ffmat._is_ff(base):
-        return _sage_ffmat.MatrixSpace(base, nrows, ncols)
+        return _sage_ffmat.MatrixSpace(base, nrows, ncols, sparse)
     if _is_padic(base):
         import _sage_padic
-        return _sage_padic.PadicMatrixSpace(base, nrows, nrows if ncols is None else ncols)
-    return MatrixSpace_(base, nrows, nrows if ncols is None else ncols)
+        M = _sage_padic.PadicMatrixSpace(base, nrows, nrows if ncols is None else ncols)
+    else:
+        M = MatrixSpace_(base, nrows, nrows if ncols is None else ncols)
+    M._sparse = bool(sparse)
+    return M
 
 
 def _count(k, n):
@@ -6189,6 +6196,16 @@ def _dict_key(k):
     return _dict_index(ij[0]), _dict_index(ij[1])
 
 
+def _none_is_zero(R):
+    """Whether a dict's entry None is a 0 of a matrix over R: over every ring but the real fields, AA and
+    QQbar (and SR, which refuses it itself), as in Sage."""
+    import _sage_ffmat
+    if not _sage_ffmat._is_ff(R):
+        return _is_padic(R)
+    k = _sage_ffmat._inexact_kind(R)
+    return k[0] if k is not None else R is not _sa().AA and R is not _sa().QQbar
+
+
 def _dict_entries(d, dims):
     """matrix(..., {(i, j): x, ...}): the dimensions and the row-major
     entries (zeros elsewhere), as Sage (black-box against Sage 10.9).
@@ -6310,6 +6327,9 @@ def matrix(*args, **kwds):
             vals = [v for _, v in placed]
             if ring:
                 base = ring[0]
+                if any(v is None for v in vals) and _none_is_zero(base):
+                    placed = [(p, 0 if v is None else v) for p, v in placed]
+                    vals = [v for _, v in placed]
             else:
                 base = _inferred_field([vals])
                 if base is None:

@@ -4636,10 +4636,14 @@ def _ff_pair(a, b, op):
 
 class FiniteFieldHomomorphism:
     """A ring morphism between finite fields, as Sage prints it (from Hom,
-    hom, subfields, coerce_map_from), applied by the shared core.
+    hom, subfields, coerce_map_from), applied by the shared core.  Without
+    img: the one morphism there is from a prime field, its generator to
+    itself (3 to 3 in GF(7) with a primitive modulus).
 
     EXAMPLES::
 
+        sage: G = GF(7, modulus='primitive'); G.hom(G) == G.coerce_map_from(G) == G.hom([G.gen()], G) == Hom(G, G)[0]
+        True
         sage: F.<a> = GF(4); K.<b> = GF(16)
         sage: f = F.hom([b^2 + b], K); f
         Ring morphism:
@@ -4650,8 +4654,9 @@ class FiniteFieldHomomorphism:
         (b^2 + b + 1, [b^2 + b])
     """
 
-    def __init__(self, domain, codomain, img, identity=False):
-        self._domain, self._codomain, self._img, self._identity = domain, codomain, img, identity
+    def __init__(self, domain, codomain, img=None, identity=False):
+        self._domain, self._codomain, self._identity = domain, codomain, identity
+        self._img = codomain(domain._root) if img is None else img
 
     def domain(self):
         return self._domain
@@ -4668,6 +4673,10 @@ class FiniteFieldHomomorphism:
         return S.apply(x, self._codomain, self._img, [S.WORK], _ff_bounded("a map", self._domain, self._codomain))
 
     def __eq__(self, other):
+        if isinstance(other, _parents.Map):
+            if not other._only or other._domain is not self._domain:
+                return False
+            other = FiniteFieldHomomorphism(self._domain, other._codomain)
         return (isinstance(other, FiniteFieldHomomorphism) and self._domain is other._domain
                 and self._codomain is other._codomain and self._img == other._img)
 
@@ -4718,6 +4727,8 @@ class FiniteFieldHomset:
         D, C = self._domain, self._codomain
         if _ff_char(D) != _ff_char(C) or _ff_degree(C) % _ff_degree(D):
             return []
+        if _ff_degree(D) == 1:
+            return [FiniteFieldHomomorphism(D, C)]
         S = _ffsub()
         roots = S.conjugates(D, C, [S.WORK], _ff_bounded("embeddings", D, C))
         return [FiniteFieldHomomorphism(D, C, r) for r in roots]
@@ -4772,9 +4783,10 @@ def _ff_coerce_map_from(self, S):
         return None
     if S is self:
         return FiniteFieldHomomorphism(self, self, self.gen(), identity=True)
+    if _ff_degree(S) == 1:
+        return FiniteFieldHomomorphism(S, self)
     Sub = _ffsub()
-    img = Sub.up(S.gen(), self, [Sub.WORK], _ff_bounded("coercion", S, self)) if _ff_degree(S) > 1 else self(1)
-    return FiniteFieldHomomorphism(S, self, img)
+    return FiniteFieldHomomorphism(S, self, Sub.up(S.gen(), self, [Sub.WORK], _ff_bounded("coercion", S, self)))
 
 
 def _ff_hom(self, im_gens, codomain=None, check=True):
@@ -4868,7 +4880,7 @@ def _ff_subfields(self, degree=0, name=None):
     for m in degrees:
         if m == 1:
             P = self._prime_field
-            out.append((P, FiniteFieldHomomorphism(P, self, self(1))))
+            out.append((P, FiniteFieldHomomorphism(P, self)))
         elif m == n:
             out.append((self, FiniteFieldHomomorphism(self, self, self.gen(), identity=True)))
         else:
@@ -4890,6 +4902,8 @@ def _zmod_has_coerce_map_from(self, S):
 
 class _ResidueMap(_parents.Map):
     """A coercion from residues, whose arguments are first reduced: 1/2 has no residue modulo 6."""
+
+    _only = True  # (Z/nZ has one morphism to a ring at most)
 
     def __call__(self, x):
         return self._call_(x if self._in_domain(x) else self._domain(x))
@@ -4935,7 +4949,7 @@ def _zmod_coerce_map_from(self, S):
         (2, True)
     """
     if S is self and self._is_gf:
-        return FiniteFieldHomomorphism(self, self, self(self._root), identity=True)
+        return FiniteFieldHomomorphism(self, self, identity=True)
     return _natural_map(self, S)
 
 
@@ -4964,9 +4978,7 @@ def _zmod_hom(self, im_gens, codomain=None, check=True):
     if _is_finite_field(im_gens):
         if _ff_char(im_gens) != self._n:
             raise TypeError("natural coercion morphism from %r to %r not defined" % (self, im_gens))
-        if im_gens is self:
-            return FiniteFieldHomomorphism(self, self, self(1), identity=True)
-        return FiniteFieldHomomorphism(self, im_gens, im_gens(1))
+        return FiniteFieldHomomorphism(self, im_gens, identity=im_gens is self)
     imgs = list(im_gens)
     if len(imgs) != 1:
         raise ValueError("number of images must equal number of generators")
@@ -4980,8 +4992,14 @@ def _zmod_hom(self, im_gens, codomain=None, check=True):
 
 
 def _zmod_subfields(self, degree=0, name=None):
-    """The subfields of this prime field: itself, by the identity (Sage's
-    list; KeyError for a negative degree).  O(1), any size."""
+    """The subfields of this prime field: GF(p), itself by the identity (Sage's
+    list; KeyError for a negative degree).  O(1), any size.
+
+    EXAMPLES::
+
+        sage: G = GF(7, modulus='primitive'); P, f = G.subfields()[0]; P is GF(7), f == G.coerce_map_from(P)
+        (True, True)
+    """
     if not getattr(self, "_prime", False):
         raise AttributeError("'IntegerModRing_' object has no attribute 'subfields'")
     degree = int(degree)
@@ -4989,7 +5007,8 @@ def _zmod_subfields(self, degree=0, name=None):
         raise KeyError(degree)
     if degree > 1:
         return []
-    return [(self, FiniteFieldHomomorphism(self, self, self(1), identity=True))]
+    P = self.prime_subfield()
+    return [(P, self.coerce_map_from(P) if self._impl == "modn" else FiniteFieldHomomorphism(P, self))]
 
 
 IntegerModRing_.hom = _zmod_hom
@@ -7516,7 +7535,7 @@ class Polynomial_ff:
         """The polynomial with f applied to each nonzero coefficient (as
         Sage's: a zero stays zero): over f's codomain for a homomorphism of
         finite fields (by the shared core: its work for all the
-        coefficients admitted before any is mapped), else over
+        coefficients admitted before any is mapped) or a coercion, else over
         new_base_ring, or this base ring.
 
         EXAMPLES::
@@ -7542,7 +7561,7 @@ class Polynomial_ff:
             ys = [S.apply(c, U, f._img, paid, refuse) for c in cs]
             T = U if new_base_ring is None else new_base_ring
             return _sa().PolynomialRing(T, name, _internal=True)([T(y) for y in ys] if T is not U else ys)
-        T = self._ring._base if new_base_ring is None else new_base_ring
+        T = new_base_ring if new_base_ring is not None else f.codomain() if isinstance(f, _parents.Map) else self._ring._base
         # (a function's own work is the caller's; the copy, a word each)
         _ffsub().charge([_ffsub().WORK], len(self._c), lambda: NotImplementedError("map_coefficients of a polynomial of degree %d is not supported yet (work)" % self.degree()))
         return _sa().PolynomialRing(T, name, _internal=True)([T(f(c)) if c else T(0) for c in self._c])
@@ -7653,13 +7672,15 @@ class Polynomial_ff:
             nl = S.split_degree([g.degree() for g, _ in self.factor()], B, refuse)
         name = names[0] if isinstance(names, (list, tuple)) else names
         L = S.split_field(B, nl, budget, refuse, name)
+        if L is B and _ff_degree(B) == 1 and B._impl == "modn":
+            L = B.prime_subfield()
         if not map:
             return L
         if L is B:
-            return L, FiniteFieldHomomorphism(B, B, B.gen() if _ff_degree(B) > 1 else B(1), identity=True)
+            return L, FiniteFieldHomomorphism(B, B, B.gen() if _ff_degree(B) > 1 else None, identity=True)
         p, ln, _ = S.pnq(L)
         if _ff_degree(B) == 1:
-            return L, FiniteFieldHomomorphism(B, L, L(1))
+            return L, FiniteFieldHomomorphism(B, L) if ln > 1 else L.coerce_map_from(B)
         S.charge(budget, S.degree_cost(_ff_degree(B), p, ln, set()), refuse)
         return L, FiniteFieldHomomorphism(B, L, S.image(B, L))
 

@@ -4817,6 +4817,8 @@ class FFMatrixSpace:
         [3 4]
     """
 
+    _sparse = False  # (sparse=True changes only how a dict is read)
+
     def __init__(self, base, nrows, ncols):
         self._base, self._nrows, self._ncols = base, nrows, ncols
 
@@ -4838,10 +4840,12 @@ class FFMatrixSpace:
             sage: MatrixSpace(GF(5), 2)({(0, 1): 4})
             [0 4]
             [0 0]
+            sage: MatrixSpace(GF(5), 2)({(1, 0): 1, (-1, 0): 0}).is_zero()  # the last entry given for a position
+            True
         """
         if isinstance(entries, dict):
-            # (the entries by their positions, zeros elsewhere and for None)
-            return _sa().matrix(self._base, self._nrows, self._ncols, {k: 0 if c is None else c for k, c in entries.items()})
+            # (the entries by position: in a dense space the last one given for a position counts, a zero too)
+            return _sa().matrix(self._base, self._nrows, self._ncols, entries, sparse=self._sparse)
         if isinstance(entries, FFMatrix):
             for axis, expected, actual in (("rows", self._nrows, entries.nrows()),
                                            ("columns", self._ncols, entries.ncols())):
@@ -4850,10 +4854,6 @@ class FFMatrixSpace:
             if entries.base_ring() == self._base:
                 return entries
             return matrix(self._base, entries)
-        if isinstance(entries, dict):
-            # (the entries by position; its keys were read as a list of entries)
-            import _sage_matrix
-            return _sage_matrix.matrix(self._base, self._nrows, self._ncols, entries, sparse=False)
         return matrix(self._base, self._nrows, self._ncols, entries)
 
     def base_ring(self):
@@ -5013,7 +5013,9 @@ def MatrixSpace(base, nrows, ncols=None, sparse=False):
     """
     from _sage_matrix import _dimensions
     m, n = _dimensions(nrows, nrows if ncols is None else ncols)
-    return FFMatrixSpace(base, m, n)
+    M = FFMatrixSpace(base, m, n)
+    M._sparse = bool(sparse)
+    return M
 
 
 def matrix(base, *args, **kwds):

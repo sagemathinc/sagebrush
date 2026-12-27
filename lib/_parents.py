@@ -838,6 +838,7 @@ class Map:
     """
 
     _kind = "Coercion map"
+    _only = False  # (whether there is no other ring morphism from this domain to this codomain)
 
     def __init__(self, domain, codomain, fn=None, kind=None, injective=None, surjective=None):
         self._domain = SetPythonType(domain) if isinstance(domain, type) else domain
@@ -886,16 +887,13 @@ class Map:
         return s if d is None else s + "\n  Defn:   " + d
 
     def _key(self):
-        return (type(self), self._kind, id(self._domain), id(self._codomain))
+        return (self._only or (type(self), self._kind), id(self._domain), id(self._codomain))
 
     def __eq__(self, other):
-        return isinstance(other, Map) and self._key() == other._key()
-
-    def __ne__(self, other):
-        return not self.__eq__(other)
+        return self._key() == other._key() if isinstance(other, Map) else NotImplemented
 
     def __hash__(self):
-        return hash(self._key())
+        return hash((id(self._domain), id(self._codomain)))  # (that of an equal finite field morphism)
 
     def is_injective(self):
         if self._injective is None:
@@ -960,6 +958,7 @@ class CompositeMap(Map):
     def __init__(self, first, second):
         Map.__init__(self, first._domain, second._codomain)
         self._first, self._second = first, second
+        self._only = first._only and second._only
 
     def _call_(self, x):
         return self._second._call_(self._first._call_(x))
@@ -970,7 +969,7 @@ class CompositeMap(Map):
                          + ["          " + b[0]] + ["        " + t for t in b[1:]])
 
     def _key(self):
-        return (CompositeMap, self._first._key(), self._second._key())
+        return Map._key(self) if self._only else (CompositeMap, self._first._key(), self._second._key())
 
     def first(self):
         return self._first
