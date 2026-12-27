@@ -9351,59 +9351,88 @@ def _convolve(a, v, mode, correlation):
     raise ValueError("mode must be 'full', 'same' or 'valid'")
 
 
-def histogram(a, bins=10, range=None, density=None, weights=None):
-    import bisect
-    a = asarray(a).ravel()
+def _histogram_args(a, weights):
+    a = asarray(a)
     if a.dtype.kind == "O":
         a = _np.floats(a)
-    bins = _scalar_arg(bins)
-    if isinstance(bins, bool_) or (isinstance(bins, generic) and not isinstance(bins, integer)):
-        raise TypeError("`bins` must be an integer, a string, or an array")
-    if isinstance(bins, int):
-        if range is None:
-            lo, hi = (float(_amin0(a)), float(_amax0(a))) if a.size else (0.0, 1.0)
-        else:
-            lo, hi = float(range[0]), float(range[1])
-        if lo == hi:
-            lo, hi = lo - 0.5, hi + 0.5
-        edges = linspace(lo, hi, bins + 1)
-    else:
-        edges = _floats(bins)
-    nb = edges.size - 1
-    if isinstance(bins, int) and weights is None:
-        hist = _np.hist_uniform(a, edges[0], edges[-1], nb, edges)
-        if density:
-            hist = hist / diff(edges) / _sum0(hist)
-        return hist, edges
-    e = edges.tolist()
-    counts = [0] * nb
-    w = asarray(weights).ravel().tolist() if weights is not None else None
-    lo, hi = e[0], e[-1]
-    uniform = isinstance(bins, int)
+    if a.dtype.kind == "b":
+        import warnings
+        warnings.warn("Converting input from bool to <class 'numpy.uint8'> for compatibility.", RuntimeWarning, stacklevel=3)
+        a = a.astype(uint8)
     if weights is not None:
-        hist = _weighted_histogram(a, asarray(weights).ravel(), e, uniform)
-        if density:
-            hist = hist / diff(edges) / _sum0(hist)
-        return hist, edges
-    for i, v in enumerate(a.tolist()):
-        if v < lo or v > hi or v != v:
-            continue
-        if uniform:
-            k = int((v - lo) / (hi - lo) * nb)
-            if k >= nb:
-                k = nb - 1
-            if v < e[k]:
-                k -= 1
-            elif k < nb - 1 and v >= e[k + 1]:
-                k += 1
-        else:
-            k = bisect.bisect_right(e, v) - 1
-            if k == nb:
-                k = nb - 1
-        counts[k] += w[i] if w is not None else 1
-    hist = array(counts, dtype=float64 if (weights is not None and asarray(weights).dtype.kind == "f") else int64)
+        weights = asarray(weights)
+        if weights.shape != a.shape:
+            raise ValueError("weights should have the same shape as a.")
+        weights = weights.ravel()
+    return a.ravel(), weights
+
+
+def _histogram_range(a, range):
+    # (the outer edges: the given range or the data's; a number of another library is read as a float)
+    if range is not None:
+        lo, hi = [v if isinstance(v, (int, float, generic)) else float(v) for v in range]
+        if lo > hi:
+            raise ValueError("max must be larger than min in range parameter.")
+        if not (_math.isfinite(lo) and _math.isfinite(hi)):
+            raise ValueError(f"supplied range of [{lo}, {hi}] is not finite")
+    elif a.size == 0:
+        lo, hi = 0, 1
+    else:
+        lo, hi = a.min(), a.max()
+        if not (_math.isfinite(lo) and _math.isfinite(hi)):
+            raise ValueError(f"autodetected range of [{lo}, {hi}] is not finite")
+    if lo == hi:
+        lo, hi = lo - 0.5, hi + 0.5
+    return lo, hi
+
+
+def _histogram_edges(a, bins, range, weights):
+    # (the edges, and whether they are a number of equal bins)
+    import operator
+    bins = _scalar_arg(bins)
+    if isinstance(bins, str):
+        from numpy._on_demand import _histogram_estimate
+        lo, hi, n = _histogram_estimate(a, str(bins), range, weights)
+    elif ndim(bins) == 0:
+        try:
+            n = operator.index(bins)
+        except TypeError as e:
+            raise TypeError("`bins` must be an integer, a string, or an array") from e
+        if n < 1:
+            raise ValueError("`bins` must be positive, when an integer")
+        lo, hi = _histogram_range(a, range)
+    else:
+        edges = asarray(bins)
+        if edges.dtype.kind not in "biuf":
+            edges = _floats(bins)
+        if edges.ndim != 1:
+            raise ValueError("`bins` must be 1d, when an array")
+        if (edges[:-1] > edges[1:]).any():
+            raise ValueError("`bins` must increase monotonically, when an array")
+        return edges, False
+    dt = result_type(lo, hi, a)
+    edges = linspace(lo, hi, n + 1, dtype=float64 if dt.kind in "iu" else dt)
+    if (edges[:-1] >= edges[1:]).any():
+        raise ValueError(f"Too many bins for data range. Cannot create {n} finite-sized bins.")
+    return edges, True
+
+
+def histogram(a, bins=10, range=None, density=None, weights=None):
+    a, weights = _histogram_args(a, weights)
+    edges, uniform = _histogram_edges(a, bins, range, weights)
+    if weights is not None:
+        hist = _weighted_histogram(a, weights, edges.tolist(), uniform)
+    elif uniform:
+        hist = _np.hist_uniform(a, edges[0], edges[-1], edges.size - 1, edges)
+    else:
+        # (the values below each edge, the last edge's own included)
+        a = sort(a)
+        cum = searchsorted(a, edges, "left")
+        if cum.size:
+            cum[-1] = searchsorted(a, edges[-1], "right")
+        hist = cum[1:] - cum[:-1]
     if density:
-        hist = hist / diff(edges) / _sum0(hist)
+        hist = hist / array(diff(edges), dtype=float64) / _sum0(hist)
     return hist, edges
 
 
@@ -9463,7 +9492,8 @@ def _weighted_histogram(a, wa, e, uniform):
 
 
 def histogram_bin_edges(a, bins=10, range=None, weights=None):
-    return histogram(a, bins, range)[1]
+    a, weights = _histogram_args(a, weights)
+    return _histogram_edges(a, bins, range, weights)[0]
 
 
 def _bincount_arg(a, dt):
