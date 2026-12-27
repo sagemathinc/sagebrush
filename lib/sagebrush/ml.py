@@ -308,7 +308,7 @@ def probability_loss(kind, y, p, weights=None, single=False):
 
     y holds class numbers from 0.  The Brier score of a matrix is the sum over all classes, not halved.  single: p came as float32,
     so log loss keeps float32's distance from 0 and 1, and a row's sum may be off by float32's rounding.  Returns the weighted mean,
-    the weighted sum, and how many rows of p (a column for each class) don't add up to 1.
+    the weighted sum, and how many rows of p (a column for each class) with a weight above 0 don't add up to 1.
     """
     from _packs import metrics_rank_metrics as _side
     return _side.loss(kind, y, p, weights, single)

@@ -105,6 +105,13 @@ for o in ({"squared": True}, {"squared": False}, {"copy": False}, {"missing_valu
     show(f"nan_euclidean {o}", x, 1.3, min_samples=4, metric="nan_euclidean", metric_params=o)
     show(f"nan_euclidean {o}, alone", x[:9], .5, min_samples=1, metric="nan_euclidean", metric_params=o)
 show("nan_euclidean, squared", [[0.], [.6]], min_samples=2, metric="nan_euclidean", metric_params={"squared": True})
+# (a mark that is no float32: Python's number is found among float32 points, NumPy's float64 isn't)
+E3 = [[-999.9, 1], [4, 1], [2, 5], [2, 6]]
+for t in ("float32", "float64", "int64"):
+    for m in (-999.9, np.float64(-999.9), np.float32(-999.9), -999):
+        show(f"nan_euclidean, {t}, {type(m).__name__} {m:.6g}", np.array(E3).astype(t), min_samples=2, metric="nan_euclidean", metric_params={"missing_values": m})
+show("nan_euclidean, two float32", np.float32(E3[:2]), min_samples=2, metric="nan_euclidean", metric_params={"missing_values": -999.9})
+show("nan_euclidean, all missing", np.float32([[.1, .1], [.1, 1], [2, 1]]), min_samples=1, metric="nan_euclidean", metric_params={"missing_values": .1})
 # a radius that is 0 in float32; complex weights
 show("float32 matrix, 1e-50", np.float32([[0, 1], [1, 0]]), 1e-50, min_samples=1, metric="precomputed")
 show("complex weights", [[0], [1]], min_samples=2, sample_weight=np.array([1 + 2j, 2]))
@@ -114,6 +121,7 @@ show("float32 matrix, 1e50", np.float32([[0, 1], [1, 0]]), 1e50, min_samples=1, 
 show("float32 points", np.float32([[0], [.1]]), .1, min_samples=2)
 for big in (1e13, 1e30):
     show(f"indefinite VI, {big}", [[0, 0], [0, 1]], min_samples=2, metric="mahalanobis", metric_params={"VI": [[big, 0], [0, -1]]})
+show("indefinite VI, 1e-13", [[0, 0], [1, -1]], min_samples=2, metric="mahalanobis", metric_params={"VI": [[1, 1], [1, 1 - 1e-13]]})
 # weights with a large p (0.5**2000 is 0 in float64); what defines no distance (these rows are ours: scikit-learn 1.9.1 finds
 # all three near in the first, none in the second, and labels for the last two)
 show("weights, p=2000", [[0], [.5], [.55]], .1, min_samples=2, p=2000, metric_params={"w": [1]})

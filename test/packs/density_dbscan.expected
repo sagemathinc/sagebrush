@@ -123,12 +123,27 @@ nan_euclidean {'missing_values': 9, 'squared': True}, alone [0, 1, 2, 3, 4, 5, 6
 nan_euclidean {'missing_values': nan, 'squared': True} [14943397, 3180721] [0, -1, 0, 1, -1, 0, -1, -1, 1, 1, 1, 1] 13 1 int64 int64
 nan_euclidean {'missing_values': nan, 'squared': True}, alone [0, 1, 2, 3, 4, 5, 6, 7, 8] [0, 1, 2, 3, 4, 5, 6, 7, 8] 9 8 int64 int64
 nan_euclidean, squared [0, 1] [0, 0] 2 0 int64 int64
+nan_euclidean, float32, float -999.9 [0, 1] [0, 0, -1, -1] 2 0 int64 int64
+nan_euclidean, float32, float64 -999.9 [] [-1, -1, -1, -1] 0 -1 int64 int64
+nan_euclidean, float32, float32 -999.9 [0, 1] [0, 0, -1, -1] 2 0 int64 int64
+nan_euclidean, float32, int -999 [] [-1, -1, -1, -1] 0 -1 int64 int64
+nan_euclidean, float64, float -999.9 [0, 1] [0, 0, -1, -1] 2 0 int64 int64
+nan_euclidean, float64, float64 -999.9 [0, 1] [0, 0, -1, -1] 2 0 int64 int64
+nan_euclidean, float64, float32 -999.9 [] [-1, -1, -1, -1] 0 -1 int64 int64
+nan_euclidean, float64, int -999 [] [-1, -1, -1, -1] 0 -1 int64 int64
+nan_euclidean, int64, float -999.9 [] [-1, -1, -1, -1] 0 -1 int64 int64
+nan_euclidean, int64, float64 -999.9 [] [-1, -1, -1, -1] 0 -1 int64 int64
+nan_euclidean, int64, float32 -999.9 [] [-1, -1, -1, -1] 0 -1 int64 int64
+nan_euclidean, int64, int -999 [0, 1] [0, 0, -1, -1] 2 0 int64 int64
+nan_euclidean, two float32 [0, 1] [0, 0] 2 0 int64 int64
+nan_euclidean, all missing [1, 2] [-1, 0, 0] 2 0 int64 int64
 float32 matrix, 1e-50 [0, 1] [0, 1] 2 1 int64 int64
 complex weights ValueError Complex data not supported [1.+2.j 2.+0.j]
 float32 matrix, 1e50 [0, 1] [0, 0] 2 0 int64 int64
 float32 points [] [-1, -1] 0 -1 int64 int64
 indefinite VI, 10000000000000.0 ValueError metric_params: VI isn't positive semidefinite, so it defines no distance
 indefinite VI, 1e+30 ValueError metric_params: VI isn't positive semidefinite, so it defines no distance
+indefinite VI, 1e-13 ValueError metric_params: VI isn't positive semidefinite, so it defines no distance
 weights, p=2000 [1, 2] [-1, 0, 0] 2 0 int64 int64
 weights, p=2000, far [0, 1] [0, 0] 2 0 int64 int64
 weights, p=inf ValueError MinkowskiDistance requires finite p. For p=inf, use ChebyshevDistance.

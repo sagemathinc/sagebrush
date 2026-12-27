@@ -124,7 +124,7 @@ def pairs(y, scores, prevalence=False):
 
 
 def loss(kind, y, p, weights=None, single=False):
-    """(weighted mean, weighted sum, rows that don't add up to 1) of "log" loss or "brier" score.
+    """(weighted mean, weighted sum, rows of positive weight that don't add up to 1) of "log" loss or "brier" score.
 
     p has a column for each class, or is the probability of class 1.  The Brier score of a matrix is the sum over all
     classes, not halved.  single: p came as float32, so log loss keeps float32's distance from 0 and 1, and a row's sum may

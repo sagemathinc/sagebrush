@@ -48,6 +48,20 @@ nan_euclidean {'missing_values': 99, 'squared': True} | float64[20] 0.12 0.5 0.7
 nan_euclidean {'missing_values': nan, 'squared': True} | float64[20] 0.12 0.5 0.7511111111 -0.6428571429 0.8333333333 0.7418439716
 nan_euclidean {'other': 1} | TypeError: nan_euclidean_distances() got an unexpected keyword argument 'other'
 nan_euclidean, squared | 0.9592163135
+nan_euclidean, float32, float -999.9 | float32 1.00000 1.00000 0.80255 0.83944
+nan_euclidean, float32, float64 -999.9 | float32 -0.00198 -0.99509 0.99801 0.99801
+nan_euclidean, float32, float32 -999.9 | float32 1.00000 1.00000 0.80255 0.83944
+nan_euclidean, float32, int -999 | float32 -0.00198 -0.99509 0.99801 0.99801
+nan_euclidean, float64, float -999.9 | float64 1.00000 1.00000 0.80255 0.83944
+nan_euclidean, float64, float64 -999.9 | float64 1.00000 1.00000 0.80255 0.83944
+nan_euclidean, float64, float32 -999.9 | float64 -0.00198 -0.99509 0.99801 0.99801
+nan_euclidean, float64, int -999 | float64 -0.00198 -0.99509 0.99801 0.99801
+nan_euclidean, int64, float -999.9 | float64 -0.00198 -0.99509 0.99801 0.99801
+nan_euclidean, int64, float64 -999.9 | float64 -0.00198 -0.99509 0.99801 0.99801
+nan_euclidean, int64, float32 -999.9 | float64 -0.00198 -0.99509 0.99801 0.99801
+nan_euclidean, int64, int -999 | float64 1.00000 1.00000 0.80255 0.83944
+nan_euclidean, float32 | 0.910496
+nan_euclidean, a sample | 0.935561
 distances | float64[60] 0.1516846561 0.1365915669 0.4965761458 -0.1008415207 0.4932740493 0.4929949432
 almost 0 on the diagonal | 0.1658843018
 not 0 on the diagonal | ValueError: The precomputed distance matrix contains non-zero elements on the diagonal. Use np.fill_diagonal(X, 0).

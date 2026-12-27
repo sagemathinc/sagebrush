@@ -253,9 +253,14 @@ def _boolean(metric, d, both, first, second):
     return 2 * cross / np.maximum((d - differ - both) * both + cross, 1)
 
 
-def _present(X, missing):
-    """The options of nan_euclidean: X with NaN for its missing values, or None if it has none."""
-    gone = X == float(missing)
+def _present(X, missing, given):
+    """The options of nan_euclidean: X with NaN for its missing values, or None if it has none.  given: X's type before it
+    was float64."""
+    mark = float(missing)
+    if given == np.float32 and not isinstance(missing, (np.generic, np.ndarray)):
+        # (Python's numbers are compared in the type of the data, NumPy's in the wider one of both)
+        mark = float(np.float32(mark))
+    gone = X == mark
     return np.where(gone, np.nan, X) if gone.any() else None
 
 
@@ -355,9 +360,10 @@ def _between(X, metric, params, given, brute):
             below = total < 0
             if below.any():
                 i, j = np.nonzero(below)
-                # A rounding error below 0 is 0; more comes from an eigenvalue that is small beside another one.
+                # A rounding error below 0 is 0 (at most about (d + 1) eps of the sum of the terms' sizes, and as much again for
+                # a VI that is rounded itself); more comes from an eigenvalue that is small beside another one.
                 gap = np.abs(X[a + i] - X[a + j])
-                if (total[i, j] < -1e-12 * ((gap @ np.abs(VI)) * gap).sum(axis=1)).any():
+                if (total[i, j] < -4 * (d + 2) * sys.float_info.epsilon * ((gap @ np.abs(VI)) * gap).sum(axis=1)).any():
                     raise ValueError(_INDEFINITE)
             return np.sqrt(np.maximum(total, 0))
         return mahalanobis
@@ -420,7 +426,7 @@ def dbscan(X, eps=0.5, *, min_samples=5, metric="minkowski", metric_params=None,
         # (points have no NaN here, so without another mark for a missing value it is euclidean)
         params.pop("copy", None)
         squared, missing = bool(params.pop("squared", False)), params.pop("missing_values", np.nan)
-        masked = None if params else _present(X, missing)
+        masked = None if params else _present(X, missing, given)
         if masked is not None:
             X, params["squared"] = masked, squared
         elif squared and not params:

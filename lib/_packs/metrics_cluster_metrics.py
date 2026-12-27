@@ -224,7 +224,11 @@ def _silhouettes(func, X, y, single, metric, kwds):
     if isinstance(metric, str) and metric == "nan_euclidean":
         # (points have no NaN here, so without another mark for a missing value it is euclidean)
         kwds.pop("copy", None)
-        missing = float(kwds.pop("missing_values", np.nan))
+        given = kwds.pop("missing_values", np.nan)
+        missing = float(given)
+        if single and not isinstance(given, (np.generic, np.ndarray)):
+            # (Python's numbers are compared in the type of the data, NumPy's in the wider one of both)
+            missing = float(np.float32(missing))
         if not kwds and (X == missing).any():
             X, kind = _distances(X, metric, {"missing_values": missing, "squared": kind == 1}), 3
     if kwds and isinstance(metric, str) and metric in _NAMED:
