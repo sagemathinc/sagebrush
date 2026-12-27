@@ -155,3 +155,28 @@ test("longitudes a whole turn away are drawn where the limits show them", () => 
   // (what the limits leave out stays out, and a point in the picture stays where it is)
   assert.equal(run(["s = geoscatter(0, -175); geolimits([-10 10], [150 210]); disp(s.LongitudeData)"]).out[0], "-175");
 });
+
+// (each plot's picture, without the numbers of its clip paths)
+const PICTURE = "function s = pic(varargin), clf; geoplot(varargin{:}); geolimits([-2 2], [190 200]); s = svg(); end\n"
+  + "function s = svg(), geobasemap none; saveas(gcf, 'p.svg'); s = regexprep(fileread('p.svg'), 'sbclip\\d+', ''); end";
+
+test("a line whose points are all outside the picture is drawn where it crosses it", () => {
+  assert.deepEqual(run([
+    "a = pic([0 0], [185 205], 'r'); n = pic([0 0], [100 150], 'r'); disp(strcmp(a, n))",
+    "disp([strcmp(pic([0 0], [-175 -155], 'r'), a) strcmp(pic([0 0], [545 565], 'r'), a) strcmp(pic([0 0], [-155 -175], 'r'), pic([0 0], [205 185], 'r'))])",
+    PICTURE]).out, ["0", "1   1   1"]);
+  // (only where the line is: not between points that a NaN parts, nor for markers alone; a long one once)
+  const r = spawnSync(process.execPath, [CLI, "-c", ["import _matlab_fn.graphics_geo as g", "n = float('nan')",
+    "for x, line in (([-175.0, -155.0], True), ([-175.0, n, -155.0], True), ([-175.0, -155.0], False), ([-165.0, -155.0], False), ([-9000.0, 9000.0], True), ([170.0, 195.0, 220.0], True)):",
+    "    print(g._turns(x, line, (190.0, 200.0)))"].join("\n")], { encoding: "utf8", timeout: 120000 });
+  assert.equal(r.stdout, "[360.0]\n[0.0]\n[0.0]\n[360.0]\n[0.0]\n[0.0]\n", r.stderr);
+});
+
+test("geoscatter: the outlines have the alpha data's opacity, as the faces do", () => {
+  assert.deepEqual(run([
+    "disp(seen()), h = made(); alpha(h, [0 1]); a = svg(); disp(seen(a)), made('MarkerEdgeAlpha', 'flat', 'AlphaData', [0 1], 'AlphaDataMapping', 'none'); disp(strcmp(svg(), a))",
+    "made('MarkerEdgeAlpha', 0.5); disp(seen(svg()))",
+    "function h = made(varargin), clf; h = geoscatter([1 2], [1 2], 100, varargin{:}); end",
+    "function s = seen(t), if ~nargin, made(); t = svg(); end; t = regexp(t, '<circle[^>]*>', 'match'); s = 'seen:'; for k = 1:numel(t), c = regexp(t{k}, 'stroke=\"([^\"]*)\"', 'tokens'); if isempty(c), c = {{'none'}}; end; s = [s ' ' c{1}{1}]; end, end",
+    PICTURE]).out, ["seen: #0072bd #0072bd", "seen: none #0072bd", "1", "seen: rgba(0, 114, 189, 0.501961) rgba(0, 114, 189, 0.501961)"]);
+});

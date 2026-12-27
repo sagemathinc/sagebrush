@@ -266,3 +266,11 @@ test("graphs: units and descriptions in the tables' Properties stay, and what a 
   "/km\n/km\n/km\n/mi\nroads\ntown\n" + "/mi\ntown\n".repeat(7) + "/mi/\n   1\nroads\n"
     + "Row names in the tables of a graph are not supported in Sagebrush: make them a variable, such as Name for the nodes.\n     2\n");
 });
+
+test("graphs: what a copy's tables say beside their variables is the copy's own", () => {
+  const own = (made: string) => [`G = graph([1 1], [2 3]); G.Nodes.Properties.UserData = [1 2]; G.Edges.Properties.UserData = {[3 4]}; G.Nodes.W = [5; 6; 7]; ${made};`,
+    "H.Nodes.Properties.UserData(1) = 9; H.Edges.Properties.UserData{1}(1) = 9; H.Nodes.W(1) = 9; T = G.Nodes; T.Properties.UserData(2) = 9;",
+    "disp(G.Nodes.Properties.UserData), disp(G.Edges.Properties.UserData{1}), disp(G.Nodes.W'), disp(H.Nodes.Properties.UserData), disp(H.Edges.Properties.UserData{1})"];
+  for (const made of ["H = G", "H = subgraph(G, 1:3)", "H = reordernodes(G, 1:3)"])
+    assert.equal(matlab(...own(made)), "     1     2\n     3     4\n     5     6     7\n     9     2\n     9     4\n", made);
+});

@@ -38,7 +38,7 @@ def notes(t):
                 out[k] = dict(zip(t.names, v))
         elif k in ("Description", "UserData"):
             if v if type(v) is str else not _m._isempty_double(v):
-                out[k] = v
+                out[k] = _m.cp(v)
         elif v.props if k == "CustomProperties" else v:
             raise _err("%s in the tables of a graph is not supported in Sagebrush yet." % k)
     if list(t.dims) != ["Row", "Variables"]:
@@ -53,7 +53,7 @@ def make(n, names, cols, meta=None):
         if k == "DimensionNames":
             t.dims = list(v)
         else:
-            t.meta[k] = [v.get(x, "") for x in names] if k in PER_VARIABLE else v
+            t.meta[k] = [v.get(x, "") for x in names] if k in PER_VARIABLE else _m.cp(v)
     return t
 
 

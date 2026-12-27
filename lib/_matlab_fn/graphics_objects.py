@@ -407,7 +407,8 @@ def _clone_part(o, ax, memo, legacy):
     if new.props[k] is not None:
         new.props[k] = _clone(o.props[k], new, memo, legacy)
     if isinstance(o, _p.Legend):
-        new.items, new.seen = listed, set(id(c) for c in ax.kids("c"))
+        # (the objects of both y-axes)
+        new.items, new.seen = listed, set(id(memo[id(c)]) for c in _axes_of(o).kids("c") if id(c) in memo)
         if o.TYPE == "bubblelegend":
             ax.bubble_legend = new
         else:
@@ -484,10 +485,12 @@ def copyobj_(obj, parent, *how):
                     if isinstance(c, _p.Line):
                         c.auto_style = c.auto_marker = False
     for o, p in pairs:
-        # (a function's surface: the contour lines below it, an object beside it)
-        t, memo = o.__dict__.get("floor"), memos[id(p)]
-        if isinstance(t, _p.GObj) and t.valid and id(t) not in memo:
-            p.children.append(_clone(t, p, memo, bool(how)))
+        # (a function's surface: the contour lines below it; a binned chart: its tiles; objects beside it)
+        memo = memos[id(p)]
+        for k in ("floor", "tiles"):
+            t = o.__dict__.get(k)
+            if isinstance(t, _p.GObj) and t.valid and id(t) not in memo:
+                p.children.append(_clone(t, p, memo, bool(how)))
     for memo in memos.values():
         _finish(memo)
     for new in out:

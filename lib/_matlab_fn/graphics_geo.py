@@ -96,6 +96,24 @@ def _turn(lon, span):
     return t if a <= lon + t <= b else 0.0
 
 
+def _turns(lons, line, span):
+    """the whole turns at which a line's points are drawn: those that bring a point into the range, and those of a
+    segment that crosses it with both ends outside.  lons: NaN for a point that isn't drawn"""
+    a, b = span
+    out = {t for x, t in ((x, _turn(x, span)) for x in lons) if a <= x + t <= b}
+    for p, q in zip(lons, lons[1:]) if line else ():
+        if not (math.isfinite(p) and math.isfinite(q)):
+            continue
+        lo, hi = min(p, q), max(p, q)
+        if any(lo + t <= b and hi + t >= a for t in out):
+            continue
+        k, last = math.ceil((a - hi) / 360), math.floor((b - lo) / 360)
+        if k <= last:
+            # (one longer than a turn crosses the range at each of them: once is enough)
+            out.update(360.0 * i for i in (range(k, last + 1) if hi - lo <= 360 else (max(k, min(0, last)),)))
+    return sorted(out, key=abs) or [0.0]
+
+
 class _Geo:
     """a line or a set of markers at latitudes and longitudes"""
 
@@ -473,8 +491,8 @@ def _draw_line(c, mx, label, back, span):
                   markeredgewidth=_p._lw(c.props["LineWidth"]))
     if label:
         kw["label"] = label
-    # (once for each number of turns that brings some of its points into the picture)
-    for t in sorted({_turn(b, span) for _, b in pts}, key=abs):
+    # (once for each number of turns that brings some of it into the picture)
+    for t in _turns([b if math.isfinite(_mercator(a)) else math.nan for a, b in pts], ls != "none" and col is not None, span):
         mx.plot([b + t for _, b in pts], [_mercator(a) for a, _ in pts], **kw)
         kw.pop("label", None)
 
@@ -502,9 +520,16 @@ def _draw_scatter(c, mx, label, back, cmap, clim, span):
     if not keep or mk in _NO_FACE and edge[0] == "none" or face[0] == edge[0] == "none":
         return
     kw = {"label": label} if label else {}
-    if face[0] != "none":
-        a = _p._marker_alphas(c, "MarkerFaceAlpha", n)
-        face = [f if a[i] >= 1 else f + "%02x" % int(round(255 * max(0.0, a[i]))) for i, f in zip(keep, face)]
+
+    def seen(cols, k):
+        """the colors with their markers' opacity, property k"""
+        if cols[0] == "none":
+            return cols
+        a = _p._marker_alphas(c, k, n)
+        return [f if a[i] >= 1 else f + "%02x" % int(round(255 * max(0.0, a[i]))) for i, f in zip(keep, cols)]
+    # (a point is its edge's color all through)
+    face = seen(face, "MarkerEdgeAlpha" if mk == "." and edge[0] != "none" else "MarkerFaceAlpha")
+    edge = seen(edge, "MarkerEdgeAlpha")
     mx.scatter([pts[i][1] + _turn(pts[i][1], span) for i in keep], [_mercator(pts[i][0]) for i in keep], s=[size[i] for i in keep], marker=mk,
                facecolors=edge if mk in _NO_FACE else face, edgecolors=edge, linewidths=_p._lw(c.props["LineWidth"]), **kw)
 
