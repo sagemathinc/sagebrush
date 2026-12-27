@@ -38,8 +38,8 @@ const chrome = spawn(process.env.CHROME ?? "chromium", ["--headless", "--no-sand
 const real = realpathSync(mkdtempSync(join(tmpdir(), "sb-agents-hostlhome-"))), home = real + "-link";
 // (a link, as a home folder on another disk often is)
 symlinkSync(real, home);
-mkdirSync(join(home, ".bell", "in"), { recursive: true });
-mkdirSync(join(home, "proj"));
+mkdirSync(join(real, ".bell", "in"), { recursive: true });
+mkdirSync(join(real, "proj"));
 writeFileSync(join(home, ".bell", "codex-1"), "the bell rang\n");
 writeFileSync(join(home, "proj", "fit.py"), "a = 1\nb = 2\n");
 const LONG = Array.from({ length: 900 }, (_, i) => `line_${i + 1} = ${i + 1}  # "x"`).join("\n") + "\n";
