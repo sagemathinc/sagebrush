@@ -1,0 +1,230 @@
+1/y [('1/y', True, 1, 7), ('1/z', True, 1, 7), ('1/r', True, 1, 7), ('1/h', True, 1, 7), ('(1/y)*CDF(1)', True, 1, 7)]
+1/z [('1/y', True, 1, 7), ('1/z', True, 1, 7), ('1/r', True, 1, 7), ('1/h', True, 1, 7), ('(1/y)*CDF(1)', True, 1, 7)]
+3/y [('3/y', True, 1, 7), ('3/r', True, 1, 7), ('(1/y)*3.0', True, 1, 7)]
+1/y+2 [('1/y+2', True, 1, 7), ('1/y+RR(2)', True, 1, 7), ('1/y+RDF(2)', True, 1, 7), ('1/y+CC(2)', True, 1, 7)]
+1/y+1 [('1/y+1', True, 1, 7), ('1/y+1.0', True, 1, 7)]
+1/r [('1/y', True, 1, 7), ('1/z', True, 1, 7), ('1/r', True, 1, 7), ('1/h', True, 1, 7), ('(1/y)*CDF(1)', True, 1, 7)]
+3/r [('3/y', True, 1, 7), ('3/r', True, 1, 7), ('(1/y)*3.0', True, 1, 7)]
+1/h [('1/y', True, 1, 7), ('1/z', True, 1, 7), ('1/r', True, 1, 7), ('1/h', True, 1, 7), ('(1/y)*CDF(1)', True, 1, 7)]
+1/y+RR(2) [('1/y+2', True, 1, 7), ('1/y+RR(2)', True, 1, 7), ('1/y+RDF(2)', True, 1, 7), ('1/y+CC(2)', True, 1, 7)]
+1/y+RDF(2) [('1/y+2', True, 1, 7), ('1/y+RR(2)', True, 1, 7), ('1/y+RDF(2)', True, 1, 7), ('1/y+CC(2)', True, 1, 7)]
+1/y+CC(2) [('1/y+2', True, 1, 7), ('1/y+RR(2)', True, 1, 7), ('1/y+RDF(2)', True, 1, 7), ('1/y+CC(2)', True, 1, 7)]
+(1/y)*3.0 [('3/y', True, 1, 7), ('3/r', True, 1, 7), ('(1/y)*3.0', True, 1, 7)]
+1/y+1.0 [('1/y+1', True, 1, 7), ('1/y+1.0', True, 1, 7)]
+(1/y)*CDF(1) [('1/y', True, 1, 7), ('1/z', True, 1, 7), ('1/r', True, 1, 7), ('1/h', True, 1, 7), ('(1/y)*CDF(1)', True, 1, 7)]
+0 [('0', True, 1, 7), ('RR 0', True, 1, 7)]
+RR 0 [('0', True, 1, 7), ('RR 0', True, 1, 7)]
+(y^2-1)/(y+2) [('(y^2-1)/(y+2)', True, 1, 7), ('(r^2-1)/(r+2)', True, 1, 7)]
+(r^2-1)/(r+2) [('(y^2-1)/(y+2)', True, 1, 7), ('(r^2-1)/(r+2)', True, 1, 7)]
+True True
+F(0), 1/y + 1.00000000000000/y | lynomial Ring in y over Real Field with 53 bits of precision
+F(0), 1/y r+ 1.00000000000000/y | lynomial Ring in y over Real Field with 53 bits of precision
+F(0), 1/y - -1.00000000000000/y | lynomial Ring in y over Real Field with 53 bits of precision
+F(0), 1/y r- 1.00000000000000/y | lynomial Ring in y over Real Field with 53 bits of precision
+F(0), 1/y * 0 | lynomial Ring in y over Real Field with 53 bits of precision
+F(0), 1/y r* 0 | lynomial Ring in y over Real Field with 53 bits of precision
+F(0), 1/y / 0 | lynomial Ring in y over Real Field with 53 bits of precision
+F(0), 1/y == False | <class 'bool'>
+F(0), 1/z + 1.00000000000000/y | lynomial Ring in y over Real Field with 53 bits of precision
+F(0), 1/z r+ 1.00000000000000/y | lynomial Ring in y over Real Field with 53 bits of precision
+F(0), 1/z - -1.00000000000000/y | lynomial Ring in y over Real Field with 53 bits of precision
+F(0), 1/z r- 1.00000000000000/y | lynomial Ring in y over Real Field with 53 bits of precision
+F(0), 1/z * 0 | lynomial Ring in y over Real Field with 53 bits of precision
+F(0), 1/z r* 0 | lynomial Ring in y over Real Field with 53 bits of precision
+F(0), 1/z / 0 | lynomial Ring in y over Real Field with 53 bits of precision
+F(0), 1/z == False | <class 'bool'>
+H(0), 1/y + 1.0000000000000000000000000000/y | ynomial Ring in y over Real Field with 100 bits of precision
+H(0), 1/y r+ 1.0000000000000000000000000000/y | ynomial Ring in y over Real Field with 100 bits of precision
+H(0), 1/y - -1.0000000000000000000000000000/y | ynomial Ring in y over Real Field with 100 bits of precision
+H(0), 1/y r- 1.0000000000000000000000000000/y | ynomial Ring in y over Real Field with 100 bits of precision
+H(0), 1/y * 0 | ynomial Ring in y over Real Field with 100 bits of precision
+H(0), 1/y r* 0 | ynomial Ring in y over Real Field with 100 bits of precision
+H(0), 1/y / 0 | ynomial Ring in y over Real Field with 100 bits of precision
+H(0), 1/y == False | <class 'bool'>
+F(0), y + y | lynomial Ring in y over Real Field with 53 bits of precision
+F(0), y r+ y | lynomial Ring in y over Real Field with 53 bits of precision
+F(0), y - -y | lynomial Ring in y over Real Field with 53 bits of precision
+F(0), y r- y | lynomial Ring in y over Real Field with 53 bits of precision
+F(0), y * 0 | lynomial Ring in y over Real Field with 53 bits of precision
+F(0), y r* 0 | lynomial Ring in y over Real Field with 53 bits of precision
+F(0), y / 0 | lynomial Ring in y over Real Field with 53 bits of precision
+F(0), y == False | <class 'bool'>
+F(0), CC(1,2) + 1.00000000000000 + 2.00000000000000*I | omial Ring in y over Complex Field with 53 bits of precision
+F(0), CC(1,2) r+ 1.00000000000000 + 2.00000000000000*I | omial Ring in y over Complex Field with 53 bits of precision
+F(0), CC(1,2) - -1.00000000000000 - 2.00000000000000*I | omial Ring in y over Complex Field with 53 bits of precision
+F(0), CC(1,2) r- 1.00000000000000 + 2.00000000000000*I | omial Ring in y over Complex Field with 53 bits of precision
+F(0), CC(1,2) * 0 | omial Ring in y over Complex Field with 53 bits of precision
+F(0), CC(1,2) r* 0 | omial Ring in y over Complex Field with 53 bits of precision
+F(0), CC(1,2) / 0 | omial Ring in y over Complex Field with 53 bits of precision
+F(0), CC(1,2) == False | <class 'bool'>
+1/r, 0/1 + 1.00000000000000/y | lynomial Ring in y over Real Field with 53 bits of precision
+1/r, 0/1 r+ 1.00000000000000/y | lynomial Ring in y over Real Field with 53 bits of precision
+1/r, 0/1 - 1.00000000000000/y | lynomial Ring in y over Real Field with 53 bits of precision
+1/r, 0/1 r- -1.00000000000000/y | lynomial Ring in y over Real Field with 53 bits of precision
+1/r, 0/1 * 0 | lynomial Ring in y over Real Field with 53 bits of precision
+1/r, 0/1 r* 0 | lynomial Ring in y over Real Field with 53 bits of precision
+1/r, 0/1 / ZeroDivisionError
+1/r, 0/1 == False | <class 'bool'>
+F(0), 1/h + 1.00000000000000/y | lynomial Ring in y over Real Field with 53 bits of precision
+F(0), 1/h r+ 1.00000000000000/y | lynomial Ring in y over Real Field with 53 bits of precision
+F(0), 1/h - -1.00000000000000/y | lynomial Ring in y over Real Field with 53 bits of precision
+F(0), 1/h r- 1.00000000000000/y | lynomial Ring in y over Real Field with 53 bits of precision
+F(0), 1/h * 0 | lynomial Ring in y over Real Field with 53 bits of precision
+F(0), 1/h r* 0 | lynomial Ring in y over Real Field with 53 bits of precision
+F(0), 1/h / 0 | lynomial Ring in y over Real Field with 53 bits of precision
+F(0), 1/h == False | <class 'bool'>
+F(0), 3 + 3.00000000000000 | lynomial Ring in y over Real Field with 53 bits of precision
+F(0), 3 r+ 3.00000000000000 | lynomial Ring in y over Real Field with 53 bits of precision
+F(0), 3 - -3.00000000000000 | lynomial Ring in y over Real Field with 53 bits of precision
+F(0), 3 r- 3.00000000000000 | lynomial Ring in y over Real Field with 53 bits of precision
+F(0), 3 * 0 | lynomial Ring in y over Real Field with 53 bits of precision
+F(0), 3 r* 0 | lynomial Ring in y over Real Field with 53 bits of precision
+F(0), 3 / 0 | lynomial Ring in y over Real Field with 53 bits of precision
+F(0), 3 == False | <class 'bool'>
+1/y+CC(0) + 2.00000000000000*y/y^2 | omial Ring in y over Complex Field with 53 bits of precision
+1/y+CC(0) r+ 2.00000000000000*y/y^2 | omial Ring in y over Complex Field with 53 bits of precision
+1/y+CC(0) - 0 | omial Ring in y over Complex Field with 53 bits of precision
+1/y+CC(0) r- 0 | omial Ring in y over Complex Field with 53 bits of precision
+1/y+CC(0) * 1.00000000000000/y^2 | omial Ring in y over Complex Field with 53 bits of precision
+1/y+CC(0) r* 1.00000000000000/y^2 | omial Ring in y over Complex Field with 53 bits of precision
+1/y+CC(0) / y/y | omial Ring in y over Complex Field with 53 bits of precision
+1/y+CC(0) == True | <class 'bool'>
+True 0.333333333333333
+RR cancelled 0 | lynomial Ring in y over Real Field with 53 bits of precision
+RR cancelled denominator y - 1.00000000000000 | lynomial Ring in y over Real Field with 53 bits of precision
+RR 0/x 0 | lynomial Ring in y over Real Field with 53 bits of precision
+RR 0/x denominator y | lynomial Ring in y over Real Field with 53 bits of precision
+RR 1/x-1/x 0 | lynomial Ring in y over Real Field with 53 bits of precision
+RR 1/x-1/x denominator y^2 | lynomial Ring in y over Real Field with 53 bits of precision
+RR 0/x+0/(x+1) 0 | lynomial Ring in y over Real Field with 53 bits of precision
+RR 0/x+0/(x+1) denominator y + 1.00000000000000 | lynomial Ring in y over Real Field with 53 bits of precision
+RR 0/x+1/x 1.00000000000000/y | lynomial Ring in y over Real Field with 53 bits of precision
+RR 0/x+1/x denominator y | lynomial Ring in y over Real Field with 53 bits of precision
+RR 0/x+3 3.00000000000000 | lynomial Ring in y over Real Field with 53 bits of precision
+RR 0/x+3 denominator 1.00000000000000 | lynomial Ring in y over Real Field with 53 bits of precision
+RR 0/x*x 0 | lynomial Ring in y over Real Field with 53 bits of precision
+RR 0/x*x denominator 1.00000000000000 | lynomial Ring in y over Real Field with 53 bits of precision
+RR 0*(1/x) 0 | lynomial Ring in y over Real Field with 53 bits of precision
+RR 0*(1/x) denominator 1.00000000000000 | lynomial Ring in y over Real Field with 53 bits of precision
+RR 0/x/(1/x) 0 | lynomial Ring in y over Real Field with 53 bits of precision
+RR 0/x/(1/x) denominator 1.00000000000000 | lynomial Ring in y over Real Field with 53 bits of precision
+RR (0/x)^2 0 | lynomial Ring in y over Real Field with 53 bits of precision
+RR (0/x)^2 denominator y^2 | lynomial Ring in y over Real Field with 53 bits of precision
+RR derivative 0 | lynomial Ring in y over Real Field with 53 bits of precision
+RR derivative denominator 1.00000000000000 | lynomial Ring in y over Real Field with 53 bits of precision
+RR at 2 0.000000000000000 | Real Field with 53 bits of precision
+RR at 1 NaN | Real Field with 53 bits of precision
+RR reduced 1.00000000000000 | lynomial Ring in y over Real Field with 53 bits of precision
+100 cancelled 0 | ynomial Ring in y over Real Field with 100 bits of precision
+100 cancelled denominator y - 1.0000000000000000000000000000 | ynomial Ring in y over Real Field with 100 bits of precision
+100 0/x 0 | ynomial Ring in y over Real Field with 100 bits of precision
+100 0/x denominator y | ynomial Ring in y over Real Field with 100 bits of precision
+100 1/x-1/x 0 | ynomial Ring in y over Real Field with 100 bits of precision
+100 1/x-1/x denominator y^2 | ynomial Ring in y over Real Field with 100 bits of precision
+100 0/x+0/(x+1) 0 | ynomial Ring in y over Real Field with 100 bits of precision
+100 0/x+0/(x+1) denominator y + 1.0000000000000000000000000000 | ynomial Ring in y over Real Field with 100 bits of precision
+100 0/x+1/x 1.0000000000000000000000000000/y | ynomial Ring in y over Real Field with 100 bits of precision
+100 0/x+1/x denominator y | ynomial Ring in y over Real Field with 100 bits of precision
+100 0/x+3 3.0000000000000000000000000000 | ynomial Ring in y over Real Field with 100 bits of precision
+100 0/x+3 denominator 1.0000000000000000000000000000 | ynomial Ring in y over Real Field with 100 bits of precision
+100 0/x*x 0 | ynomial Ring in y over Real Field with 100 bits of precision
+100 0/x*x denominator 1.0000000000000000000000000000 | ynomial Ring in y over Real Field with 100 bits of precision
+100 0*(1/x) 0 | ynomial Ring in y over Real Field with 100 bits of precision
+100 0*(1/x) denominator 1.0000000000000000000000000000 | ynomial Ring in y over Real Field with 100 bits of precision
+100 0/x/(1/x) 0 | ynomial Ring in y over Real Field with 100 bits of precision
+100 0/x/(1/x) denominator 1.0000000000000000000000000000 | ynomial Ring in y over Real Field with 100 bits of precision
+100 (0/x)^2 0 | ynomial Ring in y over Real Field with 100 bits of precision
+100 (0/x)^2 denominator y^2 | ynomial Ring in y over Real Field with 100 bits of precision
+100 derivative 0 | ynomial Ring in y over Real Field with 100 bits of precision
+100 derivative denominator 1.0000000000000000000000000000 | ynomial Ring in y over Real Field with 100 bits of precision
+100 at 2 0.00000000000000000000000000000 | Real Field with 100 bits of precision
+100 at 1 NaN | Real Field with 100 bits of precision
+100 reduced 1.0000000000000000000000000000 | ynomial Ring in y over Real Field with 100 bits of precision
+SR cancelled 0 |  Field of Univariate Polynomial Ring in y over Symbolic Ring
+SR cancelled denominator y - 1 | Univariate Polynomial Ring in y over Symbolic Ring
+SR 0/x 0 |  Field of Univariate Polynomial Ring in y over Symbolic Ring
+SR 0/x denominator y | Univariate Polynomial Ring in y over Symbolic Ring
+SR 1/x-1/x 0 |  Field of Univariate Polynomial Ring in y over Symbolic Ring
+SR 1/x-1/x denominator y^2 | Univariate Polynomial Ring in y over Symbolic Ring
+SR 0/x+0/(x+1) 0 |  Field of Univariate Polynomial Ring in y over Symbolic Ring
+SR 0/x+0/(x+1) denominator y + 1 | Univariate Polynomial Ring in y over Symbolic Ring
+SR 0/x+1/x 1/y |  Field of Univariate Polynomial Ring in y over Symbolic Ring
+SR 0/x+1/x denominator y | Univariate Polynomial Ring in y over Symbolic Ring
+SR 0/x+3 3 |  Field of Univariate Polynomial Ring in y over Symbolic Ring
+SR 0/x+3 denominator 1 | Univariate Polynomial Ring in y over Symbolic Ring
+SR 0/x*x 0 |  Field of Univariate Polynomial Ring in y over Symbolic Ring
+SR 0/x*x denominator 1 | Univariate Polynomial Ring in y over Symbolic Ring
+SR 0*(1/x) 0 |  Field of Univariate Polynomial Ring in y over Symbolic Ring
+SR 0*(1/x) denominator 1 | Univariate Polynomial Ring in y over Symbolic Ring
+SR 0/x/(1/x) 0 |  Field of Univariate Polynomial Ring in y over Symbolic Ring
+SR 0/x/(1/x) denominator 1 | Univariate Polynomial Ring in y over Symbolic Ring
+SR (0/x)^2 0 |  Field of Univariate Polynomial Ring in y over Symbolic Ring
+SR (0/x)^2 denominator y^2 | Univariate Polynomial Ring in y over Symbolic Ring
+SR derivative 0 |  Field of Univariate Polynomial Ring in y over Symbolic Ring
+SR derivative denominator 1 | Univariate Polynomial Ring in y over Symbolic Ring
+SR at 2 0 | Symbolic Ring
+SR at 1 ZeroDivisionError
+SR reduced 1 | Univariate Polynomial Ring in y over Symbolic Ring
+1/y+CDF(2) (2.0*y + 1.0)/y | of Univariate Polynomial Ring in y over Complex Double Field
+1/y*CDF(2) 2.0/y | of Univariate Polynomial Ring in y over Complex Double Field
+*1/yCDF(2) 2.0/y | of Univariate Polynomial Ring in y over Complex Double Field
+a+CDF(2) (3.50000000000000*y + 1.00000000000000)/y | omial Ring in y over Complex Field with 53 bits of precision
++aCDF(2) (3.50000000000000*y + 1.00000000000000)/y | omial Ring in y over Complex Field with 53 bits of precision
+a*CDF(2) (3.00000000000000*y + 2.00000000000000)/y | omial Ring in y over Complex Field with 53 bits of precision
+a/CDF(2) y | omial Ring in y over Complex Field with 53 bits of precision
+1/y+CDF(1,2) ((1.0 + 2.0*I)*y + 1.0)/y | of Univariate Polynomial Ring in y over Complex Double Field
+1/y*CDF(1,2) (1.0 + 2.0*I)/y | of Univariate Polynomial Ring in y over Complex Double Field
+*1/yCDF(1,2) (1.0 + 2.0*I)/y | of Univariate Polynomial Ring in y over Complex Double Field
+a+CDF(1,2) ((2.50000000000000 + 2.00000000000000*I)*y + 1.00000000000000)/y | omial Ring in y over Complex Field with 53 bits of precision
++aCDF(1,2) ((2.50000000000000 + 2.00000000000000*I)*y + 1.00000000000000)/y | omial Ring in y over Complex Field with 53 bits of precision
+a*CDF(1,2) ((1.50000000000000 + 3.00000000000000*I)*y + 1.00000000000000 + 2.00000000000000*I)/y | omial Ring in y over Complex Field with 53 bits of precision
+a/CDF(1,2) y | omial Ring in y over Complex Field with 53 bits of precision
+1/y+CC(2) (2.00000000000000*y + 1.00000000000000)/y | omial Ring in y over Complex Field with 53 bits of precision
+1/y*CC(2) 2.00000000000000/y | omial Ring in y over Complex Field with 53 bits of precision
+*1/yCC(2) 2.00000000000000/y | omial Ring in y over Complex Field with 53 bits of precision
+a+CC(2) (3.50000000000000*y + 1.00000000000000)/y | omial Ring in y over Complex Field with 53 bits of precision
++aCC(2) (3.50000000000000*y + 1.00000000000000)/y | omial Ring in y over Complex Field with 53 bits of precision
+a*CC(2) (3.00000000000000*y + 2.00000000000000)/y | omial Ring in y over Complex Field with 53 bits of precision
+a/CC(2) y | omial Ring in y over Complex Field with 53 bits of precision
+1/y+CC(2,3) ((2.00000000000000 + 3.00000000000000*I)*y + 1.00000000000000)/y | omial Ring in y over Complex Field with 53 bits of precision
+1/y*CC(2,3) (2.00000000000000 + 3.00000000000000*I)/y | omial Ring in y over Complex Field with 53 bits of precision
+*1/yCC(2,3) (2.00000000000000 + 3.00000000000000*I)/y | omial Ring in y over Complex Field with 53 bits of precision
+a+CC(2,3) ((3.50000000000000 + 3.00000000000000*I)*y + 1.00000000000000)/y | omial Ring in y over Complex Field with 53 bits of precision
++aCC(2,3) ((3.50000000000000 + 3.00000000000000*I)*y + 1.00000000000000)/y | omial Ring in y over Complex Field with 53 bits of precision
+a*CC(2,3) ((3.00000000000000 + 4.50000000000000*I)*y + 2.00000000000000 + 3.00000000000000*I)/y | omial Ring in y over Complex Field with 53 bits of precision
+a/CC(2,3) y | omial Ring in y over Complex Field with 53 bits of precision
+1/y+GF(5) TypeError
+1/y*GF(5) TypeError
+*1/yGF(5) TypeError
+a+GF(5) TypeError
++aGF(5) TypeError
+a*GF(5) TypeError
+a/GF(5) TypeError
+1/y+GF(5)[y] TypeError
+1/y*GF(5)[y] TypeError
+*1/yGF(5)[y] TypeError
+a+GF(5)[y] TypeError
++aGF(5)[y] TypeError
+a*GF(5)[y] TypeError
+a/GF(5)[y] TypeError
+1/y+GF(5)[y] 0 TypeError
+1/y*GF(5)[y] 0 TypeError
+*1/yGF(5)[y] 0 TypeError
+a+GF(5)[y] 0 TypeError
++aGF(5)[y] 0 TypeError
+a*GF(5)[y] 0 TypeError
+a/GF(5)[y] 0 TypeError
+1/y+RDF[y] (y^2 + y + 1.0)/y | ld of Univariate Polynomial Ring in y over Real Double Field
+1/y*RDF[y] (y + 1.0)/y | ld of Univariate Polynomial Ring in y over Real Double Field
+*1/yRDF[y] (y + 1.0)/y | ld of Univariate Polynomial Ring in y over Real Double Field
+a+RDF[y] (y^2 + 2.50000000000000*y + 1.00000000000000)/y | lynomial Ring in y over Real Field with 53 bits of precision
++aRDF[y] (y^2 + 2.50000000000000*y + 1.00000000000000)/y | lynomial Ring in y over Real Field with 53 bits of precision
+a*RDF[y] (1.50000000000000*y^2 + 2.50000000000000*y + 1.00000000000000)/y | lynomial Ring in y over Real Field with 53 bits of precision
+a/RDF[y] y^2 + y | lynomial Ring in y over Real Field with 53 bits of precision
+1/y+CDF[y] (y^2 + y + 1.0)/y | of Univariate Polynomial Ring in y over Complex Double Field
+1/y*CDF[y] (y + 1.0)/y | of Univariate Polynomial Ring in y over Complex Double Field
+*1/yCDF[y] (y + 1.0)/y | of Univariate Polynomial Ring in y over Complex Double Field
+a+CDF[y] (y^2 + 2.50000000000000*y + 1.00000000000000)/y | omial Ring in y over Complex Field with 53 bits of precision
++aCDF[y] (y^2 + 2.50000000000000*y + 1.00000000000000)/y | omial Ring in y over Complex Field with 53 bits of precision
+a*CDF[y] (1.50000000000000*y^2 + 2.50000000000000*y + 1.00000000000000)/y | omial Ring in y over Complex Field with 53 bits of precision
+a/CDF[y] y^2 + y | omial Ring in y over Complex Field with 53 bits of precision

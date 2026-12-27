@@ -300,7 +300,13 @@ def _solve_over_one(f, op=None, left=False):
                 if P is None:
                     raise TypeError("no common canonical parent for objects with parents: '%s' and '%s'" % (R, S))
                 self, b = (_in_ring(P, _plain_over(A)) for A in (self, b))
+                if not extend and type(P).__name__ != "_FractionField":
+                    import _sage_matrix_more
+                    return _sage_matrix_more.solve_in_polynomials(self, b, P)
                 return type(self).solve_right.__wrapped__(self, b, check, extend=extend)
+            if not extend and R is S and type(R).__name__ != "_FractionField" and R is not _sa().SR:
+                import _sage_matrix_more
+                return _sage_matrix_more.solve_in_polynomials(self, b, R)
         return f(self, b, check, extend=extend)
     return g
 
@@ -810,7 +816,11 @@ def _quotient(Q, a, b):
     if c is not None and not c:
         raise ZeroDivisionError("division by zero")
     if type(Q).__name__ not in _ffmat()._POLYNOMIAL_RINGS or type(Q).__name__ == "_FractionField":
-        return a / _to(Q, b)
+        b = _to(Q, b)
+        from _sage_mpoly import _over_symbols
+        if _over_symbols(a) and hasattr(a, "_den") and a._den == 1 and b._den == 1:
+            return Q(a._num, b._num)  # (a value keeps its denominator, t/2; the operation a/b makes it monic)
+        return a / b
     B, d = Q.base_ring(), _coefficient(a)
     c = _to(B, c)
     return a * _to(Q, B(1) / c) if d is None else _to(Q, _to(B, d) / c)

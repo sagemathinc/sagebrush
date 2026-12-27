@@ -407,6 +407,42 @@ export interface BoardDoc {
   steps?: DocStep[];
 }
 
+// a document's own nodes, edges and tour become its first page
+export const PAGE_KEYS = ["intro", "layout", "columns", "direction", "slide", "background", "nodes", "edges", "steps"] as const;
+export function paged(d: BoardDoc): BoardPage[] {
+  if (!d.pages?.length) {
+    // Both tabs promote the same original canvas. Each added page, even blank, has its own id.
+    // Page names take precedence over item links, including links into a group.
+    const taken = new Set<string>();
+    const visit = (nodes: DocNode[]) => {
+      for (const n of nodes) {
+        taken.add(n.id);
+        if (n.kind === "group") visit(n.children);
+      }
+    };
+    visit(d.nodes ?? []);
+    let i = 1;
+    while (taken.has("page-" + i)) i++;
+    const p: any = { id: "page-" + i, title: "Page 1" };
+    for (const k of PAGE_KEYS) if (d[k] !== undefined) { p[k] = d[k]; delete d[k]; }
+    p.nodes ??= [];
+    d.pages = [p];
+  }
+  return d.pages;
+}
+
+/** One page left that is just the page `paged` makes of a board: the board's own canvas again, as it was before a page was
+ *  added. Any other last page stays a page: its id and its name say which one it is, to another tab too. */
+export function unpaged(d: BoardDoc): void {
+  if (d.pages?.length !== 1) return;
+  const q = d.pages[0] as any, own: any = {};
+  for (const k of PAGE_KEYS) if (q[k] !== undefined) own[k] = q[k];
+  const again = paged({ ...own })[0] as any, keys = new Set([...Object.keys(q), ...Object.keys(again)]);
+  if ([...keys].some((k) => q[k] !== again[k])) return;
+  delete d.pages;
+  Object.assign(d, own);
+}
+
 /** How many pages a document has. */
 export const pageCount = (d: BoardDoc) => (d.pages?.length ? d.pages.length : 1);
 

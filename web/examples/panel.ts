@@ -24,8 +24,13 @@ dialog.sb-examples::backdrop { background: #0006; }
 :root dialog.sb-examples > div.bar { position: static; display: flex; margin: 0; overflow: visible; box-shadow: none; z-index: auto; }
 .sb-examples .bar h2 { margin: 0 0.6rem 0 0; font-size: 1.1rem; }
 .sb-examples .bar input { flex: 1; min-width: 6rem; padding: 0.3rem 0.5rem; }
-.sb-examples .bar button[aria-pressed="true"] { font-weight: 700; }
-.sb-examples .body { display: grid; grid-template-columns: 19rem 1fr; height: calc(100% - 3.2rem); }
+.sb-examples :is(.bar, .acts) button, .sb-examples .bar input { font: inherit; font-size: 0.9rem; color: inherit; background: transparent; border: 1px solid #8886; border-radius: 6px; }
+.sb-examples :is(.bar, .acts) button { padding: 0.25rem 0.7rem; cursor: pointer; }
+.sb-examples :is(.bar, .acts) button:hover { background: #8882; } .sb-examples :is(.bar, .acts) button:disabled { opacity: 0.5; cursor: default; }
+.sb-examples .bar button[aria-pressed="true"] { font-weight: 700; background: #8883; }
+.sb-examples .acts a { color: inherit; font-size: 0.9rem; }
+dialog.sb-examples[open] { display: flex; flex-direction: column; overflow: hidden; }
+.sb-examples .body { display: grid; grid-template-columns: 19rem 1fr; grid-template-rows: minmax(0, 1fr); flex: 1; min-height: 0; }
 .sb-examples ul { list-style: none; margin: 0; padding: 0.3rem; overflow-y: auto; border-right: 1px solid #8884; }
 .sb-examples li button { display: block; width: 100%; text-align: left; padding: 0.45rem 0.55rem; border: 0; border-radius: 6px; background: none; color: inherit; cursor: pointer; font: inherit; }
 .sb-examples li button[aria-selected="true"], .sb-examples li button:hover { background: #8882; }
@@ -44,14 +49,13 @@ dialog.sb-examples.big { width: 100vw; height: 100vh; max-width: none; max-heigh
    the screen and a button back to the list (two columns left the preview a sliver) */
 @media (max-width: 640px) {
   dialog.sb-examples { width: 100vw; height: 100dvh; max-width: none; max-height: none; margin: 0; border: 0; border-radius: 0; }
-  dialog.sb-examples[open] { display: flex; flex-direction: column; overflow: hidden; }
   dialog.sb-examples > div.bar { flex: none; flex-wrap: wrap; }
   .sb-examples .bar h2 { flex: 1 1 auto; }
   .sb-examples .bar > button:last-child { order: 1; }
   .sb-examples .bar::after { content: ""; order: 2; flex-basis: 100%; height: 0; }
   .sb-examples .bar > button[data-kind] { order: 3; }
   .sb-examples .bar input { order: 9; flex: 1 1 100%; font-size: 16px; }
-  .sb-examples .body { grid-template-columns: 1fr; grid-template-rows: minmax(0, 1fr); flex: 1; min-height: 0; height: auto; }
+  .sb-examples .body { grid-template-columns: 1fr; }
   .sb-examples ul { border-right: 0; min-height: 0; }
   .sb-examples .show { min-height: 0; }
   .sb-examples li button { padding: 0.7rem 0.6rem; }
@@ -144,6 +148,8 @@ export async function openExamplesPanel(host: ExamplesHost, opts: { kind?: Kind;
   close.onclick = () => dlg.close();
   dlg.showModal();
 
+  // (the page this panel is over is dark: its own scheme, or its text is light on dark)
+  const dark = () => { const [r, g, b] = (getComputedStyle(dlg).color.match(/[\d.]+/g) ?? ["0", "0", "0"]).map(Number); return r + g + b > 384; };
   const choose = (e: CatalogEntry | null) => {
     chosen = e;
     for (const b of list.querySelectorAll<HTMLButtonElement>("button")) b.setAttribute("aria-selected", String(b.dataset.id === e?.id));
@@ -156,7 +162,9 @@ export async function openExamplesPanel(host: ExamplesHost, opts: { kind?: Kind;
     }
     // (a LaTeX example: its rendered document, the preview its page frames, not the page. That page is an opaque origin
     // in this sandbox, which its preview's frame-ancestors 'self' and X-Frame-Options refuse: the preview was blank)
-    frame.src = e.kind === "latex" ? `${base}${e.id}/preview.html` : `${base}${e.id}/`;
+    // (#panel: the page without the site's own head and foot; #panel-light: and light whatever the system's theme, as the
+    //  page this panel is over (web/build-examples.ts))
+    frame.src = e.kind === "latex" ? `${base}${e.id}/preview.html` : `${base}${e.id}/#panel${dark() ? "" : "-light"}`;
     zipLink.href = `${base}${e.id}/${e.id.split("/")[1]}.zip`;
     zipLink.setAttribute("download", "");
   };

@@ -1,0 +1,47 @@
+{
+ "engine/algo-descent-large-unconstrained/tests/fixed.rs :: curvature :: assert_eq!(smallest_curvature(&mut two, 2, 0, 1.5, None), Err(Error::BadOption(\"max_steps\"))); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-descent-large-unconstrained/tests/fixed.rs :: gradient_check :: let bad = (0..n).max_by(|&i, &j| g[i].abs().total_cmp(&g[j].abs())).unwrap(); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-descent-large-unconstrained/tests/fixed.rs :: krylov_subproblems :: assert_eq!((t.kind, t.work), (SubKind::Limit, 1)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-descent-large-unconstrained/tests/fixed.rs :: krylov_subproblems :: assert_eq!(run(&LanczosOptions { max_doubles: 1, ..o }), Err(Error::TooLarge)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-descent-large-unconstrained/tests/fixed.rs :: krylov_subproblems :: assert_eq!(run(&LanczosOptions { max_steps: 0, ..o }), Err(Error::BadOption(\"max_steps\"))); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-descent-large-unconstrained/tests/fixed.rs :: krylov_subproblems :: let few = LanczosOptions { max_doubles: 2 * g.len(), restart: false, ..o }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-descent-large-unconstrained/tests/fixed.rs :: krylov_subproblems :: let t = run(&LanczosOptions { max_steps: 1, ..o }).unwrap(); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-descent-large-unconstrained/tests/fixed.rs :: paths :: (&A, GA, 5.0, 1, [-0.77777777777777778, 1.5555555555555556, -2.3333333333333333], -5.4444444444444444, SubKind::Limit, 1), #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-descent-large-unconstrained/tests/fixed.rs :: paths :: (&A, GB, 5.0, 2, [-1.0266666666666667, 1.0266666666666667, -0.73333333333333333], -2.42, SubKind::Limit, 2), #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}
