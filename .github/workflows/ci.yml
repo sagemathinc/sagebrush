@@ -530,7 +530,7 @@ jobs:
   checks:
     needs: [changes, wasm-modules]
     if: ${{ !cancelled() && needs.changes.result == 'success' && contains(fromJSON('["success", "skipped"]'), needs.wasm-modules.result) && ((github.repository == 'sagemathinc/sagebrush' || vars.CI_RUNNER != '') && (needs.changes.outputs.node == 'true' || needs.changes.outputs.web == 'true' || needs.changes.outputs.size_inputs == 'true')) }}
-    # (five parts side by side since Dec 26 2026, 6 to 8 minutes each by their suites' times: as one job it took 33 minutes,
+    # (five parts side by side since Dec 26 2026, 10 to 13 minutes each by the suites' times of Dec 27: as one job it took 33 minutes,
     #  the last of a train's to end.  The matrix keeps the job's id: the runners' admission hook knows a job by its id, and ci's
     #  needs.checks.result is success only when every part's is.  Each part is a fresh checkout with a build of its own, so a
     #  command that reads what an earlier one made is in that one's part, or its part makes it again.  Every command and
@@ -539,7 +539,8 @@ jobs:
       fail-fast: false
       matrix:
         # (host-1 to host-3: the CLI's and the host's suites, checks.1, by --shard K/3; site-1 and site-2: the built site's,
-        #  checks.3, by --shard K/2.  The rest is spread by the times of three green runs of Dec 26 2026)
+        #  checks.3, by --shard K/2.  checks.8, two long suites of a host's drive which need no built site, is host-2's,
+        #  the shortest part's.  The rest is spread by the times of three green runs of Dec 26 2026)
         part: [host-1, host-2, host-3, site-1, site-2]
     # (GitHub's runners, except a train's pull request (this repository's, head branch batch/*) under SB_CI_Q7_SPOT ==
     #  'on': the PR pool; and this repository's own pull requests under SB_CI_Q7_PR_SPOT == 'on' while SB_CI_RUNNER_PR is
@@ -553,9 +554,9 @@ jobs:
     # (25: it ran 661-908 s on GitHub's runners on Dec 3 2026, and at 15 a run whose suites had all passed was cancelled,
     #  failing the size gate closed.  35 since Dec 23 2026: it took 20-21 minutes on master, and one slow hosted machine
     #  was cut off at 25, run 51199612914.  50 since Dec 25 2026: up to 34.8 min in that day's green runs, by the machine, and
-    #  one on master was cut off at 35, run 51858715807, with nothing failed.  20 for each of the five parts: over twice
-    #  the longest one's 8 minutes)
-    timeout-minutes: 20
+    #  one on master was cut off at 35, run 51858715807, with nothing failed.  35 for each of the five parts: over twice
+    #  the longest one's 13 minutes; at 20, site-1 took 16.5 on Dec 27 2026, run 52159813625)
+    timeout-minutes: 35
     steps:
       # (depth 2: the merge commit's base, for core-api-surface.mjs --verify-stamp)
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
@@ -624,7 +625,7 @@ jobs:
           # (the architecture article: its links pinned and present at their commit, its pages current, its board on the built site)
           node scripts/architecture-article.mjs --check
           node scripts/web-tests.mjs run checks.7
-      - name: security; CLI and host suites 2/3
+      - name: security; CLI and host suites 2/3; a host's drive
         if: matrix.part == 'host-2'
         env:
           SB_QUARANTINE: ${{ needs.changes.outputs.long == 'true' && 'off' || 'on' }}
@@ -634,6 +635,7 @@ jobs:
           SAGEBRUSH_HARDENED=0 node scripts/quarantine.mjs run -- node --test --test-timeout=300000 --test-concurrency="$SAGEBRUSH_CPUS" --files dist/test/security.test.js
           node scripts/build-cli.mjs
           node scripts/web-tests.mjs run checks.1 --shard 2/3
+          node scripts/web-tests.mjs run checks.8
           node scripts/bench-ff-limits.mjs
       - name: CLI and host suites 3/3; the site, for the steps below
         if: matrix.part == 'host-3'
