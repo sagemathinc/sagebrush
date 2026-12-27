@@ -51,8 +51,10 @@ test("a private quadratic modulus never supplies Magma's generator or a curve tr
     assert.ok(out.includes("Runtime error in '" + name + "': the choice of generator for this field is not supported yet"), out);
   }
   assert.ok(out.includes("Runtime error in 'Log': Log in this finite field is not supported yet"), out);
-  assert.equal(out.match(/EllipticCurve with coefficients outside the prime field is not supported yet/g)?.length, 2, out);
-  assert.ok(out.includes("EllipticCurve of a singular model is not supported yet"), out);
+  // (the curve with the coefficient x is made, but shown only in words that name no generator)
+  assert.ok(out.includes(">> EllipticCurve([F|1,x]); ^ Runtime error in 'Sprint': the choice of generator for this field is not supported yet"), out);
+  assert.ok(out.includes(">> EllipticCurve([F|0,0]); ^ Runtime error in 'EllipticCurve': Curve is singular"), out);
+  assert.ok(out.endsWith("Elliptic Curve defined by y^2 = x^3 + u*x + 1 over GF(5^2) "), out);
 });
 
 test("private quadratic coordinates cannot reveal the modulus through either coefficient intrinsic", () => {
@@ -113,4 +115,28 @@ test("the quadratic nonresidue search shares one ff.work budget across candidate
   }
   assert.match(check(247859), /finding a quadratic nonresidue in this field is not supported yet \(work\)/);
   assert.equal(check(247860), "true");
+});
+
+test("curves over a field given by a polynomial, and points of two curves: counted and told apart, or refused in words (Magma 2.18-5)", () => {
+  const out = run(
+    "R<t> := PolynomialRing(GF(3)); F<a> := ext< GF(3) | t^2+1 >; E := EllipticCurve([F | a, 1]);",
+    "#E; Points(E); Points(E, a+1); #{ E![0,1], -E![0,1] };",
+    "E := EllipticCurve([GF(7) | 1, 3]); D := EllipticCurve([GF(7) | 0, 2]); P := E![4,1]; Q := D![0,3];",
+    "[P, Q]; [P] cat [Q]; {P} join {Q}; &+[P, P];",
+  ).replace(/\s+/g, " ");
+  assert.equal(out.match(/the order of the points over a field given by this polynomial is not supported yet/g)?.length, 2, out);
+  assert.equal(out.match(/points of different curves in one sequence or set are not supported yet/g)?.length, 3, out);
+  assert.match(out, /^ ?13 /, out);
+  assert.match(out, /\(6 : 6 : 1\) $/, out);
+});
+
+test("coefficients in the prime field go into any field of the characteristic, also from a field given by a polynomial (Sage 10.10)", () => {
+  // (Magma 2.18-5 refuses these: it knows no embedding of such a field)
+  const out = run(
+    "R<t> := PolynomialRing(GF(2)); K<a> := ext<GF(2)|t^2+t+1>; E := EllipticCurve([K|1,0,0,0,1]);",
+    "#ChangeRing(E,GF(16)); #ChangeRing(E,GF(4)); #BaseExtend(E,GF(16));",
+    "R<t> := PolynomialRing(GF(3)); F<b> := ext<GF(3)|t^2+1>; E := EllipticCurve([F|1,1]); #ChangeRing(E,GF(81));",
+    "#ChangeRing(EllipticCurve([GF(9)|1,2]),F);",
+  );
+  assert.equal(out, "16\n8\n16\n64\n16\n");
 });

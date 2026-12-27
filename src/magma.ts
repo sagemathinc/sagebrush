@@ -279,6 +279,7 @@ export const CALL_POS = new Set(("SetVerbose GetVerbose IsVerbose AssociativeArr
   "FactorizationToInteger HarmonicNumber Id IndexedSetToSequence IndexedSetToSet IsComplete IsSquarefree Isetseq Isetset Join Lucas Multiplicities " +
   "Multiset MultisetToSet Multisets One RandomBits Regexp Seqlist SequenceToList SequenceToMultiset SetToIndexedSet SetToMultiset StirlingFirst " +
   "StirlingSecond StringToIntegerSequence TupleToList Tuplist Eltseq " +
+  "AbelianInvariants BaseChange BaseExtend aInvariants bInvariants cInvariants jInvariant Curve EllipticCurve Invariants IsIdentity EllipticCurveFromjInvariant EllipticCurveWithjInvariant IsEllipticCurve IsId IsIsogenous IsOrder IsOrdinary IsPoint IsSupersingular Points QuadraticTwist RationalPoints Scheme WeilPairing " +
   "Alt Append Center ChangeRing CharacteristicPolynomial Coefficients Coercion ConjugacyClasses CyclicGroup DefiningPolynomial Derivative DerivedSubgroup DirectProduct Embed " +
   "FiniteField GF GaloisField Generator Identity Include Insert Integral IsAbelian IsSolvable IsSubfield IsTransitive IsZero MinimalPolynomial Ngens Norm " +
   "NthPrime PrimesInInterval PrimesUpTo " +

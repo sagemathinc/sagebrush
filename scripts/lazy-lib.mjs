@@ -24,6 +24,7 @@ export const LAZY_FAMILIES = {
   packs: ["_packs/"],
   "magma-more": ["_magma_coeffpoly.py", "_magma_constructors.py", "_magma_ffmore.py", "_magma_matrix.py", "_magma_mpoly.py", "_magma_series.py", "_magma_try.py", "_magma_verbose.py"],
   "magma-everyday": ["_magma_assoc.py", "_magma_everyday.py", "_magma_more.py"],
+  "magma-curves": ["_magma_curves.py"],
   "magma-universe": ["_magma_universe.py"],
   "rill-more": ["_rill/datasets.py", "_rill/graphics.py", "_rill/kernels.py", "_rill/packed.py"],
   "rill-dplyr": ["_rill/dplyr/", "_rill/tibble.py"],
