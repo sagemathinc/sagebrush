@@ -1,0 +1,20 @@
+[package]
+name = "sagebrush-algos-roots-poly-roots"
+version = "0.1.0"
+edition = "2021"
+license = "MIT OR Apache-2.0"
+description = "All roots of a polynomial with floating-point coefficients: companion QR, structured O(n^2) QR, refinement, proved inclusion discs"
+
+[lib]
+name = "polyroots"
+
+[features]
+# (declared for src/shared/dd.rs, which tests cfg(feature = "std"))
+default = ["std"]
+std = []
+
+[dev-dependencies]
+polyroots_check = { path = "../algo-roots-poly-roots-check", package = "sagebrush-algos-roots-poly-roots-check" }
+
+[lints]
+workspace = true

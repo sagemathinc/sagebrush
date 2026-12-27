@@ -1,0 +1,77 @@
+{
+ "engine/algo-optimize-global-direct/tests/hostile.rs ::  :: const ODD: [f64; 12] = [0.0, -0.0, 1.0, -1.0, 5e-324, -1e-310, 1e308, -1.7e308, f64::MAX, f64::NAN, f64::INFINITY, f64::NEG_INFINITY]; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-optimize-global-direct/tests/hostile.rs :: boxes_a_few_doubles_wide :: let o = MultistartOptions { sigma: 1e-9, max_rounds: 1, ..Default::default() }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-optimize-global-direct/tests/hostile.rs :: many_variables_flat_and_symmetric :: assert!(c.lower == 2.0 && c.upper == 2.0 && c.stop == CertifiedStop::Budget); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-optimize-global-direct/tests/hostile.rs :: many_variables_flat_and_symmetric :: let c = certified(&t, &[0.0; 2], &[1.0; 2], &CertifiedOptions { max_boxes: 300, ..Default::default() }, &mut never()).unwrap(); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-optimize-global-direct/tests/hostile.rs :: many_variables_flat_and_symmetric :: let o = DirectOptions { max_evals: 5_000, ..DirectOptions::original() }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-optimize-global-direct/tests/hostile.rs :: many_variables_flat_and_symmetric :: let r = multistart(&mut |_| 2.0, &[0.0; 3], &[1.0; 3], &MultistartOptions { max_rounds: 3, ..Default::default() }, &mut never()).unwrap(); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-optimize-global-direct/tests/hostile.rs :: odd_boxes_and_values :: let _ = piyavskii(&mut |x| x * v, lo, hi, v, &PiyavskiiOptions { max_evals: 40, ..Default::default() }, &mut never()); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-optimize-global-direct/tests/hostile.rs :: odd_boxes_and_values :: let _ = polish(&mut f, &[lo], &[hi], &[lo], &LocalOptions { max_evals: 50, ..Default::default() }, &mut never()); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-optimize-global-direct/tests/hostile.rs :: odd_boxes_and_values :: let d = DirectOptions { max_evals: 60, ..DirectOptions::original() }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-optimize-global-direct/tests/hostile.rs :: odd_boxes_and_values :: let m = MultistartOptions { samples: 7, max_rounds: 2, max_evals: 200, ..Default::default() }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-optimize-global-direct/tests/hostile.rs :: odd_boxes_and_values :: let o = CertifiedOptions { max_boxes: 60, start_evals: 40, second_order: true, ..Default::default() }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-optimize-global-direct/tests/hostile.rs :: odd_boxes_and_values :: let r = direct(&mut f, &[lo], &[hi], &DirectOptions { max_evals: 60, ..o }, &mut never()); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-optimize-global-direct/tests/hostile.rs :: random_expressions_are_enclosed :: let o = CertifiedOptions { max_boxes: 400, start_evals: 60, x_tol: 0.01, f_tol: 1e-4, second_order: true, ..Default::default() }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-optimize-global-direct/tests/hostile.rs :: widths_that_overflow_or_vanish :: let m = f64::MAX; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-optimize-global-direct/tests/hostile.rs :: widths_that_overflow_or_vanish :: let o = LocalOptions { step: 0.25, max_evals: 3, ..Default::default() }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}

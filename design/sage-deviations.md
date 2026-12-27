@@ -1686,6 +1686,16 @@ The bounds of an integer variable (`set_min`, `set_max`) have no such tolerance:
 Pinned by `sage-tests/test_milp_kinds_dev.sage`, `test_milp_scales_dev.sage`, `test_milp_large_bounds_dev.sage` and two rows of `test_milp_backends.sage`; the answers that agree by `sage-tests/test_milp_kinds.sage`,
 `test_milp_numbers.sage`, `test_milp_doubles.sage`, `test_milp_large_bounds.sage` and `test_milp_repeated.sage`.
 
+## Finite fields: exponents in a string, and the map from Python's int
+
+| Input | Sage 10.10 | Sagebrush |
+|---|---|---|
+| `GF(9, 'a')['x']('4^0.5 == 2')` | `0`: the exponent is cut to 0 | `1`: `4^0.5` is 2 |
+| `GF(9).coerce_map_from(int).is_injective()` | `AttributeError` | `False` |
+| `GF(4)['x'](0)(matrix(GF(2), [[1]])).base_ring() == GF(4)` | `False`: a second field that also prints as `Finite Field in z2 of size 2^2` | `True`, as for every other polynomial of the ring |
+| `GF(7, modulus='primitive').hom(GF(49, 'a'))`, and the same map from `coerce_map_from` | `3 \|--> 1`, `im_gens()` is `[1]`, though it takes 3 to 3 | `3 \|--> 3`, `im_gens()` is `[3]` |
+| `G.hom(K) == G.hom([G.gen()], K)` for these two fields | `False` | `True`: GF(p) has one homomorphism into a field. Pinned by `sage-tests/test_ff_b6079_round3` |
+
 ## Sums of quotient ring elements and other elements
 
 An element of a quotient of a polynomial ring in several variables meets a number or a polynomial over the common ring of
@@ -1786,3 +1796,20 @@ A constant whose value the certified logarithms give, such as `log(27)/log(3)`, 
 of a dictionary; in Sage they are equal with different hashes. Pinned by `sage-tests/test_element_order_*` and
 `test/sage_logforms.sage`. For factorizations with matrices as factors: `(F^2).value()` is `F.value()^2` in Sagebrush also when the unit
 doesn't commute with the factors; Sage 10.10 moves the unit to the front.
+
+## Functions of callable expressions keep the arguments
+
+With `a = var('a'); f(x) = a*x; h(y) = y + a`, a function of `f` is a callable expression with the arguments of `f`, so that `sin(f)(3)`
+is `sin(3*a)`. Sage 10.10 has this for `sin`, `exp`, `gamma` and its other older functions. It refuses `f` in the rest, or drops the
+arguments. Sagebrush does the same for every function; the arguments of several callables are joined as in Sage's `f + h`.
+
+| Input | Sage 10.10 | Sagebrush |
+|---|---|---|
+| `erf(f)`, `sec(f)`, `sgn(f)`, `dilog(f)`, `erfc(f)` | `TypeError` | `x \|--> erf(a*x)`, … |
+| `arctan2(f, h)`, `max_symbolic(f, h)`, `beta(f, 2)` | `TypeError` | `(x, y) \|--> arctan2(a*x, a + y)`, … |
+| `floor(f)`, `ceil(f)`, `binomial(a, f)` | `floor(a*x)`, which has no arguments to call it with | `x \|--> floor(a*x)`, … |
+| `sin(f).simplify_full()`, `.expand_log()`, `factor(sin(f))` | `sin(a*x)`, which has no arguments to call it with | `x \|--> sin(a*x)` |
+| `matrix([[p, q]])` for `p(x) = x; q(y) = y` | over `SR`, so `(2, 3)` is a `ValueError`; in some longer sessions over the functions of `(x, y)` | always the functions of `(x, y)`, as for `vector([p, q])` |
+| `J.diff(2)` of a vector `J(x, y) = …` | the Jacobian with each entry differentiated by its own first variable | `TypeError` (the second derivatives are no matrix); of functions of one variable the derivatives |
+| `binomial(f, h)` | `x \|--> binomial(a*x, a + y)` | `(x, y) \|--> binomial(a*x, a + y)` |
+| `f == QQ['x'].gen()` | `RuntimeError` | `x \|--> a*x == x` |

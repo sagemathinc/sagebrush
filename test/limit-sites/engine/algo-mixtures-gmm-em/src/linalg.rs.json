@@ -1,0 +1,12 @@
+{
+ "engine/algo-mixtures-gmm-em/src/linalg.rs ::  :: use crate::{Cancel, Error, Kind, MAX_ABS, MIN_VARIANCE, PART}; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (max_iter, tol, max_cluster_size) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-mixtures-gmm-em/src/linalg.rs :: from_precisions :: crate::check_values(\"precisions\", prec, MAX_ABS * MAX_ABS, tick)?; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (max_iter, tol, max_cluster_size) and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}

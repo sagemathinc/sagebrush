@@ -1,0 +1,4 @@
+`hqr_real`, `hqr_complex`, `balance`, `eig2`, `larfg` and `zlarfg` adapt LAPACK 3.12.1's `dlahqr`, `zlahqr`, `dgebal`, `zgebal`, `dlanv2`,
+`dlarfg` and `zlarfg`, and `companion_eigenvalues` the scaling of its `dgeev` (modified BSD, `LICENSE-LAPACK.txt`); the companion
+matrix and the place of the roots at 0 are those of `roots` in NumPy 2.5.1's `numpy/lib/_polynomial_impl.py` (BSD 3-Clause,
+`LICENSE-NUMPY.txt`).
