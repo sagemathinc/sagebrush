@@ -440,7 +440,14 @@ def _qq_entry(x):
 
 def _zz_entry(x):
     """x as an element of ZZ: in CPython a plain int isn't one (1/2 is 0.5)."""
-    return _sa()._Integer(x) if type(x) is int and _sa()._Integer is not None else x
+    I = _sa()._Integer
+    return int.__new__(I, x) if type(x) is int and I is not None else x
+
+
+def _zz_entries(xs):
+    """The ints xs as elements of ZZ (_zz_entry)."""
+    I = _sa()._Integer
+    return xs if I is None else map(_ft.partial(int.__new__, I), xs)
 
 
 def _sr_out(x):
@@ -941,9 +948,8 @@ class Vector(_FixedLength):
             return map(_qq_entry, list.__iter__(self))
         if self._ring is not None and self._ring is _sa().SR:
             return map(_sr_out, list.__iter__(self))
-        if self._ring is not None and self._ring is _sa().ZZ and _sa()._Integer is not None:
-            return map(_zz_entry, list.__iter__(self))
-        return list.__iter__(self)
+        xs = list.__iter__(self)
+        return _zz_entries(xs) if self._ring is not None and self._ring is _sa().ZZ else xs
 
     def dict(self):
         """The nonzero entries, by position.
@@ -2509,8 +2515,8 @@ class Matrix:
         """
         if self._base is _sa().QQ:
             return [_qq_entry(x) for r in self._rows for x in r]
-        if self._base is _sa().ZZ and _sa()._Integer is not None:
-            return [_zz_entry(x) for r in self._rows for x in r]
+        if self._base is _sa().ZZ:
+            return list(_zz_entries([x for r in self._rows for x in r]))
         if self._base is _sa().SR and self._poly is None:
             types = set()
             for r in self._rows:
