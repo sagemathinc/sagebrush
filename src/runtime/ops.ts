@@ -129,7 +129,7 @@ function f64Arg(x: any, self: boolean): number | undefined {
 }
 // The two doubles when a or b is an np.float64 (the other one too, or a Python float or small int), else undefined
 function f64Pair(a: any, b: any): [number, number] | undefined {
-  if (f64Cls === null || f64Cls.$ver !== f64Ver) return undefined;
+  if (f64Cls === null || f64Cls.$ver !== f64Ver || fpWatching.on) return undefined;
   const aSelf = a !== null && typeof a === "object" && a.constructor === f64Ctor;
   const bSelf = b !== null && typeof b === "object" && b.constructor === f64Ctor;
   if (!aSelf && !bSelf) return undefined;
@@ -145,9 +145,13 @@ export function f64Scalar(x: any): number | undefined {
 }
 // (src/jit/rt.ts: whether np.float64's operator fast path holds, its class registered and unchanged; its True and
 // False; its class)
-export const f64FastOk = (): boolean => f64Cls !== null && f64Cls.$ver === f64Ver;
+export const f64FastOk = (): boolean => f64Cls !== null && f64Cls.$ver === f64Ver && !fpWatching.on;
+// (whether np.errstate asks for more than NumPy's default warnings: np.float64's operators go through NumPy's, which
+// report the errors, and a function marked for compiling is interpreted, src/jit/dispatch.ts)
+export const fpWatching = { on: false };
 export const f64Bools = (): [any, any] => [f64True, f64False];
 export const f64Class = (): any => f64Ctor;
+export const f64Type = (): any => f64Cls;
 export function f64Make(r: number): any {
   const o = new f64Ctor();
   o.$v = mkfloat(r);
@@ -2187,18 +2191,32 @@ export class StrIter {
 const ENDED = new PyDict();
 const ENDED_META = dictMeta(ENDED);
 const NOTHING: Iterator<any> = [][Symbol.iterator]();
+// The number of entries the dict has more than when the iterator began (or this was last asked), if they are names that
+// a first use loaded (Sage mode's globals(), where Sage has them from the start); any other change of its size is an error
+function onlyLoads(it: DictIter | DictRevIter): number {
+  const n = it.d.$m.size - it.size;
+  if (n <= 0 || n !== it.x.loads - it.loads) {
+    it.size = -1;
+    raise(T.RuntimeError, "dictionary changed size during iteration");
+  }
+  it.size += n;
+  it.loads += n;
+  return n;
+}
 export class DictIter {
   it: Iterator<any>;
   size: number;
   left: number;
   x: DictMeta;
   clears: number;
+  loads: number;
   constructor(public d: PyDict, public kind: number = 0) {
     const m = d.$m;
     this.it = kind === 1 ? m.values() : kind === 0 ? m.keys() : m.entries();
     this.size = this.left = m.size;
     this.x = dictMeta(d);
     this.clears = this.x.clears;
+    this.loads = this.x.loads;
   }
   // (each kind's $next has the checks written out: the hot path)
   $next(): any {
@@ -2242,8 +2260,8 @@ export class DictIter {
   changed(): void {
     const d = this.d, m = d.$m;
     if (m.size !== this.size) {
-      this.size = -1;
-      raise(T.RuntimeError, "dictionary changed size during iteration");
+      this.left += onlyLoads(this);
+      if (this.x.clears === this.clears) return;
     }
     // (cleared: on in the new entries, from the position it had reached)
     this.clears = this.x.clears;
@@ -2343,6 +2361,7 @@ export class DictRevIter {
   clears: number;
   ver: number;
   live: boolean;
+  loads: number;
   constructor(public d: PyDict, public kind: number) {
     const m = d.$m;
     const x = (this.x = dictMeta(d));
@@ -2350,6 +2369,7 @@ export class DictRevIter {
     this.i = m.size - 1;
     this.clears = x.clears;
     this.ver = x.ver;
+    this.loads = x.loads;
     this.live = m.constructor !== Map || x.shared;
     if (kind === 1 && !this.live) {
       this.keys = null;
@@ -2391,8 +2411,8 @@ export class DictRevIter {
   changed(): void {
     const d = this.d, x = this.x;
     if (d.$m.size !== this.size) {
-      this.size = -1;
-      raise(T.RuntimeError, "dictionary changed size during iteration");
+      onlyLoads(this);
+      if (x.ver === this.ver) return;
     }
     this.ver = x.ver;
     if (x.rev?.deref() === this) x.rev = null;

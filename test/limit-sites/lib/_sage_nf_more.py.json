@@ -38,11 +38,6 @@
   "owner": "number fields",
   "reason": "equality of irrational elements of two embedded fields that are neither quadratic nor cyclotomic; not available yet"
  },
- "lib/_sage_nf_more.py :: _embedded_image :: except NotImplementedError: #0": {
-  "class": "coverage",
-  "owner": "number fields",
-  "reason": "an inclusion of fields that has no rule yet (degree 3 or more, not cyclotomic) is no map: the caller raises TypeError"
- },
  "lib/_sage_nf_more.py :: _embedded_value_eq :: except NotImplementedError: #0": {
   "class": "none",
   "owner": "number fields",
