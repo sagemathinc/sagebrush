@@ -31,6 +31,13 @@ export const registerText = (origin: string, nonce: string) => `sb-relay/1 regis
 /** What a host signs to take one pipe (a pipe id is random and used once). */
 export const acceptText = (origin: string, pipe: string) => `sb-relay/1 accept ${origin} ${pipe}`;
 
+/** What an agent outside signs to be let in as a client, by its key and with no token (docs/outside.md): bound to the relay,
+ *  the host it asks for and the fresh nonce of this one connection. */
+export const connectText = (origin: string, host: string, nonce: string) => `sb-relay/1 connect ${origin} ${host} ${nonce}`;
+/** What it signs for the link it shows the person: that this key asks to be let in at this relay, until then (ms). Without
+ *  it nobody can put a key they only saw under an account of theirs. */
+export const joinText = (origin: string, until: number) => `sb-relay/1 join ${origin} ${until}`;
+
 const B64 = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
 /** bytes as unpadded base64url */
 export const b64u = (b: Uint8Array) => { let out = ""; for (let i = 0; i < b.length; i += 3) { const n = (b[i] << 16) | ((b[i + 1] ?? 0) << 8) | (b[i + 2] ?? 0); out += B64[(n >> 18) & 63] + B64[(n >> 12) & 63] + (i + 1 < b.length ? B64[(n >> 6) & 63] : "") + (i + 2 < b.length ? B64[n & 63] : ""); } return out; };
