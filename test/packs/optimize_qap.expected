@@ -1,0 +1,208 @@
+0 faq [6, 10, 4, 9, 1, 0, 11, 7, 5, 3, 8, 2] int64 -3.745611699 float64 8 ['col_ind', 'fun', 'nit']
+1 2opt [7, 6, 5, 0, 1, 2, 4, 3] int64 -105 int64 67 ['col_ind', 'fun', 'nit']
+2 faq [9, 6, 5, 1, 4, 3, 0, 7, 2, 8] int64 3.576729312 float64 2 ['col_ind', 'fun', 'nit']
+3 2opt [3, 1, 9, 2, 6, 7, 5, 8, 0, 10, 4] int64 5.941932518 float64 176 ['col_ind', 'fun', 'nit']
+4 faq [3, 5, 4, 2, 0, 1, 7, 6] int64 -7.874859293 float64 7 ['col_ind', 'fun', 'nit']
+5 2opt [0] int64 -1.376608418 float64 1 ['col_ind', 'fun', 'nit']
+6 faq [4, 3, 1, 0, 2] int64 -2.271059755 float64 2 ['col_ind', 'fun', 'nit']
+7 2opt [0, 4, 1, 2, 5, 3, 6] int64 -41 int64 11 ['col_ind', 'fun', 'nit']
+8 faq [0] int64 0.222802109 float64 1 ['col_ind', 'fun', 'nit']
+9 2opt [0] int64 1.46416025 float64 1 ['col_ind', 'fun', 'nit']
+10 faq [0] int64 0.9129694865 float64 1 ['col_ind', 'fun', 'nit']
+11 2opt [0, 8, 5, 4, 3, 1, 2, 6, 7] int64 -1.638935417 float64 1 ['col_ind', 'fun', 'nit']
+12 faq [2, 0, 1] int64 -1.900075919 float64 3 ['col_ind', 'fun', 'nit']
+13 2opt [0, 1, 3, 2, 4] int64 -178 int64 23 ['col_ind', 'fun', 'nit']
+14 faq [1, 5, 11, 2, 4, 10, 0, 7, 3, 6, 8, 9] int64 -23.13632827 float64 6 ['col_ind', 'fun', 'nit']
+15 2opt [0, 1, 2, 3] int64 -1.755899599 float64 25 ['col_ind', 'fun', 'nit']
+16 faq [3, 1, 2, 0] int64 -1.353465355 float64 3 ['col_ind', 'fun', 'nit']
+17 2opt [3, 0, 2, 1] int64 -0.4664792293 float64 19 ['col_ind', 'fun', 'nit']
+18 faq [2, 7, 3, 4, 0, 1, 6, 5] int64 0.3520948871 float64 26 ['col_ind', 'fun', 'nit']
+19 2opt [5, 8, 2, 7, 0, 6, 9, 4, 3, 1] int64 -652 int64 131 ['col_ind', 'fun', 'nit']
+20 faq [5, 7, 3, 0, 8, 2, 1, 6, 4] int64 -22.60203714 float64 27 ['col_ind', 'fun', 'nit']
+21 2opt [4, 3, 9, 12, 10, 1, 6, 8, 7, 5, 11, 2, 0] int64 15.98401915 float64 435 ['col_ind', 'fun', 'nit']
+22 faq [4, 1, 2, 0, 3] int64 -1.689252219 float64 2 ['col_ind', 'fun', 'nit']
+23 2opt [2, 0, 1, 3] int64 -2.519337862 float64 21 ['col_ind', 'fun', 'nit']
+24 faq [0, 3, 1, 4, 2, 5, 6] int64 8.001335496 float64 5 ['col_ind', 'fun', 'nit']
+25 2opt [1, 0, 5, 2, 3, 7, 6, 4] int64 -889 int64 99 ['col_ind', 'fun', 'nit']
+26 faq [3, 5, 4, 0, 2, 1] int64 2.715743268 float64 2 ['col_ind', 'fun', 'nit']
+27 2opt [5, 0, 2, 4, 7, 6, 3, 1] int64 9.868102262 float64 167 ['col_ind', 'fun', 'nit']
+28 faq [2, 1, 6, 4, 0, 3, 7, 5] int64 -8.723480619 float64 7 ['col_ind', 'fun', 'nit']
+29 2opt [3, 5, 4, 2, 0, 1] int64 -0.2049220889 float64 46 ['col_ind', 'fun', 'nit']
+30 faq [4, 1, 2, 0, 5, 3] int64 -1.878712906 float64 4 ['col_ind', 'fun', 'nit']
+31 2opt [6, 2, 5, 3, 10, 0, 1, 8, 4, 7, 9] int64 -609 int64 8 ['col_ind', 'fun', 'nit']
+32 faq [4, 8, 10, 5, 6, 0, 7, 1, 2, 3, 9] int64 -19.59543994 float64 12 ['col_ind', 'fun', 'nit']
+33 2opt [2, 0, 1] int64 -0.2823886273 float64 11 ['col_ind', 'fun', 'nit']
+34 faq [2, 7, 8, 9, 4, 0, 6, 5, 1, 3] int64 -1.694508126 float64 2 ['col_ind', 'fun', 'nit']
+35 2opt [5, 7, 6, 1, 8, 3, 4, 9, 0, 2] int64 -14.42912177 float64 190 ['col_ind', 'fun', 'nit']
+36 faq [9, 2, 4, 6, 3, 7, 5, 8, 0, 1] int64 11.44681783 float64 3 ['col_ind', 'fun', 'nit']
+37 2opt [6, 2, 3, 5, 4, 1, 0] int64 -355 int64 101 ['col_ind', 'fun', 'nit']
+38 faq [0, 1] int64 -0.9340907865 float64 1 ['col_ind', 'fun', 'nit']
+39 2opt [6, 9, 7, 2, 4, 1, 5, 3, 0, 8, 10] int64 16.17035472 float64 31 ['col_ind', 'fun', 'nit']
+40 faq [1, 0, 2] int64 -3.756990413 float64 2 ['col_ind', 'fun', 'nit']
+41 2opt [3, 1, 2, 0] int64 -0.506161939 float64 14 ['col_ind', 'fun', 'nit']
+42 faq [0, 1, 2, 4, 3] int64 2.465469806 float64 1 ['col_ind', 'fun', 'nit']
+43 2opt [2, 0, 1] int64 -32 int64 1 ['col_ind', 'fun', 'nit']
+44 faq [6, 7, 2, 3, 8, 1, 4, 9, 5, 0] int64 -11.11828256 float64 20 ['col_ind', 'fun', 'nit']
+45 2opt [1, 0] int64 0.1202336603 float64 3 ['col_ind', 'fun', 'nit']
+46 faq [0] int64 -0.05310220267 float64 1 ['col_ind', 'fun', 'nit']
+47 2opt [0, 2, 5, 3, 4, 1] int64 -2.08103689 float64 6 ['col_ind', 'fun', 'nit']
+48 faq [1, 5, 0, 9, 2, 8, 7, 11, 6, 4, 10, 3] int64 9.599487713 float64 11 ['col_ind', 'fun', 'nit']
+49 2opt [2, 0, 3, 4, 5, 1, 6] int64 -239 int64 55 ['col_ind', 'fun', 'nit']
+50 faq [3, 2, 5, 9, 8, 7, 0, 4, 6, 1, 10] int64 9.527138905 float64 2 ['col_ind', 'fun', 'nit']
+51 2opt [5, 4, 2, 1, 0, 3] int64 -0.3707026053 float64 22 ['col_ind', 'fun', 'nit']
+52 faq [0] int64 -0.6146588696 float64 1 ['col_ind', 'fun', 'nit']
+53 2opt [3, 1, 9, 0, 4, 6, 5, 7, 8, 2] int64 -11.18600149 float64 194 ['col_ind', 'fun', 'nit']
+54 faq [4, 10, 11, 9, 3, 5, 2, 6, 1, 0, 8, 7] int64 4.041608399 float64 2 ['col_ind', 'fun', 'nit']
+55 2opt [4, 5, 1, 11, 0, 3, 9, 6, 10, 8, 7, 2] int64 -748 int64 85 ['col_ind', 'fun', 'nit']
+56 faq [5, 3, 0, 4, 2, 1] int64 0.3338615307 float64 3 ['col_ind', 'fun', 'nit']
+57 2opt [2, 1, 3, 5, 6, 8, 0, 4, 9, 7] int64 14.26129257 float64 191 ['col_ind', 'fun', 'nit']
+58 faq [6, 12, 11, 9, 0, 4, 1, 10, 8, 3, 5, 7, 2] int64 6.438663915 float64 3 ['col_ind', 'fun', 'nit']
+59 2opt [2, 9, 11, 0, 12, 10, 7, 5, 4, 3, 1, 6, 8] int64 -11.87854241 float64 43 ['col_ind', 'fun', 'nit']
+60 faq [0, 1, 3, 4, 2, 5] int64 3.996535644 float64 19 ['col_ind', 'fun', 'nit']
+61 2opt [2, 1, 0] int64 -46 int64 11 ['col_ind', 'fun', 'nit']
+62 faq [12, 5, 3, 8, 9, 1, 4, 11, 0, 10, 6, 7, 2] int64 7.789042986 float64 2 ['col_ind', 'fun', 'nit']
+63 2opt [1, 3, 0, 2, 4] int64 1.586365531 float64 37 ['col_ind', 'fun', 'nit']
+64 faq [3, 6, 4, 2, 0, 1, 5, 8, 7, 9, 10] int64 -8.607735157 float64 8 ['col_ind', 'fun', 'nit']
+65 2opt [1, 7, 3, 9, 4, 5, 8, 2, 6, 0, 10] int64 -23.22155479 float64 352 ['col_ind', 'fun', 'nit']
+66 faq [0, 2, 3, 1, 4, 5] int64 3.314431487 float64 2 ['col_ind', 'fun', 'nit']
+67 2opt [1, 0, 2] int64 -63 int64 3 ['col_ind', 'fun', 'nit']
+68 faq [6, 4, 2, 5, 0, 1, 3] int64 -4.706747604 float64 200 ['col_ind', 'fun', 'nit']
+69 2opt [1, 5, 3, 4, 0, 2] int64 5.322657433 float64 52 ['col_ind', 'fun', 'nit']
+70 faq [10, 6, 1, 11, 4, 8, 12, 2, 0, 9, 3, 5, 7] int64 -39.92022368 float64 20 ['col_ind', 'fun', 'nit']
+71 2opt [5, 6, 3, 4, 0, 8, 7, 1, 9, 10, 2] int64 -6.866815764 float64 26 ['col_ind', 'fun', 'nit']
+72 faq [0, 4, 2, 1, 3] int64 7.573224643 float64 9 ['col_ind', 'fun', 'nit']
+73 2opt [5, 2, 10, 7, 8, 9, 0, 3, 4, 1, 6] int64 -328 int64 226 ['col_ind', 'fun', 'nit']
+74 faq [0, 5, 2, 4, 1, 3, 6] int64 -1.918732096 float64 3 ['col_ind', 'fun', 'nit']
+75 2opt [1, 0, 2] int64 -4.571837928 float64 3 ['col_ind', 'fun', 'nit']
+76 faq [3, 1, 0, 2] int64 -1.869913998 float64 2 ['col_ind', 'fun', 'nit']
+77 2opt [1, 0] int64 -2.344348206 float64 3 ['col_ind', 'fun', 'nit']
+78 faq [0, 5, 6, 3, 1, 4, 2] int64 7.827687403 float64 10 ['col_ind', 'fun', 'nit']
+79 2opt [0, 2, 9, 1, 5, 3, 4, 6, 7, 10, 8, 11] int64 -768 int64 123 ['col_ind', 'fun', 'nit']
+80 faq [0] int64 1.542193729 float64 1 ['col_ind', 'fun', 'nit']
+81 2opt [7, 6, 8, 2, 9, 1, 0, 5, 3, 4] int64 1.860956899 float64 132 ['col_ind', 'fun', 'nit']
+82 faq [2, 1, 5, 0, 4, 3] int64 -10.24251742 float64 4 ['col_ind', 'fun', 'nit']
+83 2opt [2, 4, 1, 0, 5, 6, 3] int64 -4.179003744 float64 3 ['col_ind', 'fun', 'nit']
+84 faq [1, 2, 0] int64 1.295332303 float64 22 ['col_ind', 'fun', 'nit']
+85 2opt [3, 0, 6, 2, 4, 1, 7, 5] int64 -174 int64 65 ['col_ind', 'fun', 'nit']
+86 faq [5, 2, 1, 6, 7, 11, 3, 10, 8, 0, 9, 4] int64 -11.48165063 float64 3 ['col_ind', 'fun', 'nit']
+87 2opt [2, 5, 4, 1, 6, 0, 7, 9, 3, 8] int64 -0.6093239457 float64 23 ['col_ind', 'fun', 'nit']
+88 faq [8, 5, 6, 4, 7, 0, 3, 1, 2] int64 -7.893329814 float64 200 ['col_ind', 'fun', 'nit']
+89 2opt [1, 0, 2] int64 -3.015371191 float64 8 ['col_ind', 'fun', 'nit']
+int64 faq [0, 3, 2, 1] int64 3260 int64 9 ['col_ind', 'fun', 'nit']
+uint64 faq [0, 3, 2, 1] int64 3260 uint64 9 ['col_ind', 'fun', 'nit']
+int32 faq [0, 3, 2, 1] int64 3260 int64 9 ['col_ind', 'fun', 'nit']
+float32 faq [0, 3, 2, 1] int64 3260 float32 9 ['col_ind', 'fun', 'nit']
+bool faq [0, 1, 2, 3] int64 6 int64 1 ['col_ind', 'fun', 'nit']
+complex128 faq TypeError Cannot cast array data from dtype('complex128') to dtype('float64') according to the rule 'safe'
+object faq TypeError Cannot cast array data from dtype('O') to dtype('float64') according to the rule 'safe'
+mixed faq [0, 3, 2, 1] int64 3260 float64 9 ['col_ind', 'fun', 'nit']
+0 faq [] int64 0 float64 0 ['col_ind', 'fun', 'nit']
+1 faq [0] int64 12 int64 1 ['col_ind', 'fun', 'nit']
+views faq [0, 3, 2, 1] int64 3260 float64 9 ['col_ind', 'fun', 'nit']
+fortran faq [0, 3, 2, 1] int64 3274 float64 9 ['col_ind', 'fun', 'nit']
+all matched faq [1, 2, 0, 3] int64 3750 int64 0 ['col_ind', 'fun', 'nit']
+inf, matched faq [0, 1, 2, 3] int64 inf float64 2 ['col_ind', 'fun', 'nit']
+nan faq ValueError matrix contains invalid numeric entries
+int64 2opt [2, 1, 0, 3] int64 3340 int64 13 ['col_ind', 'fun', 'nit']
+uint64 2opt [2, 1, 0, 3] int64 3340 uint64 13 ['col_ind', 'fun', 'nit']
+int32 2opt [2, 1, 0, 3] int64 3340 int64 13 ['col_ind', 'fun', 'nit']
+float32 2opt [2, 1, 0, 3] int64 3340 float32 13 ['col_ind', 'fun', 'nit']
+bool 2opt [0, 1, 2, 3] int64 6 int64 10 ['col_ind', 'fun', 'nit']
+complex128 2opt [2, 1, 0, 3] int64 3340 complex128 13 ['col_ind', 'fun', 'nit']
+object 2opt [2, 1, 0, 3] int64 3340 int 13 ['col_ind', 'fun', 'nit']
+mixed 2opt [2, 1, 0, 3] int64 3340 float64 13 ['col_ind', 'fun', 'nit']
+0 2opt [] int64 0 float64 0 ['col_ind', 'fun', 'nit']
+1 2opt [0] int64 12 int64 1 ['col_ind', 'fun', 'nit']
+views 2opt [2, 1, 0, 3] int64 3340 float64 13 ['col_ind', 'fun', 'nit']
+fortran 2opt [2, 1, 0, 3] int64 3354 float64 13 ['col_ind', 'fun', 'nit']
+all matched 2opt [1, 2, 0, 3] int64 3750 int64 0 ['col_ind', 'fun', 'nit']
+inf, matched 2opt [0, 1, 2, 3] int64 inf float64 3 ['col_ind', 'fun', 'nit']
+nan 2opt [0, 1, 2, 3] int64 -nan float64 10 ['col_ind', 'fun', 'nit']
+int64 FAQ [0, 3, 2, 1] int64 3260 int64 9 ['col_ind', 'fun', 'nit']
+uint64 FAQ [0, 3, 2, 1] int64 3260 uint64 9 ['col_ind', 'fun', 'nit']
+int32 FAQ [0, 3, 2, 1] int64 3260 int64 9 ['col_ind', 'fun', 'nit']
+float32 FAQ [0, 3, 2, 1] int64 3260 float32 9 ['col_ind', 'fun', 'nit']
+bool FAQ [0, 1, 2, 3] int64 6 int64 1 ['col_ind', 'fun', 'nit']
+complex128 FAQ TypeError Cannot cast array data from dtype('complex128') to dtype('float64') according to the rule 'safe'
+object FAQ TypeError Cannot cast array data from dtype('O') to dtype('float64') according to the rule 'safe'
+mixed FAQ [0, 3, 2, 1] int64 3260 float64 9 ['col_ind', 'fun', 'nit']
+0 FAQ [] int64 0 float64 0 ['col_ind', 'fun', 'nit']
+1 FAQ [0] int64 12 int64 1 ['col_ind', 'fun', 'nit']
+views FAQ [0, 3, 2, 1] int64 3260 float64 9 ['col_ind', 'fun', 'nit']
+fortran FAQ [0, 3, 2, 1] int64 3274 float64 9 ['col_ind', 'fun', 'nit']
+all matched FAQ [1, 2, 0, 3] int64 3750 int64 0 ['col_ind', 'fun', 'nit']
+inf, matched FAQ [0, 1, 2, 3] int64 inf float64 2 ['col_ind', 'fun', 'nit']
+nan FAQ ValueError matrix contains invalid numeric entries
+inf 2opt [0, 1] int64 inf float64 3 ['col_ind', 'fun', 'nit']
+shape faq ValueError `A` must be square
+shape faq ValueError `A` must be square
+shape faq ValueError `B` must be square
+shape faq ValueError `A` and `B` matrices must be of equal size
+shape faq ValueError `A` and `B` must have exactly two dimensions
+shape faq ValueError setting an array element with a sequence. The requested array has an inhomogeneous shape after 1 dimensions. The detected shape was (2,) + inhomogeneous part.
+partial_match faq ValueError `partial_match` must have two columns
+partial_match faq ValueError `partial_match` must have two columns
+partial_match faq ValueError `partial_match` must contain only positive indices
+partial_match faq ValueError `partial_match` entries must be less than number of nodes
+partial_match faq ValueError `partial_match` column entries must be unique
+partial_match faq ValueError `partial_match` column entries must be unique
+partial_match faq ValueError `partial_match` can have only as many seeds as there are nodes
+partial_match faq ValueError invalid literal for int() with base 10: np.str_('ab')
+partial_match faq ValueError `partial_match` must have two columns
+partial_match 2opt ValueError `partial_match` must have two columns
+partial_match 2opt ValueError `partial_match` must have two columns
+partial_match 2opt ValueError `partial_match` must contain only positive indices
+partial_match 2opt ValueError `partial_match` entries must be less than number of nodes
+partial_match 2opt ValueError `partial_match` column entries must be unique
+partial_match 2opt ValueError `partial_match` column entries must be unique
+partial_match 2opt ValueError `partial_match` can have only as many seeds as there are nodes
+partial_match 2opt ValueError invalid literal for int() with base 10: np.str_('ab')
+partial_match 2opt ValueError `partial_match` must have two columns
+partial_guess 2opt ValueError `partial_guess` must have two columns
+partial_guess 2opt ValueError `partial_guess` must have two columns
+partial_guess 2opt ValueError `partial_guess` must contain only positive indices
+partial_guess 2opt ValueError `partial_guess` entries must be less than number of nodes
+partial_guess 2opt ValueError `partial_guess` column entries must be unique
+partial_guess 2opt ValueError `partial_guess` column entries must be unique
+partial_guess 2opt ValueError `partial_guess` can have only as many entries as there are nodes
+partial_guess 2opt ValueError invalid literal for int() with base 10: np.str_('ab')
+partial_guess 2opt ValueError `partial_guess` must have two columns
+['maxiter'] faq ValueError 'maxiter' must be a positive integer
+['maxiter'] faq TypeError 'float' object cannot be interpreted as an integer
+['maxiter'] faq TypeError 'str' object cannot be interpreted as an integer
+['tol'] faq ValueError 'tol' must be a positive float
+['tol'] faq TypeError '<=' not supported between instances of 'str' and 'int'
+['P0'] faq ValueError Invalid 'P0' parameter string
+['P0'] faq ValueError `P0` matrix must have shape m' x m', where m'=n-m
+['P0'] faq ValueError `P0` matrix must have shape m' x m', where m'=n-m
+['P0'] faq ValueError `P0` matrix must be doubly stochastic
+['P0'] faq ValueError `P0` matrix must be doubly stochastic
+['P0'] faq ValueError `P0` matrix must be doubly stochastic
+['rng'] faq ValueError expected non-negative integer
+['maximize'] faq ValueError The truth value of an array with more than one element is ambiguous. Use a.any() or a.all()
+['foo', 'bar'] faq [0, 3, 2, 1] int64 3260 int64 9 ['col_ind', 'fun', 'nit'] OptimizeWarning: Unknown solver options: foo, bar
+['maxiter'] faq [0, 3, 2, 1] int64 3260 int64 9 ['col_ind', 'fun', 'nit']
+['tol'] faq [2, 3, 0, 1] int64 3360 int64 1 ['col_ind', 'fun', 'nit']
+['P0', 'rng', 'partial_match'] faq [2, 3, 1, 0] int64 3370 int64 12 ['col_ind', 'fun', 'nit']
+unknown 2opt [2, 1, 0, 3] int64 3340 int64 13 ['col_ind', 'fun', 'nit'] OptimizeWarning: Unknown solver options: maxiter
+method x must be in {'faq': <f
+right by the definition
+bytes faq True uint64
+sum beyond 2**53 faq True int64
+entries beyond 2**53 faq True int64
+sum beyond int64 faq True float64
+match in any order faq True int64
+large faq 3260.0
+too large faq OverflowError quadratic_assignment: the objective value is too large for a double
+bytes 2opt True uint64
+sum beyond 2**53 2opt True int64
+entries beyond 2**53 2opt True int64
+sum beyond int64 2opt True float64
+match in any order 2opt True int64
+large 2opt 3340.0
+too large 2opt OverflowError quadratic_assignment: the objective value is too large for a double
+guess of a matched column 2opt True int64
+guess of a matched row 2opt True int64
+tol faq ValueError 'tol' must be a positive float
+inf faq ValueError matrix contains invalid numeric entries
+improving exchanges left: 0
