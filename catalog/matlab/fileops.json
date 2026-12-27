@@ -1,0 +1,355 @@
+[
+  {
+    "name": "copyfile",
+    "kind": "function",
+    "signature": "copyfile(source)\ncopyfile(source, destination)\ncopyfile(source, destination, 'f')\ncopyfile(..., CopyLinkBehavior=b)\n[status, msg, msgID] = copyfile(...)",
+    "summary": "Copies a file, a folder's contents, or everything a wildcard fits.",
+    "doc": "A file goes into a destination that is a folder, or gets the destination's name. A folder's contents go into the destination folder, which is made if needed, as it is for several items. A writable file with the destination's name is replaced; with 'f' a read-only one too, which stays read-only. The copy keeps the time of the last change. A failure is an error when no output is asked for.",
+    "examples": [
+      {
+        "code": "d = tempname; mkdir(d); old = cd(d);\nf=fopen('p.txt','w'); fprintf(f,'pear'); fclose(f);\ncopyfile p.txt q.txt\ndisp(fileread('q.txt'))\ncd(old); rmdir(d, 's')",
+        "expected": "pear\n"
+      },
+      {
+        "code": "d = tempname; mkdir(d); old = cd(d);\nok = copyfile('nothing.txt', 'q.txt')\ncd(old); rmdir(d, 's')",
+        "expected": "\nok =\n\n  logical\n\n   0\n\n"
+      }
+    ],
+    "differs": [
+      "The messages and identifiers of failures are Sagebrush's own (Sagebrush:copyfile:Failed): the documentation gives none.",
+      "A wildcard leaves out names that start with a dot unless the pattern starts with one, and a note says so.",
+      "Two items that would get the same name, a folder into itself and a file onto itself are refused before anything is copied, as is a copy over a file that is copied too.",
+      "Everything is checked before the first item is copied: if one can't be, none is, and the message names each.",
+      "CopyLinkBehavior=\"preserve\" is refused, and a folder with symbolic links in it needs CopyLinkBehavior=\"resolve\".",
+      "A wildcard that fits a single item needs a destination that exists.",
+      "Files at a URL are refused."
+    ],
+    "status": "partial",
+    "see_also": [
+      "movefile",
+      "delete",
+      "mkdir",
+      "dir"
+    ],
+    "tags": [
+      "files"
+    ]
+  },
+  {
+    "name": "movefile",
+    "kind": "function",
+    "signature": "movefile(source)\nmovefile(source, destination)\nmovefile(source, destination, 'f')\n[status, msg, msgID] = movefile(...)",
+    "summary": "Moves or renames a file or folder, or everything a wildcard fits.",
+    "doc": "Into a destination that is a folder, or to the destination's name. Several items need a folder, which is made if it isn't there. A writable file with the destination's name is replaced; with 'f' a read-only one too. A failure is an error when no output is asked for.",
+    "examples": [
+      {
+        "code": "d = tempname; mkdir(d); old = cd(d);\nf=fopen('p.txt','w'); fprintf(f,'pear'); fclose(f);\nmovefile p.txt r.txt\ndisp([isfile('p.txt') isfile('r.txt')])\ncd(old); rmdir(d, 's')",
+        "expected": "   0   1\n"
+      }
+    ],
+    "differs": [
+      "The messages and identifiers of failures are Sagebrush's own (Sagebrush:movefile:Failed): the documentation gives none.",
+      "A wildcard leaves out names that start with a dot unless the pattern starts with one, and a note says so.",
+      "Two items that would get the same name are refused before anything is moved, and a folder is never merged into another of its name.",
+      "Everything is checked before the first item is moved: if one can't be, none is, and the message names each. A file is never moved onto another name of itself, such as a link to it.",
+      "MoveLinkBehavior=\"resolve\" is refused.",
+      "A wildcard that fits a single item needs a destination that exists.",
+      "Files at a URL are refused."
+    ],
+    "status": "partial",
+    "see_also": [
+      "copyfile",
+      "delete",
+      "mkdir"
+    ],
+    "tags": [
+      "files"
+    ]
+  },
+  {
+    "name": "fileattrib",
+    "kind": "function",
+    "signature": "fileattrib(name)\n[status, values] = fileattrib(name)\n[status, msg, msgID] = fileattrib(name, attribs, users, 's')",
+    "summary": "Shows or sets the permissions of files and folders.",
+    "doc": "values is a struct array, an element for each match, with the full name and 1, 0 or NaN (not on this system) for each attribute. attribs are '+w', '-w', '+x' and '-x', separated by spaces; users are 'a', 'u', 'g' and 'o'; 's' takes in all that is in a folder.",
+    "examples": [
+      {
+        "code": "d = tempname; mkdir(d); old = cd(d);\nf=fopen('p.txt','w'); fprintf(f,'pear'); fclose(f);\nfileattrib('p.txt', '-w');\n[ok, v] = fileattrib('p.txt');\ndisp(v.UserWrite), fileattrib('p.txt', '+w');\ncd(old); rmdir(d, 's')",
+        "expected": "     0\n"
+      }
+    ],
+    "differs": [
+      "Without users, only the owner's permission changes: the documentation doesn't say whose does.",
+      "With 's', symbolic links in the folder are left as they are.",
+      "The Windows attributes a, h and s are an error, as on Linux.",
+      "The messages and identifiers of failures are Sagebrush's own (Sagebrush:fileattrib:Failed): the documentation gives none.",
+      "A wildcard leaves out names that start with a dot unless the pattern starts with one, and a note says so."
+    ],
+    "status": "partial",
+    "see_also": [
+      "filePermissions",
+      "copyfile"
+    ],
+    "tags": [
+      "files"
+    ]
+  },
+  {
+    "name": "recycle",
+    "kind": "function",
+    "signature": "state = recycle\nprevious = recycle(state)",
+    "summary": "Whether delete keeps the files it removes ('on') or not ('off').",
+    "doc": "It is 'off' at the start of a session. While it is 'on', delete moves files to a folder MATLAB_Files_... in tempdir.",
+    "examples": [
+      {
+        "code": "was = recycle('on');\nnow_ = recycle\nrecycle(was);",
+        "expected": "\nnow_ =\n\n    'on'\n\n"
+      }
+    ],
+    "differs": [
+      "The state lasts for the session, and the folder in tempdir is used on every system."
+    ],
+    "status": "partial",
+    "see_also": [
+      "delete",
+      "tempdir"
+    ],
+    "tags": [
+      "files"
+    ]
+  },
+  {
+    "name": "dir",
+    "kind": "function",
+    "signature": "dir\ndir(name)\nlisting = dir(name)\nlisting = dir(name, SortOrder=order)",
+    "summary": "Lists a folder's contents, or the files and folders a name with wildcards fits.",
+    "doc": "* fits any characters of a name, also in a folder's name, and ** all folders below. listing is an n-by-1 struct array with the fields name, folder, date, bytes, isdir and datenum. SortOrder is \"lexicographic\" (the default) or \"natural\", which puts file2 before file10.",
+    "examples": [
+      {
+        "code": "d = tempname; mkdir(d); old = cd(d);\nf=fopen('p.fruit','w'); fprintf(f,'pear'); fclose(f);\nr = dir('*.fruit');\ndisp(r.name), disp(r.bytes), disp(r.isdir)\ncd(old); rmdir(d, 's')",
+        "expected": "p.fruit\n     4\n   0\n"
+      }
+    ],
+    "differs": [
+      "** does not follow symbolic links to folders.",
+      "The natural order is refused for names with letters other than Latin ones; names equal but for case or accents are in character order.",
+      "Files at a URL are refused."
+    ],
+    "status": "partial",
+    "see_also": [
+      "ls",
+      "what",
+      "isfolder"
+    ],
+    "tags": [
+      "files"
+    ]
+  },
+  {
+    "name": "ls",
+    "kind": "function",
+    "signature": "ls\nls(name)\nlist = ls(name)",
+    "summary": "Shows the names in a folder, or those a name with * fits.",
+    "doc": "list is one character vector with the names in columns.",
+    "examples": [
+      {
+        "code": "d = tempname; mkdir(d); old = cd(d);\nf=fopen('p.veg','w'); fprintf(f,'pear'); fclose(f);\nlist = ls('*.veg');\ndisp(strtrim(list))\ncd(old); rmdir(d, 's')",
+        "expected": "p.veg\n"
+      }
+    ],
+    "differs": [
+      "The names are in character order in columns separated by spaces; those of MATLAB on Linux come from the system's ls.",
+      "The system command's flags (ls -l) are refused.",
+      "Names that start with a dot are left out."
+    ],
+    "status": "partial",
+    "see_also": [
+      "dir",
+      "what"
+    ],
+    "tags": [
+      "files"
+    ]
+  },
+  {
+    "name": "what",
+    "kind": "function",
+    "signature": "what\nwhat(folder)\ns = what(folder)",
+    "summary": "Lists the MATLAB files, class folders and namespace folders in a folder.",
+    "doc": "s has a field for the path and one with a cell array of names for each kind: m, mlapp, mlx, mat, mex, mdl, slx, sfx, p, classes and packages. The folder can be a partial path of one on the search path, and s then has an element for each folder found.",
+    "examples": [
+      {
+        "code": "d = tempname; mkdir(d); old = cd(d);\nmkdir geo/+shapes\nf=fopen('geo/area1.m','w'); fclose(f);\ns = what('geo');\ndisp(s.m), disp(s.packages)\ncd(old); rmdir(d, 's')",
+        "expected": "    {'area1.m'}\n    {'shapes'}\n"
+      }
+    ],
+    "differs": [
+      "The headings of kinds other than program files, classes and namespaces are Sagebrush's own.",
+      "MEX files are those of Linux (.mexa64).",
+      "A folder that isn't found gives a 0-by-1 struct array."
+    ],
+    "status": "partial",
+    "see_also": [
+      "dir",
+      "which",
+      "path"
+    ],
+    "tags": [
+      "files"
+    ]
+  },
+  {
+    "name": "userpath",
+    "kind": "function",
+    "signature": "userpath\nuserpath(folder)\nuserpath(\"reset\")\nuserpath(\"clear\")",
+    "summary": "The folder of the person's own that is first on the search path.",
+    "doc": "Setting it takes the folder set before off the search path.",
+    "examples": [
+      {
+        "code": "d = tempname; mkdir(d); old = cd(d);\nmkdir mine\nuserpath('mine')\n[~, name] = fileparts(userpath)\nuserpath('clear')\ncd(old); rmdir(d, 's')",
+        "expected": "\nname =\n\n    'mine'\n\n"
+      }
+    ],
+    "differs": [
+      "It is empty at the start of a session, as no folder of the person's is on Sagebrush's search path then, and it isn't kept for the next session.",
+      "A folder that doesn't exist is an error; \"reset\" to a default folder that doesn't exist gives none."
+    ],
+    "status": "partial",
+    "see_also": [
+      "path",
+      "addpath",
+      "rmpath"
+    ],
+    "tags": [
+      "files"
+    ]
+  },
+  {
+    "name": "resolveFilePath",
+    "kind": "function",
+    "signature": "p = resolveFilePath(name)\np = resolveFilePath(name, EntryType=type, ResolveSymbolicLinks=tf)",
+    "summary": "The absolute path of a file or folder, or <missing>.",
+    "doc": "The current folder comes first, then the search path. The result is a string array of the size of name. EntryType is \"auto\" (a file, or else a folder), \"file\" or \"folder\".",
+    "examples": [
+      {
+        "code": "d = tempname; mkdir(d); old = cd(d);\nf=fopen('p.txt','w'); fprintf(f,'pear'); fclose(f);\np = resolveFilePath([\"p.txt\" \"no.txt\"]);\ndisp(ismissing(p))\ncd(old); rmdir(d, 's')",
+        "expected": "   0   1\n"
+      }
+    ],
+    "differs": [
+      "Files at a URL are refused.",
+      "With EntryType=\"file\", a symbolic link to nothing gives <missing>."
+    ],
+    "status": "partial",
+    "see_also": [
+      "which",
+      "dir",
+      "isSymbolicLink"
+    ],
+    "tags": [
+      "files"
+    ]
+  },
+  {
+    "name": "isSymbolicLink",
+    "kind": "function",
+    "signature": "tf = isSymbolicLink(name)\n[tf, target] = isSymbolicLink(name)",
+    "summary": "Whether a file is a symbolic link, and where it leads.",
+    "doc": "target is the absolute path the link leads to, or missing when there is no link or no target.",
+    "examples": [
+      {
+        "code": "d = tempname; mkdir(d); old = cd(d);\nf=fopen('p.txt','w'); fprintf(f,'pear'); fclose(f);\nisSymbolicLink('p.txt')\ncd(old); rmdir(d, 's')",
+        "expected": "\nans =\n\n  logical\n\n   0\n\n"
+      }
+    ],
+    "differs": [
+      "For a link to another link, target is where the last one leads.",
+      "target is given for one name at a time."
+    ],
+    "status": "partial",
+    "see_also": [
+      "resolveFilePath",
+      "isfile",
+      "isfolder"
+    ],
+    "tags": [
+      "files"
+    ]
+  },
+  {
+    "name": "openedFiles",
+    "kind": "function",
+    "signature": "fids = openedFiles",
+    "summary": "The identifiers of the open files, as a row vector.",
+    "doc": "The standard streams 0, 1 and 2 are not among them. fclose(\"all\") closes them all.",
+    "examples": [
+      {
+        "code": "d = tempname; mkdir(d); old = cd(d);\nf = fopen('a.txt','w');\ndisp(isequal(openedFiles, f))\nfclose(f);\ncd(old); rmdir(d, 's')",
+        "expected": "   1\n"
+      }
+    ],
+    "differs": [
+      "Without open files it is 1-by-0: the documentation doesn't give the size."
+    ],
+    "status": "partial",
+    "see_also": [
+      "fopen",
+      "fclose"
+    ],
+    "tags": [
+      "files"
+    ]
+  },
+  {
+    "name": "filePermissions",
+    "kind": "function",
+    "signature": "perms = filePermissions(name)",
+    "summary": "The permissions of files and folders, as an object.",
+    "doc": "Its properties are AbsolutePath, Type, Readable, Writable, UserExecute, GroupRead, GroupWrite, GroupExecute, OtherRead, OtherWrite and OtherExecute. Setting one of the permissions changes the file at once.",
+    "examples": [
+      {
+        "code": "d = tempname; mkdir(d); old = cd(d);\nf=fopen('p.txt','w'); fprintf(f,'pear'); fclose(f);\np = filePermissions('p.txt');\np.UserExecute = true;\ndisp(p.Type), disp(p.UserExecute)\ncd(old); rmdir(d, 's')",
+        "expected": "File\n   1\n"
+      }
+    ],
+    "differs": [
+      "The objects are matlab.io.UnixPermissions on every system, and read the file each time a property is asked for.",
+      "A name that isn't there, a wildcard and a file at a URL are refused.",
+      "Readable and Writable say what this person can do; setting them changes the owner's permission.",
+      "getPermissions is not available, as Sagebrush has no tables."
+    ],
+    "status": "partial",
+    "see_also": [
+      "setPermissions",
+      "fileattrib"
+    ],
+    "tags": [
+      "files"
+    ]
+  },
+  {
+    "name": "setPermissions",
+    "kind": "function",
+    "signature": "setPermissions(perms, names, values)\nsetPermissions(perms, names, values, PermissionsTarget=\"target\")",
+    "summary": "Sets permissions of all the files of an object that filePermissions gave.",
+    "doc": "values is one value for all the names, or one for each. For a symbolic link, PermissionsTarget=\"target\" changes the file it leads to.",
+    "examples": [
+      {
+        "code": "d = tempname; mkdir(d); old = cd(d);\nf=fopen('p.txt','w'); fprintf(f,'pear'); fclose(f);\np = filePermissions('p.txt');\nsetPermissions(p, [\"GroupWrite\" \"OtherRead\"], false)\ndisp([p.GroupWrite p.OtherRead])\ncd(old); rmdir(d, 's')",
+        "expected": "   0   0\n"
+      }
+    ],
+    "differs": [
+      "Folders are refused: how far a change reaches into them is not documented. Set the property for the folder alone, or use fileattrib.",
+      "UseParallel=\"on\" is refused."
+    ],
+    "status": "partial",
+    "see_also": [
+      "filePermissions",
+      "fileattrib"
+    ],
+    "tags": [
+      "files"
+    ]
+  }
+]

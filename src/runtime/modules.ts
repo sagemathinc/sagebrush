@@ -3331,13 +3331,14 @@ newBuiltinModule("_fs", (m) => {
   // anything there, a dangling link included)
   fn(m, "isfile", (path: string) => quiet(() => fs.statSync(at(path)).isFile()));
   fn(m, "islink", (path: string) => quiet(() => fs.lstatSync(at(path)).isSymbolicLink()));
-  fn(m, "lexists", (path: string) => quiet(() => (fs.lstatSync(at(path)), true)));
+  // (a page's files have no links, and its fs no lstatSync: stat then, as lstatOf)
+  fn(m, "lexists", (path: string) => quiet(() => ((fs.lstatSync ?? fs.statSync)(at(path)), true)));
   // (the data replay layer, lib/_sbdata.py, replay-layer r2 §2.2-2.3: the
   // trusted data root fixed before any Python runs (null where the host set
   // none: replay then fails closed); a no-follow, nonblocking, regular-file-
   // only read of at most max bytes + 1 (the caller compares the length), or
   // a refusal code, never a host path; lstat's kind, device and inode; and
-  // realpath, which os lacks (no os.readlink))
+  // realpath, which os lacks)
   fn(m, "data_root", () => dataRoot);
   fn(m, "read_nofollow", (path: string, max: any) => {
     // (max is checked here, before any open, read or allocation: an integer
@@ -3385,6 +3386,14 @@ newBuiltinModule("_fs", (m) => {
   fn(m, "realpath", (path: string) => {
     try {
       return fs.realpathSync(at(path));
+    } catch {
+      return null;
+    }
+  });
+  // (a symbolic link's text, or null: movefile's check that a relative one still leads to its target)
+  fn(m, "readlink", (path: string) => {
+    try {
+      return fs.readlinkSync(at(path));
     } catch {
       return null;
     }

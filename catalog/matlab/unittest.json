@@ -1,0 +1,1366 @@
+[
+  {
+    "name": "matlab.unittest.TestCase.forInteractiveUse",
+    "aliases": [
+      "matlab.unittest.TestCase"
+    ],
+    "kind": "function",
+    "signature": "testCase = matlab.unittest.TestCase.forInteractiveUse",
+    "summary": "A test case for trying qualifications at the prompt.",
+    "doc": "Each qualification method of the test case prints at once whether it passed or failed, with a diagnostic for a failure. The methods come in four families: verify goes on after a failure, assert, assume and fatalAssert stop with an error.",
+    "examples": [
+      {
+        "code": "testCase = matlab.unittest.TestCase.forInteractiveUse;\nverifyEqual(testCase, 6*7, 42)",
+        "expected": "Verification passed.\n"
+      },
+      {
+        "code": "testCase = matlab.unittest.TestCase.forInteractiveUse;\ntestCase.verifyTrue(3 > 8)",
+        "expected": "Verification failed.\n    ---------------------\n    Framework Diagnostic:\n    ---------------------\n    verifyTrue failed.\n    --> The value must evaluate to \"true\".\n    \n    Actual Value:\n      logical\n    \n       0\n"
+      }
+    ],
+    "differs": [
+      "forInteractiveUse(testClass) with a test class of your own is refused.",
+      "What MATLAB prints for an assumption that holds, and for a fatal assertion, isn't documented: those calls stop with an error that says whether the condition holds.",
+      "The errors of a failed assertion or assumption have an empty identifier.",
+      "The test case has the qualification methods; its other methods and properties (addTeardown, applyFixture, log, onFailure and so on) are refused.",
+      "In a program file the stack part of a failure's text names the line only for a qualification at the file's top level."
+    ],
+    "status": "partial",
+    "see_also": [
+      "verifyThat",
+      "verifyEqual"
+    ],
+    "tags": [
+      "language-dynamic"
+    ]
+  },
+  {
+    "name": "verifyThat",
+    "aliases": [
+      "assertThat",
+      "assumeThat",
+      "fatalAssertThat"
+    ],
+    "kind": "function",
+    "signature": "verifyThat(testCase, actual, constraint)",
+    "summary": "Qualify that a value satisfies a constraint.",
+    "doc": "The constraint is an object of matlab.unittest.constraints. Constraints combine with &, | and ~. The actual value can be a proxy such as AnyElementOf(x). The last argument may be a diagnostic: text, a function handle to run, or a diagnostic object. assertThat, assumeThat and fatalAssertThat make the same comparison; a failure of assertThat or assumeThat is an error.",
+    "examples": [
+      {
+        "code": "testCase = matlab.unittest.TestCase.forInteractiveUse;\nimport matlab.unittest.constraints.*\nverifyThat(testCase, [2 5 7], IsLessThan(9))",
+        "expected": "Verification passed.\n"
+      },
+      {
+        "code": "testCase = matlab.unittest.TestCase.forInteractiveUse;\nimport matlab.unittest.constraints.*\nverifyThat(testCase, 14, IsLessThan(9), 'too large')",
+        "expected": "Verification failed.\n    ----------------\n    Test Diagnostic:\n    ----------------\n    too large\n    ---------------------\n    Framework Diagnostic:\n    ---------------------\n    IsLessThan failed.\n    --> The value must be less than the maximum value.\n    \n    Actual Value:\n        14\n    Maximum Value (Exclusive):\n         9\n"
+      }
+    ],
+    "differs": [
+      "What MATLAB prints for an assumption that holds, and for a fatal assertion, isn't documented: those calls stop with an error that says whether the condition holds.",
+      "Whether a qualification passes or fails is decided in every case the documentation describes. Where MATLAB's text of a failure isn't documented (most negated constraints, some combinations with & and |), the call stops with an error that says so instead of printing a guess."
+    ],
+    "status": "partial",
+    "see_also": [
+      "matlab.unittest.TestCase.forInteractiveUse",
+      "matlab.unittest.constraints.IsEqualTo"
+    ],
+    "tags": [
+      "language-dynamic"
+    ]
+  },
+  {
+    "name": "verifyFail",
+    "aliases": [
+      "assertFail",
+      "assumeFail",
+      "fatalAssertFail"
+    ],
+    "kind": "function",
+    "signature": "verifyFail(testCase)",
+    "summary": "Fail unconditionally.",
+    "doc": "For a branch that must not be reached. The last argument may be a diagnostic: text, a function handle to run, or a diagnostic object. assertFail, assumeFail and fatalAssertFail make the same comparison; a failure of assertFail or assumeFail is an error.",
+    "examples": [
+      {
+        "code": "testCase = matlab.unittest.TestCase.forInteractiveUse;\nverifyFail(testCase, 'not reached')",
+        "expected": "Verification failed.\n    ----------------\n    Test Diagnostic:\n    ----------------\n    not reached\n"
+      }
+    ],
+    "differs": [
+      "What MATLAB prints for an assumption that holds, and for a fatal assertion, isn't documented: those calls stop with an error that says whether the condition holds."
+    ],
+    "status": "partial",
+    "see_also": [
+      "verifyThat",
+      "matlab.unittest.TestCase.forInteractiveUse"
+    ],
+    "tags": [
+      "language-dynamic"
+    ]
+  },
+  {
+    "name": "verifyTrue",
+    "aliases": [
+      "assertTrue",
+      "assumeTrue",
+      "fatalAssertTrue"
+    ],
+    "kind": "function",
+    "signature": "verifyTrue(testCase, actual)",
+    "summary": "Qualify that a value is a logical scalar true.",
+    "doc": "A number such as 1 doesn't pass: the value must be logical. The last argument may be a diagnostic: text, a function handle to run, or a diagnostic object. assertTrue, assumeTrue and fatalAssertTrue make the same comparison; a failure of assertTrue or assumeTrue is an error.",
+    "examples": [
+      {
+        "code": "testCase = matlab.unittest.TestCase.forInteractiveUse;\nverifyTrue(testCase, isprime(31))",
+        "expected": "Verification passed.\n"
+      },
+      {
+        "code": "testCase = matlab.unittest.TestCase.forInteractiveUse;\nverifyTrue(testCase, [true true])",
+        "expected": "Verification failed.\n    ---------------------\n    Framework Diagnostic:\n    ---------------------\n    verifyTrue failed.\n    --> The value must be scalar. It has a size of [1  2].\n    \n    Actual Value:\n      1×2 logical array\n    \n       1   1\n"
+      }
+    ],
+    "differs": [
+      "What MATLAB prints for an assumption that holds, and for a fatal assertion, isn't documented: those calls stop with an error that says whether the condition holds."
+    ],
+    "status": "partial",
+    "see_also": [
+      "verifyFalse",
+      "verifyReturnsTrue"
+    ],
+    "tags": [
+      "language-dynamic"
+    ]
+  },
+  {
+    "name": "verifyFalse",
+    "aliases": [
+      "assertFalse",
+      "assumeFalse",
+      "fatalAssertFalse"
+    ],
+    "kind": "function",
+    "signature": "verifyFalse(testCase, actual)",
+    "summary": "Qualify that a value is a logical scalar false.",
+    "doc": "The value must be logical and scalar. The last argument may be a diagnostic: text, a function handle to run, or a diagnostic object. assertFalse, assumeFalse and fatalAssertFalse make the same comparison; a failure of assertFalse or assumeFalse is an error.",
+    "examples": [
+      {
+        "code": "testCase = matlab.unittest.TestCase.forInteractiveUse;\nverifyFalse(testCase, isprime(33))",
+        "expected": "Verification passed.\n"
+      }
+    ],
+    "differs": [
+      "What MATLAB prints for an assumption that holds, and for a fatal assertion, isn't documented: those calls stop with an error that says whether the condition holds."
+    ],
+    "status": "partial",
+    "see_also": [
+      "verifyTrue"
+    ],
+    "tags": [
+      "language-dynamic"
+    ]
+  },
+  {
+    "name": "verifyEqual",
+    "aliases": [
+      "assertEqual",
+      "assumeEqual",
+      "fatalAssertEqual"
+    ],
+    "kind": "function",
+    "signature": "verifyEqual(testCase, actual, expected, Name=Value)",
+    "summary": "Qualify that two values are equal.",
+    "doc": "The classes, sizes and values must be equal; NaN equals NaN. AbsTol and RelTol give a tolerance for numbers: abs(expected-actual) <= AbsTol, or <= RelTol.*abs(expected). A tolerance counts only for values of its own class. With both, an element passes when it is within one of them. The last argument may be a diagnostic: text, a function handle to run, or a diagnostic object. assertEqual, assumeEqual and fatalAssertEqual make the same comparison; a failure of assertEqual or assumeEqual is an error.",
+    "examples": [
+      {
+        "code": "testCase = matlab.unittest.TestCase.forInteractiveUse;\nverifyEqual(testCase, 0.52, 0.5, AbsTol=0.05)",
+        "expected": "Verification passed.\n"
+      },
+      {
+        "code": "testCase = matlab.unittest.TestCase.forInteractiveUse;\nverifyEqual(testCase, [4 9 25], [4 8 25])",
+        "expected": "Verification failed.\n    ---------------------\n    Framework Diagnostic:\n    ---------------------\n    verifyEqual failed.\n    --> The numeric values are not equal using \"isequaln\".\n    --> Failure table:\n            Index    Actual    Expected    Error    RelativeError\n            _____    ______    ________    _____    _____________\n                                                                 \n              2        9          8          1          0.125    \n    \n    Actual Value:\n         4     9    25\n    Expected Value:\n         4     8    25\n"
+      }
+    ],
+    "differs": [
+      "What MATLAB prints for an assumption that holds, and for a fatal assertion, isn't documented: those calls stop with an error that says whether the condition holds.",
+      "Whether a qualification passes or fails is decided in every case the documentation describes. Where MATLAB's text of a failure isn't documented (integer classes, sparse matrices, string arrays, AbsTol and RelTol together), the call stops with an error that says so instead of printing a guess.",
+      "A failure with arrays of 50 to 499 elements is refused: where MATLAB starts to shorten their display isn't documented.",
+      "Constraints, tolerances and comparators are equal when made with equal arguments; two whose options differ are refused, since an option may be given with its default value."
+    ],
+    "status": "partial",
+    "see_also": [
+      "verifyNotEqual",
+      "matlab.unittest.constraints.IsEqualTo"
+    ],
+    "tags": [
+      "language-dynamic"
+    ]
+  },
+  {
+    "name": "verifyNotEqual",
+    "aliases": [
+      "assertNotEqual",
+      "assumeNotEqual",
+      "fatalAssertNotEqual"
+    ],
+    "kind": "function",
+    "signature": "verifyNotEqual(testCase, actual, notExpected)",
+    "summary": "Qualify that two values are not equal.",
+    "doc": "Values of different classes or sizes are not equal. The last argument may be a diagnostic: text, a function handle to run, or a diagnostic object. assertNotEqual, assumeNotEqual and fatalAssertNotEqual make the same comparison; a failure of assertNotEqual or assumeNotEqual is an error.",
+    "examples": [
+      {
+        "code": "testCase = matlab.unittest.TestCase.forInteractiveUse;\nverifyNotEqual(testCase, single(7), 7)",
+        "expected": "Verification passed.\n"
+      }
+    ],
+    "differs": [
+      "What MATLAB prints for an assumption that holds, and for a fatal assertion, isn't documented: those calls stop with an error that says whether the condition holds."
+    ],
+    "status": "partial",
+    "see_also": [
+      "verifyEqual"
+    ],
+    "tags": [
+      "language-dynamic"
+    ]
+  },
+  {
+    "name": "verifySameHandle",
+    "aliases": [
+      "assertSameHandle",
+      "assumeSameHandle",
+      "fatalAssertSameHandle"
+    ],
+    "kind": "function",
+    "signature": "verifySameHandle(testCase, actual, expectedHandle)",
+    "summary": "Qualify that two values are the same handle object.",
+    "doc": "Equal properties aren't enough: both must refer to one object. The last argument may be a diagnostic: text, a function handle to run, or a diagnostic object. assertSameHandle, assumeSameHandle and fatalAssertSameHandle make the same comparison; a failure of assertSameHandle or assumeSameHandle is an error.",
+    "examples": [
+      {
+        "code": "testCase = matlab.unittest.TestCase.forInteractiveUse;\nm = containers.Map; k = m;\nverifySameHandle(testCase, k, m)",
+        "expected": "Verification passed.\n"
+      }
+    ],
+    "differs": [
+      "What MATLAB prints for an assumption that holds, and for a fatal assertion, isn't documented: those calls stop with an error that says whether the condition holds."
+    ],
+    "status": "partial",
+    "see_also": [
+      "verifyNotSameHandle"
+    ],
+    "tags": [
+      "language-dynamic"
+    ]
+  },
+  {
+    "name": "verifyNotSameHandle",
+    "aliases": [
+      "assertNotSameHandle",
+      "assumeNotSameHandle",
+      "fatalAssertNotSameHandle"
+    ],
+    "kind": "function",
+    "signature": "verifyNotSameHandle(testCase, actual, notExpectedHandle)",
+    "summary": "Qualify that a value is not the same handle object as another.",
+    "doc": "Two objects with equal contents pass. The last argument may be a diagnostic: text, a function handle to run, or a diagnostic object. assertNotSameHandle, assumeNotSameHandle and fatalAssertNotSameHandle make the same comparison; a failure of assertNotSameHandle or assumeNotSameHandle is an error.",
+    "examples": [
+      {
+        "code": "testCase = matlab.unittest.TestCase.forInteractiveUse;\nverifyNotSameHandle(testCase, containers.Map, containers.Map)",
+        "expected": "Verification passed.\n"
+      }
+    ],
+    "differs": [
+      "What MATLAB prints for an assumption that holds, and for a fatal assertion, isn't documented: those calls stop with an error that says whether the condition holds."
+    ],
+    "status": "partial",
+    "see_also": [
+      "verifySameHandle"
+    ],
+    "tags": [
+      "language-dynamic"
+    ]
+  },
+  {
+    "name": "verifyReturnsTrue",
+    "aliases": [
+      "assertReturnsTrue",
+      "assumeReturnsTrue",
+      "fatalAssertReturnsTrue"
+    ],
+    "kind": "function",
+    "signature": "verifyReturnsTrue(testCase, actual)",
+    "summary": "Qualify that a function handle returns true.",
+    "doc": "The function is called without arguments and must return a logical scalar true. The last argument may be a diagnostic: text, a function handle to run, or a diagnostic object. assertReturnsTrue, assumeReturnsTrue and fatalAssertReturnsTrue make the same comparison; a failure of assertReturnsTrue or assumeReturnsTrue is an error.",
+    "examples": [
+      {
+        "code": "testCase = matlab.unittest.TestCase.forInteractiveUse;\nverifyReturnsTrue(testCase, @() 17 > 11)",
+        "expected": "Verification passed.\n"
+      }
+    ],
+    "differs": [
+      "What MATLAB prints for an assumption that holds, and for a fatal assertion, isn't documented: those calls stop with an error that says whether the condition holds."
+    ],
+    "status": "partial",
+    "see_also": [
+      "verifyTrue"
+    ],
+    "tags": [
+      "language-dynamic"
+    ]
+  },
+  {
+    "name": "verifyGreaterThan",
+    "aliases": [
+      "assertGreaterThan",
+      "assumeGreaterThan",
+      "fatalAssertGreaterThan"
+    ],
+    "kind": "function",
+    "signature": "verifyGreaterThan(testCase, actual, floor)",
+    "summary": "Qualify that each element is greater than a value.",
+    "doc": "The sizes are equal or one of the two is a scalar. The last argument may be a diagnostic: text, a function handle to run, or a diagnostic object. assertGreaterThan, assumeGreaterThan and fatalAssertGreaterThan make the same comparison; a failure of assertGreaterThan or assumeGreaterThan is an error.",
+    "examples": [
+      {
+        "code": "testCase = matlab.unittest.TestCase.forInteractiveUse;\nverifyGreaterThan(testCase, [6 8], 5)",
+        "expected": "Verification passed.\n"
+      },
+      {
+        "code": "testCase = matlab.unittest.TestCase.forInteractiveUse;\nverifyGreaterThan(testCase, [6 3 8], 5)",
+        "expected": "Verification failed.\n    ---------------------\n    Framework Diagnostic:\n    ---------------------\n    verifyGreaterThan failed.\n    --> Each element must be greater than the minimum value.\n        \n        Failing Indices:\n             2\n    \n    Actual Value:\n         6     3     8\n    Minimum Value (Exclusive):\n         5\n"
+      }
+    ],
+    "differs": [
+      "What MATLAB prints for an assumption that holds, and for a fatal assertion, isn't documented: those calls stop with an error that says whether the condition holds."
+    ],
+    "status": "partial",
+    "see_also": [
+      "verifyLessThan",
+      "verifyGreaterThanOrEqual"
+    ],
+    "tags": [
+      "language-dynamic"
+    ]
+  },
+  {
+    "name": "verifyGreaterThanOrEqual",
+    "aliases": [
+      "assertGreaterThanOrEqual",
+      "assumeGreaterThanOrEqual",
+      "fatalAssertGreaterThanOrEqual"
+    ],
+    "kind": "function",
+    "signature": "verifyGreaterThanOrEqual(testCase, actual, floor)",
+    "summary": "Qualify that each element is greater than or equal to a value.",
+    "doc": "The sizes are equal or one of the two is a scalar. The last argument may be a diagnostic: text, a function handle to run, or a diagnostic object. assertGreaterThanOrEqual, assumeGreaterThanOrEqual and fatalAssertGreaterThanOrEqual make the same comparison; a failure of assertGreaterThanOrEqual or assumeGreaterThanOrEqual is an error.",
+    "examples": [
+      {
+        "code": "testCase = matlab.unittest.TestCase.forInteractiveUse;\nverifyGreaterThanOrEqual(testCase, [5 8], 5)",
+        "expected": "Verification passed.\n"
+      }
+    ],
+    "differs": [
+      "What MATLAB prints for an assumption that holds, and for a fatal assertion, isn't documented: those calls stop with an error that says whether the condition holds."
+    ],
+    "status": "partial",
+    "see_also": [
+      "verifyGreaterThan"
+    ],
+    "tags": [
+      "language-dynamic"
+    ]
+  },
+  {
+    "name": "verifyLessThan",
+    "aliases": [
+      "assertLessThan",
+      "assumeLessThan",
+      "fatalAssertLessThan"
+    ],
+    "kind": "function",
+    "signature": "verifyLessThan(testCase, actual, ceiling)",
+    "summary": "Qualify that each element is less than a value.",
+    "doc": "The sizes are equal or one of the two is a scalar. The last argument may be a diagnostic: text, a function handle to run, or a diagnostic object. assertLessThan, assumeLessThan and fatalAssertLessThan make the same comparison; a failure of assertLessThan or assumeLessThan is an error.",
+    "examples": [
+      {
+        "code": "testCase = matlab.unittest.TestCase.forInteractiveUse;\nverifyLessThan(testCase, [1 2], [3 4])",
+        "expected": "Verification passed.\n"
+      }
+    ],
+    "differs": [
+      "What MATLAB prints for an assumption that holds, and for a fatal assertion, isn't documented: those calls stop with an error that says whether the condition holds."
+    ],
+    "status": "partial",
+    "see_also": [
+      "verifyGreaterThan"
+    ],
+    "tags": [
+      "language-dynamic"
+    ]
+  },
+  {
+    "name": "verifyLessThanOrEqual",
+    "aliases": [
+      "assertLessThanOrEqual",
+      "assumeLessThanOrEqual",
+      "fatalAssertLessThanOrEqual"
+    ],
+    "kind": "function",
+    "signature": "verifyLessThanOrEqual(testCase, actual, ceiling)",
+    "summary": "Qualify that each element is less than or equal to a value.",
+    "doc": "The sizes are equal or one of the two is a scalar. The last argument may be a diagnostic: text, a function handle to run, or a diagnostic object. assertLessThanOrEqual, assumeLessThanOrEqual and fatalAssertLessThanOrEqual make the same comparison; a failure of assertLessThanOrEqual or assumeLessThanOrEqual is an error.",
+    "examples": [
+      {
+        "code": "testCase = matlab.unittest.TestCase.forInteractiveUse;\nverifyLessThanOrEqual(testCase, 12, 12)",
+        "expected": "Verification passed.\n"
+      }
+    ],
+    "differs": [
+      "What MATLAB prints for an assumption that holds, and for a fatal assertion, isn't documented: those calls stop with an error that says whether the condition holds."
+    ],
+    "status": "partial",
+    "see_also": [
+      "verifyLessThan"
+    ],
+    "tags": [
+      "language-dynamic"
+    ]
+  },
+  {
+    "name": "verifyClass",
+    "aliases": [
+      "assertClass",
+      "assumeClass",
+      "fatalAssertClass"
+    ],
+    "kind": "function",
+    "signature": "verifyClass(testCase, actual, className)",
+    "summary": "Qualify the exact class of a value.",
+    "doc": "The class is a name, ?Name or a meta.class object; a subclass doesn't pass. The last argument may be a diagnostic: text, a function handle to run, or a diagnostic object. assertClass, assumeClass and fatalAssertClass make the same comparison; a failure of assertClass or assumeClass is an error.",
+    "examples": [
+      {
+        "code": "testCase = matlab.unittest.TestCase.forInteractiveUse;\nverifyClass(testCase, int8(3), 'int8')",
+        "expected": "Verification passed.\n"
+      },
+      {
+        "code": "testCase = matlab.unittest.TestCase.forInteractiveUse;\nverifyClass(testCase, int8(3), ?double)",
+        "expected": "Verification failed.\n    ---------------------\n    Framework Diagnostic:\n    ---------------------\n    verifyClass failed.\n    --> The value's class is incorrect.\n        \n        Actual Class:\n            int8\n        Expected Class:\n            double\n    \n    Actual Value:\n      int8\n    \n       3\n"
+      }
+    ],
+    "differs": [
+      "What MATLAB prints for an assumption that holds, and for a fatal assertion, isn't documented: those calls stop with an error that says whether the condition holds."
+    ],
+    "status": "partial",
+    "see_also": [
+      "verifyInstanceOf"
+    ],
+    "tags": [
+      "language-dynamic"
+    ]
+  },
+  {
+    "name": "verifyInstanceOf",
+    "aliases": [
+      "assertInstanceOf",
+      "assumeInstanceOf",
+      "fatalAssertInstanceOf"
+    ],
+    "kind": "function",
+    "signature": "verifyInstanceOf(testCase, actual, className)",
+    "summary": "Qualify that a value is of a class or of one derived from it.",
+    "doc": "The class is a name, ?Name or a meta.class object. The last argument may be a diagnostic: text, a function handle to run, or a diagnostic object. assertInstanceOf, assumeInstanceOf and fatalAssertInstanceOf make the same comparison; a failure of assertInstanceOf or assumeInstanceOf is an error.",
+    "examples": [
+      {
+        "code": "testCase = matlab.unittest.TestCase.forInteractiveUse;\nverifyInstanceOf(testCase, containers.Map, ?handle)",
+        "expected": "Verification passed.\n"
+      }
+    ],
+    "differs": [
+      "What MATLAB prints for an assumption that holds, and for a fatal assertion, isn't documented: those calls stop with an error that says whether the condition holds.",
+      "Of the framework's own objects the documented superclasses are known (Constraint, BooleanConstraint, Tolerance, Diagnostic, handle); asking for another class of the framework is refused."
+    ],
+    "status": "partial",
+    "see_also": [
+      "verifyClass"
+    ],
+    "tags": [
+      "language-dynamic"
+    ]
+  },
+  {
+    "name": "verifyEmpty",
+    "aliases": [
+      "assertEmpty",
+      "assumeEmpty",
+      "fatalAssertEmpty"
+    ],
+    "kind": "function",
+    "signature": "verifyEmpty(testCase, actual)",
+    "summary": "Qualify that a value is empty.",
+    "doc": "A value is empty when a dimension is 0. The last argument may be a diagnostic: text, a function handle to run, or a diagnostic object. assertEmpty, assumeEmpty and fatalAssertEmpty make the same comparison; a failure of assertEmpty or assumeEmpty is an error.",
+    "examples": [
+      {
+        "code": "testCase = matlab.unittest.TestCase.forInteractiveUse;\nverifyEmpty(testCase, zeros(4,0))",
+        "expected": "Verification passed.\n"
+      },
+      {
+        "code": "testCase = matlab.unittest.TestCase.forInteractiveUse;\nverifyEmpty(testCase, [7 8])",
+        "expected": "Verification failed.\n    ---------------------\n    Framework Diagnostic:\n    ---------------------\n    verifyEmpty failed.\n    --> The value must be empty.\n    --> The value has a size of [1  2].\n    \n    Actual Value:\n         7     8\n"
+      }
+    ],
+    "differs": [
+      "What MATLAB prints for an assumption that holds, and for a fatal assertion, isn't documented: those calls stop with an error that says whether the condition holds."
+    ],
+    "status": "partial",
+    "see_also": [
+      "verifyNotEmpty"
+    ],
+    "tags": [
+      "language-dynamic"
+    ]
+  },
+  {
+    "name": "verifyNotEmpty",
+    "aliases": [
+      "assertNotEmpty",
+      "assumeNotEmpty",
+      "fatalAssertNotEmpty"
+    ],
+    "kind": "function",
+    "signature": "verifyNotEmpty(testCase, actual)",
+    "summary": "Qualify that a value is not empty.",
+    "doc": "No dimension is 0. The last argument may be a diagnostic: text, a function handle to run, or a diagnostic object. assertNotEmpty, assumeNotEmpty and fatalAssertNotEmpty make the same comparison; a failure of assertNotEmpty or assumeNotEmpty is an error.",
+    "examples": [
+      {
+        "code": "testCase = matlab.unittest.TestCase.forInteractiveUse;\nverifyNotEmpty(testCase, 'ab')",
+        "expected": "Verification passed.\n"
+      }
+    ],
+    "differs": [
+      "What MATLAB prints for an assumption that holds, and for a fatal assertion, isn't documented: those calls stop with an error that says whether the condition holds."
+    ],
+    "status": "partial",
+    "see_also": [
+      "verifyEmpty"
+    ],
+    "tags": [
+      "language-dynamic"
+    ]
+  },
+  {
+    "name": "verifySize",
+    "aliases": [
+      "assertSize",
+      "assumeSize",
+      "fatalAssertSize"
+    ],
+    "kind": "function",
+    "signature": "verifySize(testCase, actual, size)",
+    "summary": "Qualify the size of a value.",
+    "doc": "The size is given as size returns it. The last argument may be a diagnostic: text, a function handle to run, or a diagnostic object. assertSize, assumeSize and fatalAssertSize make the same comparison; a failure of assertSize or assumeSize is an error.",
+    "examples": [
+      {
+        "code": "testCase = matlab.unittest.TestCase.forInteractiveUse;\nverifySize(testCase, ones(3,4), [3 4])",
+        "expected": "Verification passed.\n"
+      },
+      {
+        "code": "testCase = matlab.unittest.TestCase.forInteractiveUse;\nverifySize(testCase, ones(3,4), [4 3])",
+        "expected": "Verification failed.\n    ---------------------\n    Framework Diagnostic:\n    ---------------------\n    verifySize failed.\n    --> The value had an incorrect size.\n        \n        Actual Size:\n             3     4\n        Expected Size:\n             4     3\n    \n    Actual Value:\n         1     1     1     1\n         1     1     1     1\n         1     1     1     1\n"
+      }
+    ],
+    "differs": [
+      "What MATLAB prints for an assumption that holds, and for a fatal assertion, isn't documented: those calls stop with an error that says whether the condition holds."
+    ],
+    "status": "partial",
+    "see_also": [
+      "verifyLength",
+      "verifyNumElements"
+    ],
+    "tags": [
+      "language-dynamic"
+    ]
+  },
+  {
+    "name": "verifyLength",
+    "aliases": [
+      "assertLength",
+      "assumeLength",
+      "fatalAssertLength"
+    ],
+    "kind": "function",
+    "signature": "verifyLength(testCase, actual, length)",
+    "summary": "Qualify the length of a value.",
+    "doc": "The length is that of the longest dimension. The last argument may be a diagnostic: text, a function handle to run, or a diagnostic object. assertLength, assumeLength and fatalAssertLength make the same comparison; a failure of assertLength or assumeLength is an error.",
+    "examples": [
+      {
+        "code": "testCase = matlab.unittest.TestCase.forInteractiveUse;\nverifyLength(testCase, ones(3,7), 7)",
+        "expected": "Verification passed.\n"
+      }
+    ],
+    "differs": [
+      "What MATLAB prints for an assumption that holds, and for a fatal assertion, isn't documented: those calls stop with an error that says whether the condition holds."
+    ],
+    "status": "partial",
+    "see_also": [
+      "verifySize"
+    ],
+    "tags": [
+      "language-dynamic"
+    ]
+  },
+  {
+    "name": "verifyNumElements",
+    "aliases": [
+      "assertNumElements",
+      "assumeNumElements",
+      "fatalAssertNumElements"
+    ],
+    "kind": "function",
+    "signature": "verifyNumElements(testCase, actual, count)",
+    "summary": "Qualify the number of elements of a value.",
+    "doc": "The number is that numel gives. The last argument may be a diagnostic: text, a function handle to run, or a diagnostic object. assertNumElements, assumeNumElements and fatalAssertNumElements make the same comparison; a failure of assertNumElements or assumeNumElements is an error.",
+    "examples": [
+      {
+        "code": "testCase = matlab.unittest.TestCase.forInteractiveUse;\nverifyNumElements(testCase, ones(3,7), 21)",
+        "expected": "Verification passed.\n"
+      }
+    ],
+    "differs": [
+      "What MATLAB prints for an assumption that holds, and for a fatal assertion, isn't documented: those calls stop with an error that says whether the condition holds."
+    ],
+    "status": "partial",
+    "see_also": [
+      "verifySize"
+    ],
+    "tags": [
+      "language-dynamic"
+    ]
+  },
+  {
+    "name": "verifySubstring",
+    "aliases": [
+      "assertSubstring",
+      "assumeSubstring",
+      "fatalAssertSubstring"
+    ],
+    "kind": "function",
+    "signature": "verifySubstring(testCase, actual, substring)",
+    "summary": "Qualify that text contains other text.",
+    "doc": "Letter case counts. The last argument may be a diagnostic: text, a function handle to run, or a diagnostic object. assertSubstring, assumeSubstring and fatalAssertSubstring make the same comparison; a failure of assertSubstring or assumeSubstring is an error.",
+    "examples": [
+      {
+        "code": "testCase = matlab.unittest.TestCase.forInteractiveUse;\nverifySubstring(testCase, 'harbour', 'arb')",
+        "expected": "Verification passed.\n"
+      },
+      {
+        "code": "testCase = matlab.unittest.TestCase.forInteractiveUse;\nverifySubstring(testCase, \"harbour\", \"ARB\")",
+        "expected": "Verification failed.\n    ---------------------\n    Framework Diagnostic:\n    ---------------------\n    verifySubstring failed.\n    --> The value does not contain the substring.\n    \n    Actual Value:\n        \"harbour\"\n    Expected Substring:\n        \"ARB\"\n"
+      }
+    ],
+    "differs": [
+      "What MATLAB prints for an assumption that holds, and for a fatal assertion, isn't documented: those calls stop with an error that says whether the condition holds."
+    ],
+    "status": "partial",
+    "see_also": [
+      "verifyMatches"
+    ],
+    "tags": [
+      "language-dynamic"
+    ]
+  },
+  {
+    "name": "verifyMatches",
+    "aliases": [
+      "assertMatches",
+      "assumeMatches",
+      "fatalAssertMatches"
+    ],
+    "kind": "function",
+    "signature": "verifyMatches(testCase, actual, expression)",
+    "summary": "Qualify that text matches a regular expression.",
+    "doc": "It is enough that a part of the text matches. The last argument may be a diagnostic: text, a function handle to run, or a diagnostic object. assertMatches, assumeMatches and fatalAssertMatches make the same comparison; a failure of assertMatches or assumeMatches is an error.",
+    "examples": [
+      {
+        "code": "testCase = matlab.unittest.TestCase.forInteractiveUse;\nverifyMatches(testCase, 'unit 48', '\\d+$')",
+        "expected": "Verification passed.\n"
+      }
+    ],
+    "differs": [
+      "What MATLAB prints for an assumption that holds, and for a fatal assertion, isn't documented: those calls stop with an error that says whether the condition holds."
+    ],
+    "status": "partial",
+    "see_also": [
+      "verifySubstring"
+    ],
+    "tags": [
+      "language-dynamic"
+    ]
+  },
+  {
+    "name": "verifyError",
+    "aliases": [
+      "assertError",
+      "assumeError",
+      "fatalAssertError"
+    ],
+    "kind": "function",
+    "signature": "verifyError(testCase, actual, identifier)",
+    "summary": "Qualify that a function throws an error.",
+    "doc": "The error is given by its identifier or by its class as ?Name. The function is called without arguments and without outputs. The last argument may be a diagnostic: text, a function handle to run, or a diagnostic object. assertError, assumeError and fatalAssertError make the same comparison; a failure of assertError or assumeError is an error.",
+    "examples": [
+      {
+        "code": "testCase = matlab.unittest.TestCase.forInteractiveUse;\nverifyError(testCase, @() error('demo:bad', 'Bad.'), 'demo:bad')",
+        "expected": "Verification passed.\n"
+      },
+      {
+        "code": "testCase = matlab.unittest.TestCase.forInteractiveUse;\nverifyError(testCase, @() numel(5), 'demo:bad')",
+        "expected": "Verification failed.\n    ---------------------\n    Framework Diagnostic:\n    ---------------------\n    verifyError failed.\n    --> The function did not throw any exception.\n        \n        Expected Exception:\n            'demo:bad'\n    \n    Evaluated Function:\n      function_handle with value:\n    \n        @()numel(5)\n"
+      }
+    ],
+    "differs": [
+      "What MATLAB prints for an assumption that holds, and for a fatal assertion, isn't documented: those calls stop with an error that says whether the condition holds."
+    ],
+    "status": "partial",
+    "see_also": [
+      "verifyWarning",
+      "matlab.unittest.constraints.Throws"
+    ],
+    "tags": [
+      "language-dynamic"
+    ]
+  },
+  {
+    "name": "verifyWarning",
+    "aliases": [
+      "assertWarning",
+      "assumeWarning",
+      "fatalAssertWarning"
+    ],
+    "kind": "function",
+    "signature": "verifyWarning(testCase, actual, identifier)",
+    "summary": "Qualify that a function issues a warning.",
+    "doc": "The warning is given by its identifier; the function may issue others too. The last argument may be a diagnostic: text, a function handle to run, or a diagnostic object. assertWarning, assumeWarning and fatalAssertWarning make the same comparison; a failure of assertWarning or assumeWarning is an error.",
+    "examples": [
+      {
+        "code": "testCase = matlab.unittest.TestCase.forInteractiveUse;\nverifyWarning(testCase, @() warning('demo:slow', 'Slow.'), 'demo:slow')",
+        "expected": "Verification passed.\n"
+      }
+    ],
+    "differs": [
+      "What MATLAB prints for an assumption that holds, and for a fatal assertion, isn't documented: those calls stop with an error that says whether the condition holds."
+    ],
+    "status": "partial",
+    "see_also": [
+      "verifyWarningFree",
+      "verifyError"
+    ],
+    "tags": [
+      "language-dynamic"
+    ]
+  },
+  {
+    "name": "verifyWarningFree",
+    "aliases": [
+      "assertWarningFree",
+      "assumeWarningFree",
+      "fatalAssertWarningFree"
+    ],
+    "kind": "function",
+    "signature": "verifyWarningFree(testCase, actual)",
+    "summary": "Qualify that a function issues no warning.",
+    "doc": "The function is called without arguments. The last argument may be a diagnostic: text, a function handle to run, or a diagnostic object. assertWarningFree, assumeWarningFree and fatalAssertWarningFree make the same comparison; a failure of assertWarningFree or assumeWarningFree is an error.",
+    "examples": [
+      {
+        "code": "testCase = matlab.unittest.TestCase.forInteractiveUse;\nverifyWarningFree(testCase, @() sqrt(16))",
+        "expected": "Verification passed.\n"
+      }
+    ],
+    "differs": [
+      "What MATLAB prints for an assumption that holds, and for a fatal assertion, isn't documented: those calls stop with an error that says whether the condition holds."
+    ],
+    "status": "partial",
+    "see_also": [
+      "verifyWarning"
+    ],
+    "tags": [
+      "language-dynamic"
+    ]
+  },
+  {
+    "name": "matlab.unittest.constraints.IsEqualTo",
+    "kind": "class",
+    "signature": "IsEqualTo(expected, Name=Value)",
+    "summary": "A constraint: equal to a value.",
+    "doc": "Options: Within with a tolerance object, IgnoringCase, IgnoringWhitespace, IgnoringFields, Using with a comparator. Without them the classes, sizes and values must be equal.",
+    "examples": [
+      {
+        "code": "testCase = matlab.unittest.TestCase.forInteractiveUse;\nimport matlab.unittest.constraints.*\nverifyThat(testCase, 'North', IsEqualTo('NORTH', IgnoringCase=true))",
+        "expected": "Verification passed.\n"
+      },
+      {
+        "code": "testCase = matlab.unittest.TestCase.forInteractiveUse;\nimport matlab.unittest.constraints.*\nverifyThat(testCase, [10 20.3], IsEqualTo([10 20], Within=AbsoluteTolerance(0.1)))",
+        "expected": "Verification failed.\n    ---------------------\n    Framework Diagnostic:\n    ---------------------\n    IsEqualTo failed.\n    --> NumericComparator failed.\n        --> The numeric values are not equal using \"isequaln\".\n        --> AbsoluteTolerance failed.\n            --> The error was not within absolute tolerance.\n            --> Failure table:\n                    Index    Actual    Expected          Error          RelativeError    AbsoluteTolerance\n                    _____    ______    ________    _________________    _____________    _________________\n                                                                                                          \n                      2       20.3        20       0.300000000000001        0.015               0.1       \n        \n        Actual Value:\n          10.000000000000000  20.300000000000001\n        Expected Value:\n            10    20\n"
+      }
+    ],
+    "differs": [
+      "Whether a qualification passes or fails is decided in every case the documentation describes. Where MATLAB's text of a failure isn't documented (differences in integer, sparse and string arrays, or with text options), the call stops with an error that says so instead of printing a guess.",
+      "Using together with another option is refused."
+    ],
+    "status": "partial",
+    "see_also": [
+      "verifyEqual",
+      "matlab.unittest.constraints.AbsoluteTolerance"
+    ],
+    "tags": [
+      "language-dynamic"
+    ]
+  },
+  {
+    "name": "matlab.unittest.constraints.AbsoluteTolerance",
+    "aliases": [
+      "matlab.unittest.constraints.RelativeTolerance"
+    ],
+    "kind": "class",
+    "signature": "AbsoluteTolerance(value1, ..., valueN)",
+    "summary": "A tolerance by the size of the difference.",
+    "doc": "An element is within it when abs(expected-actual) <= the value. Each value counts for numbers of its own class. RelativeTolerance compares with the value times abs(expected). Two tolerances combine with & and |.",
+    "examples": [
+      {
+        "code": "testCase = matlab.unittest.TestCase.forInteractiveUse;\nimport matlab.unittest.constraints.*\ntol = AbsoluteTolerance(0.2) | RelativeTolerance(0.01);\nverifyThat(testCase, [1.1 505], IsEqualTo([1 500], Within=tol))",
+        "expected": "Verification passed.\n"
+      }
+    ],
+    "differs": [
+      "A failure with tolerances joined by | is refused: MATLAB's text for it isn't documented."
+    ],
+    "status": "partial",
+    "see_also": [
+      "matlab.unittest.constraints.IsEqualTo"
+    ],
+    "tags": [
+      "language-dynamic"
+    ]
+  },
+  {
+    "name": "matlab.unittest.constraints.NumericComparator",
+    "aliases": [
+      "matlab.unittest.constraints.StringComparator",
+      "matlab.unittest.constraints.LogicalComparator",
+      "matlab.unittest.constraints.ObjectComparator",
+      "matlab.unittest.constraints.CellComparator",
+      "matlab.unittest.constraints.StructComparator"
+    ],
+    "kind": "class",
+    "signature": "NumericComparator(Name=Value)",
+    "summary": "How IsEqualTo compares values of one kind.",
+    "doc": "Numbers, text, logical values, objects, cell arrays and structures each have a comparator. CellComparator and StructComparator take the comparator of their elements; Recursively=true uses it at every level.",
+    "examples": [
+      {
+        "code": "testCase = matlab.unittest.TestCase.forInteractiveUse;\nimport matlab.unittest.constraints.*\nverifyThat(testCase, {3, 8.04}, IsEqualTo({3, 8}, Using=CellComparator(NumericComparator(Within=AbsoluteTolerance(0.1)))))",
+        "expected": "Verification passed.\n"
+      }
+    ],
+    "differs": [
+      "Comparators for tables, and the option Using together with others, are refused."
+    ],
+    "status": "partial",
+    "see_also": [
+      "matlab.unittest.constraints.IsEqualTo"
+    ],
+    "tags": [
+      "language-dynamic"
+    ]
+  },
+  {
+    "name": "matlab.unittest.constraints.IsGreaterThan",
+    "aliases": [
+      "matlab.unittest.constraints.IsGreaterThanOrEqualTo",
+      "matlab.unittest.constraints.IsLessThan",
+      "matlab.unittest.constraints.IsLessThanOrEqualTo"
+    ],
+    "kind": "class",
+    "signature": "IsGreaterThan(value)",
+    "summary": "Constraints: each element compared with a value.",
+    "doc": "The sizes are equal or one of the two is a scalar.",
+    "examples": [
+      {
+        "code": "testCase = matlab.unittest.TestCase.forInteractiveUse;\nimport matlab.unittest.constraints.*\nverifyThat(testCase, [3 8], IsGreaterThanOrEqualTo(3) & IsLessThan(9))",
+        "expected": "Verification passed.\n"
+      },
+      {
+        "code": "testCase = matlab.unittest.TestCase.forInteractiveUse;\nimport matlab.unittest.constraints.*\nverifyThat(testCase, [3 8], IsGreaterThan(3))",
+        "expected": "Verification failed.\n    ---------------------\n    Framework Diagnostic:\n    ---------------------\n    IsGreaterThan failed.\n    --> Each element must be greater than the minimum value.\n        \n        Failing Indices:\n             1\n    \n    Actual Value:\n         3     8\n    Minimum Value (Exclusive):\n         3\n"
+      }
+    ],
+    "differs": [
+      "The text of a failure of the negated constraint isn't documented and is refused, but for the cases seen."
+    ],
+    "status": "partial",
+    "see_also": [
+      "verifyThat"
+    ],
+    "tags": [
+      "language-dynamic"
+    ]
+  },
+  {
+    "name": "matlab.unittest.constraints.IsTrue",
+    "aliases": [
+      "matlab.unittest.constraints.IsFalse",
+      "matlab.unittest.constraints.IsReal",
+      "matlab.unittest.constraints.IsScalar",
+      "matlab.unittest.constraints.IsSparse",
+      "matlab.unittest.constraints.IsValid",
+      "matlab.unittest.constraints.IsAnything"
+    ],
+    "kind": "class",
+    "signature": "IsTrue",
+    "summary": "Constraints: a logical scalar true or false, a real value, a scalar, a sparse matrix, a valid handle, or any value.",
+    "doc": "IsReal is isreal, so a complex value whose imaginary part is 0 doesn't pass.",
+    "examples": [
+      {
+        "code": "testCase = matlab.unittest.TestCase.forInteractiveUse;\nimport matlab.unittest.constraints.*\nverifyThat(testCase, 5 > 2, IsTrue)",
+        "expected": "Verification passed.\n"
+      },
+      {
+        "code": "testCase = matlab.unittest.TestCase.forInteractiveUse;\nimport matlab.unittest.constraints.*\nverifyThat(testCase, [4 5], ~IsScalar)",
+        "expected": "Verification passed.\n"
+      }
+    ],
+    "differs": [
+      "The text of a failure of the negated constraint isn't documented and is refused, but for the cases seen."
+    ],
+    "status": "partial",
+    "see_also": [
+      "verifyThat"
+    ],
+    "tags": [
+      "language-dynamic"
+    ]
+  },
+  {
+    "name": "matlab.unittest.constraints.HasNaN",
+    "aliases": [
+      "matlab.unittest.constraints.HasInf",
+      "matlab.unittest.constraints.HasMissing",
+      "matlab.unittest.constraints.IsFinite"
+    ],
+    "kind": "class",
+    "signature": "HasNaN",
+    "summary": "Constraints: some element is NaN, infinite or missing; all elements are finite.",
+    "doc": "HasMissing uses ismissing, so it also finds missing strings.",
+    "examples": [
+      {
+        "code": "testCase = matlab.unittest.TestCase.forInteractiveUse;\nimport matlab.unittest.constraints.*\nverifyThat(testCase, [1 NaN], HasNaN)",
+        "expected": "Verification passed.\n"
+      },
+      {
+        "code": "testCase = matlab.unittest.TestCase.forInteractiveUse;\nimport matlab.unittest.constraints.*\nverifyThat(testCase, [1 2], IsFinite & ~HasInf)",
+        "expected": "Verification passed.\n"
+      }
+    ],
+    "differs": [
+      "The text of a failure of the negated constraint isn't documented and is refused, but for the cases seen."
+    ],
+    "status": "partial",
+    "see_also": [
+      "verifyThat"
+    ],
+    "tags": [
+      "language-dynamic"
+    ]
+  },
+  {
+    "name": "matlab.unittest.constraints.HasSize",
+    "aliases": [
+      "matlab.unittest.constraints.HasLength",
+      "matlab.unittest.constraints.HasElementCount",
+      "matlab.unittest.constraints.IsEmpty"
+    ],
+    "kind": "class",
+    "signature": "HasSize(size)",
+    "summary": "Constraints: the size, length, number of elements or emptiness of a value.",
+    "doc": "These are the values size, length and numel give.",
+    "examples": [
+      {
+        "code": "testCase = matlab.unittest.TestCase.forInteractiveUse;\nimport matlab.unittest.constraints.*\nverifyThat(testCase, ones(2,5), HasSize([2 5]) & HasElementCount(10) & HasLength(5))",
+        "expected": "Verification passed.\n"
+      },
+      {
+        "code": "testCase = matlab.unittest.TestCase.forInteractiveUse;\nimport matlab.unittest.constraints.*\nverifyThat(testCase, [], IsEmpty)",
+        "expected": "Verification passed.\n"
+      }
+    ],
+    "differs": [
+      "The text of a failure of the negated constraint isn't documented and is refused, but for HasSize."
+    ],
+    "status": "partial",
+    "see_also": [
+      "verifySize"
+    ],
+    "tags": [
+      "language-dynamic"
+    ]
+  },
+  {
+    "name": "matlab.unittest.constraints.IsOfClass",
+    "aliases": [
+      "matlab.unittest.constraints.IsInstanceOf"
+    ],
+    "kind": "class",
+    "signature": "IsOfClass(class)",
+    "summary": "Constraints: the class of a value.",
+    "doc": "IsOfClass asks for exactly the class, IsInstanceOf also takes a derived one. The class is a name, ?Name or a meta.class object.",
+    "examples": [
+      {
+        "code": "testCase = matlab.unittest.TestCase.forInteractiveUse;\nimport matlab.unittest.constraints.*\nverifyThat(testCase, uint8(4), IsOfClass('uint8'))",
+        "expected": "Verification passed.\n"
+      }
+    ],
+    "differs": [
+      "The text of a failure of the negated constraint isn't documented and is refused, but for the cases seen."
+    ],
+    "status": "partial",
+    "see_also": [
+      "verifyClass"
+    ],
+    "tags": [
+      "language-dynamic"
+    ]
+  },
+  {
+    "name": "matlab.unittest.constraints.HasField",
+    "kind": "class",
+    "signature": "HasField(name)",
+    "summary": "A constraint: a structure has a field.",
+    "doc": "The name is text; an array of names asks for all of them.",
+    "examples": [
+      {
+        "code": "testCase = matlab.unittest.TestCase.forInteractiveUse;\nimport matlab.unittest.constraints.*\nverifyThat(testCase, struct('depth', 4), HasField('depth'))",
+        "expected": "Verification passed.\n"
+      }
+    ],
+    "differs": [
+      "The text of a failure of the negated constraint isn't documented and is refused, but for the cases seen."
+    ],
+    "status": "partial",
+    "see_also": [
+      "verifyThat"
+    ],
+    "tags": [
+      "language-dynamic"
+    ]
+  },
+  {
+    "name": "matlab.unittest.constraints.ContainsSubstring",
+    "aliases": [
+      "matlab.unittest.constraints.StartsWithSubstring",
+      "matlab.unittest.constraints.EndsWithSubstring",
+      "matlab.unittest.constraints.IsSubstringOf"
+    ],
+    "kind": "class",
+    "signature": "ContainsSubstring(substring, Name=Value)",
+    "summary": "Constraints: text that contains, starts with, ends with or is part of other text.",
+    "doc": "Options: IgnoringCase, IgnoringWhitespace, and WithCount for the number of times it occurs without overlapping.",
+    "examples": [
+      {
+        "code": "testCase = matlab.unittest.TestCase.forInteractiveUse;\nimport matlab.unittest.constraints.*\nverifyThat(testCase, 'banana', ContainsSubstring('an', WithCount=2))",
+        "expected": "Verification passed.\n"
+      },
+      {
+        "code": "testCase = matlab.unittest.TestCase.forInteractiveUse;\nimport matlab.unittest.constraints.*\nverifyThat(testCase, 'banana', StartsWithSubstring('BAN', IgnoringCase=true))",
+        "expected": "Verification passed.\n"
+      }
+    ],
+    "differs": [
+      "Whether a qualification passes or fails is decided in every case the documentation describes. Where MATLAB's text of a failure isn't documented (with some of the options), the call stops with an error that says so instead of printing a guess."
+    ],
+    "status": "partial",
+    "see_also": [
+      "verifySubstring"
+    ],
+    "tags": [
+      "language-dynamic"
+    ]
+  },
+  {
+    "name": "matlab.unittest.constraints.Matches",
+    "kind": "class",
+    "signature": "Matches(expression)",
+    "summary": "A constraint: text matches a regular expression.",
+    "doc": "It is enough that a part of the text matches.",
+    "examples": [
+      {
+        "code": "testCase = matlab.unittest.TestCase.forInteractiveUse;\nimport matlab.unittest.constraints.*\nverifyThat(testCase, 'row 12', Matches('^row \\d+$'))",
+        "expected": "Verification passed.\n"
+      }
+    ],
+    "differs": [
+      "The text of a failure of the negated constraint isn't documented and is refused, but for the cases seen."
+    ],
+    "status": "partial",
+    "see_also": [
+      "verifyMatches"
+    ],
+    "tags": [
+      "language-dynamic"
+    ]
+  },
+  {
+    "name": "matlab.unittest.constraints.HasUniqueElements",
+    "aliases": [
+      "matlab.unittest.constraints.IsSameSetAs",
+      "matlab.unittest.constraints.IsSubsetOf",
+      "matlab.unittest.constraints.IsSupersetOf"
+    ],
+    "kind": "class",
+    "signature": "HasUniqueElements",
+    "summary": "Constraints: sets.",
+    "doc": "The elements are compared as ismember and unique compare them. IsSameSetAs, IsSubsetOf and IsSupersetOf leave out order and repetition; RespectingCount=true counts how often each element occurs.",
+    "examples": [
+      {
+        "code": "testCase = matlab.unittest.TestCase.forInteractiveUse;\nimport matlab.unittest.constraints.*\nverifyThat(testCase, [6 2 9], HasUniqueElements)",
+        "expected": "Verification passed.\n"
+      },
+      {
+        "code": "testCase = matlab.unittest.TestCase.forInteractiveUse;\nimport matlab.unittest.constraints.*\nverifyThat(testCase, [6 2 6], IsSameSetAs([2 6]))",
+        "expected": "Verification passed.\n"
+      }
+    ],
+    "differs": [
+      "The text of a failure of the negated constraint isn't documented and is refused, but for the cases seen."
+    ],
+    "status": "partial",
+    "see_also": [
+      "verifyThat"
+    ],
+    "tags": [
+      "language-dynamic"
+    ]
+  },
+  {
+    "name": "matlab.unittest.constraints.IsSameHandleAs",
+    "kind": "class",
+    "signature": "IsSameHandleAs(handle)",
+    "summary": "A constraint: the same handle object.",
+    "doc": "Both values refer to one object.",
+    "examples": [
+      {
+        "code": "testCase = matlab.unittest.TestCase.forInteractiveUse;\nimport matlab.unittest.constraints.*\nm = containers.Map;\nverifyThat(testCase, m, IsSameHandleAs(m))",
+        "expected": "Verification passed.\n"
+      }
+    ],
+    "differs": [
+      "The text of a failure of the negated constraint isn't documented and is refused, but for the cases seen."
+    ],
+    "status": "partial",
+    "see_also": [
+      "verifySameHandle"
+    ],
+    "tags": [
+      "language-dynamic"
+    ]
+  },
+  {
+    "name": "matlab.unittest.constraints.ReturnsTrue",
+    "kind": "class",
+    "signature": "ReturnsTrue",
+    "summary": "A constraint: a function handle that returns true.",
+    "doc": "The function is called without arguments.",
+    "examples": [
+      {
+        "code": "testCase = matlab.unittest.TestCase.forInteractiveUse;\nimport matlab.unittest.constraints.*\nverifyThat(testCase, @() isfield(struct('a',1),'a'), ReturnsTrue)",
+        "expected": "Verification passed.\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "see_also": [
+      "verifyReturnsTrue"
+    ],
+    "tags": [
+      "language-dynamic"
+    ]
+  },
+  {
+    "name": "matlab.unittest.constraints.Throws",
+    "kind": "class",
+    "signature": "Throws(identifier, Name=Value)",
+    "summary": "A constraint: a function throws an error.",
+    "doc": "Options: CausedBy, the causes the error must have; WhenNargoutIs, the number of outputs asked for; RespectingSet, whether the error may have no other cause.",
+    "examples": [
+      {
+        "code": "testCase = matlab.unittest.TestCase.forInteractiveUse;\nimport matlab.unittest.constraints.*\nverifyThat(testCase, @() error('demo:bad', 'Bad.'), Throws('demo:bad'))",
+        "expected": "Verification passed.\n"
+      }
+    ],
+    "differs": [
+      "Whether a qualification passes or fails is decided in every case the documentation describes. Where MATLAB's text of a failure isn't documented (with some of the options), the call stops with an error that says so instead of printing a guess."
+    ],
+    "status": "partial",
+    "see_also": [
+      "verifyError"
+    ],
+    "tags": [
+      "language-dynamic"
+    ]
+  },
+  {
+    "name": "matlab.unittest.constraints.IssuesWarnings",
+    "aliases": [
+      "matlab.unittest.constraints.IssuesNoWarnings"
+    ],
+    "kind": "class",
+    "signature": "IssuesWarnings(identifiers, Name=Value)",
+    "summary": "Constraints: a function issues warnings, or none.",
+    "doc": "Options of IssuesWarnings: RespectingSet (no other warnings), RespectingCount, RespectingOrder, WhenNargoutIs.",
+    "examples": [
+      {
+        "code": "testCase = matlab.unittest.TestCase.forInteractiveUse;\nimport matlab.unittest.constraints.*\nverifyThat(testCase, @() warning('demo:slow', 'Slow.'), IssuesWarnings({'demo:slow'}))",
+        "expected": "Verification passed.\n"
+      },
+      {
+        "code": "testCase = matlab.unittest.TestCase.forInteractiveUse;\nimport matlab.unittest.constraints.*\nverifyThat(testCase, @() cos(0), IssuesNoWarnings)",
+        "expected": "Verification passed.\n"
+      }
+    ],
+    "differs": [
+      "Whether a qualification passes or fails is decided in every case the documentation describes. Where MATLAB's text of a failure isn't documented (with some of the options), the call stops with an error that says so instead of printing a guess."
+    ],
+    "status": "partial",
+    "see_also": [
+      "verifyWarning",
+      "verifyWarningFree"
+    ],
+    "tags": [
+      "language-dynamic"
+    ]
+  },
+  {
+    "name": "matlab.unittest.constraints.AnyElementOf",
+    "aliases": [
+      "matlab.unittest.constraints.EveryElementOf",
+      "matlab.unittest.constraints.AnyCellOf",
+      "matlab.unittest.constraints.EveryCellOf"
+    ],
+    "kind": "class",
+    "signature": "AnyElementOf(actual)",
+    "summary": "Proxies: a constraint applied to each element or cell of a value.",
+    "doc": "verifyThat(testCase, AnyElementOf(x), c) passes when one element satisfies c, EveryElementOf when all do. AnyCellOf and EveryCellOf do so with the contents of a cell array.",
+    "examples": [
+      {
+        "code": "testCase = matlab.unittest.TestCase.forInteractiveUse;\nimport matlab.unittest.constraints.*\nverifyThat(testCase, AnyElementOf([1 2 30]), IsGreaterThan(20))",
+        "expected": "Verification passed.\n"
+      },
+      {
+        "code": "testCase = matlab.unittest.TestCase.forInteractiveUse;\nimport matlab.unittest.constraints.*\nverifyThat(testCase, EveryCellOf({3, 'abc'}), ~IsEmpty)",
+        "expected": "Verification passed.\n"
+      }
+    ],
+    "differs": [
+      "An empty value in place of the array is refused."
+    ],
+    "status": "partial",
+    "see_also": [
+      "verifyThat"
+    ],
+    "tags": [
+      "language-dynamic"
+    ]
+  },
+  {
+    "name": "matlab.automation.diagnostics.StringDiagnostic",
+    "aliases": [
+      "matlab.automation.diagnostics.Diagnostic",
+      "matlab.automation.diagnostics.DisplayDiagnostic",
+      "matlab.automation.diagnostics.FunctionHandleDiagnostic",
+      "matlab.automation.diagnostics.Diagnostic.join",
+      "matlab.unittest.diagnostics.StringDiagnostic",
+      "matlab.unittest.diagnostics.DisplayDiagnostic",
+      "matlab.unittest.diagnostics.FunctionHandleDiagnostic",
+      "matlab.unittest.diagnostics.Diagnostic.join"
+    ],
+    "kind": "class",
+    "signature": "StringDiagnostic(text)",
+    "summary": "Diagnostics to pass to a qualification.",
+    "doc": "A failed qualification prints them under its test diagnostic: a text, the display of a value, or what a function prints. Diagnostic.join makes an array of diagnostics of its arguments.",
+    "examples": [
+      {
+        "code": "testCase = matlab.unittest.TestCase.forInteractiveUse;\nimport matlab.automation.diagnostics.*\nverifyTrue(testCase, false, StringDiagnostic('the lamp is off'))",
+        "expected": "Verification failed.\n    ----------------\n    Test Diagnostic:\n    ----------------\n    the lamp is off\n    ---------------------\n    Framework Diagnostic:\n    ---------------------\n    verifyTrue failed.\n    --> The value must evaluate to \"true\".\n    \n    Actual Value:\n      logical\n    \n       0\n"
+      },
+      {
+        "code": "testCase = matlab.unittest.TestCase.forInteractiveUse;\nimport matlab.automation.diagnostics.*\nverifyTrue(testCase, false, FunctionHandleDiagnostic(@() disp(6*9)))",
+        "expected": "Verification failed.\n    ----------------\n    Test Diagnostic:\n    ----------------\n        54\n    ---------------------\n    Framework Diagnostic:\n    ---------------------\n    verifyTrue failed.\n    --> The value must evaluate to \"true\".\n    \n    Actual Value:\n      logical\n    \n       0\n"
+      }
+    ],
+    "differs": [
+      "A diagnostic class of your own is refused."
+    ],
+    "status": "partial",
+    "see_also": [
+      "verifyThat"
+    ],
+    "tags": [
+      "language-dynamic"
+    ]
+  },
+  {
+    "name": "matlab.unittest.Scope",
+    "aliases": [
+      "matlab.unittest.Scope.TestMethod",
+      "matlab.unittest.Scope.TestClass",
+      "matlab.unittest.Scope.SharedTestFixture",
+      "matlab.automation.Verbosity",
+      "matlab.automation.Verbosity.None",
+      "matlab.automation.Verbosity.Terse",
+      "matlab.automation.Verbosity.Concise",
+      "matlab.automation.Verbosity.Detailed",
+      "matlab.automation.Verbosity.Verbose"
+    ],
+    "kind": "class",
+    "signature": "matlab.unittest.Scope.TestMethod",
+    "summary": "Named values of the testing framework.",
+    "doc": "Scope has TestMethod, TestClass and SharedTestFixture. matlab.automation.Verbosity has None, Terse, Concise, Detailed and Verbose.",
+    "examples": [
+      {
+        "code": "v = matlab.automation.Verbosity.Detailed",
+        "expected": "\nv = \n\n  Verbosity enumeration\n\n    Detailed\n\n"
+      }
+    ],
+    "differs": [
+      "The members have no arithmetic, comparisons or conversions to numbers."
+    ],
+    "status": "partial",
+    "see_also": [
+      "matlab.unittest.TestCase.forInteractiveUse"
+    ],
+    "tags": [
+      "language-dynamic"
+    ]
+  },
+  {
+    "name": "meta.class.fromName",
+    "aliases": [
+      "matlab.metadata.Class.fromName"
+    ],
+    "kind": "function",
+    "signature": "mc = meta.class.fromName(name)",
+    "summary": "The object that describes a class.",
+    "doc": "?Name gives the same object. It is an argument of verifyClass, IsOfClass and IsInstanceOf, and of verifyError for the class of an error.",
+    "examples": [
+      {
+        "code": "mc = ?containers.Map;\nmc.Name",
+        "expected": "\nans =\n\n    'containers.Map'\n\n"
+      }
+    ],
+    "differs": [
+      "Of the properties only those Sagebrush knows can be read; the others are refused, and so is a class it doesn't have."
+    ],
+    "status": "partial",
+    "see_also": [
+      "class",
+      "verifyClass"
+    ],
+    "tags": [
+      "language-dynamic"
+    ]
+  }
+]

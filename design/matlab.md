@@ -139,7 +139,9 @@ cases:
   with character-vector arguments. A statement is a command when its first
   word is followed by a space and a letter, digit or quote: a variable could
   never be followed by those. A `-` counts too for a few command names
-  (`save f -ascii`).
+  (`save f -ascii`), and an operator with no space after it for commands
+  that take paths, patterns or options (`cd ..`, `delete *.tmp`, `ls ./q`),
+  unless the name is a variable. A line that starts with `!` is refused.
 - Octave's `endif`, `endfor`, `!=` and `#` comments are accepted.
 - `assert(observed, expected[, tol])`, which MATLAB lacks, follows Octave 11.1
   (lib/_matlab_assert.py, loaded when that form is used): class, size, then each

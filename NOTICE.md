@@ -2027,6 +2027,30 @@ rows, DSYEVD's path there (DSYTD2, DSTEQR, DLAEV2 and DORMTR). Its license:
     (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
     OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
+### CFITSIO 4.5.0 (NASA's permissive license)
+
+`lib/_matlab_fn/files_fits.py` (MATLAB's FITS functions): the comments of the header records, the number formats, the
+splitting of long strings, the column type codes and the Rice coder, rewritten in Python from CFITSIO's `putkey.c`,
+`fitscore.c`, `editcol.c`, `checksum.c`, `imcompress.c` and `ricecomp.c` (the Rice coder, written by Richard White at
+STScI and given to CFITSIO in 1999). Its license:
+
+    Copyright (Unpublished--all rights reserved under the copyright laws of the United States), U.S. Government as
+    represented by the Administrator of the National Aeronautics and Space Administration.  No copyright is claimed in
+    the United States under Title 17, U.S. Code.
+
+    Permission to freely use, copy, modify, and distribute this software and its documentation without fee is hereby
+    granted, provided that this copyright notice and disclaimer of warranty appears in all copies.
+
+    DISCLAIMER: THE SOFTWARE IS PROVIDED 'AS IS' WITHOUT ANY WARRANTY OF ANY KIND, EITHER EXPRESSED, IMPLIED, OR
+    STATUTORY, INCLUDING, BUT NOT LIMITED TO, ANY WARRANTY THAT THE SOFTWARE WILL CONFORM TO SPECIFICATIONS, ANY IMPLIED
+    WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE, AND FREEDOM FROM INFRINGEMENT, AND ANY WARRANTY THAT
+    THE DOCUMENTATION WILL CONFORM TO THE SOFTWARE, OR ANY WARRANTY THAT THE SOFTWARE WILL BE ERROR FREE.  IN NO EVENT
+    SHALL NASA BE LIABLE FOR ANY DAMAGES, INCLUDING, BUT NOT LIMITED TO, DIRECT, INDIRECT, SPECIAL OR CONSEQUENTIAL
+    DAMAGES, ARISING OUT OF, RESULTING FROM, OR IN ANY WAY CONNECTED WITH THIS SOFTWARE, WHETHER OR NOT BASED UPON
+    WARRANTY, CONTRACT, TORT, OR OTHERWISE, WHETHER OR NOT INJURY WAS SUSTAINED BY PERSONS OR PROPERTY OR OTHERWISE, AND
+    WHETHER OR NOT LOSS WAS SUSTAINED FROM, OR AROSE OUT OF THE RESULTS OF, OR USE OF, THE SOFTWARE OR SERVICES PROVIDED
+    HEREUNDER.
+
 ### OpenBLAS: dnrm2 (BSD, The University of Texas at Austin)
 
 `dnrm2_x87` in `kernels/geev` and `nrm2x87` in `src/runtime/geev.ts` give the bits of OpenBLAS 0.3.33's

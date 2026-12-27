@@ -36,6 +36,9 @@ interface Tok {
   sp: boolean; // whitespace (or a continuation) right before it
   update?: boolean; // Octave read-modify-write target (analysis only)
   args?: string[]; // a command's words (format long)
+  operand?: boolean; // a command only if its name is no variable (ls ./q)
+  alt?: Tok[]; // such a command's text as what it is when its name is a variable: a statement, more after a dir *x';
+  err?: string; // why such a line can't be a command
   cont?: boolean; // (the end of input) the input ended in a continuation, `...`
   jit?: boolean; // a %#jit comment follows it
 }
@@ -48,11 +51,66 @@ const OCTAVE_ENDS = new Set(["endif", "endfor", "endwhile", "endfunction", "ends
 
 // longest first
 const OPS = ["==", "~=", "!=", "<=", ">=", "&&", "||", ".*", "./", ".\\", ".^", ".'", "+", "-", "*", "/", "\\", "^", "<", ">",
-  "&", "|", "~", "!", "=", "(", ")", "[", "]", "{", "}", ",", ";", ":", ".", "@"];
+  "&", "|", "~", "!", "=", "(", ")", "[", "]", "{", "}", ",", ";", ":", ".", "@", "?"];
 
 // Commands written without parentheses whose first argument starts with '-'
 // (save f -ascii); for any other name `x -1` is an expression.
 const DASH_COMMANDS = new Set(["save", "load", "format", "warning", "pkg", "close", "clear", "clearvars", "hold", "print", "graphics_toolkit", "addpath"]);
+
+// Commands whose arguments are paths, patterns or options: `ls ./q`, `delete *.tmp`, `who -file f`.  By MATLAB's rule
+// ("Choose Command Syntax or Function Syntax"), a name with a space before an operator and none after it is a command,
+// unless it is a variable.  For names outside this list that stays an expression, `x -1`: a variable of an earlier
+// cell is not known here.  (`..` is no operator, so it makes any name a command.)
+const PATH_COMMANDS = new Set(("addpath cd chdir clear clearvars copyfile csvread delete diary dir dlmread doc edit fileattrib fileread " +
+  "gunzip help importdata imread load ls mex mkdir movefile open readcell readlines readmatrix readtable rmdir rmpath run save type untar unzip what which who whos").split(" "));
+
+/** whether a program may clear a variable as it runs */
+const mayClear = (src: string) => /\b(clear\w*|eval\w*|feval|run)\b/.test(src);
+
+/** whether the text at k, after `name` and a space, is a command's first word and not an operator and its operand */
+function pathOperand(src: string, k: number, name: string): boolean {
+  if (src.startsWith("...", k)) return false;
+  if (src.startsWith("..", k)) return true;
+  if (!PATH_COMMANDS.has(name)) return false;
+  if (/[_$]/.test(src[k] ?? "")) return true;
+  const op = /^(?:&&|\|\||\.[*/\\^']|[-+*/\\^~<>&|@.])/.exec(src.slice(k, k + 2))?.[0];
+  // (an `=` is never a word here: ls =d and ls ==d are no commands)
+  return !!op && op !== ".'" && !/[ \t=]/.test(src[k + op.length] ?? "");
+}
+
+/** whether the tokens so far make `name` a variable for certain where they end: a parameter, an output, a global or a
+ * loop's variable there, or assigned by a statement that has run, not in another function nor in a branch that may not
+ * have.  Else the emitter finds it in the function's text (isVar), or it is known when the line runs. */
+function madeVariable(toks: Tok[], name: string): boolean {
+  // (the function the tokens end in, or from its end on none of what stood before it: left to the emitter)
+  let start = 0;
+  for (let k = toks.length - 1; k >= 0 && !start; k--) if (toks[k].t === "kw" && toks[k].v === "function") start = k;
+  const made = [false]; // (for each open block)
+  const brackets: string[] = [];
+  let first = true, multi = false, target = false, kw = "";
+  for (let k = start; k < toks.length; k++) {
+    const t = toks[k], open = made.length - 1;
+    if (!brackets.length && (t.t === "nl" || (t.t === "op" && (t.v === ";" || t.v === ",")))) { first = true; multi = target = false; kw = ""; continue; }
+    if (t.t === "op" && "([{".includes(t.v)) { if (first && t.v === "[") multi = true; brackets.push(t.v); }
+    else if (t.t === "op" && ")]}".includes(t.v)) brackets.pop();
+    else if (t.t === "op" && t.v === "=" && !brackets.length && target) made[open] = true;
+    else if (t.t === "kw" && !brackets.length) {
+      kw = t.v;
+      if (kw === "end") {
+        if (!open) return false;
+        made.pop();
+      } else if (["elseif", "else", "case", "otherwise", "catch"].includes(kw)) made[open] = false;
+      else if (["if", "for", "parfor", "while", "switch", "try"].includes(kw)) made.push(false);
+    } else if (t.t === "id" && t.v === name && !(toks[k - 1]?.t === "op" && toks[k - 1].v === ".")) {
+      if (kw === "function" || kw === "global" || kw === "persistent") made[open] = true;
+      // (a for loop's variable has a value after the loop too)
+      else if ((kw === "for" || kw === "parfor") && (toks[k - 1].t === "kw" || (toks[k - 2]?.t === "kw" && brackets.length === 1))) made[open - 1] = true;
+      else if (first || (multi && brackets.length === 1 && brackets[0] === "[")) target = true;
+    }
+    first = false;
+  }
+  return made.includes(true);
+}
 
 // The runtime spelling of a page-order identifier. The renamer checks
 // this same spelling against names taken anywhere in the notebook.
@@ -62,15 +120,24 @@ const OCTAVE_UPDATES = ["++", "--", "+=", "-=", "*=", "/=", "\\=", "^=", ".*=", 
 const OCTAVE_OPS = [...OCTAVE_UPDATES, ...OPS];
 
 export function lex(src: string, octave = false): Tok[] {
+  return lexFrom(src, octave);
+}
+
+/** where a statement starts, and, once lexed, where it ends; until: no earlier than there, with the statements after it */
+interface Place { i: number; line: number; lineStart: number; until: number }
+
+/** the tokens of src; `one`: of the statement at that place alone, never read as a command, its end then put there */
+function lexFrom(src: string, octave: boolean, one?: Place): Tok[] {
   const ops = octave ? OCTAVE_OPS : OPS;
   const out: Tok[] = [];
   const n = src.length;
-  let i = 0, line = 1, lineStart = 0;
+  let i = one?.i ?? 0, line = one?.line ?? 1, lineStart = one?.lineStart ?? 0;
   let sp = false;
   const stack: string[] = []; // open brackets
-  let stmtStart = true;
+  let stmtStart = !one;
   let argBlock = false; // inside an arguments block (no command syntax: `a double`)
   let cont = false; // a continuation since the last token
+  let clears: boolean | undefined; // (mayClear, when first asked)
   const col = () => i - lineStart + 1;
   const push = (t: TokT, v: string, L: number, C: number, extra: Partial<Tok> = {}) => {
     out.push({ t, v, line: L, col: C, sp, ...extra });
@@ -108,8 +175,49 @@ export function lex(src: string, octave = false): Tok[] {
     line++;
     lineStart = i;
   };
+  /** the words of the command `name` from k on, into args; where they end */
+  const commandWords = (k: number, args: string[], name: string, L: number, C: number): number => {
+    let a = k;
+    let depth = 0; // (unquoted brackets open in the words)
+    while (a < n && src[a] !== "\n" && src[a] !== ";" && src[a] !== "," && src[a] !== "%" && !(octave && src[a] === "#")) {
+      if (src[a] === " " || src[a] === "\t" || src[a] === "\r" || src[a] === "\f") { a++; continue; }
+      // (a no-break space or another of \s ends a word below and is none of MATLAB's spaces)
+      if (/\s/.test(src[a])) throw new MatlabSyntaxError(`invalid character '${src[a]}'`, L, C);
+      if (src.startsWith("...", a))
+        throw new MatlabSyntaxError(`'...' after a command's words (${name} ...) is not supported; use function syntax, e.g. ${name}('...')`, L, C);
+      let word = "";
+      while (a < n && !/[\s;,%]/.test(src[a]) && !(octave && src[a] === "#")) {
+        if ("([{".includes(src[a])) depth++;
+        else if (")]}".includes(src[a]) && depth > 0) depth--;
+        if (src[a] === "'" || (octave && src[a] === '"')) {
+          const quote = src[a++];
+          while (a < n && src[a] !== "\n") {
+            if (quote === '"' && src[a] === "\\" && a + 1 < n) {
+              if (src[a + 1] === "\n") { line++; lineStart = a + 2; }
+              word += src[a++] + src[a++];
+              continue;
+            }
+            if (src[a] === quote) {
+              if (src[a + 1] === quote) { word += quote; a += 2; continue; }
+              break;
+            }
+            word += src[a++];
+          }
+          if (a >= n || src[a] === "\n") throw new MatlabSyntaxError("unterminated character vector", L, C);
+          a++;
+        } else word += src[a++];
+      }
+      args.push(word);
+    }
+    // (a comma or semicolon inside a word's brackets, `clear -regexp a{0,31}`: whether it
+    // ends the command is not settled here, so refused rather than split)
+    if (depth > 0 && (src[a] === "," || src[a] === ";"))
+      throw new MatlabSyntaxError(`a '${src[a]}' inside brackets in command syntax (${name} ...) is not supported; use function syntax, e.g. ${name}('...')`, L, C);
+    return a;
+  };
   while (i < n) {
     const c = src[i];
+    if (one && i >= one.until && out.length && !stack.length && (c === "\n" || c === ";" || c === ",")) break;
     if (c === " " || c === "\t" || c === "\r" || c === "\f") { i++; sp = true; continue; }
     if (c === "." && src.startsWith("...", i)) {
       // continuation: the rest of the line is a comment, the newline is space
@@ -247,42 +355,54 @@ export function lex(src: string, octave = false): Tok[] {
         while (src[k] === " " || src[k] === "\t") k++;
         const d = src[k] ?? "";
         // (`x abc`, `x 1` and `x 'abc'` cannot be expressions)
-        const isCmd = /[A-Za-z0-9']/.test(d) || (octave && d === '"') || (d === "-" && /[A-Za-z]/.test(src[k + 1] ?? "") && DASH_COMMANDS.has(w))
+        let operand = false; // (a command by its spaces alone, `ls ./q`: with a variable ls it is ls./q)
+        const isCmd = /[A-Za-z0-9']/.test(d) || (octave && d === '"') || (d === "-" && /[A-Za-z]/.test(src[k + 1] ?? "") && DASH_COMMANDS.has(w) && !PATH_COMMANDS.has(w))
+          || (operand = pathOperand(src, k, w) && ((clears ??= mayClear(src)) || !madeVariable(out, w)))
           || (d === "+" && w === "format" && /^\+[ \t]*(\r?\n|[;,%]|$)/.test(src.slice(k, k + 200)));
         if (isCmd) {
+          // (with a variable of the name the line is the statement its text is, if it is one)
+          let commandError: string | undefined, alt: Tok[] | undefined, altError: MatlabSyntaxError | undefined;
+          let place: Place = { i, line, lineStart, until: 0 };
+          const asStatements = (until: number) => {
+            place = { i, line, lineStart, until };
+            alt = lexFrom(src, octave, place);
+            const [first] = new Parser(alt, octave ? new Set() : undefined).statements();
+            if (first.k === "assign") commandError = `${w} is no variable here, so this line assigns nothing: write ${w}.name = value without a space before the dot`;
+          };
+          const orNot = (f: () => void) => {
+            try {
+              f();
+            } catch (e) {
+              if (!(e instanceof MatlabSyntaxError)) throw e;
+              alt = undefined;
+              altError = e;
+            }
+          };
+          if (operand) orNot(() => asStatements(0));
           const args: string[] = [];
           let a = k;
-          let depth = 0; // (unquoted brackets open in the words)
-          while (a < n && src[a] !== "\n" && src[a] !== ";" && src[a] !== "," && src[a] !== "%" && !(octave && src[a] === "#")) {
-            if (src[a] === " " || src[a] === "\t" || src[a] === "\r") { a++; continue; }
-            let word = "";
-            while (a < n && !/[\s;,%]/.test(src[a]) && !(octave && src[a] === "#")) {
-              if ("([{".includes(src[a])) depth++;
-              else if (")]}".includes(src[a]) && depth > 0) depth--;
-              if (src[a] === "'" || (octave && src[a] === '"')) {
-                const quote = src[a++];
-                while (a < n && src[a] !== "\n") {
-                  if (quote === '"' && src[a] === "\\" && a + 1 < n) {
-                    if (src[a + 1] === "\n") { line++; lineStart = a + 2; }
-                    word += src[a++] + src[a++];
-                    continue;
-                  }
-                  if (src[a] === quote) {
-                    if (src[a + 1] === quote) { word += quote; a += 2; continue; }
-                    break;
-                  }
-                  word += src[a++];
-                }
-                a++;
-              } else word += src[a++];
-            }
-            args.push(word);
+          try {
+            a = commandWords(k, args, w, L, C);
+          } catch (e) {
+            // (dir *[1, 2 and dir *2 ... go on in the next line)
+            if (altError?.atEnd) throw altError;
+            if (!alt || !(e instanceof MatlabSyntaxError)) throw e;
+            commandError ??= e.message;
           }
-          // (a comma or semicolon inside a word's brackets, `clear -regexp a{0,31}`: whether it
-          // ends the command is not settled here, so refused rather than split)
-          if (depth > 0 && (src[a] === "," || src[a] === ";"))
-            throw new MatlabSyntaxError(`a '${src[a]}' inside brackets in command syntax (${w} ...) is not supported; use function syntax, e.g. ${w}('...')`, L, C);
-          push("cmd", w, L, C, { args });
+          if (alt && commandError === undefined) {
+            let e = a;
+            if (src[e] === "%" || (octave && src[e] === "#")) while (e < n && src[e] !== "\n") e++;
+            if (place.i > e) commandError = `this line is a command where ${w} is no variable, and the lines after it are not its words; use function syntax, e.g. ${w}('...')`;
+            // (dir *x'; y = z' is one quoted word of the command, and two statements)
+            else if (place.i < e) orNot(() => { asStatements(e); if (place.i !== e) alt = undefined; });
+          }
+          if (alt) {
+            push("cmd", w, L, C, { args, operand, alt, ...(commandError === undefined ? {} : { err: commandError }) });
+            ({ i, line, lineStart } = place);
+            cont = !!alt[alt.length - 1].cont;
+            continue;
+          }
+          push("cmd", w, L, C, operand ? { args, operand } : { args });
           i = a;
           continue;
         }
@@ -291,6 +411,8 @@ export function lex(src: string, octave = false): Tok[] {
       i = j;
       continue;
     }
+    if (c === "!" && stmtStart && !octave && !argBlock && !stack.length)
+      throw new MatlabSyntaxError("'!' at the start of a statement gives the line to the operating system, which is not supported in Sagebrush", L, C);
     let op = ops.find((o) => src.startsWith(o, i));
     if (!op) throw new MatlabSyntaxError(`invalid character '${c}'`, L, C);
     if (op === "!=") op = "~=";
@@ -302,6 +424,7 @@ export function lex(src: string, octave = false): Tok[] {
     if (startOfStmt) stmtStart = true;
     i += op === "~=" && src[i] === "!" ? 2 : op === "~" && src[i] === "!" ? 1 : op.length;
   }
+  if (one) Object.assign(one, { i, line, lineStart });
   out.push({ t: "eof", v: "", line, col: col(), sp, ...(cont ? { cont: true } : {}) });
   return out;
 }
@@ -351,7 +474,7 @@ export type Stmt = { line: number; col: number } & (
   | { k: "break" } | { k: "continue" } | { k: "return" }
   | { k: "global"; names: string[] }
   | { k: "persistent"; names: string[] }
-  | { k: "cmd"; name: string; args: string[]; print: boolean }
+  | { k: "cmd"; name: string; args: string[]; print: boolean; operand?: boolean; alt?: Stmt[]; err?: string }
 );
 
 // (nested: the functions defined in its body, in a file whose functions end with `end`; jit: marked %#jit)
@@ -424,7 +547,7 @@ class Parser {
       stmts.push(...this.statementAndSep());
       // A function's own updates stay in its workspace.
       if (this.octaveUpdates) for (let j = start; j < this.i; j++) {
-        if (this.toks[j].update) this.octaveUpdates.add(this.toks[j].v);
+        for (const t of [this.toks[j], ...(this.toks[j].alt ?? [])]) if (t.update) this.octaveUpdates.add(t.v);
       }
     }
   }
@@ -500,10 +623,24 @@ class Parser {
     return t.t === "kw" && ["end", "else", "elseif", "case", "otherwise", "catch", "function"].includes(t.v);
   }
 
+  /** the statements the tokens are, no function among them */
+  statements(): Stmt[] {
+    const out: Stmt[] = [];
+    for (this.skipSeps(); this.peek().t !== "eof"; this.skipSeps()) out.push(...this.statementAndSep());
+    return out;
+  }
+
+  /** another reading of a statement here, from its own tokens */
+  private reread(toks: Tok[]): Stmt[] {
+    const p = new Parser(toks, this.octaveUpdates);
+    p.nest = this.nest;
+    return p.statements();
+  }
+
   statement(): Stmt {
     const t = this.peek();
     const pos = { line: t.line, col: t.col };
-    if (t.t === "cmd") { this.next(); return { ...pos, k: "cmd", name: t.v, args: t.args!, print: true }; }
+    if (t.t === "cmd") { this.next(); return { ...pos, k: "cmd", name: t.v, args: t.args!, print: true, operand: t.operand, err: t.err, alt: t.alt && this.reread(t.alt) }; }
     if (t.t === "kw") {
       switch (t.v) {
         case "if": return { ...pos, ...this.ifStmt() };
@@ -1221,6 +1358,12 @@ class Parser {
       }
     }
     if (this.at("[") || this.at("{")) return this.matrix();
+    if (this.eat("?")) {
+      // (?Name, a class's meta.class object: kept as a handle named "?Name")
+      let name = "?" + this.ident();
+      while (this.at(".") && this.peek(1).t === "id") { this.next(); name += "." + this.next().v; }
+      return { k: "handle", name };
+    }
     if (this.at("@")) {
       this.next();
       if (this.at("(")) {
@@ -1357,6 +1500,12 @@ function ownImport(s: Stmt): boolean {
   return !!words && words.length > 0 && words.every((w) => /^[A-Za-z]\w*(\.[A-Za-z]\w*)*\.([A-Za-z]\w*|\*)$/.test(w));
 }
 
+/** a command as the call it is, its words character vectors */
+const commandCall = (s: Extract<Stmt, { k: "cmd" }>): Expr => ({
+  k: "index", e: { k: "id", name: s.name, line: s.line, col: s.col }, brace: false,
+  args: s.args.map((a) => ({ k: "str", v: a, dq: false })), frame: { code: "", n: s.args.length, cur: 0 },
+});
+
 /** whether an import list names the function `name` itself (import ns.name): such an import comes before nested and
  * local functions, where import ns.* comes after them (MATLAB's function precedence order) */
 const importsName = (name: string, imports?: string[]): boolean => !!imports && imports.some((i) => i.endsWith("." + name));
@@ -1377,7 +1526,8 @@ function assigned(stmts: Stmt[], out = new Set<string>()): Set<string> {
       case "switch": for (const [, b] of s.cases) assigned(b, out); if (s.otherwise) assigned(s.otherwise, out); break;
       case "try": assigned(s.body, out); if (s.id) out.add(s.id); assigned(s.handler, out); break;
       case "global": case "persistent": for (const n of s.names) out.add(n); break;
-      case "expr": case "cmd": break;
+      case "cmd": if (s.alt) assigned(s.alt, out); break;
+      case "expr": break;
     }
     // `ans` is assigned by expression statements
     if (s.k === "expr" || s.k === "cmd") out.add("ans");
@@ -1413,6 +1563,8 @@ function usedNames(stmts: Stmt[], out = new Set<string>()): Set<string> {
         case "while": freeNames(s.cond, out); walk(s.body); break;
         case "switch": freeNames(s.e, out); for (const [c, b] of s.cases) { freeNames(c, out); walk(b); } if (s.otherwise) walk(s.otherwise); break;
         case "try": walk(s.body); walk(s.handler); break;
+        // (ls ./q, which is ls./q where ls is a variable)
+        case "cmd": if (s.operand) { out.add(s.name); if (s.alt) walk(s.alt); } break;
       }
     }
   };
@@ -1455,6 +1607,7 @@ function indexAssigned(stmts: Stmt[], out = new Set<string>()): Set<string> {
       case "if": for (const [, b] of s.clauses) indexAssigned(b, out); if (s.els) indexAssigned(s.els, out); break;
       case "switch": for (const [, b] of s.cases) indexAssigned(b, out); if (s.otherwise) indexAssigned(s.otherwise, out); break;
       case "try": indexAssigned(s.body, out); indexAssigned(s.handler, out); break;
+      case "cmd": if (s.alt) indexAssigned(s.alt, out); break;
     }
   }
   return out;
@@ -1590,7 +1743,7 @@ class Emitter {
   /** a script found on the path (lib/_matlab_files.py): its statements run in the caller's workspace, the
    * workspace's globals; an error leaves it with its frame; `return` ends it */
   scriptFile(stmts: Stmt[], src: string, name: string): string {
-    this.mayClear = /\b(clear\w*|eval\w*|feval|run)\b/.test(src);
+    this.mayClear = mayClear(src);
     this.inScriptFile = true;
     this.emit("import _matlab as _m");
     this.emit("_L = 0");
@@ -1608,7 +1761,7 @@ class Emitter {
   }
 
   program(stmts: Stmt[], src: string): string {
-    this.mayClear = /\b(clear\w*|eval\w*|feval|run)\b/.test(src);
+    this.mayClear = mayClear(src);
     this.emit("import _matlab as _m");
     this.emit(`_m.begin(${JSON.stringify(this.filename)}, ${JSON.stringify(src)})`);
     this.emit("_L = 0");
@@ -1836,8 +1989,8 @@ class Emitter {
     switch (s.k) {
       case "expr": return this.exprStmt(s.e, s.print, scope);
       case "cmd": {
-        const call: Expr = { k: "index", e: { k: "id", name: s.name, line: s.line, col: s.col }, brace: false, args: s.args.map((a) => ({ k: "str", v: a, dq: false })), frame: { code: "", n: s.args.length, cur: 0 } };
-        return this.exprStmt(call, s.print, scope);
+        if (s.operand) return this.operandStmt(s, scope);
+        return this.exprStmt(commandCall(s), s.print, scope);
       }
       case "assign": return this.assign(s, scope);
       case "if": {
@@ -1929,6 +2082,38 @@ class Emitter {
         }
         return;
     }
+  }
+
+  /** ls ./q: the command, or ls./q where ls is a variable when the line runs (MATLAB's page "Choose Command Syntax or
+   * Function Syntax").  In a function its text says which names are variables; only clear makes one a command again */
+  private operandStmt(s: Extract<Stmt, { k: "cmd" }>, scope: Scope) {
+    const { name, alt } = s;
+    const known = this.isVar(name, scope);
+    const msg = `${name} is a variable here, so this line is not a command, and it is no expression that Sagebrush can read. Write ${name}('...') after clear ${name}.`;
+    const asVariable = () => {
+      if (!alt) { this.emit(`raise _m._err(${JSON.stringify(msg)})`); return; }
+      scope.vars.add(name);
+      alt.forEach((a, k) => this.stmt(k === alt.length - 1 && "print" in a ? { ...a, print: s.print } : a, scope));
+      if (!known && !assigned(alt).has(name)) scope.vars.delete(name);
+    };
+    const asCommand = () => {
+      if (s.err !== undefined) { this.emit(`raise _m._err(${JSON.stringify(s.err)})`); return; }
+      scope.vars.delete(name);
+      this.exprStmt(commandCall(s), s.print, scope);
+      if (known) scope.vars.add(name);
+    };
+    if (scope.fn && !(known && this.mayClear)) {
+      const why = known ? (alt ? undefined : msg) : s.err;
+      if (why !== undefined) throw new MatlabSyntaxError(why, s.line, s.col);
+      return known ? asVariable() : asCommand();
+    }
+    const py = pyName(name);
+    // (a function of the file is no variable)
+    const variable = scope.fn ? `not _m.is_cleared(${py})` : this.isFn(name, scope) ? `(${JSON.stringify(py)} in globals() and _m.wsvar(${py}))` : this.inWs(py, name, scope);
+    this.emit(`if ${variable}:`);
+    this.indent(asVariable);
+    this.emit("else:");
+    this.indent(asCommand);
   }
 
   /** the function whose persistent variables code in scope names: its file and its name */
@@ -2514,6 +2699,7 @@ class Emitter {
       }
       case "anon": return this.anon(e, scope);
       case "handle": {
+        if (e.name[0] === "?") return `_m._B["meta.class.fromName"].call(1, [_m.Char(${JSON.stringify(e.name.slice(1))})])`;
         if (this.isFn(e.name, scope)) return `_m.Handle(${this.lookup(e.name, scope)}, ${JSON.stringify(e.name)})`;
         // (a handle made in a class's methods resolves with the class's access)
         // (beside a private folder, with the code's imports, which come before the private folder's functions)
@@ -2570,6 +2756,11 @@ class Emitter {
     return this.mayClear && !scope.fn && !scope.anon && !scope.globals.has(name) && !this.isFn(name, scope) && this.isVar(name, scope);
   }
 
+  /** a function's variable after clear: with no value, and marked where that makes a command of its name again */
+  private cleared(name: string): string {
+    return `_m.${PATH_COMMANDS.has(name) ? "cleared" : "Undef"}(${JSON.stringify(name)})`;
+  }
+
   /** x(args): indexing a variable, or calling a function, with nargout */
   indexExpr(e: Extract<Expr, { k: "index" }>, scope: Scope, nargout: string): string {
     let base: string;
@@ -2597,7 +2788,7 @@ class Emitter {
             const lit = e.args.every((a) => a.k === "str" && /^[A-Za-z]\w*$/.test(a.v));
             const words = e.args.map((a) => (a as Extract<Expr, { k: "str" }>).v);
             const own = (ns: string[]) => ns.filter((n) => scope.vars.has(n) && !scope.globals.has(n) && !scope.persistents.has(n));
-            const undef = (ns: string[]) => `[${ns.map((n) => `(${pyName(n)} := _m.Undef(${JSON.stringify(n)}))`).join(", ")}]`;
+            const undef = (ns: string[]) => `[${ns.map((n) => `(${pyName(n)} := ${this.cleared(n)})`).join(", ")}]`;
             // (clear's ItemType words, which clearvars doesn't have: its arguments are names)
             const kw = f.name === "clear" && lit ? words.filter((w) => CLEAR_ITEMTYPES.has(w)) : [];
             // (the function's globals and persistents, which these lowerings can't unlink)
@@ -2634,7 +2825,7 @@ class Emitter {
             const defd = cands.length ? `[_n for _n, _v in (${pairs}${cands.length === 1 ? "," : ""}) if not _m._is_a(_v, _m.Undef)]` : "[]";
             const sel = `_m.clear_select(${JSON.stringify(f.name)}, ${this.argList(e.args, scope)}, ${defd}, ${JSON.stringify(prot)}, fns=True${this.pvArg()})`;
             e.frame.code = "_m.UNDEF";
-            const each = cands.map((n) => `((${pyName(n)} := _m.Undef(${JSON.stringify(n)})) if ${JSON.stringify(n)} in ${cs} else None)`);
+            const each = cands.map((n) => `((${pyName(n)} := ${this.cleared(n)}) if ${JSON.stringify(n)} in ${cs} else None)`);
             return `(${cs} := ${sel}, ${each.length ? each.join(", ") + ", " : ""}_m.NOVAL)[-1]`;
           })();
           const own = `_m.ws_call(${JSON.stringify(f.name)}, locals(), ${this.argList(e.args, scope)}, ${nargout}${this.pvArg()})`;
@@ -2881,7 +3072,7 @@ export function unparse(e: Expr, prec = 0): string {
     case "dynfield": return `${unparse(e.e, 11)}.(${unparse(e.name)})`;
     case "matrix": return `${e.cell ? "{" : "["}${e.rows.map((r) => r.map((a) => unparse(a)).join(",")).join(";")}${e.cell ? "}" : "]"}`;
     case "anon": return `@(${e.params.join(",")})${unparse(e.body)}`;
-    case "handle": return `@${e.name}`;
+    case "handle": return e.name[0] === "?" ? e.name : `@${e.name}`;
   }
 }
 
@@ -2898,7 +3089,7 @@ export function matlabToPython(src: string, filename = "<matlab>", opts: { cell?
   const tokens = lex(src, !!opts.octaveUpdates);
   // Leading underscores are legal in Octave. Use the same analysis
   // escape as Python keywords to keep them distinct from emitter locals.
-  if (opts.octaveUpdates) for (const t of tokens) {
+  if (opts.octaveUpdates) for (const t of tokens.flatMap((x) => [x, ...(x.alt ?? [])])) {
     if (t.t === "id" && t.v.startsWith("_")) t.v = "_k_" + t.v;
   }
   const p = new Parser(tokens, opts.octaveUpdates);
@@ -2999,6 +3190,7 @@ export function checkTreeDepth(stmts: Stmt[], functions: FuncDef[]): void {
         case "while": pushExpr(s.cond, d + 1, line, col); pushStmts(s.body, d + 1); break;
         case "switch": pushExpr(s.e, d + 1, line, col); for (const [c, b] of s.cases) { pushExpr(c, d + 1, line, col); pushStmts(b, d + 1); } if (s.otherwise) pushStmts(s.otherwise, d + 1); break;
         case "try": pushStmts(s.body, d + 1); pushStmts(s.handler, d + 1); break;
+        case "cmd": if (s.alt) pushStmts(s.alt, d); break;
       }
       continue;
     }
@@ -3037,6 +3229,7 @@ export function matlabFunctionFileToPython(src: string): string {
   if (stmts.length) throw new MatlabSyntaxError("a function file has statements outside its functions", stmts[0].line, stmts[0].col);
   checkTreeDepth([], p.functions);
   const em = new Emitter(p.functions, "");
+  em.mayClear = mayClear(src);
   em.mfile = '""';
   return checkPython(em.functionFile());
 }
@@ -3054,6 +3247,7 @@ export function matlabPathFileToPython(src: string, name: string, path = "", pri
     const cd = p.classFile();
     checkTreeDepth([], [...cd.locals, ...cd.methods.map((m) => m.f)]);
     const em = new Emitter(cd.locals, name);
+    em.mayClear = mayClear(src);
     em.fileFns = true;
     em.path = path;
     // (mfilename('class') there: the class's name)
@@ -3070,6 +3264,7 @@ export function matlabPathFileToPython(src: string, name: string, path = "", pri
   // (path: the file's absolute path, which mfilename gives; "" when unknown)
   if (!stmts.length && p.functions.length) {
     const em = new Emitter(p.functions, "");
+    em.mayClear = mayClear(src);
     em.fileFns = true;
     em.path = path;
     em.mfile = JSON.stringify(path);

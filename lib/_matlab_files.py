@@ -301,10 +301,20 @@ def imported(name, imports, wild=True):
             return f
     for e in imports if wild else ():
         if e.endswith(".*"):
-            f = _m._from_path(e[:-1] + name)
+            f = _m._from_path(e[:-1] + name) or _built_in(e[:-1] + name)
             if f is not None:
                 return f
     return None
+
+
+_built_ins = {}
+
+
+def _built_in(full):
+    """the built-in function or namespace a dotted name is (matlab.io.fits, of lib/_matlab_fn), or None"""
+    if full not in _built_ins:
+        _built_ins[full] = any(k.startswith(full + ".") for k in _m._B if "." in k)
+    return _m._B.get(full) or (_m.Namespace(full) if _built_ins[full] else None)
 
 
 @_m._bi("pkg")
