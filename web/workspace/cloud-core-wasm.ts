@@ -128,7 +128,7 @@ function repository(call: Awaited<ReturnType<typeof instance>>): Repo {
       //  That write is superseded there, never applied, so it can't refuse the batch either)
       const last = new Map(changes.map((c, i) => [c.path, i]));
       const wroteBefore = new Set(changes.filter((c, i) => (c.bytes !== null || c.from !== undefined) && last.get(c.path) !== i).map((c) => c.path));
-      const rows = changes.filter((c, i) => last.get(c.path) === i).flatMap(({ path, bytes, from, of, mtime_ms, mode }) => {
+      const rows = changes.filter((c, i) => last.get(c.path) === i).flatMap(({ path, bytes, from, of, mtime_ms, mode }): Record<string, unknown>[] => {
         const c = { path, mtime_ms, mode };
         if (from !== undefined) {
           if (bytes !== null) throw new CoreError("Unsupported", `${path}: both bytes and another file's`);

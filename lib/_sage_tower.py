@@ -213,11 +213,19 @@ class _TowerRing(_poly.PolynomialRing_):
         p, x = k.characteristic(), str(S.variable_name())
         if x == self._name and B == self._base:
             return s._R(f.list()), s
+        if p:
+            import _sage_series
+            zero = _sage_series._residue_beside_symbols(S, f, op or "+")
+            if zero is not None:
+                return (B(0), s) if zero else None
         if type(B).__name__ == "_SymbolicRing":
             # (f is one of its coefficients)
-            return None if p else (s._R([B(f)]), s)
+            # (0 as a symbol: 0*O(z^3) is O(z^3), where the series 0 would make it exact)
+            return (B(0) if op == "*" and not f else s._R([s._R._symbol(f)]), s)
         F = B.ring() if type(B).__name__ in ("_FractionField", "MFractionField") else B
         tower = type(F).__name__ == "_TowerRing"
+        if tower and F._symbolic:
+            return None  # (SR[y] takes no polynomial over GF(p); others are its elements, _over_series)
         over = {F._name, *map(str, F._inner.variable_names())} if tower else set(map(str, F.variable_names())) if hasattr(F, "_names") else ()
         if self._name in over and set(names) <= over and self._name not in names and (not self._field or F is not B or tower and F._field):
             # (f is one of its coefficients; an element of GF(p)['x']['y'] multiplies a series over QQ too)
@@ -412,6 +420,17 @@ def _with_series(op, f, s):
         t = f._ring._series_value(s, "*" if times else "+")
         t = t if t is None else (f, t)
     return None if t is None else op(*t)
+
+
+def _over_series(f, s):
+    """Whether s is a series that takes the polynomial f as a coefficient, y*t over QQ['x']['y']: its own
+    operators decide then. (y and a series in x meet in QQ[['x']]['y'] instead.)"""
+    if type(s).__name__ != "Series":
+        return False
+    import _sage_series
+    import _sage_common_ring
+    from _sage_series_coerce import other_order
+    return _sage_common_ring.beside_symbols(s._R, f) or not _sage_series._defers(s, f) or other_order(f, s, f.parent(), s._R) is not None
 
 
 def _is_series(x):
@@ -665,7 +684,7 @@ class _TowerPolynomial:
         """self and the series s, to be divided (s by self for the operator \\), in their common parent."""
         import _sage_series_poly
         if not self._ring._symbolic:
-            t = _sage_series_poly.pair(self, s, op) if _sage_series_poly.meets(self, s) else self._ring._beside(self, s)
+            t = _sage_series_poly.pair(self, s, op) if _sage_series_poly.meets(self, s) else self._ring._beside(self, s, "/")
             if t is not None:
                 return t
         raise TypeError("no arithmetic of %r with %r" % (self._ring, s))
@@ -739,6 +758,11 @@ class _TowerPolynomial:
             R = self._ring
             if R._symbolic:
                 return False
+            if type(other._R._base).__name__ == "_FractionField" and _over_series(self, other):
+                return other == self  # (the common ring decides, as on the other side: _sage_series._defers)
+            if _over_series(self, other):
+                # (a coefficient of the series, or in its variable: the series decides, as for + and *)
+                return NotImplemented
             if _sage_series_poly.meets(self, other):
                 try:
                     a, b = _sage_series_poly.pair(self, other, "==")
@@ -798,7 +822,7 @@ class _TowerPolynomial:
             sage: t*vector([1, 2]), vector([t, t + 1])*t == vector([t^2, t^2 + t])
             ((t, 2*t), True)
         """
-        if _several(other):
+        if _over_series(self, other) or _several(other):
             return NotImplemented
         r = _with_series(operator.add, self, other)
         if r is not None:
@@ -817,7 +841,7 @@ class _TowerPolynomial:
         return NotImplemented if _several(other) else (-self) + other
 
     def __mul__(self, other):
-        if _several(other):
+        if _over_series(self, other) or _several(other):
             return NotImplemented
         r = _with_series(operator.mul, self, other)
         if r is not None:
@@ -1046,6 +1070,8 @@ class _TowerPolynomial:
         return a.quo_rem(b)[0]
 
     def __truediv__(self, other):
+        if _over_series(self, other):
+            return NotImplemented
         if _is_series(other):
             import _sage_series_poly
             if not _sage_series_poly.meets(self, other):
