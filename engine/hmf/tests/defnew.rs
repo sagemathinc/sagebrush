@@ -145,3 +145,21 @@ fn agrees_with_the_sqrt5_newforms() {
     println!("{} levels with newforms checked", checked);
     assert!(checked > 5, "{}", checked);
 }
+
+/// The level (15727, 803 + sqrt 2) over Q(sqrt 2) and T_P, P = (sqrt 2):
+/// near the limit of the work, 13 s. The first and last coefficients are
+/// also those of the Hecke matrix as Sage 10.10 computes its polynomial,
+/// without the factor x - 3. That the limit lets it through is tested on
+/// every run in defnew.rs, a_newspace_of_dimension_655_is_admitted.
+#[test]
+#[ignore]
+fn polynomial_on_a_newspace_of_dimension_655() {
+    let f = QuadField::new(2).unwrap();
+    let o = MaximalOrder::new(&QuatAlg::unramified(f).unwrap()).unwrap();
+    let level = f.ideal(&[QElt::int(15727), QElt::new(803, 1)]).unwrap();
+    let ns = Newspaces::new(&o, &level).unwrap();
+    let c = ns.new_charpoly(&vec![(f.primes_above(2).unwrap()[0], 1)]).unwrap();
+    assert_eq!(c.len(), 656);
+    assert_eq!(c[652..], [-2930, -976, 3, 1].map(BigInt::from));
+    assert_eq!(c[0], "138054518379531518339447111091499627570695".parse().unwrap());
+}

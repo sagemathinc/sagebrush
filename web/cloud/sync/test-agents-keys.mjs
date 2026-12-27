@@ -107,10 +107,12 @@ try {
     await P.until(`(${shown})?.matches(".code-edit")`, 10000);
     return P.ev(`(async () => { const ta = ${shown}, type = (t) => { ta.value = t; ta.dispatchEvent(new Event("input", { bubbles: true })); }; ${js} return true; })()`);
   };
-  /** …typed in, and the file changed elsewhere before that is saved: refused, the text only on the screen. */
+  /** …typed in, which can't be saved, and the file changed elsewhere: the text is only on the screen. */
   const refused = async (P, path, typed, there) => {
-    await edit(P, path, `type(${J(typed)}); await ${W}.putFile(${J(path)}, new TextEncoder().encode(${J(there)}));`);
-    await P.until(`/Not saved: changed or replaced elsewhere/.test(document.querySelector("#artifacts").innerText)`, 15000);
+    await edit(P, path, `const w = ${W}, write = w.write; w.write = (p, ...a) => (p === ${J(path)} ? Promise.reject(new Error("no room for it")) : write.call(w, p, ...a)); type(${J(typed)});`);
+    await P.until(`/Not saved: no room for it/.test(document.querySelector("#artifacts").innerText)`, 15000);
+    await P.ev(`(delete ${W}.write, true)`);
+    await put(P, path, there);
   };
   const menu = (P, label) => P.ev(`(() => { document.querySelector("#acctslot .sbacct-btn").click(); const b = [...document.querySelectorAll("#acctslot .sbacct-menu button")].find((x) => x.textContent === ${J(label)} && !x.hidden); if (!b) return false; b.click(); return true; })()`);
   const gone = (P) => P.until(`!${DLG}`, 30000).catch(async (e) => { throw new Error(`still open: ${J(await text(P))}: ${e.message}`); });
@@ -1036,6 +1038,8 @@ try {
     const at = q.loads;
     await q.ev(`(window.asks = [], window.confirm = (t) => { asks.push(t); return false; }, true)`);
     await menu(q, "Sign out");
+    // (whether to sign out at all is asked before it)
+    await q.until(`(() => { const b = [...document.querySelectorAll("dialog.sbacct-ask[open] button")].find((x) => x.textContent === "Sign out"); b?.click(); return !!b; })()`, 30000);
     await q.until(`asks.length > 0`, 30000);
     const asks = await q.ev(`asks`), hook = `window.__sbAccountHooks.begun()`;
     ok((await q.ev(hook)) === true && (await a.ev(hook)) === false, "the page itself knows that something begun in q may still finish, and nothing in a");

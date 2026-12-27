@@ -352,6 +352,17 @@ export function openDatabase(file: string, opts: { readonly?: boolean } = {}): D
   return opts.readonly ? new Database(file, { readonly: true }) : new Database(file, { create: true });
 }
 
+/** The folder of a database just switched to its write-ahead log, made durable before there is any data: the undo journal
+ * of that switch, back after a power cut, would take the database back to nothing (halfMade) */
+export function syncNew(file: string): void {
+  gate()?.enter("statement", `sync the folder of ${file}`);
+  try {
+    fsyncPath(dirname(file));
+  } catch (e) {
+    throw gate()?.poison(`the folder of ${file} couldn't be made durable: ${(e as Error).message}`, e) ?? e;
+  }
+}
+
 /** A database's write-ahead log written into it and cut to nothing: what was deleted, overwritten in the database itself
  * (secure_delete), is till then still in the log as it was.  Whether it was: not while something reads it (a backup). */
 export function emptyLog(db: Database): boolean {
@@ -504,9 +515,74 @@ function bootTime(): number {
   return m ? Number(m[1]) * 1000 : Infinity;
 }
 
+/** Whether the database at `f`, which SQLite refused to read read-only (`e`), was killed in its very first write (ours:
+ * PRAGMA journal_mode=WAL, one page), so that nothing can be lost by going on.  SQLite says that much of any database with
+ * an undo journal beside it, and opened for writing it applies that journal: one of a first write empties the file, also a
+ * database full of data that it isn't of.  So only a single page without any table, no log beside it, and a journal that
+ * says there was no page before */
+export function halfMade(f: string, e: unknown): boolean {
+  if ((e as { code?: unknown } | null)?.code !== "SQLITE_READONLY_ROLLBACK") return false;
+  if (existsSync(`${f}-wal`) && statSync(`${f}-wal`).size > 0) return false;
+  const page = statSync(f).size <= 65536 ? readFileSync(f) : null;
+  // (its page size: 1 stands for 65536; and how many rows the list of its tables has)
+  if (!page || page.length < 512 || page.length !== (page.readUInt16BE(16) === 1 ? 65536 : page.readUInt16BE(16)) || page.readUInt16BE(103) !== 0) return false;
+  // (the journal's header: 8 bytes that mark it, its records, a nonce, the pages there were before)
+  const journal = readFileSync(`${f}-journal`);
+  return journal.length >= 28 && journal.subarray(0, 8).toString("hex") === "d9d505f920a163d7" && journal.readUInt32BE(16) === 0;
+}
+
+/** `read` of a database opened read-only; one that is half made is first taken back by SQLite to before its first write */
+function readDatabase<T>(f: string, read: (d: Database) => T): T {
+  const once = () => {
+    const d = new Database(f, { readonly: true });
+    try {
+      return read(d);
+    } finally {
+      d.close();
+    }
+  };
+  try {
+    return once();
+  } catch (e) {
+    if (!halfMade(f, e)) throw e;
+    const d = new Database(f, { readwrite: true });
+    try {
+      d.query("SELECT count(*) FROM sqlite_master").get();
+    } finally {
+      d.close();
+    }
+    // (the journal's removal made durable: back after a power cut, it would undo what is written from here on)
+    fsyncPath(dirname(f));
+    return once();
+  }
+}
+
+/** What is wrong with a disk bucket's index before it is opened; null: nothing.  Its table of files is made before the
+ * first file, so files without that table aren't a new bucket's.  Nothing is written.  `read` false: no database is read */
+export function indexLost(bucket: string, read = true): string | null {
+  const data = join(bucket, "data"), index = join(bucket, "index.sqlite");
+  const there = existsSync(index);
+  if (!existsSync(data) || (there && (!read || hasObjects(index)))) return null;
+  const n = readdirSync(data).filter((f) => /^[0-9a-f]{32}$/.test(f)).length;
+  return n ? `${index}: ${there ? "without its table of files" : "missing"}, with ${n} of its files still there` : null;
+}
+
+function hasObjects(index: string): boolean {
+  const d = new Database(index, { readonly: true });
+  try {
+    return !!d.query("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'objects'").get();
+  } catch (e) {
+    if (halfMade(index, e)) return false;
+    throw e;
+  } finally {
+    d.close();
+  }
+}
+
 /**
- * Every database's PRAGMA integrity_check (opened read-only: nothing written, nothing checkpointed), and every object a
- * disk bucket's index lists present at its size.  The problems found, none when all is well.
+ * Every database's PRAGMA integrity_check (opened read-only: nothing written, nothing checkpointed, but for one left
+ * half made: readDatabase), and every object a disk bucket's index lists present at its size.  The problems found, none
+ * when all is well.
  */
 export function integrityCheck(dirs: string[], buckets: string[], say: (line: string) => void = () => {}): string[] {
   const problems: string[] = [];
@@ -518,23 +594,24 @@ export function integrityCheck(dirs: string[], buckets: string[], say: (line: st
       say(`Checking the databases: ${i} of ${all.length}. Please wait; a reboot would only start this over.`);
     }
     try {
-      const d = new Database(f, { readonly: true });
-      try {
-        const r = d.query("PRAGMA integrity_check").all() as { integrity_check: string }[];
-        if (r.length !== 1 || r[0].integrity_check !== "ok") problems.push(`${f}: ${r.slice(0, 5).map((x) => x.integrity_check).join("; ")}`);
-      } finally {
-        d.close();
-      }
+      const r = readDatabase(f, (d) => d.query("PRAGMA integrity_check").all() as { integrity_check: string }[]);
+      if (r.length !== 1 || r[0].integrity_check !== "ok") problems.push(`${f}: ${r.slice(0, 5).map((x) => x.integrity_check).join("; ")}`);
     } catch (e) {
       problems.push(`${f}: ${(e as Error).message}`);
     }
   }
   for (const b of buckets) {
     const idx = join(b, "index.sqlite");
-    if (!existsSync(idx)) continue;
     try {
+      if (!existsSync(idx)) {
+        const lost = indexLost(b);
+        if (lost) problems.push(lost);
+        continue;
+      }
       const d = new Database(idx, { readonly: true });
       try {
+        // (killed before its index had anything in it: a bucket never used, if its folder for files, made first, is there and empty)
+        if (!d.query("SELECT 1 FROM sqlite_master").get() && existsSync(join(b, "data")) && !readdirSync(join(b, "data")).length) continue;
         for (const r of d.query("SELECT key, id, size FROM objects").iterate() as Iterable<{ key: Uint8Array; id: string; size: number }>) {
           const f = join(b, "data", r.id);
           const size = existsSync(f) ? statSync(f).size : -1;

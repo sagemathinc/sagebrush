@@ -15,6 +15,8 @@ This file belongs to no single function. It names what a user can meet in any pr
 | The number of a running call (`sys.nframe()`, `sys.call(1)`, `sys.call(-1)`) | A number, a call | Refused by the part that asks: Rill counts only the program's own functions |
 | One of R's own packages taken off the search path, or asked for its names | Done | "taking one of R's own packages off the search path, or moving it"; "a variable of package:stats's environment". Rill keeps no list of which name is in which package |
 | `<<-` to a variable of an attached list, inside `with()` | Not asked | "<<- to a variable on the search path here" |
+| An error in a default that is evaluated after its call has ended, where the header would show a value that `do.call()` with a name gave: `mk <- function(x, z = stop("late")) function() z; f <- do.call("mk", list(c(1, 2, 3))); f()`; the same with a text of more than 4,000 letters | Not asked | "showing the arguments of a call that has ended". An ended call keeps no such values, so that they don't hold memory. A single number, a formula or a shorter text is shown, and `tryCatch()` gets the message `late` |
+| `get()`, `get0()`, `mget()` from an environment that stands before R's own packages on the search path, for a name that R and an entry attached behind those packages both have | One of the two | Refused in words: Rill keeps no list of which of R's names is in which package. `exists()` is `TRUE` |
 
 ## Other than in R
 | Input | R | Rill |

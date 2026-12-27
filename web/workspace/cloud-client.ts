@@ -196,6 +196,13 @@ export class CloudClient {
     return (await this.parse(await this.call("GET", `volumes/${CloudClient.vid(vid)}/head`))) as Head;
   }
 
+  /** What the volume takes in Cloud's storage: its objects as they are stored (sealed), with the versions it keeps. */
+  async usage(vid: string): Promise<{ bytes: number; generation: number }> {
+    const u = (await this.parse(await this.call("GET", `volumes/${CloudClient.vid(vid)}/usage`))) as { bytes?: unknown; generation?: unknown };
+    if (!Number.isSafeInteger(u?.bytes) || (u.bytes as number) < 0 || !Number.isSafeInteger(u.generation)) throw new CloudError(0, "invalid", "a volume's usage: not a number of bytes");
+    return u as { bytes: number; generation: number };
+  }
+
   // ---- a push: its lease, its staged objects, its commit
   /** A lease to stage objects against base_generation.  The route grants it whatever the volume's generation is: a stale
    *  base is found at commit (a 409 carrying the current generation and snapshot). */

@@ -1,0 +1,57 @@
+{
+ "engine/algo-partition-birch/tests/rebuild.rs :: cancel_in_rebuild_leaves_the_tree_unchanged :: assert_eq!(t.params().threshold, 0.05); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (max_iter, tol, max_cluster_size) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-partition-birch/tests/rebuild.rs :: cancel_in_rebuild_leaves_the_tree_unchanged :: let mut t = Tree::new(Params { threshold: 0.05, branching: 10, form: FeatureForm::Betula }).unwrap(); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (max_iter, tol, max_cluster_size) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-partition-birch/tests/rebuild.rs :: limit_with_classic_form_terminates :: fn limit_with_classic_form_terminates() { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (max_iter, tol, max_cluster_size) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-partition-birch/tests/rebuild.rs :: limit_with_classic_form_terminates :: let mut t = Tree::new(Params { threshold: 1e-9, branching: 4, form: FeatureForm::Classic }).unwrap(); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (max_iter, tol, max_cluster_size) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-partition-birch/tests/rebuild.rs :: limit_with_classic_form_terminates :: t.insert_batch_limited(dense(&data, 1), None, 3, &no).unwrap(); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (max_iter, tol, max_cluster_size) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-partition-birch/tests/rebuild.rs :: memory_limit_is_respected :: fn memory_limit_is_respected() { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (max_iter, tol, max_cluster_size) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-partition-birch/tests/rebuild.rs :: memory_limit_is_respected :: let mut t = Tree::new(Params { threshold: 1e-3, branching: 8, form: FeatureForm::Betula }).unwrap(); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (max_iter, tol, max_cluster_size) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-partition-birch/tests/rebuild.rs :: memory_limit_is_respected :: let rep = t.insert_batch_limited(dense(&data, 3), None, lim, &no).unwrap(); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (max_iter, tol, max_cluster_size) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-partition-birch/tests/rebuild.rs :: memory_limit_is_respected :: println!(\"limit {lim}: {} rebuilds, final T {}\", rep.rebuilds, t.params().threshold); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (max_iter, tol, max_cluster_size) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-partition-birch/tests/rebuild.rs :: partial_batches_equal_one_batch :: let p = Params { threshold: 0.6, branching: 9, form: FeatureForm::Betula }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (max_iter, tol, max_cluster_size) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-partition-birch/tests/rebuild.rs :: rebuild_keeps_totals_and_invariants :: let mut t = Tree::new(Params { threshold: 3.0, branching: 6, form: FeatureForm::Betula }).unwrap(); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (max_iter, tol, max_cluster_size) and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}

@@ -114,6 +114,8 @@ def colormap(t, name="viridis"):
     A name matplotlib lacks is viridis here: its callers check the names."""
     if not isinstance(name, str) and hasattr(name, "_color"):  # a matplotlib.colors colormap
         return name._color(0.0 if t != t else max(0.0, min(1.0, t)))
+    if not isinstance(name, str) and callable(name) and hasattr(name, "N"):  # the installed matplotlib's
+        return "#%02x%02x%02x" % tuple(round(float(c) * 255) for c in name(0.0 if t != t else float(t))[:3])
     tab = cmap_table(name if isinstance(name, str) else "viridis") or cmap_table("viridis")
     n = len(tab)
     i = 0 if t != t or t <= 0 else n - 1 if t >= 1 else min(n - 1, int(t * n))
@@ -3966,6 +3968,10 @@ class Panel:
             if o.get("xtick_labels") is False or not math.isfinite(xrot):
                 continue
             ly = (P.top + P.h if frame else min(max(ax_y, P.top), P.top + P.h)) + self._xtick_base(ts)
+            if o.get("xtick_place"):
+                # (matplotlib's ha=, va= or rotation_mode= of tick labels)
+                labels.append(self._x_label_svg(s, p[0], ly - ts * 0.8, ts, xrot, xw, "tick"))
+                continue
             if xrot:
                 # (turned as matplotlib's default rotation_mode places it:
                 # the turned label's box centred under the tick, its top

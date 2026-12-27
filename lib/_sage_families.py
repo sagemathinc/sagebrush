@@ -1,6 +1,7 @@
 """Combinatorial families in Sage enumeration order."""
 
 import itertools as _it
+import operator as _op
 import sys as _sys
 from math import factorial as _factorial
 from _sage_combinat import (
@@ -138,8 +139,15 @@ class BinaryTrees(_Family):
             yield stack[0]
 
 
+def _label(v):
+    """The place of a label among the others: tuples by their entries, texts by themselves, not as they are printed."""
+    if isinstance(v, tuple):
+        return 2, tuple(map(_label, v)), ""
+    return (1, 0, v) if isinstance(v, str) else _key(v)
+
+
 def _block_text(block):
-    return "{" + ", ".join(map(repr, sorted(block, key=_key))) + "}"
+    return "{" + ", ".join(map(repr, sorted(block, key=_label))) + "}"
 
 
 class _SetPartition(_Element):
@@ -151,6 +159,23 @@ class _SetPartition(_Element):
             return other._entries
         return NotImplemented
 
+    # (lexicographic order: a set partition is the list of its blocks, by their least elements, and a block the list of
+    # its elements in increasing order; < between two sets would be inclusion. 1 and (1,) have no order)
+    def _rows(self):
+        return [sorted(block, key=_label) for block in self]
+
+    def __lt__(self, other):
+        return bool(self._rows() < other._rows()) if isinstance(other, _SetPartition) else NotImplemented
+
+    def __le__(self, other):
+        return bool(self._rows() <= other._rows()) if isinstance(other, _SetPartition) else NotImplemented
+
+    def __gt__(self, other):
+        return bool(self._rows() > other._rows()) if isinstance(other, _SetPartition) else NotImplemented
+
+    def __ge__(self, other):
+        return bool(self._rows() >= other._rows()) if isinstance(other, _SetPartition) else NotImplemented
+
 
 class _OrderedPartition(_Element):
     def __repr__(self):
@@ -161,6 +186,7 @@ class SetPartitions(_Family):
     """Partitions of a finite set, optionally into k nonempty blocks."""
 
     _ordered = False
+    _slice_lists = True
 
     def __init__(self, s, k=None):
         if _is_int(s):
@@ -172,7 +198,7 @@ class SetPartitions(_Family):
                 raise ValueError("the ground set must be finite")
             _admit_list(int(s.cardinality()))
         self._ground = _Set(s)
-        self._items = list(self._ground) if self._ordered else sorted(self._ground, key=_key)
+        self._items = list(self._ground) if self._ordered else sorted(self._ground, key=_label)
         self._n = len(self._items)
         self._sizes = None
         if isinstance(k, (list, tuple)):
@@ -198,7 +224,7 @@ class SetPartitions(_Family):
             raise ValueError("not a set partition")
         if self._ordered:
             return _OrderedPartition(self, blocks)
-        blocks.sort(key=lambda block: min(map(_key, block)))
+        blocks.sort(key=lambda block: min(map(_label, block)))
         return _SetPartition(self, blocks)
 
     def __repr__(self):
@@ -894,22 +920,57 @@ def oeis(*args, **kwds):
 
 
 class SymmetricFunctions:
-    """Symmetric functions over the rationals in the power-sum basis."""
+    """Symmetric functions over the rationals in the power-sum basis.
 
-    def __init__(self, base):
+    EXAMPLES::
+
+        sage: p = SymmetricFunctions(QQ).p(); p
+        Symmetric Functions over Rational Field in the powersum basis
+        sage: p[2]*p[1], (p[1] + p[2])^2, p is SymmetricFunctions(QQ).powersum()
+        (p[2, 1], p[1, 1] + 2*p[2, 1] + p[2, 2], True)
+    """
+
+    _made = None
+
+    def __new__(cls, base):
         if base is not _sa().QQ:
             raise NotImplementedError("Symmetric functions require QQ")
+        # (one object, as in Sage)
+        if cls._made is None:
+            cls._made = object.__new__(cls)
+        return cls._made
+
+    def __init__(self, base):
+        pass
+
+    def __reduce__(self):
+        return SymmetricFunctions, (_sa().QQ,)
 
     def __repr__(self):
         return "Symmetric Functions over Rational Field"
 
+    def base_ring(self):
+        return _sa().QQ
+
     def powersum(self):
         return _PowerSumBasis()
 
+    p = power = powersum
+
 
 class _PowerSumBasis:
+    _made = None
+
+    def __new__(cls):
+        if cls._made is None:
+            cls._made = object.__new__(cls)
+        return cls._made
+
     def __repr__(self):
         return "Symmetric Functions over Rational Field in the powersum basis"
+
+    def base_ring(self):
+        return _sa().QQ
 
     def sum_of_terms(self, terms):
         coefficients = {}
@@ -917,6 +978,38 @@ class _PowerSumBasis:
             key = tuple(int(i) for i in _Partition(partition))
             coefficients[key] = coefficients.get(key, 0) + _sa().QQ(value)
         return _PowerSum({p: c for p, c in coefficients.items() if c})
+
+    def __getitem__(self, parts):
+        """p[2], p[2,1] or p[partition]."""
+        if _is_int(parts):
+            parts = [parts]
+        elif isinstance(parts, (str, slice)):
+            raise ValueError("%r is not a partition" % (parts,))
+        return self.sum_of_terms([(list(parts), 1)])
+
+    def __call__(self, x):
+        if isinstance(x, _PowerSum):
+            return x
+        c = _coefficient(x)
+        if c is not None:
+            return self.sum_of_terms([((), c)])
+        if not isinstance(x, (list, tuple, _Partition)):
+            raise TypeError("can't make a symmetric function of %r" % (x,))
+        try:
+            return self[x]
+        except ValueError as e:
+            raise TypeError(str(e)) from None
+
+    def one(self):
+        return self(1)
+
+    def zero(self):
+        return self(0)
+
+
+def _coefficient(x):
+    """The rational number that an integer or a rational is, else None."""
+    return _sa().QQ(x) if isinstance(x, (int, _sa().Rational)) else None
 
 
 class _PowerSum:
@@ -933,6 +1026,9 @@ class _PowerSum:
             return "0"
         return ("-" if terms[0][0] == "-" else "") + " ".join(terms)[2:]
 
+    def parent(self):
+        return _PowerSumBasis()
+
     def __eq__(self, other):
         if isinstance(other, _PowerSum):
             return self._terms == other._terms
@@ -946,6 +1042,79 @@ class _PowerSum:
     def __hash__(self):
         # Even a constant is hashed as a formal sum in Sage.
         return hash(frozenset(self._terms.items()))
+
+    @staticmethod
+    def _other(x):
+        """The terms of a second operand (a number is a multiple of p[]), or None."""
+        if isinstance(x, _PowerSum):
+            return x._terms
+        c = _coefficient(x)
+        return None if c is None else {(): c} if c else {}
+
+    def _plus(self, terms, sign):
+        out = dict(self._terms)
+        for p, c in terms.items():
+            c = out.pop(p, 0) + sign * c
+            if c:
+                out[p] = c
+        return _PowerSum(out)
+
+    def __add__(self, other):
+        terms = self._other(other)
+        return NotImplemented if terms is None else self._plus(terms, 1)
+
+    __radd__ = __add__
+
+    def __sub__(self, other):
+        terms = self._other(other)
+        return NotImplemented if terms is None else self._plus(terms, -1)
+
+    def __rsub__(self, other):
+        terms = self._other(other)
+        return NotImplemented if terms is None else (-self)._plus(terms, 1)
+
+    def __neg__(self):
+        return _PowerSum({p: -c for p, c in self._terms.items()})
+
+    def __pos__(self):
+        return self
+
+    def __mul__(self, other):
+        # (the power sums are free generators: p[a]*p[b] has the parts of both)
+        terms = self._other(other)
+        if terms is None:
+            return NotImplemented
+        out = {}
+        for p, c in self._terms.items():
+            for q, d in terms.items():
+                key = tuple(sorted(p + q, reverse=True))
+                out[key] = out.get(key, 0) + c * d
+        return _PowerSum({p: c for p, c in out.items() if c})
+
+    __rmul__ = __mul__
+
+    def __pow__(self, n):
+        if isinstance(n, _sa().Rational):
+            raise TypeError("the exponent must be an integer, not the rational number %s" % n)
+        n = _op.index(n)  # (2.0 is a TypeError)
+        if n < 0 and [*self._terms] == [()]:
+            return _PowerSum({(): self._terms[()] ** n})
+        n = _nonneg(n, "the exponent")
+        result, square = self.parent().one(), self
+        while n:
+            if n & 1:
+                result = result * square
+            n >>= 1
+            if n:
+                square = square * square
+        return result
+
+    def degree(self):
+        """The greatest size of a partition; 0 for 0."""
+        return _Z(max(map(sum, self._terms), default=0))
+
+    def coefficient(self, partition):
+        return self._terms.get(tuple(int(i) for i in _Partition(partition)), _sa().QQ(0))
 
     def __truediv__(self, scalar):
         scalar = _sa().QQ(scalar)
