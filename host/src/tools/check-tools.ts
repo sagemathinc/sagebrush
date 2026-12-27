@@ -91,11 +91,13 @@ export function registerCheckTools(t: ToolTable, o: CheckToolsOptions) {
     description: "Build a .tex file and see it, as the person's LaTeX editor shows it: whether it built, each error and warning with its file and line, how many pages (or beamer frames), and one of them as a picture (page: which; the first if you don't say). Nothing is written beside the document. After you change a .tex, build it, look at the page, and tell the person what the build said.",
     inputSchema: { type: "object", properties: { path: ADDR, page: { type: "integer" } }, required: ["path"], additionalProperties: false },
     handler: answer(async (a, chat) => {
-      const r = fileOf(a.path, /\.tex$/i, "isn't a .tex file: latex_build builds LaTeX documents (notebook_check checks a notebook)"), dir = dirname(r.abs);
+      const r = fileOf(a.path, /\.tex$/i, "isn't a .tex file: latex_build builds LaTeX documents (notebook_check checks a notebook)");
+      // The renderer resolves inputs relative to the real document, inside its working folder.
+      const doc = realpathSync(r.abs), dir = dirname(doc);
       const tmp = mkdtempSync(join(tmpdir(), "sb-latex-build-"));
       try {
         mkdirSync(join(tmp, "out"));
-        const run = await sagebrush(chat, ["latex", "render", r.abs, "-o", join(tmp, "out", "doc.html"), "--png", join(tmp, "png"), "--json"], dir, L.buildMs, tmp), j = report(run);
+        const run = await sagebrush(chat, ["latex", "render", doc, "-o", join(tmp, "out", "doc.html"), "--png", join(tmp, "png"), "--json"], dir, L.buildMs, tmp), j = report(run);
         if (!j?.check) throw new FsError(`the build didn't finish${run.late ? " in time" : ""}: ${last(run)}`);
         const probs: any[] = Array.isArray(j.check.problems) ? j.check.problems : [], shots: any[] = Array.isArray(j.png?.pages) ? j.png.pages : [];
         const errors = probs.filter((p) => p.severity === "error").length, unit = j.check.class === "beamer" ? "frame" : "page";

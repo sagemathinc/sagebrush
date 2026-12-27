@@ -69,6 +69,13 @@ const end = async (chat = A) => { writeFileSync(HOLD, "-none-"); await until(() 
   ok(r.images?.length === 1 && r.images[0].mimeType === "image/png" && r.images[0].data === PNG.toString("base64") && /page 2 of 3/.test(r.text), "the page asked for is the picture", r.images);
   ok(run.a.slice(0, 3).join() === `latex,render,${doc}` && run.cwd === join(home, "work", "paper"), "the program is given the file, in its folder", run);
   ok(!run.env.includes("SB_HOST_TOKEN") && readdirSync(join(home, "work", "paper")).join() === "doc.tex" && !readdirSync(tmp).some((n) => n.startsWith("sb-latex-build-")), "nothing is left beside the document, nor in the temporary folder", readdirSync(tmp));
+  // The renderer resolves inputs inside its working folder, relative to the real document.
+  mkdirSync(join(home, "work", "paper", "links"));
+  symlinkSync("../doc.tex", join(home, "work", "paper", "links", "alias.tex"));
+  const linked = await call("latex_build", { path: "lab:~/work/paper/links/alias.tex" }), via = ran().at(-1);
+  ok(!linked.isError && via.cwd === run.cwd && realpathSync(via.a[2]) === doc &&
+    linked.text.includes("lab:~/work/paper/links/alias.tex") && linked.text.includes("lab:~/work/paper/ch/one.tex:7:"),
+    "a linked document builds in its own folder and names its inputs there, keeping the requested address", linked.text);
   file("work/paper/ok.tex", "fine");
   const first = await call("latex_build", { path: "lab:~/work/paper/ok.tex" });
   ok(/^Built: .*0 errors, 0 warnings/.test(first.text) && first.images[0].data === Buffer.from("one").toString("base64"), "no problems, and no page said: the first", first);
