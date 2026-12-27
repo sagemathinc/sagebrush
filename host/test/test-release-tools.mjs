@@ -430,7 +430,7 @@ ok(sign(["keys", kfile], rFile).code !== 0, "a statement without a sequence numb
     await wont("a pre-release version", D2, "0.1.2-dev", /not a release version/);
     {
       // (the commit dev's was built from goes along, and stable's can't name another)
-      const commit = "c".repeat(40), src = readFileSync(new URL("../install.sh", import.meta.url), "utf8"), o = await devWith(release("0.1.2", { say: (m) => ({ ...m, commit }) }), "0.1.2", { built: { commit, script: src, over: "0.1.1" } }), { m: made } = await take(o, "0.1.2");
+      const commit = "c".repeat(40), src = readFileSync(new URL("../install.sh", import.meta.url), "utf8"), o = await devWith(release("0.1.2", { say: (m) => ({ ...m, commit }) }), "0.1.2", { built: { commit, script: src, over: "none" } }), { m: made } = await take(o, "0.1.2");
       ok(made.commit === commit && made.channel === "stable", "promote: stable's manifest names the commit dev's does", made);
       const s3 = bucket({ ...o }), before = Object.keys(o).length, w = await why(() => go(release("0.1.2", { channel: "stable", say: (m) => ({ ...m, commit: "d".repeat(40) }) }), s3, "0.1.2", { channel: "stable" }));
       ok(/doesn't name the commit dev's does/.test(w) && Object.keys(s3.objects).length === before, "a stable manifest that names another commit: refused, nothing written", w);
