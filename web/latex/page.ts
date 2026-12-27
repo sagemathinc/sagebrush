@@ -43,19 +43,21 @@ noteOffline("/sagebrush-latex.js");
 // (comments on the preview: comments.ts, its own chunk, /sagebrush-latex-comments.js, fetched on the first call;
 // a document without comments never loads it)
 export type { Thread } from "./comments";
-const commentsUrl = new URL("sagebrush-latex-comments.js", import.meta.url).href;
+/** A chunk of this page's own, /sagebrush-latex-<name>.js. */
+const chunkUrl = (name: string) => new URL(`sagebrush-latex-${name}.js`, import.meta.url).href;
+const commentsUrl = chunkUrl("comments");
 export const loadComments = (): Promise<typeof import("./comments")> => import(commentsUrl);
 export async function attachComments(...a: Parameters<typeof import("./comments").attachComments>) { return (await loadComments()).attachComments(...a); }
 // (a document's live comments in this page: comments-doc.ts, a chunk of its own, /sagebrush-latex-comments-doc.js)
-const docCommentsUrl = new URL("sagebrush-latex-comments-doc.js", import.meta.url).href;
+const docCommentsUrl = chunkUrl("comments-doc");
 const loadDocComments = (): Promise<typeof import("./comments-doc")> => import(docCommentsUrl);
 // (an agent on this computer, paired with the page: agent.ts, a chunk of its own, /sagebrush-latex-agent.js; mounted
 // once per page, as the editor switches files in place)
-const agentUrl = new URL("sagebrush-latex-agent.js", import.meta.url).href;
-/** A chunk of this page's own, /sagebrush-latex-<name>.js, fetched on its first use. A failed fetch is forgotten, so the next
+const agentUrl = chunkUrl("agent");
+/** Such a chunk, fetched on its first use. A failed fetch is forgotten, so the next
  *  use fetches it again, by a URL of its own: a browser may keep a failed module's result for its URL; each caller says it. */
 function lazy<T>(name: string): () => Promise<T> {
-  const url = new URL(`sagebrush-latex-${name}.js`, import.meta.url).href;
+  const url = chunkUrl(name);
   let mod: Promise<T> | null = null, tries = 0;
   return () => (mod ??= (import(tries++ ? `${url}?try=${tries}` : url) as Promise<T>).catch((e) => { mod = null; throw e; }));
 }
@@ -80,10 +82,10 @@ const loadInteract = lazy<typeof import("./interact")>("interact");
 // (the preview's code blocks coloured: hl.ts, its own chunk, /sagebrush-latex-hl.js, fetched once a preview has one;
 //  one import for the page; not fetched, the code stays plain: a failed import isn't tried again, as the browser keeps
 //  it for its URL)
-const hlUrl = new URL("sagebrush-latex-hl.js", import.meta.url).href;
+const hlUrl = chunkUrl("hl");
 let hlMod: Promise<typeof import("./hl") | null> | null = null;
 // (where you were in the file: view.ts, its own chunk, /sagebrush-latex-view.js (design/view-state.md))
-const viewUrl = new URL("sagebrush-latex-view.js", import.meta.url).href;
+const viewUrl = chunkUrl("view");
 // (its links followed: reader.ts, its own chunk, /sagebrush-latex-reader.js, asked for again after a failure)
 const reader = lazy<typeof import("./reader")>("reader");
 let runGen = 0;
@@ -184,7 +186,7 @@ const nothingIn = (t: string) => {
 // ---- a published document, opened read only (?tex-doc=, boot.ts: the articles' links): doc.ts, a chunk of its own
 // (/sagebrush-latex-doc.js), fetched only for such a link; it's given the editor's pieces from here, so they aren't
 // bundled twice
-const docUrl = new URL("sagebrush-latex-doc.js", import.meta.url).href;
+const docUrl = chunkUrl("doc");
 export async function openDoc(root: HTMLElement, path: string, ws: Workspace | null, open: (e: Entry) => unknown): Promise<void> {
   let m: typeof import("./doc");
   try { m = await import(docUrl); } catch { root.textContent = "Couldn't load this document's page. Check the network, then reload to try again."; return; }
@@ -552,7 +554,6 @@ export async function mount(root: HTMLElement, host: Host): Promise<void> {
     return true;
   };
   let inDoc: ReturnType<typeof import("./reader").links> | null = null;
-  const decodeHash = () => { try { return decodeURIComponent(location.hash.slice(1)); } catch { return ""; } };
   // Back and Forward among those entries: the same question first; declined, the history is taken back to the entry
   // shown and the editor, its text unsaved, stays as it is
   // (the shown entry again, as a new one after this: when going back to it isn't possible or didn't land on it)
@@ -616,8 +617,7 @@ export async function mount(root: HTMLElement, host: Host): Promise<void> {
       if (typeof st?.sbTex !== "number" || typeof st?.sbTexId !== "string") history.replaceState({ ...(st ?? {}), sbTex: shownAt + 1, sbTexId: entryId() }, "");
       noteShown();
       // (among a file's own entries, a link followed in it: the preview where it was then, or at the link's place)
-      const at = history.state.sbTexPlace;
-      if (Array.isArray(at)) inDoc?.goPlace(at as [number, number]); else if (location.hash) inDoc?.jump(decodeHash());
+      inDoc?.landed();
       return;
     }
     void leaveOk().then((ok) => {
@@ -773,7 +773,6 @@ export async function mount(root: HTMLElement, host: Host): Promise<void> {
   const connect = () => reader().then((m) => {
     if (!live()) return;
     return inDoc ??= m.links(E, (id) => {
-      history.replaceState({ ...(history.state ?? {}), sbTexPlace: inDoc?.place() ?? null }, "");
       history.pushState({ sbTex: shownAt + 1, sbTexId: entryId() }, "", "#" + encodeURIComponent(id));
       noteShown();
     }, life.signal);
