@@ -77,8 +77,9 @@ export interface CompileOptions {
 
 /** CPython's SyntaxWarnings of compiling `filename`'s source (an invalid escape sequence in a literal):
  *  warnings.warn_explicit's, at the line, with no module or registry, as CPython's compiler warns; one a warnings
- *  filter turns into an error is the SyntaxError CPython raises in its place, at the escape. */
-function syntaxWarnings(filename: string): (w: ParseWarning) => void {
+ *  filter turns into an error is the SyntaxError CPython raises in its place, at the escape.  shown: the filename the
+ *  warning has, a str subclass's own object. */
+function syntaxWarnings(filename: string, shown: any = filename): (w: ParseWarning) => void {
   return (w) => {
     try {
       // (a `warnings` module of the program's own, without warn_explicit, or none: CPython's compiler warns through
@@ -93,7 +94,7 @@ function syntaxWarnings(filename: string): (w: ParseWarning) => void {
         callObj(getattr(getattr(R.importModule("sys"), "stderr"), "write"), [`${filename}:${w.lineno}: SyntaxWarning: ${w.msg}\n`]);
         return;
       }
-      callObj(warn, [w.msg, R.T.SyntaxWarning, filename, w.lineno]);
+      callObj(warn, [w.msg, R.T.SyntaxWarning, shown, w.lineno]);
     } catch (e) {
       if (isinstance(toPyExc(e), R.T.SyntaxWarning)) throw new PySyntaxError(w.errorMsg, filename, w.lineno, w.text, w.offset, w.lineno, w.end_offset);
       throw e;
@@ -632,20 +633,20 @@ function checkSingle(src: string, filename: string, opts: CompileOptions): void 
 // exec/eval/compile: compile `src` and run it with `ns` as its globals.
 let execCounter = 0;
 // (opts.warned: the source of a code object, whose SyntaxWarnings compile() gave when it made it)
-R.loader.exec = (src: string, ns: any, mode: string, filename: string, opts: CompileOptions & { warned?: boolean } = {}) => {
+R.loader.exec = (src: string, ns: any, mode: string, filename: string, opts: CompileOptions & { warned?: boolean; warnName?: any } = {}) => {
   const evalMode = mode === "eval" || mode === "check-eval";
-  const { warned, ...copts } = opts;
+  const { warned, warnName, ...copts } = opts;
   let compiled: Compiled;
   // (compile()'s "single" mode: CPython's parser stops at the first statement, so a second one's literals aren't
   // warned of: the warnings are held until checkSingle has found where the first statement ends)
   const held: ParseWarning[] | null = mode === "check-single" && !warned ? [] : null;
   // (those before the place the first statement's error is reported at)
   const release = (line: number, offset: number) => {
-    const warn = syntaxWarnings(filename);
+    const warn = syntaxWarnings(filename, warnName);
     for (const w of held!.splice(0)) if (w.lineno < line || (w.lineno === line && w.offset < offset)) warn(w);
   };
   try {
-    compiled = compile(src, filename, "__main__", evalMode, mode === "cell" ? "cell" : mode === "single" || mode === "check-single", warned ? { ...copts, auto: watching(src), stamped: true } : { ...copts, auto: watching(src), stamped: true, warn: held !== null ? (w) => held.push(w) : syntaxWarnings(filename) });
+    compiled = compile(src, filename, "__main__", evalMode, mode === "cell" ? "cell" : mode === "single" || mode === "check-single", warned ? { ...copts, auto: watching(src), stamped: true } : { ...copts, auto: watching(src), stamped: true, warn: held !== null ? (w) => held.push(w) : syntaxWarnings(filename, warnName) });
     // (a cell typed with a line break after its last backslash, `print(1) \` and a line break, is read as IPython reads
     //  it, its line break not doubled: the continued line never ends, and the cell is incomplete input)
     //  (only a cell whose own last character is LF: one ending in CR, LF CR say, is a line break the session's LF
@@ -705,9 +706,9 @@ R.loader.resourceNames = (dir: string): string[] | null => {
 };
 
 // CPython's AST of `src` as Python values (lib/ast.py's literal_eval), or its SyntaxError
-R.loader.astTree = (src: string, filename: string, mode: "exec" | "eval" | "single" | "func_type", featureVersion?: number) => {
+R.loader.astTree = (src: string, filename: string, mode: "exec" | "eval" | "single" | "func_type", featureVersion?: number, warnName?: any) => {
   try {
-    return astValue(rawTree(src, filename, mode, syntaxWarnings(filename), intDigits.max, featureVersion));
+    return astValue(rawTree(src, filename, mode, syntaxWarnings(filename, warnName), intDigits.max, featureVersion));
   } catch (e) {
     if (e instanceof PySyntaxError) throw syntaxError(e);
     throw e;

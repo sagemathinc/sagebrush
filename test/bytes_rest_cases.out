@@ -1,0 +1,1017 @@
+array b -1 -> -1
+array b 128 -> 'OverflowError: signed char is greater than maximum'
+array b 256 -> 'OverflowError: signed char is greater than maximum'
+array b 32768 -> 'OverflowError: signed short integer is greater than maximum'
+array b 65536 -> 'OverflowError: signed short integer is greater than maximum'
+array b 2147483648 -> 'OverflowError: signed short integer is greater than maximum'
+array b 4294967296 -> 'OverflowError: signed short integer is greater than maximum'
+array b 9223372036854775808 -> 'OverflowError: Python int too large to convert to C long'
+array b 18446744073709551616 -> 'OverflowError: Python int too large to convert to C long'
+array b -9223372036854775809 -> 'OverflowError: Python int too large to convert to C long'
+array b -1180591620717411303424 -> 'OverflowError: Python int too large to convert to C long'
+array B -1 -> 'OverflowError: unsigned byte integer is less than minimum'
+array B 128 -> 128
+array B 256 -> 'OverflowError: unsigned byte integer is greater than maximum'
+array B 32768 -> 'OverflowError: unsigned byte integer is greater than maximum'
+array B 65536 -> 'OverflowError: unsigned byte integer is greater than maximum'
+array B 2147483648 -> 'OverflowError: unsigned byte integer is greater than maximum'
+array B 4294967296 -> 'OverflowError: unsigned byte integer is greater than maximum'
+array B 9223372036854775808 -> 'OverflowError: Python int too large to convert to C long'
+array B 18446744073709551616 -> 'OverflowError: Python int too large to convert to C long'
+array B -9223372036854775809 -> 'OverflowError: Python int too large to convert to C long'
+array B -1180591620717411303424 -> 'OverflowError: Python int too large to convert to C long'
+array h -1 -> -1
+array h 128 -> 128
+array h 256 -> 256
+array h 32768 -> 'OverflowError: signed short integer is greater than maximum'
+array h 65536 -> 'OverflowError: signed short integer is greater than maximum'
+array h 2147483648 -> 'OverflowError: signed short integer is greater than maximum'
+array h 4294967296 -> 'OverflowError: signed short integer is greater than maximum'
+array h 9223372036854775808 -> 'OverflowError: Python int too large to convert to C long'
+array h 18446744073709551616 -> 'OverflowError: Python int too large to convert to C long'
+array h -9223372036854775809 -> 'OverflowError: Python int too large to convert to C long'
+array h -1180591620717411303424 -> 'OverflowError: Python int too large to convert to C long'
+array H -1 -> 'OverflowError: unsigned short is less than minimum'
+array H 128 -> 128
+array H 256 -> 256
+array H 32768 -> 32768
+array H 65536 -> 'OverflowError: unsigned short is greater than maximum'
+array H 2147483648 -> 'OverflowError: signed integer is greater than maximum'
+array H 4294967296 -> 'OverflowError: signed integer is greater than maximum'
+array H 9223372036854775808 -> 'OverflowError: Python int too large to convert to C long'
+array H 18446744073709551616 -> 'OverflowError: Python int too large to convert to C long'
+array H -9223372036854775809 -> 'OverflowError: Python int too large to convert to C long'
+array H -1180591620717411303424 -> 'OverflowError: Python int too large to convert to C long'
+array i -1 -> -1
+array i 128 -> 128
+array i 256 -> 256
+array i 32768 -> 32768
+array i 65536 -> 65536
+array i 2147483648 -> 'OverflowError: signed integer is greater than maximum'
+array i 4294967296 -> 'OverflowError: signed integer is greater than maximum'
+array i 9223372036854775808 -> 'OverflowError: Python int too large to convert to C long'
+array i 18446744073709551616 -> 'OverflowError: Python int too large to convert to C long'
+array i -9223372036854775809 -> 'OverflowError: Python int too large to convert to C long'
+array i -1180591620717411303424 -> 'OverflowError: Python int too large to convert to C long'
+array I -1 -> "OverflowError: can't convert negative value to unsigned int"
+array I 128 -> 128
+array I 256 -> 256
+array I 32768 -> 32768
+array I 65536 -> 65536
+array I 2147483648 -> 2147483648
+array I 4294967296 -> 'OverflowError: unsigned int is greater than maximum'
+array I 9223372036854775808 -> 'OverflowError: unsigned int is greater than maximum'
+array I 18446744073709551616 -> 'OverflowError: Python int too large to convert to C unsigned long'
+array I -9223372036854775809 -> "OverflowError: can't convert negative value to unsigned int"
+array I -1180591620717411303424 -> "OverflowError: can't convert negative value to unsigned int"
+array l -1 -> -1
+array l 128 -> 128
+array l 256 -> 256
+array l 32768 -> 32768
+array l 65536 -> 65536
+array l 2147483648 -> 2147483648
+array l 4294967296 -> 4294967296
+array l 9223372036854775808 -> 'OverflowError: Python int too large to convert to C long'
+array l 18446744073709551616 -> 'OverflowError: Python int too large to convert to C long'
+array l -9223372036854775809 -> 'OverflowError: Python int too large to convert to C long'
+array l -1180591620717411303424 -> 'OverflowError: Python int too large to convert to C long'
+array L -1 -> "OverflowError: can't convert negative value to unsigned int"
+array L 128 -> 128
+array L 256 -> 256
+array L 32768 -> 32768
+array L 65536 -> 65536
+array L 2147483648 -> 2147483648
+array L 4294967296 -> 4294967296
+array L 9223372036854775808 -> 9223372036854775808
+array L 18446744073709551616 -> 'OverflowError: Python int too large to convert to C unsigned long'
+array L -9223372036854775809 -> "OverflowError: can't convert negative value to unsigned int"
+array L -1180591620717411303424 -> "OverflowError: can't convert negative value to unsigned int"
+array q -1 -> -1
+array q 128 -> 128
+array q 256 -> 256
+array q 32768 -> 32768
+array q 65536 -> 65536
+array q 2147483648 -> 2147483648
+array q 4294967296 -> 4294967296
+array q 9223372036854775808 -> 'OverflowError: int too big to convert'
+array q 18446744073709551616 -> 'OverflowError: int too big to convert'
+array q -9223372036854775809 -> 'OverflowError: int too big to convert'
+array q -1180591620717411303424 -> 'OverflowError: int too big to convert'
+array Q -1 -> "OverflowError: can't convert negative int to unsigned"
+array Q 128 -> 128
+array Q 256 -> 256
+array Q 32768 -> 32768
+array Q 65536 -> 65536
+array Q 2147483648 -> 2147483648
+array Q 4294967296 -> 4294967296
+array Q 9223372036854775808 -> 9223372036854775808
+array Q 18446744073709551616 -> 'OverflowError: int too big to convert'
+array Q -9223372036854775809 -> "OverflowError: can't convert negative int to unsigned"
+array Q -1180591620717411303424 -> "OverflowError: can't convert negative int to unsigned"
+mv.count -> 2
+mv.index -> 2
+B.lstrip -> 'bytes'
+B.rstrip -> 'bytes'
+B.strip -> 'bytes'
+B.strip -> 'bytes'
+B.replace -> 'bytes'
+B.ljust -> 'bytes'
+B.center -> 'bytes'
+B.zfill -> 'bytes'
+B.expandtabs -> 'bytes'
+B.removeprefix -> 'bytes'
+B.removesuffix -> 'bytes'
+B.translate -> 'bytes'
+B.lower -> 'bytes'
+half 7e01 -> ('017e', '017e')
+half fe01 -> ('01fe', '01fe')
+half 7d01 -> ('017d', '017d')
+half 7c01 -> ('017c', '017c')
+eval -> ("Non-UTF-8 code starting with '\\xe9' on line 1, but no encoding declared; see https://peps.python.org/pep-0263/ for details", (None, 1, 2, "'�'", 1, 2))
+syntaxwarning -> ['S', 'S']
+replace stale -> b'az'
+sub release -> b'b'
+mv release -> ('memoryview has 1 exported buffer', b'x')
+count() -> 'TypeError: memoryview.count() takes exactly one argument (0 given)'
+count(1, 2) -> 'TypeError: memoryview.count() takes exactly one argument (2 given)'
+index() -> 'TypeError: index expected at least 1 argument, got 0'
+index(97, 1, 4) -> 3
+index(97, 1) -> 3
+index(97, -3) -> 3
+index(97, 0, 100) -> 0
+index(120,) -> 'ValueError: memoryview.index(x): x not found'
+index(97, 'a') -> 'TypeError: slice indices must be integers or have an __index__ method'
+index(97, 1.0) -> 'TypeError: slice indices must be integers or have an __index__ method'
+index(97, 1208925819614629174706176) -> 'ValueError: memoryview.index(x): x not found'
+index(97, -1208925819614629174706176) -> 0
+index(97, None) -> 'TypeError: slice indices must be integers or have an __index__ method'
+rel count -> 'ValueError: operation forbidden on released memoryview object'
+rel index -> 'ValueError: operation forbidden on released memoryview object'
+0d count -> 'TypeError: invalid indexing of 0-dim memory'
+0d index -> 'TypeError: invalid lookup on 0-dim memory'
+float count -> (2, 0, 2, 2)
+nan index -> 'ValueError: memoryview.index(x): x not found'
+kw -> 'TypeError: memoryview.index() takes no keyword arguments'
+kw2 -> 'TypeError: memoryview.count() takes no keyword arguments'
+slice -> (1, 2)
+eq order -> (0, [97, 98, 99, 97, 98, 99])
+release in eq -> 'ValueError: operation forbidden on released memoryview object'
+release in eq idx -> 'ValueError: operation forbidden on released memoryview object'
+eq raises -> 'ZeroDivisionError: division by zero'
+eq falsy -> 0
+Bb''.strip() -> 'bytes'
+Bb''.lstrip(b'z',) -> 'bytes'
+Bb''.rstrip(b'z',) -> 'bytes'
+Bb''.ljust(0,) -> 'bytes'
+Bb''.rjust(0,) -> 'bytes'
+Bb''.center(0,) -> 'bytes'
+Bb''.zfill(0,) -> 'bytes'
+Bb''.removeprefix(b'z',) -> 'bytes'
+Bb''.removesuffix(b'z',) -> 'bytes'
+Bb''.expandtabs() -> 'bytes'
+Bb''.replace(b'z', b'') -> 'bytes'
+Bb''.replace(b'a', b'b', 0) -> 'bytes'
+Bb''.replace(b'', b'b', 0) -> 'bytes'
+Bb''.translate(None,) -> 'bytes'
+Bb''.translate(None, b'') -> 'bytes'
+Bb''.upper() -> 'bytes'
+Bb''.lower() -> 'bytes'
+Bb''.title() -> 'bytes'
+Bb''.capitalize() -> 'bytes'
+Bb''.swapcase() -> 'bytes'
+Bb''.join([b'q'],) -> 'bytes'
+Bb''.__add__(b'',) -> 'bytes'
+Bb''.__mul__(1,) -> 'bytes'
+Bb''.__getitem__(slice(None, None, None),) -> 'bytes'
+Bb''.partition(b'z',) -> ['B=', 'bytes', 'bytes']
+Bb''.rpartition(b'z',) -> ['bytes', 'bytes', 'B=']
+Bb''.split(b'z',) -> ['bytes']
+Bb''.splitlines() -> []
+Bb''.rsplit() -> []
+Bb'a'.strip() -> 'bytes'
+Bb'a'.lstrip(b'z',) -> 'bytes'
+Bb'a'.rstrip(b'z',) -> 'bytes'
+Bb'a'.ljust(0,) -> 'bytes'
+Bb'a'.rjust(0,) -> 'bytes'
+Bb'a'.center(0,) -> 'bytes'
+Bb'a'.zfill(0,) -> 'bytes'
+Bb'a'.removeprefix(b'z',) -> 'bytes'
+Bb'a'.removesuffix(b'z',) -> 'bytes'
+Bb'a'.expandtabs() -> 'bytes'
+Bb'a'.replace(b'z', b'') -> 'bytes'
+Bb'a'.replace(b'a', b'b', 0) -> 'bytes'
+Bb'a'.replace(b'', b'b', 0) -> 'bytes'
+Bb'a'.translate(None,) -> 'bytes'
+Bb'a'.translate(None, b'') -> 'bytes'
+Bb'a'.upper() -> 'bytes'
+Bb'a'.lower() -> 'bytes'
+Bb'a'.title() -> 'bytes'
+Bb'a'.capitalize() -> 'bytes'
+Bb'a'.swapcase() -> 'bytes'
+Bb'a'.join([b'q'],) -> 'bytes'
+Bb'a'.__add__(b'',) -> 'bytes'
+Bb'a'.__mul__(1,) -> 'bytes'
+Bb'a'.__getitem__(slice(None, None, None),) -> 'bytes'
+Bb'a'.partition(b'z',) -> ['B=', 'bytes', 'bytes']
+Bb'a'.rpartition(b'z',) -> ['bytes', 'bytes', 'B=']
+Bb'a'.split(b'z',) -> ['bytes']
+Bb'a'.splitlines() -> ['bytes']
+Bb'a'.rsplit() -> ['bytes']
+Bb'ab c'.strip() -> 'bytes'
+Bb'ab c'.lstrip(b'z',) -> 'bytes'
+Bb'ab c'.rstrip(b'z',) -> 'bytes'
+Bb'ab c'.ljust(0,) -> 'bytes'
+Bb'ab c'.rjust(0,) -> 'bytes'
+Bb'ab c'.center(0,) -> 'bytes'
+Bb'ab c'.zfill(0,) -> 'bytes'
+Bb'ab c'.removeprefix(b'z',) -> 'bytes'
+Bb'ab c'.removesuffix(b'z',) -> 'bytes'
+Bb'ab c'.expandtabs() -> 'bytes'
+Bb'ab c'.replace(b'z', b'') -> 'bytes'
+Bb'ab c'.replace(b'a', b'b', 0) -> 'bytes'
+Bb'ab c'.replace(b'', b'b', 0) -> 'bytes'
+Bb'ab c'.translate(None,) -> 'bytes'
+Bb'ab c'.translate(None, b'') -> 'bytes'
+Bb'ab c'.upper() -> 'bytes'
+Bb'ab c'.lower() -> 'bytes'
+Bb'ab c'.title() -> 'bytes'
+Bb'ab c'.capitalize() -> 'bytes'
+Bb'ab c'.swapcase() -> 'bytes'
+Bb'ab c'.join([b'q'],) -> 'bytes'
+Bb'ab c'.__add__(b'',) -> 'bytes'
+Bb'ab c'.__mul__(1,) -> 'bytes'
+Bb'ab c'.__getitem__(slice(None, None, None),) -> 'bytes'
+Bb'ab c'.partition(b'z',) -> ['B=', 'bytes', 'bytes']
+Bb'ab c'.rpartition(b'z',) -> ['bytes', 'bytes', 'B=']
+Bb'ab c'.split(b'z',) -> ['bytes']
+Bb'ab c'.splitlines() -> ['bytes']
+Bb'ab c'.rsplit() -> ['bytes', 'bytes']
+BAb''.strip() -> 'bytearray'
+BAb''.lstrip(b'z',) -> 'bytearray'
+BAb''.rstrip(b'z',) -> 'bytearray'
+BAb''.ljust(0,) -> 'bytearray'
+BAb''.rjust(0,) -> 'bytearray'
+BAb''.center(0,) -> 'bytearray'
+BAb''.zfill(0,) -> 'bytearray'
+BAb''.removeprefix(b'z',) -> 'bytearray'
+BAb''.removesuffix(b'z',) -> 'bytearray'
+BAb''.expandtabs() -> 'bytearray'
+BAb''.replace(b'z', b'') -> 'bytearray'
+BAb''.replace(b'a', b'b', 0) -> 'bytearray'
+BAb''.replace(b'', b'b', 0) -> 'bytearray'
+BAb''.translate(None,) -> 'bytearray'
+BAb''.translate(None, b'') -> 'bytearray'
+BAb''.upper() -> 'bytearray'
+BAb''.lower() -> 'bytearray'
+BAb''.title() -> 'bytearray'
+BAb''.capitalize() -> 'bytearray'
+BAb''.swapcase() -> 'bytearray'
+BAb''.join([b'q'],) -> 'bytearray'
+BAb''.__add__(b'',) -> 'bytearray'
+BAb''.__mul__(1,) -> 'bytearray'
+BAb''.__getitem__(slice(None, None, None),) -> 'bytearray'
+BAb''.partition(b'z',) -> ['bytearray', 'bytearray', 'bytearray']
+BAb''.rpartition(b'z',) -> ['bytearray', 'bytearray', 'bytearray']
+BAb''.split(b'z',) -> ['bytearray']
+BAb''.splitlines() -> []
+BAb''.rsplit() -> []
+BAb'a'.strip() -> 'bytearray'
+BAb'a'.lstrip(b'z',) -> 'bytearray'
+BAb'a'.rstrip(b'z',) -> 'bytearray'
+BAb'a'.ljust(0,) -> 'bytearray'
+BAb'a'.rjust(0,) -> 'bytearray'
+BAb'a'.center(0,) -> 'bytearray'
+BAb'a'.zfill(0,) -> 'bytearray'
+BAb'a'.removeprefix(b'z',) -> 'bytearray'
+BAb'a'.removesuffix(b'z',) -> 'bytearray'
+BAb'a'.expandtabs() -> 'bytearray'
+BAb'a'.replace(b'z', b'') -> 'bytearray'
+BAb'a'.replace(b'a', b'b', 0) -> 'bytearray'
+BAb'a'.replace(b'', b'b', 0) -> 'bytearray'
+BAb'a'.translate(None,) -> 'bytearray'
+BAb'a'.translate(None, b'') -> 'bytearray'
+BAb'a'.upper() -> 'bytearray'
+BAb'a'.lower() -> 'bytearray'
+BAb'a'.title() -> 'bytearray'
+BAb'a'.capitalize() -> 'bytearray'
+BAb'a'.swapcase() -> 'bytearray'
+BAb'a'.join([b'q'],) -> 'bytearray'
+BAb'a'.__add__(b'',) -> 'bytearray'
+BAb'a'.__mul__(1,) -> 'bytearray'
+BAb'a'.__getitem__(slice(None, None, None),) -> 'bytearray'
+BAb'a'.partition(b'z',) -> ['bytearray', 'bytearray', 'bytearray']
+BAb'a'.rpartition(b'z',) -> ['bytearray', 'bytearray', 'bytearray']
+BAb'a'.split(b'z',) -> ['bytearray']
+BAb'a'.splitlines() -> ['bytearray']
+BAb'a'.rsplit() -> ['bytearray']
+BAb'ab c'.strip() -> 'bytearray'
+BAb'ab c'.lstrip(b'z',) -> 'bytearray'
+BAb'ab c'.rstrip(b'z',) -> 'bytearray'
+BAb'ab c'.ljust(0,) -> 'bytearray'
+BAb'ab c'.rjust(0,) -> 'bytearray'
+BAb'ab c'.center(0,) -> 'bytearray'
+BAb'ab c'.zfill(0,) -> 'bytearray'
+BAb'ab c'.removeprefix(b'z',) -> 'bytearray'
+BAb'ab c'.removesuffix(b'z',) -> 'bytearray'
+BAb'ab c'.expandtabs() -> 'bytearray'
+BAb'ab c'.replace(b'z', b'') -> 'bytearray'
+BAb'ab c'.replace(b'a', b'b', 0) -> 'bytearray'
+BAb'ab c'.replace(b'', b'b', 0) -> 'bytearray'
+BAb'ab c'.translate(None,) -> 'bytearray'
+BAb'ab c'.translate(None, b'') -> 'bytearray'
+BAb'ab c'.upper() -> 'bytearray'
+BAb'ab c'.lower() -> 'bytearray'
+BAb'ab c'.title() -> 'bytearray'
+BAb'ab c'.capitalize() -> 'bytearray'
+BAb'ab c'.swapcase() -> 'bytearray'
+BAb'ab c'.join([b'q'],) -> 'bytearray'
+BAb'ab c'.__add__(b'',) -> 'bytearray'
+BAb'ab c'.__mul__(1,) -> 'bytearray'
+BAb'ab c'.__getitem__(slice(None, None, None),) -> 'bytearray'
+BAb'ab c'.partition(b'z',) -> ['bytearray', 'bytearray', 'bytearray']
+BAb'ab c'.rpartition(b'z',) -> ['bytearray', 'bytearray', 'bytearray']
+BAb'ab c'.split(b'z',) -> ['bytearray']
+BAb'ab c'.splitlines() -> ['bytearray']
+BAb'ab c'.rsplit() -> ['bytearray', 'bytearray']
+nan 7c01 -> ('000000000004f07f', '0020807f', '017c')
+nan 7e01 -> ('000000000004f87f', '0020c07f', '017e')
+nan fe01 -> ('000000000004f8ff', '0020c0ff', '01fe')
+nan ffff -> ('0000000000fcffff', '00e0ffff', 'ffff')
+nan 7dff -> ('0000000000fcf77f', '00e0bf7f', 'ff7d')
+pack e f87f010000000000 -> 'OverflowError: float too large to pack with e format'
+pack e f8ff000000000100 -> 'OverflowError: float too large to pack with e format'
+pack e 7ff0000000000001 -> '7e00'
+pack e fff4000000000000 -> 'fd00'
+pack e 7ff8040000000000 -> '7e01'
+src b" '\xe9'" eval -> ("Non-UTF-8 code starting with '\\xe9' on line 1, but no encoding declared; see https://peps.python.org/pep-0263/ for details", (None, 1, 3, " '�'", 1, 3))
+src b" '\xe9'" exec -> ("Non-UTF-8 code starting with '\\xe9' on line 1, but no encoding declared; see https://peps.python.org/pep-0263/ for details", (None, 1, 3, " '�'", 1, 3))
+eval b" '\xe9'" -> ("Non-UTF-8 code starting with '\\xe9' on line 1, but no encoding declared; see https://peps.python.org/pep-0263/ for details", (None, 1, 2, "'�'", 1, 2))
+src b'  \xe9' eval -> ("Non-UTF-8 code starting with '\\xe9' on line 1, but no encoding declared; see https://peps.python.org/pep-0263/ for details", (None, 1, 3, '  �', 1, 3))
+src b'  \xe9' exec -> ("Non-UTF-8 code starting with '\\xe9' on line 1, but no encoding declared; see https://peps.python.org/pep-0263/ for details", (None, 1, 3, '  �', 1, 3))
+eval b'  \xe9' -> ("Non-UTF-8 code starting with '\\xe9' on line 1, but no encoding declared; see https://peps.python.org/pep-0263/ for details", (None, 1, 1, '�', 1, 1))
+src b"'\xe9'" eval -> ("Non-UTF-8 code starting with '\\xe9' on line 1, but no encoding declared; see https://peps.python.org/pep-0263/ for details", (None, 1, 2, "'�'", 1, 2))
+src b"'\xe9'" exec -> ("Non-UTF-8 code starting with '\\xe9' on line 1, but no encoding declared; see https://peps.python.org/pep-0263/ for details", (None, 1, 2, "'�'", 1, 2))
+eval b"'\xe9'" -> ("Non-UTF-8 code starting with '\\xe9' on line 1, but no encoding declared; see https://peps.python.org/pep-0263/ for details", (None, 1, 2, "'�'", 1, 2))
+src b"\t'\xe9'" eval -> ("Non-UTF-8 code starting with '\\xe9' on line 1, but no encoding declared; see https://peps.python.org/pep-0263/ for details", (None, 1, 3, "\t'�'", 1, 3))
+src b"\t'\xe9'" exec -> ("Non-UTF-8 code starting with '\\xe9' on line 1, but no encoding declared; see https://peps.python.org/pep-0263/ for details", (None, 1, 3, "\t'�'", 1, 3))
+eval b"\t'\xe9'" -> ("Non-UTF-8 code starting with '\\xe9' on line 1, but no encoding declared; see https://peps.python.org/pep-0263/ for details", (None, 1, 2, "'�'", 1, 2))
+src b"\n '\xe9'" eval -> ("Non-UTF-8 code starting with '\\xe9' on line 2, but no encoding declared; see https://peps.python.org/pep-0263/ for details", (None, 2, 3, " '�'", 2, 3))
+src b"\n '\xe9'" exec -> ("Non-UTF-8 code starting with '\\xe9' on line 2, but no encoding declared; see https://peps.python.org/pep-0263/ for details", (None, 2, 3, " '�'", 2, 3))
+eval b"\n '\xe9'" -> ("Non-UTF-8 code starting with '\\xe9' on line 2, but no encoding declared; see https://peps.python.org/pep-0263/ for details", (None, 2, 3, " '�'", 2, 3))
+src b" 1 + '\xe9'" eval -> ("Non-UTF-8 code starting with '\\xe9' on line 1, but no encoding declared; see https://peps.python.org/pep-0263/ for details", (None, 1, 7, " 1 + '�'", 1, 7))
+src b" 1 + '\xe9'" exec -> ("Non-UTF-8 code starting with '\\xe9' on line 1, but no encoding declared; see https://peps.python.org/pep-0263/ for details", (None, 1, 7, " 1 + '�'", 1, 7))
+eval b" 1 + '\xe9'" -> ("Non-UTF-8 code starting with '\\xe9' on line 1, but no encoding declared; see https://peps.python.org/pep-0263/ for details", (None, 1, 6, "1 + '�'", 1, 6))
+src b" \t 1\n+'\xe9'" eval -> ("Non-UTF-8 code starting with '\\xe9' on line 2, but no encoding declared; see https://peps.python.org/pep-0263/ for details", (None, 2, 3, "+'�'", 2, 3))
+src b" \t 1\n+'\xe9'" exec -> ("Non-UTF-8 code starting with '\\xe9' on line 2, but no encoding declared; see https://peps.python.org/pep-0263/ for details", (None, 2, 3, "+'�'", 2, 3))
+eval b" \t 1\n+'\xe9'" -> ("Non-UTF-8 code starting with '\\xe9' on line 2, but no encoding declared; see https://peps.python.org/pep-0263/ for details", (None, 2, 3, "+'�'", 2, 3))
+src b' # \xe9' eval -> ("Non-UTF-8 code starting with '\\xe9' on line 1, but no encoding declared; see https://peps.python.org/pep-0263/ for details", (None, 1, 4, ' # �', 1, 4))
+src b' # \xe9' exec -> ("Non-UTF-8 code starting with '\\xe9' on line 1, but no encoding declared; see https://peps.python.org/pep-0263/ for details", (None, 1, 4, ' # �', 1, 4))
+eval b' # \xe9' -> ("Non-UTF-8 code starting with '\\xe9' on line 1, but no encoding declared; see https://peps.python.org/pep-0263/ for details", (None, 1, 3, '# �', 1, 3))
+src b"  '\xc3\xa9' '\xe9'" eval -> ("Non-UTF-8 code starting with '\\xe9' on line 1, but no encoding declared; see https://peps.python.org/pep-0263/ for details", (None, 1, 8, "  'é' '�'", 1, 8))
+src b"  '\xc3\xa9' '\xe9'" exec -> ("Non-UTF-8 code starting with '\\xe9' on line 1, but no encoding declared; see https://peps.python.org/pep-0263/ for details", (None, 1, 8, "  'é' '�'", 1, 8))
+eval b"  '\xc3\xa9' '\xe9'" -> ("Non-UTF-8 code starting with '\\xe9' on line 1, but no encoding declared; see https://peps.python.org/pep-0263/ for details", (None, 1, 6, "'é' '�'", 1, 6))
+mv e 7c01 -> ('7ff0040000000000', '7c01', '7ff0040000000000', '7ff0040000000000')
+mv e fe01 -> ('fff8040000000000', 'fe01', 'fff8040000000000', 'fff8040000000000')
+mv e 7dff -> ('7ff7fc0000000000', '7dff', '7ff7fc0000000000', '7ff7fc0000000000')
+mv f 7f800001 -> ('7ff8000020000000', '7fc00001', '7ff8000020000000', '7ff8000020000000')
+array f 7f800001 -> ('7ff8000020000000', '7fc00001')
+mv f ffc00001 -> ('fff8000020000000', 'ffc00001', 'fff8000020000000', 'fff8000020000000')
+array f ffc00001 -> ('fff8000020000000', 'ffc00001')
+mv d 7ff0000000000001 -> ('7ff0000000000001', '7ff0000000000001', '7ff0000000000001', '7ff0000000000001')
+mv d fff8000000000001 -> ('fff8000000000001', 'fff8000000000001', 'fff8000000000001', 'fff8000000000001')
+mv d 7ff4000000000000 -> ('7ff4000000000000', '7ff4000000000000', '7ff4000000000000', '7ff4000000000000')
+arr b -129 -> 'OverflowError: signed char is less than minimum'
+arr b -32768 -> 'OverflowError: signed char is less than minimum'
+arr b -32769 -> 'OverflowError: signed short integer is less than minimum'
+arr b -2147483649 -> 'OverflowError: signed short integer is less than minimum'
+arr b -9223372036854775808 -> 'OverflowError: signed short integer is less than minimum'
+arr B -200 -> 'OverflowError: unsigned byte integer is less than minimum'
+arr B -9223372036854775808 -> 'OverflowError: unsigned byte integer is less than minimum'
+arr h -32769 -> 'OverflowError: signed short integer is less than minimum'
+arr h -2147483649 -> 'OverflowError: signed short integer is less than minimum'
+arr h -9223372036854775808 -> 'OverflowError: signed short integer is less than minimum'
+arr H -2147483648 -> 'OverflowError: unsigned short is less than minimum'
+arr H -2147483649 -> 'OverflowError: signed integer is less than minimum'
+arr H 2147483647 -> 'OverflowError: unsigned short is greater than maximum'
+arr H 4611686018427387904 -> 'OverflowError: signed integer is greater than maximum'
+arr i -2147483649 -> 'OverflowError: signed integer is less than minimum'
+arr i -9223372036854775808 -> 'OverflowError: signed integer is less than minimum'
+arr I 18446744073709551615 -> 'OverflowError: unsigned int is greater than maximum'
+sub reuse -> (b'3-3-3', (b'5-5', 2))
+sub reuse mv -> b'3-3-3'
+sub grow -> b'AAA-AAA-AAA'
+sub lit -> b'long-long'
+sub bad -> 'TypeError: sequence item 0: expected a bytes-like object, str found'
+sub bad2 -> 'TypeError: sequence item 0: expected a bytes-like object, int found'
+sub released -> 'TypeError: sequence item 0: expected a bytes-like object, memoryview found'
+self assign -> (b'acdeef', b'accdef')
+warn [('S', 2), ('S', 1), ('S', 1), ('str', 1)] S
+err '\d' exec S S "\d" is an invalid escape sequence. Did you mean "\\d"? A raw string is also an option. (g.py, line 1)
+err '\d' eval S S "\d" is an invalid escape sequence. Did you mean "\\d"? A raw string is also an option. (g.py, line 1)
+err 1 + exec S S invalid syntax (g.py, line 1)
+err 1 + eval S S invalid syntax (g.py, line 1)
+err ( exec S S '(' was never closed (g.py, line 1)
+err ( eval S S '(' was never closed (g.py, line 1)
+err x = = 1 exec S S invalid syntax (g.py, line 1)
+err x = = 1 eval S S invalid syntax (g.py, line 1)
+warn err S ('"\\d" is an invalid escape sequence. Did you mean "\\\\d"? A raw string is also an option.', ('g.py', 1, 2, "'\\d'\n", 1, 4))
+rnd sub 0 -> (b'Q-RSQ', 6)
+rnd index 0 -> 'ValueError: memoryview.index(x): x not found'
+rnd sub 1 -> (b'', 1)
+rnd index 1 -> 'ValueError: memoryview.index(x): x not found'
+rnd sub 2 -> (b'Q--aa', 1)
+rnd index 2 -> 'ValueError: memoryview.index(x): x not found'
+rnd sub 3 -> (b'RS--bbb-b', 2)
+rnd index 3 -> 'ValueError: memoryview.index(x): x not found'
+rnd sub 4 -> (b'UV', 2)
+rnd index 4 -> (2, 1)
+rnd sub 5 -> (b'-TRS-', 7)
+rnd index 5 -> 'ValueError: memoryview.index(x): x not found'
+rnd sub 6 -> (b'T-ba', 3)
+rnd index 6 -> (2, 0)
+rnd sub 7 -> (b'8888b-abbaab', 2)
+rnd index 7 -> 'ValueError: memoryview.index(x): x not found'
+rnd sub 8 -> (b'-', 6)
+rnd index 8 -> (1, 0)
+rnd sub 9 -> (b'RS-Taabbb', 3)
+rnd index 9 -> 'ValueError: memoryview.index(x): x not found'
+rnd sub 10 -> (b'5555-a-b-ba', 2)
+rnd index 10 -> 'ValueError: memoryview.index(x): x not found'
+rnd sub 11 -> (b'5-aabbb', 1)
+rnd index 11 -> (4, 0)
+rnd sub 12 -> (b'6666--a', 3)
+rnd index 12 -> 'ValueError: memoryview.index(x): x not found'
+rnd sub 13 -> (b'2222-22-aaaaa', 3)
+rnd index 13 -> (4, 5)
+rnd sub 14 -> (b'9UVa', 2)
+rnd index 14 -> 'ValueError: memoryview.index(x): x not found'
+rnd sub 15 -> (b'--a--a', 3)
+rnd index 15 -> 'ValueError: memoryview.index(x): x not found'
+rnd sub 16 -> (b'3-3RS3-333', 9)
+rnd index 16 -> (1, 3)
+rnd sub 17 -> (b'--', 2)
+rnd index 17 -> 'ValueError: memoryview.index(x): x not found'
+rnd sub 18 -> (b'T-b-bbbab', 2)
+rnd index 18 -> 'ValueError: memoryview.index(x): x not found'
+rnd sub 19 -> (b'b', 2)
+rnd index 19 -> 'ValueError: memoryview.index(x): x not found'
+rnd sub 20 -> (b'', 2)
+rnd index 20 -> 'ValueError: memoryview.index(x): x not found'
+rnd sub 21 -> (b'b', 3)
+rnd index 21 -> (1, 1)
+rnd sub 22 -> (b'RS-Q-a', 2)
+rnd index 22 -> (1, 1)
+rnd sub 23 -> (b'RS--b-', 3)
+rnd index 23 -> 'ValueError: memoryview.index(x): x not found'
+rnd sub 24 -> (b'4', 1)
+rnd index 24 -> (2, 1)
+rnd sub 25 -> (b'-QT', 3)
+rnd index 25 -> (3, 1)
+rnd sub 26 -> (b'Q--RS-', 8)
+rnd index 26 -> 'ValueError: memoryview.index(x): x not found'
+rnd sub 27 -> (b'00-00--Q-UV-00', 7)
+rnd index 27 -> (2, 1)
+rnd sub 28 -> (b'Q-33', 2)
+rnd index 28 -> (1, 2)
+rnd sub 29 -> (b'1111', 2)
+rnd index 29 -> 'ValueError: memoryview.index(x): x not found'
+rnd sub 30 -> (b'', 1)
+rnd index 30 -> 'ValueError: memoryview.index(x): x not found'
+rnd sub 31 -> (b'Qa', 1)
+rnd index 31 -> (2, 3)
+rnd sub 32 -> (b'4-a', 1)
+rnd index 32 -> 'ValueError: memoryview.index(x): x not found'
+rnd sub 33 -> (b'RSUVTaaab-b', 3)
+rnd index 33 -> 'ValueError: memoryview.index(x): x not found'
+rnd sub 34 -> (b'4UV', 2)
+rnd index 34 -> 'ValueError: memoryview.index(x): x not found'
+rnd sub 35 -> (b'', 1)
+rnd index 35 -> 'ValueError: memoryview.index(x): x not found'
+rnd sub 36 -> (b'4--a-aa-bb', 1)
+rnd index 36 -> 'ValueError: memoryview.index(x): x not found'
+rnd sub 37 -> (b'T4', 2)
+rnd index 37 -> 'ValueError: memoryview.index(x): x not found'
+rnd sub 38 -> (b'UV-77', 3)
+rnd index 38 -> (1, 1)
+rnd sub 39 -> (b'TRS-6', 3)
+rnd index 39 -> 'ValueError: memoryview.index(x): x not found'
+rnd sub 40 -> (b'UVa----aab', 1)
+rnd index 40 -> 'ValueError: memoryview.index(x): x not found'
+rnd sub 41 -> (b'RS', 2)
+rnd index 41 -> (2, 1)
+rnd sub 42 -> (b'8888-Q', 3)
+rnd index 42 -> 'ValueError: memoryview.index(x): x not found'
+rnd sub 43 -> (b'33-aa-', 2)
+rnd index 43 -> (3, 0)
+rnd sub 44 -> (b'UV-3-', 3)
+rnd index 44 -> 'ValueError: memoryview.index(x): x not found'
+rnd sub 45 -> (b'Tab--aaba', 2)
+rnd index 45 -> (1, 0)
+rnd sub 46 -> (b'-a-aba', 1)
+rnd index 46 -> (1, 1)
+rnd sub 47 -> (b'RS-b-aa', 1)
+rnd index 47 -> (1, 1)
+rnd sub 48 -> (b'TQ', 2)
+rnd index 48 -> (3, 1)
+rnd sub 49 -> (b'-UVbb', 3)
+rnd index 49 -> 'ValueError: memoryview.index(x): x not found'
+rnd sub 50 -> (b'', 1)
+rnd index 50 -> 'ValueError: memoryview.index(x): x not found'
+rnd sub 51 -> (b'99-99b--', 2)
+rnd index 51 -> (1, 0)
+rnd sub 52 -> (b'-', 3)
+rnd index 52 -> (1, 0)
+rnd sub 53 -> (b'Qa-a', 3)
+rnd index 53 -> (1, 2)
+rnd sub 54 -> (b'1bb', 1)
+rnd index 54 -> 'ValueError: memoryview.index(x): x not found'
+rnd sub 55 -> (b'UVaaaab-', 1)
+rnd index 55 -> 'ValueError: memoryview.index(x): x not found'
+rnd sub 56 -> (b'00', 2)
+rnd index 56 -> 'ValueError: memoryview.index(x): x not found'
+rnd sub 57 -> (b'-9TQ-T', 6)
+rnd index 57 -> (1, 0)
+rnd sub 58 -> (b'T-Q', 10)
+rnd index 58 -> (2, 0)
+rnd sub 59 -> (b'a', 1)
+rnd index 59 -> (1, 1)
+rnd sub 60 -> (b'2222222222RS22', 8)
+rnd index 60 -> 'ValueError: memoryview.index(x): x not found'
+rnd sub 61 -> (b'', 1)
+rnd index 61 -> (2, 2)
+rnd sub 62 -> (b'UV-abb-', 2)
+rnd index 62 -> 'ValueError: memoryview.index(x): x not found'
+rnd sub 63 -> (b'-b', 1)
+rnd index 63 -> 'ValueError: memoryview.index(x): x not found'
+rnd sub 64 -> (b'', 2)
+rnd index 64 -> 'ValueError: memoryview.index(x): x not found'
+rnd sub 65 -> (b'-7', 2)
+rnd index 65 -> 'ValueError: memoryview.index(x): x not found'
+rnd sub 66 -> (b'-UVab-', 2)
+rnd index 66 -> 'ValueError: memoryview.index(x): x not found'
+rnd sub 67 -> (b'44aaab', 1)
+rnd index 67 -> (2, 1)
+rnd sub 68 -> (b'T-5--ab--b', 2)
+rnd index 68 -> 'ValueError: memoryview.index(x): x not found'
+rnd sub 69 -> (b'-b-bb---', 2)
+rnd index 69 -> 'ValueError: memoryview.index(x): x not found'
+rnd sub 70 -> (b'', 1)
+rnd index 70 -> 'ValueError: memoryview.index(x): x not found'
+rnd sub 71 -> (b'-2b', 3)
+rnd index 71 -> (1, 0)
+rnd sub 72 -> (b'8888--', 2)
+rnd index 72 -> (6, 0)
+rnd sub 73 -> (b'22UV22T', 4)
+rnd index 73 -> 'ValueError: memoryview.index(x): x not found'
+rnd sub 74 -> (b'1-1a--', 3)
+rnd index 74 -> 'ValueError: memoryview.index(x): x not found'
+rnd sub 75 -> (b'55-5555UV', 5)
+rnd index 75 -> (2, 0)
+rnd sub 76 -> (b'--0000-00', 7)
+rnd index 76 -> 'ValueError: memoryview.index(x): x not found'
+rnd sub 77 -> (b'-33-3UVTT', 9)
+rnd index 77 -> 'ValueError: memoryview.index(x): x not found'
+rnd sub 78 -> (b'1', 1)
+rnd index 78 -> (1, 0)
+rnd sub 79 -> (b'UV2-abaa', 2)
+rnd index 79 -> (1, 3)
+rnd sub 80 -> (b'Q-UV', 3)
+rnd index 80 -> 'ValueError: memoryview.index(x): x not found'
+rnd sub 81 -> (b'RS--', 1)
+rnd index 81 -> (2, 0)
+rnd sub 82 -> (b'T-', 2)
+rnd index 82 -> (1, 0)
+rnd sub 83 -> (b'55--a-', 1)
+rnd index 83 -> (4, 1)
+rnd sub 84 -> (b'1b-bb', 2)
+rnd index 84 -> 'ValueError: memoryview.index(x): x not found'
+rnd sub 85 -> (b'8888-88-88T88UV88-88-88', 11)
+rnd index 85 -> 'ValueError: memoryview.index(x): x not found'
+rnd sub 86 -> (b'3333', 2)
+rnd index 86 -> (2, 0)
+rnd sub 87 -> (b'2-bb-b', 1)
+rnd index 87 -> (2, 2)
+rnd sub 88 -> (b'UV', 1)
+rnd index 88 -> 'ValueError: memoryview.index(x): x not found'
+rnd sub 89 -> (b'2aaa-ab', 1)
+rnd index 89 -> (1, 2)
+rnd sub 90 -> (b'4-4T-b', 3)
+rnd index 90 -> 'ValueError: memoryview.index(x): x not found'
+rnd sub 91 -> (b'a-', 2)
+rnd index 91 -> 'ValueError: memoryview.index(x): x not found'
+rnd sub 92 -> (b'UV-a-aaabb', 1)
+rnd index 92 -> (2, 0)
+rnd sub 93 -> (b'77-RSQ-RS77-77-77', 8)
+rnd index 93 -> 'ValueError: memoryview.index(x): x not found'
+rnd sub 94 -> (b'44-44-4444-TQ-44-4444', 11)
+rnd index 94 -> 'ValueError: memoryview.index(x): x not found'
+rnd sub 95 -> (b'6-6-6', 3)
+rnd index 95 -> (1, 0)
+rnd sub 96 -> (b'99--a---b', 1)
+rnd index 96 -> 'ValueError: memoryview.index(x): x not found'
+rnd sub 97 -> (b'88a-aaba-ab', 1)
+rnd index 97 -> 'ValueError: memoryview.index(x): x not found'
+rnd sub 98 -> (b'----', 7)
+rnd index 98 -> (5, 0)
+rnd sub 99 -> (b'RSRS2222', 4)
+rnd index 99 -> 'ValueError: memoryview.index(x): x not found'
+rnd sub 100 -> (b'T99-99RS9UV-9-Q-9', 11)
+rnd index 100 -> 'ValueError: memoryview.index(x): x not found'
+rnd sub 101 -> (b'44bb-b-', 1)
+rnd index 101 -> 'ValueError: memoryview.index(x): x not found'
+rnd sub 102 -> (b'UV-aba-', 1)
+rnd index 102 -> (1, 3)
+rnd sub 103 -> (b'6666-T66-RS-66-66', 11)
+rnd index 103 -> (2, 0)
+rnd sub 104 -> (b'Q-UV44', 6)
+rnd index 104 -> (3, 2)
+rnd sub 105 -> (b'', 1)
+rnd index 105 -> (1, 1)
+rnd sub 106 -> (b'-a-a--ba', 3)
+rnd index 106 -> 'ValueError: memoryview.index(x): x not found'
+rnd sub 107 -> (b'77--baaabaa--', 2)
+rnd index 107 -> (1, 1)
+rnd sub 108 -> (b'77-77RS-T', 8)
+rnd index 108 -> (2, 0)
+rnd sub 109 -> (b'QT', 2)
+rnd index 109 -> (2, 1)
+rnd sub 110 -> (b'-a', 1)
+rnd index 110 -> (1, 0)
+rnd sub 111 -> (b'RS', 2)
+rnd index 111 -> 'ValueError: memoryview.index(x): x not found'
+rnd sub 112 -> (b'UV', 2)
+rnd index 112 -> (1, 2)
+rnd sub 113 -> (b'33-33a-aa-', 3)
+rnd index 113 -> (1, 1)
+rnd sub 114 -> (b'-aab', 3)
+rnd index 114 -> 'ValueError: memoryview.index(x): x not found'
+rnd sub 115 -> (b'8888-88ab-ab', 3)
+rnd index 115 -> (2, 0)
+rnd sub 116 -> (b'UVaabb-aaa', 1)
+rnd index 116 -> (4, 3)
+rnd sub 117 -> (b'88RS--baaa', 3)
+rnd index 117 -> 'ValueError: memoryview.index(x): x not found'
+rnd sub 118 -> (b'0', 1)
+rnd index 118 -> 'ValueError: memoryview.index(x): x not found'
+rnd sub 119 -> (b'RSQ-UV9-999', 9)
+rnd index 119 -> (4, 0)
+rnd sub 120 -> (b'bb-', 1)
+rnd index 120 -> (2, 0)
+rnd sub 121 -> (b'8-bb', 1)
+rnd index 121 -> (2, 1)
+rnd sub 122 -> (b'-bbbaab', 1)
+rnd index 122 -> 'ValueError: memoryview.index(x): x not found'
+rnd sub 123 -> (b'77UV', 5)
+rnd index 123 -> (2, 1)
+rnd sub 124 -> (b'RSQ-a--b-a-', 3)
+rnd index 124 -> 'ValueError: memoryview.index(x): x not found'
+rnd sub 125 -> (b'7-77-bbb', 3)
+rnd index 125 -> 'ValueError: memoryview.index(x): x not found'
+rnd sub 126 -> (b'7-7ba', 3)
+rnd index 126 -> 'ValueError: memoryview.index(x): x not found'
+rnd sub 127 -> (b'6-UV-66', 5)
+rnd index 127 -> 'ValueError: memoryview.index(x): x not found'
+rnd sub 128 -> (b'ab-', 1)
+rnd index 128 -> 'ValueError: memoryview.index(x): x not found'
+rnd sub 129 -> (b'-ab', 1)
+rnd index 129 -> 'ValueError: memoryview.index(x): x not found'
+rnd sub 130 -> (b'00T0000Q--00-0000', 11)
+rnd index 130 -> 'ValueError: memoryview.index(x): x not found'
+rnd sub 131 -> (b'UVbbaab-a-ab', 1)
+rnd index 131 -> 'ValueError: memoryview.index(x): x not found'
+rnd sub 132 -> (b'RS-aba-a', 1)
+rnd index 132 -> 'ValueError: memoryview.index(x): x not found'
+rnd sub 133 -> (b'UVaa-b---', 1)
+rnd index 133 -> (5, 0)
+rnd sub 134 -> (b'6Q-ba', 2)
+rnd index 134 -> 'ValueError: memoryview.index(x): x not found'
+rnd sub 135 -> (b'T', 1)
+rnd index 135 -> 'ValueError: memoryview.index(x): x not found'
+rnd sub 136 -> (b'RS-aa', 1)
+rnd index 136 -> 'ValueError: memoryview.index(x): x not found'
+rnd sub 137 -> (b'-aab-a', 2)
+rnd index 137 -> (1, 1)
+rnd sub 138 -> (b'-ba---a', 2)
+rnd index 138 -> 'ValueError: memoryview.index(x): x not found'
+rnd sub 139 -> (b'-UV', 2)
+rnd index 139 -> 'ValueError: memoryview.index(x): x not found'
+rnd sub 140 -> (b'5', 1)
+rnd index 140 -> 'ValueError: memoryview.index(x): x not found'
+rnd sub 141 -> (b'-aaba', 2)
+rnd index 141 -> 'ValueError: memoryview.index(x): x not found'
+rnd sub 142 -> (b'33-a-b--', 1)
+rnd index 142 -> 'ValueError: memoryview.index(x): x not found'
+rnd sub 143 -> (b'33-33', 2)
+rnd index 143 -> (1, 0)
+rnd sub 144 -> (b'-QUV--', 3)
+rnd index 144 -> 'ValueError: memoryview.index(x): x not found'
+rnd sub 145 -> (b'--abaa', 2)
+rnd index 145 -> (1, 2)
+rnd sub 146 -> (b'77a-', 2)
+rnd index 146 -> (3, 2)
+rnd sub 147 -> (b'Q-a', 1)
+rnd index 147 -> (2, 1)
+rnd sub 148 -> (b'Qbbaaabbaa', 2)
+rnd index 148 -> (2, 4)
+rnd sub 149 -> (b'UV--b--', 2)
+rnd index 149 -> 'ValueError: memoryview.index(x): x not found'
+rnd sub 150 -> (b'-aaa-aabab', 2)
+rnd index 150 -> 'ValueError: memoryview.index(x): x not found'
+rnd sub 151 -> (b'-', 2)
+rnd index 151 -> 'ValueError: memoryview.index(x): x not found'
+rnd sub 152 -> (b'99', 1)
+rnd index 152 -> (1, 0)
+rnd sub 153 -> (b'-RS', 3)
+rnd index 153 -> 'ValueError: memoryview.index(x): x not found'
+rnd sub 154 -> (b'6', 3)
+rnd index 154 -> (1, 0)
+rnd sub 155 -> (b'2-2-b-aba', 2)
+rnd index 155 -> (1, 0)
+rnd sub 156 -> (b'99-9-99Q-RS', 7)
+rnd index 156 -> 'ValueError: memoryview.index(x): x not found'
+rnd sub 157 -> (b'3333-33-33-UV33-Q-', 9)
+rnd index 157 -> 'ValueError: memoryview.index(x): x not found'
+rnd sub 158 -> (b'', 1)
+rnd index 158 -> (1, 2)
+rnd sub 159 -> (b'T-T-UV-', 10)
+rnd index 159 -> 'ValueError: memoryview.index(x): x not found'
+rnd sub 160 -> (b'', 1)
+rnd index 160 -> 'ValueError: memoryview.index(x): x not found'
+rnd sub 161 -> (b'RS-RSUV', 11)
+rnd index 161 -> 'ValueError: memoryview.index(x): x not found'
+rnd sub 162 -> (b'2aaab-a', 1)
+rnd index 162 -> 'ValueError: memoryview.index(x): x not found'
+rnd sub 163 -> (b'22-aab---abb', 1)
+rnd index 163 -> 'ValueError: memoryview.index(x): x not found'
+rnd sub 164 -> (b'77RS--bba-b-', 2)
+rnd index 164 -> (2, 1)
+rnd sub 165 -> (b'-ba-aa', 2)
+rnd index 165 -> 'ValueError: memoryview.index(x): x not found'
+rnd sub 166 -> (b'22T-22Q-UV', 5)
+rnd index 166 -> (3, 0)
+rnd sub 167 -> (b'00Qa-b-aaa', 2)
+rnd index 167 -> 'ValueError: memoryview.index(x): x not found'
+rnd sub 168 -> (b'9-UVaabaa--', 2)
+rnd index 168 -> 'ValueError: memoryview.index(x): x not found'
+rnd sub 169 -> (b'Qab---baaa', 1)
+rnd index 169 -> 'ValueError: memoryview.index(x): x not found'
+rnd sub 170 -> (b'88T--b-ba-', 2)
+rnd index 170 -> 'ValueError: memoryview.index(x): x not found'
+rnd sub 171 -> (b'RS--T', 11)
+rnd index 171 -> 'ValueError: memoryview.index(x): x not found'
+rnd sub 172 -> (b'Ta', 2)
+rnd index 172 -> (1, 4)
+rnd sub 173 -> (b'UV', 2)
+rnd index 173 -> (1, 0)
+rnd sub 174 -> (b'-44', 3)
+rnd index 174 -> (1, 0)
+rnd sub 175 -> (b'00UV-UV-00Q', 5)
+rnd index 175 -> 'ValueError: memoryview.index(x): x not found'
+rnd sub 176 -> (b'0RS-RS0-0000Q', 10)
+rnd index 176 -> 'ValueError: memoryview.index(x): x not found'
+rnd sub 177 -> (b'77', 1)
+rnd index 177 -> 'ValueError: memoryview.index(x): x not found'
+rnd sub 178 -> (b'44-44b', 3)
+rnd index 178 -> (4, 0)
+rnd sub 179 -> (b'77-UVUV--b--bb-a', 3)
+rnd index 179 -> 'ValueError: memoryview.index(x): x not found'
+rnd sub 180 -> (b'---bbb-b-', 3)
+rnd index 180 -> (3, 1)
+rnd sub 181 -> (b'T-Tbbbbaba-', 2)
+rnd index 181 -> 'ValueError: memoryview.index(x): x not found'
+rnd sub 182 -> (b'RS-8-aa-a', 2)
+rnd index 182 -> (1, 2)
+rnd sub 183 -> (b'--bbbab', 3)
+rnd index 183 -> (1, 1)
+rnd sub 184 -> (b'66', 1)
+rnd index 184 -> (1, 1)
+rnd sub 185 -> (b'-', 6)
+rnd index 185 -> 'ValueError: memoryview.index(x): x not found'
+rnd sub 186 -> (b'6', 1)
+rnd index 186 -> (1, 0)
+rnd sub 187 -> (b'abaa-ba-', 1)
+rnd index 187 -> (2, 4)
+rnd sub 188 -> (b'1-Ta', 2)
+rnd index 188 -> 'ValueError: memoryview.index(x): x not found'
+rnd sub 189 -> (b'5aaa', 1)
+rnd index 189 -> 'ValueError: memoryview.index(x): x not found'
+rnd sub 190 -> (b'T', 1)
+rnd index 190 -> 'ValueError: memoryview.index(x): x not found'
+rnd sub 191 -> (b'Q-a--b', 3)
+rnd index 191 -> 'ValueError: memoryview.index(x): x not found'
+rnd sub 192 -> (b'a---aba', 2)
+rnd index 192 -> (1, 1)
+rnd sub 193 -> (b'T77', 2)
+rnd index 193 -> (5, 4)
+rnd sub 194 -> (b'---abbb-', 1)
+rnd index 194 -> (1, 1)
+rnd sub 195 -> (b'UVa---aaba-', 1)
+rnd index 195 -> (1, 0)
+rnd sub 196 -> (b'T---RSRS', 9)
+rnd index 196 -> 'ValueError: memoryview.index(x): x not found'
+rnd sub 197 -> (b'', 2)
+rnd index 197 -> 'ValueError: memoryview.index(x): x not found'
+rnd sub 198 -> (b'1b-bab---ab', 1)
+rnd index 198 -> 'ValueError: memoryview.index(x): x not found'
+rnd sub 199 -> (b'Qaaa', 1)
+rnd index 199 -> 'ValueError: memoryview.index(x): x not found'
+rnd sub 200 -> (b'33-', 1)
+rnd index 200 -> (2, 1)
+rnd sub 201 -> (b'Q-6666RS66-6-6', 11)
+rnd index 201 -> 'ValueError: memoryview.index(x): x not found'
+rnd sub 202 -> (b'--', 1)
+rnd index 202 -> 'ValueError: memoryview.index(x): x not found'
+rnd sub 203 -> (b'77-7777-T-77', 8)
+rnd index 203 -> 'ValueError: memoryview.index(x): x not found'
+rnd sub 204 -> (b'66-66-66abaaa', 3)
+rnd index 204 -> 'ValueError: memoryview.index(x): x not found'
+rnd sub 205 -> (b'1TT-1', 4)
+rnd index 205 -> (1, 1)
+rnd sub 206 -> (b'T--aaa--ab', 1)
+rnd index 206 -> 'ValueError: memoryview.index(x): x not found'
+rnd sub 207 -> (b'Q--a', 1)
+rnd index 207 -> 'ValueError: memoryview.index(x): x not found'
+rnd sub 208 -> (b'8888--', 2)
+rnd index 208 -> 'ValueError: memoryview.index(x): x not found'
+rnd sub 209 -> (b'T-', 3)
+rnd index 209 -> 'ValueError: memoryview.index(x): x not found'
+rnd sub 210 -> (b'---babb', 1)
+rnd index 210 -> (1, 1)
+rnd sub 211 -> (b'Q---b-', 1)
+rnd index 211 -> (1, 2)
+rnd sub 212 -> (b'2Q-22UV-UVTT-UV', 11)
+rnd index 212 -> 'ValueError: memoryview.index(x): x not found'
+rnd sub 213 -> (b'UVa', 1)
+rnd index 213 -> 'ValueError: memoryview.index(x): x not found'
+rnd sub 214 -> (b'99', 2)
+rnd index 214 -> (1, 0)
+rnd sub 215 -> (b'11-11T-RS111111-Q11-', 10)
+rnd index 215 -> 'ValueError: memoryview.index(x): x not found'
+rnd sub 216 -> (b'-', 1)
+rnd index 216 -> 'ValueError: memoryview.index(x): x not found'
+rnd sub 217 -> (b'Q--5RS-Q555T5', 10)
+rnd index 217 -> (3, 1)
+rnd sub 218 -> (b'Q44-', 2)
+rnd index 218 -> 'ValueError: memoryview.index(x): x not found'
+rnd sub 219 -> (b'-RSa-ab-b', 2)
+rnd index 219 -> 'ValueError: memoryview.index(x): x not found'
+rnd sub 220 -> (b'RST-UV-', 7)
+rnd index 220 -> (1, 2)
+rnd sub 221 -> (b'', 1)
+rnd index 221 -> (3, 0)
+rnd sub 222 -> (b'Qa--b-b', 1)
+rnd index 222 -> 'ValueError: memoryview.index(x): x not found'
+rnd sub 223 -> (b'3333aa-', 3)
+rnd index 223 -> (1, 0)
+rnd sub 224 -> (b'3UV', 3)
+rnd index 224 -> 'ValueError: memoryview.index(x): x not found'
+rnd sub 225 -> (b'9--9-a--', 3)
+rnd index 225 -> 'ValueError: memoryview.index(x): x not found'
+rnd sub 226 -> (b'33', 1)
+rnd index 226 -> 'ValueError: memoryview.index(x): x not found'
+rnd sub 227 -> (b'RS66', 4)
+rnd index 227 -> (2, 0)
+rnd sub 228 -> (b'33-3333UV-33RS3333-Q', 10)
+rnd index 228 -> 'ValueError: memoryview.index(x): x not found'
+rnd sub 229 -> (b'-', 1)
+rnd index 229 -> 'ValueError: memoryview.index(x): x not found'
+rnd sub 230 -> (b'999999', 4)
+rnd index 230 -> 'ValueError: memoryview.index(x): x not found'
+rnd sub 231 -> (b'Ta-bbb', 1)
+rnd index 231 -> (3, 0)
+rnd sub 232 -> (b'T--bbaab-a', 2)
+rnd index 232 -> (1, 1)
+rnd sub 233 -> (b'T', 1)
+rnd index 233 -> (3, 0)
+rnd sub 234 -> (b'00-Qb---a-aa', 2)
+rnd index 234 -> 'ValueError: memoryview.index(x): x not found'
+rnd sub 235 -> (b'99bbaa-', 1)
+rnd index 235 -> (1, 0)
+rnd sub 236 -> (b'77aa-a-aaba', 1)
+rnd index 236 -> (2, 3)
+rnd sub 237 -> (b'Qaabaaab', 2)
+rnd index 237 -> 'ValueError: memoryview.index(x): x not found'
+rnd sub 238 -> (b'9999', 3)
+rnd index 238 -> (2, 0)
+rnd sub 239 -> (b'4Q--aa', 2)
+rnd index 239 -> (1, 0)
+rnd sub 240 -> (b'6UVQ6-UVRS6', 9)
+rnd index 240 -> (1, 2)
+rnd sub 241 -> (b'--a', 3)
+rnd index 241 -> (2, 1)
+rnd sub 242 -> (b'UV', 2)
+rnd index 242 -> (2, 2)
+rnd sub 243 -> (b'-a---a-', 3)
+rnd index 243 -> 'ValueError: memoryview.index(x): x not found'
+rnd sub 244 -> (b'T-abaabba', 1)
+rnd index 244 -> (2, 0)
+rnd sub 245 -> (b'33UVbb', 3)
+rnd index 245 -> 'ValueError: memoryview.index(x): x not found'
+rnd sub 246 -> (b'UV-Q-baaaa-b', 3)
+rnd index 246 -> 'ValueError: memoryview.index(x): x not found'
+rnd sub 247 -> (b'b', 1)
+rnd index 247 -> 'ValueError: memoryview.index(x): x not found'
+rnd sub 248 -> (b'', 1)
+rnd index 248 -> (3, 0)
+rnd sub 249 -> (b'T-T----a', 3)
+rnd index 249 -> 'ValueError: memoryview.index(x): x not found'
+rnd sub 250 -> (b'3-3--ba-babb', 2)
+rnd index 250 -> 'ValueError: memoryview.index(x): x not found'
+rnd sub 251 -> (b'-', 2)
+rnd index 251 -> (1, 1)
+rnd sub 252 -> (b'99UVUV-b-ab-', 3)
+rnd index 252 -> 'ValueError: memoryview.index(x): x not found'
+rnd sub 253 -> (b'33-RS', 2)
+rnd index 253 -> 'ValueError: memoryview.index(x): x not found'
+rnd sub 254 -> (b'99', 1)
+rnd index 254 -> (3, 3)
+rnd sub 255 -> (b'6Q6UV66Q-66666', 12)
+rnd index 255 -> (2, 1)
+rnd sub 256 -> (b'-', 1)
+rnd index 256 -> (2, 3)
+rnd sub 257 -> (b'', 1)
+rnd index 257 -> (1, 0)
+rnd sub 258 -> (b'UV-a', 2)
+rnd index 258 -> (2, 2)
+rnd sub 259 -> (b'----bb', 2)
+rnd index 259 -> (2, 0)
+rnd sub 260 -> (b'99Qaba---b', 3)
+rnd index 260 -> 'ValueError: memoryview.index(x): x not found'
+rnd sub 261 -> (b'-b-b-aaba-', 2)
+rnd index 261 -> 'ValueError: memoryview.index(x): x not found'
+rnd sub 262 -> (b'-RS-b', 3)
+rnd index 262 -> (3, 0)
+rnd sub 263 -> (b'RSQ', 2)
+rnd index 263 -> 'ValueError: memoryview.index(x): x not found'
+rnd sub 264 -> (b'RS-22', 3)
+rnd index 264 -> (3, 2)
+rnd sub 265 -> (b'a--b', 1)
+rnd index 265 -> 'ValueError: memoryview.index(x): x not found'
+rnd sub 266 -> (b'6RS', 2)
+rnd index 266 -> 'ValueError: memoryview.index(x): x not found'
+rnd sub 267 -> (b'-abb--bb', 3)
+rnd index 267 -> 'ValueError: memoryview.index(x): x not found'
+rnd sub 268 -> (b'Q-Q-QUV', 7)
+rnd index 268 -> 'ValueError: memoryview.index(x): x not found'
+rnd sub 269 -> (b'11-UV-11T-11', 6)
+rnd index 269 -> 'ValueError: memoryview.index(x): x not found'
+rnd sub 270 -> (b'Q', 1)
+rnd index 270 -> 'ValueError: memoryview.index(x): x not found'
+rnd sub 271 -> (b'UV--a', 1)
+rnd index 271 -> 'ValueError: memoryview.index(x): x not found'
+rnd sub 272 -> (b'--a', 3)
+rnd index 272 -> 'ValueError: memoryview.index(x): x not found'
+rnd sub 273 -> (b'22aaa-a---', 1)
+rnd index 273 -> (2, 1)
+rnd sub 274 -> (b'UV--b-b', 1)
+rnd index 274 -> 'ValueError: memoryview.index(x): x not found'
+rnd sub 275 -> (b'RS-RS-a-', 2)
+rnd index 275 -> 'ValueError: memoryview.index(x): x not found'
+rnd sub 276 -> (b'RS5-ababaa-', 3)
+rnd index 276 -> 'ValueError: memoryview.index(x): x not found'
+rnd sub 277 -> (b'9UV-UV9T', 6)
+rnd index 277 -> (2, 1)
+rnd sub 278 -> (b'UV', 2)
+rnd index 278 -> 'ValueError: memoryview.index(x): x not found'
+rnd sub 279 -> (b'0000-bb---', 3)
+rnd index 279 -> 'ValueError: memoryview.index(x): x not found'
+rnd sub 280 -> (b'-00ba--b-a', 2)
+rnd index 280 -> 'ValueError: memoryview.index(x): x not found'
+rnd sub 281 -> (b'UV---T', 6)
+rnd index 281 -> (1, 1)
+rnd sub 282 -> (b'a-', 1)
+rnd index 282 -> (1, 0)
+rnd sub 283 -> (b'22-22--aabaa-', 3)
+rnd index 283 -> (1, 1)
+rnd sub 284 -> (b'RS', 3)
+rnd index 284 -> (1, 0)
+rnd sub 285 -> (b'TUV', 2)
+rnd index 285 -> 'ValueError: memoryview.index(x): x not found'
+rnd sub 286 -> (b'Q88', 3)
+rnd index 286 -> (1, 0)
+rnd sub 287 -> (b'33-3333UVUV-33UV-33', 9)
+rnd index 287 -> 'ValueError: memoryview.index(x): x not found'
+rnd sub 288 -> (b'44-Q44-ba--bba', 3)
+rnd index 288 -> (2, 1)
+rnd sub 289 -> (b'-TUV--', 9)
+rnd index 289 -> 'ValueError: memoryview.index(x): x not found'
+rnd sub 290 -> (b'Q-11UV11-RS', 6)
+rnd index 290 -> 'ValueError: memoryview.index(x): x not found'
+rnd sub 291 -> (b'3QT', 3)
+rnd index 291 -> 'ValueError: memoryview.index(x): x not found'
+rnd sub 292 -> (b'7777', 2)
+rnd index 292 -> (1, 1)
+rnd sub 293 -> (b'T11T', 3)
+rnd index 293 -> 'ValueError: memoryview.index(x): x not found'
+rnd sub 294 -> (b'-', 2)
+rnd index 294 -> (2, 1)
+rnd sub 295 -> (b'11---aba-ab', 2)
+rnd index 295 -> 'ValueError: memoryview.index(x): x not found'
+rnd sub 296 -> (b'44-44-44Q44-4444-44', 9)
+rnd index 296 -> (2, 1)
+rnd sub 297 -> (b'-Tbb-aaab-', 3)
+rnd index 297 -> (3, 1)
+rnd sub 298 -> (b'-', 2)
+rnd index 298 -> (3, 0)
+rnd sub 299 -> (b'77ab', 1)
+rnd index 299 -> 'ValueError: memoryview.index(x): x not found'

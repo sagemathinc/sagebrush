@@ -7,7 +7,7 @@ import { ssizeArg } from "./argconv";
 import * as Ty from "./types";
 import { PyArray, SIZES } from "./array";
 import { builtins } from "./builtins";
-import { fromHalf, toHalf } from "./struct";
+import { halfFloat, halfNan, toHalf } from "./struct";
 
 const FORMATS: Record<string, number> = table({ ...SIZES, c: 1, "?": 1, n: 8, N: 8, P: 8, e: 2 });
 
@@ -64,9 +64,13 @@ export class PyMemoryView {
       case "u": return String.fromCodePoint(dv.getUint32(o, true));
       case "l": case "q": case "n": return O.normBig(dv.getBigInt64(o, true));
       case "L": case "Q": case "N": case "P": return O.normBig(dv.getBigUint64(o, true));
-      case "e": return O.mkfloat(fromHalf(dv.getUint16(o, true)));
+      case "e": return halfFloat(dv.getUint16(o, true));
       case "f": return O.mkfloat(dv.getFloat32(o, true));
-      case "d": return O.mkfloat(dv.getFloat64(o, true));
+      case "d": {
+        // (a NaN with its bits, which a list of plain numbers would not keep)
+        const x = dv.getFloat64(o, true);
+        return x === x ? O.mkfloat(x) : O.floatFromBits(dv.getBigUint64(o, true));
+      }
     }
     raise(T.NotImplementedError, `memoryview: format ${this.fmt} not supported`);
   }
@@ -82,7 +86,10 @@ export class PyMemoryView {
       else {
         const tc: Record<string, string> = { n: "q", N: "Q", P: "Q", e: "d" };
         x = PyArray.prototype.conv.call({ tc: tc[this.fmt] ?? this.fmt } as any, v);
-        if (this.fmt === "e") x = toHalf(x);
+        if (this.fmt === "e") {
+          const bits = O.floatNanBits(v);
+          x = bits !== undefined ? halfNan(bits) : toHalf(x);
+        }
       }
     } catch (e: any) {
       if (this.fmt === "c" || this.fmt === "?") throw e;
@@ -346,6 +353,33 @@ M("__exit__", (m: PyMemoryView, ..._a: any[]) => releaseCall(m));
 M("release", (m: PyMemoryView) => releaseCall(m));
 M("tobytes", (m: PyMemoryView, _order: any = null) => new PyBytes(m.bytes()));
 M("tolist", (m: PyMemoryView) => (m.zeroDim ? m.get(0) : m.items()));
+// (each item, read when its turn comes, compared with the value by == alone: a NaN is never found)
+Ty.method(MV, "count", (m: PyMemoryView, value: any) => {
+  m.raw();
+  if (m.zeroDim) zeroDimIndex();
+  let k = 0;
+  for (let i = 0; i < m.n; i++) if (O.truth(O.eq(m.get(i), value))) k++;
+  return k;
+}, null, undefined, "memoryview.count");
+M("index", (m: PyMemoryView, value: any, start: any = 0, stop: any = undefined) => {
+  const bound = (v: any): number => {
+    if (v === null) raise(T.TypeError, "slice indices must be integers or have an __index__ method");
+    try {
+      return O.sliceIndex(v, 0);
+    } catch (e) {
+      if (O.isPyInt(v) || Ty.lookupDunder(v, "__index__") !== undefined || !isinstance(e, T.TypeError)) throw e;
+      return raise(T.TypeError, "slice indices must be integers or have an __index__ method");
+    }
+  };
+  let i = bound(start), end = stop === undefined ? Infinity : bound(stop);
+  m.raw();
+  if (m.zeroDim) raise(T.TypeError, "invalid lookup on 0-dim memory");
+  if (i < 0) i = Math.max(0, i + m.n);
+  if (end < 0) end = Math.max(0, end + m.n);
+  end = Math.min(end, m.n);
+  for (; i < end; i++) if (O.truth(O.eq(m.get(i), value))) return i;
+  return raise(T.ValueError, "memoryview.index(x): x not found");
+});
 Ty.clinicMethod(MV, "hex", ["sep", "bytes_per_sep"], 0, (m: PyMemoryView, sep: any = undefined, bps: any = undefined) => Ty.bytesHex(m.bytes(), sep, bps));
 M("toreadonly", (m: PyMemoryView) => like(m, true));
 Ty.method(MV, "cast", (m: PyMemoryView, fmt: any, shape: any = undefined) => {

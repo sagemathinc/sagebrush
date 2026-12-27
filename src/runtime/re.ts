@@ -1037,13 +1037,15 @@ function subImpl(p: PyPattern, repl: any, string: any, count: any): [any, number
   // each replacement but a callable's None; the first of the wrong kind is
   // refused after every match is made, as the join does, by its place)
   let piece = 0, bad: { at: number; v: any } | null = null;
-  // (a bytearray subclass with its own __buffer__ exported at the join, as bytes.join's simple export: after every
-  // match and replacement callback, each export kept until all are read; its place in the output kept meanwhile)
+  // (a buffer that can be written into, a bytearray, an array, a memoryview or one with its own __buffer__, exported at
+  // the join, as bytes.join's simple export: after every match and replacement callback, so one bytearray returned for
+  // each match has its last contents everywhere; each export kept until all are read; its place in the output kept
+  // meanwhile)
   const deferred: { at: number; v: any; piece: number }[] = [];
   const add = (v: any) => {
     if (bad === null) {
       const text = p.isBytes ? undefined : typeof v === "string" ? v : v instanceof StrLayout ? (v.$v as string) : undefined;
-      const own = p.isBytes && ownBuffer(v);
+      const own = p.isBytes && (ownBuffer(v) || (O.bufferViewOf(v) !== undefined && writable(v)));
       if (own) deferred.push({ at: out.length, v, piece });
       const b = !own && p.isBytes && typeof v !== "string" && !(v instanceof StrLayout) ? O.bufferOf(v) : undefined;
       if (own) {
@@ -1362,12 +1364,17 @@ function releaseExport(exporter: any, view: any): void {
 // (the deferred exports joined as bytes.join joins them: each acquired in order and kept, then all read, then all
 // released in order; any error releases those acquired so far)
 // (an export that fails, however: the join's own TypeError, as bytes.join's)
+const writable = (v: any): boolean => v instanceof PyByteArray || !(v instanceof PyBytes || O.ndarrayBytes.of?.(v, true) !== undefined);
+function liveBytes(v: any): { read: () => Uint8Array; release: () => void } {
+  const [b, release] = O.bytesHooks.take(v)!;
+  return { read: () => b, release };
+}
 function joinExports(out: string, deferred: { at: number; v: any; piece: number }[]): string {
   const held: { read: () => Uint8Array; release: () => void }[] = [];
   try {
     for (const d of deferred) {
       try {
-        held.push(acquireExport(d.v, 0));
+        held.push(ownBuffer(d.v) ? acquireExport(d.v, 0) : liveBytes(d.v));
       } catch (e) {
         if (!isinstance(e, T.Exception)) throw e;
         raise(T.TypeError, `sequence item ${d.piece}: expected a bytes-like object, ${typeName(d.v)} found`);
