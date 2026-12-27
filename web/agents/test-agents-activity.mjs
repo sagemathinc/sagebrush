@@ -400,9 +400,13 @@ try {
   }
 
   // ---- what runs now
+  // (what waited while all was paused has woken its agent: that turn is over first. A new name after
+  //  that: what's listed by it is the turn that begins now, never the one before, which the page may still show for a moment)
+  for (const t = Date.now(); Date.now() - t < 20_000 && (H.watches.held().some((h) => h.conversation === docs.id) || H.chats.isRunning(docs.id));) await sleep(50);
+  await verb(c1, "chat.set", { conversation: docs.id, title: "docs at work" });
   writeFileSync(process.env.STUB_HOLD, "a long one");
   await verb(c1, "chat.send", { conversation: docs.id, id: "m-long-0000001", text: "echo a long one" });
-  if (await seen(`/Running now[^]*docs/.test(document.querySelector("dialog.win .win-body").innerText)`, 8000)) {
+  if (await seen(`/Running now[^]*docs at work/.test(document.querySelector("dialog.win .win-body").innerText)`, 8000)) {
     ok("A-running", await ev(`document.querySelector("#activity-btn").classList.contains("on")`), "a turn that runs is listed, and the button is lit");
     let asked = null; before["chat.interrupt"] = (p) => { asked = p; }; const runs = H.chats.list().find((c) => c.id === docs.id).turn;
     await press(`stop ${docs.id}`);
@@ -410,6 +414,7 @@ try {
     ok("A-stop-turn", !!runs && asked?.turn === runs, "…naming the turn that was shown: a later one isn't ended by it", { asked, runs }); delete before["chat.interrupt"];
   } else ok("A-running", false, "a turn that runs is listed", await body());
   rmSync(process.env.STUB_HOLD, { force: true });
+  await verb(c1, "chat.set", { conversation: docs.id, title: "docs" });
 
   // ---- to a chat, from the board
   await press(`chat ${ID}/${nightly.id}`);
