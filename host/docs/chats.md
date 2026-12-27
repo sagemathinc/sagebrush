@@ -206,7 +206,8 @@ fresh run or a turn that only had notices. The plan, `again: {at, n}`, is in the
 says that the last one was cut short and why, which steps it had begun, that they may have run, and what it had been given.
 Once that message is on its way to the agent (`dispatching`) it's never given a second time, also if the host is killed.
 Whatever anyone writes goes first: that turn begins by being told of the one cut short, and the plan is over; so it is with
-`chat.interrupt {turn}` for that turn, and with `chat.clear`. Wakes wait till it's over. A plan more than a day overdue (the
+`chat.interrupt {turn}` for that turn, and with `chat.clear`. Wakes wait till it's over, and it waits while the person has
+paused wake-ups on that host. A plan more than a day overdue (the
 computer was off) isn't taken up. A sign-in that failed is looked at again after 1, 5 and 20 minutes: if the program says
 that it's signed in by then, what waited goes on.
 

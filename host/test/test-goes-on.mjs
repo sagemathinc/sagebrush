@@ -76,8 +76,8 @@ await part("what ends it", async () => {
   const k = agent(H, "counts"); down(); person(H, k, "one"); await ended(H, k, 1); await send(H, boss, "counts", "two"); await ended(H, k, 2); person(H, k, "three"); await ended(H, k, 3); up();
   ok(ends(H, k).map((e) => e.again?.n).join() === "1,2,1", "cut short again: one try more, but from one when the person has written", ends(H, k)); H.chats.interrupt(k);
   all.stop = agent(H, "stop"); down(); await send(H, boss, "stop", "sort the attic"); await ended(H, all.stop, 1); up();
-  ok(H.chats.interrupt(all.stop, ends(H, all.stop)[0].turn) && !row(H, all.stop).stopped, "the person's Don't go on"); await until(() => lines(H, boss).length, 5000);
-  ok(lines(H, boss).length === 1 && /the person stopped it/.test(lines(H, boss)[0]), "…its sender hears that they stopped it", lines(H, boss));
+  ok(H.chats.interrupt(all.stop, ends(H, all.stop)[0].turn) && !row(H, all.stop).stopped, "the person's Don't go on"); const of = () => lines(H, boss).filter((x) => x.includes("@stop's")); await until(() => of().length, 5000);
+  ok(of().length === 1 && /the person stopped it/.test(of()[0]), "…its sender hears that they stopped it", of());
   all.any = await cut(H, "any", "sort the yard"); ok(H.chats.interrupt(all.any) && !H.chats.goesOnAt(all.any), "…a Stop that names no turn, the same");
   all.clear = await cut(H, "clear", "sort the cellar"); await H.chats.clear(all.clear); ok(!H.chats.goesOnAt(all.clear), "a cleared chat");
   await sleep(2200);
@@ -90,6 +90,7 @@ await part("what ends it", async () => {
   // ---- what isn't for the agent to work on
   const w = await cut(H, "wakes", "sort the wakes"); ok(H.chats.wake(w, { id: "w1", text: "[watch] x" }) === "busy" && H.chats.wake(w, { id: "w2", text: "[turn ended] x", notices: true }) === "busy", "what would wake it waits till that's over");
   await ended(H, w, 2); ok(again(H, w).length === 1 && H.chats.wake(w, { id: "w1", text: "[watch] x" }) === true, "…and goes then"); await ended(H, w, 3);
+  const pz = await cut(H, "paused", "sort the pause"), pause = (on) => H.watches.setPaused(on); pause(true); ok(!("again" in row(H, pz).stopped), "wake-ups paused by the person: nothing goes on by itself"); await sleep(2200); ok(ends(H, pz).length === 1, "…while that's so"); pause(false); await ended(H, pz, 2); ok(again(H, pz).length === 1, "…and then it does");
   const m = await cut(H, "command", "sort the mail"); person(H, m, "/cost"); await ended(H, m, 2); ok(H.chats.goesOnAt(m) && !/cut short/.test(told().at(-1)), "a command of the person's changes nothing of it", told().at(-1)); await ended(H, m, 3); ok(again(H, m).length === 1 && ends(H, m)[2].outcome === "completed", "…it goes on after that", ends(H, m));
   const nt = agent(H, "notices"); down(); H.chats.wake(nt, { id: "w3", text: "[turn ended] x", notices: true }); await ended(H, nt, 1); up(); ok(!ends(H, nt)[0].again, "a turn that only had the host's word on others isn't tried again");
   H.stop();
