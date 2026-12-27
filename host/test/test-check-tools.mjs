@@ -6,6 +6,7 @@
 //   bun host/test/test-check-tools.mjs
 // ci: checks.1 order=92 runner=bun
 import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, symlinkSync, writeFileSync } from "node:fs";
+import { getPriority } from "node:os";
 import { join } from "node:path";
 import { startHost } from "../src/main.ts";
 import { Place } from "../src/files/place.ts";
@@ -28,9 +29,10 @@ const RAN = join(home, "ran.log"), PNG = Buffer.concat([Buffer.from([0x89, 0x50,
 writeFileSync(join(home, "sb.mjs"), `
 import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { spawn } from "node:child_process";
+import { getPriority } from "node:os";
 const a = process.argv.slice(2), file = a[2], text = readFileSync(file, "utf8"), at = (n) => a[a.indexOf(n) + 1];
 const child = /child/.test(text) ? spawn("sleep", ["300"], { stdio: "inherit" }).pid : undefined;
-appendFileSync(${JSON.stringify(RAN)}, JSON.stringify({ a, cwd: process.cwd(), pid: process.pid, child, env: Object.keys(process.env) }) + "\\n");
+appendFileSync(${JSON.stringify(RAN)}, JSON.stringify({ a, cwd: process.cwd(), pid: process.pid, priority: getPriority(), child, env: Object.keys(process.env) }) + "\\n");
 if (/hang/.test(text)) await new Promise((r) => setTimeout(r, 60000));
 if (/dies/.test(text)) { console.error("Error: no browser here"); process.exit(3); }
 if (/flood/.test(text)) { for (;;) await new Promise((r) => process.stdout.write("x".repeat(1 << 16), r)); }
@@ -89,6 +91,10 @@ const end = async (chat = A) => { writeFileSync(HOLD, "-none-"); await until(() 
   const r = await call("notebook_check", { path: "lab:~/work/a b.ipynb", timeout_s: 9 }), run = ran().at(-1);
   ok(!r.isError && /^Checked, with problems: .*: 3 code cells \(sage\), 2 not fine\./.test(r.text) && /cell 2: failed: ZeroDivisionError: division by zero\ncell 3: not run/.test(r.text), "a notebook: which cells failed, and their errors", r.text);
   ok(run.a.join("|") === `notebook|run|${nb}|--json|--timeout|9` && run.cwd === join(home, "work") && readFileSync(nb, "utf8") === was, "run in its folder, and never written into", run.a);
+  if (process.platform !== "win32" && Bun.which("nice")) {
+    const priorities = [ran().find((x) => x.a[0] === "latex").priority, run.priority];
+    ok(priorities.every((n) => n >= Math.min(19, getPriority() + 1)), "the build and notebook check run in the host's place for programs, with lower priority than the host", priorities);
+  }
   file("work/fine.ipynb", "fine");
   ok(/^Checked: .*1 code cell \(sage\), none failed\./.test((await call("notebook_check", { path: "lab:~/work/fine.ipynb" })).text) && ran().at(-1).a.at(-1) === "60", "none failed; a cell has 60 seconds if nothing is said");
   // (held back: its agent runs it by its own program's rules)
