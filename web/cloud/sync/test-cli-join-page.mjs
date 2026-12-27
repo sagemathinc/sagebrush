@@ -51,7 +51,10 @@ window.buttons = () => [...document.querySelectorAll("#box button")].map((b) => 
 window.dlg = () => document.querySelector(".e2e-enroll-dialog");
 window.pres = () => [...(dlg()?.querySelectorAll("pre") ?? [])].map((p) => p.textContent);
 window.click = (label) => { const b = [...document.querySelectorAll("button")].find((x) => x.textContent === label); if (!b) throw new Error("no button " + label); b.click(); return true; };
-window.idle = () => !dlg() && !sec.busy();
+// (what the section shows as an add begins is marked: each add ends with the section drawn again, a moment after its dialog is gone,
+// and until then what it says, and its buttons, are those of before)
+window.add = (label) => { for (const x of document.getElementById("box").children) x.setAttribute("data-before", ""); return click(label); };
+window.idle = () => !dlg() && !sec.busy() && !document.querySelector("#box [data-before]");
 window.ready = true;</script>`;
 const cookie = await h.signIn(A);
 ok((await h.enable(cookie)).status === 200, "(sync on)");
@@ -106,9 +109,9 @@ try {
   /** the button clicked, once it is there */
   const add = async () => {
     // (on a busy machine the site's answer, which brings the button, may take long)
-    const there = await P.until(`buttons().includes(${J(ADD)})`, 20000).then(() => true, () => false);
+    // (seen and clicked at once: the section may be drawn again in between)
+    const there = await P.until(`buttons().includes(${J(ADD)}) && add(${J(ADD)})`, 20000).then(() => true, () => false);
     if (!there) { ok(false, "the button to add a command-line device is there in 20 s", { offered, ...(await look()) }); throw new Error("no button to add a command-line device"); }
-    await P.ev(`click(${J(ADD)})`);
   };
   /** …and the code the dialog then shows */
   const start = async () => { await add(); await P.until(`pres().length === 2`, 15000); return P.ev(`pres()[1]`); };
@@ -176,7 +179,6 @@ try {
     await t.digits();
     await digits();
     await end();
-    // (idle comes just before the section is drawn again, with what it says)
     await P.until(`idle() && !text().includes("Added") && ${words ? `text().includes(${J(words)})` : `!document.querySelector("#box .error")`}`, 20000);
     const v = await look();
     ok((words ? v.text.includes(words) : !(await P.ev(`document.querySelectorAll("#box .error").length`))) && (await chain()) === n && (await ask(t.joined.token, "GET", "device/join/message/2")).status === 410, `${what}: nothing added, and the terminal is told the code has ended`, v);
@@ -296,9 +298,11 @@ try {
   // ---- the section doesn't wait for whether the site offers this; and an add that a later try confirms is listed
   {
     let go, tries = 0;
+    await look(); // (what was asked before this is answered)
     lie.before = (m, p) => (m === "GET" && p.endsWith("/enroll-cli") ? new Promise((r) => { go = () => r(null); }) : null);
     await P.ev(`section().refresh().then(() => true)`);
     const early = await P.ev(`buttons()`);
+    for (let i = 0; !go && i < 200; i++) await sleep(50);
     go();
     ok(early[0] === "Approve a new device…" && !early.includes(ADD) && (await look()).buttons.includes(ADD), "the rest of the section is there before the site has said whether it offers this", early);
     lie.before = null;
