@@ -589,7 +589,7 @@ window.run = async () => {
     await nb.runAll();
     const first = ops(from), waits = [stateOf(nb, 0), stateOf(nb, 1)], at = got.length;
     await nb.runAll();
-    r.stopRemoving = { first, waits, next: ops(at), left: [stateOf(nb, 0), stateOf(nb, 1)] };
+    r.stopRemoving = { first, waits, next: ops(at), left: [stateOf(nb, 0), stateOf(nb, 1)], runtime: rk.reactive.host.runtime() };
   }
 
   // 18. runCells queues directly, without a single Run's upstream plan.

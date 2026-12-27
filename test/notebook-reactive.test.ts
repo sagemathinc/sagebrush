@@ -1019,6 +1019,51 @@ test("a wave stopped, or not sent, before any of its cells ran: its names' delet
     await h.r.runAll();
     assert.deepEqual(sent, [["w"], ran ? undefined : ["w"]]);
   }
+  // a wave of a deletion alone has no cells to tell by: it says itself whether it was done
+  for (const kept of [false, true]) {
+    const h = hooked(["w = 1", "print(1)"]);
+    await h.r.runAll();
+    const sent: (string[] | undefined)[] = [];
+    h.r.host.executeWave = async (plan) => (sent.push(plan.forget?.names), { decisions: plan.entries.map(() => ({ kind: "run" as const })), results: plan.entries.map(() => ({ ok: true, ms: 1 })), kept: kept && !plan.entries.length });
+    h.cells.splice(0, 1);
+    await h.r.run([], { remove: ["c0"] });
+    await h.r.runAll();
+    assert.deepEqual(sent, [["w"], kept ? ["w"] : undefined]);
+  }
+  // one that didn't get to the names of the cells it cancelled
+  {
+    const h = hooked(["k = 1", "y = k"]);
+    await h.r.runAll();
+    const sent: (string[] | undefined)[] = [];
+    h.r.host.executeWave = async (plan) => (sent.push(plan.forget?.names), sent.length === 1
+      ? { decisions: [{ kind: "run" }, { kind: "cancelled", by: 0, why: "exception" }], results: [{ ok: false, ms: 1 }, undefined], kept: true }
+      : { decisions: plan.entries.map(() => ({ kind: "run" as const })), results: plan.entries.map(() => ({ ok: true, ms: 1 })) });
+    await h.r.runAll();
+    await h.r.runAll();
+    assert.deepEqual(sent, [undefined, ["y"]]);
+  }
+});
+
+test("names whose deletion was stopped are deleted in the interpreter they are in, not in another language's", async () => {
+  const { r, cells, forgot } = hooked(["w = 7"]);
+  let where = "cpython", stopped = false;
+  r.host.runtime = () => where;
+  const forget = r.host.forget;
+  r.host.forget = async (names, cs) => { await forget(names, cs); return { stopped }; };
+  await r.runAll();
+  where = "";
+  await r.runAll();
+  stopped = true;
+  cells[0].code = "v = 2";
+  await r.runAll();
+  stopped = false;
+  assert.deepEqual(forgot.map((f) => f.names), [["w"]]);
+  where = "cpython";
+  await r.runAll();
+  assert.equal(forgot.length, 1);
+  where = "";
+  await r.runAll();
+  assert.deepEqual(forgot.map((f) => f.names), [["w"], ["w"]]);
 });
 
 test("a Stop while names are forgotten after the cells ran: the reader of a file written then waits, not run", async () => {

@@ -2677,6 +2677,8 @@ export function createNotebook(root, opts = {}) {
           const cell = cellById(id);
           return cell ? execCell(cell, code, forget, scoped, extra, null, k).then((x) => { markEdited(cell); return x; }) : Promise.resolve({ ok: false, ms: 0, stopped: true });
         },
+        // (each fallback language has an interpreter of its own; Sagebrush's share one)
+        runtime: () => (isFallback() ? mode : ""),
         // (a Stop meanwhile is the whole action's, not this step's, which has often done its work already: heard from the
         // kernel ("interrupt"), or said in the step's own end: interrupted, or skipped in the queue. Not run for another
         // reason (`kept`: no connection, say), it isn't a Stop: the cells are asked for, and say why they don't run)
@@ -2718,14 +2720,16 @@ export function createNotebook(root, opts = {}) {
             }, k) : Promise.resolve(undefined)));
             await all;
             const policy = (e) => ({ cell: e.cell, auto: e.auto, est: e.est, parents: e.parents, desc: e.desc, defs: e.defs });
+            let stopped = false; // (a Stop meanwhile: forget's, above)
+            const off = k.on?.("interrupt", () => { stopped = true; });
             const r = await k.executeWave({
               entries: plan.entries.map((e, i) => (e.run ? { ...policy(e), ...regs[i] } : { ...policy(e), place: e.place, ...(e.note ? { note: e.note } : {}) })),
               policy: plan.policy, forget: plan.forget, mode,
-            }, extra?.gate);
+            }, extra?.gate).finally(() => off?.());
             const res = await Promise.all(results);
             cells.forEach((c) => c && markEdited(c));
             if (r.refused) return { refused: r.refused };
-            return { decisions: r.decisions, results: res.map((x, i) => (r.decisions[i]?.kind === "run" ? x : undefined)) };
+            return { decisions: r.decisions, results: res.map((x, i) => (r.decisions[i]?.kind === "run" ? x : undefined)), kept: stopped || !!r.kept };
           },
         } : {}),
         // page-order scoping (src/rename.ts in the analyzer's worker)
