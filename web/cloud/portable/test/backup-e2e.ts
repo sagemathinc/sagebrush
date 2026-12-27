@@ -24,6 +24,7 @@ import { END, header, padding, type TarEntry } from "../backup/tar.ts";
 import { restoreLeftovers } from "../backup/markers.ts";
 import { DiskBackend } from "../../store/backend-disk.ts";
 import { FileLedgers } from "../../store/ledger-disk.ts";
+import { freePort } from "./free-port.ts";
 
 const root = process.argv[2];
 if (!root) throw new Error("usage: backup-e2e.ts <run-dir>");
@@ -44,16 +45,10 @@ const ok = (c: unknown, what: string) => {
 // (each command bounded: a serve that should have refused would otherwise run until killed)
 const run = (args: string[], env: Record<string, string> = {}, input?: string) => spawnSync(process.execPath, [CLI, ...args], { encoding: "utf8", env: { ...process.env, ...env } as Record<string, string>, input, timeout: 120_000, killSignal: "SIGKILL" });
 const otpOf = (s: string) => s.match(/One-time password[^:]*: ([0-9A-Z-]+)/)?.[1] ?? null;
-const freePort = () => new Promise<number>((res) => {
-  const l = Bun.listen({ hostname: "127.0.0.1", port: 0, socket: { data() {} } });
-  const n = l.port;
-  l.stop(true);
-  res(n);
-});
 const sha = (b: Uint8Array | string) => createHash("sha256").update(b).digest("hex");
 
 // ---- the site
-const [port, fport] = [await freePort(), await freePort()];
+const [port, fport] = [freePort(), freePort()];
 const site = join(root, "site");
 const init = run(["init", "--data", site, "--admin-email", "admin@example.org", "--public-url", `http://site.localhost:${port}`, "--files-url", `http://files.localhost:${fport}`, "--listen", `127.0.0.1:${port}`, "--listen-files", `127.0.0.1:${fport}`]);
 const otp0 = otpOf(init.stdout)!;
