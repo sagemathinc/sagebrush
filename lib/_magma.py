@@ -3062,15 +3062,16 @@ def _own(v, name=None, depth=0, cat=False):
         # declared field's elements and holes are immutable.
         if cat:
             return v
-        if _cat_credit is not None:
-            twice, left, last, saved = _cat_credit
-            # Each history[i] keeps its slots. A repeated T := S at
-            # top level replaces the previous copy in that same name.
-            # Never reuse a name across calls or for a nested copy.
-            dest = name if last == len(v) and not _CALLPOS else None
-            old = saved[1] if dest and saved and dest == saved[0] else 0
-            left -= (len(v) - old) * _FIELD_REF_BYTES
-            _cat_credit = twice, left, last, (dest, len(v)) if dest else None
+    if _cat_credit is not None and type(v) is MSeq and (field_seq or v.universe is None and _is_ff(_stands_for(v))):
+        # (a field that is only inferred, [F.1], counts as a declared one)
+        twice, left, last, saved = _cat_credit
+        # Each history[i] keeps its slots. A repeated T := S at
+        # top level replaces the previous copy in that same name.
+        # Never reuse a name across calls or for a nested copy.
+        dest = name if last == len(v) and not _CALLPOS else None
+        old = saved[1] if dest and saved and dest == saved[0] else 0
+        left -= (len(v) - old) * _FIELD_REF_BYTES
+        _cat_credit = twice, left, last, (dest, len(v)) if dest else None
     if type(v) is MTuple and _never_written(v):
         return v
     if not _is_copied(v):
@@ -7807,13 +7808,14 @@ def _cat_reserve():
     return max(_CAT_RESERVE, _capacity.heap_figure() // 64)
 
 
-# What an element that a growing cat:= converts takes, kept in the result:
-# 280 to 490 bytes measured in GF(4), GF(3^10) and GF(2^20), 60 in GF(p).
+# What an element that a cat converts takes, kept in the result: 280 to 490
+# bytes measured in GF(4), GF(3^10) and GF(2^20), 60 in GF(p).
 _CAT_MADE_BYTES = 512
+_CAT_MADE_PRIME_BYTES = 64
 _cat_credit = None
 
 
-# A cat of n entries, of which made are new elements. replacing: the length
+# A cat of n entries. made: the bytes of the elements it converts. replacing: the length
 # of the sequence that a cat:= grows (0 for an empty one or a range), None
 # for an ordinary cat.
 def _admit_field_cat(n, replacing=None, made=0):
@@ -7826,29 +7828,30 @@ def _admit_field_cat(n, replacing=None, made=0):
         e = _memory_error(_memguard.memory_guard(what, need, allow, "one collection", fixed=_COLLECT_MAX == 10 ** 6))
         e.capacity = _capacity.capacity()
         raise e
-    if need < _HEAP_CHECK_BYTES:
+    if need + made < _HEAP_CHECK_BYTES:
         return
     # A heap reading forces two full collections. Within one top-level
     # statement, charge each copy against the last reading, refreshing
     # when the need more than doubles or the remaining space runs out.
     # In a growing cat:= the previous result is replaced: keep its peak
     # reserved and charge the new elements, not all the old slots again.
-    reserve = 0 if replacing is None else _cat_reserve()
+    reserve = _cat_reserve() if made or replacing is not None else 0
     last_n = 0 if replacing is None else n
     if _cat_credit is not None:
         twice, left, last, saved = _cat_credit
         growth = replacing and replacing == last and n > last
         # (a cat:= that promotes the field makes the old entries again)
         if growth:
-            charge = max((n - last) * _COLLECT_COST, made * _CAT_MADE_BYTES)
+            charge = max((n - last) * _COLLECT_COST, made)
         else:
-            charge = need if replacing is None else need + made * _CAT_MADE_BYTES
+            charge = need + made
         if need <= twice and charge + reserve <= left:
             _cat_credit = twice, left - charge, last_n, saved if growth else None
             return
-    free = _heap_admit(need + reserve, what)
+    # (the elements made are held beside the old ones until the result is there)
+    free = _heap_admit(need + reserve + made, what)
     if free is not None:
-        left = free - need
+        left = free - need - made
         if replacing is not None:
             # A replacing cat keeps the result itself. Its peak includes
             # one set of slots for a copy, charged by _own only if saved.
@@ -7856,7 +7859,7 @@ def _admit_field_cat(n, replacing=None, made=0):
             # reserve is given out: saved copies were measured to take up to
             # twice their charge, and the next reading, one for each half
             # used, sees what they took.
-            left = reserve + (left - reserve) // 2 + n * _FIELD_REF_BYTES - made * _CAT_MADE_BYTES
+            left = reserve + (left - reserve) // 2 + n * _FIELD_REF_BYTES
         _cat_credit = 2 * need, left, last_n, None
 
 
@@ -7965,7 +7968,7 @@ def _cat(a, b, pos=None, replacing=False):
                        sum(1 for x in s if x is not _UNDEF and not (_is_ff(x) and x.parent() is U.K)) for s in (a, b))
             if made > _COLLECT_MAX:
                 raise _collect_refusal()
-            _admit_field_cat(len(a) + len(b), old, made)
+            _admit_field_cat(len(a) + len(b), old, made * (_CAT_MADE_PRIME_BYTES if U.n == 1 else _CAT_MADE_BYTES))
             # (only the entries made here go through the coercion, put back
             # in place: a cat of U's own elements copies no more than before)
             items = list(a) + list(b)
@@ -12566,6 +12569,8 @@ def _ffp_roots(f, R=None):
     if R is not None and R is not f.R.F:
         if not isinstance(R, _MFinField) or R.p != f.R.F.p or R.n % f.R.F.n:
             raise MagmaError("Roots outside the coefficient field or its extensions is not supported yet", "'Roots'")
+        if f.p._c and _ff_unrelated(f.R.F, R):
+            raise _arg_error("Roots", "Argument 1 cannot be coerced to be over argument 2")
         # Factor over the requested field: an irreducible factor can split there.
         f = _cr_poly(f, R)
     if not f.p._c:
@@ -13858,8 +13863,8 @@ def _cr_poly(f, R):
     refuse = lambda: _fferr("ChangeRing of a polynomial of degree %d to this field is not supported yet (work)" % (k - 1), "ChangeRing")
     if isinstance(f, _MFFPoly):
         W = f.R.F
-        if R is _QQ or (isinstance(R, _MFinField) and R.p != W.p):
-            # (a word each, the test for nonzero)
+        if R is _QQ or (isinstance(R, _MFinField) and (R.p != W.p or _ff_unrelated(W, R))):
+            # (a word each, the test for nonzero; between fields without an embedding Magma refuses 1 too)
             _ffsub.charge(budget, k, refuse)
             for x in xs:
                 if x:
@@ -13970,6 +13975,9 @@ def RootsInSplittingField(*args):
     _ffsub.charge(budget, _ffsub.factor_cost(n, K), refuse)
     factors = [(g, int(e)) for g, e in f.p.factor()]
     nl = _ffsub.split_degree([g.degree() for g, _ in factors], K, refuse)
+    if nl > f.R.F.n and f.R.F.tower_base is not None:
+        # (Magma's L is an extension of K itself, not the standard field of that order)
+        raise _fferr("RootsInSplittingField in an extension of a field made with ext<> is not supported yet", name)
     count = sum(g.degree() for g, _ in factors)
     # (in a prime field Magma orders the roots by value; else by logs)
     by_log = count > 1 and nl > 1
@@ -14038,8 +14046,7 @@ def Generator(F, sub=None):
     if not isinstance(F, _MFinField) or (sub is not None and not isinstance(sub, _MFinField)):
         raise _fferr("Generator of this argument is not supported yet", "Generator")
     if sub is not None:
-        _check_ff_presentation(sub, F, "Generator")
-        if not _ffsub.is_subfield(sub.K, F.K):
+        if not _ff_is_subfield(sub, F, "Generator"):
             raise _fferr("Argument 2 is not a subfield of argument 1", "Generator")
     F._require_basis("'Generator'")
     return F.K(1) if F.n == 1 else F._magma_gen(1)
@@ -14063,7 +14070,7 @@ def DefiningPolynomial(F, sub=None):
     if not isinstance(F, _MFinField) or (sub is not None and not isinstance(sub, _MFinField)):
         raise _fferr("DefiningPolynomial of this argument is not supported yet", "DefiningPolynomial")
     P = _sff.GF(F.p)
-    if sub is not None and not _ffsub.is_subfield(sub.K, F.K):
+    if sub is not None and (not _ffsub.is_subfield(sub.K, F.K) or _ff_unrelated(sub, F)):
         raise _fferr("Argument 2 is not a subfield of argument 1", "DefiningPolynomial")
     if F.n == 1:
         return _ff_poly(P if sub is None else sub.K, [F.p - 1, 1])
@@ -14103,8 +14110,9 @@ def IsSubfield(F, K):
 
 
 def Embed(F, K, x=None):
-    """Embed(F, K[, x]), a procedure: every subfield of a finite field is
-    already embedded (Conway-compatibly), so Magma's checks only."""
+    """Embed(F, K[, x]), a procedure: every subfield of a standard finite field
+    is already embedded (Conway-compatibly), so Magma's checks only; a field
+    made with ext<> into a field it isn't part of is refused in words."""
     if not (isinstance(F, _MFinField) and isinstance(K, _MFinField)):
         raise _fferr("Embed of these arguments is not supported yet", "Embed")
     _check_ff_presentation(F, K, "Embed")
@@ -14112,6 +14120,8 @@ def Embed(F, K, x=None):
         raise _fferr("Arguments 1 and 2 have different characteristics", "Embed")
     if K.n % F.n:
         raise _fferr("Degree of argument 1 does not divide degree of argument 2", "Embed")
+    if _ff_unrelated(F, K):
+        raise _ff_refuse("Embed", F, K, "'Embed'", _call_pos("Embed"))()
     if x is not None:
         raise _fferr("Argument 1 is already a subfield of argument 2", "Embed")
     return None
@@ -15380,7 +15390,7 @@ def _quadratic_field(p):
     while True:
         _ffsub.charge(budget, cost, refuse)
         if pow(d, e, p) == p - 1:
-            return _sff.GF(p * p, modulus=[-d, 0, 1])
+            return _sff.GF(p * p, "z2", modulus=[-d, 0, 1])
         d += 1
 
 

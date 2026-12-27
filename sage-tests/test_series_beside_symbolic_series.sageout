@@ -1,0 +1,176 @@
+Rational Field P 1==1 | True
+Rational Field P 1==1 swapped | True
+Rational Field P 1!=1 | False
+Rational Field P 1==2 | False
+Rational Field P 0==0 | True
+Rational Field P x==x | False
+Rational Field P x==x swapped | False
+Rational Field P 1-1 | 0
+Rational Field P 1-1 swapped | 0
+Rational Field P 1*x | x
+Rational Field P 1+x | Power Series Ring in x over Symbolic Ring
+Rational Field L 1==1 | True
+Rational Field L 1==1 swapped | True
+Rational Field L 1!=1 | False
+Rational Field L 1==2 | False
+Rational Field L 0==0 | True
+Rational Field L x==x | True
+Rational Field L x==x swapped | True
+Rational Field L 1-1 | 0
+Rational Field L 1-1 swapped | 0
+Rational Field L 1*x | x
+Rational Field L 1+x | Laurent Series Ring in x over Symbolic Ring
+Integer Ring P 1==1 | True
+Integer Ring P 1==1 swapped | True
+Integer Ring P 1!=1 | False
+Integer Ring P 1==2 | False
+Integer Ring P 0==0 | True
+Integer Ring P x==x | False
+Integer Ring P x==x swapped | False
+Integer Ring P 1-1 | 0
+Integer Ring P 1-1 swapped | 0
+Integer Ring P 1*x | x
+Integer Ring P 1+x | Power Series Ring in x over Symbolic Ring
+Integer Ring L 1==1 | True
+Integer Ring L 1==1 swapped | True
+Integer Ring L 1!=1 | False
+Integer Ring L 1==2 | False
+Integer Ring L 0==0 | True
+Integer Ring L x==x | True
+Integer Ring L x==x swapped | True
+Integer Ring L 1-1 | 0
+Integer Ring L 1-1 swapped | 0
+Integer Ring L 1*x | x
+Integer Ring L 1+x | Laurent Series Ring in x over Symbolic Ring
+Number Field in s with defining polynomial x P 1==1 | True
+Number Field in s with defining polynomial x P 1==1 swapped | True
+Number Field in s with defining polynomial x P 1!=1 | False
+Number Field in s with defining polynomial x P 1==2 | False
+Number Field in s with defining polynomial x P 0==0 | True
+Number Field in s with defining polynomial x P x==x | False
+Number Field in s with defining polynomial x P x==x swapped | False
+Number Field in s with defining polynomial x P 1-1 | 0
+Number Field in s with defining polynomial x P 1-1 swapped | 0
+Number Field in s with defining polynomial x P 1*x | x
+Number Field in s with defining polynomial x P 1+x | Power Series Ring in x over Symbolic Ring
+Number Field in s with defining polynomial x L 1==1 | True
+Number Field in s with defining polynomial x L 1==1 swapped | True
+Number Field in s with defining polynomial x L 1!=1 | False
+Number Field in s with defining polynomial x L 1==2 | False
+Number Field in s with defining polynomial x L 0==0 | True
+Number Field in s with defining polynomial x L x==x | True
+Number Field in s with defining polynomial x L x==x swapped | True
+Number Field in s with defining polynomial x L 1-1 | 0
+Number Field in s with defining polynomial x L 1-1 swapped | 0
+Number Field in s with defining polynomial x L 1*x | x
+Number Field in s with defining polynomial x L 1+x | Laurent Series Ring in x over Symbolic Ring
+Number Field in s with defining polynomial x P 1==1 | True
+Number Field in s with defining polynomial x P 1==1 swapped | True
+Number Field in s with defining polynomial x P 1!=1 | False
+Number Field in s with defining polynomial x P 1==2 | False
+Number Field in s with defining polynomial x P 0==0 | True
+Number Field in s with defining polynomial x P x==x | False
+Number Field in s with defining polynomial x P x==x swapped | False
+Number Field in s with defining polynomial x P 1-1 | 0
+Number Field in s with defining polynomial x P 1-1 swapped | 0
+Number Field in s with defining polynomial x P 1*x | x
+Number Field in s with defining polynomial x P 1+x | Power Series Ring in x over Symbolic Ring
+Number Field in s with defining polynomial x L 1==1 | True
+Number Field in s with defining polynomial x L 1==1 swapped | True
+Number Field in s with defining polynomial x L 1!=1 | False
+Number Field in s with defining polynomial x L 1==2 | False
+Number Field in s with defining polynomial x L 0==0 | True
+Number Field in s with defining polynomial x L x==x | True
+Number Field in s with defining polynomial x L x==x swapped | True
+Number Field in s with defining polynomial x L 1-1 | 0
+Number Field in s with defining polynomial x L 1-1 swapped | 0
+Number Field in s with defining polynomial x L 1*x | x
+Number Field in s with defining polynomial x L 1+x | Laurent Series Ring in x over Symbolic Ring
+Number Field in b with defining polynomial x P 1==1 | False
+Number Field in b with defining polynomial x P 1==1 swapped | False
+Number Field in b with defining polynomial x P 1!=1 | True
+Number Field in b with defining polynomial x P 1==2 | False
+Number Field in b with defining polynomial x P 0==0 | False
+Number Field in b with defining polynomial x P x==x | False
+Number Field in b with defining polynomial x P x==x swapped | False
+Number Field in b with defining polynomial x P 1-1 | TypeError
+Number Field in b with defining polynomial x P 1-1 swapped | TypeError
+Number Field in b with defining polynomial x P 1*x | TypeError
+Number Field in b with defining polynomial x P 1+x | TypeError
+Number Field in b with defining polynomial x L 1==1 | False
+Number Field in b with defining polynomial x L 1==1 swapped | False
+Number Field in b with defining polynomial x L 1!=1 | True
+Number Field in b with defining polynomial x L 1==2 | False
+Number Field in b with defining polynomial x L 0==0 | False
+Number Field in b with defining polynomial x L x==x | False
+Number Field in b with defining polynomial x L x==x swapped | False
+Number Field in b with defining polynomial x L 1-1 | TypeError
+Number Field in b with defining polynomial x L 1-1 swapped | TypeError
+Number Field in b with defining polynomial x L 1*x | TypeError
+Number Field in b with defining polynomial x L 1+x | TypeError
+Algebraic Real Field P 1==1 | True
+Algebraic Real Field P 1==1 swapped | True
+Algebraic Real Field P 1!=1 | False
+Algebraic Real Field P 1==2 | False
+Algebraic Real Field P 0==0 | True
+Algebraic Real Field P x==x | False
+Algebraic Real Field P x==x swapped | False
+Algebraic Real Field P 1-1 | 0
+Algebraic Real Field P 1-1 swapped | 0
+Algebraic Real Field P 1*x | x
+Algebraic Real Field P 1+x | Power Series Ring in x over Symbolic Ring
+Algebraic Real Field L 1==1 | True
+Algebraic Real Field L 1==1 swapped | True
+Algebraic Real Field L 1!=1 | False
+Algebraic Real Field L 1==2 | False
+Algebraic Real Field L 0==0 | True
+Algebraic Real Field L x==x | True
+Algebraic Real Field L x==x swapped | True
+Algebraic Real Field L 1-1 | 0
+Algebraic Real Field L 1-1 swapped | 0
+Algebraic Real Field L 1*x | x
+Algebraic Real Field L 1+x | Laurent Series Ring in x over Symbolic Ring
+Algebraic Field P 1==1 | True
+Algebraic Field P 1==1 swapped | True
+Algebraic Field P 1!=1 | False
+Algebraic Field P 1==2 | False
+Algebraic Field P 0==0 | True
+Algebraic Field P x==x | False
+Algebraic Field P x==x swapped | False
+Algebraic Field P 1-1 | 0
+Algebraic Field P 1-1 swapped | 0
+Algebraic Field P 1*x | x
+Algebraic Field P 1+x | Power Series Ring in x over Symbolic Ring
+Algebraic Field L 1==1 | True
+Algebraic Field L 1==1 swapped | True
+Algebraic Field L 1!=1 | False
+Algebraic Field L 1==2 | False
+Algebraic Field L 0==0 | True
+Algebraic Field L x==x | True
+Algebraic Field L x==x swapped | True
+Algebraic Field L 1-1 | 0
+Algebraic Field L 1-1 swapped | 0
+Algebraic Field L 1*x | x
+Algebraic Field L 1+x | Laurent Series Ring in x over Symbolic Ring
+Cyclotomic Field of order 3 and degree 2 P 1==1 | True
+Cyclotomic Field of order 3 and degree 2 P 1==1 swapped | True
+Cyclotomic Field of order 3 and degree 2 P 1!=1 | False
+Cyclotomic Field of order 3 and degree 2 P 1==2 | False
+Cyclotomic Field of order 3 and degree 2 P 0==0 | True
+Cyclotomic Field of order 3 and degree 2 P x==x | False
+Cyclotomic Field of order 3 and degree 2 P x==x swapped | False
+Cyclotomic Field of order 3 and degree 2 P 1-1 | 0
+Cyclotomic Field of order 3 and degree 2 P 1-1 swapped | 0
+Cyclotomic Field of order 3 and degree 2 P 1*x | x
+Cyclotomic Field of order 3 and degree 2 P 1+x | Power Series Ring in x over Symbolic Ring
+Cyclotomic Field of order 3 and degree 2 L 1==1 | True
+Cyclotomic Field of order 3 and degree 2 L 1==1 swapped | True
+Cyclotomic Field of order 3 and degree 2 L 1!=1 | False
+Cyclotomic Field of order 3 and degree 2 L 1==2 | False
+Cyclotomic Field of order 3 and degree 2 L 0==0 | True
+Cyclotomic Field of order 3 and degree 2 L x==x | True
+Cyclotomic Field of order 3 and degree 2 L x==x swapped | True
+Cyclotomic Field of order 3 and degree 2 L 1-1 | 0
+Cyclotomic Field of order 3 and degree 2 L 1-1 swapped | 0
+Cyclotomic Field of order 3 and degree 2 L 1*x | x
+Cyclotomic Field of order 3 and degree 2 L 1+x | Laurent Series Ring in x over Symbolic Ring

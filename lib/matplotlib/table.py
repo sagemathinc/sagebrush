@@ -17,6 +17,7 @@ Team.  See NOTICE.md.
 
 import math
 from matplotlib.patches import Patch, Rectangle
+from matplotlib._zorder import OwnZorder
 from matplotlib.text import Text
 from _graphics import Primitive, Text as _TextPrim, to_color, _fmt, _esc
 
@@ -227,7 +228,7 @@ class Cell(Rectangle):
 # (Sagebrush's own definer of each measurement name: Cell, or the built-in Rectangle/Patch it ships)
 _BUILTIN_DEFINER = {n: next(k for k in Cell.__mro__ if n in vars(k)) for n in Cell._MEASURE}
 
-class Table:
+class Table(OwnZorder):
     """A table of cells, keyed (row, column), (0, 0) at the top left; row
     labels in column -1.  Use Axes.table to make one."""
 
@@ -307,9 +308,6 @@ class Table:
 
     def set_visible(self, b):
         self._visible = bool(b)
-
-    def get_zorder(self):
-        return 0
 
     def get_alpha(self):
         return None
@@ -439,9 +437,9 @@ class _TablePrim(Primitive):
     kind = "table"
 
     def __init__(self, table):
-        # (under the Axes' other artists, matplotlib's zorder 0)
-        super().__init__(clip=False, under=True)
-        self.table = table
+        # (under the Axes' other artists, matplotlib's zorder 0, unless the table's is set)
+        super().__init__(clip=False, under=True, zorder=table._zorder)
+        self.table, table._prim = table, self
 
     def legend(self):
         return None

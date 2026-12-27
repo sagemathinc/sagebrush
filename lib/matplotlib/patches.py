@@ -13,6 +13,7 @@ Axes.arrow's (a black edge by default, as matplotlib's).
 import math
 
 from matplotlib._dashes import _dash_pattern, _dash_px
+from matplotlib._zorder import OwnZorder
 
 
 def _f(v):
@@ -98,8 +99,10 @@ def _rc_face_default():
         return to_rgba(tuple(float(v) for v in fd.split(",")))
 
 
-class Patch:
+class Patch(OwnZorder):
     """A shape on an Axes (the common options of matplotlib's patches)."""
+
+    _class_zorder = 1
 
     def __init__(self, *, color=None, facecolor=None, fc=None, edgecolor=None, ec=None, fill=True, alpha=None,
                  linewidth=None, lw=None, label=None, linestyle=None, ls=None, zorder=None, hatch=None, visible=True, **kw):
@@ -249,11 +252,7 @@ class Patch:
         self._visible = bool(b)
         self._shown()
 
-    def get_zorder(self):
-        return 1 if self._zorder is None else self._zorder
-
-    def set_zorder(self, z):
-        self._zorder = 1 if z is None else z  # (None: matplotlib's patches', 1, given: drawn by it among the others)
+    def _zorder_set(self):
         self._shown()
 
     def get_clip_on(self):
@@ -265,7 +264,7 @@ class Patch:
 
     def _show_options(self):
         # (whether the shape drawn is shown, clipped to the Axes, and where it is stacked)
-        return {"hidden": not self._visible, "clip": self._clip_on, "free": not self._clip_on, "zorder": None if self._zorder is None else float(self._zorder)}
+        return {"hidden": not self._visible, "clip": self._clip_on, "free": not self._clip_on, "zorder": self._zorder}
 
     def _shown(self):
         pr = self._drawn()
@@ -1029,17 +1028,11 @@ class FancyArrowPatch(Patch):
         self._dpi_cor = 1.0
         self._ms = mutation_scale
         self._take_linestyle(ls)
-        self._zorder = 1 if zorder is None else zorder
+        self._zorder = zorder
         self._visible, self._clip_on = bool(visible), bool(clip_on)
         self._prim = None
 
-    def get_zorder(self):
-        return self._zorder
-
-    def set_zorder(self, z):
-        self._zorder = 1 if z is None else z  # (None: the patches' class default, 1)
-        if self._prim is not None:
-            self._prim.options["zorder"] = self._zorder
+    _zorder_set = OwnZorder._zorder_set  # (drawn as an annotation's arrow)
 
     def get_visible(self):
         return self._visible
@@ -1160,7 +1153,7 @@ class FancyArrowPatch(Patch):
             for _ in range(2):
                 warnings.warn("invalid value encountered in scalar divide", RuntimeWarning, stacklevel=2)
         t = self._text()
-        t.options["zorder"] = self._zorder
+        t.options["zorder"] = self._zorder_kept()
         t.options["patch"] = True
         t.options["clip"] = self._clip_on  # (clipped to the Axes unless clip_on=False, as a patch is)
         t.options["hidden"] = not self._visible

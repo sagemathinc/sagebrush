@@ -120,11 +120,31 @@ def charge(budget, cops, refuse):
     budget[0] -= cops
 
 
-def conway_ok(K):
+def conway_ok(K, bound=1 << 16):
     """Whether K is defined by its Conway polynomial (every field GF makes
-    without a modulus; a prime field trivially)."""
-    p, n, _ = pnq(K)
-    return n == 1 or getattr(K, "_f", None) == _sff._CONWAY.get((p, n))
+    without a modulus; a prime field trivially).  A modulus that is not the
+    known polynomial of its size, when that is not known yet, is one only if
+    its root is primitive with the least primitive root of p as its norm:
+    those are looked up, once a field, for at most bound elements (so that the
+    answer does not depend on the fields made before; a cold search for a
+    larger field can take long, and what conway_ok's False leads to is right
+    for a Conway field too)."""
+    p, n, q = pnq(K)
+    if n == 1:
+        return True
+    f = getattr(K, "_f", None)
+    c = _sff._CONWAY.get((p, n))
+    if c is not None:
+        return f == c
+    if f is None or q > min(bound, CONWAY_MAX) or getattr(K, "_not_conway", False):
+        return False
+    try:
+        if (f[0] if n % 2 == 0 else -f[0]) % p == -_sff._conway(p, 1)[0] % p and K.gen().multiplicative_order() == q - 1:
+            return f == _sff._conway(p, n)
+    except _sff.ConwayBudgetExceeded:
+        return False
+    K._not_conway = True
+    return False
 
 
 def cover(Ks, refuse):
