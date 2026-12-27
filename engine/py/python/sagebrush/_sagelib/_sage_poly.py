@@ -233,7 +233,7 @@ class _Ring:
             if x.degree() > 0:
                 raise TypeError("%s is not a constant polynomial" % (x,))
             x = x[0]
-        if getattr(type(x), "__float__", None) is _parents._constant_float:
+        if type(x) is not int and getattr(type(x), "__float__", None) is _parents._constant_float:
             x = _parents._constant_number(x)  # (through rings over other rings, QQ['s']['x'])
         if "base" in kw:
             # (QQ('10', base=2) and ZZ([1, 2], base=10), as Sage takes them)
