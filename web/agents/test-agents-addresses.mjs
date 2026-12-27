@@ -49,7 +49,13 @@ const ok = (id, cond, msg, detail) => {
     ["see sb://browser/ab**c** now", "see sb://browser/ab**c** now"], ["sb://browser/__init__.py", "sb://browser/__init__.py"], ["browser:/a/__init__.py, **b**", "browser:/a/__init__.py, <strong>b</strong>"],
     ["**sb://browser/ab**", "<strong>sb://browser/ab</strong>"], ["**browser:/a.md**: *x*", "<strong>browser:/a.md</strong>: <em>x</em>"], ["*see browser:/a.md*", "<em>see browser:/a.md</em>"],
     ["`browser:/__a__`", "<code>browser:/__a__</code>"], ["browser:/a\\_b\\_.md", "browser:/a_b_.md"], ["browser:/www.a.com/x", "browser:/www.a.com/x"], ["a*b*c __d__", "a<em>b</em>c <strong>d</strong>"],
+    ["sb://browser/__init__.py's first line", "sb://browser/__init__.py&#39;s first line"],
   ]) ok("MD-verbatim", p(s) === want, JSON.stringify(s), p(s));
+  // (a list of files without spaces, one word: it isn't read to its end again for each. Seconds, before)
+  const many = (n, f) => Array.from({ length: n }, (_, i) => f(i)).join(","), time = (s) => { const t = performance.now(); p(s); return Math.round(performance.now() - t); };
+  p("browser:/a_b.md");
+  const took = [`{${many(800, (i) => `"p${i}":"browser:/data/my_file_${i}.md"`)}}`, `[${many(800, (i) => `"sb://browser/my_file_${i}.md"`)}]`, 'browser:/x"*'.repeat(1000)].map(time);
+  ok("MD-long-word", took.every((ms) => ms < 1000), "a list of 800 files without spaces is drawn at once", took);
 }
 
 // ---- addresses in text, apart from the page (address-text.ts)
@@ -61,6 +67,8 @@ const ok = (id, cond, msg, detail) => {
   const as = (t) => written?.(t);
   ok("AD-apostrophe", found("sb://browser/a'b and 'sb://browser/x.md', 'sb://browser/c'd.md'.").join("|") === "sb://browser/a'b|sb://browser/x.md|sb://browser/c'd.md", "a link's apostrophe is its own; those around it aren't", found("sb://browser/a'b and 'sb://browser/x.md', 'sb://browser/c'd.md'."));
   ok("AD-shorter", !["browser:/a'b", "browser:/a\"b", "browser:/a<b", "sb://browser/a'", "testbox:~:12x", "testbox:~.old"].some((s) => found(s).length) && found('{"path":"browser:/a.md","n":1} <browser:/b.md> "browser:/c.md"').join("|") === "browser:/a.md|browser:/b.md|browser:/c.md", "an address that can't be read whole is none, never the shorter one it begins with; one in quotes is what's in them", ["browser:/a'b", "browser:/a\"b", "browser:/a<b", "sb://browser/a'", "testbox:~:12x", "testbox:~.old"].flatMap(found));
+  const its = "sb://browser/plan.md's first line, browser:/plan.md's first line; (sb://browser/a'b.md's), browser:/c.md's. sb://browser/James's.md", itsFound = found(its).join("|");
+  ok("AD-its", itsFound === "sb://browser/plan.md|browser:/plan.md|sb://browser/a'b.md|browser:/c.md|sb://browser/James's.md" && !found('"browser:/plan.md\'s"').length, "an English 's after an address isn't its own; one in a name is", itsFound);
   ok("AD-scheme", parseKnown("SB://browser/x", known)?.path === "/x" && found("see SB://browser/x").join() === "SB://browser/x", "a link's scheme in capitals");
   ok("AD-home-line", found("testbox:~:1 and testbox:~:2-3, testbox:~.").join("|") === "testbox:~:1|testbox:~:2-3|testbox:~", "a home folder's address with a line", found("testbox:~:1 and testbox:~:2-3, testbox:~."));
   ok("AD-paren", found("See (browser:/example(1).md) and (browser:/a.md), browser:/f(2)/x(3).txt.").join("|") === "browser:/example(1).md|browser:/a.md|browser:/f(2)/x(3).txt", "a sentence's closing parenthesis isn't the address's; the path's own are", found("See (browser:/example(1).md) and (browser:/a.md), browser:/f(2)/x(3).txt."));

@@ -39,7 +39,7 @@ export interface Options {
   // a cell attachment that refers to a workspace image file: its blob: URL and size once loaded (safe-html.ts)
   fileImage?: (path: string) => { url: string; w: number; h: number } | null;
   // where a word that Markdown is to leave as it's written, *s and _s in it too (a file's address), ends in `text`, a
-  // word begun and what follows it: 0 where there's none
+  // word begun and what follows it (its first 5000 characters): 0 where there's none
   verbatim?: (text: string) => number;
   // the folder of the document those attachments belong to (its owner's, image-store.ts imageFolder): only it is read
   fileFolder?: string | null;
@@ -150,7 +150,7 @@ export function render(src: string, opts: Options = {}): string {
         while (from && !/\s/.test(t.raw[from - 1]!)) from--;
         // (every such word has a ":" before anything Markdown may begin at)
         if (!t.raw.includes(":", from)) return t;
-        const end = from + opts.verbatim(/^\S*/.exec(src.slice(from))![0]);
+        const end = from + opts.verbatim(/^\S{0,5000}/.exec(src.slice(from))![0]);
         if (end <= t.raw.length) return t;
         const raw = src.slice(0, end);
         return { ...t, raw, text: raw };

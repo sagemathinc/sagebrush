@@ -106,7 +106,8 @@ function goesOn(t: Text): string {
       again ||= n.nodeName === left || (n instanceof Text && (/^(?:DEL|S)$/.test(left) ? /~/ : /[*_]/).test(word));
     }
     s += word;
-    if (word.length < all.length) return said();
+    // (what closes the address, or goes on with it, is soon there: a word in many parts isn't read to its end for each)
+    if (word.length < all.length || s.length > 500) return said();
   }
 }
 const INLINE = "em, strong, b, i, u, s, del, ins, sub, sup, mark, a, span:not(.math, .katex, .sb-chip)";
