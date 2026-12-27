@@ -295,5 +295,30 @@ async function lagging() {
   }
 }
 
+// 11. What is typed while TimeTravel's Clear runs: a version each, after the Clear's own, in order; also when the Clear
+// fails, when the notebook is left meanwhile, and with a second Clear asked for; nothing from before the Clear is back.
+for (const how of ["cleared", "refused", "left", "twice"]) {
+  const store = new MemoryPatchStore(), h = await new NotebookHistory(store).init(), docs = [1, 2, 3, 4].map((n) => nb([["c1", `x = ${n}`], ["c2", n > 2 ? "y" : ""]]));
+  let go;
+  const held = new Promise((r) => { go = r; });
+  store.clear = async () => { await held; if (how === "refused") throw new Error("not done"); store.patches.length = 0; };
+  h.record(docs[0], NO_VERSIONS);
+  const before = h.versions().map((v) => v.time), clearing = h.clear(docs[0]).then(() => "cleared", (e) => e.message), again = how === "twice" ? h.clear(docs[0]) : null;
+  await tick();
+  h.record(docs[1], docs[0]);
+  h.record(docs[2], docs[1]);
+  const waited = h.waiting?.(), early = store.patches.length;
+  if (how === "left") h.close();
+  go();
+  const said = await clearing;
+  await again;
+  const back = await new NotebookHistory(store).init();
+  if (how !== "left") h.record(docs[3], docs[2]);
+  const after = await new NotebookHistory(store).init(), values = after.versions().map((v) => fromRecords(after.valueAt(v.time)).cells.map((c) => c.code).join());
+  const want = ["x = 1,", "x = 2,", "x = 3,y", ...(how === "left" ? [] : ["x = 4,y"])];
+  check(said === (how === "refused" ? "not done" : "cleared") && waited && early === before.length && !h.waiting?.() && J(values) === J(want) && (how === "refused") === back.versions().some((v) => before.includes(v.time)) && (how !== "left" || !h.session),
+    `11. typed while a Clear runs (${how}): ${J([said, waited, early, values])}`);
+}
+
 console.log(fails.length ? `FAIL: ${fails.length} of ${checks} checks\n  ` + fails.join("\n  ") : `ok: ${checks} checks`);
 process.exit(fails.length ? 1 : 0);

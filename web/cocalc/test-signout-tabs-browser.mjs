@@ -287,6 +287,27 @@ try {
     const free = await until(b, "T.locks().then((l) => !l.length)"), r = await a.ev("T.signOut()"), got = times(await a.ev("T.saved()"), N);
     ok(refused && heard && sent === 0 && free && SIGNED.test(r.status) && !got.some((t) => v.slice(1).includes(t)), `a history cleared on purpose while B ${saving ? "is about to write its" : "holds a"} copy: not written after all (${JSON.stringify([v, got, heard, sent])})`);
   }
+  {
+    // (typed while a Clear still runs: its versions follow the Clear's, and sign-out saves them)
+    const [a] = await fresh(N);
+    const [v, w] = await a.ev(`(async () => { T.edit("x = 1"); await T.kept(); const v = T.versions(), c = T.clear(); T.edit("x = 2"); T.edit("x = 2\\ny = 2"); await c; T.edit("x = 3\\ny = 2"); await T.kept(); return [v, T.versions()]; })()`);
+    const r = await a.ev("T.signOut()"), got = times(await a.ev("T.saved()"), N);
+    ok(v.length === 2 && w.length === 4 && !w.some((t) => v.includes(t)) && SIGNED.test(r.status) && w.every((t) => got.includes(t)) && !got.some((t) => v.includes(t)), `typed while a Clear runs: kept, and saved at sign-out (${JSON.stringify([v, w, got, r.status])})`);
+  }
+  for (const told of [true, false]) {
+    // (typed after another tab's Clear has deleted the versions, before this tab hears of it, or it never does: made again
+    //  from what is there now, never kept as a change of what is gone, which reads back as nothing)
+    const [a, c] = await fresh(N, N);
+    const v = await a.ev(`(async () => { T.edit("x = 1"); await T.kept(); return T.versions(); })()`);
+    await c.ev(`(async () => { const post = BroadcastChannel.prototype.postMessage, held = []; BroadcastChannel.prototype.postMessage = function (m) { if (m?.clear) held.push(() => post.call(this, m)); else post.call(this, m); }; T.tell = () => { for (const f of held) f(); }; await T.clear("x = 1"); await T.kept(); })()`);
+    await a.ev(`(async () => { T.edit("x = 1\\ny = 2"); T.edit("x = 1\\ny = 2\\nz = 3"); })()`);
+    if (told) await c.ev("T.tell()");
+    await until(a, `!T.p.nbHistory.clearing && T.p.nbHistory.session && !T.versions().some((t) => ${JSON.stringify(v)}.includes(t))`);
+    await a.ev(`(async () => { T.edit("x = 1\\ny = 2\\nz = 34"); await T.kept(); })()`);
+    const [w, texts] = await a.ev("[T.versions(), T.texts()]"), r = await a.ev("T.signOut()"), got = times(await a.ev("T.saved()"), N);
+    const own = ["x = 1\ny = 2", "x = 1\ny = 2\nz = 3", "x = 1\ny = 2\nz = 34"];
+    ok(own.every((t) => texts.includes(t)) && texts.every((t) => t) && SIGNED.test(r.status) && own.every((t) => got.includes(w[texts.indexOf(t)])) && !got.some((t) => v.slice(1).includes(t)), `typed after another tab's Clear, ${told ? "before it is told" : "never told"}: each a version that reads back whole, saved at sign-out (${JSON.stringify([texts, w, got, r.status])})`);
+  }
   for (const other of [false, true]) for (const how of ["seal", "flush"]) {
     // (a notebook simply open, a save of its history under way that has sent nothing yet; then TimeTravel's Clear)
     const [a, c] = await fresh(N, N);

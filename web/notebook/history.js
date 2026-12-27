@@ -170,10 +170,12 @@ const setLastKept = (id, v) => { try { localStorage.setItem(KEPT + id, JSON.stri
 
 export class NotebookHistory extends PatchHistory {
   /** @param store a patchflow PatchStore, with clear() */
-  constructor(store) { super(store, codec); }
+  constructor(store) { super(store, codec); store.lost = () => void this.clearedElsewhere(); }
   close() {
     // The page has switched notebooks. Detach its UI now, but keep the old
     // graph for the autosaves already waiting for the authored patch.
+    // (a Clear under way: closed once it has ended, and what was typed meanwhile is a version)
+    if (this.clearing) { this.clearing.closing = true; this.listeners.clear(); return; }
     const pending = this.pendingKeep;
     if (pending && pending.session === this.session && pending.gen === this.gen && pending.edits.length) {
       pending.closing = true;
@@ -227,6 +229,15 @@ export class NotebookHistory extends PatchHistory {
    * typing); a base older than that is no base (test-record-base.mjs, row 0).  No base: refused. */
   record(doc, base, meta) {
     if (!base) throw new Error("history: a version needs the document its edit was made from");
+    // (typed while a Clear runs: a version made now would follow one that is about to be forgotten, and go with it. It
+    //  is made as soon as the Clear has ended: holding. Not a journal's: a save waits for its answer)
+    if (this.clearing && !this.store.journal) {
+      if (!this.clearing.closing) this.clearing.edits.push({ doc: toRecords(doc), base: base.noVersions ? null : toRecords(base), meta });
+      return null;
+    }
+    return this.recordNow(doc, base, meta);
+  }
+  recordNow(doc, base, meta) {
     if (!this.session) return null;
     // An authored result can already be displayed while its patch waits for
     // IndexedDB. Keep only the versioned fields of overlapping autosaves.
@@ -287,7 +298,7 @@ export class NotebookHistory extends PatchHistory {
    * page's gate), the patch too large to sync with its author, or its row not stored once the store's queue is done.
    * Classic stores only: a journal's versions are its saves' (web/journal/store.js). */
   async keep(doc, meta, main) {
-    if (!main) return this.keepVersion(doc, meta);
+    if (!main) { while (this.clearing) await this.clearing.done; return this.keepVersion(doc, meta); }
     return this.drain(main, { through: doc.rev, finish: () => this.keepVersion(doc, meta) });
   }
   async keepVersion(doc, meta = undefined) {
@@ -347,7 +358,7 @@ export class NotebookHistory extends PatchHistory {
             // workspace lock is held. Chain those edits in typing order.
             const base = !edit.before ? NO_VERSIONS : edit.before.isEqual(displayed) ? parent : fromRecords(edit.before);
             parent = fromRecords(edit.doc);
-            this.record(parent, base, edit.meta);
+            this.recordNow(parent, base, edit.meta);
           }
         } finally {
           if (pending.closing) {
@@ -492,17 +503,60 @@ export class NotebookHistory extends PatchHistory {
     plan.warnings = [...new Set(plan.warnings)];
     return plan;
   }
-  /** Forget every version; the history starts again from `doc`. */
+  /** Whether something typed isn't a version yet, a Clear being under way. */
+  waiting() { return !!this.clearing?.edits.length; }
+  /** `work`, a Clear, after one under way; what is typed from now on until it has ended is recorded then, in its order,
+   * also when it failed. `forget`: what is still held of what was typed before goes too. */
+  async holding(work, forget = false) {
+    const prior = this.clearing;
+    if (forget) prior?.edits.splice(0);
+    let end;
+    const during = this.clearing = { edits: [], closing: prior?.closing ?? false, done: new Promise((resolve) => { end = resolve; }) };
+    try {
+      if (prior) await prior.done;
+      await work();
+    } finally {
+      const last = this.clearing === during;
+      if (last) this.clearing = null;
+      try { for (const e of during.edits) this.recordNow(fromRecords(e.doc), e.base ? fromRecords(e.base) : NO_VERSIONS, e.meta); }
+      finally { if (last && during.closing) super.close(); end(); }
+    }
+    this.emit();
+  }
+  /** Another tab has forgotten every version (heard, or found at an append). What was typed here since isn't in the
+   * store, for what it was made from is gone (stores.js append): recorded again, from what is there now. */
+  clearedElsewhere() {
+    if (this.store.journal || !this.store.late) return super.clearedElsewhere();
+    return this.holding(async () => {
+      const { store, session } = this, ours = new Map();
+      const value = (times) => (times?.length ? fromRecords(times.length === 1 ? session.value({ time: times[0] }) : session.graph.exactValueOfSet(times)) : NO_VERSIONS);
+      const look = () => {
+        for (const t of [...store.t1s.keys(), ...store.late]) if (session && !ours.has(t)) try {
+          const { parents, meta } = session.getPatch(t);
+          ours.set(t, { doc: value([t]), base: value(parents), meta });
+        } catch {} // (not this session's: an agent's, whose caller is told)
+      };
+      look();
+      await store.appending;
+      look();
+      await this.init();
+      for (const t of [...ours.keys()].sort()) if (store.late.has(t)) this.recordNow(ours.get(t).doc, ours.get(t).base, ours.get(t).meta);
+      store.late.clear();
+    });
+  }
+  /** Forget every version; the history starts again from `doc`. What is typed while this runs is kept. */
   async clear(doc, main = null) {
     const reset = async () => {
       await super.clear();
-      if (doc) this.record(doc, NO_VERSIONS);
-      this.emit();
+      if (doc) this.recordNow(doc, NO_VERSIONS);
     };
+    if (this.store.journal) {
+      await (main ? this.drain(main, { finish: reset }) : reset());
+      return this.emit();
+    }
     // Keep replay and Clear in one turn so an old pending edit cannot
     // reappear after the history has been forgotten.
-    if (main) return this.drain(main, { finish: reset });
-    return reset();
+    return this.holding(() => (main ? this.drain(main, { finish: reset }) : reset()), true);
   }
 }
 

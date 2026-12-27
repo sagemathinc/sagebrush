@@ -307,7 +307,7 @@ export class HistoryRecorder {
   }
   flush() { return this.run("flush"); }
   seal() { this.input?.flush(); return this.run("seal"); }
-  hasUnsealed() { return !!this.input?.rec || this.open.length > 0 || this.fresh().length > 0; }
+  hasUnsealed() { return !!this.input?.rec || !!this.history.waiting?.() || this.open.length > 0 || this.fresh().length > 0; }
   // Discard supplies its existing deadline. A switch has its own save allowance.
   // (a save queued behind another (the store's queuedDoc, web/notebook/notebook.js queueSave) is still outstanding: the
   //  moment between the first landing and the queued one starting is no settling, #16381)

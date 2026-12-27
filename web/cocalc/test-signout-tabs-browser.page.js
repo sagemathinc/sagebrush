@@ -97,6 +97,7 @@ Object.assign(T, {
     return st;
   },
   edit(code) { const base = doc; doc = docOf(code); return p.nbHistory.record(doc, base)?.time ?? null; },
+  texts: () => p.nbHistory.versions().map((v) => p.nbHistory.valueAt(v.time).get({ type: "cell" }).map((c) => String(c.code ?? c.input)).join("|")),
   versions: () => p.nbHistory.versions().map((v) => v.time),
   kept: async () => { await p.nbHistory.store.appending; },
   async signOut() { const t0 = performance.now(); await button("Sign out of Sagebrush").onclick(); return { ms: performance.now() - t0, status: T.status(), out: T.session.lapsed }; },
@@ -121,7 +122,8 @@ Object.assign(T, {
     for (const [key] of keys) { const nb = whole ? key : key.replace(/cocalc\/[^/]*\/[^/]*:/, "cocalc:"); out[nb] = (out[nb] ?? 0) + 1; }
     return out;
   },
-  async clear() { await p.nbHistory.clear(doc); },
+  /** `code`: what this tab shows by now. */
+  async clear(code) { if (code) doc = docOf(code); await p.nbHistory.clear(doc); },
   locks: async () => (await navigator.locks.query()).held.map((l) => l.name).filter((n) => n.startsWith("sb-cocalc-history")),
 });
 globalThis.T = T;

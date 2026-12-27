@@ -802,6 +802,8 @@ export class IdbPatchStore {
   constructor(db, id, opts = {}) {
     this.db = db; this.id = admitId(id); this.owned = !db || ownedByWorkspace(db.name, id);
     this.journal = opts.journal ?? null; this.t1s = new Map();
+    // (the versions not kept, their history having been cleared meanwhile; `lost`: told of each)
+    this.late = new Set(); this.lost = null;
     // (`opts.owner()`: the {project, account} a version made now is to be saved for, null for none: UNSAVED above)
     this.owner = opts.owner ?? null;
     // (`opts.followPhase`, for a writer whose saves are the same before and after the journal's activation (boards'
@@ -1002,7 +1004,17 @@ export class IdbPatchStore {
           if (this.fence === undefined) this.bindFence(f.result?.fence);
           const refused = this.owned ? fenceRefusal(f.result?.fence, this.fence, this.phase) : null;
           if (refused) { out = { refused }; return this.stopped(f.result?.fence); }
+          // (made from versions that are no longer there: the history was cleared meanwhile, in another tab. Kept, it
+          //  could never be read again: its author makes it anew from what is there now, NotebookHistory clearedElsewhere)
           const put = () => {
+            let left = env.parents?.length ?? 0;
+            if (!left) return write();
+            for (const p of env.parents) st.getKey([this.id, p]).onsuccess = (e) => {
+              if (e.target.result === undefined) out = { refused: "the history was cleared meanwhile", cleared: true };
+              if (!--left && !out) write();
+            };
+          };
+          const write = () => {
             st.put({ nb: this.id, time: env.time, env });
             if (owner) st.put({ nb: UNSAVED + this.id, time: env.time, owner });
             out = { kept: true };
@@ -1024,7 +1036,9 @@ export class IdbPatchStore {
           };
         };
         tx.oncomplete = () => {
+          if (out?.cleared) this.late.add(env.time);
           t.settle(out ?? { refused: "that version wasn't kept" });
+          if (out?.cleared) this.lost?.();
           ok(undefined);
           // A subscriber can immediately base its next edit on this patch.
           if (out?.kept) getHistoryChannel()?.postMessage({ from: tabId, id: this.id, env });
