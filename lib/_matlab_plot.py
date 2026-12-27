@@ -3137,25 +3137,22 @@ def _shape(name, f, *args):
 
 def _bar(args, horizontal):
     ax, args = _axes_arg(args)
+    # (the layout's word stands before the name-value pairs: bar(y, 'stacked', 'FaceColor', 'r'))
+    args, style, k = list(args), "grouped", 1
+    while k < len(args):
+        if _m._istext(args[k]) and _m._text(args[k]) in ("grouped", "stacked", "hist", "histc"):
+            style = _m._text(args.pop(k))
+        elif _m._istext(args[k]) and not _islinespec(args[k]):
+            break
+        else:
+            k += 1
     pos, props = _split_props(args, 1)
-    style = "grouped"
     width = 0.8
     # (bar locations as a string array or cell array of names: the bars in that order, named)
     names = None
     if len(pos) >= 2 and type(pos[0]) in (_m.StrArr, _m.Cell):
         names = [_m._text(e) if type(pos[0]) is _m.Cell else e for e in pos[0].a]
         pos = [_colvec(list(range(1, len(names) + 1)))] + pos[1:]
-    keep = []
-    for a in pos:
-        if _m._istext(a):
-            t = _m._text(a)
-            if t in ("grouped", "stacked", "hist", "histc"):
-                style = t
-            else:
-                keep.append(a)
-        else:
-            keep.append(a)
-    pos = keep
     if len(pos) >= 2 and not _m._istext(pos[1]) and _m._numel(pos[1]) > 1 or (len(pos) >= 2 and _m._numel(pos[0]) == _m._numel(pos[1]) and _m._numel(pos[1]) >= 1 and not (len(pos) == 2 and _m._numel(pos[1]) == 1 and _m._numel(pos[0]) > 1)):
         x, y = pos[0], pos[1]
         if len(pos) > 2 and not _m._istext(pos[2]):

@@ -28,6 +28,8 @@ test("bar: groups centred at x, stacked values up and down from the base, equal 
     "abs(b(2).XEndPoints - b(1).XEndPoints - 0.85/1.8) < 1e-12",
     "isequal(c(1).YEndPoints(:)', [15 10 -10]) && isequal(c(2).YEndPoints(:)', [35 -17 5]) && isequal(c(3).YEndPoints(:)', [-5 31 20])",
     "y(1) <= -17 && y(2) >= 35", "numel(h) == 2", "numel(one) == 3 && abs(one(2).XEndPoints - 2020) < 1e-9"]);
+  // (the layout's word before name-value pairs, which were lost together with their values)
+  holds(["b = bar([1 2; 3 4], 'stacked', 'FaceColor', 'r', 'BarWidth', .6);"], ["isequal(b(2).YEndPoints(:)', [3 7])", "isequal(b(1).FaceColor, [1 0 0]) && b(2).BarWidth == .6"]);
   refuses([["bar([1 1], [2 3])", /unique/], ["bar([1 2], 1.5)", /width/], ["bar([1 Inf 3])", /finite/], ["bar([1 2; 3 4], 'stacked', 'BaseValue', 1)", /not supported/]]);
 });
 

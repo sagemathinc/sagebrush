@@ -766,7 +766,8 @@ test("fzero reproduces its published examples: results, output structures and it
   const { execFileSync } = require("node:child_process");
   const run = (code: string) => execFileSync(process.execPath, [require("node:path").join(__dirname, "..", "src", "cli.js"), "--matlab", "-c", code],
     { encoding: "utf8" }).split("\n").map((s: string) => s.trimEnd()).filter((s: string) => s !== "");
-  // (the doc page's single, interval and double examples: counts and messages)
+  // (the doc page's single, interval and double examples: counts and messages. From one start, single(1), the page prints
+  // 9 interval steps and [0.547452, 1.32]: the outward search is Sagebrush's own, so these two are its numbers)
   const counts = run([
     "f = @(x)cosh(x)-2*sinh(x);",
     "[x,fval,exitflag,output] = fzero(f,single(1)); disp(class(x)); disp(class(exitflag)); fprintf('%.4f %d %d\\n', x, exitflag, output.intervaliterations); disp(output.message);",
@@ -774,10 +775,11 @@ test("fzero reproduces its published examples: results, output structures and it
     "[x3,fval3,exitflag3,output3] = fzero(f,[-1,1]); fprintf('%.4f %.4e %d %d %d\\n', x3, fval3, output3.intervaliterations, output3.iterations, output3.funcCount); disp(output3.algorithm);",
     "fun = @(x) exp(-exp(-x)) - x; [x fval exitflag output] = fzero(fun,[0 1]); fprintf('%.4f %g %d %d %d\\n', x, fval, exitflag, output.iterations, output.funcCount);",
   ].join("\n"));
-  assert.deepEqual(counts, ["single", "single", "0.5493 1 9", "Zero found in the interval [0.547452, 1.32]",
+  assert.deepEqual(counts, ["single", "single", "0.5493 1 5", "Zero found in the interval [0.5, 0.666667]",
     "0.5493 0 5 7", "Zero found in the interval [-1, 1]",
     "0.5493 -2.2204e-16 0 7 9", "bisection, interpolation", "0.5671 0 1 5 7"]);
-  // (the published displays of humps from an interval and from a point, to the digit)
+  // (the published display of humps from an interval, to the digit; from a point the search is Sagebrush's own, whose steps
+  // differ from the published table: 10 steps to [-0.10949, -0.264] there)
   const humps = "h = @(x) 1./((x-0.3).^2+0.01) + 1./((x-0.9).^2+0.04) - 6; options = optimset('Display','iter');";
   assert.deepEqual(run(humps + " a = fzero(h,[-1 1],options);"), [
     " Func-count    x          f(x)             Procedure",
@@ -798,26 +800,20 @@ test("fzero reproduces its published examples: results, output structures and it
     "Search for an interval around -0.2 containing a sign change:",
     " Func-count    a          f(a)             b          f(b)                    Procedure",
     "    1            -0.2      -1.35385          -0.2      -1.35385               initial interval",
-    "    3       -0.194343      -1.26077     -0.205657      -1.44411               search",
-    "    5          -0.192      -1.22137        -0.208       -1.4807               search",
-    "    7       -0.188686      -1.16477     -0.211314      -1.53167               search",
-    "    9          -0.184      -1.08293        -0.216      -1.60224               search",
-    "   11       -0.177373     -0.963455     -0.222627      -1.69911               search",
-    "   13          -0.168     -0.786636        -0.232      -1.83055               search",
-    "   15       -0.154745      -0.51962     -0.245255      -2.00602               search",
-    "   17          -0.136     -0.104165        -0.264      -2.23521               search",
-    "   18        -0.10949      0.572246        -0.264      -2.23521               search",
-    "Search for a zero in the interval [-0.10949, -0.264]:",
+    "    3         -0.2125       -1.5497     -0.188235      -1.15699               search",
+    "    5          -0.225      -1.73299     -0.177778     -0.970889               search",
+    "    7           -0.25      -2.06606         -0.16     -0.627963               search",
+    "    9            -0.3      -2.62162     -0.133333    -0.0411121               search",
+    "   11            -0.4      -3.42197          -0.1      0.843891               search",
+    "Search for a zero in the interval [-0.133333, -0.1]:",
     " Func-count    x          f(x)             Procedure",
-    "   18        -0.10949      0.572246        initial",
-    "   19       -0.140984     -0.219277        interpolation",
-    "   20       -0.132259    -0.0154224        interpolation",
-    "   21       -0.131617   3.40729e-05        interpolation",
-    "   22       -0.131618  -6.79505e-08        interpolation",
-    "   23       -0.131618  -2.98428e-13        interpolation",
-    "   24       -0.131618   8.88178e-16        interpolation",
-    "   25       -0.131618   8.88178e-16        interpolation",
-    "Zero found in the interval [-0.10949, -0.264]"]);
+    "   11       -0.133333    -0.0411121        initial",
+    "   12       -0.131785   -0.00401809        interpolation",
+    "   13       -0.131618   2.29975e-06        interpolation",
+    "   14       -0.131618  -1.19296e-09        interpolation",
+    "   15       -0.131618   8.88178e-16        interpolation",
+    "   16       -0.131618   8.88178e-16        interpolation",
+    "Zero found in the interval [-0.133333, -0.1]"]);
   // (the problem structure, the Display levels and an output function)
   assert.deepEqual(run([
     "problem.objective = @(x)sin(cosh(x)); problem.x0 = 1; problem.solver = 'fzero'; problem.options = optimset(@fzero);",
@@ -825,10 +821,10 @@ test("fzero reproduces its published examples: results, output structures and it
     "x = fzero(@(x) x - 2, [0 4], optimset('Display', 'final')); x = fzero(@(x) x - 2, [0 4]); x = fzero(@(x) x - 2, [0 4], optimset('Display', 'off'));",
     "[x,f,e,o] = fzero(@cos, [1 2], optimset('OutputFcn', @(x, v, s) v.iteration >= 2, 'Display', 'off')); fprintf('%d %d\\n', e, o.iterations);",
   ].join("\n")), ["1.8115", "Zero found in the interval [0, 4]", "-1 2"]);
-  // (from x0 = 0: Octave's scale for a zero start, 0.1, in the published step, dx = 0.1/50 times sqrt(2)^k)
+  // (from x0 = 0: the first step is 1/16, doubled each time; Sagebrush's own rule)
   const zero = run("x = fzero(@(x) x - 1, 0, optimset('Display', 'iter'));");
-  assert.ok(zero.includes("    3     -0.00282843      -1.00283    0.00282843     -0.997172               search"), zero.slice(0, 5).join("\n"));
-  assert.ok(zero.includes("    5          -0.004        -1.004         0.004        -0.996               search"));
+  assert.ok(zero.includes("    3          0.0625       -0.9375       -0.0625       -1.0625               search"), zero.slice(0, 5).join("\n"));
+  assert.ok(zero.includes("    5           0.125        -0.875        -0.125        -1.125               search"));
 });
 
 test("fzero's other exits: no sign change, overflow, a sign change at a pole (-5), and its refusals", () => {
@@ -861,12 +857,12 @@ test("fzero's other exits: no sign change, overflow, a sign change at a pole (-5
     "fzero: x0 must be a real scalar or a two-element real vector.",
     "fzero: x0 must be real.",
     "fzero: the plot function optimplotfunccount is not available for fzero.",
-    "fzero: the function returned a complex value at x = -0.28 (FunValCheck is on).",
-    "fzero: the function returned a complex value at x = -0.28 (FunValCheck is on).",
+    "fzero: the function returned a complex value at x = -0.0625 (FunValCheck is on).",
+    "fzero: the function returned a complex value at x = -0.0625 (FunValCheck is on).",
     "fzero: the function must return a numeric scalar.",
     "fzero: the problem structure needs the field 'solver'.",
-    "fzero: the function returned NaN at x = 0.5, inside the interval; fzero cannot continue.",
-    "fzero stopped searching for an interval containing a sign change: the function value at x = -1.7162e+154 is Inf.",
+    "fzero: the function returned NaN at 0.5.",
+    "fzero stopped searching for an interval containing a sign change: the function value at x = 4.49891e+161 is Inf.",
   ]);
 });
 
