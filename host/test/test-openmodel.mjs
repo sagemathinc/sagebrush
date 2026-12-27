@@ -641,6 +641,17 @@ const newChat = (title, model = m.id) => { const c = H.chats.create("open", titl
     await until(() => finished(c.L).length === 1);
     ok(H.chats.openQuestions(c.id).length === 1, "stopped before it replied: the question is open again");
   }
+  // (…and another agent's message as the model gives an empty reply, or writes a tool call as text: with its next request)
+  for (const [what, first, nudge] of [["an empty reply", { text: "" }, "Your last reply was empty"], ["a tool call written as text", { text: '{"name": "ls", "arguments": {"path": "."}}' }, TEXT_CALL_NUDGE]]) {
+    const n1 = seen.length; let more; const holds = new Promise((r) => (more = r));
+    script = () => (seen.length === n1 + 1 ? { ...first, holds: [holds] } : { text: "thanks" });
+    c = newChat(`meanwhile ${what}`);
+    H.chats.send(c.id, { id: "g1", text: "look around" }); await until(() => seen.length === n1 + 1);
+    const got = H.chats.send(c.id, { id: "am-w1", text: "from another agent", from: "alpha" });
+    more(); await until(() => finished(c.L).length === 1);
+    const next = seen[n1 + 1]?.body.messages.filter((x) => x.role === "user").map((x) => textOf(x.content)) ?? [];
+    ok(got === "delivered" && seen.length === n1 + 2 && next.at(-1).startsWith(TOLD_PREFIX) && next.at(-1).includes("from another agent") && next.at(-2).startsWith(nudge), `${what}: what came meanwhile is in the model's next request`, { got, n: seen.length - n1, next });
+  }
   // (5) the failure guard stops the rest of the same reply's calls
   script = (b) => (b.messages.at(-1)?.role === "tool" ? { text: "done" } : { calls: [{ name: "read", args: { path: "nope.txt" } }, { name: "read", args: { path: "nope.txt" } }, { name: "read", args: { path: "nope.txt" } }, { name: "write", args: { path: "after-guard.txt", content: "x" } }] });
   c = newChat("c5");
@@ -730,6 +741,34 @@ const newChat = (title, model = m.id) => { const c = H.chats.create("open", titl
   client.close?.();
 }
 H.stop();
+});
+
+// ================= the host's end cuts a turn off before its session is written
+await part("a turn that the host's end cuts off", async () => {
+  const opts = { name: "ends", work, origins: [], site: "https://sagebrush.space", port: 0, given: { claude: join(STUBS, "claude"), codex: join(STUBS, "codex") }, openModels: { openRouterBase: OR }, log: () => {} };
+  for (const how of ["an update now", "killed", "killed in a call"]) {
+    const dir = join(home, `ends-${how.replaceAll(" ", "-")}`), S = startHost({ ...opts, dir }), m1 = S.models.add({ provider: "openrouter", model: "deepseek/deepseek-v4.1-flash", key: KEY });
+    const { id } = S.chats.create("open", "e"), L = S.chats.get(id); S.chats.set(id, { model: m1.id });
+    script = () => ({ text: "hello" }); S.chats.send(id, { id: "e0", text: "an earlier word" }); await until(() => finished(L).length === 1);
+    const n1 = seen.length;
+    script = () => (seen.length === n1 + 1 ? { text: "", calls: [{ name: "write", args: { path: "counted.txt", content: "forty-one" } }] } : { text: "x", holds: [new Promise(() => {})] });
+    if (how === "killed in a call") { const append = L.append; L.append = function (...a) { const r = append.apply(this, a); if (a[1]?.event?.type === "tool_call_started" && !existsSync(`${dir}-after`)) cpSync(dir, `${dir}-after`, { recursive: true }); return r; }; }
+    S.chats.send(id, { id: "e1", text: "count the quokkas" });
+    await until(() => seen.length === n1 + 2);
+    // (the host dies just as the turn is ended, or with no word)
+    if (how === "an update now") { S.chats.paused = "restarting"; S.chats.interruptAll(); }
+    if (how !== "killed in a call") cpSync(dir, `${dir}-after`, { recursive: true });
+    S.stop();
+    script = () => ({ text: "gone on" }); const n2 = seen.length;
+    const T = startHost({ ...opts, dir: `${dir}-after` });
+    if (how !== "an update now") T.chats.send(id, { id: "e2", text: "where were you?" });
+    await until(() => seen.length > n2 && !T.chats.busy(), 15_000);
+    const ms = seen[n2]?.body.messages ?? [], asked = ms.filter((x) => x.role === "user").map((x) => textOf(x.content)), result = ms.filter((x) => x.role === "tool").map((x) => textOf(x.content));
+    const well = asked.length === 3 && asked[0].includes("an earlier word") && asked[1].includes("count the quokkas") && ms.filter((x) => x.tool_calls?.[0]?.function?.name === "write").length === 1 && result.length === 1;
+    ok(well && asked[2].includes(how === "an update now" ? "[after the host's update] Go on" : "where were you?") && /not known: the host stopped while this ran/.test(result[0]) === (how === "killed in a call"), `${how}: the model has its task and what it did, once${how === "killed in a call" ? ", and that it isn't known what became of the call that ran" : ""}`, ms.map((x) => [x.role, textOf(x.content).slice(0, 90)]));
+    ok(!existsSync(join(`${dir}-after`, "chats", id, "agent", "openmodel-steps.jsonl")), "…and its session, once that turn is over, is one file", readdirSync(join(`${dir}-after`, "chats", id, "agent")));
+    T.stop();
+  }
 });
 
 // ================= strict mode on a host
