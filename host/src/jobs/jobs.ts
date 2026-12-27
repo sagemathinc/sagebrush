@@ -4,7 +4,7 @@
 //   - A job belongs to one conversation, and is started by its agent only where that runs commands without asking, in the
 //     agent's own folder, with the agents' environment (no host secret). At most MAX_AT_ONCE at once in a conversation.
 //     Nothing here limits how long one runs: the person and the agent see it (since when, its last line), and either ends it.
-//   - Its end wakes the agent once (watches.ts wakeSaved: held, paused and counted as every wake), with how it ended and
+//   - Its end wakes the agent once (watches.ts wakeSaved: held, paused and counted as every wake; into the turn it runs, if one does), with how it ended and
 //     its last lines, quoted: they're what a program printed, not instructions. An end the agent asked for isn't told.
 //     One that has printed nothing for QUIET_MS is said once, too.
 //   - What it prints goes to a file of its own, <host>/jobs/<id>.log: the first HEAD bytes and the last TAIL ones, in their

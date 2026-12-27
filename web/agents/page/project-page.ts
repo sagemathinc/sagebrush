@@ -24,7 +24,7 @@ export function openProjectPage(id: string) {
   const rows = new Map<string, { el: HTMLElement; now: HTMLElement; line: HTMLElement; wake: HTMLElement; name: HTMLElement; as: HTMLElement; at: HTMLElement; said: string; called: string }>();
   /** One agent's line: its chat's name, what others call it, its computer, and how it is. A press shows its chat. */
   function row(a: Agent, lead?: string) {
-    const off = a.host.state !== "on", info = activity(a, off);
+    const off = a.host.state !== "on", info = activity(a, off, a.chat);
     let r = rows.get(a.chat);
     if (!r) {
       const name = el("span", { className: "pp-name" }), as = el("span", { className: "pp-as" }), at = el("span", { className: "pp-at" }), now = el("span", { className: "pp-now" });
@@ -54,6 +54,7 @@ export function openProjectPage(id: string) {
     const dot = !off && (a.waiting || a.running) ? el("span", { className: a.waiting ? "pp-ask" : "dot" }) : null;
     r.now.replaceChildren(" ", ...(dot ? [dot] : []), info.status);
     put(r.line, info.line && " " + info.line);
+    r.line.classList.toggle("holds", info.holds);
     put(r.wake, info.wake && " " + info.wake);
   }
   function its(): Agent[] {
@@ -126,9 +127,9 @@ export function openProjectPage(id: string) {
     const on = l.filter((a) => a.running && a.host.state === "on").length, t = l.length ? `${l.length}${on ? ` · ${on} working now` : ""}` : "";
     if (count.textContent !== t) count.textContent = t;
   }
-  hooks.sideRender.push(draw);
+  hooks.sideRender.push(draw); hooks.activity.push(draw);
   const clock = setInterval(draw, 30_000);
-  d.addEventListener("close", () => { clearInterval(clock); const i = hooks.sideRender.indexOf(draw); if (i >= 0) hooks.sideRender.splice(i, 1); });
+  d.addEventListener("close", () => { clearInterval(clock); for (const l of [hooks.sideRender, hooks.activity]) { const i = l.indexOf(draw); if (i >= 0) l.splice(i, 1); } });
   draw();
   d.showModal();
 }

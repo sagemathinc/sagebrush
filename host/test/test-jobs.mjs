@@ -140,6 +140,12 @@ await part("on the assembled host", async () => {
     ok(no.isError && /holds back/.test(no.text) && !readdirSync(join(home, "state", "jobs")).some((x) => x.endsWith(".log") && !x.startsWith(jid)), "an agent the person holds back starts none", no.text);
     const om = H.models.add({ provider: "openrouter", model: "deepseek/deepseek-v4.1-flash", name: "D", key: "sk-or-v1-0123456789abcdef0123456789abcdef" }), O = H.chats.create("open", "x").id; H.chats.set(O, { model: om.id });
     ok((await call("job", { command: "true" }, O)).isError, "an open model that may not run commands: none");
+    const J = H.chats.create("claude", "j").id;
+    H.chats.send(J, { id: "m1", text: "hold the build" }); await until(() => H.chats.takesWake(J));
+    await call("job", { command: "echo built; exit 4", title: "short" }, J);
+    await until(() => !H.chats.isRunning(J), 15_000);
+    const evs = H.chats.get(J).after(0, 1e9), told = evs.filter((x) => x.method === "chat.message" && x.params.author === "host").map((x) => x.params);
+    ok(told.length === 1 && told[0].steer === true && /exit 4/.test(told[0].text) && evs.some((x) => x.method === "chat.receipt" && x.params.id === told[0].id && x.params.state === "read") && evs.filter((x) => x.params.event?.type === "turn_started").length === 1, "a job that ends while its agent works: read in the same turn", told);
     const jobs = join(home, "state", "jobs"), of = () => { const e = ownEntries(join(home, "state")); return { own: e.own.includes(jobs), other: e.other }; };
     ok(readdirSync(jobs).includes(`${jid}.log`) && of().own && !of().other.length, "uninstall knows the jobs' folder for the host's own", of());
     writeFileSync(join(jobs, "notes.txt"), "mine");

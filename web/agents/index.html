@@ -73,7 +73,7 @@
   body.ui-next #threads .trow:focus-within .thread-more { visibility: inherit; }
   @media (hover: none), (pointer: coarse) { body.ui-next #threads .trow .thread-more, body.ui-next #threads .thost .thread-more { visibility: inherit; } }
   #threads .trow .thread-more:hover { background: light-dark(#e2ded2, #303431); color: var(--ink); }
-  #threads .tpin { font-size: 11px; opacity: .6; }
+  #threads .tpin { flex: none; font-size: 11px; opacity: .6; }
   #threads .tgroup { font-size: 12px; color: var(--muted); padding: 8px 9px 2px; }
   /* (the next UI: a section for each paired host, and this browser's own; page/sidebar.ts) */
   #threads .thost { display: flex; align-items: center; padding: 8px 4px 3px 5px; font-size: 13px; }
@@ -114,11 +114,12 @@
   #threads .thost button:focus-visible { outline: 2px solid var(--accent2); outline-offset: 1px; border-radius: 6px; }
   #threads .tnone { font-size: 13px; color: var(--muted); padding: 2px 9px 6px 22px; }
   /* (projects: a closed one says what's inside, and a chat of one of several places where it is, quietly) */
-  #threads .thost .thread-more { flex: none; visibility: hidden; border: 0; background: none; cursor: pointer; padding: 3px 7px; border-radius: 6px; color: var(--muted); font-size: 15px; line-height: 18px; }
+  #threads .tmore-room { flex: none; width: 29px; }
+  #threads .thost .thread-more { flex: none; box-sizing: border-box; width: 29px; visibility: hidden; border: 0; background: none; cursor: pointer; padding: 3px 0; text-align: center; border-radius: 6px; color: var(--muted); font-size: 15px; line-height: 18px; }
   #threads .thost:hover .thread-more, #threads .thost:focus-within .thread-more { visibility: inherit; }
   #threads .thost .tasks { flex: none; min-width: 17px; height: 17px; padding: 0 5px; box-sizing: border-box; border-radius: 9px; background: #b45309; color: #fff; font-size: 12px; font-weight: 700; line-height: 17px; text-align: center; margin-left: 4px; }
   #threads .thost > .dot { flex: none; margin: 0 6px; }
-  #threads .tplace { flex: none; margin-left: auto; max-width: 45%; overflow: hidden; text-overflow: ellipsis; color: var(--muted); font-size: 12px; font-weight: 400; }
+  #threads .tplace { flex: none; margin-left: auto; max-width: 40%; overflow: hidden; text-overflow: ellipsis; color: var(--muted); font-size: 12px; font-weight: 400; }
   #in-project { border: 0; background: none; font: inherit; font-size: 13px; color: var(--muted); padding: 4px 8px; border-radius: 8px; cursor: pointer; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } #in-project:hover { background: light-dark(rgba(0, 0, 0, .06), rgba(255,255,255,.081)); color: var(--ink); } #in-project[hidden] { display: none; }
   @media (max-width: 700px) { #in-project { display: none; } }
   dialog.project-dlg .hcs-row { grid-template-columns: 105px 1fr; } dialog.project-dlg .hcs-row[hidden] { display: none; } dialog.project-dlg p { margin: 8px 0; font-size: 14px; } dialog.project-dlg .pj-says { min-height: 2.9em; color: var(--muted); } dialog.project-dlg .pj-no { color: light-dark(#b3261e, #f08779); } dialog.project-dlg .pj-no:empty { display: none; }
@@ -204,7 +205,7 @@
   .pp-as, .pp-at, .pp-wake { color: var(--muted); font-size: 12px; }
   .pp-name { font-weight: 600; } .pp-at { max-width: 14ch; } .pp-as { justify-self: end; max-width: 100%; }
   .pp-now { grid-area: 2 / 1; } .pp-wake { grid-area: 2 / 2 / 3 / 4; justify-self: end; max-width: 100%; }
-  .pp-line { grid-area: 3 / 1 / 4 / 4; color: var(--muted); }
+  .pp-line { grid-area: 3 / 1 / 4 / 4; color: var(--muted); } .pp-line.holds { color: light-dark(#9a4a07, #e5b567); }
   .pp-row:has(.pp-wake:empty) .pp-now { grid-column: 1 / -1; }
   .pp-now .dot, .pp-ask { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--accent); margin-right: 6px; }
   .pp-ask { background: #b45309; }
@@ -212,7 +213,7 @@
   .tlead { flex: none; display: inline-flex; margin-left: 6px; color: var(--accent2); font-size: 13px; } .pp-as .tlead { margin-left: 2px; vertical-align: -2px; }
   .pp-says { margin-bottom: 10px; } .pp-says ul { margin: 2px 0 0; padding-left: 18px; line-height: 1.45; } .project-page > .row { margin-top: 14px; }
   @media (max-width: 480px) { .pp-row { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-rows: repeat(4, 1.45em); } .pp-at { grid-area: 2 / 2; justify-self: end; max-width: 100%; } .pp-row:has(.pp-wake:empty) .pp-now { grid-area: 3 / 1 / 4 / 3; } .pp-line { grid-area: 3 / 1 / 4 / 3; } .pp-wake { grid-area: 4 / 1 / 5 / 3; justify-self: start; } }
-  .hp-details { margin-top: 10px; } .hp-details summary { cursor: pointer; color: var(--muted); height: 22px; } .hp-details dl { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 6px 16px; margin: 8px 0 10px; } .hp-details dt { color: var(--muted); } .hp-details dd { margin: 0; overflow-wrap: anywhere; white-space: pre-line; } .hp-details dd.hp-paired { height: 8.9em; overflow-y: auto; outline: none; } .hp-b { display: flex; align-items: baseline; gap: 8px; } .hp-b span { flex: 1; min-width: 0; } .hp-b small { display: block; color: var(--muted); } .hp-b button { flex: none; padding: 0 6px; border: 0; background: none; color: var(--muted); font: inherit; text-decoration: underline; cursor: pointer; } .hp-b button:hover { color: inherit; } .hp-paired-note:empty { display: none; } .hp-together small { display: block; height: 3.9em; overflow-y: auto; color: var(--muted); }
+  .hp-details { margin-top: 10px; } .hp-details summary { cursor: pointer; color: var(--muted); height: 22px; } .hp-details dl { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 6px 16px; margin: 8px 0 10px; } .hp-details dt { color: var(--muted); } .hp-details dd { margin: 0; overflow-wrap: anywhere; white-space: pre-line; } .hp-details dd.hp-paired { height: 8.9em; overflow-y: auto; outline: none; } .hp-b { display: flex; align-items: baseline; gap: 8px; } .hp-b span { flex: 1; min-width: 0; } .hp-b small { display: block; color: var(--muted); } .hp-b button { flex: none; padding: 0 6px; border: 0; background: none; color: var(--muted); font: inherit; text-decoration: underline; cursor: pointer; } .hp-b button:hover { color: inherit; } .hp-paired-note:empty { display: none; } .hp-together label { display: flex; gap: 8px; align-items: flex-start; } .hp-together input { flex: none; width: 1em; height: 1em; margin: calc((1lh - 1em) / 2) 0 0; } .hp-together small { display: block; height: 3.9em; overflow-y: auto; color: var(--muted); }
   .si { display: flex; flex-direction: column; height: 100%; } .si.busy { opacity: .6; } .si-list { flex: 1; min-height: 0; overflow-y: auto; scrollbar-width: thin; } .si-note:not(:empty) { padding-top: 6px; } .si-foot { flex: none; padding-top: 8px; }
   .si-row { display: grid; grid-template-columns: 84px minmax(0, 1fr) auto; align-items: center; gap: 8px; min-height: 44px; } .si-who { overflow-wrap: anywhere; } .si-who small { display: block; font-size: 12px; } .si-acts { display: flex; gap: 6px; } .si-acts button { min-width: 84px; } .si-acts:has(> :nth-child(3)) { flex-wrap: wrap; justify-content: flex-end; width: 190px; padding: 4px 0; } .si > .si-again { align-self: flex-start; margin-top: 6px; }
   .si-add { display: flex; gap: 6px; } .si-add input { flex: 1; min-width: 40px; } .si-add input, .si-add select { box-sizing: border-box; height: 28px; font: inherit; padding: 0 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--card); color: inherit; }
@@ -249,7 +250,8 @@
   .clq-tick { display: flex; gap: 8px; align-items: baseline; margin: 6px 0; } .clq-tick small { display: block; font-size: 12px; } .clq-tick small, .clq .clq-facts, .clq dd { white-space: pre-wrap; } .clq-note:not(:empty) { color: var(--bad); font-size: 13px; }
   .clq summary { cursor: pointer; width: max-content; } .clq dl { display: grid; grid-template-columns: max-content 1fr; gap: 3px 14px; margin: 6px 0; font-size: 13px; } .clq dd { margin: 0; }
   .clq-row button:disabled { opacity: .5; } .clq-row { display: flex; gap: 8px; justify-content: flex-end; } .clq-row button { font: inherit; font-size: 13px; border: 1px solid var(--line); border-radius: 8px; background: var(--card); color: inherit; padding: 5px 14px; cursor: pointer; } .clq-row button.primary { background: var(--accent2); border-color: var(--accent2); color: light-dark(#fff, #10140f); }
-  .thread .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--accent); margin-left: auto; flex: none; animation: pulse 1.2s infinite; }
+  .thread .tend { display: flex; flex: none; width: 7px; margin-left: auto; } .thread .tplace + .tend { margin-left: 0; }
+  .thread .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--accent); flex: none; animation: pulse 1.2s infinite; }
   nav.side .foot { font-size: 12px; color: var(--muted); padding: 6px; }
   nav.side .sbver { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; padding-top: 0; user-select: all; }
   /* (the files, one big button at the foot of the chat list: a person who came here from an agent's link finds them
@@ -561,7 +563,7 @@
   /* (the keys, once there's something to send: the empty prompt shows none, #1806; the place is kept, nothing moves) */
   .composer .hint kbd { font: 11px ui-monospace, monospace; border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 4px; padding: 0 4px; background: var(--side); }
   /* (in the row's free space, never asking for more: what follows it stays on the row) */
-  #queued { font-size: 12px; color: var(--accent); flex: 1000 1 0; min-width: 0; text-align: right; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #queued { font-size: 12px; color: var(--muted); flex: 1000 1 0; min-width: 0; text-align: right; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .composer .row:has(#stop:not([hidden])):has(#queued:not(:empty)) :is(#stop, #send-mode) { padding-left: 4px; padding-right: 4px; }
   #send { background: var(--ink); color: light-dark(#fff, #10140f); border-color: var(--ink); }
   #send[aria-disabled="true"] { opacity: .45; cursor: default; }
@@ -1281,13 +1283,14 @@
   /* (the clock's list: over the page) */
   .composer .row #chat-activity.held { color: light-dark(#9a4a07, #e5b567); }
   #wakes-list { position: fixed; z-index: 60; box-sizing: border-box; display: flex; flex-direction: column; width: min(440px, calc(100vw - 16px)); padding: 10px 6px 6px; border: 1px solid var(--line); border-radius: 10px; background: var(--card); box-shadow: 0 8px 24px #0000002a; font-size: 13.5px; line-height: 19px; }
-  #wakes-list .wl-h { padding: 0 8px 4px; font-weight: 600; } #wakes-list .wl-note { margin: 0; padding: 2px 8px 6px; color: light-dark(#9a4a07, #e5b567); }
+  #wakes-list .wl-h { padding: 0 8px 4px; font-weight: 600; } #wakes-list .wl-note { margin: 0; padding: 2px 8px 6px; color: var(--muted); } #wakes-list .wl-note.holds { color: light-dark(#9a4a07, #e5b567); }
+  #wakes-list .wl-act { padding: 0; border: 0; background: none; color: var(--accent2); font: inherit; font-weight: 600; cursor: pointer; } #wakes-list .wl-act:hover { text-decoration: underline; }
   #wakes-list .wl-rows { flex: 0 1 auto; min-height: 40px; max-height: 250px; overflow-y: auto; overscroll-behavior: contain; margin: 0; padding: 0; list-style: none; border-radius: 6px; }
   #wakes-list li { padding: 5px 8px; overflow-wrap: anywhere; } #wakes-list li + li { border-top: 1px solid var(--line); } #wakes-list li.off { color: var(--muted); } #wakes-list li small { margin-left: 8px; font-size: 12px; }
   #wakes-list .wl-jobs { flex: none; margin: 0 0 6px; padding: 0; list-style: none; } #wakes-list .wl-jobs li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 10px; align-items: center; } #wakes-list .wl-jobs li small { grid-row: 2; margin: 0; color: var(--muted); }
   #wakes-list .wl-end { grid-column: 2; grid-row: 1 / 3; min-height: 28px; padding: 2px 10px; border: 1px solid var(--line); border-radius: 7px; background: none; color: inherit; font: inherit; cursor: pointer; }
   #wakes-list .wl-more { flex: none; align-self: flex-start; margin-top: 4px; padding: 4px 8px; border: 0; border-radius: 6px; background: none; color: var(--accent2); font: inherit; cursor: pointer; } #wakes-list .wl-more:hover { text-decoration: underline; }
-  #wakes-list :is(.wl-rows, .wl-more, .wl-end):focus-visible { outline: 2px solid var(--accent2); outline-offset: -2px; }
+  #wakes-list :is(.wl-rows, .wl-more, .wl-act, .wl-end):focus-visible { outline: 2px solid var(--accent2); outline-offset: -2px; }
   #activity-btn:focus-visible, #activity-strip > button:focus-visible { outline: 2px solid var(--accent2); outline-offset: 1px; }
   /* (the dialog that asks whether to pair: its buttons as the other host dialogs') */
   dialog.sb-hosts-dlg .row:has(> .sb-yes) { display: flex; gap: 8px; justify-content: flex-end; margin-top: 14px; }
@@ -1305,6 +1308,7 @@
   @media (pointer: coarse) and (min-height: 600px) {
     body.ui-next nav.side button, body.ui-next nav.side .side-sec .sec-hrow .sec-h { min-height: 36px; min-width: 36px; box-sizing: border-box; }
     body.ui-next #threads .thost { padding-left: 0; }
+    body.ui-next #threads .thost > :is(.thread-more, .tmore-room) { width: 36px; }
     body.ui-next nav.side .ft-row { min-height: 36px; }
     body.ui-next nav.side .ft-place .ft-act:not(.ft-plus, .ft-more) { display: none; } /* (New folder and Upload: in the + menu) */
   }
