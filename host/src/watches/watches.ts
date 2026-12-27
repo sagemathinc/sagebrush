@@ -140,6 +140,8 @@ export type WatchesOptions = {
   /** intervals (tests): GitHub PRs, repos, the 5 s tick, the batching of a conversation's wakes */
   every?: { pr?: number; repo?: number; tick?: number; batch?: number; read?: number; /** between two into a running turn */ into?: number };
   now?: () => number;
+  /** Tests may advance elapsed time independently of the wall clock. */
+  elapsed?: () => number;
   log?: (s: string) => void;
   /** something changed that the person's lists show */
   changed?: () => void;
@@ -216,6 +218,7 @@ export function openWatches(o: WatchesOptions) {
   mkdirSync(o.dir, { recursive: true, mode: 0o700 });
   const path = join(o.dir, "watches.json");
   const now = o.now ?? Date.now;
+  const elapsed = o.elapsed ?? o.now ?? (() => performance.now());
   const log = o.log ?? (() => {});
   const every = { pr: o.every?.pr ?? 60_000, repo: o.every?.repo ?? 180_000, tick: o.every?.tick ?? 5_000, batch: o.every?.batch ?? 5_000, into: o.every?.into ?? 60_000 };
   let st: State = readState(path, WATCHES_STATE);
@@ -427,7 +430,7 @@ export function openWatches(o: WatchesOptions) {
       }
       if (had) { const { [chat]: _g, ...goes } = st.goes ?? {}; st = { ...st, goes }; continue; }
       // (this host didn't stop: its conversation's log couldn't be written, which isn't one of its goes; again in a minute)
-      if (here.has(chat)) { const { [chat]: _g, ...goes } = st.goes ?? {}, was = here.get(chat); here.delete(chat); st = { ...st, goes: was ? { ...goes, [chat]: was } : goes }; fails(chat, 1, now() + 60_000, NO_LOG); }
+      if (here.has(chat)) { const { [chat]: _g, ...goes } = st.goes ?? {}, was = here.get(chat); here.delete(chat); st = { ...st, goes: was ? { ...goes, [chat]: was } : goes }; fails(chat, 1, elapsed() + 60_000, NO_LOG); }
       st = { ...st, held: { ...st.held, [chat]: [...m.lines, ...(st.held[chat] ?? [])] }, sending: { ...st.sending, [chat]: m.lines.length }, lost: m.lost ? { ...st.lost, [chat]: (st.lost[chat] ?? 0) + m.lost } : st.lost };
     }
     if (any) { flush(); changed(); }
@@ -444,7 +447,7 @@ export function openWatches(o: WatchesOptions) {
     let all = st.held[chat];
     if (stopped || st.paused || batching.has(chat) || !all?.length) return false;
     const f = failing.get(chat);
-    if (f && now() < f.until) return false;
+    if (f && elapsed() < f.until) return false;
     // (the host restarts: they go once it's up again, or stays as it is)
     if (o.waits?.(chat) === "restart") return false;
     // (the wakes that go: those already on their way when the host stopped, if any, alone (the same message again);
@@ -454,7 +457,7 @@ export function openWatches(o: WatchesOptions) {
     const into = !pend && !!o.into && !!o.takes?.(chat);
     if (into) {
       const mine = all.filter(joins);
-      if (!mine.length || now() - (joined.get(chat) ?? -Infinity) < every.into) return false;
+      if (!mine.length || elapsed() - (joined.get(chat) ?? -Infinity) < every.into) return false;
       if (mine.length < all.length) all = [...mine, ...all.filter((h) => !joins(h))];
     }
     // (one message holds at most MESSAGE_CHARS of wakes: the rest go in the next, never cut off; and a sensor's fresh runs
@@ -472,7 +475,7 @@ export function openWatches(o: WatchesOptions) {
     const before = pend ? st.goes?.[chat] : undefined, went = before?.n ?? 0;
     const goes = (g?: { n: number; at: number }) => { const { [chat]: _, ...all } = st.goes ?? {}; st = { ...st, goes: g ? { ...all, [chat]: g } : all }; };
     if (went >= MAX_TRIES) {
-      if (o.gaveUp && !o.gaveUp(chat, id, went)) { fails(chat, 1, now() + 60_000, NO_LOG); return false; }
+      if (o.gaveUp && !o.gaveUp(chat, id, went)) { fails(chat, 1, elapsed() + 60_000, NO_LOG); return false; }
       delivered(chat, id, lines.length, true);
       goes(); flush();
       log(`[watches] a wake for ${chat} isn't tried again: the host stopped each of the ${went} times its turn began`);
@@ -483,7 +486,7 @@ export function openWatches(o: WatchesOptions) {
     const held = all === st.held[chat] ? st.held : { ...st.held, [chat]: all };
     const sending = { ...st.sending, [chat]: lines.length };
     if (!save({ ...st, held, sending, goes: { ...st.goes, [chat]: { n: went + 1, at: now() } } })) {
-      fails(chat, 0, now() + 10_000, SAVE_FAILED, true);
+      fails(chat, 0, elapsed() + 10_000, SAVE_FAILED, true);
       return false;
     }
     const lost = st.lost[chat] ?? 0;
@@ -495,7 +498,7 @@ export function openWatches(o: WatchesOptions) {
       goes(before); flush(); // (it didn't go)
       // (backing off: 10 s, 20 s, ... at most 10 minutes; said in the log the first time and every tenth)
       const n = (f?.n ?? 0) + 1;
-      fails(chat, n, now() + Math.min(10_000 * 2 ** (n - 1), 600_000), String((e as Error)?.message ?? e).slice(0, 300));
+      fails(chat, n, elapsed() + Math.min(10_000 * 2 ** (n - 1), 600_000), String((e as Error)?.message ?? e).slice(0, 300));
       if (n === 1 || n % 10 === 0) log(`[watches] a wake for ${chat} couldn't be delivered (try ${n}): ${(e as Error).message}`);
       return false;
     }
@@ -508,7 +511,7 @@ export function openWatches(o: WatchesOptions) {
       return false;
     }
     here.set(chat, before);
-    if (into) joined.set(chat, now());
+    if (into) joined.set(chat, elapsed());
     delivered(chat, id, lines.length, r === false);
     if (r === false) { for (const w of st.watches) if (w.chat === chat && w.state === "armed") end(w, "its conversation is gone"); }
     flush();

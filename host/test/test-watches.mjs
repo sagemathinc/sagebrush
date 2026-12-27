@@ -54,7 +54,7 @@ function harness(name, extra = {}) {
   const delivered = [];
   const checker = new Checker({ resolvePath: hostPath, inside: () => true, gh: () => GH, cacheMs: 0 });
   const budget = extra.budget ?? null;
-  const ws = openWatches({ dir, checker, hostPath: extra.hostPath ?? hostPath, inside: extra.inside, fdDir: extra.fdDir, reach: extra.reach, waits: extra.waits, now: extra.now ?? now, takes: extra.takes, into: extra.into, budget: budget ?? undefined, every: { pr: 3_600_000, repo: 3_600_000, tick: 3_600_000, batch: 30, read: 0, ...extra.every }, deliver: extra.deliver ?? ((chat, id, text) => { delivered.push({ chat, id, text }); return true; }), others: extra.others });
+  const ws = openWatches({ dir, checker, hostPath: extra.hostPath ?? hostPath, inside: extra.inside, fdDir: extra.fdDir, reach: extra.reach, waits: extra.waits, now: extra.now ?? now, elapsed: extra.elapsed, takes: extra.takes, into: extra.into, budget: budget ?? undefined, every: { pr: 3_600_000, repo: 3_600_000, tick: 3_600_000, batch: 30, read: 0, ...extra.every }, deliver: extra.deliver ?? ((chat, id, text) => { delivered.push({ chat, id, text }); return true; }), others: extra.others });
   return { ws, delivered, dir, checker };
 }
 function killHost(name, kind) {
@@ -443,14 +443,16 @@ await part("batching, the budget, hardening", async () => {
   }
   {
     // (a delivery that fails: held, tried again with a growing wait, never sent over and over)
-    let calls = 0, fail = true;
-    const { ws, delivered } = harness("retry", { deliver: (chat, id, text) => { calls++; if (fail) throw new Error("can't now"); delivered.push({ chat, id, text }); return true; } });
+    let calls = 0, fail = true, wall = t;
+    const { ws, delivered } = harness("retry", { now: () => wall, elapsed: now, deliver: (chat, id, text) => { calls++; if (fail) throw new Error("can't now"); delivered.push({ chat, id, text }); return true; } });
     ws.add("c1", { kind: "time", in_minutes: 0, note: "once" });
     ws.tick(); await settle();
     for (let i = 0; i < 5; i++) ws.tick();
     ok(calls === 1 && /delivery failed/.test(ws.held()[0]?.why ?? "") && ws.held()[0].reason === "failing" && ws.held()[0].error === "can't now" && ws.held()[0].since === t, "a delivery that failed: held with what went wrong and since when, not tried again at once", { calls, held: ws.held() });
-    t += 10_000; ws.tick();
-    ok(calls === 2 && ws.held()[0].since === t - 10_000, "…tried again after a wait, still said since the first", [calls, ws.held()]);
+    wall += 3_600_000; ws.tick();
+    ok(calls === 1, "setting the clock ahead cannot skip the wait before a retry");
+    wall -= 2 * 3_600_000; t += 10_000; ws.tick();
+    ok(calls === 2 && ws.held()[0].since === t - 10_000, "…tried again after the wait even with the clock set back, still said since the first", [calls, ws.held()]);
     fail = false; t += 20_000; ws.tick();
     ok(calls === 3 && delivered.length === 1 && ws.held().length === 0, "…and sent once when it can be");
     ws.stop();
