@@ -181,6 +181,14 @@ try {
     check(listed && er.found && er.inView && er.top && er.w === 390, "phone: the empty file list offers New LaTeX document, in view and not covered", er);
     if (listed) { await mark(); await ev(`([...document.querySelectorAll(".sbfiles .fempty button")].find((b) => b.textContent === "New LaTeX document").click(), true)`); }
     check(listed && await madeAs("/Untitled.tex"), "phone: New LaTeX document (the empty file list): /Untitled.tex made and opened in the editor");
+    // (the build leaves out the spaces of the page's styles, algorithm-build.mjs: every rule is the source's still)
+    {
+      const PAGE_CSS = new Function(readFileSync(new URL("./style.ts", import.meta.url), "utf8").replace(/^export /gm, "") + "\nreturn PAGE_CSS;")();
+      const r = await ev(`(() => { const rules = (t) => { const s = new CSSStyleSheet(); s.replaceSync(t); return [...s.cssRules].map((x) => x.cssText.replace(/, /g, ",")); };
+        const built = document.getElementById("sb-tex-style").textContent, want = rules(${JSON.stringify(PAGE_CSS)}), got = rules(built).slice(0, want.length);
+        return { n: want.length, other: want.filter((x, i) => x !== got[i]).slice(0, 3).concat(got.filter((x, i) => x !== want[i]).slice(0, 3)), spaces: built.startsWith("\\n.tex-page {") }; })()`);
+      check(r.n > 100 && !r.other.length && !r.spaces, "the page's styles are built without their spaces, and every rule is as in the source", r);
+    }
     // (the File menu with the files panel closed: on a phone the panel lies over the page, as it is meant to)
     await ev(`localStorage.removeItem("sagebrush-files-sidebar"); true`);
     await go(base + "?latex=1"); await until(`!!${W}`, 60000);
