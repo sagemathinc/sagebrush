@@ -545,8 +545,8 @@ def intlinprog(nargout, f, intcon, A, b, Aeq, beq, lb, ub, x0, options):
     from _matlab import Char, _err, _istext, _text
     from _matlab_data import _md, _out
 
-    def refuse(text, name):
-        return _err("intlinprog: " + text, "optim:intlinprog:" + name)
+    def refuse(text):
+        return _err("intlinprog: " + text)
 
     def empty(v):
         return v is None or (not _istext(v) and _m._isnumlike(v) and _m._numel(v) == 0)
@@ -554,26 +554,26 @@ def intlinprog(nargout, f, intcon, A, b, Aeq, beq, lb, ub, x0, options):
     def numbers(v, what, infinite=False):
         """the elements, column by column, as MATLAB's v(:)"""
         if _istext(v) or not _m._isnumlike(v):
-            raise refuse("%s must be numeric." % what, "NotNumeric")
+            raise refuse("%s must be numeric." % what)
         M = _md(v)
         if np.iscomplexobj(M):
             if np.any(M.imag != 0):
-                raise refuse("%s must be real." % what, "NotReal")
+                raise refuse("%s must be real." % what)
             M = M.real
         M = M.astype(np.float64)
         if np.isnan(M).any() or not infinite and np.isinf(M).any():
-            raise refuse("%s must not contain NaN%s." % (what, "" if infinite else " or Inf"), "NotFinite")
+            raise refuse("%s must not contain NaN%s." % (what, "" if infinite else " or Inf"))
         return M
 
     if type(f) is _m.Struct:
-        raise refuse("the problem structure form is not supported in Sagebrush: pass f, intcon, A, b, ... as arguments.", "Problem")
+        raise refuse("the problem structure form is not supported in Sagebrush: pass f, intcon, A, b, ... as arguments.")
     given = [(None if empty(M) else numbers(M, what), None if empty(v) else numbers(v, side, side == "b").T.reshape(-1), what, side)
              for M, v, what, side in ((A, b, "A", "b"), (Aeq, beq, "Aeq", "beq"))]
     if empty(f):
         # (only a feasible point is asked for)
         n = next((M.shape[1] for M, *_ in given if M is not None), 0)
         if n == 0:
-            raise refuse("f, A and Aeq are empty: the number of variables is not known.", "Empty")
+            raise refuse("f, A and Aeq are empty: the number of variables is not known.")
         c = np.zeros(n)
     else:
         c = numbers(f, "f").T.reshape(-1)
@@ -585,16 +585,16 @@ def intlinprog(nargout, f, intcon, A, b, Aeq, beq, lb, ub, x0, options):
         if v is None:
             v = np.zeros(0)
         if M.shape[1] != n:
-            raise refuse("The number of columns in %s must be the same as the number of elements of f." % what, "SizeMismatchColsOf" + what)
+            raise refuse("%s must have a column for each variable (%d), not %d." % (what, n, M.shape[1]))
         if v.size != M.shape[0]:
-            raise refuse("The number of rows in %s must be the same as the number of elements of %s." % (what, side), "SizeMismatchRowsOf" + what)
+            raise refuse("%s must have an element for each row of %s (%d), not %d." % (side, what, M.shape[0], v.size))
         parts.append((M, v))
     (Ai, bi), (Ae, be) = parts
     whole = np.zeros(n, bool)
     if not empty(intcon):
         at = numbers(intcon, "intcon").reshape(-1)
         if np.any((at != np.rint(at)) | (at < 1) | (at > n)):
-            raise refuse("intcon must be a vector of integers from 1 to the number of variables.", "BadIntcon")
+            raise refuse("intcon must be a vector of integers from 1 to the number of variables.")
         whole[at.astype(np.int64) - 1] = True
     ends = []
     for v, default, what in ((lb, -_INF, "lb"), (ub, _INF, "ub"), (x0, None, "x0")):
@@ -602,10 +602,9 @@ def intlinprog(nargout, f, intcon, A, b, Aeq, beq, lb, ub, x0, options):
             ends.append(None if default is None else np.full(n, default))
             continue
         M = numbers(v, what, default is not None)
-        # (fewer bounds than variables: the others have none, with a warning)
-        v = M.T.reshape(-1) if default is None else _o._bound(v, n, default, what)
+        v = M.T.reshape(-1) if default is None else _o._fill_bound(M.T.reshape(-1), n, default, what)
         if v.size != n:
-            raise refuse("The number of elements in %s must equal the number of variables (%d)." % (what, n), "SizeMismatch" + what)
+            raise refuse("%s must have an element for each variable (%d), not %d." % (what, n, v.size))
         ends.append(v)
     lo, hi, start = ends
 
@@ -614,11 +613,11 @@ def intlinprog(nargout, f, intcon, A, b, Aeq, beq, lb, ub, x0, options):
     rel, gap, tol = (_o._num(d, k) for k in ("RelativeGapTolerance", "AbsoluteGapTolerance", "ConstraintTolerance"))
     if not (0 <= rel <= 1 and 0 <= gap < _INF and 1e-10 <= tol <= 1e-3):
         raise refuse("RelativeGapTolerance must be from 0 through 1, AbsoluteGapTolerance nonnegative and ConstraintTolerance "
-                     "from 1e-10 through 1e-3.", "BadTolerance")
+                     "from 1e-10 through 1e-3.")
     # (its defaults for these two, 1e7 nodes and two hours, are not taken over: Stop ends a computation)
     nodes, limit = (_o._num(d, k) if _o._user_set(options, k) else _INF for k in ("MaxNodes", "MaxTime"))
     if not (nodes >= 1 and limit >= 0):
-        raise refuse("MaxNodes must be a positive integer and MaxTime nonnegative.", "BadLimit")
+        raise refuse("MaxNodes must be a positive integer and MaxTime nonnegative.")
     end = None if limit == _INF else time.monotonic() + limit
 
     # (a right side of Inf is no constraint; one of -Inf, a lower bound of Inf and an upper bound of -Inf hold for no point)
@@ -634,7 +633,7 @@ def intlinprog(nargout, f, intcon, A, b, Aeq, beq, lb, ub, x0, options):
         if a.status == _UNPROVED and not mixed and a.x is not None and p.spread() <= 1e10:
             a.status = _OPTIMAL
     if a.x is not None and a.violation > tol:
-        raise refuse("the solver keeps to the constraints up to 1e-7, not to the ConstraintTolerance asked for.", "Tolerance")
+        raise refuse("the solver keeps to the constraints up to 1e-7, not to the ConstraintTolerance asked for.")
 
     found = a.x is not None
     flag = {_OPTIMAL: 1.0, _INFEASIBLE: -2.0, _RAY: -3.0, _NEAR_RAY: -3.0}.get(a.status, 2.0 if found else 0.0)
@@ -644,18 +643,18 @@ def intlinprog(nargout, f, intcon, A, b, Aeq, beq, lb, ub, x0, options):
     if flag == 1:
         text = "Optimal solution found.\n\n"
         if not whole.any():
-            text += "No integer variables specified. Intlinprog solved the linear problem."
+            text += "No integer variables specified. This was a linear program."
         else:
             which = "AbsoluteGapTolerance = %g" % gap if off <= gap else "RelativeGapTolerance = %g" % rel
             text += ("Intlinprog stopped %sbecause the objective value is within a gap tolerance of the optimal value,\noptions.%s. "
                      "The intcon variables are\ninteger within tolerance, options.ConstraintTolerance = %g."
                      % ("at the root node " if a.nodes <= 1 else "", which, tol))
     elif flag == -2:
-        text = "No feasible solution found.\n\nIntlinprog stopped because no point satisfies the constraints."
+        text = "No feasible solution found.\n\nNo point satisfies the constraints with integers in x(intcon)."
     elif flag == -3:
-        text = "Problem is unbounded.\n\nIntlinprog stopped because the root LP problem is unbounded."
+        text = "Problem is unbounded.\n\nintlinprog stopped because the root LP problem is unbounded."
     else:
-        text = ("Solver stopped prematurely. %s found.\n\nIntlinprog stopped because %s."
+        text = ("Solver stopped prematurely. %s found.\n\nThe search ended because %s."
                 % ("Integer feasible point" if found else "No integer feasible point", why))
     _o._say(display, "\n" + text + "\n\n")
     if nargout <= 1:

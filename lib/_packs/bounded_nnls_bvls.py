@@ -282,7 +282,7 @@ _FOUND = ("\nMinimum found that satisfies the constraints.\n\nOptimization compl
           "satisfied to within the value of the constraint tolerance.\n\n<stopping criteria details>\n")
 
 
-def lsqlin(nargout, C, d, linear, lb, ub, options):
+def lsqlin(nargout, C, d, linear, lb, ub, x0, options):
     import _matlab as _m
     import _matlab_optim as _o
     err = _m._err
@@ -299,7 +299,7 @@ def lsqlin(nargout, C, d, linear, lb, ub, options):
         if type(v) is _m.Sparse:
             v = _m._B["full"].f(1, v)
         if _m._istext(v) or not _m._isnumlike(v) or _m.class_(v) != "double":
-            raise err("LSQLIN requires the following inputs to be of data type double: '%s'." % what, "optim:lsqlin:NonDoubleInput")
+            raise err("lsqlin: %s must be numeric, of class double." % what)
         M = _o._md(v)
         if np.iscomplexobj(M):
             if np.any(M.imag != 0):
@@ -310,18 +310,17 @@ def lsqlin(nargout, C, d, linear, lb, ub, options):
             raise err("lsqlin: %s must not contain NaN%s." % (what, "" if bound else " or Inf"))
         return M
 
-    def vector(v, n, what, default=None):
+    def vector(v, n, what, default=None, each="row of C"):
         if default is not None and empty(v):
             return np.full(n, default)
         if default is not None:
-            data(v, what, True)
-            return _o._bound(v, n, default, what)
+            return _o._fill_bound(data(v, what, True).T.reshape(-1), n, default, what)
         M = data(v, what)
         if M.size and min(M.shape) != 1:
             raise err("lsqlin: %s must be a vector." % what)
         v = M.T.reshape(-1)
         if v.size != n:
-            raise err("lsqlin: %s must have %d elements, one for each row of C." % (what, n))
+            raise err("lsqlin: %s must have %d elements, one for each %s." % (what, n, each))
         return v
 
     A = data(C, "C")
@@ -339,15 +338,17 @@ def lsqlin(nargout, C, d, linear, lb, ub, options):
 
     none = _o._empty
     if np.any(lo > hi) or np.any(lo == np.inf) or np.any(hi == -np.inf):
-        flag, message, changes, off = -2.0, "\nNo feasible solution found.\n\nlsqlin stopped because a lower bound exceeds an upper bound.\n", 0, none()
-        x = norm = residual = first = lower = upper = none()
+        flag, message, changes, off = -2.0, "\nNo feasible point.\n\nA lower bound exceeds its upper bound, or a bound is infinite on the wrong side.\n", 0, none()
+        norm = residual = first = lower = upper = none()
+        # (as the page says: x is x0, resnorm and residual are [])
+        x = none() if empty(x0) else column(vector(x0, n, "x0", each="variable"))
     else:
         r = solve(A, b, lo, hi, limit)
         g, place, changes, off = r.gradient, r.place, r.changes, 0.0
         if r.status <= NEARLY:
             flag, message = 1.0, _FOUND
         elif r.status == LIMIT and limit is not None:
-            flag, message = 0.0, "\nSolver stopped prematurely.\n\nlsqlin stopped because it exceeded the iteration limit.\n"
+            flag, message = 0.0, "\nNot finished.\n\nlsqlin has taken as many iterations as options.MaxIterations allows.\n"
         else:
             flag, message = -8.0, "\n" + _HIDDEN % "lsqlin" + "\n"
         # (C'*(C*x - d) - lower + upper = 0)

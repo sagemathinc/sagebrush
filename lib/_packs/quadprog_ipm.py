@@ -270,10 +270,10 @@ _FOUND = ("\nMinimum found that satisfies the constraints.\n\nOptimization compl
           "satisfied to within the value of the constraint tolerance.\n\n<stopping criteria details>\n\n")
 _POSSIBLE = ("\nMinimum possible.\n\nquadprog stopped at a point that satisfies the constraints. The objective function may still "
              "fall\nslowly toward a bound that is far away, by %.1e at most.\n\n")
-_LIMIT = "\nSolver stopped prematurely.\n\nquadprog stopped because it exceeded the iteration limit.\n\n"
-_INFEASIBLE = "\nNo feasible solution found.\n\nquadprog stopped because no point satisfies the constraints.\n\n"
-_WITHIN = "\nNo feasible solution found.\n\nquadprog stopped because no point within 1e8 of the bounds satisfies the constraints.\n\n"
-_UNBOUNDED = ("\nProblem is unbounded.\n\nquadprog stopped because the objective function falls without limit along a feasible "
+_LIMIT = "\nNot finished.\n\nquadprog has taken as many iterations as options.MaxIterations allows.\n\n"
+_INFEASIBLE = "\nNo feasible solution found.\n\nThe constraints contradict each other: no point satisfies them all.\n\n"
+_WITHIN = "\nNo feasible solution found.\n\nNo point within 1e8 of the bounds satisfies the constraints.\n\n"
+_UNBOUNDED = ("\nThe problem is unbounded.\n\nquadprog stopped because the objective function falls without limit along a feasible "
               "direction.\n\n")
 _NONCONVEX = "\nThe problem is non-convex.\n\nquadprog stopped because H is not positive semidefinite.\n\n"
 _NO_ANSWER = "\nNo solution found.\n\nquadprog stopped because it could not compute a step to a point it can vouch for.\n\n"
@@ -307,8 +307,7 @@ def quadprog(nargout, H, f, A, b, Aeq, beq, lb, ub, x0, options):
     values = (H, f, A, b, Aeq, beq, lb, ub, x0)
     wrong = [k for k, v in zip(names, values) if v is not None and (m._istext(v) or not m._isnumlike(v) or (m.class_(v) != "double" and not absent(v)))]
     if wrong:
-        raise err("QUADPROG requires the following inputs to be of data type double: %s." % ", ".join("'%s'" % k for k in wrong),
-                  "optim:quadprog:NonDoubleInput")
+        raise err("quadprog: %s must be numeric, of class double." % " and ".join(wrong))
 
     def coordinates(v, name):
         """(rows, columns, values column by column, m, n) of a matrix, checked"""
@@ -356,14 +355,14 @@ def quadprog(nargout, H, f, A, b, Aeq, beq, lb, ub, x0, options):
     else:
         row, col, val, k, n = coordinates(H, "H")
         if k != n:
-            raise err("H must be a square matrix.")
+            raise err("quadprog: H must be a square matrix.")
         if q is None:
             q = np.zeros(n)
         if q.size != n:
-            raise err("The number of rows in H must be the same as the number of elements of f.")
+            raise err("quadprog: f must have an element for each row of H (%d), not %d." % (n, q.size))
         P = _upper(row, col, val, n, starts)
         if P is None:
-            m.warning_("Your Hessian is not symmetric. Resetting H=(H+H')/2.", "optim:quadprog:HessianNotSym")
+            m.warning_("Your Hessian is not symmetric. Resetting H=(H+H')/2.", "Sagebrush:quadprog:notSymmetric")
             P = _upper(row, col, val, n, starts, True)
 
     # the rows: A*x <= b, then Aeq*x = beq
@@ -371,19 +370,16 @@ def quadprog(nargout, H, f, A, b, Aeq, beq, lb, ub, x0, options):
     for M, v, name, rhs in ((A, b, "A", "b"), (Aeq, beq, "Aeq", "beq")):
         if absent(M):
             if not absent(v):
-                raise err("The number of rows in %s must be the same as the number of elements of %s." % (name, rhs),
-                          "optim:quadprog:SizeMismatchRowsOf%s" % name)
+                raise err("quadprog: %s is given without %s." % (rhs, name))
             parts.append((np.zeros(0, dtype=np.int64), np.zeros(0, dtype=np.int64), np.zeros(0)))
             sides.append(np.zeros(0))
             continue
         row, col, val, k, c = coordinates(M, name)
         if c != n:
-            raise err("The number of columns in %s must be the same as the number of elements of f." % name,
-                      "optim:quadprog:SizeMismatchColsOf%s" % name)
+            raise err("quadprog: %s must have a column for each variable (%d), not %d." % (name, n, c))
         s = np.zeros(0) if absent(v) else vector(v, rhs, name == "A")
         if s.size != k:
-            raise err("The number of rows in %s must be the same as the number of elements of %s." % (name, rhs),
-                      "optim:quadprog:SizeMismatchRowsOf%s" % name)
+            raise err("quadprog: %s must have an element for each row of %s (%d), not %d." % (rhs, name, k, s.size))
         parts.append((row, col, val))
         sides.append(s)
     (r1, c1, v1), (r2, c2, v2) = parts
@@ -393,19 +389,8 @@ def quadprog(nargout, H, f, A, b, Aeq, beq, lb, ub, x0, options):
     rows = (np.concatenate([v1, v2])[order], starts(col, n), np.concatenate([r1, r2 + bi.size])[order])
     rl, ru = np.concatenate([np.full(bi.size, -np.inf), be]), np.concatenate([bi, be])
 
-    def bound(v, default, name, long):
-        if absent(v):
-            return np.full(n, default)
-        w = vector(v, name, True)
-        if w.size > n:
-            m.warning_("Length of %s bounds is > length(x); ignoring extra bounds." % long, "optimlib:checkbounds:IgnoringExtra%s" % name.capitalize())
-        elif w.size < n:
-            m.warning_("Length of %s bounds is < length(x); filling in missing %s bounds with %s." % (long, long, "-Inf" if default < 0 else "+Inf"),
-                       "optimlib:checkbounds:PadLbWithMinusInf" if default < 0 else "optimlib:checkbounds:PadUbWithInf")
-            w = np.concatenate([w, np.full(n - w.size, default)])
-        return w[:n]
-
-    lo, hi = bound(lb, -np.inf, "lb", "lower"), bound(ub, np.inf, "ub", "upper")
+    lo, hi = (np.full(n, end) if absent(v) else o._fill_bound(vector(v, name, True), n, end, name)
+              for v, end, name in ((lb, -np.inf, "lb"), (ub, np.inf, "ub")))
     if not absent(x0) and m._numel(x0) != n:
         raise err("quadprog: x0 must have as many elements as there are variables (%d)." % n)
 

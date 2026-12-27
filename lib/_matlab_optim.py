@@ -6,7 +6,7 @@ fmincon, lsqcurvefit, lsqlin, quadprog, linprog, intlinprog, coneprog and second
 - fminunc: the BFGS quasi-Newton method with a line search satisfying the strong Wolfe conditions (Nocedal and
   Wright, algorithms 3.5, 3.6 and 6.1), the gradient by forward differences unless the function supplies it;
 - fmincon: a filter SQP method, by the kernel that lib/_packs/nonlinear_sqp_filter.py calls (no MATLAB run was observed for this
-  one: its flags, fields and texts are the documentation's);
+  one: its flags and fields are the documentation's);
 - lsqcurvefit: the Levenberg-Marquardt method (Marquardt, J. SIAM 11, 1963), its steps projected onto the bounds;
 - lsqlin: an active set method for bounds (lib/_packs/bounded_nnls_bvls.py);
 - linprog: the two-phase simplex method with Bland's rule (Dantzig; Bland, Math. Oper. Res. 2, 1977), the
@@ -17,9 +17,10 @@ fmincon, lsqcurvefit, lsqlin, quadprog, linprog, intlinprog, coneprog and second
   quadprog_ipm.py);
 - coneprog: an interior point method (lib/_packs/cones_socp_ipm.py).
 
-The flags and fields of the solvers over the kernels are those of their pages.  For the others the exit flags, the
-output structures' fields (in MATLAB's order), the default 'final' display texts and the
-error identifiers are those of an observed MATLAB R2026b run (values and identifiers only).  The iterates are this
+Texts have one of three origins.  A documentation page shows them; or, for optimoptions, fsolve, fminunc, lsqcurvefit
+and linprog, a row of the observed MATLAB R2026b run in test/matlab-optim.test.ts has them (exit flags, the output
+structures' fields in MATLAB's order, a few errors with their identifiers), each for the function it was observed with;
+or they are Sagebrush's own words, with no identifier or one that starts with Sagebrush:.  The iterates are this
 module's own: the solutions agree with MATLAB's within the solvers' tolerances, the iteration counts do not.
 Loaded lazily: lib/_matlab.py registers each name as a stub that imports this module the first time one of them is
 called (the lazy matlab-more chunk, web/lib-chunks.mts).
@@ -129,7 +130,7 @@ def _check(name, v):
     if name in ("SpecifyObjectiveGradient", "SpecifyConstraintGradient") and _istext(v):
         t = _text(v).lower()
         if t not in ("on", "off"):
-            raise _err("Invalid value for OPTIONS parameter %s: must be true or false." % name)
+            raise _err("The option %s must be true or false, or 'on' or 'off'." % name)
         return t == "on"
     return v
 
@@ -211,7 +212,7 @@ def _num(d, name, n=1):
             return 100.0 * n
         if t.startswith("10*"):
             return 10.0 * n
-        raise _err("Invalid value for OPTIONS parameter %s." % name)
+        raise _err("The option %s must be a number." % name)
     return float(_m._scalar(v))
 
 
@@ -232,6 +233,9 @@ def _fun(f, solver):
     if _istext(f):
         return _m._B["str2func"].call(1, [f])
     if not _m._iscallable(f):
+        if solver != "fsolve":
+            raise _err("%s: a function handle or the name of a function is needed." % solver)
+        # (as observed)
         raise _err("FUN must be a function, a valid character vector expression, or an inline function object.",
                    "MATLAB:fcnchk:invalidFunctionSpecifier")
     return f
@@ -239,8 +243,10 @@ def _fun(f, solver):
 
 def _start(x0, solver):
     if _istext(x0) or not _m._isnumlike(x0) or _m.class_(x0) != "double":
-        raise _err("%s requires the following inputs to be of data type double: 'X0'." % solver.upper(),
-                   "optim:%s:NonDoubleInput" % solver)
+        if solver != "fsolve":
+            raise _err("%s: X0 must be numeric, of class double." % solver)
+        # (as observed)
+        raise _err("FSOLVE requires the following inputs to be of data type double: 'X0'.", "optim:fsolve:NonDoubleInput")
     M = _md(x0)
     if np.iscomplexobj(M):
         raise _err("%s: complex X0 is not supported in Sagebrush." % solver)
@@ -300,11 +306,10 @@ def _empty():
 _FSOLVE_SOLVED = ("\nEquation solved.\n\nfsolve completed because the vector of function values is near zero\n"
                   "as measured by the value of the function tolerance, and\nthe problem appears regular as measured "
                   "by the gradient.\n\n<stopping criteria details>\n")
-_FSOLVE_NOT_SOLVED = ("\nNo solution found.\n\nfsolve stopped because the problem appears regular as measured by the "
-                      "gradient,\nbut the vector of function values is not near zero as measured by the\nvalue of the "
-                      "function tolerance.\n\n<stopping criteria details>\n")
-_FSOLVE_MAX = ("\nSolver stopped prematurely.\n\nfsolve stopped because it exceeded the iteration or function "
-               "evaluation limit.\n\n<stopping criteria details>\n")
+_FSOLVE_NOT_SOLVED = ("\nNo solution found.\n\nfsolve found no step that brings the function values closer to zero, and they are not "
+                      "zero here.\nThere may be a solution that can be reached from another start.\n\n")
+# (for fsolve, fminunc and lsqcurvefit)
+_AT_LIMIT = "\nNot finished.\n\n%s used up the iterations or function evaluations it was allowed\n(MaxIterations, MaxFunctionEvaluations).\n\n"
 
 
 @_bi("fsolve")
@@ -314,7 +319,7 @@ def fsolve_(nargout, fun, x0, options=None):
     'trust-region-dogleg'), the Jacobian by forward differences unless SpecifyObjectiveGradient is set and fun
     returns it second. exitflag 1: the equations are solved (sum(fval.^2) within FunctionTolerance squared); -2:
     stopped at a point that is not a root; 0: the iteration or evaluation limit. With Display 'final' (the
-    default) it prints MATLAB's exit message."""
+    default) it says why it stopped."""
     f = _fun(fun, "fsolve")
     x, shape = _start(x0, "fsolve")
     d = _options(options, "fsolve")
@@ -400,7 +405,7 @@ def fsolve_(nargout, fun, x0, options=None):
         if rho > 1e-4:
             x, Fx, J = x + p, Fn, Jn
         it += 1
-    msg = {1: _FSOLVE_SOLVED, -2: _FSOLVE_NOT_SOLVED, 0: _FSOLVE_MAX}[flag]
+    msg = {1: _FSOLVE_SOLVED, -2: _FSOLVE_NOT_SOLVED, 0: _AT_LIMIT % "fsolve"}[flag]
     _say(display, msg)
     xo = _shaped(x, shape)
     if nargout <= 1:
@@ -417,19 +422,19 @@ def fsolve_(nargout, fun, x0, options=None):
 
 _LOCAL_MIN = ("\nLocal minimum found.\n\nOptimization completed because the size of the gradient is less than\n"
               "the value of the optimality tolerance.\n\n<stopping criteria details>\n")
-_FMINUNC_POSSIBLE = ("\nLocal minimum possible.\n\nfminunc stopped because it cannot decrease the objective function\n"
-                     "along the current search direction.\n\n<stopping criteria details>\n")
-_FMINUNC_MAX = ("\nSolver stopped prematurely.\n\nfminunc stopped because it exceeded the iteration or function "
-                "evaluation limit.\n\n<stopping criteria details>\n")
+_FMINUNC_POSSIBLE = ("\nLocal minimum possible.\n\nfminunc found no step that lowers the function any further, but the gradient is not as "
+                     "small as\nOptimalityTolerance asks for.\n\n")
 
 
-def _scalar_obj(v):
-    if _istext(v) or not _m._isnumlike(v) or _m._numel(v) != 1:
-        raise _err("Supplied objective function must return a scalar value.", "optimlib:fmincon:NonScalarObj")
-    z = _md(v).reshape(-1)[0]
-    if np.iscomplexobj(z):
-        raise _err("Supplied objective function must return a scalar value.", "optimlib:fmincon:NonScalarObj")
-    return float(z)
+def _scalar_obj(v, solver):
+    if not _istext(v) and _m._isnumlike(v) and _m._numel(v) == 1:
+        z = _md(v).reshape(-1)[0]
+        if not np.iscomplexobj(z):
+            return float(z)
+    if solver != "fminunc":
+        raise _err("%s: the objective function must return one real number." % solver)
+    # (as observed for fminunc, identifier included)
+    raise _err("Supplied objective function must return a scalar value.", "optimlib:fmincon:NonScalarObj")
 
 
 @_bi("fminunc")
@@ -451,14 +456,14 @@ def fminunc_(nargout, fun, x0, options=None):
 
     def fval(z):
         count.n += 1
-        return _scalar_obj(_m._call(f, [_shaped(z, shape)], 1))
+        return _scalar_obj(_m._call(f, [_shaped(z, shape)], 1), "fminunc")
 
     def fg(z):
         if grad:
             count.n += 1
             r = _m._call(f, [_shaped(z, shape)], 2)
             g, _s = _flat(r[1], "The gradient")
-            return _scalar_obj(r[0]), g
+            return _scalar_obj(r[0], "fminunc"), g
         v = fval(z)
         g = np.zeros(n)
         for j in range(n):
@@ -520,7 +525,7 @@ def fminunc_(nargout, fun, x0, options=None):
         if stepsize <= xtol * (1.0 + float(np.linalg.norm(x))):
             flag = 1 if float(np.max(np.abs(g))) <= otol * g0 else 2
             break
-    msg = _LOCAL_MIN if flag == 1 else (_FMINUNC_MAX if flag == 0 else _FMINUNC_POSSIBLE)
+    msg = _LOCAL_MIN if flag == 1 else (_AT_LIMIT % "fminunc" if flag == 0 else _FMINUNC_POSSIBLE)
     _say(display, msg)
     xo = _shaped(x, shape)
     if nargout <= 1:
@@ -612,10 +617,9 @@ def fmincon_(nargout, fun, x0=None, A=None, b=None, Aeq=None, beq=None, lb=None,
 _LSQ_POSSIBLE = ("\nLocal minimum possible.\n\nlsqcurvefit stopped because the final change in the sum of squares "
                  "relative to \nits initial value is less than the value of the function tolerance.\n\n"
                  "<stopping criteria details>\n")
-_LSQ_STEP = ("\nLocal minimum possible.\n\nlsqcurvefit stopped because the size of the current step is less than\n"
+_LSQ_STEP = ("\nLocal minimum possible.\n\nlsqcurvefit stopped because the relative size of the current step is less than\n"
              "the value of the step size tolerance.\n\n<stopping criteria details>\n")
-_LSQ_MAX = ("\nSolver stopped prematurely.\n\nlsqcurvefit stopped because it exceeded the iteration or function "
-            "evaluation limit.\n\n<stopping criteria details>\n")
+_LSQ_CROSSED = "\nNo feasible point found.\n\nA lower bound exceeds its upper bound: x is x0, as it was given.\n\n"
 
 
 @_bi("lsqcurvefit")
@@ -635,7 +639,15 @@ def lsqcurvefit_(nargout, fun, x0, xdata, ydata, lb=None, ub=None, options=None)
     lo = _bound(lb, n, -np.inf, "lb")
     hi = _bound(ub, n, np.inf, "ub")
     if np.any(lo > hi):
-        raise _err("lsqcurvefit: the lower bounds must not exceed the upper bounds.")
+        # (as the page says: x is x0, resnorm and residual are [], exitflag -2)
+        _say(display, _LSQ_CROSSED)
+        none = _empty()
+        out = [_shaped(x, shape), none, none, -2.0,
+               _struct([("firstorderopt", none), ("iterations", 0.0), ("funcCount", 0.0), ("cgiterations", none),
+                        ("algorithm", Char("trust-region-reflective")), ("stepsize", none), ("message", Char(_LSQ_CROSSED.strip("\n"))),
+                        ("bestfeasible", none), ("constrviolation", none)]),
+               _struct([("lower", none), ("upper", none)]), none]
+        return out[:nargout] if nargout > 1 else out[0]
     start = x = np.minimum(np.maximum(x, lo), hi)
     ftol, xtol, otol = _num(d, "FunctionTolerance"), _num(d, "StepTolerance"), _num(d, "OptimalityTolerance")
     maxit, maxfev = _num(d, "MaxIterations"), _num(d, "MaxFunctionEvaluations", n)
@@ -761,7 +773,7 @@ def lsqcurvefit_(nargout, fun, x0, xdata, ydata, lb=None, ub=None, options=None)
                     other = other[:5] + (1,) + other[6:]
                 best = other
     x, r, J, rn, _it, flag, step = best
-    msg = {1: _LOCAL_MIN, 2: _LSQ_STEP, 3: _LSQ_POSSIBLE, 0: _LSQ_MAX}[flag]
+    msg = {1: _LOCAL_MIN, 2: _LSQ_STEP, 3: _LSQ_POSSIBLE, 0: _AT_LIMIT % "lsqcurvefit"}[flag]
     _say(display, msg)
     xo = _shaped(x, shape)
     if nargout <= 1:
@@ -780,18 +792,24 @@ def lsqcurvefit_(nargout, fun, x0, xdata, ydata, lb=None, ub=None, options=None)
 
 
 def _bound(v, n, default, what):
-    """lb or ub, a vector or a matrix, as its elements column by column.  If there are fewer than variables the others have no
-    bound, with a warning (as the pages say); more are an error."""
+    """lb or ub, a vector or a matrix, as its elements column by column, for n variables"""
     if v is None or (not _istext(v) and _m._isnumlike(v) and _m._numel(v) == 0):
         return np.full(n, default)
-    b = _md(v).T.reshape(-1).astype(np.float64)
-    which, tag = ("lower", "Lb") if default < 0 else ("upper", "Ub")
+    return _fill_bound(_md(v).T.reshape(-1).astype(np.float64), n, default, what)
+
+
+def _fill_bound(b, n, default, what):
+    """the bounds b for n variables.  If there are fewer the last variables have no bound, with a warning, as "Bound Constraints"
+    says for every solver; no page says what more of them mean, so that is an error"""
     if b.size < n:
-        _m.warning_("Length of %s bounds is < length(x); filling in missing %s bounds with %s." % (which, which, "-Inf" if default < 0 else "+Inf"),
-                    "optimlib:checkbounds:Pad%sWith%sInf" % (tag, "Minus" if default < 0 else ""))
-        return np.concatenate([b, np.full(n - b.size, default)])
+        k = n - b.size
+        _m.warning_("%s has %d element%s, but there are %d variables: the last %s no %s bound."
+                    % (what, b.size, "" if b.size == 1 else "s", n, "one has" if k == 1 else "%d have" % k, "lower" if default < 0 else "upper"),
+                    "Sagebrush:optim:shortBounds")
+        return np.concatenate([b, np.full(k, default)])
     if b.size != n:
-        raise _err("The number of elements in %s must equal the number of variables (%d)." % (what, n))
+        raise _err("%s has %d elements, but there %s: MATLAB's documentation doesn't say what extra bounds mean."
+                   % (what, b.size, "is 1 variable" if n == 1 else "are %d variables" % n))
     return b
 
 
@@ -806,15 +824,15 @@ def lsqlin_(nargout, C, d, A=None, b=None, Aeq=None, beq=None, lb=None, ub=None,
     tolerances, and x0 isn't needed. exitflag 1: optimal; 0: the MaxIterations given; -2: a lower bound above an
     upper one; -8: rounding hides whether x is optimal."""
     from _packs import bounded_nnls_bvls as _bounded
-    return _bounded.lsqlin(nargout, C, d, (A, b, Aeq, beq), lb, ub, options)
+    return _bounded.lsqlin(nargout, C, d, (A, b, Aeq, beq), lb, ub, x0, options)
 
 
 # ------------------------------------------------------------------ linprog
 
 _LP_OPTIMAL = "\nOptimal solution found.\n\n"
 _LP_UNBOUNDED = "\nProblem is unbounded.\n\n"
-_LP_INFEASIBLE = "\nNo feasible solution found.\n\nlinprog stopped because no point satisfies the constraints.\n\n"
-_LP_MAX = "\nSolver stopped prematurely.\n\nlinprog stopped because it exceeded the iteration limit.\n\n"
+_LP_INFEASIBLE = "\nNo feasible solution found.\n\nLinprog stopped because no point satisfies the constraints.\n\n"
+_LP_MAX = "\nlinprog exceeded the iteration limit.\n\n"
 
 
 def _mat(v, rows, cols, what):
@@ -823,8 +841,10 @@ def _mat(v, rows, cols, what):
         return np.zeros((0, cols))
     M = _md(v).astype(np.float64)
     if M.shape[1] != cols:
-        raise _err("The number of columns in %s must be the same as the number of elements of f." % what,
-                   "optim:linprog:SizeMismatchColsOf%s" % what)
+        if what != "A":
+            raise _err("linprog: %s must have a column for each element of f (%d), not %d." % (what, cols, M.shape[1]))
+        # (as observed)
+        raise _err("The number of columns in A must be the same as the number of elements of f.", "optim:linprog:SizeMismatchColsOfA")
     return M
 
 
@@ -847,8 +867,7 @@ def _vecarg(v, n, what):
         return np.zeros(0)
     b = _md(v).T.reshape(-1).astype(np.float64)
     if b.size != n:
-        raise _err("The number of rows in %s must be the same as the number of elements of %s." % (
-            "A" if what == "b" else "Aeq", what), "optim:linprog:SizeMismatchRowsOf%s" % ("A" if what == "b" else "Aeq"))
+        raise _err("linprog: %s must have an element for each row of %s (%d), not %d." % (what, "A" if what == "b" else "Aeq", n, b.size))
     return b
 
 
@@ -964,8 +983,7 @@ class SensitivityAnalysis(HandleObj):
         return self
 
     def mset(self, name, value):
-        raise _err("Unable to set the '%s' property of class 'SensitivityAnalysis' because it is read-only." % self._key(name),
-                   "MATLAB:class:SetProhibited")
+        raise _err("linprog: the property %s of the sensitivity output is read-only." % self._key(name))
 
 
 def _sensitivity(c, Ai, bi, Ae, be, lo, hi, final):

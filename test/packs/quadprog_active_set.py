@@ -260,8 +260,8 @@ def main():
             m._lastwarn[:] = ["", ""]
             x = quadprog(make([[1, 0, 0], [0, 1, 0], [0, 0, 1]]), [1, 1, 1] if ub is None else [-5, -5, -5], None, None, None, None,
                          None if lb is None else make(lb), None if ub is None else make(ub), nargout=1)
-            print("short bounds,", tag, text(x), "|", m._lastwarn[1])
-    m._warn_ids["optim:quadprog:HessianNotSym"] = "off"
+            print("short bounds,", tag, text(x), "|", *m._lastwarn)
+    m._warn_ids["Sagebrush:quadprog:notSymmetric"] = "off"
     show("not symmetric", [[1, -1.5], [-0.5, 2]], f, A, b)
     print(m._lastwarn[:2])
 

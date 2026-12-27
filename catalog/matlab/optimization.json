@@ -38,7 +38,7 @@
     "kind": "function",
     "signature": "x = fsolve(fun, x0)\nx = fsolve(fun, x0, options)\n[x, fval, exitflag, output, jacobian] = fsolve(___)",
     "summary": "Solves a system of nonlinear equations fun(x) = 0 from a starting point.",
-    "doc": "By Powell's dogleg trust-region method on $\\sum f_i(x)^2$ (MATLAB's default algorithm, `'trust-region-dogleg'`), the Jacobian by forward differences unless `SpecifyObjectiveGradient` is set and fun returns it as its second output. exitflag 1 means the equations are solved, -2 that it stopped at a point that is not a root, 0 that it reached the iteration or evaluation limit. x has x0's shape. With `Display` `'final'` (the default) it prints MATLAB's exit message.",
+    "doc": "By Powell's dogleg trust-region method on $\\sum f_i(x)^2$ (MATLAB's default algorithm, `'trust-region-dogleg'`), the Jacobian by forward differences unless `SpecifyObjectiveGradient` is set and fun returns it as its second output. exitflag 1 means the equations are solved, -2 that it stopped at a point that is not a root, 0 that it reached the iteration or evaluation limit. x has x0's shape. With `Display` `'final'` (the default) it says why it stopped.",
     "examples": [
       {
         "code": "x = fsolve(@(x) [x(1)^2 + x(2)^2 - 4; x(1) - x(2)], [1; 1])",
@@ -168,7 +168,8 @@
       "Where several points are optimal, x may be another one of them.",
       "The solver has no cutting planes: hard problems take longer, and the node counts in output differ; output.numfeaspoints is always [].",
       "MaxNodes and MaxTime end the search only where they are set: their defaults do not.",
-      "ConstraintTolerance changes only the check of the result, not the search."
+      "ConstraintTolerance changes only the check of the result, not the search.",
+      "The texts for a search that ended early or found no point are Sagebrush's own but for their headlines."
     ],
     "status": "partial",
     "see_also": [
@@ -199,9 +200,9 @@
     "differs": [
       "Every value of Algorithm runs the same method, Sagebrush's own: the minimum agrees within the tolerances, the iterates and counts do not, and a problem with several local minima can end at another one.",
       "StepTolerance is accepted without effect. The options HessianFcn, ObjectiveLimit, HonorBounds and FiniteDifferenceStepSize, output and plot functions, and Display 'iter' (shown as 'final') are not supported.",
-      "Fewer bounds than variables are filled up with infinite ones, with a warning. More are an error; MathWorks' documentation doesn't say what MATLAB does with them.",
+      "Fewer bounds than variables leave the last variables without a bound, with a warning, as MathWorks' page on bound constraints says. More are an error, since no page says what they mean; the wording of both is Sagebrush's.",
       "hessian is taken by differences at x, for which fun is called again, not the method's own approximation. output has no field wallclocktime.",
-      "Not compared with a MATLAB run: exit flags, output fields and exit messages follow the documentation, and the wording of some messages may differ."
+      "Not compared with a MATLAB run: exit flags and output fields are those of the documentation. So is the text for exitflag 1 and the one for a step that is too small; the other texts and all errors are Sagebrush's own, without MATLAB's identifiers."
     ],
     "status": "partial",
     "see_also": [
@@ -228,7 +229,8 @@
     ],
     "differs": [
       "The linear constraints A*x <= b and Aeq*x = beq are not supported: A, b, Aeq and beq must be empty.",
-      "The method is an active set method, whatever Algorithm says: x is the minimizer to rounding, x0 and the tolerances change nothing, and output.iterations counts the variables set free.",
+      "The method is an active set method, whatever Algorithm says: x is the minimizer to rounding, x0 and the tolerances change nothing, and output.iterations counts the variables set free. (x is x0 where a lower bound exceeds its upper bound.)",
+      "The texts displayed for exit flags other than 1 are Sagebrush's own.",
       "The problem-structure form and Display 'iter' are not supported."
     ],
     "status": "partial",
@@ -289,7 +291,7 @@
     "differs": [
       "A finite MaxTime is an error; Display 'iter' is shown as 'final', and LinearSolver is checked but changes nothing (output.linearsolver is 'augmented').",
       "Where only a point of norm about 1e8 or more is feasible or optimal, exitflag is -10 or -7: Sagebrush claims -2 and -3 only with a certificate that holds to 1e-12.",
-      "The iterates are Sagebrush's own: the iteration count differs, the messages of the exit flags other than 1 are worded otherwise, and x is as a rule more exact than the tolerances ask for."
+      "The iterates are Sagebrush's own: the iteration count differs, messages other than those of the documentation are Sagebrush's own, and x is as a rule more exact than the tolerances ask for."
     ],
     "status": "partial",
     "see_also": [
@@ -345,7 +347,7 @@
       "x and fval are empty where exitflag is negative (x is x0 where a lower bound exceeds its upper bound).",
       "The active-set method's answer is right up to rounding errors, so the tolerances in options change nothing there. Without MaxIterations set, its limit is larger than MATLAB's 200, which counts other iterations.",
       "Where H is singular up to rounding errors, as C'*C often is, output.message says so; x is then one of many minimizers and may differ from MATLAB's.",
-      "Fewer bounds than variables are filled up with infinite ones, with a warning. More are an error; MathWorks' documentation doesn't say what MATLAB does with them.",
+      "Fewer bounds than variables leave the last variables without a bound, with a warning, as MathWorks' page on bound constraints says. More are an error, since no page says what they mean; the wording of both is Sagebrush's.",
       "Warm start objects, Display 'iter' and output.wallclocktime are not supported; the texts displayed for exit flags other than 1 are Sagebrush's own."
     ],
     "status": "partial",
