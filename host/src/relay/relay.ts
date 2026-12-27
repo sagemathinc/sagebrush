@@ -15,7 +15,10 @@
 //                       here it's optional, and when given, a registration proving another id is refused, 4401.)
 //   /v1/accept?pipe=P[&host=I]  the host's side of one pipe (host=I as above: when given, it must be the id accepting): its first message {"t":"accept","id","sig"} signs
 //                       acceptText(origin, P). Then every message is forwarded to the client.
-//   /v1/connect?host=I  a client's side: its first message is {"t":"connect","token"}, its sign-in token. Only once
+//   /v1/connect?host=I  a client's side: its first message is {"t":"connect","token"}, its sign-in token.
+//                       (An agent outside, docs/outside.md, comes with its key instead: {"t":"connect","pub"}, then the
+//                       relay's {"t":"challenge","nonce","origin"}, then {"t":"connect","pub","sig"} over
+//                       connectText(origin, I, nonce).) Only once
 //                       that's admitted does a pipe open (and the host hear of it); every later message is forwarded
 //                       to the host's side once it accepts (held until then, at most heldBytes, for at most acceptMs).
 // Admission (the relay is gated): every host's registration and every client's connect carries a sign-in token for
@@ -36,14 +39,14 @@ import type { Server, ServerWebSocket } from "bun";
 import { DEFAULTS } from "../defaults.ts";
 import { answered, ask, dueAt, settled, share, told, windowOf, type Flow } from "./marks.ts";
 import { Readers } from "./readers.ts";
-import { acceptText, ID_RE, idOf, PIPE_RE, registerText, relayOrigin, unb64u, verifySig } from "./wire.ts";
+import { acceptText, connectText, ID_RE, idOf, PIPE_RE, registerText, relayOrigin, unb64u, verifySig } from "./wire.ts";
 
 export type Limits = { -readonly [K in keyof typeof DEFAULTS.relay]: number };
 export const DEFAULT_LIMITS: Limits = { ...DEFAULTS.relay };
 
 /** Admission: the account a sign-in token belongs to, or null to refuse it; `role` says whether a host is registering
  *  or a client connecting to host `id`. `ip` is for the hook's own rate limits; the relay never logs it. */
-export type Admit = (a: { role: "host" | "client"; token: string | undefined; id: string; ip: string }) => Promise<{ account: string } | null> | { account: string } | null;
+export type Admit = (a: { role: "host" | "client"; token: string | undefined; /** the relay id of a key it proved it has, where it gave no token */ key?: string; id: string; ip: string }) => Promise<{ account: string } | null> | { account: string } | null;
 /** One pipe's use, when it closes: for metering, per account. Never anything from the payload. */
 export type MeterEvent = { account: string; id: string; up: number; down: number; openedAt: number; closedAt: number };
 
@@ -65,7 +68,7 @@ type Pipe = { pipe: string; id: string; account: string; client: Sock; host?: So
 type Data = { ip: string; timer?: ReturnType<typeof setTimeout> } & (
   | { kind: "host"; nonce: string; state: "new" | "checking" | "registered" | "closed"; id?: string; want?: string }
   | { kind: "accept"; pipe: string; want?: string; p?: Pipe }
-  | { kind: "connect"; id: string; state: "new" | "checking" | "open" | "closed"; pre: (string | Uint8Array)[]; preBytes: number; p?: Pipe });
+  | { kind: "connect"; id: string; state: "new" | "checking" | "open" | "closed"; /** for one that comes with its key: what it's to sign */ nonce?: string; pre: (string | Uint8Array)[]; preBytes: number; p?: Pipe });
 type Sock = ServerWebSocket<Data>;
 
 export function startRelay(o: RelayOptions) {
@@ -199,7 +202,7 @@ export function startRelay(o: RelayOptions) {
     if (d.want && d.want !== id) { d.state = "closed"; close(ws, 4401, "bad registration"); log("refused a registration: not the id it named"); return; }
     // (a check that fails says nothing about the token: not admitted now, and told to come again)
     let who: { account: string } | null = null, unsure = false;
-    try { who = await o.admit({ role: "host", token: typeof r.token === "string" ? r.token.slice(0, 4096) : undefined, id, ip: d.ip }); } catch { unsure = true; }
+    try { who = await o.admit({ role: "host", token: typeof r.token === "string" ? r.token.slice(0, 4096) : undefined, ...(r.token === undefined ? { key: id } : {}), id, ip: d.ip }); } catch { unsure = true; }
     if (d.state !== "checking") return; // (the socket closed while admission was asked)
     if (unsure) { d.state = "closed"; close(ws, 4408, UNSURE); log(`host ${id} not registered: whether it's admitted couldn't be checked`); return; }
     if (!who || typeof who.account !== "string") { d.state = "closed"; close(ws, 4403, "not admitted: sign in"); log(`refused host ${id}: not admitted`); return; }
@@ -228,8 +231,12 @@ export function startRelay(o: RelayOptions) {
   async function connect(ws: Sock, d: Extract<Data, { kind: "connect" }>, m: string | Uint8Array) {
     const r = json(m);
     if (r?.t !== "connect") { d.state = "closed"; close(ws, 4400, "say connect first"); return; }
+    // (an agent outside, by its key: first what it's to sign)
+    if (r.pub !== undefined && !d.nonce) { d.nonce = randomBytes(24).toString("base64url"); d.state = "new"; ws.send(JSON.stringify({ t: "challenge", nonce: d.nonce, origin })); return; }
+    const pub = d.nonce ? unb64u(r.pub, 32) : null;
+    if (d.nonce && (!pub || !verifySig(pub, connectText(origin, d.id, d.nonce), r.sig))) { d.state = "closed"; close(ws, 4401, "bad signature"); return; }
     let who: { account: string } | null = null, unsure = false;
-    try { who = await o.admit({ role: "client", token: typeof r.token === "string" ? r.token.slice(0, 4096) : undefined, id: d.id, ip: d.ip }); } catch { unsure = true; }
+    try { who = await o.admit({ role: "client", token: typeof r.token === "string" ? r.token.slice(0, 4096) : undefined, ...(pub ? { key: idOf(pub) } : {}), id: d.id, ip: d.ip }); } catch { unsure = true; }
     if (d.state !== "checking") return; // (the socket closed, or ran out of time, while admission was asked)
     const no = (code: number, why: string) => { d.state = "closed"; close(ws, code, why); };
     if (unsure) return no(4408, UNSURE);
@@ -254,6 +261,8 @@ export function startRelay(o: RelayOptions) {
     port: o.port ?? 41970,
     fetch(req, srv) {
       const url = new URL(req.url);
+      // (beside a site's pages it answers under /relay, as the hosted one does)
+      url.pathname = url.pathname.replace(/^\/relay(?=\/v1\/)/, "");
       if (url.pathname === "/" && req.method === "GET") return new Response("sb-relay\n");
       const ip = (o.ipHeader ? req.headers.get(o.ipHeader)?.split(",")[0].trim() : srv.requestIP(req)?.address) || "?";
       let data: Data | null = null;

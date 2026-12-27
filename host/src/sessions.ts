@@ -115,6 +115,8 @@ export type SessionsOptions = {
   path: string;
   now?: () => number;
   codeTtlMs?: number;
+  /** a code that's good from the start, made elsewhere (outside/join.ts) */
+  code?: { code: string; expires: number };
   maxWrongCodes?: number;
   deviceIdleMs?: number;
   addTtlMs?: number;
@@ -157,7 +159,7 @@ export class Sessions {
   private wrong = 0;
   private locked = false;
   private pending = new Map<string, { fingerprint: string; expires: number; by: string; name: string; kind: ClientKind }>();
-  readonly o: Required<Omit<SessionsOptions, "onChange" | "beforeRemove" | "host">> & Pick<SessionsOptions, "onChange" | "beforeRemove" | "host">;
+  readonly o: Required<Omit<SessionsOptions, "onChange" | "beforeRemove" | "host" | "code">> & Pick<SessionsOptions, "onChange" | "beforeRemove" | "host">;
 
   constructor(o: SessionsOptions) {
     const D = DEFAULTS;
@@ -167,6 +169,7 @@ export class Sessions {
     this.removed = new Set(this.f.removed);
     for (const d of this.f.left ?? []) this.left.set(d.key, d);
     this.signed = this.f.signed ?? [];
+    if (o.code) this.code = { hash: createHash("sha256").update(o.code.code).digest(), expires: o.code.expires };
   }
 
   private now() { return this.o.now(); }

@@ -6,7 +6,7 @@ import { signedInHere } from "../../workspace/signed-in";
 export function lockedWords(): HTMLElement {
   const p = Object.assign(document.createElement("p"), { className: "files-locked" });
   if (signedInHere()) { p.textContent = "These files are another account's."; return p; }
-  const a = Object.assign(document.createElement("a"), { textContent: "Sign in", href: signInUrl(location.pathname + location.search + location.hash) });
+  const a = Object.assign(document.createElement("a"), { textContent: "Sign in", href: signInUrl(location.pathname + location.search) });
   // (as the account's own Sign in: what isn't saved yet is saved first)
   a.onclick = (e) => {
     const own = document.querySelector<HTMLElement>("#acctslot a.sbacct-in");

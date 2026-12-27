@@ -2,7 +2,7 @@
 // against the portable server's object runtime: its test Worker and HostRelay objects (test-entry.ts) over real
 // WebSocket connections, handled as the server handles them (../sync-server.ts connect, socketHandlers).  Only its two
 // ways into Miniflare are replaced here: the "miniflare" package and web/miniflare-dispatch.mjs.
-//   bun web/cloud/portable/test/relay-suite.ts <run dir>
+//   bun web/cloud/portable/test/relay-suite.ts <run dir> [keys]      (keys: the suite of agents outside, test-hostrelay-keys.mjs)
 import { plugin } from "bun";
 import { mkdirSync, rmSync } from "node:fs";
 import { join } from "node:path";
@@ -88,4 +88,4 @@ plugin({
     build.onLoad({ filter: /web\/miniflare-dispatch\.mjs$/ }, () => ({ contents: "export const dispatch = (m, url, init) => m.answer(url, init);", loader: "js" }));
   },
 });
-await import("../../hostrelay/test-hostrelay.mjs" as string);
+await import(`../../hostrelay/test-hostrelay${process.argv[3] === "keys" ? "-keys" : ""}.mjs` as string);
