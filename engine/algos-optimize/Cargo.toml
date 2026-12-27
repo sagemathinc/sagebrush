@@ -1,9 +1,10 @@
+# written by scripts/packs.mjs sync
 [package]
 name = "sagebrush-algos-optimize"
 version = "0.1.0"
 edition = "2021"
 license = "MIT OR Apache-2.0"
-description = "Sagebrush's optimization kernels, a wasm32 module of its own, loaded at the first call"
+description = "Sagebrush's kernels for global and combinatorial optimization: a wasm32 module of its own, loaded at the first call"
 
 [lib]
 crate-type = ["cdylib", "rlib"]
@@ -11,7 +12,10 @@ crate-type = ["cdylib", "rlib"]
 # (wasm32 only: elsewhere the crate is empty)
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 algohost = { path = "../algo-host" }
+annealing = { path = "../algo-optimize-dual-annealing", package = "sagebrush-algos-optimize-dual-annealing" }
 diffevol = { path = "../algo-diffevol" }
+nu_opt_global_direct = { path = "../algo-optimize-global-direct", package = "sagebrush-algos-optimize-global-direct" }
+qap = { path = "../algo-optimize-qap", package = "sagebrush-algos-optimize-qap" }
 
 [lints]
 workspace = true

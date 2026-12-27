@@ -1,0 +1,17 @@
+{
+ "engine/algo-descent-large-unconstrained/tests/search.rs :: errors :: bad(para(0.0, -2.0, 1.0, 9.0, 0.9, 0.0, 0), \"max_evaluations\"); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-descent-large-unconstrained/tests/search.rs :: para :: fn para(f0: f64, s0: f64, first: f64, longest: f64, c2: f64, noise: f64, cap: usize) -> Q { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-descent-large-unconstrained/tests/search.rs :: para :: line_search(&mut |a| (f0 + a * a - 2.0 * a, 2.0 * a - 2.0), f0, s0, first, longest, 1e-4, c2, noise, cap) #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}

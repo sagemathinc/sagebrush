@@ -175,7 +175,7 @@ def arange(start, stop, step, dtype, device=None, like=None):
     dt = None if dtype is None else dtype if isinstance(dtype, type) else np._array_dtype(dtype)
     if dt is not None:
         dt = _dtype(dt)
-    elif np._arange_object(start):
+    elif np._arange_object(start) or _np.object_int(start) or _np.object_int(stop) or _np.object_int(step):
         dt = _OBJECT
     if device is not None or like is not None:
         np._check_device(device)
@@ -274,11 +274,12 @@ def linspace(start, stop, num, endpoint, dtype, axis):
     stop, start = [np.broadcast_to(x, shape).ravel().tolist() for x in ends]
     delta = [b - a for a, b in zip(start, stop)]
     empty((num,) + shape, object)  # (its size admitted before a sample is computed)
-    step = [d / div for d in delta] if div > 0 else None
+    over = lambda p, q: _np.obj_loop("true_divide", [np._object0(p), np._object0(q)])[()]
+    step = [over(d, div) for d in delta] if div > 0 else None
     if step is None:
         y = [i * d + a for i in range(num) for a, d in zip(start, delta)]
     elif _builtins.any(s == 0 for s in step):
-        y = [i / div * d + a for i in range(num) for a, d in zip(start, delta)]
+        y = [over(i, div) * d + a for i in range(num) for a, d in zip(start, delta)]
     else:
         y = [i * s + a for i in range(num) for a, s in zip(start, step)]
     if endpoint and num > 1:
@@ -335,6 +336,7 @@ def array_ndmax(a, dtype, copy, order, ndmin, ndmax, like):
         raise ValueError("ndmax must be in the range [0, NPY_MAXDIMS (64)] ")
     if ndmin > ndmax:
         raise ValueError("ndmin must be <= ndmax (%d)" % ndmax)
+    a = np._matrices_in(a, dtype, ndmax)
     if type(a) is ndarray and (dtype is None or a.dtype == dtype):
         # (an array of the dtype asked for: as it is)
         return _np.array(a, dtype, copy, ndmin, order)
@@ -342,7 +344,12 @@ def array_ndmax(a, dtype, copy, order, ndmin, ndmax, like):
         if dtype is not None and _dtype(dtype).kind == "O":
             return _np.array(a if copy is False else _np._object_array(a, ndmax), dtype, False if copy is False else None, ndmin, order)
         # (data too deep is refused before its items are read)
-        return _np.array(_np.read_within(a, ndmax), dtype, copy, ndmin, order)
+        # (without a dtype, or for text, the items' own __array__ is asked for what it has)
+        if dtype is None or _dtype(dtype).kind == "U":
+            a = _np.read_within(a, ndmax)
+        elif ndmax < 64:
+            a = _np.read_within_as(a, ndmax, dtype)
+        return _np.array(a, dtype, copy, ndmin, order)
     r = _np.array(a, dtype, copy, ndmin, order)
     if r.ndim > ndmax:
         raise ValueError("object too deep for desired array")

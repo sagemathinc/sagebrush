@@ -1,0 +1,3 @@
+`mean_shift`, `estimate_bandwidth`, `get_bin_seeds` and `MeanShift.fit` of scikit-learn 1.9.1's `sklearn/cluster/_mean_shift.py`,
+the bandwidth rules and `sample` of its `sklearn/neighbors/_kde.py` (BSD-3-Clause), adapted in Rust; the trees, the sums
+and the bounds are our own.
