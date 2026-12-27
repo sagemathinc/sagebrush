@@ -47,6 +47,31 @@ try {
   H.messages.setAgent(b, { tags: [] });
   H.watches.setPaused(false);
   ok(kinds(b) === "" && kinds(a)?.includes("schedule"), "a name without any project or tag receives nothing, resumed schedules count");
+  { // (a browser that asks for the changes: only what changed, numbered; one that doesn't still gets the list)
+    const link = { url: `ws://127.0.0.1:${H.transport.loopbackPort}/sagebrush`, hostId: H.transport.keys.id, hostKey: H.transport.keys.noise.raw };
+    const other = (await pairedClient({ ...link, device: newDevice() }, { kind: "browser", code: H.transport.pairing().code })).client;
+    await new Promise((r) => setTimeout(r, 400));
+    other.notes.length = 0; // (whole lists, till it asks)
+    const first = (await other.call("chat.list", { changes: true })).result, mine = new Map(first.chats.map((x) => [x.id, x])), told = () => other.notes.filter((m) => m.method === "chat.changed").map((m) => m.params);
+    const lists = client.notes.filter((m) => m.method === "chat.list").length;
+    H.messages.setAgent(b, { handle: "checker" });
+    ok(await until(() => told().length === 1, 1200) && told()[0].n === first.n + 1 && told()[0].chats.map((x) => x.id).join() === b && told()[0].chats[0].handle === "checker" && told()[0].gone.length === 0, "a change: the one chat that changed is sent, with the next number", told());
+    const c = H.chats.create("claude", "Third").id; H.chats.remove(a); H.messages.setAgent(b, { handle: "checker-2" });
+    const same = () => { const m = new Map(mine); for (const x of told()) { for (const id of x.gone) m.delete(id); for (const s of x.chats) m.set(s.id, s); } return JSON.stringify([...m.values()].sort((p, q) => (p.id < q.id ? -1 : 1))) === JSON.stringify(H.chats.list().sort((p, q) => (p.id < q.id ? -1 : 1))); };
+    ok(await until(same, 1500) && told().every((x, i) => x.n === first.n + 1 + i) && told().some((x) => x.gone.includes(a)) && H.chats.list().some((x) => x.id === c), "one made, one removed, one renamed: the changes in their order make the list", told());
+    ok(await until(() => client.notes.filter((m) => m.method === "chat.list").length > lists, 1500) && !other.notes.some((m) => m.method === "chat.list") && client.notes.every((m) => m.method !== "chat.changed"), "…without the whole list; a browser that didn't ask for the changes gets that, as ever");
+    // (a hundred calls of one window that take a second in all: another window's answers don't wait for them)
+    const set = H.messages.setAgent; H.messages.setAgent = (...x) => { for (const t = performance.now(); performance.now() - t < 10; ); return set(...x); };
+    const many = Array.from({ length: 100 }, (_, i) => other.call("messages.set", { conversation: b, tags: [`t${i}`] })), waits = [];
+    let over = false; const all = Promise.all(many).then((l) => { over = true; return l; });
+    while (!over) { const t = performance.now(); await client.call("ping", {}); waits.push(Math.round(performance.now() - t)); await new Promise((r) => setTimeout(r, 5)); }
+    const done1 = await all; H.messages.setAgent = set;
+    ok(waits.length > 5 && Math.max(...waits) < 200, "a hundred slow calls of one window: another's are answered between them", waits);
+    ok(done1.every((r) => r.result) && H.messages.directory && H.chats.list().find((x) => x.id === b).tags.join() === "t99", "…each is done, in the order they came");
+    const last1 = Array.from({ length: 30 }, (_, i) => other.call("messages.set", { conversation: b, tags: [`u${i}`] })); void last1; setTimeout(() => other.close(), 0);
+    await until(() => H.chats.list().find((x) => x.id === b).tags.join() === "u29", 2000);
+    ok(H.chats.list().find((x) => x.id === b).tags.join() === "u29", "…also those sent just before its window went");
+  }
   client.close();
 } finally { await H.stop(); }
 done();

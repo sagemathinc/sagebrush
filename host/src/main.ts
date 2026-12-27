@@ -35,6 +35,7 @@ import { openImport, type Import } from "./agentfile/take.ts";
 import { openStanding, standingNotes } from "./agents/standing.ts";
 import { AGENT_KINDS, agentName, agentPrograms, MIN_VERSION, type AgentKind, type ProgramsOptions, type ChatAgent } from "./agents/programs.ts";
 import { Chats } from "./chats/chats.ts";
+import { ListChanges } from "./chats/list-changes.ts";
 import { claudeMcpConfig, claudeQuiet, codexMcpEnv, codexMcpOverrides, codexQuiet, defaultServer, type ServerCommand } from "./tools/agent-config.ts";
 import { UsageBook } from "./chats/usage-book.ts";
 import { registerUsageVerbs } from "./verbs/usage.ts";
@@ -334,8 +335,9 @@ export function startHost(o: HostOptions) {
   let place: Place | null = null, files: ReturnType<typeof registerFsVerbs> | null = null, terms: Terms | null = null, kernels: Kernels | null = null, checks: CheckTools | null = null, drive: Drive | null = null;
   try {
     const verbs = new VerbTable(log);
-    // (the whole list goes to every window: at once, and what changes right after that together)
-    const tellList = spaced(() => transport?.notify("chat.list", { chats: chats!.list() }), LIST_MS);
+    // (a change is told at once, and what changes right after that together; before there are chats, there's no list)
+    let lists: ListChanges | null = null;
+    const tellList = spaced(() => lists?.tell(), LIST_MS);
     // Index the wake sources once when they change. A poll or a sensor run that
     // leaves the same kinds armed needn't send the whole chat list again.
     let wakeKinds = new Map<string, string[]>();
@@ -404,7 +406,8 @@ export function startHost(o: HostOptions) {
       log,
     });
     registerChatTools(tools, chats);
-    registerChatVerbs(verbs, chats, choices, workIn(o.home ?? homedir(), work), () => chatIndex);
+    registerChatVerbs(verbs, chats, choices, workIn(o.home ?? homedir(), work), () => chatIndex, () => lists);
+    lists = new ListChanges(() => chats!.list(), (make) => transport?.each(make));
     registerAccountVerbs(verbs, accounts, log, (ctx) => (transport ? devicesFor(transport.sessions, ctx) : { devices: [] }));
     // (this host's files: the person's clients (fs.*) and the agents' tools; the host's own folder is never reachable)
     // (and their versions, for TimeTravel in each of the person's browsers: only in the host's own folder)
