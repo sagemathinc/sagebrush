@@ -1035,7 +1035,12 @@ def _solved(c, Ai, bi, Ae, be, lo, hi, maxit, user):
         if exact[0] != 1 or _impossible(exact, *given):
             return exact[:5] + (it,)
     # (no point satisfies the constraints exactly, but one may within the tolerance: the cheaper of the two that do)
-    near = [r for r in (first, other) if r[0] == 0 and _satisfies(r[1], *given, 1e-9)]
+    near = []
+    for r in (first, other):
+        if r[0] == 0:
+            x = np.minimum(np.maximum(r[1], lo), hi)
+            if _satisfies(x, *given, 1e-9):
+                near.append((0, x) + r[2:])
     return min(near, key=lambda r: c @ r[1], default=exact or first)[:5] + (it,)
 
 

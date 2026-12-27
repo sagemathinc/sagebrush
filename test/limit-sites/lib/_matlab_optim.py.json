@@ -229,6 +229,11 @@
   "owner": "matlab",
   "reason": "linprog's exact step: MaxIterations is the user's option, and Bland's rule after steps without progress ends every run"
  },
+ "lib/_matlab_optim.py :: _solved :: x = np.minimum(np.maximum(r[1], lo), hi) #0": {
+  "class": "none",
+  "owner": "matlab",
+  "reason": "refuses nothing: a least or largest of numbers, not a limit on a computation"
+ },
  "lib/_matlab_optim.py :: fminunc_ :: OptimalityTolerance (relative to the first); 2: the step is below StepTolerance; 0: the limits.\"\"\" #0": {
   "class": "none",
   "owner": "matlab",
