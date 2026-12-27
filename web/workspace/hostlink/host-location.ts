@@ -257,6 +257,7 @@ export function hostLocation(conn: HostConn, o: HostLocationOptions): FileLocati
       backoff = RETRY_MIN_MS;
       // (a new connection has none of the old one's watches; told again once they're there, for what changed until then)
       home = null;
+      told = [];
       watched.clear();
       const mine = ++opened;
       void Promise.all([...wanted()].map(ask)).then(() => { if (!closed && mine === opened) tell(); askLater(); });

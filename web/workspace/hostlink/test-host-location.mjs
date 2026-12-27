@@ -110,6 +110,19 @@ try {
     symlinkSync(home, way);
     const W = hostLocation(linked, { id: "linked", label: "test host", place: "test-host" }), both = await Promise.all([way, home].map((h) => resolveSoon(`test-host:${h}/proj/a.txt`, [W])));
     ok(both.every((r) => r.path === "/proj/a.txt" && r.shown === "test-host:~/proj/a.txt") && dec((await W.read("/proj/a.txt")).bytes) === "one\n" && (await resolveSoon(`test-host:${home}`, [W])).path === "/", "a home folder that is a link: its files by either path, the link's or the real one, are the same", both.map((r) => r.path));
+    // The same connection after a move: the two folders have a file of the same name.
+    let current = home;
+    const M = hostLocation({ ...conn, online: () => conn.online(), call: (m, p, ms) => m === "fs.home" ? Promise.resolve({ result: { home: current } }) : conn.call(m, p, ms) }, { id: "move", label: "test host", place: "test-host" });
+    const read = (dir) => fileTools({ locations: () => [M], may: () => "read" }).call("read", { path: `test-host:${dir}/notes.md` });
+    await read(home);
+    away(true);
+    current = join(root, "moved");
+    mkdirSync(current);
+    writeFileSync(join(current, "notes.md"), "new home");
+    away(false);
+    const fresh = await read(current), old = await read(home);
+    ok(!fresh.isError && /new home/.test(fresh.text) && old.isError && /outside the home folder/.test(old.text), "after reconnecting, absolute addresses use only the new home", [fresh.text, old.text]);
+    M.close();
     F.close(); G.close(); W.close();
   }
 
