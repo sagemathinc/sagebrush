@@ -251,6 +251,42 @@ function editor(f, drafts, timers, page = fakePage(f)) {
   check("no-draft-while-conflicted", e.saver.failed && !await e.saver.settle() && !e.draft(), e.saver.state);
 }
 
+// Undone while the write of what is undone is under way, with no room for a draft: that text is nowhere but in the editor.
+for (const large of [false, true]) {
+  const f = fakeFile(), d = fakeDrafts(), t = fakeTimers(), e = editor(f, d, t);
+  let release, abort; f.hold = new Promise((r) => (release = r));
+  e.type("mine"); t.fire(); await tick();
+  if (large) d.putAsync = new Promise((_, no) => (abort = no)); else d.putFail = new Error("full");
+  e.type("start"); abort?.(new Error("full")); await settle();
+  const during = e.saver.failed;
+  release(); f.hold = null; await settle(); t.fire(); await settle();
+  check(`undo-during-write-when-full${large ? "-large" : ""}`, during && f.text === "start" && !e.saver.failed && e.saver.state.k === "saved", { during, f: f.text, st: e.saver.state });
+}
+
+// A draft recovered with no room for this editor's own copy, then written: the old draft must not come back over later text.
+{
+  const f = fakeFile(), d = fakeDrafts(), t = fakeTimers(), a = editor(f, d, t);
+  a.type("old draft"); t.q = [];
+  const e = editor(f, d, t); d.putFail = new Error("full");
+  await e.saver.recover(f.text);
+  const until = a.draft()?.text;
+  t.fire(); await settle();
+  e.type("newer text"); t.fire(); await settle();
+  d.putFail = null;
+  const n = editor(f, d, t), r = await n.saver.recover(f.text);
+  check("recovered-draft-written-is-over", until === "old draft" && f.text === "newer text" && !a.draft() && !r.recovered && n.text === "newer text" && !n.stale, { until, f: f.text, a: a.draft(), r, n: n.text });
+}
+// ...but what the other tab, open still, types after that stays.
+{
+  const f = fakeFile(), d = fakeDrafts(), t = fakeTimers(), a = editor(f, d, t);
+  a.type("theirs 1"); t.q = [];
+  const e = editor(f, d, t); d.putFail = new Error("full");
+  await e.saver.recover(f.text);
+  d.putFail = null; a.type("theirs 2"); t.q = [];
+  await e.saver.flush();
+  check("recovered-draft-newer-stays", f.text === "theirs 1" && a.draft()?.text === "theirs 2", { f: f.text, a: a.draft() });
+}
+
 // On restart there may be several drafts and only room to save some as versions.
 {
   const f = fakeFile(), d = fakeDrafts(), t = fakeTimers();
