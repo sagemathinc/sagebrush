@@ -93,7 +93,24 @@ await suite(async ({ ev, seen, until, send, press, rename, go, row, exceptions, 
   ok("TT-reload", /^Version 5 of 5/.test(await info()), "the page loaded again: all of them there", await info());
   await press(P(0, "button.primary")).catch(() => {});
   ok("TT-same", await ev(`!!${P(0)} && ${P(0, "button.primary")}.disabled`), "nothing to revert to at the text the file has");
-  await ev(`[...${P(0)}.querySelectorAll("button")].find((b) => /Clear/.test(b.textContent)).click()`);
+  // (the browser stops the deletion after it has been requested)
+  const forget = () => ev(`[...${P(0)}.querySelectorAll("button")].find((b) => /Clear/.test(b.textContent)).click()`);
+  await ev(`(() => {
+    const remove = IDBObjectStore.prototype.delete;
+    IDBObjectStore.prototype.delete = function (...args) {
+      const r = remove.apply(this, args);
+      if (this.name === "history") {
+        IDBObjectStore.prototype.delete = remove;
+        const tx = this.transaction;
+        r.onsuccess = () => tx.abort();
+      }
+      return r;
+    };
+    return true;
+  })()`);
+  await forget();
+  ok("TT-clear-stopped", await seen(`/Couldn't clear history/.test(document.body.innerText)`, 3000) && /^Version 5 of 5/.test(await info()) && await keptIs("host:/proj/ideas.md", 5), "a stopped deletion is explained and all versions stay available", [await info(), await kept()]);
+  await forget();
   ok("TT-clear", await keptIs("host:/proj/ideas.md", 1) && has("ideas.md") === "from nowhere\n", "Clear history…: only the text as it is, the file untouched", await kept());
   await leave();
 
