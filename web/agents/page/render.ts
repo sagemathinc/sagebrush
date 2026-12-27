@@ -41,8 +41,9 @@ export function schedule() {
 }
 
 let mathModule: Promise<MathModule> | null = null;
-/** The formulas' script: once it's there, what's drawn is typeset before the next frame. */
-export const loadMath = () => (mathModule ??= (import(new URL("../sagebrush-math.js", import.meta.url).href) as Promise<MathModule>).then((m) => (mathHere = m)));
+/** The formulas' script, with their stylesheet and fonts, so that nothing moves once they're drawn: from then on what's
+ *  drawn is typeset before the next frame. */
+export const loadMath = () => (mathModule ??= (import(new URL("../sagebrush-math.js", import.meta.url).href) as Promise<MathModule>).then(async (m) => { await m.ready?.(); return (mathHere = m); }));
 let mathHere: MathModule | null = null;
 /** Math under el, typeset. `thread` (the next UI): a chat's own math, with the built-in macros and the ones defined in
  *  the chat's messages (chat-macros.ts), a definition itself rendering as nothing. */
@@ -63,8 +64,7 @@ let boxKey: string | null = null;
  *  formulas are typeset again when what's defined has changed. */
 export function typesetBox(box: () => Element | null, el: Element | null, draft: () => string) {
   if (!(el ?? box())?.querySelector(".math[data-tex]")) return;
-  mathModule ??= import(new URL("../sagebrush-math.js", import.meta.url).href);
-  mathModule.then((m) => {
+  loadMath().then((m) => {
     const macros = chatMacros([...chatTexts(current()), draft()], typeof m.defines === "function" ? m.defines : undefined);
     const key = JSON.stringify(macros), all = key !== boxKey && box();
     boxKey = key;
