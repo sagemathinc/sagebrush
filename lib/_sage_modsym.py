@@ -1531,6 +1531,50 @@ def _intersect(B1, B2, n):
 from _sage_modular import (Gamma0, ModularSymbols, _factor, _gamma0_index, _divisors, _phi,
                            _positive_level)
 
+def _is_infinite(x):
+    """Whether x is oo or -oo (the same point of P^1(Q)), not text that says so."""
+    return not isinstance(x, (int, str, float)) and str(x) in ("+Infinity", "-Infinity", "Infinity")
+
+
+def _cusp_fraction(a, b=None):
+    """Integers p, q with p/q the cusp a, or a/b (q = 0 for Infinity).
+
+    a is a rational number, a cusp, oo, or a pair of integers if there is no b.
+    A real number stands for the rational number QQ(a), so 0.1 is 1/10.  The
+    denominator b must be an integer: it is never truncated."""
+    if b is None:
+        # (the usual arguments first)
+        if isinstance(a, int):
+            return int(a), 1
+        if type(a).__name__ == "Rational":
+            return int(a.numerator()), int(a.denominator())
+    from sage_all import ZZ
+    from _sage_modular import _to_qq
+    if a is None:
+        raise TypeError("unable to convert None to a cusp")
+    if b is None and isinstance(a, (tuple, list)):
+        if len(a) != 2 or None in a:
+            raise TypeError("unable to convert %r to a cusp" % (a,))
+        return int(ZZ(a[0])), int(ZZ(a[1]))
+    if isinstance(a, _Cusp):
+        p, q = a._a, a._b
+    elif _is_infinite(a):
+        p, q = 1, 0
+    else:
+        try:
+            x = _to_qq(a)
+        except TypeError:
+            x = ZZ(a)  # (a residue class is its least representative, as in Sage)
+        p, q = int(x.numerator()), int(x.denominator())
+    if b is None:
+        return p, q
+    if _is_infinite(b):
+        if q == 0:
+            raise TypeError("unable to convert (%r, %r) to a cusp" % (a, b))
+        return 0, 1
+    return (p, q * int(ZZ(b))) if q else (1, 0)
+
+
 class _Cusp:
     """A cusp a/b of P^1(Q): b = 0 for Infinity.
 
@@ -1543,15 +1587,8 @@ class _Cusp:
     """
 
     def __init__(self, a, b=None):
-        if b is None:
-            if isinstance(a, _Cusp):
-                a, b = a._a, a._b
-            elif str(a) in ("Infinity", "+Infinity"):
-                a, b = 1, 0
-            else:
-                q = _Fr(str(a)) if not isinstance(a, int) else _Fr(a)
-                a, b = q.numerator, q.denominator
-        a, b = int(a), int(b)
+        if type(a) is not int or type(b) is not int:
+            a, b = _cusp_fraction(a, b)
         if b == 0:
             if a == 0:
                 raise TypeError("unable to convert (0, 0) to a cusp")
@@ -1581,11 +1618,12 @@ class _Cusp:
         return _CuspsSet()
 
     def __eq__(self, other):
-        try:
-            o = other if isinstance(other, _Cusp) else _Cusp(other)
-        except (TypeError, ValueError, ZeroDivisionError):
+        if not isinstance(other, _Cusp):
+            # (as in Sage, equal to integers, rational numbers and oo only: Cusp(1/2) == 0.5 is False)
+            if isinstance(other, (int, _Fr)) or type(other).__name__ == "Rational" or _is_infinite(other):
+                return (self._a, self._b) == _cusp_fraction(other)
             return False
-        return (self._a, self._b) == (o._a, o._b)
+        return (self._a, self._b) == (other._a, other._b)
 
     def __ne__(self, other):
         return not self == other
