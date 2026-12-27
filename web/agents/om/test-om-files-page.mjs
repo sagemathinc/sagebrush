@@ -46,17 +46,20 @@ const SCRIPTS = {
   OPENNB: [{ open: { path: "browser:/spiral.ipynb" } }],
   OPENLATE: [{ open: { path: "browser:/other.md" } }],
   SPIRAL: [{ run_python: { code: SPIRAL } }, { read: { path: "@FOLDER@spiral.png" } }],
+  CLEARIT: [{ run_python: { code: 'import matplotlib.pyplot as plt\nfrom IPython.display import clear_output\nprint("first")\nclear_output()\nplt.plot([1, 2])\nplt.show()\nprint("  second  ")' } }, { run_python: { code: 'plt.savefig("name.png")' } }],
+  NBLINES: [{ write: { path: "browser:/lines.ipynb", content: '```{code-cell} python\nraise ValueError("a\\nb")\n```\n' } }, { notebook_check: { path: "browser:/lines.ipynb" } }],
+  HOLDIT: [],
   KEEPIT: [{ write: { path: "@FOLDER@kept.txt", content: "kept\n" } }, { open: { path: "@FOLDER@kept.txt" } }],
   NBFAIL: [{ write: { path: "browser:/bad.ipynb", content: "```{code-cell} python\n1/0\n```\n" } }, { notebook_check: { path: "browser:/bad.ipynb" } }],
 };
 const asked = [];
 const results = [];
 const chunk = (delta, finish = null, extra = {}) => `data: ${JSON.stringify({ id: "sb", object: "chat.completion.chunk", model: "stand-in", choices: [{ index: 0, delta, finish_reason: finish }], ...extra })}\n\n`;
-let upload = "", uploadNb = "";
+let upload = "", uploadNb = "", hold = null, release = () => {};
 const stub = createServer((req, res) => {
   let body = "";
   req.on("data", (c) => (body += c));
-  req.on("end", () => {
+  req.on("end", async () => {
     const url = req.url ?? "";
     if (req.method === "OPTIONS") { res.writeHead(204, CORS); return res.end(); }
     if (url === "/api/v1/models") { res.writeHead(200, { ...CORS, "content-type": "application/json" }); return res.end(JSON.stringify(CATALOGUE)); }
@@ -73,6 +76,7 @@ const stub = createServer((req, res) => {
     // (@FOLDER@: the chat's working folder, as the identity line names it)
     const folder = /Your working folder is (browser:\/Agents\/[^\n]*?\/):/.exec(asked.at(-1)?.system ?? "")?.[1] ?? "";
     const script = key ? SCRIPTS[key] : [];
+    if (key === "HOLDIT" && !hold) await (hold = new Promise((r) => (release = r)));
     res.writeHead(200, { ...CORS, "content-type": "text/event-stream" });
     if (tools.length < script.length) {
       const [name, args] = Object.entries(script[tools.length])[0];
@@ -230,6 +234,11 @@ try {
   ok("F-spiral-read", /spiral\.png: a picture \(PNG, \d+ × \d+ pixels, .*You can't see pictures here/.test(results.at(-1) ?? ""), "…and the file tools see it there: a picture, which this model can't see", results.at(-1));
   const pyRow = await ev(`(() => { const rows = ${TEXT}([...document.querySelectorAll('#log .turn')].at(-1)); return rows; })()`);
   ok("F-spiral-row", /Ran Python/.test(pyRow) && /import numpy|t = np\.linspace/.test(pyRow), "its row: Ran Python, with the code", pyRow.slice(0, 400));
+  // (output cleared; a figure shown, then saved as its line says to; an error of two lines)
+  await say("CLEARIT", `/done CLEARIT after 2 tool calls/.test(${TEXT}(document.getElementById('log'))) && document.querySelector('#stop').hidden`, 60000);
+  ok("F-py-cleared", /^\[figure 1: not kept; plt\.savefig\("name\.png"\)[^\n]*\]\n {2}second {2}$/.test(results.at(-2) ?? "") && /name\.png\]/.test(results.at(-1) ?? "") && !/Error/.test(results.at(-1)), "real Python: output cleared isn't the model's to read, spaces are; a figure is saved as the tool says", results.slice(-2));
+  await say("NBLINES", `/done NBLINES after 2 tool calls/.test(${TEXT}(document.getElementById('log'))) && document.querySelector('#stop').hidden`, 60000);
+  ok("F-nb-check-lines", /code cell 1: ValueError: a\n {2}b\n/.test((results.at(-1) ?? "") + "\n"), "an error whose message has two lines: notebook_check says both", results.at(-1));
   const tabs = () => ev(`[...document.querySelectorAll('#artifacts [data-tab]')].map((b) => b.dataset.tab)`);
 
   // ---- this browser's notebook, opened by the agent: the notebook itself, never its document's JSON (#21554 r1-26)
@@ -354,6 +363,15 @@ try {
   await click(`[data-tab=${JSON.stringify(keptTab ?? "")}]`);
   await say("Look at it", `/Look at it/.test(document.getElementById('log').innerText) && document.querySelector('#stop').hidden`);
   ok("F-clear-reopened", new RegExp(`shown [^\\n]*: browser:${oldDir.replace(/[.()]/g, "\\$&")}/kept\\.txt`).test(asked.at(-1).text), "…its tab clicked since: said, by its address", asked.at(-1).text);
+
+  // ---- a message sent into the running turn, another file shown since: it says which
+  await ev(`${REG}.create('/revised.md', new TextEncoder().encode('new\\n')).then(() => true)`);
+  await say("HOLDIT, this file"); for (let i = 0; i < 200 && !hold; i++) await sleep(50);
+  const revised = `[...document.querySelectorAll('#side-files-body .ft-row')].find((r) => r.querySelector('.ft-name')?.textContent === 'revised.md')`;
+  await until(`!!${revised}`); await ev(`(${revised}.click(), true)`); await until(`/revised\\.md$/.test(document.querySelector('#artifacts .tab.on')?.dataset.tab ?? '')`);
+  await say("Now this one instead"); release();
+  await until(`document.querySelector('#stop').hidden`);
+  const steered = asked.at(-1).text; ok("F-note-steer", /Now this one instead\n\n\[Sagebrush: [\s\S]*shown \(you're looking at this\): browser:\/revised\.md/.test(steered), "a message sent into the running turn, another file shown since: its note names that one", steered.slice(-500));
 
   // ---- the classic UI: images only, as before
   await open("&ui=classic", null);

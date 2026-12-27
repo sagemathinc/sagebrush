@@ -79,19 +79,19 @@ function load() {
 }
 
 /** A turn answered by the chunk's loop, started at once (the session needs its handle now): what the person does
- *  before the chunk is here (Stop, a steer) is kept and given to it. `opened`: the files open beside the chat as the
- *  person sent the message (openFiles, taken by the session then), whatever they open while it waits or loads. */
+ *  before the chunk is here (Stop; a steer, with the files open as they sent it) is kept and given to it. `opened`: the
+ *  files open beside the chat as the person sent the message (openFiles, taken by the session then), whatever they open while it waits or loads. */
 function turn(prompt: string, emit: (d: Draft) => void, chat: string, opened = openFiles(chat)): LocalTurn {
   pinPlaces(chat);
-  let inner: LocalTurn | null = null, stopped = false;
+  let inner: ReturnType<ReturnType<Chunk["openModels"]>["turn"]> | null = null, stopped = false;
   const end = (outcome: "interrupted" | "error") => { emit({ type: "turn_finished", outcome }); doneR(); };
-  const steers: string[] = [];
+  const steers: { text: string; opened: ReturnType<typeof openFiles> }[] = [];
   let doneR!: () => void;
   const done = new Promise<void>((r) => (doneR = r));
   load().then(({ om }) => {
     if (stopped) return;
     inner = om.turn(prompt, emit, chat, stillOpen(chat, opened));
-    for (const s of steers.splice(0)) inner.steer?.(s);
+    for (const s of steers.splice(0)) inner.steer(s.text, stillOpen(chat, s.opened));
     void inner.done.then(doneR);
   }, (e) => {
     if (stopped) return;
@@ -104,7 +104,7 @@ function turn(prompt: string, emit: (d: Draft) => void, chat: string, opened = o
     interrupt() { if (inner) return inner.interrupt(); if (stopped) return; stopped = true; emit({ type: "turn_started" }); end("interrupted"); },
     answer(id, approve) { inner?.answer(id, approve); },
     done,
-    steer(text) { if (inner) return inner.steer?.(text) ?? false; if (stopped) return false; steers.push(text); return true; },
+    steer(text) { if (inner) return inner.steer(text, openFiles(chat)); if (stopped) return false; steers.push({ text, opened: openFiles(chat) }); return true; },
   };
 }
 

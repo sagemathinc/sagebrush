@@ -56,27 +56,41 @@ export function pyExample(code: string): string {
   return preparse(mapCode(code, (c) =>
     c.replace(/\^\^|\^/g, (m) => (m === "^^" ? "^" : "**")).replace(/(?<![\w.]|\*\*\s*)(\d+)(?=\s*\/(?!\/)\s*\d)/g, "QQ($1)")));
 }
-/** An example's code at most this long is shown (never cut: half a statement doesn't run); what it gives is cut. */
-const CODE_MAX = 160, EXAMPLE_MAX = 200;
-/** The first example of an entry, with what it gives: "prime_pi(100) -> 25". */
+/** An example's code at most this long is shown (never cut: a part of it doesn't run, or gives something else); of what
+ *  it gives, the first line, at most this much. */
+const CODE_MAX = 240, GIVES_MAX = 90;
+/** An example as it's shown: "prime_pi(100) -> 25"; code of several lines on lines of its own. "…": it gives more. */
+function shown(code: string, out: string): string {
+  if (!code || code.length > CODE_MAX) return "";
+  const lines = out.trim().split("\n"), first = lines[0].trimEnd();
+  const gives = first ? `-> ${first.slice(0, GIVES_MAX)}${lines.length > 1 || first.length > GIVES_MAX ? " …" : ""}` : "";
+  return code.includes("\n") ? `\n${code}${gives && `\n${gives}`}` : `${code}${gives && ` ${gives}`}`;
+}
+/** A docstring's note after a statement: one whose result may be another each time, or that may not run here. */
+const NOTE = /\s*#\s*(long time|sagebrush only|random|not tested|known bug|optional|needs|abs tol|rel tol|tol)\b[^'"\n]*$/;
+/** An entry's first example that shows what it gives, whole: with all that comes before it in the docstring or the
+ *  catalog's example (names given a value, imports), so that it runs by itself. None if that is too long to show. */
 export function exampleOf(e: DocEntry): string {
-  const lines = (e.doc ?? "").split("\n");
-  let firstAny = "";
+  // (a catalog's: each runs by itself after its setup)
+  if (Array.isArray(e.examples) && e.examples.length)
+    return (e.examples as { code: string; setup?: string; expected?: string }[]).map((x) => shown([x.setup ?? "", x.code].map((c) => c.trim()).filter(Boolean).join("\n"), x.expected ?? "")).find(Boolean) ?? "";
+  const lines = (e.doc ?? "").split("\n"), before: string[] = [];
   for (let i = 0; i < lines.length; i++) {
-    const m = /^(sage:|>>>)\s+(.*)$/.exec(lines[i].trim());
+    const m = /^\s*(sage:|>>>)\s+(.*)$/.exec(lines[i]);
     if (!m) continue;
-    const out = (lines[i + 1] ?? "").trim();
-    // (one that goes on over more lines isn't whole here)
-    if (/^\.{3,}:?/.test(out)) continue;
-    const code = m[1] === "sage:" ? pyExample(m[2]) : m[2];
-    if (code.length > CODE_MAX) continue;
-    // (an example that shows what it gives, before one that only sets something up)
-    if (!firstAny) firstAny = code;
-    if (out && !/^(sage:|>>>)/.test(out)) return `${code} -> ${out}`.slice(0, EXAMPLE_MAX);
+    // (a statement over several lines: all of them)
+    const code = [m[2]];
+    for (let c; (c = /^\s*(?:\.{4,}:|\.{3})(?: (.*))?$/.exec(lines[i + 1] ?? "")); i++) code.push(c[1] ?? "");
+    const out: string[] = [];
+    while (lines[i + 1]?.trim() && !/^\s*(sage:|>>>)/.test(lines[i + 1])) out.push(lines[++i].trim());
+    const note = NOTE.exec(code[0])?.[1] ?? "";
+    // (one that shows an error, or that needs what may not be here: not it, and nothing after it can need it)
+    if (/^Traceback \(/.test(out[0] ?? "") || /^(not tested|known bug|optional|needs)$/.test(note)) continue;
+    const text = code.map((l) => l.replace(NOTE, "")).join("\n").trimEnd();
+    before.push(m[1] === "sage:" ? pyExample(text) : text);
+    if (out.length) return shown(before.join("\n"), note === "random" ? "" : out.join("\n"));
   }
-  if (firstAny) return firstAny;
-  if (Array.isArray(e.examples) && e.examples[0]) { const x = e.examples[0] as { code: string; expected?: string }; const code = x.code.split("\n").find((l) => !/^import |^from /.test(l)) ?? x.code; return code.length > CODE_MAX ? "" : code; }
-  return "";
+  return shown(before.join("\n"), "");
 }
 
 const STOP = new Set(["a", "an", "the", "of", "to", "in", "for", "with", "and", "how", "do", "i", "use", "using", "function", "python", "sage", "up", "below", "above", "under", "compute", "calculate", "find", "get", "give", "me", "what", "which", "is", "are", "all"]);
@@ -89,7 +103,7 @@ export async function searchFunctions(query: string, limit = 6): Promise<string>
   const [sage, pyIdx] = await load();
   const hits: [number, number, number, DocEntry][] = [];
   for (const [i, idx] of [sage, pyIdx].entries()) for (const e of idx) { const [n, s] = score(e, words, query); if (n) hits.push([n, s, i, e]); }
-  hits.sort((a, b) => b[1] - a[1] || b[0] - a[0] || a[2] - b[2] || a[3].name.length - b[3].name.length);
+  hits.sort((a, b) => b[0] - a[0] || b[1] - a[1] || a[2] - b[2] || a[3].name.length - b[3].name.length);
   const seen = new Set<string>();
   const top = hits.filter(([, , , e]) => !seen.has(e.name) && !!seen.add(e.name)).slice(0, limit).map(([, , , e]) => {
     const ex = exampleOf(e);
