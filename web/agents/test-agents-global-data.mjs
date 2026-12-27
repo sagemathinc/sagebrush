@@ -230,7 +230,7 @@ const nid = (i) => `${Date.now().toString(36)}-${i.toString(16).padStart(8, "0")
 
 // ================= what goes from this browser's copy, and what doesn't
 {
-  const DAY = 86_400_000, was = clock.ahead, P = await browser(), at = () => Date.now() + clock.ahead, th = (i) => `t${String(i).padStart(10, "0")}`, po = (i) => `p${String(i).padStart(10, "0")}`, who = { host: "hostA", name: "lite", conversation: "x" };
+  const DAY = 86_400_000, was = clock.ahead, P = await browser(), at = clock.now, th = (i) => `t${String(i).padStart(10, "0")}`, po = (i) => `p${String(i).padStart(10, "0")}`, who = { host: "hostA", name: "lite", conversation: "x" };
   const words = (i, text, title) => ({ post: po(i), kind: "note", text, ...(title ? { title } : {}) }), home = tempHome();
   // (a host's own copy, by this same clock, as the page meets it; `no`: it takes nothing)
   const mk = (name) => openGlobal({ dir: `${home}/${name}`, macKey: new Uint8Array(32).fill(7), signers: () => [P.key.key], now: at });
@@ -314,7 +314,7 @@ const nid = (i) => `${Date.now().toString(36)}-${i.toString(16).padStart(8, "0")
     const tabs = tabsOf(), A = await tabs.open(), B = await tabs.open(), O = await browser(), fresh = async (f) => { const N = await browser({ db: A.db, key: A.key }), x = await f(N); N.carry.stop(); N.copy.stop(); return x; };
     const mark = async () => { for (const w of ["there", "whole"]) await A.copy.mark(A.copy.ids(), w); }, over = async (l = [...O.copy.rows()].map((r) => r.rec)) => { for (let i = 0; i < 2; i++) await A.copy.add(l, "hostA"); await tabs.heard(); };
     /** what a tab shows and gives a chat it never spoke with, and what it knows beside the records */
-    const has = (x, c = "never") => JSON.stringify([x.board.list(["open", "claimed", "done", "quiet"]).map((t) => [t.id, t.title, !!t.done, t.posts.map((p) => p.text)]), x.board.forMessage(c), x.copy.ids(), [1, 2, 3].map((i) => x.copy.over(th(20 + i))), x.copy.tick() - at()]), same = async () => { const l = [has(A), has(B), await fresh(has)]; return l.every((y) => y === l[0]) || l; };
+    const has = (x, c = "never") => clock.stop(() => JSON.stringify([x.board.list(["open", "claimed", "done", "quiet"]).map((t) => [t.id, t.title, !!t.done, t.posts.map((p) => p.text)]), x.board.forMessage(c), x.copy.ids(), [1, 2, 3].map((i) => x.copy.over(th(20 + i))), x.copy.tick() - at()])), same = async () => { const l = [has(A), has(B), await fresh(has)]; return l.every((y) => y === l[0]) || l; };
     await A.copy.vouch(O.key.key, true); await O.copy.vouch(A.key.key, true);
     const first = said("post", th(21), words(211, "first", "By an agent"), who); await over([first]); await O.copy.add([first], "hostA"); await mark(); await days(61, A.copy); await tabs.heard();
     const went = [A, B].every((x) => x.copy.over(th(21)) && !x.board.get(th(21))) && await same();
@@ -330,9 +330,11 @@ const nid = (i) => `${Date.now().toString(36)}-${i.toString(16).padStart(8, "0")
     // (what made room; and how a chat stands, which goes on in the other tab)
     A.board.forMessage("moved"); A.board.started("moved", true); await A.board.settled(); await tabs.heard();
     ok(!/Do it so/.test(B.board.forMessage("moved")) && /Do it so/.test(B.board.forMessage("other")), "a chat that was given an instruction in one tab and goes on in the other isn't given it again", B.board.forMessage("moved"));
-    // (the clock of this device was a day ahead, which one tab saw)
+    // (the clock of this device was a day ahead, which one tab saw. It stands still meanwhile: each tab goes by when it last looked)
+    await clock.stop(async () => {
     clock.ahead += DAY; await A.copy.add([said("post", th(22), words(221, "Tomorrow", "Ahead"), who)], "hostA"); await tabs.heard(); clock.ahead -= DAY; const M = await A.call("memory.write", { kind: "fact", description: "Back again" }); await tabs.heard();
     ok(M.result && B.copy.tick() === A.copy.tick() && await same() === true, "a clock that was put back: by as much in every tab", [A, B].map((x) => x.copy.tick() - at()));
+    });
     // (what can't be read when it's told is read the next time)
     const since = A.db.since; A.db.since = async () => { throw new Error("busy"); }; const missed = B.copy.ids().length; await A.copy.make("note", nid(23), note({ description: "Missed" }), { conversation: "chatA" }); await tabs.heard(); const none = B.copy.ids().length; A.db.since = since; await A.copy.make("note", nid(24), note({ description: "Heard" }), { conversation: "chatA" }); await tabs.heard();
     ok(none === missed && B.copy.ids().length === missed + 2 && await same() === true, "a tab that couldn't read what it was told of has it with the next", [missed, none, B.copy.ids().length]);

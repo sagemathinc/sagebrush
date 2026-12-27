@@ -33,9 +33,20 @@ const memDb = () => {
   }));
   return { rows, meta, ...storedIn(use, () => id) };
 };
-/** the page's clock: ms ahead of the real one */
-export const clock = { ahead: 0 };
-const now0 = () => Date.now() + clock.ahead;
+/** the page's clock: ms ahead of the real one. `stop`: it stands still while that runs, so what two tabs say of one moment
+ *  can be compared to the millisecond */
+export const clock = {
+  ahead: 0, still: undefined,
+  now: () => (clock.still ?? Date.now()) + clock.ahead,
+  stop: (run) => {
+    if (clock.still !== undefined) return run();
+    clock.still = Date.now();
+    const go = () => { clock.still = undefined; };
+    let r; try { r = run(); } catch (e) { go(); throw e; }
+    return typeof r?.then === "function" ? r.finally(go) : (go(), r);
+  },
+};
+const now0 = clock.now;
 /** (db, key: those of another, for the same browser once more; now: a clock of its own; most, share, tell: copy.ts) */
 export const browser = async (o = {}) => {
   const now = o.now ?? now0;
