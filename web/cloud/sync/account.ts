@@ -4449,9 +4449,10 @@ export class SyncAccount extends DurableObject<SyncEnv> {
     if (a.keyrings === "stray-first") this.sql.exec("INSERT INTO e2e_keyrings (epoch, generation, suite, prev, prev_ring, hash, bytes) VALUES (0, 'x', 1, 'x', '', 'x', randomblob(60))");
     if (a.keyrings === "swap-last") this.sql.exec("UPDATE e2e_keyrings SET bytes = randomblob(60), hash = 'x' WHERE epoch = (SELECT MAX(epoch) FROM e2e_keyrings)");
     if (a.corrupt === "state_hash" || a.corrupt === "hash") this.sql.exec(`UPDATE e2e_checkpoint SET ${a.corrupt} = 'x' WHERE id = 1`);
-    // (the account's record as it is, kept aside; and put back, as a store from an earlier day has it)
+    // (the account's record as it is, kept aside; and put back, as a store from an earlier day has it; or the two exchanged)
     if (a.record === "keep") { this.sql.exec("DROP TABLE IF EXISTS test_e2e_record"); this.sql.exec("CREATE TABLE test_e2e_record AS SELECT * FROM e2e_record"); }
     if (a.record === "back") { this.sql.exec("DELETE FROM e2e_record"); this.sql.exec("INSERT INTO e2e_record SELECT * FROM test_e2e_record"); }
+    if (a.record === "swap") for (const q of ["CREATE TABLE test_e2e_other AS SELECT * FROM e2e_record", "DELETE FROM e2e_record", "INSERT INTO e2e_record SELECT * FROM test_e2e_record", "DROP TABLE test_e2e_record", "ALTER TABLE test_e2e_other RENAME TO test_e2e_record"]) this.sql.exec(q);
     const out: Record<string, number> = {};
     for (const t of ["e2e_chain", "e2e_keyrings", "e2e_wrappers", "e2e_head", "e2e_checkpoint", "e2e_mailbox", "e2e_volume_wraps", "e2e_record", "e2e_cli_used", "e2e_cli_joins", "e2e_volumes_gone", "e2e_times"]) {
       const there = this.one("SELECT 1 AS x FROM sqlite_master WHERE type = 'table' AND name = ?", t);
