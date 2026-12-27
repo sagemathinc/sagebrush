@@ -218,6 +218,23 @@ const by = async (what, f, want) => {
   h.close();
 }
 await by("opened in two tabs: one version", async () => {}, ["x"]);
+// (opened again with what the browser kept of the file: shown at once, and read only if it has changed since. With the
+//  versions from before, or none)
+for (const changed of [false, true]) for (const none of [false, true]) for (const typed of [false, true]) {
+  const what = `opened from what was kept, ${changed ? "written by a program since" : "the same still"}${none ? ", no version kept yet" : ""}${typed ? ", then typed in" : ""}`;
+  const now = () => 0, H = host("x", now, () => {}, true), one = browser(what, now), open = (name, store) => openTab(name, H, store, () => 0.9, () => {});
+  const A = open("A", one()); await A.ready; await A.close();
+  if (changed) H.put("2", { name: "program" });
+  const B = open("B", (none ? browser(`${what}, new`, now) : one)()); await B.ready;
+  for (let i = 0; i < 400 && B.text !== (changed ? "2" : "x"); i++) await sleep(5);
+  await sleep(20); await B.idle();
+  if (typed) { B.type("1"); await B.flush(); await sleep(20); await B.idle(); }
+  const got = B.h.versions().map(({ time }) => (B.h.metaOf(time)?.elsewhere ? "*" : "") + B.h.docAt(time).cells[0].code), want = ["x", ...(changed ? ["*2"] : []), ...(typed ? ["1"] : [])];
+  const ok = got.join() === want.join() && B.had.length === +changed && H.had.at(-1).text === (typed ? "1" : changed ? "2" : "x");
+  if (!ok) wrong++;
+  console.log(`${ok ? "ok  " : "FAIL"} ${what}${ok ? "" : `: ${got}, not ${want}; read ${B.had.length} times`}`);
+  await B.close();
+}
 await by("read late, the file neither that by then nor what was read since: after what the tab had, before the rest", async (P, Q, read) => {
   P.typed(docOf("1")); await (await P.saving(docOf("1"), "1", "v0"))("v1");
   await read(Q, "3", "v3", "v0"); await read(P, "2", "v2", "v1", "v9", []);
