@@ -55,6 +55,18 @@ test("degree functions of complex angles: far from the real axis, Inf and NaN", 
   ]);
 });
 
+test("degree functions of complex angles: at the ends of the double range", () => {
+  assert.deepEqual(run([
+    // (sin(x pi/180) cosh(y pi/180) to 40 digits: 5.01349881910986069e305 and, for the least double, 1.52707332203076732e296)
+    "a = real(sind(complex([1e-310 -1e-310 5e-324], [81500 81500 82000]))); disp(all(abs(a./[5.01349881910986069e305 -5.01349881910986069e305 1.52707332203076732e296] - 1) < 1e-12))",
+    "disp(abs(imag(cosd(complex(1e-310, 81500)))/-5.01349881910986069e305 - 1) < 1e-12)",
+    // (the poles: tan and sec next to 90 are i/y, cot and csc next to 0 are -i/y)
+    "z = [tand(complex(90, 1e-310)) tand(complex(-90, -1e-310)) tand(complex(270, 5e-324)) secd(complex(90, 5e-324)) cotd(complex(0, 1e-310)) cotd(complex(180, -5e-324)) cscd(complex(0, 5e-324))];",
+    "disp(nnz(real(z))), disp(sprintf('%g ', imag(z)))",
+    "disp(sprintf('%.6g ', imag(tand(complex(90, 1e-300)))))",
+  ].join("\n")), ["1", "1", "0", "Inf -Inf Inf Inf -Inf Inf -Inf", "5.72958e+301"]);
+});
+
 test("degree functions of complex angles: classes, sizes and errors", () => {
   assert.deepEqual(run([
     "a = cosd(single([20+3i; 50])); disp(class(a)); disp(mat2str(size(a)))",
