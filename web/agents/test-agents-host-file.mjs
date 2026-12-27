@@ -183,6 +183,21 @@ try {
   await press("Cancel"); delete at["agentfile.look"]; letGo(null);
   ok("AF-gone", put === 1 && await nothingLeft() && !(await ev(`!!document.querySelector("${dlg}")`)) && titled("CoCalc support").length === 1, "closed while it's read: nothing is taken in, and nothing stays", [put, incoming()]);
 
+  // Cancel a multipart upload before the first reply gives the page the id to drop.
+  const large = join(home, "large.sbagent");
+  writeFileSync(large, Buffer.alloc(256 << 10));
+  let release;
+  at["agentfile.put"] = async (raw, table, ctx) => {
+    const reply = await call0.call(table, "agentfile.put", raw, ctx);
+    await new Promise((resolve) => { release = resolve; });
+    return reply;
+  };
+  await hostPage(); await give(large);
+  for (let i = 0; i < 200 && !release; i++) await sleep(25);
+  await ev(`new Promise((resolve) => { const d = document.querySelector("${dlg}"); d.addEventListener("close", () => resolve(true)); d.close(); })`);
+  delete at["agentfile.put"]; release();
+  ok("AF-cancel-part", await nothingLeft(), "cancel before the first reply frees the partial upload", incoming());
+
   // ---- on a phone, and in the dark
   if (process.env.SHOTS) {
     await send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-color-scheme", value: "dark" }] });

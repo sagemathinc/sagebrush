@@ -99,9 +99,10 @@ function importInto(at?: string) {
     try {
       // (in order; larger parts where the line is quick, so that the host's other answers never wait long behind one)
       for (let at = 0, part = 128 << 10; at < f.size || !at;) {
-        if (stop.signal.aborted) return;
+        if (stop.signal.aborted) return drop();
         doing.textContent = `Sending it to ${h.record.name}: ${size(at)} of ${size(f.size)}`;
         const b = new Uint8Array(await f.slice(at, at + part).arrayBuffer()), t = performance.now();
+        if (stop.signal.aborted) return drop();
         if (!b.length) throw new Error("the file is empty");
         const r = await call(h, "agentfile.put", { ...(id ? { id } : {}), offset: at, data: b64(b) });
         id = String(r.id); at += b.length;
