@@ -137,13 +137,13 @@ class Lower {
     return r;
   }
 
-  /** 2^3^4 is a chain down its right side. */
+  /** 2^3^4 is a chain down its right side, and so are signs: 2^-3^-4. */
   private power(n: any): any {
     const chain: any[] = [];
     let last = n;
-    for (; last._type === "BinOp" && last.op === AST.Pow; last = last.right) chain.push(last);
+    for (; last._type === "UnaryOp" || (last._type === "BinOp" && last.op === AST.Pow); last = last.right ?? last.operand) chain.push(last);
     // (the left sides first, as with every other operator: the numbers made at a file's top stand there in that order)
-    const lefts = chain.map((c) => this.node(c.left));
+    const lefts = chain.map((c) => (c._type === "BinOp" ? this.node(c.left) : null));
     let r = this.node(last);
     for (let i = chain.length - 1; i >= 0; i--) r = this.link(chain[i], lefts[i], r);
     return r;
@@ -152,6 +152,7 @@ class Lower {
   /** The node `n` of a chain, its left side lowered to `left` (a power's right side to `right`). */
   private link(n: any, left: any, right?: any): any {
     switch (n._type) {
+      case "UnaryOp": return right === n.operand ? n : { ...n, operand: right };
       case "BinOp": {
         right ??= this.node(n.right);
         return left === n.left && right === n.right && n.implicit === undefined ? n : AST._PyAST_BinOp(left, n.op, right, ...place(n));
@@ -176,6 +177,7 @@ class Lower {
       case "Name": case "Constant": return n;
       case "SageNumber": return this.number(n);
       case "BinOp": return n.op === AST.Pow ? this.power(n) : this.spine(n);
+      case "UnaryOp": return this.power(n);
       case "Attribute": case "Subscript": case "Call": case "SageGen": return this.spine(n);
       case "SageRange": return AST._PyAST_Call(load(n.func, n), this.list(n.items), n.step ? [this.node(n.step)] : [], ...place(n));
       case "SageGens": return this.gens(n);

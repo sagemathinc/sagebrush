@@ -1,14 +1,4 @@
 {
- "engine/group/src/characters.rs :: characters :: total = total.saturating_add(m.to_u64().unwrap_or(u64::MAX)); #0": {
-  "class": "2",
-  "disposition": {
-   "2": {
-    "route": "engine-ledger-memory"
-   }
-  },
-  "owner": "Sage groups",
-  "reason": "The size that the memory reservation on the next line asks for; a number beyond 64 bits asks for more than there is."
- },
  "engine/group/src/characters.rs :: new :: if id[a] != usize::MAX { #0": {
   "class": "none",
   "owner": "Sage groups",
