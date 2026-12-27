@@ -800,7 +800,97 @@ def _sample(f, a, b, plot_points, tolerance, recursion, randomize, extra=()):
                     stack.append((mid, w, remaining - 1))
                     continue
             result.append((right, v))
-    return result
+    return _without_climbs(f, result, set(mesh))
+
+
+def _without_climbs(f, samples, mesh):
+    """(samples, hits): the samples without those that refinement added next to a place where f
+    has no value, if f grows there without bound: the closer such samples are,
+    the higher the picture, and 1/x on (0, 2) would be an L.  Where f stays
+    bounded, as sqrt(x - 1) at 1, they are kept: the curve is drawn up to its
+    end.  A sample that hit a pole but for rounding, as x = 5e-17 for 1/x or
+    x = pi for cot(x), counts as one without a value: hits."""
+    hits = {t for i, (t, v) in enumerate(samples) if v is not None and _hits_pole(f, samples, i, mesh)}
+    samples = [(t, None if t in hits else v) for t, v in samples]
+    if all(v is not None for _, v in samples):
+        return samples, hits
+    away = set()
+    for way in (1, -1):
+        row = samples[::way]
+        for i in range(1, len(row)):
+            if row[i][1] is not None or row[i - 1][1] is None or row[i - 1][0] in mesh:
+                continue
+            j = i - 1
+            while row[j][1] is not None and row[j][0] not in mesh:
+                j -= 1
+            if row[j][1] is not None and (row[i][0] in hits or _climbs(f, row[j], row[i - 1], row[i][0])):
+                away.update(t for t, _ in row[j + 1:i])
+    return [(t, v) for t, v in samples if t not in away], hits
+
+
+def _hits_pole(f, samples, i, mesh):
+    """Whether the value of sample i is that of a pole missed by rounding
+    only.  It is more than twice as large as those at the next places of the
+    mesh, and at each halving of the way there |f| grows by at least half of
+    its largest step before: 1/x, 1/x^2 and log|x| do, down to the rounding of
+    the samples; near a bounded peak, however high, the steps die out."""
+    t, v = samples[i]
+    sides = []
+    for step in (-1, 1):
+        j = i + step
+        while 0 <= j < len(samples) and samples[j][0] not in mesh:
+            j += step
+        if 0 <= j < len(samples) and samples[j][1] is not None:
+            sides.append(samples[j])
+    if not sides:
+        return False
+    nearest = 32 * math.ulp(max(abs(samples[0][0]), abs(samples[-1][0])))
+    for k in range(len(v)) if isinstance(v, tuple) else (None,):
+        g = f if k is None else _coordinate(f, k)
+        peak, ends = (v, [u for _, u in sides]) if k is None else (v[k], [u[k] for _, u in sides])
+        if abs(peak) > 2 * max(map(abs, ends)) and all(_grows(g, t, a, nearest) for a, _ in sides):
+            return True
+    return False
+
+
+def _grows(f, t, a, nearest):
+    offset = (a - t) * 2.0 ** -10
+    last = f(t + offset)
+    most = count = 0
+    while last is not None and abs(offset) >= 2 * nearest:
+        offset *= 0.5
+        v = f(t + offset)
+        if v is None or abs(v) - abs(last) <= 0.5 * most or abs(v) <= abs(last):
+            return False
+        most = max(most, abs(v) - abs(last))
+        last = v
+        count += 1
+    return count >= 7
+
+
+def _climbs(f, far, near, c):
+    """Whether |f|, or a coordinate of it, grows without bound from the sample
+    far over the sample near to the end of f's domain before c, where f has no
+    value."""
+    (a, u), (b, v) = far, near
+    if isinstance(v, tuple):
+        return any(_climbs(_coordinate(f, k), (a, u[k]), (b, v[k]), c) for k in range(len(v)))
+    if abs(v) <= abs(u):
+        return False
+    if abs(v) > 1e100:
+        return True
+    tiny = abs(a - c) * 2.0 ** -60
+    while abs(b) > tiny or abs(c) > tiny:
+        mid = b + (c - b) * 0.5
+        if mid == b or mid == c:
+            break
+        if f(mid) is None:
+            c = mid
+        else:
+            b = mid
+    else:
+        c = 0.0
+    return _runs_off(f, c, a)
 
 
 class _Asymptote(float):
@@ -1164,8 +1254,8 @@ def _sampled(f, a, b, p, log=False):
     depth = int(p.pop("adaptive_recursion", 5))
     count = max(2, int(p.pop("plot_points", 200)))
     tolerance = float(p.pop("adaptive_tolerance", 0.01))
-    samples = _sample(value, left, right, count, tolerance, depth,
-                      p.pop("randomize", False), extra | sites)
+    samples, hits = _sample(value, left, right, count, tolerance, depth,
+                            p.pop("randomize", False), extra | sites)
     good = []
     scalar = True
     poles = p.get("detect_poles")
@@ -1175,7 +1265,14 @@ def _sampled(f, a, b, p, log=False):
         if v is None:
             pole = None
             if poles and inside and t not in sites:
-                pole = _asymptote_beside(value, t, samples, i - 1, i + 1, parameter)
+                if t in hits:
+                    around = samples[:i] + [(t, value(t))] + samples[i + 1:]
+                    if None not in (samples[i - 1][1], samples[i + 1][1]):
+                        pole = _pole_near(value, around, i, parameter)
+                        if pole is None:
+                            pole = _pole_near(value, around, i + 1, parameter)
+                else:
+                    pole = _asymptote_beside(value, t, samples, i - 1, i + 1, parameter)
             cuts.add(x if pole is None else pole)
             continue
         if poles and i and samples[i - 1][1] is not None:

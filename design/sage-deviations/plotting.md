@@ -3,6 +3,8 @@
 **Curves** (`plot`, `parametric_plot`, `polar_plot`)
 - The samples are evenly spaced unless `randomize=True` is given, so the same call gives the same picture. Sage moves them at random by default.
 - Where a function fails or its value isn't a finite real number, only that sample is left out. Sage leaves out its neighbours too: `plot(1/x, (x, -1, 1), plot_points=3, adaptive_recursion=0, randomize=False)` is empty there. Sage also prints how many points it left out ("verbose 0 ... WARNING: When plotting, failed to evaluate function at 5 points."); Sagebrush doesn't.
+- Next to a point without a value the curve is refined where the function stays bounded, so `sqrt(x - 1)` starts at its zero; Sage begins at the next evenly spaced sample. Where the function grows without bound both begin at that sample: `plot(1/x, (x, 0, 2))` is about 100 high.
+- A sample that hits a pole but for rounding is left out, and the curve is cut there: `cot(x)` on `(0, pi)`, `1/x` and `log(abs(x))` on `(-1, 1)`, `sec(x)`. Sage keeps such a value, 8e15 for `cot(x)`, and the rest of the picture is flat.
 - `parametric_plot` leaves gaps by the same rule as `plot`. In Sage it stops with an error where a coordinate isn't a real number or divides by zero.
 - With `exclude=`, the curve is drawn up to a thousandth of the range on both sides of an excluded point, and never outside the range.
 - `detect_poles` finds the places where the values go off to infinity on both sides: poles of odd and even order, `log(abs(x))`. A hole, a jump, a steep line or a pole on one side is none. `'show'` marks a pole by a dashed line at its place, once. Sage doesn't mark poles of even order, can mark one pole twice (`1000 - 1/x`) and joins the ends of the two branches by a slightly slanted line.

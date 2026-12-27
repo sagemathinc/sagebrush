@@ -289,6 +289,33 @@ for f in (lambda t: nan if t == 0 else 1.0, lambda t: 1.0 if t > 0.1 else -1.0, 
 # both coordinates run off along a slanted line: cut, without a marker
 g = parametric_plot((lambda t: 1/t, lambda t: 1/t + t), (-1, 1), plot_points=5, **S)
 assert len(g) == 2 and not markers(g)
+# next to a pole that is a sample or an end of the range, or that a sample
+# hits but for rounding, the refinement doesn't climb: the picture is as high
+# as the evenly spaced samples make it, and an L or a flat line no more
+x = SR.var("x")
+def height(f, a, b, **kw):
+    d = plot(f, (x, a, b), **kw).get_minmax_data()
+    return float(d["ymin"]), float(d["ymax"])
+for f, a, b, low, high in (
+        (1/x, 0, 2, .5, 100), (1/x, -2, 0, -100, -.5), (1/x, -1, 1, -200, 200), (1/x^2, 0, 2, .25, 1e4), (1/x^2, -1, 1, 1, 4e4),
+        (log(x), 0, 2, -4.7, .7), (log(x - 1), 0, 3, -5.4, .7), (1/(x - 1), 1, 2, 1, 200), (1/sqrt(1 - x^2), -1, 1, 1, 7.2),
+        (cot(x), 0, pi, -64, 64), (tan(x), -pi/2, pi/2, -64, 64), (sec(x), -2*pi, 2*pi, -130, 130), (log(abs(x)), -1, 1, -5.4, 0), (1/(x - 1000001), 1000000, 1000002, -200, 200), (1000 - 1/x, 0, 2, 900, 999.5)):
+    for kw in ({}, {"detect_poles": True}, {"plot_points": 201}):
+        lo, hi = height(f, a, b, **kw)
+        assert low - 1e-9 <= lo and hi <= high + 1e-9, (f, a, b, kw, lo, hi)
+assert all(max(map(abs, height(1/x, 0, 2, randomize=True))) < 401 for _ in range(5))
+assert [len(plot(1/x, (x, -1, 1), plot_points=n)) for n in (200, 201)] == [2, 2]
+g = parametric_plot((x, 1/x), (x, 0, 2))
+assert max(g[0].ydata) < 100
+# where the function stays bounded, the curve goes on to the end of its domain
+for f, a, b, end in ((sqrt(x - 1), 0, 2, 1), (arcsin(x), -2, 2, -1), (x*log(x), 0, 1, 0), (sin(x)/x, 0, 3, 0), (sin(1/x), 0, 1, 0)):
+    assert abs(min(plot(f, (x, a, b))[0].xdata) - end) < 5e-4, f
+# neither a spike nor a high function is a pole
+assert max(plot(lambda t: 1e13 if t == 1 else 0, (0, 2), plot_points=201)[0].ydata) == 1e13
+assert max(plot(1e15*x^2, (x, -1, 1))[0].ydata) == 1e15
+for e in (1e-6, 1e-12, 1e-20, 1e-26):
+    g = plot(1/(x^2 + e), (x, -1, 1), plot_points=201)
+    assert len(g) == 1 and abs(max(g[0].ydata)*e - 1) < 1e-3, e
 print("Pole checks passed")
 
 # aspect ratio and fills of several curves
