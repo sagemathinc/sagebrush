@@ -16,7 +16,7 @@
       }
     ],
     "differs": [
-      "The line styles of several lines on one side are not documented by MathWorks: Sagebrush goes through '-', '--', ':', '-.', 'o-' and '^-', which has not been checked against MATLAB, and refuses a seventh line unless it has a style or the axes' LineStyleOrder is set. Reading LineStyleOrder is refused until it is set.",
+      "The line styles of several lines on one side, '-', '--', ':', '-.', 'o-' and '^-', are from output printed in MATLAB Answers 601309 and 421583; MathWorks' page doesn't say it. Sagebrush refuses a seventh line unless it has a style or the axes' LineStyleOrder is set. Reading LineStyleOrder is refused until it is set.",
       "Plotting on a side with hold off keeps the title, the x label and the x-axis' properties: MathWorks says that only the active side is affected, not which of these belong to it.",
       "A 3-D view, equal data units (axis equal) and a colorbar are refused with two y-axes.",
       "The axis lines are drawn in the axes' usual color; the ticks, tick labels and y label have the side's."
