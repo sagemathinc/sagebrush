@@ -1327,8 +1327,12 @@ export class Chats {
     const l = this.logs.get(chat), u = this.ungiven.get(chat);
     const q = this.queued.get(chat) ?? [], [now, later] = nextTurn([...this.toTry(chat), ...q]);
     if (!l || !u?.failed || u.turn !== turn || this.running.has(chat) || !now.length) return false;
-    this.queued.set(chat, later);
-    try { this.start(l, now); } catch (e) { this.ungiven.set(chat, u); this.queued.set(chat, q); throw e; }
+    if (later.length) this.queued.set(chat, later); else this.queued.delete(chat);
+    try { this.start(l, now); } catch (e) {
+      this.ungiven.set(chat, u);
+      if (q.length) this.queued.set(chat, q); else this.queued.delete(chat);
+      throw e;
+    }
     return true;
   }
 
@@ -1412,6 +1416,7 @@ export class Chats {
     // (what waited, for a sign-in say, was said before this: its agent isn't given it any more)
     const u = this.ungiven.get(chat), waited = [...(u?.msgs ?? []), ...(this.queued.get(chat) ?? [])];
     this.ungiven.delete(chat); this.queued.delete(chat);
+    for (const x of waited) if (x.host) this.gaveUp.get(chat)!.add(x.id);
     this.drop(l, waited);
     if (u) this.owe(l, { event: { turn_id: u.turn, agent: was.agent, event: { type: "model_prep", state: "failed", program: u.program, step: "back", text: "Not sent: the chat was cleared" } } });
     for (const d of [this.claude, this.codex, this.openModels]) try { d?.drop(chat); } catch {}
