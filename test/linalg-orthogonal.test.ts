@@ -219,5 +219,19 @@ for n in (51, 64, 101):
     show(np.diag(10. ** -np.arange(n)), 10. ** (1 - n))
 a = np.ones((60, 60))
 print(np.linalg.matrix_rank(a), np.linalg.matrix_rank(np.zeros((60, 60))), np.linalg.svdvals(np.zeros((60, 60))).any(), abs(np.linalg.pinv(a) - 1 / 3600).max() < 1e-15)
-`, "True True True True True\n".repeat(15) + "1 0 False True\n");
+# (an entry above the diagonal that the inverse needs, 23 rounding errors in size; one near the least float64; a zero's sign)
+d = np.ones(51)
+d[25:] = 1e-12
+a = np.diag(d) + np.diag(d[:-1] / 4, 1)
+a[24, 25] = 5e-15
+p = np.linalg.pinv(a)
+print(abs(p[24, 25] + 0.005) < 1e-12, abs(a @ p - np.eye(51)).max() < 1e-13)
+a = 1e-100 * np.eye(51)
+a[0, 0] = a[1, 1] = 0
+a[0, 1] = 1e-304
+print(np.linalg.svdvals(a)[-2:].tolist(), np.linalg.matrix_rank(a, tol=0))
+a = np.zeros((51, 51))
+a[0, :2] = [1, -.75]
+print(np.signbit(np.linalg.svd(a)[0][2, 0]))
+`, "True True True True True\n".repeat(15) + "1 0 False True\nTrue True\n[1e-304, 0.0] 50\nFalse\n");
 });

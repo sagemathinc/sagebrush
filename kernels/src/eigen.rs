@@ -486,8 +486,9 @@ pub unsafe extern "C" fn dsyev(w: *mut f64, n: usize, d: *mut f64, e: *mut f64) 
 const GRADED: f64 = (1u64 << 30) as f64;
 const GRADED_COLUMNS: usize = 50;
 
-/// Whether the singular values of the n x n bidiagonal (d, e) may span 2^30 or more, as spread() in the TS.
-unsafe fn spread(n: usize, d: *const f64, e: *const f64) -> bool {
+/// 0 if the singular values of the n x n bidiagonal (d, e) span less than 2^30, else the power of 2 to multiply d and e
+/// by, as spread() in the TS.
+unsafe fn spread(n: usize, d: *const f64, e: *const f64) -> f64 {
     let mut mu = abs(*d);
     let (mut least, mut most) = (mu, mu);
     for i in 1..n {
@@ -498,13 +499,24 @@ unsafe fn spread(n: usize, d: *const f64, e: *const f64) -> bool {
         }
         least = if mu < least { mu } else { least };
     }
-    most < f64::INFINITY && most > 0.0 && least * GRADED <= most
+    if !(most < f64::INFINITY && most > 0.0 && least * GRADED <= most) {
+        return 0.0;
+    }
+    const P500: f64 = f64::from_bits((1023 + 500) << 52);
+    const P1000: f64 = f64::from_bits((1023 + 1000) << 52);
+    let mut up = 1.0;
+    while up < P1000 && most * up < P500 {
+        up *= 2.0;
+    }
+    up
 }
 
 // (LAPACK's SAFMIN and EPS; dbdsqr's TOL is min(100, EPS^(-1/8)) EPS)
 const SAFMIN: f64 = f64::MIN_POSITIVE;
 const EPS: f64 = f64::EPSILON / 2.0;
 const TOL: f64 = f64::from_bits(0x3d08ace5422aa0db);
+// (what an entry of e counts as 0 beside: bdsqr's fine in the TS)
+const NEAR: f64 = f64::EPSILON;
 
 /// |a| with b's sign.
 fn sign(a: f64, b: f64) -> f64 {
@@ -644,7 +656,7 @@ unsafe fn bdsqr(n: usize, d: *mut f64, e: *mut f64, v: *mut f64, u: *mut f64, m:
     }
     let nf = n as f64;
     sminoa /= sqrt(nf);
-    let thresh = jsmax(TOL * sminoa, 6.0 * (nf * (nf * SAFMIN)));
+    let thresh = jsmax(NEAR * sminoa, 6.0 * (nf * (nf * SAFMIN)));
     let mut left = 6.0 * nf * nf;
     let (mut oldll, mut oldhi, mut down) = (usize::MAX, usize::MAX, true);
     // (the block being worked on: rows ll..=hi)
@@ -675,8 +687,9 @@ unsafe fn bdsqr(n: usize, d: *mut f64, e: *mut f64, v: *mut f64, u: *mut f64, m:
             d[ll] = most;
             e[ll] = 0.0;
             d[hi] = least;
-            turn(v, n, ll, cosr, sinr);
-            turn(u, m, ll, cosl, sinl);
+            // (also where it is none: the sign of a zero, as in the TS)
+            rot(v.add(ll * n), v.add((ll + 1) * n), n, cosr, sinr);
+            rot(u.add(ll * m), u.add((ll + 1) * m), m, cosl, sinl);
             if ll == 0 {
                 break;
             }
@@ -689,14 +702,14 @@ unsafe fn bdsqr(n: usize, d: *mut f64, e: *mut f64, v: *mut f64, u: *mut f64, m:
         // the tests for a small e, and a lower bound of the smallest singular value
         let mut smin;
         if down {
-            if abs(e[hi - 1]) <= TOL * abs(d[hi]) {
+            if abs(e[hi - 1]) <= NEAR * abs(d[hi]) {
                 e[hi - 1] = 0.0;
                 continue;
             }
             mu = abs(d[ll]);
             smin = mu;
             for i in ll..hi {
-                if abs(e[i]) <= TOL * mu {
+                if abs(e[i]) <= NEAR * mu {
                     e[i] = 0.0;
                     continue 'next;
                 }
@@ -704,14 +717,14 @@ unsafe fn bdsqr(n: usize, d: *mut f64, e: *mut f64, v: *mut f64, u: *mut f64, m:
                 smin = if mu < smin { mu } else { smin };
             }
         } else {
-            if abs(e[ll]) <= TOL * abs(d[ll]) {
+            if abs(e[ll]) <= NEAR * abs(d[ll]) {
                 e[ll] = 0.0;
                 continue;
             }
             mu = abs(d[hi]);
             smin = mu;
             for i in (ll..hi).rev() {
-                if abs(e[i]) <= TOL * mu {
+                if abs(e[i]) <= NEAR * mu {
                     e[i] = 0.0;
                     continue 'next;
                 }
@@ -1049,8 +1062,17 @@ pub unsafe extern "C" fn dgesvd(a: *mut f64, m: usize, n: usize, u: *mut f64, v:
         }
         V!(k, k) = 1.0;
     }
-    if n > GRADED_COLUMNS && spread(n, s, e) {
-        return bdsqr(n, s, e, v, u, m);
+    let up = if n > GRADED_COLUMNS { spread(n, s, e) } else { 0.0 };
+    if up != 0.0 {
+        for i in 0..n {
+            S!(i) *= up;
+            E!(i) *= up;
+        }
+        let failed = bdsqr(n, s, e, v, u, m);
+        for i in 0..n {
+            S!(i) /= up;
+        }
+        return failed;
     }
     let pp = p - 1;
     let eps = f64::EPSILON;

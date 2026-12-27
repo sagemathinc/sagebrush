@@ -878,11 +878,12 @@ function lasrRows(back: boolean, A: Float64Array, nc: number, r0: number, mm: nu
 
 // LAPACK's dbdsqr (relative accuracy, tol > 0) on the upper bidiagonal d (n), e (n - 1), rotating the rows of the
 // row-major vt (n x nvt) and c (n x nc) as its right and left transformations; then dlasdq's order, ascending. false
-// when it doesn't converge
-function bdsqr(n: number, d: Float64Array, e: Float64Array, vt: Float64Array, nvt: number, c: Float64Array, nc: number, descending = false, fused = false): boolean {
+// when it doesn't converge.  fine: an entry of e is 0 where it is a rounding error, not the reference's 90 of them (pinv
+// has entries of such a size)
+function bdsqr(n: number, d: Float64Array, e: Float64Array, vt: Float64Array, nvt: number, c: Float64Array, nc: number, descending = false, fused = false, fine = false): boolean {
   // (1-based, as the reference: D[i] = d[i - 1], E[i] = e[i - 1], row i of vt and c is i - 1)
   const D = (i: number) => d[i - 1], E = (i: number) => e[i - 1];
-  const maxitr = 6, tol = Math.max(10, Math.min(100, LS_EPS ** -0.125)) * LS_EPS;
+  const maxitr = 6, tol = Math.max(10, Math.min(100, LS_EPS ** -0.125)) * LS_EPS, near = fine ? 2 ** -52 : tol;
   const w1 = new Float64Array(n), w2 = new Float64Array(n), w3 = new Float64Array(n), w4 = new Float64Array(n);
   if (n > 1) {
     let sminoa = Math.abs(D(1));
@@ -895,7 +896,7 @@ function bdsqr(n: number, d: Float64Array, e: Float64Array, vt: Float64Array, nv
       }
     }
     sminoa = sminoa / Math.sqrt(n);
-    const thresh = Math.max(tol * sminoa, maxitr * (n * (n * LS_SAFMIN)));
+    const thresh = Math.max(near * sminoa, maxitr * (n * (n * LS_SAFMIN)));
     const maxitdivn = maxitr * n;
     let iterdivn = 0, iter = -1, oldll = -1, oldm = -1, idir = 0, m = n;
     for (;;) {
@@ -937,14 +938,14 @@ function bdsqr(n: number, d: Float64Array, e: Float64Array, vt: Float64Array, nv
       if (ll > oldm || m < oldll) idir = Math.abs(D(ll)) >= Math.abs(D(m)) ? 1 : 2;
       let smin = 0, conv = false;
       if (idir === 1) {
-        if (Math.abs(E(m - 1)) <= tol * Math.abs(D(m))) {
+        if (Math.abs(E(m - 1)) <= near * Math.abs(D(m))) {
           e[m - 2] = 0;
           continue;
         }
         let mu = Math.abs(D(ll));
         smin = mu;
         for (let lll = ll; lll <= m - 1; lll++) {
-          if (Math.abs(E(lll)) <= tol * mu) {
+          if (Math.abs(E(lll)) <= near * mu) {
             e[lll - 1] = 0;
             conv = true;
             break;
@@ -953,14 +954,14 @@ function bdsqr(n: number, d: Float64Array, e: Float64Array, vt: Float64Array, nv
           smin = Math.min(smin, mu);
         }
       } else {
-        if (Math.abs(E(ll)) <= tol * Math.abs(D(ll))) {
+        if (Math.abs(E(ll)) <= near * Math.abs(D(ll))) {
           e[ll - 1] = 0;
           continue;
         }
         let mu = Math.abs(D(m));
         smin = mu;
         for (let lll = m - 1; lll >= ll; lll--) {
-          if (Math.abs(E(lll)) <= tol * mu) {
+          if (Math.abs(E(lll)) <= near * mu) {
             e[lll - 1] = 0;
             conv = true;
             break;
@@ -2370,10 +2371,13 @@ function gkrSVD(Ain: Float64Array, m: number, n: number): [Float64Array[], Float
     for (let i = 0; i < n; i++) V[i][k] = 0;
     V[k][k] = 1;
   }
-  if (n > GRADED_COLUMNS && spread(n, s, e)) {
+  const up = n > GRADED_COLUMNS ? spread(n, s, e) : 0;
+  if (up) {
     const rows = (X: Float64Array[], len: number) => Float64Array.from({ length: n * len }, (_, t) => X[t % len][Math.floor(t / len)]);
     const ut = rows(U, m), vt = rows(V, n);
-    if (!bdsqr(n, s, e, vt, n, ut, m, true)) linalgError("SVD did not converge");
+    for (let i = 0; i < n; i++) s[i] *= up, e[i] *= up;
+    if (!bdsqr(n, s, e, vt, n, ut, m, true, false, true)) linalgError("SVD did not converge");
+    for (let i = 0; i < n; i++) s[i] /= up;
     return [columns(ut, n, m), s, columns(vt, n, n)];
   }
   const pp = p - 1, eps = 2 ** -52, tiny = TINY;
@@ -2532,9 +2536,10 @@ function graded(S: Float64Array): boolean {
   return most < Infinity && most > 0 && least * GRADED <= most;
 }
 
-// Whether the singular values of the n x n bidiagonal (d, e) may span GRADED or more: the least of the numbers mu, dbdsqr's
-// bound, is at most sqrt(n) times the smallest one, and at least a sqrt(n)-th of it
-function spread(n: number, d: Float64Array, e: Float64Array): boolean {
+// 0 if the singular values of the n x n bidiagonal (d, e) surely span less than GRADED: the least of the numbers mu,
+// dbdsqr's bound, is at most sqrt(n) times the smallest one, and at least a sqrt(n)-th of it.  Else the power of 2 to
+// multiply d and e by, so that their largest entry is about 2^500 and no other one is small beside bdsqr's least number
+function spread(n: number, d: Float64Array, e: Float64Array): number {
   let mu = Math.abs(d[0]), least = mu, most = mu;
   for (let i = 1; i < n; i++) {
     const x = Math.abs(d[i]), y = Math.abs(e[i - 1]);
@@ -2542,7 +2547,10 @@ function spread(n: number, d: Float64Array, e: Float64Array): boolean {
     if (mu !== 0) mu = x * (mu / (mu + y));
     if (mu < least) least = mu;
   }
-  return most < Infinity && most > 0 && least * GRADED <= most;
+  if (!(most < Infinity && most > 0 && least * GRADED <= most)) return 0;
+  let up = 1;
+  while (up < 2 ** 1000 && most * up < 2 ** 500) up *= 2;
+  return up;
 }
 
 // the n rows of x, each of length len
