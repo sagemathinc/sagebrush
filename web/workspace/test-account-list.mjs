@@ -3,7 +3,7 @@
 // (a host removed while another browser is away, both changing the order at once, one paired again since), who added a
 // host, and moving one.
 //   bun web/workspace/test-account-list.mjs
-import { emptyList, HOST_ENTRY_LABEL, hostEntryText, inOrder, LIST, listName, mergeLists, moveIn, NewerList, readList, sameList, SIGNER_ENTRY_LABEL, signerEntryText, writeList } from "./account-list.ts";
+import { emptyList, fromEarlier, HOST_ENTRY_LABEL, hostEntryText, inOrder, LIST, listName, mergeLists, moveIn, NewerList, readList, sameList, SIGNER_ENTRY_LABEL, signerEntryText, withGone, writeList } from "./account-list.ts";
 import { LABELS } from "./e2e/labels.ts";
 import { RECORD_MAX, RECORD_OVERHEAD, RECORD_SIZES } from "./e2e/account-record.mjs";
 
@@ -42,11 +42,15 @@ const eq = (a, b) => JSON.stringify(a) === JSON.stringify(b);
   const pins = Array.from({ length: 900 }, (_, i) => ({ host: id(20 + (i % 40)), chat: "~".repeat(74) + String(i).padStart(6, "0"), at: 9e15 - 900 + i }));
   const vouchers = Array.from({ length: 900 }, (_, i) => ({ host: id(20 + (i % 40)), to: id(2000 + i), by: D, at: 9e15 - 900 + i, sig: "s".repeat(86) }));
   const signers = Array.from({ length: 200 }, (_, i) => ({ by: id(3000 + i), key: String(i).padStart(87, "S"), at: 9e15 - 200 + i, sig: "s".repeat(86) }));
-  const data = writeList(L(hosts, { pins, vouchers, signers })), l = readList(data);
+  const gone = { hosts: Array.from({ length: 300 }, (_, i) => ({ id: id(5000 + i), at: 9e15 - i, pins: 9e15 - i })), pins: Array.from({ length: 300 }, (_, i) => ({ host: id(20 + (i % 40)), chat: "!".repeat(74) + String(i).padStart(6, "0"), at: 9e15 - i })), hostsTo: 9e15 - 400, pinsTo: 9e15 - 400 }, found = Array.from({ length: 12 }, (_, i) => host(6000 + i, { name: wide, relay: `wss://${"r".repeat(LIST.relay - 6)}`, port: 65535, place: -(i + 1) / 3, at: 9e15 - i, sig: "s".repeat(86) }));
+  const data = writeList(L(hosts, { pins, vouchers, signers, gone, found })), l = readList(data);
+  ok(l.gone.hosts.length === LIST.gone && l.gone.pins.length === LIST.unpinned && l.found.length === LIST.found, `…with ${LIST.gone} hosts and ${LIST.unpinned} pins that are gone, and ${LIST.found} hosts to be asked about`, [l.gone.hosts.length, l.gone.pins.length, l.found.length]);
   ok(l.hosts.length === LIST.hosts && l.pins.length === LIST.pins && l.vouchers.length === LIST.vouchers && l.signers.length === LIST.signers && data.length <= RECORD_MAX, `40 hosts, 500 pins, 400 vouchers and 120 signing keys with the longest texts fit the record (${data.length} of ${RECORD_MAX} bytes)`, [l.hosts.length, l.pins.length, l.vouchers.length]);
   ok(l.pins.some((p) => p.at === 9e15 - 1) && !l.pins.some((p) => p.at === 9e15 - 900) && !l.vouchers.some((v) => v.at === 9e15 - 900), "past the bound the oldest pins and vouchers go");
   const usual = writeList(L(Array.from({ length: 40 }, (_, i) => host(i)), { pins: pins.slice(0, 100).map((p, i) => ({ ...p, host: id(i % 40), chat: `c${i}` })) }));
   ok(usual.length + RECORD_OVERHEAD <= RECORD_SIZES[0], `40 hosts and 100 pins are in the smaller size, as none are (${usual.length} bytes)`);
+  const more = writeList(withGone(readList(usual), Array.from({ length: 200 }, (_, i) => ({ id: id(5000 + i), at: 1.8e12 + i, pins: 1.8e12 }))));
+  ok(more.length + RECORD_OVERHEAD <= RECORD_SIZES[0], `…also with the ${LIST.gone} hosts that are gone (${more.length} bytes)`);
 }
 // ---- the forty-first
 {
@@ -109,6 +113,42 @@ const eq = (a, b) => JSON.stringify(a) === JSON.stringify(b);
   const many = readList(writeList(L([], { signers: Array.from({ length: LIST.each + 3 }, (_, i) => S(D, i + 1)).concat(S(E, 1000, 0)) })));
   ok(many.signers.length === LIST.each + 1 && !many.signers.some((s) => s.by === D && s.at <= 3) && many.signers.some((s) => s.by === E), "…of one browser the newest few, so none pushes out another's", of(many));
 }
+// ---- what was taken out stays out
+{
+  const P = (h, chat, at = 5) => ({ host: id(h), chat, at }), none = { hosts: [], pins: [], hostsTo: 0, pinsTo: 0 }, base = L([host(1), host(2)], { pins: [P(1, "a"), P(2, "b", 9)], gone: none }), pins = (l) => l.pins.map((p) => p.chat).join();
+  // (as a version before there was any of this writes what it read)
+  const before = (l) => { const x = JSON.parse(new TextDecoder().decode(writeList(l))); delete x.gone; delete x.found; return readList(new TextEncoder().encode(JSON.stringify(x))); };
+  const out = mergeLists(base, L([host(1)], { pins: [], gone: none }), base).list;
+  ok(eq(out.gone, { hosts: [{ id: id(2), at: 1002, pins: 9 }], pins: [P(1, "a")], hostsTo: 0, pinsTo: 0 }) && sameList(out, readList(writeList(out))) && eq(readList(writeList(out)).gone, out.gone), "a host and a pin taken out in a browser: the list says so, and up to when", out.gone);
+  ok([mergeLists(null, base, out), mergeLists(null, out, base), mergeLists(emptyList(), base, out), mergeLists(emptyList(), out, base)].every((m) => eq(ids(m.list), want(1)) && pins(m.list) === ""), "…and whichever side still has them, they are left out");
+  const again = L([host(1), host(2, { at: 2000 })], { pins: [P(2, "b", 2001), P(1, "a", 6)], gone: out.gone });
+  ok(eq(ids(mergeLists(out, again, out).list), want(1, 2)) && pins(mergeLists(out, again, out).list) === "a,b" && eq(ids(mergeLists(out, out, again).list), want(1, 2)), "paired and pinned again since: there, in all of them", mergeLists(out, again, out).list);
+  ok(mergeLists(again, again, again).list.gone.hosts.length === 1 && pins(mergeLists(null, L([host(2, { at: 2000 })], { pins: [P(2, "b", 9)] }), out).list) === "", "…but not what was pinned on it before");
+  // earlier versions
+  const older = L([host(1), host(2), host(3)], { pins: [P(1, "a"), P(2, "b"), P(1, "c")], gone: none }), e = fromEarlier(out, older);
+  ok(eq(ids(e), want(1)) && eq(e.found.map((h) => h.id), want(3)) && pins(e) === "c", "an earlier version than this browser has seen: what is gone stays gone, and a host only that one has is set apart, not used", e);
+  const seen = mergeLists(out, out, e).list, use = mergeLists(e, L([host(1), host(3)], { ...e, hosts: [host(1), host(3)], found: [] }), e).list, no = mergeLists(e, { ...e, found: [] }, e).list;
+  ok(eq(seen.found.map((h) => h.id), want(3)) && eq(ids(use), want(1, 3)) && use.found.length === 0 && use.gone.hosts.length === 1, "…till a browser says it's the person's: there for all", [seen.found, use]);
+  ok(no.found.length === 0 && eq(ids(no), want(1)) && no.gone.hosts.some((h) => h.id === id(3)) && fromEarlier(no, older).found.length === 0, "…or that it isn't: gone, and not asked about again", no.gone);
+  ok(eq(ids(mergeLists(older, older, e).list), want(1, 3)) && eq(ids(mergeLists(older, e, older).list), want(1, 3)), "…and a browser that has it in use keeps it, and the others have it by that");
+  // (a store from earlier that others went on from: its list says what is gone, and nothing of one it never had)
+  const went = L([host(1)], { pins: [P(1, "d")], gone: none }), stay = mergeLists(base, base, went).list;
+  ok(eq(ids(stay), want(1, 2)) && pins(stay) === "a,d,b" && stay.gone.hosts.length === 0, "a host in use here that a later list hasn't, and doesn't say is gone: it was never known there, so it stays, and its pins", [ids(stay), pins(stay), stay.gone]);
+  ok(eq(ids(mergeLists(base, base, L([host(1)], { gone: { ...none, hostsTo: 1002 } })).list), want(1)), "…but not where the list has joined the ones that were paired by then");
+  // with a browser that has the version before
+  const b48 = before(out);
+  ok(b48.gone === null && b48.found.length === 0 && sameList(b48, before(b48)), "a list written before there was any of this says nothing of it");
+  ok(eq(mergeLists(e, e, before(e)).list.found.map((h) => h.id), want(3)) && eq(mergeLists(e, e, before(e)).list.gone, e.gone) && sameList(mergeLists(e, e, before(e)).list, e), "such a browser writes the list: what the others know of it stays, and goes up again");
+  ok(eq(mergeLists(base, base, before(L([host(1)]))).list.gone.hosts, [{ id: id(2), at: 1002, pins: 9 }]), "…a host that one took out is gone all the same, and said from then on");
+  // the bound
+  const many = withGone(out, Array.from({ length: LIST.gone + 4 }, (_, i) => ({ id: id(5000 + i), at: 10_000 + i, pins: 0 }))), old = fromEarlier(readList(writeList(many)), L([host(2), host(5000, { at: 10_000 }), host(5200, { at: 10_200 })]));
+  ok(many.gone.hosts.length === LIST.gone && many.gone.hostsTo === 10_003 && many.gone.hosts.every((h) => h.at > 10_003) && old.found.length === 2 && old.found.every((h) => h.at <= old.gone.hostsTo) && ids(old).length === 1, "more than the list keeps: the ones paired first are one time, up to which a host that turns up may be one of them; it's asked about, never used", [many.gone.hostsTo, old.found.map((h) => h.at)]);
+  // (pins likewise: one of those isn't told from one that nobody took out, and stays out)
+  const chats = Array.from({ length: LIST.unpinned + 4 }, (_, i) => P(1, `c${i}`, 10_000 + i)), lots = L([host(1)], { pins: [...chats, P(1, "on", 20_000)], gone: none }), less = readList(writeList(mergeLists(lots, L([host(1)], { pins: [P(1, "on", 20_000)], gone: none }), lots).list));
+  ok(less.gone.pins.length === LIST.unpinned && less.gone.pinsTo === 10_003 && pins(less) === "on" && pins(fromEarlier(less, lots)) === "on" && pins(fromEarlier(less, L([host(1)], { pins: [P(1, "c0", 10_000), P(1, "since", 10_004)] }))) === "on,since", "more pins taken out than the list keeps: the oldest are one time too, and none is back", [less.gone.pins.length, less.gone.pinsTo, pins(fromEarlier(less, lots))]);
+  const odd = readList(new TextEncoder().encode(JSON.stringify({ v: 1, here: 0, hosts: [host(1)], gone: { hosts: [[id(1), 5], [id(1), "9", 0], ["x", 9999, 0], [id(2), 7, 0]], pins: [[id(1), "a b", 1], 5], hostsTo: "x" }, found: [{ id: 5 }] })));
+  ok(eq(ids(odd), want(1)) && eq(odd.gone, { hosts: [{ id: id(2), at: 7, pins: 0 }], pins: [], hostsTo: 0, pinsTo: 0 }) && odd.found.length === 0, "an entry of it that isn't one is left out", odd);
+}
 // ---- two at one place, each moved at once
 {
   const all = [1, 2, 3, 4, 5], base = L(all.map((n, i) => host(n, { place: [1, 1, 2, 3, 4][i] }))), from = mergeLists(null, base, emptyList()).list;
@@ -145,11 +185,15 @@ const eq = (a, b) => JSON.stringify(a) === JSON.stringify(b);
     // (places of few numbers, as lists written side by side have them: some hosts are at one place)
     const n = 3 + r(6), base = read(L(Array.from({ length: n }, (_, k) => host(k + 1, { place: r(5) })), { here: r(5), vouchers: Array.from({ length: n }, (_, k) => ({ host: id(k + 1), to: E, by: D, at: r(20), sig: "s".repeat(86) })) }));
     const A = change(base, (x) => id(1) <= x && B32.indexOf(x.at(-1)) % 2 === 1, 1 + r(4)), B = change(base, (x) => B32.indexOf(x.at(-1)) % 2 === 0, 1 + r(4));
+    // (each as that browser writes it: with what it took out)
+    for (const x of [A, B]) x.l = mergeLists(base, x.l, base).list;
     const m = mergeLists(base, A.l, B.l).list, back = mergeLists(base, B.l, A.l).list;
     // (whoever merges, and again after a page that closed in the middle; and the other, which reads what was merged)
     if (!sameList(m, back)) no("either", ids(m), ids(back));
     if (!sameList(mergeLists(base, m, B.l).list, m) || !sameList(mergeLists(B.l, m, B.l).list, m)) no("again");
     if (!sameList(mergeLists(B.l, B.l, m).list, m)) no("ends");
+    // (and an earlier version handed out after: nothing that went is back, and nothing of it is used that wasn't)
+    for (const early of [base, A.l, B.l]) { const x = fromEarlier(m, early), now = new Set(ids(m)); if (ids(x).some((h) => !now.has(h)) || [...A.c.gone, ...B.c.gone].some((h) => x.found.some((f) => f.id === h) && base.hosts.some((b) => b.id === h))) no("back", ids(m), ids(x)); }
     // (each one's changes are there, and stand as that browser put them among all that the other left where it was)
     for (const [me, o] of [[A, B], [B, A]]) {
       if ([...me.c.named].some(([h, name]) => !me.c.gone.has(h) && m.hosts.find((x) => x.id === h)?.name !== name)) no("names");
@@ -164,6 +208,7 @@ const eq = (a, b) => JSON.stringify(a) === JSON.stringify(b);
   ok(!bad.again, "…merged again after a page that closed in the middle, the same", bad.again);
   ok(!bad.ends, "…and the other browser ends with the very same list", bad.ends);
   ok(!bad.hosts && !bad.names, "…every host added, removed or renamed in either is so", bad);
+  ok(!bad.back, "…and an earlier version brings back none that went, and none by itself", bad.back);
   ok(!bad.vouchers, "…a voucher made anew in one is the one there is, though its time is an earlier one", bad.vouchers);
   ok(!bad.order, "…and each host moved stands where it was put, among all those the other browser didn't move", bad.order);
 }
