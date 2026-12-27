@@ -402,7 +402,11 @@ try {
   ok(await a.until(`shut.includes("drive:" + mf.view.vid)`, 5000).then(() => true, () => false), "…and what pages showed of it goes", await a.ev("shut"));
   await a.ev(`version("/texts/mine.md", "somebody else's words")`);
   await a.ev(`new Promise((r) => setTimeout(r, 50)).then(() => m.signedIn.setSignedInHere(${J(A)}))`);
-  await a.until("settled()", 30000);
+  // (a page that was open while another account was in writes nothing to these files any more: it is loaded again)
+  const shut = await a.ev(`put("/texts/mine.md", "from the page that stayed open").then(() => "written", (e) => String(e.message))`);
+  ok(/another account was signed in here/.test(shut), "the page that was open meanwhile writes nothing to this one's files, and says to reload it", shut);
+  await a.send("Page.navigate", { url: "about:blank" });
+  a = await start(r, 0, "dev-a2");
   await a.ev(`edit("/texts/mine.md", "mine again")`); await a.ev(`mf.flush(20000).then(() => mf.flush(20000))`); await pull(c);
   l = await c.ev(`log("/texts/mine.md")`);
   ok(has(l, "mine alone", "mine again") && !J(l).includes("somebody else"), "a version kept while another account was signed in here never goes to this one's drive, and what was made on it is there", l);
