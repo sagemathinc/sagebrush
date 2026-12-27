@@ -598,5 +598,61 @@
     "tags": [
       "structures"
     ]
+  },
+  {
+    "name": "SetVerbose",
+    "kind": "function",
+    "signature": "(<MonStgElt> flag, <RngIntElt> n)",
+    "summary": "Sets the verbose flag to level n; vprint, vprintf and vtime with this flag, and a level up to n, then print. User1 to User5 are for programs.",
+    "examples": [
+      {
+        "code": "SetVerbose(\"User1\", 1); vprint User1: \"working\"; SetVerbose(\"User1\", 0); vprint User1: \"silent\";",
+        "expected": "working\n"
+      }
+    ],
+    "differs": [
+      "Sagebrush's own functions print no workings, at any level of their flags."
+    ],
+    "status": "partial",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "structures"
+    ]
+  },
+  {
+    "name": "GetVerbose",
+    "kind": "function",
+    "signature": "(<MonStgElt> flag) -> RngIntElt",
+    "summary": "The level that the verbose flag is set to; 0 to begin with.",
+    "examples": [
+      {
+        "code": "GetVerbose(\"User1\"); SetVerbose(\"User1\", 1); GetVerbose(\"User1\");",
+        "expected": "0\n1\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "structures"
+    ]
+  },
+  {
+    "name": "IsVerbose",
+    "kind": "function",
+    "signature": "(<MonStgElt> flag, <RngIntElt> n) -> BoolElt",
+    "summary": "Whether the verbose flag is set to level n or higher; without n, whether it is set to 1 or higher.",
+    "examples": [
+      {
+        "code": "SetVerbose(\"LLL\", 2); IsVerbose(\"LLL\"); IsVerbose(\"LLL\", 3);",
+        "expected": "true\nfalse\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "structures"
+    ]
   }
 ]

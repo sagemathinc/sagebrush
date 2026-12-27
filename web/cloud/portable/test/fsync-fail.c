@@ -3,7 +3,8 @@
 // with LD_PRELOAD into a test server process; never part of a build.
 // Every call is counted in $SB_FSYNC_COUNT_FILE when set (one byte appended), and
 // traced in order in $SB_FSYNC_TRACE_FILE when set ("F <path>" per fsync, "U <path>"
-// per unlink).
+// per unlink).  unlink and mkdir fail with EROFS where the path contains
+// $SB_ROFS_MATCH, as on a disk that has turned read-only (Bun opens files past libc).
 #define _GNU_SOURCE
 #include <dlfcn.h>
 #include <errno.h>
@@ -11,6 +12,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/stat.h>
 #include <unistd.h>
 
 static int should_fail(int fd) {
@@ -55,10 +57,29 @@ static void trace_fd(int fd) {
   trace('F', target);
 }
 
+static int read_only(const char *path) {
+  const char *match = getenv("SB_ROFS_MATCH");
+  if (!match || !path || !strstr(path, match)) return 0;
+  errno = EROFS;
+  return 1;
+}
+
+int mkdir(const char *path, mode_t mode) {
+  static int (*real)(const char *, mode_t);
+  if (!real) real = (int (*)(const char *, mode_t))dlsym(RTLD_NEXT, "mkdir");
+  return read_only(path) ? -1 : real(path, mode);
+}
+
+int mkdirat(int dirfd, const char *path, mode_t mode) {
+  static int (*real)(int, const char *, mode_t);
+  if (!real) real = (int (*)(int, const char *, mode_t))dlsym(RTLD_NEXT, "mkdirat");
+  return read_only(path) ? -1 : real(dirfd, path, mode);
+}
+
 int unlink(const char *path) {
   static int (*real)(const char *);
   if (!real) real = (int (*)(const char *))dlsym(RTLD_NEXT, "unlink");
-  int r = real(path);
+  int r = read_only(path) ? -1 : real(path);
   if (r == 0) trace('U', path);
   return r;
 }
@@ -66,7 +87,7 @@ int unlink(const char *path) {
 int unlinkat(int dirfd, const char *path, int flags) {
   static int (*real)(int, const char *, int);
   if (!real) real = (int (*)(int, const char *, int))dlsym(RTLD_NEXT, "unlinkat");
-  int r = real(dirfd, path, flags);
+  int r = read_only(path) ? -1 : real(dirfd, path, flags);
   if (r == 0) trace('U', path);
   return r;
 }
