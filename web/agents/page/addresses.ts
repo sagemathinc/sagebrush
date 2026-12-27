@@ -102,7 +102,7 @@ function attached(root: ParentNode, chat: string) {
   for (const code of root.querySelectorAll<HTMLElement>(".user code")) {
     if (code.closest("pre, a, .sb-chip") || !/(^|\n)File: $/.test(code.previousSibling?.nodeValue ?? "")) continue;
     const s = code.textContent ?? "", text = hostAgents.attachedAt(chat, s), addr = text ? tryParse(text) : null;
-    if (addr && opens(addr)) code.replaceWith(chipFor(addr, chipPlaces, s));
+    if (text && addr && opens(addr)) code.replaceWith(chipFor(addr, chipPlaces, text));
   }
 }
 
