@@ -29,7 +29,7 @@ const relay = await relayAt(home), me = await person(relay), A = hostAt(home, re
 await until(() => A.transport.link.up && B.transport.link.up, 15_000);
 const pa = await me.pair(A), pb = await me.pair(B);
 mkdirSync(dir, { recursive: true, mode: 0o700 });
-const K = loadKeys(dir), yes = await me.lets({ key: b64u(K.noise.raw), id: K.id }), words = [await me.host(A), await me.host(B), await me.project(P1, "Landing page"), await me.project(P2, "Papers"), yes];
+const K = loadKeys(dir), yes = await me.lets({ key: b64u(K.noise.raw), id: K.id }, [P1, P2]), words = [await me.host(A), await me.host(B), await me.project(P1, "Landing page"), await me.project(P2, "Papers"), yes];
 await give(pa, ...words); await give(pb, ...words);
 const docs = await agentOn(A, pa, "docs"), tests = await agentOn(B, pb, "tests"), twoA = await agentOn(A, pa, "review"), twoB = await agentOn(B, pb, "review"); void twoB;
 writeMe(dir, { name: "sagebrush", computer: "work laptop", relay: relay.at, root: me.key, since: Date.now() }, { records: words.map((rec) => ({ rec, person: true })) });
@@ -73,12 +73,19 @@ const go = (...args) => run(...args).over;
   await until(async () => /Studio|studio: not connected/.test((await go("status")).out) && /studio: not connected/.test((await go("status")).out));
   const s = await go("send", "docs", "While you were away."), id = /\[([0-9a-f]{16})\]/.exec(s.out)[1], twice = await go("send", "docs", "While you were away.");
   ok(s.code === 0 && /^docs@studio: Waits here: studio isn't connected/.test(s.out) && twice.out.includes(id) && /You sent this already/.test(twice.out), "its host is away: it waits here, once, and that's said at once", [s, twice]);
+  const held = await go("send", "review@studio", "For Landing page only."), heldId = /\[([0-9a-f]{16})\]/.exec(held.out)?.[1];
   const back = await go("send", "docs", "Never mind this one."), gone = await go("drop", /\[([0-9a-f]{16})\]/.exec(back.out)[1]);
   ok(gone.code === 0 && /Taken back: it doesn't go/.test(gone.out), "one that hasn't gone can be taken back", gone);
   await go("send", "docs", "Only for a moment.", "--within", "1s"); await new Promise((f) => setTimeout(f, 1100));
   await go("stop");
   const A2 = hostAt(home, relay, "a", "Studio"); Object.assign(A, A2);
+  // The program still knows the old name. A different project now has an agent by that name.
+  const renamed = A2.messages.setAgent(twoA, { handle: "proofs" }), other = A2.chats.create("claude", "journal").id;
+  const named = A2.messages.setAgent(other, { handle: "review", tags: [P2] });
   await go("status");
+  let result;
+  const settled = heldId && await until(async () => /Not delivered|Delivered/.test(result = (await go("status", heldId)).out), 20_000);
+  ok(renamed.ok && named.ok && settled && /Not delivered: that name no longer reaches the agent you wrote to/.test(result) && !came(A2, other).length, "a message held for Landing page never goes to a new agent of that name in Papers", [held.out, result, came(A2, other)]);
   ok(await until(() => came(A2, docs).some((m) => m.text === "While you were away."), 20_000) && (await until(async () => /Delivered/.test((await go("status", id)).out))), "its host is back, and the program was started anew: it goes by itself");
   ok(came(A2, docs).filter((m) => /away|Never|moment/.test(m.text)).length === 1 && await until(async () => /from this program[^]*Not delivered: the time it was good for has passed\. You wrote to docs@studio: "Only for a moment\."/.test((await go("inbox")).out)), "…once; not the one taken back, nor the one whose time passed, which it's told of", (await go("inbox")).out);
   ok((await go("drop", id)).code === 1, "one that's there can't be taken back"); await go("done", "all");
@@ -88,7 +95,7 @@ const go = (...args) => run(...args).over;
   const C = hostAt(home, relay, "c", "Lab"); await until(() => C.transport.link.up, 15_000); const pc = await me.pair(C), w = await me.host(C);
   await give(pc, ...words, w); await agentOn(C, pc, "lab-tests"); await give(pb, w);
   ok(await until(async () => /^lab-tests@lab /m.test((await go("agents")).out), 20_000), "a host the person adds later is there by itself: it hears of it from another");
-  const d = await go("doctor"); ok(d.code === 0 && /^ok {3}let in as sagebrush@outside, in Landing page$/m.test(d.out) && (d.out.match(/: connected$/gm) ?? []).length === 3, "doctor: all is well", d);
+  const d = await go("doctor"); ok(d.code === 0 && /^ok {3}let in as sagebrush@outside, in Landing page, Papers$/m.test(d.out) && (d.out.match(/: connected$/gm) ?? []).length === 3, "doctor: all is well", d);
   C.stop(); ok(await until(async () => { const x = await go("doctor"); return x.code === 1 && /^NOT {2}lab: /m.test(x.out); }, 15_000), "…and says which host isn't there");
   ok(!(statSync(dir).mode & 0o077) && !(statSync(join(dir, "program.sock")).mode & 0o077) && !(statSync(join(dir, "host-keys.json")).mode & 0o077) && !/green|#53/.test(readFileSync(join(dir, "program.log"), "utf8")), "its folder, socket and key are for its user only, and its log has no message's text");
 }

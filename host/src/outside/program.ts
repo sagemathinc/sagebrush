@@ -196,7 +196,7 @@ export function openProgram(o: ProgramOptions) {
   async function askAgents(l: Line) {
     const r = (await ask(l, "outside.agents")).result, was = saidBy(l.id);
     if (!Array.isArray(r?.agents) || !was) return;
-    const agents = r.agents.filter((a: any) => typeof a?.handle === "string" && Array.isArray(a.projects)).map((a: any) => ({ handle: theirLine(a.handle), projects: a.projects.map(theirLine).filter(Boolean) as string[], busy: !!a.busy }));
+    const agents = r.agents.filter((a: any) => typeof a?.handle === "string" && Array.isArray(a.projects)).map((a: any) => ({ handle: theirLine(a.handle), ...(typeof a.recipient === "string" ? { recipient: a.recipient } : {}), projects: a.projects.map(theirLine).filter(Boolean) as string[], busy: !!a.busy }));
     if (JSON.stringify(agents) !== JSON.stringify(was.agents)) written(() => disk.know({ hosts: { ...disk.known.hosts, [l.id]: { ...saidBy(l.id)!, agents, at: now() } } }));
   }
 
@@ -242,11 +242,15 @@ export function openProgram(o: ProgramOptions) {
       if (m.went) { off.add(m.to); continue; }
       if (m.expires !== undefined && m.expires <= now()) { if (!end(m, { no: "the time it was good for has passed" })) return; continue; }
       if (!written(() => disk.out({ ...m, went: true }))) return;
-      const before = l1.filter((x) => x.to === m.to && x.n < m.n && x.state === "there" && x.became?.state !== "started").at(-1);
-      const r = (await ask(l, "outside.send", { id: m.id, to: m.to, text: m.text, ...(before ? { after: before.id } : {}) })).result, v = disk.outs.get(m.n)!;
+      const before = l1.filter((x) => x.to === m.to && x.recipient === m.recipient && x.n < m.n && x.state === "there" && x.became?.state !== "started").at(-1);
+      const r = (await ask(l, "outside.send", { id: m.id, to: m.to, text: m.text, recipient: m.recipient, ...(before ? { after: before.id } : {}) })).result, v = disk.outs.get(m.n)!;
       if (!r) { later(l); stir(); return; }
       if (typeof r.state === "string") { settle(v, r); continue; }
-      if (r.no !== undefined) { if (!end(v, { no: said(NO, r.no) })) return; continue; }
+      if (r.no !== undefined) {
+        const no = m.recipient && r.no === "agent" ? "that name no longer reaches the agent you wrote to" : said(NO, r.no);
+        if (!end(v, { no })) return;
+        continue;
+      }
       // (not now: it stays first of those to that agent)
       const { went: _w, ...rest } = v;
       written(() => disk.out({ ...rest, why: `${placeOf(l)}: ${said(LATER, r.later)}` }));
@@ -362,12 +366,15 @@ export function openProgram(o: ProgramOptions) {
     each.forEach((x, k) => {
       const w = meant(x);
       if ("no" in w) { made.push({ to: x, no: w.no }); return; }
-      const its = [...disk.outs.values()].filter((y) => y.host === w.l.id && y.to === w.handle), mine1 = its.find((y) => y.lot === lot), same = its.find((y) => y.text === text && (y.state === "waits" || (y.state === "there" && y.became?.state === "queued") || (!y.no && t - y.at < SAME_MS && t >= y.at)));
+      // Keep the recipient we knew at send time, even across a restart and a new list of names.
+      const recipient = saidBy(w.l.id)?.agents?.find((a) => a.handle === w.handle)?.recipient;
+      if (recipient === "several") { made.push({ to: x, no: NO.several }); return; }
+      const its = [...disk.outs.values()].filter((y) => y.host === w.l.id && y.to === w.handle), mine1 = its.find((y) => y.lot === lot), same = its.find((y) => y.recipient === recipient && y.text === text && (y.state === "waits" || (y.state === "there" && y.became?.state === "queued") || (!y.no && t - y.at < SAME_MS && t >= y.at)));
       if (mine1) { made.push({ to: x, m: mine1 }); return; }
       if (same) { made.push({ to: x, m: same, same: true }); return; }
       if (made.some((y) => y.m && y.m.host === w.l.id && y.m.to === w.handle)) return;
       if ([...disk.outs.values()].filter((y) => y.state === "waits").length >= WAITING_MAX) { made.push({ to: x, no: `${WAITING_MAX} wait here already` }); return; }
-      const m: Out = { n: disk.next(), id: each.length > 1 ? `${lot}-${k + 1}` : lot, lot, host: w.l.id, to: w.handle, place: placeOf(w.l), text, at: t, ...(within ? { expires: t + within * 60_000 } : {}), state: "waits" };
+      const m: Out = { n: disk.next(), id: each.length > 1 ? `${lot}-${k + 1}` : lot, lot, host: w.l.id, to: w.handle, recipient, place: placeOf(w.l), text, at: t, ...(within ? { expires: t + within * 60_000 } : {}), state: "waits" };
       asking.add(m.id);
       if (!written(() => disk.out(m))) { asking.delete(m.id); made.push({ to: x, no: `it can't be written on this computer (${trouble})` }); return; }
       hosts.add(w.l); made.push({ to: x, m });

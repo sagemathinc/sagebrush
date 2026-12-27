@@ -5,8 +5,8 @@
 //                                          given and hasn't said yet that it has (messages/outside.ts hello)
 //                                          Refused, reason "elsewhere": another program with its key is connected, and answers
 //   outside.here {n}                    -> {}        the answer to outside.there: this program still runs
-//   outside.agents {}                   -> {agents: [{handle, projects, busy}]}
-//   outside.send {id, to, text, after?} -> {state, ago?, turn?} | {no} | {later}   (messages/away.ts receive)
+//   outside.agents {}                   -> {agents: [{handle, recipient, projects, busy}]}
+//   outside.send {id, to, text, after?, recipient?} -> {state, ago?, turn?} | {no} | {later}   (messages/away.ts receive)
 //   outside.became {messages: [{id, to}]} -> {states: [{state, ago?, turn?} | null]}
 //   outside.take {}                     -> {messages: [{id, from, at, text, projects, re?}], more?}
 //   outside.took {ids}, outside.done {ids} -> {}     they're on its disk; it has read them
@@ -85,7 +85,7 @@ export function registerOutsideVerbs(t: VerbTable, w: { peers: Pick<Peers, "outs
   t.register({ name: "outside.agents", peers, params: none, handler: (_p, ctx) => ({ agents: desk.agents(from(ctx).id) }) });
   t.register({
     name: "outside.send", peers,
-    params: (raw) => { const o = obj(raw); return { id: id1(o.id), to: str(o, "to", { max: 40 }), text: str(o, "text", { max: MAX_TEXT }), ...(o.after === undefined ? {} : { after: id1(o.after) }) } as { id: string; to: string; text: string; after?: string }; },
+    params: (raw) => { const o = obj(raw); return { id: id1(o.id), to: str(o, "to", { max: 40 }), text: str(o, "text", { max: MAX_TEXT }), ...(o.after === undefined ? {} : { after: id1(o.after) }), ...(o.recipient === undefined ? {} : { recipient: id1(o.recipient) }) }; },
     handler: (p, ctx) => desk.receive(from(ctx).id, p),
   });
   t.register({

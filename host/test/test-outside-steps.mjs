@@ -45,6 +45,17 @@ async function one(name, says = {}, { up = true, more = () => [] } = {}) {
   return X;
 }
 
+{ // ---- a different agent is now called docs
+  let recipient = "first";
+  const X = await one("new docs", { "outside.agents": () => ({ agents: [{ handle: "docs", recipient, projects: [P1], busy: false }] }), "outside.send": () => ({ state: "started", turn: "ended" }) });
+  await X.p.send(["docs"], "hello");
+  recipient = "second"; X.note("outside.news", { all: true });
+  await until(() => X.disk.known.hosts[HOST.id]?.agents?.[0]?.recipient === recipient, 3000);
+  await X.p.send(["docs"], "hello"); await X.p.send(["docs"], "hello");
+  const sent = X.of("outside.send");
+  ok(sent.map((m) => m.recipient).join() === "first,second" && sent[0].id !== sent[1].id, "the same words go once to each agent that held that name", sent);
+  X.p.stop();
+}
 { // ---- killed between a message's going and its answer
   const had = new Set(), X = await one("went", { "outside.send": (p) => { had.add(p.id); return never; }, "outside.became": (p) => ({ states: p.messages.map((m) => (had.has(m.id) ? { state: "started", turn: "runs" } : null)) }) });
   void X.p.send(["docs"], "one"); await until(() => had.size); X.kill(); X.asked.length = 0; X.start();

@@ -130,13 +130,16 @@ export function openDesk(c: Core, away: ReturnType<typeof openAway>, o: Outsider
     const u = desk(id).unread, left = u.filter((x) => !ids.includes(x.id));
     if (left.length !== u.length) { put(id, { unread: left }); o?.changed?.(); }
   }
+  // The program may send from an old list while this host is away. Give it a reference
+  // to that conversation, specific to the outside agent, without giving it the chat id.
+  const recipient = (id: string, conv: string) => c.hash(`outside\0${id}\0${conv}`).slice(0, 32);
   /** Who it may write to here. */
-  function agents(id: string): { handle: string; projects: string[]; busy: boolean }[] {
-    const x = by(id), out = new Map<string, { handle: string; projects: string[]; busy: boolean }>();
+  function agents(id: string): { handle: string; recipient: string; projects: string[]; busy: boolean }[] {
+    const x = by(id), out = new Map<string, { handle: string; recipient: string; projects: string[]; busy: boolean }>();
     for (const [conv, e] of Object.entries(c.state().agents).filter((y): y is [string, Named] => !!y[1].handle && !!x && share(y[1].tags, x.projects))) {
       const was = out.get(e.handle);
       c.known1(conv);
-      out.set(e.handle, { handle: e.handle, projects: [...new Set([...(was?.projects ?? []), ...e.tags.filter((t) => x!.projects.includes(t))])], busy: !!was?.busy || !!chats.isRunning?.(conv) });
+      out.set(e.handle, { handle: e.handle, recipient: was ? "several" : recipient(id, conv), projects: [...new Set([...(was?.projects ?? []), ...e.tags.filter((t) => x!.projects.includes(t))])], busy: !!was?.busy || !!chats.isRunning?.(conv) });
     }
     return [...out.values()].sort((a, b) => (a.handle < b.handle ? -1 : 1));
   }
@@ -151,10 +154,10 @@ export function openDesk(c: Core, away: ReturnType<typeof openAway>, o: Outsider
     if (at !== undefined && (r.state === "queued" || r.state === "starting" || turn === "runs")) waits.set(at, (waits.get(at) ?? new Set()).add(id));
     return { ...r, ...(turn ? { turn } : {}) };
   }
-  function receive(id: string, p: { id: string; to: string; text: string; after?: string }): Received {
+  function receive(id: string, p: { id: string; to: string; recipient?: string; text: string; after?: string }): Received {
     const x = by(id);
     if (!x) return { no: "agent" };
-    const r = away.accept(id, { ...p, from: x.called }, { from: `${x.called}@${OUTSIDE}`, all: named(x), may: (conv) => share(c.entry(conv)!.tags, x.projects) });
+    const r = away.accept(id, { ...p, from: x.called }, { from: `${x.called}@${OUTSIDE}`, all: named(x), may: (conv) => (p.recipient === undefined || p.recipient === recipient(id, conv)) && share(c.entry(conv)!.tags, x.projects) });
     return ("state" in r && became(id, p)) || r;
   }
   /** Something happened in a conversation: those that wait to hear of its turns ask again. */

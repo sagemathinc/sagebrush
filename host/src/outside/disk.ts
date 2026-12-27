@@ -16,7 +16,7 @@ import { isThere, readState, type StateFormat, writeState } from "../state-file.
 
 export type Me = { name: string; computer: string; relay: { url: string; token?: string }; /** the signing key of the browser that let it in */ root: string; since: number; /** when it disconnected itself: what came before can be read still */ left?: number };
 /** What a host last said. twice: when it saw this agent's key used from another place. */
-export type HostSaid = { id: string; name: string; place: string; ticket?: string; twice?: number; agents?: { handle: string; projects: string[]; busy: boolean }[]; at: number };
+export type HostSaid = { id: string; name: string; place: string; ticket?: string; twice?: number; agents?: { handle: string; recipient?: string; projects: string[]; busy: boolean }[]; at: number };
 export type Known = { records: { rec: Rec; /** its signer was the person's as it came */ person: boolean }[]; hosts: Record<string, HostSaid>; projects: { id: string; name: string }[]; called: string; /** the notices given that aren't to be given again */ said: string[] };
 export type In = {
   n: number; id: string; /** the host it's from, by its id; "" for this program's own notices */ host: string; from: string; text: string;
@@ -25,7 +25,7 @@ export type In = {
   /** its host knows that it's here */ told?: true; read?: number; /** …and that it's read */ readTold?: true;
 };
 export type Out = {
-  n: number; id: string; /** the same for all that one send made */ lot: string; host: string; to: string; place: string; text: string; at: number; expires?: number;
+  n: number; id: string; /** the same for all that one send made */ lot: string; host: string; to: string; recipient?: string; place: string; text: string; at: number; expires?: number;
   /** waits: it isn't there, as far as is known (went: it may be); there: its host has it; over: nothing more is to be heard of it */
   state: "waits" | "there" | "over"; went?: true; /** why it waits */ why?: string; became?: Heard; /** why it wasn't delivered; unsure: nobody can say */ no?: string; unsure?: true;
 };
@@ -35,7 +35,7 @@ const format = <T>(name: string, ok: (d: any) => boolean, initial: () => T = () 
 export const ME = format<Me>("agent outside", (d) => str(d.name) && str(d.computer) && !!d.relay && str(d.relay.url) && maybe(d.relay.token, str) && str(d.root) && num(d.since) && maybe(d.left, num));
 const KNOWN = format<Known>("what hosts said", (d) => Array.isArray(d.records) && d.records.every((r: any) => !!r?.rec) && !!d.hosts && typeof d.hosts === "object" && Object.values(d.hosts).every((h: any) => !!h && str(h.id) && str(h.name) && str(h.place)) && Array.isArray(d.projects) && str(d.called) && Array.isArray(d.said) && d.said.every(str), () => ({ records: [], hosts: {}, projects: [], called: "", said: [] }));
 const IN = format<In>("message to an agent outside", (d) => num(d.n) && ["id", "host", "from", "text"].every((k) => str(d[k])) && num(d.at) && num(d.came) && maybe(d.answers, Array.isArray) && yes(d.told) && maybe(d.read, num) && yes(d.readTold));
-const OUT = format<Out>("message of an agent outside", (d) => num(d.n) && ["id", "lot", "host", "to", "place", "text"].every((k) => str(d[k])) && num(d.at) && maybe(d.expires, num) && ["waits", "there", "over"].includes(d.state) && yes(d.went) && yes(d.unsure) && maybe(d.why, str) && maybe(d.no, str));
+const OUT = format<Out>("message of an agent outside", (d) => num(d.n) && ["id", "lot", "host", "to", "place", "text"].every((k) => str(d[k])) && num(d.at) && maybe(d.recipient, str) && maybe(d.expires, num) && ["waits", "there", "over"].includes(d.state) && yes(d.went) && yes(d.unsure) && maybe(d.why, str) && maybe(d.no, str));
 
 /** of each way, those kept once nothing more is to be done about them */
 export const KEPT = 1000;
