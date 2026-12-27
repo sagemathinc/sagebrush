@@ -81,15 +81,16 @@ export function hasTurn(l: Line[] | null | "none", its: readonly string[], sum: 
   // (what the turn before did may be written once that's over: as old as it is)
   return said.length || l.some((x) => "anew" in x || ("did" in x && !(x.at !== undefined && x.at < place.at))) ? "unknown" : absent(place);
 }
-/** …and each of those put into its running turn, which go one by one. also: what else it was given meanwhile. */
-export function hasEach(l: Line[] | null | "none", its: readonly Given[], also: readonly Given[], place: Mark): Has[] {
+/** …and each of those put into its running turn, which go one by one. also: what else it was given meanwhile. `certain`: only a
+ *  line that's just that says so (its sum): what a new session is told of the chat before may quote the same words. */
+export function hasEach(l: Line[] | null | "none", its: readonly Given[], also: readonly Given[], place: Mark, certain = false): Has[] {
   if (l === null || l === "none") return its.map(() => (l ? absent(place) : "unknown"));
   const all = [...its, ...also].map((x) => ({ ...x, words: plain(x.words) })), had = new Set<number>(), more: string[] = [], left = new Set(l.flatMap((x) => ("said" in x ? plain(x.said) : [])).entries());
   // (each in a line of its own, the longest first: "go on" isn't had because "go on with the tests" is)
   const order = [...all.keys()].sort((a, b) => all[b].words.length - all[a].words.length || Number(!!all[b].had) - Number(!!all[a].had));
   // (…first of all those known whole, by their sums: nothing else is in such a line, whatever words of another's it quotes)
   const whole = (s: string, x: Given) => short(s) === x.sum;
-  for (const is of [whole, (s: string, x: Given) => s.startsWith(x.words), (s: string, x: Given) => s.includes(x.words)])
+  for (const is of certain ? [whole] : [whole, (s: string, x: Given) => s.startsWith(x.words), (s: string, x: Given) => s.includes(x.words)])
     for (const i of order) if (!had.has(i) && (all[i].words || is === whole)) for (const k of left) if (is(k[1], all[i])) {
       let rest = k[1];
       for (const [j, x] of all.entries()) if (j === i || x.as !== undefined && x.as === all[i].as) { had.add(j); rest = rest.replace(x.words, () => ""); }

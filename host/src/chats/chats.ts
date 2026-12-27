@@ -755,7 +755,7 @@ export class Chats {
     //  its agent's own record has were read, as at a Stop (readByStop); the others are dropped, below)
     if (h && gone && T === began && stops.has(T!)) {
       const sent = [...h.steers].filter(([id]) => { const r = state.get(id)!; return said.get(id)!.p.author === "agent" && (r.unread === T || r.s === "dispatching") && !ambiguous.has(id); }), mark = [...h.steers.values()].find((x) => x.mark)?.mark;
-      if (sent.length && mark) hasEach(after(mark, h.agent, true), sent.map(given), [...h.steers].filter((x) => !sent.includes(x)).map(given), mark).forEach((x, i) => {
+      if (sent.length && mark) hasEach(after(mark, h.agent, true), sent.map(given), [...h.steers].filter((x) => !sent.includes(x)).map(given), mark, true).forEach((x, i) => {
         const id = sent[i][0], r = state.get(id)!;
         if (x === "has") { r.s = "ran"; r.known = true; delete r.off; delete r.unread; had.add(id); }
       });
@@ -1401,8 +1401,8 @@ export class Chats {
     one.read = true;
     for (const { id } of one.msgs) { this.fate(l.meta.id, id, "started"); this.receipt(l, { id, state: "read", turn_id: turn }); }
   }
-  /** The person stopped the turn: of other agents' messages on their way into it, those its agent's own record has
-   *  were read (Codex's program goes on running then: what's in its record already it has). Said before the turn's end is, so
+  /** The person stopped the turn: of other agents' messages on their way into it, those its agent's own record has,
+   *  each whole, were read (Codex's program goes on running then: what's in its record already it has). Said before the turn's end is, so
    *  their sender is told of that, and not that its agent never had them. `onward`: an update ends it, and it goes on after
    *  that: what it has isn't given again then, nor what its watches saw. */
   private readByStop(l: ConversationLog, turn: string, onward = false) {
@@ -1414,7 +1414,7 @@ export class Chats {
     if (!lines) return;
     const given = (x: Handed): Given[] => x.msgs.map((m) => ({ words: wordsOf(m.text, true), ...(x.note.sum ? { sum: x.note.sum } : {}), ...(x.msgs.length > 1 ? { as: x.msgs[0].id } : {}), ...(x.read ? { had: true as const } : {}) }));
     const seen = (x: Woken): Given => ({ words: x.text, ...(x.note.sum ? { sum: x.note.sum } : {}), ...(x.had ? { had: true as const } : {}) });
-    const its = [...way.flatMap(given), ...wakes.map(seen)], each = hasEach(lines, its, [...all.filter((x) => x.read).flatMap(given), ...woken.filter((x) => !wakes.includes(x)).map(seen), ...(this.steered.get(chat) ?? []).map((m) => ({ words: m.text }))], mark);
+    const its = [...way.flatMap(given), ...wakes.map(seen)], each = hasEach(lines, its, [...all.filter((x) => x.read).flatMap(given), ...woken.filter((x) => !wakes.includes(x)).map(seen), ...(this.steered.get(chat) ?? []).map((m) => ({ words: m.text }))], mark, true);
     let i = 0;
     for (const x of way) { if (each[i] === "has") this.wasRead(l, x, turn); i += x.msgs.length; }
     for (const x of wakes) if (each[i++] === "has") x.read();
