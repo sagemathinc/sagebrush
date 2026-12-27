@@ -99,7 +99,10 @@ export function userNode(e: UserEntry, md: (src: string) => string, un: Unsent =
   if (e.marker) {
     div.className = "marker";
     div.setAttribute("role", "separator");
-    div.textContent = e.text;
+    // (its words in one box: the line is laid out as rule, words, rule, and a chip in them is part of a sentence)
+    const words = document.createElement("span");
+    words.textContent = e.text;
+    div.append(words);
     return div;
   }
   div.className = `user ${cls(e.mode, ["sent", "queued", "note", "steer"])}`;
