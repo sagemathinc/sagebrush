@@ -1,0 +1,22 @@
+{
+ "lib/_sage_expr_const.py :: _ball :: except NotImplementedError: #0": {
+  "class": "none",
+  "owner": "Sage kernel"
+ },
+ "lib/_sage_expr_const.py :: _ball :: if name in (\"max\", \"min\"): #0": {
+  "class": "none",
+  "owner": "Sage kernel"
+ },
+ "lib/_sage_expr_const.py :: _ball :: pick = max if name == \"max\" else min #0": {
+  "class": "none",
+  "owner": "Sage kernel"
+ },
+ "lib/_sage_expr_const.py :: _real_function :: if name in _REAL_FUNCTIONS or name in (\"max\", \"min\"): #0": {
+  "class": "none",
+  "owner": "Sage kernel"
+ },
+ "lib/_sage_expr_const.py :: order_sign :: except (ArithmeticError, ValueError, TypeError, NotImplementedError): #0": {
+  "class": "none",
+  "owner": "Sage kernel"
+ }
+}

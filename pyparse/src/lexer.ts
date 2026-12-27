@@ -159,12 +159,13 @@ export class TokState {
   /** whether the source had no line end of its own at its end (one is added) */
   addedNewline = false;
 
-  constructor(source: string, opts: { sage?: boolean; warn?: (w: ParseWarning) => void } = {}) {
+  constructor(source: string, opts: { sage?: boolean; warn?: (w: ParseWarning) => void; bareEnd?: boolean } = {}) {
     this.sage = !!opts.sage;
     this.warn = opts.warn ?? null;
-    // translate_newlines: \r\n and \r -> \n, and end exec input with a newline.
+    // translate_newlines: \r\n and \r -> \n, and end exec input with a newline (opts.bareEnd: eval mode's, left as
+    // it is: an error at its end is at the end marker, which has no column).
     let s = source.replace(/\r\n?/g, "\n");
-    if (s.length > 0 && !s.endsWith("\n")) {
+    if (!opts.bareEnd && s.length > 0 && !s.endsWith("\n")) {
       s += "\n";
       this.addedNewline = true;
     }

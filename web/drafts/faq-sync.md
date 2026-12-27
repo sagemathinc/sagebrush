@@ -4,8 +4,8 @@
 
 Your synced data stays, read-only, for 90 days.
 
-- **Nothing is deleted at once.** Your files, notebooks and boards stay on the server, read-only. You can open and read them from any of your devices, but changes aren't synced until your plan includes sync again.
-- **You can download everything at any time,** with "Download all" in the Sync panel, or as the export of a single file or document.
+- **Nothing is deleted at once.** Your files and notebooks stay on the server, encrypted and read-only. You can open and read them on any device that has your keys, but changes aren't synced until your plan includes sync again.
+- **You can download everything at any time,** with "Download all" in the Sync panel, or as the export of a single file or notebook. Either needs a device with your keys, or your recovery code: the server can't read your data, so it can't send it to you readable. (Boards' contents and notebooks' outputs don't sync, so they are only on the devices that made them.)
 - **Your copies on your own devices are never touched.** They stay on each device whatever happens on the server.
 - **After 90 days, your synced data is deleted from the server,** in the same way as "Delete my synced data". We email you when your plan stops including sync, and again about two weeks before the deletion.
 - **If your plan includes sync again within the 90 days,** sync starts again where it left off, and nothing is deleted.

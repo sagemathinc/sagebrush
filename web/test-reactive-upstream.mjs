@@ -1,4 +1,4 @@
-// ci: web-browser/notebook order=81
+// ci: web-browser/reactive order=81
 // A Run in the reactive notebook runs what the cell needs first, in headless Chromium on the full page (web/dist):
 //   - a cell typed and never run that the cell reads runs first (Python and Sage: a = 10, then print(a+1));
 //   - said over the cell while it runs ("Running 1 cell this needs…");
@@ -80,6 +80,16 @@ try {
   const said = await until("sagebrush.notebook.cells()[1].el.querySelector('.upstream')?.textContent === 'Running 1 cell this needs…'", 10000).catch(() => false);
   await ev("window.__p.then(() => 1)");
   ok(said && (await out(1)) === "3" && !(await ev("!!sagebrush.notebook.cells()[1].el.querySelector('.upstream')")), `said while it runs ("Running 1 cell this needs…"), gone after (${JSON.stringify(await out(1))})`);
+  // (as many as run: an object changed in place is made anew first, by all the cells that change it)
+  await fresh("python", ["import time\ntime.sleep(1.5)\nx = []", "x.append(1)", "x.append(2)", "print(x)"]);
+  await run([0, 1, 2, 3]);
+  await ev("sagebrush.kernel.restart(); true");
+  await until("sagebrush.kernel.ready", 15000);
+  await until("sagebrush.notebook.cells()[0].el.classList.contains('stale')", 10000);
+  await ev("(window.__p = sagebrush.notebook.run(sagebrush.notebook.cells()[3]), 1)");
+  const three = await until("sagebrush.notebook.cells()[3].el.querySelector('.upstream')?.textContent === 'Running 3 cells this needs…'", 10000).then(() => true, () => false);
+  const rm = await ev("window.__p.then((r) => r.ran.length)");
+  ok(three && rm === 4 && (await out(3)) === "[1, 2]", `an object changed in place: "Running 3 cells this needs…", and three run first (${JSON.stringify([three, rm, await out(3)])})`);
   // a chain, and a never-run cell not needed
   await fresh("python", ["x = 2", "print('UNRELATED')", "y = x * 3", "print(y + 1)"]);
   const rc = await run(3);
@@ -175,7 +185,7 @@ try {
   ok(line2 && (await out(1)) === "17" && !(await ev(`!!${skip}`)), `the line goes when the cell it needs is run some other way (${JSON.stringify([line2, await out(1)])})`);
 
   // a remote kernel's Run runs only the cell: the line says what it needs, with no button (the page's remote branch,
-  // on this interpreter marked remote for the row; the remote kernel itself: test-remote-preview.mjs)
+  // on this interpreter marked remote for the row; the remote kernel itself: test-remote-kernel.mjs)
   await set(["a = 8"]);
   await ev("(sagebrush.notebook.kernel.remote = true, 1)");
   // (a person's Run, its button: the remote branch is theirs)
@@ -239,8 +249,8 @@ try {
   const o7932 = await out(at7932), pick7932 = await ev("document.querySelector('#kernelpick').value");
   ok(!/\b15\b/.test(o7932) && /reactive notebook/.test(o7932) && pick7932 === `host:${HOST_ID}`, `a machine named in the address with reactive off stays the choice, its Run refused, nothing run in this browser (#7932) (${JSON.stringify([o7932, pick7932])})`);
   ok(await ev("[...document.querySelectorAll('button')].some((b) => b.textContent === 'Turn reactive on')"), "and the status offers turning reactive on (#7932)");
-  // (another choice takes the machine's actions with it at once, before anything loads (Codex #16275 r1, 3))
-  await ev(`(() => { const k = document.querySelector('#kernelpick'); k.value = 'paired'; k.dispatchEvent(new Event('change')); return true; })()`);
+  // (This browser chosen: the machine's actions go with it at once (Codex #16275 r1, 3))
+  await ev(`(() => { const k = document.querySelector('#kernelpick'); k.value = 'local'; k.dispatchEvent(new Event('change')); return true; })()`);
   ok(!(await ev("[...document.querySelectorAll('button')].some((b) => b.textContent === 'Turn reactive on')")), "another choice takes the machine's Turn reactive on away at once (#7932)");
   // (Turn reactive on: the same notebook, reactive, with the machine still the choice; the address names it again, so
   //  the reload never opens on This browser (Codex #16275 r1, 2); unreachable here, its Run is refused, nothing run)

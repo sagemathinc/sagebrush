@@ -163,3 +163,43 @@ export const exactNotebook = (doc: any): any => (!doc || !Array.isArray(doc.cell
   ...putNumbers(doc),
   cells: doc.cells.map((c: any) => (object(c) ? { ...putNumbers(c), ...(Array.isArray(c.outputs) ? { outputs: c.outputs.map((o: any) => (object(o) ? putNumbers(o) : o)) } : {}) } : c)),
 });
+
+/** Where a file's own `sagebrush` that can't hold a mark is noted beside one (withMark): its JSON text. */
+const REPLACED = "replaced";
+/** The value such a note is of, in a list; undefined for a text that is no such note.  An object with keys holds the marks
+ * itself, and is never one, but for the object that would be taken for a note (isNote). */
+function notedValue(text: unknown): [any] | undefined {
+  if (typeof text !== "string") return undefined;
+  try { const v = parseExact(text); return !plain(v) || !Object.keys(v).length || isNote(v) ? [v] : undefined; } catch { return undefined; }
+}
+/** Whether a `sagebrush` with no mark in it is only a note: withMark never leaves one, so it is the file's own. */
+const isNote = (sb: any): boolean => Object.keys(sb).every((k) => k === REPLACED || k === "numbers") && !!notedValue(sb[REPLACED]);
+/** `metadata` (a cell's or a notebook's) with a mark of Sagebrush's own, `sagebrush[key]`, set to `value`, or (undefined)
+ * taken out; null for none left.  A `sagebrush` of the file's that can't hold a mark ("x", 3, null, {}, or an object that
+ * is itself like the note) is noted beside it, as its JSON text, and is there again when the last mark goes: as putNumbers
+ * puts it back.  `metadata` isn't changed. */
+export function withMark(metadata: any, key: string, value: unknown): any {
+  const md = { ...(metadata ?? {}) }, has = Object.hasOwn(md, "sagebrush"), old = md.sagebrush;
+  if (value === undefined && !(plain(old) && Object.hasOwn(old, key))) return metadata ?? null;
+  let sb = plain(old) ? { ...old } : {};
+  if (value !== undefined) {
+    // (already noted, for numbers beside it: by one of the two notes, never both.  The note there may also be of the numbers
+    // in an object that holds the marks itself: left as it is)
+    const noted = plain(sb.numbers) ? sb.numbers[SB] : undefined;
+    if (notedValue(noted) && !Object.hasOwn(sb, REPLACED)) {
+      const { [SB]: _was, ...numbers } = sb.numbers;
+      if (Object.keys(numbers).length) sb.numbers = numbers; else delete sb.numbers;
+      sb[REPLACED] = noted;
+    } else if (isNote(sb)) sb[REPLACED] = JSON.stringify({ [REPLACED]: sb[REPLACED] });
+    else if (has && !Object.keys(sb).length) sb[REPLACED] = stringifyExact(old);
+    sb[key] = value;
+  } else {
+    delete sb[key];
+    if (isNote(sb)) {
+      const { [REPLACED]: text, ...rest } = sb, [own] = notedValue(text)!;
+      sb = plain(own) && Object.keys(own).length ? { ...own, ...rest } : { numbers: { ...(plain(rest.numbers) ? rest.numbers : {}), [SB]: text } };
+    }
+  }
+  if (Object.keys(sb).length) md.sagebrush = sb; else delete md.sagebrush;
+  return Object.keys(md).length ? md : null;
+}

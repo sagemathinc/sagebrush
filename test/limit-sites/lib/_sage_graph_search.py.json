@@ -1,0 +1,35 @@
+{
+ "lib/_sage_graph_search.py :: guard :: if need > limit: #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "explained": true,
+  "owner": "Sage kernel",
+  "reason": "Graph workspace estimates against a quarter of the heap raise SagebrushMemoryError."
+ },
+ "lib/_sage_graph_search.py :: guard :: limit = heap_figure() // 4 #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "explained": true,
+  "owner": "Sage kernel",
+  "reason": "Graph workspace estimates against a quarter of the heap raise SagebrushMemoryError."
+ },
+ "lib/_sage_graph_search.py :: guard :: raise memory_guard(\"Graph search\", need, limit, \"one graph computation\") #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "explained": true,
+  "owner": "Sage kernel",
+  "reason": "Graph workspace estimates against a quarter of the heap raise SagebrushMemoryError."
+ }
+}

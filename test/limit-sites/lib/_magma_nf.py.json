@@ -1,5 +1,5 @@
 {
- "lib/_magma_nf.py ::  :: from _magma import (MagmaError, _CYCLO_CLASS_MAX, _Fraction, _MOrder, _global_name, _m_num, _math, _sp, #0": {
+ "lib/_magma_nf.py ::  :: from _magma import (MagmaError, _CYCLO_CLASS_MAX, _Fraction, _MOrder, _MOrderField, _cyc_elt, _global_name, _m_num, #0": {
   "class": "none",
   "owner": "Magma compatibility",
   "reason": "the existing _CYCLO_CLASS_MAX refusal and the order cached on its field, with their classes in this module"
@@ -18,5 +18,20 @@
   "class": "none",
   "owner": "Magma compatibility",
   "reason": "the existing _CYCLO_CLASS_MAX refusal and the order cached on its field, with their classes in this module"
+ },
+ "lib/_magma_nf.py :: _MOrderElt._magma_parent :: return self._K._maximal_order() #0": {
+  "class": "none",
+  "owner": "Magma compatibility",
+  "reason": "The maximal order provides the integral basis and parent of a prime ideal or its generators."
+ },
+ "lib/_magma_nf.py :: _MOrderFraction.__repr__ :: name = _global_name(self._magma_parent()) or _global_name(self._K._maximal_order()) or \"$\" #0": {
+  "class": "none",
+  "owner": "Magma compatibility",
+  "reason": "The maximal order supplies the name and basis for its fraction field."
+ },
+ "lib/_magma_nf.py :: _MOrderFraction.coords :: return _order_coords(self, self._K._maximal_order()._integral_basis(), integral=False) #0": {
+  "class": "none",
+  "owner": "Magma compatibility",
+  "reason": "The maximal order supplies the name and basis for its fraction field."
  }
 }

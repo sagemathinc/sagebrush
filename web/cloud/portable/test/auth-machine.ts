@@ -13,11 +13,13 @@ import { Database } from "bun:sqlite";
 import { mkdirSync, readdirSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { migrate, ownMigrations, type Migration } from "../migrate";
-import { bootstrap, byEmail, commitForcedChange, CORE_LOCAL, insertAccount, insertSession, issuePending, livePending, liveSession, nowS, PENDING_MAX, PENDING_PER_ACCOUNT, sha256Hex, SESSION_IDLE_S, SESSIONS_MAX } from "../auth/store";
+import { bootstrap, byEmail, commitForcedChange, CORE_LOCAL, insertAccount, insertSession, issuePending, livePending, liveSession, nowS, PENDING_MAX, PENDING_PER_ACCOUNT, sha256Hex, SESSION_IDLE_S, SESSIONS_MAX, touchSession } from "../auth/store";
 import { change, enable, finish, lock, OpRefused, promote, reconcile, resumeAll, setLimit } from "../auth/machine";
 import { blocked, fail, Gate, GLOBAL_FAILS, MAX_ROWS, succeeded } from "../auth/limits";
 import { makeOtp, makeVerifier, normalizeOtp, SCRYPT_GATE, verify } from "../auth/password";
 import { handleAuth, type AuthDeps } from "../auth/http";
+import { FRESH_DEFAULT_MS } from "../../auth/fresh-grant";
+import { freshCovers } from "../../auth/sensitive";
 import { runCommand } from "../auth/control";
 
 const dir = process.argv[2];
@@ -57,6 +59,16 @@ db.query("UPDATE selfhost_accounts SET must_change = 0 WHERE account_id = ?").ru
 const s1 = insertSession(db, userId)!;
 const s2 = insertSession(db, userId)!;
 const adminSess = insertSession(db, admin.account_id)!;
+{
+  const at = (token: string) => (db.query("SELECT reauth_ms, fresh_until FROM sessions WHERE token_hash = ?").get(sha256Hex(token)) as { reauth_ms: number | null; fresh_until: number | null });
+  const covers = () => { const x = at(s1.token); return freshCovers({ reauthMs: x.reauth_ms, freshUntil: x.fresh_until }, Date.now()); };
+  const s = at(s1.token);
+  ok(s.reauth_ms !== null && covers() && s.reauth_ms <= Date.now() && s.fresh_until === s.reauth_ms + FRESH_DEFAULT_MS, "a session made by a password is a sign-in confirmed then, for the default time and no longer");
+  db.query("UPDATE sessions SET reauth_ms = reauth_ms - ?1, fresh_until = fresh_until - ?1 WHERE token_hash = ?2").run(FRESH_DEFAULT_MS + 1, sha256Hex(s1.token));
+  db.query("UPDATE sessions SET last_used = last_used - 7200, expires = expires - 7200 WHERE token_hash = ?").run(sha256Hex(s1.token));
+  touchSession(db, s1.token);
+  ok(!covers(), "\u2026and only then: using it doesn't confirm it again");
+}
 const web = { kind: "web" as const, account: admin.account_id, session: sha256Hex(adminSess.token) };
 
 // ---- a revoke that fails: locked, closed, nothing irreversible; resumed later

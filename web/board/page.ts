@@ -58,6 +58,7 @@ import { canon, boardMerge3 } from "./merge";
 const pageMerge = (base: any[], head: any[], local: any[]) => boardMerge3(base, head, local, { work: 2_000_000 });
 import { mountBoard, type BoardHost, type BoardTimeTravel } from "./mount";
 import { DOC_INDEX, prepareIndex, type DocEntry } from "../docsearch";
+import { keepOffline } from "../keep-offline";
 import { answerChannel, type AnswerChannel } from "./channel";
 import { EditChannel, EDIT_BOUNDS, inlinePictures, utf8Length, type Kept } from "./edit-channel";
 import { PictureChannel, byReference } from "./edit-pictures";
@@ -107,6 +108,11 @@ declare const __SB_TEX_EDITOR__: boolean;
 import { modeOf, modeKey, rememberMode } from "../doc-mode";
 import { tauri } from "../tauri-ipc";
 import { exact } from "../shell/exact";
+import { fetchEditor } from "../mdedit/option";
+
+// (the site's own page, also beside a chat; an exported file may be on any site, and a frame has no worker. First of all,
+//  for the page may be closed while its document is still being read)
+if (!embedded() && /^\/board\/(index\.html)?$/.test(location.pathname)) keepOffline("/board/");
 // (the app's IPC: the desktop app has no window.__TAURI__ global, web/tauri-ipc.ts)
 const TAURI = tauri();
 // (this build's boards work under an active journal (plan-sync-slice2-client r4 §2, option (ii) of Oct 27): a
@@ -235,7 +241,7 @@ const ws: Workspace | null = embedded() || q.has("items") || q.has("strokes") ||
 }).catch((e) => {
   console.warn("workspace:", e);
   // (the workspace can't be opened: said, never taken for a first visit)
-  showLossNotice({ durability: { state: "unknown", why: String((e as Error)?.message ?? e) } });
+  showLossNotice({ durability: { state: (e as { code?: string })?.code === "locked" ? "locked" : "unknown", why: String((e as Error)?.message ?? e) } });
   return null;
 }), 5000, null);
 if (!ws) wsAbandoned = true;
@@ -1237,18 +1243,27 @@ async function departWork(what: string, work: (signal: AbortSignal) => Promise<s
  * (what was typed while the last save was made, kept too); true to go: then the page goes in the
  * same step, with nothing written between.  False, said why: this board stays open. */
 async function settled(what: string): Promise<boolean> {
+  const why = await unsettled();
+  if (why) alert(`"${what}" isn't opened: ${why}`);
+  return why === null;
+}
+/** Whether `work` ended, waited for but not for good (one that waits on a lock another tab never gives up, or on a
+ * download that stalls: LIMIT-59D-1). */
+function inTime(work: Promise<unknown>): Promise<boolean> {
+  let late: ReturnType<typeof setTimeout> | undefined;
+  return Promise.race([work.then(() => true), new Promise<boolean>((r) => (late = setTimeout(() => r(false), DEPART_MS)))]).finally(() => clearTimeout(late));
+}
+/** The same, unsaid: null once everything is kept, or why it isn't ("" with nothing to say). */
+async function unsettled(): Promise<string | null> {
   for (let i = 0; ; i++) {
-    try { await mounted.keepWriting(); } catch (err) { alert(`"${what}" isn't opened: what was being written here couldn't be kept (${String((err as Error)?.message ?? err).slice(0, 200)}), so this board stays open.`); return false; }
-    // (the saves waited for, but not for good: one that waits on a lock another tab never gives up
-    // goes on, and this board stays; LIMIT-59D-1)
-    let late: ReturnType<typeof setTimeout> | undefined;
-    const saved = await Promise.race([wsFlush().then(() => true), new Promise<boolean>((r) => (late = setTimeout(() => r(false), DEPART_MS)))]);
-    clearTimeout(late);
-    if (!saved) { alert(`"${what}" isn't opened: this board's last changes are still being saved (your files are busy), so it stays open. Try again in a moment.`); return false; }
-    if (local && ws && wsRefused) { alert(`"${what}" isn't opened: this board's last changes aren't kept in your files (${String(wsRefused.message).slice(0, 200)}), so it stays open. Download it (File) to keep them.`); return false; }
-    if (!mounted.writing()) return true;
+    try { if (!(await inTime(mounted.keepWriting()))) return "this board's last change is still being drawn (a picture or the math in it is slow to load), so it stays open. Try again in a moment."; } catch (err) { return `what was being written here couldn't be kept (${String((err as Error)?.message ?? err).slice(0, 200)}), so this board stays open.`; }
+    const saves = wsFlush();
+    if (!(await inTime(saves))) return "this board's last changes are still being saved (your files are busy), so it stays open. Try again in a moment.";
+    if (local && ws && wsRefused) return `this board's last changes aren't kept in your files (${String(wsRefused.message).slice(0, 200)}), so it stays open. Download it (File) to keep them.`;
+    // (nothing changed meanwhile, being drawn or waiting to be saved: only then is everything kept)
+    if (!mounted.writing() && !mounted.unkept() && wsFlush() === saves) return null;
     // (someone writing on and on as the page tries to go: after 10 passes it stays, nothing lost)
-    if (i >= 9) return false;
+    if (i >= 9) return "";
   }
 }
 // (this board, opened: first in the File menu's Recent, both pages')
@@ -1576,6 +1591,8 @@ const host: BoardHost = {
     const own = document.getElementById("sb-math")?.textContent;
     return import(own ? URL.createObjectURL(new Blob([own], { type: "text/javascript" })) : new URL("../sagebrush-math.js", import.meta.url).href);
   },
+  // (an exported file has no such file beside it: its notes are written as blocks)
+  mdEditor: file ? undefined : () => fetchEditor<import("./inplace").MdModule>(new URL("../sagebrush-mdeditor.js", import.meta.url).href),
   // TimeTravel: patchflow (in sagebrush-history.js) and a database of its own; not in an exported file
   // (each document its own: by its name beside it in this browser)
   // (the board journal: the journal store's versions, the ones from before it first, through a facade)
@@ -1694,6 +1711,19 @@ if (openAsFailed && host.store) {
   host.store.load = async () => { const r = await load0(); return r ? { ...r, notice: openAsFailed + (r.notice ? "\n\n" + r.notice : "") } : r; };
 }
 const mounted = mountBoard(document.getElementById("board")!, host);
+// (for the page whose pane this is in, of this very origin: Activity)
+if (q.get("embed") === "1") (window as any).sagebrushBoard = { tab: TAB, kernel: mounted.kernel, stop: mounted.stop };
+// (embedded in the Agents page's pane: that page asks before it loads afresh, {t: "may-close", id}, as it asks a .tex's
+//  editor, and hears whether everything here is kept, {t: "may-close", id, ok}; only from the frame's own parent, of this
+//  very origin. Marked in one step with the board: from here there may be something to keep)
+if (q.get("embed") === "1" && window.parent !== window) {
+  document.documentElement.dataset.asks = "may-close";
+  addEventListener("message", (e) => {
+    if (e.source !== parent || e.origin !== location.origin || e.data?.t !== "may-close") return;
+    const id = e.data.id;
+    void unsettled().catch(() => "").then((why) => parent.postMessage({ t: "may-close", id, ok: why === null }, location.origin));
+  });
+}
 // the account, right of Share (../workspace/account.ts): Sign in, or your initial and its menu; the site's board page
 // only, not a board saved as a file; hidden for any other answer
 {
@@ -1739,10 +1769,13 @@ if (ws && !file && !TAURI) {
     } catch {}
     const procs: any[] = [{ tab: TAB, kind: "board" as const, name: document.title.replace(/\s*[\u00b7\u2014-]\s*Sagebrush$/, "") || "board", path, mode,
       state: document.hidden ? "hidden" : "idle", since: Math.round(performance.timeOrigin), heap: (performance as any).memory?.usedJSHeapSize }];
+    const state = mounted.kernel();
+    if (state === "running") procs[0].state = state;
+    if (state) procs[0].kernel = { state, key: "board", ...(state === "running" ? { end: "Stop" } : {}) };
     if (term) procs.push({ tab: TAB, kind: "terminal", name: "bash", mode: "bash", state: term.busy ? "running" : "idle", since: term.since });
     return procs;
   };
-  answerPresence(here);
+  answerPresence(here, (_, how) => { if (how !== "Stop" || mounted.kernel() !== "running") return false; mounted.stop(); return true; });
   const termBtn = document.querySelector<HTMLButtonElement>('#board [data-sbb="term"]');
   const termEnd = document.querySelector<HTMLButtonElement>('#board [data-sbb="termend"]');
   if (termBtn && ws) {
@@ -1879,13 +1912,11 @@ if (ws && !inPane) {
       // what is being written kept, every save made, a refused save said, never a second writer (the correctness review's E1-A5))
       saveOpen: async () => {
         for (let i = 0; ; i++) {
-          await mounted.keepWriting();
-          let late: ReturnType<typeof setTimeout> | undefined;
-          const saved = await Promise.race([wsFlush().then(() => true), new Promise<boolean>((r) => (late = setTimeout(() => r(false), DEPART_MS)))]);
-          clearTimeout(late);
-          if (!saved) throw new Error("this board's last changes are still being saved (your files are busy); try again in a moment");
+          if (!(await inTime(mounted.keepWriting()))) throw new Error("this board's last change is still being drawn (a picture or the math in it is slow to load); try again in a moment");
+          const saves = wsFlush();
+          if (!(await inTime(saves))) throw new Error("this board's last changes are still being saved (your files are busy); try again in a moment");
           if (local && ws && wsRefused) throw new Error(`this board's last changes aren't kept in your files (${String(wsRefused.message).slice(0, 200)}), so it isn't exported as it is now`);
-          if (!mounted.writing()) return;
+          if (!mounted.writing() && !mounted.unkept() && wsFlush() === saves) return;
           if (i >= 9) throw new Error("this board is still being written; try again in a moment");
         }
       },
@@ -1908,7 +1939,6 @@ if (ws && !inPane) {
   try { pref = localStorage.getItem("sagebrush-files-sidebar"); } catch {}
   if (pref === "1") show(true);
 }
-
 (window as any).board = mounted.board;
 (window as any).boardBench = mounted.bench;
 (window as any).sagebrush = { ...(window as any).sagebrush, leaving: () => held, board: mounted.agent, ...(ws ? { workspace: ws.forAgent("agent:page"), saveLog: () => wsLog.slice(), wsFlush } : {}),

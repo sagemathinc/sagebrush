@@ -159,8 +159,17 @@ export function objectType(name: string, bases: PyType[], dict: Map<string, any>
     Ctor = class extends layout {};
     Object.defineProperty(Ctor.prototype, "$cls", { value: cls, writable: true, configurable: true });
   } else {
-    const proto = Object.create(null);
-    proto.$cls = cls;
+    // (an exception's class: over its base's prototype, which has the accessors of the C fields, types.ts excFields)
+    const up = bases.find((b: any) => b.$excFields === true) as any;
+    const proto = Object.create(up === undefined ? null : up.$ctor.prototype);
+    if (up !== undefined) (cls as any).$excFields = true;
+    // (another base's fields too, class E(ValueError, OSError): one prototype, so its accessors copied)
+    for (const b of bases as any[]) {
+      if (b === up || b.$excFields !== true) continue;
+      for (let q = b.$ctor.prototype; q !== null; q = Object.getPrototypeOf(q))
+        for (const [k, d] of Object.entries(Object.getOwnPropertyDescriptors(q))) if ((d as any).get !== undefined && !(k in proto)) Object.defineProperty(proto, k, d as any);
+    }
+    Object.defineProperty(proto, "$cls", { value: cls, writable: true, enumerable: true, configurable: true });
     Ctor = function () {} as any;
     Ctor.prototype = proto;
     // V8 keeps a new prototype in slow dictionary mode until a named store
@@ -169,7 +178,9 @@ export function objectType(name: string, bases: PyType[], dict: Map<string, any>
     new Ctor().$warm = 0;
   }
   cls.$ctor = Ctor;
-  cls.$jsBase = layout === null ? null : layout === ListLayout || layout === TupleLayout ? layout : Ctor;
+  // (a layout marked $joins, _random.Random's, stays the builtin's own: two classes over it are bases together, as
+  // CPython's best_base finds one solid base for both)
+  cls.$jsBase = layout === null ? null : layout === ListLayout || layout === TupleLayout || layout.$joins === true ? layout : Ctor;
   finishType(cls, name, bases, dict, module);
   if (layout !== null && layout.prototype instanceof PrimBox) {
     const i = cls.$mro.findIndex((c) => c.$ctor === null && c.$jsBase !== undefined && c.$jsBase !== null);
@@ -283,6 +294,25 @@ export function bumpVersion(cls: PyType) {
   for (const s of cls.$subclasses) bumpVersion(s);
 }
 
+// The first name of each class's dict that was added after the class was made: the class's __dict__ view shows its slot
+// for the instances' __dict__ before it, where CPython's type_new puts it (types.ts's ClassMap)
+const firstAdded = new WeakMap<PyType, string>();
+export const firstAddedName = (cls: PyType): string | undefined => firstAdded.get(cls);
+export function classSet(cls: PyType, name: string, value: any): void {
+  if (!cls.$dict.has(name) && firstAdded.get(cls) === undefined) firstAdded.set(cls, name);
+  cls.$dict.set(name, value);
+}
+export function classDelete(cls: PyType, name: string): boolean {
+  if (firstAdded.get(cls) === name) {
+    // (the one added after it, if any, is now the first)
+    const names = [...cls.$dict.keys()];
+    const next = names[names.indexOf(name) + 1];
+    if (next === undefined) firstAdded.delete(cls);
+    else firstAdded.set(cls, next);
+  }
+  return cls.$dict.delete(name);
+}
+
 export function setTypeAttr(cls: PyType, name: string, value: any) {
   if (cls.$ctor === null && cls.$module === "builtins") raise(T.TypeError, `cannot set '${name}' attribute of immutable type '${cls.$name}'`);
   // a data descriptor of the metaclass takes it (type's __name__,
@@ -298,7 +328,7 @@ export function setTypeAttr(cls: PyType, name: string, value: any) {
     // (a data descriptor with no __set__, a delete-only one: CPython's AttributeError, never the class's dict)
     if (lookupType(typeOf(d), "__delete__") !== undefined) raise(T.AttributeError, "__set__");
   }
-  cls.$dict.set(name, value);
+  classSet(cls, name, value);
   bumpVersion(cls);
 }
 
@@ -320,7 +350,7 @@ export function delTypeAttr(cls: PyType, name: string) {
     }
     if (lookupType(typeOf(d), "__set__") !== undefined) raise(T.AttributeError, "__delete__");
   }
-  if (!cls.$dict.delete(name)) raise(T.AttributeError, `type object '${cls.$name}' has no attribute '${name}'`);
+  if (!classDelete(cls, name)) raise(T.AttributeError, `type object '${cls.$name}' has no attribute '${name}'`);
   bumpVersion(cls);
 }
 
@@ -562,6 +592,25 @@ export function bindArgs(name: string, s: Signature, pos: any[], names: string[]
   return out;
 }
 
+// A call with keywords bound to f's signature: a compiled function's by bindArgs alone; a builtin's with its counts and
+// its required arguments checked as CPython's _PyArg_UnpackKeywords checks them, since the bound arguments go to the
+// raw function, past the positional count's check
+export function bindCall(f: any, pos: any[], names: string[], values: any[]): any[] {
+  const s = f.$sig, range = f.$argRange;
+  if (f.$defn || range === undefined) return bindArgs(f.__name__, s, pos, names, values, f.$defn ? f : undefined);
+  const self = s.args[0] === "self" ? 1 : 0, total = s.args.length;
+  const plural = (n: number) => (n === 1 ? "" : "s");
+  if (self === 1 && f.$owner !== undefined && s.vararg === null && s.kwarg === null) {
+    const given = pos.length - self + names.length, most = total - self + s.kwonly.length;
+    if (given > most) raise(T.TypeError, `${f.__name__}() takes ${range[0] === most + self ? "exactly" : "at most"} ${most} ${pos.length === self ? "keyword " : ""}argument${plural(most)} (${given} given)`);
+    const need = Math.min(s.posonly, range[0]) - self;
+    if (pos.length - self < need) raise(T.TypeError, `${f.__name__}() takes ${need === total - self ? "exactly" : "at least"} ${need} positional argument${plural(need)} (${pos.length - self} given)`);
+  }
+  const out = bindArgs(f.__name__, s, pos, names, values);
+  for (let i = self; i < range[0] && i < total; i++) if (out[i] === undefined) raise(T.TypeError, `${f.__name__}() missing required argument '${s.args[i]}' (pos ${i + 1 - self})`);
+  return out;
+}
+
 export function tooManyArgs(f: any, given: number): never {
   tooManyPositional(String(f.__qualname__), f.$sig ? f.$sig.args.length : f.length, defaultsOf(f), given);
 }
@@ -667,7 +716,7 @@ export function callKw(f: any, pos: any[], names: string[], values: any[]): any 
       return f(...pos);
     }
     if (f.$kw !== undefined) return f.$kw(pos, names, values);
-    if (f.$sig !== undefined) return (f.$raw ?? f)(...bindArgs(f.__name__, f.$sig, pos, names, values, f.$defn ? f : undefined));
+    if (f.$sig !== undefined) return (f.$raw ?? f)(...bindCall(f, pos, names, values));
     // (a builtin method by its qualified name, str.ljust(), as CPython 3.14's)
     raise(T.TypeError, `${f.$builtinMethod && f.__qualname__ ? f.__qualname__ : (f.__name__ ?? f.$name ?? f.name)}() takes no keyword arguments`);
   }
@@ -817,7 +866,7 @@ export function abstractCheck(cls: PyType, excess: boolean): void {
   const what = names.length === 1 ? `abstract method '${names[0]}'` : `abstract methods ${names.map((n) => `'${n}'`).join(", ")}`;
   raise(T.TypeError, `Can't instantiate abstract class ${cls.$qualname ?? cls.$name} without an implementation for ${what}`);
 }
-export const objectNew = pyfn(function __new__(cls: PyType, ...args: any[]) {
+export const objectNew = builtin(function __new__(cls: PyType, ...args: any[]) {
   if (cls === undefined) raise(T.TypeError, "object.__new__(): not enough arguments");
   if (!isType(cls)) raise(T.TypeError, `object.__new__(X): X is not a type object (${typeName(cls)})`);
   if (cls.$ctor === null) raise(T.TypeError, `object.__new__(${(cls as any).$tpName ?? cls.$name}) is not safe, use ${(cls as any).$tpName ?? cls.$name}.__new__()`);
@@ -830,7 +879,7 @@ objectNew.$static = true; // (a builtin __new__ is static: never bound to an ins
 // it makes only the type's subtypes ("dict.__new__(object): object is not a
 // subtype of dict", as CPython's), through the next __new__ in its MRO
 function inheritedNew(owner: PyType): any {
-  const nw: any = pyfn(function __new__(cls: any, ...args: any[]) {
+  const nw: any = builtin(function __new__(cls: any, ...args: any[]) {
     if (cls === undefined) raise(T.TypeError, `${owner.$name}.__new__(): not enough arguments`);
     if (!isType(cls)) raise(T.TypeError, `${owner.$name}.__new__(X): X is not a type object (${typeName(cls)})`);
     if (!cls.$mro.includes(owner)) raise(T.TypeError, `${owner.$name}.__new__(${cls.$name}): ${cls.$name} is not a subtype of ${owner.$name}`);
@@ -927,7 +976,7 @@ function descrGet(d: any, o: any, t: PyType): any {
   if (typeof d === "function") return d.$pyfn === true && (o !== null || none) && d.$static !== true ? bindMethod(d, o) : d;
   if (d !== null && typeof d === "object") {
     if (none && typeOf(d) === T.getset_descriptor) {
-      if (!isinstance(o, d.owner)) raise(T.TypeError, `descriptor '${d.name}' for '${d.owner.$name}' objects doesn't apply to a 'NoneType' object`);
+      if (!isinstance(o, d.owner)) raise(T.TypeError, `descriptor '${d.name}' for '${d.owner.$tpName ?? d.owner.$name}' objects doesn't apply to a 'NoneType' object`);
       return d.get(o);
     }
     const g = lookupType(typeOf(d), "__get__");
@@ -1209,7 +1258,7 @@ export function selfChecked(f: any): any {
   const slot = f.$slotWrapper === true;
   const check = (self: any) => {
     if (self === undefined) raise(T.TypeError, slot ? `descriptor '${f.__name__}' of '${cls.$name}' object needs an argument` : `unbound method ${cls.$name}.${f.__name__}() needs an argument`);
-    if (!isinstance(self, cls)) raise(T.TypeError, slot ? `descriptor '${f.__name__}' requires a '${cls.$name}' object but received a '${typeName(self)}'` : `descriptor '${f.__name__}' for '${cls.$name}' objects doesn't apply to a '${typeName(self)}' object`);
+    if (!isinstance(self, cls)) raise(T.TypeError, slot ? `descriptor '${f.__name__}' requires a '${(cls as any).$tpName ?? cls.$name}' object but received a '${typeName(self)}'` : `descriptor '${f.__name__}' for '${(cls as any).$tpName ?? cls.$name}' objects doesn't apply to a '${typeName(self)}' object`);
   };
   // (int's, float's and str's own methods take a subclass instance, a box,
   // as self by its value, as CPython's: str.__eq__(K('ab'), 'ab'), or a
@@ -1241,7 +1290,8 @@ export function selfChecked(f: any): any {
     };
   } else if (f.$sig !== undefined) {
     c.$kw = (pos: any[], names: string[], values: any[]) => {
-      const a = bindArgs(f.__name__, f.$sig, pos, names, values);
+      if (pos.length === 0) check(undefined); // (the receiver is never a keyword)
+      const a = bindCall(f, pos, names, values);
       check(a[0]);
       if (prim && a[0] instanceof PrimBox) a[0] = a[0].$v;
       if (valueArgs) for (let i = 1; i < a.length; i++) a[i] = arg(a[i], i);
@@ -1426,6 +1476,8 @@ export function genericDelattr(o: any, name: string, t: PyType, key: any = name)
   if (key !== name) attrKeyCheck(key);
   if (reservedName(name)) reservedAttr(o, name);
   if (name === "__dict__" && hasInstanceDict(o) && lookupType(t, "__dict__") === lookupType(T.object, "__dict__") && !t.$mro.some((c: any) => c.$dictDescrCleared === true)) {
+    // (an exception's is a C descriptor's, which refuses)
+    if (t.$mro.includes(T.BaseException as any)) raise(T.TypeError, "cannot delete __dict__");
     if (isinstance(o, T.module)) raise(T.AttributeError, "readonly attribute");
     detachInstanceDict(o);
     for (const k of attrNames(o)) delete o[k];
@@ -1698,34 +1750,51 @@ export function setHardened(on: boolean): void {
 }
 export const isHardened = (): boolean => hardened;
 
-export function siteGet(name: string): (o: any) => any {
+// Each site is a closure of its own over its cache S. A person's code compiles the function that makes it for each site;
+// the library's modules (`library`, src/compile.ts) compile one for a kind, name and argument count: `--sage` makes
+// 17,934 sites at its start, of 2,478 kinds, most of them never called, and compiling each took 155 ms of it.
+const siteMakers = new Map<string, Function>();
+
+export function siteGet(name: string, library?: 1): (o: any) => any {
   // (mc, mv, mk: a __slots__ member's cache, which getattrMiss reads first; present from the start, so that its
   // test is one load of a field the object always has)
   const S = { c: null, v: -1, k: 0, val: undefined, tc: undefined as any, tv: -1, tval: undefined, mc: null as any, mv: -1, mk: "" };
-  const p = JSON.stringify(name);
-  const own = hardened ? `if (hasOwn.call(o, ${p})) { const t = o[${p}]; if (t !== undefined) return t; }` : `{ const t = o[${p}]; if (t !== undefined) return t; }`;
-  return new Function("S", "miss", "hasOwn", `"use strict"; return function get_${jsName(name)}(o) {
+  const key = `get${hardened ? "+" : "-"}${name}`;
+  let make = library === 1 ? siteMakers.get(key) : undefined;
+  if (make === undefined) {
+    const p = JSON.stringify(name);
+    const own = hardened ? `if (hasOwn.call(o, ${p})) { const t = o[${p}]; if (t !== undefined) return t; }` : `{ const t = o[${p}]; if (t !== undefined) return t; }`;
+    make = new Function("S", "miss", "hasOwn", `"use strict"; return function get_${jsName(name)}(o) {
   if (o != null && o.$cls === S.c && S.c.$ver === S.v) {
     if (S.k === 0) { ${own} }
     else if (o[${p}] === undefined || (S.c.$jsBase !== null && !hasOwn.call(o, ${p}))) return S.val;
   } else if (o === S.tc && o.$ver === S.tv) return S.tval;
   return miss(o, ${p}, S);
-};`)(S, getattrMiss, hasOwn);
+};`);
+    if (library === 1) siteMakers.set(key, make);
+  }
+  return make(S, getattrMiss, hasOwn);
 }
 
-export function siteSet(name: string): (o: any, v: any) => void {
+export function siteSet(name: string, library?: 1): (o: any, v: any) => void {
   // (mc, mv, mk: a __slots__ member's cache, which setattrMiss reads first, present from the start as siteGet's)
   const S = { c: null, v: -1, mc: null as any, mv: -1, mk: "" };
-  const p = JSON.stringify(name);
-  // A store to `__proto__` or `length` always takes the slow path (see putAttr).
-  const fast = name === "__proto__" || name === "length" ? "" : `if (o != null && o.$cls === S.c && S.c.$ver === S.v) { o[${p}] = v; return; }`;
-  return new Function("S", "miss", `"use strict"; return function set_${jsName(name)}(o, v) {
+  const key = `set${hardened ? "+" : "-"}${name}`;
+  let make = library === 1 ? siteMakers.get(key) : undefined;
+  if (make === undefined) {
+    const p = JSON.stringify(name);
+    // A store to `__proto__` or `length` always takes the slow path (see putAttr).
+    const fast = name === "__proto__" || name === "length" ? "" : `if (o != null && o.$cls === S.c && S.c.$ver === S.v) { o[${p}] = v; return; }`;
+    make = new Function("S", "miss", `"use strict"; return function set_${jsName(name)}(o, v) {
   ${fast}
   miss(o, ${p}, v, S);
-};`)(S, setattrMiss);
+};`);
+    if (library === 1) siteMakers.set(key, make);
+  }
+  return make(S, setattrMiss);
 }
 
-export function siteCall(name: string, n: number): (o: any, ...args: any[]) => any {
+export function siteCall(name: string, n: number, library?: 1): (o: any, ...args: any[]) => any {
   // (oc, ov: the class, and its version, of objects whose own dict holds the function called, a module's)
   const S: any = { next: 0, bk: 0, bfn: null, tc: undefined, tv: -1, tf: null, oc: null, ov: -1 };
   for (let i = 0; i < CALL_WAYS; i++) {
@@ -1733,11 +1802,14 @@ export function siteCall(name: string, n: number): (o: any, ...args: any[]) => a
     S["v" + i] = -1;
     S["f" + i] = null;
   }
-  const ps = Array.from({ length: n }, (_, i) => "a" + i).join(", ");
-  const c = n ? ", " : "";
-  const p = JSON.stringify(name);
-  const ways = Array.from({ length: CALL_WAYS }, (_, i) => `    if (k === S.c${i} && k.$ver === S.v${i}) return S.f${i}(o${c}${ps});`).join("\n");
-  return new Function("S", "miss", "kind", "hasOwn", `"use strict"; return function call_${jsName(name)}(o${c}${ps}) {
+  const key = `call${n}:${hardened ? "+" : "-"}${name}`;
+  let make = library === 1 ? siteMakers.get(key) : undefined;
+  if (make === undefined) {
+    const ps = Array.from({ length: n }, (_, i) => "a" + i).join(", ");
+    const c = n ? ", " : "";
+    const p = JSON.stringify(name);
+    const ways = Array.from({ length: CALL_WAYS }, (_, i) => `    if (k === S.c${i} && k.$ver === S.v${i}) return S.f${i}(o${c}${ps});`).join("\n");
+    make = new Function("S", "miss", "kind", "hasOwn", `"use strict"; return function call_${jsName(name)}(o${c}${ps}) {
   if (o != null) {
     const k = o.$cls;
     if (k !== undefined) {
@@ -1750,7 +1822,10 @@ ${ways}
   if (o === S.tc && o.$ver === S.tv) return S.tf(${ps});
   if (S.bk !== 0 && kind(o) === S.bk) return S.bfn(o${c}${ps});
   return miss(o, ${p}, [${ps}], S);
-};`)(S, callMethodMiss, builtinKind, hasOwn);
+};`);
+    if (library === 1) siteMakers.set(key, make);
+  }
+  return make(S, callMethodMiss, builtinKind, hasOwn);
 }
 
 // ------------------------------------------------------------------ exceptions
@@ -1902,7 +1977,7 @@ export function toPyExc(e: any): any {
   // (JavaScriptCore sizes a result before it computes or allocates it, so
   // nothing is spent first) It says which limit: the JavaScript engine's own,
   // a hard limit and no cap of ours, or memory the computer couldn't give.
-  if (e instanceof RangeError && /Invalid string length|Invalid array length|Array buffer allocation failed|Invalid typed array length|Maximum BigInt size exceeded|BigInt generated from this operation is too big|(Map|Set) maximum size exceeded|WebAssembly\.Memory\.grow|failed to grow memory|WebAssembly\.\w+\(\): Out of memory|^WebAssembly kernel workspace: /.test(e.message)) {
+  if (e instanceof RangeError && /^Failed to allocate memory|Invalid string length|Invalid array length|Array buffer allocation failed|Invalid typed array length|Maximum BigInt size exceeded|BigInt generated from this operation is too big|(Map|Set) maximum size exceeded|WebAssembly\.Memory\.grow|failed to grow memory|WebAssembly\.\w+\(\): Out of memory|^WebAssembly kernel workspace: /.test(e.message)) {
     // (a WebAssembly kernel's workspace, src/runtime/wasm_room.ts: its own words, with the bytes it needed)
     const why = /^WebAssembly kernel workspace: /.test(e.message) ? e.message : engineLimit(e.message);
     const r = why === undefined ? T.MemoryError() : T.MemoryError(why);
@@ -1965,6 +2040,8 @@ const ENGINE_LIMITS: [RegExp, string][] = [
   [/BigInt generated from this operation is too big/, "an int past the JavaScript engine's largest (2**20 bits in JavaScriptCore: Safari, Bun)"],
   [/Invalid typed array length/, "an array buffer past the JavaScript engine's length limit"],
   [/Array buffer allocation failed/, "the computer couldn't give the memory an array buffer needed"],
+  // (Node's own, its TextEncoder's among them: ERR_MEMORY_ALLOCATION_FAILED)
+  [/^Failed to allocate memory/, "the computer couldn't give the memory needed"],
   [/WebAssembly\.Memory\.grow\(\): Maximum memory size exceeded|would exceed the memory's declared maximum size|expects the delta to be a valid page count/, "a WebAssembly module's memory past its maximum (4 GiB at most: wasm32)"],
   // (Firefox's "failed to grow memory" doesn't say which: taken as the computer's)
   [/WebAssembly\.Memory\.grow|Unable to grow instance memory|failed to grow memory/, "a WebAssembly module's memory: more than the computer could give"],
@@ -2070,8 +2147,8 @@ function numAlias(d: PyDict, k: any, h: number): any {
   if (idx === null) {
     idx = d.$nidx = new Map();
     for (const pk of d.$m.keys()) {
-      if (typeof pk === "number" || typeof pk === "bigint") {
-        const h = hooks.hash(pk);
+      if (isNumericKey(pk)) {
+        const h = typeof pk === "symbol" ? 0 : hooks.hash(pk);
         const l = idx.get(h);
         if (l === undefined) idx.set(h, [pk]);
         else l.push(pk);
@@ -2176,6 +2253,7 @@ const instanceDicts = new WeakMap<object, PyDict>();
 function forgetKeyObject(o: any, name: string): void {
   instanceDicts.get(o)?.$orig?.delete(name);
 }
+export const instanceDictMade = (o: any): boolean => instanceDicts.get(o) !== undefined;
 export function instanceDict(o: any): PyDict {
   let d = instanceDicts.get(o);
   if (d === undefined) {
@@ -2262,7 +2340,14 @@ export const hooks: { hash: (x: any) => number; special: (o: any, name: string) 
   primProxy: (b) => b,
 };
 
-function primitiveKey(k: any): any {
+// A symbol keeps each boxed NaN on the Map fast path by identity. $orig
+// recovers the Python key. Its public hash stays zero for numeric aliases.
+const nanKeys = new WeakMap<object, symbol>();
+export function isNumericKey(k: any): boolean {
+  return typeof k === "number" || typeof k === "bigint" || typeof k === "symbol";
+}
+
+function primitiveKey(k: any, owner = k): any {
   switch (typeof k) {
     case "string":
     case "number":
@@ -2273,12 +2358,17 @@ function primitiveKey(k: any): any {
     case "object":
       if (k === null) return null;
       if (k instanceof FloatBox) {
+        if (Number.isNaN(k.v)) {
+          let key = nanKeys.get(owner);
+          if (key === undefined) nanKeys.set(owner, (key = Symbol()));
+          return key;
+        }
         const v = k.v + 0;
         return Number.isSafeInteger(v) ? v : Number.isFinite(v) ? BigInt(v) : v;
       }
       // A str/int/float subclass keeping the base __hash__ and __eq__ is
       // the same key as its value.
-      if (k instanceof PrimBox && lookupType(k.$cls, "__hash__")?.$unboxing === true && lookupType(k.$cls, "__eq__")?.$unboxing === true) return primitiveKey(k.$v);
+      if (k instanceof PrimBox && lookupType(k.$cls, "__hash__")?.$unboxing === true && lookupType(k.$cls, "__eq__")?.$unboxing === true) return primitiveKey(k.$v, k);
   }
   return undefined;
 }
@@ -2390,7 +2480,7 @@ export function dictSet(d: PyDict, k: any, v: any, kh?: number): void {
       }
     }
     if (p !== k && !d.$m.has(p)) (d.$orig ??= new Map()).set(p, k);
-    if (typeof p === "number" || typeof p === "bigint") {
+    if (isNumericKey(p)) {
       d.$hasNum = true;
       d.$nidx = null;
     }

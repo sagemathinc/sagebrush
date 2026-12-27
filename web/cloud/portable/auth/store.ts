@@ -105,10 +105,11 @@ export const SESSION = "__Host-sb_session", PENDING = "__Host-sb_pending";
 
 /**
  * A normal session for `account`, as core's own rows are: the token's SHA-256 stored, kind 'local', an idle limit, its
- * absolute end; in the same transaction as `also` (e.g. consuming a pending session).  Refused (null) at
+ * absolute end, and now as its last confirmed sign-in (reauth_ms: every caller has just checked, or set, the person's
+ * password; /auth/login signs in anew each time, so that is also how one confirms it), which counts for the default time
+ * (fresh_until: a password never gets a longer one); in the same transaction as `also`
+ * (e.g. consuming a pending session).  Refused (null) at
  * SESSIONS_MAX: nothing is evicted, so no live session ever loses its row without its sockets' revocation.
- * Every caller has just been given the account's password (typed or chosen), so the sign-in counts as confirmed now
- * (web/cloud/auth/sensitive.ts), for the default time: a password never gets a longer one.
  */
 export function insertSession(db: Database, account: string, also?: () => boolean): { token: string; expires: number } | null {
   const token = newToken();

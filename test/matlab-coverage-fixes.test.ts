@@ -318,7 +318,7 @@ test("more outputs and string arrays: log2, mode, polyfit, deal into cells, strj
     "try, polyfit(1:3, 1:3, 1, Weights=[1 1 1]), catch e, disp(e.message), end",
     // (deal's page: [C{:}] = deal(A1,A2,A3) and [D{1:3}] = deal(A1,A2,A3))
     "c = {0}; I = ones(1, 1e5); try, [c{I,I}] = deal(1); catch e, disp(e.message), end",
-    "c = cell(1, 2); try, [c{1:3}] = deal(1, 2, 3); catch e, disp(e.message), end",
+    "c = cell(1, 2); [c{1:3}] = deal(1, 2, 3); fprintf('%d ', size(c), c{:}); fprintf('\\n');",
     "C = cell(1,3); [C{:}] = deal(100, \"foo\", 1:5); D = cell(1,5); [D{1:3}] = deal(100, \"foo\", 1:5); fprintf('%d %s %d %d %d\\n', C{1}, C{2}, numel(C{3}), numel(D{3}), isempty(D{4}));",
     // (strjoin's page: one fewer delimiters than C, as literal text; a string array gives a string)
     "[m, s] = regexp('She sells sea shells by the seashore.', '[Ss]h.', 'match', 'split'); disp(strjoin(s, m));",
@@ -344,7 +344,7 @@ test("more outputs and string arrays: log2, mode, polyfit, deal into cells, strj
     "1.0000 0 1",
     "polyfit: the option Weights is not supported in Sagebrush.",
     "[C{...}] = ... with 10000000000 comma-separated outputs is beyond Sagebrush's limit of 100000.",
-    "[C{...}] = ... beyond the end of C (growing it) is not supported in Sagebrush.",
+    "1 3 1 2 3",
     "100 foo 5 5 1",
     "She sells sea shells by the seashore.",
     "a,b c string x-y",

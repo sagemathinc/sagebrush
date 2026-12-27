@@ -1,0 +1,842 @@
+('format', 0) '1'
+('format', 1) '12'
+('format', 2) '1'
+('format', 3) '1'
+('format', 4) 'FF RR SS FFx'
+('format', 5) 'FF RR SS'
+('format', 6) 'FF RR'
+('format', 7) 'FF 1'
+('format', 8) 'str'
+('format', 9) IndexError 'Replacement index 0 out of range for positional args tuple'
+('format', 10) KeyError "'a'"
+('format', 11) '1'
+('format', 12) TypeError "descriptor 'format' for 'str' objects doesn't apply to a 'int' object"
+('format', 13) ['FF']
+('format', 14) 'a  b'
+('format', 15) 'a  b'
+('format', 16) 'ba'
+('format', 17) 'ba'
+('format', 18) TypeError 'str.upper() takes no keyword arguments'
+('format', 19) TypeError 'str.center() takes no keyword arguments'
+('format', 20) ['a', 'b']
+('format', 21) b'\x00\x05'
+('format', 22) b'\xfb\xff'
+('format', 23) TypeError 'int.bit_length() takes no keyword arguments'
+('format', 24) 'x'
+('format', 25) '  x'
+('format', 26) 'x'
+('keywords', 0) TypeError 'replace() takes at least 2 positional arguments (1 given)'
+('keywords', 1) TypeError 'replace() takes at least 2 positional arguments (0 given)'
+('keywords', 2) TypeError 'replace() takes at least 2 positional arguments (1 given)'
+('keywords', 3) TypeError 'replace() takes at least 2 positional arguments (0 given)'
+('keywords', 4) TypeError 'replace() takes at most 3 arguments (4 given)'
+('keywords', 5) TypeError "replace() got an unexpected keyword argument 'x'"
+('keywords', 6) TypeError "'str' object cannot be interpreted as an integer"
+('keywords', 7) 'a-b'
+('keywords', 8) TypeError 'expandtabs() takes at most 1 argument (2 given)'
+('keywords', 9) TypeError "expandtabs() got an unexpected keyword argument 'x'"
+('keywords', 10) TypeError 'split() takes at most 2 arguments (3 given)'
+('keywords', 11) TypeError 'encode() takes at most 2 arguments (3 given)'
+('keywords', 12) ['a-b']
+('keywords', 13) ['a', 'b']
+('keywords', 14) TypeError 'replace() takes at least 2 positional arguments (1 given)'
+('keywords', 0) TypeError 'replace() takes at least 2 positional arguments (1 given)'
+('keywords', 1) TypeError 'replace() takes at least 2 positional arguments (0 given)'
+('keywords', 2) TypeError 'replace() takes at least 2 positional arguments (1 given)'
+('keywords', 3) TypeError 'replace() takes at least 2 positional arguments (0 given)'
+('keywords', 4) TypeError 'replace() takes at most 3 arguments (4 given)'
+('keywords', 5) TypeError "replace() got an unexpected keyword argument 'x'"
+('keywords', 6) TypeError "'str' object cannot be interpreted as an integer"
+('keywords', 7) 'a-b'
+('keywords', 8) TypeError 'expandtabs() takes at most 1 argument (2 given)'
+('keywords', 9) TypeError "expandtabs() got an unexpected keyword argument 'x'"
+('keywords', 10) TypeError 'split() takes at most 2 arguments (3 given)'
+('keywords', 11) TypeError 'encode() takes at most 2 arguments (3 given)'
+('keywords', 12) ['a-b']
+('keywords', 13) ['a', 'b']
+('keywords', 14) TypeError 'replace() takes at least 2 positional arguments (1 given)'
+('missing', 0) TypeError 'unbound method str.expandtabs() needs an argument'
+('missing', 1) TypeError 'unbound method str.replace() needs an argument'
+('missing', 2) TypeError 'replace() takes at least 2 positional arguments (1 given)'
+('missing', 3) 'a+b'
+('missing', 4) TypeError "descriptor 'replace' for 'str' objects doesn't apply to a 'int' object"
+('missing', 5) TypeError 'unbound method str.split() needs an argument'
+('missing', 6) TypeError 'to_bytes() takes at most 3 arguments (4 given)'
+('missing', 7) b'\x05'
+('missing', 8) TypeError "from_bytes() missing required argument 'bytes' (pos 1)"
+('missing', 9) [b'a', b'b']
+('missing', 10) TypeError "sub() missing required argument 'repl' (pos 1)"
+('missing', 11) TypeError "sub() missing required argument 'string' (pos 2)"
+('missing', 12) TypeError "search() missing required argument 'string' (pos 1)"
+('missing', 13) TypeError "sort() got an unexpected keyword argument 'x'"
+('missing', 14) TypeError "cast() missing required argument 'format' (pos 1)"
+('missing', 15) TypeError 'float.__round__() takes no keyword arguments'
+('missing', 16) TypeError 'bytes.fromhex() takes exactly one argument (0 given)'
+('missing', 17) TypeError 'bytearray.fromhex() takes exactly one argument (0 given)'
+('missing', 18) TypeError 'bytes.fromhex() takes exactly one argument (2 given)'
+('missing', 19) b'ab'
+('missing', 20) ('a', 1)
+('missing', 21) {'x': 'a', 'y': 1}
+('missing', 22) TypeError 'groups() takes at most 1 argument (2 given)'
+('missing', 23) TypeError "groupdict() got an unexpected keyword argument 'x'"
+('missing', 24) (7,)
+('missing', 25) TypeError 'list.index() takes no keyword arguments'
+('missing', 26) TypeError "unpack_from() missing required argument 'buffer' (pos 2)"
+('a', '.>ss') ValueError "Invalid format specifier '.>ss' for object of type 'str'"
+('a', '.>') 'a'
+('a', '.>5') '....a'
+('a', '.<5.') ValueError 'Format specifier missing precision'
+('a', 'x>5.') ValueError 'Format specifier missing precision'
+('a', '.,_') ValueError "Cannot specify both ',' and '_'."
+('a', '.,') 'a'
+('a', '._,') ValueError "Cannot specify both ',' and '_'."
+('a', ',_') ValueError "Cannot specify both ',' and '_'."
+('a', '_,') ValueError "Cannot specify both ',' and '_'."
+('a', ',,') ValueError "Cannot specify ',' with ','."
+('a', '.5,_') ValueError "Cannot specify both ',' and '_'."
+('a', '.>.') ValueError 'Format specifier missing precision'
+('a', '..') ValueError 'Format specifier missing precision'
+('a', '.x>5.') ValueError 'Format specifier missing precision'
+('a', '5.x') ValueError 'Format specifier missing precision'
+('a', '..5') ValueError 'Format specifier missing precision'
+('a', '=.') ValueError 'Format specifier missing precision'
+('a', '.^.5') 'a'
+('a', '>.5') 'a'
+('a', '>.') ValueError 'Format specifier missing precision'
+('a', '.>5.2z') ValueError "Unknown format code 'z' for object of type 'str'"
+('a', '.2,') 'a'
+('a', '.\x00') ValueError 'Format specifier missing precision'
+('a', '._x') ValueError "Unknown format code 'x' for object of type 'str'"
+(1, '.>ss') ValueError "Invalid format specifier '.>ss' for object of type 'int'"
+(1, '.>') '1'
+(1, '.>5') '....1'
+(1, '.<5.') ValueError 'Format specifier missing precision'
+(1, 'x>5.') ValueError 'Format specifier missing precision'
+(1, '.,_') ValueError "Cannot specify both ',' and '_'."
+(1, '.,') '1'
+(1, '._,') ValueError "Cannot specify both ',' and '_'."
+(1, ',_') ValueError "Cannot specify both ',' and '_'."
+(1, '_,') ValueError "Cannot specify both ',' and '_'."
+(1, ',,') ValueError "Cannot specify ',' with ','."
+(1, '.5,_') ValueError "Cannot specify both ',' and '_'."
+(1, '.>.') ValueError 'Format specifier missing precision'
+(1, '..') ValueError 'Format specifier missing precision'
+(1, '.x>5.') ValueError 'Format specifier missing precision'
+(1, '5.x') ValueError 'Format specifier missing precision'
+(1, '..5') ValueError 'Format specifier missing precision'
+(1, '=.') ValueError 'Format specifier missing precision'
+(1, '.^.5') ValueError 'Precision not allowed in integer format specifier'
+(1, '>.5') ValueError 'Precision not allowed in integer format specifier'
+(1, '>.') ValueError 'Format specifier missing precision'
+(1, '.>5.2z') ValueError "Unknown format code 'z' for object of type 'int'"
+(1, '.2,') ValueError 'Precision not allowed in integer format specifier'
+(1, '.\x00') ValueError 'Format specifier missing precision'
+(1, '._x') '1'
+(1.5, '.>ss') ValueError "Invalid format specifier '.>ss' for object of type 'float'"
+(1.5, '.>') '1.5'
+(1.5, '.>5') '..1.5'
+(1.5, '.<5.') ValueError 'Format specifier missing precision'
+(1.5, 'x>5.') ValueError 'Format specifier missing precision'
+(1.5, '.,_') ValueError "Cannot specify both ',' and '_'."
+(1.5, '.,') '1.5'
+(1.5, '._,') ValueError "Cannot specify both ',' and '_'."
+(1.5, ',_') ValueError "Cannot specify both ',' and '_'."
+(1.5, '_,') ValueError "Cannot specify both ',' and '_'."
+(1.5, ',,') ValueError "Cannot specify ',' with ','."
+(1.5, '.5,_') ValueError "Cannot specify both ',' and '_'."
+(1.5, '.>.') ValueError 'Format specifier missing precision'
+(1.5, '..') ValueError 'Format specifier missing precision'
+(1.5, '.x>5.') ValueError 'Format specifier missing precision'
+(1.5, '5.x') ValueError 'Format specifier missing precision'
+(1.5, '..5') ValueError 'Format specifier missing precision'
+(1.5, '=.') ValueError 'Format specifier missing precision'
+(1.5, '.^.5') '1.5'
+(1.5, '>.5') '1.5'
+(1.5, '>.') ValueError 'Format specifier missing precision'
+(1.5, '.>5.2z') ValueError "Unknown format code 'z' for object of type 'float'"
+(1.5, '.2,') '1.5'
+(1.5, '.\x00') ValueError 'Format specifier missing precision'
+(1.5, '._x') ValueError "Unknown format code 'x' for object of type 'float'"
+(1j, '.>ss') ValueError "Invalid format specifier '.>ss' for object of type 'complex'"
+(1j, '.>') '1j'
+(1j, '.>5') '...1j'
+(1j, '.<5.') ValueError 'Format specifier missing precision'
+(1j, 'x>5.') ValueError 'Format specifier missing precision'
+(1j, '.,_') ValueError "Cannot specify both ',' and '_'."
+(1j, '.,') '1j'
+(1j, '._,') ValueError "Cannot specify both ',' and '_'."
+(1j, ',_') ValueError "Cannot specify both ',' and '_'."
+(1j, '_,') ValueError "Cannot specify both ',' and '_'."
+(1j, ',,') ValueError "Cannot specify ',' with ','."
+(1j, '.5,_') ValueError "Cannot specify both ',' and '_'."
+(1j, '.>.') ValueError 'Format specifier missing precision'
+(1j, '..') ValueError 'Format specifier missing precision'
+(1j, '.x>5.') ValueError 'Format specifier missing precision'
+(1j, '5.x') ValueError 'Format specifier missing precision'
+(1j, '..5') ValueError 'Format specifier missing precision'
+(1j, '=.') ValueError 'Format specifier missing precision'
+(1j, '.^.5') '1j'
+(1j, '>.5') '1j'
+(1j, '>.') ValueError 'Format specifier missing precision'
+(1j, '.>5.2z') ValueError "Unknown format code 'z' for object of type 'complex'"
+(1j, '.2,') '1j'
+(1j, '.\x00') ValueError 'Format specifier missing precision'
+(1j, '._x') ValueError "Unknown format code 'x' for object of type 'complex'"
+(True, '.>ss') ValueError "Invalid format specifier '.>ss' for object of type 'bool'"
+(True, '.>') '1'
+(True, '.>5') '....1'
+(True, '.<5.') ValueError 'Format specifier missing precision'
+(True, 'x>5.') ValueError 'Format specifier missing precision'
+(True, '.,_') ValueError "Cannot specify both ',' and '_'."
+(True, '.,') '1'
+(True, '._,') ValueError "Cannot specify both ',' and '_'."
+(True, ',_') ValueError "Cannot specify both ',' and '_'."
+(True, '_,') ValueError "Cannot specify both ',' and '_'."
+(True, ',,') ValueError "Cannot specify ',' with ','."
+(True, '.5,_') ValueError "Cannot specify both ',' and '_'."
+(True, '.>.') ValueError 'Format specifier missing precision'
+(True, '..') ValueError 'Format specifier missing precision'
+(True, '.x>5.') ValueError 'Format specifier missing precision'
+(True, '5.x') ValueError 'Format specifier missing precision'
+(True, '..5') ValueError 'Format specifier missing precision'
+(True, '=.') ValueError 'Format specifier missing precision'
+(True, '.^.5') ValueError 'Precision not allowed in integer format specifier'
+(True, '>.5') ValueError 'Precision not allowed in integer format specifier'
+(True, '>.') ValueError 'Format specifier missing precision'
+(True, '.>5.2z') ValueError "Unknown format code 'z' for object of type 'bool'"
+(True, '.2,') ValueError 'Precision not allowed in integer format specifier'
+(True, '.\x00') ValueError 'Format specifier missing precision'
+(True, '._x') '1'
+(1j, '05s') ValueError "Unknown format code 's' for object of type 'complex'"
+(1j, '=5x') ValueError "Unknown format code 'x' for object of type 'complex'"
+(1j, '05%') ValueError "Unknown format code '%' for object of type 'complex'"
+(1j, '05') ValueError 'Zero padding is not allowed in complex format specifier'
+(1j, '=5f') ValueError "'=' alignment flag is not allowed in complex format specifier"
+(1j, '\xe9') ValueError "Unknown format code '\\xe9' for object of type 'complex'"
+(1j, '05\xe9') ValueError "Unknown format code '\\xe9' for object of type 'complex'"
+(1j, '05.2f') ValueError 'Zero padding is not allowed in complex format specifier'
+(1j, 'x=5') ValueError "'=' alignment flag is not allowed in complex format specifier"
+b'%\x80' OverflowError 'character argument not in range(0x110000)'
+b'%\xff%d' OverflowError 'character argument not in range(0x110000)'
+b'%5\x80' ValueError "unsupported format character '\x80' (0x80) at index 2"
+b'%z' ValueError "unsupported format character 'z' (0x7a) at index 1"
+bytearray(b'%\x80') OverflowError 'character argument not in range(0x110000)'
+('callback', 'Ex') b'cnewc'
+('callback', 'Ba') b'cnewc'
+('callback', 'Er') TypeError 'sequence item 1: expected a bytes-like object, Er found'
+('callback', 'En') TypeError 'sequence item 1: expected a bytes-like object, En found'
+('callback', 'Es') TypeError 'sequence item 1: expected a bytes-like object, Es found'
+('callback', 'By') b'cnewc'
+('callback', 'memoryview') b'cac'
+('callback', 'list') TypeError 'sequence item 1: expected a bytes-like object, list found'
+('callback', 'F') TypeError 'sequence item 1: expected a bytes-like object, F found'
+('callback', 'NoneType') b'cc'
+(0, 'expand, bytes') b'new'
+(0, 'expand, str') b'new'
+(0, 'sub, bytes') b'newnew'
+(0, 'sub, str') TypeError 'sequence item 0: expected str instance, Ba found'
+(0, 'sub, no match') b'bb'
+(1, 'expand, bytes') b'naa'
+(1, 'expand, str') TypeError 'sequence item 1: expected a bytes-like object, str found'
+(1, 'sub, bytes') b'naanaa'
+(1, 'sub, str') TypeError 'sequence item 1: expected a bytes-like object, str found'
+(1, 'sub, no match') b'bb'
+(2, 'expand, bytes') b'new'
+(2, 'expand, str') b'new'
+(2, 'sub, bytes') b'newnew'
+(2, 'sub, str') TypeError 'sequence item 0: expected str instance, Ex found'
+(2, 'sub, no match') b'bb'
+(3, 'expand, bytes') b'na'
+(3, 'expand, str') TypeError 'sequence item 1: expected a bytes-like object, str found'
+(3, 'sub, bytes') b'nana'
+(3, 'sub, str') TypeError 'sequence item 1: expected a bytes-like object, str found'
+(3, 'sub, no match') b'bb'
+(4, 'expand, bytes') b'na'
+(4, 'expand, str') TypeError 'sequence item 1: expected a bytes-like object, str found'
+(4, 'sub, bytes') b'nana'
+(4, 'sub, str') TypeError 'sequence item 1: expected a bytes-like object, str found'
+(4, 'sub, no match') b'bb'
+(5, 'expand, bytes') b'aa'
+(5, 'expand, str') TypeError 'sequence item 1: expected a bytes-like object, str found'
+(5, 'sub, bytes') b'aaaa'
+(5, 'sub, str') TypeError 'sequence item 1: expected a bytes-like object, str found'
+(5, 'sub, no match') b'bb'
+(6, 'expand, bytes') b'ola'
+(6, 'expand, str') TypeError 'sequence item 1: expected a bytes-like object, str found'
+(6, 'sub, bytes') b'newnew'
+(6, 'sub, str') TypeError 'sequence item 0: expected str instance, By found'
+(6, 'sub, no match') b'bb'
+(7, 'expand, bytes') ValueError 'hash'
+(7, 'expand, str') ValueError 'hash'
+(7, 'sub, bytes') b'aa'
+(7, 'sub, str') TypeError 'sequence item 0: expected str instance, Hv found'
+(7, 'sub, no match') b'bb'
+(8, 'expand, bytes') TypeError 'hash'
+(8, 'expand, str') TypeError 'hash'
+(8, 'sub, bytes') TypeError 'hash'
+(8, 'sub, str') TypeError 'hash'
+(8, 'sub, no match') TypeError 'hash'
+(9, 'expand, bytes') ValueError 'hash'
+(9, 'expand, str') ValueError 'hash'
+(9, 'sub, bytes') TypeError 'sequence item 0: expected a bytes-like object, Hs found'
+(9, 'sub, str') 'aa'
+(9, 'sub, no match') b'bb'
+(10, 'expand, bytes') ValueError 'hash'
+(10, 'expand, str') ValueError 'hash'
+(10, 'sub, bytes') ValueError 'hash'
+(10, 'sub, str') ValueError 'hash'
+(10, 'sub, no match') ValueError 'hash'
+(11, 'expand, bytes') TypeError 'sequence item 1: expected str instance, bytes found'
+(11, 'expand, str') 'aa'
+(11, 'sub, bytes') TypeError 'sequence item 1: expected str instance, bytes found'
+(11, 'sub, str') 'aaaa'
+(11, 'sub, no match') b'bb'
+(12, 'expand, bytes') PatternError 'bad escape \\q at position 0'(0, 1, 1, '\\q')
+(12, 'expand, str') PatternError 'bad escape \\q at position 0'(0, 1, 1, '\\q')
+(12, 'sub, bytes') PatternError 'bad escape \\q at position 0'(0, 1, 1, '\\q')
+(12, 'sub, str') PatternError 'bad escape \\q at position 0'(0, 1, 1, '\\q')
+(12, 'sub, no match') PatternError 'bad escape \\q at position 0'(0, 1, 1, '\\q')
+(13, 'expand, bytes') TypeError 'sequence item 1: expected str instance, bytes found'
+(13, 'expand, str') 'ba'
+(13, 'sub, bytes') TypeError 'sequence item 1: expected str instance, bytes found'
+(13, 'sub, str') 'baba'
+(13, 'sub, no match') b'bb'
+(14, 'expand, bytes') b'xa'
+(14, 'expand, str') TypeError 'sequence item 1: expected a bytes-like object, str found'
+(14, 'sub, bytes') b'xaxa'
+(14, 'sub, str') TypeError 'sequence item 1: expected a bytes-like object, str found'
+(14, 'sub, no match') b'bb'
+(15, 'expand, bytes') b'x'
+(15, 'expand, str') b'x'
+(15, 'sub, bytes') b'xx'
+(15, 'sub, str') TypeError 'sequence item 0: expected str instance, bytearray found'
+(15, 'sub, no match') b'bb'
+(16, 'expand, bytes') PatternError 'bad escape \\q at position 2 (line 2, column 1)'(2, 2, 1, b'a\n\\q')
+(16, 'expand, str') PatternError 'bad escape \\q at position 2 (line 2, column 1)'(2, 2, 1, b'a\n\\q')
+(16, 'sub, bytes') PatternError 'bad escape \\q at position 2 (line 2, column 1)'(2, 2, 1, b'a\n\\q')
+(16, 'sub, str') PatternError 'bad escape \\q at position 2 (line 2, column 1)'(2, 2, 1, b'a\n\\q')
+(16, 'sub, no match') PatternError 'bad escape \\q at position 2 (line 2, column 1)'(2, 2, 1, b'a\n\\q')
+(17, 'expand, bytes') b'xa'
+(17, 'expand, str') TypeError 'sequence item 1: expected a bytes-like object, str found'
+(17, 'sub, bytes') b'xaxa'
+(17, 'sub, str') TypeError 'sequence item 1: expected a bytes-like object, str found'
+(17, 'sub, no match') b'bb'
+(18, 'expand, bytes') b'x'
+(18, 'expand, str') b'x'
+(18, 'sub, bytes') b'xx'
+(18, 'sub, str') TypeError 'sequence item 0: expected str instance, memoryview found'
+(18, 'sub, no match') b'bb'
+(19, 'expand, bytes') ValueError 'cannot hash writable memoryview object'
+(19, 'expand, str') ValueError 'cannot hash writable memoryview object'
+(19, 'sub, bytes') ValueError 'cannot hash writable memoryview object'
+(19, 'sub, str') ValueError 'cannot hash writable memoryview object'
+(19, 'sub, no match') ValueError 'cannot hash writable memoryview object'
+(20, 'expand, bytes') ValueError 'cannot hash writable memoryview object'
+(20, 'expand, str') ValueError 'cannot hash writable memoryview object'
+(20, 'sub, bytes') b'xx'
+(20, 'sub, str') TypeError 'sequence item 0: expected str instance, memoryview found'
+(20, 'sub, no match') b'bb'
+(21, 'expand, bytes') PatternError 'bad escape \\q at position 2 (line 2, column 1)'(2, 2, 1, b'a\n\\q')
+(21, 'expand, str') PatternError 'bad escape \\q at position 2 (line 2, column 1)'(2, 2, 1, b'a\n\\q')
+(21, 'sub, bytes') PatternError 'bad escape \\q at position 2 (line 2, column 1)'(2, 2, 1, b'a\n\\q')
+(21, 'sub, str') PatternError 'bad escape \\q at position 2 (line 2, column 1)'(2, 2, 1, b'a\n\\q')
+(21, 'sub, no match') PatternError 'bad escape \\q at position 2 (line 2, column 1)'(2, 2, 1, b'a\n\\q')
+(22, 'expand, bytes') ValueError "memoryview: hashing is restricted to formats 'B', 'b' or 'c'"
+(22, 'expand, str') ValueError "memoryview: hashing is restricted to formats 'B', 'b' or 'c'"
+(22, 'sub, bytes') ValueError "memoryview: hashing is restricted to formats 'B', 'b' or 'c'"
+(22, 'sub, str') ValueError "memoryview: hashing is restricted to formats 'B', 'b' or 'c'"
+(22, 'sub, no match') ValueError "memoryview: hashing is restricted to formats 'B', 'b' or 'c'"
+(23, 'expand, bytes') b'1\x081\x07'
+(23, 'expand, str') b'1\x081\x07'
+(23, 'sub, bytes') b'1\x081\x071\x081\x07'
+(23, 'sub, str') TypeError 'sequence item 0: expected str instance, bytes found'
+(23, 'sub, no match') b'bb'
+(24, 'expand, bytes') ValueError 'operation forbidden on released memoryview object'
+(24, 'expand, str') ValueError 'operation forbidden on released memoryview object'
+(24, 'sub, bytes') ValueError 'operation forbidden on released memoryview object'
+(24, 'sub, str') ValueError 'operation forbidden on released memoryview object'
+(24, 'sub, no match') ValueError 'operation forbidden on released memoryview object'
+(25, 'expand, bytes') PatternError "bad character in group name '\\xe9' at position 4"(4, 1, 5, b'\xff\\g<\xe9>')
+(25, 'expand, str') PatternError "bad character in group name '\\xe9' at position 4"(4, 1, 5, b'\xff\\g<\xe9>')
+(25, 'sub, bytes') PatternError "bad character in group name '\\xe9' at position 4"(4, 1, 5, b'\xff\\g<\xe9>')
+(25, 'sub, str') PatternError "bad character in group name '\\xe9' at position 4"(4, 1, 5, b'\xff\\g<\xe9>')
+(25, 'sub, no match') PatternError "bad character in group name '\\xe9' at position 4"(4, 1, 5, b'\xff\\g<\xe9>')
+(26, 'expand, bytes') TypeError "unhashable type: 'list'"
+(26, 'expand, str') TypeError "unhashable type: 'list'"
+(26, 'sub, bytes') TypeError "unhashable type: 'list'"
+(26, 'sub, str') TypeError "unhashable type: 'list'"
+(26, 'sub, no match') TypeError "unhashable type: 'list'"
+(27, 'expand, bytes') TypeError 'decoding to str: need a bytes-like object, NoneType found'
+(27, 'expand, str') TypeError 'decoding to str: need a bytes-like object, NoneType found'
+(27, 'sub, bytes') TypeError 'decoding to str: need a bytes-like object, NoneType found'
+(27, 'sub, str') TypeError 'decoding to str: need a bytes-like object, NoneType found'
+(27, 'sub, no match') TypeError 'decoding to str: need a bytes-like object, NoneType found'
+(28, 'expand, bytes') TypeError 'decoding to str: need a bytes-like object, int found'
+(28, 'expand, str') TypeError 'decoding to str: need a bytes-like object, int found'
+(28, 'sub, bytes') TypeError 'decoding to str: need a bytes-like object, int found'
+(28, 'sub, str') TypeError 'decoding to str: need a bytes-like object, int found'
+(28, 'sub, no match') TypeError 'decoding to str: need a bytes-like object, int found'
+4300 ('a', b'a', 'a')
+4301 ValueError 'Exceeds the limit (4300 digits) for integer string conversion: value has 4301 digits; use sys.set_int_max_str_digits() to increase the limit'
+5000 ValueError 'Exceeds the limit (4300 digits) for integer string conversion: value has 5000 digits; use sys.set_int_max_str_digits() to increase the limit'
+'group number' ValueError 'Exceeds the limit (4300 digits) for integer string conversion: value has 5000 digits; use sys.set_int_max_str_digits() to increase the limit'
+'(?P=a\u200d)' PatternError "unknown group name 'a\\u200d' at position 4"(4, 1, 5, '(?P=a\u200d)')
+'(?P<a\u200d>x)' '(?P<a\u200d>x)'
+'(?P<a\u200d' PatternError 'missing >, unterminated name at position 4'(4, 1, 5, '(?P<a\u200d')
+'(?P<\xaa>x)(?P<\xaa>y)' PatternError "redefinition of group name '\xaa' as group 2; was group 1 at position 12"(12, 1, 13, '(?P<\xaa>x)(?P<\xaa>y)')
+'(?P<a>x)(?P<a>y)' PatternError "redefinition of group name 'a' as group 2; was group 1 at position 12"(12, 1, 13, '(?P<a>x)(?P<a>y)')
+'(?P<\u200d>x)' PatternError "bad character in group name '\\u200d' at position 4"(4, 1, 5, '(?P<\u200d>x)')
+'(?P=\xaa)' PatternError "unknown group name '\xaa' at position 4"(4, 1, 5, '(?P=\xaa)')
+'(?P=b)' PatternError "unknown group name 'b' at position 4"(4, 1, 5, '(?P=b)')
+'(?P<\U00010400>x)(?P<\U00010400>y)' PatternError "redefinition of group name '\U00010400' as group 2; was group 1 at position 12"(12, 1, 13, '(?P<\U00010400>x)(?P<\U00010400>y)')
+"(?P<a'>x)" PatternError 'bad character in group name "a\'" at position 4'(4, 1, 5, "(?P<a'>x)")
+'(?P=a\'")' PatternError 'bad character in group name \'a\\\'"\' at position 4'(4, 1, 5, '(?P=a\'")')
+b'(?P=a\xe9)' PatternError "bad character in group name 'a\\xe9' at position 4"(4, 1, 5, b'(?P=a\xe9)')
+b"(?P=a')" PatternError 'bad character in group name "a\'" at position 4'(4, 1, 5, b"(?P=a')")
+b'(?P=b)' PatternError "unknown group name 'b' at position 4"(4, 1, 5, b'(?P=b)')
+(0, '9223') IndexError "cannot fit 'int' into an index-sized integer"
+(0, '-922') IndexError "cannot fit 'int' into an index-sized integer"
+(0, '9223') IndexError 'string index out of range'
+(0, '-922') IndexError 'string index out of range'
+(0, '1267') IndexError "cannot fit 'int' into an index-sized integer"
+(0, '<__m') IndexError "cannot fit 'Ix' into an index-sized integer"
+(1, '9223') IndexError "cannot fit 'int' into an index-sized integer"
+(1, '-922') IndexError "cannot fit 'int' into an index-sized integer"
+(1, '9223') IndexError 'index out of range'
+(1, '-922') IndexError 'index out of range'
+(1, '1267') IndexError "cannot fit 'int' into an index-sized integer"
+(1, '<__m') IndexError "cannot fit 'Ix' into an index-sized integer"
+(2, '9223') IndexError "cannot fit 'int' into an index-sized integer"
+(2, '-922') IndexError "cannot fit 'int' into an index-sized integer"
+(2, '9223') IndexError 'bytearray index out of range'
+(2, '-922') IndexError 'bytearray index out of range'
+(2, '1267') IndexError "cannot fit 'int' into an index-sized integer"
+(2, '<__m') IndexError "cannot fit 'Ix' into an index-sized integer"
+(3, '9223') IndexError "cannot fit 'int' into an index-sized integer"
+(3, '-922') IndexError "cannot fit 'int' into an index-sized integer"
+(3, '9223') IndexError 'list index out of range'
+(3, '-922') IndexError 'list index out of range'
+(3, '1267') IndexError "cannot fit 'int' into an index-sized integer"
+(3, '<__m') IndexError "cannot fit 'Ix' into an index-sized integer"
+(4, '9223') IndexError "cannot fit 'int' into an index-sized integer"
+(4, '-922') IndexError "cannot fit 'int' into an index-sized integer"
+(4, '9223') IndexError 'tuple index out of range'
+(4, '-922') IndexError 'tuple index out of range'
+(4, '1267') IndexError "cannot fit 'int' into an index-sized integer"
+(4, '<__m') IndexError "cannot fit 'Ix' into an index-sized integer"
+(5, '9223') IndexError 'range object index out of range'
+(5, '-922') IndexError 'range object index out of range'
+(5, '9223') IndexError 'range object index out of range'
+(5, '-922') IndexError 'range object index out of range'
+(5, '1267') IndexError 'range object index out of range'
+(5, '<__m') IndexError 'range object index out of range'
+(6, '9223') IndexError "cannot fit 'int' into an index-sized integer"
+(6, '-922') IndexError "cannot fit 'int' into an index-sized integer"
+(6, '9223') IndexError 'index out of bounds on dimension 1'
+(6, '-922') IndexError 'index out of bounds on dimension 1'
+(6, '1267') IndexError "cannot fit 'int' into an index-sized integer"
+(6, '<__m') IndexError "cannot fit 'Ix' into an index-sized integer"
+(7, '9223') IndexError "cannot fit 'int' into an index-sized integer"
+(7, '-922') IndexError "cannot fit 'int' into an index-sized integer"
+(7, '9223') IndexError 'index out of bounds on dimension 1'
+(7, '-922') IndexError 'index out of bounds on dimension 1'
+(7, '1267') IndexError "cannot fit 'int' into an index-sized integer"
+(7, '<__m') IndexError "cannot fit 'Ix' into an index-sized integer"
+(8, '9223') IndexError "cannot fit 'int' into an index-sized integer"
+(8, '-922') IndexError "cannot fit 'int' into an index-sized integer"
+(8, '9223') IndexError 'array index out of range'
+(8, '-922') IndexError 'array index out of range'
+(8, '1267') IndexError "cannot fit 'int' into an index-sized integer"
+(8, '1180') IndexError "cannot fit 'int' into an index-sized integer"
+(9, '9223') IndexError "cannot fit 'int' into an index-sized integer"
+(9, '-922') IndexError "cannot fit 'int' into an index-sized integer"
+(9, '9223') IndexError 'deque index out of range'
+(9, '-922') IndexError 'deque index out of range'
+(9, '1267') IndexError "cannot fit 'int' into an index-sized integer"
+(9, '1180') IndexError "cannot fit 'int' into an index-sized integer"
+(10, '9223') IndexError "cannot fit 'int' into an index-sized integer"
+(10, '-922') IndexError "cannot fit 'int' into an index-sized integer"
+(10, '9223') IndexError 'string index out of range'
+(10, '-922') IndexError 'string index out of range'
+(10, '1267') IndexError "cannot fit 'int' into an index-sized integer"
+(10, '1180') IndexError "cannot fit 'int' into an index-sized integer"
+(11, '9223') IndexError "cannot fit 'int' into an index-sized integer"
+(11, '-922') IndexError "cannot fit 'int' into an index-sized integer"
+(11, '9223') IndexError 'string index out of range'
+(11, '-922') IndexError 'string index out of range'
+(11, '1267') IndexError "cannot fit 'int' into an index-sized integer"
+(11, '1180') IndexError "cannot fit 'int' into an index-sized integer"
+'int subclass' IndexError "cannot fit 'I' into an index-sized integer"
+'int subclass' ('b', 'b', 'ab')
+'int subclass' IndexError "cannot fit 'I' into an index-sized integer"
+'not an index' TypeError "string indices must be integers, not 'F'"
+'not an index' TypeError "string indices must be integers, not 'float'"
+'deque' 2
+'deque' IndexError "cannot fit 'Ix' into an index-sized integer"
+'deque' TypeError "sequence index must be integer, not 'str'"
+'deque' TypeError "sequence index must be integer, not 'float'"
+'conjugate' (1180591620717411303424, 1180591620717411303424, 3, 1, 1180591620717411303424)
+(2, 'set', 9223372036854775808) IndexError "cannot fit 'int' into an index-sized integer"
+(2, 'del', 9223372036854775808) IndexError "cannot fit 'int' into an index-sized integer"
+(2, 'set', 9223372036854775807) IndexError 'bytearray index out of range'
+(2, 'del', 9223372036854775807) IndexError 'bytearray index out of range'
+(2, 'set', -9223372036854775809) IndexError "cannot fit 'int' into an index-sized integer"
+(2, 'del', -9223372036854775809) IndexError "cannot fit 'int' into an index-sized integer"
+(2, 'set', 0) None
+(2, 'del', 0) None
+(3, 'set', 9223372036854775808) IndexError "cannot fit 'int' into an index-sized integer"
+(3, 'del', 9223372036854775808) IndexError "cannot fit 'int' into an index-sized integer"
+(3, 'set', 9223372036854775807) IndexError 'list assignment index out of range'
+(3, 'del', 9223372036854775807) IndexError 'list assignment index out of range'
+(3, 'set', -9223372036854775809) IndexError "cannot fit 'int' into an index-sized integer"
+(3, 'del', -9223372036854775809) IndexError "cannot fit 'int' into an index-sized integer"
+(3, 'set', 0) None
+(3, 'del', 0) None
+(7, 'set', 9223372036854775808) IndexError "cannot fit 'int' into an index-sized integer"
+(7, 'set', 9223372036854775807) IndexError 'index out of bounds on dimension 1'
+(7, 'set', -9223372036854775809) IndexError "cannot fit 'int' into an index-sized integer"
+(7, 'set', 0) None
+(8, 'set', 9223372036854775808) IndexError "cannot fit 'int' into an index-sized integer"
+(8, 'del', 9223372036854775808) IndexError "cannot fit 'int' into an index-sized integer"
+(8, 'set', 9223372036854775807) IndexError 'array assignment index out of range'
+(8, 'del', 9223372036854775807) IndexError 'array assignment index out of range'
+(8, 'set', -9223372036854775809) IndexError "cannot fit 'int' into an index-sized integer"
+(8, 'del', -9223372036854775809) IndexError "cannot fit 'int' into an index-sized integer"
+(8, 'set', 0) None
+(8, 'del', 0) None
+(9, 'set', 9223372036854775808) IndexError "cannot fit 'int' into an index-sized integer"
+(9, 'del', 9223372036854775808) IndexError "cannot fit 'int' into an index-sized integer"
+(9, 'set', 9223372036854775807) IndexError 'deque index out of range'
+(9, 'del', 9223372036854775807) IndexError 'deque index out of range'
+(9, 'set', -9223372036854775809) IndexError "cannot fit 'int' into an index-sized integer"
+(9, 'del', -9223372036854775809) IndexError "cannot fit 'int' into an index-sized integer"
+(9, 'set', 0) None
+(9, 'del', 0) None
+(3, 'insert', 9223372036854775808) OverflowError 'Python int too large to convert to C ssize_t'
+(3, 'pop', 9223372036854775808) OverflowError 'Python int too large to convert to C ssize_t'
+(3, 'insert', 9223372036854775807) (None, [1, 5])
+(3, 'pop', 9223372036854775807) IndexError 'pop index out of range'
+(3, 'insert', -9223372036854775809) OverflowError 'Python int too large to convert to C ssize_t'
+(3, 'pop', -9223372036854775809) OverflowError 'Python int too large to convert to C ssize_t'
+(3, 'insert', -9223372036854775808) (None, [5, 1])
+(3, 'pop', -9223372036854775808) IndexError 'pop index out of range'
+(3, 'insert', 1152921504606846976) (None, [1, 5])
+(3, 'pop', 1152921504606846976) IndexError 'pop index out of range'
+(3, 'insert', 'a') TypeError "'str' object cannot be interpreted as an integer"
+(3, 'pop', 'a') TypeError "'str' object cannot be interpreted as an integer"
+(3, 'insert', 1.5) TypeError "'float' object cannot be interpreted as an integer"
+(3, 'pop', 1.5) TypeError "'float' object cannot be interpreted as an integer"
+(3, 'insert', None) TypeError "'NoneType' object cannot be interpreted as an integer"
+(3, 'pop', None) TypeError "'NoneType' object cannot be interpreted as an integer"
+(8, 'insert', 9223372036854775808) OverflowError 'Python int too large to convert to C ssize_t'
+(8, 'pop', 9223372036854775808) OverflowError 'Python int too large to convert to C ssize_t'
+(8, 'insert', 9223372036854775807) (None, array('b', [1, 5]))
+(8, 'pop', 9223372036854775807) IndexError 'pop index out of range'
+(8, 'insert', -9223372036854775809) OverflowError 'Python int too large to convert to C ssize_t'
+(8, 'pop', -9223372036854775809) OverflowError 'Python int too large to convert to C ssize_t'
+(8, 'insert', -9223372036854775808) (None, array('b', [5, 1]))
+(8, 'pop', -9223372036854775808) IndexError 'pop index out of range'
+(8, 'insert', 1152921504606846976) (None, array('b', [1, 5]))
+(8, 'pop', 1152921504606846976) IndexError 'pop index out of range'
+(8, 'insert', 'a') TypeError "'str' object cannot be interpreted as an integer"
+(8, 'pop', 'a') TypeError "'str' object cannot be interpreted as an integer"
+(8, 'insert', 1.5) TypeError "'float' object cannot be interpreted as an integer"
+(8, 'pop', 1.5) TypeError "'float' object cannot be interpreted as an integer"
+(8, 'insert', None) TypeError "'NoneType' object cannot be interpreted as an integer"
+(8, 'pop', None) TypeError "'NoneType' object cannot be interpreted as an integer"
+'empty array' OverflowError 'Python int too large to convert to C ssize_t'
+'empty array' IndexError 'pop from empty array'
+"'\ud800'" UnicodeEncodeError "'utf-8' codec can't encode character '\\ud800' in position 1: surrogates not allowed"
+('subclass', "'\ud800'") UnicodeEncodeError "'utf-8' codec can't encode character '\\ud800' in position 1: surrogates not allowed"
+"'\ud800'" UnicodeEncodeError "'utf-8' codec can't encode character '\\ud800' in position 1: surrogates not allowed"
+('subclass', "'\ud800'") UnicodeEncodeError "'utf-8' codec can't encode character '\\ud800' in position 1: surrogates not allowed"
+"'\ud800'" UnicodeEncodeError "'utf-8' codec can't encode character '\\ud800' in position 1: surrogates not allowed"
+('subclass', "'\ud800'") UnicodeEncodeError "'utf-8' codec can't encode character '\\ud800' in position 1: surrogates not allowed"
+"'\ud800'" UnicodeEncodeError "'utf-8' codec can't encode character '\\ud800' in position 1: surrogates not allowed"
+('subclass', "'\ud800'") UnicodeEncodeError "'utf-8' codec can't encode character '\\ud800' in position 1: surrogates not allowed"
+'\U0001f600\ud800' UnicodeEncodeError "'utf-8' codec can't encode character '\\ud800' in position 1: surrogates not allowed"
+('subclass', '\U0001f600\ud800') UnicodeEncodeError "'utf-8' codec can't encode character '\\ud800' in position 1: surrogates not allowed"
+'\U0001f600\ud800' UnicodeEncodeError "'utf-8' codec can't encode character '\\ud800' in position 1: surrogates not allowed"
+('subclass', '\U0001f600\ud800') UnicodeEncodeError "'utf-8' codec can't encode character '\\ud800' in position 1: surrogates not allowed"
+'\U0001f600\ud800' UnicodeEncodeError "'utf-8' codec can't encode character '\\ud800' in position 1: surrogates not allowed"
+('subclass', '\U0001f600\ud800') UnicodeEncodeError "'utf-8' codec can't encode character '\\ud800' in position 1: surrogates not allowed"
+'\U0001f600\ud800' UnicodeEncodeError "'utf-8' codec can't encode character '\\ud800' in position 1: surrogates not allowed"
+('subclass', '\U0001f600\ud800') UnicodeEncodeError "'utf-8' codec can't encode character '\\ud800' in position 1: surrogates not allowed"
+'\ud800\x00' UnicodeEncodeError "'utf-8' codec can't encode character '\\ud800' in position 0: surrogates not allowed"
+('subclass', '\ud800\x00') UnicodeEncodeError "'utf-8' codec can't encode character '\\ud800' in position 0: surrogates not allowed"
+'\ud800\x00' UnicodeEncodeError "'utf-8' codec can't encode character '\\ud800' in position 0: surrogates not allowed"
+('subclass', '\ud800\x00') UnicodeEncodeError "'utf-8' codec can't encode character '\\ud800' in position 0: surrogates not allowed"
+'\ud800\x00' UnicodeEncodeError "'utf-8' codec can't encode character '\\ud800' in position 0: surrogates not allowed"
+('subclass', '\ud800\x00') UnicodeEncodeError "'utf-8' codec can't encode character '\\ud800' in position 0: surrogates not allowed"
+'\ud800\x00' UnicodeEncodeError "'utf-8' codec can't encode character '\\ud800' in position 0: surrogates not allowed"
+('subclass', '\ud800\x00') UnicodeEncodeError "'utf-8' codec can't encode character '\\ud800' in position 0: surrogates not allowed"
+'a\x00b' SyntaxError 'source code string cannot contain null bytes'(None, None, None, None)
+('subclass', 'a\x00b') SyntaxError 'source code string cannot contain null bytes'(None, None, None, None)
+'a\x00b' SyntaxError 'source code string cannot contain null bytes'(None, None, None, None)
+('subclass', 'a\x00b') SyntaxError 'source code string cannot contain null bytes'(None, None, None, None)
+'a\x00b' SyntaxError 'source code string cannot contain null bytes'(None, None, None, None)
+('subclass', 'a\x00b') SyntaxError 'source code string cannot contain null bytes'(None, None, None, None)
+'a\x00b' SyntaxError 'source code string cannot contain null bytes'(None, None, None, None)
+('subclass', 'a\x00b') SyntaxError 'source code string cannot contain null bytes'(None, None, None, None)
+'\ufeff\n' SyntaxError 'invalid non-printable character U+FEFF (<string>, line 1)'(1, 1, '\ufeff', 1)
+('subclass', '\ufeff\n') SyntaxError 'invalid non-printable character U+FEFF (<string>, line 1)'(1, 1, '\ufeff', 1)
+'\ufeff\n' SyntaxError 'invalid non-printable character U+FEFF (<string>, line 1)'(1, 1, '\ufeff', 1)
+('subclass', '\ufeff\n') SyntaxError 'invalid non-printable character U+FEFF (<string>, line 1)'(1, 1, '\ufeff', 1)
+'\ufeff\n' SyntaxError 'invalid non-printable character U+FEFF (f.py, line 1)'(1, 1, '\ufeff', 1)
+('subclass', '\ufeff\n') SyntaxError 'invalid non-printable character U+FEFF (f.py, line 1)'(1, 1, '\ufeff', 1)
+'\ufeff\n' SyntaxError 'invalid non-printable character U+FEFF (f.py, line 1)'(1, 1, '\ufeff', 1)
+('subclass', '\ufeff\n') SyntaxError 'invalid non-printable character U+FEFF (f.py, line 1)'(1, 1, '\ufeff', 1)
+'\ufeff1\n2' SyntaxError 'invalid non-printable character U+FEFF (<string>, line 1)'(1, 1, '\ufeff1', 1)
+('subclass', '\ufeff1\n2') SyntaxError 'invalid non-printable character U+FEFF (<string>, line 1)'(1, 1, '\ufeff1', 1)
+'\ufeff1\n2' SyntaxError 'invalid non-printable character U+FEFF (<string>, line 1)'(1, 1, '\ufeff1', 1)
+('subclass', '\ufeff1\n2') SyntaxError 'invalid non-printable character U+FEFF (<string>, line 1)'(1, 1, '\ufeff1', 1)
+'\ufeff1\n2' SyntaxError 'invalid non-printable character U+FEFF (f.py, line 1)'(1, 1, '\ufeff1', 1)
+('subclass', '\ufeff1\n2') SyntaxError 'invalid non-printable character U+FEFF (f.py, line 1)'(1, 1, '\ufeff1', 1)
+'\ufeff1\n2' SyntaxError 'invalid non-printable character U+FEFF (f.py, line 1)'(1, 1, '\ufeff1', 1)
+('subclass', '\ufeff1\n2') SyntaxError 'invalid non-printable character U+FEFF (f.py, line 1)'(1, 1, '\ufeff1', 1)
+"'x" SyntaxError 'unterminated string literal (detected at line 1) (<string>, line 1)'(1, 1, "'x", 1)
+('subclass', "'x") SyntaxError 'unterminated string literal (detected at line 1) (<string>, line 1)'(1, 1, "'x", 1)
+"'x" SyntaxError 'unterminated string literal (detected at line 1) (<string>, line 1)'(1, 1, "'x", 1)
+('subclass', "'x") SyntaxError 'unterminated string literal (detected at line 1) (<string>, line 1)'(1, 1, "'x", 1)
+"'x" SyntaxError 'unterminated string literal (detected at line 1) (f.py, line 1)'(1, 1, "'x", 1)
+('subclass', "'x") SyntaxError 'unterminated string literal (detected at line 1) (f.py, line 1)'(1, 1, "'x", 1)
+"'x" SyntaxError 'unterminated string literal (detected at line 1) (f.py, line 1)'(1, 1, "'x", 1)
+('subclass', "'x") SyntaxError 'unterminated string literal (detected at line 1) (f.py, line 1)'(1, 1, "'x", 1)
+'steps' TypeError 'eval() arg 1 must be a string, bytes or code object'
+'steps' TypeError 'exec() arg 1 must be a string, bytes or code object'
+'view' 3
+b'\xff' SyntaxError "Non-UTF-8 code starting with '\\xff' on line 1, but no encoding declared; see https://peps.python.org/pep-0263/ for details (<string>, line 1)"(1, 1, '\ufffd', 1)
+b'\xff' SyntaxError "Non-UTF-8 code starting with '\\xff' on line 1, but no encoding declared; see https://peps.python.org/pep-0263/ for details (f.py, line 1)"(1, 1, '\ufffd', 1)
+b'\xff' SyntaxError "Non-UTF-8 code starting with '\\xff' on line 1, but no encoding declared; see https://peps.python.org/pep-0263/ for details (f.py, line 1)"(1, 1, '\ufffd', 1)
+b'1\n2\n\xe9 = 1\n' SyntaxError "Non-UTF-8 code starting with '\\xe9' on line 3, but no encoding declared; see https://peps.python.org/pep-0263/ for details (<string>, line 3)"(3, 1, '\ufffd = 1', 3)
+b'1\n2\n\xe9 = 1\n' SyntaxError "Non-UTF-8 code starting with '\\xe9' on line 3, but no encoding declared; see https://peps.python.org/pep-0263/ for details (f.py, line 3)"(3, 1, '\ufffd = 1', 3)
+b'1\n2\n\xe9 = 1\n' SyntaxError "Non-UTF-8 code starting with '\\xe9' on line 3, but no encoding declared; see https://peps.python.org/pep-0263/ for details (f.py, line 3)"(3, 1, '\ufffd = 1', 3)
+b"'a\xe9b'" SyntaxError "Non-UTF-8 code starting with '\\xe9' on line 1, but no encoding declared; see https://peps.python.org/pep-0263/ for details (<string>, line 1)"(1, 3, "'a\ufffdb'", 1)
+b"'a\xe9b'" SyntaxError "Non-UTF-8 code starting with '\\xe9' on line 1, but no encoding declared; see https://peps.python.org/pep-0263/ for details (f.py, line 1)"(1, 3, "'a\ufffdb'", 1)
+b"'a\xe9b'" SyntaxError "Non-UTF-8 code starting with '\\xe9' on line 1, but no encoding declared; see https://peps.python.org/pep-0263/ for details (f.py, line 1)"(1, 3, "'a\ufffdb'", 1)
+b'# coding: utf-8\n\xe9\n' SyntaxError "Non-UTF-8 code starting with '\\xe9' on line 2, but no encoding declared; see https://peps.python.org/pep-0263/ for details (<string>, line 2)"(2, 1, '\ufffd', 2)
+b'# coding: utf-8\n\xe9\n' SyntaxError "Non-UTF-8 code starting with '\\xe9' on line 2, but no encoding declared; see https://peps.python.org/pep-0263/ for details (f.py, line 2)"(2, 1, '\ufffd', 2)
+b'# coding: utf-8\n\xe9\n' SyntaxError "Non-UTF-8 code starting with '\\xe9' on line 2, but no encoding declared; see https://peps.python.org/pep-0263/ for details (f.py, line 2)"(2, 1, '\ufffd', 2)
+b'x = 1\r\ny = "\xe9"' SyntaxError "Non-UTF-8 code starting with '\\xe9' on line 2, but no encoding declared; see https://peps.python.org/pep-0263/ for details (<string>, line 2)"(2, 6, 'y = "\ufffd"', 2)
+b'x = 1\r\ny = "\xe9"' SyntaxError "Non-UTF-8 code starting with '\\xe9' on line 2, but no encoding declared; see https://peps.python.org/pep-0263/ for details (f.py, line 2)"(2, 6, 'y = "\ufffd"', 2)
+b'x = 1\r\ny = "\xe9"' SyntaxError "Non-UTF-8 code starting with '\\xe9' on line 2, but no encoding declared; see https://peps.python.org/pep-0263/ for details (f.py, line 2)"(2, 6, 'y = "\ufffd"', 2)
+b'"""a\n\xe9"""\n' SyntaxError "Non-UTF-8 code starting with '\\xe9' on line 2, but no encoding declared; see https://peps.python.org/pep-0263/ for details (<string>, line 2)"(2, 1, '\ufffd"""', 2)
+b'"""a\n\xe9"""\n' SyntaxError "Non-UTF-8 code starting with '\\xe9' on line 2, but no encoding declared; see https://peps.python.org/pep-0263/ for details (f.py, line 2)"(2, 1, '\ufffd"""', 2)
+b'"""a\n\xe9"""\n' SyntaxError "Non-UTF-8 code starting with '\\xe9' on line 2, but no encoding declared; see https://peps.python.org/pep-0263/ for details (f.py, line 2)"(2, 1, '\ufffd"""', 2)
+b'# coding: latin-1\n\xe9=1' None
+b'# coding: latin-1\n\xe9=1' None
+b'# coding: latin-1\n\xe9=1' None
+b"'\xc3\xa9\xe9'" SyntaxError "Non-UTF-8 code starting with '\\xe9' on line 1, but no encoding declared; see https://peps.python.org/pep-0263/ for details (<string>, line 1)"(1, 3, "'\xe9\ufffd'", 1)
+b"'\xc3\xa9\xe9'" SyntaxError "Non-UTF-8 code starting with '\\xe9' on line 1, but no encoding declared; see https://peps.python.org/pep-0263/ for details (f.py, line 1)"(1, 3, "'\xe9\ufffd'", 1)
+b"'\xc3\xa9\xe9'" SyntaxError "Non-UTF-8 code starting with '\\xe9' on line 1, but no encoding declared; see https://peps.python.org/pep-0263/ for details (f.py, line 1)"(1, 3, "'\xe9\ufffd'", 1)
+b"\xef\xbb\xbf'\xe9'" SyntaxError "Non-UTF-8 code starting with '\\xe9' on line 1, but no encoding declared; see https://peps.python.org/pep-0263/ for details (<string>, line 1)"(1, 2, "'\ufffd'", 1)
+b"\xef\xbb\xbf'\xe9'" SyntaxError "Non-UTF-8 code starting with '\\xe9' on line 1, but no encoding declared; see https://peps.python.org/pep-0263/ for details (f.py, line 1)"(1, 2, "'\ufffd'", 1)
+b"\xef\xbb\xbf'\xe9'" SyntaxError "Non-UTF-8 code starting with '\\xe9' on line 1, but no encoding declared; see https://peps.python.org/pep-0263/ for details (f.py, line 1)"(1, 2, "'\ufffd'", 1)
+b'1 1\n\xe9' SyntaxError "Non-UTF-8 code starting with '\\xe9' on line 2, but no encoding declared; see https://peps.python.org/pep-0263/ for details (<string>, line 2)"(2, 1, '\ufffd', 2)
+b'1 1\n\xe9' SyntaxError "Non-UTF-8 code starting with '\\xe9' on line 2, but no encoding declared; see https://peps.python.org/pep-0263/ for details (f.py, line 2)"(2, 1, '\ufffd', 2)
+b'1 1\n\xe9' SyntaxError "Non-UTF-8 code starting with '\\xe9' on line 2, but no encoding declared; see https://peps.python.org/pep-0263/ for details (f.py, line 2)"(2, 1, '\ufffd', 2)
+b'\xed\xa0\x80' SyntaxError "Non-UTF-8 code starting with '\\xed' on line 1, but no encoding declared; see https://peps.python.org/pep-0263/ for details (<string>, line 1)"(1, 1, '\ufffd\ufffd\ufffd', 1)
+b'\xed\xa0\x80' SyntaxError "Non-UTF-8 code starting with '\\xed' on line 1, but no encoding declared; see https://peps.python.org/pep-0263/ for details (f.py, line 1)"(1, 1, '\ufffd\ufffd\ufffd', 1)
+b'\xed\xa0\x80' SyntaxError "Non-UTF-8 code starting with '\\xed' on line 1, but no encoding declared; see https://peps.python.org/pep-0263/ for details (f.py, line 1)"(1, 1, '\ufffd\ufffd\ufffd', 1)
+b'#\xe9\n1' SyntaxError "Non-UTF-8 code starting with '\\xe9' on line 1, but no encoding declared; see https://peps.python.org/pep-0263/ for details (<string>, line 1)"(1, 2, '#\ufffd', 1)
+b'#\xe9\n1' SyntaxError "Non-UTF-8 code starting with '\\xe9' on line 1, but no encoding declared; see https://peps.python.org/pep-0263/ for details (f.py, line 1)"(1, 2, '#\ufffd', 1)
+b'#\xe9\n1' SyntaxError "Non-UTF-8 code starting with '\\xe9' on line 1, but no encoding declared; see https://peps.python.org/pep-0263/ for details (f.py, line 1)"(1, 2, '#\ufffd', 1)
+b'1\r\xff' SyntaxError "Non-UTF-8 code starting with '\\xff' on line 2, but no encoding declared; see https://peps.python.org/pep-0263/ for details (<string>, line 2)"(2, 1, '\ufffd', 2)
+b'1\r\xff' SyntaxError "Non-UTF-8 code starting with '\\xff' on line 2, but no encoding declared; see https://peps.python.org/pep-0263/ for details (f.py, line 2)"(2, 1, '\ufffd', 2)
+b'1\r\xff' SyntaxError "Non-UTF-8 code starting with '\\xff' on line 2, but no encoding declared; see https://peps.python.org/pep-0263/ for details (f.py, line 2)"(2, 1, '\ufffd', 2)
+b'1\r\n\r2\r\xc3\xa9 \xff\r3' SyntaxError "Non-UTF-8 code starting with '\\xff' on line 4, but no encoding declared; see https://peps.python.org/pep-0263/ for details (<string>, line 4)"(4, 3, '\xe9 \ufffd', 4)
+b'1\r\n\r2\r\xc3\xa9 \xff\r3' SyntaxError "Non-UTF-8 code starting with '\\xff' on line 4, but no encoding declared; see https://peps.python.org/pep-0263/ for details (f.py, line 4)"(4, 3, '\xe9 \ufffd', 4)
+b'1\r\n\r2\r\xc3\xa9 \xff\r3' SyntaxError "Non-UTF-8 code starting with '\\xff' on line 4, but no encoding declared; see https://peps.python.org/pep-0263/ for details (f.py, line 4)"(4, 3, '\xe9 \ufffd', 4)
+b'1\n\xff\r\n2' SyntaxError "Non-UTF-8 code starting with '\\xff' on line 2, but no encoding declared; see https://peps.python.org/pep-0263/ for details (<string>, line 2)"(2, 1, '\ufffd', 2)
+b'1\n\xff\r\n2' SyntaxError "Non-UTF-8 code starting with '\\xff' on line 2, but no encoding declared; see https://peps.python.org/pep-0263/ for details (f.py, line 2)"(2, 1, '\ufffd', 2)
+b'1\n\xff\r\n2' SyntaxError "Non-UTF-8 code starting with '\\xff' on line 2, but no encoding declared; see https://peps.python.org/pep-0263/ for details (f.py, line 2)"(2, 1, '\ufffd', 2)
+b'\n\n\xe9' SyntaxError "Non-UTF-8 code starting with '\\xe9' on line 3, but no encoding declared; see https://peps.python.org/pep-0263/ for details (<string>, line 3)"(3, 1, '\ufffd', 3)
+b'\n\n\xe9' SyntaxError "Non-UTF-8 code starting with '\\xe9' on line 3, but no encoding declared; see https://peps.python.org/pep-0263/ for details (f.py, line 3)"(3, 1, '\ufffd', 3)
+b'\n\n\xe9' SyntaxError "Non-UTF-8 code starting with '\\xe9' on line 3, but no encoding declared; see https://peps.python.org/pep-0263/ for details (f.py, line 3)"(3, 1, '\ufffd', 3)
+('struct', 'bytearray') TypeError "cannot use 'bytearray' as a dict key (unhashable type: 'bytearray')"
+('struct', 'bytearray') TypeError 'Struct() argument 1 must be a str or bytes object, not bytearray'
+('struct', 'bytearray') TypeError "cannot use 'bytearray' as a dict key (unhashable type: 'bytearray')"
+('struct', 'bytearray') TypeError "cannot use 'bytearray' as a dict key (unhashable type: 'bytearray')"
+('struct', 'memoryview') TypeError 'Struct() argument 1 must be a str or bytes object, not memoryview'
+('struct', 'memoryview') TypeError 'Struct() argument 1 must be a str or bytes object, not memoryview'
+('struct', 'memoryview') TypeError 'Struct() argument 1 must be a str or bytes object, not memoryview'
+('struct', 'memoryview') TypeError 'Struct() argument 1 must be a str or bytes object, not memoryview'
+('struct', 'int') TypeError 'Struct() argument 1 must be a str or bytes object, not int'
+('struct', 'int') TypeError 'Struct() argument 1 must be a str or bytes object, not int'
+('struct', 'int') TypeError 'Struct() argument 1 must be a str or bytes object, not int'
+('struct', 'int') TypeError 'Struct() argument 1 must be a str or bytes object, not int'
+('struct', 'list') TypeError "cannot use 'list' as a dict key (unhashable type: 'list')"
+('struct', 'list') TypeError 'Struct() argument 1 must be a str or bytes object, not list'
+('struct', 'list') TypeError "cannot use 'list' as a dict key (unhashable type: 'list')"
+('struct', 'list') TypeError "cannot use 'list' as a dict key (unhashable type: 'list')"
+('struct', 'F') 4
+('struct', 'F') 'i'
+('struct', 'F') b'\x01\x00\x00\x00'
+('struct', 'F') (1633771873,)
+('struct', 'F') UnicodeEncodeError "'ascii' codec can't encode character '\\xe9' in position 0: ordinal not in range(128)"
+('struct', 'F') UnicodeEncodeError "'ascii' codec can't encode character '\\xe9' in position 0: ordinal not in range(128)"
+('struct', 'F') UnicodeEncodeError "'ascii' codec can't encode character '\\xe9' in position 0: ordinal not in range(128)"
+('struct', 'F') UnicodeEncodeError "'ascii' codec can't encode character '\\xe9' in position 0: ordinal not in range(128)"
+('struct', 'bytes') 4
+('struct', 'bytes') 'i'
+('struct', 'bytes') b'\x01\x00\x00\x00'
+('struct', 'bytes') (1633771873,)
+('struct', 'Hu') TypeError "cannot use 'Hu' as a dict key (unhashable type: 'Hu')"
+('struct', 'Hu') 'i'
+('struct', 'Hu') TypeError "cannot use 'Hu' as a dict key (unhashable type: 'Hu')"
+('struct', 'Hu') TypeError "cannot use 'Hu' as a dict key (unhashable type: 'Hu')"
+('struct', 'Hb') 4
+('struct', 'Hb') 'i'
+('struct', 'Hb') b'\x01\x00\x00\x00'
+('struct', 'Hb') (1633771873,)
+('struct', 'Hs') ValueError 'hash'
+('struct', 'Hs') 'i'
+('struct', 'Hs') ValueError 'hash'
+('struct', 'Hs') ValueError 'hash'
+('i,j->1', False) ValueError 'more operands provided to einstein sum function than specified in the subscripts string'
+('i>', False) ValueError "invalid subscript '>' in einstein sum subscripts string, subscripts must be letters"
+('i.', False) ValueError "einstein sum subscripts string contains a '.' that is not part of an ellipsis ('...') in operand 0"
+('i-', False) ValueError "operand has more dimensions than subscripts given in einstein sum, but no '...' ellipsis provided to broadcast the extra dimensions."
+('ij\x00', False) [[0, 1], [2, 3]]
+('ij\x00->1', False) [[0, 1], [2, 3]]
+('i\x00j,,', False) ValueError "operand has more dimensions than subscripts given in einstein sum, but no '...' ellipsis provided to broadcast the extra dimensions."
+('i1', False) ValueError "invalid subscript '1' in einstein sum subscripts string, subscripts must be letters"
+('ij->i1', False) ValueError "invalid subscript '1' in einstein sum subscripts string, subscripts must be letters"
+('ij->', False) 6
+('ij->i>', False) ValueError "invalid subscript '>' in einstein sum subscripts string, subscripts must be letters"
+('ij-', False) ValueError "einstein sum subscript string does not contain proper '->' output specified"
+('i-j', False) ValueError "operand has more dimensions than subscripts given in einstein sum, but no '...' ellipsis provided to broadcast the extra dimensions."
+('ij->i->j', False) ValueError "invalid subscript '-' in einstein sum subscripts string, subscripts must be letters"
+('->', False) ValueError "operand has more dimensions than subscripts given in einstein sum, but no '...' ellipsis provided to broadcast the extra dimensions."
+('ij->1', False) ValueError "invalid subscript '1' in einstein sum subscripts string, subscripts must be letters"
+('ij,', False) ValueError 'more operands provided to einstein sum function than specified in the subscripts string'
+('ij,jk->1', False) ValueError 'more operands provided to einstein sum function than specified in the subscripts string'
+('i\xe9', False) UnicodeEncodeError "'ascii' codec can't encode character '\\xe9' in position 1: ordinal not in range(128)"
+('ij->\xe9', False) UnicodeEncodeError "'ascii' codec can't encode character '\\xe9' in position 4: ordinal not in range(128)"
+('ij->i.', False) ValueError "einstein sum subscripts string contains a '.' that is not part of an ellipsis ('...') in the output"
+('.ij', False) ValueError "einstein sum subscripts string contains a '.' that is not part of an ellipsis ('...') in operand 0"
+('..ij', False) ValueError "einstein sum subscripts string contains a '.' that is not part of an ellipsis ('...') in operand 0"
+('i.j', False) ValueError "einstein sum subscripts string contains a '.' that is not part of an ellipsis ('...') in operand 0"
+('ij->i-', False) ValueError "invalid subscript '-' in einstein sum subscripts string, subscripts must be letters"
+('ij->i,j', False) ValueError "invalid subscript ',' in einstein sum subscripts string, subscripts must be letters"
+('ij-i', False) ValueError "einstein sum subscript string does not contain proper '->' output specified"
+('ij - > i', False) ValueError "einstein sum subscript string does not contain proper '->' output specified"
+('i->', False) ValueError "operand has more dimensions than subscripts given in einstein sum, but no '...' ellipsis provided to broadcast the extra dimensions."
+('ijk->1', False) ValueError 'einstein sum subscripts string contains too many subscripts for operand 0'
+('1jk->i', False) ValueError "invalid subscript '1' in einstein sum subscripts string, subscripts must be letters"
+('ii->ii1', False) ValueError "einstein sum subscripts string includes output subscript 'i' multiple times"
+('ij->k1', False) ValueError "einstein sum subscripts string included output subscript 'k' which never appeared in an input"
+('ij->iiz', False) ValueError "einstein sum subscripts string includes output subscript 'i' multiple times"
+('ij->i\x00i', False) [1, 5]
+('', False) ValueError "operand has more dimensions than subscripts given in einstein sum, but no '...' ellipsis provided to broadcast the extra dimensions."
+('\x00', False) ValueError "operand has more dimensions than subscripts given in einstein sum, but no '...' ellipsis provided to broadcast the extra dimensions."
+(' ij', False) [[0, 1], [2, 3]]
+('ij-> i', False) [1, 5]
+('ij\n', False) ValueError "invalid subscript '\n' in einstein sum subscripts string, subscripts must be letters"
+('>ij', False) ValueError "invalid subscript '>' in einstein sum subscripts string, subscripts must be letters"
+('-ij', False) ValueError "operand has more dimensions than subscripts given in einstein sum, but no '...' ellipsis provided to broadcast the extra dimensions."
+('i,->1', False) ValueError 'more operands provided to einstein sum function than specified in the subscripts string'
+('ij.->i', False) ValueError "einstein sum subscripts string contains a '.' that is not part of an ellipsis ('...') in operand 0"
+('ij..', False) ValueError "einstein sum subscripts string contains a '.' that is not part of an ellipsis ('...') in operand 0"
+('ij->.', False) ValueError "einstein sum subscripts string contains a '.' that is not part of an ellipsis ('...') in the output"
+('ij->ij.', False) ValueError "einstein sum subscripts string contains a '.' that is not part of an ellipsis ('...') in the output"
+('ij->-', False) ValueError "invalid subscript '-' in einstein sum subscripts string, subscripts must be letters"
+('ij...', False) [[0, 1], [2, 3]]
+('...ij->i', False) [1, 5]
+('ij->...i', False) [1, 5]
+('ij...->...i', False) [1, 5]
+('i....j', False) ValueError "einstein sum subscripts string contains a '.' that is not part of an ellipsis ('...') in operand 0"
+(b'ij->i', False) [1, 5]
+(b'i1', False) ValueError "invalid subscript '1' in einstein sum subscripts string, subscripts must be letters"
+(b'ij\x00', False) [[0, 1], [2, 3]]
+(b'\xff', False) OverflowError 'character argument not in range(0x110000)'
+(b'i\xff', False) OverflowError 'character argument not in range(0x110000)'
+('ij->i', False) [1, 5]
+('ij->1', 'two', False) ValueError 'fewer operands provided to einstein sum function than specified in the subscripts string'
+('ij,1->i', 'two', False) ValueError "invalid subscript '1' in einstein sum subscripts string, subscripts must be letters"
+('1,ijkl->i', 'two', False) ValueError "invalid subscript '1' in einstein sum subscripts string, subscripts must be letters"
+('ij->i,j', 'two', False) ValueError 'fewer operands provided to einstein sum function than specified in the subscripts string'
+('ij,jk->ik', 'two', False) [[2, 3], [6, 11]]
+('ij,jk', 'two', False) [[2, 3], [6, 11]]
+('i j, jk - >', 'two', False) ValueError "einstein sum subscript string does not contain proper '->' output specified"
+('ij,jk,', 'two', False) ValueError 'more operands provided to einstein sum function than specified in the subscripts string'
+('ij,jk->i.', 'two', False) ValueError "einstein sum subscripts string contains a '.' that is not part of an ellipsis ('...') in the output"
+('ij...,jk->i', 'two', False) [5, 17]
+('ijk,ljk,lmk->im', 'three', False) [[18792.0, 26008.0, 33224.0], [54360.0, 74824.0, 95288.0]]
+('ijk,ljk,lm->im', 'three', False) ValueError "operand has more dimensions than subscripts given in einstein sum, but no '...' ellipsis provided to broadcast the extra dimensions."
+('ijk,ljk->im', 'three', False) ValueError 'fewer operands provided to einstein sum function than specified in the subscripts string'
+('ijk...,ljk,lmk->...im', 'three', False) [[18792.0, 26008.0, 33224.0], [54360.0, 74824.0, 95288.0]]
+('i,j->1', True) ValueError 'Character 1 is not a valid symbol.'
+('i>', True) ValueError "Subscripts can only contain one '->'."
+('i.', True) ValueError 'Invalid Ellipses.'
+('i-', True) ValueError "Subscripts can only contain one '->'."
+('ij\x00', True) ValueError 'Character \x00 is not a valid symbol.'
+('ij\x00->1', True) ValueError 'Character \x00 is not a valid symbol.'
+('i\x00j,,', True) ValueError 'Character \x00 is not a valid symbol.'
+('i1', True) ValueError 'Character 1 is not a valid symbol.'
+('ij->i1', True) ValueError 'Character 1 is not a valid symbol.'
+('ij->', True) 6
+('ij->i>', True) ValueError "Subscripts can only contain one '->'."
+('ij-', True) ValueError "Subscripts can only contain one '->'."
+('i-j', True) ValueError "Subscripts can only contain one '->'."
+('ij->i->j', True) ValueError "Subscripts can only contain one '->'."
+('->', True) IndexError 'string index out of range'
+('ij->1', True) ValueError 'Character 1 is not a valid symbol.'
+('ij,', True) ValueError 'Number of einsum subscripts must be equal to the number of operands.'
+('ij,jk->1', True) ValueError 'Character 1 is not a valid symbol.'
+('i\xe9', True) ValueError 'Character \xe9 is not a valid symbol.'
+('ij->\xe9', True) ValueError 'Character \xe9 is not a valid symbol.'
+('ij->i.', True) ValueError 'Output character . did not appear in the input'
+('.ij', True) ValueError 'Invalid Ellipses.'
+('..ij', True) ValueError 'Invalid Ellipses.'
+('i.j', True) ValueError 'Invalid Ellipses.'
+('ij->i-', True) ValueError "Subscripts can only contain one '->'."
+('ij->i,j', True) ValueError 'Output character , did not appear in the input'
+('ij-i', True) ValueError "Subscripts can only contain one '->'."
+('ij - > i', True) [1, 5]
+('i->', True) ValueError 'Einstein sum subscript i does not contain the correct number of indices for operand 0.'
+('ijk->1', True) ValueError 'Character 1 is not a valid symbol.'
+('1jk->i', True) ValueError 'Character 1 is not a valid symbol.'
+('ii->ii1', True) ValueError 'Character 1 is not a valid symbol.'
+('ij->k1', True) ValueError 'Character 1 is not a valid symbol.'
+('ij->iiz', True) ValueError 'Output character i appeared more than once in the output.'
+('ij->i\x00i', True) ValueError 'Character \x00 is not a valid symbol.'
+('', True) IndexError 'string index out of range'
+('\x00', True) ValueError 'Character \x00 is not a valid symbol.'
+(' ij', True) [[0, 1], [2, 3]]
+('ij-> i', True) [1, 5]
+('ij\n', True) ValueError 'Character \n is not a valid symbol.'
+('>ij', True) ValueError "Subscripts can only contain one '->'."
+('-ij', True) ValueError "Subscripts can only contain one '->'."
+('i,->1', True) ValueError 'Character 1 is not a valid symbol.'
+('ij.->i', True) ValueError 'Invalid Ellipses.'
+('ij..', True) ValueError 'Invalid Ellipses.'
+('ij->.', True) ValueError 'Output character . did not appear in the input'
+('ij->ij.', True) ValueError 'Output character . did not appear in the input'
+('ij->-', True) ValueError "Subscripts can only contain one '->'."
+('ij...', True) [[0, 1], [2, 3]]
+('...ij->i', True) [1, 5]
+('ij->...i', True) [1, 5]
+('ij...->...i', True) [1, 5]
+('i....j', True) ValueError 'Invalid Ellipses.'
+(b'ij->i', True) TypeError 'For this input type lists must contain either int or Ellipsis'
+(b'i1', True) TypeError 'For this input type lists must contain either int or Ellipsis'
+(b'ij\x00', True) TypeError 'For this input type lists must contain either int or Ellipsis'
+(b'\xff', True) TypeError 'For this input type lists must contain either int or Ellipsis'
+(b'i\xff', True) TypeError 'For this input type lists must contain either int or Ellipsis'
+('ij->i', True) [1, 5]
+('ij->1', 'two', True) ValueError 'Character 1 is not a valid symbol.'
+('ij,1->i', 'two', True) ValueError 'Character 1 is not a valid symbol.'
+('1,ijkl->i', 'two', True) ValueError 'Character 1 is not a valid symbol.'
+('ij->i,j', 'two', True) ValueError 'Output character , did not appear in the input'
+('ij,jk->ik', 'two', True) [[2, 3], [6, 11]]
+('ij,jk', 'two', True) [[2, 3], [6, 11]]
+('i j, jk - >', 'two', True) 22
+('ij,jk,', 'two', True) ValueError 'Number of einsum subscripts must be equal to the number of operands.'
+('ij,jk->i.', 'two', True) ValueError 'Output character . did not appear in the input'
+('ij...,jk->i', 'two', True) [5, 17]
+('ijk,ljk,lmk->im', 'three', True) [[18792.0, 26008.0, 33224.0], [54360.0, 74824.0, 95288.0]]
+('ijk,ljk,lm->im', 'three', True) ValueError 'Einstein sum subscript k does not contain the correct number of indices for operand 2.'
+('ijk,ljk->im', 'three', True) ValueError 'Output character m did not appear in the input'
+('ijk...,ljk,lmk->...im', 'three', True) [[18792.0, 26008.0, 33224.0], [54360.0, 74824.0, 95288.0]]
+'no operand' ValueError 'must specify the einstein sum subscripts string and at least one operand'

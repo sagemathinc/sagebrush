@@ -60,6 +60,11 @@
   "owner": "pyjs display/runtime",
   "row": "src-3"
  },
+ "src/runtime/format.ts :: padW :: raise(T.ValueError, `unsupported format character '${bytesMode || (c >= 31 && c <= 126) ? type : \"?\"}' (0x${c.toString(16)}) at index ${at}`); #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "CPython's own limits and error texts (_sre.MAXGROUPS, str.format's recursion depth, an unsupported format character), which match its results; nothing Sagebrush can't do is refused"
+ },
  "src/runtime/format.ts :: specNumber :: if (ascii.length > SSIZE_MAX.length || (ascii.length === SSIZE_MAX.length && ascii > SSIZE_MAX)) { #0": {
   "class": "none",
   "owner": "python",

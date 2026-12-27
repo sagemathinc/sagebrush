@@ -1,0 +1,420 @@
+r True hel open True False r
+w UnsupportedOperation not writable
+closed 9
+open
+world
+ 12
+rb True b'hel' open True False rb
+w UnsupportedOperation write
+closed 9
+open
+b'world\n' 12
+BASE/fdq 0o2000000
+BASE/fdq hello
+world
+ <_io.TextIOWrapper name='BASE/fdq' mode='r' encoding='UTF-8'>
+w BASE/fdq 0o2001101
+BASE/fdq
+q
+a BASE/fdq 0o2002101
+BASE/fdq
+qq
+x+ BASE/fdq 0o2000302
+BASE/fdq
+q
+r+b BASE/fdq 0o2000002
+BASE/fdq
+q
+wb BASE/fdq 0o2001101
+BASE/fdq
+q
+o1 TypeError expected integer from opener
+o2 ValueError opener returned -3
+o3 ValueError Cannot use closefd=False with file name
+o4 ZeroDivisionError division by zero
+fdo q
+e1 TypeError invalid fd type (<class 'str'>, expected integer)
+e2 OSError [Errno 9] Bad file descriptor
+5 b'q\x00\x00\x00\x00'
+e4 OSError [Errno 9] Bad file descriptor
+[]
+[]
+b'sample' int rb+
+['t\n', 'u\n']
+[]
+True pp .s 0o100600
+abc
+via fdopen
+n True True
+False
+True
+b'z'
+False []
+False
+True
+abcxxxxxxxxxxxxxxxxxxxx
+m1 /nonexistent
+m0 0
+m2 TypeError Can't mix bytes and non-bytes in path components.
+m3 ValueError invalid mode: 'q'
+[]
+True True tmp 20 ['NamedTemporaryFile', 'SpooledTemporaryFile', 'TMP_MAX', 'TemporaryDirectory', 'TemporaryFile', 'gettempdir', 'gettempdirb', 'gettempprefix', 'gettempprefixb', 'mkdtemp', 'mkstemp', 'mktemp', 'tempdir']
+w b'onetwo3' closed 9
+r+ b'onetwo3' closed 9
+a b'onetwo3onetwo3' closed 9
+wb b'onetwo3' closed 9
+ab+ b'onetwo3onetwo3' closed 9
+3 3
+closed OSError [Errno 9] Bad file descriptor
+zz
+cf ValueError I/O operation on closed file
+3
+tr FileNotFoundError [Errno 2] No such file or directory: 'BASE/none'
+1
+None None None
+fs OSError [Errno 9] Bad file descriptor
+fs2 TypeError argument must be an int, or have a fileno() method.
+fs3 ValueError I/O operation on closed file
+'' {} ('ValueError', 'Must have exactly one of create/read/write/append mode and at most one plus') 3
+'' {'encoding': 'utf-8'} ('ValueError', 'Must have exactly one of create/read/write/append mode and at most one plus') 3
+'' {'errors': 'strict'} ('ValueError', 'Must have exactly one of create/read/write/append mode and at most one plus') 3
+'' {'newline': ''} ('ValueError', 'Must have exactly one of create/read/write/append mode and at most one plus') 3
+'' {'buffering': 0} ('ValueError', 'Must have exactly one of create/read/write/append mode and at most one plus') 3
+'' {'buffering': -5} ('ValueError', 'Must have exactly one of create/read/write/append mode and at most one plus') 3
+'' {'buffering': None} ('TypeError', "'NoneType' object cannot be interpreted as an integer") 3
+'' {'newline': 'x'} ('ValueError', 'Must have exactly one of create/read/write/append mode and at most one plus') 3
+'' {'newline': 3} ('TypeError', "open() argument 'newline' must be str or None, not int") 3
+'' {'encoding': 3} ('TypeError', "open() argument 'encoding' must be str or None, not int") 3
+'' {'encoding': 'no-such'} ('ValueError', 'Must have exactly one of create/read/write/append mode and at most one plus') 3
+'' {'errors': 4} ('TypeError', "open() argument 'errors' must be str or None, not int") 3
+'' {'closefd': False} ('ValueError', 'Must have exactly one of create/read/write/append mode and at most one plus') 3
+'b' {} ('ValueError', 'Must have exactly one of create/read/write/append mode and at most one plus') 3
+'b' {'encoding': 'utf-8'} ('ValueError', "binary mode doesn't take an encoding argument") 3
+'b' {'errors': 'strict'} ('ValueError', "binary mode doesn't take an errors argument") 3
+'b' {'newline': ''} ('ValueError', "binary mode doesn't take a newline argument") 3
+'b' {'buffering': 0} ('ValueError', 'Must have exactly one of create/read/write/append mode and at most one plus') 3
+'b' {'buffering': -5} ('ValueError', 'Must have exactly one of create/read/write/append mode and at most one plus') 3
+'b' {'buffering': None} ('TypeError', "'NoneType' object cannot be interpreted as an integer") 3
+'b' {'newline': 'x'} ('ValueError', "binary mode doesn't take a newline argument") 3
+'b' {'newline': 3} ('TypeError', "open() argument 'newline' must be str or None, not int") 3
+'b' {'encoding': 3} ('TypeError', "open() argument 'encoding' must be str or None, not int") 3
+'b' {'encoding': 'no-such'} ('ValueError', "binary mode doesn't take an encoding argument") 3
+'b' {'errors': 4} ('TypeError', "open() argument 'errors' must be str or None, not int") 3
+'b' {'closefd': False} ('ValueError', 'Must have exactly one of create/read/write/append mode and at most one plus') 3
+'t' {} ('ValueError', 'Must have exactly one of create/read/write/append mode and at most one plus') 3
+'t' {'encoding': 'utf-8'} ('ValueError', 'Must have exactly one of create/read/write/append mode and at most one plus') 3
+'t' {'errors': 'strict'} ('ValueError', 'Must have exactly one of create/read/write/append mode and at most one plus') 3
+'t' {'newline': ''} ('ValueError', 'Must have exactly one of create/read/write/append mode and at most one plus') 3
+'t' {'buffering': 0} ('ValueError', 'Must have exactly one of create/read/write/append mode and at most one plus') 3
+'t' {'buffering': -5} ('ValueError', 'Must have exactly one of create/read/write/append mode and at most one plus') 3
+'t' {'buffering': None} ('TypeError', "'NoneType' object cannot be interpreted as an integer") 3
+'t' {'newline': 'x'} ('ValueError', 'Must have exactly one of create/read/write/append mode and at most one plus') 3
+'t' {'newline': 3} ('TypeError', "open() argument 'newline' must be str or None, not int") 3
+'t' {'encoding': 3} ('TypeError', "open() argument 'encoding' must be str or None, not int") 3
+'t' {'encoding': 'no-such'} ('ValueError', 'Must have exactly one of create/read/write/append mode and at most one plus') 3
+'t' {'errors': 4} ('TypeError', "open() argument 'errors' must be str or None, not int") 3
+'t' {'closefd': False} ('ValueError', 'Must have exactly one of create/read/write/append mode and at most one plus') 3
+'+' {} ('ValueError', 'Must have exactly one of create/read/write/append mode and at most one plus') 3
+'+' {'encoding': 'utf-8'} ('ValueError', 'Must have exactly one of create/read/write/append mode and at most one plus') 3
+'+' {'errors': 'strict'} ('ValueError', 'Must have exactly one of create/read/write/append mode and at most one plus') 3
+'+' {'newline': ''} ('ValueError', 'Must have exactly one of create/read/write/append mode and at most one plus') 3
+'+' {'buffering': 0} ('ValueError', 'Must have exactly one of create/read/write/append mode and at most one plus') 3
+'+' {'buffering': -5} ('ValueError', 'Must have exactly one of create/read/write/append mode and at most one plus') 3
+'+' {'buffering': None} ('TypeError', "'NoneType' object cannot be interpreted as an integer") 3
+'+' {'newline': 'x'} ('ValueError', 'Must have exactly one of create/read/write/append mode and at most one plus') 3
+'+' {'newline': 3} ('TypeError', "open() argument 'newline' must be str or None, not int") 3
+'+' {'encoding': 3} ('TypeError', "open() argument 'encoding' must be str or None, not int") 3
+'+' {'encoding': 'no-such'} ('ValueError', 'Must have exactly one of create/read/write/append mode and at most one plus') 3
+'+' {'errors': 4} ('TypeError', "open() argument 'errors' must be str or None, not int") 3
+'+' {'closefd': False} ('ValueError', 'Must have exactly one of create/read/write/append mode and at most one plus') 3
+'r' {} r 3
+'r' {'encoding': 'utf-8'} r 3
+'r' {'errors': 'strict'} r 3
+'r' {'newline': ''} r 3
+'r' {'buffering': 0} ('ValueError', "can't have unbuffered text I/O") 3
+'r' {'buffering': -5} r 3
+'r' {'buffering': None} ('TypeError', "'NoneType' object cannot be interpreted as an integer") 3
+'r' {'newline': 'x'} ('ValueError', 'illegal newline value: x') 3
+'r' {'newline': 3} ('TypeError', "open() argument 'newline' must be str or None, not int") 3
+'r' {'encoding': 3} ('TypeError', "open() argument 'encoding' must be str or None, not int") 3
+'r' {'encoding': 'no-such'} ('LookupError', 'unknown encoding: no-such') 3
+'r' {'errors': 4} ('TypeError', "open() argument 'errors' must be str or None, not int") 3
+'r' {'closefd': False} ('ValueError', 'Cannot use closefd=False with file name') 3
+'rr' {} ('ValueError', "invalid mode: 'rr'") 3
+'rr' {'encoding': 'utf-8'} ('ValueError', "invalid mode: 'rr'") 3
+'rr' {'errors': 'strict'} ('ValueError', "invalid mode: 'rr'") 3
+'rr' {'newline': ''} ('ValueError', "invalid mode: 'rr'") 3
+'rr' {'buffering': 0} ('ValueError', "invalid mode: 'rr'") 3
+'rr' {'buffering': -5} ('ValueError', "invalid mode: 'rr'") 3
+'rr' {'buffering': None} ('TypeError', "'NoneType' object cannot be interpreted as an integer") 3
+'rr' {'newline': 'x'} ('ValueError', "invalid mode: 'rr'") 3
+'rr' {'newline': 3} ('TypeError', "open() argument 'newline' must be str or None, not int") 3
+'rr' {'encoding': 3} ('TypeError', "open() argument 'encoding' must be str or None, not int") 3
+'rr' {'encoding': 'no-such'} ('ValueError', "invalid mode: 'rr'") 3
+'rr' {'errors': 4} ('TypeError', "open() argument 'errors' must be str or None, not int") 3
+'rr' {'closefd': False} ('ValueError', "invalid mode: 'rr'") 3
+'rw' {} ('ValueError', 'must have exactly one of create/read/write/append mode') 3
+'rw' {'encoding': 'utf-8'} ('ValueError', 'must have exactly one of create/read/write/append mode') 3
+'rw' {'errors': 'strict'} ('ValueError', 'must have exactly one of create/read/write/append mode') 3
+'rw' {'newline': ''} ('ValueError', 'must have exactly one of create/read/write/append mode') 3
+'rw' {'buffering': 0} ('ValueError', 'must have exactly one of create/read/write/append mode') 3
+'rw' {'buffering': -5} ('ValueError', 'must have exactly one of create/read/write/append mode') 3
+'rw' {'buffering': None} ('TypeError', "'NoneType' object cannot be interpreted as an integer") 3
+'rw' {'newline': 'x'} ('ValueError', 'must have exactly one of create/read/write/append mode') 3
+'rw' {'newline': 3} ('TypeError', "open() argument 'newline' must be str or None, not int") 3
+'rw' {'encoding': 3} ('TypeError', "open() argument 'encoding' must be str or None, not int") 3
+'rw' {'encoding': 'no-such'} ('ValueError', 'must have exactly one of create/read/write/append mode') 3
+'rw' {'errors': 4} ('TypeError', "open() argument 'errors' must be str or None, not int") 3
+'rw' {'closefd': False} ('ValueError', 'must have exactly one of create/read/write/append mode') 3
+'wa' {} ('ValueError', 'must have exactly one of create/read/write/append mode') 3
+'wa' {'encoding': 'utf-8'} ('ValueError', 'must have exactly one of create/read/write/append mode') 3
+'wa' {'errors': 'strict'} ('ValueError', 'must have exactly one of create/read/write/append mode') 3
+'wa' {'newline': ''} ('ValueError', 'must have exactly one of create/read/write/append mode') 3
+'wa' {'buffering': 0} ('ValueError', 'must have exactly one of create/read/write/append mode') 3
+'wa' {'buffering': -5} ('ValueError', 'must have exactly one of create/read/write/append mode') 3
+'wa' {'buffering': None} ('TypeError', "'NoneType' object cannot be interpreted as an integer") 3
+'wa' {'newline': 'x'} ('ValueError', 'must have exactly one of create/read/write/append mode') 3
+'wa' {'newline': 3} ('TypeError', "open() argument 'newline' must be str or None, not int") 3
+'wa' {'encoding': 3} ('TypeError', "open() argument 'encoding' must be str or None, not int") 3
+'wa' {'encoding': 'no-such'} ('ValueError', 'must have exactly one of create/read/write/append mode') 3
+'wa' {'errors': 4} ('TypeError', "open() argument 'errors' must be str or None, not int") 3
+'wa' {'closefd': False} ('ValueError', 'must have exactly one of create/read/write/append mode') 3
+'rt' {} rt 3
+'rt' {'encoding': 'utf-8'} rt 3
+'rt' {'errors': 'strict'} rt 3
+'rt' {'newline': ''} rt 3
+'rt' {'buffering': 0} ('ValueError', "can't have unbuffered text I/O") 3
+'rt' {'buffering': -5} rt 3
+'rt' {'buffering': None} ('TypeError', "'NoneType' object cannot be interpreted as an integer") 3
+'rt' {'newline': 'x'} ('ValueError', 'illegal newline value: x') 3
+'rt' {'newline': 3} ('TypeError', "open() argument 'newline' must be str or None, not int") 3
+'rt' {'encoding': 3} ('TypeError', "open() argument 'encoding' must be str or None, not int") 3
+'rt' {'encoding': 'no-such'} ('LookupError', 'unknown encoding: no-such') 3
+'rt' {'errors': 4} ('TypeError', "open() argument 'errors' must be str or None, not int") 3
+'rt' {'closefd': False} ('ValueError', 'Cannot use closefd=False with file name') 3
+'rtb' {} ('ValueError', "can't have text and binary mode at once") 3
+'rtb' {'encoding': 'utf-8'} ('ValueError', "can't have text and binary mode at once") 3
+'rtb' {'errors': 'strict'} ('ValueError', "can't have text and binary mode at once") 3
+'rtb' {'newline': ''} ('ValueError', "can't have text and binary mode at once") 3
+'rtb' {'buffering': 0} ('ValueError', "can't have text and binary mode at once") 3
+'rtb' {'buffering': -5} ('ValueError', "can't have text and binary mode at once") 3
+'rtb' {'buffering': None} ('TypeError', "'NoneType' object cannot be interpreted as an integer") 3
+'rtb' {'newline': 'x'} ('ValueError', "can't have text and binary mode at once") 3
+'rtb' {'newline': 3} ('TypeError', "open() argument 'newline' must be str or None, not int") 3
+'rtb' {'encoding': 3} ('TypeError', "open() argument 'encoding' must be str or None, not int") 3
+'rtb' {'encoding': 'no-such'} ('ValueError', "can't have text and binary mode at once") 3
+'rtb' {'errors': 4} ('TypeError', "open() argument 'errors' must be str or None, not int") 3
+'rtb' {'closefd': False} ('ValueError', "can't have text and binary mode at once") 3
+'r+b' {} rb+ 3
+'r+b' {'encoding': 'utf-8'} ('ValueError', "binary mode doesn't take an encoding argument") 3
+'r+b' {'errors': 'strict'} ('ValueError', "binary mode doesn't take an errors argument") 3
+'r+b' {'newline': ''} ('ValueError', "binary mode doesn't take a newline argument") 3
+'r+b' {'buffering': 0} rb+ 3
+'r+b' {'buffering': -5} rb+ 3
+'r+b' {'buffering': None} ('TypeError', "'NoneType' object cannot be interpreted as an integer") 3
+'r+b' {'newline': 'x'} ('ValueError', "binary mode doesn't take a newline argument") 3
+'r+b' {'newline': 3} ('TypeError', "open() argument 'newline' must be str or None, not int") 3
+'r+b' {'encoding': 3} ('TypeError', "open() argument 'encoding' must be str or None, not int") 3
+'r+b' {'encoding': 'no-such'} ('ValueError', "binary mode doesn't take an encoding argument") 3
+'r+b' {'errors': 4} ('TypeError', "open() argument 'errors' must be str or None, not int") 3
+'r+b' {'closefd': False} ('ValueError', 'Cannot use closefd=False with file name') 3
+'br' {} rb 3
+'br' {'encoding': 'utf-8'} ('ValueError', "binary mode doesn't take an encoding argument") 3
+'br' {'errors': 'strict'} ('ValueError', "binary mode doesn't take an errors argument") 3
+'br' {'newline': ''} ('ValueError', "binary mode doesn't take a newline argument") 3
+'br' {'buffering': 0} rb 3
+'br' {'buffering': -5} rb 3
+'br' {'buffering': None} ('TypeError', "'NoneType' object cannot be interpreted as an integer") 3
+'br' {'newline': 'x'} ('ValueError', "binary mode doesn't take a newline argument") 3
+'br' {'newline': 3} ('TypeError', "open() argument 'newline' must be str or None, not int") 3
+'br' {'encoding': 3} ('TypeError', "open() argument 'encoding' must be str or None, not int") 3
+'br' {'encoding': 'no-such'} ('ValueError', "binary mode doesn't take an encoding argument") 3
+'br' {'errors': 4} ('TypeError', "open() argument 'errors' must be str or None, not int") 3
+'br' {'closefd': False} ('ValueError', 'Cannot use closefd=False with file name') 3
+'+r' {} +r 3
+'+r' {'encoding': 'utf-8'} +r 3
+'+r' {'errors': 'strict'} +r 3
+'+r' {'newline': ''} +r 3
+'+r' {'buffering': 0} ('ValueError', "can't have unbuffered text I/O") 3
+'+r' {'buffering': -5} +r 3
+'+r' {'buffering': None} ('TypeError', "'NoneType' object cannot be interpreted as an integer") 3
+'+r' {'newline': 'x'} ('ValueError', 'illegal newline value: x') 3
+'+r' {'newline': 3} ('TypeError', "open() argument 'newline' must be str or None, not int") 3
+'+r' {'encoding': 3} ('TypeError', "open() argument 'encoding' must be str or None, not int") 3
+'+r' {'encoding': 'no-such'} ('LookupError', 'unknown encoding: no-such') 3
+'+r' {'errors': 4} ('TypeError', "open() argument 'errors' must be str or None, not int") 3
+'+r' {'closefd': False} ('ValueError', 'Cannot use closefd=False with file name') 3
+'r++' {} ('ValueError', "invalid mode: 'r++'") 3
+'r++' {'encoding': 'utf-8'} ('ValueError', "invalid mode: 'r++'") 3
+'r++' {'errors': 'strict'} ('ValueError', "invalid mode: 'r++'") 3
+'r++' {'newline': ''} ('ValueError', "invalid mode: 'r++'") 3
+'r++' {'buffering': 0} ('ValueError', "invalid mode: 'r++'") 3
+'r++' {'buffering': -5} ('ValueError', "invalid mode: 'r++'") 3
+'r++' {'buffering': None} ('TypeError', "'NoneType' object cannot be interpreted as an integer") 3
+'r++' {'newline': 'x'} ('ValueError', "invalid mode: 'r++'") 3
+'r++' {'newline': 3} ('TypeError', "open() argument 'newline' must be str or None, not int") 3
+'r++' {'encoding': 3} ('TypeError', "open() argument 'encoding' must be str or None, not int") 3
+'r++' {'encoding': 'no-such'} ('ValueError', "invalid mode: 'r++'") 3
+'r++' {'errors': 4} ('TypeError', "open() argument 'errors' must be str or None, not int") 3
+'r++' {'closefd': False} ('ValueError', "invalid mode: 'r++'") 3
+'U' {} ('ValueError', "invalid mode: 'U'") 3
+'U' {'encoding': 'utf-8'} ('ValueError', "invalid mode: 'U'") 3
+'U' {'errors': 'strict'} ('ValueError', "invalid mode: 'U'") 3
+'U' {'newline': ''} ('ValueError', "invalid mode: 'U'") 3
+'U' {'buffering': 0} ('ValueError', "invalid mode: 'U'") 3
+'U' {'buffering': -5} ('ValueError', "invalid mode: 'U'") 3
+'U' {'buffering': None} ('TypeError', "'NoneType' object cannot be interpreted as an integer") 3
+'U' {'newline': 'x'} ('ValueError', "invalid mode: 'U'") 3
+'U' {'newline': 3} ('TypeError', "open() argument 'newline' must be str or None, not int") 3
+'U' {'encoding': 3} ('TypeError', "open() argument 'encoding' must be str or None, not int") 3
+'U' {'encoding': 'no-such'} ('ValueError', "invalid mode: 'U'") 3
+'U' {'errors': 4} ('TypeError', "open() argument 'errors' must be str or None, not int") 3
+'U' {'closefd': False} ('ValueError', "invalid mode: 'U'") 3
+'rU' {} ('ValueError', "invalid mode: 'rU'") 3
+'rU' {'encoding': 'utf-8'} ('ValueError', "invalid mode: 'rU'") 3
+'rU' {'errors': 'strict'} ('ValueError', "invalid mode: 'rU'") 3
+'rU' {'newline': ''} ('ValueError', "invalid mode: 'rU'") 3
+'rU' {'buffering': 0} ('ValueError', "invalid mode: 'rU'") 3
+'rU' {'buffering': -5} ('ValueError', "invalid mode: 'rU'") 3
+'rU' {'buffering': None} ('TypeError', "'NoneType' object cannot be interpreted as an integer") 3
+'rU' {'newline': 'x'} ('ValueError', "invalid mode: 'rU'") 3
+'rU' {'newline': 3} ('TypeError', "open() argument 'newline' must be str or None, not int") 3
+'rU' {'encoding': 3} ('TypeError', "open() argument 'encoding' must be str or None, not int") 3
+'rU' {'encoding': 'no-such'} ('ValueError', "invalid mode: 'rU'") 3
+'rU' {'errors': 4} ('TypeError', "open() argument 'errors' must be str or None, not int") 3
+'rU' {'closefd': False} ('ValueError', "invalid mode: 'rU'") 3
+'wxx' {} ('ValueError', "invalid mode: 'wxx'") 3
+'wxx' {'encoding': 'utf-8'} ('ValueError', "invalid mode: 'wxx'") 3
+'wxx' {'errors': 'strict'} ('ValueError', "invalid mode: 'wxx'") 3
+'wxx' {'newline': ''} ('ValueError', "invalid mode: 'wxx'") 3
+'wxx' {'buffering': 0} ('ValueError', "invalid mode: 'wxx'") 3
+'wxx' {'buffering': -5} ('ValueError', "invalid mode: 'wxx'") 3
+'wxx' {'buffering': None} ('TypeError', "'NoneType' object cannot be interpreted as an integer") 3
+'wxx' {'newline': 'x'} ('ValueError', "invalid mode: 'wxx'") 3
+'wxx' {'newline': 3} ('TypeError', "open() argument 'newline' must be str or None, not int") 3
+'wxx' {'encoding': 3} ('TypeError', "open() argument 'encoding' must be str or None, not int") 3
+'wxx' {'encoding': 'no-such'} ('ValueError', "invalid mode: 'wxx'") 3
+'wxx' {'errors': 4} ('TypeError', "open() argument 'errors' must be str or None, not int") 3
+'wxx' {'closefd': False} ('ValueError', "invalid mode: 'wxx'") 3
+'q' {} ('ValueError', "invalid mode: 'q'") 3
+'q' {'encoding': 'utf-8'} ('ValueError', "invalid mode: 'q'") 3
+'q' {'errors': 'strict'} ('ValueError', "invalid mode: 'q'") 3
+'q' {'newline': ''} ('ValueError', "invalid mode: 'q'") 3
+'q' {'buffering': 0} ('ValueError', "invalid mode: 'q'") 3
+'q' {'buffering': -5} ('ValueError', "invalid mode: 'q'") 3
+'q' {'buffering': None} ('TypeError', "'NoneType' object cannot be interpreted as an integer") 3
+'q' {'newline': 'x'} ('ValueError', "invalid mode: 'q'") 3
+'q' {'newline': 3} ('TypeError', "open() argument 'newline' must be str or None, not int") 3
+'q' {'encoding': 3} ('TypeError', "open() argument 'encoding' must be str or None, not int") 3
+'q' {'encoding': 'no-such'} ('ValueError', "invalid mode: 'q'") 3
+'q' {'errors': 4} ('TypeError', "open() argument 'errors' must be str or None, not int") 3
+'q' {'closefd': False} ('ValueError', "invalid mode: 'q'") 3
+'xw' {} ('ValueError', 'must have exactly one of create/read/write/append mode') 3
+'xw' {'encoding': 'utf-8'} ('ValueError', 'must have exactly one of create/read/write/append mode') 3
+'xw' {'errors': 'strict'} ('ValueError', 'must have exactly one of create/read/write/append mode') 3
+'xw' {'newline': ''} ('ValueError', 'must have exactly one of create/read/write/append mode') 3
+'xw' {'buffering': 0} ('ValueError', 'must have exactly one of create/read/write/append mode') 3
+'xw' {'buffering': -5} ('ValueError', 'must have exactly one of create/read/write/append mode') 3
+'xw' {'buffering': None} ('TypeError', "'NoneType' object cannot be interpreted as an integer") 3
+'xw' {'newline': 'x'} ('ValueError', 'must have exactly one of create/read/write/append mode') 3
+'xw' {'newline': 3} ('TypeError', "open() argument 'newline' must be str or None, not int") 3
+'xw' {'encoding': 3} ('TypeError', "open() argument 'encoding' must be str or None, not int") 3
+'xw' {'encoding': 'no-such'} ('ValueError', 'must have exactly one of create/read/write/append mode') 3
+'xw' {'errors': 4} ('TypeError', "open() argument 'errors' must be str or None, not int") 3
+'xw' {'closefd': False} ('ValueError', 'must have exactly one of create/read/write/append mode') 3
+'r b' {} ('ValueError', "invalid mode: 'r b'") 3
+'r b' {'encoding': 'utf-8'} ('ValueError', "invalid mode: 'r b'") 3
+'r b' {'errors': 'strict'} ('ValueError', "invalid mode: 'r b'") 3
+'r b' {'newline': ''} ('ValueError', "invalid mode: 'r b'") 3
+'r b' {'buffering': 0} ('ValueError', "invalid mode: 'r b'") 3
+'r b' {'buffering': -5} ('ValueError', "invalid mode: 'r b'") 3
+'r b' {'buffering': None} ('TypeError', "'NoneType' object cannot be interpreted as an integer") 3
+'r b' {'newline': 'x'} ('ValueError', "invalid mode: 'r b'") 3
+'r b' {'newline': 3} ('TypeError', "open() argument 'newline' must be str or None, not int") 3
+'r b' {'encoding': 3} ('TypeError', "open() argument 'encoding' must be str or None, not int") 3
+'r b' {'encoding': 'no-such'} ('ValueError', "invalid mode: 'r b'") 3
+'r b' {'errors': 4} ('TypeError', "open() argument 'errors' must be str or None, not int") 3
+'r b' {'closefd': False} ('ValueError', "invalid mode: 'r b'") 3
+None {} ('TypeError', "open() argument 'mode' must be str, not None") 3
+None {'encoding': 'utf-8'} ('TypeError', "open() argument 'mode' must be str, not None") 3
+None {'errors': 'strict'} ('TypeError', "open() argument 'mode' must be str, not None") 3
+None {'newline': ''} ('TypeError', "open() argument 'mode' must be str, not None") 3
+None {'buffering': 0} ('TypeError', "open() argument 'mode' must be str, not None") 3
+None {'buffering': -5} ('TypeError', "open() argument 'mode' must be str, not None") 3
+None {'buffering': None} ('TypeError', "open() argument 'mode' must be str, not None") 3
+None {'newline': 'x'} ('TypeError', "open() argument 'mode' must be str, not None") 3
+None {'newline': 3} ('TypeError', "open() argument 'mode' must be str, not None") 3
+None {'encoding': 3} ('TypeError', "open() argument 'mode' must be str, not None") 3
+None {'encoding': 'no-such'} ('TypeError', "open() argument 'mode' must be str, not None") 3
+None {'errors': 4} ('TypeError', "open() argument 'mode' must be str, not None") 3
+None {'closefd': False} ('TypeError', "open() argument 'mode' must be str, not None") 3
+3 {} ('TypeError', "open() argument 'mode' must be str, not int") 3
+3 {'encoding': 'utf-8'} ('TypeError', "open() argument 'mode' must be str, not int") 3
+3 {'errors': 'strict'} ('TypeError', "open() argument 'mode' must be str, not int") 3
+3 {'newline': ''} ('TypeError', "open() argument 'mode' must be str, not int") 3
+3 {'buffering': 0} ('TypeError', "open() argument 'mode' must be str, not int") 3
+3 {'buffering': -5} ('TypeError', "open() argument 'mode' must be str, not int") 3
+3 {'buffering': None} ('TypeError', "open() argument 'mode' must be str, not int") 3
+3 {'newline': 'x'} ('TypeError', "open() argument 'mode' must be str, not int") 3
+3 {'newline': 3} ('TypeError', "open() argument 'mode' must be str, not int") 3
+3 {'encoding': 3} ('TypeError', "open() argument 'mode' must be str, not int") 3
+3 {'encoding': 'no-such'} ('TypeError', "open() argument 'mode' must be str, not int") 3
+3 {'errors': 4} ('TypeError', "open() argument 'mode' must be str, not int") 3
+3 {'closefd': False} ('TypeError', "open() argument 'mode' must be str, not int") 3
+b'r' {} ('TypeError', "open() argument 'mode' must be str, not bytes") 3
+b'r' {'encoding': 'utf-8'} ('TypeError', "open() argument 'mode' must be str, not bytes") 3
+b'r' {'errors': 'strict'} ('TypeError', "open() argument 'mode' must be str, not bytes") 3
+b'r' {'newline': ''} ('TypeError', "open() argument 'mode' must be str, not bytes") 3
+b'r' {'buffering': 0} ('TypeError', "open() argument 'mode' must be str, not bytes") 3
+b'r' {'buffering': -5} ('TypeError', "open() argument 'mode' must be str, not bytes") 3
+b'r' {'buffering': None} ('TypeError', "open() argument 'mode' must be str, not bytes") 3
+b'r' {'newline': 'x'} ('TypeError', "open() argument 'mode' must be str, not bytes") 3
+b'r' {'newline': 3} ('TypeError', "open() argument 'mode' must be str, not bytes") 3
+b'r' {'encoding': 3} ('TypeError', "open() argument 'mode' must be str, not bytes") 3
+b'r' {'encoding': 'no-such'} ('TypeError', "open() argument 'mode' must be str, not bytes") 3
+b'r' {'errors': 4} ('TypeError', "open() argument 'mode' must be str, not bytes") 3
+b'r' {'closefd': False} ('TypeError', "open() argument 'mode' must be str, not bytes") 3
+'ab+' {} ab+ 3
+'ab+' {'encoding': 'utf-8'} ('ValueError', "binary mode doesn't take an encoding argument") 3
+'ab+' {'errors': 'strict'} ('ValueError', "binary mode doesn't take an errors argument") 3
+'ab+' {'newline': ''} ('ValueError', "binary mode doesn't take a newline argument") 3
+'ab+' {'buffering': 0} ab+ 3
+'ab+' {'buffering': -5} ab+ 3
+'ab+' {'buffering': None} ('TypeError', "'NoneType' object cannot be interpreted as an integer") 3
+'ab+' {'newline': 'x'} ('ValueError', "binary mode doesn't take a newline argument") 3
+'ab+' {'newline': 3} ('TypeError', "open() argument 'newline' must be str or None, not int") 3
+'ab+' {'encoding': 3} ('TypeError', "open() argument 'encoding' must be str or None, not int") 3
+'ab+' {'encoding': 'no-such'} ('ValueError', "binary mode doesn't take an encoding argument") 3
+'ab+' {'errors': 4} ('TypeError', "open() argument 'errors' must be str or None, not int") 3
+'ab+' {'closefd': False} ('ValueError', 'Cannot use closefd=False with file name') 3
+'tr' {} tr 3
+'tr' {'encoding': 'utf-8'} tr 3
+'tr' {'errors': 'strict'} tr 3
+'tr' {'newline': ''} tr 3
+'tr' {'buffering': 0} ('ValueError', "can't have unbuffered text I/O") 3
+'tr' {'buffering': -5} tr 3
+'tr' {'buffering': None} ('TypeError', "'NoneType' object cannot be interpreted as an integer") 3
+'tr' {'newline': 'x'} ('ValueError', 'illegal newline value: x') 3
+'tr' {'newline': 3} ('TypeError', "open() argument 'newline' must be str or None, not int") 3
+'tr' {'encoding': 3} ('TypeError', "open() argument 'encoding' must be str or None, not int") 3
+'tr' {'encoding': 'no-such'} ('LookupError', 'unknown encoding: no-such') 3
+'tr' {'errors': 4} ('TypeError', "open() argument 'errors' must be str or None, not int") 3
+'tr' {'closefd': False} ('ValueError', 'Cannot use closefd=False with file name') 3
+'t+w' {} t+w 0
+'t+w' {'encoding': 'utf-8'} t+w 0
+'t+w' {'errors': 'strict'} t+w 0
+'t+w' {'newline': ''} t+w 0
+'t+w' {'buffering': 0} ('ValueError', "can't have unbuffered text I/O") 0
+'t+w' {'buffering': -5} t+w 0
+'t+w' {'buffering': None} ('TypeError', "'NoneType' object cannot be interpreted as an integer") 0
+'t+w' {'newline': 'x'} ('ValueError', 'illegal newline value: x') 0
+'t+w' {'newline': 3} ('TypeError', "open() argument 'newline' must be str or None, not int") 0
+'t+w' {'encoding': 3} ('TypeError', "open() argument 'encoding' must be str or None, not int") 0
+'t+w' {'encoding': 'no-such'} ('LookupError', 'unknown encoding: no-such') 0
+'t+w' {'errors': 4} ('TypeError', "open() argument 'errors' must be str or None, not int") 0
+'t+w' {'closefd': False} ('ValueError', 'Cannot use closefd=False with file name') 0
+'x\n' b'x\n' BASE/e r rb 2
+['y\n', 'z'] b'y\n' 4
+closed ValueError I/O operation on closed file.
+'' '' [] 0 False
+w UnsupportedOperation not writable

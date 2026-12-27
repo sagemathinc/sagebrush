@@ -106,3 +106,10 @@ end
 function v = modify(v)
   v(1) = -1;
 end
+% a quote after a power transposes all of it, and a struct array grown by one
+a = [1 2 3]; A = [1 2; 3 4]; B = [1i 2; 3 4];
+show(a.^2'); show(A^2'); show(a.^-1'); show(2.^a'); show(A'.^2'); show(a.^2.'); show(B.^2'); show(2^3'^2); show(-a.^2'); show(sum(a.^2')); show([a.^2' a']);
+s = struct('a', {}); for k = 1:3, s(end+1).a = k; end, show(size(s)); show([s.a]);
+s = struct('a', {1; 2}); s(end+1).a = 7; show(size(s)); t = s(1); s(end+1) = t; s(4).a = 9; show([s.a]); show(t.a);
+s = struct('a', 1); s(end+1).b = 2; show(size(s)); show(isempty(s(1).b)); show(isempty(s(2).a)); u = s; u(end+1).a = 5; show(numel(s)); show(numel(u));
+s = struct('a', {1 2; 3 4}); try, s(end+1).a = 5; show(size(s)); catch, disp('refused'); end

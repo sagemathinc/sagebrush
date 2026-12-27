@@ -64,5 +64,17 @@ for (const path of ["/s/", "/s/abcdefghijkl"]) {
   ok((await r.text()) === "asset /ghost/page" && r.headers.get("X-Robots-Tag") === null, "the Worker: another path is its own asset, unchanged", fetched);
 }
 
+// ---- a file that isn't here, at an address _headers keeps for good (/agents/agents-<build>.js, asked for while a deploy
+//      goes round): Cloudflare puts the rule on the 404 too, and the Worker takes it off; one that is here keeps it
+{
+  const KEPT = "public, max-age=31536000, immutable", was = ASSETS.fetch, at = new Request("https://sagebrush.space/agents/agents-0123456789abcdef.js");
+  ASSETS.fetch = async () => new Response("no such page", { status: 404, headers: { "Cache-Control": KEPT, "X-Content-Type-Options": "nosniff" } });
+  const gone = await worker.fetch(at, globalThis.__siteEnv, ctx);
+  ok(gone.status === 404 && gone.headers.get("Cache-Control") === "no-store" && gone.headers.get("X-Content-Type-Options") === "nosniff" && (await gone.text()) === "no such page", "the Worker: a missing file is never kept by a browser, whatever its name's rule", [...gone.headers]);
+  ASSETS.fetch = async () => new Response("the script", { headers: { "Cache-Control": KEPT } });
+  ok((await worker.fetch(at, globalThis.__siteEnv, ctx)).headers.get("Cache-Control") === KEPT, "…one that is there is kept as its rule says");
+  ASSETS.fetch = was;
+}
+
 console.log(fails.length ? `FAIL: ${fails.length} of ${checks}` : `ok: all ${checks} passed`);
 process.exit(fails.length ? 1 : 0);

@@ -73,7 +73,7 @@ export function bootId(): string {
   return readFileSync("/proc/sys/kernel/random/boot_id", "utf8").trim();
 }
 
-function fsyncPath(path: string): void {
+export function fsyncPath(path: string): void {
   const fd = openSync(path, "r");
   try {
     fsyncSync(fd);
@@ -343,6 +343,18 @@ export function gate(): DiskGate | null {
 export function openDatabase(file: string, opts: { readonly?: boolean } = {}): Database {
   if (current) return current.open(file, opts);
   return opts.readonly ? new Database(file, { readonly: true }) : new Database(file, { create: true });
+}
+
+/** A database's write-ahead log written into it and cut to nothing: what was deleted, overwritten in the database itself
+ * (secure_delete), is till then still in the log as it was.  Whether it was: not while something reads it (a backup). */
+export function emptyLog(db: Database): boolean {
+  if (db.inTransaction) return false;
+  try {
+    return Number((db.query("PRAGMA wal_checkpoint(TRUNCATE)").get() as { busy: number }).busy) === 0;
+  } catch (e) {
+    if (/^SQLITE_(BUSY|LOCKED)/.test(String((e as { code?: string })?.code ?? ""))) return false;
+    throw e;
+  }
 }
 
 const RUNS = new Set(["run", "all", "get", "values", "iterate"]);

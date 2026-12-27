@@ -21,8 +21,9 @@ const fidOf = async (w, name) => (await w.branchAtName(name))?.fid;
 const stateOf = async (w, name) => (await w.branchReview(await fidOf(w, name), name))?.review ?? null;
 const at = async (w, name) => { const s = await stateOf(w, name); return { fid: await fidOf(w, name), name, head: s.head, seq: s.reviewSeq }; };
 /** An agent's edit of a branch file: `f` gets the current document and returns the new one. */
+// (as an agent does: what it changes, it has read)
 async function edit(w, path, f) {
-  const r = await w.read(path);
+  const r = await agent(w).read(path);
   await agent(w).write(path, f(r.content), { base: r.rev });
 }
 const nb = (cells, mode) => ({ cells, ...(mode ? { mode } : {}) });
@@ -366,6 +367,34 @@ const CASES = {
     await w.putFile("/intro.txt", enc("the person typed this after the crash\n"));
     const e = await caught(W.resumeAccepting(p, { fid: await fidOf(w, "a2"), name: "a2" }));
     check(e?.message === R.mainChanged("/intro.txt") && dec((await w.read("/intro.txt")).content) === "the person typed this after the crash\n" && !(await stateOf(w, "a2")).accepting, "main edited after the crash: the resume refuses, main kept, the accept dropped");
+    // (the branch's history damaged after a page closed mid-accept: no document of the file is no deletion of it)
+    await make(w, "a5");
+    await edit(w, B("a5/intro.txt"), () => enc("a5\n"));
+    await commit(w, "a5", "a5", true);
+    await caught(W.review(broken, await at(w, "a5"), { files: { "/intro.txt": { decision: "accepted" } } }));
+    const mainNow = dec((await w.read("/intro.txt")).content), began = (await stateOf(w, "a5")).accepting;
+    const tx = (await (await W.openBranchStore(w.dbName)).open()).transaction("meta", "readwrite");
+    tx.objectStore("meta").delete("full:" + began.head);
+    await new Promise((ok, no) => { tx.oncomplete = ok; tx.onerror = () => no(tx.error); });
+    const e5 = await caught(W.resumeAccepting(p, { fid: await fidOf(w, "a5"), name: "a5" }));
+    check(e5?.message === R.branchChanged("/intro.txt") && (await w.stat("/intro.txt")) && dec((await w.read("/intro.txt")).content) === mainNow && !(await stateOf(w, "a5")).accepting, `the submitted document missing: the resume refuses, main's file kept, the accept dropped (${e5?.message ?? "accepted"})`);
+    // (the document itself missing, its commit's list still naming it; then main's notebook edited as well: said so)
+    for (const [b, edited] of [["a6", false], ["a7", true]]) {
+      await make(w, b);
+      await edit(w, B(b + "/paper.ipynb"), (d) => ({ ...d, cells: d.cells.map((c) => ({ ...c, code: `${b} = 1`, outputs: [{ type: "text", text: b }] })) }));
+      await commit(w, b, b, true);
+      await caught(W.review(broken, await at(w, b), { files: { "/paper.ipynb": { decision: "accepted" } } }));
+      const { head } = (await stateOf(w, b)).accepting, store = await W.openBranchStore(w.dbName);
+      const { oid } = (await store.get("meta", "full:" + head)).find(([p]) => p === "paper.ipynb")[1];
+      const t = (await store.open()).transaction("objects", "readwrite");
+      t.objectStore("objects").delete(oid);
+      await new Promise((ok, no) => { t.oncomplete = ok; t.onerror = () => no(t.error); });
+      if (edited) { const m = await w.read("/paper.ipynb"); await w.write("/paper.ipynb", nb([{ code: "the person's = 1" }]), { base: m.rev }); }
+      const was = JSON.stringify((await w.read("/paper.ipynb")).content), e6 = await caught(W.resumeAccepting(p, { fid: await fidOf(w, b), name: b }));
+      check(e6?.message === (edited ? R.mainChanged : R.branchChanged)("/paper.ipynb") && JSON.stringify((await w.read("/paper.ipynb")).content) === was && !(await stateOf(w, b)).accepting, `the submitted notebook itself missing${edited ? ", main's edited" : ""}: the resume refuses, main's kept, the accept dropped (${e6?.message ?? "accepted"})`);
+      await edit(w, B(b + "/intro.txt"), () => enc(b + " again\n"));
+      check(!!(await commit(w, b, "again", true)).commit, "…and the branch takes commits again");
+    }
   },
 
   async disagreement(check) {

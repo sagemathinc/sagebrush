@@ -81,7 +81,7 @@ export async function startTarballAgent({ tgz = process.env.SAGEBRUSH_AGENT_TGZ,
 
 /** Pair the Agents page with the tarball's agent (its latest code), then allow the grant, as the chat surface does. */
 export async function pairTarballAgent(page, site, agent, grant) {
-  await page.navigate(`${site.origin}/agents/?pair=${agent.latestCode()}&port=${agent.port}`);
+  await page.navigate(`${site.origin}/agents/?ui=old&pair=${agent.latestCode()}&port=${agent.port}`);
   if (!(await page.until(`!!document.querySelector(".sbag-box button.primary")`, 60_000))) throw new Error("the Agents page didn't open Connect");
   await page.ev(`(document.querySelector(".sbag-box button.primary").click(), true)`);
   await allow(page, grant);

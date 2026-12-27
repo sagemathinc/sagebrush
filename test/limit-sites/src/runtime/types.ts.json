@@ -1,4 +1,9 @@
 {
+ "src/runtime/types.ts :: expand :: if (depth > 0) raise(T.ValueError, \"Max string recursion exceeded\"); #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "CPython's own limits and error texts (_sre.MAXGROUPS, str.format's recursion depth, an unsupported format character), which match its results; nothing Sagebrush can't do is refused"
+ },
  "src/runtime/types.ts :: flush :: if (size > MAX_STR) raise(T.MemoryError); #0": {
   "class": "2",
   "owner": "pyjs containers/runtime memory",
@@ -26,6 +31,11 @@
   "class": "2",
   "owner": "pyjs containers/runtime memory",
   "row": "src-4"
+ },
+ "src/runtime/types.ts :: one :: if (copied && runsCode(a, k)) raise(T.NotImplementedError, `${typeName(self)}.${name}() with a NumPy array argument before one converted by Python code is not supported yet`); #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "a capability gap by its kind, no size: a NumPy array's bytes are a copy here, so one taken before an argument whose conversion runs Python code is refused, never answered from a copy that code may have made old"
  },
  "src/runtime/types.ts :: reduceBytearray :: if (p < -(2 ** 31) || p >= 2 ** 31) raise(T.OverflowError, \"Python int too large to convert to C int\"); #0": {
   "class": "none",

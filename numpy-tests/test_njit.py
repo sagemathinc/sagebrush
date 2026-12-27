@@ -9,6 +9,7 @@ import math
 # (numpy-tests/run.py) holds the compiled code to NumPy's numbers too.
 try:
     import _njit
+    _njit.always(True)  # (also what gains nothing by it)
 
     def njit(*args, **kwargs):
         if len(args) == 1 and callable(args[0]) and not kwargs:

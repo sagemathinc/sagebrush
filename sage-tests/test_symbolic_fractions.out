@@ -1,0 +1,117 @@
+((a + 1)*t^2*u + a)/(a*t^2*u + t^2 + t*u)
+    ((2*(a + 1)*a)*t^4*u^2 + (2*a + 2)*t^4*u + (2*a + 2)*t^3*u^2 + 2*a^2*t^2*u + 2*a*t^2 + 2*a*t*u)/(a^2*t^4*u^2 + 2*a*t^4*u + 2*a*t^3*u^2 + t^4 + 2*t^3*u + t^2*u^2) True
+    (((a + 1)^2)*t^4*u^2 + (2*(a + 1)*a)*t^2*u + a^2)/(a^2*t^4*u^2 + 2*a*t^4*u + 2*a*t^3*u^2 + t^4 + 2*t^3*u + t^2*u^2) True
+    0 True
+    (((a + 1)*a)*t^4*u^2 + (a + 1)*t^4*u + (a + 1)*t^3*u^2 + a^2*t^2*u + a*t^2 + a*t*u)/(((a + 1)*a)*t^4*u^2 + (a + 1)*t^4*u + (a + 1)*t^3*u^2 + a^2*t^2*u + a*t^2 + a*t*u) True
+    ((a + 1)*t^3*u + a*t^2*u + t^2 + t*u + a*t)/(a*t^3*u + t^3 + t^2*u) True
+    ((a + 1)*t^3*u + a*t)/(a*t^2*u + t^2 + t*u) True
+    (((a + 1)^2)*t^4*u^2 + (2*(a + 1)*a)*t^2*u + a^2)/(a^2*t^4*u^2 + 2*a*t^4*u + 2*a*t^3*u^2 + t^4 + 2*t^3*u + t^2*u^2) True
+    False True True False True
+t/(t + u)
+    (2*t^2 + 2*t*u)/(t^2 + 2*t*u + u^2) True
+    t^2/(t^2 + 2*t*u + u^2) True
+    0 True
+    (t^2 + t*u)/(t^2 + t*u) True
+    (t^2 + t + u)/(t^2 + t*u) True
+    t^2/(t + u) True
+    t^2/(t^2 + 2*t*u + u^2) True
+    False True True False True
+(a*t + 1)/(b*t + u)
+    (2*a*b*t^2 + 2*a*t*u + 2*b*t + 2*u)/(b^2*t^2 + 2*b*t*u + u^2) True
+    (a^2*t^2 + 2*a*t + 1)/(b^2*t^2 + 2*b*t*u + u^2) True
+    0 True
+    (a*b*t^2 + a*t*u + b*t + u)/(a*b*t^2 + a*t*u + b*t + u) True
+    (a*t^2 + (b + 1)*t + u)/(b*t^2 + t*u) True
+    (a*t^2 + t)/(b*t + u) True
+    (a^2*t^2 + 2*a*t + 1)/(b^2*t^2 + 2*b*t*u + u^2) True
+    False True True False True
+t/u
+    2*t*u/u^2 True
+    t^2/u^2 True
+    0 True
+    t*u/(t*u) True
+    (t^2 + u)/(t*u) True
+    t^2/u True
+    t^2/u^2 True
+    False True True False True
+(a*t + b)/u
+    (2*a*t*u + 2*b*u)/u^2 True
+    (a^2*t^2 + 2*a*b*t + b^2)/u^2 True
+    0 True
+    (a*t*u + b*u)/(a*t*u + b*u) True
+    (a*t^2 + b*t + u)/(t*u) True
+    (a*t^2 + b*t)/u True
+    (a^2*t^2 + 2*a*b*t + b^2)/u^2 True
+    False True True False True
+(t^2 - a^2)/(t - a)
+    (2*t^3 + (-2*a)*t^2 + (-2*a^2)*t + 2*a^3)/(t^2 + (-2*a)*t + a^2) True
+    (t^4 + (-2*a^2)*t^2 + a^4)/(t^2 + (-2*a)*t + a^2) True
+    0 True
+    (t^3 + (-a)*t^2 + (-a^2)*t + a^3)/(t^3 + (-a)*t^2 + (-a^2)*t + a^3) True
+    (t^3 + (-a^2 + 1)*t - a)/(t^2 + (-a)*t) True
+    (t^3 + (-a^2)*t)/(t - a) True
+    (t^4 + (-2*a^2)*t^2 + a^4)/(t^2 + (-2*a)*t + a^2) True
+    False True True False True
+((a + 1)*t + u)/((a + 1)*t^2 + t*u)
+    ((2*(a + 1)^2)*t^3 + (4*a + 4)*t^2*u + 2*t*u^2)/(((a + 1)^2)*t^4 + (2*a + 2)*t^3*u + t^2*u^2) True
+    (((a + 1)^2)*t^2 + (2*a + 2)*t*u + u^2)/(((a + 1)^2)*t^4 + (2*a + 2)*t^3*u + t^2*u^2) True
+    0 True
+    (((a + 1)^2)*t^3 + (2*a + 2)*t^2*u + t*u^2)/(((a + 1)^2)*t^3 + (2*a + 2)*t^2*u + t*u^2) True
+    ((2*a + 2)*t^2 + 2*t*u)/((a + 1)*t^3 + t^2*u) True
+    ((a + 1)*t^2 + t*u)/((a + 1)*t^2 + t*u) True
+    (((a + 1)^2)*t^2 + (2*a + 2)*t*u + u^2)/(((a + 1)^2)*t^4 + (2*a + 2)*t^3*u + t^2*u^2) True
+    False True True False True
+(t^2 + 2*a*t*u + a^2*u^2)/(t + a*u)
+    (2*t^3 + 6*a*t^2*u + 6*a^2*t*u^2 + 2*a^3*u^3)/(t^2 + 2*a*t*u + a^2*u^2) True
+    (t^4 + 4*a*t^3*u + 6*a^2*t^2*u^2 + 4*a^3*t*u^3 + a^4*u^4)/(t^2 + 2*a*t*u + a^2*u^2) True
+    0 True
+    (t^3 + 3*a*t^2*u + 3*a^2*t*u^2 + a^3*u^3)/(t^3 + 3*a*t^2*u + 3*a^2*t*u^2 + a^3*u^3) True
+    (t^3 + 2*a*t^2*u + a^2*t*u^2 + t + a*u)/(t^2 + a*t*u) True
+    (t^3 + 2*a*t^2*u + a^2*t*u^2)/(t + a*u) True
+    (t^4 + 4*a*t^3*u + 6*a^2*t^2*u^2 + 4*a^3*t*u^3 + a^4*u^4)/(t^2 + 2*a*t*u + a^2*u^2) True
+    False True True False True
+(sqrt(2)*t + 1)/(t^2 + (-2)*u)
+    (2*sqrt(2)*t^3 + 2*t^2 + (-4*sqrt(2))*t*u + (-4)*u)/(t^4 + (-4)*t^2*u + 4*u^2) True
+    (2*t^2 + 2*sqrt(2)*t + 1)/(t^4 + (-4)*t^2*u + 4*u^2) True
+    0 True
+    (sqrt(2)*t^3 + t^2 + (-2*sqrt(2))*t*u + (-2)*u)/(sqrt(2)*t^3 + t^2 + (-2*sqrt(2))*t*u + (-2)*u) True
+    ((sqrt(2) + 1)*t^2 + t + (-2)*u)/(t^3 + (-2)*t*u) True
+    (sqrt(2)*t^2 + t)/(t^2 + (-2)*u) True
+    (2*t^2 + 2*sqrt(2)*t + 1)/(t^4 + (-4)*t^2*u + 4*u^2) True
+    False True True False True
+(t + u)/(t + u)
+    ((2*cos(a)^2 + 2*sin(a)^2)*t^2 + (2*cos(a)^2 + 2*sin(a)^2 + 2)*t*u + 2*u^2)/(t^2 + 2*t*u + u^2) True
+    (t^2 + (2*cos(a)^2 + 2*sin(a)^2)*t*u + u^2)/(t^2 + 2*t*u + u^2) True
+    0 True
+    (t^2 + (cos(a)^2 + sin(a)^2 + 1)*t*u + u^2)/(t^2 + (cos(a)^2 + sin(a)^2 + 1)*t*u + u^2) True
+    (t^2 + t*u + t + u)/(t^2 + t*u) True
+    (t^2 + t*u)/(t + u) True
+    (t^2 + (2*cos(a)^2 + 2*sin(a)^2)*t*u + u^2)/(t^2 + 2*t*u + u^2) True
+    False True True False True
+t/t t/t t^2/t True True 0 0 2 (3*a + 2)/(2*a + 3) ((a + 1)*t^3 + a)/(a*t^3 + 2*t^2)
+u/u^2 (-t)/u^2 1/a*t + 1/a*u (a^2*t^4*u^2 + 2*a*t^4*u + 2*a*t^3*u^2 + t^4 + 2*t^3*u + t^2*u^2)/(((a + 1)^2)*t^4*u^2 + (2*(a + 1)*a)*t^2*u + a^2)
+((((a + 1)*(x + 1))*t^2*u + t*(x + 1))/(a*t^2*u + t^2 + t*u), x + 1)
+(t^2 + (-a)*u)/u
+[(t^2 + a*u^2)/u^2   (a*t*u + a*t)/u]
+[      (t*u + t)/u           t^2 + a]
+[2*t*u/u^2       2*a]
+[        2       2*t]
+2 True
+[t/(t*u)     a/t]
+[    1/t     t/t]
+((t^2*u + a*u)/u^2, (t*u + t)/u)
+[2/u   a]
+[  1   2]
+2
+((a + 1)*t^3*u + (-a^2)*t^2*u + (-a)*t^2 + (-a)*t*u + a*t)/(a*t^2*u + t^2 + t*u)
+[((a^3 + (a + 1)^2)*t^4*u^2 + 2*a^2*t^4*u + 2*a^2*t^3*u^2 + a*t^4 + 2*a*t^3*u + a*t^2*u^2 + (2*(a + 1)*a)*t^2*u + a^2)/(a^2*t^4*u^2 + 2*a*t^4*u + 2*a*t^3*u^2 + t^4 + 2*t^3*u + t^2*u^2)                                                                                                                               (a*t^3*u + t^3 + (a + 2)*t^2*u + a)/(a*t^2*u + t^2 + t*u)]
+[                                                                                                                (a^2*t^3*u + a*t^3 + ((a + 1)*a + a)*t^2*u + a^2)/(a*t^2*u + t^2 + t*u)                                                                                                                                                                                 t^2 + a]
+[((2*(a + 1)*a)*t^4*u^2 + (2*a + 2)*t^4*u + (2*a + 2)*t^3*u^2 + 2*a^2*t^2*u + 2*a*t^2 + 2*a*t*u)/(a^2*t^4*u^2 + 2*a*t^4*u + 2*a*t^3*u^2 + t^4 + 2*t^3*u + t^2*u^2)                                                                                                                                                                 2]
+[                                                                                                                                                              2*a                                                                                                                                                               2*t]
+2 True
+[((a + 1)*t^2*u + a)/(a*t^3*u + t^3 + t^2*u)                                         1/t]
+[                                        a/t                                         t/t]
+(((a + 1)*t^3*u^2 + a*t^2*u + t^2 + (a + 1)*t*u)/(a*t^2*u^2 + t^2*u + t*u^2), (a*t*u + t)/u)
+[((4*a + 4)*u + a)/((4*a + 2)*u + 4)                                   1]
+[                                  a                                   2]
+2

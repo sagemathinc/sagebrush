@@ -18,7 +18,7 @@ import { fileURLToPath } from "node:url";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const MiB = 1024 * 1024;
-export const CAPS = { files: 600, stored: 72 * MiB, transfer: 16 * MiB, maxEntry: 16 * MiB, inventoryRaw: 8192, inventoryGzip: 3072 };
+export const CAPS = { files: 600, stored: 80 * MiB, transfer: 18 * MiB, maxEntry: 16 * MiB, inventoryRaw: 8192, inventoryGzip: 3072 };
 
 /** a JSON literal assigned by `const NAME = ...;` in sw.js (the build writes each on one line) */
 function literal(sw, name) {

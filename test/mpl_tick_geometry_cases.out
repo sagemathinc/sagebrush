@@ -1,0 +1,61 @@
+length=10 | marks y 114-127 x 385-398 right none; labels y 92-107 x 403-412 right none; axis labels y 74-84 x 425-432 right none
+length=0 | marks y none x none right none; labels y 106-121 x 389-398 right none; axis labels y 88-98 x 411-418 right none
+length=20 width=3 | marks y 100-127 x 385-411 right none; labels y 78-93 x 417-426 right none; axis labels y 61-70 x 439-446 right none
+size=8 | marks y 117-127 x 385-395 right none; labels y 95-110 x 401-410 right none; axis labels y 77-87 x 422-429 right none
+direction=in | marks y 129-133 x 379-383 right none; labels y 106-121 x 389-398 right none; axis labels y 88-98 x 411-418 right none
+direction=inout length=12 | marks y 120-136 x 376-392 right none; labels y 98-113 x 398-407 right none; axis labels y 80-90 x 419-426 right none
+direction=in length=15 | marks y 129-149 x 363-383 right none; labels y 106-121 x 389-398 right none; axis labels y 88-98 x 411-418 right none
+tickdir=in | marks y 129-133 x 379-383 right none; labels y 106-121 x 389-398 right none; axis labels y 88-98 x 411-418 right none
+pad=0 | marks y 123-127 x 385-389 right none; labels y 106-121 x 389-398 right none; axis labels y 88-98 x 411-418 right none
+pad=15 | marks y 123-127 x 385-389 right none; labels y 85-100 x 410-419 right none; axis labels y 67-77 x 432-439 right none
+pad=-20 | marks y 123-127 x 385-389 right none; labels y 134-149 x 362-371 right none; axis labels y 106-116 x 397-404 right none
+length=0 pad=0 | marks y none x none right none; labels y 111-126 x 385-394 right none; axis labels y 93-103 x 406-413 right none
+axis=x length=12 pad=8 | marks x 385-401 right none; labels x 412-421 right none; axis labels x 434-441 right none
+axis=y length=12 pad=8 | marks y 111-127 x 385-389 right none; labels y 83-98 x 394-403 right none; axis labels y 65-75 x 416-423 right none
+length=10.0 | marks y 114-127 x 385-398 right none; labels y 92-107 x 403-412 right none; axis labels y 74-84 x 425-432 right none
+direction=up | ValueError 'up' is not a valid value for tickdir. Supported values are 'in', 'out', 'inout'
+length=long | ValueError could not convert string to float: 'long'
+which=minor length=12 | marks y 123-127 x 385-389 right none; labels y 101-116 x 394-403 right none; axis labels y 83-93 x 416-423 right none
+minor ticks, which=minor length=12 | marks y 111-127 x 385-401 right none; labels y 80-116 x 394-415 right none; axis labels y 62-72 x 427-434 right none
+which=both length=12 direction=in pad=1 | marks y 129-145 x 367-383 right none; labels y 110-125 x 386-395 right none; axis labels y 92-102 x 407-414 right none
+minor ticks, which=both length=12 direction=in pad=1 | marks y 129-145 x 367-383 right none; labels y 100-125 x 386-395 right none; axis labels y 82-92 x 407-414 right none
+later wins, others stay | marks y 125-127 x 385-387 right none; labels y 96-111 x 400-409 right none; axis labels y 78-88 x 421-428 right none
+reset | marks x 385-389 right none; labels x 394-403 right none; axis labels x 416-423 right none
+reset with pad | marks y 123-127 x 385-389 right none; labels y 92-107 x 403-412 right none; axis labels y 74-84 x 425-432 right none
+labels hidden | marks y 100-127 x 385-412 right none; labels y none x none right none; axis labels y 83-93 x 420-427 right none
+marks hidden | marks y none x none right none; labels y 78-93 x 417-426 right none; axis labels y 61-70 x 439-446 right none
+large labels | marks y 114-127 x 385-398 right none; labels y 75-106 x 404-423 right none; axis labels y 56-66 x 439-446 right none
+turned | marks y 114-127 x 385-389 right none; labels y 96-105 x 394-403 right none; axis labels y 79-88 x 416-423 right none
+twinx | marks x 317-389 right 577-593; labels x 312-403 right 607-627; axis labels x 416-423 right 637-639
+clear | marks y 107-127 x 385-405 right none; labels y 86-100 x 410-419 right none; axis labels y 67-77 x 432-439 right none
+labels above | marks x 385-389 right none; labels x none right 456-471; axis labels x 397-404 right none
+rc xtick.major.size=12 | marks x 385-401 right none; labels x 406-415 right none; axis labels x 428-435 right none
+rc ytick.major.pad=15 | marks y 123-127 x 385-389 right none; labels y 85-100 x 394-403 right none; axis labels y 67-77 x 416-423 right none
+rc xtick.direction=in ytick.direction=in | marks y 129-133 x 379-383 right none; labels y 106-121 x 389-398 right none; axis labels y 88-98 x 411-418 right none
+rc ytick.major.size=9 ytick.major.width=3 | marks y 116-127 x 385-389 right none; labels y 94-109 x 394-403 right none; axis labels y 76-86 x 416-423 right none
+rc, tick_params | marks y 111-127 x 385-389 right none; labels y 93-108 x 394-403 right none; axis labels y 75-85 x 416-423 right none
+rc minor | marks y 123-127 x 385-397 right none; labels y 79-116 x 394-411 right none; axis labels y 61-71 x 423-430 right none
+width 3 | ['4.00']
+width 6 | ['8.00']
+tight_layout plain | 0.1034 0.0804 0.3829 0.8773 0.5765 0.0804 0.3829 0.8773
+tight_layout length=20 | 0.1392 0.1282 0.3650 0.8296 0.5944 0.1282 0.3650 0.8296
+tight_layout direction=in | 0.0958 0.0703 0.3867 0.8874 0.5727 0.0703 0.3867 0.8874
+tight_layout pad=20 | 0.1392 0.1282 0.3650 0.8296 0.5944 0.1282 0.3650 0.8296
+tight_layout inout | 0.1132 0.0935 0.3780 0.8643 0.5814 0.0935 0.3780 0.8643
+colorbar length=15 | 521-541 546-562 572-582
+colorbar pad=20 | 521-525 553-569 579-589
+colorbar in | 515-519 526-541 551-561
+colorbar labels hidden | 521-525 none 533-543
+colorbar labels hidden, length=12 | 521-537 none 545-555
+over nothing | red red
+over nothing, inout | red other
+over an image | red red
+over an image, inout | red other
+over a bar | red red
+over a bar, inout | red other
+over contourf | red red
+over contourf, inout | red other
+over a line | red other
+over a line, inout | red other
+over an image, a line | red other
+over an image, a line, inout | red other

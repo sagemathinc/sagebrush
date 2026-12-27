@@ -6,7 +6,7 @@ import { dispatch as send } from "../../miniflare-dispatch.mjs";
 // (node runs these tests and doesn't load sensitive.ts here, so its header and its paths that name an account are said
 // again; test-sensitive.mjs, under bun, checks that the two agree)
 export const ACCOUNT_HEADER = "x-sagebrush-account";
-export const NAMED = [/^\/api\/sync\/v1\/delete$/, /^\/api\/sync\/v1\/grants$/, /^\/api\/sync\/v1\/grants\/[^/]+\/rotate$/, /^\/api\/share\/delete-everything$/];
+export const NAMED = [/^\/api\/sync\/v1\/delete$/, /^\/api\/share\/delete-everything$/];
 
 const SESSION = /(__Host-sb_session=[^;]+)/;
 const accounts = new Map(); // a session's cookie -> its account

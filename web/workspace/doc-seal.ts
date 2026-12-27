@@ -12,6 +12,9 @@ import { TAG } from "./e2e/chunks.ts";
 import { concat, field, name, refuse, u64, utf8 } from "./e2e/bytes.ts";
 import { clientOf } from "../sync-protocol/protocol.ts";
 
+/** The `code` of an error that only says an epoch's keys aren't had now: no answer, or none yet.  Asked for again, they may be. */
+export const KEYS_UNREAD = "keys_unread";
+
 /** The slice format this module writes, and the only one it reads. */
 export const SLICE_FORMAT = 0x01;
 /** A cekId's bounds: a name, as the crypto core's (1 to 256 UTF-8 bytes, no NUL, well-formed). */

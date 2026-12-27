@@ -231,7 +231,7 @@ def _setfn(nargout, op, a, b, opts):
         row = len(d) == 2 and d[0] == 1 and not rows
         if d == (0, 0) and cls not in ("cell", "string") and not rows:
             empty = _m._empty_like(a) if type(a) is not np.ndarray else np.zeros((0, 0), dtype=_m._arr(a).dtype)
-            return empty if nargout <= 1 else [empty, np.zeros((0, 1)), np.zeros((0, 1))][:nargout]
+            return empty if nargout <= 1 else [empty, _colvec([]), _colvec([])][:nargout]
     if nargout > len(outs) + 1:
         raise _err("Too many output arguments.", "MATLAB:maxlhs")
     if rows:
@@ -255,7 +255,8 @@ def _colvec(vals):
 
 def _set_isrow(v):
     d = _dims(v)
-    return len(d) == 2 and d[0] == 1 and _numel(v) > 0 or (type(v) is Char and d[0] == 1)
+    # (1-by-0 too, as isrow counts it)
+    return len(d) == 2 and d[0] == 1
 
 
 @_bi("union")

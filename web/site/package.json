@@ -3,8 +3,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "build": "cf build",
-    "deploy": "cf deploy"
+    "build": "cf build --mode dev"
   },
   "devDependencies": {
     "@cloudflare/vite-plugin": "beta",

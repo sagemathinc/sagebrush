@@ -159,6 +159,18 @@ function mcp(env) {
   ok(await until(() => out.includes('"id":1'), 10_000) && /Asked \(q1\)/.test(out) && /go on with everything/.test(out), "ask_person through the agent's MCP server: answered at once (never waits), told to go on", out);
   try { p.kill(); } catch {}
   const asked = L.after(0).find((e) => e.method === "chat.ask");
+  // (a proxy in the environment, as many offices have: the calls still go straight to the host on this computer)
+  {
+    const seen = [], proxy = Bun.serve({ port: 0, hostname: "127.0.0.1", fetch: (r) => { seen.push(r.url); return new Response("no", { status: 502 }); } });
+    const via = `http://127.0.0.1:${proxy.port}`;
+    const q = spawnTracked(conf.command, conf.args, { env: { PATH: process.env.PATH, HTTP_PROXY: via, http_proxy: via, ALL_PROXY: via, ...conf.env }, stdio: ["pipe", "pipe", "pipe"] });
+    let got = "";
+    q.stdout.on("data", (d) => { got += d; });
+    q.stdin.write(JSON.stringify({ jsonrpc: "2.0", id: 7, method: "tools/list" }) + "\n");
+    ok(await until(() => got.includes('"id":7'), 10_000) && got.includes('"ask_person"') && seen.length === 0, "with HTTP_PROXY set, the agent's tool calls go to this computer's host and nowhere else", { got: got.slice(0, 200), seen });
+    try { q.kill(); } catch {}
+    proxy.stop(true);
+  }
   ok(asked?.params.text === "Which dataset should I use?" && asked.params.id === "q1" && C.list().find((c) => c.id === m.id).questions?.[0]?.id === "q1", "…the question is in the conversation (chat.ask), and in the list as waiting for the person");
   // (what's asked is checked, and never cut: test-questions.mjs has the rest)
   for (const [why, a] of [["empty", { question: "   " }], ["missing", {}], ["too long", { question: "q".repeat(4001) }], ["no questions", { questions: [] }], ["four", { questions: ["a", "b", "c", "d"].map((question) => ({ question })) }], ["both forms", { question: "a", questions: [{ question: "b" }] }], ["a stray field", { questions: [{ question: "a", header: "b" }] }]])

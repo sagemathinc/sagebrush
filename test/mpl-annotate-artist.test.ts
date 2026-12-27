@@ -500,10 +500,10 @@ for t in re.findall(r'<text[^>]*>(.*?)</text>', f._svg(background=False)):
     "'<tspan font-style=\"italic\">x</tspan> and <tspan font-style=\"italic\">y</tspan>'\n'\\xa0\\xa0L\\xa0\\xa0'\n");
 });
 
-test("spaces kept for drawing only: measured as spaces (tick labels, legend 'best'), a multiline title's kept as before (Codex on #16944)", () => {
+test("spaces kept for drawing only: measured as spaces (tick labels, legend 'best'), a multiline title's kept in each line (Codex on #16944)", () => {
   // (Matplotlib 3.11.1 places the legend upper right in both cases, as before the kept spaces; a no-break space is
-  // measured as a space, which DejaVu Sans makes it; a title of several lines, drawn as one SVG text, keeps its plain
-  // spaces, else its lettering runs past the figure's edges)
+  // measured as a space, which DejaVu Sans makes it; a title of several lines is drawn a text a line, each with its
+  // spaces kept, as Matplotlib's)
   const out = run(["-c", `import io, re
 import matplotlib.pyplot as plt
 import numpy as np
@@ -532,7 +532,7 @@ f = plt.figure(figsize=(2.6, 4), dpi=100)
 ax = f.add_axes([.25, .25, .5, .5]); ax.axis("off")
 ax.set_title("Revenue      2025\\nExpenses    2026")
 print([("\\xa0" in t) for t in re.findall(r'<text[^>]*>([^<]*Revenue[^<]*)<', f._svg(background=False))])`]);
-  assert.equal(out, "True\nupper right\nupper right\n[True]\n[False]\n");
+  assert.equal(out, "True\nupper right\nupper right\n[True]\n[True]\n");
 });
 
 test("Annotation.set_position in textcoords' units, as matplotlib's: points scaled to pixels (issue #13518, item 1)", () => {

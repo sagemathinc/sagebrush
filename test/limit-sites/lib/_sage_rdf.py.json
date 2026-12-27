@@ -1,0 +1,11 @@
+{
+ "lib/_sage_rdf.py :: _cholesky_checked :: raise NotImplementedError(\"Cholesky factorization requires an RDF matrix\") #0": {
+  "class": "coverage",
+  "owner": "Sage arithmetic"
+ },
+ "lib/_sage_rdf.py :: _norm :: except NotImplementedError: # (sagebrush's numpy has no complex singular values) #0": {
+  "class": "none",
+  "owner": "Sage arithmetic",
+  "reason": "the 2-norm of a complex matrix goes on by the real matrix of twice the size where the browser's NumPy has no complex singular values; refuses nothing"
+ }
+}

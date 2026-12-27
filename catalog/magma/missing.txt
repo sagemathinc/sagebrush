@@ -14,7 +14,6 @@ CuspidalSubspace
 CyclotomicField
 Decomposition
 Denominator
-Dimension
 DimensionCuspFormsGamma0
 DimensionNewCuspFormsGamma0
 DivisorSigma
@@ -76,6 +75,7 @@ PrimesInInterval
 qExpansion
 QuadraticField
 Quotrem
+RamificationIndex
 Random
 RationalField
 Rationals

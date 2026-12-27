@@ -1,0 +1,27 @@
+oo [0, 0, 0, 0, 0, 0, 0, 0, 0]
+oo [0, 0, 0, 0, 0] [0, 0, 0, 2, 0, 0, 1, 0]
+-oo [0, 0, 0, 0, 0, 0, 0, 0, 0]
+-oo [0, 0, 0, 0, 0] [0, 0, 0, 2, 0, 0, 1, 0]
+(pi-4)*oo [0, 0, 0, 0, 0, 0, 0, 0, 0]
+(pi-4)*oo [0, 0, 0, 0, 0] [0, 0, 0, 2, 0, 0, 1, 0]
+(sqrt(2)-2)*oo [0, 0, 0, 0, 0, 0, 0, 0, 0]
+(sqrt(2)-2)*oo [0, 0, 0, 0, 0] [0, 0, 0, 2, 0, 0, 1, 0]
+I*oo [0, 0, 0, 0, 0, 0, 0, 0, 0]
+I*oo [0, 0, 0, 0, 0] [0, 0, 0, 2, 0, 0, 1, 0]
+(1+I)*oo [0, 0, 0, 0, 0, 0, 0, 0, 0]
+(1+I)*oo [0, 0, 0, 0, 0] [0, 0, 0, 2, 0, 0, 1, 0]
+[+Infinity, -Infinity, +Infinity, (I)*Infinity, ((-1)^(1/3))*Infinity, (I)*Infinity] +Infinity -Infinity +Infinity
+arccosh 1 +Infinity (('inf', '1.570796326795'), True, True) (('inf', '1.570796326795'), True, True)
+arccosh -2 +Infinity (('inf', '1.570796326795'), True, True) (('inf', '1.570796326795'), True, True)
+arccosh 0 -Infinity (('inf', '1.570796326795'), True, False) (('inf', '1.570796326795'), True, False)
+arccosh 1/2 -Infinity (('inf', '1.570796326795'), True, False) (('inf', '1.570796326795'), True, False)
+arccosh +Infinity +Infinity (('inf', 'nan'), True, False) (('inf', 'nan'), True, False)
+arccosh -Infinity 0 (('inf', '3.141592653590'), True, True) (('inf', '3.141592653590'), True, True)
+arccosh +Infinity 0 (('inf', '0.000000000000'), True, False) (('inf', '0.000000000000'), True, False)
+arctanh 0 +Infinity (('0.000000000000', '1.570796326795'), False, True) (('0.000000000000', '1.570796326795'), False, True)
+arctanh 0 -Infinity (('0.000000000000', '1.570796326795'), False, False) (('0.000000000000', '1.570796326795'), False, False)
+arctanh 1 0 (('inf', '1.570796326795'), True, False) (('inf', '1.570796326795'), True, False)
+arctanh -1 0 (('inf', '1.570796326795'), False, True) (('inf', '1.570796326795'), False, True)
+arctanh +Infinity 0 (('0.000000000000', '1.570796326795'), False, False) (('0.000000000000', '1.570796326795'), False, False)
+arctanh -Infinity 0 (('0.000000000000', '1.570796326795'), False, True) (('0.000000000000', '1.570796326795'), False, True)
++infinity + 1.5707963267948966*I (inf+1.5707963267948966j) [NaN + NaN*I, NaN + NaN*I]

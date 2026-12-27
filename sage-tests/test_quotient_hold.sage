@@ -114,6 +114,8 @@ for name, s in [("9/2", (1, QQ(9)/2)), ("list", [1, 2]), ("tuple", (1, 2)), ("li
     row("static %s" % name, lambda: channels.StaticErrorRateChannel(V, s).number_errors())
 row("errors and erasures", lambda: channels.ErrorErasureChannel(V, [1, 2], (1, QQ(5)/2)))
 row("transmit 1/2", lambda: channels.StaticErrorRateChannel(V, (QQ(1)/2, 2)).transmit(V.zero()))
+row("transmit errors 1/2", lambda: channels.ErrorErasureChannel(V, (QQ(1)/2, 2), 0).transmit(V.zero()))
+row("transmit erasures 3/2", lambda: channels.ErrorErasureChannel(V, 0, (1, QQ(3)/2)).transmit(V.zero()))
 row("transmit", lambda: channels.StaticErrorRateChannel(V, [4, 4]).transmit(V.zero()).hamming_weight())
 
 # the subfield of a rank metric code
