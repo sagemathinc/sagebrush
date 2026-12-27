@@ -6,7 +6,9 @@
 // writer lock: the pane writes while it holds it, else follows the tab that does, as another tab of the page would
 // (web/page/handover.ts), and an agent's edit asks for it; remote pictures wait for a click whatever the document says.
 import { writerHandover } from "../page/handover";
-import type { Workspace } from "../workspace/api";
+import { withCellIds } from "../notebook/nbformat.js";
+import { NB_HISTORY_HOOK, type AuthoredHistory, type Workspace } from "../workspace/api";
+import type { Author } from "../workspace/author";
 import { imageFolder, saveImage } from "../workspace/image-store";
 import { canonical, cellForm, preflight, type NotebookEdit } from "../workspace/notebook-edit";
 import { docValue, ENVELOPE } from "../workspace/notebook-form";
@@ -70,7 +72,9 @@ export type NotebookHost = {
    * refused with nothing changed.  Resolves once the change is saved (or says why not). */
   /** `hold` (a notebook in /Branches: the branches' rule, chat plan PR 3): asked after every wait, right before the
    * synchronous apply, holding the workspace's lock until it is released after the apply; it rejects to refuse. */
-  edit(e: NotebookEdit, may: () => boolean, hold?: () => Promise<() => void>): Promise<EditResult>;
+  /** `by`: who the edit is by, as the notebook's TimeTravel says it: the state before it and its result are kept there
+   * with it, and the edit is refused, nothing changed, where the first can't be. `late`: the result wasn't kept. */
+  edit(e: NotebookEdit, may: () => boolean, hold?: () => Promise<() => void>, by?: Author | null): Promise<EditResult>;
   hidden(on: boolean): void;
   interrupt(): void;
   /** A notebook the agent created, run once by itself (workspace/agent-made.ts), admitted in one turn: its Run all, as
@@ -89,7 +93,7 @@ export type NotebookHost = {
 };
 
 type Nb = any; // (the component is plain JS: its API is web/notebook/README.md's)
-export type EditResult = { ok: true; inserted: string[]; rev?: number } | { ok: false; code: "conflict" | "invalid" | "busy"; why: string; ids?: string[] };
+export type EditResult = { ok: true; inserted: string[]; rev?: number; late?: string } | { ok: false; code: "conflict" | "invalid" | "busy"; why: string; ids?: string[] };
 
 /** The cells the agent wrote, by id: their source when it wrote them (a label shows while a cell still has it and hasn't run). */
 export type AgentCells = Map<string, string>;
@@ -268,6 +272,7 @@ export function mountNotebook(ws: Workspace, path: string, box: HTMLElement, ui:
   // the store, and whether the takeover's reload is under way)
   let jstore: any = null, handover: ReturnType<typeof writerHandover> | null = null, takingOver = false;
   let controlsOf: (st: any) => { readOnly: boolean; bar: string | null } = () => ({ readOnly: false, bar: null });
+  let marked: { cells: string; by: { author: Author; step: "after" } } | null = null; // (an agent's edit just made here, till its save)
   let docRef: string | null = null; // (the document this pane is bound to, once attached and editable: an agent's edit must name it)
   // (under sync's journal, this pane still the notebook's writer: the lock held, its load done, no hand-over begun
   // (yieldLock's `yielding`, set as the hand-over starts), not let go, and no takeover's reload under way; without the
@@ -367,7 +372,7 @@ export function mountNotebook(ws: Workspace, path: string, box: HTMLElement, ui:
       comp.runAll();
       return true;
     },
-    async edit(e, may, hold) {
+    async edit(e, may, hold, by) {
       // (the agent's authority: the same grant, in force, and the turn the edit came from still the chat's running
       // one; checked once, after the last wait and right before the change, so a loss at any wait reaches it; C1)
       const no = { ok: false as const, code: "busy" as const, why: "the grant or the turn changed while this edit waited: nothing changed" };
@@ -418,7 +423,37 @@ export function mountNotebook(ws: Workspace, path: string, box: HTMLElement, ui:
       if (!checked.ok) return { ok: false, code: "conflict", why: checked.why, ...(checked.ids ? { ids: checked.ids } : {}) };
       // (the branches' rule, last of the waits: its lock then held through the change below, so no branch moves
       //  between that check and it; released however this ends)
-      let release: (() => void) | null = null, inserted: string[] = [];
+      let release: (() => void) | null = null, inserted: string[] = [], made: any = null;
+      // (the record as the page shows it: each cell with its id, so TimeTravel keeps every cell)
+      const asShown = (rec: any) => ({ ...rec, cells: withCellIds(docRef!, rec.cells) });
+      // (whose change it is, in the notebook's TimeTravel: under sync's journal every save is a version, so the state
+      //  before is there already, and this edit's save is marked; else that state is kept now, as before an agent's whole
+      //  write (workspace/api.ts authoredNotebook), and this edit's save queues its version with whose it is.  An edit
+      //  that changes nothing keeps nothing: a line's end counts as the notebook has it, \n, but in a raw cell)
+      const { set, insert, remove } = checked.edits, was = new Map<string, any>(seen.cells.map((c: any) => [c.id, c]));
+      const asKept = (c: any) => ((c.type ?? was.get(c.id)?.type) === "raw" ? c.code : c.code.replace(/\r\n?/g, "\n"));
+      if (!insert.length && !remove.length && set.every((c) => (c.code === undefined || asKept(c) === was.get(c.id)?.code) && (c.type === undefined || c.type === (was.get(c.id)?.type ?? "code")))) by = null;
+      const kept = { history: null as AuthoredHistory | null, mark: null as { time: string | null } | null };
+      if (by) {
+        const not = (why: string) => ({ ok: false as const, code: "busy" as const, why: `${why}: nothing changed` });
+        if (jstore) {
+          if (!(await jstore.recordingHolds(rec0).catch(() => false))) return not("TimeTravel isn't recording this notebook now (paused, or still catching up), so an agent's change to it can't be kept in its history");
+        } else {
+          const h = ws.main && NB_HISTORY_HOOK.open ? await NB_HISTORY_HOOK.open(docRef!, ws.main).catch(() => null) : null;
+          if (!h) return not("TimeTravel isn't available in this page, so an agent's change to this notebook can't be kept in its history");
+          kept.history = h;
+          // (asked again after that wait, with the branches' rule: an edit that may not be made any more keeps nothing.
+          //  Both are asked once more below: one refused as the state before is being kept leaves that version there)
+          if (hold) { try { (await hold())(); } catch (err) { h.close(); return { ok: false, code: "invalid", why: String((err as Error)?.message ?? err) }; } }
+          await pause("keep");
+          if (!usable()) return h.close(), closing();
+          if (!may()) return h.close(), no;
+          try { await h.keep(asShown(rec0), { author: by, step: "before" }); } catch (err) { h.close(); return not(`TimeTravel couldn't keep the notebook as it is before this change (${String((err as Error)?.message ?? err).slice(0, 300)})`); }
+        }
+        await pause("kept");
+        if (!usable()) return kept.history?.close(), closing();
+      }
+      try {
       if (hold) {
         try { release = await hold(); } catch (err) { return { ok: false, code: "invalid", why: String((err as Error)?.message ?? err) }; }
         await pause("hold");
@@ -441,6 +476,11 @@ export function mountNotebook(ws: Workspace, path: string, box: HTMLElement, ui:
           const apply = (globalThis as any).__sbTestApplyEdits && /^(127\.0\.0\.1|localhost)$/.test(location.hostname) ? (globalThis as any).__sbTestApplyEdits : null;
           // (run: false: an edit runs nothing; applyEdits mutates synchronously, its promise settles at once)
           const r = apply ? apply(comp, pre.edits) : comp.applyEdits(pre.edits, { run: false, agent: comp.store?.inputJournal ? ui.agentName() : undefined });
+          if (by && jstore) {
+            const made = comp.snapshot(), meta = { author: by, step: "after" };
+            if (jstore.history?.fitsCommit && !jstore.history.fitsCommit(made, rec0, meta)) throw new Error("this change with its author is too large for TimeTravel to keep and sync as one version");
+            kept.mark = jstore.authorNext(made, meta, { soft: true });
+          } else if (by) marked = { cells: canonical(comp.snapshot().cells.map(cellForm)), by: { author: by, step: "after" } };
           // (its save asked for at once, in the same synchronous stretch as the change: a hand-over that begins after it
           // waits for this save (its quiesce awaits the notebook's saves), so the change is saved before this pane lets go)
           comp.flush();
@@ -452,7 +492,8 @@ export function mountNotebook(ws: Workspace, path: string, box: HTMLElement, ui:
           return { ok: false, code: "invalid", why: `not applied, nothing changed: ${(err as Error).message}` };
         }
         // (an edit that changed nothing (each set to what it was): answered ok, with nothing to save)
-        if (canonical(comp.snapshot()) === canonical(before)) return { ok: true, inserted };
+        made = comp.snapshot();
+        if (canonical(made) === canonical(before)) return { ok: true, inserted };
         // (a code cell whose source the agent changed keeps its old output, marked as from before the change until it is
         // run or edited here: this pane's notebook isn't reactive, so the component marks nothing itself)
         for (const c of pre.edits.set) {
@@ -472,7 +513,17 @@ export function mountNotebook(ws: Workspace, path: string, box: HTMLElement, ui:
       }
       const rec1 = await stored().catch(() => null);
       if (!keptAsShown(rec1) || !(rec1.rev > baseRev)) return { ok: false, code: "busy", why: "applied here but not saved: the store refused it" };
-      return { ok: true, inserted };
+      if (!by) return { ok: true, inserted };
+      // (its result, taken into TimeTravel now; where that fails it stays queued with the save, whose change it is with
+      //  it, and the notebook's next open takes it in)
+      let late = "";
+      if (kept.mark) late = kept.mark.time ? "" : "its save had no version of its own";
+      else if (canonical(rec1.cells.map(cellForm)) !== canonical(made.cells.map(cellForm))) late = "the notebook changed again at once";
+      else {
+        try { await kept.history!.keep(asShown(rec1), { author: by, step: "after" }); } catch (err) { late = String((err as Error)?.message ?? err).slice(0, 300) || "refused"; }
+      }
+      return { ok: true, inserted, ...(late ? { late } : {}) };
+      } finally { kept.history?.close(); }
     },
     canRun(ref) {
       if (!alive) return false;
@@ -833,7 +884,15 @@ export function mountNotebook(ws: Workspace, path: string, box: HTMLElement, ui:
       },
       subscribe: (f: (d: unknown) => void) => inner.subscribe(f),
     };
-    const save = jstore ? jstore.save.bind(jstore) : (doc: unknown, o?: unknown) => inner.save(doc, o);
+    // (the save of an agent's edit, the one of exactly what it made: its version is the agent's, also when that save fails
+    //  and is made again; any other lets that go)
+    const save = jstore ? jstore.save.bind(jstore) : async (doc: any, o?: object) => {
+      const m = marked;
+      if (!m || m.cells !== canonical(doc.cells.map(cellForm))) { marked = null; return inner.save(doc, o); }
+      const out = await inner.save(doc, { ...o, by: m.by });
+      if (marked === m && out && typeof out === "object" && out.saved) marked = null;
+      return out;
+    };
     if (jstore) jstore.save = plain.save;
     const store = jstore ?? plain;
     const mine = store; // (callbacks check they still belong to this store)

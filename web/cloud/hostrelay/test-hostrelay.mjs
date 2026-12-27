@@ -747,11 +747,13 @@ for (const when of ["first", "second"]) {
 {
   const t = (await newToken(ca, "far past the limit")).body;
   const old = Array.from({ length: 130 }, () => idOf(newSigner().pub)), count = async () => (await db.prepare("SELECT COUNT(*) AS n FROM relay_token_hosts WHERE token_id = ?1").bind(t.id).first()).n;
-  const fill = async (hosts) => { for (const h of hosts) await db.prepare("INSERT INTO relay_token_hosts (token_id, host, account_id) VALUES (?1, ?2, ?3)").bind(t.id, h, A).run(); };
+  const fill = (hosts) => db.batch(hosts.map((h) => db.prepare("INSERT INTO relay_token_hosts (token_id, host, account_id) VALUES (?1, ?2, ?3)").bind(t.id, h, A)));
+  // (each of the 130 is asked, and on a busy disk that takes longer than a host has to register)
+  const slow = { wait: 30_000, headers: { "x-test-limits": JSON.stringify({ registerMs: 30_000 }) } };
   await fill(old);
   const s = newSigner();
   await fill([idOf(s.pub)]);
-  const r = await register(s, t.token);
+  const r = await register(s, t.token, slow);
   ok(r.okMsg?.t === "ok" && await count() <= 31, "a token with 131 rows from before the limit, none connected: the last of its hosts registers at its first try", { closed: r.L.closed, n: await count() });
   // (16 live among them: all the rest are asked, and it's still refused)
   const live = [r];
@@ -760,7 +762,7 @@ for (const when of ["first", "second"]) {
   await fill(old);
   const last = newSigner();
   await fill([idOf(last.pub)]);
-  const no = await register(last, t.token);
+  const no = await register(last, t.token, slow);
   ok(live.every((x) => x.okMsg && x.L.closed === null) && no.okMsg === null && (await no.L.closedWith()) === 4429 && await count() === 17, "…with 16 of them live: refused, 4429, once every gone one is out of the list", { closed: no.L.closed, n: await count() });
   live[3].L.close(); await sleep(100);
   ok((await register(last, t.token)).okMsg?.t === "ok" && await count() === 16, "…and let in when one of the 16 goes");
@@ -946,6 +948,29 @@ for (const [kind, F] of [["admin", "66666666-6666-4666-8666-666666666666"], ["se
       c.send(m); await sleep(700);
       ok((await c.next(300)) === null, "…once");
       h.L.close();
+      const up = await open({ quietMs: 300 }, {}, READS);
+      up.c.send(new Uint8Array(20_000)); await up.a.next();
+      const u = await up.a.next(5000);
+      ok(isMark(u), "…and so is a host's side", u);
+      up.h.L.close();
+    })(),
+    says ? null : (async () => {
+      // (the same limit, for what a host's side hadn't said it read when its client closed; and nobody comes back)
+      const { h, c, a } = await open({ closedBytesPerId: MiB, quietMs: 60_000, registerMs: 2000 }, {}, READS); reader(a, false);
+      // (closed once the alarm for the pipe's start is past: the next one would be long after)
+      fill(c, 1.5 * MiB); await sleep(2500); c.close();
+      ok((await h.L.closedWith(8000)) !== null, "too much that a host's side hadn't said it read: every connection of this host ends", h.L.closed);
+      const stored = async () => (await site(`/__stored?host=${h.id}`)).text();
+      let left; for (let i = 0; i < 100 && (left = await stored()) !== ""; i++) await sleep(100);
+      ok(left === "", "…and when nobody comes back, nothing stays stored", left);
+    })(),
+    says ? null : (async () => {
+      // (writing the usage takes a while: whoever comes meanwhile would be cut off a moment later)
+      const { h, c, a } = await open({ closedBytesPerId: MiB, quietMs: 60_000, meterMs: 1500 }, READS, {}); reader(c, false);
+      fill(a, 1.5 * MiB); await sleep(300); a.close(); await sleep(500);
+      const at = await Promise.all([dial(`/relay/v1/host?host=${h.id}`), dial(`/relay/v1/connect?host=${h.id}`, { cookie: ca, origin: SITE })]);
+      ok(h.L.closed === null && at.every((d) => d.status === 503 && !d.leg), "while it starts again, nobody new is let in: 503", [h.L.closed, at.map((d) => d.status)]);
+      ok((await h.L.closedWith(8000)) !== null, "(then every connection ends)");
     })(),
     says ? null : (async () => {
       // (what closed connections still hold: a peer that neither reads nor goes keeps it. Here all of them do read, but the
@@ -1012,6 +1037,43 @@ for (const [kind, F] of [["admin", "66666666-6666-4666-8666-666666666666"], ["se
       ok(r.bytes === 320 * F && s.a.closed === null, "a reader that answers gets far more than that in all", [r.bytes, s.a.closed]);
       p.h.L.close(); s.h.L.close();
     })(),
+  ]);
+  // (with a token of their own: it may have 16 hosts, and those above have most of them)
+  const tokC = (await newToken(ca, "windows that shrink")).body;
+  await Promise.all([
+    ...["down", "up"].map(async (dir) => {
+      // (240,000 bytes: too few for a mark while the window is large, and more than half of what it is once a third pipe opens.
+      // A sender that then waits for the reader would wait for good, were the reader not asked)
+      const total = 4 * MiB, p = await open({ unprovenBytesPerId: total, bufferedBytesPerId: total, windowBytes: total / 8, quietMs: 60_000 }, READS, READS, tokC.token), texts = [];
+      const [from, to] = dir === "down" ? [p.a, p.c] : [p.c, p.a];
+      for (let i = 0; i < 4; i++) from.send(new Uint8Array(60_000));
+      const q = await p.pipe(); await sleep(300);
+      const early = to.got.filter(isMark).length, r = await p.pipe(); reader(to, true);
+      for (let m; (m = await from.next(3000)) !== null; ) { texts.push(m); if (m.startsWith('{"t":"read","n":240000,')) break; }
+      ok(early === 0 && texts.at(-1)?.startsWith('{"t":"read","n":240000,'), `a window shrinks to where its reader has to be asked: it is, and the sender hears what it has read (${dir})`, [early, texts]);
+      for (const x of [q, r]) x.c.close(); p.h.L.close();
+    }),
+    ...["down", "up"].map(async (dir) => {
+      // (the same 240,000, for a reader that answers nothing: with five pipes they fill its window, and nothing else is sent)
+      const total = 4 * MiB, p = await open({ unprovenBytesPerId: total, bufferedBytesPerId: total, windowBytes: total / 8, quietMs: 60_000, stalledMs: 600, slowestBytesPerS: 10 * MiB }, READS, READS, tokC.token), more = [];
+      const [from, to] = dir === "down" ? [p.a, p.c] : [p.c, p.a]; reader(to, false);
+      for (let i = 0; i < 4; i++) from.send(new Uint8Array(60_000));
+      await sleep(1000);
+      const before = from.closed; for (let i = 0; i < 4; i++) more.push(await p.pipe());
+      ok(before === null && (await from.closedWith(8000)) === 4413 && more.every((x) => x.c.closed === null), `a window shrinks to what its reader hasn't answered for: given up if it still doesn't, 4413 (${dir})`, [before, from.closed, more.map((x) => x.c.closed)]);
+      p.h.L.close();
+    }),
+    ...["down", "up"].map(async (dir) => {
+      if (says) return;
+      // (what its reader did say it read doesn't count, however much it was)
+      const p = await open({ closedBytesPerId: MiB, quietMs: 60_000 }, READS, READS, tokC.token), [from, to] = dir === "down" ? [p.a, p.c] : [p.c, p.a], r = reader(to, true), q = await p.pipe();
+      const n = fill(from, 1.5 * MiB);
+      for (let i = 0; i < 250 && r.bytes < n; i++) await sleep(20);
+      await sleep(500); from.close(); await to.closedWith(); await sleep(500);
+      q.a.send(new Uint8Array(7)); let m; do m = await q.c.next(); while (typeof m === "string");
+      ok(r.bytes === n && p.h.L.closed === null && m?.length === 7, `a pipe ends after much that its reader said it read: the host's connections stay (${dir})`, [r.bytes, n, p.h.L.closed, m]);
+      p.h.L.close();
+    }),
   ]);
 }
 
