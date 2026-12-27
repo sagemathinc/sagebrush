@@ -157,6 +157,21 @@ def _beside_rationals(rows, rational=None):
     return [[lifted(x) for x in r] for r in rows]
 
 
+def _lift_vector(v, *operands):
+    """The vector v computed from operands: its series over ZZ in the ring over QQ when an operand is in QQ.
+
+    EXAMPLES::
+
+        sage: q = ZZ[['q']].gen(); A = matrix([[2 + q, 0], [0, 1]]); v = vector(QQ, [1, 0])
+        sage: [w.base_ring() for w in (vector([2 + q, QQ(0)]), A*v, v*A, vector([2 + q, 0]) + v, vector([q])*QQ(1))]
+        [Power Series Ring in q over Rational Field, Power Series Ring in q over Rational Field, Power Series Ring in q over Rational Field, Power Series Ring in q over Rational Field, Power Series Ring in q over Rational Field]
+    """
+    if _sys.modules.get("_sage_series") is not None and any(o._base is _sa().QQ if isinstance(o, Matrix) else _qq_operand(o) for o in operands):
+        for i, x in enumerate(_beside_rationals([[*list.__iter__(v)]], True)[0]):
+            list.__setitem__(v, i, x)
+    return v
+
+
 def _entry_value(v):
     """A value of a matrix's entry function as an entry: taken as it is
     returned, so a callback that returns one mutable object keeps each
@@ -934,10 +949,10 @@ class Vector(_FixedLength):
             if len(self) != other.nrows():
                 raise TypeError("unsupported operand parent(s) for *: '%s' and '%s'" % (self.parent(), other.parent()))
             sv = _raw_entries(self)
-            w = Vector(_norm(sum((a * b for a, b in zip(sv, c)), 0)) for c in other._raw_columns())
+            w = _lift_vector(Vector(_norm(sum((a * b for a, b in zip(sv, c)), 0)) for c in other._raw_columns()), self, other)
             # (over QQ when either factor is, integral entries too, as in
             # Sage: the correctness review's CORR-DE2-2)
-            if other._poly is not None or w._ring is not None:
+            if other._poly is not None or w._ring is not None or _ffmat()._loose(other):
                 return _over_qq(w, self, other)
             if other._base is _sa().SR or self.base_ring() is _sa().SR:
                 w._ring = _sa().SR
@@ -1034,6 +1049,8 @@ class Vector(_FixedLength):
             if _is_symbolic_function(other):
                 return NotImplemented
             w = Vector(_norm(a / other) for a in self)
+            # (over the fractions of the ring, though other be 1)
+            w = _lift_vector(w, _sa().QQ(1)) if isinstance(other, (int, _F)) or _is_rational(other) else w
             return _over_qq(w, self, other) if _poly_base(self._ring) else _over_qq(w, self)
 
     def __rtruediv__(self, other):
@@ -1482,6 +1499,7 @@ def _over_qq(r, *operands):
     sa = _sa()
     if r._ring is not None and _ffmat()._poly_ring(r._ring):
         return r  # (over the ring where the operands met, _over_one)
+    _lift_vector(r, *operands)
     if any(_sr_operand(o) for o in operands):
         r._ring = sa.SR
         return _in_space(r, operands)
@@ -1564,6 +1582,8 @@ def _qq_scalar(x, *operands):
     when either is over SR."""
     if any(_sr_operand(o) for o in operands):
         return _symbolic_entry(x)
+    if any(_qq_operand(o) for o in operands if isinstance(o, Vector)):
+        x = _beside_rationals([[x]], True)[0][0]
     if (isinstance(x, int) or type(x).__name__ == "Rational") and any(_qq_operand(o) for o in operands if isinstance(o, Vector)):
         return _sa().QQ(x)
     return x
@@ -3088,7 +3108,7 @@ class Matrix:
             if c is not None:
                 v = Vector(_norm(r[0]) for r in c)
             else:
-                v = Vector(_norm(sum((_entry_product(a, b) for a, b in zip(r, ov)), 0)) for r in self._rows)
+                v = _lift_vector(Vector(_norm(sum((_entry_product(a, b) for a, b in zip(r, ov)), 0)) for r in self._rows), self, other)
             if _sr_operand(self) or _sr_operand(other):
                 v._ring = _sa().SR
                 return v
@@ -3194,7 +3214,7 @@ class Matrix:
             raise ArithmeticError("self must be a square matrix")
         self._pow_admit(e)
         if e < 0:
-            return self.inverse() ** (-e)
+            return self.inverse() if e == -1 else self.inverse() ** (-e)
         r = identity_matrix(self._base, self.nrows())
         if self._poly is not None:
             r = _loose_matrix([[self._poly(x) for x in row] for row in r._rows], self.nrows())
@@ -3202,8 +3222,9 @@ class Matrix:
         while e:
             if e & 1:
                 r = r * b
-            b = b * b
             e >>= 1
+            if e:
+                b = b * b
         return r
 
     def __rpow__(self, b):
@@ -5228,7 +5249,7 @@ def vector(*args, **kwds):
         number = lambda x: type(x) in (float, complex) or _inexact_parent(x) is not None or _algebraic_element(x)
         v = Vector(_sr_entry(x) if number(x) else _norm(x) for x in entries)
     else:
-        v = Vector(_norm(x) for x in entries)
+        v = Vector(_norm(x) for x in (_beside_rationals([entries])[0] if ring is None else entries))
     sa = _sa()
     if ring is None and _sage_ffmat._ring_class(v.base_ring()) is None:
         # (the numbers beside power series, intervals or residues of polynomials are in their ring)
@@ -5293,6 +5314,13 @@ class SeriesVector(Vector):
         list.__init__(self, [_series_entry(R, x, True) for x in _bounded_list(entries)])
         self._ring = R
 
+    def _beside(self, other):
+        """The vector itself, or over the ring over QQ when other is in QQ and R is over ZZ."""
+        R = _beside_rationals([[self._ring(0)]], True)[0][0].parent()
+        if R is self._ring or not (_qq_operand(other) or isinstance(other, Matrix) and other._base is _sa().QQ or isinstance(other, SeriesVector) and other._ring == R):
+            return self
+        return SeriesVector(R, self)
+
     def _converted(self, xs):
         R = self._ring
         out = []
@@ -5318,6 +5346,7 @@ class SeriesVector(Vector):
         r = None if isinstance(other, Vector) else _no_vector(self, other, "+")
         if r is not None:
             return r
+        self = self._beside(other)
         o = self._same(other)
         return SeriesVector(self._ring, [a + b for a, b in zip(self, o)])
 
@@ -5328,11 +5357,12 @@ class SeriesVector(Vector):
         r = None if isinstance(other, Vector) else _no_vector(self, other, "-")
         if r is not None:
             return r
+        self = self._beside(other)
         o = self._same(other)
         return SeriesVector(self._ring, [a - b for a, b in zip(self, o)])
 
     def __rsub__(self, other):
-        return self._same(other) - self if isinstance(other, Vector) else _FixedLength.__rsub__(self, other)
+        return self._beside(other)._same(other) - self._beside(other) if isinstance(other, Vector) else _FixedLength.__rsub__(self, other)
 
     def __neg__(self):
         return SeriesVector(self._ring, [-a for a in self])
@@ -5345,6 +5375,7 @@ class SeriesVector(Vector):
         if isinstance(other, Matrix):
             # v M: entries of M converted into R (refused when they are not
             # in it), the result in R^ncols
+            self = self._beside(other)
             if other.nrows() != len(self):
                 raise TypeError("unsupported operand parent(s) for *: '%r' and '%r'" % (self.parent(), other.parent()))
             R = self._ring
@@ -5358,6 +5389,7 @@ class SeriesVector(Vector):
             return SeriesVector(R, out)
         if type(other).__name__ in ("FFMatrix", "PadicMatrix", "FFVector", "Vector"):
             raise NotImplementedError("products of vectors over power series rings with %s are not available in sagebrush yet" % type(other).__name__)
+        self = self._beside(other)
         c = _series_entry(self._ring, other)
         return SeriesVector(self._ring, [a * c for a in self])
 
@@ -5368,6 +5400,7 @@ class SeriesVector(Vector):
             raise NotImplementedError("products of %s with vectors over power series rings are not available in sagebrush yet" % type(other).__name__)
         if other is None or isinstance(other, _SEQUENCES) and not isinstance(other, Vector):
             raise TypeError("unsupported operand type(s) for *: '%s' and 'SeriesVector'" % type(other).__name__)
+        self = self._beside(other)
         c = _series_entry(self._ring, other)
         return SeriesVector(self._ring, [c * a for a in self])
 
@@ -5376,6 +5409,7 @@ class SeriesVector(Vector):
         (refused when they are not in it), the result in R^nrows."""
         if M.ncols() != len(self):
             raise TypeError("unsupported operand parent(s) for *: '%r' and '%r'" % (M.parent(), self.parent()))
+        self = self._beside(M)
         R = self._ring
         out = []
         for r in self._matrix_entries(M):
@@ -5408,6 +5442,7 @@ class SeriesVector(Vector):
         raise NotImplementedError("division of vectors over power series rings is not available in sagebrush yet")
 
     def dot_product(self, other):
+        self = self._beside(other)
         o = self._same(other)
         r = self._ring(0)
         for a, b in zip(self, o):
