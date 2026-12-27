@@ -86,7 +86,7 @@ import { langOf } from "../code/langs";
 import { codeUrl } from "../code/url";
 import { openGallery } from "../examples/open";
 import { mountBrowser } from "../workspace/browser";
-import { mountAccount } from "../workspace/account";
+import { followFiles, mountAccount } from "../workspace/account";
 import { mountAgentPairing } from "../workspace/agent-ui";
 import { pairLink } from "../workspace/pair-link";
 import { handOver } from "../workspace/pair-handoff";
@@ -437,7 +437,7 @@ const keepsNothing = () => (ws ? ws.others : !APART && noVersions());
 // (nor as a version of a board of the files.  With no workspace, one that didn't open in time, as well: what is kept here
 // is brought into the files by the next page)
 const noVersions = () => (ws ? ws.others : filesLocked() || othersHere());
-const keepsNotWhy = () => (ws || !filesLocked() ? OTHERS_WHY : LOCKED_WHY);
+const keepsNotWhy = () => ws?.othersWhy ?? (ws || !filesLocked() ? OTHERS_WHY : LOCKED_WHY);
 setSaveGate(() => (noVersions() ? keepsNotWhy() : null));
 const local = /^local:[0-9a-f]{12}$/.test(source);
 // (whether a board's code runs in the runner here: an opaque-origin sandboxed frame, design/runner.md; ?runner=0 only
@@ -856,7 +856,7 @@ function wsSave(id: string, d: BoardDoc, bridge?: string) {
   // (another account in since this page was opened: the pending copy too would be the files' own account's at the next load.
   // One kept before that is, and stays)
   if (w.quarantined || w.closed || w.others) {
-    wsRefused = new Error(w.others ? OTHERS_WHY : w.closed ? "the workspace was reset or upgraded in another tab: reload this page" : "this browser's copy of your workspace was lost, is missing changes, or is being reset: nothing can be changed until that is settled");
+    wsRefused = new Error(w.othersWhy ?? (w.closed ? "the workspace was reset or upgraded in another tab: reload this page" : "this browser's copy of your workspace was lost, is missing changes, or is being reset: nothing can be changed until that is settled"));
     throw wsRefused;
   }
   // (the board journal: a tab that isn't this board's writer (another has it open) keeps nothing,
@@ -1750,6 +1750,11 @@ if (q.get("embed") === "1" && window.parent !== window) {
 {
   const slot = document.querySelector<HTMLElement>('#board [data-sbb="acct"]');
   if (slot && !file) mountAccount(slot, { storage: () => storageHere?.() });
+}
+// (its account no longer signed in here: this board's last changes kept first, or asked about)
+if (ws) {
+  let kept: string | null = null;
+  followFiles({ others: () => ws!.others, flush: async () => { kept = ""; kept = await unsettled(); }, unsaved: () => (kept === null ? 0 : 1), close: (why) => ws!.letGo(why) });
 }
 // (N-2's offer focused once the caption shows it)
 if (offerNotebook) {
