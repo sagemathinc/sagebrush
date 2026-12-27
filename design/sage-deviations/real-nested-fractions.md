@@ -6,6 +6,7 @@ Pinned by `sage-tests/test_mpoly_mixed_fractions.sage`. `y` is the variable of `
 |---|---|---|
 | `1/y`, `x*y/y`: a quotient of two nested polynomials over `RR`, `RDF`, `RealField(n)`, `CC` or `CDF` | a fraction over that field | `TypeError` in words. An exact fraction would be a wrong answer: real numbers are rounded, so `3*(0.1*y/y)` is `3*0.1` there and `3/10` exactly |
 | `(0.5*X)/(0.5*X)`, `(0.5*X + 1)/(0.5*X + 2)`: both over `RR['t']['X']`, since `0.5*X` is | a fraction over `RR` | `TypeError` in words, for the same reason |
+| `1/RR['x'].gen() + 1/ZZ['x']['y'].gen()`: a fraction over a real or complex field beside one of a nested ring | over the fractions of `RR['x']`: `(1.00000000000000/x*y + x/x)/(x/x*y)` | the same value, `(y + x)/(x*y)`, with numerator and denominator over `RR['x']['y']` (`sage-tests/test_frac_real_nested.sage`). Common factors stay in both, unless `reduce()` is called |
 | `(0.5*X)/X`, `1/Y + y`: one of the two over an exact ring | over `RR`: `0.500000000000000*X/X` | exact: `1/2`; the real numbers are taken as the simplest rationals that round to them |
 | `1.5/z`, `1/z + 0.1` for `z` of `AA['x']['y']` or `ZZ['x']['y']` | over `RR`: `1.50000000000000/z` | exact, over the ring's own field: `3/2/z`, `(1/10*z + 1)/z`. Compared with a real number both are rounded, as in Sage, so `(1.5/z)*z == 1.5` |
 | `1.5/z` for `z` of `QQbar['x']['y']` | a fraction over `CC` | `TypeError` in words |

@@ -543,6 +543,8 @@ class _TowerPolynomial:
             ((x*z + (x - 1))/(z + 1), 2*z/x, True)
             sage: f = 1/QQ['z,x']['y'].gen(); w = AA['z,w']['y'].gen(); w - f
             (y^2 - 1)/y
+            sage: y = ZZ['x']['y'].gen(); f = 1/RR['x'].gen() + 1/y; y*f, y*f == f*y, y/f
+            ((y + x)/x, True, x*y^2/(y + x))
         """
         if type(other) is _frac.FractionFieldElement and _frac._apart(self, other._num):
             t = _frac._pair(other, self, op, True)  # (by the names of the variables)

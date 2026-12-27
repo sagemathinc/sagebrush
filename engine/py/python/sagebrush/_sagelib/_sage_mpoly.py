@@ -5641,6 +5641,8 @@ def _gcd_field(f, g):
     cf, cg = _content(f, i), _content(g, i)
     c = _gcd_field(cf, cg)
     pf, pg = _exact_div(f, cf), _exact_div(g, cg)
+    if pf is None or pg is None:
+        return R.one()  # (rounded coefficients: no factor that divides both)
     # primitive PRS in variable i
     a, b = pf, pg
     if _deg(a, i) < _deg(b, i):
@@ -5652,10 +5654,14 @@ def _gcd_field(f, g):
             b = r
             break
         a, b = b, _primitive_part(r, i)
+        if b is None:
+            return R.one()
     if b._d and _deg(b, i) == 0:
         h = R.one()
     else:
         h = _primitive_part(a, i)
+        if h is None:
+            return R.one()
     return _normalize_unit(c * h)
 
 

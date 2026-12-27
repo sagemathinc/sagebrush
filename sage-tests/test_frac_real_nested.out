@@ -1,0 +1,403 @@
+RR x 1/y a+b | (y + x)/(x*y)
+RR x 1/y b+a | (y + x)/(x*y)
+RR x 1/y a-b | (y - x)/(x*y)
+RR x 1/y b-a | (-y + x)/(x*y)
+RR x 1/y a*b | 1.00000000000000/(x*y)
+RR x 1/y b*a | 1.00000000000000/(x*y)
+RR x 1/y a/b | y/x
+RR x 1/y b/a | x/y
+RR x 1/(y+x) a+b | (y + 2.00000000000000*x)/(x*y + x^2)
+RR x 1/(y+x) b+a | (y + 2.00000000000000*x)/(x*y + x^2)
+RR x 1/(y+x) a-b | y/(x*y + x^2)
+RR x 1/(y+x) b-a | -y/(x*y + x^2)
+RR x 1/(y+x) a*b | 1.00000000000000/(x*y + x^2)
+RR x 1/(y+x) b*a | 1.00000000000000/(x*y + x^2)
+RR x 1/(y+x) a/b | (y + x)/x
+RR x 1/(y+x) b/a | x/(y + x)
+RR x 1/Y a+b | (y + x)/(x*y)
+RR x 1/Y b+a | (y + x)/(x*y)
+RR x 1/Y a-b | (y - x)/(x*y)
+RR x 1/Y b-a | (-y + x)/(x*y)
+RR x 1/Y a*b | 1.00000000000000/(x*y)
+RR x 1/Y b*a | 1.00000000000000/(x*y)
+RR x 1/Y a/b | y/x
+RR x 1/Y b/a | x/y
+RR y 1/y a+b | 2.00000000000000*y/y^2
+RR y 1/y b+a | 2.00000000000000*y/y^2
+RR y 1/y a-b | 0
+RR y 1/y b-a | 0
+RR y 1/y a*b | 1.00000000000000/y^2
+RR y 1/y b*a | 1.00000000000000/y^2
+RR y 1/y a/b | y/y
+RR y 1/y b/a | y/y
+RR y 1/(y+x) a+b | (2.00000000000000*y + x)/(y^2 + x*y)
+RR y 1/(y+x) b+a | (2.00000000000000*y + x)/(y^2 + x*y)
+RR y 1/(y+x) a-b | x/(y^2 + x*y)
+RR y 1/(y+x) b-a | -x/(y^2 + x*y)
+RR y 1/(y+x) a*b | 1.00000000000000/(y^2 + x*y)
+RR y 1/(y+x) b*a | 1.00000000000000/(y^2 + x*y)
+RR y 1/(y+x) a/b | (y + x)/y
+RR y 1/(y+x) b/a | y/(y + x)
+RR y 1/Y a+b | 2.00000000000000*y/y^2
+RR y 1/Y b+a | 2.00000000000000*y/y^2
+RR y 1/Y a-b | 0
+RR y 1/Y b-a | 0
+RR y 1/Y a*b | 1.00000000000000/y^2
+RR y 1/Y b*a | 1.00000000000000/y^2
+RR y 1/Y a/b | y/y
+RR y 1/Y b/a | y/y
+CC x 1/y a+b | (y + x)/(x*y)
+CC x 1/y b+a | (y + x)/(x*y)
+CC x 1/y a-b | (y - x)/(x*y)
+CC x 1/y b-a | (-y + x)/(x*y)
+CC x 1/y a*b | 1.00000000000000/(x*y)
+CC x 1/y b*a | 1.00000000000000/(x*y)
+CC x 1/y a/b | y/x
+CC x 1/y b/a | x/y
+CC x 1/(y+x) a+b | (y + 2.00000000000000*x)/(x*y + x^2)
+CC x 1/(y+x) b+a | (y + 2.00000000000000*x)/(x*y + x^2)
+CC x 1/(y+x) a-b | y/(x*y + x^2)
+CC x 1/(y+x) b-a | -y/(x*y + x^2)
+CC x 1/(y+x) a*b | 1.00000000000000/(x*y + x^2)
+CC x 1/(y+x) b*a | 1.00000000000000/(x*y + x^2)
+CC x 1/(y+x) a/b | (y + x)/x
+CC x 1/(y+x) b/a | x/(y + x)
+CC x 1/Y a+b | (y + x)/(x*y)
+CC x 1/Y b+a | (y + x)/(x*y)
+CC x 1/Y a-b | (y - x)/(x*y)
+CC x 1/Y b-a | (-y + x)/(x*y)
+CC x 1/Y a*b | 1.00000000000000/(x*y)
+CC x 1/Y b*a | 1.00000000000000/(x*y)
+CC x 1/Y a/b | y/x
+CC x 1/Y b/a | x/y
+CC y 1/y a+b | 2.00000000000000*y/y^2
+CC y 1/y b+a | 2.00000000000000*y/y^2
+CC y 1/y a-b | 0
+CC y 1/y b-a | 0
+CC y 1/y a*b | 1.00000000000000/y^2
+CC y 1/y b*a | 1.00000000000000/y^2
+CC y 1/y a/b | y/y
+CC y 1/y b/a | y/y
+CC y 1/(y+x) a+b | (2.00000000000000*y + x)/(y^2 + x*y)
+CC y 1/(y+x) b+a | (2.00000000000000*y + x)/(y^2 + x*y)
+CC y 1/(y+x) a-b | x/(y^2 + x*y)
+CC y 1/(y+x) b-a | -x/(y^2 + x*y)
+CC y 1/(y+x) a*b | 1.00000000000000/(y^2 + x*y)
+CC y 1/(y+x) b*a | 1.00000000000000/(y^2 + x*y)
+CC y 1/(y+x) a/b | (y + x)/y
+CC y 1/(y+x) b/a | y/(y + x)
+CC y 1/Y a+b | 2.00000000000000*y/y^2
+CC y 1/Y b+a | 2.00000000000000*y/y^2
+CC y 1/Y a-b | 0
+CC y 1/Y b-a | 0
+CC y 1/Y a*b | 1.00000000000000/y^2
+CC y 1/Y b*a | 1.00000000000000/y^2
+CC y 1/Y a/b | y/y
+CC y 1/Y b/a | y/y
+RDF x 1/y a+b | (y + x)/(x*y)
+RDF x 1/y b+a | (y + x)/(x*y)
+RDF x 1/y a-b | (y - x)/(x*y)
+RDF x 1/y b-a | (-y + x)/(x*y)
+RDF x 1/y a*b | 1.0/(x*y)
+RDF x 1/y b*a | 1.0/(x*y)
+RDF x 1/y a/b | y/x
+RDF x 1/y b/a | x/y
+RDF x 1/(y+x) a+b | (y + 2.0*x)/(x*y + x^2)
+RDF x 1/(y+x) b+a | (y + 2.0*x)/(x*y + x^2)
+RDF x 1/(y+x) a-b | y/(x*y + x^2)
+RDF x 1/(y+x) b-a | -y/(x*y + x^2)
+RDF x 1/(y+x) a*b | 1.0/(x*y + x^2)
+RDF x 1/(y+x) b*a | 1.0/(x*y + x^2)
+RDF x 1/(y+x) a/b | (y + x)/x
+RDF x 1/(y+x) b/a | x/(y + x)
+RDF x 1/Y a+b | (y + x)/(x*y)
+RDF x 1/Y b+a | (y + x)/(x*y)
+RDF x 1/Y a-b | (y - x)/(x*y)
+RDF x 1/Y b-a | (-y + x)/(x*y)
+RDF x 1/Y a*b | 1.0/(x*y)
+RDF x 1/Y b*a | 1.0/(x*y)
+RDF x 1/Y a/b | y/x
+RDF x 1/Y b/a | x/y
+RDF y 1/y a+b | 2.0*y/y^2
+RDF y 1/y b+a | 2.0*y/y^2
+RDF y 1/y a-b | 0
+RDF y 1/y b-a | 0
+RDF y 1/y a*b | 1.0/y^2
+RDF y 1/y b*a | 1.0/y^2
+RDF y 1/y a/b | y/y
+RDF y 1/y b/a | y/y
+RDF y 1/(y+x) a+b | (2.0*y + x)/(y^2 + x*y)
+RDF y 1/(y+x) b+a | (2.0*y + x)/(y^2 + x*y)
+RDF y 1/(y+x) a-b | x/(y^2 + x*y)
+RDF y 1/(y+x) b-a | -x/(y^2 + x*y)
+RDF y 1/(y+x) a*b | 1.0/(y^2 + x*y)
+RDF y 1/(y+x) b*a | 1.0/(y^2 + x*y)
+RDF y 1/(y+x) a/b | (y + x)/y
+RDF y 1/(y+x) b/a | y/(y + x)
+RDF y 1/Y a+b | 2.0*y/y^2
+RDF y 1/Y b+a | 2.0*y/y^2
+RDF y 1/Y a-b | 0
+RDF y 1/Y b-a | 0
+RDF y 1/Y a*b | 1.0/y^2
+RDF y 1/Y b*a | 1.0/y^2
+RDF y 1/Y a/b | y/y
+RDF y 1/Y b/a | y/y
+CDF x 1/y a+b | (y + x)/(x*y)
+CDF x 1/y b+a | (y + x)/(x*y)
+CDF x 1/y a-b | (y - x)/(x*y)
+CDF x 1/y b-a | (-y + x)/(x*y)
+CDF x 1/y a*b | 1.0/(x*y)
+CDF x 1/y b*a | 1.0/(x*y)
+CDF x 1/y a/b | y/x
+CDF x 1/y b/a | x/y
+CDF x 1/(y+x) a+b | (y + 2.0*x)/(x*y + x^2)
+CDF x 1/(y+x) b+a | (y + 2.0*x)/(x*y + x^2)
+CDF x 1/(y+x) a-b | y/(x*y + x^2)
+CDF x 1/(y+x) b-a | -y/(x*y + x^2)
+CDF x 1/(y+x) a*b | 1.0/(x*y + x^2)
+CDF x 1/(y+x) b*a | 1.0/(x*y + x^2)
+CDF x 1/(y+x) a/b | (y + x)/x
+CDF x 1/(y+x) b/a | x/(y + x)
+CDF x 1/Y a+b | (y + x)/(x*y)
+CDF x 1/Y b+a | (y + x)/(x*y)
+CDF x 1/Y a-b | (y - x)/(x*y)
+CDF x 1/Y b-a | (-y + x)/(x*y)
+CDF x 1/Y a*b | 1.0/(x*y)
+CDF x 1/Y b*a | 1.0/(x*y)
+CDF x 1/Y a/b | y/x
+CDF x 1/Y b/a | x/y
+CDF y 1/y a+b | 2.0*y/y^2
+CDF y 1/y b+a | 2.0*y/y^2
+CDF y 1/y a-b | 0
+CDF y 1/y b-a | 0
+CDF y 1/y a*b | 1.0/y^2
+CDF y 1/y b*a | 1.0/y^2
+CDF y 1/y a/b | y/y
+CDF y 1/y b/a | y/y
+CDF y 1/(y+x) a+b | (2.0*y + x)/(y^2 + x*y)
+CDF y 1/(y+x) b+a | (2.0*y + x)/(y^2 + x*y)
+CDF y 1/(y+x) a-b | x/(y^2 + x*y)
+CDF y 1/(y+x) b-a | -x/(y^2 + x*y)
+CDF y 1/(y+x) a*b | 1.0/(y^2 + x*y)
+CDF y 1/(y+x) b*a | 1.0/(y^2 + x*y)
+CDF y 1/(y+x) a/b | (y + x)/y
+CDF y 1/(y+x) b/a | y/(y + x)
+CDF y 1/Y a+b | 2.0*y/y^2
+CDF y 1/Y b+a | 2.0*y/y^2
+CDF y 1/Y a-b | 0
+CDF y 1/Y b-a | 0
+CDF y 1/Y a*b | 1.0/y^2
+CDF y 1/Y b*a | 1.0/y^2
+CDF y 1/Y a/b | y/y
+CDF y 1/Y b/a | y/y
+R100 x 1/y a+b | (y + x)/(x*y)
+R100 x 1/y b+a | (y + x)/(x*y)
+R100 x 1/y a-b | (y - x)/(x*y)
+R100 x 1/y b-a | (-y + x)/(x*y)
+R100 x 1/y a*b | 1.0000000000000000000000000000/(x*y)
+R100 x 1/y b*a | 1.0000000000000000000000000000/(x*y)
+R100 x 1/y a/b | y/x
+R100 x 1/y b/a | x/y
+R100 x 1/(y+x) a+b | (y + 2.0000000000000000000000000000*x)/(x*y + x^2)
+R100 x 1/(y+x) b+a | (y + 2.0000000000000000000000000000*x)/(x*y + x^2)
+R100 x 1/(y+x) a-b | y/(x*y + x^2)
+R100 x 1/(y+x) b-a | -y/(x*y + x^2)
+R100 x 1/(y+x) a*b | 1.0000000000000000000000000000/(x*y + x^2)
+R100 x 1/(y+x) b*a | 1.0000000000000000000000000000/(x*y + x^2)
+R100 x 1/(y+x) a/b | (y + x)/x
+R100 x 1/(y+x) b/a | x/(y + x)
+R100 x 1/Y a+b | (y + x)/(x*y)
+R100 x 1/Y b+a | (y + x)/(x*y)
+R100 x 1/Y a-b | (y - x)/(x*y)
+R100 x 1/Y b-a | (-y + x)/(x*y)
+R100 x 1/Y a*b | 1.0000000000000000000000000000/(x*y)
+R100 x 1/Y b*a | 1.0000000000000000000000000000/(x*y)
+R100 x 1/Y a/b | y/x
+R100 x 1/Y b/a | x/y
+R100 y 1/y a+b | 2.0000000000000000000000000000*y/y^2
+R100 y 1/y b+a | 2.0000000000000000000000000000*y/y^2
+R100 y 1/y a-b | 0
+R100 y 1/y b-a | 0
+R100 y 1/y a*b | 1.0000000000000000000000000000/y^2
+R100 y 1/y b*a | 1.0000000000000000000000000000/y^2
+R100 y 1/y a/b | y/y
+R100 y 1/y b/a | y/y
+R100 y 1/(y+x) a+b | (2.0000000000000000000000000000*y + x)/(y^2 + x*y)
+R100 y 1/(y+x) b+a | (2.0000000000000000000000000000*y + x)/(y^2 + x*y)
+R100 y 1/(y+x) a-b | x/(y^2 + x*y)
+R100 y 1/(y+x) b-a | -x/(y^2 + x*y)
+R100 y 1/(y+x) a*b | 1.0000000000000000000000000000/(y^2 + x*y)
+R100 y 1/(y+x) b*a | 1.0000000000000000000000000000/(y^2 + x*y)
+R100 y 1/(y+x) a/b | (y + x)/y
+R100 y 1/(y+x) b/a | y/(y + x)
+R100 y 1/Y a+b | 2.0000000000000000000000000000*y/y^2
+R100 y 1/Y b+a | 2.0000000000000000000000000000*y/y^2
+R100 y 1/Y a-b | 0
+R100 y 1/Y b-a | 0
+R100 y 1/Y a*b | 1.0000000000000000000000000000/y^2
+R100 y 1/Y b*a | 1.0000000000000000000000000000/y^2
+R100 y 1/Y a/b | y/y
+R100 y 1/Y b/a | y/y
+RR z,w w, 1/Y a+b | (w*y + 1.00000000000000)/y
+RR z,w w, 1/Y b+a | (w*y + 1.00000000000000)/y
+RR z,w w, 1/Y a-b | (w*y - 1.00000000000000)/y
+RR z,w w, 1/Y b-a | (-w*y + 1.00000000000000)/y
+RR z,w w, 1/Y a*b | w/y
+RR z,w w, 1/Y b*a | w/y
+RR z,w w, 1/Y a/b | w*y
+RR z,w w, 1/Y b/a | 1.00000000000000/(w*y)
+RR z,w w, x/Y a+b | (w*y + x)/y
+RR z,w w, x/Y b+a | (w*y + x)/y
+RR z,w w, x/Y a-b | (w*y - x)/y
+RR z,w w, x/Y b-a | (-w*y + x)/y
+RR z,w w, x/Y a*b | x*w/y
+RR z,w w, x/Y b*a | x*w/y
+RR z,w w, x/Y a/b | w*y/x
+RR z,w w, x/Y b/a | x/(w*y)
+RR x,w w, 1/Y a+b | refused
+RR x,w w, 1/Y b+a | refused
+RR x,w w, 1/Y a-b | refused
+RR x,w w, 1/Y b-a | refused
+RR x,w w, 1/Y a*b | refused
+RR x,w w, 1/Y b*a | refused
+RR x,w w, 1/Y a/b | refused
+RR x,w w, 1/Y b/a | refused
+RR x,w w, x/Y a+b | refused
+RR x,w w, x/Y b+a | refused
+RR x,w w, x/Y a-b | refused
+RR x,w w, x/Y b-a | refused
+RR x,w w, x/Y a*b | refused
+RR x,w w, x/Y b*a | refused
+RR x,w w, x/Y a/b | refused
+RR x,w w, x/Y b/a | refused
+CC z,w w, 1/Y a+b | (w*y + 1.00000000000000)/y
+CC z,w w, 1/Y b+a | (w*y + 1.00000000000000)/y
+CC z,w w, 1/Y a-b | (w*y - 1.00000000000000)/y
+CC z,w w, 1/Y b-a | (-w*y + 1.00000000000000)/y
+CC z,w w, 1/Y a*b | w/y
+CC z,w w, 1/Y b*a | w/y
+CC z,w w, 1/Y a/b | w*y
+CC z,w w, 1/Y b/a | 1.00000000000000/(w*y)
+CC z,w w, x/Y a+b | (w*y + x)/y
+CC z,w w, x/Y b+a | (w*y + x)/y
+CC z,w w, x/Y a-b | (w*y - x)/y
+CC z,w w, x/Y b-a | (-w*y + x)/y
+CC z,w w, x/Y a*b | x*w/y
+CC z,w w, x/Y b*a | x*w/y
+CC z,w w, x/Y a/b | w*y/x
+CC z,w w, x/Y b/a | x/(w*y)
+CC x,w w, 1/Y a+b | refused
+CC x,w w, 1/Y b+a | refused
+CC x,w w, 1/Y a-b | refused
+CC x,w w, 1/Y b-a | refused
+CC x,w w, 1/Y a*b | refused
+CC x,w w, 1/Y b*a | refused
+CC x,w w, 1/Y a/b | refused
+CC x,w w, 1/Y b/a | refused
+CC x,w w, x/Y a+b | refused
+CC x,w w, x/Y b+a | refused
+CC x,w w, x/Y a-b | refused
+CC x,w w, x/Y b-a | refused
+CC x,w w, x/Y a*b | refused
+CC x,w w, x/Y b*a | refused
+CC x,w w, x/Y a/b | refused
+CC x,w w, x/Y b/a | refused
+RDF z,w w, 1/Y a+b | (w*y + 1.0)/y
+RDF z,w w, 1/Y b+a | (w*y + 1.0)/y
+RDF z,w w, 1/Y a-b | (w*y - 1.0)/y
+RDF z,w w, 1/Y b-a | (-w*y + 1.0)/y
+RDF z,w w, 1/Y a*b | w/y
+RDF z,w w, 1/Y b*a | w/y
+RDF z,w w, 1/Y a/b | w*y
+RDF z,w w, 1/Y b/a | 1.0/(w*y)
+RDF z,w w, x/Y a+b | (w*y + x)/y
+RDF z,w w, x/Y b+a | (w*y + x)/y
+RDF z,w w, x/Y a-b | (w*y - x)/y
+RDF z,w w, x/Y b-a | (-w*y + x)/y
+RDF z,w w, x/Y a*b | x*w/y
+RDF z,w w, x/Y b*a | x*w/y
+RDF z,w w, x/Y a/b | w*y/x
+RDF z,w w, x/Y b/a | x/(w*y)
+RDF x,w w, 1/Y a+b | refused
+RDF x,w w, 1/Y b+a | refused
+RDF x,w w, 1/Y a-b | refused
+RDF x,w w, 1/Y b-a | refused
+RDF x,w w, 1/Y a*b | refused
+RDF x,w w, 1/Y b*a | refused
+RDF x,w w, 1/Y a/b | refused
+RDF x,w w, 1/Y b/a | refused
+RDF x,w w, x/Y a+b | refused
+RDF x,w w, x/Y b+a | refused
+RDF x,w w, x/Y a-b | refused
+RDF x,w w, x/Y b-a | refused
+RDF x,w w, x/Y a*b | refused
+RDF x,w w, x/Y b*a | refused
+RDF x,w w, x/Y a/b | refused
+RDF x,w w, x/Y b/a | refused
+CDF z,w w, 1/Y a+b | (w*y + 1.0)/y
+CDF z,w w, 1/Y b+a | (w*y + 1.0)/y
+CDF z,w w, 1/Y a-b | (w*y - 1.0)/y
+CDF z,w w, 1/Y b-a | (-w*y + 1.0)/y
+CDF z,w w, 1/Y a*b | w/y
+CDF z,w w, 1/Y b*a | w/y
+CDF z,w w, 1/Y a/b | w*y
+CDF z,w w, 1/Y b/a | 1.0/(w*y)
+CDF z,w w, x/Y a+b | (w*y + x)/y
+CDF z,w w, x/Y b+a | (w*y + x)/y
+CDF z,w w, x/Y a-b | (w*y - x)/y
+CDF z,w w, x/Y b-a | (-w*y + x)/y
+CDF z,w w, x/Y a*b | x*w/y
+CDF z,w w, x/Y b*a | x*w/y
+CDF z,w w, x/Y a/b | w*y/x
+CDF z,w w, x/Y b/a | x/(w*y)
+CDF x,w w, 1/Y a+b | refused
+CDF x,w w, 1/Y b+a | refused
+CDF x,w w, 1/Y a-b | refused
+CDF x,w w, 1/Y b-a | refused
+CDF x,w w, 1/Y a*b | refused
+CDF x,w w, 1/Y b*a | refused
+CDF x,w w, 1/Y a/b | refused
+CDF x,w w, 1/Y b/a | refused
+CDF x,w w, x/Y a+b | refused
+CDF x,w w, x/Y b+a | refused
+CDF x,w w, x/Y a-b | refused
+CDF x,w w, x/Y b-a | refused
+CDF x,w w, x/Y a*b | refused
+CDF x,w w, x/Y b*a | refused
+CDF x,w w, x/Y a/b | refused
+CDF x,w w, x/Y b/a | refused
+R100 z,w w, 1/Y a+b | (w*y + 1.0000000000000000000000000000)/y
+R100 z,w w, 1/Y b+a | (w*y + 1.0000000000000000000000000000)/y
+R100 z,w w, 1/Y a-b | (w*y - 1.0000000000000000000000000000)/y
+R100 z,w w, 1/Y b-a | (-w*y + 1.0000000000000000000000000000)/y
+R100 z,w w, 1/Y a*b | w/y
+R100 z,w w, 1/Y b*a | w/y
+R100 z,w w, 1/Y a/b | w*y
+R100 z,w w, 1/Y b/a | 1.0000000000000000000000000000/(w*y)
+R100 z,w w, x/Y a+b | (w*y + x)/y
+R100 z,w w, x/Y b+a | (w*y + x)/y
+R100 z,w w, x/Y a-b | (w*y - x)/y
+R100 z,w w, x/Y b-a | (-w*y + x)/y
+R100 z,w w, x/Y a*b | x*w/y
+R100 z,w w, x/Y b*a | x*w/y
+R100 z,w w, x/Y a/b | w*y/x
+R100 z,w w, x/Y b/a | x/(w*y)
+R100 x,w w, 1/Y a+b | refused
+R100 x,w w, 1/Y b+a | refused
+R100 x,w w, 1/Y a-b | refused
+R100 x,w w, 1/Y b-a | refused
+R100 x,w w, 1/Y a*b | refused
+R100 x,w w, 1/Y b*a | refused
+R100 x,w w, 1/Y a/b | refused
+R100 x,w w, 1/Y b/a | refused
+R100 x,w w, x/Y a+b | refused
+R100 x,w w, x/Y b+a | refused
+R100 x,w w, x/Y a-b | refused
+R100 x,w w, x/Y b-a | refused
+R100 x,w w, x/Y a*b | refused
+R100 x,w w, x/Y b*a | refused
+R100 x,w w, x/Y a/b | refused
+R100 x,w w, x/Y b/a | refused
+Fraction Field of Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Real Field with 53 bits of precision True
+y/y True w*y/y^2 True
+7 8
