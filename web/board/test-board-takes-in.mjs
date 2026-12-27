@@ -209,6 +209,26 @@ try {
     check(await A.until(has("b", 'n.text === "worth keeping"')), "…and taking that version brings the note back", (await doc()).nodes);
   }
 
+  // ---- an older version is being looked at, as the board is changed elsewhere
+  await start();
+  await A.ev(`window.sagebrush.board.personEditForTests((d) => { d.nodes.find((n) => n.id === "b").text = "newer words"; }).then(() => 1)`);
+  await saved();
+  await A.ev(`(document.querySelector('[data-sbb="timetravel"]').click(), 1)`);
+  await A.until(`!document.querySelector('[data-sbb="tt"]').hidden && !document.querySelector('[data-sbb="ttslider"]').disabled && Number(document.querySelector('[data-sbb="ttslider"]').max) > 0`);
+  const onScreen = `window.board.el.textContent`, words = `document.querySelector('[data-sbb="ttwhen"]').textContent`;
+  const old = await A.ev(`(async () => { const s = document.querySelector('[data-sbb="ttslider"]'); for (let i = Number(s.max) - 1; i >= 0; i--) { s.value = String(i); s.dispatchEvent(new Event("input", { bubbles: true })); await new Promise((r) => setTimeout(r, 150)); if (/a second note/.test(${onScreen})) return i; } return -1; })()`);
+  check(old >= 0 && !/meanwhile/.test(await A.ev(words)), "(an older version is on the screen)", { old, words: await A.ev(words) });
+  await agent(`(d) => { d.nodes.push({ id: "t", text: "from the agent", x: 340, y: 160 }); }`);
+  check(await A.until(`${has("t")} && /the board has changed meanwhile/.test(${words})`), "a change elsewhere as an older version is looked at: the bar says so", await A.ev(words));
+  await sleep(300);
+  check(await A.ev(`!document.querySelector('[data-sbb="tt"]').hidden && /a second note/.test(${onScreen}) && !/from the agent/.test(${onScreen})`), "…and that version stays on the screen", await A.ev(onScreen));
+  await shot("takes-in-timetravel");
+  await A.ev(`(document.querySelector('[data-sbb="ttclose"]').click(), 1)`);
+  check(await A.until(`/from the agent/.test(${onScreen}) && /newer words/.test(${onScreen})`), "…closed: the board as it is now, with that change", await A.ev(onScreen));
+  await saved();
+  f = await file();
+  check(node(f, "t") && node(f, "b").text === "newer words", "…and nothing of it was written over", f.nodes);
+
   // ---- at random, in the page: a person types, moves, undoes; an agent adds, changes, moves, deletes its own
   await start();
   let k = 1234567;

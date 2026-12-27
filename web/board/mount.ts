@@ -684,12 +684,16 @@ export function mountBoard(root: HTMLElement, host: BoardHost) {
       const id = by === "elsewhere" && doc && (doc.pages?.length ? doc.pages : paged({ ...doc }))[pageIx]?.id;
       if (id && d.pages) {
         const i = d.pages.findIndex((p) => p.id === id);
-        if (i >= 0 && i !== pageIx) {
+        // (an older version is being looked at: moved to as the bar is closed)
+        if (!$("tt").hidden) ttPage ??= { at: pageIx, id };
+        else if (i >= 0 && i !== pageIx) {
           pageIx = i;
           host.address?.set(hashFor(at));
         }
       }
       doc = d;
+      // (an older version is being looked at: it stays on the screen; this is drawn as the bar is closed)
+      if (by === "elsewhere" && !$("tt").hidden) { ttSince = true; ttUpdate(); return true; }
     }
     board.onDecide = host.answers && !view ? decideWords : null;
     pageIx = Math.max(0, Math.min(pageCount(d) - 1, pageIx));
@@ -1606,7 +1610,7 @@ export function mountBoard(root: HTMLElement, host: BoardHost) {
       await editor.still();
       if (gen < 0) gen = loadGen;
       if (destroyed || !doc || gen !== loadGen) return false;
-      closeTimeTravel(false);
+      if (from?.instead) closeTimeTravel(false);
       const prev = doc, m = from?.with ? from.with(prev) : { doc: given, own: false, theirs: undefined };
       if (!m) return false;
       let d = m.doc, own = m.own;
@@ -2795,6 +2799,8 @@ export function mountBoard(root: HTMLElement, host: BoardHost) {
   let viewing: BoardDoc | null = null;
   let liveCode: Board["code"] = null;
   const slider = $("ttslider") as HTMLInputElement;
+  // (`ttSince`: the board changed elsewhere since the bar was opened)
+  let ttSince = false, ttPage: { at: number; id: string } | null = null;
   let all: Everywhere<BoardDoc> | null = null, ttAt: { time: string; end: boolean } | null = null;
   async function openTimeTravel() {
     const g = historyGen;
@@ -2812,6 +2818,7 @@ export function mountBoard(root: HTMLElement, host: BoardHost) {
     liveCode = board.code;
     board.setCode(null);
     ttAt = null;
+    ttSince = false;
     slider.max = slider.value = String(h.versions().length - 1);
     ttUpdate();
     slider.focus();
@@ -2829,7 +2836,7 @@ export function mountBoard(root: HTMLElement, host: BoardHost) {
     slider.value = String(i);
     if (!v) return;
     ttAt = { time: v.time, end: i === vs.length - 1 };
-    $("ttwhen").textContent = [`Version ${i + 1} of ${vs.length}`, new Date(v.ms).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" }), v.where, versionLine(vs.map((x) => x.meta), i), all?.words].filter(Boolean).join(" · ");
+    $("ttwhen").textContent = [`Version ${i + 1} of ${vs.length}`, new Date(v.ms).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" }), v.where, versionLine(vs.map((x) => x.meta), i), ttSince && i < vs.length - 1 ? "the board has changed meanwhile" : "", all?.words].filter(Boolean).join(" · ");
     const d = (all ?? boardHistory!).docAt(v.time);
     ($("ttrevert") as HTMLButtonElement).disabled = i === vs.length - 1 || !d;
     // (another browser's: on its way, or not to be read)
@@ -2847,6 +2854,9 @@ export function mountBoard(root: HTMLElement, host: BoardHost) {
     all?.close();
     all = null;
     viewing = null;
+    const i = ttPage?.at === pageIx ? doc?.pages?.findIndex((p) => p.id === ttPage!.id) ?? -1 : -1;
+    if (i >= 0) pageIx = i;
+    ttPage = null;
     board.onAnswer = answer;
     board.onCheck = checked;
     if (liveCode) board.setCode(liveCode);
