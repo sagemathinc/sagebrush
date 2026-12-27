@@ -135,9 +135,9 @@ try {
 
   // ---- a \ref clicked in the preview, then Back: the frame's own address and history, and the document stays
   await press(row("three.tex"));
-  const REF = `${page}?.document.querySelector('.tex-preview a[href^="#"][href*="sb"]')`, third = `${named("three.tex")} && /The third/.test(${src}?.value ?? "") && !${page}.document.querySelector(".tex-gone")`;
+  const REF = `[...(${page}?.document.querySelectorAll('.tex-preview a[href^="#"]') ?? [])].find((x) => x.textContent === "2")`, third = `${named("three.tex")} && /The third/.test(${src}?.value ?? "") && !${page}.document.querySelector(".tex-gone")`;
   await until(`${named("three.tex")} && !!${REF}`);
-  await ev(`(${src}.__same = 1, ${REF}.scrollIntoView({ block: "center" }), true)`);
+  await ev(`(Object.assign(${src}, { __same: 1 }), ${REF}.scrollIntoView({ block: "center" }), true)`);
   const to = await ev(`${REF}.getAttribute("href")`), spot = await ev(`(() => { const f = ${shown}.querySelector("iframe.tex-frame").getBoundingClientRect(), r = ${REF}.getClientRects()[0]; return { x: f.x + r.x + r.width / 2, y: f.y + r.y + r.height / 2 }; })()`);
   for (const type of ["mousePressed", "mouseReleased"]) await send("Input.dispatchMouseEvent", { type, ...spot, button: "left", clickCount: 1 });
   const went = await seen(`${page}.location.hash === ${JSON.stringify(to)}`);

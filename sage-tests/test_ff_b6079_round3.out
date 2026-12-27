@@ -1,0 +1,417 @@
+G.hom(G) => Identity endomorphism of Finite Field of size 7
+G.coerce_map_from(G) in Hom(G,G) => True
+G.hom(G) == G.coerce_map_from(G), G.coerce_map_from(G) == G.hom(G), G.hom(G) != G.coerce_map_from(G), hash(G.coerce_map_from(G)) == hash(G.hom(G)) => (True, True, False, True)
+len(set([G.hom(G), G.coerce_map_from(G)])) => 1
+G.hom([G.gen()],G) in Hom(G,G) => True
+G.hom(G) == G.hom([G.gen()],G), G.hom([G.gen()],G) == G.hom(G), G.hom(G) != G.hom([G.gen()],G), hash(G.hom([G.gen()],G)) == hash(G.hom(G)) => (True, True, False, True)
+len(set([G.hom(G), G.hom([G.gen()],G)])) => 1
+Hom(G,G)[0] => Ring endomorphism of Finite Field of size 7 |   Defn: 3 |--> 3
+Hom(G,G)[0].im_gens() => [3]
+(G['x'].gen()-3).splitting_field('v',map=True)[1] == Hom(G,G)[0], Hom(G,G)[0] == G.hom([G.gen()],G) => (False, True)
+Hom(G,G).list()[-1] => Ring endomorphism of Finite Field of size 7 |   Defn: 3 |--> 3
+Hom(G,G).list()[-1].im_gens() => [3]
+(G['x'].gen()-3).splitting_field('v',map=True)[1] == Hom(G,G).list()[-1], Hom(G,G).list()[-1] == G.hom([G.gen()],G) => (False, True)
+G.subfields()[-1][1] => Natural morphism: |   From: Finite Field of size 7 |   To:   Finite Field of size 7
+G.subfields()[-1][1].im_gens() => AttributeError
+G.subfields()[-1][1] in Hom(G,G) => False
+G.hom(G) == G.subfields()[-1][1], G.subfields()[-1][1] == G.hom(G), G.hom(G) != G.subfields()[-1][1], hash(G.subfields()[-1][1]) == hash(G.hom(G)) => (False, False, True, False)
+(G['x'].gen()-3).splitting_field('v',map=True)[1] == G.subfields()[-1][1], G.subfields()[-1][1] == G.hom([G.gen()],G) => (False, False)
+len(set([G.hom(G), G.subfields()[-1][1]])) => 2
+G.subfields(1)[0][1] => Natural morphism: |   From: Finite Field of size 7 |   To:   Finite Field of size 7
+G.subfields(1)[0][1].im_gens() => AttributeError
+G.subfields(1)[0][1] in Hom(G,G) => False
+G.hom(G) == G.subfields(1)[0][1], G.subfields(1)[0][1] == G.hom(G), G.hom(G) != G.subfields(1)[0][1], hash(G.subfields(1)[0][1]) == hash(G.hom(G)) => (False, False, True, False)
+(G['x'].gen()-3).splitting_field('v',map=True)[1] == G.subfields(1)[0][1], G.subfields(1)[0][1] == G.hom([G.gen()],G) => (False, False)
+len(set([G.hom(G), G.subfields(1)[0][1]])) => 2
+(G['x'].gen()-3).splitting_field('v',map=True)[1] => Natural morphism: |   From: Finite Field of size 7 |   To:   Finite Field of size 7
+(G['x'].gen()-3).splitting_field('v',map=True)[1].im_gens() => AttributeError
+(G['x'].gen()-3).splitting_field('v',map=True)[1] in Hom(G,G) => False
+G.hom(G) == (G['x'].gen()-3).splitting_field('v',map=True)[1], (G['x'].gen()-3).splitting_field('v',map=True)[1] == G.hom(G), G.hom(G) != (G['x'].gen()-3).splitting_field('v',map=True)[1], hash((G['x'].gen()-3).splitting_field('v',map=True)[1]) == hash(G.hom(G)) => (False, False, True, False)
+len(set([G.hom(G), (G['x'].gen()-3).splitting_field('v',map=True)[1]])) => 2
+len(set([P.hom(P), (P['x'].gen()-3).splitting_field('v',map=True)[1]])) => 1
+P.coerce_map_from(G) in Hom(G,P) => True
+G.hom(P) == P.coerce_map_from(G), P.coerce_map_from(G) == G.hom(P), G.hom(P) != P.coerce_map_from(G), hash(P.coerce_map_from(G)) == hash(G.hom(P)) => (True, True, False, True)
+(G['x'].gen()-3).splitting_field('v',map=True)[1] == P.coerce_map_from(G), P.coerce_map_from(G) == G.hom([G.gen()],P) => (True, True)
+len(set([G.hom(P), P.coerce_map_from(G)])) => 1
+G.hom([G.gen()],P) in Hom(G,P) => True
+G.hom(P) == G.hom([G.gen()],P), G.hom([G.gen()],P) == G.hom(P), G.hom(P) != G.hom([G.gen()],P), hash(G.hom([G.gen()],P)) == hash(G.hom(P)) => (True, True, False, True)
+(G['x'].gen()-3).splitting_field('v',map=True)[1] == G.hom([G.gen()],P), G.hom([G.gen()],P) == G.hom([G.gen()],P) => (True, True)
+len(set([G.hom(P), G.hom([G.gen()],P)])) => 1
+Hom(G,P)[0] => Ring morphism: |   From: Finite Field of size 7 |   To:   Finite Field of size 7 |   Defn: 3 |--> 3
+Hom(G,P)[0].im_gens() => [3]
+(G['x'].gen()-3).splitting_field('v',map=True)[1] == Hom(G,P)[0], Hom(G,P)[0] == G.hom([G.gen()],P) => (True, True)
+Hom(G,P).list()[-1] => Ring morphism: |   From: Finite Field of size 7 |   To:   Finite Field of size 7 |   Defn: 3 |--> 3
+Hom(G,P).list()[-1].im_gens() => [3]
+(G['x'].gen()-3).splitting_field('v',map=True)[1] == Hom(G,P).list()[-1], Hom(G,P).list()[-1] == G.hom([G.gen()],P) => (True, True)
+(G['x'].gen()-3).splitting_field('v',map=True)[1] in Hom(G,P) => True
+G.hom(P) == (G['x'].gen()-3).splitting_field('v',map=True)[1], (G['x'].gen()-3).splitting_field('v',map=True)[1] == G.hom(P), G.hom(P) != (G['x'].gen()-3).splitting_field('v',map=True)[1], hash((G['x'].gen()-3).splitting_field('v',map=True)[1]) == hash(G.hom(P)) => (True, True, False, True)
+(G['x'].gen()-3).splitting_field('v',map=True)[1] == (G['x'].gen()-3).splitting_field('v',map=True)[1], (G['x'].gen()-3).splitting_field('v',map=True)[1] == G.hom([G.gen()],P) => (True, True)
+len(set([G.hom(P), (G['x'].gen()-3).splitting_field('v',map=True)[1]])) => 1
+G.coerce_map_from(P) in Hom(P,G) => True
+P.hom(G) == G.coerce_map_from(P), G.coerce_map_from(P) == P.hom(G), P.hom(G) != G.coerce_map_from(P), hash(G.coerce_map_from(P)) == hash(P.hom(G)) => (True, True, False, True)
+(P['x'].gen()-3).splitting_field('v',map=True)[1] == G.coerce_map_from(P), G.coerce_map_from(P) == P.hom([P.gen()],G) => (False, True)
+len(set([P.hom(G), G.coerce_map_from(P)])) => 1
+G.subfields(1)[0][1] in Hom(P,G) => True
+P.hom(G) == G.subfields(1)[0][1], G.subfields(1)[0][1] == P.hom(G), P.hom(G) != G.subfields(1)[0][1], hash(G.subfields(1)[0][1]) == hash(P.hom(G)) => (True, True, False, True)
+(P['x'].gen()-3).splitting_field('v',map=True)[1] == G.subfields(1)[0][1], G.subfields(1)[0][1] == P.hom([P.gen()],G) => (False, True)
+len(set([P.hom(G), G.subfields(1)[0][1]])) => 1
+G.hom([G.gen()],K) in Hom(G,K) => True
+Hom(G,K)[0] => Ring morphism: |   From: Finite Field of size 7 |   To:   Finite Field in a of size 7^2 |   Defn: 3 |--> 3
+Hom(G,K)[0].im_gens() => [3]
+(G['x'].gen()-3).splitting_field('v',map=True)[1] == Hom(G,K)[0], Hom(G,K)[0] == G.hom([G.gen()],K) => (False, True)
+Hom(G,K).list()[-1] => Ring morphism: |   From: Finite Field of size 7 |   To:   Finite Field in a of size 7^2 |   Defn: 3 |--> 3
+Hom(G,K).list()[-1].im_gens() => [3]
+(G['x'].gen()-3).splitting_field('v',map=True)[1] == Hom(G,K).list()[-1], Hom(G,K).list()[-1] == G.hom([G.gen()],K) => (False, True)
+len(set([P.hom(K), P.hom([P.gen()],K)])) => 1
+G.hom([G.gen()],KP) in Hom(G,KP) => True
+Hom(G,KP)[0] => Ring morphism: |   From: Finite Field of size 7 |   To:   Finite Field in b of size 7^2 |   Defn: 3 |--> 3
+Hom(G,KP)[0].im_gens() => [3]
+(G['x'].gen()-3).splitting_field('v',map=True)[1] == Hom(G,KP)[0], Hom(G,KP)[0] == G.hom([G.gen()],KP) => (False, True)
+Hom(G,KP).list()[-1] => Ring morphism: |   From: Finite Field of size 7 |   To:   Finite Field in b of size 7^2 |   Defn: 3 |--> 3
+Hom(G,KP).list()[-1].im_gens() => [3]
+(G['x'].gen()-3).splitting_field('v',map=True)[1] == Hom(G,KP).list()[-1], Hom(G,KP).list()[-1] == G.hom([G.gen()],KP) => (False, True)
+Hom(P,KZ).list()[-1].im_gens() => [1]
+Hom(K,K)[0](K.gen()), Hom(K,K)[0](K(1)) => (6*a + 1, 1)
+(T['x'].gen()^2+T['x'].gen()+1).splitting_field('v',map=True)[1] => Ring morphism: |   From: Finite Field of size 2 |   To:   Finite Field in v of size 2^2 |   Defn: 1 |--> 1
+Hom(T,QQ1)[0].im_gens() => [1]
+Hom(GN,GN)[0] => Ring endomorphism of Finite Field of size 7 |   Defn: 1 |--> 1
+GN.subfields()[-1][1] => Ring morphism: |   From: Finite Field of size 7 |   To:   Finite Field of size 7 |   Defn: 1 |--> 1
+GN.subfields()[-1][1] in Hom(GN,GN) => False
+GN.hom(GN) == GN.subfields()[-1][1], GN.subfields()[-1][1] == GN.hom(GN), GN.hom(GN) != GN.subfields()[-1][1], hash(GN.subfields()[-1][1]) == hash(GN.hom(GN)) => (False, False, True, False)
+len(set([GN.hom(GN), GN.subfields()[-1][1]])) => 2
+GG.coerce_map_from(GG) in Hom(GG,GG) => True
+GG.hom(GG) == GG.coerce_map_from(GG), GG.coerce_map_from(GG) == GG.hom(GG), GG.hom(GG) != GG.coerce_map_from(GG), hash(GG.coerce_map_from(GG)) == hash(GG.hom(GG)) => (True, True, False, True)
+len(set([GG.hom(GG), GG.coerce_map_from(GG)])) => 1
+GG.hom([GG.gen()],GG) in Hom(GG,GG) => True
+GG.hom(GG) == GG.hom([GG.gen()],GG), GG.hom([GG.gen()],GG) == GG.hom(GG), GG.hom(GG) != GG.hom([GG.gen()],GG), hash(GG.hom([GG.gen()],GG)) == hash(GG.hom(GG)) => (True, True, False, True)
+len(set([GG.hom(GG), GG.hom([GG.gen()],GG)])) => 1
+Hom(GG,GG)[0] => Ring endomorphism of Finite Field of size 7 |   Defn: 3 |--> 3
+Hom(GG,GG)[0].im_gens() => [3]
+Hom(GG,GG).list()[-1] => Ring endomorphism of Finite Field of size 7 |   Defn: 3 |--> 3
+Hom(GG,GG).list()[-1].im_gens() => [3]
+GG.subfields()[-1][1] => Ring morphism: |   From: Finite Field of size 7 |   To:   Finite Field of size 7 |   Defn: 1 |--> 1
+GG.subfields()[-1][1] in Hom(GG,GG) => False
+GG.hom(GG) == GG.subfields()[-1][1], GG.subfields()[-1][1] == GG.hom(GG), GG.hom(GG) != GG.subfields()[-1][1], hash(GG.subfields()[-1][1]) == hash(GG.hom(GG)) => (False, False, True, False)
+len(set([GG.hom(GG), GG.subfields()[-1][1]])) => 2
+GG.coerce_map_from(G) in Hom(G,GG) => True
+G.hom(GG) == GG.coerce_map_from(G), GG.coerce_map_from(G) == G.hom(GG), G.hom(GG) != GG.coerce_map_from(G), hash(GG.coerce_map_from(G)) == hash(G.hom(GG)) => (True, True, False, True)
+len(set([G.hom(GG), GG.coerce_map_from(G)])) => 1
+G.hom([G.gen()],GG) in Hom(G,GG) => True
+Hom(G,GG)[0] => Ring morphism: |   From: Finite Field of size 7 |   To:   Finite Field of size 7 |   Defn: 3 |--> 3
+Hom(G,GG)[0].im_gens() => [3]
+(G['x'].gen()-3).splitting_field('v',map=True)[1] == Hom(G,GG)[0], Hom(G,GG)[0] == G.hom([G.gen()],GG) => (False, True)
+Hom(G,GG).list()[-1] => Ring morphism: |   From: Finite Field of size 7 |   To:   Finite Field of size 7 |   Defn: 3 |--> 3
+Hom(G,GG).list()[-1].im_gens() => [3]
+(G['x'].gen()-3).splitting_field('v',map=True)[1] == Hom(G,GG).list()[-1], Hom(G,GG).list()[-1] == G.hom([G.gen()],GG) => (False, True)
+GG.subfields(1)[0][1] => Ring morphism: |   From: Finite Field of size 7 |   To:   Finite Field of size 7 |   Defn: 1 |--> 1
+GG.hom([GG.gen()],G) in Hom(GG,G) => True
+Hom(GG,G).list()[-1] == GG.hom([GG.gen()],G), GG.hom([GG.gen()],G) == GG.hom([GG.gen()],G) => (True, True)
+Hom(GG,G)[0] => Ring morphism: |   From: Finite Field of size 7 |   To:   Finite Field of size 7 |   Defn: 3 |--> 3
+Hom(GG,G)[0].im_gens() => [3]
+Hom(GG,G).list()[-1] == Hom(GG,G)[0], Hom(GG,G)[0] == GG.hom([GG.gen()],G) => (True, True)
+Hom(GG,G).list()[-1] => Ring morphism: |   From: Finite Field of size 7 |   To:   Finite Field of size 7 |   Defn: 3 |--> 3
+Hom(GG,G).list()[-1].im_gens() => [3]
+Hom(GG,G).list()[-1] == Hom(GG,G).list()[-1], Hom(GG,G).list()[-1] == GG.hom([GG.gen()],G) => (True, True)
+Hom(GG,K)[0] => Ring morphism: |   From: Finite Field of size 7 |   To:   Finite Field in a of size 7^2 |   Defn: 3 |--> 3
+Hom(GG,K)[0].im_gens() => [3]
+Hom(GG,K).list()[-1] => Ring morphism: |   From: Finite Field of size 7 |   To:   Finite Field in a of size 7^2 |   Defn: 3 |--> 3
+Hom(GG,K).list()[-1].im_gens() => [3]
+G.hom([G.gen()],KZ) in Hom(G,KZ) => True
+Hom(G,KZ)[0] => Ring morphism: |   From: Finite Field of size 7 |   To:   Finite Field in z2 of size 7^2 |   Defn: 3 |--> 3
+Hom(G,KZ)[0].im_gens() => [3]
+(G['x'].gen()-3).splitting_field('v',map=True)[1] == Hom(G,KZ)[0], Hom(G,KZ)[0] == G.hom([G.gen()],KZ) => (False, True)
+Hom(G,KZ).list()[-1] => Ring morphism: |   From: Finite Field of size 7 |   To:   Finite Field in z2 of size 7^2 |   Defn: 3 |--> 3
+Hom(G,KZ).list()[-1].im_gens() => [3]
+(G['x'].gen()-3).splitting_field('v',map=True)[1] == Hom(G,KZ).list()[-1], Hom(G,KZ).list()[-1] == G.hom([G.gen()],KZ) => (False, True)
+Z14.coerce_map_from(Z7) => None
+G.coerce_map_from(P)(3) => 3
+(P.hom(G) == G.coerce_map_from(P), P.hom(G) != G.coerce_map_from(P), len(set([P.hom(G),G.coerce_map_from(P)]))) => (True, False, 1)
+(G.coerce_map_from(P) == P.hom(G), G.coerce_map_from(P) != P.hom(G), len(set([G.coerce_map_from(P),P.hom(G)]))) => (True, False, 1)
+(G.coerce_map_from(P) == P.hom([P.gen()],G), G.coerce_map_from(P) != P.hom([P.gen()],G), len(set([G.coerce_map_from(P),P.hom([P.gen()],G)]))) => (True, False, 1)
+(P.hom([P.gen()],G) == G.coerce_map_from(P), P.hom([P.gen()],G) != G.coerce_map_from(P), len(set([P.hom([P.gen()],G),G.coerce_map_from(P)]))) => (True, False, 1)
+H.coerce_map_from(P) in Hom(P,H) => True
+(P.hom(H) == H.coerce_map_from(P), P.hom(H) != H.coerce_map_from(P), len(set([P.hom(H),H.coerce_map_from(P)]))) => (True, False, 1)
+(H.coerce_map_from(P) == P.hom(H), H.coerce_map_from(P) != P.hom(H), len(set([H.coerce_map_from(P),P.hom(H)]))) => (True, False, 1)
+(H.coerce_map_from(P) == P.hom([P.gen()],H), H.coerce_map_from(P) != P.hom([P.gen()],H), len(set([H.coerce_map_from(P),P.hom([P.gen()],H)]))) => (True, False, 1)
+(P.hom([P.gen()],H) == H.coerce_map_from(P), P.hom([P.gen()],H) != H.coerce_map_from(P), len(set([P.hom([P.gen()],H),H.coerce_map_from(P)]))) => (True, False, 1)
+(P.hom(K) == P.hom([P.gen()],K), P.hom(K) != P.hom([P.gen()],K), len(set([P.hom(K),P.hom([P.gen()],K)]))) => (True, False, 1)
+GG.coerce_map_from(P) in Hom(P,GG) => True
+(P.hom(GG) == GG.coerce_map_from(P), P.hom(GG) != GG.coerce_map_from(P), len(set([P.hom(GG),GG.coerce_map_from(P)]))) => (True, False, 1)
+(GG.coerce_map_from(P) == P.hom(GG), GG.coerce_map_from(P) != P.hom(GG), len(set([GG.coerce_map_from(P),P.hom(GG)]))) => (True, False, 1)
+(GG.coerce_map_from(P) == P.hom([P.gen()],GG), GG.coerce_map_from(P) != P.hom([P.gen()],GG), len(set([GG.coerce_map_from(P),P.hom([P.gen()],GG)]))) => (True, False, 1)
+(P.hom([P.gen()],GG) == GG.coerce_map_from(P), P.hom([P.gen()],GG) != GG.coerce_map_from(P), len(set([P.hom([P.gen()],GG),GG.coerce_map_from(P)]))) => (True, False, 1)
+(G.hom([G.gen()],Z7) == G.hom(Z7), G.hom([G.gen()],Z7) != G.hom(Z7), len(set([G.hom([G.gen()],Z7),G.hom(Z7)]))) => ValueError
+(G.hom(P) == P.coerce_map_from(G), G.hom(P) != P.coerce_map_from(G), len(set([G.hom(P),P.coerce_map_from(G)]))) => (True, False, 1)
+(G.hom(P) == G.hom([G.gen()],P), G.hom(P) != G.hom([G.gen()],P), len(set([G.hom(P),G.hom([G.gen()],P)]))) => (True, False, 1)
+(P.coerce_map_from(G) == G.hom(P), P.coerce_map_from(G) != G.hom(P), len(set([P.coerce_map_from(G),G.hom(P)]))) => (True, False, 1)
+(P.coerce_map_from(G) == G.hom([G.gen()],P), P.coerce_map_from(G) != G.hom([G.gen()],P), len(set([P.coerce_map_from(G),G.hom([G.gen()],P)]))) => (True, False, 1)
+(G.hom([G.gen()],P) == G.hom(P), G.hom([G.gen()],P) != G.hom(P), len(set([G.hom([G.gen()],P),G.hom(P)]))) => (True, False, 1)
+(G.hom([G.gen()],P) == P.coerce_map_from(G), G.hom([G.gen()],P) != P.coerce_map_from(G), len(set([G.hom([G.gen()],P),P.coerce_map_from(G)]))) => (True, False, 1)
+(G.hom(G) == G.coerce_map_from(G), G.hom(G) != G.coerce_map_from(G), len(set([G.hom(G),G.coerce_map_from(G)]))) => (True, False, 1)
+(G.hom(G) == G.hom([G.gen()],G), G.hom(G) != G.hom([G.gen()],G), len(set([G.hom(G),G.hom([G.gen()],G)]))) => (True, False, 1)
+(G.coerce_map_from(G) == G.hom(G), G.coerce_map_from(G) != G.hom(G), len(set([G.coerce_map_from(G),G.hom(G)]))) => (True, False, 1)
+(G.hom([G.gen()],G) == G.hom(G), G.hom([G.gen()],G) != G.hom(G), len(set([G.hom([G.gen()],G),G.hom(G)]))) => (True, False, 1)
+H.coerce_map_from(G) in Hom(G,H) => True
+G.hom([G.gen()],H) in Hom(G,H) => True
+(G.hom(H) == H.coerce_map_from(G), G.hom(H) != H.coerce_map_from(G), len(set([G.hom(H),H.coerce_map_from(G)]))) => (True, False, 1)
+(G.hom(H) == G.hom([G.gen()],H), G.hom(H) != G.hom([G.gen()],H), len(set([G.hom(H),G.hom([G.gen()],H)]))) => (True, False, 1)
+(H.coerce_map_from(G) == G.hom(H), H.coerce_map_from(G) != G.hom(H), len(set([H.coerce_map_from(G),G.hom(H)]))) => (True, False, 1)
+(H.coerce_map_from(G) == G.hom([G.gen()],H), H.coerce_map_from(G) != G.hom([G.gen()],H), len(set([H.coerce_map_from(G),G.hom([G.gen()],H)]))) => (True, False, 1)
+(G.hom([G.gen()],H) == G.hom(H), G.hom([G.gen()],H) != G.hom(H), len(set([G.hom([G.gen()],H),G.hom(H)]))) => (True, False, 1)
+(G.hom([G.gen()],H) == H.coerce_map_from(G), G.hom([G.gen()],H) != H.coerce_map_from(G), len(set([G.hom([G.gen()],H),H.coerce_map_from(G)]))) => (True, False, 1)
+(G.hom(K) == K.coerce_map_from(G), G.hom(K) != K.coerce_map_from(G), len(set([G.hom(K),K.coerce_map_from(G)]))) => (True, False, 1)
+(G.hom(GG) == GG.coerce_map_from(G), G.hom(GG) != GG.coerce_map_from(G), len(set([G.hom(GG),GG.coerce_map_from(G)]))) => (True, False, 1)
+(GG.coerce_map_from(G) == G.hom(GG), GG.coerce_map_from(G) != G.hom(GG), len(set([GG.coerce_map_from(G),G.hom(GG)]))) => (True, False, 1)
+H.hom(P)(3) => 3
+P.coerce_map_from(H) in Hom(H,P) => True
+H.hom([H.gen()],P) in Hom(H,P) => True
+(H.hom(P) == P.coerce_map_from(H), H.hom(P) != P.coerce_map_from(H), len(set([H.hom(P),P.coerce_map_from(H)]))) => (True, False, 1)
+(H.hom(P) == H.hom([H.gen()],P), H.hom(P) != H.hom([H.gen()],P), len(set([H.hom(P),H.hom([H.gen()],P)]))) => (True, False, 1)
+(P.coerce_map_from(H) == H.hom(P), P.coerce_map_from(H) != H.hom(P), len(set([P.coerce_map_from(H),H.hom(P)]))) => (True, False, 1)
+(P.coerce_map_from(H) == H.hom([H.gen()],P), P.coerce_map_from(H) != H.hom([H.gen()],P), len(set([P.coerce_map_from(H),H.hom([H.gen()],P)]))) => (True, False, 1)
+(H.hom([H.gen()],P) == H.hom(P), H.hom([H.gen()],P) != H.hom(P), len(set([H.hom([H.gen()],P),H.hom(P)]))) => (True, False, 1)
+(H.hom([H.gen()],P) == P.coerce_map_from(H), H.hom([H.gen()],P) != P.coerce_map_from(H), len(set([H.hom([H.gen()],P),P.coerce_map_from(H)]))) => (True, False, 1)
+G.coerce_map_from(H) in Hom(H,G) => True
+H.hom([H.gen()],G) in Hom(H,G) => True
+(H.hom(G) == G.coerce_map_from(H), H.hom(G) != G.coerce_map_from(H), len(set([H.hom(G),G.coerce_map_from(H)]))) => (True, False, 1)
+(H.hom(G) == H.hom([H.gen()],G), H.hom(G) != H.hom([H.gen()],G), len(set([H.hom(G),H.hom([H.gen()],G)]))) => (True, False, 1)
+(G.coerce_map_from(H) == H.hom(G), G.coerce_map_from(H) != H.hom(G), len(set([G.coerce_map_from(H),H.hom(G)]))) => (True, False, 1)
+(G.coerce_map_from(H) == H.hom([H.gen()],G), G.coerce_map_from(H) != H.hom([H.gen()],G), len(set([G.coerce_map_from(H),H.hom([H.gen()],G)]))) => (True, False, 1)
+(H.hom([H.gen()],G) == H.hom(G), H.hom([H.gen()],G) != H.hom(G), len(set([H.hom([H.gen()],G),H.hom(G)]))) => (True, False, 1)
+(H.hom([H.gen()],G) == G.coerce_map_from(H), H.hom([H.gen()],G) != G.coerce_map_from(H), len(set([H.hom([H.gen()],G),G.coerce_map_from(H)]))) => (True, False, 1)
+H.coerce_map_from(H) in Hom(H,H) => True
+H.hom([H.gen()],H) in Hom(H,H) => True
+(H.hom(H) == H.coerce_map_from(H), H.hom(H) != H.coerce_map_from(H), len(set([H.hom(H),H.coerce_map_from(H)]))) => (True, False, 1)
+(H.hom(H) == H.hom([H.gen()],H), H.hom(H) != H.hom([H.gen()],H), len(set([H.hom(H),H.hom([H.gen()],H)]))) => (True, False, 1)
+(H.coerce_map_from(H) == H.hom(H), H.coerce_map_from(H) != H.hom(H), len(set([H.coerce_map_from(H),H.hom(H)]))) => (True, False, 1)
+(H.hom([H.gen()],H) == H.hom(H), H.hom([H.gen()],H) != H.hom(H), len(set([H.hom([H.gen()],H),H.hom(H)]))) => (True, False, 1)
+H.hom([H.gen()],K) in Hom(H,K) => True
+(K.coerce_map_from(H) == H.hom(K), K.coerce_map_from(H) != H.hom(K), len(set([K.coerce_map_from(H),H.hom(K)]))) => (True, False, 1)
+GG.coerce_map_from(H) in Hom(H,GG) => True
+H.hom([H.gen()],GG) in Hom(H,GG) => True
+(H.hom(GG) == GG.coerce_map_from(H), H.hom(GG) != GG.coerce_map_from(H), len(set([H.hom(GG),GG.coerce_map_from(H)]))) => (True, False, 1)
+(GG.coerce_map_from(H) == H.hom(GG), GG.coerce_map_from(H) != H.hom(GG), len(set([GG.coerce_map_from(H),H.hom(GG)]))) => (True, False, 1)
+(3*G['x'].gen()+G(5)).map_coefficients(G.hom(P)).parent().base_ring() is P => True
+(3*G['x'].gen()+G(5)).map_coefficients(P.coerce_map_from(G)).parent().base_ring() is P => True
+{G.hom(G): 1}[G.hom([G.gen()],G)] => 1
+{G.hom(P): 1}[P.coerce_map_from(G)] => 1
+{P.coerce_map_from(G): 1}[G.hom([G.gen()],P)] => 1
+P.coerce_map_from(G)*G.coerce_map_from(P) == P.coerce_map_from(P) => True
+P.coerce_map_from(P) == P.coerce_map_from(G)*G.coerce_map_from(P) => True
+P.coerce_map_from(G)*G.coerce_map_from(H) == P.coerce_map_from(H) => True
+P.coerce_map_from(H) == P.coerce_map_from(G)*G.coerce_map_from(H) => True
+P.coerce_map_from(G)*G.coerce_map_from(H) == H.hom(P) => True
+(3*P['x'].gen()+P(5)).map_coefficients(G.coerce_map_from(P)).parent().base_ring() is G => True
+(3*P['x'].gen()+P(5)).map_coefficients(GG.coerce_map_from(P)).parent().base_ring() is GG => True
+(3*Z7['x'].gen()+Z7(5)).map_coefficients(P.coerce_map_from(Z7)).parent().base_ring() is P => True
+(3*Z14['x'].gen()+Z14(5)).map_coefficients(K.coerce_map_from(Z14)).parent().base_ring() is K => True
+P.coerce_map_from(G)*G.coerce_map_from(Z14) == P.coerce_map_from(Z14) => True
+P.coerce_map_from(G)*G.coerce_map_from(P) != P.coerce_map_from(P) => False
+P.coerce_map_from(G)*G.coerce_map_from(H) != H.hom(P) => False
+H.hom(P) == P.coerce_map_from(G)*G.coerce_map_from(H) => True
+P.coerce_map_from(G)*G.coerce_map_from(H) in Hom(H,P) => True
+G.subfields(1)[0][0] is P => True
+GG.subfields(1)[0][0] is P => True
+G.subfields()[0][0] is P => True
+(G['x'].gen()-3).splitting_field('v') is P => True
+(G['x'].gen()-3).splitting_field('v',map=True) => (Finite Field of size 7, Natural morphism: |   From: Finite Field of size 7 |   To:   Finite Field of size 7)
+(G['x'].gen()-3).splitting_field('v',map=True)[1](G(3)).parent() is P => True
+G['x'](1).splitting_field('v') is P => True
+(G['x'].gen()^2-2).splitting_field('v') is P => True
+G.hom(K) => Ring morphism: |   From: Finite Field of size 7 |   To:   Finite Field in a of size 7^2 |   Defn: 3 |--> 3
+K.coerce_map_from(G) => Ring morphism: |   From: Finite Field of size 7 |   To:   Finite Field in a of size 7^2 |   Defn: 3 |--> 3
+G.hom(K).im_gens() => [3]
+G.hom(K)(G.gen()) => 3
+(G.hom(K) == G.hom([3],K), G.hom([3],K) == G.hom(K), G.hom(K) != G.hom([3],K)) => (True, True, False)
+len(set([G.hom(K), G.hom([3],K), K.coerce_map_from(G), Hom(G,K)[0]])) => 1
+(GG.coerce_map_from(G) == G.hom([3],GG), G.hom([3],GG) == GG.coerce_map_from(G)) => (True, True)
+S(lambda d: MatrixSpace(ZZ,2)(d)) => [[0, 0, 0, 0], [0, 0, 3, 0], [0, 0, 1, 0], [0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0], [3, 0, 1, 2], [0, 0, 4, 0]]
+S(lambda d: MatrixSpace(ZZ,2,sparse=True)(d)) => [[0, 0, 1, 0], [0, 0, 3, 0], [0, 0, 1, 0], [1, 0, 0, 0], [4, 0, 0, 0], [0, 0, 0, 2], [0, 0, 0, 0], [0, 0, 0, 0], [3, 0, 1, 2], [0, 0, 4, 0]]
+S(lambda d: MatrixSpace(ZZ,2,3)(d)) => [[0, 0, 0, 0, 0, 0], [0, 0, 0, 3, 0, 0], [0, 0, 0, 1, 0, 0], [1, 0, 0, 0, 0, 0], [2, 0, 0, 0, 0, 0], [0, 0, 0, 0, 2, 0], [0, 0, 0, 0, 0, 0], [0, 0, 0, 0, 0, 0], [3, 0, 0, 1, 2, 0], [0, 0, 0, 4, 0, 0]]
+MatrixSpace(ZZ,2)({(0,1):"3"}).list() => [0, 3, 0, 0]
+S(lambda d: MatrixSpace(QQ,2,sparse=True)(d)) => [[0, 0, 1, 0], [0, 0, 3, 0], [0, 0, 1, 0], [1, 0, 0, 0], [4, 0, 0, 0], [0, 0, 0, 2], [0, 0, 0, 0], [0, 0, 0, 0], [3, 0, 1, 2], [0, 0, 4, 0]]
+S(lambda d: MatrixSpace(QQ,2,3)(d)) => [[0, 0, 0, 0, 0, 0], [0, 0, 0, 3, 0, 0], [0, 0, 0, 1, 0, 0], [1, 0, 0, 0, 0, 0], [2, 0, 0, 0, 0, 0], [0, 0, 0, 0, 2, 0], [0, 0, 0, 0, 0, 0], [0, 0, 0, 0, 0, 0], [3, 0, 0, 1, 2, 0], [0, 0, 0, 4, 0, 0]]
+MatrixSpace(QQ,2)({(0,1):"3"}).list() => [0, 3, 0, 0]
+S(lambda d: MatrixSpace(GF(5),2)(d)) => [[0, 0, 0, 0], [0, 0, 3, 0], [0, 0, 1, 0], [0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0], [3, 0, 1, 2], [0, 0, 4, 0]]
+S(lambda d: matrix(GF(5),2,2,d)) => [[0, 0, 1, 0], [0, 0, 3, 0], [0, 0, 1, 0], [1, 0, 0, 0], [4, 0, 0, 0], [0, 0, 0, 2], [0, 0, 0, 0], [0, 0, 0, 0], [3, 0, 1, 2], [0, 0, 4, 0]]
+S(lambda d: matrix(GF(5),d)) => ['IndexError', 'IndexError', 'IndexError', 'IndexError', 'IndexError', 'IndexError', [0, 0], [], 'IndexError', 'IndexError']
+S(lambda d: matrix(GF(5),2,2,d,sparse=True)) => [[0, 0, 1, 0], [0, 0, 3, 0], [0, 0, 1, 0], [1, 0, 0, 0], [4, 0, 0, 0], [0, 0, 0, 2], [0, 0, 0, 0], [0, 0, 0, 0], [3, 0, 1, 2], [0, 0, 4, 0]]
+S(lambda d: matrix(GF(5),2,2,d,sparse=False)) => [[0, 0, 0, 0], [0, 0, 3, 0], [0, 0, 1, 0], [0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0], [3, 0, 1, 2], [0, 0, 4, 0]]
+MatrixSpace(GF(5),2)({(0,1):"3"}).list() => [0, 3, 0, 0]
+S(lambda d: MatrixSpace(GF(2),2)(d)) => [[0, 0, 0, 0], [0, 0, 1, 0], [0, 0, 1, 0], [0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0], [1, 0, 1, 0], [0, 0, 0, 0]]
+S(lambda d: matrix(GF(2),2,2,d)) => [[0, 0, 1, 0], [0, 0, 1, 0], [0, 0, 1, 0], [1, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0], [1, 0, 1, 0], [0, 0, 0, 0]]
+S(lambda d: matrix(GF(2),2,d)) => [[0, 0, 1, 0], [0, 0, 1, 0], [0, 0, 1, 0], [1, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0], [1, 0, 1, 0], [0, 0, 0, 0]]
+S(lambda d: matrix(GF(2),2,2,d,sparse=True)) => [[0, 0, 1, 0], [0, 0, 1, 0], [0, 0, 1, 0], [1, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0], [1, 0, 1, 0], [0, 0, 0, 0]]
+S(lambda d: matrix(GF(2),2,2,d,sparse=False)) => [[0, 0, 0, 0], [0, 0, 1, 0], [0, 0, 1, 0], [0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0], [1, 0, 1, 0], [0, 0, 0, 0]]
+S(lambda d: MatrixSpace(GF(2),2,3)(d)) => [[0, 0, 0, 0, 0, 0], [0, 0, 0, 1, 0, 0], [0, 0, 0, 1, 0, 0], [1, 0, 0, 0, 0, 0], [0, 0, 0, 0, 0, 0], [0, 0, 0, 0, 0, 0], [0, 0, 0, 0, 0, 0], [0, 0, 0, 0, 0, 0], [1, 0, 0, 1, 0, 0], [0, 0, 0, 0, 0, 0]]
+MatrixSpace(GF(2),2)({(0,1):"3"}).list() => [0, 1, 0, 0]
+S(lambda d: matrix(Zmod(4),2,2,d)) => [[0, 0, 1, 0], [0, 0, 3, 0], [0, 0, 1, 0], [1, 0, 0, 0], [2, 0, 0, 0], [0, 0, 0, 2], [0, 0, 0, 0], [0, 0, 0, 0], [3, 0, 1, 2], [0, 0, 0, 0]]
+S(lambda d: matrix(Zmod(4),2,d)) => [[0, 0, 1, 0], [0, 0, 3, 0], [0, 0, 1, 0], [1, 0, 0, 0], [2, 0, 0, 0], [0, 0, 0, 2], [0, 0, 0, 0], [0, 0, 0, 0], [3, 0, 1, 2], [0, 0, 0, 0]]
+S(lambda d: matrix(Zmod(4),d)) => ['IndexError', 'IndexError', 'IndexError', 'IndexError', 'IndexError', 'IndexError', [0, 0], [], 'IndexError', 'IndexError']
+S(lambda d: matrix(Zmod(4),2,2,d,sparse=False)) => [[0, 0, 0, 0], [0, 0, 3, 0], [0, 0, 1, 0], [0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0], [3, 0, 1, 2], [0, 0, 0, 0]]
+S(lambda d: MatrixSpace(Zmod(4),2,3)(d)) => [[0, 0, 0, 0, 0, 0], [0, 0, 0, 3, 0, 0], [0, 0, 0, 1, 0, 0], [1, 0, 0, 0, 0, 0], [2, 0, 0, 0, 0, 0], [0, 0, 0, 0, 2, 0], [0, 0, 0, 0, 0, 0], [0, 0, 0, 0, 0, 0], [3, 0, 0, 1, 2, 0], [0, 0, 0, 0, 0, 0]]
+MatrixSpace(Zmod(4),2)({(0,0):"a!"}) => TypeError
+S(lambda d: MatrixSpace(GF9,2)(d)) => [[0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 1, 0], [0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 1, 2], [0, 0, 1, 0]]
+S(lambda d: matrix(GF9,2,d)) => [[0, 0, 1, 0], [0, 0, 1, 0], [0, 0, 1, 0], [1, 0, 0, 0], [1, 0, 0, 0], [0, 0, 0, 2], [0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 1, 2], [0, 0, 1, 0]]
+S(lambda d: matrix(GF9,d)) => ['IndexError', 'IndexError', 'IndexError', 'IndexError', 'IndexError', 'IndexError', [0, 0], [], 'IndexError', 'IndexError']
+S(lambda d: matrix(GF9,2,2,d,sparse=True)) => [[0, 0, 1, 0], [0, 0, 1, 0], [0, 0, 1, 0], [1, 0, 0, 0], [1, 0, 0, 0], [0, 0, 0, 2], [0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 1, 2], [0, 0, 1, 0]]
+S(lambda d: MatrixSpace(GF9,2,3)(d)) => [[0, 0, 0, 0, 0, 0], [0, 0, 0, 0, 0, 0], [0, 0, 0, 1, 0, 0], [1, 0, 0, 0, 0, 0], [2, 0, 0, 0, 0, 0], [0, 0, 0, 0, 2, 0], [0, 0, 0, 0, 0, 0], [0, 0, 0, 0, 0, 0], [0, 0, 0, 1, 2, 0], [0, 0, 0, 1, 0, 0]]
+MatrixSpace(GF9,2)({(0,0):"a!"}) => SyntaxError
+S(lambda d: MatrixSpace(GF(4,'z'),2)(d)) => [[0, 0, 0, 0], [0, 0, 1, 0], [0, 0, 1, 0], [0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0], [1, 0, 1, 0], [0, 0, 0, 0]]
+S(lambda d: matrix(GF(4,'z'),2,2,d)) => [[0, 0, 1, 0], [0, 0, 1, 0], [0, 0, 1, 0], [1, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0], [1, 0, 1, 0], [0, 0, 0, 0]]
+S(lambda d: matrix(GF(4,'z'),d)) => ['IndexError', 'IndexError', 'IndexError', 'IndexError', 'IndexError', 'IndexError', [0, 0], [], 'IndexError', 'IndexError']
+S(lambda d: matrix(GF(4,'z'),2,2,d,sparse=True)) => [[0, 0, 1, 0], [0, 0, 1, 0], [0, 0, 1, 0], [1, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0], [1, 0, 1, 0], [0, 0, 0, 0]]
+S(lambda d: matrix(GF(4,'z'),2,2,d,sparse=False)) => [[0, 0, 0, 0], [0, 0, 1, 0], [0, 0, 1, 0], [0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0], [1, 0, 1, 0], [0, 0, 0, 0]]
+MatrixSpace(GF(4,'z'),2)({(0,0):"a!"}) => SyntaxError
+S(lambda d: MatrixSpace(RDF,2)(d)) => [[0.0, 0.0, 0.0, 0.0], [0.0, 0.0, 3.0, 0.0], [0.0, 0.0, 1.0, 0.0], [0.0, 0.0, 0.0, 0.0], [0.0, 0.0, 0.0, 0.0], 'TypeError', 'TypeError', [0.0, 0.0, 0.0, 0.0], [3.0, 0.0, 1.0, 2.0], [0.0, 0.0, 4.0, 0.0]]
+S(lambda d: MatrixSpace(RDF,2,sparse=True)(d)) => [[0.0, 0.0, 1.0, 0.0], [0.0, 0.0, 3.0, 0.0], [0.0, 0.0, 1.0, 0.0], [1.0, 0.0, 0.0, 0.0], [4.0, 0.0, 0.0, 0.0], 'TypeError', 'TypeError', [0.0, 0.0, 0.0, 0.0], [3.0, 0.0, 1.0, 2.0], [0.0, 0.0, 4.0, 0.0]]
+S(lambda d: MatrixSpace(RDF,2,3)(d)) => [[0.0, 0.0, 0.0, 0.0, 0.0, 0.0], [0.0, 0.0, 0.0, 3.0, 0.0, 0.0], [0.0, 0.0, 0.0, 1.0, 0.0, 0.0], [1.0, 0.0, 0.0, 0.0, 0.0, 0.0], [2.0, 0.0, 0.0, 0.0, 0.0, 0.0], 'TypeError', 'TypeError', [0.0, 0.0, 0.0, 0.0, 0.0, 0.0], [3.0, 0.0, 0.0, 1.0, 2.0, 0.0], [0.0, 0.0, 0.0, 4.0, 0.0, 0.0]]
+MatrixSpace(RDF,2)({(2,0):1}) => IndexError
+S(lambda d: matrix(RR,2,2,d)) => [[0.000000000000000, 0.000000000000000, 1.00000000000000, 0.000000000000000], [0.000000000000000, 0.000000000000000, 3.00000000000000, 0.000000000000000], [0.000000000000000, 0.000000000000000, 1.00000000000000, 0.000000000000000], [1.00000000000000, 0.000000000000000, 0.000000000000000, 0.000000000000000], [4.00000000000000, 0.000000000000000, 0.000000000000000, 0.000000000000000], 'TypeError', 'TypeError', [0.000000000000000, 0.000000000000000, 0.000000000000000, 0.000000000000000], [3.00000000000000, 0.000000000000000, 1.00000000000000, 2.00000000000000], [0.000000000000000, 0.000000000000000, 4.00000000000000, 0.000000000000000]]
+S(lambda d: MatrixSpace(RR,2,sparse=True)(d)) => [[0.000000000000000, 0.000000000000000, 1.00000000000000, 0.000000000000000], [0.000000000000000, 0.000000000000000, 3.00000000000000, 0.000000000000000], [0.000000000000000, 0.000000000000000, 1.00000000000000, 0.000000000000000], [1.00000000000000, 0.000000000000000, 0.000000000000000, 0.000000000000000], [4.00000000000000, 0.000000000000000, 0.000000000000000, 0.000000000000000], 'TypeError', 'TypeError', [0.000000000000000, 0.000000000000000, 0.000000000000000, 0.000000000000000], [3.00000000000000, 0.000000000000000, 1.00000000000000, 2.00000000000000], [0.000000000000000, 0.000000000000000, 4.00000000000000, 0.000000000000000]]
+S(lambda d: MatrixSpace(RR,2,3)(d)) => [[0.000000000000000, 0.000000000000000, 0.000000000000000, 0.000000000000000, 0.000000000000000, 0.000000000000000], [0.000000000000000, 0.000000000000000, 0.000000000000000, 3.00000000000000, 0.000000000000000, 0.000000000000000], [0.000000000000000, 0.000000000000000, 0.000000000000000, 1.00000000000000, 0.000000000000000, 0.000000000000000], [1.00000000000000, 0.000000000000000, 0.000000000000000, 0.000000000000000, 0.000000000000000, 0.000000000000000], [2.00000000000000, 0.000000000000000, 0.000000000000000, 0.000000000000000, 0.000000000000000, 0.000000000000000], 'TypeError', 'TypeError', [0.000000000000000, 0.000000000000000, 0.000000000000000, 0.000000000000000, 0.000000000000000, 0.000000000000000], [3.00000000000000, 0.000000000000000, 0.000000000000000, 1.00000000000000, 2.00000000000000, 0.000000000000000], [0.000000000000000, 0.000000000000000, 0.000000000000000, 4.00000000000000, 0.000000000000000, 0.000000000000000]]
+MatrixSpace(RR,2)({(0,):1}) => ValueError
+S(lambda d: MatrixSpace(CDF,2)(d)) => [[0.0, 0.0, 0.0, 0.0], [0.0, 0.0, 3.0, 0.0], [0.0, 0.0, 1.0, 0.0], [0.0, 0.0, 0.0, 0.0], [0.0, 0.0, 0.0, 0.0], [0.0, 0.0, 0.0, 0.0], [0.0, 0.0, 0.0, 0.0], [0.0, 0.0, 0.0, 0.0], [3.0, 0.0, 1.0, 2.0], [0.0, 0.0, 4.0, 0.0]]
+S(lambda d: matrix(CDF,2,d)) => [[0.0, 0.0, 1.0, 0.0], [0.0, 0.0, 3.0, 0.0], [0.0, 0.0, 1.0, 0.0], [1.0, 0.0, 0.0, 0.0], [4.0, 0.0, 0.0, 0.0], [0.0, 0.0, 0.0, 2.0], [0.0, 0.0, 0.0, 0.0], [0.0, 0.0, 0.0, 0.0], [3.0, 0.0, 1.0, 2.0], [0.0, 0.0, 4.0, 0.0]]
+S(lambda d: matrix(CDF,d)) => ['IndexError', 'IndexError', 'IndexError', 'IndexError', 'IndexError', 'IndexError', [0.0, 0.0], [], 'IndexError', 'IndexError']
+S(lambda d: matrix(CDF,2,2,d,sparse=True)) => [[0.0, 0.0, 1.0, 0.0], [0.0, 0.0, 3.0, 0.0], [0.0, 0.0, 1.0, 0.0], [1.0, 0.0, 0.0, 0.0], [4.0, 0.0, 0.0, 0.0], [0.0, 0.0, 0.0, 2.0], [0.0, 0.0, 0.0, 0.0], [0.0, 0.0, 0.0, 0.0], [3.0, 0.0, 1.0, 2.0], [0.0, 0.0, 4.0, 0.0]]
+S(lambda d: MatrixSpace(CDF,2,3)(d)) => [[0.0, 0.0, 0.0, 0.0, 0.0, 0.0], [0.0, 0.0, 0.0, 3.0, 0.0, 0.0], [0.0, 0.0, 0.0, 1.0, 0.0, 0.0], [1.0, 0.0, 0.0, 0.0, 0.0, 0.0], [2.0, 0.0, 0.0, 0.0, 0.0, 0.0], [0.0, 0.0, 0.0, 0.0, 2.0, 0.0], [0.0, 0.0, 0.0, 0.0, 0.0, 0.0], [0.0, 0.0, 0.0, 0.0, 0.0, 0.0], [3.0, 0.0, 0.0, 1.0, 2.0, 0.0], [0.0, 0.0, 0.0, 4.0, 0.0, 0.0]]
+MatrixSpace(CDF,2)({(0,):1}) => ValueError
+S(lambda d: MatrixSpace(QQbar,2)(d)) => [[0, 0, 0, 0], [0, 0, 3, 0], [0, 0, 1, 0], [0, 0, 0, 0], [0, 0, 0, 0], 'TypeError', 'TypeError', [0, 0, 0, 0], [3, 0, 1, 2], [0, 0, 4, 0]]
+S(lambda d: matrix(QQbar,2,2,d,sparse=True)) => [[0, 0, 1, 0], [0, 0, 3, 0], [0, 0, 1, 0], [1, 0, 0, 0], [4, 0, 0, 0], 'TypeError', 'TypeError', [0, 0, 0, 0], [3, 0, 1, 2], [0, 0, 4, 0]]
+S(lambda d: MatrixSpace(QQbar,2,sparse=True)(d)) => [[0, 0, 1, 0], [0, 0, 3, 0], [0, 0, 1, 0], [1, 0, 0, 0], [4, 0, 0, 0], 'TypeError', 'TypeError', [0, 0, 0, 0], [3, 0, 1, 2], [0, 0, 4, 0]]
+MatrixSpace(QQbar,2)({(0,0):"a!"}) => TypeError
+S(lambda d: matrix(SR,2,2,d,sparse=False)) => [[0, 0, 0, 0], [0, 0, 3, 0], [0, 0, 1, 0], [0, 0, 0, 0], [0, 0, 0, 0], 'TypeError', 'TypeError', [0, 0, 0, 0], [3, 0, 1, 2], [0, 0, 4, 0]]
+S(lambda d: MatrixSpace(SR,2,sparse=True)(d)) => [[0, 0, 1, 0], [0, 0, 3, 0], [0, 0, 1, 0], [1, 0, 0, 0], [4, 0, 0, 0], 'TypeError', 'TypeError', [0, 0, 0, 0], [3, 0, 1, 2], [0, 0, 4, 0]]
+MatrixSpace(SR,2)({(0,1):"3"}).list() => [0, 3, 0, 0]
+S(lambda d: MatrixSpace(GF(1009),2)(d)) => [[0, 0, 0, 0], [0, 0, 3, 0], [0, 0, 1, 0], [0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0], [3, 0, 1, 2], [0, 0, 4, 0]]
+S(lambda d: matrix(GF(1009),2,2,d)) => [[0, 0, 1, 0], [0, 0, 3, 0], [0, 0, 1, 0], [1, 0, 0, 0], [4, 0, 0, 0], [0, 0, 0, 2], [0, 0, 0, 0], [0, 0, 0, 0], [3, 0, 1, 2], [0, 0, 4, 0]]
+S(lambda d: matrix(GF(1009),d)) => ['IndexError', 'IndexError', 'IndexError', 'IndexError', 'IndexError', 'IndexError', [0, 0], [], 'IndexError', 'IndexError']
+S(lambda d: matrix(GF(1009),2,2,d,sparse=True)) => [[0, 0, 1, 0], [0, 0, 3, 0], [0, 0, 1, 0], [1, 0, 0, 0], [4, 0, 0, 0], [0, 0, 0, 2], [0, 0, 0, 0], [0, 0, 0, 0], [3, 0, 1, 2], [0, 0, 4, 0]]
+S(lambda d: matrix(GF(1009),2,2,d,sparse=False)) => [[0, 0, 0, 0], [0, 0, 3, 0], [0, 0, 1, 0], [0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0], [3, 0, 1, 2], [0, 0, 4, 0]]
+MatrixSpace(GF(1009),2)({(0,1):"3"}).list() => [0, 3, 0, 0]
+S(lambda d: MatrixSpace(RealField(80),2)(d)) => [[0.00000000000000000000000, 0.00000000000000000000000, 0.00000000000000000000000, 0.00000000000000000000000], [0.00000000000000000000000, 0.00000000000000000000000, 3.0000000000000000000000, 0.00000000000000000000000], [0.00000000000000000000000, 0.00000000000000000000000, 1.0000000000000000000000, 0.00000000000000000000000], [0.00000000000000000000000, 0.00000000000000000000000, 0.00000000000000000000000, 0.00000000000000000000000], [0.00000000000000000000000, 0.00000000000000000000000, 0.00000000000000000000000, 0.00000000000000000000000], 'TypeError', 'TypeError', [0.00000000000000000000000, 0.00000000000000000000000, 0.00000000000000000000000, 0.00000000000000000000000], [3.0000000000000000000000, 0.00000000000000000000000, 1.0000000000000000000000, 2.0000000000000000000000], [0.00000000000000000000000, 0.00000000000000000000000, 4.0000000000000000000000, 0.00000000000000000000000]]
+S(lambda d: MatrixSpace(RealField(80),2,sparse=True)(d)) => [[0.00000000000000000000000, 0.00000000000000000000000, 1.0000000000000000000000, 0.00000000000000000000000], [0.00000000000000000000000, 0.00000000000000000000000, 3.0000000000000000000000, 0.00000000000000000000000], [0.00000000000000000000000, 0.00000000000000000000000, 1.0000000000000000000000, 0.00000000000000000000000], [1.0000000000000000000000, 0.00000000000000000000000, 0.00000000000000000000000, 0.00000000000000000000000], [4.0000000000000000000000, 0.00000000000000000000000, 0.00000000000000000000000, 0.00000000000000000000000], 'TypeError', 'TypeError', [0.00000000000000000000000, 0.00000000000000000000000, 0.00000000000000000000000, 0.00000000000000000000000], [3.0000000000000000000000, 0.00000000000000000000000, 1.0000000000000000000000, 2.0000000000000000000000], [0.00000000000000000000000, 0.00000000000000000000000, 4.0000000000000000000000, 0.00000000000000000000000]]
+S(lambda d: MatrixSpace(RealField(80),2,3)(d)) => [[0.00000000000000000000000, 0.00000000000000000000000, 0.00000000000000000000000, 0.00000000000000000000000, 0.00000000000000000000000, 0.00000000000000000000000], [0.00000000000000000000000, 0.00000000000000000000000, 0.00000000000000000000000, 3.0000000000000000000000, 0.00000000000000000000000, 0.00000000000000000000000], [0.00000000000000000000000, 0.00000000000000000000000, 0.00000000000000000000000, 1.0000000000000000000000, 0.00000000000000000000000, 0.00000000000000000000000], [1.0000000000000000000000, 0.00000000000000000000000, 0.00000000000000000000000, 0.00000000000000000000000, 0.00000000000000000000000, 0.00000000000000000000000], [2.0000000000000000000000, 0.00000000000000000000000, 0.00000000000000000000000, 0.00000000000000000000000, 0.00000000000000000000000, 0.00000000000000000000000], 'TypeError', 'TypeError', [0.00000000000000000000000, 0.00000000000000000000000, 0.00000000000000000000000, 0.00000000000000000000000, 0.00000000000000000000000, 0.00000000000000000000000], [3.0000000000000000000000, 0.00000000000000000000000, 0.00000000000000000000000, 1.0000000000000000000000, 2.0000000000000000000000, 0.00000000000000000000000], [0.00000000000000000000000, 0.00000000000000000000000, 0.00000000000000000000000, 4.0000000000000000000000, 0.00000000000000000000000, 0.00000000000000000000000]]
+MatrixSpace(RealField(80),2)({(2,0):1}) => IndexError
+MatrixSpace(QQ['x'],2)({(2,0):1}) => IndexError
+MatrixSpace(GF(5)['x'],2)({(0,):1}) => ValueError
+S(lambda d: matrix(GF(2^61-1),2,2,d)) => [[0, 0, 1, 0], [0, 0, 3, 0], [0, 0, 1, 0], [1, 0, 0, 0], [4, 0, 0, 0], [0, 0, 0, 2], [0, 0, 0, 0], [0, 0, 0, 0], [3, 0, 1, 2], [0, 0, 4, 0]]
+S(lambda d: matrix(GF(2^61-1),2,d)) => [[0, 0, 1, 0], [0, 0, 3, 0], [0, 0, 1, 0], [1, 0, 0, 0], [4, 0, 0, 0], [0, 0, 0, 2], [0, 0, 0, 0], [0, 0, 0, 0], [3, 0, 1, 2], [0, 0, 4, 0]]
+S(lambda d: matrix(GF(2^61-1),d)) => ['IndexError', 'IndexError', 'IndexError', 'IndexError', 'IndexError', 'IndexError', [0, 0], [], 'IndexError', 'IndexError']
+S(lambda d: matrix(GF(2^61-1),2,2,d,sparse=False)) => [[0, 0, 0, 0], [0, 0, 3, 0], [0, 0, 1, 0], [0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0], [3, 0, 1, 2], [0, 0, 4, 0]]
+S(lambda d: MatrixSpace(GF(2^61-1),2,3)(d)) => [[0, 0, 0, 0, 0, 0], [0, 0, 0, 3, 0, 0], [0, 0, 0, 1, 0, 0], [1, 0, 0, 0, 0, 0], [2, 0, 0, 0, 0, 0], [0, 0, 0, 0, 2, 0], [0, 0, 0, 0, 0, 0], [0, 0, 0, 0, 0, 0], [3, 0, 0, 1, 2, 0], [0, 0, 0, 4, 0, 0]]
+MatrixSpace(GF(2^61-1),2)({(0,1.0):1}) => TypeError
+S(lambda d: MatrixSpace(Zmod(2^70),2)(d)) => [[0, 0, 0, 0], [0, 0, 3, 0], [0, 0, 1, 0], [0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0], [3, 0, 1, 2], [0, 0, 4, 0]]
+S(lambda d: matrix(Zmod(2^70),2,d)) => [[0, 0, 1, 0], [0, 0, 3, 0], [0, 0, 1, 0], [1, 0, 0, 0], [4, 0, 0, 0], [0, 0, 0, 2], [0, 0, 0, 0], [0, 0, 0, 0], [3, 0, 1, 2], [0, 0, 4, 0]]
+S(lambda d: matrix(Zmod(2^70),d)) => ['IndexError', 'IndexError', 'IndexError', 'IndexError', 'IndexError', 'IndexError', [0, 0], [], 'IndexError', 'IndexError']
+S(lambda d: matrix(Zmod(2^70),2,2,d,sparse=True)) => [[0, 0, 1, 0], [0, 0, 3, 0], [0, 0, 1, 0], [1, 0, 0, 0], [4, 0, 0, 0], [0, 0, 0, 2], [0, 0, 0, 0], [0, 0, 0, 0], [3, 0, 1, 2], [0, 0, 4, 0]]
+S(lambda d: MatrixSpace(Zmod(2^70),2,3)(d)) => [[0, 0, 0, 0, 0, 0], [0, 0, 0, 3, 0, 0], [0, 0, 0, 1, 0, 0], [1, 0, 0, 0, 0, 0], [2, 0, 0, 0, 0, 0], [0, 0, 0, 0, 2, 0], [0, 0, 0, 0, 0, 0], [0, 0, 0, 0, 0, 0], [3, 0, 0, 1, 2, 0], [0, 0, 0, 4, 0, 0]]
+MatrixSpace(Zmod(2^70),2)({(0,1.0):1}) => TypeError
+matrix(GF(5),3,2,{(2,1):7,(-1,-1):5}).list() => [0, 0, 0, 0, 0, 2]
+matrix(ZZ,2,2,{(1,0):1,(-1,0):0}).list(), matrix(ZZ,2,2,{(1,0):1,(-1,0):0},sparse=False).list(), MatrixSpace(ZZ,2)({(1,0):1,(-1,0):0}).list(), MatrixSpace(ZZ,2,sparse=True)({(1,0):1,(-1,0):0}).list() => ([0, 0, 1, 0], [0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 1, 0])
+matrix(ZZ,2,2,{(-1,0):1,(1,0):0}).list(), matrix(ZZ,2,2,{(-1,0):1,(1,0):0},sparse=False).list(), MatrixSpace(ZZ,2)({(-1,0):1,(1,0):0}).list(), MatrixSpace(ZZ,2,sparse=True)({(-1,0):1,(1,0):0}).list() => ([0, 0, 1, 0], [0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 1, 0])
+matrix(QQ,2,2,{(1,0):1,(-1,0):0}).list(), matrix(QQ,2,2,{(1,0):1,(-1,0):0},sparse=False).list(), MatrixSpace(QQ,2)({(1,0):1,(-1,0):0}).list(), MatrixSpace(QQ,2,sparse=True)({(1,0):1,(-1,0):0}).list() => ([0, 0, 1, 0], [0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 1, 0])
+matrix(QQ,2,2,{(-1,0):1,(1,0):0}).list(), matrix(QQ,2,2,{(-1,0):1,(1,0):0},sparse=False).list(), MatrixSpace(QQ,2)({(-1,0):1,(1,0):0}).list(), MatrixSpace(QQ,2,sparse=True)({(-1,0):1,(1,0):0}).list() => ([0, 0, 1, 0], [0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 1, 0])
+matrix(QQ,2,2,{(0,0):1/1,(-2,0):0}).list(), matrix(QQ,2,2,{(0,0):1/1,(-2,0):0},sparse=False).list(), MatrixSpace(QQ,2)({(0,0):1/1,(-2,0):0}).list(), MatrixSpace(QQ,2,sparse=True)({(0,0):1/1,(-2,0):0}).list() => ([1, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0], [1, 0, 0, 0])
+matrix(GF(5),2,2,{(-1,0):1,(1,0):0}).list(), matrix(GF(5),2,2,{(-1,0):1,(1,0):0},sparse=False).list(), MatrixSpace(GF(5),2)({(-1,0):1,(1,0):0}).list(), MatrixSpace(GF(5),2,sparse=True)({(-1,0):1,(1,0):0}).list() => ([0, 0, 1, 0], [0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 1, 0])
+matrix(GF(5),2,2,{(0,0):1/1,(-2,0):0}).list(), matrix(GF(5),2,2,{(0,0):1/1,(-2,0):0},sparse=False).list(), MatrixSpace(GF(5),2)({(0,0):1/1,(-2,0):0}).list(), MatrixSpace(GF(5),2,sparse=True)({(0,0):1/1,(-2,0):0}).list() => ([1, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0], [1, 0, 0, 0])
+matrix(Zmod(4),2,2,{(1,0):1,(-1,0):0}).list(), matrix(Zmod(4),2,2,{(1,0):1,(-1,0):0},sparse=False).list(), MatrixSpace(Zmod(4),2)({(1,0):1,(-1,0):0}).list(), MatrixSpace(Zmod(4),2,sparse=True)({(1,0):1,(-1,0):0}).list() => ([0, 0, 1, 0], [0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 1, 0])
+matrix(Zmod(4),2,2,{(0,0):1/1,(-2,0):0}).list(), matrix(Zmod(4),2,2,{(0,0):1/1,(-2,0):0},sparse=False).list(), MatrixSpace(Zmod(4),2)({(0,0):1/1,(-2,0):0}).list(), MatrixSpace(Zmod(4),2,sparse=True)({(0,0):1/1,(-2,0):0}).list() => ([1, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0], [1, 0, 0, 0])
+matrix(GF9,2,2,{(1,0):1,(-1,0):0}).list(), matrix(GF9,2,2,{(1,0):1,(-1,0):0},sparse=False).list(), MatrixSpace(GF9,2)({(1,0):1,(-1,0):0}).list(), MatrixSpace(GF9,2,sparse=True)({(1,0):1,(-1,0):0}).list() => ([0, 0, 1, 0], [0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 1, 0])
+matrix(GF9,2,2,{(-1,0):1,(1,0):0}).list(), matrix(GF9,2,2,{(-1,0):1,(1,0):0},sparse=False).list(), MatrixSpace(GF9,2)({(-1,0):1,(1,0):0}).list(), MatrixSpace(GF9,2,sparse=True)({(-1,0):1,(1,0):0}).list() => ([0, 0, 1, 0], [0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 1, 0])
+MatrixSpace(ZZ,2)({(0,1):None}).list() => [0, 0, 0, 0]
+MatrixSpace(ZZ,2,sparse=True)({(1,1):2,(-1,-1):None}).list() => [0, 0, 0, 2]
+MatrixSpace(ZZ,2,sparse=True)({(0,0):2,(-2,0):0}).list() => [2, 0, 0, 0]
+matrix(ZZ,2,2,{(0,1):None}).list() => [0, 0, 0, 0]
+matrix(ZZ,2,2,{(1,1):None,(-1,-1):2},sparse=False).list() => [0, 0, 0, 2]
+MatrixSpace(QQ,2,sparse=True)({(0,1):None}).list() => [0, 0, 0, 0]
+MatrixSpace(QQ,2,sparse=True)({(0,0):2,(-2,0):0}).list() => [2, 0, 0, 0]
+matrix(QQ,2,2,{(0,1):None},sparse=False).list() => [0, 0, 0, 0]
+MatrixSpace(GF(5),2)({(0,0):2,(-2,0):0}).list() => [0, 0, 0, 0]
+matrix(GF(5),2,2,{(1,1):2,(-1,-1):None}).list() => [0, 0, 0, 2]
+matrix(GF(5),2,2,{(0,0):2,(-2,0):0}).list() => [2, 0, 0, 0]
+matrix(GF(5),2,2,{(0,1):None},sparse=False).list() => [0, 0, 0, 0]
+matrix(GF(5),2,2,{(1,1):2,(-1,-1):None},sparse=False).list() => [0, 0, 0, 0]
+MatrixSpace(GF(2),2,sparse=True)({(0,0):2,(-2,0):0}).list() => [0, 0, 0, 0]
+matrix(GF(2),2,2,{(1,1):2,(-1,-1):None}).list() => [0, 0, 0, 0]
+matrix(GF(2),2,2,{(0,1):None},sparse=False).list() => [0, 0, 0, 0]
+MatrixSpace(Zmod(4),2)({(1,1):2,(-1,-1):None}).list() => [0, 0, 0, 0]
+matrix(Zmod(4),2,2,{(0,1):None}).list() => [0, 0, 0, 0]
+matrix(Zmod(4),2,2,{(1,1):2,(-1,-1):None}).list() => [0, 0, 0, 2]
+matrix(Zmod(4),2,2,{(0,0):2,(-2,0):0}).list() => [2, 0, 0, 0]
+matrix(Zmod(4),2,2,{(0,1):None},sparse=False).list() => [0, 0, 0, 0]
+MatrixSpace(Zmod(1),2,sparse=True)({(0,0):2,(-2,0):0}).list() => [0, 0, 0, 0]
+matrix(Zmod(1),2,2,{(0,1):None}).list() => [0, 0, 0, 0]
+matrix(Zmod(1),2,2,{(1,1):None,(-1,-1):2}).list() => [0, 0, 0, 0]
+matrix(Zmod(1),2,2,{(1,1):2,(-1,-1):None},sparse=False).list() => [0, 0, 0, 0]
+MatrixSpace(GF(9,'a'),2)({(1,1):2,(-1,-1):None}).list() => [0, 0, 0, 0]
+matrix(GF(9,'a'),2,2,{(0,1):None}).list() => [0, 0, 0, 0]
+matrix(GF(9,'a'),2,2,{(1,1):None,(-1,-1):2}).list() => [0, 0, 0, 2]
+matrix(GF(9,'a'),2,2,{(1,1):2,(-1,-1):None},sparse=False).list() => [0, 0, 0, 0]
+matrix(GF(9,'a'),2,2,{(1,1):None,(-1,-1):2},sparse=False).list() => [0, 0, 0, 2]
+MatrixSpace(GF(2^61-1),2)({(0,0):2,(-2,0):0}).list() => [0, 0, 0, 0]
+matrix(GF(2^61-1),2,2,{(0,1):None}).list() => [0, 0, 0, 0]
+matrix(GF(2^61-1),2,2,{(1,1):None,(-1,-1):2}).list() => [0, 0, 0, 2]
+matrix(GF(2^61-1),2,2,{(1,1):2,(-1,-1):None},sparse=False).list() => [0, 0, 0, 0]
+matrix(GF(2^61-1),2,2,{(0,0):2,(-2,0):0},sparse=False).list() => [0, 0, 0, 0]
+MatrixSpace(RDF,2)({(1,1):2,(-1,-1):None}).list() => TypeError
+MatrixSpace(RDF,2,sparse=True)({(0,1):None}).list() => TypeError
+MatrixSpace(RDF,2,sparse=True)({(1,1):2,(-1,-1):None}).list() => TypeError
+matrix(RDF,2,2,{(0,1):None},sparse=False).list() => TypeError
+MatrixSpace(RR,2)({(0,1):None}).list() => TypeError
+MatrixSpace(RR,2)({(0,0):2,(-2,0):0}).list() => [0.000000000000000, 0.000000000000000, 0.000000000000000, 0.000000000000000]
+MatrixSpace(RR,2,sparse=True)({(1,1):2,(-1,-1):None}).list() => TypeError
+matrix(RR,2,2,{(1,1):2,(-1,-1):None}).list() => TypeError
+matrix(RR,2,2,{(0,0):2,(-2,0):0},sparse=False).list() => [0.000000000000000, 0.000000000000000, 0.000000000000000, 0.000000000000000]
+MatrixSpace(CDF,2)({(1,1):2,(-1,-1):None}).list() => [0.0, 0.0, 0.0, 0.0]
+MatrixSpace(CDF,2)({(0,0):2,(-2,0):0}).list() => [0.0, 0.0, 0.0, 0.0]
+matrix(CDF,2,2,{(1,1):2,(-1,-1):None}).list() => [0.0, 0.0, 0.0, 2.0]
+matrix(CDF,2,2,{(0,1):None},sparse=False).list() => [0.0, 0.0, 0.0, 0.0]
+MatrixSpace(CC,2)({(1,1):2,(-1,-1):None}).list() => [0.000000000000000, 0.000000000000000, 0.000000000000000, 0.000000000000000]
+MatrixSpace(CC,2)({(1,1):None,(-1,-1):2}).list() => [0.000000000000000, 0.000000000000000, 0.000000000000000, 2.00000000000000]
+matrix(CC,2,2,{(0,1):None}).list() => [0.000000000000000, 0.000000000000000, 0.000000000000000, 0.000000000000000]
+matrix(CC,2,2,{(1,1):2,(-1,-1):None}).list() => [0.000000000000000, 0.000000000000000, 0.000000000000000, 2.00000000000000]
+matrix(CC,2,2,{(0,1):None},sparse=False).list() => [0.000000000000000, 0.000000000000000, 0.000000000000000, 0.000000000000000]
+MatrixSpace(AA,2)({(0,1):None}).list() => TypeError
+MatrixSpace(AA,2)({(0,0):2,(-2,0):0}).list() => [0, 0, 0, 0]
+MatrixSpace(AA,2,sparse=True)({(1,1):2,(-1,-1):None}).list() => TypeError
+MatrixSpace(AA,2,sparse=True)({(1,1):None,(-1,-1):2}).list() => TypeError
+matrix(AA,2,2,{(0,1):None}).list() => TypeError
+matrix(AA,2,2,{(1,1):None,(-1,-1):2},sparse=False).list() => [0, 0, 0, 2]
+MatrixSpace(QQbar,2)({(1,1):2,(-1,-1):None}).list() => TypeError
+MatrixSpace(QQbar,2,sparse=True)({(0,1):None}).list() => TypeError
+MatrixSpace(QQbar,2,sparse=True)({(1,1):None,(-1,-1):2}).list() => TypeError
+matrix(QQbar,2,2,{(0,1):None},sparse=False).list() => TypeError
+MatrixSpace(SR,2)({(1,1):None,(-1,-1):2}).list() => [0, 0, 0, 2]
+matrix(SR,2,2,{(0,0):2,(-2,0):0}).list() => [2, 0, 0, 0]
+MatrixSpace(RealField(80),2)({(0,1):None}).list() => TypeError
+MatrixSpace(RealField(80),2)({(1,1):2,(-1,-1):None}).list() => TypeError
+MatrixSpace(RealField(80),2,sparse=True)({(0,1):None}).list() => TypeError
+MatrixSpace(RealField(80),2,sparse=True)({(1,1):None,(-1,-1):2}).list() => TypeError
+matrix(RealField(80),2,2,{(0,1):None}).list() => TypeError
+matrix(RealField(80),2,2,{(1,1):None,(-1,-1):2},sparse=False).list() => [0.00000000000000000000000, 0.00000000000000000000000, 0.00000000000000000000000, 2.0000000000000000000000]
+MatrixSpace(ComplexField(80),2)({(0,0):2,(-2,0):0}).list() => [0.00000000000000000000000, 0.00000000000000000000000, 0.00000000000000000000000, 0.00000000000000000000000]
+matrix(ComplexField(80),2,2,{(1,1):2,(-1,-1):None}).list() => [0.00000000000000000000000, 0.00000000000000000000000, 0.00000000000000000000000, 2.0000000000000000000000]
+matrix(ComplexField(80),2,2,{(1,1):None,(-1,-1):2}).list() => [0.00000000000000000000000, 0.00000000000000000000000, 0.00000000000000000000000, 2.0000000000000000000000]
+matrix(ComplexField(80),2,2,{(1,1):2,(-1,-1):None},sparse=False).list() => [0.00000000000000000000000, 0.00000000000000000000000, 0.00000000000000000000000, 0.00000000000000000000000]
+matrix(ComplexField(80),2,2,{(0,0):2,(-2,0):0},sparse=False).list() => [0.00000000000000000000000, 0.00000000000000000000000, 0.00000000000000000000000, 0.00000000000000000000000]
+MatrixSpace(F2,2)({(0,0):2,(-2,0):0}).list() => [0, 0, 0, 0]
+matrix(F2,2,2,{(1,1):2,(-1,-1):None}).list() => [0, 0, 0, 2]
+matrix(F2,2,2,{(0,1):None},sparse=False).list() => [0, 0, 0, 0]
+matrix(F2,2,2,{(1,1):2,(-1,-1):None},sparse=False).list() => [0, 0, 0, 0]
+MatrixSpace(CyclotomicField(5),2)({(1,1):None,(-1,-1):2}).list() => [0, 0, 0, 2]
+MatrixSpace(CyclotomicField(5),2)({(0,0):2,(-2,0):0}).list() => [0, 0, 0, 0]
+matrix(CyclotomicField(5),2,2,{(1,1):2,(-1,-1):None}).list() => [0, 0, 0, 2]
+matrix(CyclotomicField(5),2,2,{(0,1):None},sparse=False).list() => [0, 0, 0, 0]
+MatrixSpace(Zp(3,2),2)({(0,1):None}).list() => [0, 0, 0, 0]
+MatrixSpace(Zp(3,2),2)({(1,1):2,(-1,-1):None}).list() => [0, 0, 0, 0]
+MatrixSpace(Zp(3,2),2)({(0,0):2,(-2,0):0}).list() => [0, 0, 0, 0]
+MatrixSpace(Zp(3,2),2,sparse=True)({(1,1):2,(-1,-1):None}).list() => [0, 0, 0, 2 + O(3^2)]
+MatrixSpace(Zp(3,2),2,sparse=True)({(0,0):2,(-2,0):0}).list() => [2 + O(3^2), 0, 0, 0]
+matrix(Zp(3,2),2,2,{(1,1):2,(-1,-1):None}).list() => [0, 0, 0, 2 + O(3^2)]
+matrix(Zp(3,2),2,2,{(1,1):None,(-1,-1):2}).list() => [0, 0, 0, 2 + O(3^2)]
+matrix(Zp(3,2),2,2,{(1,1):2,(-1,-1):None},sparse=False).list() => [0, 0, 0, 0]
+matrix(Zp(3,2),2,2,{(1,1):None,(-1,-1):2},sparse=False).list() => [0, 0, 0, 2 + O(3^2)]
+matrix(GF(5),2,{(0,1):None,(1,1):3}) => [0 0] | [0 3]
+MatrixSpace(Zp(3,2),2)({(2,0):1}) => IndexError
