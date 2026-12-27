@@ -12,7 +12,7 @@ import { inParts } from "./test-parts.mjs";
 import { browser, fakeAgent, pair } from "./a14-cases.mjs";
 
 const here = new URL(".", import.meta.url).pathname;
-const mine = await inParts(import.meta.url, 7, 55);
+const mine = await inParts(import.meta.url, 7, 56);
 let failures = 0;
 const ok = (c, msg, detail) => { console.log((c ? "ok   " : "FAIL ") + msg + (!c && detail !== undefined ? "  " + JSON.stringify(detail).slice(0, 1200) : "")); if (!c) failures++; };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -385,6 +385,18 @@ try {
       await put(U, "pasted ".repeat(3000).trim()); await shut(U);
       const there = (await beside()).map((e) => e.text.length).join(); await again(S);
       ok(there === "20999" && await shows(S, "first " + "pasted ".repeat(3000).trim()), "a long text pasted, and the tab closed at once on a slow computer: it's kept", [there, (await box(S)).slice(0, 40)]);
+      await put(S, ""); await sleep(600);
+    }
+    if (mine(6)) {
+      // (the browser's own paste, over a text of the same length that differs from it in seven letters)
+      const long = (x) => "pasted ".repeat(1500) + x + " pasted".repeat(1500), { all: [U] } = await inTabs("pasted over", "first", long("xxxxxxx"));
+      await B.send("Browser.grantPermissions", { origin: site, permissions: ["clipboardReadWrite", "clipboardSanitizedWrite"] });
+      const all = await U.ev(`(async () => { await navigator.clipboard.writeText(${JSON.stringify(long("yyyyyyy"))}); const t = document.querySelector("#editor textarea"); t.focus(); t.select(); addEventListener("paste", () => { localStorage.setItem("test-pasted", "1"); setTimeout(() => { for (const t = Date.now(); Date.now() - t < 4000; ); }); }, { once: true }); return t.selectionEnd - t.selectionStart; })()`);
+      // (the key is answered only once the page is done)
+      void U.send("Input.dispatchKeyEvent", { type: "keyDown", key: "v", code: "KeyV", modifiers: 2, windowsVirtualKeyCode: 86, commands: ["paste"] }).catch(() => {});
+      await until("the text pasted", () => S.ev(`localStorage.getItem("test-pasted") === "1"`)); await shut(U); await S.ev(`(localStorage.removeItem("test-pasted"), true)`);
+      const there = (await beside()).map((e) => [e.text.length, e.text.slice(10500, 10507)]).join(); await again(S);
+      ok(all === 21007 && there === "21007,yyyyyyy" && await shows(S, "first " + long("yyyyyyy")), "…also pasted over a text that is almost the same", [all, there, (await box(S)).length]);
       await put(S, ""); await sleep(600);
     }
     if (mine(6)) {
