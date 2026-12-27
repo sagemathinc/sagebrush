@@ -219,7 +219,10 @@ async function type(W, id, how = "send") {
   const m = mark(`window ${W.name}`);
   m.chat = id;
   m.connected = await W.P.ev(CONN);
-  await W.P.draft(`steady 8 20 ${m.mark}`);
+  // (a message that couldn't go may still be in this chat's box: this one goes under it, at the very end, as a person's would)
+  const had = (await W.P.ev(BOX)).replace(/\u200b/g, "").trim();
+  if (had) { m.under = had.match(MARK) ?? []; await W.P.draft(""); await W.P.key("End", { windowsVirtualKeyCode: 35, modifiers: 2 }); await W.P.send("Input.insertText", { text: `\n\nsteady 8 20 ${m.mark}` }); }
+  else await W.P.draft(`steady 8 20 ${m.mark}`);
   if (how === "send") { await W.P.ev(`(document.querySelector('#send').click(), true)`); m.sent = true; }
   return m;
 }
@@ -405,8 +408,13 @@ try {
     const sent = ledger.filter((m) => m.chat === c && m.who === who && m.inLog === 1), order = logs.get(c).filter((e) => e.method === "chat.message").flatMap((e) => e.params.text.match(MARK) ?? []).filter((x) => sent.some((m) => m.mark === x));
     if (order.join() !== sent.map((m) => m.mark).join()) fault("order", "messages of one sender are in the chat in another order than sent", { chat: chats.indexOf(c), who, sent: sent.map((m) => m.mark), order });
   }
-  // (a watched file's lines: each woke its agent once at the most, in order. At most 12 wakes an hour: the last ones may wait)
-  { const got = logs.get(watching).filter((e) => e.method === "chat.message").flatMap((e) => [...e.params.text.matchAll(/ln\d+[a-z]+/g)].map((x) => x[0])), n = new Set(got).size; if (n !== got.length) fault("twice", "a watched file's line came twice", got); if (got.join() !== appended.slice(0, got.length).join()) fault("lost", "a watched file's lines: some didn't come, or in another order", { got: got.slice(-20), appended: appended.slice(0, got.length).slice(-20) }); note.watched = { appended: appended.length, came: got.length }; }
+  // (a watched file's lines: each woke its agent once at the most, in order. At most 12 wakes an hour: the last ones may
+  //  wait, and one wake shows the last 20 of its lines, and says how many there were)
+  { const got = logs.get(watching).filter((e) => e.method === "chat.message").flatMap((e) => [...e.params.text.matchAll(/ln\d+[a-z]+/g)].map((x) => x[0])), n = new Set(got).size; if (n !== got.length) fault("twice", "a watched file's line came twice", got);
+    let told = 0; const wakes = logs.get(watching).filter((e) => e.method === "chat.message").flatMap((e) => e.params.text.split(/(?=\b\d+ new lines? in )/)).filter((t) => /^\d+ new lines? in /.test(t)).map((t) => ({ n: parseInt(t), lines: [...t.matchAll(/ln\d+[a-z]+/g)].map((x) => x[0]) }));
+    for (const w of wakes) { const from = told, of = appended.slice(from, (told += w.n)); if (w.lines.join() !== of.slice(-20).join()) { fault("lost", "a watched file's lines: some didn't come, or in another order", { from, said: w.n, got: w.lines, appended: of.slice(-20) }); break; } }
+    if (got.length && !wakes.length) fault("lost", "a watched file's lines came without their number", got.slice(-20));
+    note.watched = { appended: appended.length, told, shown: got.length }; }
   { const runs = (await Promise.all(sensors.map((s) => call("sensor.runs", { id: s.id })))).flatMap((r) => r.runs ?? []); note.sensorRuns = { kept: runs.length, woke: runs.filter((r) => r.woke).length, failed: runs.filter((r) => r.error || r.timedOut).length }; const l = sensed.flatMap((c) => logs.get(c)).filter((e) => e.method === "chat.message").flatMap((e) => e.params.text.match(/sn\d+/g) ?? []); if (new Set(l).size !== l.length) fault("twice", "a sensor's wake came twice"); note.sensorWakes = l.length; }
 
   // ---- what the windows show, against the logs
@@ -443,7 +451,7 @@ finally {
   if (late.length) faults.push({ kind: "late answer", n: late.length, worst: late[0].ms, at: late.slice(0, 8).map((p) => `${((p.at - T0) / 1000).toFixed(1)} s: ${p.ms} ms`) });
   const S = (l) => l.length ? `${l[0]} → ${l.at(-1)} (most ${Math.max(...l)})` : "none";
   lines2.push(`seed ${seed}: ${minutes} min of load, ${secs.toFixed(0)} s in all; the machine's load ${loadavg()[0].toFixed(1)}, the test's own longest pause ${note.testWorstPause ?? "?"} ms`);
-  lines2.push(`messages: ${ledger.filter((m) => m.sent).length} sent (${["client", "agent", "window A", "window B"].map((w) => `${ledger.filter((m) => m.sent && m.who === w).length} by ${w}`).join(", ")}), ${note.sensorWakes ?? "?"} wakes by sensors, ${note.watched?.came ?? "?"} of ${note.watched?.appended ?? "?"} watched lines`);
+  lines2.push(`messages: ${ledger.filter((m) => m.sent).length} sent (${["client", "agent", "window A", "window B"].map((w) => `${ledger.filter((m) => m.sent && m.who === w).length} by ${w}`).join(", ")}), ${note.sensorWakes ?? "?"} wakes by sensors, ${note.watched?.told ?? "?"} of ${note.watched?.appended ?? "?"} watched lines`);
   { const l = answers.map((a) => a.ms).sort((a, b) => a - b); lines2.push(`the host's answers to someone else meanwhile: ${l.length} asked, half within ${l[l.length >> 1] ?? "?"} ms, 99 of 100 within ${l[Math.floor(l.length * 0.99)] ?? "?"} ms, the longest ${l.at(-1) ?? "?"} ms`); }
   lines2.push(`host: longest pause ${hp[0]?.ms ?? 0} ms (${hp.length} over 50 ms; of its own processor time ${Math.max(0, ...hp.map((p) => p.own))} ms at most, ${hp.filter((p) => p.own > PAUSE).length} over ${PAUSE} ms), memory ${S(hostMemory.map((m) => m.rss))} MB, its folder ${Math.round((note.diskBefore ?? 0) / 2 ** 20)} → ${Math.round((note.diskAfter ?? 0) / 2 ** 20)} MB; stopped in ${note.stop?.map((x) => `${x.ms} ms (${x.sig})`).join(", ")}, started in ${note.start?.join(", ")} ms`);
   for (const W of W2) lines2.push(`window ${W.name}: longest pause ${Math.max(0, ...W.pauses.map((p) => p.ms))} ms (${W.pauses.length} over ${PAUSE} ms), memory ${S(W.memory.map((m) => m.heap))} MB, elements ${S(W.memory.map((m) => m.nodes))}, listeners ${S(W.memory.map((m) => m.listeners))}, ${W.tabs ?? 0} tabs opened`);
@@ -455,7 +463,7 @@ finally {
   const f = file;
   writeFileSync(`${f}.txt`, lines2.join("\n") + "\n\n" + story.join("\n") + "\n");
   writeFileSync(`${f}.json`, JS({ seed, minutes, note, faults, ledger, hostPauses: hp.slice(0, 200), hostMemory, hostLog: hostLog.slice(-3000), windows: W2.map(({ name, pauses, memory, weighed, own, toasts, errors, profiles, did }) => ({ name, pauses, memory, weighed, own, toasts, errors, profiles, did })) }, null, 1));
-  console.log(`\n${lines2.join("\n")}\n\n${f}.txt\nagain: CHROME=google-chrome bun web/agents/stress.mjs --seed ${seed}${minutes === 0.6 ? "" : ` --minutes ${minutes}`}`);
+  console.log(`\n${lines2.join("\n")}\n\n${f}.txt\n${f}.json (every fault whole)\nagain: CHROME=google-chrome bun web/agents/stress.mjs --seed ${seed}${minutes === 0.6 ? "" : ` --minutes ${minutes}`}`);
   await Promise.all(W2.map((W) => W.B.close().catch(() => {})));
   if (hostUp) { hostUp = false; host.kill("SIGTERM"); await Promise.race([new Promise((r) => host.once("exit", r)), sleep(5000)]); }
   for (const l of Object.values(lines)) l.stop(); relay.stop(); server.kill();
