@@ -258,7 +258,7 @@ try {
   await until(`!document.querySelector("#side-board").hidden`);
   await mouse("#side-board");
   const B = "#board-page ", bt = () => text(B);
-  ok("G-board", await seen(`/The heron job is stuck[^]*@scout on lite · every host[^]*Claimed by an agent without a name on the browser page/.test(document.querySelector("#board-page").innerText)`) && ((await bt()).match(/heron job/g) ?? []).length === 1, "the Board lists it once, though three have it: who, where, and for whom", await bt());
+  ok("G-board", await seen(`/The heron job is stuck[^]*@scout on lite · every host[^]*Claimed by Claude in this browser/.test(document.querySelector("#board-page").innerText)`) && ((await bt()).match(/heron job/g) ?? []).length === 1, "the Board lists it once, though three have it: who, where, and for whom", await bt());
   await mouse(`${B}.b-post`);
   await until(`!!document.querySelector('#board-page [aria-label="Title"]')`);
   ok("G-board-for", await ev(`(() => { const [a, b] = document.querySelectorAll("#board-page .b-main select"); return a.selectedOptions[0].textContent + "/" + b.selectedOptions[0].textContent; })()`) === "Every host/every agent on every host", "a new instruction is for every agent on every host unless they choose otherwise");

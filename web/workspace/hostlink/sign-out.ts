@@ -65,6 +65,8 @@ export const HOST_ANSWERS = "sb-host-answers-v1";
 /** What's written for the computers' message boards and not posted, in the tab's storage, by computer and thread
  *  ("<host>/<thread>"; agents/board/view.ts). */
 export const BOARD_DRAFTS = "sb-host-board-drafts-v1";
+/** When the person last looked at the message board in this browser (agents/page/board.ts). */
+export const BOARD_SEEN = "sb-board-seen-v1";
 /** Where the person was reading in each chat, in the tab's storage: a list of [chat, place] (agents/page/read-place.ts). */
 export const READ_PLACES = "sb-read-places-v1";
 /** The terminals of this tab's own on the computers, in the tab's storage: a list of {host, id, name, what}
@@ -411,7 +413,7 @@ function forgetNow(id?: string) {
   if (out) {
     try { localStorage.removeItem(OWNER_KEY); } catch {}
     copySettled(); links.unmarked = undefined;
-    try { localStorage.removeItem(COPY_TOLD); } catch {}
+    try { localStorage.removeItem(COPY_TOLD); localStorage.removeItem(BOARD_SEEN); } catch {}
     // (this browser's own chats' words in it stay, as their drafts do; those for a chat that wasn't made yet, a host's
     //  maybe, go)
     let own: unknown[] = [];

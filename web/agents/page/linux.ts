@@ -115,7 +115,7 @@ export async function frameCall(c: FrameCall, signal: AbortSignal): Promise<Tool
     const t = JSON.stringify(r?.result ?? null);
     return text(t.length > RUN_OUT ? JSON.stringify({ cut: true, result: t.slice(0, RUN_OUT) }) : t);
   }
-  if (isGlobalTool(c.name)) return globalCall(c);
+  if (isGlobalTool(c.name)) return globalCall({ ...c, who: linuxOf(c.chat)?.short });
   if (c.name === SEARCH_TOOL.name) { const r = await searchHere(c.args.query, chatMemory(c.chat) && globalTools().length > 0); return text(r.text, r.isError); }
   if (c.name === FIND_MESSAGE.name) { const r = findMessage(state.threads.find((t) => t.id === c.chat), c.args); return text(r.text, r.isError); }
   if (!FILE_TOOLS.some((t) => t.name === c.name)) return text(`no tool ${c.name}`, true);

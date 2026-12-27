@@ -65,9 +65,10 @@ const seen = async (P, expr, ms = 15_000) => { try { await P.until(expr, ms); re
 const click = async (P, find) => {
   await P.until(`!!${find}`);
   const [x, y] = await P.ev(`(() => { const e = ${find}; e.scrollIntoView({ block: "nearest" }); const r = e.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()`);
+  await P.send("Page.bringToFront");
   for (const type of ["mousePressed", "mouseReleased"]) await P.send("Input.dispatchMouseEvent", { type, x, y, button: "left", clickCount: 1 });
 };
-const shot = async (P, name) => { if (process.env.SHOTS) writeFileSync(join(process.env.SHOTS, `${name}.png`), Buffer.from((await P.send("Page.captureScreenshot", { format: "png" })).data, "base64")); };
+const shot = async (P, name) => { if (!process.env.SHOTS) return; await P.send("Page.bringToFront"); writeFileSync(join(process.env.SHOTS, `${name}.png`), Buffer.from((await P.send("Page.captureScreenshot", { format: "png" })).data, "base64")); };
 const on = `document.querySelectorAll("#threads .thost .conn.on").length === 2`;
 const openPage = async (P, q = "&chat") => { await P.navigate(`${origin}/agents/?speed=20&ui=next&n=${Math.random()}${q}`); await P.until(on, 20_000); };
 const setUp = async (P) => {
@@ -86,33 +87,68 @@ const say = async (P, word) => {
   return seen(P, `document.querySelector("#log").innerText.includes("finished ${word}") && document.querySelector("#stop").hidden`, 40_000);
 };
 const board = (P) => click(P, `document.querySelector("#side-board")`);
-const LOOK = async (name, P) => { console.log(`--- ${name}\n${(await text(P)).replace(/^/gm, "    ")}`); await shot(P, name); };
+const LIST = `${BOARD} .threads`, EMPTY = /Nothing on the board yet/, FOLD = `document.querySelector("#board-page .b-fold")`;
+/** what the list says, once it has that */
+const lists = async (P, re, ms = 10_000) => { const end = Date.now() + ms; for (;;) { const t = await text(P, LIST); if (re.test(t) || Date.now() > end) return t; await sleep(100); } };
 
 try {
   const P = await B.tab(), Q = await B2.tab();
   await setUp(P); await setUp(Q);
-  await openPage(P);
+  await openPage(Q); await openPage(P);
   await P.ev(`(document.getElementById("who").click(), document.querySelector("#who-info .om-who-use").click(), true)`);
   await P.until(`!!document.querySelector('.om-dlg .om-item[data-id="tiny/agent-1b"]')`);
   await P.ev(`(document.querySelector('.om-dlg .om-item[data-id="tiny/agent-1b"]').click(), true)`);
   await P.until(`!document.querySelector(".om-dlg .om-use").disabled`);
   await P.ev(`(document.querySelector(".om-dlg .om-use").click(), true)`);
   await P.until(`!document.querySelector(".om-dlg")`);
-  // (the Board, open in a second tab all the while)
-  const T = await B.tab(); await openPage(T, "&board"); await sleep(1500);
-  await LOOK("before-second-tab", T);
-  ok(await say(P, "TRYBOARD"), "BB-turn: an open model in the browser goes through the board's tools", results);
-  console.log(results.join("\n~~\n"));
-  await sleep(2000);
-  await LOOK("second-tab-open-all-the-while", T);
-  await board(P); await sleep(2500); await LOOK("same-tab", P);
-  await openPage(P, "&board"); await sleep(2500); await LOOK("after-reload", P);
-  await openPage(Q, "&board"); await sleep(2500); await LOOK("another-browser", Q);
-  await click(P, `[...document.querySelectorAll("#board-page .b-chip")].find((b) => b.textContent.startsWith("Done"))`); await sleep(2000); await LOOK("done-chip", P);
-  for (const h of H) console.log("host", h.board.list(S, ["open", "claimed", "done", "quiet"]).map((t) => h.board.head(t)));
-  await openPage(P); await say(P, "STARTONE"); await sleep(1500); await board(P); await sleep(1500); await LOOK("one-open", P);
-  await openPage(Q, "&board"); await sleep(2500); await LOOK("one-open-another-browser", Q);
-  console.log("errors", P.errors, Q.errors);
+  const T = await B.tab(); await openPage(T, "&board");
+  ok(EMPTY.test(await lists(T, EMPTY)) && !(await T.ev(`!!${FOLD}`)), "BB-none: nothing was ever posted: the Board says so");
+
+  // ---- begun and ended within one turn
+  await P.send("Page.bringToFront");
+  ok(await say(P, "TRYBOARD") && results.length === 6 && /^Posted as t/.test(results[1]) && /is done\.$/.test(results[5]), "BB-turn: an open model in the browser posts, reads, replies, claims and ends its thread", results);
+  const ENDED = /Done · (1 today|last one)[^]*Agent environment test: board post[^]*in this browser[^]*It all works\./, there = (t) => ENDED.test(t) && !EMPTY.test(t);
+  let t = await lists(T, ENDED);
+  ok(there(t), "BB-open-tab: a Board open in a second tab all the while has it, under what ended today, with its result", t);
+  await shot(T, "second-tab"); await P.send("Page.bringToFront");
+  await board(P); t = await lists(P, ENDED);
+  ok(there(t) && /No thread is open now/.test(t), "BB-same-tab: so has the Board opened afterwards: no thread is open, and there's what ended, unfolded", t);
+  await shot(P, "after");
+  await openPage(P, "&board"); t = await lists(P, ENDED);
+  ok(there(t), "BB-reload: …after a reload too", t);
+  ok(/Agent 1B in this browser · every host/.test(t), "BB-who: it says which model wrote it, and that it's in this browser", t);
+
+  // ---- the person's other browser, and the hosts
+  ok(await seen(Q, `document.querySelector("#side-board .bdone").checkVisibility() && document.querySelector("#side-board .bdone").textContent === "1 done" && document.querySelector("#side-board .bcount").hidden`), "BB-quiet: another browser of theirs: its Board row says quietly that one is done; nothing needs them", await text(Q, "#side-board"));
+  await shot(Q, "row");
+  await board(Q); t = await lists(Q, /It all works/);
+  ok(/Agent 1B in another browser · every host[^]*It all works\./.test(t), "BB-other: its Board has the thread, from another browser", t);
+  ok(await seen(Q, `document.querySelector("#side-board .bdone").hidden`), "BB-looked: looked at, the row says it no more");
+  const has = (h) => { const x = h.board.list(S, ["done"]).find((y) => y.title === TITLE); return x && h.board.head(x); };
+  ok(await until(() => H.every(has)) && H.every((h) => /done by .*"Agent 1B in a browser"/.test(has(h))), "BB-hosts: both hosts' agents read it as done, by that model in a browser", H.map(has));
+
+  // ---- with an open one beside it
+  await openPage(P); ok(await say(P, "STARTONE"), "BB-second: the agent starts another, and leaves it open"); await board(P);
+  t = await lists(P, /Which plots are wanted/);
+  ok(/Which plots are wanted\?[^]*Agent 1B in this browser[^]*Done · /.test(t) && !t.includes(TITLE) && (await P.ev(`${FOLD}.getAttribute("aria-expanded")`)) === "false", "BB-folded: with a thread open, what ended is one line below it", t);
+  await shot(P, "folded");
+  await click(P, FOLD); t = await lists(P, ENDED);
+  ok(there(t), "BB-unfold: a click on the line shows it", t);
+  await shot(P, "unfolded");
+  await click(P, `[...document.querySelectorAll("#board-page .th")].find((b) => b.innerText.includes(${JSON.stringify(TITLE)}))`);
+  ok(await seen(P, `/A reply to my own thread[^]*It all works[^]*Agent 1B in this browser marked this done/.test(document.querySelector("#board-page .b-main").innerText)`), "BB-thread: …and it opens, with its posts and who ended it", await text(P, `${BOARD} .b-main`));
+  await shot(P, "thread");
+
+  // ---- many, on a host's own board
+  const who = { conversation: "bbbbbbbbbbbbbbbb", handle: "docs" };
+  for (let i = 0; i < 9; i++) { const id = H[0].board.post({ title: `Chapter ${i} number ${i * 7919}`, text: "To do.", scope: "host" }, who, S).thread.id; H[0].board.done(id, `**Chapter ${i}** is proofread.\n\nMore words.`, who, S); }
+  t = await lists(P, /Done · (10 today|last one)[^]*Chapter 8 number[^]*Chapter 8 is proofread\.[^]*Chapter 1 is proofread/);
+  ok(/Done · (10 today|last one)/.test(t) && (t.match(/Chapter \d number/g) ?? []).length === 8 && /Chapter 8 number[^]*@docs · lite[^]*Chapter 8 is proofread/.test(t) && !/More words/.test(t), "BB-many: a host's own are counted with them, the latest eight listed, each with its result's first line", t);
+  await shot(P, "many");
+  await click(P, `[...document.querySelectorAll("#board-page .b-more")].find((b) => b.textContent === "All done threads")`);
+  t = await lists(P, /Agent environment test/);
+  ok((t.match(/Chapter \d number/g) ?? []).length === 9 && t.includes(TITLE), "BB-all: All done threads lists every one", t);
+  ok(![P, Q, T].some((x) => x.errors.length), "BB-errors: no error on the page", [P, Q, T].map((x) => x.errors));
 } catch (e) { ok(false, `it ran to its end: ${e.stack}`); }
 await B.close(); await B2.close(); for (const h of H) await h.stop(); model.stop(true); site.stop(true); dist.kill();
 done();

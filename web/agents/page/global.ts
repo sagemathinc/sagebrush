@@ -234,8 +234,8 @@ async function partNow(): Promise<GlobalPart | null> {
   onWaits.add(asked);
   try { return await Promise.race([globalPart(), wait]); } finally { onWaits.delete(asked); }
 }
-/** An agent's call: the chat is the page's word (the frame host's), whatever its arguments say. */
-export async function globalCall(c: Pick<FrameCall, "chat" | "name" | "args">): Promise<ToolResult> {
+/** An agent's call: the chat, and what its agent is (`who`), are the page's word (the frame host's), whatever its arguments say. */
+export async function globalCall(c: Pick<FrameCall, "chat" | "name" | "args"> & { who?: string }): Promise<ToolResult> {
   const say = (text: string, isError = false): ToolResult => ({ content: [{ type: "text", text }], ...(isError ? { isError: true } : {}) });
   if (!chatMemory(c.chat)) return say("The person turned memory and the board off for this chat.", true);
   if (copyHidden()) return say("Nobody is signed in here now: the person's memory and the board are shut.", true);
@@ -243,7 +243,7 @@ export async function globalCall(c: Pick<FrameCall, "chat" | "name" | "args">): 
   if (waits && copyOf() !== null) return say("This browser keeps notes for the person who was signed in before. Until they sign in again, or delete them, memory and the board aren't open here.", true);
   if (waits) return say("The person hasn't said yet whether what was written in this browser before they signed in is theirs. Until then their memory and the board aren't open here.", true);
   if (!p) return say(`The person's memory can't be opened in this browser now${failed ? ` (${failed})` : ""}.`, true);
-  try { const r = await p.tools.call(c.chat, c.name, c.args); return globalNow() === p ? say(r.text, r.isError) : say("The person signed out.", true); } catch (e) { return say(String((e as Error)?.message ?? e), true); }
+  try { const r = await p.tools.call(c.chat, c.name, c.args, c.who); return globalNow() === p ? say(r.text, r.isError) : say("The person signed out.", true); } catch (e) { return say(String((e as Error)?.message ?? e), true); }
 }
 /** What goes to the agent after a message of the person's: "" when there's nothing new, it's off, or it takes too long. */
 export function globalContext(chat: string, message: string): Promise<string> {
