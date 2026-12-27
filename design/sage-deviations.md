@@ -1686,6 +1686,16 @@ The bounds of an integer variable (`set_min`, `set_max`) have no such tolerance:
 Pinned by `sage-tests/test_milp_kinds_dev.sage`, `test_milp_scales_dev.sage`, `test_milp_large_bounds_dev.sage` and two rows of `test_milp_backends.sage`; the answers that agree by `sage-tests/test_milp_kinds.sage`,
 `test_milp_numbers.sage`, `test_milp_doubles.sage`, `test_milp_large_bounds.sage` and `test_milp_repeated.sage`.
 
+## Finite fields: exponents in a string, and the map from Python's int
+
+| Input | Sage 10.10 | Sagebrush |
+|---|---|---|
+| `GF(9, 'a')['x']('4^0.5 == 2')` | `0`: the exponent is cut to 0 | `1`: `4^0.5` is 2 |
+| `GF(9).coerce_map_from(int).is_injective()` | `AttributeError` | `False` |
+| `GF(4)['x'](0)(matrix(GF(2), [[1]])).base_ring() == GF(4)` | `False`: a second field that also prints as `Finite Field in z2 of size 2^2` | `True`, as for every other polynomial of the ring |
+| `GF(7, modulus='primitive').hom(GF(49, 'a'))`, and the same map from `coerce_map_from` | `3 \|--> 1`, `im_gens()` is `[1]`, though it takes 3 to 3 | `3 \|--> 3`, `im_gens()` is `[3]` |
+| `G.hom(K) == G.hom([G.gen()], K)` for these two fields | `False` | `True`: GF(p) has one homomorphism into a field. Pinned by `sage-tests/test_ff_b6079_round3` |
+
 ## Sums of quotient ring elements and other elements
 
 An element of a quotient of a polynomial ring in several variables meets a number or a polynomial over the common ring of
