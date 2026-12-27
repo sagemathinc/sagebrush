@@ -232,7 +232,7 @@ class MPointSet:
     """E(F): the points of E with coordinates in F, its field or a larger one (SetPtEll)."""
 
     _lazy_magma_type = "SetPtEll"
-    _collects = True
+    _collects = _points = True
     _own_intrinsics = {}
 
     def __init__(self, E, F):
@@ -295,6 +295,8 @@ class MPointSet:
             raise bad()
         if any(isinstance(c, (MSeq, MRange)) and len(c) > E.F.n for c in v):
             raise bad()  # (a coordinate given by more coefficients than an element of the field has)
+        # (fewer coefficients: the others are 0)
+        v = [_m._seq(list(c) + [0] * (E.F.n - len(c))) if isinstance(c, (MSeq, MRange)) and 1 < len(c) else c for c in v]
         try:
             v = [E.F._magma_coerce(c) for c in v]
         except MagmaError as e:
@@ -708,13 +710,21 @@ def change_ring(E, F, name="ChangeRing"):
     """E over F, a larger field or, for ChangeRing, one inside E's that has E's coefficients."""
     if E.F is F:
         return E
-    if E.F.p == F.p and F.n % E.F.n == 0:
-        return MCurveFF(F, E.a)
-    if name == "ChangeRing" and E.F.p == F.p and E.F.n % F.n == 0:
+    # (the numbers of the prime field are in every field of that characteristic, also where Magma knows no embedding of
+    # E's field: GF(4) given by its polynomial, and GF(16))
+    small = E.F.p == F.p and all(a ** F.p == a for a in E.a)
+    a = [_m._ffsub.prime_value(a) for a in E.a] if small else E.a
+    into = E.F.p == F.p and F.n % E.F.n == 0
+    if not into and name == "ChangeRing" and E.F.p == F.p and E.F.n % F.n == 0:
         # (a is in the field of q elements when a^q = a)
         q = F.p ** F.n
-        if all(a ** q == a for a in E.a):
-            return MCurveFF(F, E.a)
+        into = small or all(a ** q == a for a in E.a)
+    if into:
+        try:
+            return MCurveFF(F, a)
+        except MagmaError as e:
+            if not str(e).startswith("No embedding known"):
+                raise
     if name != "ChangeRing":
         raise MagmaError("Coercion of equations is not possible", "'%s'" % name)
     raise MagmaError("Argument 1 can not be coerced to scheme over argument 2.", "'ChangeRing'")
@@ -931,7 +941,9 @@ def _base_change(name, args):
         if _int(F):
             if F < 1:
                 raise MagmaError("Extension degree must be small and positive\n", "'%s'" % name)
-            F = _m.GF(args[0].F.p, args[0].F.n * F)
+            K = args[0].F
+            # (of a field given by a polynomial: the extension that knows it)
+            F = _m._first(_m._ext(K, (F,), None)) if K.tower_base is not None else _m.GF(K.p, K.n * F)
         if isinstance(F, _m._MFinField):
             return change_ring(args[0], F, name)
         raise _bad_types(name, args)
