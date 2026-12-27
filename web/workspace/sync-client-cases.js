@@ -4914,7 +4914,7 @@ function fakeServer(status, account = "acct-x") {
   };
   return s;
 }
-const hostOf = (w, answers = {}) => ({ say: () => {}, fail: () => {}, usage: () => w.usage(), confirm: () => answers.confirm ?? true, prompt: () => answers.prompt ?? "delete" });
+const hostOf = (w, answers = {}) => ({ say: () => {}, fail: () => {}, usage: () => w.usage(), confirm: () => answers.confirm ?? true, prompt: (t) => { answers.asked = t; return answers.prompt ?? "delete"; } });
 const buttons = (el) => [...el.querySelectorAll("button")].map((b) => (b.disabled ? "[x] " : "") + b.textContent);
 const text = (el) => el.textContent;
 
@@ -5067,8 +5067,12 @@ async function s5Delete() {
   check(r.srv.deletes.length === 1 && r.srv.deletes[0].generation === 3 && typeof r.srv.deletes[0].account === "string" && r.srv.deletes[0].confirm === "delete" && /another account: nothing was deleted/.test(text(r.el)), "delete: the POST carries confirm, generation and account; 409 account_mismatch said: " + J(r.srv.deletes));
   r.s.dispose();
   // (the confirmation not typed: no POST)
-  r = await run([], "", { prompt: "nope" });
+  const no = { prompt: "nope" };
+  r = await run([], "", no);
   check(r.srv.deletes.length === 0, "delete: not typed \"delete\": nothing sent");
+  check(/deletes your synced files and notebooks, with their history, from the server, for all your browsers\./.test(no.asked) && /can't be undone/.test(no.asked) && /this browser may not have everything.*is lost.*Look in the others first/.test(no.asked) && !/\d/.test(no.asked), "delete: the question says what goes, that it's for good, and that this browser may not have everything; no amount, for the plan's counts what is shared too: " + no.asked);
+  const own = r.el.querySelector(".sync-delete");
+  check(!!own && [...own.querySelectorAll("button")].length === 1 && /Deletes your synced files and notebooks/.test(own.textContent) && !/\d|Turn on/.test(own.textContent), "delete: a part of its own, with what it deletes: " + own?.textContent);
   r.s.dispose();
   // (429: the button off for the clamped wait, then back; never a POST by itself)
   r = await run([{ status: 429, body: { retry_after: 5000 } }]);

@@ -9,6 +9,7 @@ order of polynomials in several variables; the ring where the elements of two
 quotients of R[x] meet, the ideals of a field, the roots of a polynomial
 for its fractional powers, and the value of a constant polynomial or fraction."""
 
+import math as _math
 from fractions import Fraction as _F
 
 from _sage_frac import FractionFieldElement, PrincipalIdeal, QuotientRing_, _over_zz, _inverse_mod, _sa
@@ -97,20 +98,157 @@ def _pfd_zz(n, d, R):
     return q, parts, all(g.leading_coefficient() == 1 for g, _ in facs)
 
 
-def mfraction_hash(self):
-    from _sage_mpoly import MPolynomial, _sa
-    n, d = self._num, self._den
-    if d == 1:
+def _hash_terms(f):
+    """The coefficients of a polynomial in one or more variables by monomial, the variables sorted by name."""
+    if type(f).__name__ == "MPolynomial":
+        names, out = f._ring._names, f._ring._dom._out
+        return {tuple(sorted((names[i], e) for i, e in enumerate(m) if e)): out(c) for m, c in f._d.items()}
+    n = f.parent()._name
+    return {((n, i),) if i else (): c for i, c in enumerate(f._c) if c}
+
+
+def _inexact(v):
+    return isinstance(v, (float, complex)) or type(v).__name__ in ("RealNumberMP", "_RealLiteralMP", "RealDoubleElement",
+                                                                   "ComplexNumberMP", "ComplexDoubleElement")
+
+
+def _exact_real(v):
+    """The rational value of a real number, or of a complex one with imaginary part 0, in the range of a double;
+    None for any other."""
+    if isinstance(v, complex) or type(v).__name__.startswith("Complex"):
+        z = complex(v)
+        if z.imag or z.imag != z.imag or type(v).__name__ == "ComplexNumberMP" and v.imag() != 0:
+            return None
+        v = v.real() if callable(v.real) else v.real
+    f = float(v)
+    if f != f or f in (float("inf"), float("-inf")) or not f and v:
+        return None
+    return _F(_sa()._real_qq(v))
+
+
+def _exact_values(terms):
+    """The dictionaries of terms with real coefficients made rational; as they are if one of these isn't real."""
+    out = []
+    for t in terms:
+        if not any(_inexact(v) for v in t.values()):
+            out.append(t)
+            continue
+        t = {m: _exact_real(v) if _inexact(v) else v for m, v in t.items()}
+        if None in t.values():
+            return terms
+        out.append(t)
+    return out
+
+
+def exact_fraction(n, d):
+    """The fraction n/d of polynomials over a real or complex field as one over QQ in lowest terms, by the exact
+    values of the coefficients: two lists of them; None if one isn't real, or is outside the doubles' range.
+
+    EXAMPLES::
+
+        sage: from _sage_frac_more import exact_fraction  # sagebrush only
+        sage: r = RR['r'].gen(); exact_fraction(2*r^2 - 2, 4*r - 4), exact_fraction(1/2*r, r + I)  # sagebrush only
+        (([2, 2], [4]), None)
+        sage: exact_fraction(r^3 + r, 2*r^2)  # sagebrush only
+        ([1, 0, 1], [0, 2])
+    """
+    cs = [[_exact_real(c) for c in f._c] for f in (n, d)]
+    if any(None in c for c in cs):
+        return None
+    k = min(next(i for i, c in enumerate(t) if c) for t in cs)
+    m = 1
+    for t in cs:
+        for c in t:
+            m = _math.lcm(m, c.denominator)
+    a, b = ([c.numerator * (m // c.denominator) for c in t[k:]] for t in cs)
+    # (one of them has a constant term now, so a single term has no factor in common with the other)
+    if len(a) > 1 and len(b) > 1 and all(sum(c != 0 for c in t) > 1 for t in (a, b)):
+        from _sagebrush_lib import poly
+        g = poly.gcd(a, b)
+        if len(g) > 1:
+            c = _math.gcd(*g)
+            g = [v // c for v in g]
+            a, b = _quotient_exact(a, g), _quotient_exact(b, g)
+    return a, b
+
+
+def _quotient_exact(f, g):
+    """The coefficients of f/g for a primitive polynomial g over ZZ that divides f."""
+    f, q = list(f), [0] * (len(f) - len(g) + 1)
+    for i in reversed(range(len(q))):
+        c = q[i] = f[i + len(g) - 1] // g[-1]
+        if c:
+            for j, v in enumerate(g):
+                f[i + j] -= c * v
+    return q
+
+
+def _ratio_hash(v):
+    """The hash of a coefficient over a nonconstant denominator: of a real number by its value, whatever its parent;
+    of the others in a fraction with a complex coefficient by their first digits, which rounding leaves alone."""
+    if hasattr(v, "_is_rational") and v._is_rational():
+        v = v._c[0]
+    elif type(v).__name__.startswith("IntegerMod"):
+        # (a residue as its integer 0, ..., n - 1: x/y over ZZ and over GF(5) are equal)
+        v = int(v)
+    elif type(v).__name__ == "FiniteFieldElement" and v.is_in_prime_field():
+        v = int(v._c[0])
+    elif type(v).__name__ == "Expression" and v.is_numeric():
+        # (x/y over ZZ and over SR are equal here)
+        from _sage_expr import _py_number
+        v = _py_number(v._s) if v._s.startswith("n") else complex(v)
+    if isinstance(v, (int, _F)) or type(v).__name__ in ("Integer", "Rational"):
+        return hash(_F(v))
+    if isinstance(v, complex) and not v.imag:
+        v = v.real
+    if type(v) is float and v - v == 0:
+        return hash(_F(v))
+    if _inexact(v):
+        v = complex(v)
+        return hash("%.10e %.10e" % (v.real + 0.0, v.imag + 0.0))
+    return hash(v)
+
+
+def inexact_fraction_hash(n, d):
+    """The hash of the fraction n/d over a real field, by its exact value (1/(3*y) and RR(1/3)/y are equal by rounding
+    only, and two keys, as in Sage); None where exact_fraction has none."""
+    exact = exact_fraction(n, d)
+    if exact is None:
+        return None
+    a, b = exact
+    if len(b) == 1:
+        return hash(n.parent()([_F(v, b[0]) for v in a]))
+    name = n.parent()._name
+    return fraction_hash(n, d, [{((name, i),) if i else (): c for i, c in enumerate(t) if c} for t in exact])
+
+
+def fraction_hash(n, d, terms=None):
+    """One hash for equal fractions, whatever ring (one or more variables, ZZ, QQ or RR) and whatever unit n and d,
+    which have no common factor, carry: both are divided by the coefficient of the denominator's last monomial."""
+    from _sage_poly import poly_hash
+    a, b = terms or _exact_values((_hash_terms(n), _hash_terms(d)))
+    c = b[max(b, key=lambda m: (sum(e for _, e in m), m))]
+    if c != 1:
+        if isinstance(c, (int, _F)) or type(c).__name__ in ("Integer", "Rational"):
+            c = _F(c)
+        try:
+            a, b = ({m: v / c for m, v in t.items()} for t in (a, b))
+        except (TypeError, ArithmeticError, NotImplementedError):
+            # (coefficients that cannot be divided: units may differ, the monomials do not)
+            return hash((frozenset(a), frozenset(b)))
+    if list(b) == [()]:
         # (as Sage: hash(F(x)) == hash(x))
-        return hash(n)
-    # equal fractions hash alike: x/(-y) and (-x)/y, 3/(6*y) and 1/(2*y)
-    R = n._ring
-    dom = R._dom
-    c = d._leading()[1]
-    if R._base is _sa().ZZ:
-        return hash((-n, -d) if c < 0 else (n, d))
-    il = dom._inv(c)
-    return hash((MPolynomial(R, {e: dom._mul(v, il) for e, v in n._d.items()}), MPolynomial(R, {e: dom._mul(v, il) for e, v in d._d.items()})))
+        if c == 1:
+            return hash(n)
+        if list(a) == [()] and type(a[()]) is _F:
+            # (a rational constant hashes as the equal Rational: F(1)/F(2) == 1/2)
+            return hash(_sa().Rational(a[()]))
+        return poly_hash(a)
+    return hash(tuple(frozenset((m, _ratio_hash(v)) for m, v in t.items()) for t in (a, b)))
+
+
+def mfraction_hash(self):
+    return fraction_hash(self._num, self._den)
 
 
 def mfraction_reduce(num, den):
@@ -906,8 +1044,9 @@ def polynomial_power_mod(a, k, m):
     if k > 1:
         from _sage_nt_more import _admit_power_mod
         a = a % m
-        _admit_power_mod(a, k, m)  # (the memory the powers can take)
-    if type(one).__name__ != "Polynomial":
+        if type(one).__name__ != "PolynomialInexact":
+            _admit_power_mod(a, k, m)  # (the memory the powers can take)
+    if type(one).__name__ not in ("Polynomial", "PolynomialInexact"):
         return pow(a, k, m) if k else one
     r, a = one, a % m
     while k:
@@ -927,7 +1066,7 @@ def polynomial_inverse_mod(self, m):
     try:
         # (a list is refused: Sage gives 0 for [1, 0, 1])
         P = getattr(m, "_ring", R)
-        if isinstance(m, (list, tuple)) or P is not R and (type(m).__name__ not in sa._UNIVARIATE or P._name != R._name):
+        if isinstance(m, (list, tuple)) or P is not R and (type(m).__name__ not in sa._UNIVARIATE or type(m).__name__ == "PolynomialInexact" or P._name != R._name):
             raise TypeError
         m = R(m if P is R else [R._base(c) for c in m.list()])
     except (TypeError, ValueError):
