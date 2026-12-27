@@ -633,9 +633,36 @@ export class SyncVolume extends DurableObject<VolumeEnv> {
         cursor = page.cursor;
       }
       this.use.forget(push_id);
+    }
+  }
+  /**
+   * What the pushes that ended without a commit uploaded is deleted: refused, given up, or their client gone.  Only what is in
+   * such a push's own staging, once nothing can want it: its lease is over for settleMs, so no upload of it still comes, no
+   * commit of it can be made, and one that was made has HEAD name its own copies, never staging's.  (What a push that did commit
+   * left there is for staging's lifecycle.)  Counted before that, or it stays.
+   */
+  private async deleteLeft(): Promise<void> {
+    const vid = this.get("vid");
+    if (!vid) return;
+    await this.pushesOver(vid);
+    const ended = this.sql.exec("SELECT push_id FROM pushes WHERE MIN(expires, started + ?) + ? <= ? AND push_id NOT IN (SELECT push_id FROM push_may)", VOLUME.leaseCapMs, VOLUME.settleMs, Date.now()).toArray() as { push_id: string }[];
+    for (const { push_id } of ended) {
+      for (let more = true; more; ) {
+        const page = await this.bucket().list({ prefix: keys.staging(vid, push_id), limit: 1000 });
+        if (page.objects.length) await this.bucket().delete(page.objects.map((x) => x.key));
+        more = page.truncated;
+      }
       this.endPush(push_id);
     }
   }
+  /** When that is next due; Infinity: no push is left, or the volume is being deleted, with all of it. */
+  private leftDue(): number {
+    if (this.get("deleting")) return Infinity;
+    const { t } = this.sql.exec("SELECT MIN(MIN(expires, started + ?)) AS t FROM pushes", VOLUME.leaseCapMs).toArray()[0] as { t: number | null };
+    return t === null ? Infinity : Math.max(Number(t) + VOLUME.settleMs, this.leftAgain);
+  }
+  /** (not before then, after it failed) */
+  private leftAgain = 0;
   private arrived(push: string, prefix: string, objects: Iterable<R2Obj>): void {
     const now = Date.now();
     this.noted("sent", () => this.use.arrived(push, [...objects].map((x) => ({ name: x.key.slice(prefix.length), size: x.size, at: x.uploaded?.getTime() ?? now })), now));
@@ -699,9 +726,8 @@ export class SyncVolume extends DurableObject<VolumeEnv> {
       if ("error" in still) return still;
       // (it is there before it is asked for, so that all that is told of this volume meanwhile holds it)
       const id = randomId(), now = Date.now();
-      this.sql.exec("DELETE FROM pushes WHERE expires < ?", now);
-      this.sql.exec("DELETE FROM push_sets WHERE push_id NOT IN (SELECT push_id FROM pushes)");
       this.sql.exec("INSERT INTO pushes (push_id, device, base_generation, started, expires) VALUES (?, ?, ?, ?, ?)", id, device, a.base_generation, now, now + VOLUME.leaseMs);
+      this.volumeAlarm();
       const answer = await this.known("push", async () => {
         // (its pushes from before are mostly given up, and ask again if not)
         this.use.sleep(device, this.busy);
@@ -750,6 +776,7 @@ export class SyncVolume extends DurableObject<VolumeEnv> {
     if (!testMode(this.env)) return;
     this.sql.exec("UPDATE pushes SET expires = ? WHERE push_id = ?", a.expires, a.push_id);
     if (a.started !== undefined) this.sql.exec("UPDATE pushes SET started = ? WHERE push_id = ?", a.started, a.push_id);
+    this.volumeAlarm();
   }
   private livePush(id: string, device: string): { started: number; base_generation: number; until: number } | null {
     const r = this.sql.exec("SELECT started, base_generation, expires, device FROM pushes WHERE push_id = ?", id).toArray()[0] as
@@ -1062,7 +1089,7 @@ export class SyncVolume extends DurableObject<VolumeEnv> {
     this.ctx.acceptWebSocket(server);
     this.ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair("ping", "pong"));
     server.serializeAttachment({ ...att, n: open.length ? this.feedOf(open.at(-1)!).n + 1 : 1 } satisfies Feed);
-    this.feedAlarm();
+    this.volumeAlarm();
     // (asked again now that the socket is among those feedCheck looks at: an end told before that is not missed)
     this.ctx.waitUntil(this.feedTurn(server, async () => {
       const head = (await this.readHead(o.ok))?.head ?? null, first = this.firstTell.get(server);
@@ -1078,15 +1105,21 @@ export class SyncVolume extends DurableObject<VolumeEnv> {
     try { ws.close(); } catch {}
   }
   /** An object has one alarm: a registry's is its deletes' and its account's feeds' (above); a volume's is its feed's,
-   *  where the first socket to end has: it and any other past its token's end are closed. */
+   *  where the first socket to end has: it and any other past its token's end are closed; and its ended pushes' (deleteLeft). */
   async alarm(): Promise<void> {
     if (this.isRegistry()) return this.registryAlarm();
     for (const ws of this.feedOpen()) if (pastEnd(this.feedOf(ws).until)) this.feedEnd(ws, SESSION_CHECK_DUE, "connect again");
-    this.feedAlarm();
+    if (this.leftDue() <= Date.now()) {
+      // (one set before the work, so a run that is cut off is still followed by another)
+      this.leftAgain = Date.now() + VOLUME.retryMs;
+      this.volumeAlarm();
+      try { await this.deleteLeft(); this.leftAgain = 0; } catch (e) { console.log(JSON.stringify({ code: "cloud_uploads_left", error: e instanceof Error ? e.name : "" })); }
+    }
+    this.volumeAlarm();
   }
-  private feedAlarm() {
-    const ends = this.feedOpen().map((ws) => this.feedOf(ws).until);
-    if (ends.length) void this.ctx.storage.setAlarm(Math.min(...ends));
+  private volumeAlarm() {
+    const at = Math.min(this.leftDue(), ...this.feedOpen().map((ws) => this.feedOf(ws).until));
+    void (at === Infinity ? this.ctx.storage.deleteAlarm() : this.ctx.storage.setAlarm(at));
   }
 
   private feedOf(ws: WebSocket): Feed {
