@@ -22,6 +22,15 @@ const HOLD_MS = 400, STARTS = 5; // (by touch; px moved, else)
  * @property {boolean} [wheel] the wheel scrolls the list wherever the pointer is, and nothing else
  */
 /**
+ * How fast a list scrolls with the pointer at `y`, in px a second (up: negative; 0: away from its edges).
+ * @param {number} y
+ * @param {{ top: number, bottom: number }} view the part of it that shows
+ */
+export function edgeSpeed(y, { top, bottom }) {
+  const edge = Math.min(EDGE, (bottom - top) / 4), up = top + edge - y, down = y - (bottom - edge), d = Math.max(up, down);
+  return d <= 0 ? 0 : (up > down ? -1 : 1) * (SLOW + (FAST - SLOW) * Math.min(1, d / edge) ** 2);
+}
+/**
  * A press that may become a drag.
  * @param {PointerEvent} e its pointerdown
  * @param {DragOf} of
@@ -39,11 +48,7 @@ export function pointerDrag(e, { grip, view: look, ghost: drawn, cls, begin: beg
     if (ghost) ghost.style.transform = `translate(${x + 12}px, ${y + 8}px)`;
     move(x, y, inside(), view);
   };
-  const speed = () => {
-    if (!inside()) return 0;
-    const edge = Math.min(EDGE, (view.bottom - view.top) / 4), up = view.top + edge - y, down = y - (view.bottom - edge), d = Math.max(up, down);
-    return d <= 0 ? 0 : (up > down ? -1 : 1) * (SLOW + (FAST - SLOW) * Math.min(1, d / edge) ** 2);
-  };
+  const speed = () => (inside() ? edgeSpeed(y, view) : 0);
   const stop = () => {
     if (off.signal.aborted) return;
     off.abort();

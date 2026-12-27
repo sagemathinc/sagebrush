@@ -25,6 +25,7 @@ import { isQuiet, onQuiet } from "./host-live";
 import { openShellIn } from "./host-term";
 import { driveHas, driveHere, driveKept, driveLine, driveOn, onDrive, openDriveDialog, savedHost } from "./host-drive";
 import { hooks } from "./hooks";
+import { carry, chooseAgent, saysThere } from "./drop-file";
 import { type OpenInto, openInto, stillThere, type TabHow } from "./tabs";
 import { LIMITS, type Entry } from "../../workspace/api";
 import { createFiles, type Files, type PlaceIO, type TreeAddr, type TreePlace } from "../../workspace/files-tree";
@@ -761,6 +762,8 @@ export function mountFilesTree(container: HTMLElement, how: TreeOpen) {
       renderArtifacts();
     },
     histories: versionsAlong,
+    // (dragged, also onto an agent in the chat list; the menu's way to the same: page/drop-file.ts)
+    carries: carry, dragSays: saysThere, beside: chooseAgent,
     toast: (t, o) => treeToast(t, o),
     copyText: (t) => void navigator.clipboard.writeText(t).then(() => treeToast(`Copied ${t}`, { ms: 2500 }), () => treeToast("Couldn't copy it: this browser didn't allow it", { ms: 4000 })),
     preview: previewIn,

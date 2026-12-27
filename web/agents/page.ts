@@ -117,6 +117,7 @@ import { messageIn } from "../workspace/message-link";
 // (the next UI's file addresses in chat: chips, the composer's @ files menu; registers itself, under ?ui=next only)
 import { composerHighlight, composerRender } from "./page/addresses";
 import { renderSidebar, setNewHere, watchSidebarPress } from "./page/sidebar";
+import { watchFileDrop } from "./page/drop-file";
 import { escapeStops, mountChatPolish } from "./page/chat-polish";
 import { LINUX_PROTO, STORE, draftOf, filesKnown, fullscreen, hosts, linuxOf, openArtifact, pairing, setChatHereSection, setConnectedHere, setConnectingTo, setDelegateTasks, setDelegateUi, setDictation, setDraftOf, setEditor, setFullscreen, setOpenArtifact, setPersonIn, setPlaceholderTo, hostAgents, setWaitingFor, setWorkspace, workspace } from "./page/state";
 
@@ -234,6 +235,7 @@ function stay(unsaved: boolean) {
 onCalledOff((asked) => { const unsaved = asked || unsavedText(); stay(unsaved); back = true; stopped = !unsaved; });
 // (the chat list's press, which holds its redraws: page/sidebar.ts; the connection bar's buttons: page/connection.ts)
 watchSidebarPress();
+watchFileDrop();
 wireConnBar();
 
 // ---------------------------------------------------------------------------

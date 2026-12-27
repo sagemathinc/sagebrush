@@ -150,6 +150,21 @@ const SIDE_FOLDED = SIDE_FOLDED_KEY;
 const kept = <T>(k: string, def: T): T => { try { const v = JSON.parse(localStorage.getItem(k) ?? "null"); return v && typeof v === "object" ? (v as T) : def; } catch { return def; } };
 const folded = () => kept<Record<string, boolean>>(SIDE_FOLDED, {});
 function fold(key: string) { const f = folded(); if (f[key]) delete f[key]; else f[key] = true; try { localStorage.setItem(SIDE_FOLDED, JSON.stringify(f)); } catch {} renderSidebar(); }
+/** A file is dragged over the list (page/drop-file.ts): it stays as it is under the pointer meanwhile. */
+let still = false;
+export function stayStill(on: boolean) { still = on; if (!on && sidebarPending) { sidebarPending = false; renderSidebar(); } }
+/** A closed part of it opened during that. */
+export function unfold(key: string) { if (!folded()[key]) return; const was = still; still = false; fold(key); still = was; }
+/** The agents the list has, or would have with every part of it open, each with where it is: the pinned first, then the
+ *  latest. */
+export function listedAgents(): { id: string; title: string; where: string }[] {
+  const called = new Map(projectNames().map((p) => [p.id, p.name])), hosts = hostAgents?.hosts() ?? [];
+  const its = [
+    ...hosts.flatMap((h) => h.chats.map((c) => ({ id: c.id, title: c.title, pinned: c.pinned, last: c.updated, project: listedIn(c.tags), at: h.name }))),
+    ...state.threads.filter((t) => t.id === state.current || !nothingIn(t)).map((t) => ({ id: t.id, title: t.title, pinned: !!t.pinned, last: lastIn(t), project: listedHere(t), at: "this browser" })),
+  ];
+  return its.sort((a, b) => Number(b.pinned) - Number(a.pinned) || (a.last === b.last ? 0 : b.last - a.last)).map(({ id, title, project, at }) => ({ id, title, where: [project && called.get(project), at].filter(Boolean).join(" · ") }));
+}
 /** A new chat in this browser, from its section's + or a project's (page.ts sets it: what ＋ New chat did before there were
  *  hosts). */
 let newHere = (_project?: string) => {};
@@ -195,6 +210,8 @@ type OnHost = NonNullable<ReturnType<NonNullable<typeof hostAgents>["hosts"]>[nu
 const asThread = (c: OnHost) => ({ id: c.id, title: c.title, pinned: c.pinned, entries: [], artifacts: [], applied_seq: 0 }) as unknown as Thread;
 /** The project one of this browser's own chats is listed in. */
 const listedHere = (t: Thread) => (t.project ? listedIn([t.project]) : undefined);
+/** When something was last said in it (nothing yet: later than any). */
+const lastIn = (t: Thread) => t.entries.reduce((n, e) => Math.max(n, (e as { time?: number }).time ?? 0), 0) || Infinity;
 /** The person's projects with their chats, from every host and this browser: the pinned first, then the latest. (Taken out
  *  of the lists: only while a chat is still in it.) */
 function projectsNow(hosts: { name: string; chats: OnHost[] }[]) {
@@ -202,7 +219,7 @@ function projectsNow(hosts: { name: string; chats: OnHost[] }[]) {
   if (!uiNext() || !projectNames().length || document.body.classList.contains("hosts-ask")) return [];
   const its = new Map<string, { t: Thread; on?: OnHost; at: string; last: number }[]>(), add = (id: string | undefined, x: { t: Thread; on?: OnHost; at: string; last: number }) => { if (id) its.set(id, [...(its.get(id) ?? []), x]); };
   for (const h of hosts) for (const c of h.chats) add(listedIn(c.tags), { t: asThread(c), on: c, at: h.name, last: c.updated });
-  for (const t of state.threads) add(listedHere(t), { t, at: "this browser", last: t.entries.reduce((n, e) => Math.max(n, (e as { time?: number }).time ?? 0), 0) || Infinity });
+  for (const t of state.threads) add(listedHere(t), { t, at: "this browser", last: lastIn(t) });
   return projectNames().filter((p) => !p.gone || its.has(p.id)).map((p) => ({ id: p.id, name: p.name, its: (its.get(p.id) ?? []).sort((a, b) => Number(!!b.t.pinned) - Number(!!a.t.pinned) || (b.last === a.last ? 0 : b.last - a.last)) }));
 }
 /** A chat with nothing in it: no message, nothing typed for it or attached, no file open beside it, and neither named nor
@@ -238,7 +255,7 @@ export function renderSidebar() {
   const list = $("#threads");
   // (a chat being renamed: the list isn't redrawn under the person's typing; the rename's own end redraws it)
   if (list.querySelector("input.trename")) return;
-  if (sidebarPressed || dragged) { sidebarPending = true; return; }
+  if (sidebarPressed || dragged || still) { sidebarPending = true; return; }
   const chats = uiNext() ? state.threads.filter((t) => t.id === state.current || !nothingIn(t)) : state.threads;
   const hosts = hostAgents?.hosts() ?? [], groups = projectsNow(hosts), leads = new Map(groups.map((g) => { const c = coordinatorOf(g.id); return [g.id, c?.here && c.chat]; }));
   const own = [...chats].reverse().filter((t) => !listedHere(t)), shown = [own.filter((t) => t.pinned), own.filter((t) => !t.pinned), ...hosts.map((h) => h.chats.filter((c) => !listedIn(c.tags))), ...groups.map((g) => g.its.map((x) => x.t))].map((l) => calm<{ id: string; pinned?: boolean }>(l).map((t) => t.id));
