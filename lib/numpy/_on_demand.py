@@ -1389,3 +1389,131 @@ def _histogram_complex(a, weights, edges):
     if w.dtype.kind == "c":
         return (np.bincount(k, w.real, n) + 1j * np.bincount(k, w.imag, n)).astype(w.dtype)
     return np.bincount(k, w, n).astype(w.dtype)
+
+
+class _TwoOutputs(np.ufunc):
+    """A ufunc of two outputs, each computed by another ufunc's loop under this one's name: np.divmod."""
+
+    def __init__(self, name, *ops):
+        np.ufunc.__init__(self, name, 2)
+        self.nout = 2
+        self._parts = [np.ufunc(name, 2, op) for op in ops]
+
+    def __call__(self, *args, out=np._omitted, where=True, casting="same_kind", subok=True, **kw):
+        name = self.__name__
+        if not 2 <= len(args) <= 4:
+            raise TypeError(f"{name}() takes from 2 to 4 positional arguments but {len(args)} "
+                            f"{'was' if len(args) == 1 else 'were'} given")
+        args, more = args[:2], args[2:]
+        if more:
+            if out is not np._omitted:
+                raise TypeError("cannot specify 'out' as both a positional and keyword argument")
+            out = more + (None,) * (2 - len(more))
+        scalar = out is not Ellipsis
+        if out is np._omitted or out is Ellipsis:
+            outs = (None, None)
+        elif not isinstance(out, tuple):
+            raise TypeError("'out' must be a tuple of arrays")
+        elif len(out) != 2:
+            raise ValueError("The 'out' tuple must have exactly one entry per ufunc output")
+        else:
+            outs = out
+        found = np._overriders(args + outs + (where,))
+        if found:
+            given = dict(kw)
+            if outs != (None, None):
+                given["out"] = outs
+            if where is not True:
+                given["where"] = where
+            if casting != "same_kind":
+                given["casting"] = casting
+            if subok is not True:
+                given["subok"] = subok
+            return np._dispatch(self, "__call__", args, given, found)
+        for o in outs:
+            if o is Ellipsis:
+                raise TypeError("must use `...` as `out=...` and not per-operand/in a tuple")
+            if o is not None and not isinstance(o, np.ndarray):
+                raise TypeError("return arrays must be of ArrayType")
+            np._out_writeable(o)
+        subok = np._check_subok(subok)
+        # (each part's signature: its own output of the two)
+        if "sig" in kw:
+            kw["signature"] = kw.pop("sig")
+        given = [dict(kw, casting=casting, subok=False, out=Ellipsis) for _ in outs]
+        loop = kw.get("signature")
+        if isinstance(loop, str) and "->" in loop and len(loop.split("->")[1]) == 2:
+            left, right = loop.split("->")
+            for g, c in zip(given, right):
+                g["signature"] = left + "->" + c
+        elif isinstance(loop, tuple) and len(loop) == 4:
+            for g, c in zip(given, loop[2:]):
+                g["signature"] = loop[:2] + (c,)
+        inputs, args = args, np._default_operands(args)
+        if np._builtins.any(getattr(x, "dtype", None) is not None and x.dtype.kind in "Oc" or isinstance(x, np._builtins.complex) for x in args):
+            raise TypeError(f"ufunc '{name}' not supported for the input types, and the inputs could not be safely "
+                            "coerced to any supported types according to the casting rule ''safe''")
+        if where is not True:
+            # (a copy: the mask may be one of the outputs)
+            where = np._where_mask(None, False if where is None else where, None)
+            where = np.array(where, dtype=np.bool_)
+            for g in given:
+                g["where"] = where
+        # (NumPy's iterator: the shape of operands, mask and outputs together, no output stretched)
+        shapes = [getattr(x, "shape", ()) for x in args] + [o.shape for o in outs if o is not None]
+        shape = np._float_out_shape(shapes, None, None if where is True else where)
+        for o in outs:
+            if o is not None and o.shape != shape:
+                raise ValueError(f"non-broadcastable output operand with shape {np._shape_text(o.shape)} doesn't match "
+                                 f"the broadcast shape {np._shape_text(shape)}")
+        # (both computed before either is stored: an output may be an operand; the errors of both reported once each)
+        res, held = np._np._fp_catch(lambda: [p(*args, **g) for p, g in zip(self._parts, given)])
+        dt = res[0].dtype
+        if res[1].dtype != dt:
+            raise TypeError(f"No loop matching the specified signature and casting was found for ufunc {name}")
+        for k, o in enumerate(outs):
+            if o is not None and not np._can_cast_rule(dt, o.dtype, casting):
+                raise np._UFuncTypeError(f"Cannot cast ufunc '{name}' output {2 + k} from {dt!r} to {o.dtype!r} with casting rule '{casting}'")
+        got = [None, None]
+        # (one array given for both outputs ends with the remainder, but in a float loop of its own dtype with the quotient)
+        last = dt.kind == "f" and np._builtins.all(o is None or o.dtype == dt for o in outs)
+        for k in ((1, 0) if last else (0, 1)):
+            r, o = res[k], outs[k]
+            if o is None:
+                if r.shape != shape:
+                    r = np.array(np.broadcast_to(r, shape))
+                got[k] = np._ufunc_result(self, inputs, r, subok, scalar, k)
+            else:
+                np._store(o, r if where is True else np._np.where3(where, r, o, True), name)
+                got[k] = o
+        kinds = {e[0] for e in held}
+        np._np._fp_say([(k, name) for k in ("divide", "over", "under", "invalid") if k in kinds])
+        return tuple(got)
+
+    def outer(self, a, b, **kw):
+        a, b = np.asarray(a), np.asarray(b)
+        return self(a.reshape(a.shape + (1,) * b.ndim), b, **kw)
+
+    def reduce(self, *args, **kw):
+        raise ValueError("reduce only supported for functions returning a single value")
+
+    def accumulate(self, *args, **kw):
+        raise ValueError("accumulate only supported for functions returning a single value")
+
+    def reduceat(self, *args, **kw):
+        raise ValueError("reduceat only supported for functions returning a single value")
+
+    def at(self, *args, **kw):
+        raise ValueError("Only single output ufuncs supported at this time")
+
+
+divmod = _TwoOutputs("divmod", "floor_divide", "remainder")
+
+
+def fix(x, out=None):
+    import warnings
+    warnings.warn("numpy.fix is deprecated. Use numpy.trunc instead, which is faster and follows the Array API standard.",
+                  DeprecationWarning, stacklevel=2)
+    return np.trunc(x, out=out)
+
+fix.__module__ = "numpy"

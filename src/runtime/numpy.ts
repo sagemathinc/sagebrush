@@ -1039,6 +1039,7 @@ const BIG_OPS: Record<string, (a: bigint, b: bigint) => bigint> = {
   square: (a) => a * a,
   floor_divide: bdiv,
   remainder: (a, b) => (b === 0n ? 0n : a - bdiv(a, b) * b),
+  fmod: (a, b) => (b === 0n ? 0n : a % b),
   bitwise_and: (a, b) => a & b,
   bitwise_or: (a, b) => a | b,
   bitwise_xor: (a, b) => a ^ b,
@@ -4690,6 +4691,8 @@ const BIN: Record<string, { f: Bin; c?: CBin; out?: "bool" | "float"; int?: Bin;
   true_divide: { f: (x, y) => x / y, out: "float", c: cdiv },
   floor_divide: { f: (x, y) => ffloordiv(x, y), int: (x, y) => (y === 0 ? 0 : Math.floor(x / y)) },
   remainder: { f: (x, y) => fremainder(x, y), int: (x, y) => (y === 0 ? 0 : x - Math.floor(x / y) * y) },
+  // (C's fmod: the dividend's sign; an integer by zero is 0. Of two NaNs the first)
+  fmod: { f: (x, y) => (x !== x ? x : y !== y ? y : y === 0 || x === Infinity || x === -Infinity ? INVALID_NAN[0] : x % y), int: (x, y) => (y === 0 ? 0 : x % y + 0) },
   power: { f: glibcPow, c: cpow, int: ipow },
   // (maximum and minimum give the NaN operand itself, its sign kept, the first's if both are NaN, as NumPy's loops)
   maximum: { f: (x, y) => (x !== x ? x : y !== y ? y : Math.max(x, y)), c: cmaxmin(true, false) },
@@ -5692,7 +5695,7 @@ export function binary(op: string, x: any, y: any, out: NDArray | null = null, t
   let ct = resultType(A, B); // type the computation runs in
   if (spec.noBool && ct.kind === "b") raise(T.TypeError, `numpy boolean ${op}, the \`-\` operator, is not supported, use the bitwise_xor, the \`^\` operator, or the logical_xor function instead.`);
   if (((op.startsWith("bitwise") || op.endsWith("_shift")) && (ct.kind === "f" || ct.cplx)) ||
-      (ct.cplx && (op === "floor_divide" || op === "remainder"))) {
+      (ct.cplx && (op === "floor_divide" || op === "remainder" || op === "fmod"))) {
     raise(T.TypeError, `ufunc '${op}' not supported for the input types, and the inputs could not be safely coerced to any supported types according to the casting rule ''safe''`);
   }
   // (a Python int past what a double or int64 holds, against an integer
@@ -5724,9 +5727,9 @@ export function binary(op: string, x: any, y: any, out: NDArray | null = null, t
   for (const w of [A.weak, B.weak]) if (w && w.kind === "i" && w.big !== undefined && !Number.isFinite(w.v) && ct.kind === "f") raise(T.OverflowError, "int too large to convert to float");
   for (const w of [A.weak, B.weak]) if (w && w.kind === "i" && ct.isInt) checkWeak(ct, w);
   if (spec.out === "float" && (ct.kind === "b" || ct.isInt)) ct = floatLoop(op, A, B, ct);
-  // (power, the shifts, floor_divide and remainder have no bool loop in NumPy: two bools take its first integer
+  // (power, the shifts, floor_divide, remainder and fmod have no bool loop in NumPy: two bools take its first integer
   // loop, int8)
-  if ((op === "power" || op === "left_shift" || op === "right_shift" || op === "floor_divide" || op === "remainder") && ct.kind === "b") ct = D.int8;
+  if ((op === "power" || op === "left_shift" || op === "right_shift" || op === "floor_divide" || op === "remainder" || op === "fmod") && ct.kind === "b") ct = D.int8;
   const rt = spec.out === "bool" ? D.bool : ct;
   // Cast weak operands before computing, including both components of a
   // complex scalar. Rounding only the result would even change equality.
@@ -6266,7 +6269,7 @@ function fpFind(op: string, x: any, y: any, r: any, mask: any, f: FpFlags, scala
     if (ints) {
       const u = ad[p], v = bd[q];
       if (op === "reciprocal") { if (u === 0) f.divide = f.invalid = true; }
-      else if (op === "floor_divide" || op === "remainder") {
+      else if (op === "floor_divide" || op === "remainder" || op === "fmod") {
         if (v === 0) f.divide = true;
         else if (op === "floor_divide" && v === -1 && u === lowest) f.over = true;
       }
