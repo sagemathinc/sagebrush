@@ -1361,6 +1361,27 @@ class Renderer {
     const ks = [...this.meta.thanks.keys()].slice(k0), tf = this.meta.tf;
     tf[field] = add ? (tf[field] ?? []).concat(ks) : ks;
   }
+  // (\graphicspath's folders; and those in force where the next \maketitle stands, else where the text begins)
+  folders(a) { const d = a.filter((k) => k.t === "g").map((k) => this.str(k.kids).trim()).filter(Boolean).slice(0, 16); return d.length ? d : undefined; }
+  titleFolders(ctx) {
+    if (!this.titlePaths) {
+      const at = this.titlePaths = [], open = []; let pre = true;
+      const scan = (nodes, g) => {
+        for (let i = 0; i < nodes.length; i++) {
+          const n = nodes[i], c = this.csName(n);
+          if (n.t === "doc") { pre = false; at.start = g; }
+          else if (c === "graphicspath") { const [a, j] = this.arg(nodes, i); g = this.folders(a); i = j; }
+          else if (c === "begingroup" || c === "bgroup") open.push(g);
+          else if ((c === "endgroup" || c === "egroup") && open.length) g = open.pop();
+          else if (c === "maketitle" && !pre) at.push(g);
+          else if (n.kids) scan(n.kids, g);
+        }
+      };
+      scan(this.nodes);
+    }
+    const k = this.titlesPast ?? 0, P = this.titlePaths;
+    return k < P.length ? P[k] : this.inPreamble ? P.start : ctx.gpath;
+  }
   field(f, a, ctx) { this.fieldThanks(f, () => { [this.meta[f], this.metaSage[f]] = this.captured(() => this.inline(a, ctx)); }); }
   // (the notes \maketitle prints, each with its number, in TeX's order: those given outside the fields since the title
   //  before (from..to), then the fields', counted on from the footnotes before the title; a replaced field's are gone)
@@ -2299,6 +2320,7 @@ const CMDS = {
   maketitle: function (nodes, i, ctx, flow) {
     // (in the preamble it is an argument of a command that isn't run here, \patchcmd{\maketitle}...: no title is printed)
     if (this.inPreamble) return i;
+    this.titlesPast = (this.titlesPast ?? 0) + 1;
     // (a second one: none where the first ends them, IEEEtran's and proc's too; elsewhere its title on a page of its own)
     if (this.titleOff() || (this.titleSeen && !this.titling() && /^(IEEEtran|proc)$/.test(this.cls))) return i;
     const tp = this.titlePage() && !flow.inline;
@@ -2333,11 +2355,11 @@ const CMDS = {
   ...Object.fromEntries(["captionof", "ContinuedFloat", "addcontentsline"].map((k) => [k, function (nodes, i) { this.needLists = true; return i; }])),
   // (\begingroup ... \endgroup: a group as braces are: what is set in it (the style, \tikzset's, beamer's colours and
   //  templates) is restored at its end)
-  begingroup: function (nodes, i, ctx) { (this.semi ??= []).push({ ctx, st: Object.assign({}, ctx.st), bcol: ctx.bcol, btpl: ctx.btpl, lens: ctx.lens, target: this.target, ts: this.tikzStyles, tb: this.tikzBytes, fk: this.floatKind }); return i; },
+  begingroup: function (nodes, i, ctx) { (this.semi ??= []).push({ ctx, st: Object.assign({}, ctx.st), bcol: ctx.bcol, btpl: ctx.btpl, lens: ctx.lens, exam: ctx.exam, gpath: ctx.gpath, target: this.target, ts: this.tikzStyles, tb: this.tikzBytes, fk: this.floatKind }); return i; },
   endgroup: function (nodes, i, ctx) {
     const g = this.semi?.pop();
     if (g) { this.groupTarget(g.target); this.tikzStyles = g.ts; this.tikzBytes = g.tb; this.floatKind = g.fk; }
-    if (g && g.ctx === ctx) { for (const k of Object.keys(ctx.st)) delete ctx.st[k]; Object.assign(ctx.st, g.st); ctx.bcol = g.bcol; ctx.btpl = g.btpl; ctx.lens = g.lens; }
+    if (g && g.ctx === ctx) { for (const k of Object.keys(ctx.st)) delete ctx.st[k]; Object.assign(ctx.st, g.st); ctx.bcol = g.bcol; ctx.btpl = g.btpl; ctx.lens = g.lens; ctx.exam = g.exam; ctx.gpath = g.gpath; }
     return i;
   },
   bgroup: function (...a) { return CMDS.begingroup.apply(this, a); }, egroup: function (...a) { return CMDS.endgroup.apply(this, a); },
@@ -2509,8 +2531,7 @@ const CMDS = {
   linethickness: function (nodes, i) { const [, j] = this.arg(nodes, i); return j; },
   thicklines: function (nodes, i) { return i; }, thinlines: function (nodes, i) { return i; },
   graphicspath: function (nodes, i, ctx) {
-    const [a, j] = this.arg(nodes, i), d = a.filter((k) => k.t === "g").map((k) => this.str(k.kids).trim()).filter(Boolean).slice(0, 16);
-    ctx.gpath = d.length ? d : undefined; return j;
+    const [a, j] = this.arg(nodes, i); ctx.gpath = this.folders(a); return j;
   },
   includegraphics: function (nodes, i, ctx, flow) {
     const [, j0] = this.star(nodes, i); const [o, j1] = this.opt(nodes, j0); const [a, j2] = this.arg(nodes, o ? j1 : j0);
@@ -2522,10 +2543,11 @@ const CMDS = {
     else if (sm) style += "width:" + Math.min(100, parseFloat(sm[1]) * 50).toFixed(0) + "%;";
     // (the site: the page resolves each name as written, and gives a blob: URL or a reason; recorded for it here)
     // (with the folders of the \graphicspath in force, if any: the same name may be another picture under another one)
-    const ref = [name, ...(ctx.gpath ?? [])].join("\0");
+    // (a title's: those in force at its \maketitle)
+    const gp = this.inTF ? this.titleFolders(ctx) : ctx.gpath, ref = [name, ...(gp ?? [])].join("\0");
     if (this.imageRefs.size < 256) this.imageRefs.add(ref);
     const key = name.replace(/\.(pdf|png|jpe?g|eps|gif|svg)$/i, "");
-    const v = Object.hasOwn(this.images, ref) ? this.images[ref] : !ctx.gpath && Object.hasOwn(this.images, key) ? this.images[key] : null;
+    const v = Object.hasOwn(this.images, ref) ? this.images[ref] : !gp && Object.hasOwn(this.images, key) ? this.images[key] : null;
     if (typeof v === "string") {
       // (the self-contained CLI export may name a placement separately, with its source position; the page uses v)
       const url = typeof this.opts.imageUrl === "function" ? this.opts.imageUrl(v, this.where()) : v;

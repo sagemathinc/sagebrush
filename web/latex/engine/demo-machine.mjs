@@ -98,7 +98,7 @@ export const BIB_NAMES = 64;
 // (the commands a class defines and the renderer draws, for \ifdefined, \let and \providecommand as LaTeX has them: the
 //  astronomy classes' journals; a title block's, from the chunk that draws it (frontmatter.mjs), addClassNames)
 const CLASS_NAMES = [[/^(mnras|aastex[67]\d*)$/, JOURNAL_NAMES]];
-// (exam's answers: their title, \solutiontitle, goes before them, for engine/exam.mjs)
+// (exam's answers: when printed, their title, \solutiontitle, goes before them, for engine/exam.mjs)
 const EXAM_ANSWERS = /^solution(or(box|lines|dottedlines|grid))?$/;
 export function addClassNames(rows) { CLASS_NAMES.push(...rows); }
 let POS_EPOCH = 0;
@@ -1150,7 +1150,7 @@ export class Machine extends CoreMachine {
       if (env === "document") { this.setS("sb:indoc", 1, true); if (this.getS("sb:natbib")) natLab(this); for (const p of ["hyperref", "Cref"]) if (this.getS("own:@" + p)) this.loadOwned(p); for (const k of ["m:sb@bdlate", "m:sb@bdhook"]) { const h = this.getS(k); if (h) this.pushList(h.body); }
         // (beamer's \titlepage prints the date too; elsewhere the name is only an environment's)
         if (this.getS("sb:cls") === "beamer" && this.getS("m:titlepage") === undefined) this.letTo(this.csTok("titlepage"), this.csTok("sb@titlepage"), true); }
-      if (EXAM_ANSWERS.test(env) && this.getS("m:" + env) === undefined && this.getS("sb:cls") === "exam") this.pushList([mkChar(CAT.BGROUP, 123), this.csTok("solutiontitle"), mkChar(CAT.EGROUP, 125)]);
+      if (EXAM_ANSWERS.test(env) && this.getS("m:" + env) === undefined && this.getS("sb:cls") === "exam") this.pushList([mkChar(CAT.BGROUP, 123), ...(this.sameMeaning(this.csTok("ifprintanswers"), this.csTok("iftrue")) ? [this.csTok("solutiontitle")] : []), mkChar(CAT.EGROUP, 125)]);
       DOC_NAMES?.begun(this, env);
     });
     // (\today, as LaTeX's: from \month, \day and \year; in the language in force, babel's)
@@ -1733,7 +1733,7 @@ export class Machine extends CoreMachine {
       P.prim("stepcounter", function (t) {
         const name = this.readCounterName();
         if (this.lineCounter(name, true, 1)) return;
-        if (name === "question" && this.getS("sb:cls") === "exam" && this.groups.at(-1)?.env === "questions" && this.counterReg(name) < 0) { this.mark({ k: "ctr", name, v: 1, add: true }); return; }
+        if (name === "question" && this.getS("sb:cls") === "exam" && this.groups.some((g) => g.env === "questions") && this.counterReg(name) < 0) { this.mark({ k: "ctr", name, v: 1, add: true }); return; }
         // (a lazy-owned counter step must be diagnosed just as its set/add request, including in an input)
         if (name === LAZY_COUNTER) this.mark({ k: "ctrset", name });
         this.pushArg(name); f.call(this, t);
@@ -1771,7 +1771,7 @@ export class Machine extends CoreMachine {
       const f = core(nm);
       P.prim(nm, function (t) {
         const name = this.readCounterName(), r = this.counterReg(name), add = nm === "addtocounter";
-        if (name === "question" && this.getS("sb:cls") === "exam" && this.groups.at(-1)?.env === "questions" && this.counterReg(name) < 0) {
+        if (name === "question" && this.getS("sb:cls") === "exam" && this.groups.some((g) => g.env === "questions") && this.counterReg(name) < 0) {
           this.pushList(this.readArgRaw().concat(this.csTok("relax"))); this.mark({ k: "ctr", name, v: this.scanInt(), add }); return;
         }
         if (this.lineCounter(name, add)) return;

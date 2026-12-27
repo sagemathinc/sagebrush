@@ -153,6 +153,13 @@ check("img-dot-and-sibling", ok("./x.png")[0] === "/papers/a/x.png" && ok("a//b.
   is("changed", refs("", P + "\\graphicspath{{red/}}" + P + "\n\n\\graphicspath{{blue/}}" + P), [[], ["red/"], ["blue/"]]);
   is("in-a-group", refs("\\graphicspath{{red/}}", "{\\graphicspath{{blue/}}" + P + "}" + P), [["blue/"], ["red/"]]);
   is("in-a-figure", refs("\\graphicspath{{red/}}", "\\begin{figure}\\graphicspath{{blue/}}" + P + "\\end{figure}" + P), [["blue/"], ["red/"]]);
+  is("in-begingroup", refs("\\graphicspath{{red/}}", "\\begingroup\\graphicspath{{blue/}}" + P + "\\endgroup" + P), [["blue/"], ["red/"]]);
+  // (a title's picture: with those in force at its \maketitle)
+  const T = "\\title{T " + P + "}\\author{" + P + "}\\date{}";
+  is("title", refs(T + "\\graphicspath{{red/}}", "\\maketitle " + P), [["red/"]]);
+  is("title-body", refs("\\graphicspath{{red/}}" + T, "\\graphicspath{{blue/}}\\maketitle " + P), [["blue/"]]);
+  is("title-group", refs("\\graphicspath{{red/}}" + T, "{\\graphicspath{{blue/}}\\maketitle}" + P), [["blue/"], ["red/"]]);
+  is("title-second", refs(T, "\\graphicspath{{red/}}\\maketitle\\graphicspath{{blue/}}" + P), [["red/"], ["blue/"]]);
   is("a-macro", refs("\\newcommand{\\figs}{red}\\graphicspath{{\\figs/}}", "\\begin{tabular}{c}" + P + "\\end{tabular}\\footnote{" + P + "}"), [["red/"]]);
   {
     const src = "\\documentclass{article}\\usepackage{graphicx}\\begin{document}\\graphicspath{{red/}}" + P + "\n\n\\graphicspath{{blue/}}" + P + "\\end{document}";
@@ -484,6 +491,16 @@ First=\pointsofquestion{1}, second=\pointsofquestion{2}, third=\pointsofquestion
     ["numbers", "", "", "\\begin{solution}\\begin{equation}x\\label{e}\\end{equation}\\end{solution}\\begin{equation}y\\label{f}\\end{equation}\\ref{e} \\ref{f}", "1. X y (2) ?? 2 2. W"],
     ["in-parts", "", "", "\\begin{parts}\\part P \\begin{solution}Ans\\end{solution}\\part Q\\end{parts}", "1. X (a) P (b) Q 2. W"],
     ["space-on", "answers", "", "\\begin{solution}[1in]Ans\\end{solution}", "1. X Solution: Ans 2. W"],
+    ["step-in-a-group", "", "", "{\\stepcounter{question}}\\question Z", "1. X 3. Z 4. W"],
+    ["add-in-parts", "", "", "\\begin{parts}\\part P\\addtocounter{question}{2}\\end{parts}", "1. X (a) P 4. W"],
+    ["set-in-parts", "", "", "\\begin{parts}\\part P\\setcounter{question}{6}\\part R\\end{parts}", "1. X (a) P (b) R 7. W"],
+    ["step-hidden", "", "", "\\begin{solution}\\stepcounter{question}Ans\\end{solution}", "1. X 3. W"],
+    ["now-step", "", "", "\\stepcounter{question}Now \\thequestion.", "1. X Now 2. 3. W"],
+    ["now-add", "", "", "\\addtocounter{question}{2}Now \\thequestion.", "1. X Now 3. 4. W"],
+    ["now-arabic", "", "", "\\stepcounter{question}Now \\arabic{question}, \\number\\value{question}, \\Roman{question}.", "1. X Now 2, 2, II. 3. W"],
+    ["begingroup", "", "", "\\begingroup\\printanswers L\\endgroup\\ifprintanswers YES\\else NO\\fi\\begin{solution}Ans\\end{solution}", "1. X LNO 2. W"],
+    ["begingroup-off", "answers", "", "\\begingroup\\noprintanswers\\endgroup\\begin{solution}Ans\\end{solution}", "1. X Solution: Ans 2. W"],
+    ["title-counts", "", "\\newcounter{ans}\\renewcommand{\\solutiontitle}{\\stepcounter{ans}Answer. }", "\\begin{solution}Ans\\end{solution}C=\\arabic{ans} \\printanswers\\begin{solution}Ans\\end{solution}C=\\arabic{ans}", "1. X C=0 Answer. Ans C=1 2. W"],
   ]) {
     const src = `\\documentclass[${o}]{exam}${p}\\begin{document}\\begin{questions}\\question X\n\n${b}\n\n\\question W\\end{questions}\\end{document}`;
     const r = new Engine().update(src);
@@ -496,6 +513,15 @@ First=\pointsofquestion{1}, second=\pointsofquestion{2}, third=\pointsofquestion
     check("exam-answers-typed", JSON.stringify(seen) === "[false,true,false]", seen);
     const spaced = html(new Engine().update(doc("\\begin{questions}\\question A\\begin{solution}[1in]B\\end{solution}\\end{questions}", "", "")));
     check("exam-answers-space", /class="exam-space" style="height:(1in|72\.27pt)"/.test(spaced), spaced);
+    // (a part of the text's width, 6.5in; a length of the document's own; one it doesn't know, said)
+    installLengths(await import("./engine/lengths.mjs"));
+    const room = (len, pre = "") => { const r = new Engine().update(doc("\\begin{questions}\\question A\\begin{solution}[" + len + "]B\\end{solution}\\question C\\end{questions}", pre, "")); return [/class="exam-space" style="height:([^";]*)/.exec(html(r))?.[1] ?? "", r.problems.some((p) => /answer-space/.test(p.name))]; };
+    const rooms = [room(".25\\textwidth"), room("\\answerlen", "\\newlength{\\answerlen}\\setlength{\\answerlen}{1in}"), room("\\stretch{1}")];
+    check("exam-answers-space-lengths", /^(1\.625\d*in|117\.\d+pt)$/.test(rooms[0][0]) && /^(1in|72\.27pt|6\.\d+em|96px)$/.test(rooms[1][0]) && !rooms[0][1] && !rooms[1][1] && rooms[2][0] === "" && rooms[2][1], rooms);
+    const frame = html(new Engine().update(doc("\\begingroup\\unframedsolutions\\endgroup\\begin{solution}B\\end{solution}", "", "answers")));
+    check("exam-answers-frame-local", frame.includes("border:1px solid"), frame);
+    const toc = plain(html(new Engine().update(doc("\\tableofcontents\\section{Public}\\begin{solution}\\section{Secret}\\end{solution}\\section{More}", "", ""))));
+    check("exam-answers-contents", !toc.includes("Secret") && toc.split("3More").length === 3, toc);
   }
   // A box in an exam question (pdfLaTeX, TeX Live 2023).
   installBoxes(await import("./engine/boxes.mjs"));
