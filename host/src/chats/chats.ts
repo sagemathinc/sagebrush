@@ -1284,8 +1284,12 @@ export class Chats {
     const l = this.logs.get(chat), u = this.ungiven.get(chat);
     const q = this.queued.get(chat) ?? [], [now, later] = nextTurn([...this.toTry(chat), ...q]);
     if (!l || !u?.failed || u.turn !== turn || this.running.has(chat) || !now.length) return false;
-    this.queued.set(chat, later);
-    try { this.start(l, now); } catch (e) { this.ungiven.set(chat, u); this.queued.set(chat, q); throw e; }
+    if (later.length) this.queued.set(chat, later); else this.queued.delete(chat);
+    try { this.start(l, now); } catch (e) {
+      this.ungiven.set(chat, u);
+      if (q.length) this.queued.set(chat, q); else this.queued.delete(chat);
+      throw e;
+    }
     return true;
   }
 
@@ -1370,6 +1374,7 @@ export class Chats {
     this.notes.delete(chat);
     const u = this.ungiven.get(chat), waited = [...(u?.msgs ?? []), ...(this.queued.get(chat) ?? [])];
     this.ungiven.delete(chat); this.queued.delete(chat);
+    for (const x of waited) if (x.host) this.gaveUp.get(chat)!.add(x.id);
     this.drop(l, waited);
     if (u) this.notSent(l, u);
     for (const d of [this.claude, this.codex, this.openModels]) try { d?.drop(chat); } catch {}

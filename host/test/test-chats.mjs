@@ -1057,6 +1057,10 @@ for (const agent of ["claude", "codex"]) await part(`${agent} not signed in on t
   ok(errs.length === 1 && errs[0].code === "host_not_signed_in" && errs[0].message === `${n} isn't signed in on this host.` && errs[0].agent === agent && errs[0].account === "work" && errs[0].waits === true, `${n} not signed in: said once, with the sign-in it needs`, errs);
   ok(!/login|401/i.test(JSON.stringify(evs(a.id))) && replies(a.id) === "", "…and nothing of the program's own words for it", evs(a.id));
   ok(heard.includes(a.id), "…the host asks that sign-in again");
+  const w = C3.create(agent).id;
+  C3.wake(w, { id: "waiting-wake", text: "wake while signed out" });
+  ok(await ends(w, 1) && evs(w).some((e) => e.waits) && await C3.clear(w) && C3.had(w, "waiting-wake") === true,
+    "Clear retires a wake waiting for sign-in so its watch cannot give it again");
   C3.withdraw(b.id, "b1");
   C3.signedIn(agent === "claude" ? "codex" : "claude");
   ok(!C3.isRunning(a.id), "the other program signed in: nothing runs");
@@ -1074,7 +1078,9 @@ for (const agent of ["claude", "codex"]) await part(`${agent} not signed in on t
   const last = evs(a.id).at(-1).turn;
   ok(evs(a.id).filter((e) => e.type === "turn_error").length === 2, "its sign-in gone since: said again");
   execFileSync("rm", [sign]);
-  ok(C3.retry(a.id, last) && await ends(a.id, 4) && replies(a.id).includes(`${agent} later words`), "Try again gives it the message");
+  const retried = C3.retry(a.id, last);
+  ok(retried && !C3.queued.has(a.id), "retrying the only waiting message leaves no empty queue");
+  ok(retried && await ends(a.id, 4) && replies(a.id).includes(`${agent} later words`), "Try again gives it the message");
   // (what isn't a sign-in on this host is said as the program says it, and nothing waits)
   out(); C3.send(a.id, { id: "a3", text: agent === "claude" ? "apikey is wrong" : "elsewhere it fails" }); await ends(a.id, 5);
   ok(evs(a.id).findLast((e) => e.type === "turn_error").code === agent && !C3.retry(a.id, evs(a.id).at(-1).turn), "a key or a service of the person's own refused: its own words, and nothing waits", evs(a.id).slice(-3));
