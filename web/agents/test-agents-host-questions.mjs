@@ -243,21 +243,23 @@ try {
   // ---- asked while a turn runs: where it asked, and an answer into that turn
   await box(); await enter();
   ok("HQ-moved", await seen(turns(5), 15000) && /not too bright/.test(given().at(-1)), "(the words moved to the message box go as a message)", given().at(-1));
-  // (its command runs till the file `gate` is there, and its reply is held till the other file goes)
+  // (its command runs while the file `gate` is there, also no longer than this suite, whose folder goes at its end; and its
+  //  reply is held till the other file goes)
   writeFileSync(process.env.STUB_HOLD, "turn that asks");
-  const gate = join(home, "go");
-  await say(`sh until [ -e ${gate} ]; do sleep 0.05; done; : a turn that asks`);
+  const gate = join(home, "gate");
+  writeFileSync(gate, "");
+  await say(`sh while [ -e "${gate}" ]; do sleep 0.05; done; : a turn that asks`);
   await until(`/Working|Thinking…/.test(${log}) || document.querySelectorAll("#log .turn").length === 6`, 8000);
   await H.tools.call(A, "ask_person", { question: "Now or later?" });
   await until(`!!document.querySelector("#host-ask button")`, 8000);
   await click("#host-ask button");
   await until(`${drawer} && !!document.querySelector("#ask-drawer .ask-where")`, 5000);
   // (all that comes before the command's end is drawn: nothing but that end draws the turn anew)
-  await until(`/until \\[/.test([...document.querySelectorAll("#log .turn")].at(-1)?.innerText ?? "")`, 8000);
+  await until(`/while \\[/.test([...document.querySelectorAll("#log .turn")].at(-1)?.innerText ?? "")`, 8000);
   await ev(`(document.querySelector("#log").scrollTop = 0, true)`);
   await ev(`(() => { let t0 = 0; new MutationObserver((l, o) => { for (const m of l) for (const n of m.addedNodes) if (n.classList?.contains("turn") && !n.nextElementSibling && t0) { window.__anew = { ms: Math.round(performance.now() - t0), marked: n.classList.contains("ask-here") }; o.disconnect(); return; } }).observe(document.querySelector("#log"), { childList: true }); document.addEventListener("click", (e) => { if (e.target.closest?.(".ask-where")) t0 ||= performance.now(); }, true); return true; })()`);
   await click("#ask-drawer .ask-where");
-  writeFileSync(gate, "");
+  rmSync(gate);
   const marked = `(() => { const t = document.querySelector("#log .turn.ask-here"), l = document.querySelector("#log").getBoundingClientRect(); if (!t) return false; const r = t.getBoundingClientRect(); return t === [...document.querySelectorAll("#log .turn")].at(-1) && r.bottom <= l.bottom + 2 && r.bottom > l.top; })()`;
   const looks = () => ev(`JSON.stringify([[...document.querySelectorAll("#log .turn")].map((t) => [t.className, Math.round(t.getBoundingClientRect().bottom)]), Math.round(document.querySelector("#log").getBoundingClientRect().bottom)])`);
   ok("HQ-where", await seen(marked, 3000), "\"Show where it asked\" brings the log to that turn", await looks());
