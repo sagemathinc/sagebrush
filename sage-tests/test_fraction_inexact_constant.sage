@@ -21,3 +21,6 @@ try: print((G(w+1,2*w+2) in QQ, G(w+1,w+2) in QQ, G(w+1,w^2) in QQ, G(w,w) in RR
 except Exception as err: print(type(err).__name__)
 try: print((G(w,w) in RealField(100), G(w,w) in RIF, G(w,w) in QuadraticField(2), G(w,w) in QQbar, G(w,w) in CDF))
 except Exception as err: print(type(err).__name__)
+SX=Frac(SR['x']); sx=SX.gen()
+try: print((SX(1) in QQ, sx/(sx+1) in ZZ, sx/(sx+1) in QQ, sx/sx in GF(5)))
+except Exception as err: print(type(err).__name__)
