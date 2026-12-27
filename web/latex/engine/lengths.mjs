@@ -107,7 +107,7 @@ export function install(proto, { CMDS, LENGTHS, SIZE_EM, PT, CAT, isCs, catOf, c
   //  length from the right: not drawn)
   const hang = (flow, w, n) => { flow.hang = Object.assign((f) => (!w || n === "no" ? "" : ' style="padding-left:' + w + (n ? "" : ";text-indent:" + (f.pni ? "calc(0em - " : "calc(1.5em - ") + w + ")") + '"'), { w, n }); };
   CMDS.hangindent = function (nodes, i, ctx, flow) { const tok = this.toks(nodes); let k = i + 1; while (tok(k) === " ") k++; const [d, j] = this.dimen(nodes, tok(k) === "=" ? k : i, ctx, false, true); hang(flow, /-/.test(d) ? "" : d, flow.hang?.n); return j; };
-  for (const n of ["all", "no"]) CMDS["sb@hang" + n] = (nodes, i, ctx, flow) => { hang(flow, flow.hang?.w, n); return i; };
+  for (const n of ["all", "no", "one"]) CMDS["sb@hang" + n] = (nodes, i, ctx, flow) => { hang(flow, flow.hang?.w, n === "one" ? "" : n); return i; };
   // (TeX's <dimen>, <glue> and number, read as TeX reads them, for every length: an argument's text, an assignment, \kern's
   //  amount. tok(k): the k-th token, a character, "\\name" or " ". A sign or several, then digits with a point or comma and
   //  one unit in either case (true allowed), or a register or an expression with or without a number before it; one space

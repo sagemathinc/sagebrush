@@ -146,6 +146,16 @@ try {
     check("lists: a chunk that failed: LaTeX's labels and one notice", /1\.A/.test(text(none)) && (html(none).match(/could not be loaded/g) || []).length === 1, text(none));
   }
 
+  // ---- TeX's comparisons (engine/programming.mjs), where they leave no trace of their own: in a number, in a part left
+  //  out; written in the document, or in a file it reads
+  {
+    const words = (rep) => html(rep).replace(/<[^>]+>/g, "").replace(/\s+/g, "");
+    for (const [b, want] of [["\\ifnum\\pdfstrcmp{a}{a}=0 Y\\else N\\fi", "Y"], ["\\iffalse\\ifdim1pt>0pt A\\else B\\fi C\\fi D", "D"]]) {
+      const here = await ask({ text: doc(b) }), once = log.filter((x) => x === "render").length;
+      const there = await ask({ text: doc("\\input{t}"), inputs: { docPath: "/p/main.tex", version: 1, known: [["/p/t.tex", { text: b, version: "1" }]] } });
+      check("programming asked for: " + b, words(here) === want && words(there) === want && once === 1, [html(here), html(there), once]);
+    }
+  }
   // ---- LaTeX's own programming commands (engine/internals.mjs): preloaded by name, asked for where one is reached another way
   {
     const src = (c) => "\\documentclass{article}\n\\makeatletter\\def\\sec{" + c + "{section}{1}{0pt}{2ex}{1ex}{\\bfseries}}\\makeatother\n\\begin{document}\n\\sec{Seen}Text.\n\\end{document}\n";

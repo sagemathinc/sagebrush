@@ -56,7 +56,7 @@ const unitDigest = (u) => u.out.h1 + ":" + u.out.h2 + ":" + u.out.n;
 // (a generator's last value: the whole of it at once)
 export const whole = (g) => { for (;;) { const r = g.next(); if (r.done) return r.value; } };
 // (the machine to its end, given up where opts.pause says so; the time limit is the run's own, not the pause's)
-function* steps(m, pause) { while (m.run(pause)) { yield m; m.timeSrc = undefined; } }
+function* steps(m, pause) { while (m.run(pause)) { yield m; m.was = undefined; } }
 export const coldRun = (files, main, opts) => whole(coldSteps(files, main, opts));
 export const incremental = (prev, edit) => whole(incrementalSteps(prev, edit));
 export function* coldSteps(files, main, opts = {}) {

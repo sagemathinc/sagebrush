@@ -278,26 +278,45 @@ export function install(M) {
   // (a name as \csname reads it, expanded)
   M.nameArg = function () { return this.readCounterName(this.readArgRaw()); };
   // ---- plain TeX's and LaTeX's own, in the machine from the start
-  // (a length's least and greatest value in points, or null: numbers and units; a page's and a line's sizes, which the
-  //  preview doesn't have, somewhere between 1in and 100in; \pagetotal 0, as its pages have no end to come near)
+  // (a length's least and greatest value in sp, TeX's whole 65536ths of a point, or null where it isn't known: numbers and
+  //  units, \dimexpr; a page's and a line's sizes, which the preview doesn't have, somewhere between 1in and 100in;
+  //  \pagetotal 0, as its pages have no end to come near)
+  const PT = 65536, LINE = [72 * PT, 7200 * PT], MAX = 2 ** 30 - 1, DIMS = { "sb@zpt": [0, 0], pagetotal: [0, 0], maxdimen: [MAX, MAX], "p@": [PT, PT] };
+  for (const n of "textheight textwidth hsize vsize linewidth columnwidth paperwidth paperheight pagegoal".split(" ")) DIMS[n] = LINE;
+  // (each a fraction of a point; an em's and an ex's are the font's)
+  const UNITS = { pt: [1, 1], in: [7227, 100], cm: [7227, 254], mm: [7227, 2540], bp: [7227, 7200], pc: [12, 1], dd: [1238, 1157], cc: [14856, 1157], sp: [1, PT], em: 10, ex: 4.3 };
+  const span = (f, x) => [f(x[0]), f(x[1])].sort((a, b) => a - b), cut = (x) => Math.sign(x) * Math.floor(Math.abs(x));
   M.dimRange = function () {
-    let g = 1, s = "", t; while ((t = this.skipSpacesX()) !== null && /^[-+]$/.test(this.toks2str([t]))) if (t === other("-")) g = -g;
-    for (; t !== null && !isCs(t) && /^[\d.,]$/.test(this.toks2str([t])); t = this.nextX()) s += this.toks2str([t]);
+    let g = 1, s = "", t; while ((t = this.skipSpacesX()) === other("-") || t === other("+")) if (t === other("-")) g = -g;
+    const m = isCs(t) ? this.mean(t) : null;
+    if (m && (/^(count|chardef)$/.test(m.type) || m.name === "numexpr")) { this.back(t); const n = this.scanInt(); if (n < 0) g = -g; s = "" + Math.abs(n); t = this.nextX(); }
+    else for (; t !== null && !isCs(t) && /^[\d.,]$/.test(this.toks2str([t])); t = this.nextX()) s += this.toks2str([t]);
     while (t === SPACE_TOK) t = this.nextX();
-    if (s) { g *= parseFloat(s.replace(",", ".")); if (!(Math.abs(g) >= 0)) return null; }
-    const n = nameOf(this, t), by = (a, b) => (g < 0 ? [b * g, a * g] : [a * g, b * g]);
+    const k = s ? parseFloat(s.replace(",", ".")) || 0 : 1, whole = Math.floor(k), part = Math.round((k - whole) * PT), times = (x) => span((v) => g * (whole * v + cut(v * part / PT)), x);
+    const n = t === null ? null : nameOf(this, t);
     if (n !== null) {
-      if (n === "dimexpr") { while ((t = this.nextX()) !== null && nameOf(this, t) !== "relax" && !/^[<>=]$/.test(this.toks2str([t]))); if (nameOf(this, t) !== "relax" && t !== null) this.back(t); return null; }
+      if (n === "dimexpr") { const v = this.dimExpr(); if ((t = this.skipSpacesX()) !== null && nameOf(this, t) !== "relax") this.back(t); return v && times(v); }
       if (/^(wd|ht|dp)$/.test(n)) { const b = this.skipSpacesX(); if (!isCs(b) && b !== null) { this.back(b); this.scanInt(); } return null; }
-      return /^(sb@zpt|pagetotal)$/.test(n) ? [0, 0] : n === "maxdimen" || n === "p@" ? by(...(n === "p@" ? [1, 1] : [16384, 16384])) : /^(text(height|width)|[hv]size|(line|column|paper)width|paperheight|pagegoal)$/.test(n) ? by(72, 7200) : null;
+      if (Object.hasOwn(DIMS, n)) return times(DIMS[n]);
+      if (t === this.stopTok) this.back(t); return null;
     }
-    let u = t === null ? "" : this.toks2str([t]) + this.toks2str([this.nextX() ?? SPACE_TOK]);
-    if (u === "tr") { for (let k = 0; k < 2; k++) this.nextX(); u = this.toks2str([this.skipSpacesX() ?? SPACE_TOK, this.nextX() ?? SPACE_TOK]); }
-    const e = this.nextX(); if (e !== SPACE_TOK && e !== null) this.back(e);
-    // (in TeX's whole 65536ths of a point, the product cut: 1in is less than 72.27pt; an em's and an ex's are the font's)
-    const p = { pt: [1, 1], in: [7227, 100], cm: [7227, 254], mm: [7227, 2540], bp: [7227, 7200], pc: [12, 1], sp: [1, 65536], em: 10, ex: 4.3 }[u.toLowerCase()];
-    if (!s || !p) return null; if (p > 0) return by(p / 2, p * 2.5);
-    const v = Math.sign(g) * Math.floor(Math.round(Math.abs(g) * 65536) * p[0] / p[1]) / 65536; return [v, v];
+    if (t !== null) this.back(t); if (!s) return null;
+    this.scanKeyword("true"); const p = UNITS[Object.keys(UNITS).find((u) => this.scanKeyword(u))]; if (!p) return null;
+    if ((t = this.nextX()) !== SPACE_TOK && t !== null) this.back(t);
+    if (p > 0) return span((x) => g * k * p * x * PT, [0.5, 2.5]);
+    const v = g * Math.floor((whole * PT + part) * p[0] / p[1]); return [v, v];
+  };
+  // (e-TeX's: sums of lengths, each multiplied and divided by whole numbers, rounded)
+  M.dimExpr = function () {
+    let sum = [0, 0], g = 1, t;
+    for (;;) {
+      let x;
+      if ((t = this.skipSpacesX()) === other("(")) { x = this.dimExpr(); if ((t = this.skipSpacesX()) !== other(")") && t !== null) this.back(t); } else { if (t !== null) this.back(t); x = this.dimRange(); }
+      while ((t = this.skipSpacesX()) === other("*") || t === other("/")) { const n = this.scanInt(); x &&= t === other("*") ? span((v) => v * n, x) : n ? span((v) => Math.sign(v / n) * Math.floor(Math.abs(v / n) + 0.5), x) : null; }
+      sum = x && sum && (g > 0 ? [sum[0] + x[0], sum[1] + x[1]] : [sum[0] - x[1], sum[1] - x[0]]);
+      if (t === other("+") || t === other("-")) { g = t === other("+") ? 1 : -1; continue; }
+      if (t !== null) this.back(t); return sum;
+    }
   };
   M.extraPrims = function (P) {
     mathPrims(P);
@@ -306,16 +325,16 @@ export function install(M) {
       const n = x.replace(/\d+/, ""); P.A = P.A.set("m:" + n, meaning("count", { n })); const k = "r:" + n, c = P.isCounterKey(k) ? "C" : "A"; P[c] = P[c].set(k, +x.slice(n.length));
     }
     // (\hangafter 0, every line of the paragraph, or another number of lines than TeX's 1, for \hangindent: engine/lengths.mjs)
-    P.prim("hangafter", function () { this.skipEquals(); const n = this.scanInt(); this.emit(this.csTok(n === 1 ? "relax" : n ? "sb@hangno" : "sb@hangall")); });
+    P.prim("hangafter", function () { this.skipEquals(); const n = this.scanInt(); if (n === 1 && !this.getS("sb:hang")) return; this.setS("sb:hang", n !== 1); this.emit(this.csTok("sb@hang" + (n === 1 ? "one" : n ? "no" : "all"))); });
     // (pdfTeX's comparison of two texts, expanded: -1, 0 or 1)
     P.xprim("pdfstrcmp", function () { const [a, b] = [0, 0].map(() => this.toks2str(this.expanded(this.readArgRaw()))); this.pushList(this.str2toks(a < b ? "-1" : a > b ? "1" : "0")); });
     // (\ifdim: where the two lengths can't be told apart here, said, and the \else's text)
-    P.xprim("ifdim", function () {
-      const a = this.dimRange(), r = this.skipSpacesX(), b = this.dimRange(); let v;
+    P.xprim("ifdim", function () { this.condNum(function () {
+      const a = this.dimRange(); let r = this.skipSpacesX(), v; if (![">", "<", "="].some((c) => r === other(c))) { if (r !== null) this.back(r); r = other("="); } const b = this.dimRange();
       if (a && b) { const [x, y] = r === other(">") ? [b, a] : [a, b]; if (r === other("=")) v = x[1] < y[0] || y[1] < x[0] ? false : x[0] === x[1] && y[0] === y[1] ? true : v; else v = x[1] < y[0] ? true : x[0] >= y[1] ? false : v; }
       if (v === undefined) this.said("ifdim");
-      this.condResult(!!v);
-    }, true);
+      return !!v;
+    }, this.condResult); }, true);
     for (const [nm, type] of [["newcount", "count"], ["newtoks", "toksdef"]]) P.prim(nm, function () {
       const cs = this.nextRaw(), n = nameOf(this, cs); if (n === null || n === "par") { if (cs !== null) this.back(cs); return; }
       const id = nm + "@" + n, again = +(this.getS("sb:reg:" + id) ?? 0);   // (made again: another register, as \let\a\n keeps the first)

@@ -587,8 +587,7 @@ export class Machine {
   // ---------------- conditionals
   pushCond(kind) { if (this.conds.length >= this.limits.conds) throw new BoundError("E-BOUND-IF"); this.conds.push(kind); }
   // skip tokens of the false branch; stops after \else (want 'else'), at \or (for \ifcase), or after \fi
-  skipBranch(stopAtElse, orCount) {
-    let depth = 0;
+  skipBranch(stopAtElse, orCount, depth = 0) {
     for (;;) {
       const t = this.nextRaw();
       if (t === null) { this.d("E-INCOMPLETE-IF"); return "eof"; }
@@ -602,10 +601,27 @@ export class Machine {
       if (depth === 0 && m.name === "or" && orCount !== undefined) { if (--orCount.n === 0) return "or"; }
     }
   }
-  condResult(b) {
+  // (a number read in a test: an \else, \or or \fi just after it ends the number, not the test, as TeX's \relax there does:
+  //  stopTok, taken away again; one more, in a test that isn't whole, is left out. Then then(what f read, the test's place
+  //  in conds: one begun in the number may still be open above it)
+  condNum(f, then) {
+    const k = this.conds.length; this.pushCond("num");
+    const v = f.call(this), t = this.nextRaw(); if (t !== null && t !== this.stopTok) this.back(t);
+    then.call(this, v, k);
+  }
+  condEnd(t) {
+    const k = this.conds.length - 1; if (!/^num/.test(this.conds[k])) return false;
+    if (this.conds[k] === "num") { this.conds[k] = "num!"; this.pushList([this.stopTok ??= this.csTok("sb@stop"), t]); }
+    return true;
+  }
+  condResult(b, k) {
     if (this.unlessNext) { b = !b; this.unlessNext = false; }
-    this.pushCond("if");
-    if (!b) { const r = this.skipBranch(true); if (r === "else") this.conds[this.conds.length - 1] = "else"; }
+    if (k === undefined) { k = this.conds.length; this.pushCond("if"); } else this.conds[k] = "if";
+    if (!b) this.condSkip(k);
+  }
+  condSkip(k, n) {
+    const open = this.conds.length - 1 - k; this.conds.length = k + 1;
+    if (this.skipBranch(true, n, open) === "else") this.conds[k] = "else";
   }
 
   // ---------------- groups
@@ -847,9 +863,10 @@ export class Machine {
     P.xprim("endinput", function () { const f = this.topFile(); if (f) f.endinput = true; });
     // conditionals
     const C = (name, fn) => P.xprim(name, function () { this.condResult(fn.call(this)); }, true);
+    const N = (name, fn) => P.xprim(name, function () { this.condNum(fn, this.condResult); }, true);
     C("iftrue", () => true); C("iffalse", () => false);
-    C("ifnum", function () { const a = this.scanInt(); const r = this.skipSpacesX(); const b = this.scanInt(); const op = r === null ? 61 : codeOf(r); return op === 60 ? a < b : op === 62 ? a > b : a === b; });
-    C("ifodd", function () { return (this.scanInt() & 1) === 1; });
+    N("ifnum", function () { const a = this.scanInt(), r = this.skipSpacesX(), cs = r !== null && isCs(r); if (cs) this.back(r); const b = this.scanInt(), op = r === null || cs ? 61 : codeOf(r); return op === 60 ? a < b : op === 62 ? a > b : a === b; });
+    N("ifodd", function () { return (this.scanInt() & 1) === 1; });
     C("ifx", function () { const a = this.nextRaw(), b = this.nextRaw(); for (const t of [a, b]) if (t !== null && isCs(t) && this.mean(t) === undefined && !/^@?undefined$/.test(this.intern.name(t))) this.condUnsure?.(); return this.sameMeaning(a, b); });
     C("if", function () { const a = this.nextXNonCs(), b = this.nextXNonCs(); return a.code === b.code; });
     C("ifcat", function () { const a = this.nextXNonCs(), b = this.nextXNonCs(); return a.cat === b.cat; });
@@ -857,19 +874,16 @@ export class Machine {
     C("ifdefined", function () { const t = this.nextRaw(); const m = t === null ? undefined : this.mean(t); if (m === undefined && t !== null && isCs(t)) this.condUnsure?.(); return m !== undefined && !(m.type === "prim" && m.name === "relax" && false); });
     C("ifcsname", function () { let s = ""; for (;;) { const t = this.nextX(); if (t === null) break; if (isCs(t)) { if (this.intern.name(t) === "endcsname") break; continue; } s += String.fromCodePoint(codeOf(t)); } const d = this.getS("m:" + s) !== undefined; if (!d) this.condUnsure?.(); return d; });
     P.xprim("ifcase", function () {
-      const n = this.scanInt(); this.pushCond("case");
-      if (n === 0) return;
-      const r = this.skipBranch(true, { n });
-      if (r === "else") this.conds[this.conds.length - 1] = "else";
+      this.condNum(this.scanInt, function (n, k) { this.conds[k] = "case"; if (n) this.condSkip(k, { n }); });
     }, true);
     P.xprim("unless", function () {
       const t = this.nextRaw(); const m = t === null ? undefined : this.mean(t);
       if (!m || !m.cond || m.name === "ifcase") { this.d("E-UNLESS"); return; }
       this.unlessNext = true; this.back(t);
     });
-    P.xprim("else", function () { const top = this.conds[this.conds.length - 1]; if (!top) { this.d("E-EXTRA-ELSE"); return; } this.skipBranch(false); });
-    P.xprim("or", function () { const top = this.conds[this.conds.length - 1]; if (!top) { this.d("E-EXTRA-OR"); return; } this.skipBranch(false); });
-    P.xprim("fi", function () { if (!this.conds.length) { this.d("E-EXTRA-FI"); return; } this.conds.pop(); this.condPopped?.(); });
+    P.xprim("else", function (t) { if (this.condEnd(t)) return; const top = this.conds[this.conds.length - 1]; if (!top) { this.d("E-EXTRA-ELSE"); return; } this.skipBranch(false); });
+    P.xprim("or", function (t) { if (this.condEnd(t)) return; const top = this.conds[this.conds.length - 1]; if (!top) { this.d("E-EXTRA-OR"); return; } this.skipBranch(false); });
+    P.xprim("fi", function (t) { if (this.condEnd(t)) return; if (!this.conds.length) { this.d("E-EXTRA-FI"); return; } this.conds.pop(); this.condPopped?.(); });
     // --- unexpandable
     P.prim("relax", function () {});
     // (where no number is read, before a length's unit or a register, as in \hspace{\numexpr2*\value{q}\relax pt}, or in text:

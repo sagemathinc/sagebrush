@@ -9,7 +9,8 @@
 // and what the logs got, places in the source moved by the edit's length. The end of a render (references, the
 // contents, the title) is done anew each time, over the whole page, by the renderer itself.
 //
-// What this can't be sure of is drawn whole, as without it: a document with code items, beamer, an environment that
+// What this can't be sure of is drawn whole, as without it: pictures whose address the host makes from their place in the
+// source (opts.imageUrl), a document with code items, beamer, an environment that
 // never ends, a state that holds a function. The page is the one a render from the start gives, problems and places
 // included (test-latex-redraw.mjs).
 
@@ -75,13 +76,14 @@ export function install({ quiet }) {
       len: Object.fromEntries([...LOGS, ...MAPS].map((k) => [k, count(R, k)])), at: R.lastPos,
     };
   };
-  // (between paragraphs at the top of the page)
-  const rest = (flow) => flow.stack.length === 1 && flow.runs === null && !flow.pgAfter && !flow.hang;
+  // (between paragraphs at the top of the page, and not after a space or a page break, which one more joins)
+  const JOINED = /^<div class="(?:vsp|newpage)/;
+  const rest = (flow) => flow.stack.length === 1 && flow.runs === null && !flow.pgAfter && !flow.hang && !JOINED.test(flow.root.items.at(-1));
 
   return function redraw(R, events, nodes, di) {
     const old = R.opts.last ?? null, { shift } = R.opts;
     R.mathRefs = [];
-    if (di < 0 || !quiet() || R.sageItems.length || R.exam || events.some((e) => typeof e === "object" && e.k === "err" && (e.code === "expr" || e.code === "envend"))) return null;
+    if (di < 0 || !quiet() || typeof R.opts.imageUrl === "function" || R.sageItems.length || R.exam || events.some((e) => typeof e === "object" && e.k === "err" && (e.code === "expr" || e.code === "envend"))) return null;
     const rec = { events, open: nodes.open, places: [], given: [R.opts.algorithmExcluded, R.opts.images, R.opts.run], how: "whole" };
     // the edit: P events the same before it, S after it
     let from = null, P = 0, S = 0;
@@ -124,6 +126,7 @@ export function install({ quiet }) {
     // (the state here the one kept at o: then the walk has nothing new to say)
     const region = (k, o) => [(R[k] ?? []).slice(from.len[k]), old.logs[k].slice(from.len[k], o.len[k])];
     const joins = (o) => {
+      if (!o.items !== !flow.root.items.length) return false;
       if (frames.length !== o.path.length + 1 || !o.path.every((ei, i) => (ei >= old.events.length - S ? ei + dE : ei) === frames[i + 1].ei)) return false;
       if (R.lastPos !== move(o.at) || Math.max(R.problems.length, old.end.len.problems) > 480 || R.pre.length !== o.len.pre || !samples(others(R.stats), o.samples, old.end.samples)) return false;
       for (const [k, v] of Object.entries(o.flow)) if (!Object.is(flow[k], k === "pos" || k === "parPos" ? move(v) : v)) return false;
@@ -271,7 +274,8 @@ const FIRST = 20000;
 /** (render) => starter(engine, text, opts) => {step(ms), drop()}: engine/pipeline.mjs Engine.start */
 export const starter = (render) => (E, text, opts) => {
   const was = { ...E }, g = E.steps(text, opts);
-  let over = null, first = true, broken = null;
+  // (world: what a run sets outside its engine, put back at each step: another engine may have run between two)
+  let over = null, first = true, broken = null, world = null;
   // the first pages of what is read so far: a drawing of their own, with "?" where the rest would tell. Not of an edit,
   // whose page is there, and none that asks for a chunk or says more than the whole will
   const look = (m) => {
@@ -280,7 +284,7 @@ export const starter = (render) => (E, text, opts) => {
     if (ev.length < FIRST) return null;
     first = false;
     const s = render(ev, m.intern, E.opts);
-    return Object.entries(s).some(([k, v]) => v === true && k.startsWith("need")) ? null : { chunks: s.chunks, chunkPos: s.chunkPos };
+    return Object.entries({ ...s, ...E.asks(ev, m.intern, s, [text]) }).some(([k, v]) => v === true && k.startsWith("need")) ? null : { chunks: s.chunks, chunkPos: s.chunkPos };
   };
   const drop = () => {
     if (E.running !== self) return;
@@ -300,7 +304,8 @@ export const starter = (render) => (E, text, opts) => {
       if (broken || E.running !== self) throw broken ?? new Error("dropped");
       E.until = now() + ms;
       try {
-        const r = g.next();
+        if (world) E.world(world);
+        const r = g.next(); world = E.world();
         if (r.done) { delete E.until; delete E.running; return (over = { done: true, result: r.value }); }
         return { done: false, at: Math.max(0, r.value.lastPos ?? r.value.mainPos?.() ?? 0), ...look(r.value) };
       } catch (e) { broken = e; drop(); throw e; }

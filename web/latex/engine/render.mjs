@@ -655,6 +655,7 @@ class Renderer {
     if (BEAMER_CMDS.has(name)) this.needBeamer = true;
     // (in the preamble, a command the preview doesn't know draws nothing and isn't said, unless check finds it misspelt:
     //  packages.ts classify, "Undefined control sequence")
+    if (/^sb@hang/.test(name)) { this.needLengths = true; return; }
     if (this.inPreamble) { this.prePush({ kind: "precommand", name, ...this.where() }); return; }
     if (name === "addvspace" || name === "hangindent") this.needLengths = true;
     this.stats.unknownCommands++; this.unknown.set(name, (this.unknown.get(name) || 0) + 1);
@@ -2563,7 +2564,7 @@ Renderer.prototype.parseColor = function (model, spec) {
 
 // ------------------------------------------------------------------ entry
 export const render = (...a) => whole(renderSteps(...a));
-export function* renderSteps(events, intern, opts) {
+export function* renderSteps(events, intern, opts = {}) {
   let R = new Renderer(opts), chunks;
   // (after an edit, the last render's labels and bibliography for a reference ahead of its label: one run instead of two,
   //  kept when each such reference is what this run's own give. Otherwise as from the start)

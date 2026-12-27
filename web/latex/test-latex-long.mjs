@@ -5,7 +5,7 @@
 //   bun web/latex/test-latex-long.mjs
 import katex from "katex";
 import { Engine } from "./engine/pipeline.mjs";
-import { setKatex, installLists, installRefNames, installTables, installInternals } from "./engine/render.mjs";
+import { render, setKatex, installLists, installRefNames, installTables, installInternals } from "./engine/render.mjs";
 import { incremental, coldRun, sameAsCold } from "./engine/incremental-demo.mjs";
 
 installInternals(await import("./engine/internals.mjs")); installLists(await import("./engine/lists.mjs"));
@@ -22,8 +22,13 @@ const whole = (r) => JSON.stringify([r.chunks, r.chunkPos, r.problems, r.stats.o
   const r = new Engine().update(doc("\\long\\def\\p{" + "abcdefghi ".repeat(1000) + "\\par}\n" + "\\p\n\n".repeat(320) + "The last line."), {});
   ok("a long document is not stopped", r.stats.outcome === "ok" && text(r).trimEnd().endsWith("The last line."), r.stats.outcome);
 }
+// (and as much from one macro, its lists read on)
+{
+  const r = new Engine().update(doc("\\def\\p{" + "word ".repeat(2000) + "\\par}\\def\\ten{" + "\\p".repeat(61) + "}\\def\\batch{" + "\\ten".repeat(10) + "}\\batch End."), {});
+  ok("a long output from one macro is not stopped", r.stats.outcome === "ok" && r.stats.events > 6e6 && text(r).trimEnd().endsWith("End."), [r.stats.outcome, r.stats.events]);
+}
 // 2. a macro that never ends: stopped, with what came before it
-for (const [what, body, code] of [["output", "\\def\\r{x\\r}Before. \\r After.", "E-BOUND"], ["nothing", "\\def\\r{\\relax\\r}Before. \\r After.", "E-BOUND"]]) {
+for (const [what, body, code] of [["output", "\\def\\r{x\\r}Before. \\r After.", "E-BOUND"], ["nothing", "\\def\\r{\\relax\\r}Before. \\r After.", "E-BOUND"], ["words from others, inside another", "\\def\\p{" + "word ".repeat(900) + "}\\def\\r{\\p\\p\\p\\r}\\def\\s{x\\r y}Before. \\s After.", "E-BOUND"]]) {
   const r = new Engine().update(doc(body), {});
   ok("a macro that never ends is stopped (" + what + ")", String(r.stats.outcome).startsWith(code) && text(r).includes("Before.") && !text(r).includes("After."), r.stats.outcome);
 }
@@ -75,4 +80,6 @@ const LONG = doc(body.join(""), "\\def\\w{out}\\newcounter{c}");
     ok("the \\begin's place after " + JSON.stringify(x), want.problems.some((p) => p.kind === "envend" && p.bl > 0) && whole(got) === whole(want), JSON.stringify([got.problems, want.problems]));
   }
 }
+// 6. the renderer by itself, its options left out
+{ const r = coldRun(new Map([["main.tex", doc("Hello")]]), "main.tex", {}); ok("render without options", render(r.units.flatMap((u) => u.ev), r.intern).chunks.join("") === '<div class="p">Hello</div>'); }
 console.log(bad ? bad + " of " + n + " failed" : "ok: " + n + " checks"); process.exit(bad ? 1 : 0);

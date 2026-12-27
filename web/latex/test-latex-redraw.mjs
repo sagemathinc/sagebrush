@@ -10,12 +10,17 @@ import * as R from "./engine/render.mjs";
 
 R.setKatex(katex.renderToString, katex.__renderToHTMLTree);
 for (const f of ["RefNames", "Tables", "Natbib", "Lists", "Internals", "Lengths", "Mathfix", "Figures", "Redraw"]) R["install" + f](await import("./engine/" + f.toLowerCase() + ".mjs"));
+// (before the programming chunk is there: no first pages of a text that needs it)
+const looks = (text) => { const s = new Engine().start(text, {}); for (let k = 0; ; ) { const r = s.step(-1); if (r.chunks) k++; if (r.done) return [k, r.result.needProgramming, r.result.chunks[0]].join(); } };
+const LOOKS = ["\\ifdim1pt<2pt Y\\else N\\fi", "Z"].map((x) => looks("\\documentclass{article}\\begin{document}" + x + "\n\n" + ("word ".repeat(320) + "\n\n").repeat(63) + "\\end{document}"));
 installProgramming(await import("./engine/programming.mjs"));
 let n = 0, bad = 0;
 const ok = (what, cond, more = "") => { n++; if (!cond) { bad++; console.log("FAIL " + what + (more ? "\n  " + String(more).slice(0, 700) : "")); } };
 const show = (r) => JSON.stringify([r.chunks, r.chunkPos, r.problems, r.stats.outcome, r.stats.unknown, r.stats.formulas, r.stats.katexErrors, r.stats.katexErrorSamples, r.stats.labels, r.stats.refs, r.stats.toc, r.cites, r.imageRefs]);
 const differ = (x, y) => { if (x === y) return ""; let i = 0; while (x[i] === y[i]) i++; return "got  " + x.slice(Math.max(0, i - 80), i + 200) + "\n  want " + y.slice(Math.max(0, i - 80), i + 200); };
 const whole = (text, opts) => show(new Engine({ ...opts, keepFrom: Infinity }).update(text, { cold: true }));
+
+ok("no first pages before a chunk they need", LOOKS[0].startsWith("0,true,") && LOOKS[1] === '1,false,<div class="p">Z</div>', LOOKS);
 
 // 1. (long enough for a place before the edits: what is read again, some forty paragraphs, counts as changed.) What
 //    the edits below reach, and how much of the page is drawn: "part" (it met the old page again), "on" (to the
@@ -68,6 +73,27 @@ for (const [what, t, a, b, how] of EDITS) {
   const u = t.replace("Paragraph 90 ", "Paragraph 90x "), x = show(e.update(u, {})), y = whole(u, { images: { "p.png": url } });
   ok("a picture that comes with an edit", x === y && y.includes(url), differ(x, y));
 }
+// (a picture's address made from its place in the source, the CLI's: each its new one)
+{
+  const t = D(long.replace(par(300), "\\includegraphics{p.png}\n\n"), "\\usepackage{graphicx}"), o = { images: { "p.png": "data:image/png;base64,AAAA" }, imageUrl: (v, w) => v + "-" + w.at }, e = new Engine({ ...o, keepFrom: 0, step: 20 });
+  e.update(t, { cold: true });
+  const u = t.replace("Paragraph 90 ", "Paragraph 90x "), x = show(e.update(u, {})), y = whole(u, o), at = (r) => /AAAA-(\d+)/.exec(r)?.[1];
+  ok("a picture's address made from its place", x === y && +at(y) === +at(whole(t, o)) + 1, differ(x, y));
+}
+// (spaces and page breaks that the next one joins: no place between the two, wherever they stand; every place taken)
+for (const [a, b] of [["\\vspace{3pt}\\addvspace{10pt}", "max(3.00pt,10.00pt)"], ["\\vspace{3pt}\n\n\\addvspace{10pt}", "max(3.00pt,10.00pt)"], ["\\newpage\n\n\\newpage", "newpage"]]) {
+  let same = 0, n = 0;
+  for (const step of [1, 7, 20]) for (const k of [91, 93, 96, 200, 299]) {
+    const t = D(long.replace("Paragraph " + k + " ", a + "\n\nParagraph " + k + " ")), u = t.replace("Paragraph 90 ", "Paragraph 90x "), v = u.replace(a, ""), e = new Engine({ keepFrom: 0, step });
+    e.update(t, { cold: true });
+    for (const w of [u, v, t]) { n++; const y = whole(w); if (show(e.update(w, {})) === y && (w === v || y.includes(b))) same++; }
+  }
+  ok("joined: " + JSON.stringify(a), same === n, same + " of " + n);
+}
+{
+  const W = (n) => "word ".repeat(n), P = W(320) + "\n\n", t = "\\documentclass{article}\\begin{document}" + P.repeat(33) + W(320) + "edit\n\n" + W(299) + "\n\n\\vspace{3pt}\\addvspace{10pt}\n\n" + P.repeat(33) + "\\end{document}", u = t.replace("edit", "edited"), e = new Engine();
+  e.update(t, { cold: true }); const x = show(e.update(u, {})), y = whole(u); ok("a space that joins the one before, at the ordinary places", x === y && y.includes("max(3.00pt,10.00pt)"), differ(x, y));
+}
 // 2. in steps (Engine.start): what a step gives, the first pages, and an engine left as it was by drop. A step of no time
 //    stops at each place it can
 const stepped = (e, text, opts, stop = Infinity) => { const s = e.start(text, opts); for (let i = 0; i < stop; i++) { const r = s.step(-1); steps++; if (r.done) return r.result; } s.drop(); return null; };
@@ -87,6 +113,15 @@ let steps = 0;
   const a = e.start(u); a.step(-1); const b = e.update(v, {}); let said = ""; try { a.step(-1); } catch (x) { said = x.message; }
   ok("steps: an update drops the one before", said === "dropped" && show(b) === whole(v), said);
   const c = new Engine({}).start(D(long)), r = c.step(1); ok("steps: a short document in one", r.done && show(r.result) === whole(D(long)));
+}
+
+// (another engine's run between two steps: the first one's inputs, name and names are still its own)
+{
+  const inp = (job, words) => ({ jobname: job, files: new Map([["k", words]]), resolve: (n) => (n === "chapter" ? { key: "k" } : { why: "not found" }) });
+  const t = (w) => D(pars(0, 900) + w + " \\jobname. \\input{chapter}\n\n"), a = new Engine({ keepFrom: 0 }), b = new Engine({ keepFrom: 0 });
+  const x = a.start(t("First"), { inputs: inp("book", "Chapter text.") }), y = b.start(t("Second"), { inputs: inp("notes", "Other words.") }), got = [null, null]; let turns = 0;
+  while (!got[0] || !got[1]) { turns++; [x, y].forEach((s, i) => { if (!got[i]) { const r = s.step(-1); if (r.done) got[i] = r.result; } }); new Engine().update("\\documentclass{article}\\begin{document}\\newcommand{\\own}{o}\\own\\end{document}", {}); }
+  ok("steps of two engines in turn", turns > 10 && got[0].chunks.at(-1).includes("First book. Chapter text.") && got[1].chunks.at(-1).includes("Second notes. Other words."), [turns, got[0].chunks.at(-1), got[1].chunks.at(-1)]);
 }
 
 // (a short document keeps nothing)

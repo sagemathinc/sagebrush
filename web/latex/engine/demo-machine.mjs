@@ -100,6 +100,8 @@ const CLASS_NAMES = [[/^(mnras|aastex[67]\d*)$/, JOURNAL_NAMES]];
 export function addClassNames(rows) { CLASS_NAMES.push(...rows); }
 let POS_EPOCH = 0;
 export function setPosEpoch(n) { POS_EPOCH = n; }
+// (all a run has set here: read, and with a given, set again: engine/redraw.mjs, another engine's run between its steps)
+export const world = (a) => { if (a) [POS_EPOCH, PY, INPUT_RESOLVE, INPUT_JOB, LOCAL_STY, STY_READ, CLOCK] = a; return [POS_EPOCH, PY, INPUT_RESOLVE, INPUT_JOB, LOCAL_STY, STY_READ, CLOCK]; };
 // PythonTeX (a), plan r3.1: the results pass's (engine/pythontex.mjs) read-back, called on the machine with each item's
 // marker and where it was read (and with none for \printpythontex); null in the source pass, which reads nothing back
 let PY = null;
@@ -742,14 +744,19 @@ export class Machine extends CoreMachine {
   numeric(f) { const was = this.inNum; this.inNum = true; try { return f(); } finally { this.inNum = was; } }
   noNumber() { this.mark({ k: "lists" }); this.pushList(this.str2toks("0")); }
   mean(t) { const m = super.mean(t); return m === undefined && this.inNum ? (t === this.valTok ? VALUE : this.numCs?.(t)) : m; }
-  // (a macro that never ends reads nothing more of the source: only a run that has got no further in it, for
-  //  TIME_LIMIT_MS or MAX_EVENTS pieces of output, is stopped; a long document's is not)
+  // (a macro that never ends gets no further: neither in the source nor in the lists of tokens it runs from, each round a
+  //  new one. Only a run that has got no further for TIME_LIMIT_MS or MAX_EVENTS pieces of output is stopped)
   charge(n) {
     super.charge(n); if (this.sincePoll !== 0) return;
-    if (this.timeSrc !== this.srcTokens) { this.timeSrc = this.srcTokens; this.deadline = Date.now() + TIME_LIMIT_MS; }
-    else if (Date.now() > this.deadline) throw new BoundError("E-BOUND-TIME");
+    if (this.further()) { this.deadline = Date.now() + TIME_LIMIT_MS; this.nev = 0; } else if (Date.now() > this.deadline) throw new BoundError("E-BOUND-TIME");
   }
-  tooMuch() { if (this.outSrc === this.srcTokens) throw new BoundError("E-BOUND-OUTPUT", "events"); this.outSrc = this.srcTokens; this.nev = 1; }
+  // (since it last had: the deepest list open then and now, read on)
+  further() {
+    const s = this.stack, w = this.was; let k = 0;
+    if (w && this.wasSrc === this.srcTokens) { while (k < w.length && s[k] === w[k][0]) k++; if (!k || !(s[k - 1].i > w[k - 1][1])) return false; }
+    this.wasSrc = this.srcTokens; this.was = s.map((f) => [f, f.i]); return true;
+  }
+  tooMuch() { throw new BoundError("E-BOUND-OUTPUT", "events"); }
   beginGroup(kind) { super.beginGroup(kind); if (kind === "brace") { this.top().at = this.ev.length; this.mark({ k: "o" }); } }
   // (a } or \egroup too many, which TeX goes on without: no brace is open, or the last group is \begingroup's. In a
   //  command's argument the } is that argument's end, whatever was left open in it)
