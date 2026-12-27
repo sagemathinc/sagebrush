@@ -579,6 +579,40 @@ window.runArriving = async () => {
     const d = await e.again();
     out.lag = { got: nums(d), other: d.cells[0].code };
   }
+  // (…puts back an older one meanwhile, or merges the cell with one that has a hundred more: each number is one of those written)
+  const I8 = "123456789012345678", I9 = "123456789012345679", I0 = "123456789012345680", FAR = "223456789012345678", all = (d) => [...toIpynb(d).matchAll(/\d{16,}|NaN/g)].map((m) => m[0]);
+  {
+    const e = await journaled("/lag-back.ipynb", inFile(num({ x: I9 })));
+    e.nb.replace(inFile(num({ x: I8 }))); await e.nb.saved();
+    const first = e.at((d) => all(d).join() === I9);
+    e.st.history.record(inFile(num({ x: FAR })), e.st.history.docOfHead()); await e.st.patches.appending;
+    e.nb.replace(first); await e.nb.saved();
+    const shown = all(e.nb.snapshot()); await e.done();
+    out.lagBack = { found: !!first, shown, got: all(await e.again()) };
+  }
+  out.lagMerge = [];
+  for (const n of [99, 100, 150]) {
+    const LIST = Array.from({ length: n }, (_, i) => `${BigInt(FAR) + 100n * BigInt(i)}`);
+    const upper = num({ id: I8 }), lower = num({ list: `[${LIST.join()}]` }, "{}", "two");
+    const e = await journaled(`/lag-merge-${n}.ipynb`, inFile(upper + lower));
+    e.st.history.record(inFile(num({ id: I0 }) + lower), e.st.history.docOfHead()); await e.st.patches.appending;
+    const el = e.nb.cells()[1].el;
+    el.focus(); el.dispatchEvent(new KeyboardEvent("keydown", { key: "m", shiftKey: true, bubbles: true }));
+    for (let i = 0; i < 100 && e.nb.cells().length > 2; i++) await new Promise((r) => setTimeout(r, 20)); e.nb.flush(); await e.nb.saved(); await e.done();
+    const d = await e.again(), got = all(d);
+    out.lagMerge.push({ n, cells: d.cells.length, id: got[0], list: J(got.slice(1)) === J(LIST) });
+  }
+  // (a version from before versions said anything of such numbers, put back: what it didn't change is as it was)
+  out.older = {};
+  for (const [what, x] of [["an integer", I8], ["NaN", "NaN"]]) {
+    const e = await journaled(`/older-${what.length}.ipynb`, inFile(num({ x })));
+    const c = e.nb.cells()[0]; c.ta.value = "changed"; c.ta.dispatchEvent(new Event("input")); await e.nb.saved();
+    const v = H.recordsOf(e.at((d) => d.cells[0].code === "o")), said = v.some((r) => r.numbers), old = H.docOfRecords(v.map(({ numbers: _, ...r }) => r));
+    e.nb.replace(old); await e.nb.saved();
+    const shown = all(e.nb.snapshot()); await e.done();
+    const d = await e.again();
+    out.older[what] = { said, code: d.cells[0].code, shown, got: all(d), want: [x] };
+  }
   {
     const cell = (a) => ({ mode: "python", cells: [{ id: "one", type: "raw", code: "a", ...(a ? { attachments: a } : {}) }] });
     const e = await journaled("/order.ipynb", cell({ x: T("x"), y: T("y") })), said = [];

@@ -176,6 +176,8 @@ export function markedAttachments(cell: any): any {
 }
 /** ...and a copy of them, for another cell. */
 export const exactAttachments = (cell: any): any => structuredClone(markedAttachments(cell));
+/** Whether a value may be a number that JSON changed. */
+const unsure = (v: unknown): boolean => v === null || typeof v === "number" && Math.abs(v) >= 9e15;
 /** A cell's notes of its attachments' numbers alone: what goes with the attachments where its metadata doesn't (the
  * versions of a notebook's history, web/notebook/history.js).  {}: they have none, though a value could be a number's that
  * JSON changed; null: none is needed (or, in a version from before these notes, nothing is known). */
@@ -185,15 +187,46 @@ export function attachmentNotes(c: any): Record<string, string> | null {
   if (own.length) return Object.fromEntries(own) as Record<string, string>;
   for (const todo: any[] = [c?.attachments]; todo.length;) {
     const o = todo.pop();
-    if (object(o)) for (const v of Object.values(o)) if (v === null || typeof v === "number" && Math.abs(v) >= 9e15) return {}; else if (object(v)) todo.push(v);
+    if (object(o)) for (const v of Object.values(o)) if (unsure(v)) return {}; else if (object(v)) todo.push(v);
   }
   return null;
 }
 /** The attachments of a cell from such a version, its `numbers` marked.  (Two versions merged can have the notes of both.) */
 export const versionAttachments = (c: any): any => putNumbers({ metadata: { sagebrush: { numbers: c.numbers } }, attachments: c.attachments }, 10 * NOTES_MAX).attachments;
-/** A cell from such a version, its `numbers` noted in its metadata (`metadata`: the one it has now, if it names none). */
+/** Such a version's cell record as versions are merged: its attachments with every number in them that JSON may have changed
+ * marked, those that are as they were too.  (One from a version that says nothing of them: as it is.) */
+export function mergeRecord(r: any): any {
+  if (!r?.numbers || !r.attachments) return r;
+  const { numbers: _, ...c } = r, out = { ...c, attachments: structuredClone(versionAttachments(r)) };
+  for (const todo: any[] = [out.attachments]; todo.length;) {
+    const o = todo.pop();
+    for (const k of Object.keys(o)) if (unsure(o[k])) o[k] = MARK + JSON.stringify(o[k]); else if (object(o[k])) todo.push(o[k]);
+  }
+  return out;
+}
+/** ...and what came of it, as a version keeps it: ordinary values, and the notes of those that aren't as they were. */
+export function mergedRecord(r: any): any {
+  let some = false;
+  for (const todo: any[] = [r?.attachments]; todo.length;) {
+    const o = todo.pop();
+    if (object(o)) for (const k of Object.keys(o)) {
+      if (object(o[k])) todo.push(o[k]);
+      else if (isMark(o[k])) { some = true; if (JSON.stringify(valueOf(o[k])) === numberText(o[k])) o[k] = valueOf(o[k]); }
+    }
+  }
+  if (!some) return r;
+  const c = withAttachments(null, r.attachments);
+  return { ...r, attachments: c.attachments, numbers: c.metadata?.sagebrush.numbers ?? {} };
+}
+/** A cell from such a version, its `numbers` noted in its metadata (`metadata`: the one it has now, if it names none).
+ * Of a version that says nothing of them (null), the notes the cell has now stay, each where its value is still that one. */
 export function withAttachmentNotes(c: any, metadata: any = null): any {
-  if (!c?.numbers) return c;
+  if (!c || !("numbers" in c)) return c;
+  if (!c.numbers) {
+    const { numbers: _, ...cell } = c, now = attachmentNotes({ metadata: "metadata" in c ? c.metadata : metadata });
+    if (!now) return cell;
+    c = { ...cell, numbers: now };
+  }
   const { numbers: _, ...cell } = c;
   const r = withAttachments("metadata" in c ? c.metadata : metadata, versionAttachments(c));
   return { ...cell, ...(r.metadata || "metadata" in c ? { metadata: r.metadata } : {}), attachments: r.attachments };

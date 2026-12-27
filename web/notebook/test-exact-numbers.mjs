@@ -7,6 +7,7 @@ import { fromNbformat } from "./nbformat.js";
 import { NOTES_MAX, attachmentNotes, exactAttachments, exactNotebook, parseExact, parseNotebook, stringifyExact, unmark, withAttachmentNotes, withAttachments, withMark } from "../../src/exact-json.ts";
 import { Counter, notebookBytes, notebookSlices, sizes } from "../workspace/export/stream";
 import { published } from "../share-client/versions";
+import { docOfRecords, exactRecords3, fromRecords, notebookCodec, recordsOf, toRecords } from "./history.js";
 import { ipynbObject } from "../workspace/file-bytes";
 
 let checks = 0;
@@ -283,6 +284,31 @@ same(exactAttachments({ attachments: {} }), null, "no attachments: none");
 same([1, 2 ** 53, -9.1e15, null, "9007199254740993", 1.5].map((v) => attachmentNotes({ attachments: { a: { "application/json": [v] } } })), [null, {}, {}, {}, null, null], "a version's notes");
 same(withAttachmentNotes({ id: "a", attachments: { a: 2 ** 53 }, numbers: {} }, { t: 1, sagebrush: { numbers: { '["attachments","a"]': "9007199254740993" } } }), { id: "a", attachments: { a: 2 ** 53 }, metadata: { t: 1 } }, "a version without notes: the cell's go");
 same(withAttachmentNotes({ id: "a", attachments: { a: 2 ** 53 }, numbers: {} }), { id: "a", attachments: { a: 2 ** 53 } }, "...and no metadata made");
+// …of one from before versions said it, nothing is known: the cell's stay where the value is still that one
+same(withAttachmentNotes({ id: "a", attachments: { a: 2 ** 53, b: 2 ** 53 + 2 }, numbers: null }, { sagebrush: { numbers: { '["attachments","a"]': "9007199254740993", '["attachments","b"]': "9007199254740993" } } }), { id: "a", attachments: { a: 2 ** 53, b: 2 ** 53 + 2 }, metadata: { sagebrush: { numbers: { '["attachments","a"]': "9007199254740993" } } } }, "a version that says nothing of notes: the cell's stay");
+// …as such a version comes from the history: said to say nothing, and the same record again
+{
+  const was = [{ type: "settings", kernel: "python3" }, { type: "cell", id: "a", pos: 0, input: "", cell_type: "raw", attachments: { a: { "application/json": 2 ** 53 } } }];
+  same([docOfRecords(was).cells[0].numbers, recordsOf(docOfRecords(was))], [null, was], "a version that says nothing of notes, read and written again");
+}
+// two versions merged: a cell's attachments and their numbers' notes as one, in the page's merge and in the history's own
+{
+  const LIST = Array.from({ length: 100 }, (_, i) => `${223456789012345678n + 100n * BigInt(i)}`);
+  const cell = (x, more = "") => open(`{"cells":[{"cell_type":"raw","id":"a","metadata":{},"source":[],"attachments":{"id":{"application/json":${x}}${more}}}],"metadata":{},"nbformat":4,"nbformat_minor":5}`);
+  const ids = (d) => [...toIpynb(d).matchAll(/\d{16,}|null|1e400/g)].map((m) => m[0]);
+  const list = `,"list":{"application/json":[${LIST.join()}]}`;
+  for (const [what, base, a, b, want] of [
+    ["replaced on both sides, one by a number of the same double", cell("123456789012345678"), cell("223456789012345678"), cell("123456789012345679"), ["123456789012345679"]],
+    ["the same, the other way", cell("123456789012345678"), cell("123456789012345679"), cell("223456789012345678"), ["223456789012345678"]],
+    ["changed on one side to the double itself, a hundred more added on the other", cell("123456789012345678"), cell("123456789012345680"), cell("123456789012345678", list), ["123456789012345680", ...LIST]],
+    ["the same, the other way", cell("123456789012345678"), cell("123456789012345678", list), cell("123456789012345680"), ["123456789012345680", ...LIST]],
+    ["null for 1e400 on one side, a name added on the other", cell("1e400"), cell("null"), cell("1e400", ',"b":{"application/json":1}'), ["null"]],
+  ]) {
+    same(ids(docOfRecords(exactRecords3(recordsOf(base), recordsOf(a), recordsOf(b)))), want, `merged: ${what}`);
+    same(ids(fromRecords(notebookCodec.merge3(toRecords(base), toRecords(a), toRecords(b)))), want, `...as concurrent versions: ${what}`);
+    const r = recordsOf(a); same(exactRecords3(recordsOf(base), r, recordsOf(base)), r, `...changed on one side only, it is as that side has it: ${what}`);
+  }
+}
 // the Share dialog's "what changed", from a published file with such numbers
 {
   const t = file("NaN"), bytes = (s) => new TextEncoder().encode(s), was = globalThis.fetch;
