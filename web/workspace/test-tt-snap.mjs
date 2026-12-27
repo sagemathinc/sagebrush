@@ -3,6 +3,7 @@
 // each with a log of its own, read with their snapshots, without any, and with some of them damaged: the same every time. And
 // how much of a long one is read to show its last versions, counted in files and bytes.
 //   bun web/workspace/test-tt-snap.mjs [first seed] [count]
+import "./tt-on-suites.mjs";
 import { createImmerDbCodec } from "patchflow";
 import * as L from "./tt-logs";
 import * as S from "./tt-snap";
