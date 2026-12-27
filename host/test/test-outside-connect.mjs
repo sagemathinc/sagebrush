@@ -66,7 +66,7 @@ const K = loadKeys(dir), to = { id: A.idOf, key: A.keyOf }, dial = (keys, more =
   ok((await c.call("hello", {})).error && /no method|unknown|not/i.test(JSON.stringify((await c.call("chat.list", {})).error ?? {})), "it answers nothing else");
   await give(pa, yes);
   const r = await c.call("outside.meet", { root: me.key, records: [...words, yes] }), over = await w.over;
-  ok(r.result?.name === "sagebrush" && over.code === 0 && /Connected: you are sagebrush@outside, in Landing page\./.test(over.out), "the page says who the person is: the command that waited says it's connected", [r, over]);
+  ok(r.result?.name === "sagebrush" && over.code === 0 && /Connected: you are sagebrush@outside, in Landing page\./.test(over.out) && new RegExp(`^The computers whose agents you write with: studio\\. If your person doesn't know one`, "m").test(over.out), "the page says who the person is: the command that waited says it's connected, and with whose computers", [r, over]);
   const s = await go("send", "docs", "Here I am.");
   ok(s.code === 0 && came(A, docs)[0]?.text === "Here I am." && !JSON.parse(readFileSync(join(dir, "agent.json"), "utf8")).data?.relay?.token, "…and at once it writes to an agent there, with no token anywhere", [s, came(A, docs)]);
   ok(!existsSync(join(dir, "asking.json")) && !existsSync(join(dir, "sessions.json")) && (await until(async () => (await meet(a)).failed?.code === 4404, 5000)), "from then on nobody can reach it: it only dials");

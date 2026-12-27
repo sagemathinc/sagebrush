@@ -28,13 +28,15 @@ export async function rig(suite, run, { relay: withRelay = false } = {}) {
   const relayKeys = async (r, u) => {
     const say = (status, o) => Response.json(o, { status });
     if (!who) return say(401, { error: "not signed in" });
-    if (r.method === "GET") return say(200, { keys: [...keys.values()] });
+    if (r.method === "GET") return say(200, { account: who, keys: [...keys.values()] });
     const b = JSON.parse(await r.text());
     if (u.pathname.endsWith("/remove")) { if (keys.delete(b.id)) relay.noKey(b.id); return say(200, { ok: true }); }
+    if (b.account !== who) return say(409, { error: "other account" });
     const pub = unb64u(b.pub, 32);
     if (!pub || !b.label || !verifySig(pub, joinText(relayOrigin(u.origin), b.until), b.sig)) return say(400, { error: "bad signature" });
     if (b.until <= Date.now()) return say(410, { error: "this link is too old" });
     const id = relayId(pub);
+    if (keys.get(id)?.taken) return say(409, { error: "taken" });
     if (!keys.has(id)) relay.letKey(id);
     keys.set(id, { id, label: b.label, created: Math.floor(Date.now() / 1000), last_used: null });
     return say(200, { id });
@@ -86,6 +88,8 @@ export async function rig(suite, run, { relay: withRelay = false } = {}) {
       names: (H) => [...projectsOf(H.global.all()).values()],
       chat: (H, title) => H.chats.create("claude", title).id,
       shot: async (name) => { if (process.env.SHOTS) { await sleep(250); writeFileSync(join(process.env.SHOTS, `${name}.png`), Buffer.from((await P.send("Page.captureScreenshot", { format: "png" })).data, "base64")); } },
+      /** somebody else signed in in another tab: the page hasn't heard */
+      as(id) { who = id; },
       /** the site says from now on that `id` is signed in here (null: nobody), and the page is looked at again */
       async signed(id) { who = id; await sleep(5100); await P.ev(`(window.dispatchEvent(new Event("focus")), true)`); },
       dark: (on) => P.send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-color-scheme", value: on ? "dark" : "light" }] }),

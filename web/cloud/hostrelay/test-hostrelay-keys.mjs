@@ -122,12 +122,12 @@ async function accept(s, id, pipe, o = {}) {
   return d;
 }
 
-const ca = await session(A), cb = await session(B), cn = await session(N);
+const ca = await session(A), cb = await session(B), cn = await session(N), OF = new Map([[ca, A], [cb, B], [cn, N]]);
 
 
 const wrong = async (d, code) => { const c = await d.leg?.closedWith(); return c === code ? true : (console.log("    closed", c), false); };
 const until0 = () => Date.now() + 600_000;
-const letIn = async (s, cookie, o = {}) => { const until = o.until ?? until0(), r = await post("/api/relay/v1/keys", { pub: b64u(s.pub), until, sig: (o.by ?? s).sign(joinText(o.origin ?? ORIGIN, o.signed ?? until)), label: o.label ?? "sagebrush" }, { cookie, ...(o.headers ?? {}) }); return { status: r.status, body: await r.json() }; };
+const letIn = async (s, cookie, o = {}) => { const until = o.until ?? until0(), r = await post("/api/relay/v1/keys", { pub: b64u(s.pub), until, sig: (o.by ?? s).sign(joinText(o.origin ?? ORIGIN, o.signed ?? until)), label: o.label ?? "sagebrush", account: "account" in o ? o.account : OF.get(cookie) }, { cookie, ...(o.headers ?? {}) }); return { status: r.status, body: await r.json() }; };
 const remove = (id, cookie) => post("/api/relay/v1/keys/remove", { id }, { cookie });
 /** A client by its key. sign: what it signs instead. */
 async function byKey(s, host, o = {}) {
@@ -155,6 +155,8 @@ const K = newSigner(), kid = idOf(K.pub);
   ok((await letIn(x, ca, { until: Date.now() - 1000 })).status === 410 && (await letIn(x, ca, { until: Date.now() + 2 * 3_600_000 })).status === 410, "an old word, or one for far too long: refused");
   const other = await letIn(K, cb), again = await letIn(K, ca, { label: "renamed" }), rows = await db.prepare("SELECT account_id, label FROM relay_tokens WHERE id = ?1").bind(`rk${kid}`).all();
   ok(other.status === 409 && other.body.error === "taken" && again.status === 200 && rows.results.length === 1 && rows.results[0].account_id === A && rows.results[0].label === "renamed", "a key is one account's: another can't take it, and its own may say it again", [other, again, rows.results]);
+  const meant = newSigner(), no = [await letIn(meant, cb, { account: A }), await letIn(meant, cb, { account: undefined })], none = await db.prepare("SELECT id FROM relay_tokens WHERE id = ?1").bind(`rk${idOf(meant.pub)}`).all();
+  ok(no.every((y) => y.status === 409 && y.body.error === "other account") && !none.results.length && list.account === A, "a page that means one account, where another signed in since: the key isn't let in for that one, and the list says whose it is", [no, none.results, list]);
   const all = await Promise.all(Array.from({ length: 18 }, () => letIn(newSigner(), cb)));
   ok(all.filter((y) => y.status === 200).length === 16 && all.filter((y) => y.body.error === "full").length === 2 && (await newToken(cb)).status === 200, "sixteen an account, and they take none of its tokens' room", all.map((y) => y.status));
 }
@@ -193,7 +195,7 @@ const H = await hostOf(ca, "host A"), HB = await hostOf(cb, "host B");
 }
 // ---- its end
 {
-  const c2 = await session(A), K2 = newSigner(), id = idOf(K2.pub); await letIn(K2, c2);
+  const c2 = await session(A), K2 = newSigner(), id = idOf(K2.pub); OF.set(c2, A); await letIn(K2, c2);
   const p = await open(K2, H), q = await open(K, H);
   await post("/auth/logout", {}, { cookie: c2 }); await sleep(100);
   p.a.leg.send("still"); ok((await site("/api/relay/v1/keys", { headers: { cookie: c2 } })).status === 401 && (await p.d.leg.next()) === "still", "its person signs out where they let it in: it stays");

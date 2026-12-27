@@ -62,6 +62,12 @@ await rig("agents-outside", async (K) => {
   await press(key("allow"));
   ok(await has("/this browser's key can't be used/") && !K.keys.size && !K.asks.some((x) => x.startsWith("POST") && x.includes("/api/relay/")), "OU-sign: a browser that can't sign what lets it in leaves no key at the relay", await text());
   await P.ev(`(SubtleCrypto.prototype.sign = window.__sign, true)`);
+  // …then with somebody else signed in in another tab a moment ago, and with its key taken by another account
+  K.as("acct-2"); K.asks.length = 0; await press(key("allow"));
+  ok(await has("/Another account is signed in here now, so nothing was let in/") && !K.keys.size && K.asks.some((x) => x.startsWith("POST") && x.includes('"account":"acct-1"')) && ![...H1.global.all()].some((k) => k.rec.kind === "outside"), "OU-other: another account signed in since: its key isn't let in for that one, and no record is made", [await text(), K.asks]);
+  K.as("acct-1"); K.keys.set(one.a.id, { id: one.a.id, taken: true }); await press(key("allow"));
+  ok(await has("/If you didn't do that, somebody else has used the link/"), "OU-taken: let in for another account: it says what that may mean", await text());
+  K.keys.clear();
   const waits = run("connect", "sagebrush");
   await press(key("allow"));
   ok(await has("/^Connected$/m", 30_000) && /It can write to @docs, @tests, and they to it/.test(await text()), "OU-allow: let in, and connected: whom it can write to", await text());
@@ -111,7 +117,10 @@ await rig("agents-outside", async (K) => {
   await K.press("#side-settings"); await seen(`!!document.querySelector("dialog.om-set-dlg[open]")`);
   ok(await seen(`/One agent, connected/.test(document.querySelector("dialog.om-set-dlg")?.innerText ?? "")`), "OU-settings: Settings says how many there are", await P.ev(`document.querySelector("dialog.om-set-dlg")?.innerText`));
   await K.shot("outside-settings");
-  await P.ev(`([...document.querySelectorAll("dialog.om-set-dlg button")].find((b) => b.textContent === "Open…").click(), true)`);
+  const all = () => P.ev(`([...document.querySelectorAll("dialog.om-set-dlg button")].find((b) => b.textContent === "Open…").click(), true)`);
+  K.as("acct-2"); K.asks.length = 0; await all(); await until(() => K.asks.some((x) => x.startsWith("GET") && x.includes("/relay/v1/keys"))); await sleep(500);
+  ok(await has("/sage-out/") && !/old-one/.test(await text()), "OU-theirs: another account signed in since: what the site has for that one isn't shown", await text());
+  K.as("acct-1"); await shut(); await K.press("#side-settings"); await seen(`!!document.querySelector("dialog.om-set-dlg[open]")`); await all();
   ok(await has("/The site still has a key for old-one/"), "OU-left: a key at the relay that nothing lets in is shown", await text());
   await K.shot("outside-left");
   await press(key(`left ${"a".repeat(26)}`));
@@ -124,7 +133,7 @@ await rig("agents-outside", async (K) => {
 
   // ---- how one is connected; a bad link; narrow
   await press(key("connect"));
-  ok(await has("/agent connect my-agent/"), "OU-how: how to connect one", await text());
+  ok(await has("/outside connect my-agent/"), "OU-how: how to connect one", await text());
   await type(key("called"), "Bad Name!"); ok(await has("/small letters, digits and dashes/"), "…with a name it can have");
   await type(key("called"), "docs-bot"); await K.shot("outside-connect"); await shut();
   await visit(`${one.link}x`); ok(await has("/isn't complete/"), "OU-bad: a link that isn't whole says so", await text());

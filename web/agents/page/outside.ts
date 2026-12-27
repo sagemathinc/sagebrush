@@ -4,7 +4,8 @@
 // what their hosts say of each; and what's said by itself (a last day that comes near, a key used from two places). The
 // window is a file of its own (outside/view.ts), fetched when it's first opened.
 //
-// - Allow, in this order: whether the record can be signed here; the relay takes the agent's key; this browser signs the record, which goes to the hosts; the
+// - Allow, in this order: whether the record can be signed here; the relay takes the agent's key, for the account whose records these are and
+//   no other (one signed in just now in another tab, say); this browser signs the record, which goes to the hosts; the
 //   page connects to the agent's program, once, and gives it what it goes by from then on. Where the record can't be made,
 //   the relay's key goes again.
 // - Its end, the other way round: the record first (every host that hears it ends it), then the key at the relay, which
@@ -22,7 +23,7 @@ import { endsIn } from "../../../host/src/global/outside";
 import type { Asking } from "../../../host/src/outside/link";
 import { projectNames } from "../project-names";
 import { toast } from "./dom";
-import { globalNow, globalPart, onProjects, onShut } from "./global";
+import { globalNow, globalOf, globalPart, onProjects, onShut } from "./global";
 import { hooks } from "./hooks";
 import { RELEASE } from "./host-install";
 import { type HostLink, linkOf, onOurs, ourHosts } from "./host-live";
@@ -120,7 +121,8 @@ async function relay(path: string, body?: object): Promise<Answer | null> {
 }
 const refused = (a: Answer | null) => !a || a.status >= 500 ? TRY : a.status === 401 ? "You're signed out. Sign in, then open the link again."
   : a.status === 403 ? "Connections over this site aren't open to your account yet." : a.status === 404 ? "This site has no relay of its own, so agents outside can't be let in here."
-    : a.status === 410 ? "This link is too old. Have your agent make a new one." : a.error === "taken" ? "This agent is let in for another account. Have it disconnect first, then ask again."
+    : a.status === 410 ? "This link is too old. Have your agent make a new one." : a.error === "taken" ? "This agent is let in for another account. If you didn't do that, somebody else has used the link. Have it disconnect first, then ask again."
+      : a.error === "other account" ? "Another account is signed in here now, so nothing was let in. Load this page again."
       : a.error === "full" ? "You have as many agents outside as an account can. Disconnect one first." : "The site didn't take this link. Have your agent make a new one.";
 
 // ---- a press of the person's
@@ -160,7 +162,8 @@ async function allow(a: Asking, o: Choice, sure: () => void, over: () => boolean
   // (first whether this browser can sign what lets it in: else the relay's key would be left there for nothing)
   const it = { key: a.key, id: a.id, name: o.name, computer: a.computer }, how = { until: o.until, instead: o.instead }, cant = await p.outside.allow(it, o.projects, { ...how, only: "check" });
   if ("why" in cant) return cant;
-  const had = p.outside.get(a.key), before = o.instead ? p.outside.get(o.instead) : undefined, took = await relay("", { pub: a.sign, until: a.until, sig: a.sig, label: o.name });
+  if (globalNow() !== p) return { why: LOST };
+  const had = p.outside.get(a.key), before = o.instead ? p.outside.get(o.instead) : undefined, took = await relay("", { account: globalOf(), pub: a.sign, until: a.until, sig: a.sig, label: o.name });
   if (took?.status !== 200 || took.id !== a.id) return { why: refused(took) };
   // (signed out meanwhile: the copy isn't theirs any more)
   const done = globalNow() === p ? await p.outside.allow(it, o.projects, how) : { why: LOST };
@@ -188,8 +191,8 @@ async function tidy() {
   const p = globalNow();
   if (!p || !signedInHere()) return;
   try {
-    const r = await fetch("/api/relay/v1/keys", { credentials: "same-origin", cache: "no-store", redirect: "error", signal: AbortSignal.timeout(10_000) }), keys: unknown = r.ok ? (await r.json())?.keys : null;
-    if (globalNow() !== p || !Array.isArray(keys)) return;
+    const r = await fetch("/api/relay/v1/keys", { credentials: "same-origin", cache: "no-store", redirect: "error", signal: AbortSignal.timeout(10_000) }), a = r.ok ? await r.json() : null, keys: unknown = a?.keys;
+    if (globalNow() !== p || a?.account !== globalOf() || !Array.isArray(keys)) return;
     const on = new Set(theirs().map((x) => x.id)), over = new Set([...p.copy.all()].filter((k) => k.rec.kind === "outside" && k.rec.data.on === false).map((k) => String(k.rec.data.id))), l: Left[] = [];
     for (const k of keys) {
       if (typeof k?.id !== "string" || on.has(k.id)) continue;

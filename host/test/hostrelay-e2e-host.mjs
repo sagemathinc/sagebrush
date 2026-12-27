@@ -116,12 +116,12 @@ const maxes = [], page = async (device, code, headers = {}) => {
   const run = (...args) => { const c = spawnTracked(process.execPath, [new URL("../src/cli.ts", import.meta.url).pathname, "outside", ...args], { stdio: ["ignore", "pipe", "pipe"], env }), r = { out: "" }; for (const f of [c.stdout, c.stderr]) f.on("data", (d) => { r.out += d; }); r.over = new Promise((f) => c.on("close", (code) => f({ code, out: r.out }))); return r; };
   const w = run("connect", "sagebrush"); await until(() => /^http\S+$/m.test(w.out) && w.out.includes("Waiting"), 20_000);
   const { asks: a } = readAsking(new URL(/^http\S+$/m.exec(w.out)[0]).hash, site, Date.now()), yes = await me.lets({ key: a.key, id: a.id });
-  await give(p, yes); o.let = (await post("/api/relay/v1/keys", { pub: a.sign, until: a.until, sig: a.sig, label: a.name })).status;
+  await give(p, yes); o.let = (await post("/api/relay/v1/keys", { pub: a.sign, until: a.until, sig: a.sig, label: a.name, account: process.env.ACCOUNT })).status;
   await until(async () => { const { client: c } = await pairedClient({ url: `${front}/v1/connect?host=${a.id}`, hostId: a.id, hostKey: Buffer.from(a.key, "base64url"), token: at.token, device: me.device }, { kind: "browser", code: a.code }); if (!c) return false; o.met = (await c.call("outside.meet", { root: me.key, records: [...words, yes] })).result?.name; return true; }, 20_000);
   o.connected = await w.over;
   o.sent = await run("send", "docs", "over the hosted relay").over; o.came = came(X, docs).map((m) => m.text);
   const inbox = run("inbox", "--wait", "--for", "30s"); await Bun.sleep(500); await tool(X, docs, "send_message", { to: "sagebrush@outside", text: "and back" }); o.woke = await inbox.over;
-  const ends = run("inbox", "--wait", "--for", "30s"); await run("done", "all").over; await Bun.sleep(300);
+  await run("done", "all").over; const ends = run("inbox", "--wait", "--for", "30s"); await Bun.sleep(300);
   o.removed = (await post("/api/relay/v1/keys/remove", { id: a.id })).status; o.ended = await ends.over;
   await run("stop").over; X.stop();
 }

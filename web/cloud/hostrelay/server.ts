@@ -7,10 +7,11 @@
 //   POST /api/relay/v1/tokens               {label} -> {id, token}: a new relay token (the token shown only here)
 //   GET  /api/relay/v1/tokens               -> {tokens: [{id, label, created, last_used, last_host, revoked}]}
 //   POST /api/relay/v1/tokens/revoke        {id} -> {ok}: it admits nothing from now on, and every host it admitted ends
-//   POST /api/relay/v1/keys                 {pub, until, sig, label} -> {id}: this key, of an agent outside (host/docs/
+//   POST /api/relay/v1/keys                 {account, pub, until, sig, label} -> {id}: this key, of an agent outside (host/docs/
 //                                           outside.md), is let in as the account's, with no token. sig: the key's own, over
-//                                           joinText(this relay's origin, until), from the link its program printed
-//   GET  /api/relay/v1/keys                 -> {keys: [{id, label, created, last_used}]}
+//                                           joinText(this relay's origin, until), from the link its program printed.
+//                                           account: whom the page means; another one's session is refused
+//   GET  /api/relay/v1/keys                 -> {account, keys: [{id, label, created, last_used}]}
 //   POST /api/relay/v1/keys/remove          {id} -> {ok}: gone, and all it has open ends
 // The token routes are the site's: signed in, same origin, an allowed account (HOST_RELAY_ACCOUNTS).
 // A host's relay URL is this site's origin plus /relay (wss://dev.sagebrush.space/relay); hosts sign for the origin
@@ -100,15 +101,17 @@ async function tokens(req: Request, env: HostRelayServerEnv, ctx: Ctx, url: URL)
   }
   if (url.pathname === "/api/relay/v1/keys" && req.method === "GET") {
     const rows = await db.prepare("SELECT substr(id, 3) AS id, label, created, last_used FROM relay_tokens WHERE account_id = ?1 AND id LIKE 'rk%' ORDER BY created DESC").bind(s.id).all();
-    return json({ keys: (rows as { results?: unknown[] }).results ?? [] });
+    return json({ account: s.id, keys: (rows as { results?: unknown[] }).results ?? [] });
   }
   if (req.method !== "POST") return err(405, "method not allowed");
   if (!sameSite(req)) return err(403, "cross-site request");
-  let b: { label?: unknown; id?: unknown; pub?: unknown; until?: unknown; sig?: unknown };
+  let b: { label?: unknown; id?: unknown; pub?: unknown; until?: unknown; sig?: unknown; account?: unknown };
   try { b = await req.json(); } catch { return err(400, "invalid_request"); }
   const label = typeof b?.label === "string" ? b.label.trim() : "", noLabel = !label || label.length > 100 || /[\u0000-\u001f\u007f]/.test(label) ? err(400, "a label is 1 to 100 printable characters") : null;
   if (url.pathname === "/api/relay/v1/keys") {
     if (noLabel) return noLabel;
+    // (its record is that account's: somebody else may have signed in in another tab since the page asked who is)
+    if (b.account !== s.id) return err(409, "other account");
     const pub = unb64u(b?.pub, 32), until = b?.until;
     if (!pub || typeof until !== "number" || !Number.isSafeInteger(until) || !verifySig(pub, joinText(relayOrigin(url.origin), until), b.sig)) return err(400, "bad signature");
     // (its link is good for a quarter of an hour; an hour allows for a clock that's off)

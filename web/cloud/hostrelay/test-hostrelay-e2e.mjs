@@ -47,7 +47,7 @@ const tok = async (label) => (await (await post("/api/relay/v1/tokens", { label 
 const HOST_TOKEN = await tok("e2e host"), CLIENT_TOKEN = await tok("e2e terminal");
 ok(/^sbr_/.test(HOST_TOKEN ?? "") && /^sbr_/.test(CLIENT_TOKEN ?? ""), "(two relay tokens made on the site)");
 
-const run = spawnSync("bun", [join(here, "../../../host/test/hostrelay-e2e-host.mjs")], { encoding: "utf8", timeout: 90_000, env: { ...process.env, RELAY: `${base}/relay`, HOST_TOKEN, CLIENT_TOKEN, COOKIE: cookie } });
+const run = spawnSync("bun", [join(here, "../../../host/test/hostrelay-e2e-host.mjs")], { encoding: "utf8", timeout: 90_000, env: { ...process.env, RELAY: `${base}/relay`, HOST_TOKEN, CLIENT_TOKEN, COOKIE: cookie, ACCOUNT: A } });
 let o = {};
 try { o = JSON.parse(run.stdout.trim().split("\n").pop()); } catch { o = {}; }
 ok(o.up === true, "a host registers at the hosted relay (signed for the origin it dialed, admitted by its relay token)", { o, err: run.stderr?.slice(-2000) });
