@@ -1,0 +1,7 @@
+{
+ "engine/hmf/tests/defnew.rs :: polynomial_on_a_newspace_of_dimension_655 :: let o = MaximalOrder::new(&QuatAlg::unramified(f).unwrap()).unwrap(); #0": {
+  "class": "none",
+  "owner": "HMF engine",
+  "reason": "a line of a unit test: the quaternion algebra called unramified; it refuses nothing"
+ }
+}

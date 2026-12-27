@@ -734,8 +734,10 @@ def _sr_entry(x, keep=True):
     field with its standard embedding is c + d*sqrt(D); an element of AA or
     QQbar is _symbolic_entry's; an element of a number field that SR has no
     exact form for here is NotImplementedError."""
-    from _sage_matrix import _F, _sa, _symbolic_entry
+    from _sage_matrix import _F, _is_symbolic_function, _sa, _symbolic_entry
     sa = _sa()
+    if _is_symbolic_function(x):
+        return x._expr
     if type(x) in (float, complex):
         import _sage_expr
         if type(x) is complex and not keep:
