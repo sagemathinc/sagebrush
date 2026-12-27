@@ -15094,7 +15094,7 @@ def _lift(name, s, x, cannot="Cannot lift element into sequence"):
             raise MagmaError("Object is not in the set" if isinstance(s, MSet) else cannot, "'%s'" % name, True, _located(name))
         return x
     w = _universe(s, True)
-    if isinstance(getattr(s, "universe", None), (_MFinField, _MFFPolyRing, _MMRing, _MResRing, _MPairUniverse, _MFunRat, _AbGroup, _MPolyQuotient)) or _is_perm_group(getattr(s, "universe", None)):
+    if isinstance(getattr(s, "universe", None), (_MFinField, _MFFPolyRing, _MMRing, _MResRing, _MPairUniverse, _MFunRat, _AbGroup, _MPolyQuotient, _MCoeffPolyRing)) or _is_perm_group(getattr(s, "universe", None)):
         # (declared, and known to _coerce_struct: Integers(5) too, so that 7
         # appended is 2, never 7, CORR-3FA-1)
         w = ("struct", s.universe)
@@ -15111,7 +15111,7 @@ def _lift(name, s, x, cannot="Cannot lift element into sequence"):
             y = _matalg()._by_value(x, w[1])
             y = y if isinstance(y, _smat.Matrix) else _NOCOERCE
         else:
-            y = _coerce_struct(x, w[1])
+            y = _more().coeff_lift(w[1], x) if isinstance(w[1], _MCoeffPolyRing) else _coerce_struct(x, w[1])
         if y is None:
             y = _into(x, ("?",), w[1])
     else:
@@ -15137,6 +15137,8 @@ def _lift(name, s, x, cannot="Cannot lift element into sequence"):
             # (the integer 0 alone goes into a module of matrices, as Magma's)
             y = _ffm_new(e.F, [[e.F.K(0)] * e.ncols() for _ in range(e.nrows())]) if type(x) is int and not x else _NOCOERCE
             y = y if y is _NOCOERCE else _ffm_like(e, y)
+        elif isinstance(e, _MCoeffPoly):
+            y = _more().coeff_lift(e.R, x)
         elif _is_ff(e) or isinstance(e, (_MOrderElt, _MOrderFraction, _MFFPoly, _MFunRatElt, _MResElt, _AbElt, _sfrac.QuotientElement, _MVector) + _FFLIN) or (_is_ff(x) and de in (("Z",), ("Q",))):
             # Coerce to the sample element's parent, as for a declared universe.
             y = _elt_into(x, e)
