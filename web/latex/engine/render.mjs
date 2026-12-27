@@ -1967,21 +1967,12 @@ class Renderer {
   }
   // (a \cite or \ref in math is typeset where it stands, so its number must be known there: one before the bibliography or
   //  its \label isn't yet, as in LaTeX's first run. The render then runs a second time, as LaTeX does, taking such a
-  //  reference from the first run's labels and bibliography (render, below). A title's placeholders also need
-  //  the list of references from the run that made the title.)
+  //  reference from the first run's labels and bibliography (render, below); \nameref: refnames.mjs mathName)
   refTex(n) { return this.mathRef(n).split(TAG_TEX).map((x, k) => (k % 2 ? x : texText(x))).join(""); }
   mathRef(n) {
     // (a label of the row being read: its number isn't known before the row's end, \notag or \tag)
     const inRow = this.rowHad !== undefined && this.labelKeys.indexOf(String(n.key), this.rowHad) >= 0;
-    if (n.cmd === "nameref" && refNames) {
-      const title = this.labels.get(n.key)?.name;
-      if (title === undefined || title.includes("\u0001R")) {
-        if (!this.prior?.refs) { (this.mathAhead ??= []).push(n); return "??"; }
-        const now = [this.labels, this.bib, this.refs];
-        [this.labels, this.bib, this.refs] = [this.prior.labels, this.prior.bib, this.prior.refs];
-        try { return this.resolveRef(n, "tex"); } finally { [this.labels, this.bib, this.refs] = now; }
-      }
-    }
+    if (n.cmd === "nameref" && refNames) return this.mathName(n);
     if (n.cmd !== "nameref" && (inRow || !this.refKnown(n))) {
       if (this.prior) {
         const now = [this.labels, this.bib];
@@ -2001,7 +1992,7 @@ class Renderer {
   refKnown(n) { return this.refKeys(n).every(Boolean); }
   resolveRef(r, plain) {
     // (a starred reference, \ref*{key}: the same text, without its link)
-    if (r.star && !plain) return this.resolveRef(Object.assign({}, r, { star: false }), false).replace(/<a\b[^>]*>|<\/a>/g, "");
+    if (r.star && !plain) return this.linkText(this.resolveRef(Object.assign({}, r, { star: false }), false));
     // (under the \setcitestyle, \bibpunct or \citestyle in force where it is)
     if (this.natBase && CITE_CMDS.has(r.cmd)) { const was = this.nat, own = r.ns ? this.natSet(r.ns) : this.natBase; if (own !== was) { this.nat = own; try { return this.resolveRef(r, plain); } finally { this.nat = was; } } }
     if (NAT_ALT.has(r.cmd) && this.nat) return this.natAlt(r, plain);
@@ -2012,26 +2003,27 @@ class Renderer {
       const parts = r.key.split(",").map((k) => k.trim()).filter(Boolean).map((k) => { const b = this.bib.get(k); return b && !/^cite(author|year)/.test(r.cmd) ? (plain ? b.lab : '<a href="#' + b.id + '">' + b.lab + "</a>") : this.citeMiss(k, plain); });
       return "[" + this.preNote(r, plain) + parts.join(", ") + (r.opt ? ", " + this.noteHtml(r.opt, plain) : "") + "]";
     }
-    if (/^([cC]ref|nameref)$/.test(r.cmd) && !refNames) { this.needRefNames = true; return ""; }
+    if (/^([cC]ref|nameref|hyperref)$/.test(r.cmd) && !refNames) { this.needRefNames = true; return ""; }
     if (r.cmd === "cref" || r.cmd === "Cref") return this.cref(r, plain);
     const L = this.labels.get(r.key);
-    if (r.cmd === "hyperref") return plain || !L?.id ? "" : r.end ? "</a>" : '<a class="ref" href="#' + L.id + '">';
+    if (r.cmd === "hyperref") return this.linkEnd(r, plain, L);
+    const link = (h) => plain || !L.id ? h : '<a class="ref" href="#' + L.id + '">' + h + "</a>";
     if (!L) { const [a, b] = r.cmd === "eqref" ? "()" : ["", ""]; return plain ? a + "??" + b : a + '<span class="missing" title="' + esc(r.key) + '">??</span>' + b; }
     if (r.cmd === "nameref") return this.nameRef(r, plain, L);
     // (an equation's \tag, or a number with TeX in it: typeset, and an empty one is empty, as LaTeX prints it)
     if (L.tex !== undefined && r.cmd !== "pageref") {
       const t = this.tagRef(L, plain), body = r.cmd === "eqref" ? "(" + t + ")" : r.cmd === "autoref" ? (plain ? unesc(this.autoText(L, "\ue006", r).replace(/<[^>]*>/g, "")).replace("\ue006", () => t) : this.autoText(L, t, r)) : t;
-      return !plain && L.id ? '<a class="ref" href="#' + L.id + '">' + body + "</a>" : body;
+      return link(body);
     }
     let txt = L.text;   // (a \label before anything numbered, or an empty number: empty, as LaTeX prints it)
     if (r.cmd === "eqref") txt = "(" + txt + ")";
     if (r.cmd === "pageref") txt = "↑";
-    if (r.cmd === "autoref") { const h = this.autoText(L, esc(txt), r); return plain ? unesc(h.replace(/<[^>]*>/g, "")) : L.id ? '<a class="ref" href="#' + L.id + '">' + h + "</a>" : h; }
+    if (r.cmd === "autoref") { const h = this.autoText(L, esc(txt), r); return plain ? unesc(h.replace(/<[^>]*>/g, "")) : link(h); }
     if (plain) return txt;
     // (\pageref: the page isn't known until the document is laid out in pages, so the mark says so; data-pageref carries
     //  the label's key for a pass after layout to fill in its page)
     if (r.cmd === "pageref") return '<a class="ref pageref" data-pageref="' + esc(r.key) + '" title="page numbers aren\u2019t known until the document is laid out in pages"' + (L.id ? ' href="#' + L.id + '"' : "") + ">" + esc(txt) + "</a>";
-    return L.id ? '<a class="ref" href="#' + L.id + '">' + esc(txt) + "</a>" : esc(txt);
+    return link(esc(txt));
   }
   // (a \cite of a key with no entry: "?", as LaTeX prints it, when the document has a bibliography (its key kept as the
   //  mark's title); with none (BibTeX not run, no .bib read), the key, which is all there is to show)
@@ -2042,7 +2034,7 @@ class Renderer {
   }
   // (natbib's note before a citation, "[see 1, p. 5]": its text and a space, first inside the brackets)
   preNote(r, plain) { return r.pre && r.pre.trim() ? this.noteHtml(r.pre, plain) + " " : ""; }
-  // Inside a link, strip other links after resolving deferred references and citations.
+  // (a link's text: the references in it resolved, and no link in the link)
   linkText(h) {
     return h.replace(/\u0001R(\d+)\u0002/g, (_, k) => this.resolveRef(this.refs[+k], false)).replace(/<a\b[^>]*>|<\/a>/g, "");
   }
@@ -2318,18 +2310,11 @@ const CMDS = {
   hyperlink: function (nodes, i, ctx, flow) { const [a, j] = this.arg(nodes, i); const [b, j2] = this.arg(nodes, j); flow.html('<a class="ref" href="#' + htId(this.str(a)) + '">' + this.inline(b, this.innerCtx(ctx)) + "</a>", ctx.st); return j2; },
   hypertarget: function (nodes, i, ctx, flow) { const [a, j] = this.arg(nodes, i); const [b, j2] = this.arg(nodes, j); flow.html(this.htTarget(this.str(a)) + this.inline(b, this.innerCtx(ctx)), ctx.st); return j2; },
   href: function (nodes, i, ctx, flow) { const [a, j] = this.arg(nodes, i); const [b, j2] = this.arg(nodes, j); const s = safeUrl(this.str(a).replace(/\\([#%&_~$])/g, "$1")); const inner = this.inline(b, this.innerCtx(ctx)); flow.html(s ? '<a href="' + esc(s) + '" target="_blank" rel="noopener noreferrer">' + inner + "</a>" : inner, ctx.st); return j2; },
-  // Defer both ends until the label is known. Keep the text in place so a title can still be copied
-  // by \nameref. Inside the link, references keep their text alone, as with \ref*.
   hyperref: function (nodes, i, ctx, flow) {
     const [o, j] = this.opt(nodes, i), [b, j2] = this.arg(nodes, j);
-    let h = this.inline(b, this.innerCtx(ctx));
-    if (o) {
-      const key = this.str(o);
-      h = h.replace(/<a\b[^>]*>|<\/a>/g, "").replace(/\u0001R(\d+)\u0002/g, (_, k) =>
-        "\u0001R" + (this.refs.push({ ...this.refs[+k], star: true }) - 1) + "\u0002");
-      h = this.refPh({ cmd: "hyperref", key }) + h + this.refPh({ cmd: "hyperref", key, end: true });
-    }
-    flow.html(h, ctx.st); return j2;
+    const h = this.inline(b, this.innerCtx(ctx));
+    if (o && !refNames) this.needRefNames = true;
+    flow.html(o && refNames ? this.linkTo(this.str(o), h) : h, ctx.st); return j2;
   },
   texorpdfstring: function (nodes, i, ctx, flow) { const [a, j] = this.arg(nodes, i); const [, j2] = this.arg(nodes, j); this.walk(a, ctx, flow); return j2; },
   ensuremath: function (nodes, i, ctx, flow) { const [a, j] = this.arg(nodes, i); flow.html(this.math(this.mathStr(a), false), ctx.st); return j; },
