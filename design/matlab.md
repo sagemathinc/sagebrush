@@ -1193,12 +1193,21 @@ The rest:
   list, is refused;
 - quad's own rules (lib/_matlab_quadrature.py): the first three pieces are cut at
   the golden ratio, so that short periods do not fall in step with the points
-  (13 evaluations at least); a piece is accepted when its two Simpson values
+  (19 evaluations at least); a piece is accepted when its two Simpson values
   differ by at most tol, or by no more than the rounding of the integral of |f|
-  so far; the pieces are halved level by level, so the trace's rows come in that
+  so far, and the function at two more points, not dyadic, agrees with the
+  polynomial through the five to tol over the piece's length; the pieces are halved level by level, so the trace's rows come in that
   order; at most 100000 evaluations, then a warning; an infinite value at a
   limit is replaced by the one just inside. The counts of evaluations therefore differ from
-  MATLAB's. A peak or a fast oscillation between the points can be missed;
+  MATLAB's. A narrow peak between the 19 first points is missed, and about 1% of
+  fast waves (hundreds of periods) at a tolerance of 1e-3 come out wrong by 10 to 100 times the
+  tolerance without a warning;
+- ode23's and ode45's own rules (lib/_matlab_rk.py): ode23's error estimate is 0
+  for y' = L y at a step of -1/L, so where its terms cancel a second combination
+  of the same stages must pass the tolerances too. An event is a change of sign
+  in a step or the arrival at 0, and its time is where the value stops having
+  the sign it had, also when it then stays 0 (ode15s and ode23s too); a value that
+  changes sign and back within one step is not seen;
 - the ODE solvers stop early only when a step must be smaller than the
   smallest one. A solution that slides along a jump of the slope, or ends
   before tspan does, can take tiny steps until the run is interrupted:

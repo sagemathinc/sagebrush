@@ -216,7 +216,7 @@ def _solve(solver, nargout, args):
                 a0, a1 = ev_prev[j], ev_new[j]
                 if (a0 < 0 <= a1 or a0 > 0 >= a1) and a0 != 0 and \
                         (dirn[j] == 0 or (dirn[j] > 0 and a1 > a0) or (dirn[j] < 0 and a1 < a0)):
-                    at = tn if a1 == 0 else _ode._called(
+                    at = _ode._called(
                         solver, _rk._find_event, evfun, lambda v: interp(solver, data, [(v - t) / hs])[0][:, 0], j, t, a0, tn, a1,
                         float(max(np.spacing(abs(t)), np.spacing(abs(tn)))))
                     ts = (at - t) / hs

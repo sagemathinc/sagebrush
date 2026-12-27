@@ -286,9 +286,13 @@ def _real_mesh(a, b, way, mult):
                 marks += [_place(kind, d) for d in _graded(other, first)]
             if len(centres) > 1:
                 d = max(c - centres[0], centres[-1] - c) if gap == _INF else gap / 2
+                # Next to a neighbour so close that nodes soon differ by a few
+                # numbers only, cells cannot be halved later; there they are
+                # made fine enough at once for dx, which f multiplies.
+                grade = 2.0 if gap / 2 < 1e-8 * abs(c) else _GRADE
                 while d > last:
                     marks.append(_place(kind, d))
-                    d /= _GRADE
+                    d /= grade
             # t tells places apart near the centre, 1 - t far from it; the other
             # one of the two may be rounded to 1.
             marks = sorted({_order(e) for e in marks if _order(e) < _order(cap)})
@@ -816,7 +820,7 @@ class _Integral:
 
         In a cell of half width w two neighbouring nodes are at least 1e-4 w^2
         |d| apart (_CUBIC), or 1e-4 w^2 and 1e-3 w of the distance from the
-        centre (_SQUARE, _POLE); check.py tries this.
+        centre (_SQUARE, _POLE).
         """
         eps = 4 * _CLOSE * (_EPS1 if self.single else _EPS)
         if self.kind == _CUBIC:
@@ -895,6 +899,29 @@ _FINE = np.array([1.0, 2.0, 1.0, 4.0, 4.0]) / 12
 _RULE = np.array([_FINE * 16 / 15 - np.array([1.0, 4.0, 1.0, 0.0, 0.0]) / 90,
                   _FINE - np.array([1.0, 4.0, 1.0, 0.0, 0.0]) / 6]).T
 
+# Own rule: the second comparison, before a piece is accepted.  f at two points
+# that are not dyadic is compared with the polynomial of degree 4 through the
+# piece's five points.  In quarters of the piece they lie at 2 cos(2 pi/7) - 1 =
+# 0.247 (in the last) and (2 cos(2 pi/7))^2 - 1 = 0.555 (in the first).  A wave
+# with n whole periods in each quarter looks constant to equal steps; it shows
+# here unless n times both numbers is close to whole numbers.  The two and 1 are
+# independent over the rationals (cos(2 pi/7) has degree 3), and computed, the
+# larger distance is above 0.43 n^(-1/2) for all n to 100000.
+_C7 = 2 * math.cos(2 * math.pi / 7)
+_ASIDE = ((_C7 ** 2 - 1) / 4, (_C7 + 2) / 4)
+
+
+_ASIDES = len(_ASIDE)
+
+
+def _guess(u, nodes=(0.0, 0.5, 1.0, 0.25, 0.75)):
+    """Lagrange's weights: the polynomial through the five values, at u."""
+    return [math.prod((u - q) / (p - q) for q in nodes if q != p) for p in nodes]
+
+
+_AT = np.array([[1 - u, 0.0, u] for u in _ASIDE]).T
+_EXPECT = np.array([_guess(u) for u in _ASIDE]).T
+
 
 def simpson(f, a, b, tol=None, trace=None, maxevals=100000):
     """Integral of f from a to b by adaptive Simpson quadrature, for quad.
@@ -903,7 +930,9 @@ def simpson(f, a, b, tol=None, trace=None, maxevals=100000):
     section 3); it is accepted when they differ by at most tol ([D]: "absolute
     error tolerance", for each subinterval, 1e-6 if None or empty), or by no more
     than rounding ([GG] (2.6): eps times the integral of |f|), and then adds
-    the extrapolated (16 S(h/2) - S(h))/15.  It is also closed when no number of
+    the extrapolated (16 S(h/2) - S(h))/15.  Own rule: first f at two more points,
+    not dyadic, must agree with the polynomial through the five, |difference| times
+    length <= tol, as two sums can be equal by coincidence.  It is also closed when no number of
     the class is left between its points ([GG] (2.7)): status 'minstep'.
     Where no more than maxevals evaluations are left the estimates so far are
     summed: 'evaluations'.  All open subintervals are evaluated in one call.
@@ -974,7 +1003,7 @@ def simpson(f, a, b, tol=None, trace=None, maxevals=100000):
                 h = h.astype(float)
             if lengths:
                 h = _times2(h, quarter - lengths)
-            if fcnt + 2 * n > maxevals:
+            if fcnt + (2 + _ASIDES) * n > maxevals:
                 totals = [t + ((v[:, 0] + 4.0 * v[:, 1] + v[:, 2]) * h).sum().item() / 6
                           for t, v in zip(totals, vals)]
                 status = 'evaluations'
@@ -1030,9 +1059,6 @@ def simpson(f, a, b, tol=None, trace=None, maxevals=100000):
             if not all(math.isfinite(s) for s in sums):
                 totals, status = [t + s for t, s in zip(totals, sums)], 'nonfinite'
                 break
-            if bool(good.all()):
-                totals = [t + s for t, s in zip(totals, sums)]
-                break
             # [GG] (2.6): is + (i1 - i2) == is.  A difference below eps times
             # the integral of |f| is rounding; no halving makes it smaller.
             # Looked at only where tol is so small that it can matter.
@@ -1044,6 +1070,38 @@ def simpson(f, a, b, tol=None, trace=None, maxevals=100000):
                 noise = [w + p.sum().item() for w, p in zip(weight, part)]
                 noise = math.hypot(*[_times2(v, k - top) for v, k in zip(noise, powers)], 0.0)
                 good = size <= max(limit, eps * noise)
+            test = good.nonzero()[0]
+            m = len(test)
+            if m:
+                # The second comparison; what fails it is halved.
+                some = x if m == n else x[test]
+                points = some @ _AT
+                if x.dtype == np.float32:
+                    points = points.astype(np.float32)
+                with np.errstate(**user):
+                    y = f(points.reshape(-1))
+                y, one = _values(y, _ASIDES * m)
+                single = single or one
+                fcnt += _ASIDES * m
+                y = y.reshape(m, _ASIDES)
+                new = [y.real, y.imag] if y.dtype.kind == 'c' else [y, 0.0 * y][:len(joined)]
+                off = []
+                for i, v in enumerate(new):
+                    k = powers[i] if i < len(powers) else 0
+                    if k:
+                        v = _times2(v, -k)
+                    if i < len(joined):
+                        v = v - (joined[i] if m == n else joined[i][test]) @ _EXPECT
+                    off.append(_times2(v, k - top) if k != top else v)
+                off = np.abs(off[0]) if len(off) == 1 else np.hypot(*off)
+                off = off.max(1) * np.abs(h if m == n else h[test])
+                fine = off <= (max(limit, 4 * eps * noise) if watch else limit)
+                if bool(fine.all()):
+                    if m == n:
+                        totals = [t + s for t, s in zip(totals, sums)]
+                        break
+                else:
+                    good[test[~fine]] = False
             stuck = ((q == x[:, :2]) | (q == x[:, 1:])).any(1) & ~good
             if bool(stuck.any()):
                 status = 'minstep'

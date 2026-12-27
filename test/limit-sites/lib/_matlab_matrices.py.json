@@ -1,10 +1,10 @@
 {
- "lib/_matlab_matrices.py :: _correlate :: top = np.maximum(Z.max(axis=1), -Z.min(axis=1)) #0": {
+ "lib/_matlab_matrices.py :: _laplacian :: size = np.maximum(size, np.abs(u.imag)) #0": {
   "class": "none",
   "owner": "MATLAB numerical methods",
   "reason": "elementwise maxima in a method; no size limit"
  },
- "lib/_matlab_matrices.py :: _correlate :: top = np.maximum(np.abs(Z.real).max(axis=1), np.abs(Z.imag).max(axis=1)) #0": {
+ "lib/_matlab_matrices.py :: _wide_sum :: e = np.maximum(a[1], b[1]) #0": {
   "class": "none",
   "owner": "MATLAB numerical methods",
   "reason": "elementwise maxima in a method; no size limit"

@@ -26,23 +26,36 @@ class Pair:
 
     a: the stages' rows, the last being the weights of the step taken (local
     extrapolation); e: weights of the error estimate, one more than the
-    row; d: weights of the term that raises the cubic Hermite interpolant's order, None if it has none.
+    row; d: weights of the term that raises the cubic Hermite interpolant's order, None if it has none;
+    guard: None, or two more rows for a pair whose estimate can vanish (_GUARD).
     """
 
-    def __init__(self, a, e, d, refine, order):
+    def __init__(self, a, e, d, refine, order, guard=None):
         self.a = [[float(w) for w in row] for row in a]
         self.c = [0.0] + [float(sum(row)) for row in a[:-1]] + [1.0]
-        self.e, self.d = e, d
+        self.e, self.d, self.guard = e, d, guard
         self.refine = refine
         self.power = 1.0 / order         # error estimate ~ h^order
         c = sorted(self.c)
         self.ulps = 1.0 / min(q - p for p, q in zip(c, c[1:]) if q - p > 1e-10)
 
 
+# Own derivation from the tableau.  On y' = L y, z = h L, the (2,3) pair's estimate
+# is (z^3 + z^4)/48 times y: 0 at z = -1, and below the true error from z = -0.4 on.
+# Two more combinations of the same stages are 0 whenever f is linear in t:
+#   D: z^3/48 there, the estimate without the term that cancels it;
+#   G: z^4/24, the leading term of the true error exp(z) - R(z), and above it for
+#      -5 < z < 0.
+# |estimate| < |D| in a component shows such a cancellation (there |1 + z| < 1);
+# the step must then pass with G in its place too.
+# The (4,5) pair's estimate has only the zeros z = 3.9 +- 2.05i and needs none.
+_GUARD = ([1/36, -1/12, 1/18, 0], [1/12, 0, -1/3, 1/4])
+
+
 PAIRS = {
     'ode23': Pair(                       # [R] class RK23; output: cubic Hermite [SR]
         [[1/2], [0, 3/4], [2/9, 1/3, 4/9]],
-        [5/72, -1/12, -1/9, 1/8], None, 1, 3),
+        [5/72, -1/12, -1/9, 1/8], None, 1, 3, _GUARD),
     'ode45': Pair(                       # [R] class RK45
         [[1/5], [3/40, 9/40], [44/45, -56/15, 32/9],
          [19372/6561, -25360/2187, 64448/6561, -212/729],
@@ -202,6 +215,18 @@ def _advance(y, h, row, k):
     return out
 
 
+def _uncancelled(e, d, g):
+    """The estimate e with g in each component where |e| < |d| (_GUARD); None if there is none."""
+    if type(e) is not list:
+        low = np.abs(e) < np.abs(d)
+        return np.where(low, g, e) if low.any() else None
+    try:
+        low = [abs(p) < abs(q) for p, q in zip(e, d)]
+    except OverflowError:                        # |z| of a complex number
+        return g
+    return [r if v else p for v, p, r in zip(low, e, g)] if True in low else None
+
+
 def _spacing(t, single):
     """The distance from |t| to the next number of the class."""
     if single:
@@ -210,22 +235,31 @@ def _spacing(t, single):
 
 
 def _find_event(value, s, i, t0, g0, t1, g1, spacing):
-    """A time in the step where event i changes sign, next to the change.
+    """The time in the step where event i stops having the sign it starts with.
+
+    g0 is not 0; g1 is 0 or has the other sign.  The search keeps a bracket whose
+    left end has g0's sign and whose right end has not, so 0 counts as arrived:
+    an event that becomes 0 and stays 0, or jumps to 0, is found where it does so.
 
     Regula falsi on the interpolant.  When the same end is kept twice, the value
     used for it is halved, which moves the next point towards that end, so that
     both ends close in.  Safeguard: a bisection whenever two steps have not
-    quartered the bracket, which alone would end the search too.  Ends when
-    the bracket is a few spacings
-    of t wide and returns its later end, where the sign has changed.
+    quartered the bracket, which alone would end the search too.  At a right end
+    with value 0 the point just before it is tried: for a simple zero the search
+    ends there.  If that is 0 as well, the values right of the place sought say
+    nothing about it, and only bisection follows.  Ends when the bracket is a few
+    spacings of t wide and returns its later end.
     """
-    a, ga, wa, b, gb, wb = t0, g0, g0, t1, g1, g1
+    a, wa, b, wb = t0, g0, t1, g1
     tol = 2 * spacing
     before = abs(b - a) * 8
-    side, count = 0, 0
+    side, count, flat = 0, 0, False
     while abs(b - a) > tol:
         count += 1
-        m = a + (b - a) * (wa / (wa - wb)) if np.isfinite(wa) and np.isfinite(wb) else a + (b - a) / 2
+        if flat or not (np.isfinite(wa) and np.isfinite(wb)):
+            m = a + (b - a) / 2
+        else:
+            m = a + (b - a) * (wa / (wa - wb))
         if count % 3 == 0:
             if abs(b - a) > before / 4:
                 m = a + (b - a) / 2
@@ -238,16 +272,15 @@ def _find_event(value, s, i, t0, g0, t1, g1, spacing):
         if m == a or m == b:
             break
         gm = value(m, s(m))[0][i]
-        if gm == 0:
-            return m
         if np.isnan(gm):
             raise ValueError('An event function is NaN.')
-        if (gm > 0) == (ga > 0):
-            a, ga, wa = m, gm, gm
+        if gm != 0 and (gm > 0) == (g0 > 0):
+            a, wa = m, gm
             wb = wb / 2 if side == 1 else wb
             side = 1
         else:
-            b, gb, wb = m, gm, gm
+            flat = flat or (gm == 0 and wb == 0)
+            b, wb = m, gm
             wa = wa / 2 if side == -1 else wa
             side = -1
     return b
@@ -487,15 +520,23 @@ def solve(name, f, tspan, y0, reltol=1e-3, abstol=1e-6, normcontrol=False,
             err = np.inf
             if len(k) == len(pair.c):
                 if small:
-                    err = ratio(_advance(None, hs, pair.e, k), y, ynew)
+                    est = _advance(None, hs, pair.e, k)
+                    err = ratio(est, y, ynew)
                 else:
                     with np.errstate(all='ignore'):
-                        err = ratio(_advance(None, hs, pair.e, k), y, ynew)
+                        est = _advance(None, hs, pair.e, k)
+                        err = ratio(est, y, ynew)
                 if nonneg is not None:
                     # The solution is >= 0, so what is below 0 is error.
                     below = np.zeros(n)
                     below[nonneg] = np.maximum(-np.asarray(ynew)[nonneg], 0.0)
                     err = max(err, ratio(below.tolist() if small else below, y, ynew))
+                if pair.guard and err <= 1:
+                    # The estimate may be small by cancellation only.
+                    with np.errstate(all='ignore'):
+                        parts = _uncancelled(est, *[_advance(None, hs, w, k) for w in pair.guard])
+                        if parts is not None:
+                            err = max(err, ratio(parts, y, ynew))
                 if not (_finite(k[-1]) and err - err == 0):
                     err = np.inf
             if err <= 1:
@@ -529,7 +570,7 @@ def solve(name, f, tspan, y0, reltol=1e-3, abstol=1e-6, normcontrol=False,
             found = []
             for i in np.flatnonzero((g0 != 0) & (np.sign(g0) != np.sign(g1))
                                     & ((direction == 0) | (direction * (g1 - g0) > 0))):
-                at = tnew if g1[i] == 0 else _find_event(
+                at = _find_event(
                     event_values, step, i, t, g0[i], tnew, g1[i],
                     max(_spacing(t, single), _spacing(tnew, single)))
                 found.append((way * at, int(i), at))

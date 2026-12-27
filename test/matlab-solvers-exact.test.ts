@@ -274,7 +274,7 @@ test("quad: equally spaced points that miss the integrand are not the answer", (
     ["q = quad(@(x) cos(256*pi*x)-cos(8*pi*x), 0, 1);", "abs(q) < 1e-5"],
     // (with a large tolerance too, whose errors in the many parts would add up: -.42)
     ["q = quad(@(x) cos(512*pi*x)-cos(8*pi*x), 0, 1, 1e-3);", "abs(q) < .05"],
-    ["[q,n] = quad(@(x) x.^3, 0, 2);", "q == 4 && n == 13"],
+    ["[q,n] = quad(@(x) x.^3, 0, 2);", "q == 4 && n == 19"],
   ]);
 });
 

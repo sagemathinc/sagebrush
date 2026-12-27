@@ -149,6 +149,11 @@
   "owner": "MATLAB numerical methods",
   "reason": "the quadrature methods' own quantities: limits of integration, the interval count of integral's and quadgk's pages and quad's count of evaluations, at which the approximation found so far is returned with a warning; refuses no size of work"
  },
+ "lib/_matlab_quadrature.py :: simpson :: fine = off <= (max(limit, 4 * eps * noise) if watch else limit) #0": {
+  "class": "none",
+  "owner": "MATLAB numerical methods",
+  "reason": "the quadrature methods' own quantities: limits of integration, the interval count of integral's and quadgk's pages and quad's count of evaluations, at which the approximation found so far is returned with a warning; refuses no size of work"
+ },
  "lib/_matlab_quadrature.py :: simpson :: good = size <= limit #0": {
   "class": "none",
   "owner": "MATLAB numerical methods",
@@ -159,7 +164,7 @@
   "owner": "MATLAB numerical methods",
   "reason": "the quadrature methods' own quantities: limits of integration, the interval count of integral's and quadgk's pages and quad's count of evaluations, at which the approximation found so far is returned with a warning; refuses no size of work"
  },
- "lib/_matlab_quadrature.py :: simpson :: if fcnt + 2 * n > maxevals: #0": {
+ "lib/_matlab_quadrature.py :: simpson :: if fcnt + (2 + _ASIDES) * n > maxevals: #0": {
   "class": "none",
   "owner": "MATLAB numerical methods",
   "reason": "the quadrature methods' own quantities: limits of integration, the interval count of integral's and quadgk's pages and quad's count of evaluations, at which the approximation found so far is returned with a warning; refuses no size of work"
