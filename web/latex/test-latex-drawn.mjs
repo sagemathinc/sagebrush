@@ -33,6 +33,12 @@ try {
       const reader = links({ ...v, preview, right }, () => {}, new AbortController().signal);
       right.scrollTop = els[1].getBoundingClientRect().top - right.getBoundingClientRect().top + 1.5 * els[1].offsetHeight;
       out.place = reader.place()?.[0];
+      const rect = right.getBoundingClientRect.bind(right);
+      out.measures = 0;
+      right.getBoundingClientRect = () => { out.measures++; return rect(); };
+      reader.printMode(true);
+      out.printed = preview.querySelectorAll("b").length;
+      reader.printMode(false);
       document.querySelector("pre").textContent = JSON.stringify(out);
       v.stop();
     });
@@ -45,5 +51,7 @@ try {
   const out = JSON.parse(/<pre>([^<]+)<\/pre>/.exec(dom)[1]);
   assert.ok(out.backwards, "a backwards selection across two placeholders survives drawing both ends");
   assert.equal(out.place, 1, "at 200% zoom, history records the paragraph still visible at the top");
+  assert.equal(out.printed, 60, "print mode draws every paragraph synchronously");
+  assert.equal(out.measures, 1, "the print layout keeps the reading position once for the whole batch");
   console.log("ok: drawing the LaTeX preview");
 } finally { rmSync(dir, { recursive: true, force: true, maxRetries: 5 }); }
