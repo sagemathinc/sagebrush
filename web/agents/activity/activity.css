@@ -12,7 +12,7 @@
 .win .act-kind { flex: none; min-width: 48px; color: var(--muted); font-size: 12.5px; }
 .win .act-when { flex: 0 1 auto; max-width: 55%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); font-size: 12.5px; }
 .win .bad { color: var(--bad); }
-.win .act-dot { flex: none; width: 8px; height: 8px; border-radius: 50%; border: 1.5px solid var(--muted); box-sizing: border-box; } .win .act-dot.on { background: #2e7d32; border-color: light-dark(#2e7d32, #73b873); }
+.win .act-dot { flex: none; width: 8px; height: 8px; border-radius: 50%; border: 1.5px solid var(--muted); box-sizing: border-box; } .win .act-dot.bad { background: var(--bad); border-color: var(--bad); } .win .act-dot.on { background: #2e7d32; border-color: light-dark(#2e7d32, #73b873); }
 .win .act-notebooks .act-run button:last-child { min-width: 6.6em; }
 .win .act-things .act-sub { flex: 0 1 auto; }
 .win .act-sure > span { flex: 1; }

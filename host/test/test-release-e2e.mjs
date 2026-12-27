@@ -122,6 +122,47 @@ for (let i = 1; i <= 3; i++) r = await exec(layout(dir).current, ["run", "--dir"
 ok(linkVersion(layout(dir).current) === "0.1.1" && readFailed(dir).includes("0.1.2") && !readPending(dir), "a pending version that exits on its options at every start is still rolled back on its third start, and remembered as failed", { current: linkVersion(layout(dir).current), failed: readFailed(dir), out: r.out });
 });
 
+// ---- the program of an agent outside on a computer with no host (outside/install.ts)
+await part("an agent outside's program, installed by install.sh and brought up to date by itself", async () => {
+  const me = join(home, "agent-only"), prog = join(me, ".sagebrush-outside", ".program"), cmd = join(me, ".local", "bin", "sagebrush-outside"), release = {}, E = (v) => `sagebrush-host-${v}-${platformKey()}`;
+  mkdirSync(me, { recursive: true });
+  const srv = Bun.serve({ hostname: "127.0.0.1", port: 0, fetch(req) { const n = new URL(req.url).pathname.slice(1); return n in release ? new Response(release[n]) : new Response("no", { status: 404 }); } }), B = `http://127.0.0.1:${srv.port}`;
+  const publish = (version, file) => { const bytes = readFileSync(file), m = Buffer.from(JSON.stringify({ format: FORMAT, channel: "dev", version, created: iso(Date.now() - 60_000), valid_until: iso(Date.now() + 86_400_000), files: { [platformKey()]: { name: E(version), sha256: createHash("sha256").update(bytes).digest("hex"), size: bytes.length } } })); Object.assign(release, { "manifest.json": m, "manifest.sig": signManifest(m, privateKey), [E(version)]: bytes }); };
+  // (it looks for a newer version every second; its site is nobody's, as nothing here is let in)
+  const env = { HOME: me, SB_OUTSIDE_LOOK_MS: "1000", SAGEBRUSH_SITE: "http://127.0.0.1:9" }, script = join(me, "install.sh"), runs = async () => /its program runs \((\S+)\)/.exec((await exec(cmd, ["doctor"], env)).out)?.[1];
+  writeFileSync(script, installScript(keys)); publish("0.1.1", v1);
+  let r = await exec("sh", [script, B, "--outside", "connect", "docs-bot"], env);
+  ok(r.code === 0 && linkVersion(layout(prog).current) === "0.1.1" && r.out.includes(`Run it as ${cmd}`) && /^http:\S+#outside=docs-bot&/m.test(r.out), "one line installs it and asks to be let in", r.out);
+  ok(!existsSync(join(me, ".sagebrush-host")) && !existsSync(join(me, ".config")) && (await runs()) === "0.1.1", "…with no host and no service; and it runs");
+  ok((await exec(cmd, ["help"], env)).out.includes("\n  ~/.local/bin/sagebrush-outside connect NAME") && (await exec(cmd, ["help"], { ...env, PATH: `${join(me, ".local", "bin")}:${process.env.PATH}` })).out.includes("\n  sagebrush-outside connect NAME") && (await exec(v1, ["outside", "help"], env)).out.includes(`${v1} outside connect NAME`), "it's named as it can be typed there: on the PATH or not, or as a host's program");
+  const next = r.out.split("\n").find((l) => /^ {4}\S/.test(l)).trim(), typed = await exec("sh", ["-c", next.replace("--wait", "--no-wait")], env);
+  ok(next === "~/.local/bin/sagebrush-outside connect docs-bot --site http://127.0.0.1:9 --wait" && typed.code === 0 && typed.out.includes(/^http:\S+$/m.exec(r.out)[0]), "the line it says to run next works as it stands", [next, typed.out]);
+  // (a second agent, that no command is run for any more; and a command of the version now, for the first, that goes on while the next one comes)
+  await exec(cmd, ["connect", "quiet-bot", "--no-wait"], env); env.SAGEBRUSH_OUTSIDE = "docs-bot";
+  const quiet = () => readFileSync(join(me, ".sagebrush-outside", "quiet-bot", "program.log"), "utf8");
+  const waits = exec(cmd, ["connect", "docs-bot", "--wait"], env), log = () => readFileSync(join(me, ".sagebrush-outside", "docs-bot", "program.log"), "utf8"), starts = () => log().match(/ started \(/g).length;
+  publish("0.1.2", v2);
+  ok(await until(() => / started \(0\.1\.2\)/.test(log()), 30_000, 200) && linkVersion(layout(prog).current) === "0.1.2" && (await runs()) === "0.1.2", "a new version: the program is that one", log().slice(-1500));
+  ok(await until(() => / started \(0\.1\.2\)/.test(quiet()), 20_000, 200), "…by itself, with no command run", quiet().slice(-1500));
+  const n = starts();
+  await exec(cmd, ["status"], env); await sleep(3000);
+  ok((await runs()) === "0.1.2" && starts() === n, "…the command that waited since before goes on with it: neither puts the other out", log().slice(-1500));
+  publish("0.1.3", v2); await until(() => /0\.1\.3 doesn't run here|0\.1\.3 is here/.test(log()), 20_000, 200);
+  ok(linkVersion(layout(prog).current) === "0.1.2" && /0\.1\.3 doesn't run here/.test(log()), "a release that isn't what it says it is, or doesn't run: not used", linkVersion(layout(prog).current));
+  r = await exec(cmd, ["update"], env);
+  ok(/0\.1\.3 came, but it doesn't run on this computer: this stays 0\.1\.2/.test(r.out), "…and asked for by hand, that's said", r.out);
+  publish("0.1.2", v2);
+  r = await exec("sh", [script, B, "--outside"], env); publish("0.1.1", v1); const r2 = await exec("sh", [script, B, "--outside"], env);
+  ok(r.code === 0 && r2.code === 0 && /newer than this 0\.1\.1: kept/.test(r2.out) && linkVersion(layout(prog).current) === "0.1.2", "installed again: fine, and an older release doesn't take its place", [r.out, r2.out]);
+  // (from a site with no signed releases, as a preview: no updates by itself; and another build of the same version takes the place of the one that runs)
+  const told = await exec(v2, ["outside", "install", "status"], env), upd = await exec(cmd, ["update"], env), doc = await exec(cmd, ["doctor"], env);
+  ok(told.out.includes("0.1.2 is installed") && /Run the line that installed it again/.test(upd.out) && !/NOT +newer versions/.test(doc.out), "installed with no release folder: it says so, and nothing is wrong with that", [told.out.slice(0, 200), upd.out, doc.out]);
+  const again = join(me, "again"), m = starts(), bytes = readFileSync(v2), word = Buffer.from("what works, what doesn't, and what to do"); bytes.write("WHAT", bytes.indexOf(word)); writeFileSync(again, bytes, { mode: 0o755 });
+  r = await exec(again, ["outside", "install", "status"], env);
+  ok(await until(() => starts() > m, 10_000, 100), "another build of the version that's here: the program starts anew as that", [r.out, r.err, log().slice(-600)]);
+  await exec(cmd, ["stop"], env); await exec(cmd, ["stop", "--as", "quiet-bot"], env); void waits; srv.stop(true);
+});
+
 // ---- install and uninstall (systemd --user; no service started: --no-start, and a stand-in systemctl)
 if (process.platform === "linux") await part("install and uninstall", async () => {
   const caller = join(home, "caller"), dirI = join(home, "inst"), unit = unitPath("sagebrush-host", home), stubs = join(home, "stubs");

@@ -127,6 +127,13 @@ const textOf = (ev) => { const by = new Map(); for (const e of ev) if (e.type ==
   const c = collect();
   ok((await within(D.turn("c5", "t7", "crash", c.emit).done)) === "error" && /something broke/.test(c.ev.find((e) => e.type === "turn_error")?.message ?? ""), "the program stops mid-turn: an error with the last of its stderr", c.ev.find((e) => e.type === "turn_error"));
   const l = collect();
+  const soon = Math.floor(Date.now() / 1000) + 3600;
+  const lu = collect(), tu = D.turn("c6", "t8u", `limit ${soon}`, lu.emit, { id: "acct-2", configDir: join(home, "acct2") });
+  await within(tu.done);
+  const said = lu.ev.find((e) => e.type === "turn_error");
+  ok(said?.until === soon * 1000 && said.message === "usage limit reached", "a limit reached: its turn's error says when it ends", said);
+  const lp = collect(); await within(D.turn("c6", "t8p", `limit ${soon - 7200}`, lp.emit, { id: "acct-2", configDir: join(home, "acct2") }).done);
+  ok(lp.ev.some((e) => e.type === "turn_error" && !("until" in e)), "…never a time that is past", lp.ev.find((e) => e.type === "turn_error"));
   const tl = D.turn("c6", "t8", "limit me", l.emit, { id: "acct-2", configDir: join(home, "acct2") });
   ok((await within(tl.done)) === "error" && tl.limited === true && limits.some(([acc, info]) => acc === "acct-2" && info.status === "rejected"), "a rate limit: the turn is marked limited, and the pool hears it for that account", limits);
   ok(logLines().filter((x) => x.argv).at(-1).env.CLAUDE_CONFIG_DIR === join(home, "acct2"), "an account's own config folder: CLAUDE_CONFIG_DIR");
@@ -144,6 +151,27 @@ const textOf = (ev) => { const by = new Map(); for (const e of ev) if (e.type ==
     ok(waiting === 0 && asked.join() === "get_usage", "…not while a person's answer is awaited, and at most once a minute", [waiting, asked]);
     limits.length = 0; D.limits(b, undefined); D.limits(b, { rate_limits: { five_hour: { utilization: "x", resets_at: "never" } } });
     ok(!limits.length, "…and an answer with nothing usable in it says nothing", limits);
+  }
+  {
+    // (Claude Code slow to fetch those numbers, and reading nothing more till it has them: what's sent next never waits
+    //  behind that question, for it's asked only once the conversation is quiet)
+    const askedAt = () => { try { return readFileSync(process.env.STUB_LOG + ".usage", "utf8").trim().split("\n").length; } catch { return 0; } };
+    process.env.STUB_USAGE_MS = "4000";
+    const n0 = askedAt();
+    await within(D.turn("c-slow", "t-slow1", "hello", collect().emit).done);
+    const second = D.turn("c-slow", "t-slow2", "hello again", collect().emit), third = D.turn("c-slow", "t-slow3", "and again", collect().emit), t0 = performance.now();
+    const over = [await within(second.done), await within(third.done)], ms = Math.round(performance.now() - t0), before = askedAt() - n0;
+    ok(over.join() === "completed,completed" && ms < 3000 && before === 0, "messages sent as a turn ends, and one that waits behind another: answered at once, how much is used isn't asked before them", { over, ms, before });
+    for (let i = 0; i < 250 && askedAt() === n0; i++) await sleep(20);
+    const t1 = performance.now(), stopped = D.turn("c-slow", "t-slow4", "hello", collect().emit); setTimeout(() => stopped.interrupt(), 100);
+    ok(askedAt() - n0 === 1 && (await within(stopped.done)) === "interrupted" && performance.now() - t1 < 2000, "…asked once it's quiet; and Stop doesn't wait for the answer", { asked: askedAt() - n0, ms: Math.round(performance.now() - t1) });
+    // (a slow answer is noted in the host's log: how long, and where it was asked. A quick one isn't)
+    const lines = [], L = new ClaudeDriver({ ...D.o, log: (x) => lines.push(x), limitsQuietMs: 50 });
+    const told = async (ms, n) => { process.env.STUB_USAGE_MS = String(ms); await within(L.turn(`c-log${ms}`, `t-log${ms}`, "hello", collect().emit).done); const k = askedAt(); for (let i = 0; i < 150 && askedAt() === k; i++) await sleep(20); for (let i = 0; i < n * 100 && !lines.length; i++) await sleep(20); await sleep(200); };
+    await told(0, 0); const quick = lines.length;
+    await told(700, 1); L.stopAll();
+    ok(quick === 0 && lines.length === 1 && /^\[claude\] get_usage took \d{3,4} ms, asked after a turn$/.test(lines[0]), "an answer of over half a second is noted in the host's log, a quick one isn't", { quick, lines });
+    delete process.env.STUB_USAGE_MS;
   }
   const th = collect();
   await within(D.turn("c7", "t9", "think first", th.emit).done);
@@ -432,6 +460,9 @@ const textOf = (ev) => { const by = new Map(); for (const e of ev) if (e.type ==
   // (item 10: Codex's structured rate limit: the turn is limited)
   const tr = D.turn("x1", "t11", "ratelimited", collect().emit, A1);
   ok((await within(tr.done)) === "error" && tr.limited === true, "Codex's rateLimitExceeded (and a full window): the turn is limited");
+  const inAnHour = Math.floor(Date.now() / 1000) + 3600, cu = collect();
+  await within(D.turn("x1", "t11u", `ratelimited ${inAnHour} ${inAnHour + 7200}`, cu.emit, A1).done);
+  ok(cu.ev.find((e) => e.type === "turn_error")?.until === (inAnHour + 7200) * 1000, "…and says when it ends: the later of two that are full", cu.ev.find((e) => e.type === "turn_error"));
 
   // (the person signed in with another account, and the one this process has in memory is refused: Codex says to sign in
   //  again for as long as it runs, so the next turn has a new one, on the same thread)

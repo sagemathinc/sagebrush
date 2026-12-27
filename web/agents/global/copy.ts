@@ -112,7 +112,7 @@ export async function openCopy(o: CopyOptions) {
     return given;
   }
 
-  const room1 = (r: Rec) => wordRoom(r, isSigned(r.by) && keys.has(r.by.key), r.kind === "host" ? everTheirs([key.key], words()) : keys, all.values());
+  const room1 = (r: Rec) => wordRoom(r, isSigned(r.by) && keys.has(r.by.key), r.kind === "host" || r.kind === "outside" ? everTheirs([key.key], words()) : keys, all.values());
   /** Why there's no room for one more, or null. `with1`: of the same, about to be kept with it; `more`: of any. */
   function full(r: Rec, with1 = 0, more = 0): { why: string } | null {
     const count = all.size + more, words = room1(r);
@@ -179,8 +179,8 @@ export async function openCopy(o: CopyOptions) {
   }
   type Make = { kind: Rec["kind"]; of: string; data: object; by: "person" | Omit<Said, "host" | "name"> };
   /** Inside a turn: new records, each by the person (signed) or an agent of this page, kept together. One that can't be is
-   *  given back as why; `whole`: then none of them is kept. */
-  async function makeAll(list: Make[], whole = false): Promise<(Kept | { why: string })[]> {
+   *  given back as why; `whole`: then none of them is kept. `check`: none is kept, only said whether they could be. */
+  async function makeAll(list: Make[], whole = false, checked = false): Promise<(Kept | { why: string })[]> {
     const out: (Row | { why: string })[] = [], rows1: Row[] = [];
     for (const { kind, of, data, by } of list) {
       const person = by === "person", with1 = whole ? rows1.filter((r) => r.rec.of === of) : [], l: Kept[] = [...(about.get(of) ?? []), ...with1.map((r) => ({ id: r.id, rec: r.rec, person: isSigned(r.rec.by), since: r.got }))];
@@ -195,6 +195,7 @@ export async function openCopy(o: CopyOptions) {
     if (over) throw new Error("signed out");
     const bad = whole ? out.find((r): r is { why: string } => "why" in r) : undefined;
     if (bad) return list.map(() => bad);
+    if (checked) return [];
     if (rows1.length) { await o.db.put(rows1); for (const r of rows1) hold(r); settle(); const kept = new Map(rows1.map((r) => [r.id, all.get(r.id)!])); await letGo(rows1.filter((r) => versioned(r.rec.kind)).map((r) => r.rec.of)).catch(() => {}); tell(rows1.map((r) => r.id)); return out.map((r) => ("why" in r ? r : kept.get(r.id)!)); }
     return out.map((r) => ("why" in r ? r : all.get(r.id)!));
   }

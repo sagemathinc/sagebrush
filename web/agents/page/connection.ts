@@ -12,6 +12,7 @@ import { dropClaimedChoices } from "../delegate";
 import { grantField } from "../delegate-ui";
 import { agentMade, agentRuns, editNotebook, madeAt } from "./agent-pane";
 import { $, setText } from "./dom";
+import { commandLine } from "./host-install";
 import { renderHeader } from "./header";
 import { pairPasted } from "./hosts";
 import { noAgent, showWays } from "./no-agent";
@@ -52,7 +53,7 @@ export function ranHere(t: Thread): string | null {
 export const goneHere = (t: Thread): string | null => (!uiNext() || live() || marked(t) || hostAgents?.remote(t) || pageAgent?.has(t.id) ? null : LINUX_PROTO ? (linuxOpen() ? null : linuxOf(t.id)?.short ?? null) : ranHere(t) ?? (linuxOver() && !t.entries.length ? "Claude" : null));
 export const inert = (t: Thread) => !hostAgents?.remote(t) && !live() && !mayDemo(t);
 
-type ConnBar = { kind: keyof typeof CONN | "runner"; text?: string; alert: boolean; action: "reconnect" | "connect" | "here" | null };
+type ConnBar = { kind: keyof typeof CONN | "runner"; text?: string; /** a line to run there, with Copy */ cmd?: string; alert: boolean; action: "reconnect" | "connect" | "here" | null };
 const connText = (b: ConnBar) => b.text ?? (b.kind === "runner" ? "" : CONN[b.kind]);
 // (an agent on one of your computers: the words, word for word as reviewed)
 export const NOT_SENT = {
@@ -64,7 +65,7 @@ export const NOT_SENT = {
 export const RUNNER = {
   connecting: (computer: string) => `Connecting to ${computer}…`,
   waiting: (computer: string) => `Waiting for ${computer} to connect…`,
-  unreachable: (computer: string) => `Couldn't connect to ${computer}. If its runner isn't running, start sagebrush remote --serve-agents on it, then choose Chat here again.`,
+  unreachable: (computer: string) => `Couldn't connect to ${computer}. If its runner is off, start it there with this, then choose Chat here again:`,
   lost: (computer: string, why: string) => `Not connected to ${computer}${why ? `: ${why}` : ""}. Choose Chat here to connect again.`,
   disconnected: (computer: string) => `Disconnected. The agent on ${computer} may keep running for up to 5 minutes.`,
 };
@@ -73,7 +74,7 @@ export const RUNNER = {
 export function runnerBar(computer: string, e: LegEnd | { kind: string; why: string }): ConnBar {
   if (e.kind === "disconnected") return { kind: "runner", text: RUNNER.disconnected(computer), alert: false, action: "connect" };
   if ((e.kind === "ended" || e.kind === "refused") && e.why) return { kind: "runner", text: e.why, alert: true, action: "connect" };
-  if (e.kind === "unreachable") return { kind: "runner", text: RUNNER.unreachable(computer), alert: true, action: "connect" };
+  if (e.kind === "unreachable") return { kind: "runner", text: RUNNER.unreachable(computer), cmd: "sagebrush remote --serve-agents", alert: true, action: "connect" };
   return { kind: "runner", text: RUNNER.lost(computer, e.why), alert: true, action: "connect" };
 }
 // (another Agents tab of this browser has the agent: the agent serves one page at a time, so this one can't connect while
@@ -124,6 +125,8 @@ export function renderConn() {
   bar.classList.toggle("on", !!b);
   setText($("#conn-alert"), b?.alert ? connText(b) : "");
   setText($("#conn-status"), b && !b.alert ? connText(b) : "");
+  const cmd = $("#conn-cmd");
+  if ((cmd.dataset.line ?? "") !== (b?.cmd ?? "")) { cmd.dataset.line = b?.cmd ?? ""; cmd.replaceChildren(...(b?.cmd ? [commandLine(b.cmd)] : [])); cmd.hidden = !b?.cmd; }
   // (the action: the bar's, or Connect when there's no bar; on the bar's button, and on the hint's after ×, B-A14-3)
   const action = connBar?.action ?? "connect";
   const act = $("#conn-act"), hact = $("#send-hint-act");

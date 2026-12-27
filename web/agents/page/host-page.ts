@@ -43,8 +43,9 @@ export function openHostPage(d: HTMLDialogElement, h: Host, first: HostAt = "mai
     if (v === "main") { came?.focus(); came = null; } else back.focus();
   }
 
-  const dot = el("span"), state = el("span", { className: "hp-v" }), again = button("Reconnect now", () => { void openLink(r, link); draw(); }, "hp-act");
+  const dot = el("span"), state = el("span", { className: "hp-v" }), now = el("p", { className: "hp-now" }), again = button("Try now", () => { void openLink(r, link); draw(); }, "hp-act");
   state.setAttribute("role", "status");
+  const signs = el("span", { className: "hp-v", textContent: "Sign-ins" });
   const si = signIns(link, () => show("signins"));
   let words = "";
   const none = el("p", { className: "muted" });
@@ -77,8 +78,8 @@ export function openHostPage(d: HTMLDialogElement, h: Host, first: HostAt = "mai
   const lines = (l: string[]) => el("p", {}, ...l.map((textContent) => el("span", { textContent }))), plain = lines(asYou("on this host")), other = lines(NOT_KNOWN), no = el("p", { className: "hp-no" });
 
   views.main = el("section", { className: "hp-main" },
-    el("div", { className: "hp-row hp-state" }, dot, state, again),
-    el("div", { className: "hp-row hp-h" }, el("span", { className: "hp-v", textContent: "Sign-ins" }), button("Manage…", () => show("signins"), "hp-act")),
+    el("div", { className: "hp-row hp-state" }, dot, state, again), now,
+    el("div", { className: "hp-row hp-h" }, signs, button("Manage…", () => show("signins"), "hp-act")),
     ...si.rows,
     el("div", { className: "hp-row hp-ver" }, el("span", { className: "hp-k", textContent: "Version" }), version, up),
     el("div", { className: "hp-reach" }, plain, other, no),
@@ -95,8 +96,13 @@ export function openHostPage(d: HTMLDialogElement, h: Host, first: HostAt = "mai
   function draw() {
     if (!d.isConnected) return;
     const chats = h.chats(), n = chats.length, working = link.client ? chats.filter((c) => c.running).length : 0, why = h.state() === "off" && link.down && !link.no ? whyAway(r.name, link.down) : "";
-    const t = `${h.words()} · ${n} ${n === 1 ? "chat" : "chats"}${working ? ` (${working} working now)` : ""}${why ? ` · ${why}` : ""}`;
-    if (state.textContent !== t) state.textContent = state.title = t;
+    const put = (e: HTMLElement, t: string) => { if (e.textContent !== t) e.textContent = t; }, off = h.state() === "off";
+    // (a line that is always there: its chats, or, while it's offline, what to do about it)
+    put(state, off ? "offline" : h.words());
+    put(now, !why ? `${n} ${n === 1 ? "chat" : "chats"}${working ? `, ${working} working now` : ""}` : why === whyAway(r.name) ? `Turn ${r.name} on; this page connects by itself.` : `${why[0].toUpperCase()}${why.slice(1)}.`);
+    state.title = now.title = why;
+    // (what is known of them is from then: never said as if it were now)
+    put(signs, off ? "Sign-ins when last connected" : "Sign-ins");
     dot.className = `conn ${h.state()}`;
     // (its place is kept while there's nothing to press)
     again.classList.toggle("off", !!link.client);
@@ -106,7 +112,7 @@ export function openHostPage(d: HTMLDialogElement, h: Host, first: HostAt = "mai
     no.classList.toggle("on", !!no.textContent);
     plain.classList.toggle("on", !no.textContent && facts.deployment === "account");
     other.classList.toggle("on", !no.textContent && !!facts.deployment && facts.deployment !== "account");
-    down.textContent = why ? `Not connected: ${why}` : "";
+    down.textContent = why ? `Offline: ${why}` : "";
     paired.draw(); others.draw(); si.draw(); drawVersion(); drawReached();
   }
   link.state.add(draw); link.notify.add(others.told); link.tried.add(draw); facts.told.add(draw); panels.add(draw);

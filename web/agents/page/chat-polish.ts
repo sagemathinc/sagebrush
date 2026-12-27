@@ -4,6 +4,7 @@
 // may stop a running turn. In the classic UI nothing here runs, and the page is as it was.
 import { installOf, type Thread, type Turn, type UserEntry } from "../../workspace/agent-chat/events";
 import { messageKey } from "../../workspace/agent-chat/preface";
+import type { TurnHooks } from "../../workspace/agent-chat/view";
 import { cloneDialog, clonePreamble, openFilesOf, type CloneOpts } from "../chat-clone";
 import { clearDialog } from "../chat-clear";
 import { aboutChat } from "./chat-about";
@@ -16,6 +17,7 @@ import { mountFoldCode } from "./fold-code";
 import { offerLinuxClaude } from "./linux";
 import { chooseOpenModel, hasOpenModel } from "./open-models";
 import { lastOpen, mayLeaveThread } from "./pane";
+import { stoppedHere } from "./project-who";
 import { renderAll } from "./render";
 import { agentName, current, isRunning, save, session, state } from "./session";
 import { addMarker } from "./sidebar";
@@ -65,7 +67,7 @@ export function retryableOf(t: Thread, turn: Turn): { other: boolean; words?: st
   if (!e || !(onHost ? !e.answers && hostAgents!.mayResend(t.id) : session.canRetry(t))) return null;
   const i = t.entries.indexOf(turn);
   if (t.entries.slice(i + 1).some((e) => e.kind === "turn" || asks(e))) return null;
-  return { other: !onHost && hasOpenModel(t.id) };
+  return { other: onHost ? !!turn.error?.until : hasOpenModel(t.id) };
 }
 /** Retry: with another model, the picker first (its Cancel retries nothing); then the message sent again. A host keeps its
  *  chats' logs: there it's a message like any other, below. */
@@ -73,6 +75,8 @@ export async function retryTurn(t: Thread, turn: Turn, other: boolean) {
   if (hostAgents?.has(t.id) && kept(turn)) return hostAgents.retry(t.id, turn.turn_id);
   const e = messageOf(t, turn);
   if (!e || !retryableOf(t, turn)) return;
+  // (its limit reached: the models it may use instead, chosen first; Retry then sends it)
+  if (other && hostAgents?.has(t.id)) return hostAgents.models(t.id);
   if (hostAgents?.has(t.id)) return hostAgents.resend(t.id, e.text, turn.error?.code === "host_stopped");
   if (other) {
     const was = (t as OMThread).openModel;
@@ -91,6 +95,28 @@ function clearableAgent(t: Thread): string | null {
 /** Whether a chat's ⋯ offers Clear context…: its agent is in this page and has answered in it. */
 export const clearable = (t: Thread) => uiNext() && !!clearableAgent(t) && t.entries.some((e) => e.kind === "turn");
 
+function clearNow(t: Thread) {
+  // (an open model's context is cut at the line itself (om/open-model.ts historyOf), and a clone's summary not yet
+  //  given goes; an agent in browser forgets its session)
+  if (pageAgent?.has(t.id)) delete (t as OMThread).openModel?.preamble;
+  else linuxClaude?.clear?.(t.id);
+  addMarker(t, "context-cleared", `Context cleared · ${new Date().toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}${pageAgent?.has(t.id) ? leftWords(t) : ""}`, session.queues.get(t.id));
+}
+/** what an agent of this browser is asked, its context cleared, if not its last message again */
+const START_AGAIN = "Your context was cleared, so you don't have what was said here before. Look at your notes and your files for what you were doing, and go on. If they don't say, ask me.";
+/** What the person can do under a chat's last turn in this browser, where the provider's filter stopped it or the chat is
+ *  too long for its model (view.ts `ended`; on a host: page/host-agents.ts). */
+export function endedHere(t: Thread, turn: Turn): ReturnType<NonNullable<TurnHooks["ended"]>> {
+  const why = stoppedHere(t)?.kind;
+  if ((why !== "filter" && why !== "full") || t.entries.findLast((e) => e.kind === "turn") !== turn || !clearable(t) || !session.canRetry(t)) return null;
+  return { afresh: { why, go: async (again) => {
+    if (t !== current() || !session.canRetry(t)) return;
+    const e = again ? messageOf(t, turn) : null;
+    clearNow(t);
+    if (e && session.retry(t, e)) turn.retried = true; else session.submit(START_AGAIN, "sent");
+    save(); renderAll();
+  } } };
+}
 export async function clearContext(t: Thread) {
   if (hostAgents?.has(t.id)) return hostAgents.clear(t.id);
   // (typed as the page starts: the agents of this browser are made once its files are open, or here, so the chat's is known)
@@ -102,13 +128,7 @@ export async function clearContext(t: Thread) {
   }
   const got = await clearDialog({ about: aboutChat(t.id), agent: who, host: null, sensors: null, running: isRunning(t) });
   if (!got) return;
-  const clear = () => {
-    // (an open model's context is cut at the line itself (om/open-model.ts historyOf), and a clone's summary not yet
-    //  given goes; an agent in browser forgets its session)
-    if (pageAgent?.has(t.id)) delete (t as OMThread).openModel?.preamble;
-    else linuxClaude?.clear?.(t.id);
-    addMarker(t, "context-cleared", `Context cleared · ${new Date().toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}${pageAgent?.has(t.id) ? leftWords(t) : ""}`, session.queues.get(t.id));
-  };
+  const clear = () => clearNow(t);
   // (stopped first: cleared as its turn ends, before a message waiting in the queue is answered)
   if (!got.stop) clear();
   else if (!(await session.stopThen(t, clear))) toast("It didn't stop: try again in a moment.", 5000);

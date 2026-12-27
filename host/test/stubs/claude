@@ -33,6 +33,12 @@
 //               Its counts are the real program's: each result has the main agent's own (usage) and what the SESSION has
 //               used, per model (modelUsage, total_cost_usd); a session that goes on starts from what it saved, which it
 //               does only when it ends by itself; get_usage says that, and get_settings what it runs on.
+//   "do:X,Y…"   in the person's message, or another agent's (quoted): each in turn. gate-F: it waits until the file F is
+//               beside $STUB_LOG; step: a command, finished; filter, full, limit, credit, overloaded, status-N, network, odd,
+//               the turn ends so, in Claude Code's own words; die: the program ends; else it replies. While the file $STUB_DOWN is
+//               there, every message ends as "overloaded"
+// STUB_USAGE_MS: get_usage is answered after that long, and nothing more is read till then (the worst it could do). When it
+// was asked, each time, goes to $STUB_LOG.usage.
 //   "toolfail P" a Write tool call to P whose result is an error (nothing written)
 //   otherwise   a reply quoting the text, streamed in two pieces, then the whole message
 // What the host says after a message of what the agent runs as goes to $STUB_LOG.runs, {runs, text}, and isn't quoted.
@@ -144,6 +150,25 @@ async function handle(given) {
     out({ type: "assistant", message: { id: `${id}t`, content: [{ type: "tool_use", id: `call${n}`, name: "Bash", input: { command: "make" } }] } });
     await sleep(100); process.exit(Number(text.slice(6)));
   }
+  const ends = {
+    filter: ["API Error: Claude Code is unable to respond to this request, which appears to violate our Usage Policy (https://www.anthropic.com/legal/aup).", { stop_reason: "refusal" }, "invalid_request"],
+    full: ["Prompt is too long", {}, "invalid_request"],
+    limit: ["You've hit your session limit · resets 7pm (UTC)", { api_error_status: 429 }, "rate_limit"], credit: ["Credit balance is too low", {}, "billing_error"],
+    overloaded: ["API Error: Repeated 529 Overloaded errors", { api_error_status: 529 }, "overloaded"], network: ["API Error: Unable to connect to API (ECONNRESET)", {}, "unknown"], odd: ["Something nobody has seen", {}, "unknown"],
+  };
+  for (const x of isOut() ? [] : process.env.STUB_DOWN && existsSync(process.env.STUB_DOWN) ? ["overloaded"] : /^(?:> )?do:(\S+)/m.exec(text)?.[1].split(",") ?? []) {
+    if (x.startsWith("gate-")) while (!existsSync(join(dirname(process.env.STUB_LOG), x))) await sleep(25);
+    else if (x === "step") {
+      out({ type: "assistant", message: { id: `${id}t`, content: [{ type: "tool_use", id: `call${n}`, name: "Bash", input: { command: "make" } }] } });
+      out({ type: "user", message: { content: [{ type: "tool_result", tool_use_id: `call${n}`, content: "made" }] } });
+    } else if (x === "die") { process.stderr.write("stub: out of cheese\n"); process.exit(5); }
+    else {
+      const [words, more, error] = ends[x] ?? [`API Error: ${x.slice(7)} Internal server error`, { api_error_status: Number(x.slice(7)) }, "server_error"];
+      out({ type: "assistant", message: { id, model: "<synthetic>", content: [{ type: "text", text: words }] }, error });
+      result({ type: "result", subtype: "success", is_error: x !== "filter", result: words, ...more });
+      return;
+    }
+  }
   if (text === "crash") { process.stderr.write("stub: something broke\n"); process.exit(3); }
   if (text === "eat everything") for (const held = []; ;) held.push(Buffer.alloc(16 << 20, 1));
   if (text.startsWith("slow")) await sleep(text.startsWith("slower") ? 5000 : 1500);
@@ -151,7 +176,7 @@ async function handle(given) {
   if (/^\[A message from @[^\]]*\]\n> slow/.test(text)) await sleep(1500);
   const rest = text.replace(/^slow(er)?\s*/, "");
   if (rest.startsWith("limit")) {
-    out({ type: "rate_limit_event", rate_limit_info: { status: "rejected", rateLimitType: "five_hour", resetsAt: 1800000000 } });
+    out({ type: "rate_limit_event", rate_limit_info: { status: "rejected", rateLimitType: "five_hour", resetsAt: Number(rest.slice(6)) || 1800000000 } });
     result({ type: "result", subtype: "error", is_error: true, result: "usage limit reached" });
     return;
   }
@@ -246,7 +271,11 @@ for await (const chunk of process.stdin) {
       const say = (response) => out({ type: "control_response", response: { subtype: "success", request_id: m.request_id, response } });
       if (m.request?.subtype === "get_settings") say({ applied: { model, effort: opt("--effort") ?? (/haiku/.test(model) ? "low" : "medium") } });
       else if (m.request?.subtype === "apply_flag_settings") { model = m.request.settings?.model ?? model; say({}); }
-      else if (m.request?.subtype === "get_usage") say({ session: { total_cost_usd: 0, model_usage: session_().modelUsage }, rate_limits: process.env.STUB_RATE_LIMITS ? JSON.parse(process.env.STUB_RATE_LIMITS) : null });
+      else if (m.request?.subtype === "get_usage") {
+        if (process.env.STUB_LOG) appendFileSync(process.env.STUB_LOG + ".usage", `${Date.now()}\n`);
+        if (process.env.STUB_USAGE_MS) await sleep(Number(process.env.STUB_USAGE_MS));
+        say({ session: { total_cost_usd: 0, model_usage: session_().modelUsage }, rate_limits: process.env.STUB_RATE_LIMITS ? JSON.parse(process.env.STUB_RATE_LIMITS) : null });
+      }
       else out({ type: "control_response", response: { subtype: "error", request_id: m.request_id, error: "stub: no such request" } });
     }
     if (m.type === "user") {

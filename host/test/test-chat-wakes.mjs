@@ -30,7 +30,7 @@ try {
   H.messages.setAgent(a, { handle: "build", tags: ["app"] });
   H.messages.setAgent(b, { tags: ["app"] });
   H.watches.setPaused(true);
-  ok(kinds(b) === "", "an agent without a name receives no messages");
+  ok(kinds(b) === "messages", "an agent nobody named gets messages too: it has a name of its own", kinds(b));
   H.messages.setAgent(b, { handle: "review" });
   ok(kinds(a) === "messages" && kinds(b) === "messages", "pausing watches and schedules leaves messages on");
   H.messages.setPaused(true);

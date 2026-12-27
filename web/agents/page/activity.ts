@@ -13,6 +13,7 @@ import { fileMode, leavePlaces, showChat } from "./home";
 import { hooks } from "./hooks";
 import { linkOf, onOurs, openLink, ourHosts } from "./host-live";
 import { openThings } from "./open-things";
+import { goesOn, stoppedHere, stopWords } from "./project-who";
 import { session, state } from "./session";
 import { hostAgents } from "./state";
 import { uiNext } from "./ui-flag";
@@ -30,10 +31,16 @@ const running = () => [
   ...state.threads.filter((t) => session.isRunning(t)).map((t) => ({ id: t.id, title: t.title, agent: "The agent" })),
   ...(hostAgents?.running() ?? []),
 ];
+/** The agents whose last turn didn't end well, the latest first. */
+type Stopped = { id: string; title: string; where: string; words: string; says?: string; at: number; /** when it goes on by itself, in words */ then?: string };
+const stopped = (): Stopped[] => [
+  ...state.threads.filter((t) => !session.isRunning(t)).flatMap((t) => { const s = stoppedHere(t); return s ? [{ id: t.id, title: t.title, where: "in this browser", words: stopWords(s), says: s.says, at: s.at }] : []; }),
+  ...(hostAgents?.hosts() ?? []).flatMap((h) => h.chats.flatMap((c) => (c.stopped ? [{ id: c.id, title: c.title, where: `on ${h.name}`, words: stopWords({ kind: c.stopped.kind }), says: c.stopped.says, at: c.stopped.at, ...(c.stopped.again ? { then: goesOn(c.stopped.again) } : {}) }] : []))),
+].sort((a, b) => b.at - a.at);
 async function load(): Promise<View | null> {
   if (view) return view;
   opening ??= (import(new URL("./activity.js", import.meta.url).href) as Promise<Mod>).then((m) => (view = m.mountActivity({
-    activity, running, things: things.list, look: () => void things.look(), openThing: things.open, stopThing: things.stop,
+    activity, running, stopped, things: things.list, look: () => void things.look(), openThing: things.open, stopThing: things.stop,
     async stop(r) {
       const l = hostAgents?.about(r.id);
       if (!l) { const t = state.threads.find((x) => x.id === r.id); if (t) session.interrupt(t); return null; }
@@ -67,13 +74,13 @@ const wakes = (h: Host, chat: string) => { const a = hostAgents?.agentIn(chat)?.
 const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 const set = (b: HTMLElement, title: string) => { if (b.title !== title) { b.title = title; b.setAttribute("aria-label", title); } };
 function draw() {
-  const hosts = activity.all(), wait = activity.waiting(), now = running().length + things.running() + hosts.reduce((n, h) => n + h.jobs.length, 0), live = hosts.reduce((n, h) => n + h.items.filter((i) => !ended(i) && !i.state.startsWith("waiting") && !asleep(h, i)).length, 0);
-  side.hidden = !hosts.length && !now && !things.any();
+  const hosts = activity.all(), wait = activity.waiting(), now = running().length + things.running() + hosts.reduce((n, h) => n + h.jobs.length, 0), halted = stopped(), cut = halted.filter((s) => !s.then).length, live = hosts.reduce((n, h) => n + h.items.filter((i) => !ended(i) && !i.state.startsWith("waiting") && !asleep(h, i)).length, 0);
+  side.hidden = !hosts.length && !now && !halted.length && !things.any();
   side.classList.toggle("on", now > 0);
   const badge = $(".bcount", side);
   badge.hidden = !wait;
   if (wait && badge.textContent !== String(wait)) badge.textContent = String(wait);
-  set(side, `Activity: ${[wait ? count(wait, "waits for you", "wait for you") : "", now ? `${now} running now` : "", live ? count(live, "can wake an agent", "can wake an agent") : ""].filter(Boolean).join(", ") || "nothing runs, and nothing can wake an agent"}`);
+  set(side, `Activity: ${[wait ? count(wait, "waits for you", "wait for you") : "", now ? `${now} running now` : "", cut ? `${cut} stopped` : "", live ? count(live, "can wake an agent", "can wake an agent") : ""].filter(Boolean).join(", ") || "nothing runs, and nothing can wake an agent"}`);
   const l = here(), w = l && wakes(l.host, state.current), rest = w ? w.rows.length - w.n : 0, asks = l?.proposals ?? [], n = w?.n ?? 0, jobs = l?.jobs ?? [];
   mine.hidden = !w?.rows.length && !w?.wait && !asks.length && !jobs.length;
   const num = $("span", mine);

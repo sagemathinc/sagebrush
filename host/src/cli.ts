@@ -11,8 +11,8 @@
 //   sagebrush-host agent-file                 one such file made or read (agentfile/worker.ts), as the host starts it
 //   sagebrush-host drive-saver                one save of the host's folder (drive/saver.ts), as the host starts it
 // `sagebrush host ...` runs this program too: the sagebrush command hands its arguments over (packages/sagebrush).
-import { browsersCli } from "./release/browsers.ts";
-import { adopt, install, pairCli, uninstall, upgradeCli } from "./release/service.ts";
+//   sagebrush-host outside ...                the program of an agent outside, and its commands (outside/cli.ts): loaded alone,
+//                                             for an agent runs them often
 import { VERSION } from "./release/version.ts";
 
 const HELP = `sagebrush-host ${VERSION}: the Sagebrush agent host
@@ -30,21 +30,23 @@ const HELP = `sagebrush-host ${VERSION}: the Sagebrush agent host
   sagebrush-host upgrade [--now] [--cancel] [--status] [--check] [--dir D]
   sagebrush-host rollback [--now] [--dir D]
   sagebrush-host adopt [--dir D]
+  sagebrush-host outside help                (for an agent that runs where there is no host)
   sagebrush-host version`;
 
 export async function cli(argv: string[]): Promise<void> {
   const [cmd, ...rest] = argv;
   switch (cmd) {
-    case "install": return install(rest);
-    case "uninstall": return uninstall(rest);
-    case "adopt": return adopt(rest);
-    case "pair": return pairCli(rest);
-    case "browsers": return browsersCli(rest);
+    case "install": return (await import("./release/service.ts")).install(rest);
+    case "uninstall": return (await import("./release/service.ts")).uninstall(rest);
+    case "adopt": return (await import("./release/service.ts")).adopt(rest);
+    case "pair": return (await import("./release/service.ts")).pairCli(rest);
+    case "browsers": return (await import("./release/browsers.ts")).browsersCli(rest);
     case "agent": { const { agentCli } = await import("./agentfile/cli.ts"); return agentCli(rest); }
-    case "upgrade": return upgradeCli(rest);
-    case "rollback": return upgradeCli(rest, true);
+    case "upgrade": return (await import("./release/service.ts")).upgradeCli(rest);
+    case "rollback": return (await import("./release/service.ts")).upgradeCli(rest, true);
     case "version": case "--version": case "-V": console.log(VERSION); return;
     case "help": case "--help": case "-h": console.log(HELP); return;
+    case "outside": return (await import("./outside/cli.ts")).outsideCli(rest);
     case "tools-server": { const { runToolServer } = await import("./tools/server.ts"); return runToolServer(); }
     case "direct-link": { const { runDirect } = await import("./link/direct-run.ts"); return runDirect(); }
     case "agent-file": { const { runWorker } = await import("./agentfile/worker.ts"); return runWorker(); }

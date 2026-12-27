@@ -2,6 +2,7 @@
 // That itself is the hosts' to say (host/src/messages/messages.ts): both have a name, both are in the project, and they are
 // on one computer or on two that work together.
 import type { Thread } from "../../workspace/agent-chat/events";
+import { againAt, END_ROW, type EndKind, hereEnd, sentence } from "../../workspace/agent-chat/turn-end";
 import { calledTag, projectNames } from "../project-names";
 import { hooks } from "./hooks";
 import { linkOf, ourHosts } from "./host-live";
@@ -14,14 +15,24 @@ const date = new Intl.DateTimeFormat(undefined, { day: "numeric", month: "short"
 export type Activity = {
   running: boolean; waiting: boolean; updated: number; activeSince?: number; lastReply?: string; wakes?: string[];
   questions: { id?: string; text: string }[];
+  stopped?: { kind: EndKind; says: string; /** when it goes on by itself */ again?: number } | null;
 };
+
+/** How the last turn of an agent in this browser ended, if not well, nor by the person's Stop. */
+export function stoppedHere(t: Thread): { kind: EndKind; says: string; at: number; again?: number } | null {
+  const turn = t.entries.findLast((e) => e.kind === "turn");
+  return turn && turn.outcome === "error" && !turn.retried && !turn.away && turn.cut?.by !== "person" ? { kind: turn.error ? hereEnd(turn.error.code, turn.error.message) : "unknown" as const, says: sentence(turn.error?.message), at: turn.finished ?? turn.started } : null;
+}
+/** …said of it anywhere but in its chat. */
+export const stopWords = (s: { kind: EndKind; again?: number }, when = "") => `Stopped: ${END_ROW[s.kind]}${when}${s.again ? `. ${goesOn(s.again)}` : ""}`;
+export const goesOn = (at: number) => `It goes on by itself ${againAt(at)}`;
 
 export function localActivity(t: Thread, running: boolean): Activity {
   const turn = t.entries.findLast((e) => e.kind === "turn");
   const asks = turn && !turn.outcome && !turn.away ? Object.values(turn.attention ?? {}).filter((a) => a.state === "open") : [];
   const reply = !running && turn?.parts.findLast((p) => p.kind === "message" && p.text.trim());
   const activeSince = running ? turn?.started : turn?.finished;
-  return { running, waiting: !!asks.length, questions: asks.map((a) => ({ text: a.title })), activeSince, updated: activeSince ?? 0,
+  return { running, stopped: running ? null : stoppedHere(t), waiting: !!asks.length, questions: asks.map((a) => ({ text: a.title })), activeSince, updated: activeSince ?? 0,
     lastReply: reply && reply.kind === "message" ? reply.text.trim().split(/[\r\n]/, 1)[0].slice(0, 180) : undefined, wakes: [] };
 }
 
@@ -34,9 +45,10 @@ export function activity(a: Activity, off: boolean, chat = "") {
   const last = Number.isFinite(a.updated) && a.updated > 0 ? ago(a.updated) : "";
   const when = last ? `, last active ${last}${last === "just now" ? "" : " ago"}` : "";
   const status = off ? "not connected" + when : a.waiting ? "waiting for you" : a.running ? "running" + since
+    : a.stopped ? stopWords(a.stopped, since.replace(" since", ",")).replace("S", "s")
     : since ? "idle" + since : !last || a.wakes ? "not started" : "idle" + when;
   const wait = off || a.waiting || !chat ? null : hooks.wakesWait(chat);
-  const line = off ? "" : a.waiting ? q?.text ?? "" : wait ? wait.words : a.running ? "" : a.lastReply ?? "";
+  const line = off ? "" : a.waiting ? q?.text ?? "" : a.stopped?.says && !a.running ? `“${a.stopped.says}”` : wait ? wait.words : a.running ? "" : a.lastReply ?? "";
   const wake = off ? "" : !a.wakes ? "wake sources unknown" : a.wakes.length ? "wakes on " + a.wakes.join(", ") : "nothing wakes it: write to it";
   return { status, line, holds: !!wait?.holds, wake, question: !off && a.waiting ? q?.id : undefined, tip: [status, line, wake].filter(Boolean).join("\n") };
 }

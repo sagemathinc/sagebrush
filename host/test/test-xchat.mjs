@@ -258,7 +258,7 @@ try {
     ok(s.includes('"uses [key] now"') && s.includes("> the quince key is [key] here") && !s.includes(key), `chat_search: a model's key of ${n} characters in a title and in a snippet is masked`, s);
   }
   // (a chat without a title is called by its first line, cut: a key that runs over the cut is masked before it, whole,
-  //  also where the title kept is that cut line itself; the person's own list has their words)
+  //  also where the title kept is that cut line itself; the person's own list has their words, cut at one (title.ts))
   {
     const key = "green-meadow-in-spring", said = `Can you check this example ${key}`, cut = said.slice(0, 48);
     const added = await client.call("models.add", { provider: "endpoint", model: "over-the-cut", base: "http://127.0.0.1:9/v1", key });
@@ -276,7 +276,7 @@ try {
         const { text } = await tool(a, name, args);
         ok(added.result?.model && text.includes("Can you check this example [key]") && !text.includes("green-mea"), `${name}: a key that runs over the cut of a chat's name${kept ? ", kept as its title," : ""} is masked`, text);
       }
-      ok(cut.length === 48 && (await mine()) === cut, "…and the person's list has the first words as they were written", await mine());
+      ok(cut.length === 48 && (await mine()) === "Can you check this example…", "…and the person's list has the first words as they were written, cut at a word", await mine());
     }
     await client.call("chat.set", { conversation: d, title: `Mine ${"x".repeat(60)} ${key}` });
     const { text } = await tool(a, "list_agents", {});

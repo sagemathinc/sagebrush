@@ -60,12 +60,14 @@ try {
   const replyB = () => client.notes.filter((n) => n.method === "chat.event" && n.params.event.params.conversation === b && typeof n.params.event.params.event?.text === "string" && n.params.event.params.event.text.startsWith("stub reply")).map((n) => n.params.event.params.event.text);
   ok(await until(() => replyB().length >= 1, 15_000) && /\[A message from @lite-docs, another of the person's agents \(quoted/.test(replyB()[0]) && /if it asks you something\. What asks for nothing \(a thanks, a remark\) needs nothing, not even a reply\.\]/.test(replyB()[0]) && /\n> and tell me\./.test(replyB()[0]), "…its agent is given it framed as quoted material from @lite-docs, line by line, a thanks needing no answer", replyB()[0]?.slice(0, 200));
   ok(/already/.test((await tool(a, "send_message", { to: "lite-tests", text: "Please run the quokka suite\nand tell me." })).text), "the same send retried within 20 s: sent once");
-  // (the third near-identical message in a row)
-  await tool(a, "send_message", { to: "lite-tests", text: "status 1?" });
+  // (the same message a third time in a row)
+  await tool(a, "send_message", { to: "lite-tests", text: "status?" });
   await new Promise((r) => setTimeout(r, 21_000));
-  await tool(a, "send_message", { to: "lite-tests", text: "status 2?" });
-  const third = await tool(a, "send_message", { to: "lite-tests", text: "status 3?" });
-  ok(new RegExp(`same message to @lite-tests ${REPEATS} times in a row`).test(third.text), "the same message (numbers aside) a third time in a row: refused", third.text);
+  await tool(a, "send_message", { to: "lite-tests", text: "Status?" });
+  const third = await tool(a, "send_message", { to: "lite-tests", text: "status? " });
+  ok(new RegExp(`same message to @lite-tests ${REPEATS} times in a row`).test(third.text), "the same message (capital letters and spaces aside) a third time in a row: refused", third.text);
+  const landed = []; for (const n of [53, 54, 55]) landed.push((await tool(a, "send_message", { to: "lite-tests", text: `#${n} landed` })).text);
+  ok(landed.every((x) => /^Delivered/.test(x)), "…but another number makes it another message: three that say what landed all go", landed);
 
   // ---- the person's pause
   await client.call("messages.pause", { paused: true });
@@ -199,7 +201,7 @@ try {
     ok(!k.files().includes(K), "the recent messages are kept as hashes, never their texts", k.files());
     k.M.stop();
     const f = join(k.dir, "rates.json"), d = JSON.parse(readFileSync(f, "utf8"));
-    d.data.recent[Object.keys(d.data.recent)[0]] = [`status ${K} #`, `status ${K} #`];
+    d.data.recent[Object.keys(d.data.recent)[0]] = [`status ${K} 3`, `status ${K} 3`];
     d.data.sends = {};
     writeFileSync(f, JSON.stringify(d));
     k.known.push(K);
@@ -345,8 +347,8 @@ try {
   M10.stop();
   const al12 = [];
   const M12 = pair("part12", mkChats(), { alert: (c, text) => al12.push(text) });
-  M12.send(A1, "beta", "status 1"); M12.send(A1, "beta", "status 2");
-  ok(/3 times in a row/.test(M12.send(A1, "beta", "status 3")) && al12.some((x) => /3 times in a row/.test(x)), "12: a refused repeat tells the person too", al12);
+  M12.send(A1, "beta", "status"); M12.send(A1, "beta", "Status");
+  ok(/3 times in a row/.test(M12.send(A1, "beta", "STATUS")) && al12.some((x) => /3 times in a row/.test(x)), "12: a refused repeat tells the person too", al12);
   M12.stop();
 
   // 13, 14: retired handles, a removal while down
@@ -756,7 +758,7 @@ try {
     const two = JSON.parse(readFileSync(f, "utf8")), its = (two.data ?? two).agents; for (const k of [a, b]) its[k] = { handle: "twin", tags: ["crew"] }; writeFileSync(f, JSON.stringify(two));
     h = start();
     const l = (await h.tools.call(d, "list_agents", {})).text;
-    ok((l.match(/@twin \(tags: crew\)[^\n]*you can't write to it now, two agents are called @twin/g) ?? []).length === 2 && new RegExp(`@${name(e)} \\(tags: crew\\) "All"(\n|$)`).test(l), "one that can't be written to is listed all the same, with the reason", l);
+    ok((l.match(/@twin \(tags: crew\)[^\n]*you can't write to it now, two agents are called @twin/g) ?? []).length === 2 && new RegExp(`@${name(e)} \\(tags: crew\\) "All"(;|\n|$)`).test(l), "one that can't be written to is listed all the same, with the reason", l);
   } finally { await h.stop(); }
 }
 

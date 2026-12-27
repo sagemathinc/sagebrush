@@ -42,7 +42,7 @@ export function namesIn(text: string): string[] {
 
 export type Tell = ReturnType<typeof openTell>;
 export function openTell(o: {
-  dir: string; board: () => Board; messages: () => Pick<Messages, "sendOne" | "meant" | "meantAway" | "handleOf" | "directory" | "agentsNamed" | "became"> | null;
+  dir: string; board: () => Board; messages: () => Pick<Messages, "sendOne" | "meant" | "meantAway" | "handleOf" | "directory" | "agentsNamed" | "holds"> | null;
   /** the scopes a conversation sees */
   scopesOf: (chat: string) => Set<string>;
   /** whether a conversation is still here, and whether it had a turn */
@@ -76,7 +76,7 @@ export function openTell(o: {
   /** Send what's written down as going to one. */
   async function go(t: Thread, p: Post, from: string, x: Telling, named: boolean) {
     let r: Awaited<ReturnType<Messages["sendOne"]>>;
-    try { r = await o.messages()!.sendOne(from, x.name, words(t, p, !!x.to, named), undefined, { id: idFor(p.id, x.to || x.name), words: p.text }); } catch (e) { r = { is: "no", say: (e as Error).message }; }
+    try { r = await o.messages()!.sendOne(from, x.name, words(t, p, !!x.to, named), { id: idFor(p.id, x.to || x.name), words: p.text }); } catch (e) { r = { is: "no", say: (e as Error).message }; }
     x.is = r.is;
     if (r.is !== "sent") x.why = r.say.replace(/^(Not sent|Not delivered|Held): /, "").slice(0, 300);
   }
@@ -164,8 +164,13 @@ export function openTell(o: {
         agents.push({ conversation: a.conversation, ...(a.handle ? { handle: a.handle } : {}), is: !left.length ? "read" : (m.told ?? 0) >= top ? "told" : heard ? "part" : "not", left: left.length, ...(m.readAt ?? m.toldAt ? { at: Math.max(m.readAt ?? 0, m.toldAt ?? 0) } : {}) });
       }
       const posts: Record<string, { name: string; is: Telling["is"]; why?: string }[]> = {};
-      for (const p of t.posts) { const x = st.posts[p.id]; if (x) posts[p.id] = x.to.map((y) => { const is = y.is === "held" ? o.messages()?.became(y.to, idFor(p.id, y.to || y.name)) ?? y.is : y.is, why = is === y.is ? y.why : is === "no" ? "it was no longer to be sent when it could be" : undefined; return { name: b.called(y.name), is, ...(why ? { why } : {}) }; }); }
+      for (const p of t.posts) { const x = st.posts[p.id]; if (x) posts[p.id] = x.to.map((y) => { const is = y.is === "held" && o.messages()?.holds(idFor(p.id, y.to || y.name)) === false ? "sent" : y.is, why = is === y.is ? y.why : undefined; return { name: b.called(y.name), is, ...(why ? { why } : {}) }; }); }
       return { agents, posts };
+    },
+    /** One that was held, or on its way, wasn't given to its agent after all (messages.ts). */
+    undelivered(id: string, why: string) {
+      if (!id.startsWith("bp-")) return;
+      for (const [post, x] of Object.entries(st.posts)) for (const y of x.to) if (idFor(post, y.to || y.name) === id) { y.is = "no"; y.why = why.slice(0, 300); keep(); o.board().touched(x.thread); return; }
     },
     forget(chat: string) { let n = 0; for (const t of Object.values(st.threads)) if (t[chat]) { delete t[chat]; n++; } if (n) keep(); },
   };

@@ -4,7 +4,7 @@
 // this browser signs (agents/global/projects.ts). Only what the person presses here comes to either.
 import type { Thread } from "../../workspace/agent-chat/events";
 import { PROJECTS_KEY } from "../../workspace/hostlink/sign-out";
-import { calledTag, listedIn, projectNames, PROJECT_TAG } from "../project-names";
+import { cacheProjectNames, calledTag, listedIn, projectNames, PROJECT_TAG } from "../project-names";
 import { nameBeside, nameFrom } from "../../workspace/agent-name";
 import { headFor } from "../dialog-head";
 import { aboutChat } from "./chat-about";
@@ -13,6 +13,7 @@ import { globalPart, onProjects } from "./global";
 import { hooks } from "./hooks";
 import { current, save, session, state } from "./session";
 import { openProjectPage } from "./project-page";
+import { theirs } from "./outside";
 import { agentsIn, nowIn } from "./project-who";
 import { listPlace, menuKeys, renderSidebar, sidebarKey } from "./sidebar";
 import { hostAgents } from "./state";
@@ -86,11 +87,11 @@ export function projectWindow(chat: string, to?: string, why?: string) {
   function say() {
     const p = pick.value, called = p === "new" ? fresh.value.trim() || "the new project" : p && calledTag(p), with_ = (tag: string) => agentsIn(tag).filter((a) => a.chat !== chat);
     if (!on) { says.textContent = p ? "A chat in this browser is only listed there: it has no name for messages, and gets none." : ""; return; }
-    const more = inside().filter((t) => t !== p), its = p && p !== "new" ? with_(p) : [], n = its.length, hosts = [...new Set(its.map((a) => a.host.name))].filter((h) => h !== on.host).sort();
+    const more = inside().filter((t) => t !== p), its = p && p !== "new" ? with_(p) : [], n = its.length, out = p && p !== "new" ? theirs().filter((x) => x.projects.includes(p) && !x.ended) : [], hosts = [...new Set(its.map((a) => a.host.name))].filter((h) => h !== on.host).sort();
     const also1 = more.length ? ` ${p ? "Also with" : "It and"} those in ${list(more.map((t) => (PROJECT_TAG.test(t) ? calledTag(t) : `tag ${t}`)))}${p ? "" : " can write to each other"}.` : "";
     says.textContent = (!p ? (more.length ? "In no project." : "In no project: no other agent can write to it, nor it to them.")
-      : !n ? `In project ${called}: no other agent is there yet.`
-      : `In project ${called}: it and ${n === 1 ? (its[0].handle ? `@${its[0].handle}` : "the other one") : `the other ${n}`} can write to each other${hosts.length ? `, also on ${list(hosts)}` : ""}.`) + also1;
+      : !n && !out.length ? `In project ${called}: no other agent is there yet.`
+      : `In project ${called}: ${list(["it", ...(n ? [n > 1 ? `the other ${n}` : its[0].handle ? `@${its[0].handle}` : "the other one"] : []), ...(out.length ? [out.length > 1 ? `${out.length} agents outside` : `@${out[0].called}@outside`] : [])])} can write to each other${hosts.length ? `, also on ${list(hosts)}` : ""}.`) + also1;
   }
   options(to ?? was ?? "");
   more.open = also.size + plain.length > 0;
@@ -244,10 +245,7 @@ if (typeof window !== "undefined" && uiNext()) {
   const redraw = () => { if (sidebarKey) { renderSidebar(); drawPlace(current()); } };
   // (the page's copy says what they're called: kept for the next start, so the list is as it will be at once)
   onProjects.add((p) => {
-    if (p) {
-      const l = [...p.projects.all().values()].sort((a, b) => a.name.localeCompare(b.name) || (a.id < b.id ? -1 : 1));
-      try { if (l.length) localStorage.setItem(PROJECTS_KEY, JSON.stringify(l)); else localStorage.removeItem(PROJECTS_KEY); } catch {}
-    }
+    cacheProjectNames(p ? [...p.projects.all().values()].sort((a, b) => a.name.localeCompare(b.name) || (a.id < b.id ? -1 : 1)) : null);
     redraw();
   });
   window.addEventListener("storage", (e) => { if (e.key === PROJECTS_KEY || e.key === null) redraw(); });

@@ -20,9 +20,10 @@ import { type Commands, commandsNow, holdCommands, programNow } from "./left.ts"
 import { shownFile } from "./shown.ts";
 import { claudeModeArgs } from "./modes.ts";
 import { BUSY_FOR_MS, busyWait, GONE_MS, isBusy, noMemory, placeFor, type Place } from "../share.ts";
-import { agentEnv, copyRecord, endOf, notSignedIn, steerReads, tailOf, thoughtsApart, toolBody, type Account, type Emit, type Ended, type Turn } from "./turn.ts";
+import { agentEnv, copyRecord, endOf, limitEnds, notSignedIn, steerReads, tailOf, thoughtsApart, toolBody, type Account, type Emit, type Ended, type Turn } from "./turn.ts";
 import { callRow, HIDDEN_TOOLS, toolOutcome, toolWords, wasKilled } from "./tools.ts";
 import { ClaudeMeter, usageEvent } from "../../../web/workspace/agent-chat/meters.mjs";
+import { claudeEnd, type EndKind } from "../../../web/workspace/agent-chat/turn-end.ts";
 
 /** how long the turn waits, after a result with lines still unanswered, for Claude Code to go on: not long when it has had
  *  them all (it answered them early); when it hasn't had one, for as long as a busy machine or service may take */
@@ -97,10 +98,10 @@ export function privateMode(mode: number, platform: string = process.platform): 
   return platform === "win32" || (mode & 0o077) === 0;
 }
 
-type TurnState = { emit: Emit; /** the folder its program works in (the host's, or the conversation's own while it's held to a mode) */ cwd: string; /** its program had no room to start: started again in a moment (false: not any more) */ again?: () => boolean; reads: ReturnType<typeof steerReads>; ended: boolean; limited: boolean; /** its program said it was interrupted, which the host never asks of it */ cut?: true; /** Claude Code said that it isn't signed in */ out: boolean; calls: Map<string, { at: number; tool: string; on: string; input: string }>; /** what it said it runs on, last; when it began, and when it last said what it used */ info: string; at: number; usedAt: number; end(outcome: string, message?: string, ended?: Ended): void };
+type TurnState = { emit: Emit; /** the folder its program works in (the host's, or the conversation's own while it's held to a mode) */ cwd: string; /** its program had no room to start: started again in a moment (false: not any more) */ again?: () => boolean; reads: ReturnType<typeof steerReads>; ended: boolean; limited: boolean; /** when that limit ends */ ends?: { until?: number }; /** its program said it was interrupted, which the host never asks of it */ cut?: true; /** Claude Code said that it isn't signed in */ out: boolean; /** the error its last message had; why its result was one (turn-end.ts) */ fault?: string; kind?: EndKind; calls: Map<string, { at: number; tool: string; on: string; input: string }>; /** what it said it runs on, last; when it began, and when it last said what it used */ info: string; at: number; usedAt: number; end(outcome: string, message?: string, ended?: Ended): void };
 /** A callback of the host's (persistence, the pool): a throw is the host's failure, never one that stops a turn. */
 const safely = (f: () => void): string | null => { try { f(); return null; } catch (e: any) { return String(e?.message ?? e); } };
-const LIMITS_MS = 60_000;
+const LIMITS_MS = 60_000, LIMITS_QUIET_MS = 2000, SLOW_USAGE_MS = 500;
 type Proc = {
   p: Subprocess<"pipe", "pipe", "pipe">; place: Place; account: Account; cwd: string; opts: string; owner: TurnState | null; pending: number;
   idle: ReturnType<typeof setTimeout> | undefined; model: string | null; stale: boolean; dead: boolean;
@@ -110,9 +111,9 @@ type Proc = {
   asks: Asks;
   /** what it used (meters.mjs); the thinking level it says it runs at; how it's paid for, as far as it says; and what
    *  we asked it (a control request, by its id) */
-  meter: ClaudeMeter; effort: string | null; paid: "plan" | "extra" | "key" | null; asked: Map<string, (r: any) => void>;
+  meter: ClaudeMeter; effort: string | null; paid: "plan" | "extra" | "key" | null; asked: Map<string, (r: any) => void>; /** when it was started, and when it first said anything */ born: number; heard?: number; /** get_usage, while it's unanswered: its id, when it was asked, and whether that was as its session went on */ usage?: { id: string; at: number; start: boolean };
   /** when it was last asked how much of its subscription is used */
-  limitsAt?: number;
+  limitsAt?: number; limitsIn?: ReturnType<typeof setTimeout>;
   /** it has said anything yet but what we asked it of itself: before that, nothing of the turn has been done */
   said: boolean;
   /** what earlier turns left running, as this one began (null: not known) */
@@ -162,6 +163,10 @@ export type ClaudeOptions = {
   /** how long a turn whose steers have no result yet may be silent after one: Claude Code has read them all, or isn't known to have */
   steerIdleMs?: number;
   steerUnreadMs?: number;
+  /** how long after a turn it's asked how much of its subscription is used */
+  limitsQuietMs?: number;
+  /** the host's own log */
+  log?: (line: string) => void;
   /** a conversation's context was compacted: what its agent was told earlier may be gone from it */
   onCompact?: (chat: string) => void;
   /** a process of its own started, or ended (the host keeps which run: agents/left.ts) */
@@ -283,7 +288,7 @@ export class ClaudeDriver {
     let p: Proc["p"];
     try { p = spawn(place.argv, { cwd, stdin: "pipe", stdout: "pipe", stderr: "pipe", env }); } catch (e) { place.over(); throw e; }
     void p.exited.then(() => place.over());
-    const me: Proc = { p, place, account, cwd, opts, owner: null, pending: 0, idle: undefined, model: null, stale: false, dead: false, switched: false, said: false, before: programNow(p.pid), live: null, asks: new Asks(this.o.approve, chat), meter: new ClaudeMeter(began), effort: null, paid: null, asked: new Map() };
+    const me: Proc = { p, place, account, cwd, opts, owner: null, pending: 0, idle: undefined, model: null, stale: false, dead: false, switched: false, said: false, before: programNow(p.pid), live: null, asks: new Asks(this.o.approve, chat), born: Date.now(), meter: new ClaudeMeter(began), effort: null, paid: null, asked: new Map() };
     this.procs.set(chat, me);
     this.all.add(me);
     this.o.onProcess?.(p.pid, true);
@@ -336,7 +341,15 @@ export class ClaudeDriver {
   private query(me: Proc, request: Record<string, unknown>, then: (r: any) => void) {
     const id = `host-${++this.queries}`;
     me.asked.set(id, then);
+    if (request.subtype === "get_usage") me.usage = { id, at: Date.now(), start: me.heard === undefined };
     try { me.p.stdin.write(JSON.stringify({ type: "control_request", request_id: id, request }) + "\n"); me.p.stdin.flush(); } catch {}
+  }
+  /** An answer to get_usage that was slow is noted in the host's log: how long it took, and which of the two places asked.
+   *  (A program just started answers nothing till it's up: so also when it first said anything) */
+  private usageTook(me: Proc) {
+    const u = me.usage!, now = Date.now();
+    me.usage = undefined;
+    if (now - u.at > SLOW_USAGE_MS) this.o.log?.(`[claude] get_usage took ${now - u.at} ms, ${u.start ? `asked as a session goes on in a new process (which first answered anything after ${me.heard! - me.born} ms)` : "asked after a turn"}`);
   }
   /** How much of the subscription is used, from its answer to get_usage (utilization in percent, resets_at as ISO time): to
    *  onRateLimit as rate_limit_event says it, but with no status. A limit hit is told, and lifted, by that event alone:
@@ -347,7 +360,14 @@ export class ClaudeDriver {
       if (typeof w?.utilization === "number" && Number.isFinite(resetsAt)) safely(() => this.o.onRateLimit?.(me.account.id, { rateLimitType: type, utilization: w.utilization / 100, resetsAt }));
     }
   }
-  /** Asked as a turn ends, at most once in this long (Claude Code asks its server for it), and not while it waits for the
+  /** …asked once the conversation has been quiet for a moment after a turn, and nothing runs or waits its turn: Claude Code
+   *  may read nothing more until it has fetched the numbers, and a message sent to it would wait for that. */
+  private limitsSoon(chat: string, me: Proc) {
+    clearTimeout(me.limitsIn);
+    me.limitsIn = setTimeout(() => { if (!me.dead && !me.stale && !this.stopped && !me.owner && !me.pending && !this.last.has(chat)) this.askLimits(me); }, this.o.limitsQuietMs ?? LIMITS_QUIET_MS);
+    me.limitsIn.unref?.();
+  }
+  /** Asked at most once in this long (Claude Code asks its server for it), and not while it waits for the
    *  person's answer. One that fails is let go: the numbers stay as they were. */
   private askLimits(me: Proc) {
     const now = Date.now();
@@ -370,12 +390,13 @@ export class ClaudeDriver {
 
   /** `again`: it's counted already */
   private line(chat: string, me: Proc, m: any, again = false) {
-    if (m.type === "control_response") { const id = String(m.response?.request_id), f = me.asked.get(id); me.asked.delete(id); if (f && m.response?.subtype === "success") f(m.response.response); return; }
+    me.heard ??= Date.now();
+    if (m.type === "control_response") { const id = String(m.response?.request_id), f = me.asked.get(id); if (me.usage?.id === id) this.usageTook(me); me.asked.delete(id); if (f && m.response?.subtype === "success") f(m.response.response); return; }
     if (!again) me.meter.note(m);
     if (m.type === "rate_limit_event") {
       me.paid = m.rate_limit_info?.isUsingOverage === true ? "extra" : "plan";
       safely(() => this.o.onRateLimit?.(me.account.id, m.rate_limit_info));
-      if (m.rate_limit_info?.status === "rejected" && me.owner) me.owner.limited = true;
+      if (m.rate_limit_info?.status === "rejected" && me.owner) { me.owner.limited = true; me.owner.ends = limitEnds(m.rate_limit_info.resetsAt); }
       return;
     }
     if (m.type === "system" && m.subtype === "compact_boundary") { safely(() => this.o.onCompact?.(chat)); return; }
@@ -387,7 +408,7 @@ export class ClaudeDriver {
       if (bad) me.owner?.emit({ type: "turn_error", code: "persist", message: `Couldn't keep that the conversation's session started: ${bad}`.slice(0, 2000) });
     }
     // (counted whether or not a turn waits for it: what Claude Code did between two turns is the next one's)
-    if (m.type === "result") { me.meter.result(m, me.model, me.effort); this.askLimits(me); }
+    if (m.type === "result") { me.meter.result(m, me.model, me.effort); this.limitsSoon(chat, me); }
     const t = me.owner;
     if (m.type === "control_cancel_request") return me.asks.cancel(String(m.request_id));
     if (m.type === "control_request") return this.asked(chat, me, m);
@@ -420,6 +441,7 @@ export class ClaudeDriver {
     if (m.type === "assistant" && m.error === "authentication_failed" && !/api[ -]key/i.test(JSON.stringify(m.message?.content ?? ""))) { t.out = true; return; }
     if (m.type === "assistant" && Array.isArray(m.message?.content)) {
       t.out = false;
+      t.fault = typeof m.error === "string" ? m.error : undefined;
       t.reads.work();
       this.flush(me);
       const L = me.live && me.live.id === String(m.message.id) ? me.live : null;
@@ -457,7 +479,12 @@ export class ClaudeDriver {
       if (t.cut) { me.stale = true; this.release(chat, me, t, "error", "Something on this computer interrupted Claude Code.", { by: "program", why: "signal" }); }
       // (its process ends with it: the next one reads the sign-in anew)
       else if (m.is_error && t.out) { me.stale = true; this.release(chat, me, t, "error"); }
-      else if (m.is_error) this.release(chat, me, t, "error", String(m.result ?? m.subtype ?? "error"));
+      // (the provider's filter: Claude Code can count that as an answer)
+      else if (m.is_error || m.stop_reason === "refusal" && me.pending === 0) {
+        const words = String(m.result ?? m.subtype ?? "error"), kind = claudeEnd({ error: t.fault, status: m.api_error_status, stop: m.stop_reason, words });
+        t.kind = kind === "unknown" && t.limited ? "limit" : kind;
+        this.release(chat, me, t, "error", words);
+      }
       else if (me.pending === 0) this.release(chat, me, t, "completed");
       else this.idleOut(chat, me, t);
     }
@@ -572,7 +599,7 @@ export class ClaudeDriver {
         self.waiting.delete(t);
         if (began || !before) freeSlot(); else void before.then(freeSlot, freeSlot);
         if (outcome === "error" && t.out) emit(notSignedIn("claude", account.id));
-        else if (outcome === "error") emit({ type: "turn_error", code: "claude", message: String(message ?? "Claude Code's turn failed.").slice(0, 2000) });
+        else if (outcome === "error") emit({ type: "turn_error", code: "claude", message: String(message ?? "Claude Code's turn failed.").slice(0, 2000), kind: t.kind ?? "program", ...t.ends });
         emit({ type: "turn_finished", outcome, ...(ended ? { ended } : {}) });
         finish(outcome);
       },
