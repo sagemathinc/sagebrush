@@ -74,7 +74,7 @@ test("Sage 10.10's texts, character by character", () => {
   }
   for (const k of listed.keys()) failures.push(`${k}: listed, but there is no answer of Sage's`);
   none(failures);
-  assert.ok(same > 3150, `${same} of ${rows.length}`);
+  assert.ok(same > 0.85 * rows.length, `${same} of ${rows.length}`);
 });
 
 test("the text means what lowerSage makes", () => {
@@ -83,7 +83,7 @@ test("the text means what lowerSage makes", () => {
   for (const r of rows) {
     // (on purpose: f"{2^2=}" shows its text, which is Sage's here; f(x,) and f(x,y,) have var("x,") and var("x,y,"))
     if (r.options.file || r.options.do_time || r.options.numeric_literals === false || /=\}|^f\([^()]*,\s*\)/.test(r.input)) continue;
-    const input = r.options.ignore_prompts ? r.input.replace(/^(sage:|>>>)[ \t]*/, "") : r.input;
+    const input = r.options.ignore_prompts ? r.input.replace(/^(sage:|>>>)\s*/, "") : r.input;
     const want = tree(() => lowerSage(parseSage(input, "exec", { implicit: r.options.implicit })));
     if (want === null) continue;
     n++;
@@ -102,11 +102,14 @@ test("line ends, blanks, options", () => {
     ["\u{1d538} = 2^3 # \u{1d538}^1\nR.<\u00e9> = f()", {}, "\u{1d538} = Integer(2)**Integer(3) # \u{1d538}^1\nR = f(names=('\u00e9',)); (\u00e9,) = R._first_ngens(1)"],
     ["else\\\n5", {}, "else Integer(5)"],
     ["x = yield...", {}, "x = yield Ellipsis"],
-    ["from . import a; from .. import b; from ...c import d; x = (yield from ...)", {}, "from . import a; from .. import b; from ...c import d; x = (yield from Ellipsis)"],
+    ["from . import a; from ...c import d; x = (yield from ...)", {}, "from . import a; from ...c import d; x = (yield from Ellipsis)"],
+    ["from .. import b; from ...c import d; x = (yield from ...)", {}, "from .. import b; from ...c import d; x = (yield from ...)"],
     ["1".repeat(4300), {}, `Integer(${"1".repeat(4300)})`],
     ["1".repeat(4301), {}, `Integer('${"1".repeat(4301)}')`],
     ["$ 2^3 ? 1__0 'a", {}, "$ Integer(2)**Integer(3) ? 1__0 'a"],
     ["time R.<x> = f(1); time y", { do_time: true, implicit: 0 }, text("time R.<x> = f(1)", { do_time: true }) + "; " + text("time y", { do_time: true })],
+    // (Sage's answer: the `else` after the ";" belongs to the next statement)
+    ["time if x; y if a else b", { do_time: true }, text("time if x", { do_time: true }) + "; y if a else b"],
     ["time is x; time.y; time = 1", { do_time: true }, "time is x; time.y; time = Integer(1)"],
     ["from __future__ import annotations; x = 1\n", { file: true }, "from __future__ import annotations; _sage_const_1 = Integer(1); x = _sage_const_1 "],
   ];
@@ -158,6 +161,57 @@ test("the text of long chains of powers and signs", () => {
   const n = 8000, text = preparseText(Array(n).fill("x").join("^-"));
   assert.equal(text, Array(n).fill("x").join("**-"));
   assert.equal(preparseText("- + ~ ".repeat(n / 4) + "x"), "- + ~ ".repeat(n / 4) + "x");
+});
+
+test("many timed statements on one line take linear time", () => {
+  const n = 40000, t0 = performance.now(), got = preparseText("time if x;".repeat(n), { do_time: true }), ms = performance.now() - t0;
+  assert.equal(got, (preparseText("time if x", { do_time: true }) + ";").repeat(n));
+  assert.ok(ms < 3000, `${ms.toFixed(0)} ms`);
+});
+
+// (300 and 3,000 of each kind in each other give Sage's text too.  A text that is deeper than the parser's stack is read
+// in pieces, so what stands before and after it is still rewritten)
+test("deep texts: never refused, and what stands beside them is rewritten", () => {
+  const n = 8000, r = (s: string) => s.repeat(n);
+  const deep: Record<string, string> = {
+    not: r("not ") + "2", lambda: r("lambda: ") + "2", "lambda x": r("lambda x: ") + "2", "if else": r("1 if x else ") + "2", "**": r("2^") + "2",
+    signs: r("- ~") + "2", "<": r("2<") + "2", "x.a": "x" + r(".a") + "^2", "x.0": "x" + r(".0") + "^2", "f(2)": "f" + r("(2)"), "f[2]": "f" + r("[2]"), "+": r("2+") + "2", and: r("2 and ") + "2",
+    "x = ": r("x = ") + "2", elif: "if x: 2\n" + r("elif x: 2\n"), "for in": "[2 " + r("for x in y ") + "]", "case |": "match x:\n  case " + r("2r|") + "3: 2", "f{}": 'f"' + r("{2}") + '"', "\\": r("x+\\\n") + "2",
+    // (brackets: Python refuses more than 200, and await await x, so the text gets the tokens' part)
+    await: r("await ") + "2",
+    "(": r("(") + "2" + r(")"), "[": r("[") + "2" + r("]"), "{": r("{") + "2" + r("}"), "f(": r("f(") + "2" + r(")"), "x[": r("x[") + "2" + r("]"), "(1..": r("(1..") + "2" + r(")"), "(-f(not x[lambda: ": r("(-f(not x[lambda: ") + "2" + r("]))"),
+    'f"{': r('f"{') + "2" + r('}"'), "( alone": r("(") + "2", ") alone": r(")") + "2",
+  };
+  const failures: string[] = [];
+  for (const [name, d] of Object.entries(deep)) {
+    const read = !/^(?:await|[(\[{)]|f\(|x\[|f"\{)/.test(name) || name === "f(2)", quoted = name === 'f"{';
+    for (const options of name === "not" || name === "(" ? [{}, { file: true }] : [{}]) {
+      const t0 = performance.now(), got = text(`R.<x> = QQ[]\n${d}\nS.<y> = QQ[]\n`, options), ms = performance.now() - t0;
+      const ends = got.includes("R = QQ['x']; (x,) = R._first_ngens(1)\n") && got.replace(/\n$/, "").endsWith("\nS = QQ['y']; (y,) = S._first_ngens(1)");
+      if (read && !ends) failures.push(`${name} ${show(options)}: the statements beside it`);
+      if (!quoted && !/Integer\(2\)|_sage_const_2 /.test(got)) failures.push(`${name} ${show(options)}: 2 as typed`);
+      if (ms > 3000) failures.push(`${name} ${show(options)}: ${ms.toFixed(0)} ms`);
+    }
+  }
+  none(failures);
+});
+
+test("every line end stays where it was typed", () => {
+  const ends = ["\r\n", "\r", "\n", "\r\n"], failures: string[] = [];
+  const mixed = (s: string) => {
+    let k = 0;
+    return s.replace(/\n/g, () => ends[k++ % ends.length]);
+  };
+  let n = 0;
+  for (const r of rows) {
+    if (r.options.file || !r.input.includes("\n") || /\r|\\\n/.test(r.input)) continue;
+    const plain = text(r.input, r.options);
+    if (plain.split("\n").length !== r.input.split("\n").length) continue; // (blanks beside a ".." go, and line ends with them)
+    n++;
+    if (text(mixed(r.input), r.options) !== mixed(plain)) failures.push(`${r.key}: ${show(text(mixed(r.input), r.options))}`);
+  }
+  none(failures);
+  assert.ok(n > 300, `only ${n}`);
 });
 
 function pythonFiles(dir: string, most = Infinity): string[] {

@@ -12,7 +12,7 @@
 // numbers of a match statement's patterns, which are Python's.  A text that parseSage refuses gets the tokens' part
 // alone, and what the tokenizer refuses stays as typed: Sage never refuses here.
 import { KEYWORDS } from "./parser.gen";
-import { TokState, decodeBytes, type RawToken, type SageSyntax } from "./lexer";
+import { E_ERROR, E_OK, TokState, decodeBytes, type RawToken, type SageSyntax } from "./lexer";
 import { PegenError } from "./pegen";
 import { MAX_DIGITS, parseSage } from "./sage";
 import { numberParts } from "./sage-actions";
@@ -22,7 +22,7 @@ import * as T from "./sage-tokens.gen";
 export interface TextOptions {
   /** false: go on in a string or bracket that the call before left open.  OPEN: the manual says nothing about it. */
   reset?: boolean;
-  /** `time x = 1` prints the time it took */
+  /** `time x = 1` prints the time it took (in a file always) */
   do_time?: boolean;
   /** one "sage:" or ">>>" at the start of the text is taken off */
   ignore_prompts?: boolean;
@@ -44,12 +44,36 @@ interface Edit {
   start: number;
   end: number;
   text: string;
+  joins?: boolean; // a continued line's end, where two words may meet
 }
 
 const NL = 10, BACKSLASH = 92, HASH = 35;
 const isBlank = (c: number) => c === 32 || c === 9 || c === 12;
 const isWord = (c: number) => (c >= 48 && c <= 57) || (c >= 65 && c <= 90) || c === 95 || (c >= 97 && c <= 122) || c >= 128;
 const isDigit = (c: number) => c >= 48 && c <= 57;
+
+/** The tokenizer for a text with many errors on one line: they get no column, and going on doesn't read the line again. */
+class Reader extends TokState {
+  private line = -1; // (the start of a line that is known to end where the window ends)
+
+  syntaxerrorRange(msg: string): number {
+    if (this.done === E_ERROR) return T.ERRORTOKEN;
+    this.error = { type: "SyntaxError", msg, lineno: this.lineno, offset: 0, text: "", end_lineno: this.lineno, end_offset: 0 };
+    this.done = E_ERROR;
+    return T.ERRORTOKEN;
+  }
+
+  resume(at: number): void {
+    if (at < this.lineStart || at >= this.inp || (this.line !== this.lineStart && this.buf.indexOf(NL, this.lineStart) < this.inp - 1)) return super.resume(at);
+    this.line = this.lineStart;
+    this.done = E_OK;
+    this.error = null;
+    this["tail"] = null;
+    this.atbol = 0;
+    this.start = -1;
+    this.cur = at;
+  }
+}
 
 /** All tokens of a text, right or wrong: what the tokenizer refuses is passed over. */
 class Tokens {
@@ -58,7 +82,7 @@ class Tokens {
   end: number; // the text's end, without the line end the tokenizer may add
 
   constructor(source: string, syntax: SageSyntax) {
-    const t = new TokState(source, { syntax });
+    const t = new Reader(source, { syntax });
     this.buf = t.buf;
     this.end = t.buf.length - (t.addedNewline ? 1 : 0);
     const raw: RawToken = { type: 0, start: -1, end: -1, level: 0, lineno: 0, col_offset: 0, end_lineno: 0, end_col_offset: 0, metadata: null } as RawToken;
@@ -86,10 +110,10 @@ class Tokens {
   }
 
   /** Where to go on after an error; -1: nowhere (Sage leaves all that follows an open quote as it is). */
-  private after(t: TokState, last: number): number {
+  private after(t: Reader, last: number): number {
     const message = t.error?.msg ?? "", inString = t.insideFString();
     if (t.error === null) return this.skipBlanks(Math.max(last, t.lineStart)); // (an indentation that fits nothing)
-    if (/unterminated|null bytes|too many|too deeply|newlines are not|expecting/.test(message)) return -1;
+    if (/unterminated|null bytes|too many nested [^p]|too deeply|newlines are not|expecting/.test(message)) return -1;
     let at = inString ? last : this.skipBlanks(last);
     if (at >= this.end) return -1;
     const word = at + (this.buf[at] === 46 && isDigit(this.buf[at + 1]) ? 1 : 0);
@@ -134,45 +158,99 @@ class Tokens {
 
 const TIME = "__time__ = cputime(); __wall__ = walltime(); ";
 const TIMED = 'print("Time: CPU {:.2f} s, Wall: {:.2f} s".format(cputime(__time__), walltime(__wall__)))';
-const BEGINS_VALUE = new Set(["None", "True", "False", "lambda", "await", "not"]); // (keywords after `time` that begin an expression)
 
-/** Without the word `time` of `time x = 1`; where such a statement now starts. */
-function takeTime(source: string, syntax: SageSyntax): { source: string; timed: number[] } {
+/** Whether the word after the name `time`, token i, goes on with an expression, as in `time is x`: then Python reads the
+ *  name.  (Sage takes every word for a statement's first.) */
+function goesOn(tokens: Tokens, i: number): boolean {
+  const { list } = tokens, word = (k: number) => (k < list.length && list[k].type === T.NAME ? tokens.text(list[k]) : "");
+  switch (word(i)) {
+    case "and": case "or": case "is": case "in": return true;
+    case "not": return word(i + 1) === "in";
+    case "if": // (a value if there is an `else`, a statement if there is a ":")
+      for (let k = i + 1; k < list.length && list[k].type !== T.NEWLINE; k++) {
+        if (list[k].level > list[i].level) continue;
+        if (list[k].type === T.COLON || list[k].type === T.SEMI) return false;
+        if (word(k) === "else") return true;
+      }
+  }
+  return false;
+}
+
+/** Without the word `time` of `time x = 1`; where such a statement now starts.  (`ends`: the text's line ends.) */
+function takeTime(source: string, syntax: SageSyntax, numbers: boolean, ends: string[]): { source: string; timed: number[]; ends: string[] } {
   const tokens = new Tokens(source, syntax), { list, buf } = tokens;
-  const timed: number[] = [];
-  let out = "", at = 0, taken = 0, first = true;
+  const timed: number[] = [], left: string[] = [];
+  let out = "", at = 0, taken = 0, first = true, line = 0, seen = 0;
+  const lines = (to: number, keep: boolean) => {
+    for (; seen < to; seen++) if (buf[seen] === NL) (keep ? left : []).push(ends[line++] ?? "\n");
+  };
+  // (Sage looks for a word, after its own changes: .5 is RealNumber('.5') then, .5r is .5)
+  const word = (t: Tok) => isWord(buf[t.start]) || t.type === T.ELLIPSIS || (t.type === T.NUMBER && numbers && !/[rRlL]/.test(tokens.text(t)));
   list.forEach((t, i) => {
     const next = list[i + 1];
-    if (first && t.type === T.NAME && next && next.start > t.end && isWord(buf[next.start]) && !isWord(buf[t.end]) && tokens.text(t) === "time") {
-      const word = tokens.text(next);
+    if (first && t.type === T.NAME && next && next.start > t.end && word(next) && tokens.text(t) === "time") {
       let blanks = true;
-      for (let k = t.end; k < next.start; k++) blanks &&= isBlank(buf[k]);
-      if (blanks && (!Object.hasOwn(KEYWORDS, word) || BEGINS_VALUE.has(word))) {
+      for (let k = t.end; k < next.start; k++) blanks &&= buf[k] === 32 || (buf[k] === BACKSLASH && buf[k + 1] === NL) || (buf[k] === NL && buf[k - 1] === BACKSLASH);
+      if (blanks && !goesOn(tokens, i + 1)) {
+        lines(t.start, true);
+        lines(next.start, false);
         out += decodeBytes(buf, at, t.start);
         taken += next.start - t.start;
         at = next.start;
         timed.push(next.start - taken);
       }
     }
-    first = t.type === T.NEWLINE || (t.type === T.SEMI && t.level === 0);
+    first = t.type === T.NEWLINE || (t.type === T.SEMI && t.level === 0) || (first && t.type === T.ELLIPSIS);
   });
-  return timed.length === 0 ? { source, timed } : { source: out + decodeBytes(buf, at, tokens.end), timed };
+  if (timed.length === 0) return { source, timed, ends };
+  lines(tokens.end, true);
+  return { source: out + decodeBytes(buf, at, tokens.end), timed, ends: left };
 }
 
-/** The tree, and the lines and bytes put before the text so that it parses; null: it doesn't. */
-function treeOf(source: string, implicit: number): { tree: any; lines: number } | null {
-  const attempt = (text: string, lines: number) => {
+/** Whether `e` says that the stack is full: V8's and WebKit's words, and Firefox's. */
+const stackFull = (e: any) => (e instanceof RangeError && /call stack/i.test(e.message)) || (e?.name === "InternalError" && /recursion/i.test(e.message));
+
+/** Statements, and how many lines of their tree's text stand before the text's first line (negative: the text starts
+ *  before them). */
+type Read = { body: any[]; lines: number };
+
+/** The statement of a text; null: it doesn't parse.  A text with more brackets, words or signs in each other than the
+ *  parser has stack for is read in pieces, and "deep" is a piece that is still too deep. */
+function read(text: string, implicit: number, lines: number): Read | null | "deep" {
+  const attempt = (t: string) => {
     try {
-      return { tree: parseSage(text, "exec", { implicit }), lines };
+      return parseSage(t, "exec", { implicit }).body as any[];
     } catch (e) {
       if (e instanceof PegenError) return null;
+      if (stackFull(e)) return "deep";
       throw e;
     }
   };
-  const r = attempt(source, 0);
+  const body = attempt(text);
+  if (body !== null) return body === "deep" ? body : { body, lines };
   // (a piece from inside a block)
-  if (r === null && /^(?:[ \t\f]*(?:#[^\n]*)?\n)*[ \t]+[^\s#]/.test(source)) return attempt("if 1:\n" + source, 1);
-  return r;
+  if (/^(?:[ \t\f]*(?:#[^\n]*)?\n)*[ \t]+[^\s#]/.test(text)) {
+    const inner = attempt("if 1:\n" + text);
+    if (inner === null || inner === "deep") return inner;
+    return { body: [...inner[0].body, ...inner.slice(1)], lines: lines + 1 };
+  }
+  // ("..." before a statement: a prompt)
+  if (/^[ \t\n]*\.\.\./.test(text)) return read(text.replace("...", "   "), implicit, lines);
+  return null;
+}
+
+/** From this many numbers on a file has them on lines of their own. */
+const MANY = 500;
+
+/** What has to stand between two pieces of text that a continued line held apart: `return` and RealNumber('.5'), 5 and .real. */
+function between(a: string, b: string): string {
+  const last = a.charCodeAt(a.length - 1), first = b.charCodeAt(0);
+  if (!isWord(last)) return "";
+  if (isWord(first)) return " ";
+  if (first !== 46 || !isDigit(last)) return "";
+  let i = a.length - 1;
+  while (i >= 0 && isWord(a.charCodeAt(i))) i--;
+  return isDigit(a.charCodeAt(i + 1)) && a[i] !== "." && !/^0[xXoObB]/.test(a.slice(i + 1, i + 3)) ? " " : "";
 }
 
 class Writer {
@@ -186,12 +264,17 @@ class Writer {
   constants: Map<string, string> | null; // a file's numbers, by name
   private future = -1; // the end of the last `from __future__ import`
 
-  constructor(private source: string, private o: { implicit: number; numbers: boolean; file: boolean; timed: number[] }) {
+  private returns = new Map<number, string>(); // the places of the line ends that aren't "\n", and what was typed
+
+  constructor(private source: string, private o: { implicit: number; numbers: boolean; file: boolean; timed: number[]; ends?: string[] }) {
     const syntax = { implicit: o.implicit, prompts: false, keywords: KEYWORDS as Record<string, number> };
     this.tokens = new Tokens(source, syntax);
     this.buf = this.tokens.buf;
     this.constants = o.file ? new Map() : null;
     this.quote = this.safeQuote();
+    if (o.ends?.some((e) => e !== "\n")) {
+      for (let i = this.buf.indexOf(NL), k = 0; k < o.ends.length; i = this.buf.indexOf(NL, i + 1), k++) if (o.ends[k] !== "\n") this.returns.set(i, o.ends[k]);
+    }
   }
 
   private put(start: number, end: number, text: string): void {
@@ -215,13 +298,13 @@ class Writer {
     return this.quote === null ? `str().join(map(chr, [${[...digits].map((c) => c.charCodeAt(0)).join(", ")}]))` : this.quote + digits + this.quote;
   }
 
-  private number(t: Tok, next: Tok | undefined): string {
+  private number(t: Tok, next: Tok | undefined, times: boolean): string {
     const [typed, suffix] = numberParts(this.tokens.text(t)), imaginary = suffix.includes("j");
     // (with implicit multiplication Sage prints 2E5 as 2e5, but 2.E5 as typed)
     const digits = this.o.implicit && !/^0[xX]/.test(typed) ? typed.replace(/([0-9])E/, "$1e") : typed;
     if (/[rl]/.test(suffix)) {
-      // ("5r.real" is 5 .real; a file has a blank after each number)
-      const blank = this.o.file || (!imaginary && /^[0-9_]+$/.test(digits) && next?.type === T.DOT && next.start === t.end);
+      // ("5r.real" is 5 .real; a file has a blank after each number, but not before an implicit product's "*")
+      const blank = (this.o.file && !times) || (!imaginary && /^[0-9_]+$/.test(digits) && next?.type === T.DOT && next.start === t.end);
       return digits + (imaginary ? "J" : "") + (blank ? " " : "");
     }
     let made: string;
@@ -233,24 +316,51 @@ class Writer {
     } else made = `RealNumber(${this.quoted(digits)})`;
     if (this.constants === null) return made;
     const name = "_sage_const_" + digits.replace(/\./g, "p").replace(/-/g, "n").replace(/\+/g, "") + (imaginary ? "j" : "");
-    if (!this.constants.has(name)) this.constants.set(name, made);
-    return name + " ";
+    this.constants.set(name, made); // (1e1 and 1e+1 have one name: the last one's spelling, at the first one's place)
+    return times ? name : name + " ";
+  }
+
+  /** Whether an implicit product stands before token i. */
+  private times(i: number): boolean {
+    const t = this.tokens.list[i];
+    return t !== undefined && (this.products === null ? t.product || t.type === T.SAGE_TIMES : this.products.has(i));
+  }
+
+  /** Whether the text has a ".." that is no range, as `from .. import a`: then Sage leaves each "..." as it is. */
+  private looseDots(): boolean {
+    const { list } = this.tokens, open: number[] = [];
+    return list.some((t, i) => {
+      if (t.type === T.LPAR || t.type === T.LSQB || t.type === T.LBRACE) open.push(t.type);
+      else if (t.type === T.RPAR || t.type === T.RSQB || t.type === T.RBRACE) open.pop();
+      else if (t.type === T.SAGE_RANGE) return open.length === 0 || open[open.length - 1] === T.LBRACE;
+      else if (t.type === T.DOT) return list[i + 1]?.type === T.DOT && list[i + 1].start === t.end;
+      return false;
+    });
   }
 
   /** The words and signs. */
   private signs(): void {
     const { list } = this.tokens, open: { t: Tok; dots: number[] }[] = [];
+    const timed = new Set(this.o.timed), loose = this.looseDots();
+    let prompts = 0; // (how many "..." begin the text; in a file its numbers stand before them)
+    if (!/^\s*\.\.\./.test(this.source) || (this.constants !== null && list.some((t) => t.type === T.NUMBER && !this.pythons.has(t.start) && !/[rRlL]/.test(this.tokens.text(t))))) prompts = -1;
     const adjacent = (a: Tok | undefined, b: Tok | undefined) => a !== undefined && b !== undefined && a.end === b.start;
     for (let i = 0; i < list.length; i++) {
       const t = list[i], prev = list[i - 1], next = list[i + 1];
       if (!t.sage) continue;
       const word = adjacent(prev, t) && prev.type === T.NAME ? " " : ""; // ("else.5")
-      if (this.products === null ? t.product || t.type === T.SAGE_TIMES : this.products.has(i)) {
+      if (this.times(i)) {
         this.put(prev.end, t.type === T.SAGE_TIMES ? next.start : t.start, "*");
       }
       switch (t.type) {
         case T.NUMBER:
-          if (this.o.numbers && !this.pythons.has(t.start)) this.put(t.start, t.end, word + this.number(t, next));
+          if (!this.o.numbers) break;
+          if (!this.pythons.has(t.start)) this.put(t.start, t.end, word + this.number(t, next, this.times(i + 1)));
+          else {
+            const typed = this.tokens.text(t);
+            if (/[rl]/.test(numberParts(typed)[1])) this.put(t.start, t.end, word + this.number(t, next, false));
+            else if (/^[0_][0-9_]*[1-9][0-9_]*$/.test(typed)) this.put(t.start, t.end, word + typed.replace(/^[0_]+/, "")); // (007)
+          }
           break;
         case T.DOUBLESTAR: case T.DOUBLESTAREQUAL: case T.CIRCUMFLEX: case T.CIRCUMFLEXEQUAL: {
           const typed = this.tokens.text(t), text = typed.startsWith("^^") ? typed.slice(1) : typed.replace(/^\^/, "**");
@@ -263,8 +373,9 @@ class Writer {
           break;
         }
         case T.ELLIPSIS:
-          // (at the very start it may be a prompt; `from ... import x` is Python's)
-          if (i > 0 && !this.inImport(i)) this.put(t.start, t.end, word + "Ellipsis" + (adjacent(t, next) && isWord(this.buf[next.start]) ? " " : ""));
+          // (at the very start it is a prompt; `from ... import x` is Python's)
+          if (loose) break;
+          if (!(i === prompts && !timed.has(t.start) && (prompts++, true)) && !this.inImport(i)) this.put(t.start, t.end, word + "Ellipsis" + (adjacent(t, next) && isWord(this.buf[next.start]) ? " " : ""));
           break;
         case T.SAGE_RANGE:
           if (open.length > 0) open[open.length - 1].dots.push(i);
@@ -309,27 +420,34 @@ class Writer {
     const { list } = this.tokens;
     let k = i - 1;
     while (k >= 0 && (list[k].type === T.DOT || list[k].type === T.ELLIPSIS || list[k].type === T.SAGE_RANGE)) k--;
-    return k >= 0 && list[k].type === T.NAME && this.tokens.text(list[k]) === "from" && !(k > 0 && list[k - 1].type === T.NAME && this.tokens.text(list[k - 1]) === "yield");
+    if (k < 0 || list[k].type !== T.NAME || this.tokens.text(list[k]) !== "from") return false;
+    return k === 0 || [T.NEWLINE, T.SEMI, T.COLON].includes(list[k - 1].type); // (not `yield from` and `raise x from`)
   }
 
-  /** Lines continued with a backslash become one line. */
+  /** Lines continued with a backslash become one line (not where the line end is \r\n or \r: as Sage). */
   private continued(): void {
     let at = 0;
-    const gap = (to: number) => {
+    // (`first`: before a statement.  Its indentation is what stands before the first backslash.)
+    const gap = (to: number, first: boolean) => {
       for (; at < to; at++) {
         if (this.buf[at] === HASH) while (at < to && this.buf[at] !== NL) at++;
         else if (this.buf[at] === BACKSLASH && this.buf[at + 1] === NL && at + 1 < this.tokens.end) {
-          this.put(at, at + 2, at > 0 && isWord(this.buf[at - 1]) && isWord(this.buf[at + 2]) ? " " : "");
-          at++;
+          if (this.returns.has(at + 1)) continue;
+          let end = at + 2;
+          if (first && at > 0 && isBlank(this.buf[at - 1])) while (end < to && isBlank(this.buf[end])) end++;
+          this.edits.push({ start: at, end, text: "", joins: true });
+          at = end - 1;
         }
       }
     };
+    let first = true;
     for (const t of this.tokens.list) {
-      if (t.start > at) gap(t.start);
+      if (t.start > at) gap(t.start, first);
       at = Math.max(at, t.end);
+      first = t.type === T.NEWLINE;
     }
     // (after an open quote nothing is changed: the tokens end there, but the text goes on)
-    if (this.tokens.list.length > 0) gap(Math.min(this.tokens.end, this.lastBlank(at)));
+    gap(Math.min(this.tokens.end, this.lastBlank(at)), false);
   }
 
   private lastBlank(at: number): number {
@@ -347,12 +465,50 @@ class Writer {
   private first = (n: any) => this.at(n.lineno, n.col_offset);
   private last = (n: any) => this.at(n.end_lineno, n.end_col_offset);
 
-  private walk(tree: any, lines: number): void {
-    this.lines = lines;
+  /** What the trees of the whole text know, or of its pieces. */
+  private trees(): void {
     for (let i = this.buf.indexOf(NL); i >= 0; i = this.buf.indexOf(NL, i + 1)) this.lineStarts.push(i + 1);
-    this.products = new Set();
+    const whole = read(this.source, this.o.implicit, 0), products = new Set<number>();
+    if (whole === null) return;
+    this.products = products;
+    if (whole !== "deep") return this.walk(whole, products);
+    const { list } = this.tokens, starts = this.pieces();
+    starts.forEach((from, i) => {
+      const line = this.lineOf(list[from].start), start = this.lineStarts[line], to = starts[i + 1] ?? list.length;
+      const piece = read(this.tokens.text({ start, end: to < list.length ? list[to].start : this.tokens.end }), this.o.implicit, -line);
+      if (piece !== null && piece !== "deep") this.walk(piece, products);
+      else for (let k = from; k < to; k++) if (list[k].product || list[k].type === T.SAGE_TIMES) products.add(k);
+    });
+  }
+
+  /** The line, from 0, of a byte. */
+  private lineOf(at: number): number {
+    let a = 0, b = this.lineStarts.length;
+    while (b - a > 1) {
+      const m = (a + b) >> 1;
+      if (this.lineStarts[m] <= at) a = m;
+      else b = m;
+    }
+    return a;
+  }
+
+  /** The tokens that begin a statement at the left edge, with all of its blocks. */
+  private pieces(): number[] {
+    const { list } = this.tokens, starts: number[] = [];
+    let first = 0; // (the line's first token)
+    for (let i = 0; i < list.length; i++) {
+      if (i > 0 && list[i - 1].type !== T.NEWLINE) continue;
+      const decorated = i > 0 && list[first].type === T.AT, edge = i === 0 || this.lineStarts[this.lineOf(list[i].start)] === list[i].start;
+      if (edge && !decorated && !/^(?:else|elif|except|finally)$/.test(this.tokens.text(list[i]))) starts.push(i);
+      first = i;
+    }
+    return starts;
+  }
+
+  private walk({ body, lines }: Read, products: Set<number>): void {
+    this.lines = lines;
     // (a stack of our own: a sum of many terms is deep)
-    const stack: [n: any, pattern: boolean][] = (lines ? [...tree.body[0].body, ...tree.body.slice(1)] : tree.body).map((s: any) => [s, false]);
+    const stack: [n: any, pattern: boolean][] = body.map((s: any) => [s, false]);
     while (stack.length > 0) {
       const [n, pattern] = stack.pop()!;
       if (Array.isArray(n)) {
@@ -373,7 +529,7 @@ class Writer {
           if (n.implicit) {
             let i = this.tokens.from(this.last(n.left));
             while (!(this.tokens.list[i].product || this.tokens.list[i].type === T.SAGE_TIMES)) i++;
-            this.products.add(i);
+            products.add(i);
           }
       }
       for (const k of Object.keys(n)) {
@@ -402,14 +558,27 @@ class Writer {
     else if (v._type === "Call") {
       const { list: tokens } = this.tokens, close = this.tokens.from(end - 1), before = tokens[close - 1].type;
       const names = `names=(${ids.map((id) => `'${id}'`).join(", ")},)`;
-      const only = v.args.length === 1 && v.keywords.length === 0 && v.args[0]._type === "GeneratorExp" ? v.args[0] : null;
+      const only = this.isRange(close) ? null : v.args.length === 1 && v.keywords.length === 0 && v.args[0]._type === "GeneratorExp" ? v.args[0] : null;
       if (only && this.last(only) === end) { // (f(i for i in y): the brackets are the call's and the generator's)
         this.put(this.first(only), this.first(only) + 1, "((");
         this.put(end - 1, end - 1, "), " + names);
-      } else this.put(end - 1, end - 1, (before === T.LPAR ? "" : before === T.COMMA ? " " : ", ") + names);
+      } else if (this.isRange(close)) this.put(end - 1, end, `), ${names})`); // (f(1..3): its brackets are ellipsis_iter's)
+      else this.put(end - 1, end - 1, (before === T.LPAR ? "" : before === T.COMMA ? " " : ", ") + names);
     }
     const timed = this.o.timed.includes(this.first(n)) ? `; ${TIMED}` : "";
     this.put(end, this.tokens.statementEnd(end), `${timed}; (${list},) = ${this.typed(target)}._first_ngens(${ids.length})`);
+  }
+
+  /** Whether the bracket that token `close` closes has a ".." of its own. */
+  private isRange(close: number): boolean {
+    const { list } = this.tokens;
+    for (let i = close - 1, depth = 0; i >= 0; i--) {
+      const { type } = list[i];
+      if (type === T.RPAR || type === T.RSQB || type === T.RBRACE) depth++;
+      else if ((type === T.LPAR || type === T.LSQB || type === T.LBRACE) && depth-- === 0) return false;
+      else if (type === T.SAGE_RANGE && depth === 0) return true;
+    }
+    return false;
   }
 
   /** f(x, y) = e. */
@@ -436,30 +605,46 @@ class Writer {
   }
 
   write(): string {
-    const read = treeOf(this.source, this.o.implicit);
-    if (read !== null) this.walk(read.tree, read.lines);
+    this.trees();
     this.signs();
     this.continued();
     this.time();
     if (this.constants !== null && this.constants.size > 0) {
-      const made = [...this.constants].map(([name, value]) => `${name} = ${value}`).join("; ");
+      const many = this.constants.size >= MANY, made = [...this.constants].map(([name, value]) => `${name} = ${value}`);
       // (at the top, as Sage; but `from __future__` has to stay first)
-      if (this.future >= 0) this.put(this.future, this.future, "; " + made);
-      else this.put(0, 0, made + (this.buf[0] === HASH || this.buf[0] === NL ? "" : "\n"));
+      if (this.future >= 0) this.put(this.future, this.future, "; " + made.join("; "));
+      else this.put(0, 0, made.join(many ? "\n" : "; ") + (many ? "\n\n" : "") + (/^[ \t]*[#\n]/.test(this.source) && this.returns.get(this.buf.indexOf(NL))?.[0] !== "\r" ? "" : "\n"));
     }
     // (of two at one place first the one that inserts, then the one that covers more; what a form covers is its own.
     // The sort keeps the order of the rest: `time` comes last and stands first.)
     const edits = this.edits.map((e, i) => ({ ...e, i })).sort((a, b) =>
       a.start - b.start || Number(a.end > a.start) - Number(b.end > b.start) || (a.end === a.start ? b.i - a.i : b.end - a.end || a.i - b.i));
     const ascii = this.buf.length === this.source.length + (this.tokens.end < this.buf.length ? 1 : 0);
-    const slice = ascii ? (a: number, b: number) => this.source.slice(a, b) : (a: number, b: number) => decodeBytes(this.buf, a, b);
-    let out = "", at = 0;
+    const text = ascii ? (a: number, b: number) => this.source.slice(a, b) : (a: number, b: number) => decodeBytes(this.buf, a, b);
+    const returns = [...this.returns.keys()];
+    let out = "", at = 0, next = 0, joins = false;
+    const slice = (a: number, b: number) => {
+      let s = "";
+      for (; next < returns.length && returns[next] < b; next++) {
+        if (returns[next] < a) continue;
+        s += text(a, returns[next]) + this.returns.get(returns[next]);
+        a = returns[next] + 1;
+      }
+      return s + text(a, b);
+    };
+    const add = (s: string) => {
+      if (s === "") return;
+      out += (joins ? between(out, s) : "") + s;
+      joins = false;
+    };
     for (const e of edits) {
       if (e.start < at) continue;
-      out += slice(at, e.start) + e.text;
+      add(slice(at, e.start) + e.text);
+      if (e.joins) joins = true;
       at = e.end;
     }
-    return out + slice(at, Math.max(at, this.tokens.end));
+    add(slice(at, Math.max(at, this.tokens.end)));
+    return out;
   }
 }
 
@@ -470,19 +655,25 @@ export function preparseText(source: string, o: TextOptions = {}): string {
   if (o.reset === false) throw new Error("preparse: reset=False is not known yet: its manual doesn't say what it keeps");
   const bom = source.startsWith("\ufeff") ? "\ufeff" : "";
   let text = source.slice(bom.length);
-  const crlf = /\r/.test(text) && !/(^|[^\r])\n|\r(?!\n)/.test(text); // (all line ends are \r\n: they stay)
-  text = text.replace(/\r\n?/g, "\n");
-  if (o.ignore_prompts) text = text.replace(/^(?:sage:|>>>)[ \t]*/, "");
-  const implicit = level(o);
-  let timed: number[] = [];
-  if (o.do_time) ({ source: text, timed } = takeTime(text, { implicit, prompts: false, keywords: KEYWORDS as Record<string, number> }));
-  const out = new Writer(text, { implicit, numbers: o.numeric_literals ?? true, file: false, timed }).write();
-  return bom + (crlf ? out.replace(/\n/g, "\r\n") : out);
+  // (after "..." at its start, a prompt, Sage goes on with this option's default)
+  const numbers = (o.numeric_literals ?? true) || /^[ \t\r\n]*\.\.\./.test(text);
+  if (o.ignore_prompts) text = text.replace(/^(?:sage:|>>>)[ \t\r\n]*/, "");
+  return bom + rewrite(text, { implicit: level(o), numbers, file: false, ends: lineEnds(text) }, o.do_time ?? false);
 }
 
-/** preparse_file(contents): a file's text, its numbers made once at the top.  OPEN: `load` and `attach` lines, of which
+/** The line ends as typed; they all stay.  None if there are only "\n". */
+const lineEnds = (text: string): string[] => (text.includes("\r") ? text.match(/\r\n?|\n/g)! : []);
+
+function rewrite(source: string, o: { implicit: number; numbers: boolean; file: boolean; ends: string[] }, time: boolean): string {
+  let text = source.replace(/\r\n?/g, "\n"), timed: number[] = [], { ends } = o;
+  if (time) ({ source: text, timed, ends } = takeTime(text, { implicit: o.implicit, prompts: false, keywords: KEYWORDS as Record<string, number> }, o.numbers, ends));
+  return new Writer(text, { ...o, timed, ends }).write();
+}
+
+/** preparse_file(contents): a file's text, its numbers made once at the top, and `time x` as with do_time.  OPEN: `load` and `attach` lines, of which
  *  the manual only says that they get attention, stay as typed. */
 export function preparseFileText(contents: string, o: { numeric_literals?: boolean; implicit?: number | boolean } = {}): string {
-  const text = contents.replace(/^\ufeff/, "").replace(/\r\n?/g, "\n").replace(/\n$/, "");
-  return new Writer(text, { implicit: level(o), numbers: true, file: o.numeric_literals ?? true, timed: [] }).write();
+  const text = contents.replace(/^\ufeff/, "");
+  const out = rewrite(text, { implicit: level(o), numbers: true, file: o.numeric_literals ?? true, ends: lineEnds(text) }, true).replace(/\r\n?/g, "\n");
+  return /[\r\n]$/.test(text) ? out.replace(/\n$/, "") : out; // (without its last line end)
 }

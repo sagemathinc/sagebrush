@@ -404,7 +404,7 @@ The same value: Sage avoids the quotes with str().join(map(chr, ...)).
 
 ## preparse's text
 
-`preparseText` (`pyparse/src/sage-text.ts`) gives Sage's text character by character in 3,599 of 4,028 answers, among them every example of the manual and its faq. The others are listed here, with both texts, and `test/pyparse-sage-text.test.ts` holds the list to that. The options do as the manual says; `reset=False` is open (the manual doesn't say what it keeps) and raises an error. The tables are in `test/fixtures/pyparse-sage/text-differences.json`; to print them: `node dist/test/sage-table.js --text`, in `pyparse/`.
+`preparseText` (`pyparse/src/sage-text.ts`) gives Sage's text character by character in 5,303 of 6,072 answers, among them every example of the manual and its faq; of the 3,517 in `answers.json` 3,121, and 2,284 of the 2,322 that both the parser and Python can read. A text that is too deep for the parser's stack is read statement by statement; one that is still too deep, or that Python refuses for more than 200 brackets in each other, gets its numbers, `^`, `x.0`, ranges and products, but not `R.<x> = v` and `f(x) = e`. The others are listed here, with both texts, and `test/pyparse-sage-text.test.ts` holds the list to that. The options do as the manual says; `reset=False` is open (the manual doesn't say what it keeps) and raises an error. The tables are in `test/fixtures/pyparse-sage/text-differences.json`; to print them: `node dist/test/sage-table.js --text`, in `pyparse/`.
 
 ### Sage's text is no Python, ours is
 A broken text isn't copied; ours means what the parser reads.
@@ -470,6 +470,108 @@ A broken text isn't copied; ours means what the parser reads.
 | `x.0E-1` | `x.gen(0)e-1` | `x.gen(0)*E-Integer(1)` |
 | `1E-1E-1` | `1e-RealNumber('1e-1')` | `RealNumber('1e-1')*E-Integer(1)` |
 | `2E-1if a else b` | `2e-1if*a else b` | `RealNumber('2e-1')if a else b` |
+| `match x: ⏎     case 1+2jr: pass` | `match x: ⏎     case Integer(1)+2J: pass` | `match x: ⏎     case 1+2J: pass` |
+| `match x: ⏎     case 1r+2j: pass` | `match x: ⏎     case 1+ComplexNumber(0, '2'): pass` | `match x: ⏎     case 1+2j: pass` |
+| `match x: ⏎     case 1-2j: pass` | `match x: ⏎     case Integer(1)-ComplexNumber(0, '2'): pass` | `match x: ⏎     case 1-2j: pass` |
+| `match x: ⏎     case {2: x, 3r: y}: pass` | `match x: ⏎     case {Integer(2): x, 3: y}: pass` | `match x: ⏎     case {2: x, 3: y}: pass` |
+| `match x: ⏎     case -2.5: pass` | `match x: ⏎     case -RealNumber('2.5'): pass` | `match x: ⏎     case -2.5: pass` |
+| `time x ␍ ⏎ y ␍ ⏎ ` file | `__time__ = cputime(); __wall__ = walltime(); x ⏎ ; print("Time: CPU {:.2f} s, Wall: {:.2f} s".format(cputime(__time__), walltime(__wall__))) ⏎ y` | `__time__ = cputime(); __wall__ = walltime(); x; print("Time: CPU {:.2f} s, Wall: {:.2f} s".format(cputime(__time__), walltime(__wall__))) ⏎ y` |
+| `time x ␍ ⏎ y ␍ ⏎ ` do_time | `__time__ = cputime(); __wall__ = walltime(); x ␍; print("Time: CPU {:.2f} s, Wall: {:.2f} s".format(cputime(__time__), walltime(__wall__))) ⏎ y ␍ ⏎ ` | `__time__ = cputime(); __wall__ = walltime(); x; print("Time: CPU {:.2f} s, Wall: {:.2f} s".format(cputime(__time__), walltime(__wall__))) ␍ ⏎ y ␍ ⏎ ` |
+| `a if\ ⏎ .5else\ ⏎ .5` | `a if.5elseRealNumber('.5')` | `a if RealNumber('.5')else RealNumber('.5')` |
+| `a if\ ⏎ .5else\ ⏎ .5` file | `_sage_const_p5 = RealNumber('.5') ⏎ a if.5else_sage_const_p5 ` | `_sage_const_p5 = RealNumber('.5') ⏎ a if _sage_const_p5 else _sage_const_p5 ` |
+| `from\ ⏎ .\ ⏎ import\ ⏎ x` | `from.importx` | `from.import x` |
+| `from\ ⏎ .\ ⏎ import\ ⏎ x` file | `from.importx` | `from.import x` |
+| `from a import\ ⏎ x` | `from a importx` | `from a import x` |
+| `from a import\ ⏎ x` file | `from a importx` | `from a import x` |
+| `5r\ ⏎ .real` | `5.real` | `5 .real` |
+| `1if\ ⏎ 2else\ ⏎ 3` | `1if2elseInteger(3)` | `Integer(1)if Integer(2)else Integer(3)` |
+| `1if\ ⏎ 2else\ ⏎ 3` file | `_sage_const_3 = Integer(3) ⏎ 1if2else_sage_const_3 ` | `_sage_const_1 = Integer(1); _sage_const_2 = Integer(2); _sage_const_3 = Integer(3) ⏎ _sage_const_1 if _sage_const_2 else _sage_const_3 ` |
+| `return\ ⏎ f'{1}'` | `returnf'{Integer(1)}'` | `return f'{Integer(1)}'` |
+| `return\ ⏎ f'{1}'` file | `_sage_const_1 = Integer(1) ⏎ returnf'{_sage_const_1 }'` | `_sage_const_1 = Integer(1) ⏎ return f'{_sage_const_1 }'` |
+| `x or\ ⏎ r'a'` | `x orr'a'` | `x or r'a'` |
+| `x or\ ⏎ r'a'` file | `x orr'a'` | `x or r'a'` |
+| `time x ␍ ⏎ 5` file | `_sage_const_5 = Integer(5) ⏎ __time__ = cputime(); __wall__ = walltime(); x ⏎ ; print("Time: CPU {:.2f} s, Wall: {:.2f} s".format(cputime(__time__), walltime(__wall__))) ⏎ _sage_const_5 ` | `_sage_const_5 = Integer(5) ⏎ __time__ = cputime(); __wall__ = walltime(); x; print("Time: CPU {:.2f} s, Wall: {:.2f} s".format(cputime(__time__), walltime(__wall__))) ⏎ _sage_const_5 ` |
+| `time x ␍ ⏎ 5` do_time | `__time__ = cputime(); __wall__ = walltime(); x ␍; print("Time: CPU {:.2f} s, Wall: {:.2f} s".format(cputime(__time__), walltime(__wall__))) ⏎ Integer(5)` | `__time__ = cputime(); __wall__ = walltime(); x; print("Time: CPU {:.2f} s, Wall: {:.2f} s".format(cputime(__time__), walltime(__wall__))) ␍ ⏎ Integer(5)` |
+| `raise ...from ...` | `raise Ellipsisfrom Ellipsis` | `raise Ellipsis from Ellipsis` |
+| `raise ...from ...` numeric_literals | `raise Ellipsisfrom Ellipsis` | `raise Ellipsis from Ellipsis` |
+| `raise ...from ...` file | `raise Ellipsisfrom Ellipsis` | `raise Ellipsis from Ellipsis` |
+| `raise ...from ...` file numeric_literals | `raise Ellipsisfrom Ellipsis` | `raise Ellipsis from Ellipsis` |
+| `raise E from...` | `raise E fromEllipsis` | `raise E from Ellipsis` |
+| `raise E from...` numeric_literals | `raise E fromEllipsis` | `raise E from Ellipsis` |
+| `raise E from...` file | `raise E fromEllipsis` | `raise E from Ellipsis` |
+| `raise E from...` file numeric_literals | `raise E fromEllipsis` | `raise E from Ellipsis` |
+| `2r.real` file numeric_literals | `2.real` | `2 .real` |
+| `raise ...\ ⏎ from E` | `raise Ellipsisfrom E` | `raise Ellipsis from E` |
+| `raise ...\ ⏎ from E` file | `raise Ellipsisfrom E` | `raise Ellipsis from E` |
+| `x if ...\ ⏎ else y` | `x if Ellipsiselse y` | `x if Ellipsis else y` |
+| `x if ...\ ⏎ else y` file | `x if Ellipsiselse y` | `x if Ellipsis else y` |
+| `0x1r\ ⏎ and x` | `0x1and x` | `0x1 and x` |
+| `x or\ ⏎ ...` | `x orEllipsis` | `x or Ellipsis` |
+| `x or\ ⏎ ...` file | `x orEllipsis` | `x or Ellipsis` |
+| `x\ ⏎ if y else z` | `xif y else z` | `x if y else z` |
+| `x\ ⏎ if y else z` file | `xif y else z` | `x if y else z` |
+| `5\ ⏎ .real` numeric_literals | `5.real` | `5 .real` |
+| `time x ␍` do_time | `__time__ = cputime(); __wall__ = walltime(); x ␍; print("Time: CPU {:.2f} s, Wall: {:.2f} s".format(cputime(__time__), walltime(__wall__)))` | `__time__ = cputime(); __wall__ = walltime(); x; print("Time: CPU {:.2f} s, Wall: {:.2f} s".format(cputime(__time__), walltime(__wall__))) ␍` |
+| `time x ␍` file | `__time__ = cputime(); __wall__ = walltime(); x ⏎ ; print("Time: CPU {:.2f} s, Wall: {:.2f} s".format(cputime(__time__), walltime(__wall__)))` | `__time__ = cputime(); __wall__ = walltime(); x; print("Time: CPU {:.2f} s, Wall: {:.2f} s".format(cputime(__time__), walltime(__wall__)))` |
+| `time x ␍ ⏎ ` do_time | `__time__ = cputime(); __wall__ = walltime(); x ␍; print("Time: CPU {:.2f} s, Wall: {:.2f} s".format(cputime(__time__), walltime(__wall__))) ⏎ ` | `__time__ = cputime(); __wall__ = walltime(); x; print("Time: CPU {:.2f} s, Wall: {:.2f} s".format(cputime(__time__), walltime(__wall__))) ␍ ⏎ ` |
+| `time x ␍ ⏎ ` file | `__time__ = cputime(); __wall__ = walltime(); x ⏎ ; print("Time: CPU {:.2f} s, Wall: {:.2f} s".format(cputime(__time__), walltime(__wall__)))` | `__time__ = cputime(); __wall__ = walltime(); x; print("Time: CPU {:.2f} s, Wall: {:.2f} s".format(cputime(__time__), walltime(__wall__)))` |
+| `from .. import a ⏎ y = [1..3]` | `from .. import a ⏎ y = [Integer(1)..Integer(3)]` | `from .. import a ⏎ y = (ellipsis_range(Integer(1),Ellipsis,Integer(3)))` |
+| `from .. import a ⏎ y = [1..3]` file | `_sage_const_1 = Integer(1); _sage_const_3 = Integer(3) ⏎ from .. import a ⏎ y = [_sage_const_1 .._sage_const_3 ]` | `_sage_const_1 = Integer(1); _sage_const_3 = Integer(3) ⏎ from .. import a ⏎ y = (ellipsis_range(_sage_const_1 ,Ellipsis,_sage_const_3 ))` |
+| `from .. import a ⏎ y = [1..3]` do_time | `from .. import a ⏎ y = [Integer(1)..Integer(3)]` | `from .. import a ⏎ y = (ellipsis_range(Integer(1),Ellipsis,Integer(3)))` |
+| `y = [1..3] ⏎ from .. import a` | `y = [Integer(1)..Integer(3)] ⏎ from .. import a` | `y = (ellipsis_range(Integer(1),Ellipsis,Integer(3))) ⏎ from .. import a` |
+| `y = [1..3] ⏎ from .. import a` file | `_sage_const_1 = Integer(1); _sage_const_3 = Integer(3) ⏎ y = [_sage_const_1 .._sage_const_3 ] ⏎ from .. import a` | `_sage_const_1 = Integer(1); _sage_const_3 = Integer(3) ⏎ y = (ellipsis_range(_sage_const_1 ,Ellipsis,_sage_const_3 )) ⏎ from .. import a` |
+| `y = [1..3] ⏎ from .. import a` do_time | `y = [Integer(1)..Integer(3)] ⏎ from .. import a` | `y = (ellipsis_range(Integer(1),Ellipsis,Integer(3))) ⏎ from .. import a` |
+| `y = f(1..3) ⏎ from .. import a ⏎ x[1..2] ⏎ ...` | `y = f(Integer(1)..Integer(3)) ⏎ from .. import a ⏎ x[Integer(1)..Integer(2)] ⏎ ...` | `y = f(ellipsis_iter(Integer(1),Ellipsis,Integer(3))) ⏎ from .. import a ⏎ x(ellipsis_range(Integer(1),Ellipsis,Integer(2))) ⏎ ...` |
+| `y = f(1..3) ⏎ from .. import a ⏎ x[1..2] ⏎ ...` file | `_sage_const_1 = Integer(1); _sage_const_3 = Integer(3); _sage_const_2 = Integer(2) ⏎ y = f(_sage_const_1 .._sage_const_3 ) ⏎ from .. import a ⏎ x[_sage_const_1 .._sage_const_2 ] ⏎ ...` | `_sage_const_1 = Integer(1); _sage_const_3 = Integer(3); _sage_const_2 = Integer(2) ⏎ y = f(ellipsis_iter(_sage_const_1 ,Ellipsis,_sage_const_3 )) ⏎ from .. import a ⏎ x(ellipsis_range(_sage_const_1 ,Ellipsis,_sage_const_2 )) ⏎ ...` |
+| `y = f(1..3) ⏎ from .. import a ⏎ x[1..2] ⏎ ...` do_time | `y = f(Integer(1)..Integer(3)) ⏎ from .. import a ⏎ x[Integer(1)..Integer(2)] ⏎ ...` | `y = f(ellipsis_iter(Integer(1),Ellipsis,Integer(3))) ⏎ from .. import a ⏎ x(ellipsis_range(Integer(1),Ellipsis,Integer(2))) ⏎ ...` |
+| `from .. import (a, ⏎ b) ⏎ x = ...; (1..n); 'a..b'` | `from .. import (a, ⏎ b) ⏎ x = ...; (Integer(1)..n); 'a..b'` | `from .. import (a, ⏎ b) ⏎ x = ...; (ellipsis_iter(Integer(1),Ellipsis,n)); 'a..b'` |
+| `from .. import (a, ⏎ b) ⏎ x = ...; (1..n); 'a..b'` file | `_sage_const_1 = Integer(1) ⏎ from .. import (a, ⏎ b) ⏎ x = ...; (_sage_const_1 ..n); 'a..b'` | `_sage_const_1 = Integer(1) ⏎ from .. import (a, ⏎ b) ⏎ x = ...; (ellipsis_iter(_sage_const_1 ,Ellipsis,n)); 'a..b'` |
+| `from .. import (a, ⏎ b) ⏎ x = ...; (1..n); 'a..b'` do_time | `from .. import (a, ⏎ b) ⏎ x = ...; (Integer(1)..n); 'a..b'` | `from .. import (a, ⏎ b) ⏎ x = ...; (ellipsis_iter(Integer(1),Ellipsis,n)); 'a..b'` |
+| `from .... import a; ...` | `from Ellipsis. import a; Ellipsis` | `from .... import a; Ellipsis` |
+| `from .... import a; ...` file | `from Ellipsis. import a; Ellipsis` | `from .... import a; Ellipsis` |
+| `from .... import a; ...` do_time | `from Ellipsis. import a; Ellipsis` | `from .... import a; Ellipsis` |
+| `time ... ⏎ from .. import a` file | `time ... ⏎ from .. import a` | `__time__ = cputime(); __wall__ = walltime(); ...; print("Time: CPU {:.2f} s, Wall: {:.2f} s".format(cputime(__time__), walltime(__wall__))) ⏎ from .. import a` |
+| `time ... ⏎ from .. import a` do_time | `time ... ⏎ from .. import a` | `__time__ = cputime(); __wall__ = walltime(); ...; print("Time: CPU {:.2f} s, Wall: {:.2f} s".format(cputime(__time__), walltime(__wall__))) ⏎ from .. import a` |
+| `from .. import a; f(..., 1..3)` | `from .. import a; f(..., Integer(1)..Integer(3))` | `from .. import a; f(ellipsis_iter(..., Integer(1),Ellipsis,Integer(3)))` |
+| `from .. import a; f(..., 1..3)` file | `_sage_const_1 = Integer(1); _sage_const_3 = Integer(3) ⏎ from .. import a; f(..., _sage_const_1 .._sage_const_3 )` | `_sage_const_1 = Integer(1); _sage_const_3 = Integer(3) ⏎ from .. import a; f(ellipsis_iter(..., _sage_const_1 ,Ellipsis,_sage_const_3 ))` |
+| `from .. import a; f(..., 1..3)` do_time | `from .. import a; f(..., Integer(1)..Integer(3))` | `from .. import a; f(ellipsis_iter(..., Integer(1),Ellipsis,Integer(3)))` |
+| `from .. import a; f(1..3, ...)` | `from .. import a; f(Integer(1)..Integer(3), ...)` | `from .. import a; f(ellipsis_iter(Integer(1),Ellipsis,Integer(3), ...))` |
+| `from .. import a; f(1..3, ...)` file | `_sage_const_1 = Integer(1); _sage_const_3 = Integer(3) ⏎ from .. import a; f(_sage_const_1 .._sage_const_3 , ...)` | `_sage_const_1 = Integer(1); _sage_const_3 = Integer(3) ⏎ from .. import a; f(ellipsis_iter(_sage_const_1 ,Ellipsis,_sage_const_3 , ...))` |
+| `from .. import a; f(1..3, ...)` do_time | `from .. import a; f(Integer(1)..Integer(3), ...)` | `from .. import a; f(ellipsis_iter(Integer(1),Ellipsis,Integer(3), ...))` |
+| `time  import math ⏎ time f(x) = x^2 ⏎ return x.1.2 ⏎ ` do_time | `__time__ = cputime(); __wall__ = walltime(); import math; print("Time: CPU {:.2f} s, Wall: {:.2f} s".format(cputime(__time__), walltime(__wall__))) ⏎ __time__ = cputime(); __wall__ = walltime(); __tmp__=var("x"); print("Time: CPU {:.2f} s, Wall: {:.2f} s".format(cputime(__time__), walltime(__wall__))); f = symbolic_expression(x**Integer(2)).function(x) ⏎ return x.gen(1).2 ⏎ ` | `__time__ = cputime(); __wall__ = walltime(); import math; print("Time: CPU {:.2f} s, Wall: {:.2f} s".format(cputime(__time__), walltime(__wall__))) ⏎ __time__ = cputime(); __wall__ = walltime(); __tmp__=var("x"); print("Time: CPU {:.2f} s, Wall: {:.2f} s".format(cputime(__time__), walltime(__wall__))); f = symbolic_expression(x**Integer(2)).function(x) ⏎ return x.gen(1).gen(2) ⏎ ` |
+| `type X = (a)(b);  ` do_time | `type*X = (a)*(b);  ` | `type X = (a)*(b);  ` |
+| `raise E(007) from x.1.2 ⏎ x: ZZ = not 2 ⏎ ` file | `_sage_const_007 = Integer(7); _sage_const_2 = Integer(2) ⏎ raise E(_sage_const_007 ) from x.gen(1).2 ⏎ x: ZZ = not _sage_const_2 ` | `_sage_const_007 = Integer(7); _sage_const_2 = Integer(2) ⏎ raise E(_sage_const_007 ) from x.gen(1).gen(2) ⏎ x: ZZ = not _sage_const_2 ` |
+| `for i in 1_000: y += u'2' ␍ ⏎ time return 'a^2' ␍ ⏎ ` file | `_sage_const_1_000 = Integer(1_000) ⏎ for i in _sage_const_1_000 : y += u'2' ⏎ __time__ = cputime(); __wall__ = walltime(); return 'a^2' ⏎ ; print("Time: CPU {:.2f} s, Wall: {:.2f} s".format(cputime(__time__), walltime(__wall__)))` | `_sage_const_1_000 = Integer(1_000) ⏎ for i in _sage_const_1_000 : y += u'2' ⏎ __time__ = cputime(); __wall__ = walltime(); return 'a^2'; print("Time: CPU {:.2f} s, Wall: {:.2f} s".format(cputime(__time__), walltime(__wall__)))` |
+| `raise\ ⏎ E(a^^b) from é^2 ␍ ⏎ del x` do_time | `raiseE(a^b) from é**Integer(2) ␍ ⏎ del x` | `raise E(a^b) from é**Integer(2) ␍ ⏎ del x` |
+| `import math ⏎ assert f"{x.1:>{5}}", 1_000 ⏎ for i in t'{2^2}': R.<x,y> = PolynomialRing(QQ, 2)` do_time | `import math ⏎ assert f"{x.gen(1):>{Integer(5)}}", Integer(1)*_000 ⏎ for i in t'{2^2}': R.<x,y> = PolynomialRing(QQ, Integer(2))` | `import math ⏎ assert f"{x.gen(1):>{Integer(5)}}", Integer(1)*_000 ⏎ for i in t'{2^2}': R = PolynomialRing(QQ, Integer(2), names=('x', 'y',)); (x, y,) = R._first_ngens(2)` |
+| `time assert u'2', [1, ␍ ⏎ 2] ⏎ global x ⏎ R.<x>=ZZ[]` file | `_sage_const_1 = Integer(1); _sage_const_2 = Integer(2) ⏎ __time__ = cputime(); __wall__ = walltime(); assert u'2', [_sage_const_1 , ⏎ ; print("Time: CPU {:.2f} s, Wall: {:.2f} s".format(cputime(__time__), walltime(__wall__))) ⏎ _sage_const_2 ] ⏎ global x ⏎ R = ZZ['x']; (x,) = R._first_ngens(1)` | `_sage_const_1 = Integer(1); _sage_const_2 = Integer(2) ⏎ __time__ = cputime(); __wall__ = walltime(); assert u'2', [_sage_const_1 , ⏎ _sage_const_2 ]; print("Time: CPU {:.2f} s, Wall: {:.2f} s".format(cputime(__time__), walltime(__wall__))) ⏎ global x ⏎ R = ZZ['x']; (x,) = R._first_ngens(1)` |
+| `(1..n) ⏎ from .. import a` file | `_sage_const_1 = Integer(1) ⏎ (_sage_const_1 ..n) ⏎ from .. import a` | `_sage_const_1 = Integer(1) ⏎ (ellipsis_iter(_sage_const_1 ,Ellipsis,n)) ⏎ from .. import a` |
+| `x: ZZ = time# time x ⏎ import math ⏎ time @dec ⏎ def f(): R.<x,y> = PolynomialRing(QQ, 2)` file | `_sage_const_2 = Integer(2) ⏎ x: ZZ = time# time x ⏎ import math ⏎ time @dec ⏎ def f(): R.<x,y> = PolynomialRing(QQ, _sage_const_2 )` | `_sage_const_2 = Integer(2) ⏎ x: ZZ = time# time x ⏎ import math ⏎ time @dec ⏎ def f(): R = PolynomialRing(QQ, _sage_const_2 , names=('x', 'y',)); (x, y,) = R._first_ngens(2)` |
+| `class A: import math   ⏎ def f(x, y=2^3): R.<x> = QQ[] ⏎ print(007, (a)(b)) ; ⏎ ` do_time | `class A: import math   ⏎ def f(x, y=Integer(2)**Integer(3)): R.<x> = QQ[] ⏎ print(Integer(7), (a)(b)) ; ⏎ ` | `class A: import math   ⏎ def f(x, y=Integer(2)**Integer(3)): R = QQ['x']; (x,) = R._first_ngens(1) ⏎ print(Integer(7), (a)(b)) ; ⏎ ` |
+| `del x ⏎ async def f(): g( t ) = t.0` do_time | `del x ⏎ async def f(): g( t ) = t.gen(0)` | `del x ⏎ async def f(): __tmp__=var("t"); g = symbolic_expression(t.gen(0)).function(t)` |
+| `y = ZZ['x'] + 5.gcd(3) \ ⏎  ⏎ while a^^b: R.<x> = f(1..3)` file | `_sage_const_5 = Integer(5); _sage_const_3 = Integer(3); _sage_const_1 = Integer(1) ⏎ y = ZZ['x'] + _sage_const_5 .gcd(_sage_const_3 )  ⏎ while a^b: R.<x> = f(ellipsis_iter(_sage_const_1 ,Ellipsis,_sage_const_3 ))` | `_sage_const_5 = Integer(5); _sage_const_3 = Integer(3); _sage_const_1 = Integer(1) ⏎ y = ZZ['x'] + _sage_const_5 .gcd(_sage_const_3 )  ⏎ while a^b: R = f(ellipsis_iter(_sage_const_1 ,Ellipsis,_sage_const_3 ), names=('x',)); (x,) = R._first_ngens(1)` |
+| `match ...: ⏎     case 2.5r \| 3: R.<x>=ZZ[]` do_time ignore_prompts | `match Ellipsis: ⏎     case 2.5 \| Integer(3): R.<x>=ZZ[]` | `match Ellipsis: ⏎     case 2.5 \| 3: R = ZZ['x']; (x,) = R._first_ngens(1)` |
+| `x ⏎ for i in a[1:2,...]: R.<x>=ZZ[]` file | `_sage_const_1 = Integer(1); _sage_const_2 = Integer(2) ⏎ x ⏎ for i in a[_sage_const_1 :_sage_const_2 ,Ellipsis]: R.<x>=ZZ[]` | `_sage_const_1 = Integer(1); _sage_const_2 = Integer(2) ⏎ x ⏎ for i in a[_sage_const_1 :_sage_const_2 ,Ellipsis]: R = ZZ['x']; (x,) = R._first_ngens(1)` |
+| `match 1\ ⏎ +2: ␍ ⏎     case [1r, *_] if x^2: pass ␍ ⏎     case {2r: x}: R.<x> = QQ[['x']]` file | `_sage_const_1 = Integer(1); _sage_const_2 = Integer(2) ⏎ match _sage_const_1 +_sage_const_2 : ⏎     case [1 , *_] if x**_sage_const_2 : pass ⏎     case {2 : x}: R.<x> = QQ[['x']]` | `_sage_const_1 = Integer(1); _sage_const_2 = Integer(2) ⏎ match _sage_const_1 +_sage_const_2 : ⏎     case [1 , *_] if x**_sage_const_2 : pass ⏎     case {2 : x}: R = QQ[['x']]; (x,) = R._first_ngens(1)` |
+| `global x ⏎ def f(x, y=2^3): ⏎     def f(x, y=2^3): A.<x> = B = QQ[]` | `global x ⏎ def f(x, y=Integer(2)**Integer(3)): ⏎     def f(x, y=Integer(2)**Integer(3)): A.<x> = B = QQ[]` | `global x ⏎ def f(x, y=Integer(2)**Integer(3)): ⏎     def f(x, y=Integer(2)**Integer(3)): A = B = QQ['x']; (x,) = A._first_ngens(1)` |
+| `async def f(): g( t ) = t.0 ⏎ ` numeric_literals | `async def f(): g( t ) = t.gen(0) ⏎ ` | `async def f(): __tmp__=var("t"); g = symbolic_expression(t.gen(0)).function(t) ⏎ ` |
+| `R.<x>=ZZ[] ⏎ match x\ ⏎ .y: ⏎     case 2r\ ⏎ if x^2: return x is not 2	# é` do_time | `R = ZZ['x']; (x,) = R._first_ngens(1) ⏎ match*x.y: ⏎     case*2if x**Integer(2): return x is not Integer(2)	# é` | `R = ZZ['x']; (x,) = R._first_ngens(1) ⏎ match x.y: ⏎     case 2 if x**Integer(2): return x is not Integer(2)	# é` |
+| `x: ZZ = [1..3] ⏎ @dec ⏎ def f(): ⏎     from . import a ⏎ time @dec ⏎ def f(): from .. import a` do_time | `x: ZZ = [Integer(1)..Integer(3)] ⏎ @dec ⏎ def f(): ⏎     from . import a ⏎ time @dec ⏎ def f(): from .. import a` | `x: ZZ = (ellipsis_range(Integer(1),Ellipsis,Integer(3))) ⏎ @dec ⏎ def f(): ⏎     from . import a ⏎ time @dec ⏎ def f(): from .. import a` |
+| `class A: ⏎     raise E(é^2) from 2^3 ⏎ 2^3 ⏎ class A: f(x) = 2 if x else 3 ⏎ ` file | `_sage_const_2 = Integer(2); _sage_const_3 = Integer(3) ⏎ class A: ⏎     raise E(é**_sage_const_2 ) from _sage_const_2 **_sage_const_3  ⏎ _sage_const_2 **_sage_const_3  ⏎ class A: f(x) = _sage_const_2  if x else _sage_const_3 ` | `_sage_const_2 = Integer(2); _sage_const_3 = Integer(3) ⏎ class A: ⏎     raise E(é**_sage_const_2 ) from _sage_const_2 **_sage_const_3  ⏎ _sage_const_2 **_sage_const_3  ⏎ class A: __tmp__=var("x"); f = symbolic_expression(_sage_const_2  if x else _sage_const_3 ).function(x)` |
+| `time R.<x,y> = PolynomialRing(QQ, 2) \ ␍ ⏎  ␍ ⏎ time return '%s'%2` do_time | `__time__ = cputime(); __wall__ = walltime(); R = PolynomialRing(QQ, Integer(2)) \; print("Time: CPU {:.2f} s, Wall: {:.2f} s".format(cputime(__time__), walltime(__wall__))); (x, y,) = R._first_ngens(2) ⏎  ␍ ⏎ __time__ = cputime(); __wall__ = walltime(); return '%s'%Integer(2); print("Time: CPU {:.2f} s, Wall: {:.2f} s".format(cputime(__time__), walltime(__wall__)))` | `__time__ = cputime(); __wall__ = walltime(); R = PolynomialRing(QQ, Integer(2), names=('x', 'y',)); print("Time: CPU {:.2f} s, Wall: {:.2f} s".format(cputime(__time__), walltime(__wall__))); (x, y,) = R._first_ngens(2) ␍ ⏎ __time__ = cputime(); __wall__ = walltime(); return '%s'%Integer(2); print("Time: CPU {:.2f} s, Wall: {:.2f} s".format(cputime(__time__), walltime(__wall__)))` |
+| `while f"{2^3}": ⏎     raise E(b'2^3') from x[1..3,step=2] ⏎ from .. import a` file numeric_literals | `while f"{Integer(2)**Integer(3)}": ⏎     raise E(b'2^3') from x[Integer(1)..Integer(3),step=Integer(2)] ⏎ from .. import a` | `while f"{Integer(2)**Integer(3)}": ⏎     raise E(b'2^3') from x(ellipsis_range(Integer(1),Ellipsis,Integer(3),step=Integer(2))) ⏎ from .. import a` |
+| `time from . import a ␍` do_time | `__time__ = cputime(); __wall__ = walltime(); from . import a ␍; print("Time: CPU {:.2f} s, Wall: {:.2f} s".format(cputime(__time__), walltime(__wall__)))` | `__time__ = cputime(); __wall__ = walltime(); from . import a; print("Time: CPU {:.2f} s, Wall: {:.2f} s".format(cputime(__time__), walltime(__wall__))) ␍` |
+| `f"{x.1:>{5}}"; 1e5r ⏎ from .. import\ ⏎ a ⏎ type X = rf'{2^2}\d' ⏎ ` file | `_sage_const_5 = Integer(5); _sage_const_2 = Integer(2) ⏎ f"{x.gen(1):>{_sage_const_5 }}"; 1e5  ⏎ from .. importa ⏎ type X = rf'{_sage_const_2 **_sage_const_2 }\d'` | `_sage_const_5 = Integer(5); _sage_const_2 = Integer(2) ⏎ f"{x.gen(1):>{_sage_const_5 }}"; 1e5  ⏎ from .. import a ⏎ type X = rf'{_sage_const_2 **_sage_const_2 }\d'` |
+| `match t'{2^2}': ⏎     case 2 if x^2: K.<a> = NumberField(x^2+1) ⏎     case 2.5r \| 3: x ⏎ x` do_time | `match t'{2^2}': ⏎     case Integer(2) if x**Integer(2): K.<a> = NumberField(x**Integer(2)+Integer(1)) ⏎     case 2.5 \| Integer(3): x ⏎ x` | `match t'{2^2}': ⏎     case 2 if x**Integer(2): K = NumberField(x**Integer(2)+Integer(1), names=('a',)); (a,) = K._first_ngens(1) ⏎     case 2.5 \| 3: x ⏎ x` |
+| `while {1:2, 3:x^2}: ⏎     from .. import a ⏎     assert 0x1f, 1_000 ⏎ x\ ⏎ .y; (1..n) ⏎ ` do_time | `while {Integer(1):Integer(2), Integer(3):x**Integer(2)}: ⏎     from .. import a ⏎     assert Integer(0x1f), Integer(1_000) ⏎ x.y; (Integer(1)..n) ⏎ ` | `while {Integer(1):Integer(2), Integer(3):x**Integer(2)}: ⏎     from .. import a ⏎     assert Integer(0x1f), Integer(1_000) ⏎ x.y; (ellipsis_iter(Integer(1),Ellipsis,n)) ⏎ ` |
+| `time assert (x := 2), [1..3] ␍ ⏎ ` file | `_sage_const_2 = Integer(2); _sage_const_1 = Integer(1); _sage_const_3 = Integer(3) ⏎ __time__ = cputime(); __wall__ = walltime(); assert (x := _sage_const_2 ), (ellipsis_range(_sage_const_1 ,Ellipsis,_sage_const_3 )) ⏎ ; print("Time: CPU {:.2f} s, Wall: {:.2f} s".format(cputime(__time__), walltime(__wall__)))` | `_sage_const_2 = Integer(2); _sage_const_1 = Integer(1); _sage_const_3 = Integer(3) ⏎ __time__ = cputime(); __wall__ = walltime(); assert (x := _sage_const_2 ), (ellipsis_range(_sage_const_1 ,Ellipsis,_sage_const_3 )); print("Time: CPU {:.2f} s, Wall: {:.2f} s".format(cputime(__time__), walltime(__wall__)))` |
+| `return f"{2^3}" ⏎ time  y = z = [1, ␍ ⏎ 2]` file | `_sage_const_2 = Integer(2); _sage_const_3 = Integer(3); _sage_const_1 = Integer(1) ⏎ return f"{_sage_const_2 **_sage_const_3 }" ⏎ __time__ = cputime(); __wall__ = walltime(); y = z = [_sage_const_1 , ⏎ ; print("Time: CPU {:.2f} s, Wall: {:.2f} s".format(cputime(__time__), walltime(__wall__))) ⏎ _sage_const_2 ]` | `_sage_const_2 = Integer(2); _sage_const_3 = Integer(3); _sage_const_1 = Integer(1) ⏎ return f"{_sage_const_2 **_sage_const_3 }" ⏎ __time__ = cputime(); __wall__ = walltime(); y = z = [_sage_const_1 , ⏎ _sage_const_2 ]; print("Time: CPU {:.2f} s, Wall: {:.2f} s".format(cputime(__time__), walltime(__wall__)))` |
+| `time  from . import a ␍ ⏎ ` file | `__time__ = cputime(); __wall__ = walltime(); from . import a ⏎ ; print("Time: CPU {:.2f} s, Wall: {:.2f} s".format(cputime(__time__), walltime(__wall__)))` | `__time__ = cputime(); __wall__ = walltime(); from . import a; print("Time: CPU {:.2f} s, Wall: {:.2f} s".format(cputime(__time__), walltime(__wall__)))` |
+| `time from . import a ⏎ time print([1, ␍ ⏎ 2], 007)	# é` file | `_sage_const_1 = Integer(1); _sage_const_2 = Integer(2); _sage_const_007 = Integer(7) ⏎ __time__ = cputime(); __wall__ = walltime(); from . import a; print("Time: CPU {:.2f} s, Wall: {:.2f} s".format(cputime(__time__), walltime(__wall__))) ⏎ __time__ = cputime(); __wall__ = walltime(); print([_sage_const_1 , ⏎ ; print("Time: CPU {:.2f} s, Wall: {:.2f} s".format(cputime(__time__), walltime(__wall__))) ⏎ _sage_const_2 ], _sage_const_007 )	# é` | `_sage_const_1 = Integer(1); _sage_const_2 = Integer(2); _sage_const_007 = Integer(7) ⏎ __time__ = cputime(); __wall__ = walltime(); from . import a; print("Time: CPU {:.2f} s, Wall: {:.2f} s".format(cputime(__time__), walltime(__wall__))) ⏎ __time__ = cputime(); __wall__ = walltime(); print([_sage_const_1 , ⏎ _sage_const_2 ], _sage_const_007 )	; print("Time: CPU {:.2f} s, Wall: {:.2f} s".format(cputime(__time__), walltime(__wall__)))# é` |
+| `type X = f"{x.1:>{5}}" ⏎ y = z =\ ⏎ [1, ␍ ⏎ 2] ⏎ ` do_time | `type*X = f"{x.gen(1):>{Integer(5)}}" ⏎ y = z =[Integer(1), ␍ ⏎ Integer(2)] ⏎ ` | `type X = f"{x.gen(1):>{Integer(5)}}" ⏎ y = z =[Integer(1), ␍ ⏎ Integer(2)] ⏎ ` |
+| `class\ ⏎ A: ⏎     x` | `classA: ⏎     x` | `class A: ⏎     x` |
+| `f(x) = x^2; f(x) = 2 if x else\ ⏎ 3 ⏎ ` | `__tmp__=var("x"); f = symbolic_expression(x**Integer(2)).function(x); __tmp__=var("x"); f = symbolic_expression(Integer(2) if x elseInteger(3)).function(x) ⏎ ` | `__tmp__=var("x"); f = symbolic_expression(x**Integer(2)).function(x); __tmp__=var("x"); f = symbolic_expression(Integer(2) if x else Integer(3)).function(x) ⏎ ` |
+| `time x: ZZ = time^2 ␍ ⏎ class A: ␍ ⏎     time global x ␍ ⏎     from ... import a` do_time | `__time__ = cputime(); __wall__ = walltime(); x: ZZ = time**Integer(2) ␍; print("Time: CPU {:.2f} s, Wall: {:.2f} s".format(cputime(__time__), walltime(__wall__))) ⏎ class A: ␍ ⏎     __time__ = cputime(); __wall__ = walltime(); global x ␍; print("Time: CPU {:.2f} s, Wall: {:.2f} s".format(cputime(__time__), walltime(__wall__))) ⏎     from Ellipsis import a` | `__time__ = cputime(); __wall__ = walltime(); x: ZZ = time**Integer(2); print("Time: CPU {:.2f} s, Wall: {:.2f} s".format(cputime(__time__), walltime(__wall__))) ␍ ⏎ class A: ␍ ⏎     __time__ = cputime(); __wall__ = walltime(); global x; print("Time: CPU {:.2f} s, Wall: {:.2f} s".format(cputime(__time__), walltime(__wall__))) ␍ ⏎     from ... import a` |
 
 ### Numbers before a keyword and in patterns, 00, from ... (our choice)
 As in the first part: the number is Sage's Integer before a keyword, and Python's in a pattern. Sage's texts Integer() and Integer(_0) lose the digits, and `from Ellipsis import` is another import.
@@ -499,6 +601,42 @@ As in the first part: the number is Sage's Integer before a keyword, and Python'
 | `match x: ⏎   case 1: pass ⏎ ` file | `_sage_const_1 = Integer(1) ⏎ match x: ⏎   case _sage_const_1 : pass` | `match x: ⏎   case 1: pass` |
 | `2E-1if a else b` | `2E-1if a else b` | `RealNumber('2E-1')if a else b` |
 | `2E-1if a else b` | `2e-1if a else b` | `RealNumber('2e-1')if a else b` |
+| `match x: ⏎     case 2j: pass` | `match x: ⏎     case ComplexNumber(0, '2'): pass` | `match x: ⏎     case 2j: pass` |
+| `match x: ⏎     case 3.5: pass` | `match x: ⏎     case RealNumber('3.5'): pass` | `match x: ⏎     case 3.5: pass` |
+| `match x: ⏎     case [1r, 2]: pass` | `match x: ⏎     case [1, Integer(2)]: pass` | `match x: ⏎     case [1, 2]: pass` |
+| `match x: ⏎     case 0x1f: pass` | `match x: ⏎     case Integer(0x1f): pass` | `match x: ⏎     case 0x1f: pass` |
+| `match x: ⏎     case 1e3: pass` | `match x: ⏎     case RealNumber('1e3'): pass` | `match x: ⏎     case 1e3: pass` |
+| `match x: ⏎     case 007: pass` | `match x: ⏎     case Integer(7): pass` | `match x: ⏎     case 7: pass` |
+| `match x: ⏎     case 2 as y: pass` | `match x: ⏎     case Integer(2) as y: pass` | `match x: ⏎     case 2 as y: pass` |
+| `match x: ⏎     case .5: pass` | `match x: ⏎     case RealNumber('.5'): pass` | `match x: ⏎     case .5: pass` |
+| `match x: ⏎     case 5.: pass` | `match x: ⏎     case RealNumber('5.'): pass` | `match x: ⏎     case 5.: pass` |
+| `match x: ⏎     case 2: pass` file | `_sage_const_2 = Integer(2) ⏎ match x: ⏎     case _sage_const_2 : pass` | `match x: ⏎     case 2: pass` |
+| `match 2r: ⏎     case 2: 2r + 2` | `match 2: ⏎     case Integer(2): 2 + Integer(2)` | `match 2: ⏎     case 2: 2 + Integer(2)` |
+| `from ... import a` | `from Ellipsis import a` | `from ... import a` |
+| `from ... import a` numeric_literals | `from Ellipsis import a` | `from ... import a` |
+| `from ... import a` file | `from Ellipsis import a` | `from ... import a` |
+| `from ... import a` file numeric_literals | `from Ellipsis import a` | `from ... import a` |
+| `from ...a import b` | `from Ellipsisa import b` | `from ...a import b` |
+| `from ...a import b` numeric_literals | `from Ellipsisa import b` | `from ...a import b` |
+| `from ...a import b` file | `from Ellipsisa import b` | `from ...a import b` |
+| `from ...a import b` file numeric_literals | `from Ellipsisa import b` | `from ...a import b` |
+| `from ... import a; ...; raise E from ...` | `from Ellipsis import a; Ellipsis; raise E from Ellipsis` | `from ... import a; Ellipsis; raise E from Ellipsis` |
+| `from ... import a; ...; raise E from ...` numeric_literals | `from Ellipsis import a; Ellipsis; raise E from Ellipsis` | `from ... import a; Ellipsis; raise E from Ellipsis` |
+| `from ... import a; ...; raise E from ...` file | `from Ellipsis import a; Ellipsis; raise E from Ellipsis` | `from ... import a; Ellipsis; raise E from Ellipsis` |
+| `from ... import a; ...; raise E from ...` file numeric_literals | `from Ellipsis import a; Ellipsis; raise E from Ellipsis` | `from ... import a; Ellipsis; raise E from Ellipsis` |
+| `2if x else 3` file | `_sage_const_3 = Integer(3) ⏎ 2if x else _sage_const_3 ` | `_sage_const_2 = Integer(2); _sage_const_3 = Integer(3) ⏎ _sage_const_2 if x else _sage_const_3 ` |
+| `from ... import a;   ⏎ import math ⏎ assert x[1..3,step=2], 1\ ⏎ +2 ⏎ ` | `from Ellipsis import a;   ⏎ import math ⏎ assert x(ellipsis_range(Integer(1),Ellipsis,Integer(3),step=Integer(2))), Integer(1)+Integer(2) ⏎ ` | `from ... import a;   ⏎ import math ⏎ assert x(ellipsis_range(Integer(1),Ellipsis,Integer(3),step=Integer(2))), Integer(1)+Integer(2) ⏎ ` |
+| `try: ⏎     from ... import a ⏎     time x: ZZ = rf'{2^2}\d' ⏎ except E: from ... import a` do_time numeric_literals | `try: ⏎     from Ellipsis import a ⏎     __time__ = cputime(); __wall__ = walltime(); x: ZZ = rf'{2**2}\d'; print("Time: CPU {:.2f} s, Wall: {:.2f} s".format(cputime(__time__), walltime(__wall__))) ⏎ except E: from Ellipsis import a` | `try: ⏎     from ... import a ⏎     __time__ = cputime(); __wall__ = walltime(); x: ZZ = rf'{2**2}\d'; print("Time: CPU {:.2f} s, Wall: {:.2f} s".format(cputime(__time__), walltime(__wall__))) ⏎ except E: from ... import a` |
+| `y = x is not 2 ⏎ with x[1..3,step=2] as x: ⏎     print('%s'%2, 2r) ; ⏎     from ... import a ⏎ ` file | `_sage_const_2 = Integer(2); _sage_const_1 = Integer(1); _sage_const_3 = Integer(3) ⏎ y = x is not _sage_const_2  ⏎ with x(ellipsis_range(_sage_const_1 ,Ellipsis,_sage_const_3 ,step=_sage_const_2 )) as x: ⏎     print('%s'%_sage_const_2 , 2 ) ; ⏎     from Ellipsis import a` | `_sage_const_2 = Integer(2); _sage_const_1 = Integer(1); _sage_const_3 = Integer(3) ⏎ y = x is not _sage_const_2  ⏎ with x(ellipsis_range(_sage_const_1 ,Ellipsis,_sage_const_3 ,step=_sage_const_2 )) as x: ⏎     print('%s'%_sage_const_2 , 2 ) ; ⏎     from ... import a` |
+| `from ... import a ⏎ ` file | `from Ellipsis import a` | `from ... import a` |
+| `y, z = 1.5, time^2 ⏎ match time^2: ⏎     case 007 if x^2: from . import a ⏎ del x ⏎ ` file | `_sage_const_1p5 = RealNumber('1.5'); _sage_const_2 = Integer(2); _sage_const_007 = Integer(7) ⏎ y, z = _sage_const_1p5 , time**_sage_const_2  ⏎ match time**_sage_const_2 : ⏎     case _sage_const_007  if x**_sage_const_2 : from . import a ⏎ del x` | `_sage_const_1p5 = RealNumber('1.5'); _sage_const_2 = Integer(2) ⏎ y, z = _sage_const_1p5 , time**_sage_const_2  ⏎ match time**_sage_const_2 : ⏎     case 7 if x**_sage_const_2 : from . import a ⏎ del x` |
+| `match t'{2^2}': ⏎     case 2: load('a')   ⏎ ` file | `_sage_const_2 = Integer(2) ⏎ match t'{2^2}': ⏎     case _sage_const_2 : load('a')  ` | `match t'{2^2}': ⏎     case 2: load('a')  ` |
+| `match 1\ ␍ ⏎ +2: ␍ ⏎     case 2: from .. import a ␍ ⏎     case 'a' if x^2: from . import a ␍ ⏎ ` | `match Integer(1)\ ␍ ⏎ +Integer(2): ␍ ⏎     case Integer(2): from .. import a ␍ ⏎     case 'a' if x**Integer(2): from . import a ␍ ⏎ ` | `match Integer(1)\ ␍ ⏎ +Integer(2): ␍ ⏎     case 2: from .. import a ␍ ⏎     case 'a' if x**Integer(2): from . import a ␍ ⏎ ` |
+| `match [1..3]: ⏎  \ ⏎    case (2jr): y = z = -1.e3 \ ⏎  ⏎ raise E(x.12) from 2^3` file | `_sage_const_1 = Integer(1); _sage_const_3 = Integer(3); _sage_const_1pe3 = RealNumber('1.e3'); _sage_const_2 = Integer(2) ⏎ match (ellipsis_range(_sage_const_1 ,Ellipsis,_sage_const_3 )): ⏎     case (2J ): y = z = -_sage_const_1pe3   ⏎ raise E(x.gen(12)) from _sage_const_2 **_sage_const_3 ` | `_sage_const_1 = Integer(1); _sage_const_3 = Integer(3); _sage_const_1pe3 = RealNumber('1.e3'); _sage_const_2 = Integer(2) ⏎ match (ellipsis_range(_sage_const_1 ,Ellipsis,_sage_const_3 )): ⏎  case (2J ): y = z = -_sage_const_1pe3   ⏎ raise E(x.gen(12)) from _sage_const_2 **_sage_const_3 ` |
+| `match [i^2 for i in (1..5)]: ⏎     case 2 as z: pass ⏎ type X = rf'{2^2}\d' ⏎ ` | `match [i**Integer(2) for i in (ellipsis_iter(Integer(1),Ellipsis,Integer(5)))]: ⏎     case Integer(2) as z: pass ⏎ type X = rf'{Integer(2)**Integer(2)}\d' ⏎ ` | `match [i**Integer(2) for i in (ellipsis_iter(Integer(1),Ellipsis,Integer(5)))]: ⏎     case 2 as z: pass ⏎ type X = rf'{Integer(2)**Integer(2)}\d' ⏎ ` |
+| `f"{2^3}"; 1.5 ⏎ match 3.5r: ⏎     case [1r, *_]: y = 2^3 ⏎     case 2.5r \| 3: type X = (x := 2)` do_time | `f"{Integer(2)**Integer(3)}"; RealNumber('1.5') ⏎ match 3.5: ⏎     case [1, *_]: y = Integer(2)**Integer(3) ⏎     case 2.5 \| Integer(3): type X = (x := Integer(2))` | `f"{Integer(2)**Integer(3)}"; RealNumber('1.5') ⏎ match 3.5: ⏎     case [1, *_]: y = Integer(2)**Integer(3) ⏎     case 2.5 \| 3: type X = (x := Integer(2))` |
+| `import math ⏎ from ... import a` file | `import math ⏎ from Ellipsis import a` | `import math ⏎ from ... import a` |
+| `from ... import a ⏎ ` | `from Ellipsis import a ⏎ ` | `from ... import a ⏎ ` |
 
 ### Numbers with 0x, 0o, 0b (our choice)
 As in the first part: 0x_ff and 0X_FF are Sage's Integers too, and with implicit multiplication 0b1 stays a number.
@@ -540,6 +678,7 @@ Sage writes the numbers before it, which Python refuses. Ours stand right after 
 |---|---|---|
 | `from __future__ import annotations ⏎ 2 ⏎ ` file | `_sage_const_2 = Integer(2) ⏎ from __future__ import annotations ⏎ _sage_const_2 ` | `from __future__ import annotations; _sage_const_2 = Integer(2) ⏎ _sage_const_2 ` |
 | `"""doc""" ⏎ from __future__ import annotations ⏎ x = 2 ⏎ ` file | `_sage_const_2 = Integer(2) ⏎ """doc""" ⏎ from __future__ import annotations ⏎ x = _sage_const_2 ` | `"""doc""" ⏎ from __future__ import annotations; _sage_const_2 = Integer(2) ⏎ x = _sage_const_2 ` |
+| `from __future__ import division ⏎ 1` file | `_sage_const_1 = Integer(1) ⏎ from __future__ import division ⏎ _sage_const_1 ` | `from __future__ import division; _sage_const_1 = Integer(1) ⏎ _sage_const_1 ` |
 
 ### load and attach in a file (our choice)
 Open: the manual only says that these lines get attention. They stay as typed.
@@ -548,13 +687,6 @@ Open: the manual only says that these lines get attention. They stay as typed.
 |---|---|---|
 | `load "x_nofile.sage" ⏎ ` file | `sage.repl.load.load(sage.repl.load.base64.b64decode("Inhfbm9maWxlLnNhZ2Ui"),globals(),False) ⏎ ` | `load "x_nofile.sage"` |
 | `attach x.sage ⏎ ` file | `sage.repl.load.load(sage.repl.load.base64.b64decode("eC5zYWdl"),globals(),True) ⏎ ` | `attach x.sage` |
-
-### time before a statement with a block (our choice)
-Sage's text is no Python; the word stays as typed.
-
-| Input | Sage 10.10 prints | Here |
-|---|---|---|
-| `time for i in x: i` do_time | `__time__ = cputime(); __wall__ = walltime(); for i in x: i; print("Time: CPU {:.2f} s, Wall: {:.2f} s".format(cputime(__time__), walltime(__wall__)))` | `time for i in x: i` |
 
 ### Forms that our parser refuses (our choice)
 Sage's text is Python there, but the first part says why we refuse the form. Such a text gets the token rules alone: numbers, ^, x.0, ranges and products, not R.<x> = v nor f(x) = e.
@@ -645,6 +777,19 @@ Sage's text is Python there, but the first part says why we refuse the form. Suc
 | `[1..3] f"a"` | `(ellipsis_range(Integer(1),Ellipsis,Integer(3)))*f"a"` | `(ellipsis_range(Integer(1),Ellipsis,Integer(3))) f"a"` |
 | `R.<x> = f(1)\ ⏎ ` | `R = f(Integer(1), names=('x',)); (x,) = R._first_ngens(1)` | `R.<x> = f(Integer(1))` |
 | `f(x) = 2\ ⏎ ` | `__tmp__=var("x"); f = symbolic_expression(Integer(2)).function(x)` | `f(x) = Integer(2)` |
+| `R.<x> = f(1..3, k=2)` | `R = f(ellipsis_iter(Integer(1),Ellipsis,Integer(3), k=Integer(2)), names=('x',)); (x,) = R._first_ngens(1)` | `R.<x> = f(ellipsis_iter(Integer(1),Ellipsis,Integer(3), k=Integer(2)))` |
+| `R.<x> = f(1..3, k=2)` file | `_sage_const_1 = Integer(1); _sage_const_3 = Integer(3); _sage_const_2 = Integer(2) ⏎ R = f(ellipsis_iter(_sage_const_1 ,Ellipsis,_sage_const_3 , k=_sage_const_2 ), names=('x',)); (x,) = R._first_ngens(1)` | `_sage_const_1 = Integer(1); _sage_const_3 = Integer(3); _sage_const_2 = Integer(2) ⏎ R.<x> = f(ellipsis_iter(_sage_const_1 ,Ellipsis,_sage_const_3 , k=_sage_const_2 ))` |
+| `R\ ⏎ .<x> = QQ[]` | `R = QQ['x']; (x,) = R._first_ngens(1)` | `R.<x> = QQ[]` |
+| `R\ ⏎ .<x> = QQ[]` file | `R = QQ['x']; (x,) = R._first_ngens(1)` | `R.<x> = QQ[]` |
+| `...3` file | `_sage_const_3 = Integer(3) ⏎ Ellipsis_sage_const_3 ` | `_sage_const_3 = Integer(3) ⏎ Ellipsis _sage_const_3 ` |
+| `time...` do_time | `timeEllipsis` | `time Ellipsis` |
+| `time...` file | `timeEllipsis` | `time Ellipsis` |
+| `time ...x` do_time | `__time__ = cputime(); __wall__ = walltime(); Ellipsisx; print("Time: CPU {:.2f} s, Wall: {:.2f} s".format(cputime(__time__), walltime(__wall__)))` | `__time__ = cputime(); __wall__ = walltime(); Ellipsis x; print("Time: CPU {:.2f} s, Wall: {:.2f} s".format(cputime(__time__), walltime(__wall__)))` |
+| `time ...x` file | `__time__ = cputime(); __wall__ = walltime(); Ellipsisx; print("Time: CPU {:.2f} s, Wall: {:.2f} s".format(cputime(__time__), walltime(__wall__)))` | `__time__ = cputime(); __wall__ = walltime(); Ellipsis x; print("Time: CPU {:.2f} s, Wall: {:.2f} s".format(cputime(__time__), walltime(__wall__)))` |
+| `2r x` file | `2*x` | `2  x` |
+| `1e5r x` file | `1e5*x` | `1e5  x` |
+| `5r x` file | `5*x` | `5  x` |
+| `R.\ ⏎ <x> = QQ[]` | `R = QQ['x']; (x,) = R._first_ngens(1)` | `R.<x> = QQ[]` |
 
 ### Neither text is Python
 What the tokenizer refuses stays as typed (x.1_0, 1.5x), and an R.<x> or f(x) = in a text that doesn't parse stays too.
@@ -855,3 +1000,201 @@ What the tokenizer refuses stays as typed (x.1_0, 1.5x), and an R.<x> or f(x) = 
 | `f(x) = 2x` numeric_literals | `__tmp__=var("x"); f = symbolic_expression(2x).function(x)` | `f(x) = 2x` |
 | `x.0E-1` | `x.gen(0)E-1` | `x.0E-Integer(1)` |
 | `R.<x> = QQ[ ⏎ ....: ]` | `R = QQ[ ⏎ Ellipsis.: ]; (x,) = R._first_ngens(1)` | `R.<x> = QQ[ ⏎ Ellipsis.: ]` |
+| `R.<x> = f(..3)` | `R = f(ellipsis_iter(,Ellipsis,Integer(3)), names=('x',)); (x,) = R._first_ngens(1)` | `R.<x> = f(ellipsis_iter(,Ellipsis,Integer(3)))` |
+| `R.<x> = f(..3)` file | `_sage_const_3 = Integer(3) ⏎ R = f(ellipsis_iter(,Ellipsis,_sage_const_3 ), names=('x',)); (x,) = R._first_ngens(1)` | `_sage_const_3 = Integer(3) ⏎ R.<x> = f(ellipsis_iter(,Ellipsis,_sage_const_3 ))` |
+| `match x: ⏎     case 007r: pass` | `match x: ⏎     case 007: pass` | `match x: ⏎     case 007r: pass` |
+| `time and` do_time | `__time__ = cputime(); __wall__ = walltime(); and; print("Time: CPU {:.2f} s, Wall: {:.2f} s".format(cputime(__time__), walltime(__wall__)))` | `time and` |
+| `time and: x` do_time | `__time__ = cputime(); __wall__ = walltime(); and: x; print("Time: CPU {:.2f} s, Wall: {:.2f} s".format(cputime(__time__), walltime(__wall__)))` | `time and: x` |
+| `time in` do_time | `__time__ = cputime(); __wall__ = walltime(); in; print("Time: CPU {:.2f} s, Wall: {:.2f} s".format(cputime(__time__), walltime(__wall__)))` | `time in` |
+| `time in: x` do_time | `__time__ = cputime(); __wall__ = walltime(); in: x; print("Time: CPU {:.2f} s, Wall: {:.2f} s".format(cputime(__time__), walltime(__wall__)))` | `time in: x` |
+| `time is` do_time | `__time__ = cputime(); __wall__ = walltime(); is; print("Time: CPU {:.2f} s, Wall: {:.2f} s".format(cputime(__time__), walltime(__wall__)))` | `time is` |
+| `time is: x` do_time | `__time__ = cputime(); __wall__ = walltime(); is: x; print("Time: CPU {:.2f} s, Wall: {:.2f} s".format(cputime(__time__), walltime(__wall__)))` | `time is: x` |
+| `time or` do_time | `__time__ = cputime(); __wall__ = walltime(); or; print("Time: CPU {:.2f} s, Wall: {:.2f} s".format(cputime(__time__), walltime(__wall__)))` | `time or` |
+| `time or: x` do_time | `__time__ = cputime(); __wall__ = walltime(); or: x; print("Time: CPU {:.2f} s, Wall: {:.2f} s".format(cputime(__time__), walltime(__wall__)))` | `time or: x` |
+| `time f(a;b); c` do_time | `__time__ = cputime(); __wall__ = walltime(); f(a; print("Time: CPU {:.2f} s, Wall: {:.2f} s".format(cputime(__time__), walltime(__wall__)));b); c` | `__time__ = cputime(); __wall__ = walltime(); f(a;b); print("Time: CPU {:.2f} s, Wall: {:.2f} s".format(cputime(__time__), walltime(__wall__))); c` |
+| `1e\ ⏎ 5` | `1eInteger(5)` | `1e Integer(5)` |
+| `1e\ ⏎ 5` file | `_sage_const_5 = Integer(5) ⏎ 1e_sage_const_5 ` | `_sage_const_5 = Integer(5) ⏎ 1e _sage_const_5 ` |
+| `1_\ ⏎ 0` | `1_Integer(0)` | `1_ Integer(0)` |
+| `1_\ ⏎ 0` file | `_sage_const_0 = Integer(0) ⏎ 1__sage_const_0 ` | `_sage_const_0 = Integer(0) ⏎ 1_ _sage_const_0 ` |
+| `  \ ⏎   x` | `    x` | `  x` |
+| `  \ ⏎   x` file | `    x` | `  x` |
+| `5r\ ⏎ for` | `5for` | `5 for` |
+| `time 2x` do_time | `__time__ = cputime(); __wall__ = walltime(); 2x; print("Time: CPU {:.2f} s, Wall: {:.2f} s".format(cputime(__time__), walltime(__wall__)))` | `time 2x` |
+| `time 2x` file | `__time__ = cputime(); __wall__ = walltime(); 2x; print("Time: CPU {:.2f} s, Wall: {:.2f} s".format(cputime(__time__), walltime(__wall__)))` | `time 2x` |
+| `... f(x) = x^2` file | `_sage_const_2 = Integer(2) ⏎ Ellipsis f(x) = x**_sage_const_2 ` | `_sage_const_2 = Integer(2) ⏎ Ellipsis __tmp__=var("x"); f = symbolic_expression(x**_sage_const_2 ).function(x)` |
+| `	...3` file | `_sage_const_3 = Integer(3) ⏎ 	Ellipsis_sage_const_3 ` | `_sage_const_3 = Integer(3) ⏎ 	Ellipsis _sage_const_3 ` |
+| `2.5x` file | `_sage_const_2p = RealNumber('2.') ⏎ _sage_const_2p 5x` | `2.5x` |
+| `2x 3y` file | `2*x 3*y` | `_sage_const_2 = Integer(2); _sage_const_3 = Integer(3) ⏎ _sage_const_2*x _sage_const_3*y` |
+| `2x y` file | `2*x y` | `_sage_const_2 = Integer(2) ⏎ _sage_const_2*x y` |
+| `a 2x` file | `a 2*x` | `_sage_const_2 = Integer(2) ⏎ a _sage_const_2*x` |
+| `R.<x..> = 2; ...` | `R = Integer(2, names=('x..',)); (x..,) = R._first_ngens(1); ...` | `R.<x..> = Integer(2); ...` |
+| `R.<x..> = 2; ...` file | `_sage_const_2 = Integer(2) ⏎ R = _sage_const_2; (x..,) = R._first_ngens(1); ...` | `_sage_const_2 = Integer(2) ⏎ R.<x..> = _sage_const_2 ; ...` |
+| `x[{..}]; ...` | `x(ellipsis_range({,Ellipsis,})); Ellipsis` | `x[{..}]; ...` |
+| `x[{..}]; ...` file | `x(ellipsis_range({,Ellipsis,})); Ellipsis` | `x[{..}]; ...` |
+| `(...); (1..3) ; ]..[` | `(...); (Integer(1)..Integer(3)) ; ]..[` | `(...); (ellipsis_iter(Integer(1),Ellipsis,Integer(3))) ; ]..[` |
+| `(...); (1..3) ; ]..[` file | `_sage_const_1 = Integer(1); _sage_const_3 = Integer(3) ⏎ (...); (_sage_const_1 .._sage_const_3 ) ; ]..[` | `_sage_const_1 = Integer(1); _sage_const_3 = Integer(3) ⏎ (...); (ellipsis_iter(_sage_const_1 ,Ellipsis,_sage_const_3 )) ; ]..[` |
+
+### Words on both sides of a continued line
+Sage takes the \ and the line end out, so `return` and `x` become `returnx`. Python reads two words: a blank stands there. Where a statement's own line begins with a \, its indentation is what stands before the \.
+
+| Input | Sage 10.10 prints | Here |
+|---|---|---|
+| `time\ ⏎ x` file | `timex` | `__time__ = cputime(); __wall__ = walltime(); x; print("Time: CPU {:.2f} s, Wall: {:.2f} s".format(cputime(__time__), walltime(__wall__)))` |
+| `time\ ⏎ x` do_time | `timex` | `__time__ = cputime(); __wall__ = walltime(); x; print("Time: CPU {:.2f} s, Wall: {:.2f} s".format(cputime(__time__), walltime(__wall__)))` |
+| `def f(): ⏎     return\ ⏎ .5` | `def f(): ⏎     returnRealNumber('.5')` | `def f(): ⏎     return RealNumber('.5')` |
+| `def f(): ⏎     return\ ⏎ .5` file | `_sage_const_p5 = RealNumber('.5') ⏎ def f(): ⏎     return_sage_const_p5 ` | `_sage_const_p5 = RealNumber('.5') ⏎ def f(): ⏎     return _sage_const_p5 ` |
+| `return\ ⏎ .5` | `returnRealNumber('.5')` | `return RealNumber('.5')` |
+| `return\ ⏎ .5` file | `_sage_const_p5 = RealNumber('.5') ⏎ return_sage_const_p5 ` | `_sage_const_p5 = RealNumber('.5') ⏎ return _sage_const_p5 ` |
+| `return\ ⏎ ...` | `returnEllipsis` | `return Ellipsis` |
+| `return\ ⏎ ...` file | `returnEllipsis` | `return Ellipsis` |
+| `return\ ⏎ 5` | `returnInteger(5)` | `return Integer(5)` |
+| `return\ ⏎ 5` file | `_sage_const_5 = Integer(5) ⏎ return_sage_const_5 ` | `_sage_const_5 = Integer(5) ⏎ return _sage_const_5 ` |
+| `return\ ⏎ x` | `returnx` | `return x` |
+| `return\ ⏎ x` file | `returnx` | `return x` |
+| `not\ ⏎ .5` | `notRealNumber('.5')` | `not RealNumber('.5')` |
+| `not\ ⏎ .5` file | `_sage_const_p5 = RealNumber('.5') ⏎ not_sage_const_p5 ` | `_sage_const_p5 = RealNumber('.5') ⏎ not _sage_const_p5 ` |
+| `x\ ⏎ .5` | `xRealNumber('.5')` | `x RealNumber('.5')` |
+| `x\ ⏎ .5` file | `_sage_const_p5 = RealNumber('.5') ⏎ x_sage_const_p5 ` | `_sage_const_p5 = RealNumber('.5') ⏎ x _sage_const_p5 ` |
+| `x\ ⏎ .0` | `xRealNumber('.0')` | `x RealNumber('.0')` |
+| `x\ ⏎ .0` file | `_sage_const_p0 = RealNumber('.0') ⏎ x_sage_const_p0 ` | `_sage_const_p0 = RealNumber('.0') ⏎ x _sage_const_p0 ` |
+| `x\ ⏎ \ ⏎ y` | `xy` | `x y` |
+| `x\ ⏎ \ ⏎ y` file | `xy` | `x y` |
+| `in\ ⏎ .5` | `inRealNumber('.5')` | `in RealNumber('.5')` |
+| `in\ ⏎ .5` file | `_sage_const_p5 = RealNumber('.5') ⏎ in_sage_const_p5 ` | `_sage_const_p5 = RealNumber('.5') ⏎ in _sage_const_p5 ` |
+| `print\ ⏎ x` | `printx` | `print x` |
+| `print\ ⏎ x` file | `printx` | `print x` |
+| `lambda\ ⏎ x:5` | `lambdax:Integer(5)` | `lambda x:Integer(5)` |
+| `lambda\ ⏎ x:5` file | `_sage_const_5 = Integer(5) ⏎ lambdax:_sage_const_5 ` | `_sage_const_5 = Integer(5) ⏎ lambda x:_sage_const_5 ` |
+| `é\ ⏎ é` | `éé` | `é é` |
+| `é\ ⏎ é` file | `éé` | `é é` |
+| `5r\ ⏎ if x else y` | `5if x else y` | `5 if x else y` |
+| `f'{a\ ⏎ b}'` | `f'{ab}'` | `f'{a b}'` |
+| `f'{a\ ⏎ b}'` file | `f'{ab}'` | `f'{a b}'` |
+| `0x\ ⏎ ff` | `0xff` | `0x ff` |
+| `0x\ ⏎ ff` file | `0xff` | `0x ff` |
+| `...\ ⏎ 3` file | `_sage_const_3 = Integer(3) ⏎ Ellipsis_sage_const_3 ` | `_sage_const_3 = Integer(3) ⏎ Ellipsis _sage_const_3 ` |
+| `if a: ⏎     \ ⏎   x` | `if a: ⏎       x` | `if a: ⏎     x` |
+| `if a: ⏎     \ ⏎   x` file | `if a: ⏎       x` | `if a: ⏎     x` |
+| `[5r\ ⏎ for x in y]` | `[5for x in y]` | `[5 for x in y]` |
+| `a\ ⏎ b\ ⏎ c` | `abc` | `a b c` |
+| `a\ ⏎ b\ ⏎ c` file | `abc` | `a b c` |
+| `is\ ⏎ ...` | `isEllipsis` | `is Ellipsis` |
+| `is\ ⏎ ...` file | `isEllipsis` | `is Ellipsis` |
+| `5\ ⏎ .5` numeric_literals | `5.5` | `5 .5` |
+| `...\ ⏎ 5` file | `_sage_const_5 = Integer(5) ⏎ Ellipsis_sage_const_5 ` | `_sage_const_5 = Integer(5) ⏎ Ellipsis _sage_const_5 ` |
+| `x\ ⏎ 5` file | `_sage_const_5 = Integer(5) ⏎ x_sage_const_5 ` | `_sage_const_5 = Integer(5) ⏎ x _sage_const_5 ` |
+| `x\ ⏎ 5` | `xInteger(5)` | `x Integer(5)` |
+| `time\ ⏎ y = 3.5r ⏎ é^2` file | `_sage_const_2 = Integer(2) ⏎ timey = 3.5  ⏎ é**_sage_const_2 ` | `_sage_const_2 = Integer(2) ⏎ __time__ = cputime(); __wall__ = walltime(); y = 3.5 ; print("Time: CPU {:.2f} s, Wall: {:.2f} s".format(cputime(__time__), walltime(__wall__))) ⏎ é**_sage_const_2 ` |
+| `y, z = 2 if x else 3, f( ⏎ 2, ⏎ 3) ⏎ if ...: ⏎   \ ⏎   from . import a# time x ⏎ ` file | `_sage_const_2 = Integer(2); _sage_const_3 = Integer(3) ⏎ y, z = _sage_const_2  if x else _sage_const_3 , f( ⏎ _sage_const_2 , ⏎ _sage_const_3 ) ⏎ if Ellipsis: ⏎     from . import a# time x` | `_sage_const_2 = Integer(2); _sage_const_3 = Integer(3) ⏎ y, z = _sage_const_2  if x else _sage_const_3 , f( ⏎ _sage_const_2 , ⏎ _sage_const_3 ) ⏎ if Ellipsis: ⏎   from . import a# time x` |
+| `from __future__ import \ ⏎ annotations ⏎ from . import a ⏎ y, z = ZZ['x'], f(1..3) ⏎ ` file | `_sage_const_1 = Integer(1); _sage_const_3 = Integer(3) ⏎ from __future__ import annotations ⏎ from . import a ⏎ y, z = ZZ['x'], f(ellipsis_iter(_sage_const_1 ,Ellipsis,_sage_const_3 ))` | `from __future__ import annotations; _sage_const_1 = Integer(1); _sage_const_3 = Integer(3) ⏎ from . import a ⏎ y, z = ZZ['x'], f(ellipsis_iter(_sage_const_1 ,Ellipsis,_sage_const_3 ))` |
+| `R.<x> = QQ[['x']] ⏎ from \ ⏎ ... import a` | `R = QQ[['x']]; (x,) = R._first_ngens(1) ⏎ from Ellipsis import a` | `R = QQ[['x']]; (x,) = R._first_ngens(1) ⏎ from ... import a` |
+
+### Lines that end in \r\n or \r
+Every line end stays where it was typed. Sage drops the one after R.<x> = v, puts the one after f(x) = e into the brackets and the one after `time x` before the ;, and takes a lone \r for a part of the line.
+
+| Input | Sage 10.10 prints | Here |
+|---|---|---|
+| `x = 1 # a ␍2` | `x = Integer(1) # a ␍2` | `x = Integer(1) # a ␍Integer(2)` |
+| `x = 1 # a ␍2` file | `_sage_const_1 = Integer(1) ⏎ x = _sage_const_1  # a ⏎ 2` | `_sage_const_1 = Integer(1); _sage_const_2 = Integer(2) ⏎ x = _sage_const_1  # a ⏎ _sage_const_2 ` |
+| `x = 1 # a ␍2` do_time | `x = Integer(1) # a ␍2` | `x = Integer(1) # a ␍Integer(2)` |
+| `R.<x> = QQ[] ␍ ⏎ y ⏎ ` | `R = QQ['x']; (x,) = R._first_ngens(1) ⏎ y ⏎ ` | `R = QQ['x']; (x,) = R._first_ngens(1) ␍ ⏎ y ⏎ ` |
+| `R.<x> = QQ[] ␍ ⏎ y ⏎ ` do_time | `R = QQ['x']; (x,) = R._first_ngens(1) ⏎ y ⏎ ` | `R = QQ['x']; (x,) = R._first_ngens(1) ␍ ⏎ y ⏎ ` |
+| `f(x) = x ␍ ⏎ y ⏎ ` | `__tmp__=var("x"); f = symbolic_expression(x ␍).function(x) ⏎ y ⏎ ` | `__tmp__=var("x"); f = symbolic_expression(x).function(x) ␍ ⏎ y ⏎ ` |
+| `f(x) = x ␍ ⏎ y ⏎ ` file | `__tmp__=var("x"); f = symbolic_expression(x ⏎ ).function(x) ⏎ y` | `__tmp__=var("x"); f = symbolic_expression(x).function(x) ⏎ y` |
+| `f(x) = x ␍ ⏎ y ⏎ ` do_time | `__tmp__=var("x"); f = symbolic_expression(x ␍).function(x) ⏎ y ⏎ ` | `__tmp__=var("x"); f = symbolic_expression(x).function(x) ␍ ⏎ y ⏎ ` |
+
+### The word time
+`time and x` goes on with a variable `time`, and `time` alone on its line is that variable. A timed statement ends where Python says, also after several lines.
+
+| Input | Sage 10.10 prints | Here |
+|---|---|---|
+| `time f( ⏎ 1) ⏎ y` file | `_sage_const_1 = Integer(1) ⏎ __time__ = cputime(); __wall__ = walltime(); f(; print("Time: CPU {:.2f} s, Wall: {:.2f} s".format(cputime(__time__), walltime(__wall__))) ⏎ _sage_const_1 ) ⏎ y` | `_sage_const_1 = Integer(1) ⏎ __time__ = cputime(); __wall__ = walltime(); f( ⏎ _sage_const_1 ); print("Time: CPU {:.2f} s, Wall: {:.2f} s".format(cputime(__time__), walltime(__wall__))) ⏎ y` |
+| `time f( ⏎ 1) ⏎ y` do_time | `__time__ = cputime(); __wall__ = walltime(); f(; print("Time: CPU {:.2f} s, Wall: {:.2f} s".format(cputime(__time__), walltime(__wall__))) ⏎ Integer(1)) ⏎ y` | `__time__ = cputime(); __wall__ = walltime(); f( ⏎ Integer(1)); print("Time: CPU {:.2f} s, Wall: {:.2f} s".format(cputime(__time__), walltime(__wall__))) ⏎ y` |
+| `time and x` do_time | `__time__ = cputime(); __wall__ = walltime(); and x; print("Time: CPU {:.2f} s, Wall: {:.2f} s".format(cputime(__time__), walltime(__wall__)))` | `time and x` |
+| `time in x` do_time | `__time__ = cputime(); __wall__ = walltime(); in x; print("Time: CPU {:.2f} s, Wall: {:.2f} s".format(cputime(__time__), walltime(__wall__)))` | `time in x` |
+| `time is x` do_time | `__time__ = cputime(); __wall__ = walltime(); is x; print("Time: CPU {:.2f} s, Wall: {:.2f} s".format(cputime(__time__), walltime(__wall__)))` | `time is x` |
+| `time or x` do_time | `__time__ = cputime(); __wall__ = walltime(); or x; print("Time: CPU {:.2f} s, Wall: {:.2f} s".format(cputime(__time__), walltime(__wall__)))` | `time or x` |
+| `time and x` file | `__time__ = cputime(); __wall__ = walltime(); and x; print("Time: CPU {:.2f} s, Wall: {:.2f} s".format(cputime(__time__), walltime(__wall__)))` | `time and x` |
+| `time in x` file | `__time__ = cputime(); __wall__ = walltime(); in x; print("Time: CPU {:.2f} s, Wall: {:.2f} s".format(cputime(__time__), walltime(__wall__)))` | `time in x` |
+| `time is x` file | `__time__ = cputime(); __wall__ = walltime(); is x; print("Time: CPU {:.2f} s, Wall: {:.2f} s".format(cputime(__time__), walltime(__wall__)))` | `time is x` |
+| `time or x` file | `__time__ = cputime(); __wall__ = walltime(); or x; print("Time: CPU {:.2f} s, Wall: {:.2f} s".format(cputime(__time__), walltime(__wall__)))` | `time or x` |
+| `time;x` do_time | `__time__ = cputime(); __wall__ = walltime(); x; print("Time: CPU {:.2f} s, Wall: {:.2f} s".format(cputime(__time__), walltime(__wall__)))` | `time;x` |
+| `time if x else y` do_time | `__time__ = cputime(); __wall__ = walltime(); if x else y; print("Time: CPU {:.2f} s, Wall: {:.2f} s".format(cputime(__time__), walltime(__wall__)))` | `time if x else y` |
+| `time if x else y` file | `__time__ = cputime(); __wall__ = walltime(); if x else y; print("Time: CPU {:.2f} s, Wall: {:.2f} s".format(cputime(__time__), walltime(__wall__)))` | `time if x else y` |
+| `time not in x` do_time | `__time__ = cputime(); __wall__ = walltime(); not in x; print("Time: CPU {:.2f} s, Wall: {:.2f} s".format(cputime(__time__), walltime(__wall__)))` | `time not in x` |
+| `time not in x` file | `__time__ = cputime(); __wall__ = walltime(); not in x; print("Time: CPU {:.2f} s, Wall: {:.2f} s".format(cputime(__time__), walltime(__wall__)))` | `time not in x` |
+| `time is not x` do_time | `__time__ = cputime(); __wall__ = walltime(); is not x; print("Time: CPU {:.2f} s, Wall: {:.2f} s".format(cputime(__time__), walltime(__wall__)))` | `time is not x` |
+| `time is not x` file | `__time__ = cputime(); __wall__ = walltime(); is not x; print("Time: CPU {:.2f} s, Wall: {:.2f} s".format(cputime(__time__), walltime(__wall__)))` | `time is not x` |
+| `time ⏎ ` do_time | ` ⏎ __time__ = cputime(); __wall__ = walltime(); ;; print("Time: CPU {:.2f} s, Wall: {:.2f} s".format(cputime(__time__), walltime(__wall__)))` | `time ⏎ ` |
+| `time ⏎ ` file | ` ⏎ __time__ = cputime(); __wall__ = walltime(); ;; print("Time: CPU {:.2f} s, Wall: {:.2f} s".format(cputime(__time__), walltime(__wall__)))` | `time` |
+| `time ⏎ x` do_time | ` ⏎ __time__ = cputime(); __wall__ = walltime(); ;x; print("Time: CPU {:.2f} s, Wall: {:.2f} s".format(cputime(__time__), walltime(__wall__)))` | `time ⏎ x` |
+| `time ⏎ x` file | ` ⏎ __time__ = cputime(); __wall__ = walltime(); ;x; print("Time: CPU {:.2f} s, Wall: {:.2f} s".format(cputime(__time__), walltime(__wall__)))` | `time ⏎ x` |
+| `time x = [1, ⏎ 2] ⏎ y` do_time | `__time__ = cputime(); __wall__ = walltime(); x = [Integer(1),; print("Time: CPU {:.2f} s, Wall: {:.2f} s".format(cputime(__time__), walltime(__wall__))) ⏎ Integer(2)] ⏎ y` | `__time__ = cputime(); __wall__ = walltime(); x = [Integer(1), ⏎ Integer(2)]; print("Time: CPU {:.2f} s, Wall: {:.2f} s".format(cputime(__time__), walltime(__wall__))) ⏎ y` |
+| `time x = [1, ⏎ 2] ⏎ y` file | `_sage_const_1 = Integer(1); _sage_const_2 = Integer(2) ⏎ __time__ = cputime(); __wall__ = walltime(); x = [_sage_const_1 ,; print("Time: CPU {:.2f} s, Wall: {:.2f} s".format(cputime(__time__), walltime(__wall__))) ⏎ _sage_const_2 ] ⏎ y` | `_sage_const_1 = Integer(1); _sage_const_2 = Integer(2) ⏎ __time__ = cputime(); __wall__ = walltime(); x = [_sage_const_1 , ⏎ _sage_const_2 ]; print("Time: CPU {:.2f} s, Wall: {:.2f} s".format(cputime(__time__), walltime(__wall__))) ⏎ y` |
+| `time x = (1, ⏎ 2); y` do_time | `__time__ = cputime(); __wall__ = walltime(); x = (Integer(1),; print("Time: CPU {:.2f} s, Wall: {:.2f} s".format(cputime(__time__), walltime(__wall__))) ⏎ Integer(2)); y` | `__time__ = cputime(); __wall__ = walltime(); x = (Integer(1), ⏎ Integer(2)); print("Time: CPU {:.2f} s, Wall: {:.2f} s".format(cputime(__time__), walltime(__wall__))); y` |
+| `time x = (1, ⏎ 2); y` file | `_sage_const_1 = Integer(1); _sage_const_2 = Integer(2) ⏎ __time__ = cputime(); __wall__ = walltime(); x = (_sage_const_1 ,; print("Time: CPU {:.2f} s, Wall: {:.2f} s".format(cputime(__time__), walltime(__wall__))) ⏎ _sage_const_2 ); y` | `_sage_const_1 = Integer(1); _sage_const_2 = Integer(2) ⏎ __time__ = cputime(); __wall__ = walltime(); x = (_sage_const_1 , ⏎ _sage_const_2 ); print("Time: CPU {:.2f} s, Wall: {:.2f} s".format(cputime(__time__), walltime(__wall__))); y` |
+| `'%s'%2; x is not 2 ⏎ time y, z = f( ⏎ 2, ⏎ 3), a^^b # c 2^3 ⏎ ` file numeric_literals | `'%s'%Integer(2); x is not Integer(2) ⏎ __time__ = cputime(); __wall__ = walltime(); y, z = f(; print("Time: CPU {:.2f} s, Wall: {:.2f} s".format(cputime(__time__), walltime(__wall__))) ⏎ Integer(2), ⏎ Integer(3)), a^b # c 2^3` | `'%s'%Integer(2); x is not Integer(2) ⏎ __time__ = cputime(); __wall__ = walltime(); y, z = f( ⏎ Integer(2), ⏎ Integer(3)), a^b ; print("Time: CPU {:.2f} s, Wall: {:.2f} s".format(cputime(__time__), walltime(__wall__)))# c 2^3` |
+
+### Implicit products in a file (our choice)
+The text is the one outside a file, with its numbers made once. Sage leaves 2 in 2x as Python's number, reads 2j and 2L as one number and 2.5x as 2. times 5x.
+
+| Input | Sage 10.10 prints | Here |
+|---|---|---|
+| `2x` file | `2*x` | `_sage_const_2 = Integer(2) ⏎ _sage_const_2*x` |
+| `2.5x` file | `_sage_const_2p = RealNumber('2.') ⏎ _sage_const_2p 5*x` | `_sage_const_2p5 = RealNumber('2.5') ⏎ _sage_const_2p5*x` |
+| `2.5x` file | `_sage_const_2p = RealNumber('2.') ⏎ _sage_const_2p*5*x` | `_sage_const_2p5 = RealNumber('2.5') ⏎ _sage_const_2p5*x` |
+| `2j` file | `_sage_const_2j = ComplexNumber(0, '2') ⏎ _sage_const_2j ` | `_sage_const_2 = Integer(2) ⏎ _sage_const_2*j` |
+| `2jx` file | `2*jx` | `_sage_const_2 = Integer(2) ⏎ _sage_const_2*jx` |
+| `2L` file | `2 ` | `_sage_const_2 = Integer(2) ⏎ _sage_const_2*L` |
+| `2l` file | `2 ` | `_sage_const_2 = Integer(2) ⏎ _sage_const_2*l` |
+| `2Lx` file | `2*Lx` | `_sage_const_2 = Integer(2) ⏎ _sage_const_2*Lx` |
+| `2rx` file | `2*rx` | `_sage_const_2 = Integer(2) ⏎ _sage_const_2*rx` |
+| `2x.0` file | `2*x.gen(0)` | `_sage_const_2 = Integer(2) ⏎ _sage_const_2*x.gen(0)` |
+| `2x 3y` file | `2*x*3*y` | `_sage_const_2 = Integer(2); _sage_const_3 = Integer(3) ⏎ _sage_const_2*x*_sage_const_3*y` |
+| `2x y` file | `2*x*y` | `_sage_const_2 = Integer(2) ⏎ _sage_const_2*x*y` |
+| `2x^2` file | `_sage_const_2 = Integer(2) ⏎ 2*x**_sage_const_2 ` | `_sage_const_2 = Integer(2) ⏎ _sage_const_2*x**_sage_const_2 ` |
+| `2e` file | `2*e` | `_sage_const_2 = Integer(2) ⏎ _sage_const_2*e` |
+| `2e3x` file | `2e3*x` | `_sage_const_2e3 = RealNumber('2e3') ⏎ _sage_const_2e3*x` |
+| `3x + 3` file | `_sage_const_3 = Integer(3) ⏎ 3*x + _sage_const_3 ` | `_sage_const_3 = Integer(3) ⏎ _sage_const_3*x + _sage_const_3 ` |
+| `007x` file | `007*x` | `_sage_const_007 = Integer(7) ⏎ _sage_const_007*x` |
+| `2x(3)` file | `_sage_const_3 = Integer(3) ⏎ 2*x(_sage_const_3 )` | `_sage_const_2 = Integer(2); _sage_const_3 = Integer(3) ⏎ _sage_const_2*x(_sage_const_3 )` |
+| `2if x else 3` file | `_sage_const_3 = Integer(3) ⏎ 2if x else _sage_const_3 ` | `_sage_const_2 = Integer(2); _sage_const_3 = Integer(3) ⏎ _sage_const_2 if x else _sage_const_3 ` |
+| `2if x else 3` file | `_sage_const_3 = Integer(3) ⏎ 2if*x else _sage_const_3 ` | `_sage_const_2 = Integer(2); _sage_const_3 = Integer(3) ⏎ _sage_const_2 if x else _sage_const_3 ` |
+| `2if x else 3` file numeric_literals | `2if*x else Integer(3)` | `Integer(2)if x else Integer(3)` |
+| `[2x..3y]` file | `(ellipsis_range(2*x,Ellipsis,3*y))` | `_sage_const_2 = Integer(2); _sage_const_3 = Integer(3) ⏎ (ellipsis_range(_sage_const_2*x,Ellipsis,_sage_const_3*y))` |
+| `f(2x, 2)` file | `_sage_const_2 = Integer(2) ⏎ f(2*x, _sage_const_2 )` | `_sage_const_2 = Integer(2) ⏎ f(_sage_const_2*x, _sage_const_2 )` |
+| `2_0x` file | `2*_0x` | `_sage_const_2 = Integer(2) ⏎ _sage_const_2*_0x` |
+| `.5x` file | `.5*x` | `_sage_const_p5 = RealNumber('.5') ⏎ _sage_const_p5*x` |
+| `2n` file | `2*n` | `_sage_const_2 = Integer(2) ⏎ _sage_const_2*n` |
+| `2J` file | `_sage_const_2j = ComplexNumber(0, '2') ⏎ _sage_const_2j ` | `_sage_const_2 = Integer(2) ⏎ _sage_const_2*J` |
+| `2x; 2` file | `_sage_const_2 = Integer(2) ⏎ 2*x; _sage_const_2 ` | `_sage_const_2 = Integer(2) ⏎ _sage_const_2*x; _sage_const_2 ` |
+| `a 2x` file | `a*2*x` | `_sage_const_2 = Integer(2) ⏎ a*_sage_const_2*x` |
+| `R.<x> = QQ['t'][]; f(x) = x^2 ⏎ time [1, ␍ ⏎ 2]; 2j` file | `_sage_const_2 = Integer(2); _sage_const_1 = Integer(1); _sage_const_2j = ComplexNumber(0, '2') ⏎ R = QQ['t']['x']; (x,) = R._first_ngens(1); __tmp__=var("x"); f = symbolic_expression(x**_sage_const_2 ).function(x) ⏎ time [_sage_const_1 , ⏎ _sage_const_2 ]; _sage_const_2j ` | `_sage_const_2 = Integer(2); _sage_const_1 = Integer(1) ⏎ R = QQ['t']['x']; (x,) = R._first_ngens(1); __tmp__=var("x"); f = symbolic_expression(x**_sage_const_2 ).function(x) ⏎ time [_sage_const_1 , ⏎ _sage_const_2 ]; _sage_const_2*j` |
+
+### Implicit products after a word that ends in time (our choice)
+Sage puts no * after `time`, `cputime` or `xtime`. Open: the first part's parser makes a product there, and the text says what it reads.
+
+| Input | Sage 10.10 prints | Here |
+|---|---|---|
+| `... time x` | `... time x` | `... time*x` |
+| `... 3; time y` | `... Integer(3); time y` | `... Integer(3); time*y` |
+| `time x` | `time x` | `time*x` |
+| `a time b` | `a*time b` | `a*time*b` |
+| `y = time x` | `y = time x` | `y = time*x` |
+| `time 2` | `time Integer(2)` | `time*Integer(2)` |
+| `time x y` | `time x*y` | `time*x*y` |
+| `x; time y` | `x; time y` | `x; time*y` |
+| `if 1: time x` | `if Integer(1): time x` | `if Integer(1): time*x` |
+| `cputime x` | `cputime x` | `cputime*x` |
+| `(time x)` | `(time x)` | `(time*x)` |
+| `%time 2` | `%time Integer(2)` | `%time*Integer(2)` |
+| `time  x = 2` | `time  x = Integer(2)` | `time*x = Integer(2)` |
+| `time load('a')` | `time load('a')` | `time*load('a')` |
+| `xtime y` | `xtime y` | `xtime*y` |
+| `walltime x` | `walltime x` | `walltime*x` |
+| `runtime x` | `runtime x` | `runtime*x` |
+| `x.time y` | `x.time y` | `x.time*y` |
+| `time.time x` | `time.time x` | `time.time*x` |
+| `1time x` | `Integer(1)*time x` | `Integer(1)*time*x` |
+| `class A: y, z = time^2, 1L ⏎ try: ⏎     time y, z = 1.5, 'a^2' ⏎ except E: del x ⏎ ` file | `_sage_const_2 = Integer(2); _sage_const_1p5 = RealNumber('1.5') ⏎ class A: y, z = time**_sage_const_2 , 1  ⏎ try: ⏎     __time__ = cputime(); __wall__ = walltime(); y, z = _sage_const_1p5 , 'a^2'; print("Time: CPU {:.2f} s, Wall: {:.2f} s".format(cputime(__time__), walltime(__wall__))) ⏎ except E: del x` | `_sage_const_2 = Integer(2); _sage_const_1 = Integer(1); _sage_const_1p5 = RealNumber('1.5') ⏎ class A: y, z = time**_sage_const_2 , _sage_const_1*L ⏎ try: ⏎     __time__ = cputime(); __wall__ = walltime(); y, z = _sage_const_1p5 , 'a^2'; print("Time: CPU {:.2f} s, Wall: {:.2f} s".format(cputime(__time__), walltime(__wall__))) ⏎ except E: del x` |
+| `assert 2^3, """a ⏎ 2^3""" ⏎ time  x is not 2; -1.e3 ⏎ ` | `assert Integer(2)**Integer(3), """a ⏎ 2^3""" ⏎ time  x is not Integer(2); -RealNumber('1.e3') ⏎ ` | `assert Integer(2)**Integer(3), """a ⏎ 2^3""" ⏎ time*x is not Integer(2); -RealNumber('1.e3') ⏎ ` |

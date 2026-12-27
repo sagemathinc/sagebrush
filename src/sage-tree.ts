@@ -9,10 +9,12 @@ export interface RawParseOptions {
   sage?: boolean;
   warn?: (w: ParseWarning) => void;
   interactive?: boolean;
+  /** `from __future__ import barry_as_FLUFL` holds from the start */
+  barry?: boolean;
 }
 
 /** The source's tree, of Python's nodes only.  Throws PegenError, its place in the source as typed. */
 export function rawParse(source: string, mode: "exec" | "eval" | "single" = "exec", opts: RawParseOptions = {}): any {
-  const { sage, warn, interactive } = opts;
-  return sage ? lowerSage(parseSage(source, mode, { warn, interactive }), { plainIntegers: true }) : parse(source, mode, { warn, interactive });
+  const { sage, ...rest } = opts;
+  return sage ? lowerSage(parseSage(source, mode, rest), { plainIntegers: true }) : parse(source, mode, rest);
 }

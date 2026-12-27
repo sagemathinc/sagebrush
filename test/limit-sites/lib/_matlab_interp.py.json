@@ -1,0 +1,57 @@
+{
+ "lib/_matlab_interp.py ::  :: samples, infinite sample points, breaks and queries (limits), repeated breaks (pieces never used), and the piece a break #0": {
+  "class": "none",
+  "owner": "MATLAB front end",
+  "reason": "refuses nothing: the census matches 'limit' in its mathematical sense (a line's or a polynomial's at infinity) and np.maximum"
+ },
+ "lib/_matlab_interp.py :: _between :: If one sample point is infinite, the value is the limit as that point #0": {
+  "class": "none",
+  "owner": "MATLAB front end",
+  "reason": "refuses nothing: the census matches 'limit' in its mathematical sense (a line's or a polynomial's at infinity) and np.maximum"
+ },
+ "lib/_matlab_interp.py :: _beyond :: infinite q this is the limit of that line; a neighbour at infinity makes #0": {
+  "class": "none",
+  "owner": "MATLAB front end",
+  "reason": "refuses nothing: the census matches 'limit' in its mathematical sense (a line's or a polynomial's at infinity) and np.maximum"
+ },
+ "lib/_matlab_interp.py :: _limit :: \"\"\"Limit of the polynomial as x goes to Inf (or to -Inf).\"\"\" #0": {
+  "class": "none",
+  "owner": "MATLAB front end",
+  "reason": "refuses nothing: the census matches 'limit' in its mathematical sense (a line's or a polynomial's at infinity) and np.maximum"
+ },
+ "lib/_matlab_interp.py :: _limit :: def _limit(row, positive): #0": {
+  "class": "none",
+  "owner": "MATLAB front end",
+  "reason": "refuses nothing: the census matches 'limit' in its mathematical sense (a line's or a polynomial's at infinity) and np.maximum"
+ },
+ "lib/_matlab_interp.py :: _piece_value :: return _limit(row, x > 0) #0": {
+  "class": "none",
+  "owner": "MATLAB front end",
+  "reason": "refuses nothing: the census matches 'limit' in its mathematical sense (a line's or a polynomial's at infinity) and np.maximum"
+ },
+ "lib/_matlab_interp.py :: linear_values :: k = np.minimum(np.maximum(np.searchsorted(points, queries, side='right') - 1, 0), n - 2) #0": {
+  "class": "none",
+  "owner": "MATLAB front end",
+  "reason": "refuses nothing: the census matches 'limit' in its mathematical sense (a line's or a polynomial's at infinity) and np.maximum"
+ },
+ "lib/_matlab_interp.py :: linear_values :: r = np.minimum(np.maximum(r, np.minimum(v0, v1)), np.maximum(v0, v1)) #0": {
+  "class": "none",
+  "owner": "MATLAB front end",
+  "reason": "refuses nothing: the census matches 'limit' in its mathematical sense (a line's or a polynomial's at infinity) and np.maximum"
+ },
+ "lib/_matlab_interp.py :: linear_values :: r = np.where(beyond, r, np.minimum(np.maximum(r, np.minimum(v0, v1)), np.maximum(v0, v1))) #0": {
+  "class": "none",
+  "owner": "MATLAB front end",
+  "reason": "refuses nothing: the census matches 'limit' in its mathematical sense (a line's or a polynomial's at infinity) and np.maximum"
+ },
+ "lib/_matlab_interp.py :: ppval :: to the last piece. An infinite query gives the limit of that piece, NaN #0": {
+  "class": "none",
+  "owner": "MATLAB front end",
+  "reason": "refuses nothing: the census matches 'limit' in its mathematical sense (a line's or a polynomial's at infinity) and np.maximum"
+ },
+ "lib/_matlab_interp.py :: ppval_values :: place = np.maximum(np.searchsorted(starts, x, side='right') - 1, 0) #0": {
+  "class": "none",
+  "owner": "MATLAB front end",
+  "reason": "refuses nothing: the census matches 'limit' in its mathematical sense (a line's or a polynomial's at infinity) and np.maximum"
+ }
+}

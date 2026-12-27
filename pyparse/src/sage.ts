@@ -41,13 +41,15 @@ export interface SageOptions {
   prompts?: boolean;
   warn?: (w: ParseWarning) => void;
   interactive?: boolean;
+  /** `from __future__ import barry_as_FLUFL` holds from the start (<> for !=) */
+  barry?: boolean;
 }
 
 /** Parses Sage source: the tree of what was typed.  Throws PegenError, its place in the typed text. */
 export function parseSage(source: string, mode: "exec" | "eval" | "single" = "exec", opts: SageOptions = {}): any {
   const implicit = opts.implicit === true ? 5 : Number(opts.implicit ?? 0);
   return new SageParser(source, {
-    warn: opts.warn, interactive: opts.interactive, bareEnd: mode === "eval",
+    warn: opts.warn, interactive: opts.interactive, barry: opts.barry, bareEnd: mode === "eval",
     syntax: { implicit, prompts: !!opts.prompts, keywords: KEYWORDS },
   }).run(mode);
 }

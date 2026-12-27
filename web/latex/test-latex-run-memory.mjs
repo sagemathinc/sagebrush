@@ -45,6 +45,16 @@ const MOUNT = [["talks/st.tex", { url: "https://files.example/c/1/aa", sha256: "
   s.dispose(); plain.dispose();
 }
 
+// ---- code that was not read (its chunk didn't load): nothing runs and nothing is written, by either Run
+{
+  const items = [{ mode: "inline", err: "unread", key: "k" }], none = () => { throw new Error("used"); };
+  const o = { items, session: none, exec: none, folder: none, store: none, ws: new Proxy({}, { get: none }), current: () => true, max: 1e6, now: () => 0 };
+  for (const [n, run] of [["the editor's", runAndSave], ["a shared talk's", runInMemory]]) {
+    const r = await run(o).catch((e) => e.message);
+    check("unread code isn't run: " + n, /^Not run: .*reload the page/.test(r?.msg), r);
+  }
+}
+
 // ---- dispose wins over a start under way, stops a started kernel, and nothing starts after it
 {
   const s = sessionOf(eng, 1000, MOUNT);
