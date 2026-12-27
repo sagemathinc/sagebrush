@@ -85,11 +85,16 @@ def _within(M, low, high):
     return good
 
 
-def _spread(M):
-    """The difference of the largest and the smallest binary exponent among the
-    nonzero real and imaginary parts of M."""
-    e = np.concatenate([_pow2.exponent(P[P != 0]) for P in _parts(M)])
-    return int(e.max()) - int(e.min()) if e.size else 0
+def _magnitudes(M):
+    """For each column of M, which has rows: the largest magnitude among its
+    real and imaginary parts, and the smallest nonzero one (Inf if none)."""
+    P = np.concatenate([np.abs(P) for P in _parts(M)])
+    return P.max(axis=0), np.where(P == 0, np.inf, P).min(axis=0)
+
+
+def _spread(high, low):
+    """The difference of the binary exponents of two such magnitudes."""
+    return _pow2.exponent(high) - _pow2.exponent(np.where(high == 0, 0, low))
 
 
 def _substitute(T, C, dtype):
@@ -101,22 +106,23 @@ def _substitute(T, C, dtype):
     from T above 2**-301, and sums of such products do not underflow.
     """
     r, k = C.shape
-    if _spread(T) > 300:
+    high, low = _magnitudes(T)
+    if _spread(high.max(), low.min()) > 300:
         return np.zeros((r, k), dtype), np.zeros(k, bool)
-    good = np.array([_spread(C[:, j]) <= 400 for j in range(k)], bool)
+    high, low = _magnitudes(C)
+    good = _spread(high, low) <= 400
     er = _exponent(T)
     T = _ldexp(T, -er)
-    ec = [_exponent(C[:, j]) for j in range(k)]
+    ec = _pow2.exponent(high)
     Y = np.empty((r, k), dtype)
+    nums = np.empty((r, k), dtype)
     with np.errstate(all="ignore"):
-        for j, e in enumerate(ec):
-            Y[:, j] = _ldexp(C[:, j], -e)
+        Y[:] = _ldexp(C, -ec)
         for i in range(r - 1, -1, -1):
-            num = Y[i] - T[i, i + 1:] @ Y[i + 1:]
-            Y[i] = num / T[i, i]
-            good &= _within(np.stack([num, Y[i]]), -400, 400)
-        for j, e in enumerate(ec):
-            Y[:, j] = _ldexp(Y[:, j], e - er)
+            nums[i] = Y[i] - T[i, i + 1:] @ Y[i + 1:]
+            Y[i] = nums[i] / T[i, i]
+        good &= _within(nums, -400, 400) & _within(Y, -400, 400)
+        Y = _ldexp(Y, ec - er)
     return Y, good
 
 
