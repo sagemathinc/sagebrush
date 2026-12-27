@@ -46,7 +46,7 @@ const SCRIPTS = {
   OPENNB: [{ open: { path: "browser:/spiral.ipynb" } }],
   OPENLATE: [{ open: { path: "browser:/other.md" } }],
   SPIRAL: [{ run_python: { code: SPIRAL } }, { read: { path: "@FOLDER@spiral.png" } }],
-  CLEARIT: [{ run_python: { code: 'import matplotlib.pyplot as plt\nfrom IPython.display import clear_output\nprint("first")\nclear_output()\nplt.plot([1, 2])\nplt.show()\nprint("  second  ")' } }, { run_python: { code: 'plt.savefig("name.png")' } }],
+  CLEARIT: [{ run_python: { code: 'import matplotlib.pyplot as plt\nfrom IPython.display import clear_output\nprint("first")\nclear_output()\nplt.plot([1, 2])\nplt.show()\nprint("  second  ")' } }, { run_python: { code: 'import os\nplt.figure()\nplt.savefig("blank.png")\nplt.close()\nplt.plot([1, 2])\nplt.savefig("name.png")\nplt.show()\nG = plot(x**2, (x, 0, 1))\nG.save("curve.png")\nprint([os.path.getsize(f) > 1.2 * os.path.getsize("blank.png") for f in ("name.png", "curve.png")])' } }],
   NBLINES: [{ write: { path: "browser:/lines.ipynb", content: '```{code-cell} python\nraise ValueError("a\\nb")\n```\n' } }, { notebook_check: { path: "browser:/lines.ipynb" } }],
   HOLDIT: [],
   KEEPIT: [{ write: { path: "@FOLDER@kept.txt", content: "kept\n" } }, { open: { path: "@FOLDER@kept.txt" } }],
@@ -236,7 +236,8 @@ try {
   ok("F-spiral-row", /Ran Python/.test(pyRow) && /import numpy|t = np\.linspace/.test(pyRow), "its row: Ran Python, with the code", pyRow.slice(0, 400));
   // (output cleared; a figure shown, then saved as its line says to; an error of two lines)
   await say("CLEARIT", `/done CLEARIT after 2 tool calls/.test(${TEXT}(document.getElementById('log'))) && document.querySelector('#stop').hidden`, 60000);
-  ok("F-py-cleared", /^\[figure 1: not kept; plt\.savefig\("name\.png"\)[^\n]*\]\n {2}second {2}$/.test(results.at(-2) ?? "") && /name\.png\]/.test(results.at(-1) ?? "") && !/Error/.test(results.at(-1)), "real Python: output cleared isn't the model's to read, spaces are; a figure is saved as the tool says", results.slice(-2));
+  ok("F-py-cleared", /^\[figure 1: not kept\. To keep one, [^\n]*plt\.savefig\("name\.png"\) before plt\.show\(\)[^\n]*G\.save\("name\.png"\)\]\n {2}second {2}$/.test(results.at(-2) ?? ""), "real Python: output cleared isn't the model's to read, spaces are", results.at(-2));
+  ok("F-py-figure-kept", /\[True, True\]/.test(results.at(-1) ?? "") && /name\.png/.test(results.at(-1)) && /curve\.png/.test(results.at(-1)) && !/Error/.test(results.at(-1)), "…a figure and a plot of Sage's, saved as the tool says: the picture, not a blank one", results.at(-1));
   await say("NBLINES", `/done NBLINES after 2 tool calls/.test(${TEXT}(document.getElementById('log'))) && document.querySelector('#stop').hidden`, 60000);
   ok("F-nb-check-lines", /code cell 1: ValueError: a\n {2}b\n/.test((results.at(-1) ?? "") + "\n"), "an error whose message has two lines: notebook_check says both", results.at(-1));
   const tabs = () => ev(`[...document.querySelectorAll('#artifacts [data-tab]')].map((b) => b.dataset.tab)`);

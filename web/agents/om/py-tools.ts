@@ -57,13 +57,13 @@ export type PyFolder = {
   save(path: string, bytes: Uint8Array, base: string | null, signal?: AbortSignal): Promise<{ shown: string; ok: boolean; why?: string }>;
 };
 
-type Sink = { out: string; images: number; failed: { text: string; message: string } | null; wrote: Map<string, Uint8Array | null> | null };
+type Sink = { out: string; images: number; failed: { text: string; name: string; message: string } | null; wrote: Map<string, Uint8Array | null> | null };
 const defaultWorker = () => new Worker(new URL("../sagebrush-worker.js", import.meta.url), { type: "module", name: "sagebrush-agents-python" });
 let makeWorker: () => Worker = defaultWorker;
 /** A test's stand-in for the engine's worker (the same messages web/worker.ts speaks); none: the site's. */
 export function setPythonWorker(f: (() => Worker) | null) { makeWorker = f ?? defaultWorker; engine?.close(); engine = null; }
 
-/** (`failed`: the exception that ended it, its text as printed and its message) */
+/** (`failed`: the exception that ended it, its text as printed, its name and its message) */
 type Ran = { text: string; error: boolean; failed?: Sink["failed"]; images: number; stopped: boolean };
 const NOT_RUN = "(not run: stopped)";
 /** One interpreter in a worker: its files as this page gave them (by path: the sha256 given, or "py" for what a run
@@ -139,9 +139,9 @@ class Interp {
       signal?.addEventListener("abort", onAbort);
       k.execute(code, { mode: this.mode }, {
         start() {},
-        out(t: string, _err?: boolean, is?: { exception?: { evalue?: unknown } }) { sink.out += t; if (is?.exception) sink.failed = { text: t, message: String(is.exception.evalue ?? "") }; },
+        out(t: string, _err?: boolean, is?: { exception?: { ename?: unknown; evalue?: unknown } }) { sink.out += t; if (is?.exception) sink.failed = { text: t, name: String(is.exception.ename ?? ""), message: String(is.exception.evalue ?? "") }; },
         display(bundle: Record<string, unknown>) {
-          if (typeof bundle?.["image/png"] === "string" || typeof bundle?.["image/svg+xml"] === "string") { sink.images++; sink.out += `[figure ${sink.images}: not kept; plt.savefig("name.png") saves it in your working folder]\n`; return; }
+          if (typeof bundle?.["image/png"] === "string" || typeof bundle?.["image/svg+xml"] === "string") { sink.images++; sink.out += `[figure ${sink.images}: not kept. To keep one, run it again: plt.savefig("name.png") before plt.show(), or for a plot of Sage's G = plot(...), then G.save("name.png")]\n`; return; }
           const p = bundle?.["text/plain"];
           sink.out += typeof p === "string" ? p + "\n" : "[a display: " + Object.keys(bundle ?? {}).join(", ") + "]\n";
         },
@@ -177,11 +177,13 @@ const serial = <T>(f: () => Promise<T>, signal: AbortSignal | undefined, stopped
 
 /** What the model reads of a run's output: as printed, its spaces too, without the last line's end. */
 const clip = (t: string) => (t.length > OUT_MAX ? t.slice(0, OUT_MAX) + `\n[... cut: ${t.length - OUT_MAX} more characters]` : t.replace(/\n$/, ""));
-/** What ended a cell, in a few words: its exception's own line, with all of a message of several lines; else (another
- *  kind of error) the last line it printed. */
+/** What ended a cell, in a few words: from its exception's own line on (its name, a message of several lines, its notes);
+ *  else (another kind of error) the last line it printed. */
 function endOf(r: Ran): string {
-  const f = r.failed, at = f?.message.trim() ? f.text.lastIndexOf(f.message.trimEnd()) : -1;
-  const t = at >= 0 ? f!.text.slice(f!.text.lastIndexOf("\n", at) + 1).trim() : r.text.trim().split("\n").filter(Boolean).at(-1) ?? "";
+  const f = r.failed;
+  // (the line that begins with its name, and the message's start; a class of a module's says that before it)
+  const its = f?.name ? [...f.text.matchAll(/^([\w.]*\.)?(\w+)(?=:|$)/gm)].filter((m) => m[2] === f.name && (!f.message || f.text.startsWith(`: ${f.message.trimEnd()}`, m.index + m[0].length))) : [];
+  const t = its.length ? f!.text.slice(its.at(-1)!.index).trim() : r.text.trim().split("\n").filter(Boolean).at(-1) ?? "";
   return (t.length > ERROR_MAX ? `${t.slice(0, ERROR_MAX)}…` : t) || "failed";
 }
 /** An error's next step, for a model: the function search, and plain paths rather than addresses in Python. */
