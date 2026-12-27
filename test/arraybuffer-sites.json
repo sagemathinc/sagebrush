@@ -449,8 +449,8 @@
   "src/runtime/numpy.ts :: makeArray :: new Uint8Array ( a . data . buffer ) #0": {"decl":"5dd7b9cfe05a7d25","class":"view","reason":"A byte view of the allocated array for unaligned strides."},
   "src/runtime/numpy.ts :: swappedStorage :: new Uint8Array ( d . buffer , d . byteOffset , d . raw ?. byteLength ?? d . length * d . BYTES_PER_ELEMENT ) #0": {"decl":"43d3d2d2bb287d4b","class":"view","reason":"A byte view of the array's own storage, to read it in the other byte order."},
   "src/runtime/numpy.ts :: storage :: new Uint8Array ( data . buffer ) #0": {"decl":"4ad1e10069bf33f2","class":"view","reason":"A byte view of the allocated array for non-native byte order."},
-  "src/jit/arrays.ts :: kernel :: new Function ( \"H\" , \"INTR\" , \"E\" , \"STEPS\" , src ) #0": {"producer":"d209e8ad4791721d","class":"unproved-generated","reason":"a loop over typed arrays generated for one array expression and closed over the runtime helpers"},
-  "src/jit/arrays.ts :: kernel :: new Function ( \"H\" , \"INTR\" , \"E\" , \"STEPS\" , src ) ( H , INTR , E , step ( root ) ) #0": {"producer":"d209e8ad4791721d","class":"unproved-generated","reason":"a loop over typed arrays generated for one array expression and closed over the runtime helpers"},
+  "src/jit/arrays.ts :: kernel :: new Function ( \"H\" , \"INTR\" , \"E\" , \"STEPS\" , src ) #0": {"producer":"edf830ae6fcda89b","class":"unproved-generated","reason":"a loop over typed arrays generated for one array expression and closed over the runtime helpers"},
+  "src/jit/arrays.ts :: kernel :: new Function ( \"H\" , \"INTR\" , \"E\" , \"STEPS\" , src ) ( H , INTR , E , step ( root ) ) #0": {"producer":"edf830ae6fcda89b","class":"unproved-generated","reason":"a loop over typed arrays generated for one array expression and closed over the runtime helpers"},
   "src/jit/arrays.ts :: wholeArrays :: k . run ( c , a , last , own , ... xs ) #0": {"producer":"57d134b0c6846fba","class":"unproved-generated","reason":"the generated loop of an operation in place: a new store comes only from the runtime helpers it calls"}
  },
 "parity": {

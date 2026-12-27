@@ -2914,6 +2914,26 @@ newBuiltinModule("_fs", (m) => {
       return null;
     }
   });
+  // (a file read whole at its open, as a reader looks at it again, lib/_pyjs_open.py's _renew: its path from the root,
+  // so that a later chdir changes nothing, its (device, inode), its size, and what tells that it has been written since:
+  // null while it was written so lately that another write may leave it the same time. Null in the browser, whose open()
+  // to read asks for no stat, test/open-stream.test.ts: there a reader has what the file held at its open)
+  let lately: { path: string; st: any } | null = null;
+  fn(m, "look", (path: any) => {
+    if (typeof fs.seekFd === "function") return null;
+    try {
+      if (typeof path !== "string") path = unbox(path);
+      // (open_stream, just before at an open, has asked the same)
+      const st = lately !== null && lately.path === path ? lately.st : fs.statSync(at(path));
+      lately = null;
+      if (!st.isFile()) return null;
+      const { size, mtimeMs: ms } = st, ago = Date.now() - ms;
+      const recent = size <= 1 << 20 && ago > -20 && ago < 20;
+      return tuple([path.startsWith("/") ? path : cwd() + "/" + path, `${st.dev}:${st.ino}`, size, recent ? null : `${size}:${ms}`]);
+    } catch {
+      return null;
+    }
+  });
   // (s's size in UTF-8; -1 when a lone surrogate leaves it none)
   fn(m, "utf8_size", (s: string) => {
     let n = s.length;
@@ -3131,6 +3151,7 @@ newBuiltinModule("_fs", (m) => {
     } catch {
       return null;
     }
+    lately = typeof path === "string" ? { path, st } : null;
     const chr = !!st.isCharacterDevice?.();
     if (typeof path === "number") {
       if (!(chr || st.isFIFO?.() || st.isSocket?.())) return null;

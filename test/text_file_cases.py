@@ -400,6 +400,58 @@ def handles(seed, say):
         except Exception as e: out.append(('close',type(e).__name__))
     os.chdir(root); say(seed,out,tree(d))
 
+# A file opened only to read, and written by another while it is open: read at the first read, on at its end, and again
+# after a seek from the end, as CPython's buffers have it
+def changing(label, first, *steps):
+    for mode, kw in (("r", {}), ("r", {"newline": ""}), ("rb", {})):
+        p = "changing"
+        with open(p, "wb") as f:
+            f.write(first)
+        r, out = open(p, mode, **({} if mode == "rb" else {"encoding": "utf-8"}), **kw), []
+        for s in steps:
+            if isinstance(s, tuple):
+                how, data = s
+                if how == "replace":
+                    with open(p + ".new", "wb") as f:
+                        f.write(data)
+                    os.replace(p + ".new", p)
+                else:
+                    with open(p, how) as f:
+                        f.write(data)
+            else:
+                try:
+                    out.append(eval("r." + s) if s != "list" else list(r))
+                except Exception as e:
+                    out.append(type(e).__name__)
+        r.close()
+        print(label, mode, kw, ascii(out))
+changing("appended before the first read", b"a\n", ("ab", b"b\n"), "read()")
+changing("rewritten before the first read, the same size", b"a\n", ("wb", b"b\n"), "read()")
+changing("emptied before the first read", b"a\n", ("wb", b""), "read()")
+changing("replaced before the first read", b"a\n", ("replace", b"b\n"), "read()")
+changing("appended at the end", b"a\n", "read()", ("ab", b"b\nc"), "read()", ("ab", b"d\n"), "readline()", "readline()")
+changing("followed by lines", b"a\nb\n", "list", ("ab", "é\n".encode()), "readline()", "readline()", ("ab", b"z\n"), "list")
+changing("a last line that goes on", b"a\nb", "readline()", ("ab", b"c\nd\n"), "readline()", "read()")
+changing("read again from the start", b"one\n", "read()", ("wb", b"two!\n"), "read(1)", "seek(0)", "read()", "seek(0)", ("ab", b"x"), "read()")
+changing("the end is where it is now", b"one\n", ("ab", b"two\n"), "seek(0, 2)", ("ab", b"three\n"), "read()", "tell()")
+changing("read past what was there", b"abc", "read(1)", ("ab", b"def"), "read(4)", "read()")
+changing("shortened after a read", b"abc\ndef\n", "readline()", "readline()", ("wb", b"x\n"), "readline()", "tell()", "seek(0)", "readline()")
+changing("a seek before the first read", "aé\nb\n".encode(), "seek(4)", ("ab", b"c\n"), "read()")
+changing("not text any more", b"ab\n", ("wb", b"\xff\n"), "read()")
+def moved():
+    p = os.path.abspath("relative")
+    with open(p, "w") as f:
+        f.write("a")
+    was = os.getcwd()
+    r = open("relative")
+    os.mkdir("elsewhere")
+    os.chdir("elsewhere")
+    with open(p, "a") as f:
+        f.write("b")
+    os.chdir(was)
+    return r.read()
+print("a relative path, the folder changed", repr(moved()))
+
 
 GENERATORS = {f.__name__: f for f in (positions, modes, codecs_, handles)}
 # (sessions that end in a state where a position is an opaque number and CPython's C decoder and its own Lib/_pyio.py
