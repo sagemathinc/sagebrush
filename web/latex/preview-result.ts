@@ -1,6 +1,6 @@
 // The worker reply after rendering: pieces, preview bounds and the agent report share one source of truth.
 // Pure: exercised without a Worker or DOM by test-latex-tools-unit.mjs.
-import { boundRender, tooLargeProblem } from "./split";
+import { boundRender, tall, tooLargeProblem } from "./split";
 import { itemKey } from "./engine/sagetex.mjs";
 
 export function previewResult(r: any, text: string) {
@@ -10,7 +10,7 @@ export function previewResult(r: any, text: string) {
     const tooLarge: { kind: string; name: string; at: number }[] = [];
     const { items, groups, pos, cut } = boundRender(r.chunks, r.chunkPos, text, (g, why, size) => tooLarge.push(tooLargeProblem(why, size, r.chunkPos?.[g])));
     if (cut) tooLarge.push({ kind: "toolong", name: "the rest of the document", at: cut.at });
-    return { ok: true, items, groups, pos, imageRefs: r.imageRefs || [], inputRefs: r.inputRefs || [], stats: r.stats, tooLarge: !!cut,
+    return { ok: true, items: items.map((x) => ({ ...x, px: tall(x.h) })), groups, pos, imageRefs: r.imageRefs || [], inputRefs: r.inputRefs || [], stats: r.stats, tooLarge: !!cut,
       // (the document's page: paper and margins in mm, text width and font size in pt, engine/page.mjs; null for beamer)
       page: r.page ?? null,
       // (what latex_check reports, check.ts: small, the problems bounded by the renderer)

@@ -5,7 +5,7 @@
 //   bun web/latex/test-latex-units.mjs   (in CI since #622: the engine's render checks, short verbatim among them)
 import { openBytes, encodeText, EDIT_MAX } from "./save.ts";
 import { imageCandidates, graphicsPathOf, notFoundWhy, relativePath, sniffImage, admitImageBytes, IMAGE_BOUNDS } from "./images.ts";
-import { splitChunk, PIECE_MAX, CHUNK_MAX, SPLIT_DEPTH, bytes, weight, tooLargeProblem, boundRender, RENDER_BOUNDS } from "./split.ts";
+import { splitChunk, PIECE_MAX, CHUNK_MAX, SPLIT_DEPTH, bytes, weight, tooLargeProblem, boundRender, RENDER_BOUNDS, tall } from "./split.ts";
 import { watchdog, WATCHDOG_MS, LATE_MS } from "./watchdog.ts";
 import { autoClose } from "./envclose.ts";
 import { tokenizeLine } from "./highlight.ts";
@@ -164,6 +164,14 @@ check("sniff-gif", (() => { const s = sniffImage(u8("GIF89a", [10, 0, 20, 0], [0
 
 // ---- split.ts: pieces of at most PIECE_MAX; containers copied; tables and huge inline elements as placeholders
 const para = '<div class="p">' + Array.from({ length: 12000 }, (_, k) => "word" + k + " <b>b</b> ").join("") + "</div>";
+// about how high a piece will be, for its place until it is laid out: a slide by its page's shape, else by its lines
+{
+  const p = (x) => `<div class="p">${x}</div>`, long = "x".repeat(900), slide = (w, h, x) => `<section class="slide" style="aspect-ratio:${w}/${h}">${x}</section>`;
+  const got = [slide(16, 9, "words"), slide(4, 3, long), p("a line"), p(long), "<pre>1\n2\n3</pre>", p(`a<math><mi>${long}</mi></math>`)].map(tall);
+  check("tall-by-shape-and-lines", String(got) === "377,496,27,270,81,27", got);
+  const t = performance.now(); for (const x of ["<pre ", "<math ", "<math>", '<section class="slide ']) tall(x.repeat(100000));
+  check("tall-odd-markup-in-one-pass", performance.now() - t < 5000, { ms: Math.round(performance.now() - t) });
+}
 const ps = splitChunk(para);
 check("split-paragraph", bytes(para) > PIECE_MAX && ps.length > 1 && ps.every((p) => bytes(p) <= PIECE_MAX) && ps[0].startsWith('<div class="p">') && ps.slice(1).every((p) => p.startsWith('<div class="p cont">')) && ps.map((p) => p.replace(/^<div class="p( cont)?">|<\/div>$/g, "")).join("") === para.replace(/^<div class="p">|<\/div>$/g, ""), { n: ps.length });
 const list = '<ol class="list enum d1">' + Array.from({ length: 3000 }, (_, k) => '<li id="i' + k + '"><span class="lbl">' + (k + 1) + ".</span>" + "item text ".repeat(6) + "</li>").join("") + "</ol>";

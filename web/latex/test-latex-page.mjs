@@ -1404,8 +1404,8 @@ try {
         "comments: on a conflict every attempt, the attempt cap or deadline then busy, the draft kept, nothing written", { busy, writes, elapsed, backoff });
     }
     // (8) PR 316's bounds on re-finding and drawing, measured and printed: slices at most 8 ms up to 256 KiB and 32 ms
-    // up to 2 MiB (the source limit); drawing and the list bounded by what is near the view (300 and 2,000 threads);
-    // above 2 MiB comments refused, the comments file untouched
+    // up to 2 MiB; drawing and the list bounded by what is near the view (300 and 2,000 threads);
+    // and a comment far down a longer one
     // (a .tex of exactly `units` UTF-16 units, numbered phrases in paragraphs; `n` threads on phrases, moved (an
     // outside edit: their hash stale) or exact)
     const sized = (units) => {
@@ -1459,7 +1459,7 @@ try {
       check(r1.ok && (s1.moved ?? 0) > 0 && (s1.moved ?? 0) + (s1.unresolved ?? 0) === 300 && r1.placed.work <= C.LIMITS.workBudget && r1.drawn > 0 && r1.drawn < 200, "comments: 256 KiB, 300 moved anchors: placed in slices within the work budget (each moved or unresolved); drawn near the view", r1);
       timed(r1, 8, "256 KiB, 300 moved anchors");
       // exactly 2 MiB: works (300 moved anchors)
-      const t2 = sized(C.LIMITS.sourceUnits), r2 = await measure("m2", t2, threadsOn(t2, 300, 50, true));
+      const t2 = sized(2 << 20), r2 = await measure("m2", t2, threadsOn(t2, 300, 50, true));
       const st = r2.placed?.statuses ?? {};
       check(r2.ok && r2.placed.work <= C.LIMITS.workBudget && (st.moved ?? 0) > 0 && (st.moved ?? 0) + (st.unresolved ?? 0) === 300 && r2.drawn > 0 && r2.drawn < 200, "comments: exactly 2 MiB, 300 moved anchors: placed within the work budget (each moved or unresolved), drawn near the view", r2);
       timed(r2, 32, "2 MiB, 300 moved anchors");
@@ -1484,16 +1484,13 @@ try {
       const r3 = await measure("t2000", toks, d3);
       check(r3.ok && new TextEncoder().encode(side3).length <= C.LIMITS.sidecarBytes && r3.placed.statuses.moved === 2000 && r3.placed.pass?.path === "native" && r3.drawn > 0 && r3.drawn < 300 && r3.list.shown <= 100, "comments: 2,000 threads (all placed): drawn only near the view (bounded), the list's first 100", { ...r3, bytes: new TextEncoder().encode(side3).length });
       timed(r3, 8, "2,000 threads on a small document");
-      // one unit over 2 MiB: refused with the size, nothing drawn or written, the comments file untouched
-      const t4 = t2.replace("%", "%%"), d4 = threadsOn(t2, 3, 50, false), side4 = C.serialize(d4);
-      const f4 = await mk("/cm/over.tex", enc(t4)); await mk("/cm/over.tex.comments.json", enc(side4));
-      await open(f4);
-      const label = await until(`document.querySelector(".tex-comments")?.textContent === "Comments: over 2 MiB"`, 30000);
-      await ev(`(document.querySelector(".tex-comments").click(), true)`);
-      const msg = await until(`document.querySelector(".sb-cm-list .sb-cm-refused")?.textContent === "Comments are available for documents up to 2 MiB (this one is 2.0 MiB)"`, 10000);
-      const marks = await ev(`CSS.highlights.get("sb-comments")?.size ?? 0`), bub = await ev(`document.querySelectorAll(${BUB}).length`);
-      const still = new TextDecoder().decode(new Uint8Array(await bytesOf("/cm/over.tex.comments.json")));
-      check(t4.length === C.LIMITS.sourceUnits + 1 && label && msg && marks === 0 && bub === 0 && still === side4, "comments: one unit over 2 MiB: refused with the size on the Comments button and in its list, nothing shown, the comments file untouched", { label, msg, marks, bub, same: still === side4 });
+      // a long paper, 3.5 MiB (once refused): a comment near its end is found again, its bubble beside its words
+      const t4 = t2.replace("%", "%".repeat(1.5 * 2 ** 20)), d4 = threadsOn(t4, 3, 9000, true);
+      await open(await mk("/cm/paper35.tex", enc(t4)).then(async (f) => (await mk("/cm/paper35.tex.comments.json", enc(C.serialize(d4))), f)));
+      const put = await until(`performance.getEntriesByName("tex-comments-placed").at(-1)?.detail.threads === 3 && document.querySelectorAll(".tex-preview .ch").length > 900`, 120000);
+      const far = await ev(`(async () => { const g = () => [...document.querySelectorAll(".tex-preview .ch")].find((x) => x.textContent.includes("numbered 18000.")), r = document.querySelector(".tex-right"); const had = !!g()?.querySelector(".pc"); for (let i = 0; i < 40; i++) { g()?.scrollIntoView({ block: "center" }); await new Promise((x) => setTimeout(x, 100)); if (g()?.querySelector(".pc") && document.querySelectorAll(${BUB}).length) break; }
+        const p = g()?.getBoundingClientRect(), b = [...document.querySelectorAll(${BUB})].map((x) => x.getBoundingClientRect()); return { had, statuses: performance.getEntriesByName("tex-comments-placed").at(-1)?.detail.statuses, beside: !!p && b.some((x) => x.top >= p.top - 30 && x.top <= p.bottom) }; })()`);
+      check(put && t4.length > 3 * 2 ** 20 && far.beside && far.statuses?.moved === 3, "comments: 3.5 MiB: a comment far down is found again, its bubble beside its words", { put, len: t4.length, ...far });
     }
     // (9) LC316-A2: Save writes the anchors of the text it saved, from one snapshot: an edit while the .tex's write is
     // held moves nothing in what is written (the comment keeps its subject); and an agent's reattachment landing while
@@ -3701,13 +3698,13 @@ try {
         const after = await ev(markTop), paneAfter = await ev(paneTop);
         check(ranK && before !== null && Math.abs(after - before) <= 4, "L3: Shift+Enter (Follow off) keeps the preview where the person looks: the block in view stays in place as its chip and those above it go", { before, after, ranK, paneBefore, paneAfter });
         // (the test review's TESTS1003-1: the group replaced is just ABOVE the view, within a screen of it, and changes height; a
-        //  new group there must be laid out before it lands (a piece not yet laid out is 600 px tall until the next
+        //  new group there must be laid out before it lands (a piece not yet laid out has a guessed height until the next
         //  frame), so the first group in view keeps its y as the swap lands and in each of the 2 frames after it. Chrome's own
         //  scroll anchoring would hide a jump a frame later; Safari has none, so it's off here, as there)
         const fa = await mk("/t/keep-above.tex", enc("\\documentclass{article}\n\\usepackage{sagetex}\n\\begin{document}\n" + filler + "\n\\begin{sageblock}\nabove = 1\n\\end{sageblock}\n\n" + filler + "\\end{document}\n"));
         await open(fa);
         await until(`(document.querySelector(".tex-preview")?.textContent ?? "").includes("above = 1") && document.querySelectorAll(".tex-preview .sagechip").length === 1 && !document.querySelector(".tex-head .tex-run")?.hidden`, 20000);
-        // (every piece laid out once, top to bottom, so none still has content-visibility's 600 px stand-in: a far one
+        // (every piece laid out once, top to bottom, so none still has content-visibility's guessed stand-in: a far one
         //  laid out later moves the view, Shift+Enter or not; then the block's group ends a quarter of a screen above the
         //  view: scrolled there until it stays)
         await ev(`(async () => { const r = document.querySelector(".tex-right"), f = () => new Promise((k) => requestAnimationFrame(() => requestAnimationFrame(k)));
