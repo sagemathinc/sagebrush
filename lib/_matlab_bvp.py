@@ -1,7 +1,8 @@
 """MATLAB's bvp4c for boundary value problems, for lib/_matlab.py, with bvpinit and bvpxtend for its initial guess, bvpset
 and bvpget for its options; deval (lib/_matlab_ode.py) evaluates its solutions through `values`.
 
-The behavior is that of the documentation pages.  bvp4c itself is the kernel of engine/algo-boundary-bvp-collocation
+The behavior is that of the documentation pages, which show no error, no warning and no identifier: those texts are
+Sagebrush's own, without an identifier.  The report of 'Stats' is the bvp4c page's.  bvp4c itself is the kernel of engine/algo-boundary-bvp-collocation
 (lib/_packs/boundary_bvp_collocation.py), whose SPEC.md says what is known of MATLAB's error control and what is our own:
 the meshes, the counts and the digits below the tolerance differ from MATLAB's.  Only bvp4c loads the kernel.
 """
@@ -46,8 +47,7 @@ def _column(v):
 
 def _field(who, name):
     if not _istext(name) or _text(name).lower() not in _BY_LOWER:
-        raise _err("%s: unrecognized property name%s." % (who, " '%s'" % _text(name) if _istext(name) else ""),
-                   "MATLAB:%s:InvalidPropName" % who)
+        raise _err("%s: unrecognized property name%s." % (who, " '%s'" % _text(name) if _istext(name) else ""))
     return _BY_LOWER[_text(name).lower()]
 
 
@@ -172,12 +172,10 @@ def _parameters(v, who):
     return _vector(v)
 
 
-def _guess(x, y, p, yinit=None):
-    d = {"solver": _m.Char("bvpinit"), "x": _row(x), "y": _m._unmat(y.T)}
+def _guess(x, y, p):
+    d = {"x": _row(x), "y": _m._unmat(y.T)}
     if p is not None and p.size:
         d["parameters"] = _column(p)
-    if yinit is not None:
-        d["yinit"] = yinit
     return _m._struct1(d)
 
 
@@ -244,7 +242,7 @@ def bvpinit_(nargout, *args):
         raise _err("bvpinit: the guess must be a real vector or a function.")
     if y.size == 0:
         raise _err("bvpinit: the guess must not be empty.")
-    return _guess(x, y, p, yinit)
+    return _guess(x, y, p)
 
 
 @_bi("bvpxtend")
@@ -438,17 +436,17 @@ def bvp4c_(nargout, *args):
                    bc_tol=max(rtol, 100 * np.finfo(float).eps), max_nodes=most, one_plus=False, mean=False, remove=True, S=S)
     if r is None or r.status == solver.NOT_FINITE:
         raise _err("bvp4c: the ODE function, the boundary conditions or their derivatives are not finite where the "
-                   "collocation equations need them.", "MATLAB:bvp4c:NotFinite")
+                   "collocation equations need them.")
     if r.status == solver.SINGULAR:
-        raise _err("bvp4c: unable to solve the collocation equations: a singular Jacobian was encountered.", "MATLAB:bvp4c:SingJac")
+        raise _err("bvp4c: no solution was found: the linear system for the next approximation has no single solution. The "
+                   "boundary conditions may not determine the solution, or another guess may help.")
     if r.status == solver.BOUNDARY:
-        raise _err("bvp4c: unable to satisfy the boundary conditions: their largest residual is %.3g." % r.max_bc,
-                   "MATLAB:bvp4c:BCNotMet")
+        raise _err("bvp4c: no solution was found: the boundary conditions are still off by %.3g." % r.max_bc)
     if r.status == solver.MESH:
-        _m.warning_("Unable to meet the tolerance without using more than %d mesh points. The last mesh of %d points and %s are "
-                    "in the output argument. The maximum residual is %g, while the requested accuracy is %g."
-                    % (most, r.x.size, "the solution" if r.converged else "values that don't solve the collocation equations",
-                       np.max(r.res), rtol), "MATLAB:bvp4c:RelTolNotMet")
+        _m.warning_("bvp4c: the tolerances cannot be met with the %d mesh points that Nmax allows: the largest residual is %g, "
+                    "and RelTol %g. The result has the last mesh, of %d points, with %s."
+                    % (most, np.max(r.res), rtol, r.x.size,
+                       "the solution found on it" if r.converged else "values that don't solve the collocation equations"))
     if on["Stats"]:
         _m._write("The solution was obtained on a mesh of %d points.\nThe maximum residual is %10.3e. \n"
                   "There were %d calls to the ODE function. \nThere were %d calls to the BC function. \n"
@@ -456,8 +454,9 @@ def bvp4c_(nargout, *args):
     d = {"solver": _m.Char("bvp4c"), "x": _row(r.x), "y": _m._unmat(r.y.T), "yp": _m._unmat(r.yp.T)}
     if k:
         d["parameters"] = _column(r.p)
-    d["stats"] = _m._struct1({"nmeshpoints": float(r.x.size), "maxres": float(np.max(r.res)), "nODEevals": float(counts[0]),
-                              "nBCevals": float(counts[1])})
+    # (the page says what stats holds, not what its fields are called: the names are Sagebrush's)
+    d["stats"] = _m._struct1({"meshpoints": float(r.x.size), "maxresidual": float(np.max(r.res)), "odecalls": float(counts[0]),
+                              "bccalls": float(counts[1])})
     return _m._struct1(d)
 
 

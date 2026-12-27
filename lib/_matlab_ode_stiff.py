@@ -401,7 +401,8 @@ def _implicit_steps(fun, given, took, origin, t0, tf, y0, rtol, atol, maxstep, m
             origin(y1)
             stepper, why = go(y1)
     if why == "index":
-        raise _err("ode23tb: this differential-algebraic system appears to be of index greater than 1.", "MATLAB:daeic12:IndexGTOne")
+        raise _err("ode23tb: the algebraic equations do not determine the components without a derivative (an index of 2 or "
+                   "more), which this method can't solve.")
     if why == "start":
         raise _err("ode23tb: y0 does not satisfy the algebraic equations of the system with the singular mass matrix, "
                    "and no y0 near it that does was found.")
@@ -652,7 +653,7 @@ def ode23s_(nargout, *args):
     """[t, y] = ode23s(odefun, tspan, y0, options), with Events and sol as ode15s: a stiff system by the modified
     Rosenbrock triple of Shampine and Reichelt (second order, with a third-order error estimate and its
     continuous extension). Options as ode15s's but MaxOrder and BDF. A Jacobian that contradicts the function at the
-    start is not used (MATLAB uses it, and a wrong one can hold the solution still): a warning, and finite differences.
+    start is not used (a wrong one can hold the solution still): a warning, and finite differences.
     An exponential growth is followed at its rate to about 10 percent, also from a start far below AbsTol. What falls far
     below AbsTol on the way and grows again can still lose its sign, and growing oscillations from there, or slow growth
     beside very fast reactions, can be missed: take an AbsTol below the smallest amount that matters."""

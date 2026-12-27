@@ -59,9 +59,9 @@ def _vector(v, name):
 
 def solve(nargout, args):
     if len(args) < 4:
-        raise _err("Not enough input arguments.", "MATLAB:minrhs")
+        raise _err("Not enough input arguments.")
     if len(args) > 5:
-        raise _err("Too many input arguments.", "MATLAB:TooManyInputs")
+        raise _err("Too many input arguments.")
     f = _m._fn_arg(args[0])
     tspan = _vector(args[1], "tspan")
     if tspan.size < 2:
@@ -71,7 +71,8 @@ def solve(nargout, args):
                    "MATLAB:odearguments:TspanEndpointsNotDistinct")
     dts = np.diff(tspan)
     if not (np.all(dts > 0) or np.all(dts < 0)):
-        raise _err("The entries in tspan must strictly increase or decrease.", "MATLAB:odearguments:TspanNotMonotonic")
+        raise _err("ode15i: the entries of tspan must be strictly increasing or strictly decreasing.",
+                   "MATLAB:odearguments:TspanNotMonotonic")
     y0, yp0 = _vector(args[2], "y0"), _vector(args[3], "yp0")
     n = y0.size
     if n == 0:
@@ -224,8 +225,7 @@ def solve(nargout, args):
     if rejected:
         _m.warning_("ode15i: the Jacobian given disagrees with the function, so finite differences were used instead.")
     if how >= 3:
-        _m.warning_("ode15i: at t = %g %s; the solution so far is returned." % (reached, _TROUBLE.get(int(how), "the integration stopped")),
-                    "MATLAB:ode15i:IntegrationTolNotMet")
+        _m.warning_("ode15i: at t = %g %s; the solution so far is returned." % (reached, _TROUBLE.get(int(how), "the integration stopped")))
     nfailed = bad_steps + bad_iterations
     if _text(o("Stats", _m.Char("off"))).lower() == "on":
         _m._write("%d successful steps\n%d failed attempts\n%d function evaluations\n%d partial derivatives\n"

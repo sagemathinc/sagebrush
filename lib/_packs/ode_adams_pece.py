@@ -54,9 +54,9 @@ def _start(v):
 
 def solve(nargout, args):
     if len(args) < 3:
-        raise _err("Not enough input arguments.", "MATLAB:minrhs")
+        raise _err("Not enough input arguments.")
     if len(args) > 4:
-        raise _err("Too many input arguments.", "MATLAB:maxrhs")
+        raise _err("Too many input arguments.")
     f, tspan = _m._fn_arg(args[0]), _tspan(args[1])
     opts = args[3] if len(args) == 4 and not _ode._is_empty(args[3]) else None
     if opts is not None and (type(opts) is not _m.Struct or _m._numel(opts) != 1):
@@ -109,7 +109,7 @@ def solve(nargout, args):
         if not _m._isnumlike(r) or type(r) is _m.Char or _m._numel(r) != n:
             raise _err("ode113: the ODE function must return a vector of length %d (as y0)." % n, "MATLAB:odearguments:SizeIC")
         if _m._dims(r) != (n, 1):
-            raise _err("ode113: the ODE function must return a column vector.", "MATLAB:odearguments:FoNotColumnVector")
+            raise _err("ode113: the ODE function must return a column vector.")
         v = np.array(_m._arr(r)).reshape(-1)
         if np.iscomplexobj(v):
             if np.any(v.imag != 0):

@@ -128,9 +128,9 @@ def dde23(nargout, args):
     import _matlab_ode as _o
     err = _m._err
     if len(args) < 4:
-        raise err("Not enough input arguments.", "MATLAB:minrhs")
+        raise err("Not enough input arguments.")
     if len(args) > 5:
-        raise err("Too many input arguments.", "MATLAB:maxrhs")
+        raise err("Too many input arguments.")
 
     def vector(v, what):
         if not _o._real_vector(v):

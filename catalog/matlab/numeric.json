@@ -436,7 +436,7 @@
     "differs": [
       "A mass matrix that depends on t or y, and the NonNegative, Vectorized, JPattern, MvPattern and OutputFcn options, are refused.",
       "The steps and statistics are Sagebrush's own; the solution agrees with MATLAB's within the tolerances.",
-      "A `Jacobian` that contradicts the function at the start gives a warning, and finite differences are used instead; MATLAB uses it as it is.",
+      "A `Jacobian` that contradicts the function at the start gives a warning, and finite differences are used instead; MATLAB's pages mention no such check.",
       "MATLAB accepts a complex y0, Mass and Jacobian and integrates in complex arithmetic; Sagebrush refuses them with an error.",
       "Event functions are not checked for the number of outputs: one that returns its outputs with deal(...) works in Sagebrush, where MATLAB errors with MATLAB:deal:narginNargoutMismatch."
     ],
@@ -625,7 +625,8 @@
     "differs": [
       "The 'Mass', 'NonNegative' and 'MinStep' options are refused.",
       "The solver's own step points can differ from MATLAB's, so outputs with a two-element tspan differ in their times, though not in accuracy.",
-      "At loose tolerances (RelTol 1e-3, the default, or more) a step can pass over a singularity such as that of 1/(1 - t) without a warning."
+      "At loose tolerances (RelTol 1e-3, the default, or more) a step can pass over a singularity such as that of 1/(1 - t) without a warning.",
+      "Of sol's fields the page names x, y, solver, xe, ye and ie; extdata, stats and idata are those of ode15s."
     ],
     "status": "partial",
     "see_also": [
@@ -655,8 +656,8 @@
       "The steps and statistics are Sagebrush's own; the solution agrees with MATLAB's within the tolerances.",
       "MATLAB documents singular mass matrices for ode15s and ode23t only; here ode23tb takes them too.",
       "NormControl is ignored: the error is tested component by component.",
-      "MATLAB accepts a complex y0, Mass and Jacobian and integrates in complex arithmetic; Sagebrush refuses them with an error.",
-      "Event functions are not checked for the number of outputs: one that returns its outputs with deal(...) works in Sagebrush, where MATLAB errors with MATLAB:deal:narginNargoutMismatch."
+      "Complex values are refused.",
+      "Of sol's fields the page names x, y, solver, xe, ye and ie; extdata, stats and idata are those of ode15s."
     ],
     "status": "partial",
     "see_also": [
@@ -712,11 +713,12 @@
       }
     ],
     "differs": [
-      "Initial values that are not consistent (a residual of more than 10 times what the tolerances allow) and systems of index 2 or more are refused with an error; MATLAB tries them.",
+      "Initial values that are not consistent (a residual of more than 10 times what the tolerances allow) and systems of index 2 or more are refused with an error; MATLAB's ode15i does not check for consistency.",
       "The test of the index works with numerical ranks and can refuse a system of index 1, mostly a large one without a Jacobian: give the exact Jacobian then.",
       "The steps, order changes and statistics are Sagebrush's own: the solution agrees with MATLAB's within the tolerances, the step points of a two-element tspan do not.",
       "JPattern and Vectorized are taken and change nothing: the Jacobian is stored full, and its differences are made one column at a time.",
       "isterminal and direction of an event must stay the same during the integration, else an error says so.",
+      "Of sol's fields the page names x, y, solver, xe, ye and ie; extdata, stats and idata are those of ode15s.",
       "Complex values are refused."
     ],
     "status": "partial",
@@ -736,7 +738,7 @@
     "kind": "function",
     "signature": "sol = bvp4c(odefun, bcfun, solinit)\nsol = bvp4c(odefun, bcfun, solinit, options)",
     "summary": "Solves a boundary value problem y' = f(x, y), g(y(a), y(b)) = 0 by collocation with control of the residual.",
-    "doc": "`solinit` is a guess from `bvpinit`: its mesh, values and, if the problem has any, unknown parameters, which `odefun` and `bcfun` then get as their last argument. A point inside the mesh given twice separates two regions: `odefun(x, y, region)`, and `bcfun(yleft, yright)` gets a column for each region. `options` from `bvpset`. `deval` evaluates `sol` anywhere.",
+    "doc": "`solinit` is a guess from `bvpinit`: its mesh, values and, if the problem has any, unknown parameters, which `odefun` and `bcfun` then get as their last argument. A point inside the mesh given twice separates two regions: `odefun(x, y, region)`, and `bcfun(yleft, yright)` gets a column for each region. `options` from `bvpset`. `deval` evaluates `sol` anywhere. `sol.stats` has `meshpoints`, `maxresidual`, `odecalls` and `bccalls`.",
     "examples": [
       {
         "code": "solinit = bvpinit(linspace(0, pi/2, 5), [1; 0]);\nsol = bvp4c(@(x, y) [y(2); -y(1)], @(ya, yb) [ya(1); yb(1) - 2], solinit);\nfprintf('%.3f\\n', deval(sol, pi/6, 1))",
@@ -745,7 +747,9 @@
     ],
     "differs": [
       "The mesh, and so sol.x, the counts in sol.stats and the digits below the tolerance, differ from MATLAB's.",
-      "Complex problems are refused."
+      "Complex problems are refused.",
+      "The names of the fields of sol.stats are Sagebrush's own: MATLAB's page says only what they hold.",
+      "The texts of its errors and warnings are Sagebrush's own, without identifiers: MATLAB's page shows none."
     ],
     "status": "partial",
     "see_also": [
@@ -770,7 +774,10 @@
         "expected": "\nans =\n\n     0     1     2\n     1     1     1\n\n"
       }
     ],
-    "differs": [],
+    "differs": [
+      "solinit has the fields x, y and, with unknown parameters, parameters, and no others.",
+      "MATLAB's page doesn't say how a solution is continued to a larger interval; here it is by the cubic at its ends, as with bvpxtend's 'solution'."
+    ],
     "status": "full",
     "see_also": [
       "bvp4c",
@@ -793,9 +800,10 @@
       }
     ],
     "differs": [
-      "The order of the fields and the list printed without arguments are Sagebrush's own."
+      "The order of the fields and the list printed without arguments are Sagebrush's own.",
+      "Names are written in full, in any case; MATLAB also takes their first letters where they are enough."
     ],
-    "status": "full",
+    "status": "partial",
     "see_also": [
       "bvpget",
       "bvp4c"
@@ -816,8 +824,10 @@
         "expected": "\nans =\n\n   500\n\n"
       }
     ],
-    "differs": [],
-    "status": "full",
+    "differs": [
+      "Names are written in full, in any case; MATLAB also takes their first letters where they are enough."
+    ],
+    "status": "partial",
     "see_also": [
       "bvpset",
       "bvp4c"

@@ -19,11 +19,11 @@ single 1
 no tolerance 1
 pole 1
 no slope 1
-MATLAB:minrhs|Not enough input arguments.
+|Not enough input arguments.
 MATLAB:odearguments:TspanEndpointsNotDistinct|ode113: the last entry of tspan must differ from the first.
 MATLAB:odearguments:TspanNotMonotonic|ode113: the entries of tspan must be strictly increasing or strictly decreasing.
 MATLAB:odearguments:SizeIC|ode113: the ODE function must return a vector of length 1 (as y0).
-MATLAB:odearguments:FoNotColumnVector|ode113: the ODE function must return a column vector.
+|ode113: the ODE function must return a column vector.
 |ode113: complex values are not supported in Sagebrush.
 |ode113: y0 must have at least one value.
 |ode113: the length of tspan must be finite.

@@ -5,7 +5,7 @@ backward [1.0, 0.0, -2.0] True
 the error of each step True
 regular mass True True
 singular mass True True
-ode23tb: this differential-algebraic system appears to be of index greater than 1.
+ode23tb: the algebraic equations do not determine the components without a derivative (an index of 2 or more), which this method can't solve.
 a start of its own [0.0, 1.0] True
 ode23tb: the mass matrix must be finite.
 ode23tb: the times of tspan are too far apart.

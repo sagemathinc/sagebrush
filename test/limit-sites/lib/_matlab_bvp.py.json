@@ -14,12 +14,12 @@
   "owner": "the packs' kernels",
   "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
  },
- "lib/_matlab_bvp.py :: bvp4c_ :: \"in the output argument. The maximum residual is %g, while the requested accuracy is %g.\" #0": {
+ "lib/_matlab_bvp.py :: bvp4c_ :: _m._write(\"The solution was obtained on a mesh of %d points.\\nThe maximum residual is %10.3e. \\n\" #0": {
   "class": "none",
   "owner": "the packs' kernels",
   "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
  },
- "lib/_matlab_bvp.py :: bvp4c_ :: _m._write(\"The solution was obtained on a mesh of %d points.\\nThe maximum residual is %10.3e. \\n\" #0": {
+ "lib/_matlab_bvp.py :: bvp4c_ :: _m.warning_(\"bvp4c: the tolerances cannot be met with the %d mesh points that Nmax allows: the largest residual is %g, \" #0": {
   "class": "none",
   "owner": "the packs' kernels",
   "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
@@ -29,7 +29,7 @@
   "owner": "the packs' kernels",
   "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
  },
- "lib/_matlab_bvp.py :: bvp4c_ :: d[\"stats\"] = _m._struct1({\"nmeshpoints\": float(r.x.size), \"maxres\": float(np.max(r.res)), \"nODEevals\": float(counts[0]), #0": {
+ "lib/_matlab_bvp.py :: bvp4c_ :: d[\"stats\"] = _m._struct1({\"meshpoints\": float(r.x.size), \"maxresidual\": float(np.max(r.res)), \"odecalls\": float(counts[0]), #0": {
   "class": "none",
   "owner": "the packs' kernels",
   "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
@@ -39,7 +39,7 @@
   "owner": "the packs' kernels",
   "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
  },
- "lib/_matlab_bvp.py :: bvp4c_ :: raise _err(\"bvp4c: unable to satisfy the boundary conditions: their largest residual is %.3g.\" % r.max_bc, #0": {
+ "lib/_matlab_bvp.py :: bvp4c_ :: raise _err(\"bvp4c: no solution was found: the boundary conditions are still off by %.3g.\" % r.max_bc) #0": {
   "class": "none",
   "owner": "the packs' kernels",
   "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"

@@ -1242,7 +1242,7 @@ def _expmv_matrix(A, n):
         raise _err("expmv: A must be a single or double matrix or a function handle.")
     d = _m._dims(A)
     if len(d) > 2 or d[0] != d[1]:
-        raise _err("Input must be a square matrix.")
+        raise _err("expmv: A must be a square matrix.")
     if d[0] != n:
         raise _err("expmv: b must have as many rows as A.")
     if type(A) is _m.Sparse:
@@ -1259,8 +1259,7 @@ def expmv_(nargout, *args):
     with X.  A small matrix goes through expm; a larger one through Krylov spaces (lib/_packs/dynamics_exponential.py),
     with an error proven below 1e-9 of the result, or expm where that can't be proven"""
     if not 2 <= len(args) <= 3:
-        raise _err("Not enough input arguments." if len(args) < 2 else "Too many input arguments.",
-                   "MATLAB:minrhs" if len(args) < 2 else "MATLAB:TooManyInputs")
+        raise _err("Not enough input arguments." if len(args) < 2 else "Too many input arguments.")
     b = _real_vector(args[1], "expmv", "b")
     if _m._dims(args[1])[1] != 1:
         raise _err("expmv: b must be a column vector.")

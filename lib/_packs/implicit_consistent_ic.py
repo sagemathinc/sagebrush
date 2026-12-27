@@ -61,9 +61,9 @@ def decic(nargout, args):
     _err, call = _m._err, _m._call
 
     if len(args) < 6:
-        raise _err("Not enough input arguments.", "MATLAB:minrhs")
+        raise _err("Not enough input arguments.")
     if len(args) > 7:
-        raise _err("Too many input arguments.", "MATLAB:TooManyInputs")
+        raise _err("Too many input arguments.")
     f = _m._fn_arg(args[0])
     single = "single" in [_m.class_(args[i]) for i in (1, 2, 4)]
 
@@ -159,7 +159,7 @@ def decic(nargout, args):
     if got.problem == "jacobian":
         raise _err("decic: the partial derivatives of odefun are not finite near the guesses y0 and yp0.")
     if got.problem:
-        # (who takes the norm of the residual is told by it, as in MATLAB; who doesn't must not take these for consistent)
+        # (who takes the norm of the residual is told by it, as the page says; who doesn't must not take these for consistent)
         said = ("decic: no consistent initial conditions were found: the norm of the residual is still %g. "
                 "Try other guesses, or fix other components." % got.resnorm)
         if nargout < 3:

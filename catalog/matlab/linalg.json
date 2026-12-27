@@ -461,7 +461,7 @@
     "differs": [
       "A large matrix for which the error can't be shown to be small (far from normal) goes through expm, which takes long and may need too much memory.",
       "A function handle is turned into a matrix by its products with the unit vectors, so it saves neither time nor memory.",
-      "Not yet checked against MATLAB: the messages for wrong arguments."
+      "The messages for wrong arguments are Sagebrush's own: MATLAB's page shows none."
     ],
     "status": "partial",
     "see_also": [

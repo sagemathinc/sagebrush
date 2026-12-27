@@ -169,7 +169,7 @@ def _dde_check(name, v):
     try:
         return _check(name, v)
     except _m.MatlabError as e:
-        raise _err(str(e).replace("odeset:", "ddeset:", 1), e.identifier) from None
+        raise _err(str(e).replace("odeset:", "ddeset:", 1)) from None
 
 
 def dde_options(opts):
