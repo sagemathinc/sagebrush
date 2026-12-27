@@ -9,7 +9,7 @@
 const N = +(process.argv[2] ?? 3000), SEED = +(process.argv[3] ?? 1), CHANCE = +(process.env.CHANCE ?? 0), DRAFTS_TS = process.env.DRAFTS_TS ?? new URL("page/drafts.ts", import.meta.url).pathname;
 const stub = (names) => `const T = globalThis.__tab; ${names}`;
 const STUBS = {
-  "./session": `export const chatStore = T.chatStore, state = T.state, current = () => ({ id: T.state.current });`,
+  "./session": `export const chatStore = T.chatStore, state = T.state, storeWaiting = false, storeFailed = false, current = () => ({ id: T.state.current });`,
   "./left": `export const over = false;`,
   "./composer-size": `export const fitComposer = () => {};`,
   "./state": `export const STORE = "s", dictation = { finish() {} }, editor = T.editor, hostAgents = null; export let draftOf = ""; export const setDraftOf = (v) => { draftOf = v; T.draftOf = v; };`,

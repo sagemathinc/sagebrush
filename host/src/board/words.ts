@@ -16,6 +16,12 @@ export type ByPerson = { person: true };
 export type By = Author | ByPerson;
 export const isPerson = (b: By): b is ByPerson => "person" in b;
 
+/** The agents a post's words name: "@relay-tests", "@relay-tests@studio". Not in code, nor in what it quotes. */
+export function namesIn(text: string): string[] {
+  const plain = text.replace(/^(\s*)(`{3,}|~{3,})[^\n]*\n[\s\S]*?(?:^\s*\2[^\n]*$|$(?![\s\S]))/gm, "\n").replace(/^\s*>.*$/gm, "").replace(/(`+)(?!`)[\s\S]*?[^`]\1(?!`)/g, " ");
+  return [...new Set([...plain.matchAll(/(?<![\p{L}\p{N}_@/.+-])@([a-z0-9][a-z0-9-]{1,38}[a-z0-9](?:@[a-z0-9][a-z0-9-]{0,69})?)(?![\p{L}\p{N}_@/-]|\.\p{L})/giu)].map((m) => m[1].toLowerCase()))];
+}
+
 // (a control or direction character is written out, so none can hide or reorder what's read; the two joiners that
 //  emoji and some scripts need are left)
 const HIDDEN = /[\p{Cc}\p{Zl}\p{Zp}]|(?![\u200c\u200d])\p{Cf}/gu;

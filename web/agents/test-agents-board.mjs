@@ -187,6 +187,16 @@ try {
   ok("B-late-form", (await val(TITLE)) === "Half a title" && (await verb(c1, "board.thread", { thread: slow.thread.id })).thread.state === "done", "…and answered late, it leaves the form that was opened since", await text(MAIN));
 
   // ---- the form keeps who a post is for, and one being posted stays until its answer
+  // On one host an agent named in the words can be woken even with no agent ticked.
+  {
+    const summary = FORM + " details.more > summary";
+    await type(WORDS, "@builder please check.");
+    const typed = await text(summary);
+    await click(row(gcd)); await has(MAIN, /Half-gcd/, 5000); await newOne();
+    const opened = await text(summary);
+    await type(WORDS, "Only in code: `@builder`");
+    ok("B-wake-mention", /may wake/.test(typed) && opened === typed && await text(summary) === "More", "More warns that a name in the words can wake an agent, also on reopening, but not a name in code", [typed, opened, await text(summary)]);
+  }
   await type(WORDS, "Rebase first."); await has(FOR, /group algebra/, 5000);
   await choose(FOR, "group:algebra"); await tick(FORM, "builder"); await choose(`${FORM} input[type=date]`, new Date(Date.now() + 5 * 86400000).toISOString().slice(0, 10));
   const MORE = `${FORM} details.more`, more = (open) => ev(`(document.querySelector(${JSON.stringify(MORE)}).open = ${open}, true)`);
@@ -206,11 +216,32 @@ try {
   await more(true); await click(WAKE); await choose(FOR, "host"); await choose(`${FORM} input[type=date]`, "");
   await click(row(gcd)); await has(MAIN, /Half-gcd/, 5000); await newOne();
   ok("B-form-again-wakes", await has(`${MORE} > summary`, /^More · wakes them now$/, 5000) && !(await ev(`document.querySelector(${JSON.stringify(MORE)}).open`)) && await wakes(), "opened again with no date, More is folded, and says that it wakes them", await folded());
+  // A count of zero belongs to the old recipients. While the new answer is on its way, Post already uses the
+  // person's choice, so it must be visible and possible to change it.
+  {
+    let release;
+    const held = new Promise((r) => { release = r; });
+    before["board.reach"] = (p) => p.to?.length ? held : { result: { agents: 0, wakes: 0 } };
+    await tick(FORM, "builder");
+    await until(`document.querySelector(${JSON.stringify(WAKE)}).disabled`, 5000);
+    const quiet = !(await wakes()) && !/wakes/.test(await folded());
+    await tick(FORM, "builder");
+    const again = await wakes() && /wakes them now/.test(await folded());
+    await more(true); await click(WAKE); await more(false);
+    release({ result: { agents: 1, wakes: 1 } });
+    await until(`document.querySelector(${JSON.stringify(MORE + " .wake")}).textContent.includes("Wake them now (1 agent)")`, 5000);
+    delete before["board.reach"];
+    ok("B-wake-late", quiet && again && !(await wakes()) && !/wakes/.test(await folded()), "Wake can be turned off while the host counts again, and stays off after its answer", await folded());
+  }
+  let postedWake;
+  before["board.post"] = (p) => { postedWake = p.wake; };
   await choose(`${FORM} input[type=date]`, date);
   await lag(700); await press("Post", FORM + " .acts"); await click(row(gcd)); await sleep(100); await press("Post an instruction", P + ".list-top");
   ok("B-posting", (await val(TITLE)) === "Half a title" && await ev(`document.querySelector(${JSON.stringify(FORM)}).inert`), "opened while it's being posted: the same form, waiting");
   await lag(0);
   { await has(MAIN, /You · instruction · @builder on lab box[^]*Rebase first/, 8000); const at = await ev(`new URLSearchParams(location.search).get("board").split("/")[1]`), all = (await verb(c1, "board.list", {})).threads.filter((x) => x.title === "Half a title");
+    delete before["board.post"];
+    ok("B-wake-post", postedWake === false, "Post tells the host not to wake the chosen agent", postedWake);
     ok("B-posted", all.length === 1 && all[0].id === at && JSON.stringify((await read(at))[0].to) === '["builder"]', "…and posted once, for that agent alone", [all, await text(MAIN)]);
     await newOne(); ok("B-form-empty", !(await val(TITLE)) && !(await val(WORDS)) && /For everyone/.test(await sum(FORM)) && !(await val(`${FORM} input[type=date]`)), "…after which the form is empty");
     await verb(c1, "board.done", { thread: at, done: true }); }
@@ -531,6 +562,7 @@ try {
 
   // ---- the computer goes away; a sign-out
   await newOne(); await choose(`${FORM} select[aria-label=Host]`, ID2); await type(TITLE, "For the workshop"); await type(WORDS, "Clean the bench.");
+  await more(true); await click(WAKE); await more(false); await tick(FORM, "nightly");
   await click(row(night, ID2)); await has(MAIN, /From tonight/, 5000);
   await type(box, "Good.");
   await H2.stop();
@@ -538,6 +570,7 @@ try {
   await press("Reply", P + ".reply");
   ok("B-off", await has(P + ".reply .say", /workshop|No answer/, 15000) && (await ev(`document.querySelector(${JSON.stringify(box)}).value`)) === "Good.", "its computer is off: said, and the words stay in the box", await text(P + ".reply"));
   await go(`${origin}/agents/?speed=20&board`); await has(LIST, /gcd/, 15000); await press("Post an instruction", P + ".list-top"); await has(FORM, /workshop is offline/, 5000);
+  ok("B-wake-offline", await wakes() && /wakes them now/.test(await folded()), "the named draft shows its Wake choice even while its host is offline", await folded());
   ok("B-form-off", (await val(`${FORM} select[aria-label=Host]`)) === ID2 && (await val(WORDS)) === "Clean the bench." && await ev(`[...document.querySelectorAll(${JSON.stringify(FORM + " button")})].find((b) => b.textContent === "Post").disabled`), "a form for a computer that's off stays for that one, and can't be posted to another by itself", await text(FORM));
   ok("B-errors", exceptions.length === 0, "no error in the page", exceptions);
   await ev(`(() => { localStorage.removeItem("sb-hosts-v1"); dispatchEvent(new Event("sb-hosts-forgotten")); return true; })()`);

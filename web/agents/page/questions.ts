@@ -18,13 +18,13 @@ import { marked, markIn } from "../../workspace/hostlink/hidden";
 import { HOST_ANSWERS } from "../../workspace/hostlink/sign-out";
 import { mountAttach } from "../attach";
 import { $, toast } from "./dom";
-import { addUnsent } from "./drafts";
+import { addUnsent, onceStored, storedIn } from "./drafts";
 import { chatMd, md, renderedNode, typeset } from "./render";
 import { letGo } from "./read-place";
 import { revealEntry } from "./search-turns";
 import { state } from "./session";
 import { fileMode } from "./home";
-import { editor as composer } from "./state";
+import { editor as composer, draftOf } from "./state";
 
 /** What the drawer needs of a chat's host. */
 export interface Asker {
@@ -155,8 +155,16 @@ function drop(b: Box, box = false) {
   // (words taken out a moment ago: out of what's kept too)
   if (box && b.timer) keep(b, true);
   clearTimeout(b.timer); boxes.delete(b.key); b.el.remove();
-  if (!box) put(b.key, null);
-  for (const l of b.late.splice(0)) toMessage(b.chat, l);
+  const late = b.late.splice(0);
+  for (const l of late) toMessage(b.chat, l);
+  if (!box) toBox(b, late);
+}
+/** What was kept for it goes once the message box has stored what it was given of it; till then that is kept here. */
+function toBox(b: Box, words: string[]) {
+  const text = words.join("\n\n"), gone = () => { if (!boxes.has(b.key)) put(b.key, null); };
+  if (!text || !A?.who(b.chat) || storedIn(b.chat, text)) return gone();
+  put(b.key, { text, picks: [], asked: inShort(b.q), at: Date.now() });
+  onceStored(`answer ${b.key}`, b.chat, text, gone);
 }
 function toMessage(chat: string, text: string) { if (!A?.who(chat)) return; addUnsent(chat, text); }
 /** Whether the caret is nowhere else now: in this box, or on nothing (a button gone, a box out of use while it sends). */
@@ -220,7 +228,7 @@ function make(chat: string, q: Question, whole: boolean): Box {
   plus.setAttribute("aria-label", "Attach a file to this answer");
   const go = el("button", { type: "button", className: "primary ask-send", title: "Send this answer (Shift+Enter)", onclick: () => void send(b) });
   const no = el("button", { type: "button", className: "ask-dismiss", textContent: "Dismiss", title: "Close this question without an answer: the agent hears it with your next message", onclick: () => void dismiss(b) });
-  const move = el("button", { type: "button", className: "ask-move", textContent: "Put it in the message box", onclick: () => { const t = textOf(b); drop(b); toMessage(chat, t); A?.redraw(); composer.focus(); } });
+  const move = el("button", { type: "button", className: "ask-move", textContent: "Put it in the message box", onclick: () => { const t = textOf(b); b.late.unshift(t); drop(b); A?.redraw(); composer.focus(); } });
   const away = el("button", { type: "button", className: "ask-away", textContent: "Discard", onclick: () => { next(b, true); A?.redraw(); } });
   function buttons() {
     const t = textOf(b);
@@ -506,8 +514,8 @@ export function forgetAnswers(chat: string, forever = false) {
 export function mountQuestions(a: Asker) {
   A = a;
   setInterval(() => { for (const e of document.querySelectorAll<HTMLElement>(".ask-ago[data-at]")) { const t = ago(Number(e.dataset.at)); if (e.textContent !== t) e.textContent = t; } }, 30_000);
-  // (another tab wrote for one, sent it or let it go)
-  window.addEventListener("storage", (e) => { if (e.key === HOST_ANSWERS || e.key === null) A?.redraw(); });
+  // (another tab wrote for one, sent it or let it go. Before this page is drawn at all there's nothing to draw again)
+  window.addEventListener("storage", (e) => { if (draftOf !== null && (e.key === HOST_ANSWERS || e.key === null)) A?.redraw(); });
   // (the page goes a moment after a key: that key's words too)
   window.addEventListener("pagehide", () => { for (const b of boxes.values()) if (b.timer) keep(b, true); });
 }

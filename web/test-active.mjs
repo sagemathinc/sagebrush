@@ -16,6 +16,8 @@ import { createHash } from "node:crypto";
 import { tmpdir } from "node:os";
 import { dirname, extname, join, normalize, relative } from "node:path";
 import { fileURLToPath } from "node:url";
+import { CLOUD } from "../scripts/check-no-server-imports.mjs";
+import { APP_TAG, inlinePage } from "../scripts/notebook-page.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url)); // web
 const DIST = process.env.SITE ?? join(here, "dist");
@@ -417,6 +419,25 @@ async function c3Once(pids = false) {
 }
 
 // ---- the cases
+// The notebook page's script used to be inline. Count it with its page, checking the hash and integrity of the
+// script the page actually names. Another page loading that same bundle would also run the counter.
+function counterPages(needle) {
+  const index = readFileSync(join(DIST, "index.html"));
+  const linked = APP_TAG.test(index.toString("latin1"));
+  const hits = [];
+  const walk = (dir) => {
+    for (const f of readdirSync(dir)) {
+      const p = join(dir, f), name = relative(DIST, p);
+      if (statSync(p).isDirectory()) { walk(p); continue; }
+      if (!/\.(js|html|mjs)$/.test(f) || (linked && name === "sagebrush-app.js")) continue;
+      const text = name === "index.html" ? inlinePage(index, DIST).toString("utf8") : readFileSync(p, "utf8");
+      if (text.includes(needle) || (linked && name !== "index.html" && f.endsWith(".html") && text.includes("sagebrush-app.js"))) hits.push(name);
+    }
+  };
+  walk(DIST);
+  return hits;
+}
+
 async function cases() {
   if (process.env.ONLY === "C-3") { for (let i = 0; i < Number(process.env.REPEAT ?? 20); i++) await caseC3(); return; }
   // (the host clock took effect (the test review 51c26387): the harness, a page and a worker each read it, logged; with
@@ -522,14 +543,16 @@ async function cases() {
     const s = await t.state(), k = await t.counts();
     c("C-1.gpc", posts().length === 0 && s.a === null && s.b === null && putsAB(k) === 0, `gpc: ${posts().length} posts, ${J(s)} ${J(k.idb)}`);
     await b.stop(); });
-  // C-2: only consent.ts (and the bundle that holds it) contains a measurement path
+  // C-2: only consent.ts on the client (and the page that holds it) contains a measurement path
   await one("C-2", async () => { const hits = [];
-    // (the sources git knows, tracked or new; build output such as dist/ and site/public/ is ignored)
+    // The Worker route, handler and rate-limit config are server code, kept out of client builds by the import check.
     const listed = spawnSync("git", ["ls-files", "--cached", "--others", "--exclude-standard", "--", "."], { cwd: here, encoding: "utf8" }).stdout.split("\n").filter(Boolean);
-    for (const f of listed) { const p = join(here, f); if (/\.(ts|js|mjs|html)$/.test(f) && !/(^|\/)test-[^/]*$/.test(f) && existsSync(p) && readFileSync(p, "utf8").includes("/api/active")) hits.push(relative(here, p)); }
-    const distHits = [];
-    const walkDist = (d) => { for (const f of readdirSync(d)) { const p = join(d, f); if (statSync(p).isDirectory()) walkDist(p); else if (/\.(js|html)$/.test(f) && readFileSync(p, "utf8").includes("/api/active")) distHits.push(relative(DIST, p)); } };
-    walkDist(DIST);
+    for (const f of listed) {
+      if (CLOUD.test("web/" + f) || !/\.(ts|js|mjs|html)$/.test(f) || /(^|\/)test-[^/]*$/.test(f)) continue;
+      const p = join(here, f);
+      if (existsSync(p) && readFileSync(p, "utf8").includes("/api/active")) hits.push(f);
+    }
+    const distHits = counterPages("/api/active");
     c("C-2", hits.join() === "consent.ts" && distHits.join() === "index.html", `sources ${J(hits)}, dist ${J(distHits)}`); });
   // C-2a: consent "no": one consent read, the notes removed, no lock, timer or fetch after it
   await one("C-2a", async () => { reset(); const { b, t } = await fresh();
@@ -797,9 +820,8 @@ async function cases() {
     return { took, same: J(before) === J(after) };
   }, (r) => r.took < SIGNOUT_MS + 2_000 && r.same);
   // C-8.static: active.ts and consent.ts are bundled into the "/" page only (the production dist)
-  await one("C-8.static", async () => { const hits = [];
-    const walkDist = (d) => { for (const f of readdirSync(d)) { const p = join(d, f); if (statSync(p).isDirectory()) walkDist(p); else if (/\.(js|html|mjs)$/.test(f) && readFileSync(p, "utf8").includes("sb-active-b")) hits.push(relative(DIST, p)); } };
-    walkDist(DIST);
+  await one("C-8.static", async () => {
+    const hits = counterPages("sb-active-b");
     const harnessStrings = ["__sbHarness", "__SB_MEASURE_TEST__", "MEASURE_BARRIER"].filter((s) => readdirSync(DIST).some((f) => /\.(js|html)$/.test(f) && readFileSync(join(DIST, f), "utf8").includes(s)));
     c("C-8.static", hits.join() === "index.html" && harnessStrings.length === 0, `the counter's code in ${J(hits)}; harness strings ${J(harnessStrings)}`); });
   // C-0 and C-8.origin: the unmodified production page, on the real origin (one POST after idle) and on an unlisted one (none)

@@ -3,8 +3,10 @@
 // whose it is, how long and how much) and put back when the notebook is opened again, on its own page or beside a chat.
 // Cell by cell, as the notebook itself takes in a change made elsewhere: a cell the store still has as it was gets the text;
 // one changed or removed there since keeps what it has, and the text typed is put in a cell of its own beside it.
+// One that isn't the last text typed (that didn't fit) is never put in by itself: it's offered, and stays kept till that is
+// answered.
 // Only text: a cell deleted or moved just before the page went is as it was, and what a run gave is not kept here.
-import { keepFile, mayBeLeft, settling, takeLeft } from "../agents/page/kept-files";
+import { inTab, keepFile, leaveTab, leftFor, mayBeLeft, settling, tabText, takeLeft, takeTab } from "../agents/page/kept-files";
 import type { Kept } from "../agents/page/location-file";
 import { UNSAVED_PREFIX } from "../workspace/hostlink/sign-out";
 
@@ -39,11 +41,21 @@ export function backIn(t: Typed, now: Cell[]): { set: Cell[]; insert: { type?: s
   return set.length || insert.length ? { set, insert } : null;
 }
 
+/** An earlier text, offered over the notebook: put in, or let go of. */
+export function askBar(name: string, answer: (put: boolean) => void): HTMLElement {
+  const el = document.createElement("div"), say = document.createElement("span");
+  el.className = "cells-kept";
+  el.setAttribute("role", "status");
+  say.textContent = `There is an earlier text of yours of ${name} that isn't saved: what you typed after it couldn't be kept.`;
+  const button = (label: string, put: boolean) => { const b = document.createElement("button"); b.type = "button"; b.textContent = label; b.onclick = () => { el.remove(); answer(put); }; return b; };
+  el.append(say, " ", button("Put it back", true), " ", button("Drop it", false));
+  return el;
+}
 /** Keeps what's typed in `nb` while it shows the notebook `ref` of this browser's (`shown()`: still), named `name()` to the
  *  person, and puts back what a page gone before this one left of it. `end(true)`: nothing of it is kept any more. */
-export function keepCells(nb: Nb, o: { ref: string; name: () => string; shown: () => boolean; back: () => void }): { ref: string; end: (drop: boolean) => void } {
+export function keepCells(nb: Nb, o: { ref: string; name: () => string; shown: () => boolean; back: () => void; /** shows askBar's */ ask: (bar: HTMLElement) => void }): { ref: string; end: (drop: boolean) => void } {
   const k = UNSAVED_PREFIX + JSON.stringify(["browser", `notebook:${o.ref}`]);
-  let on = true, sent: Cell[] | undefined, last: Kept | null = null;
+  let on = true, sent: Cell[] | undefined, last: Kept | null = null, asking: HTMLElement | null = null;
   const typed = (): Kept | null => {
     if (!on) return null;
     // (left for another notebook: as it was then, till the saves made as it was left are done)
@@ -65,18 +77,28 @@ export function keepCells(nb: Nb, o: { ref: string; name: () => string; shown: (
   nb.on("saved", (t: unknown, of?: { left?: boolean }) => { if (!of?.left && on && o.shown()) { if (!/^not saved/.test(String(t))) sent = undefined; keep(); } });
   void (async () => {
     await settling();
-    if (!on || !mayBeLeft(k)) return;
+    if (!on || (!mayBeLeft(k) && !inTab(k, "notebook"))) return;
     // (shown before it can be written, or while another tab writes it: once it can)
     await new Promise<void>((ok) => { const look = () => { if (!nb.readOnly) ok(); }; nb.on("readonly", look); look(); });
     if (!on || !o.shown()) return;
-    const left = await takeLeft(k, "notebook");
-    if (!left) return;
-    let t: Typed | null = null;
-    try { t = JSON.parse(left.text); } catch {}
-    if (!on || !o.shown() || !Array.isArray(t?.cells) || !Array.isArray(t.was)) return;
-    const edits = backIn(t, only(nb.cells().map((c) => ({ id: c.id, type: c.type, code: c.ta.value }))));
-    if (edits) { await nb.applyEdits(edits, { run: false }); o.back(); }
-    keep();
+    const put = async (text: string) => {
+      let t: Typed | null = null;
+      try { t = JSON.parse(text); } catch {}
+      if (!on || !o.shown() || !Array.isArray(t?.cells) || !Array.isArray(t.was)) return false;
+      const edits = backIn(t, only(nb.cells().map((c) => ({ id: c.id, type: c.type, code: c.ta.value }))));
+      if (edits) { await nb.applyEdits(edits, { run: false }); o.back(); }
+      return true;
+    };
+    // (an earlier text: a closed page's still, till it's answered; what is typed meanwhile is apart from it)
+    const tab = tabText(k), alone = tab?.old && !leaveTab(k) ? { text: tab.text, old: true, drop: () => void takeTab(k, "notebook") } : null;
+    const left = alone ?? (inTab(k, "notebook") ? null : await leftFor(k, "text"));
+    if (left?.old) {
+      if (!on || !o.shown()) return;
+      o.ask((asking = askBar(o.name(), (yes) => void (async () => { if (!yes || await put(left.text)) left.drop(); })().catch((e) => console.warn("typed text:", e)))));
+      return;
+    }
+    const its = takeTab(k, "notebook") ?? await takeLeft(k, "notebook");
+    if (its && await put(its.text)) keep();
   })().catch((e) => console.warn("typed text:", e));
-  return { ref: o.ref, end(drop) { if (on && drop) keepFile(k, null); on = false; } };
+  return { ref: o.ref, end(drop) { if (on && drop) keepFile(k, null); on = false; asking?.remove(); } };
 }
