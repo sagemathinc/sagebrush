@@ -1,7 +1,7 @@
 // ci: web-hosts.1 order=62 runner=bun chrome
 // The LaTeX editor's own page (/tex-frame/, web/latex/frame.ts) for a .tex of a paired host, in headless Chromium with the
-// assembled host (host/src/main.ts): one is kept ready, out of sight and out of reach of the keyboard, once a host is paired
-// (none before); the next .tex opened is shown in that very page, moved to the pane as it is, and another is made after it.
+// assembled host (host/src/main.ts): a spare waits for the list, the chat and a quiet connection. None on a phone or
+// a slow or metered connection. The next .tex takes the spare when available, and another is made after it.
 // What is typed there is written on the host, and Run runs its Sage code, whose classes are fetched only then. Nothing of
 // the notebook page is loaded for it. In a browser that can't move a loaded frame (no moveBefore) none is kept, and a
 // .tex opens in a page of its own. It opens as the document alone or in
@@ -14,6 +14,8 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { devtoolsPort, startServe } from "../test-port.mjs";
 import { startHost } from "../../host/src/main.ts";
+import { VerbTable } from "../../host/src/verbs.ts";
+import { chatId, synthChat } from "../../host/test/synth-chats.mjs";
 import preview from "../preview/worker.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -43,6 +45,8 @@ writeFileSync(at("parts.tex"), tex(`\\hyperlink{ch:40}{To the fortieth} \\hyperl
 const STUBS = new URL("../../host/test/stubs/", import.meta.url).pathname;
 process.env.STUB_LOG = join(home, "stub.log");
 const hostOpts = { dir: join(home, ".sagebrush-host"), name: "lab box", home, work: join(home, "work"), origins: [origin], site: origin, given: { claude: join(STUBS, "claude"), codex: join(STUBS, "codex") }, log: () => {} };
+const chat = chatId(1);
+synthChat(join(hostOpts.dir, "chats"), { id: chat, title: "The proof", turns: 3, say: () => ({ agent: "The lemma holds." }) });
 const H = startHost({ ...hostOpts, port: 0 });
 const LOC = `machine:${H.transport.keys.id}`;
 
@@ -55,10 +59,13 @@ try {
   await new Promise((r) => (cdp.onopen = r));
   let n = 0;
   const waiting = new Map(), exceptions = [];
-  let without = false;
+  let without = false, texBytes = 0;
+  const downloads = new Set();
   cdp.onmessage = (e) => {
     const m = JSON.parse(e.data);
     if (m.id && waiting.has(m.id)) (waiting.get(m.id)(m.result ?? m.error), waiting.delete(m.id));
+    else if (m.method === "Network.responseReceived" && /^\/(tex-frame\/|sagebrush-latex[^/]*\.js|katex\/katex.min.css)$/.test(new URL(m.params.response.url).pathname)) downloads.add(m.params.requestId);
+    else if (m.method === "Network.loadingFinished" && downloads.delete(m.params.requestId)) texBytes += m.params.encodedDataLength;
     else if (m.method === "Runtime.exceptionThrown") exceptions.push(m.params.exceptionDetails.exception?.description ?? m.params.exceptionDetails.text);
     // (what's held back stays held back till Fetch.disable, or can't be had: `without`)
     else if (m.method === "Fetch.requestPaused") { if (without) cdp.send(JSON.stringify({ id: ++n, method: "Fetch.failRequest", params: { requestId: m.params.requestId, errorReason: "InternetDisconnected" } })); }
@@ -100,8 +107,43 @@ try {
   await go(`${origin}/agents/?speed=20&setup=2`);
   ok("TP-none", !(await seen(`!!${spare}`, 3000)), "with no host paired, no editor's page is kept ready");
 
-  // ---- paired: one is ready, out of sight; the first .tex is shown in it
+  // ---- A browser idle callback can fire even while the list or the open chat is on its way.
+  await send("Network.enable");
+  await send("Network.setCacheDisabled", { cacheDisabled: true });
+  const call = VerbTable.prototype.call, held = new Map();
+  VerbTable.prototype.call = async function (name, raw, ctx) {
+    const wait = held.get(name);
+    if (wait) { wait.asked = true; await wait.promise; }
+    return call.call(this, name, raw, ctx);
+  };
+  const hold = (name) => { const w = Promise.withResolvers(); held.set(name, w); return w; };
+  const list = hold("chat.list"), events = hold("chat.events");
+  const noWarm = async (id, why, ms = 3000) => {
+    await sleep(ms);
+    ok(id, texBytes === 0 && !(await ev(`!!${spare}`)), why + ": zero editor bytes (" + texBytes + " received)");
+    texBytes = 0;
+  };
   await pair();
+  if (!(await there(() => list.asked))) throw Error("no chat.list");
+  await noWarm("TP-list", "while the paired host's list is still coming");
+  list.resolve();
+  const thread = `document.querySelector('.thread[data-thread="${chat}"]')`;
+  await until(`!!${thread}`);
+  await press(thread);
+  if (!(await there(() => events.asked))) throw Error("no chat.events");
+  await noWarm("TP-chat", "while the chat is still coming");
+  events.resolve();
+  VerbTable.prototype.call = call;
+  await until(`document.querySelector("#log").innerText.includes("The lemma holds.")`);
+  // (the host quiet again, but files still arriving)
+  for (let i = 0; i < 4; i++) {
+    await ev(`fetch("/agents/build.json", {cache:"no-store"}).then(r => r.text())`);
+    await sleep(650);
+  }
+  await noWarm("TP-busy", "while other files are arriving", 0);
+  await send("Network.setCacheDisabled", { cacheDisabled: false });
+
+  // ---- paired and quiet: one is ready, out of sight; the first .tex is shown in it
   ok("TP-ready", await seen(ready, 20000), "a host paired: an editor's page is loaded before a file is chosen");
   const hid = await ev(`(() => { const at = document.querySelector('.tex-spare'), f = ${spare}; f.focus(); return { inert: at.inert, aria: at.getAttribute("aria-hidden"), seen: getComputedStyle(f).visibility, focused: document.activeElement === f, right: f.getBoundingClientRect().right, wide: document.documentElement.scrollWidth <= innerWidth, page: f.contentDocument.body.innerText.trim() }; })()`);
   ok("TP-hidden", hid.inert && hid.aria === "true" && hid.seen === "hidden" && !hid.focused && hid.right <= 0 && hid.wide && hid.page === "", "…out of sight, out of the keyboard's and a screen reader's reach, and empty", hid);
@@ -228,6 +270,29 @@ try {
   await send("Network.setCacheDisabled", { cacheDisabled: false });
   await send("Network.setBypassServiceWorker", { bypass: false });
   await send("Page.removeScriptToEvaluateOnNewDocument", { identifier });
+
+  // ---- No spare on a slow or metered connection or phone. Choosing a .tex still fetches it.
+  await send("Network.setCacheDisabled", { cacheDisabled: true });
+  const plain = H.chats.create("claude", "Other work").id;
+  const returnToChat = async () => {
+    texBytes = 0;
+    await go(`${origin}/agents/?speed=20&chat=${plain}`);
+    await until(`!!document.querySelector('.thread.on[data-thread="${plain}"]') && !!${row("one.tex")}`);
+  };
+  for (const [id, connection] of [["save", { saveData: true, effectiveType: "4g" }], ["slow", { effectiveType: "3g" }]]) {
+    const init = await send("Page.addScriptToEvaluateOnNewDocument", { source: `Object.defineProperty(navigator, "connection", {value:${JSON.stringify(connection)}})` });
+    await returnToChat();
+    await noWarm("TP-" + id, id === "save" ? "Save-Data on a wide screen" : "3G on a wide screen", 5000);
+    await send("Page.removeScriptToEvaluateOnNewDocument", { identifier: init.identifier });
+  }
+  await send("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 2, mobile: true });
+  await send("Emulation.setTouchEmulationEnabled", { enabled: true });
+  await returnToChat();
+  await sleep(5000);
+  const early = texBytes, kept = await ev(`!!${spare}`);
+  await press(row("one.tex"));
+  const opened = await seen(`${named("one.tex")} && /The very first/.test(${src}?.value ?? "")`, 20000);
+  ok("TP-phone", !kept && early === 0 && opened && texBytes > 0, "on a narrow touch screen the editor loads only when asked (" + early + " bytes before, " + (texBytes - early) + " on opening)", { kept, opened });
 
   // ---- the page alone: nothing in it
   await send("Page.addScriptToEvaluateOnNewDocument", { source: "window.__asked = 0; addEventListener('message', () => window.__asked++);" });

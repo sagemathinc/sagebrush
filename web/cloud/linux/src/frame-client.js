@@ -1167,7 +1167,9 @@ function codexTurn({ id: tid, chat: id, model, effort: wanted, prompt, pictures:
   };
   /** A picture it drew comes with the item: its bytes to the page, which keeps it, then the step's end. */
   const drew = (it) => {
-    const on = typeof it.revisedPrompt === "string" ? it.revisedPrompt : "", data = typeof it.result === "string" ? it.result : "", size = Math.floor((data.length * 3) / 4);
+    const on = typeof it.revisedPrompt === "string" ? it.revisedPrompt : "", data = typeof it.result === "string" ? it.result : "";
+    // (its size as bytes: the = at the end of base64 are none)
+    const size = Math.floor((data.length * 3) / 4) - (/=*$/.exec(data.slice(-2))[0].length);
     const failed = it.status === "failed" || !!it.failure;
     let why = failed ? undrawn(it) : size > DRAWN_MAX ? `drawn, but too large to show here: ${(size / 1e6).toFixed(1)} MB, over ${DRAWN_MAX / 1e6} MB` : null;
     if (!why) try { post({ drew: { turn: tid, call: String(it.id).slice(0, 200), bytes: Uint8Array.from(atob(data), (c) => c.charCodeAt(0)) } }); } catch { why = "drawn, but it isn't a picture that can be shown here"; }
