@@ -1,0 +1,27 @@
+// cycles, fixed points, images of sets and sequences, orbits
+G := Sym(5); g := G!(1,2,3); h := G!(1,2)(3,4);
+CycleStructure(g); CycleStructure(h); CycleStructure(Id(G));
+CycleDecomposition(h); CycleDecomposition(Id(G)); Cycle(h,3); Cycle(h,5);
+Cycle(h,7);
+Cycle(h);
+Fix(h); Fix(sub<G|h>); Support(h); Support(sub<G|h>); Support(G); Fix(G!1); Support(G!1);
+[1,2,3]^g; {1,4}^g; {@ 1,4 @}^g; <1,2>^g; [[1,2],[3,4]]^h; {{1,2},{3,4}}^g eq {{1,4},{2,3}}; {}^g; []^g; [1,1]^g; {* 1,1,2 *}^g; [1..3]^g; {1..3}^g;
+[7]^g;
+7^g;
+[* 1, 2 *]^g;
+"a"^g;
+G := Sym(4);
+Orbit(G, <1,2>); Orbit(Alt(4), {1,2}); {@ 1,2 @}^G; {1,2}^G; 1^G; [1,2]^G eq Orbit(G,[1,2]); #({1,2}^G); {}^G; Type(1^G);
+Orbit(G, {1,7});
+7^G;
+{1,7}^G;
+{2,1}^G!(1,2) eq {1,2};
+Stabilizer(Sym(5),[1,7]);
+#Stabilizer(Sym(5),[1,2]); #Stabilizer(Sym(5),<1,2>); Stabilizer(G,[]);
+CycleStructure(1);
+Fix(1);
+Transitivity(G); Transitivity(Alt(5)); Transitivity(DihedralGroup(5)); Transitivity(sub<G|(1,2)>); Transitivity(Sym(1)); Transitivity(Alt(3)); Transitivity(Alt(4)); Transitivity(sub<Sym(3)|>);
+IsTransitive(G,4); IsTransitive(G,5); IsTransitive(Alt(5),3); IsTransitive(Alt(5),4); IsTransitive(G,0); IsTransitive(sub<Sym(3)|(1,2)>,1); IsTransitive(G,-1);
+IsPrimitive(DihedralGroup(4)); IsPrimitive(DihedralGroup(5)); IsPrimitive(G); IsPrimitive(sub<G|(1,2)>); IsPrimitive(Sym(1)); IsPrimitive(CyclicGroup(4));
+IsRegular(CyclicGroup(4)); IsRegular(Sym(3)); IsRegular(Sym(1)); IsSemiregular(CyclicGroup(4)); IsSemiregular(sub<G|(1,2)(3,4)>); IsSemiregular(sub<G|>); IsSemiregular(sub<Sym(5)|(1,2)(3,4)>);
+IsAlternating(Sym(1)); IsAlternating(Sym(2)); IsSymmetric(Sym(1)); IsSymmetric(Alt(2)); IsAlternating(Alt(2)); IsAlternating(Alt(3)); IsAltsym(Sym(2)); IsAltsym(Alt(3)); IsSymmetric(sub<Sym(3)|(1,2,3),(1,2)>); IsAltsym(DihedralGroup(4)); IsAltsym(Alt(2)); IsAlternating(CyclicGroup(3));

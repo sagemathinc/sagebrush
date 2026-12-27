@@ -5801,7 +5801,15 @@ def _pow(a, b, pos=None, op="^"):
     if _is_perm_group(b):
         if getattr(a, "_marked", False) is True or getattr(b, "_marked", False) is True:
             raise _groups().points_refusal()
+        if _int(a) or isinstance(a, (MSeq, MRange, MSet, MTuple)):
+            if _int(a) and not 1 <= a <= b.n:
+                raise MagmaError("Cannot apply permutation to this object", "'%s'" % op, True, pos)
+            import _magma_groups_more
+            return _magma_groups_more.orbit(b, a, "'%s'" % op, pos)
         raise MagmaError("a permutation group as an exponent is not supported yet (Orbit(G, x) is)", "'%s'" % op, True, pos)
+    if isinstance(b, _MPerm) and (_int(a) or isinstance(a, (MSeq, MRange, MSet, MTuple, MList, str))):
+        import _magma_groups_more
+        return _magma_groups_more.image(a, b, pos)
     if isinstance(a, _MPerm) and (isinstance(b, bool) or not isinstance(b, (int, _MPerm))):
         raise _bad_types(op, (a, b), pos)  # (g^1.1: Magma's, never a conversion error)
     if isinstance(a, _MPerm) and isinstance(b, _MPerm) and not _same_degree(a, b):
@@ -12978,6 +12986,10 @@ _CALL_POS_NAMES = frozenset((
     "SetVerbose GetVerbose IsVerbose "
     "Alt Append Center ChangeRing CharacteristicPolynomial Coefficients Coercion ConjugacyClasses CyclicGroup DefiningPolynomial Derivative DerivedSubgroup DirectProduct Embed "
     "AbelianInvariants BaseChange BaseExtend bInvariants cInvariants Curve EllipticCurve Id Invariants IsIdentity EllipticCurveFromjInvariant EllipticCurveWithjInvariant IsEllipticCurve IsId IsIsogenous IsOrder IsOrdinary IsPoint IsSupersingular Points QuadraticTwist RationalPoints Scheme WeilPairing "
+    "AlternatingGroup Centre CommutatorSubgroup Core CosetAction CosetImage CosetKernel Cycle CycleDecomposition CycleStructure "
+    "DerivedLength DerivedSeries Fix GeneratorsSequence GSet IsAlternating IsAltsym IsCyclic IsElementaryAbelian IsNormal IsPerfect "
+    "IsRegular IsSemiregular IsSimple IsSoluble IsTrivial LowerCentralSeries NilpotencyClass NormalClosure NumberOfGenerators RightTransversal "
+    "SolubleResidual Transitivity Transversal WreathProduct Exponent FactoredOrder IsNilpotent Rep Representative Support "
     "FiniteField GF GaloisField Generator Identity Include Insert Integral IsAbelian IsSolvable IsSubfield IsTransitive IsZero MinimalPolynomial Ngens Norm "
     "NthPrime PrimesInInterval PrimesUpTo "
     "Abs DivisorSigma Floor Gamma0 IsPrime Seqint "
@@ -17796,6 +17808,36 @@ for _name in _CURVES:
     globals()[_name] = _curves_intrinsic(_name)
 
 
+def _groups_intrinsic(name):
+    """The intrinsic `name` of lib/_magma_groups_more.py, loaded at the first call of one of them."""
+    def intrinsic(*args):
+        import _magma_groups_more
+        return getattr(_magma_groups_more, name)(*args)
+    intrinsic.__name__ = intrinsic.__qualname__ = name
+    return intrinsic
+
+
+for _name in """AlternatingGroup Centre CommutatorSubgroup Core CosetAction CosetImage CosetKernel Cycle CycleDecomposition CycleStructure DerivedLength
+DerivedSeries Fix GeneratorsSequence GSet IsAlternating IsAltsym IsCyclic IsElementaryAbelian IsNormal IsPerfect IsRegular IsSemiregular IsSimple IsSoluble
+IsTrivial LowerCentralSeries NilpotencyClass NormalClosure NumberOfGenerators RightTransversal SolubleResidual Transitivity Transversal WreathProduct""".split():
+    globals()[_name] = _groups_intrinsic(_name)
+
+
+def _of_groups(name):
+    """An intrinsic that Magma has for other kinds of values too: here for permutation groups and permutations."""
+    f = _groups_intrinsic(name)
+    def intrinsic(*args):
+        if len(args) == 1 and not (_is_perm_group(args[0]) or isinstance(args[0], _MPerm)):
+            raise MagmaError("%s of a %s is not supported yet" % (name, _type_of(args[0])), "'%s'" % name)
+        return f(*args)
+    intrinsic.__name__ = intrinsic.__qualname__ = name
+    return intrinsic
+
+
+for _name in "Exponent FactoredOrder IsNilpotent Rep Representative Support".split():
+    globals()[_name] = _of_groups(_name)
+
+
 def BlockMatrix(m, n, Q):
     import _magma_matrix
     return _magma_matrix.BlockMatrix(m, n, Q)
@@ -19096,9 +19138,20 @@ def _perm_member(G, x):
         raise MagmaError("Arguments have no covering structure", "'in'", True)
 
 
+class _OwnIntrinsics(dict):
+    """What intrinsics that other kinds of arguments share do for a permutation group or its elements (lib/_magma_groups_more.py,
+    loaded when one is called)."""
+
+    def __init__(self, names):
+        dict.__init__(self, ((name, _groups_intrinsic(name)) for name in names.split()))
+
+
 class _MSymGroup:
     """Sym(n): the symmetric group on 1 .. n (GrpPerm), its elements the
     permutations, composed left to right as Magma's: i^(p*q) = (i^p)^q."""
+
+    _own_intrinsics = _OwnIntrinsics("Degree Exponent FactoredOrder Generators IsNilpotent IsPrimitive IsSymmetric IsTransitive Orbit Rep Representative Set "
+                                     "Stabiliser Stabilizer Support")
 
     _marked = False  # (True: on the points of a quotient, lib/_magma_groups.py _QuotientSym)
 
@@ -19204,6 +19257,7 @@ class _MPerm:
     """A permutation of 1 .. n, an element of Sym(n) (GrpPermElt)."""
 
     __slots__ = ("G", "images")
+    _own_intrinsics = _OwnIntrinsics("IsId IsIdentity Support")
 
     def __init__(self, G, images):
         self.G, self.images = G, tuple(images)
@@ -19305,6 +19359,23 @@ class _MPerm:
         return -1 if sum(len(c) - 1 for c in self._cycles()) % 2 else 1
 
 
+@_signature("SymmetricGroup", "Cat", "RngIntElt", ret="Grp")
+def _symmetric_group_cat(C, n, name="SymmetricGroup"):
+    """SymmetricGroup(GrpPerm, n) is SymmetricGroup(n)."""
+    if C in ("GrpPC", "GrpFP", "GrpGPC"):
+        raise _arg_error(name, "%s of the category %s is not supported yet" % (name, C))
+    if C not in ("GrpPerm",):
+        raise _bad_types(name, (C, n), _call_pos(name))
+    if n < 1:
+        raise _arg_error(name, "Argument 2 (%d) should be >= 1" % n)
+    return _sym(n, name)
+
+
+@_signature("Sym", "Cat", "RngIntElt", ret="Grp")
+def _sym_cat(C, n):
+    return _symmetric_group_cat(C, n, "Sym")
+
+
 @_signature("SymmetricGroup", "SetEnum", ret="GrpPerm")
 @_signature("SymmetricGroup", "RngIntElt", ret="GrpPerm")
 def _symmetric_group(n):
@@ -19337,6 +19408,8 @@ class _MDihedralGroup:
     reflection i -> n + 1 - i ((1, 2) for n = 3, where Magma's is Sym(3)
     and prints as one). Checked against Magma 2.18."""
 
+    _own_intrinsics = _MSymGroup._own_intrinsics
+
     def __init__(self, n):
         self.n = self._n = n
         # (DihedralGroup(3) is Magma's Sym(3), printed without its
@@ -19368,8 +19441,8 @@ class _MDihedralGroup:
         return 2 * self.n
 
     def __iter__(self):
-        # (Magma lists its elements in an order of its own)
-        raise MagmaError("iterating over a dihedral group is not supported yet")
+        import _magma_groups_more
+        return _magma_groups_more.iterate(self)
 
     def _identity(self):
         return _MPerm(self, tuple(range(1, self.n + 1)))
@@ -19828,7 +19901,7 @@ _STR_ARGS = {"Error": None, "SetVerbose": None, "GetVerbose": None, "IsVerbose":
              "Append": {1}, "Include": {1}, "Exclude": {1}, "Insert": {2},
              "Reverse": {0}, "StringToInteger": {0}, "EllipticCurve": {0},
              "ModularSymbols": {0}, "Newforms": {0}, "PolynomialRing": {2},
-             "CyclicGroup": {0}, "DihedralGroup": {0}}  # (a category is a string underneath: CyclicGroup(GrpPerm, n))
+             "AlternatingGroup": {0}, "CyclicGroup": {0}, "DihedralGroup": {0}, "Sym": {0}, "SymmetricGroup": {0}}  # (a category is a string underneath: CyclicGroup(GrpPerm, n))
 # Intrinsics taking integers only, at these positions: a rational there,
 # an integral one too (Rationals()!4, 8/2), is Magma's "Bad argument types"
 # (checked against Magma, CORR-765-1).
@@ -19989,6 +20062,9 @@ def _guarded(name, f):
         if args:
             own = getattr(type(args[0]), "_own_intrinsics", None)
             if own is not None and name in own and not kw:  # (a curve over a finite field, its points: lib/_magma_curves.py)
+                for a in args:
+                    if getattr(a, "_marked", False) is True:
+                        _groups().show_points(a)
                 return own[name](*args)
         for a in args:
             if getattr(a, "_marked", False) is True and name not in _MARKED_TAKEN:
