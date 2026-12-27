@@ -340,6 +340,7 @@ await hostPage("agents-host-open", { ms: 25 }, async (K) => {
     await fresh();
     const old = () => ({ error: { code: -32601, message: "no such method" } });
     at["chat.events"] = (p) => { delete p.end; delete p.before; delete p.bytes; delete p.waiting; delete p.brief; }; at["chat.follow"] = at["chat.files"] = old;
+    await fresh();
     const id2 = BIG(6), n2 = await show(id2);
     await quiet();
     const p0 = await part();
