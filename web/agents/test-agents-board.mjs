@@ -523,7 +523,7 @@ try {
   await click(row(night, ID2)); await has(MAIN, /From tonight/, 5000);
   await type(box, "Good.");
   await H2.stop();
-  await has(LIST, /workshop: offline/, 10000);
+  await has(LIST, /workshop is offline\./, 10000);
   await press("Reply", P + ".reply");
   ok("B-off", await has(P + ".reply .say", /workshop|No answer/, 15000) && (await ev(`document.querySelector(${JSON.stringify(box)}).value`)) === "Good.", "its computer is off: said, and the words stay in the box", await text(P + ".reply"));
   await go(`${origin}/agents/?speed=20&board`); await has(LIST, /gcd/, 15000); await press("Post an instruction", P + ".list-top"); await has(FORM, /workshop is offline/, 5000);

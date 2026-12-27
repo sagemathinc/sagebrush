@@ -889,7 +889,7 @@ C.stopAll();
     if (how === "the host starts again") { Q.stopAll(); Q = R3(at, note); Q.resume(); } else Q.paused = null;
     await until(() => answers(Q.get(id), "and then (open: b.md)") === 1, 8000); await until(() => !Q.isRunning(id));
     const ends = log().filter((e) => ["turn_error", "turn_finished"].includes(e.params.event?.type)).map((e) => e.params.event.code ?? e.params.event.outcome), n = began();
-    ok(st === "delivered" && ends.join() === "host_stopped,error,completed,completed,completed" && answers(Q.get(id), "on that (open: a.md)") === 1 && answers(Q.get(id), "and then (open: b.md)") === 1 && !log().some((e) => e.params.state === "dropped" && e.params.id !== "never-came"), `…its turn is cut off, and says so; what waited runs, in its order and once, with what was open`, [st, ends, ["n2", "n3", "n4"].map((m) => receipts3(Q.get(id), m).join())]);
+    ok(st === "delivered" && ends.join() === "host_stopped,error,completed,completed,completed,completed" && log().filter((e) => e.method === "chat.message" && /^on-/.test(e.params.id)).length === 1 && answers(Q.get(id), "on that (open: a.md)") === 1 && answers(Q.get(id), "and then (open: b.md)") === 1 && !log().some((e) => e.params.state === "dropped" && e.params.id !== "never-came"), `…its turn is cut off, and says so, and goes on; what waited runs, in its order and once, with what was open`, [st, ends, ["n2", "n3", "n4"].map((m) => receipts3(Q.get(id), m).join())]);
     Q.stopAll(); const Z = R3(at, note); Z.resume();
     ok(!Z.isRunning(id) && began() === n && !existsSync(join(at, id, "waiting.json")), "…and not again after another start", began()); Z.stopAll();
   });

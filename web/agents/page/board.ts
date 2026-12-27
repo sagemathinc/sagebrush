@@ -9,8 +9,10 @@ import { $, toast } from "./dom";
 import { boardPlace, fileMode, leavePlaces, onlyPlace, placeMoves, stateOfNew, syncPlaceUrl } from "./home";
 import { boardWaits } from "./first-paint";
 import { heldHere, isKnown, knownHere, onBack, onShut, threadHere, withGlobal } from "./global";
+import { onAccountHosts } from "./host-follow";
 import { onOurs, openLink } from "./host-live";
 import { over } from "./left";
+import { howToUpdate, UNTOLD, untold } from "./missing";
 import { keepPlace } from "./read-place";
 import { md, typeset } from "./render";
 import { state } from "./session";
@@ -57,6 +59,7 @@ async function load(): Promise<View | null> {
     //  where it's drawn (board.css keeps what it draws inside its own box)
     markdown: (e, text) => { e.innerHTML = md(text); for (const x of e.querySelectorAll("[style]")) x.removeAttribute("style"); typeset(e); },
     side: () => $("#home-side").click(),
+    untold: () => (untold() ? UNTOLD : ""), update: (id) => howToUpdate(id)(),
     at: (k) => { at = k; address(true); },
   })), () => { opening = null; return null; });
   return opening;
@@ -125,6 +128,8 @@ export function mountBoardPlace() {
     else if (boardPlace.on && (e.target as Element).closest?.("#brand, #new, #threads .thread, #threads .asks-row, #tasks button.task, #side-files .ft-row:not(.ft-dir)")) hide(false);
   }, true);
   const sync = () => boards.sync();
+  let was = false;
+  onAccountHosts(() => { if (was !== (was = untold())) view?.changed(null); });
   onOurs.add(sync);
   window.addEventListener(HOSTS_CHANGED, sync);
   window.addEventListener("storage", (e) => { if (e.key === null || e.key === "sb-hosts-v1") sync(); else if (e.key === BOARD_SEEN) drawRow(); });

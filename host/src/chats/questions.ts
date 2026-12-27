@@ -10,7 +10,8 @@
 //     something. One sent into a running turn may still wait while the agent goes on with what it was doing: that one is
 //     with the agent once its driver says so (a receipt, "read"). An answer that never was (its message dropped, its
 //     turn over before that, or a receipt "unread" from a restart) leaves its question open again. So does the note of a
-//     dismissal: it's given again.
+//     dismissal: it's given again. When the host gives such an answer again itself, as its turn goes on, its message says
+//     which questions that answers (`answering`), and it's the same with them.
 //   - Ids are q1, q2, … in the order asked, never used twice in a conversation.
 // (A question from a host before ids were kept has none in the log: it's given its number, and, as it was then, the
 //  person's next message closes it (if that reaches the agent), or the next question.)
@@ -125,7 +126,9 @@ export class Questions {
     } else if (e.method === "chat.message" && id !== undefined) {
       if (p.command === true) this.commands.add(id); else this.commands.delete(id);
       this.failed.delete(id);
-      if (typeof p.answers === "string") { const q = this.close(p.answers); if (q) this.sent.set(id, [q]); }
+      // (the host gives the agent answers again that it never had, in a message of its own)
+      if (Array.isArray(p.answering)) { const qs = p.answering.flatMap((x) => this.close(String(x)) ?? []); if (qs.length) this.sent.set(id, qs); }
+      else if (typeof p.answers === "string") { const q = this.close(p.answers); if (q) this.sent.set(id, [q]); }
       else if (p.author === "person") { const qs = this.closeOld(); if (qs.length) this.sent.set(id, qs); }
       if (turn) this.give(id, turn, false);
     } else if (e.method === "chat.receipt" && id !== undefined) {

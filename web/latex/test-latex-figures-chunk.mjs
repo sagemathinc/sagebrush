@@ -21,6 +21,8 @@ import { pathToFileURL, fileURLToPath } from "node:url";
 import { algorithmPlugins } from "./algorithm-build.mjs";
 import { declaresBoxes, declaresExam, Engine } from "./engine/pipeline.mjs";
 import { itemKey, WRAPPER_VERSION } from "./engine/sagetex.mjs";
+import { installSageShow } from "./engine/render.mjs";
+installSageShow(await import("./engine/sageshow.mjs"));
 
 const results = [];
 const check = (name, ok, detail) => { results.push([name, !!ok]); if (!ok) console.log("FAIL", name, JSON.stringify(detail)?.slice(0, 800)); };
@@ -43,11 +45,15 @@ try {
   writeFileSync(join(built, "sagebrush-math.js"), `import k from ${JSON.stringify(pathToFileURL(katexPath).href)};\nexport const renderToString = k.renderToString;\nexport const __renderToHTMLTree = k.__renderToHTMLTree;\n`);
   // (the math fix-ups' chunk: a label KaTeX can't typeset asks for it, #18158; the journals' and the front
   //  matter's, for AASTeX's bibliography, with natbib's above)
-  const more = ["mathfix:math", "journals", "frontmatter"].map((x) => x.split(":")).map(([m, name = m]) => [m, `sagebrush-latex-${name}.js`]);
+  const more = ["mathfix:math", "journals", "frontmatter", "redraw"].map((x) => x.split(":")).map(([m, name = m]) => [m, `sagebrush-latex-${name}.js`]);
   for (const [m, name] of more) {
     const r = await Bun.build({ entrypoints: [join(here, "engine", m + ".mjs")], outdir: built, naming: name, target: "browser", format: "esm", minify: true, define });
     if (!r.success) throw new Error("bundling " + m + ": " + r.logs.join("; "));
   }
+  // (whether it came, and whether it drew an edit in part: engine/redraw.mjs says "part" at that)
+  const redrawFile = join(built, "sagebrush-latex-redraw.js"), redrawCode = readFileSync(redrawFile, "utf8"), said = redrawCode.replaceAll(/(["`])part\1/g, '(self.redrawn="part")');
+  if (said === redrawCode) throw new Error("the redraw chunk doesn't say part");
+  writeFileSync(redrawFile, "self.redrawLoaded = true;\n" + said);
   const FAILS = 'throw new Error("HTTP 404");\n';
 
   // A request or sequence of requests to a fresh bundled worker: {fail: [chunk file names whose import fails]} -> the worker's reply
@@ -193,6 +199,13 @@ try {
     check("tables-declared", declared.length === 2 && declared.every((r) => r.ok && /<table class="tabular"/.test(html(r)) && !probs(r).length), declared.map(probs));
     const py = await ask({ text: pyDoc, sage: { wrapper: WRAPPER_VERSION, saved: saved(pyDoc, ["\\begin{tabular}{l}RESULT\\end{tabular}"]) } });
     check("tables-pythontex", py?.ok && /<td class="al-l">RESULT<\/td>/.test(html(py)) && !probs(py).length, { problems: probs(py), h: html(py).slice(0, 300) });
+    // (a code item, and natbib's settings, that the text doesn't show: their chunks come after the first look, and the
+    //  document is read again with them, the item's code and the setting as if they had been there)
+    const cs = (n) => "\\csname " + n + "\\endcsname";
+    const lateItem = await ask({ text: doc("A " + cs("sage") + "{1+1} B") });
+    check("late-code-item", lateItem?.ok && lateItem.check?.sage?.length === 1 && lateItem.check.sage[0].err == null && !probs(lateItem).length, { sage: lateItem?.check?.sage, problems: probs(lateItem), h: html(lateItem).slice(0, 300) });
+    const nat = await ask({ text: doc("X \\citep{k}. \\begin{thebibliography}{9}\\bibitem[Ann(2001)]{k} Ann.\\end{thebibliography}", cs("usepackage") + "{natbib}" + cs("setcitestyle") + "{numbers,round}") });
+    check("late-natbib-setting", nat?.ok && html(nat).replace(/<[^>]*>/g, "").includes("X (1).") && !probs(nat).length, { problems: probs(nat), h: html(nat).slice(0, 300) });
     // (a table in an \\input, which the text doesn't declare: its \\cite has its entry in the .bbl made from the .bib, and an
     //  overlay command in a cell asks for beamer's chunk, in the first response)
     const known = [["/p/main.bbl", { absent: true }], ["/p/refs.bib", { text: "@book{knuth, author={Donald Knuth}, title={The Book}, publisher={AW}, year=1984}\n@book{other, author={Ann Other}, title={Uncited}, publisher={AW}, year=1990}\n" }], ["/p/tab.tex", { text: "\\begin{tabular}{l}See \\cite{knuth} \\only<1>{OVER}\\end{tabular}\n" }]];
@@ -244,10 +257,28 @@ try {
       const r = await ask({ text: doc(b) });
       check("lengths-" + name, r?.ok && !probs(r).length && want.every((w) => html(r).includes("width:" + w + ".00pt")), { problems: probs(r), h: html(r).slice(0, 500) });
     }
+    // (so are the boxes with a width of their own, saved boxes and \char; minipage isn't: lengths-not-needed)
+    const boxed = await ask({ text: doc("\\newsavebox{\\q}\\sbox{\\q}{In}\\usebox{\\q}\\makebox[2cm][r]{M}\\parbox{3cm}{P}\\raisebox{2pt}{R}\\char65") });
+    check("lengths-boxes", boxed?.ok && !probs(boxed).length && /In.*width:56\.91pt;text-align:right">M.*class="parbox.*>P.*bottom:2\.00pt">R.*A/s.test(html(boxed)), { problems: probs(boxed), h: html(boxed).slice(0, 700) });
     const failed = await ask({ text: doc(L("\\newlength")) }, { fail: [file] });
     check("lengths-failed", failed?.ok && missing(failed) === 1 && /The document's lengths could not be loaded \(HTTP 404\)/.test(html(failed)) && />x<\/td>/.test(html(failed)), { problems: probs(failed), h: html(failed).slice(0, 500) });
     const plain = await ask({ text: doc("\\setlength{\\parindent}{0pt}\\setlength{\\tabcolsep}{4pt}\\rule{.5\\linewidth}{1pt}\\vspace{2ex}\\hspace*{1em}\\begin{minipage}{5cm}a\\end{minipage}\\begin{tabular}{p{.5\\textwidth}}b\\end{tabular}") }, { fail: [file] });
     check("lengths-not-needed", plain?.ok && !probs(plain).length, probs(plain));
+  }
+
+  // ---- a long document's edits, drawn in part by a chunk of its own: the reply is a fresh worker's; without the chunk
+  //  too, with nothing to say; and a short document doesn't fetch it
+  {
+    const line = (i) => "Paragraph " + i + " with $x_{" + i + "}$ and some more words to fill it.\n\n", long = doc(Array.from({ length: 2000 }, (_, i) => line(i)).join("")), edited = long.replace("Paragraph 900 ", "Paragraph \\emph{900} ");
+    const what = (r) => JSON.stringify([r?.items, r?.check]);
+    const fresh = await ask({ text: edited });
+    check("redraw-first", fresh?.ok && self.redrawLoaded && !self.redrawn && !probs(fresh).length && html(fresh).includes("900"), [self.redrawLoaded, self.redrawn, probs(fresh), fresh?.items?.length, html(fresh).slice(-300)]);
+    for (const [name, fail] of [["edit", []], ["failed", ["sagebrush-latex-redraw.js"]]]) {
+      const r = await ask([{ text: long, doc: 1 }, { text: edited, doc: 1 }], { fail });
+      check("redraw-" + name, r.length === 2 && what(r[1]) === what(fresh) && (self.redrawn === "part") === !fail.length, [r.length, self.redrawn, what(r[1]).slice(0, 300)]);
+    }
+    const short = await ask({ text: doc(line(1)) });
+    check("redraw-not-needed", short?.ok && !self.redrawLoaded, short);
   }
 
   // ---- LaTeX's picture environment, a code item's result and \cref and \nameref: each chunk on demand, in the first

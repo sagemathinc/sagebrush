@@ -14,12 +14,12 @@ import { withoutHistories } from "./tt-hidden";
 import { Notes, type FileNote, type Rename, type Sent } from "./tt-notes";
 import { TtSender } from "./tt-sender";
 import type { Side } from "./tt-carry";
-import { HISTORIES, linesBy } from "./tt-here";
+import { HISTORIES, linesBy, snapBy } from "./tt-here";
 import type { Line } from "./tt-logs";
 import { NotNow, versionLine, type Env, type TtFile } from "./tt-store";
 
 const AT_ONCE = 20;
-const linesHere = linesBy(() => new URL("sagebrush-tt.js", import.meta.url));
+const worker = () => new URL("sagebrush-tt.js", import.meta.url), linesHere = linesBy(worker);
 /** Whose history a key is, of a file of this browser's: its identity and its kind; null: a place's (a host's), or no file's. */
 export function ownKey(key: string): { doc: string; kind: TtFile["kind"] } | null {
   const text = /^file:(.+):text$/.exec(key), board = /^board:local:([^:]+)(:|$)/.exec(key);
@@ -33,6 +33,8 @@ export type VersionsOptions = {
   open(): Promise<Repo>;
   owned(entries: Entry[]): Promise<(e: Entry) => boolean>;
   still(): boolean; sends(): boolean; ended(): Promise<void>;
+  /** the last state of the drive its files here agreed with */
+  agreed(): { generation: number; files: Record<string, string> } | null;
 };
 export class MyVersions {
   private readonly notes = new Notes();
@@ -49,16 +51,15 @@ export class MyVersions {
   constructor(private readonly o: VersionsOptions) {
     this.drive = new TtDrive({
       vid: o.vid, client: o.client, device: browserName(), notes: this.notes, open: o.open, files: () => this.files(), renamed: (after) => this.renamed(after),
-      still: o.still, sends: o.sends, ended: o.ended, gather: () => this.sender.offered(),
+      still: o.still, sends: o.sends, ended: o.ended, agreed: o.agreed, gather: () => this.sender.offered(),
     });
     this.sender = new TtSender({ place: this.drive, notes: this.notes, histories: HISTORIES, fileOf: (k) => this.fileOf(k), may: (e) => this.may(e), mine: o.sends,
-      lines: linesHere });
+      lines: linesHere, snapshot: snapBy(worker) });
   }
   /** `repo` as the sync has it: without the histories, and with what is to go along. */
   hide(repo: Repo): Repo { return withoutHistories(repo, this.drive.along(repo)); }
   /** This page answers for the drive's histories from now on; in the tab that syncs, this browser's are sent. */
   start() {
-    void this.drive.began().catch(() => {});
     this.off.push(this.o.ws.watch(() => { this.listed = null; }));
     this.pages ??= answer(this.drive, (k) => this.fileOf(k));
   }
@@ -90,8 +91,8 @@ export class MyVersions {
   lock() { this.pages?.shut(); this.drive.lock(); }
   /** A sync ended; `moved`: at another state of the drive than the last one. */
   async synced(moved: boolean) {
-    this.drive.synced(moved);
     this.listed = null;
+    await this.drive.synced(moved).catch((e) => { if (!(e instanceof NotNow)) throw e; });
     // (files that are the account's since: moved into My files, or back from Trash)
     const now = [...(await this.files()).keys()].sort().join(" ");
     if (now !== this.seen) { this.seen = now; this.behind = true; }
@@ -115,8 +116,15 @@ export class MyVersions {
   /** What was kept while another account was signed in here is noted as not to go: nothing else will tell it apart, once the
    *  others' turns are forgotten (my-files-bind.ts notePast). */
   async others(): Promise<void> { if (awayFrom(this.o.account, null)) await this.sender.leave((k) => !!ownKey(k)); }
-  /** A file made here by the sync, from the drive's. */
-  pulled(e: Entry) { return this.drive.pulled(identOf(e), relOf(e)); }
+  /** A sync wrote the drive's file at this path here (as the drive has it), or made it here (`e`). */
+  async pulled(e: string | Entry) {
+    if (typeof e !== "string") return this.drive.pulled(relOf(e), identOf(e), true);
+    const path = e.normalize("NFC"), here = await this.o.ws.stat("/" + path);
+    let doc = here && here.kind !== "folder" ? identOf(here) : undefined;
+    // (a name written another way here)
+    if (doc === undefined) { this.listed = null; doc = [...(await this.files())].find(([, f]) => f.path === path)?.[0]; }
+    if (doc !== undefined) await this.drive.pulled(path, doc, false);
+  }
 
   /** The files here that go to the drive, by identity. */
   private files(): Promise<Map<string, Here>> {
@@ -125,7 +133,7 @@ export class MyVersions {
     return (this.listed ??= (async () => {
       const { ws, account } = this.o, entries = await ws.list("/", { recursive: true }), ours = await this.o.owned(entries), away = awayFrom(account, null);
       return new Map(entries.filter((e) => e.kind !== "folder" && !e.trashed && !e.remote && !e.missing && ours(e) && !DRIVE_FOLDER.test(relOf(e)) && !NOT_OURS.test(relOf(e)) && !(away && awayFrom(account, e.updated)))
-        .map((e) => [identOf(e), { path: relOf(e), created: e.created }]));
+        .map((e) => [identOf(e), { path: relOf(e) }]));
     })().catch((e) => { this.listed = null; throw e; }));
   }
   private async fileOf(key: string): Promise<TtFile | null> {
@@ -137,7 +145,7 @@ export class MyVersions {
     const { ws } = this.o;
     if (after === null) return { l: [], last: await new Promise<number>((ok, no) => { const r = ws.ws.transaction("ops", "readonly").objectStore("ops").openKeyCursor(null, "prev"); r.onsuccess = () => ok(Number(r.result?.key ?? 0)); r.onerror = () => no(r.error); }) };
     const ops = await ws.ops(after), rel = (p: string) => p.slice(1).normalize("NFC");
-    return { last: ops.reduce((n, x) => Math.max(n, x.seq ?? 0), after), l: ops.filter((x) => x.op === "rename" && x.to && x.seq !== undefined).map((x) => ({ seq: x.seq!, path: rel(x.path), to: rel(x.to!), folder: x.kind === "folder" })) };
+    return { last: ops.reduce((n, x) => Math.max(n, x.seq ?? 0), after), l: ops.filter((x) => x.op === "rename" && x.kind === "folder" && x.to && x.seq !== undefined).map((x) => ({ seq: x.seq!, path: rel(x.path), to: rel(x.to!) })) };
   }
 
   /** My files as a volume that files come from or go to (tt-carry.ts). */
@@ -173,12 +181,12 @@ export class MyVersions {
         for (const { nb, env } of rows) if (typeof env?.time === "string") its.set(nb, [...(its.get(nb) ?? []), env]);
       }
     }
-    // (another account's, made while it was signed in here, stay)
+    // (another account's, made while it was signed in here, stay; and those of another file whose place this one took)
     for (const [nb, all] of its) {
-      const stay = new Set((await this.notes.get<Sent>("sent", this.drive.id, nb))?.left);
+      const sent = await this.notes.get<Sent>("sent", this.drive.id, nb), stay = new Set(sent?.left), other = all.map((e) => e.time).filter((t) => t <= (sent?.cut ?? ""));
       for (const e of all) if (!this.may(e)) stay.add(e.time);
-      const go = all.filter((e) => !stay.has(e.time));
-      out.push(...(stay.size ? (await linesHere(ownKey(nb)!.kind, all, go, 0, [...stay])).lines : go.map(versionLine)));
+      const go = all.filter((e) => !stay.has(e.time) && !other.includes(e.time));
+      out.push(...(stay.size || other.length ? (await linesHere(ownKey(nb)!.kind, all, go, 0, [...stay], other)).lines : go.map(versionLine)));
     }
     return out;
   }

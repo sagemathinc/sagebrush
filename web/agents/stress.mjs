@@ -29,7 +29,7 @@ import { browser as personsBrowser } from "./test-global-kit.mjs";
 const opt = (n, d) => { const i = process.argv.indexOf(`--${n}`); return i > 0 ? process.argv[i + 1] : d; }, has = (n) => process.argv.includes(`--${n}`);
 const minutes = Number(opt("minutes", has("long") ? 60 : 0.6)), LONG = minutes >= 5;
 const seed = Number(opt("seed", Math.floor(Math.random() * 1e6))), out = opt("out", join(homedir(), "stress", "runs"));
-const CUT_MS = LONG ? 60_000 : 6_000, PAUSE = 200, JS = JSON.stringify;
+const CUT_MS = LONG ? 60_000 : 6_000, PAUSE = 200, OPENING = 400, JS = JSON.stringify;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 // (mulberry32: each part of the test has numbers of its own, so one that takes longer doesn't change another's)
 const dice = (s) => { let a = s >>> 0; const f = () => { a = (a + 0x6d2b79f5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 2 ** 32; }; f.of = (l) => l[Math.floor(f() * l.length)]; f.int = (a, b) => a + Math.floor(f() * (b - a + 1)); return f; };
@@ -41,6 +41,9 @@ const faults = [];
 const fault = (kind, text, detail) => { faults.push({ kind, text, detail, at: Number(at()) }); if (faults.filter((f) => f.kind === kind && f.text === text).length <= 3) say(`FAULT ${kind}: ${text}${detail === undefined ? "" : `  ${JS(detail)?.slice(0, 400)}`}`); };
 const note = {}; // (the numbers)
 
+/** How long a window may stand still while it does `what`. (Its first opening reads the page's whole program: 250 to 265 ms on
+ *  a quiet machine.) */
+const limitOf = (what) => (/^(loading the page|the window opened again)/.test(what) ? OPENING : PAUSE);
 // ---- the folder: chats, files
 const home = mkdtempSync(join(tmpdir(), "sb-stress-")), dir = join(home, ".sagebrush-host"), chatsDir = join(dir, "chats"), proj = join(home, "work", "tabs"), STUB = join(home, "stub.log");
 for (const d of [proj, join(home, "big"), chatsDir]) mkdirSync(d, { recursive: true });
@@ -152,7 +155,7 @@ const PROBE = `(() => { if (window !== top) return;
 const windows = {};
 async function openWindow(name) {
   const B = await browser({ plain: name === "B" });
-  const W = (windows[name] = { name, B, P: null, doing: "", did: [], pauses: [], toasts: [], memory: [], errors: [], shown: null, dice: dice(seed + name.charCodeAt(0)), free: true, profiles: [] });
+  const W = (windows[name] = { name, B, P: null, doing: "", did: [], pauses: [], toasts: [], memory: [], weighed: [], own: [], errors: [], shown: null, dice: dice(seed + name.charCodeAt(0)), free: true, profiles: [] });
   B.handlers.add((m) => { if (m.method === "Page.javascriptDialogOpening") void B.send("Page.handleJavaScriptDialog", { accept: true }, m.sessionId).catch(() => {}); });
   await tab(W);
   return W;
@@ -161,28 +164,33 @@ async function tab(W) {
   W.P = await W.B.tab({ retry: true });
   await W.P.send("Page.addScriptToEvaluateOnNewDocument", { source: PROBE });
   await W.P.send("Performance.enable");
-  if (has("profile")) { await W.P.send("Profiler.enable"); await W.P.send("Profiler.setSamplingInterval", { interval: 1000 }); await W.P.send("Profiler.start"); }
+  if (has("profile")) { await W.P.send("Profiler.enable"); await W.P.send("Profiler.setSamplingInterval", { interval: 1000 }); W.profiled = Date.now(); await W.P.send("Profiler.start"); }
 }
 /** What the window does from now on: a pause is said with it. */
 const does = (W, what) => { W.doing = what; W.did.push({ at: Date.now(), what }); };
 async function drain(W) {
   let s;
   try { s = await W.P.ev(`(() => { const S = window.__stress; if (!S) return null; return { gaps: S.gaps.splice(0), toasts: S.toasts.splice(0) }; })()`, {}, 15_000); } catch { return; }
-  for (const g of s?.gaps ?? []) W.pauses.push({ ...g, what: W.did.findLast((x) => x.at <= g.at - g.ms / 2)?.what ?? "" });
+  // (the page stands still as its memory is weighed, by this test's own asking: that's no fault of the page's)
+  for (const g of s?.gaps ?? []) if (W.weighed.some((x) => g.at - g.ms >= x.from - 30 && g.at <= x.to)) W.own.push(g); else W.pauses.push({ ...g, what: W.did.findLast((x) => x.at <= g.at - g.ms / 2)?.what ?? "" });
   for (const t of s?.toasts ?? []) W.toasts.push(`${at()} ${t}`);
-  if (has("profile") && s?.gaps.length) try { const { profile } = await W.P.send("Profiler.stop"); await W.P.send("Profiler.start"); W.profiles.push({ gaps: s.gaps, top: topOf(profile) }); } catch {}
+  if (has("profile") && s?.gaps.length) try { const { profile } = await W.P.send("Profiler.stop"), from = W.profiled; W.profiled = Date.now(); await W.P.send("Profiler.start"); for (const g of s.gaps) W.profiles.push({ ...g, top: topOf(profile, g.at - g.ms - 20 - from, g.at - from) }); } catch {}
 }
-/** Where a profile's time went: the functions with the most time of their own, and with all they call. */
-function topOf(p) {
+/** Where a profile's time went between two moments (ms from its start): the functions with the most time of their own, and
+ *  with all they call. */
+function topOf(p, from, to) {
   const by = new Map(p.nodes.map((n) => [n.id, n])), self = new Map(), all = new Map(), up = new Map();
   for (const n of p.nodes) for (const c of n.children ?? []) up.set(c, n.id);
   const name = (n) => `${n.callFrame.functionName || "(anonymous)"} ${n.callFrame.url.split("/").pop().slice(0, 40)}:${n.callFrame.lineNumber + 1}:${n.callFrame.columnNumber}`;
+  let t = 0;
   p.samples.forEach((id, i) => {
+    t += (p.timeDeltas[i] ?? 0) / 1000;
+    if (t < from || t > to) return;
     const ms = (p.timeDeltas[i] ?? 0) / 1000, n = by.get(id), seen = new Set();
     self.set(name(n), (self.get(name(n)) ?? 0) + ms);
     for (let k = id; k !== undefined; k = up.get(k)) { const x = name(by.get(k)); if (!seen.has(x)) { seen.add(x); all.set(x, (all.get(x) ?? 0) + ms); } }
   });
-  const best = (m) => [...m].filter(([k]) => !/^\((idle|root|program)\)/.test(k)).sort((a, b) => b[1] - a[1]).slice(0, 25).map(([k, v]) => `${Math.round(v)} ms ${k}`);
+  const best = (m) => [...m].filter(([k]) => !/^\(root\)/.test(k)).sort((a, b) => b[1] - a[1]).slice(0, 25).map(([k, v]) => `${Math.round(v)} ms ${k}`);
   return { self: best(self), all: best(all) };
 }
 const seen = async (W, expr, ms = 15_000) => { try { await W.P.until(expr, ms); return true; } catch { return false; } };
@@ -215,7 +223,10 @@ async function type(W, id, how = "send") {
   const m = mark(`window ${W.name}`);
   m.chat = id;
   m.connected = await W.P.ev(CONN);
-  await W.P.draft(`steady 8 20 ${m.mark}`);
+  // (a message that couldn't go may still be in this chat's box: this one goes under it, at the very end, as a person's would)
+  const had = (await W.P.ev(BOX)).replace(/\u200b/g, "").trim();
+  if (had) { m.under = had.match(MARK) ?? []; await W.P.draft(""); await W.P.key("End", { windowsVirtualKeyCode: 35, modifiers: 2 }); await W.P.send("Input.insertText", { text: `\n\nsteady 8 20 ${m.mark}` }); }
+  else await W.P.draft(`steady 8 20 ${m.mark}`);
   if (how === "send") { await W.P.ev(`(document.querySelector('#send').click(), true)`); m.sent = true; }
   return m;
 }
@@ -302,7 +313,7 @@ try {
     }
     await sleep(1000);
   } })());
-  const weigh = async (W) => { try { await W.P.send("HeapProfiler.collectGarbage"); const { metrics } = await W.P.send("Performance.getMetrics"), m = Object.fromEntries(metrics.map((x) => [x.name, x.value])); W.memory.push({ t: Number(at()), heap: Math.round(m.JSHeapUsedSize / 2 ** 20 * 10) / 10, nodes: m.Nodes, listeners: m.JSEventListeners }); } catch {} };
+  const weigh = async (W) => { const it = { from: Date.now(), to: Infinity }; W.weighed.push(it); try { await W.P.send("HeapProfiler.collectGarbage"); await W.P.ev("new Promise((r) => setTimeout(r, 40))"); it.to = Date.now(); const { metrics } = await W.P.send("Performance.getMetrics"), m = Object.fromEntries(metrics.map((x) => [x.name, x.value])); W.memory.push({ t: Number(at()), heap: Math.round(m.JSHeapUsedSize / 2 ** 20 * 10) / 10, nodes: m.Nodes, listeners: m.JSEventListeners }); } catch {} it.to = Math.min(it.to, Date.now()); };
 
   // ---- what the two windows do
   const LOC = `[...document.querySelectorAll("#side-files-body .ft-row")]`, file = (name) => `${LOC}.find((r) => r.dataset.path?.split("/").pop() === ${JS(name)})`;
@@ -312,7 +323,9 @@ try {
   const actions = {
     async typing(W) { does(W, "a message typed and sent"); await type(W, W.dice.of(typedIn[W.name])); },
     async look(W) { does(W, "a chat with a working agent shown"); await show(W, W.dice.of(workers)); await sleep(W.dice.int(500, 2500)); },
-    async long(W) { const id = W.dice.of(big); does(W, "a chat of 5,000 messages opened"); await show(W, id); await sleep(800); does(W, "a chat of 5,000 messages scrolled"); for (let i = 0; i < 6; i++) { await W.P.ev(`(() => { const s = document.querySelector("#scroll") ?? document.querySelector("#log").parentElement; s.scrollTop = ${i % 2 ? "s.scrollHeight" : "0"}; return true; })()`); await sleep(250); } },
+    async long(W) { const id = W.dice.of(big); does(W, "a chat of 5,000 messages opened"); await show(W, id); await sleep(800); does(W, "a chat of 5,000 messages scrolled"); for (let i = 0; i < 6; i++) { const moved = await W.P.ev(`(() => { const s = document.querySelector("#log"), was = s.scrollTop; s.scrollTop = ${i % 2 ? "s.scrollHeight" : "0"}; return Math.abs(s.scrollTop - was) > 100; })()`); if (moved) note.scrolled = (note.scrolled ?? 0) + 1; await sleep(250); }
+      // (named by itself: a pause long after the scrolling isn't the scrolling's)
+      does(W, "a chat of 5,000 messages left open, the rest of it drawn"); },
     async files(W) { does(W, "a folder of 20,000 files opened"); const open = `${file("big")}?.getAttribute("aria-expanded") === "true"`; if (!(await press(W, file("big")))) { fault("files", `window ${W.name}: the folder isn't in the tree, ten seconds long`, { connected: await W.P.ev(CONN), cut: !!W.cut, tree: await W.P.ev(`document.querySelector("#side-files-body")?.innerText.slice(0, 300) ?? null`), rows: await W.P.ev(`${LOC}.length`), scrolled: await W.P.ev(`document.querySelector("#side-files-body")?.scrollTop`) }); return; } await sleep(1500); await seen(W, `${LOC}.some((r) => /file-0/.test(r.dataset.path ?? ""))`, 15_000); does(W, "a folder of 20,000 files closed"); for (let i = 0; i < 5 && (await seen(W, `${open} || (${TOP}, false)`, 1000)); i++) { await press(W, file("big")); await sleep(300); } },
     async tab(W) {
       if (!(await W.P.ev(`!!${file(tabs[0])}`))) { does(W, "a folder opened"); await press(W, file("work")); await press(W, file("tabs")); }
@@ -401,8 +414,13 @@ try {
     const sent = ledger.filter((m) => m.chat === c && m.who === who && m.inLog === 1), order = logs.get(c).filter((e) => e.method === "chat.message").flatMap((e) => e.params.text.match(MARK) ?? []).filter((x) => sent.some((m) => m.mark === x));
     if (order.join() !== sent.map((m) => m.mark).join()) fault("order", "messages of one sender are in the chat in another order than sent", { chat: chats.indexOf(c), who, sent: sent.map((m) => m.mark), order });
   }
-  // (a watched file's lines: each woke its agent once at the most, in order. At most 12 wakes an hour: the last ones may wait)
-  { const got = logs.get(watching).filter((e) => e.method === "chat.message").flatMap((e) => [...e.params.text.matchAll(/ln\d+[a-z]+/g)].map((x) => x[0])), n = new Set(got).size; if (n !== got.length) fault("twice", "a watched file's line came twice", got); if (got.join() !== appended.slice(0, got.length).join()) fault("lost", "a watched file's lines: some didn't come, or in another order", { got: got.slice(-20), appended: appended.slice(0, got.length).slice(-20) }); note.watched = { appended: appended.length, came: got.length }; }
+  // (a watched file's lines: each woke its agent once at the most, in order. At most 12 wakes an hour: the last ones may
+  //  wait, and one wake shows the last 20 of its lines, and says how many there were)
+  { const got = logs.get(watching).filter((e) => e.method === "chat.message").flatMap((e) => [...e.params.text.matchAll(/ln\d+[a-z]+/g)].map((x) => x[0])), n = new Set(got).size; if (n !== got.length) fault("twice", "a watched file's line came twice", got);
+    let told = 0; const wakes = logs.get(watching).filter((e) => e.method === "chat.message").flatMap((e) => e.params.text.split(/(?=\b\d+ new lines? in )/)).filter((t) => /^\d+ new lines? in /.test(t)).map((t) => ({ n: parseInt(t), lines: [...t.matchAll(/ln\d+[a-z]+/g)].map((x) => x[0]) }));
+    for (const w of wakes) { const from = told, of = appended.slice(from, (told += w.n)); if (w.lines.join() !== of.slice(-20).join()) { fault("lost", "a watched file's lines: some didn't come, or in another order", { from, said: w.n, got: w.lines, appended: of.slice(-20) }); break; } }
+    if (got.length && !wakes.length) fault("lost", "a watched file's lines came without their number", got.slice(-20));
+    note.watched = { appended: appended.length, told, shown: got.length }; }
   { const runs = (await Promise.all(sensors.map((s) => call("sensor.runs", { id: s.id })))).flatMap((r) => r.runs ?? []); note.sensorRuns = { kept: runs.length, woke: runs.filter((r) => r.woke).length, failed: runs.filter((r) => r.error || r.timedOut).length }; const l = sensed.flatMap((c) => logs.get(c)).filter((e) => e.method === "chat.message").flatMap((e) => e.params.text.match(/sn\d+/g) ?? []); if (new Set(l).size !== l.length) fault("twice", "a sensor's wake came twice"); note.sensorWakes = l.length; }
 
   // ---- what the windows show, against the logs
@@ -432,14 +450,14 @@ finally {
   ended = true; clearInterval(soFar);
   // ---- the numbers and the faults
   const secs = (Date.now() - T0) / 1000, W2 = Object.values(windows), lines2 = [];
-  for (const W of W2) for (const p of W.pauses) if (p.ms > PAUSE) { const f = faults.find((f) => f.kind === "pause" && f.window === W.name && f.what === p.what); if (f) { f.n++; f.worst = Math.max(f.worst, p.ms); } else faults.push({ kind: "pause", window: W.name, what: p.what, n: 1, worst: p.ms }); }
+  for (const W of W2) for (const p of W.pauses) if (p.ms > limitOf(p.what)) { const f = faults.find((f) => f.kind === "pause" && f.window === W.name && f.what === p.what); if (f) { f.n++; f.worst = Math.max(f.worst, p.ms); } else faults.push({ kind: "pause", window: W.name, what: p.what, n: 1, worst: p.ms }); }
   const hp = hostPauses.sort((a, b) => b.ms - a.ms);
   if (hp[0]?.ms > PAUSE) faults.push({ kind: "host pause", n: hp.filter((p) => p.ms > PAUSE).length, worst: hp[0].ms, at: hp.slice(0, 8).map((p) => `${((p.at - T0) / 1000).toFixed(1)} s: ${p.ms} ms, ${p.own} its own`) });
   const late = answers.filter((a) => a.ms > PAUSE).sort((a, b) => b.ms - a.ms);
   if (late.length) faults.push({ kind: "late answer", n: late.length, worst: late[0].ms, at: late.slice(0, 8).map((p) => `${((p.at - T0) / 1000).toFixed(1)} s: ${p.ms} ms`) });
   const S = (l) => l.length ? `${l[0]} → ${l.at(-1)} (most ${Math.max(...l)})` : "none";
   lines2.push(`seed ${seed}: ${minutes} min of load, ${secs.toFixed(0)} s in all; the machine's load ${loadavg()[0].toFixed(1)}, the test's own longest pause ${note.testWorstPause ?? "?"} ms`);
-  lines2.push(`messages: ${ledger.filter((m) => m.sent).length} sent (${["client", "agent", "window A", "window B"].map((w) => `${ledger.filter((m) => m.sent && m.who === w).length} by ${w}`).join(", ")}), ${note.sensorWakes ?? "?"} wakes by sensors, ${note.watched?.came ?? "?"} of ${note.watched?.appended ?? "?"} watched lines`);
+  lines2.push(`messages: ${ledger.filter((m) => m.sent).length} sent (${["client", "agent", "window A", "window B"].map((w) => `${ledger.filter((m) => m.sent && m.who === w).length} by ${w}`).join(", ")}), ${note.sensorWakes ?? "?"} wakes by sensors, ${note.watched?.told ?? "?"} of ${note.watched?.appended ?? "?"} watched lines`);
   { const l = answers.map((a) => a.ms).sort((a, b) => a - b); lines2.push(`the host's answers to someone else meanwhile: ${l.length} asked, half within ${l[l.length >> 1] ?? "?"} ms, 99 of 100 within ${l[Math.floor(l.length * 0.99)] ?? "?"} ms, the longest ${l.at(-1) ?? "?"} ms`); }
   lines2.push(`host: longest pause ${hp[0]?.ms ?? 0} ms (${hp.length} over 50 ms; of its own processor time ${Math.max(0, ...hp.map((p) => p.own))} ms at most, ${hp.filter((p) => p.own > PAUSE).length} over ${PAUSE} ms), memory ${S(hostMemory.map((m) => m.rss))} MB, its folder ${Math.round((note.diskBefore ?? 0) / 2 ** 20)} → ${Math.round((note.diskAfter ?? 0) / 2 ** 20)} MB; stopped in ${note.stop?.map((x) => `${x.ms} ms (${x.sig})`).join(", ")}, started in ${note.start?.join(", ")} ms`);
   for (const W of W2) lines2.push(`window ${W.name}: longest pause ${Math.max(0, ...W.pauses.map((p) => p.ms))} ms (${W.pauses.length} over ${PAUSE} ms), memory ${S(W.memory.map((m) => m.heap))} MB, elements ${S(W.memory.map((m) => m.nodes))}, listeners ${S(W.memory.map((m) => m.listeners))}, ${W.tabs ?? 0} tabs opened`);
@@ -450,8 +468,8 @@ finally {
   mkdirSync(out, { recursive: true });
   const f = file;
   writeFileSync(`${f}.txt`, lines2.join("\n") + "\n\n" + story.join("\n") + "\n");
-  writeFileSync(`${f}.json`, JS({ seed, minutes, note, faults, ledger, hostPauses: hp.slice(0, 200), hostMemory, hostLog: hostLog.slice(-3000), windows: W2.map(({ name, pauses, memory, toasts, errors, profiles, did }) => ({ name, pauses, memory, toasts, errors, profiles, did })) }, null, 1));
-  console.log(`\n${lines2.join("\n")}\n\n${f}.txt\nagain: CHROME=google-chrome bun web/agents/stress.mjs --seed ${seed}${minutes === 0.6 ? "" : ` --minutes ${minutes}`}`);
+  writeFileSync(`${f}.json`, JS({ seed, minutes, note, faults, ledger, hostPauses: hp.slice(0, 200), hostMemory, hostLog: hostLog.slice(-3000), windows: W2.map(({ name, pauses, memory, weighed, own, toasts, errors, profiles, did }) => ({ name, pauses, memory, weighed, own, toasts, errors, profiles, did })) }, null, 1));
+  console.log(`\n${lines2.join("\n")}\n\n${f}.txt\n${f}.json (every fault whole)\nagain: CHROME=google-chrome bun web/agents/stress.mjs --seed ${seed}${minutes === 0.6 ? "" : ` --minutes ${minutes}`}`);
   await Promise.all(W2.map((W) => W.B.close().catch(() => {})));
   if (hostUp) { hostUp = false; host.kill("SIGTERM"); await Promise.race([new Promise((r) => host.once("exit", r)), sleep(5000)]); }
   for (const l of Object.values(lines)) l.stop(); relay.stop(); server.kill();

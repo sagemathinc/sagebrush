@@ -36,6 +36,11 @@ so the limits below are the whole of what it can do outside its own Linux.
   are a picture's), never a web address or a picture named in a conversation carried over, at most 8 and
   8 MiB of base64 together, drawn again as above. The page picks and checks them, and the frame checks them again
   (`web/workspace/message-pictures.ts`).
+- **A picture Codex draws:** its bytes, in the message right before that step's end, only during a turn of Codex's in that chat.
+  The page judges them by their first bytes (PNG, JPEG, GIF, WebP), at most 8 MB and within the size it draws, and keeps the
+  picture in this browser's attachments, under a name of its own, never in another file's place, at most 50 a turn. That is so
+  also where the chat's agent may only read these files, or not at all: the picture is part of the chat. The frame never
+  names a file for it.
 - **Its terminal's window:** the frame's terminal is a tab in the page's terminal panel. The frame can ask for its tab to be
   shown or hidden, and says how it's going in a line of plain text. It never takes a host's shell away from the person using
   it. A browser lets a frame take the keyboard at any time; the page takes it back when it sees that a tab out of sight has

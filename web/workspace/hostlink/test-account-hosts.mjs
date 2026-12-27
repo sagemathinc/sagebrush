@@ -278,6 +278,13 @@ for (const dies of ["took", "wrote"]) {
   ok(r.ok && r.paired === "new" && r.device.letInBy === a.key, "the new browser shows it to the host, the first one closed: in", r);
   await met(b, h); await a.sync();
   ok(A.list().vouchers.length === 0, "used: it's gone from the record", A.list().vouchers);
+  { // a host from before browsers said who they are, updated since: signing for another early is of no use there
+    const A = account(), a = A.browser("a"), h = real(), ch = randomBytes(32); await a.sync(); pair(a, h);
+    h.sessions.hello(b64u(ch), { kind: "browser", name: "a", code: h.sessions.newCode().code }); a.on(() => a.hosts.accepted(h.id, true)); await a.sync();
+    const b = A.browser("b", { by: a }); await a.on(() => a.hosts.approved(b.id)); a.hosts.stop(); await b.sync();
+    const early = await enter(b, h), one = await enter(a, h, { ch }), then = await enter(b, h);
+    ok(A.list().vouchers.length === 1 && early.reason === "voucher" && one.ok && then.ok, "a host that never heard who the first browser is takes its word for no other, till it has been there itself", [early, one, then]);
+  }
   // a host only b is paired with
   pair(b, h2); await b.sync(); await met(b, h2, { code: true }); await a.sync();
   ok(!(await enter(a, h2)).ok === false || A.list().vouchers.some((v) => v.host === h2.id && v.to === a.id && v.by === b.id), "a host paired in the second: it says it doesn't know the first, which is signed for by itself", A.list().vouchers);
@@ -401,6 +408,19 @@ for (const own of [false, true]) {
   a.hosts.connect({ drop: async () => {}, tell: async () => new Map([[L[0].id, "unsure"], [L[1].id, "unsure"], [L[2].id, "older"]]) });
   const sure = a.on(() => a.hosts.knownAt(b.id)); A.remove(b); const said = await a.on(() => a.hosts.removed(sure)); a.hosts.stop();
   ok(sure.join() === L[0].id && said.startsWith("met doesn't let it in any more. new may still know it from before. If it's listed under “Paired with” in that host's window, remove it there.") && /off isn't connected/.test(said) && /old needs an update/.test(said), "after a removal: a host that knew who it was doesn't let it in; one with browsers it can't tell apart may, and where to look", said);
+}
+// ---- whether there may be hosts that this browser hasn't been told of
+{
+  const A = account(), a = A.browser("a"), b = A.browser("b", { by: a }), told = (x) => x.on(() => x.hosts.untold);
+  await b.sync();
+  ok(told(b) === true, "no host here, and a browser that hasn't been opened since they tell each other: said");
+  await a.sync(); await b.sync();
+  ok(told(b) === false && told(a) === false, "…it was, and has none: known to be none", [told(a), told(b)]);
+  const h = machine({ name: "h" }), c = A.browser("c", { by: a }); await b.sync(); ok(told(b) === true, "…a new one of theirs may have some");
+  pair(b, h); await b.sync();
+  ok(told(b) === false, "a host here: nothing to wait for"); await c.sync();
+  A.remove(a); const d = account(), e = d.browser("e"); await e.sync();
+  ok(told(e) === false, "the person's only browser: nothing is said");
 }
 // ---- at random
 {

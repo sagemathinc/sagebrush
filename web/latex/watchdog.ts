@@ -5,11 +5,14 @@
 // past its due time (the page was blocked) waits once more, LATE_MS, for a reply already queued; only then is the
 // worker hung. (Issue 619)
 export const WATCHDOG_MS = 15000, LATE_MS = 1000;
+/** How long a text of `length` characters may take: 15 s, and as much again for each 2^20 (a 700-page paper takes several
+ * seconds on a fast computer, and isn't hung on a slow one). */
+export const patience = (length: number) => Math.round(WATCHDOG_MS * (1 + length / 2 ** 20));
 
 export type Clock = { now(): number; set(f: () => void, ms: number): unknown; clear(h: unknown): void };
 const PAGE: Clock = { now: () => performance.now(), set: (f, ms) => setTimeout(f, ms), clear: (h) => clearTimeout(h as any) };
 
-/** start(hung): `hung` is called once this request has gone unanswered for `ms` of the page's own time; stop(): the
+/** start(hung, ms): `hung` is called once this request has gone unanswered for `ms` of the page's own time; stop(): the
  * reply came (or the request was dropped). */
 export function watchdog(o: { ms?: number; late?: number; clock?: Clock } = {}) {
   const ms = o.ms ?? WATCHDOG_MS, late = o.late ?? LATE_MS, c = o.clock ?? PAGE;
@@ -23,5 +26,5 @@ export function watchdog(o: { ms?: number; late?: number; clock?: Clock } = {}) 
       hung();
     }, wait);
   };
-  return { start: (hung: () => void) => { stop(); arm(ms, false, hung); }, stop };
+  return { start: (hung: () => void, wait = ms) => { stop(); arm(wait, false, hung); }, stop };
 }

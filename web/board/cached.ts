@@ -16,10 +16,11 @@
 // and to the remote once it has answered, in order.  A document from
 // elsewhere reaches the board through subscribe().
 
-import { canonical, cleanDoc, getOwn, setOwn, type BoardDoc } from "./doc";
-import { fromRecords, toRecords } from "./history";
+import { canonical, cleanDoc, paged as promoteCanvas, getOwn, setOwn, type BoardDoc } from "./doc";
+import { canon, fromRecords, toRecords } from "./history";
 import type { BoardStore } from "./mount";
 import { openDb } from "./idb-open";
+import { alignParallelEdges } from "./parallel-edges";
 
 /** A document kept elsewhere: CoCalc's syncdb (later); a fake one in the tests. */
 export interface RemoteBoard {
@@ -145,12 +146,20 @@ export const records = (rs: any[]) => {
  * listed.  The pictures' sizes merge by name.
  */
 export function merge3(base: BoardDoc, ours: BoardDoc, theirs: BoardDoc): { doc: BoardDoc; conflicts: Conflict[] } {
+  // Both tabs moved the same canvas into a page. Its old items must still
+  // have a common ancestor under their new record keys.
+  if (!base.pages?.length && ours.pages?.length && theirs.pages?.length) {
+    const copy = { ...base }, id = promoteCanvas(copy)[0].id;
+    if (ours.pages.some(p => p.id === id) && theirs.pages.some(p => p.id === id)) base = copy;
+  }
   const baseRecs = toRecords(base);
   const by = (rs: any[]) => new Map(rs.map((r) => [recKey(r), r]));
   const oRecs = aligned(baseRecs, toRecords(ours), "o"), tRecs = aligned(baseRecs, toRecords(theirs), "t");
   // (pages that cannot be told apart: ours, and said so, CORR-EB9-2)
   if (!oRecs || !tRecs) return { doc: cleanDoc(ours), conflicts: [{ type: "page", page: "", id: "", field: "pages" }] };
+  alignInsertions(baseRecs, oRecs, tRecs);
   const B = by(baseRecs), O = by(oRecs), T = by(tRecs), out: any[] = [], conflicts: Conflict[] = [];
+  alignParallelEdges(B, O, T, canon);
   for (const k of new Set([...B.keys(), ...O.keys(), ...T.keys()])) {
     const b = B.get(k), o = O.get(k), t = T.get(k);
     let r: any;
@@ -187,7 +196,10 @@ export function merge3(base: BoardDoc, ours: BoardDoc, theirs: BoardDoc): { doc:
   }
   // (a page removed on one side: its items, kept by the other, go to the first page; a group removed: its members to the top level)
   const pages = new Set(out.filter((r) => r.type === "page").map((r) => r.page)), paged = out.some((r) => r.type === "doc" && r.paged);
-  const first = out.filter((r) => r.type === "page").sort((a, b) => (a.pos ?? 0) - (b.pos ?? 0))[0]?.page ?? "";
+  // Pages inserted at the same position must come out in the same order in both tabs.
+  const ordered = out.filter((r) => r.type === "page").sort((a, b) => (a.pos ?? 0) - (b.pos ?? 0) || (a.page < b.page ? -1 : 1));
+  ordered.forEach((r, i) => { r.pos = i; });
+  const first = ordered[0]?.page ?? "";
   const groups = new Set(out.filter((r) => r.type === "item" && r.kind === "group").map((r) => JSON.stringify([r.page, r.id])));
   for (const r of out) {
     if ((r.type === "item" || r.type === "edge") && paged && !pages.has(r.page)) r.page = first;
@@ -199,6 +211,27 @@ export function merge3(base: BoardDoc, ours: BoardDoc, theirs: BoardDoc): { doc:
   bare(doc, ours);
   (doc.pages ?? []).forEach((p: any, i: number) => bare(p, ours.pages?.find((q) => q.id !== undefined && q.id === p.id) ?? (p.id === undefined ? ours.pages?.[i] : undefined)));
   return { doc: cleanDoc(doc), conflicts };
+}
+
+// For insertions on both sides, compare positions within the same gap only.
+// Keep each side's order and use the page id to break a tie between new pages.
+// A deletion or a move of a shared page falls back to the ordinary record merge.
+export function alignInsertions(base: any[], ours: any[], theirs: any[]) {
+  const ids = (rs: any[]): string[] => rs.filter(r => r.type === "page").map(r => r.page);
+  const old = ids(base), a = ids(ours), b = ids(theirs);
+  if (a.length <= old.length || b.length <= old.length) return;
+  const was = new Set(old), left = new Set(a), right = new Set(b);
+  if (!same(a.filter(id => was.has(id)), old) ||
+      !same(a.filter(id => right.has(id)), b.filter(id => left.has(id)))) return;
+  if (old.some(id => !right.has(id))) return;
+  const pos = new Map<string, number>();
+  let i = 0, j = 0;
+  while (i < a.length || j < b.length) {
+    if (a[i] === b[j]) { pos.set(a[i++], pos.size); j++; }
+    else if (j === b.length || left.has(b[j]) || (!right.has(a[i]) && a[i] < b[j])) pos.set(a[i++], pos.size);
+    else pos.set(b[j++], pos.size);
+  }
+  for (const rs of [base, ours, theirs]) for (const r of rs) if (r.type === "page") r.pos = pos.get(r.page);
 }
 
 // A side's pages without ids (a document from elsewhere: the store gives

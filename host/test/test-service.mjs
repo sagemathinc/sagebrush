@@ -155,8 +155,9 @@ if (was === undefined) delete process.env.SB_CALLER_CWD; else process.env.SB_CAL
   // (TimeTravel's versions of the files edited there: src/history)
   {
     const id = "c".repeat(32), at = `history/doc/cc/cc/${id}`;
-    for (const f of [at, "history/names/h/cc/c", "history/names/moves"]) mkdirSync(join(d, f), { recursive: true });
-    for (const f of ["history/state.json", "history/last.jsonl", `${at}/${id}.0.jsonl.gz`, `${at}/${sealed}.big.gz`, `${at}/.0123456789ab.part`, `history/names/h/cc/c/${id}.1.jsonl.gz`, `history/names/moves/${id}.2.jsonl.gz`]) writeFileSync(join(d, f), "");
+    const snaps = `history/snap/cc/cc/${id}`;
+    for (const f of [at, snaps, "history/names/h/cc/c", "history/names/moves"]) mkdirSync(join(d, f), { recursive: true });
+    for (const f of ["history/state.json", "history/last.jsonl", "history/given.jsonl", "history/.given.jsonl.0123456789ab.tmp", `${snaps}/3.120.300.000my57jle5.${id}.snap.gz`, `${at}/${id}.0.jsonl.gz`, `${at}/${sealed}.big.gz`, `${at}/.0123456789ab.part`, `history/names/h/cc/c/${id}.1.jsonl.gz`, `history/names/moves/${id}.2.jsonl.gz`]) writeFileSync(join(d, f), "");
     o = ownEntries(d);
     ok(o.other.length === 0 && o.own.includes(join(d, "history")) && /TimeTravel's versions of files edited on this computer/.test(svc.leftText(d, home)), "the versions of files are the host's own, and uninstall says they're there", o);
     writeFileSync(join(d, at, "notes.txt"), "mine"); o = ownEntries(d); rmSync(join(d, at, "notes.txt"));

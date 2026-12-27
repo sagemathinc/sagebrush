@@ -8,10 +8,9 @@
 // decision outlives a reload (Codex S14 F1): a change written while the board is open, or while no page has it open,
 // still waits after a reload; code the person ran runs at the next open; an edit of the person's doesn't approve
 // another writer's code held meanwhile.  The board's own edits are never taken for a write made elsewhere (no "changed
-// elsewhere" copy).  An edit made here while a version from elsewhere is still being drawn (its pictures read) wins:
-// that version stands down, and the edit's save meets the write as a conflict, so both are kept (the board shows the
-// other version, the person's is a board of its own, said), whether it waited on its pictures or on KaTeX, loaded the
-// first time a board has math.  Serve web/dist first (python3 web/serve.py 8765), then
+// elsewhere" copy).  An edit made here while a version from elsewhere is still being drawn
+// (its pictures read, or KaTeX loaded, the first time a board has math) is put together with it: one board, in the page
+// and in the file.  Serve web/dist first (python3 web/serve.py 8765), then
 //   node web/board/test-board-follows-writes.mjs
 import { spawn } from "node:child_process";
 import { mkdtempSync, rmSync } from "node:fs";
@@ -394,8 +393,8 @@ try {
   check((await A.ev("window.sagebrush.board.snapshot().doc.title")) === "Followed, renamed here" && !/changed elsewhere/.test(await A.ev("document.body.innerText")), "…and the board shows its own edit, saying nothing");
   check(await A.ev("performance.timeOrigin") === origin0, "…still without a reload");
   // an edit here while a version from elsewhere is still being drawn: its picture's bytes held once (their digest waits), the
-  // person edits, then the picture goes on. The edit wins on the page; its save meets the write as a conflict: the
-  // board shows the other version, the person's is kept as a board of its own, and the next edit loses neither
+  // person edits, then the picture goes on. Both are on
+  // the board then, in one file (take.ts), and the next edit loses neither
   await A.ev(`(() => { const orig = crypto.subtle.digest.bind(crypto.subtle); crypto.subtle.digest = async (...a) => { if (!window.__held && new TextDecoder().decode(a[1]).includes("held-picture-marker")) { window.__held = true; await new Promise((r) => (window.__go = r)); } return orig(...a); }; return 1; })()`);
   const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="1" height="1"><!--held-picture-marker--></svg>';
   // (its file renamed by the title edited here: found again by its id, once the rename has landed. The rename runs a
@@ -409,13 +408,13 @@ try {
   await A.ev(`window.sagebrush.board.edit((d) => { d.nodes.push({ id: "mine", text: "MINE TOO" }); }).then(() => 1)`);
   check((await A.ev("window.sagebrush.board.snapshot().doc.title")) === "PERSON WHILE HELD" && await A.ev(`window.sagebrush.board.snapshot().doc.nodes.some((n) => n.id === "mine")`), "…the person's two edits meanwhile are shown");
   await A.ev("(window.__go(), 1)");
-  const copyPath = "/PERSON WHILE HELD (your changes, made while it changed elsewhere).board.json";
-  check(await B.until(`${W}.list("/").then((l) => l.some((e) => e.path === ${JSON.stringify(copyPath)}))`, 15000), "the person's edit is kept, as a board of its own", await B.ev(`${W}.list("/").then((l) => l.map((e) => e.path))`));
-  check(await A.until(`window.sagebrush.board.snapshot().doc.title === "REMOTE IMAGE" && /changed elsewhere while you edited/.test(document.body.innerText)`, 15000), "…the board shows the other version, and says so");
-  check(await B.ev(`${W}.read(${JSON.stringify(path2)}).then((r) => r.content.title === "REMOTE IMAGE" && r.rev === ${revR})`), "…which the workspace keeps as it was written, not written over");
+  const at2 = (what) => `${pathOfId}.then((p) => ${W}.read(p)).then((r) => (${what})(r.content))`;
+  const ids2 = `(d) => d.nodes.map((n) => n.id).sort().join()`;
+  check(await A.until(`(${ids2})(window.sagebrush.board.snapshot().doc) === "mine,remote"`, 15000) && (await A.ev("window.sagebrush.board.snapshot().doc.title")) === "PERSON WHILE HELD", "the picture there: the board shows both, the person's title too", await A.ev("JSON.stringify(window.sagebrush.board.snapshot().doc)"));
+  check(await B.until(`${at2(ids2)}.then((x) => x === "mine,remote")`, 15000) && await B.ev(at2(`(d) => d.title === "PERSON WHILE HELD" && Object.keys(d.images ?? {}).length === 1`)), "…and so does the file, its picture too");
+  check(!(await B.ev(`${W}.list("/").then((l) => l.some((e) => /changed elsewhere/.test(e.path)))`)) && !/changed elsewhere/.test(await A.ev("document.body.innerText")), "…with no second board, and nothing said");
   await A.ev(`window.sagebrush.board.edit((d) => { d.nodes.push({ id: "next", text: "NEXT EDIT" }); }).then(() => 1)`);
-  check(await B.until(`${W}.read(${JSON.stringify(path2)}).then((r) => r.content.title === "REMOTE IMAGE" && r.content.nodes.some((n) => n.id === "next"))`, 15000), "the next edit is saved over the version shown");
-  check(await B.ev(`${W}.read(${JSON.stringify(copyPath)}).then((r) => r.content.title.startsWith("PERSON WHILE HELD") && r.content.nodes.some((n) => n.id === "mine"))`), "…and the person's earlier edits, both, are still kept");
+  check(await B.until(`${at2(ids2)}.then((x) => x === "mine,next,remote")`, 15000), "the next edit is saved over it");
   // the same while KaTeX loads, the first time a board has math: a fresh tab, C, its board without math, the math
   // module's request held (Fetch); a version with math from elsewhere waits on it; the person makes two edits; then
   // it loads. Both kept, as above, and the next edit loses neither
@@ -447,16 +446,15 @@ try {
   const mine = await C.ev("JSON.stringify({ title: window.sagebrush.board.snapshot().doc.title, nodes: window.sagebrush.board.snapshot().doc.nodes.map((n) => n.id) })");
   for (const h of C.held.splice(0)) await C.send("Fetch.continueRequest", { requestId: h.requestId });
   await C.send("Fetch.disable");
-  const copy3 = "/PERSON WHILE MATH (your changes, made while it changed elsewhere).board.json";
-  check(await B.until(`${W}.list("/").then((l) => l.some((e) => e.path === ${JSON.stringify(copy3)}))`, 20000), "KaTeX loaded: the person's edits are kept, as a board of their own", await B.ev(`${W}.list("/").then((l) => l.map((e) => e.path))`));
-  check(await C.until(`window.sagebrush.board.snapshot().doc.title === "REMOTE MATH" && /changed elsewhere while you edited/.test(document.body.innerText)`, 20000), "…the board shows the other version, and says so", await C.ev("window.sagebrush.board.snapshot().doc.title"));
-  const path3b = await B.ev(`${W}.list("/").then((l) => l.find((e) => e.kind === "board" && e.ref === ${JSON.stringify(id3)}).path)`);
-  check(await B.ev(`${W}.read(${JSON.stringify(path3b)}).then((r) => r.content.title === "REMOTE MATH" && r.rev === ${revM})`), "…which the workspace keeps as it was written, not written over");
+  const doc3 = `${W}.list("/").then((l) => ${W}.read(l.find((e) => e.kind === "board" && e.ref === ${JSON.stringify(id3)}).path)).then((r) => JSON.stringify({ title: r.content.title, nodes: r.content.nodes }))`;
+  const want3 = (...more) => (s) => { const d = JSON.parse(s), was = JSON.parse(mine); return d.title === "PERSON WHILE MATH" && d.nodes.map((n) => n.id).sort().join() === [...was.nodes.filter((x) => x === "mine2"), "m", ...more].sort().join() && d.nodes.find((n) => n.id === "m").text === "Its square: $x^2$."; };
+  let got3 = "";
+  const until3 = async (f) => { for (const t0 = Date.now(); Date.now() - t0 < 20000; await sleep(100)) { got3 = await B.ev(doc3).catch(() => ""); if (got3 && f(got3)) return true; } return false; };
+  check(await until3(want3()), "KaTeX loaded: the file has the version from elsewhere and the person's edits", got3);
+  check(await C.until(`window.sagebrush.board.snapshot().doc.nodes.some((n) => n.id === "m") && window.sagebrush.board.snapshot().doc.nodes.some((n) => n.id === "mine2")`, 20000), "…and so does the page");
   await C.ev(`window.sagebrush.board.edit((d) => { d.nodes.push({ id: "next2", text: "NEXT EDIT" }); }).then(() => 1)`);
-  check(await B.until(`${W}.read(${JSON.stringify(path3b)}).then((r) => r.content.title === "REMOTE MATH" && JSON.stringify(r.content.nodes.map((n) => n.id)) === '["m","next2"]' && r.content.nodes[0].text === "Its square: $x^2$.")`, 15000), "the next edit is saved over the version shown: exactly the other version and the new item", await B.ev(`${W}.read(${JSON.stringify(path3b)}).then((r) => JSON.stringify(r.content))`));
-  const copyNow = await B.ev(`${W}.read(${JSON.stringify(copy3)}).then((r) => JSON.stringify({ title: r.content.title, nodes: r.content.nodes.map((n) => n.id) }))`);
-  const mineDoc = JSON.parse(mine);
-  check(copyNow === JSON.stringify({ title: mineDoc.title + " (your changes, made while it changed elsewhere)", nodes: mineDoc.nodes }), "…and the person's copy is exactly the board they edited, both edits in it", { copyNow, mine });
+  check(await until3(want3("next2")), "the next edit is saved over it", got3);
+  check(!(await B.ev(`${W}.list("/").then((l) => l.some((e) => /changed elsewhere/.test(e.path)))`)), "…with no second board");
   check(!C.errors.length, "no exceptions in tab C: " + C.errors.join(" | ").slice(0, 400));
   check(!A.errors.length && !B.errors.length, "no exceptions: " + [...A.errors, ...B.errors].join(" | ").slice(0, 400));
 } catch (e) {

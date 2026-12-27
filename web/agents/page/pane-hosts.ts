@@ -22,7 +22,6 @@ import { hereName, onMyFiles } from "./my-files";
 import { type Host, kernelChanged, ranOrStopped, renderBar, shownHost } from "./pane";
 import { md, typeset } from "./render";
 import { agentName } from "./session";
-import { FILES } from "./home";
 
 /** The next UI: a file of this browser's, its head as every place's file has it (its name, This browser, or My files where
  *  it's on, as Files says, and its folder,
@@ -205,7 +204,7 @@ export function mountHost(threadId: string, a: Artifact, h: Host) {
     mountSpaceView(h, {
       readUpTo: (p, max) => ws.readUpTo(p, max), write: (p, text, o) => ws.write(p, text, o),
       watch: (p, changed) => ws.watch((c) => { if (c.ops.some((o) => o.path === p || o.to === p)) changed(); }),
-    }, a.path, browserHead(a.path));
+    }, a.path, browserHead(a.path), { id: "browser", kind: "browser" });
     keepFocus();
     return;
   }
@@ -224,7 +223,7 @@ export function mountHost(threadId: string, a: Artifact, h: Host) {
     //  as only that one asks the pairing whether it may run once by itself: workspace/agent-made-tex.ts)
     const p = pairing, agents = !!a.turn_id && p?.state === "granted" && [p.created, p.built].some((c) => c?.kind === "file" && c.path === a.path);
     const loc = uiNext() && !agents ? locations().find((l) => l.id === "browser") : undefined;
-    const f = loc ? mountPlaceTexFrame(body, { loc, path: a.path, address: placeAddress(loc, a.path) ?? a.path, edited: () => pinHost(h, a) }) : mountTexFrame(a.path, body, threadId === FILES.id || uiNext());
+    const f = loc ? mountPlaceTexFrame(body, { loc, path: a.path, address: placeAddress(loc, a.path) ?? a.path, edited: () => pinHost(h, a) }) : mountTexFrame(a.path, body);
     h.copy = f.text;
     h.settle = f.settle;
     h.stay = f.stay;

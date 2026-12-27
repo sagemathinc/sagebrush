@@ -68,6 +68,9 @@ try {
   // two .tex files of this browser's workspace
   let t = await open(site);
   check(await until(t, "!!window.sagebrush?.workspace", 60000), "(the workspace)");
+  // (the view last chosen: both, so that both have a place to keep)
+  const views = (v) => t.ev(`(localStorage.setItem("sagebrush-tex-view", ${JSON.stringify(JSON.stringify(v))}), 1)`);
+  await views({ last: "both" });
   const fids = [];
   for (const k of [1, 2]) fids.push(await t.ev(`window.sagebrush.workspace.create("/view${k}.tex", { content: new TextEncoder().encode(${JSON.stringify(DOC(k))}) }).then((e) => e.fid)`));
   await t.close();
@@ -162,6 +165,22 @@ try {
   check(!!held && mine > 0 && Math.abs(r.src - mine) <= 4 && r.group <= 2, `tex: the person scrolled the source before the view chunk came: nothing put back, their place stays (${JSON.stringify({ held: !!held, mine, r })})`);
   await t.close();
 
+  // the document alone, its source out of sight: the source's place, which can't be seen, stays the one kept, and is there
+  // when the source is shown
+  t = await open(site);
+  await views({ last: "both", [fids[1]]: "pdf" });
+  const src0 = (await keptOf(fids[1])).src;
+  await t.goto(urlOf(fids[1]));
+  check(await until(t, ready), "(the document alone)");
+  await t.ev(`(() => { const r = document.querySelector(".tex-right"); r.scrollTop = 700; r.dispatchEvent(new Event("scroll")); return 1; })()`);
+  await sleep(800);
+  const k3 = await keptOf(fids[1]);
+  await t.ev(`(document.querySelector('.tex-view [data-view="both"]').click(), 1)`);
+  await sleep(500);
+  const top = await t.ev(`(() => { const s = document.querySelector(".tex-src"), l = document.querySelector(".tex-hl").children[${src0?.line}]; return { off: Math.abs(l.offsetTop - s.scrollTop), sel: s.selectionStart }; })()`);
+  check(src0?.line > 10 && JSON.stringify(k3.src) === JSON.stringify(src0) && k3.preview?.anchor > 0 && top.off <= 4 && top.sel === src0.sel, `tex: read as the document alone, the source's place stays kept, and is there when the source is shown (${JSON.stringify({ src0, k3, top })})`);
+  await t.close();
+
   // the view chunk unreachable: the editor opens and works as before, nothing put back, no error
   t = await open("about:blank");
   await t.send("Network.setBlockedURLs", { urls: ["*sagebrush-latex-view.js*"] });
@@ -171,6 +190,139 @@ try {
   r = await t.ev(read);
   const mark = await t.ev(`document.querySelector(".tex-right")?.dataset.view ?? null`);
   check(shown && mark === null && r.src === 0 && r.group === 0, `tex: without the view chunk the file opens at the top, as before (${JSON.stringify({ shown, mark, r })})`);
+  await t.close();
+  // The file's own view, its two scroll positions, and Back among the preview's links.
+  t = await open(site);
+  await until(t, "!!window.sagebrush?.workspace", 60000);
+  const article = async (name, body) => {
+    const text = "\\documentclass{article}\n\\usepackage{hyperref}\n\\begin{document}\n" + body + "\n\\end{document}\n";
+    return t.ev(`sagebrush.workspace.create("/${name}.tex", { content: new TextEncoder().encode(${JSON.stringify(text)}) }).then(e => e.fid)`);
+  };
+  const contents = await article("contents", "\\hyperlink{nowhere}{Gone}\n\\tableofcontents\n" + Array.from({ length: 50 }, (_, i) => `\\section{Part ${i}}\n${"Words go on. ".repeat(120)}\n`).join("\n"));
+  const zoomed = await article("zoomed", "\\section{Start}\\label{start}\n" + "Words go on. ".repeat(900) + "See \\ref{start}.");
+  const omitted = await article("omitted", "\\hyperlink{big}{Big}\n\n\\begin{tabular}{l}\n\\hypertarget{big}{Here}" + "Word ".repeat(27000) + "\\end{tabular}");
+  const readable = await article("readable", "% example \\end{document}\nReadable text.");
+  const empty = await article("empty", "% " + "x".repeat(16500));
+  const show = (v) => `document.querySelector('.tex-view [data-view="${v}"]').click()`;
+  const view = `document.querySelector(".tex-page")?.dataset.view`;
+  const right = `document.querySelector(".tex-right")`;
+  const visit = async (fid) => {
+    await t.goto(urlOf(fid));
+    if (!await until(t, `!!${view} && !!window.sagebrush?.latex`)) throw Error("no view for " + fid);
+  };
+  await views({});
+  await visit(readable);
+  check(await t.ev(`${view} === "pdf"`), "a commented end does not hide the article's text");
+  await visit(empty);
+  check(await t.ev(`${view} === "both"`), "a long comment alone leaves the source visible");
+
+  await views(Object.fromEntries(Array.from({ length: 199 }, (_, i) => ["file" + i, "source"])));
+  await t.ev(show("pdf"));
+  check(await t.ev(`JSON.parse(localStorage.getItem("sagebrush-tex-view")).file0 === "source"`), "the last choice leaves room for 200 files");
+
+  await views({ last: "both" });
+  await visit(fids[0]);
+  await until(t, ready);
+  await t.ev(`(() => { const s = document.querySelector(".tex-src"); s.setSelectionRange(1234, 1234); s.dispatchEvent(new Event("keyup")); })()`);
+  await sleep(700);
+  await t.ev(`(() => { const s = document.querySelector(".tex-src"); s.setSelectionRange(3456, 3456); s.scrollTop = 2800; s.dispatchEvent(new Event("scroll")); ${show("pdf")}; })()`);
+  await sleep(700);
+  await visit(fids[0]);
+  await until(t, ready);
+  await t.ev(show("both"));
+  await sleep(500);
+  const restored = await t.ev(read);
+  check(restored.sel === 3456 && Math.abs(restored.src - 2800) < 30, `hiding the source before its delayed save keeps the latest cursor and line (${JSON.stringify(restored)})`);
+
+  await views({ last: "pdf" });
+  await t.ev(`localStorage.setItem("sagebrush-latex-zoom", "200")`);
+  await visit(zoomed);
+  const link = `".tex-preview a[href^='#']"`;
+  const back = async () => { await t.ev("history.back()"); await until(t, "!location.hash"); await sleep(800); };
+  await until(t, `!!document.querySelector(${link}) && ${right}.dataset.view === "1"`);
+  // (to its end: the paragraph has its own height only once it has been laid out in sight)
+  await until(t, `(${right}.scrollTop = ${right}.scrollHeight, ${right}.scrollTop > 5000)`, 10000);
+  await sleep(700);
+  const from = await t.ev(`${right}.scrollTop`);
+  await t.ev(`document.querySelector(${link}).click()`);
+  await sleep(700);
+  const jumped = await t.ev(`!!location.hash && ${right}.scrollTop < 500`);
+  await back();
+  const after = await t.ev(`${right}.scrollTop`);
+  check(jumped && from > 5000 && Math.abs(after - from) < 5, `Back restores the bottom of a long paragraph at 200% zoom (${from} to ${after})`);
+  await t.ev(`localStorage.removeItem("sagebrush-latex-zoom")`);
+
+  await visit(contents);
+  await until(t, ready);
+  await t.ev(`${right}.scrollTop = 650`);
+  await sleep(500);
+  await t.ev(`[...document.querySelectorAll(${link})].find(a => /Part 31$/.test(a.textContent)).click()`);
+  const atSection = await until(t, `!!location.hash && ${right}.scrollTop > 2000`);
+  await t.ev(show("source"));
+  await back();
+  await t.ev(show("pdf"));
+  await sleep(700);
+  const visible = await t.ev(`${right}.scrollTop`);
+  check(atSection && Math.abs(visible - 650) < 5, `Back waits for the preview to be shown again (${visible})`);
+
+  await visit(omitted);
+  await until(t, `!!document.querySelector(${link}) && ${right}.dataset.view === "1"`);
+  const said = `document.querySelector(".tex-status").textContent`;
+  await t.ev(`document.querySelector(${link}).click()`);
+  check(await t.ev(`!!document.querySelector(".tex-preview .toolarge") && /preview doesn't show/.test(${said})`), "a target inside an oversized table is reported as omitted");
+
+  // Open two files of the same place, with a fresh frame id each time; the page around names the document (place-views.ts).
+  await views({});
+  await t.ev(`window.pane = (path) => {
+    window.frame?.remove();
+    const f = window.frame = document.createElement("iframe");
+    const fid = crypto.randomUUID(), bytes = new TextEncoder().encode("Hello");
+    window.onmessage = ({ source, data: d }) => {
+      if (source !== f.contentWindow || d?.t !== "place" || d.fid !== fid) return;
+      const value = d.op === "hello" ? { path, doc: path.charCodeAt(1).toString(16).padStart(16, "0"), address: "host:" + path, place: "host", label: "Host", acts: [] }
+        : d.op === "list" ? [] : d.path === path ? { bytes, size: bytes.length, etag: "1" } : null;
+      source.postMessage({ t: "place-reply", fid, id: d.id, value }, location.origin);
+    };
+    f.src = "/?tex=" + fid + "&place=1&latex=1&embed=1";
+    document.body.append(f);
+  }; true`);
+  const pane = async (file, choose) => {
+    await t.ev(`pane("/${file}.tex")`);
+    const doc = "frame.contentDocument";
+    if (!await until(t, view.replace("document", doc))) throw Error("no pane " + file);
+    if (choose) await t.ev(show(choose).replace("document", doc));
+    return t.ev(view.replace("document", doc));
+  };
+  await pane("A", "source"); await pane("B", "pdf");
+  check(await pane("A") === "source", "a chat pane remembers each file across frame replacements");
+  await pane("C", "pdf"); await pane("D", "source");
+  check(await pane("C") === "pdf", "a different chat file's Source choice cannot replace a saved PDF choice");
+  await views({ last: "both" });
+  await t.close();
+
+  // A slow reader must not change what an immediate print-to-PDF sees. Fail that
+  // same request, then allow the retry and check the missing link in the same tab.
+  t = await open("about:blank");
+  await t.send("Network.setBypassServiceWorker", { bypass: true });
+  let request, retry = false;
+  t.on((m) => {
+    if (m.method === "Fetch.requestPaused") request = m.params.requestId;
+    if (m.method === "Network.responseReceived" && m.params.response.url.includes("sagebrush-latex-reader.js?")) retry = true;
+  });
+  await t.send("Fetch.enable", { patterns: [{ urlPattern: "*sagebrush-latex-reader.js*" }] });
+  await visit(contents);
+  await until(t, ready);
+  await t.ev("sagebrush.latex.printMode(true)");
+  const pdf = await t.send("Page.printToPDF");
+  const pages = Buffer.from(pdf.data, "base64").toString("latin1").match(/\/Type\s*\/Page\b/g)?.length;
+  check(!!request && pages > 5, `printMode prints the document immediately while the reader is delayed (${pages} pages)`);
+  await t.send("Fetch.failRequest", { requestId: request, errorReason: "Failed" });
+  await t.send("Fetch.disable");
+  await sleep(300);
+  await t.ev(`sagebrush.latex.printMode(false); document.querySelector(${link}).click()`);
+  for (let i = 0; i < 100 && !retry; i++) await sleep(50);
+  await sleep(300);
+  check(retry && await t.ev(`!location.hash && /doesn't have the place/.test(${said})`), "a click after the links' chunk failed fetches it again, and the link is followed in the open file");
   await t.close();
   code = fails.length ? 1 : 0;
 } catch (e) {

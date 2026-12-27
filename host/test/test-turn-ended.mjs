@@ -144,7 +144,7 @@ await part("on one host", async () => {
   a = (await settled(H, aide, k3 + 1)).slice(k3);
   ok(a.length === 1 && /never got your message.*its chat was removed/.test(a[0]), "its chat is removed: its sender hears", a);
   const shown = [boss, aide].flatMap((c) => notices(H, c).map((m) => wokenBy(m.text)));
-  ok(shown.every((s) => /^Its computer told it: @\w+('s turn was cut short: [a-z]| finished its turn without| never got its message| hasn't begun on its message| couldn't begin: )/.test(s)), "the person reads each of them in one line", shown);
+  ok(shown.every((s) => /^Its host told it: @\w+('s turn was cut short: [a-z]| finished its turn without| never got its message| hasn't begun on its message| couldn't begin: )/.test(s)), "the person reads each of them in one line", shown);
   ok(!JSON.parse(readFileSync(join(home, "o", "messages", "ends.json"), "utf8")).data.asked.length, "nothing is left open");
   H.stop();
 });
@@ -194,7 +194,7 @@ await part("a chat whose provider refuses everything", async () => {
   ok(!(await H.chats.clearAndGoOn(z, one.turn, true)) && !start_().length && H.chats.isStuck(z), "a page that saw an older turn changes nothing");
   ok(await H.chats.clearAndGoOn(z, at.turn, false) && !(await H.chats.clearAndGoOn(z, at.turn, false)), "cleared to go on: once, though two pages ask"); await idle(H, z);
   ok(start_().length === 1 && /You're @relay\./.test(start_()[0].params.text) && /Look at your notes/.test(start_()[0].params.text) && !/of mine/.test(start_()[0].params.text) && row() === null && !ends(H, z).at(-1).kind, "…its agent is told who it is and to go on, by its host, and nothing of what was refused; the list has nothing to say", start_());
-  ok(/^Its computer told it to start afresh and go on$/.test(wokenBy(start_()[0].params.text)), "…one line of it in the chat", wokenBy(start_()[0].params.text));
+  ok(/^Its host told it to start afresh and go on$/.test(wokenBy(start_()[0].params.text)), "…one line of it in the chat", wokenBy(start_()[0].params.text));
   await kinds(z, "do:filter four"); await kinds(z, "do:filter five\n  of mine"); const text = log(H, z).filter((e) => e.params.author === "person").at(-1).params.text;
   await H.chats.clearAndGoOn(z, row().turn, true); await idle(H, z); const given = start_()[1].params.text;
   ok(/The person gives you their last message, which was refused, once more:\n> do:filter five\n> {3}of mine$/.test(given) && text.includes("of mine") && /with the last message$/.test(wokenBy(given)), "…with what was refused, as it was, only if the person asks for that", given);

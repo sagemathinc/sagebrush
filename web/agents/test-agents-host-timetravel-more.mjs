@@ -1,6 +1,6 @@
 // ci: web-artifacts.1 order=60 runner=bun chrome
 // More of a host's TimeTravel (test-agents-host-timetravel.mjs): a notebook's; a file put into the Trash and back, with another
-// made under its name meanwhile; a browser whose storage was wiped; and a file moved to another host, whose versions go along,
+// made under its name meanwhile; one renamed elsewhere while it is open, and another in its place; a browser whose storage was wiped; and a file moved to another host, whose versions go along,
 // or are said not to.
 //   (build web/dist first: SAGEBRUSH_AGENTS=1 bun web/build.ts)
 //   CHROME=google-chrome bun web/agents/test-agents-host-timetravel-more.mjs        (SHOTS=folder: pictures)
@@ -9,7 +9,7 @@ import "../workspace/tt-on-suites.mjs";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { file, H, hostOpts, ok, openPage, sleep, suite } from "./notebook-behind-rig.mjs";
+import { file, H, hostAgain, hostOpts, ok, openPage, sleep, suite } from "./notebook-behind-rig.mjs";
 import { HOST, home, on, put } from "./host-timetravel-rig.mjs";
 import { startHost } from "../../host/src/main.ts";
 
@@ -53,6 +53,25 @@ await suite(async (first) => {
   await B.openFile("gone (restored).md"); await B.type("\nAfter it.\n"); await B.travel(); await B.manyAre(3);
   const was = await B.back(/Before the Trash/);
   ok("HT-restored", !!was, "put back from the Trash under another name: its versions are there", [await B.info(), was]);
+  await B.leave();
+
+  // ---- renamed elsewhere, and another file under its name, while it's open here and its last versions haven't gone
+  put("two.md", "# The first of two\n"); await sleep(1500);
+  await A.openFile("two.md"); await A.type("\nMade of the first.\n"); await A.all("/proj/two.md");
+  HOST.silent = true;
+  await A.type("\nNot sent yet.\n");
+  await B.rename(B.row("two.md"), "one.md"); await B.until(`!!${B.row("one.md")}`, 10000);
+  put("two.md", "# Quite another\n");
+  ok("HT-other-shown", await A.seen(`/Quite another/.test(document.querySelector("#artifacts .pane-host:not([hidden])")?.innerText ?? "")`, 15000), "the other file is shown where the first one was", await A.ev(`document.querySelector("#artifacts .pane-host:not([hidden])")?.innerText.slice(0, 300)`));
+  HOST.silent = false;
+  await hostAgain(); await A.online(); await B.online();
+  await A.type("\nMade of the other.\n"); const its = await A.all("/proj/two.md", 40000);
+  await A.travel(); await sleep(1500);
+  ok("HT-other-own", its === 2 && await A.many() === 2 && !(await A.back(/Made of the first/)), "…with its own versions alone, and what is written now is kept as its", [its, await A.info(), await A.kept()]);
+  await A.leave();
+  await B.openFile("one.md"); await B.travel(); await B.manyAre(3); await sleep(500);
+  const newest = await B.info(); const top1 = await B.body(), other = await B.back(/Quite another|Made of the other/);
+  ok("HT-first-whole", /Not sent yet/.test(top1) && !other, "…and the first one, under its new name, has what was still to go, and nothing of the other", [newest, top1, other]);
   await B.leave();
 
   // ---- moved to another host

@@ -25,7 +25,7 @@ import { createHash } from "node:crypto";
 import { join } from "node:path";
 import { END_ROW, type EndKind, isEndKind, sentence } from "../../../web/workspace/agent-chat/turn-end.ts";
 import type { AgentState, Chats } from "../chats/chats.ts";
-import type { TurnEnd } from "../chats/turnends.ts";
+import type { Fate, TurnEnd } from "../chats/turnends.ts";
 import { coordinatorOf, type Project } from "../global/projects.ts";
 import { PROJECT_ID } from "../global/records.ts";
 import { HANDLE_RE } from "../memory/read.ts";
@@ -317,8 +317,10 @@ export function openEnds(o: EndsOptions) {
     }
     if (box.length) { commit({ box: [...st.box, ...box], had: [...st.had, ...had].slice(-1000) }); soon(); }
   }
+  /** Whether nothing has begun on a message (a turn that was cut short, and goes on by itself, had begun on it). */
+  const unbegun = (f: Fate | null) => f?.is === "queued" && f.again === undefined;
   /** For another host, of its messages: whether each still waits to begin. */
-  const waits = (host: string, ids: string[]) => ids.filter((id) => { const e = st.due.find((x) => x.host === host && x.orig === id); return !!e && o.chats.fateOf(e.chat, e.id)?.is === "queued"; });
+  const waits = (host: string, ids: string[]) => ids.filter((id) => { const e = st.due.find((x) => x.host === host && x.orig === id); return !!e && unbegun(o.chats.fateOf(e.chat, e.id)); });
 
   // ---- what is looked at now and then: a time a sender gave, what couldn't be written, what's too old
   const asking = new Set<string>();
@@ -327,7 +329,7 @@ export function openEnds(o: EndsOptions) {
     const mins = Math.round((e.after! - e.at) / 60_000), them = `@${e.name}${e.host ? `@${place(e.host)}` : ""}`;
     let why = o.held(e.id);
     if (why === undefined) {
-      if (!e.host) { const f = o.chats.fateOf(e.to!, e.id); why = f?.is === "queued" ? f.again ? "its turn was cut short, and goes on by itself soon" : "it waits behind the turn that runs there" : ""; }
+      if (!e.host) why = unbegun(o.chats.fateOf(e.to!, e.id)) ? "it waits behind the turn that runs there" : "";
       else {
         const r = await o.others?.call(e.host, "peer.waits", { ids: [e.id] }, 30_000);
         why = Array.isArray(r?.result?.ids) ? (r!.result.ids.includes(e.id) ? "it waits behind the turn that runs there" : "") : `it's on ${place(e.host)}, which can't be asked now whether it has begun`;

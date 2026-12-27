@@ -347,6 +347,10 @@
   .bind select { min-width: 0; max-width: 100%; background: var(--ctl); }
   .bind .use { background: #6241b1; color: white; font-weight: 600; }
   [data-c="chat"][hidden], [data-c="chatfab"][hidden] { display: none; }
+  /* a version of a space, only looked at (src/look.ts) */
+  .look :is([data-c="edit"], [data-c="agent"], [data-c="chatfab"], [data-c="runall"], .runbar .run, .runbar .stop, .runstate, .kept, .bind, .halt, .reset, .layers button:last-child) { display: none !important; }
+  /* TimeTravel, over the space (src/travel.ts) */
+  .space3d > .tt-panel { position: fixed; inset: 0; z-index: 9; --ink: var(--fg); --card: var(--ctl); }
   [data-c="chat"] { position: fixed; left: 50%; bottom: 12px; transform: translateX(-50%); box-sizing: border-box; width: min(620px, 94vw); z-index: 5; display: flex; flex-direction: column; gap: 6px;
     background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 10px; backdrop-filter: blur(6px); box-shadow: var(--ov-shadow); }
   [data-c="chatlog"] { max-height: 26vh; overflow: auto; display: flex; flex-direction: column; gap: 6px; font-size: 13.5px; }
@@ -390,6 +394,7 @@
     <button data-c="move" title="Walking or flying (G)">Walking (G)</button>
     <button data-c="dims" title="Float the space in the air, as laid out in 3D">Float</button>
     <button data-c="fs" title="Full screen">Full screen</button>
+    <button data-c="timetravel" hidden title="How this space was before, version by version">TimeTravel</button>
     <button data-c="vr" hidden title="Into the space, in a headset (Meta Quest and others)">Enter VR</button>
     <button data-c="ar" hidden title="The space in your room, through the headset's passthrough">Enter AR</button>
     <button data-c="agent" aria-expanded="false" disabled>Agent</button>

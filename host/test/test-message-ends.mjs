@@ -128,7 +128,7 @@ const down = () => writeFileSync(join(home, "down"), ""), up = () => rmSync(join
   ok(planned === "runs" && during.join() === `${m},runs` && C.turnOf(id, m) === "ended", "its turn was cut short and goes on by itself: it runs till that is over, and what's written meanwhile answers it", [planned, during, C.turnOf(id, m)]);
   // (dropped since: the one that sent it brings it again)
   down(); C.send(id, { id: "ap-lost", text: "the lexer", from: "docs@studio" }); await until(() => C.goesOnAt(id), 15_000); up();
-  C.seen.get(id).delete("ap-lost"); C.fell.get(id).set("ap-lost", "dropped"); await sleep(1200);
+  C.drop(C.get(id), [{ id: "ap-lost" }], "stopped"); await sleep(1200);
   ok(!C.goesOnAt(id) && !C.isRunning(id) && evs(C, id).filter((e) => e.params.again).length === 1 && !told().split("\n").some((l) => l.includes("go on with it now") && l.includes("the lexer")), "one that comes again from its sender's host isn't done by a turn that goes on too", [C.goesOnAt(id), evs(C, id).filter((e) => e.params.again).length]);
   C.stopAll();
 }

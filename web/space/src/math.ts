@@ -2,6 +2,7 @@
 // object's globals, and closing a slow one doesn't interrupt a notebook or a texture.
 import { cayley } from "./cayley.ts";
 import { EDIT, KEPT, keepEdit } from "./keep.ts";
+import { LOOK } from "./look.ts";
 import { BUILD_COMMIT, LIMITS, utf8Bytes } from "./read.ts";
 import { run } from "./run.ts";
 
@@ -111,7 +112,7 @@ export function mathObjects({ show, status }) {
         state.o = o;
         next.set(nd.id, state);
       } else {
-        const fresh = { o, points: 0, bytes: 0, message: "Press Run", job: null, changed: false };
+        const fresh = { o, points: 0, bytes: 0, message: LOOK ? "" : "Press Run", job: null, changed: false };
         next.set(nd.id, fresh);
         void restore(nd, fresh);
       }
@@ -166,6 +167,7 @@ export function mathObjects({ show, status }) {
           }
         }
       }
+      if (LOOK) return;
       queue = queue.then(async () => {
         // Another starter may have finished a finer pass while we waited.
         if (valid() && !restoreBest()) await compute(nd, true);
