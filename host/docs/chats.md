@@ -40,7 +40,8 @@ conversations open as usual.
   A steer already `delivered` is `queued` again (`ended`) when its turn was cut off, or its agent wasn't signed in, before
   it had it: it runs next. Then,
   of a steer, `read`, once its agent is known to have it; and of an answer (or a message that carried a dismissal's
-  note) whose turn a restart ended before its agent had it, `unread`: its question is open again.
+  note) whose turn a restart ended before its agent had it, `unread`: its question is open again. Another agent's
+  message that its turn isn't known to have read is `unread` too, and `queued` after that.
 - `chat.stop`: the person pressed Stop, for the turn `turn_id` of `agent`; before what follows from it, and also when that
   turn had ended by itself just before.
 - `turn.event`: a turn's event, as the drivers emit it, with its `turn_id` and the `agent` that ran it (`claude` or
@@ -82,7 +83,9 @@ retried). A dropped message isn't a duplicate: sending it again (the same id) ru
   like any message, never recorded as on its way): if that can't be written the agent never gets it and the send
   fails (sending it again runs it once); once it is, it's sent (sending it again is a duplicate), and a restart that
   finds no outcome after it reports it `possibly_delivered` and doesn't run it again. A steer may name the turn it's for
-  (`turn`): if that one isn't running, it's refused (`NOT_ALLOWED`), and nothing of it is logged;
+  (`turn`): if that one isn't running, it's refused (`NOT_ALLOWED`), and nothing of it is logged.
+  Another agent's message goes into the turn unasked ([agents.md](agents.md)); one line may say `dispatching` of several
+  (`ids`), and a restart gives one that wasn't `read` to the next turn, which says that it may have come already;
 - or else is queued (`queued`). Queued messages run together as the next turn when this one ends (one of Claude
   Code's own commands, `/compact`, in a turn of its own: its line has `command`), before anything sent later, even if the turn's chunk couldn't be closed (it stays in `live.jsonl` and closes later).
 

@@ -19,7 +19,7 @@ process.env.STUB_LOG = join(home, "stub.log");
 mkdirSync(join(home, "work"), { recursive: true });
 const lines = (f) => (existsSync(f) ? readFileSync(f, "utf8").trim().split("\n").filter(Boolean).map((l) => JSON.parse(l)) : []);
 /** how often an agent was given a text with these words */
-const given = (words) => [...lines(process.env.STUB_REQUESTS).map((x) => x.text), ...lines(process.env.STUB_LOG).flatMap((x) => x.turnStart?.text ?? [])].filter((t) => t.includes(words)).length;
+const given = (words) => [...lines(process.env.STUB_REQUESTS).map((x) => x.text), ...lines(process.env.STUB_LOG).flatMap((x) => (x.turnStart ?? x.turnSteer)?.text ?? [])].filter((t) => t.includes(words)).length;
 const open = (dir, more = {}) => new Chats({
   dir, onEvent: () => {}, account: () => ({ id: "default", configDir: join(home, "accounts") }), ...more,
   claude: { cwd: join(home, "work"), bin: () => join(STUBS, "claude"), privateDir: join(home, "private"), mcp: () => '{"mcpServers":{}}', system: "stub", onProcess: () => {} },
@@ -54,15 +54,16 @@ for (const agent of ["claude", "codex"]) {
     ok(r === "started" && given(words) === was + 1 && D.became(id, m) === "had" && D.send(id, { id: m, text: words, from }) === "duplicate", `${agent}: …it comes again: its agent is given it, once`, [r, was, given(words)]);
     D.stopAll();
   }
-  // ================= …and two that waited behind a turn
+  // ================= …and two that come while a turn runs, and go into it (given, and not known to be read: they wait
+  //  here, for a turn that says that they may have come already)
   {
     const dir = fresh(), C = open(dir), id = C.create(agent, "t").id, ids = [`ap-${agent}2`, `ap-${agent}3`];
     C.send(id, { id: `p${agent}`, text: "hold the line" });
     const at = await killed(C, id, dir, ids, async () => { ids.forEach((m, i) => C.send(id, { id: m, text: `behind ${i}`, from })); await until(() => !C.isRunning(id) && ids.every((m) => noted(C, id, m)), 20_000); });
     C.stopAll();
     const wrong = [];
-    for (const k of at) { const D = open(k.to); ids.forEach((m, i) => { const b = D.became(id, m); if (k.came[i] && b !== (k.noted[i] ? "had" : "dropped")) wrong.push([k.line, m, b, k.noted[i]]); }); D.stopAll(); }
-    ok(at.length > 5 && at.at(-1).noted.every(Boolean) && !wrong.length, `${agent}: …two that waited behind a turn: the same`, [at.map((k) => [k.line, ...k.noted]), wrong]);
+    for (const k of at) { const D = open(k.to); ids.forEach((m, i) => { const b = D.became(id, m), read = evs(D, id).some((e) => e.method === "chat.receipt" && e.params.id === m && e.params.state === "read"); if (k.came[i] && b !== (!k.noted[i] ? "dropped" : read ? "had" : "queued")) wrong.push([k.line, m, b, k.noted[i]]); }); D.stopAll(); }
+    ok(at.length > 5 && at.at(-1).noted.every(Boolean) && !wrong.length, `${agent}: …two that came into a turn: the same, and one it isn't known to have read waits here`, [at.map((k) => [k.line, ...k.noted]), wrong]);
   }
   // ================= …and the disk is full from the second line of that on
   {
