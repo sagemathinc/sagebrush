@@ -227,10 +227,14 @@ export function myFilesFiles(ws: Workspace, o: MyFilesOptions): Files & Copy {
   const unless = (f: Promise<unknown>) => f.then(() => true, (x) => { if (changed(x)) return false; throw x; });
   return {
     scope: JSON.stringify(["my-files", workspace, generation, o.scope]),
-    async list(skipped, _others, apart, marks) {
+    async list(skipped, _others, apart, marks, empty) {
       const out = new Map<string, string>();
       const all = await ws.list("/", { recursive: true, trash: !!marks });
       const entries = marks ? all.filter((e) => !within(e.path, TRASH)) : all;
+      if (empty) {
+        for (const e of entries) if (e.kind === "folder") empty.add(relOf(e.path)!);
+        for (const e of entries) empty.delete(up(e.path).slice(1).normalize("NFC"));
+      }
       last = { entries, total: await ws.entryCount(), trash: !!(await ws.stat(TRASH)) };
       here();
       const ours = await owned(all);
@@ -425,6 +429,19 @@ export function myFilesFiles(ws: Workspace, o: MyFilesOptions): Files & Copy {
       // (one that was moved or put back here, and waits to be sent, is no copy of what the volume has at its path)
       if (c) return !!was && c.at === rel.normalize("NFC") && !c.out && (await (await ws.cloudFiles()).unlist(ws, o.scope, [{ path: e.path, now: tokenOf(c) }]))[0];
       return !!was && unless(ws.remove(at(rel), was));
+    },
+    async renameEmpty(from, to) {
+      here();
+      const p = at(from), e = await ws.stat(p);
+      if (e?.kind !== "folder") return "changed";
+      try {
+        const moved = await ws.rename(p, at(to), { expect: asRead(e), still: async () => !(await ws.list(p)).length });
+        return moved ? "done" : "changed";
+      } catch (x) {
+        if (changed(x)) return "changed";
+        if (codeOf(x) === "exists") return "taken";
+        throw x;
+      }
     },
     async rename(from, to, expect) {
       here();

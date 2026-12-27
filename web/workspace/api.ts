@@ -2303,14 +2303,14 @@ export class Workspace {
   /** `opts.admit` (the host's, AdmitCheck): asked holding the lock, after `expect` and before anything moves, about
    * both ends: `from` (role "source") and `to` (role "destination"). */
   async rename(from: string, to: string, opts?: { retitle?: boolean; expect?: RenameExpect } & Collect & Admitted): Promise<Entry>;
-  async rename(from: string, to: string, opts: { still: () => boolean; retitle?: boolean; expect?: RenameExpect } & Collect & Admitted): Promise<Entry | undefined>;
-  async rename(from: string, to: string, opts: { still?: () => boolean; retitle?: boolean; expect?: RenameExpect } & Collect & Admitted = {}): Promise<Entry | undefined> {
+  async rename(from: string, to: string, opts: { still: () => boolean | Promise<boolean>; retitle?: boolean; expect?: RenameExpect } & Collect & Admitted): Promise<Entry | undefined>;
+  async rename(from: string, to: string, opts: { still?: () => boolean | Promise<boolean>; retitle?: boolean; expect?: RenameExpect } & Collect & Admitted = {}): Promise<Entry | undefined> {
     const a = path(from), b = path(to), collect = sinkOf(opts.collect), admit = admitOf(opts.admit);
     if (a === "/" || b === "/") throw new WorkspaceError("invalid", "the top folder can't be moved");
     if (within(a, TRASH) || within(b, TRASH)) throw new WorkspaceError("invalid", "use remove and restore for Trash");
     if (within(b, a)) throw new WorkspaceError("invalid", "a folder can't go inside itself");
     return this.lockedFor(a, async () => {
-      if (opts.still && !opts.still()) return undefined;
+      if (opts.still && !(await opts.still())) return undefined;
       if (opts.expect) {
         const x = opts.expect, cur = await this.stat(a);
         if (!cur || cur.kind !== x.kind || cur.created !== x.created || cur.fid !== x.fid || (cur.kind !== "file" && cur.ref !== x.ref)) throw new WorkspaceError("conflict", `${a} was moved or replaced meanwhile`);
