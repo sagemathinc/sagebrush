@@ -106,6 +106,13 @@ test("mat2str: 'class', no sign for a zero, refusals in words", () => {
     "mat2str: the input must be a numeric, logical, character or string array, not cell.\n");
 });
 
+test("interp1 and ppval without a query, or without values", () => {
+  assert.equal(matlab(said(["size(interp1([1 2 3],[10 20 40],[]))", "size(interp1([1 2 3],[10 20 40],zeros(1,0)))", "size(interp1([1 2 3],[1 2;3 4;5 7],[]))",
+    "size(interp1([1 2 3],[10 20 40],[],'linear','extrap'))", "size(class(interp1([1 2 3],single([1+2i 3 4]),[],'linear',0)))", "size(interp1([1 2 3],zeros(3,0),2))",
+    "size(ppval(mkpp([0 1],[1 2 3]),[]))", "size(ppval(spline(1:4,[1 4 9 16]),zeros(0,3)))", "size(rescale([]))", "size(zscore(zeros(0,3)))", "size(null(zeros(0,3),'r'))"])),
+  "[0 0]\n[1 0]\n[0 0 2]\n[0 0]\n[1 6]\n[1 0]\n[0 0]\n[0 3]\n[0 0]\n[0 3]\n[3 3]\n");
+});
+
 test("interp1 and ppval at NaN and Inf, rescale's refusals, null's whole numbers", () => {
   assert.equal(matlab(said(["interp1([1 2 3],[10 20 40],[NaN 0 2.5],'linear',7)", "ppval(mkpp([0 1],[1 2 3]),[-Inf Inf NaN])", "rescale([1 2 3],'InputMin',3,'InputMax',2)",
     "rescale([1 2 3],0,Inf)", "null(magic(4),'r')'", "zscore([.1 .1 .1])"])),

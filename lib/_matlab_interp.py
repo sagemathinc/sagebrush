@@ -413,6 +413,8 @@ def linear_values(points, columns, queries, extrapolate, fill):
     set of samples, queries a real vector; the outside is extrapolated, or fill.  A row per query."""
     n = len(points)
     out = np.empty((len(queries), columns.shape[1]))
+    if out.size == 0:
+        return out
     left, right = queries < points[0], queries > points[-1]
     k = np.minimum(np.maximum(np.searchsorted(points, queries, side='right') - 1, 0), n - 2)
     x0, x1 = points[k], points[k + 1]
