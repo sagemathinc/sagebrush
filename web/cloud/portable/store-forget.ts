@@ -33,6 +33,8 @@ const has = (db: Database, table: string) => !!db.query("SELECT 1 FROM sqlite_ma
 export function lostFiles(shareDb: string, bucket: string): Lost | string {
   const data = join(bucket, "data");
   const there = new Set<string>(), ids = new Set<string>(), gone: Uint8Array[] = [], cut: string[] = [];
+  // (looked at itself: of a link that leads nowhere, what is inside is only "not there")
+  isThere(bucket);
   if (onlyItsLog(shareDb)) throw new Error(ONLY_ITS_LOG(shareDb));
   const db0 = openIndex(bucket), table = db0 !== null;
   if (db0) {
@@ -135,7 +137,7 @@ export function forgetFiles(shareDb: string, bucket: string, lost: Lost, stamp: 
     }
     for (const c of shares) {
       const left = (db.query("SELECT hash FROM versions WHERE collection = ? ORDER BY created DESC, rowid DESC").all(c) as { hash: string }[]).map((r) => r.hash);
-      if (left.length) db.query("UPDATE collections SET latest = ?2 WHERE id = ?1 AND NOT EXISTS (SELECT 1 FROM versions WHERE hash = latest)").run(c, left.find((h) => !lost.kept.includes(h)) ?? left[0]);
+      if (left.length) db.query("UPDATE collections SET latest = ?2, title = COALESCE((SELECT title FROM versions WHERE hash = ?2), title), updated = (SELECT created FROM versions WHERE hash = ?2) WHERE id = ?1 AND NOT EXISTS (SELECT 1 FROM versions WHERE hash = latest)").run(c, left.find((h) => !lost.kept.includes(h)) ?? left[0]);
       else {
         db.query("DELETE FROM collections WHERE id = ?").run(c);
         if (receipts) db.query("UPDATE upload_receipts SET state = 'retired', retired = ?2 WHERE collection = ?1 AND state = 'committed'").run(c, now);
