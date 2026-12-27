@@ -439,7 +439,7 @@ const stay = () => { try { localStorage.removeItem(LEAVING_KEY); } catch {} };
 /** The site says, asked at `at`, that nobody is signed in, and a sign-out had begun (here, at `from`; else in another tab
  *  or a page before): all that is here goes, and the sign-out is over once the keys are known to be gone. As ownerSeen:
  *  false when they aren't, "changed" when the answer is out of date. */
-const settled = (at: string, from?: number) => inTurn(async (): Promise<boolean | "changed"> => {
+const settled = (at: string, from?: number) => inTurn<boolean | "changed">(async (mine) => {
   if (stamp() !== at) return "changed";
   const p = leaving(), was = ownerNow();
   // (its own deletion was done, and nobody has been seen signed in since, or somebody who hasn't said yet whose it is: what's
@@ -448,7 +448,7 @@ const settled = (at: string, from?: number) => inTurn(async (): Promise<boolean 
   // (not known, as the storage gives no answer: nothing goes, and it's asked again. What a host has goes from the copy, never
   //  the copy itself: something may be written to it at any moment)
   if (lost && ((await onlyHere()) === null || !(await keepOnlyHere()))) return false;
-  if (stamp() !== at) return "changed";
+  if (!mine() || stamp() !== at) return "changed";
   // (another tab has done it: what is here now was paired since)
   if (p || (from !== undefined && was !== null)) {
     // (from here on nobody's, till the keys are gone)
@@ -456,13 +456,13 @@ const settled = (at: string, from?: number) => inTurn(async (): Promise<boolean 
     if (was !== null || hostsHere()) forgetNow(from === undefined ? "" : undefined);
     const now = stamp();
     if (!(await deleteAll(true, lost || undefined))) return false;
-    if (stamp() !== now) return "changed";
+    if (!mine() || stamp() !== now) return "changed";
     stay();
   }
   links.outs++;
   tell(`out ${from ?? p?.at ?? Date.now()} ${Date.now()}-${Math.random()} ${was ?? p?.of ?? ""}`);
   return true;
-});
+}, "changed");
 
 /** The id of the account this browser's hosts are of, as last known. */
 export const ownerNow = (): string | null => { try { return localStorage.getItem(OWNER_KEY); } catch { return null; } };
@@ -498,37 +498,52 @@ if (typeof window !== "undefined") {
   window.addEventListener("pagehide", tabNow);
 }
 
-/** One tab at a time changes the owner, where the browser has locks. False when its turn doesn't come. */
-async function inTurn<T>(run: () => Promise<T>): Promise<T | false> {
+/** One tab at a time changes the owner, where the browser has locks. False when its turn doesn't come. A page that is left
+ *  gives its turn back, or stops waiting for one: the browser may keep it for its Back button, stopped and with its lock,
+ *  and the next page would wait in vain. It gets `left` then, and changes nothing more: `mine` says, after each wait,
+ *  whether it's its turn still. (What it was at isn't done: whoever is next does it from the start, as after a page closed.) */
+async function inTurn<T>(run: (mine: () => boolean) => Promise<T>, left: T): Promise<T | false> {
   const locks = typeof navigator === "undefined" ? undefined : navigator.locks;
-  if (!locks) return run();
-  try { return await locks.request(OWNER_KEY, { signal: AbortSignal.timeout(8000) }, run); } catch { return false; }
+  if (!locks) return run(() => true);
+  // (a page put away stands still here till it's shown again; one the browser goes on with all the same waits a second)
+  if (away) await new Promise((r) => { addEventListener("pageshow", r, { once: true }); setTimeout(r, 1000); });
+  const wait = new AbortController(), late = setTimeout(() => wait.abort(), 8000);
+  let mine = true, leave = () => {};
+  const gone = new Promise<T>((r) => (leave = () => { mine = false; wait.abort(); r(left); }));
+  globalThis.addEventListener?.("pagehide", leave);
+  try { return await locks.request(OWNER_KEY, { signal: wait.signal }, () => { clearTimeout(late); return mine ? Promise.race([run(() => mine), gone]) : left; }); }
+  catch { return mine ? false : left; }
+  finally { clearTimeout(late); globalThis.removeEventListener?.("pagehide", leave); }
 }
+/** This page is left, and not shown again since. */
+let away = false;
+globalThis.addEventListener?.("pagehide", () => { away = true; });
+globalThis.addEventListener?.("pageshow", () => { away = false; });
 
 /** The site says that `id` is signed in, asked for at `at`. Another account than the one this browser's hosts are of:
  *  they're forgotten, as a sign-out does, for that person can't have meant them to be used by this one. None kept yet
  *  (hosts paired before this, or signed out): they're this account's from now on. True once that is so; false when the
  *  old key's deletion isn't confirmed; "changed" when the answer is out of date. */
-const ownerSeen = (id: string, at: string) => inTurn(async (): Promise<boolean | "changed"> => {
+const ownerSeen = (id: string, at: string) => inTurn<boolean | "changed">(async (mine) => {
   if (stamp() !== at) return "changed";
   // (a sign-out begun: whose the hosts were, till it's over)
   const p = leaving(), kept = ownerNow(), was = kept ?? (p?.of || null), other = was !== null && was !== id;
   // (its deletion was done, so what's written for all agents, and on no host, was written signed out: as in `settled`)
   const lost = kept === null && !!p?.gone && !copyWaits();
   if (lost && ((await onlyHere()) === null || !(await keepOnlyHere()))) return false;
-  if (stamp() !== at) return "changed";
+  if (!mine() || stamp() !== at) return "changed";
   if (other) {
     forgetNow(id);
     const now = stamp();
     if (!(await deleteAll(true, lost || undefined))) return false;
-    if (stamp() !== now) return "changed";
+    if (!mine() || stamp() !== now) return "changed";
   }
   // (what waits for one account goes as another one is here)
   const of = copyOf();
   if (of !== null && of !== id) {
     const now = stamp();
     if (!(await dropCopy())) return false;
-    if (stamp() !== now) return "changed";
+    if (!mine() || stamp() !== now) return "changed";
     copySettled();
   }
   // (none known before: what was written here till now, nobody was signed in for. Also with nothing there a moment ago: it may
@@ -547,28 +562,30 @@ const ownerSeen = (id: string, at: string) => inTurn(async (): Promise<boolean |
   if (p && (other || Date.now() - p.at > LEAVING_MS)) stay();
   links.kept = { id, at: Date.now() };
   return true;
-});
+}, "changed");
 
 /** Nobody is signed in, and a host is about to be paired: with none kept, the last account's id goes first (and its key),
  *  so the new host is the next account's to sign in here. With some kept it joins them. False: not confirmed. */
-export const ownerLeft = (): Promise<boolean> => inTurn(async () => {
+export const ownerLeft = (): Promise<boolean> => inTurn<boolean>(async (mine) => {
   const was = ownerNow(), whose = links.whose;
   try { if (was === null || JSON.parse(localStorage.getItem(HOSTS_KEY) ?? "[]").length) return true; } catch {}
   // (what they wrote for all their agents and no host has stays, shut, for them alone; the rest of the copy goes)
   if (!copyWaits()) {
     const here = await onlyHere();
-    if (here === null || ownerNow() !== was) return false;
+    if (!mine() || here === null || ownerNow() !== was) return false;
     if (here) {
       try { localStorage.setItem(COPY_WHOSE, OF + was); } catch { return false; }
-      if (!(await keepOnlyHere())) { copySettled(); return false; }
+      const kept = await keepOnlyHere();
+      if (!mine()) return false;
+      if (!kept) { copySettled(); return false; }
     }
   }
   forgetNow("");
-  if (!(await deleteAll(true, copyWaits())) || ownerNow() !== was) return false;
+  if (!(await deleteAll(true, copyWaits())) || !mine() || ownerNow() !== was) return false;
   try { localStorage.removeItem(OWNER_KEY); } catch {}
   links.whose = whose;
   return true;
-});
+}, false);
 
 async function settle(read: () => Promise<Answer>, first?: Promise<Answer>): Promise<Whose> {
   // (`first` may have been asked for at any time since the page loaded)

@@ -87,6 +87,19 @@ try {
     await new Promise((r) => setTimeout(r, 200));
     const late = await P.ev(`${DLG}?.textContent ?? ""`);
     ok(theirs && /with a host\?/.test(early) && /with a host\?/.test(late) && !/lab box/.test(early + late), `${ui}: a link of the first person's host, opened by the second: asked about without its name, before the answer and after`, { early: early.slice(0, 80), late: late.slice(0, 80) });
+    // (a page left in the middle of forgetting the first person's, the browser's word that the old key is gone still to come:
+    //  it gives its turn back then, since with a busy disk the browser itself took 8 s to, and the next page waits for it)
+    await P.ev(`(localStorage.setItem("sb-hosts-v1", ${JSON.stringify(JSON.stringify([HOST]))}), localStorage.setItem("sb-hosts-owner", "acct-1"), true)`);
+    const { identifier } = await P.send("Page.addScriptToEvaluateOnNewDocument", { source: `{ const del = IDBFactory.prototype.deleteDatabase; window.__late = []; IDBFactory.prototype.deleteDatabase = function (n) { const r = del.call(this, n); return Object.defineProperty(r, "onsuccess", { set(f) { __late.push(() => f.call(r)); } }); }; }` });
+    await go(); await P.send("Page.removeScriptToEvaluateOnNewDocument", { identifier });
+    if (ui === "classic") await list();
+    const turn = `navigator.locks.query().then((l) => l.held.some((x) => x.name === "sb-hosts-owner"))`;
+    const begun = await seen(P, `__late.length && !localStorage.getItem("sb-hosts-v1") && ${turn}`);
+    const [has, owner] = await P.ev(`(async () => { dispatchEvent(new PageTransitionEvent("pagehide", { persisted: true })); await new Promise((r) => setTimeout(r, 200)); const has = await ${turn}; for (const f of __late) f(); await new Promise((r) => setTimeout(r, 200)); return [has, localStorage.getItem("sb-hosts-owner")]; })()`);
+    ok(begun && !has && owner === "acct-1", `${ui}: a page left as it forgets the first person's hosts gives its turn back at once, and changes nothing more`, { begun, has, owner });
+    await go(`#host=${"b".repeat(26)}&key=${"A".repeat(43)}&pair=${"C".repeat(26)}&port=9`);
+    await seen(P, `!!${DLG}?.querySelector(".sb-yes")`); await P.ev(`(${DLG}.querySelector(".sb-yes").click(), true)`);
+    ok(await seen(P, `localStorage.getItem("sb-hosts-owner") === "acct-2"`) && (await kept()).hosts === 0, `${ui}: …the next one, a pairing link, does it from the start`, await kept());
     ok(P.errors.length === 0, `${ui}: no exceptions on the page`, P.errors);
     await P.ev(`(localStorage.clear(), true)`);
     // (this tab knows who it is: left open, it would show and dial the hosts seeded for the next cases)
