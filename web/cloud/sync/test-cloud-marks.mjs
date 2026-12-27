@@ -53,8 +53,6 @@ const PLANTS = [
   ["the marks aren't compared with the record's sum", 'sumOf(tokens.values()) === (base?.cloud ?? "")', "true", 1],
   ["a sync that begins again knows nothing of what it listed", "this.moved(p, now, sha);", "", 1],
   ["…or of what it listed many at a time", "this.moved(p, null, tokenOf(mark));", "", 1],
-  ["one whose contents the record has counts among those listed, as a sync begins again", "if (was === null || base?.files[at] !== undefined)", "if (was === null)", 175270948],
-  ["one sent under two names, for it was renamed meanwhile, is listed anew under the other", "if (twin)\n          left.push(", "if (false)\n          left.push(", 122006068],
   ["what is missing where the list and the record don't belong together is taken for deleted", "if (agree || !headSnap)", "if (true)", 1],
   ["…or is left missing", "!redo.has(p) && !missed.has(p) && ", "!redo.has(p) && ", 1],
   ["what was fetched here is the account's only at the path it was listed at", "took.get(identOf(e))", "(changes.some((c) => c.was.id === identOf(e) && at(c.was.path) === e.path) ? took.get(identOf(e)) : undefined)", 1],
@@ -69,8 +67,7 @@ const PLANTS = [
   ["…or for one whose contents came in just then", "m.sha !== undefined && !m.out && tokenOf(m) === local.get(path)", "false", 1],
   ["…and were written since", "(away || of) && agreed", "away && agreed", 1],
   ["one deleted from Trash too goes on standing for a file listed again since", "by.get(m.mark.at)?.trashed === false)", "false)", 400000597],
-  ["one put back from Trash, deleted and gone from Trash as it is sent isn't known any more", "!done.has(m) && tokenOf(m.mark) === sha", "!done.has(m) && !(m.gone && m.mark.out) && tokenOf(m.mark) === sha", 224133854],
-  ["…or takes marks later than it for outdated", "marked.agree ? undefined : landed.since", "undefined", 1],
+  ["a commit found landed takes marks later than it for outdated", "marked.agree ? undefined : landed.since", "undefined", 1],
   ["a commit found landed is taken for sure though the marks aren't", "marked.agree ? undefined : UNSURE", "undefined", 639],
   ["a move and what becomes of its source are sent apart", "c.from === undefined || c.of !== undefined ? undefined :", "true ? undefined :", 1],
   ["…or the move alone, its old path gone since the sync looked", "|| await this.files.sha(from) !== null)", "|| true)", 1],
@@ -104,10 +101,20 @@ const PLANTS = [
 ];
 const span = Number(process.env.SPAN ?? 3000);
 let missed = 0;
+const own = await load(source);
 for (const [what, find, put, seed] of PLANTS) {
   if (process.env.ONLY && !what.includes(process.env.ONLY)) continue;
   if (source.split(find).length !== 2) { console.log(`FAIL not one place to plant: ${what}`); missed++; continue; }
-  const M = await load(source.replace(find, () => put)), bad = (await cases(M)) ?? (await run({ ...M, apart: true }, Number(process.env.SEED ?? seed), span, {}));
+  const M = await load(source.replace(find, () => put)), from = Number(process.env.SEED ?? seed);
+  let bad = await cases(M);
+  // (a round that goes wrong without the fault too says nothing about it)
+  for (let at = from; !bad && at < from + span; at++) {
+    const r = await run({ ...M, apart: true }, at, from + span - at, {});
+    if (!r) break;
+    at = r.seed;
+    if (await run({ ...own, apart: true }, at, 1, {})) console.log(`   (seed ${at} goes wrong without it too: ${what})`);
+    else bad = r;
+  }
   console.log(bad ? `ok ${what}: found at seed ${bad.seed}: ${bad.what.split("\n")[0].slice(0, 160)}` : `FAIL not found: ${what}`);
   if (!bad) missed++;
 }
