@@ -6,7 +6,7 @@ import _magma as _m
 from _magma import (MRange, MReal, MSeq, MSet, MTuple, MagmaError, Parent, RealField_, _DEEP, _Fraction, _IntegerRing,
                     _MCoeffPoly, _MFFPoly, _MFinField, _MFunRat, _MFunRatElt, _MPairUniverse, _MPolyRingZQ, _MResElt,
                     _MResRing, _NFElt, _NFField, _NOCOERCE, _QQ, _RANGE_DIGITS, _RationalField, _UNDEF,
-                    _UNIVERSE_FAIL, _ZZ, _check_map_codomain, _coerce, _coerce_struct, _collect_refusal, _desc,
+                    _UNIVERSE_FAIL, _ZZ, _coerce, _coerce_struct, _collect_refusal, _desc,
                     _elt_into, _elt_type, _eq_kind, _ext_type, _ff_norm, _ff_sets, _ffwrap, _fixed_universe,
                     _image_universe, _in, _int, _is_ff, _m_num, _member_of, _num, _provenance, _qelt, _ring_into, _sa,
                     _scalar, _seq, _smat, _sp, _type_of, _udesc, _universe, _usig)
@@ -62,7 +62,8 @@ def token(x):
         return ("R", x.prec)
     d = _desc(x)
     if d is not None and d[0] == "NF":
-        return d + (_m._cyc_elt(x),)
+        # (the field's own element, 2, its order's fraction field's, 1, or its order's, 0: each has its own coordinates)
+        return d + (_m._cyc_elt(x), 0 if isinstance(x, _m._MOrderElt) else 1 if isinstance(x, _m._MOrderFraction) else 2)
     return d if d is not None and d[0] in ("Z", "Q", "ZX", "QX", "NF", "Str", "Bool") else None
 
 
@@ -82,6 +83,8 @@ def _wider(t, u):
         return 0
     if a == b == "R":
         return 1 if t[1] <= u[1] else -1  # (reals meet at the lower precision)
+    if a == b == "NF" and t[1] == u[1]:
+        return 1 if t[3] > u[3] else -1
     if a == b == "NF" and t[2] and u[2]:
         return None  # (two cyclotomic fields meet in a third)
     if a == b == "FF" and _ffwrap(t[1]).p == _ffwrap(u[1]).p:
@@ -139,6 +142,9 @@ def _scalars(items, toks):
             raise NoUniverse(k)
         if r < 0:
             w, t = items[k], u
+    if t and t[0] == "NF" and not t[3] and _Q in toks:
+        # (an order's element and a rational meet in its field of fractions)
+        w, t = w.parent()._fractions._magma_coerce(w), t[:3] + (1,)
     if t is _Q and all(u is _Z or u is _Q or u is False for u in toks):
         return [_qelt(x) if u is _Z else x for x, u in zip(items, toks)]
     out = []
@@ -578,7 +584,6 @@ def seq_image(f, s):
     if isinstance(s, MSeq) and any(x is _UNDEF for x in s):
         raise MagmaError("Undefined sequence element", "map application", True, at)
     images = [f._element_image(x) for x in s]
-    _check_map_codomain(f.cod, "map application")
     if images:
         return _seq(images, _image_universe(f.cod, False))
     # (no images: over the codomain itself, a set or sequence too)
