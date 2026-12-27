@@ -1929,12 +1929,13 @@ fn perm_group(v: &Value) -> Result<Value, String> {
                         }).collect())
                     }
                     "characters" => {
-                        let rows = c.characters()?;
-                        let nodes: u64 = rows.iter().map(|row| 1 + row.iter().map(|s| 1 + s.len() as u64).sum::<u64>()).sum();
-                        hold_for_reply(op_reserve("character spectra reply", nodes * 96)?);
-                        Value::Array(rows.iter().map(|row| Value::Array(row.iter().map(|s| {
-                            Value::Array(s.iter().map(exact_count).collect())
-                        }).collect())).collect())
+                        // (each row: the eigenvalues' multiplicities for the first element of every entry of "cyclic")
+                        let t = c.characters()?;
+                        let powers: u64 = t.cyclic.iter().map(|(_, map)| 3 + map.len() as u64).sum();
+                        hold_for_reply(op_reserve("character spectra reply", (t.rows.len() as u64 + 1) * (powers + 1) * 96)?);
+                        let count = |x: &u64| u32::try_from(*x).map(Value::from).unwrap_or_else(|_| Value::String(x.to_string()));
+                        let rows = t.rows.iter().map(|row| row.iter().map(|s| s.iter().map(count).collect::<Value>()).collect::<Value>()).collect::<Value>();
+                        json!({"cyclic": t.cyclic, "rows": rows})
                     }
                     _ => {
                         let x = perms(n, Some(&json!([v.get("g").ok_or("missing g")?])))?;
@@ -2877,7 +2878,7 @@ mod tests {
         })).unwrap();
         assert_eq!(r["classes"], serde_json::json!([[[0,1,2],1], [[1,2,0],1], [[2,0,1],1]]));
         assert_eq!(r["class_members"], serde_json::json!([[1,2,0]]));
-        assert_eq!(r["characters"].as_array().unwrap().len(), 3);
+        assert_eq!(r["characters"]["rows"].as_array().unwrap().len(), 3);
         super::HELD_FOR_REPLY.with(|h| assert_eq!(h.borrow().len(), 5));
         drop(release);
         super::HELD_FOR_REPLY.with(|h| assert!(h.borrow().is_empty()));
