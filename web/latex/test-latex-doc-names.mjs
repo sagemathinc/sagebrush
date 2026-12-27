@@ -295,5 +295,12 @@ for (const [pre, body] of [["\\newcommand{\\sectionname}{\\sage{1+1}}", "\\secti
   }
 }
 
+// Custom link text, including a number, belongs to one link. Unknown labels keep the text.
+{
+  const h = new Engine().update(doc(H, "\\hyperref[i]{See \\textbf{part} \\ref{i}}\\section{Intro}\\label{i}\\hyperref[i]{Back} and \\hyperref[missing]{Elsewhere}")).chunks.join("");
+  check(h.includes('<a class="ref" href="#sec-1">See <span class="b">part</span> 1</a>') &&
+    h.includes('<a class="ref" href="#sec-1">Back</a> and Elsewhere'), "custom links to labels", h);
+}
+
 console.log(fails.length ? `FAIL: ${fails.length} of ${checks}:\n  ${fails.join("\n  ")}` : `ok: the names a document prints, ${checks} checks`);
 process.exit(fails.length ? 1 : 0);
