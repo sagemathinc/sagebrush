@@ -290,7 +290,7 @@ export function openSensors(o: SensorsOptions) {
     if (s.approved?.sha !== sha) return;
     if (s.state === "ended" || (!by && s.state !== "active")) { s.due = false; saveSoon(); return; }
     const v = approvedSpec(s);
-    const t0 = now();
+    const t0 = now(), began = performance.now();
     if (v.ok && v.spec.kind === "prompt") {
       // (a prompt's run is its wake: held on disk first, and only then no longer owed, so a host killed at any point
       //  still sends it. Killed between the two, it's owed and held: held or sent already under the same key, it isn't
@@ -319,7 +319,7 @@ export function openSensors(o: SensorsOptions) {
     const r = await runScript(spec, s.id, () => !(stopped || s.approved?.sha !== sha || s.state === "ended" || (!by && s.state !== "active")));
     if (!r) return;
     if ("why" in r) { record(s, { at: t0, ms: 0, exit: null, woke: false, error: r.why, ...(by ? { by } : {}) }); failed(s, r.why, title); return; }
-    const ms = now() - t0;
+    const ms = Math.round(performance.now() - began);
     // (ended while it ran, or the host stopping killed it: nothing more from it, and never counted as a failure)
     if (s.state === "ended" || stopped) return;
     const why = whyFailed(r, spec);
@@ -557,7 +557,7 @@ export function openSensors(o: SensorsOptions) {
       if (!v.ok) return v;
       if (tests.has(chat)) return { ok: false, why: "another test of yours is still running: wait for it" };
       if (stopped || active >= LIMITS.concurrent) return { ok: false, why: `${LIMITS.concurrent} scripts are running on this host now: try again in a while` };
-      const spec = v.spec as ScriptSpec, t0 = now();
+      const spec = v.spec as ScriptSpec, began = performance.now();
       let over = false, kill = () => {};
       active++; tests.set(chat, () => { over = true; kill(); });
       try {
@@ -565,7 +565,7 @@ export function openSensors(o: SensorsOptions) {
         if (!r || over || stopped) return { ok: false, why: "stopped: the turn it was for ended" };
         if ("why" in r) return { ok: false, why: r.why };
         const why = whyFailed(r, spec), w = why ? null : parseWake(r.out), end = (s: string) => (s.trim() ? s.trim().slice(-2000) : "(nothing)");
-        return { ok: true, text: `${why ? `A failed run (${why}): it would wake no one; ${LIMITS.failWake} in a row wake you with the error, ${LIMITS.failPause} pause it.` : w ? `It would wake you: ${quote(w.summary, LIMITS.summary)}${w.data !== undefined ? `, with data ${quote(JSON.stringify(w.data), 2000)}` : ""}.` : "It wouldn't wake you (no wake line)."}\n${now() - t0} ms, exit ${r.code ?? "none"}. Its SB_SENSOR_STATE file is kept for your next test.\nstdout:\n${end(r.out)}\nstderr:\n${end(r.err)}` };
+        return { ok: true, text: `${why ? `A failed run (${why}): it would wake no one; ${LIMITS.failWake} in a row wake you with the error, ${LIMITS.failPause} pause it.` : w ? `It would wake you: ${quote(w.summary, LIMITS.summary)}${w.data !== undefined ? `, with data ${quote(JSON.stringify(w.data), 2000)}` : ""}.` : "It wouldn't wake you (no wake line)."}\n${Math.round(performance.now() - began)} ms, exit ${r.code ?? "none"}. Its SB_SENSOR_STATE file is kept for your next test.\nstdout:\n${end(r.out)}\nstderr:\n${end(r.err)}` };
       } finally { active--; tests.delete(chat); pump(); }
     },
     testOver(chat: string) { tests.get(chat)?.(); },

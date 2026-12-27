@@ -337,6 +337,16 @@ const approved = (ss, chat, spec) => { const p = ss.propose(chat, spec); if (!p.
   ss.stop(); ws.stop();
 }
 {
+  const was = t;
+  const { ws, ss } = harness("back", { onProcess: (_, on) => { if (on) t -= 3_600_000; } });
+  const spec = { kind: "script", title: "clock", language: "sh", script: "echo ok", schedule: { kind: "interval", minutes: 1 } };
+  const sensor = approved(ss, "c1", spec);
+  ss.runNow(sensor.id); await ss.idle();
+  const trial = await ss.test("c1", spec);
+  ok(sensor.runs[0]?.ms >= 0 && trial.ok && !/\n-\d+ ms/.test(trial.text), "sensor runs and test runs still give elapsed time if the clock moves backwards", [sensor.runs, trial]);
+  ss.stop(); ws.stop(); t = was;
+}
+{
   // (the state file's growth: ended sensors kept at most 200; proposals per conversation per day capped)
   let { ws, ss, dir } = harness("grow");
   const spec = { kind: "prompt", title: "x", prompt: "y", schedule: { kind: "interval", minutes: 60 } };
