@@ -260,7 +260,7 @@ try {
   await send(a);
   await a.until(`view().held === 2`, 10000).catch(() => {}); // (counted a moment after)
   const va = await a.ev(`view()`);
-  ok(va.state === "saved" && va.pending === 0 && va.held === 2 && va.line === "saved" && va.holder, "1: …a new file synced: the line says saved, the held files counted apart", va);
+  ok(va.state === "saved" && va.pending === 0 && va.held === 2 && va.line === "saved · 2 files only in this browser" && va.holder, "1: …a new file synced: the line says saved, and how many files are in this browser only", va);
 
   // ---- 2. a second browser: the same volume once it's approved; pulls it, never the held files
   const w2 = await b.ev(`boot({ device: "dev-b" })`);
@@ -1649,6 +1649,18 @@ try {
     await g.ev(`ws.list("/Trash").then((l) => ws.restore(l.find((e) => e.trashed?.from === "/w62k" && e.kind === "folder").path)).then(() => true)`);
     const put62 = (await at62(g)).here.filter((p) => p.startsWith("/w62k"));
     ok(file62 === "a file now" && way62.trash.includes("/w62k/") && !way62.trash.some((p) => p.startsWith("/w62k/") && p !== "/w62k/") && J(put62) === J(["/w62k", "/w62k (2)/", "/w62k (2)/in/", "/w62k (2)/in/y.txt", "/w62k (2)/x.txt"]), "62: …a file made at its name there: the folder whole in Trash here, and put back with all that was in it", { file62, way62, put62 });
+    // (…it can't go whole, for a folder in it that was emptied here, or for its length in Trash: those in it that can do)
+    const far = "/w62" + "p".repeat(11), at4 = far + ("/" + "a".repeat(250)).repeat(4) + "/y";
+    await a.ev(`(async () => { for (const p of ["/w62n/n/x.txt", "/w62n/s/y.txt", "/w62n/s/z.txt", ${J(far + "/x.txt")}, ${J(at4)}]) await put(p, p.slice(-5)); })()`); await trySend(a); await trySend(g);
+    await offline(g, true); await g.until(`navigator.onLine === false`);
+    await g.ev(`(async () => { await ws.rename("/w62n/n/x.txt", "/w62o.txt"); await ws.rename(${J(far + "/x.txt")}, "/w62q.txt"); })()`);
+    await a.ev(`(async () => { await ws.remove("/w62n"); await ws.rename(${J(far)}, "/w62r"); for (const p of ["/w62n", ${J(far)}]) await put(p, "a file now"); })()`); await trySend(a);
+    await offline(g, false); await g.until(`navigator.onLine === true`); await trySend(g); await trySend(a);
+    const part62 = await at62(g), state62 = await g.ev(`mf.view.state`), files62 = await g.ev(`Promise.all(["/w62n", ${J(far)}, "/w62o.txt", "/w62q.txt"].map(get))`), bits = part62.trash.filter((p) => p.startsWith("/w62n/") || p.startsWith(far));
+    // (put back once the file at that name is out of the way)
+    await g.ev(`ws.rename("/w62n", "/w62s").then(() => ws.list("/Trash")).then((l) => ws.restore(l.find((e) => e.trashed?.from === "/w62n/s" && e.kind === "folder").path)).then(() => true)`).catch((e) => console.log("put back:", String(e).slice(0, 300)));
+    const put62n = (await at62(g)).here.filter((p) => /[yz]\.txt$/.test(p) && !p.startsWith("/w62k"));
+    ok(state62 === "saved" && J(files62) === J(["a file now", "a file now", "x.txt", "x.txt"]) && bits.includes("/w62n/s/") && bits.includes(far + "/" + "a".repeat(250) + "/") && !bits.some((p) => /\/(y|[yz]\.txt)$/.test(p)) && put62n.length === 2, "62: …a file made at the name of one that can't go whole: the folders in it that can do, each put back with all that was in it", { state62, files62, bits: bits.map((x) => x.slice(0, 20) + "…" + x.slice(-8)), put62n });
     // (one beside them that this browser can't read is only in Cloud: the folder stays)
     await a.ev(`put("/w62m/x.txt", "x").then(() => tool(${J(PASS)})).then(async (t) => { await mf.flush(); window.t = t; await t.sync(); t.put("w62m/n.ipynb", "{ not a notebook"); return (await t.sync()).state; })`); await trySend(g);
     const only62 = await g.ev(`mf.view.unread ?? []`);

@@ -18,6 +18,11 @@
 //     itself, and it's known by start.json, kept from before anything is stored until HEAD is there, with the HEAD that's
 //     to be sent as soon as it is: the next save sends that very one, and goes on from it.
 //   - A file written so lately that a second write could have the same time isn't trusted: it's read again next time.
+//   - Which files a version has is decided by the walk alone, before the first step: all, but for those right in a folder
+//     whose list can't have them (walk.ts LIST_MAX). Nothing that's saved leaves the copy for that: when some of it is
+//     still there, the save stops, and says which folder it is. So does one that would be more than can be put back.
+//   - Where what's new doesn't fit beside what's gone, on the way, it's stored first in versions that HEAD doesn't name, and
+//     one step puts it in its place and takes out what's gone.
 import { Database } from "bun:sqlite";
 import { closeSync, constants, fstatSync, mkdirSync, openSync, readdirSync, readFileSync, readSync, realpathSync, renameSync, rmSync, statSync, utimesSync, writeFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
@@ -28,7 +33,8 @@ import { CACHED } from "./cached.ts";
 import { mergeIndexes, RepoKey } from "./repo-key.ts";
 import type { VolumeStore } from "./s3.ts";
 import { settings } from "./settings.ts";
-import { FILE_MAX, idOf, walk, type Found, type Left, type Rules } from "./walk.ts";
+import { FILE_MAX, fileEntry, FILES_MAX, folderEntry, idOf, LIST_MAX, walk, type Found, type Left, type Rules } from "./walk.ts";
+import type { Staged } from "../../../web/workspace/cloud-core.ts";
 
 export const STEP_BYTES = 32 << 20, STEP_FILES = 2000;
 /** HEAD's index list is written again as few files past this many. */
@@ -51,7 +57,9 @@ export function parseHead(b: Uint8Array): Head {
 }
 
 export type SaveCode = "gone" | "empty" | "many" | "other-host" | "moved" | "password" | "broken" | "room";
-export class SaveError extends Error { constructor(readonly code: SaveCode, message: string) { super(message); } }
+/** A folder with more files right in it than can be saved, and how many. */
+export type Full = { path: string; files: number };
+export class SaveError extends Error { constructor(readonly code: SaveCode, message: string, /** ("many": because of these) */ readonly full?: Full[]) { super(message); } }
 
 export type SaveJob = {
   /** this host's id: HEAD says who wrote it, and only this host may */
@@ -63,7 +71,7 @@ export type SaveJob = {
   emptied?: boolean;
 };
 export type Saved = { snapshot: string | null; generation: number; time: number; /** the last version's own time, inside it: each one's is later than that of the one before */ at: number; files: number; bytes: number; left: Left; /** files that changed while they were read, or too lately to be sure: look again soon */ again: boolean; /** the folders walked, for the host's watch (null: more than FOLDERS_TOLD) */ folders: string[] | null; steps: number };
-export type SaveOptions = { store: VolumeStore; core: Core; progress?: (p: { files: number; bytes: number; ofFiles: number; ofBytes: number }) => void; step?: { bytes?: number; files?: number; tied?: number; index?: number; cache?: number }; now?: () => number };
+export type SaveOptions = { store: VolumeStore; core: Core; progress?: (p: { files: number; bytes: number; ofFiles: number; ofBytes: number }) => void; step?: { bytes?: number; files?: number; tied?: number; index?: number; cache?: number; list?: number; max?: number }; now?: () => number };
 
 /** (id: walk.ts's; "" in a list made again from HEAD, which doesn't have it) */
 type Row = { size: number; mtime: number; ctime: number; id: string; mode: number };
@@ -113,20 +121,30 @@ function readStart(state: string): Start | null {
 }
 const keepStart = (state: string, s: Start) => writeFileAtomic(startAt(state), JSON.stringify(s), settleFolder);
 const endStart = (state: string) => { rmSync(startAt(state), { force: true }); settleFolder(state); };
+/** The repository, opened by the first of its key files that the password opens it with (one that it opens may be another
+ *  repository's, left by a save that began one beside this). That it's another password is said only when every key file
+ *  was read, each as its name (its own hash) says, and it opens none of them. */
+export async function openWith(store: VolumeStore, core: Core, config: Uint8Array, password: string): Promise<{ repo: Repo; key: () => RepoKey }> {
+  const names = (await store.names("repo/keys/")).filter((n) => HEX.test(n)).slice(0, 20);
+  let whole = names.length > 0, opened = false;
+  for (const n of names) {
+    const k = await store.get(`repo/keys/${n}`);
+    if (!k) { whole = false; continue; }
+    const key = () => RepoKey.open(k.body, password);
+    try { return { repo: await core.open(config, k.body, password), key }; }
+    catch (e) { if ((e as { kind?: string }).kind !== "BadKey") throw e; }
+    if (new Bun.CryptoHasher("sha256").update(k.body).digest("hex") !== n) { whole = false; continue; }
+    // (the core says the same of a config that's damaged, or another repository's: then the password does open the key file)
+    try { key(); opened = true; } catch {}
+  }
+  if (whole && !opened) throw new SaveError("password", "the saved copy was made with another password");
+  throw new SaveError("broken", `the saved copy's ${whole ? "configuration" : "key"} can't be read`);
+}
 /** The volume's config and key file: opened with the password; made first when there's no repository yet. */
 async function openRepo(store: VolumeStore, core: Core, password: string, state: string): Promise<{ repo: Repo; key: () => RepoKey }> {
   for (let made = false; ; made = true) {
     const config = await store.get("repo/config");
-    if (config) {
-      const names = (await store.names("repo/keys/")).filter((n) => HEX.test(n));
-      for (const n of names.slice(0, 20)) {
-        const k = await store.get(`repo/keys/${n}`);
-        if (!k) continue;
-        try { return { repo: await core.open(config.body, k.body, password), key: () => RepoKey.open(k.body, password) }; }
-        catch (e) { if ((e as { kind?: string }).kind !== "BadKey") throw e; }
-      }
-      throw new SaveError("password", "the saved copy was made with another password");
-    }
+    if (config) return openWith(store, core, config.body, password);
     if (made) throw new SaveError("broken", "the saved copy couldn't be started");
     // (the key file first: a config is only there with a key that opens it. The two are kept here till the config is
     //  stored, and a save that was stopped between them goes on with the same: another key file beside the config's own
@@ -167,6 +185,23 @@ function readFile(root: string, realRoot: string, rules: Rules, f: Found): { byt
       } finally { closeSync(fd); }
     }
   } catch (e) { const c = (e as NodeJS.ErrnoException).code; return c === "ENOENT" || c === "ENOTDIR" ? "gone" : "unreadable"; }
+}
+
+/** The folder a path is in ("": the top). */
+const up = (p: string) => p.slice(0, Math.max(0, p.lastIndexOf("/")));
+/** Whether these files can't be one version: the folder whose list would be too long ("": the top's), or true: too many. */
+function tooMuch(files: Iterable<[path: string, size: number]>, list: number, max: number, entries: number): string | true | null {
+  const lists = new Map<string, number>([["", 0]]);
+  const over = (dir: string, by: number) => { const l = lists.get(dir)! + by; lists.set(dir, l); return l > list; };
+  let n = 0;
+  for (const [p, size] of files) {
+    const way: string[] = [];
+    for (let d = up(p); !lists.has(d); d = up(d)) { lists.set(d, 0); way.push(d); }
+    if (++n > max || n + lists.size - 1 > entries) return true;
+    for (const d of way) if (over(up(d), folderEntry(basename(d)))) return up(d);
+    if (over(up(p), fileEntry(basename(p), size))) return up(p);
+  }
+  return null;
 }
 
 /** The files in an order in which none is written over (or taken out, `inWay`) before what was saved there is, under the
@@ -256,10 +291,10 @@ async function saveWith(job: SaveJob, o: SaveOptions, list: string): Promise<Sav
   try { realRoot = realpathSync(job.folder); if (!statSync(realRoot).isDirectory()) throw 0; } catch { throw new SaveError("gone", "the folder isn't there"); }
   // (its name may lead elsewhere than when it was chosen)
   if (settings(realRoot, job.rules.homes) || job.rules.never.some((n) => under(realRoot, n))) throw new SaveError("gone", "that folder is never saved");
-  const found: Found[] = [];
+  const found: Found[] = [], listMax = o.step?.list ?? LIST_MAX, filesMax = o.step?.max ?? FILES_MAX;
   const folders: string[] = [], ids = new Map<string, string>();
-  const w = await walk(realRoot, job.rules, { file: (f) => found.push(f), folder: (d, rel, id) => { ids.set(rel, id); if (folders.length <= FOLDERS_TOLD) folders.push(d); } });
-  if (w.stopped) throw new SaveError("many", "the folder has too many files");
+  const w = await walk(realRoot, job.rules, { file: (f) => found.push(f), folder: (d, rel, id) => { ids.set(rel, id); if (folders.length <= FOLDERS_TOLD) folders.push(d); }, list: listMax, max: filesMax });
+  if (w.stopped) throw new SaveError("many", "the folder has too many files", w.wide.map((path) => ({ path, files: 0 })));
 
   mkdirSync(job.state, { recursive: true, mode: 0o700 });
   const db = openList(list), cache = new Cache(join(job.state, "cache"));
@@ -304,7 +339,12 @@ async function saveWith(job: SaveJob, o: SaveOptions, list: string): Promise<Sav
     const saved = new Map<string, Row>((db.query("SELECT * FROM files").all() as (Row & { path: string })[]).map((r) => [r.path, r]));
 
     // ---- what to do
-    if (saved.size && !found.length && !w.unknown.size && !w.big.size && !job.emptied) throw new SaveError("empty", "the folder is empty now");
+    /** it's more than can be saved: these folders are why */
+    const many = (full: Iterable<[string, number]>) => new SaveError("many", "too many files in one folder", [...full].map(([path, files]) => ({ path, files })));
+    const none = saved.size > 0 && !found.length && !w.unknown.size && !w.big.size && !job.emptied;
+    // (nothing of it can be saved: that's no copy, and no empty folder)
+    if (!found.length && w.full.size && (none || !head)) throw many(w.full);
+    if (none) throw new SaveError("empty", "the folder is empty now");
     const here = new Set(found.map((f) => f.path));
     /** the folders a path is in */
     const above = (p: string) => { const out: string[] = []; for (let i = p.indexOf("/"); i > 0; i = p.indexOf("/", i + 1)) out.push(p.slice(0, i)); return out; };
@@ -326,6 +366,24 @@ async function saveWith(job: SaveJob, o: SaveOptions, list: string): Promise<Sav
     const movedBig = new Set([...w.big].filter(([p, b]) => b.id && saved.get(p)?.id !== b.id).map(([, b]) => b.id));
     const grew = (p: string) => w.big.has(p) || (movedBig.has(saved.get(p)!.id) && room(p));
     const gone = [...saved.keys()].filter((p) => !here.has(p) && !grew(p) && !(w.unknown.size && kept(p)));
+    // (what was saved, and isn't seen, or is another file by now: in a folder with too many files it may still be there)
+    if (w.full.size) {
+      const seen = new Map(found.map((f) => [f.path, f])), names = new Set(gone), which = new Set<string>(), like = new Set<string>(), alike = (size: number, mtime: number) => `${size} ${Math.floor(mtime)}`;
+      for (const [p, r] of saved) {
+        const f = seen.get(p);
+        if (f ? (r.id ? r.id === f.id : alike(r.size, r.mtime) === alike(f.size, f.mtimeMs)) : !names.has(p)) continue;
+        if (r.id) which.add(r.id); else like.add(alike(r.size, r.mtime));
+      }
+      const still = new Set<string>();
+      if (which.size || like.size) await walk(realRoot, job.rules, { only: { folders: w.full.keys(), each: (f) => { if (names.has(f.path) || which.has(f.id) || like.has(alike(f.size, f.mtimeMs))) still.add(up(f.path)); } } });
+      if (still.size) throw many([...w.full].filter(([d]) => still.has(d)));
+    }
+    /** what would be in a version, with these taken out */
+    const version = function* (out: Set<string>): Generator<[string, number]> { for (const f of found) yield [f.path, f.size]; for (const [p, r] of saved) if (!here.has(p) && !out.has(p)) yield [p, r.size]; };
+    const fits = (out: Set<string>, most = filesMax) => tooMuch(version(out), listMax, most, 2 * filesMax);
+    const cannot = (why: string | true) => new SaveError("many", "the folder has too many files", why === true ? [] : [{ path: why, files: 0 }]);
+    const over = fits(new Set(gone));
+    if (over !== null) throw cannot(over);
     // (the folders as they are for the next save, and those of what's kept under an old name: it's still known by them)
     const held = !w.unknown.size ? [] : [...were].filter(([d]) => elsewhere(d) || above(d).some(elsewhere));
     const change: Found[] = [];
@@ -337,11 +395,11 @@ async function saveWith(job: SaveJob, o: SaveOptions, list: string): Promise<Sav
     }
     // (a file where a folder was, or a folder where a file was: what's in its way goes in the same step as it comes, and
     //  they come last, since what was there may be what's new elsewhere; and before them what's written over)
-    const goes = new Set(gone), news = new Set(change.map((f) => f.path)), inside = new Map<string, string[]>();
+    const goes = new Set(gone), aside = gone.length > 0 && fits(new Set(), Infinity) !== null, news = new Set(change.map((f) => f.path)), inside = new Map<string, string[]>();
     for (const p of gone) for (const d of above(p)) if (news.has(d)) { const l = inside.get(d); if (l) l.push(p); else inside.set(d, [p]); }
     const inWay = (p: string) => [...(inside.get(p) ?? []), ...above(p)].filter((x) => goes.has(x));
-    const last = gone.length ? change.filter((f) => inWay(f.path).length) : [], late = new Set(last);
-    const groups = inOrder(tied, [...change.filter((f) => !saved.has(f.path) && !late.has(f)), ...change.filter((f) => saved.has(f.path) && !late.has(f)), ...last], saved, inWay);
+    const last = gone.length ? change.filter((f) => inWay(f.path).length) : [], late = new Set(aside ? [] : last);
+    const groups = aside ? change.map((f) => [f]) : inOrder(tied, [...change.filter((f) => !saved.has(f.path) && !late.has(f)), ...change.filter((f) => saved.has(f.path) && !late.has(f)), ...last], saved, inWay);
 
     // (each step writes the lists of the folders it's in again: with very many small files, at most ten or so of them)
     const stepFiles = o.step?.files ?? Math.max(STEP_FILES, Math.ceil(change.length / 10));
@@ -377,18 +435,37 @@ async function saveWith(job: SaveJob, o: SaveOptions, list: string): Promise<Sav
       await moveHead(head.snapshot, merged.map((m) => m.id));
     };
 
-    const step = async (deletes: string[], writes: { path: string; bytes: Uint8Array; row: Row; sure: boolean }[]) => {
-      const changes: Change[] = [...deletes.map((path) => ({ path, bytes: null, mtime_ms: 0 })), ...writes.map((x) => ({ path: x.path, bytes: x.bytes, mtime_ms: x.row.mtime, mode: x.row.mode }))];
+    /** a file to be written: its bytes, or the version it's stored in already */
+    type Write = { path: string; bytes: Uint8Array | null; of?: string; row: Row; sure: boolean };
+    const written = (l: Write[]): Change[] => l.map((x) => ({ path: x.path, mtime_ms: x.row.mtime, ...(x.of ? { bytes: null, from: x.path, of: x.of } : { bytes: x.bytes, mode: x.row.mode }) }));
+    /** a version's objects stored, before HEAD names them */
+    const send = async (s: Staged) => {
+      for (const role of ["data", "index", "snapshot"]) for (const b of s.objects) if (b.role === role) await store.create(`repo/${b.key}`, b.bytes);
+      // (the last data object has this step's trees, which the next one reads)
+      const trees = s.objects.filter((b) => b.role === "data").at(-1);
+      for (const b of s.objects) if (b.role !== "data" || b === trees) cache.put(b.key, b.bytes);
+    };
+    /** These files stored, in a version of their own that isn't HEAD's; HEAD's list says where they are, so a save that's
+     *  stopped after it needn't send them again. */
+    const apart = async (writes: Write[]): Promise<Write[]> => {
+      const s = await trusted(() => repo.edit(null, written(writes), fetch, { device: job.host, time_ms: now() }));
+      await send(s);
+      await moveHead(head!.snapshot, s.index);
+      steps++; doneFiles += writes.length; doneBytes += writes.reduce((n, x) => n + x.bytes!.length, 0);
+      tell();
+      await fewer();
+      cache.trim(o.step?.cache);
+      return writes.map((x) => ({ ...x, bytes: null, of: s.snapshot }));
+    };
+    const step = async (deletes: string[], writes: Write[]) => {
+      const changes: Change[] = [...deletes.map((path) => ({ path, bytes: null, mtime_ms: 0 })), ...written(writes)];
       const s = await trusted(() => repo.edit(base, changes, fetch, { device: job.host, time_ms: base ? Math.max(now(), base.time_ms + 1) : now() }));
       staged.clear();
       for (const b of s.objects) staged.set(b.key, b.bytes);
       const next = await repo.snapshot(s.snapshot, fetch);
       if (!base || next.tree !== base.tree) {
         if (!head && !readStart(job.state)) keepStart(job.state, {});
-        for (const role of ["data", "index", "snapshot"]) for (const b of s.objects) if (b.role === role) await store.create(`repo/${b.key}`, b.bytes);
-        // (the last data object has this step's trees, which the next one reads)
-        const trees = s.objects.filter((b) => b.role === "data").at(-1);
-        for (const b of s.objects) if (b.role !== "data" || b === trees) cache.put(b.key, b.bytes);
+        await send(s);
         await moveHead(s.snapshot, s.index);
         base = next;
         steps++;
@@ -401,7 +478,7 @@ async function saveWith(job: SaveJob, o: SaveOptions, list: string): Promise<Sav
         at.run(head!.snapshot);
       })();
       for (const x of writes) if (!x.sure) again = true;
-      doneFiles += writes.length; doneBytes += writes.reduce((n, x) => n + x.bytes.length, 0);
+      for (const x of writes) if (x.bytes) { doneFiles++; doneBytes += x.bytes.length; }
       tell();
       await fewer();
       if (head) at.run(head.snapshot);
@@ -412,7 +489,10 @@ async function saveWith(job: SaveJob, o: SaveOptions, list: string): Promise<Sav
     // (which folders these are, before anything from them is saved: a save that's stopped leaves that too)
     if (groups.length || goes.size) db.transaction(() => known([...ids].map(([d, id]) => [d, [id]])))();
 
-    let part: { path: string; bytes: Uint8Array; row: Row; sure: boolean }[] = [], away: string[] = [], size = 0;
+    let part: Write[] = [], away: string[] = [], size = 0;
+    const stored: Write[] = [];
+    /** the files read so far, on their way */
+    const flush = async () => { if (aside) stored.push(...(await apart(part))); else await step(away, part); part = []; away = []; size = 0; };
     let byId: Map<string, string[]> | null = null;
     /** the names gone from the folder that this file was saved under, or, where that isn't known, may have been: one of its
      *  size and time, or any if it has grown since the walk */
@@ -423,9 +503,9 @@ async function saveWith(job: SaveJob, o: SaveOptions, list: string): Promise<Sav
     for (const g of groups) {
       // (a group goes in one step, up to `tied`, with nothing else where that's more than a step)
       const all = g.reduce((n, f) => n + f.size, 0);
-      if (part.length && (size + all > stepBytes || part.length + g.length > stepFiles)) { await step(away, part); part = []; away = []; size = 0; }
+      if (part.length && (size + all > stepBytes || part.length + g.length > stepFiles)) await flush();
       for (const f of g) {
-        if (part.length && all > tied && size + f.size > tied) { await step(away, part); part = []; away = []; size = 0; }
+        if (part.length && all > tied && size + f.size > tied) await flush();
         const r = readFile(realRoot, realRoot, job.rules, f);
         if (typeof r === "string") {
           // (what was saved of it under the name it had stays)
@@ -437,6 +517,14 @@ async function saveWith(job: SaveJob, o: SaveOptions, list: string): Promise<Sav
         part.push({ path: f.path, ...r }); size += r.bytes.length;
         if (late.has(f)) for (const p of inWay(f.path)) { goes.delete(p); away.push(p); }
       }
+    }
+    if (aside) {
+      if (part.length) await flush();
+      // (what couldn't be read keeps its old name: it may be too much with that)
+      const now = tooMuch((function* (): Generator<[string, number]> { const w = new Set(stored.map((x) => x.path)); for (const x of stored) yield [x.path, x.row.size]; for (const [p, r] of saved) if (!w.has(p) && !goes.has(p)) yield [p, r.size]; })(), listMax, filesMax, 2 * filesMax);
+      if (now !== null) throw cannot(now);
+      await step([...goes], stored);
+      goes.clear();
     }
     for (const rest = [...goes]; part.length || rest.length; part = [], away = []) await step([...away, ...rest.splice(0, STEP_FILES * 5)], part);
     // (an empty folder is saved as one)

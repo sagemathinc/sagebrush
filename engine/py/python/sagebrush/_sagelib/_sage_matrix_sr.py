@@ -13,7 +13,7 @@ or its field of fractions.
 import math as _math
 from fractions import Fraction as _F
 
-from _sage_matrix import (Matrix, Vector, _shape, _sa, _norm, _bounded_list, _sr_rational, _symbolic_entry,
+from _sage_matrix import (_is_symbolic_function, Matrix, Vector, _shape, _sa, _norm, _bounded_list, _sr_rational, _symbolic_entry,
                           _loose_matrix, _POLYNOMIALS)
 
 # the most rows or columns of a matrix whose eigenvalues are looked for
@@ -1287,7 +1287,7 @@ def entrywise(a, f):
     polynomials over the ring where the results meet)."""
     if a._poly is not None:
         return _sa().matrix([[f(e) for e in r] for r in a._rows]) if a.nrows() and a.ncols() else a
-    return _sr_matrix([[_norm(f(_sr(e))) for e in r] for r in a._rows], a.ncols())
+    return _sr_matrix([[_norm(f(e if _is_symbolic_function(e) else _sr(e))) for e in r] for r in a._rows], a.ncols())
 
 
 def variables(a):
@@ -1381,7 +1381,10 @@ def jacobian(f, v):
         return _sa().matrix(rows) if all(type(g).__name__ in _POLYNOMIALS for g in fs) else _sr_matrix([[_norm(_sr(e)) for e in r] for r in rows], len(vs))
     if args is None:
         return _sr_matrix([[_norm(_sr(e)) for e in r] for r in rows], len(vs))
-    return _sr_matrix([r if type(g).__name__ in _POLYNOMIALS else [SymbolicFunction(e, args) for e in r] for g, r in zip(fs, rows)], len(vs))
+    M = _sr_matrix(rows, len(vs))
+    # (a polynomial's derivatives stay in its ring beside callable ones, as in Sage)
+    M._rows = [r if type(g).__name__ in _POLYNOMIALS else [SymbolicFunction(e, args) for e in r] for g, r in zip(fs, rows)]
+    return M
 
 
 def _derivative(g, x):
@@ -1446,7 +1449,8 @@ def _sr_rational_form(x, names=None, replace=None, restore=None):
             replace[atom] = symbol
             restore[symbol] = atom
         replace[t] = 1 / replace[atom] if inverse else replace[atom]
-    return x.subs(replace), restore
+    from _sage_expr import _outer_first
+    return _outer_first(x, replace), restore
 
 
 class _SRFractions:
@@ -1681,13 +1685,13 @@ def _sr_written_denominator(x, den, roots=False):
     fraction, restore = _sr_rational_form(x)
     gaussian, root = _sr_constants(x)
     gaussian = gaussian and not roots
-    factored = fraction.factor().denominator()
+    factored = fraction.factor().denominator(normalize=False)
     if _sr_associated(factored.subs(restore), den, integral=True, strict=roots):
         den = factored
     elif (gaussian or root) and den._op()[0] == "add":
         # A sum inside a power or product, such as 1/(sqrt(2)/x - 1).
         simplified = fraction.simplify_rational()
-        factored = simplified.factor().denominator()
+        factored = simplified.factor().denominator(normalize=False)
         if factored._op()[0] == "add" and str(factored).startswith("-"):
             factored = (-factored).expand()  # x - 1, not -x + 1
         ratio = _sr_ratio(factored.subs(restore), den)
@@ -1697,7 +1701,7 @@ def _sr_written_denominator(x, den, roots=False):
             # I cancels if it is in every term of the numerator and of the
             # denominator, and so does a common integer, but not against a
             # numerator of one term if the denominator has an I.
-            above, below = _sr_coefficients(simplified.numerator()), _sr_coefficients(factored)
+            above, below = _sr_coefficients(simplified.numerator(normalize=False)), _sr_coefficients(factored)
             if any(re for re, im in above + below):
                 parts = [q for c in above + below for q in c]
                 n = _math.gcd(*[q.numerator for q in parts]) if all(q.denominator == 1 for q in parts) else 1
@@ -1708,7 +1712,7 @@ def _sr_written_denominator(x, den, roots=False):
     if fraction._op()[0] == "add":
         raw = _sa().SR(1)
         for term in fraction.operands():
-            raw = _sr_lcm(raw, term.denominator(), entry=True)
+            raw = _sr_lcm(raw, term.denominator(normalize=False), entry=True)
         scale = _sr_rational((raw / den).factor())
         if isinstance(scale, (int, _F)):
             if scale == 1 or scale == -1 and gaussian:
@@ -1724,7 +1728,7 @@ def _sr_written_denominator(x, den, roots=False):
         elif gaussian and _sr_associated(raw.subs(restore), den.subs(restore), integral=True):
             den = raw  # (they differ by a factor with I)
     else:
-        raw = fraction.denominator()
+        raw = fraction.denominator(normalize=False)
         if raw._s != den._s and raw._op()[0] == "add":
             # A numeric cancellation can change the content of a sum.
             scale = _sr_rational((raw / den).factor())

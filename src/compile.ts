@@ -6,12 +6,12 @@ import { runInThisContext, Script } from "vm";
 import { createHash } from "crypto";
 import { homedir } from "os";
 import { initParser, parse, PySyntaxError } from "./parse";
-import { rawTree } from "./frontend";
+import { rawTree, CO_FUTURE_BARRY_AS_BDFL } from "./frontend";
 import { astValue } from "./ast-tree";
 import { TokState, decodeBytes } from "../pyparse/src/lexer";
 import * as TK from "../pyparse/src/tokens.gen";
 import { PyScanner } from "./py-scan";
-import { analyze, SyntaxErr } from "./scope";
+import { analyze, closureNames, Scope, SyntaxErr } from "./scope";
 import { Emitter, Compiled, cleanDoc } from "./emit";
 import { encodeLineMap, expandLineMap } from "./linemap";
 import { R, ENTRY_FILE, ENTRY_NAME, frameState, type ScriptInfo, stacksAreText } from "./runtime/index";
@@ -62,9 +62,14 @@ export interface CompileOptions {
   transform?: (tree: any) => void;
   /** a %%time or %%timeit cell's: the number of its lines before its body (magic-syntax.ts cellMagicBodyStart) */
   cellMagicBody?: number;
-  /** compile()'s optimize, and its or its caller's `from __future__ import annotations` (frontend.ts parse) */
+  /** compile()'s optimize, its or its caller's __future__ features, and PyCF_ALLOW_TOP_LEVEL_AWAIT (frontend.ts parse) */
   optimize?: number;
-  future?: boolean;
+  future?: number;
+  topAwait?: boolean;
+  /** compile()'s PyCF_DONT_IMPLY_DEDENT: single mode's source must end its own blocks */
+  noImpliedDedent?: boolean;
+  /** the source is an expression's (exec of a code object compiled to eval): a string there is no docstring */
+  expression?: boolean;
   /** functions with loops may be compiled without a marker (src/jit/auto.ts) */
   auto?: boolean;
   /** its functions know their script: a person's code, whose cells define a name again and again */
@@ -106,7 +111,7 @@ export function compile(source: string, filename: string, moduleName: string, ev
   const hook = opts.sage ? "__pyjs_sage_displayhook__" : "__pyjs_displayhook__";
   if (single === "cell") displayLast(mod.body, source, opts, hook);
   else if (single) displayExprs(mod.body, hook);
-  else if (!evalMode && !opts.library && !((opts.optimize ?? -1) >= 2)) {
+  else if (mod.doc !== undefined && !evalMode && !opts.library && !opts.expression) {
     // (a module's docstring is its __doc__, set where it stands, as CPython's compiler has it. Not the library's own
     // files', whose texts are about this implementation)
     const [st] = mod.body;
@@ -116,7 +121,7 @@ export function compile(source: string, filename: string, moduleName: string, ev
     }
   }
   try {
-    return new Emitter(analyze(mod), builtinNames, moduleName, opts.auto, opts.stamped, opts.library).module(mod.body, evalMode);
+    return new Emitter(analyze(mod), builtinNames, moduleName, opts.auto, opts.stamped, opts.library).module(mod.body, evalMode, mod.future);
   } catch (e) {
     if (e instanceof SyntaxErr) throw new PySyntaxError(e.msg, filename, e.line, mod.lines[e.line - 1] ?? "");
     throw e;
@@ -373,7 +378,7 @@ const NO_DOCSTRINGS = (process.env?.SAGEBRUSH_PRECOMPILE_NODOC ?? "").split(",")
 const strippedDocs = (rel: string) => NO_DOCSTRINGS.some((p) => rel.startsWith(p));
 /** Removes the docstrings from CPython's tree: each class and function body's becomes a pass in its place (so the
  * body keeps its shape and no later string literal becomes the docstring), and a module's is removed (so a following
- * `from __future__` import stays first; a module docstring isn't compiled into the code in any case). */
+ * `from __future__` import stays first; a library module's docstring isn't compiled into the code in any case). */
 export function stripDocstrings(node: any): void {
   if (node === null || typeof node !== "object") return;
   if (Array.isArray(node)) {
@@ -538,7 +543,7 @@ export function execModule(source: Source, filename: string, name: string, isPac
   }
   // (its lines: read when a traceback, a warning or the loop compiler asks for them)
   let lines: string[] | undefined;
-  const info: ScriptInfo = { filename, get lines() { return (lines ??= textOf(source).split("\n")); }, lineMap: compiled.lineMap, code: stacksAreText() ? compiled.code : undefined, globals: new WeakRef(m), sage, module: true, stamped: compiled.stamped };
+  const info: ScriptInfo = { filename, get lines() { return (lines ??= textOf(source).split("\n")); }, lineMap: compiled.lineMap, code: stacksAreText() ? compiled.code : undefined, globals: new WeakRef(m), sage, module: true, get library() { return libRelPath(filename); }, stamped: compiled.stamped, future: compiled.future ?? 0 };
   R.scripts.set(jsName, info);
   const fn = script.runInThisContext();
   try {
@@ -661,6 +666,9 @@ R.loader.exec = (src: string, ns: any, mode: string, filename: string, opts: Com
     //  completes, as IPython's added LF does)
     if (mode === "cell" && /\\\r?\n\n$/.test(src)) parse(src.slice(0, -1), filename, "exec", copts);
     if (mode === "check-single") checkSingle(src, filename, copts);
+    // (single mode's own grammar says whether the source ends its blocks; the compiler reads it as exec's.
+    //  Sage code, whose syntax that grammar doesn't have, is left to checkSingle)
+    if (mode === "check-single" && !copts.sage) rawTree(src, filename, "single", undefined, 0, undefined, ((copts.future ?? 0) & CO_FUTURE_BARRY_AS_BDFL) !== 0, copts.noImpliedDedent);
     if (held !== null) release(Infinity, 0);
   } catch (err) {
     let e = err;
@@ -679,14 +687,49 @@ R.loader.exec = (src: string, ns: any, mode: string, filename: string, opts: Com
         e = w;
       }
     }
+    if (e instanceof PySyntaxError && e.type === "NotImplementedError") throw R.raiseExc(R.T.NotImplementedError(e.msg));
     if (e instanceof PySyntaxError) throw syntaxError((mode === "cell" && inCellMagicBody(incompleteCell(e, src, copts), copts)) || e);
     throw e;
   }
-  if (mode === "check" || mode === "check-eval" || mode === "check-single") return null;
+  if (mode === "check" || mode === "check-eval" || mode === "check-single") return compiled.future ?? 0;
   const jsName = `py:<exec-${++execCounter}>`; // no spaces: it may become a //# sourceURL
-  const info: ScriptInfo = { filename, lines: src.split("\n"), lineMap: compiled.lineMap, code: stacksAreText() ? compiled.code : undefined, globals: new WeakRef(ns), sage: copts.sage, stamped: true, optimize: copts.optimize, future: copts.future };
+  const info: ScriptInfo = { filename, lines: src.split("\n"), lineMap: compiled.lineMap, code: stacksAreText() ? compiled.code : undefined, globals: new WeakRef(ns), sage: copts.sage, stamped: true, optimize: copts.optimize, future: compiled.future ?? 0 };
   R.scripts.set(jsName, info);
   return pyEntry(runInThisContext(compiled.code, { filename: jsName }), ns, R, frameState, info);
+};
+
+// (parsed once for a script, and looked up once for a line: only a call of exec or eval by another name asks)
+const scopesOf = new WeakMap<object, { top: Scope | null; names: Map<string, Set<string>> }>();
+R.loader.localNames = (script, line, inClass): Set<string> | null => {
+  let known = scopesOf.get(script);
+  if (known === undefined) {
+    let top: Scope | null = null;
+    // (the text of an exec, a module or a cell; or eval's, which may be an expression over several lines)
+    for (const mode of ["exec", "eval"] as const) {
+      try {
+        top = analyze(parse(script.lines.join("\n"), "", mode, { sage: script.sage, future: script.future }));
+        break;
+      } catch {}
+    }
+    scopesOf.set(script, (known = { top, names: new Map() }));
+  }
+  if (known.top === null) return null;
+  const key = `${inClass}${line}`;
+  let names = known.names.get(key);
+  if (names !== undefined) return names;
+  known.names.set(key, (names = new Set()));
+  const visit = (s: Scope) => {
+    for (const [node, c] of s.children) {
+      if ((node as { line?: number }).line === line && (c.kind === "class") === inClass) {
+        for (const set of [c.bound, c.params, c.iterVars]) for (const n of set) if (!c.globals.has(n)) names.add(n);
+        // (an enclosing function's name only where the code here uses it, CPython's free variable)
+        if (!inClass) for (const n of closureNames(c).frees) names.add(n);
+      }
+      visit(c);
+    }
+  };
+  visit(known.top);
+  return names;
 };
 
 // importlib.resources over the files Sagebrush carries (lib/importlib/resources): a file of the embedded library or of
@@ -714,9 +757,9 @@ R.loader.resourceNames = (dir: string): string[] | null => {
 };
 
 // CPython's AST of `src` as Python values (lib/ast.py's literal_eval), or its SyntaxError
-R.loader.astTree = (src: string, filename: string, mode: "exec" | "eval" | "single" | "func_type", featureVersion?: number) => {
+R.loader.astTree = (src: string, filename: string, mode: "exec" | "eval" | "single" | "func_type", featureVersion?: number, barry = false, noImpliedDedent = false) => {
   try {
-    return astValue(rawTree(src, filename, mode, syntaxWarnings(filename), intDigits.max, featureVersion));
+    return astValue(rawTree(src, filename, mode, syntaxWarnings(filename), intDigits.max, featureVersion, barry, noImpliedDedent));
   } catch (e) {
     if (e instanceof PySyntaxError) throw syntaxError(e);
     throw e;

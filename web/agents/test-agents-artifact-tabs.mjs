@@ -1,4 +1,4 @@
-// ci: web-artifacts.1 order=49 runner=bun chrome
+// ci: web-artifacts-files.1 order=49 runner=bun chrome
 // Closing an artifact's tab on the Agents page (#1792), with the scripted demo agent: three turns, three artifacts.
 //   - Each tab has its ×; a middle click closes it too. Closing the tab shown shows the next one; the last closes
 //     the pane.

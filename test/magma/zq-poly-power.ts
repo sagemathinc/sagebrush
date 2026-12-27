@@ -86,13 +86,13 @@ test("a constant's negative assignment power is admitted as the positive power i
   assert.match(out, /1\/2 continued$/);
 });
 
-test("a square root over GF(p) or its extensions is found by the engine's products or refused by its work, never a loop without end", () => {
+test("square roots over GF(p), its extensions and the integers: large answers", () => {
   const out = session([
     "P<x> := PolynomialRing(GF(7)); f := (x^16000 + x^3 + x + 5)^2; b, r := IsSquare(f); b; r^2 eq f; IsSquare(f + x);",
     "IsSquare(x^100000 + 2*x^50000 + 1 + x);",
     "R<v> := PolynomialRing(GF(9)); f := (v^100 + v + 1)^2; b, r := IsSquare(f); b; r^2 eq f;",
+    "G<g> := PolynomialRing(GF(101)); f := G![(i^3 + 7*i + 1) mod 101 : i in [0..700]]; b, r := IsSquare(f*f); b; r^2 eq f^2; IsSquare(f*f + g);",
     "Z<w> := PolynomialRing(Integers()); f := w^40000 - 3*w^2 + w - 7; g := f*f; b, r := IsSquare(g); b; r eq f; IsSquare(g + 1);",
   ], 2048, 60000);
-  assert.match(out, /^true true false .*a square root of polynomials over a finite field of more than 1000000 coefficient products is not supported yet/);
-  assert.match(out, /true true true true false continued$/);
+  assert.equal(out, "true true false false true true true true false true true false continued");
 });

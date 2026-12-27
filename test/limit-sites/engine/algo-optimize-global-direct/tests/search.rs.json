@@ -1,0 +1,97 @@
+{
+ "engine/algo-optimize-global-direct/tests/search.rs :: certified_errors :: assert_eq!(run(&t, CertifiedOptions { max_boxes: 0, ..d }), Error::BadOption(\"max_boxes\")); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-optimize-global-direct/tests/search.rs :: certified_tests_and_options :: assert_eq!(c.stop, CertifiedStop::Budget); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-optimize-global-direct/tests/search.rs :: certified_tests_and_options :: let b = |max_boxes, f_tol, x_tol| certified(&t, &p.lo, &p.hi, &CertifiedOptions { max_boxes, f_tol, x_tol, ..Default::default() }, &mut never()).unwrap(); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-optimize-global-direct/tests/search.rs :: certified_tests_and_options :: let c = run(&g, 0.0, 1.0, CertifiedOptions { max_boxes: 200, ..d }); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-optimize-global-direct/tests/search.rs :: certified_tests_and_options :: let c = run(&w, 0.0, 2.0, CertifiedOptions { max_boxes: 500, ..d }); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-optimize-global-direct/tests/search.rs :: local_descent :: assert_eq!(bad(&[1.0], LocalOptions { max_evals: 0, ..o }), Error::BadOption(\"max_evals\")); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-optimize-global-direct/tests/search.rs :: local_descent :: let r = polish(&mut g, &[-2.0; 2], &[2.0; 2], &[-1.2, 1.0], &LocalOptions { max_evals: 30, ..o }, &mut never()).unwrap(); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-optimize-global-direct/tests/search.rs :: multistart_finds_the_minima :: assert_eq!(e(MultistartOptions { max_evals: 0, ..d }), Error::BadOption(\"max_evals\")); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-optimize-global-direct/tests/search.rs :: multistart_finds_the_minima :: assert_eq!(e(MultistartOptions { max_rounds: 0, ..d }), Error::BadOption(\"max_rounds\")); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-optimize-global-direct/tests/search.rs :: multistart_finds_the_minima :: assert_eq!(e(MultistartOptions { skip: u64::MAX, ..d }), Error::TooLarge(\"skip\")); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-optimize-global-direct/tests/search.rs :: multistart_finds_the_minima :: let o = MultistartOptions { skip: 11, samples: 1, max_rounds: 1, bayes: false, keep: 1.0, local: LocalOptions { max_evals: 3, ..Default::default() }, ..d }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-optimize-global-direct/tests/search.rs :: multistart_finds_the_minima :: let r = run(MultistartOptions { bayes: false, max_rounds: 4, samples: 50, keep: 0.3, sigma: 2.0, skip: 7, ..d }); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-optimize-global-direct/tests/search.rs :: multistart_finds_the_minima :: let r = run(MultistartOptions { max_evals: 333, ..d }); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-optimize-global-direct/tests/search.rs :: piyavskii_shubert :: assert_eq!(e(1.0, 2.0, 1.0, PiyavskiiOptions { max_evals: 1, ..d }), Error::BadOption(\"max_evals\")); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-optimize-global-direct/tests/search.rs :: piyavskii_shubert :: let d = PiyavskiiOptions { tol: 1e-4, f_err: 4e-15, max_evals: 100_000 }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-optimize-global-direct/tests/search.rs :: piyavskii_shubert :: let r = piyavskii(&mut |x| x.abs(), -1.0, 2.0, 1.0, &PiyavskiiOptions { tol: 0.0, f_err: 0.0, max_evals: 3 }, &mut never()).unwrap(); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-optimize-global-direct/tests/search.rs :: piyavskii_shubert :: let r = piyavskii(&mut |x| x.abs(), -1.0, 2.0, 2.0, &PiyavskiiOptions { tol: 0.0, f_err: 0.25, max_evals: 2 }, &mut never()).unwrap(); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-optimize-global-direct/tests/search.rs :: sampling_formulas :: assert!(halton(u64::MAX, 65).iter().all(|v| (0.0..1.0).contains(v))); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-optimize-global-direct/tests/search.rs :: sampling_formulas :: assert_eq!(halton(u64::MAX, 1), [1.0f64.next_down()]); // 1 - 2^-64, kept below 1 #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}
