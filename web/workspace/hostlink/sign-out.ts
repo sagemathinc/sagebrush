@@ -117,6 +117,9 @@ export const FIRST_PAINT_KEY = "sb-first-paint-v1";
 /** What the person's projects are called (agents/project-names.ts), as the page's copy of the global records last said:
  *  goes at a sign-out, with that copy. */
 export const PROJECTS_KEY = "sb-projects-v1";
+/** The order the person gave the agents in each part of the chat list (agents/page/agent-order.ts): of projects and hosts as
+ *  that copy last said, which goes at a sign-out as it does; of this browser's own chats only here. */
+export const AGENT_ORDER_KEY = "sb-agent-order-v1";
 /** Which last days of agents outside this browser has told the person of (agents/page/outside.ts): goes at a sign-out. */
 export const OUTSIDE_SAID = "sb-outside-said-v1";
 /** An agent outside's link that waits for the person's yes or no, in the tab's storage, for a quarter of an hour at most
@@ -198,6 +201,7 @@ export function forgetKept(host?: string, tab = false, chat: (id: string) => boo
   const section = (k: unknown) => typeof k === "string" && (host === undefined ? /^(host|project):/.test(k) : k === `host:${host}`);
   edit(SIDE_ORDER_KEY, (v) => (Array.isArray(v) ? v.filter((k) => !section(k)) : v));
   edit(SIDE_FOLDED_KEY, (v) => without(v, section));
+  edit(AGENT_ORDER_KEY, (v) => without(v, host === undefined ? (k) => k !== "browser" : section));
   // (by the hosts' names there, not their ids: every place but this browser and Cloud is one)
   if (host === undefined) edit(FILES_RECENT_KEY, (v) => (Array.isArray(v) ? v.filter((x) => /^(browser|cloud):/.test(String(x))) : v));
   // (…but what's kept of such text for after its tab is closed goes with a host forgotten too; `of`: an account's, of its
