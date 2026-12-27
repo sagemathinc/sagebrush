@@ -648,9 +648,14 @@ def d_create(nargout, loc, name, typ, space, *args):
             raise _err("H5D.create: a fill value of another type than the dataset's is not supported in Sagebrush.")
     if layout == h5.COMPACT and t.detect(h5.VLEN):
         raise _err("H5D.create: compact datasets of variable-length data are not supported in Sagebrush.")
+    if layout == h5.COMPACT and p["alloc_time"] > 1:
+        raise _err("H5D.create: a compact dataset must have the allocation time \"H5D_ALLOC_TIME_EARLY\".")
+
     def make(f):
         o = f.new_object(h5.dataset_messages(f, t, sp, layout, chunk, filters, fill, p["alloc_time"] or None, p["fill_time"]))
         f.count_type(t, 1)
+        if p["alloc_time"] == 1:
+            o.allocate()
         return o
     return new_object(loc, name, lcpl, make)
 
@@ -966,8 +971,11 @@ def scatter(o, v, a):
         o.write_box(tuple(lo), a.reshape(shape + more))
         return
     b = np.array(o.read_box(tuple(lo), tuple(h + 1 for h in hi)), order="C").reshape((h5._prod(shape),) + more)
-    b[in_box(v, lo, hi)] = a
-    o.write_box(tuple(lo), b.reshape(shape + more))
+    at = in_box(v, lo, hi)
+    pick = np.zeros((h5._prod(shape),), dtype=bool)
+    b[at] = a
+    pick[at] = True
+    o.write_box(tuple(lo), b.reshape(shape + more), pick.reshape(shape))
 
 
 @bi("H5S.create")

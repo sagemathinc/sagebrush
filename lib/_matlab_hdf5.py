@@ -953,6 +953,12 @@ class Object:
         n = _uint(d, 4, 4)
         return bytes(d[8:8 + n]) if n else "default"
 
+    def alloc_time(self):
+        """when the data get their place in the file: 1 at the creation, 2 all at the first write, 3 chunk by chunk"""
+        d = self.find(M_FILL)
+        k = 0 if d is None else d[1] & 3 if d[0] == 3 else d[1]
+        return k or {COMPACT: 1, CONTIGUOUS: 2}.get(self.layout()[0], 3)
+
     def layout(self):
         """(class, a dictionary of what the class has)"""
         cls, r = self._layout()
@@ -1182,8 +1188,34 @@ class Object:
             filters = []
         return np.frombuffer(decode_chunk(b, _prod(chunk) * es, filters, rec[2]), dtype=dt).reshape(tuple(chunk) + more)
 
-    def write_box(self, lo, a):
-        """write the array of elements a from lo on"""
+    def allocate(self):
+        """a place in the file for all of the data that have none, filled with the fill value"""
+        f = self.f
+        t, dt, k, v = self._start()
+        full = self.space.shape()
+        cls, lay = self.layout()
+        if self.space.count() == 0:
+            return
+        if cls == CONTIGUOUS and lay["addr"] == f.undef:
+            size = _prod(full) * t.size
+            addr = f.alloc(size)
+            f.fill(addr, size, None if type(v) is int else self._blank((1,), dt, k, v).tobytes())
+            self.put(M_LAYOUT, encode_layout(CONTIGUOUS, f, addr=addr, size=size))
+            self.save()
+        elif cls == CHUNKED:
+            have = self.chunks()
+            b = None
+            for at in self._cover((0,) * len(full), full, lay["chunk"]):
+                if at not in have:
+                    b = b or encode_chunk(self._blank(lay["chunk"], dt, k, v).tobytes(), self.filters)
+                    have[at] = (f.alloc(len(b)), len(b), 0)
+                    f.write(have[at][0], b)
+            if b is not None:
+                self._save_chunks()
+
+    def write_box(self, lo, a, pick=None):
+        """write the array of elements a from lo on; pick, of a's sizes, says which of them are new: the others are
+        what the dataset has there, and a chunk with nothing new isn't stored for them"""
         f = self.f
         f.want_write()
         t, dt, k, v = self._start()
@@ -1209,23 +1241,29 @@ class Object:
                 self.save()
                 return
             addr = lay["addr"]
-            if addr == f.undef:
-                size = _prod(full) * t.size
+            size = _prod(full) * t.size
+            if addr == f.undef and len(b) == size:
                 addr = f.alloc(size)
-                if len(b) != size:
-                    f.write(addr, self._blank(full, dt, k, v).tobytes())
-                f.write(addr + lo[0] * row, b)
+                f.write(addr, b)
                 self.put(M_LAYOUT, encode_layout(CONTIGUOUS, f, addr=addr, size=size))
                 self.save()
                 return
+            if addr == f.undef:
+                self.allocate()
+                addr = self.layout()[1]["addr"]
             f.write(addr + lo[0] * row, b)
             return
         chunk = lay["chunk"]
         have = self.chunks()
+        if not have and self.alloc_time() == 2:
+            self.allocate()
+            lay = self.layout()[1]
         filters = self.filters
         moved = lay["index"] != 0
         for at in self._cover(lo, hi, chunk):
             dst, src = _overlap(at, chunk, lo, hi)
+            if pick is not None and not pick[src].any():
+                continue
             old = have.get(at)
             whole = all(s.start == 0 and (s.stop == c or p * c + s.stop == n) for s, c, p, n in zip(dst, chunk, at, full))
             if old is not None and not whole:
@@ -1294,6 +1332,8 @@ class Object:
         else:
             self.put(M_SPACE, encode_space(Space(dims, sp.maxdims), f.sl))
             self.save()
+        if self.alloc_time() == 1:
+            self.allocate()
 
     def storage_size(self):
         cls, lay = self.layout()
@@ -1569,6 +1609,20 @@ class File:
             raise _corrupt("an address outside the file")
         self.fh.seek(self.base + addr)
         self.fh.write(b)
+
+    def fill(self, addr, n, element):
+        """n bytes of a repeated element at addr, None for zeros"""
+        if element is None:
+            if self.base + addr >= self.size():
+                # (a file reads as zeros where it was made longer)
+                return
+            element = b"\0"
+        b = element * (min(n, 1 << 24) // len(element) + 1)
+        b = b[:len(b) - len(b) % len(element)]
+        while n > 0:
+            self.write(addr, b if n >= len(b) else b[:n])
+            addr += len(b)
+            n -= len(b)
 
     def size(self):
         self.fh.seek(0, 2)

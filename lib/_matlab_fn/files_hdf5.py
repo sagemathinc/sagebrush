@@ -217,8 +217,11 @@ def h5write_(nargout, filename, ds, data, start=None, count=None, stride=None):
             o.write_box(tuple(lo), a)
         elif a.size:
             b = np.array(o.read_box(tuple(lo), tuple(hi)))
-            b[tuple(slice(0, None, k) for k in step)] = a
-            o.write_box(tuple(lo), b)
+            at = tuple(slice(0, None, k) for k in step)
+            pick = np.zeros([h - s for s, h in zip(lo, hi)], dtype=bool)
+            b[at] = a
+            pick[at] = True
+            o.write_box(tuple(lo), b, pick)
     return _m.NOVAL
 
 

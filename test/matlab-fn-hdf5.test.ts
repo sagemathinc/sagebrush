@@ -319,6 +319,19 @@ test("HDF5: an object without a link has the count 0 and no name, and one with a
     "0 []\n   1   2   3\n0 []\n1 [/y]\n1 [/z]\n1 [/soft]\n1 [/z]\n0 []\n2 [/z]\n1 [/z]\n2 [/q]\n1 []\n   8   9\n   1   2   3\n");
 });
 
+test("HDF5: when a dataset's data get their place in the file", () => {
+  const make = (n: string, time: string, chunk: string) =>
+    `q = H5P.create('H5P_DATASET_CREATE'); ${chunk && `H5P.set_chunk(q, ${chunk}), `}H5P.set_alloc_time(q, 'H5D_ALLOC_TIME_${time}'), d = H5D.create(f, '${n}', 'H5T_IEEE_F64LE', H5S.create_simple(1, 9, 20), q);`;
+  const show = "disp([H5D.get_space_status(d) H5D.get_storage_size(d)])";
+  const two = `s = H5D.get_space(d); H5S.select_hyperslab(s, 'H5S_SELECT_SET', 0, 8, 2, 1), H5D.write(d, 'H5ML_DEFAULT', H5S.create_simple(1, 2, []), s, ${P}, [1 2]), ${show}`;
+  assert.equal(run([`f = ${TRUNC("a.h5")}; q = H5P.create('H5P_DATASET_CREATE'); H5P.set_alloc_time(q, 'H5D_ALLOC_TIME_EARLY'), H5P.set_fill_value(q, 'H5T_NATIVE_INT', int32(7))`,
+    "d = H5D.create(f, 'e', 'H5T_STD_I32LE', H5S.create_simple(1, 3, []), q);", show, "disp(H5D.read(d)')",
+    make("c", "EARLY", "3"), show, "H5D.set_extent(d, 14),", show, make("i", "INCR", "3"), show, two, "disp(H5D.read(d)')",
+    `s = H5D.get_space(d); H5S.select_elements(s, 'H5S_SELECT_SET', [8 0]), d = H5D.create(f, 'p', 'H5T_IEEE_F64LE', s, q); H5D.write(d, 'H5ML_DEFAULT', H5S.create_simple(1, 2, []), s, ${P}, [1 2]), ${show}`.replace("'p', 'H5T_IEEE_F64LE', s, q", "'p', 'H5T_IEEE_F64LE', H5S.create_simple(1, 9, 20), q"),
+    make("l", "LATE", "3"), show, two, "clear f d s, h5create('a.h5', '/w', 9, 'ChunkSize', 3), h5write('a.h5', '/w', [1 2], 1, 2, 8), f = H5F.open('a.h5'); d = H5D.open(f, 'w');", show]),
+    "     2    12\n   7   7   7\n     2    72\n     2   120\n     0     0\n     1    48\n     1     0     0     0     0     0     0     0     2\n     1    48\n     0     0\n     2    72\n     1    48\n");
+});
+
 test("HDF5: H5I.get_file_id gives the identifier of the opening an object came from", () => {
   assert.equal(run([X3, "f = H5F.open('a.h5'); g = H5F.open('a.h5'); x = H5D.open(f, 'x'); i = H5I.get_file_id(x); disp([i.identifier == f.identifier, H5I.get_ref(i), H5I.get_ref(f), H5I.get_ref(g)])",
     "H5F.close(i), disp([H5I.is_valid(f) H5I.get_ref(f)]), clear i, i = H5I.get_file_id(f); disp(H5I.get_ref(f)), clear i, disp(H5I.get_ref(f))",
