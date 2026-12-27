@@ -102,7 +102,7 @@ try {
   await P.ev(`(${DLG}.querySelector(".sb-chats").click(), true)`);
   await P.until(`!!document.querySelector("dialog.host-page-dlg[open] .hp-state")`);
   const STATE = `document.querySelector("dialog.host-page-dlg[open] .hp-state .hp-v")?.textContent ?? ""`;
-  ok(await seen(`/^not connected · 0 chats · lab box may be off, or its host program not running$/.test(${STATE})`, 15_000), "a host that isn't there: said so, without a code", await P.ev(STATE));
+  ok(await seen(`/^offline$/.test(${STATE}) && /^Turn lab box on; this page connects by itself\\.$/.test(document.querySelector("dialog.host-page-dlg[open] .hp-now").textContent) && /^lab box may be off, or its host program not running$/.test(document.querySelector("dialog.host-page-dlg[open] .hp-now").title)`, 15_000), "a host that isn't there: said so, without a code", await P.ev(STATE));
   ok(!/computer/i.test(await P.ev(text(`document.querySelector("dialog.host-page-dlg[open]")`))), "…and its page calls it a host");
   ok(P.errors.length === 0, "no exceptions on the page", P.errors);
 } catch (e) {

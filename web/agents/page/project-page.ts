@@ -47,12 +47,12 @@ export function openProjectPage(id: string) {
     const as = a.handle ? ` @${a.handle}` : a.host.id ? " no name yet" : "", leads = a.chat === lead;
     if (r.called !== as + leads) { r.called = as + leads; r.as.replaceChildren(as, ...(leads ? [", ", leadSign(calledTag(id)), " coordinator"] : [])); }
     put(r.at, ` ${a.host.id ? "on" : "in"} ${a.host.name}`);
-    const kind = JSON.stringify([info, a.running, a.waiting]);
+    const stopped = !off && !a.waiting && !a.running && !!a.stopped && !a.stopped.again, kind = JSON.stringify([info, a.running, a.waiting, stopped]);
     if (r.said === kind) return;
     r.said = kind;
     r.el.title = info.tip;
     r.el.dataset.question = info.question ?? "";
-    const dot = !off && (a.waiting || a.running) ? el("span", { className: a.waiting ? "pp-ask" : "dot" }) : null;
+    const dot = !off && (a.waiting || a.running || stopped) ? el("span", { className: a.waiting ? "pp-ask" : a.running ? "dot" : "pp-stop" }) : null;
     r.now.replaceChildren(" ", ...(dot ? [dot] : []), info.status);
     put(r.line, info.line && " " + info.line);
     r.line.classList.toggle("holds", info.holds);
@@ -151,7 +151,7 @@ export function openProjectPage(id: string) {
     drawLead(l); drawOutside();
     if (details.open) void drawTogether(l);
     none.hidden = l.length > 0;
-    const on = l.filter((a) => a.running && a.host.state === "on").length, t = l.length ? `${l.length}${on ? ` · ${on} working now` : ""}` : "";
+    const near = l.filter((a) => a.host.state === "on"), on = near.filter((a) => a.running).length, cut = near.filter((a) => a.stopped && !a.stopped.again && !a.running && !a.waiting).length, t = l.length ? `${l.length}${on ? ` · ${on} working now` : ""}${cut ? ` · ${cut} stopped` : ""}` : "";
     if (count.textContent !== t) count.textContent = t;
   }
   hooks.sideRender.push(draw); hooks.activity.push(draw); onOutside.add(draw);

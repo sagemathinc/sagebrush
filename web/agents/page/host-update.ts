@@ -249,7 +249,7 @@ export function versionLine(link: HostLink, d: HTMLDialogElement, brief?: (text:
       return { text: `${what}…`, acts: [] };
     }
     if (needsUpdate(link)) return { text: "Needs an update", detail: link.no!.text, acts: [], hand: { stop: "maybe", then: link.no!.by ?? "" } };
-    if (u.kind === "old") return { text: "Too old to be updated from here", acts: [], hand: { stop: "maybe" } };
+    if (u.kind === "old") return { text: on ? "Works, but needs an update by hand" : "Needs an update by hand", acts: [], hand: { stop: "maybe" } };
     if (u.kind === "odd") return { text: "This page can't read its version", acts: [] };
     if (!s) return { text: "", acts: [] };
     const w = versionWords(s), to = w.ready, had = u.there, cost = losses(had);

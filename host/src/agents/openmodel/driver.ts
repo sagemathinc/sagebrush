@@ -20,6 +20,7 @@ import type { ModelEntry, ModelStore } from "./models.ts";
 import { withoutCutLine } from "../../chats/endings.ts";
 import { stoppedAt } from "../../../../web/workspace/message-link.ts";
 import { dollarsOf } from "../../../../web/workspace/agent-chat/long-turn.ts";
+import { openEnd } from "../../../../web/workspace/agent-chat/turn-end.ts";
 import { EMPTY_NUDGE, LAST_REPLY, STEPS_CUT, keptOf, piOpenAI, runAgentPi, STEER_PREFIX, TEXT_CALL_NUDGE, textToolCall, type PiSpec, type Step, type Tools, type ToolSpec, type WebUse } from "./pi.ts";
 import { identityOf, isSmall, systemFor } from "./prompt.ts";
 import { UseSum, usageEvent } from "../../../../web/workspace/agent-chat/meters.mjs";
@@ -183,7 +184,7 @@ export class OpenModelDriver {
         // (a turn that never began frees its place when the one before it does; one that began frees it when its run
         //  has wholly unwound (below), so the next turn never overlaps it, nor its session's last write)
         if (!began) { if (before) void before.then(freeSlot, freeSlot); else freeSlot(); }
-        if (outcome === "error") emit0({ type: "turn_error", code: code ?? "open_model", message: this.scrub(String(message ?? "The model's turn failed.")).slice(0, 2000) });
+        if (outcome === "error") emit0({ type: "turn_error", code: code ?? "open_model", message: this.scrub(String(message ?? "The model's turn failed.")).slice(0, 2000), kind: openEnd(code ?? "open_model", message) });
         emit0({ type: "turn_finished", outcome });
         finish(outcome);
       },

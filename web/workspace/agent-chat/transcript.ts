@@ -32,7 +32,7 @@ function fileLine(a: Artifact, o: TranscriptOptions): string {
 /** What the person wrote, as Markdown. */
 export function userMarkdown(e: UserEntry): string {
   if (e.marker) return `--- ${e.text.trim()} ---`;
-  const tag = e.mode === "note" ? " (a note, not sent to the agent)" : e.unsent ? " (not sent)" : e.doubt ? " (sent, no answer yet)" : e.mode === "queued" ? " (queued)" : "";
+  const tag = e.mode === "note" ? " (a note, not sent to the agent)" : e.unsent ? " (not sent)" : e.waits ? " (waiting to be sent)" : e.doubt ? " (sent, no answer yet)" : e.mode === "queued" ? " (queued)" : "";
   return `**${e.theirs ? "Someone else" : "You"}${tag}:**\n\n${e.text.trim()}`;
 }
 

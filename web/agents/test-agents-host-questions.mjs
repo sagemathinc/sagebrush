@@ -219,7 +219,7 @@ try {
   ok("HQ-unsent", await seen(`/Not sent/.test(${text(ask("q2") + " .ask-note")}) && !document.querySelector(${JSON.stringify(ask("q2") + " .ask-send")}).disabled`, 40000), "an answer that can't go says so, and stays", await ev(text(ask("q2"))));
   const tried = await ev(`JSON.parse(localStorage.getItem("sb-host-answers-v1"))[${JSON.stringify(`${A}/q2`)}]?.sent?.id`);
   H = startHost({ ...hostOpts, port: port0 });
-  const reached = () => until(`(document.querySelector("#threads .thost .conn.on") || (document.querySelector("#threads .thost .thost-name").click(), [...document.querySelectorAll("dialog.host-page-dlg button")].find((b) => b.textContent === "Reconnect now")?.click(), document.querySelector("dialog.host-page-dlg")?.close(), false)) ? true : false`, 30000);
+  const reached = () => until(`(document.querySelector("#threads .thost .conn.on") || (document.querySelector("#threads .thost .thost-name").click(), [...document.querySelectorAll("dialog.host-page-dlg button")].find((b) => b.textContent === "Try now")?.click(), document.querySelector("dialog.host-page-dlg")?.close(), false)) ? true : false`, 30000);
   await reached();
   await until(`!!document.querySelector(${JSON.stringify(ask("q2") + " .ask-send")})`, 5000);
   await click(ask("q2") + " .ask-send");
