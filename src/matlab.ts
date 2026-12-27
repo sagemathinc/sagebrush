@@ -1369,6 +1369,8 @@ const importsName = (name: string, imports?: string[]): boolean => !!imports && 
 // (cellfun is not one: the few names it takes as text are the built-ins, whatever the code has of the name)
 const TAKES_NAME = new Set(("feval str2func nargin nargout arrayfun structfun spfun bsxfun fzero fminbnd fminsearch integral integral2 integral3 " +
   "quad quadl quadgk quadv quad2d dblquad triplequad ode45 ode23 ode113 ode15s ode23s ode23t ode23tb eigs").split(" "));
+// (of these, the ones with a rule of their own for a nested function's name: str2func's page says that it sees none)
+const NOT_NESTED = new Set(["str2func", "nargin", "nargout"]);
 
 /** the names a statement list assigns (for loops' bodies and functions) */
 function assigned(stmts: Stmt[], out = new Set<string>()): Set<string> {
@@ -2402,19 +2404,19 @@ class Emitter {
     // (in a function the name is surely a function's, so an end is not in an index of it)
     const list = this.argList(args, scope, false, scope.fn && !scope.caps?.has(name) ? undefined : frame);
     const k = args[0]?.k;
-    const scoped = this.nameScope(scope);
+    const scoped = this.nameScope(scope, !!scope.nfns && TAKES_NAME.has(name) && !NOT_NESTED.has(name));
     if (!TAKES_NAME.has(name) || !args.length || k === "handle" || k === "anon" || !scoped) return `_m.paren_r(${list}, ${base}, ${nargout}${freshArg(list, args, scope)})`;
     return `_m.paren_n(${list}, ${base}, ${nargout}, ${scoped})`;
   }
 
   /** what resolves a function's name given as text as this code does (_m.paren_n's scope), null where that is no
-   * different from any other code */
-  nameScope(scope: Scope): string | null {
-    if (!(this.fileFns || this.pv || scope.imports || this.ownTop)) return null;
+   * different from any other code; nested: with the names of the nested functions it sees (feval's note, the others' refusal) */
+  nameScope(scope: Scope, nested = false): string | null {
+    if (!(nested || this.fileFns || this.pv || scope.imports || this.ownTop)) return null;
     // (_m.handle's arguments, in order; one constant, so a call given a handle pays almost nothing for them)
     const scoped = `${this.classCtx ? this.ctxLit() : "None"}, ${this.pv ?? "None"}, ${this.impLit(scope)}, ${!scope.imports && !scope.fn && this.ownTop ? "True" : "False"}, ${this.fileFns ? "True" : "False"}`;
     const own = this.fnNames.size ? `(${[...this.fnNames].map((n) => JSON.stringify(n)).join(", ")},)` : "()";
-    return `(${scoped}, ${own})`;
+    return `(${scoped}, ${own}${nested ? [...scope.nfns!.keys()].map((n) => `, ${JSON.stringify(n)}`).join("") : ""})`;
   }
 
   /** a call of builtin, with what its built-in functions read of the code that calls them: the counts of the function
