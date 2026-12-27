@@ -4,7 +4,7 @@
     "kind": "function",
     "signature": "new = copyobj(h, parent)\nnew = copyobj(h, parent, 'legacy')",
     "summary": "Copies graphics objects, with everything in them, into another parent.",
-    "doc": "h and parent are each one object or a vector: every object goes to the one parent, one object to every parent, or each to its own. Callbacks and application data are left out unless 'legacy' is given. A legend or colorbar is copied together with its axes: copyobj([ax, lgd], fig). The same object can't go to the same parent twice in a call.",
+    "doc": "h and parent are each one object or a vector: every object goes to the one parent, one object to every parent, or each to its own. Callbacks and application data are left out unless 'legacy' is given. A legend or colorbar is copied together with its axes: copyobj([ax, lgd], fig). The same object can't go to the same parent twice in a call. A copy shares nothing with the original: a figure's annotations, polar axes' rulers and the second axes of pareto are copied with their figure or axes. DataTipTemplate and an axes' Interactions are not copied.",
     "examples": [
       {
         "code": "figure; p = plot([2 5 3], 'r'); figure; ax = axes;\nq = copyobj(p, ax);\nq.YData, q == p",
@@ -30,7 +30,7 @@
     "kind": "function",
     "signature": "h = findall(objs)\nh = findall(objs, name, value, ...)",
     "summary": "Finds graphics objects, also those with hidden handles.",
-    "doc": "The objects given and all under them, that pass the conditions of findobj: pairs of a property and its value, '-not', '-and', '-or', '-xor', '-regexp', '-property', cell arrays as parentheses, and first 'flat' or '-depth', d. Axis labels and titles, whose handles are hidden, are found when they have text.",
+    "doc": "The objects given and all under them, that pass the conditions of findobj: pairs of a property and its value, '-not', '-and', '-or', '-xor', '-regexp', '-property', cell arrays as parentheses, and first 'flat' or '-depth', d. Axis labels and titles, whose handles are hidden, are found when they have text. So are a figure's annotations, and the pane that holds them.",
     "examples": [
       {
         "code": "figure; plot(1:3); ylabel('volts');\nt = findall(gcf, 'Type', 'text');\nt.String",
@@ -264,7 +264,7 @@
       }
     ],
     "differs": [
-      "Text, images and the other objects are refused.",
+      "Text, images and the other objects are refused, and so are the surfaces of fsurf, fmesh and fimplicit3, whose data come from their functions; nothing is turned then.",
       "A logarithmic axis is refused unless the origin is given."
     ],
     "status": "partial",

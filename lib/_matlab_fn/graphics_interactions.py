@@ -159,6 +159,13 @@ class ZoomInteraction(Interaction):
     SPEC = {"Dimensions": (_DIMS, "xyz")}
 
 
+def own(v):
+    """the value of an Interactions property with interaction objects of its own"""
+    def again(o):
+        return type(o)(**{k: _m.cp(x) for k, x in o.props.items()})
+    return _m.HandleArr([again(o) for o in v.a], _m._dims(v)) if type(v) is _m.HandleArr else again(v) if isinstance(v, Interaction) else _m.cp(v)
+
+
 def _interaction(cls, name, args):
     o = cls()
     for k, v in _pairs(name, args):
@@ -390,6 +397,9 @@ class AxesToolbar(_Control):
             return _p._harr([b for b in self.children if b.shown_handle()])
         return _p.GObj.mget(self, name)
 
+    def PARENTS(self):
+        return ()
+
     def set_parent(self, new):
         raise _err("Parent: a toolbar's parent is read-only; set the Toolbar property of an axes or a layout.", _READ_ONLY)
 
@@ -522,7 +532,17 @@ class DataTipTemplate(_Object):
     _mclass = "matlab.graphics.datatip.DataTipTemplate"
     SPEC = {"FontSize": ("size", 10.0), "FontAngle": (_FONT["FontAngle"], "normal"), "Interpreter": (_FONT["Interpreter"], "tex")}
 
+    # (gone with its chart)
+    @property
+    def valid(self):
+        return self.alive and self.chart.valid
+
+    @valid.setter
+    def valid(self, v):
+        self.alive = v
+
     def __init__(self, chart):
+        self.chart = chart
         _Object.__init__(self)
         rows = _default_rows(chart)
         if rows is not None:
@@ -704,6 +724,9 @@ class DataTip(_p.GObj):
         at = self.place() if self.parent is not None and "DataIndex" in self._props else None
         for k, v in zip("XYZ", at or ()):
             self._props[k] = v
+        if at and len(at) < 3:
+            # (a line that had heights and has none now)
+            self._props.pop("Z", None)
         return self._props
 
     @props.setter
@@ -724,12 +747,16 @@ class DataTip(_p.GObj):
         return tuple(_CHARTS)
 
     def set_parent(self, new):
+        self.check_place(new)
+        _p.GObj.set_parent(self, new)
+
+    def check_place(self, new):
+        """whether the chart new has the data point the tip is on"""
         if isinstance(new, _p.GObj) and not _has_tips(new):
             raise _err("Parent: data tips on this kind of object are not supported in Sagebrush.")
         if isinstance(new, _p.GObj) and new.valid:
             _index(new, self._props["DataIndex"])
             _offset(new, self._props["DataIndex"], self._props["InterpolationFactor"], _text(self._props["SnapToDataVertex"]))
-        _p.GObj.set_parent(self, new)
 
     def mget(self, name):
         self.check_valid()

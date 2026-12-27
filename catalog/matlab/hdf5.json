@@ -7,7 +7,7 @@
   "doc": "The file and the groups on the way are created when they are missing. `Inf` in `sz` is a dimension that can grow; it needs a `ChunkSize`. Options: `Datatype` (a numeric class or `\"string\"`), `ChunkSize`, `Deflate`, `Shuffle`, `Fletcher32`, `FillValue` and `TextEncoding`.",
   "examples": [
    {
-    "code": "h5create('t.h5', '/run/temp', [2 Inf], 'ChunkSize', [2 5], 'Datatype', 'int16', 'FillValue', int16(-9))\nh5write('t.h5', '/run/temp', int16([4 5; 6 7]), [1 2], [2 2])\nh5read('t.h5', '/run/temp')",
+    "code": "folder = tempname; mkdir(folder); old = cd(folder);\nh5create('t.h5', '/run/temp', [2 Inf], 'ChunkSize', [2 5], 'Datatype', 'int16', 'FillValue', int16(-9))\nh5write('t.h5', '/run/temp', int16([4 5; 6 7]), [1 2], [2 2])\nh5read('t.h5', '/run/temp')\ncd(old); rmdir(folder, 's')",
     "expected": "\nans =\n\n  2×3 int16 matrix\n\n   -9    4    5\n   -9    6    7\n\n"
    }
   ],
@@ -33,7 +33,7 @@
   "doc": "Without `start`, the data must have the size of the dataset; with it, a part is written, and a dataset with an unlimited dimension grows as needed. Numbers are converted to the stored type: cut towards zero and clipped at the range of an integer type.",
   "examples": [
    {
-    "code": "h5create('w.h5', '/m', [3 4])\nh5write('w.h5', '/m', [10 20; 30 40], [1 1], [2 2], [2 3])\nh5read('w.h5', '/m')",
+    "code": "folder = tempname; mkdir(folder); old = cd(folder);\nh5create('w.h5', '/m', [3 4])\nh5write('w.h5', '/m', [10 20; 30 40], [1 1], [2 2], [2 3])\nh5read('w.h5', '/m')\ncd(old); rmdir(folder, 's')",
     "expected": "\nans =\n\n    10     0     0    20\n     0     0     0     0\n    30     0     0    40\n\n"
    }
   ],
@@ -58,11 +58,11 @@
   "doc": "`start` counts from 1, and `Inf` in `count` reads to the end. Strings become a string array, a compound type a structure with a field for each member, an enumeration the names in a cell array; variable-length and opaque data and references become cell arrays.",
   "examples": [
    {
-    "code": "h5create('r.h5', '/v', [1 6])\nh5write('r.h5', '/v', [3 1 4 1 5 9])\nh5read('r.h5', '/v', [1 2], [1 Inf], [1 2])",
+    "code": "folder = tempname; mkdir(folder); old = cd(folder);\nh5create('r.h5', '/v', [1 6])\nh5write('r.h5', '/v', [3 1 4 1 5 9])\nh5read('r.h5', '/v', [1 2], [1 Inf], [1 2])\ncd(old); rmdir(folder, 's')",
     "expected": "\nans =\n\n     1     1     9\n\n"
    },
    {
-    "code": "h5create('n.h5', '/names', [1 2], 'Datatype', 'string')\nh5write('n.h5', '/names', [\"iron\" \"tin\"])\nh5read('n.h5', '/names')",
+    "code": "folder = tempname; mkdir(folder); old = cd(folder);\nh5create('n.h5', '/names', [1 2], 'Datatype', 'string')\nh5write('n.h5', '/names', [\"iron\" \"tin\"])\nh5read('n.h5', '/names')\ncd(old); rmdir(folder, 's')",
     "expected": "\nans = \n\n  1×2 string array\n\n    \"iron\"    \"tin\"\n\n"
    }
   ],
@@ -91,7 +91,7 @@
   "doc": "The result is a structure: for a group with `Name`, `Groups`, `Datasets`, `Datatypes`, `Links` and `Attributes`; for a dataset with `Name`, `Datatype`, `Dataspace`, `ChunkSize`, `FillValue`, `Filters` and `Attributes`.",
   "examples": [
    {
-    "code": "h5create('i.h5', '/g/x', [4 7], 'ChunkSize', [2 7], 'Deflate', 3)\ns = h5info('i.h5', '/g/x');\ns.Dataspace.Size\ns.Filters.Name",
+    "code": "folder = tempname; mkdir(folder); old = cd(folder);\nh5create('i.h5', '/g/x', [4 7], 'ChunkSize', [2 7], 'Deflate', 3)\ns = h5info('i.h5', '/g/x');\ns.Dataspace.Size\ns.Filters.Name\ncd(old); rmdir(folder, 's')",
     "expected": "\nans =\n\n     4     7\n\n\nans =\n\n    'deflate'\n\n"
    }
   ],
@@ -116,7 +116,7 @@
   "doc": "The groups, datasets and attributes are listed with their sizes, types and filters; with `\"min\"`, only the names.",
   "examples": [
    {
-    "code": "h5create('d.h5', '/x', [2 3], 'Datatype', 'single')\nh5writeatt('d.h5', '/x', 'unit', 'mm')\nh5disp('d.h5')",
+    "code": "folder = tempname; mkdir(folder); old = cd(folder);\nh5create('d.h5', '/x', [2 3], 'Datatype', 'single')\nh5writeatt('d.h5', '/x', 'unit', 'mm')\nh5disp('d.h5')\ncd(old); rmdir(folder, 's')",
     "expected": "HDF5 d.h5 \nGroup '/' \n    Dataset 'x' \n        Size:  2x3\n        MaxSize:  2x3\n        Datatype:   H5T_IEEE_F32LE (single)\n        ChunkSize:  []\n        Filters:  none\n        FillValue:  0.000000\n        Attributes:\n            'unit':  'mm'\n"
    }
   ],
@@ -140,7 +140,7 @@
   "doc": "A single string is a character vector, several a string array; numbers have the class of the stored type.",
   "examples": [
    {
-    "code": "h5create('a.h5', '/x', 3)\nh5writeatt('a.h5', '/x', 'limits', [0.5 8])\nh5readatt('a.h5', '/x', 'limits')",
+    "code": "folder = tempname; mkdir(folder); old = cd(folder);\nh5create('a.h5', '/x', 3)\nh5writeatt('a.h5', '/x', 'limits', [0.5 8])\nh5readatt('a.h5', '/x', 'limits')\ncd(old); rmdir(folder, 's')",
     "expected": "\nans =\n\n    0.5000\n    8.0000\n\n"
    }
   ],
@@ -165,7 +165,7 @@
   "doc": "An attribute of the same name is replaced. The value is a numeric array or text.",
   "examples": [
    {
-    "code": "h5create('b.h5', '/x', 3)\nh5writeatt('b.h5', '/', 'title', 'Second run')\nh5readatt('b.h5', '/', 'title')",
+    "code": "folder = tempname; mkdir(folder); old = cd(folder);\nh5create('b.h5', '/x', 3)\nh5writeatt('b.h5', '/', 'title', 'Second run')\nh5readatt('b.h5', '/', 'title')\ncd(old); rmdir(folder, 's')",
     "expected": "\nans =\n\n    'Second run'\n\n"
    }
   ],
@@ -188,15 +188,16 @@
   "kind": "function",
   "signature": "fid = H5F.create(filename, flags, fcplID, faplID)\nfid = H5F.open(filename, flags, faplID)\nH5F.close(fid)",
   "summary": "Low-level HDF5 functions for files (H5F).",
-  "doc": "Create, open, flush and close a file, and ask for its name, size and access. The flags are `\"H5F_ACC_TRUNC\"` or `\"H5F_ACC_EXCL\"` for `H5F.create`, and `\"H5F_ACC_RDONLY\"` or `\"H5F_ACC_RDWR\"` for `H5F.open`.",
+  "doc": "Create, open, flush and close a file, and ask for its name, size and access. The flags are `\"H5F_ACC_TRUNC\"` or `\"H5F_ACC_EXCL\"` for `H5F.create`, and `\"H5F_ACC_RDONLY\"` or `\"H5F_ACC_RDWR\"` for `H5F.open`. As in the HDF5 library, a file that is open can't be created anew, one that is open for reading only can't be opened for writing, and one that is open for writing is so for each of its identifiers. This also holds for h5write, h5create and h5writeatt.",
   "examples": [
    {
-    "code": "f = H5F.create('f.h5');\nH5F.get_intent(f)\nH5F.close(f)\nH5F.is_hdf5('f.h5')",
+    "code": "folder = tempname; mkdir(folder); old = cd(folder);\nf = H5F.create('f.h5');\nH5F.get_intent(f)\nH5F.close(f)\nH5F.is_hdf5('f.h5')\ncd(old); rmdir(folder, 's')",
     "expected": "\nans =\n\n     1\n\n\nans =\n\n     1\n\n"
    }
   ],
   "differs": [
-   "An identifier closes itself when no variable holds it any more, as in MATLAB; its display differs.",
+   "An identifier that no variable holds any more is closed when another opening of its file, or a count of references, depends on it. While a function of the program runs, Sagebrush can't tell and takes such an identifier for open: a file it has open for reading only can't be opened for writing then, nor created anew, before H5F.close and the like. An identifier's display differs.",
+   "A file is not open for the H5 functions and the netCDF functions at once when one of them writes it.",
    "Files are always written in the format of HDF5 1.8 and later.",
    "Access by several writers and readers at once (SWMR) is refused.",
    "Refused: H5F.get_freespace, H5F.get_info, H5F.get_mdc_config, H5F.get_mdc_hit_rate, H5F.get_mdc_size, H5F.get_metadata_read_retry_info, H5F.get_obj_count, H5F.get_obj_ids, H5F.mount, H5F.set_mdc_config, H5F.start_swmr_write, H5F.unmount."
@@ -230,7 +231,7 @@
   "doc": "Create and open groups. `H5G.get_info` gives the number of links in a group.",
   "examples": [
    {
-    "code": "p = 'H5P_DEFAULT';\nf = H5F.create('g.h5');\ng = H5G.create(f, 'north', p, p, p);\nH5G.create(g, 'east', p, p, p);\nH5G.get_info(g).nlinks\nH5I.get_name(H5G.open(f, 'north/east'))",
+    "code": "folder = tempname; mkdir(folder); old = cd(folder);\np = 'H5P_DEFAULT';\nf = H5F.create('g.h5');\ng = H5G.create(f, 'north', p, p, p);\nH5G.create(g, 'east', p, p, p);\nH5G.get_info(g).nlinks\nH5I.get_name(H5G.open(f, 'north/east'))\ncd(old); rmdir(folder, 's')",
     "expected": "\nans =\n\n     1\n\n\nans =\n\n    '/north/east'\n\n"
    }
   ],
@@ -262,7 +263,7 @@
   "doc": "Create, read, write and resize datasets. Dimensions are in HDF5's order, the reverse of MATLAB's. A part of a dataset is read with a memory dataspace of its size and a selection in the file dataspace.",
   "examples": [
    {
-    "code": "p = 'H5P_DEFAULT'; all = 'H5S_ALL';\nf = H5F.create('d1.h5');\nd = H5D.create(f, 'x', 'H5T_STD_I16BE', H5S.create_simple(2, [2 5], []), p);\nH5D.write(d, 'H5ML_DEFAULT', all, all, p, int16(reshape(1:10, 5, 2)));\ns = H5D.get_space(d);\nH5S.select_hyperslab(s, 'H5S_SELECT_SET', [0 1], [], [], [2 3]);\nH5D.read(d, 'H5ML_DEFAULT', H5S.create_simple(2, [2 3], []), s, p)",
+    "code": "folder = tempname; mkdir(folder); old = cd(folder);\np = 'H5P_DEFAULT'; all = 'H5S_ALL';\nf = H5F.create('d1.h5');\nd = H5D.create(f, 'x', 'H5T_STD_I16BE', H5S.create_simple(2, [2 5], []), p);\nH5D.write(d, 'H5ML_DEFAULT', all, all, p, int16(reshape(1:10, 5, 2)));\ns = H5D.get_space(d);\nH5S.select_hyperslab(s, 'H5S_SELECT_SET', [0 1], [], [], [2 3]);\nH5D.read(d, 'H5ML_DEFAULT', H5S.create_simple(2, [2 3], []), s, p)\ncd(old); rmdir(folder, 's')",
     "expected": "\nans =\n\n  3×2 int16 matrix\n\n   2   7\n   3   8\n   4   9\n\n"
    }
   ],
@@ -538,7 +539,7 @@
   "doc": "Create, open, read, write, delete and visit the attributes of an object.",
   "examples": [
    {
-    "code": "f = H5F.create('a1.h5');\na = H5A.create(f, 'version', 'H5T_NATIVE_INT', H5S.create('H5S_SCALAR'), 'H5P_DEFAULT');\nH5A.write(a, 'H5ML_DEFAULT', int32(12));\nH5A.read(H5A.open(f, 'version'))",
+    "code": "folder = tempname; mkdir(folder); old = cd(folder);\nf = H5F.create('a1.h5');\na = H5A.create(f, 'version', 'H5T_NATIVE_INT', H5S.create('H5S_SCALAR'), 'H5P_DEFAULT');\nH5A.write(a, 'H5ML_DEFAULT', int32(12));\nH5A.read(H5A.open(f, 'version'))\ncd(old); rmdir(folder, 's')",
     "expected": "\nans =\n\n  int32\n\n   12\n\n"
    }
   ],
@@ -576,7 +577,7 @@
   "doc": "Create, delete, describe and visit links: hard, soft and external ones.",
   "examples": [
    {
-    "code": "p = 'H5P_DEFAULT';\nf = H5F.create('l.h5');\nH5G.create(f, 'data', p, p, p);\nH5L.create_soft('/data', f, 'latest', p, p);\nH5L.exists(f, 'latest', p)\nH5L.get_val(f, 'latest', p)",
+    "code": "folder = tempname; mkdir(folder); old = cd(folder);\np = 'H5P_DEFAULT';\nf = H5F.create('l.h5');\nH5G.create(f, 'data', p, p, p);\nH5L.create_soft('/data', f, 'latest', p, p);\nH5L.exists(f, 'latest', p)\nH5L.get_val(f, 'latest', p)\ncd(old); rmdir(folder, 's')",
     "expected": "\nans =\n\n     1\n\n\nans =\n\n  1×1 cell array\n\n    {'/data'}\n\n"
    }
   ],
@@ -614,7 +615,7 @@
   "doc": "Open an object of any kind, describe it, link it, comment it, and visit everything below it.",
   "examples": [
    {
-    "code": "p = 'H5P_DEFAULT';\nf = H5F.create('o.h5');\nH5G.create(f, 'one', p, p, p);\no = H5O.open(f, 'one', p);\nH5O.set_comment(o, 'first group');\nH5O.get_comment(o)\nH5O.get_info(o).rc",
+    "code": "folder = tempname; mkdir(folder); old = cd(folder);\np = 'H5P_DEFAULT';\nf = H5F.create('o.h5');\nH5G.create(f, 'one', p, p, p);\no = H5O.open(f, 'one', p);\nH5O.set_comment(o, 'first group');\nH5O.get_comment(o)\nH5O.get_info(o).rc\ncd(old); rmdir(folder, 's')",
     "expected": "\nans =\n\n    'first group'\n\n\nans =\n\n     1\n\n"
    }
   ],
@@ -773,7 +774,7 @@
   "doc": "A reference to an object is 8 uint8 values, which a dataset can store.",
   "examples": [
    {
-    "code": "f = H5F.create('ref.h5');\nH5G.create(f, 'target', 'H5P_DEFAULT', 'H5P_DEFAULT', 'H5P_DEFAULT');\nr = H5R.create(f, 'target', 'H5R_OBJECT', -1);\nH5R.get_name(f, 'H5R_OBJECT', r)",
+    "code": "folder = tempname; mkdir(folder); old = cd(folder);\nf = H5F.create('ref.h5');\nH5G.create(f, 'target', 'H5P_DEFAULT', 'H5P_DEFAULT', 'H5P_DEFAULT');\nr = H5R.create(f, 'target', 'H5R_OBJECT', -1);\nH5R.get_name(f, 'H5R_OBJECT', r)\ncd(old); rmdir(folder, 's')",
     "expected": "\nans =\n\n    '/target'\n\n"
    }
   ],
@@ -800,7 +801,7 @@
   "kind": "function",
   "signature": "name = H5I.get_name(id)\ntype = H5I.get_type(id)",
   "summary": "Low-level HDF5 functions for identifiers (H5I).",
-  "doc": "The name, the kind, the file and the reference count of an identifier.",
+  "doc": "The name, the kind, the file and the reference count of an identifier. `H5I.get_file_id` gives the identifier the object was opened through, with one more reference to it.",
   "examples": [
    {
     "code": "t = H5T.copy('H5T_NATIVE_INT');\nH5I.get_type(t)\nH5T.close(t)\nH5I.is_valid(t)",
@@ -808,7 +809,8 @@
    }
   ],
   "differs": [
-   "H5I.get_type of an attribute or a property list is refused."
+   "H5I.get_type of an attribute or a property list is refused.",
+   "The name of an object that no link leads to is empty, also where its group was deleted and the library still gives the old path."
   ],
   "status": "partial",
   "see_also": [
@@ -835,7 +837,7 @@
   "doc": "Make a dataset a dimension scale, and label the dimensions of a dataset, which count from 0.",
   "examples": [
    {
-    "code": "h5create('s.h5', '/x', [3 2])\nf = H5F.open('s.h5', 'H5F_ACC_RDWR', 'H5P_DEFAULT');\nd = H5D.open(f, 'x');\nH5DS.set_label(d, 0, 'depth');\nH5DS.get_label(d, 0)",
+    "code": "folder = tempname; mkdir(folder); old = cd(folder);\nh5create('s.h5', '/x', [3 2])\nf = H5F.open('s.h5', 'H5F_ACC_RDWR', 'H5P_DEFAULT');\nd = H5D.open(f, 'x');\nH5DS.set_label(d, 0, 'depth');\nH5DS.get_label(d, 0)\ncd(old); rmdir(folder, 's')",
     "expected": "\nans =\n\n    'depth'\n\n"
    }
   ],

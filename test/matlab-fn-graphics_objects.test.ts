@@ -146,3 +146,71 @@ test("pictures: a group's objects are drawn, moved by a transform, and not while
   const plain = (s: string) => s.replace(/sbclip\d+/g, "sbclip");
   assert.equal(plain(svg[4]), plain(svg[3]));
 });
+
+// (what an object keeps beside its properties, and the objects it refers to, are the copy's own)
+test("copyobj: the copy shares nothing with the original", () => rows([
+  ["a = animatedline([1 2],[3 4]); b = copyobj(a,gca); clearpoints(b); [x,y] = getpoints(a); disp(numel(x)); addpoints(a,5,5); disp(numel(getpoints(b))); addpoints(b,7,8); disp(numel(getpoints(a)))", "2 0 3"],
+  ["a = animatedline([1 2],[3 4]); f = copyobj(gcf,groot); b = findall(f,'Type','animatedline'); b.MaximumNumPoints = 1; disp([numel(getpoints(a)) numel(getpoints(b))])", "2 1"],
+  ["f = figure; t = annotation(f,'arrow'); g = copyobj(f,groot); u = findall(g,'Type','arrowshape'); u.X = [0 1]; disp(t.X); close(g); disp([isgraphics(t) isgraphics(u)])", "0.3000 0.4000 1 0"],
+  ["f = figure; t = annotation(f,'arrow'); copyobj(t,axes)", "copyobj: the kind of parent is wrong: arrowshape object, axes parent."],
+  ["[c,a] = pareto([3 2 1]); b = copyobj(a(1),figure); delete(b); disp(isgraphics(a(2)))", "1"],
+  ["[c,a] = pareto([3 2 1]); b = copyobj(a,figure); b(2).YLim = [0 9]; disp(a(2).YLim); delete(findall(b(1),'Type','line')); disp([isgraphics(a(2)) isgraphics(b(2))])", "0 6 1 0"],
+  ["[c,a] = pareto([3 2 1]); q = copyobj(c(2),a(1)); delete(q); disp(isgraphics(a(2))); copyobj(a(2),figure)", "1 copyobj: a second axes is copied together with its axes: copyobj([ax, h], parent)."],
+  ["a = polaraxes; a.RLim = [0 3]; r = a.RAxis; b = copyobj(a,figure); b.RAxis.Limits = [0 9]; rtickformat(b,'%.2f'); disp([a.RLim b.RLim]); disp(rtickformat(a))", "0 3 0 9 %g"],
+  ["plot(1:3); a = gca; b = copyobj(a,figure); xtickformat(b,'%.1f'); disp(xtickformat(a)); disp(b.XTickLabel(1)); disp(a.XTickLabel(1))", "%g {'1.0'} {'1'}"],
+  ["p = plot(1:3); p.DataTipTemplate.DataTipRows(1).Label = 'A'; p.DataTipTemplate.FontSize = 20; q = copyobj(p,gca); disp(q.DataTipTemplate.FontSize); q.DataTipTemplate.DataTipRows(1).Label = 'B'; disp(p.DataTipTemplate.DataTipRows(1).Label)", "10 A"],
+  ["p = plot(1:3); d = datatip(p,'DataIndex',3); copyobj(d,line(1:2,1:2))", "DataIndex must be a whole number from 1 to the number of data points, 2."],
+  ["a = axes; tb = axtoolbar(a,{'pan'}); a.Interactions = panInteraction; b = copyobj(a,figure); disp(b.Toolbar == tb); delete(a); disp([isvalid(b.Toolbar) isvalid(tb)]); b.Interactions", "0 1 0 Interactions: the default set can't be read; it is known once the program sets it."],
+  ["polar([0 1],[1 2]); a = gca; n = numel(findall(a)); b = copyobj(a,figure); hold on; polar([0 1],[1 50]); disp(numel(findall(a)) == n)", "1"],
+  ["s = fsurf(@(x,y) x+y,[0 1],MeshDensity=3,ShowContours='on'); a = axes(figure); t = copyobj(s,a); n = @(o) numel(findall(o,'Type','contour')); disp(n(a)); delete(t); disp([n(a) n(s.Parent)])", "1 0 1"],
+  ["f = figure; brush(f,'on'); g = copyobj(f,groot); b = brush(g); b.Color = 'g'; c = brush(f); disp(c.Color); disp(b.FigureHandle == g)", "1 0 0 1"],
+  ["p = plot(1:3); a = polaraxes(figure); copyobj(p,a)", "A line object can't be put in polar axes."],
+]));
+
+test("copyobj: the copies are drawn", () => {
+  const { svg } = run([
+    "f = figure; annotation(f,'textbox',[.1 .1 .3 .3],'String','note'); a = axes; animatedline([1 2],[3 4],'Color','#123456'); copyobj(f,groot);",
+    "figure; [c,a] = pareto([3 2 1],{'q','r','s'}); b = copyobj(a(1),figure);",
+    "figure; polarplot([1 2 6]); p = gca; p.RLim = [0 7]; rtickformat(p,'%.3f'); q = copyobj(p,figure);",
+  ].join("\n"), true);
+  assert.equal(svg.length, 6);
+  // (a color that was chosen, and texts that nothing else has: once in the original's picture, once in the copy's)
+  for (const s of ["note", "#123456", ">100%<", "2.000"]) assert.equal(svg.filter((t) => t.includes(s)).length, 2, s);
+});
+
+test("findall: annotations, though no figure lists them among its Children", () => rows([
+  ["f = figure; t = annotation(f,'arrow','Tag','mark'); disp(numel(findall(f,'Tag','mark'))); disp(numel(findall(groot,'Tag','mark'))); disp(numel(findobj(f,'Tag','mark'))); delete(t); disp(numel(findall(f,'Tag','mark')))", "1 1 0 0"],
+  ["[c,a] = pareto([3 2 1]); disp(numel(findall(gcf,'Type','axes')))", "2"],
+]));
+
+test("linkprop: a property set by its function is linked too", () => rows([
+  ["a = axes; b = axes; L = linkprop([a b],'XScale'); xscale(a,'log'); disp(b.XScale); xscale(b,'linear'); disp(a.XScale)", "log linear"],
+  ["a = axes; b = axes; L = linkprop([a b],{'YScale','ZScale'}); yscale(b,'log'); zscale(a,'log'); disp(a.YScale); disp(b.ZScale)", "log log"],
+  ["a = polaraxes; b = polaraxes; L = linkprop([a b],'RLim'); rlim(a,[0 7]); disp(b.RLim)", "0 7"],
+]));
+
+test("an indexed write that is refused leaves the property as it was", () => rows([
+  ["h = hgtransform; try, h.Matrix(4,1) = 1; catch, end; disp(h.Matrix(4,1)); try, h.Matrix(:,1) = 0; catch, end; disp(h.Matrix(1,1)); h.Matrix(1,4) = 2; disp(h.Matrix(1,4))", "0 1 2"],
+  ["a = axes; a.CLim = [0 1]; a.XLim = [0 2]; try, a.CLim(1) = 5; catch, end; try, a.XLim(1) = 9; catch, end; try, a.ColorOrder(1,1) = 7; catch, end; disp([a.CLim a.XLim a.ColorOrder(1,1) <= 1])", "0 1 0 2 1"],
+  ["r = rectangle('Position', [0 0 2 3], 'Curvature', [0 1]); try, r.Position(3) = -1; catch, end; try, r.Curvature(2) = 4; catch, end; disp([r.Position r.Curvature])", "0 0 2 3 0 1"],
+  ["f = figure; p = f.Position; try, f.Position(3) = -5; catch, end; disp(isequal(p, f.Position))", "1"],
+  ["p = polaraxes; p.ThetaTick = [0 90 180]; try, p.ThetaTick(1) = 100; catch, end; disp(p.ThetaTick)", "0 90 180"],
+  ["p = plot(1:3); try, p.EdgeColor = 'nocolor'; catch e, disp(e.message), end; p.EdgeColor", "Invalid color name 'nocolor'. Unrecognized property 'EdgeColor' for class 'matlab.graphics.chart.primitive.Line'."],
+  // (what is accepted is still set: elements, growth, deletion, an array of objects, cells, a structure in UserData)
+  ["p = plot(1:3); p.YData(2) = 9; p.YData(5) = 4; disp(p.YData); p.YData([1 2]) = []; disp(p.YData); h = plot([1 2; 3 4]); h(2).YData(1) = 8; disp(h(2).YData)", "1 9 3 0 4 3 0 4 8 4"],
+  ["plot(1:3); a = gca; a.XTick = 1:3; a.XTickLabel{2} = 'two'; disp(a.XTickLabel{2}); a.UserData.b{2} = 4; a.UserData.c = 1; disp(a.UserData.b{2}); a.Children(1).Tag = 't'; disp(a.Children(1).Tag)", "two 4 t"],
+]));
+
+test("grouped data on a logarithmic z axis, and a handle's transpose", () => rows([
+  ["h = plot3(1:3, 1:3, [-1 1 100]); h.Parent = hggroup; hold on; plot3(1:2, 1:2, [10 100]); zscale log; disp(zlim)", "1 100"],
+  ["h = plot3(1:3, 1:3, [-1 1 100]); h.Parent = hggroup('Parent', hggroup); zscale log; disp(zlim)", "1 100"],
+  ["h = plot3(1:3, 1:3, [-1 1 100]); hold on; plot3(1:2, 1:2, [10 100]); zscale log; disp(zlim)", "1 100"],
+  ["p = plot(1:3); disp(isgraphics(p')); disp(isequal(p', p)); disp(isequal(p.', p)); disp(isequal(gca', gca)); h = plot([1 2; 3 4]); disp(size(h'))", "1 1 1 1 1 2"],
+]));
+
+test("findobj and findall by '-property' find what isprop says exists; a refused legend text changes nothing", () => rows([
+  ["a = axes; disp([isprop(a, 'Color') numel(findobj(a, 'flat', '-property', 'Color')) numel(findobj(a, 'flat', '-property', 'color')) numel(findobj(a, 'flat', '-property', 'LineJoin'))])", "1 1 1 0"],
+  ["f = figure; a = axes; h = surf(magic(3)); disp(numel(findobj(f, '-property', 'Color'))), disp(numel(findobj(f, '-property', 'FaceAlpha')))", "2 1"],
+  ["f = figure; plot(1:3); disp(numel(findall(f, 'flat', '-property', 'PaperSize'))), disp(numel(findall(f, '-property', 'LineJoin')))", "1 1"],
+  ["plot([1 2; 3 4]); L = legend('a', 'b'); try, L.String = {'new', '\\bogus'}; catch, disp('refused'), end, disp(strjoin(L.String)); L.String = {'c', 'd'}; disp(strjoin(L.String))", "refused a b c d"],
+]));

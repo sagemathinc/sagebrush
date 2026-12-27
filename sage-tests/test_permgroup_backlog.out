@@ -1,0 +1,216 @@
+Permutation([1,3,2,4]) in SymmetricGroup(4) -> True
+Permutation([1,3,2]) in SymmetricGroup(4) -> True
+Permutation([2,1]) in AlternatingGroup(4) -> False
+Permutation([2,3,1]) in PermutationGroup([(1,2,3)]) -> True
+Permutation([1,3,2,4]) in SymmetricGroup(3) -> False
+1 in AlternatingGroup(4) -> True
+0 in AlternatingGroup(4) -> True
+2 in SymmetricGroup(4) -> False
+None in SymmetricGroup(4) -> True
+[1,2,3,4,5] in SymmetricGroup(4) -> False
+SymmetricGroup(4)(1) -> ()
+SymmetricGroup(4)(2) -> !ValueError
+SymmetricGroup(4)(Permutation([2,1])) -> (1,2)
+SymmetricGroup(3)([(1,2),(1,3)]) -> !ValueError
+SymmetricGroup(3)([[1,2],[3]]) -> !TypeError
+SymmetricGroup(3)('(5)') -> !ValueError
+PermutationGroup([Permutation([2,1,3])]).gens() -> ((1,2),)
+PSL(2,5)([1.5,2,5,6,3,4]) -> (3,5)(4,6)
+PSL(2,5)([1.5,2,5,6,3,5]) -> !ValueError
+SymmetricGroup(2)('(1,2)')**1.5 -> !TypeError
+SymmetricGroup(2)('(1,2)')**(1/2) -> !TypeError
+SymmetricGroup(2)('(1,2)')**3 -> (1,2)
+SymmetricGroup(3)('(1,2)')(1.5) -> !ValueError
+SymmetricGroup(3)('(1,2)')(4) -> 4
+SymmetricGroup(3)('(1,2,3)')([5,6,7]) -> [6, 7, 5]
+SymmetricGroup(3)('(1,2)')('abcd') -> 'bacd'
+SymmetricGroup(3).orbit(1.5) -> !ValueError
+SymmetricGroup(3).orbit('1') -> !ValueError
+SymmetricGroup(3).orbit(1.0) -> (1, 2, 3)
+SymmetricGroup(3).stabilizer(1.5) -> !ValueError
+SymmetricGroup(2.5) -> !TypeError
+SymmetricGroup(3.0) -> Symmetric group of order 3! as a permutation group
+AlternatingGroup(3.5) -> !TypeError
+MathieuGroup(11.5) -> !TypeError
+[AlternatingGroup(n).gens() for n in range(9)] -> [((),), ((),), ((),), ((1,2,3),), ((1,2,3), (2,3,4)), ((1,2,3,4,5), (3,4,5)), ((1,2,3,4,5), (4,5,6)), ((1,2,3,4,5,6,7), (5,6,7)), ((1,2,3,4,5,6,7), (6,7,8))]
+[AlternatingGroup(n).ngens() for n in range(9)] -> [1, 1, 1, 1, 2, 2, 2, 2, 2]
+[DihedralGroup(n).gens() for n in range(1, 10)] -> [((1,2),), ((3,4), (1,2)), ((1,2,3), (1,3)), ((1,2,3,4), (1,4)(2,3)), ((1,2,3,4,5), (1,5)(2,4)), ((1,2,3,4,5,6), (1,6)(2,5)(3,4)), ((1,2,3,4,5,6,7), (1,7)(2,6)(3,5)), ((1,2,3,4,5,6,7,8), (1,8)(2,7)(3,6)(4,5)), ((1,2,3,4,5,6,7,8,9), (1,9)(2,8)(3,7)(4,6))]
+DihedralGroup(4).gen(1) -> (1,4)(2,3)
+DihedralGroup(4).gen() -> !ValueError
+CyclicPermutationGroup(4).gen() -> (1,2,3,4)
+CyclicPermutationGroup(4).gens() -> ((1,2,3,4),)
+PermutationGroup([(1,2),(1,2)]).ngens() -> 1
+PermutationGroup([(1,2,3),(1,2),()]).gens() -> ((), (1,2), (1,2,3))
+PermutationGroup([(3,4),(1,2),(3,4)], canonicalize=False).gens() -> ((3,4), (1,2), (3,4))
+PermutationGroupElement('(1,2)').parent() -> Symmetric group of order 2! as a permutation group
+[SymmetricGroup(n).an_element() for n in range(7)] -> [(), (), (1,2), (2,3), (2,3,4), (2,3,4,5), (2,3,4,5,6)]
+[AlternatingGroup(n).an_element() for n in range(8)] -> [(), (), (), (1,2,3), (1,3)(2,4), (1,2,4,3,5), (1,2,3,5)(4,6), (1,2,3,4,6,5,7)]
+[DihedralGroup(n).an_element() for n in range(1, 8)] -> [(1,2), (1,2)(3,4), (1,2), (1,3), (1,4)(2,3), (1,5)(2,4), (1,6)(2,5)(3,4)]
+PermutationGroup([(1,2,3),(3,4)]).an_element() -> (1,2,3,4)
+MathieuGroup(11).an_element() -> (1,2,7,3,10,8,9,5,4,6,11)
+SymmetricGroup(2).orbit(2) -> (2, 1)
+[SymmetricGroup(n).orbit(k) for n in range(1, 6) for k in range(1, n + 1)] -> [(1,), (1, 2), (2, 1), (1, 2, 3), (2, 3, 1), (3, 1, 2), (1, 2, 3, 4), (2, 3, 1, 4), (3, 4, 1, 2), (4, 1, 2, 3), (1, 2, 3, 4, 5), (2, 3, 1, 4, 5), (3, 4, 5, 1, 2), (4, 5, 1, 2, 3), (5, 1, 2, 3, 4)]
+[AlternatingGroup(n).orbit(k) for n in range(3, 7) for k in range(1, n + 1)] -> [(1, 2, 3), (2, 3, 1), (3, 1, 2), (1, 2, 3, 4), (2, 3, 1, 4), (3, 1, 4, 2), (4, 2, 3, 1), (1, 2, 3, 4, 5), (2, 3, 4, 5, 1), (3, 4, 5, 1, 2), (4, 5, 1, 3, 2), (5, 1, 3, 2, 4), (1, 2, 3, 4, 5, 6), (2, 3, 4, 5, 1, 6), (3, 4, 5, 1, 6, 2), (4, 5, 1, 6, 2, 3), (5, 1, 6, 2, 4, 3), (6, 4, 5, 1, 2, 3)]
+[DihedralGroup(n).orbit(k) for n in range(1, 8) for k in range(1, n + 1)] -> [(1, 2), (1, 2), (2, 1), (1, 2, 3), (2, 3, 1), (3, 1, 2), (1, 2, 4, 3), (2, 3, 4, 1), (3, 4, 2, 1), (4, 1, 2, 3), (1, 2, 5, 3, 4), (2, 3, 4, 5, 1), (3, 4, 5, 2, 1), (4, 5, 2, 1, 3), (5, 1, 2, 3, 4), (1, 2, 6, 3, 5, 4), (2, 3, 5, 4, 6, 1), (3, 4, 5, 6, 2, 1), (4, 5, 3, 6, 2, 1), (5, 6, 2, 1, 3, 4), (6, 1, 2, 3, 5, 4), (1, 2, 7, 3, 6, 4, 5), (2, 3, 6, 4, 5, 7, 1), (3, 4, 5, 6, 7, 2, 1), (4, 5, 6, 3, 7, 2, 1), (5, 6, 3, 7, 2, 4, 1), (6, 7, 2, 1, 3, 4, 5), (7, 1, 2, 3, 6, 4, 5)]
+[CyclicPermutationGroup(n).orbit(n) for n in range(1, 8)] -> [(1,), (2, 1), (3, 1, 2), (4, 1, 2, 3), (5, 1, 2, 3, 4), (6, 1, 2, 3, 4, 5), (7, 1, 2, 3, 4, 5, 6)]
+SymmetricGroup(3).orbits() -> ((1, 2, 3),)
+PermutationGroup([(1,3),(2,5,4)]).orbits() -> ((1, 3), (2, 5, 4))
+PermutationGroup([(1,3,2)]).orbits() -> ((1, 3, 2),)
+PermutationGroup([]).orbits() -> ((1,),)
+DihedralGroup(6).orbits() -> ((1, 2, 6, 3, 5, 4),)
+MathieuGroup(11).orbits() -> ((1, 2, 3, 4, 7, 5, 10, 8, 11, 6, 9),)
+[SymmetricGroup(n).stabilizer(k).gens() for n in range(1, 6) for k in range(1, n + 1)] -> [((),), ((),), ((),), ((2,3),), ((1,3),), ((1,2),), ((2,3,4), (2,3)), ((1,3,4), (1,3)), ((1,2,4), (1,2)), ((1,2,3), (1,2)), ((2,3,4,5), (2,3)), ((1,3,4,5), (1,3)), ((1,2,4,5), (1,2)), ((1,2,3,5), (1,2)), ((1,2,3,4), (1,2))]
+SymmetricGroup(5).stabilizer(2).orbits() -> ((1, 3, 4, 5), (2,))
+SymmetricGroup(5).stabilizer(2).orbit(4) -> (4, 5, 1, 3)
+SymmetricGroup(3).orbit(4) -> !ValueError
+PermutationGroup([(1,2)], domain=[2,1]).gen(0) -> (2,1)
+PermutationGroup([(1,2)], domain=[2,1]).gen(0).tuple() -> (1, 2)
+PermutationGroup([(1,2)], domain=[2,1]).gen(0).dict() -> {2: 1, 1: 2}
+PermutationGroup([(1,2)], domain=[2,1]).orbits() -> ((2, 1),)
+PermutationGroup([(1,2)], domain=[2,1]).list() -> [(), (2,1)]
+PermutationGroup([(2,1)], domain=[2,0,1]).gen().tuple() -> (1, 0, 2)
+PermutationGroup([(2,1)], domain=[2,0,1]).orbits() -> ((2, 1), (0,))
+PermutationGroup([(1,2,3)], domain=[3,1,2]).gen(0) -> (3,1,2)
+PermutationGroup([(1,2),(3,1,2)], domain=[3,1,2]).gens() -> ((1,2), (3,1,2))
+PermutationGroup([(1,3)], domain=[1,3]).gen(0).tuple() -> (3, 1)
+PermutationGroup([(1,3)], domain=[1,3]).gen(0)([5,6]) -> [6, 5]
+PermutationGroup([(1,3)], domain=[1,3])([3,1]) -> (1,3)
+(1,2) in PermutationGroup([(1,3)], domain=[1,3]) -> False
+(1,3) in PermutationGroup([(1,3)], domain=[1,3]) -> True
+PermutationGroup([(1,3)], domain=[1,3]).gen(0)*SymmetricGroup(3)('(1,2)') -> (1,3,2)
+PermutationGroup([(1,3)], domain=[1,3]).is_subgroup(PermutationGroup([(1,2)])) -> False
+PermutationGroup([(1,3)], domain=[1,2,3,5]).orbit(3) -> (3, 1)
+PermutationGroup([(1,3)], domain=[1,2,3,5]).orbit(4) -> !ValueError
+PermutationGroup([(1,3)], domain=[1,2,3,5]).stabilizer(5).gens() -> ((1,3),)
+PermutationGroup([(1,3,5,7)], domain=[1,3,5,7]).blocks_all(representatives=False) -> [[[1, 5], [3, 7]]]
+PermutationGroup([('a','b')], domain=['b','a']).gen(0) -> ('b','a')
+PermutationGroup([("b","a"),("c","a")]).gens() -> (('a','b'), ('a','c'))
+PermutationGroup([[(0,1)]]).orbit(0) -> (0, 1)
+SymmetricGroup([3,1,2]).gens() -> ((3,1,2), (3,1))
+SymmetricGroup([2,3,5]).orbit(5) -> (5, 2, 3)
+SymmetricGroup(['a','b','c']).an_element() -> ('b','c')
+AlternatingGroup([2,3,5]).gens() -> ((2,3,5),)
+SymmetricGroup([2,3,5]).cayley_graph().edges(sort=True) -> [((), (3,5), 3), ((), (2,3), 2), ((3,5), (), 3), ((3,5), (2,3,5), 2), ((2,3), (), 2), ((2,3), (2,5,3), 3), ((2,3,5), (3,5), 2), ((2,3,5), (2,5), 3), ((2,5,3), (2,3), 3), ((2,5,3), (2,5), 2), ((2,5), (2,3,5), 3), ((2,5), (2,5,3), 2)]
+Permutations(2,3).unrank(-1) -> !ValueError
+Permutations(3,2).unrank(5) -> [3, 2]
+Permutations(3,2).unrank(6) -> !ValueError
+Permutations(3)([2,1]) -> [2, 1, 3]
+'(9)' in M -> False
+M('(1)') -> ()
+M((9,)) -> ()
+M([(9,)]) -> ()
+(9,) in M -> True
+[(9,)] in M -> True
+M([(1,3),(9,)]) -> (1,3)
+"('z')" in L -> False
+L("('a')") -> ()
+('z',) in L -> True
+L([('z',)]) -> ()
+PermutationGroup([(9,)],domain=[1,3,2]) -> Permutation Group with generators [()]
+PermutationGroup([('z',)],domain=['a','b']) -> Permutation Group with generators [()]
+SymmetricGroup(4)('(9)') -> !ValueError
+SymmetricGroup(4)((9,)) -> ()
+a==b -> True
+len({a,b}) -> 1
+a in PermutationGroup([(1,2)]) -> True
+b in PermutationGroup([(QQ(1),QQ(2))],domain=[QQ(1),QQ(2)]) -> True
+af==b -> True
+len({af,b}) -> 1
+af in PermutationGroup([(1,2)]) -> True
+PermutationGroup([(1,2)])(a) -> (1,2)
+PermutationGroup([(1,2)])(af) -> (1,2)
+PermutationGroup([a]) -> Permutation Group with generators [(1,2)]
+ah==b -> True
+ah in PermutationGroup([(1,2)]) -> True
+len({ah,b}) -> 1
+ag==b -> True
+ag in PermutationGroup([(1,2)]) -> True
+len({ag,b}) -> 1
+ar==b -> True
+ar in PermutationGroup([(1,2)]) -> True
+len({ar,b}) -> 1
+ax==b -> True
+ax in PermutationGroup([(1,2)]) -> True
+len({ax,b}) -> 1
+vector([2,3,1]) in SymmetricGroup(4) -> False
+vector([2,3,1,4]) in SymmetricGroup(4) -> False
+vector(ZZ,[]) in SymmetricGroup(4) -> True
+vector([2,3,1,4]) in PermutationGroup([(1,2,3,4),(1,2)]) -> False
+SymmetricGroup(4)(vector([2,3,1,4])) -> !ValueError
+SymmetricGroup(4)(vector([0,0])) -> ()
+range(1,5) in SymmetricGroup(4) -> False
+SymmetricGroup(4)(range(1,5)) -> !ValueError
+matrix([[1,2]]) in SymmetricGroup(4) -> False
+1 in SymmetricGroup(4) -> True
+0 in SymmetricGroup(4) -> True
+None in SymmetricGroup(4) -> True
+QQ(1) in SymmetricGroup(4) -> False
+2 in SymmetricGroup(4) -> False
+vector([1,3,2]) in M -> False
+vector([1,3,2]) in PermutationGroup([(1,2)],domain=[1,2,3]) -> False
+PermutationGroup([vector([2,1,3])]) -> !TypeError
+SymmetricGroup(4)([2,3,1,4])*vector([1,2,3,4]) -> !TypeError
+vector([0,0,0,0]) in SymmetricGroup(4) -> True
+Permutation Group with generators [(1,2,5)(4,6)] ((1, 5, 2), (3,), (4, 6))
+Permutation Group with generators [(1,2,5)(3,4)] ((1, 2, 5), (3, 4))
+Permutation Group with generators [(1,2,5)(3,4)] ((1, 5, 2), (3, 4), (6,))
+Permutation Group with generators [(1,3,5,9,7,8,6,4)] ((1, 3, 5, 7, 9, 8, 6, 4), (2,))
+Permutation Group with generators [(1,10,11,6)(3,13,5,4,14,12,9,8,15,7)] ((1, 10, 11, 6), (2,), (3, 13, 14, 5, 12, 15, 4, 9, 7, 8))
+Permutation Group with generators [(1,6,16,13,2,5,8,15,9,3,18,11)(4,7,12,17,10)] ((1, 6, 16, 2, 13, 5, 8, 9, 15, 3, 18, 11), (4, 12, 10, 7, 17), (14,))
+Permutation Group with generators [('a','b','c')('d','e')] (('a', 'c', 'b'), ('d', 'e'), ('f',))
+Permutation Group with generators [(5,3,1)(4,2)] ((6,), (5, 1, 3), (4, 2))
+Permutation Group with generators [(-1,3,2)(0,4)] ((-1, 2, 3), (0, 4), (1,))
+Permutation Group with generators [(2,3)(4,5,6)(7,8,9,10,11)(12,13,14,15,16,17,18)(19,20,21,22,23,24,25,26,27,28,29)(30,31,32,33,34,35,36,37,38,39,40,41,42)(43,44,45,46,47,48,49,50,51,52,53,54,55,56,57,58,59)(60,61,62,63,64,65,66,67,68,69,70,71,72,73,74,75,76,77,78)(79,80,81,82,83,84,85,86,87,88,89,90,91,92,93,94,95,96,97,98,99,100,101)] ((1,), (2, 3), (4, 6, 5), (7, 8, 9, 10, 11), (12, 14, 16, 18, 13, 15, 17), (19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29), (30, 39, 35, 31, 40, 36, 32, 41, 37, 33, 42, 38, 34), (43, 51, 59, 50, 58, 49, 57, 48, 56, 47, 55, 46, 54, 45, 53, 44, 52), (60, 78, 77, 76, 75, 74, 73, 72, 71, 70, 69, 68, 67, 66, 65, 64, 63, 62, 61), (79, 94, 86, 101, 93, 85, 100, 92, 84, 99, 91, 83, 98, 90, 82, 97, 89, 81, 96, 88, 80, 95, 87))
+[1,2,3,4,5,6] in SymmetricGroup(5) -> False
+[2,1,3,4,5,6] in PermutationGroup([(1,2,3,4,5),(1,2)]) -> False
+g in B -> False
+g in C -> False
+g in N -> True
+g in SymmetricGroup(7) -> True
+g==C.gen(0) -> False
+g==N.gen(0) -> True
+hash(g)==hash(N.gen(0)) -> True
+len({g,B.gen(0)}) -> 2
+len({g,N.gen(0)}) -> 1
+B.gen(0) in G -> False
+C.gen(0) in G -> False
+N.gen(0) in G -> True
+C(g) -> !ValueError
+N(g) -> (1,2)
+(F(1),F(2)) in B -> False
+[(F(1),F(2))] in B -> False
+[F(2),F(1)] in B -> False
+G((6,7)) -> !ValueError
+(6,7) in G -> False
+(1,2) in G -> True
+PermutationGroup([g]) -> Permutation Group with generators [(1,2)]
+PermutationGroup([z]) -> Permutation Group with generators [(1,7)]
+PermutationGroup([z]).order() -> 2
+G.domain()==B.domain() -> False
+G.is_subgroup(B) -> False
+B.is_subgroup(G) -> False
+G.is_subgroup(N) -> True
+N.is_subgroup(G) -> True
+G.is_subgroup(C) -> False
+B.orbit(F(1)) -> !ValueError
+B.orbit(6) -> (6, 7)
+G.orbit(6) -> !ValueError
+G.orbit(1) -> (1, 2)
+B.stabilizer(F(1)) -> !ValueError
+g(6) -> 6
+g(1) -> 2
+z(7) -> 1
+z(1) -> 7
+z in T -> False
+z in PermutationGroup([(3,7)]) -> False
+z in PermutationGroup([(1,7)]) -> True
+z==PermutationGroup([(1,7)]).gen(0) -> True
+PermutationGroup([(1,7)])(z) -> (1,7)
+z in sw(1,7) -> True
+sw(1,7)(z) -> (1,7)
+z.order() -> 2
+g*C.gen(0) -> (1,2)(6,7)
+g*N.gen(0) -> ()
+N.gen(0)*g -> ()
+w==w -> True
+w.order() -> 2

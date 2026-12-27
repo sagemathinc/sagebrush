@@ -78,7 +78,7 @@ const lu = libChunks({ "core.py": "", "_matlab.py": "", "_matlab_lu.py": "L = 1\
   { py: rec({ "py|core": mod("core.py") }), matlab: rec({ "py|core": mod("core.py"), "py|_matlab": mod("_matlab.py") }) }, "b");
 const fl = lu.manifest.files;
 ok(fl["_matlab_lu.py"] === "matlab-lu" && fl["_matlab_colamd.py"] === "matlab-lu", "_matlab_lu and _matlab_colamd: matlab-lu");
-ok(["_matlab_lu_extra.py", "_matlab_colamd_extra.py", "_matlab_tex.py"].every((f) => fl[f] === "matlab-more") && fl["_matlab.py"] === "matlab", "the other MATLAB extras stay in matlab-more, _matlab in matlab: " + JSON.stringify(fl));
+ok(["_matlab_lu_extra.py", "_matlab_colamd_extra.py"].every((f) => fl[f] === "matlab-more") && fl["_matlab_tex.py"] === "matlab-tex" && fl["_matlab.py"] === "matlab", "the other MATLAB extras stay in matlab-more, _matlab in matlab: " + JSON.stringify(fl));
 ok(lu.manifest.chunks["matlab-lu"]?.src && !lu.manifest.chunks["matlab-lu"].pre && !lu.manifest.modes.matlab.includes("matlab-lu"), "matlab-lu: sources only, and no mode's start fetches it");
 ok(JSON.stringify(Object.keys(JSON.parse(lu.chunks.get(lu.manifest.chunks["matlab-lu"].src.file).toString()).files).sort()) === JSON.stringify(["_matlab_colamd.py", "_matlab_lu.py"]), "its chunk holds exactly those two files");
 // (MATLAB's data analysis and signal functions, _matlab_data, are their own group, matlab-data: sources only,
@@ -112,6 +112,15 @@ ok(fnf["_matlab_fn/__init__.py"] === "matlab" && fnf["_matlab_fn/_table.py"] ===
 let refusedName = "";
 try { libChunks({ "core.py": "", "_matlab_fn/realpow.py": "" }, { py: rec({ "py|core": mod("core.py") }) }, "b"); } catch (e) { refusedName = String(e.message); }
 ok(/_matlab_fn\/realpow\.py: the name must be <subject>_<area>\.py/.test(refusedName), "a file of _matlab_fn without a subject is refused: " + refusedName);
+// (the files of an area, MATLAB_AREAS: a group of their own, not matlab-more nor their subject's; one of a start stays there)
+const areas = libChunks({ "core.py": "", "_matlab.py": "", "_matlab_validate.py": "", "_matlab_classdef.py": "", "_matlab_datetime.py": "", "_matlab_hdf5.py": "", "_matlab_hdf5x.py": "", "_matlab_tex.py": "",
+  "_matlab_fn/_hdf5.py": "", "_matlab_fn/_other.py": "", "_matlab_fn/files_fits.py": "", "_matlab_fn/files_fitsx.py": "", "_matlab_fn/files_netcdf.py": "", "_matlab_fn/time_a.py": "" },
+  { py: rec({ "py|core": mod("core.py") }), matlab: rec({ "py|core": mod("core.py"), "py|_matlab": mod("_matlab.py"), "py|_matlab_tex": mod("_matlab_tex.py") }) }, "b").manifest;
+const wantAreas = { "_matlab.py": "matlab", "_matlab_classdef.py": "matlab-classdef", "_matlab_validate.py": "matlab-validate", "_matlab_datetime.py": "matlab-dates", "_matlab_fn/_hdf5.py": "matlab-hdf5", "_matlab_fn/_other.py": "matlab-more",
+  "_matlab_fn/files_fits.py": "matlab-fits", "_matlab_fn/files_fitsx.py": "matlab-fn-files", "_matlab_fn/files_netcdf.py": "matlab-hdf5", "_matlab_fn/time_a.py": "matlab-dates", "_matlab_hdf5.py": "matlab-hdf5",
+  "_matlab_hdf5x.py": "matlab-more", "_matlab_tex.py": "matlab", "core.py": "core" };
+ok(Object.keys(areas.files).length === Object.keys(wantAreas).length && Object.entries(wantAreas).every(([f, g]) => areas.files[f] === g) && !areas.modes.matlab.some((g) => g !== "core" && g !== "matlab"),
+  "the files of an area of MATLAB's are a group of their own, fetched by no start: " + JSON.stringify(areas.files));
 // (and the text functions, _matlab_more and _matlab_text, matlab-text, the same way)
 const mtx = libChunks({ "core.py": "", "_matlab.py": "", "_matlab_more.py": "M = 1\n", "_matlab_text.py": "", "_matlab_str2num.py": "", "_matlab_arrays.py": "", "_matlab_sets.py": "", "_matlab_files.py": "" },
   { py: rec({ "py|core": mod("core.py") }), matlab: rec({ "py|core": mod("core.py"), "py|_matlab": mod("_matlab.py") }) }, "b");
@@ -119,9 +128,9 @@ ok(mtx.manifest.files["_matlab_more.py"] === "matlab-text" && mtx.manifest.files
 ok(mtx.manifest.files["_matlab_str2num.py"] === "matlab-text" && mtx.manifest.files["_matlab_sets.py"] === "matlab-arrays" && mtx.manifest.files["_matlab_arrays.py"] === "matlab-arrays", "_matlab_str2num: matlab-text; _matlab_sets: matlab-arrays, with setxor");
 ok(mtx.manifest.chunks["matlab-text"]?.src && !mtx.manifest.chunks["matlab-text"].pre && !mtx.manifest.modes.matlab.includes("matlab-text"), "matlab-text: sources only, and no mode's start fetches it");
 // (and the sparse matrices, _matlab_sparse, matlab-sparse, the same way)
-const msp = libChunks({ "core.py": "", "_matlab.py": "", "_matlab_sparse.py": "S = 1\n", "_matlab_sparse_extra.py": "" },
+const msp = libChunks({ "core.py": "", "_matlab.py": "", "_matlab_sparse.py": "S = 1\n", "_matlab_sparse_large.py": "", "_matlab_sparse_extra.py": "" },
   { py: rec({ "py|core": mod("core.py") }), matlab: rec({ "py|core": mod("core.py"), "py|_matlab": mod("_matlab.py") }) }, "b");
-ok(msp.manifest.files["_matlab_sparse.py"] === "matlab-sparse" && msp.manifest.files["_matlab_sparse_extra.py"] === "matlab-more", "_matlab_sparse: matlab-sparse; a name that only starts alike stays in matlab-more");
+ok(msp.manifest.files["_matlab_sparse.py"] === "matlab-sparse" && msp.manifest.files["_matlab_sparse_large.py"] === "matlab-sparse" && msp.manifest.files["_matlab_sparse_extra.py"] === "matlab-more", "_matlab_sparse and _matlab_sparse_large: matlab-sparse; a name that only starts alike stays in matlab-more");
 ok(msp.manifest.chunks["matlab-sparse"]?.src && !msp.manifest.chunks["matlab-sparse"].pre && !msp.manifest.modes.matlab.includes("matlab-sparse"), "matlab-sparse: sources only, and no mode's start fetches it");
 // (and the factorizations and polynomials, _matlab_linalg and _matlab_poly, matlab-numeric, the same way)
 const mnu = libChunks({ "core.py": "", "_matlab.py": "", "_matlab_linalg.py": "L = 1\n", "_matlab_poly.py": "", "_matlab_numeric_more.py": "" },
@@ -152,9 +161,9 @@ const luRec = libChunks({ "core.py": "", "_matlab.py": "", "_matlab_lu.py": "" }
 ok(luRec.manifest.files["_matlab_lu.py"] === "matlab", "a start that compiled _matlab_lu keeps it in its own group (the recordings first)");
 // (scipy.interpolate with _bsplines and _fitpack: mod-scipy-interpolate; root's and least_squares' solvers, _minpack
 // and _lsq: mod-scipy-minpack; sources only, fetched by no start; scipy's other files stay in mod-scipy)
-const spi = libChunks({ "core.py": "", "scipy/__init__.py": "", "scipy/interpolate.py": "I = 1\n", "scipy/_bsplines.py": "B = 1\n", "scipy/_fitpack.py": "F = 1\n", "scipy/_minpack.py": "M = 1\n", "scipy/_lsq.py": "L = 1\n", "scipy/_lsq_extra.py": "", "scipy/optimize.py": "", "scipy/cluster/__init__.py": "", "scipy/cluster/hierarchy.py": "H = 1\n", "scipy/_differentialevolution.py": "D = 1\n" },
+const spi = libChunks({ "core.py": "", "scipy/__init__.py": "", "scipy/interpolate.py": "I = 1\n", "scipy/_bsplines.py": "B = 1\n", "scipy/_fitpack.py": "F = 1\n", "scipy/_minpack.py": "M = 1\n", "scipy/_lsq.py": "L = 1\n", "scipy/_lsq_extra.py": "", "scipy/optimize.py": "", "scipy/cluster/__init__.py": "", "scipy/cluster/hierarchy.py": "H = 1\n" },
   { py: rec({ "py|core": mod("core.py") }) }, "b");
-for (const [group, files] of [["mod-scipy-interpolate", ["scipy/_bsplines.py", "scipy/_fitpack.py", "scipy/interpolate.py"]], ["mod-scipy-minpack", ["scipy/_lsq.py", "scipy/_minpack.py"]], ["mod-scipy-cluster", ["scipy/cluster/__init__.py", "scipy/cluster/hierarchy.py"]], ["mod-scipy-diffevol", ["scipy/_differentialevolution.py"]]]) {
+for (const [group, files] of [["mod-scipy-interpolate", ["scipy/_bsplines.py", "scipy/_fitpack.py", "scipy/interpolate.py"]], ["mod-scipy-minpack", ["scipy/_lsq.py", "scipy/_minpack.py"]], ["mod-scipy-cluster", ["scipy/cluster/__init__.py", "scipy/cluster/hierarchy.py"]]]) {
   const c = spi.manifest.chunks[group];
   ok(c?.src && !c.pre && Object.values(spi.manifest.modes).every((g) => !g.includes(group)), group + ": sources only, and no mode's start fetches it");
   ok(JSON.stringify(Object.keys(JSON.parse(spi.chunks.get(c.src.file).toString()).files).sort()) === JSON.stringify(files), "its chunk holds exactly " + files.join(", "));

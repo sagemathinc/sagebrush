@@ -1,18 +1,5 @@
 [
   {
-    "name": "assignin",
-    "kind": "function",
-    "signature": "assignin(workspace, var, val)",
-    "summary": "Sets a variable in the caller's or the base workspace.",
-    "examples": [],
-    "differs": [],
-    "status": "absent",
-    "alternative": "Return the value as an output, or keep named values in a struct.",
-    "tags": [
-      "language-dynamic"
-    ]
-  },
-  {
     "name": "audioread",
     "kind": "function",
     "signature": "[y, Fs] = audioread(filename)",
@@ -78,45 +65,6 @@
     ]
   },
   {
-    "name": "eval",
-    "kind": "function",
-    "signature": "eval(expression)",
-    "summary": "Runs MATLAB code given as text.",
-    "examples": [],
-    "differs": [],
-    "status": "absent",
-    "alternative": "Function handles and feval (feval('cos', 0)), str2func for a function named by text, and struct fields (s.(name)) for values named by text.",
-    "tags": [
-      "language-dynamic"
-    ]
-  },
-  {
-    "name": "evalin",
-    "kind": "function",
-    "signature": "evalin(workspace, expression)",
-    "summary": "Runs text as code in the caller's or the base workspace.",
-    "examples": [],
-    "differs": [],
-    "status": "absent",
-    "alternative": "Pass values as arguments and return them as outputs.",
-    "tags": [
-      "language-dynamic"
-    ]
-  },
-  {
-    "name": "evalc",
-    "kind": "function",
-    "signature": "results = evalc(expression)",
-    "summary": "Runs MATLAB code given as text and returns what it would print.",
-    "examples": [],
-    "differs": [],
-    "status": "absent",
-    "alternative": "sprintf, num2str or mat2str for the text a value prints as; call disp or fprintf directly for output.",
-    "tags": [
-      "language-dynamic"
-    ]
-  },
-  {
     "name": "fmincon",
     "kind": "function",
     "signature": "x = fmincon(fun, x0, A, b)",
@@ -156,19 +104,6 @@
     ]
   },
   {
-    "name": "importdata",
-    "kind": "function",
-    "signature": "A = importdata(filename)",
-    "summary": "Reads data from a file, guessing its format.",
-    "examples": [],
-    "differs": [],
-    "status": "absent",
-    "alternative": "load reads a numeric text file, whitespace- or comma-separated (M = load('data.csv')); for other text, fopen with fgetl, strsplit and str2double; in Python mode, numpy.loadtxt.",
-    "tags": [
-      "files"
-    ]
-  },
-  {
     "name": "imread",
     "kind": "function",
     "signature": "A = imread(filename)",
@@ -194,19 +129,6 @@
     "tags": [
       "files",
       "images"
-    ]
-  },
-  {
-    "name": "input",
-    "kind": "function",
-    "signature": "x = input(prompt)",
-    "summary": "Asks the user for a value at the command window.",
-    "examples": [],
-    "differs": [],
-    "status": "absent",
-    "alternative": "No interactive input: set the value in the code, or pass it to a function.",
-    "tags": [
-      "language-dynamic"
     ]
   },
   {
@@ -288,32 +210,6 @@
     ]
   },
   {
-    "name": "readcell",
-    "kind": "function",
-    "signature": "C = readcell(filename)",
-    "summary": "Reads a file into a cell array, one cell per field.",
-    "examples": [],
-    "differs": [],
-    "status": "absent",
-    "alternative": "fopen and fgetl line by line, with strsplit for the fields.",
-    "tags": [
-      "files"
-    ]
-  },
-  {
-    "name": "readtable",
-    "kind": "function",
-    "signature": "T = readtable(filename)",
-    "summary": "Reads a delimited text or spreadsheet file into a table.",
-    "examples": [],
-    "differs": [],
-    "status": "absent",
-    "alternative": "load reads a numeric text file, whitespace- or comma-separated (M = load('data.csv')); for other text, fopen with fgetl, strsplit and str2double; in Python mode, numpy.loadtxt.",
-    "tags": [
-      "files"
-    ]
-  },
-  {
     "name": "shortestpath",
     "kind": "function",
     "signature": "P = shortestpath(G, s, t)",
@@ -353,19 +249,6 @@
     ]
   },
   {
-    "name": "table",
-    "kind": "function",
-    "signature": "T = table(var1, ..., varN)",
-    "summary": "A table: columns of possibly different types with names, rows indexed by number or name.",
-    "examples": [],
-    "differs": [],
-    "status": "absent",
-    "alternative": "A struct of equal-length column vectors (s.x, s.y), or a struct array with one element per row; sortrows and unique work on numeric matrices.",
-    "tags": [
-      "data types"
-    ]
-  },
-  {
     "name": "textread",
     "kind": "function",
     "signature": "[A, ...] = textread(filename, format)",
@@ -389,32 +272,6 @@
     "alternative": "No web access from MATLAB mode.",
     "tags": [
       "web"
-    ]
-  },
-  {
-    "name": "writetable",
-    "kind": "function",
-    "signature": "writetable(T, filename)",
-    "summary": "Writes a table to a delimited text or spreadsheet file.",
-    "examples": [],
-    "differs": [],
-    "status": "absent",
-    "alternative": "fopen and fprintf: f = fopen('out.csv', 'w'); fprintf(f, '%g,%g\\n', M.'); fclose(f).",
-    "tags": [
-      "files"
-    ]
-  },
-  {
-    "name": "xlsread",
-    "kind": "function",
-    "signature": "num = xlsread(filename)",
-    "summary": "Reads a spreadsheet file.",
-    "examples": [],
-    "differs": [],
-    "status": "absent",
-    "alternative": "No spreadsheet files: save the sheet as CSV and read it with load (numbers) or fopen and fgetl (text).",
-    "tags": [
-      "files"
     ]
   }
 ]

@@ -7,6 +7,8 @@ not a number: the library's numbers are beyond what Sagebrush's int64 holds exac
 """
 
 import os
+import sys
+import weakref
 
 import numpy as np
 
@@ -95,47 +97,169 @@ PLIST_CLASSES = {
 # ------------------------------------------------------------------ identifiers
 
 
+class Open:
+    """one opening of a file.  What is opened through it belongs to it, and H5I.get_file_id gives its identifier"""
+
+    def __init__(self, f, name):
+        self.f = f
+        self.name = name
+        self.entry = None
+
+
+class Entry:
+    """the library's identifier, with its count of references: several of MATLAB's identifier objects can stand for it"""
+    count = 0
+
+    def __init__(self):
+        Entry.count += 1
+        self.number = float(Entry.count)
+        self.refs = 1
+        self.f = self.o = None
+
+    def hold(self, f, o):
+        self.f, self.o = f, o
+        h5.hold(f, o)
+
+    def drop(self, n=1):
+        if self.refs > 0:
+            self.refs = max(0, self.refs - n)
+            if self.refs == 0 and self.f is not None:
+                h5.release(self.f, self.o)
+        return self.refs
+
+
 class Id(HandleObj):
     """an HDF5 identifier: a file, a group, a dataset, a datatype, a dataspace, an attribute, a property list or its class"""
     _mclass = "H5ML.id"
-    count = 0
 
-    def __init__(self, kind, f=None, **k):
+    def __init__(self, kind, top=None, entry=None, **k):
+        if entry is None:
+            entry = Entry()
+        else:
+            entry.refs += 1
+        self.entry = entry
         HandleObj.__init__(self)
-        Id.count += 1
-        self.props["identifier"] = float(Id.count)
+        self.props["identifier"] = entry.number
         self.kind = kind
-        self.f = f
-        self.refs = 1
+        self.top = top
+        self.f = top.f if top is not None else None
         self.o = self.t = self.sp = self.sel = self.pl = self.attr = None
         self.path = ""
         self.offset = None
         self.unset = False
         for a, v in k.items():
             setattr(self, a, v)
-        if f is not None:
-            h5.hold(f)
+        if self.f is not None and entry.f is None:
+            entry.hold(self.f, self.o)
+        self.part = Part(self, entry)
+
+    @property
+    def valid(self):
+        return self.entry.refs > 0
+
+    @valid.setter
+    def valid(self, x):
+        pass
 
     def drop(self):
-        self.refs -= 1
-        if self.refs <= 0:
-            if self.valid and self.f is not None:
-                h5.release(self.f)
-            self.valid = False
-        return max(0, self.refs)
+        self.part.own = max(0, self.part.own - 1)
+        return self.entry.drop()
 
-    def __del__(self):
-        # an identifier that no variable holds any more closes itself
-        if self.valid:
-            self.refs = 0
-            self.drop()
+
+class Part:
+    """the references to an identifier that end with one of MATLAB's identifier objects"""
+
+    def __init__(self, v, entry):
+        self.entry = entry
+        self.own = 1
+        self.ref = weakref.ref(v)
+        if len(_parts) >= _full[0]:
+            _parts[:] = [p for p in _parts if p.own and p.entry.refs]
+            for p in _parts:
+                if p.ref() is None:
+                    p.end()
+            _full[0] = 2 * len(_parts) + 1000
+        _parts.append(self)
+
+    def end(self):
+        n, self.own = self.own, 0
+        self.entry.drop(n)
+
+
+_parts = []
+_full = [1000]
+
+
+def sweep(*keep):
+    """close the identifiers that no variable holds any more, as MATLAB does when the last one goes (nothing tells of
+    that here).  The variables of a running function can't be seen: while there is one, only what the garbage
+    collector has taken already is known to be gone"""
+    parts = [p for p in _parts if p.own and p.entry.refs]
+    held = None if _in_function() else _held(keep)
+    for p in parts:
+        v = p.ref()
+        if v is None or held is not None and id(v) not in held:
+            p.end()
+
+
+h5.leftover[0] = sweep
+
+
+def _in_function():
+    f = sys._getframe(1)
+    ws = _m._workspace()
+    while f is not None:
+        if f.f_code.co_name != "<module>" and (f.f_globals is ws or "_mpath" in f.f_globals):
+            return True
+        f = f.f_back
+    return False
+
+
+_PLAIN = (bool, int, float, complex, str, bytes, type(None), np.ndarray, np.dtype, type, type(os), _m.Builtin, h5.File, h5.Object)
+
+
+def _held(keep):
+    """the id()s of the identifier objects that the variables of the workspace, global and persistent ones lead to;
+    None when something among them can't be looked into"""
+    held, seen = set(), set()
+    todo = [_m._workspace(), _m._globals, _m._persistents, keep]
+    while todo:
+        x = todo.pop()
+        if isinstance(x, _PLAIN) or id(x) in seen:
+            continue
+        seen.add(id(x))
+        t = type(x)
+        if t is Id:
+            held.add(id(x))
+        elif isinstance(x, dict):
+            todo.extend(x.values())
+            todo.extend(x.keys())
+        elif isinstance(x, (list, tuple, set, frozenset)):
+            todo.extend(x)
+        elif t is _m.Anon:
+            # (what it captured are its defaults)
+            todo += [x.f.__kwdefaults__, x.f.__defaults__]
+        elif t is _m.Function or t is type(_held):
+            g = x.f if t is _m.Function else x
+            if "<locals>" in g.__qualname__:
+                return None
+            todo += [g.__kwdefaults__, g.__defaults__]
+        else:
+            d = getattr(x, "__dict__", None)
+            slots = [n for k in t.__mro__ for n in ((k.__dict__.get("__slots__") or ()) if type(k.__dict__.get("__slots__")) is not str
+                                                     else (k.__dict__["__slots__"],))]
+            if d is None and not slots and t.__mro__[:-1] != (t,):
+                return None
+            todo.append(d)
+            todo += [getattr(x, n, None) for n in slots]
+    return held
 
 
 def ident(v, *kinds):
     """an open identifier of one of the kinds"""
     if type(v) is not Id:
         raise _err("The argument must be an HDF5 identifier (%s), not %s." % (" or ".join(kinds) or "of any kind", _m.class_(v)))
-    if not v.valid or v.f is not None and v.f.fh is None:
+    if not v.valid:
         raise _err("The HDF5 identifier is closed.")
     if kinds and v.kind not in kinds:
         raise _err("The HDF5 identifier is a %s, where a %s is needed." % (v.kind, " or ".join(kinds)))
@@ -162,8 +286,7 @@ def loc_object(v):
 
 
 def join(base, name):
-    parts = [p for p in ("" if name.startswith("/") else base).split("/") + name.split("/") if p and p != "."]
-    return "/" + "/".join(parts)
+    return "/" + "/".join(h5.components(name if name.startswith("/") else base + "/" + name))
 
 
 def open_object(v, name, *kinds):
@@ -174,11 +297,11 @@ def open_object(v, name, *kinds):
         raise _err("The object '%s' is not in the file." % name)
     if kinds and x.kind not in kinds:
         raise _err("'%s' is a %s, not a %s." % (name, x.kind, " or ".join(kinds)))
-    return object_id(f, x, join(base, name))
+    return object_id(v.top, x, join(base, name))
 
 
-def object_id(f, x, path):
-    r = Id(x.kind, f, o=x, path=path)
+def object_id(top, x, path):
+    r = Id(x.kind, top, o=x, path=path)
     if x.kind == "datatype":
         r.t = x.type
         r.t.addr, r.t.locked = x.addr, True
@@ -274,17 +397,26 @@ def encoding_args(args):
 def modifiable(v):
     v = ident(v, "datatype")
     if v.t.locked or v.t.addr is not None:
-        raise _err("The datatype is locked: it can't be changed. Change a copy made with H5T.copy.")
+        raise _err("The datatype can't be changed: it is locked, a predefined one, or that of a dataset, an attribute or the file. "
+                   "Change a copy made with H5T.copy.")
     return v.t
 
 
 # ------------------------------------------------------------------ H5F
 
 
-def file_id(f, intent):
+def file_id(f, name):
     """an identifier of a file just acquired, which is held once then"""
-    v = Id("file", f, intent=intent, path="/")
+    v = top_id(Open(f, name))
     h5.release(f)
+    return v
+
+
+def top_id(top):
+    """the identifier of a file's opening: the one there is, with one more reference to it, or a new one"""
+    e = top.entry
+    v = Id("file", top, e if e is not None and e.refs > 0 else None, path="/")
+    top.entry = v.entry
     return v
 
 
@@ -296,11 +428,11 @@ def f_create(nargout, name, flags="H5F_ACC_EXCL", fcpl="H5P_DEFAULT", fapl="H5P_
         raise _err("Reading or writing HDF5 files over the network is not supported in Sagebrush.")
     fl = constant(Char(flags) if type(flags) is str else flags, "flag", "H5F_ACC_TRUNC", "H5F_ACC_EXCL")
     lists = [plist_arg(Char(v) if type(v) is str else v, k) for v, k in ((fcpl, "H5P_FILE_CREATE"), (fapl, "H5P_FILE_ACCESS"))]
-    if fl == 4 and os.path.exists(name):
+    if fl == 4 and os.path.lexists(name):
         raise _err("H5F.create: the file '%s' already exists." % name)
     f = c.acquire(name, True, True)
     f.lists = [dict(p) for p in lists]
-    return file_id(f, 1)
+    return file_id(f, name)
 
 
 @bi("H5F.open")
@@ -308,10 +440,13 @@ def f_open(nargout, name, flags=None, fapl=None):
     """H5F.open(filename, flags, faplID): an existing file, for reading unless flags say otherwise"""
     fl = constant(flags, "flag", "H5F_ACC_RDONLY", "H5F_ACC_RDWR") if flags is not None else 0
     a = plist_arg(fapl, "H5P_FILE_ACCESS") if fapl is not None else defaults("H5P_FILE_ACCESS")
-    f = c.acquire(c.find_file(name), fl == 1)
+    p = c.find_file(name)
+    if h5.open_mode(p) is not None:
+        sweep()
+    f = c.acquire(p, fl == 1)
     if not hasattr(f, "lists"):
         f.lists = [defaults("H5P_FILE_CREATE"), dict(a)]
-    return file_id(f, fl)
+    return file_id(f, p)
 
 
 @bi("H5F.close")
@@ -344,13 +479,13 @@ def f_name(nargout, oid):
     v = ident(oid)
     if v.f is None:
         raise _err("H5F.get_name: the identifier belongs to no file.")
-    return Char(v.f.path)
+    return Char(v.top.name)
 
 
 @bi("H5F.get_intent")
 def f_intent(nargout, fid):
-    """H5F.get_intent(fileID): the access mode the file was opened with, 0 (reading) or 1"""
-    return float(ident(fid, "file").intent)
+    """H5F.get_intent(fileID): the file's access mode, 0 (reading) or 1, which all of its identifiers share"""
+    return float(ident(fid, "file").f.write_ok)
 
 
 @bi("H5F.get_access_plist")
@@ -380,7 +515,7 @@ def f_is(nargout, name):
 def f_reopen(nargout, fid):
     """H5F.reopen(fileID): another identifier of an open file"""
     v = ident(fid, "file")
-    return Id("file", v.f, intent=v.intent, path="/")
+    return top_id(Open(v.f, v.top.name))
 
 
 # ------------------------------------------------------------------ H5G
@@ -391,9 +526,7 @@ def new_link(v, name, lcpl, make):
     f, o, base = loc_object(ident(v, *LOC))
     writable(v)
     name = text_arg(name)
-    parts = [p for p in name.split("/") if p and p != "."]
-    if not parts:
-        raise _err("The new object needs a name.")
+    parts = h5.new_name(name)
     g = f.root if name.startswith("/") else o
     for p in parts[:-1]:
         k = g.links().get(p)
@@ -417,7 +550,7 @@ def new_link(v, name, lcpl, make):
 
 def new_object(v, name, lcpl, make):
     f, k, path = new_link(v, name, lcpl, lambda f: h5.Link("", "hard", make(f).addr))
-    return object_id(f, f.object(k.target), path)
+    return object_id(v.top, f.object(k.target), path)
 
 
 @bi("H5G.create")
@@ -513,8 +646,16 @@ def d_create(nargout, loc, name, typ, space, *args):
             raise _err("H5D.create: a fill value of another type than the dataset's is not supported in Sagebrush.")
     if layout == h5.COMPACT and t.detect(h5.VLEN):
         raise _err("H5D.create: compact datasets of variable-length data are not supported in Sagebrush.")
-    return new_object(loc, name, lcpl, lambda f: f.new_object(
-        h5.dataset_messages(f, t, sp, layout, chunk, filters, fill, p["alloc_time"] or None, p["fill_time"])))
+    if layout == h5.COMPACT and p["alloc_time"] > 1:
+        raise _err("H5D.create: a compact dataset must have the allocation time \"H5D_ALLOC_TIME_EARLY\".")
+
+    def make(f):
+        o = f.new_object(h5.dataset_messages(f, t, sp, layout, chunk, filters, fill, p["alloc_time"] or None, p["fill_time"]))
+        f.count_type(t, 1)
+        if p["alloc_time"] == 1:
+            o.allocate()
+        return o
+    return new_object(loc, name, lcpl, make)
 
 
 @bi("H5D.open")
@@ -620,10 +761,18 @@ def d_space(nargout, did):
 
 @bi("H5D.get_type")
 def d_type(nargout, did):
-    """H5D.get_type(dsID): the dataset's datatype"""
+    """H5D.get_type(dsID): the dataset's datatype, which can't be changed"""
     v = ident(did, "dataset")
-    t = v.o.type
-    return object_id(v.f, v.f.object(t.addr), "") if t.addr is not None else Id("datatype", t=t)
+    return type_id(v, v.o.type)
+
+
+def type_id(v, t):
+    """an identifier of the datatype of a dataset or attribute"""
+    if t.addr is not None:
+        return object_id(v.top, v.f.object(t.addr), "")
+    t = t.copy()
+    t.locked = True
+    return Id("datatype", t=t)
 
 
 @bi("H5D.get_create_plist")
@@ -828,8 +977,11 @@ def scatter(o, v, a):
         o.write_box(tuple(lo), a.reshape(shape + more))
         return
     b = np.array(o.read_box(tuple(lo), tuple(h + 1 for h in hi)), order="C").reshape((h5._prod(shape),) + more)
-    b[in_box(v, lo, hi)] = a
-    o.write_box(tuple(lo), b.reshape(shape + more))
+    at = in_box(v, lo, hi)
+    pick = np.zeros((h5._prod(shape),), dtype=bool)
+    b[at] = a
+    pick[at] = True
+    o.write_box(tuple(lo), b.reshape(shape + more), pick.reshape(shape))
 
 
 @bi("H5S.create")
@@ -927,9 +1079,9 @@ def s_type(nargout, sid):
 
 @bi("H5S.is_simple")
 def s_is_simple(nargout, sid):
-    """H5S.is_simple(spaceID): 1, as every dataspace of the library is simple"""
-    space_arg(sid)
-    return 1.0
+    """H5S.is_simple(spaceID): 1 for every dataspace but a null one"""
+    v = space_arg(sid)
+    return float(v.sp.dims is not None or v.unset)
 
 
 @bi("H5S.select_all")
@@ -1157,11 +1309,13 @@ def t_commit(nargout, loc, name, tid, *args):
     v = ident(tid, "datatype")
     if v.t.addr is not None:
         raise _err("H5T.commit: the datatype is a named one already.")
+    if v.t.locked:
+        raise _err("H5T.commit: the datatype is locked, a predefined one, or that of a dataset or attribute: commit a copy made with H5T.copy.")
     f, k, path = new_link(loc, name, lcpl, lambda f: h5.Link("", "hard", f.new_object([(h5.M_TYPE, 1, h5.encode_type(v.t))]).addr))
     o = f.object(k.target)
-    v.f, v.o, v.path = f, o, path
+    v.top, v.f, v.o, v.path = loc.top, f, o, path
     v.t.addr, v.t.locked = o.addr, True
-    h5.hold(f)
+    v.entry.hold(f, o)
     return NOVAL
 
 
@@ -1646,7 +1800,7 @@ ATTR_KINDS = ("file",) + OBJ
 
 
 def attr_id(v, o, a):
-    return Id("attribute", v.f, o=o, attr=a, path=v.path)
+    return Id("attribute", v.top, o=o, attr=a, path=v.path)
 
 
 @bi("H5A.create")
@@ -1743,11 +1897,10 @@ def a_write(nargout, aid, memtype, buf):
     """H5A.write(attrID, typeID, buf): an attribute's new value"""
     v = ident(aid, "attribute")
     f, a = writable(v), v.attr
-    if v.o.attr(a.name) is None:
+    if not any(x is a for x in v.o.attrs()):
         raise _err("H5A.write: the attribute was deleted.")
     check_buffer(memtype, buf)
-    v.attr = h5.Attr(a.name, a.type, a.space, c.from_matlab(f, a.type, buf, a.space.count()), a.cset)
-    v.o.set_attr(v.attr)
+    v.o.change_attr(a, c.from_matlab(f, a.type, buf, a.space.count()))
     return NOVAL
 
 
@@ -1779,8 +1932,9 @@ def a_space(nargout, aid):
 
 @bi("H5A.get_type")
 def a_type(nargout, aid):
-    """H5A.get_type(attrID): a copy of the attribute's datatype"""
-    return Id("datatype", t=ident(aid, "attribute").attr.type.copy())
+    """H5A.get_type(attrID): the attribute's datatype, which can't be changed"""
+    v = ident(aid, "attribute")
+    return type_id(v, v.attr.type)
 
 
 def attr_info(a):
@@ -1846,7 +2000,7 @@ def find_link(loc, name):
     f, o, _ = loc_object(ident(loc, *LOC))
     name = text_arg(name, "link's name")
     r = f.lookup(o, name, False)
-    if r is None or r[1] is None:
+    if r is None or r[1] is None or h5.names_itself(name):
         raise _err("There is no link '%s'." % name)
     return f, r[0], r[1]
 
@@ -1855,8 +2009,9 @@ def find_link(loc, name):
 def l_exists(nargout, loc, name, lapl="H5P_DEFAULT"):
     """H5L.exists(locID, name, laplID): 1 if there is a link of the name"""
     f, o, _ = loc_object(ident(loc, *LOC))
-    r = f.lookup(o, text_arg(name, "link's name"), False)
-    return float(r is not None)
+    name = text_arg(name, "link's name")
+    r = f.lookup(o, name, False)
+    return float(r is not None and not h5.names_itself(name) and name != "")
 
 
 @bi("H5L.create_hard")
@@ -1968,7 +2123,7 @@ def l_iterate(nargout, loc, index, order, start, fcn, data):
 def l_iterate_name(nargout, loc, name, index, order, start, fcn, data, lapl):
     """H5L.iterate_by_name(locID, groupname, idxType, order, idx, fcn, data, laplID)"""
     f, g, path = _group(loc, name)
-    return _each_link(nargout, object_id(f, g, path), g, index, order, start, fcn, data)
+    return _each_link(nargout, object_id(loc.top, g, path), g, index, order, start, fcn, data)
 
 
 def _each_link(nargout, v, g, index, order, start, fcn, data):
@@ -2007,7 +2162,7 @@ def l_visit(nargout, loc, index, order, fcn, data):
 def l_visit_name(nargout, loc, name, index, order, fcn, data, lapl):
     """H5L.visit_by_name(locID, groupname, idxType, order, fcn, data, laplID)"""
     f, g, path = _group(loc, name)
-    return _visit_links(nargout, object_id(f, g, path), f, g, index, order, fcn, data)
+    return _visit_links(nargout, object_id(loc.top, g, path), f, g, index, order, fcn, data)
 
 
 def _visit_links(nargout, loc, f, g, index, order, fcn, data):
@@ -2033,7 +2188,7 @@ def o_open_idx(nargout, loc, name, index, order, n, lapl):
     o = f.follow(g, k)
     if o is None:
         raise _err("The link '%s' leads nowhere." % k.name)
-    return object_id(f, o, join(path, k.name))
+    return object_id(loc.top, o, join(path, k.name))
 
 
 @bi("H5O.close")
@@ -2045,7 +2200,10 @@ def o_close(nargout, oid):
 @bi("H5O.get_info")
 def o_info(nargout, oid):
     """H5O.get_info(objID): an object's address, type, number of links and number of attributes"""
-    _, o, _ = loc_object(oid)
+    f, o, _ = loc_object(oid)
+    if any(f.object(a).gone for a in f.using):
+        # (what an object without a name leads to counts until its last identifier is closed)
+        sweep(oid)
     d = {"addr": float(o.addr), "type": {"group": 0.0, "dataset": 1.0, "datatype": 2.0}[o.kind], "rc": float(o.refcount()),
          "num_attrs": float(len(o.attrs()))}
     return Struct([d], (1, 1), list(d))
@@ -2139,20 +2297,24 @@ def i_type(nargout, v):
 @bi("H5I.is_valid")
 def i_valid(nargout, v):
     """H5I.is_valid(objID): 1 for an open identifier"""
-    return float(type(v) is Id and v.valid and not (v.f is not None and v.f.fh is None))
+    return float(type(v) is Id and v.valid)
 
 
 @bi("H5I.get_ref")
 def i_ref(nargout, v):
     """H5I.get_ref(objID): how often the identifier must be closed"""
-    return float(ident(v).refs)
+    e = ident(v).entry
+    sweep(v)
+    return float(e.refs)
 
 
 @bi("H5I.inc_ref")
 def i_inc(nargout, v):
     """H5I.inc_ref(objID)"""
-    ident(v).refs += 1
-    return float(v.refs)
+    e = ident(v).entry
+    e.refs += 1
+    v.part.own += 1
+    return float(e.refs)
 
 
 @bi("H5I.dec_ref")
@@ -2163,24 +2325,31 @@ def i_dec(nargout, v):
 
 @bi("H5I.get_file_id")
 def i_file(nargout, v):
-    """H5I.get_file_id(objID): an identifier of the file an object is in"""
+    """H5I.get_file_id(objID): the identifier of the file an object was opened through, with one more reference to it, or a
+    new one when that is closed"""
     v = ident(v)
     if v.f is None:
         raise _err("H5I.get_file_id: the identifier belongs to no file.")
-    if v.kind == "file":
-        v.refs += 1
-        return v
-    return Id("file", v.f, intent=int(v.f.write_ok), path="/")
+    return top_id(v.top)
 
 
 @bi("H5I.get_name")
 def i_name(nargout, v, *args):
-    """H5I.get_name(objID): the path a group, dataset or named datatype was opened by"""
+    """H5I.get_name(objID): the path a group, dataset or named datatype was opened by, or another one when that is gone, ''
+    when there is none"""
     encoding_args(args)
     v = ident(v)
     if v.kind == "datatype" and v.o is None:
         raise _err("H5I.get_name: the datatype is not a named one.")
-    return Char(v.path if v.kind in ATTR_KINDS + ("attribute",) else "")
+    if v.kind not in ATTR_KINDS + ("attribute",):
+        return Char("")
+    if v.o is None:
+        return Char("/")
+    try:
+        there = v.path != "" and v.f.resolve(v.f.root, v.path) is v.o
+    except h5.H5Error:
+        there = False
+    return Char(v.path if there else path_to(v.f, v.o))
 
 
 # ------------------------------------------------------------------ H5P
@@ -2569,7 +2738,9 @@ def ref_object(loc, kind, ref):
 
 
 def path_to(f, o):
-    """a path to an object, the first by name"""
+    """a path to an object, the first by name; '' when none leads to it"""
+    if o.gone:
+        return ""
     if o.addr == f.root_addr:
         return "/"
     for n in _visit(f, f.root, 0.0, 0.0, True):
@@ -2593,7 +2764,7 @@ def r_open(nargout, loc, *args):
     if len(args) not in (2, 3):
         raise _err("H5R.dereference takes 3 or 4 arguments.")
     v, o = ref_object(loc, *args[-2:])
-    return object_id(v.f, o, path_to(v.f, o))
+    return object_id(v.top, o, path_to(v.f, o))
 
 
 @bi("H5R.get_name")

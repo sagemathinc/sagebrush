@@ -73,17 +73,15 @@ def surface_(nargout, *args):
     C = pos[-1] if len(pos) in (2, 4) else Z
     m, n = _grid(X, Y, Z, "surface")
     _real(C, "C", "surface")
-    if _dims(C) == (m, n, 3):
-        raise _err("surface: a color array of RGB triplets (m-by-n-by-3) is not supported yet: use values for the "
-                   "colormap, a matrix the size of Z.")
-    if _dims(C) != (m, n):
-        raise _err("surface: C must be a matrix the size of Z. (An image of another size, FaceColor 'texturemap', is not "
+    if _dims(C) not in ((m, n), (m, n, 3)):
+        raise _err("surface: C must be a matrix the size of Z, or an m-by-n-by-3 array of RGB triplets. (An image of another size, FaceColor 'texturemap', is not "
                    "supported yet.)")
     ax, rest = _p._axes_arg(args)
     props = split(rest)[1]
     X = _p._colvec(range(1, n + 1)) if X is None else _m.cp(X)
     Y = _p._colvec(range(1, m + 1)) if Y is None else _m.cp(Y)
-    s = _p.PrimitiveSurface(ax, XData=X, YData=Y, ZData=_m.cp(Z), CData=_m.cp(C))
+    s = _p.PrimitiveSurface(ax, XData=X, YData=Y, ZData=_m.cp(Z), CData=_m.cp(C),
+                            CDataMode=_m.Char("manual" if len(pos) in (2, 4) else "auto"))
     try:
         _p._make(s, props)
     except _m.MatlabError:

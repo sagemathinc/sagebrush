@@ -123,7 +123,7 @@ def _simple(name, file):
 
 
 def _program_function(name, t):
-    g = getattr(t.f, "__globals__", None) or {}
+    g = getattr(getattr(t.f, "__wrapped__", t.f), "__globals__", None) or {}
     path = g.get("_mpath")
     if path is not None:
         fns = _file_functions(g)

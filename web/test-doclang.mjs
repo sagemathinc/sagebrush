@@ -228,9 +228,9 @@ try {
   const fdlg = await ev(`[!document.querySelector("#docrequest").hidden, document.querySelector("#docrequest").href, document.querySelector("#docrequest").dataset.requestUrl, document.querySelector("#docbody").textContent, document.querySelector("#doctitle").textContent]`);
   check(fdlg[0] && fdlg[1] === ask("MATLAB", "fir1") && fdlg[2] === fdlg[1] && fdlg[3] === "Not in Sagebrush yet: MATLAB's Signal Processing Toolbox has it." && fdlg[4] === "fir1", "its page says so, with Request for it: " + JSON.stringify(fdlg));
   await ev(`document.querySelector("#docclose").click()`);
-  await search("svd");
-  const svd = await ev(`[...document.querySelectorAll("#docresults li[role=option]")].map((li) => [li.querySelector(".sig").textContent, li.dataset.status ?? ""])`);
-  check(/\bsvd\(/.test(svd[0]?.[0]) && svd[0][1] === "partly", "MATLAB's svd is Partly, first: " + JSON.stringify(svd.slice(0, 2)));
+  await search("eig");
+  const partly = await ev(`[...document.querySelectorAll("#docresults li[role=option]")].map((li) => [li.querySelector(".sig").textContent, li.dataset.status ?? ""])`);
+  check(/\beig\(/.test(partly[0]?.[0]) && partly[0][1] === "partly", "MATLAB's eig is Partly, first: " + JSON.stringify(partly.slice(0, 2)));
   r = await tool({ query: "fir1", language: "matlab" });
   check(/^fir1  \[Not yet\]/m.test(r.text) && r.text.includes("request it: " + ask("MATLAB", "fir1")), "search_docs gives agents fir1's status and its request: " + JSON.stringify(r.text.slice(0, 200)));
   answer = true;

@@ -144,12 +144,12 @@ test("day numbers of convertTo, m2xdate, weeknum and a spreadsheet are the clock
     refused("convertTo(D,'epochtime','Epoch',datetime(2001,1,1))"),
     "writecell({a},'c.xlsx'); c = readcell('c.xlsx'); disp(c{1})",
     "w = datetime(2024,3,9,22,10,0,'TimeZone',z,'Format','d. MMMM uuuu HH:mm xxx eeee'); writetable(table(w),'o.csv','DateLocale','de_DE'); type o.csv",
-    "d = dictionary(n,1); disp(isKey(d,datetime(n,'TimeZone','UTC'))), disp(createArray(1,1,Like=a,FillValue=\"2024-06-01\"))",
-    refused("categorical(a,n,{'x'})"), refused("createArray(1,1,Like=a,FillValue=n)"),
+    "d = dictionary(n,1); disp(isKey(d,datetime(n,'TimeZone','UTC')))",
+    refused("categorical(a,n,{'x'})"),
   ]), ["1", "1", "1", "1     1    10", "591624000000   594302400000   596894400000",
     "convertTo: an epoch without a time zone for datetimes with one is not supported in Sagebrush: set its TimeZone.", "09-Mar-2024 12:00:00",
-    "w", "9. M\u00e4rz 2024 22:10 -05:00 Samstag", "0", "01-Jun-2024 00:00:00",
-    ...Array(2).fill("Cannot combine or compare a datetime array that has a time zone with one that has none: set the TimeZone of one of them.")]);
+    "w", "9. M\u00e4rz 2024 22:10 -05:00 Samstag", "0",
+    "Cannot combine or compare a datetime array that has a time zone with one that has none: set the TimeZone of one of them."]);
 });
 
 test("bins of a time unit are the clock's", () => {

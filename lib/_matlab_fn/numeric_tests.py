@@ -79,6 +79,11 @@ def isapprox_(A, B, *args):
             raise _err("isapprox: comparing an infinite value within a tolerance is not supported in Sagebrush (its documentation gives no rule).")
         near = lambda a, b, t: np.abs(a - b) <= np.maximum(t, rel * np.maximum(np.abs(a), np.abs(b)))
         r = near(x, y, tol)
+        # (values so small that the relative tolerance's product may be rounded to a subnormal: all times 2^100, exactly)
+        tiny = np.maximum(np.abs(x), np.abs(y)) < 2.0 ** -900
+        if rel and np.any(tiny):
+            up = lambda z: np.where(tiny, z, 0) * 2.0 ** 100
+            r = np.where(tiny, near(up(x), up(y), tol * 2.0 ** 100), r)
         # (finite values whose difference or modulus is past the largest double: by a quarter of each)
         big = ~(ix | iy | nan) & (np.isinf(np.abs(x - y)) | np.isinf(np.abs(x)) | np.isinf(np.abs(y)))
         if np.any(big):
@@ -291,12 +296,12 @@ def issortedrows_(A, *args):
     columns = _columns(A, "issortedrows")
     nr, nc = _dims(A)
     args = list(args)
-    order = list(range(1, nc + 1))
+    order, named = list(range(1, nc + 1)), False
     if args and _m._isnumlike(args[0]) and type(args[0]) is not Char:
         v = _farr(args.pop(0))
         if v.dtype.kind == "c" or v.size == 0 or v.size != max(v.shape) or not all(k == _math.floor(k) and 0 < abs(k) <= nc for k in v.reshape(-1).tolist() if _math.isfinite(k)) or not np.all(np.isfinite(v)):
             raise _err("issortedrows: the columns must be a vector of nonzero integers, at most the number of columns in magnitude.")
-        order = [int(k) for k in v.reshape(-1).tolist()]
+        order, named = [int(k) for k in v.reshape(-1).tolist()], True
     ways = ["descend" if k < 0 else "ascend" for k in order]
     shared = False
     if args and (type(args[0]) in (Cell, StrArr) or _name(args[0]) in _DIRECTIONS):
@@ -305,7 +310,9 @@ def issortedrows_(A, *args):
         if any(w not in _DIRECTIONS for w in given):
             raise _err("issortedrows: a direction must be 'ascend', 'descend', 'monotonic', 'strictascend', 'strictdescend' or 'strictmonotonic'.")
         # (the direction decides, not the sign of a column, as sortrows' page says)
-        shared = len(given) == 1
+        # (a cell array of one direction is one for all columns only where no columns are named: the page asks for as many
+        # as there are in the list of columns)
+        shared = len(given) == 1 and not (named and type(v) is Cell)
         ways = given * len(order) if shared else given
         if len(ways) != len(order):
             raise _err("issortedrows: expected one direction, or one for each column.")

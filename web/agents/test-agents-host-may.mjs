@@ -4,6 +4,7 @@
 // host and shown as it has them; what a mode asks is a card over the chat's message box, whole, as text, answered only by
 // the person's own press; a new chat's choice made before its first message runs; a host from before modes.
 //   SAGEBRUSH_AGENTS=1 bun web/build.ts && CHROME=google-chrome bun web/agents/test-agents-host-may.mjs
+import "../own-home.mjs";
 import { spawn } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";

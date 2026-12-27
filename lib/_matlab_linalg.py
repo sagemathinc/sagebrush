@@ -314,8 +314,9 @@ def _eig2(A):
     if b == 0:
         return (np.array([a, c]), np.eye(2)) if a <= c else (np.array([c, a]), np.array([[0.0, 1.0], [1.0, 0.0]]))
     sm, df, tb = a + c, a - c, b + b
-    big, small = max(abs(df), abs(tb)), min(abs(df), abs(tb))
-    rt = big * _math.sqrt(1.0 + (small / big) ** 2)
+    # (hypot, not DLAEV2's big*sqrt(1 + (small/big)^2), whose three roundings miss a whole number: [48 84; 84 -47]'s
+    # eigenvalues are -96 and 97)
+    rt = _math.hypot(df, tb)
     if sm == 0:
         rt1, rt2 = 0.5 * rt, -0.5 * rt
     else:
@@ -386,6 +387,97 @@ def _svd_full(M):
     return U, s, Vh
 
 
+def _turned(vs, k, n):
+    """the columns k+1 to k+n of H1 H2 ..., Hj the reflection in the unit vector vs[j]"""
+    E = np.zeros((vs[0].size, n), dtype=np.complex128)
+    E[k:k + n] = np.eye(n)
+    for v in reversed(vs):
+        E = E - 2 * np.outer(v, np.conj(v) @ E)
+    return E
+
+
+def _beside(U, n):
+    """n orthonormal columns orthogonal to the orthonormal columns of the complex U: reflections that take U's columns to
+    the first unit vectors (times a phase) take the next unit vectors back to them (Golub and Van Loan, "Matrix
+    Computations", 5.2)"""
+    m, k = U.shape
+    if not k:
+        return np.eye(m)[:, :n].astype(np.complex128)
+    R, vs = np.array(U), []
+    for j in range(k):
+        v = np.array(R[:, j])
+        v[:j] = 0
+        v[j] += (v[j] / abs(v[j]) if v[j] != 0 else 1.0) * _m._col_norms(v.reshape((-1, 1)))[0]
+        v = v / _m._col_norms(v.reshape((-1, 1)))[0]
+        vs.append(v)
+        R = R - 2 * np.outer(v, np.conj(v) @ R)
+    return _turned(vs, k, n)
+
+
+def _svd_complex(M, econ):
+    """U, s and V of the finite complex matrix M = U diag(s) V': one-sided Jacobi rotations (Hestenes, "Inversion of
+    matrices by biorthogonalization and related results", J. SIAM 6, 1958), which make the columns of M V orthogonal, so
+    that they are U's times s.  They start from a V that is nearly right, so few are left to do: the real matrix
+    [Re M, -Im M; Im M, Re M] has each singular value twice, and [x; y] among its right singular vectors is M's x + i y
+    (derived here); of the 2p such vectors of p equal singular values, p independent ones are taken"""
+    if M.shape[0] < M.shape[1]:
+        V, s, U = _svd_complex(np.conj(M.T), econ)
+        return U, s, V
+    m, n = M.shape
+    e = _m._extreme(M, -459, 459)
+    M = _m._scale2(M, e) if e else M
+    _, s, vh = np.linalg.svd(_m._realified(M), full_matrices=False)
+    Z = np.transpose(vh[:, :n] + 1j * vh[:, n:])
+    V = np.zeros((n, n), dtype=np.complex128)
+    done = at = 0
+    while done < n:
+        end = at + 2
+        while end < 2 * n and s[end - 1] - s[end] <= 1e-10 * s[0]:
+            end += 1
+        end += (end - at) % 2
+        W, at = np.array(Z[:, at:end]), end
+        for _ in range(W.shape[1] // 2):
+            P = V[:, :done]
+            W = W - P @ (np.conj(P.T) @ W)
+            v = W[:, int(np.argmax(_m._col_norms(W)))]
+            v = v / _m._col_norms(v.reshape((-1, 1)))[0]
+            v = v - P @ (np.conj(P.T) @ v)
+            V[:, done] = v / _m._col_norms(v.reshape((-1, 1)))[0]
+            done += 1
+    W = M @ V
+    # (columns this small are the rounding errors of zeros: U's are chosen, not computed)
+    floor = 4 * m * _m._EPS * float(s[0])
+    for _ in range(60):
+        size = _m._col_norms(W)
+        G = W / np.where(size > floor, size, _math.inf).reshape((1, -1))
+        pairs = np.argwhere(np.triu(np.abs(np.conj(G.T) @ G), 1) > 4 * m * _m._EPS)
+        if not len(pairs):
+            break
+        for i, j in pairs.tolist():
+            x, y = W[:, i], W[:, j]
+            a, b = _m._col_norms(W[:, [i, j]]).tolist()
+            if not (a > floor and b > floor):
+                continue
+            g = complex(np.sum(np.conj(x / a) * (y / b)))
+            if abs(g) <= _m._EPS:
+                continue
+            w = g.conjugate() / abs(g)
+            z = (b / a - a / b) / (2 * abs(g))
+            t = _math.copysign(1.0, z) / (abs(z) + _math.hypot(1.0, z))
+            c = 1 / _math.hypot(1.0, t)
+            for A in (W, V):
+                x, y = np.array(A[:, i]), A[:, j] * w
+                A[:, i], A[:, j] = c * (x - t * y), c * (t * x + y)
+    size = _m._col_norms(W)
+    order = np.argsort(-size, kind="stable")
+    size, W, V = size[order], W[:, order], V[:, order]
+    r = int(np.sum(size > floor))
+    U = W[:, :r] / size[:r].reshape((1, -1))
+    if r < (n if econ else m):
+        U = np.concatenate([U, _beside(U, (n if econ else m) - r)], axis=1)
+    return U, _m._scale2(size, -e) if e else size, V
+
+
 @_bi("svd")
 def svd_(nargout, x, *args):
     _m._need_float(x, "svd")
@@ -417,7 +509,11 @@ def svd_(nargout, x, *args):
         for k in range(s.size):
             S[k, k] = s[k]
         return _unmat(S)
-    U, s, Vh = np.linalg.svd(M, full_matrices=False) if econ else _svd_full(M)
+    if M.dtype.kind == "c" and M.size:
+        U, s, V = _svd_complex(M, econ)
+        Vh = np.conj(V.T)
+    else:
+        U, s, Vh = np.linalg.svd(M.real, full_matrices=False) if econ else _svd_full(M.real)
     U, s, Vh = U + nan, s + nan, Vh + nan
     if form == "vector":
         return [_unmat(U), _unmat(s.reshape((-1, 1))), _unmat(np.conj(Vh.T))]
@@ -515,17 +611,16 @@ def _qr_pivoted(M, econ):
         raise _err("qr: the column permutation of a matrix with Inf or NaN is not supported in Sagebrush.")
     m, n = M.shape
     A = np.array(M, dtype=np.complex128 if M.dtype.kind == "c" else np.float64)
-    # (squares must neither overflow nor underflow)
+    # (every square below is of numbers scaled first; here: the norms must not overflow, nor the smallest numbers lose digits)
     up = 0
     big = float(max(np.max(np.abs(A.real)), np.max(np.abs(A.imag)))) if A.size else 0.0
-    if big and not 2.0 ** -400 < big < 2.0 ** 400:
-        up = -_math.frexp(big)[1]
+    if big and not 2.0 ** -900 < big < 2.0 ** 960:
+        up = 960 - _math.frexp(big)[1] if big > 1 else -_math.frexp(big)[1]
         A = _scaled(A, up)
     p = np.arange(n)
     steps = []
     for j in range(min(m, n)):
-        norms = np.sum(np.abs(A[j:, j:]) ** 2, axis=0)
-        c = j + int(np.argmax(norms))
+        c = j + int(np.argmax(_column_sizes(np.abs(A[j:, j:]))))
         if c != j:
             A[:, [j, c]] = A[:, [c, j]]
             p[[j, c]] = p[[c, j]]
@@ -546,6 +641,16 @@ def _qr_pivoted(M, econ):
     for j, v, tau in reversed(steps):
         Q[j:, j:] -= tau * v.reshape((-1, 1)) * (np.conj(v) @ Q[j:, j:]).reshape((1, -1))
     return Q, _scaled(A[:q], -up), p
+
+
+def _column_sizes(A):
+    """numbers in the order of the 2-norms of the columns of A >= 0: the sums of the squares, or, where a square could
+    underflow or overflow, the norms, each from its column times a power of two"""
+    big = np.max(A, axis=0)
+    if np.all((big == 0) | (big > 2.0 ** -400) & (big < 2.0 ** 400)):
+        return np.sum(A ** 2, axis=0)
+    e = [_math.frexp(b)[1] for b in big.tolist()]
+    return np.array([_m._ldexp(_math.sqrt(sum(_m._ldexp(x, -k) ** 2 for x in c)), k) for c, k in zip(A.T.tolist(), e)])
 
 
 def _scaled(A, k):

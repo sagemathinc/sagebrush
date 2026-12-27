@@ -287,7 +287,8 @@ def _canon(v):
         xs = a.reshape(-1).tolist()
         c = m.class_(v)
         if a.dtype.kind == "c":
-            xs = [x if x == x else (_part(x.real), _part(x.imag)) for x in xs]
+            # (one without an imaginary part is the real number)
+            xs = [x if x == x else _part(x.real) if x.imag == 0 else (_part(x.real), _part(x.imag)) for x in xs]
         else:
             xs = [_part(x) for x in xs]
         return xs[0] if c == "double" and dims == (1, 1) else (c, dims, tuple(xs))

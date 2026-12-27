@@ -13,7 +13,7 @@
     ],
     "differs": [
       "The file name is required: writematrix(A), which names the file after the variable, is refused.",
-      "Spreadsheet files (.xlsx, .xlsm, .xls) take Sheet, Range and WriteMode, and only numeric arrays; .xlsb and .ods are refused, and column widths are not adjusted.",
+      "Spreadsheet files (.xlsx, .xlsm, .xls) take Sheet, Range and WriteMode, and only numeric arrays; .xlsb and .ods are refused, and column widths are not adjusted. A number that is beyond the largest double when written with 15 digits, or closer to 0 than 2.2251e-308, is refused, as is 'FileType', 'text' for a spreadsheet's name.",
       "Only numeric and logical arrays: char, string, cell and complex values are refused.",
       "Of the options, only Delimiter, WriteMode and FileType ('text') are supported."
     ],
@@ -39,8 +39,8 @@
       }
     ],
     "differs": [
-      "Spreadsheet files (.xlsx, .xlsm, .xls) take Sheet, Range, NumHeaderLines and OutputType; dates, logical cells, numbers stored as text, named ranges and .xlsb and .ods files are refused, and so is a sheet where it isn't clear where the data begin.",
-      "Of the options, only Delimiter, NumHeaderLines and OutputType (numeric classes) are supported.",
+      "Spreadsheet files (.xlsx, .xlsm, .xls) take Sheet, Range, NumHeaderLines and OutputType; dates, logical cells, numbers stored as text, formulas without a current value in the file, named ranges and .xlsb and .ods files are refused, and so is a sheet where it isn't clear where the data begin or end (a cell with an empty text at their edge).",
+      "Of the options, only Delimiter, NumHeaderLines, OutputType (numeric classes) and FileType (of the kind that the name has) are supported.",
       "The header and delimiter detection is a simple heuristic, not MATLAB's."
     ],
     "status": "partial",

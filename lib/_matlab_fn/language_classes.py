@@ -164,6 +164,9 @@ def _listen(fname, src, name, args, loose, ctx):
     if type(f) not in (_m.Handle, _m.Anon):
         raise _err("%s: the callback must be a function handle." % fname)
     for o in objs:
+        if o.cls.indexing:
+            # (MathWorks' pages on events don't say what a listener sees of a class's own indexing)
+            _c._refuse(o.cls.name, "%s for a class with overloaded indexing (its own subsref or subsasgn)" % fname)
         if prop is None:
             _event(o, name, "ListenAccess", ctx)
         elif prop not in o.cls.attrs or not _c.may(ctx, o.cls, prop, o.cls.attrs[prop], "GetAccess", "Access"):
@@ -556,7 +559,7 @@ def class_object(cd):
     lazy = _c.Lazy
     return _meta(cd, "matlab.metadata.Class", "", lambda o: {
         "Name": Char(cd.name), "Hidden": _c._true(cd.cattrs, "Hidden"),
-        "Sealed": _c._true(cd.cattrs, "Sealed"), "Abstract": cd.abstract, "Enumeration": bool(cd.enums),
+        "Sealed": _c._true(cd.cattrs, "Sealed") or bool(cd.enums), "Abstract": cd.abstract, "Enumeration": bool(cd.enums),
         "ConstructOnLoad": _c._true(cd.cattrs, "ConstructOnLoad"),
         "PropertyList": lazy(lambda: _column("matlab.metadata.Property", [_property(cd, p) for p in cd.props + cd.consts + list(cd.abs_props)])),
         "EventList": lazy(lambda: _column("matlab.metadata.Event", [_event_object(cd, e) for e in cd.events])),
@@ -705,7 +708,7 @@ def _findobj(nargout, h, *args):
         for o in objs:
             if n not in o.props:
                 raise _err("findobj: a %s object has no property '%s'." % (o.cls.name, n))
-        objs = [o for o in objs if _m._B["isequal"].call(1, [_c.get(o, n, None, True), value])]
+        objs = [o for o in objs if _m._B["isequal"].call(1, [_c.get(o, n, None, True, True), value])]
     return _c.objs(h.cls, objs, (len(objs), 1))
 
 

@@ -37,12 +37,12 @@ test("mape: dimensions, missing values, zeros and weights", () => {
     show("mape([1 5], [2 0])"), show("mape([1 5], [2 0], 'omitzero')"), show("mape([1 5], [0 1e-320], 'omitzero')"), show("mape(3+4i, 5)"), show("mape(single(1), 2)"),
     show("mape([1 5; 2 7], [2 2; 4 5], Weights=[3 1])"), show("mape([1 5; 2 7], [2 2; 4 5], 2, Weights=[3 1; 0 1])"),
     show("mape([1 5; 2 7], [2 2; 4 5], 1, 'omitnan', Weights=[NaN 1])"), show("mape([1; 2], [2 4], Weights=[1; 3])"), show("mape([], [])"), show("mape(zeros(0, 2), zeros(0, 2))"),
-    msg("mape(0, 0)"), msg("mape([1 2], [3 4], 'all', Weights=[1 2])"), msg("mape([1 2], [3 4], Weights=[1 2 3])"), msg("mape([1 2], [3 4], 'most')"), msg("mape(int8(1), 2)"),
+    show("[mape(0, 0, 'includezero') mape(0, 0) mape([1 0], [2 0]) mape([1 0], [2 0], 'omitzero')]"), show("mape(single([0 1; 0 1]), [0 2; 1 2])"), msg("mape([1 2], [3 4], 'all', Weights=[1 2])"), msg("mape([1 2], [3 4], Weights=[1 2 3])"), msg("mape([1 2], [3 4], 'most')"), msg("mape(int8(1), 2)"),
   ]), [
     "double [62.5 20]", "double [60;22.5]", "double 41.25", "double 41.25", "double [100 20]",
     "double NaN", "double 50", "double NaN", "double Inf", "double 50", "double NaN", "double 89.4427", "single 50",
     "double [50 122.5]", "double [75;40]", "double [50 40]", "double [12.5 56.25]", "double NaN", "double [NaN NaN]",
-    "mape: an element where F and A are both zero is not supported in Sagebrush: its error, 0/0, is not documented; 'omitzero' leaves it out.",
+    "double [Inf Inf Inf 50]", "single [Inf 50]",
     "mape: Weights goes with one dimension, not with 'all' or a vector of dimensions.",
     "mape: Weights must be as large as F, A or F - A, or a vector as long as the dimension.", "mape: invalid option 'most'.",
     "mape: the inputs must be full double or single arrays, not int8."]);

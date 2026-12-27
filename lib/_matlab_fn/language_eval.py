@@ -2,7 +2,8 @@
 
 The translator (src/matlab.ts evalFn) gives each call of them the workspace of the code it is in:
 - None: the calling code's namespace, the workspace's globals or that of text already running;
-- a function's _cw: _cw() gives its variables, those only text has made and its arguments; _cw(values, made) sets them;
+- a function's _cw: _cw() gives its variables, those only text has made and its arguments; _cw(values, made) sets them
+  (but a persistent one's value, which the runtime keeps: _m.persistent_set);
 - a dict, an anonymous function's parameters and captured values;
 and a context, a tuple of strings (Emitter.evalContext).  The text is translated (the host's matlab_eval) and run with that
 workspace as its namespace; a function's is a dict made for the run, whose values go back to the function afterwards, also
@@ -21,6 +22,8 @@ _KIND, _GLOBALS, _PERSISTENTS, _FNS, _IMPORTS, _PV, _MFILE, _FILE, _INFN, _FOLDE
 # names a function's own text always reads as the function: text can't make a variable of one there
 _RESERVED = frozenset(("clear", "clearvars", "exist", "who", "whos", "load", "save", "which", "run", "import", "nargin", "nargout",
                        "narginchk", "nargoutchk", "mfilename", "eval", "evalc", "evalin", "assignin", "input", "int64", "uint64"))
+
+# (_PERSISTENTS: for each such variable its name and the function whose it is, _m.persistent_get's, with "\0" between)
 
 _code = {}  # (text, outputs, prefix, context) -> its compiled Python
 _depth = [0]  # texts running now, one inside another
@@ -225,6 +228,8 @@ def caller(fun):
             return fun(nargout, *args)
         finally:
             _callers.pop()
+    # (whose code and file it is: functions, profile)
+    called.__wrapped__ = fun
     return called
 
 
@@ -348,8 +353,11 @@ def _assignin(ws, ctx, g, nargout, args):
     if type(space.ns.get(key)) is _m.Function and space.ws is None:
         raise _err("assignin: '%s' is a function of this program: use another name." % n)
     space.ns[key] = v = _m.cp(args[2])
+    kept = space.ctx[_PERSISTENTS].split("\0")
     if n in space.globals:
         _m.global_set(n, v)
+    elif n in kept[::2]:
+        _m.persistent_set(kept[kept.index(n) + 1], n, v)
     space.close()
     return NOVAL
 
