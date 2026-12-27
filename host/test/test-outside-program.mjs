@@ -16,6 +16,8 @@ import { agentOn, came, give, hostAt, P1, P2, person, relayAt, tool } from "./ou
 const { ok, done } = check("outside-program");
 const home = tempHome(), CLI = new URL("../src/cli.ts", import.meta.url).pathname, AGENTS = join(home, "agents"), dir = join(AGENTS, "sagebrush");
 process.env.SAGEBRUSH_OUTSIDE_HOME = AGENTS;
+// (run by an agent itself, its commands would say how that one's tool waits: outside/howto.ts toolHere)
+for (const k of ["CLAUDECODE", "CODEX_THREAD_ID", "COCALC_AGENT_RUN"]) delete process.env[k];
 
 // ================= little is loaded for a command
 {
