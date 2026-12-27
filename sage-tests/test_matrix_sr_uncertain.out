@@ -9,15 +9,15 @@
 8 is_singular True
 9 is_singular False
 9 det -1 + O(q^2) + O(t^2)
-9 inverse [-1 + O(q^2) + O(t^2)  1 + O(q^2) + O(t^2)]
-[ 1 + O(q^2) + O(t^2)      O(q^2) + O(t^2)]
+9 inverse [(-1 + O(q^2)) + O(t^2)  (1 + O(q^2)) + O(t^2)]
+[ (1 + O(q^2)) + O(t^2)        O(q^2) + O(t^2)]
 9 rank 2
 9 adjugate [1 + O(t^2)         -1]
 [        -1     O(q^2)]
 10 is_singular False
 10 det -1 + O(q^2)
-10 inverse [-1 + O(q^2)  1 + O(q^2)]
-[ 1 + O(q^2)      O(q^2)]
+10 inverse [(-1 + O(q^2))  (1 + O(q^2))]
+[ (1 + O(q^2))        O(q^2)]
 10 rank 2
 10 adjugate [     1     -1]
 [    -1 O(q^2)]
