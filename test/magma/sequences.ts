@@ -186,9 +186,9 @@ test("finite field cat checks both the collection allowance and the free heap be
   assert.equal(r.stdout, `32768 True True\n${what} ${need} ${need - 1}\n${what} ${need} ${need - 1024}\n`.repeat(2));
 });
 
-test("a growing cat:= leaves the heap's last 4 MiB free, where V8 already ends the process", () => {
+test("a growing cat:= leaves the heap's last 8 MiB free, where V8 already ends the process", () => {
   const { spawnSync } = require("node:child_process");
-  const need = 32769 * 48, reserve = 4 * 1024 * 1024;
+  const need = 32769 * 48, reserve = 8 * 1024 * 1024;
   const py = [
     "import sys, _capacity, _magma as m",
     "F = m.GF(4)",
@@ -208,11 +208,11 @@ test("a growing cat:= leaves the heap's last 4 MiB free, where V8 already ends t
   assert.equal(r.stdout, `32769 ${32769 * 8 + reserve}\nA concatenation of 32769 finite field entries ${need + reserve} ${need + reserve - 1}\n32769 0\n`);
 });
 
-test("a growing cat:= leaves those 4 MiB free after an ordinary cat's reading too, and when its entries are converted", () => {
+test("a growing cat:= leaves those 8 MiB free after an ordinary cat's reading too, and when its entries are converted", () => {
   const { spawnSync } = require("node:child_process");
   // Whole programs, the credit left as each statement leaves it. The heap
   // has 3 MiB free: enough for an ordinary cat, not for one that grows S.
-  const refused = (n: number) => `A concatenation of ${n} finite field entries ${n * 48 + 4 * 1024 * 1024} 3145824\n32768 0\n`;
+  const refused = (n: number) => `A concatenation of ${n} finite field entries ${n * 48 + 8 * 1024 * 1024} 3145824\n32768 0\n`;
   const cases: [string, string][] = [
     ["S cat:= [F!i];", refused(32769)],
     ["if i eq 1 then print #(S cat [F!i]); end if; S cat:= [F!i];", "32769\n" + refused(32769)],
@@ -529,7 +529,7 @@ test("finite field cat spends measured space and refreshes before refusing a cop
     "attempt()",
     // The peak is already reserved. Its unused copy slots cover 256
     // new elements (32768 * 8 / 1024). One byte short for the 257th.
-    // (a growing cat keeps the reserve, 4 MiB, free besides)
+    // (a growing cat keeps the reserve, 8 MiB, free besides)
     "m._COLLECT_MAX = 4096",
     "free = need + 1023 + m._CAT_RESERVE",
     "attempt(n, n - 1)",
@@ -538,7 +538,8 @@ test("finite field cat spends measured space and refreshes before refusing a cop
   ].join("\n");
   const r = spawnSync(process.execPath, [CLI, "-c", py], { encoding: "utf8", timeout: WALL(120000) });
   assert.equal(r.status, 0, r.stdout + r.stderr);
-  assert.equal(r.stdout, "ok\n1572864 1571840\nok\nok\n1572864 1572863\nok\nok\n5779504 5779503\n");
+  const last = (32768 + 257) * 48 + 8 * 1024 * 1024;
+  assert.equal(r.stdout, `ok\n1572864 1571840\nok\nok\n1572864 1572863\nok\nok\n${last} ${last - 1}\n`);
 });
 
 test("finite field cat:= charges saved slots until the heap credit runs out", () => {
@@ -566,5 +567,5 @@ test("finite field cat:= charges saved slots until the heap credit runs out", ()
   ].join("\n");
   const r = spawnSync(process.execPath, [CLI, "-c", py], { encoding: "utf8", timeout: WALL(120000) });
   assert.equal(r.status, 0, r.stdout + r.stderr);
-  assert.equal(r.stdout, `A concatenation of 32770 finite field entries ${32770 * 48 + 4 * 1024 * 1024} 0\n`);
+  assert.equal(r.stdout, `A concatenation of 32770 finite field entries ${32770 * 48 + 8 * 1024 * 1024} 0\n`);
 });

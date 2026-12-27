@@ -7342,10 +7342,12 @@ def _card(s, pos=None):
 # result (8 bytes a slot on Node), with room for list growth and GC.
 _FIELD_REF_BYTES = 8
 _CAT_SLOT_BYTES = 6 * _FIELD_REF_BYTES
-# V8 ends the process a few MB before its heap's limit (seen with 94.5 of
-# 96 MB live). A loop of cat:= whose results are saved goes on filling the
-# heap after the reading, so it leaves these last megabytes free.
-_CAT_RESERVE = 4 << 20
+# V8 ends the process some MB before its heap's limit, once collections near
+# it free little (seen with 90.3 of 96 MiB live). A loop of cat:= whose
+# results are saved goes on filling the heap after the reading, so it leaves
+# these last megabytes free. With 4 MiB, 13 of 96 runs of three such loops at
+# 96 MiB were ended; with 8 MiB, none of 480.
+_CAT_RESERVE = 8 << 20
 # What an element that a growing cat:= converts takes, kept in the result:
 # 280 to 490 bytes measured in GF(4), GF(3^10) and GF(2^20), 60 in GF(p).
 _CAT_MADE_BYTES = 512
