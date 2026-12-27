@@ -417,49 +417,51 @@ def _va_integer(a):
     return np.isfinite(a) & (a == np.floor(a))
 
 
-# name: (does the input have it; what follows "Expected input to be "; the end of the error's identifier). The number
-# after a name, if it has one, stands for %s.
+# name: (does the input have it; what follows "Expected input to be "; the end of MATLAB's identifier or None). The
+# number after a name, if it has one, stands for %s.
+# MATLAB's words are here where MathWorks' page prints them ('size', 'increasing', 'nonnegative', '<', '>'; '<=', '>=' and
+# 'decreasing' are put alike) or where MATLAB's output was recorded, with its identifier (test/matlab-signal.test.ts,
+# test/b1080-matlab.test.ts). The others are Sagebrush's own, and so is their identifier: see _VA_OWN.
 _VA = {
-    "2d": (lambda v, _: len(_dims(v)) == 2, "two-dimensional", "expected2D"),
-    "3d": (lambda v, _: len(_dims(v)) <= 3, "an array with three or fewer dimensions", "expected3D"),
-    "column": (lambda v, _: len(_dims(v)) == 2 and _dims(v)[1] == 1, "a column vector", "expectedColumn"),
-    "row": (lambda v, _: len(_dims(v)) == 2 and _dims(v)[0] == 1, "a row vector", "expectedRow"),
-    "scalar": (lambda v, _: all(k == 1 for k in _dims(v)), "a scalar", "expectedScalar"),
-    "scalartext": (lambda v, _: type(v) is Str or _char_vector(v), "a string scalar or character vector", "expectedScalartext"),
-    "vector": (lambda v, _: _vec_dims(_dims(v)), "a vector", "expectedVector"),
-    "square": (lambda v, _: len(_dims(v)) == 2 and _dims(v)[0] == _dims(v)[1], "a square matrix", "expectedSquare"),
-    "diag": (_va_diag, "a diagonal matrix", "expectedDiagonal"),
-    "nonempty": (lambda v, _: 0 not in _dims(v), "nonempty", "expectedNonempty"),
-    "nonsparse": (lambda v, _: type(v) is not Sparse, "nonsparse", "expectedNonsparse"),
-    "binary": (_va_each("binary", lambda a: (a == 0) | (a == 1)), "binary", "expectedBinary"),
-    "even": (_va_each("even", lambda a: _va_integer(a) & _va_integer(a / 2)), "even", "expectedEven"),
-    "odd": (_va_each("odd", lambda a: _va_integer(a) & ~_va_integer(a / 2)), "odd", "expectedOdd"),
+    "2d": (lambda v, _: len(_dims(v)) == 2, "an array with two dimensions", None),
+    "3d": (lambda v, _: len(_dims(v)) <= 3, "an array with at most three dimensions", None),
+    "column": (lambda v, _: len(_dims(v)) == 2 and _dims(v)[1] == 1, "a column (N-by-1)", None),
+    "row": (lambda v, _: len(_dims(v)) == 2 and _dims(v)[0] == 1, "a row (1-by-N)", None),
+    "scalar": (lambda v, _: all(k == 1 for k in _dims(v)), "a single value (1-by-1)", None),
+    "scalartext": (lambda v, _: type(v) is Str or _char_vector(v), "one text: a string scalar or a character vector", None),
+    "vector": (lambda v, _: _vec_dims(_dims(v)), "a row, a column or a single value", None),
+    "square": (lambda v, _: len(_dims(v)) == 2 and _dims(v)[0] == _dims(v)[1], "a matrix with as many rows as columns", None),
+    "diag": (_va_diag, "a matrix that is zero off its diagonal", None),
+    "nonempty": (lambda v, _: 0 not in _dims(v), "an array without a dimension of 0", None),
+    "nonsparse": (lambda v, _: type(v) is not Sparse, "a full array, not a sparse one", None),
+    "binary": (_va_each("binary", lambda a: (a == 0) | (a == 1)), "made of zeros and ones", None),
+    "even": (_va_each("even", lambda a: _va_integer(a) & _va_integer(a / 2)), "made of even integers", None),
+    "odd": (_va_each("odd", lambda a: _va_integer(a) & ~_va_integer(a / 2)), "made of odd integers", None),
     "integer": (_va_each("integer", _va_integer), "integer-valued", "expectedInteger"),
     "real": (_va_real, "real", "expectedReal"),
-    "finite": (_va_each("finite", np.isfinite, _va_values), "finite", "expectedFinite"),
-    "nonnan": (_va_each("nonnan", lambda a: ~np.isnan(a), _va_values), "non-NaN", "expectedNonNaN"),
+    "finite": (_va_each("finite", np.isfinite, _va_values), "free of Inf and NaN", None),
+    "nonnan": (_va_each("nonnan", lambda a: ~np.isnan(a), _va_values), "free of NaN", None),
     "nonnegative": (_va_sign("nonnegative", lambda a: a >= 0), "nonnegative", "expectedNonnegative"),
-    "nonzero": (_va_each("nonzero", lambda a: a != 0, _va_values), "nonzero", "expectedNonZero"),
+    "nonzero": (_va_each("nonzero", lambda a: a != 0, _va_values), "free of zeros", None),
     "positive": (_va_sign("positive", lambda a: a > 0), "positive", "expectedPositive"),
-    "decreasing": (_va_monotone("decreasing", lambda a, b: a < b), "strictly decreasing", "expectedDecreasing"),
-    "increasing": (_va_monotone("increasing", lambda a, b: a > b), "strictly increasing", "expectedIncreasing"),
-    "nondecreasing": (_va_monotone("nondecreasing", lambda a, b: a >= b), "nondecreasing", "expectedNondecreasing"),
-    "nonincreasing": (_va_monotone("nonincreasing", lambda a, b: a <= b), "nonincreasing", "expectedNonincreasing"),
+    "decreasing": (_va_monotone("decreasing", lambda a, b: a < b), "strictly decreasing", None),
+    "increasing": (_va_monotone("increasing", lambda a, b: a > b), "strictly increasing", None),
+    "nondecreasing": (_va_monotone("nondecreasing", lambda a, b: a >= b), "in ascending order (equal neighbors allowed)", None),
+    "nonincreasing": (_va_monotone("nonincreasing", lambda a, b: a <= b), "in descending order (equal neighbors allowed)", None),
 }
 _VA_NUMBER = {
-    "size": (_va_has_size, "of size %s", "incorrectSize"),
+    "size": (_va_has_size, "of size %s", None),
     "numel": (lambda v, n: _numel(v) == _va_count("numel", n), "an array with number of elements equal to %s", "incorrectNumel"),
-    "ncols": (lambda v, n: _dims(v)[1] == _va_count("ncols", n), "an array with number of columns equal to %s", "incorrectNumcols"),
-    "nrows": (lambda v, n: _dims(v)[0] == _va_count("nrows", n), "an array with number of rows equal to %s", "incorrectNumrows"),
-    "ndims": (lambda v, n: len(_dims(v)) == _va_count("ndims", n), "an array with number of dimensions equal to %s", "incorrectNumdims"),
-    ">": (_va_bound(">", lambda a, b: a > b), "an array with all of the values > %s", "notGreater"),
-    ">=": (_va_bound(">=", lambda a, b: a >= b), "an array with all of the values >= %s", "notGreaterEqual"),
-    "<": (_va_bound("<", lambda a, b: a < b), "an array with all of the values < %s", "notLess"),
-    "<=": (_va_bound("<=", lambda a, b: a <= b), "an array with all of the values <= %s", "notLessEqual"),
+    "ncols": (lambda v, n: _dims(v)[1] == _va_count("ncols", n), "an array whose number of columns is %s", None),
+    "nrows": (lambda v, n: _dims(v)[0] == _va_count("nrows", n), "an array whose number of rows is %s", None),
+    "ndims": (lambda v, n: len(_dims(v)) == _va_count("ndims", n), "an array whose number of dimensions is %s", None),
+    ">": (_va_bound(">", lambda a, b: a > b), "an array with all of the values > %s", None),
+    ">=": (_va_bound(">=", lambda a, b: a >= b), "an array with all of the values >= %s", None),
+    "<": (_va_bound("<", lambda a, b: a < b), "an array with all of the values < %s", None),
+    "<=": (_va_bound("<=", lambda a, b: a <= b), "an array with all of the values <= %s", None),
 }
-# The identifiers MATLAB was seen to give. The others are named alike here but begin with Sagebrush:, not MATLAB:, so
-# that nobody takes them for MATLAB's.
-_VA_SEEN = ("invalidType", "expectedInteger", "expectedReal", "expectedNonnegative", "expectedPositive", "incorrectNumel")
+# Sagebrush's own identifiers: Sagebrush:validateattributes:not_square and the like, with these for the signs
+_VA_OWN = {">": "above", ">=": "at_least", "<": "below", "<=": "at_most"}
 # ('numeric' in the message is the list of its classes)
 _VA_NUMERIC = "double, single, uint8, uint16, uint32, uint64, int8, int16, int32, int64"
 
@@ -501,10 +503,10 @@ def validateattributes_(nargout, value, classes, attributes, *names):
     if nargout >= 1:
         raise _err("Too many output arguments.", "MATLAB:maxlhs")
     func, label = _va_label(names)
+    matlab = "MATLAB:" + (func + ":" if func else "")
 
     def fail(what, ident):
-        e = _err("Expected %s to be %s" % (label, what), "%s:%s%s" % (
-            "MATLAB" if ident in _VA_SEEN else "Sagebrush", func + ":" if func else "", ident))
+        e = _err("Expected %s to be %s" % (label, what), ident)
         # (uncaught, it is reported as "Error using" that function)
         e._using = func or False
         raise e
@@ -521,7 +523,7 @@ def validateattributes_(nargout, value, classes, attributes, *names):
     # (no class at all: any will do)
     if kinds and not any(isa_(value, c) for c in kinds):
         fail("one of these types:\n\n%s\n\nInstead its type was %s." % (
-            ", ".join(_VA_NUMERIC if _text(c) == "numeric" else _text(c) for c in kinds), class_(value)), "invalidType")
+            ", ".join(_VA_NUMERIC if _text(c) == "numeric" else _text(c) for c in kinds), class_(value)), matlab + "invalidType")
     for name, number in checks:
         ok, what, ident = _VA[name] if number is None else _VA_NUMBER[name]
         if ok(value, number):
@@ -531,7 +533,7 @@ def validateattributes_(nargout, value, classes, attributes, *names):
                 " when it is actually size " + "x".join(str(d) for d in _dims(value)))
         elif number is not None:
             what = what % _num2str_g(_va_number(name, number))
-        fail(what + ".", ident)
+        fail(what + ".", matlab + ident if ident else "Sagebrush:validateattributes:not_" + _VA_OWN.get(name, name))
     return NOVAL
 
 
