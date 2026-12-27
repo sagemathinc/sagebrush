@@ -123,6 +123,100 @@ def _label_order(labels):
     return [x for x in labels if x is None] + [x for x in reversed(labels) if x is not None]
 
 
+class _Edges(list):
+    """What edges() gives: a list that follows its graph. After a change of
+    the graph it is found again, as soon as anything is asked of it, and "in"
+    asks the graph, for which the edge between 0 and 1 is (0, 1) and (1, 0).
+    Changing the list itself (which has no meaning for the graph) makes it a
+    plain list that follows nothing any more."""
+
+    def __init__(self, graph, find, options):
+        list.__init__(self, find(graph, **options))
+        self._graph, self._find, self._options = graph, find, options
+        self._seen, self._rows = graph._changes, graph._adj
+
+    def _now(self):
+        graph = self._graph
+        # (what a graph is changed by counts up, or gives it other rows)
+        if graph is not None and (self._seen != graph._changes or self._rows is not graph._adj):
+            seen, rows = graph._changes, graph._adj
+            list.__setitem__(self, slice(None), self._find(graph, **self._options))
+            self._seen, self._rows = seen, rows
+        return self
+
+    def __iter__(self):
+        # (over the edges there are now: a loop may change the graph)
+        return iter(list.__getitem__(self._now(), slice(None)))
+
+    def __reversed__(self):
+        return iter(list.__getitem__(self._now(), slice(None, None, -1)))
+
+    def __contains__(self, edge):
+        graph, options = self._graph, self._options
+        if graph is None:
+            return list.__contains__(self, edge)
+        try:
+            if len(edge) != (3 if options["labels"] else 2):
+                return False
+            u, v = edge[0], edge[1]
+            labels = graph._adj[u][v] if u in graph._adj and v in graph._adj[u] else None
+            back = None
+            if graph._directed and options["ignore_direction"] and v in graph._adj and u in graph._adj[v]:
+                back = graph._adj[v][u]
+        except TypeError:
+            return False  # (nothing with a length, or an end that cannot be a vertex)
+        at = options["vertices"]
+        if at is not None:
+            both = not graph._directed or options["ignore_direction"]
+            if not any(w is x or w == x for w in ((u, v) if both else (u,)) for x in at):
+                return False
+        if not options["labels"]:
+            return labels is not None or back is not None
+        label = edge[2]
+        # (None stands for any label, as in has_edge)
+        return any(found is not None and (label is None or label in found) for found in (labels, back))
+
+    def __reduce_ex__(self, protocol):
+        return list, (list(self),)
+
+
+def _edges_method(name, changes):
+    plain = getattr(list, name)
+
+    def method(self, *args, **kwds):
+        self._now()
+        if changes:
+            self._graph = None
+        return plain(self, *args, **kwds)
+    method.__name__ = name
+    return method
+
+
+for _name in ("__len__", "__getitem__", "__repr__", "__str__", "__eq__", "__ne__", "__lt__", "__le__", "__gt__",
+              "__ge__", "__add__", "__mul__", "__rmul__", "index", "count", "copy"):
+    setattr(_Edges, _name, _edges_method(_name, False))
+for _name in ("__setitem__", "__delitem__", "__iadd__", "__imul__", "append", "extend", "insert", "pop", "remove",
+              "clear", "reverse", "sort"):
+    setattr(_Edges, _name, _edges_method(_name, True))
+del _name
+_Edges.__radd__ = lambda self, other: other + list(self) if isinstance(other, list) else NotImplemented
+_Edges.__hash__ = None
+
+
+def _followed(find):
+    """edges(), that finds a graph's edges, giving _Edges."""
+    from functools import wraps
+
+    @wraps(find)
+    def edges(self, vertices=None, labels=True, sort=False, key=None, ignore_direction=False, sort_vertices=True):
+        if vertices is not None:
+            # (kept: what an iterator gives only once, a list that is changed later)
+            vertices = [vertices] if self._has(vertices) else list(vertices)
+        return _Edges(self, find, dict(vertices=vertices, labels=labels, sort=sort, key=key,
+                                       ignore_direction=ignore_direction, sort_vertices=sort_vertices))
+    return edges
+
+
 def _negative(x):
     """Whether a matrix entry is negative (complex numbers are ordered by
     their real parts first, as in Sage)."""
@@ -1538,8 +1632,9 @@ class GenericGraph:
             raise TypeError("%r object is not callable" % type(rule).__name__)
         loops = []
         for i, u in enumerate(vertices):
-            for v in vertices if self._directed else vertices[i:]:
-                if u == v and self._loops is False and not self._directed:
+            for j, v in enumerate(vertices if self._directed else vertices[i:]):
+                # (a vertex and itself, but not one that is given twice)
+                if j == 0 and self._loops is False and not self._directed:
                     continue
                 if rule(u, v):
                     if u == v:
@@ -1763,6 +1858,9 @@ class GenericGraph:
     def _check_mutable(self):
         if self._immutable:
             raise TypeError("this graph is immutable and so cannot be changed")
+        self._changes += 1
+
+    _changes = 0  # (for the lists of edges, _Edges: it grows with every change)
 
     def is_immutable(self):
         """Whether the graph can no longer be changed (and so can be hashed).
@@ -1956,6 +2054,7 @@ class GenericGraph:
             # (_add_edge, unrolled for a new edge between two vertices there)
             if plain and u in adj and v in adj and v not in adj[u] and u != v and u is not None and v is not None:
                 adj[u][v] = back[v][u] = [label]
+                self._changes += 1  # (for every edge: the edges may come from G.edges())
             else:
                 self._add_edge(u, v, label)
 
@@ -2008,6 +2107,7 @@ class GenericGraph:
         row = rows.get(u)
         if row is None or v not in row:
             return
+        self._changes += 1
         if type(row) is not _Row and len(row) > 2:
             rows[u] = row = _Row(row)
         if type(row) is not _Row:
@@ -2418,7 +2518,13 @@ class GenericGraph:
             sage: next(graphs.CycleGraph(4).edge_iterator())
             (0, 1, None)
         """
-        return iter(self.edges(self._among(vertices), labels, False, None, ignore_direction, sort_vertices))
+        found = self.edges(self._among(vertices), labels, False, None, ignore_direction, sort_vertices)
+
+        def edges():
+            yield from found  # (which are looked at when the first one is asked for)
+        return edges()
+
+    edges = _followed(edges)  # (from here on: _Edges, that follow the graph)
 
     def _among(self, vertices):
         """Those of the vertices given that the graph has (None: None)."""
@@ -2491,7 +2597,7 @@ class GenericGraph:
             sage: DiGraph({0: [1, 2], 2: [0]}).edges_incident(2)
             [(2, 0, None)]
         """
-        return self.edges(self._among(vertices), labels, sort)
+        return list(self.edges(self._among(vertices), labels, sort))
 
     def neighbors(self, v, closed=False):
         """The neighbours of v (of a digraph the in-neighbours, then the
@@ -2910,31 +3016,51 @@ class GenericGraph:
             frontier = found
         return dist, prev
 
-    def connected_components(self, sort=True):
-        """The connected components (lists of vertices, the biggest first).
+    def connected_components(self, sort=False):
+        """The connected components (lists of vertices, the biggest first),
+        each in the order of a search from its first vertex, or sorted.
 
         EXAMPLES::
 
             sage: Graph({0: [1], 2: [3], 4: []}).connected_components()
             [[0, 1], [2, 3], [4]]
+            sage: G = Graph([(0, 2), (1, 2)]); G.connected_components(), G.connected_components(sort=True)
+            ([[0, 2, 1]], [[0, 1, 2]])
         """
+        places, near = self._spots(), self._near
+
+        def neighbors(v):
+            row = self._adj[v]
+            if not self._directed:
+                return near(row, places)
+            return near(row, places) + near(self._in[v], places)
+        out = self._components(neighbors)
+        return [_sorted(c) for c in out] if sort else out
+
+    def _components(self, neighbors=None):
+        """connected_components(), or if neighbors isn't given, with the
+        vertices of each in no particular order."""
+        if neighbors is None:
+            if self._directed:
+                def neighbors(v):
+                    return [*self._adj[v], *self._in[v]]
+            else:
+                neighbors = self._adj.__getitem__
         seen = set()
         out = []
-        for v in _sorted(self._adj):
+        for v in self:
             if v in seen:
                 continue
             comp = []
             st = [v]
-            seen.add(v)
             while st:
                 x = st.pop()
+                if x in seen:
+                    continue
+                seen.add(x)
                 comp.append(x)
-                nb = list(self._adj[x]) + (list(self._in[x]) if self._directed else [])
-                for y in nb:
-                    if y not in seen:
-                        seen.add(y)
-                        st.append(y)
-            out.append(_sorted(comp))
+                st.extend([y for y in neighbors(x) if y not in seen])
+            out.append(comp)
         out.sort(key=lambda c: -len(c))
         return out
 
@@ -2946,7 +3072,7 @@ class GenericGraph:
             sage: graphs.CycleGraph(4).is_connected(), Graph({0: [], 1: []}).is_connected()
             (True, False)
         """
-        return len(self.connected_components()) <= 1
+        return len(self._components()) <= 1
 
     def _new_immutable(self, data_structure, sparse, immutable, other=False):
         """Whether a new graph made from this one is immutable, by the
@@ -3340,6 +3466,10 @@ def _tree_order(row, places):
     left to right (the first one is the root), ordered by _place_key."""
     if len(row) < 2:
         return list(row)
+    if len(row) == 2 and type(row) is dict:
+        u, v = row
+        p, q = (u, v) if places is None else (places[u], places[v])
+        return [u, v] if p & 15 <= q & 15 else [v, u]
     turns = [[] for _ in range(16)]
     if type(row) is _Row:
         # (a neighbour that was lost had the place it was lost with)
@@ -3700,7 +3830,6 @@ class Graph(GenericGraph):
             raise ValueError("'algorithm' must be equal to 'bliss', 'sage', or None")
         if algorithm == "bliss":
             raise NotImplementedError("bliss automorphism backend is unavailable")
-        self._single_edges()
         size, parts, generators = _search.automorphisms(self, partition, edge_labels, return_group)
         result = []
         if return_group:
@@ -3753,16 +3882,16 @@ class Graph(GenericGraph):
     def is_eulerian(self, path=False):
         """Ignore singleton components. An open trail has two odd ends."""
         _search.guard(2048 * len(self))
-        if sum(len(c) > 1 for c in self.connected_components()) > 1:
+        if sum(len(c) > 1 for c in self._components()) > 1:
             return False
-        odd = tuple(v for v in self if self.degree(v) % 2)
+        odd = tuple(v for v, d in self.degree(labels=True).items() if d % 2)
         if path:
             return odd if len(odd) == 2 else False
         return not odd
 
     def is_forest(self, certificate=False, output="vertex"):
         _search.guard(2048 * len(self))
-        acyclic = self.size() == len(self) - len(self.connected_components())
+        acyclic = self.size() == len(self) - len(self._components())
         if not certificate:
             return acyclic
         if acyclic:
@@ -3771,6 +3900,10 @@ class Graph(GenericGraph):
             raise ValueError("output must be either vertex or edge")
         _, cycle = self.girth(certificate=True)
         if output == "edge":
+            if len(cycle) == 2:  # (two parallel edges, there and back)
+                u, v = cycle
+                a, b = _label_order(self._adj[u][v])[:2]
+                return False, [(u, v, a), (v, u, b)]
             cycle = [(u, v, self._adj[u][v][0]) for u, v in zip(cycle, cycle[1:] + cycle[:1])]
         return False, cycle
 
@@ -4169,6 +4302,11 @@ class Graph(GenericGraph):
         g = Graph(name="Subgraph of (%s)" % self._name, weighted=self._weighted, loops=self._loops, multiedges=self._multiedges)
         if vertices in self:
             vertices = [vertices]
+        elif self._immutable and vertices is not None:
+            vertices = list(vertices)
+            for v in vertices:
+                if v not in self:
+                    raise LookupError("the graph has no vertex %r" % (v,))
         for v in self if vertices is None else vertices:
             if v in self and (vertex_property is None or vertex_property(v)):
                 g.add_vertices([v])
@@ -4199,6 +4337,8 @@ class Graph(GenericGraph):
                     g.add_edges([(u, v, label)])
         if isinstance(self._pos, dict):
             g._pos = {v: self._pos[v] for v in g if v in self._pos}
+        if isinstance(self._pos3, dict):
+            g._pos3 = {v: self._pos3[v] for v in g if v in self._pos3}
         if not inplace:
             return _as_parts(g, self)
         self.__dict__.clear()
@@ -4266,12 +4406,17 @@ class Graph(GenericGraph):
         return all(d == k for d in degrees)
 
     def girth(self, certificate=False):
-        """Shortest cycle length, or infinity for a forest."""
-        self._single_edges()
+        """Shortest cycle length, or infinity for a forest. A loop is a cycle,
+        and so are two parallel edges."""
         best, cycle = len(self) + 1, None
         for v in self:
             if v in self._adj[v]:
                 return (1, [v]) if certificate else _sa().Integer(1)
+        if self._multiedges:
+            for u in self:
+                for v, labels in self._adj[u].items():
+                    if len(labels) > 1:
+                        return (2, _sorted([u, v])) if certificate else _sa().Integer(2)
         for root in self:
             parent = {root: None}
             depth = {root: 0}
@@ -4310,7 +4455,6 @@ class Graph(GenericGraph):
 
     def is_vertex_transitive(self, *, edge_labels=False):
         """Test membership in the orbit of a fixed vertex."""
-        self._single_edges()
         return bool(len(self)) and self.is_regular() and all(
             _search.embedding(self, self, True, root=v, edge_labels=edge_labels) is not None
             for v in self)
@@ -4336,7 +4480,6 @@ class Graph(GenericGraph):
 
     def matching(self, value_only=False, algorithm="Edmonds", by_weight=False):
         """Maximum cardinality matching."""
-        self._single_edges()
         if by_weight:
             raise NotImplementedError("weighted matching")
         if algorithm not in ("Edmonds", "LP"):
@@ -4396,8 +4539,9 @@ class Graph(GenericGraph):
         return sorted(out, key=key) if sort else out
 
     def edge_connectivity(self, value_only=True, algorithm=None, by_weight=False, *, vertices=False):
-        """Minimum number of edges disconnecting the graph."""
-        self._single_edges()
+        """Minimum number of edges disconnecting the graph, parallel ones
+        counted each. vertices=True gives [the number, the edges, the sets of
+        vertices of the components without them]."""
         if by_weight:
             raise NotImplementedError("weighted edge connectivity")
         if algorithm is not None:
@@ -4407,18 +4551,19 @@ class Graph(GenericGraph):
         if vertices:
             if not side:
                 return [value, [], [{}, {}]]
+            if not edges:
+                return [value, [], [set(_sorted(c)) for c in self._components()]]
             rest = set(self) - side
-            if len(self) == 2 or not edges:
+            if len(self) == 2:
                 side, rest = rest, side
             return [value, edges, [rest, side]]
         return value if value_only else [value, edges]
 
     def min_spanning_tree(self, weight_function=None, algorithm="Prim_Boost", starting_vertex=None, *, by_weight=False):
         """Prim's algorithm from the first vertex (starting_vertex has no part in it, as in Sage). Return an empty list
-        if disconnected."""
+        if disconnected. Of parallel edges it takes the lightest."""
         if algorithm != "Prim_Boost":
             raise NotImplementedError("the spanning tree algorithm %r is not available in sagebrush yet" % (algorithm,))
-        self._single_edges()
         import heapq
         if not len(self):
             return []
@@ -4442,7 +4587,8 @@ class Graph(GenericGraph):
                     raise ValueError("the weight function cannot find the weight of %r" % (edge,)) from None
                 if weight < 0:
                     raise RuntimeError("negative edge weight")
-                weights[u, v] = weights[v, u] = weight
+                if (u, v) not in weights or not weights[u, v][0] < weight:
+                    weights[u, v] = weights[v, u] = weight, label
         order = {v: i for i, v in enumerate(self)}
         v = next(iter(order))
         used = set()
@@ -4451,9 +4597,9 @@ class Graph(GenericGraph):
         serial = 0
         while True:
             used.add(v)
-            for w, (label,) in self._adj[v].items():
+            for w, labels in self._adj[v].items():
                 if w not in used:
-                    weight = weights.get((v, w), 1)
+                    weight, label = weights.get((v, w)) or (1, None if None in labels else labels[0])
                     serial += 1
                     heapq.heappush(heap, (weight, serial, w, v, label))
             while heap:
