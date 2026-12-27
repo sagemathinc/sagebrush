@@ -1,6 +1,8 @@
 // The account's own record: one sealed page of data that follows the person to each of their browsers (the hosts they use,
-// say), kept on the sync server beside the key chain. The server can't read it, and learns nothing from its being there
-// or from its size: every account with a key chain has one, always of one of two sizes.
+// say), kept on the sync server beside the key chain. The server can't read it. What it sees is when it's written, by which
+// browser, and which of two sizes it has. Every account whose browsers are approved gets one, so its being there says
+// nothing. The smaller size holds what most lists need; the larger one says that this one is long: hundreds of pinned chats,
+// say.
 //
 //   sealed = wrapKey(K_wrap[epoch], context, K)        61 bytes, host/src/protocol.ts: a fresh key K for every write
 //            ‖ nonce (12) ‖ AES-256-GCM(K, length (4) ‖ data ‖ zeros) ‖ tag (16)

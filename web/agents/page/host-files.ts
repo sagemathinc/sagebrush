@@ -19,7 +19,7 @@ import { dropFilesBeside, dropTabsOf, unnameHosts } from "./home";
 import { keepTexReady } from "./place-views";
 import { followVersions } from "./versions";
 
-type Mounted = { key: string; off: () => void; close: () => void };
+type Mounted = { key: string; off: () => void; close: () => void; /** its saved copies changed */ copies?: () => void };
 const mounted = new Map<string, Mounted>();
 // (the hosts' files this browser read lately, kept in it so they open at once; a forgotten host's are forgotten)
 const cache = hostFiles();
@@ -54,7 +54,7 @@ export function syncHostFiles() {
     const link = linkOf(r), gone = () => { forgetFilesOf(id); changeRecent((t) => (t.startsWith(`${placeOf(r.name)}:`) ? null : t)); };
     link.letGo.add(gone);
     const unfollow = followDrive(r), past = followVersions(id, hostConn(r));
-    mounted.set(id, { key: keyOf(r), off, close: () => { link.letGo.delete(gone); unfollow(); past(); loc.close(); } });
+    mounted.set(id, { key: keyOf(r), off, copies: loc.copyChanged, close: () => { link.letGo.delete(gone); unfollow(); past(); loc.close(); } });
   }
   if (mounted.size) keepTexReady();
 }
@@ -95,7 +95,7 @@ if (typeof window !== "undefined" && uiNext()) {
   syncHostFiles();
   onAccount.add(() => void syncSaved());
   let there = "";
-  onDrive.add(() => { const now = sitesHosts(); if (now !== there) { there = now; void syncSaved(); } });
+  onDrive.add(() => { const now = sitesHosts(); if (now === there) return; there = now; for (const m of mounted.values()) m.copies?.(); void syncSaved(); });
   onOurs.add(() => { syncHostFiles(); void syncSaved(); });
   window.addEventListener(HOSTS_CHANGED, () => { syncHostFiles(); void syncSaved(); });
   window.addEventListener(HOSTS_FORGOTTEN, () => { syncHostFiles(); const of = (p: string) => p.startsWith("machine:"); dropTabsOf(of, true); dropFilesBeside(of); forgetPlaces(of); unnameHosts(); });
