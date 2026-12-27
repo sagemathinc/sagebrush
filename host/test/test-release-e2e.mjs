@@ -22,7 +22,8 @@ import { PLATFORMS, exeName } from "../release/publish.mjs";
 import { FORMAT, addFailed, exeOf, linkVersion, layout, platformKey, readFailed, readNote, readPending, signManifest, switchTo, writePending } from "../src/release/upgrade.ts";
 import { adminCall } from "../src/release/ask.ts";
 import { startRelay } from "../src/relay/relay.ts";
-import { serviceOwner, unitPath } from "../src/release/service.ts";
+import { STARTER } from "../src/release/starter.ts";
+import { serviceOwner, systemdUnit, unitPath } from "../src/release/service.ts";
 import { keepPort, portTaken } from "../src/link/port.ts";
 import { newDevice, pairedClient } from "./client.mjs";
 import { badCommands, check, freePort, once, spawnTracked, tempHome, until } from "./kit.mjs";
@@ -57,6 +58,45 @@ const exec = async (bin, args, env = {}, cwd = undefined, input = undefined) => 
 /** `dir` made this host's folder, with a port to keep, before its first install. */
 const beginOn = async (exe, dir, port) => { const a = await exec(exe, ["adopt", "--dir", dir]); if (a.code !== 0) throw new Error(`adopt: ${a.out}`); keepPort(dir, port); };
 let r;
+await part("adopt supplies the starter", async () => {
+  const f = layout(dir).start;
+  for (const how of ["first install", "already current", "--if-newer"]) {
+    rmSync(f, { force: true });
+    const a = await exec(v1, ["adopt", "--dir", dir, ...(how === "--if-newer" ? [how] : [])]);
+    ok(a.code === 0 && existsSync(f) && (lstatSync(f).mode & 0o111) && readFileSync(f, "utf8") === STARTER, `adopt (${how}) puts an executable bin/start in place`, a.out);
+  }
+});
+if (process.platform === "linux") await part("the starter and a failed install", async () => {
+  const bin = join(home, "stubs"), unit = unitPath("sagebrush-host", home), L = layout(dir);
+  mkdirSync(bin);
+  basePath = `${bin}:${process.env.PATH}`;
+  for (const cmd of ["loginctl", "journalctl"]) writeFileSync(join(bin, cmd), "#!/bin/sh\nexit 1\n", { mode: 0o755 });
+  // Fail both restarts. Record the trial before the installer has a chance to put anything back.
+  writeFileSync(join(bin, "systemctl"), `#!/bin/sh
+case "$2" in
+  enable|daemon-reload|stop) exit 0 ;;
+  restart)
+    if [ ! -f "$HOME/pending" ]; then
+      cp "$HOME/host/upgrade-pending.json" "$HOME/pending"
+      echo 0.1.2 >> "$HOME/host/upgrade-starts"
+    fi ;;
+esac
+exit 1
+`, { mode: 0o755 });
+  const a = await exec(v1, ["install", "--no-start", "--dir", dir]);
+  if (a.code) throw new Error(a.out);
+  const b = await exec(v2, ["install", "--dir", dir]);
+  const recorded = join(home, "pending"), trial = existsSync(recorded) && JSON.parse(readFileSync(recorded, "utf8"));
+  ok(b.code === 1 && trial.from === "0.1.1" && trial.to === "0.1.2" && linkVersion(L.current) === "0.1.1" && !existsSync(L.pending) && !existsSync(L.starts), "install puts the older version back and clears both the trial and its count", { trial, why: whyNot(b.out) });
+
+  // A unit from before bin/start, since reused for a different folder under the same service name.
+  const other = join(home, "other");
+  const old = systemdUnit({ name: "sagebrush-host", dir: other, exec: layout(other).current, args: ["--dir", other], env: {} });
+  writeFileSync(unit, old);
+  rmSync(L.start);
+  const t = await exec(process.execPath, ["-e", `import { useStarter } from "./src/release/service.ts"; if (useStarter(process.env.HOME + "/host")) process.exit(1);`], {}, join(import.meta.dir, ".."));
+  ok(t.code === 0 && !existsSync(L.start) && readFileSync(unit, "utf8") === old, "useStarter leaves another folder's unit alone", t.out);
+});
 await part("the process of the direct connections", async () => {
   // (it's this same program: it has the WebRTC library in it, and needs nothing else)
   const got = [], p = Bun.spawn([v1, "direct-link"], { env: {}, cwd: tmpdir(), stdin: "pipe", stdout: "pipe", stderr: "ignore" });

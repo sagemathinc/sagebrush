@@ -13,6 +13,7 @@ import { PUT_BACK_STARTS, STARTER_ENV, placeStarter } from "../src/release/start
 import { beginTrial, endTrial, exeOf, keepOlder, layout, linkVersion, markHealthy, onTrial, readFailed, readNote, readPending, recount, starts, startupCheck, switchTo, trialWaits, writePending } from "../src/release/upgrade.ts";
 import { ownEntries } from "../src/release/own.ts";
 import { beforeMigration, readState, writeState } from "../src/state-file.ts";
+import { VERSION } from "../src/release/version.ts";
 import { Sessions } from "../src/sessions.ts";
 
 const { ok, done } = check("starter");
@@ -32,6 +33,33 @@ const start = (D, sh = ["sh"], env = {}, args = ["run", "--dir", D, "a b"]) => {
 };
 /** (what the version from before does first when it runs again) */
 const asHost = (D, v, f = startupCheck) => { process.env[STARTER_ENV] = "1"; try { return f(D, v); } finally { delete process.env[STARTER_ENV]; } };
+
+// runHost installs signal handlers and exits on a stop. Give each run its own process and home.
+for (const remove of [true, false]) {
+  const D = host(), L = layout(D);
+  mkdirSync(dirname(exeOf(D, VERSION)), { recursive: true });
+  writeFileSync(exeOf(D, VERSION), OLD, { mode: 0o755 });
+  beginTrial(D, "0.1.1", VERSION);
+  switchTo(D, VERSION);
+  appendFileSync(L.starts, VERSION + "\n");
+  const child = Bun.spawnSync([process.execPath, "-e", `
+    import { runHost } from "../src/main.ts";
+    import { onTrial } from "../src/release/upgrade.ts";
+    import { VERSION } from "../src/release/version.ts";
+    const dir = process.env.DIR;
+    const h = await runHost(["--dir", dir, "--port", "0", "--direct", "off"]);
+    if (!onTrial(dir, VERSION)) process.exit(2);
+    if (process.env.REMOVE) {
+      const s = h.transport.sessions, key = "A".repeat(42) + "E";
+      s.hello(key, { code: s.newCode().code, kind: "browser" });
+      if (!s.removeHere(key)) process.exit(3);
+    }
+    process.kill(process.pid, "SIGTERM");
+  `], { cwd: import.meta.dir, env: { HOME: dirname(D), DIR: D, PATH: process.env.PATH, SB_HOST_SERVICE: "1", [STARTER_ENV]: "1", REMOVE: remove ? "1" : "" }, timeout: 15000 });
+  const detail = { code: child.exitCode, err: child.stderr.toString(), pending: readPending(D), count: starts(D, VERSION) };
+  if (remove) ok(child.exitCode === 0 && !existsSync(L.pending) && !existsSync(L.starts), "runHost ends the trial when a device is removed", detail);
+  else ok(child.exitCode === 0 && onTrial(D, VERSION) && detail.pending.attempts === 0 && detail.count === 0, "runHost stopped on purpose keeps the trial but cancels this start", detail);
+}
 
 for (const sh of shells) {
   const s = sh.join(" ");
@@ -250,6 +278,9 @@ for (const sh of shells) {
   const mineIn = (D, ...fs) => { for (const f of fs) { mkdirSync(dirname(join(D, "state", f)), { recursive: true }); writeFileSync(join(D, "state", f), `mine: ${f}`); } };
   const whole = (D, ...fs) => fs.every((f) => { try { return readFileSync(join(D, "state", f), "utf8") === `mine: ${f}`; } catch { return false; } });
   const backups = ["before-0.1.1/sessions.json", "before-0.1.1/notes/a.txt", "before-0.1.0/letter.txt", "newer-0.1.2/sessions.json"];
+  D = host("#!/bin/sh\necho new\nexit 1\n"); mineIn(D, ...backups);
+  const tries = Array.from({ length: 5 }, () => start(D).out.split(/\s/)[0]);
+  ok(tries.join() === "new,new,new,new,old" && whole(D, ...backups), "a personal before-0.1.1 folder gives the starter two extra attempts and stays untouched", tries);
   D = host(); mineIn(D, ...backups);
   for (let i = 0; i < 2; i++) startupCheck(D, "0.1.1");
   ok(whole(D, ...backups), "a person's own files in state/before-<version> are still there after a start, with no upgrade");
