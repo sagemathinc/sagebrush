@@ -181,6 +181,19 @@ pub fn scan<'a>(text: &'a str, max_tokens: usize, signed: bool) -> Result<Csv<'a
     scan_with(text, max_tokens, signed, (B_MAX / 4) as usize)
 }
 
+/// Whether `d` has lowercase hex digits only.  Stop is checked after each
+/// 2^20 of them: one coefficient can be the whole request.
+pub(crate) fn all_hex(d: &str) -> bool {
+    let _p = sagebrush_interrupt::enter("coefficient digits");
+    d.as_bytes().chunks(1 << 20).all(|c| {
+        let ok = c.iter().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(b));
+        if c.len() == 1 << 20 {
+            sagebrush_interrupt::check_coarse();
+        }
+        ok
+    })
+}
+
 /// [`scan`] with each token at most `max_digits` hex digits (zmul's own
 /// limit).
 pub fn scan_with<'a>(text: &'a str, max_tokens: usize, signed: bool, max_digits: usize) -> Result<Csv<'a>, String> {
@@ -188,6 +201,8 @@ pub fn scan_with<'a>(text: &'a str, max_tokens: usize, signed: bool, max_digits:
     if text.is_empty() {
         return Ok(c);
     }
+    // (the text since the last check, for long tokens)
+    let mut since = 0usize;
     for (i, tok) in text.split(',').enumerate() {
         if i & 0xfff == 0 {
             sagebrush_interrupt::check_coarse();
@@ -195,13 +210,18 @@ pub fn scan_with<'a>(text: &'a str, max_tokens: usize, signed: bool, max_digits:
         if i >= max_tokens {
             return Err(format!("more than {} coefficients", max_tokens));
         }
+        since += tok.len();
+        if since >= 1 << 20 {
+            since = 0;
+            sagebrush_interrupt::check_coarse();
+        }
         let digits = match tok.strip_prefix('-') {
             Some(d) if signed => d,
             Some(_) => return Err("a denominator must be positive".into()),
             None => tok,
         };
         let ok = !digits.is_empty()
-            && digits.bytes().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+            && all_hex(digits)
             && (digits == "0" || !digits.starts_with('0'))
             && !(digits == "0" && digits.len() != tok.len());
         if !ok {
