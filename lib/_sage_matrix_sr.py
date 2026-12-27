@@ -1446,7 +1446,8 @@ def _sr_rational_form(x, names=None, replace=None, restore=None):
             replace[atom] = symbol
             restore[symbol] = atom
         replace[t] = 1 / replace[atom] if inverse else replace[atom]
-    return x.subs(replace), restore
+    from _sage_expr import _outer_first
+    return _outer_first(x, replace), restore
 
 
 class _SRFractions:
@@ -1681,13 +1682,13 @@ def _sr_written_denominator(x, den, roots=False):
     fraction, restore = _sr_rational_form(x)
     gaussian, root = _sr_constants(x)
     gaussian = gaussian and not roots
-    factored = fraction.factor().denominator()
+    factored = fraction.factor().denominator(normalize=False)
     if _sr_associated(factored.subs(restore), den, integral=True, strict=roots):
         den = factored
     elif (gaussian or root) and den._op()[0] == "add":
         # A sum inside a power or product, such as 1/(sqrt(2)/x - 1).
         simplified = fraction.simplify_rational()
-        factored = simplified.factor().denominator()
+        factored = simplified.factor().denominator(normalize=False)
         if factored._op()[0] == "add" and str(factored).startswith("-"):
             factored = (-factored).expand()  # x - 1, not -x + 1
         ratio = _sr_ratio(factored.subs(restore), den)
@@ -1697,7 +1698,7 @@ def _sr_written_denominator(x, den, roots=False):
             # I cancels if it is in every term of the numerator and of the
             # denominator, and so does a common integer, but not against a
             # numerator of one term if the denominator has an I.
-            above, below = _sr_coefficients(simplified.numerator()), _sr_coefficients(factored)
+            above, below = _sr_coefficients(simplified.numerator(normalize=False)), _sr_coefficients(factored)
             if any(re for re, im in above + below):
                 parts = [q for c in above + below for q in c]
                 n = _math.gcd(*[q.numerator for q in parts]) if all(q.denominator == 1 for q in parts) else 1
@@ -1708,7 +1709,7 @@ def _sr_written_denominator(x, den, roots=False):
     if fraction._op()[0] == "add":
         raw = _sa().SR(1)
         for term in fraction.operands():
-            raw = _sr_lcm(raw, term.denominator(), entry=True)
+            raw = _sr_lcm(raw, term.denominator(normalize=False), entry=True)
         scale = _sr_rational((raw / den).factor())
         if isinstance(scale, (int, _F)):
             if scale == 1 or scale == -1 and gaussian:
@@ -1724,7 +1725,7 @@ def _sr_written_denominator(x, den, roots=False):
         elif gaussian and _sr_associated(raw.subs(restore), den.subs(restore), integral=True):
             den = raw  # (they differ by a factor with I)
     else:
-        raw = fraction.denominator()
+        raw = fraction.denominator(normalize=False)
         if raw._s != den._s and raw._op()[0] == "add":
             # A numeric cancellation can change the content of a sum.
             scale = _sr_rational((raw / den).factor())
