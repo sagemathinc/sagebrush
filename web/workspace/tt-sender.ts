@@ -200,7 +200,7 @@ export class TtSender {
   }
   /** A snapshot of its history made if one is due (tt-snap.ts isDue), or if some of `sent` was made on a version so old that
    *  no snapshot since has it: this browser was away. */
-  private async snapped(key: string, file: TtFile, sent: Env[]): Promise<void> {
+  private async snapped(key: string, file: TtFile, sent: Env[], tries = 3): Promise<void> {
     const { place, snapshot } = this.o, was = this.snaps.get(key) ?? { n: SENDER.look, last: "", need: 0 }, ids = new Set(sent.map((e) => e.time));
     const old = (last: string) => sent.some((e) => (e.parents ?? []).some((p) => !ids.has(p) && p.slice(0, 11) < last));
     this.snaps.set(key, { ...was, n: was.n + sent.length });
@@ -216,6 +216,12 @@ export class TtSender {
       if (!got) return;
       if ("need" in got) now.need = got.need;
       else if (await place.snap(file, got.name, got.bytes, o)) now.last = parseSnap(got.name)!.time;
+    } catch (e) {
+      // (what was sent meanwhile made its files others, or it couldn't be read now: once more in a while, or with the next version)
+      const s = this.snaps.get(key);
+      if (s) s.n = SENDER.look;
+      if (tries > 1 && !this.stopped) setTimeout(() => { if (!this.stopped) void this.snapped(key, file, sent, tries - 1).catch(() => {}); }, SENDER.againMs);
+      throw e;
     } finally { this.snapping.delete(key); }
   }
   /** of each history: versions sent since its snapshots were looked at; up to when the last one is; how many bytes of logs

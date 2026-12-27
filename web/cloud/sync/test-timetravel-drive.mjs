@@ -286,6 +286,11 @@ try {
   l = [await c.ev(`steps("/texts/many.md")`), await c.ev(`log("/texts/many.md")`), await c.ev("last.whole")];
   ok(made >= 2 && l[0].first?.last === many.at(-1) && l[0].first.n < 100 && l[0].first.n + l[0].first.earlier === many.length && l[0].first.files <= 3 && l[0].first.of > 4, "a history of many versions: snapshots of it are in the drive, and its last versions are shown with a few of its files read", [made, l[0].first]);
   ok(l[0].whole && same(l[0].all, many) && l[2] && same(l[1], many), "…all of it a step at a time, and the same to a page that knows of no snapshots: nothing damaged, none missing", [l[0].all?.length, l[1]?.length, l[2]]);
+  // (its files are others as the next one is made of them, for something was sent meanwhile)
+  l = await a.ev(`(async () => { const d = mf.versions.drive, open = d.open.bind(d); let n = 0; d.open = async (f) => { const o = await open(f); return o && n++ === 0 ? { ...o, get: async () => { throw Object.assign(new Error("its files are others now"), { name: "Changed" }); } } : o; }; return keyOf("/texts/many.md").then(async (k) => (await open(await mf.versions.fileOf(k))).snaps.length); })()`);
+  many.push(...Array.from({ length: 45 }, (_, k) => `version 4.${k} ${((180 + k + 1) * 2654435761 >>> 0).toString(36)}`));
+  await a.ev(`version("/texts/many.md", ...${J(many.slice(-45))})`); await a.ev(`sent()`);
+  ok(await a.until(`keyOf("/texts/many.md").then(async (k) => (await mf.versions.drive.open(await mf.versions.fileOf(k))).snaps.length > ${l})`, 15000).then(() => true, () => false), "a snapshot that couldn't be made, for something was sent meanwhile, is made a while later", l);
   // (made while the file got another history: it's of the one it was read from, and no other file ever shows it)
   await a.ev(`edit("/texts/other.md", "quite another file")`); await a.ev(`sent()`);
   l = await a.ev(`(async () => { const d = mf.versions.drive, f = async (p) => mf.versions.fileOf(await keyOf(p)), o = await d.open(await f("/texts/many.md")), x = m.newestFirst(o.snaps)[0], name = x.name.replace(/[0-9a-f]{32}/, m.newId());
