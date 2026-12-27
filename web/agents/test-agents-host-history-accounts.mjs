@@ -222,6 +222,10 @@ async function cases(A, B) {
     ok(`HA-${id}-late-first`, !first.some((l) => has(l, "late")), "…also the first thing typed there", first);
     await fresh(); await wrote(null, P, "n1"); await A.T.account("a"); await A.T.account(null); const nobody = await reads(null, P), nb = await reads("b", P), na = await reads("a", P);
     ok(`HA-${id}-nobody`, !has(nobody, "n1") && !has(nb, "n1") && has(na, "n1"), "what was made with nobody signed in is the next account's", { nobody, nb, na });
+    // (one made from the other, and each another account's)
+    await fresh(); await A.T.openText("m", P); await A.T.write("m", "n1"); await sleep(150); await A.T.account("a"); await A.T.account(null); await A.T.write("m", "n1 and n2"); await sleep(150); await A.T.closeText("m");
+    const pb = await reads("b", P), pa = await reads("a", P);
+    ok(`HA-${id}-parted`, J(pb.at(-1)) === J(id === "text" ? ["n1 and n2"] : ["n1 and n2", "beside it"]) && !pb.some((v) => v[0] === "n1") && has(pa, "n1") && !has(pa, "n2"), "versions made one from the other that go to two accounts: each has its own, whole", { pb, pa });
     await fresh(); await wrote("a", P, "a1", "a2"); await wrote("b", P, "b1"); await wrote("a", P, "a3"); await A.T.asBefore();
     const mb = await reads("b", P), ma = await reads("a", P), mc = await reads("c", P);
     ok(`HA-${id}-before-mixed`, has(mb, "b1") && !["a1", "a2", "a3"].some((t) => has(mb, t)) && ["a1", "a2", "a3"].every((t) => has(ma, t)) && !has(ma, "b1") && !mc.length, "versions of two accounts in one history from before: each has those of its own time, whole", { mb, ma, mc });

@@ -88,7 +88,7 @@ export function rename(from: string, to: string) {
 // ---- a text, or a whiteboard: its history as the page keeps it (page/text-history.ts), and what is in it
 const board = (path: string) => path.endsWith(".board.json"), files = new Map<string, { h: TextHistory; path: string }>();
 /** Its text with `t` in it. */
-const textOf = (path: string, t: string) => (board(path) ? JSON.stringify({ format: "sagebrush-board", version: 1, title: "Plan", nodes: [{ id: "a", kind: "note", text: t, x: 0, y: 0 }], edges: [] }, null, 1) + "\n" : `# Notes\n\n${t}\n`);
+const textOf = (path: string, t: string) => (board(path) ? JSON.stringify({ format: "sagebrush-board", version: 1, title: "Plan", nodes: [{ id: "a", kind: "note", text: t, x: 0, y: 0 }, { id: "b", kind: "note", text: "beside it", x: 300, y: 0 }], edges: [] }, null, 1) + "\n" : `# Notes\n\n${t}\n`);
 // (the file as each account left it: what another one wrote is seen in a version, or not at all)
 const left = new Map<string, string>();
 export function openText(k: string, path: string) {
@@ -108,7 +108,7 @@ export async function lookText(path: string): Promise<string[][]> {
   await historiesMoved();
   const name = await historyNamed(historyOf(PLACE, path), ownerNow()), db = (await (board(path) ? openBoardHistoryDb() : openHistoryDb()))!;
   const log = await new TextLog(history as any, new IdbPatchStore(db, name), board(path) ? BOARD : undefined).init();
-  try { return log.versions().map((v) => { const t = log.textAt(v.time); return [board(path) ? JSON.parse(t).nodes[0].text : t.replace("# Notes", "").trim()]; }); } finally { await log.close(); db.close(); }
+  try { return log.versions().map((v) => { const t = log.textAt(v.time); return board(path) ? JSON.parse(t).nodes.map((x: { text: string }) => x.text) : [t.replace("# Notes", "").trim()]; }); } finally { await log.close(); db.close(); }
 }
 
 /** `id` signs in here (null: signs out), as the site says it. */
