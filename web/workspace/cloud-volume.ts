@@ -1909,8 +1909,8 @@ export class VolumeSync {
       return this.tell(s);
     };
     // (a file of ours the volume can't take beside one that isn't here: kept, and said, for the person to rename)
-    const beside = () => { const absent = [...away, ...Object.keys(unread)]; return (p: string) => absent.some((q) => q === p || inWay(q, p, false) !== null); };
-    const cant = beside(), held = [...ours.keys()].filter((p) => ours.get(p) !== null && cant(p));
+    const beside = (more: Iterable<string> = []) => { const absent = [...away, ...Object.keys(unread), ...more]; return (p: string) => absent.some((q) => q === p || inWay(q, p, false) !== null); };
+    const cant = beside(), held = [...ours.keys()].filter((p) => ours.get(p) !== null && cant(p)), heldAs = new Set(held.map((p) => ours.get(p)!));
     for (const p of held) ours.delete(p);
     // (a conflict copy the person has deleted or renamed since is dealt with: not reported)
     const standing = async () => {
@@ -1980,6 +1980,7 @@ export class VolumeSync {
     // (deletions, all looked at again after the last wait before the push: something that isn't synced may have the name of
     // any of them by now)
     if (missing.length) {
+      const staying = new Set<string>(); // (moved here, its new name not one the volume can take now: as it was there)
       const pending = new Set<string>(), still: Marked[] = [], found = await this.files.list(pending, others, pending, still), were = away.size, now = trackers(still);
       journal.look();
       for (const p of missing) {
@@ -2006,19 +2007,40 @@ export class VolumeSync {
         if (isToken(agreed[p])) {
           const m = now.get(p);
           if (!m || tokenOf(m.mark) !== agreed[p]) { this.again = true; continue; }
-          if (!m.trashed && pushed[m.path] !== agreed[p]) continue;
+          if (!m.trashed && pushed[m.path] !== agreed[p]) { staying.add(p); continue; }
         }
         if (p in agreed) changes.push({ path: p, bytes: null, mtime_ms: this.now() });
         pushed[p] = null;
       }
-      // (a file of ours that can't be beside one of those is held, as above)
-      const cant = beside();
-      if (away.size !== were) for (let i = changes.length - 1; i >= 0; i--) {
-        const p = changes[i].path;
-        if (removes(changes[i]) || !cant(p)) continue;
-        changes.splice(i, 1);
-        delete pushed[p];
-        held.push(p);
+      // (a file of ours that can't be beside one of those is held, as above; and where one was moved from, it stays, with
+      //  whatever is beside that in turn)
+      for (let more = away.size !== were || staying.size > 0; more; ) {
+        more = false;
+        const cant = beside(staying);
+        for (const c of [...changes]) {
+          if (removes(c) || !cant(c.path)) continue;
+          changes.splice(changes.indexOf(c), 1);
+          held.push(c.path);
+          const from = c.from !== undefined && pushed[c.path] === agreed[c.from] ? changes.findIndex((x) => x.path === c.from && removes(x)) : -1;
+          if (c.from === undefined) heldAs.add(pushed[c.path]!);
+          delete pushed[c.path];
+          if (from < 0) continue;
+          delete pushed[c.from!];
+          changes.splice(from, 1);
+          staying.add(c.from!);
+          more = true;
+        }
+      }
+      // (one whose contents are here, too: with its old path gone, and no other file there with the same, they would be on this
+      //  device alone. Not where that name is needed by what goes up)
+      if (heldAs.size) {
+        const there = new Set([...Object.keys(agreed).filter((p) => !(p in pushed)).map((p) => agreed[p]), ...Object.values(pushed)]);
+        for (const { path: p } of changes.filter(removes)) {
+          if (!heldAs.has(agreed[p]) || there.has(agreed[p]) || changes.some((c) => !removes(c) && inWay(p, c.path, false) !== null)) continue;
+          changes.splice(changes.findIndex((c) => c.path === p), 1);
+          delete pushed[p];
+          there.add(agreed[p]);
+        }
       }
       // (kept before it is said: with the name free again, the file is one that comes back, not one deleted here)
       if (away.size !== were) {

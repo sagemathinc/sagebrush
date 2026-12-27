@@ -71,6 +71,8 @@ const PLANTS = [
   ["…or the move alone, its old path gone since the sync looked", "|| await this.files.sha(from) !== null)", "|| true)", 1],
   ["a move takes what is at the old path by now", "...there ? {} : { of: v }", "...{}", 1],
   ["a file that isn't here is to be put together with the volume's, line by line", "if (isToken(now))", "if (false)", 1],
+  ["one held back for its name is taken off its old path", "pushed[c.path] === agreed[c.from] ?", "false ?", 1],
+  ["what is at the old name of a move that waits is sent", "staying.add(p);", "", 1],
   ["contents are let go of before the record says so", "this.saveBase({ ...base, files: next }, () => {});\n    await this.record.kept();\n    const gone", "const gone", 1],
   ["…or is kept", "await this.record.kept();\n    const gone", "const gone", 1],
 ];

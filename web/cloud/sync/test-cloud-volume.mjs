@@ -696,7 +696,9 @@ async function races(seed, count, mine = false) {
   await new VolumeSync(third, { vid, client: base, repo: await VolumeSync.open(base, mockCore, vid, pass), device: "dev-c", store: memStore() }).sync();
   const live = new Set(third.paths().map((p) => third.text(p)));
   for (const d of devices) {
-    const names_taken = taken.get(d), absent = unread.get(d), but = (f) => f.paths().filter((p) => !names_taken.has(p) && !absent.has(p) && !d.f.held?.has(p)).map((p) => p + " = " + f.text(p)).join(", ");
+    const names_taken = taken.get(d), moved = new Set(), absent = unread.get(d), but = (f) => f.paths().filter((p) => !names_taken.has(p) && !absent.has(p) && !d.f.held?.has(p)).map((p) => p + " = " + f.text(p)).join(", ");
+    // (of one held back, that was moved: its old path is still there)
+    for (const p of third.paths()) if (d.f.text(p) === undefined && [...names_taken].some((q) => d.f.text(q) === third.text(p))) names_taken.add(p), moved.add(p);
     if (but(d.f) !== but(third)) return fail(`${d.name} and the volume differ:\n  ${d.name}: ${but(d.f)}\n  the volume: ${but(third)}\n  taken: ${[...names_taken]}`);
     if (mine) count.noRoom += [...absent].filter((p) => d.f.files.size >= d.f.sync?.most).length;
     for (const p of absent) if (p !== "refused" && !(d.f.files.size >= d.f.sync?.most) && !third.text(p)?.startsWith(`later ${d.name}`)) return fail(`${d.name} says it can't read ${p}, which it can: ${third.text(p)}`);
@@ -707,7 +709,7 @@ async function races(seed, count, mine = false) {
     }
     // (a name is said to be taken only when it is: a notebook's, or with something in its way, here or there)
     const all = [...(d.f.ws ? [...d.f.ws.entries.values()].filter((e) => e.kind !== "folder").map((e) => e.path.slice(7)) : []), ...third.paths()];
-    for (const p of names_taken) if ((!d.f.ws && !mine) || (!p.endsWith(".ipynb") && !all.some((q) => inWay(q, p, true) !== null))) return fail(`${d.name} says ${p} is taken, and nothing takes it`);
+    for (const p of names_taken) if (!moved.has(p) && ((!d.f.ws && !mine) || (!p.endsWith(".ipynb") && !all.some((q) => inWay(q, p, true) !== null)))) return fail(`${d.name} says ${p} is taken, and nothing takes it`);
     count.taken += names_taken.size;
     // (not an older version of one it can't read. But a file that isn't the account's is as much there at such a path as at any)
     // (nor one with the same bytes that isn't the account's)
@@ -3074,6 +3076,44 @@ try {
     d.b.onList = () => d.b.notebook("x/n.ipynb");
     const s = await d.sb.sync(), t = await rest(d.sb, d.sa, d.sb);
     ok([s, t].every((x) => x.state === "idle" && x.name_taken?.slice().sort().join() === "x,x/y") && all(d.a) === "x=one" && d.b.text("x/y") === "mine", "a file of ours beside a notebook that took the name: held: " + JSON.stringify({ s, t, a: all(d.a), b: all(d.b) }));
+  }
+  // (…one moved there, the name taken before the sync or just before the push: its old path stays on the volume until the
+  //  file can go up under another name, or is deleted here. Not one whose contents another file there has too)
+  for (const late of [false, true]) for (const then of ["moved on", "deleted"]) {
+    const d = await pair("workspace"), taken = () => d.b.notebook("x/n.ipynb");
+    for (const [p, t] of [["x", "one"], ["w", "two"], ["v", "three"], ["v2", "three"]]) d.a.put(p, t);
+    await d.sa.sync();
+    await d.sb.sync();
+    d.b.del("x");
+    d.b.del("w");
+    d.b.put("x/y", "two");
+    d.b.del("v2");
+    d.b.put("x/z", "three");
+    if (late) d.b.onList = taken; else taken();
+    const s = await rest(d.sb, d.sa, d.sb), a = all(d.a), gen = await d.gen();
+    await d.sb.sync();
+    const still = (await d.gen()) === gen;
+    d.b.del("x/y");
+    d.b.del("x/z");
+    if (then === "moved on") d.b.put("u", "two");
+    const t = await rest(d.sb, d.sa, d.sb);
+    ok(s.state === "idle" && s.name_taken?.slice().sort().join() === "x,x/y,x/z" && a === "v=three w=two x=one" && still && t.state === "idle" && t.name_taken?.join() === "x" && all(d.a) === (then === "deleted" ? "v=three x=one" : "u=two v=three x=one"),
+      `a file moved beside a notebook that took the name${late ? " just before the push" : ""}: its old path stays there, until it is ${then}: ` + JSON.stringify({ s, still, t, was: a, a: all(d.a), b: all(d.b) }));
+  }
+  // (…but not where that path is a folder's by now, whose files go up)
+  for (const late of [false, true]) {
+    const d = await pair("workspace"), taken = () => d.b.notebook("x/n.ipynb");
+    d.a.put("x", "one");
+    d.a.put("w", "two");
+    await d.sa.sync();
+    await d.sb.sync();
+    d.b.del("x");
+    d.b.del("w");
+    d.b.put("x/y", "two");
+    d.b.put("w/in", "three");
+    if (late) d.b.onList = taken; else taken();
+    const s = await rest(d.sb, d.sa, d.sb);
+    ok(s.state === "idle" && s.name_taken?.slice().sort().join() === "x,x/y" && all(d.a) === "w/in=three x=one" && d.b.text("x/y") === "two", `a file moved beside a notebook that took the name${late ? " just before the push" : ""}, a folder where it was: that goes up: ` + JSON.stringify({ s, a: all(d.a), b: all(d.b) }));
   }
 
   // ---- three timings of two tabs, each at the step named
