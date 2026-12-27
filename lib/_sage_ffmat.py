@@ -1684,7 +1684,13 @@ def _coerced_eq(x, y):
     if getattr(type(y), "_no_scalar", False) or groups is not None and isinstance(y, groups._MatrixGroupElement):
         return y == x
     import _sage_matrix
-    x, y = _sage_matrix._by_entries(x), _sage_matrix._by_entries(y)
+    for a, b in ((x, y), (y, x)):
+        if isinstance(a, _sage_matrix.Matrix) and type(a) is not _sage_matrix.Matrix:
+            # (made by a join, which records its ring)
+            r = a._equal(b)
+            if r is not None:
+                return r
+    x, y = _sage_matrix._typed(x), _sage_matrix._typed(y)
     # A nonconstant polynomial cannot equal a matrix of constants.
     # Compare constant polynomials by their scalar coefficients.
     if _sage_matrix._poly_scalar(y) and _sage_matrix._polynomials_ring(x) is None:

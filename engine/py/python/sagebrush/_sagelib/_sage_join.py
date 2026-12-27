@@ -6,6 +6,7 @@ The ring of the result is the parent of a + b for a in A's ring and b in B's,
 for both methods alike; each entry is converted into it by itself.  Loaded at
 the first join."""
 
+import functools as _ft
 import sys as _sys
 
 import _sage_matrix as _sm
@@ -29,7 +30,7 @@ def _operand(M, how):
     if getattr(M, "_is_ffmatrix", False):
         return M._base, None, M._ncols, False, True
     if isinstance(M, _sm.Matrix):
-        R = M._poly
+        R = M._poly if type(M) is _sm.Matrix else M._over
         if R is not None:
             return R, M._rows, M.ncols(), False, True
         R = M._base
@@ -166,6 +167,10 @@ def _candidates(R, S, ff):
         yield ff._meet_ring(R, S)
     except _FAILS:
         pass
+    for P, B in ((R, S), (S, R)):
+        if type(P).__name__ == "PolynomialRing_padic_":
+            # (1/5 beside x of Zp(5)['x']: over Qp(5))
+            yield P.base_ring().fraction_field()[P.variable_name()]
 
 
 def _goes(R, T, ff):
@@ -209,7 +214,7 @@ def _goes(R, T, ff):
 _QUOTIENTS = frozenset(("QuotientRing_", "_QuadraticQuotient"))
 
 # (rings of polynomials, their fractions, and series: each over a ring of coefficients)
-_OVER_A_RING = frozenset(("PolynomialRing_", "PolynomialRing_nf_", "PolynomialRing_ff_", "PolynomialRingInexact", "MPolynomialRing_",
+_OVER_A_RING = frozenset(("PolynomialRing_", "PolynomialRing_nf_", "PolynomialRing_ff_", "PolynomialRingInexact", "PolynomialRing_padic_", "MPolynomialRing_",
                           "_FractionField", "_TowerRing", "_SeriesPolynomialRing", "SeriesRing_"))
 
 
@@ -317,11 +322,198 @@ def _made(T, rows, m, n):
             return _made_ff(T, rows, n, ff)
         if _padic(T):
             return sa.matrix(T, m, n, [x for r in rows for x in r])
+        if type(T(0)).__name__ not in _sm._POLYNOMIALS:
+            return _joined(T, rows, n)
         poly, base = T, sa.SR
-    M = _sm.Matrix.__new__(_sm.Matrix)
-    M._base, M._poly, M._rows, M._nc = base, poly, _sm._one_arguments(rows) if T is sa.SR else rows, n
-    M._subdiv, M._immutable = None, False
+    return _filled(_sm.Matrix.__new__(_sm.Matrix), base, poly, _sm._one_arguments(rows) if T is sa.SR else rows, n)
+
+
+def _filled(M, base, poly, rows, n, subdiv=None):
+    M._base, M._poly, M._rows, M._nc = base, poly, rows, n
+    M._subdiv, M._immutable = subdiv, False
     return M
+
+
+def _joined(T, rows, n, subdiv=None):
+    M = _filled(Matrix.__new__(Matrix), _sm._sa().SR, None, rows, n, subdiv)
+    M._over = T
+    return M
+
+
+class Matrix(_sm.Matrix):
+    """A matrix that records the ring T of its entries, elements of T, where T
+    is none of ZZ, QQ, SR and polynomials and the matrix typed in tells none:
+    series, quotient rings, intervals.
+
+    One rule: in every operation it is the matrix that its entries give when
+    they are typed in (_typed).  The ring is only told (base_ring, parent, the
+    rows handed out), used to convert an entry that is set, handed on to the
+    sums, multiples, products and parts (_RINGS) that stay over it, and asked
+    where the matrix typed in is refused an answer (_BY_RING).
+
+    EXAMPLES::
+
+        sage: q = QuadraticField(2, 's')[['q']].gen(); M = matrix([[q, 1]]).stack(matrix([[1, 2]]))
+        sage: M/2, (M/2).base_ring() == M.base_ring(), M.change_ring(M.base_ring()) == M
+        (
+        [1/2*q   1/2]
+        [  1/2     1], True, True
+        )
+    """
+    __slots__ = ("_over",)
+
+    def base_ring(self):
+        return self._over
+
+    def _typed(self):
+        """The matrix typed in, with the same rows, not copied."""
+        M = _filled(_sm.Matrix.__new__(_sm.Matrix), self._base, None, self._rows, self._nc, self._subdiv)
+        M._immutable = self._immutable
+        return M
+
+    def _recorded(self):
+        """The matrix over its ring as one of polynomials is over theirs."""
+        M = self._typed()
+        M._poly = self._over
+        return M
+
+    def _vector(self, entries):
+        return _sm._in_ring(self._over, _sm.Vector(entries))
+
+    def _entry(self, x):
+        return _sm._mp()._converted(self._over, x)
+
+    def __getitem__(self, ij):
+        return self._with_ring(_sm.Matrix.__getitem__(self, ij))
+
+    def _equal(self, o):
+        """Whether self equals the matrix o in the ring where the two meet;
+        None when o is anything else, or is over ZZ or QQ, or doesn't tell its
+        ring."""
+        sa, R = _sm._sa(), o.base_ring() if isinstance(o, _sm.Matrix) else None
+        if R is None or R is sa.SR or R is sa.ZZ or R is sa.QQ:
+            return None
+        if self.dimensions() != o.dimensions():
+            return False
+        try:
+            T = _common(self._over, R)
+            return all(bool(T(u) == T(v)) for r, s in zip(self._rows, o._rows) for u, v in zip(r, s))
+        except _FAILS:
+            return None
+
+    def _beside(self, f, o, op, args, kw):
+        """f(o, self, *args), f the method of a matrix or vector o for op."""
+        try:
+            r = f(o, self._typed(), *args, **kw)
+        except _FAILS as e:
+            if not _refusal(e, op == "solve"):
+                raise
+            return _by_ring(f, (o, self) + args, kw, e)
+        return self._with_ring(r) if op in ("+", "-", "*") else r
+
+    def _with_ring(self, r, *others):
+        """r, computed from self (and others) with the typed matrices: when it
+        is a matrix that tells no ring, over the one where its entries meet
+        self's ring; anything else as it is."""
+        if type(r) is not _sm.Matrix or r._poly is not None or r._base is not self._base:
+            return r
+        try:
+            T = _common(self._over, _entries_ring(r._rows)[0] or _sm._sa().ZZ)
+            for o in others:
+                if type(o) is Matrix:
+                    T = _common(T, o._over)
+            if T is r._base or type(T(0)).__name__ in _sm._POLYNOMIALS:
+                return r
+            return _joined(T, _elements(r._rows, T), r.ncols(), r._subdiv)
+        except _FAILS:
+            return r
+
+
+_SOLVES = ("solve_right", "solve_left")
+
+
+def _refusal(e, solving):
+    """Whether the exception e says that the entries as they are don't do;
+    solving: also that one has no inverse in its ring (2 in that over ZZ)."""
+    return isinstance(e, (TypeError, AttributeError, NotImplementedError)) or solving and isinstance(e, (ArithmeticError, ValueError))
+
+
+def _in_common(A, B):
+    """The matrix A and the matrix or vector B as typed in with their entries
+    in the ring of the join of A and B; TypeError when both are over it."""
+    a, b = _operand(A, "stack"), _operand(B, "stack")
+    T, out = _common(a[0], b[0]), []
+    if T is a[0] and T is b[0]:
+        raise TypeError("the two have one ring")
+    for X, (R, rows, n, vec, own) in ((A, a), (B, b)):
+        rows = _converted(X._rows if rows is None else rows, R, T, own)
+        out.append(_sm.Vector(rows[0]) if vec else _joined(T, rows, n)._typed())
+    return out
+
+
+def _by_ring(f, args, kw, refusal):
+    """f(*args) with the ring that the joined matrices among args record.
+    refusal: how the matrices typed in were refused, an exception or None for
+    NotImplemented; it stands when this is refused too."""
+    try:
+        if f.__name__ in _SOLVES:
+            return f(*_in_common(*args[:2]), *args[2:], **kw)
+        r = f(*(x._recorded() if type(x) is Matrix else x for x in args), **kw)
+    except _FAILS:
+        r = NotImplemented
+    if r is NotImplemented:
+        if refusal is None:
+            return r
+        raise refusal
+    if type(r) is _sm.Matrix and r._poly is not None and type(r._poly(0)).__name__ not in _sm._POLYNOMIALS:
+        return _joined(r._poly, r._rows, r.ncols(), r._subdiv)
+    return r
+
+
+# what works on the matrix itself: its shape, entries, lines and text
+_OWN = frozenset(("parent", "nrows", "ncols", "dimensions", "is_square", "rows", "row", "columns", "column", "list", "dict", "set_column", "set_immutable",
+                  "is_immutable", "is_mutable", "str", "subdivide", "subdivisions", "get_subdivisions", "augment", "stack",
+                  "__init__", "__iter__", "__eq__", "__setitem__", "__copy__", "__deepcopy__", "__hash__", "__repr__"))
+# what stays over the ring: these with a matrix, vector or number, and a power that isn't negative
+_RINGS = frozenset(("__add__", "__radd__", "__sub__", "__rsub__", "__mul__", "__rmul__", "__neg__", "__truediv__", "__pow__", "__xor__", "transpose",
+                    "matrix_from_rows_and_columns"))
+# what the ring answers where the matrix typed in is refused
+_BY_RING = _RINGS - {"__pow__", "__xor__"} | {"__call__", "subs", "apply_map", *_SOLVES}
+
+
+def _on_typed(name, f):
+    """The method f of a matrix for one that records its ring: run on the
+    matrix typed in."""
+    held, reflected = name in _RINGS, name in ("__radd__", "__rsub__", "__rmul__")
+    @_ft.wraps(f)
+    def g(self, *args, **kw):
+        o = args[0] if args else None
+        if reflected and isinstance(o, _sm.Matrix):
+            return NotImplemented  # (o's own method comes first)
+        A = self._typed()
+        try:
+            r = f(A, *map(_sm._typed, args), **kw)
+        except _FAILS as e:
+            if name not in _BY_RING or not _refusal(e, name in _SOLVES):
+                raise
+            return _by_ring(f, (self,) + args, kw, e)
+        if r is NotImplemented:
+            return _by_ring(f, (self,) + args, kw, None)
+        if r is A:
+            return self
+        if not held or name in ("__pow__", "__xor__") and not (isinstance(o, int) and o >= 0) or name == "__truediv__" and hasattr(o, "nrows"):
+            return r
+        return self._with_ring(r, o)
+    return g
+
+
+for _k, _f in list(_sm.Matrix.__dict__.items()):
+    if _k in Matrix.__dict__ or _k in _OWN or _k[0] == "_" and _k[:2] != "__":
+        continue
+    if isinstance(_f, property):
+        setattr(Matrix, _k, property(_on_typed(_f.fget.__name__, _f.fget)))
+    elif callable(_f) and hasattr(_f, "__name__"):
+        setattr(Matrix, _k, _on_typed(_f.__name__, _f))
 
 
 def _made_ff(T, rows, n, ff):

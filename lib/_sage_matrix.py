@@ -3693,7 +3693,6 @@ class Matrix:
         """
         if self._base is _sa().ZZ:
             return Matrix(_sa().QQ, self._rows, self._nc).echelon_form()
-        self = _by_entries(self)
         if self._poly is not None:
             import _sage_matrix_sr
             return _sage_matrix_sr.field_echelon_form(self)
@@ -5663,50 +5662,20 @@ def _in_ring(P, r):
     return _mp()._in_ring(P, r)
 
 
-def _by_entries(A):
-    """A, or for a matrix that records a ring other than one of polynomials
-    (a join over power series, a quotient ring, intervals) the matrix that
-    its entries give when they are typed in, which records none: elimination
-    works on the entries of such a ring.
+def _typed(A):
+    """A, or for a matrix made by a join that records its ring (series,
+    intervals, a quotient ring) the matrix that its entries give when they are
+    typed in: every operation works on that one (_sage_join.Matrix).
 
     EXAMPLES::
 
-        sage: q = QQ[['q']].gen(); W = matrix([[q, 1], [0, 1]]).augment(identity_matrix(2)); W.rank(), W.pivots()
-        (2, (0, 1))
-    """
-    P = A._poly if isinstance(A, Matrix) else None
-    if P is None or type(P(0)).__name__ in _POLYNOMIALS:
-        return A
-    M = Matrix(_sa().SR, [], A.ncols())
-    M._rows = [list(r) for r in A._rows]
-    return M
-
-
-def _both_by_entries(A, B):
-    """The operands A and B; both by their entries (_by_entries) where one
-    records a ring other than one of polynomials and sagebrush doesn't know
-    the ring where that meets the other's.
-
-    EXAMPLES::
-
-        sage: q = QQ[['q']].gen(); M = matrix([[q]]).stack(matrix([[1]])); M*(1/q), M*matrix([[1/q]]) == M/q
+        sage: q = QQ[['q']].gen(); M = matrix([[q]]).stack(matrix([[1]])); matrix([[1/q]])*M[:1], M*(1/q), M == 3
         (
-        [   1]
-        [q^-1], True
+             [   1]
+        [1], [q^-1], False
         )
     """
-    a, b = (_by_entries(X) for X in (A, B))
-    if a is A and b is B or type(B) in (int, _F, str, list, tuple) or B is None:
-        return A, B
-    f = _ffmat()
-    if type(B) in (float, complex) or any(isinstance(X, Matrix) and X._poly is None and f._unrecorded(X) for X in (A, B)):
-        return a, b
-    R, S = (X.base_ring() if isinstance(X, (Vector, Matrix)) or _is_ffvector(X) or getattr(X, "_is_ffmatrix", False) else f._scalar_parent(X) for X in (A, B))
-    try:
-        P = None if S is None else f._meet_ring(R, S)
-    except NotImplementedError:
-        P = None
-    return (a, b) if P is None else (A, B)
+    return A._typed() if isinstance(A, Matrix) and type(A) is not Matrix else A
 
 
 def _as_held(A, M):
@@ -5722,12 +5691,11 @@ def _over_one(f, op, left=False):
     @_ft.wraps(f)
     def g(self, *args, **kw):
         o = args[0] if args else None
+        if isinstance(o, Matrix) and type(o) is not Matrix:
+            return o._beside(g, self, op, args[1:], kw)
         if _polynomials_ring(self) is None and type(o).__name__ not in _POLYNOMIALS and not (
                 (isinstance(o, (Vector, Matrix)) or _is_ffvector(o) or getattr(o, "_is_ffmatrix", False)) and _polynomials_ring(o) is not None):
             return f(self, *args, **kw)
-        a, b = _both_by_entries(self, o)
-        if a is not self or b is not o:
-            return g(a, b, *args[1:], **kw)
         return getattr(_mp(), {"solve": "_solve_over_one", "dot": "_dot_over_one", "cross": "_cross_over_one"}.get(op, "_over_one"))(f, op, left)(self, *args, **kw)
     return g
 
@@ -5748,8 +5716,6 @@ def _normal_form(f):
     _sage_matrix_poly."""
     @_ft.wraps(f)
     def g(self, *args, **kw):
-        if self._poly is not None and f.__name__ != "charpoly":
-            self = _by_entries(self)
         return f(self, *args, **kw) if self._poly is None else _mp()._normal_form(f, self, args, kw)
     return g
 

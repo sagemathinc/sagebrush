@@ -14,7 +14,7 @@ import math as _math
 from fractions import Fraction as _F
 
 from _sage_matrix import (Matrix, Vector, _shape, _sa, _norm, _bounded_list, _sr_rational, _symbolic_entry,
-                          _loose_matrix, _by_entries, _POLYNOMIALS)
+                          _loose_matrix, _POLYNOMIALS)
 
 # the most rows or columns of a matrix whose eigenvalues are looked for
 _SR_MAX = 16
@@ -651,7 +651,6 @@ def echelon_form(a, fractions=False):
 
 
 def pivots(a):
-    a = _by_entries(a)
     F = _fractions(a)
     if F is not None:
         return tuple(_field_echelon(a._rows, a.ncols(), F)[1])
@@ -660,7 +659,6 @@ def pivots(a):
 
 
 def rank(a):
-    a = _by_entries(a)
     F = _fractions(a)
     if F is not None:
         return len(_field_echelon(a._rows, a.ncols(), F)[1])
@@ -725,7 +723,6 @@ def det(a):
         sage: matrix([[a, b], [b, a]]).det(), matrix(SR, 4, 4, lambda i, j: x if i == j else i - j).det()
         (a^2 - b^2, x^4 + 20*x^2)
     """
-    a = _by_entries(a)
     if a.nrows() == 1 and getattr(a, "_poly", None) is None and _ffmat_loose(a):
         return a._rows[0][0]   # (an entry of any ring, even one without its 0 and 1)
     rows, ctx, P = _square_rows(a)
@@ -894,8 +891,9 @@ def charpoly(a, var):
         # (power series, intervals, ... typed in: over the ring that a join records)
         from _sage_join import join
         M = join(a, Matrix(_sa().ZZ, [[]] * a.nrows(), 0), "augment")
-        if getattr(M, "_poly", None) is not None:
-            return M.charpoly(var)
+        if isinstance(M, Matrix) and M.base_ring() is not _sa().SR:
+            import _sage_matrix_poly
+            return _sage_matrix_poly._charpoly(M, var)
     rows, ctx = _entry_rows(a._rows, a.ncols())
     R = PolynomialRing(_sa().SR, var)
     # (made without R's conversion, which takes a function for its expression)
@@ -911,7 +909,6 @@ def adjugate(a):
         sage: matrix(SR, [[10.0^20, 0], [0, 1]]).adjugate()[0, 0]  # sagebrush only
         1
     """
-    a = _by_entries(a)
     rows, ctx, P = _square_rows(a)
     if not rows:
         raise TypeError("the adjugate of a 0 x 0 matrix is not defined")
@@ -973,7 +970,6 @@ def inverse(a):
         [   1/x -1/2/x]
         [     0    1/2]
     """
-    a = _by_entries(a)
     n, F = a.nrows(), _fractions(a)
     _shape(n, 2 * n)
     if F is None and _series_inexact(a):
@@ -998,7 +994,6 @@ def solve_right(a, B, check=True):
         ValueError: matrix equation has no solutions
     """
     from _sage_matrix import _polynomials_ring
-    a, B = _by_entries(a), _by_entries(B)
     m, n, is_vec = a.nrows(), a.ncols(), not isinstance(B, Matrix)
     k = 1 if is_vec else B.ncols()
     if (len(B) if is_vec else B.nrows()) != m:
@@ -1042,7 +1037,6 @@ def right_kernel(a, basis="echelon"):
     """
     from _sage_matrix import _kernel_format
     from _sage_free_module import FreeModule_
-    a = _by_entries(a)
     m, n = a.nrows(), a.ncols()
     basis = _kernel_format(basis, _sa().SR)
     _fractions(a, "the kernel")

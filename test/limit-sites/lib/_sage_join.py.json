@@ -8,5 +8,10 @@
   "class": "coverage",
   "owner": "Sage-mode matrices",
   "reason": "Sage has the common ring (intervals or p-adic numbers with polynomials, series or symbols) and Sagebrush has none yet; independent of size"
+ },
+ "lib/_sage_join.py :: _refusal :: return isinstance(e, (TypeError, AttributeError, NotImplementedError)) or solving and isinstance(e, (ArithmeticError, ValueError)) #0": {
+  "class": "none",
+  "owner": "Sage-mode matrices",
+  "reason": "where the matrix typed in is refused, the joined one asks the ring that it records; nothing is refused here"
  }
 }
