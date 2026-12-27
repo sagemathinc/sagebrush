@@ -8,6 +8,7 @@ import { fileURLToPath } from "node:url";
 import { join } from "node:path";
 import { withoutPlotlyNotice } from "./plotly-notices.mjs";
 import { AGENTS_NOTICES, agentsOnly, withoutAgentsNotices } from "./agents-notices.mjs";
+import { PACKS_NOTICES, withoutPacksNotices } from "./packs-notices.mjs";
 const root = fileURLToPath(new URL("..", import.meta.url));
 const full = readFileSync(join(root, "packages/sagebrush/THIRD-PARTY-NOTICES.txt"), "utf8");
 const deps = JSON.parse(readFileSync(join(root, "web/js-dependencies.json"), "utf8")).packages;
@@ -43,4 +44,14 @@ test("withoutAgentsNotices: no section leaves the text as it is; a second sectio
   assert.ok(agentsOnly({ in: ["the Agents page's open models (agents/open-models.js)"] }));
   assert.ok(!agentsOnly({ in: ["the Agents page's open models (agents/open-models.js)", "the notebook page"] }));
   assert.ok(!agentsOnly({ in: [] }));
+});
+
+test("the engine worker's copy leaves out the packs' section, and only that", () => {
+  const without = withoutPacksNotices(full), at = full.indexOf(`\n${PACKS_NOTICES}\n`) + 1;
+  assert.ok(at > 0 && !without.includes(PACKS_NOTICES));
+  assert.ok(without.startsWith(full.slice(0, at)) && full.endsWith(without.slice(at)) && /^(### |== )/.test(without.slice(at)));
+  assert.equal(withoutPacksNotices("a\n"), "a\n");
+  assert.equal(withoutPacksNotices(`a\n${PACKS_NOTICES}\n\nx: y\n### B\nb\n`), "a\n### B\nb\n");
+  assert.throws(() => withoutPacksNotices(`a\n${PACKS_NOTICES}\nx\n`), /must follow/);
+  assert.throws(() => withoutPacksNotices(`a\n${PACKS_NOTICES}\nx\n${PACKS_NOTICES}\nx\n### B\n`), /at most once/);
 });
