@@ -1998,11 +1998,23 @@ export function createFiles(hooks: TreeHooks) {
       e.dataTransfer.effectAllowed = "move"; e.dataTransfer.setData(PLACE, "1");
       elOf(r.key)?.classList.add("dragging");
     });
+    /** The place at this height where no row is, as in the room above a place: of the two around it, the one on the side the
+     *  drag comes from (so it goes just there, whichever way it's dragged). Past the ends: the first or the last. */
+    const nearAt = (y: number): string | undefined => {
+      let above = -1, below = -1;
+      for (let i = win.s; i < win.e; i++) {
+        const b = elOf(rows[i].key)?.getBoundingClientRect();
+        if (!b) continue;
+        if (b.top <= y && y < b.bottom) return rows[i].place;
+        if (b.bottom <= y) above = i; else if (below < 0) below = i;
+      }
+      return rows[below < 0 || (above >= 0 && rows.findIndex((r) => r.place === moving) <= above) ? above : below]?.place;
+    };
     /** The place it would take the place of, let go here. */
     const placeAt = (e: DragEvent): Row | null => {
       if (!moving || !e.dataTransfer?.types.includes(PLACE)) return null;
-      const on = rowOf((e.target as Element).closest?.<HTMLElement>(".ft-row")?.dataset.key), all = rows.filter((r) => r.kind === "place"), to = on ? all.find((r) => r.place === on.place) : e.clientY < (elOf(all[0]?.key)?.getBoundingClientRect().bottom ?? 0) ? all[0] : all.at(-1);
-      return to && to.place !== moving ? to : null;
+      const on = rowOf((e.target as Element).closest?.<HTMLElement>(".ft-row")?.dataset.key), place = on ? on.place : nearAt(e.clientY);
+      return place === moving ? null : rows.find((r) => r.kind === "place" && r.place === place) ?? null;
     };
     const line = (x: HTMLElement | null, cls: string) => { for (const y of root!.querySelectorAll(".ft-above, .ft-below")) if (y !== x || !y.classList.contains(cls)) y.classList.remove("ft-above", "ft-below"); x?.classList.add(cls); };
     root.addEventListener("dragover", (e) => {
