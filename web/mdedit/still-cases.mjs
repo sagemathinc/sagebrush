@@ -2,6 +2,7 @@
 // The same Markdown read and edited, in a file and a notebook cell.
 export const samples = {
   table: "| Name | Price | Label |\n|:--|--:|:--:|\n| a | " + "Q".repeat(130) + " | word |\n| other | $x^2$ | a longer label with several words |",
+  tasks: "- [ ] first $x$\n\n  - [x] inner $a$\n  - [ ] inner two\n\n- [x] second",
 };
 
 // Run in the page. Measure words, including those in code and those read right to left, and the boxes and formulas.
