@@ -43,8 +43,8 @@ export type Host = {
   /** The page is about to load afresh: what is typed here saved first; whether nothing here would be lost. (Without
    *  it, flush says: rejected, something isn't saved.) */
   leave?: () => Promise<boolean>;
-  /** Whether text here isn't in its file, now. */
-  unsaved?: () => boolean;
+  /** Whether text here isn't in its file, now. On "reload", only what the browser won't ask about. */
+  unsaved?: (on?: "reload") => boolean;
   /** Closing: saved, or kept as a copy, or (false) neither, and then it stays (ART-C2/C4 r3). */
   release?: () => Promise<Released>;
   /** Closing without keeping anything. */

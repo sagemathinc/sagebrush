@@ -262,7 +262,7 @@ async function followLock(back: boolean) {
   leaving = true;
   if (locked || others) {
     if (locked) await Promise.all([flushPage(3000), Promise.race([Promise.all(files.map(async (f) => f.flush?.())).catch(() => {}), new Promise((r) => setTimeout(r, 3000))])]);
-    const k = others ? 0 : files.reduce((n, f) => n + (f.unsaved?.() ?? 0), 0);
+    const k = others ? 0 : files.reduce((n, f) => n + (f.unsaved?.("reload") ?? 0), 0);
     const stay = others || (k > 0 && !confirm(unsavedQuestion(k, "Leave it anyway?")));
     // (before the page is loaded again: the browser may ask too, and what comes of that isn't told)
     const why = others || signedInHere() ? OTHERS_WHY : NOBODY;
@@ -447,12 +447,13 @@ const SITE_KEY_DB = "sagebrush-site-key-v1";
 
 /** What a page tells the account control (the Agents page sets them): `flush` saves its open files' edits and sends My
  *  files' changes; `unsent` counts the changes still not in Cloud after (null: it can't be known yet); `unsaved` the open files whose edits still
- *  aren't saved after (a save refused: changed elsewhere meanwhile), which leaving the page would drop. */
+ *  aren't saved after (a save refused: changed elsewhere meanwhile), which leaving the page would drop. On "reload"
+ *  omit edits the browser itself will ask about. */
 /** `close`: lets go of the workspace, for good (`why`: what a save says then). `others`: OpenFiles'. `signOut`: asks whether to sign out, and does what it means here, given how many
  *  changes aren't in Cloud (null: not known), once `leave` (what's open let go of) says it may; null where that is the plain question's.
  *  `opening`: whether that can be asked, once My files has opened here or can't; null: nothing to wait for. `begun`: whether
  *  something begun here may still make this browser one of the account's. */
-type PageHooks = { opening?: () => Promise<boolean> | null; begun?: () => Promise<boolean>; close?: (why: string) => void; others?: () => boolean; signOut?: (unsent: number | null, leave?: () => Promise<boolean>) => Promise<boolean> | null; flush?: () => Promise<unknown>; unsent?: () => Promise<number | null>; unsaved?: () => number };
+type PageHooks = { opening?: () => Promise<boolean> | null; begun?: () => Promise<boolean>; close?: (why: string) => void; others?: () => boolean; signOut?: (unsent: number | null, leave?: () => Promise<boolean>) => Promise<boolean> | null; flush?: () => Promise<unknown>; unsent?: () => Promise<number | null>; unsaved?: (on?: "reload") => number };
 const pageHooks = (): PageHooks => ((globalThis as { __sbAccountHooks?: PageHooks }).__sbAccountHooks ?? {});
 const flushPage = (ms: number) => { const f = pageHooks().flush; return f ? Promise.race([f().then(() => {}, () => {}), new Promise<void>((r) => setTimeout(r, ms))]) : Promise.resolve(); };
 const unsavedOpen = () => { try { return pageHooks().unsaved?.() ?? 0; } catch { return 0; } };

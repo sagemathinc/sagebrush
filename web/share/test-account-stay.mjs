@@ -6,7 +6,7 @@
 //     nothing any more, also once that account is back;
 //   - a page asleep all the while another account was in stays as it is, says so, and saves nothing any more;
 //   - the same person signed out and in again has all they typed.
-//   SAGEBRUSH_AGENTS=1 bun web/build.ts && node web/share/test-account-stay.mjs [notebook] [space] [shared] [agents] [board] [asleep] [again]
+//   SAGEBRUSH_AGENTS=1 bun web/build.ts && node web/share/test-account-stay.mjs [notebook] [space] [shared] [agents] [agents-space] [board] [asleep] [again]
 import { startDev } from "./serve-dev.mjs";
 import { device } from "../workspace/cloud-devices.mjs";
 
@@ -18,7 +18,7 @@ const J = JSON.stringify, sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const quiet = (p) => p.then(() => true, () => false);
 let failures = 0, count = 0;
 const ok = (c, msg, detail) => { count++; console.log((c ? "ok   " : "FAIL ") + msg + (!c && detail !== undefined ? "  " + J(detail).slice(0, 900) : "")); if (!c) failures++; };
-const D = await device();
+const D = await device({ args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"] });
 // (every question of a page or the browser, by its tab: one of the kind `stay` is told to stay, any other one yes)
 const asked = [];
 let stay = "beforeunload";
@@ -129,9 +129,9 @@ try {
     await S.ev(`${W}.create(${J(path)}, { content: ${J(J(SPACE))} }).then(() => true)`);
     return tab(`/space/?file=${encodeURIComponent(path)}`, `globalThis.space3d?.space?.nodes.length === 2`);
   };
-  // (a board moved a step by the arrow key, as a person does)
-  const nudge = (P) => async () => {
-    await P.ev(`(() => { if (${el("tools")}.hidden) ${el("edit")}.click(); const s = ${el("pick")}; s.value = "n0"; s.dispatchEvent(new Event("change")); document.activeElement?.blur(); return true; })()`);
+  // (an object moved a step by the arrow key, on the space page or in a frame beside a chat)
+  const nudge = (P, win = "window") => async () => {
+    await P.ev(`(() => { const w = ${win}, c = (id) => w.document.querySelector('[data-c="' + id + '"]'); w.focus(); if (c("tools").hidden) c("edit").click(); const s = c("pick"); s.value = "n0"; s.dispatchEvent(new w.Event("change")); w.document.activeElement?.blur(); return true; })()`);
     await key(P, "ArrowRight", "ArrowRight", 39);
     await sleep(200);
   };
@@ -225,17 +225,22 @@ try {
     }
   }
 
+  const besideChat = async (name) => {
+    const ROW = `[...document.querySelectorAll('#side-files-body .ft-row')].find((r) => r.dataset.place === "browser" && r.querySelector('.ft-name')?.textContent === ${J(name)})`;
+    const P = await tab("/agents/?ui=next&chat&speed=20", "window.__pageFiles?.w");
+    await P.send("Page.bringToFront");
+    await P.until(`!!${ROW}`, 20000);
+    await P.ev(`(${ROW}.click(), true)`);
+    return P;
+  };
+
   // (a text too long to be kept as a draft: the browser asks about it, once the page's own question is told yes)
   const LONG = "(() => { const t = document.querySelector('#editor textarea, #editor .mb'); t.focus(); return !!t; })()";
   if (want("agents")) for (const [who, label] of [[B, "the Agents page, another account comes in"], [null, "the Agents page, signed out"]]) {
     asked.length = 0;
     const name = who ? "other.txt" : "out.txt", TA = `[...document.querySelectorAll('#artifacts textarea.code-edit')].find((t) => t.offsetParent !== null)`;
-    const ROW = `[...document.querySelectorAll('#side-files-body .ft-row')].find((r) => r.dataset.place === "browser" && r.querySelector('.ft-name')?.textContent === ${J(name)})`;
     await S.ev(`${W}.putFile(${J("/" + name)}, new TextEncoder().encode("as it was")).then(() => true)`);
-    const P = await tab("/agents/?ui=next&chat&speed=20", "window.__pageFiles?.w");
-    await P.send("Page.bringToFront");
-    await P.until(`!!${ROW}`, 20000);
-    await P.ev(`(${ROW}.click(), true)`);
+    const P = await besideChat(name);
     const edit = async () => {
       const button = `[...document.querySelectorAll('#artifacts .mode-toggle')].find((x) => x.offsetParent && /Edit/.test(x.textContent))`;
       await P.until(`!!${TA} || !!${button}`, 20000);
@@ -248,6 +253,28 @@ try {
     const says = await P.ev(`[...document.querySelectorAll('#artifacts .saved, #artifacts .pane-bar, #toast')].filter((x) => !x.hidden).map((x) => x.textContent).join(" | ")`);
     ok(says.includes(who ? OTHER : OUT), `${label}: …and the file's own line says so`, says);
     await shut(P);
+  }
+
+  if (want("agents-space")) for (const leave of [true, false]) {
+    const name = leave ? "Leave.space.json" : "Stay.space.json";
+    await S.ev(`${W}.create(${J("/" + name)}, { content: ${J(J(SPACE))} }).then(() => true)`);
+    const P = await besideChat(name);
+    await P.ev("(window.__same = true)");
+    const frame = "document.querySelector('#artifacts .space-frame')?.contentWindow", view = `${frame}?.space3d`;
+    await P.until(`${view}?.space?.nodes.length === 2`, 30000);
+    await nudge(P, frame)();
+    await P.until(`${view}?.unsaved`, 5000);
+    const x = await P.ev(`${view}.objects[0].position.x`);
+    asked.length = 0;
+    stay = leave ? "" : "beforeunload";
+    await as(null);
+    const done = await quiet(P.until(leave ? "!window.__same && document.readyState === 'complete'" : `${NOTICE}.includes(${J(OUT)})`, 15000));
+    const dialogs = asked.filter((d) => d.P === P).map((d) => d.type);
+    const kept = !leave && await P.ev(`!!window.__same && ${view}?.unsaved && ${view}.objects[0].position.x === ${x}`);
+    ok(done && dialogs.length === 1 && (leave || kept), "a space beside the chat, signed out in another tab: asked once, " + (leave ? "Leave reloads" : "Stay keeps the edit"), { dialogs, done, kept });
+    await shut(P);
+    stay = "beforeunload";
+    await as(A);
   }
 
   const BD = "window.sagebrush.board", boardOf = async (title) => {

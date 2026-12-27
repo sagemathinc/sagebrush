@@ -75,7 +75,7 @@ async function opened(): Promise<boolean> {
   begun: async () => (await ui?.begun()) ?? false,
   close: (why: string) => { mf?.stop(); workspace?.letGo(why); },
   others: () => !!workspace?.others,
-  unsaved: () => [...hosts.values()].filter((h) => { try { return !!h.unsaved?.(); } catch { return false; } }).length,
+  unsaved: (on?: "reload") => [...hosts.values()].filter((h) => { try { return !!h.unsaved?.(on); } catch { return false; } }).length,
 };
 
 /** The signed-in account (its id), when the account control has read it. */

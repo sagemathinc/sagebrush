@@ -258,7 +258,7 @@ export async function openIn3D(ws: Workspace, folder: string, enter?: string): P
 export type SpaceHost = {
   dirty: () => boolean;
   /** Whether anything here isn't in the file: edits in the view, or the last selection. */
-  unsaved: () => boolean;
+  unsaved: (on?: "reload") => boolean;
   /** The last selection written now, not a moment later; whether everything here is then in the file. */
   leave: () => Promise<boolean>;
   copy: () => string;
@@ -417,7 +417,12 @@ export function mountSpace(ws: Workspace, path: string, el: HTMLElement): SpaceH
   addEventListener("message", onMessage);
   return {
     dirty: () => writing || viewUnsaved(),
-    unsaved: () => writing || picked || viewUnsaved(),
+    // (the frame asks before unloading an unsaved edit, once the person has interacted with it. A selection
+    //  alone has no such question, and closing just this pane or signing out here still needs the full count)
+    unsaved: (on) => {
+      if (!viewUnsaved()) return writing || picked;
+      return on !== "reload" || !frame.contentWindow?.navigator.userActivation?.hasBeenActive;
+    },
     async leave() {
       while (writing) await saving;
       await writePicked();

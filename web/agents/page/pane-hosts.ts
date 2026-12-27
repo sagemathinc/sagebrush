@@ -211,7 +211,7 @@ export function mountHost(threadId: string, a: Artifact, h: Host) {
     h.copy = () => m?.copy() ?? "";
     // (the object last selected is written a moment after; and edits in the view that aren't saved)
     h.leave = async () => !m || (await m.leave());
-    h.unsaved = () => !!m?.unsaved();
+    h.unsaved = (on) => !!m?.unsaved(on);
     h.dispose = async () => { gone = true; await m?.dispose(); };
     h.release = async () => {
       // (the selection written, 3 s at most, and looked at again after: another object selected or an edit made meanwhile
