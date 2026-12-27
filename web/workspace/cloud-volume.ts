@@ -79,8 +79,9 @@ export interface Files {
    *  nothing was written, and they stay the volume's only; "full": as little, for want of room (`fits`). A new file is made
    *  as `ident`, where that is given */
   write(path: string, bytes: Bytes, expect?: string | null, ident?: string): Promise<boolean | "unread" | "full">;
-  /** as `write`, for bytes that aren't the volume's yet: a file changed here and there, put together. Without it: `write` */
-  put?(path: string, bytes: Bytes, expect: string): Promise<boolean | "unread" | "full">;
+  /** as `write`, for bytes that aren't the volume's yet: a file changed here and there, put together, or this side's of it kept
+   *  beside that. Without it: `write` */
+  put?(path: string, bytes: Bytes, expect: string | null): Promise<boolean | "unread" | "full">;
   /** to Trash: recoverable; false if what's there isn't `expect` */
   remove(path: string, expect?: string): Promise<boolean>;
   /** "changed" if `from` isn't `expect` (without it: whatever file is there that isn't the volume's), "taken" if something
@@ -749,20 +750,30 @@ export function conflictName(path: string, device: string, taken: (p: string) =>
  *  core keeps nothing from one file to the next, and the next file's folders and pack are mostly the same ones. An object of
  *  more than half of `max` isn't kept: it holds one large file. */
 export function keepParts(fetch: Fetch, max = 64 << 20): Fetch & { clear(): void } {
-  const kept = new Map<string, Bytes>();
+  const kept = new Map<string, Bytes>(), parts = new Map<string, number>(), block = max >> 6;
   let held = 0;
   const drop = (k: string) => { held -= kept.get(k)?.length ?? 0; kept.delete(k); };
-  const get = async (key: string, range?: { start: number; end: number }) => {
+  const one = async (key: string, range?: { start: number; end: number }) => {
     const k = range ? `${key}#${range.start}-${range.end}` : key, b = kept.get(k) ?? (await fetch(key, range));
     if (b.length > max / 2) return b;
     drop(k);
-    kept.set(k, b);
+    // (a copy with nothing around it: one may be a view of something larger, or the caller's to change)
+    kept.set(k, new Uint8Array(b));
     held += b.length;
     for (const x of kept.keys()) { if (held <= max) break; drop(x); }
-    return b.slice();
+    return b;
   };
-  return Object.assign(get, { clear() { kept.clear(); held = 0; } });
+  // (of a pack of which many small parts were asked for, the others are likely to be too: from then on it comes in blocks,
+  //  each once, so many small files aren't as many requests, and in whatever order they are read, hardly more than the pack)
+  const get = async (key: string, range?: { start: number; end: number }) => {
+    if (!range || kept.has(`${key}#${range.start}-${range.end}`)) return one(key, range);
+    const start = range.start - (range.start % block), end = start + block - 1, n = parts.get(key) ?? 0;
+    if (range.end > end || (n < MANY_PARTS && !kept.has(`${key}#${start}-${end}`))) { parts.set(key, n + 1); return one(key, range); }
+    return new Uint8Array((await one(key, { start, end })).subarray(range.start - start, range.end + 1 - start));
+  };
+  return Object.assign(get, { clear() { kept.clear(); parts.clear(); held = 0; } });
 }
+const MANY_PARTS = 8;
 
 /** A Fetch for the core over one volume's objects (keys relative to v/<vid>/). CloudError keeps its status, so a 404
  *  reaches the core as MissingBlob. A pack may be named in restic's layout, data/<first two hex digits>/<id>: the
@@ -820,8 +831,9 @@ export type VolumeOptions = {
   /** attempts at one sync when HEAD keeps moving under it */
   attempts?: number;
   /** a file changed here (`mine`) and in the volume (`theirs`) since both had `base`: both changes in one, or null: both
-   *  files are kept (merge-both.ts). Without it, always both */
-  merge?: (path: string, base: Bytes, mine: Bytes, theirs: Bytes) => Bytes | null;
+   *  files are kept (merge-both.ts). Without it, always both. `keepCopy`:
+   *  as one, and `mine` as a conflict copy too */
+  merge?: (path: string, base: Bytes, mine: Bytes, theirs: Bytes) => { bytes: Bytes; keepCopy?: true } | null;
 };
 
 /** A file put together with the volume's version `sha`, of `snapshot`. `is`: what it is once written, noted before that; left
@@ -1157,6 +1169,7 @@ export class VolumeSync {
     await repo.loadIndex(head.index, this.fetch);
     const headSnap: Snapshot | null = head.snapshot ? await repo.snapshot(head.snapshot, this.fetch) : null;
     const headNames = new Set([...head.index.map((id) => `index/${id}`), `snapshots/${head.snapshot}`]);
+    this.parts.clear();
     for (const k of this.kept.keys()) if (!headNames.has(k)) this.kept.delete(k);
     this.o.index?.only(head.index);
     const journal = this.journal;
@@ -1355,6 +1368,17 @@ export class VolumeSync {
       this.conflicts.push(copy);
       return true;
     };
+    // (ours as it is now, kept as `copy` too, to be pushed under that name: before what is put together is written over it.
+    //  `was`: as the try before this one left that copy)
+    const copied = async (copy: string, bytes: Bytes, sha: string, was: string | null) => {
+      this.noted([copy]);
+      if ((await (this.files.put ? this.files.put(copy, bytes, was) : this.files.write(copy, bytes, was))) !== true) return false;
+      listed(copy, sha);
+      ours.set(copy, sha);
+      this.noted([copy]); // (as for `aside`)
+      if (was === null) this.conflicts.push(copy);
+      return true;
+    };
     // (a file that isn't the volume's moved to `copy`, still not the volume's: never pushed. With `sha`, the volume's own
     //  file as someone else left it, no longer the volume's from now on: said as a conflict. Disowned within the change, so
     //  a page closed in between has it in the journal, and never sends it)
@@ -1497,8 +1521,9 @@ export class VolumeSync {
         }
       };
       const merged = new Map<string, string>();
-      /** The file at `p`, changed here (`now`) and in the volume (`theirs`), as one; null: not to be had. */
-      const bothOf = async (p: string, now: string, theirs: Bytes, sha: string): Promise<Bytes | null> => {
+      /** The file at `p`, changed here (`now`) and in the volume (`theirs`), as one, and `mine`, if that is to be kept
+       *  beside it; null: not to be had. */
+      const bothOf = async (p: string, now: string, theirs: Bytes, sha: string): Promise<{ bytes: Bytes; mine: Bytes | null } | null> => {
         const was = baseFiles[p];
         // (what both were made from has to be sure)
         const from = joined[p] ? await repo.snapshot(joined[p].snapshot, this.fetch).catch(noLonger) : baseSnap;
@@ -1506,7 +1531,8 @@ export class VolumeSync {
         const mine = await this.files.read(p);
         if ((await sha256(mine)) !== now) return null;
         const base = await repo.read(from, p, this.fetch).catch(noLonger);
-        return base && (await sha256(base)) === was ? this.o.merge(p, base, mine, theirs) : null;
+        const both = base && (await sha256(base)) === was ? this.o.merge(p, base, mine, theirs) : null;
+        return both && { bytes: both.bytes, mine: both.keepCopy ? mine : null };
       };
       const readAhead = async (from: number) => {
         ahead.clear();
@@ -1557,6 +1583,7 @@ export class VolumeSync {
         if (unchanged(p, sha)) continue;
         twins.delete(p);
         // (each step only if the file is still what was just read here: an edit landing in between starts the file again)
+        let kept: { copy: string; sha: string } | null = null; // (what `copied` made of it)
         for (let tries = 0; ; tries++) {
           if (tries === FILE_TRIES) throw new Error(`${p} couldn't be written: it kept changing here, or something that isn't synced has its name`);
           const now = await this.files.sha(p);
@@ -1581,8 +1608,10 @@ export class VolumeSync {
           //  the person's is, and what it is put together with is noted before and after: were this sync cut short, the next
           //  one starts from there, or keeps both, so nothing deleted here meanwhile is back)
           if (now !== null && !known(p).includes(now)) {
-            const both = await bothOf(p, now, bytes, sha), is = both && (await sha256(both)), note = { sha, snapshot: head.snapshot! };
-            if (both && is && this.join(base, p, { ...note, is }) && (await this.noteKept())) {
+            const one = await bothOf(p, now, bytes, sha), both = one?.bytes, is = both && (await sha256(both)), note = { sha, snapshot: head.snapshot! };
+            const by = one?.mine ? kept?.copy ?? copyName(as(p)) : null, safe = !one?.mine || (by !== null && (await copied(by, one.mine, now, kept?.sha ?? null)));
+            if (by !== null && safe) kept = { copy: by, sha: now };
+            if (both && is && safe && this.join(base, p, { ...note, is }) && (await this.noteKept())) {
               const put = await (is !== sha && this.files.put ? this.files.put(p, both, now) : this.files.write(p, both, now));
               if (!put) continue;
               // (what the volume has, if nothing of ours is left to send)

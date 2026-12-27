@@ -1641,6 +1641,16 @@ def _sbw1_reply(r):
     return _sbw1_parse(r, raising=True)[1]
 
 
+def _sbw1_error(code, text):
+    """The exception of an SBW1 error record: RuntimeError for a failed
+    proved invariant (code 8, an engine bug), MemoryError where the engine
+    could not reserve the memory of the call (one of code 7's records), else
+    ValueError."""
+    if code == 7 and text == "the call's memory reservation was refused":
+        return MemoryError("Not enough memory for this computation: the engine could not have what it needs.")
+    return (RuntimeError if code == 8 else ValueError)(text)
+
+
 def _sbw1_parse(r, raising=False):
     """(error, results) of an SBW1 reply: error None and the U641 results
     as arrays('Q'), or error (code, offset, text) and results None (with
@@ -1667,8 +1677,7 @@ def _sbw1_parse(r, raising=False):
         text = bytes(r[18:18 + tl]).decode("ascii", "replace")
         if not raising:
             return (code, u(8, 8), text), None
-        # (code 8: a failed proved invariant, an engine bug)
-        raise (RuntimeError if code == 8 else ValueError)(text)
+        raise _sbw1_error(code, text)
     if kind != b"ok":
         raise bad("an unknown reply kind")
     count = u(6, 4)
@@ -1755,7 +1764,7 @@ def _engine_bin_op(op, p, *args):
         return None
     if err[0] == 7 and op in ("nmod_poly_resultant", "nmod_poly_subresultants", "nmod_poly_xgcd"):
         raise MemoryError(err[2])
-    raise (RuntimeError if err[0] == 8 else ValueError)(err[2])
+    raise _sbw1_error(err[0], err[2])
 
 
 def _words(f):
@@ -1822,11 +1831,12 @@ def _order_mod(a, n):
     return o
 
 
-# A part of prime order from _RHO_FROM up, in the units modulo an odd prime
-# of at most _RHO_MODULUS_BITS bits (the engine's Montgomery arithmetic), is
-# searched by the engine's Pollard rho (sagebrush.nf.dlog) where _bsgs would
-# build a table of sqrt(order) entries.  Below _RHO_FROM that table has at
-# most 2^14 entries and _bsgs takes a few milliseconds, as the call does.
+# In the units modulo an odd prime of at most _RHO_MODULUS_BITS bits (the
+# engine's Montgomery limit), a subgroup of prime order >= _RHO_FROM goes to
+# sagebrush.nf.dlog (index calculus or Pollard's rho) instead of _bsgs, which
+# would build a table of sqrt(order) entries.  Below _RHO_FROM that table has
+# at most 2^14 entries and _bsgs takes a few milliseconds, about the cost of
+# an engine call.
 _RHO_FROM = 1 << 28
 _RHO_MODULUS_BITS = 1024
 
@@ -5149,11 +5159,11 @@ class PolynomialRing_ff_(_ParentMethods):
         return self._polynomials((max(0, _degree_index(of_degree)),), False)
 
     def _polynomials(self, degrees, include_zero):
-        from _sage_poly import _admit_terms
+        from _sage_poly import _EACH_MADE, _admit_terms
         if include_zero:
             yield self(0)
         for d in degrees:
-            _admit_terms(d + 1, "Enumerating polynomials of degree %d" % d)
+            _admit_terms(d + 1, "Enumerating polynomials of degree %d" % d, _EACH_MADE)
             for lead in self._base:
                 if not lead:
                     continue
@@ -5956,8 +5966,8 @@ class Polynomial_ff:
         elif e > 1 and _flen(b) > 1:
             j = self._power_degree(e)
             if j:
-                from _sage_poly import _admit_terms
-                _admit_terms(j * e + 1, "A power of degree %d of a polynomial" % (j * e))
+                from _sage_poly import _EACH_MADE, _admit_terms
+                _admit_terms(j * e + 1, "A power of degree %d of a polynomial" % (j * e), _EACH_MADE)
         while e:
             if e & 1:
                 r = r * b
@@ -5968,10 +5978,6 @@ class Polynomial_ff:
                 b = b * b
                 if mod is not None:
                     b = b % mod
-        if mod is None and _flen(r) > 1:
-            # (over Z/nZ a product of nilpotent and other terms can pass _power_degree's lower bound)
-            from _sage_poly import _admit_terms
-            _admit_terms(_flen(r), "A power of degree %d of a polynomial" % (_flen(r) - 1))
         return r
 
     def _power_degree(self, e):

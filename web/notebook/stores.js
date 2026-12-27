@@ -424,8 +424,9 @@ export function ownedByWorkspace(name, id) {
   if (name === "sagebrush-board-history") return /^(board:)?local:[0-9a-f]{12}(:|$)/.test(String(id));
   return true;
 }
-// (why a write is refused now by the page: its gate)
-const refusal = () => saveGate?.() || null;
+// (why a write is refused now by the page: its gate; or by the workspace whose store it is (api.ts nbStore). Asked before a
+// write, and again in the write's own transaction, before its first put: what it says may change while the lock is waited for)
+const refusal = (store) => saveGate?.() || store?.gate?.() || null;
 
 function open(name, stores, onVersionChange, version = undefined) {
   return new Promise((resolve) => {
@@ -645,7 +646,7 @@ export class IdbStore {
     const jw = opts.journal;
     if (this.journal !== !!jw || (jw && !((jw.keep === true || (Number.isSafeInteger(jw.j) && jw.j >= 0)) && typeof jw.hash === "string" && [undefined, false, true, "too-large"].includes(jw.unjournaled) && (!jw.markOnly || (jw.keep === true && jw.unjournaled === true)) && [jw.at, jw.from].every((a) => a === undefined || (Array.isArray(a) && a.length >= 1 && a.length <= 64 && a.every((t) => typeof t === "string" && t.length <= 200) && typeof jw.proof === "string"))))) return "not saved: this notebook's save didn't come through sync's journal: reload this page";
     // (refused while the page says so: the workspace quarantined, design/workspace-durability.md A.3)
-    const gate = refusal();
+    const gate = refusal(this);
     if (gate) return `not saved: ${gate}`;
     // (bound first, if it saves before it loaded; then the workspace's own word: CORR-56C-1; the word and the
     // write in one hold of the workspace's lock)
@@ -663,7 +664,7 @@ export class IdbStore {
       fence.onsuccess = () => {
         // (a store saving before it loaded binds to the fence it finds now)
         if (this.fence === undefined) this.fence = fenceOf(fence.result);
-        const why = fenceRefusal(fence.result, this.fence, jw ? "journal" : "ok");
+        const why = refusal(this) || fenceRefusal(fence.result, this.fence, jw ? "journal" : "ok");
         if (why) result = { refused: why };
       };
       const get = st.get(this.id);
@@ -683,6 +684,8 @@ export class IdbStore {
           if (!jw && opts.autosaveId && opts.base) {
             tx.objectStore("pendingHistory").put({
               nb: this.id, rev: rec.rev, autosaveId: opts.autosaveId, base: { ...opts.base, cells: fitCells(opts.base.cells) }, doc: rec,
+              // (a save of an agent's change: whose, {author, step}, for the version made of it)
+              ...(opts.by ? { by: opts.by } : {}),
             });
           }
           st.put(rec);
@@ -756,9 +759,10 @@ export function tellHistory(id, env) {
 }
 // (TimeTravel's Clear, told in this tab too: a copy of the versions held elsewhere, a sign-out's say, goes with them)
 const clearedHere = new Set();
-/** `f(id)` when a history is cleared, in any tab. Returns off(). */
+/** `f(id, at)` when a history is cleared, in any tab, or when that is found at an append. `at`: the version it starts again
+ * from, by which what was made before it and after it is told apart; undefined: not known. Returns off(). */
 export function onHistoryCleared(f) {
-  const g = (m) => { if (m.clear) f(m.id); };
+  const g = (m) => { if (m.clear) f(m.id, m.at); };
   getHistoryChannel();
   historySubs.add(g); clearedHere.add(g);
   return () => { historySubs.delete(g); clearedHere.delete(g); };
@@ -809,6 +813,8 @@ export class IdbPatchStore {
   constructor(db, id, opts = {}) {
     this.db = db; this.id = admitId(id); this.owned = !db || ownedByWorkspace(db.name, id);
     this.journal = opts.journal ?? null; this.t1s = new Map();
+    // (the versions not kept, their history having been cleared meanwhile; `lost`: told of each)
+    this.lost = null;
     // (`opts.owner()`: the {project, account} a version made now is to be saved for, null for none: UNSAVED above)
     this.owner = opts.owner ?? null;
     // (`opts.followPhase`, for a writer whose saves are the same before and after the journal's activation (boards'
@@ -864,7 +870,7 @@ export class IdbPatchStore {
   async allowed() {
     if (!this.owned) return;
     if (this.fence === undefined) this.bindFence((await idb(this.db, "history", "readonly", (st) => st.get([FENCE, ""])).catch(() => undefined))?.fence);
-    const why = refusal() || (await primaryRefusal(this.db, this.fence)) || fenceRefusal((await idb(this.db, "history", "readonly", (st) => st.get([FENCE, ""])).catch(() => undefined))?.fence, this.fence, this.phase);
+    const why = refusal(this) || (await primaryRefusal(this.db, this.fence)) || fenceRefusal((await idb(this.db, "history", "readonly", (st) => st.get([FENCE, ""])).catch(() => undefined))?.fence, this.fence, this.phase);
     if (why) throw new Error(`not done: ${why}`);
   }
   // Read a single revision at a time. A queue of notebooks with outputs
@@ -937,7 +943,7 @@ export class IdbPatchStore {
   }
   append(env, earliest = "") {
     // (not while the page refuses saves, nor when the fence says no, checked in the write's own transaction)
-    if (!this.db || (this.owned && refusal())) return false;
+    if (!this.db || (this.owned && refusal(this))) return false;
     // (a journal store's: one at a time per version)
     if (this.journal && (typeof env?.time !== "string" || this.t1s.has(env.time))) return false;
     // (bounded: past HISTORY_BACKLOG, refused and said, never queued)
@@ -1009,7 +1015,21 @@ export class IdbPatchStore {
           if (this.fence === undefined) this.bindFence(f.result?.fence);
           const refused = this.owned ? fenceRefusal(f.result?.fence, this.fence, this.phase) : null;
           if (refused) { out = { refused }; return this.stopped(f.result?.fence); }
+          // (made from versions that are no longer there: the history was cleared meanwhile, in another tab. Kept, it
+          //  could never be read again: its author makes it anew from what is there now, NotebookHistory clearedElsewhere)
           const put = () => {
+            let left = env.parents?.length ?? 0;
+            if (!left) return write();
+            for (const p of env.parents) st.getKey([this.id, p]).onsuccess = (e) => {
+              if (e.target.result === undefined && !out) {
+                out = { refused: "the history was cleared meanwhile", cleared: true };
+                // (what it started again from: its first version)
+                st.openKeyCursor(this.range()).onsuccess = (e) => { out.at = e.target.result?.primaryKey[1]; };
+              }
+              if (!--left && !out) write();
+            };
+          };
+          const write = () => {
             st.put({ nb: this.id, time: env.time, env });
             if (owner) st.put({ nb: UNSAVED + this.id, time: env.time, owner });
             out = { kept: true };
@@ -1032,6 +1052,8 @@ export class IdbPatchStore {
         };
         tx.oncomplete = () => {
           t.settle(out ?? { refused: "that version wasn't kept" });
+          // (its versions from before are nobody's to save now, whether or not the other tab's word has come yet)
+          if (out?.cleared) { for (const f of clearedHere) f({ id: this.id, clear: true, at: out.at }); this.lost?.(out.at); }
           ok(undefined);
           // A subscriber can immediately base its next edit on this patch.
           if (out?.kept) getHistoryChannel()?.postMessage({ from: tabId, id: this.id, env });
@@ -1050,7 +1072,7 @@ export class IdbPatchStore {
   async journalTx(fn) {
     if (this.owned && this.fence === undefined) this.bindFence((await idb(this.db, "history", "readonly", (st) => st.get([FENCE, ""])).catch(() => undefined))?.fence);
     return underLock(!this.owned || lockedUpdates.has(this), async () => {
-      const why = this.owned ? refusal() || (await primaryRefusal(this.db, this.fence)) : null;
+      const why = this.owned ? refusal(this) || (await primaryRefusal(this.db, this.fence)) : null;
       if (why) return { refused: why };
       await JOURNAL_TX_HOOK.beforeTx?.(this);
       let out = null;
@@ -1059,7 +1081,7 @@ export class IdbPatchStore {
         const stop = () => { try { tx.abort(); } catch {} };
         f.onsuccess = () => {
           if (this.fence === undefined) this.bindFence(f.result?.fence);
-          const refused = this.owned ? fenceRefusal(f.result?.fence, this.fence, this.phase) : null;
+          const refused = this.owned ? refusal(this) || fenceRefusal(f.result?.fence, this.fence, this.phase) : null;
           if (refused) { out = { refused }; stop(); return; }
           fn(st).then((r) => { out = r; if (r?.j === undefined) stop(); }, (e) => { out = { refused: e?.refusal ?? `not kept: ${e?.message ?? e}`, ...(e?.debt ? { debt: e.debt } : {}), ...(e?.name === "QuotaExceededError" ? { quota: true } : {}) }; stop(); });
         };
@@ -1089,12 +1111,14 @@ export class IdbPatchStore {
   }
   /** Called when another tab clears this notebook's history. */
   onClear(f) {
-    const g = (m) => { if (m.id === this.id && m.clear) f(); };
+    const g = (m) => { if (m.id === this.id && m.clear) f(m.at); };
     getHistoryChannel();
     historySubs.add(g);
     return () => historySubs.delete(g);
   }
-  /** `opts.lockHeld`: the caller holds the workspace's lock already. */
+  /** `opts.lockHeld`: the caller holds the workspace's lock already. `opts.first(last)`: the version the history starts
+   * again from, made and stored in the deletion's own transaction (`last`: the last id deleted, or null), so that no
+   * version of anyone's is there before it. */
   clear(opts = {}) {
     return this.deleteQueued(opts, true);
   }
@@ -1146,9 +1170,10 @@ export class IdbPatchStore {
     const turn = this.queue(async () => {
       if (d?.ctl.signal.aborted) return;
       if (notWriter()) throw new Error(NOT);
-      const released = await this.deleteAllowed(opts, d ?? false, dropping);
+      const began = {};
+      const released = await this.deleteAllowed(opts, d ?? false, dropping, began);
       if (tell) {
-        const m = { from: tabId, id: this.id, clear: true };
+        const m = { from: tabId, id: this.id, clear: true, at: began.at };
         getHistoryChannel()?.postMessage(m);
         for (const f of clearedHere) f(m);
       }
@@ -1164,16 +1189,16 @@ export class IdbPatchStore {
     return Promise.race([turn, expired]).finally(() => clearTimeout(d.timer));
   }
   // (asked first, without the lock; then the workspace's word again and the deletion, in one hold of it)
-  async deleteAllowed(opts, wait, dropping) {
+  async deleteAllowed(opts, wait, dropping, began = {}) {
     await this.allowed();
     return underLock(opts.lockHeld || !this.owned, async () => {
       const why = this.owned ? await primaryRefusal(this.db, this.fence) : null;
       if (why) throw new Error(`not done: ${why}`);
-      return this.deleteChecked(dropping);
+      return this.deleteChecked(dropping, opts.first, began);
     }, wait).catch((e) => { throw e?.busy ? new Error(`not done: ${BUSY_DELETE}`) : e; });
   }
   // (the rows deleted only if the fence, read in the same transaction, still allows it)
-  async deleteChecked(dropping) {
+  async deleteChecked(dropping, first, began = {}) {
     if (!this.db) return;
     let released = false;
     const why = await new Promise((ok, no) => {
@@ -1182,8 +1207,17 @@ export class IdbPatchStore {
       f.onsuccess = () => {
         refused = this.owned ? fenceRefusal(f.result?.fence, this.fence, this.phase) : null;
         if (refused) return;
-        st.delete(this.range());
-        st.delete(this.range(UNSAVED + this.id));
+        const start = first && ((last) => {
+          const plain = inertJson(first(last), Math.floor((HISTORY_BACKLOG.bytes - ENTRY_OVERHEAD) / 2));
+          if (!plain.ok) return; // (too large for one: none, as any other version of that size)
+          const env = JSON.parse(writeJson(plain.snap)), owner = this.owner?.() ?? null;
+          st.put({ nb: this.id, time: env.time, env });
+          if (owner) st.put({ nb: UNSAVED + this.id, time: env.time, owner });
+          began.at = env.time;
+        });
+        const remove = () => { st.delete(this.range()); st.delete(this.range(UNSAVED + this.id)); };
+        if (!start) remove();
+        else st.openKeyCursor(this.range(), "prev").onsuccess = (e) => { const last = e.target.result?.primaryKey[1] ?? null; remove(); start(last); };
         // (a journal store's drop takes the document's journal rows with it, charges and all, or nothing goes; a clear
         // keeps them: its jseq only ever rises)
         if (this.journal && dropping) this.journal.drop(st).then((freed) => { released = freed; }, (e) => {
