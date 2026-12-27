@@ -107,7 +107,7 @@ export type MessagesOptions = { dir: string; chats: ChatsLike; others?: Others; 
   /** the host's own secrets (its relay token, its open models' keys, its agents' tool tokens): never sent, by value (one
    *  shorter than 16 characters: masked) */
   known?: () => readonly string[];
-  /** an agent's name or tags changed */
+  /** an agent's name or tags, or the person's pause, changed */
   changed?: () => void };
 export type Messages = ReturnType<typeof openMessages>;
 
@@ -486,6 +486,7 @@ export function openMessages(o: MessagesOptions) {
   /** The person's pause: held while on; on resume, what's held is delivered (see flushHeld). */
   function setPaused(on: boolean): { ok: true; delivered: number; discarded: number } | { ok: false; why: string } {
     try { commit({ ...st, paused: on }); } catch (e) { return { ok: false, why: (e as Error).message }; }
+    try { o.changed?.(); } catch {}
     if (on) return { ok: true, delivered: 0, discarded: 0 };
     const r = flushHeld();
     void flushAway();

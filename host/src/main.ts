@@ -331,6 +331,23 @@ export function startHost(o: HostOptions) {
   let place: Place | null = null, files: ReturnType<typeof registerFsVerbs> | null = null, terms: Terms | null = null, kernels: Kernels | null = null, checks: CheckTools | null = null, drive: Drive | null = null;
   try {
     const verbs = new VerbTable(log);
+    // Index the wake sources once when they change. A poll or a sensor run that
+    // leaves the same kinds armed needn't send the whole chat list again.
+    let wakeKinds = new Map<string, string[]>();
+    const sourcesChanged = () => {
+      transport?.notify("sensor.changed", {});
+      const next = new Map<string, string[]>();
+      for (const w of watches?.overview() ?? []) {
+        if (w.state !== "armed" && w.state !== "active") continue;
+        const kind = w.source !== "watch" ? w.source : w.kind === "time" ? "reminder" : "watch";
+        const l = next.get(w.conversation) ?? [];
+        if (!l.includes(kind)) l.push(kind);
+        next.set(w.conversation, l);
+      }
+      if (next.size === wakeKinds.size && [...next].every(([id, l]) => l.join() === wakeKinds.get(id)?.join())) return;
+      wakeKinds = next;
+      transport?.notify("chat.list", { chats: chats!.list() });
+    };
     chats = new Chats({
       dir: chatsDir, folders,
       prepare: (agent) => (agent === "open" ? null : installs(programs, agent)),
@@ -365,7 +382,11 @@ export function startHost(o: HostOptions) {
         },
       },
       account: (meta) => accounts.account(meta),
-      agentOf: (id) => { const handle = messages?.handleOf(id), tags = messages?.tagsOf(id) ?? []; return { ...(handle ? { handle } : {}), ...(tags.length ? { tags } : {}) }; },
+      agentOf: (id) => {
+        const handle = messages?.handleOf(id), tags = messages?.tagsOf(id) ?? [], wakes = [...(wakeKinds.get(id) ?? [])];
+        if (handle && tags.length && !messages?.isPaused()) wakes.push("messages");
+        return { ...(handle ? { handle } : {}), ...(tags.length ? { tags } : {}), wakes };
+      },
       onLimited: (meta) => accounts.limited(meta),
       onSignedOut: (meta) => accounts.signedOut(meta),
       onEvent: (e) => { transport?.notify("chat.event", { event: e }); chatIndex?.added(e); usage?.added(e); },
@@ -457,10 +478,11 @@ export function startHost(o: HostOptions) {
     };
     // (and only what the conversation's own agent may read now, for an open model)
     const reach = watchReach({ models: (chat) => ch.openModelsOf(chat), reach: (id) => { const m = models.get(id); return m ? openReach(m) : null; }, work, hostPath });
-    watches = openWatches({ ...o.watches, dir: wdir, checker, hostPath, names: paths, reach, inside: (real) => within(work, real) && !hidden.some((h) => within(h, real)), budget, deliver: (chat, id, text, fresh) => ch.wake(chat, { id, text, ...(fresh ? { fresh } : {}) }), had: (chat, id) => ch.had(chat, id), gaveUp: (chat, id, n) => ch.sayGaveUp(chat, id, n), others: () => sensors?.live() ?? 0, log, changed: () => transport?.notify("sensor.changed", {}) });
+    watches = openWatches({ ...o.watches, dir: wdir, checker, hostPath, names: paths, reach, inside: (real) => within(work, real) && !hidden.some((h) => within(h, real)), budget, deliver: (chat, id, text, fresh) => ch.wake(chat, { id, text, ...(fresh ? { fresh } : {}) }), had: (chat, id) => ch.had(chat, id), gaveUp: (chat, id, n) => ch.sayGaveUp(chat, id, n), others: () => sensors?.live() ?? 0, log, changed: sourcesChanged });
     registerWatchTools(tools, watches);
     // (sensors: an agent proposes, the person approves the exact spec, and only the host's approved copy runs)
-    const ss = (sensors = openSensors({ dir: join(o.dir, "sensors"), watches, cwd: work, macKey: loadKeys(o.dir, log).derive("sensor approvals"), log, onProcess: running.onProcess, changed: () => transport?.notify("sensor.changed", {}) }));
+    const ss = (sensors = openSensors({ dir: join(o.dir, "sensors"), watches, cwd: work, macKey: loadKeys(o.dir, log).derive("sensor approvals"), log, onProcess: running.onProcess, changed: sourcesChanged }));
+    sourcesChanged(); // also those kept over a restart
     registerSensorTools(tools, ss, heldBack, {
       run: (chat) => ch.freshRun(chat),
       wake: (chat, text) => { if (!watches!.wakeSaved(chat, text)) watches!.wake(chat, text); },
