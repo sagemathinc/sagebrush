@@ -34,11 +34,6 @@ These are vendored and run unchanged, but they are not held against Sagebrush: `
 | `arithmetic/test_power_inf_exponent.m` | **Asserts against MATLAB's documentation.** It asserts `1 .^ Inf` and `1 ^ Inf` are NaN. MathWorks' `power` page ("IEEE Compliance") lists the only cases where MATLAB departs from IEEE-754, `power(1,NaN)` and `power(NaN,0)` (both NaN); `1^Inf` isn't one, so it is IEEE's 1, as in Sagebrush and Octave. |
 | `math/test_bitops_logical.m` | **Asserts against MATLAB's documentation.** Its last line asserts that `bitand([1 2 3], true)`, a double array with a logical scalar, is `[1 0 1]`. MathWorks' [`bitand`](https://www.mathworks.com/help/matlab/ref/bitand.html) page lets the two inputs differ in type only when one of them is a *scalar double*, and here the scalar is logical, so Sagebrush raises the class error. The page has no sentence on logical with double in particular, no MATLAB run is recorded for the script, and Octave accepts the call. Its other lines (a scalar double with a logical, two logicals) follow the page and pass. |
 
-## Passed by luck, taken off the list
-| script (all in `classes/`) | why |
-|---|---|
-| `test_builtin_subsasgn_bypass.m`, `test_compound_index_member_assign_class.m`, `test_compound_subsasgn_member.m`, `test_scalar_class_multi_index.m`, `test_subsref_chained_dot.m` | **Overloaded indexing isn't called yet.** Outside its methods, MATLAB indexes an object through its class's own `subsref` and `subsasgn`. Sagebrush once ignored these methods, and the scripts passed only because theirs hand every index on to the built-in indexing. A class whose methods do anything else got wrong values without a word, so Sagebrush refuses the index now. The scripts go back on the list when the methods are called. |
-
 ## The ratchet
 `python3 scripts/numbl-ratchet.py` (after `pnpm run build && node scripts/build-cli.mjs`) runs every script of `scripts.txt` through the CLI's MATLAB mode. Each script runs in a copy of this tree, from its own directory, with a throwaway TMPDIR and HOME and a 60 s timeout.
 - **Pass rule:** the script's last non-empty output line is exactly `SUCCESS` (numbl's rule), after setting aside the CLI's figure epilogue (the lines it prints for open figures after a script ends).
