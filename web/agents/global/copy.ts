@@ -132,7 +132,7 @@ export async function openCopy(o: CopyOptions) {
     return p;
   }
   async function take(list: unknown[], from: string, ages: readonly unknown[]): Promise<Gave> {
-    const got: Gave = { took: [], had: 0, refused: [] }, add: Row[] = [];
+    const got: Gave = { took: [], had: 0, refused: [] }, add: Row[] = [], again: string[] = [];
     // (first what they say of other browsers: whose word the rest is hangs on that)
     const l = [...list.entries()], vouches = ([, x]: [number, unknown]) => (x as { kind?: unknown } | null)?.kind === "browser", first = l.filter(vouches);
     for (const [i, [at, x]] of [...first, ...l.filter((e) => !vouches(e))].entries()) {
@@ -152,13 +152,15 @@ export async function openCopy(o: CopyOptions) {
       const got1 = tick(), since = sinceOf(got1, ages[at]), r: Row = { id, rec: c.rec, got: got1, ...(since < got1 ? { since } : {}), from, there: true };
       // (held at once, so the limits count it; kept together, below)
       hold(r); add.push(r); got.took.push(id);
-      // (each as it comes: what goes for a later one of these stays gone)
-      if (await wanted([id])) got.again = true;
+      // Only what had gone already: what goes for a later one of these stays gone.
+      if (gone.some(r.rec.of)) again.push(id);
     }
     if (over) throw new Error("signed out");
     // (what couldn't be kept isn't here: it's asked for again)
     if (add.length) try { await o.db.put(add.filter((r) => rows.has(r.id))); } catch (e) { drops(add.map((r) => r.id)); settle(); tell([], false); throw e; }
     settle();
+    // A failed write must not let an older version come back by itself.
+    if (again.length && await wanted(again)) got.again = true;
     if (add.length) tell(got.took);
     return got;
   }

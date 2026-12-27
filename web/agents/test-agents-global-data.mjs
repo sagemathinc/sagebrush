@@ -78,6 +78,15 @@ const nid = (i) => `${Date.now().toString(36)}-${i.toString(16).padStart(8, "0")
   await A.copy.add(more.slice(0, 1), "hostA");
   const C = await browser({ db: A.db, key: A.key, share: 40 }), went = pairs.flat().filter((r) => !A.copy.get(idOf(r)));
   ok([A, B, C].every((x) => x.copy.ids().length === 39 && x.copy.digest() === A.copy.digest() && went.length === 2 && went.every((r) => x.copy.gone(idOf(r)))) && had(A).filter((n) => !n).length === 1 && !had(A).includes(1), "a full share: a note that was put away goes, all of it, in every tab, and stays gone in one opened later", [A, B, C].map((x) => x.copy.ids().length));
+  {
+    const [original, end] = went, update = said("note", end.of, note({ description: "still put away", archived: true }), {}, end), put = C.db.put;
+    C.db.put = async () => { throw new Error("no room"); };
+    const failure = await C.copy.add([update], "hostA").catch((e) => e.message);
+    C.db.put = put;
+    const D = await browser({ db: C.db, key: C.key, share: 40 }), retry = await D.copy.add([original], "hostA");
+    ok(failure === "no room" && !retry.took.length && [C, D].every((x) => went.every((r) => x.copy.gone(idOf(r))) && !x.copy.of(end.of).length), "a newer archived version couldn't be stored: neither tab takes the old note back, even after reopening", [failure, retry]);
+    D.carry.stop();
+  }
   // (what goes as something else of the same call comes)
   {
     const D = await browser({ share: 40 }), of = nid(900), first = said("note", of, note({ description: "goes with its end" })), end = said("note", of, note({ description: "goes with its end", archived: true }), {}, first), rest = Array.from({ length: 39 }, (_, i) => said("note", nid(901 + i), note({ description: `stays ${i}` })));
