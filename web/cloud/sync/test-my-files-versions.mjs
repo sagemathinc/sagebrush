@@ -5,7 +5,7 @@
 //     nothing asked of the site but the volume's own objects;
 //   - one brought back is a new version, on every device, and every other version stays; undone, as long as nobody changed
 //     the file since, the moment after it was brought back too;
-//   - a folder of many files renamed: the versions of each go on;
+//   - a folder of many files renamed: the versions of each go on; files with the same bytes aren't taken for each other;
 //   - never over a change Cloud doesn't have, nor over one made meanwhile; a notebook too;
 //   - nothing more is read once another account, or nobody, is signed in;
 //   - the Agents page: Earlier versions… in a file's menu, Look, Bring back, Undo.
@@ -54,6 +54,9 @@ try {
     // (…or in the moment after it was written, before anything here looked at it again)
     const wrote = (path, i, then) => `(async () => { const f = mf.sync.files, w = f.put; f.put = async (...x) => { const r = await w.call(f, ...x); f.put = w; ${then}; return r; }; try { return await back(${J(path)}, ${i}); } finally { f.put = w; } })()`;
     ok((await b.ev(wrote("/f/b.txt", 1, `await put("/f/b.txt", "typed in another tab")`))) === "done" && /changed since/.test(await b.ev(`undo().then(() => "undone", (e) => e.message)`)) && (await b.ev(`get("/f/b.txt")`)) === "typed in another tab", "changed the moment after it was brought back: not undone, and the change is there", await b.ev(`get("/f/b.txt")`));
+    await sent(b, "/f/b.txt", "five");
+    // (…or as what was written is looked at: its entry read, its bytes not yet)
+    ok((await b.ev(wrote("/f/b.txt", 1, `const c = ws.contents; ws.contents = async function (e) { if (e.path === "/f/b.txt") { delete ws.contents; await put("/f/b.txt", "typed just then"); } return c.call(ws, e); }`))) === "done" && /changed since/.test(await b.ev(`undo().then(() => "undone", (e) => e.message)`)) && (await b.ev(`get("/f/b.txt")`)) === "typed just then", "changed as what was brought back is looked at: not undone, and the change is there", await b.ev(`get("/f/b.txt")`));
     await sent(b, "/f/b.txt", "five");
 
     // ---- never over what Cloud doesn't have
@@ -111,6 +114,16 @@ try {
     await b.until(`settled()`);
     const of = await b.ev(`(async () => { const h = await mf.history(), out = {}; for (const n of ${J(many)}) out[n] = (await look("more/" + n)).map((v) => v.text); const gone = []; for await (const d of h.deleted()) if (d) gone.push(d.path); return { out, gone }; })()`);
     ok(many.every((n) => J(of.out[n]) === J([`${n} v2`, `${n} v1`])) && !of.gone.some((p) => p.startsWith("many/")), "a folder of 45 files renamed: every one of them has its versions, and none is taken for deleted", { less: many.filter((n) => of.out[n].length !== 2), gone: of.gone });
+
+    // ---- files with the same bytes given other names in one change: told apart by the names that go on, or not at all
+    for (const v of ["one", ""]) await b.ev(`(async () => { for (const n of ["a", "b"]) await put("/same/" + n + ".txt", ${v ? `n + " ${v}"` : `"the same"`}); await mf.flush(); })()`);
+    await b.ev(`ws.rename("/same", "/alike").then(() => mf.flush())`);
+    const texts = (p) => b.ev(`look(${J(p)}).then((l) => l.map((v) => v.text).join())`), apart = [await texts("alike/a.txt"), await texts("alike/b.txt")];
+    ok(J(apart) === J(["the same,a one", "the same,b one"]), "two files with the same bytes, in a folder renamed: each has its own versions", apart);
+    await b.ev(`(async () => { await ws.rename("/alike/a.txt", "/alike/c.txt"); await ws.rename("/alike/b.txt", "/alike/d.txt"); await mf.flush(); })()`);
+    const two = { of: [], gone: await b.ev(`(async () => { const h = await mf.history(), out = []; for await (const d of h.deleted()) if (d) out.push(d.path); return out.filter((p) => /^(same|alike)/.test(p)).sort(); })()`) };
+    for (const n of ["c", "d", "a", "b"]) two.of.push(await texts(`alike/${n}.txt`));
+    ok(J(two) === J({ of: ["the same", "the same", "the same,a one", "the same,b one"], gone: ["alike/a.txt", "alike/b.txt"] }), "two such files renamed: neither is taken for the other, and the earlier versions of both are there, under the names they had", two);
 
     // ---- both devices wrote on while both looked back: a third has it all, with a file of its own from before
     const c = await r.tab(2);

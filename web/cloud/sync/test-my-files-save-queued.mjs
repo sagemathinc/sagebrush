@@ -4,7 +4,7 @@
 // save asked for at once (the page hidden and shown again, or about to be left). Both changes are in the file, and shown.
 // And where they can't be put together for certain, both texts are there: what was typed is in a copy beside the file (the
 // same lines or ones next to each other, one of several equal lines, data as JSON); so too where the file is gone, and
-// another with the same text, made meanwhile, is left as it is.
+// another with the same text, made meanwhile, is left as it is. Nor is a copy written over that was written in elsewhere.
 //   SAGEBRUSH_AGENTS=1 bun web/build.ts && CHROME=chromium node web/cloud/sync/test-my-files-save-queued.mjs
 import { checks, PLACE, rig } from "./my-files-rig.mjs";
 
@@ -61,6 +61,20 @@ try {
     await new Promise((r) => setTimeout(r, 1000)); // (what is typed is saved, and what its save asked for has had its turn)
     const has = { file: await get("/" + f), copy: await get(beside), more: more && (await get(more[0])), said: await a.ev(said) };
     ok(has.file === file && has.copy === copy && (!more || has.more === more[1]) && (copy === null ? /^Saved/.test(has.said) : has.said.startsWith(`Saved in ${beside.slice(1)}: `)), `typed in, and ${what}: ${copy === null ? "saved, with no copy" : "both are kept, what was typed in a copy beside it"}`, has);
+  }
+  // (the copy itself written in elsewhere the moment it is made: that isn't in what is typed here, which goes on in the copy)
+  {
+    await open("beside.txt", "a\nb\nc\n");
+    const type = (t) => a.ev(`(() => { const t = ${TA}; t.focus(); t.value = ${J(t)}; t.dispatchEvent(new Event("input", { bubbles: true })); return true; })()`);
+    await a.ev(`(() => { const w = ${W}, make = w.create; w.create = async (...x) => { w.create = make; const e = await make.apply(w, x); await ${put("/beside (copy).txt", "a\nB\nc\nfrom another tab\n")}; return e; }; return true; })()`);
+    await type("a\nB\nc\n");
+    await a.ev(`${put("/beside.txt", "a\nX\nc\n")}.then(() => true)`);
+    await a.until(`${said}.startsWith("Saved in beside (copy).txt: ")`, 8000).catch(() => {});
+    await type("a, typed on\nB\nc\n");
+    const both = "a, typed on\nB\nc\nfrom another tab\n";
+    await a.until(`${TA}.value === ${J(both)} && ${said} !== "Saving…"`, 5000).catch(() => {});
+    const has = { file: await get("/beside.txt"), copy: await get("/beside (copy).txt"), shown: await a.ev(`${TA}.value`), said: await a.ev(said) };
+    ok(has.file === "a\nX\nc\n" && has.copy === both && has.shown === both, "typed on in a copy that another tab wrote in the moment it was made: both are in it, and shown", has);
   }
 } catch (e) {
   ok(false, "the run threw: " + String(e?.message ?? e).slice(0, 300));

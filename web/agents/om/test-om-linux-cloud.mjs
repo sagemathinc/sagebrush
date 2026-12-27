@@ -353,6 +353,18 @@ try {
     await put("/k.txt", "k"); await c.flush();
     B.theirs("/k.txt", "the person's now"); c.fresh();
     ok((await op("remove", { path: M + "/k.txt" })) === "EACCES" && B.now("/k.txt") === "the person's now", "one it made that the person changed since: not removed");
+    // (…nor renamed: over a file that is there, open to write or not, or to a name of its own)
+    for (const [how, to, write, late] of [["over another file", "/b.txt"], ["to a name nothing has", "/free.txt"], ["over another file, open to write", "/b.txt", true], ["over another file, changed just then", "/b.txt", false, true]]) {
+      const D = files({ "/b.txt": "original" }), d = open(D);
+      D.onChange(() => { if (!late) d.c.fresh(); });
+      await d.put("/a.txt", "draft"); await d.c.flush();
+      if (late) await d.cat("/a.txt");
+      D.theirs("/a.txt", "remote");
+      const w = write && (await d.op("open", { path: M + "/a.txt", write: true, trunc: false })), r = await d.op("rename", { from: M + "/a.txt", to: M + to });
+      if (w) await d.op("close", { h: w.h });
+      await d.c.flush(); await d.c.end(false);
+      ok(r === "EACCES" && J(D.all().sort()) === J([["/a.txt", "remote"], ["/b.txt", "original"]]), `one it made that the person changed since, renamed ${how}: refused, and both are as they were`, [r, D.all()]);
+    }
     B.took();
     ok((await op("mkdir", { path: M + "/dir" })) === null && (await op("mkdir", { path: M + "/dir" })) === "EEXIST" && (await op("mkdir", { path: M + "/no/dir" })) === "ENOENT", "a folder made; not twice, nor in one that isn't there");
     await put("/dir/f.txt", "f"); await c.flush();

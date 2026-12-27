@@ -401,8 +401,11 @@ export function myFilesFiles(ws: Workspace, o: MyFilesOptions): Files & Copy {
     async peek(rel) {
       const e = await statFile(rel);
       if (!e || e.missing || !(await mine(e))) return null;
-      const bytes = await textOf(e), sha = await shaOf(e);
-      return bytes === null || sha === null ? null : { bytes, sha };
+      // (its SHA-256 is these bytes' own: the entry may be of an earlier revision than what is read now)
+      const bytes = await textOf(e);
+      if (bytes === null) return null;
+      const s = await sha256(bytes), a = e.kind === "file" ? undefined : load<Aliases>("aliases")[rel.normalize("NFC")];
+      return { bytes, sha: a && a.local === s ? a.remote : s };
     },
     async wipe(files) {
       here();

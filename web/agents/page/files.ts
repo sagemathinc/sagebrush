@@ -54,13 +54,12 @@ export const LATEX_URL = new URL("../sagebrush-latex.js", import.meta.url).href;
 // person's browsers, an agent) is put together with what was typed here, by lines, and the typing goes on; the same
 // lines changed on both sides, or lines next to each other (merge-lines.ts), the text here is a copy beside the file from then on, and what is typed goes there. (The
 // classic page: after a conflict nothing more is written, and the text stays here.) dispose saves the editor's latest text (the LaTeX editor's own debounce included), then destroys it.
-/** A text file's copy beside it, never over another: "name (copy).ext", "name (copy 2).ext", ... */
-async function keepFileCopy(path: string, text: string, signal?: AbortSignal): Promise<string> {
+/** A text file's copy beside it, never over another: "name (copy).ext", "name (copy 2).ext", ...: the file, as it was made. */
+async function keepFileCopy(path: string, text: string, signal?: AbortSignal): Promise<Entry> {
   for (let i = 1; ; i++) {
     const name = copyPath(path, i);
     try {
-      await workspace!.create(name, { content: text, ...(signal ? { signal } : {}) });
-      return name;
+      return await workspace!.create(name, { content: text, ...(signal ? { signal } : {}) });
     } catch (e) {
       if ((e as { code?: string }).code !== "exists" || i >= 50) throw e;
     }
@@ -147,10 +146,11 @@ export function mountFile(a: Artifact, box: HTMLElement, saved: HTMLElement): Fi
       return;
     }
     admit();
-    at = await keepFileCopy(path, now);
-    const c = await workspace!.stat(at);
-    rev = c!.rev;
-    fid = c!.fid;
+    // (as it was made: what somebody writes in it from then on isn't in the text here)
+    const c = await keepFileCopy(path, now);
+    at = c.path;
+    rev = c.rev ?? 0;
+    fid = c.fid;
     savedText = now;
     drawn = raw;
     toast(`${why}. What you wrote is kept in ${at.split("/").pop()}, and so is what you type here now.`, 10_000);
@@ -437,7 +437,7 @@ export function mountFile(a: Artifact, box: HTMLElement, saved: HTMLElement): Fi
         const ctl = new AbortController();
         const t = setTimeout(() => ctl.abort(), 5000);
         try {
-          const name = await keepFileCopy(path, now, ctl.signal);
+          const { path: name } = await keepFileCopy(path, now, ctl.signal);
           toastKept(`${path}: your last changes weren't saved there; they were kept as ${name}.`);
         } catch (e) {
           const why = ctl.signal.aborted ? "the workspace is busy" : (e as Error).message;

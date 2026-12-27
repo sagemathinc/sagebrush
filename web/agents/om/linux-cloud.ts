@@ -453,8 +453,11 @@ export class LinuxCloud extends PyCloud {
     if (from === to) return;
     const own = this.mine.get(from), sha = own?.sha, loc = this.o.location()!;
     if (this.kept.get(from)?.was !== null && sha === undefined) { await this.stat(from); throw this.theirs(from, "rename"); }
-    const there = await this.before(to), text = there && !this.kept.has(from) ? await this.now(from) : null;
-    const k = this.kept.get(from), moved = !k && !text;
+    const there = await this.before(to);
+    this.got.delete(from); // (as it is now)
+    const text = there && !this.kept.has(from) ? await this.now(from) : null, k = this.kept.get(from), moved = !k && !text;
+    // (changed since it was saved: that stays where it is, and nothing goes over the other one)
+    if (sha !== undefined && ((k ? k.was?.sha256 : text?.sha256) ?? sha) !== sha) throw this.theirs(from, "rename");
     if (moved) {
       await loc.rename(this.there(from), this.there(to), { sha256: sha! }).catch(() => { throw this.theirs(from, "rename"); });
       this.mine.set(to, own!);
