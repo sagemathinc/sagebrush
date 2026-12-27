@@ -4,7 +4,7 @@
 // this module, loaded once a sync asks for it: no other page needs it.) What reads contents goes through
 // Workspace.contents(), what saves them through write(); so contents kept encrypted later are this module's and theirs to
 // know of, nobody else's. Each transaction asks whether these are still this page's to write (Workspace.own): another account
-// may have come in since the lock was had.
+// may have come in since the lock was had. (Not what only notes when a file was used: that goes with a read.)
 import type { Entry, Op, Workspace } from "./api";
 import type { Placed } from "./cloud-volume";
 import { EMPTIED, tokenOf, type Mark, type Marked } from "./cloud-marks";
@@ -299,6 +299,7 @@ export async function keep(ws: Workspace, path: string, on: boolean): Promise<vo
       await fenceCheck(tx, [path]);
       const st = tx.objectStore("entries"), e: Entry | undefined = await req(st.get(path));
       if (!e || within(path, TRASH)) throw new WorkspaceError("missing", `${path} isn't there any more`);
+      ws.own();
       const { keep: _, ...rest } = e, next: Entry = on ? { ...rest, keep: true } : rest;
       st.put(next);
       return changed(next, "keep");

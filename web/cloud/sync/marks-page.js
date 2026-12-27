@@ -226,6 +226,7 @@ export async function rules() {
       ["a file's contents put in", () => put("a.txt"), async () => !(await is("a.txt")).remote],
       ["a notebook's contents put in", () => put("n.ipynb", { mode: "python", cells: [] }), async () => !(await is("n.ipynb")).remote && !!(await record(refs.n))],
       ["a board's contents put in", () => put("b.board.json", { title: "b", nodes: [] }), async () => !(await is("b.board.json")).remote && !!(await row(refs.b))],
+      ["kept on this device", () => C.keep(w, "/a.txt", true), async () => !!(await is("a.txt")).keep],
       ["a notebook made", () => w.create("/new.ipynb", { content: { cells: [] } }), async () => !!(await is("new.ipynb"))],
     ]) {
       const before = await all();

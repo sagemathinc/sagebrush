@@ -217,6 +217,21 @@ try {
   const letGo = await a.ev(`mf.read.files().then((l) => mf.sync.letGo(new Map([...l].filter(([p]) => p.startsWith("late/"))), since))`);
   ok(J(letGo) === J(["late/old.bin"]) && (await stays(a)).includes("/late/other.bin"), "2: opened in the other tab after it answered, the file stays", letGo);
   await a2.ev(`opened = []`);
+  // (…and one that goes between that tab's look at it and its read is fetched, whether that tab has read it lately or not)
+  await a.ev(`big("/late/never.bin")`);
+  await flush(a);
+  await a.until(`mf.read.files().then((l) => l.has("late/never.bin"))`, 30000);
+  for (const name of ["other", "never"]) {
+    const p = "/late/" + name + ".bin", rel = J(p.slice(1));
+    await a2.ev(`(() => { const { stat } = ws; window.seen = window.go = null; const held = new Promise((r) => { go = r; }); ws.stat = async (...x) => { const e = await stat.apply(ws, x); if (x[0] === ${J(p)} && !seen) { seen = e.remote ? "not here" : "here"; await held; } return e; }; window.reads = ws.read(${J(p)}).then((r) => r.content.length, String).finally(() => { ws.stat = stat; }); return true; })()`);
+    await a2.until(`seen`, 10000);
+    const seen = await a2.ev(`seen`), went = await a.ev(`mf.read.files().then((l) => mf.sync.letGo(new Map([[${rel}, l.get(${rel})]])))`);
+    await a2.ev(`(go(), true)`);
+    const n = await a2.ev(`reads`), size = (await a.ev(`at(${J(p)})`)).size;
+    ok(seen === "here" && J(went) === J([p.slice(1)]) && n === size, `2: let go of just as the other tab, which had ${name === "never" ? "not " : ""}read it lately, begins to read it: fetched`, { seen, went, n, size });
+  }
+  await a.ev(`ws.remove("/late/never.bin").then((t) => ws.emptyTrash([t.path]))`);
+  await flush(a);
   await a.ev(`big("/late/keep.bin").then(() => big("/late/in/k.bin")).then(() => big("/late/open.bin")).then(() => big("/late/go.bin"))`);
   await flush(a);
   await sleep(600);

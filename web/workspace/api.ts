@@ -1641,24 +1641,24 @@ export class Workspace {
   /** A person's read, as distinct from the sync looking at the same bytes. Only files in fileBytes can be let go of. */
   private async readContents(e: Entry) {
     const now = this.now(), id = e.ident;
-    if (e.kind !== "file" || e.remote || !id || !recentOnly() || !(this.filesOf ?? (this.ws.name === WS_DB ? filesBound() : null))) return this.contents(e);
-    if (now - (this.usedAt.get(id) ?? -Infinity) < USED_EVERY_MS) return this.contents(e);
+    if (e.kind !== "file" || e.remote || !id || !recentOnly() || !this.boundTo()) return this.contents(e);
     let bytes: Uint8Array | undefined;
-    try {
+    if (now - (this.usedAt.get(id) ?? -Infinity) < USED_EVERY_MS) bytes = await this.contents(e);
+    else try {
       const C = await this.cloudFiles();
       if (e.migrated && e.blob === undefined && e.fid) bytes = await C.readUsed(this, e.fid, id);
       else {
         bytes = await this.contents(e);
         if (bytes !== undefined) await C.used(this, id, now);
       }
+      if (bytes !== undefined) this.usedAt.set(id, now);
     } catch (x) {
       // (a full store mustn't prevent a read)
       console.warn("workspace: used", x);
-      return this.contents(e);
+      bytes = await this.contents(e);
     }
-    if (bytes !== undefined) this.usedAt.set(id, now);
-    else {
-      // (the other tab let go of it after the stat, before this read: fetch it as usual)
+    if (bytes === undefined) {
+      // (another tab let go of it after the stat, before this read, for read() doesn't hold the lock: fetch it as usual)
       const current = await this.stat(e.path);
       if (current?.ident === id && current.remote && current.cloud) throw new NotHere(current);
     }
