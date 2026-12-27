@@ -26,6 +26,8 @@ try:
     for c in (zeta(3),erf(1),Ei(1),beta(1/2,1/3),sin(1),sqrt(2)-1,pi-3):
         print(c,c.is_positive())
     show(lambda:gamma(-pi).is_positive())
+    show(lambda:(exp(I)+exp(-I)).is_positive())
+    show(lambda:function('f')(1).is_positive())
     # A float decides the direction by its exact value and stays a float.
     print((x<3)*(-2.5),2.5-(x<3),(x>=3)*(2.5-pi))
     # Added terms that are never real, and factors of unknown sign.

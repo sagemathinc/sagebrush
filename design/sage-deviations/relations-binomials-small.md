@@ -36,5 +36,5 @@
 - `t.options(frame=True, header_row=1)`, a call that ends in a `TypeError`, changes no option. Sage has set `frame` by then.
 
 **Expressions**
-- `is_positive()` of a constant is True when its sign is proven: `zeta(3)`, `erf(1)`, `Ei(1)`, `beta(1/2,1/3)`, `sin(1)`, `sqrt(2)-1` (Sage: False for these). A constant whose sign can't be proven is a ValueError, `gamma(-pi)`, `e^I + e^(-I)` or `f(1)` for a formal function `f` (Sage: False). With a variable, False means "not known to be positive for every value", as in Sage; `abs(p^2)` and `log(p + 1)` for a positive `p` aren't known here (Sage: True).
+- `is_positive()` of a constant is True when its sign is proven: `zeta(3)`, `erf(1)`, `Ei(1)`, `beta(1/2,1/3)`, `sin(1)`, `sqrt(2)-1`, `gamma(-pi)` (Sage: False for these). A constant whose sign can't be proven is a ValueError, `e^I + e^(-I)` or `f(1)` for a formal function `f` (Sage: False). With a variable, False means "not known to be positive for every value", as in Sage; `abs(p^2)` and `log(p + 1)` for a positive `p` aren't known here (Sage: True).
 - `SR(4/2).pyobject()` is an Integer (Sage: a Rational); `pi.pyobject()` is a TypeError (Sage: the constant).
