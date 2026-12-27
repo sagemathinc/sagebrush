@@ -44,6 +44,14 @@ async function past(here, cloud, held = false) {
   ok("NL-saved-over", list() === "L1 L2 L3", "saved over here while it went to Cloud: once", list());
 }
 {
+  const { list } = await past([["L1", 20_000, "a"], ["L2", 21_000, "b"], ["L3", 60_000, "c"]], [["C1", 20_050, "a"], ["C2", 21_050, "b"], ["C3", 22_500, "a"], ["C4", 60_050, "c"]]);
+  ok("NL-back-elsewhere", list() === "L1 L2 C3 L3", "gone back to on another device just after: there again", list());
+}
+{
+  const { list } = await past([["L1", 20_000, "a"], ["L2", 1000_000, "b", 21_000], ["L3", 60_000, "c"]], [["C1", 19_990, "a"], ["C2", 20_990, "b"], ["C3", 22_500, "a"], ["C4", 60_050, "c"]]);
+  ok("NL-back-elsewhere-late", list() === "L1 L2 C3 L3", "…also after one whose place was Cloud's", list());
+}
+{
   // (large ones: read only when they're looked at)
   const big = PAST.read + 1, { p, reads, list } = await past([["L1", 10, "a"], ["L2", 30, "b"]], [["C1", 11, "a", big], ["C2", 31, "b", big]]);
   ok("NL-large", list() === "L1 C1 L2 C2" && !reads.length, "large ones aren't read as they're found", [list(), reads]);
