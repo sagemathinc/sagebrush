@@ -11,8 +11,6 @@ import { startHost } from "../src/main.ts";
 import { gardener } from "../src/memory/gardener.ts";
 import { ownEntries } from "../src/release/own.ts";
 import { openMessages, PER_MINUTE, REPEATS } from "../src/messages/messages.ts";
-import { VerbTable } from "../src/verbs.ts";
-import { registerMessageVerbs } from "../src/verbs/messages.ts";
 import { newDevice, pairedClient } from "./client.mjs";
 import { check, tempHome, until } from "./kit.mjs";
 
@@ -46,17 +44,10 @@ try {
   const la = await tool(a, "list_agents", {});
   ok(/You are @lite-docs/.test(la.text) && la.text.includes("@lite-tests") && !la.text.includes("lone-wolf"), "list_agents: who shares a tag, never the others", la.text);
 
-  // (more at once on one connection than it may have under way: none refused, a few writes)
-  {
-    const many = [], N = 100;
-    for (let i = 0; i < N; i++) many.push(await mk(`many ${i}`));
-    let writes = 0;
-    const w = watch(join(home, "state", "messages"), (_, name) => { if (name === "agents.json") writes++; });
-    const rs = await Promise.all(many.map((c, i) => client.call("messages.set", { conversation: c, handle: `many-${i}`, tags: ["many"] })));
-    await new Promise((r) => setTimeout(r, 200));
-    w.close();
-    ok(rs.every((r, i) => r.result?.agent.handle === `many-${i}`) && writes >= 1 && writes <= N / 4, `${N} chats named at once by one client: every one is done, in a few writes`, { writes, refused: rs.filter((r) => r.error).length, why: rs.find((r) => r.error)?.error });
-  }
+  // (many in one call)
+  const some = (await client.call("messages.set", { chats: [{ conversation: a, tags: ["landing"] }, { conversation: c, handle: "lite-docs", tags: ["landing"] }, { conversation: b, tags: ["landing", "qa"] }] })).result?.chats;
+  ok(some?.length === 3 && some[0].agent?.handle === "lite-docs" && /already/.test(some[1].refused) && some[2].agent?.tags.join() === "landing,qa", "messages.set of several chats: each answered in its place, the one that can't have that name refused by itself", some);
+  ok((await Promise.all([{ chats: [] }, { chats: "x" }, { chats: [{ conversation: a, from: "x" }] }, { chats: [{ conversation: a }], tags: [] }, { chats: [{ conversation: "x" }] }].map((x) => client.call("messages.set", x)))).every((r) => r.error?.code === -32602), "…checked as one is");
 
   // ---- sending
   ok(/share no tag/.test((await tool(a, "send_message", { to: "@lone-wolf", text: "hello" })).text), "no shared tag: not sent");
@@ -739,37 +730,31 @@ try {
   } finally { H2.stop(); }
 }
 
-// ---- many chats named at once (put in a project together): one write, on disk before anyone is answered
+// ---- many chats named at once (put in a project together): one write
 {
-  const dir = join(home, "many"), file = join(dir, "agents.json"), told = [], N = 24;
+  const dir = join(home, "many"), file = join(dir, "agents.json"), told = [], N = 300;
   const chats = { get: (c) => (c.startsWith("f") ? null : { meta: {} }), titleOf: (c) => c, exists: () => true, messageState: () => null, send: () => "started" };
-  const M = openMessages({ dir, chats, changed: () => told.push(Object.keys(onDisk()).length) });
   const onDisk = () => JSON.parse(readFileSync(file, "utf8")).data.agents;
-  const t = new VerbTable();
-  registerMessageVerbs(t, M);
-  const id = (i) => String.fromCharCode(97 + (i >> 4), 97 + (i & 15)).padStart(16, "a"), set = (conversation, p) => t.call("messages.set", { conversation, ...p }, { peer: { kind: "browser", id: "x" } });
+  const M = openMessages({ dir, chats, changed: () => told.push(Object.keys(onDisk()).length) });
+  const id = (i) => String.fromCharCode(97 + (i >> 8), 97 + ((i >> 4) & 15), 97 + (i & 15)).padStart(16, "a");
   // (each write is a file renamed to agents.json)
   let writes = 0;
   const w = watch(dir, (_, name) => { if (name === "agents.json") writes++; });
-  const seen = [];
-  const all = await Promise.all([
-    ...Array.from({ length: N }, (_, i) => set(id(i), { handle: `agent-${i}`, tags: ["proj"] }).then((r) => { seen.push(id(i) in onDisk()); return r; })),
-    set(id(N), { handle: "agent-3", tags: ["proj"] }), set("f".repeat(16), { tags: ["proj"] }), set(id(0), { handle: "renamed" }), set(id(N + 1), { handle: "agent-0", tags: ["proj"] }),
+  const all = M.setAgents([
+    ...Array.from({ length: N }, (_, i) => ({ conversation: id(i), handle: `agent-${i}`, tags: [`proj-${i % 10}`] })),
+    { conversation: id(N), handle: "agent-3", tags: ["proj-3"] }, { conversation: "f".repeat(16), tags: ["proj-1"] }, { conversation: id(0), handle: "renamed" }, { conversation: id(N + 1), handle: "agent-0", tags: ["proj-0"] },
   ]);
+  const disk = onDisk();
   await new Promise((r) => setTimeout(r, 200));
-  ok(writes === 1 && told.length === 1 && told[0] === N, `${N} chats named at once: agents.json is written once, and the change is told once`, { writes, told });
-  ok(seen.length === N && seen.every(Boolean), "…each is answered when its own is on disk");
-  ok(all.slice(0, N).every((r, i) => r.result?.agent.handle === `agent-${i}`) && all[N].error?.code === -32602 && all[N + 1].error?.code === -32602 && all[N + 2].result?.agent.handle === "renamed" && all[N + 3].error?.code === -32602 && onDisk()[id(0)].handle === "renamed" && !onDisk()[id(N)],
-    "…in their order: a name one of them has just taken, or just had, is refused to the next", all.slice(N));
+  ok(writes === 1 && told.length === 1 && told[0] === N, `${N} chats named at once: agents.json is written once, and the change is told once, when it's on disk`, { writes, told });
+  ok(all.slice(0, N).every((r, i) => r.agent?.handle === `agent-${i}`) && !all[N].ok && !all[N + 1].ok && all[N + 2].agent?.handle === "renamed" && !all[N + 3].ok && disk[id(0)].handle === "renamed" && disk[id(299)].handle === "agent-299" && !disk[id(N)],
+    "…each as if those before it were done: a name one of them has just taken, or just had, is refused to the next", all.slice(N));
   const before = readFileSync(file, "utf8");
   chmodSync(dir, 0o500);
-  const lost = await Promise.all([1, 2, 3].map((i) => set(id(i), { tags: ["other"] })));
+  const lost = M.setAgents([1, 2, 3].map((i) => ({ conversation: id(i), tags: ["other"] })));
   chmodSync(dir, 0o700);
-  ok(lost.every((r) => /couldn't be saved/.test(r.error?.message)) && readFileSync(file, "utf8") === before && [1, 2, 3].every((i) => M.tagsOf(id(i)).join() === "proj") && told.length === 1, "a write that fails: all of them are refused, none is changed, nothing is told", lost);
-  const last = set(id(5), { tags: ["late"] });
-  M.stop();
-  ok(onDisk()[id(5)].tags.join() === "late" && (await last).result?.agent.tags.join() === "late", "the host stops with one still waiting: it's written, and answered");
-  w.close();
+  ok(lost.every((r) => /couldn't be saved/.test(r.why)) && readFileSync(file, "utf8") === before && [1, 2, 3].every((i) => M.tagsOf(id(i)).join() === `proj-${i}`) && told.length === 1, "a write that fails: all of them are refused, none is changed, nothing is told", lost);
+  M.stop(); w.close();
 }
 
 done();

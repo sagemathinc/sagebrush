@@ -177,7 +177,7 @@ export function openMessages(o: MessagesOptions) {
     try { writeState(ratesPath, RATES_STATE, { recent: Object.fromEntries(recent), sentAt: s2, sends: Object.fromEntries(sends), alerted: Object.fromEntries(alertedAt) }); } catch (e) { log(`[messages] the rate counts weren't written: ${(e as Error).message}`); }
   };
 
-  const entry = (conversation: string): AgentEntry | undefined => (Object.hasOwn(st.agents, conversation) ? st.agents[conversation] : undefined);
+  const entry = (conversation: string, s: State = st): AgentEntry | undefined => (Object.hasOwn(s.agents, conversation) ? s.agents[conversation] : undefined);
   const share = (a: readonly string[], b: readonly string[]) => a.some((t) => b.includes(t));
   /** Those with that handle: on this host, or with one of these tags. */
   const named = (handle: string, tags?: readonly string[]) => Object.entries(st.agents).filter(([, e]) => e.handle === handle && (!tags || share(e.tags, tags))).map(([c]) => c);
@@ -188,77 +188,62 @@ export function openMessages(o: MessagesOptions) {
   // deduplication record, never a new owner of the same handle.
   o.chats.resolveSenders?.((to, id, text) => Object.keys(st.agents).find((c) => sends.get(sendKey(c, to, text))?.id === id));
 
-  /** Why a conversation can't have this handle with these tags (see the top), or null. `own`: which conversation it is. */
-  function taken(handle: string, tags: readonly string[], own?: string): string | null {
-    const near = Object.entries(st.agents).filter(([c, e]) => c !== own && !!e.handle && share(e.tags, tags));
+  /** Why a conversation can't have this handle with these tags (see the top), or null. `own`: which conversation it is;
+   *  `s`: the state it's asked of. */
+  function taken(handle: string, tags: readonly string[], own?: string, s: State = st): string | null {
+    const near = Object.entries(s.agents).filter(([c, e]) => c !== own && !!e.handle && share(e.tags, tags));
     // (where it has that name now, or had it: nobody else's was in between)
-    const cur = own === undefined ? undefined : entry(own), had = [...(cur?.handle === handle ? cur.tags : []), ...st.retired.flatMap((r) => (r.by && r.by === own && r.handle === handle ? r.tags ?? [] : []))], joins = tags.filter((t) => !had.includes(t));
+    const cur = own === undefined ? undefined : entry(own, s), had = [...(cur?.handle === handle ? cur.tags : []), ...s.retired.flatMap((r) => (r.by && r.by === own && r.handle === handle ? r.tags ?? [] : []))], joins = tags.filter((t) => !had.includes(t));
+    // (the others with that name, now and before: few, however many agents there are)
+    const same = Object.entries(s.agents).filter(([c, e]) => c !== own && e.handle === handle), were = s.retired.filter((r) => r.handle === handle && (!r.by || r.by !== own));
     // (whoever may write to this one, and whom else they may write to)
     for (const [x, tagsX] of [[own, tags] as const, ...near.map(([c, e]) => [c, e.tags] as const)]) {
-      if (near.some(([c, e]) => c === x && e.handle === handle) || Object.entries(st.agents).some(([c, e]) => c !== own && c !== x && e.handle === handle && share(e.tags, tagsX))) return `another agent is @${handle} already ${x === own ? "there" : "for one of those it could write to"}: give one of them another name`;
-      if ((x === own || share(tagsX, joins)) && st.retired.some((r) => r.handle === handle && (!r.by || r.by !== own) && (!r.tags || share(r.tags, x === own ? joins : tagsX)))) return `@${handle} was another agent's there, which has another name now or is gone: use a new one`;
+      if (same.some(([c, e]) => c === x || share(e.tags, tagsX))) return `another agent is @${handle} already ${x === own ? "there" : "for one of those it could write to"}: give one of them another name`;
+      if ((x === own || share(tagsX, joins)) && were.some((r) => !r.tags || share(r.tags, x === own ? joins : tagsX))) return `@${handle} was another agent's there, which has another name now or is gone: use a new one`;
     }
     // (joining brings those it may write to into its reach: two of them mustn't have one name)
-    const names = near.map(([, e]) => e.handle!), twice = names.find((h, i) => names.indexOf(h) !== i);
+    const seen = new Set<string>(), twice = near.map(([, e]) => e.handle!).find((h) => seen.has(h) || !seen.add(h));
     return twice ? `it could write to two agents called @${twice}: give one of them another name first` : null;
   }
 
-  /** One conversation's new handle and tags, checked and put in `st`; not on disk yet: only setAgents calls it. */
-  function place(conversation: string, p: NewName): SetAgent {
-    if (!o.chats.get(conversation)) return { ok: false, why: "no such conversation on this host" };
-    const cur = entry(conversation);
+  /** A state with a conversation's handle ("": none) and tags as the person sets them, or why not. Nothing's written. */
+  function placed(s: State, conversation: string, p: NewName): { s: State; agent: AgentEntry } | { why: string } {
+    if (!o.chats.get(conversation)) return { why: "no such conversation on this host" };
+    const cur = entry(conversation, s);
     let handle = cur?.handle;
     if (p.handle !== undefined) {
       const h = typeof p.handle === "string" ? p.handle.trim().replace(/^@/, "").toLowerCase() : "";
-      if (p.handle !== "" && !HANDLE_RE.test(h)) return { ok: false, why: "a handle: 3 to 40 lowercase letters, digits and dashes, not starting or ending with a dash" };
+      if (p.handle !== "" && !HANDLE_RE.test(h)) return { why: "a handle: 3 to 40 lowercase letters, digits and dashes, not starting or ending with a dash" };
       handle = h || undefined;
     }
     let tags = cur?.tags ?? [];
     if (p.tags !== undefined) {
-      if (!Array.isArray(p.tags) || p.tags.length > MAX_TAGS || !p.tags.every((t) => typeof t === "string" && TAG_RE.test(t))) return { ok: false, why: `tags: at most ${MAX_TAGS}, each lowercase letters, digits, - and _` };
+      if (!Array.isArray(p.tags) || p.tags.length > MAX_TAGS || !p.tags.every((t) => typeof t === "string" && TAG_RE.test(t))) return { why: `tags: at most ${MAX_TAGS}, each lowercase letters, digits, - and _` };
       tags = [...new Set(p.tags as string[])];
     }
-    if (inName([p.handle !== undefined && handle, p.tags !== undefined && tags], o.known?.() ?? [])) return { ok: false, why: "a key this host knows is in that name: use another" };
+    if (inName([p.handle !== undefined && handle, p.tags !== undefined && tags], o.known?.() ?? [])) return { why: "a key this host knows is in that name: use another" };
     const agent: AgentEntry = { ...(handle ? { handle } : {}), tags };
-    if (cur && JSON.stringify([cur.handle, cur.tags]) === JSON.stringify([handle, tags])) return { ok: true, agent };
-    const why = handle ? taken(handle, tags, conversation) : null;
-    if (why) return { ok: false, why };
+    if (cur && JSON.stringify([cur.handle, cur.tags]) === JSON.stringify([handle, tags])) return { s, agent };
+    const why = handle ? taken(handle, tags, conversation, s) : null;
+    if (why) return { why };
     // (its old name, and its name where it no longer is, stay its own; what it sent, and what's held for it, goes on under
     //  its new one)
     const left = cur?.tags.filter((t) => !tags.includes(t)) ?? [];
-    const retired = !cur?.handle ? st.retired : cur.handle !== handle ? retire(st.retired, conversation, cur) : left.length ? retire(st.retired, conversation, { handle: cur.handle, tags: left }) : st.retired;
-    const held = handle ? st.held.map((m) => (m.fromConversation === conversation ? { ...m, sent: keyOf(m), from: handle } : m.toConversation === conversation ? { ...m, to: handle } : m)) : st.held;
-    st = { ...st, agents: { ...st.agents, [conversation]: agent }, retired, held };
-    return { ok: true, agent };
+    const retired = !cur?.handle ? s.retired : cur.handle !== handle ? retire(s.retired, conversation, cur) : left.length ? retire(s.retired, conversation, { handle: cur.handle, tags: left }) : s.retired;
+    const held = handle ? s.held.map((m) => (m.fromConversation === conversation ? { ...m, sent: keyOf(m), from: handle } : m.toConversation === conversation ? { ...m, to: handle } : m)) : s.held;
+    return { s: { ...s, agents: { ...s.agents, [conversation]: agent }, retired, held }, agent };
   }
-  /** The person sets conversations' handles ("": none) and tags: each checked as if those before it were done, all in one
-   *  write. Nothing here waits, so nobody sees `st` between the checks and the write; if it can't be written, none is
-   *  changed. */
-  function setAgents(list: readonly (readonly [string, NewName])[]): SetAgent[] {
-    const was = st;
-    let next = was, res: SetAgent[];
-    try { res = list.map(([c, p]) => place(c, p)); next = st; } finally { st = was; }
-    if (next === was) return res;
+  /** The person sets conversations' handles and tags: each as if those before it were done, all in one write. One that
+   *  can't be is refused by itself; if the write fails, none is changed. */
+  function setAgents(list: readonly (NewName & { conversation: string })[]): SetAgent[] {
+    let next = st;
+    const res = list.map((p): SetAgent => { const r = placed(next, p.conversation, p); if ("why" in r) return { ok: false, why: r.why }; next = r.s; return { ok: true, agent: r.agent }; });
+    if (next === st) return res;
     try { commit(next); } catch (e) { const why = `it couldn't be saved: ${(e as Error).message}`; return res.map((r) => (r.ok ? { ok: false, why } : r)); }
     try { o.changed?.(); } catch {}
     return res;
   }
-  const setAgent = (conversation: string, p: NewName): SetAgent => setAgents([[conversation, p]])[0]!;
-  /** The same for a client's call: those that come together (many chats put in a project) are one write, each answered
-   *  once it's on disk. At most TOGETHER wait: a connection has only so many calls under way at once (transport.ts,
-   *  maxInflight, 64), and one more would be refused. */
-  const TOGETHER = 32;
-  let setting: { of: readonly [string, NewName]; done: (r: SetAgent) => void; fail: (e: unknown) => void }[] = [];
-  const setTogether = () => {
-    const l = setting;
-    setting = [];
-    if (!l.length) return;
-    try { const res = setAgents(l.map((x) => x.of)); l.forEach((x, i) => x.done(res[i]!)); } catch (e) { for (const x of l) x.fail(e); }
-  };
-  const setAgentSoon = (conversation: string, p: NewName) => new Promise<SetAgent>((done, fail) => {
-    const n = setting.push({ of: [conversation, p], done, fail });
-    if (n >= TOGETHER) setTogether(); else if (n === 1) setImmediate(setTogether);
-  });
+  const setAgent = (conversation: string, p: NewName): SetAgent => setAgents([{ ...p, conversation }])[0]!;
 
   /** Who a conversation's agent may write to: every other handle it shares a tag with. */
   function reachable(conversation: string) {
@@ -526,7 +511,7 @@ export function openMessages(o: MessagesOptions) {
   (retry as any).unref?.();
 
   return {
-    setAgent, setAgentSoon, reachable, reachableAway, send, setPaused, sharing, receive,
+    setAgent, setAgents, reachable, reachableAway, send, setPaused, sharing, receive,
     /** connected to another host (again): who's there, and what's held for it goes */
     met: async (id: string) => { await askAway(id); await flushAway(id); },
     /** something of the person's has changed that other hosts' agents have a part in: those hosts say anew who's there */
@@ -558,6 +543,6 @@ export function openMessages(o: MessagesOptions) {
       const held = st.held.filter((m) => m.fromConversation !== conversation && m.toConversation !== conversation);
       try { commit({ ...st, agents: rest, held, retired: retire(st.retired, conversation, e) }); } catch (err) { log(`[messages] a removed conversation's handle wasn't retired: ${(err as Error).message}`); }
     },
-    stop() { clearInterval(retry); setTogether(); },
+    stop() { clearInterval(retry); },
   };
 }
