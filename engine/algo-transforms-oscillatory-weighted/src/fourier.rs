@@ -4,7 +4,7 @@
 use crate::adapt::{push, qawo, settle};
 use crate::fade::faded;
 use crate::rules::Oscillatory;
-use crate::{Error, Fourier, FourierOptions, Options, Status, FOURIER_PHASE_MAX};
+use crate::{Error, Fourier, FourierOptions, Integral, Options, Status, FOURIER_PHASE_MAX};
 use quad_adaptive_gk::{qagi, Epsilon, Range};
 
 /// A sum of cycles below this part (2^-10) of its last cycle has cancelled.
@@ -20,6 +20,13 @@ const FAR: f64 = 64.0;
 const CALM: u32 = 3;
 /// The least number of cycles for `faded`.
 const LEAST: usize = 8;
+
+/// f, for everything in this file and in fade.rs: one type, so that the rules are compiled once and not for every closure.
+pub(crate) type F<'a, E> = &'a mut dyn FnMut(f64) -> Result<f64, E>;
+
+fn one<E>(f: F<E>, rule: &mut Oscillatory, a: f64, b: f64, o: &Options, cancel: &dyn Fn() -> bool) -> Result<Integral, Error<E>> {
+    qawo(&mut |x| f(x), rule, a, b, o, cancel)
+}
 
 /// What is the same for all cycles. `cuts`: places, ascending, where a cycle is to be cut.
 pub(crate) struct Cycles<'a> {
@@ -43,12 +50,12 @@ pub(crate) struct Part {
 
 impl Cycles<'_> {
     /// The integral over [c1, c2], the first cycle or another one. `rule` keeps the moments of the cycles.
-    pub fn part<E>(&self, f: &mut impl FnMut(f64) -> Result<f64, E>, rule: &mut Oscillatory, first: bool, c1: f64, c2: f64, epsabs: f64) -> Result<Part, Error<E>> {
+    pub fn part<E>(&self, f: F<E>, rule: &mut Oscillatory, first: bool, c1: f64, c2: f64, epsabs: f64) -> Result<Part, Error<E>> {
         let inside = |x: &&f64| c1 < **x && **x < c2;
         // (from omega = 1 on no cycle is longer than 3 pi)
         let long = first && self.omega < 1.0;
         if !long && !self.cuts.iter().any(|x| inside(&x)) {
-            let q = qawo(f, rule, c1, c2, &Options { epsabs, epsrel: 0.0, limit: self.limit }, self.cancel)?;
+            let q = one(f, rule, c1, c2, &Options { epsabs, epsrel: 0.0, limit: self.limit }, self.cancel)?;
             return Ok(Part { value: q.value, abserr: q.abserr, neval: q.neval, status: q.status, nonfinite: q.nonfinite });
         }
         let mut cuts = Vec::new();
@@ -75,11 +82,11 @@ impl Cycles<'_> {
     /// it is computed in the pieces between neighbours of `cuts` too: [a, a + 1], [a + 1, a + 2], [a + 2, a + 4], ... . Their nodes
     /// can miss what those of the whole cycle meet; where the two disagree the cycle is computed once more, cut at the ends of
     /// the subintervals of both. Not in QUADPACK.
-    fn first_cycle<E>(&self, f: &mut impl FnMut(f64) -> Result<f64, E>, cuts: &[f64], epsabs: f64) -> Result<Part, Error<E>> {
+    fn first_cycle<E>(&self, f: F<E>, cuts: &[f64], epsabs: f64) -> Result<Part, Error<E>> {
         let end = cuts[cuts.len() - 1];
         let mut ends = Vec::new();
         let whole = {
-            let q = qawo(f, &mut Oscillatory::new(self.omega, self.sine), self.a, end, &Options { epsabs, epsrel: 0.0, limit: self.limit }, self.cancel)?;
+            let q = one(f, &mut Oscillatory::new(self.omega, self.sine), self.a, end, &Options { epsabs, epsrel: 0.0, limit: self.limit }, self.cancel)?;
             ends.try_reserve_exact(q.last().saturating_add(self.limit).saturating_add(CUTS)).map_err(|_| Error::Memory)?;
             ends.extend(&q.alist);
             Part { value: q.value, abserr: q.abserr, neval: q.neval, status: q.status, nonfinite: q.nonfinite }
@@ -103,7 +110,7 @@ impl Cycles<'_> {
     }
 
     /// The sum of the integrals between neighbours of `cuts`, in any order and some of them twice, and `end`.
-    fn pieces<E>(&self, f: &mut impl FnMut(f64) -> Result<f64, E>, cuts: &mut Vec<f64>, end: f64, epsabs: f64, ends: &mut Vec<f64>) -> Result<Part, Error<E>> {
+    fn pieces<E>(&self, f: F<E>, cuts: &mut Vec<f64>, end: f64, epsabs: f64, ends: &mut Vec<f64>) -> Result<Part, Error<E>> {
         cuts.sort_unstable_by(f64::total_cmp);
         cuts.dedup();
         cuts.retain(|x| *x < end);
@@ -115,11 +122,11 @@ impl Cycles<'_> {
 
     /// Adds `qawo` on each piece between neighbours of `cuts` (ascending) to `r`, each with an equal share of the tolerance. The
     /// ends of the subintervals are put into `ends`, as far as it has room.
-    fn add<E>(&self, f: &mut impl FnMut(f64) -> Result<f64, E>, cuts: &[f64], epsabs: f64, ends: &mut Vec<f64>, r: &mut Part) -> Result<(), Error<E>> {
+    fn add<E>(&self, f: F<E>, cuts: &[f64], epsabs: f64, ends: &mut Vec<f64>, r: &mut Part) -> Result<(), Error<E>> {
         let o = Options { epsabs: epsabs / (cuts.len() - 1) as f64, epsrel: 0.0, limit: self.limit };
         for w in cuts.windows(2) {
             // the moments belong to the length of the piece
-            let q = qawo(f, &mut Oscillatory::new(self.omega, self.sine), w[0], w[1], &o, self.cancel)?;
+            let q = one(f, &mut Oscillatory::new(self.omega, self.sine), w[0], w[1], &o, self.cancel)?;
             let room = ends.capacity() - ends.len();
             ends.extend(q.alist.iter().take(room));
             r.value += q.value;
@@ -152,7 +159,7 @@ fn rising(v: &[f64]) -> bool {
 /// beyond the last cycle. Half of the places are spread evenly, half in proportion to the distance from a. Of a row of neighbours
 /// where f isn't small the ends and the place of the largest value are given (what lies beyond the ends can be missed again: small
 /// is a hundredth of the tolerance).
-fn scan<E>(f: &mut impl FnMut(f64) -> Result<f64, E>, a: f64, cycle: f64, epsabs: f64, cancel: &dyn Fn() -> bool) -> Result<(Vec<f64>, u64), Error<E>> {
+fn scan<E>(f: F<E>, a: f64, cycle: f64, epsabs: f64, cancel: &dyn Fn() -> bool) -> Result<(Vec<f64>, u64), Error<E>> {
     let length = f64::max(AHEAD * cycle, FAR);
     // (from about FAR e^-14 = 5e-5 on, whatever the length of a cycle)
     let depth = 14.0 + (length / FAR).ln();
@@ -192,11 +199,11 @@ fn empty() -> Fourier {
 }
 
 /// omega >= 0, from a to infinity.
-pub(crate) fn qawf<E>(f: &mut impl FnMut(f64) -> Result<f64, E>, a: f64, omega: f64, sine: bool, o: &FourierOptions, cancel: &dyn Fn() -> bool) -> Result<Fourier, Error<E>> {
+pub(crate) fn qawf<E>(f: F<E>, a: f64, omega: f64, sine: bool, o: &FourierOptions, cancel: &dyn Fn() -> bool) -> Result<Fourier, Error<E>> {
     if omega == 0.0 {
         let mut r = empty();
         if !sine {
-            let q = qagi(f, Range::Above(a), &Options { epsabs: o.epsabs, epsrel: 0.0, limit: o.limit }, cancel).map_err(|e| match e {
+            let q = qagi(&mut |x| f(x), Range::Above(a), &Options { epsabs: o.epsabs, epsrel: 0.0, limit: o.limit }, cancel).map_err(|e| match e {
                 quad_adaptive_gk::Error::Integrand(e) => Error::Integrand(e),
                 quad_adaptive_gk::Error::Cancelled => Error::Cancelled,
                 quad_adaptive_gk::Error::Memory => Error::Memory,
@@ -251,7 +258,7 @@ pub(crate) fn qawf<E>(f: &mut impl FnMut(f64) -> Result<f64, E>, a: f64, omega: 
 }
 
 /// The cycles one after another, and the limit of their sums.
-fn sum_up<E>(f: &mut impl FnMut(f64) -> Result<f64, E>, all: &Cycles, o: &FourierOptions) -> Result<Fourier, Error<E>> {
+fn sum_up<E>(f: F<E>, all: &Cycles, o: &FourierOptions) -> Result<Fourier, Error<E>> {
     let &Cycles { omega, sine, a, cycle, cuts, .. } = all;
     let mut r = Fourier { cycle, ..empty() };
     let mut rule = Oscillatory::new(omega, sine);

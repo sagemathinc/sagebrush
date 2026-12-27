@@ -4,7 +4,7 @@
 //! to a + X differs from the whole one by about the size of the Fourier transform of phi' at X |omega +- p|, which falls fast
 //! for a smooth phi with phi(0) = 1, phi(1) = 0. No cycle is compared with another one, so it doesn't matter that all of them
 //! can have the same sign, as they do when omega + p is a multiple of omega. Two lengths X tell how good it is.
-use crate::fourier::{Cycles, Part};
+use crate::fourier::{Cycles, Part, F};
 use crate::rules::Oscillatory;
 use crate::{Error, Status};
 
@@ -37,7 +37,7 @@ fn fade(t: f64) -> f64 {
 /// The integral over the first `cycles` cycles with f faded out: the whole integral, and an estimate of the error; `Converged` if both
 /// the difference of the two lengths and the errors of the cycles are within epsabs. `first`: the integral over the first cycle, where f
 /// has hardly faded; it must be the same here.
-pub(crate) fn faded<E>(f: &mut impl FnMut(f64) -> Result<f64, E>, all: &Cycles, cycles: usize, first: f64, epsabs: f64) -> Result<Part, Error<E>> {
+pub(crate) fn faded<E>(f: F<E>, all: &Cycles, cycles: usize, first: f64, epsabs: f64) -> Result<Part, Error<E>> {
     let &Cycles { omega, sine, a, cycle, .. } = all;
     let long = cycles as f64 * cycle;
     let mut rule = Oscillatory::new(omega, sine);
