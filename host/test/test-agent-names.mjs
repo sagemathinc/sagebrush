@@ -75,6 +75,17 @@ const SB = "crew-a", CC = "crew-c";
     const one = await near.send("b", "relay@far", "who is it now"), two = await near.send("b", "relay@far", "who is it now");
     ok(/^Not sent: @relay on far is another agent now/.test(one) && /^Delivered/.test(two) && farther.sent.length === 1, "…and one sent to a name that another one has since: not sent, and that is said", [one, two]);
     near.M.stop(); farther.M.stop(); }
+  // (…two of one name there, each another agent's here: the list of the one is no news of the other's)
+  { const there = open("two-there", { others }), HOME = "b".repeat(26), GG = "crew-g"; let clock = Date.now();
+    const start = () => open("two-here", { now: () => clock, others: { ...others, call: async (_to, verb, p) => (verb === "peer.agents" ? { result: there.M.sharing(HOME, p) } : verb === "peer.message" ? { result: there.M.receive(HOME, p) } : { closed: {} }) } });
+    let here = start();
+    there.set("a", "tests", SB); there.set("c", "tests", CC); here.set("b", "writer", SB, GG); here.set("d", "docs", CC);
+    const seen = [await here.M.reachableAway(id("d")), await here.M.reachableAway(id("b"))].map((l) => l.map((x) => `${x.to} ${x.tags}`).join());
+    here.M.setPaused(true); const said = await here.send("b", "tests@far", "for the first one only"), other = await here.send("d", "tests@far", "for the second one");
+    here.M.stop(); here = start(); there.set("a", "checks", SB); there.set("c", "tests", CC, GG); clock += 120_000; here.M.setPaused(false);
+    for (let i = 0; i < 200 && here.M.held().length; i++) await new Promise((r) => setTimeout(r, 10));
+    ok(seen.join("|") === `tests@far ${CC}|tests@far ${SB}` && /^Held/.test(said) && /^Held/.test(other) && there.sent.map((x) => `${x.c[0]} ${x.text}`).join() === "c for the second one" && !here.M.held().length, "two of one name there, each known to another agent here, and one takes the other's place for it: each message goes to the one it was for, or to nobody", [seen, said, other, there.sent]);
+    here.M.stop(); there.M.stop(); }
   // (a file from before)
   mkdirSync(join(home, "v1")); writeFileSync(join(home, "v1/agents.json"), JSON.stringify({ v: 1, data: { agents: { [id("a")]: { handle: "tests", tags: ["old"] } }, paused: false, held: [], retired: ["gone-one"] } }));
   const o = open("v1");
