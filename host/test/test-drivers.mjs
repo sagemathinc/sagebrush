@@ -130,6 +130,21 @@ const textOf = (ev) => { const by = new Map(); for (const e of ev) if (e.type ==
   const tl = D.turn("c6", "t8", "limit me", l.emit, { id: "acct-2", configDir: join(home, "acct2") });
   ok((await within(tl.done)) === "error" && tl.limited === true && limits.some(([acc, info]) => acc === "acct-2" && info.status === "rejected"), "a rate limit: the turn is marked limited, and the pool hears it for that account", limits);
   ok(logLines().filter((x) => x.argv).at(-1).env.CLAUDE_CONFIG_DIR === join(home, "acct2"), "an account's own config folder: CLAUDE_CONFIG_DIR");
+  // (how much of the subscription is used: its answer to get_usage as a turn ends, in percent and with ISO times)
+  process.env.STUB_RATE_LIMITS = JSON.stringify({ five_hour: null, seven_day: { utilization: 37, resets_at: "2027-01-15T08:00:00+00:00" }, seven_day_opus: { utilization: 100, resets_at: "2027-01-15T08:00:00+00:00" } });
+  limits.length = 0;
+  const usedDone = await within(D.turn("c-used", "t-used", "hello", collect().emit).done);
+  for (let i = 0; i < 250 && !limits.length; i++) await sleep(20);
+  ok(usedDone === "completed" && JSON.stringify(limits) === JSON.stringify([["default", { rateLimitType: "seven_day", utilization: 0.37, resetsAt: Date.parse("2027-01-15T08:00:00Z") / 1000 }]]), "as a turn ends, how much of the subscription is used is asked for and told: the windows it says, with no status", limits);
+  delete process.env.STUB_RATE_LIMITS;
+  {
+    const asked = [], q = D.query; D.query = (_me, r) => asked.push(r.subtype);
+    const proc = (waits) => ({ paid: "plan", asks: { waited: () => waits } }), a = proc(true), b = proc(false);
+    D.askLimits(a); const waiting = asked.length; a.asks = b.asks; D.askLimits(a); D.askLimits(a); D.query = q;
+    ok(waiting === 0 && asked.join() === "get_usage", "…not while a person's answer is awaited, and at most once a minute", [waiting, asked]);
+    limits.length = 0; D.limits(b, undefined); D.limits(b, { rate_limits: { five_hour: { utilization: "x", resets_at: "never" } } });
+    ok(!limits.length, "…and an answer with nothing usable in it says nothing", limits);
+  }
   const th = collect();
   await within(D.turn("c7", "t9", "think first", th.emit).done);
   ok(th.ev.some((e) => e.type === "thinking_delta" && e.text === "stub thinking"), "thinking: a thinking_delta");
@@ -203,6 +218,11 @@ const textOf = (ev) => { const by = new Map(); for (const e of ev) if (e.type ==
   const u = a.ev.find((e) => e.type === "turn_usage")?.usage;
   ok(u?.input_tokens === 5 && u.cache_read_tokens === 4 && u.cache_write_tokens === 1 && u.output_tokens === 3, "token use: cached input counted once, as cache reads or writes", u);
   ok(limits.some(([acc, i]) => acc === "cx" && i.rateLimitType === "five_hour" && i.utilization === 0.42 && i.status === "allowed") && limits.some(([, i]) => i.rateLimitType === "seven_day"), "rate limits: the 5-hour window and the week, as the pool reads Claude's", limits);
+  {
+    const had = limits.length;
+    D.rateLimits("cx", { primary: { usedPercent: 30, windowDurationMins: 10080, resetsAt: 1800500000 }, secondary: { usedPercent: 5, windowDurationMins: 43200, resetsAt: 1801000000 } });
+    ok(JSON.stringify(limits.splice(had).map(([, i]) => i.rateLimitType ?? null)) === '["seven_day",null]', "a plan with only a week, said first: the week, not the 5 hours; a month is neither");
+  }
   const th = threads.get("k1");
   ok(typeof th === "string" && th.length > 0, "Codex's thread for the conversation: kept by the host");
   ok(rollouts.length === 1 && rollouts[0][2].startsWith("sessions/") && findRollout(codexHome, th) === rollouts[0][1], "the thread's rollout: reported after the turn, by its path under CODEX_HOME", rollouts);

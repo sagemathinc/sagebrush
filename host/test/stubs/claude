@@ -28,6 +28,8 @@
 //   "sub …"     a subagent on another model (stub-small) works in the turn too
 //   "cutoff"    the reply begins (what its request had read is said) and never ends
 //   "behind …"  …and a second after the turn's end it does something more by itself, with a result of its own
+//   "comeback …"  …and a moment after the turn's end it replies once more by itself, streamed (as Claude Code does when
+//               work it left running has finished); "slow comeback …": that reply takes 1.5 s
 //               Its counts are the real program's: each result has the main agent's own (usage) and what the SESSION has
 //               used, per model (modelUsage, total_cost_usd); a session that goes on starts from what it saved, which it
 //               does only when it ends by itself; get_usage says that, and get_settings what it runs on.
@@ -212,6 +214,18 @@ async function handle(given) {
   const content = [...(text.startsWith("think") && text !== "think twice" ? [{ type: "thinking", thinking: "stub thinking" }] : []), { type: "text", text: reply }];
   out({ type: "assistant", message: { id, model, content, usage: usageOf(1) } });
   result({ type: "result", subtype: "success", is_error: false, result: reply, usage: usageOf(7), ...session_() });
+  if (/^(slow )?comeback/.test(text)) setTimeout(async () => {
+    const own = `${id}own`;
+    out({ type: "system", subtype: "init", session_id: session, model, apiKeySource: "none" });
+    out({ type: "stream_event", event: { type: "message_start", message: { id: own, model, usage: usageOf(1) } } });
+    out({ type: "stream_event", event: { type: "content_block_delta", index: 0, delta: { type: "text_delta", text: "the build " } } });
+    if (text.startsWith("slow")) await sleep(1500);
+    out({ type: "stream_event", event: { type: "content_block_delta", index: 0, delta: { type: "text_delta", text: "is over" } } });
+    out({ type: "stream_event", event: { type: "message_stop" } });
+    out({ type: "assistant", message: { id: own, model, content: [{ type: "text", text: "the build is over" }], usage: usageOf(5) } });
+    use(model, 11, 5, 0, 0, 0, 0);
+    result({ type: "result", subtype: "success", is_error: false, result: "the build is over", usage: usageOf(5), ...session_() });
+  }, 300);
   if (text.startsWith("behind")) setTimeout(() => { use(model, 100, 50, 0, 0, 0, 0); result({ type: "result", subtype: "success", is_error: false, result: "more", usage: { input_tokens: 100, output_tokens: 50 }, ...session_() }); }, 300);
 }
 async function pump() {
@@ -232,7 +246,7 @@ for await (const chunk of process.stdin) {
       const say = (response) => out({ type: "control_response", response: { subtype: "success", request_id: m.request_id, response } });
       if (m.request?.subtype === "get_settings") say({ applied: { model, effort: opt("--effort") ?? (/haiku/.test(model) ? "low" : "medium") } });
       else if (m.request?.subtype === "apply_flag_settings") { model = m.request.settings?.model ?? model; say({}); }
-      else if (m.request?.subtype === "get_usage") say({ session: { total_cost_usd: 0, model_usage: session_().modelUsage }, rate_limits: null });
+      else if (m.request?.subtype === "get_usage") say({ session: { total_cost_usd: 0, model_usage: session_().modelUsage }, rate_limits: process.env.STUB_RATE_LIMITS ? JSON.parse(process.env.STUB_RATE_LIMITS) : null });
       else out({ type: "control_response", response: { subtype: "error", request_id: m.request_id, error: "stub: no such request" } });
     }
     if (m.type === "user") {

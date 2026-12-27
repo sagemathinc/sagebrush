@@ -13,9 +13,10 @@ import type { HostClient, Reply } from "../../workspace/hostlink/host-client";
 import { HOST_FACTS } from "../../workspace/hostlink/sign-out";
 import type { HostLink } from "./host-live";
 import { updatesOf } from "./host-update";
+import { usedFrom, type Used } from "../usage/limits";
 
 /** `asking`: the host hasn't heard yet from the program; `unknown`: the program didn't say. */
-export type SignIn = { id: string; key: string; signedIn: boolean; who: string; removable: boolean; inUse: boolean; chats?: string[]; asking: boolean; unknown: boolean };
+export type SignIn = { id: string; key: string; signedIn: boolean; who: string; removable: boolean; inUse: boolean; chats?: string[]; /** how much of it is used; not there: its host is too old to say */ usage?: Used; asking: boolean; unknown: boolean };
 export type Program = { agent: "claude" | "codex"; name: string; installed: boolean; managed: boolean; asking: boolean; accounts: SignIn[] };
 export type Device = { name: string; current: boolean; lastUsed: number; /** what names it to the host, its code (its key's fingerprint, as `sagebrush-host browsers` has it), when it was paired and by which one (that one's code): as the host says it, never kept here */ key?: string; code?: string; added?: number; addedBy?: string; /** it has no way in any more: signed out then, or let go as it wasn't used */ out?: number; idle?: boolean; /** what it signs with, as the person: once it said so */ signer?: string };
 const UNKNOWN_METHOD = -32601;
@@ -31,7 +32,7 @@ export function programsOf(v: unknown): Program[] {
   return (Array.isArray(list) ? list : []).filter((a) => a && (a.agent === "claude" || a.agent === "codex")).map((a) => ({
     agent: a.agent, name: a.agent === "claude" ? "Claude Code" : "Codex", installed: a.installed === true, managed: a.managed === true, asking: a.asking === true,
     accounts: (Array.isArray(a.accounts) ? a.accounts : []).slice(0, 64).filter((s: any) => s && typeof s.id === "string" && s.id)
-      .map((s: any) => ({ id: s.id, key: typeof s.key === "string" ? s.key : "", signedIn: s.signedIn === true, who: text(s.who, 120), removable: s.removable === true && s.id !== "default", inUse: s.inUse === true, chats: Array.isArray(s.chats) ? s.chats.filter((id: unknown) => typeof id === "string") : undefined, asking: s.asking === true, unknown: s.unknown === true && s.signedIn !== true }))
+      .map((s: any) => ({ id: s.id, key: typeof s.key === "string" ? s.key : "", signedIn: s.signedIn === true, who: text(s.who, 120), removable: s.removable === true && s.id !== "default", inUse: s.inUse === true, chats: Array.isArray(s.chats) ? s.chats.filter((id: unknown) => typeof id === "string") : undefined, usage: usedFrom(s.usage), asking: s.asking === true, unknown: s.unknown === true && s.signedIn !== true }))
       .sort((a: SignIn, b: SignIn) => Number(b.id === "default") - Number(a.id === "default")),
   }));
 }

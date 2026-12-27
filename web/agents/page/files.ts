@@ -205,12 +205,20 @@ export function mountFile(a: Artifact, box: HTMLElement, saved: HTMLElement): Fi
     return inflight;
   };
   // (its versions, TimeTravel's: what is typed, and each change that comes from elsewhere)
-  const tt = uiNext() && saved.parentElement ? fileHistory(saved.parentElement, box, historySource({ id: "browser", kind: "browser" }, path, () => fid), {
-    name: path.split("/").pop()!, text: () => (rev < 0 ? null : latest()), may: () => open && !stopped && guard === "open" && rev >= 0,
-    revert: (t) => { text = t; draw?.(t); changed(t); tt?.flush(); },
-    ...(a.kind === "markdown" ? { looks: (e: HTMLElement, t: string) => { e.className = "doc board-text"; e.innerHTML = md(t); typeset(e); } } : {}),
-    source: (e, t) => (t.length <= FILE_COLOR_MAX ? drawTokens(e, tokensOf(t, langOf(path) ?? blockLang(t, /\.([^./]+)$/.exec(path)?.[1] ?? ""))) : (e.textContent = t)),
-  }) : null;
+  let tt: ReturnType<typeof fileHistory> | null = null;
+  // Keep the identity fixed even while a last write to the previous history is still queued.
+  const startHistory = (id: string | undefined) => {
+    void tt?.close();
+    if (!uiNext() || !saved.parentElement) return;
+    tt = fileHistory(saved.parentElement, box, historySource({ id: "browser", kind: "browser" }, path, () => id), {
+      name: path.split("/").pop()!, text: () => (rev < 0 ? null : latest()), may: () => id === fid && open && !stopped && guard === "open" && rev >= 0,
+      revert: (t) => { text = t; draw?.(t); changed(t); tt?.flush(); },
+      ...(a.kind === "markdown" ? { looks: (e: HTMLElement, t: string) => { e.className = "doc board-text"; e.innerHTML = md(t); typeset(e); } } : {}),
+      source: (e, t) => (t.length <= FILE_COLOR_MAX ? drawTokens(e, tokensOf(t, langOf(path) ?? blockLang(t, /\.([^./]+)$/.exec(path)?.[1] ?? ""))) : (e.textContent = t)),
+    });
+    tt.opened(latest());
+    tt.more.hidden = false;
+  };
   const changed = (value: string) => {
     if (!alive) return;
     text = value;
@@ -261,12 +269,15 @@ export function mountFile(a: Artifact, box: HTMLElement, saved: HTMLElement): Fi
         const t = textOf(r.content);
         if (t === null) return;
         rev = r.rev;
+        const previous = fid;
         fid = r.entry.kind === "file" ? r.entry.fid : undefined;
-        if (t === savedText) continue;
-        text = savedText = t;
-        draw(t);
-        drew();
-        tt?.came(t);
+        if (t !== savedText) {
+          text = savedText = t;
+          draw(t);
+          drew();
+          if (previous === fid) tt?.came(t);
+        }
+        if (previous !== fid) startHistory(fid);
       } while (again);
     })().catch(() => {}).finally(() => { looking = null; });
   };
@@ -410,7 +421,7 @@ export function mountFile(a: Artifact, box: HTMLElement, saved: HTMLElement): Fi
         lines.drawn();
       }
       drew();
-      if (tt) { tt.opened(latest()); tt.more.hidden = false; }
+      startHistory(fid);
     },
     () => {
       if (!alive) return;

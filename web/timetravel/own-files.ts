@@ -18,6 +18,7 @@ export function ownHistory(ws: () => Files | null | undefined, fid: () => string
     if (!at?.ok) return [];
     const out: { text: string; by: Earlier["by"] }[] = [];
     for (const v of await w!.history(at.path)) {
+      if (v.fid !== id) continue; // (another file may have taken this path since pathOfFile)
       const author = authorOf(v.author);
       if (!author || v.t <= since) continue;
       const text = read(await w!.versionById(at.path, v.id!).catch(() => new Uint8Array([0xff])));

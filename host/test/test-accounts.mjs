@@ -90,10 +90,23 @@ const OWN = join(defaults, "claude");
 // ---- as it is on a new host
 let l = await call("accounts.list", {});
 ok(JSON.stringify(l.result?.agents, (k, v) => (k === "key" ? undefined : v)) === JSON.stringify([
-  { agent: "claude", name: "Claude Code", installed: true, managed: true, accounts: [{ id: "default", signedIn: true, who: "person@example.com, max", removable: false, inUse: false }] },
-  { agent: "codex", name: "Codex", installed: true, managed: true, accounts: [{ id: "default", signedIn: true, who: "an API key", removable: false, inUse: false }] },
+  { agent: "claude", name: "Claude Code", installed: true, managed: true, accounts: [{ id: "default", signedIn: true, who: "person@example.com, max", removable: false, inUse: false, usage: {} }] },
+  { agent: "codex", name: "Codex", installed: true, managed: true, accounts: [{ id: "default", signedIn: true, who: "an API key", removable: false, inUse: false, usage: {} }] },
 ]), "a new host: each program's own sign-in on this computer, and who as, in words of the host's", l);
 ok(!existsSync(join(dir, "accounts.json")), "…listing writes nothing");
+// (how much of it is used, as its program says: the clients are told once, and only when what they show is otherwise)
+{
+  const told = () => client.notes.filter((n) => n.method === "accounts.changed").length, n = told(), at = Math.floor(Date.now() / 1000) + 7200;
+  const say = (type, u) => H.accounts.report("claude", "default", { rateLimitType: type, utilization: u, resetsAt: at });
+  say("five_hour", 0.42); say("seven_day", 0.07);
+  ok(await until(() => told() > n), "how much of a sign-in is used was reported: the clients are told");
+  const u = (await call("host.facts", {})).result.agents[0].accounts[0].usage, u2 = (await listed("claude")).accounts[0].usage;
+  ok(u.five.used === 0.42 && u.five.resets === at * 1000 && u.week.used === 0.07 && Math.abs(u.at - Date.now()) < 60_000 && JSON.stringify(u2) === JSON.stringify(u), "…and both answers have it: each window, its reset, and when that was heard", [u, u2]);
+  await new Promise((r) => setTimeout(r, 1500)); const n2 = told(); say("five_hour", 0.421); await new Promise((r) => setTimeout(r, 1200));
+  ok(n2 === n + 1 && told() === n2, "told once for the two, and not for less than a percent", [n, n2, told()]);
+  await H.accounts.signOut("claude", "default"); ok(JSON.stringify((await listed("claude")).accounts[0].usage) === "{}", "signed out: whoever signs in next has their own");
+  writeFileSync(join(defaults, "claude", "secret"), SECRET); await H.accounts.refresh("claude", "default");
+}
 
 // ---- a turn on the default, then one added
 const c = H.chats.create("claude", "one"), L = H.chats.get(c.id);

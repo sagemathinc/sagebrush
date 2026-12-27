@@ -32,7 +32,7 @@ import { lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, 
 import { homedir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 import type { ChatMeta } from "../chats/log.ts";
-import { availableAt, Pool } from "../pool.ts";
+import { availableAt, Pool, type Used, usedOf } from "../pool.ts";
 import { readState, type StateFormat, writeState } from "../state-file.ts";
 import { AGENT_KINDS, agentName, type AgentKind, type AgentPrograms, type SignInStatus } from "./programs.ts";
 import type { Account } from "./turn.ts";
@@ -78,10 +78,12 @@ export function isAccountFolder(p: string): boolean {
 const ASK_IN_MS = 10 * 60_000, ASK_OUT_MS = 60_000;
 /** Shown to a client as last heard, it's asked again behind that, but not within this of the last time. */
 const BEHIND_MS = 5000;
+/** What was reported of a subscription is told to the clients this long after. */
+const TELL_MS = 500;
 
 /** A sign-in as the person's clients see it. `unknown`: the program couldn't say whether it's signed in (it failed, or was
  *  too slow), and nothing was known of it before. `key`: which sign-in it is, whatever its name: one added under a removed one's name has another. */
-export type AccountView = { id: string; key: string; signedIn: boolean; unknown?: true; who?: string; removable: boolean; inUse: boolean; chats?: string[]; /** now() only: the program is being asked */ asking?: true };
+export type AccountView = { id: string; key: string; signedIn: boolean; unknown?: true; who?: string; removable: boolean; inUse: boolean; chats?: string[]; /** how much of it is used (pool.ts); {}: its program has said nothing of that yet */ usage: Used; /** now() only: the program is being asked */ asking?: true };
 /** A program and its sign-ins. `managed`: false for a program given as the host started (SB_CLAUDE, SB_CODEX), whose
  *  sign-in isn't the host's to change. */
 export type AgentAccounts = { agent: AgentKind; name: string; installed: boolean; managed: boolean; accounts: AccountView[]; /** now() only: the program is still looked for */ asking?: true };
@@ -187,9 +189,10 @@ export function accountChoice(stateDir: string, log: (s: string) => void = () =>
     there.set(k, { installed: !!f, managed: f?.how !== "given", at: Date.now() });
     return f;
   }
+  const usageOf = (s: AccountSpec) => usedOf(poolOf(s.agent).members.find((m) => m.id === s.id));
   const viewOf = (s: AccountSpec, managed: boolean) => {
     const chats = runningOn(s);
-    return { id: s.id, key: keyOf(s), removable: managed && ["ours", "gone", "replaced"].includes(folderOf(s)), inUse: !!chats.length, ...(chats.length && listed(s.agent).length > 1 ? { chats } : {}) };
+    return { id: s.id, key: keyOf(s), removable: managed && ["ours", "gone", "replaced"].includes(folderOf(s)), inUse: !!chats.length, ...(chats.length && listed(s.agent).length > 1 ? { chats } : {}), usage: usageOf(s) };
   };
   const heard = (): AgentAccounts[] => AGENT_KINDS.map((agent) => {
     const t = there.get(agent);
@@ -199,9 +202,9 @@ export function accountChoice(stateDir: string, log: (s: string) => void = () =>
       return { ...v, signedIn: t.installed && c?.signedIn === true, ...(t.installed && c?.signedIn && c.who ? { who: c.who } : {}), ...(!t.installed || c?.signedIn !== undefined ? {} : c ? { unknown: true } : { asking: true }) };
     }) };
   });
-  /** (who is in use changes with the turns: every client hears those anyway) */
-  const said = (a: AgentKind) => JSON.stringify(heard().find((x) => x.agent === a), (k, v) => (k === "inUse" || k === "chats" ? undefined : v));
-  let behind: Promise<void> | null = null;
+  /** (who is in use changes with the turns: every client hears those anyway; of what's used they're told by report()) */
+  const said = (a: AgentKind) => JSON.stringify(heard().find((x) => x.agent === a), (k, v) => (k === "inUse" || k === "chats" || k === "usage" ? undefined : v));
+  let behind: Promise<void> | null = null, telling: ReturnType<typeof setTimeout> | undefined;
   /** Ask the programs again, one round at a time; the clients are told only if something is otherwise than they were
    *  told. */
   function askBehind() {
@@ -326,7 +329,10 @@ export function accountChoice(stateDir: string, log: (s: string) => void = () =>
     },
     /** What the program said of a subscription's windows (as it says it, any time). */
     report(agent: AgentKind, id: string, info: unknown) {
+      const shown = () => { const u = usedOf(poolOf(agent).members.find((m) => m.id === id)); return JSON.stringify([u.five, u.week].map((w) => w && [Math.round(w.used * 100), w.resets]).concat([[u.limited ?? 0]])); }, was = shown();
       for (const x of together(agent, id)) saving(`${agent}/${x}`, () => poolOf(agent).report(x, info));
+      // (the clients are told as what they show changes: the windows of one report come one by one, so once for them)
+      if (shown() !== was && !telling) { telling = setTimeout(() => { telling = undefined; o.changed?.(); }, TELL_MS); telling.unref?.(); }
     },
     /** Its turn ended limited by that subscription: marked limited, unless the program already said until when. */
     limited(meta: ChatMeta) {
@@ -350,7 +356,7 @@ export function accountChoice(stateDir: string, log: (s: string) => void = () =>
         const accounts = await Promise.all(listed(agent).map(async (s): Promise<AccountView> => {
           const st: SignInStatus = f ? await ask(s) : { signedIn: false };
           const v = viewOf(s, managed);
-          return { id: v.id, key: v.key, signedIn: st.signedIn, ...(st.unknown ? { unknown: true as const } : {}), ...(st.signedIn && st.who ? { who: st.who } : {}), removable: v.removable, inUse: v.inUse, ...(v.chats ? { chats: v.chats } : {}) };
+          return { id: v.id, key: v.key, signedIn: st.signedIn, ...(st.unknown ? { unknown: true as const } : {}), ...(st.signedIn && st.who ? { who: st.who } : {}), removable: v.removable, inUse: v.inUse, ...(v.chats ? { chats: v.chats } : {}), usage: v.usage };
         }));
         return { agent, name: agentName(agent), installed: !!f, managed, accounts };
       }));

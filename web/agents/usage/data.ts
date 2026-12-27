@@ -71,15 +71,17 @@ export function mineOf(turns: Iterable<Turn>, from: number, to: number): { answe
 
 export type UsageOptions = Computers & { mine: () => Iterable<Turn>; changed: () => void };
 export function openUsage(o: UsageOptions) {
-  const call = asker(o), tz = Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
+  const call = asker(o);
   let range: Range = "7", gen = 0, places = new Map<string, Place>(), mine: Answer | null = null, again: ReturnType<typeof setTimeout> | undefined;
+  const query = () => ({ ...stretch(range), tz: Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC" });
+  let days = query();
   async function ask(id: string, dial: boolean) {
     const p = places.get(id), g = gen, r = o.hosts()?.find((x) => x.id === id);
     if (!p || !r || p.asking) return;
     // (one that isn't connected is dialed as the window opens, and not again and again after)
     if (!dial && !o.link(r).client) { p.no = `${p.name} isn't connected`; return; }
     p.asking = true;
-    const a = await call<Answer>(id, "usage.get", { ...stretch(range), tz }, 30_000);
+    const a = await call<Answer>(id, "usage.get", days, 30_000);
     if (g !== gen || places.get(id) !== p) return;
     p.asking = false;
     // (what it last said stays while it can't be reached, and that it can't is said beside it)
@@ -87,12 +89,14 @@ export function openUsage(o: UsageOptions) {
     if ("ok" in a && a.ok.reading) { clearTimeout(again); again = setTimeout(() => refresh(), 1500); }
     o.changed();
   }
-  const here = () => { const { from, to } = stretch(range); mine = mineOf(o.mine(), from, to).answer; };
   /** The places there are now, each asked again. */
   function refresh(dial = false) {
-    const l = o.hosts() ?? [];
+    const l = o.hosts() ?? [], next = query();
+    // After midnight or a change of zone, cached and in-flight answers cover different days.
+    if (days.from !== next.from || days.to !== next.to || days.tz !== next.tz) { gen++; places.clear(); }
+    days = next;
     for (const id of places.keys()) if (!l.some((r) => r.id === id)) places.delete(id);
-    here();
+    mine = mineOf(o.mine(), days.from, days.to).answer;
     for (const r of l) { const p = places.get(r.id); if (p) p.name = r.name; else places.set(r.id, { id: r.id, name: r.name, asking: false }); void ask(r.id, dial); }
     o.changed();
   }
@@ -105,12 +109,12 @@ export function openUsage(o: UsageOptions) {
     places: (): Place[] => [...places.values(), { id: HERE, name: "This browser", asking: false, ...(mine ? { answer: mine } : {}) }],
     /** Every row of the places given, for a file; and those it couldn't have. */
     async rows(ids: string[]): Promise<{ rows: (Row & { place: string })[]; not: string[] }> {
-      const s = stretch(range), rows: (Row & { place: string })[] = [], not: string[] = [];
+      const s = query(), rows: (Row & { place: string })[] = [], not: string[] = [];
       for (const p of this.places().filter((x) => ids.includes(x.id))) {
         if (p.id === HERE) { rows.push(...mineOf(o.mine(), s.from, s.to).rows.map((r) => ({ ...r, place: p.name }))); continue; }
         const its: Row[] = [];
         for (let at: number | null = 0; at !== null;) {
-          const a: Awaited<ReturnType<typeof call<{ rows: Row[]; next: number | null }>>> = await call(p.id, "usage.rows", { ...s, tz, at }, 30_000);
+          const a: Awaited<ReturnType<typeof call<{ rows: Row[]; next: number | null }>>> = await call(p.id, "usage.rows", { ...s, at }, 30_000);
           if (!("ok" in a)) { not.push(p.name); its.length = 0; break; }
           its.push(...a.ok.rows.map(parted)); at = a.ok.next;
         }
