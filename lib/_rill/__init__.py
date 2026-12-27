@@ -247,7 +247,7 @@ def quit_status(src):
     from .values import Lang, RVector, Sym
     try:
         exprs = parse(src)
-    except ParseError:
+    except (ParseError, NotSupported):
         return None
     if len(exprs) != 1:
         return None
