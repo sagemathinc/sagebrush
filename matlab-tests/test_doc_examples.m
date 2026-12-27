@@ -43,7 +43,7 @@ show(v);
 % sind
 clear
 v = sind([30 90]);
-show(v);
+show(round(v * 1e12) / 1e12);
 % cosd
 clear
 v = cosd([0 90 180 270]);
@@ -51,7 +51,7 @@ show(v);
 % tand
 clear
 v = tand([-45 0 60]);
-show(v);
+show(round(v * 1e12) / 1e12);
 % atan
 clear
 v = atan([-2 0 2]);

@@ -49,7 +49,8 @@ OCTAVE_SKIP_CODE = {
     "integral(@(x) exp(-x.^2), -Inf, Inf)": "adaptive quadrature: the two agree to the tolerance, not in the last digits",
 }
 # (compared to 12 significant digits: Octave's and Sagebrush's last bits differ)
-OCTAVE_ROUND = {"inv", "polyfit", "linsolve", "gamma", "gammainc", "besselj", "fzero"}
+# (sind and tand: exactly rounded in Sagebrush, sind(30) is 0.5)
+OCTAVE_ROUND = {"sind", "tand", "inv", "polyfit", "linsolve", "gamma", "gammainc", "besselj", "fzero"}
 
 
 def codes():

@@ -56,9 +56,12 @@ hold on
 surf(peaks(5));
 show(get(gca, 'View'));
 hold off
-% contour matrices: a closed line repeats its first point
+% contour matrices: a closed line repeats its first point (contourc's first point is another one than Octave's:
+% design/matlab.md, "Contours", and test/matlab-contourc.test.ts)
 C = contourc([0 0 0; 0 1 0; 0 0 0], [0.5 0.5]);
-show(C);
+show(C(:, 1));
+show(double(isequal(C(:, 2), C(:, end))));
+show(sortrows(C(:, 3:end)')');
 C = contourc(1:4, 1:3, [1 2 3 4; 2 3 4 5; 3 4 5 6], [3.5 3.5]);
 show(C(:, 1));
 show(sortrows(C(:, 2:end)')');
