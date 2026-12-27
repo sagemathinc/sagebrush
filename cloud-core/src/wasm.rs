@@ -27,6 +27,10 @@ enum Command {
     LoadIndex {
         ids: Vec<String>,
     },
+    // These index files as one.
+    MergeIndex {
+        ids: Vec<String>,
+    },
     Snapshot {
         id: String,
     },
@@ -134,6 +138,10 @@ impl State {
                     .ok_or(BadKey)?
                     .load_index(ids, &mut fetch)
                     .await?;
+                Value::Null
+            }
+            Command::MergeIndex { ids } => {
+                output.push(repo()?.merge_index(&ids, &mut fetch).await?);
                 Value::Null
             }
             Command::Snapshot { id } => repo()?.snapshot(&id, &mut fetch).await?,
