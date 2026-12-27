@@ -369,6 +369,9 @@ class Parser {
   // Each statement or function with collection loops owns a stack of iterators. Its existing try block
   // closes any left by a return or error, without costing another indentation level for every nested loop.
   private hasIterators = false;
+  private sharedSets = 0; // the sets of for x, y in S being parsed, one in another (sharedSet)
+  /** Whether the top-level statement has a for loop outside functions. */
+  topLoops = false;
   /** the factories (lambdaSafe) made in each func< > being parsed, innermost last */
   private facs: string[][] = [];
 
@@ -485,19 +488,9 @@ class Parser {
       const a = T[k], b = T[k + 1] ?? a, c = T[k + 2] ?? b;
       const found = (name: string) => ({ name, tok: a });
       if (a.t === "id" && b.v === "<" && c.v === "[") return found(`${a.v}<[...]> (generator names in a sequence)`);
-      if (a.v === "for" && b.t === "id" && c.v === ",") return found("for x, y in S (several loop variables)");
       if (!a.quoted && a.t === "id" && STATEMENT_WORDS.has(a.v) && begins(k) && !NO_START.has(b.v)) return found(a.v);
       if ((a.v === "adj" || a.v === "notadj") && a.t === "id" && !a.quoted && k > from && k <= to) return found(a.v);
       if (a.v === "load" && a.t === "id" && !a.quoted && !(b.t === "op" && NO_START.has(b.v)) && (k === from || k < to)) return found("load (Magma's library files)");
-      if (a.v === "for" && b.t === "id" && c.v === "in") {
-        // for i in S, j in T do: several loops in one
-        let depth = 0;
-        for (let q = k + 3; q < T.length && T[q].v !== "do"; q++) {
-          if ("([{<".includes(T[q].v)) depth++;
-          else if (")]}>".includes(T[q].v)) depth--;
-          else if (T[q].v === "," && depth === 0) return found("for i in S, j in T (several loops in one for)");
-        }
-      }
       if (a.v === "." && (b.v === "-" || b.v === "<") && k > from && T[k - 1].t === "id") return found(b.v === "-" ? `${T[k - 1].v}.-1 (a generator's inverse by its index)` : `${T[k - 1].v}.<...> (an element by its indices)`);
       // (an = after the syntax error isn't what failed: a ::= 1 is bad syntax at the ::)
       if (a.v === "=" && a.t === "op" && k <= to) return found("= (an equation, as in a relation)");
@@ -792,6 +785,7 @@ class Parser {
         this.rejected = null;
         this.topWitnesses = [];
         this.hasIterators = false;
+        this.topLoops = false;
         this.stmtFrom = i0;
         this.depth = 0;
         this.emit("try:");
@@ -810,12 +804,13 @@ class Parser {
           this.out.length = saved.n;
           this.undoStatement();
           this.emit(`_m._compile_error(${r.line}, ${r.col}, ${JSON.stringify(r.msg)})`);
-        } else if (this.topWitnesses.length || this.hasIterators) {
+        } else if (this.topWitnesses.length || this.hasIterators || this.topLoops) {
           if (this.hasIterators) this.out.splice(saved.n, 0, "_miters = []");
           const names = [...new Set(this.topWitnesses)].map((n) => JSON.stringify(n)).join(", ");
           this.emit("finally:");
           this.block(() => {
             if (this.hasIterators) this.emit("while _miters: _miters.pop().close()");
+            if (this.topLoops) this.emit("_m._loops_unwind()");
             if (names) this.emit(`_m._unset(globals(), [${names}])`);
           });
         }
@@ -1558,52 +1553,48 @@ class Parser {
     this.expect(";");
   }
 
-  forStmt() {
-    this.expect("for");
+  /** x in S, or x, y in S, from its first variable on.  Several variables are loops in one another, x, y in S as
+   * x in S, y in S: each time round an outer one, the sets of the inner ones are evaluated again, and `break` and
+   * `continue` mean the innermost.  (first: a whole statement, from its `for` on, where x := a to b may stand too; one
+   * method for both, as a call more for each nested loop is what the stack doesn't have) */
+  forStmt(first = true) {
+    if (first) this.expect("for");
     const binder = this.peek();
     const vars = [pyName(this.ident())];
     while (this.eat(",")) vars.push(pyName(this.ident()));
-    const top = this.atTop();
-    // Each top-level loop variable gives its name back when the loop ends; in a function each has a name of its own.
-    const saved = vars.map((name) => {
-      if (!top) return this.fresh(`_ml${name}_`); // (lib/_magma.py _spelled reads the name in it)
-      const tmp = this.fresh();
-      this.emit(`${tmp} = _m._loop_save(globals(), ${JSON.stringify(name)})`);
-      return tmp;
-    });
-    const own = vars.map((name, k) => ({ name, py: top ? name : saved[k] }));
-    const restore = () => { if (top) vars.forEach((name, k) => this.emit(`_m._loop_restore(globals(), ${JSON.stringify(name)}, ${saved[k]})`)); };
-    if (vars.length === 1 && this.eat(":=")) {
-      const a = this.expr();
-      this.expect("to");
-      const b = this.expr();
-      const by = this.eat("by") ? this.expr() : "1";
-      this.expect("do");
-      this.loop(vars[0], () => this.emit(`for ${own[0].py} in _m._to(${a}, ${b}, ${by}):`), () => this.block(() => {
-        this.enterBody(own);
-        this.statements(["end"]);
-        this.leaveBody();
-      }), restore);
-    } else {
+    if (!first || vars.length > 1 || !this.eat(":=")) {
       this.expect("in");
-      const s = this.expr();
-      this.expect("do");
-      this.hasIterators = true;
-      // Evaluate S once. Each variable gets a fresh iterator, the last varying fastest.
-      if (vars.length === 1) this.forIn(own, 0, s, binder, restore);
-      else {
-        const source = this.fresh();
-        this.emit(`${source} = ${s}`);
-        this.emit("try:");
-        this.block(() => this.forIn(own, 0, source, binder, restore));
-        // A labelled jump can leave this loop before its last iterator falls through.
-        this.emit("finally:");
-        this.block(() => this.emit(`del ${source}`));
-      }
+      this.forIn(vars, 0, binder);
+      return first ? this.endFor() : undefined;
     }
+    const [own, restore] = this.loopVar(vars[0]);
+    const a = this.expr();
+    this.expect("to");
+    const b = this.expr();
+    const by = this.eat("by") ? this.expr() : "1";
+    this.expect("do");
+    this.loop(own.name, () => this.emit(`for ${own.py} in _m._to(${a}, ${b}, ${by}):`), () => this.block(() => {
+      this.enterBody([own]);
+      this.statements(["end"]);
+      this.leaveBody();
+    }), restore);
+    this.endFor();
+  }
+
+  private endFor() {
     this.expect("end");
     this.expect("for");
     this.expect(";");
+  }
+
+  /** A loop's variable, and what gives its name back after the loop: at top level what it held before (after an error
+   * in the loop too: _loops_unwind); in a function each loop's variable has a Python name of its own. */
+  loopVar(name: string): [{ name: string; py: string }, () => void] {
+    const saved = this.fresh(this.atTop() ? undefined : `_ml${name}_`); // (lib/_magma.py _spelled reads the name in it)
+    if (!this.atTop()) return [{ name, py: saved }, () => {}];
+    this.topLoops = true;
+    this.emit(`${saved} = _m._loop_save(globals(), ${JSON.stringify(name)})`);
+    return [{ name, py: name }, () => this.emit(`_m._loop_restore(globals(), ${JSON.stringify(name)}, ${saved})`)];
   }
 
   /** Around the statements of a for loop with the variables `own`: inside them each name is the loop's variable, and
@@ -1631,20 +1622,65 @@ class Parser {
     }
   }
 
-  // (at: the first variable, where Magma says that S can't be iterated)
-  forIn(own: { name: string; py: string }[], k: number, source: string, at: { line: number; col: number }, after?: () => void) {
-    const v = own[k];
+  /** The loop of vars[k] over the set that stands here, with those of the variables after it and the statements.
+   * (at: the first variable, where Magma says that S can't be iterated) */
+  forIn(vars: string[], k: number, at: { line: number; col: number }) {
+    const from = this.i, [own, restore] = this.loopVar(vars[k]);
+    const source = vars.length > 1 ? this.sharedSet(vars, k) : this.expr();
+    if (!this.at(",")) this.expect("do");
+    this.hasIterators = true;
     this.emit(`_miters.append(_m._loop_iter(${source}, ${at.line}, ${at.col}))`);
-    this.loop(v.name, () => this.emit(`for ${v.py} in _miters[-1]:`), () => {
+    this.loop(own.name, () => this.emit(`for ${own.py} in _miters[-1]:`), () => {
       this.block(() => {
-        if (k + 1 < own.length) return this.deeper(() => this.forIn(own, k + 1, source, at));
-        this.enterBody(own);
-        this.statements(["end"]);
+        this.enterBody([own]);
+        if (k + 1 < vars.length) {
+          this.i = from;
+          this.deeper(() => this.forIn(vars, k + 1, at));
+        } else if (this.at(",")) {
+          this.next();
+          this.deeper(() => this.forStmt(false));
+        } else this.statements(["end"]);
         this.leaveBody();
       });
       // Close a suspended iterator on break, before loop() propagates a labelled jump.
       this.emit("_miters.pop().close()");
-    }, after);
+    }, restore);
+  }
+
+  /** The set S of x, y in S as the loop of vars[k] evaluates it: the variables before that one have their values, a free
+   * read of it or of a later one is Magma's "Variable 'x' has not been initialized" there, and `assigned x` is false
+   * for its own (checked against Magma 2.18-5). A name bound inside S and a field's name are no such reads. */
+  private sharedSet(vars: string[], k: number): string {
+    // (S is parsed for each variable, so one in the set of another multiplies the work)
+    if (this.sharedSets >= 4) this.refuse("so many loops for x, y in S inside one another's sets are not supported yet");
+    const u0 = this.uses.length, top = !this.capturing && !this.compRead;
+    const defs = this.hoisted[this.hoisted.length - 1], d0 = defs.length;
+    let set: string;
+    this.sharedSets++;
+    if (top) this.compRead++;
+    try {
+      set = this.expr();
+    } finally {
+      this.sharedSets--;
+      if (top) this.compRead--;
+    }
+    for (const u of this.uses.slice(u0)) {
+      if (u.bound || u.done || !["r", "a", "s"].includes(u.kind) || vars.indexOf(u.name, k) < 0) continue;
+      // (whether a later one is assigned is asked of the name outside)
+      if (u.kind === "a" && u.name !== vars[k]) continue;
+      const name = JSON.stringify(magmaName(u.name)), at = u.tok ? `(${u.tok.line}, ${u.tok.col})` : "None";
+      const unset = `_m._uninitialized(${name}, ${at})`;
+      // (at top level a later one that no statement has declared is Magma's error for that)
+      u.res = u.kind === "a" ? "False" : u.kind === "s" ? `_m._enclosing_unset(${name})`
+        : top && u.name !== vars[k] ? `(_m._read_at(lambda: ${u.name}, ${at}), ${unset})` : unset;
+      u.bound = u.done = true;
+    }
+    if (!top) return set;
+    this.resolveTopReads(u0);
+    for (let j = d0; j < defs.length; j++) defs[j] = this.resolveUses(defs[j], u0, this.uses.length);
+    set = this.resolveUses(set, u0, this.uses.length);
+    this.uses.length = u0;
+    return set;
   }
 
   whileStmt() {
