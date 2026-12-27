@@ -384,7 +384,8 @@ async function counting(f) {
 // save at most 60, four under its bound: 38 and 60)
 // (Stage A L1: the op's history check in the same transaction (web/history/tokens.ts, inert: one hmeta get, A1.3's
 // "inactive is 1") makes every save one request more: 39 and 61, the collapsing save three under its bound)
-const PLAIN_BOUND = 40, COLLAPSE_BOUND = 64, PLAIN_WORST = 39, COLLAPSE_WORST = 61;
+// (whose files these are, read with the workspace's identity before each save: one get more, 40 and 62)
+const PLAIN_BOUND = 40, COLLAPSE_BOUND = 64, PLAIN_WORST = 40, COLLAPSE_WORST = 62;
 /** 200 overwrites of `path` at a 1 MiB cap: each save's IndexedDB calls, apart for the saves that collapsed. */
 async function overwrites(w, path) {
   const big = new Uint8Array(64 * 1024);

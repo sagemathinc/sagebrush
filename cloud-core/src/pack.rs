@@ -1,6 +1,8 @@
 // restic v2. See rustic_core (MIT OR Apache-2.0), repofile/{packfile,
-// indexfile} and backend/decrypt. Only complete, hash-checked packs enter
-// the reader. The authenticated header must agree with the index as well.
+// indexfile} and backend/decrypt. What enters the reader is a complete,
+// hash-checked pack, whose authenticated header must agree with the index as
+// well, or a range of one: of that, only blobs that carry the repository's
+// MAC and are what their id says, as restic itself reads them.
 use crate::{Error::*, Fetch, Key, Result, hash, valid_id};
 use serde::{Deserialize, Serialize};
 use std::{
@@ -11,6 +13,12 @@ use std::{
 pub const MIB: usize = 1 << 20;
 pub const TREE_LIMIT: usize = 64 * MIB;
 const PACK_TARGET: usize = 16 * MIB;
+// A pack this small is fetched whole: one answer either way.
+const WHOLE: u32 = 256 * 1024;
+// So is a pack of trees that so many were asked of one by one: a listing wants most of them.
+const TREES: u32 = 8;
+// Whole packs kept during one operation: a diff goes back and forth between those of its two sides.
+const KEPT: usize = 2;
 // The commit validator's limits (cloud-core.ts MAX_STAGED_PACKS, MAX_INDEX_FILES).
 pub const MAX_STAGED_PACKS: usize = 1000;
 pub const MAX_INDEX_FILES: usize = 1000;
@@ -73,6 +81,8 @@ struct IndexFile {
 pub struct Index {
     pub ids: Vec<String>,
     entries: HashMap<(Kind, String), (String, Blob)>,
+    // Where each pack's last blob ends: its size, but for its header.
+    ends: HashMap<String, u32>,
 }
 
 async fn checked(fetch: &mut impl Fetch, prefix: &str, id: &str) -> Result<Vec<u8>> {
@@ -180,16 +190,35 @@ impl Index {
                 if !valid_id(&pack.id) {
                     return Err(CorruptBlob);
                 }
-                for b in pack.blobs {
-                    b.end()?;
-                    index
-                        .entries
-                        .insert((b.kind, b.id.clone()), (pack.id.clone(), b));
-                }
+                index.add(pack)?;
             }
         }
         index.ids = ids;
         Ok(index)
+    }
+
+    fn add(&mut self, pack: Pack) -> Result<()> {
+        for b in pack.blobs {
+            let end = self.ends.entry(pack.id.clone()).or_default();
+            *end = b.end()?.max(*end);
+            self.entries
+                .insert((b.kind, b.id.clone()), (pack.id.clone(), b));
+        }
+        Ok(())
+    }
+}
+
+impl Blob {
+    // Its contents, from its bytes in a pack: authentic, and what its id says.
+    fn open(&self, key: &Key, sealed: &[u8]) -> Result<Vec<u8>> {
+        let mut plain = key.unseal(sealed)?;
+        if self.uncompressed_length.is_some() {
+            plain = decompress(&plain, self.kind.limit(), self.uncompressed_length)?;
+        }
+        if hash(&plain) != self.id {
+            return Err(CorruptBlob);
+        }
+        Ok(plain)
     }
 }
 
@@ -244,14 +273,10 @@ impl Verified {
         if self.header.get(&b.offset) != Some(b) {
             return Err(CorruptBlob);
         }
-        let mut plain = key.unseal(self.data.get(b.offset as usize..end).ok_or(CorruptBlob)?)?;
-        if b.uncompressed_length.is_some() {
-            plain = decompress(&plain, b.kind.limit(), b.uncompressed_length)?;
-        }
-        if hash(&plain) != b.id {
-            return Err(CorruptBlob);
-        }
-        Ok(plain)
+        b.open(
+            key,
+            self.data.get(b.offset as usize..end).ok_or(CorruptBlob)?,
+        )
     }
 }
 
@@ -266,9 +291,15 @@ impl Index {
     }
 }
 
-// One pack per operation suffices for adjacent chunks. No stale cross-call cache.
+// What one operation has fetched. No stale cross-call cache.
 #[derive(Default)]
-pub struct Cache(Option<Verified>);
+pub struct Cache {
+    packs: Vec<Verified>,
+    // The last range: its pack, where in it, its bytes.
+    range: Option<(String, u32, Vec<u8>)>,
+    // Of each pack, how many ranges.
+    asked: HashMap<String, u32>,
+}
 impl Cache {
     pub async fn get(
         &mut self,
@@ -278,15 +309,67 @@ impl Cache {
         kind: Kind,
         id: &str,
     ) -> Result<Vec<u8>> {
-        if !valid_id(id) {
-            return Err(CorruptBlob);
+        self.next(key, index, fetch, kind, &[id.into()]).await
+    }
+
+    /// The first of these blobs, which are asked for in turn: those that follow it in its pack come with it.
+    pub async fn next(
+        &mut self,
+        key: &Key,
+        index: &Index,
+        fetch: &mut impl Fetch,
+        kind: Kind,
+        ids: &[String],
+    ) -> Result<Vec<u8>> {
+        let find = |id: &String| {
+            if !valid_id(id) {
+                return Err(CorruptBlob);
+            }
+            index.entries.get(&(kind, id.clone())).ok_or(MissingBlob)
+        };
+        let (pack, blob) = find(ids.first().ok_or(MissingBlob)?)?;
+        if let Some(p) = self.packs.iter().find(|p| p.id == *pack) {
+            return p.get(key, blob);
         }
-        let (pack, blob) = index.entries.get(&(kind, id.into())).ok_or(MissingBlob)?;
-        if self.0.as_ref().is_none_or(|p| p.id != *pack) {
-            let bytes = checked(fetch, &format!("data/{}", &pack[..2]), pack).await?;
-            self.0 = Some(Verified::parse(key, pack, bytes)?);
+        let prefix = format!("data/{}", &pack[..2]);
+        let asked = self.asked.entry(pack.clone()).or_default();
+        if index.ends.get(pack).is_none_or(|end| *end <= WHOLE)
+            || (kind == Kind::Tree && *asked >= TREES)
+        {
+            let bytes = checked(fetch, &prefix, pack).await?;
+            if self.packs.len() == KEPT {
+                self.packs.remove(0);
+            }
+            self.packs.push(Verified::parse(key, pack, bytes)?);
+            return self.packs.last().unwrap().get(key, blob);
         }
-        self.0.as_ref().unwrap().get(key, blob)
+        let end = blob.end()?;
+        let cut = |(p, start, bytes): &(String, u32, Vec<u8>)| -> Option<Vec<u8>> {
+            let from = blob.offset.checked_sub(*start).filter(|_| p == pack)?;
+            let part = bytes.get(from as usize..(end - start) as usize)?;
+            Some(part.to_vec())
+        };
+        let mut sealed = self.range.as_ref().and_then(cut);
+        if sealed.is_none() {
+            let mut last = end;
+            for id in &ids[1..] {
+                let (p, b) = find(id)?;
+                if p != pack || b.offset != last {
+                    break;
+                }
+                last = b.end()?;
+            }
+            *asked += 1;
+            self.range = None; // (let go of before the next one comes)
+            let key = format!("{prefix}/{pack}#{}-{}", blob.offset, last - 1);
+            let bytes = fetch(key).await?;
+            if bytes.len() != (last - blob.offset) as usize {
+                return Err(CorruptBlob);
+            }
+            self.range = Some((pack.clone(), blob.offset, bytes));
+            sealed = self.range.as_ref().and_then(cut);
+        }
+        blob.open(key, &sealed.ok_or(CorruptBlob)?)
     }
 }
 
@@ -409,11 +492,7 @@ impl Writer {
         s.snapshot = s.add("snapshot", key.seal(snapshot)?);
         s.declared_bytes = size;
         for pack in std::mem::take(&mut self.index.packs) {
-            for b in pack.blobs {
-                index
-                    .entries
-                    .insert((b.kind, b.id.clone()), (pack.id.clone(), b));
-            }
+            index.add(pack)?;
         }
         index.ids = self.staged.index.clone();
         Ok(self.staged)

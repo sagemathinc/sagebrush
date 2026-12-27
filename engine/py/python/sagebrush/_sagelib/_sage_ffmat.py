@@ -424,10 +424,16 @@ class _NFCharge:
         self.limit = _heap_limit() // _HEAP_SHARE
 
     def row(self, r):
+        sizes = {}  # (one object at many places in a row is measured once, and charged at each)
         for x in r:
-            t = self.unit
-            for c in x._c:
-                t += 2 * (_int_heap(c.numerator) + _int_heap(c.denominator))
+            kept = sizes.get(id(x))
+            if kept is not None and kept[0] is x:
+                t = kept[1]
+            else:
+                t = self.unit
+                for c in x._c:
+                    t += 2 * (_int_heap(c.numerator) + _int_heap(c.denominator))
+                sizes[id(x)] = x, t  # (with x: see str())
             self.total += t
         if self.total > self.limit:
             # (the memory guard's refusal, as _admit_size's: the charge so far
@@ -570,6 +576,8 @@ def _admit(B, o):
         return None
     if not _strict_base(B):
         k = _num_kind(B)
+        if _inexact_field(B, o) is not B:
+            return None  # (they meet in another field: _pushout)
         if k is not None and not isinstance(o, int) and _mod_ring(_scalar_parent(o)):
             # (an element of GF(q) or Z/n meets no real or complex field in
             # Sage: vector(RR, [1, 0]) * GF(5)(2) is its TypeError; B(o) made
@@ -609,6 +617,39 @@ def _admit(B, o):
     return None
 
 
+def _inexact_field(B, o):
+    """The field where a matrix or vector over B, a real or complex field,
+    meets the number o of another such field: B when o's field coerces into
+    B (its precision is at least B's, and it is real or B is complex), else
+    the one of the lower precision, complex when either is, and RDF or CDF
+    only for two doubles; of two roundings the first in the order RNDN,
+    RNDZ, RNDU, RNDD.  B for every other o.
+
+    EXAMPLES::
+
+        sage: A = matrix(RealField(80), [[2**54 + 1]]); B = A*RR(1); B.base_ring(), B[0, 0] - 2**54
+        (Real Field with 53 bits of precision, 0.000000000000000)
+        sage: (A/RealField(20)(1)).base_ring(), (A + RealField(100)(1)).base_ring()
+        (Real Field with 20 bits of precision, Real Field with 80 bits of precision)
+        sage: (matrix(RealField(80, rnd='RNDU'), [[1]])*RealField(60, rnd='RNDD')(1)).base_ring()
+        Real Field with 60 bits of precision and rounding RNDU
+    """
+    sa, P = _sa(), _scalar_parent(o)
+    kb, kp = _inexact_kind(B), None if P is None else _inexact_kind(P)
+    if kb is None or kp is None:
+        return B
+    (cb, db, pb), (cp, dp, pp) = kb, kp
+    if pp >= pb and (cb or not cp):
+        return B
+    c, p = cb or cp, min(pb, pp)
+    if db and dp:
+        return sa.CDF if c else sa.RDF
+    if c:
+        return sa.ComplexField(p)
+    rnd = min((getattr(F, "_rnd", "RNDN") for F in (B, P)), key=("RNDN", "RNDZ", "RNDU", "RNDD").index)
+    return sa.RealField(p) if rnd == "RNDN" else sa.RealField(p, rnd=rnd)
+
+
 def _pushout(B, o):
     """The field where a matrix over QQbar or AA and the scalar o meet when
     o is not admitted into B (as Sage: a float with AA gives RDF and with
@@ -644,6 +685,9 @@ def _pushout(B, o):
                 return None
             return _vector_pushout(B, P)
         k, c = _num_kind(B), _complex_kind(o)
+        F = _inexact_field(B, o)
+        if F is not B:
+            return F
         if k is None or k[0] or c is None:
             return None
         import _sage_rdf
@@ -2305,19 +2349,10 @@ class FFVector:
         times RDF(3) is over RR, vector(RDF) times CC(3) over CC).  None
         when either field is not one of these, or K is self's field and o
         already in it."""
-        P, B = _sa().parent(o), self._base
-        kb, kp = _inexact_kind(B), _inexact_kind(P)
-        if kb is None or kp is None:
+        P, B = _scalar_parent(o), self._base
+        if P is None or _inexact_kind(B) is None or _inexact_kind(P) is None:
             return None
-        (cb, db, pb), (cp, dp, pp) = kb, kp
-        if pp >= pb and (cb or not cp):
-            K = B
-        else:
-            c, p = cb or cp, min(pb, pp)
-            if db and dp:
-                K = _sa().CDF if c else _sa().RDF
-            else:
-                K = _sa().ComplexField(p) if c else _sa().RealField(p)
+        K = _inexact_field(B, o)
         if K is B and P == B:
             return None
         try:
@@ -2706,9 +2741,22 @@ def _echelon(rows, base, ncols, want_rows=True, lim=None):
     numeric = getattr(base, "_numeric", False)
     if numeric:
         scale = [max([abs(x) for x in row], default=None) for row in m]
+        # (over ComplexField(p) only in the columns that are pivots of the
+        # entries as stored: a column that depends on earlier ones is exactly
+        # 0 from here down, and a residue there was taken as a pivot, rank 4
+        # for a matrix whose last row doubles the first.  Where rounding
+        # loses such a pivot, a later column may stand in for it)
+        exact = None
+        if type(base).__name__ == "ComplexField_":
+            import _sage_realmat
+            exact = _sage_realmat.pivots(rows, ncols if lim is None else lim, base)
     for c in range(ncols if lim is None else lim):
         piv = None
         if numeric:
+            if exact is not None and r >= sum(j <= c for j in exact):
+                for i in range(r, nrows):
+                    m[i][c] = base.zero()
+                continue
             big = None
             for i in range(r, nrows):
                 x = m[i][c]
@@ -2756,6 +2804,8 @@ def _echelon(rows, base, ncols, want_rows=True, lim=None):
         r += 1
         if r == nrows:
             break
+    if numeric and exact is not None and len(pivots) == len(exact) and lim is None:
+        m[r:] = [[base.zero()] * ncols for _ in m[r:]]  # (rows that are 0, their residues in the pivot columns too)
     if hasattr(one, "_exactified"):
         # (over QQbar and AA: rational entries exact, as Sage's are after
         # its elimination's zero tests, so that they print as rationals)
@@ -2963,13 +3013,22 @@ class FFMatrix:
         else:
             cell = lambda x: rep_mapping.get(x, repr(x))
         limit = _allocation_allowance()
-        cells, size = [], 0
+        cells, size, texts = [], 0, {}
         for r in self._rows:
             row = []
             for x in r:
                 if rep_mapping is not None and self._base in (_sa().ZZ, _sa().QQ):
                     x = self._base(x)
-                s = cell(x)
+                kept = texts.get(id(x)) if cell is repr else None
+                if kept is not None and kept[0] is x:
+                    s = kept[1]
+                else:
+                    s = cell(x)
+                    if cell is repr:
+                        # (one object at many places, as in a character table, is written once.  x may be made just above
+                        # and is kept, so that no later object gets its id; and two objects can have one id in
+                        # Sagebrush's Python, id(-1) == id(-2), so the kept one must be x itself)
+                        texts[id(x)] = x, s
                 size += 64 + 4 * len(s)
                 if size > limit:
                     _check_allocation("Formatting a matrix", size, limit, "one matrix string")
@@ -3270,7 +3329,8 @@ class FFMatrix:
         if op in "+-":
             # (a zero from another GF(p) or Z/m still needs a square matrix:
             # Sage coerces it into the matrix space first)
-            if n != m and (not c == zero or _mod_ring(F)):
+            # (so does one of a lower precision)
+            if n != m and (not c == zero or _mod_ring(F) or _inexact_kind(self._base) is not None and _inexact_kind(F)[2] < _inexact_kind(self._base)[2]):
                 op_parent = o.parent() if callable(getattr(o, "parent", None)) else type(o)
                 pair = (op_parent, self.parent()) if left else (self.parent(), op_parent)
                 raise TypeError("unsupported operand parent(s) for %s: '%r' and '%r'" % ((op,) + pair))
@@ -3608,12 +3668,15 @@ class FFMatrix:
         return tuple(_echelon(self._rows, self._base, self._ncols, want_rows=False)[1])
 
     def rank(self):
-        """The rank.
+        """The rank.  Over ComplexField(p) a column that depends on earlier
+        ones exactly, as the entries are stored, never counts.
 
         EXAMPLES::
 
             sage: matrix(GF(7), [[1, 2, 3], [2, 4, 6]]).rank()
             1
+            sage: matrix(ComplexField(80), [[-2, 0, -4, 0], [4, 4, -2, 3], [-3, 4, -1, 0], [-4, 0, -8, 0]]).rank()
+            3
         """
         D = _rdf_loaded()
         if D is not None and (self._base is D.RDF or self._base is D.CDF):
@@ -3621,9 +3684,10 @@ class FFMatrix:
         res = _echelon_packed(self, False) if _packed_words(self) is not None else None
         if res is not None:
             return _sa().Integer(len(res[1]))
-        # (RR, CC and RealField(p) of any precision: the pivots of Sage's
+        # (RR and RealField(p) of any precision: the pivots of Sage's
         # elimination, a residue counted, as Sage's; numpy's tolerance gave
-        # RealField(53, rnd='RNDU')'s [[7, 7], [7, 7]] rank 1 for Sage's 2)
+        # RealField(53, rnd='RNDU')'s [[7, 7], [7, 7]] rank 1 for Sage's 2.
+        # Over ComplexField(p) _echelon takes only exact pivots)
         return _sa().Integer(len(_echelon(self._rows, self._base, self._ncols, want_rows=False)[1]))
 
     def nullity(self):
@@ -4755,6 +4819,10 @@ class FFMatrixSpace:
             if entries.base_ring() == self._base:
                 return entries
             return matrix(self._base, entries)
+        if isinstance(entries, dict):
+            # (the entries by position; its keys were read as a list of entries)
+            import _sage_matrix
+            return _sage_matrix.matrix(self._base, self._nrows, self._ncols, entries, sparse=False)
         return matrix(self._base, self._nrows, self._ncols, entries)
 
     def base_ring(self):
@@ -4860,6 +4928,8 @@ class FFMatrixSpace:
             [1 0]
             [0 1]
         """
+        if self._nrows != self._ncols:
+            raise TypeError("identity matrix must be square")
         return identity_matrix(self._base, self._nrows)
 
     one = identity_matrix
@@ -4933,6 +5003,8 @@ def matrix(base, *args, **kwds):
         rows = args[0]
         if isinstance(rows, FFMatrix):
             return FFMatrix(base, rows._rows, rows.ncols())
+        if hasattr(rows, "ncols") and hasattr(rows, "_rows") and not rows._rows:
+            return FFMatrix(base, [], rows.ncols())
         # (a list of entries is one row, as Sage's, not a column of them: read
         # by its first item, which an iterator keeps)
         from _sage_matrix import _is_matrix_row

@@ -10,19 +10,22 @@
 //!   phi * (L + O + x) <= E,
 //!
 //!   with O the gross outstanding obligations and L the live estimate:
-//!   natively max(U, R_res), U the binding rows' own usage (cgroup
-//!   memory.current less its inactive file pages, measure.rs; VmSize,
-//!   VmData; for the physical row the process's
-//!   RssAnon + VmSwap, plus the machine-availability check
-//!   O + x <= MemAvailable - reserve); in WebAssembly
-//!   initial pages + max(live heap blocks, R_res). A plain JSON string
-//!   and its input span have their own allocator margin (reserve_parse).
+//!   natively R_res, the engine's own long-lived bytes, beside the room
+//!   check of every row, O + x <= room_for(available), whose available is
+//!   the row's figure less everything in use under it (measure.rs: the
+//!   cgroup's working set, VmSize, VmData; the machine's MemAvailable).
+//!   The session's other memory (the interpreter, the person's own objects)
+//!   is in the room and never in L: as L, a fresh session's 350 MB was more
+//!   than a 3 GB limit's whole share, and every call was refused.  In
+//!   WebAssembly L is initial pages + max(live heap blocks, R_res). A plain
+//!   JSON string and its input span have their own allocator margin
+//!   (reserve_parse).
 //! - The reader does no allocation under the lock: files are opened when the
 //!   total is set (outside the lock) and read with pread into a stack buffer;
 //!   the chains' sums live in a fixed slot table.
-//! - What the ledger promises (C r13 §2): governed admissions never take the
-//!   measured domain beyond E as measured at admission, and every later check
-//!   re-reads; it does NOT prevent ungoverned growth (other code, other
+//! - What the ledger promises (C r13 §2): governed admissions never hold more
+//!   than E / phi, nor take the measured domain past its room as measured at
+//!   admission, and every later check re-reads; it does NOT prevent ungoverned growth (other code, other
 //!   processes) or OS out-of-memory conditions.
 //! - An unreadable measure (and, for now, macOS and Windows) is fail-closed:
 //!   [`certified`] is false, and no cap may be removed on the ledger's
@@ -393,9 +396,9 @@ pub struct Refusal {
     pub total: u64,
     pub status: TotalStatus,
     pub joint: bool,
-    /// Some(available minus reserve) when an availability check refused: the
-    /// machine's (the physical row) or a cgroup row's room (its figure less
-    /// its working set)
+    /// Some(room_for(available)) when an availability check refused: the
+    /// machine's (the physical row) or another row's room (its figure less
+    /// what is in use under it)
     pub available: Option<u64>,
     /// whether L was measured (false: fail-closed platform or unreadable)
     pub measured: bool,
@@ -633,6 +636,14 @@ fn live_locked(s: &mut State) -> (u64, Option<u64>, bool) {
 /// D0's reserve for an availability figure: 256 MiB + ceil(a / 10).
 pub fn reserve_for(available: u64) -> u64 {
     (256 << 20) + available.div_ceil(10)
+}
+
+/// The room of an availability figure: what is beyond its reserve, and never
+/// less than a quarter of it (lib/_capacity.py share_of's rule for a small
+/// session: with the reserve alone, no call at all is admitted once less than
+/// about 284 MiB is free, a 1.5 kB request included).
+pub fn room_for(available: u64) -> u64 {
+    available.saturating_sub(reserve_for(available)).max(available / 4)
 }
 
 // ------------------------------------------------------------------ chains
@@ -894,7 +905,7 @@ impl Reservation {
     /// Reserve `extra` more bytes (a growing credit), checked as a new
     /// admission.
     pub fn grow(&mut self, what: &str, extra: u64) -> Result<(), EngineError> {
-        admit(what, extra, self.chain, 0)?;
+        admit(what, extra, self.chain, 0, 0)?;
         self.amount += extra;
         Ok(())
     }
@@ -1077,8 +1088,9 @@ pub mod hooks {
 /// One row's check (C r13; C r17 section 1.3; C r16 section 1's per-row
 /// measure rule): phi (L_r + R_ret + O + x) <= E_r, R_ret only on the
 /// WebAssembly watermark row (0 on native rows),
-/// E_r = figure / 4, L_r = max(the row's usage, R_res); and for the physical
-/// row, O + x <= available - reserve.  In u128: no overflow for any u64
+/// E_r = figure / 4, L_r = R_res on a row whose room is measured, else
+/// max(the row's usage, R_res); and where the room is measured,
+/// O + x <= room_for(available).  In u128: no overflow for any u64
 /// inputs.  Some((allowance, room)) when it refuses (room: Some for the
 /// availability check).
 fn row_refuses(figure: u64, live: u64, retired: u64, available: Option<u64>, outstanding: u64, x: u64, plain: u64) -> Option<(u64, Option<u64>)> {
@@ -1091,7 +1103,7 @@ fn row_refuses(figure: u64, live: u64, retired: u64, available: Option<u64>, out
         return Some((e, None));
     }
     if let Some(a) = available {
-        let room = a.saturating_sub(reserve_for(a));
+        let room = room_for(a);
         if outstanding as u128 + x as u128 > room as u128 {
             return Some((e, Some(room)));
         }
@@ -1137,17 +1149,19 @@ pub fn set_cache_reclaimer(f: fn()) {
     let _ = RECLAIM.set(f);
 }
 
-fn admit(what: &str, x: u64, chain: u64, plain: u64) -> Result<(), EngineError> {
-    admit_once(what, x, chain, plain, true)
+fn admit(what: &str, x: u64, chain: u64, plain: u64, held: u64) -> Result<(), EngineError> {
+    admit_once(what, x, chain, plain, held, true)
 }
 
-fn admit_once(what: &str, x: u64, chain: u64, plain: u64, retry: bool) -> Result<(), EngineError> {
+/// (`held`: bytes the caller has allocated already and holds no reservation
+/// for: residents from this admission on, if it succeeds)
+fn admit_once(what: &str, x: u64, chain: u64, plain: u64, held: u64, retry: bool) -> Result<(), EngineError> {
     let t = total();
     #[cfg(not(target_arch = "wasm32"))]
     measure::prepare();
     let mut s = state();
     let outstanding = s.outstanding;
-    let resident = s.resident;
+    let resident = s.resident.saturating_add(held);
     // R_ret: always a term on the WebAssembly watermark row (C r16 section 1),
     // never on native rows (their measures don't involve instances)
     let retired = s.retired;
@@ -1165,7 +1179,10 @@ fn admit_once(what: &str, x: u64, chain: u64, plain: u64, retry: bool) -> Result
     let mut first: Option<Hit> = None;
     let mut live_seen = resident;
     let mut on_row = |figure: u64, meta: Total, usage: u64, rr: u64, available: Option<u64>, row: &'static str| {
-        let live = usage.max(resident);
+        // (a row whose room is measured: everything in use there, the
+        // session's own memory too, is in the room, so the engine's share
+        // holds the engine's bytes only)
+        let live = if available.is_some() { resident } else { usage.max(resident) };
         live_seen = live_seen.max(live);
         if first.is_none() {
             if let Some((e, room)) = row_refuses(figure, live, rr, available, outstanding, x, plain) {
@@ -1271,6 +1288,8 @@ fn admit_once(what: &str, x: u64, chain: u64, plain: u64, retry: bool) -> Result
     let slots_full = first.is_none() && s.chain_add(chain, x).is_err();
     if first.is_none() && !slots_full {
         s.set_outstanding(outstanding + x);
+        s.set_resident(resident);
+        s.converted += held;
         return Ok(());
     }
     drop(s);
@@ -1280,7 +1299,7 @@ fn admit_once(what: &str, x: u64, chain: u64, plain: u64, retry: bool) -> Result
     if retry && !unreadable && !unmeasurable {
         if let Some(reclaim) = RECLAIM.get() {
             reclaim();
-            return admit_once(what, x, chain, plain, false);
+            return admit_once(what, x, chain, plain, held, false);
         }
     }
     let h = first.unwrap_or(fallback);
@@ -1308,7 +1327,7 @@ fn admit_once(what: &str, x: u64, chain: u64, plain: u64, retry: bool) -> Result
 /// spans cost 25/16. All other bytes, including scratch, keep phi.
 pub fn reserve_parse(x: u64, plain: u64) -> Result<Reservation, EngineError> {
     let chain = current_chain();
-    admit("a JSON request's parsed form", x, chain, plain)?;
+    admit("a JSON request's parsed form", x, chain, plain, 0)?;
     Ok(Reservation { amount: x, chain })
 }
 
@@ -1316,8 +1335,19 @@ pub fn reserve_parse(x: u64, plain: u64) -> Result<Reservation, EngineError> {
 /// them: Ok(reservation) or a typed memory refusal.
 pub fn reserve(what: &str, x: u64) -> Result<Reservation, EngineError> {
     let chain = current_chain();
-    admit(what, x, chain, 0)?;
+    admit(what, x, chain, 0, 0)?;
     Ok(Reservation { amount: x, chain })
+}
+
+/// Reserve `x` bytes more for a call that grew: `held` bytes of it are
+/// allocated already, under a reservation it gave back just before.  The
+/// engine's share counts both; the room of a measured row counts `x` alone,
+/// since the measure sees what is allocated.  On success the held bytes are
+/// registered in the same step, for as long as the caller keeps the Resident.
+pub fn reserve_beside(what: &str, x: u64, held: u64) -> Result<(Reservation, Resident), EngineError> {
+    let chain = current_chain();
+    admit(what, x, chain, 0, held)?;
+    Ok((Reservation { amount: x, chain }, Resident { amount: held }))
 }
 
 #[cfg(test)]

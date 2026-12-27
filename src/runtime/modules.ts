@@ -2605,7 +2605,7 @@ newBuiltinModule("_weakref", (m) => {
     if (r.h === undefined) {
       const o = r.w.deref();
       if (o === undefined) raise(T.TypeError, "weak object has gone away");
-      r.h = O.hashAny(o);
+      r.h = O.hashExact(o);
     }
     return r.h;
   });
@@ -2914,6 +2914,48 @@ newBuiltinModule("_fs", (m) => {
       return null;
     }
   });
+  // (a file read whole at its open, as a reader looks at it again, lib/_pyjs_open.py's _renew: its path from the root,
+  // so that a later chdir changes nothing, its (device, inode), its size, and what tells that it has been written since:
+  // null while it was written so lately that another write may leave it the same time. Null in the browser, whose open()
+  // to read asks for no stat, test/open-stream.test.ts: there a reader has what the file held at its open)
+  // And when it was made, a file that replaced the replaced one often having the first's inode again (undefined births:
+  // not asked yet; false where a stat gives the time of the last change for it, as libuv does without statx)
+  let lately: { path: string; st: any } | null = null, births: boolean | undefined;
+  const born = (st: any): number => {
+    if (births === undefined) {
+      try {
+        const own = fs.statSync(process.execPath);
+        births = own.birthtimeMs !== own.ctimeMs;
+      } catch {
+        births = false;
+      }
+    }
+    return births ? st.birthtimeMs : 0;
+  };
+  fn(m, "look", (path: any) => {
+    if (typeof fs.seekFd === "function") return null;
+    try {
+      if (typeof path !== "string") path = unbox(path);
+      // (open_stream, just before at an open, has asked the same)
+      const st = lately !== null && lately.path === path ? lately.st : fs.statSync(at(path));
+      lately = null;
+      if (!st.isFile()) return null;
+      const { size, mtimeMs: ms } = st, ago = Date.now() - ms;
+      const recent = size <= 1 << 20 && ago > -20 && ago < 20;
+      return tuple([path.startsWith("/") ? path : cwd() + "/" + path, `${st.dev}:${st.ino}`, size, recent ? null : `${size}:${ms}`, born(st)]);
+    } catch {
+      return null;
+    }
+  });
+  // (the bytes of a buffer, asked for as CPython's y* argument is: contiguous, of a class's own __buffer__(0))
+  fn(m, "buffer_bytes", (x: any) => {
+    const [b, release] = O.bytesHooks.take(x) ?? raise(T.TypeError, `a bytes-like object is required, not '${typeName(x)}'`);
+    try {
+      return new PyBytes(b.slice());
+    } finally {
+      release();
+    }
+  });
   // (s's size in UTF-8; -1 when a lone surrogate leaves it none)
   fn(m, "utf8_size", (s: string) => {
     let n = s.length;
@@ -3131,6 +3173,7 @@ newBuiltinModule("_fs", (m) => {
     } catch {
       return null;
     }
+    lately = typeof path === "string" ? { path, st } : null;
     const chr = !!st.isCharacterDevice?.();
     if (typeof path === "number") {
       if (!(chr || st.isFIFO?.() || st.isSocket?.())) return null;
@@ -3604,17 +3647,21 @@ newBuiltinModule("os", (m) => {
   }));
   fn(m, "write", (fd: any, data: any) => fdCall(() => {
     const f = cInt(fd);
-    const b = O.bufferOf(data);
-    if (b === undefined || b === null) raise(T.TypeError, `a bytes-like object is required, not '${typeName(data)}'`);
-    fdOpen(f);
-    if (shimFs) {
-      const n = fs.writeSync(f, b);
-      return typeof n === "number" ? n : b!.length;
+    // (its bytes as they lie: a strided memoryview is refused, a class's own __buffer__ asked)
+    const [b, release] = O.bytesHooks.take(data) ?? raise(T.TypeError, `a bytes-like object is required, not '${typeName(data)}'`);
+    try {
+      fdOpen(f);
+      if (shimFs) {
+        const n = fs.writeSync(f, b);
+        return typeof n === "number" ? n : b.length;
+      }
+      const c = cliPos.get(f);
+      const n = fs.writeSync(f, b, 0, b.length, c && !c.append ? c.pos : null);
+      if (c) c.pos = c.append ? fs.fstatSync(f).size : c.pos + n;
+      return n;
+    } finally {
+      release();
     }
-    const c = cliPos.get(f);
-    const n = fs.writeSync(f, b, 0, b!.length, c && !c.append ? c.pos : null);
-    if (c) c.pos = c.append ? fs.fstatSync(f).size : c.pos + n;
-    return n;
   }));
   fn(m, "lseek", (fd: any, pos: any, how: any) => fdCall(() => {
     const f = cInt(fd), off = Number(cWide(pos, "long")), wh = cInt(how);
