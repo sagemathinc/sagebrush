@@ -58,6 +58,7 @@ export function synthChat(chatsDir, { id, title, turns, at = Date.now() - 86_400
   }
   close();
   writeFileSync(join(dir, "live.jsonl"), "");
-  writeFileSync(join(dir, "meta.json"), JSON.stringify({ v: 1, data: { id, title, agent: "claude", created: at, updated: t, log: 1, session: randomUUID(), started: true } }));
-  return { id, events: seq };
+  const session = randomUUID();
+  writeFileSync(join(dir, "meta.json"), JSON.stringify({ v: 1, data: { id, title, agent: "claude", created: at, updated: t, log: 1, session, started: true } }));
+  return { id, events: seq, session };
 }
