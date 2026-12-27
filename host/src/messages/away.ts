@@ -71,10 +71,11 @@ export function openAway(c: Core, others: Others | undefined) {
     if (!mine.length) return [];
     return places().flatMap((h) => {
       const has = asked.has(askKey(h.id, mine));
-      return !has && !c.state().away?.[h.id]?.some((e) => e.tags.some((t) => mine.includes(t))) ? [`${h.place} ${h.connected ? "didn't say" : "isn't connected now, so it isn't known"} which agents there share a tag with you.`] : has && !whole.has(h.id) ? [`${h.place} may have others it doesn't list: an older version there leaves out an agent without a name.`] : [];
+      const two = [...new Set((c.state().away?.[h.id] ?? []).map((e) => e.handle))].filter((x) => isTwo(h.id, x, mine)).map((x) => `${twoThere(x, h.place).replace(/^t/, "T")}. Till then you can't write to either.`);
+      return [...two, ...(!has && !c.state().away?.[h.id]?.some((e) => e.tags.some((t) => mine.includes(t))) ? [`${h.place} ${h.connected ? "didn't say" : "isn't connected now, so it isn't known"} which agents there share a tag with you.`] : has && !whole.has(h.id) ? [`${h.place} may have others it doesn't list: an older version there leaves out an agent without a name.`] : [])];
     });
   }
-  const keyIs = (e: Named) => `${e.handle} ${e.is ?? ""}`;
+  const keyIs = (e: Named) => `${e.handle} ${e.two ? "two" : e.is ?? ""}`;
   /** Ask a host which agents there have one of these tags (handle: only of that one), and keep it. False: it can't say now. */
   async function askAway(id: string, tags: string[], handle?: string): Promise<boolean> {
     const by = new Map(tags.flatMap((t) => { const h = tagAs(id, t); return h ? [[h, t] as const] : []; })), found = new Map<string, Named>(), all = [...by.keys()];
@@ -83,7 +84,7 @@ export function openAway(c: Core, others: Others | undefined) {
       if (!Array.isArray(l)) return false;
       if (r.all === true) whole.add(id); else whole.delete(id);
       for (const e of l.slice(0, PAGE)) if (typeof e?.handle === "string" && HANDLE_RE.test(e.handle) && (!handle || e.handle === handle) && Array.isArray(e.tags)) {
-        const is = typeof e.is === "string" && /^[0-9a-f]{16}$/.test(e.is) ? e.is : undefined, one: Named = { handle: e.handle, tags: [], ...(is ? { is } : {}) }, key = keyIs(one);
+        const is = typeof e.is === "string" && /^[0-9a-f]{16}$/.test(e.is) ? e.is : undefined, one: Named = { handle: e.handle, tags: [], ...(e.two === true ? { two: true as const } : is ? { is } : {}) }, key = keyIs(one);
         const its = [...new Set([...(found.get(key)?.tags ?? []), ...e.tags.flatMap((t: unknown) => by.get(t as string) ?? [])])];
         if (its.length && (found.size < AWAY_MAX || found.has(key))) found.set(key, { ...one, tags: its });
       }
@@ -105,6 +106,8 @@ export function openAway(c: Core, others: Others | undefined) {
   /** The tags an agent there has too. is: of that one only, where its host says which is which. */
   const shared = (id: string, handle: string, tags: string[], is?: string) => tags.filter((t) => those(id, handle, tags).some((e) => e.tags.includes(t) && (!is || !e.is || e.is === is)));
   /** Which one that name is, for an agent with these tags. */
+  const isTwo = (id: string, handle: string, tags: string[]) => { const l = those(id, handle, tags); return l.length > 1 || l.some((e) => e.two); };
+  const twoThere = (handle: string, place: string) => `two agents on ${place} are called @${handle} for you: the person can give one of them another name`;
   const whoIs = (id: string, handle: string, tags: string[]) => { const l = those(id, handle, tags); return l.length === 1 ? l[0].is : undefined; };
   /** …asked now, if that's a while ago. False: it can't say now. */
   const look = async (id: string, handle: string, tags: string[], anew = false) => !tags.length || (!anew && fresh(askKey(id, tags, handle))) || (await askAway(id, tags, handle));
@@ -125,7 +128,7 @@ export function openAway(c: Core, others: Others | undefined) {
   async function reachable(conversation: string) {
     const tags = () => c.entry(conversation)?.tags ?? [], mine = tags();
     if (mine.length) await Promise.all(places().filter((h) => h.connected && !fresh(askKey(h.id, mine))).map((h) => listOf(h.id, mine)));
-    return places().flatMap((h) => (c.state().away?.[h.id] ?? []).map((e) => ({ to: `${e.handle}@${h.place}`, tags: e.tags.filter((t) => tags().includes(t)), connected: h.connected })).filter((e) => e.tags.length));
+    return places().flatMap((h) => (c.state().away?.[h.id] ?? []).map((e) => ({ to: `${e.handle}@${h.place}`, tags: e.tags.filter((t) => tags().includes(t)), connected: h.connected, two: isTwo(h.id, e.handle, tags()) })).filter((e) => e.tags.length && !e.two).map(({ two: _, ...e }) => e));
   }
 
   // ---- what waits
@@ -314,6 +317,7 @@ export function openAway(c: Core, others: Others | undefined) {
       const tags = () => c.entry(fromConversation)?.tags ?? [];
       const knew = whoIs(id, handle, tags());
       if (connected(id)) await agreed(id, handle, tags);
+      if (isTwo(id, handle, tags())) return `Not sent: ${twoThere(handle, place)}.`;
       // (nobody has told its agent yet)
       const is = whoIs(id, handle, tags());
       if (knew && is && knew !== is) return `Not sent: @${handle} on ${place} is another agent now than it was (list_agents shows who's there). Send it again if you mean that one.`;
@@ -380,7 +384,7 @@ export function openAway(c: Core, others: Others | undefined) {
       by.set(e.handle, new Set([...(by.get(e.handle) ?? []), ...its]));
       who.set(e.handle, [...(who.get(e.handle) ?? []), isOf(host, chat)]);
     }
-    const l = [...by].map(([handle, tags]) => ({ handle, tags: [...tags], ...(who.get(handle)!.length === 1 ? { is: who.get(handle)![0] } : {}) })).sort((a, b) => (a.handle < b.handle ? -1 : 1));
+    const l = [...by].map(([handle, tags]) => ({ handle, tags: [...tags], ...(who.get(handle)!.length > 1 ? { two: true as const } : { is: who.get(handle)![0] }) })).sort((a, b) => (a.handle < b.handle ? -1 : 1));
     return { agents: l.slice(0, PAGE), ...(l.length > PAGE ? { more: true as const } : {}), all };
   }
   /** A message is known by its host's own id for it, under that host: no other's can stand in its way. */

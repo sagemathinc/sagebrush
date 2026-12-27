@@ -87,6 +87,17 @@ ok(await until(() => on(A) === "Big server" && on(B) === "Studio", 15_000) && !A
   const put = (id, text) => A.peers.call(B.transport.keys.id, "peer.message", { id, from: "docs", tags: [tagOf(A, B, "landing")], to: "tests", text }), took = await put("with-a-key", `use ghp_${"a".repeat(36)}`);
   ok(took.result?.no === "credential" && came(B, tests).length === 1, "…nor taken from a host that sends it all the same", took);
   ok(/shares a tag/.test(await tool(B, plain, "send_message", { to: "docs@studio", text: "x" })) && /You are @plain\. No other agent shares a tag with you/.test(await tool(B, plain, "list_agents")), "a conversation with no tag: it has a name, sends to none, and is told of nobody", await tool(B, plain, "list_agents"));
+  // (another one there gets the name of the one a held message is for: each was listed to another agent here)
+  {
+    const cfg = (H, c, handle, ...tags) => { const r = H.messages.setAgent(c, { handle, tags }); if (!r.ok) throw new Error(r.why); }, n = came(B, tests).length;
+    cfg(A, docs, "docs", "landing", "green"); cfg(B, plain, "tests", "alone");
+    const seen = [await tool(A, loner, "list_agents"), await tool(A, docs, "list_agents")];
+    A.messages.setPaused(true); const held = await tool(A, docs, "send_message", { to: "tests@big-server", text: "For landing only." });
+    cfg(B, tests, "checks", "landing", "qa"); cfg(B, plain, "tests", "alone", "green");
+    await sleep(10_500); A.messages.setPaused(false);
+    ok(await until(() => !A.messages.held().length, 15_000) && seen.every((x) => /@tests@big-server/.test(x)) && /^Held/.test(held) && !came(B, plain).length && came(B, tests).length === n, "a message held for an agent there, whose name another one has as it goes: that one doesn't get it", [seen, held, came(B, plain)]);
+    cfg(B, plain, "plain"); cfg(B, tests, "tests", "landing", "qa"); cfg(A, docs, "docs", "landing"); await until(async () => /@tests@big-server/.test(await tool(A, docs, "list_agents")), 15_000);
+  }
   const e = await tool(A, docs, "send_message", { to: "secret", text: "x" });
   ok(/no agent @secret here/.test(e), "a handle with no host is one here", e);
 }

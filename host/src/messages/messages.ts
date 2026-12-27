@@ -54,7 +54,7 @@ const norm = (t: string) => t.toLowerCase().replace(/[0-9]+/g, "#").replace(/\s+
  *  a handle: one that couldn't be written down yet. */
 export type AgentEntry = { handle?: string; tags: string[]; auto?: "title" | "plain" };
 /** …one with its name: here, or on another host as that says */
-export type Named = { handle: string; tags: string[]; /** there: which agent it is, whatever it's called; not said where two have that name, or by an older version */ is?: string };
+export type Named = { handle: string; tags: string[]; /** there: which agent it is, whatever it's called; an older version doesn't say */ is?: string; /** …two there have that name for who asked */ two?: true };
 /** a handle given up: where (no tags: everywhere, from before handles could change), and by which conversation, which
  *  may have it again */
 type Retired = { handle: string; tags?: string[]; by?: string };
@@ -66,7 +66,7 @@ type State = { agents: Record<string, AgentEntry>; paused: boolean; held: Held[]
 export const AWAY_MAX = 2000;
 const HOST_ID = /^[a-z2-7]{26}$/, HAD_MAX = 5000;
 const isHandle = (h: unknown): h is string => typeof h === "string" && HANDLE_RE.test(h), areTags = (l: unknown) => Array.isArray(l) && l.every((t) => typeof t === "string" && TAG_RE.test(t));
-const isEntry = (e: any) => !!e && typeof e === "object" && (e.handle === undefined || isHandle(e.handle)) && areTags(e.tags) && e.tags.length <= MAX_TAGS && (e.auto === undefined || e.auto === "title" || e.auto === "plain"), isNamed = (e: any): e is Named => isEntry(e) && !!e.handle && (e.is === undefined || typeof e.is === "string");
+const isEntry = (e: any) => !!e && typeof e === "object" && (e.handle === undefined || isHandle(e.handle)) && areTags(e.tags) && e.tags.length <= MAX_TAGS && (e.auto === undefined || e.auto === "title" || e.auto === "plain"), isNamed = (e: any): e is Named => isEntry(e) && !!e.handle && (e.is === undefined || typeof e.is === "string") && (e.two === undefined || e.two === true);
 const isHeld = (h: any) => !!h && typeof h.id === "string" && typeof h.from === "string" && typeof h.to === "string" && typeof h.text === "string" && Number.isFinite(h.at) && (h.expires === undefined || Number.isFinite(h.expires)) && typeof h.fromConversation === "string" && typeof h.toConversation === "string" && (h.sent === undefined || typeof h.sent === "string") && (h.word === undefined || Array.isArray(h.word) && h.word.every((x: unknown) => typeof x === "string")) && (h.host === undefined || HOST_ID.test(h.host)) && (h.place === undefined || typeof h.place === "string") && (h.over === undefined || typeof h.over === "string") && (h.is === undefined || typeof h.is === "string");
 export const MESSAGES_STATE: StateFormat<State> = {
   name: "agent messages", version: 2, initial: () => ({ agents: {}, paused: false, held: [], retired: [] }),

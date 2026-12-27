@@ -85,6 +85,11 @@ const SB = "crew-a", CC = "crew-c";
     here.M.stop(); here = start(); there.set("a", "checks", SB); there.set("c", "tests", CC, GG); clock += 120_000; here.M.setPaused(false);
     for (let i = 0; i < 200 && here.M.held().length; i++) await new Promise((r) => setTimeout(r, 10));
     ok(seen.join("|") === `tests@far ${CC}|tests@far ${SB}` && /^Held/.test(said) && /^Held/.test(other) && there.sent.map((x) => `${x.c[0]} ${x.text}`).join() === "c for the second one" && !here.M.held().length, "two of one name there, each known to another agent here, and one takes the other's place for it: each message goes to the one it was for, or to nobody", [seen, said, other, there.sent]);
+    // (both may be meant)
+    here.set("e", "scout", SB, GG); await here.M.reachableAway(id("e")); there.set("f", "tests", SB, "crew-x"); there.set("a", "checks", "crew-x");
+    there.set("b", "relay", SB); there.set("d", "relay", GG); clock += 120_000;
+    const list = await here.M.reachableAway(id("e")), no = await here.send("e", "relay@far", "which one"), n = there.sent.length; here.M.setPaused(true); const held = await here.send("e", "relay@far", "which one");
+    ok(!list.some((x) => /relay/.test(x.to)) && here.M.unsure(id("e")).some((x) => /^Two agents on far are called @relay for you/.test(x)) && [no, held].every((x) => /^Not sent: two agents on far are called @relay for you/.test(x)) && there.sent.length === n && !here.M.held().length, "two there of one name that may both be meant: not sent, nor held, and it's said why, as list_agents does", [list, no, held, here.M.unsure(id("e"))]);
     here.M.stop(); there.M.stop(); }
   // (a file from before)
   mkdirSync(join(home, "v1")); writeFileSync(join(home, "v1/agents.json"), JSON.stringify({ v: 1, data: { agents: { [id("a")]: { handle: "tests", tags: ["old"] } }, paused: false, held: [], retired: ["gone-one"] } }));
