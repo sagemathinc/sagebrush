@@ -1506,8 +1506,9 @@ function settings(chat: string, at?: "steps", begun?: Choice, no = "", may: May 
         pick("Temperature", temperatureRows(c.temperature ?? 0), String(c.temperature ?? 0), (v) => { c.temperature = Number(v); }, true), el("p", { className: "muted small hcs-note", textContent: TEMPERATURE_NOTE }),
         pick("Max steps", stepRows(c.maxSteps ?? cap), String(c.maxSteps ?? cap), (v) => { c.maxSteps = Number(v); }, true), el("p", { className: "muted small hcs-note", textContent: STEPS_NOTE }),
       ] : []),
-      // (a host from before that says nothing of it)
-      ...(c.goBack !== undefined ? [
+      // (a host from before that says nothing of it. An open model's window is as high as many a screen already, and its
+      //  provider seldom refuses: it goes back too, and has no row for it here)
+      ...(c.goBack !== undefined && !open ? [
         pick("After 2 refusals", [{ v: "1", t: "Go back to before them" }, { v: "", t: "Leave it as it is" }], c.goBack ? "1" : "", (v) => { c.goBack = !!v; }, true), el("p", { className: "muted small hcs-note", textContent: "Once its provider's filter has refused two turns in a row, it mostly refuses what comes after them too." }),
       ] : []),
       ...(open && l.open ? modelPart({ host: l.record.name, on: !!l.link.client, open: l.open, id: c.model, may, tick: (k, on, at) => { may = { ...may, [k]: on }; no = ""; draw(at); } }) : []),
