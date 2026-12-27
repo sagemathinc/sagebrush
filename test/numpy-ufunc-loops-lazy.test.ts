@@ -16,3 +16,12 @@ test("numpy._ufunc_loops: not imported by numpy's import nor a plain ufunc call;
   assert.ok(lines.every((l) => l.startsWith("ok ")), r.stdout);
   assert.equal(lines.length, 3, r.stdout);
 });
+
+test("numpy._object_loops: not imported by numpy's import nor by numbers; a ufunc of objects imports it", () => {
+  const r = spawnSync(process.execPath, [CLI, TEST + "numpy_object_loops_lazy_cases.py"], { encoding: "utf8", timeout: WALL(120000) });
+  assert.equal(r.stderr, "");
+  assert.equal(r.status, 0);
+  const lines = r.stdout.trim().split("\n");
+  assert.ok(lines.every((l) => l.startsWith("ok ")), r.stdout);
+  assert.equal(lines.length, 3, r.stdout);
+});

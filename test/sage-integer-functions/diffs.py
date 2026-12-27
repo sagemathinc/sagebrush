@@ -302,8 +302,6 @@ DIFFS = {
     ('options', None, "factorial(-5, algorithm='gmp',hold=False)", "factorial(-5, algorithm='gmp',hold=False)"): ('D7', 'ERR ValueError : factorial -- must be nonnegative'),
     ('options', None, 'factorial(-5, algorithm=None,hold=True)', 'factorial(-5, algorithm=None,hold=True)'): ('D7', 'factorial(-5) | Symbolic Ring'),
     ('options', None, "factorial(-5, 'gmp')", "factorial(-5, 'gmp')"): ('D7', 'ERR ValueError : factorial -- must be nonnegative'),
-    ('options', None, 'factorial(1.0+I)', 'factorial(1.0+I)'): ('N18 1.0 + I is symbolic here', 'factorial(1.00000000000000 + 1.00000000000000*I) | Symbolic Ring'),
-    ('options', None, 'factorial(2.0*I)', 'factorial(2.0*I)'): ('N18 1.0 + I is symbolic here', 'factorial(2.00000000000000*I) | Symbolic Ring'),
     ('options', None, 'factorial(RDF(-171.5))', 'factorial(RDF(-171.5))'): ('D6', '-3.3127395215386074e-308 | Real Double Field'),
     ('options', None, 'factorial(RDF(-178.5))', 'factorial(RDF(-178.5))'): ('D6', '5e-324 | Real Double Field'),
     ('options', None, 'factorial(float(-171.5))', 'factorial(float(-171.5))'): ('D6', '-3.3127395215386074e-308 | float'),

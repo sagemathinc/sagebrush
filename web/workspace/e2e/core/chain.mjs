@@ -231,7 +231,10 @@ export async function apply(state, bytes, ctx) {
     await fresh("ed25519", k.sign);
     await fresh("x25519", k.kem);
     next.devices.set(d.id, Object.freeze({ id: d.id, name: d.name, kind: d.kind, sign: k.sign, signKey: await keyId("ed25519", k.sign),
-      kem: k.kem, kemKey: await keyId("x25519", k.kem), added: seq, removed: null, provisioned: prov }));
+      kem: k.kem, kemKey: await keyId("x25519", k.kem), added: seq, removed: null, provisioned: prov,
+      // (who let it in, null: nobody, the first one or by the recovery code; `code`: it, or whoever it was let in by at
+      //  any remove, came in with that code)
+      by: op === "add" ? signer.id : null, code: op === "add" ? next.devices.get(signer.id).code : BY_RECOVERY.has(op) }));
   };
   const setRecovery = async (r) => {
     const k = checkRecovery(r);
@@ -325,7 +328,7 @@ export async function loadAnchored(bytes, ctx, anchor) {
   const next = { aud: ctx.aud, account: ctx.account, seq, head, devices: new Map(), recovery: null, epoch: null, epochs: [], minSuite: body.min_suite, used: new Set(), hashes: [head], base: seq, generation: body.generation };
   const k = checkDevice(body.device), r = checkRecovery(body.recovery);
   for (const [alg, key] of [["ed25519", k.sign], ["x25519", k.kem], ["ed25519", r.sign], ["x25519", r.kem]]) next.used.add(`${alg}:${await keyId(alg, key)}`);
-  next.devices.set(body.device.id, Object.freeze({ id: body.device.id, name: body.device.name, kind: body.device.kind, sign: k.sign, signKey: await keyId("ed25519", k.sign), kem: k.kem, kemKey: await keyId("x25519", k.kem), added: seq, removed: null, provisioned: null }));
+  next.devices.set(body.device.id, Object.freeze({ id: body.device.id, name: body.device.name, kind: body.device.kind, sign: k.sign, signKey: await keyId("ed25519", k.sign), kem: k.kem, kemKey: await keyId("x25519", k.kem), added: seq, removed: null, provisioned: null, by: null, code: true }));
   next.recovery = Object.freeze({ sign: r.sign, signKey: await keyId("ed25519", r.sign), kem: r.kem, kemKey: await keyId("x25519", r.kem), seq });
   next.epoch = checkEpoch(body.epoch, null, body.min_suite, body.prev, seq);
   next.epochs.push(next.epoch);

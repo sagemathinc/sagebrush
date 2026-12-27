@@ -230,6 +230,17 @@ ok(Object.entries(rl.manifest.modes).every(([m, gs]) => m === "rill" || !gs.some
 ok(rl.manifest.chunks.rill?.pre && ["rill-more", "rill-stats", "rill-ggplot2", "rill-dplyr", "rill-data"].every((g) => rl.manifest.chunks[g]?.src && !rl.manifest.chunks[g].pre), "rill has its compiled code; the families no start uses, sources only");
 const { itemOfGroup } = await import("./offline-inventory.mts");
 ok(["rill", "rill-more", "rill-stats", "rill-ggplot2", "rill-dplyr", "rill-data"].every((g) => itemOfGroup(g) === "rill"), "the offline inventory's Rill item owns every Rill group");
+// (Magma's rational functions with the parts and families of polynomials, magma-polys, and Sort with the row and column
+// operations, magma-inplace: sources only, fetched by no start; a name that only starts alike stays in magma-more)
+const mgp = libChunks({ "core.py": "", "_magma.py": "", "_magma_ratfun.py": "R = 1\n", "_magma_polyparts.py": "P = 1\n", "_magma_polyfamilies.py": "F = 1\n", "_magma_inplace.py": "I = 1\n", "_magma_inplace_extra.py": "", "_magma_ratfun_extra.py": "" },
+  { py: rec({ "py|core": mod("core.py") }), magma: rec({ "py|core": mod("core.py"), "py|_magma": mod("_magma.py") }) }, "b");
+for (const [group, files] of [["magma-polys", ["_magma_polyfamilies.py", "_magma_polyparts.py", "_magma_ratfun.py"]], ["magma-inplace", ["_magma_inplace.py"]]]) {
+  const c = mgp.manifest.chunks[group];
+  ok(c?.src && !c.pre && Object.values(mgp.manifest.modes).every((g) => !g.includes(group)), group + ": sources only, and no mode's start fetches it");
+  ok(JSON.stringify(Object.keys(JSON.parse(mgp.chunks.get(c.src.file).toString()).files).sort()) === JSON.stringify(files), "its chunk holds exactly " + files.join(", "));
+  ok(itemOfGroup(group) === itemOfGroup("magma-more"), group + " goes with Magma's offline item");
+}
+ok(["_magma_inplace_extra.py", "_magma_ratfun_extra.py"].every((f) => mgp.manifest.files[f] === "magma-more"), "a name that only starts alike stays in magma-more");
 // (Rill's parts: a folder of _rill/parts/ is a group of its own, and the CLI's family of the same name; the names they
 // give R's start stay in the start's; a folder whose group would be another's, and a part the start imports, are refused)
 {
@@ -305,6 +316,8 @@ ok(["sprig", "sprig-more", "sprig-plot"].every((g) => itemOfGroup(g) === "sprig"
 // own group, neither numpy's other lazy files' (mod-numpy) nor, while sci's start doesn't import it, sci's)
 ok(groupOf("numpy/_ufunc_loops.py", { py: new Set(["core.py"]), sci: new Set(["numpy/__init__.py"]) }) === "mod-numpy-ufunc-loops" && groupOf("numpy/_linalg_complex.py", { py: new Set(["core.py"]), sci: new Set(["numpy/__init__.py"]) }) === "mod-numpy",
   "numpy._ufunc_loops is mod-numpy-ufunc-loops, numpy's other lazy files mod-numpy");
+// (numpy._object_loops, the ufuncs' loops of Python objects, imported by the first call that needs one: its own too)
+ok(groupOf("numpy/_object_loops.py", { py: new Set(["core.py"]), sci: new Set(["numpy/__init__.py"]) }) === "mod-numpy-object-loops", "numpy._object_loops is mod-numpy-object-loops");
 // (numpy._random_more, numpy.random's seldom-used parts, imported by their first use: its own group too)
 ok(groupOf("numpy/_random_more.py", { py: new Set(["core.py"]), sci: new Set(["numpy/__init__.py", "numpy/random.py"]) }) === "mod-numpy-random-more", "numpy._random_more is mod-numpy-random-more");
 // (matplotlib._colorbar, which a figure's first colorbar imports: apart from matplotlib's other lazy files)
