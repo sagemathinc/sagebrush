@@ -1,11 +1,11 @@
 {
   "schema": 1,
   "profile": "rill",
-  "runtime_revision": "85e3000fc23ac29eacefad49264d73951ba68734",
+  "runtime_revision": "edbd40fcde09d04f86402cb8d6db391c38d95e86",
   "runtime_identity": "loader-executed-source-sha256-v1",
   "observation_revisions": [
     "0784b1aaf153d2d5b6b05078d05898a33940ffc9",
-    "85e3000fc23ac29eacefad49264d73951ba68734"
+    "edbd40fcde09d04f86402cb8d6db391c38d95e86"
   ],
   "owner": "R",
   "modules": {
@@ -18,7 +18,7 @@
     "_rill.base": "5ad8af42b2c79d28d98ce162bfb56decf206e5dc83be4882a6426bacbeb7a1df",
     "_rill.collate": "9a8ad04b542ff212b5547acc39bacf1f866acf9565d29db8703a0169372999a3",
     "_rill.dates": "f3ace1fae7fc7cb4afd6737381d1d343a37166b9c743bf24037136d017ea7238",
-    "_rill.elementwise": "e4e5f6075e70802f2ab818337c3973e3bcc25e236c642503a968c4927235771e",
+    "_rill.elementwise": "2e3920b6e55918df4a4afecefd2ef80f359712a5d2abdcdb68c5bca6b284f0a6",
     "_rill.eval": "4d6b2e0f13b28bf545581170560b28013a2a5e9b10f7e615fe1bece208e922ec",
     "_rill.factors": "e6dc85e4aecc3b274d87be76c8a3befe18a7a62439f5862267185d756fa81b2b",
     "_rill.fmt": "2c4ae9b349d73b94c534d49756c4afb59d03218fe38fea88e617f93bd4826353",
