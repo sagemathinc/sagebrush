@@ -3671,6 +3671,8 @@ class MPolynomial:
             sage: P.<w,z> = QQ[]; G = Frac(P); L.<m,n> = G[]; (m/G(2*w) + n/G(4*w)).denominator()
             16*w
         """
+        if new_base_ring is None and callable(getattr(f, "codomain", None)):
+            new_base_ring = f.codomain()  # (a homomorphism of the coefficients)
         R = self._ring
         if not R._dom.generic and R._dom.p is None or _is_number_field(R._base):
             d = 1

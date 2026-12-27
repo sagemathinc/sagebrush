@@ -2875,6 +2875,8 @@ class Polynomial:
         # integral one of a polynomial over QQ is QQ's, not an int; the correctness review
         # CORR-F3-1)
         B = self._ring._base
+        if new_base_ring is None and callable(getattr(f, "codomain", None)):
+            new_base_ring = f.codomain()  # (a homomorphism of the coefficients)
         T = B if new_base_ring is None else new_base_ring
         return _sa().PolynomialRing(T, self._ring._name, _internal=True)([T(f(B(c))) if c else T(0) for c in self._c])
 

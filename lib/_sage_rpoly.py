@@ -770,6 +770,8 @@ class PolynomialInexact:
     def map_coefficients(self, f, new_base_ring=None):
         """Apply f to the nonzero coefficients."""
         from _sage_poly import PolynomialRing
+        if new_base_ring is None and callable(getattr(f, "codomain", None)):
+            new_base_ring = f.codomain()
         R = self._ring if new_base_ring is None else PolynomialRing(new_base_ring, self._ring._name)
         B = R.base_ring()
         return R([B(f(c)) if _nonzero(c) else B(0) for c in self._c])
