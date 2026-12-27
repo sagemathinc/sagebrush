@@ -491,7 +491,8 @@ def arith(sess, call, args):
         from .dates import arithmetic
         return arithmetic(sess, call, args)
     if any(has_class(v, "difftime") for _, v in args):
-        raise NotSupported("this operation on time differences (as.numeric() of one works)")
+        from .dates import with_time_difference
+        return with_time_difference(sess, call, args)
     if any(_factor_kind(v) for _, v in args):
         return _factor_ops(sess, call, op, [_vec(v) for _, v in args])
     if any(_is_dim_table(v) for _, v in args):
@@ -624,6 +625,9 @@ def compare(sess, call, args, op=None):
     if any(has_class(v, "Date") for _, v in args):
         from .dates import comparison
         return comparison(sess, call, args)
+    if any(has_class(v, "difftime") for _, v in args):
+        from .dates import with_time_difference
+        return with_time_difference(sess, call, args)
     op = op or call.fn.name
     x, y = _vec(args[0][1], op), _vec(args[1][1], op)
     _check_attrs(x, y)
