@@ -225,6 +225,11 @@
   "class": "coverage",
   "owner": "modular forms (Sage mode)"
  },
+ "lib/_sage_modular.py :: _CuspsSet.__contains__ :: except (TypeError, ValueError, NotImplementedError, ArithmeticError): #0": {
+  "class": "none",
+  "owner": "modular forms and elliptic curves",
+  "reason": "x in Cusps: what is no cusp is not in the set; catching, not a limit"
+ },
  "lib/_sage_modular.py :: _Dokchitser.__init__ :: raise NotImplementedError(\"dokchitser(prec=%d): more than 4096 bits are not available in sagebrush yet\" % self._prec) #0": {
   "class": "coverage",
   "owner": "elliptic curves",
@@ -281,6 +286,11 @@
   "class": "coverage",
   "owner": "modular forms and elliptic curves"
  },
+ "lib/_sage_modular.py :: _group_and_char :: raise NotImplementedError(\"modular forms with a character over a finite field\") #0": {
+  "class": "coverage",
+  "owner": "modular forms and elliptic curves",
+  "reason": "forms with a character over a finite field aren't available, in Sage 10.10 neither; refused, never the forms over QQ"
+ },
  "lib/_sage_modular.py :: _new_cusp_rows :: bound = (prec - 1) * (r_max + r_max // 4 + 8) + 1 #0": {
   "class": "none",
   "owner": "modular forms (Sage mode)",
@@ -295,10 +305,5 @@
   "class": "none",
   "owner": "Sage modular forms",
   "reason": "a ring without generator names: the key falls back to its description; catching, not a limit"
- },
- "lib/_sage_modular.py :: _to_qq :: except NotImplementedError: #0": {
-  "class": "none",
-  "owner": "modular forms and elliptic curves",
-  "reason": "QQ's refusal of a decimal after x + 0 or x * 1 is passed on unless its two readings agree; refuses nothing itself"
  }
 }
