@@ -77,6 +77,16 @@ export function keepNow(k: string, v: Kept): boolean {
   const [place, path] = fileOf(k);
   try { return !fileUnkept(k) && localStorage.getItem(keyOf(place, path)) !== null; } catch { return false; }
 }
+/** Mark the previous draft when the new one won't fit. Replace its base with the shorter old flag
+ *  so even a full store can keep the text. An earlier draft never reuses a write in flight. */
+export function markEarlier(storage: Storage, key: string) {
+  try {
+    const row = JSON.parse(storage.getItem(key) ?? "null");
+    if (typeof row?.text !== "string" || row.old) return;
+    const { base, sent, ...rest } = row;
+    storage.setItem(key, JSON.stringify({ ...rest, old: true }));
+  } catch {}
+}
 /** What waits to be kept, kept now. */
 export function flush() {
   clearTimeout(timer);
@@ -96,8 +106,7 @@ export function flush() {
     // (no room for the write on its way beside the text: the text alone; room left for what's added to it later: `old`, `on`)
     for (const s of [...(v.sent ? [JSON.stringify({ ...row, sent: v.sent })] : []), JSON.stringify(row)]) if (!kept && bytes(s) + MARKS <= Math.min(ONE, room)) try { localStorage.setItem(key, s); kept = true; } catch {}
     // (what's kept there is an earlier text then)
-    const was = kept ? undefined : rows().find((r) => r.key === key);
-    if (was && !was.row.old) try { localStorage.setItem(key, JSON.stringify({ ...was.row, old: true })); } catch { localStorage.removeItem(key); }
+    if (!kept) markEarlier(localStorage, key);
     say(k, kept ? "" : bytes(JSON.stringify(row)) + MARKS > ONE ? "This text is too long to be kept if the page is closed before it's saved." : "This browser has no room to keep this text if the page is closed before it's saved.");
   }
 }
