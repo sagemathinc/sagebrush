@@ -252,10 +252,14 @@ export async function browser({ args = [], plain = false } = {}) {
 
 async function attach(B, targetId, { clock = false, retry = false } = {}) {
   const { sessionId } = await B.send("Target.attachToTarget", { targetId, flatten: true });
-  const P = { B, targetId, sessionId, loads: 0, console: [], errors: [] };
+  const P = { B, targetId, sessionId, loads: 0, leaves: null, came: new Map(), console: [], errors: [] };
   B.handlers.add((m) => {
     if (m.sessionId !== sessionId) return;
-    if (m.method === "Page.loadEventFired") P.loads++;
+    if (m.method === "Page.loadEventFired") { P.loads++; P.leaves = null; }
+    // (the page itself asked for another load, not here yet: `P.open` may be called after Chrome told of it)
+    else if (m.method === "Page.frameRequestedNavigation" && m.params.frameId === targetId) P.leaves = P.loads;
+    // (each document as it comes, by Chrome's id of its load: how many load events there had been)
+    else if (m.method === "Page.frameNavigated" && m.params.frame.id === targetId) P.came.set(m.params.frame.loaderId, P.loads);
     else if (m.method === "Runtime.consoleAPICalled") P.console.push(m.params.args.map((a) => a.value ?? a.description ?? "").join(" "));
     else if (m.method === "Runtime.exceptionThrown") P.errors.push((m.params.exceptionDetails.exception?.description ?? m.params.exceptionDetails.text).slice(0, 300));
   });
@@ -284,26 +288,38 @@ async function attach(B, targetId, { clock = false, retry = false } = {}) {
   };
   P.load = async (go) => {
     const before = P.loads;
-    await go();
-    await waitFor("A14.load", "page load event", () => P.loads !== before);
+    // (`P.open` says how many load events there were as its page came: one of the page before isn't the one waited for)
+    const at = await go(), from = typeof at === "number" ? at : before;
+    await waitFor("A14.load", "page load event", () => P.loads !== from);
     await P.until(`document.readyState === 'complete' && !!document.querySelector('#editor .mb')`, 20000);
   };
+  // (Chrome answered a navigation: how many load events there were as its document came; null: a load of the page's own took
+  //  its place; undefined: no document comes of it, such as a download)
+  const there = async ({ loaderId, errorText }, leaves, ms) => {
+    if (!loaderId || errorText) return leaves && errorText === "net::ERR_ABORTED" ? null : undefined;
+    const loads = P.loads, end = Date.now() + ms; let other = null;
+    // (the load event of the page before may still come between the answer and the document)
+    while (!P.came.has(loaderId) && Date.now() < end && !(other !== null && Date.now() - other > 1000)) { if (P.loads !== loads) other ??= Date.now(); await sleep(5); }
+    return P.came.get(loaderId) ?? null;
+  };
   /** To `url`. A page may load itself again in the moment this is sent (who is signed in changed): its own load then takes
-   *  this one's place, and Chrome never answers this call. Then it is sent again, once that load is there, for a minute in all.
+   *  this one's place, and Chrome never answers this call, or answers that it was aborted. Then it is sent again, once that
+   *  load is there, for a minute in all. Done once the document asked for is there: how many load events there were by then.
    *  (No text here has the address: a pairing link has its code in it.) */
   P.open = async (url) => {
+    let leaves = false; // (for all of it: Chrome may abort the next call too, after one that it never answered)
     for (const end = Date.now() + 60_000, left = () => Math.min(WAIT_MS, end - Date.now()); ; ) {
       if (left() <= 0) throw new Error(`A14.open: the page went on loading itself for a minute, and never went where it was sent`);
-      let hear = () => {}, answered = false;
-      const own = new Promise((r) => { hear = (m) => { if (m.sessionId === sessionId && m.method === "Page.frameRequestedNavigation") r(P.loads); }; B.handlers.add(hear); });
-      const asked = P.send("Page.navigate", { url }, left()).then(() => { answered = true; });
+      let hear = () => {}, answered = null;
+      const own = new Promise((r) => { const on = (n) => { leaves = true; r(n); }; if (P.leaves !== null) on(P.leaves); hear = (m) => { if (m.sessionId === sessionId && m.method === "Page.frameRequestedNavigation") on(P.loads); }; B.handlers.add(hear); });
+      const asked = P.send("Page.navigate", { url }, left()).then((a) => { answered = a ?? {}; });
       try {
         const loads = await Promise.race([asked, own]);
-        if (answered) return;
+        if (answered) { const at = await there(answered, leaves, left()); if (at !== null) return at; continue; }
         asked.catch(() => {});
         await waitFor("A14.open", "the page's own load", () => answered || P.loads !== loads, left());
         await Promise.race([asked, new Promise((r) => setTimeout(r, 1000))]);
-        if (answered) return;
+        if (answered) { const at = await there(answered, leaves, left()); if (at !== null) return at; }
       } finally { B.handlers.delete(hear); }
     }
   };

@@ -29,13 +29,15 @@ import type { Workspace, Entry } from "./api";
 import { CloudClient, CloudError } from "./cloud-client";
 import type { Repo } from "./cloud-core";
 import { VolumeSync, type BaseStore, type SyncState } from "./cloud-volume";
+import { IndexStore } from "./index-store";
 import { mergeBoth } from "./merge-both";
+import { RecordStore } from "./record-store";
 import { Feed } from "./my-files-feed";
 import { ReadBack } from "./my-files-read";
 import { myFilesFiles, identOf, DRIVE_FOLDER, type Copy } from "./my-files-ws";
 import { isElsewhere } from "./row-meta";
-import { readMyFiles, takeMade, updateMyFiles, ownersOf, claimFor, type MyFilesBinding } from "./my-files-bind";
-import { accountStill, awayFrom, forgetAway, setFilesBound, signedInHere, signedInSince, unreadSince, SIGNED_IN_EVENT, SIGNED_IN_KEY, UNREAD_KEY } from "./signed-in";
+import { notePast, readMyFiles, readPast, takeMade, updateMyFiles, ownersOf, claimFor, type MyFilesBinding } from "./my-files-bind";
+import { accountStill, awayFrom, awayPast, setFilesBound, signedInHere, signedInSince, unreadSince, SIGNED_IN_EVENT, SIGNED_IN_KEY, UNREAD_KEY } from "./signed-in";
 import { WS_DB } from "./db";
 import { TRASH } from "./paths";
 import { gatherPresence } from "../shell/presence";
@@ -167,6 +169,10 @@ export type MyFilesView = {
   line: string;
   message?: string;
   quota?: boolean;
+  /** `message` says that the account may send or keep no more in Cloud */
+  full?: boolean;
+  /** of what the account may keep in Cloud, so many percent are used: said from 80 on */
+  stored?: number;
   vid?: string;
 };
 
@@ -224,7 +230,7 @@ const LOCKED: Record<Need, string> = {
 };
 
 /** The status line: saved, waiting to sync, offline, a conflict; and why it can't sync, when it can't. */
-export function lineOf(v: Pick<MyFilesView, "state" | "need" | "other" | "pending" | "conflicts" | "message" | "quota" | "tooLarge" | "unread" | "noRoom" | "nameTaken" | "tooLong">): string {
+export function lineOf(v: Pick<MyFilesView, "state" | "need" | "other" | "pending" | "conflicts" | "message" | "quota" | "tooLarge" | "unread" | "noRoom" | "nameTaken" | "tooLong" | "full" | "stored">): string {
   const waiting = v.pending > 0 ? `${plural(v.pending, "change")} waiting to sync` : "";
   let s: string;
   switch (v.state) {
@@ -237,10 +243,11 @@ export function lineOf(v: Pick<MyFilesView, "state" | "need" | "other" | "pendin
     case "syncing": s = v.pending > 0 ? `saving ${plural(v.pending, "change")} to Cloud…` : "checking Cloud…"; break;
     case "waiting": s = waiting; break;
     case "saved": s = "saved"; break;
-    case "error": s = v.quota ? `this browser's storage is full: nothing was lost; free some space${waiting ? ` · ${waiting}` : ""}` : `couldn't sync: ${v.message ?? "unknown error"}${waiting ? ` · ${waiting}` : ""}`; break;
+    case "error": s = v.quota ? `this browser's storage is full: nothing was lost; free some space${waiting ? ` · ${waiting}` : ""}` : v.full ? `${v.message}${waiting ? ` · ${waiting}` : ""}` : `couldn't sync: ${v.message ?? "unknown error"}${waiting ? ` · ${waiting}` : ""}`; break;
     case "missing": s = "My files is missing in Cloud: every file is kept here, nothing is synced"; break;
     case "compaction": s = `Cloud needs tidying before more changes go up: your files are kept here${waiting ? ` · ${waiting}` : ""}`; break;
   }
+  if (v.stored && v.stored >= 80 && !v.full) s += ` · Cloud is ${v.stored} % full`;
   if (v.conflicts.length) s += ` · conflict: both versions kept (${v.conflicts.length === 1 ? nameOf(v.conflicts[0]) : plural(v.conflicts.length, "copy", "copies")})`;
   if (v.tooLarge?.length) s += ` · kept only here, too large for Cloud (over 64 MiB): ${v.tooLarge.length === 1 ? nameOf(v.tooLarge[0]) : plural(v.tooLarge.length, "file")}`;
   if (v.unread?.length) s += ` · only in Cloud, can't be opened here: ${v.unread.length === 1 ? nameOf(v.unread[0]) : plural(v.unread.length, "file")}`;
@@ -297,6 +304,8 @@ export class MyFiles {
   private countAgain = false;
   /** when the sync now running started */
   private askedAt = 0;
+  /** what pastNow noted last, and for which volume */
+  private past = "";
   /** when a sync last ended well, and the volume's generation then */
   private lookedAt = 0;
   private at = 0;
@@ -575,6 +584,12 @@ export class MyFiles {
     const { ws } = this.h;
     for (const e of await this.everything()) if (e.kind === "file" && !e.fid) await ws.locked(() => ws.migrateOne(e));
   }
+  /** Everything changed here before `before` is in Cloud: what other accounts' turns that ended by then changed has been seen
+   *  to. (Not written, they count on: only more is held back.) */
+  private pastNow(before: number) {
+    const { ws } = this.h, vid = this.sync?.vid, past = awayPast(this.me, before).join("\n"), noted = `${vid}\n${past}`;
+    if (vid && past && noted !== this.past) void notePast(ws, vid, (was) => awayPast(this.me, before, was)).then(() => { this.past = noted; }, () => {});
+  }
   /** Every entry here, Trash's too. */
   private async everything(): Promise<Entry[]> {
     const { ws } = this.h;
@@ -680,13 +695,14 @@ export class MyFiles {
       await sync.ended();
       if (!mine) await read.caughtUp();
       if (o.read && this.online()) await Promise.race([read.check(), new Promise<void>((r) => setTimeout(r, MY_FILES.aloneMs))]).catch((e) => console.warn("my files: read back", e));
-      const files = read.files();
+      const files = await read.files();
       const stay = open.filter((p) => files.delete(p.slice(1).normalize("NFC")));
       this.quiet();
       // (first: a file missing here is no removal from then on)
       await sync.forget(files);
       read.forget();
       const wiped = await copy.wipe(files);
+      await this.index?.drop().catch((e) => console.warn("my files: the index kept here", e));
       done = true;
       return { done, wiped, kept: await this.left(), open: stay };
     } finally {
@@ -749,6 +765,7 @@ export class MyFiles {
   private async left(): Promise<number> { return (await this.everything()).filter((e) => e.kind !== "folder").length; }
 
   private leaving = false;
+  private index: IndexStore | null = null;
   /** This browser was removed from the account's, as its own copy of the key chain says. */
   private async removed() {
     if (this.leaving) return;
@@ -774,7 +791,7 @@ export class MyFiles {
   // ---- the sync, this tab's or another's
   private volume(vid: string, repo: Repo | null): { sync: VolumeSync; files: Copy; read: ReadBack } {
     const { ws } = this.h;
-    const files = myFilesFiles(ws, { scope: vid, owned: (entries) => this.owned(entries), adopt: (e) => this.adopt(e), away: (at) => awayFrom(this.me, at), disown: (e) => this.disown(e), ...(this.store ? { store: this.store } : {}) });
+    const files = myFilesFiles(ws, { scope: vid, owned: (entries) => this.owned(entries), adopt: (e) => this.adopt(e), away: async (at) => awayFrom(this.me, at) && awayFrom(this.me, at, await readPast(ws, vid)), disown: (e) => this.disown(e), ...(this.store ? { store: this.store } : {}) });
     // (what a pull wrote here was read from Cloud; what it put together wasn't: that counts once it is read back. Told to this
     //  sync's own record, also as the page has let go of it)
     const write = files.write;
@@ -784,8 +801,11 @@ export class MyFiles {
       if (r === true) await read.pulled(path, bytes);
       return r;
     };
-    // (without a store of its own given, VolumeSync's: the page's, and what it agreed in memory where storage is denied)
-    const sync = new VolumeSync(files, { vid, client: this.client, device: this.h.device, merge: mergeBoth, ...(repo ? { repo } : {}), ...(this.h.store ? { store: this.h.store } : {}), ...(this.h.hooks ? { hooks: this.h.hooks } : {}) });
+    // (Cloud's index files are kept here too, so a page opened again asks only for new ones. What is read back before
+    //  anything here is deleted (ReadBack) is all asked of Cloud)
+    this.index = this.h.store || typeof indexedDB === "undefined" ? null : new IndexStore(vid);
+    // (what is agreed with Cloud, a row a file, in IndexedDB; with a store of its own given, there)
+    const sync = new VolumeSync(files, { vid, client: this.client, device: this.h.device, merge: mergeBoth, ...(repo ? { repo } : {}), ...(this.h.store ? { store: this.h.store } : { record: (key: string) => new RecordStore(key, this.store) }), ...(this.index ? { index: this.index } : {}), ...(this.h.hooks ? { hooks: this.h.hooks } : {}) });
     const read = new ReadBack({ sync, files, client: this.client, store: this.store, open: async () => (await this.h.keys.open(vid)).repo });
     return { sync, files, read };
   }
@@ -797,7 +817,7 @@ export class MyFiles {
     this.set({ vid, state: repo ? "syncing" : "locked", ...(repo ? { need: undefined } : {}) });
     sync.onState((s) => { this.syncState = s; this.onSyncState(s); });
     const unwatch = ws.watch(() => { this.recount(); if (this.view.holder) this.kick(MY_FILES.settleMs); });
-    this.timers.push(unwatch, this.watchNotebooks());
+    this.timers.push(unwatch, RecordStore.onOther(sync.baseKey(), () => this.recount()), this.watchNotebooks());
     // (other tabs: the holder's state, and flush requests)
     this.post({ t: "view?" });
     // (a tab that doesn't sync, visible: the one that does looks for others' changes, though it may be hidden itself)
@@ -848,7 +868,10 @@ export class MyFiles {
     if (this.stopped) return;
     if (this.clearing) return this.clearing.alone();
     // (what that one read back is known here before this one's first sync moves on from there)
-    this.read?.known();
+    const { turn, read } = this;
+    await read?.takeOver().catch((e) => console.warn("my files: read back", e));
+    if (this.stopped || this.turn !== turn || this.read !== read) return;
+    if (this.clearing) return this.clearing.alone();
     // (taken over from another tab: what that one last said stands until this one finds otherwise)
     const said = this.view.state === "saved" || this.view.state === "waiting";
     this.set({ holder: true, ...(this.online() ? (said ? {} : { state: "syncing" as const }) : { state: "offline" as const }) });
@@ -1007,7 +1030,7 @@ export class MyFiles {
       const hv = this.holderView;
       // (none has said anything yet, nor may there be one: "saved" is only ever said once Cloud was asked)
       const alone = this.view.state === "locked" ? "locked" : "syncing";
-      this.set({ state: hv && hv.state !== "starting" ? hv.state : this.online() ? alone : "offline", ...(hv?.message ? { message: hv.message } : {}), need: hv ? hv.need : this.view.need, unread: hv?.unread, noRoom: hv?.noRoom, nameTaken: hv?.nameTaken, tooLong: hv?.tooLong, ...(hv?.quota ? { quota: true } : { quota: undefined }) });
+      this.set({ state: hv && hv.state !== "starting" ? hv.state : this.online() ? alone : "offline", ...(hv?.message ? { message: hv.message } : {}), need: hv ? hv.need : this.view.need, unread: hv?.unread, noRoom: hv?.noRoom, nameTaken: hv?.nameTaken, tooLong: hv?.tooLong, ...(hv?.quota ? { quota: true } : { quota: undefined }), full: hv?.full, stored: hv?.stored });
       return;
     }
     if (!this.sync.unlocked) return this.set({ state: "locked" });
@@ -1019,7 +1042,7 @@ export class MyFiles {
       //  list each time. What was wrong stays said until a sync gets through)
       case "pulling": this.askedAt = Date.now(); // (and on, as pushing)
       case "pushing":
-        if (now === "starting" || now === "locked" || now === "syncing" || (this.view.pending > 0 && (s.state === "pushing" || now === "saved" || now === "waiting"))) this.set({ state: "syncing", message: undefined, quota: undefined });
+        if (now === "starting" || now === "locked" || now === "syncing" || (this.view.pending > 0 && (s.state === "pushing" || now === "saved" || now === "waiting"))) this.set({ state: "syncing", message: undefined, quota: undefined, full: undefined });
         break;
       case "idle":
         this.at = s.generation;
@@ -1030,9 +1053,9 @@ export class MyFiles {
         else this.told = null;
         if (s.conflicts.length) this.addConflicts(s.conflicts);
         this.tooLarge = new Map(Object.entries(s.too_large_at ?? {}));
-        this.set({ state: "saved", message: undefined, quota: undefined, unread: s.no_room ? except(s.unread, s.no_room) : s.unread, noRoom: s.no_room, nameTaken: apartFrom(s.name_taken, s.too_long), tooLong: s.too_long });
+        this.set({ state: "saved", message: undefined, quota: undefined, full: undefined, stored: s.stored && Math.min(100, Math.floor((100 * s.stored.used) / s.stored.max)), unread: s.no_room ? except(s.unread, s.no_room) : s.unread, noRoom: s.no_room, nameTaken: apartFrom(s.name_taken, s.too_long), tooLong: s.too_long });
         // (Cloud answered as this account: it is the one signed in here, and everything it changed is sent)
-        forgetAway(this.me, this.askedAt);
+        this.pastNow(this.askedAt);
         if (accountStill(this.me, this.askedAt)) this.kick(0);
         this.readSoon();
         this.recount();
@@ -1041,7 +1064,7 @@ export class MyFiles {
         // (not one of the account's browsers any more, perhaps: its own keys say)
         if (s.access) { this.sync.setRepo(null); this.kick(0); break; }
         const offline = !this.online() || /fetch|network|Failed to fetch|NetworkError|Load failed/i.test(s.message);
-        this.set(offline ? { state: "offline" } : { state: "error", message: s.message, ...(s.quota ? { quota: true } : { quota: undefined }) });
+        this.set(offline ? { state: "offline" } : { state: "error", message: s.message, full: s.full, ...(s.quota ? { quota: true } : { quota: undefined }) });
         break;
       }
       case "volume-missing": this.set({ state: "missing" }); break;
@@ -1163,9 +1186,12 @@ export class MyFiles {
     // (another tab syncs only once no sync of this one's runs)
     const release = this.releaseLock;
     this.releaseLock = null;
+    // (…nor writes the index kept here: the other tab may be about to delete it)
+    const index = this.index?.stop();
+    this.index = null;
     // (…and once what it brought until then is kept as read back: that tab may be about to delete these files' copies)
     const read = this.read, over = this.sync?.ended() ?? Promise.resolve();
-    if (release) void over.then(() => { try { read?.keep(); } catch (e) { console.warn("my files: read back", e); } }).then(release);
+    if (release) void over.then(() => { try { read?.keep(); } catch (e) { console.warn("my files: read back", e); } }).then(() => index).then(release);
     try { this.ch?.close(); } catch {}
     this.ch = null;
     this.sync?.stop();
