@@ -69,7 +69,11 @@ export class AutoSaver {
   state: SaveState = { k: "saved" };
   /** whether the last edit's draft is durable (a large one: when its transaction completes) */
   private putting: Promise<boolean> = Promise.resolve(true);
+
   private draftError?: string;
+  // An undo can match the old baseline while an earlier save or Keep mine is
+  // replacing it. Only an acknowledged save makes that edit safe to forget.
+  private savedGen = 0;
   /** another writer's draft put in the editor, not in this writer's own yet (no room): gone once the file has it */
   private adopted?: Draft;
 
@@ -79,10 +83,12 @@ export class AutoSaver {
   private show(s: SaveState) {
     // A conflict stops the file write. If the browser couldn't keep a copy either, the
     // leave warning is still needed until the file or the next draft is durable.
-    if (s.k === "saved") this.draftError = undefined;
+    if (s.k === "saved") { this.savedGen = this.gen; this.draftError = undefined; }
     if (this.draftError && (s.k === "blocked" || s.k === "readonly" || s.k === "edited")) s = { k: "failed", why: this.draftError };
     this.state = s; if (!this.disposed) this.ui.state(s);
   }
+  /** Leaving must also wait when an undo matches a baseline that is about to change. */
+  get pending(): boolean { return !!this.writing || this.gen !== this.savedGen || this.ui.dirty(); }
   get failed(): boolean { return this.state.k === "failed" || !!this.draftError; }
   private fail(why: string) { this.show({ k: "failed", why }); }
   private schedule() {
@@ -94,17 +100,16 @@ export class AutoSaver {
   edited(): void {
     if (this.disposed) return;
     const g = ++this.gen, text = this.ui.text();
-    this.draftError = undefined;
     // (the draft from before that stays as it is, the next page's to recover)
     const why = this.io.shut?.();
     if (why) { this.putting = Promise.resolve(false); this.fail(why); return; }
+    this.draftError = undefined;
     // An undo to the saved text retires the previous draft even if storage is full. A write
     // or conflict choice in progress may change that baseline, so keep drafting through it.
     if (!this.writing && !this.ui.blocked() && !this.ui.dirty()) { this.settled(g); return; }
     const d: Draft = { fid: this.id.fid, writerId: this.id.writerId, gen: g, path: this.id.path(), baseRev: this.ui.rev(), text, t: this.now() };
     const kept = (e: unknown) => {
-      // (undone to the file's text while a write is under way: that write changes the file, so it isn't saved)
-      if (g !== this.gen || (!this.writing && !this.ui.dirty())) return;
+      if (g !== this.gen || g === this.savedGen) return;
       this.draftError = "this browser couldn't keep a copy of your edits (" + String((e as Error)?.message ?? e).slice(0, 120) + ")";
       this.fail(this.draftError);
     };
@@ -126,8 +131,8 @@ export class AutoSaver {
     if (this.timer !== null) { this.timers.clear(this.timer); this.timer = null; }
     for (;;) {
       if (this.writing) { await this.writing; continue; }
-      if (!this.ui.dirty()) { this.show({ k: "saved" }); return true; }
       if (this.ui.blocked()) { this.show({ k: "blocked" }); return false; }
+      if (!this.ui.dirty()) { this.show({ k: "saved" }); return true; }
       const g = this.gen;
       this.writing = this.writeOnce(g);
       const ok = await this.writing;
@@ -184,7 +189,7 @@ export class AutoSaver {
     try {
       const all = await this.drafts.all(this.id.fid).catch(() => [] as Draft[]);
       // (another account was in since: all of them stay as they are, for the next page)
-      if (this.io.shut?.()) return { recovered: 0, kept: 0 };
+      if (this.io.shut?.()) return { recovered: 0, kept: 0, remaining: 0 };
       // (per writer, its highest gen)
       const best = new Map<string, Draft>();
       for (const d of all) if (d.writerId !== this.id.writerId && (!best.has(d.writerId) || best.get(d.writerId)!.gen < d.gen)) best.set(d.writerId, d);
@@ -209,7 +214,7 @@ export class AutoSaver {
         if (this.io.shut?.()) break;
         try { await this.io.keepVersion(d.text); await this.drafts.drop(d.fid, d.writerId, d.gen); kept++; } catch {}
       }
-      return { recovered: 0, kept, remaining: live.length - kept };
+      return { recovered: 0, kept, remaining: this.io.shut?.() ? 0 : live.length - kept };
     } finally { if (!this.disposed) this.ui.readOnly(false); }
   }
 
@@ -220,9 +225,9 @@ export class AutoSaver {
   async settle(): Promise<boolean> {
     for (;;) {
       const g = this.gen;
-      if (this.ui.dirty() && !this.ui.blocked()) await this.flush();
+      if (this.pending && !this.ui.blocked()) await this.flush();
       if (this.gen !== g) continue;
-      if (!this.ui.dirty()) return true;
+      if (!this.pending) return true;
       const durable = await this.putting;
       if (this.gen !== g) continue;
       return durable;
