@@ -1473,15 +1473,33 @@
   },
   {
    "file": "engine/node/src/spare.rs",
+   "item": "fn take",
+   "hash": "be2db6803bc69c366b9a60c46b78456d2757b524ceee23a0f7cc4ea1cb4df429",
+   "audit": "Can it produce or alter an Obligations, Operation, Reservation, Growth or Context (directly, generically or through a pointer)? No. On Unix one mmap of a new private anonymous mapping of `size` bytes at an address the system chooses, so no existing memory is touched; elsewhere System's alloc with a page-aligned layout of `size`, checked to be valid and not zero. A failure is null. The block is only a spare: nobody reads or writes it but `hold` and `free`, its first word."
+  },
+  {
+   "file": "engine/node/src/spare.rs",
+   "item": "fn put",
+   "hash": "104e48d4c9b79e280b22da02f31fdc8316132eab484e46dd03c6d8be3a771daa",
+   "audit": "Can it produce or alter an Obligations, Operation, Reservation, Growth or Context (directly, generically or through a pointer)? No. It gives back a block that `take` made, the same way: munmap with the size it was made with on Unix, elsewhere System's dealloc with the same layout. Its callers are `free`, whose pointer came out of its slot by an atomic swap (so once only), with the size `hold` wrote in it, and `free_for`, which made the block itself."
+  },
+  {
+   "file": "engine/node/src/spare.rs",
    "item": "fn hold",
-   "hash": "f7062352b7bff03423f4211a990ee934a31361af68d65465db656ff2c8cdb8f3",
-   "audit": "Can it produce or alter an Obligations, Operation, Reservation, Growth or Context (directly, generically or through a pointer)? No. It asks System for one block of `size` bytes (never zero, a valid layout, checked), writes the size in its first word, and puts it in the slot its caller names (this module's SPARE or SESSION). The block is fresh and no other code has its address; nothing else is ever written in it."
+   "hash": "988d81c2beb546c8428a9b8c517a436944f8f14fcd2e92502c033945b81b7b99",
+   "audit": "Can it produce or alter an Obligations, Operation, Reservation, Growth or Context (directly, generically or through a pointer)? No. It takes one block of `size` bytes from `take` (at least the least of SMALLER, so a word fits; page-aligned; null is refused), writes the size in its first word, and puts it in the slot its caller names (this module's SPARE or SESSION). The block is fresh and no other code has its address; nothing else is ever written in it."
   },
   {
    "file": "engine/node/src/spare.rs",
    "item": "fn free",
-   "hash": "4a77a3a08a3279d487b98a8d551d18027e667d29ce670f676fb09e24c5e05ca1",
-   "audit": "Can it produce or alter an Obligations, Operation, Reservation, Growth or Context (directly, generically or through a pointer)? No. It frees one block that its caller took out of SPARE or SESSION by an atomic swap, so no other thread can hold it, with System and the layout `hold` made it with (the size read back from its first word). The address never leaves this module."
+   "hash": "4b90e1917a4e90eb8fa874dc4307d9e94bc0d4ed2cc5fe53df6c5560053cc96a",
+   "audit": "Can it produce or alter an Obligations, Operation, Reservation, Growth or Context (directly, generically or through a pointer)? No. It reads the size from the first word of a block that its caller took out of SPARE or SESSION by an atomic swap, so no other thread can hold it, where `hold` wrote it, and gives the block back with `put`. The address never leaves this module."
+  },
+  {
+   "file": "engine/node/src/spare.rs",
+   "item": "fn malloc_gives",
+   "hash": "e67f34ff5fc410c47c4c3d5972069b713b3a2d19ab32cd1e4da487ba635fbc03",
+   "audit": "Can it produce or alter an Obligations, Operation, Reservation, Growth or Context (directly, generically or through a pointer)? No. System's alloc of a layout whose size isn't zero, and at once its dealloc with the same layout: nothing reads or writes the block. It asks whether malloc would give so much."
   },
   {
    "file": "engine/node/src/spare.rs",

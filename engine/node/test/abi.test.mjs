@@ -349,3 +349,26 @@ test("memory: with as little left throughout, the calls after one that ended as 
   }
   assert.deepEqual(JSON.parse(r.after), { ok: [2, 3, 5, 7, 11, 13, 17, 19] });
 });
+
+test("memory: calls one after another under one limit, their replies kept: each is answered or ends as no_memory", { skip: noLimit }, () => {
+  // (the limit before the session begins, for the last ones: it can't have its small spare then)
+  const PLANS = [[1.25, [100000, 1000000]], [1.75, [100000, 1000000]], [2.25, [100000, 400000]], [2.5, [100000, 400000]], [4.25, [100000, 400000]],
+    [40, ["zz_xgcd", 100000]], [40, ["zz_invmod", 100000]], [2.25, [100000], "cold"], [2.5, [100000], "cold"]];
+  const COUNT = { 100000: 9592, 400000: 33860, 1000000: 78498 };
+  const got = PLANS.map(([more, calls, cold]) => limitedScenario(`${cold ? LIMITED.replace("A.init(words()", "const begin = () => A.init(words()") : LIMITED}
+    const last = (d) => d + "123456789abcdef0".repeat(2 ** 17).slice(1) + "1";
+    const reqs = ${JSON.stringify(calls)}.map((c) => typeof c === "number" ? JSON.stringify({ fn: "primes", start: 0, stop: c })
+      : new TextEncoder().encode(JSON.stringify({ fn: c, a: last("6"), [c === "zz_invmod" ? "m" : "b"]: last("5") })));
+    ${cold ? "" : "A.engineCall(PRIMES);"}
+    const kept = [];
+    tell(Buffer.from(${more * 1024} + "\\n"));
+    ${cold ? "begin();" : ""}
+    for (const q of reqs) { A.setRun(run++); try { kept.push(A.engineCall(q)); } catch (e) { kept.push(e); } }
+    tell(OFF);
+    out(kept.map((r) => typeof r === "string" ? JSON.parse(r).ok.length : String(r.message)));`));
+  const said = JSON.stringify(got);
+  got.forEach((r, i) => r.forEach((e, k) => assert.ok(e === COUNT[PLANS[i][1][k]] || /^no_memory:/.test(e), said)));
+  for (const i of [0, 1, 2, 3, 4, 7, 8]) assert.equal(got[i][0], COUNT[100000], `the first fits: ${said}`);
+  assert.equal(got[4][1], COUNT[400000], `and so does the second: ${said}`);
+  for (const i of [5, 6]) assert.equal(got[i][1], COUNT[100000], `the call after a gcd that didn't fit: ${said}`);
+});
