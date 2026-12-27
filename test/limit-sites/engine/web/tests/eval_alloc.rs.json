@@ -24,7 +24,7 @@
   "owner": "qpoly_eval",
   "reason": "a test's limits and their assertions: refuses nothing itself"
  },
- "engine/web/tests/eval_alloc.rs :: eval_peaks_caps_and_baselines :: || call(a, v, Some(limit), None), #0": {
+ "engine/web/tests/eval_alloc.rs :: eval_peaks_caps_and_baselines :: || call(a, v, Some(limit), Some(u64::MAX)), #0": {
   "class": "none",
   "owner": "qpoly_eval",
   "reason": "a test's limits and their assertions: refuses nothing itself"

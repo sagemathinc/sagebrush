@@ -191,7 +191,7 @@ fn eval_peaks_caps_and_baselines() {
         ("rational coefficients at 3/4", &rat, "3/4", (178, 178)),
         ("trailing zeros stepped over", &zeros, "b/2", (20, 20)),
         ("a cancellation to zero: 2 - 6x at 1/3", "2,-6", "1/3", (13, 13)),
-        ("1 + x + ... at a long point, by transforms", &ones, &long_v, (253_725, 122_651)),
+        ("1 + x + ... at a long point, by transforms", &ones, &long_v, (253_725, 94_732)),
     ];
     // (a warm-up call: the interrupt hooks' phase names are a one-time global
     // allocation)
@@ -207,7 +207,7 @@ fn eval_peaks_caps_and_baselines() {
         for limit in [least - 1, least, (least + need) / 2, need - 1] {
             let mut fits = 0;
             let (peak, after) = measure(
-                || call(a, v, Some(limit), None),
+                || call(a, v, Some(limit), Some(u64::MAX)),
                 |x| match &x.0 {
                     Ok(_) => fits = x.2 + x.3,
                     Err(e) => assert_eq!(e, &DivFault::Memory, "{}", what),
