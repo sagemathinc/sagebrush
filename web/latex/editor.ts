@@ -44,7 +44,6 @@ export type EditorOpts = {
   sage?: { wrapper: string | null; saved: unknown[] };
   /** The page can run the document's code (Run): a code item not run yet says how */
   run?: boolean;
-  onJump?(id: string): void;      // a link to a place in the document followed: before the preview goes there
   onEdit?(): void;                // after each edit by the person (not setText), once the request for it is made
 };
 
@@ -371,45 +370,8 @@ export function createEditor(o: EditorOpts) {
     g.scrollIntoView({ block: "center" });
     if (force) { g.classList.add("sync-flash"); setTimeout(() => g.classList.remove("sync-flash"), 900); }
   };
-  // ---- links to a place in the document (the contents, \ref, \cite, \hyperlink): the preview goes there itself. The page's
-  //      address isn't what finds it: in the pane's frame that address names the frame, not the file, and a fragment in it
-  //      read as another file opened (a click in the contents said "This file isn't here any more.")
-  // the shown groups' element with an id (one being built, or replaced and not yet removed, may have the same)
-  const target = (id: string) => [...preview.querySelectorAll<HTMLElement>(`[id="${CSS.escape(id)}"]`)].find((e) => groups.includes(e.closest(".ch") as HTMLElement));
-  const topOf = (e: Element) => e.getBoundingClientRect().top - right.getBoundingClientRect().top;
-  // `e` kept `y` below the preview's top while what comes into sight above it is laid out at its own height, until the
-  // person moves the preview, or for half a second
-  let holding = 0;
-  const holdAt = (e: Element, y: number) => {
-    const n = ++holding, t = performance.now();
-    const f = () => {
-      if (n !== holding || destroyed || !e.isConnected || performance.now() - t > 500) return;
-      const d = topOf(e) - y;
-      if (Math.abs(d) >= 1) right.scrollTop += d;
-      requestAnimationFrame(f);
-    };
-    f();
-  };
-  for (const e of ["wheel", "pointerdown", "touchstart", "keydown"]) right.addEventListener(e, () => { holding++; }, { passive: true });
-  const jump = (id: string) => { const e = target(id); if (e) holdAt(e, 8); return !!e; };
-  let deadSaid = false; // (that a link led nowhere: no longer said once another is followed)
-  const onLink = (ev: MouseEvent) => {
-    const a = (ev.target as Element).closest?.("a[href^='#']");
-    if (!a || ev.button > 1) return;
-    // (nor in a new tab: the document is only here)
-    ev.preventDefault();
-    let id = a.getAttribute("href")!.slice(1);
-    try { id = decodeURIComponent(id); } catch {}
-    if (target(id)) { if (deadSaid) { deadSaid = false; say(""); } o.onJump?.(id); jump(id); return; }
-    deadSaid = true;
-    const c = lastCheck?.check, cut = !!c && (c.outcome !== "ok" || c.problems.some((p: any) => p.kind === "toolong"));
-    say(!posCurrent() ? "This link's place isn't in the preview yet: try again when it has caught up." : cut ? "This link goes to a part of the document that the preview doesn't show." : "This link goes nowhere: the document doesn't have the place it names.");
-  };
-  preview.addEventListener("click", onLink); preview.addEventListener("auxclick", onLink);
-  // where the preview is: its first group in sight, and how far down that begins (page.ts: Back from a link)
-  const place = (): [number, number] | null => { const k = groups.findIndex((g) => topOf(g) + g.offsetHeight > 0); return k < 0 ? null : [k, topOf(groups[k])]; };
-  const goPlace = ([k, y]: [number, number]) => { if (groups[k]) holdAt(groups[k], y); };
-
+  // (one being built, or replaced and not yet removed, may have the same id)
+  const find = (id: string) => [...preview.querySelectorAll(`[id="${CSS.escape(id)}"]`)].find((e) => groups.includes(e.closest(".ch") as HTMLElement)) ?? null;
   let follow = kept(FOLLOW_KEY) !== "0";
   const setFollow = (on: boolean) => { follow = on; keep(FOLLOW_KEY, on ? 1 : 0); if (on) showCursor(false); };
   for (const e of ["keyup", "click"]) src.addEventListener(e, () => { if (follow) showCursor(false); });
@@ -424,7 +386,9 @@ export function createEditor(o: EditorOpts) {
     // each group with a known position, in order, with its source range [start, end) (UTF-16 offsets into the text)
     groups: () => { const out: { el: HTMLElement; start: number; end: number }[] = []; groups.forEach((g, k) => { const r = rangeOf(k); if (r) out.push({ el: g, ...r }); }); return out; },
     groupOf: (el: Node | null) => { const w = (el instanceof Element ? el : el?.parentElement)?.closest(".ch") as HTMLElement | null; return w ? groups.indexOf(w) : -1; },
-    findIn, rangeOf, jump, place, goPlace,
+    findIn, rangeOf, say, right,
+    // the shown groups' elements, and the one in them with an id
+    els: () => groups, find,
     // the check data of the preview now shown, if it is of the source now in the editor (else null: one is coming)
     lastCheck: () => (lastCheck && lastCheck.text === src.value ? lastCheck.check : null),
     onRendered: (f: () => void) => { rendered.add(f); return () => { rendered.delete(f); }; },
