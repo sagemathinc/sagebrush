@@ -693,21 +693,42 @@ function mountText(a: Artifact, h: Host, loc: FileLocation, head: ReturnType<typ
   //  shown while the file is read, is none)
   // (this browser's file: its history is its identity's, not its name's)
   let fid: string | undefined;
-  const known = loc.kind === "browser" ? workspace?.stat(path).then((e) => { fid = e?.fid ?? undefined; }, () => {}) : undefined;
-  const tt = fileHistory(head.head, box, known ? { ...historySource(loc, path, () => fid), ready: () => known } : historySource(loc, path), {
+  const startHistory = (src: ReturnType<typeof historySource>) => fileHistory(head.head, box, src, {
     name, text: () => (doc.holds() ? doc.text() : null), may: () => !closing && doc.holds() && (doc.writable() || doc.waits()),
     revert: (t) => { edited(bd ? asWas(t, doc.text()) : t); tt.flush(); show(false); },
     ...(bd ? { board: () => { const b = boardLook(name); return { ...b, show: (t: string) => b.show(asWas(t, doc.text())) }; }, settled: () => bd.settle() } : {}),
     ...(isMd ? { looks: (e: HTMLElement, t: string) => { e.className = "doc board-text"; e.innerHTML = md(t, { picture: pictures.get }); typeset(e); } } : {}),
     source: (e, t) => paint(e, t),
   });
+  let first: string | undefined;
+  const known = loc.kind === "browser" ? workspace?.stat(path).then((e) => { fid = first = e?.fid ?? undefined; }, () => {}) : undefined;
+  let tt = startHistory(known ? { ...historySource(loc, path, () => first), ready: () => known } : historySource(loc, path));
+  /** Another file took this one's name, moved away elsewhere: its versions are its own, from the text it has. */
+  const another = async (): Promise<boolean> => {
+    if (!known) return false;
+    await known;
+    const e = await workspace?.stat(path).catch(() => null);
+    if (gone || !fid || !e?.fid || e.fid === fid) return false;
+    const now = await workspace!.read(path).catch(() => null), id = now?.entry.kind === "file" ? now.entry.fid : undefined;
+    if (gone || !id || id === fid) return false;
+    fid = id;
+    void tt.close();
+    tt = startHistory(historySource(loc, path, () => id));
+    const c = now!.content;
+    tt.opened((c instanceof Uint8Array ? new TextDecoder().decode(c) : String(c)).replace(/^\ufeff/, "").replace(/\r\n?/g, "\n"));
+    paintState();
+    return true;
+  };
   let read = false;
   const doc = new LocationDoc(loc, path, {
     // (the file's text, shown: only ever with nothing of the person's lost from it; the caret, the selection and the block
     //  being written stay, so the next key goes where the last one did)
     text: (t) => {
       queueMicrotask(lines.drawn);
-      if (read) tt.came(t); else tt.opened(t);
+      if (!read) tt.opened(t);
+      else if (!known) tt.came(t);
+      // (typed in since: that version has this change too)
+      else void another().then(() => { if (!gone && doc.text() === t) tt.came(t); });
       read ||= !doc.copied();
       if (bd) show();
       else if (mode === "edit" && !isMd) {
@@ -756,7 +777,7 @@ function mountText(a: Artifact, h: Host, loc: FileLocation, head: ReturnType<typ
   const off = onLocations(moved);
   onUnkept.add(paintState);
   // (its place connected, or lost: what the head says of it, though nothing of the file changed)
-  const offWay = loc.onChange(() => { if (!gone && !closing) paintState(); });
+  const offWay = loc.onChange(() => { if (gone || closing) return; paintState(); void another(); }, ...(known ? [path] : []));
   const letGo = () => { gone = true; void tt.close(); ed?.destroy(); pictures.end(); off(); offWay(); onUnkept.delete(paintState); ro.disconnect(); lines.off(); clearTimeout(timer); bd?.dispose(); unsavedDocs.delete(isUnsaved); guardLeave(); };
   drops.get(h)!.end = () => { letGo(); doc.dispose(); void shownAsIs?.dispose(); };
   // (`tried`: its editor was waited for: as it is now, whichever is here)
