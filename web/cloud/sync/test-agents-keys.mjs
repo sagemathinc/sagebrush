@@ -82,6 +82,8 @@ try {
     await type(P, end);
     await press(P, "Go on");
   };
+  /** the sessions that wait to be answered */
+  const sessionsOf = (P) => P.ev(`fetch("/api/sync/v1/e2e/enroll").then((r) => r.json()).then((x) => x.waiting.map((w) => w.session))`);
   const line = (P) => P.ev(`(${PLACE})?.text ?? null`);
   const saved = (P, ms = 40000) => P.until(`/saved/.test((${PLACE})?.text ?? "") && (${PLACE}).label === "My files"`, ms).catch(async (e) => { throw new Error(`not saved: ${J([await line(P), await text(P), await P.ev(NOTE)])}: ${e.message}`); });
   const note = (P, r, ms = 30000) => P.until(`${r}.test(${NOTE})`, ms);
@@ -965,8 +967,15 @@ try {
     const anew = await text(g);
     ok(/It asks there about this one/.test(anew ?? ""), "g: a button pressed just as a dialog is closed: done once that is over, not lost", anew);
     if (!anew) { await act(g, "Approve this browser"); await has(g, "It asks there about this one"); }
+    const firstTry = (await sessionsOf(g)).at(0);
     await approveFrom(n, g);
     origins[5].refuse(null);
+    // (it looks at once when the page is seen again, and else every 10 s)
+    const still = await sessionsOf(g);
+    await g.ev(`(performance.clearResourceTimings(), document.dispatchEvent(new Event("visibilitychange")), true)`);
+    await g.until(`performance.getEntriesByType("resource").some((x) => new URL(x.name).pathname === "/api/sync/v1/e2e/enroll")`, 20000);
+    await sleep(1000);
+    ok(!!firstTry && still.includes(firstTry) && (await text(g)) === null, "g: its own first try, which still waits, isn't asked about there once it's approved", { firstTry, still, text: await text(g) });
     ok(true, "g: given up and begun again while n asks about it: Show code there shows the digits of the last try");
     await removeFirst(2);
     await has(n, "Removed “", 60000);

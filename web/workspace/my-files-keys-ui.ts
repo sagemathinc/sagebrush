@@ -410,6 +410,9 @@ export class KeysUI {
       // (null: it is one of them after all: an earlier try with the recovery code got there, or another tab did it)
       const en = await m.DeviceKeys.enroll(browserName(), id).catch((e) => { if (codeOf(e) !== "exists") throw e; return null; });
       if (!en) return await this.open(b);
+      // (its own try is never asked about here, also when giving it up doesn't get there and it still waits)
+      this.answered.add(en.session);
+      putOff(en.session, true);
       let last = false;
       try {
         const recover = new Promise<"recover">((r) => b.say([p("Open Sagebrush in a browser you already use. It asks there about this one."), p("Waiting for it…", "mfk-small")],
@@ -985,7 +988,8 @@ const about = (x: { device: { kind: string }; current: boolean; at: number | nul
 /** what this tab asked already by itself */
 const ASKED = "sagebrush-myfiles-asked:";
 const OFF = "sagebrush-myfiles-notme";
-/** A waiting browser the person said isn't theirs: not asked about again in this browser (`set`: said now). */
+/** A waiting browser the person said isn't theirs, or a try this browser began itself: not asked about (again) in this
+ *  browser (`set`: said or begun now). */
 function putOff(session: string, set = false): boolean {
   try {
     const all = (JSON.parse(localStorage.getItem(OFF) ?? "[]") as string[]).slice(-20);
