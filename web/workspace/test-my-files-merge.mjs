@@ -5,7 +5,7 @@
 //     each put together by a program of its own, and against the places the lines were really changed at;
 //   - a sync cut short right after it put a file together, and what is done to the file before the next one;
 //   - the page closed at each write to its storage and each change of a file, and an edit after it;
-//   - two browsers at random, on a volume in memory (a seed gives the same run every time): lines typed and deleted, cells
+//   - two browsers at random, their record as text and in IndexedDB, on a volume in memory (a seed gives the same run every time): lines typed and deleted, cells
 //     typed, run, added and removed, files deleted; a second tab, requests that fail before or after they were done, pages
 //     closed at any wait and opened again. At rest both have the same files, the volume's; every text a person typed and
 //     nobody deleted is in one of them; and in a file no copy was made of, nothing deleted is back;
@@ -15,17 +15,20 @@ import { VolumeSync, sha256 } from "./cloud-volume.ts";
 import { CloudError } from "./cloud-client.ts";
 import { mockCore } from "./cloud-core-mock.ts";
 import { mergeBoth } from "./merge-both.ts";
+import { RecordStore } from "./record-store.ts";
+import { fakeIndexedDB, KeyRange } from "./fake-idb.mjs";
 import { fromFile, toIpynb } from "../notebook/ipynb.js";
 import { mergeLines } from "./merge-lines.ts";
 import { mergeText } from "./review/merge3.ts";
 import { canonical } from "../board/doc.ts";
 
+globalThis.IDBKeyRange = KeyRange;
 const J = JSON.stringify, enc = new TextEncoder(), dec = new TextDecoder();
 let checks = 0, fails = 0;
 const ok = (c, what, detail) => { checks++; if (!c) { fails++; console.log("FAIL " + what + (detail === undefined ? "" : "  " + J(detail)?.slice(0, 900))); } };
 
 // ---- rows
-const both = (path, ...three) => { const r = mergeBoth(path, ...three.map((x) => (typeof x === "string" ? enc.encode(x) : x))); return r && dec.decode(r); };
+const both = (path, ...three) => { const r = mergeBoth(path, ...three.map((x) => (typeof x === "string" ? enc.encode(x) : x))); return r && dec.decode(r.bytes); };
 const cell = (id, code, o = {}) => ({ id, type: "code", code, outputs: o.out ? [{ output_type: "stream", name: "stdout", text: o.out }] : [], n: o.n ?? null });
 const book = (cells, more = {}) => toIpynb({ mode: "python", ...more, cells });
 const brief = (t) => t && fromFile("n.ipynb", t).cells.map((c) => `${c.id}:${c.code}:${(c.outputs ?? []).map((o) => [o.text].flat().join("")).join("")}`).join(" / ");
@@ -43,7 +46,7 @@ const brief = (t) => t && fromFile("n.ipynb", t).cells.map((c) => `${c.id}:${c.c
   ok(both("a.txt", t, "1\n3\n4\n5\n", "1\n2 changed\n3\n4\n5\n") === null, "text: a line deleted here and changed there: two files");
   ok(both("a.txt", t.replaceAll("\n", "\r\n"), "0\r\n" + t.replaceAll("\n", "\r\n"), t.replaceAll("\n", "\r\n") + "6") === "0\r\n" + t.replaceAll("\n", "\r\n") + "6", "text: its line ends as they were, and none at the end");
   { const r = mergeBoth("a.txt", ...["\ufeff" + t, "\ufeff" + t + "6\n", "\ufeff" + t.replace("2", "two")].map((x) => enc.encode(x)));
-    ok(r && J([...r]) === J([...enc.encode("\ufeff" + t.replace("2", "two") + "6\n")]), "text: a byte order mark stays", r && [...r]); }
+    ok(r && J([...r.bytes]) === J([...enc.encode("\ufeff" + t.replace("2", "two") + "6\n")]), "text: a byte order mark stays", r && [...r.bytes]); }
   ok(both("a.bin", new Uint8Array([0, 1, 10, 2]), new Uint8Array([0, 9, 10, 2]), new Uint8Array([0, 1, 10, 3])) === null, "bytes that aren't text: two files");
   ok(both("a.bin", new Uint8Array([255, 10, 2]), new Uint8Array([254, 10, 2]), new Uint8Array([255, 10, 3])) === null, "…nor UTF-8: two files");
   ok(both("a.txt", "x\0\n2\n3\n", "x\0\n2\n3!\n", "y\0\n2\n3\n") === null, "bytes that only look like lines: two files");
@@ -53,7 +56,21 @@ const brief = (t) => t && fromFile("n.ipynb", t).cells.map((c) => `${c.id}:${c.c
   const a = cell("a", "x = 1", { out: "1", n: 1 }), b = cell("b", "y = 2", { out: "2", n: 2 }), base = book([a, b]);
   ok(brief(both("d/n.ipynb", base, book([cell("a", "x = 10", { out: "10", n: 3 }), b]), book([a, cell("b", "y = 20", { out: "20", n: 3 })]))) === "a:x = 10:10 / b:y = 20:20", "a notebook: a cell changed and run in each browser: both, each with its output", brief(both("d/n.ipynb", base, book([cell("a", "x = 10", { out: "10", n: 3 }), b]), book([a, cell("b", "y = 20", { out: "20", n: 3 })]))));
   ok(brief(both("n.ipynb", base, book([a, cell("m", "mine"), b]), book([a, b, cell("t", "theirs")]))) === "a:x = 1:1 / m:mine: / b:y = 2:2 / t:theirs:", "a notebook: a cell added in each: both");
-  ok(both("n.ipynb", base, book([cell("a", "x = 10"), b]), book([cell("a", "x = 11"), b])) === null, "a notebook: one cell changed in both: two files");
+  ok(both("n.ipynb", base, book([cell("a", "x = 10"), b]), book([cell("a", "x = 11"), b])) === null, "a notebook: one line of a cell changed in both: two files");
+  {
+    const code = "a\nb\nc\nd", at = (c, o = {}, id = "a") => book([cell(id, c, o), cell("b", "y = 2", { out: "2", n: 2 })]), was = at(code, { out: "old", n: 1 }), mine = at("A\nb\nc\nd", { out: "mine", n: 3 }), theirs = at("a\nb\nc\nD", { out: "theirs", n: 3 });
+    const of = (...x) => mergeBoth("n.ipynb", ...x.map((t) => enc.encode(t))), one = of(was, mine, theirs), c = one && fromFile("n.ipynb", dec.decode(one.bytes)).cells;
+    ok(one?.keepCopy && brief(dec.decode(one.bytes)) === "a:A\nb\nc\nD: / b:y = 2:2" && c[0].n == null, "a notebook: two lines of one cell, one changed in each: both, with no result, and this side's notebook is to be kept too", c);
+    const back = of(was, theirs, mine);
+    ok(back && dec.decode(back.bytes) === dec.decode(one.bytes), "…the same from the other side");
+    ok(!("keepCopy" in of(was, mine, at(code, { out: "old", n: 1 }).replace("y = 2", "y = 3"))), "…two cells, one changed in each: no copy");
+    ok(both("n.ipynb", was, at("A\nb\nc\nd"), at("a\nB\nc\nd")) === null, "…two lines beside each other: two files");
+    ok(both("n.ipynb", was, at("A\nb\nc\nd"), at("A\nb\nc\nd\ne")) === null, "…the same change in both, and one more: two files");
+    ok(both("n.ipynb", was, at("A\nb\nc\nd"), book([cell("b", "y = 2", { out: "2", n: 2 })])) === null && both("n.ipynb", was, at("A\nb\nc\nd"), at(code, { out: "again", n: 7 })) === null, "…the other side deleted it, or ran it as it was: two files");
+    const typed = (t, x) => { const j = JSON.parse(t); Object.assign(j.cells[0].metadata, x); return JSON.stringify(j); };
+    const tags = (r) => r && fromFile("n.ipynb", r).cells[0].metadata?.tags;
+    ok(J(tags(both("n.ipynb", was, typed(mine, { tags: ["m"] }), theirs))) === J(["m"]) && J(tags(both("n.ipynb", was, mine, typed(theirs, { tags: ["t"] })))) === J(["t"]) && both("n.ipynb", was, typed(mine, { tags: ["m"] }), typed(theirs, { tags: ["t"] })) === null, "…a tag of one side is there too; another on each: two files");
+  }
   ok(both("n.ipynb", base, book([b]), book([cell("a", "x = 11"), b])) === null, "a notebook: a cell deleted here and changed there: two files");
   ok(brief(both("n.ipynb", base, book([cell("a", "x = 1", { out: "first", n: 3 }), b]), book([cell("a", "x = 1", { out: "second", n: 9 }), b]))) === "a:x = 1:first / b:y = 2:2", "a notebook: one cell run in both, its code the same: this browser's result, sent later (the other is in the versions)");
   ok(both("n.ipynb", base, book([cell("a", "x = 10"), b]), book([cell("a", "x = 1", { out: "again", n: 3 }), b])) === null, "a notebook: a cell changed here and run there: two files");
@@ -206,7 +223,7 @@ function memClient() {
       const local = {
         async list() { const l = new Map(); for (const [p, b] of files) l.set(p, await sha256(b)); return l; },
         sha: is, async read(p) { return files.get(p); },
-        async write(p, b, expect) { if (live && meanwhile && dec.decode(b) === R) { files.set(p, enc.encode(meanwhile)); meanwhile = null; } if ((await is(p)) !== expect) return false; return change(() => (files.set(p, new Uint8Array(b)), true)); },
+        async write(p, b, expect) { if (live && !gone() && meanwhile && dec.decode(b) === R) { files.set(p, enc.encode(meanwhile)); meanwhile = null; } if ((await is(p)) !== expect) return false; return change(() => (files.set(p, new Uint8Array(b)), true)); },
         async remove(p, expect) { if ((await is(p)) !== expect) return false; return change(() => files.delete(p)); },
         async rename(from, to) { return change(() => { files.set(to, files.get(from)); files.delete(from); return "done"; }); },
       };
@@ -320,6 +337,36 @@ const cutShort = async (then, { note = true } = {}) => {
   r = await cutShort(async (a) => { a.put("a.txt", "1\nA\n2\n3\n4\n5\n6\n"); await a.sync.sync(); });
   ok(r === "a.txt: 1 A 2 3 4 B 5 6; z.txt: zz", "…another line there: that too, once", r);
 }
+// ---- one cell of a notebook edited in both browsers: put together, this browser's own notebook beside it, and said. Also with
+//      one more edit here as it is written
+for (const typed of [false, true]) {
+  const base = memClient(), vid = await VolumeSync.create(base, mockCore, "pass"), two = [];
+  const at = (code) => enc.encode(book([cell("a", code), cell("b", "y = 2")]));
+  for (const name of ["a", "b"]) {
+    const files = new Map(), m = new Map(), is = async (p) => (files.has(p) ? sha256(files.get(p)) : null), d = { files, puts: [], late: null };
+    const own = {
+      async list() { const out = new Map(); for (const [p, b] of files) out.set(p, await sha256(b)); return out; },
+      sha: is, async read(p) { return files.get(p); },
+      async write(p, b, expect) { if (d.late && p === "n.ipynb") { files.set(p, d.late); d.late = null; } if ((await is(p)) !== expect) return false; files.set(p, new Uint8Array(b)); return true; },
+      async put(p, b, expect) { const r = await own.write(p, b, expect); if (r) d.puts.push(p); return r; },
+      async remove(p, expect) { if ((await is(p)) !== expect) return false; files.delete(p); return true; },
+      async rename(from, to) { files.set(to, files.get(from)); files.delete(from); return "done"; },
+    };
+    d.sync = new VolumeSync(own, { vid, client: base, repo: await VolumeSync.open(base, mockCore, vid, "pass"), device: name, merge: mergeBoth, store: { get: (k) => m.get(k) ?? null, set: (k, v) => void m.set(k, v) } });
+    two.push(d);
+  }
+  const [a, b] = two, all = (d) => Object.fromEntries([...d.files].map(([p, x]) => [p, brief(dec.decode(x)).split(" / ")[0].slice(2, -1)]).sort());
+  a.files.set("n.ipynb", at("1\n2\n3\n4\n5"));
+  await a.sync.sync(); await b.sync.sync();
+  a.files.set("n.ipynb", at("A\n2\n3\n4\n5")); await a.sync.sync();
+  const mine = typed ? "1\n2\n3\n4\nB!" : "1\n2\n3\n4\nB";
+  b.files.set("n.ipynb", at("1\n2\n3\n4\nB")); if (typed) b.late = at(mine);
+  const s = await b.sync.sync(), copy = [...b.files.keys()].find((p) => p !== "n.ipynb"), t = await b.sync.sync(), r = await a.sync.sync();
+  const want = J({ [copy]: mine, "n.ipynb": "A\n2\n3\n4\n" + mine.slice(8) });
+  ok(s.state === "idle" && J(s.conflicts) === J([copy]) && /conflict/.test(copy) && J(all(b)) === want && J(all(a)) === want, "one cell edited in both" + (typed ? ", and here once more as it's written" : "") + ": as one in both browsers, with this one's own notebook as a conflict copy, said", [s, all(a), all(b)]);
+  ok(b.puts.includes(copy) && b.puts.includes("n.ipynb"), "…and neither taken for one read from Cloud", b.puts);
+  ok(t.state === "idle" && !t.conflicts.length && r.state === "idle" && !r.conflicts.length && b.files.size === 2, "…said once, and at rest", [t, r]);
+}
 // ---- what both were made from is no longer in the volume: two files, and the sync comes to rest. And what is kept of a file
 //      put together goes with the record of the volume (forget)
 for (const status of [404, 410]) {
@@ -351,10 +398,15 @@ for (const status of [404, 410]) {
 
 const BOOK = (p) => p.includes(".ipynb");
 /** A file as its lines, or its cells: each [name, text], every text typed once in a round. */
-const parts = (p, text) => (BOOK(p) ? fromFile("n.ipynb", text).cells.map((c) => [c.id, c.code]) : text.split("\n").filter(Boolean).map((l) => [l, l]));
-const whole = (p, list) => (BOOK(p) ? book(list.map(([id, code]) => cell(id, code))) : list.map(([, l]) => l + "\n").join(""));
+const parts = (p, text) => (BOOK(p) ? fromFile("n.ipynb", text).cells.flatMap((c) => c.code.split("\n").map((l) => [c.id, l])) : text.split("\n").filter(Boolean).map((l) => [l, l]));
+const whole = (p, list) => {
+  if (!BOOK(p)) return list.map(([, l]) => l + "\n").join("");
+  const cells = [];
+  for (const [id, line] of list) if (cells.at(-1)?.[0] === id) cells.at(-1)[1].push(line); else cells.push([id, [line]]);
+  return book(cells.map(([id, lines]) => cell(id, lines.join("\n"))));
+};
 
-async function round(seed, count, { merge = mergeBoth, plant = null } = {}) {
+async function round(seed, count, { merge = mergeBoth, plant = null, rows = false } = {}) {
   let a = seed >>> 0;
   const random = () => { a = (a + 0x6d2b79f5) >>> 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 2 ** 32; };
   const chance = (p) => random() < p, pick = (l) => l[Math.floor(random() * l.length)];
@@ -376,10 +428,11 @@ async function round(seed, count, { merge = mergeBoth, plant = null } = {}) {
       return;
     }
     const list = was ? parts(p, dec.decode(was)) : [], text = `t${++n}${d.name}`;
-    // (a file is made with several, so that both can be at different places of it)
-    if (!was) for (let i = 0; i < 12; i++) { const x = `t${++n}${d.name}`; alive.set(x, p); list.push([BOOK(p) ? "c" + x : x, x]); }
+    // (a file is made with several, so that both can be at different places of it; a notebook with one cell of six, and six of one)
+    if (!was) for (let i = 0; i < 12; i++) { const x = `t${++n}${d.name}`; alive.set(x, p); list.push([BOOK(p) ? (i % 6 && i < 6 ? list[i - 1][0] : "c" + x) : x, x]); }
     const at = Math.floor(random() * (list.length + 1)), how = random();
-    if (how < 0.5 || at >= list.length) { list.splice(at, 0, [BOOK(p) ? "c" + text : text, text]); alive.set(text, p); }
+    // (half of a notebook's as a line of the cell before it; always, in the middle of one)
+    if (how < 0.5 || at >= list.length) { list.splice(at, 0, [BOOK(p) ? (at && ((how * 100) % 1 < 0.5 || list[at]?.[0] === list[at - 1][0]) ? list[at - 1][0] : "c" + text) : text, text]); alive.set(text, p); }
     else if (how < 0.8) { deleted.add(list[at][1]); list[at] = [BOOK(p) ? list[at][0] : text, text]; alive.set(text, p); }
     else if (list.length > 1) deleted.add(list.splice(at, 1)[0][1]);
     const now = whole(p, list);
@@ -425,9 +478,10 @@ async function round(seed, count, { merge = mergeBoth, plant = null } = {}) {
     // (closed at a write to its storage, before or after it: what runs on until the next wait changes nothing any more)
     const maybe = () => { if (!quiet && left > 0 && !t.dead && t.running && chance(closes)) { left--; count.closes++; count.stores++; log.push(`${d.name}'s tab is closed at its storage`); t.dead = true; } };
     const store = { ...d.store, set: (k, v) => { maybe(); if (!t.dead) d.store.set(k, v); maybe(); } };
+    const record = (key) => new RecordStore(key, null, d.idb.page({ gone: () => t.dead, full: () => { maybe(); if (t.dead) void closed(t); return false; } })); // (its writes never end then)
     const client = waits(t, { ...base }, ["head", "push", "putObject", "commit", "read"], "request");
-    const f = merge && ((p, ...three) => { const r = merge(p, ...three); if (r) { count.merged++; log.push(`${d.name} puts ${p} together: ${parts(p, dec.decode(r)).map(([, x]) => x).join(" ")}`); } return r; });
-    t.sync = new VolumeSync(plant?.files ? plant.files(own, d) : own, { vid, client, repo: await VolumeSync.open(base, mockCore, vid, pass), device: "dev-" + d.name, store, now: () => ++clock, ...(f ? { merge: f } : {}) });
+    const f = merge && ((p, ...three) => { const r = merge(p, ...three); if (r) { count.merged++; if (r.keepCopy) count.cells++; log.push(`${d.name} puts ${p} together: ${parts(p, dec.decode(r.bytes)).map(([, x]) => x).join(" ")}`); } return r; });
+    t.sync = new VolumeSync(plant?.files ? plant.files(own, d) : own, { vid, client, repo: await VolumeSync.open(base, mockCore, vid, pass), device: "dev-" + d.name, ...(rows ? { record } : { store }), now: () => ++clock, ...(f ? { merge: f } : {}) });
     return t;
   };
   const go = async (t) => {
@@ -439,7 +493,7 @@ async function round(seed, count, { merge = mergeBoth, plant = null } = {}) {
     return s;
   };
   for (const name of ["a", "b"]) {
-    const m = new Map(), d = { name, files: new Map(), were: new Set(), store: { get: (k) => m.get(k) ?? null, set: (k, v) => void m.set(k, v) }, tabs: [] };
+    const m = new Map(), d = { name, files: new Map(), were: new Set(), store: { get: (k) => m.get(k) ?? null, set: (k, v) => void m.set(k, v) }, idb: fakeIndexedDB(), tabs: [] };
     for (let i = chance(0.3) ? 2 : 1; i > 0; i--) d.tabs.push(await tab(d));
     devices.push(d);
   }
@@ -471,7 +525,7 @@ async function round(seed, count, { merge = mergeBoth, plant = null } = {}) {
   return null;
 }
 const run = async (first, rounds, o) => {
-  const count = { edits: 0, merged: 0, copies: 0, clean: 0, closes: 0, stores: 0, faults: 0 }, wrong = [];
+  const count = { edits: 0, merged: 0, cells: 0, copies: 0, clean: 0, closes: 0, stores: 0, faults: 0 }, wrong = [];
   for (let i = 0; i < rounds; i++) { const w = await round(first + i, count, o); if (w) wrong.push(w); if (o && wrong.length) break; }
   return { count, wrong };
 };
@@ -482,16 +536,21 @@ const run = async (first, rounds, o) => {
   if (wrong.length) console.log("  " + wrong[0].log.join("\n  "));
   ok(!wrong.length, `${wrong.length} of ${rounds} random rounds went wrong`);
   ok(rounds < 100 || Object.values(count).every((n) => n > 0), "every kind of event came up", count);
+  // (…with the record as the page keeps it, in IndexedDB)
+  const inRows = await run(first, rounds, { rows: true });
+  for (const w of inRows.wrong) console.log(`SEED=${w.seed}, in rows: ${w.what}\n  ${w.log.join("\n  ")}`);
+  ok(!inRows.wrong.length, "a random round with the record in IndexedDB went wrong");
+  ok(rounds < 100 || Object.values(inRows.count).every((n) => n > 0), "every kind of event came up there", inRows.count);
   if (rounds >= 100) {
     const without = (await run(first, rounds, { merge: null })).count;
     // (`run` with options ends at the first wrong round: without a merge, a round is never wrong)
     ok(count.copies * 3 < without.copies * 2, "a third fewer copies than without it, at least", [count.copies, without.copies]);
     console.log(`copies: ${count.copies}; without the merge ${without.copies}`);
     const plants = {
-      "mine alone": { merge: (_p, _b, m) => m },
-      "theirs alone": { merge: (_p, _b, _m, t) => t },
-      "both whole": { merge: (p, b, m, t) => (BOOK(p) ? mergeBoth(p, b, m, t) : new Uint8Array([...m, ...t])) },
-      "an older version as the one both were made from": { merge: (() => { const seen = new Map(); return (p, b, m, t) => { const o = seen.get(p) ?? b; seen.set(p, o); return mergeBoth(p, o, m, t); }; })() },
+      "mine alone": { merge: (_p, _b, m) => ({ bytes: m }) },
+      "theirs alone": { merge: (_p, _b, _m, t) => ({ bytes: t }) },
+      "both whole": { merge: (p, b, m, t) => (BOOK(p) ? mergeBoth(p, b, m, t) : { bytes: new Uint8Array([...m, ...t]) }) },
+      "a notebook without cells as the one both were made from": { merge: (p, b, m, t) => mergeBoth(p, BOOK(p) ? enc.encode(book([])) : b, m, t) },
       "written over an edit made meanwhile": { plant: { files: (own) => ({ ...own, write: (p, b, expect, ...r) => own.write(p, b, expect === null ? null : undefined, ...r) }) } },
     };
     for (const [name, o] of Object.entries(plants)) ok((await run(first, rounds, o)).wrong.length > 0, "planted, and not caught: " + name);

@@ -25,6 +25,7 @@ pub mod order;
 pub mod parse;
 pub mod poly;
 pub mod mpoly;
+pub mod mpc;
 pub mod mpnum;
 pub mod print;
 pub mod qpoly;

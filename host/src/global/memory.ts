@@ -73,6 +73,14 @@ export function bridgeMemory(o: { global: Global; memory: Memory; /** this host'
     left.delete(n.id);
     return no;
   }
+  /** Another host's, whose records went to make room: gone here too, or it would seem one from before there were records. */
+  function drop(id: string) {
+    if (left.has(id)) return;
+    try { memory.drop(id); behind.delete(id); } catch (e) { log(`[global] ${id} stays in this host's memory till its next start: ${(e as Error).message}`); return; }
+    for (const x of kin.get(id) ?? []) kin.get(x)?.delete(id);
+    kin.delete(id);
+  }
+  global.onGone((l) => l.forEach(drop));
   memory.onChange((n) => { if (adopting) return; if (!mine(n)) { if (behind.size) { again(); sync([]); } return; } const why = put(n); if (left.size && !left.has(n.id)) again(); sync([n.id]); return why && `${memory.get(n.id)?.version === n.version ? "it stays on this host, the others don't get it" : "it stays as it was, here too"}: ${why}`; });
   global.onChange((came) => {
     link(came);
@@ -85,6 +93,7 @@ export function bridgeMemory(o: { global: Global; memory: Memory; /** this host'
   //  In the order they were written. One that was replaced here is put away: what replaced it is only an agent's word
   //  now, and both would count)
   for (const n0 of inTurn(memory.all())) if (mine(n0) && !global.of(n0.id).length) {
+    if (global.went(n0.id)) { drop(n0.id); continue; }
     if (n0.superseded_by) away.add(n0.id);
     const n = putAway(n0);
     // (also where it can't be a record: too large, say)

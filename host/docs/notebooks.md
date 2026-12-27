@@ -47,7 +47,8 @@ A notebook is saved with `fs.write` and its etag, like any file.
 
 ## How long it lives
 
-- When its page goes (a closed laptop, a lost connection), a kernel waits 12 hours for the same device, and keeps the
+- When its page goes (a closed laptop, a lost connection), a kernel waits 12 hours for the same device, also
+  one that signed out, so what runs can still write its files (any of the person's browsers can stop it). It keeps the
   latest 8 MiB of its messages. Past that the oldest output goes first, and where each run began and ended is kept.
 - At most 4 run from one page and 12 on a host. At 12, the oldest one with no page open that runs nothing ends to make room, and its
   device is told so when it comes back.
