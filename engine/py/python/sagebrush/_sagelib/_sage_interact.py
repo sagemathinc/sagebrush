@@ -350,9 +350,16 @@ class _Steps:
         k = ((sa.QQ(n) / d - self.a) / self.step + sa.QQ(1) / 2).floor()
         return min(self.a + min(max(k, 0), self.last) * self.step, self.end)
 
-    def has(self, x):
-        k = (x - self.a) / self.step
-        return x in (self.start, self.end) or (k.denominator() == 1 and 0 <= k <= self.last)
+    def find(self, x):
+        """The value here that x is equal to (2.5 to 5/2, as in a list of them), or None."""
+        import sage_all as sa
+        if isinstance(x, (int, sa.Rational)):
+            k = (sa.QQ(x) - self.a) / self.step
+            return sa.QQ(x) if x in (self.start, self.end) or (k.denominator() == 1 and 0 <= k <= self.last) else None
+        if sa._real_kind(x) is None or not math.isfinite(float(x)):
+            return None
+        y = self(float(x))
+        return y if y == x else None
 
 
 def _steps(c, a, step, last, end, start, label):
@@ -483,10 +490,10 @@ def _labeled_control(control, initial):
     elif getattr(c, "values", None) is not None:
         _select_start(c, initial)
     elif isinstance(c.__dict__.get("field"), _Steps):
-        import sage_all as sa
         f = c.field
-        if isinstance(initial, (int, sa.Rational)) and f.has(sa.QQ(initial)):
-            c.default = sa.QQ(initial)
+        start = f.find(initial)
+        if start is not None:
+            c.default = start
             c.field = _Steps(f.a, f.step, f.last, f.end, c.default)
     elif isinstance(c, _RangeSlider):
         try:

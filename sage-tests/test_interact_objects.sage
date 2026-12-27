@@ -222,5 +222,15 @@ for name, make in [("without", without), ("anything", anything), ("true", true),
     for given in [{}, {"auto_update": False}, {"auto_update": True}, {"auto_update": False, "n": (1,9)}]:
         seen = []
         auto("%s %s" % (name, sorted(given.items())), make(seen), seen, **given)
+
+# a labelled slider of exact rationals starts at the parameter's own default where that is equal to a step, decimals too,
+# whether its steps are few or many
+for ends in ((0, 10, 1/10), (0, 10, 1/100), (-3, 400, 1/7)):
+    for d in (2.5, float(2.5), 0.1, 2.505, 7/2, 10.0, -1.0, 5000.0, RealField(100)(2.5), 1/3, 9.99, float('nan'), float('inf'), 'a'):
+        seen = []
+        def f(t=d):
+            seen.append(t)
+        it = start(f, t=('Time', slider(*ends)))
+        print(ends, d, seen)
 if local:
     builtins.__pyjs_host__ = original
