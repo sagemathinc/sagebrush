@@ -2502,9 +2502,10 @@ class MultiGraphics(_InlineFigure):
         _check_show_options(kwds)
         _show(self._with(**kwds), "plot")
 
-    def save(self, filename, figsize=None, dpi=None, transparent=False, **kwds):
+    def save(self, filename, dpi=None, transparent=False, figsize=None, **kwds):
         """Save the pictures to one .svg, .png or .pdf file, with the options
-        of show(), dpi= and transparent=.
+        of show(), dpi= and transparent=. (Sage's second positional parameter
+        is figsize: a pair given there is taken as that.)
 
         EXAMPLES::
 
@@ -2512,7 +2513,11 @@ class MultiGraphics(_InlineFigure):
             sage: G = graphics_array([plot(sin, (0, 6)), plot(cos, (0, 6))])
             sage: G.save(name, figsize=(8, 3), axes=False); open(name, 'rb').read(4)
             b'\\x89PNG'
+            sage: G.save(name, (8, 3)); open(name, 'rb').read(24)[16:]  # 800 x 300
+            b'\\x00\\x00\\x03 \\x00\\x00\\x01,'
         """
+        if isinstance(dpi, (tuple, list)) and figsize is None:
+            dpi, figsize = None, dpi
         _check_show_options(kwds)
         filename, ext = _save_name(filename)
         if figsize is not None:

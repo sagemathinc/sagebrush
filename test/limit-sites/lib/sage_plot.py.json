@@ -292,7 +292,7 @@
   "owner": "plotting (graphics extent and range keywords)",
   "reason": "xmax/max as plot range keywords and Python's min/max of data, not caps"
  },
- "lib/sage_plot.py :: plot :: base = 0.0 if fill in (True, \"axis\") else min(ys) if fill == \"min\" else max(ys) if fill == \"max\" else float(fill) #0": {
+ "lib/sage_plot.py :: plot :: base = 0.0 if fill is True or fill == \"axis\" else min(ys) if fill == \"min\" else max(ys) if fill == \"max\" else float(fill) #0": {
   "class": "none",
   "owner": "plotting (graphics extent and range keywords)",
   "reason": "xmax/max as plot range keywords and Python's min/max of data, not caps"
