@@ -105,3 +105,8 @@ cpol ['0x1.0000000000000p+0', '0x0.0p+0'] -0x1.6000000000000p-1 37 410 True Opti
 [[0.0, 0.0]] 0.0
 infeasible ['0x1.d99999999999ap+1', '0x1.f333333333333p+1'] 0x1.6ddc28f5c28f7p+4 2 1 False The solution does not satisfy the constraints, MAXCV = 4.3 inf 0x1.fc37cee04079fp+6
 4.3 [('UserWarning', "differential evolution didn't find a solution satisfying the constraints, attempting to polish from the least infeasible solution")]
+[('fun', 'float'), ('jac', 'ndarray'), ('message', 'str'), ('nfev', 'int'), ('nit', 'int'), ('population', 'ndarray'), ('population_energies', 'ndarray'), ('success', 'bool'), ('x', 'ndarray')] True
+[('fun', 'float64'), ('message', 'str'), ('nfev', 'int'), ('nit', 'int'), ('population', 'ndarray'), ('population_energies', 'ndarray'), ('success', 'bool'), ('x', 'ndarray')] True
+[('fun', 'float64'), ('message', 'str'), ('nfev', 'int'), ('nit', 'int'), ('population', 'ndarray'), ('population_energies', 'ndarray'), ('success', 'bool'), ('x', 'ndarray')] False
+[('constr', 'list'), ('constr_violation', 'float64'), ('fun', 'float64'), ('maxcv', 'float64'), ('message', 'str'), ('nfev', 'int'), ('nit', 'int'), ('population', 'ndarray'), ('population_energies', 'ndarray'), ('success', 'bool'), ('x', 'ndarray')] True
+[('fun', 'float'), ('jac', 'ndarray'), ('message', 'str'), ('nfev', 'int'), ('nit', 'int'), ('population', 'ndarray'), ('population_energies', 'ndarray'), ('success', 'bool'), ('x', 'ndarray')] False

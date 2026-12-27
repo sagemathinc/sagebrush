@@ -23,7 +23,7 @@ const out = (expr: string) => `import json as _json; print("@@" + _json.dumps(${
 
 // (the modules sage_all's start loads: itself and the base the preparser, ZZ, QQ, polynomials, matrices, the reals and
 // symbolic expressions need; the name index, read on a first use; _sage_shim installed in pyjs)
-const BASE = ["_sage_expr", "_sage_frac", "_sage_integer", "_sage_lang", "_sage_lazy", "_sage_matrix", "_sage_names", "_sage_poly", "_sage_real", "_sage_shim", "sage_all"];
+const BASE = ["_sage_cc", "_sage_expr", "_sage_frac", "_sage_integer", "_sage_lang", "_sage_lazy", "_sage_matrix", "_sage_names", "_sage_poly", "_sage_real", "_sage_shim", "sage_all"];
 
 test("a session starts with sage_all's base only; one use of a name loads its domain (and what that imports), nothing else", () => {
   assert.deepEqual(sage(out(LOADED)), BASE);
@@ -166,8 +166,8 @@ ${out(`[a, b, c, d, "Sandpile" in dir(), "Graph" in dir()]`)}`);
 });
 
 test("the library's copies of the session are sessions: an interact input box's and a board check's text use a name not loaded yet", () => {
-  // (lib/_sage_interact.py input_box.convert and lib/_sb_check.py prepare copy __main__'s names: _sage_lazy.session_copy)
-  const r = sage(`from _sage_interact import input_box
+  // (lib/_interact.py input_box.convert and lib/_sb_check.py prepare copy __main__'s names: _sage_lazy.session_copy)
+  const r = sage(`from _interact import input_box
 import _sb_check
 a = int(input_box(3).convert("SymmetricGroup(3).order()"))
 _sb_check.prepare("null")

@@ -1379,8 +1379,9 @@ class _BaseQuadraticSubproblem:
         if a == 0 and aux == 0 and hasattr(np.linalg, '_fp_error'):
             np.linalg._fp_error('invalid', 'scalar divide')
             np.linalg._fp_error('divide' if c else 'invalid', 'scalar divide')
-        ta = -aux / (2*a)
-        tb = -2*c / aux
+        with np.errstate(all="ignore"):
+            ta = -aux / (2*a)
+            tb = -2*c / aux
         return sorted([ta, tb])
 
 
@@ -1398,7 +1399,8 @@ class _CGSteihaugSubproblem(_BaseQuadraticSubproblem):
                 pa = z + ta * d
                 if np.isinf(tb) and np.any(d == 0) and hasattr(np.linalg, '_fp_error'):
                     np.linalg._fp_error('invalid', 'multiply')
-                pb = z + tb * d
+                with np.errstate(all="ignore"):
+                    pb = z + tb * d
                 return (pa if self(pa) < self(pb) else pb), True
             r_squared = _opt_dot(r, r)
             alpha = r_squared / dBd
@@ -5707,7 +5709,7 @@ def differential_evolution(func, bounds, args=(), strategy='best1bin', maxiter=1
     the best point with minimize(method="L-BFGS-B") at the end.  Returns an
     OptimizeResult with x, fun, nit, nfev, success, message, population and
     population_energies."""
-    from scipy import _differentialevolution as _de
+    from _packs import diffevol as _de
     return _de.solve(func, bounds, args, strategy, maxiter, popsize, tol, mutation, recombination,
                      _de._DEFAULT if rng is _NOT_GIVEN else rng, _de._DEFAULT if seed is _NOT_GIVEN else seed,
                      callback, disp, polish, init, atol, updating, workers, constraints, x0, integrality, vectorized)

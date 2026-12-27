@@ -913,12 +913,12 @@ import { shareStatus, signInUrl, uploadCollection, AttemptError } from "./share-
 import { createShareDialog } from "./share-client/dialog.ts";
 import { docsHref } from "./docs-link.ts";
 import { createDownloadDialog } from "./share-client/download.ts";
-import { versionLine } from "./workspace/author.ts";
+import { missedNotice, pairedAuthor, versionLine } from "./workspace/author.ts";
 import { uiNextOn } from "./workspace/ui-next-read.ts";
-import { installAgentHistory, takeMissed, Workspace, D11, migrate, freePath, safeName, splitExt, nameOf, parentOf, LIMITS, askToKeep, startMigrator, showReloadNotice, showLossNotice, showBusyNotice, SyncOwner, registerJournalWriter, DocSync, pageDocKeys, readJournal, docSyncAllowed, untilAllowed, enableDocSync, docSyncChannel, DOC_SYNC_RELOAD } from "./workspace/index.ts";
+import { installAgentHistory, takeMissed, Workspace, D11, migrate, freePath, safeName, splitExt, nameOf, parentOf, LIMITS, askToKeep, startMigrator, showReloadNotice, showLossNotice, showBusyNotice, SyncOwner, askAboutNewBrowsers, registerJournalWriter, DocSync, pageDocKeys, readJournal, docSyncAllowed, untilAllowed, enableDocSync, docSyncChannel, DOC_SYNC_RELOAD } from "./workspace/index.ts";
 import { mountBrowser } from "./workspace/browser.ts";
 import { mountAccount } from "./workspace/account.ts";
-import { filesLocked } from "./workspace/signed-in.ts";
+import { filesBound, filesLocked, OTHERS_WHY } from "./workspace/signed-in.ts";
 // (the LaTeX editor's entry; a build without it takes this line out before bundling: web/build.ts)
 import { latexBoot, mountTex, texNew, texSandboxFor } from "./latex/boot.ts";
 // (whether this is the desktop app: in every build, the editor's or not)
@@ -2858,6 +2858,16 @@ function navIntent(overtaken) {
   const asks = opensAsked;
   return { attach: attachSeq, current: () => opensAsked === asks, overtaken };
 }
+// (the notebook this tab shows, kept with `id`, else read: a reload opens it again, whatever other tabs opened since.
+// The tab's own, sessionStorage; a page inside another shares that one's, so it neither keeps nor reads it)
+function tabNotebook(id) {
+  try {
+    if (window.top !== window) return null;
+    if (id === undefined) return sessionStorage.getItem("sagebrush-tab-notebook");
+    sessionStorage.setItem("sagebrush-tab-notebook", id);
+  } catch {}
+  return null;
+}
 async function open(store, id, kind = "browser", guard = null, intent = null) {
   const endSwitch = await navLease();
   try {
@@ -2958,6 +2968,7 @@ async function open(store, id, kind = "browser", guard = null, intent = null) {
   // (the reactive notebook: random numbers are reproducible per cell, always)
   $("#ttreprolabel").hidden = REACTIVE;
   if (kind === "browser") try { localStorage.setItem("sagebrush-current", id); } catch {}
+  if (kind === "browser") tabNotebook(id);
   const openGen = docGen;
   if (kind === "browser") wsListNotebook(id, doc.name, nb.mode).then(() => {
     const still = () => docGen === openGen && current.kind === "browser" && current.id === id;
@@ -3255,6 +3266,11 @@ async function openStore(st, id, guard = null, intent = null) {
 const openNew = (name, mode, codes, here = false, guard = null, intent = null) => openDocument({ name, mode, cells: codes.map(asCell) }, here, undefined, guard, intent);
 // (one of Sagebrush's own notebooks, made here from its bundled examples: permissions.js's "host")
 const openHostMade = (name, mode, codes) => openDocument({ name, mode, cells: codes.map(asCell) }, false, "host");
+// (this tab's notebook, moved to Trash in another tab meanwhile: not opened again by a reload.  No, if the workspace
+// isn't open within a few seconds, wsNow: another tab may hold its lock for long, and the notebook opens without it)
+async function inTrash(id) {
+  try { return ((await (await wsNow())?.pathOf("notebook", id)) ?? "").startsWith("/Trash/"); } catch { return false; }
+}
 /** `intent`: an automatic open's (awaitArrival), given to open() through either branch. */
 async function openId(id, guard = null, intent = null) {
   const end = await navLease();
@@ -6122,7 +6138,7 @@ const wsReady = (async () => {
     // written until then, the notebook's own saves included; said again when that changes, another tab's say)
     showLossNotice(w);
     w.onDurability(() => showLossNotice(w));
-    setSaveGate(() => (w.quarantined ? "this browser's copy of your workspace was lost or is missing changes: choose what to do first" : w.closed ? "the workspace was reset or upgraded in another tab: reload this page" : w.fenceBlocked.length ? "this browser's record of the workspace couldn't be written: reload this page" : diskFailed ? `Sagebrush couldn't open its folder of your files (${diskFailed}): quit Sagebrush and open it again` : null));
+    setSaveGate(() => (w.quarantined ? "this browser's copy of your workspace was lost or is missing changes: choose what to do first" : w.others ? OTHERS_WHY : w.closed ? "the workspace was reset or upgraded in another tab: reload this page" : w.fenceBlocked.length ? "this browser's record of the workspace couldn't be written: reload this page" : diskFailed ? `Sagebrush couldn't open its folder of your files (${diskFailed}): quit Sagebrush and open it again` : null));
     // (and the notebook read-only meanwhile, now and when another tab finds the loss)
     const readOnlyIfQuarantined = () => { if (w.quarantined || nb.store?.viewOnly) nb.setReadOnly(true); };
     readOnlyIfQuarantined();
@@ -6148,8 +6164,9 @@ const wsReady = (async () => {
 // client only while sync is on in this browser and the session's account is the lease's, so a page loaded after sync
 // was turned on goes on syncing files wherever the site is served from; the switch adds notebooks' contents on its own
 // origins)
+// (and another browser of the account that waits to be approved is asked about here too: workspace/new-browser-ask.ts)
 // (not under `sagebrush notebook`: its server has no sync API, and its notebooks are the computer's own files)
-void wsReady.then(async (w) => { if (!w || LOCAL) return; await bootDone; SyncOwner.of(w).start(); });
+void wsReady.then(async (w) => { if (!w || LOCAL) return; await bootDone; SyncOwner.of(w).start(); askAboutNewBrowsers(); });
 // (sync 2c-3, the switch for notebooks' contents (web/workspace/doc-sync-switch.ts): this page's sync owner started;
 // then, only on DEV's or PROD's origin or a self-hosted site whose own server states this origin, and only if the
 // server lets this account sync and its client runs, evaluated afresh on every load: enableDocSync turns the journal on (lasting for
@@ -6507,6 +6524,9 @@ const agentBtn = $("#agentbtn");
 let agentPairing = null, agentTries = 0;
 const pairAgent = (w) => (agentPairing ??= import(new URL("sagebrush-agent.js", location.href).href + (agentTries++ ? `?try=${agentTries}` : ""))
   .then((m) => m.mountAgentPairing(w, { runVerbs: m.runVerbsFor(agentRuns(m, w)),
+    // (its changes to a notebook, in TimeTravel: by the name the person allowed)
+    author: (actor, name) => pairedAuthor(actor, name, null),
+    missed: () => (p) => sayNotLeft(missedNotice(p)),
     // (a reload of this tab keeps the agent: the tab's reload record, resumed with no new Allow while the grant lasts;
     //  a new tab doesn't, unless the grant was remembered (decided Nov 19 2026))
     reload: { scope: { workspace: `sagebrush-workspace/${w.identity.workspace}`, page: location.origin + location.pathname } },
@@ -6940,13 +6960,13 @@ agentHistory = installAgentHistory({ load: () => loadHistory(), db: () => histor
   startNotebookAgent();
   let mode = "python";
   try { mode = localStorage.getItem("sagebrush-mode") || mode; } catch {}
-  // a shared link opens as a new notebook; else the last one; else the welcome
-  let shared = null, last = null;
+  // a shared link opens as a new notebook; else this tab's; else the last one opened in any tab; else the welcome
+  let shared = null, last = null, own = tabNotebook();
   try { shared = await fromLink(location.hash); } catch {}
   try { last = localStorage.getItem("sagebrush-current"); } catch {}
   // (?nb=ID: that notebook of this browser's, from the file browser in another tab or page)
   const nbParam = new URLSearchParams(location.search).get("nb");
-  if (nbParam && /^[\w-]{1,64}$/.test(nbParam)) { last = nbParam; history.replaceState(null, "", location.pathname + location.hash); }
+  if (nbParam && /^[\w-]{1,64}$/.test(nbParam)) { last = nbParam; own = null; history.replaceState(null, "", location.pathname + location.hash); }
   // (?wsopen=<workspace path>, the desktop app only: a document in a window the app opened for it (#1541,
   // windows.rs window_open), named by its path, since each window's workspace, and so its ids, are its own; a
   // notebook opened here, anything else once the page is up; one another window shows brings that one forward)
@@ -6956,7 +6976,7 @@ agentHistory = installAgentHistory({ load: () => loadHistory(), db: () => histor
     try {
       const w = await wsReady, e = w && wsOpen.startsWith("/") ? await w.stat(wsOpen) : null;
       if (!e || e.kind === "folder") statusEl.textContent = `${wsOpen} isn't in your files.`;
-      else if (e.kind === "notebook") { if (await claimHere(e)) last = e.ref; }
+      else if (e.kind === "notebook") { if (await claimHere(e)) { last = e.ref; own = null; } }
       else setTimeout(() => openEntry(e), 0);
     } catch (err) { console.warn("wsopen:", err); }
   }
@@ -7098,7 +7118,7 @@ agentHistory = installAgentHistory({ load: () => loadHistory(), db: () => histor
   }
   else if (opened) {}
   else if (shared) await openNew("Shared notebook", linkMode(location.hash), shared);
-  else if (!(last && (await openId(last)))) {
+  else if (!((own && own !== last && !(await inTrash(own)) && (await openId(own))) || (last && (await openId(last))))) {
     // (the first visit's Welcome: Sagebrush's own, which may change files: permissions.js.  One for the browser: a tab
     // that started at the same time waits for the one making it, at most 10 s, and opens that.  The one that made it
     // holds a lock naming it for a minute: localStorage can reach another tab later than this lock's release does)
@@ -7129,7 +7149,7 @@ agentHistory = installAgentHistory({ load: () => loadHistory(), db: () => histor
     const had = await idb(db, "notebooks", "readonly", (st) => st.get("typed-" + id));
     if (had) return wsAdoptNotebook(had.id, had.name, had.mode);
     await keepAsCopy(doc, null, {}, { id: "typed-" + id, shown: true, refused: true, message: "this browser's files couldn't be opened" });
-  })).catch((e) => console.warn("typed text:", e));
+  }, filesBound(), () => { statusEl.textContent = "What was typed in this tab while another account was signed in here isn't brought into these files."; })).catch((e) => console.warn("typed text:", e));
   // a share link opened in this tab while the page is already open (pasted into the address bar, or a link followed
   // here): only the fragment changes and nothing reloads, so it is opened here as it would be at load (run 13's
   // APP-share-link-same-tab: the old notebook stayed, and its Run all ran its own cells). Through open(), as File > Open:
