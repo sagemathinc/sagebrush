@@ -172,3 +172,60 @@ print([read(o) for o in (N(), V(1), N(), w, V(), P.__new__(P)) if hasattr(o, "le
 class S(list): __slots__ = ("length",)
 s = S("ab"); s.length = 9; print(s.length, len(s))
 v = V(1, 2); setattr(v, "0", "zero"); setattr(v, "12", "x"); print(getattr(v, "0"), v[0], vars(v), v, v == [1, 2], sorted(v), v[:], v + [3]); v.clear(); print(vars(v), v)
+
+
+# ... or as a method of the runtime's arrays (filter, reverse, push), or as a field of another built-in's layout (a
+# bytes object's a and n, a complex number's im)
+def use(o):
+    r = [list(o), len(o), o + type(o)([1]), o[::-1], sorted(o), max(o), [*o], list(map(str, o)), o == [3, 1, 2]]
+    a, *b = o
+    if isinstance(o, list):
+        o.append(5); o.insert(0, 7); o += [4]; o.pop(1); o.sort(); o.reverse(); o[1:2] = [8, 8]; o.remove(8); del o[0]; r += [list(o), o.copy()]
+    return repr((r, a, b))
+class L(list): pass
+class T(tuple): pass
+JS = "at concat constructor copyWithin entries every fill filter find findIndex findLast flat flatMap forEach includes indexOf join keys lastIndexOf map push reduce reduceRight shift slice some splice toLocaleString toReversed toSorted toSpliced toString unshift values with hasOwnProperty valueOf".split()
+for c in (L, T):
+    want = use(c([3, 1, 2]))
+    for n in JS:
+        o = c([3, 1, 2]); setattr(o, n, n * 2)
+        if (getattr(o, n), vars(o), use(o)) != (n * 2, {n: n * 2}, want): print("differs:", c.__name__, n)
+        delattr(o, n)
+        if hasattr(o, n) or vars(o): print("left:", c.__name__, n)
+class Filtered(list):
+    kind = "class"
+    fill = "class fill"
+    def __init__(self, a, filter=None): super().__init__(a); self.filter = filter; self.reverse = False
+    def map(self): return "method"
+    def shown(self): return self.filter, self.reverse, self.fill, self.map()
+f, g = Filtered([1, 2], 7), Filtered([3], 8)
+print([x.shown() for x in (f, g, f)])
+f.fill = "own fill"; f.map = lambda: "own"; f.pop = lambda: "own pop"
+print([(x.shown(), x.pop()) for x in (g, f, Filtered([4]), f)], f, vars(g))
+del f.fill, f.map, f.pop; print(f.shown(), f.pop(), f)
+def put(o, v): o.filter = v; o.kind = v; return o.filter, o.kind
+print([put(x, i) for i, x in enumerate((f, g, V(), f, V()))], f, g)
+class By(bytes): pass
+class BA(bytearray): pass
+class Co(complex): pass
+class M(map): pass
+for o in (By(b"ab"), BA(b"ab"), Co(2, 1), M(str, [1, 2])):
+    o.a = 1; o.n = 2; o.im = 3; o.f = 4; o.b = 5
+    print(o.a, o.n, o.im, o.f, [o.a for _ in range(3)], vars(o), list(o) if type(o) is not Co else (o, o + 1, abs(o)))
+    del o.n; o.__dict__["im"] = 6; o.a += 1; print(hasattr(o, "n"), vars(o), o.im)
+    o.__dict__ = {"a": 0, "f": 1}; print(o.a, o.f, vars(o), hasattr(o, "im"))
+print(pickle.loads(pickle.dumps(copy.copy(o := Co(1, 2)))), end=" "); o.im = 9; q = pickle.loads(pickle.dumps(o)); print(q, q.im, copy.deepcopy(o).im)
+class K(bytes):
+    a = "class a"
+    def n(self): return len(self)
+k = K(b"xyz"); print([(x.a, x.n()) for x in (k, K(b"p"), k)]); k.a = 1; k.n = lambda: "own"; print([(x.a, x.n()) for x in (k, K(b"p"), k)], k)
+
+# a function's attributes are deleted; a list subclass's instance has weak references, a tuple subclass's none
+import weakref
+def fn(): pass
+fn.calls = 1; fn.name = "x"; del fn.calls; print(hasattr(fn, "calls"), vars(fn), fn.name)
+try: del fn.calls
+except AttributeError as e: print(e)
+o = L([1]); print(weakref.ref(o)() is o, len(weakref.WeakValueDictionary({1: o})))
+try: weakref.ref(T())
+except TypeError as e: print(e)

@@ -1357,20 +1357,17 @@ test("polynomials over a finite field refuse what Magma refuses, in its words, a
   // what Sagebrush doesn't do yet: refused in words, never computed wrongly
   const own = [
     ["x lt x^2;", "ordering of polynomials and matrices is not supported yet"],
-    // (Magma sorts GF(9) as 0, 1, a, a^2, a^3, 2, ..., not in the order Sage has for its elements)
-    ["F9<a> := GF(9); Sort([a, F9!2]);", "ordering of polynomials and matrices is not supported yet"],
-    ["Sort([[a], [F9!1]]);", "ordering of polynomials and matrices is not supported yet"],
-    ["Max(a, F9!1);", "ordering of polynomials and matrices is not supported yet"],
+    // (Magma sorts GF(9) as 0, 1, a, a^2, a^3, 2, ..., not in the order Sage has for its elements: Sort does so,
+    // magma-tests/test_stdin_sort_kinds.m)
+    ["F9<a> := GF(9); Max(a, F9!1);", "ordering of polynomials and matrices is not supported yet"],
     ["Maximum([a, F9!1]);", "ordering of polynomials and matrices is not supported yet"],
     ["Min({a, F9!1});", "ordering of polynomials and matrices is not supported yet"],
     ["Minimum([a, F9!1]);", "ordering of polynomials and matrices is not supported yet"],
-    ["Sort([<2, a>, <1, a>, <2, F9!1>]);", "ordering of polynomials and matrices is not supported yet"],
     ["T<u> := PolynomialRing(GF(49)); u/(u+1);", "a quotient of polynomials over GF(7^2) is not supported yet"],
     ["Discriminant(f);", "Discriminant of a polynomial over a finite field (or its ring) is not supported yet"],
     ["{x};", "a set of polynomials over a finite field (or of their rings) is not supported yet"],
     ["V<v> := PolynomialRing(GF(343)); u + v;", "arithmetic of polynomials over GF(7^2) and GF(7^3) is not supported yet"],
     ["IsSquare([x]);", "'IsSquare': Bad argument types Argument types given: SeqEnum[RngUPolElt[FldFin]]"],
-    ["Sort([x, x^2]);", "Sort of a polynomial over a finite field (or its ring) is not supported yet"],
     // (wherever they are in the arguments: CORR-53E-2)
     ["IsSquare([[], [x]]);", "'IsSquare': Bad argument types Argument types given: SeqEnum[SeqEnum[RngUPolElt[FldFin]]]"],
     ["IsSquare([<1>, <x>]);", "'IsSquare': Bad argument types Argument types given: SeqEnum[Tup]"],

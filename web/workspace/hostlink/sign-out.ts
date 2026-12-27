@@ -59,6 +59,8 @@ export const HOST_MODELS = "sb-host-models-v1";
 export const HOST_COPIES_DB = "sagebrush-host-copies-v1";
 /** The messages to the hosts' chats that got no answer before their page went, with their ids (host-agents.ts). */
 export const HOST_SENT = "sb-host-sent-v1";
+/** What was marked in the hosts' chats just before a page went: stars, unread marks, the view (agents/page/host-reader.ts). */
+export const HOST_READER = "sb-host-reader-v1";
 /** What's written for the agents' questions there and not sent, by chat and question ("<chat>/<question>";
  *  agents/page/questions.ts). */
 export const HOST_ANSWERS = "sb-host-answers-v1";
@@ -160,7 +162,7 @@ export function forgetKept(host?: string, tab = false, chat: (id: string) => boo
   edit(DRAFTS_KEY, (v) => without(v, (id) => ids.has(id) || chat(id) || (host === undefined && (isNewHostChat(id) || isHostChat(id)))));
   edit(HOST_ANSWERS, (v) => without(v, (k) => host === undefined || ids.has(k.split("/")[0]) || chat(k.split("/")[0])));
   if (host !== undefined) edit(HOST_EARLY, (v) => (Array.isArray(v) ? v.filter((x) => !ids.has(x?.chat) && !chat(x?.chat)) : []));
-  edit(HOST_SENT, (v) => (Array.isArray(v) && host !== undefined ? v.filter((x) => x?.host !== host) : []));
+  for (const k of [HOST_SENT, HOST_READER]) edit(k, (v) => (Array.isArray(v) && host !== undefined ? v.filter((x) => x?.host !== host) : []));
   // (a file's tab with text typed and not saved stays, as the text does)
   const unsaved = (place: string, path: unknown) => { try { const k = UNSAVED_PREFIX + JSON.stringify([place, path]); return Object.keys(sessionStorage).some((x) => x === k || x.startsWith(`${k.slice(0, -1)},`)); } catch { return false; } };
   const at = (p: unknown) => typeof p === "string" && (host === undefined ? p.startsWith("machine:") : p === `machine:${host}`);
@@ -424,7 +426,7 @@ function forgetNow(id?: string) {
   // (the records first, so whatever shows the hosts, told by dropLinks, finds none)
   try { localStorage.removeItem(HOSTS_KEY); } catch {}
   forgetKept();
-  for (const k of [HOST_CHAT_LISTS, HOST_CHAT_PINS, HOST_CHAT_CHOICE, HOST_NEW, HOST_SENT, HOST_ANSWERS, HOST_MODELS]) { try { localStorage.removeItem(k); } catch {} }
+  for (const k of [HOST_CHAT_LISTS, HOST_CHAT_PINS, HOST_CHAT_CHOICE, HOST_NEW, HOST_SENT, HOST_READER, HOST_ANSWERS, HOST_MODELS]) { try { localStorage.removeItem(k); } catch {} }
   try { sessionStorage.removeItem(HOST_DRAFT); sessionStorage.removeItem(BOARD_DRAFTS); sessionStorage.removeItem(HOST_TERMS); sessionStorage.removeItem(NOTE_DRAFTS); } catch {}
   if (out) {
     try { localStorage.removeItem(OWNER_KEY); } catch {}

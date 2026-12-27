@@ -93,7 +93,7 @@ try {
     const key = devs().find((d) => d.name === "First").key;
     at["device.remove"] = async () => { H.transport.sessions.removeHere(key); };
     await press("First"); await seen(`${D}.querySelector(".hp-paired-note").textContent !== ""`);
-    ok((await note()) === "First was already removed.", "HB-already: one removed elsewhere while the question was open: said so", await note());
+    ok((await note()) === "Nothing was changed: First isn't in lite's list any more as it was shown here. Look at the list as it is now.", "HB-already: one that went elsewhere while the question was open: said so, and never that this removed it", await note());
     delete at["device.remove"];
     for (const x of ["Third", "Newcomer"]) H.transport.sessions.removeHere(devs().find((d) => d.name === x).key);
     await n(3);

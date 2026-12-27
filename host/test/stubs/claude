@@ -36,7 +36,7 @@
 // What the host says after a message of what the agent runs as goes to $STUB_LOG.runs, {runs, text}, and isn't quoted.
 // While the file $STUB_OUT is there, it isn't signed in: auth status says so, and any message gets Claude Code's own words
 // for that (as 2.1.354 sends them: an "authentication_failed" message, then an error result); "apikey …" gets the ones
-// for a key that isn't good.
+// for a key that isn't good. While $STUB_OUT.hold is there too, that answer waits.
 // While the file $STUB_HOLD is there, the reply to a message with its words in it stops after its first piece; what is
 // then written to the file $STUB_HOLD.more comes as further pieces of it. With CLAUDE_CONFIG_DIR set, each result is appended to the session's transcript where Claude Code keeps it
 // (projects/<the folder's name>/<session>.jsonl; a name over 200 characters cut, with a short hash after it), and
@@ -180,6 +180,7 @@ async function handle(given) {
   }
   // (what the session remembers: "remember <word>" keeps it in the transcript; "what fruit" answers from it)
   if (rest.startsWith("remember ") && transcript) appendFileSync(transcript, JSON.stringify({ remember: rest.slice(9).trim() }) + "\n");
+  while (isOut() && existsSync(`${process.env.STUB_OUT}.hold`)) await sleep(10);
   if (isOut()) {
     const words = text.startsWith("apikey") ? "Invalid API key · Fix external API key" : "Not logged in · Please run /login";
     if (text.startsWith("begun")) out({ type: "assistant", message: { id: `${id}b`, content: [{ type: "text", text: "I began" }] } });

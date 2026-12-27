@@ -5,7 +5,7 @@
 import { mountChatsSearch, mountFindBar, type ChatsSearch, type FindBar, type OpenHit } from "../chat-search-ui";
 import { mountReader } from "../../workspace/agent-chat/reader";
 import { $, toast } from "./dom";
-import { fileMode, leaveFiles } from "./home";
+import { boardPlace, fileMode, leaveFiles } from "./home";
 import { hooks, type PageSlots } from "./hooks";
 import { setStays } from "./host-past";
 import { lastOpen, mayLeaveThread } from "./pane";
@@ -71,6 +71,9 @@ async function openHit(h: OpenHit) {
   findBar?.open(h.query, { matchCase: h.matchCase, wholeWord: h.wholeWord, target: { entry: h.entry, part: h.part, piece: h.piece ?? (exact ? 0 : undefined), field: h.field, key: h.key, exact } });
 }
 
+/** The Turns view's state of the chat shown changed: kept with the chat, one on a host too. */
+function keepReader() { save(); hostAgents?.keep(current().id); }
+
 /** The chat list's section in view, as the person's own clicks would show it: unfolded, its sidebar shown (kept so, as
  *  those are), and where the sidebar is the narrow window's overlay, that opened. */
 function showChats() {
@@ -100,7 +103,7 @@ function start({ headerTools }: PageSlots) {
     focusBack: () => editor.focus(),
     going: letGo,
   });
-  reader = mountReader({ slot: headerTools, thread: inTurns, save: () => save(), redraw: () => renderThread(), going: letGo });
+  reader = mountReader({ slot: headerTools, thread: inTurns, shown: () => !fileMode && !boardPlace.on, save: keepReader, redraw: () => renderThread(), going: letGo });
   chatsSearch = mountChatsSearch({
     head: $("#side-agents .sec-hrow"), body: $("#side-agents .sec-b"), list: $("#threads"),
     local: () => state.threads,
