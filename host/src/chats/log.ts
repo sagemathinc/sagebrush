@@ -9,7 +9,7 @@
 // An event is {seq, t, method, params}: "chat.message" (a message, the person's or an agent's; one that starts a turn of
 // its own names it, turn_id), "chat.receipt" (what became of a message: delivered into a running turn, queued for the
 // next one, started with the next one, or dropped), "chat.given" (what its agent is about to be given, and where its own
-// record ended then: agents/given.ts), "chat.ask" and "chat.dismiss" (questions.ts), "chat.stop" (endings.ts) or "turn.event" (a turn's event, as the drivers emit them, with the
+// record ended then: agents/given.ts), "chat.back" (its agent's context is that of the end of an earlier turn again, `to`), "chat.ask" and "chat.dismiss" (questions.ts), "chat.stop" (endings.ts) or "turn.event" (a turn's event, as the drivers emit them, with the
 // agent that ran it). Messages and receipts are synced to disk as they're written (what a restart recovers from). The line format's version is meta's `log`; a log newer than this host reads is refused.
 import { closeSync, existsSync, fsyncSync, mkdirSync, openSync, readdirSync, readFileSync, renameSync, rmSync, statSync, truncateSync, writeFileSync, writeSync } from "node:fs";
 import { join } from "node:path";
@@ -49,7 +49,21 @@ export type ChatMeta = {
   /** its program no longer had its session, and it goes on in a new one that hasn't been given the end of the chat yet: where
    *  in its log that was, and which agent's (Chats.lost) */
   lost?: { at: number; agent: ChatAgent };
+  /** where its agents' context was at the end of its last turns that ended well, the oldest first (Chats.goBack) */
+  places?: Place[];
+  /** its agent's context was put back to the end of an earlier turn, and no turn has ended well since: where in the log that
+   *  was; how the message began that its provider had refused, to tell it; quoted: it was told that, and the turn was refused
+   *  too; told: it has done something since it was told what it doesn't have */
+  back?: { at: number; agent: ChatAgent; refused?: string; quoted?: true; told?: true };
+  /** Claude Code's session goes on from another one, from this message of that, and hasn't begun yet */
+  from?: Spot;
+  /** its agent isn't put back by itself where its provider keeps refusing */
+  noBack?: true;
 };
+/** Somewhere in an agent's own record: of which session, and what stands there (each driver's own). */
+export type Spot = { in: string; id: string };
+export type Place = Spot & { turn: string; at: number; agent: ChatAgent };
+export const PLACES = 8;
 
 export const LOG_FORMAT = 1;
 export const CHAT_ID_RE = /^[a-z2-7]{16}$/;
@@ -68,6 +82,7 @@ const CHUNK_EVENTS = 500;
 export const validTemperature = (n: unknown): n is number => typeof n === "number" && n >= 0 && n <= 2;
 export const validSteps = (n: unknown): n is number => Number.isSafeInteger(n) && (n as number) >= 0;
 
+const isSpot = (x: any): x is Spot => !!x && typeof x === "object" && [x.in, x.id].every((s) => typeof s === "string" && THREAD_RE.test(s));
 const isMeta = (m: any): m is ChatMeta => !!m && typeof m === "object"
   && CHAT_ID_RE.test(m.id) && typeof m.title === "string" && m.title.length <= 200 && CHAT_AGENTS.includes(m.agent)
   && Number.isSafeInteger(m.created) && Number.isSafeInteger(m.updated) && Number.isSafeInteger(m.log) && m.log >= 1
@@ -83,6 +98,9 @@ const isMeta = (m: any): m is ChatMeta => !!m && typeof m === "object"
   && (m.held === undefined || m.held === true)
   && (m.cleared === undefined || (Number.isSafeInteger(m.cleared) && m.cleared > 0))
   && (m.lost === undefined || (!!m.lost && Number.isSafeInteger(m.lost.at) && m.lost.at > 0 && CHAT_AGENTS.includes(m.lost.agent)))
+  && (m.places === undefined || (Array.isArray(m.places) && m.places.length <= PLACES && m.places.every((p: any) => isSpot(p) && typeof (p as Place).turn === "string" && Number.isSafeInteger((p as Place).at) && CHAT_AGENTS.includes((p as Place).agent))))
+  && (m.back === undefined || (!!m.back && Number.isSafeInteger(m.back.at) && m.back.at > 0 && CHAT_AGENTS.includes(m.back.agent) && (m.back.refused === undefined || typeof m.back.refused === "string")))
+  && (m.from === undefined || isSpot(m.from)) && (m.noBack === undefined || m.noBack === true)
   && (m.asking === undefined || (typeof m.asking === "string" && m.asking.length <= 4000));
 
 export const CHAT_META: StateFormat<ChatMeta | null> = {
