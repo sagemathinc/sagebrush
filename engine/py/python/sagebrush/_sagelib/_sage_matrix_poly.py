@@ -300,7 +300,13 @@ def _solve_over_one(f, op=None, left=False):
                 if P is None:
                     raise TypeError("no common canonical parent for objects with parents: '%s' and '%s'" % (R, S))
                 self, b = (_in_ring(P, _plain_over(A)) for A in (self, b))
+                if not extend and type(P).__name__ != "_FractionField":
+                    import _sage_matrix_more
+                    return _sage_matrix_more.solve_in_polynomials(self, b, P)
                 return type(self).solve_right.__wrapped__(self, b, check, extend=extend)
+            if not extend and R is S and type(R).__name__ != "_FractionField" and R is not _sa().SR:
+                import _sage_matrix_more
+                return _sage_matrix_more.solve_in_polynomials(self, b, R)
         return f(self, b, check, extend=extend)
     return g
 
