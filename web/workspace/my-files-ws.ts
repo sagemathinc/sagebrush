@@ -335,8 +335,15 @@ export function myFilesFiles(ws: Workspace, o: MyFilesOptions): Files & Copy {
       const f = await ws.stat(at(folder));
       if (f?.kind !== "folder") return false;
       // (each as it is now, if its contents are those: that revision is what may go)
-      const inIt = async () => (await ws.list(f.path, { recursive: true })).filter((e) => e.kind !== "folder"), l = await inIt(), ours = await owned(l);
-      if (l.length !== files.size) return false;
+      // (null: a folder in it holds none of `files`, and the volume says nothing of that one: somebody made it here)
+      const theirs = new Set<string>();
+      for (const p of files.keys()) for (let i = p.lastIndexOf("/"); i > 0; i = p.lastIndexOf("/", i - 1)) theirs.add(p.slice(0, i));
+      const inIt = async () => {
+        const all = await ws.list(f.path, { recursive: true });
+        return all.every((e) => e.kind !== "folder" || theirs.has(relOf(e.path) ?? "")) ? all.filter((e) => e.kind !== "folder") : null;
+      };
+      const l = await inIt(), ours = await owned(l ?? []);
+      if (l?.length !== files.size) return false;
       const was = new Map<string, ReturnType<typeof asRead> & { rev: number }>();
       for (const e of l) {
         const rel = relOf(e.path), sha = rel === null ? undefined : files.get(rel), r = sha === undefined || e.remote || e.missing || !ours(e) ? null : await still(rel!, e, sha);
@@ -346,14 +353,16 @@ export function myFilesFiles(ws: Workspace, o: MyFilesOptions): Files & Copy {
       // (asked again as it goes, holding the lock that every change of them waits for)
       const same = async () => {
         const now = await inIt();
-        if (now.length !== was.size) return false;
+        if (now?.length !== was.size) return false;
         for (const e of now) {
           const w = was.get(e.path);
           if (!w || e.kind !== w.kind || e.ref !== w.ref || e.fid !== w.fid || e.created !== w.created || (e.kind === "file" ? e.rev ?? 0 : ((await ws.contents(e)) as { rev?: number } | undefined)?.rev ?? 0) !== w.rev) return false;
         }
         return true;
       };
-      return unless(ws.remove(f.path, asRead(f), undefined, { still: same }));
+      // (Trash can't take it whole: too deep there, or its name with " (2)" too long. Refused before anything moved: its
+      //  files then go one by one)
+      return unless(ws.remove(f.path, asRead(f), undefined, { still: same })).catch((x) => { if (["invalid", "limit"].includes(codeOf(x) ?? "")) return false; throw x; });
     },
     async rename(from, to, expect) {
       here();

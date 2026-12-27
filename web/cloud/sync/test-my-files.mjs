@@ -1281,6 +1281,29 @@ try {
     const kept62 = [await at62(g), await at62(a)];
     ok(kept62.every((x) => J(x.here) === J(["/w62b/", "/w62b/mine.txt", ...under("/w62c")].sort())), "62: …renamed there as a file is made in it here: that file stays, the others are at the new name", kept62);
     await a.ev(`Promise.all([ws.remove("/w62b"), ws.remove("/w62c")]).then(() => true)`); await trySend(a); await trySend(g);
+    // (an empty folder somebody made in it here isn't the other browser's to delete)
+    await a.ev(`put("/w62d/x.txt", "x").then(() => true)`); await trySend(a); await trySend(g);
+    await g.ev(`ws.mkdir("/w62d/mine/more", { parents: true }).then(() => true)`);
+    await a.ev(`ws.rename("/w62d", "/w62e").then(() => true)`); await trySend(a); await trySend(g);
+    const empty62 = await at62(g);
+    ok(J(empty62.here) === J(["/w62d/", "/w62d/mine/", "/w62d/mine/more/", "/w62e/", "/w62e/x.txt"]) && empty62.trash.includes("/w62d/x.txt"), "62: …an empty folder made in it here: that one stays where it is", empty62);
+    // (what Trash can't take whole goes file by file, and the sync goes on: one too deep there, one whose name with " (2)" is too long)
+    const deep = "/w62f" + "/d".repeat(30), long = "/w62" + "l".repeat(251);
+    await a.ev(`(async () => { await put(${J(deep + "/x.txt")}, "x"); await put(${J(long + "/x.txt")}, "1"); })()`); await trySend(a); await trySend(g);
+    await a.ev(`ws.remove(${J(long)}).then(() => ws.rename("/w62f", "/w62j")).then(() => true)`); await trySend(a); await trySend(g);
+    await a.ev(`(async () => { await put(${J(long + "/x.txt")}, "2"); await put("/w62g.txt", "after"); })()`); await trySend(a); await trySend(g);
+    await a.ev(`ws.remove(${J(long + "/x.txt")}).then(() => put("/w62g.txt", "after that")).then(() => true)`); await trySend(a); await trySend(g);
+    const hard = await at62(g), after62 = await g.ev(`get("/w62g.txt")`);
+    ok(hard.here.includes("/w62j" + "/d".repeat(30) + "/x.txt") && !hard.here.includes(deep + "/x.txt") && !hard.here.includes(long + "/x.txt") && hard.trash.includes(deep + "/x.txt") && hard.trash.includes(long + "/") && hard.trash.includes(long + "/x.txt") && after62 === "after that", "62: …a folder Trash can't take whole: its files go one by one, and the syncs after it are done", { after62, here: hard.here.map((x) => x.slice(0, 12) + "…" + x.slice(-12)), trash: hard.trash.map((x) => x.slice(0, 12) + "…" + x.slice(-12)) });
+    // (a file written here once the sync has listed it, and one written as the folder goes: kept, with what was written)
+    for (const [k, when] of [["h", "stat"], ["i", "remove"]]) {
+      await a.ev(`(async () => { await put("/w62${k}/x.txt", "x"); await put("/w62${k}/y.txt", "y"); })()`); await trySend(a); await trySend(g);
+      await a.ev(`ws.remove("/w62${k}").then(() => true)`); await trySend(a);
+      await g.ev(`(() => { const was = ws.${when}; ws.${when} = async function (p, ...x) { if (p === "/w62${k}") { delete ws.${when}; await put("/w62${k}/x.txt", "typed here"); globalThis.typed62 = "${k}"; } return was.call(ws, p, ...x); }; return true; })()`); await trySend(g);
+      const typed = [await g.ev(`get("/w62${k}/x.txt")`), await g.ev("globalThis.typed62"), (await at62(g)).trash.includes(`/w62${k}/`)];
+      ok(J(typed) === J(["typed here", k, false]), `62: …a file in it written here ${when === "stat" ? "after the sync has listed it" : "as the folder goes"}: kept as written`, typed);
+      await trySend(g); await trySend(a);
+    }
     await g.send("Page.close").catch(() => {});
   }
 
