@@ -27,3 +27,10 @@ Beside `test_numpy_rational.deviations.md` and `test_numpy_rational_scalars.devi
 | `np.maximum([1, 2], Decimal(2))` | TypeError | [Decimal('2'), 2], object |
 
 `np.linalg.norm([b, b])` is of the same kind: 9223372036854775808*sqrt(2) in Sage, 1.3043817825332783e+19 as a float64 here.
+
+**4. `np.reciprocal` of an integer 0 (by choice).** 0 has no reciprocal. Sage prints what NumPy's loop leaves, the least int64 or int32 (0 for int8 and int16), with a warning. In a session of Sage's we raise ZeroDivisionError, as `1/0` does. Under `np.errstate(divide="ignore")`, and where `where=` or `out=` is given, the answer is 0 for every integer type, as in Python mode, which is unchanged.
+
+| Input | Sage 10.10 | Sagebrush |
+|---|---|---|
+| `np.reciprocal([QQ(0)])` | [-9223372036854775808], int64 | ZeroDivisionError |
+| `np.reciprocal(np.array([0, 2], dtype=np.int8))` | [0, 0], int8 | ZeroDivisionError |

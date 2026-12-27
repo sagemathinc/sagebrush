@@ -80,3 +80,7 @@ show("eye(4/2, 3)", lambda: np.eye(4/2, 3))
 show("eye(3, k=QQ(1))", lambda: np.eye(3, k=QQ(1)))
 show("eye(3/2)", lambda: np.eye(3/2))
 
+print("# reciprocals of integers")
+show("reciprocal([QQ(1), QQ(2), QQ(-1)])", lambda: np.reciprocal([QQ(1), QQ(2), QQ(-1)]))
+show("reciprocal([1.0r, 0.0r])", lambda: np.reciprocal([1.0r, 0.0r]))
+show("reciprocal where it exists", lambda: np.reciprocal(np.array([0, 1]), where=[False, True], out=np.array([7, 7])))

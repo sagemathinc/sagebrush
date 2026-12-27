@@ -14061,6 +14061,12 @@ newBuiltinModule("_numpy", (m) => {
       const a = pyScalar(x, true), b = pyScalar(ret0(r), true);
       if (a?.dt?.isInt && b && (op === "negative" || scalarBig(a) < 0n) && -scalarBig(a) !== scalarBig(b)) scalarStatus("over", `scalar ${op}`);
     }
+    // (an integer has no reciprocal of 0: in a session of Sage's an error, as 1/0 there, not the least integer
+    // that NumPy leaves with a warning; under errstate(divide="ignore") the 0 of Python mode)
+    if (op === "reciprocal" && ufunc && r.dt.isInt && scalarModes.divide !== "ignore" && Obj.lookupType(T.int, "is_prime") !== undefined) {
+      const z = operand(x).arr;
+      loop1(z.shape, z.strides, z.offset, (p) => { if (z.data[p] === 0) raise(T.ZeroDivisionError, "np.reciprocal: an integer array has no reciprocal of 0"); });
+    }
     // (a 0-d result, of a 0-d array too, NumPy's scalar)
     return ret0(r);
   });
