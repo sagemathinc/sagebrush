@@ -114,7 +114,9 @@ export function pointerDrag(e, { grip, view: look, ghost: drawn, cls, held, begi
     view.scroller.scrollBy({ top: e.deltaY * (e.deltaMode === 1 ? 40 : e.deltaMode === 2 ? view.bottom - view.top : 1), behavior: "instant" });
     mark();
   }, { capture: true, passive: false });
-  for (const type of ["pointercancel", "lostpointercapture"]) listen(type, (e) => { if (e.pointerId === id) stop(); });
+  // (a finger has what it pressed from the start: that is let go as the grip takes it, and isn't the end)
+  listen("pointercancel", (e) => { if (e.pointerId === id) stop(); });
+  listen("lostpointercapture", (e) => { if (e.pointerId === id && e.target === grip) stop(); });
   listen("blur", stop);
   return stop;
 }

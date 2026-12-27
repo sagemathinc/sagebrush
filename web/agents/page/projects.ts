@@ -221,7 +221,7 @@ export function projectMenu(id: string, at: HTMLElement) {
 export function sectionMenu(key: string, at: HTMLElement, items: (item: (label: string, f: () => void, danger?: boolean) => void) => void) {
   document.querySelector(".tmenu")?.remove();
   // (a computer's ⋯ goes with what it was for: then its heading)
-  const back = () => ((h) => (h?.querySelector<HTMLElement>(".thread-more") ?? h?.querySelector<HTMLElement>(".thost-name"))?.focus({ preventScroll: true }))(document.querySelector(`#threads .thost[data-key="${key}"]`));
+  const back = () => { const h = document.querySelector(`#threads .thost[data-key="${key}"]`); (h?.querySelector<HTMLElement>(".thread-more") ?? h?.querySelector<HTMLElement>(".thost-name"))?.focus({ preventScroll: true }); };
   const menu = el("div", { className: "tmenu" });
   menu.setAttribute("role", "menu");
   items((label, f, danger = false) => {

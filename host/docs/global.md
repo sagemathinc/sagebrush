@@ -75,6 +75,16 @@ A project is a **tag** with an id that never changes (`pj-` and 16 letters) and 
 
 Notes and threads of a project stay on the host they were written on, as every tag's. Its agents on several hosts write to each other with messages, and to `global`.
 
+## The order of a project's or a host's agents
+
+A part of the chat list goes by the latest activity until the person drags a row in it, or presses Move up or Move down in a chat's menu. From then on it stays as they made it, in every browser of theirs. That order is a record of kind `order`, only ever signed by a browser of the person's: `of` is `or-` and the project's or the host's id, and `ids` its agents, from the top. "Sort by latest activity" writes one with no ids.
+
+- Of its versions one counts, as of a bookmark's: the highest number, then the highest id. So two browsers that sort at once end with the same order, that of one of them.
+- An agent the order doesn't have isn't lost: it stands at the top, as a new one does, the latest made first. One that the order has and this browser's list doesn't (its host is offline, say) keeps its place in the record.
+- Pinned chats stay above the others, each group in the record's order.
+- A copy from before this kind refuses it, so a host has to be updated to carry it. Till then the order holds in the browser it was made in, and goes to the others once a host takes it.
+- The page keeps what it last knew in its own storage, so that the list is in that order from its first drawing (`web/agents/page/agent-order.ts`). The order of the chats "In this browser" is only there.
+
 ## Bookmarks and history
 
 Two kinds, only ever signed by a browser of the person's ([design/bookmarks.md](../../design/bookmarks.md)). `mark`: a bookmark, one for each thing (`of`: a hash of its address), with a few lines of it; taken off, a version with `gone` and none of its words. `seen`: what was opened in one browser in one week. A copy from before these kinds refuses them, so a host has to be updated to carry them.
@@ -163,14 +173,14 @@ A post wakes nobody unless the person asks. Then the page gives it to each conne
 | | Kept |
 |---|---|
 | A note | the last two versions by each one who wrote any (an undo goes back to the one before), and of a browser's the last two that say whose words they are. So the version in force always stays |
-| A bookmark | the version that counts: the highest number, then the highest id, the same one in every copy |
+| A bookmark, or the order of a project's or a host's agents | the version that counts: the highest number, then the highest id, the same one in every copy |
 | A week of history | the last version; of two that didn't see each other (two tabs, say), both, till one comes after them |
 | A browser's week of history | the last version, for a year after it came |
 | A thread that was ended | 14 days after the last word in it |
 | Any other thread | 60 days after the last word in it |
 | A thread in which the person said something they haven't ended or withdrawn (one that was to hold until a day, too) | for good |
 | A thread with a question nobody answered, or a rule the person hasn't kept or dropped | until that's done, then as above |
-| What the person wrote and no host has yet, older versions too (of a bookmark or a week of history, only the last) | until a host has it |
+| What the person wrote and no host has yet, older versions too (of a bookmark, an order or a week of history, only the last) | until a host has it |
 | What the person said of their browsers and hosts | for good |
 
 **The days are those a copy has lived with a record**, not dates. Each copy looks every six hours and as it starts, and counts the time since it last looked: at most a day, and never less than nothing. So a wrong clock makes nothing old, and a computer that was off for months is a day older. What others say of a record's age is only shown. A host keeps this count in `ages.json`, beside its records; if that can't be read, it counts from then on. A page keeps it with its records.
