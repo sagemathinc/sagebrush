@@ -81,6 +81,8 @@ export type SessionsOptions = {
   addTtlMs?: number;
   maxDevices?: number;
   onChange?: (e: SessionEvent) => void;
+  /** a device is about to be removed, or signed out: no older copy of the file may ever come back (release/upgrade.ts endTrial) */
+  beforeRemove?: () => void;
 };
 
 export class DeviceError extends Error {}
@@ -93,7 +95,7 @@ const MSG: Record<Refusal, string> = {
   "bad-code": "That pairing code is wrong, or a newer link has replaced this one. Open the newest link from the host's own terminal or panel. " + NEW_LINK + ".",
   locked: "Pairing is locked after too many wrong codes. A new link made on the host itself unlocks it. " + NEW_LINK + ".",
   expired: "This pairing link has expired. " + NEW_LINK + ".",
-  removed: "This device was removed from this host. To use it again, it makes a new key and pairs again.",
+  removed: "This device was removed from this host. To use it again, pair it with a new link. " + NEW_LINK + ".",
   full: "This host has as many devices as it keeps: remove one first.",
   kind: "This device paired as another kind of client.",
 };
@@ -109,7 +111,7 @@ export class Sessions {
   private wrong = 0;
   private locked = false;
   private pending = new Map<string, { fingerprint: string; expires: number; by: string; name: string; kind: ClientKind }>();
-  readonly o: Required<Omit<SessionsOptions, "onChange">> & Pick<SessionsOptions, "onChange">;
+  readonly o: Required<Omit<SessionsOptions, "onChange" | "beforeRemove">> & Pick<SessionsOptions, "onChange" | "beforeRemove">;
 
   constructor(o: SessionsOptions) {
     const D = DEFAULTS;
@@ -222,6 +224,7 @@ export class Sessions {
   leave(key: string): void {
     this.mustBe(key);
     const devices = new Map(this.devices), d = devices.get(key)!; devices.delete(key);
+    this.o.beforeRemove?.();
     this.commit(devices, this.removed, this.without(key).set(key, { ...d, left: this.now() }));
     this.emit({ type: "left", key });
   }
@@ -270,6 +273,7 @@ export class Sessions {
     const was = this.devices.has(key) || this.left.has(key) || this.pending.has(key);
     const devices = new Map(this.devices); devices.delete(key);
     const removed = new Set(this.removed); removed.delete(key); removed.add(key);
+    this.o.beforeRemove?.();
     this.commit(devices, removed, this.without(key));
     this.pending.delete(key);
     this.emit({ type: "removed", key });

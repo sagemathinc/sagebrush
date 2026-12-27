@@ -96,6 +96,10 @@ export type ChainDevice = {
   readonly id: string; readonly name: string; readonly kind: string; readonly sign: Uint8Array; readonly signKey: string; readonly kem: Uint8Array;
   readonly added: number; readonly removed: number | null;
   readonly provisioned: { reservation: string; instance: string | null; retireOn: string | null; approved: "start" | "card" } | null;
+  /** the device that let it in; null: the account's first one, or one that came in with the recovery code */
+  readonly by: string | null;
+  /** whether it came in with the recovery code, or was let in, at any remove, by one that did */
+  readonly code: boolean;
 };
 
 const req = <T>(r: IDBRequest<T>) => new Promise<T>((ok, no) => { r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); });
@@ -206,6 +210,8 @@ async function fetchChain(t: Transport, expect: string | null): Promise<{ accoun
  */
 export class DeviceKeys implements OpKeys {
   readonly device: { readonly id: string; sign(bytes: Uint8Array): Promise<Uint8Array> };
+  /** the site this key chain is for, as its entries name it */
+  get site(): string { return this.ctx.aud; }
   /** whether this device's recovery code may never have been saved (see DeviceRecord.recoveryShown) */
   get recoveryUnconfirmed(): boolean { return this.#unconfirmed && (this.rec.newCode ?? this.state.recovery.signKey) === this.state.recovery.signKey; }
   #unconfirmed: boolean;
@@ -947,7 +953,7 @@ function viewOf(state: State): ChainView {
       return p !== null && d && d.added <= p && (d.removed === null || d.removed > p) ? new Uint8Array(d.sign) : null;
     },
     epochAt: (h: string) => { const p = position(h); return p === null ? null : (E.epochAt(state, p)?.n ?? null); },
-    device: (id: string) => { const d = state.devices.get(id); return d ? { added: d.added, removed: d.removed } : null; },
+    device: (id: string) => { const d = state.devices.get(id); return d ? { added: d.added, removed: d.removed, kind: d.kind } : null; },
   });
 }
 

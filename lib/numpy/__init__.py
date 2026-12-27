@@ -1235,7 +1235,7 @@ def can_cast(from_, to, casting="safe"):
     if mode not in _CASTINGS:
         raise ValueError("casting must be one of 'no', 'equiv', 'safe', 'same_kind', 'unsafe' (got %r)" % (casting,))
     casting = mode
-    a = from_.dtype if isinstance(from_, (ndarray, str_)) else dtype(from_)
+    a = from_.dtype if isinstance(from_, (ndarray, str_, _matrix_type)) else dtype(from_)
     if a == b or casting == "unsafe":
         return True
     # (an unsized string target, str or 'U0', takes any string of its kind, in every mode)
@@ -1325,13 +1325,13 @@ def array(object, dtype=None, *, copy=True, order="K", subok=False, ndmin=0, ndm
         dtype = d if d is not None else _array_dtype(dtype)
     if order is not _ORDER_K and not (type(order) is str and order in _ORDERS):
         order = _array_order(order)
+    if subok and _matrix_type and isinstance(object, _matrix_type):
+        return _load_matrix().kept(object, array(object._a, dtype, copy=copy, order=order, ndmin=ndmin, ndmax=ndmax, like=like))
     if type(ndmax) is not int or ndmax != 64 or like is not None:
         from numpy._creation import array_ndmax
-        r = array_ndmax(_matrices_in(object, dtype), dtype, copy, order, ndmin, ndmax, like)
-        return _as_matrix(r) if subok and isinstance(object, _matrix_type) else r
+        return array_ndmax(object, dtype, copy, order, ndmin, ndmax, like)
     if _matrix_type:
-        r = _np.array(_matrices_in(object, dtype), dtype, copy, ndmin, order)
-        return _as_matrix(r) if subok and isinstance(object, _matrix_type) else r
+        return _np.array(_matrices_in(object, dtype), dtype, copy, ndmin, order)
     return _np.array(object, dtype, copy, ndmin, order)
 
 
@@ -1361,8 +1361,9 @@ def asarray(a, dtype=None, order=None, *, device=None, copy=None, like=None):
 
 
 def asanyarray(a, dtype=None, order=None, *, device=None, copy=None, like=None):
-    r = asarray(a, dtype, order, device=device, copy=copy, like=like)
-    return _as_matrix(r) if isinstance(a, _matrix_type) else r
+    if isinstance(a, _matrix_type):
+        return _load_matrix().kept(a, asarray(a._a, dtype, order, device=device, copy=copy, like=like))
+    return asarray(a, dtype, order, device=device, copy=copy, like=like)
 
 
 def _unmatrix(x):
@@ -1372,10 +1373,14 @@ def _unmatrix(x):
     return type(x)([_unmatrix(v) for v in x]) if type(x) in (list, tuple) and _np._holds_matrix(x, True) else x
 
 
-def _matrices_in(x, dt):
+def _matrices_in(x, dt, ndmax=64):
     # (a list for an object array: the elements of its matrices, as of any arrays, where their shapes agree; where they
-    # don't, the matrices themselves)
-    if _matrix_type and dt is not None and type(x) in (list, tuple) and _np._holds_matrix(x, True) and _dtype_of(dt).kind == "O":
+    # don't, or ndmax ends the shape before them, the matrices themselves. For an array of strings: of their elements)
+    if _matrix_type and dt is not None and type(x) in (list, tuple) and _np._holds_matrix(x, True) and (kind := _dtype_of(dt).kind) in "OU":
+        if kind == "U":
+            return _unmatrix(x)
+        if ndmax < 64:
+            return x
         u = _unmatrix(x)
         if _np.array(u, dt, True, 0, "K").ndim > _np.array(x, dt, True, 0, "K").ndim:
             return u
@@ -1485,7 +1490,8 @@ def ascontiguousarray(a, dtype=None, *, like=None):
 
 def asfortranarray(a, dtype=None, *, like=None):
     """The array in Fortran order: itself if it is already, else a copy."""
-    a = asarray(a, dtype, like=like)
+    # (data that is no array yet is made in the order, which gives an axis of length 1 its stride there)
+    a = asarray(a, dtype, None if isinstance(a, (ndarray, _matrix_type)) else "F", like=like)
     if a.ndim == 0:
         a = a.reshape(1)
     if _contiguous(a, True):
@@ -1544,7 +1550,10 @@ def _check_like(like):
     if like is None:
         return
     from _pyjs_types import lookup
-    if lookup(type(like), "__array_function__")[0]:
+    own, f = lookup(type(like), "__array_function__")
+    if own:
+        if f is None:
+            f()  # (NumPy calls it: its TypeError)
         raise NotImplementedError("__array_function__ (NEP 18) is not supported yet")
     if not isinstance(like, (ndarray, _matrix_type)):
         raise TypeError("The `like` argument must be an array-like that implements the `__array_function__` protocol.")
@@ -1742,6 +1751,8 @@ def full(shape, fill_value, dtype=None, order="C", *, device=None, like=None):
         # dtype: its str, as NumPy's object-to-string cast; a sequence such as
         # a range is its items, as NumPy discovers it)
         fill_value = str(fill_value)
+    if given and dtype.kind in "biufc" and _builtins.any([n <= 0 for n in dims]) and (fill_value is None or isinstance(fill_value, (str, bytes))):
+        fill_value = 0  # (an empty array reads no value, nor does one refused for its shape)
     # (an object array given as the fill: cast as NumPy's copyto casts it,
     # its astype from object, each item checked: np.full(1, np.array([2**63],
     # dtype=object), dtype=np.int64) is NumPy's OverflowError, nan its
@@ -2424,6 +2435,8 @@ def _fromiter_item(d, v):
     a value array(values, d) takes as it is, or NumPy's error for v. (The items _fromiter_fast lets through need
     nothing; anything else is converted alone)"""
     k = d.kind
+    if isinstance(v, _matrix_type):
+        v = v._a  # (an array as any)
     # (a sequence is no dimension: NumPy's error for it, not one for its contents)
     if isinstance(v, (list, tuple, range)) or (isinstance(v, ndarray) and v.ndim > 0):
         raise _fromiter_item_error(d, v)
@@ -2458,17 +2471,19 @@ def _fromiter_item(d, v):
 
 
 _FROMITER_NO_ARG = object()
+_FROMITER_ARGS = {"iter": 1, "dtype": 2, "count": 3, "like": 4}
 
 
-def _fromiter_like(like, args):
+def _fromiter_like(like, args, kw):
     """NumPy's like= of fromiter: NotImplemented to go on as without it (an ndarray or a matrix), else the
-    result of like's __array_function__, or NumPy's TypeError for a like without one"""
-    f = getattr(type(like), "__array_function__", None)
-    if f is None:
+    result of like's __array_function__, given the arguments as the call had them, or NumPy's TypeError for a like
+    without one (one that is None is called, its TypeError)"""
+    f = getattr(type(like), "__array_function__", _FROMITER_NO_ARG)
+    if f is _FROMITER_NO_ARG:
         if isinstance(like, (ndarray, _matrix_type)):
             return NotImplemented
         raise TypeError("The `like` argument must be an array-like that implements the `__array_function__` protocol.")
-    r = f(like, fromiter, (type(like),), args, {})
+    r = f(like, fromiter, (type(like),), args, kw)
     if r is NotImplemented:
         raise TypeError("no implementation found for 'numpy.fromiter' on types that implement __array_function__: "
                         f"[{type(like)!r}]")
@@ -2496,7 +2511,7 @@ def fromiter(iter=_FROMITER_NO_ARG, dtype=_FROMITER_NO_ARG, count=_FROMITER_NO_A
     if not -(1 << 63) <= n < (1 << 63):
         raise OverflowError("Python int too large to convert to C ssize_t")
     if like is not None:
-        r = _fromiter_like(like, (iter, dtype) + (() if count is _FROMITER_NO_ARG else (count,)))
+        r = _fromiter_like(*like)  # (_fromiter_call's)
         if r is not NotImplemented:
             return r
     # (the iterator made once, and only its __next__ used after)
@@ -2531,7 +2546,7 @@ def fromiter(iter=_FROMITER_NO_ARG, dtype=_FROMITER_NO_ARG, count=_FROMITER_NO_A
             append(v)
         elif k == "b":
             # (its truth, as NumPy's bool, but for an array of other than one element)
-            if isinstance(v, ndarray) and v.size != 1:
+            if isinstance(v, (ndarray, _matrix_type)) and v.size != 1:
                 raise ValueError("setting an array element with a sequence.")
             append(_builtins.bool(v))
         else:
@@ -2541,7 +2556,33 @@ def fromiter(iter=_FROMITER_NO_ARG, dtype=_FROMITER_NO_ARG, count=_FROMITER_NO_A
         for i, v in enumerate(values):
             out[i] = v
         return out
+    if not values:
+        # (NumPy's array of no items has the stride of its type)
+        return _np._own(empty(1, dtype=d)[:0], True)
     return array(values, dtype=d)
+
+
+def _fromiter_call(f):
+    """np.fromiter: f, its arguments checked as NumPy's C function does, and like given to it as (like, args, kw): like's
+    __array_function__ gets the arguments as the call has them, by position or by name"""
+    def fromiter(*args, **kw):
+        if not kw and len(args) < 4:
+            return f(*args)
+        if len(args) > 3:
+            raise TypeError("fromiter() takes at most %d %sarguments (%d given)"
+                            % ((3, "positional ", len(args)) if len(args) + len(kw) < 5 else (4, "", len(args) + len(kw))))
+        for k in kw:
+            if k not in _FROMITER_ARGS:
+                raise TypeError("fromiter() got an unexpected keyword argument '%s'" % k)
+            if _FROMITER_ARGS[k] <= len(args):
+                raise TypeError("argument for fromiter() given by name ('%s') and position (%d)" % (k, _FROMITER_ARGS[k]))
+        like = kw.pop("like", None)
+        return f(*args, **kw) if like is None else f(*args, like=(like, args, dict(kw)), **kw)
+    fromiter.__qualname__, fromiter.__doc__, fromiter.__wrapped__ = f.__qualname__, f.__doc__, f
+    return _stands_for_c(fromiter, None)
+
+
+fromiter = _fromiter_call(fromiter)
 
 
 # (the types of items an object array takes from array(values, object) as they are, none of them a sequence)
@@ -6353,12 +6394,34 @@ def nanargmin(a, axis=None):
     return _argmin0(_nanfill(a, inf), axis)
 
 
+# (from this many floats on, in rows of a thousand or more, median and quantile ask a compiled selection for the few
+# places they read, engine/algo-records-quantiles, instead of sorting: sooner once it is loaded, which takes as long as
+# sorting a million)
+_SELECT_FROM, _SELECT_FIRST = 200_000, 1_000_000
+
+
+def _large_rows(a, places, *args):
+    # (the sorted rows of a, its last axis, as far as they are read; None: sort)
+    if a.size < _SELECT_FROM or a.shape[-1] < 1000 or a.dtype.kind != "f":
+        return None
+    import sys
+    if a.size < _SELECT_FIRST and "_packs.records_quantiles" not in sys.modules:
+        return None
+    try:
+        from _packs import records_quantiles as _rq
+        return _rq.rows(a, getattr(_rq, places)(a.shape[-1], *args))
+    except (ImportError, MemoryError, RuntimeError):
+        return None  # (no kernel here: a page without a connection, or no room for it)
+
+
 def median(a, axis=None, out=None, overwrite_input=False, keepdims=False):
     # (as NumPy's _median: the mean of the middle element, or of the two middle ones, so an integer array gives
     # float64 and a float array keeps its type; a NaN in a slice makes its median NaN)
     # (a whole float64 or integer ndarray: one runtime call, the same value; None where the general path answers)
-    if axis is None and out is None and not keepdims and type(a) is ndarray and not _fp_watch:
-        r = _np.median_flat(a)
+    large = None
+    if axis is None and out is None and not keepdims and type(a) is ndarray:
+        large = _large_rows(a.ravel(), "middle")
+        r = _np.median_flat(a) if large is None and not _fp_watch else None
         if r is not None:
             return r
     a = asarray(a)
@@ -6368,12 +6431,13 @@ def median(a, axis=None, out=None, overwrite_input=False, keepdims=False):
     if out is not None:
         return _median_out(a, axis, out, keepdims)
     if axis is None:
-        ax, s = 0, sort(a.ravel())
+        ax, s = 0, sort(a.ravel()) if large is None else large
     else:
         # (the axes as NumPy's _ureduce reads them, normalize_axis_tuple's: one or several, a list, an array or a
         # range, moved last and taken as one; keepdims keeps each of them)
         ax = _normalize_axis_tuple(axis, a.ndim)
-        s = sort(_axes_last(a, ax), axis=-1)
+        s = _axes_last(a, ax)
+        s = _large_rows(s, "middle") or sort(s, axis=-1)
     n = s.shape[-1]
     k = n // 2
     r = _mean0(s[..., k:k + 1] if n % 2 else s[..., _builtins.max(k - 1, 0):k + 1], axis=-1)
@@ -6532,7 +6596,9 @@ def _quantile(a, qa, weak_q, axis, method, keepdims, out_of_range, out=None):
         axes = _normalize_axis_tuple(axis, a.ndim)
         a = _axes_last(a, axes)
         axis = a.ndim - 1
-    s = moveaxis(sort(a, axis=axis), axis, -1)
+    s = _large_rows(a, "quantile", qa, method) if method in _QUANTILE_METHODS else None  # (axis is a's last)
+    if s is None:
+        s = moveaxis(sort(a, axis=axis), axis, -1)
     n = s.shape[-1]
     if method not in _QUANTILE_METHODS:
         raise ValueError("%r is not a valid method. Use one of: dict_keys(%r)" % (method, list(_QUANTILE_METHODS)))
@@ -6591,7 +6657,10 @@ def _quantile(a, qa, weak_q, axis, method, keepdims, out_of_range, out=None):
             prev = floor(index)
             g = index - prev
             take_prev = g == 0 if method == "inverted_cdf" else (g == 0 and prev % 2 == 1)
-            vals.append(s[..., _builtins.max(int(prev if take_prev else prev + 1), 0)])
+            k = _builtins.max(int(prev if take_prev else prev + 1), 0)
+            if k >= n > 0:  # (n q - 1 in an unsigned q's own type, at 0: NumPy's partition refuses it)
+                raise ValueError(f"kth(={k}) out of bounds ({n})")
+            vals.append(s[..., k])
             continue
         if method in ("lower", "higher", "nearest"):
             virtual = (n - 1) * qq
@@ -11177,6 +11246,8 @@ def frombuffer(buffer, dtype=float, count=-1, offset=0, *, like=None):
     """A one-dimensional view of the buffer, in the dtype's byte order."""
     if like is not None:
         _check_like(like)
+    if isinstance(buffer, _matrix_type):
+        return _np._over(_np.frombuffer(buffer._a, dtype, count, offset), buffer)
     return _np.frombuffer(buffer, dtype, count, offset)
 
 
@@ -11630,7 +11701,75 @@ def poly(seq_of_zeros):
     return a
 
 
+def _poly_roots(p, eigenvalues):
+    """The roots of p (highest power first, its ends not 0) from a function that gives the eigenvalues of its companion matrix.
+
+    They are the eigenvalues themselves where these are good roots; else (multiple, clustered or badly scaled roots), and
+    above degree 75 or 16 for complex coefficients, those of the packs' kernel, in the eigenvalues' order."""
+    if len(p) == 2:
+        return eigenvalues()
+    r, c = None, [_math.hypot(c.real, c.imag) for c in p.tolist()]
+    # (a coefficient, or a ratio of two, that isn't finite has no companion matrix)
+    if len(p) <= (17 if p.dtype.kind == "c" else 76) and _builtins.sum(c) / c[0] < (1e38 if p.dtype in (float32, complex64) else 1e308):
+        r = eigenvalues()
+        if _good_roots(p, r):
+            return r
+    try:
+        from _packs.roots_poly_roots import roots
+        z = roots(p, r)
+    except (ImportError, RuntimeError):  # (without the packs: as NumPy)
+        z = None
+    if z is None:
+        return eigenvalues()
+    # (rounded here, as eigenvalues come: a caller that sorts them sorts the rounded ones)
+    return z.astype(complex64) if p.dtype in (float32, complex64) else z
+
+
+def _good_roots(p, r):
+    """Whether each r is within about 1e-13 of a root of p (single precision: 2e-6), and each of another one.
+
+    Newton's step from r, with what rounding may hide of p(r), bounds the distance to the nearest root: at most n such steps.
+    Roots further apart than that are different ones, so then all are found.  (In Python's numbers: arrays this short cost more.)"""
+    eps, tol = (2.0**-23, 2e-6) if r.dtype in (float32, complex64) else (2.0**-52, 1e-13)
+    size, real = _builtins.abs, p.dtype.kind != "c"
+    p = p.tolist()
+    while _builtins.max(map(size, p)) < 2.0**-500:  # (their products below would be lost beneath the smallest double)
+        p = [c * 2.0**500 for c in p]
+    p, r = [(c.real, c.imag, size(c)) for c in p], sorted([(z.real, z.imag) for z in r.tolist()])
+    for i, (x, y) in enumerate(r):
+        a = _math.hypot(x, y)
+        for u, w in r[i + 1:]:
+            if u - x > 1e4 * tol * a:
+                break
+            if size(w - y) <= 1e4 * tol * a:
+                return False
+        if real and y < 0:  # (its conjugate is there too)
+            continue
+        v = w = d = e = s = 0.0  # p(r) = v + iw, p'(r) = d + ie
+        for b, c, m in p:
+            t = d * x - e * y + v
+            e = d * y + e * x + w
+            d = t
+            t = v * x - w * y + b
+            w = v * y + w * x + c
+            v = t
+            s = s * a + m
+        # (a comparison with NaN is False: overflow, a root 0)
+        if not size(v) + size(w) + eps * s <= tol * a * _math.hypot(d, e):
+            return False
+    return True
+
+
 def roots(p):
+    return _roots(p, _poly_roots)
+
+
+def _companion_roots(p):
+    """What NumPy's roots gives: the companion matrix's eigenvalues, whatever error they have (for Sage mode)."""
+    return _roots(p, lambda p, eigenvalues: eigenvalues())
+
+
+def _roots(p, solve):
     p = atleast_1d(p)
     if p.ndim != 1:
         raise ValueError("Input must be a rank-1 array.")
@@ -11643,10 +11782,12 @@ def roots(p):
         p = p.astype(float)
     N = len(p)
     if N > 1:
-        # (the companion matrix's eigenvalues, complex for complex coefficients)
-        A = diag(ones((N - 2,), p.dtype), -1)
-        A[0, :] = -p[1:] / p[0]
-        r = _to_real_if_imag_zero(linalg.eigvals(A), A)
+        def eigenvalues():
+            # (the companion matrix's, complex for complex coefficients)
+            A = diag(ones((N - 2,), p.dtype), -1)
+            A[0, :] = -p[1:] / p[0]
+            return linalg.eigvals(A)
+        r = _to_real_if_imag_zero(solve(p, eigenvalues), p)
     else:
         r = array([])
     return hstack((r, zeros(trailing_zeros, r.dtype)))
