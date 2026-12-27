@@ -317,6 +317,16 @@ const lose1 = (W, f) => { W.on = () => Promise.resolve(); W.eat = (_a, _b, m) =>
   ok(/^(Not delivered|There).* no agent [^]*shares a tag/.test(s[3]) && /^Delivered/.test(s[4]), "…with none it's refused, and a second after there's one again it's delivered", s.slice(3));
   W.end();
 }
+for (const offline of [false, true]) {
+  const W = await two(), a = W.agent(0, 0), b = W.agent(1, 0), [A, B] = W.hosts;
+  await W.on(0, 1); W.off(0, 1);
+  const r = await W.send(0, a, "a-1-0@big-server", "discard this");
+  chmodSync(A.dir, 0o500); W.part(0, 1); chmodSync(A.dir, 0o700);
+  await W.join(0, 1); if (!offline) await W.on(0, 1);
+  W.halt(0); await W.start(0); if (offline) await W.on(0, 1);
+  ok(/^Held/.test(r) && !held(A) && !B.chats.texts(b).length && A.chats.notices(a).length === 1 && /wasn't delivered: that host doesn't work with this one any more/.test(A.chats.notices(a)[0]), `relinked after a failed write, then the sender restarted ${offline ? "offline" : "online"} before its next retry: discarded once and said once`, [r, B.chats.texts(b), A.chats.notices(a)]);
+  W.end();
+}
 // ================= killed, or its disk full, as something is over
 {
   const W = await two(), a = W.agent(0, 0), b = W.agent(1, 0), [A] = W.hosts, to = "a-1-0@big-server", said = () => A.chats.notices(a).length;

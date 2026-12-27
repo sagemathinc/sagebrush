@@ -242,11 +242,19 @@ export function openAway(c: Core, others: Others | undefined) {
     return w.run;
   }
   const goAll = (first: boolean) => { if (c.state().held.some((m) => m.over || (m.host && parted(m)))) hostsChanged(); return Promise.all([...new Set(c.state().held.flatMap((m) => m.host ?? []))].filter(isOther).map((id) => go(id, first))); };
+  function discard(m: Held) {
+    cut.add(m.id);
+    if (over(m, { no: "that host doesn't work with this one any more.", ...(m.there || maybe(m) ? { unsure: true as const } : {}) })) cut.delete(m.id);
+  }
+  /** The first chance to record an unlink may be a reconnect, or shutdown while still offline. */
+  function retryCuts() {
+    if (cut.size) for (const m of c.state().held) if (!m.over && cut.has(m.id)) discard(m);
+  }
   /** Which hosts work with this one may have changed: what waits for one that doesn't is over. (And at the start, and now and
    *  then: what couldn't be written, or said, before.) */
   function hostsChanged() {
     for (const m of c.state().held) if (m.over) say(m.id, true);
-    for (const m of c.state().held) if (m.host && !m.over && parted(m)) { cut.add(m.id); if (over(m, { no: "that host doesn't work with this one any more.", ...(m.there || maybe(m) ? { unsure: true as const } : {}) })) cut.delete(m.id); }
+    for (const m of c.state().held) if (m.host && !m.over && parted(m)) discard(m);
     const st = c.state(), gone = Object.keys(st.away ?? {}).filter((id) => !isOther(id));
     if (gone.length) try { c.commit({ ...st, away: Object.fromEntries(Object.entries(st.away!).filter(([id]) => !gone.includes(id))) }); } catch (e) { log(`[messages] ${(e as Error).message}`); }
   }
@@ -364,9 +372,10 @@ export function openAway(c: Core, others: Others | undefined) {
   }
 
   return {
-    reachable, send, sharing, receive, became, hostsChanged, placeNow,
+    reachable, send, sharing, receive, became, hostsChanged, retryCuts, placeNow,
     /** connected to another host (again): who's there, and what's held for it goes */
     async met(id: string) {
+      retryCuts();
       for (const k of [...asked.keys()]) if (k.startsWith(`${id} `)) asked.delete(k);
       const tags = [...new Set(Object.values(c.state().agents).flatMap((e) => e.tags))];
       if (tags.length) await askAway(id, tags);

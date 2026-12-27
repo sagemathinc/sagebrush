@@ -374,6 +374,6 @@ export function openMessages(o: MessagesOptions) {
       const held = st.held.filter((m) => m.fromConversation !== conversation && m.toConversation !== conversation);
       try { commit({ ...st, agents: rest, held, retired: [...st.retired, e.handle] }); } catch (err) { log(`[messages] a removed conversation's handle wasn't retired: ${(err as Error).message}`); }
     },
-    stop() { stopped = true; clearInterval(retry); },
+    stop() { if (!stopped) away.retryCuts(); stopped = true; clearInterval(retry); },
   };
 }
