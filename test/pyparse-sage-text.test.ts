@@ -153,6 +153,13 @@ test("6,400 lines in well under a second, also when they are not right", () => {
   }
 });
 
+// (powers and signs: the parser and the text are loops, so their number has no limit from the stack)
+test("the text of long chains of powers and signs", () => {
+  const n = 8000, text = preparseText(Array(n).fill("x").join("^-"));
+  assert.equal(text, Array(n).fill("x").join("**-"));
+  assert.equal(preparseText("- + ~ ".repeat(n / 4) + "x"), "- + ~ ".repeat(n / 4) + "x");
+});
+
 function pythonFiles(dir: string, most = Infinity): string[] {
   const out: string[] = [];
   for (const e of readdirSync(dir, { withFileTypes: true }).sort((a, b) => (a.name < b.name ? -1 : 1))) {

@@ -389,7 +389,7 @@
   "lib:lib.es5.d.ts :: Float32Array.subarray": {"class":"view","reason":"a view of the same backing store","returns":"existing-store-possible"}
  },
 "sites": {
-  "pyparse/src/helpers.ts :: UnicodeNameTable.lookup :: require ( \"./unames.gen\" ) #0": {"producer":"2f23ec86bd2bed55","class":"no-new-store","text_reviewed":true,"reason":"loads pyparse/src/unames.gen.ts, a generated table of strings that the census scans (a constant relative require joins its roots); it makes no store"},
+  "pyparse/src/helpers.ts :: UnicodeNameTable.lookup :: require ( \"./unames.gen\" ) #0": {"producer":"3d19fd1edd211bc7","class":"no-new-store","text_reviewed":true,"reason":"loads pyparse/src/unames.gen.ts, a generated table of strings that the census scans (a constant relative require joins its roots); it makes no store"},
   "pyparse/src/helpers.ts :: _PyPegen_concatenate_strings :: new Uint8Array ( total ) #0": {"decl":"ab590b8a5649dfe7","class":"allocates","reason":"new Uint8Array(total): total is a byte count, so a new backing store (the concatenated bytes literal)"},
   "src/compile.ts :: <module> :: runInThisContext ( compiled . code , { filename : jsName } ) #0": {"producer":"e0343c72d141e57d","class":"unproved-generated","reason":"runs compiled Python (src/emit.ts's output): its allocations are outside the census until D0-2g (section 3.3)"},
   "src/compile.ts :: compileCached :: new Script ( compiled . code , { filename : jsName , cachedData } ) #0": {"producer":"c7068cbb6b339e8c","class":"unproved-generated","reason":"runs compiled Python (src/emit.ts's output): its allocations are outside the census until D0-2g (section 3.3) (compiled with cached data)"},
