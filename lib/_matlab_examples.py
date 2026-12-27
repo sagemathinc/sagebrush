@@ -41,6 +41,7 @@ def run(code):
     The code runs as a notebook cell does, through the host's translator."""
     import builtins
     import sys
+    import types
     host = getattr(builtins, "__pyjs_host__", None)
     if host is None:
         raise RuntimeError("MATLAB examples need the host's MATLAB translator (src/matlab.ts matlabHostOps)")
@@ -50,10 +51,14 @@ def run(code):
     buf = _Capped()
     old = sys.stdout, sys.stderr
     sys.stdout = sys.stderr = buf
+    # (the base workspace is the module __main__'s names, as in a session: linkdata and refreshdata read it)
+    main = sys.modules.get("__main__")
+    sys.modules["__main__"] = types.ModuleType("__main__")
     try:
-        exec(py, {"__name__": "__main__"})
+        exec(py, sys.modules["__main__"].__dict__)
         _matlab.cell_failed()
     finally:
+        sys.modules["__main__"] = main
         sys.stdout, sys.stderr = old
     return buf.getvalue()
 

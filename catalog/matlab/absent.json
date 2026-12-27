@@ -26,19 +26,6 @@
     ]
   },
   {
-    "name": "categorical",
-    "kind": "function",
-    "signature": "B = categorical(A)",
-    "summary": "An array of values from a finite set of categories.",
-    "examples": [],
-    "differs": [],
-    "status": "absent",
-    "alternative": "A cell array of character vectors with unique: [cats, ~, idx] = unique(labels) gives the categories and each element's index.",
-    "tags": [
-      "data types"
-    ]
-  },
-  {
     "name": "csvread",
     "kind": "function",
     "signature": "M = csvread(filename)",
@@ -301,19 +288,6 @@
     ]
   },
   {
-    "name": "rats",
-    "kind": "function",
-    "signature": "S = rats(X)",
-    "summary": "Numbers as text in the form of ratios of integers.",
-    "examples": [],
-    "differs": [],
-    "status": "absent",
-    "alternative": "[N, D] = rat(X), then sprintf('%d/%d', N, D) for each element.",
-    "tags": [
-      "numbers"
-    ]
-  },
-  {
     "name": "readcell",
     "kind": "function",
     "signature": "C = readcell(filename)",
@@ -350,20 +324,6 @@
     "alternative": "Sage mode's Graph(...).shortest_path(s, t, by_weight=True) for an undirected graph; in MATLAB mode, Dijkstra's algorithm on an adjacency matrix (nonnegative weights), taking the min over the unvisited nodes.",
     "tags": [
       "graphs"
-    ]
-  },
-  {
-    "name": "solve",
-    "kind": "function",
-    "signature": "S = solve(eqn, var)",
-    "summary": "Solves equations symbolically (Symbolic Math Toolbox).",
-    "examples": [],
-    "differs": [],
-    "status": "absent",
-    "alternative": "Sage mode's solve. Numerically in MATLAB mode: roots for a polynomial, fzero for one equation in one unknown, mldivide for a linear system.",
-    "tags": [
-      "symbolic",
-      "roots"
     ]
   },
   {

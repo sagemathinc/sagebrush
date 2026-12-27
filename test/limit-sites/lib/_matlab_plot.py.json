@@ -176,6 +176,14 @@
   "owner": "visualization/display",
   "row": "inv-30"
  },
+ "lib/_matlab_plot.py :: figure_scene :: if not c.scene3d(ax, cmap, clim, objs, budget): #0": {
+  "class": "1",
+  "disposition": {
+   "1": "shared"
+  },
+  "owner": "visualization/display",
+  "reason": "A chart's share of the 3-D viewer's vertex budget (_SCENE_MAX_VERTICES), as a surface's is: past it, the figure is shown as its SVG only."
+ },
  "lib/_matlab_plot.py :: isocaps_ :: \"'ymax', 'zmin' and 'zmax'.\" % t) #0": {
   "class": "none",
   "owner": "matlab",
@@ -201,10 +209,20 @@
   "owner": "MATLAB graphics (linkaxes)",
   "reason": "docstrings about axis limits (XLim/YLim/ZLim), no resource limit or refusal"
  },
+ "lib/_matlab_plot.py :: render :: ax.draw_polar(max_, mfig) #0": {
+  "class": "none",
+  "owner": "MATLAB front end",
+  "reason": "max_ is the renderer's axes, not a resource limit"
+ },
  "lib/_matlab_plot.py :: render :: max_ = mfig.add_axes([l + 0.08 * (r - l), 1 - b + 0.1 * (b - t), 0.84 * (r - l), h]) #0": {
   "class": "none",
   "owner": "MATLAB front end",
   "reason": "axis limit properties and their messages, not resource limits"
+ },
+ "lib/_matlab_plot.py :: render :: max_ = mfig.add_axes(_normalized(ax.position(), _m._text(ax.props[\"Units\"]).lower(), fig)) #0": {
+  "class": "none",
+  "owner": "MATLAB front end",
+  "reason": "an axes' position in the figure, not a resource limit"
  },
  "lib/_matlab_plot.py :: render :: max_ = mfig.add_axes(_tile_position(ax.parent, ax.grid)) #0": {
   "class": "none",
@@ -215,6 +233,11 @@
   "class": "none",
   "owner": "matplotlib",
   "reason": "axis view limits (xmin/xmax, data limits), not a resource cap"
+ },
+ "lib/_matlab_plot.py :: render :: mfig.__dict__.setdefault(\"_drawn_for\", {})[id(ax)] = max_ #0": {
+  "class": "none",
+  "owner": "MATLAB front end",
+  "reason": "the drawn axes of a figure, not a resource limit"
  },
  "lib/_matlab_plot.py :: zoom_ :: \"\"\"zoom(factor): the current axes' limits, factor times closer about their middle; zoom reset: these limits are the #0": {
   "class": "none",

@@ -1,0 +1,340 @@
+[
+  {
+    "name": "bar3",
+    "kind": "function",
+    "signature": "bar3(z)\nbar3(y, z)\nbar3(___, width)\nbar3(___, style)\nbar3(___, color)\nbar3(ax, ___)\nb = bar3(___)",
+    "summary": "3-D bars, a series for each column of a matrix.",
+    "doc": "The rows of z stand along the y-axis, at 1, 2, 3, ... or at the locations y, and its columns along the x-axis; a vector is one series. width (0.8) is the part of the room between two bars that a bar takes. style is 'detached' (the default), 'grouped', a row's bars side by side, or 'stacked', on top of each other. color is one of the eight color names or their letters, for all bars; without it each series has a color of the colormap. b has a surface for each series: b(2).FaceColor = 'r' colors the second.",
+    "examples": [
+      {
+        "code": "bar3([4 2 6; 3 5 1])",
+        "expected": ""
+      },
+      {
+        "code": "b = bar3([4 2 6; 3 5 1], 0.6, 'stacked');\nnumel(b)",
+        "expected": "\nans =\n\n     3\n\n"
+      }
+    ],
+    "differs": [
+      "How the corners are laid out in XData, YData and ZData is Sagebrush's own, and need not be MATLAB's.",
+      "datetime, duration and categorical locations are refused.",
+      "Stacking values of both signs in one bar is refused, and so are infinite values; a NaN has no bar.",
+      "Automatic limits and ticks follow Sagebrush's rule."
+    ],
+    "status": "partial",
+    "see_also": [
+      "bar3h",
+      "bar",
+      "pie3",
+      "surf"
+    ],
+    "tags": [
+      "plots"
+    ]
+  },
+  {
+    "name": "bar3h",
+    "kind": "function",
+    "signature": "bar3h(y)\nbar3h(z, y)\nbar3h(___, width)\nbar3h(___, style)\nbar3h(___, color)\nbar3h(ax, ___)\nh = bar3h(___)",
+    "summary": "Horizontal 3-D bars, a series for each column of a matrix.",
+    "doc": "bar3 with the bars lying along the y-axis: the rows of y are at 1, 2, 3, ... on the z-axis, or at the locations z, and its columns along the x-axis. width, style and color are bar3's.",
+    "examples": [
+      {
+        "code": "bar3h([4 2 6; 3 5 1], 'grouped')",
+        "expected": ""
+      },
+      {
+        "code": "h = bar3h([2 9 4]);\nmax(h.YData(:))",
+        "expected": "\nans =\n\n     9\n\n"
+      }
+    ],
+    "differs": [
+      "How the corners are laid out in XData, YData and ZData is Sagebrush's own, and need not be MATLAB's.",
+      "datetime, duration and categorical locations are refused.",
+      "Stacking values of both signs in one bar is refused, and so are infinite values; a NaN has no bar.",
+      "Automatic limits and ticks follow Sagebrush's rule."
+    ],
+    "status": "partial",
+    "see_also": [
+      "bar3",
+      "barh"
+    ],
+    "tags": [
+      "plots"
+    ]
+  },
+  {
+    "name": "pie3",
+    "kind": "function",
+    "signature": "pie3(X)\npie3(X, explode)\npie3(X, labels)\npie3(X, explode, labels)\npie3(ax, ___)\np = pie3(___)",
+    "summary": "A 3-D pie chart.",
+    "doc": "A slice for each element of X, counterclockwise. If the sum of X is more than 1 the slices are its parts of the sum; otherwise the elements are the shares themselves, and a sum below 1 leaves a part of the pie out. A nonzero element of explode moves its slice out. labels replaces the percentages. p has four objects for each slice, in this order: the lower face (a patch), the band (a surface), the upper face (a patch) and the label (a text).",
+    "examples": [
+      {
+        "code": "pie3([3 1 4], [0 1 0])",
+        "expected": ""
+      },
+      {
+        "code": "p = pie3([1 3]);\np(4).String, p(8).String",
+        "expected": "\nans =\n\n    '25%'\n\n\nans =\n\n    '75%'\n\n"
+      }
+    ],
+    "differs": [
+      "Negative, infinite and NaN values are refused.",
+      "The height, the distance of an exploded slice and the number of corners were read off or estimated from published figures.",
+      "How the corners are laid out in XData, YData and ZData is Sagebrush's own, and need not be MATLAB's."
+    ],
+    "status": "partial",
+    "see_also": [
+      "pie",
+      "bar3"
+    ],
+    "tags": [
+      "plots"
+    ]
+  },
+  {
+    "name": "pareto",
+    "kind": "function",
+    "signature": "pareto(y)\npareto(y, x)\npareto(___, threshold)\npareto(ax, ___)\ncharts = pareto(___)\n[charts, ax] = pareto(___)",
+    "summary": "Bars in descending order with the line of their cumulative sum.",
+    "doc": "The highest bars are shown that together pass 95% of the sum of y, or the part of it that threshold gives (0 to 1): as many as reach it and one more, at most 10. A bar's label is its index in y, or its element of x (numbers, text or dates). The axis at the right measures the line in percent of the sum. charts has the bars and the line, ax the axes and the one at the right.",
+    "examples": [
+      {
+        "code": "pareto([12 48 5 30 8 3], [\"scratch\" \"dent\" \"chip\" \"crack\" \"stain\" \"other\"])",
+        "expected": ""
+      },
+      {
+        "code": "c = pareto([12 48 5 30 8 3], 0.8);\nc(1).YData, c(2).YData",
+        "expected": "\nans =\n\n    48    30    12\n\n\nans =\n\n    48    78    90    98   103   106\n\n"
+      }
+    ],
+    "differs": [
+      "Bars of equal height keep their order in y: MATLAB doesn't say which comes first.",
+      "The bars beyond the threshold are left out of the bar object, and the line goes on to the tenth bar, past the end of the axis; MATLAB doesn't say what its objects hold there.",
+      "The second axes is drawn and has its own properties, but findobj doesn't list it.",
+      "Categorical labels are refused."
+    ],
+    "status": "partial",
+    "see_also": [
+      "bar",
+      "histogram",
+      "cumsum"
+    ],
+    "tags": [
+      "plots"
+    ]
+  },
+  {
+    "name": "feather",
+    "kind": "function",
+    "signature": "feather(U, V)\nfeather(Z)\nfeather(___, LineSpec)\nfeather(___, Name, Value)\nfeather(ax, ___)\nf = feather(___)",
+    "summary": "Arrows from equally spaced points of the x-axis.",
+    "doc": "Arrow k starts at x = k on the x-axis and has the components U(k) and V(k), or the real and imaginary part of Z(k). f has a line for each arrow, and one more along the x-axis.",
+    "examples": [
+      {
+        "code": "feather([1 2 -1], [2 1 3])",
+        "expected": ""
+      },
+      {
+        "code": "f = feather([3+4i, 1i], 'r');\nnumel(f), f(1).XData(1:2)",
+        "expected": "\nans =\n\n     3\n\n\nans =\n\n     1     4\n\n"
+      }
+    ],
+    "differs": [
+      "The order of an arrow's five points, after its foot and its tip, is Sagebrush's own.",
+      "Automatic limits and ticks follow Sagebrush's rule."
+    ],
+    "status": "partial",
+    "see_also": [
+      "quiver",
+      "pol2cart",
+      "plot"
+    ],
+    "tags": [
+      "plots"
+    ]
+  },
+  {
+    "name": "ribbon",
+    "kind": "function",
+    "signature": "ribbon(Z)\nribbon(Y, Z)\nribbon(Y, Z, width)\nribbon(___, Name, Value)\nribbon(ax, ___)\ns = ribbon(___)",
+    "summary": "The columns of a matrix as ribbons in 3-D.",
+    "doc": "Column k of Z is a ribbon of the given width (0.75) around x = k, over the y values 1, 2, 3, ..., or Y: a vector with an element for each row of Z, or a matrix of its size. s has a surface for each ribbon, colored by its number.",
+    "examples": [
+      {
+        "code": "ribbon([1 2 3]' * [1 2 4])",
+        "expected": ""
+      },
+      {
+        "code": "s = ribbon((0:2)', [5 6; 7 8; 9 4], 0.5);\ns(2).XData",
+        "expected": "\nans =\n\n    1.7500    2.2500\n    1.7500    2.2500\n    1.7500    2.2500\n\n"
+      }
+    ],
+    "differs": [
+      "FaceAlpha and EdgeAlpha are kept, but the picture is opaque.",
+      "Automatic limits and ticks follow Sagebrush's rule."
+    ],
+    "status": "partial",
+    "see_also": [
+      "waterfall",
+      "plot3",
+      "surf"
+    ],
+    "tags": [
+      "plots"
+    ]
+  },
+  {
+    "name": "surfc",
+    "kind": "function",
+    "signature": "surfc(X, Y, Z)\nsurfc(X, Y, Z, C)\nsurfc(Z)\nsurfc(Z, C)\nsurfc(___, Name, Value)\nsurfc(ax, ___)\nsc = surfc(___)",
+    "summary": "A surface with a contour plot under it.",
+    "doc": "The result has two objects, the surface and the contour. The contour lies at the lower end of the z-axis; its ZLocation can also be 'zmax' or a height. Properties given by name are the surface's.",
+    "examples": [
+      {
+        "code": "[X, Y] = meshgrid(-2:0.2:2); surfc(X, Y, X.*exp(-X.^2 - Y.^2))",
+        "expected": ""
+      },
+      {
+        "code": "sc = surfc(magic(5));\nsc(2).ZLocation",
+        "expected": "\nans =\n\n    'zmin'\n\n"
+      }
+    ],
+    "differs": [
+      "Colors given as RGB triplets are refused.",
+      "MeshStyle other than 'both' is refused; FaceAlpha and EdgeAlpha are kept, but the picture is opaque."
+    ],
+    "status": "partial",
+    "see_also": [
+      "meshc",
+      "surf",
+      "contour"
+    ],
+    "tags": [
+      "plots"
+    ]
+  },
+  {
+    "name": "meshc",
+    "kind": "function",
+    "signature": "meshc(X, Y, Z)\nmeshc(X, Y, Z, C)\nmeshc(Z)\nmeshc(Z, C)\nmeshc(___, Name, Value)\nmeshc(ax, ___)\nsc = meshc(___)",
+    "summary": "A mesh with a contour plot under it.",
+    "doc": "The result has two objects, the surface and the contour. The contour lies at the lower end of the z-axis; its ZLocation can also be 'zmax' or a height. Properties given by name are the surface's.",
+    "examples": [
+      {
+        "code": "[X, Y] = meshgrid(-2:0.2:2); meshc(X, Y, X.*exp(-X.^2 - Y.^2))",
+        "expected": ""
+      },
+      {
+        "code": "sc = meshc(magic(5)); sc(2).ZLocation = 30;\nzlim",
+        "expected": "\nans =\n\n     1    30\n\n"
+      }
+    ],
+    "differs": [
+      "Colors given as RGB triplets are refused.",
+      "MeshStyle other than 'both' is refused; FaceAlpha and EdgeAlpha are kept, but the picture is opaque."
+    ],
+    "status": "partial",
+    "see_also": [
+      "surfc",
+      "mesh",
+      "contour"
+    ],
+    "tags": [
+      "plots"
+    ]
+  },
+  {
+    "name": "meshz",
+    "kind": "function",
+    "signature": "meshz(X, Y, Z)\nmeshz(X, Y, Z, C)\nmeshz(Z)\nmeshz(Z, C)\nmeshz(___, Name, Value)\nmeshz(ax, ___)\ns = meshz(___)",
+    "summary": "A mesh with a curtain around it.",
+    "doc": "The curtain hangs from the edges of the mesh down to the lowest value of Z. s is one surface, with two more rows and columns on each side for the curtain.",
+    "examples": [
+      {
+        "code": "[X, Y] = meshgrid(-2:0.2:2); meshz(X, Y, X.*exp(-X.^2 - Y.^2))",
+        "expected": ""
+      },
+      {
+        "code": "s = meshz(magic(4));\nsize(s.ZData)",
+        "expected": "\nans =\n\n     8     8\n\n"
+      }
+    ],
+    "differs": [
+      "Colors given as RGB triplets are refused.",
+      "MeshStyle other than 'both' is refused; FaceAlpha and EdgeAlpha are kept, but the picture is opaque."
+    ],
+    "status": "partial",
+    "see_also": [
+      "mesh",
+      "meshc",
+      "waterfall"
+    ],
+    "tags": [
+      "plots"
+    ]
+  },
+  {
+    "name": "waterfall",
+    "kind": "function",
+    "signature": "waterfall(X, Y, Z)\nwaterfall(X, Y, Z, C)\nwaterfall(Z)\nwaterfall(Z, C)\nwaterfall(___, Name, Value)\nwaterfall(ax, ___)\np = waterfall(___)",
+    "summary": "The rows of a matrix as lines in 3-D, each with a curtain.",
+    "doc": "Each row of Z is a line, with a curtain down to the lowest value of Z that hides what is behind it; waterfall(X', Y', Z') does the same for the columns. p is one patch with a face for each row, its edges colored by Z, or by C.",
+    "examples": [
+      {
+        "code": "[X, Y] = meshgrid(-2:0.2:2); waterfall(X, Y, X.*exp(-X.^2 - Y.^2))",
+        "expected": ""
+      },
+      {
+        "code": "p = waterfall(magic(4));\nsize(p.Faces)",
+        "expected": "\nans =\n\n     4     9\n\n"
+      }
+    ],
+    "differs": [
+      "Colors given as RGB triplets are refused.",
+      "The order of the curtain's corners among the vertices of a face is Sagebrush's own.",
+      "FaceAlpha and EdgeAlpha are kept, but the picture is opaque."
+    ],
+    "status": "partial",
+    "see_also": [
+      "meshz",
+      "ribbon",
+      "mesh"
+    ],
+    "tags": [
+      "plots"
+    ]
+  },
+  {
+    "name": "surfl",
+    "kind": "function",
+    "signature": "surfl(Z)\nsurfl(X, Y, Z)\nsurfl(___, s)\nsurfl(X, Y, Z, s, k)\nsurfl(___, 'light')\nsurfl(___, Name, Value)\nsurfl(ax, ___)\nh = surfl(___)",
+    "summary": "A surface colored by the light it reflects.",
+    "doc": "The light comes from the direction s, [x y z] or [azimuth elevation]; without it, from 45 degrees counterclockwise of the view. k = [ka kd ks shine] has the constants of the ambient, diffuse and specular reflection and the shine, [.55 .6 .4 10] by default. The colors are the reflectance through the colormap. With 'light' the surface has its usual colors and a light object shines on it, and h has both. Z needs at least 3 rows and columns.",
+    "examples": [
+      {
+        "code": "[X, Y] = meshgrid(-2:0.2:2); surfl(X, Y, X.*exp(-X.^2 - Y.^2)); colormap gray",
+        "expected": ""
+      },
+      {
+        "code": "h = surfl(magic(5), [30 40], 'light');\nnumel(h)",
+        "expected": "\nans =\n\n     2\n\n"
+      }
+    ],
+    "differs": [
+      "The reflectance is Lambert's diffuse and Phong's specular light: MATLAB doesn't document its formula, so the colors can differ a little, and reading the surface's CData is refused.",
+      "FaceAlpha and EdgeAlpha are kept, but the picture is opaque."
+    ],
+    "status": "partial",
+    "see_also": [
+      "surf",
+      "light",
+      "lighting",
+      "colormap"
+    ],
+    "tags": [
+      "plots"
+    ]
+  }
+]

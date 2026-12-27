@@ -1,0 +1,161 @@
+[
+  {
+    "name": "surface",
+    "kind": "function",
+    "signature": "surface(X, Y, Z)\nsurface(X, Y, Z, C)\nsurface(Z)\nsurface(Z, C)\nsurface(ax, ___)\nsurface(___, Name=Value)\ns = surface(___)",
+    "summary": "A surface added to the axes as they are.",
+    "doc": "The heights Z over the grid that X and Y give (matrices of Z's size, or vectors for its columns and rows; 1, 2, 3, ... when left out), colored by C, or by Z. C has a value for the colormap at each point (with CDataMapping 'direct', the number of its color), or is an m-by-n-by-3 array of RGB triplets; without C the colors follow ZData when it changes. Where surf replaces what the axes hold and turns them to a 3-D view, surface only adds to them: use view(3) to see it in 3-D.",
+    "examples": [
+      {
+        "code": "s = surface([1 4 2; 0 3 5], FaceAlpha=0.5);\ns.Type, s.CData\nclose",
+        "expected": "\nans =\n\n    'surface'\n\n\nans =\n\n     1     4     2\n     0     3     5\n\n"
+      }
+    ],
+    "differs": [
+      "An image on the surface (FaceColor 'texturemap' with a C of another size than Z) is refused.",
+      "datetime, duration and categorical coordinates are refused."
+    ],
+    "status": "partial",
+    "see_also": [
+      "surf",
+      "mesh",
+      "patch",
+      "surf2patch"
+    ],
+    "tags": [
+      "plots"
+    ]
+  },
+  {
+    "name": "ellipsoid",
+    "kind": "function",
+    "signature": "[X, Y, Z] = ellipsoid(xc, yc, zc, xr, yr, zr)\n[X, Y, Z] = ellipsoid(xc, yc, zc, xr, yr, zr, n)\nellipsoid(___)\nellipsoid(___, Name=Value)\nellipsoid(ax, ___)",
+    "summary": "The points of an ellipsoid with the given center and semiaxes, or its plot.",
+    "doc": "X, Y and Z are (n+1)-by-(n+1) matrices (n is 20 when left out), for surf or mesh: a row for each latitude, from the lowest point to the highest, and a column for each longitude, as sphere has them. With no output, the ellipsoid is drawn, with the surface properties given.",
+    "examples": [
+      {
+        "code": "[X, Y, Z] = ellipsoid(1, 0, 2, 3, 5, 4, 4);\nX(3, :), Y(3, :), Z(:, 1)'",
+        "expected": "\nans =\n\n     4     1    -2     1     4\n\n\nans =\n\n     0     5     0    -5     0\n\n\nans =\n\n   -2.0000   -0.8284    2.0000    4.8284    6.0000\n\n"
+      }
+    ],
+    "differs": [
+      "Which longitude the columns start from isn't documented: they start where Sagebrush's sphere does, at the positive x-axis. Not confirmed against MATLAB.",
+      "A center of class duration or datetime is refused."
+    ],
+    "status": "partial",
+    "see_also": [
+      "sphere",
+      "cylinder",
+      "surf"
+    ],
+    "tags": [
+      "plots"
+    ]
+  },
+  {
+    "name": "surf2patch",
+    "kind": "function",
+    "signature": "fvc = surf2patch(h)\nfvc = surf2patch(Z, C)\nfvc = surf2patch(X, Y, Z, C)\n[f, v, c] = surf2patch(___)\n[f, v] = surf2patch(X, Y, Z)",
+    "summary": "A surface's faces, vertices and colors in the form patch takes.",
+    "doc": "From a surface object, or from its data. The vertices are the grid's points column by column, each face has four of them, the first being the one whose color a flat face takes, and facevertexcdata has a row for each vertex (three columns when C is m-by-n-by-3).",
+    "examples": [
+      {
+        "code": "[f, v, c] = surf2patch([1 2 3; 4 5 6], [0 0 1; 1 0 0])",
+        "expected": "\nf =\n\n     1     3     4     2\n     3     5     6     4\n\n\nv =\n\n     1     1     1\n     1     2     4\n     2     1     2\n     2     2     5\n     3     1     3\n     3     2     6\n\n\nc =\n\n     0\n     1\n     0\n     0\n     1\n     0\n\n"
+      }
+    ],
+    "differs": [
+      "The order of the faces and the direction in which each goes round its corners aren't documented: not confirmed against MATLAB.",
+      "Without C, only [f, v] = surf2patch(...) is supported: what the color data is then isn't documented. Give the heights as colors, surf2patch(X, Y, Z, Z).",
+      "'triangles' is refused: which diagonal cuts each face isn't documented.",
+      "The results are of class double, whatever the class of the data."
+    ],
+    "status": "partial",
+    "see_also": [
+      "patch",
+      "surf",
+      "surface",
+      "shrinkfaces"
+    ],
+    "tags": [
+      "plots"
+    ]
+  },
+  {
+    "name": "isocolors",
+    "kind": "function",
+    "signature": "nc = isocolors(X, Y, Z, C, vertices)\nnc = isocolors(X, Y, Z, R, G, B, vertices)\nnc = isocolors(C, vertices)\nnc = isocolors(R, G, B, vertices)\nnc = isocolors(___, p)\nisocolors(___, p)",
+    "summary": "The values of color data, a volume, at the vertices of an isosurface or patch.",
+    "doc": "A column for C, or three for R, G and B, with a row for each vertex. X, Y and Z are the volume's grid as meshgrid makes it, or monotonic vectors; 1, 2, 3, ... when left out. Given the patch p instead of vertices, and no output, sets p.FaceVertexCData.",
+    "examples": [
+      {
+        "code": "[x, y, z] = meshgrid(1:4, 1:3, 1:3); C = 10*x + y - z;\nisocolors(C, [1 1 1; 2.5 2 3; 4 1.5 2])",
+        "expected": "\nans =\n\n   10.0000\n   24.0000\n   39.5000\n\n"
+      }
+    ],
+    "differs": [
+      "The values between the grid's points are interpolated linearly, and are NaN outside the grid; the documentation doesn't say how they are computed. Not confirmed against MATLAB."
+    ],
+    "status": "partial",
+    "see_also": [
+      "isosurface",
+      "isonormals",
+      "isocaps",
+      "patch"
+    ],
+    "tags": [
+      "plots"
+    ]
+  },
+  {
+    "name": "reducevolume",
+    "kind": "function",
+    "signature": "nv = reducevolume(V, [Rx Ry Rz])\nnv = reducevolume(X, Y, Z, V, [Rx Ry Rz])\n[nx, ny, nz, nv] = reducevolume(___)",
+    "summary": "A volume with only every Rx-th, Ry-th and Rz-th element along x, y and z.",
+    "doc": "x goes along V's columns and y along its rows, as meshgrid has them, and the first element of each is kept. One number R stands for [R R R]. nx, ny and nz are the coordinates that are left.",
+    "examples": [
+      {
+        "code": "V = reshape(1:24, 3, 4, 2);\nnv = reducevolume(V, [3 2 1])",
+        "expected": "\nnv(:,:,1) =\n\n     1    10\n     3    12\n\n\nnv(:,:,2) =\n\n    13    22\n    15    24\n\n"
+      }
+    ],
+    "differs": [
+      "With vectors X, Y and Z, only the volume is returned: the form of nx, ny and nz isn't documented then."
+    ],
+    "status": "partial",
+    "see_also": [
+      "isosurface",
+      "meshgrid",
+      "slice"
+    ],
+    "tags": [
+      "plots"
+    ]
+  },
+  {
+    "name": "shrinkfaces",
+    "kind": "function",
+    "signature": "shrinkfaces(p, sf)\nnfv = shrinkfaces(p, sf)\nnfv = shrinkfaces(fv, sf)\nnfv = shrinkfaces(f, v, sf)\n[nf, nv] = shrinkfaces(___)",
+    "summary": "Faces shrunk to a part sf of their area, each with vertices of its own.",
+    "doc": "Every length in a face becomes sqrt(sf) of what it was, about the mean of the face's corners. sf is 0.3 when left out (after a patch p or a structure fv with faces and vertices). With no output, shrinkfaces(p, sf) changes the patch.",
+    "examples": [
+      {
+        "code": "[f, v] = shrinkfaces([1 2 3; 2 4 3], [0 0; 6 0; 0 6; 6 6], 0.25)",
+        "expected": "\nf =\n\n     1     2     3\n     4     5     6\n\n\nv =\n\n     1     1\n     4     1\n     1     4\n     5     2\n     5     5\n     2     5\n\n"
+      }
+    ],
+    "differs": [
+      "The point a face shrinks to (the mean of its corners) and the order of the new vertices (the first face's corners, then the second's) aren't documented: not confirmed against MATLAB.",
+      "A patch with colors or normals for each vertex isn't changed in place: use [f, v] = shrinkfaces(p, sf)."
+    ],
+    "status": "partial",
+    "see_also": [
+      "patch",
+      "isosurface",
+      "surf2patch"
+    ],
+    "tags": [
+      "plots"
+    ]
+  }
+]

@@ -1,0 +1,397 @@
+[
+  {
+    "name": "dataTipInteraction",
+    "kind": "function",
+    "signature": "d = dataTipInteraction\nd = dataTipInteraction('SnapToDataVertex', snap)",
+    "summary": "An interaction object that lets data tips appear under the pointer.",
+    "doc": "SnapToDataVertex, 'on' unless it is set, says whether a tip goes to the nearest data point ('on') or stays where the pointer is ('off'). Put it into an axes' Interactions property, alone or in an array with others.",
+    "examples": [
+      {
+        "code": "d = dataTipInteraction('SnapToDataVertex', 'off');\nd.SnapToDataVertex",
+        "expected": "\nans =\n\n    'off'\n\n"
+      }
+    ],
+    "differs": [
+      "Sagebrush's pictures are still: the setting is checked and kept, and no gesture acts on the picture."
+    ],
+    "status": "partial",
+    "see_also": [
+      "datatip",
+      "panInteraction",
+      "disableDefaultInteractivity"
+    ],
+    "tags": [
+      "plots"
+    ]
+  },
+  {
+    "name": "editInteraction",
+    "kind": "function",
+    "signature": "e = editInteraction",
+    "summary": "An interaction object that makes a text editable by a click.",
+    "doc": "Put it into the Interactions property of a text, such as one made by text or a title.",
+    "examples": [
+      {
+        "code": "note = text(0.2, 0.7, 'draft');\nnote.Interactions = editInteraction;\nclass(note.Interactions)",
+        "expected": "\nans =\n\n    'matlab.graphics.interaction.interactions.EditInteraction'\n\n"
+      }
+    ],
+    "differs": [
+      "Sagebrush's pictures are still: the setting is checked and kept, and no gesture acts on the picture."
+    ],
+    "status": "partial",
+    "see_also": [
+      "text",
+      "title",
+      "dataTipInteraction"
+    ],
+    "tags": [
+      "plots"
+    ]
+  },
+  {
+    "name": "panInteraction",
+    "kind": "function",
+    "signature": "p = panInteraction\np = panInteraction('Dimensions', d)",
+    "summary": "An interaction object for moving a chart by dragging.",
+    "doc": "Dimensions, 'xyz' unless it is set, is one of 'xyz', 'xy', 'yz', 'xz', 'x', 'y' and 'z': the directions that are allowed. Put it into an axes' Interactions property, alone or in an array with others.",
+    "examples": [
+      {
+        "code": "plot([3 1 4 1 5]); ax = gca;\nax.Interactions = [panInteraction('Dimensions', 'y') zoomInteraction];\nax.Interactions(1).Dimensions",
+        "expected": "\nans =\n\n    'y'\n\n"
+      }
+    ],
+    "differs": [
+      "Sagebrush's pictures are still: the setting is checked and kept, and no gesture acts on the picture."
+    ],
+    "status": "partial",
+    "see_also": [
+      "zoomInteraction",
+      "rulerPanInteraction",
+      "pan"
+    ],
+    "tags": [
+      "plots"
+    ]
+  },
+  {
+    "name": "rotateInteraction",
+    "kind": "function",
+    "signature": "r = rotateInteraction",
+    "summary": "An interaction object for turning a chart by dragging.",
+    "doc": "Put it into an axes' Interactions property, alone or in an array with others.",
+    "examples": [
+      {
+        "code": "surf(peaks(12)); ax = gca;\nax.Interactions = [rulerPanInteraction rotateInteraction];\nnumel(ax.Interactions)",
+        "expected": "\nans =\n\n     2\n\n"
+      }
+    ],
+    "differs": [
+      "Sagebrush's pictures are still: the setting is checked and kept, and no gesture acts on the picture. The notebook's 3-D view turns by dragging whatever Interactions says."
+    ],
+    "status": "partial",
+    "see_also": [
+      "panInteraction",
+      "zoomInteraction",
+      "rotate3d"
+    ],
+    "tags": [
+      "plots"
+    ]
+  },
+  {
+    "name": "rulerPanInteraction",
+    "kind": "function",
+    "signature": "r = rulerPanInteraction\nr = rulerPanInteraction('Dimensions', d)",
+    "summary": "An interaction object for moving one axis by dragging its ruler.",
+    "doc": "Dimensions, 'xyz' unless it is set, is one of 'xyz', 'xy', 'yz', 'xz', 'x', 'y' and 'z': the directions that are allowed. Put it into an axes' Interactions property, alone or in an array with others.",
+    "examples": [
+      {
+        "code": "r = rulerPanInteraction('Dimensions', 'xz');\nr.Dimensions",
+        "expected": "\nans =\n\n    'xz'\n\n"
+      }
+    ],
+    "differs": [
+      "Sagebrush's pictures are still: the setting is checked and kept, and no gesture acts on the picture."
+    ],
+    "status": "partial",
+    "see_also": [
+      "panInteraction",
+      "zoomInteraction"
+    ],
+    "tags": [
+      "plots"
+    ]
+  },
+  {
+    "name": "zoomInteraction",
+    "kind": "function",
+    "signature": "z = zoomInteraction\nz = zoomInteraction('Dimensions', d)",
+    "summary": "An interaction object for zooming by scrolling or pinching.",
+    "doc": "Dimensions, 'xyz' unless it is set, is one of 'xyz', 'xy', 'yz', 'xz', 'x', 'y' and 'z': the directions that are allowed. Put it into an axes' Interactions property, alone or in an array with others.",
+    "examples": [
+      {
+        "code": "z = zoomInteraction;\nz.Dimensions = 'x';\nz.Dimensions",
+        "expected": "\nans =\n\n    'x'\n\n"
+      }
+    ],
+    "differs": [
+      "Sagebrush's pictures are still: the setting is checked and kept, and no gesture acts on the picture."
+    ],
+    "status": "partial",
+    "see_also": [
+      "panInteraction",
+      "rotateInteraction",
+      "zoom"
+    ],
+    "tags": [
+      "plots"
+    ]
+  },
+  {
+    "name": "disableDefaultInteractivity",
+    "kind": "function",
+    "signature": "disableDefaultInteractivity(ax)",
+    "summary": "Turns an axes' built-in interactions off.",
+    "doc": "The axes keeps its Interactions property, and enableDefaultInteractivity turns them on again.",
+    "examples": [
+      {
+        "code": "plot([2 7 1 8]); ax = gca;\nax.Interactions = panInteraction;\ndisableDefaultInteractivity(ax)\nisempty(ax.Interactions)",
+        "expected": "\nans =\n\n  logical\n\n   0\n\n"
+      }
+    ],
+    "differs": [
+      "Sagebrush's pictures are still and have no gestures to turn off: the input is checked, and nothing else happens."
+    ],
+    "status": "partial",
+    "see_also": [
+      "enableDefaultInteractivity",
+      "panInteraction"
+    ],
+    "tags": [
+      "plots"
+    ]
+  },
+  {
+    "name": "enableDefaultInteractivity",
+    "kind": "function",
+    "signature": "enableDefaultInteractivity(ax)",
+    "summary": "Turns an axes' built-in interactions on again.",
+    "doc": "For the default interactions and for those the program put into the axes' Interactions property.",
+    "examples": [
+      {
+        "code": "plot([2 7 1 8]); ax = gca;\ndisableDefaultInteractivity(ax)\nenableDefaultInteractivity(ax)",
+        "expected": ""
+      }
+    ],
+    "differs": [
+      "Sagebrush's pictures are still and have no gestures to turn on: the input is checked, and nothing else happens."
+    ],
+    "status": "partial",
+    "see_also": [
+      "disableDefaultInteractivity",
+      "zoomInteraction"
+    ],
+    "tags": [
+      "plots"
+    ]
+  },
+  {
+    "name": "addToolbarExplorationButtons",
+    "kind": "function",
+    "signature": "addToolbarExplorationButtons(fig)",
+    "summary": "Puts the zoom, pan, rotate, data tip and brush buttons into a figure's toolbar.",
+    "doc": "fig is a figure or a vector of figures.",
+    "examples": [
+      {
+        "code": "f = figure; plot([5 3 9]);\naddToolbarExplorationButtons(f)",
+        "expected": ""
+      }
+    ],
+    "differs": [
+      "Sagebrush's figures have no toolbar: the input is checked, and nothing else happens."
+    ],
+    "status": "partial",
+    "see_also": [
+      "removeToolbarExplorationButtons",
+      "axtoolbar"
+    ],
+    "tags": [
+      "plots"
+    ]
+  },
+  {
+    "name": "removeToolbarExplorationButtons",
+    "kind": "function",
+    "signature": "removeToolbarExplorationButtons(fig)",
+    "summary": "Takes the zoom, pan, rotate, data tip and brush buttons out of a figure's toolbar.",
+    "doc": "fig is a figure or a vector of figures.",
+    "examples": [
+      {
+        "code": "f = figure; plot([5 3 9]);\nremoveToolbarExplorationButtons(f)",
+        "expected": ""
+      }
+    ],
+    "differs": [
+      "Sagebrush's figures have no toolbar: the input is checked, and nothing else happens."
+    ],
+    "status": "partial",
+    "see_also": [
+      "addToolbarExplorationButtons",
+      "axtoolbar"
+    ],
+    "tags": [
+      "plots"
+    ]
+  },
+  {
+    "name": "axtoolbar",
+    "kind": "function",
+    "signature": "tb = axtoolbar\ntb = axtoolbar(target)\ntb = axtoolbar(___, buttons)\ntb = axtoolbar(___, Name=Value)\n[tb, btns] = axtoolbar(___)",
+    "summary": "Gives an axes or a tiled layout a toolbar with the buttons you name.",
+    "doc": "buttons is \"default\" (for an axes) or a string array or cell array of \"export\", \"brush\", \"datacursor\", \"rotate\", \"pan\", \"zoom\", \"restoreview\", \"zoomin\" and \"zoomout\"; the order and repetitions don't matter. The names set the toolbar's properties, such as Expanded, Visible and SelectionChangedFcn. The toolbar is the target's Toolbar property afterwards; setting that to [] removes it, and to another toolbar moves that one there.",
+    "examples": [
+      {
+        "code": "plot([1 4 2]);\n[tb, btns] = axtoolbar([\"restoreview\" \"pan\"], Expanded=\"on\");\ntb.Expanded, numel(btns)",
+        "expected": "\nans =\n\n    'on'\n\n\nans =\n\n     2\n\n"
+      },
+      {
+        "code": "plot([1 4 2]); ax = gca;\nax.Toolbar.Visible = 'off';\nax.Toolbar.Visible",
+        "expected": "\nans =\n\n    'off'\n\n"
+      }
+    ],
+    "differs": [
+      "Sagebrush's pictures are still: the toolbar is an object to read and set, never drawn, and its callbacks don't run.",
+      "The buttons are in the order of the list above and their array is a column: MATLAB's documentation names neither.",
+      "The icon, tooltip and callback of a button can be read only after the program has set them.",
+      "findobj doesn't find toolbars.",
+      "plot with hold off gives the axes the default toolbar again, as it resets its other properties."
+    ],
+    "status": "partial",
+    "see_also": [
+      "panInteraction",
+      "zoom",
+      "brush",
+      "datacursormode"
+    ],
+    "tags": [
+      "plots"
+    ]
+  },
+  {
+    "name": "brush",
+    "kind": "function",
+    "signature": "brush on\nbrush off\nbrush\nbrush(color)\nbrush(fig, ___)\nbrush(ax, ___)\nb = brush\nb = brush(fig)",
+    "summary": "Turns marking data points with the mouse on or off, and sets the color of the marks.",
+    "doc": "brush alone switches between on and off. b is the figure's brush object, with the properties Enable, Color, ButtonDownFilter, ActionPreCallback, ActionPostCallback, FigureHandle and UseLegacyExplorationModes; the last turns 'on', for good, once a property is set through a mode object.",
+    "examples": [
+      {
+        "code": "bar([6 2 5]);\nbrush on\nb = brush;\nb.Color = 'blue';\nb.Enable, b.Color",
+        "expected": "\nans =\n\n    'on'\n\n\nans =\n\n     0     0     1\n\n"
+      }
+    ],
+    "differs": [
+      "Sagebrush's pictures are still: no point can be marked, so no brushed data can be exported or removed and no callback runs.",
+      "The mode of a single axes, brush(ax, ...), is checked but can't be read back.",
+      "class(b) is 'brush'.",
+      "Turning another mode on doesn't turn this one off."
+    ],
+    "status": "partial",
+    "see_also": [
+      "datacursormode",
+      "linkaxes",
+      "axtoolbar"
+    ],
+    "tags": [
+      "plots"
+    ]
+  },
+  {
+    "name": "datacursormode",
+    "kind": "function",
+    "signature": "datacursormode option\ndatacursormode\ndatacursormode(fig, option)\ndatacursormode(ax, option)\ndcm = datacursormode\ndcm = datacursormode(fig)",
+    "summary": "Turns making data tips with the mouse on or off.",
+    "doc": "option is 'on', 'off' or 'toggle', which is also what no option means. dcm is the figure's data cursor manager, with the properties Enable, SnapToDataVertex, DisplayStyle, Interpreter, UpdateFcn and Figure.",
+    "examples": [
+      {
+        "code": "plot([8 6 7]);\nm = datacursormode;\nm.DisplayStyle = 'window';\ndatacursormode on\nm.Enable, m.DisplayStyle",
+        "expected": "\nans =\n\n    'on'\n\n\nans =\n\n    'window'\n\n"
+      }
+    ],
+    "differs": [
+      "Sagebrush's pictures are still: no click makes a data tip, and UpdateFcn is never called; datatip makes one from a program.",
+      "getCursorInfo is not available.",
+      "The mode of a single axes, datacursormode(ax, ...), is checked but can't be read back.",
+      "class(dcm) is 'DataCursorManager'.",
+      "Turning another mode on doesn't turn this one off."
+    ],
+    "status": "partial",
+    "see_also": [
+      "datatip",
+      "dataTipTextRow",
+      "brush"
+    ],
+    "tags": [
+      "plots"
+    ]
+  },
+  {
+    "name": "datatip",
+    "kind": "function",
+    "signature": "datatip(target)\ndatatip(target, x, y)\ndatatip(target, x, y, z)\ndatatip(target, DataIndex=n)\ndatatip(___, PropertyName=Value)\ndt = datatip(___)",
+    "summary": "Puts a data tip on a point of a chart.",
+    "doc": "The tip goes on the first plotted data point, on the one nearest to the coordinates given, or on the nth. With SnapToDataVertex='off' it can be between two points of a line: at coordinates on the line, or InterpolationFactor (0 to 1) of the way from point DataIndex to the next. dt has the coordinates X, Y and Z, and the tip is among the chart's Children. Font properties that aren't set follow the chart's DataTipTemplate.",
+    "examples": [
+      {
+        "code": "p = plot([10 20 30 40], [3 9 27 81]);\ndt = datatip(p, 31, 26);\ndt.DataIndex, dt.Y",
+        "expected": "\nans =\n\n     3\n\n\nans =\n\n    27\n\n"
+      },
+      {
+        "code": "p = plot([10 20 30 40], [3 9 27 81]);\ndt = datatip(p, DataIndex=2, SnapToDataVertex='off', InterpolationFactor=0.5);\n[dt.X dt.Y]",
+        "expected": "\nans =\n\n    25    18\n\n"
+      }
+    ],
+    "differs": [
+      "Sagebrush's pictures are still, and the tip is not drawn in them.",
+      "Only on lines, scatter plots, vertical bars, stem, stairs, area and error bar charts; surfaces, histograms, images and function plots are refused.",
+      "Approximate coordinates are only for lines and scatter plots, and refused where the nearest point by the coordinates' distance isn't the nearest on the picture, or two are equally near; of points at the same place, the first is taken.",
+      "With SnapToDataVertex='off', coordinates off the line are refused, and so are places between the points of a logarithmic plot.",
+      "The tip's text (Content) and the place of an automatic tip (Location) can't be read."
+    ],
+    "status": "partial",
+    "see_also": [
+      "dataTipTextRow",
+      "datacursormode",
+      "dataTipInteraction"
+    ],
+    "tags": [
+      "plots"
+    ]
+  },
+  {
+    "name": "dataTipTextRow",
+    "kind": "function",
+    "signature": "r = dataTipTextRow(label, value)\nr = dataTipTextRow(label, value, format)",
+    "summary": "A row for the data tips of a chart.",
+    "doc": "value is a data property's name such as 'XData', a variable's name, a vector with a value for each data point, or a function handle; format is 'auto' unless it is given. Add the row to the chart's DataTipTemplate.DataTipRows. The rows there have the properties Label, Value and Format too.",
+    "examples": [
+      {
+        "code": "p = plot([4 8 6]);\np.DataTipTemplate.DataTipRows(end+1) = dataTipTextRow('Load', [40 80 60], '%.1f');\nr = p.DataTipTemplate.DataTipRows(3);\nr.Label, r.Format",
+        "expected": "\nans =\n\n    'Load'\n\n\nans =\n\n    '%.1f'\n\n"
+      }
+    ],
+    "differs": [
+      "Sagebrush's pictures are still, and the rows are not shown in them; so the format, and whether there is a value for each data point, are not checked.",
+      "DataTipRows is there for lines, and for scatter plots without sizes or colors of their own for the points.",
+      "A row is a handle: a copy in another variable is the same row."
+    ],
+    "status": "partial",
+    "see_also": [
+      "datatip",
+      "datacursormode"
+    ],
+    "tags": [
+      "plots"
+    ]
+  }
+]

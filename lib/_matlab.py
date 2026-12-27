@@ -2109,7 +2109,7 @@ def _transposed(a):
             raise _err("Transpose on ND array is not defined. Use PERMUTE instead.")
         pos = np.arange(len(a.a)).reshape(d[1], d[0]).T.reshape(-1)
         return a._like(a.a[pos], (d[1], d[0]))
-    if t is float or t is bool or t is complex or t is Obj:
+    if t is float or t is bool or t is complex or t is Obj or isinstance(a, HandleObj):
         return a
     if t is np.ndarray:
         if a.ndim > 2:
@@ -2117,7 +2117,7 @@ def _transposed(a):
         return np.array(a.T)
     if t is Char:
         return Char(np.array(a.a.T))
-    if t is Cell or t is Struct or t is StrArr or t is ObjArr:
+    if t is Cell or t is Struct or t is StrArr or t is ObjArr or t is HandleArr:
         if len(a.shape) > 2:
             raise _err("Transpose on ND array is not defined. Use PERMUTE instead.")
         r, c = a.shape
@@ -4598,6 +4598,40 @@ def _new_field(name):
     return name
 
 
+def _set_part(obj, name, path, i, v):
+    """obj.name(...) = v of a handle object (path from i on): the property is set to its value with that part changed; when
+    it is read-only, or refuses the new value, it keeps the one it has"""
+    inner = obj.mget(name)
+    if isinstance(inner, HandleObj) or name.lower() == "userdata":
+        nv = _asg(inner, path, i, v)
+        if nv is not inner or type(nv) is np.ndarray or getattr(obj, "sets_parts", False):
+            obj.mset(name, nv)
+        return
+    if type(inner) is np.ndarray and i == len(path) - 1 and path[i][0] == "p":
+        # (an array's elements change in place, which costs nothing for its size, and are put back if they are refused;
+        # an array that grows is a new one)
+        at = path[i][1]
+        old = None
+        grows = len(at) == 1 and type(at[0]) is float and at[0] > inner.size
+        if not grows:
+            try:
+                old = cp(index(inner, at))
+            except MatlabError:
+                inner = cp(inner)
+        nv = _asg(inner, path, i, v)
+        try:
+            obj.mset(name, nv)
+        except BaseException:
+            if nv is inner and old is not None:
+                _assign_paren(inner, at, old)
+            raise
+        return
+    nv = _asg(cp(inner), path, i, v)
+    if type(nv) is not HandleArr or type(inner) is not HandleArr or nv.shape != inner.shape \
+            or any(a is not b for a, b in zip(nv.a, inner.a)):
+        obj.mset(name, nv)
+
+
 def _asg(cur, path, i, v):
     kind, arg = path[i]
     last = i == len(path) - 1
@@ -4621,12 +4655,7 @@ def _asg(cur, path, i, v):
         if last:
             cur.mset(arg, v)
         else:
-            # (sets_parts: a changed part goes through the object's own set, which may refuse it: made in a copy)
-            parts = getattr(cur, "sets_parts", False)
-            inner = cp(cur.mget(arg)) if parts else cur.mget(arg)
-            nv = _asg(inner, path, i + 1, v)
-            if nv is not inner or parts:
-                cur.mset(arg, nv)
+            _set_part(cur, arg, path, i + 1, v)
         return cur
     if kind == "f" and type(cur) is HandleArr:
         if not last:
@@ -4929,7 +4958,12 @@ def _resize(cur, dims, filled=None):
     fill = (lambda: _empty_double()) if t is Cell else None
     total = _prod(nw)
     if t is HandleArr:
-        raise _err("Unable to grow an array of graphics objects with gaps: assign every element in order.")
+        # (placeholders where nothing is assigned)
+        from _matlab_fn.graphics_objects import Placeholder
+        items = [Placeholder() for _ in range(total)]
+        for k, p in enumerate(_combine([np.arange(x, dtype=np.int64) for x in o], nw).reshape(-1) if cur.a else ()):
+            items[int(p)] = cur.a[k]
+        return HandleArr(items, tuple(nw))
     if t is ObjArr:
         return _cd().resize_array(cur, o, nw, total, filled)
     if t is Struct:
@@ -5337,7 +5371,7 @@ def class_(v):
     if isinstance(v, HandleObj):
         return v._mclass
     if t is HandleArr:
-        return v.a[0]._mclass if v.a else "matlab.graphics.Graphics"
+        return v.a[0]._mclass if v.a else "matlab.graphics.GraphicsPlaceholder"
     if t is int:
         return "double"
     if t is Sparse:
@@ -6202,6 +6236,9 @@ def _brief(v, in_cell):
     if isinstance(v, HandleObj):
         n = v._mclass.split(".")[-1]
         return "1×1 %s" % n if in_cell else "[1×1 %s]" % n
+    if t is HandleArr:
+        n = "%s %s" % (_dimstr(v.shape), class_(v).split(".")[-1] if len(set(o._mclass for o in v.a)) < 2 else "Graphics")
+        return n if in_cell else "[%s]" % n
     return str(v)
 
 
@@ -6330,7 +6367,9 @@ def _blocks(v):
         # (objects of different classes: a "graphics array", as MATLAB calls it)
         kinds = set(o._mclass for o in v.a)
         name = class_(v).split(".")[-1] if len(kinds) == 1 else "graphics"
-        return ["  %s %s array:" % (_dimstr(v.shape), name)], ["\n".join("    %s" % o._mclass.split(".")[-1] for o in v.a)], False
+        if not v.a:
+            return [], ["  %s empty GraphicsPlaceholder array." % _dimstr(v.shape)], False
+        return ["  %s %s array:" % (_dimstr(v.shape), name)], ["\n".join(v.a[0].list_rows(v.a) if hasattr(v.a[0], "list_rows") else ["    %s" % o._mclass.split(".")[-1] for o in v.a])], False
     if t is MException:
         return ["  MException with properties:"], ["\n".join([
             "    identifier: '%s'" % v.identifier,
@@ -15280,7 +15319,7 @@ _FRESH_FORMAT = dict(_format)
 def fresh_session():
     """a new session's state, for a catalog example (lib/_matlab_examples.py run): no
     globals or persistent variables, the display format, generator and warnings a
-    session starts with, and no failed cell"""
+    session starts with, no figures and no failed cell"""
     _clear_globals()
     _persistents.clear()
     _format.clear()
@@ -15290,6 +15329,8 @@ def fresh_session():
         globals()["_rng_seed"][0] = 0.0
     _lastwarn[:] = ["", ""]
     _warn_last_shown[0] = None
+    if "_matlab_plot" in _sys.modules:
+        _plot_module().call("close", 0, [Char("all"), Char("force")])
     _warn_all[0] = "on"
     _warn_ids.clear()
     _warn_once.clear()
@@ -15339,19 +15380,22 @@ def _handle_blocks(v):
     if type(v) is MapObj:
         return ["  Map with properties:"], ["        Count: %d\n      KeyType: %s\n    ValueType: %s" % (len(v.d), v.keytype, v.valuetype)]
     name = v._mclass.split(".")[-1]
-    if not getattr(v, "valid", True):
+    if not getattr(v, "valid", True) and v.props:
         # (closed or deleted: what close(f1); f1 shows)
         return ["  handle to deleted %s" % name], []
+    if hasattr(v, "blocks"):
+        return v.blocks()
     if name == "Figure":
         name = "Figure (%d)" % int(_scalar(v.props.get("Number", 1.0)))
-    keys = list(v.props)[:12]
+    keys = v.shown_keys() if hasattr(v, "shown_keys") else list(v.props)[:12]
     if name == "Line":
         # (a Line's short display in the order its page shows: the style first, then the data)
-        first = ["Color", "LineStyle", "LineWidth", "Marker", "MarkerSize", "MarkerFaceColor", "XData", "YData", "ZData"]
+        first = ["Color", "LineStyle", "LineWidth", "Marker", "MarkerSize", "MarkerFaceColor", "XData", "YData", "ZData", "ThetaData", "RData"]
         keys = [k for k in first if k in v.props]
     w = max([len(k) for k in keys] + [0])
-    lines = ["    %s: %s" % (k.rjust(w), _brief(v.props[k], False) if v.props[k] is not None else "[]") for k in keys]
-    return ["  %s with properties:" % name], ["\n".join(lines)] if lines else []
+    lines = ["    %s: %s" % (k.rjust(w), _brief(p, False) if p is not None else "[]") for k in keys
+             for p in [getattr(v, "get_prop", v.props.get)(k) if v.props[k] is None else v.props[k]]]
+    return ["  %s with %s" % (name, "properties:" if lines else "no properties.")], ["\n".join(lines)] if lines else []
 
 # (lib/_matlab_validate.py: the validation functions, in the chunk matlab-more)
 _lazy_family("_matlab_validate", ("mustBeNumeric", "mustBeNumericOrLogical", "mustBeReal", "mustBeNonempty", "mustBeScalarOrEmpty",

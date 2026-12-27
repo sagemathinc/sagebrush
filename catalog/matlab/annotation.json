@@ -1,0 +1,35 @@
+[
+  {
+    "name": "annotation",
+    "kind": "function",
+    "signature": "an = annotation(type, position, Name, Value)",
+    "summary": "A line, arrow, text box, rectangle or ellipse placed on the figure, over its axes.",
+    "doc": "annotation(type, x, y) with type 'line', 'arrow', 'doublearrow' or 'textarrow' goes from (x(1), y(1)) to (x(2), y(2)); annotation(type, [x y w h]) with 'rectangle', 'ellipse' or 'textbox' fills that box. Coordinates are fractions of the figure from its lower left corner, unless Units says otherwise; without them the annotation is at 0.3 to 0.4 both ways. A figure can come first. Properties such as Color, LineStyle, HeadStyle, String or FaceColor are given as pairs or set later on the object. A text box that is given a position keeps its size and wraps its text; with FitBoxToText 'on' the box is trimmed to the text.",
+    "examples": [
+      {
+        "code": "a = annotation('arrow', [0.2 0.5], [0.25 0.75]); a.HeadStyle = 'plain'; disp(a.Position)",
+        "expected": "    0.2000    0.2500    0.3000    0.5000\n"
+      },
+      {
+        "code": "t = annotation('textbox', [0.5 0.5 0.25 0.125], 'String', 'peak'); disp(t.FitBoxToText)",
+        "expected": "off\n"
+      }
+    ],
+    "differs": [
+      "The size of text is estimated, so where a text box wraps, and the size of a fitted one, can differ a little; Position gives the size that was set, not the fitted one.",
+      "The 'latex' interpreter, uipanel and uitab containers, moving an annotation to another figure and properties that are not on MathWorks' pages are refused.",
+      "MathWorks shows the arrowheads and the place of a text arrow's text only as pictures: the shapes, and the angles at which the text changes sides, are Sagebrush's.",
+      "A figure with annotations is shown as a still picture, a 3-D one too."
+    ],
+    "status": "partial",
+    "see_also": [
+      "text",
+      "rectangle",
+      "xline",
+      "title"
+    ],
+    "tags": [
+      "plots"
+    ]
+  }
+]

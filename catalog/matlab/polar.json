@@ -1,0 +1,580 @@
+[
+  {
+    "name": "polaraxes",
+    "kind": "function",
+    "signature": "polaraxes\npolaraxes(Name=Value)\npolaraxes(parent, Name=Value)\npolaraxes(pax)\npax = polaraxes(___)",
+    "summary": "Creates polar axes, or makes polar axes current.",
+    "doc": "The new axes go in the current figure, or in the figure or tiled layout given. Their properties include ThetaLim, RLim, ThetaTick, RTick, ThetaTickLabel, RTickLabel, ThetaZeroLocation ('right', 'top', 'left', 'bottom' or an angle), ThetaDir, RDir, RAxisLocation, ThetaAxisUnits ('degrees' or 'radians'), ThetaGrid, RGrid, and RAxis and ThetaAxis, the two rulers. A Cartesian plotting function called in polar axes with hold off replaces them by Cartesian axes; with hold on it is refused.",
+    "examples": [
+      {
+        "code": "pax = polaraxes(ThetaZeroLocation=\"top\", ThetaDir=\"clockwise\");\npax.RLim = [0 8];\ndisp(pax.RTick)",
+        "expected": "     0     2     4     6     8\n"
+      },
+      {
+        "code": "pax = polaraxes; pax.ThetaAxisUnits = 'radians';\ndisp(pax.ThetaLim)",
+        "expected": "         0    6.2832\n"
+      }
+    ],
+    "differs": [
+      "The automatic r limits run from 0 to a round number at or above the largest radius, by the same rule as Sagebrush's Cartesian axes; MATLAB's may be another number.",
+      "Minor grids and tick marks are kept as properties and not drawn.",
+      "Layout.Tile takes the number of a tile, not 'north' and the other edges.",
+      "ThetaAxisUnits can't be changed while ThetaZeroLocation is an angle."
+    ],
+    "status": "partial",
+    "see_also": [
+      "polarplot",
+      "rlim",
+      "thetalim",
+      "axes"
+    ],
+    "tags": [
+      "plots"
+    ]
+  },
+  {
+    "name": "polarplot",
+    "kind": "function",
+    "signature": "polarplot(theta, rho)\npolarplot(theta, rho, LineSpec)\npolarplot(theta1, rho1, ..., thetaN, rhoN)\npolarplot(rho)\npolarplot(Z)\npolarplot(pax, ___)\npolarplot(___, Name, Value)\np = polarplot(___)",
+    "summary": "Plots lines in polar axes.",
+    "doc": "theta is in radians. A matrix gives a line for each column, or for each row when only that fits the other argument's length. Radii alone are placed evenly from 0 to 2*pi, and complex numbers at their angle and magnitude. A negative radius is drawn half a turn on when the r-axis starts at 0 or above. The lines keep ThetaData and RData.",
+    "examples": [
+      {
+        "code": "t = linspace(0, 2*pi, 200);\npolarplot(t, 2 + sin(5*t), 'r--')",
+        "expected": ""
+      },
+      {
+        "code": "p = polarplot([3+4i, -2]);\ndisp(p.RData)",
+        "expected": "     5     2\n"
+      },
+      {
+        "code": "p = polarplot([4 1 2 5 3]);\ndisp(p.ThetaData)",
+        "expected": "         0    1.5708    3.1416    4.7124    6.2832\n"
+      }
+    ],
+    "differs": [
+      "Tables are refused.",
+      "Successive points are joined by straight lines on the page."
+    ],
+    "status": "partial",
+    "see_also": [
+      "polaraxes",
+      "polarscatter",
+      "fpolarplot",
+      "polar"
+    ],
+    "tags": [
+      "plots"
+    ]
+  },
+  {
+    "name": "polarscatter",
+    "kind": "function",
+    "signature": "polarscatter(theta, rho)\npolarscatter(theta, rho, sz)\npolarscatter(theta, rho, sz, c)\npolarscatter(___, mkr)\npolarscatter(___, 'filled')\npolarscatter(pax, ___)\npolarscatter(___, Name, Value)\nps = polarscatter(___)",
+    "summary": "Plots markers in polar axes.",
+    "doc": "sz is the markers' area in points squared, one for all or one each ([] for the default, 36). c is a color, a value for each point that the colormap colors, or a matrix with a color in each row. Matrices give a set of points for each column.",
+    "examples": [
+      {
+        "code": "polarscatter([0.3 1.4 2.9], [2 5 3], 80, 'filled')",
+        "expected": ""
+      },
+      {
+        "code": "s = polarscatter([0.3 1.4 2.9 4], [2 5 3 1], [20 40 60 80], [7; 8; 9; 10]);\ndisp(s.SizeData)\ndisp(caxis)",
+        "expected": "    20    40    60    80\n     7    10\n"
+      }
+    ],
+    "differs": [
+      "Tables are refused.",
+      "With several sets of points, c is one color for all of them.",
+      "The values of three points must be a column, since a row of three numbers is a color."
+    ],
+    "status": "partial",
+    "see_also": [
+      "polarplot",
+      "scatter",
+      "polaraxes"
+    ],
+    "tags": [
+      "plots"
+    ]
+  },
+  {
+    "name": "polarhistogram",
+    "kind": "function",
+    "signature": "polarhistogram(theta, nbins)\npolarhistogram(theta, edges)\npolarhistogram('BinEdges', edges, 'BinCounts', counts)\npolarhistogram(pax, ___)\npolarhistogram(___, Name, Value)\nh = polarhistogram(___)",
+    "summary": "Draws a histogram of angles in polar axes.",
+    "doc": "Angles are in radians; those a full turn apart are in the same bin, and NaN and infinite ones in none. When the bins go around the full circle, the first one has the direction of the last edge. nbins bins divide the full circle: from 0 when all angles are from 0 to 2*pi, from -pi when some are negative and all are from -pi to pi. Edges increase and span at most 2*pi. BinLimits with NumBins or BinWidth is another way to give bins; only the angles from one limit to the other count then, not those a turn away. Normalization is 'count', 'probability', 'countdensity', 'pdf', 'cumcount' or 'cdf', and DisplayStyle 'bar' or 'stairs'.",
+    "examples": [
+      {
+        "code": "h = polarhistogram([0.2 0.9 1.1 3.5 6], 4);\ndisp(h.Values)",
+        "expected": "     3     0     1     1\n"
+      },
+      {
+        "code": "h = polarhistogram([0.2 0.9 1.1 3.5 6], [0 1 2 4], Normalization=\"cumcount\");\ndisp(h.Values)",
+        "expected": "     2     3     4\n"
+      }
+    ],
+    "differs": [
+      "Automatic bins (without a number or edges) are refused: MATLAB's rule for them is not published.",
+      "nbins is refused for angles outside both [0, 2*pi] and [-pi, pi]; pass the edges, or mod(theta, 2*pi).",
+      "After the call only the edges, the normalization and the looks can be changed, not NumBins, BinWidth, BinLimits or the data."
+    ],
+    "status": "partial",
+    "see_also": [
+      "histogram",
+      "polaraxes"
+    ],
+    "tags": [
+      "plots"
+    ]
+  },
+  {
+    "name": "compassplot",
+    "kind": "function",
+    "signature": "compassplot(theta, rho)\ncompassplot(Z)\ncompassplot(pax, ___)\ncompassplot(___, Name=Value)\ncp = compassplot(___)",
+    "summary": "Draws arrows from the center of polar axes.",
+    "doc": "An arrow for each angle (radians) and radius, or for each complex number. The arrows of a vector are one object with one color; a matrix gives an object for each column. LineWidth, LineStyle and Color set the looks.",
+    "examples": [
+      {
+        "code": "compassplot([0.5 2 4], [3 1 2], LineWidth=2)",
+        "expected": ""
+      },
+      {
+        "code": "cp = compassplot([6+8i, 5]);\ndisp(cp.RData)",
+        "expected": "    10     5\n"
+      }
+    ],
+    "differs": [
+      "Tables are refused.",
+      "The size of the arrowheads is Sagebrush's own."
+    ],
+    "status": "partial",
+    "see_also": [
+      "polarplot",
+      "compass",
+      "quiver"
+    ],
+    "tags": [
+      "plots"
+    ]
+  },
+  {
+    "name": "fpolarplot",
+    "kind": "function",
+    "signature": "fpolarplot(f)\nfpolarplot(f, [min max])\nfpolarplot(pax, ___)\nfpolarplot(___, LineSpec)\nfpolarplot(___, Name, Value)\nfp = fpolarplot(___)",
+    "summary": "Plots the curve r = f(theta) in polar axes.",
+    "doc": "f is a function handle, over [0 2*pi] or the interval given. It is called with all angles at once, and with one at a time if that fails. Setting the curve's Function plots the new function over the same interval.",
+    "examples": [
+      {
+        "code": "fpolarplot(@(t) 3 + 2*cos(4*t))",
+        "expected": ""
+      },
+      {
+        "code": "p = fpolarplot(@(t) 2*t, [0 3]);\ndisp([max(p.ThetaData) max(p.RData)])",
+        "expected": "     3     6\n"
+      }
+    ],
+    "differs": [
+      "The number and places of the angles used are Sagebrush's own, so ThetaData and RData differ in length from MATLAB's.",
+      "The legend's default label is the function as it is written.",
+      "ThetaData and RData are read-only."
+    ],
+    "status": "partial",
+    "see_also": [
+      "polarplot",
+      "fplot",
+      "ezpolar"
+    ],
+    "tags": [
+      "plots"
+    ]
+  },
+  {
+    "name": "polarregion",
+    "kind": "function",
+    "signature": "polarregion(thetas, radii)\npolarregion(pax, ___)\npolarregion(___, Name=Value)\npr = polarregion(___)",
+    "summary": "Fills areas between two angles and two radii in polar axes.",
+    "doc": "thetas (radians) and radii have two elements, or are matrices with two rows, a column for each area (or two columns, a row for each). An infinite angle means the whole circle, an infinite radius as far as the axes go. Regions lie under the plots unless Layer is 'top'.",
+    "examples": [
+      {
+        "code": "polarregion([0.5 1.5], [2 3])",
+        "expected": ""
+      },
+      {
+        "code": "pr = polarregion([0 2; 1 3], [1 4; 2 5]);\ndisp(pr(2).RadiusSpan)",
+        "expected": "     4     5\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "see_also": [
+      "thetaregion",
+      "radiusregion",
+      "polaraxes"
+    ],
+    "tags": [
+      "plots"
+    ]
+  },
+  {
+    "name": "thetaregion",
+    "kind": "function",
+    "signature": "thetaregion(theta1, theta2)\nthetaregion(T)\nthetaregion(pax, ___)\nthetaregion(___, Name=Value)\ntr = thetaregion(___)",
+    "summary": "Fills wedges between two angles in polar axes.",
+    "doc": "Angles are in radians. Vectors of the same length give a wedge for each pair; a matrix with two rows one for each column.",
+    "examples": [
+      {
+        "code": "polarplot([1 4 2]); hold on\nthetaregion(0.4, 1.2, FaceColor=\"g\")",
+        "expected": ""
+      },
+      {
+        "code": "tr = thetaregion([0 2], [1 2.5]);\ndisp(tr(2).ThetaSpan)",
+        "expected": "    2.0000    2.5000\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "see_also": [
+      "radiusregion",
+      "polarregion"
+    ],
+    "tags": [
+      "plots"
+    ]
+  },
+  {
+    "name": "radiusregion",
+    "kind": "function",
+    "signature": "radiusregion(r1, r2)\nradiusregion(R)\nradiusregion(pax, ___)\nradiusregion(___, Name=Value)\nrr = radiusregion(___)",
+    "summary": "Fills rings between two radii in polar axes.",
+    "doc": "Vectors of the same length give a ring for each pair; a matrix with two rows one for each column. Inf reaches to the edge of the axes.",
+    "examples": [
+      {
+        "code": "polarplot([1 4 2]); hold on\nradiusregion(2, 3)",
+        "expected": ""
+      },
+      {
+        "code": "rr = radiusregion([1 3; 2 6]);\ndisp(rr(1).RadiusSpan)",
+        "expected": "     1     2\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "see_also": [
+      "thetaregion",
+      "polarregion"
+    ],
+    "tags": [
+      "plots"
+    ]
+  },
+  {
+    "name": "rlim",
+    "kind": "function",
+    "signature": "rlim([rmin rmax])\nlim = rlim\nrlim('auto')\nrlim('manual')\nm = rlim('mode')\nrlim(pax, ___)",
+    "summary": "Sets or returns the limits of the r-axis.",
+    "doc": "In the current polar axes, or those given first (one or an array). Without polar axes it is an error. An infinite end follows the data. rlim('auto') returns to the automatic ones, rlim('manual') keeps those there are, and rlim('mode') returns which it is.",
+    "examples": [
+      {
+        "code": "polarplot([2 7 4]); rlim([0 12])\ndisp(rlim)\ndisp(rlim('mode'))",
+        "expected": "     0    12\nmanual\n"
+      }
+    ],
+    "differs": [
+      "The automatic upper limit is Sagebrush's choice of a round number (see polaraxes)."
+    ],
+    "status": "partial",
+    "see_also": [
+      "thetalim",
+      "rticks",
+      "polaraxes"
+    ],
+    "tags": [
+      "plots"
+    ]
+  },
+  {
+    "name": "thetalim",
+    "kind": "function",
+    "signature": "thetalim([tmin tmax])\nlim = thetalim\nthetalim('auto')\nthetalim('manual')\nm = thetalim('mode')\nthetalim(pax, ___)",
+    "summary": "Sets or returns the limits of the theta-axis.",
+    "doc": "In the current polar axes, or those given first (one or an array). Without polar axes it is an error. The limits are in the axes' ThetaAxisUnits, degrees by default, and span at most the full circle; with less, only that sector is drawn. thetalim('auto') returns to the automatic ones, thetalim('manual') keeps those there are, and thetalim('mode') returns which it is.",
+    "examples": [
+      {
+        "code": "polarplot([2 7 4]); thetalim([0 135])\ndisp(thetalim)",
+        "expected": "     0   135\n"
+      }
+    ],
+    "differs": [
+      "In a sector narrower than 120 degrees the automatic lines are closer than 30 degrees, at steps chosen by Sagebrush."
+    ],
+    "status": "partial",
+    "see_also": [
+      "rlim",
+      "thetaticks"
+    ],
+    "tags": [
+      "plots"
+    ]
+  },
+  {
+    "name": "rticks",
+    "kind": "function",
+    "signature": "rticks(ticks)\nt = rticks\nrticks('auto')\nrticks('manual')\nm = rticks('mode')\nrticks(pax, ___)",
+    "summary": "Sets or returns the radii of the circles of polar axes.",
+    "doc": "In the current polar axes, or those given first (one or an array). Without polar axes it is an error. The values increase; [] for none. rticks('auto') returns to the automatic ones, rticks('manual') keeps those there are, and rticks('mode') returns which it is.",
+    "examples": [
+      {
+        "code": "polarplot([2 7 4]); rticks([3 6])\ndisp(rticks)",
+        "expected": "     3     6\n"
+      }
+    ],
+    "differs": [
+      "The automatic values follow Sagebrush's Cartesian axes."
+    ],
+    "status": "partial",
+    "see_also": [
+      "thetaticks",
+      "rticklabels",
+      "rlim"
+    ],
+    "tags": [
+      "plots"
+    ]
+  },
+  {
+    "name": "thetaticks",
+    "kind": "function",
+    "signature": "thetaticks(ticks)\nt = thetaticks\nthetaticks('auto')\nthetaticks('manual')\nm = thetaticks('mode')\nthetaticks(pax, ___)",
+    "summary": "Sets or returns the angles of the lines of polar axes.",
+    "doc": "In the current polar axes, or those given first (one or an array). Without polar axes it is an error. The values increase and are in the axes' ThetaAxisUnits; [] for none. thetaticks('auto') returns to the automatic ones, thetaticks('manual') keeps those there are, and thetaticks('mode') returns which it is.",
+    "examples": [
+      {
+        "code": "polarplot([2 7 4]); thetaticks(0:72:288)\ndisp(thetaticks)",
+        "expected": "     0    72   144   216   288\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "see_also": [
+      "rticks",
+      "thetaticklabels",
+      "thetalim"
+    ],
+    "tags": [
+      "plots"
+    ]
+  },
+  {
+    "name": "rticklabels",
+    "kind": "function",
+    "signature": "rticklabels(labels)\nl = rticklabels\nrticklabels('auto')\nrticklabels('manual')\nm = rticklabels('mode')\nrticklabels(pax, ___)",
+    "summary": "Sets or returns the labels of the r-axis.",
+    "doc": "In the current polar axes, or those given first (one or an array). Without polar axes it is an error. labels is a cell array of character vectors or a string array; ticks past its end have no label, and {} removes them all. The ticks no longer change by themselves. rticklabels('auto') returns to the automatic ones, rticklabels('manual') keeps those there are, and rticklabels('mode') returns which it is.",
+    "examples": [
+      {
+        "code": "polarplot([2 7 4]); rticks([2 5 8]); rticklabels({'low', 'mid'})\ndisp(rticklabels)",
+        "expected": "    {'low'   }\n    {'mid'   }\n    {0×0 char}\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "see_also": [
+      "thetaticklabels",
+      "rticks",
+      "rtickformat"
+    ],
+    "tags": [
+      "plots"
+    ]
+  },
+  {
+    "name": "thetaticklabels",
+    "kind": "function",
+    "signature": "thetaticklabels(labels)\nl = thetaticklabels\nthetaticklabels('auto')\nthetaticklabels('manual')\nm = thetaticklabels('mode')\nthetaticklabels(pax, ___)",
+    "summary": "Sets or returns the labels of the theta-axis.",
+    "doc": "In the current polar axes, or those given first (one or an array). Without polar axes it is an error. labels is a cell array of character vectors or a string array; ticks past its end have no label, and {} removes them all. The ticks no longer change by themselves. thetaticklabels('auto') returns to the automatic ones, thetaticklabels('manual') keeps those there are, and thetaticklabels('mode') returns which it is.",
+    "examples": [
+      {
+        "code": "polarplot([2 7 4]); thetaticks([0 90 180 270]); thetaticklabels([\"E\" \"N\" \"W\" \"S\"])\ndisp(thetaticklabels)",
+        "expected": "    {'E'}\n    {'N'}\n    {'W'}\n    {'S'}\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "see_also": [
+      "rticklabels",
+      "thetaticks",
+      "thetatickformat"
+    ],
+    "tags": [
+      "plots"
+    ]
+  },
+  {
+    "name": "rtickangle",
+    "kind": "function",
+    "signature": "rtickangle(angle)\na = rtickangle\nrtickangle(pax, angle)\na = rtickangle(pax)",
+    "summary": "Rotates the labels of the r-axis.",
+    "doc": "In the current polar axes, or those given first (one or an array). Without polar axes it is an error. The angle is in degrees, counterclockwise.",
+    "examples": [
+      {
+        "code": "polarplot([2 7 4]); rtickangle(-25)\ndisp(rtickangle)",
+        "expected": "   -25\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "see_also": [
+      "rticklabels",
+      "rticks"
+    ],
+    "tags": [
+      "plots"
+    ]
+  },
+  {
+    "name": "rtickformat",
+    "kind": "function",
+    "signature": "rtickformat(fmt)\nf = rtickformat\nrtickformat(pax, ___)",
+    "summary": "Sets or returns the number format of the r-axis' labels.",
+    "doc": "In the current polar axes, or those given first (one or an array). Without polar axes it is an error. fmt is one conversion %d, %i, %f, %e or %g with text around it, and the flags , + - 0 #, a width and a precision (for %g the most decimals), or a name: 'usd', 'eur', 'gbp', 'jpy', 'degrees', 'percentage' or 'auto'. Without fmt the format is returned.",
+    "examples": [
+      {
+        "code": "polarplot([2 7 4]); rticks([2 4.5]); rtickformat('%.2f kg')\ndisp(rticklabels)",
+        "expected": "    {'2.00 kg'}\n    {'4.50 kg'}\n"
+      },
+      {
+        "code": "polarplot([2 7 4]); rtickformat('gbp')\ndisp(rtickformat)",
+        "expected": "\\x00A3%,.2f\n"
+      }
+    ],
+    "differs": [
+      "%d of a value that is not an integer is refused."
+    ],
+    "status": "partial",
+    "see_also": [
+      "thetatickformat",
+      "rticklabels"
+    ],
+    "tags": [
+      "plots"
+    ]
+  },
+  {
+    "name": "thetatickformat",
+    "kind": "function",
+    "signature": "thetatickformat(fmt)\nf = thetatickformat\nthetatickformat(pax, ___)",
+    "summary": "Sets or returns the number format of the theta-axis' labels.",
+    "doc": "In the current polar axes, or those given first (one or an array). Without polar axes it is an error. fmt is one conversion %d, %i, %f, %e or %g with text around it, and the flags , + - 0 #, a width and a precision (for %g the most decimals), or a name: 'usd', 'eur', 'gbp', 'jpy', 'degrees', 'percentage' or 'auto'. Without fmt the format is returned.",
+    "examples": [
+      {
+        "code": "polarplot([2 7 4]); thetaticks([0 45 90]); thetatickformat('%.1f')\ndisp(thetaticklabels)",
+        "expected": "    {'0.0' }\n    {'45.0'}\n    {'90.0'}\n"
+      }
+    ],
+    "differs": [
+      "%d of a value that is not an integer is refused.",
+      "For axes in radians the default format, fractions of pi, is drawn but not returned."
+    ],
+    "status": "partial",
+    "see_also": [
+      "rtickformat",
+      "thetaticklabels"
+    ],
+    "tags": [
+      "plots"
+    ]
+  },
+  {
+    "name": "polar",
+    "kind": "function",
+    "signature": "polar(theta, rho)\npolar(theta, rho, LineSpec)\npolar(ax, ___)\np = polar(___)",
+    "summary": "Plots lines on a circular grid (polarplot is the newer function).",
+    "doc": "It draws a circular grid in Cartesian axes: the plot's functions are those of plot, and polaraxes' functions don't apply. theta (radians) and rho have the same size, matrices with a line for each column.",
+    "examples": [
+      {
+        "code": "t = 0:0.05:6.3;\npolar(t, abs(cos(3*t)), 'm')",
+        "expected": ""
+      },
+      {
+        "code": "p = polar([0 pi/2], [3 4]);\nfprintf('%.4f\\n', p.YData)",
+        "expected": "0.0000\n4.0000\n"
+      }
+    ],
+    "differs": [
+      "The grid is Sagebrush's own; its lines and labels have HandleVisibility 'off'.",
+      "Polar axes can't be given."
+    ],
+    "status": "partial",
+    "see_also": [
+      "polarplot",
+      "ezpolar",
+      "compass"
+    ],
+    "tags": [
+      "plots"
+    ]
+  },
+  {
+    "name": "compass",
+    "kind": "function",
+    "signature": "compass(U, V)\ncompass(Z)\ncompass(___, LineSpec)\ncompass(ax, ___)\nc = compass(___)",
+    "summary": "Draws arrows from the origin on a circular grid (compassplot is the newer function).",
+    "doc": "It draws a circular grid in Cartesian axes: the plot's functions are those of plot, and polaraxes' functions don't apply. U and V are the arrows' x- and y-components, or Z complex numbers. Each element is a line of its own.",
+    "examples": [
+      {
+        "code": "compass([2 -1 0.5], [1 3 -2], 'r')",
+        "expected": ""
+      },
+      {
+        "code": "c = compass([1+2i, 3, -4i]);\ndisp(size(c))",
+        "expected": "     3     1\n"
+      }
+    ],
+    "differs": [
+      "The grid is Sagebrush's own; its lines and labels have HandleVisibility 'off'.",
+      "Polar axes can't be given.",
+      "The size of the arrowheads is Sagebrush's own."
+    ],
+    "status": "partial",
+    "see_also": [
+      "compassplot",
+      "quiver",
+      "polar"
+    ],
+    "tags": [
+      "plots"
+    ]
+  },
+  {
+    "name": "ezpolar",
+    "kind": "function",
+    "signature": "ezpolar(f)\nezpolar(f, [min max])\nezpolar(ax, ___)\np = ezpolar(___)",
+    "summary": "Plots rho = f(theta) on a circular grid (fpolarplot is the newer function).",
+    "doc": "f is a function handle, or the text of a formula of one variable, whose * / ^ work element by element. The interval is [0 2*pi] unless given. The formula is written under the plot.",
+    "examples": [
+      {
+        "code": "ezpolar('2 + sin(3*t)')",
+        "expected": ""
+      },
+      {
+        "code": "p = ezpolar(@(t) 4*cos(t), [0 1]);\ndisp(p.XData(1))",
+        "expected": "     4\n"
+      }
+    ],
+    "differs": [
+      "Text may contain numbers, one variable, pi, + - * / ^, parentheses and calls of functions; comparisons, matrices and other syntax are refused.",
+      "The grid is Sagebrush's own; its lines and labels have HandleVisibility 'off'.",
+      "Polar axes can't be given."
+    ],
+    "status": "partial",
+    "see_also": [
+      "fpolarplot",
+      "polar"
+    ],
+    "tags": [
+      "plots"
+    ]
+  }
+]

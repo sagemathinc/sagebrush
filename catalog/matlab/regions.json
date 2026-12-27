@@ -1,0 +1,92 @@
+[
+  {
+    "name": "xregion",
+    "kind": "function",
+    "signature": "xregion(x1, x2)\nxregion(X)\nxregion(ax, ___)\nxregion(___, Name, Value)\nxr = xregion(___)",
+    "summary": "Fills the region between two x values, over the whole height of the axes.",
+    "doc": "x1 and x2 are scalars, or vectors of equal length for several regions, in either order; X has a region in each column (2-by-n) or row (n-by-2), and a 2-by-2 matrix has one in each column. An end can be Inf or -Inf; a region with a NaN is not drawn. What is in the axes stays. Properties: Value, FaceColor, FaceAlpha (0.3), EdgeColor ('none'), EdgeAlpha, LineStyle, LineWidth, Layer ('bottom', under the plots, or 'top'), SeriesIndex, DisplayName.",
+    "examples": [
+      {
+        "code": "plot(0:9)\nr = xregion([1 6; 3 8]);\nr(2).Value",
+        "expected": "\nans =\n\n     6     8\n\n"
+      },
+      {
+        "code": "plot(0:9)\nr = xregion(4, Inf, 'FaceColor', 'g');\nr.FaceAlpha",
+        "expected": "\nans =\n\n    0.3000\n\n"
+      }
+    ],
+    "differs": [
+      "datetime, duration and categorical ends are refused, and so are 3-D axes.",
+      "Not confirmed, as the documentation doesn't say: the automatic color is a neutral dark gray, and a region doesn't widen automatic axis limits."
+    ],
+    "status": "partial",
+    "see_also": ["yregion", "xline", "constantplane"],
+    "tags": ["plots"]
+  },
+  {
+    "name": "yregion",
+    "kind": "function",
+    "signature": "yregion(y1, y2)\nyregion(Y)\nyregion(ax, ___)\nyregion(___, Name, Value)\nyr = yregion(___)",
+    "summary": "Fills the region between two y values, over the whole width of the axes.",
+    "doc": "As xregion, along the y axis: scalars or vectors of equal length, or a matrix with a region in each column (2-by-n) or row (n-by-2).",
+    "examples": [
+      {
+        "code": "plot(0:9)\nr = yregion([2 5 7], [3 6 9]);\nsize(r), r(3).Value",
+        "expected": "\nans =\n\n     3     1\n\n\nans =\n\n     7     9\n\n"
+      }
+    ],
+    "differs": [
+      "datetime, duration and categorical ends are refused, and so are 3-D axes.",
+      "Not confirmed, as the documentation doesn't say: the automatic color is a neutral dark gray, and a region doesn't widen automatic axis limits."
+    ],
+    "status": "partial",
+    "see_also": ["xregion", "yline", "constantplane"],
+    "tags": ["plots"]
+  },
+  {
+    "name": "constantplane",
+    "kind": "function",
+    "signature": "constantplane(normal, offset)\nconstantplane(normal, offset, Name, Value)\nconstantplane(ax, ___)\ncp = constantplane(___)",
+    "summary": "Draws the plane a*x + b*y + c*z = offset through 3-D axes, for normal = [a b c].",
+    "doc": "normal is \"x\", \"y\" or \"z\", a vector of three numbers, or several normals: a string array, the rows of an n-by-3 matrix or the columns of a 3-by-n one (a 3-by-3 matrix: its columns), with as many offsets. One normal takes any number of offsets. The plane is drawn where it cuts the box of the axes' limits, which it doesn't change. Nothing is drawn for a zero normal or a NaN. Properties: NormalVector, Offset, FaceColor, FaceAlpha (0.3), SeriesIndex, DisplayName.",
+    "examples": [
+      {
+        "code": "surf(peaks(20))\np = constantplane([1 1 0], [15 25]);\np(2).Offset",
+        "expected": "\nans =\n\n    25\n\n"
+      },
+      {
+        "code": "surf(peaks(20))\np = constantplane(\"z\", 3, 'FaceColor', 'r');\np.NormalVector",
+        "expected": "\nans =\n\n     0     0     1\n\n"
+      }
+    ],
+    "differs": [
+      "One offset for several normals is refused: the documentation doesn't say what it means.",
+      "Not confirmed, as the documentation doesn't say: the automatic color is a neutral dark gray, and in axes that hold nothing the view becomes the 3-D one.",
+      "A surface's face that a plane crosses is drawn whole, in front or behind; lines and markers are drawn over the planes. The figure has no interactive 3-D view."
+    ],
+    "status": "partial",
+    "see_also": ["xregion", "yregion", "surf"],
+    "tags": ["plots"]
+  },
+  {
+    "name": "rectangle",
+    "kind": "function",
+    "signature": "rectangle('Position', [x y w h])\nrectangle('Position', pos, 'Curvature', c)\nrectangle(___, Name, Value)\nrectangle(ax, ___)\nr = rectangle(___)",
+    "summary": "Draws a rectangle, one with rounded corners, or an ellipse.",
+    "doc": "(x, y) is the lower left corner, w and h the width and height, in data units. Curvature [cx cy] rounds the corners over the fraction cx of the width and cy of the height, so that [1 1] is an ellipse; one number is that fraction of the shorter side, along both. What is in the axes stays. Properties: FaceColor ('none'), FaceAlpha, EdgeColor (black), LineStyle, LineWidth, SeriesIndex.",
+    "examples": [
+      {
+        "code": "r = rectangle('Position', [1 1 6 3], 'Curvature', [1 1])",
+        "expected": "\nr = \n\n  Rectangle with properties:\n\n    FaceColor: 'none'\n    EdgeColor: [0 0 0]\n    LineWidth: 0.5000\n    LineStyle: '-'\n    Curvature: [1 1]\n     Position: [1 1 6 3]\n\n"
+      }
+    ],
+    "differs": [
+      "A negative width or height is refused.",
+      "The automatic EdgeColor is black, the documented default; recent releases show a dark gray.",
+      "Its Parent can only be an axes: there are no groups or transforms."
+    ],
+    "status": "partial",
+    "see_also": ["patch", "fill", "line"],
+    "tags": ["plots"]
+  }
+]

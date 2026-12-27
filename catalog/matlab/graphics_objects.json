@@ -1,0 +1,464 @@
+[
+  {
+    "name": "copyobj",
+    "kind": "function",
+    "signature": "new = copyobj(h, parent)\nnew = copyobj(h, parent, 'legacy')",
+    "summary": "Copies graphics objects, with everything in them, into another parent.",
+    "doc": "h and parent are each one object or a vector: every object goes to the one parent, one object to every parent, or each to its own. Callbacks and application data are left out unless 'legacy' is given. A legend or colorbar is copied together with its axes: copyobj([ax, lgd], fig). The same object can't go to the same parent twice in a call. A copy shares nothing with the original: a figure's annotations, polar axes' rulers and the second axes of pareto are copied with their figure or axes. DataTipTemplate and an axes' Interactions are not copied.",
+    "examples": [
+      {
+        "code": "figure; p = plot([2 5 3], 'r'); figure; ax = axes;\nq = copyobj(p, ax);\nq.YData, q == p",
+        "expected": "\nans =\n\n     2     5     3\n\n\nans =\n\n  logical\n\n   0\n\n"
+      }
+    ],
+    "differs": [
+      "The page leaves the orientation of the result open: here it is that of the vector given.",
+      "The links of linkaxes and linkprop are not copied."
+    ],
+    "status": "partial",
+    "see_also": [
+      "findall",
+      "figure",
+      "axes"
+    ],
+    "tags": [
+      "plots"
+    ]
+  },
+  {
+    "name": "findall",
+    "kind": "function",
+    "signature": "h = findall(objs)\nh = findall(objs, name, value, ...)",
+    "summary": "Finds graphics objects, also those with hidden handles.",
+    "doc": "The objects given and all under them, that pass the conditions of findobj: pairs of a property and its value, '-not', '-and', '-or', '-xor', '-regexp', '-property', cell arrays as parentheses, and first 'flat' or '-depth', d. Axis labels and titles, whose handles are hidden, are found when they have text. So are a figure's annotations, and the pane that holds them.",
+    "examples": [
+      {
+        "code": "figure; plot(1:3); ylabel('volts');\nt = findall(gcf, 'Type', 'text');\nt.String",
+        "expected": "\nans =\n\n    'volts'\n\n"
+      },
+      {
+        "code": "figure; plot(1:3); hold on; h = plot(3:-1:1); h.HandleVisibility = 'off';\nnumel(findobj(gcf, 'Type', 'line')), numel(findall(gcf, 'Type', 'line'))",
+        "expected": "\nans =\n\n     1\n\n\nans =\n\n     2\n\n"
+      }
+    ],
+    "differs": [
+      "The menus and toolbars of MATLAB's figure windows don't exist here, so they are never found.",
+      "'-xor' beside '-and' or '-or' is refused unless cell arrays group them; '-function' is refused."
+    ],
+    "status": "partial",
+    "see_also": [
+      "findobj",
+      "gcf",
+      "copyobj"
+    ],
+    "tags": [
+      "plots"
+    ]
+  },
+  {
+    "name": "gobjects",
+    "kind": "function",
+    "signature": "H = gobjects(n)\nH = gobjects(s1, ..., sn)\nH = gobjects(v)\nH = gobjects",
+    "summary": "An array to hold graphics objects, of placeholders until they are assigned.",
+    "doc": "gobjects(n) is n-by-n and gobjects alone one placeholder. A negative size counts as 0. isgraphics is false for a placeholder.",
+    "examples": [
+      {
+        "code": "H = gobjects(1, 3);\nH(2) = figure;\nisgraphics(H)",
+        "expected": "\nans =\n\n  1×3 logical array\n\n   0   1   0\n\n"
+      },
+      {
+        "code": "size(gobjects(2, -1))",
+        "expected": "\nans =\n\n     2     0\n\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "see_also": [
+      "isgraphics",
+      "figure"
+    ],
+    "tags": [
+      "plots"
+    ]
+  },
+  {
+    "name": "newplot",
+    "kind": "function",
+    "signature": "newplot\nnewplot(ax)\nax = newplot(___)",
+    "summary": "Makes the axes ready for a new plot, as NextPlot says.",
+    "doc": "First the figure's NextPlot counts: 'add', 'new' (a new figure), 'replacechildren' (as clf) or 'replace' (as clf reset), then that of the axes: 'replace' (as cla reset), 'replacechildren' (as cla) or 'add'. Without an axes, one is made.",
+    "examples": [
+      {
+        "code": "figure; p = plot(1:4); ax = gca; ax.NextPlot = 'replacechildren'; ax.YGrid = 'on';\nnewplot;\nisgraphics(p), ax.YGrid",
+        "expected": "\nans =\n\n  logical\n\n   0\n\n\nans =\n\n    'on'\n\n"
+      }
+    ],
+    "differs": [
+      "An axes given, in a figure whose NextPlot isn't 'add', is refused.",
+      "The plotting functions themselves look only at the axes' NextPlot."
+    ],
+    "status": "partial",
+    "see_also": [
+      "hold",
+      "cla",
+      "clf"
+    ],
+    "tags": [
+      "plots"
+    ]
+  },
+  {
+    "name": "reset",
+    "kind": "function",
+    "signature": "reset(h)",
+    "summary": "Sets the properties of figures and axes to their defaults.",
+    "doc": "Position and Units stay, and a figure's number, WindowStyle, MenuBar and ToolBar. What the figure or the axes holds stays too, titles and labels included.",
+    "examples": [
+      {
+        "code": "figure; ax = axes('XLim', [3 8], 'Position', [0.2 0.3 0.5 0.4]);\nreset(ax)\nax.XLim, ax.Position",
+        "expected": "\nans =\n\n     0     1\n\n\nans =\n\n    0.2000    0.3000    0.5000    0.4000\n\n"
+      }
+    ],
+    "differs": [
+      "Other objects than figures and axes are refused."
+    ],
+    "status": "partial",
+    "see_also": [
+      "cla",
+      "clf"
+    ],
+    "tags": [
+      "plots"
+    ]
+  },
+  {
+    "name": "linkprop",
+    "kind": "function",
+    "signature": "link = linkprop(objs, name)\nlink = linkprop(objs, {name1, name2, ...})",
+    "summary": "Keeps properties of several graphics objects equal.",
+    "doc": "The first object's values are taken at once; then a change on one object is made on the others. link.addtarget(h), link.removetarget(h), link.addprop(name) and link.removeprop(name) change what is linked.",
+    "examples": [
+      {
+        "code": "figure; a = subplot(1, 2, 1); b = subplot(1, 2, 2);\nlink = linkprop([a b], {'YLim', 'XGrid'});\nb.YLim = [2 7];\na.YLim",
+        "expected": "\nans =\n\n     2     7\n\n"
+      }
+    ],
+    "differs": [
+      "The link stays when the link object is cleared or its function returns: end it with removetarget or removeprop.",
+      "Camera properties are refused: link 'View'.",
+      "Where the page is silent: addprop takes the first object's value, and addtarget gives the new object the linked values.",
+      "addprop(link, name) is written link.addprop(name)."
+    ],
+    "status": "partial",
+    "see_also": [
+      "linkaxes",
+      "set"
+    ],
+    "tags": [
+      "plots"
+    ]
+  },
+  {
+    "name": "addtarget",
+    "kind": "function",
+    "signature": "addtarget(link, objs)",
+    "summary": "Adds objects to a link of linkprop.",
+    "doc": "The objects take the linked properties' values, and follow them from then on.",
+    "examples": [
+      {
+        "code": "figure; a = subplot(3, 1, 1); b = subplot(3, 1, 2); c = subplot(3, 1, 3);\nlink = linkprop([a b], 'XLim'); addtarget(link, c)\na.XLim = [0 6];\nc.XLim",
+        "expected": "\nans =\n\n     0     6\n\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "see_also": [
+      "linkprop",
+      "removetarget"
+    ],
+    "tags": [
+      "plots"
+    ]
+  },
+  {
+    "name": "removetarget",
+    "kind": "function",
+    "signature": "removetarget(link, objs)",
+    "summary": "Takes objects out of a link of linkprop.",
+    "doc": "Their values stay as they are.",
+    "examples": [
+      {
+        "code": "figure; a = subplot(2, 1, 1); b = subplot(2, 1, 2);\nlink = linkprop([a b], 'Box'); removetarget(link, b)\na.Box = 'off';\nb.Box",
+        "expected": "\nans =\n\n    'on'\n\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "see_also": [
+      "linkprop",
+      "addtarget"
+    ],
+    "tags": [
+      "plots"
+    ]
+  },
+  {
+    "name": "removeprop",
+    "kind": "function",
+    "signature": "removeprop(link, name)",
+    "summary": "Takes a property out of a link of linkprop.",
+    "doc": "The objects keep the values they have.",
+    "examples": [
+      {
+        "code": "figure; a = subplot(2, 1, 1); b = subplot(2, 1, 2);\nlink = linkprop([a b], {'XGrid', 'YGrid'}); removeprop(link, 'YGrid')\na.XGrid = 'on'; a.YGrid = 'on';\nb.XGrid, b.YGrid",
+        "expected": "\nans =\n\n    'on'\n\n\nans =\n\n    'off'\n\n"
+      }
+    ],
+    "differs": [
+      "Only for link objects."
+    ],
+    "status": "partial",
+    "see_also": [
+      "linkprop"
+    ],
+    "tags": [
+      "plots"
+    ]
+  },
+  {
+    "name": "linkdata",
+    "kind": "function",
+    "signature": "linkdata on\nlinkdata off\nlinkdata\nlinkdata(fig, ___)\nl = linkdata(___)",
+    "summary": "Makes a figure's plots follow the workspace variables they were made from.",
+    "doc": "When it is switched on, each plot's data are compared with the variables of the base workspace; where one variable alone has the values, its name becomes the data source (XDataSource and the like), and the plot is updated from it. Data that no variable has, or more than one, are left unlinked, with a warning: set the source yourself. l.Enable is 'on' or 'off'.",
+    "examples": [
+      {
+        "code": "t = [0 1 2 3]; v = [5 1 4 2];\nfigure; h = plot(t, v); linkdata on\nv(2) = 9; drawnow\nh.YData",
+        "expected": "\nans =\n\n     5     9     4     2\n\n"
+      }
+    ],
+    "differs": [
+      "The plots are updated when the figure is shown (drawnow, and the end of the program or cell), not twice a second.",
+      "A data source is the name of a variable, not an expression.",
+      "The data source dialog is refused."
+    ],
+    "status": "partial",
+    "see_also": [
+      "refreshdata"
+    ],
+    "tags": [
+      "plots"
+    ]
+  },
+  {
+    "name": "refreshdata",
+    "kind": "function",
+    "signature": "refreshdata\nrefreshdata(h)\nrefreshdata(h, 'base')",
+    "summary": "Reads plotted data again from the variables named as their sources.",
+    "doc": "For the current figure, or the figures, axes or plots h: every property XDataSource, YDataSource, ZDataSource and the like names a variable of the base workspace, whose value becomes XData, YData, ZData.",
+    "examples": [
+      {
+        "code": "w = [3 1 2]; figure; h = plot(w); h.YDataSource = 'w';\nw = w * 10; refreshdata(h)\nh.YData",
+        "expected": "\nans =\n\n    30    10    20\n\n"
+      }
+    ],
+    "differs": [
+      "The workspace 'caller' is refused.",
+      "A data source is the name of a variable; an expression is refused.",
+      "Variables whose sizes don't go together leave the plot as it was, with a warning."
+    ],
+    "status": "partial",
+    "see_also": [
+      "linkdata"
+    ],
+    "tags": [
+      "plots"
+    ]
+  },
+  {
+    "name": "rotate",
+    "kind": "function",
+    "signature": "rotate(h, direction, alpha)\nrotate(h, direction, alpha, origin)",
+    "summary": "Turns the data of lines, surfaces and patches about an axis.",
+    "doc": "The axis has the direction [x y z], or [theta phi] in degrees (theta in the x-y plane from the x axis, phi above it), and goes through origin, by default the center of the plot box. alpha is in degrees, by the right-hand rule. The objects' XData, YData and ZData change; hgtransform moves objects without changing them.",
+    "examples": [
+      {
+        "code": "figure; h = plot([1 2], [0 0]);\nrotate(h, [0 0 1], 90, [0 0 0])\nh.XData, h.YData",
+        "expected": "\nans =\n\n     0     0\n\n\nans =\n\n     1     2\n\n"
+      }
+    ],
+    "differs": [
+      "Text, images and the other objects are refused, and so are the surfaces of fsurf, fmesh and fimplicit3, whose data come from their functions; nothing is turned then.",
+      "A logarithmic axis is refused unless the origin is given."
+    ],
+    "status": "partial",
+    "see_also": [
+      "hgtransform",
+      "view"
+    ],
+    "tags": [
+      "plots"
+    ]
+  },
+  {
+    "name": "hggroup",
+    "kind": "function",
+    "signature": "g = hggroup\ng = hggroup(parent)\ng = hggroup(___, name, value, ...)",
+    "summary": "A group of the objects of an axes, handled as one.",
+    "doc": "Objects join it as their Parent. An invisible group hides what is in it, and deleting the group deletes it. Groups can hold groups. As documented, a group is not listed in a legend by default.",
+    "examples": [
+      {
+        "code": "figure; g = hggroup; line([0 1], [0 1], 'Parent', g); line([0 1], [1 0], 'Parent', g);\nnumel(g.Children)",
+        "expected": "\nans =\n\n     2\n\n"
+      }
+    ],
+    "differs": [
+      "Objects in a group are never listed in a legend."
+    ],
+    "status": "partial",
+    "see_also": [
+      "hgtransform"
+    ],
+    "tags": [
+      "plots"
+    ]
+  },
+  {
+    "name": "hgtransform",
+    "kind": "function",
+    "signature": "h = hgtransform\nh = hgtransform(parent)\nh = hgtransform(___, name, value, ...)",
+    "summary": "A group whose Matrix moves, turns and scales what is in it.",
+    "doc": "The objects are drawn, and count for automatic limits, where the 4-by-4 Matrix takes them; their own data don't change. Transforms can be nested. Text is moved, not turned or scaled, and lights stay. Perspective, and scale factors of zero or less, are refused.",
+    "examples": [
+      {
+        "code": "figure; h = hgtransform; p = line([0 1], [0 0], 'Parent', h);\nh.Matrix = makehgtform('translate', 0, 3, 0);\nylim, p.YData",
+        "expected": "\nans =\n\n     2     4\n\n\nans =\n\n     0     0\n\n"
+      }
+    ],
+    "differs": [
+      "It holds lines, scatter plots, surfaces, patches, text, lights and groups of them; other objects are refused.",
+      "Objects in a transform are never listed in a legend."
+    ],
+    "status": "partial",
+    "see_also": [
+      "makehgtform",
+      "hggroup",
+      "rotate"
+    ],
+    "tags": [
+      "plots"
+    ]
+  },
+  {
+    "name": "makehgtform",
+    "kind": "function",
+    "signature": "M = makehgtform\nM = makehgtform('translate', [tx ty tz])\nM = makehgtform('scale', s)\nM = makehgtform('xrotate', t)\nM = makehgtform('axisrotate', [x y z], t)\nM = makehgtform(transform1, ..., transformN, ...)",
+    "summary": "The 4-by-4 matrix of a translation, scaling or rotation, for hgtransform.",
+    "doc": "'translate' takes a vector or three numbers, 'scale' one factor or three, 'xrotate', 'yrotate' and 'zrotate' an angle in radians, counterclockwise. Several transforms are multiplied in the order given, so the last is applied first. Without inputs, the identity.",
+    "examples": [
+      {
+        "code": "makehgtform('translate', [1 2 3], 'scale', 4)",
+        "expected": "\nans =\n\n     4     0     0     1\n     0     4     0     2\n     0     0     4     3\n     0     0     0     1\n\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "see_also": [
+      "hgtransform",
+      "rotate"
+    ],
+    "tags": [
+      "plots"
+    ]
+  },
+  {
+    "name": "setappdata",
+    "kind": "function",
+    "signature": "setappdata(obj, name, val)",
+    "summary": "Keeps a value with a graphics object, under a name.",
+    "doc": "The name starts with a letter and has letters, digits and underscores only.",
+    "examples": [
+      {
+        "code": "f = figure; setappdata(f, 'trial', [4 5 6]);\ngetappdata(f, 'trial')",
+        "expected": "\nans =\n\n     4     5     6\n\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "see_also": [
+      "getappdata",
+      "isappdata",
+      "guidata"
+    ],
+    "tags": [
+      "plots"
+    ]
+  },
+  {
+    "name": "getappdata",
+    "kind": "function",
+    "signature": "val = getappdata(obj, name)\nvals = getappdata(obj)",
+    "summary": "The value kept with a graphics object by setappdata.",
+    "doc": "Without a name, a structure with a field for each value.",
+    "examples": [
+      {
+        "code": "f = figure; setappdata(f, 'low', 2); setappdata(f, 'high', 8);\ngetappdata(f)",
+        "expected": "\nans = \n\n  struct with fields:\n\n     low: 2\n    high: 8\n\n"
+      }
+    ],
+    "differs": [
+      "A name the object doesn't have is an error: the page doesn't say what MATLAB returns."
+    ],
+    "status": "partial",
+    "see_also": [
+      "setappdata",
+      "isappdata"
+    ],
+    "tags": [
+      "plots"
+    ]
+  },
+  {
+    "name": "isappdata",
+    "kind": "function",
+    "signature": "tf = isappdata(obj, name)",
+    "summary": "Whether a graphics object keeps a value under a name.",
+    "doc": "The names are compared exactly.",
+    "examples": [
+      {
+        "code": "f = figure; setappdata(f, 'low', 2);\nisappdata(f, 'low'), isappdata(f, 'mid')",
+        "expected": "\nans =\n\n  logical\n\n   1\n\n\nans =\n\n  logical\n\n   0\n\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "see_also": [
+      "setappdata",
+      "getappdata"
+    ],
+    "tags": [
+      "plots"
+    ]
+  },
+  {
+    "name": "guidata",
+    "kind": "function",
+    "signature": "guidata(obj, data)\ndata = guidata(obj)",
+    "summary": "Keeps one value with a figure.",
+    "doc": "The value belongs to the figure that obj is or is in; [] when none was kept. A new value takes the place of the old one.",
+    "examples": [
+      {
+        "code": "f = figure; ax = axes; guidata(ax, struct('count', 3));\nd = guidata(f); d.count",
+        "expected": "\nans =\n\n     3\n\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "see_also": [
+      "setappdata"
+    ],
+    "tags": [
+      "plots"
+    ]
+  }
+]
