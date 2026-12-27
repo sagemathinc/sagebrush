@@ -206,6 +206,16 @@ const H = await hostOf(ca, "host A"), HB = await hostOf(cb, "host B");
   const K3 = newSigner(), id3 = idOf(K3.pub), res = [];
   for (const when of ["first", "second"]) { await letIn(K3, ca); res.push(await wrong(await byKey(K3, H.id, { headers: { "x-test-revoke-client": `${when} rk${id3}` } }), 4403)); await remove(id3, ca); }
   ok(res.every(Boolean), "taken away while it's being let in: refused", res);
+  { // (a host the key registers while it's being taken away: its row comes just as the key's goes)
+    await letIn(K3, ca); const reg3 = await register(K3, undefined), row = "token_id = 'rk" + id3 + "'", [had] = (await db.prepare(`SELECT host, account_id FROM relay_token_hosts WHERE ${row}`).all()).results;
+    await db.prepare(`DELETE FROM relay_token_hosts WHERE ${row}`).run();
+    await db.prepare(`CREATE TRIGGER late AFTER DELETE ON relay_tokens WHEN OLD.id = 'rk${id3}' BEGIN INSERT INTO relay_token_hosts (token_id, host, account_id) VALUES (OLD.id, '${had.host}', '${had.account_id}'); END`).run();
+    await remove(id3, ca); await db.prepare("DROP TRIGGER late").run();
+    ok((await reg3.L.closedWith()) === 4403 && !(await db.prepare(`SELECT 1 FROM relay_token_hosts WHERE ${row}`).first()), "…a host it registers just then is ended too", reg3.L.closed);
+    await letIn(K3, ca); const reg4 = await register(K3, undefined);
+    await db.prepare("DELETE FROM relay_tokens WHERE id = ?1").bind(`rk${id3}`).run();
+    ok((await remove(id3, ca)).status === 200 && (await reg4.L.closedWith()) === 4403, "…and one whose end stopped halfway, as it's asked for again", reg4.L.closed);
+  }
   await letIn(K3, ca); const p3 = await open(K3, H, { headers: { "x-test-limits": JSON.stringify({ recheckMs: 600 }) } });
   await db.prepare("DELETE FROM relay_tokens WHERE id = ?1").bind(`rk${id3}`).run();
   ok(p3.first && (await p3.d.leg.closedWith(15_000)) === 4403, "…and where nobody told this host's object: it looks for itself", p3.d.leg.closed);

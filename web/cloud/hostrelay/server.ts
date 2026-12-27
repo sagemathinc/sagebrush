@@ -128,11 +128,14 @@ async function tokens(req: Request, env: HostRelayServerEnv, ctx: Ctx, url: URL)
   }
   if (url.pathname === "/api/relay/v1/keys/remove") {
     if (typeof b?.id !== "string" || !KEY_ID.test(keyId(b.id))) return err(400, "invalid_request");
-    const id = keyId(b.id), hosts = await hostsUnder(db, id, s.id);
-    // (the row first: whoever is being let in just now is either found below, or looks once more and finds it gone)
-    const [gone] = await db.batch([db.prepare("DELETE FROM relay_tokens WHERE id = ?1 AND account_id = ?2").bind(id, s.id), db.prepare("DELETE FROM relay_token_hosts WHERE token_id = ?1 AND account_id = ?2").bind(id, s.id)]) as { meta?: { changes?: number } }[];
-    // (asked for again where it's gone already: the page may not have heard the answer)
-    if (gone?.meta?.changes) await endToken(env, id, hosts);
+    const id = keyId(b.id);
+    // (the row first, and the hosts read after: a host the key registers just now is either among them, or finds it gone
+    // as it looks once more)
+    const gone = await db.prepare("DELETE FROM relay_tokens WHERE id = ?1 AND account_id = ?2").bind(id, s.id).run() as { meta?: { changes?: number } };
+    // (asked for again where it's gone already: the page may not have heard the answer; or this stopped halfway then, and
+    // its hosts' rows, which go last, are still there)
+    if (gone?.meta?.changes || (await db.prepare("SELECT 1 AS x FROM relay_token_hosts WHERE token_id = ?1 AND account_id = ?2").bind(id, s.id).first())) await endToken(env, id, await hostsUnder(db, id, s.id));
+    await db.prepare("DELETE FROM relay_token_hosts WHERE token_id = ?1 AND account_id = ?2").bind(id, s.id).run();
     return json({ ok: true });
   }
   if (url.pathname === "/api/relay/v1/tokens") {
