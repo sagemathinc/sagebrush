@@ -9,6 +9,8 @@
 //   - The turn that goes on is a new one, begun by the host's own message (`goOnText`): that the last was cut short, why,
 //     which steps of it ran, so that none is done twice unawares, and what it had been given. Noted as any wake is, so a
 //     host killed as it's given never gives it twice.
+//   - What was given is given again whole, never cut: a last line lost could be the one that matters. Only past HAND_MAX
+//     are messages left out, whole ones, and the agent and the person are both told.
 //   - Several in a row are one try after another, till one ends well or the person writes: then it counts anew.
 import { END_ROW, type EndKind } from "../../../web/workspace/agent-chat/turn-end.ts";
 
@@ -33,21 +35,38 @@ export function planOf(kind: EndKind, n: number, free: number | null, T = GOES_O
 export const againOf = (x: unknown): Again | undefined => { const a = x as Again | null | undefined; return a && typeof a === "object" && Number.isFinite(a.at) && Math.abs(a.at) < 8e15 && Number.isSafeInteger(a.n) && a.n > 0 ? { at: a.at, n: a.n } : undefined; };
 
 const utc = (t: number) => `${new Date(t).toISOString().slice(0, 16).replace("T", " ")} UTC`;
-const LOOK = "Its commands may have run, wholly or in part: look at what is there before you do one of them again.";
+export const LOOK = "Its commands may have run, wholly or in part: look at what is there before you do one of them again.";
 /** What another turn begins with, when one that was to go on hasn't. */
 export const leftLine = (left: { kind: EndKind; at: number }, person: boolean) => `[From this host, not the person's words: your last turn was cut short at ${utc(left.at)}: ${END_ROW[left.kind]}. The message below came before you could go on with it. ${LOOK} Then go on with that work too${person ? ", unless the person's message here says otherwise" : ""}.]\n\n`;
 
 /** One step of a turn, as its agent began it, and whether it ended. */
 export type Step = { what: string; done: "ok" | "error" | null };
-const STEPS = 20, line = (s: string, max: number) => { const l = s.replace(/[\p{C}\p{Zl}\p{Zp}\s]+/gu, " ").trim(); return l.length > max ? `${l.slice(0, max - 1)}…` : l; };
-export const quoted = (s: string) => s.replace(/^/gm, "> ");
+/** how many of the last steps are told */
+export const STEPS = 20;
+const line = (s: string, max: number) => { const l = s.replace(/[\p{C}\p{Zl}\p{Zp}\s]+/gu, " ").trim(); return l.length > max ? `${l.slice(0, max - 1)}…` : l; };
+export const stepOf = (ev: Record<string, unknown>): Step => ({ what: line([ev.name ?? ev.tool, ev.summary].filter(Boolean).map(String).join(": "), 200), done: null });
+/** The last steps of `n`, a line each. */
+export const stepLines = (steps: readonly Step[], n: number, whose: string) => `The steps ${whose} had begun, as this host saw them${n > steps.length ? ` (the last ${steps.length} of ${n})` : ""}:\n${steps.map((s) => `> ${s.what} (${s.done === "ok" ? "done" : s.done === "error" ? "failed" : "not known whether it finished"})`).join("\n")}`;
+const quoted = (s: string) => s.replace(/^/gm, "> ");
+/** The most that is given again, quoted: many times the longest message (chats.ts MAX_MESSAGE), and well under what an
+ *  agent's program takes at once (Codex: 1,048,576 characters). */
+export const HAND_MAX = 600_000;
+/** A message to give again: who it's from, in words. */
+export type Given = { from: string; text: string; person: boolean };
+/** Messages given again, each whole and quoted. What's more than `max` is left out, whole messages (`out`), the oldest
+ *  first and the person's last, and the text says so. */
+export function givenAgain(given: readonly Given[], max = HAND_MAX): { text: string; out: number } {
+  let l = given.map((m) => ({ person: m.person, text: `\n\n${m.from}:\n${quoted(m.text)}` })), size = l.reduce((n, m) => n + m.text.length, 0);
+  const all = l.length;
+  while (size > max && l.length > 1) { const x = l.find((m) => !m.person) ?? l[0]; size -= x.text.length; l = l.filter((m) => m !== x); }
+  const out = all - l.length;
+  return { out, text: `${out ? `\n\n[${out} earlier message${out > 1 ? "s" : ""} of those you had been given ${out > 1 ? "aren't" : "isn't"} here, as all of them together are too long. If you don't have ${out > 1 ? "them" : "it"}, say so to the person before you do what may depend on ${out > 1 ? "them" : "it"}.]` : ""}${l.map((m) => m.text).join("")}` };
+}
 /** The first words of the message a turn goes on with (the page knows it by them: host-chats.ts wokenBy). */
 export const GO_ON_HEAD = "[From this host (Sagebrush): your last turn was cut short";
-/** …and all of it. given: what the turn had, each with who from. */
-export function goOnText(x: { kind: EndKind; at: number; says?: string; n: number; of: number; steps: readonly Step[]; given: readonly { from: string; text: string }[] }): string {
-  const more = x.steps.length - STEPS;
+/** …and all of it. steps: the last of `begun`; given: what the turn had (givenAgain). */
+export function goOnText(x: { kind: EndKind; at: number; says?: string; n: number; of: number; steps: readonly Step[]; begun: number; given: string }): string {
   return `${GO_ON_HEAD} at ${utc(x.at)}: ${END_ROW[x.kind]}. This host has you go on with it now (try ${x.n} of ${x.of}); the person hasn't written since. Lines that begin with > are quoted.]\n`
     + `${x.says ? `It ended with: ${JSON.stringify(x.says)}. ` : ""}${LOOK} Then go on from where it stopped. If all of it is done already, say so.`
-    + `\n\n${x.steps.length ? `The steps that turn had begun, as this host saw them${more > 0 ? ` (the last ${STEPS} of ${x.steps.length})` : ""}:\n${x.steps.slice(-STEPS).map((s) => `> ${line(s.what, 200)} (${s.done === "ok" ? "done" : s.done === "error" ? "failed" : "not known whether it finished"})`).join("\n")}` : "It had begun no step that this host saw."}`
-    + x.given.map((m) => `\n\n${m.from}:\n${quoted(m.text)}`).join("");
+    + `\n\n${x.steps.length ? stepLines(x.steps, x.begun, "that turn") : "It had begun no step that this host saw."}${x.given}`;
 }

@@ -110,6 +110,11 @@ await part("over a restart", async () => {
   };
   let x = T(); ok(x.goesOn?.turn === "t1" && x.fate("m1").is === "queued", "killed before its agent could have it: it still goes on"); x.apply(ev("chat.receipt", { id: "again-t2", state: "dropped", reason: "restart" })); ok(x.goesOn?.turn === "t1", "…also once the next start has put that message away");
   x.apply(ev("chat.receipt", { id: "again-t2", state: "dispatching", turn_id: "t2" })); ok(!x.goesOn && x.fate("m1").turn === "t2", "killed once its agent may have it: never a second time", x.fate("m1"));
+  // (its turn had begun by then; and a host that never gets further)
+  const one = (k) => { const b = { turn_id: `t${k}` }, id = `again-t${k}`; x.apply(ev("chat.message", { id, author: "host", text: "y", again: "t1", ...b })); x.apply(ev("turn.event", { ...b, messages: [id], event: { type: "turn_started" } })); return x.apply(ev("turn.event", { ...b, event: { type: "turn_finished", outcome: "error", kind: "host" } })); };
+  x = T(); ok(!one(3) && x.goesOn?.turn === "t1" && x.lastEnd()?.turn === "t1" && x.all().length === 1, "…nor is one that only began an end that anyone hears of", x.all()); one(4); ok(one(5) && !x.goesOn && x.fate("m1").end?.turn === "t5", "…three times, then it's over", x.fate("m1"));
+  x = T(); x.apply(ev("turn.event", { turn_id: "t2", messages: ["again-t2"], event: { type: "turn_started" } })); x.apply(ev("chat.stop", { turn_id: "t2" })); x.apply(ev("turn.event", { turn_id: "t2", event: { type: "turn_finished", outcome: "interrupted", kind: "stopped" } }));
+  ok(!x.goesOn && x.fate("m1").end?.turn === "t2" && x.fate("m1").end.kind === "stopped", "the person's Stop just as it begins: its sender hears of that", x.fate("m1"));
 });
 await part("a limit, and a sign-in", async () => {
   const H = start("d", { waits: [300, 300, 300], signIn: [300, 300, 300] }), c = agent(H, "real"); person(H, c, "limit"); await ended(H, c, 1);

@@ -122,13 +122,37 @@ const down = () => writeFileSync(join(home, "down"), ""), up = () => rmSync(join
   D.stopAll();
 }
 {
+  // (killed as the turn that goes on has begun, before and after its agent may have it)
+  const dir = join(home, "c3"), C = open(dir), id = C.create("claude", "t").id, m = "ap-goes", l = C.get(id), append = l.append; let k = 0;
+  C.resume(); down(); C.send(id, { id: m, text: "the third parser", from: "docs@studio" }); await until(() => C.goesOnAt(id), 15_000); up();
+  l.append = (...a) => { const r = append.apply(l, a), p = a[1]; if (k === 0 && p.again || k === 1 && p.event?.type === "turn_started" || k === 2 && p.state === "dispatching") cpSync(dir, `${dir}-${++k}`, { recursive: true }); return r; };
+  await until(() => C.endsOf(id).length === 2 && !C.isRunning(id), 15_000); C.stopAll();
+  const its = () => told().split("\n").filter((x) => x.includes("the third parser")).length;
+  for (const [j, what] of [[1, "with its message written"], [2, "with its turn begun"], [3, "as its agent may have it"]]) {
+    const was = its(), D = open(`${dir}-${j}`), plan = D.goesOnAt(id); D.resume(); await until(() => D.endsOf(id).at(-1)?.kind === null, j < 3 ? 15_000 : 800); await sleep(300);
+    const f = D.fateOf(id, m), l = D.endsOf(id);
+    if (j < 3) ok(plan && its() === was + 1 && f.is === "ended" && f.end.kind === null && l.length === 2, `killed as it goes on, ${what}: it goes on after the start, once`, [plan, its() - was, f, l]);
+    else ok(!plan && its() === was && f.end?.kind === "host" && evs(D, id).some((e) => e.method === "chat.notice"), `…${what}: never a second time, and the person is told`, [plan, its() - was, f, evs(D, id).slice(-4)]);
+    D.stopAll();
+  }
+}
+{
+  // (killed between the end of a turn and the word that its agent isn't known to have had a wake that came into it)
+  const dir = join(home, "c4"), C = open(dir), id = C.create("claude", "t").id, l = C.get(id), append = l.append, un = (X) => evs(X, id).filter((e) => e.params.state === "unread").length; let copied = false;
+  l.append = (...a) => { const r = append.apply(l, a); if (!copied && a[1].event?.type === "turn_finished") { copied = true; cpSync(dir, `${dir}-k`, { recursive: true }); } return r; };
+  C.resume(); C.send(id, { id: "p4", text: "do:gate-w,network the fourth parser" }); await until(() => C.takesWake(id) && told().includes("the fourth parser"), 15_000);
+  const into = C.wakeInto(id, { id: "wake-four", text: "[job] marker-four" }); await sleep(100); writeFileSync(join(home, "gate-w"), ""); await until(() => C.goesOnAt(id), 15_000); C.stopAll();
+  const D = open(`${dir}-k`), had = D.had(id, "wake-four"), once = un(D); D.resume(); await until(() => evs(D, id).some((e) => e.params.again) && !D.isRunning(id), 15_000); const m = evs(D, id).find((e) => e.params.again).params.text; D.stopAll(); const E = open(`${dir}-k`), after = un(E); E.stopAll();
+  ok(into === true && had === "unread" && once === 1 && after === 1 && m.includes("the fourth parser") && !m.includes("marker-four"), "killed as a turn ended that a wake had come into: its watch gives it again, the turn that goes on doesn't", [into, had, once, after, m]);
+}
+{
   const C = open(join(home, "c2")), id = C.create("claude", "t").id, m = "ap-goeson"; C.resume(); down();
   C.send(id, { id: m, text: "do:gate-g the parser", from: "sage@outside" }); await until(() => C.goesOnAt(id), 15_000);
   const planned = C.turnOf(id, m); up(); let during = null; await until(() => C.isRunning(id), 15_000); during = [C.givenNow(id), C.turnOf(id, m)]; writeFileSync(join(home, "gate-g"), ""); await until(() => !C.isRunning(id), 15_000);
   ok(planned === "runs" && during.join() === `${m},runs` && C.turnOf(id, m) === "ended", "its turn was cut short and goes on by itself: it runs till that is over, and what's written meanwhile answers it", [planned, during, C.turnOf(id, m)]);
   // (dropped since: the one that sent it brings it again)
   down(); C.send(id, { id: "ap-lost", text: "the lexer", from: "docs@studio" }); await until(() => C.goesOnAt(id), 15_000); up();
-  C.seen.get(id).delete("ap-lost"); C.fell.get(id).set("ap-lost", "dropped"); await sleep(1200);
+  C.drop(C.get(id), [{ id: "ap-lost" }], "stopped"); await sleep(1200);
   ok(!C.goesOnAt(id) && !C.isRunning(id) && evs(C, id).filter((e) => e.params.again).length === 1 && !told().split("\n").some((l) => l.includes("go on with it now") && l.includes("the lexer")), "one that comes again from its sender's host isn't done by a turn that goes on too", [C.goesOnAt(id), evs(C, id).filter((e) => e.params.again).length]);
   C.stopAll();
 }
