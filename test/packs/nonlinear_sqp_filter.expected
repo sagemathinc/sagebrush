@@ -56,4 +56,8 @@ vector ValueError The user-provided objective function must return a scalar valu
 rows ValueError could not broadcast input array from shape (2,2) into shape (1,2)
 limits ValueError `lb`, `ub`, and `keep_feasible` must be broadcastable to shape `A.shape[0:1]`
 matrix ValueError `A` must have exactly two dimensions.
+10000 constraints True 0.9061 [0.908, 0.274, 0.082]
+8000 constraints True 7.4361 [0.167, 0.158, 0.107, 0.112, 0.128, 0.146, 0.148, 0.186, 0.085, 0.146]
 refused after the start: 0
+restoration: True
+False

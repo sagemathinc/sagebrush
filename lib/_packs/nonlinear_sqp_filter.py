@@ -562,6 +562,13 @@ def fmincon(nargout, fun, x0, A, b, Aeq, beq, lb, ub, nonlcon, options):
         return answer(x, O._empty(), -2.0, _CROSSED, {})
     x = np.clip(x, lo, hi)
 
+    def outputs(g, x, k):
+        """the k outputs, two or more, of a function of the caller's; an anonymous function has as many as its expression gives"""
+        r = M._call(g, [O._shaped(x, shape)], k)
+        if not isinstance(r, (list, tuple)) or len(r) < k:
+            raise M._err("Too many output arguments.", "MATLAB:TooManyOutputs")
+        return r[:k]
+
     @_last
     def value(x):
         count.n += 1
@@ -573,7 +580,7 @@ def fmincon(nargout, fun, x0, A, b, Aeq, beq, lb, ub, nonlcon, options):
         if con is None:
             sizes = (0, 0)
             return np.zeros(0)
-        c = [np.zeros(0) if none(v) else O._flat(v, "The constraint function")[0] for v in M._call(con, [O._shaped(x, shape)], 2)]
+        c = [np.zeros(0) if none(v) else O._flat(v, "The constraint function")[0] for v in outputs(con, x, 2)]
         now = c[0].size, c[1].size
         if sizes is not None and now != sizes:
             raise M._err("fmincon: the constraint function must return as many values at every x.")
@@ -594,7 +601,7 @@ def fmincon(nargout, fun, x0, A, b, Aeq, beq, lb, ub, nonlcon, options):
 
     def gradient(x):
         if own_g:
-            g = O._flat(M._call(f, [O._shaped(x, shape)], 2)[1], "The gradient of the objective function")[0]
+            g = O._flat(outputs(f, x, 2)[1], "The gradient of the objective function")[0]
             if g.size != n:
                 raise M._err("fmincon: the gradient of the objective function must have %d element(s)." % n)
             return g
@@ -605,7 +612,7 @@ def fmincon(nargout, fun, x0, A, b, Aeq, beq, lb, ub, nonlcon, options):
         if con is None:
             return np.zeros((0, n))
         if own_J:
-            _, _, G, Geq = M._call(con, [O._shaped(x, shape)], 4)
+            _, _, G, Geq = outputs(con, x, 4)
             return np.concatenate([matrix(G, n, sizes[0], "the gradient of the inequalities").T,
                                    matrix(Geq, n, sizes[1], "the gradient of the equations").T])
         nonlinear(x)

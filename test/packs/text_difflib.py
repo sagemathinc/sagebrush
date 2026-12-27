@@ -50,6 +50,17 @@ class Mine(SequenceMatcher):
         return difflib.Match(a[0], a[2], 0)
 show("own", Mine(None, "ab" * 1000, "ab" * 1000))
 show("bytes", SequenceMatcher(None, b"abc" * 1000, b"bca" * 1000))
+class NoIter(list):
+    __iter__ = None
+show("no iter", SequenceMatcher(None, NoIter(range(1000)), range(1000)))
+# a matcher changed after it was made: what it left out as popular stays so, and its own find_longest_match counts
+for first in False, True:
+    s = SequenceMatcher(None, "b" + "a" * 1000, "a" * 1000, autojunk=first)
+    s.autojunk = not first
+    show("autojunk", s)
+s = SequenceMatcher(None, "a" * 1000, "a" * 1000, autojunk=False)
+s.find_longest_match = lambda *r: difflib.Match(r[0], r[2], 0)
+show("its own", s)
 a = ["line %d\n" % (i % 700) for i in range(3000)]
 b = edited(a, 50, lambda: "new\n")
 print(hashlib.sha256("".join(unified_diff(a, b)).encode()).hexdigest()[:16], [len(g) for g in SequenceMatcher(None, a, b).get_grouped_opcodes(2)][:9])

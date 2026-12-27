@@ -1,0 +1,7 @@
+{
+ "engine/algo-host/src/lib.rs :: algo_host :: const ROOM: u32 = u32::MAX; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the number of a question to the host, beside those of the callbacks"
+ }
+}

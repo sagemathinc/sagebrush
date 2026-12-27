@@ -35,6 +35,13 @@ pub trait Nlp {
         let _ = (x, sigma, y, w);
         Err(Fail::Stop)
     }
+    /// Before each quadratic program of the restoration phase: it has `variables` (those of the problem, and one for each constraint that
+    /// a step can violate) and `rows`, and its solver takes some 9 variables^2 + 2 variables rows numbers. False: there is no room for that, and `solve`
+    /// returns `Error::Cancelled`.
+    fn room(&mut self, variables: usize, rows: usize) -> bool {
+        let _ = (variables, rows);
+        true
+    }
 }
 
 /// Bounds; infinite sides are `+-inf`, equal sides are equations. n = xl.len(), m = cl.len().

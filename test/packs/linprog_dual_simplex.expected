@@ -318,3 +318,4 @@ wrong NotImplementedError HiGHS solvers do not support the callback interface.
 1 False None Time limit reached.
 True
 0
+Too large, refused before its entries are looked for: True True 1.0

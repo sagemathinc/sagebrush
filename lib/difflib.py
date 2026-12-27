@@ -444,7 +444,9 @@ class SequenceMatcher:
 
         # (Sagebrush: long texts, and long lists of strings, are compared by a
         # compiled kernel, which finds the same blocks; without it, below)
-        if la + lb >= 2000 and type(self) is SequenceMatcher:
+        # (with the loop's own find_longest_match, and only for texts)
+        if (la + lb >= 2000 and type(self) is SequenceMatcher and _texts(self.a, self.b)
+                and getattr(self.find_longest_match, "__func__", None) is _longest):
             # (what the loop below takes, in units of about 0.4 microseconds:
             # the kernel saves it, but its Python file imports NumPy)
             import sys
@@ -738,6 +740,15 @@ def _keep_original_ws(s, tag_s):
         for c, tag_c in zip(s, tag_s)
     )
 
+
+
+_longest = SequenceMatcher.find_longest_match
+
+
+def _texts(a, b):
+    # (what the kernel can take: two strings, or lists or tuples, whose
+    # elements _packs/text_difflib.py looks at)
+    return type(a) is type(b) is str or type(a) in (list, tuple) and type(b) in (list, tuple)
 
 
 class Differ:
