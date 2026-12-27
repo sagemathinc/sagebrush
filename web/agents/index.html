@@ -166,6 +166,7 @@
   .host-ver { font-size: 13px; outline: none; } .host-ver .host-ver-text { overflow-wrap: anywhere; }
   .host-ver-acts button { border: 0; background: transparent; color: var(--accent2, #4a6b49); font: inherit; padding: 0 0 0 10px; cursor: pointer; text-decoration: underline; text-underline-offset: 2px; } .host-ver-acts button.primary { font-weight: 600; }
   .host-ver.asks { display: flex; flex-direction: column; gap: 6px; } .host-ver.asks .host-ver-text { font-weight: 600; } .host-ver.asks .host-ver-more { margin: 0; } .host-ver.asks .host-ver-acts { order: 1; display: flex; flex-wrap: wrap; gap: 8px; margin-top: 2px; }
+  .hp-together label { display: flex; gap: 8px; align-items: flex-start; } .hp-together input { flex: none; font: inherit; width: 1em; height: 1em; margin: calc((1lh - 1em) / 2) 0 0; }
   .host-ver.asks .host-ver-acts button { border: 1px solid var(--line); border-radius: 8px; background: var(--card); color: inherit; padding: 5px 11px; text-decoration: none; } .host-ver.asks .host-ver-acts button.primary { background: var(--accent2); border-color: var(--accent2); color: #fff; }
   .host-ver-more { margin-top: 2px; overflow-wrap: anywhere; } .host-ver details { margin-top: 4px; } .host-ver summary { cursor: pointer; color: var(--muted); } .host-ver details p { margin: 6px 0; }
   .arts-item .host-ver { margin-top: 3px; }
@@ -420,6 +421,7 @@
   .artifact-card small { display: block; color: var(--muted); font-size: 12px; }
 
   #log .marker { display: flex; align-items: center; gap: 10px; color: var(--muted); font-size: 13px; margin: 14px 0; }
+  #log .marker > span { min-width: 0; overflow-wrap: anywhere; }
   #log .marker::before, #log .marker::after { content: ""; flex: 1; border-top: 1px solid var(--line); }
   .status { font-size: 13px; color: var(--muted); display: flex; align-items: center; gap: 7px; margin-top: 6px; }
   .status details.meta { display: inline; }
@@ -1087,6 +1089,7 @@
   .doc img { max-width: 100%; height: auto; }
   .place-head .place-note { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 12px/1.15 system-ui, sans-serif; } .place-note:not(:empty)::before { content: "· "; }
   .place-view { position: relative; } .code-wrap { position: relative; }
+  .code-view { position: relative; }
   .place-lines { position: absolute; left: 0; right: 0; background: rgba(255,214,0,.22); border-left: 3px solid #e0b400; pointer-events: none; }
   .place-offline { padding: 24px; color: var(--muted); }
   .host-reload, .host-dl { font: inherit; font-size: 12px; padding: 1px 8px; border: 1px solid var(--line); border-radius: 6px; background: transparent; cursor: pointer; }

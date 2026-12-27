@@ -6,6 +6,7 @@
 // restore, a folder's change told (fs.watch, this connection only), a refusal said in words, and the connection
 // dropping (offline, nothing written) and coming back (the watches made again); and, while the host is off, its folder's
 // saved copy listed and read in its place, read only, never over what was read from the host.
+// Its files by address (address.ts): ~/… and the whole path are one file, one outside the home folder is refused in words.
 //   bun web/workspace/hostlink/test-host-location.mjs
 import "../../own-home.mjs";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, symlinkSync, writeFileSync, utimesSync, statSync, truncateSync, chmodSync, unlinkSync } from "node:fs";
@@ -20,6 +21,8 @@ import { fileCache } from "../file-cache.ts";
 import { hostLocation, HOST_TRASH_DIR, READ_MAX, WATCH_ALL, WATCH_MAX } from "./host-location.ts";
 import { LocationDoc } from "../location-doc.ts";
 import { spaceFilesOf } from "../../agents/page/space-view.ts";
+import { addressOf, HomeUnknown, names as nameable, OutsideHome, resolve, resolveSoon } from "../address.ts";
+import { fileTools } from "../../agents/om/file-tools.ts";
 import { download, DOWNLOAD_MAX, leftWords } from "../place-download.ts";
 import { ENTRIES_MAX, walk } from "./host-download.ts";
 
@@ -79,6 +82,65 @@ try {
 
   ok(L.id === `machine:${H.transport.keys.id}` && L.kind === "machine" && L.place.name === "test-host" && L.trashDir === HOST_TRASH_DIR, "a machine location: its id, kind, place name and Trash");
   ok(L.status() === "online" && L.writable(), "online while connected");
+
+  // ---- its files by address (address.ts): under its home folder, one path here and one address, however it's written
+  {
+    mkdirSync(join(home, ".bell", "in"), { recursive: true });
+    writeFileSync(join(home, ".bell", "codex-1"), "ring\n");
+    const F = hostLocation(conn, { id: "fresh-home", label: "test host", place: "test-host" }), all = [F];
+    const no = async (t) => { try { return `opened ${(await resolveSoon(t, all)).path}`; } catch (e) { return e; } };
+    const r0 = resolve("test-host:~/.bell/codex-1:10", all);
+    ok(r0.path === "/.bell/codex-1" && r0.shown === "test-host:~/.bell/codex-1:10" && dec((await F.read(r0.path)).bytes) === "ring\n", "host:~/…: the file at that path of its home folder, its lines kept, a hidden folder's too, and before the host has said where its home is", r0.path);
+    ok(F.homes()[0] === home, "where its home folder is, once a file of it was read", F.homes());
+    const G = hostLocation(conn, { id: "fresh-home2", label: "test host", place: "test-host" });
+    let early = null; try { resolve(`test-host:${home}/notes.md`, [G]); } catch (e) { early = e; }
+    ok(early instanceof HomeUnknown && nameable(`test-host:${home}/notes.md`, [G]) && !G.homes().length, "host:/abs before that: not known yet, and never read as a path of the home folder", early?.message);
+    const r1 = await resolveSoon(`test-host:${home}/notes.md:3-4`, [G]);
+    ok(r1.path === "/notes.md" && r1.shown === "test-host:~/notes.md:3-4" && dec((await G.read(r1.path)).bytes) === "# notes\n", "…the host is asked: the same file, by the same address as ~/…", r1);
+    ok((await resolveSoon(`test-host:${home}`, all)).path === "/" && resolve("test-host:~", all).path === "/", "the home folder itself, either way: the top");
+    const out = await no("test-host:/etc/hosts"), near = await no(`test-host:${home}x/a`);
+    ok(out instanceof OutsideHome && near instanceof OutsideHome && /^test-host:\/etc\/hosts is outside the home folder of test host, which is all that Files shows of it$/.test(out.message), "a path outside its home folder: refused, said so", [String(out), String(near)]);
+    ok(addressOf(F, "/proj/a.txt") === "test-host:~/proj/a.txt" && addressOf(F, "/") === "test-host:~" && addressOf(F, "/~/x") === "test-host:~/~/x" && resolve("test-host:~/~/x", all).path === "/~/x" && addressOf(F, "/data:10") === null, "its files' addresses are written ~/…, as an agent there reads them, and read back as the same file", [addressOf(F, "/proj/a.txt"), addressOf(F, "/")]);
+    // (the browser's own models, by the same addresses)
+    const T = fileTools({ locations: () => all, may: () => "read" });
+    const got = await Promise.all([`~/.bell/codex-1`, `${home}/.bell/codex-1`].map((p) => T.call("read", { path: `test-host:${p}` })));
+    ok(got.every((x) => !x.isError && /ring/.test(x.text)) && got[0].text === got[1].text, "the browser's models read it by either address", got.map((x) => x.text));
+    const ls = await T.call("ls", { path: "test-host:~/.bell" }), top = await T.call("volumes", {}), etc = await T.call("read", { path: "test-host:/etc/hosts" });
+    ok(!ls.isError && /in\/\n/.test(ls.text) && /test-host:~ /.test(top.text) && etc.isError && /outside the home folder/.test(etc.text), "…list its folders, are told of it as host:~, and why one outside isn't read", [ls.text, top.text, etc.text]);
+    // (a home folder that is a link: the file by its path through the link, and by the real one, is one)
+    const way = join(root, "way"), linked = { ...conn, call: async (m, p, ms) => (m === "fs.home" ? { result: { home: way, real: home } } : conn.call(m, p, ms)) };
+    symlinkSync(home, way);
+    const W = hostLocation(linked, { id: "linked", label: "test host", place: "test-host" }), both = await Promise.all([way, home].map((h) => resolveSoon(`test-host:${h}/proj/a.txt`, [W])));
+    ok(both.every((r) => r.path === "/proj/a.txt" && r.shown === "test-host:~/proj/a.txt") && dec((await W.read("/proj/a.txt")).bytes) === "one\n" && (await resolveSoon(`test-host:${home}`, [W])).path === "/", "a home folder that is a link: its files by either path, the link's or the real one, are the same", both.map((r) => r.path));
+    // The same connection after a move: the two folders have a file of the same name.
+    let current = home;
+    const M = hostLocation({ ...conn, online: () => conn.online(), call: (m, p, ms) => m === "fs.home" ? Promise.resolve({ result: { home: current } }) : conn.call(m, p, ms) }, { id: "move", label: "test host", place: "test-host" });
+    const read = (dir) => fileTools({ locations: () => [M], may: () => "read" }).call("read", { path: `test-host:${dir}/notes.md` });
+    await read(home);
+    away(true);
+    current = join(root, "moved");
+    mkdirSync(current);
+    writeFileSync(join(current, "notes.md"), "new home");
+    away(false);
+    const fresh = await read(current), old = await read(home);
+    ok(!fresh.isError && /new home/.test(fresh.text) && old.isError && /outside the home folder/.test(old.text), "after reconnecting, absolute addresses use only the new home", [fresh.text, old.text]);
+    M.close();
+    // (the first thing asked while it's away: what is asked for connects it again, and it has another home folder then)
+    const all4 = [["read", "/notes.md"], ["ls", ""], ["open", "/notes.md"]], shown = [], first = [];
+    for (const [tool, rest] of all4) {
+      let there = true, at = home;
+      const heard = new Set(), N = hostLocation({ ...conn, online: () => there, onState: (f) => { heard.add(f); return () => heard.delete(f); }, ensure: async () => { there = true; for (const f of heard) f(); return true; }, call: (m, p, ms) => m === "fs.home" ? Promise.resolve({ result: { home: at } }) : conn.call(m, p, ms) }, { id: "again", label: "test host", place: "test-host" });
+      const ask = () => fileTools({ locations: () => [N], may: () => "read", open: (_, e) => shown.push(e.path) }).call(tool, { path: `test-host:${home}${rest}` });
+      const was = await ask();
+      there = false; for (const f of heard) f();
+      at = current;
+      const n = shown.length, r = await ask();
+      first.push([!was.isError, r.isError && /outside the home folder of test host/.test(r.text) && !/new home/.test(r.text), shown.length === n, there, tool, r.text]);
+      N.close();
+    }
+    ok(first.every((x) => x.slice(0, 4).every(Boolean)), "…also when the first question is what connects it again: never the new home's file of that name", first);
+    F.close(); G.close(); W.close();
+  }
 
   // ---- listing: the home folder at the top
   const top = await L.list("/");

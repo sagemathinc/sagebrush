@@ -770,8 +770,10 @@ try {
     // (the first one's again by then, and nothing said to the tab of either change)
     const V = await at(); await V.ev(OPEN); const n5 = await count(V), open = await shows(V);
     await X.ev(`(() => { ${set(isIn("acct-1", 3))} ${set(isIn("acct-2", 4))} return true; })()`);
+    // (what a tab writes there reaches the others' processes a moment later: V is asked once it could know)
+    const there = await seen(V, `localStorage.getItem("sagebrush-signed-in-count")?.startsWith("4 ")`, 5000);
     const back = await shows(V), wrote3 = await says(V, "After both"), n6 = await count(V);
-    ok(n5 === n3 && /Of Ben's/.test(open) && /^shut\|/.test(back) && !wrote3 && n6 === n5, "another account was signed in for a moment, and the first one is again: what the tab has open is shut all the same, and writes nothing", { open, back, wrote3, n5, n6 });
+    ok(there && n5 === n3 && /Of Ben's/.test(open) && /^shut\|/.test(back) && !wrote3 && n6 === n5, "another account was signed in for a moment, and the first one is again: what the tab has open is shut all the same, and writes nothing", { there, open, back, wrote3, n5, n6 });
     // (another one comes in just as it's opened for the first time: as it asks for the rows, as it lets go of the database)
     let i = 4, took = "";
     for (const [of, name] of [["IDBDatabase", "transaction"], ["IDBObjectStore", "getAll"], ["IDBDatabase", "close"]]) for (const then of [["acct-3"], ["acct-3", "acct-2"]]) {

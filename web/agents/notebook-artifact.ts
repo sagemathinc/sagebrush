@@ -11,7 +11,6 @@ import { NB_HISTORY_HOOK, type AuthoredHistory, type Workspace } from "../worksp
 import type { Author } from "../workspace/author";
 import { TRASH } from "../workspace/paths";
 import { imageFolder, saveImage } from "../workspace/image-store";
-import { OTHERS_WHY } from "../workspace/signed-in";
 import { canonical, cellForm, preflight, type NotebookEdit } from "../workspace/notebook-edit";
 import { docValue, ENVELOPE } from "../workspace/notebook-form";
 import type { Kept, PageRun } from "../workspace/run-verbs";
@@ -405,7 +404,9 @@ export function mountNotebook(ws: Workspace, path: string, box: HTMLElement, ui:
       };
       // (the store's record, in the notebook's form, equals what is shown: a save the store refused ("not saved: ...")
       // still resolves saved(), so it is checked here, positively; the correctness review's C2)
-      const keptAsShown = (rec: any) => !!rec && Array.isArray(rec.cells) && canonical(rec.cells.map(cellForm)) === canonical(comp.snapshot().cells.map(cellForm));
+      // (but for the counts: a reactive notebook counts its cells by their place, and what's stored has none till one is saved)
+      const uncounted = (c: any) => cellForm({ ...c, n: null });
+      const keptAsShown = (rec: any) => !!rec && Array.isArray(rec.cells) && canonical(rec.cells.map(uncounted)) === canonical(comp.snapshot().cells.map(uncounted));
       // (1) what the person typed, saved first, and seen to be kept; then the document as stored, the form the agent
       // read it in: each named cell's hash checked against that (three-way: the cells it doesn't name aren't looked at)
       comp.flush();
@@ -880,7 +881,7 @@ export function mountNotebook(ws: Workspace, path: string, box: HTMLElement, ui:
           return (names: string | string[], mode?: IDBTransactionMode, o?: IDBTransactionOptions) => {
             if (mode === "readwrite" && !(bound && alive)) throw new Error("this notebook was let go by the pane");
             // (this store isn't behind the workspace's lock, which refuses the rest)
-            if (mode === "readwrite" && ws.others) throw new Error(OTHERS_WHY);
+            if (mode === "readwrite" && ws.others) throw new Error(ws.othersWhy!);
             return t.transaction(names, mode, o);
           };
         const v = Reflect.get(t, p, t);

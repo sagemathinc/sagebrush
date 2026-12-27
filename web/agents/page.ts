@@ -95,6 +95,7 @@ import { notebooksLate, workspaceOpened } from "./page/my-files";
 import { fileMode, goHome, leaveFiles, mountHome, placeMoves, startPlace, syncPlaceUrl, taskListed } from "./page/home";
 import { mountSideAccount } from "./page/account";
 import { followFiles } from "../workspace/account";
+import { othersHere, OTHERS_WHY } from "../workspace/signed-in";
 import { mountBoardPlace } from "./page/board";
 import "./page/activity";
 import "./page/usage";
@@ -518,15 +519,21 @@ installAgentHistory({
   IdbStore,
 });
 let retrying = false;
+/** What it does with the files it has open is said by its account hooks (page/my-files.ts). */
+const HOOKED = { close() {} };
 let stopReviewButton: (() => void) | null = null; // (the "Review changes" button shown while a branch exists)
 async function openWorkspace(again = false): Promise<boolean> {
   let why = "", locked = false;
   try {
     followFiles(); // (also where the page shows no account: signed out in another tab, it lets the files go too)
-    setWorkspace(await Workspace.open());
+    const w = await Workspace.open();
+    // (what this page has may be another account's, in here since it was loaded)
+    if (again && othersHere()) { w.letGo(OTHERS_WHY); throw Object.assign(new Error(OTHERS_WHY), { code: "locked" }); }
+    setWorkspace(w);
+    followFiles(HOOKED);
     // (this browser's files lost, or missing changes: said, with the person's choices; until then nothing here changes, and
     //  My files doesn't sync)
-    const w = workspace!, loss = () => { if (["confirmed", "suspected", "resetting", "purging"].includes(w.durability.state)) showLossNotice(w); };
+    const loss = () => { if (["confirmed", "suspected", "resetting", "purging"].includes(w.durability.state)) showLossNotice(w); };
     loss();
     w.onDurability(loss);
     mountSideFiles();
