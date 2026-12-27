@@ -754,11 +754,12 @@ await section("beginning the chain, and changing its devices or recovery code, n
   const append = async (body) => { const r = await post(s, id, chain, body); return { status: r.status, text: await r.text() }; };
   const length = async () => (await answer(await get(s, id, chain))).entries.length;
   const MIN = 60_000, WANT = { error: "fresh_auth_required", action: "e2e.chain_change", max_age_ms: 15 * MIN, own_limit: false, reauth: "/auth/login?reauth=1" };
-  const STALE = [[null, "never confirmed"], [15 * MIN + 2000, "confirmed over 15 minutes ago"], [-6 * MIN, "dated ahead"], [MIN, "confirmed a minute ago and ended since", null]];
+  const STALE = [[null, "never confirmed"], [15 * MIN + 2000, "confirmed over 15 minutes ago"], [-6 * MIN, "dated ahead"]];
+  const ENDED = [MIN, "confirmed a minute ago and ended since", null];
   // (`what` with the sign-in stale in each way, then confirmed: the same bytes)
-  const needs = async (what, body, [ago, grant] = [14 * MIN]) => {
+  const needs = async (what, body, [ago, grant] = [14 * MIN], stale = STALE) => {
     const n = await length();
-    for (const [ago, how, grant] of STALE) {
+    for (const [ago, how, grant] of stale) {
       await signedIn(ago, grant);
       const r = await append(body);
       ok(r.status === 401 && JSON.stringify(JSON.parse(r.text)) === JSON.stringify(WANT) && (await length()) === n, `${what}, the sign-in ${how}: 401, the site's one answer, nothing stored (${r.status} ${r.text})`);
@@ -773,8 +774,8 @@ await section("beginning the chain, and changing its devices or recovery code, n
   const labels = { reservation: "rsv_01JD8Y3Q", instance: null, retire_on: null, approved: "card" };
   for (const kind of id === W1 ? ["browser", "app", "cli", "vm", "computer", "provisioned"] : ["browser"]) {
     const nd = await W.device("new " + kind, kind), add = await W.add(state, by, nd, kind === "provisioned" ? { provisioned: labels } : {});
-    // (for the apps, 2 hours into a grant of 24)
-    await needs(`adding a ${kind}`, add.body, kind === "app" ? [120 * MIN, 24 * 60 * MIN] : undefined);
+    // (for the apps, 2 hours into a grant of 24; a grant that was ended, on the account with room for it in its 30 a minute)
+    await needs(`adding a ${kind}`, add.body, kind === "app" ? [120 * MIN, 24 * 60 * MIN] : undefined, id === W1 ? STALE : [...STALE, ENDED]);
     state = add.next;
     W.devices.push(nd);
   }
@@ -800,7 +801,7 @@ await section("beginning the chain, and changing its devices or recovery code, n
   W.rk = rec.rk2;
   W.secrets.set(rec.ep.n, rec.ep.S);
   const reset = await W.reset(rec.next), n = await length();
-  for (const [ago, how, grant] of STALE) {
+  for (const [ago, how, grant] of [...STALE, ENDED]) {
     await signedIn(ago, grant);
     const r = await append(reset.body);
     ok(r.status === 401 && JSON.stringify(JSON.parse(r.text)) === JSON.stringify(WANT) && (await length()) === n, `a reset, the sign-in ${how}: 401, the site's one answer, nothing stored (${r.status} ${r.text})`);
