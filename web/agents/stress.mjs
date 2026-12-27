@@ -95,13 +95,13 @@ async function stopIt(sig) {
 const du = (d) => { let n = 0; for (const e of readdirSync(d, { withFileTypes: true })) { const p = join(d, e.name); try { n += e.isDirectory() ? du(p) : statSync(p).size; } catch {} } return n; };
 
 // ---- the person's other client: it sends as the page does (the same id again until it's answered), and hears every event
-const device = newDevice();
+const device = newDevice(), clock = newDevice();
 let C = null, ended = false;
 const events = new Map(), hearing = new Set(); // (turns that ended, by chat)
-async function client(code) {
+async function client(code, device_ = device) {
   const p = await ask("/pair");
   if (!p) return null;
-  const r = await pairedClient({ url: `ws://127.0.0.1:${port}/sagebrush`, hostId: p.id, hostKey: new Uint8Array(Buffer.from(p.key, "base64url")), device }, code ? { kind: "browser", code: p.code } : { kind: "browser" });
+  const r = await pairedClient({ url: `ws://127.0.0.1:${port}/sagebrush`, hostId: p.id, hostKey: new Uint8Array(Buffer.from(p.key, "base64url")), device: device_ }, code ? { kind: "browser", code: p.code } : { kind: "browser" });
   return r.client && r.reply?.result ? r.client : null;
 }
 const call = async (method, params, ms = 20_000) => {
@@ -114,6 +114,16 @@ const call = async (method, params, ms = 20_000) => {
   }
   return { error: { message: "never answered" } };
 };
+// (how long the host takes to answer someone else meanwhile: a connection of its own that asks for little, ten times a second)
+const answers = [];
+async function timeAnswers() {
+  let Q = await client(true, clock).catch(() => null);
+  while (!ended) {
+    if ((!Q || Q.closeInfo) && hostUp) Q = await client(false, clock).catch(() => null);
+    if (Q && !Q.closeInfo) { const t = performance.now(), r = await Q.call("ping", {}, 20_000); if (r.result) answers.push({ at: Date.now(), ms: Math.round(performance.now() - t) }); }
+    await sleep(100);
+  }
+}
 const running = new Set();
 async function hear() {
   while (!ended) {
@@ -221,7 +231,7 @@ try {
   say("the host is up");
   C = await client(true);
   if (!C) throw new Error("the test's own client couldn't pair");
-  void hear();
+  void hear(); void timeAnswers(); await until(() => answers.length > 0, 5000);
   // (ten projects, by a browser of the person's: signed records, as a page makes them)
   const me = await personsBrowser(), ids = [];
   await call("global.hello", { key: me.key.key });
@@ -417,15 +427,18 @@ finally {
   const secs = (Date.now() - T0) / 1000, W2 = Object.values(windows), lines2 = [];
   for (const W of W2) for (const p of W.pauses) if (p.ms > PAUSE) { const f = faults.find((f) => f.kind === "pause" && f.window === W.name && f.what === p.what); if (f) { f.n++; f.worst = Math.max(f.worst, p.ms); } else faults.push({ kind: "pause", window: W.name, what: p.what, n: 1, worst: p.ms }); }
   const hp = hostPauses.sort((a, b) => b.ms - a.ms);
-  if (hp[0]?.ms > PAUSE) faults.push({ kind: "host pause", n: hp.filter((p) => p.ms > PAUSE).length, worst: hp[0].ms, at: hp.slice(0, 8).map((p) => `${((p.at - T0) / 1000).toFixed(1)} s: ${p.ms} ms`) });
+  if (hp[0]?.ms > PAUSE) faults.push({ kind: "host pause", n: hp.filter((p) => p.ms > PAUSE).length, worst: hp[0].ms, at: hp.slice(0, 8).map((p) => `${((p.at - T0) / 1000).toFixed(1)} s: ${p.ms} ms, ${p.own} its own`) });
+  const late = answers.filter((a) => a.ms > PAUSE).sort((a, b) => b.ms - a.ms);
+  if (late.length) faults.push({ kind: "late answer", n: late.length, worst: late[0].ms, at: late.slice(0, 8).map((p) => `${((p.at - T0) / 1000).toFixed(1)} s: ${p.ms} ms`) });
   const S = (l) => l.length ? `${l[0]} → ${l.at(-1)} (most ${Math.max(...l)})` : "none";
   lines2.push(`seed ${seed}: ${minutes} min of load, ${secs.toFixed(0)} s in all; the machine's load ${loadavg()[0].toFixed(1)}, the test's own longest pause ${note.testWorstPause ?? "?"} ms`);
   lines2.push(`messages: ${ledger.filter((m) => m.sent).length} sent (${["client", "agent", "window A", "window B"].map((w) => `${ledger.filter((m) => m.sent && m.who === w).length} by ${w}`).join(", ")}), ${note.sensorWakes ?? "?"} wakes by sensors, ${note.watched?.came ?? "?"} of ${note.watched?.appended ?? "?"} watched lines`);
-  lines2.push(`host: longest pause ${hp[0]?.ms ?? 0} ms (${hp.length} over 50 ms), memory ${S(hostMemory.map((m) => m.rss))} MB, its folder ${Math.round((note.diskBefore ?? 0) / 2 ** 20)} → ${Math.round((note.diskAfter ?? 0) / 2 ** 20)} MB; stopped in ${note.stop?.map((x) => `${x.ms} ms (${x.sig})`).join(", ")}, started in ${note.start?.join(", ")} ms`);
+  { const l = answers.map((a) => a.ms).sort((a, b) => a - b); lines2.push(`the host's answers to someone else meanwhile: ${l.length} asked, half within ${l[l.length >> 1] ?? "?"} ms, 99 of 100 within ${l[Math.floor(l.length * 0.99)] ?? "?"} ms, the longest ${l.at(-1) ?? "?"} ms`); }
+  lines2.push(`host: longest pause ${hp[0]?.ms ?? 0} ms (${hp.length} over 50 ms; of its own processor time ${Math.max(0, ...hp.map((p) => p.own))} ms at most, ${hp.filter((p) => p.own > PAUSE).length} over ${PAUSE} ms), memory ${S(hostMemory.map((m) => m.rss))} MB, its folder ${Math.round((note.diskBefore ?? 0) / 2 ** 20)} → ${Math.round((note.diskAfter ?? 0) / 2 ** 20)} MB; stopped in ${note.stop?.map((x) => `${x.ms} ms (${x.sig})`).join(", ")}, started in ${note.start?.join(", ")} ms`);
   for (const W of W2) lines2.push(`window ${W.name}: longest pause ${Math.max(0, ...W.pauses.map((p) => p.ms))} ms (${W.pauses.length} over ${PAUSE} ms), memory ${S(W.memory.map((m) => m.heap))} MB, elements ${S(W.memory.map((m) => m.nodes))}, listeners ${S(W.memory.map((m) => m.listeners))}, ${W.tabs ?? 0} tabs opened`);
   lines2.push(`connected again after: ${(note.back ?? []).map((b) => `${b.after} (${b.window}) ${b.ms} ms`).join("; ")}`);
   const kinds = Map.groupBy(faults, (f) => `${f.kind} ${f.text ?? `${f.window} ${f.what}`}`);
-  lines2.push(`faults: ${faults.length} of ${kinds.size} kinds`, ...[...kinds.values()].flatMap((l) => (l.length > 3 ? [...l.slice(0, 3), { more: l.length - 3 }] : l)).map((f) => (f.more ? `    …and ${f.more} more like it` : f.kind === "pause" ? `  pause: window ${f.window}, ${f.what}: ${f.n} times, the longest ${f.worst} ms` : f.kind === "host pause" ? `  host pause: ${f.n} times over ${PAUSE} ms, the longest ${f.worst} ms (${f.at.join(", ")})` : `  ${f.kind}: ${f.text}  ${JS(f.detail)?.slice(0, 300) ?? ""}`)));
+  lines2.push(`faults: ${faults.length} of ${kinds.size} kinds`, ...[...kinds.values()].flatMap((l) => (l.length > 3 ? [...l.slice(0, 3), { more: l.length - 3 }] : l)).map((f) => (f.more ? `    …and ${f.more} more like it` : f.kind === "pause" ? `  pause: window ${f.window}, ${f.what}: ${f.n} times, the longest ${f.worst} ms` : f.kind === "host pause" || f.kind === "late answer" ? `  ${f.kind}: ${f.n} times over ${PAUSE} ms, the longest ${f.worst} ms (${f.at.join(", ")})` : `  ${f.kind}: ${f.text}  ${JS(f.detail)?.slice(0, 300) ?? ""}`)));
   const toasts = W2.flatMap((W) => W.toasts.map((t) => `  ${W.name} ${t}`)); if (toasts.length) lines2.push("the pages said:", ...toasts.slice(0, 40));
   mkdirSync(out, { recursive: true });
   const f = join(out, `${seed}-${new Date(T0).toISOString().replace(/[:.]/g, "-").slice(0, 19)}`);

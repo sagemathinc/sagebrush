@@ -11,9 +11,10 @@ delete process.env.SB_STRESS;
 if (!process.env.HOME?.startsWith(o.home)) throw new Error("the stress test's host has a home folder of its own");
 mkdirSync(join(o.home, "work"), { recursive: true });
 
-// ---- its pauses: a timer that comes late says for how long nothing else could run
-let pauses = [], last = performance.now();
-setInterval(() => { const now = performance.now(), late = now - last - 10; last = now; if (late > 50) pauses.push({ at: Date.now(), ms: Math.round(late) }); }, 10);
+// ---- its pauses: a timer that comes late says for how long nothing else could run; `own`: the processor time it used itself
+// meanwhile (on a machine busy with other things the rest is waiting for a turn, or for the disk)
+let pauses = [], last = performance.now(), used = process.cpuUsage();
+setInterval(() => { const now = performance.now(), late = now - last - 10; last = now; const u = process.cpuUsage(), own = (u.user + u.system - used.user - used.system) / 1000; used = u; if (late > 50) pauses.push({ at: Date.now(), ms: Math.round(late), own: Math.round(own) }); }, 10);
 
 const log = [];
 const H = startHost({
