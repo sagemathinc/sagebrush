@@ -466,7 +466,7 @@ export class RemoteKernel {
    * `w`: {entries: [{cell, auto, est, parents, desc, defs} and either {place, note?} (a placeholder: never sent) or
    * {code, opts, sink} (opts as for execute; the sink, the cell's)], policy, forget ({names} or null), mode}; `gate`:
    * the wave's ({check, sameRun, admitWave, stillAdmitted}).  Resolves to {refused} (checked, nothing sent), or to
-   * {decisions, ran, submits, roundTrips, ms}: each entry's decision as the gateway made it and this page replayed
+   * {decisions, ran, submits, roundTrips, ms, kept?} (`kept`: it wasn't all done): each entry's decision as the gateway made it and this page replayed
    * it (src/wave-policy.ts; a difference is a protocol error: the entries not yet ended are unknown, and the
    * binding fenced).  Each sendable entry's sink gets its run's events and terminal; one that doesn't run is
    * skipped, silently (the scheduler shows why).
@@ -499,7 +499,7 @@ export class RemoteKernel {
             result.decisions[k] ??= { kind: "run" };
             e.sink.stopped(note);
           });
-          finish();
+          finish({ kept: true }); // (not done: the names it was to delete may still be there)
         },
         skipped(info) {
           for (const e of sendable) e.sink.skipped(info);
@@ -938,6 +938,7 @@ export class RemoteKernel {
   /** Interrupt what is running (the gateway signals the kernel); queued runs, never sent, are stopped before they ran. */
   interrupt() {
     if (this.shared && !this.driving) return this.emit("status", `error: Stop: ${actorName(this.session.driver?.actor, this.session.self)} is driving`);
+    this.emit("interrupt"); // (told first, as Sagebrush's own kernel does)
     for (const j of this.queue.splice(0)) j.sink.stopped(NOTES.stoppedBeforeStart);
     const job = this.current, lc = this.lc;
     if (!job?.lc || lc.phase !== "ready") return;

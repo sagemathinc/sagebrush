@@ -183,6 +183,7 @@ try {
       await mouse(`${B}[data-t=done]`);
     }
     ok("G-older", there === 61 && await seen(`/The old wasp nest/.test(document.querySelector("#board-page").innerText) && /Chore \\d+/.test(document.querySelector("#board-page").innerText)`, 10000), "a host's own done thread older than sixty the page lists itself: shown", [there, (await bt()).slice(0, 300)]);
+    ok("G-cleared", await seen(`/Threads for every host are cleared from here 14 days after they end/.test(document.querySelector("#board-page").innerText)`), "where the ended ones are listed it says when they go", (await bt()).slice(-300));
     await mouse(`${B}.b-more`);
     ok("G-older-more", await seen(`[...document.querySelectorAll("#board-page")][0].innerText.match(/Chore \\d+/g)?.length >= 60 && !document.querySelector("#board-page .b-more")`, 10000), "…and Show older ones gets to the end", ((await bt()).match(/Chore \d+/g) ?? []).length);
     await ev(`(document.querySelector('#threads [data-thread="${thread}"]').click(), true)`); await sleep(300);

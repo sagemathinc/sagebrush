@@ -37,6 +37,7 @@
 import { NO_VERSIONS, PatchHistory, createImmerDbCodec, decodePatchId, authoredTooLarge, AUTHORED_PAYLOAD_MAX } from "./patch-history.js";
 export { authoredTooLarge, AUTHORED_PAYLOAD_MAX };
 import { dbMerge3, mergeDbStrings } from "./db-merge3.ts";
+import { attachmentNotes, mergeRecord, mergedRecord } from "../../src/exact-json.ts";
 import { diffMain, encodePatchId, makeClientId, mergeStrings3, MemoryPatchStore } from "patchflow";
 import { BUNDLE } from "./bundle.js";
 export { NO_VERSIONS, decodePatchId };
@@ -52,15 +53,33 @@ export const SCHEMA = { primaryKeys: ["type", "id"], stringCols: ["input"] };
 // (db-merge3.ts) as the codec's merge3 (plan-exact-only r1: no mode, no other rule).  patchflow reads it each time it
 // computes a value; a linear history (one writer) reads the same with or without it (test-merge-mode-chain.mjs))
 const plain = createImmerDbCodec(SCHEMA);
-const codec = { ...plain, merge3: dbMerge3((s) => plain.fromString(s), (d) => plain.toString(d), SCHEMA) };
+const records3 = dbMerge3((s) => plain.fromString(s), (d) => plain.toString(d), SCHEMA);
+// (a cell's attachments and the notes of their numbers (cellRecord) are two fields: merged as one, so that no note is ever
+//  put on another side's number)
+const noted = (d) => d.get({ type: "cell" }).some((c) => c.numbers);
+/** The lines to merge of each of `sides` (the base first; each its records), a number that one says nothing of as another has it. */
+const linesOf = (sides) => {
+  const known = new Map();
+  for (const r of sides.flat()) if (r.type === "cell" && r.numbers && r.attachments) known.set(r.id, [...(known.get(r.id) ?? []), mergeRecord(r)]);
+  return sides.map((rs) => rs.map((r) => JSON.stringify(mergeRecord(r, r.type === "cell" ? known.get(r.id) : undefined))).join("\n"));
+};
+const recordsIn = (lines) => lines.split("\n").filter((l) => l !== "").map((l) => JSON.parse(l));
+const codec = {
+  ...plain,
+  merge3(base, a, b, ancestors) {
+    if (![base, a, b].some(noted)) return records3(base, a, b, ancestors);
+    const [l0, la, lb, ...more] = linesOf([base, a, b, ...(ancestors ?? [])].map((d) => recordsIn(plain.toString(d))));
+    return plain.fromString(recordsIn(mergeDbStrings({ ...SCHEMA, base: l0, a: la, b: lb, ...(ancestors ? { ancestors: more } : {}) })).map((r) => JSON.stringify(mergedRecord(r))).join("\n"));
+  },
+};
 /** The notebook histories' codec (for tests: test-merge-mode-chain.mjs). */
 export const notebookCodec = codec;
 // (the merges outside the patch graph, CoCalc's way (plan-exact-only r1): the store's and the editor's)
 /** The store's merge of a notebook's records (journal.js notebookKind.apply): db-merge3.ts's own mergeDbStrings over
  * them, `b` the later side.  Never a clash. */
 export function exactRecords3(base, a, b) {
-  const lines = (rs) => rs.map((r) => JSON.stringify(r)).join("\n");
-  return mergeDbStrings({ ...SCHEMA, base: lines(base), a: lines(a), b: lines(b) }).split("\n").filter((l) => l !== "").map((l) => JSON.parse(l));
+  const [l0, la, lb] = linesOf([base, a, b]);
+  return recordsIn(mergeDbStrings({ ...SCHEMA, base: l0, a: la, b: lb })).map(mergedRecord);
 }
 /** An edit of a text (base -> local) merged into a newer version of it (base -> remote), as cocalc-ai's mergeText
  * (sync/editor/generic/string-merge3.ts at 0b8b7547, written here from its rules, not copied): nothing either side
@@ -108,8 +127,10 @@ const MODE = { python3: "python", sagemath: "sage", magma: "magma", matlab: "mat
 
 function cellRecord(c, i) {
   // (a Markdown or raw cell's attachments are part of its content: restored with it (raw: #21909))
+  // (and the notes of its numbers that JSON doesn't keep (src/exact-json.ts), which are in its metadata otherwise)
+  const own = (c.type === "markdown" || c.type === "raw") && !!c.attachments, numbers = own ? "numbers" in c ? c.numbers : attachmentNotes(c) : null;
   return { type: "cell", id: c.id, pos: i, input: c.code ?? "", cell_type: c.type === "markdown" || c.type === "raw" ? c.type : "code",
-           ...((c.type === "markdown" || c.type === "raw") && c.attachments ? { attachments: c.attachments } : {}) };
+           ...(own ? { attachments: c.attachments } : {}), ...(numbers ? { numbers } : {}) };
 }
 /** A notebook document (web/notebook/types.ts) as records. */
 export function toRecords(doc) {
@@ -132,7 +153,7 @@ export function fromRecords(d) {
   // (by position, then id: cells at one position (two devices' inserts) in one order on every device)
   const cells = d.get({ type: "cell" }).slice().sort((a, b) => (a.pos ?? 0) - (b.pos ?? 0) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
     .map((r) => (r.cell_type === "markdown" || r.cell_type === "raw"
-      ? { id: r.id, type: r.cell_type, code: r.input ?? "", ...(r.attachments ? { attachments: r.attachments } : {}) }
+      ? { id: r.id, type: r.cell_type, code: r.input ?? "", ...(r.attachments ? { attachments: r.attachments, ...(r.numbers || attachmentNotes(r) ? { numbers: r.numbers ?? null } : {}) } : {}) }
       : { id: r.id, code: r.input ?? "" }));
   return { mode: MODE[kernel] ?? "python", cells };
 }
@@ -168,12 +189,49 @@ const KEPT = "sb-tt-kept:";
 const lastKept = (id) => { try { const v = JSON.parse(localStorage.getItem(KEPT + id) ?? "null"); return v && typeof v.key === "string" && typeof v.time === "string" ? v : null; } catch { return null; } };
 const setLastKept = (id, v) => { try { localStorage.setItem(KEPT + id, JSON.stringify(v)); } catch {} };
 
+// (what is typed while a notebook's history is cleared belongs to the notebook, not to the object that shows it: the page
+//  can leave the notebook and be back with another one before the Clear has ended. By the store's id)
+const opened = new Set(), held = new Map();
+// (every one under way in this page, till what was typed meanwhile is stored: a sign-out waits for them, whichever store
+//  shows the notebook, and the page's bundles may each have these classes: web/cocalc/history-recorder.js)
+const clears = globalThis[Symbol.for("sagebrush.historyClears")] ??= new Set();
+
 export class NotebookHistory extends PatchHistory {
   /** @param store a patchflow PatchStore, with clear() */
-  constructor(store) { super(store, codec); }
+  constructor(store) {
+    super(store, codec);
+    this.unsure = new Map(); // (versions made here whose rows aren't known to be stored: time -> {doc, base, meta, late})
+    this.recovered = new Map(); // (versions made again after another tab's Clear, or held during one: time -> patch)
+    this.working = 0; this.shut = false; this.since = "";
+    this.dated = false;
+    store.lost = (at) => void this.clearedElsewhere(at);
+  }
+  /** For a history whose versions go to the accounts they're of, by when each was typed, and to the names the notebook has: one
+   * made later than it was typed is of that time (`wall`), and one whose own went elsewhere meanwhile is kept, whole. */
+  keepDated() {
+    this.dated = true;
+    this.store.lost = () => void this.clearedElsewhere();
+    this.store.whole = (env) => {
+      const mine = this.unsure.get(env.time);
+      return mine && env.time > this.since ? rooted(env, mine.doc) : null;
+    };
+    return this;
+  }
+  get key() { return this.store.id === undefined ? this.store : `${this.store.db?.name}\n${this.store.id}`; }
+  /** The Clear under way for this notebook, by whichever object. */
+  get clearing() { return held.get(this.key) ?? null; }
+  async init() {
+    if (!this.shut && this.store.id !== undefined) opened.add(this);
+    return super.init();
+  }
+  saved(ids) { for (const t of ids) this.recovered.delete(t); super.saved(ids); }
   close() {
+    opened.delete(this);
+    this.shut = true;
     // The page has switched notebooks. Detach its UI now, but keep the old
     // graph for the autosaves already waiting for the authored patch.
+    // (a Clear under way: closed once it has ended, and what was typed meanwhile is a version)
+    if (this.working) { this.listeners.clear(); return; }
     const pending = this.pendingKeep;
     if (pending && pending.session === this.session && pending.gen === this.gen && pending.edits.length) {
       pending.closing = true;
@@ -220,13 +278,30 @@ export class NotebookHistory extends PatchHistory {
     const locks = globalThis.navigator?.locks;
     return locks ? locks.request("sagebrush-history-replay:" + this.store.id, run) : run();
   }
-  /** Record what was typed on this page as a version (nothing if nothing was): `base` is the document the page's
+  /** Record what was typed on this page (at `at`, if not now: dated) as a version (nothing if nothing was): `base` is the document the page's
    * `doc` derives from, exactly (what it loaded, or last took from elsewhere or saved).  The version is the three-way
    * merge of `base`, the head and `doc`, so a change the head has and the page doesn't show yet is kept, never
    * recorded back out (William's reverted edit, Nov 13: a lagging device's run recorded its stale text over another's
    * typing); a base older than that is no base (test-record-base.mjs, row 0).  No base: refused. */
-  record(doc, base, meta) {
+  record(doc, base, meta, at) {
     if (!base) throw new Error("history: a version needs the document its edit was made from");
+    // (typed while a Clear runs: a version made now would follow one that is about to be forgotten, and go with it. It
+    //  is made as soon as the Clear has ended: holding. Not a journal's: a save waits for its answer)
+    if (this.clearing && !this.store.journal) {
+      if (!this.shut) this.clearing.edits.push({ doc: toRecords(doc), base: base.noVersions ? null : toRecords(base), meta, at: at ?? Date.now() });
+      return null;
+    }
+    return this.recordAt(at, doc, base, meta);
+  }
+  // (what was typed at `at`: dated)
+  recordAt(at, doc, base, meta) {
+    if (!this.dated || at === undefined) return this.recordNow(doc, base, meta);
+    const { store } = this, append = store.append;
+    store.append = (env, from) => append.call(store, { ...env, wall: at }, from);
+    this.typed = at;
+    try { return this.recordNow(doc, base, meta); } finally { store.append = append; this.typed = null; }
+  }
+  recordNow(doc, base, meta) {
     if (!this.session) return null;
     // An authored result can already be displayed while its patch waits for
     // IndexedDB. Keep only the versioned fields of overlapping autosaves.
@@ -237,12 +312,22 @@ export class NotebookHistory extends PatchHistory {
       pending.edits.push({ doc: toRecords(doc), before, meta });
       return null;
     }
-    const next = this.mergedWith(doc, base);
-    if (!meta?.autosaveId || this.paused || this.tail || this.admit) return this.commit(next, meta);
+    const cur = this.committed(), next = this.mergedWith(doc, base);
+    if (!meta?.autosaveId || this.paused || this.tail || this.admit) return this.asked(this.commit(next, meta), next, cur, meta);
     if (next.isEqual(this.committed())) return null;
     const { env, earliest } = this.classicEnvelope(next, meta);
     if (this.store.append(env, earliest) === false) { this.refused(env.time); return null; }
+    this.asked(env, next, cur, meta);
     this.session.applyRemote(env);
+    return env;
+  }
+  // (kept until its row is: refused because the history was cleared meanwhile, it's made again, clearedElsewhere)
+  asked(env, doc, base, meta) {
+    const { store } = this, time = env?.time;
+    if (!time || store.journal || !store.t1s?.has(time)) return env;
+    const mine = { doc, base, meta, late: false, at: this.typed ?? env.wall };
+    this.unsure.set(time, mine);
+    void store.appended(time).then((out) => { if (out?.cleared) mine.late = true; else this.unsure.delete(time); });
     return env;
   }
   // A child queued before IndexedDB settles must name the same parent
@@ -287,7 +372,7 @@ export class NotebookHistory extends PatchHistory {
    * page's gate), the patch too large to sync with its author, or its row not stored once the store's queue is done.
    * Classic stores only: a journal's versions are its saves' (web/journal/store.js). */
   async keep(doc, meta, main) {
-    if (!main) return this.keepVersion(doc, meta);
+    if (!main) { while (this.clearing) await this.clearing.done; return this.keepVersion(doc, meta); }
     return this.drain(main, { through: doc.rev, finish: () => this.keepVersion(doc, meta) });
   }
   async keepVersion(doc, meta = undefined) {
@@ -347,7 +432,7 @@ export class NotebookHistory extends PatchHistory {
             // workspace lock is held. Chain those edits in typing order.
             const base = !edit.before ? NO_VERSIONS : edit.before.isEqual(displayed) ? parent : fromRecords(edit.before);
             parent = fromRecords(edit.doc);
-            this.record(parent, base, edit.meta);
+            this.recordNow(parent, base, edit.meta);
           }
         } finally {
           if (pending.closing) {
@@ -492,17 +577,100 @@ export class NotebookHistory extends PatchHistory {
     plan.warnings = [...new Set(plan.warnings)];
     return plan;
   }
-  /** Forget every version; the history starts again from `doc`. */
+  /** Whether something typed isn't a version yet: a Clear is under way, or what one took is being made again. */
+  waiting() { const c = this.clearing; return !!c && (c.again || c.edits.length > 0); }
+  /** Once nothing typed waits for a Clear, nor for word whether its version is stored; at the latest after `ms`. */
+  async settled(ms = 10_000) {
+    let timer;
+    const over = new Promise((resolve) => { timer = setTimeout(() => resolve(true), ms); });
+    try {
+      while (this.clearing || this.unsure.size) if (await Promise.race([this.clearing?.done ?? Promise.resolve(this.store.appending).then(() => new Promise((r) => setTimeout(r))), over])) return;
+    } finally { clearTimeout(timer); }
+  }
+  /** `work(hold)`, a Clear, after one under way; what is typed from now on until it has ended is recorded then, in its
+   * order, also when it failed. `again`: it makes versions again that a Clear took. */
+  async holding(work, again = false) {
+    const { key } = this, prior = held.get(key);
+    let end;
+    const hold = { key, edits: [], again, done: new Promise((resolve) => { end = resolve; }) };
+    held.set(key, hold);
+    if (!this.store.journal) clears.add(hold);
+    this.working++;
+    let done = false;
+    try {
+      if (prior) await prior.done;
+      await work(hold);
+      done = true;
+    } finally {
+      let to = this, kept = false;
+      try {
+        // (the notebook may be shown by another object now, opened while this ran: it reads what is there now, and has
+        //  what was typed; none does, it's recorded here all the same)
+        const others = [...opened].filter((h) => h !== this && h.key === key);
+        if (done) for (const h of others) await h.init();
+        to = this.shut ? others.findLast((h) => !h.shut) ?? this : this;
+        if (hold.edits.length && !to.session) await to.init();
+        if (held.get(key) === hold) held.delete(key);
+        for (const e of hold.edits) to.recordAt(e.at, fromRecords(e.doc), e.base ? fromRecords(e.base) : NO_VERSIONS, e.meta);
+        kept = true;
+        // (with what they were made from, the version a Clear starts again from above all: a recorder that took its list
+        //  before has neither)
+        for (const h of new Set([this, to])) for (const env of to.patches()) h.recovered.set(env.time, env);
+      } finally {
+        if (held.get(key) === hold) held.delete(key);
+        if (!--this.working && this.shut) super.close();
+        void Promise.resolve(hold.edits.length ? to.store.appending : null).catch(() => {}).then(() => {
+          // (what was typed couldn't be recorded, the database closed under it, say: `over`, and a sign-out is told, till
+          //  a Clear forgets it or the page goes)
+          if (kept || !hold.edits.length) clears.delete(hold); else hold.over = true;
+          if (kept && done && !again) for (const c of clears) if (c.over && c.key === key) clears.delete(c);
+          end();
+        });
+      }
+    }
+    this.emit();
+  }
+  /** Another tab has forgotten every version (heard, or found at an append), and started again from the version `at`. What
+   * was typed here since isn't in the store, for what it was made from is gone (stores.js append): recorded again, from
+   * what is there now. Of what was typed before that, and only waited, the last alone: the rest was to be forgotten. */
+  async clearedElsewhere(at) {
+    if (this.store.journal || !this.store.appended) return super.clearedElsewhere();
+    if (at > this.since) this.since = at;
+    // (a closed one that has nothing to make again stays closed)
+    if (this.shut && !this.unsure.size) return;
+    return this.holding(async (hold) => {
+      await this.store.appending;
+      const late = [...this.unsure].filter(([, v]) => v.late).sort(([a], [b]) => (a < b ? -1 : 1));
+      for (const [t] of late) this.unsure.delete(t);
+      await this.init();
+      const old = late.filter(([t]) => t < this.since), rest = late.slice(old.length).map(([, v]) => v);
+      if (old.length) rest.unshift({ ...old.at(-1)[1], base: old[0][1].base });
+      hold.edits.unshift(...rest.map(({ doc, base, meta, at }) => ({ doc, base: base?.get({ type: "settings" }).length || base?.get({ type: "cell" }).length ? base : null, meta, at })));
+    }, true);
+  }
+  /** Forget every version; the history starts again from `doc`. What is typed while this runs is kept. */
   async clear(doc, main = null) {
+    let first = null;
     const reset = async () => {
-      await super.clear();
-      if (doc) this.record(doc, NO_VERSIONS);
+      this.nextGen();
+      await this.store.clear(doc && !this.store.journal ? { first: (last) => (first = this.firstVersion(doc, last)) } : {});
+      await this.init();
       this.emit();
+      if (doc && !(first && this.editTimes().includes(first.time))) this.recordNow(doc, NO_VERSIONS);
     };
+    if (this.store.journal) {
+      await (main ? this.drain(main, { finish: reset }) : reset());
+      return this.emit();
+    }
     // Keep replay and Clear in one turn so an old pending edit cannot
     // reappear after the history has been forgotten.
-    if (main) return this.drain(main, { finish: reset });
-    return reset();
+    return this.holding(() => (main ? this.drain(main, { finish: reset }) : reset()));
+  }
+  // (`doc` as a history's first version, later than the last id deleted, `last`)
+  firstVersion(doc, last) {
+    const ms = Math.max(Date.now(), this.seenMs() + 1, last ? decodePatchId(last).timeMs + 1 : 0);
+    this.lastMs = ms;
+    return { time: encodePatchId(ms, this.clientId), wall: Date.now(), patch: codec.makePatch(codec.fromString(""), toRecords(doc)), parents: [], userId: 0, version: this.version++ };
   }
 }
 
@@ -536,6 +704,24 @@ export function replayHistory(envs) {
   const store = new MemoryPatchStore(envs);
   store.clear = async () => {};
   return new NotebookHistory(store);
+}
+/** The change `env` made from none: `doc` is its version. */
+function rooted(env, doc) {
+  const { hash: _h, inexact: _i, mergeParent: _p, mergePatch: _m, ...e } = env;
+  return { ...e, patch: codec.makePatch(codec.fromString(""), doc), parents: [] };
+}
+/** The changes `envs` are kept in more than one history from now on: `of`, by a change's id, says in which. How each of `times`
+ * is kept there: as it is, or, made from one that is in another history (or gone), as a first one, its version the same. One
+ * whose version can't be had any more is left out. */
+export async function parted(envs, of, times) {
+  const h = await replayHistory(envs).init(), by = new Map(envs.map((e) => [e.time, e])), out = new Map();
+  for (const time of times) {
+    const env = by.get(time);
+    if ((env.parents ?? []).every((p) => of.has(p) && of.get(p) === of.get(time))) { out.set(time, env); continue; }
+    try { out.set(time, rooted(env, h.valueAt(time))); } catch {}
+  }
+  h.close();
+  return out;
 }
 
 // (a published history's one writer: nobody's id; the length of patchflow's client ids)

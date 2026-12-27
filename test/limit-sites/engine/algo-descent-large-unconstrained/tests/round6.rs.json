@@ -1,0 +1,42 @@
+{
+ "engine/algo-descent-large-unconstrained/tests/round6.rs ::  :: const MAX: f64 = f64::MAX; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-descent-large-unconstrained/tests/round6.rs :: dogleg_near_the_largest_double :: (&[6.974507874022475e-161], &[-1.051149275505947e306], MAX, &[MAX], LOW, Boundary), #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-descent-large-unconstrained/tests/round6.rs :: largest_radius :: assert!(s.p[0] >= -MAX && s.p[0] <= -MAX * (1.0 - 1e-15), \"{b:?} {g:?} {:?}\", s.p); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-descent-large-unconstrained/tests/round6.rs :: largest_radius :: trs_dogleg(&b, &g, MAX).unwrap().unwrap(), #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-descent-large-unconstrained/tests/round6.rs :: largest_radius :: trs_exact(&b, &g, MAX, &SubOptions::default()).unwrap(), #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-descent-large-unconstrained/tests/round6.rs :: largest_radius :: trs_lanczos(&mut op, &g, MAX, &LanczosOptions::default()).unwrap(), #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-descent-large-unconstrained/tests/round6.rs :: largest_radius :: trs_steihaug(&mut op, &g, MAX, 1e-9, 9, None).unwrap(), #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-descent-large-unconstrained/tests/round6.rs :: steihaug_in_a_huge_ball :: for (g, rad) in [(1.0, MAX), (1e-14, MAX), (1e-100, MAX), (1e-30, 1e300), (1e-150, 1e150)] { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}

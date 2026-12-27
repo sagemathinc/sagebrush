@@ -35,3 +35,80 @@ arity pack_into error pack_into expected 1 items for packing (got 2)
 9 float hook exits [('error', 'required argument is not a float'), ('error', 'required argument is not a float')]
 9 offset __index__ called once (2, '0007')
 7 arithmetic NaN sign over repeated packs 0
+8 unpack gaps BufferError memoryview: underlying buffer is not C-contiguous
+8 unpack_from gaps BufferError memoryview: underlying buffer is not C-contiguous
+8 Struct.unpack gaps BufferError memoryview: underlying buffer is not C-contiguous
+8 iter_unpack gaps BufferError memoryview: underlying buffer is not C-contiguous
+8 Struct.iter_unpack gaps BufferError memoryview: underlying buffer is not C-contiguous
+8 frombytes gaps BufferError memoryview: underlying buffer is not C-contiguous
+8 array gaps [97, 99]
+8 codecs.decode gaps BufferError memoryview: underlying buffer is not C-contiguous
+8 codecs.decode latin1 gaps BufferError memoryview: underlying buffer is not C-contiguous
+8 codecs.lookup gaps BufferError memoryview: underlying buffer is not C-contiguous
+8 os.write gaps ('memoryview: underlying buffer is not C-contiguous', b'')
+8 unpack backwards BufferError memoryview: underlying buffer is not C-contiguous
+8 unpack_from backwards BufferError memoryview: underlying buffer is not C-contiguous
+8 Struct.unpack backwards BufferError memoryview: underlying buffer is not C-contiguous
+8 iter_unpack backwards BufferError memoryview: underlying buffer is not C-contiguous
+8 Struct.iter_unpack backwards BufferError memoryview: underlying buffer is not C-contiguous
+8 frombytes backwards BufferError memoryview: underlying buffer is not C-contiguous
+8 array backwards [98, 97]
+8 codecs.decode backwards BufferError memoryview: underlying buffer is not C-contiguous
+8 codecs.decode latin1 backwards BufferError memoryview: underlying buffer is not C-contiguous
+8 codecs.lookup backwards BufferError memoryview: underlying buffer is not C-contiguous
+8 os.write backwards ('memoryview: underlying buffer is not C-contiguous', b'')
+8 unpack own (66,)
+8 unpack_from own (66,)
+8 Struct.unpack own (66,)
+8 iter_unpack own [(66,)]
+8 Struct.iter_unpack own [(66,)]
+8 frombytes own [120, 66]
+8 array own [66]
+8 codecs.decode own 'B'
+8 codecs.decode latin1 own 'B'
+8 codecs.lookup own ('B', 1)
+8 os.write own (1, b'B')
+8 unpack bytearray (113,)
+8 unpack_from bytearray (113,)
+8 Struct.unpack bytearray (113,)
+8 iter_unpack bytearray [(113,)]
+8 Struct.iter_unpack bytearray [(113,)]
+8 frombytes bytearray [120, 113]
+8 array bytearray [113]
+8 codecs.decode bytearray 'q'
+8 codecs.decode latin1 bytearray 'q'
+8 codecs.lookup bytearray ('q', 1)
+8 os.write bytearray (1, b'q')
+8 unpack array (114,)
+8 unpack_from array (114,)
+8 Struct.unpack array (114,)
+8 iter_unpack array [(114,)]
+8 Struct.iter_unpack array [(114,)]
+8 frombytes array [120, 114]
+8 array array [114]
+8 codecs.decode array 'r'
+8 codecs.decode latin1 array 'r'
+8 codecs.lookup array ('r', 1)
+8 os.write array (1, b'r')
+8 unpack a view's part (98,)
+8 unpack_from a view's part (98,)
+8 Struct.unpack a view's part (98,)
+8 iter_unpack a view's part [(98,)]
+8 Struct.iter_unpack a view's part [(98,)]
+8 frombytes a view's part [120, 98]
+8 array a view's part [98]
+8 codecs.decode a view's part 'b'
+8 codecs.decode latin1 a view's part 'b'
+8 codecs.lookup a view's part ('b', 1)
+8 os.write a view's part (1, b'b')
+8 iter_unpack live [(1,), 2, 'unpack_iterator', True, (0,), (5,), None, 0]
+get 0
+made
+(65,) (66,)
+release
+None
+end
+get 0
+release
+iterative unpacking requires a buffer of a multiple of 3 bytes
+AB ('AB', 2) ('xy', 2)
