@@ -349,7 +349,7 @@ def _rational_weight(weight):
         raise ValueError("NaN is no weight")
     try:
         exact = Fraction(_frac(weight))
-        if weight == exact:
+        if weight == _sa().QQ(exact):
             return exact
     except (TypeError, ValueError, OverflowError):
         pass

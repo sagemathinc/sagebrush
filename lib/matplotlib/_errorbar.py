@@ -149,7 +149,7 @@ def _errorbar_bars(self, xv, yv, xobj, yobj, xerr, yerr, lolims, uplims, xlolims
                 sy.append(q[1])
             sx.append(None)
             sy.append(None)
-        bars = _ErrorbarLines(self._add(_zed(Line(sx, sy, color=ecol, thickness=thick, legend_role="none"), self._eb_z), kw=kw),
+        bars = _ErrorbarLines(self._add(_zed(Line(sx, sy, color=ecol, thickness=thick, cap="butt", legend_role="none"), self._eb_z), kw=kw),
                               "collections.LineCollection")
         bars._segs = segs
         barlines.append(bars)

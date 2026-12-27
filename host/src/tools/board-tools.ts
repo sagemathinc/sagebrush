@@ -62,7 +62,7 @@ export function registerBoardTools(t: ToolTable, board: Board, handleOf: (chat: 
       if (a.before !== undefined) return err("board_read: before goes with thread");
       const show = (a.show as string | undefined) ?? "open";
       if (!Object.hasOwn(SHOW, show)) return err(`board_read: show is one of ${Object.keys(SHOW).join(", ")}`);
-      const all = board.list(scopes, SHOW[show]);
+      const all = board.latest(board.list(scopes, SHOW[show]));
       if (!all.length) return `There are no ${show === "all" ? "" : `${show} `}threads on the message board.`;
       return `The message board's ${show === "all" ? "" : `${show} `}threads (${QUOTED}):\n${all.slice(0, LISTED).map((x) => `- ${board.head(x)}`).join("\n")}${all.length > LISTED ? `\n(the latest ${LISTED} of ${all.length}: board_search finds the others)` : ""}`;
     },

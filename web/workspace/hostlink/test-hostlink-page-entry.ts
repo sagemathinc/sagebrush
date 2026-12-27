@@ -9,6 +9,7 @@ import { updatesOf } from "../../agents/page/host-update";
 import { hooks } from "../../agents/page/hooks";
 import { mountAccount } from "../account";
 import { chatCache, idbChatRows, keepOnlyHosts, type ChatRows } from "./chat-cache";
+import { accessStore, type CopyAccess } from "./copy-access";
 import { deviceKey, resetDeviceKey } from "./device-key";
 import type { HostClient } from "./host-client";
 import { forgetHostRecord, hostRecords, keepHost, openHost, pairFromLink, type HostRecord } from "./hosts";
@@ -54,10 +55,28 @@ const links: { client: HostClient; ended: { code: number; reason: string } | nul
   answered: () => (copySettled(), true),
   /** whether it waits for that */
   waits: () => copyWaits(),
-  /** somebody signed in, the key's deletion unanswered: how that ended, whose hosts these are, and how many */
-  async seen(id: string, answers = false) {
+  /** somebody signed in (null: nobody), the key's deletion unanswered: how that ended, whose hosts these are, and how many */
+  async seen(id: string | null, answers = false) {
     const real = indexedDB.deleteDatabase; if (!answers) indexedDB.deleteDatabase = (() => ({})) as unknown as IDBFactory["deleteDatabase"];
-    try { return [await askOwner(async () => ({ state: "in", id })), localStorage.getItem("sb-hosts-owner"), hostRecords().length]; } finally { indexedDB.deleteDatabase = real; }
+    try { return [await askOwner(async () => (id === null ? { state: "out" } : { state: "in", id })), localStorage.getItem("sb-hosts-owner"), hostRecords().length]; } finally { indexedDB.deleteDatabase = real; }
+  },
+  /** what opens a host's saved copy, after each of these in turn, and with both of the last at once */
+  async copies(first: CopyAccess, seen: CopyAccess[], both: [CopyAccess, CopyAccess]) {
+    const S = accessStore("test-copies"), out: (CopyAccess | null)[] = [], list = localStorage.getItem("sb-hosts-v1");
+    // (only a host in the list keeps what opens its copy)
+    localStorage.setItem("sb-hosts-v1", '[{"id":"x"}]');
+    await S.put("x", first);
+    for (const a of seen) { await S.saw("x", a); out.push(await S.get("x")); }
+    let kept = 0;
+    for (let i = 0; i < 40; i++) {
+      await S.put("x", first);
+      await Promise.all([S.saw("x", both[0]), new Promise((r) => setTimeout(r, i % 5)).then(() => S.put("x", both[1]))]);
+      if ((await S.get("x"))?.volume === both[1].volume) kept++;
+    }
+    await S.drop("x"); await S.saw("x", first); out.push(await S.get("x"));
+    indexedDB.deleteDatabase("test-copies");
+    if (list === null) localStorage.removeItem("sb-hosts-v1"); else localStorage.setItem("sb-hosts-v1", list);
+    return { out, kept };
   },
   /** hold the device key's database open here (another tab's use of it), and let it go */
   hold: () => new Promise((r) => { const o = indexedDB.open(DB); o.onsuccess = () => { (window as any).heldDb = o.result; r(true); }; }),
@@ -128,6 +147,43 @@ const later = (name: string, p: Promise<unknown>) => { results[name] = null; voi
       return its;
     } as typeof real;
     return true;
+  },
+  /** the next time this page has looked at the global copy and goes on to change or delete it: first, as another tab, a note
+   *  is written to it ("writes"), or it's deleted ("deletes") */
+  between(what: "writes" | "deletes") {
+    const F = indexedDB, name = "sagebrush-global-v1", open = F.open, del = F.deleteDatabase; let opened = 0, done = false;
+    const act = () => new Promise<void>((ok) => {
+      if (what === "deletes") { const q = del.call(F, name); q.onsuccess = () => ok(); return; }
+      const q = open.call(F, name, 1); q.onsuccess = () => { const t = q.result.transaction("records", "readwrite"); t.objectStore("records").put({ id: "late", rec: {}, got: 1 }); t.oncomplete = () => { q.result.close(); ok(); }; };
+    });
+    const first = (real: any) => ((n: string, ...a: any[]) => {
+      if (n !== name || done || (real === open && !opened++)) return real.call(F, n, ...a);
+      done = true; F.open = open; F.deleteDatabase = del;
+      const q: any = {};
+      void act().then(() => { const w = real.call(F, n, ...a); for (const k of ["onsuccess", "onerror", "onblocked", "onupgradeneeded"]) w[k] = (e: Event) => { q.transaction = w.transaction; try { q.result = w.result; } catch {} q[k]?.(e); }; });
+      return q;
+    }) as any;
+    F.open = first(open); F.deleteDatabase = first(del);
+    return true;
+  },
+  /** the next time this page takes out of the global copy what a host has: a note that another tab writes to it meanwhile, which
+   *  waits its turn behind that */
+  behind() {
+    const P = IDBObjectStore.prototype, real = P.openCursor;
+    P.openCursor = function (this: IDBObjectStore, ...a: any[]) {
+      if (this.name === "records") {
+        P.openCursor = real;
+        const q = indexedDB.open("sagebrush-global-v1", 1); q.onsuccess = () => { const t = q.result.transaction("records", "readwrite"); t.objectStore("records").put({ id: "late", rec: {}, got: 1 }); t.oncomplete = () => q.result.close(); };
+      }
+      return (real as any).apply(this, a);
+    } as typeof real;
+    return true;
+  },
+  /** the tables of the global copy ("": it has none, null: there is no copy); `hollow`: one without any is made first */
+  async tables(hollow = false): Promise<string | null> {
+    if (hollow) await new Promise<void>((ok) => { const q = indexedDB.deleteDatabase("sagebrush-global-v1"); q.onsuccess = () => { const o = indexedDB.open("sagebrush-global-v1", 1); o.onsuccess = () => { o.result.close(); ok(); }; }; });
+    if (!(await indexedDB.databases()).some((d) => d.name === "sagebrush-global-v1")) return null;
+    return new Promise((ok) => { const o = indexedDB.open("sagebrush-global-v1"); o.onsuccess = () => { const l = [...o.result.objectStoreNames].join(); o.result.close(); ok(l); }; });
   },
   /** a first device key here, or a host's chat kept, with another tab's sign-out heard just as the write is under way
    *  (`when` "write"; its deletion was done before) or as the database is still being opened ("open"): what's left */

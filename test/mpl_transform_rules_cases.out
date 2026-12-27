@@ -1,0 +1,176 @@
+contourf, None | 100 | 140 199 200 259
+contourf, IdentityTransform() | 100 | none
+contourf, a.transData | 100 | 140 199 200 259
+contourf, a.transAxes | 100 | none
+(refused) contourf refused | 100 | none
+contourf, another's log axis | 100 | 81 199 140 259
+contourf, on a log axis, another's linear | 100 | 82 103 140 259
+contourf, another's log x axis, fractions | 100 | 81 199 176 271
+contourf.set_clip_on False | 100 | 20 139 200 259
+bar.set_clip_on False | 100 | 56 103 260 319
+one bar of two, set_clip_on False | 100 | 56 319 260 319
+barh.set_clip_on False | 100 | 80 139 296 343
+hist.set_clip_on False | 100 | 20 139 140 319
+imshow, log, clip_on False | 100 | 8 247 140 259
+imshow, both log, clip_on False | 100 | 152 391 205 372
+axhline, clip_on False | 100 | 66 333 186 213
+axvline, clip_on False | 100 | 186 213 66 333
+part of an axhline, clip_on False | 100 | 114 237 186 213
+hlines, clip_on False | 100 | 81 319 186 213
+contourf.set_clip_on True | 100 | 81 139 200 259
+bar.set_clip_on True | 100 | 81 103 260 319
+one bar of two, set_clip_on True | 100 | 81 343 260 319
+barh.set_clip_on True | 100 | 81 139 296 319
+hist.set_clip_on True | 100 | 81 139 140 319
+imshow, log, clip_on True | 100 | 81 247 140 259
+imshow, both log, clip_on True | 100 | 152 319 205 319
+axhline, clip_on True | 100 | 81 319 186 213
+axvline, clip_on True | 100 | 186 213 81 319
+part of an axhline, clip_on True | 100 | 114 237 186 213
+hlines, clip_on True | 100 | 81 319 186 213
+pixels, None | 50 | 147 153 47 53
+pixels, None | 100 | 143 157 243 257
+pixels, None | 150 | 139 160 439 460
+pixels, None | 200 | 135 165 635 665
+pixels, IdentityTransform | 50 | 147 153 47 53
+pixels, IdentityTransform | 100 | 143 157 243 257
+pixels, IdentityTransform | 150 | 139 160 439 460
+pixels, IdentityTransform | 200 | 135 165 635 665
+pixels, text | 100 | 150 188 240 249
+pixels, text | 150 | 150 206 435 449
+pixels, set_transform | 100 | none
+pixels, a patch | 100 | 100 150 250 300
+pixels, a patch | 150 | 121 150 449 478
+pixels, after set_dpi | 100 | 143 157 243 257
+pixels, after set_dpi | 150 | 139 160 439 460
+another figure's data | 100 | 101 153 246 298
+another figure's data | 150 | 98 156 443 501
+Text((150, 150)), transform=None | 100 | 150 188 240 249
+Text((.5, .5)), transform=None | 100 | none
+Text, no transform | 100 | 200 238 190 199
+Text at the edge, {} | 100 | 81 98 190 199
+Text at the edge, {'clip_on': False} | 100 | 60 98 190 199
+Text at the edge, {'clip_on': True} | 100 | 81 98 190 199
+Text.set_transform | 100 | 110 148 280 289
+Text.set_transform to fractions | 100 | 200 238 190 199
+Text.set_transform before it is added | 100 | 200 238 190 199
+errorbar bars, set_transform | 100 | 88 275 153 299
+errorbar bars, set_clip_on | 100 | 77 323 69 331
+pending, drawn before | none | 141 258 141 258
+pending, drawn after | 141 258 141 258 | 141 258 141 258
+pending, by zorder | 141 258 141 258 | 141 258 141 258
+covered, fill | 100 | none
+covered, Rectangle | 100 | none
+covered, hist | 100 | none
+contourf, x data | 2 5 0.3 0.7
+contourf, x data, after data | 0.8 5 9.5 20.5
+contourf, y data | 2 5 0.3 0.7
+contourf, y data, after data | 0.455 11.9 0.3 20.98
+contourf, data, data | 2 5 0.3 0.7
+contourf, data, data, after data | 0.8 5 0.3 20.98
+contourf, blends blended | 2 5 0.3 0.7
+contourf, blends blended, after data | 0.8 5 0.3 20.98
+contourf, data, blend | 2 5 0.3 0.7
+contourf, data, blend, after data | 0.8 5 0.3 20.98
+contourf, None | 2 5 0.3 0.7
+contourf, None, after data | 0.8 5 0.3 20.98
+contourf, fractions | 2 5 0.3 0.7
+contourf, fractions, after data | 0.8 5 0.3 20.98
+scatter, x data | -0.055 0.055 -0.055 0.055
+scatter, x data, after data | 0.9 3.1 9.5 20.5
+scatter, y data | -0.055 0.055 -0.055 0.055
+scatter, y data, after data | 0.9 3.1 9.5 20.5
+scatter, data, data | -0.055 0.055 -0.055 0.055
+scatter, data, data, after data | 0.9 3.1 9.5 20.5
+scatter, blends blended | -0.055 0.055 -0.055 0.055
+scatter, blends blended, after data | 0.9 3.1 9.5 20.5
+scatter, data, blend | -0.055 0.055 -0.055 0.055
+scatter, data, blend, after data | 0.9 3.1 9.5 20.5
+scatter, None | -0.055 0.055 -0.055 0.055
+scatter, None, after data | 0.9 3.1 9.5 20.5
+scatter, fractions | -0.055 0.055 -0.055 0.055
+scatter, fractions, after data | 0.9 3.1 9.5 20.5
+plot, x data | 1.85 5.15 -0.055 0.055
+plot, x data, after data | 0.8 5.2 9.5 20.5
+plot, y data | -0.055 0.055 0.28 0.72
+plot, y data, after data | 0.9 3.1 -0.685 20.98
+plot, data, data | 1.85 5.15 0.28 0.72
+plot, data, data, after data | 0.8 5.2 -0.685 20.98
+plot, blends blended | -0.055 0.055 -0.055 0.055
+plot, blends blended, after data | 0.9 3.1 9.5 20.5
+plot, data, blend | 1.85 5.15 -0.055 0.055
+plot, data, blend, after data | 0.8 5.2 9.5 20.5
+plot, None | -0.055 0.055 -0.055 0.055
+plot, None, after data | 0.9 3.1 9.5 20.5
+plot, fractions | -0.055 0.055 -0.055 0.055
+plot, fractions, after data | 0.9 3.1 9.5 20.5
+bar, x data | 1.41 5.59 -0.055 0.055
+bar, x data, after data | 0.78 5.62 9.5 20.5
+bar, y data | -0.055 0.055 0 0.735
+bar, y data, after data | 0.9 3.1 0 21
+bar, data, data | 1.41 5.59 0 0.735
+bar, data, data, after data | 0.78 5.62 0 21
+bar, blends blended | -0.055 0.055 -0.055 0.055
+bar, blends blended, after data | 0.9 3.1 9.5 20.5
+bar, data, blend | 1.41 5.59 -0.055 0.055
+bar, data, blend, after data | 0.78 5.62 9.5 20.5
+bar, None | -0.055 0.055 -0.055 0.055
+bar, None, after data | 0.9 3.1 9.5 20.5
+bar, fractions | -0.055 0.055 -0.055 0.055
+bar, fractions, after data | 0.9 3.1 9.5 20.5
+hlines, x data | 1.85 5.15 -0.055 0.055
+hlines, x data, after data | 0.8 5.2 9.5 20.5
+hlines, y data | -0.055 0.055 0.28 0.72
+hlines, y data, after data | 0.9 3.1 -0.685 20.98
+hlines, data, data | 1.85 5.15 0.28 0.72
+hlines, data, data, after data | 0.8 5.2 -0.685 20.98
+hlines, blends blended | -0.055 0.055 -0.055 0.055
+hlines, blends blended, after data | 0.9 3.1 9.5 20.5
+hlines, data, blend | 1.85 5.15 -0.055 0.055
+hlines, data, blend, after data | 0.8 5.2 9.5 20.5
+hlines, None | -0.055 0.055 -0.055 0.055
+hlines, None, after data | 0.9 3.1 9.5 20.5
+hlines, fractions | -0.055 0.055 -0.055 0.055
+hlines, fractions, after data | 0.9 3.1 9.5 20.5
+fill_between, x data | 1.85 5.15 -0.055 0.055
+fill_between, x data, after data | 0.8 5.2 9.5 20.5
+fill_between, y data | -0.055 0.055 -0.035 0.735
+fill_between, y data, after data | 0.9 3.1 -1 21
+fill_between, data, data | 1.85 5.15 -0.035 0.735
+fill_between, data, data, after data | 0.8 5.2 -1 21
+fill_between, blends blended | -0.055 0.055 -0.055 0.055
+fill_between, blends blended, after data | 0.9 3.1 9.5 20.5
+fill_between, data, blend | 1.85 5.15 -0.055 0.055
+fill_between, data, blend, after data | 0.8 5.2 9.5 20.5
+fill_between, None | -0.055 0.055 -0.055 0.055
+fill_between, None, after data | 0.9 3.1 9.5 20.5
+fill_between, fractions | -0.055 0.055 -0.055 0.055
+fill_between, fractions, after data | 0.9 3.1 9.5 20.5
+collection, x data | 1.85 5.15 -0.055 0.055
+collection, x data, after data | 0.8 5.2 9.5 20.5
+collection, y data | -0.055 0.055 0.28 0.72
+collection, y data, after data | 0.9 3.1 -0.685 20.98
+collection, data, data | 1.85 5.15 0.28 0.72
+collection, data, data, after data | 0.8 5.2 -0.685 20.98
+collection, blends blended | -0.055 0.055 -0.055 0.055
+collection, blends blended, after data | 0.9 3.1 9.5 20.5
+collection, data, blend | 1.85 5.15 -0.055 0.055
+collection, data, blend, after data | 0.8 5.2 9.5 20.5
+collection, None | -0.055 0.055 -0.055 0.055
+collection, None, after data | 0.9 3.1 9.5 20.5
+collection, fractions | -0.055 0.055 -0.055 0.055
+collection, fractions, after data | 0.9 3.1 9.5 20.5
+patch, x data | 0 1 0 1
+patch, x data, after data | 0.9 3.1 9.5 20.5
+patch, y data | 0 1 0 1
+patch, y data, after data | 0.9 3.1 9.5 20.5
+patch, data, data | 0 1 0 1
+patch, data, data, after data | 0.9 3.1 9.5 20.5
+patch, blends blended | 0 1 0 1
+patch, blends blended, after data | 0.9 3.1 9.5 20.5
+patch, data, blend | 0 1 0 1
+patch, data, blend, after data | 0.9 3.1 9.5 20.5
+patch, None | 0 1 0 1
+patch, None, after data | 0.9 3.1 9.5 20.5
+patch, fractions | 0 1 0 1
+patch, fractions, after data | 0.9 3.1 9.5 20.5

@@ -1,10 +1,11 @@
-// ci: web-artifacts.1 order=99 runner=bun chrome
+// ci: web-artifacts-hosts.1 order=99 runner=bun chrome
 // A chat on a host opened far back (page/host-past.ts, the next UI), in headless Chromium against the assembled host
 // (host/src/main.ts) with chats of thousands of messages made on its disk beforehand (host/test/synth-chats.mjs): a
 // result two thousand messages back opens with only what's around it loaded, the match marked; scrolling on loads more,
 // up and down, and what's on the screen stays where it is; messages, a running turn and a question arrive meanwhile;
 // Jump to latest and a message sent lead back to the live chat; find in this chat steps through the whole of it.
 //   SAGEBRUSH_AGENTS=1 bun web/build.ts && CHROME=google-chrome bun web/agents/test-agents-host-past.mjs
+import "../own-home.mjs";
 import { spawn } from "node:child_process";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
