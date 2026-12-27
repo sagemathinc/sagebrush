@@ -12,7 +12,7 @@
 // agent that ran it). Messages and receipts are synced to disk as they're written (what a restart recovers from). The line format's version is meta's `log`; a log newer than this host reads is refused.
 import { closeSync, existsSync, fsyncSync, mkdirSync, openSync, readdirSync, readFileSync, renameSync, rmSync, statSync, truncateSync, writeFileSync, writeSync } from "node:fs";
 import { join } from "node:path";
-import { readState, writeState, type StateFormat } from "../state-file.ts";
+import { readState, writeFileAtomic, writeState, type StateFormat } from "../state-file.ts";
 import { CHAT_AGENTS, type ChatAgent } from "../agents/programs.ts";
 
 export type LogEvent = { seq: number; t: number; method: string; params: Record<string, unknown> };
@@ -225,8 +225,8 @@ export class ConversationLog {
     if (!this.live.length) { this.saveMeta(); return; }
     const a = this.live[0].seq, b = this.live.at(-1)!.seq;
     const file = join(this.dir, "chunks", `${pad(a)}-${pad(b)}.jsonl`);
-    writeFileSync(file + ".part", this.live.map((e) => JSON.stringify(e)).join("\n") + "\n", { mode: 0o600 });
-    renameSync(file + ".part", file);
+    // Sync the replacement and publish its name before removing the only live copy.
+    writeFileAtomic(file, this.live.map((e) => JSON.stringify(e)).join("\n") + "\n");
     this.chunks.push({ a, b, file });
     this.live = [];
     try { this.onChunk?.(file); } catch {}
