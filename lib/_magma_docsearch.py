@@ -226,7 +226,30 @@ TABLE = {
     "Newforms": (["modular forms"], "The newforms of a space of cusp forms, by Galois orbit."),
     "qExpansion": (["modular forms"], "The q-expansion of a modular form to a precision."),
     # elliptic curves
-    "EllipticCurve": (["elliptic curves"], "An elliptic curve from its a-invariants or a Cremona label."),
+    "EllipticCurve": (["elliptic curves"], "An elliptic curve over the rationals or a finite field from its coefficients, or from a Cremona label."),
+    "Points": (["elliptic curves"], "The points of an elliptic curve over a finite field, the point at infinity first."),
+    "RationalPoints": (["elliptic curves"], "The points of an elliptic curve over a finite field; the same as Points."),
+    "IsPoint": (["elliptic curves"], "Whether an elliptic curve over a finite field has a point with first coordinate x, and such a point."),
+    "IsSupersingular": (["elliptic curves"], "Whether an elliptic curve over a finite field is supersingular: its trace is divisible by the characteristic."),
+    "IsOrdinary": (["elliptic curves"], "Whether an elliptic curve over a finite field is ordinary, that is, not supersingular."),
+    "IsOrder": (["elliptic curves"], "Whether the point P on an elliptic curve has order exactly m."),
+    "QuadraticTwist": (["elliptic curves"], "The quadratic twist of an elliptic curve over a finite field by d, or by a non-square if d is not given."),
+    "IsIsogenous": (["elliptic curves"], "Whether two elliptic curves over a finite field are isogenous: they have as many points."),
+    "IsEllipticCurve": (["elliptic curves"], "Whether the coefficients in S are those of an elliptic curve, and the curve if so."),
+    "EllipticCurveFromjInvariant": (["elliptic curves"], "An elliptic curve whose j-invariant is j."),
+    "EllipticCurveWithjInvariant": (["elliptic curves"], "An elliptic curve whose j-invariant is j; the same as EllipticCurveFromjInvariant."),
+    "bInvariants": (["elliptic curves"], "The invariants [b2, b4, b6, b8] of an elliptic curve."),
+    "cInvariants": (["elliptic curves"], "The invariants [c4, c6] of an elliptic curve."),
+    "Curve": (["elliptic curves"], "The elliptic curve over a finite field on which the point P lies."),
+    "Scheme": (["elliptic curves"], "The elliptic curve over a finite field on which the point P lies; the same as Curve."),
+    "BaseChange": (["elliptic curves"], "An elliptic curve over a finite field taken to a larger field, or to the extension of degree n."),
+    "BaseExtend": (["elliptic curves"], "An elliptic curve over a finite field taken to a larger field; the same as BaseChange."),
+    "IsIdentity": (["elliptic curves"], "Whether the point P is the identity of its elliptic curve."),
+    "Id": (["structures"], "The identity of a group, an elliptic curve's group of points among them."),
+    "Invariants": (["structures"], "The orders, each a divisor of the next, of cyclic groups whose product is the abelian group G."),
+    "AbelianInvariants": (["structures"], "The invariants of an abelian group, as Invariants."),
+    "IsId": (["elliptic curves"], "Whether the point P is the identity of its elliptic curve; the same as IsIdentity."),
+    "WeilPairing": (["elliptic curves"], "The Weil pairing of two points whose orders divide n, an n-th root of unity."),
     "TraceOfFrobenius": (["elliptic curves"], "a_p: p + 1 minus the number of points modulo p."),
     "Conductor": (["elliptic curves"], "The conductor of an elliptic curve over Q."),
     "aInvariants": (["elliptic curves"], "The a-invariants [a1, a2, a3, a4, a6] of an elliptic curve."),
@@ -1118,6 +1141,88 @@ x^2 + x - 1""",
 > f := Newforms(CuspForms(11, 2))[1][1];
 > qExpansion(f, 6);
 q - 2*q^2 - q^3 + 2*q^4 + q^5 + O(q^6)""",
+    "Points": """\
+> E := EllipticCurve([GF(7) | 1, 3]); Points(E);
+{@ (0 : 1 : 0), (4 : 1 : 1), (4 : 6 : 1), (5 : 0 : 1), (6 : 1 : 1), (6 : 6 : 1) 
+@}""",
+    "RationalPoints": """\
+> E := EllipticCurve([GF(7) | 1, 3]); RationalPoints(E);
+{@ (0 : 1 : 0), (4 : 1 : 1), (4 : 6 : 1), (5 : 0 : 1), (6 : 1 : 1), (6 : 6 : 1) 
+@}""",
+    "IsPoint": """\
+> E := EllipticCurve([GF(7) | 1, 3]); IsPoint(E, 4); IsPoint(E, 0);
+true (4 : 1 : 1)
+false""",
+    "IsSupersingular": """\
+> IsSupersingular(EllipticCurve([GF(7) | 1, 0])); IsSupersingular(EllipticCurve([GF(7) | 1, 3]));
+true
+false""",
+    "IsOrdinary": """\
+> IsOrdinary(EllipticCurve([GF(7) | 1, 0])); IsOrdinary(EllipticCurve([GF(7) | 1, 3]));
+false
+true""",
+    "IsOrder": """\
+> E := EllipticCurve([GF(7) | 1, 3]); P := E![4, 1]; Order(P); IsOrder(P, 6); IsOrder(P, 3);
+6
+true
+false""",
+    "QuadraticTwist": """\
+> QuadraticTwist(EllipticCurve([GF(7) | 1, 3]), 3);
+Elliptic Curve defined by y^2 = x^3 + 2*x + 4 over GF(7)""",
+    "IsIsogenous": """\
+> E := EllipticCurve([GF(11) | 1, 0]); IsIsogenous(E, EllipticCurve([GF(11) | 0, 1]));
+true""",
+    "IsEllipticCurve": """\
+> IsEllipticCurve([GF(7) | 1, 3]); IsEllipticCurve([GF(7) | 0, 0]);
+true Elliptic Curve defined by y^2 = x^3 + x + 3 over GF(7)
+false""",
+    "EllipticCurveFromjInvariant": """\
+> E := EllipticCurveFromjInvariant(GF(7)!3); jInvariant(E);
+3""",
+    "EllipticCurveWithjInvariant": """\
+> E := EllipticCurveWithjInvariant(GF(7)!3); jInvariant(E);
+3""",
+    "bInvariants": """\
+> bInvariants(EllipticCurve([1, 3]));
+[ 0, 2, 12, -1 ]""",
+    "cInvariants": """\
+> cInvariants(EllipticCurve([1, 3]));
+[ -48, -2592 ]""",
+    "Curve": """\
+> E := EllipticCurve([GF(7) | 1, 3]); P := E![4, 1]; Curve(P);
+Elliptic Curve defined by y^2 = x^3 + x + 3 over GF(7)""",
+    "Scheme": """\
+> E := EllipticCurve([GF(7) | 1, 3]); P := E![4, 1]; Scheme(P);
+Elliptic Curve defined by y^2 = x^3 + x + 3 over GF(7)""",
+    "BaseChange": """\
+> E := EllipticCurve([GF(7) | 1, 3]); #BaseChange(E, 2); #BaseChange(E, GF(7^3));
+60
+378""",
+    "BaseExtend": """\
+> E := EllipticCurve([GF(7) | 1, 3]); #BaseExtend(E, 2); #BaseExtend(E, GF(7^3));
+60
+378""",
+    "IsIdentity": """\
+> E := EllipticCurve([GF(7) | 1, 3]); IsIdentity(E!0); IsIdentity(E![4, 1]);
+true
+false""",
+    "Id": """\
+> Id(AbelianGroup([2, 3])); Id(EllipticCurve([GF(7) | 1, 3]));
+0
+(0 : 1 : 0)""",
+    "Invariants": """\
+> Invariants(AbelianGroup([6, 4]));
+[ 2, 12 ]""",
+    "AbelianInvariants": """\
+> AbelianInvariants(AbelianGroup([6, 4]));
+[ 2, 12 ]""",
+    "IsId": """\
+> E := EllipticCurve([GF(7) | 1, 3]); IsId(E!0); IsId(E![4, 1]);
+true
+false""",
+    "WeilPairing": """\
+> E := EllipticCurve([GF(7) | 0, 2]); WeilPairing(E![0, 3], E![3, 1], 3);
+4""",
     "EllipticCurve": """\
 > E := EllipticCurve([0, 0, 1, -1, 0]);
 > Conductor(E);
@@ -1525,6 +1630,26 @@ SIGNATURES = {
         "GrpPerm": ("The number of the group's generators.", "> Ngens(Alt(4));\n2"),
         "GrpAb": ("The number of the generators an abelian group is defined on.", "> Ngens(AbelianGroup([4, 6]));\n2"),
     },
+    "AbelianGroup": {
+        "CrvEll": ("The group of points of an elliptic curve over a finite field, as an abstract abelian group; the second value is the map to the curve.",
+            "> E := EllipticCurve([GF(7) | 0, 2]); A := AbelianGroup(E); Invariants(A);\n[ 3, 3 ]"),
+    },
+    "Generators": {
+        "CrvEll": ("Points that generate the group of points of an elliptic curve over a finite field.",
+            "> E := EllipticCurve([GF(7) | 0, 2]); #Generators(E);\n2"),
+    },
+    "IsIsomorphic": {
+        "CrvEll, CrvEll": ("Whether two elliptic curves over a finite field are isomorphic over it.",
+            "> E := EllipticCurve([GF(7) | 1, 3]); #E; IsIsomorphic(E, QuadraticTwist(E));\n6\nfalse"),
+    },
+    "Order": {
+        "PtEll": ("The order of a point on an elliptic curve over a finite field.",
+            "> E := EllipticCurve([GF(101) | 2, 3]); Order(E![3, 6]);\n12"),
+    },
+    "Log": {
+        "PtEll, PtEll": ("The least k >= 0 with Q = k*P, for two points of an elliptic curve over a finite field; -1 if there is none.",
+            "> E := EllipticCurve([GF(101) | 2, 3]); P := E![3, 6]; 5*P; Log(P, 5*P);\n(76 : 65 : 1)\n5"),
+    },
     "ConjugacyClasses": {
         "GrpPerm": ("A symmetric group's conjugacy classes, one for each cycle type, by the order of their elements, then their length.",
                     "> #ConjugacyClasses(Sym(5));\n7"),
@@ -1547,6 +1672,8 @@ SIGNATURES = {
                            "> E := EllipticCurve([0, -1, 1, -10, -10]);\n> #ChangeRing(E, GF(101));\n111"),
     },
     "Trace": {
+        "CrvEll": ("The trace of Frobenius of an elliptic curve over the field of q elements: q + 1 minus the number of points.",
+            "> E := EllipticCurve([GF(101) | 2, 3]); #E; Trace(E);\n96\n6"),
         "RngIntElt": ("An integer is its own trace.", "> Trace(-7);\n-7"),
         "FldRatElt": ("A rational number is its own trace.", "> Trace(3/4);\n3/4"),
         "FldFinElt": ("The absolute trace of a finite field element: the sum of its conjugates, in the prime field.",
@@ -1688,6 +1815,22 @@ def _with_example(summary, example):
     return summary + ("\n\nExample:\n\n" + "\n".join("    " + line for line in example.split("\n")) if example else "")
 
 
+def _own(name, types):
+    """Whether the class of the first of these types has the intrinsic itself (its _own_intrinsics): a form of it, which
+    SIGNATURES may say, without a registered signature."""
+    import _magma
+    import _magma_curves
+    owner = {"CrvEll": _magma_curves.MCurveFF, "PtEll": _magma_curves.MPointFF, "GrpPerm": _magma._MSymGroup, "GrpPermElt": _magma._MPerm}.get(types[0])
+    return owner is not None and name in getattr(owner, "_own_intrinsics", ())
+
+
+def _own_forms(name):
+    """The forms of SIGNATURES that _own knows and that aren't registered: [(types, summary, example)]."""
+    registered = {tuple(types) for types, _, _ in _signatures(name) or ()}
+    return [(tuple(t.split(", ")), text, example) for t, (text, example) in SIGNATURES.get(name, {}).items()
+            if tuple(t.split(", ")) not in registered and _own(name, t.split(", "))]
+
+
 def build_index():
     """[{name, module, kind, signature, summary, doc, examples, open_problem,
     language, areas}] for Magma mode's intrinsics, by name; one for each
@@ -1698,6 +1841,21 @@ def build_index():
         if name not in TABLE:
             continue  # (test/docsearch fails for these)
         areas, summary = TABLE[name]
+        own = []  # (the forms a class has itself: after the others)
+        for types, text, example in _own_forms(name):
+            own.append({
+                "name": name,
+                "key": _sig_key(name, types),
+                "module": "magma",
+                "kind": "function",
+                "signature": "(%s)" % ", ".join("<%s>" % t for t in types),
+                "summary": text,
+                "doc": _with_example(text, example),
+                "examples": sum(1 for line in example.split("\n") if line.startswith("> ")),
+                "open_problem": False,
+                "language": "magma",
+                "areas": areas,
+            })
         sigs = _signatures(name)
         if sigs:
             listing = "\n".join("    %s%s%s" % (name, _sig_text(f, types, ret), "" if f else "    (not supported yet)")
@@ -1719,6 +1877,7 @@ def build_index():
                     "language": "magma",
                     "areas": areas,
                 })
+            out += own
             continue
         example = EXAMPLES.get(name, "")
         doc = _with_example(summary, example)
@@ -1734,6 +1893,7 @@ def build_index():
             "language": "magma",
             "areas": areas,
         })
+        out += own
     return out
 
 
@@ -1745,7 +1905,8 @@ def check():
     missing, extra = sorted(bound - set(TABLE)), sorted(set(TABLE) - bound)
     # (and each implemented signature of an intrinsic of several needs its
     # own summary and example: name(types) is missing, or extra)
-    have = {_sig_key(n, t.split(", ")) for n, sigs in SIGNATURES.items() for t in sigs}
+    own = {_sig_key(n, types) for n in SIGNATURES if n in bound for types, _, _ in _own_forms(n)}
+    have = {_sig_key(n, t.split(", ")) for n, sigs in SIGNATURES.items() for t in sigs} - own
     want = {_sig_key(n, types) for n in bound for types, f, _ in _signatures(n) if f is not None}
     missing += sorted(want - have)
     extra += sorted(have - want)
