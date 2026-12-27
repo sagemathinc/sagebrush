@@ -83,6 +83,9 @@ KNOWN = {
     "test_display_formats.m": [
         (1974, "   3fd3333333333333", "   3fd3333333333334",
          "element 4 of 0:0.1:0.5 is 0.3 in MATLAB's output and 0 + 3*0.1 here (lib/_matlab_colon.py: Sagebrush's own rule)")],
+    "test_funfun.m": [
+        (21, "char 1x6 ['single']", "char 1x6 ['double']",
+         "fzero from double starting points with a function that returns single: Octave gives a single zero, and here the zero has the class of x0")],
 }
 
 

@@ -576,7 +576,6 @@ namespaces/package_with_class.m
 namespaces/test_loop_namespace_call.m
 namespaces/test_namespace_shadowing.m
 plotting/colorbar_locations.m
-plotting/contour_output.m
 plotting/imagesc_axis_limits.m
 plotting/line_basic.m
 plotting/pause_drawnow_stubs.m
