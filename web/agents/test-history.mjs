@@ -162,6 +162,16 @@ for (const [how, take] of [["clears", (Y) => Y.clear()], ["removes that one", (Y
   ok(!no.some(Boolean) && !names(Z) && !words(R).includes("x.md"), `one tab removes something and opens x, ${late ? "after" : "before"} the other, which hasn't heard of it, ${how}: x is gone`, [no, names(Z)]);
   for (const h of [X, Y, Z]) h.stop(); for (const b of [P, Q, R]) b.copy.stop();
 }
+// ---- …and what one of them opens after its own removal stays, though the other opened the same later, unaware
+for (const [how, take] of [["cleared", (X) => X.clear()], ["removed", (X) => X.remove("lite:~/x.md")]]) {
+  const P = await browser(), X = openHistory(P.copy, { name: "Laptop", now }); X.saw(thing("x.md")); X.saw(thing("y.md")); await X.flush();
+  const Q = await browser({ db: P.db, key: P.key }), Y = openHistory(Q.copy, { name: "Laptop", now });
+  clock.ahead += 1000; await take(X); X.saw(thing("x.md", { title: "wanted" })); await X.flush();
+  await Y.remove("lite:~/y.md"); clock.ahead += 1000; Y.saw(thing("x.md", { title: "unaware" })); await Y.flush();
+  const R = await browser({ db: P.db, key: P.key }), Z = openHistory(R.copy, { name: "Laptop", now }), at1 = names(Z); await Z.flush();
+  ok(at1 === "wanted" && names(Z) === "wanted" && !words(R).includes("unaware"), `opened again after it was ${how}: there, whatever another tab opened that hadn't heard`, [at1, names(Z)]);
+  for (const h of [X, Y, Z]) h.stop(); for (const b of [P, Q, R]) b.copy.stop();
+}
 // ---- another browser joins what two tabs wrote, more than a record holds
 {
   const { l: [P, C], h: [X, Z], rest, stop } = await pairOf(), T2 = await browser({ db: P.db, key: P.key }), Y = openHistory(T2.copy, { name: "Device 0", now });

@@ -39,14 +39,18 @@ const dayOf = (at: number) => new Date(at).toDateString();
 const text = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
 /** (of two that are the same in all else, by what they say: one order in every copy) */
 const newest = (a: Item, b: Item) => b.at - a.at || text(a.to, b.to) || text(JSON.stringify(a), JSON.stringify(b));
-/** Of each thing on each day one, the newest first: the last that was opened, of those that know of the most removals. */
+const lineOf = (x: Item) => (x.kind === GONE ? `${x.by ?? ""} ${x.to}` : `${dayOf(x.at)} ${x.to}`);
+/** Whether whoever opened a knew of every removal that whoever opened b did (of two removals of one tab: whether a is no earlier). */
+const knewAs = (a: Item, b: Item) => (a.kind === GONE ? (a.n ?? 1) >= (b.n ?? 1) : (a.r ?? 0) >= (b.r ?? 0) && Object.entries(b.h ?? {}).every(([who, n]) => (a.h?.[who] ?? 0) >= n));
+/** Of each thing on each day one, the newest first: the last that was opened, of those that knew of the most removals. Two
+ *  that each knew of one the other didn't both stay: a removal may take the one and not the other. */
 export function once(l: Item[]): Item[] {
-  const by = new Map<string, Item>();
-  for (const x of l) {
-    const k = x.kind === GONE ? `${x.by ?? ""} ${x.to}` : `${dayOf(x.at)} ${x.to}`, was = by.get(k), more = was ? (x.kind === GONE ? (x.n ?? 1) - (was.n ?? 1) : (x.r ?? 0) - (was.r ?? 0)) || newest(was, x) : 1;
-    if (more > 0) by.set(k, x);
+  const by = new Map<string, Item[]>();
+  for (const x of [...l].sort(newest)) {
+    const k = lineOf(x), had = by.get(k) ?? [];
+    if (!had.some((y) => knewAs(y, x))) by.set(k, [...had.filter((y) => !knewAs(x, y)), x]);
   }
-  return [...by.values()].sort(newest);
+  return [...by.values()].flat().sort(newest);
 }
 /** The history's records: each one's id, device, and what it has. Two versions that didn't see each other: both.
  *  split: they say something else (in whatever order), and are still to be made one. */
@@ -79,6 +83,9 @@ export function seenIn(all: Iterable<Kept>, now: number, keyOf: (to: string) => 
   // (by their names, so a device is called what its last week says, the same in every copy)
   const recs = seenRecords(all).sort((a, b) => text(b.of, a.of)), l = more?.items.length ? [...recs, more] : recs, gone = removed(l.flatMap((r) => r.items), keyOf), by = new Map<string, { device: Device; items: Item[] }>(), out: (Item & { device: Device })[] = [];
   for (const r of l) { const d = by.get(r.device.id); if (d) d.items.push(...r.items); else by.set(r.device.id, { device: r.device, items: [...r.items] }); }
-  for (const { device, items } of by.values()) for (const x of once(items.filter((x) => x.kind !== GONE && !gone(x)))) out.push({ ...x, at: Math.min(now, x.at), device });
+  for (const { device, items } of by.values()) {
+    const lines = new Set<string>();
+    for (const x of items.filter((x) => x.kind !== GONE && !gone(x)).sort(newest)) if (!lines.has(lineOf(x))) { lines.add(lineOf(x)); out.push({ ...x, at: Math.min(now, x.at), device }); }
+  }
   return out.sort((a, b) => newest(a, b) || text(a.device.id, b.device.id));
 }
