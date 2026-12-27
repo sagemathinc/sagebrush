@@ -181,8 +181,8 @@ def sortrows(nargout, t, *args):
         if type(v) is Cell and width(v) > 1:
             raise _err("sortrows: the variable '%s' is a cell array of several columns." % name)
         for r, gone in reversed(ranks(v, name, how)):
-            last = place == "last" or place == "auto" and not d
-            k.sort(key=lambda i: ((gone[i] == last) if any(gone) else 0, 0 if gone[i] else -r[i] if d else r[i]))
+            last, some = place == "last" or place == "auto" and not d, any(gone)
+            k.sort(key=lambda i: ((gone[i] == last) if some else 0, 0 if gone[i] else -r[i] if d else r[i]))
     out = t.select(k, list(range(len(t.vars))))
     return [out, column([i + 1 for i in k])] if nargout > 1 else out
 

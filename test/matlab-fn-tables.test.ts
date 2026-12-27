@@ -175,3 +175,9 @@ test("variables that a calculation appends extend the custom properties of the v
     ["movsum(T, 2).Properties.CustomProperties.price", "5"],
   ]);
 });
+
+// (a key that looks through the whole column for each row takes most of a minute here)
+test("sortrows of a table with many rows takes a time that grows with their number", () => {
+  assert.equal(run(["n = 40000; a = (1:n)'; b = mod(a*7919, 1000)/8; T = table(a, b); tic; S = sortrows(T, {'b', 'a'}); t = toc;",
+    "disp(all(diff(S.b) > 0 | (diff(S.b) == 0 & diff(S.a) > 0)) && isequal(sort(S.a), a)); disp(t < 15)"]).replace(/\s+/g, " ").trim(), "1 1");
+});
