@@ -921,10 +921,15 @@ try {
         ok(got[0] === "in" && got[1] === who && now.join() === "1,a", `G-9: written after a sign-out whose answer was lost, then ${who === "acct-1" ? "the same account" : "another one"} is signed in: it stays and waits for their word, and what a host has goes`, [got, now]);
       }
       for (const who of [null, "acct-2"]) {
-        await lost(); await A.ev(`o.reading("late")`); const got = await A.ev(`h.seen(${JSON.stringify(who)}, true)`), n = await ids();
+        await lost(); await A.ev(`o.reading("late") && o.still()`);
+        await A.ev(`(window.got = null, h.seen(${JSON.stringify(who)}, true).then((r) => { window.got = r; }), true)`);
+        // (asked, and no answer: it waits for 3 s of the page's own clock, no less and no more)
+        const asked = await seen(A, `o.waiting() === 1`, 5000); await A.ev(`o.pass(2999)`); await new Promise((r) => setTimeout(r, 300)); const early = await A.ev(`window.got`);
+        await A.ev(`o.pass(1)`); await seen(A, `window.got !== null`, 5000); const got = await A.ev(`window.got`), n = await ids();
+        ok(asked && early === null && got?.[0] === "unsure", `G-9: …it waits 3 s for the browser to say what it has, ${who ? "somebody signed in" : "nobody signed in"}`, [asked, early, got]);
         // (…and its answer, once it comes, isn't acted on any more)
         const read = await A.ev(`o.readNow()`); await new Promise((r) => setTimeout(r, 300)); const then = await ids();
-        ok(got[0] === "unsure" && n === "a b" && read > 0 && then === "a b", `G-9: …and where the browser takes more than 3 s to say what it has, ${who ? "somebody signed in" : "nobody signed in"}: nothing is deleted, it's asked again`, [got, n, read, then, await A.ev(`o.gone()`)]);
+        ok(got?.[0] === "unsure" && n === "a b" && read > 0 && then === "a b", `G-9: …and where the browser takes more than 3 s to say what it has, ${who ? "somebody signed in" : "nobody signed in"}: nothing is deleted, it's asked again`, [got, n, read, then, await A.ev(`o.gone()`)]);
         const m10 = A.loads; await A.send("Page.reload", {}); await settle(A, m10); await itsOwn();
       }
       // (another tab writes to the copy, or deletes it, after this page has looked at it)

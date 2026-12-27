@@ -100,6 +100,7 @@ const held = () => new Promise<undefined>((r) => { free = () => r(undefined); })
 let sockets = 0;
 class Counted { constructor() { sockets++; throw new Error("counted, not opened"); } }
 const late: (() => void)[] = [], gone: string[] = [];
+let clock = 0, timers: { at: number; run: () => void }[] = [], realTimeout: typeof setTimeout | null = null;
 const results: Record<string, unknown> = {};
 const later = (name: string, p: Promise<unknown>) => { results[name] = null; void p.then((r) => { results[name] = r; }, (e) => { results[name] = { threw: String(e) }; }); };
 (window as any).o = {
@@ -155,7 +156,22 @@ const later = (name: string, p: Promise<unknown>) => { results[name] = null; voi
   },
   /** every reading that waits is answered: how many */
   readNow: () => { const l = late.splice(0); for (const f of l) f(); return l.length; },
+  waiting: () => late.length,
   gone: () => gone,
+  /** the page's clock stands still: what it sets for a second or more from now on runs only as pass() reaches it */
+  still() {
+    const real = realTimeout = window.setTimeout;
+    window.setTimeout = ((f: () => void, ms = 0, ...a: unknown[]) => { if (ms < 1000) return real.call(window, f, ms, ...a); timers.push({ at: clock + ms, run: f }); return real.call(window, () => {}, 0); }) as typeof setTimeout;
+    return true;
+  },
+  /** that clock goes on by `ms` (what the page sets after this is the browser's own again): how many timers that ran */
+  pass(ms: number) {
+    if (realTimeout) { window.setTimeout = realTimeout; realTimeout = null; }
+    clock += ms;
+    const due = timers.filter((t) => t.at <= clock); timers = timers.filter((t) => t.at > clock);
+    for (const t of due) t.run();
+    return due.length;
+  },
   /** the next time this page has looked at the global copy and goes on to change or delete it: first, as another tab, a note
    *  is written to it ("writes"), or it's deleted ("deletes") */
   between(what: "writes" | "deletes") {
