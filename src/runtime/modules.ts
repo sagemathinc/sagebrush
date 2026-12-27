@@ -2605,7 +2605,7 @@ newBuiltinModule("_weakref", (m) => {
     if (r.h === undefined) {
       const o = r.w.deref();
       if (o === undefined) raise(T.TypeError, "weak object has gone away");
-      r.h = O.hashAny(o);
+      r.h = O.hashExact(o);
     }
     return r.h;
   });
