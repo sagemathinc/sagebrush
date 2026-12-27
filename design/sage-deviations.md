@@ -1915,3 +1915,31 @@ arguments. Sagebrush does the same for every function; the arguments of several 
 | `J.diff(2)` of a vector `J(x, y) = …` | the Jacobian with each entry differentiated by its own first variable | `TypeError` (the second derivatives are no matrix); of functions of one variable the derivatives |
 | `binomial(f, h)` | `x \|--> binomial(a*x, a + y)` | `(x, y) \|--> binomial(a*x, a + y)` |
 | `f == QQ['x'].gen()` | `RuntimeError` | `x \|--> a*x == x` |
+
+## Operations with infinite sets
+
+| Input | Sage 10.10 | Sagebrush | Reason |
+|---|---|---|---|
+| `Set(ZZ) & Set([1]) == Set([1])` | `False` | `True` | The intersection has the one element 1. A formal set that is finite is compared by its elements; infinite ones as in Sage, by the way they are made |
+| `W = Set([1, 2]); (Set(ZZ) & W) + W` | lists 1 and 2 twice, `cardinality()` 4 | `{1, 2}` | |
+| `Set(Primes()) & Set([1, 2])`, also with `+`, `-` and `^^` | `TypeError` | the formal set | As in the other order |
+| `Set([1/2, 4]).issubset(Set(ZZ))` | doesn't end | `False` | 1/2 is no integer |
+| `list(Set(GF(2)^1))`, `Set(GF(2)^2).is_empty()` | `TypeError` | `[(0), (1)]`, `False` | |
+| `list(Set(ZZ) & Set([17, 8, 3, 1/2, 3/2]))` | `[17, 3, 8]` | `[8, 17, 3]` | The same elements in another order, so indices and ranks differ too: the common elements are put into a new set, in the order that set has here |
+| `0 in Set(Primes()) & Set(GF(2)^2)`, and the other operations with `Set(Primes())` on the left | `TypeError` | the formal set | As in the other order |
+
+Pinned by `sage-tests/test_set_infinite_dev.sage`. The operations that agree are in `sage-tests/test_set_infinite.sage` and `test_set_formal.sage`.
+
+## Real and other vectors in a module over QQ or ZZ
+
+A vector over `RR`, `RDF` or `RealField(n)` is in a proper subspace of `QQ^n` if it is there exactly, or if the coordinates found from its entries, in its own field, give the vector again.
+So `(1/3, 1)` is in the span of `(1, 3)` and `(0.1, 0.3)` isn't, as in Sage.
+
+| Input | Sage 10.10 | Sagebrush | Reason |
+|---|---|---|---|
+| `vector(RR, [0.1, 0.3]) in (QQ^2).span_of_basis([[1,1],[0,1]])` | `False` | `True` | The space is all of `QQ^2`. At the last bits of a vector the two may differ in other proper subspaces too |
+| `vector(SR, [0, 0]) in (QQ^2).subspace([])` | `False` | `True` | It is the zero vector |
+| `vector(O, [1, 3]) in QQ^2`, `O` the ring of integers of `QuadraticField(-1)` | `False` | `True` | A vector over `O` has the field as its base ring here; over the field Sage says `True` too |
+| `vector(RR['x'], [1, 3]) in (ZZ^2).span([[1,0],[0,1]])` | `False` | `True` | As over `RR` |
+
+Pinned by `sage-tests/test_module_sums_dev.sage`; the answers that agree by `sage-tests/test_module_sums.sage`.
