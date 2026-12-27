@@ -2965,9 +2965,9 @@ class Function:
     def call(self, nargout, args):
         if nargout > self.nout and not self.varargout and not (nargout == 1 and self.nout == 0):
             raise _err("Too many output arguments.", "MATLAB:TooManyOutputs")
-        if _globals:
-            # (an argument that may be a global's value, or part of one: global_own looks when the function changes a
-            # global in place, and makes the change to a copy)
+        if _globals or _persistents:
+            # (an argument that may be a global's or a persistent variable's value, or part of one: global_own looks
+            # when the function changes one in place, and makes the change to a copy)
             held = [a for a in args if type(a) not in _PLAIN]
             if held:
                 _lent.append((held, set()))
@@ -3659,15 +3659,24 @@ def _holds(v, ids):
 def global_own(name):
     """a global's value to change in place: a copy of it while a running function holds it, or part of it, as an
     argument (looked for once in each call)"""
-    v = global_get(name)
+    return _own_in(_globals, name, global_get(name), name)
+
+
+def persistent_own(fname, name):
+    """global_own for a persistent variable"""
+    v = persistent_get(fname, name)
+    return _own_in(_persistents[fname], name, v, (fname, name))
+
+
+def _own_in(d, name, v, key):
     if _lent and type(v) not in _PLAIN:
         ids = set()
         for held, seen in _lent:
-            if name not in seen:
-                seen.add(name)
+            if key not in seen:
+                seen.add(key)
                 ids.update(map(id, held))
         if ids and _holds(v, ids):
-            v = _globals[name] = cp(v)
+            v = d[name] = cp(v)
     return v
 
 
@@ -13123,7 +13132,7 @@ def clear_functions(names, pv=None, kw=False):
             _clear_globals()
         for q in list(_persistents):
             path, sep, _ = q.rpartition(">")
-            if not _running(path) if sep else w == "all" and not _local_running(q.split("/")[0]):
+            if not _running(path) if sep else w == "all" and not any(map(_local_running, q.split("/"))):
                 del _persistents[q]
         if w in ("all", "functions"):
             _path_cache.clear()

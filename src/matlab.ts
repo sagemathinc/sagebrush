@@ -1965,7 +1965,7 @@ class Emitter {
   /** after a variable changes: globals and persistents are written back */
   afterAssign(name: string, scope: Scope) {
     if (scope.globals.has(name)) this.emit(`_m.global_set(${JSON.stringify(name)}, ${pyName(name)})`);
-    const key = scope.persistents.has(name) ? this.persistKey(scope) : scope.sharedPers?.get(name);
+    const key = this.persistOf(name, scope);
     if (key !== undefined) this.emit(`_m.persistent_set(${key}, ${JSON.stringify(name)}, ${pyName(name)})`);
   }
 
@@ -2100,7 +2100,7 @@ class Emitter {
         return "1";
       }
       // (a list's elements chosen before the right side too)
-      const base = scope.globals.has(lv.name) ? this.varRead(lv.name, scope) : this.storeBase(lv, scope);
+      const base = this.isStored(lv.name, scope) ? this.varRead(lv.name, scope) : this.storeBase(lv, scope);
       paths[k] = this.pathList(lv, base, scope, changed);
       poss[k] = this.fresh();
       this.emit(`${poss[k]} = _m.cs_select(${base}, ${paths[k]}, ${JSON.stringify(lv.name)}${ctx})`);
@@ -2147,7 +2147,7 @@ class Emitter {
   /** the value an assignment to lv (a variable, or fields of one) is about to replace, None when there is none */
   oldValue(lv: LValue, scope: Scope): string {
     const name = pyName(lv.name);
-    const base = scope.fn || scope.persistents.has(lv.name) ? name : `(${name} if ${inWorkspace(name)} else None)`;
+    const base = this.isStored(lv.name, scope) ? this.varRead(lv.name, scope) : scope.fn ? name : `(${name} if ${inWorkspace(name)} else None)`;
     const path = lv.path.map((p) => `("f", ${JSON.stringify((p as Extract<Expr, { k: "field" }>).name)})`);
     return path.length ? this.peekCall(base, `[${path.join(", ")}]`, false) : base;
   }
@@ -2155,8 +2155,8 @@ class Emitter {
   /** the value of lv's variable that an assignment to a part of it changes, None when there is none */
   storeBase(lv: LValue, scope: Scope): string {
     const name = pyName(lv.name);
-    return scope.globals.has(lv.name) ? this.ownedRead(lv.name, scope)
-      : scope.fn || scope.persistents.has(lv.name) ? name : `(${name} if ${this.inWs(name, lv.name, scope)} else None)`;
+    return this.isStored(lv.name, scope) ? this.ownedRead(lv.name, scope)
+      : scope.fn ? name : `(${name} if ${this.inWs(name, lv.name, scope)} else None)`;
   }
 
   /** lv's path with an `end` in it, made once, in order, into a list the ends read (so a computed subscript,
@@ -2196,7 +2196,7 @@ class Emitter {
   /** the subscripts of one of several targets, made before any of them is assigned */
   makeSubs(lv: LValue, changed: Set<string>, scope: Scope): Made | undefined {
     if (!lv.path.some((p) => p.k === "index" || p.k === "dynfield")) return undefined;
-    const base = scope.globals.has(lv.name) ? this.varRead(lv.name, scope) : this.storeBase(lv, scope);
+    const base = this.isStored(lv.name, scope) ? this.varRead(lv.name, scope) : this.storeBase(lv, scope);
     const plain = this.plainSubs(lv);
     if (!plain) return { path: this.pathList(lv, base, scope, changed) };
     (lv.path[0] as Extract<Expr, { k: "index" }>).frame.code = base;
@@ -2225,7 +2225,7 @@ class Emitter {
       (lv.path[0] as Extract<Expr, { k: "index" }>).frame.code = base;
       const subs = made?.subs ?? plain.map((a) => this.expr(a, scope));
       const own = this.classCtx && this.ownIndex;
-      if (scope.globals.has(lv.name)) {
+      if (this.isStored(lv.name, scope)) {
         // (a global: the index and the value first, which may call functions
         // that change it, then the registry's value at that point as the base)
         const t = this.fresh();
@@ -2245,7 +2245,7 @@ class Emitter {
     if (made?.path || lv.path.some((p) => p.k === "index" && p.frame.used)) {
       // (a global keeps its order, the path and the value first, then the registry's value as base)
       const tp = made?.path ?? this.pathList(lv, base, scope);
-      if (scope.globals.has(lv.name)) {
+      if (this.isStored(lv.name, scope)) {
         const tv = this.fresh();
         this.emit(`${tv} = ${value}`);
         this.emit(`${name} = ${this.assignCall(base, tp, tv)}`);
@@ -2264,7 +2264,7 @@ class Emitter {
         parts.push(`(${p.brace ? '"b"' : '"p"'}, ${this.argList(p.args, scope, false, p.frame)})`);
       }
     }
-    if (scope.globals.has(lv.name)) {
+    if (this.isStored(lv.name, scope)) {
       // (a global: the path and the value first, then the registry's value)
       const tp = this.fresh(), tv = this.fresh();
       this.emit(`${tp} = [${parts.join(", ")}]`);
@@ -2308,7 +2308,7 @@ class Emitter {
 
   /** whether e names a function's or an anonymous function's own variable, which may have no value (_m.Undef) */
   isLocal(e: Expr, scope: Scope): e is Extract<Expr, { k: "id" }> {
-    return e.k === "id" && !!(scope.fn || scope.anon) && this.isVar(e.name, scope) && !scope.globals.has(e.name) && !scope.caps?.has(e.name);
+    return e.k === "id" && !!(scope.fn || scope.anon) && this.isVar(e.name, scope) && !this.isStored(e.name, scope) && !scope.caps?.has(e.name);
   }
 
   /** whether a name is a function of this file that its code can call directly: a local function, or a nested one */
@@ -2329,16 +2329,29 @@ class Emitter {
     return `(${JSON.stringify(py)} in globals() and _m.wsvar(${py}))`;
   }
 
-  /** a variable's value where it is read: a global's from the shared
-   * registry at that point, since any call (even earlier in the same
-   * expression) may have changed it, as MATLAB's global page says */
-  varRead(name: string, scope: Scope): string {
-    return scope.globals.has(name) ? `_m.global_get(${JSON.stringify(name)})` : pyName(name);
+  /** the key of the function whose persistent variable `name` is here: this one, or one it is nested in */
+  persistOf(name: string, scope: Scope): string | undefined {
+    return scope.persistents.has(name) ? this.persistKey(scope) : scope.sharedPers?.get(name);
   }
 
-  /** a variable's value where an assignment changes it in place: a global's not still an argument (_m.global_own) */
+  /** whether a variable lives in a registry that other calls change too: a global or a persistent one */
+  isStored(name: string, scope: Scope): boolean {
+    return scope.globals.has(name) || this.persistOf(name, scope) !== undefined;
+  }
+
+  /** a variable's value where it is read: a global's or a persistent one's
+   * from the registry at that point, since any call (even earlier in the same
+   * expression) may have changed it, as MATLAB's global page says; a call of
+   * the function by itself changes its persistent variables */
+  varRead(name: string, scope: Scope): string {
+    const key = this.persistOf(name, scope);
+    return scope.globals.has(name) ? `_m.global_get(${JSON.stringify(name)})` : key !== undefined ? `_m.persistent_get(${key}, ${JSON.stringify(name)})` : pyName(name);
+  }
+
+  /** a variable's value where an assignment changes it in place: one in a registry not still an argument (_m.global_own) */
   ownedRead(name: string, scope: Scope): string {
-    return scope.globals.has(name) ? `_m.global_own(${JSON.stringify(name)})` : pyName(name);
+    const key = this.persistOf(name, scope);
+    return scope.globals.has(name) ? `_m.global_own(${JSON.stringify(name)})` : key !== undefined ? `_m.persistent_own(${key}, ${JSON.stringify(name)})` : pyName(name);
   }
 
   /** the private-folder argument of a lookup at run time (_m.fn, _m.handle), "" for code in no file */
