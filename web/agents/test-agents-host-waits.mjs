@@ -10,6 +10,12 @@ import "../own-home.mjs";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { hostPage } from "./host-page-kit.mjs";
+import { VerbTable } from "../../host/src/verbs.ts";
+
+// (a host that takes a message in only once it's let go on)
+let door = null;
+const register = VerbTable.prototype.register;
+VerbTable.prototype.register = function (v) { return register.call(this, v.name !== "chat.send" ? v : { ...v, handler: async (p, c) => { if (door) { door.came++; await door.open; } return v.handler(p, c); } }); };
 
 await hostPage("agents-host-waits", { ms: 5 }, async (K) => {
   const { ok, ev, seen, until, sleep } = K, js = JSON.stringify;
@@ -90,6 +96,22 @@ await hostPage("agents-host-waits", { ms: 5 }, async (K) => {
   await seen(`/stub reply to: four/.test(document.querySelector("#log").innerText)`, 20000);
   const made = H.chats.list().filter((c) => !had.has(c.id));
   ok("HW-new-all-go", made.length === 1 && K.said(H, made[0].id).join() === "two,four" && (await texts()) === "two,four" && (await boxed()) === "one,three", "…the host back: one chat is made, and each goes once, in order", [made.length, made[0] && K.said(H, made[0].id), await mine(), await boxed()]);
+
+  // ---- the host back, and the first on its way without an answer yet: the one after it still waits, and can be taken back
+  for (const where of ["new", "there"]) {
+    await away(); if (where === "new") await newChat(); else { await ev(`(document.querySelector('#threads .thread[data-thread="${b}"]').click(), true)`); await until(`document.querySelector("#threads .thread.on")?.dataset.thread === "${b}"`); }
+    const one = `${where}: goes first`, two = `${where}: comes behind`, old = new Set(H.chats.list().map((c) => c.id));
+    await K.say(one); await until(`/goes first/.test(document.querySelector("#log").innerText)`); await K.say(two); await until(`/comes behind/.test(document.querySelector("#log").innerText)`);
+    let go; door = { came: 0, open: new Promise((r) => (go = r)) };
+    await back(); await until(ON, 30000); for (let i = 0; i < 300 && !door.came; i++) await sleep(50);
+    await sleep(1500);
+    const then = (await mine()).slice(-2);
+    ok(`HW-behind-${where}`, door.came === 1 && js(then.map((x) => x[0])) === js([one, two]) && !/Not sent yet/.test(then[0][1]) && js(then[1].slice(1)) === js([WAITS, "Don't send"]), "the first on its way: the one behind it waits, and says so", then);
+    if (then[1][2]) await dont(two); await sleep(300); go(); door = null; await sleep(2500);
+    const l = where === "new" ? H.chats.list().filter((c) => !old.has(c.id)) : [{ id: b }], had = l.flatMap((c) => K.said(H, c.id));
+    ok(`HW-behind-${where}-dont`, l.length === 1 && had.filter((x) => x === one).length === 1 && !had.includes(two) && (await box()) === two, "…taken back then: in the box, and never sent", [had.slice(-3), await box()]);
+    await until(`!!document.querySelector("#editor textarea")`).catch(() => {}); for (let i = 0; i < 20 && (await box()); i++) { await ev(`(document.querySelector("#editor textarea")?.focus(), document.querySelector("#editor textarea")?.select(), true)`); for (const type of ["keyDown", "keyUp"]) await K.send("Input.dispatchKeyEvent", { type, key: "Backspace", code: "Backspace", windowsVirtualKeyCode: 8 }); await sleep(100); }
+  }
 
   // ---- sent while the host is being tried again (a chat of its shown does that), which then fails
   await away(); K.far.ms = 550;

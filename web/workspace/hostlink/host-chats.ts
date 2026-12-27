@@ -701,9 +701,7 @@ export class HostChats {
     }
     // (shown at once; its own event from the host then says where it goes)
     if (this.show(p)) this.on.change?.(conversation);
-    // (one that waited: from now on it's like any other that is sent, and what was written after it says nothing of it)
     const held0 = p.held;
-    if (held0 !== undefined) { delete p.held; delete p.passed; p.refused = false; p.at = Date.now(); const e = this.entry(p); if (e?.waits) { delete e.waits; this.on.change?.(conversation); } }
     p.going = true;
     p.place = place; p.n = place.n;
     // (…but looks anew at who is before it)
@@ -724,6 +722,9 @@ export class HostChats {
     place.after = [];
     // (its turn ended while it waited: as if the host had said so)
     const late = !held && !!wait && !!p.turn && !!this.convs.get(conversation)?.thread && this.over(p);
+    // (one that waited: from now on, and not while those before it are on their way, it's like any other that is sent, and
+    //  what was written after it says nothing of it)
+    if (!held && held0 !== undefined) { delete p.held; delete p.passed; p.refused = false; p.at = Date.now(); const e = this.entry(p); if (e?.waits) { delete e.waits; this.on.change?.(conversation); } }
     if (!held && !late) this.order.gone(place);
     const r: Reply = held ? { closed: { code: 1006, reason: held }, unsent: true }
       : late ? { error: { code: 0, message: TURN_OVER } }
@@ -734,6 +735,7 @@ export class HostChats {
     if (!(r.result as { state?: string } | undefined)?.state && (p.doubt || !(r.error || r.unsent))) this.order.missed(place); else this.settled(p);
     const state = (r.result as { state?: string } | undefined)?.state;
     // (settled meanwhile: its event came, though its answer may not have; or it was taken back elsewhere)
+    if (this.sent.get(id) !== p) this.goOn(conversation);
     if (this.sent.get(id) !== p) return this.entry(p) ? { state: state ?? "sent", id }
       // (or its conversation is gone, and the host says so)
       : r.error || r.unsent ? { failed: why(r), id } : { state: "withdrawn", id };
@@ -747,7 +749,7 @@ export class HostChats {
     }
     if (state) {
       this.landed(p);
-      if (held0 !== undefined) this.goOn(conversation);
+      this.goOn(conversation);
       const e = this.entry(p);
       if (e?.doubt) { delete e.doubt; this.on.change?.(conversation); }
       return { state, id };
@@ -835,9 +837,12 @@ export class HostChats {
     if (read) this.hear();
     // (those that are there first: what was sent before one of them no longer goes by itself)
     for (const p of this.of(conversation)) if (this.next(p, read) === "there") this.landed(p);
-    let back = false, asks = false;
+    let back = false, asks = false, going = this.of(conversation).some((p) => p.going);
     for (const p of this.of(conversation)) {
       const x = this.next(p, read);
+      // (one that waited goes once those before it are answered: till then it can be taken back. See goOn)
+      if (p.held !== undefined && x === "again" && going) continue;
+      going ||= x === "again";
       if (x === "tell") void this.say(p);
       // (one after a message that was given back doesn't go without it)
       // (one that waited too long asks; those that waited after it don't go before it)
@@ -1004,7 +1009,7 @@ export class HostChats {
   waitsAs(conversation: string, id: string): "waits" | "asks" | undefined {
     const p = this.sent.get(id);
     if (p?.held === undefined || p.conversation !== conversation) return undefined;
-    for (const x of this.of(conversation)) { if (this.overDay(x)) return "asks"; if (x === p) break; }
+    for (const x of this.of(conversation)) { if (this.overDay(x) && !x.going) return "asks"; if (x === p) break; }
     return "waits";
   }
   /** …and one taken back. */
