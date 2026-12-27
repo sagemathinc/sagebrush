@@ -225,9 +225,10 @@ export class OpenModelDriver {
   }
 
   private async run(chat: string, turnId: string, prompt: string, emit: Emit, t: TurnState, steers: Steer[], { model: modelId, temperature = 0, maxSteps = this.o.maxSteps ?? MAX_STEPS }: { model?: string; temperature?: number; maxSteps?: number }, handing?: (text: string) => string): Promise<void> {
-    // (steers taken into the next request: the model has them once it answers that one)
+    // (steers taken into the next request: the model has them once it answers that one. The person's words that begin it are as
+    //  any message of theirs, but beside another agent's they say whose they are)
     let went: Steer[] = [];
-    const take = (between = true) => { const l = steers.splice(0); went.push(...l); this.taken.get(chat)?.push(...l.map((x) => ({ said: x.text }))); return l.map((x) => (!x.person ? TOLD_PREFIX : between ? STEER_PREFIX : "") + x.text); };
+    const take = (between = true) => { const l = steers.splice(0); went.push(...l); this.taken.get(chat)?.push(...l.map((x) => ({ said: x.text }))); const marked = between || l.some((x) => !x.person); return l.map((x) => (!x.person ? TOLD_PREFIX : marked ? STEER_PREFIX : "") + x.text); };
     const heard = () => { if (went.length && !t.ended) { const l = went; went = []; for (const x of l) x.read?.(); } };
     const m = modelId ? this.o.models.get(modelId) : null;
     if (!m) return t.end("error", "open_model", "This conversation's open model isn't on this host any more: choose another.");
