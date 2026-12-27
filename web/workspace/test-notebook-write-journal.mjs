@@ -329,11 +329,17 @@ try {
     const ref = await refOf(A, p), old = (await read(A, p)).rev;
     await versionsIn(ref);
     const r = await read(A, p);
-    // (the second asked for while the first, already the notebook's writer, is about to load it)
+    // (the second asks to be the notebook's writer while the first is it, and about to load it)
     const both = await A.ev(`(async () => {
       const put = (base, actor) => window.__sbTestWs.asAgent({ ...${J(AUTHOR)}, actor, label: actor }).write(${J(p)}, ${J(nbJson(["h = 1"]))}, { base }).then(() => "written", (e) => e.code ?? e.message);
-      let second = null;
-      window.__sbTestHeadless = async (s) => { if (s === "load" && !second) { second = put(${old}, "agent:two"); await new Promise((r) => setTimeout(r, 300)); } };
+      let second = null, asks = false;
+      window.__sbTestHeadless = async (s) => {
+        if (s === "acquire" && second) asks = true;
+        if (s !== "load" || second) return;
+        second = put(${old}, "agent:two");
+        for (let i = 0; i < 100 && !asks; i++) await new Promise((r) => setTimeout(r, 50));
+        await new Promise((r) => setTimeout(r, 500));
+      };
       try { return [await put(${r.rev}, "agent:one"), await second]; } finally { delete window.__sbTestHeadless; }
     })()`);
     const vs = await versionsIn(ref), r2 = await read(A, p);
