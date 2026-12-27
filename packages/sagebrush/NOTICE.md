@@ -45,3 +45,8 @@ This package (`dist/sagebrush.cjs` and `bin/sagebrush.cjs`) bundles:
    (c) 2002 Cynthia Brewer, Mark Harrower, and The Pennsylvania State
    University, under the Apache License 2.0 (`LICENSE-APACHE`); the notice is
    in `THIRD-PARTY-NOTICES.txt`.
+
+9. **The Gist colormaps of Yorick** (`gist_earth` and others, embedded in
+   `_cmap_data.py`): Copyright (c) 1996 The Regents of the University of
+   California, by David H. Munro, under a BSD-style license, whose text is in
+   `THIRD-PARTY-NOTICES.txt`.
