@@ -40,7 +40,7 @@ const builtinNames = new Set(Object.keys(R.builtins));
 // __pyjs_displayhook__)
 function displayExprs(body: any[], hook: string): void {
   for (const st of body) {
-    if (st.k === "Expr") st.value = { k: "Call", line: st.line, func: { k: "Name", line: st.line, id: hook }, args: [st.value], keywords: [] };
+    if (st.k === "Expr" && !st.silent) st.value = { k: "Call", line: st.line, func: { k: "Name", line: st.line, id: hook }, args: [st.value], keywords: [] };
     for (const key of ["body", "orelse", "finalbody"]) if (Array.isArray(st[key]) && st.k !== "FunctionDef" && st.k !== "ClassDef") displayExprs(st[key], hook);
     if (st.k === "Try") for (const h of st.handlers) displayExprs(h.body, hook);
   }

@@ -501,3 +501,9 @@ test("ideals of polynomials over a ring of polynomials: membership and equality"
   const out = execFileSync(process.execPath, [__dirname + "/../src/cli.js", "--sage", "-c", src], { encoding: "utf8" });
   assert.equal(out, "True True False\nTrue False False\n");
 });
+
+test("a formatted string's field with = shows the typed text (Sage 10.10 shows its rewritten one)", () => {
+  const src = 'A.<a,b> = ZZ[]\nprint(f"{A.0 in A=} {A.1=}")\nprint(f"{1_000.5=}")';
+  const out = execFileSync(process.execPath, [__dirname + "/../src/cli.js", "--sage", "-c", src], { encoding: "utf8" });
+  assert.equal(out, "A.0 in A=True A.1=b\n1_000.5=1000.50000000000\n");
+});

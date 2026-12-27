@@ -2,7 +2,7 @@
 // which is CPython 3.14's own grammar generated in TypeScript.  Syntax
 // errors therefore match CPython exactly (message, line, offset, end).
 
-import { preparse } from "./sagepre";
+import { rawParse } from "./sage-tree";
 import * as A from "./ast";
 import { parse as pyparse, PegenError, type ParseWarning } from "../pyparse/src/index";
 import { PySingleton } from "../pyparse/src/helpers";
@@ -61,12 +61,13 @@ export function rawTree(source: string, filename: string, mode: "exec" | "eval" 
 /** opts.future: `from __future__ import annotations` holds from the start (compile()'s flag, or its caller's code). */
 /** opts.optimize: compile()'s: at 1 an assert statement never runs and __debug__ is False, at 2 the docstrings go too. */
 export function parse(source: string, filename: string, mode: "exec" | "eval" | "single" = "exec", opts: { sage?: boolean; transform?: (tree: any) => void; warn?: (w: ParseWarning) => void; interactive?: boolean; future?: boolean; optimize?: number } = {}): A.Module {
-  if (opts.sage) source = preparse(source);
   // (a file's byte order mark is no part of its first line)
   const lines = (source.charCodeAt(0) === 0xfeff ? source.slice(1) : source).split("\n");
   let tree: any;
   try {
-    tree = pyparse(source, mode, { sage: opts.sage, warn: opts.warn, interactive: opts.interactive });
+    // (Sage's own syntax is part of the grammar, so that an error's place is the one typed. The runtime reads a plain int of Sage
+    // code as Sage's Integer, so whole numbers stay constants.)
+    tree = rawParse(source, mode, opts);
   } catch (e) {
     if (e instanceof PegenError) {
       const i = e.info;
@@ -447,7 +448,7 @@ class Convert {
     const line = s.lineno;
     switch (s._type) {
       case "Expr":
-        return { k: "Expr", line, value: this.expr(s.value) };
+        return s.silent ? { k: "Expr", line, value: this.expr(s.value), silent: true } : { k: "Expr", line, value: this.expr(s.value) };
       case "Assign":
         return { k: "Assign", line, targets: s.targets.map((t: any) => this.expr(t)), value: this.expr(s.value) };
       case "AugAssign":

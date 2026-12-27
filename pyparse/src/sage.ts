@@ -69,13 +69,14 @@ const call = (f: any, args: any[], s: Span) => AST._PyAST_Call(f, args, [], ...p
 // CPython refuses to read or compile a decimal number of more digits, so Sage's Integer gets it as a string
 export const MAX_DIGITS = 4300;
 
+/** A whole number's digits without "_" and leading zeros: Python's own reading of 042 is refused, and Sage's is 42. */
+const wholeDigits = (n: any): string => (/^[0-9_]+$/.test(n.digits) ? n.digits.replace(/_/g, "").replace(/^0+(?=.)/, "") : n.digits);
+
 /** The call that makes a number: Integer(5), RealNumber('1.5'), ComplexNumber(0, '2'). */
 function numberCall(n: any): any {
   let args: any[];
   if (n.kind === "Integer") {
-    const decimal = /^[0-9_]+$/.test(n.digits);
-    // (Integer('...') counts "_" as no digit, and Python's own reading of 042 is refused: 42)
-    const digits = decimal ? n.digits.replace(/_/g, "").replace(/^0+(?=.)/, "") : n.digits;
+    const decimal = /^[0-9_]+$/.test(n.digits), digits = wholeDigits(n);
     args = [constant(decimal && digits.length > MAX_DIGITS ? digits : parseNumber(digits), n)];
   } else if (n.kind === "RealNumber") args = [constant(n.digits, n)];
   else args = [constant(0n, n), constant(n.digits, n)];
@@ -85,6 +86,9 @@ function numberCall(n: any): any {
 export interface LowerOptions {
   /** make each number once, at the module's top (a file), rather than where it stands (a cell) */
   hoist?: boolean;
+  /** a whole number is an int constant of its value where it stands, for a reader that takes those of Sage code for
+   *  Integers.  (5r is an int constant too, with or without this: the two look the same then.) */
+  plainIntegers?: boolean;
 }
 
 // what a number's slot is called: no name a person can type; the same number has the same slot, since the files of a
@@ -98,11 +102,15 @@ class Lower {
   slots: Map<string, any> | null; // the numbers made at the top, by slot; null: made in place
   private annotation = false; // (an annotation's numbers stay in place: printed as text it would show a slot's name)
 
+  private plain: boolean;
+
   constructor(opts: LowerOptions) {
+    this.plain = !!opts.plainIntegers;
     this.slots = opts.hoist ? new Map() : null;
   }
 
   private number(n: any): any {
+    if (this.plain && n.kind === "Integer") return constant(parseNumber(wholeDigits(n)), n);
     if (this.slots === null || this.annotation) return numberCall(n);
     const id = slotName(n);
     if (!this.slots.has(id)) this.slots.set(id, n);

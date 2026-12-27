@@ -1599,3 +1599,15 @@ A constant whose value the certified logarithms give, such as `log(27)/log(3)`, 
 of a dictionary; in Sage they are equal with different hashes. Pinned by `sage-tests/test_element_order_*` and
 `test/sage_logforms.sage`. For factorizations with matrices as factors: `(F^2).value()` is `F.value()^2` in Sagebrush also when the unit
 doesn't commute with the factors; Sage 10.10 moves the unit to the front.
+
+## A field with `=` shows what was typed
+
+In a formatted string, `{x=}` prints the text of the expression, then its value. Sage rewrites its own syntax into
+Python before Python reads it, so the text it prints is the rewritten one. Sagebrush reads Sage's syntax itself.
+
+| Input | Sage 10.10 | Sagebrush |
+|---|---|---|
+| `A.<a,b> = ZZ[]; print(f"{A.0 in A=} {A.1=}")` | `A.gen(0) in A=True A.gen(1)=b` | `A.0 in A=True A.1=b` |
+| `print(f"{1_000.5=}")` | `RealNumber('1_000.5')=1000.50000000000` | `1_000.5=1000.50000000000` |
+
+Pinned by `test/sage-deviations.test.ts`.
