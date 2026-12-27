@@ -492,7 +492,106 @@ def _tower_meet(t, o):
                 return T(t), T(n)
             F = T.fraction_field()
             return F(T(t)), F(T(n), T(d))
+    m = _ordered_meet(t, n) if d is None else None
+    if m is not None:
+        return m
     raise TypeError("unsupported operand parent(s): '%s' and '%s'" % (R, o.parent()))
+
+
+def _merged(a, b):
+    """The one order of the variables in which both lists a and b are in theirs; None if there is none, or two.
+
+    EXAMPLES::
+
+        sage: from _sage_frac_more import _merged  # sagebrush only
+        sage: _merged("st", "us"), _merged("st", "tu"), _merged("st", "ut"), _merged("st", "ts")  # sagebrush only
+        (['u', 's', 't'], ['s', 't', 'u'], None, None)
+    """
+    a, b, out = list(a), list(b), []
+    while a and b:
+        if a[0] == b[0]:
+            out.append(a.pop(0))
+            del b[0]
+        elif (a[0] in b) == (b[0] in a):
+            return None
+        else:
+            out.append((b if a[0] in b else a).pop(0))
+    return out + a + b
+
+
+def _tower_order(P):
+    """The variables of a ring of polynomials, those of its coefficients first; None for deeper towers."""
+    from _sage_mpoly import _nested, _is_fraction
+    A = getattr(P, "_inner", None)
+    own = [str(v) for v in P.variable_names()] if hasattr(P, "variable_names") else [str(P.variable_name())]
+    if A is None:
+        return None if _nested(P.base_ring()) else own
+    return None if hasattr(A, "_inner") or _nested(A.base_ring()) else [str(v) for v in A.variable_names()] + own
+
+
+def _ordered_meet(t, o, equal=False):
+    """(t, o) in a common parent for a nested polynomial t of A[y] and a polynomial o, by the order of the variables:
+    t of QQ[s][t] and u of QQ[u,s] meet in QQ[u,s][t], s of QQ[s,t] is in QQ[s,u][t].  None if there is no such ring,
+    or none with two levels; for equal both in the variables of all levels then.
+
+    EXAMPLES::
+
+        sage: t = QQ['s']['t'].gen(); u = QQ['u,s'].gen(0); M = QQ['s,u']['t']; s = QQ['s,t'].gen(0)
+        sage: (t + u)*t, parent(t + u), s*M.gen() + 1, M.gen() == QQ['s,t'].gen(1)
+        (t^2 + u*t, Univariate Polynomial Ring in t over Multivariate Polynomial Ring in u, s over Rational Field, s*t + 1, True)
+        sage: QQ['t']['u'].gen() == t, QQ['t']['u'](QQ['t'].gen()) == t
+        (False, True)
+    """
+    from _sage_mpoly import _common_base
+    from _sage_poly import PolynomialRing
+    from _sage_tower import ring
+    R, S = t.parent(), o.parent()
+    if R._symbolic or getattr(S, "_symbolic", False):
+        return None
+    A, y = R._inner, R._name
+    mine, own = _tower_order(R), _tower_order(S)
+    if not mine or not own or len(set(mine)) < len(mine) or len(set(own)) < len(own):
+        return None
+    D = getattr(S, "_inner", None)
+    if D is not None and set(mine) <= set(own[:-1]):
+        m = _ordered_meet(o, t, equal)
+        return m and m[::-1]
+    try:
+        C = _common_base(A.base_ring(), (S if D is None else D).base_ring())
+    except NotImplementedError:
+        C = None
+    if C is None:
+        return None
+    field = R._field or getattr(S, "_field", False)
+    names = _merged(mine, own)
+    if len(mine) > 2 and (D is None and set(own) < set(mine) or names is not None and set(own) <= set(mine[:-1])):
+        names, inner = mine, mine[:-1]
+    elif names is None:
+        return None
+    elif D is None and y not in own or D is not None and S._name == y:
+        inner = names[:-1]
+        if names[-1] != y or D is not None and not (len(inner) == 1 or len(A.variable_names()) > 1 or len(D.variable_names()) > 1):
+            inner = None
+    elif D is None and not field and len(own) > 1:
+        F = PolynomialRing(C, names)
+        return F(t), F(o)
+    else:
+        inner = None
+    if inner is not None:
+        B = PolynomialRing(C, inner if len(inner) > 1 else inner[0])
+        T = ring(B.fraction_field() if field else B, y)
+        return T(t), T(o) if y in own else T([T._base(B(o))])
+    if not equal:
+        return None
+    F = PolynomialRing(C, names)
+
+    def flat(f):
+        if type(f).__name__ != "_TowerPolynomial":
+            return F(f), F(1)
+        g, d = f._clear_denominators()
+        return g._flatten(F), F(d)
+    (a, d), (b, e) = flat(t), flat(o)
+    return a * e, b * d
 
 
 def _symbolic_compared(m, w, reverse=False, ne=False):

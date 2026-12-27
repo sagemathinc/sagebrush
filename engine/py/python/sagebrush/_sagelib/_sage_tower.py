@@ -505,6 +505,9 @@ class _TowerPolynomial:
             if S == R:
                 return self, other
             if R._name != S._name or R._symbolic or S._symbolic:
+                m = _multi._frac_more()._ordered_meet(self, other, op == "==")
+                if m is not None:
+                    return m
                 raise TypeError("incompatible polynomial variables")
             a, b = R._inner.base_ring(), S._inner.base_ring()
             A = R._inner
@@ -513,6 +516,9 @@ class _TowerPolynomial:
                 if _multi._coerces_into(A, S._inner):
                     A = S._inner
                 elif not _multi._coerces_into(S._inner, A):
+                    m = _multi._frac_more()._ordered_meet(self, other, op == "==")
+                    if m is not None:
+                        return m
                     raise TypeError("incompatible coefficient variables")
             elif a != b:
                 try:
@@ -648,7 +654,7 @@ class _TowerPolynomial:
                 return self._flat_value() == other
             if isinstance(other, _frac.FractionFieldElement) and isinstance(other.numerator(), _TowerPolynomial):
                 return other == self
-            a, b = self._pair(other)
+            a, b = self._pair(other, "==")
             if type(a) is not _TowerPolynomial:
                 return a == b
             return a._c == b._c

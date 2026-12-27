@@ -1,0 +1,12 @@
+(True, True, t + u, u*t, Univariate Polynomial Ring in t over Multivariate Polynomial Ring in s, u over Rational Field)
+(True, True, True, s*t + 1, 0, Univariate Polynomial Ring in t over Multivariate Polynomial Ring in s, u over Rational Field)
+(t + u, u*t + 1, Univariate Polynomial Ring in t over Multivariate Polynomial Ring in u, s over Rational Field, True)
+(True, True, False, True)
+(True, t^2, Univariate Polynomial Ring in t over Multivariate Polynomial Ring in s, u over Rational Field)
+(w*t + 1, 0, True)
+(t + 1/2*u, t^2)
+TypeError
+TypeError
+False
+TypeError
+(True, False)
