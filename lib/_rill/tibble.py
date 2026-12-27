@@ -27,17 +27,32 @@ Checked against R 4.5.3 with tibble 3.3.1 and pillar 1.11.1 as a black box (rill
 
 import math
 
-from .stats import round_digits, signif_digits
+from .stats import round_digits
 
 
 def _signif(x, d):
-    """R's signif(x, d) (its own rounding, not round()'s: signif(3.215, 3) is 3.22)."""
-    from .parts.rounding.edges import _signifier
-    from .eval import NotSupported
-    try:
-        return _signifier(d)(x)
-    except NotSupported:
-        return signif_digits(x, d)
+    """x >= 0 with d significant figures as a tibble shows it: those of the shortest decimal that reads back as x, which
+    is what print() and the program write, a 5 behind the last one to the even figure (3.215 is shown as 3.22).  signif()
+    goes by the number as it is held, 3.21 (S37 of rill-tests/basis/rounding/BASIS.md)."""
+    if x == 0 or x - x != 0 or d > 16:
+        return x
+    body, _, power = repr(x).partition("e")
+    whole, _, part = body.partition(".")
+    if part == "0":
+        part = ""
+    text = (whole + part).lstrip("0")
+    beyond = len(text.rstrip("0")) - d
+    if beyond <= 0:
+        return x
+    beyond = len(text) - d
+    unit = 10 ** beyond
+    k, rest = divmod(int(text), unit)
+    if 2 * rest > unit or 2 * rest == unit and k % 2:
+        k += 1
+    last = int(power or 0) - len(part) + beyond
+    shown = float("%de%d" % (k, last))
+    return shown if shown < math.inf else float("%de%d" % (k - 1, last))
+
 
 SIGFIG = 3            # pillar.sigfig
 MAX_DEC_WIDTH = 13    # pillar.max_dec_width
