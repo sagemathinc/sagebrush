@@ -44,6 +44,27 @@ def _rational(x):
     return _norm(x if type(x) is int else _sa().QQ(x))
 
 
+def _rational_or_as_is(x):
+    try:
+        return _rational(x)
+    except (TypeError, ValueError):
+        return _norm(x)  # (a constant of a ring that QQ doesn't read: m.solve_left decides)
+
+
+def _integer_residues(R):
+    """Whether R is ZZ/nZ, or polynomials over it (no extension of GF(p))."""
+    if type(R).__name__ in ("PolynomialRing_ff_", "MPolynomialRing_"):
+        R = R.base_ring()
+    if type(R).__name__ == "_FractionField" or not hasattr(R, "characteristic") or not R.characteristic():
+        return False
+    return R.order() == R.characteristic()
+
+
+def _wrong_length(space, v):
+    """Whether v is a vector (no list) of another length than the space's."""
+    return isinstance(v, (Vector, _ffmat().FFVector)) and len(v) != space.degree()
+
+
 def _is_zero_scalar(v):
     """Whether v is a number equal to 0, which stands for the zero vector."""
     if isinstance(v, (int, float, _F)):
@@ -64,25 +85,54 @@ def _member(space, v):
         return v == 0
     if not isinstance(v, (Vector, _ffmat().FFVector)) or len(v) != space.degree():
         return False
-    R = v.base_ring()
+    R, over_ZZ = v.base_ring(), space.base_ring() is _sa().ZZ
     if type(v) is not _ffmat().FFVector and (R is _sa().ZZ or R is _sa().QQ):
         return space._contains_entries(list(v))
-    ambient = space._basis is None or isinstance(space, _AmbientZZ)
+    # (_AmbientZZ first: its basis would be a matrix of n^2 entries)
+    ambient = isinstance(space, _AmbientZZ) or space._basis is None
+    kind = type(R).__name__
     if R.characteristic() if hasattr(R, "characteristic") else 0:
-        # (residues are read as integers, by a proper submodule those of a prime field only)
-        if space.base_ring() is not _sa().ZZ:
+        # Residues, and constant polynomials over them, are read as
+        # integers; by a proper submodule those of a prime field only.
+        if not over_ZZ or kind == "_FractionField":
+            return False
+        try:
+            entries = [int(_sa().ZZ(x)) for x in v]
+        except (TypeError, ValueError, ArithmeticError, NotImplementedError):
             return False
         if ambient:
             return True
-        if not (hasattr(R, "is_field") and R.is_field() and R.order() == R.characteristic()):
-            return False
-        return space._contains_entries([int(x) for x in v])
-    if type(R).__name__ in ("ComplexField_", "ComplexDoubleField_"):
+        return (_integer_residues(R) and kind != "MPolynomialRing_" and _sa().is_prime(R.characteristic())
+                and space._contains_entries(entries))
+    if kind in ("ComplexField_", "ComplexDoubleField_"):
+        return False
+    if not ambient and (kind == "MPolynomialRing_" or kind == "PolynomialRing_" and over_ZZ and R.base_ring() is _sa().ZZ):
+        # (as Sage: no ring holds these entries and the submodule's)
         return False
     try:
+        if not ambient and not over_ZZ and getattr(R, "_numeric", False):
+            return _real_member(space, v)
         return space._contains_entries([_rational(x) for x in v])
     except (TypeError, ValueError, ArithmeticError):
         return False
+
+
+def _real_member(space, v):
+    """Whether the real vector v is in a subspace of QQ^n: exactly, or in the
+    arithmetic of v's field, where the coordinates in the space's basis,
+    found from v's entries at the pivots, give v again. So (1/3, 1) is in the
+    span of (1, 3), and (0.1, 0.3) isn't: 3*0.1 isn't 0.3 there."""
+    if space._contains_entries([_F(*x.as_integer_ratio()) if isinstance(x, float) else _F(x.exact_rational()) for x in v]):
+        return True
+    if not space._basis:
+        return False
+    B, R = Matrix(_sa().QQ, space._basis), v.base_ring()
+    pivots = B.pivots()
+    # (v's entries at the pivots are c*B there)
+    T = Matrix(_sa().QQ, [[r[p] for p in pivots] for r in B._rows]).inverse()
+    n, one = len(B._rows), [v[p] for p in pivots]
+    c = [sum((x * R(T[i, k]) for i, x in enumerate(one)), R(0)) for k in range(n)]
+    return all(sum((c[k] * R(B[k, j]) for k in range(n)), R(0)) == v[j] for j in range(len(v)))
 
 
 class _ModuleVector(Vector):
@@ -134,19 +184,13 @@ class _ModuleVector(Vector):
             return v
         P = self._space
         if isinstance(other, Vector):
-            Q, rings = other.parent(), (self._ring, other.base_ring())
-            if rings[0] is not rings[1]:
-                if rings == (_sa().ZZ, _sa().QQ):
-                    P = _rational_sum(P, Q)
-                elif rings == (_sa().QQ, _sa().ZZ):
-                    P = _rational_sum(Q, P)
-                else:
-                    return v
-                return v if P._basis is None else _ModuleVector(P, v)
+            Q = other.parent()
+            if self._ring in (_sa().ZZ, _sa().QQ) or other.base_ring() is not self._ring:
+                # (_joined has been asked, but for vectors of one space)
+                P = v._space
+                return v if P is None else _ModuleVector(P, v)
             if P != Q:
-                if self._ring not in (_sa().ZZ, _sa().QQ):
-                    return v
-                P = _sum_parent(P, Q)
+                return v
         elif v.base_ring() is not self._ring:
             # The entries of a fractional lattice live in QQ even when
             # negation or an integer multiple preserves the ZZ-module.
@@ -165,7 +209,7 @@ class _ModuleVector(Vector):
         if type(other) is Vector and other.base_ring() is self._ring and self._ring in (_sa().ZZ, _sa().QQ):
             P = FreeModule(self._ring, len(other)) if other._space is None else other._space
             return _ModuleVector(P, other) + self
-        if type(other) is Vector and other.base_ring() is _sa().ZZ and self._ring is _sa().QQ:
+        if type(other) is Vector and {other.base_ring(), self._ring} == {_sa().ZZ, _sa().QQ}:
             return _ModuleVector(other.parent(), other) + self
         return super().__radd__(other)  # (raises for a list)
 
@@ -376,6 +420,8 @@ class FreeModule_:
             ...
             ArithmeticError: vector is not in free module
         """
+        if _wrong_length(self, v) or not self._basis and _is_ffvector(v) and v.base_ring().characteristic():
+            raise ArithmeticError(_NOT_IN_MODULE)
         v = [0] * self._degree if _is_zero_scalar(v) else _module_entries(v)
         if not self._basis:
             # (converted to QQ first: '0' and None are 0, and a symbol is a TypeError)
@@ -389,7 +435,7 @@ class FreeModule_:
         if not isinstance(v, Vector) and hasattr(v, "__len__") and len(v) != self._degree:
             raise TypeError("entries must be a list of length %d" % self._degree)
         try:
-            return m.solve_left(Vector(_rational(x) for x in _bounded_list(v, self._degree)))
+            return m.solve_left(Vector(_rational_or_as_is(x) for x in _bounded_list(v, self._degree)))
         except ValueError:
             raise ArithmeticError("vector is not in free module")
 
@@ -623,33 +669,66 @@ def _sum_parent(P, Q):
                     return T
                 raise TypeError("cannot add a fractional lattice element to an ambient integer vector")
         return FreeModule(R, n)
-    # A containing user basis takes precedence over a new echelon basis.
-    for T, S in ((P, Q), (Q, P)):
-        if getattr(T, "_user_basis", False) and all(T._contains_entries(r) for r in S._basis):
-            return T
     from itertools import chain
     cls = _BasedSpace if R is _sa().QQ else _BasedModule
     T = cls(R, n, []).span(chain(P._basis, Q._basis))
-    T._user_basis = R is _sa().QQ and any(getattr(S, "_user_basis", False) for S in (P, Q))
+    # A containing module keeps its basis.
+    for S in (P, Q):
+        if S.dimension() == T.dimension() and (R is _sa().QQ or S == T):
+            return S
+    T._user_basis = True  # (Sage's label, though the basis is an echelon form)
     return T
 
 
 def _rational_sum(Z, Q):
     """The space of the sum of a vector of Z, a module over ZZ, and one of
     Q over QQ: Q with its own basis when it holds Z."""
-    if Q._basis is None:
-        return Q
     n = Q.degree()
     if Q.dimension() == n:
         return Q
-    if Z._basis is None or isinstance(Z, _AmbientZZ):
+    # (_AmbientZZ first: its basis would be a matrix of n^2 entries)
+    if isinstance(Z, _AmbientZZ) or Z._basis is None:
         return VectorSpace_QQ(n)
-    if all(Q._contains_entries(r) for r in Z._basis):
-        return Q
+    if not Q._basis and Z._basis:
+        return _BasedSpace(_sa().QQ, n, Z._basis, user_basis=True)
     from itertools import chain
     T = _BasedSpace(_sa().QQ, n, []).span(chain(Z._basis, Q._basis))
+    if T.dimension() == Q.dimension():
+        return Q
     T._user_basis = True
     return T
+
+
+def _join(P, Q):
+    """The parent of the sum of a vector of P and one of Q, spaces over ZZ or QQ."""
+    if P is Q:
+        return P
+    if P.base_ring() is Q.base_ring():
+        return P if P == Q else _sum_parent(P, Q)
+    return _rational_sum(P, Q) if P.base_ring() is _sa().ZZ else _rational_sum(Q, P)
+
+
+def _joined(r, a, b):
+    """The vector r = a + b or a - b, where a or b is in a space of its own,
+    as an element of the sum of the two spaces."""
+    ZZ, QQ = _sa().ZZ, _sa().QQ
+    if a.base_ring() not in (ZZ, QQ) or b.base_ring() not in (ZZ, QQ):
+        return r
+    P, Q = a.parent(), b.parent()
+    if not isinstance(P, (FreeModule_, _BasedModule)) or not isinstance(Q, (FreeModule_, _BasedModule)):
+        return r
+    # Adding up vectors of two spaces asks for the same sum again and again.
+    known = Q.__dict__.setdefault("_sums", {})
+    held = known.get(id(P))
+    if held is not None and held[0]() is P:
+        T = held[1]
+    else:
+        from weakref import ref
+        T = _join(P, Q)
+        if len(known) > 8:
+            known.clear()
+        known[id(P)] = ref(P), T
+    return r if isinstance(T, (_AmbientZZ, VectorSpace_QQ)) else _ModuleVector(T, r)
 
 
 class _BasedModule:
@@ -736,9 +815,9 @@ class _BasedModule:
         try:
             w = VectorSpace_QQ(self._degree)(self._entries(v))
         except (TypeError, ValueError):
-            if self._basis is None or isinstance(v, (Vector, _ffmat().FFVector)):
-                raise ArithmeticError(_NOT_IN_MODULE) from None
-            raise
+            if self._basis is not None and not _wrong_length(self, v):
+                raise
+            w = VectorSpace_QQ(self._degree).coordinate_vector(v)
         if self._basis is None:
             if not all(x in self._base for x in w):
                 raise ArithmeticError(_NOT_IN_MODULE)
@@ -823,8 +902,10 @@ class _BasedModule:
             return False
         if self is other:
             return True
+        if self.dimension() != other.dimension():
+            return False  # (before any echelon form)
         if self._base is _sa().QQ and isinstance(other, VectorSpace_QQ):
-            return self.dimension() == other.dimension()
+            return True
         if isinstance(other, _AmbientZZ):
             rows = None
         else:
@@ -984,6 +1065,11 @@ class VectorSpace_QQ(FreeModule_):
         try:
             return self(v)
         except (TypeError, ValueError):
+            try:
+                if isinstance(v, (Vector, _ffmat().FFVector)) and _integer_residues(v.base_ring()):
+                    return self([_sa().ZZ(x) for x in v])
+            except (TypeError, ValueError, ArithmeticError):
+                pass
             raise ArithmeticError(_NOT_IN_MODULE) from None
 
     span_of_basis = _span_of_basis
@@ -1410,9 +1496,10 @@ class _ModuleMorphism:
 
     def on_basis(self):
         """The function that gives the image of the basis vector of an index."""
-        if self._diagonal is None:
-            return self._on_basis
-        return lambda i: self.codomain().term(i, self._diagonal(i))
+        if self._on_basis is None:
+            self._on_diagonal = self.__dict__.get("_on_diagonal") or (lambda i: self.codomain().term(i, self._diagonal(i)))
+            return self._on_diagonal
+        return self._on_basis
 
     def __hash__(self):
         return hash(self._parent)

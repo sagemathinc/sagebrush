@@ -2653,17 +2653,23 @@ def _endless(s):
     """Whether the set s is infinite; refused in words when that isn't seen."""
     if _contents(s) is not None:
         return False
+    if isinstance(s, _UnhashableSet):
+        return not s.is_finite()
     if isinstance(s, _SetUnion):
         # (an operand that isn't seen to be finite is no matter beside an infinite one)
         a, b = s._parent
         return isinstance(a, _sa().Primes) or type(a) is _InfiniteSet or _endless(b) or _endless(a)
     if isinstance(s, _SetOperation):
-        # (an infinite set less a finite one, or with finitely many changes)
         a, b = s._parent
-        if isinstance(s, _SetSymmetricDifference) and _contents(a) is not None:
-            a, b = b, a
-        if isinstance(s, _SetIntersection) or _contents(b) is None or not _endless(a):
-            raise NotImplementedError("whether the %r is finite is not known" % (s,))
+        if isinstance(s, _SetIntersection):
+            if any(isinstance(t, _UnhashableSet) and t.is_finite() for t in (a, b)):
+                return False
+        elif isinstance(s, _SetSymmetricDifference):
+            if _endless(a) != _endless(b):
+                return True
+        elif _endless(a) and not _endless(b):
+            return True
+        raise NotImplementedError("whether the %r is finite is not known" % (s,))
     return True
 
 
@@ -2671,7 +2677,7 @@ def _infinite_op(cls, a, b):
     """The union, intersection, ... (cls) of two sets, one of them infinite or a
     formal set: formal, except where two finite or two equal sets are joined."""
     for s in (a, b):
-        if not isinstance(s, (Set_object_enumerated, _InfiniteSet, _sa().Primes)):
+        if not isinstance(s, (Set_object_enumerated, _InfiniteSet, _UnhashableSet, _sa().Primes)):
             raise TypeError("X (=%s) must be a Set" % (s,))
     if a is b or a == b:
         return a if cls in (_SetUnion, _SetIntersection) else Set_object_enumerated()
@@ -2848,7 +2854,9 @@ class _SetOperation(_InfiniteSet):
     def _known(self):
         """The enumerated set that this is equal to; None when it is infinite."""
         c = _contents(self)
-        return None if c is None and _endless(self) else c
+        if c is None and not _endless(self):
+            raise NotImplementedError("the elements of the %r cannot be listed" % (self,))
+        return c
 
     def __eq__(self, other):
         # Finite sets are compared by their elements, infinite ones by the
@@ -2871,7 +2879,7 @@ class _SetOperation(_InfiniteSet):
         return hash((self._word, a + b if self._commutes else (a, b)))
 
     def is_finite(self):
-        return self._known() is not None
+        return not _endless(self)
 
     def cardinality(self):
         c = self._known()
@@ -2923,7 +2931,13 @@ class _SetIntersection(_SetOperation):
         if c is not None:
             return iter(c)
         a, b = self._parent
+        if isinstance(b, _UnhashableSet) or isinstance(a, _InfiniteSet) and not a._enumerated() and (not isinstance(b, _InfiniteSet) or b._enumerated()):
+            a, b = b, a  # (the common elements of QQ and ZZ, in the order of ZZ)
         return (v for v in a if v in b)
+
+    def _enumerated(self):
+        # (by either operand)
+        return any(not isinstance(s, _InfiniteSet) or s._enumerated() for s in self._parent)
 
 
 class _SetDifference(_SetOperation):
@@ -3012,6 +3026,25 @@ class _UnhashableSet:
         return isinstance(other, _UnhashableSet) and self._source == other._source
 
     an_element = _FiniteFamily.an_element
+
+    # (formal, with an infinite set)
+    def union(self, other):
+        return self._with(_SetUnion, other)
+
+    def intersection(self, other):
+        return self._with(_SetIntersection, other)
+
+    def symmetric_difference(self, other):
+        return self._with(_SetSymmetricDifference, other)
+
+    def _with(self, cls, other):
+        if not isinstance(other, (_InfiniteSet, _sa().Primes)):
+            raise TypeError("the %s of %r and %r is not available" % (cls._word, self, other))
+        return _infinite_op(cls, self, other)
+
+    __add__ = __or__ = union
+    __and__ = intersection
+    __xor__ = symmetric_difference
 
 
 def Set(X=(), category=None):

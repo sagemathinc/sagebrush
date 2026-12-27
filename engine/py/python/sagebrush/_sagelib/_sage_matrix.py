@@ -794,7 +794,11 @@ class Vector(_FixedLength):
             return NotImplemented
         if len(other) != len(self):
             _different_degrees(self, other, "+")
-        return self._linear((_norm(a + b) for a, b in zip(self, other)), other)
+        r = self._linear((_norm(a + b) for a, b in zip(self, other)), other)
+        if r._space is None and (self._space is not None or other._space is not None):
+            from _sage_free_module import _joined
+            return _joined(r, self, other)
+        return r
 
     def __iadd__(self, other):
         """v += w is v = v + w, a new vector (a list's += appended w's
@@ -825,7 +829,11 @@ class Vector(_FixedLength):
             return NotImplemented
         if len(other) != len(self):
             _different_degrees(self, other, "-")
-        return self._linear((_norm(a - b) for a, b in zip(self, other)), other)
+        r = self._linear((_norm(a - b) for a, b in zip(self, other)), other)
+        if r._space is None and (self._space is not None or other._space is not None):
+            from _sage_free_module import _joined
+            return _joined(r, self, other)
+        return r
 
     def __neg__(self):
         return self._linear(-a for a in self)
@@ -1470,7 +1478,7 @@ def _in_space(r, operands):
         if isinstance(o, Vector):
             if o._space is None or space is not None and space != o._space:
                 return r
-            space = o._space
+            space = space or o._space  # (of equal spaces the first, with its basis)
         elif not isinstance(o, (int, _F)) and type(o).__name__ != "Expression":
             return r
     if space is not None and r.base_ring() is space.base_ring():

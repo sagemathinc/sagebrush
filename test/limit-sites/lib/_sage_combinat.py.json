@@ -279,6 +279,11 @@
   "owner": "Sage kernel",
   "reason": "the LaTeX sign of an intersection; refuses nothing"
  },
+ "lib/_sage_combinat.py :: _SetOperation._known :: raise NotImplementedError(\"the elements of the %r cannot be listed\" % (self,)) #0": {
+  "class": "coverage",
+  "owner": "Sage kernel",
+  "reason": "A finite formal set whose finite operand is a vector space: its elements are not hashable here."
+ },
  "lib/_sage_combinat.py :: _admit_depth :: if need > limit: #0": {
   "class": "2",
   "disposition": {
