@@ -187,24 +187,32 @@ fn sqrt_mod_prime(a: u64, p: u64) -> Option<u64> {
     }
 }
 
+/// The primes up to root (root <= 2^20), increasing: the sieve of
+/// Eratosthenes. Multiples are crossed out for i <= sqrt(root) only, so no
+/// index is above root + sqrt(root): usize has 32 bits in WebAssembly,
+/// where i * i would overflow from i = 2^16 on.
+fn small_primes(root: usize) -> Vec<u64> {
+    let mut is = vec![true; root + 1];
+    let mut i = 2;
+    while i * i <= root {
+        if is[i] {
+            let mut j = i * i;
+            while j <= root {
+                is[j] = false;
+                j += i;
+            }
+        }
+        i += 1;
+    }
+    (2..=root).filter(|&i| is[i]).map(|i| i as u64).collect()
+}
+
 /// Calls `each` on every prime p <= bound (bound <= 2^40), increasing: a
 /// segmented sieve of Eratosthenes (Shoup, section 5.4, applied to one
 /// window of 2^16 numbers at a time, with the primes up to sqrt(bound)
 /// sieved first). An interrupt check per window.
 fn primes_up_to(bound: u64, mut each: impl FnMut(u64) -> Result<(), String>) -> Result<(), String> {
-    let root = isqrt(bound as i128) as u64;
-    let mut small = vec![true; root as usize + 1];
-    let mut base = vec![];
-    for i in 2..=root as usize {
-        if small[i] {
-            base.push(i as u64);
-            let mut j = i * i;
-            while j <= root as usize {
-                small[j] = false;
-                j += i;
-            }
-        }
-    }
+    let base = small_primes(isqrt(bound as i128) as usize);
     const WINDOW: u64 = 1 << 16;
     let mut lo = 2u64;
     let mut sieve = vec![true; WINDOW as usize];
@@ -1379,6 +1387,21 @@ mod tests {
                 let want: Vec<QPrime> = all.iter().filter(|q| q.norm <= b as i128).copied().collect();
                 assert_eq!(f.primes_of_bounded_norm(b).unwrap(), want, "d = {}, B = {}", d, b);
             }
+        }
+    }
+
+    /// Up to 2^20, the most primes_up_to asks for: 82025 primes (OEIS
+    /// A007053), each prime by trial division. The case that failed with
+    /// 32-bit indices is a root of 65537 and more, so this test is also to
+    /// be run as wasm32-wasip1 (tests/wasm-run.mjs).
+    #[test]
+    fn small_primes_beyond_65537() {
+        let ps = small_primes(1 << 20);
+        assert_eq!(ps.len(), 82025);
+        assert!(ps.windows(2).all(|w| w[0] < w[1]));
+        assert!(ps.iter().all(|&p| ps.iter().take_while(|&&q| q * q <= p).all(|q| p % q != 0)));
+        for r in [0usize, 1, 2, 3, 4, 24, 25, 26, 65536, 65537, 65538, 66049] {
+            assert_eq!(small_primes(r), ps.iter().copied().filter(|&p| p <= r as u64).collect::<Vec<_>>(), "root {}", r);
         }
     }
 

@@ -9,6 +9,11 @@
   "owner": "HMF engine",
   "reason": "the import of the limits' names; it refuses nothing"
  },
+ "engine/hmf/src/defnew.rs :: a_newspace_of_dimension_655_is_admitted :: let o = MaximalOrder::new(&QuatAlg::unramified(f).unwrap()).unwrap(); #0": {
+  "class": "none",
+  "owner": "HMF engine",
+  "reason": "a line of a unit test: the quaternion algebra called unramified; it refuses nothing"
+ },
  "engine/hmf/src/defnew.rs :: a_nonzero_eigenvalue_at_a_square_is_refused :: let o = MaximalOrder::new(&QuatAlg::unramified(f).unwrap()).unwrap(); #0": {
   "class": "none",
   "owner": "HMF engine",

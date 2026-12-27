@@ -128,15 +128,31 @@ pub struct Newspaces {
     new_dims: HashMap<QIdeal, usize>,
 }
 
-/// The number of moduli (each above 2^61) that recover a monic
-/// polynomial over Z of degree d whose roots are at most l in absolute
-/// value: its coefficients are elementary symmetric functions, |e_k| <=
-/// C(d, k) l^k <= (1 + l)^d < 2^(d b), b the bit length of 1 + l, and the
-/// symmetric residues need a product of moduli above 2^(d b + 1). Own
-/// derivation; exact integers.
-fn moduli_needed(d: usize, l: i64) -> u128 {
-    let b = 64 - ((l as u64) + 1).leading_zeros() as u128;
-    (d as u128 * b + 1 + 60) / 61
+/// The moduli that recover a monic polynomial over Z of degree d whose
+/// roots are at most l in absolute value: the first primes of Primes
+/// (just below 2^62) with a product above 2 B, B the largest C(d, k) l^k.
+/// The coefficients are elementary symmetric functions, |e_k| <= C(d, k)
+/// l^k <= B, so their symmetric residues modulo such a product are the
+/// coefficients themselves. Own derivation; exact integers, and no prime
+/// more than this bound needs.
+fn moduli(d: usize, l: i64) -> Vec<u64> {
+    let mut term = BigInt::from(1);
+    let mut most = term.clone();
+    for k in 1..=d {
+        term = term * BigInt::from(l) * BigInt::from(d - k + 1) / BigInt::from(k);
+        if term > most {
+            most = term.clone();
+        }
+    }
+    let most = most * BigInt::from(2);
+    let mut product = BigInt::from(1);
+    Primes::new()
+        .take_while(|&p| {
+            let more = product <= most;
+            product *= BigInt::from(p);
+            more
+        })
+        .collect()
 }
 
 impl Newspaces {
@@ -394,8 +410,8 @@ impl Newspaces {
     /// The eigenvalues of op are at most L = eigenvalue_bound(op) in
     /// absolute value (L bounds the absolute row sums of its matrix, and
     /// every eigenvalue of a matrix is bounded by its infinity norm), so
-    /// moduli_needed(d, L) primes above 2^61 recover the polynomial: the
-    /// number is fixed and checked against MAX_MODULAR_WORK first. The
+    /// the primes moduli(d, L) recover the polynomial: their number is fixed
+    /// and checked against MAX_MODULAR_WORK first. The
     /// result is checked to be monic.
     pub fn new_charpoly(&self, op: &Op) -> Result<Vec<BigInt>, String> {
         self.check_op(op)?;
@@ -404,13 +420,9 @@ impl Newspaces {
         if d == 0 {
             return Ok(vec![BigInt::from(1)]);
         }
-        let need = moduli_needed(d, l);
-        self.check_modular(need)?;
+        let primes = moduli(d, l);
+        self.check_modular(primes.len() as u128)?;
         let eis = self.eisenstein_charpolys(op)?;
-        let primes: Vec<u64> = Primes::new().take(need as usize).collect();
-        if primes.len() as u128 != need || primes.iter().any(|&p| p >> 61 == 0) {
-            return Err("internal error: not enough primes above 2^61".into());
-        }
         let mut res: Vec<Vec<u64>> = vec![];
         for &p in &primes {
             let (new, _) = self.new_charpolys_mod(op, &eis, Modulus::new(p))?;
@@ -565,6 +577,45 @@ impl Newspaces {
 mod tests {
     use super::*;
     use crate::quatalg::QuatAlg;
+
+    /// The moduli suffice (beside the largest coefficient of (x + l)^d,
+    /// expanded), and one fewer wouldn't.
+    #[test]
+    fn the_moduli_are_as_few_as_the_bound_allows() {
+        for d in [0usize, 1, 2, 7, 40, 402, 433] {
+            for l in [0i64, 1, 3, 8, 18, 32, 1 << 20, 1 << 61] {
+                let mut c = vec![BigInt::from(1)];
+                for _ in 0..d {
+                    c.push(BigInt::from(0));
+                    for i in (1..c.len()).rev() {
+                        c[i] = &c[i] + &c[i - 1] * BigInt::from(l);
+                    }
+                }
+                let most = c.iter().max().unwrap() * BigInt::from(2);
+                let ps = moduli(d, l);
+                let product = |ps: &[u64]| ps.iter().fold(BigInt::from(1), |a, &p| a * BigInt::from(p));
+                assert!(product(&ps) > most, "d = {}, l = {}", d, l);
+                assert!(product(&ps[..ps.len() - 1]) <= most, "d = {}, l = {}", d, l);
+            }
+        }
+    }
+
+    /// The level (15727, 803 + sqrt 2) over Q(sqrt 2): its newspace has
+    /// dimension 655, and the polynomial of T_P, P = (sqrt 2), is within the
+    /// limit with the 22 moduli it needs, but not with 33. (The polynomial
+    /// itself: tests/defnew.rs, polynomial_on_a_newspace_of_dimension_655.)
+    #[test]
+    fn a_newspace_of_dimension_655_is_admitted() {
+        let f = QuadField::new(2).unwrap();
+        let o = MaximalOrder::new(&QuatAlg::unramified(f).unwrap()).unwrap();
+        let level = f.ideal(&[QElt::int(15727), QElt::new(803, 1)]).unwrap();
+        let ns = Newspaces::new(&o, &level).unwrap();
+        assert_eq!(ns.new_dimension().unwrap(), 655);
+        let op: Op = vec![(f.primes_above(2).unwrap()[0], 1)];
+        let need = moduli(655, eigenvalue_bound(&op).unwrap()).len() as u128;
+        assert_eq!(need, 22);
+        assert!(ns.check_modular(need).is_ok() && ns.check_modular(33).is_err());
+    }
 
     /// The second answer of new_charpolys_mod, by its definition: times the
     /// new polynomial it is the characteristic polynomial of op on all of
