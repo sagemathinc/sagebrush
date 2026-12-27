@@ -1258,7 +1258,9 @@ export async function mount(root: HTMLElement, host: Host): Promise<void> {
       showBar({ fid: r.entry.fid!, rev, theirs: j.o.kind === "text", by });
     } finally { checking = false; if (again && live()) void check(); }
   };
-  const barBusy = (b: boolean) => { acting = b; keepMine.disabled = useTheirs.disabled = b; };
+  // (over: when the choice under way ends, for who waits to close: autosave.ts settle)
+  let over: Promise<void> | null = null, ended = () => {};
+  const barBusy = (b: boolean) => { acting = b; if (b) over = new Promise((r) => (ended = r)); keepMine.disabled = useTheirs.disabled = b; };
   // Keep mine: this text, written over exactly the revision the bar shows (its fid and rev, taken at the click);
   // a later change makes it a conflict again, nothing written, the bar shown for that one
   keepMine.onclick = async () => {
@@ -1281,7 +1283,7 @@ export async function mount(root: HTMLElement, host: Host): Promise<void> {
       if (!live()) return;
       if ((err as any)?.code === "conflict") { say("Not saved: it was changed again; choose again"); again = true; }
       else say("Not saved: " + String((err as Error)?.message ?? err).slice(0, 200));
-    } finally { if (live()) { barBusy(false); if (again) void check(); } }
+    } finally { over = null; if (live()) { barBusy(false); if (again) void check(); } ended(); }
   };
   // Use theirs: this text first kept as a new file beside it, "name (mine).tex" (else "(mine 2)", … "(mine 20)",
   // made, never written over); only then, and only if nothing was typed meanwhile, their text read and put here
@@ -1316,7 +1318,7 @@ export async function mount(root: HTMLElement, host: Host): Promise<void> {
       say(`Your text is in ${kept}`);
     } catch (err) {
       if (live()) say((made ? `Your text is in ${nameOf(made)}, but theirs couldn't be read: ` : "Not done: your text couldn't be kept as a copy (it is still here): ") + String((err as Error)?.message ?? err).slice(0, 160));
-    } finally { if (live()) { barBusy(false); if (again) void check(); } }
+    } finally { over = null; if (live()) { barBusy(false); if (again) void check(); } ended(); }
   };
 
   // ---- saving as you type (autosave.ts; plan U8 r6): each edit durable at once in this editor's own draft
@@ -1337,6 +1339,7 @@ export async function mount(root: HTMLElement, host: Host): Promise<void> {
       dirty: isDirty,
       rev: () => docRev,
       blocked: () => !!conflict || acting,
+      acting: () => over,
       adopt: (t) => { E.setText(t); edits++; },
       stale: () => showBar({ fid: host.fid, rev: docRev, theirs: true, by: "elsewhere" }),
       readOnly: (ro) => { roSaver = ro; src.readOnly = ro || held; },
