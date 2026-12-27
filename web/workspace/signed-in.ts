@@ -42,12 +42,29 @@ type Turn = { who: string; read: number; from: number; to: number | null };
 /** The account this page itself read last ("" none; null: it has read none): what is made on a page that never asks is
  *  nobody's by this. */
 let readHere: string | null = null;
-/** …and what the number was before the account this page read first came in, and with it: a page opens the files before it
- *  has read whose session it was loaded in, and what it has had open since is that one's. */
-let firstHere: { before: number; with: number } | null = null;
+/** Since when this page has known that nobody is signed in, if it never read an account; else 0. */
+let nobodySince = 0;
+/** …the first account this page read, and what the number was before that one came in, and with it: a page opens the files
+ *  before it has read whose session it was loaded in, and what it has had open since is that one's, and no other's. */
+let firstHere: { who: string; before: number; with: number } | null = null;
+/** (once: the account of a page that has read another before is another one's, also with nobody in between.) `known`: it is
+ *  the one known here now; if it isn't, no number is its. */
+function readFirst(who: string, known = true) {
+  if (!who || firstHere) return;
+  const c = known ? /^(\d+) \S+ (\d+)$/.exec(get(COUNT_KEY) ?? "") : null;
+  firstHere = { who, before: Number(c?.[2] ?? -1), with: Number(c?.[1] ?? -1) };
+}
 
 const get = (k: string): string | null => { try { return typeof localStorage === "undefined" ? null : localStorage.getItem(k); } catch { return null; } };
-const put = (k: string, v: string | null) => { try { if (v === null) localStorage.removeItem(k); else localStorage.setItem(k, v); } catch {} };
+const tried = (k: string, v: string): boolean => { try { localStorage.setItem(k, v); return true; } catch { return false; } };
+/** Room kept for what is written here, for when this browser's storage is full: let go for the write that finds it so. */
+const ROOM_KEY = "sagebrush-signed-in-room";
+/** Whether it is written (a removal always is). */
+function put(k: string, v: string | null): boolean {
+  if (v !== null) return tried(k, v) || (put(ROOM_KEY, null), tried(k, v));
+  try { localStorage.removeItem(k); } catch {}
+  return true;
+}
 function turns(): Turn[] {
   try { const v = JSON.parse(get(TURNS_KEY) ?? "[]"); return Array.isArray(v) ? v.filter((t) => t && typeof t.who === "string" && typeof t.read === "number" && typeof t.from === "number") : []; } catch { return []; }
 }
@@ -63,21 +80,29 @@ export const signedInSince = (): number => turns().at(-1)?.read ?? 0;
 /** What is made here from this time on is undecided: a page asked for the account and has no answer yet (Infinity: none). */
 export const unreadSince = (): number => unread()?.first ?? Infinity;
 
-export type Seen = { n: number; who: string };
+/** `out`: nobody was signed in, as the page read it then, and whoever comes in next may have what was made there. */
+export type Seen = { n: number; who: string; out?: number };
 /** Which account was in here last, and the number of that change: read afresh each time, at once, so it can be asked in a
  *  transaction. A page keeps it from before it opens what is one account's, and asks othersSince before it writes there. */
 export function accountsSeen(): Seen {
-  const m = /^(\d+) (\S+) \d+$/.exec(get(COUNT_KEY) ?? "");
+  const m = /^(\d+) (\S+)(?: \d+)?$/.exec(get(COUNT_KEY) ?? "");
   return m ? { n: Number(m[1]), who: m[2] } : { n: 0, who: turns().findLast((t) => t.who !== "")?.who ?? "" };
 }
 /** Whether another account than `owner` was in here since `before`, whoever is in now. (Nobody had ever been, and `owner` is
  *  the first: no.) */
 export function othersSince(before: Seen, owner: string): boolean {
-  if (firstHere && before.n === firstHere.before && accountsSeen().n === firstHere.with) return false;
-  return othersSinceKept(before, owner);
+  // (that of a page whose first account is another, unless it was the owner's turn by then)
+  if (firstHere && firstHere.who !== owner) { if (before.who !== owner) return true; }
+  else if (firstHere && before.n === firstHere.before && accountsSeen().n === firstHere.with) return false;
+  return changedSince(before, owner);
 }
-/** The same of what an earlier page of this browser kept (pageSeen). */
-export function othersSinceKept(before: Seen, owner: string): boolean {
+/** The same of what an earlier page of this browser kept (pageSeen): also not the owner's if another's page kept it. */
+export const othersSinceKept = (before: Seen, owner: string): boolean => {
+  const { out, who } = before;
+  if (out) return turns().some((t) => t.who !== "" && t.who !== owner && (t.to === null || t.to > out));
+  return (who !== "" && who !== owner) || changedSince(before, owner);
+};
+function changedSince(before: Seen, owner: string): boolean {
   const now = accountsSeen();
   return now.n !== before.n && !(before.n === 0 && before.who === "" && now.n === 1 && now.who === owner);
 }
@@ -100,21 +125,29 @@ export async function setSignedInHere(account: string | null, asked = Date.now()
   const who = account ? await accountHash(account) : "";
   const all = turns(), cur = all.at(-1), now = Date.now();
   readHere = who;
+  nobodySince = who || firstHere ? 0 : nobodySince || now;
   // (it says what is known: what was asked by then has its answer all the same)
-  if (cur && olderThanKnown(asked)) { if (cur.who === who && signedInHere() === who) answered(asked); return; }
+  if (cur && olderThanKnown(asked)) {
+    const known = cur.who === who && signedInHere() === who;
+    readFirst(who, known);
+    if (known) answered(asked);
+    return;
+  }
   if (!cur || cur.who !== who || signedInHere() !== who) {
     if (cur && cur.to === null) cur.to = Math.max(now, cur.read);
     all.push({ who, read: now, from: Math.min(now, unread()?.first ?? now), to: null });
     const seen = accountsSeen();
-    if (who && who !== seen.who) put(COUNT_KEY, `${seen.who === "" && seen.n === 0 ? 1 : Math.max(seen.n + 1, now)} ${who} ${seen.n}`);
-    put(TURNS_KEY, JSON.stringify(shortened(all)));
+    // (storage full, and no room kept: a number no longer than the one it takes the place of, and a shorter list)
+    if (who && who !== seen.who) put(COUNT_KEY, `${seen.who === "" && seen.n === 0 ? 1 : Math.max(seen.n + 1, now)} ${who} ${seen.n}`) || put(COUNT_KEY, `${seen.n + 1} ${who}`);
+    for (let max = MAX_TURNS; !put(TURNS_KEY, JSON.stringify(shortened(all, max))) && max > 2; ) max = max >> 1;
     put(SIGNED_IN_KEY, who);
+    // (as much as there is room for)
+    for (const n of [4096, 1024, 256]) if (get(ROOM_KEY)?.length === n || tried(ROOM_KEY, " ".repeat(n))) break;
     if (typeof dispatchEvent === "function") dispatchEvent(new Event(SIGNED_IN_EVENT));
   }
   // (the same one's, read before the clock was set back: read now)
   else if (cur.read > now) { cur.read = now; cur.from = Math.min(cur.from, now); put(TURNS_KEY, JSON.stringify(all)); }
-  // (once: the account of a page that has read another before is another one's, also with nobody in between)
-  if (who && !firstHere) { const c = /^(\d+) \S+ (\d+)$/.exec(get(COUNT_KEY) ?? ""); firstHere = { before: Number(c?.[2] ?? -1), with: Number(c?.[1] ?? -1) }; }
+  readFirst(who);
   if (asked <= now && asked > lastAsked(now)) put(ASKED_KEY, String(asked));
   // (one asked for before a doubt began, and slow to come, says nothing about it. A doubt from later than now: the clock was
   //  set back since)
@@ -163,9 +196,9 @@ export function accountStill(who: string, asked: number): boolean {
  *  other become one that covers both and what was between: the oldest of one account's, or of one's and nobody's, which stays
  *  that account's; where there are none, the two oldest, which are nobody's own then (MIXED), so another's for each. */
 const MIXED = "*";
-function shortened(all: Turn[]): Turn[] {
+function shortened(all: Turn[], max = MAX_TURNS): Turn[] {
   const joined = (a: Turn, b: Turn): Turn => ({ who: a.who === b.who || !b.who ? a.who : !a.who ? b.who : MIXED, read: b.read, from: Math.min(a.from, b.from), to: b.to === null ? null : Math.max(a.to ?? 0, b.to) });
-  while (all.length > MAX_TURNS) {
+  while (all.length > max) {
     // (never the last, the one that is now)
     const same = all.findIndex((a, i) => i < all.length - 2 && (a.who === all[i + 1].who || !a.who || !all[i + 1].who)), i = Math.max(same, 0);
     all = [...all.slice(0, i), joined(all[i], all[i + 1]), ...all.slice(i + 2)];
@@ -205,6 +238,9 @@ export const OTHERS_WHY = "another account was signed in here since this page wa
 export const LOCKED_WHY = "the files in this browser are an account's My files: sign in as that account to use them here. Nothing of them is lost";
 
 const atLoad = accountsSeen();
+/** Whether another account than the one whose copy of My files this browser's files are was in since this page began: for a page
+ *  that couldn't open them, which has no Workspace to ask. */
+export const othersHere = (): boolean => { const of = filesBound(); return of !== null && othersSince(atLoad, of); };
 /** The account this page began with, for what it keeps for the next one: othersSinceKept says there whether another was in
  *  since. */
-export const pageSeen = (): Seen => (firstHere && atLoad.n === firstHere.before ? { n: firstHere.with, who: readHere ?? "" } : atLoad);
+export const pageSeen = (): Seen => (nobodySince ? { ...accountsSeen(), out: nobodySince } : firstHere && atLoad.n === firstHere.before ? { n: firstHere.with, who: firstHere.who } : atLoad);

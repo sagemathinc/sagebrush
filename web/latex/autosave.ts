@@ -151,12 +151,14 @@ export class AutoSaver {
     this.ui.readOnly(true);
     try {
       const all = await this.drafts.all(this.id.fid).catch(() => [] as Draft[]);
+      // (another account was in since: all of them stay as they are, for the next page)
+      if (this.io.shut?.()) return { recovered: 0, kept: 0 };
       // (per writer, its highest gen)
       const best = new Map<string, Draft>();
       for (const d of all) if (d.writerId !== this.id.writerId && (!best.has(d.writerId) || best.get(d.writerId)!.gen < d.gen)) best.set(d.writerId, d);
       const live = [...best.values()].filter((d) => d.text !== savedText);
       for (const d of best.values()) if (d.text === savedText) await this.drafts.drop(d.fid, d.writerId, d.gen).catch(() => {});
-      if (this.disposed || !live.length) return { recovered: 0, kept: 0 };
+      if (this.disposed || !live.length || this.io.shut?.()) return { recovered: 0, kept: 0 };
       if (live.length === 1 && this.gen === gen0 && !this.ui.blocked()) {
         const d = live[0];
         // (made on an older revision: the bar first, before anything waits, so no write can go out before the person
@@ -171,6 +173,7 @@ export class AutoSaver {
       // (several, or an edit made meanwhile: each kept as a version, none chosen)
       let kept = 0;
       for (const d of live) {
+        if (this.io.shut?.()) break;
         try { await this.io.keepVersion(d.text); await this.drafts.drop(d.fid, d.writerId, d.gen); kept++; } catch {}
       }
       return { recovered: 0, kept };

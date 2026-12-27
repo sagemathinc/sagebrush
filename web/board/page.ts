@@ -67,7 +67,7 @@ import { setSaveGate, IdbPatchStore, openBoardHistoryDb, openHistoryDb, openBlob
 // would keep it in the frame's and exports' build without sync)
 import { Workspace, LIMITS, registerJournalWriter, stripBoard, type Entry } from "../workspace/api";
 import { migrate } from "../workspace/migrate";
-import { filesLocked, LOCKED_WHY, OTHERS_WHY } from "../workspace/signed-in";
+import { filesLocked, LOCKED_WHY, othersHere, OTHERS_WHY } from "../workspace/signed-in";
 import { filesToggle } from "../workspace/files-toggle";
 import { backToAgentsTab } from "../workspace/mode-switch";
 import { filesResize } from "../workspace/resize";
@@ -433,10 +433,12 @@ const storeName = Object.keys(RENAMED).find((o) => RENAMED[o] === source) ?? sou
 const saveKey = KEPT_AS + storeName;
 /** Whether nothing typed here now is kept as the files' own account's: another was in since this page opened them, or they
  * are closed since. */
-const keepsNothing = () => (ws ? ws.others : filesLocked() && !APART);
-// (nor as a version of a board of the files)
-const noVersions = () => (ws ? ws.others : filesLocked());
-setSaveGate(() => (noVersions() ? (ws ? OTHERS_WHY : LOCKED_WHY) : null));
+const keepsNothing = () => (ws ? ws.others : !APART && noVersions());
+// (nor as a version of a board of the files.  With no workspace, one that didn't open in time, as well: what is kept here
+// is brought into the files by the next page)
+const noVersions = () => (ws ? ws.others : filesLocked() || othersHere());
+const keepsNotWhy = () => (ws || !filesLocked() ? OTHERS_WHY : LOCKED_WHY);
+setSaveGate(() => (noVersions() ? keepsNotWhy() : null));
 const local = /^local:[0-9a-f]{12}$/.test(source);
 // (whether a board's code runs in the runner here: an opaque-origin sandboxed frame, design/runner.md; ?runner=0 only
 // on a loopback host, for tests: elsewhere a link could add it to someone else's code; in every browser but WebKit's,
@@ -1498,11 +1500,12 @@ const host: BoardHost = {
       if (fromLocal) return;
       if (unsaved) throw new Error(STORAGE_REFUSED);
       if (local && ws) return wsSave(source.slice(6), d);
-      if (keepsNothing()) throw new Error(ws ? OTHERS_WHY : LOCKED_WHY);
+      if (keepsNothing()) throw new Error(keepsNotWhy());
       try { localStorage.setItem(saveKey, JSON.stringify(d)); } catch { throw new Error(STORAGE_REFUSED); }
       if (local && !listLocal(source.slice(6), d)) throw new Error(STORAGE_REFUSED);
     },
     revert() {
+      if (keepsNothing()) return;
       try { localStorage.removeItem(saveKey); } catch {}
     },
     // (a board of the workspace: its version from elsewhere, when this page's write met it: CORR-AA2-1)
@@ -1543,6 +1546,7 @@ const host: BoardHost = {
     writtenHere(set) {
       const k = saveKey + "#here";
       try {
+        if (keepsNothing()) return localStorage.getItem(k) === "1";
         if (set === true) localStorage.setItem(k, "1");
         else if (set === false) localStorage.removeItem(k);
         return localStorage.getItem(k) === "1";
@@ -1609,7 +1613,8 @@ const host: BoardHost = {
   // TimeTravel: patchflow (in sagebrush-history.js) and a database of its own; not in an exported file
   // (each document its own: by its name beside it in this browser)
   // (the board journal: the journal store's versions, the ones from before it first, through a facade)
-  noVersions: () => source.startsWith("local:") && noVersions(),
+  // (an example's, too, on a page that keeps none of what is changed in it)
+  noVersions: () => keepsNothing() || (source.startsWith("local:") && noVersions()),
   history: file ? undefined : journalOn ? journalHistory : async (id) => {
     const [mod, db] = await Promise.all([import(new URL("../sagebrush-history.js", import.meta.url).href) as Promise<HistoryModule>, openBoardHistoryDb()]);
     return db ? new BoardHistory(mod, new IdbPatchStore(db, historyKey(id), { followPhase: true }), pageMerge).init() : null;
@@ -1618,7 +1623,7 @@ const host: BoardHost = {
   // (the board journal: only the versions from before it, under the document's own name; never the journal's,
   // which documentId's clear replaces)
   dropHistory: file ? undefined : async (id) => {
-    if (journalOn && !id) return;
+    if ((journalOn && !id) || keepsNothing()) return;
     if (journalOn) await BOARD_PAGE_HOOK.beforeDropHistory?.();
     const db = await openBoardHistoryDb();
     if (db) await new IdbPatchStore(db, historyKey(id), { followPhase: true }).drop();

@@ -157,15 +157,40 @@ try {
     ok(says && k.length === 0 && now.includes("OWN = 1") && !now.includes("BEES"), "Agents: a notebook typed in once another account has been in: it says so, nothing of it is saved, no version either", { says, k, now });
     await back(P); await P.send("Page.close").catch(() => {});
   }
+  // ---- a new board on a page that couldn't open the files in time (it is kept beside them, and brought in by the next page)
+  {
+    const letGo = await hold(), P = await tab(0, "/board/?new=python", `!!window.sagebrush?.board`);
+    const type = (t) => P.ev(`window.sagebrush.board.edit((d) => { d.title = ${J(t)}; d.nodes = [{ id: "z", type: "text", x: 0, y: 0, w: 200, h: 80, text: ${J(t)} }]; }).then(() => true, (e) => String(e))`);
+    await type("OWNLATE board"); await sleep(500);
+    const own = (await kept(P, "OWNLATE")).filter((k) => /^sagebrush-board:/.test(k)).length;
+    await letGo(); await other(P); await P.ev(`(localStorage.setItem(${J(COUNT)}, (Date.now() + 2000) + " ${hashOf(A)} 2"), true)`);
+    await type("BEESLATE board");
+    const says = !!(await quiet(P.until(`${OTHER}.test(document.body.innerText)`, 6000)));
+    await sleep(500);
+    const k = await kept(P, "BEESLATE");
+    await back(P); await go(P, 0, "/board/", `!!window.sagebrush?.board`); await sleep(1500);
+    const at2 = await nowhere("BEESLATE"), mine = Object.values(await all(a)).filter((v) => v.includes("OWNLATE")).length;
+    ok(own === 1 && says && k.length === 0 && at2.length === 0 && mine === 1, "board: made on a page that couldn't open the files, and typed in once another account has been in: it says so, none of that is kept, and what was before is in the files", { own, says, k, at2, mine });
+    await P.send("Page.close").catch(() => {});
+  }
   // ---- pages opened while another account is signed in (the files are closed then)
   {
     const EX = "/board/", ready = `!!window.sagebrush?.board`;
     const P = await tab(0, EX, ready);
+    // (its own edit first, kept, and a version)
+    const change = (t) => P.ev(`window.sagebrush.board.edit((d) => { (d.nodes.find((n) => typeof n.text === "string") ?? d.nodes[0]).text = ${J(t)}; }).then(() => true, (e) => String(e))`);
+    const versions = () => P.ev(`(async () => { const d = await new Promise((r) => { const q = indexedDB.open("sagebrush-board-history"); q.onsuccess = () => r(q.result); }); const n = await new Promise((r) => { const q = d.transaction("history").objectStore("history").getAllKeys(); q.onsuccess = () => r(q.result.filter((k) => /examples/.test(String(k[0]))).length); }); d.close(); return n; })()`);
+    const mine0 = () => P.ev(`Object.keys(localStorage).filter((k) => localStorage.getItem(k).includes("OWN example")).length`);
+    await sleep(1500); const did = await change("OWN example"); await sleep(1500);
+    const was = [await versions(), await mine0()];
     await other(P);
     await P.ev(`window.sagebrush.board.edit((d) => { (d.nodes.find((n) => typeof n.text === "string") ?? d.nodes[0]).text = "BEES example, open"; }).then(() => true, (e) => String(e))`);
     await sleep(1000);
     const k = await kept(P, "BEES example");
     ok(k.length === 0, "board: an example changed on a page left open since before the other account: nothing kept", k);
+    await P.ev(`(document.querySelector('[data-sbb="revert"]').onclick(), true)`); await sleep(1500);
+    const now = [await versions(), await mine0()];
+    ok(was[0] > 0 && was[1] === 1 && J(now) === J(was), "board: …no version either, and Revert there takes away neither the copy nor the versions from before", { did, was, now });
     const cookie = await h.signIn(B); origins[0].session(cookie);
     await go(P, 0, "/", `localStorage.getItem("sagebrush-signed-in") === ${J(hashOf(B))}`);
     await go(P, 0, "/board/?new=python", ready); await sleep(500);
@@ -187,7 +212,9 @@ try {
     await reload();
     const at2 = await nowhere("BEES");
     ok(at2.length === 0, "signed in as the files' own account again: nothing of all that is in its files, nor in its other browser", at2);
-    // (nobody signed in, though: what is typed then comes along with the sign-in)
+    // (nobody signed in, though: what is typed then comes along with the sign-in, whoever was in before)
+    origins[0].session(await h.signIn(B));
+    await go(P, 0, "/", `localStorage.getItem("sagebrush-signed-in") === ${J(hashOf(B))}`);
     origins[0].session("");
     await go(P, 0, "/", `localStorage.getItem("sagebrush-signed-in") === ""`);
     await go(P, 0, "/", `[...document.querySelectorAll(".cell textarea")].length > 0`); await sleep(1500);
