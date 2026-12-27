@@ -2427,13 +2427,17 @@ class PermutationGroup:
         return search([])
 
     def is_subgroup(self, other):
-        """Is self a subgroup of other?
+        """Is self a subgroup of other? For anything but a permutation group: are the generators in it?
 
         EXAMPLES::
 
             sage: AlternatingGroup(4).is_subgroup(SymmetricGroup(4)), SymmetricGroup(4).is_subgroup(AlternatingGroup(4))
             (True, False)
+            sage: G = SymmetricGroup(3); G.is_subgroup(G.list()), G.is_subgroup([G.gen(0)])
+            (True, False)
         """
+        if not isinstance(other, PermutationGroup):
+            return all(g in other for g in self.gens())
         result = self._subgroup_query(other, "is_subgroup")
         if isinstance(other, _Projective) and self._n <= other._n:
             # Testing inclusion sifts the subgroup generators in the

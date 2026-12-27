@@ -71,3 +71,33 @@ show("vectors as matrices",
 show("quotients",
      lambda: x.matrix()/x, lambda: x.matrix()/x == I, lambda: matrix(GF(2), 2, [1,1,1,1])/x, lambda: (x.matrix()/x).parent(),
      lambda: x/x.matrix(), lambda: x.matrix()/x.matrix())
+
+# is_subgroup of anything that has members, and of what has none
+C4 = CyclicPermutationGroup(4); c = C4.gen(); D = AdditiveAbelianGroup([4]); M = MatrixGroup([matrix(GF(3), 2, [1,1,0,1])]); m = M.gen(0)
+T = AbelianGroup([]); U = AbelianGroup([1])
+show("an abelian group in groups of other kinds",
+     lambda: [A.is_subgroup(K) for K in (C4, SymmetricGroup(3), GL(2,2), M, D, PermutationGroup([(1,2)]))],
+     lambda: [H.is_subgroup(K) for K in (C4, GL(2,2), D)], lambda: B.is_subgroup(C4),
+     lambda: [A.is_subgroup(K) for K in (B, AbelianGroup([4]), AbelianGroup([4], names="g"), H, ZZ, QQ, GF(5))])
+show("an abelian group in collections",
+     lambda: [A.is_subgroup(K) for K in (Set([a]), Family([a]), Family({1:a}), {a:1}, frozenset([a]), {a:1}.keys(), {1:a}.values(), list(A), tuple(A))],
+     lambda: [A.is_subgroup(K) for K in (Set([a^2]), Family([a^2]), {a^2:1}, {1:a}, Set([]), {}, A.subgroups(), range(3), Set(ZZ), Primes(), IntegerRange(3), vector([1,2]))],
+     lambda: (A.is_subgroup(iter([a])), A.is_subgroup(x for x in [a^2, a])),
+     lambda: [A.is_subgroup(K) for K in ([a,"x"], [None,a], [c,a], [vector([1,2]),a], [1], [(1,2)], [m])],
+     lambda: [H.is_subgroup(K) for K in (Set([a^2]), Family([a^2]), {a^2:1}, Set([a]))],
+     lambda: [B.is_subgroup(K) for K in (Set(B.gens()), {B.0:1, B.1:2}, Set([B.0]))])
+show("no members",
+     lambda: A.is_subgroup(None), lambda: A.is_subgroup("a"), lambda: A.is_subgroup(5), lambda: A.is_subgroup(a), lambda: A.is_subgroup(int),
+     lambda: H.is_subgroup(None), lambda: H.is_subgroup("a"), lambda: U.is_subgroup(None))
+show("trivial groups",
+     lambda: [T.is_subgroup(K) for K in (C4, [], None, "a", 5)], lambda: [U.is_subgroup(K) for K in (C4, [], {}, [U.one()])])
+show("a permutation group in other things",
+     lambda: [C4.is_subgroup(K) for K in ([c], (c,), Set([c]), {c:1}, Family([c]), C4.list(), SymmetricGroup(4))],
+     lambda: [C4.is_subgroup(K) for K in ([c^2], [], Set([]), A, GL(2,2), D, SymmetricGroup(3))],
+     lambda: C4.is_subgroup(None), lambda: C4.is_subgroup("a"), lambda: C4.is_subgroup(5), lambda: C4.is_normal(A))
+show("elements in groups of other kinds",
+     lambda: [a in K for K in (C4, GL(2,2), M, D, ZZ, H, Set([a]), Family([a]), {a:1})],
+     lambda: [g in A for g in (c, m, D.0, 1, "f", None, [1], (1,), a)], lambda: [g in H for g in (a, a^2, c)],
+     lambda: [g in C4 for g in (a, m, D.0)], lambda: [g in GL(2,2) for g in (a, c, D.0)])
+show("subgroups from collections",
+     lambda: [A.subgroup(K).order() for K in (Set([a]), {a:1}, Family([a^2]), iter([a]))], lambda: A.subgroup([c]), lambda: A.subgroup(None))

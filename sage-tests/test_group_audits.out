@@ -96,3 +96,44 @@ quotients
 [0 1]
    [1 0]
 [0 1]
+an abelian group in groups of other kinds
+   [False, False, False, False, False, False]
+   [False, False, False]
+   False
+   [False, True, False, False, False, False, False]
+an abelian group in collections
+   [True, True, True, True, True, True, True, True, True]
+   [False, False, False, False, False, False, False, False, False, False, False, False]
+   (True, True)
+   [True, True, True, True, False, False, False]
+   [True, True, True, False]
+   [True, True, False]
+no members
+   TypeError
+   TypeError
+   TypeError
+   TypeError
+   TypeError
+   TypeError
+   TypeError
+   TypeError
+trivial groups
+   [True, True, True, True, True]
+   [False, False, False, True]
+a permutation group in other things
+   [True, True, True, True, True, True, True]
+   [False, False, False, False, False, False, False]
+   TypeError
+   TypeError
+   TypeError
+   TypeError
+elements in groups of other kinds
+   [False, False, False, False, False, False, True, True, True]
+   [False, False, False, False, False, False, False, False, True]
+   [False, True, False]
+   [False, False, False]
+   [False, False, False]
+subgroups from collections
+   [4, 4, 2, 4]
+   TypeError
+   TypeError

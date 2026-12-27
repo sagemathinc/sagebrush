@@ -333,20 +333,21 @@ class AbelianGroup:
         return _AbelianSubgroup(self, gens, names)
 
     def is_subgroup(self, other):
-        """Whether this group is contained in other, or its generators are among the elements listed.
+        """Whether this group is contained in other: an abelian group, or anything that
+        can be asked for its members, such as a list or a group of another kind.
 
         EXAMPLES::
 
             sage: A = AbelianGroup([4]); a = A.gen()
             sage: A.is_subgroup([a, a^2]), A.is_subgroup([a^2]), A.subgroup([a^2]).is_subgroup(A)
             (True, False, True)
+            sage: A.is_subgroup(CyclicPermutationGroup(4))
+            False
         """
         if self is other:
             return True
-        if isinstance(other, (list, tuple, set, frozenset)):
-            return all(g in other for g in self.gens())
         if not isinstance(other, AbelianGroup):
-            raise TypeError("expected an abelian group or a list of its elements, not %r" % (other,))
+            return all(g in other for g in self.gens())  # (a TypeError for what has no members)
         if not self.gens():
             return True  # (without generators: in every group, as in Sage)
         G, L = self._ambient_lattice()
