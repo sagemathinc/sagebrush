@@ -108,6 +108,9 @@ const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 const wordBefore = (s: string, i: number) => i > 0 && WORD.test(/[\uD800-\uDBFF][\uDC00-\uDFFF]$/.test(s.slice(Math.max(0, i - 2), i)) ? s.slice(i - 2, i) : s[i - 1]);
 const wordAt = (s: string, i: number) => i < s.length && WORD.test(String.fromCodePoint(s.codePointAt(i)!));
 
+/** Where to look on after a match that isn't whole words: one may begin within it ("into to to" has "to to"). */
+const nextIn = (s: string, i: number) => i + (s.codePointAt(i)! > 0xffff ? 2 : 1);
+
 export type Matcher = (text: string, each: (start: number, end: number) => boolean | void) => void;
 
 /** A query's matcher: calls `each` with every match's offsets in a text, in order, until `each` returns false. */
@@ -120,7 +123,7 @@ export function matcher(query: string, o: SearchOptions = {}): Matcher | null {
     re.lastIndex = 0;
     for (let m; (m = re.exec(text)); ) {
       const a = m.index, b = a + m[0].length;
-      if (o.wholeWord && (wordBefore(text, a) || wordAt(text, b))) continue;
+      if (o.wholeWord && (wordBefore(text, a) || wordAt(text, b))) { re.lastIndex = nextIn(text, a); continue; }
       if (each(a, b) === false) return;
     }
   };
@@ -138,8 +141,9 @@ export function* matches(text: string, query: string, o: SearchOptions = {}, ste
     let done = at;
     re.lastIndex = 0;
     for (let m; (m = re.exec(part)); ) {
-      const a = at + m.index, b = (done = a + m[0].length);
-      if (o.wholeWord && (wordBefore(text, a) || wordAt(text, b))) continue;
+      const a = at + m.index, b = a + m[0].length;
+      if (o.wholeWord && (wordBefore(text, a) || wordAt(text, b))) { re.lastIndex = (done = nextIn(text, a)) - at; continue; }
+      done = b;
       yield [a, b];
     }
     if (end >= text.length) return;

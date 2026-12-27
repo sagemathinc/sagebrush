@@ -17,7 +17,7 @@ import { plainBox } from "./plain-box.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-const mine = await inParts(import.meta.url, 4, 35);
+const mine = await inParts(import.meta.url, 4, 36);
 let fails = 0, checks = 0;
 const ok = (id, cond, msg, detail) => {
   checks++;
@@ -331,6 +331,21 @@ try {
     const one = await size(row(17, "a", 16240)), two = await size(row(17, "\u6f22", 6900));
     ok("HN-size", one.bytes <= 262144 && two.bytes <= 262144 && one.bytes > 200000 && two.bytes > 200000, "the new chats kept are 256 KiB at most as they're stored, in any script", [one.bytes, two.bytes]);
     ok("HN-size-ids", one.ids.length === 18 && two.ids.length === 18, "…and whose the others are stays known", [one.ids.length, two.ids.length]);
+  });
+
+  await part("HN-turns-kept", async () => {
+    // (a chat with its reply all in: nothing more comes from its host that would have the page keep it anew)
+    const A = await tab(); await A.fresh("hello there"); await A.enter();
+    await A.until(`!!document.querySelector("#log .turn") && document.querySelector("#stop").hidden`); await sleep(2500);
+    const id = await A.shown(), row = `document.querySelector("#reader-list .rl-row")`;
+    await A.ev(`(document.querySelector('.rd-toggle [data-view=turns]').click(), true)`); await A.until(`!!${row}`);
+    await A.ev(`(${row}.querySelector(".rl-star").click(), ${row}.click(), true)`); await A.until(`!document.querySelector("#reader-bar").hidden`);
+    await A.ev(`(document.querySelector("#reader-bar .rb-mark").click(), true)`); await A.until(`!!${row}`);
+    const how = () => A.ev(`(() => { const r = ${row}; return r && document.body.classList.contains("reader-list") ? [r.classList.contains("unread"), !!r.querySelector(".rl-star.on")].join() : "the chat"; })()`);
+    const was = await how(); await sleep(1500);
+    await A.reload(); if ((await A.shown()) !== id) await A.pick(id);
+    await A.seen(`!!${row}`, 5000); await sleep(500);
+    ok("HN-turns-kept", was === "true,true" && (await how()) === "true,true", "a host's chat in Turns, starred and marked unread, the page loaded again: all as it was", { was, now: await how() });
   });
 
   await part("HN-out", async () => {

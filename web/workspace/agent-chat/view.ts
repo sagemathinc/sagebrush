@@ -51,6 +51,9 @@ export function steerTag(e: UserEntry): string {
   return STEERING;
 }
 
+/** Why a message of the person's that the agent refused went nowhere: a steer's, or one that was to begin a turn. */
+export const undelivered = (e: UserEntry): string => (e.mode === "steer" || e.receipt_reason === "busy" ? steerTag(e) : "Not delivered: the agent didn't take it");
+
 function disclosure(e: UserEntry) {
   if (typeof e.context !== "string" || !e.context) return "";
   const label = e.receipt === "rejected" ? "Task updates weren’t sent to the agent"
@@ -97,7 +100,7 @@ export function userNode(e: UserEntry, md: (src: string) => string, un: Unsent =
     answersTag(e) +
     (e.doubt ? `<div class="tag" role="status">No answer${un.doubt ? ` from ${esc(un.doubt.host)}` : ""} yet: it may have arrived</div>` : e.unsent && !(un.gone !== undefined && e.unsent_why === "page") ? `<div class="tag">${UNSENT[cls(e.unsent_why ?? "", ["full", "over", "disconnected", "run", "page", "turn"]) as "full"] ?? UNSENT.unknown}</div>` : e.steers && un.gone === undefined ? `<div class="tag">${STEERING}</div>` : e.mode === "queued" ? `<div class="tag">${un.gone !== undefined ? `Queued: ${esc(un.gone)} can't be used here now` : un.waitsFor === undefined ? "Queued: sent when the current turn ends" : `Queued for ${esc(un.waitsFor)}: sent once ${esc(un.waitsFor)} is connected and says it doesn't have it`}</div>` : "") +
     (e.mode === "note" ? `<div class="tag">Note: not sent to the agent</div>` : "") +
-    (e.mode === "steer" ? `<div class="tag">${steerTag(e)}</div>` : "") +
+    (e.mode === "steer" ? `<div class="tag">${steerTag(e)}</div>` : e.mode === "sent" && e.receipt === "rejected" ? `<div class="tag">${undelivered(e)}</div>` : "") +
     disclosure(e);
   const doubt = e.doubt && un.doubt;
   if (doubt || (e.mode === "queued" && (un.send || un.remove))) {

@@ -1240,6 +1240,7 @@ const hostAgents: import("./state").HostAgents = {
     if (!has()) await l.chats.refresh();
     return has();
   },
+  keep(id) { const l = hostOf(id); if (l) keep(l, id); },
   reading: (id) => loads.has(id),
   placesChanged,
   past,

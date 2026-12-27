@@ -36,6 +36,10 @@ const CHATS = [
     user("u2", "fruit?"), turn("t2", [said("m2", "one kiwi")]),
     user("u3", "and then?"), turn("t3", [], { state: "error", outcome: "error", error: { code: "claude_login_expired", message: "RAW ERROR SAMPLE" } }),
   ], { reader: READ }),
+  chat("far", Array.from({ length: 100 }, (_, i) => [user(`f${i}`, `number ${i}`), turn(`tf${i}`, [said(`mf${i}`, "ok")], i === 50 ? { meta: { priority: "high" } } : {})]).flat(), { reader: { ...READ, u: ["u:f33"] } }),
+  chat("diff", [user("c1", "change it"), turn("tc", [{ kind: "tool", call: "k1" }, { kind: "tool", call: "k2" }], { tools: {
+    k1: { call: "k1", tool: "edit", name: "Edit", summary: "a.py", status: "ok", output: "", diff: { path: "a.py", before: "x = 0\ngauge = 1\ny = 0", after: "x = 0\ngauge = 2\ny = 0" } },
+    k2: { call: "k2", tool: "edit", name: "Edit", summary: "b.py", status: "ok", output: "", diff: { path: "gauge.py", before: "a = 1", after: "a = 1\nold gauge = 3" } } } })]),
   chat("more", [user("w1", "where?"), turn("tw", [said("mw", "at the goalpost")], { started: 6000, finished: 6005 }), user("w2", "thanks"), turn("tx", [said("mx", "ok")])], { reader: { ...READ, w: 5500 } }),
   chat("split", [user("s1", "go"), turn("ts", [said("ms", "first kiwi"), { kind: "steer", id: "s2" }, said("ms", "second kiwi")]), user("s2", "keep going", { mode: "steer", receipt: "delivered" })]),
   chat("beeps", [user("b1", "beep ".repeat(10_005)), turn("tb", [said("mb", "last beep")])]),
@@ -87,7 +91,7 @@ try {
     await send("Page.navigate", { url: `${origin}/agents/?speed=20&ui=next&chat` });
     if (!(await until(`location.pathname === '/agents/' && document.readyState === 'complete' && !!document.querySelector('#editor .mb') && !!window.__sbFind`))) throw new Error("the page didn't load");
     // (…and the chat drawn: its Turns list, or its log)
-    if (!early && !(await until(`document.body.classList.contains('reader-list') ? document.querySelectorAll('#reader-list .rl-row').length === 3 : !!document.querySelector('#log .turn')`))) throw new Error("the chat wasn't drawn");
+    if (!early && !(await until(`document.body.classList.contains('reader-list') ? document.querySelectorAll('#reader-list .rl-row').length >= 3 : !!document.querySelector('#log .turn')`))) throw new Error("the chat wasn't drawn");
     await sleep(300);
   };
   const key = async (key, code, vk, modifiers = 0, text) => { for (const type of ["keyDown", "keyUp"]) await send("Input.dispatchKeyEvent", { type, key, code, windowsVirtualKeyCode: vk, modifiers, ...(text && type === "keyDown" ? { text } : {}) }); };
@@ -374,6 +378,76 @@ try {
     await open("split");
     const same = await from("kiwi", "split"), other = await from("mango", "notes");
     ok("ST-search-home", !same.home && same.chat === "split" && same.inView && !other.home && other.chat === "notes" && other.inView, "Search chats from Home: the result's chat is shown, at its place, the chat of before Home too", { same, other });
+  }
+
+  // ---- Search chats: a result in a changed file is the line the change left, never the one it took away
+  {
+    await open("split");
+    const lit = () => ev(`(() => { const r = [...(CSS.highlights?.get('sb-find-cur') ?? [])][0], e = r?.startContainer.parentElement; return { words: r?.toString() ?? null, line: e?.className, text: e?.textContent }; })()`);
+    await search("gauge");
+    const n = await ev(`document.querySelectorAll('.sb-cs-group[data-chat="diff"] .sb-cs-hit').length`);
+    await hit("diff", 0);
+    const first = await lit(), marks = (await look()).marks;
+    await search("old gauge");
+    await hit("diff", 0);
+    const second = await lit();
+    ok("ST-search-diff", first.words === "gauge" && first.line === "dl add" && first.text === "+gauge = 2" && marks === 2 && second.words === "old gauge" && second.text === "+old gauge = 3", "a word in a changed file, found: the added line's, the removed one not marked", { n, first, marks, second });
+    // (the file's name has it too: that match isn't a line's)
+    await click(".sb-find button[aria-label='Close find']");
+    await find("gauge");
+    const all = [];
+    for (let k = 0; k < 3; k++) { all.push((await lit()).text ?? null); await key("Enter", "Enter", 13); await sleep(150); }
+    ok("ST-find-diff", JSON.stringify([...all].map(String).sort()) === JSON.stringify(["+gauge = 2", "+old gauge = 3", "null"]), "…each match its own line, one in the file's name none", all);
+  }
+
+  // ---- a long list: its unread turn gone to is below the list's head; with High only, there's none to go to
+  {
+    const at = () => ev(`(() => { const r = document.querySelector('#reader-list .rl-row.sel')?.getBoundingClientRect(), h = document.querySelector('#reader-list .rl-head').getBoundingClientRect(), l = document.getElementById('reader-list').getBoundingClientRect(); return r ? { id: document.querySelector('#reader-list .rl-row.sel').dataset.id, under: Math.max(0, h.bottom - r.top), past: Math.max(0, r.bottom - l.bottom) } : null; })()`);
+    const seen = [];
+    for (const width of [1400, 700]) {
+      await open("far", width);
+      await click("#reader-list .rl-unread");
+      seen.push(await steady(at, (x) => x?.id === "u:f33" && !x.under && !x.past));
+    }
+    ok("ST-unread-seen", seen.every((x) => x?.id === "u:f33" && x.under === 0 && x.past === 0), "an unread turn far up the list, gone to: all of its row is in view", seen);
+    await open("far");
+    await click("#reader-list .rl-hi");
+    const button = await ev(`(() => { const b = document.querySelector('#reader-list .rl-unread'); return { off: b.disabled, words: b.textContent }; })()`);
+    await click('#reader-list .rl-row[data-id="u:f50"]');
+    await when((l) => l.turn === "u:f50");
+    const bar = await ev(`document.querySelector('#reader-bar .rb-unreadn').hidden`);
+    ok("ST-high-unread", button.off && button.words === "No unread" && bar, "High only, the one unread turn not high: no unread to go to is offered", { button, bar });
+  }
+
+  // ---- Home over an open turn: what comes, or is marked, meanwhile stays unread till it's seen
+  {
+    /** The chat "turns" as another tab changes it. */
+    const elsewhere = (change) => ev(`(async () => {
+      const db = await new Promise((r, no) => { const q = indexedDB.open("sagebrush-agents-chats"); q.onsuccess = () => r(q.result); q.onerror = () => no(q.error); });
+      await new Promise((r, no) => { const tx = db.transaction("threads", "readwrite"), s = tx.objectStore("threads"), q = s.get("turns");
+        q.onsuccess = () => { const x = q.result, t = JSON.parse(x.json); ${change}; s.put({ ...x, rev: x.rev + 1, at: Date.now(), times: undefined, json: JSON.stringify(t) }); };
+        tx.oncomplete = r; tx.onerror = () => no(tx.error); });
+      db.close();
+      const c = new BroadcastChannel("sagebrush-agents-chats-v1"); c.postMessage({ chats: ["turns"], from: "another tab" }); c.close();
+    })()`);
+    const badge = `(document.querySelector('.rd-n').hidden ? "0" : document.querySelector('.rd-n').textContent)`;
+    const got = {};
+    for (const [how, change] of [["marked", `t.reader = { ...t.reader, u: ["u:u2"] }`], ["a reply", `const e = t.entries.find((e) => e.turn_id === "t2"); t.entries.splice(t.entries.indexOf(e) + 1, 0, { ...e, turn_id: "t2b", answers: "u2", started: 9000, finished: 9005 }); e.answers = "u2"`]]) {
+      await open("turns");
+      await click('#reader-list .rl-row[data-id="u:u2"]');
+      await when((l) => l.turn === "u:u2");
+      // (kept as read here, before the other tab goes on from it)
+      await ev(`window.__sbChatStore.flush()`);
+      await click("#brand");
+      await until(`document.body.classList.contains('file-main')`);
+      await elsewhere(change);
+      const n = await steady(() => ev(badge), (x) => x === "1");
+      await ev(`window.__sbChatStore.flush()`);
+      const kept = await steady(() => ev(badge), (x) => x === "1");
+      await click('#threads .thread[data-thread="turns"]');
+      got[how] = [n, kept, await steady(() => ev(badge), (x) => x === "0")];
+    }
+    ok("ST-home-unread", Object.values(got).every((x) => x.join() === "1,1,0"), "a turn open behind Home, marked unread elsewhere or with a new reply: unread till the chat is shown again", got);
   }
 
   // ---- Search chats where its place is folded or away

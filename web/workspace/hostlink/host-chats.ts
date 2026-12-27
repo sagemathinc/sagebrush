@@ -29,6 +29,7 @@
 import { writtenOut } from "./hidden";
 import { unmarked } from "./unmarked";
 import { apply, newThread, runningTurn, type Thread, type Turn, type UserEntry } from "../agent-chat/events";
+import { mergeReader } from "../agent-chat/reader-model";
 import type { Reply } from "./host-client";
 import { InTurn, type Place, type Till } from "./in-turn";
 import type { Fate } from "./sent-record";
@@ -243,6 +244,9 @@ export class HostChats {
     // (a file opened beside it meanwhile stays)
     const files = c.thread.artifacts.filter((a) => !a.turn_id && !k.thread.artifacts.some((x) => x.id === a.id));
     c.thread.artifacts = [...k.thread.artifacts, ...files]; c.thread.closed = k.thread.closed; c.thread.applied_seq = k.thread.applied_seq; c.thread.asked = k.thread.asked;
+    // (its Turns view, its stars and unread marks too, with what the person has chosen here meanwhile)
+    const was = k.thread.reader, now = c.thread.reader;
+    if (was) c.thread.reader = now ? { ...mergeReader(undefined, { ...now, w: undefined }, was), ...(now.v ? { v: now.v } : {}) } : was;
     c.last = k.last; c.turnSeq = k.turnSeq;
   }
   /** What to keep of a conversation: null while a message in it hasn't reached the host. */
@@ -768,6 +772,8 @@ export class HostChats {
         const steer = p.steer === true && !!runningTurn(t);
         const entry: UserEntry = { kind: "user", id: p.id, text: p.text, mode: steer ? "steer" : "sent", time: e.t };
         if (steer) entry.receipt = "steering";
+        // (one that begins a turn names it)
+        else if (typeof p.turn_id === "string") entry.ran = p.turn_id;
         if (typeof p.answers === "string" && QUESTION_ID_RE.test(p.answers)) entry.answers = t.asked?.[p.answers]?.text ?? p.answers;
         // (an answer that never reached the agent, sent again: here now, not where it was)
         if (user(p.id)) {
@@ -797,6 +803,10 @@ export class HostChats {
         } else if (p.state === "queued") {
           if (u.mode === "steer") { u.receipt = "queued"; if (typeof p.reason === "string") u.receipt_reason = p.reason; }
           else u.mode = "queued";
+        } else if (p.state === "started") {
+          // (it waited, and its turn begins: the one the host names, with any others that waited)
+          if (u.mode === "queued" || (u.mode === "steer" && u.receipt === "queued")) { u.mode = "sent"; delete u.receipt; delete u.receipt_reason; }
+          if (typeof p.turn_id === "string") u.ran = p.turn_id;
         } else if (p.state === "dropped") dropped(u); // (Stop dropped it before it ran: the host says which, each one)
         break;
       }
@@ -886,6 +896,7 @@ export function foldEvents(conversation: string, title: string, agent: AgentKind
 
 /** A message that waited and was dropped (its turn was stopped): shown as not sent. */
 function dropped(u: UserEntry) {
+  delete u.ran;
   if (u.mode === "steer") { u.receipt = "rejected"; delete u.receipt_reason; }
   else u.mode = "note";
 }
