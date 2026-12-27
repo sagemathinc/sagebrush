@@ -6757,7 +6757,7 @@ def _in(x, s, pos=None, op="in"):
     if isinstance(s, (MSeq, MRange, MSet)) and _FUN_FIELDS and (_ratfun().holds_functions(x) or _ratfun().holds_functions(s)):
         return _ratfun().member(x, s, op, pos)
     if isinstance(x, (MTuple, MSeq, MRange, MSet)) and isinstance(s, (MSeq, MSet)):
-        w = _witness_elt(s)
+        w = _more().ring_witness(s)
         if w is not None and (_takes_numbers(w) or _takes_numbers(x) or _more().has_residue(x)):
             try:
                 x = _more().number_places(x, w)

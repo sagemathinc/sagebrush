@@ -1131,17 +1131,20 @@ def number_places(x, w):
     of a finite field or a residue ring, or a square matrix, is taken into that one's ring (3 beside GF(2)!1 is 1, and 1
     beside a matrix the identity).  A residue or a finite field's element beside a number or another residue is taken as
     it is alone (residue_like).  Elsewhere for 1/2 beside an integral matrix and for a matrix beside a number;
-    NoUniverse for 1/5 beside an element of GF(5) and for a string or a truth value beside any of them.
+    NoUniverse for 1/5 beside an element of GF(5), for a string or a truth value beside any of them, and for a residue
+    or a finite field's element beside a real number, a tuple or a collection.
 
     rewritten from public sources: Magma 2.18's printed answers (test/magma/universe-parents.ts).
     """
+    if _residue(x) and isinstance(w, _NOT_NUMBERS) or _residue(w) and isinstance(x, (MReal, MSet, MTuple)):
+        raise NoUniverse(0)
     if isinstance(w, MTuple):
         if not isinstance(x, MTuple) or len(x) != len(w):
             return x  # (not of w's kind: for the comparison that follows)
         placed = [number_places(*pair) for pair in zip(x, w)]
         return MTuple(placed) if any(p is not c for p, c in zip(placed, x)) else x
     if isinstance(w, (MSeq, MRange, MSet)):
-        alike = isinstance(x, MSet) and x.kind == w.kind if isinstance(w, MSet) else isinstance(x, (MSeq, MRange))
+        alike = isinstance(x, MSet) and (x.kind == "multi") == (w.kind == "multi") if isinstance(w, MSet) else isinstance(x, (MSeq, MRange))
         inner, own = (ring_witness(w), ring_witness(x)) if alike else (None, None)
         if inner is None or not _m._takes_numbers(inner) and not isinstance(own, _smat.Matrix) and not has_residue(own):
             return x
@@ -1165,8 +1168,36 @@ def number_places(x, w):
     return y
 
 
+_NOT_NUMBERS = (MReal, bool, str, MTuple, MSeq, MRange, MSet)
+
+
 def ring_witness(s):
-    """An element of the collection s, also when it was made over a finite field, a residue ring or the numbers."""
+    """An element of the collection s, also when it was made over a finite field, a residue ring or the numbers. Where it
+    is or holds an empty collection, a later element's is taken for that one: {3} for {{}, {3}}."""
+    y = first_witness(s)
+    if hollow(y):
+        for z in s.items if isinstance(s, MSet) else s:
+            y = _unhollowed(y, z)
+            if not hollow(y):
+                break
+    return y
+
+
+def hollow(y):
+    """Whether y is or holds an empty collection, as far as its first elements tell."""
+    if isinstance(y, MTuple):
+        return any(map(hollow, y))
+    return isinstance(y, (MSeq, MSet)) and (not len(y) or hollow(first_witness(y)))
+
+
+def _unhollowed(y, z):
+    """y with its empty collections replaced by those that z, an element of the same universe, has in their places."""
+    if isinstance(y, MTuple) and isinstance(z, MTuple) and len(y) == len(z):
+        return MTuple([_unhollowed(*pair) for pair in zip(y, z)])
+    return z if hollow(y) and isinstance(z, (MSeq, MRange, MSet)) and len(z) else y
+
+
+def first_witness(s):
     y = _m._witness_elt(s)
     if y is None and len(s):
         U = _m._fixed_universe(s)
@@ -1181,6 +1212,10 @@ def has_residue(x):
         return any(map(has_residue, x))
     if isinstance(x, (MSeq, MRange, MSet)):
         return has_residue(ring_witness(x))
+    return _residue(x)
+
+
+def _residue(x):
     return isinstance(x, _MResElt) or _m._is_ff(x)
 
 
