@@ -1,4 +1,9 @@
 {
+ "lib/_matlab_plot.py ::  :: _BIN_OPTIONS = (\"binedges\", \"numbins\", \"binlimits\", \"binwidth\", \"binmethod\", \"normalization\") #0": {
+  "class": "none",
+  "owner": "matlab",
+  "reason": "names of a histogram's bin options and its bins computed from a given number or width; no limit"
+ },
  "lib/_matlab_plot.py ::  :: _SCENE_MAX_DRAWN = 1000000 #0": {
   "class": "1",
   "owner": "visualization/display",
@@ -58,6 +63,21 @@
   "class": "none",
   "owner": "MATLAB front end",
   "reason": "axis limit properties and their messages, not resource limits"
+ },
+ "lib/_matlab_plot.py :: Histogram.set_prop :: edges = _hist_edges([], _num_bins(value, \"histogram\"), limits=(old[0], old[-1]), name=\"histogram\") #0": {
+  "class": "none",
+  "owner": "matlab",
+  "reason": "names of a histogram's bin options and its bins computed from a given number or width; no limit"
+ },
+ "lib/_matlab_plot.py :: Histogram.set_prop :: edges = _hist_edges([], limits=(old[0], old[-1]), width=_f(value), name=\"histogram\") #0": {
+  "class": "none",
+  "owner": "matlab",
+  "reason": "names of a histogram's bin options and its bins computed from a given number or width; no limit"
+ },
+ "lib/_matlab_plot.py :: Histogram.set_prop :: if k.lower() in (\"binlimits\", \"binmethod\", \"bincounts\"): #0": {
+  "class": "none",
+  "owner": "matlab",
+  "reason": "names of a histogram's bin options and its bins computed from a given number or width; no limit"
  },
  "lib/_matlab_plot.py :: _axis_tight :: \"\"\"axis tight: the x and y limits automatic, with the limit method 'tight' (MathWorks' XLimitMethod): the data's #0": {
   "class": "none",
