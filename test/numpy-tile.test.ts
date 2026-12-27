@@ -28,3 +28,20 @@ for a in (np.arange(3), np.arange(6).reshape(2, 3), np.array(5.0), np.arange(4, 
         bad += not (t.shape == w.shape and t.dtype == a.dtype and t.tolist() == w.tolist())
 print(bad)`), "0");
 });
+
+test("np.tile: what can't be made is refused before anything is copied, and empty arrays have the exact lengths (NumPy 2.5.1)", () => {
+  assert.deepEqual(run(`import numpy as np
+def t(a, r):
+    try: print(np.tile(a, r).shape)
+    except Exception as e: print(type(e).__name__, e)
+e = lambda *d: np.empty(d, 'u1')
+t("x", 2**66); t(np.ones(2), (0, 2**66)); t(np.ones(2), (2**66, 0))
+t("abc", 2**60); t(np.ones(3), 2**62); t(np.ones((2, 2), 'u1'), (2**62, 1)); t(np.ones(2), (2**62, 2**62)); t(e(0, 2), (2**62, 2**61))
+t(e(0, 3), (2**63 + 1)//3); t(e(0, 3), 2**66); t(e(0, 2), (2**66, 0)); t(e(0, 2**48 + 3), 160); t(np.ones((2, 1), '>i2'), (3, 0))
+print(np.tile(np.ones(2, '>i2'), 0).dtype, np.tile([], 3).dtype, np.tile(5, ()).shape)
+try: np.tile(np.ones(1), 2**45)
+except MemoryError: print("no room")`, "--max-old-space-size=96").split("\n"), [
+    ...Array(3).fill("OverflowError Python int too large to convert to C long"),
+    ...Array(4).fill("ValueError array is too big; `arr.size * arr.dtype.itemsize` is larger than the maximum possible size."), "(0, 4611686018427387904)",
+    ...Array(2).fill("ValueError Maximum allowed dimension exceeded"), "(0, 0)", "(0, 45035996273705440)", "(6, 0)", ">i2 float64 ()", "no room"]);
+});

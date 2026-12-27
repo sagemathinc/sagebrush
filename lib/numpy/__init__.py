@@ -7892,11 +7892,20 @@ def tile(A, reps):
         if unknown:
             raise ValueError("cannot reshape array of size 0 into shape (%s)" % text[1:])
         return A.reshape(shape)
+    # (what can't be made is refused before any copy is, from the exact lengths and in NumPy's order: a count that is no
+    # C long while A has elements, then the result's shape and size)
+    if A.size and _builtins.any(r > (1 << 63) - 1 for r in reps):
+        raise OverflowError("Python int too large to convert to C long")
+    shape = tuple(s * r for s, r in zip(A.shape, reps))
+    if 0 in shape:
+        return empty(shape, A.dtype)
+    size = _math.prod(shape) * A.dtype.itemsize
+    if size >= 1 << 63:
+        raise ValueError("array is too big; `arr.size * arr.dtype.itemsize` is larger than the maximum possible size.")
+    if size >= 1 << 28:
+        empty(shape, A.dtype)  # (whether there is room for it)
     for ax, r in enumerate(reps):
-        if r == 0:
-            # (no copies: the axis is empty, as NumPy's tile gives)
-            A = A[(slice(None),) * ax + (slice(0, 0),)]
-        elif r != 1:
+        if r != 1:
             A = _of_dtype(_copies(A, r, ax), A.dtype)
     return A
 
