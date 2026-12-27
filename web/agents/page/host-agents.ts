@@ -472,7 +472,7 @@ function listed(l: Live) {
   l.known = there;
   const ask = left.filter((c) => !l.doubted.has(c));
   for (const c of ask) l.doubted.set(c, was.get(c) ?? null);
-  lists[l.record.id] = keptList([...l.chats.chats.map(({ approvals: _, ...c }) => c), ...[...l.doubted].flatMap(([id, c]) => (c && !there.has(id) ? [c] : []))]);
+  lists[l.record.id] = keptList([...l.chats.chats.map(({ approvals: _, lastReply: _reply, wakes: _wakes, ...c }) => c), ...[...l.doubted].flatMap(([id, c]) => (c && !there.has(id) ? [c] : []))]);
   writeJson(LISTS, lists);
   // (a new chat's, made there and not written in by it, that someone has written in since: a chat of its own)
   for (const d of drafts.values()) if (d.host === l.record.id && !d.making && used(l, d.made)) { d.made = undefined; d.key = newHostChat(); }
@@ -1556,7 +1556,7 @@ const hostAgents: import("./state").HostAgents = {
       // (one there that no one has written in or named, with no file open beside it, isn't listed but as the one shown, as
       //  in this browser)
       const empty = (c: ChatSummary) => !l.chats.thread(c.id)?.artifacts.length && !c.last && !c.title && !c.running && !c.queued && !pins[c.id] && c.id !== state.current && !attaching.has(c.id) && !hasDraft(c.id);
-      const mine = l.chats.chats.filter((c) => !making(c) && (c.last || !made.has(c.id)) && !empty(c)).sort((a, b) => b.updated - a.updated).map((c) => ({ id: c.id, title: titleOf(c), tags: tagsOf(c), updated: c.updated, pinned: !!pins[c.id], running: !!c.running && !!l.link.client, ...asksOf(c) }));
+      const mine = l.chats.chats.filter((c) => !making(c) && (c.last || !made.has(c.id)) && !empty(c)).sort((a, b) => b.updated - a.updated).map((c) => ({ id: c.id, title: titleOf(c), tags: tagsOf(c), updated: c.updated, activeSince: c.activeSince, lastReply: c.lastReply, wakes: c.wakes, pinned: !!pins[c.id], running: !!c.running && !!l.link.client, ...asksOf(c) }));
       const fresh = its.map((d) => ({ id: d.thread.id, title: d.thread.title, tags: d.tags, updated: Infinity, pinned: !!pins[d.thread.id], running: d.making, waiting: false, questions: [] }));
       return { id: l.record.id, name: l.record.name, state: stateOf(l), words: words(l), none: l.link.no?.short, update: updatesOf(l.link).ready ?? undefined, chats: [...[...fresh, ...mine].filter((c) => c.pinned), ...[...fresh, ...mine].filter((c) => !c.pinned)] };
     });

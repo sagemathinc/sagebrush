@@ -7,9 +7,8 @@ import { calledTag, projectNames } from "../project-names";
 import { showChat } from "./home";
 import { hooks } from "./hooks";
 import { openMemoryWindow } from "./memory";
-import { type Agent, agentsIn, coordinatorOf, worksWith } from "./project-who";
+import { activity, localActivity, type Agent, agentsIn, coordinatorOf, worksWith } from "./project-who";
 import { coordinate, dialog, rename } from "./projects";
-import { ago } from "./questions";
 import { isRunning, state } from "./session";
 import { leadSign } from "./sidebar";
 import { hostAgents } from "./state";
@@ -22,16 +21,23 @@ export function openProjectPage(id: string) {
   const d = dialog(calledTag(id)), head = d.querySelector("h3")!, button = (textContent: string, onclick: () => void, className = "") => el("button", { type: "button", textContent, onclick, className });
   d.classList.add("host-page-dlg", "project-page");
   const list = el("div", { className: "pp-list" }), none = el("p", { className: "muted", textContent: "No agents yet. Drag one here in the chat list, or start a new chat." }), count = el("span", { className: "hp-v" });
-  const rows = new Map<string, { el: HTMLElement; now: HTMLElement; name: HTMLElement; as: HTMLElement; at: HTMLElement; said: string; called: string }>();
+  const rows = new Map<string, { el: HTMLElement; now: HTMLElement; line: HTMLElement; wake: HTMLElement; name: HTMLElement; as: HTMLElement; at: HTMLElement; said: string; called: string }>();
   /** One agent's line: its chat's name, what others call it, its computer, and how it is. A press shows its chat. */
   function row(a: Agent, lead?: string) {
+    const off = a.host.state !== "on", info = activity(a, off);
     let r = rows.get(a.chat);
     if (!r) {
       const name = el("span", { className: "pp-name" }), as = el("span", { className: "pp-as" }), at = el("span", { className: "pp-at" }), now = el("span", { className: "pp-now" });
-      const b = button("", () => { d.close(); if (a.host.id) hostAgents?.open(a.chat); else void showChat(a.chat); }, "pp-row");
+      const line = el("span", { className: "pp-line" }), wake = el("span", { className: "pp-wake" });
+      const b = button("", () => {
+        d.close();
+        if (!a.host.id) void showChat(a.chat);
+        else if (b.dataset.question) hostAgents?.answer(a.chat, b.dataset.question);
+        else hostAgents?.open(a.chat);
+      }, "pp-row");
       b.dataset.agent = a.chat;
-      b.append(name, as, at, now);
-      rows.set(a.chat, (r = { el: b, now, name, as, at, said: "", called: "" }));
+      b.append(name, as, at, now, line, wake);
+      rows.set(a.chat, (r = { el: b, now, line, wake, name, as, at, said: "", called: "" }));
       list.append(b);
     }
     // (the space: its words are read out one after another)
@@ -40,14 +46,18 @@ export function openProjectPage(id: string) {
     const as = a.handle ? ` @${a.handle}` : a.host.id ? " no name yet" : "", leads = a.chat === lead;
     if (r.called !== as + leads) { r.called = as + leads; r.as.replaceChildren(as, ...(leads ? [", ", leadSign(calledTag(id)), " coordinator"] : [])); }
     put(r.at, ` ${a.host.id ? "on" : "in"} ${a.host.name}`);
-    const off = a.host.state !== "on", t = a.updated > 0 && Number.isFinite(a.updated) ? ago(a.updated) : "", kind = JSON.stringify([off, a.running, a.waiting, t]);
+    const kind = JSON.stringify([info, a.running, a.waiting]);
     if (r.said === kind) return;
     r.said = kind;
-    const dot = (cls: string) => el("span", { className: cls });
-    r.now.replaceChildren(" ", ...(a.waiting && !off ? [dot("pp-ask"), "waits for you"] : a.running && !off ? [dot("dot"), "working"] : !t ? ["not started"] : [`${off ? "not connected" : "idle"}, last active ${t}${t === "just now" ? "" : " ago"}`]));
+    r.el.title = info.tip;
+    r.el.dataset.question = info.question ?? "";
+    const dot = !off && (a.waiting || a.running) ? el("span", { className: a.waiting ? "pp-ask" : "dot" }) : null;
+    r.now.replaceChildren(" ", ...(dot ? [dot] : []), info.status);
+    put(r.line, info.line && " " + info.line);
+    put(r.wake, info.wake && " " + info.wake);
   }
   function its(): Agent[] {
-    const here = (state.threads as Thread[]).filter((t) => t.project === id).map((t): Agent => ({ chat: t.id, title: t.title, host: { id: "", name: HERE, state: "on" }, running: isRunning(t), waiting: false, updated: t.entries.reduce((n, e) => Math.max(n, (e as { time?: number }).time ?? 0), 0) }));
+    const here = (state.threads as Thread[]).filter((t) => t.project === id).map((t): Agent => ({ chat: t.id, title: t.title, host: { id: "", name: HERE, state: "on" }, ...localActivity(t, isRunning(t)) }));
     return [...agentsIn(id), ...here];
   }
   // ---- its coordinator: chosen here, by the person alone (signed by this page; global/projects.ts coordinate)

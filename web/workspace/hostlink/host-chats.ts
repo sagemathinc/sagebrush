@@ -47,6 +47,7 @@ export type Approval = ShortApproval & { what: string; cwd?: string; why?: strin
  *  joined by "/"; the first of each is the default. `careful`: what a chat held back gets as it changes to this agent. */
 export type Modes = { parts: { label: string; choices: { id: string; label: string; about: string }[] }[]; careful: string };
 export type ChatSummary = {
+  activeSince?: number; lastReply?: string; wakes?: string[];
   id: string; title: string; agent: AgentKind; created: number; updated: number;
   model?: string; effort?: string; /** an open model's, if the person chose them: its temperature, and the most steps a turn (0: no limit) */ temperature?: number; maxSteps?: number; asking?: string; questions?: ShortQuestion[];
   /** its mode, if not its agent's default, and the folder the person chose for it; what its agent waits to be allowed */

@@ -1,14 +1,46 @@
 // The Agents page: who is in a project, as this page has it from the person's hosts, and which of them one agent can write to.
 // That itself is the hosts' to say (host/src/messages/messages.ts): both have a name, both are in the project, and they are
 // on one computer or on two that work together.
+import type { Thread } from "../../workspace/agent-chat/events";
 import { calledTag, projectNames } from "../project-names";
 import { linkOf, ourHosts } from "./host-live";
+import { ago } from "./questions";
 import { hostAgents } from "./state";
 
-export type Agent = { chat: string; title: string; handle?: string; host: { id: string; name: string; state: "on" | "wait" | "off" }; running: boolean; waiting: boolean; /** when it was last written in; Infinity: no message sent yet */ updated: number };
+/** Use the turn's own time. A title edit or a new question can change updated. */
+const time = new Intl.DateTimeFormat(undefined, { hour: "numeric", minute: "2-digit" });
+const date = new Intl.DateTimeFormat(undefined, { day: "numeric", month: "short" });
+export type Activity = {
+  running: boolean; waiting: boolean; updated: number; activeSince?: number; lastReply?: string; wakes?: string[];
+  questions: { id?: string; text: string }[];
+};
+
+export function localActivity(t: Thread, running: boolean): Activity {
+  const turn = t.entries.findLast((e) => e.kind === "turn");
+  const asks = turn && !turn.outcome && !turn.away ? Object.values(turn.attention ?? {}).filter((a) => a.state === "open") : [];
+  const reply = !running && turn?.parts.findLast((p) => p.kind === "message" && p.text.trim());
+  const activeSince = running ? turn?.started : turn?.finished;
+  return { running, waiting: !!asks.length, questions: asks.map((a) => ({ text: a.title })), activeSince, updated: activeSince ?? 0,
+    lastReply: reply && reply.kind === "message" ? reply.text.trim().split(/[\r\n]/, 1)[0].slice(0, 180) : undefined, wakes: [] };
+}
+
+export function activity(a: Activity, off: boolean) {
+  const q = a.questions.find((x) => x.id) ?? a.questions[0];
+  const at = a.activeSince && new Date(a.activeSince), today = new Date();
+  const since = at && Number.isFinite(at.getTime()) ? ` since ${at.toDateString() === today.toDateString() ? "" : at.getFullYear() === today.getFullYear() ? date.format(at) + ", " : at.toLocaleDateString() + ", "}${time.format(at)}` : "";
+  const last = Number.isFinite(a.updated) && a.updated > 0 ? ago(a.updated) : "";
+  const when = last ? `, last active ${last}${last === "just now" ? "" : " ago"}` : "";
+  const status = off ? "not connected" + when : a.waiting ? "waiting for you" : a.running ? "running" + since
+    : since ? "idle" + since : !last || a.wakes ? "not started" : "idle" + when;
+  const line = off ? "" : a.waiting ? q?.text ?? "" : a.running ? "" : a.lastReply ?? "";
+  const wake = off ? "" : !a.wakes ? "wake sources unknown" : a.wakes.length ? "wakes on " + a.wakes.join(", ") : "nothing wakes it: write to it";
+  return { status, line, wake, question: !off && a.waiting ? q?.id : undefined, tip: [status, line, wake].filter(Boolean).join("\n") };
+}
+
+export type Agent = Activity & { chat: string; title: string; handle?: string; host: { id: string; name: string; state: "on" | "wait" | "off" } };
 /** The agents on hosts that are in a project, by their name. (One not made on its host yet too.) */
 export function agentsIn(project: string): Agent[] {
-  return (hostAgents?.hosts() ?? []).flatMap((h) => h.chats.filter((c) => c.tags?.includes(project)).map((c) => { const handle = hostAgents!.agentIn(c.id)?.handle; return { chat: c.id, title: c.title, ...(handle ? { handle } : {}), host: { id: h.id, name: h.name, state: h.state }, running: c.running, waiting: c.waiting, updated: c.updated }; }));
+  return (hostAgents?.hosts() ?? []).flatMap((h) => h.chats.filter((c) => c.tags?.includes(project)).map((c) => { const handle = hostAgents!.agentIn(c.id)?.handle; return { ...c, chat: c.id, ...(handle ? { handle } : {}), host: { id: h.id, name: h.name, state: h.state } }; }));
 }
 /** A project's coordinator, as the person chose it: null: none was. here: that agent. gone: it left the project, was
  *  removed or has no name, so there's none (as its hosts have it: host/src/global/coordinator.ts). Neither: not known now. */
