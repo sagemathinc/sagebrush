@@ -184,6 +184,16 @@ const CDF = (name: string) => `nccreate('${name}', 'v', 'Dimensions', {'t', Inf}
 let classic: Uint8Array | undefined;
 const made = () => (classic ??= (() => { let b!: Uint8Array; matlab([CDF("t.nc")], {}, (d) => { b = readFileSync(join(d, "t.nc")); }); return b; })());
 
+test("netCDF: an empty string stays one beside a fill value, and what was never written is the fill value", () => {
+  const show = (v: string) => `disp(strjoin("[" + ncread('s.nc', '${v}') + "]", ''))`;
+  assert.equal(matlab([
+    "nccreate('s.nc', 's', 'Dimensions', {'x', 3}, 'Datatype', 'string', 'Format', 'netcdf4', 'FillValue', \"missing\"), ncwrite('s.nc', 's', [\"\" \"a\"])", show("s"),
+    "ncwriteatt('s.nc', 's', 'more', 1)", show("s"), "ncwrite('s.nc', 's', \"\", 3)", show("s"),
+    "nccreate('s.nc', 'c', 'Dimensions', {'t', Inf}, 'Datatype', 'string', 'FillValue', \"missing\", 'ChunkSize', 2), ncwrite('s.nc', 'c', \"\", 1), ncwrite('s.nc', 'c', \"b\", 4)", show("c"),
+    "nccreate('s.nc', 'd', 'Dimensions', {'x'}, 'Datatype', 'string'), ncwrite('s.nc', 'd', \"b\", 2)", show("d"),
+  ]), "[][a][missing]\n[][a][missing]\n[][a][]\n[][missing][missing][b]\n[][b][]\n");
+});
+
 test("netCDF-4: a group and a dimension can't share a name, and the format's own names are refused", () => {
   const used = "NetCDF: String match to name in use (NC_ENAMEINUSE)\n";
   assert.equal(matlab([
