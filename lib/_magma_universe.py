@@ -1232,6 +1232,18 @@ def coeff_poly_into(R, x):
         return _NOCOERCE
 
 
+def coeff_lift(R, x):
+    """x as an element of a collection of polynomials in R, for Append and the like: a sequence is one's coefficients."""
+    if isinstance(x, (MSeq, MRange)):
+        try:
+            return R._magma_coerce(x)
+        except MagmaError as e:
+            if "not supported yet" in str(e):
+                raise
+            return _NOCOERCE
+    return _NOCOERCE if isinstance(x, (MSet, MTuple, _smat.Matrix)) else coeff_poly_into(R, x)
+
+
 def none_equal(x, s, e):
     """x in s, a sequence or a set, where x couldn't be put in s's universe for the error e: False when x is Undecided
     but equals no element of s whichever of the possible ones it is; else e."""
@@ -1303,7 +1315,7 @@ def coeff_cat(a, b, pos):
     except NoUniverse:
         raise MagmaError("Incompatible sequences", "'cat'", True, pos)
     c = out[0]
-    t = MSeq(out[len(ws):], c.R if isinstance(c, _m._MCoeffPoly) else None, c)
+    t = MSeq(filled(out[len(ws):]), c.R if isinstance(c, _m._MCoeffPoly) else None, c)  # (an empty row knows the ring too)
     _m._settle(t)
     return t
 

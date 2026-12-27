@@ -95,3 +95,16 @@ test("an element of a quadratic field among polynomials over a cyclotomic one: u
     ["1.5 in [y];", "Runtime error in 'in': No valid universe containing all elements"],
   ]);
 });
+
+test("an empty row of a cat with polynomials is over their ring, and what goes into a sequence of them is one", () => {
+  rows([
+    ["K<a> := QuadraticField(2); P<x> := PolynomialRing(K);", ""],
+    ["S := [[]] cat [[x]]; Index(S,[2]); S[1] := [2]; Type(S[1][1]); IsUnit(S[1][1]); Append(~S,[3]); Type(S[3][1]); Insert(~S,1,[4]); Type(S[1][1]); S;", "0 RngUPolElt true RngUPolElt RngUPolElt [ [ 4 ], [ 2 ], [ x ], [ 3 ] ]"],
+    ["S := [[]] cat [[x]]; S[1][1] := 3; Type(S[1][1]); S[1] := [a]; Type(S[1][1]); S := [[]] cat [[x]]; Append(~S[1],2); Type(S[1][1]); T := S[1] cat [2]; Type(T[2]);", "RngUPolElt RngUPolElt RngUPolElt RngUPolElt"],
+    ["S := [[],[]] cat [[x],[]]; S[2] := [2]; S[4] := [1/2]; Type(S[2][1]); Type(S[4][1]); S := [[]] cat [[P|]]; S[1] := [2]; Type(S[1][1]); S := [[]]; S cat:= [[x]]; S[1] := [2]; Type(S[1][1]);", "RngUPolElt RngUPolElt RngUPolElt RngUPolElt"],
+    ["S := [[[]]] cat [[[x]]]; S[1] := [[2]]; Type(S[1][1][1]); S := [<1,[]>] cat [<2,[x]>]; S[1] := <3,[2]>; Type(S[1][2][1]);", "RngUPolElt RngUPolElt"],
+    ["S := [x] cat [1]; Append(~S,2); S; Type(S[3]); S := [P|x]; Append(~S,1/2); Type(S[2]); Append(~S,[1,2]); S; Insert(~S,1,a); Type(S[1]); Index([x,1],1);", "[ x, 1, 2 ] RngUPolElt RngUPolElt [ x, 1/2, 2*x + 1 ] RngUPolElt 2"],
+    ["S := [P|]; Append(~S,true);", "Runtime error in 'Append': Cannot coerce element into the universe"],
+    ["S := [x]; Append(~S,<1,2>);", "Runtime error in 'Append': Cannot coerce element into the universe"],
+  ]);
+});
