@@ -1361,7 +1361,9 @@ class PolynomialInexact:
             # including exact zeroes, after rounding, not before solving.
             import numpy as np
             counts = {}
-            for z in np._companion_roots([complex(c) for c in reversed(self._c)]).tolist():
+            # (Sagebrush's np.roots refines the roots; another NumPy's, under CPython, gives the eigenvalues itself)
+            companion = getattr(np, "_companion_roots", np.roots)
+            for z in companion([complex(c) for c in reversed(self._c)]).tolist():
                 z = complex(z)
                 counts[z] = counts.get(z, 0) + 1
             order = sorted(counts, key=lambda z: (bool(z.imag), z.real, z.imag))

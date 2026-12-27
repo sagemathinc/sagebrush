@@ -6199,7 +6199,10 @@ def _quantile(a, qa, weak_q, axis, method, keepdims, out_of_range, out=None):
             prev = floor(index)
             g = index - prev
             take_prev = g == 0 if method == "inverted_cdf" else (g == 0 and prev % 2 == 1)
-            vals.append(s[..., _builtins.max(int(prev if take_prev else prev + 1), 0)])
+            k = _builtins.max(int(prev if take_prev else prev + 1), 0)
+            if k >= n > 0:  # (n q - 1 in an unsigned q's own type, at 0: NumPy's partition refuses it)
+                raise ValueError(f"kth(={k}) out of bounds ({n})")
+            vals.append(s[..., k])
             continue
         if method in ("lower", "higher", "nearest"):
             virtual = (n - 1) * qq
@@ -10941,7 +10944,10 @@ def _poly_roots(p, eigenvalues):
         z = roots(p, r)
     except (ImportError, RuntimeError):  # (without the packs: as NumPy)
         z = None
-    return eigenvalues() if z is None else z
+    if z is None:
+        return eigenvalues()
+    # (rounded here, as eigenvalues come: a caller that sorts them sorts the rounded ones)
+    return z.astype(complex64) if p.dtype in (float32, complex64) else z
 
 
 def _good_roots(p, r):
@@ -10951,7 +10957,10 @@ def _good_roots(p, r):
     Roots further apart than that are different ones, so then all are found.  (In Python's numbers: arrays this short cost more.)"""
     eps, tol = (2.0**-23, 2e-6) if r.dtype in (float32, complex64) else (2.0**-52, 1e-13)
     size, real = _builtins.abs, p.dtype.kind != "c"
-    p, r = [(c.real, c.imag, size(c)) for c in p.tolist()], sorted([(z.real, z.imag) for z in r.tolist()])
+    p = p.tolist()
+    while _builtins.max(map(size, p)) < 2.0**-500:  # (their products below would be lost beneath the smallest double)
+        p = [c * 2.0**500 for c in p]
+    p, r = [(c.real, c.imag, size(c)) for c in p], sorted([(z.real, z.imag) for z in r.tolist()])
     for i, (x, y) in enumerate(r):
         a = _math.hypot(x, y)
         for u, w in r[i + 1:]:
