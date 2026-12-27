@@ -36,11 +36,15 @@ class Panel(_Panel):
         up = {None: out, "top": -1, "bottom": 1, "baseline": 1}.get(va, 0) / 2
         side = {"left": 0.5, "right": -0.5}.get(ha, 0.0)
         low = 0.24 * ts if va == "baseline" else 0.0  # (the baseline, above the box's bottom)
+        high = self._tick_height(s, ts, rot, bold)
+        if va == "center_baseline":
+            # (the anchor below the box's top, the turned one's too, by half of what is above the last line's baseline)
+            low = ((h if mode == "anchor" else high) - (h - 0.24 * ts)) / 2
         if mode == "anchor":
             x, y = side * w, up * h - low
             x, y = x * c - y * n, x * n + y * c
         else:
-            x, y = side * (w * abs(c) + h * abs(n)), up * self._tick_height(s, ts, rot, bold) - low
+            x, y = side * (w * abs(c) + h * abs(n)), up * high - low
         return x, y * out
 
     def _x_label_svg(self, s, x, y, ts, rot, bold, kind, more=""):
