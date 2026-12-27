@@ -1,11 +1,11 @@
 {
   "schema": 1,
   "profile": "rill",
-  "runtime_revision": "427085a45ceb392b5f9388f18048885c7bc7cc9c",
+  "runtime_revision": "ccd986e211869002d6f4b7ed1d0b51af037c7798",
   "runtime_identity": "loader-executed-source-sha256-v1",
   "observation_revisions": [
     "0784b1aaf153d2d5b6b05078d05898a33940ffc9",
-    "427085a45ceb392b5f9388f18048885c7bc7cc9c"
+    "ccd986e211869002d6f4b7ed1d0b51af037c7798"
   ],
   "owner": "R",
   "modules": {
@@ -17,8 +17,8 @@
     "_rill.assign": "8d50e21965b71fe0a1d18be879df9fe093559594842a71c7016c7d2949bf4ed8",
     "_rill.base": "5ad8af42b2c79d28d98ce162bfb56decf206e5dc83be4882a6426bacbeb7a1df",
     "_rill.collate": "9a8ad04b542ff212b5547acc39bacf1f866acf9565d29db8703a0169372999a3",
-    "_rill.dates": "be09767a910f126fc5b049f36d2fe37178a44984d661434f77865ede5db23511",
-    "_rill.elementwise": "e6d5c73ea533a0759fc6a3638d6474431f04608d820db947778201dba132230c",
+    "_rill.dates": "6732cc454b649a92564f674ab5f7a00800b15914c644161cca09d54da729beab",
+    "_rill.elementwise": "8ae40c9d8b5b87ac925faf29bc8c9cc8b87e67b70dcac51ee865675e8eacbf9f",
     "_rill.eval": "4d6b2e0f13b28bf545581170560b28013a2a5e9b10f7e615fe1bece208e922ec",
     "_rill.factors": "e6dc85e4aecc3b274d87be76c8a3befe18a7a62439f5862267185d756fa81b2b",
     "_rill.fmt": "2c4ae9b349d73b94c534d49756c4afb59d03218fe38fea88e617f93bd4826353",
@@ -33,10 +33,10 @@
     "_rill.parts": "a1a91a59d3245a1c0666c68f56f44e453ddd88f7f7b42076d571d66dadafe00d",
     "_rill.parts.arithmetic": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
     "_rill.parts.arithmetic.joined": "fecba62f5ec40a3769abaa1ebe779297706a3a33cee849e1351ab2d86f386c43",
-    "_rill.parts.arithmetic.vector_ops": "98b42703374dad80d0eefb26c6433f305caa33498d0f0c6aa049852bbcb2c880",
+    "_rill.parts.arithmetic.vector_ops": "b7d71052373a69516993003596331e94f867cc24ca8cd1cd7cfa3897d956dd4d",
     "_rill.parts.matrices": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
     "_rill.parts.matrices.joined": "6056c07112ce14a7f309aa41013f6a50523412cf53a235de438002cab8c01fba",
-    "_rill.parts.matrices.matrices": "e96ca49e16a410077f6161f3d5cbc723d67b492371557573119e33d1b5ea976a",
+    "_rill.parts.matrices.matrices": "4d0cddb35816d5cd808bd71c1f5c140a110c996245fda056428ed0b37ec66231",
     "_rill.parts.names": "985cb8c830360d768146afffcc9cd76234b47808c4269ed7131ff70187e88534",
     "_rill.parts.names.arithmetic": "a44c3a44099bcb899c0a44a149448cba63ebd5bdb55466fba09d4a4ef47071b1",
     "_rill.parts.names.decomp": "17d2a0f8d0b7cd0a65c0ce6722d21632941eea7c9214449745e0b8a774c9589d",
