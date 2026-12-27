@@ -103,6 +103,8 @@ class _FractionField(_ParentMethods):
             3*w
         """
         R = self._R
+        if den is not None and any(hasattr(f, "_num") and hasattr(f, "_den") for f in (num, den)):
+            return self(num) / self(den)
         if type(R).__name__ == "_SeriesPolynomialRing":
             return R.fraction(num) if den is None else R.fraction(num) / R.fraction(den)
         if den is None and type(num).__name__ == "Series":
@@ -311,6 +313,8 @@ class _FractionField(_ParentMethods):
             sage: QQ['x'].fraction_field().gen()
             x
         """
+        if i != 0:
+            raise IndexError("the field has one generator")
         return self(self._R.gen())
 
     def is_field(self, proof=True):
@@ -447,6 +451,23 @@ def _pair(a, b, op, reverse=False):
         return a, None
     if op == "/" and not reverse and isinstance(a, QuotientElement) and _finite_polynomial(a._S._R, b) and not b.parent().is_integral_domain():
         raise TypeError("self must be an integral domain")
+    if isinstance(a, FractionFieldElement) and _tower(a) and not isinstance(b, FractionFieldElement) and not a._num.parent()._symbolic and (
+            b is not None and type(b).__name__ != "Expression"):
+        # (where the numerator and b meet: (1/x)*t is t/x for x in ZZ['t']['x'] and t in QQ['t'])
+        if isinstance(b, _F) or type(b).__name__ == "Rational":
+            T, q = a._num.parent(), _F(b)
+            return a, FractionFieldElement(T(q.numerator), T(q.denominator))
+        try:
+            n, m = a._num._pair(b, op)
+        except ValueError:
+            return a, None  # (an irrational algebraic number)
+        except TypeError:
+            if op == "==":
+                return a, None
+            raise
+        T = n.parent()
+        if type(n).__name__ == type(m).__name__ == "_TowerPolynomial" and getattr(T._inner, "is_integral_domain", bool)():
+            return (a if T is a._num.parent() else FractionFieldElement(n, T(a._den))), FractionFieldElement(m, T(1), False)
     if _tower(a) or _tower(b):
         # (a fraction and a nested polynomial: that one's own arithmetic)
         return a, None if isinstance(a, FractionFieldElement) and type(b).__name__ == "_TowerPolynomial" and not _tower(a) else a._coerce(b)
@@ -666,6 +687,8 @@ def _fraction_polynomial(R, x):
     if S is R:
         if whole:
             return num
+        if den.degree() == 0 and type(A).__name__ in ("_RealField", "RealField_"):
+            return num * (A(1) / den[0])
         raise ValueError("%r is not a polynomial" % (x,)) if small else refused
     dest_ext = ff is not None and isinstance(B, ff.FiniteField_ext)
     if small:
@@ -1086,6 +1109,30 @@ class FractionFieldElement:
         """
         return not self._num
 
+    def inverse(self):
+        """1 over the fraction."""
+        return self ** -1
+
+    def is_unit(self):
+        """Whether it has an inverse: unless it is 0.
+
+        EXAMPLES::
+
+            sage: x = QQ['x'].gen(); (1/x).is_unit(), (1/x - 1/x).is_unit(), (1/x).inverse()
+            (True, False, x)
+        """
+        return bool(self._num)
+
+    def valuation(self, v=None):
+        """The valuation at the polynomial v (default: the variable), the numerator's less the denominator's.
+
+        EXAMPLES::
+
+            sage: x = QQ['x'].gen(); (1/x).valuation(x), (x^3/(x + 1)).valuation(x), (x/(x^2 - 1)^2).valuation(x + 1), valuation(1/x^2)
+            (-1, 3, -2, -2)
+        """
+        return self._num.valuation(v) - self._den.valuation(v)
+
     def __neg__(self):
         return FractionFieldElement._made(-self._num, self._den, False)
 
@@ -1126,6 +1173,20 @@ class FractionFieldElement:
     def __rtruediv__(self, o):
         self, o = _pair(self, o, "/", True)
         return NotImplemented if o is None else o / self
+
+    def __floordiv__(self, o):
+        """The quotient self/o: in a field nothing remains.
+
+        EXAMPLES::
+
+            sage: R.<x> = QQ[]; F = R.fraction_field()
+            sage: F(1)//x, (1/x)//2, x//F(2*x), (x//F(2)).parent() is F
+            (1/x, 1/2/x, 1/2, True)
+        """
+        return self.__truediv__(o)
+
+    def __rfloordiv__(self, o):
+        return self.__rtruediv__(o)
 
     def __pow__(self, n):
         if type(n) is not int:
@@ -1342,6 +1403,8 @@ class FractionFieldElement:
             1/2
         """
         num, den = self._num, self._den
+        if len(args) == 1 and type(args[0]) in (list, tuple) and len(args[0]) == 1:
+            args = tuple(args[0])
         if (type(den).__name__ == "Polynomial" and den.base_ring() is _sa().QQ
                 and any(type(v).__name__ == "Expression" for v in (*args, *kwds.values()))):
             # In SR the denominator is primitive over ZZ. Clear its
@@ -1389,7 +1452,7 @@ class FractionFieldElement:
                 elif len(steps) == 1 and steps[0][0] == ():
                     steps[0][1] += a  # (counts alone add up: derivative(1, 1) is the second, as Sage's)
                 elif a:
-                    raise ValueError("a derivative count must follow a variable")
+                    steps.append([(), a])  # (the generator's: derivative(x, 1, 1) is the second)
                 last = None
             else:
                 last = () if a is None else (a,)
@@ -1601,7 +1664,7 @@ class PrincipalIdeal:
             -x
         """
         f = self._R(f)
-        return f if isinstance(self._g, int) and not self._g else f % self._g
+        return f % self._g if self._g else f
 
     def __eq__(self, o):
         """Equality of ideals: their generators are associates (over a
@@ -1845,8 +1908,13 @@ def _ideal_operand(R, o):
     """o, when Sage compares an ideal of R with it as with the ideal (o):
     an element of R itself, or a scalar whose ring coerces into R's base
     ring (a Python int, an element of ZZ; of QQ over QQ); None for anything
-    else, an element of another polynomial ring among them (unequal, as
-    Sage: QQ[t].ideal(t) == ZZ[t].gen() is False)."""
+    else, an element of a polynomial ring in another variable among them.
+
+    EXAMPLES::
+
+        sage: x = QQ['x'].gen(); QQ['x'].ideal(x) == ZZ['x'].gen(), QQ['x'].ideal(x) == ZZ['y'].gen()
+        (True, False)
+    """
     import _sage_ffmat, _sage_poly, _sage_mpoly
     S = _sage_ffmat._scalar_parent(o)
     if S is None:
@@ -1854,7 +1922,7 @@ def _ideal_operand(R, o):
     if S is R or S == R:
         return o
     if isinstance(S, (_sage_poly.PolynomialRing_, _sage_mpoly.MPolynomialRing_)):
-        return None
+        return R(o) if R.base_ring() is _sa().QQ and _over_zz(S) and _compatible(S, R.gen()) else None
     B = R.base_ring()
     P = _sage_ffmat._vector_pushout(B, S)
     return o if P is not None and (P is B or P == B) else None
@@ -2241,6 +2309,19 @@ class QuotientRing_:
             return self._R.base_ring().is_field() and self._f.is_irreducible()
         except AttributeError:
             return False
+
+    def is_integral_domain(self, proof=None):
+        """Whether the quotient has no zero divisors.
+
+        EXAMPLES::
+
+            sage: x = QQ['x'].gen(); [QQ['x'].quotient(f).is_integral_domain() for f in (x^2 + 1, x^2 - 1, x)]
+            [True, False, True]
+        """
+        B = self._R.base_ring()
+        if B is not _sa().ZZ and not B.is_field():
+            raise NotImplementedError("whether a quotient over %r is an integral domain" % (B,))
+        return bool(self._f.is_irreducible())
 
     def is_finite(self):
         """Whether the quotient is finite: over a finite ring, or zero.

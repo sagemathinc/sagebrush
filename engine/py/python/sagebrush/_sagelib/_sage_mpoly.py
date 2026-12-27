@@ -6370,16 +6370,21 @@ class _FractionField:
         R = self._R
         if den is not None and (_is_fraction(num) or _is_fraction(den)):
             return self(num) / self(den)
+        named = False
         if den is None and _is_fraction(num):
             # (converted from another field: 1/(5*x) has no image over GF(5))
             if num.parent() == self and isinstance(num, MFraction):
                 return num
+            # (by name if the two rings share one: 1/y of Frac(QQ['y, z']) is not 1/x in Frac(QQ['x, y']))
+            named = isinstance(num, MFraction)
             num, den = num.numerator(), num.denominator()
         # an explicit conversion, as R(f): F(x, z) is z/z for x in ZZ[x, y]
         # and F = Frac(QQ[z, x]), as in Sage (a polynomial of another ring
         # was kept with its exponents unconverted; arithmetic, x/z, converts
         # by name before it gets here)
         conv = lambda f: f if isinstance(f, MPolynomial) and f._ring is R else R(f)
+        if named and num._ring.characteristic() == R.characteristic() and set(num._ring._names) & set(R._names):
+            conv = lambda f: _map_vars(f, R)
         if R._base is _sa().ZZ:
             # (rational coefficients: their denominators are cleared)
             m = 1

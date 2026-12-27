@@ -27,6 +27,11 @@
   "class": "none",
   "owner": "Sage polynomials"
  },
+ "lib/_sage_frac.py :: QuotientRing_.is_integral_domain :: raise NotImplementedError(\"whether a quotient over %r is an integral domain\" % (B,)) #0": {
+  "class": "coverage",
+  "owner": "Sage polynomials",
+  "reason": "Decided by irreducibility of the modulus, over fields and ZZ only."
+ },
  "lib/_sage_frac.py :: _divisible_mod :: S.charge(budget, w * (len(a) + len(b)) * (n.bit_length() + 2 * len(a) + 3), refuse) #0": {
   "class": "3",
   "disposition": {

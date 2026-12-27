@@ -617,6 +617,8 @@ class PolynomialRingInexact:
         p = _symbolic_poly(x, self)
         if p is not None:
             return p
+        if type(x).__name__ == "FractionFieldElement" and x._num.parent() == self and x._den.degree() == 0:
+            return x._num * (B(1) / x._den[0])
         return PolynomialInexact(self, [B(x)])
 
 
