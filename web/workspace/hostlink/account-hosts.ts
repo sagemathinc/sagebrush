@@ -232,7 +232,7 @@ export class AccountHosts {
       const last = r.base ? readList(r.base) : null, base = followed(account) ? last : null;
       if (r.usable === false && r.why === "removed" && !r.base && !this.orOlder) { this.wait(true); return true; }
       // (one from before what this browser has seen: written over with what it took last, and what is only there)
-      const its = r.usable ? readList(r.data) : r.why === "older" && r.there ? readList(r.there) : null;
+      const its = r.usable ? readList(r.data) : r.usable === false && r.why === "older" && r.there ? readList(r.there) : null;
       const all = its && r.usable ? its : its && last ? mergeLists(null, its, last).list : its ?? last ?? emptyList();
       await this.check(base, all);
       const before = new Set(hostRecords().map((h) => h.id)), key = await (this.o.signer ?? (async () => (await signKey()).key))().catch(() => undefined);
