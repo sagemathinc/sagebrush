@@ -202,3 +202,8 @@ grid + frame -> frame
 grid + frame axisbelow=False -> grid
 axhline given 4 + frame -> axhline
 axhline assigned 2.5 + frame + grid -> frame
+3-D: none given, attribute, set None, level=4, assigned 1.5, drawn by the place computed, by its own
+plot | 2 2 2 4 1.5 9 9 2 7
+scatter | 1 1 0 4 1.5 2.5 9 0 7
+plot_surface | 1 1 0 4 1.5 2.5 9
+plot_wireframe | 2 2 0 4 1.5 2.5 9

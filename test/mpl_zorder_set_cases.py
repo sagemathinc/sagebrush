@@ -214,3 +214,26 @@ row("grid", "frame")
 row("grid", "frame", below=False)
 row(("axhline", "given", 4), "frame")
 row(("axhline", "assigned", 2.5), "frame", "grid")
+print("3-D: none given, attribute, set None, level=4, assigned 1.5, drawn by the place computed, by its own")
+X, Y = np.meshgrid([0., 1, 2], [0., 1, 2])
+SOLID = {"plot": lambda a, **k: a.plot([0, 1], [0, 1], [0, 1], **k)[0], "scatter": lambda a, **k: a.scatter([1], [1], [1], **k),
+         "plot_surface": lambda a: a.plot_surface(X, Y, X + Y), "plot_wireframe": lambda a: a.plot_wireframe(X, Y, X + Y)}
+
+
+def solid(**k):
+    return plt.figure(figsize=(2, 2), dpi=50).add_subplot(projection="3d", **k)
+
+
+def drawn(a, r, z):
+    r.zorder = z
+    a.figure.savefig(io.BytesIO(), format="png")
+    return r.zorder
+
+
+for n, f in SOLID.items():
+    tried = [lambda: f(solid()).get_zorder(), lambda: f(solid()).zorder, lambda: after(f(solid()), lambda r: r.set_zorder(None)),
+             lambda: after(f(solid()), lambda r: r.set_zorder(level=4)), lambda: assigned(f(solid())),
+             lambda: (lambda a: drawn(a, f(a), 9))(solid()), lambda: (lambda a: drawn(a, f(a), 9))(solid(computed_zorder=False))]
+    if n in ("plot", "scatter"):
+        tried += [lambda: f(solid(), zorder=None).get_zorder(), lambda: f(solid(), zorder=7).get_zorder()]
+    print(n, "|", *map(value, tried))
