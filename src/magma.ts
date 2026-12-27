@@ -817,8 +817,8 @@ class Parser {
         }
       } catch (err) {
         // (the host's stack ran out before MAX_NESTING, as it can where the stack is small: the same refusal; V8's
-        // and Safari's words, then Firefox's)
-        const e = err instanceof Error && /call stack|too much recursion/.test(err.message) ? new MagmaSyntaxError(TOO_DEEP, t.line, t.col, true, true) : err;
+        // and Safari's words, V8's while it compiles a regular expression, then Firefox's)
+        const e = err instanceof Error && /call stack|stack overflow|too much recursion/i.test(err.message) ? new MagmaSyntaxError(TOO_DEEP, t.line, t.col, true, true) : err;
         // (a construct Sagebrush doesn't have yet: said so, where it is)
         const u = e instanceof MagmaSyntaxError && !e.verbatim ? this.unsupported(i0, this.i) : null;
         // (the line the statement is dropped through, in a session: the error's)
