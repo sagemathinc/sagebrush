@@ -204,3 +204,15 @@ test("a session keeps the names of unresolved forwards only, and a later input r
   assert.equal(out(3), "2\n");
   assert.equal(out(4), "2 7\nUnresolved user program\n");
 });
+
+test("a recursive function saved from an earlier cell goes on calling itself after a later cell defines another", () => {
+  const { spawnSync } = require("node:child_process");
+  const { magmaToPython } = require("../../src/magma");
+  const cells = [
+    `f := function(n) if n eq 0 then return "first"; end if; return $$(n - 1); end function; g := f;`,
+    `function h(n) if n eq 0 then return "own name"; end if; return h(n - 1); end function; k := h;`,
+    `f := function(n) if n eq 0 then return "second"; end if; return $$(n - 1); end function; f(2); g(2); k(2);`,
+  ].map((c) => magmaToPython(c));
+  const r = spawnSync(process.execPath, [CLI, "-c", `for s in ${JSON.stringify(cells)}:\n    exec(s, globals())\n`], { encoding: "utf8", timeout: WALL(60000) });
+  assert.equal(r.stdout, "second\nfirst\nown name\n", r.stderr);
+});
