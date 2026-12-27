@@ -173,6 +173,10 @@
   "owner": "Sage kernel",
   "reason": "a docstring naming Maxima (Sage's simplify); it refuses nothing"
  },
+ "lib/_sage_expr.py :: _at_most_one :: except (ArithmeticError, RuntimeError, TypeError, ValueError, NotImplementedError): #0": {
+  "class": "none",
+  "owner": "Sage kernel"
+ },
  "lib/_sage_expr.py :: _ball :: except (NotImplementedError, MemoryError, ValueError, ArithmeticError): #0": {
   "class": "none",
   "owner": "Sage kernel",
@@ -590,6 +594,10 @@
   "class": "none",
   "owner": "Sage kernel",
   "reason": "docstring text that refuses nothing"
+ },
+ "lib/_sage_expr.py :: _sum_closed :: raise NotImplementedError(\"the ratio %s of the terms is too close to 1 in size to tell whether the sum converges\" % q) #0": {
+  "class": "coverage",
+  "owner": "Sage kernel"
  },
  "lib/_sage_expr.py :: _sum_signed_rational :: if sum(n for _, _, n, _ in shifts) > _SUM_SHIFT_LIMIT: # past the work limit: unevaluated #0": {
   "class": "coverage",
