@@ -397,6 +397,21 @@ C.stopAll();
   const seqs = (l) => l.after(0, 1e9).map((e) => e.seq).join();
 
   await part("round 2: chunks", async () => {
+  // Fail the first sync of close in a separate process. The live log must still hold the message.
+  {
+    const { ld, L } = mk("aaaaaaaaaaaaaaaz");
+    L.append("chat.message", { id: "m1", text: "one" }, true);
+    const result = execFileSync(process.execPath, ["-e", `
+      import fs from "node:fs";
+      import { mock } from "bun:test";
+      mock.module("node:fs", () => ({ ...fs, fsyncSync() { throw new Error("sync failed"); } }));
+      const { ConversationLog } = await import(${JSON.stringify(new URL("../src/chats/log.ts", import.meta.url).pathname)});
+      const log = new ConversationLog(${JSON.stringify(ld)});
+      try { log.close(); } catch (e) { console.log(e.message); }
+    `], { encoding: "utf8" });
+    ok(/sync failed/.test(result) && readFileSync(join(ld, "live.jsonl"), "utf8").includes("m1") && !readdirSync(join(ld, "chunks")).length,
+      "a chunk that cannot sync leaves the live message in place and no closed chunk", result);
+  }
   // (a) a chunk in place, but live.jsonl couldn't be emptied: nothing after it is lost, and no number is used twice
   {
     const { ld, L } = mk("aaaaaaaaaaaaaaac");
