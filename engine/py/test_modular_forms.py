@@ -20,6 +20,7 @@ dimensions, integral series, eta quotients and Hecke eigenvalue fields.
 
     python engine/py/test_modular_forms.py
 """
+import base64
 import json
 import os
 from fractions import Fraction
@@ -110,9 +111,6 @@ def check_indices():
     # Sage gives the new dimension for a prime off the level, where p-new has no meaning
     raises(ValueError, lambda: dimension_new_cusp_forms(44, 4, p=3))
     raises(ValueError, lambda: dimension_new_cusp_forms(44, 4, p=4))
-    # At level one Sage 10.10 refuses the subspace even though Delta exists.
-    for space in (CuspForms(1, 12), ModularForms(1, 12)):
-        raises(NotImplementedError, space.new_subspace)
     assert ModularForms(1, 12).eisenstein_subspace().new_subspace().dimension() == 1
     assert Newforms(1, 12, names="a")[0][2] == -24
 
@@ -459,8 +457,63 @@ def check_basis_slices():
         assert str(B[:1] + B[:1]) == "[q - q^3 - q^4 + O(q^6), q - q^3 - q^4 + O(q^6)]"
 
 
+# pickle.dumps(ModularSymbols(11), 4) and pickle.dumps(ModularSymbols(33).cuspidal_submodule(), 4) at 2636e77f1f,
+# before spaces were cached
+OLD_SYMBOLS = ("gASVfQAAAAAAAACMDV9zYWdlX21vZHVsYXKUjA5Nb2R1bGFyU3ltYm9sc5STlCmBlH2UKIwHX2dhbW1hMZROjAJfTpRLC4wEX2NoaZROjAJfa5RL"
+               "AowFX3NpZ26USwCMD19zYWdlbWF0aF9iYXNpc5SJjARfZGltlE6MBl9wb2x5c5R9lHViLg==")
+OLD_SUBSPACE = ("gASV3gAAAAAAAACMDF9zYWdlX21vZHN5bZSMF19Nb2R1bGFyU3ltYm9sc1N1YnNwYWNllJOUKYGUfZQojAJfQZSMDV9zYWdlX21vZHVsYXKU"
+                "jA5Nb2R1bGFyU3ltYm9sc5STlCmBlH2UKIwHX2dhbW1hMZROjAJfTpRLIYwEX2NoaZROjAJfa5RLAowFX3NpZ26USwCMD19zYWdlbWF0aF9i"
+                "YXNpc5SJjARfZGltlE6MBl9wb2x5c5R9lHVijAZfYmFzaXOUTowFX2tpbmSUjAhjdXNwaWRhbJSMB19uZXdfYXSUSwF1Yi4=")
+
+
+def check_old_symbols():
+    """An old pickle loads, and leaves the cached space of level 1 alone."""
+    import pickle
+    from sagebrush.sage import ModularSymbols
+    M = ModularSymbols(1)
+    old = pickle.loads(base64.b64decode(OLD_SYMBOLS))
+    assert (M.level(), M.dimension()) == (1, 0) and ModularSymbols(1) is M
+    assert old == ModularSymbols(11) and old.hecke_matrix(2) == ModularSymbols(11).hecke_matrix(2)
+    assert pickle.loads(pickle.dumps(old)) == old
+    C = pickle.loads(base64.b64decode(OLD_SUBSPACE))
+    assert C == ModularSymbols(33).cuspidal_submodule() and (C.dimension(), C.sign()) == (6, 0)
+    assert ModularSymbols().level() == 1 and ModularSymbols(weight=12).dimension() == 3
+
+
+def check_duals():
+    """The embedded dual pairs perfectly with its subspace, and the Hecke
+    action on it is the transpose under the pairing. Rows of the dual kill
+    the complement, as T_n moves both apart. In Sage 10.10 the last three
+    subspaces have a RuntimeError; the dual exists there too."""
+    from sagebrush.sage import ModularSymbols, matrix, QQ
+    import _sage_modsym_split as split
+    q = lambda rows: matrix(QQ, [[QQ(x.numerator) / x.denominator for x in r] for r in rows])
+    checked = 0
+    cases = [(N, k, s) for N, k in [(22, 2), (33, 2), (28, 2), (14, 4), (12, 4), (20, 4), (11, 6)] for s in (0, 1, -1)]
+    for N, k, s in cases + [(45, 2, 0), (70, 2, 1), (30, 2, 1)]:
+        M = ModularSymbols(N, k, s)
+        parts = [M.new_submodule()] if N in (45, 70, 30) else [
+            M.cuspidal_submodule().old_submodule(), M.cuspidal_submodule().new_submodule(), M.eisenstein_submodule()]
+        if s and N not in (45, 70, 30):
+            parts += M.decomposition()
+        if not s:  # (each in one star eigenspace, of this level or a lower one)
+            parts += M.cuspidal_submodule().simple_factors()
+        for D in parts:
+            if not 0 < D.dimension() < M.dimension():
+                continue
+            K, B = split._dual_basis(D), q(D._B)
+            assert K is not None, (N, k, s, D)
+            P = q(K) * B.transpose()
+            assert P.det() != 0, (N, k, s, D)
+            for n in (2, 3, 5, 6):
+                T = D.dual_hecke_matrix(n)
+                assert T * P == P * D.hecke_matrix(n).transpose(), (N, k, s, n, D)
+                assert q(K) * D.ambient().hecke_matrix(n).transpose() == T * q(K), (N, k, s, n, D)
+            checked += 1
+    print("embedded duals: %d ok" % checked)
+
+
 def check_old_pickle():
-    import base64
     import pickle
     from sagebrush.sage import Newforms, QQ
     f = pickle.loads(base64.b64decode(OLD_NEWFORM))
@@ -473,6 +526,112 @@ def check_old_pickle():
     assert pickle.loads(pickle.dumps(h)) == h
     # A nonrational orbit without its field is refused, not misread.
     raises(ValueError, lambda: type(h).__new__(type(h)).__setstate__({"_o": h._o}))
+
+
+def check_live_basis():
+    """A subspace's basis counts while T_4 is built (it was left out, so
+    this passed its allowance by the size of the basis)."""
+    import sys
+    from sagebrush.sage import ModularSymbols
+    want = "x^5 - 3*x^4 - 6*x^3 + 10*x^2 + 5*x - 7"  # (Sage 10.10)
+
+    def poly(limit):
+        S = ModularSymbols(65, 2, 1, use_cache=False).cuspidal_submodule()
+        old = getattr(sys, "_sagebrush_heap_limit", None)
+        sys._sagebrush_heap_limit = limit
+        try:
+            return str(S.hecke_matrix(4).charpoly())
+        finally:
+            if old is None:
+                del sys._sagebrush_heap_limit
+            else:
+                sys._sagebrush_heap_limit = old
+    raises(MemoryError, lambda: poly(4 * 80000))
+    assert poly(4 * 120000) == want
+
+
+def check_deviations():
+    """Where Sage 10.10's answer is wrong or missing and the right one is
+    known: Sage's (as text), and ours."""
+    from sagebrush.sage import DirichletGroup, ModularSymbols, Newforms, QQ, RR
+    f, C, M = Newforms(11, names="a")[0], CuspForms(11), ModularSymbols(11, 2, -1)
+
+    def ours(call):
+        try:
+            return str(call())
+        except Exception as e:
+            return type(e).__name__
+    half5 = QQ(5) / 2
+    z = CuspForms(23).gen(0) - CuspForms(23).gen(0)
+    E4, M22 = ModularForms(1, 4).gen(0), ModularForms(22, 4)
+    late = CuspForms(22, 4).basis()[-1]
+    x = M22(E4) + M22(late)
+    for sage, call, want in [
+        # A form of a higher level that only starts like one of the space;
+        # Sage compares to the smaller space's bound.
+        ("0", lambda: CuspForms(2, 2)(CuspForms(44, 2).basis()[-1]), "ValueError"),
+        ("0", lambda: CuspForms(1, 4)(late), "ValueError"),
+        ("1 + 240*q + 2160*q^2 + 6720*q^3 + 17520*q^4 + 30240*q^5 + O(q^6)", lambda: ModularForms(1, 4)(x), "ValueError"),
+        ("0", lambda: CuspForms(2, 4)(CuspForms(1, 24).gen(1)), "ValueError"),
+        # A newform of a lower level is one of the space's forms too.
+        ("TypeError", lambda: CuspForms(22)(f), "q - 2*q^2 - q^3 + 2*q^4 + q^5 + O(q^6)"),
+        # A fractional index names no coefficient and no operator; Sage
+        # truncates it here, and refuses it in f[5/2] and T(5/2).
+        ("[-2]", lambda: f.coefficients(QQ(7) / 3), "TypeError"),
+        ("[-2]", lambda: f.coefficients([RR(2.5)]), "TypeError"),
+        ("IndexError", lambda: f.coefficients(QQ(1) / 2), "TypeError"),
+        ("-2", lambda: f.coefficient(half5), "TypeError"),
+        ("[-2]", lambda: C.hecke_matrix(half5), "TypeError"),
+        ("[-2]", lambda: M.hecke_matrix(half5), "TypeError"),
+        ("[-2]", lambda: M.hecke_matrix(RR(2.5)), "TypeError"),
+        # 0 is the zero form, on either side (Sage: 0 == z is True).
+        ("False", lambda: z == 0, "True"),
+        ("True", lambda: z != 0, "False"),
+        ("False", lambda: sum([z]) == 0, "True"),
+        ("TypeError", lambda: QQ(0) + z == z, "True"),
+        # At level one there is no lower level: every form is new.
+        ("NotImplementedError", lambda: CuspForms(1, 24).new_subspace().dimension(), "2"),
+        ("NotImplementedError", lambda: ModularForms(1, 12).new_subspace() == ModularForms(1, 12), "True"),
+        ("NotImplementedError", lambda: ModularForms(1, 2).new_subspace().dimension(), "0"),
+        # The new part of a p-new space: every new form is p-new.
+        ("NotImplementedError", lambda: CuspForms(66).new_subspace(2).new_subspace() == CuspForms(66).new_subspace(), "True"),
+        # Equality is symmetric: Sage has True for f == C.0 and False here.
+        ("False", lambda: C.gen(0) == f, "True"),
+        # A cusp form is a modular form: Sage has f in CuspForms(11), and
+        # C.0 in ModularForms(11), but not this.
+        ("False", lambda: f in ModularForms(11), "True"),
+        # Not a prime: Sage has the whole space for p = 66, no lifts being taken from level 1.
+        ("9", lambda: CuspForms(66).new_subspace(66).dimension(), "ValueError"),
+        ("0", lambda: CuspForms(66).new_subspace(1).dimension(), "ValueError"),
+    ]:
+        assert ours(call) == want, (sage, want, ours(call))
+    # The default precision depends on the space alone; Sage's becomes 20
+    # after the first line, as its cached basis has grown.
+    S = CuspForms(23)
+    assert S.q_expansion_basis(20)[0].prec() == 20 and S.q_expansion_basis()[0].prec() == 6
+    # hecke_bound is Sage's value, 15 here, but not a bound for the Hecke
+    # algebra: a_1, ..., a_15 have rank 5 on the 6-dimensional M_4(17).
+    from sagebrush.sage import matrix
+    S = ModularForms(17, 4)
+    a = [[x[i] for i in range(1, S.hecke_bound() + 1)] for x in S.q_expansion_basis(18)]
+    assert (S.hecke_bound(), S.dimension(), matrix(QQ, a).rank()) == (15, 6, 5)
+    # Dimensions of new Eisenstein subspaces against a count of the pairs
+    # (a, b) of primitive characters of conductors L, N/L with ab = chi.
+    prim = {L: [c for c in DirichletGroup(L) if c.conductor() == L] if L > 1 else [None] for L in range(1, 28)}
+    for N in range(3, 28):
+        units = [u for u in range(1, N) if __import__("math").gcd(u, N) == 1]
+
+        def table(c):
+            # (chi(u) = e^(2 pi i t), as t mod 1)
+            return [Fraction(0) if c is None else Fraction(c._value_exponent(u), c.parent()._lam) % 1 for u in units]
+        for chi in DirichletGroup(N):
+            if chi.is_trivial():
+                continue
+            k, want = 3 if chi.is_odd() else 4, table(chi)
+            n = sum(all((x + y) % 1 == z for x, y, z in zip(table(a), table(b), want))
+                    for L in range(1, N + 1) if N % L == 0 for a in prim[L] for b in prim[N // L])
+            assert ModularForms(chi, k).eisenstein_subspace().new_subspace().dimension() == n, (N, chi, n)
+            assert ModularForms(chi, k + 1).eisenstein_subspace().new_subspace().dimension() == 0
 
 
 def check_dimensions():
@@ -505,6 +664,8 @@ def check_equal_forms():
 def main():
     check_basis_slices()
     check_old_pickle()
+    check_old_symbols()
+    check_duals()
     check_other_generators()
     check_eta_relations()
     check_truncated_cusp_basis()
@@ -517,6 +678,8 @@ def main():
     check_slices()
     check_exact_types()
     check_coefficient_requests()
+    check_live_basis()
+    check_deviations()
     check_dimensions()
     check_equal_forms()
     checked = 0
