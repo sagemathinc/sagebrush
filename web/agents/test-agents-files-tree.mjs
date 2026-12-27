@@ -158,6 +158,16 @@ try {
   await undo();
   await until(`!!${row("/notes.md")}`, 10000);
   ok("FT-trash-undo", await settled(["# Notes\n\nalpha\n"], "/notes.md"), "Undo: put back where it was, its text kept", await state("/notes.md"));
+  // (what is said of the files next is in that message's place: a delete that fails; below, a file put back from the Trash,
+  //  and an upload)
+  await ev(`(() => { const l = ${REG}, was = Object.getOwnPropertyDescriptor(l, "trash"); window.__trashBack = () => { delete l.trash; if (was) Object.defineProperty(l, "trash", was); }; l.trash = async () => { await new Promise((r) => setTimeout(r, 300)); throw new Error("Permission denied"); }; return true; })()`);
+  await focusRow(row("/notes.md"));
+  await key("Delete", { vk: 46 });
+  await until(`/Not deleted/.test(document.querySelector('#toast:not([hidden])')?.textContent ?? '')`, 8000).catch(() => {});
+  const failed = await toastText();
+  await ev(`(window.__trashBack(), true)`);
+  ok("FT-trash-failed", /^Not deleted: .*Permission denied/.test(failed) && !/moved to|Undo/.test(failed), "a delete that fails: that alone is said, with no Undo", failed);
+  await until(`!!${row("/notes.md")}`, 10000);
   // (the Trash's own list: a file deleted, listed there, put back from it)
   await make("/old.txt", "old");
   await until(`!!${row("/old.txt")}`, 10000);
@@ -170,6 +180,8 @@ try {
   const listed = await ev(`[...document.querySelectorAll('.ft-trash .ft-trash-name')].map((x) => x.textContent)`);
   ok("FT-trash-list", listed.includes("old.txt"), "the Trash row: what was deleted, listed", listed);
   await ev(`([...document.querySelectorAll('.ft-trash .ft-trash-item')].find((x) => x.querySelector('.ft-trash-name')?.textContent === 'old.txt').querySelector('button.primary').click(), true)`);
+  await until(`/old\\.txt/.test(document.querySelector('#toast:not([hidden])')?.textContent ?? '') && !/moved to/.test(document.querySelector('#toast').firstChild.textContent)`, 8000).catch(() => {});
+  ok("FT-trash-restored", /old\.txt/.test(await toastText()) && !/moved to|Undo/.test(await toastText()), "put back from the Trash just after it was deleted: that is said, and the Undo is gone", await toastText());
   await until(`!!${row("/old.txt")}`, 10000);
   ok("FT-trash-restore", await there("/old.txt"), "…and put back from there");
   await ev(`(document.querySelector('.ft-trash button:not(.primary)')?.click(), document.querySelector('.ft-trash')?.remove(), true)`);
@@ -454,6 +466,10 @@ try {
   await until(`${REG}.versions(['/uploaded.txt']).then((v) => !('missing' in v[0]))`, 10000);
   ok("FT-upload", (await text("/uploaded.txt")) === "from this computer" && /Uploaded 1 file/.test(await toastText()), "Upload…: the file written to the folder, said", await toastText());
 
+  await until(`!!${row("/many/f000.txt")}`, 5000);
+  await focusRow(row("/many/f000.txt"));
+  await key("Delete", { vk: 46 });
+  await until(`!!document.querySelector('#toast:not([hidden]) .toast-act')`, 8000);
   // (two uploads of one name at once: both kept, the second as a copy)
   await ev(`(() => {
     const i = document.querySelector('#side-files-body input[type=file]');
@@ -461,6 +477,9 @@ try {
     return true;
   })()`);
   ok("FT-upload-two", await settled(["first", "second"], "/work.txt", "/work (copy).txt"), "two uploads of work.txt at once: both there, the second as work (copy).txt", await state("/work.txt", "/work (copy).txt"));
+  await until(`/^Uploaded/.test(document.querySelector('#toast:not([hidden])')?.textContent ?? '')`, 8000).catch(() => {});
+  const near = await ev(`(() => { const t = document.querySelector('#toast'); return { text: t.textContent, near: t.classList.contains('near'), close: !!t.querySelector('.toast-x'), undo: !!t.querySelector('.toast-act') }; })()`);
+  ok("FT-upload-near", /^Uploaded/.test(near.text) && near.near && near.close && !near.undo, "an upload's message soon after a delete's: beside the side panel, with its Close", near);
 
   ok("FT-no-errors", exceptions.length === 0, "no page exceptions", exceptions.slice(0, 3));
 

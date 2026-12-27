@@ -80,14 +80,17 @@ export function lastExchanges(t: Thread, n: number): string {
   // (a turn goes with the message it says it answers, one queued behind others too; one that says none, with the last. In
   //  the order they were answered: a message sent before one that waited is answered before it.
   //  A message may stand below its first turn here, stopped before others ran and tried again after them (sinceClear).
-  //  One steered into a turn begins an exchange of its own there, with what the agent said from then on)
+  //  One steered into a turn begins an exchange of its own there, with what the agent said from then on; it's in the
+  //  exchange it came into where that can't be told apart: nothing was said yet, or a message goes on past it)
   type Ex = { said: string[]; order: number };
   const es = sinceClear(t.entries), ex: Ex[] = [], of = new Map<string, Ex>();
   const said = new Map(es.flatMap((e) => (e.kind === "user" && e.mode !== "note" && e.mode !== "queued" && e.text.trim() ? [[messageKey(e.id), e as UserEntry & { from?: { handle: string } }] as const] : [])));
+  const words1 = (e: UserEntry & { from?: { handle: string } }) => `**${e.from ? `@${e.from.handle}` : "Person"}:** ${e.text}`;
+  const steered = new Set(es.flatMap((e) => (e.kind === "turn" ? e.parts.flatMap((p) => (p.kind === "steer" ? [messageKey(p.id)] : [])) : [])));
   const begin = (k: string, order: number): Ex | undefined => {
     const e = said.get(k);
     if (!e || of.has(k)) return of.get(k);
-    const x: Ex = { said: [`**${e.from ? `@${e.from.handle}` : "Person"}:** ${e.text}`], order };
+    const x: Ex = { said: [words1(e)], order };
     ex.push(x);
     of.set(k, x);
     return x;
@@ -95,26 +98,29 @@ export function lastExchanges(t: Thread, n: number): string {
   let i = 0;
   for (const e of es) {
     i++;
-    if (e.kind === "user") { begin(messageKey(e.id), i); continue; }
+    if (e.kind === "user") { if (!steered.has(messageKey(e.id))) begin(messageKey(e.id), i); continue; }
     // (a turn that ended without a word, in an error say, was its message's all the same)
-    let x = begin(messageKey(e.answers ?? ""), i), words: string[] = [];
+    let x = begin(messageKey(e.answers ?? ""), i);
+    // (each message's text, whole: one that went on after a steer is in two parts)
+    const words = new Map<string, string>();
     if (x) x.order = i;
     const put = () => {
-      const text = words.join("\n\n").trim();
-      words = [];
+      const text = [...words.values()].join("\n\n").trim();
+      words.clear();
       if (!text) return;
       x ??= ex.at(-1) ?? (ex[0] = { said: [], order: i });
       x.said.push(`**Agent:** ${text}`);
       x.order = i;
     };
-    for (const p of e.parts) {
-      if (p.kind === "message") words.push(p.text);
-      else if (p.kind === "steer") {
-        put();
-        const s = begin(messageKey(p.id), ++i);
-        if (s) { s.order = i; x = s; }
-      }
-    }
+    e.parts.forEach((p, at) => {
+      if (p.kind === "message") words.set(p.id, (words.get(p.id) ?? "") + p.text);
+      if (p.kind !== "steer") return;
+      const k = messageKey(p.id), its = said.get(k), over = e.parts.slice(at + 1).some((q) => q.kind === "message" && words.has(q.id));
+      if (x && its && !of.has(k) && (over || ![...words.values()].some((w) => w.trim()))) { x.said.push(words1(its)); of.set(k, x); return; }
+      put();
+      const s = begin(k, ++i);
+      if (s) { s.order = i; x = s; }
+    });
     put();
   }
   ex.sort((a, b) => a.order - b.order);

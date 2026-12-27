@@ -11,13 +11,14 @@ let toastTimer = 0;
 /** The last line with a button (Undo), and till when: another message meanwhile goes above it, and never takes it away. */
 let offer: { line: HTMLElement; until: number; near: boolean } | null = null;
 /** A line for a moment at the foot of the page; with `action`, a button of its own (Undo); `near`: beside the side
- *  panel's foot, out of the document's way, with its ✕ (the prototype's toast). */
-export function toast(text: string, ms = 1500, action?: { label: string; run: () => unknown }, near = false) {
+ *  panel's foot, out of the document's way, with its ✕ (the prototype's toast); `files`: it's of the files, as the last
+ *  Undo is, which it may have ended (what was deleted is put back, or wasn't): in that one's place. */
+export function toast(text: string, ms = 1500, action?: { label: string; run: () => unknown }, near = false, files = false) {
   if (hushed()) return;
   const t = $("#toast");
   // (the next UI, whose Files tree says its messages here: read out by a screen reader, as they were in a box of their own)
   if (uiNext()) t.setAttribute("role", "status");
-  const kept = !action && offer && !t.hidden && Date.now() < offer.until ? offer : null;
+  const kept = !action && !near && !files && offer && !t.hidden && Date.now() < offer.until ? offer : null;
   const line = Object.assign(document.createElement("div"), { textContent: text });
   for (const x of [...t.childNodes]) if (x !== kept?.line) x.remove();
   t.prepend(line);

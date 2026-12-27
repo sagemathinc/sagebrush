@@ -491,7 +491,7 @@ function placeLine(loc: FileLocation): string {
   return saving ?? (loc.writable() ? "connected" : "read only here");
 }
 // (the tree's messages: the page's toast, with Undo where what was done can be undone, as the prototype's)
-const treeToast = (text: string, o: { ms?: number; undo?: () => unknown; near?: boolean } = {}) => toast(text, o.ms ?? 2500, o.undo ? { label: "Undo", run: o.undo } : undefined, o.near);
+const treeToast = (text: string, o: { ms?: number; undo?: () => unknown; near?: boolean } = {}) => toast(text, o.ms ?? 2500, o.undo ? { label: "Undo", run: o.undo } : undefined, o.near, true);
 /** The 3D view (web/workspace/space3d.ts, a chunk of its own, /sagebrush-space3d.js, fetched at the first 3D action) of
  *  this browser's files: a folder's (Home's Explore in 3D is the top's), or a notebook's, its cells laid out by what
  *  each one reads. Only where this build and host offer it (space3dHere). */

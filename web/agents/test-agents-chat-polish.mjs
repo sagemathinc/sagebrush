@@ -68,6 +68,13 @@ const ok = (id, cond, msg, detail) => {
   const words = (text) => ({ kind: "message", id: "m" + text, revision: 1, text }), into = { kind: "steer", id: "s" };
   const steered = (parts) => ({ ...t, entries: [u("a", "ASK-A"), turn("1", "a", "SAID-A"), u("w", "WAIT"), { ...turn("2", "w", ""), parts }, { ...u("s", "BLUE", "steer"), receipt: "delivered" }] });
   const s1 = clonePreamble(steered([words("BEFORE"), into, words("AFTER")]), 1), s2 = clonePreamble(steered([words("BEFORE"), into, words("AFTER")]), 2), s3 = clonePreamble(steered([into, words("AFTER")]), 2);
+  // (steered in while a message was being written, which goes on after it: that message whole, both the person's before it;
+  //  and before the agent's first word, the person's message kept above the turn)
+  const part = (text) => ({ kind: "message", id: "one", revision: 1, text }), F = "`".repeat(3);
+  const whole = steered([part(`${F}python\nprint(1)\n`), into, part(`print(2)\n${F}\nDONE`)]), w1 = clonePreamble(whole, 1), w2 = clonePreamble(whole, 2);
+  ok("CL-summary-steer-within", [w1, w2].every((w) => w.includes(`WAIT\n\n**Person:** BLUE\n\n**Agent:** ${F}python\nprint(1)\nprint(2)\n${F}\nDONE`)) && !/SAID-A/.test(w1) && /SAID-A/.test(w2), "a message steered in while a code block was being written: the block is whole", { w1, w2 });
+  const first = { ...t, entries: [u("a", "ASK-A"), turn("1", "a", "SAID-A"), u("w", "WAIT"), { ...u("s", "BLUE", "steer"), receipt: "delivered" }, { ...turn("2", "w", ""), parts: [into, words("ONE"), words("TWO")] }] }, f1 = clonePreamble(first, 1);
+  ok("CL-summary-steer-first", /WAIT[^]*BLUE[^]*ONE[^]*TWO/.test(f1) && !/SAID-A/.test(f1), "one steered in before the agent's first word: with the message it came after", f1);
   ok("CL-summary-steer", /BLUE[^]*AFTER/.test(s1) && !/WAIT|BEFORE|SAID-A/.test(s1) && /WAIT[^]*BEFORE[^]*BLUE[^]*AFTER/.test(s2) && !/SAID-A/.test(s2) && /WAIT[^]*BLUE[^]*AFTER/.test(s3), "a message steered into a turn: an exchange of its own, with what was answered after it", { s1, s2, s3 });
   // (A and FAIL queued behind a turn; A answered, FAIL's turn ended in an error, without a word)
   const failed = { ...t, entries: [u("1", "FIRST"), u("a", "ASK-A"), u("f", "FAIL"), turn("1", "1", "SAID-1"), turn("2", "a", "SAID-A"), { ...turn("3", "f", ""), parts: [], outcome: "error" }] };
