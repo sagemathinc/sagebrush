@@ -38,8 +38,8 @@ export function codexMcpOverrides(server: ServerCommand): string[] {
 }
 
 /** The host's tools an agent needn't ask about in a mode that asks (agents/modes.ts): asking the person, and reading its
- *  own notes, watches and the board. Not those that read or change files, other chats, or write to anyone. */
-const QUIET = ["ask_person", "withdraw_question", "memory_search", "memory_index", "memory_read", "memory_brief", "board_read", "board_search", "list_agents", "watches", "sensors", "sensor_log"];
+ *  own notes, watches and the board, showing them a file, saying what a turn is about, and what a fresh run says to its own conversation's agent. Not those that read or change files, other chats, or write to anyone. */
+const QUIET = ["ask_person", "withdraw_question", "memory_search", "memory_index", "memory_read", "memory_brief", "board_read", "board_search", "list_agents", "watches", "sensors", "sensor_log", "open", "notify_agent", "turn_meta"];
 export const claudeQuiet = QUIET.map((t) => `mcp__${SERVER_NAME}__${t}`);
 export const codexQuiet = QUIET.flatMap((t) => ["-c", `mcp_servers.${SERVER_NAME}.tools.${t}.approval_mode="approve"`]);
 

@@ -1704,6 +1704,9 @@ def lift(p, other):
         P = t.parent(other)
         if not _known(type(P), _LIFT_FIELDS):
             return None
+        if _rounding(P) != "RNDN":
+            # (a field that rounds up, down or to zero rounds the coefficients so too)
+            return PolynomialRing_inexact(P, p.variable_name())(p)
         s = _info(P)
     else:
         return None

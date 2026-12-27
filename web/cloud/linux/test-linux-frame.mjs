@@ -62,7 +62,9 @@ const commands = new Map();
 //  terminal's shells; claude, codex: each chat's latest process, to finish a turn from the test)
 //  codexTurns: each turn/start Codex got (its thread, text and overrides); threads: each Codex thread's model and effort,
 //  which a turn's overrides change for its next turns, as Codex keeps them)
-const F = globalThis.__fake = { commands, spawns: [], prompts: [], got: [], kills: 0, live: 0, ptys: [], claude: {}, codex: {}, codexPrompts: [], codexTurns: [], codexInputs: [], blocks: [], threads: {}, threadNo: 0 };
+const F = globalThis.__fake = { commands, spawns: [], prompts: [], got: [], kills: 0, live: 0, ptys: [], claude: {}, codex: {}, codexPrompts: [], codexTurns: [], codexInputs: [], blocks: [], threads: {}, threadNo: 0, runs: [] };
+// (a message's own words: what the frame says after them of what the agent runs as goes to F.runs)
+const said = (whole) => { const text = whole.replace(/\n\n---\n\[You (?:now )?run as [^\n]*\]$/, ""); if (text !== whole) F.runs.push({ text, says: whole.slice(text.length).trim() }); return text; };
 // (Codex's model catalog, as codex debug models prints it: alpha the default)
 const CATALOG = { models: [
   { slug: "alpha", display_name: "Alpha", visibility: "list", priority: 1, is_default: true, default_reasoning_level: "medium", supported_reasoning_levels: [{ effort: "low" }, { effort: "medium" }, { effort: "high" }] },
@@ -94,8 +96,8 @@ function fakeClaude(args, idx) {
   F.claude[chat] = { flush() { for (; waiting > 0; waiting--) send({ type: "result", usage: { input_tokens: 1, output_tokens: 1 } }); } };
   async function onUser(content) {
     // (words alone, or blocks: the pictures, each after its label, then the words)
-    const text = typeof content === "string" ? content : content.at(-1).text;
-    if (typeof content !== "string") F.blocks.push(content);
+    const text = said(typeof content === "string" ? content : content.at(-1).text);
+    if (typeof content !== "string") F.blocks.push([...content.slice(0, -1), { type: "text", text }]);
     // (a line its stdin doesn't take)
     if (text === "unwritable") throw new Error("stdin closed");
     F.prompts.push(text);
@@ -115,7 +117,13 @@ function fakeClaude(args, idx) {
     for (; waiting > 0; waiting--) send({ type: "result", usage: { input_tokens: 1, output_tokens: 1 } });
     send({ type: "result", usage: { input_tokens: 3, output_tokens: 5 } });
   }
-  const stdin = new WritableStream({ async write(chunk) { for (const l of dec.decode(chunk).split("\n").filter(Boolean)) await onUser(JSON.parse(l).message.content); } });
+  // (what the frame asks of the program itself: what it runs on, and what its session used)
+  const effort = args.includes("--effort") ? args[args.indexOf("--effort") + 1] : "medium";
+  const onLine = (m) => {
+    if (m.type !== "control_request") return onUser(m.message.content);
+    send({ type: "control_response", response: { subtype: "success", request_id: m.request_id, response: m.request.subtype === "get_settings" ? { applied: { model: args[args.indexOf("--model") + 1], effort } } : { session: { model_usage: {} } } } });
+  };
+  const stdin = new WritableStream({ async write(chunk) { for (const l of dec.decode(chunk).split("\n").filter(Boolean)) await onLine(JSON.parse(l)); } });
   return { stdin, stdout: out.s, stderr: new ReadableStream(), kill() { F.kills++; if (alive) { alive = false; F.live--; } try { out.c.close(); } catch {} } };
 }
 /** Codex's app-server for a chat: JSON-RPC lines; "wait" runs until the test ends it; a steer refused on request. */
@@ -135,8 +143,8 @@ function fakeCodex(chat) {
       reply({ thread: { id: thread }, model: th.model, reasoningEffort: th.effort });
     } else if (m.method === "thread/resume") send({ jsonrpc: "2.0", id: m.id, error: { code: -32600, message: "no such thread" } });
     else if (m.method === "turn/start") {
-      F.codexInputs.push(m.params.input);
-      const text = m.params.input.at(-1).text, th = F.threads[m.params.threadId];
+      const text = said(m.params.input.at(-1).text), th = F.threads[m.params.threadId];
+      F.codexInputs.push([...m.params.input.slice(0, -1), { type: "text", text }]);
       if (m.params.model) th.model = m.params.model;
       if (m.params.effort) th.effort = m.params.effort;
       F.codexTurns.push({ thread: m.params.threadId, text, model: m.params.model ?? null, effort: m.params.effort ?? null });
@@ -386,12 +394,17 @@ try {
     "{ turn: { id: 9, chat: 'c9', agent: 'bash', model: '', effort: '', prompt: 'hi' } }", "{ turn: { id: 9, chat: 'c9', agent: 'claude', model: '$(rm -rf ~)', effort: '', prompt: 'hi' } }",
     "{ result: { id: 1, content: [{ type: 'html', text: '<b>' }] } }", "{ terminal: { cmd: 'sh' } }", "{ steer: { turn: 1, text: 'x'.repeat((1 << 20) + 1) } }",
     // (values a string check by coercion would let through: an agent as a one-element array, a tool named null)
-    "{ turn: { id: 9, chat: 'c9', agent: ['codex'], model: '', effort: '', prompt: 'hi' } }", "{ grant: { tools: [{ name: null, description: '', inputSchema: {} }], instructions: '' } }"]) {
+    "{ turn: { id: 9, chat: 'c9', agent: ['codex'], model: '', effort: '', prompt: 'hi' } }", "{ grant: { tools: [{ name: null, description: '', inputSchema: {} }], instructions: '' } }",
+    // (a look: colours alone, each exactly one, under xterm's own names)
+    ...["{ light: 1, colors: C }", "{ light: true }", "{ light: true, colors: C, css: 'x' }", "{ light: true, colors: { ...C, background: 'url(https://x.example/)' } }", "{ light: true, colors: { ...C, foreground: '#fff; }' } }", "{ light: true, colors: { ...C, fontFamily: '#123456' } }", "{ light: true, colors: { background: '#ffffff' } }", "{ light: true, colors: ['#ffffff'] }"]
+      .map((l) => `{ look: ${l.replaceAll("C", "{ background: '#ffffff', foreground: '#111111', cursor: '#111111', selectionBackground: '#cccccc' }")} }`)]) {
     await ev(`__h.port.postMessage(${bad})`);
   }
-  await until(() => ev(`__h.log.filter((m) => m.refused).length >= ${refusedBefore + 17}`), 3000);
-  ok((await ev("__h.log.filter((m) => m.refused).length")) === refusedBefore + 17, "17 malformed messages: 17 refusals (an agent ['codex'] and a tool named null among them)", await ev("JSON.stringify(__h.log.filter((m) => m.refused))"));
+  await until(() => ev(`__h.log.filter((m) => m.refused).length >= ${refusedBefore + 25}`), 3000);
+  ok((await ev("__h.log.filter((m) => m.refused).length")) === refusedBefore + 25, "25 malformed messages: 25 refusals (an agent ['codex'] and a tool named null among them)", await ev("JSON.stringify(__h.log.filter((m) => m.refused))"));
   ok((await ev("__h.log.some((m) => m.event)")) === false && (await evalIn(F, "globalThis.__fake?.spawns?.length ?? 0")) === 0, "  ...and none acted on: no turn, no process");
+  const drawn = `(() => { const s = getComputedStyle(document.body); return [s.backgroundColor, s.color, getComputedStyle(document.getElementById("head")).display].join(" "); })()`;
+  ok((await evalIn(F, drawn)) === "rgb(14, 17, 22) rgb(230, 237, 243) flex" && !(await ev("__h.log.some((m) => m.dressed)")), "  ...nor a look: with none it has its own colours and head", await evalIn(F, drawn));
 
   // ---- a message's pictures: the port's rules again, in the frame
   const PNG = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==", JPG = "/9j/4AAQSkZJRgABAQAAAQABAAD/2wBD";
@@ -501,7 +514,7 @@ try {
   ok(await until(() => finished(50, "completed")), "a turn asking for thinking level minimal: completed");
   const info50 = JSON.parse(await ev("JSON.stringify(__h.log.filter((m) => m.event?.turn === 50 && m.event.draft.type === 'turn_info').map((m) => m.event.draft))"));
   const a50 = JSON.parse(await evalIn(F, "JSON.stringify(__fake.spawns.findLast((s) => s.cmd.endsWith('/claude')).args)"));
-  ok(info50.length === 1 && !("effort" in info50[0]) && !a50.includes("--effort"), "  ...minimal isn't on Claude Code's command line, and the turn doesn't report it", { info50, effort: a50.includes("--effort") });
+  ok(!("effort" in info50[0]) && info50.length === 2 && info50[1].effort === "medium" && !a50.includes("--effort"), "  ...minimal isn't on Claude Code's command line, and the turn reports the level Claude Code says it runs at", { info50, effort: a50.includes("--effort") });
 
   // ---- Clear while a resumed Claude Code is still starting: the next message goes to a fresh session
   await turn(51, "k1", "high", "hello");
@@ -611,8 +624,16 @@ try {
   ok(await until(() => finished(75, "completed"), 5000), "  ...then one with neither, on the same thread: completed");
   const i74 = await infoOf(74), i75 = await infoOf(75);
   const sent75 = JSON.parse(await evalIn(G, "JSON.stringify(__fake.codexTurns.findLast((x) => x.text === 'again') ?? null)"));
-  ok(i74.length === 1 && i74[0].model === "beta" && i74[0].effort === "high" && sent75?.model === null && sent75?.effort === null && i75.length === 1 && i75[0].model === "beta" && i75[0].effort === "high",
-    "  ...no overrides sent, and it reports what the thread keeps (beta, high), not the catalog's default (alpha, medium)", { i74, i75, sent75 });
+  ok(i74.length === 1 && i74[0].model === "beta" && i74[0].effort === "high" && sent75?.model === "alpha" && sent75?.effort === "medium" && i75.length === 1 && i75[0].model === "alpha" && i75[0].effort === "medium",
+    "  ...it goes back to what Codex runs by default, as the menu says (alpha, medium), not on what the thread kept (beta, high)", { i74, i75, sent75 });
+  // ---- what an agent is told it runs as: with its first message, and after a change; not with each
+  const runs = async (text) => (JSON.parse(await evalIn(G, "JSON.stringify(__fake.runs)")).findLast((x) => x.text === text) ?? {}).says;
+  ok(await runs("hello") === "---\n[You run as Beta (beta), thinking level high.]" && await runs("again") === "---\n[You now run as Alpha (alpha), thinking level medium.]", "  ...and is told each time it's another", [await runs("hello"), await runs("again")]);
+  await codexTurn(740, "m1", "", "", "and again");
+  ok(await until(() => finished(740, "completed"), 5000) && await runs("and again") === undefined, "  ...and not when it's the same");
+  await turn(741, "m2", "high", "claude here"); await until(() => finished(741, "completed"), 5000);
+  await turn(742, "m2", "high", "claude there");
+  ok(await until(() => finished(742, "completed"), 5000) && await runs("claude here") === "---\n[You run as Opus 5.6 (claude-opus-5-6), thinking level high.]" && await runs("claude there") === undefined, "Claude Code is told the same way, once", await runs("claude here"));
 
   // ---- pictures given to Codex: a turn's, a steer's, and a refused steer's in the follow-up turn it goes in
   await ev(`__h.port.postMessage({ turn: { id: 78, chat: "p2", agent: "codex", model: "", effort: "", prompt: "wait", pictures: ${JSON.stringify([pic(1)])} } })`);
@@ -724,6 +745,14 @@ try {
     k = await N.dial();
     ok(await N.saw(k, "closed") && relay.got.length === 0 && (await N.line()) === said && !(await finished(90)), `${what}: nothing is connected, and it says so`, [await N.line(), relay.got]);
   }
+  // (in the page's own panel, which has no network line: above the terminal, until it's connected again)
+  await ev(`__h.port.postMessage({ look: { light: true, colors: { background: "#ffffff", foreground: "#111111", cursor: "#111111", selectionBackground: "#cccccc" } } })`);
+  const above = () => evalIn(N.X, `(() => { const s = document.getElementById("status"); return s.checkVisibility() ? document.getElementById("say").textContent : null; })()`);
+  await until(() => ev("__h.log.some((m) => m.dressed)")); const quiet = await above();
+  site.answer = () => 500; k = await N.dial(); await N.saw(k, "closed");
+  const why = await above();
+  site.answer = (t) => t; k = await N.dial(); await N.saw(k, "got");
+  ok(quiet === null && why === "The relay token: HTTP 500." && await until(async () => (await above()) === null, 3000), "in the page's panel: said above the terminal, and gone once it's connected", [quiet, why, await above()]);
   // (the account turned off: by the site's answer at the next connection, or by the relay)
   site.answer = (t) => t;
   const outcome = (i) => ev(`JSON.stringify(__h.log.filter((m) => m.event?.turn === ${i}).map((m) => m.event.draft).slice(-2))`).then(JSON.parse);

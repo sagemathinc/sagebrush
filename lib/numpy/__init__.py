@@ -1235,7 +1235,7 @@ def can_cast(from_, to, casting="safe"):
     if mode not in _CASTINGS:
         raise ValueError("casting must be one of 'no', 'equiv', 'safe', 'same_kind', 'unsafe' (got %r)" % (casting,))
     casting = mode
-    a = from_.dtype if isinstance(from_, (ndarray, str_)) else dtype(from_)
+    a = from_.dtype if isinstance(from_, (ndarray, str_, _matrix_type)) else dtype(from_)
     if a == b or casting == "unsafe":
         return True
     # (an unsized string target, str or 'U0', takes any string of its kind, in every mode)
@@ -1325,13 +1325,13 @@ def array(object, dtype=None, *, copy=True, order="K", subok=False, ndmin=0, ndm
         dtype = d if d is not None else _array_dtype(dtype)
     if order is not _ORDER_K and not (type(order) is str and order in _ORDERS):
         order = _array_order(order)
+    if subok and _matrix_type and isinstance(object, _matrix_type):
+        return _load_matrix().kept(object, array(object._a, dtype, copy=copy, order=order, ndmin=ndmin, ndmax=ndmax, like=like))
     if type(ndmax) is not int or ndmax != 64 or like is not None:
         from numpy._creation import array_ndmax
-        r = array_ndmax(_matrices_in(object, dtype), dtype, copy, order, ndmin, ndmax, like)
-        return _as_matrix(r) if subok and isinstance(object, _matrix_type) else r
+        return array_ndmax(object, dtype, copy, order, ndmin, ndmax, like)
     if _matrix_type:
-        r = _np.array(_matrices_in(object, dtype), dtype, copy, ndmin, order)
-        return _as_matrix(r) if subok and isinstance(object, _matrix_type) else r
+        return _np.array(_matrices_in(object, dtype), dtype, copy, ndmin, order)
     return _np.array(object, dtype, copy, ndmin, order)
 
 
@@ -1361,8 +1361,9 @@ def asarray(a, dtype=None, order=None, *, device=None, copy=None, like=None):
 
 
 def asanyarray(a, dtype=None, order=None, *, device=None, copy=None, like=None):
-    r = asarray(a, dtype, order, device=device, copy=copy, like=like)
-    return _as_matrix(r) if isinstance(a, _matrix_type) else r
+    if isinstance(a, _matrix_type):
+        return _load_matrix().kept(a, asarray(a._a, dtype, order, device=device, copy=copy, like=like))
+    return asarray(a, dtype, order, device=device, copy=copy, like=like)
 
 
 def _unmatrix(x):
@@ -1372,10 +1373,14 @@ def _unmatrix(x):
     return type(x)([_unmatrix(v) for v in x]) if type(x) in (list, tuple) and _np._holds_matrix(x, True) else x
 
 
-def _matrices_in(x, dt):
+def _matrices_in(x, dt, ndmax=64):
     # (a list for an object array: the elements of its matrices, as of any arrays, where their shapes agree; where they
-    # don't, the matrices themselves)
-    if _matrix_type and dt is not None and type(x) in (list, tuple) and _np._holds_matrix(x, True) and _dtype_of(dt).kind == "O":
+    # don't, or ndmax ends the shape before them, the matrices themselves. For an array of strings: of their elements)
+    if _matrix_type and dt is not None and type(x) in (list, tuple) and _np._holds_matrix(x, True) and (kind := _dtype_of(dt).kind) in "OU":
+        if kind == "U":
+            return _unmatrix(x)
+        if ndmax < 64:
+            return x
         u = _unmatrix(x)
         if _np.array(u, dt, True, 0, "K").ndim > _np.array(x, dt, True, 0, "K").ndim:
             return u
@@ -1485,7 +1490,8 @@ def ascontiguousarray(a, dtype=None, *, like=None):
 
 def asfortranarray(a, dtype=None, *, like=None):
     """The array in Fortran order: itself if it is already, else a copy."""
-    a = asarray(a, dtype, like=like)
+    # (data that is no array yet is made in the order, which gives an axis of length 1 its stride there)
+    a = asarray(a, dtype, None if isinstance(a, (ndarray, _matrix_type)) else "F", like=like)
     if a.ndim == 0:
         a = a.reshape(1)
     if _contiguous(a, True):
@@ -1544,7 +1550,10 @@ def _check_like(like):
     if like is None:
         return
     from _pyjs_types import lookup
-    if lookup(type(like), "__array_function__")[0]:
+    own, f = lookup(type(like), "__array_function__")
+    if own:
+        if f is None:
+            f()  # (NumPy calls it: its TypeError)
         raise NotImplementedError("__array_function__ (NEP 18) is not supported yet")
     if not isinstance(like, (ndarray, _matrix_type)):
         raise TypeError("The `like` argument must be an array-like that implements the `__array_function__` protocol.")
@@ -1742,6 +1751,8 @@ def full(shape, fill_value, dtype=None, order="C", *, device=None, like=None):
         # dtype: its str, as NumPy's object-to-string cast; a sequence such as
         # a range is its items, as NumPy discovers it)
         fill_value = str(fill_value)
+    if given and dtype.kind in "biufc" and _builtins.any([n <= 0 for n in dims]) and (fill_value is None or isinstance(fill_value, (str, bytes))):
+        fill_value = 0  # (an empty array reads no value, nor does one refused for its shape)
     # (an object array given as the fill: cast as NumPy's copyto casts it,
     # its astype from object, each item checked: np.full(1, np.array([2**63],
     # dtype=object), dtype=np.int64) is NumPy's OverflowError, nan its
@@ -2424,6 +2435,8 @@ def _fromiter_item(d, v):
     a value array(values, d) takes as it is, or NumPy's error for v. (The items _fromiter_fast lets through need
     nothing; anything else is converted alone)"""
     k = d.kind
+    if isinstance(v, _matrix_type):
+        v = v._a  # (an array as any)
     # (a sequence is no dimension: NumPy's error for it, not one for its contents)
     if isinstance(v, (list, tuple, range)) or (isinstance(v, ndarray) and v.ndim > 0):
         raise _fromiter_item_error(d, v)
@@ -2458,17 +2471,19 @@ def _fromiter_item(d, v):
 
 
 _FROMITER_NO_ARG = object()
+_FROMITER_ARGS = {"iter": 1, "dtype": 2, "count": 3, "like": 4}
 
 
-def _fromiter_like(like, args):
+def _fromiter_like(like, args, kw):
     """NumPy's like= of fromiter: NotImplemented to go on as without it (an ndarray or a matrix), else the
-    result of like's __array_function__, or NumPy's TypeError for a like without one"""
-    f = getattr(type(like), "__array_function__", None)
-    if f is None:
+    result of like's __array_function__, given the arguments as the call had them, or NumPy's TypeError for a like
+    without one (one that is None is called, its TypeError)"""
+    f = getattr(type(like), "__array_function__", _FROMITER_NO_ARG)
+    if f is _FROMITER_NO_ARG:
         if isinstance(like, (ndarray, _matrix_type)):
             return NotImplemented
         raise TypeError("The `like` argument must be an array-like that implements the `__array_function__` protocol.")
-    r = f(like, fromiter, (type(like),), args, {})
+    r = f(like, fromiter, (type(like),), args, kw)
     if r is NotImplemented:
         raise TypeError("no implementation found for 'numpy.fromiter' on types that implement __array_function__: "
                         f"[{type(like)!r}]")
@@ -2496,7 +2511,7 @@ def fromiter(iter=_FROMITER_NO_ARG, dtype=_FROMITER_NO_ARG, count=_FROMITER_NO_A
     if not -(1 << 63) <= n < (1 << 63):
         raise OverflowError("Python int too large to convert to C ssize_t")
     if like is not None:
-        r = _fromiter_like(like, (iter, dtype) + (() if count is _FROMITER_NO_ARG else (count,)))
+        r = _fromiter_like(*like)  # (_fromiter_call's)
         if r is not NotImplemented:
             return r
     # (the iterator made once, and only its __next__ used after)
@@ -2531,7 +2546,7 @@ def fromiter(iter=_FROMITER_NO_ARG, dtype=_FROMITER_NO_ARG, count=_FROMITER_NO_A
             append(v)
         elif k == "b":
             # (its truth, as NumPy's bool, but for an array of other than one element)
-            if isinstance(v, ndarray) and v.size != 1:
+            if isinstance(v, (ndarray, _matrix_type)) and v.size != 1:
                 raise ValueError("setting an array element with a sequence.")
             append(_builtins.bool(v))
         else:
@@ -2541,7 +2556,33 @@ def fromiter(iter=_FROMITER_NO_ARG, dtype=_FROMITER_NO_ARG, count=_FROMITER_NO_A
         for i, v in enumerate(values):
             out[i] = v
         return out
+    if not values:
+        # (NumPy's array of no items has the stride of its type)
+        return _np._own(empty(1, dtype=d)[:0], True)
     return array(values, dtype=d)
+
+
+def _fromiter_call(f):
+    """np.fromiter: f, its arguments checked as NumPy's C function does, and like given to it as (like, args, kw): like's
+    __array_function__ gets the arguments as the call has them, by position or by name"""
+    def fromiter(*args, **kw):
+        if not kw and len(args) < 4:
+            return f(*args)
+        if len(args) > 3:
+            raise TypeError("fromiter() takes at most %d %sarguments (%d given)"
+                            % ((3, "positional ", len(args)) if len(args) + len(kw) < 5 else (4, "", len(args) + len(kw))))
+        for k in kw:
+            if k not in _FROMITER_ARGS:
+                raise TypeError("fromiter() got an unexpected keyword argument '%s'" % k)
+            if _FROMITER_ARGS[k] <= len(args):
+                raise TypeError("argument for fromiter() given by name ('%s') and position (%d)" % (k, _FROMITER_ARGS[k]))
+        like = kw.pop("like", None)
+        return f(*args, **kw) if like is None else f(*args, like=(like, args, dict(kw)), **kw)
+    fromiter.__qualname__, fromiter.__doc__, fromiter.__wrapped__ = f.__qualname__, f.__doc__, f
+    return _stands_for_c(fromiter, None)
+
+
+fromiter = _fromiter_call(fromiter)
 
 
 # (the types of items an object array takes from array(values, object) as they are, none of them a sequence)
@@ -11205,6 +11246,8 @@ def frombuffer(buffer, dtype=float, count=-1, offset=0, *, like=None):
     """A one-dimensional view of the buffer, in the dtype's byte order."""
     if like is not None:
         _check_like(like)
+    if isinstance(buffer, _matrix_type):
+        return _np._over(_np.frombuffer(buffer._a, dtype, count, offset), buffer)
     return _np.frombuffer(buffer, dtype, count, offset)
 
 

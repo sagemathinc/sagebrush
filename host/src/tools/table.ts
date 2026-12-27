@@ -8,7 +8,9 @@
 //   - Results are text, at most MAX_RESULT characters, the cut's note included, so one tool can't flood the agent's
 //     context.
 
-export type ToolResult = { text: string; isError?: boolean };
+/** a picture for the agent to see: a PNG, in base64 */
+export type ToolImage = { data: string; mimeType: "image/png" };
+export type ToolResult = { text: string; isError?: boolean; images?: ToolImage[] };
 export type ToolSpec = {
   name: string;
   description: string;
@@ -87,7 +89,7 @@ export class ToolTable {
     try {
       const r = await t.handler(chat, a as Record<string, unknown>);
       const out = typeof r === "string" ? { text: r } : r;
-      return { text: capped(shown(out?.text ?? "")), ...(out?.isError ? { isError: true } : {}) };
+      return { text: capped(shown(out?.text ?? "")), ...(out?.isError ? { isError: true } : {}), ...(out?.images?.length ? { images: out.images } : {}) };
     } catch (e) {
       let stack: unknown; try { stack = (e as any)?.stack; } catch {}
       try { this.log(`the tool ${t.name} failed in ${chat}: ${shown(stack ?? e)}`); } catch {}
