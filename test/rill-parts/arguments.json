@@ -1002,5 +1002,7 @@
   ["kappa(matrix(c(1, NA, 0, 1), 2), norm = \"I\", triangular = TRUE, uplo = \"U\", method = \"direct\")", "[1] 1\n", ""],
   ["solve(matrix(1+1i), 1e308+1e308i)", "[1] 1e+308+0i\n", ""],
   ["solve(diag(1+1i, 2), rep(1e308+1e308i, 2))", "[1] 1e+308+0i 1e+308+0i\n", ""],
-  ["solve(matrix(1e308+1e308i), 1e308+1e308i)", "[1] 1+0i\n", ""]]}
+  ["solve(matrix(1e308+1e308i), 1e308+1e308i)", "[1] 1+0i\n", ""],
+  ["solve(diag(c(1+0i, 1+1i)), c(1e-300, 1e308+1e308i))", "[1] 1e-300+0i 1e+308+0i\n", ""],
+  ["d <- c(c(11863289, 14529499, 10368899, 13805593, 11044661)/2^24, rep(1, 60)); all(solve(diag(d), d + 0i) == 1)", "[1] TRUE\n", ""]]}
 ]
