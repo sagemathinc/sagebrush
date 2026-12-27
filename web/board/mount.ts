@@ -1934,7 +1934,7 @@ export function mountBoard(root: HTMLElement, host: BoardHost) {
     // (made from the template the page shown uses, or is)
     await editor.commit((d) => {
       const ps = paged(d), cur = ps[pageIx], uses = cur?.template ? cur.id : cur?.uses;
-      ps.splice(pageIx + 1, 0, { id: uuid(), title: `Page ${ps.length + 1}`, nodes: [], ...(uses ? { uses } : {}) });
+      ps.splice(pageIx + 1, 0, { id: "t" + uuid().replaceAll("-", ""), title: `Page ${ps.length + 1}`, nodes: [], ...(uses ? { uses } : {}) });
       n = pageIx + 1;
     });
     await page(n);
