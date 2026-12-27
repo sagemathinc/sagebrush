@@ -6804,53 +6804,16 @@ def isqrt(n):
     return _math.isqrt(int(n))
 
 
-class _NotGiven:
-    def __repr__(self):
-        return "<not given>"
+def _sqrt_by_position(x, args):
+    # (None, then True or False; for a residue or an element of a finite field True or False alone too)
+    kind = type(x).__name__
+    residue = kind.startswith(("IntegerMod", "FiniteFieldElement"))
+    if len(args) == 1:
+        return residue and isinstance(args[0], bool)
+    return len(args) == 2 and args[0] is None and isinstance(args[1], bool) and (residue or kind.startswith("pAdic"))
 
 
-_NOT_GIVEN = _NotGiven()
-
-
-def sqrt(x, prec=_NOT_GIVEN, extend=None, all=False, algorithm=None):
-    """Exact for perfect squares, symbolic (sqrt(2), 2*sqrt(3)) for other
-    exact numbers and expressions, numerical for reals.
-
-    EXAMPLES::
-
-        sage: sqrt(16), sqrt(9/4), sqrt(2), sqrt(2.0)
-        (4, 3/2, sqrt(2), 1.41421356237310)
-
-    Of an element of CC each part is rounded once::
-
-        sage: sqrt(CC(-4, 0)), sqrt(CC(-3, 4)), sqrt(CC(0, 0))
-        (2.00000000000000*I, 1.00000000000000 + 2.00000000000000*I, 0.000000000000000)
-
-    By position the options are prec, extend and all for an integer, a
-    rational number or an expression.  A residue, a p-adic or a real number
-    takes extend and all, an algebraic one all and extend, a complex one all
-    (None, True or False in second place is no precision)::
-
-        sage: sqrt(4, None, True, True), sqrt(Mod(4, 15), None, True), sqrt(Zp(3, 1)(1), None, True)
-        ([2, -2], [2, 7, 8, 13], [1 + O(3), 2 + O(3)])
-    """
-    if prec is _NOT_GIVEN:
-        prec = None
-    elif (prec is None or isinstance(prec, bool)) and not isinstance(x, (int, _Fraction, _Expr)):
-        kind = type(x).__name__
-        if isinstance(x, complex) or kind.startswith("Complex"):
-            prec, extend, all = None, None, prec or all
-        elif kind.startswith("Algebraic"):
-            prec, all = None, prec or all
-        elif isinstance(x, float) or kind.startswith(("RealNumber", "_RealLiteral", "IntegerMod", "FiniteField", "pAdic",
-                                                            "Unramified", "Eisenstein")):
-            if isinstance(all, str):
-                all, algorithm = False, all
-            prec, extend, all = None, prec, bool(extend) or all
-    if algorithm is not None:
-        if isinstance(x, (int, float, complex, _Fraction, _Expr)) or not hasattr(x, "sqrt"):
-            raise TypeError("sqrt of %s takes no algorithm" % (x,))
-        return x.sqrt(all=all, algorithm=algorithm, **({} if extend is None else {"extend": extend}))
+def _sqrt_options(x, prec=None, extend=None, all=False):
     if prec is not None:
         from _sage_ff import FiniteFieldElement, IntegerMod, _prime_field_constant
         if isinstance(x, IntegerMod):
@@ -6871,9 +6834,6 @@ def sqrt(x, prec=_NOT_GIVEN, extend=None, all=False, algorithm=None):
             return []
         raise ArithmeticError("square root of %s is not an integer" % x)
     if all or extend is not None:
-        real = isinstance(x, float) or type(x).__name__ in ("RealNumberMP", "_RealLiteralMP")
-        if real and extend is not None and not extend and x < 0:
-            raise ValueError("negative number %s does not have a square root in the real field" % (x,))
         if isinstance(x, Rational):
             return x.sqrt(extend=True if extend is None else extend, all=all)
         if hasattr(x, "sqrt") and not isinstance(x, (int, float, complex, _Fraction, _Expr)):
@@ -6883,6 +6843,35 @@ def sqrt(x, prec=_NOT_GIVEN, extend=None, all=False, algorithm=None):
             return x.sqrt(**opts)
         r = sqrt(x)
         return ([r, -r] if r else [r]) if all else r
+    return sqrt(x)
+
+
+def sqrt(x, *args, **kwds):
+    """Exact for perfect squares, symbolic (sqrt(2), 2*sqrt(3)) for other
+    exact numbers and expressions, numerical for reals.
+
+    EXAMPLES::
+
+        sage: sqrt(16), sqrt(9/4), sqrt(2), sqrt(2.0)
+        (4, 3/2, sqrt(2), 1.41421356237310)
+
+    Of an element of CC each part is rounded once::
+
+        sage: sqrt(CC(-4, 0)), sqrt(CC(-3, 4)), sqrt(CC(0, 0))
+        (2.00000000000000*I, 1.00000000000000 + 2.00000000000000*I, 0.000000000000000)
+
+    The options are prec, extend and all.  But by position a residue, an
+    element of a finite field or a p-adic number takes extend and all::
+
+        sage: sqrt(4, None, True, True), sqrt(Mod(4, 15), None, True), sqrt(Zp(3, 1)(1), None, True)
+        ([2, -2], [2, 7, 8, 13], [1 + O(3), 2 + O(3)])
+        sage: sqrt(GF(7)(2), True), sqrt(GF(7)(2), prec=20)
+        (3, 1.4142)
+    """
+    if args or kwds:
+        if not kwds and _sqrt_by_position(x, args):
+            return x.sqrt(*args)
+        return _sqrt_options(x, *args, **kwds)
     if isinstance(x, float):
         if isinstance(x, _RealBig):
             # an element of RR past the doubles
