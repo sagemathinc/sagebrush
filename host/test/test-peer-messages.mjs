@@ -168,8 +168,9 @@ ok(await until(() => on(A) === "Big server" && on(B) === "Studio", 15_000) && !A
   await until(() => B.chats.openApprovals(tests).length === 1, 20_000);
   const s3 = await send("Mind the docs after all."), id3 = came(B, tests).at(-1).id;
   B.chats.interruptAll();
-  ok(/it waits there/.test(s3) && B.chats.became(tests, id3) === "dropped", "that host ends its turns itself: what waited there can come again, and isn't said to be stopped by the person", [s3, B.chats.became(tests, id3)]);
+  ok(/it waits there/.test(s3) && B.chats.became(tests, id3) === "queued", "that host ends its turns itself: what waited there goes on waiting, and isn't said to be stopped by the person", [s3, B.chats.became(tests, id3)]);
   await until(() => !B.chats.busy()); B.stop(); B = start("b", "Big server");
+  ok(await until(() => had(B, tests).includes("Mind the docs after all."), 15_000) && had(B, tests).filter((x) => x === "Mind the docs after all.").length === 1, "…and its agent gets it once that host has started again, one time", had(B, tests).slice(-3));
   ok(B.chats.became(tests, id) === "stopped", "…which that host knows after a start too", B.chats.became(tests, id));
   await until(() => on(A) === "Big server" && on(B) === "Studio", 15_000);
 }
