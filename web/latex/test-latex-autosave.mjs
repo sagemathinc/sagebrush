@@ -217,6 +217,17 @@ function editor(f, drafts, timers, page = fakePage(f)) {
   check("undo-after-failed-write", !e.saver.failed && e.saver.state.k === "saved" && f.writes === 0, e.saver.state);
 }
 
+// Undo to the saved file, with no room left for another draft. Reopening must respect the undo.
+{
+  const f = fakeFile(), d = fakeDrafts(), t = fakeTimers(), e = editor(f, d, t);
+  e.type("abandoned");
+  d.putFail = new Error("full"); e.type("start");
+  await e.saver.dispose(); t.q = []; d.putFail = null;
+  const next = editor(f, d, t);
+  const r = await next.saver.recover(f.text);
+  check("undo-reopen-when-full", !r.recovered && next.text === "start", { r, text: next.text });
+}
+
 // ---- 10. two editors of one file (two tabs): each its own draft, never replacing the other's
 {
   const f = fakeFile(), d = fakeDrafts(), t = fakeTimers(), a = editor(f, d, t), b = editor(f, d, t);
