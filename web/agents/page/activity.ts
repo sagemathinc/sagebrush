@@ -23,7 +23,7 @@ type Where = import("../activity/view").Where;
 let view: View | null = null, opening: Promise<View | null> | null = null;
 let side: HTMLButtonElement, mine: HTMLButtonElement, strip: HTMLElement, wakes: HTMLButtonElement;
 const activity = openActivity({ hosts: ourHosts, link: linkOf, open: (r) => openLink(r), changed: () => changed() });
-/** the notebooks and whiteboards there are (page/open-things.ts) */
+/** the notebooks, terminals and whiteboards there are (page/open-things.ts) */
 const things = openThings({ call: activity.call, changed: () => changed() });
 
 const running = () => [
@@ -113,7 +113,7 @@ if (typeof window !== "undefined" && uiNext()) {
   mine.onclick = wakes.onclick = () => chat();
   review.onclick = () => chat(true);
   hooks.composerExtras.push((composer) => { $("#row-gap", composer).before(mine); composer.before(strip, wakes); });
-  hooks.start.push(() => { $("#side-agents .sec-hrow").append(side); sync(); });
+  hooks.start.push(() => { $("#side-agents .sec-h").after(side); sync(); });
   hooks.sideRender.push(changed);
   hooks.threadRender.push(changed);
   hooks.notebooks.push(changed);

@@ -96,10 +96,29 @@ for (const agent of ["claude", "codex"]) {
   ok(D.became(b.id, "ap-s") === "dropped" && !noted(D, b.id, "ap-s"), "the host stops just then: it can come again", D.became(b.id, "ap-s")); D.stopAll();
   const u = begin(); u.C.paused = "restarting"; u.C.interruptAll(); await until(() => !u.C.isRunning(u.id), 5000); u.C.stopAll(); const U = open(u.dir);
   ok(U.became(u.id, "ap-s") === "dropped" && !noted(U, u.id, "ap-s"), "…or restarts for an upgrade", U.became(u.id, "ap-s")); U.stopAll();
+  // (…and where that's called off: it's brought again, and runs once)
+  const v = begin(), g1 = given("while it starts"); v.C.paused = "restarting"; v.C.interruptAll(); await until(() => !v.C.isRunning(v.id), 5000); const held = v.C.became(v.id, "ap-s"); v.C.paused = null;
+  const r1 = v.C.send(v.id, { id: "ap-s", text: "while it starts", from }); await until(() => v.C.became(v.id, "ap-s") === "had" && !v.C.isRunning(v.id), 15_000);
+  ok(held === "dropped" && r1 === "started" && given("while it starts") === g1 + 1, "…a restart that's called off: it can come again, and its agent is given it once", [held, r1, given("while it starts") - g1]); v.C.stopAll();
+  // (something had gone wrong in its turn, and the host is killed again and again)
+  { const w = begin(), l = w.C.get(w.id), said = []; l.append("turn.event", { turn_id: evs(w.C, w.id)[0].params.turn_id, agent: "codex", event: { type: "turn_error", code: "x", message: "something went wrong" } });
+    for (const k of [1, 2, 3]) { const to = `${w.dir}-t${k}`; cpSync(k === 1 ? w.dir : `${w.dir}-t${k - 1}`, to, { recursive: true }); if (k === 1) w.C.stopAll(); const X = open(to); said.push(X.became(w.id, "ap-s")); }
+    ok(said.join() === "dropped,dropped,dropped", "…killed again and again after something went wrong in its turn: each start says that it can come again", said); }
+  // (the person's stay: theirs waits here over a restart, where another host's comes again)
+  { const w = begin(); w.C.send(w.id, { id: "p-s", text: "the person's own" }); w.C.send(w.id, { id: "ap-t", text: "and another", from }); w.C.stopAll(); await until(() => !w.C.isRunning(w.id), 5000);
+    const X = open(w.dir), b = ["ap-s", "p-s", "ap-t"].map((m) => X.became(w.id, m)); X.stopAll();
+    ok(b.join() === "dropped,queued,dropped", "…with a message of the person's that waits: that one goes on waiting here", b); }
   const c = begin(), at = await killed(c.C, c.id, c.dir, ["ap-s"], async () => { c.C.interrupt(c.id); await until(() => !c.C.isRunning(c.id), 5000); }), now = c.C.became(c.id, "ap-s"); c.C.stopAll(); const E = open(c.dir);
   ok(now === "stopped" && E.became(c.id, "ap-s") === "stopped", "the person stops it just then: stopped, also after a restart", [now, E.became(c.id, "ap-s")]); E.stopAll();
   const said = (l, id) => l.map((k) => { const X = open(k.to), b = X.became(id, "ap-s"); X.stopAll(); return [k.line, b]; }), then = said(at, c.id);
   ok(then.length > 1 && then.every(([, b]) => b === "stopped"), "…and where the host is killed after any line of that", then);
+  // (a host that stops, or restarts for an upgrade, just after the person's Stop: that Stop stands, also for what waited)
+  for (const [how, end] of [["stops", (C) => C.stopAll()], ["restarts", (C) => { C.paused = "restarting"; C.interruptAll(); }]]) {
+    const w = begin(), all = (C) => ["ap-s", "ap-t"].map((m) => C.became(w.id, m)).join(); w.C.send(w.id, { id: "ap-t", text: "behind it", from });
+    const l3 = await killed(w.C, w.id, w.dir, ["ap-s"], async () => { w.C.interrupt(w.id); end(w.C); await until(() => !w.C.isRunning(w.id), 5000); }), now = all(w.C), X = open(w.dir), later = all(X);
+    const each = l3.map((k) => { const Y = open(k.to), b = all(Y); Y.stopAll(); return [k.line, b]; }); X.stopAll(); w.C.stopAll();
+    ok(now === "stopped,stopped" && later === now && each.length && each.every(([, b]) => b === now), `…and the host ${how} just after the person's Stop: both stopped, whenever it's killed`, [now, later, each]);
+  }
   const h = begin(), at2 = await killed(h.C, h.id, h.dir, ["ap-s"], async () => { h.C.stopAll(); await until(() => !h.C.isRunning(h.id), 5000); }), then2 = said(at2, h.id);
   ok(then2.length && then2.every(([, b]) => b === "dropped"), "…a host that stops, killed after any line of that: it can come again", then2);
   // (its program is being installed: the turn waits, over a restart too)

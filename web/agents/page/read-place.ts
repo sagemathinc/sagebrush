@@ -2,7 +2,7 @@
 // chat shown again is where it was left. At its end when left, or never left: its end.
 import { HOSTS_FORGOTTEN, isHostChat, isNewHostChat, READ_PLACES } from "../../workspace/hostlink/sign-out";
 import { $ } from "./dom";
-import { drawnChat, drawnPart, renderedEntries, renderedNode, scrollToEnd } from "./render";
+import { drawAbove, drawnChat, drawnPart, renderedEntries, renderedNode, scrollToEnd } from "./render";
 import { session } from "./session";
 import { uiNext } from "./ui-flag";
 
@@ -69,6 +69,8 @@ export function atEnd() {
 export function toPlace(id: string) {
   if (!uiNext()) { scrollToEnd(true); return; }
   const at = drawnPart() && drawnChat() === id ? (part?.id === id ? part.at : undefined) : places.get(id), log = $("#log");
+  // (further up than a long chat is drawn yet)
+  if (at && !drawnPart() && drawnChat() === id) drawAbove(at.entry);
   const here = drawnChat() === id && (at ? !!renderedNode(at.entry) : renderedEntries().size > 0);
   awaited = here && log.clientHeight ? "" : id;
   held = { id, ...(at && here ? { at } : {}), top: 0, high: 0 };
