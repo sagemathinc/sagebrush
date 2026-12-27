@@ -40,7 +40,7 @@ export async function agentCli(argv: string[]): Promise<void> {
   };
   if (what === "export" && rest.length === 2) {
     const other = !!got["--for-other"], m = (await ask({ make: rest[0], out: file, other, context: !!got["--context"] })).made!;
-    console.log(`${file}, ${size(m.size)}: ${m.messages} messages to the agent, with its answers${m.files ? `, ${m.files} attached files` : ""}${m.context === null ? "" : `, ${m.context} messages of its context`}.\nLeft out:\n${m.left_out.map((s) => `  - ${s}`).join("\n")}\nWhoever has the file can read all of it.`);
+    console.log(`${file}, ${size(m.size)}: ${m.messages} message${m.messages === 1 ? "" : "s"} to the agent, with its answers${m.files ? `, ${m.files} attached file${m.files === 1 ? "" : "s"}` : ""}${m.context === null ? "" : `, ${m.context} messages of its context`}.\nLeft out:\n${m.left_out.map((s) => `  - ${s}`).join("\n")}\nWhoever has the file can read all of it.`);
     return;
   }
   if (what !== "import" || rest.length !== 1) throw new Error("agent import FILE [--mine (--copy | --moved) | --theirs [--as-mine]] [--name NAME] [--again], or agent export CHAT FILE [--for-other [--context]]");

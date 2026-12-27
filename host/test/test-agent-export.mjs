@@ -66,7 +66,7 @@ try {
 
   // ================= for the person themselves
   const mine = join(home, "mine.sbagent"), r = await cli("export", "numbats", mine), z = await unzip(mine), m = JSON.parse(z["manifest.json"]);
-  ok(r.code === 0 && /5 messages to the agent, with its answers, 1 attached files, 5 messages of its context/.test(r.out) && /Whoever has the file can read all of it/.test(r.out) && /in \d places: it says \[key\]/.test(r.out), "by its agent's name: said what's in it, and what isn't", r);
+  ok(r.code === 0 && /5 messages to the agent, with its answers, 1 attached file, 5 messages of its context/.test(r.out) && /Whoever has the file can read all of it/.test(r.out) && /in \d places: it says \[key\]/.test(r.out), "by its agent's name: said what's in it, and what isn't", r);
   ok(m.format === "sagebrush-agent" && m.version === 1 && m.from.kind === "sagebrush" && m.from.name === "attic" && /^[0-9a-f]{64}$/.test(m.from.id) && !JSON.stringify(m).includes(A) && m.agent.name === "numbats" && m.agent.model === "claude-opus-5-6", "the manifest: which agent, and nothing that names the chat here", m);
   const all = Object.values(z).map(String).join("\n"), l = z["log.jsonl"].toString().trim().split("\n").map((x) => JSON.parse(x));
   ok(["TOOLINPUT", "TOOLOUTPUT", "SECRETLY I THINK", "WORDS OF ANOTHER AGENT", "THE SUMMARY", "TOOLRESULT"].every((w) => all.includes(w)), "all of it: tool calls, thinking, other agents' messages and its context");
