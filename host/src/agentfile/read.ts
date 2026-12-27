@@ -80,6 +80,9 @@ export async function unpack(o: Opened, to: Place, known: readonly string[] = []
   const close = () => { if (chunk.length) put(join(to.chat, "chunks", `${pad(seq - chunk.length + 1)}-${pad(seq)}.jsonl`), chunk.join("\n") + "\n"); chunk = []; };
   const add = (e: Event) => {
     for (const p of [e.params, e.params.event] as { text?: unknown }[]) if (typeof p?.text === "string" && p.text.includes(FILE_REF)) p.text = p.text.replace(refs, here);
+    // (a picture it drew: only one that came with it)
+    const ev = e.params.event as { picture?: { path: string } } | undefined;
+    if (ev?.picture) { const p = ev.picture.path.replace(refs, here); if (p !== ev.picture.path && !p.startsWith(FILE_REF)) ev.picture.path = p; else delete ev.picture; }
     const x = { seq: ++seq, t: e.t, method: e.method, params: { ...e.params, conversation: to.conversation } };
     addText(texts, x); chunk.push(JSON.stringify(x)); if (chunk.length === CHUNK) close();
   };

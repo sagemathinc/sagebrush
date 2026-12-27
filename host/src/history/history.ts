@@ -2,10 +2,15 @@
 // place, in the host's own folder (<host folder>/history), never in the person's folders and nothing written into their
 // files. The layout is the one of the encrypted drive, by the same code (web/workspace/tt-logs.ts, tt-names.ts):
 //   doc/ab/cd/<history>/     the versions of one file
+//   snap/ab/cd/<history>/    what that file was at some of them, whole (tt-snap.ts): a browser makes them, so that a long
+//                            history is shown without reading all of it. The host keeps and gives them, and needs none
 //   names/{h,p,s}/ab/c/      which history a file has; names/moves: folders renamed
 // and beside it, this host's own:
-//   state.json               the name of its log, and the number of the last thing said of names (a commit's, in a drive)
+//   state.json               the name of its log, the number of the last thing said of names (a commit's, in a drive), and what
+//                            is being said, until it is in names/ whole: a host that stopped on the way finishes it
 //   last.jsonl               what each history's file last had (size, SHA-256): how one a program moved is found again
+//   given.jsonl              the ids given with files that have no versions yet: a history belongs to a file, and its path only
+//                            finds it, so a browser that was away says by the id which file its versions are of
 //
 // Only the host writes here, one thing at a time: a log for each paired browser, with the browser's name in its first line,
 // and one of its own for names. What a browser sends are lines, each with its id: one that is here is left alone.
@@ -20,9 +25,10 @@ import { constants, lstatSync, mkdirSync, realpathSync, renameSync, rmSync, appe
 import { open, readdir, lstat } from "node:fs/promises";
 import { createHash, randomBytes } from "node:crypto";
 import { basename, dirname, join } from "node:path";
-import { addTo, docFolder, HISTORY_FOLDER, isId, newId, parseName, readLogs, unsent, type Line, type LogFiles, type Read } from "../../../web/workspace/tt-logs.ts";
+import { addTo, docFolder, HISTORY_FOLDER, isId, newId, parseName, readLogs, type Line, type LogFiles, type Read } from "../../../web/workspace/tt-logs.ts";
 import { kindLine, whoLine, type Kind } from "../../../web/workspace/tt-store.ts";
-import { byPath, give, isPath, Names, numbered, placed, renameFolder, type Entry, type Move } from "../../../web/workspace/tt-names.ts";
+import { give, isPath, isSaid, Names, numbered, placed, renameFolder, type Entry, type Move } from "../../../web/workspace/tt-names.ts";
+import { checkSnap, parseSnap, snapFolder } from "../../../web/workspace/tt-snap.ts";
 import { realish } from "../files/place.ts";
 import { isThere, readState, writeFileAtomic, writeState, type StateFormat } from "../state-file.ts";
 
@@ -35,19 +41,23 @@ export const LIMITS = {
   index: 64 << 20, doc: 256 << 20,
   /** what comes in one sending, unpacked */
   sent: 128 << 20,
+  /** one snapshot, packed and unpacked; and a history's, how many and how long together: then every second older one goes */
+  snap: 16 << 20, snapText: 64 << 20, snaps: 2000, snapsAll: 2 ** 31,
   /** a line's id, in characters */
   id: 64 << 10,
   /** a file longer than this isn't looked for by its contents */
   hashed: 64 << 20,
   /** pieces of the index, and histories' ids, kept in memory */
   pieces: 128, ids: 32,
+  /** ids given with files without versions, kept: the last so many files opened */
+  given: 5000,
 };
 
 export type Reason = "damaged" | "forgotten" | "newer" | "refused" | "too_large" | "not_found";
 /** Why a history can't be read or written: `reason` for the page to act on. In each case the browser keeps what it has. */
 export class HistoryError extends Error { constructor(readonly reason: Reason, message: string) { super(message); } }
 
-type State = { log: string; head: number };
+type State = { log: string; head: number; /** said of names, with their numbers, and not known to be in names/ yet */ say?: (Entry | Move)[] };
 /** (numbers a host could really have reached: a line that says more isn't this host's) */
 const HEAD_MAX = 2 ** 48;
 const STATE: StateFormat<State | null> = {
@@ -55,13 +65,16 @@ const STATE: StateFormat<State | null> = {
   check: (d) => {
     const s = d as State;
     if (!s || !isId(s.log) || !Number.isSafeInteger(s.head) || s.head < 0 || s.head > HEAD_MAX) throw new Error("not a log's name and a number");
-    return { log: s.log, head: s.head };
+    if (s.say !== undefined && !(Array.isArray(s.say) && s.say.every((x) => isSaid(x, s.head)))) throw new Error("not what is said of names");
+    return { log: s.log, head: s.head, ...(s.say?.length ? { say: s.say } : {}) };
   },
 };
 type Last = { h: string; path: string; size: number; sha: string };
 /** One file of a history, as a browser is told of it. */
 export type Part = { name: string; size: number; etag: string };
 type Listed = { parts: Part[]; /** things here that this app doesn't know */ unknown: number };
+/** …and its snapshots, if they were asked for */
+type Given = Listed & { snaps?: Part[] };
 
 /** The name a file has in the index, or null: one that can't have a history. */
 export const nameOf = (real: string): string | null => { const n = real.replace(/^\/+/, ""); return isPath(n) ? n : null; };
@@ -79,6 +92,9 @@ export class Histories {
   private paths = new Map<string, string>();
   private copies: { from: string; to: string }[] = [];
   private seen = new Map<string, string>();
+  /** ids given with files without versions, both ways */
+  private given = new Map<string, string>();
+  private givenTo = new Map<string, string>();
   private listeners = new Set<(path: string, by?: string) => void>();
   constructor(private readonly o: { dir: string; log?: (s: string) => void }) { this.root = join(o.dir, "history"); }
 
@@ -101,7 +117,7 @@ export class Histories {
     try { return realpathSync(dir) === join(realpathSync(this.root), dir.slice(this.root.length + 1)); }
     catch (e) { if ((e as NodeJS.ErrnoException).code === "ENOENT") return false; throw e; }
   }
-  private async list(folder: string): Promise<Listed> {
+  private async list(folder: string, known: (name: string) => unknown = parseName): Promise<Listed> {
     const dir = this.at(folder), out: Listed = { parts: [], unknown: 0 };
     if (!isThere(dir)) return out;
     if (!this.plain(dir)) throw new HistoryError("damaged", "a folder of this host's histories is a link");
@@ -110,14 +126,14 @@ export class Histories {
     for (const name of names) {
       const st = await lstat(join(dir, name)).catch(() => null);
       if (!st) continue;
-      if (!st.isFile() || !parseName(name)) out.unknown++;
+      if (!st.isFile() || !known(name)) out.unknown++;
       else out.parts.push({ name, size: st.size, etag: `${st.ino}-${st.size}-${st.mtimeMs}-${st.ctimeMs}` });
     }
     return out;
   }
   /** A slice of a file here; null: there's none. Never through a link, and nothing but a file. */
   private async bytes(folder: string, name: string, offset = 0, length = LIMITS.file): Promise<{ data: Uint8Array; size: number; etag: string } | null> {
-    if (!parseName(name) || !this.plain(this.at(folder))) return null;
+    if (!(parseName(name) || parseSnap(name)) || !this.plain(this.at(folder))) return null;
     let f;
     try { f = await open(join(this.at(folder), name), constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0) | (constants.O_NONBLOCK ?? 0)); }
     catch (e) { const c = (e as NodeJS.ErrnoException).code; if (c === "ENOENT") return null; throw new HistoryError("damaged", `a file of this host's histories can't be read (${c ?? "error"})`); }
@@ -148,7 +164,8 @@ export class Histories {
     mkdirSync(dir, { recursive: true, mode: 0o700 });
     if (!this.plain(dir)) throw new HistoryError("damaged", "a folder of this host's histories is a link");
     // (long texts first: a line that names one is never there without it)
-    for (const [name, bytes] of [...write].sort(([a], [b]) => Number("log" in parseName(a)!) - Number("log" in parseName(b)!))) {
+    const last = (n: string) => Number("log" in (parseName(n) ?? {}));
+    for (const [name, bytes] of [...write].sort(([a], [b]) => last(a) - last(b))) {
       const tmp = join(dir, `.${randomBytes(6).toString("hex")}.part`);
       const f = await open(tmp, "wx", 0o600);
       try { await f.writeFile(bytes); await f.sync(); } catch (e) { await f.close(); rmSync(tmp, { force: true }); throw e; }
@@ -156,7 +173,7 @@ export class Histories {
       try { renameSync(tmp, join(dir, name)); } catch (e) { rmSync(tmp, { force: true }); throw e; }
     }
     if (write.size) flushFolder(dir);
-    for (const name of remove) if (parseName(name)) rmSync(join(dir, name), { force: true });
+    for (const name of remove) if (parseName(name) || parseSnap(name)) rmSync(join(dir, name), { force: true });
   }
   /** Lines added to a log in a folder. `bigs`: the files of the long texts among them, which may be there. What was
    *  written, by its names. */
@@ -184,6 +201,7 @@ export class Histories {
     }
     this.state = s;
     await this.readLast();
+    await this.readGiven();
     this.opened = true;
   }
   private async highest(): Promise<number> {
@@ -214,27 +232,64 @@ export class Histories {
     keep(this.pieces, folder, { sig, lines }, LIMITS.pieces);
     return lines;
   };
-  private names(): Names { return new Names(this.lines, this.state!.head, this.mine); }
-  /** What was said of names, written: numbered after all that was said before. The number first, so none is given twice. */
+  private names(): Names { return new Names(this.lines, this.state!.head, [...(this.state!.say ?? []), ...this.mine]); }
+  /** What was said of names, written: numbered after all that was said before. First all of it with its number, in one file,
+   *  as each line goes to more than one place: what a full disk or a stop leaves undone is known from there, and done next. */
   private async say() {
+    await this.saying();
     if (!this.mine.length) return;
-    const head = this.state!.head + 1, by = new Map<string, Line[]>();
-    writeState(join(this.root, "state.json"), STATE, (this.state = { ...this.state!, head }));
-    for (const x of numbered(this.mine, head, this.state.log)) for (const { folder, line } of await placed(x)) by.set(folder, [...(by.get(folder) ?? []), line]);
-    for (const [folder, lines] of by) await this.add(folder, this.state.log, lines);
+    const head = this.state!.head + 1, now: State = { log: this.state!.log, head, say: numbered(this.mine, head, this.state!.log) };
+    writeState(join(this.root, "state.json"), STATE, now);
+    this.state = now;
     this.mine = [];
+    await this.saying();
+  }
+  private async saying() {
+    if (!this.state!.say) return;
+    const by = new Map<string, Line[]>(), { log, head } = this.state!;
+    for (const x of this.state!.say) for (const { folder, line } of await placed(x)) by.set(folder, [...(by.get(folder) ?? []), line]);
+    for (const [folder, lines] of by) {
+      const there = new Set((await this.lines(folder).catch(() => [])).map((l) => l.id)), more = lines.filter((l) => !there.has(l.id));
+      if (more.length) await this.add(folder, log, more);
+    }
+    this.state = { log, head };
+    // (not written: done again after a restart, which changes nothing)
+    try { writeState(join(this.root, "state.json"), STATE, this.state); } catch {}
   }
 
   // ---- what each file last had
   private async readLast() {
-    const f = join(this.root, "last.jsonl");
-    let rows: string[] = [];
-    try { if (lstatSync(f).isFile() && lstatSync(f).size <= LIMITS.file) { const h = await open(f, "r"); try { rows = (await h.readFile("utf8")).split("\n").filter(Boolean); } finally { await h.close(); } } } catch {}
-    for (const r of rows) try {
-      const x = JSON.parse(r) as Last;
-      if (isId(x.h) && isPath(x.path) && Number.isSafeInteger(x.size) && x.size > 0 && /^[0-9a-f]{64}$/.test(x.sha)) this.has({ h: x.h, path: x.path, size: x.size, sha: x.sha });
-    } catch {}
+    const f = join(this.root, "last.jsonl"), rows = await this.rows("last.jsonl") as Last[];
+    for (const x of rows) if (isId(x?.h) && isPath(x.path) && Number.isSafeInteger(x.size) && x.size > 0 && /^[0-9a-f]{64}$/.test(x.sha)) this.has({ h: x.h, path: x.path, size: x.size, sha: x.sha });
     if (rows.length > 1000 + 4 * this.last.size) try { writeFileAtomic(f, [...this.last.values()].map((x) => JSON.stringify(x) + "\n").join("")); } catch {}
+  }
+  // ---- the ids given with files
+  private async rows(name: string): Promise<unknown[]> {
+    const f = join(this.root, name);
+    try { if (!lstatSync(f).isFile() || lstatSync(f).size > LIMITS.file) return []; const h = await open(f, "r"); try { return (await h.readFile("utf8")).split("\n").filter(Boolean).flatMap((r) => { try { return [JSON.parse(r)]; } catch { return []; } }); } finally { await h.close(); } } catch { return []; }
+  }
+  private async readGiven() {
+    const rows = await this.rows("given.jsonl") as { h?: unknown; path?: unknown }[];
+    for (const x of rows) if (isId(x?.h)) this.gives(x.h, isPath(x.path) ? x.path : null);
+    if (rows.length > 1000 + 4 * this.given.size) try { writeFileAtomic(join(this.root, "given.jsonl"), [...this.given].map(([path, h]) => JSON.stringify({ h, path }) + "\n").join("")); } catch {}
+  }
+  /** `h` is the id of the file at `path` now; null: of none any more. */
+  private gives(h: string, path: string | null) {
+    const was = this.givenTo.get(h), other = path === null ? undefined : this.given.get(path);
+    if (was !== undefined) this.given.delete(was);
+    if (other !== undefined) this.givenTo.delete(other);
+    this.givenTo.delete(h);
+    if (path === null) return;
+    this.given.set(path, h); this.givenTo.set(h, path);
+    if (this.given.size > LIMITS.given) { const [p, first] = this.given.entries().next().value!; this.given.delete(p); this.givenTo.delete(first); }
+  }
+  private giveId(h: string, path: string | null) {
+    this.gives(h, path);
+    try { appendFileSync(join(this.root, "given.jsonl"), JSON.stringify({ h, path }) + "\n", { mode: 0o600 }); } catch {}
+  }
+  /** What was given with the files at `from`, and in it, is theirs at `to` (null: they are gone). */
+  private givenMoved(from: string, to: string | null) {
+    for (const [p, h] of [...this.given]) if (p === from || p.startsWith(from + "/")) this.giveId(h, to === null ? null : to + p.slice(from.length));
   }
   private has(x: Last) { const was = this.last.get(x.h); if (was && this.paths.get(was.path) === x.h) this.paths.delete(was.path); this.last.set(x.h, x); this.paths.set(x.path, x.h); }
   private async look(path: string): Promise<{ size: number; sha: string; etag: string } | null> {
@@ -285,25 +340,46 @@ export class Histories {
   // ---- what happens to files here (files/place.ts tells it, after it's done)
   /** Renamed or moved, to the Trash and back too: real paths. */
   moved(from: string, to: string): void {
+    // (looked at now: by the time it's written down it may have another name again)
+    const f = nameOf(from), t = nameOf(to), st = lstatSync(to, { throwIfNoEntry: false });
     void this.quiet(async () => {
-      const f = nameOf(from), t = nameOf(to);
-      if (!f || !t || !this.state!.head) return;
-      const st = lstatSync(to);
-      if (st.isDirectory()) this.mine.push(renameFolder(this.mine, this.state!.log, f, t));
-      else {
-        const names = this.names(), h = st.isFile() ? await names.at(f) : undefined;
-        if (!h) return;
-        this.mine.push(await give(names, this.mine, this.state!.log, h, t));
-        const l = this.last.get(h);
-        if (l) this.has({ ...l, path: t });
-      }
+      if (!f || !t) return;
+      const names = this.names(), h = st?.isDirectory() ? undefined : await names.at(f);
+      const folder = st ? st.isDirectory() : !h;
+      this.givenMoved(t, null);
+      this.givenMoved(f, t);
+      if (!this.state!.head) return;
+      await this.vacant(t, folder);
+      if (folder) this.mine.push(renameFolder(this.mine, this.state!.log, f, t));
+      else if (h && (!st || st.isFile())) this.mine.push(await give(names, this.mine, this.state!.log, h, t));
+      this.lastMoved(f, t);
       await this.say();
     });
   }
-  /** Copied: the copy has no history until its first version, which says whose copy it is. */
+  /** Copied, to where nothing was: the copy has no history until its first version, which says whose copy it is. One that a
+   *  file had there before, which another program took away, stays that file's, as one that is gone. */
   copied(from: string, to: string): void {
-    const f = nameOf(from), t = nameOf(to);
-    if (f && t) { this.copies.push({ from: f, to: t }); if (this.copies.length > 200) this.copies.shift(); }
+    const f = nameOf(from), t = nameOf(to), folder = !!lstatSync(to, { throwIfNoEntry: false })?.isDirectory();
+    if (!f || !t) return;
+    this.copies.push({ from: f, to: t }); if (this.copies.length > 200) this.copies.shift();
+    void this.quiet(async () => {
+      this.givenMoved(t, null);
+      if (!this.state!.head) return;
+      await this.vacant(t, folder);
+      await this.say();
+    });
+  }
+  /** Something came to `path`, where nothing was: a history that is still said to be there is of a file that is gone. */
+  private async vacant(path: string, folder: boolean) {
+    if (!folder && !(await this.names().at(path))) return;
+    const to = `${GONE}/${newId()}`;
+    this.mine.push(renameFolder(this.mine, this.state!.log, path, to));
+    this.lastMoved(path, to);
+  }
+  private lastMoved(from: string, to: string) {
+    const l = [...this.last.values()].filter((x) => x.path === from || x.path.startsWith(from + "/")).map((x) => ({ ...x, path: to + x.path.slice(from.length) }));
+    for (const x of l) this.has(x);
+    if (l.length) try { appendFileSync(join(this.root, "last.jsonl"), l.map((x) => JSON.stringify(x) + "\n").join(""), { mode: 0o600 }); } catch {}
   }
   /** Written through this host: what it has now, if it has a history. */
   wrote(path: string): void {
@@ -325,33 +401,53 @@ export class Histories {
     const f = await this.found(path);
     if (f) return { h: f, path };
     if (isThere("/" + path)) return null;
-    let last: { h: string; path: string; at: number; k: number } | null = null;
-    for (const { at } of await this.lines(await byPath(path))) {
-      const x = at as { h?: unknown; path?: unknown; at?: unknown; k?: unknown } | null;
-      if (x?.path !== path || !isId(x.h) || !(typeof x.at === "number" && x.at <= this.state!.head) || typeof x.k !== "number") continue;
-      if (last && (last.at - x.at || last.k - x.k) >= 0) continue;
-      const e = await names.entry(x.h);
-      if (e && "path" in e) last = { h: x.h, path: e.path, at: x.at, k: x.k };
-    }
-    return last;
+    return (await names.was(path)) ?? null;
   }
   /** Of these files, those that have a history by their names. */
   which(paths: string[]): Promise<string[]> {
     return this.one(async () => { const names = this.names(), out: string[] = []; for (const p of paths) if (await names.at(p)) out.push(p); return out; });
   }
-  /** The files of a file's history, and what it is called now; null: it has none. */
-  read(path: string): Promise<({ h: string; path: string } & Listed) | null> {
+  /** The files of a file's history, and what it is called now; `as`: it has none, and the id one will have. `snaps`: its
+   *  snapshots too, by their names and sizes. */
+  read(path: string, snaps = false): Promise<({ h: string; path: string } & Given) | { as: string } | null> {
     return this.one(async () => {
       const it = await this.of(path);
-      if (!it) return null;
+      if (!it) {
+        if (!lstatSync("/" + path, { throwIfNoEntry: false })?.isFile()) return null;
+        const as = this.given.get(path) ?? newId();
+        if (!this.given.has(path)) this.giveId(as, path);
+        return { as };
+      }
       if (it.path === path) await this.note(it.h, path);
-      return { h: it.h, path: "/" + it.path, ...(await this.list(docFolder(it.h))) };
+      return { h: it.h, path: "/" + it.path, ...(await this.list(docFolder(it.h))), ...(snaps ? { snaps: await this.snaps(it.h) } : {}) };
     });
   }
   /** …of a history by its name; null: there is none. */
-  readOf(h: string): Promise<Listed | null> { return this.one(async () => { const l = await this.list(docFolder(h)); return l.parts.length || l.unknown ? l : null; }); }
+  readOf(h: string, snaps = false): Promise<Given | null> { return this.one(async () => { const l = await this.list(docFolder(h)); return l.parts.length || l.unknown ? { ...l, ...(snaps ? { snaps: await this.snaps(h) } : {}) } : null; }); }
+  /** A history's snapshots. (It is read without them too: where they can't be listed there are none.) */
+  private async snaps(h: string): Promise<Part[]> {
+    try { return (await this.list(snapFolder(h), parseSnap)).parts.filter((p) => p.size <= LIMITS.snap); }
+    catch (e) { this.o.log?.(`[history] snapshots: ${(e as Error).message}`); return []; }
+  }
+  /** A snapshot a browser made, kept beside the history it is of: whether it's there, read again from this disk. False: this
+   *  host has no such history (any more). One that is there is never written again. Where there are too many, every second of
+   *  the older ones makes room, never the two newest: nothing is lost with one, a history is read from its versions. */
+  async snap(h: string, name: string, data: Uint8Array): Promise<boolean> {
+    if (data.length > LIMITS.snap) throw new HistoryError("too_large", "this snapshot is too long");
+    if (!parseSnap(name) || !(await checkSnap(name, data, LIMITS.snapText))) throw new HistoryError("refused", "what came isn't a snapshot: nothing was written");
+    return this.one(async () => {
+      const e = await this.names().entry(h), folder = snapFolder(h);
+      if ((e && !("path" in e)) || !(await this.list(docFolder(h))).parts.length) return false;
+      const back = async () => { const b = await this.bytes(folder, name); return b && Buffer.compare(b.data, data) === 0; }, there = await back();
+      if (there === false) throw new HistoryError("refused", "another snapshot has this name");
+      if (there) return true;
+      const { parts } = await this.list(folder, parseSnap);
+      await this.write(folder, new Map([[name, data]]), tooMany(parts, data.length));
+      return (await back()) === true;
+    });
+  }
   /** A slice of one file of a history; null: it isn't there any more (its lines are in another one: read again). */
-  get(h: string, name: string, offset: number, length: number) { return this.bytes(docFolder(h), name, offset, length); }
+  get(h: string, name: string, offset: number, length: number) { return this.bytes(parseSnap(name) ? snapFolder(h) : docFolder(h), name, offset, length); }
 
   /** Of these lines, those a history has, whole, on this disk. `bigs`: the files of the long texts among them. */
   private async held(folder: string, sent: Iterable<string>, bigs: string[]): Promise<Set<string>> {
@@ -374,8 +470,10 @@ export class Histories {
   /** Lines of a file's versions, added to its history, which is begun if it has none. `sent`: as a browser packs them, a
    *  folder of a log. `who`: the paired browser. The ids that are in this host's files, read again: the browser keeps the
    *  others. `all`: false if they aren't all it has of the file. Then a history without a log of its isn't the one it sent
-   *  the others to (this folder was lost, or another file has the name): null, and it's to send them all. */
-  async append(path: string, kind: Kind, sent: LogFiles, who: { key: string; name: string }, o: { by?: string; all?: boolean } = {}): Promise<{ h: string; kept: string[]; tooLong: string[] } | null> {
+   *  the others to (this folder was lost, or another file has the name): null, and it's to send them all. `h`: the file they
+   *  are of, by its id, as this host gave it: then they go to its history, wherever it is by now, and never to that of
+   *  another one that has its name. */
+  async append(path: string, kind: Kind, sent: LogFiles, who: { key: string; name: string }, o: { by?: string; all?: boolean; h?: string } = {}): Promise<{ h: string; path: string; kept: string[]; tooLong: string[] } | null> {
     let got: Read;
     try { got = await readLogs(sent, { unpacked: LIMITS.sent }); } catch (e) { throw new HistoryError("too_large", (e as Error).message); }
     if (got.damaged.length || got.unread.length) throw new HistoryError("refused", "what came isn't as it was sent: nothing was written");
@@ -383,14 +481,15 @@ export class Histories {
     const tooLong: string[] = [], ids: string[] = [];
     for (const id of [...got.lines.keys()]) if (id.length > LIMITS.id || id.startsWith("w ")) { tooLong.push(id); got.lines.delete(id); } else ids.push(id);
     return this.one(async () => {
-      const log = createHash("sha256").update(`${this.state!.log} ${who.key}`).digest("hex").slice(0, 32), had = await this.of(path);
+      const log = createHash("sha256").update(`${this.state!.log} ${who.key}`).digest("hex").slice(0, 32), had = (o.h !== undefined && (await this.its(o.h))) || (await this.of(path));
       if (o.all === false && !(had && (await this.list(docFolder(had.h))).parts.some((p) => p.name.startsWith(log + ".")))) return null;
-      const it = had ?? { h: newId(), path, begun: true };
-      if ("begun" in it) this.mine.push(await give(this.names(), this.mine, this.state!.log, it.h, path, await this.copyOf(path)));
+      const it = had ?? { h: this.given.get(path) ?? newId(), path, begun: true };
+      if ("begun" in it) this.mine.push(await give(this.names(), this.mine, this.state!.log, it.h, it.path, await this.copyOf(it.path)));
       await this.say();
+      if (this.givenTo.has(it.h)) this.giveId(it.h, null);
       const folder = docFolder(it.h);
       const bigs = [...sent.keys()].filter((n) => "big" in parseName(n)!), its = [kindLine(kind), whoLine({ log, name: who.name })];
-      const held = await this.held(folder, ids, bigs), fresh = unsent(got.lines.values(), new Map([...held].map((id) => [id, null as never])));
+      const held = await this.held(folder, ids, bigs), fresh = [...got.lines.values()].filter((l) => !held.has(l.id));
       const kept = new Set(ids.filter((id) => held.has(id)));
       if (fresh.length) {
         const did = await this.add(folder, log, [...its.filter((l) => !held.has(l.id)), ...fresh], bigs);
@@ -403,8 +502,14 @@ export class Histories {
       }
       await this.note(it.h, it.path);
       if (fresh.length) for (const f of this.listeners) try { f("/" + it.path, o.by); } catch {}
-      return { h: it.h, kept: [...kept], tooLong };
+      return { h: it.h, path: "/" + it.path, kept: [...kept], tooLong };
     });
+  }
+  /** The history with this id, or that a file given it is to have; null: this host doesn't know it. */
+  private async its(h: string): Promise<{ h: string; path: string; begun?: true } | null> {
+    const e = await this.names().entry(h), path = this.givenTo.get(h);
+    if (e && !("path" in e)) throw new HistoryError("forgotten", "this file's history was deleted");
+    return e ? { h, path: e.path } : path !== undefined ? { h, path, begun: true } : null;
   }
   private async copyOf(path: string): Promise<string | undefined> {
     for (const c of this.copies.toReversed()) {
@@ -414,6 +519,15 @@ export class Histories {
   }
 }
 
+/** Where the index says the files are whose place was taken while they were gone: no folder of this host's. */
+const GONE = ".gone";
+/** Which of a history's snapshots make room for one of this size. */
+function tooMany(parts: Part[], size: number): string[] {
+  let stay = parts.map((p) => ({ ...p, at: parseSnap(p.name)! })).sort((a, b) => a.at.lines - b.at.lines || (a.at.time < b.at.time ? -1 : 1));
+  while (stay.length > 2 && (stay.length >= LIMITS.snaps || stay.reduce((n, p) => n + p.size, size) > LIMITS.snapsAll)) { const old = stay.length - 2; stay = stay.filter((_, i) => i >= old || i % 2); }
+  const its = new Set(stay.map((p) => p.name));
+  return parts.map((p) => p.name).filter((n) => !its.has(n));
+}
 const sigOf = (l: Listed) => l.parts.map((p) => `${p.name} ${p.etag}`).join("\n") + `\n${l.unknown}`;
 function keep<K, V>(m: Map<K, V>, k: K, v: V, most: number) { m.delete(k); m.set(k, v); if (m.size > most) m.delete(m.keys().next().value!); }
 function flushFolder(dir: string) { try { const d = openSync(dir, "r"); try { fsyncSync(d); } finally { closeSync(d); } } catch {} }

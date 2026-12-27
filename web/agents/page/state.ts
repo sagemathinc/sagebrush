@@ -68,7 +68,7 @@ export type HostAgents = {
   has(id: string): boolean;
   /** which hosts haven't said what chats they have, since the page opened: those being asked, and those that can't be
    *  reached; null: it isn't known yet whose the hosts are */
-  unheard(): { asked: string[]; away: string[] } | null;
+  unheard(): { asked: string[]; away: string[]; /** too old to let this browser in */ old: string[] } | null;
   /** it's the one the page opened at, and it isn't known yet whose the hosts are: blank till then, nothing sent from it */
   opening(id: string): boolean;
   /** a chat as this browser has it now, or keeps it (asks nothing of its host) */
@@ -85,6 +85,8 @@ export type HostAgents = {
   doubt(id: string, message: string): import("../../workspace/agent-chat/view").Unsent["doubt"];
   /** …and one that waits for its host, which is offline */
   waits(id: string, message: string): import("../../workspace/agent-chat/view").Unsent["waits"];
+  /** …and one its computer keeps till it has updated */
+  waiting(id: string, message: import("../../workspace/agent-chat/events").UserEntry): import("../../workspace/agent-chat/view").Unsent["update"];
   remote(t: { id: string }): import("../../workspace/agent-chat/session").RemoteChat | null;
   /** its agent and host in words, for the header, the composer and Stop, and how the host is reached */
   label(id: string): { agent: string; model: string; /** its thinking level, if known */ effort: string; host: string; state: "on" | "wait" | ""; words: string } | null;
@@ -148,7 +150,7 @@ export type HostAgents = {
   /** the chat list's sections: each host's chats (`row` draws one), and how many hosts there are; `update`: a version of
    *  its own that can be installed there now */
   /** The person's hosts with their chats; `all`: also those no one has written in or named yet, which the list leaves out. */
-  hosts(all?: boolean): { id: string; name: string; state: "on" | "wait" | "off"; words: string; /** what to say where it lists no chat, if not that there is none */ none?: string; update?: string; chats: { id: string; title: string; created: number; tags?: string[]; /** its name for messages */ handle?: string; /** when it was last written in (one not made yet: Infinity) */ updated: number; activeSince?: number; lastReply?: string; wakes?: string[]; pinned?: boolean; running: boolean; waiting: boolean; /** how its last turn ended, if not well */ stopped?: import("../../workspace/hostlink/host-chats").Stopped | null; questions: { id?: string; text: string; at: number }[] }[] }[];
+  hosts(all?: boolean): { id: string; name: string; state: "on" | "wait" | "off"; words: string; /** what to say where it lists no chat, if not that there is none */ none?: string; /** it needs an update before this browser can use it */ old?: boolean; update?: string; chats: { id: string; title: string; created: number; tags?: string[]; /** its name for messages */ handle?: string; /** when it was last written in (one not made yet: Infinity) */ updated: number; activeSince?: number; lastReply?: string; wakes?: string[]; pinned?: boolean; running: boolean; waiting: boolean; /** how its last turn ended, if not well */ stopped?: import("../../workspace/hostlink/host-chats").Stopped | null; questions: { id?: string; text: string; at: number }[] }[] }[];
   /** resolves once it's shown, or stays closed */
   open(id: string): void | Promise<void>;
   /** the chat shown with its agent's questions beside it, at `question` */

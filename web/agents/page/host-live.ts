@@ -89,7 +89,12 @@ export type HostLink = {
   /** …and why, in one word (host/src/sessions.ts); no: what the person can do about it, where it's the account that knows,
    *  and that in a few words */
   why?: string;
-  no?: { text: string; short: string };
+  /** it said no, and what the account knows of that isn't here yet (page/host-follow.ts): till then there's nothing to say of it
+   *  but that it's being connected, and `down` isn't set; the host's own words meanwhile */
+  unsure?: string;
+  /** …and whether it takes a word of who this browser is in the account, as it said with its no */
+  takes?: boolean;
+  no?: { text: string; short: string; /** its program is too old to let this browser in */ update?: true; /** the browser that added it */ by?: string };
   /** forgotten (dropLink): never opened again; a host paired again gets a new link */
   dropped: boolean;
 };
@@ -176,7 +181,7 @@ export function connection(L: HostLink) {
       if (c.ended) return false;
       const was = L.client, quiet = L.quiet;
       mine = c;
-      L.client = c; L.way = way; L.down = undefined; L.gen++; L.since = Date.now(); L.refused = L.removed = L.missed = L.quiet = L.stopped = false; L.why = L.no = undefined; clearTimeout(L.timer);
+      L.client = c; L.way = way; L.down = undefined; L.gen++; L.since = Date.now(); L.refused = L.removed = L.missed = L.quiet = L.stopped = false; L.why = L.no = L.unsure = undefined; clearTimeout(L.timer);
       L.port = portOf(hello);
       L.direct = directOf(hello);
       L.identities = (hello.result as { identities?: unknown } | undefined)?.identities === 1;
@@ -283,7 +288,16 @@ const REMOVED = "this device was removed";
  *  (page/host-follow.ts). */
 export const onRefused = new Set<(L: HostLink, takes: boolean) => void>();
 /** What there is to say of that no (HostLink.no); nothing: the host's own words. */
-export const sayRefused: { of?: (L: HostLink) => HostLink["no"] } = {};
+export const sayRefused: { of?: (L: HostLink) => HostLink["no"]; /** whether that may be known soon */ soon?: (L: HostLink) => boolean } = {};
+/** It is known now, or won't be. */
+export function nowSure(L: HostLink) {
+  if (L.unsure === undefined) return;
+  L.no = sayRefused.of?.(L); L.down = L.no?.text ?? L.unsure; L.unsure = undefined;
+  tellTried(L);
+}
+/** Told as an attempt to open any host begins or ends (HostLink.tried), or as what it ended with is known. */
+export const onTried = new Set<() => void>();
+const tellTried = (L: HostLink) => { each(L.tried); each(onTried); };
 /** Every host's link, as they are now. */
 export const allLinks = (): HostLink[] => [...links.values()];
 /** Try a host that refused this browser once more: something changed. */
@@ -327,11 +341,11 @@ async function open(L: HostLink, quiet: boolean, both = false): Promise<void> {
     // (forgotten while it was opening: the new connection closed at once, never kept)
     if (L.dropped) { if ("client" in h) { try { h.client.close(1000, "forgotten"); } catch {} } return; }
     L.skipped = "failed" in h && skipped;
-    if ("failed" in h) { L.down = L.away ?? (h.blocked ? "your browser doesn't let this site reach apps on this device" : h.failed); L.refused = !!h.refused; L.why = h.reason; if (h.removed) letGo(L); if (L.refused) each(onRefused, L, !!h.takes); L.no = L.refused ? sayRefused.of?.(L) : undefined; L.down = L.no?.text ?? L.down; admitted(h.failed); again(L); return; }
+    if ("failed" in h) { L.down = L.away ?? (h.blocked ? "your browser doesn't let this site reach apps on this device" : h.failed); L.refused = !!h.refused; L.why = h.reason; L.takes = !!h.takes; if (h.removed) letGo(L); if (L.refused) each(onRefused, L, L.takes); L.no = L.refused ? sayRefused.of?.(L) : undefined; L.unsure = L.refused && !L.no && !L.away && sayRefused.soon?.(L) ? L.down : undefined; L.down = L.unsure !== undefined ? undefined : L.no?.text ?? L.down; admitted(h.failed); again(L); return; }
     // (closed as it was opened)
     if (!take(h.client, "port" in h.way ? "near" : "relay", h.hello)) over(L, h.client.ended!);
-  })().finally(() => { L.opening = null; each(L.tried); });
-  if (begins) each(L.tried);
+  })().finally(() => { L.opening = null; tellTried(L); });
+  if (begins) tellTried(L);
   await L.opening;
 }
 /** The first of them that will do, or the first of all when none does; the others are let go as they come. */

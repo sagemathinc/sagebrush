@@ -43,7 +43,10 @@ export function schedule() {
 let mathModule: Promise<MathModule> | null = null;
 /** The formulas' script, with their stylesheet and fonts, so that nothing moves once they're drawn: from then on what's
  *  drawn is typeset before the next frame. */
-export const loadMath = () => (mathModule ??= (import(new URL("../sagebrush-math.js", import.meta.url).href) as Promise<MathModule>).then(async (m) => { await m.ready?.(); return (mathHere = m); }));
+export const loadMath = () => (mathModule ??= (askFonts(), import(new URL("../sagebrush-math.js", import.meta.url).href) as Promise<MathModule>).then(async (m) => { await m.ready?.(); return (mathHere = m); }));
+/** …the stylesheet and the four fonts asked for with the script, not after it (math.ts waits for them; first-paint.js has
+ *  asked already for a chat it draws) */
+const askFonts = () => document.getElementById("sb-katex") ?? document.head.append(...["", "Main-Regular", "Math-Italic", "Size1-Regular", "Size2-Regular"].map((f) => Object.assign(document.createElement("link"), f ? { rel: "preload", as: "font", type: "font/woff2", crossOrigin: "", href: new URL(`../katex/fonts/KaTeX_${f}.woff2`, import.meta.url).href } : { id: "sb-katex", rel: "stylesheet", href: new URL("../katex/katex.min.css", import.meta.url).href })));
 let mathHere: MathModule | null = null;
 /** Math under el, typeset. `thread` (the next UI): a chat's own math, with the built-in macros and the ones defined in
  *  the chat's messages (chat-macros.ts), a definition itself rendering as nothing. */
@@ -299,7 +302,7 @@ function drawEntry(thread: Thread, entry: UserEntry | Turn, inline: Map<string, 
   const steers = entry.kind === "turn" ? entry.parts.filter((p) => p.kind === "steer").map((p) => { const u = inline.get((p as { id: string }).id); return u ? `${u.receipt ?? ""}|${!!u.settled}` : ""; }) : [];
   // (the next UI: the Working line's live figures redraw the turn too; the classic one draws no model getting ready, so
   //  one never redraws it)
-  const key = entry.kind === "user" ? `${entry.mode}|${entry.receipt ?? ""}|${!!entry.settled}|${!!entry.unsent}|${entry.unsent_why ?? ""}|${!!entry.steers}|${entry.waits ? JSON.stringify(((w) => [w?.host, w?.asks, !!w?.send])(hostAgents?.waits(thread.id, entry.id))) : entry.doubt ? (hostAgents?.doubt(thread.id, entry.id)?.again ? 2 : 1) : 0}|${entry.mode === "queued" ? JSON.stringify([session.waitsFor(thread, entry), session.sendsTo(thread, entry), goneHere(thread), isRunning(thread)]) : ""}` : JSON.stringify([uiNext() ? entry.parts : entry.parts.filter((p) => p.kind !== "prep"), entry.tools, entry.attention, entry.state, entry.error, !!entry.away, asks(entry) && session.inOtherTab(thread, entry), steers, ...(uiNext() ? [!entry.outcome && (hostAgents?.lost(thread.id) ?? null), entry.live ?? null, entry.usage ?? null, !!entry.retried, !!entry.error?.signIn && answeredSince(thread, entry), entry.outcome === "error" || entry.outcome === "interrupted" ? JSON.stringify(retryableOf(thread, entry)) : "", entry.cut ?? null, entry.outcome && entry.outcome !== "completed" ? JSON.stringify(endedOf(thread, entry), (_k, v) => (typeof v === "function" ? 1 : v)) : "", entry.outcome ? !!hostAgents?.dontGoOn(thread.id, entry) : false] : [])]);
+  const key = entry.kind === "user" ? `${entry.mode}|${entry.receipt ?? ""}|${!!entry.settled}|${!!entry.unsent}|${entry.unsent_why ?? ""}|${!!entry.steers}|${entry.waits ? JSON.stringify(((w) => [w?.host, w?.asks, !!w?.send])(hostAgents?.waits(thread.id, entry.id))) : entry.doubt ? (hostAgents?.doubt(thread.id, entry.id)?.again ? 2 : 1) : 0}|${entry.mode === "queued" ? JSON.stringify([session.waitsFor(thread, entry), session.sendsTo(thread, entry), goneHere(thread), isRunning(thread), hostAgents?.waiting(thread.id, entry)?.off ?? null]) : ""}` : JSON.stringify([uiNext() ? entry.parts : entry.parts.filter((p) => p.kind !== "prep"), entry.tools, entry.attention, entry.state, entry.error, !!entry.away, asks(entry) && session.inOtherTab(thread, entry), steers, ...(uiNext() ? [!entry.outcome && (hostAgents?.lost(thread.id) ?? null), entry.live ?? null, entry.usage ?? null, !!entry.retried, !!entry.error?.signIn && answeredSince(thread, entry), entry.outcome === "error" || entry.outcome === "interrupted" ? JSON.stringify(retryableOf(thread, entry)) : "", entry.cut ?? null, entry.outcome && entry.outcome !== "completed" ? JSON.stringify(endedOf(thread, entry), (_k, v) => (typeof v === "function" ? 1 : v)) : "", entry.outcome ? !!hostAgents?.dontGoOn(thread.id, entry) : false] : [])]);
   let r = rendered.get(eid), made = false;
   due.delete(eid);
   const held = !!r && r.key !== key && !!pressedLine && r.node.contains(pressedLine);
@@ -502,6 +505,8 @@ function unsentOf(e: UserEntry): Unsent {
   if (e.waits) return { waits: hostAgents?.waits(current().id, e.id) };
   if (e.doubt) return { doubt: hostAgents?.doubt(current().id, e.id) };
   if (e.mode !== "queued") return {};
+  const kept = hostAgents?.waiting(current().id, e);
+  if (kept) return { update: kept };
   const t = current(), gone = (e.unsent || e.to?.here) && !isRunning(t) ? goneHere(t) : null, w = session.waitsFor(t, e), may = e.unsent || w?.free;
   if (gone) return { gone, remove: () => session.removeUnsent(t, e.id) };
   return { waitsFor: w?.agent, to: session.sendsTo(t, e), ...(may ? { send: () => void session.sendUnsent(t, e.id), remove: () => session.removeUnsent(t, e.id) } : {}) };
@@ -523,6 +528,7 @@ function turnNode(thread: Thread, turn: Turn): HTMLElement {
       setOpenArtifact(id); fileOpened(thread, id); renderArtifacts(); },
     // (the person's own words within it: their lines, and the pictures they attached. An agent's show none of these)
     md: chatMd, said,
+    ...(uiNext() ? { picture: pictures.shown } : {}),
     ...(hostAgents?.label(thread.id) ? { place: `on ${hostAgents.label(thread.id)!.host}` } : {}),
     ...(hostAgents ? { dontGoOn: (t: Turn) => hostAgents!.dontGoOn(thread.id, t) } : {}),
     ended: (t: Turn) => endedOf(thread, t),

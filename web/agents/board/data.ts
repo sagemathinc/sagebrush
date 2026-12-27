@@ -7,6 +7,7 @@
 // changes comes one thread at a time (board.changed), never the whole list again.
 import type { HostRecord } from "../../workspace/hostlink/hosts";
 import type { HostLink } from "../page/host-live";
+import { awayWords, needsUpdate } from "../page/host-state";
 
 export type Who = { person: true } | { conversation: string; handle?: string; /** in a thread for every host: where it is */ place?: string; /** …and whether that is this browser, where it's known */ here?: boolean; /** it says it's the person, which isn't known */ claims?: true };
 export type Head = { id: string; title: string; scope: string; created: number; updated: number; state?: "open" | "claimed" | "done" | "quiet"; by: Who; replies?: number; waiting?: boolean; claim?: { by: Who; at: number; until: number }; done?: { by: Who; at: number }; untrusted?: boolean };
@@ -31,7 +32,7 @@ export type Board = {
   id: string; name: string; on: boolean;
   /** whether that computer has a board (an older host has none); undefined until it said */
   has?: boolean;
-  loaded: boolean; failed?: string;
+  loaded: boolean; failed?: string; /** it isn't connected: why, in words, and whether it needs an update */ readonly away: string; readonly old: boolean;
   threads: Map<string, Head>; more: boolean;
   /** the threads that ended, the latest first, and whether there are older ones */
   ended: Head[]; endedMore: boolean;
@@ -163,14 +164,16 @@ export function openBoards(o: BoardsOptions) {
     for (const r of l) {
       const was = boards.get(r.id), link = o.link(r);
       if (was) { was.name = r.name; continue; }
-      const b: Board = { id: r.id, name: r.name, on: isOn(r.id, link), loaded: false, threads: new Map(), more: false, ended: [], endedMore: false, mine: [], proposals: [], trouble: null, limit: "" };
+      const b: Board = { id: r.id, name: r.name, on: isOn(r.id, link), get away() { return awayWords(this.name, link); }, get old() { return needsUpdate(link); }, loaded: false, threads: new Map(), more: false, ended: [], endedMore: false, mine: [], proposals: [], trouble: null, limit: "" };
       boards.set(r.id, b);
       let gen = -1;
       // (signed out: nothing of the page's own stays)
       const state = () => { b.on = isOn(r.id, link); if (r.id === EVERY && !link.client) Object.assign(b, { loaded: false, has: undefined, more: false, threads: new Map(), ended: [], endedMore: false, mine: [], proposals: [] }); if (!link.client) b.failed = link.down; else if (link.gen !== gen) { gen = link.gen; b.failed = undefined; void load(r.id); } o.changed(r.id); };
       const notify = (m: string, p: any) => { if (m === "board.changed" && typeof p?.thread === "string") soon(r.id, p.thread); else if (m === "memory.note" && b.has && p?.note?.kind === "decision") o.changed(r.id, "memory"); };
-      link.state.add(state); link.notify.add(notify);
-      off.set(r.id, () => { link.state.delete(state); link.notify.delete(notify); });
+      let said = b.away;
+      const tried = () => { if (said !== (said = b.away)) o.changed(r.id); };
+      link.state.add(state); link.notify.add(notify); link.tried.add(tried);
+      off.set(r.id, () => { link.state.delete(state); link.notify.delete(notify); link.tried.delete(tried); });
       if (link.client) state();
     }
     o.changed(null);

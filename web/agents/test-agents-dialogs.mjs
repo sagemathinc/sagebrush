@@ -98,7 +98,7 @@ try {
   await sleep(500);
   const own = `document.querySelector("#threads .thread.on")`;
   await check("DG-clone", "Clone…", [[own, "right"], [item(".tmenu", "/^Clone/")]], ".thread", { main: 1, words: 40 });
-  await check("DG-connect", "Connect sagebrush-agent…", [[$(WHO)], [item("#who-info", "/^Connect sagebrush/")]], WHO, { main: 1 });
+  await check("DG-connect", "Connect sagebrush-agent…", [[$(WHO)], [$("#who-info .who-connect details > summary")], [item("#who-info", "/^Connect sagebrush/")]], WHO, { main: 1 });
   await check("DG-uses", "What it may use…", [[$("#attach-add")], [item("#plus-menu", "/What it may/")]], "#attach-add");
   // (Enter in the clone's name makes it)
   await press(own, "right"); await press(item(".tmenu", "/^Clone/")); await press($(".cl-title"));

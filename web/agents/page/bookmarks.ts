@@ -17,6 +17,7 @@ import { hooks } from "./hooks";
 import { onOurs, ourHosts } from "./host-live";
 import { over } from "./left";
 import { goTo, whyNot } from "./message-links";
+import { missing } from "./missing";
 import { keepPlace } from "./read-place";
 import { state } from "./session";
 import { sayTitle } from "./sidebar";
@@ -45,13 +46,14 @@ function now(m: Mark): Now {
   const h = hostAgents?.about(id), own = state.threads.find((t) => t.id === id);
   if (h || own) {
     const a = h ? hostAgents!.agentIn(id) : null, no = m.kind === "message" ? whyNot(m.to) : null;
-    return { title: h?.title ?? own!.title, ...(a ? { where: a.host } : {}), ...(a && hostAgents!.label(id)?.state === "" ? { off: `${a.host} is off` } : {}), ...(no ? { gone: "the message isn't there any more", why: `${no} Its words stay here until you remove the bookmark.` } : {}) };
+    return { title: h?.title ?? own!.title, ...(a ? { where: a.host } : {}), ...(a && hostAgents!.label(id)?.state === "" ? { off: `${a.host} is offline` } : {}), ...(no ? { gone: "the message isn't there any more", why: `${no} Its words stay here until you remove the bookmark.` } : {}) };
   }
   if (!isHostChat(id)) return { gone: "in another browser", why: "That chat is in the browser it was made in, and isn't here." };
   const l = ourHosts(), on = l?.find((r) => r.id === m.host), name = m.where ?? "its host";
   if (l === null || (on && hostAgents?.unheard()?.asked.includes(on.name))) return {};
   if (!on) return { gone: `${name} isn't connected here`, why: `That chat is on ${name}, which this browser isn't connected to.` };
-  if (hostAgents?.unheard()?.away.includes(on.name)) return { gone: `${on.name} is off`, why: `${on.name} is off. These are the words from when you bookmarked it.` };
+  if (hostAgents?.unheard()?.old.includes(on.name)) return { gone: `${on.name} needs an update`, why: `${on.name} needs an update before this browser can use it. These are the words from when you bookmarked it.` };
+  if (hostAgents?.unheard()?.away.includes(on.name)) return { gone: `${on.name} is offline`, why: `${on.name} is offline. These are the words from when you bookmarked it.` };
   return { gone: "the chat was deleted", why: "That chat was deleted. Its words stay here until you remove the bookmark." };
 }
 /** Where a press on one goes. */
@@ -80,6 +82,7 @@ async function load(): Promise<View | null> {
     now, go,
     history: { all: historyNow, off: historyOff, trouble: historyTrouble, setOff: setHistoryOff, async remove(to) { const why = await forget(to); if (why) toast(`It wasn't ${to === null ? "cleared" : "removed"}: ${why}.`, 5000); } },
     at: (tab) => { at = tab; address(false); },
+    missing,
     projects: () => projectNames().filter((p) => !p.gone).map((p) => ({ id: p.id, name: p.name })),
     side: () => $("#home-side").click(),
   })), () => { opening = null; return null; });
@@ -146,6 +149,9 @@ export function mountBookmarksPlace() {
   const draw = () => { if (marksPlace.on) view?.changed(); };
   onMarks.add(draw); onProjects.add(draw); onHistory.add(draw);
   hooks.sideRender.push(() => setTimeout(draw));
+  // (what may still come has changed: a host there, or found to need an update)
+  let miss = "";
+  hooks.sideRender.push(() => { if (marksPlace.on && miss !== (miss = missing().map((m) => m.text).join())) view?.changed(); });
   onOurs.add(drawRow);
   onLocations(draw);
   window.addEventListener(HOSTS_CHANGED, draw);

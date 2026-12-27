@@ -1,7 +1,7 @@
 // The Agents page's next UI: what the person opens, noted for the History tab of the bookmarks (design/bookmarks.md;
 // global/history.ts keeps it): the chat shown and the file beside it, once each has been looked at for five seconds, in a
-// tab in sight. What an agent opened counts once the person does something in it. Written at most every ten minutes, and
-// as the tab is left. It can be turned off in a browser: nothing is noted there then.
+// tab in sight. What an agent opened counts once the person does something in it. Written a minute after the last of it was
+// noted, every ten minutes at the least while there's something new, and as the tab is left: the person's other browsers have it then. It can be turned off in a browser: nothing is noted there then.
 import type { Artifact } from "../../workspace/agent-chat/events";
 import { browserName } from "../../workspace/browser-name";
 import { isNewHostChat } from "../../workspace/hostlink/sign-out";
@@ -16,7 +16,7 @@ import { current } from "./session";
 import { openArtifact } from "./state";
 import { uiNext } from "./ui-flag";
 
-const LOOKED_MS = 5000, EACH_MS = 1000, WRITE_MS = 10 * 60_000, OFF = "sb-history-off";
+const LOOKED_MS = 5000, EACH_MS = 1000, SOON_MS = 60_000, WRITE_MS = 10 * 60_000, OFF = "sb-history-off";
 /** Told as a line of this page's is new. */
 export const onHistory = new Set<() => void>();
 // (one setting for all this browser's tabs: read as it's asked for. `off` where a browser keeps nothing)
@@ -38,7 +38,7 @@ export async function forget(to: string | null): Promise<string | null> { const 
 /** the files the person opened, or did something in, by their tabs */
 const theirs = new Set<string>();
 type Looked = { key: string; since: number; noted: boolean };
-let chat: Looked = { key: "", since: 0, noted: true }, file: Looked = { ...chat }, wrote = 0;
+let chat: Looked = { key: "", since: 0, noted: true }, file: Looked = { ...chat }, wrote = 0, /** when the last was noted that isn't written yet; 0: none */ noted = 0;
 /** One of the two places looked at: noted once it has been the same for long enough; and again if it's looked at on another day. */
 function look(was: Looked, key: string, thing: () => Thing | null): Looked {
   const now = Date.now();
@@ -48,13 +48,14 @@ function look(was: Looked, key: string, thing: () => Thing | null): Looked {
   if (!t || !h) return was;
   const why = h.saw(t);
   if (why) unkept = `“${t.title ?? "Something you opened"}” isn't listed here: ${why}.`;
+  noted = now;
   tell();
   return { ...was, noted: true };
 }
 function tick() {
   if (document.visibilityState !== "visible" || !globalNow()) { chat = { key: "", since: 0, noted: true }; file = { ...chat }; return; }
   // (what was opened before that is still written, and what was removed taken out)
-  if (Date.now() - wrote > WRITE_MS) write();
+  if ((noted && Date.now() - noted > SOON_MS) || Date.now() - wrote > WRITE_MS) write();
   if (historyOff()) { chat = { key: "", since: 0, noted: true }; file = { ...chat }; return; }
   // (over the board or the bookmarks nothing else is looked at; a task's view lies over its chat, and is that chat's)
   const over = !!overPlace(), t = current(), pane = paneOf(), a: Artifact | undefined = over ? undefined : pane.artifacts.find((x) => x.id === openArtifact);
@@ -65,7 +66,7 @@ function tick() {
 function write() {
   const h = hist();
   if (!h) return;
-  wrote = Date.now();
+  wrote = Date.now(); noted = 0;
   if (!h.waits()) return;
   void h.flush().then((why) => { const was = trouble; trouble = why ? `What you opened lately isn't kept yet: ${why}.` : ""; if (trouble !== was) tell(); }, () => {});
 }

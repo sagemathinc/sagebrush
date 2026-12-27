@@ -146,7 +146,7 @@ const LIST = "";
 const TURN_OVER = "the turn it was for has ended";
 /** A conversation as this browser keeps it: its thread, and the last event in it. */
 export type KeptChat = { thread: Thread; last: number; turnSeq: number };
-type Conv = { thread: Thread; last: number; turnSeq: number; loading: Promise<void> | null; asking?: string; again?: boolean; problem?: string; sending?: Set<string> };
+type Conv = { thread: Thread; last: number; turnSeq: number; loading: Promise<void> | null; asking?: string; again?: boolean; problem?: string; sending?: Set<string>; /** the turn that has each message, where the host said so */ turnOf?: Map<string, string> };
 
 const EVENTS_PAGE = 500;
 /** at most this many messages to a host are without an answer, and so many characters in all (one more isn't sent): each
@@ -736,6 +736,17 @@ export class HostChats {
     if (was === "old") this.toldOld(p);
     return { was, text: p.text };
   }
+  /** …and one its host has, that waits there: the words are in the box first, so they're somewhere whatever the host says. */
+  async takeWaiting(conversation: string, id: string): Promise<{ was: Told; text: string } | null> {
+    const e = this.convs.get(conversation)?.thread.entries.find((x): x is UserEntry => x.kind === "user" && x.id === id);
+    if (e?.mode !== "queued" || this.sent.has(id)) return null;
+    const p: Sent = { conversation, id, text: e.text };
+    this.sent.set(id, p);
+    this.take(p);
+    const was = await this.tell(p);
+    // (as `next` has it for one that came all the same: told again, once it answers)
+    return { was, text: p.text };
+  }
   private take(p: Sent) { this.settled(p); delete p.at; p.doubt = false; p.taken = true; this.on.shared?.share(p, "taken"); this.unshow(p); this.on.back?.(p.conversation, p.text, p.mark); }
   private toldOld(p: Sent) { p.told = true; this.trim((x) => x.told); }
   /** The host is told that one was taken back, and the person if it turns out otherwise than they know. */
@@ -768,9 +779,9 @@ export class HostChats {
   private async began(p: Sent): Promise<"begun" | "ran"> {
     const read = this.catchUp(p.conversation);
     if (this.client.dated) await Promise.race([read, new Promise((f) => setTimeout(f, 2000))]);
-    const t = this.convs.get(p.conversation)?.thread, e = this.logged(p) && this.entry(p);
+    const c = this.convs.get(p.conversation), t = c?.thread, e = this.logged(p) && this.entry(p), had = c?.turnOf?.get(p.id);
     if (!t || !e) return !t && this.chats.some((c) => c.id === p.conversation && c.running) ? "begun" : "ran";
-    const runs = runningTurn(t, "agent"), its = p.steer ? runs : t.entries.slice(t.entries.indexOf(e)).find((x) => x.kind === "turn");
+    const runs = runningTurn(t, "agent"), its = p.steer ? runs : had ? t.entries.find((x) => x.kind === "turn" && x.turn_id === had) : t.entries.slice(t.entries.indexOf(e)).find((x) => x.kind === "turn");
     // (none after it yet: about to be)
     return (p.steer ? runs && runs.turn_id === p.turn : !its || its === runs) ? "begun" : "ran";
   }
@@ -992,7 +1003,9 @@ export class HostChats {
           const turn = runningTurn(t);
           if (turn && !turn.parts.some((x) => x.kind === "steer" && x.id === u.id)) turn.parts.push({ kind: "steer", id: u.id });
         } else if (p.state === "queued") {
-          if (u.mode === "steer") { u.receipt = "queued"; if (typeof p.reason === "string") u.receipt_reason = p.reason; }
+          // (its host is about to update: it begins on it after)
+          if (p.reason === "update") { u.mode = "queued"; u.receipt_reason = "update"; delete u.receipt; delete u.settled; }
+          else if (u.mode === "steer") { u.receipt = "queued"; if (typeof p.reason === "string") u.receipt_reason = p.reason; }
           else u.mode = "queued";
         } else if (p.state === "dropped") dropped(u); // (Stop dropped it before it ran: the host says which, each one)
         break;
@@ -1019,8 +1032,11 @@ export class HostChats {
         if (ev.type === "turn_started") {
           // (a turn the host never finished (it stopped while the turn ran) isn't running any more)
           for (const x of t.entries) if (x.kind === "turn" && !x.outcome && x.turn_id !== p.turn_id) unfinished(x, e.t);
-          // (what waited for this turn runs in it: messages queued behind the last one, and steers it queued)
-          for (const x of t.entries) if (x.kind === "user" && (x.mode === "queued" || (x.mode === "steer" && x.receipt === "queued"))) { x.mode = "sent"; delete x.receipt; delete x.receipt_reason; }
+          // (what waited for this turn runs in it: messages queued behind the last one, and steers it queued. The host
+          //  names them: others may wait still, for a command has a turn of its own. In a log from before it did, all of them)
+          const its = Array.isArray(p.messages) ? new Set<unknown>(p.messages) : null;
+          for (const id of its ?? []) if (typeof id === "string") (c.turnOf ??= new Map()).set(id, p.turn_id);
+          for (const x of t.entries) if (x.kind === "user" && (!its || its.has(x.id)) && (x.mode === "queued" || (x.mode === "steer" && x.receipt === "queued"))) { x.mode = "sent"; delete x.receipt; delete x.receipt_reason; }
         }
         // (one taken for unfinished that goes on after all)
         const back = t.entries.find((x): x is Turn => x.kind === "turn" && x.turn_id === p.turn_id && x.cut?.by === "nobody" && x.error?.code === "host_stopped");
@@ -1057,10 +1073,11 @@ const jobTitle = (q: string) => { try { return `“${String(JSON.parse(q)).slice
 /** What a wake says, in one line: each watch's or sensor's own words start a line (what they quote never does: it's
  *  indented, or in quotes on the same line). fresh: a new session answers it, not the chat's agent. */
 export function wokenBy(text: string, fresh = false, into = false): string {
-  if (/^\[From this host \(Sagebrush\): [^\n]*, so the person cleared your context and asks you to go on\./.test(text)) return `Its computer told it to start afresh and go on${/^(?:The last message, which|The person gives you|What this host had told)/m.test(text) ? ", with the last message" : ""}`;
+  if (/^\[From this host \(Sagebrush\): [^\n]*, so the person cleared your context and asks you to go on\./.test(text)) return `Its host told it to start afresh and go on${/^(?:The last message, which|The person gives you|What this host had told)/m.test(text) ? ", with the last message" : ""}`;
   const again = /^\[From this host \(Sagebrush\): your last turn was cut short at [\d: -]+ UTC: ([^.\n]*)\./.exec(text)?.[1];
   if (again) return `Went on by itself, after its turn was cut short: ${again}`;
   if (text.startsWith("[work it left running has finished]")) return "Work it left running has finished";
+  if (text.startsWith("[after the host's update]")) return "Went on after the host's update";
   const cut = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1)}…` : s), said: string[] = [], news: string[] = [], lines = text.split("\n");
   for (const [i, l] of lines.entries()) {
     // (the host's word on another agent's turn: host/src/messages/ends.ts)
@@ -1108,7 +1125,7 @@ export function foldEvents(conversation: string, title: string, agent: AgentKind
 /** A message that waited and was dropped (its turn was stopped): shown as not sent. */
 function dropped(u: UserEntry) {
   if (u.mode === "steer") { u.receipt = "rejected"; delete u.receipt_reason; }
-  else u.mode = "note";
+  else { u.mode = "note"; delete u.receipt_reason; }
 }
 /** A turn the host's log never finished: ended, with why. */
 function unfinished(turn: Turn, time: number) {

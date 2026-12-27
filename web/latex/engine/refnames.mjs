@@ -1,4 +1,4 @@
-// The texts of cleveref's \cref and \Cref and hyperref's \nameref, and a footnote's mark in the document's own format
+// The texts of cleveref's \cref and \Cref and hyperref's \nameref, its \hyperref[label]{text} and \autoref, and a footnote's mark in the document's own format
 // (\thefootnote), a lazy chunk (dist/sagebrush-latex-refnames.js): the main group reads the labels, marks the references
 // and keeps the formats, and asks for this when a document uses one of them (render.mjs
 // needRefNames; pipeline.mjs declaresRefNames preloads it). The CLI and the tests install it at once.
@@ -11,7 +11,10 @@ const CREF_CAP = { "eq.": "Equation", "eqs.": "Equations", "fig.": "Figure", "fi
 
 const NOTE_SYM = { dagger: "\u2020", dag: "\u2020", ddagger: "\u2021", ddag: "\u2021", ast: "\u2217", star: "\u22c6", S: "\u00a7", P: "\u00b6" };
 
-export function install(R, { esc, unesc }) {
+// (hyperref's names for \autoref, by counter; a theorem's only where its counter is named "theorem" (#18813))
+const AUTO = { part: "Part", chapter: "chapter", section: "section", subsection: "subsection", subsubsection: "subsubsection", paragraph: "paragraph", subparagraph: "subparagraph", equation: "Equation", figure: "Figure", table: "Table", item: "item", footnote: "footnote", appendix: "Appendix", theorem: "Theorem" };
+
+export function install(R, { esc, unesc, names }) {
 Object.assign(R, {
   // (a note's mark, render.mjs noteMark's three, in the document's own format f of the counter c: the formats of counters,
   //  symbols, text and $..$; colours dropped. A format this can't read, or a number LaTeX's format has no letter or symbol
@@ -91,6 +94,31 @@ Object.assign(R, {
     }));
     return html.get(key);
   },
+  // (a \nameref in math, typeset where it stands: a title not made yet, or with references in it, is taken from the run
+  //  before, with that run's own list of references and its own titles worked out: render.mjs mathRef. The run before may be
+  //  the one before an edit: what this run itself gives is compared at its end)
+  mathName(n) {
+    const title = this.labels.get(n.key)?.name;
+    if (title !== undefined && !title.includes("\u0001R")) return this.resolveRef(n, "tex");
+    if (!this.prior) { (this.mathAhead ??= []).push(n); return "??"; }
+    const now = [this.labels, this.bib, this.refs, this.nameMemo, this.nameMemoAt], P = this.prior; let s;
+    [this.labels, this.bib, this.refs, this.nameMemo, this.nameMemoAt] = [P.labels, P.bib, P.refs, P.memo ??= new Map(), P.memoAt ??= new Map()];
+    try { s = this.resolveRef(n, "tex"); } finally { [this.labels, this.bib, this.refs, this.nameMemo, this.nameMemoAt] = now; }
+    this.fromPrior?.push([n, this.nat, s]); return s;
+  },
+  // (\autoref's text for a label's number, HTML; docnames.mjs's where a document renames them)
+  autoText(L, num, r) {
+    const k = L.auto ?? this.thms[L.kind]?.shared ?? L.kind, d = AUTO[k];
+    if (this.cls === "beamer") return num;
+    const docNames = names(); return docNames ? docNames.auto(this, k, num, r.names ?? this.nm, r.key) : d ? d + " " + num : num;
+  },
+  // (\hyperref[key]{text}: both ends wait until the label is known, linkEnd, and the text stays between them, so that a
+  //  title with it can still be copied by \nameref. The references in it keep their text alone, as \ref* does)
+  linkTo(key, h) {
+    h = h.replace(/<a\b[^>]*>|<\/a>/g, "").replace(/\u0001R(\d+)\u0002/g, (_, k) => this.refPh({ ...this.refs[+k], star: true }));
+    return this.refPh({ cmd: "hyperref", key }) + h + this.refPh({ cmd: "hyperref", key, end: true });
+  },
+  linkEnd(r, plain, L) { return plain || !L?.id ? "" : r.end ? "</a>" : '<a class="ref" href="#' + L.id + '">'; },
   // (each kind of cut said once, as a problem)
   nameSaid(why) { (this.nameWhy ??= new Set()).has(why) || (this.nameWhy.add(why), this.problem("expansion", "\\nameref: " + why)); },
   // cleveref's \cref and \Cref, with its defaults (TeX Live's; the correctness review's digest, gap 2): each kind named ("section 1",

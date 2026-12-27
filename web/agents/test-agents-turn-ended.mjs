@@ -60,7 +60,7 @@ await rig("agents-turn-ended", async (K) => {
   ok(!texts(H1, relay, "host").length, "…only by the person's own press");
   await click(`#log [data-afresh]`);
   ok(await until(() => texts(H1, relay, "host").length === 1, 5000) && /You're @relay-tests, in project "?Sagebrush"?\./.test(texts(H1, relay, "host")[0]) && !/a hello of mine/.test(texts(H1, relay, "host")[0]), "TE-afresh: pressed: its context is cleared, and it's told who it is, without what was refused", texts(H1, relay, "host"));
-  ok(await seen(`${mark(relay)} === "" && !document.querySelector("#threads .asks-h") && /Test the relay[^]*Context cleared[^]*Its computer told it/.test(document.querySelector("#log").innerText) && /Its computer told it to start afresh and go on/.test(document.querySelector("#log").innerText) && /Test the relay/.test(document.querySelector("#log").innerText)`), "…nothing says stopped any more, and all that was said is still there", await P.ev(`document.querySelector("#log").innerText.slice(-600)`));
+  ok(await seen(`${mark(relay)} === "" && !document.querySelector("#threads .asks-h") && /Test the relay[^]*Context cleared[^]*Its host told it/.test(document.querySelector("#log").innerText) && /Its host told it to start afresh and go on/.test(document.querySelector("#log").innerText) && /Test the relay/.test(document.querySelector("#log").innerText)`), "…nothing says stopped any more, and all that was said is still there", await P.ev(`document.querySelector("#log").innerText.slice(-600)`));
   await say(H1, relay, "do:filter one"); await say(H1, relay, "do:filter two of mine");
   ok(await seen(`!!${stuck}`), "…refused at once twice, again so");
   await click(`#log .turn-stuck label input`); await click(`#log .turn-stuck [data-afresh]`);

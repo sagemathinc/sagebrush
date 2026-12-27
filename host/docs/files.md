@@ -92,8 +92,18 @@ server and no other host. They are the host's, as its files are: whoever is pair
   One moved by another program is known again by its contents. A copy starts with none.
 - Uninstalling leaves them there (see [install.md](install.md)); a file deleted for good leaves its versions behind.
 
-`history.read`, `history.which` and `history.get` read them, `history.put` and `history.add` send some, and
-`history.watch` tells of new ones. Limits: 256 MB unpacked for one file's versions, 64 MB for one packed part.
+A history has a random name, given with the file before its first version, and belongs to that file: a browser that was
+away says by it which file its versions are of, whatever the file is called by then. A history can be read by its name
+too, for a file that was moved to another host or to My files, whose versions go there after it.
+
+So that a long history opens at once, browsers also keep snapshots beside it: what the file was at some of its versions,
+whole. The host only keeps and gives them, and a history without them reads the same.
+
+`history.read {path}` or `{h}` lists what a history has by name and size (`snaps: true`: its snapshots too; `as`: the name
+a file without versions will have), `history.get` gives the files asked for, and `history.which` says which files have
+versions. `history.put` and `history.add {path, h?}` send some, `history.snap` a snapshot, and `history.watch` tells of new
+versions. Limits: 256 MB unpacked for one file's versions, 64 MB for one packed part, 16 MB for a snapshot (64 MB unpacked).
+Where a file has 2,000 of them, or 2 GB, every second older one goes as a new one comes; no version is lost with it.
 
 ## Sizes
 

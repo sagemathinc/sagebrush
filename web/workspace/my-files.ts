@@ -762,7 +762,7 @@ export class MyFiles {
     const write = files.write;
     files.write = async (path, bytes, ...how) => {
       const r = await write(path, bytes, ...how);
-      if (r === true) await this.read?.pulled(path, bytes);
+      if (r === true) { await this.read?.pulled(path, bytes); await this.versions?.pulled(path); }
       return r;
     };
     // (without a store of its own given, VolumeSync's: the page's, and what it agreed in memory where storage is denied)
@@ -771,7 +771,7 @@ export class MyFiles {
   }
   private versionsOf(vid: string, ended = () => Promise.resolve()): MyVersions {
     const { ws, device } = this.h;
-    return new MyVersions({ ws, vid, client: this.client, device, account: this.me, ended, open: async () => (await this.h.keys.open(vid)).repo, owned: (entries) => this.owned(entries),
+    return new MyVersions({ ws, vid, client: this.client, device, account: this.me, ended, open: async () => (await this.h.keys.open(vid)).repo, owned: (entries) => this.owned(entries), agreed: () => this.sync?.agreed() ?? null,
       still: () => !this.stopped && !this.away(), sends: () => this.view.holder && !this.stopped && !this.clearing && !!this.sync?.unlocked && this.online() && !this.away() });
   }
   private attach(vid: string, repo: Repo | null) {

@@ -12,6 +12,7 @@ import { ownCode, strangers } from "./global-trust";
 import { hooks, type HostButton, saysWaits } from "./hooks";
 import { onOurs, openLink } from "./host-live";
 import { openUploads } from "./memory-uploads";
+import { howToUpdate, UNTOLD, untold } from "./missing";
 import { md, typeset } from "./render";
 import { renderSidebar } from "./sidebar";
 import { uiNext } from "./ui-flag";
@@ -58,6 +59,7 @@ async function load(): Promise<View | null> {
       // (as the board's posts: an agent's Markdown cleaned, no picture fetched by itself, and nothing of a look of its own)
       markdown: (e, text) => { e.innerHTML = md(text); for (const x of e.querySelectorAll("[style]")) x.removeAttribute("style"); typeset(e); },
       typeset: (e) => typeset(e),
+      untold: () => (untold() ? UNTOLD : ""), update: (id) => howToUpdate(id)(),
     }));
   }, () => { opening = null; return null; });
   return opening;
