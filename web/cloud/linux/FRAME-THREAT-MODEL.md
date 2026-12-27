@@ -17,6 +17,20 @@ so the limits below are the whole of what it can do outside its own Linux.
   - Run verbs (run_notebook, run_file, latex_build) are allowed on this browser's files, during the turn.
   - A picture (PNG, JPEG, GIF, WebP) is read as an image: the page checks its size in pixels before it decodes it, draws
     it again at most 1568 pixels across, and sends that drawing (a PNG or JPEG), never the file's own bytes.
+- **My files as a folder:** where the person has My files on, the guest has it mounted at `/cloud`, and any program in it
+  can use it, not only the agents' tools. The guest is one machine for every chat in the tab, so an operation can't say
+  whose it is. The page answers each one (`agent-frame-host.ts`, `web/agents/page/linux-cloud.ts`,
+  `web/agents/om/linux-cloud.ts`):
+  - only while a turn the page sent on the current port runs, and not from the moment the person presses Stop;
+  - within what every chat at work may do: what is off for one of them isn't there for any, and while Claude and Codex
+    both work it is only read;
+  - only paths below `/cloud`, each argument checked, at most 4 MiB an operation and 512 at once;
+  - a file that was there before is changed only over the version the program had, never renamed or removed; what the
+    agent made in this turn may be, and goes to the Trash. A notebook or a board, and the folders of mounted volumes,
+    are only read. The Trash isn't there;
+  - where one turn is stopped and another goes on, a file open to write just then may be cut in the middle: it replaces
+    nothing, what was written is saved beside it, and the person is told;
+  - each change is credited to the agent that made it.
 - **The pictures of the person's message:** sent with it. Only this browser's attachments (`/Attachments/<folder>/<name>`)
   that the message itself names (as the chat's own Markdown reads it; a file attached under another name if its bytes
   are a picture's), never a web address or a picture named in a conversation carried over, at most 8 and
