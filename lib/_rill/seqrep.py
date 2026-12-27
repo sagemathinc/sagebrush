@@ -113,10 +113,15 @@ def _length_out(sess, v, call):
     raise _seq_error("'length.out' must be a non-negative number", call)
 
 
-def _taken_ends(from_, to, by, n):
+def _taken_ends(from_, to, by, n, mc):
     """The ends of seq() as numbers, where one is a date or a time difference and R takes the numbers alone, or the start
     n times, class and all (R 4.5.3, BASIS.md of the dates part, J12); refused with a step, between two units or kinds
     with a length, and to or from a date with a length above two (between two dates R rounds the steps to days)."""
+    for v, what in ((from_, "from"), (to, "to")):
+        if v is NULL:
+            _scalar(RVector("integer", []), what, mc)  # (the error of no value)
+        if v is not None and not (isinstance(v, RVector) and v.type in ("logical", "integer", "double")):
+            raise NotSupported("seq() with a date or time difference here")
     a, b = taken(from_), taken(to)
     kinds = {tuple(v.attrs["class"].data) + tuple(v.attrs["units"].data if "units" in v.attrs else ())
              for v, bare in ((from_, a), (to, b)) if v is not bare}
@@ -153,7 +158,7 @@ def seq(sess, call, args):
         n = _length_out(sess, lo, call)
     if any(taken(v) is not v for v in (from_, to, by)):
         # (a date or time difference that is the first argument has gone to its class's own seq(), if it has one)
-        from_, to, whole = _taken_ends(from_, to, by, n)
+        from_, to, whole = _taken_ends(from_, to, by, n, _method_call(call, "seq.default"))
         if whole is not None:
             return whole
     given = [x is not None for x in (from_, to, by)]

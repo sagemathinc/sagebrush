@@ -2,7 +2,7 @@
 import fractions
 import re
 
-from ...adapt import NotSupported, RError
+from ...adapt import NotSupported, RError, reserve
 from . import daycount
 
 DAYS = ("Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday")
@@ -13,6 +13,55 @@ _WHOLE = {"F": "%Y-%m-%d", "T": "%H:%M:%S", "R": "%H:%M"}
 
 
 _DIGITS = "0123456789"
+
+
+class Each:
+    """J15: make(format) for each of these formats, made when it is asked for. Only the last few different ones are kept, so
+    a vector of formats takes no more memory than one long one. A format with an error in it is found at once."""
+    KEPT = 1024  # characters
+
+    def __init__(self, formats, make, zone=""):
+        self.formats, self.make, self.zone = formats, make, zone
+        self.kept, self.size = {}, 0
+        # (measured: a letter of a format is a function of some 300 bytes, and %c is seven of them)
+        self.held = 1200 * max((len(f) for f in formats if f is not None), default=0)
+        with reserve(0, "logical", extra_bytes=self.held):
+            for i in range(len(formats)):
+                self[i]
+
+    def __len__(self):
+        return len(self.formats)
+
+    def __getitem__(self, i):
+        f = self.formats[i]
+        if f is None:
+            return None
+        if f not in self.kept:
+            self.size += len(f)
+            if self.size > self.KEPT:
+                self.kept.clear()
+                self.size = len(f)
+            self.kept[f] = self.make(f)
+        return self.kept[f]
+
+    def beyond(self, n):
+        """The bytes that n texts written with these formats in turn take beside those of n short strings."""
+        many = len(self.formats)
+        return self.held + sum(_beyond(f, self.zone) * ((n - i - 1) // many + 1) for i, f in enumerate(self.formats[:n]))
+
+
+_FIELD = re.compile(r"%[_\-0^#]*([0-9]*)[EO]?(.?)", re.S)
+_LONGEST = {"c": 32, "s": 20}
+
+
+def _beyond(fmt, zone):
+    """What the longest text of this format takes beside the reservation of a short string, in bytes."""
+    if len(fmt) < 8 and not any("1" <= c <= "9" for c in fmt) and "c" not in fmt and "Z" not in fmt:
+        return 0
+    size = min(MAX_BYTES, len(fmt) + len(zone) + sum(max(int(width[:4] or 0), len(zone) if letter == "Z" else _LONGEST.get(letter, 11))
+                                                     for width, letter in _FIELD.findall(fmt)))
+    top = max(fmt, default="")
+    return max(0, size - 64 if top < "\x80" else (2 if top < "\U00010000" else 4) * size - 48)
 
 
 # ---------------------------------------------------------------- writer
@@ -277,11 +326,18 @@ def _any_blanks(text, at, found, notes):
 
 
 def _literal(ch):
+    return _LITERALS.get(ch) or _new_literal(ch)
+
+
+def _new_literal(ch):
     def step(text, at, found, notes):
         if text[at:at + 1] != ch:
             raise _NoFit
         return at + 1
     return step
+
+
+_LITERALS = {chr(k): _new_literal(chr(k)) for k in range(33, 127)}  # every format shares them
 
 
 def _never(text, at, found, notes):

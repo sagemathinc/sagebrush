@@ -54,7 +54,7 @@ About 9,900 ordinary programs were run in Rill and in R 4.5.3. Beside the wanted
 - `diff(d, na.rm = stop("x"))` is an error; R never evaluates an argument that diff() passes over.
 - `diff(d, units = NULL)` is `diff(d)`, in days; in R it is an error ("missing value where TRUE/FALSE needed").
 - formatC() of a time difference gives R's text without the attribute `units` that R prints under it.
-- all.equal() of a date or a time difference with a text, a factor, a matrix or NULL is refused, and so is one with names beside another class; R lists what differs.
+- all.equal() of a date or a time difference with a text, a factor, a matrix or NULL is refused; R lists what differs. So is one without values whose names are still there beside one of its class without names.
 - A tibble with a column of time differences isn't printed (R heads it `<drtn>`), and `factor(as.Date(Inf))` is refused.
 - `print(d, na.print = )` and `print(d, print.gap = )` are refused, as for every vector in Rill.
 - Order of evaluation. seq(), cut(), diff(), sort(), format(), mean(), trunc() and summary() evaluate their arguments as they are written; R looks at the date first and then at the others in the order of BASIS.md, J2. It shows only where arguments have effects on each other: after `set.seed(1)`, `seq(as.Date(sample(20000, 1)), by = sample(c("day", "week", "month"), 1), length.out = sample(5, 1))` gives four dates in R, here one. Called as `seq.Date()`, `cut.Date()` and `format.Date()` they follow R.

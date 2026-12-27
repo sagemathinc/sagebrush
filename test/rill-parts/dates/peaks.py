@@ -65,6 +65,14 @@ clocks = chr_(fill(lambda: "%d:%02d:%02d" % (rnd.randint(0, 23), rnd.randint(0, 
 jobs += [("as.Date", "texts", [texts]), ("as.Date", "factor", [factor(texts)]), ("as.Date", "numbers", [dbl(fill(day)), ("origin", text("1899-12-30"))]), ("as.Date", "bad texts", [chr_(["2024-01-01"] + fill(lambda: "none", N - 1))]),
          ("strftime", "texts", [texts, text("%d/%m")]), ("as.difftime", "texts", [clocks]), ("as.difftime", "numbers", [dbl(fill(day)), ("units", text("mins"))]), ("difftime", "texts", [texts, text("2020-01-01")]),
          ("difftime", "numbers", [dbl(fill(day)), dbl([1.0])])]
+# (a wide field; a format for each value, all the same or all different; one long format)
+alike, unlike = chr_(["%d.%m.%Y"] * N), chr_(["%%Y-%%m-%%d %d" % i for i in range(N)])
+for name, form in (("a wide field", text("%2000Y")), ("wide fields in turn", chr_(["%Y", "%900d %900m", "%c"])), ("words beyond ASCII", text("é" * 200 + "%d")),
+                   ("letters beyond 16 bits", text("\U0001f600" * 100)), ("a format for each", alike), ("another format for each", unlike), ("a long format", text("%d" * 900))):
+    jobs.append(("format.Date", name, [d["whole"], ("format", form)]))
+jobs += [("as.Date", "a format for each", [chr_(["31.01.2024"] * N), alike]), ("as.Date", "another format for each", [chr_(["2024-01-31 %d" % i for i in range(N)]), unlike]), ("as.Date", "one text", [text("31.01.2024"), alike]),
+         ("as.Date", "a long format", [chr_(["2024-01-31" + "-31" * 600] * N), text("%Y-%m-%d" + "-%d" * 600)]), ("as.difftime", "a format for each", [clocks, chr_(["%H:%M:%S"] * N)]), ("as.difftime", "another format for each", [clocks, chr_(["%%H:%%M:%%S %d" % i for i in range(N)])]),
+         ("format.Date", "another format and the zone", [d["whole"], ("format", unlike), ("usetz", lgl([True]))])]
 start, long = date(dbl([-3e5])), ("length.out", dbl([float(N)]))
 for by in ("day", "2 weeks", "month", "quarter", "year"):
     jobs.append(("seq.Date", by, [start, ("by", text(by)), long]))

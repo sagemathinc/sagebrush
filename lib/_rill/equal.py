@@ -6,7 +6,8 @@ What R does, observed with the corpus oracle (R 4.5.3) as a black box:
   - Different modes (logical, numeric, character): "Modes: numeric, character", "Lengths: 1, 0" when the
     lengths differ too, then "target is numeric, current is character".
   - Names, for vectors of one length and for numbers of any lengths: "names for target but not for current" (or
-    the reverse), or "Names: 1 string mismatch" ("2 string mismatches") over the common length.  They come before
+    the reverse), or "Names: 1 string mismatch" ("2 string mismatches") over the common length, or missing names in
+    different places as for numbers ("Names: 'is.NA' value mismatch: 1 in current 0 in target").  They come before
     the values' messages.
   - Numbers (integer or double): different lengths are "Numeric: lengths (2, 3) differ", after the names'.  Missing values
     (NA or NaN) in different places are "'is.NA' value mismatch: 1 in current 0 in target", counting each
@@ -58,9 +59,8 @@ def _mode(v):
 
 
 def _class_messages(target, current):
-    """What all.equal() says of the attributes where one of the two is a Date or a time difference, and whether it goes
-    on to compare the numbers (R 4.5.3, each pair measured; None: neither is one).  With names on a time difference R
-    writes more lines, on its units: refused."""
+    """What all.equal() says before the numbers where one of the two is a Date or a time difference, and whether it goes
+    on to compare them (R 4.5.3, some 330 pairs measured; None: neither is one)."""
     pair = [target, current]
     if all(taken(v) is v for v in pair):
         return None
@@ -68,23 +68,46 @@ def _class_messages(target, current):
         return None
     what = [_mode(v) if taken(v) is v else v.attrs["class"].data[0] for v in pair]
     names = [_names(taken(v)) for v in pair]
-    lengths = [] if len(target.data) == len(current.data) else ["Lengths: %d, %d" % (len(target.data), len(current.data))]
-    if names != [None, None] and what != ["Date", "Date"] and (what[0] != what[1] or names[0] != names[1]) or not all(w in ("numeric", "Date", "difftime") for w in what):
+    if not all(w in ("numeric", "Date", "difftime") for w in what) or [] in names and names[0] != names[1] and (
+            what[0] == what[1] and None in names or ("numeric", []) in zip(what, names) or (what[1], names[1]) == ("numeric", None)):
         raise NotSupported("all.equal() of a date or time difference with this value")
-    last = "target is %s, current is %s" % tuple(what)
-    if what[0] == "numeric":
-        return lengths + ["Attributes: < target is NULL, current is list >", last], False
-    if what[1] == "numeric":
-        return lengths + ["Attributes: < Modes: list, NULL >", "Attributes: < Lengths: %d, 0 >" % (1 if what[0] == "Date" else 2),
-                "Attributes: < names for target but not for current >", "Attributes: < current is not list-like >", last], False
-    if what[0] != what[1]:
-        return lengths + ["Attributes: < Length mismatch: comparison on first 1 components >",
-                "Attributes: < Component “class”: 1 string mismatch >", last], False
-    if what[0] == "difftime" and list(target.attrs["units"].data) != list(current.attrs["units"].data):
-        if lengths:
-            raise NotSupported("all.equal() of time differences of different units and lengths")
-        return ["Attributes: < Component “units”: 1 string mismatch >"], True
-    return [], True
+    nt, nc = len(target.data), len(current.data)
+    if what[0] == what[1]:
+        msgs = _name_messages(*names)
+        if what[0] == "difftime" and list(target.attrs["units"].data) != list(current.attrs["units"].data):
+            msgs.append("Attributes: < Component “units”: 1 string mismatch >")
+        return msgs, True
+    msgs = [] if nt == nc else ["Lengths: %d, %d" % (nt, nc)]
+    if nt != nc and all(names):
+        msgs.append("Names: Lengths (%d, %d) differ (string compare on first %d)" % (nt, nc, min(nt, nc)))
+    msgs += _name_messages(*names)
+    if "numeric" not in what:
+        msgs += ["Attributes: < Length mismatch: comparison on first 1 components >", "Attributes: < Component “class”: 1 string mismatch >"]
+    elif names[what.index("numeric")] is not None:
+        # (the number's names are the only attribute it has, and they were compared: the class stands alone)
+        msgs += ["Attributes: < names for %s >" % ("current but not for target" if what[0] == "numeric" else "target but not for current"),
+                 "Attributes: < Length mismatch: comparison on first 0 components >"]
+    elif what[0] == "numeric":
+        msgs.append("Attributes: < target is NULL, current is list >")
+    else:
+        msgs += ["Attributes: < Modes: list, NULL >", "Attributes: < Lengths: %d, 0 >" % (1 if what[0] == "Date" else 2),
+                 "Attributes: < names for target but not for current >", "Attributes: < current is not list-like >"]
+    return msgs + ["target is %s, current is %s" % tuple(what)], False
+
+
+def _name_messages(tn, cn):
+    """The line on the names of two values, over their common length
+    (no names of no values are none)."""
+    tn, cn = tn or None, cn or None
+    if tn is None or cn is None:
+        return [] if tn is cn else ["names for %s" % ("current but not for target" if tn is None else "target but not for current")]
+    na = _na_mismatch(tn, cn)
+    if na is not None:
+        if len(tn) != len(cn) and None in tn[len(cn):] + cn[len(tn):]:
+            raise NotSupported("all.equal() of vectors of different lengths with missing names")
+        return ["Names: " + na]
+    k = _string_mismatches(tn, cn)
+    return ["Names: " + _plural(k, "string mismatch", "string mismatches")] if k else []
 
 
 def _checked(v, what):
@@ -244,16 +267,16 @@ def all_equal(sess, call, args):
         pass
     else:
         tn, cn = _names(target), _names(current)
-        if nt == nc or mt == "numeric":
+        if classes is not None:
+            pass  # (they are in _class_messages())
+        elif nt == nc or mt == "numeric":
             # (numbers of different lengths: the names too, over the common length, then the lengths)
             if tn is not None and cn is None:
                 msgs.append("names for target but not for current")
             elif cn is not None and tn is None:
                 msgs.append("names for current but not for target")
             elif tn is not None:
-                k = _string_mismatches(tn, cn)
-                if k:
-                    msgs.append("Names: " + _plural(k, "string mismatch", "string mismatches"))
+                msgs += _name_messages(tn, cn)
         elif tn is not None or cn is not None:
             raise NotSupported("all.equal() of named vectors of different lengths")
         t, c = target.data, current.data

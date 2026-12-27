@@ -94,6 +94,17 @@ for src in ('seq(as.difftime(1, units = "days"), as.difftime(48, units = "hours"
     ok(src, shows(src).startswith("REFUSED"), True)
 ok("a difference in data.frame()", shows('data.frame(g = c("a", "b"), x = as.difftime(3, units = "days"))'), "Error: arguments imply differing number of rows: 2, 1")
 
+# no value as an end of seq() is R's error, which tryCatch() catches
+for call, end in (("seq(s, NULL, length.out = 3)", "to"), ("seq(NULL, s, length.out = 3)", "from"), ("seq(s, NULL)", "to"), ("seq(NULL, s)", "from"), ("seq(s, NULL, length.out = 1)", "to"),
+                  ("seq(s, NULL, by = 1)", "to"), ("seq(s, NULL, along.with = 1:3)", "to"), ("seq(NULL, as.Date(1), length.out = 3)", "from"), ("seq(s, s[0], length.out = 3)", "to")):
+    ok(call, shows('s <- as.Date(1) - as.Date(0); tryCatch(%s, error = function(e) cat(conditionMessage(e)))' % call), "'%s' must be of length 1" % end)
+for end in ('"a"', "list(3)", "1i", "quote(x)", "list()"):
+    ok(end, shows("s <- as.Date(1) - as.Date(0); seq(s, %s, length.out = 3)" % end).startswith("REFUSED"), True)
+# J15: many formats at once, each used where it stands, and an error in any of them is found
+ok("formats", shows('t <- paste0("2024-01-", 10:40, "/", 1:31); f <- paste0("%Y-%m-%d/", 1:31); x <- as.Date(t, f); x[c(1, 22, 23)]; format(x[1:3], c("%d", NA, "%m")[c(1, 3)])'),
+   '[1] "2024-01-10" "2024-01-31" NA          \n[1] "10" "01" "12"')
+ok("a format in turn", shows('nchar(format(as.Date(0:3), c("%300Y %300m", "%d")))'), "[1] 601   2 601   2")
+
 # J9: rev() is Rill's own
 ok("rev", shows(D + 'x <- rev(c(a = d, b = NA)); x; rev(as.difftime(c(1, 3), units = "hours"))'), '           b            a \n          NA "2020-01-31" \nTime differences in hours\n[1] 3 1')
 

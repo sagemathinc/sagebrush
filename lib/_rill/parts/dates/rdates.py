@@ -64,7 +64,8 @@ def show(sess, x, more):
     digits, width, most = (more[k].data[0] if k in more else None for k in ("digits", "width", "max"))
     if extent(x) == 1:
         names = x.attrs.get("dimnames")
-        x = RVector(x.type, x.data, {"dim": x.attrs["dim"], "dimnames": names, "class": chr_(["table"])} if names else None)
+        x = RVector(x.type, x.data, {"dim": x.attrs["dim"], "dimnames": names} if names else None)
+        most = None  # P1: a one-dimensional array is written whole
     if "quote" in more and not more["quote"].data[0] and x.type == "character":
         if most is not None and most < len(x.data):
             raise NotSupported("print(max =) with quote = FALSE")
@@ -363,10 +364,11 @@ def format_days(data, writers):
     out = []
     many = len(writers)
     size = len(data)
-    with reserve(n, "character"):
+    only = writers[0] if many == 1 and n else None
+    with reserve(n, "character", extra_bytes=writers.beyond(n) if isinstance(writers, dateletters.Each) else 0):
         for i in range(n):
             x = data[i % size]
-            pieces = writers[i % many]
+            pieces = only or writers[i % many]
             if x is None or pieces is None:
                 out.append(None)
             elif not math.isfinite(x):
@@ -391,10 +393,12 @@ def writers_for(fmt, data, zone="UTC", usetz=False):
         raise RError("'format' must be a character vector", None)
     if not fmt.data or None in fmt.data:
         raise RError("'format' must hold at least one string and no missing one", None)
-    out = [ISO if f in ("", "%Y-%m-%d", "%F") else dateletters.compile_writer(f, zone) for f in fmt.data]
-    if usetz:
-        out = [(dateletters.compile_writer("%F") if w is ISO else w) + [" " + zone] for w in out]
-    return out
+
+    def make(f):
+        if usetz:
+            return dateletters.compile_writer("%F" if f == "" else f, zone) + [" " + zone]
+        return ISO if f in ("", "%Y-%m-%d", "%F") else dateletters.compile_writer(f, zone)
+    return dateletters.Each(fmt.data, make, zone)
 
 
 def written(x, writers):
@@ -596,24 +600,31 @@ NO_SUCH_DAY = "day 366 of a year of 365 days; the date is missing"
 
 def read_days(texts, formats, notes=None):
     """Days (float) or None; formats are recycled along the texts. Texts for warnings are added to the list `notes`."""
-    readers = [None if f is None else dateletters.compile_reader(f) for f in formats]
+    readers = dateletters.Each(formats, dateletters.compile_reader)
+    # (the formats came as a promise, so _holding() hasn't counted them)
+    with reserve(0, "logical", extra_bytes=readers.held + (328 * len(formats) if len(formats) > 1 else 0)):
+        return _read_days(texts, formats, readers, notes)
+
+
+def _read_days(texts, formats, readers, notes):
     known = {}
     out = []
     for i in range(max(len(texts), len(formats))):
         k = i % len(formats)
         text = texts[i % len(texts)]
-        if text is None or readers[k] is None:
+        reader = readers[k]
+        if text is None or reader is None:
             out.append(None)
             continue
-        key = (k, text)
+        key = (formats[k], text)
         if key not in known:
             said = []
-            found = dateletters.scan(text, readers[k], said)
+            found = dateletters.scan(text, reader, said)
             day = None if found is None else dateletters.find_day(found)
             if day is None and found and found.get("j") == 366 and "Y" in found and not daycount.is_leap(found["Y"]):  # R17
                 if notes is not None and NO_SUCH_DAY not in notes:
                     notes.append(NO_SUCH_DAY)
-            known[key] = None if day is None else float(day), said
+            known[key] = None if day is None else float(day), said or ()
         day, said = known[key]
         if notes is not None:
             notes.extend(said)
@@ -968,7 +979,7 @@ def as_difftime(sess, call, args):
     form = got.get("format", chr_(["%X"]))
     if not isinstance(form, RVector) or form.type != "character" or not form.data:
         raise RError("'format' must be a character vector", None)
-    steps = [None if f is None else dateletters.compile_reader(f) for f in form.data]
+    steps = dateletters.Each(form.data, dateletters.compile_reader)
     secs = []
     notes = []
     for i in range(max(len(tim.data), len(steps)) if tim.data else 0):
