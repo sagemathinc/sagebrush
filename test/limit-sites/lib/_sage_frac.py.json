@@ -171,5 +171,10 @@
   "class": "3",
   "owner": "finite fields + configuration",
   "row": "inv-2"
+ },
+ "lib/_sage_frac.py :: _rounded :: except (TypeError, ValueError, NotImplementedError): #0": {
+  "class": "none",
+  "owner": "multivariate polynomials",
+  "reason": "the two have no common rounded ring: the comparison's other rules decide; refuses nothing"
  }
 }

@@ -485,7 +485,7 @@ def _paired(a, b, op, reverse=False):
     if isinstance(a, FractionFieldElement) and (
             op == "/" and not reverse and type(b).__name__ in ("Polynomial", "Polynomial_ff") and not b.parent().is_integral_domain()
             or type(b).__name__ == "Series"  # (its own operators decide)
-            or type(b).__name__ == "PolynomialInexact" and b.parent().variable_name() != a._num.parent().variable_name()):
+            or type(b).__name__ == "PolynomialInexact" and not _tower(a) and b.parent().variable_name() != a._num.parent().variable_name()):
         return a, None
     if op == "/" and not reverse and isinstance(a, QuotientElement) and _finite_polynomial(a._S._R, b) and not b.parent().is_integral_domain():
         raise TypeError("self must be an integral domain")
@@ -498,33 +498,38 @@ def _paired(a, b, op, reverse=False):
         if type(b).__name__ == "MFraction" and b._den.is_constant():
             b = b._num if b._den == 1 else b._num / b._den.constant_coefficient()
         try:
-            n, m = a._num._pair(b, op)
+            n, m = a._num._pair(b, op, True) if type(a._num).__name__ == "_TowerPolynomial" else a._num._pair(b, op)
         except ValueError:
             return a, None  # (an irrational algebraic number)
         except TypeError:
-            if op == "==":
-                return a, None
+            if op == "==" or type(b).__name__ in ("AlgebraicReal", "AlgebraicNumber"):
+                return a, None  # (its own sum with a: over ZZ['x,z'] the conversion's error is this one)
             raise
         except NotImplementedError:
             if a._num.parent().characteristic() or b.parent().characteristic():
                 raise
-            return a, a._coerce(b)  # (no fractions of RDF[s] here: the sum stays in a's field)
+            # (no fractions of RDF[s] here: the sum stays in a's field)
+            if type(b).__name__ in ("PolynomialInexact", "_TowerPolynomial") and _sys.modules["_sage_tower"]._over_exact(a._num):
+                return _beside_real(a, b, op, reverse)
+            return a, a._coerce(b)
         T = n.parent()
         if type(n).__name__ == type(m).__name__ == "_TowerPolynomial" and getattr(T._inner, "is_integral_domain", bool)():
             return (a if T is a._num.parent() else FractionFieldElement(n, T(a._den))), FractionFieldElement(m, T(1), False)
         t = _met(a, b, op, reverse)
         if t is not None:
             return t
-        if type(b).__name__ in _MEET:
-            if type(n).__name__ != "_TowerPolynomial":
-                # (n and m are in a ring of another kind, with a's variables and b's: not b with its variable renamed)
-                return n / a._den._pair(b, op)[0], m
+        if type(n).__name__ == type(m).__name__ == "_TowerPolynomial":
             if T.characteristic() != a._num.parent().characteristic():
                 if op == "==":
                     return a, None
                 from _sage_ff import _no_coercion
                 _no_coercion(op, b, a) if reverse else _no_coercion(op, a, b)
-            # (a nested ring without fractions here, as RR[x][y]: _coerce, which refuses another variable)
+            kind = _sys.modules["_sage_mpoly"]._ring_kind
+            if kind(T._inner.base_ring()) in ("real", "complex") and kind(a._num.parent()._inner.base_ring()) not in ("real", "complex"):
+                return _beside_real(a, b if type(b).__name__ == "PolynomialInexact" else m, op, reverse)
+        elif type(b).__name__ in _MEET:
+            # (n and m are in a ring of another kind, with a's variables and b's: not b with its variable renamed)
+            return n / a._den._pair(b, op)[0], m
     if _tower(a) or _tower(b):
         # (a fraction and a nested polynomial: that one's own arithmetic)
         return a, None if isinstance(a, FractionFieldElement) and type(b).__name__ == "_TowerPolynomial" and not _tower(a) else a._coerce(b)
@@ -548,6 +553,51 @@ def _paired(a, b, op, reverse=False):
         if isinstance(B.one(), IntegerMod_int) and B.characteristic() != 2:
             raise ZeroDivisionError
     return t
+
+
+def _rounded(a, b):
+    """Whether the fraction a = n/d of nested polynomials is b, a real or complex number or a polynomial with such
+    coefficients: n == b*d with rounded coefficients, as Sage; None where b is something else or they don't meet.
+
+    EXAMPLES::
+
+        sage: y = AA['x']['y'].gen(); (1.5/y)*y == 1.5, (1/y + 0.1) - 1/y != 0.1, AA(2).sqrt()*y/y == RR(2).sqrt()
+        (True, False, True)
+        sage: y = QQ['x']['y'].gen(); a = 1/3 + 2^-70; a*y/y == RR(1/3), y/y == 1.5, 1/y == 0.1
+        (True, False, False)
+    """
+    from _sage_mpoly import _number_parent, _ring_kind
+    R = a._num.parent()
+    if type(b).__name__ == "_TowerPolynomial":
+        if b.parent()._symbolic or _ring_kind(b.parent()._inner.base_ring()) not in ("real", "complex"):
+            return None
+    elif type(b).__name__ != "PolynomialInexact" and _ring_kind(_number_parent(b)) not in ("real", "complex"):
+        return None
+    try:
+        n, m = a._num._pair(b, "+")
+        T = n.parent()
+        if type(n).__name__ != "_TowerPolynomial" or (T._name, T._inner.variable_names()) != (R._name, R._inner.variable_names()):
+            return None
+        return n == m * T(a._den)
+    except (TypeError, ValueError, NotImplementedError):
+        return None
+
+
+def _beside_real(a, b, op, reverse):
+    """The fraction a and b, a polynomial over a real field whose fractions are not available here (RR[x][y]), in a's
+    field: b's exact value is taken, as where one divides by an exact polynomial there.
+
+    EXAMPLES::
+
+        sage: y = QQ['x']['y'].gen(); x = RR['x'].gen(); x + 1/y, 1/y*x, x*y/y == x, 1/y + RDF['x']['y'].gen()
+        ((x*y + 1)/y, x/y, True, (y^2 + 1)/y)
+    """
+    from _sage_tower import _exact
+    try:
+        t = _exact(b)
+    except (TypeError, ValueError):
+        return a, None  # (complex coefficients)
+    return _pair(a, t, op, reverse)
 
 
 def _within(a, b, op):
@@ -1396,6 +1446,9 @@ class FractionFieldElement:
             f = self._symbolic(o)
             return False if f is None else f == o
         if type(self._num).__name__ == "_TowerPolynomial" and not self._num.parent()._symbolic:
+            t = _rounded(self, o)
+            if t is not None:
+                return t
             try:
                 t = _within(self, o, "==")
             except TypeError:

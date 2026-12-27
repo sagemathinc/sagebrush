@@ -501,9 +501,6 @@ def _tower_meet(t, o):
                 return T(t), T(n)
             F = T.fraction_field()
             return F(T(t)), F(T(n), T(d))
-    m = _ordered_meet(t, n) if d is None else None
-    if m is not None:
-        return m
     raise TypeError("unsupported operand parent(s): '%s' and '%s'" % (R, o.parent()))
 
 
@@ -551,9 +548,11 @@ def _ordered_meet(t, o, equal=False):
         sage: QQ['t']['u'].gen() == t, QQ['t']['u'](QQ['t'].gen()) == t
         (False, True)
     """
-    from _sage_mpoly import _common_base
+    from _sage_mpoly import MPolynomial, _common_base, _univariate_ring
     from _sage_poly import PolynomialRing
     from _sage_tower import ring
+    if not isinstance(o, MPolynomial) and _univariate_ring(o) is None:
+        return None
     R, S = t.parent(), o.parent()
     if R._symbolic or getattr(S, "_symbolic", False):
         return None
@@ -573,7 +572,7 @@ def _ordered_meet(t, o, equal=False):
         return None
     field = R._field or getattr(S, "_field", False)
     names = _merged(mine, own)
-    if len(mine) > 2 and (D is None and set(own) < set(mine) or names is not None and set(own) <= set(mine[:-1])):
+    if len(mine) > 2 and (D is not None or C == A.base_ring()) and (D is None and set(own) < set(mine) or names is not None and set(own) <= set(mine[:-1])):
         names, inner = mine, mine[:-1]
     elif names is None:
         return None
