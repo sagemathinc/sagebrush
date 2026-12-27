@@ -437,7 +437,10 @@ def _label(v):
 def _start(initial, fallback, ints):
     if initial is not None:
         try:
-            return int(initial) if ints else float(initial)
+            start = int(initial) if ints else float(initial)
+            if start != start:
+                raise NotImplementedError("interact: a float slider's NaN default %r is not supported in Sagebrush" % (initial,))
+            return start
         except OverflowError:
             if not ints:
                 return initial  # the slider clamps it against its bounds

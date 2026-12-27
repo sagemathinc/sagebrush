@@ -130,6 +130,11 @@
   "owner": "interact",
   "reason": "A bound of the mathematics, a chosen range or a name with min, max or limit in it; it refuses no size."
  },
+ "lib/_interact.py :: _start :: raise NotImplementedError(\"interact: a float slider's NaN default %r is not supported in Sagebrush\" % (initial,)) #0": {
+  "class": "coverage",
+  "owner": "python",
+  "reason": "a case of ipywidgets' interact Sagebrush doesn't implement (a float slider's NaN default, which ipywidgets passes through as nan): raised at setup, never another starting value; not a cap"
+ },
  "lib/_interact.py :: range_slider.__init__ :: _sage_slider(self, vmin, vmax, step_size, default, label, display_value) #0": {
   "class": "none",
   "owner": "interact",
