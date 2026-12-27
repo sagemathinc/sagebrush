@@ -1360,6 +1360,25 @@ fn zz_gcd_op(f: &str, v: &Value) -> Result<Value, String> {
     };
     // (held until call has written the reply, whose text the reservation counts)
     hold_for_reply(held);
+    or_stopped(|| zz_gcd_of(f, k2, ta, tb))
+}
+
+/// `f`, whose integer arithmetic may be refused memory: dashu then panics with
+/// "out of memory", and when the call was asked to stop (as the native
+/// engine's allocator asks it when the computer gives no more) it ends as any
+/// stopped call.  Any other panic, and this one with no such request, goes on.
+/// Only for an `f` that changes nothing outside itself.
+fn or_stopped<T>(f: impl FnOnce() -> T) -> T {
+    std::panic::catch_unwind(std::panic::AssertUnwindSafe(f)).unwrap_or_else(|p| {
+        if p.downcast_ref::<&str>() == Some(&"out of memory") {
+            sagebrush_interrupt::check();
+        }
+        std::panic::resume_unwind(p)
+    })
+}
+
+/// `zz_gcd_op`'s arithmetic, on the operands' texts: it reads and changes no state of the engine's.
+fn zz_gcd_of(f: &str, k2: &str, ta: &str, tb: &str) -> Result<Value, String> {
     let parse = |k: &str, t: &str| BigInt::parse_bytes(t.as_bytes(), 16).ok_or_else(|| format!("{}: '{}' is not a hexadecimal integer", f, k));
     let (a, b) = (parse("a", ta)?, parse(k2, tb)?);
     let hex = |x: &BigInt| x.to_str_radix(16);
