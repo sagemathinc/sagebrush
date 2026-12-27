@@ -935,63 +935,50 @@ def _by_terms(R, Q):
 
 
 def beside_symbols(R, o):
-    """Whether o is a polynomial, over numbers of characteristic 0, beside series whose coefficients are polynomials,
-    fractions or series over SR: a constant there, value_beside_symbols.  (Over SR itself every element is one symbol,
-    by SR's own rule.)"""
+    """Whether o is a polynomial or a fraction of such, over numbers of characteristic 0, beside series whose
+    coefficients are polynomials, fractions or series over SR: a constant there, value_beside_symbols.  (Over SR
+    itself every element is one symbol, by SR's own rule.)"""
     if type(R._base).__name__ == "_SymbolicRing" or not _s._symbolic_base(R._base) or isinstance(o, (int, _s.Series)) or not hasattr(o, "parent"):
         return False
-    Q = _parent(o)
-    if Q is None or not _poly(Q) or type(Q).__name__ == "MPolynomialRing_" and _c.is_number_ring(Q.base_ring()):
-        return False  # (one in several variables over numbers: _by_variables)
+    return _of_symbols(_parent(o))
+
+
+def _of_symbols(Q):
+    """Whether Q is a ring of polynomials or fractions whose variables are symbols beside SR."""
+    if Q is None or not _poly(Q.ring() if _c._is_fraction_field(Q) else Q):
+        return False
     return _c._kind(_c._bottom(Q)) not in (None, "finite", "padic")
 
 
+def constant_of_symbols(B, e):
+    """The symbolic expression e as a constant of the ring B of polynomials, fractions or series over SR."""
+    chain = [B]
+    while type(chain[-1]).__name__ != "_SymbolicRing":
+        T = chain[-1]
+        chain.append(T.ring() if _c._is_fraction_field(T) else T.base_ring())
+    for T in reversed(chain[:-1]):
+        n = len(_s._names(T)) if hasattr(T, "variable_names") else 1
+        e = T(e) if _c._is_fraction_field(T) else _s.Series(T, 0, [e], None) if isinstance(T, _s.SeriesRing_) else T({(0,) * n: e}) if n > 1 else T([e])
+    return e
+
+
 def value_beside_symbols(R, o):
-    """The polynomial o (beside_symbols) as a constant of the ring R of series: a variable of the coefficients by
-    its name, another as a symbol, the series variable's name too.
+    """The polynomial or fraction o (beside_symbols) as a constant of the ring R of series: all of it is one symbolic
+    expression, a variable called as one of R or of its coefficients too.
 
     rewritten from public sources: printed answers of Sage 10.10.
 
     EXAMPLES::
 
-        sage: S = PowerSeriesRing(SR['y'], 'x'); x = S.gen(); x + QQ['y'].gen(), x - QQ['z']['x'].gen(), x == QQ['x'].gen()
+        sage: S = PowerSeriesRing(SR['y'], 'x'); t = S.gen(); a, b = QQ['x,y'].gens()
+        sage: t + QQ['y'].gen(), t - QQ['z']['x'].gen(), t == QQ['x'].gen()
         (y + x, -x + x, False)
+        sage: S(a + b)[0], S(a + b)[1], (t + (a + b))[1], ((a + b) + t)[1], S(1/(1 - a*b), prec=3)[1]
+        (x + y, 0, 1, 1, 0)
+        sage: S(b)[0].degree(), S(SR['y'].gen())[0].degree(), S(a + b) == S(QQ['y']['x'].gen() + b)
+        (0, 1, True)
     """
-    chain = [R._base]
-    while type(chain[-1]).__name__ != "_SymbolicRing":
-        B = chain[-1]
-        chain.append(B.ring() if _c._is_fraction_field(B) else B.base_ring())
-    SR = chain.pop()
-    chain.reverse()
-
-    def up(c, i):
-        for T in chain[i:]:
-            n = len(_s._names(T)) if hasattr(T, "variable_names") else 1
-            c = T(c) if _c._is_fraction_field(T) else _s.Series(T, 0, [c], None) if isinstance(T, _s.SeriesRing_) else T({(0,) * n: c}) if n > 1 else T([c])
-        return c
-
-    gens = {}
-    for i, T in enumerate(chain):
-        if not _c._is_fraction_field(T):
-            names = [str(n) for n in _s._names(T)]
-            gens.update((n, up(g, i + 1)) for n, g in zip(names, T.gens() if len(names) > 1 else [T.gen()]))
-
-    def value(p, Q):
-        if _c._is_fraction_field(Q):
-            n, d = value(p.numerator(), Q.ring()), value(p.denominator(), Q.ring())
-            return n if p.denominator() == 1 else R._base(n / d)
-        if not _poly(Q):
-            return up(SR(p), 0)
-        names, r = [str(n) for n in _s._names(Q)], up(SR(0), 0)
-        for e, c in _terms(p, len(names)):
-            c = value(c, Q.base_ring())
-            for n, k in zip(names, e):
-                if k:
-                    c = c * (gens[n] if n in gens else up(SR.var(n), 0)) ** k
-            r = r + c
-        return r
-
-    return _s.Series(R, 0, [value(o, _parent(o))], None)
+    return _s.Series(R, 0, [constant_of_symbols(R._base, _c.symbols(o))], None)
 
 
 def _has_numbers(R, Q):
