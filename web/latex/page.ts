@@ -1094,11 +1094,11 @@ export async function mount(root: HTMLElement, host: Host): Promise<void> {
     if (changed && alive(tok)) bring = true;
     brought();
   };
+  const dropImages = () => { for (const u of blobs) URL.revokeObjectURL(u); blobs.clear(); };
   if (long) {
     const n = namesIn(opened.text, inputs.docPath), tok = gate.token();
     void Promise.race([Promise.all([readInputs(n.files, tok), resolveImages(n.images, tok)]), new Promise((f) => setTimeout(f, 1000))]).then(() => E.begin());
   }
-  const dropImages = () => { for (const u of blobs) URL.revokeObjectURL(u); blobs.clear(); };
   // (back in this tab, an image not found is looked for again: the file may have been moved or added meanwhile)
   window.addEventListener("focus", () => {
     let again = false;
