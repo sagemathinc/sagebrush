@@ -96,7 +96,11 @@ export function readPairing(href: string, loc: Loc | undefined = here()): { pair
   let p: number | undefined;
   if (port !== undefined) { p = Number(port); if (!/^\d{1,5}$/.test(port) || p < 1 || p > 65535) return { refused: "This pairing link's port isn't one." }; }
   if (relay === undefined && p === undefined) return { refused: "This pairing link names no way to reach the host." };
-  return { pairing: { host, key, ...(code ? { code } : {}), ...(relay ? { relay: relayAddress(relay, loc)! } : {}), ...(p !== undefined ? { port: p } : {}) } };
+  // (a policy's source can't be an IPv6 address: Chrome drops one from connect-src, and only ws: whole, to every host, would
+  //  let it through. So this page reaches such a relay on its own origin ('self') alone; another is left out, not dialed)
+  const base = relay ? relayAddress(relay, loc)! : undefined, at = base && new URL(base), there = !!at && (!at.hostname.startsWith("[") || at.host === loc?.host);
+  if (base && !there && p === undefined) return { refused: `This pairing link's relay (${base}) is at an IPv6 address, which this site's pages can't connect to. Give the host its relay by name (localhost for one on this computer), then open its new link.` };
+  return { pairing: { host, key, ...(code ? { code } : {}), ...(there ? { relay: base } : {}), ...(p !== undefined ? { port: p } : {}) } };
 }
 
 /** `href` without a host pairing's fields, in its query or its fragment: for history.replaceState, at once. */

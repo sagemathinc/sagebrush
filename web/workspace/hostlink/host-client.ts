@@ -48,8 +48,9 @@ export type ConnectOptions = {
   signal?: AbortSignal;
 };
 /** Why a way in failed. `unopened`: its socket never opened; `silent`: and the browser closed it without an event, as
- *  WebKit does with a socket to this device from an https: page (loopback.ts). */
-export type Failed = { code: number; reason: string; unopened?: true; silent?: true };
+ *  WebKit does with a socket to this device from an https: page (loopback.ts); `unanswered`: the person closed the
+ *  browser's question about this device (hosts.ts dial). */
+export type Failed = { code: number; reason: string; unopened?: true; silent?: true; unanswered?: true };
 export const HANDSHAKE_MS = 10_000;
 export const ASK_MS = 60_000;
 /** the host's code for a call that came too late (host/src/protocol.ts ERR.LATE), and what its clocks may miss (beat.ts

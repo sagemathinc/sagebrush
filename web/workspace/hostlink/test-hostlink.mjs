@@ -16,7 +16,7 @@ import { VerbTable } from "../../../host/src/verbs.ts";
 import { check, cleanup, freePort, spawnTracked, tempHome, until } from "../../../host/test/kit.mjs";
 import { deviceKey } from "./device-key.ts";
 import { ASK_MS, b64u, connectHost, hello, portOf, socketUrl } from "./host-client.ts";
-import { askNote, loopbackState, whyNot } from "./loopback.ts";
+import { askNote, loopbackState, unanswered, whyNot } from "./loopback.ts";
 import { DirectSocket, offerDirect, openDirect } from "./direct.ts";
 import { directOf, sdpOf } from "../../../host/src/link/direct-offer.ts";
 import { forgetHost, hostRecords, keepPort, openHost, pairFromLink } from "./hosts.ts";
@@ -175,6 +175,13 @@ const rejects = async (p) => { try { await p; return false; } catch { return tru
   ok(tricky.every((r) => !allowedRelay(r, ["wss://r.example"])), "…and none is an allowed relay, even on an allowed origin");
   const saved = (relay) => { const st = memStorage(); st.setItem("sb-hosts-v1", JSON.stringify([{ id: base.host, name: "x", key: base.key, relay, paired: 1 }])); return hostRecords(st).length; };
   ok(saved("wss://r.example/relay/%2e%2e") === 0 && saved("wss://r.example/relay?") === 0 && saved("wss://r.example/relay") === 1, "…and a saved record holding one is dropped (a clean base is kept)");
+  ok([null, 0, "", ["wss://r.example/relay"]].every((r) => saved(r) === 0), "…as is one whose relay isn't a string (null: no way to reach the host)");
+  // (an IPv6 relay: no policy can name one, so only the page's own origin is dialed; test-hostlink-page.mjs C- has a real one)
+  const six = (relay, port, loc = { protocol: "http:", host: "127.0.0.1:8000", hostname: "127.0.0.1" }) => readPairing(pairingUrl("https://sagebrush.example", pairingQuery({ ...base, relay, port })), loc);
+  const others = ["ws://[::1]:41970", "ws://[::1]:41970/relay", "wss://[::1]:41970", "wss://[2001:db8::1]/relay"];
+  ok(others.every((r) => /IPv6 address/.test(six(r).refused) && six(r).refused.includes(r)), "a link whose only way is a relay at an IPv6 address: refused, and why", six(others[0]));
+  ok(others.every((r) => { const p = six(r, 41999).pairing; return p?.port === 41999 && !("relay" in p); }), "…with a port too: that one is used, the relay left out", six(others[0], 41999));
+  ok(six("ws://[::1]:8000/relay", undefined, { protocol: "http:", host: "[::1]:8000", hostname: "[::1]" }).pairing?.relay === "ws://[::1]:8000/relay", "…on the page's own origin: read as any other");
   ok(["wss%3A%2F%2Fr.example%2Frelay%3Fx%3D1", "wss%3A%2F%2Fr.example%2Frelay%23x", "wss%3A%2F%2Fu%3Ap%40r.example%2Frelay"].every((r) => readPairing(url.replace("wss%3A%2F%2Frelay.example", r)).refused), "a link's relay with a query, a fragment or credentials: refused");
 }
 
@@ -607,12 +614,37 @@ const deadRelay = `ws://127.0.0.1:${dead.port}`;
   const c3 = dialing(9), far = await openHost({ ...paired.record, port: undefined, relay: "wss://relay.example" }, { ...opts, relays: ["wss://relay.example"], device: dev, connect: c3, loopback: flips("prompt", "granted") });
   ok("failed" in far && c3.dials === 1, "N-21: a remote relay is never dialed again", { dials: c3.dials });
   // (a relay on this device is asked about the same, also over wss:)
-  for (const relay of ["wss://127.0.0.1:41970", "wss://localhost:41970/relay", "wss://[::1]:41970"]) {
+  for (const relay of ["wss://127.0.0.1:41970", "wss://localhost:41970/relay", "wss://[::1]:41970", "wss://localhost.:41970", "wss://relay.localhost.:41970/relay", "wss://[::ffff:127.0.0.1]:41970"]) {
     const c5 = dialing(9), near = await openHost({ ...paired.record, port: undefined, relay }, { ...opts, relays: [new URL(relay).origin], device: dev, connect: c5, loopback: flips("prompt", "granted", "denied") });
     ok(near.blocked === true && c5.dials === 2, `N-37: a relay at ${relay}, allowed late: dialed once more; then denied: said to be blocked`, { dials: c5.dials, near });
     const held = await within(connectHost({ host: rec.id, key: rec.key, way: { relay } }, { ...opts, handshakeMs: 100, askMs: 400, WebSocketImpl: slow(60_000) }), 3000);
     ok(held.failed?.unopened === true && await (async () => { const t = Date.now(); await within(connectHost({ host: rec.id, key: rec.key, way: { relay } }, { ...opts, handshakeMs: 100, askMs: 400, WebSocketImpl: slow(60_000) }), 3000); return Date.now() - t >= 350; })(), `N-38: …and the person has askMs to answer, for ${relay}`, held);
   }
+  // (…and Forget: a relay on this device by such a name)
+  const c6 = dialing(9), shy = await forgetHost({ ...paired.record, port: undefined, relay: "wss://localhost.:41970" }, { ...opts, relays: ["wss://localhost.:41970"], device: dev, storage: memStorage(), connect: c6, loopback: flips("prompt", "granted", "denied") });
+  ok(shy.blocked && c6.dials === 2, "N-39: Forget through a relay at localhost. (with the dot): dialed once more, then said to be blocked", { dials: c6.dials, shy });
+
+  // (Escape or the X at the browser's question: the page sees the focus go and come back, the socket closed, still "prompt")
+  const asking = async (over = {}) => {
+    const { focus = [false, true], failed = lost, after = "prompt", way = {} } = over, win = new EventTarget(), dials = [];
+    let has = true, s = "prompt";
+    const connect = async (a) => {
+      dials.push(Object.keys(a.way)[0]);
+      if (dials.length > 1) return { failed: lost };
+      if (!focus[0]) { has = false; win.dispatchEvent(new Event("blur")); }
+      s = after;
+      setTimeout(() => { has = focus[1]; }, 20);
+      return { failed };
+    };
+    const r = await pairFromLink({ ...both, relay: "ws://127.0.0.1:41970", ...way }, { ...opts, relays: ["wss://relay.example"], storage: memStorage(), connect, loopback: async () => s, question: () => unanswered(win, { hasFocus: () => has }) });
+    return { dials: dials.join(), message: r.message };
+  };
+  const esc = await asking();
+  ok(esc.dials === "relay" && /closed without an answer.*choose Allow/.test(esc.message), "N-40: the browser's question closed unanswered: the pairing ends, the other way to this device isn't dialed", esc);
+  const on = { "nothing listens, no question": await asking({ focus: [true, true] }), "nothing listens, the question still open": await asking({ focus: [false, false] }), "blocked": await asking({ after: "denied" }), "no answer in time": await asking({ failed: { code: 4408, reason: "", unopened: true } }), "a socket that did open": await asking({ failed: { code: 1006, reason: "" } }) };
+  ok(Object.values(on).every((x) => x.dials === "relay,port" && !/without an answer/.test(x.message)), "N-41: …any other failure of the relay: the next way is tried, as before", on);
+  const afar = await asking({ way: { relay: "wss://relay.example" } });
+  ok(afar.dials === "relay,port", "N-42: …and for a relay elsewhere, the focus says nothing", afar);
   const c4 = dialing(1), gone = await forgetHost(paired.record, { ...opts, device: dev, storage: st2, connect: c4, loopback: flips("prompt", "granted") });
   ok(gone.removedAtHost && c4.dials === 2 && hostRecords(st2).length === 0, "N-22: Forget, allowed late: the host drops this browser's key", { dials: c4.dials, gone });
   const mixed = async (a) => ("port" in a.way ? { failed: lost } : { client: { call: async () => ({ closed: { code: 4410, reason: "stopping" } }), close() {}, closed: Promise.resolve({ code: 4410, reason: "" }) } });
@@ -689,10 +721,10 @@ const deadRelay = `ws://127.0.0.1:${dead.port}`;
   const says = (state) => ({ query: async ({ name }) => { if (name !== "loopback-network") throw new TypeError("unknown name"); return { state }; } });
   const throwing = { query: () => { throw new TypeError("unknown name"); } }, rejecting = { query: async () => { throw new TypeError("unknown name"); } };
   ok((await loopbackState(at("sagebrush.example"), says("denied"))) === "denied" && (await loopbackState(at("sagebrush.example"), throwing)) === undefined && (await loopbackState(at("sagebrush.example"), rejecting)) === undefined, "N-11: the permission as the browser says it; a browser that doesn't know the name says nothing");
-  const local = ["localhost", "site.localhost", "127.0.0.1", "[::1]"];
+  const local = ["localhost", "site.localhost", "127.0.0.1", "[::1]", "localhost.", "site.localhost.", "[::ffff:7f00:1]"];
   ok((await Promise.all(local.map((h) => loopbackState(at(h), says("denied"))))).every((s) => s === "granted"), "N-12: a page served from this device isn't restricted, whatever the permission says");
   const R = { ...only, port: undefined, relay: "wss://relay.example" }, site = at("sagebrush.example");
-  ok(/^Your browser may ask .*Choose Allow/.test(askNote(only, site)) && ["ws://127.0.0.1:41970", "wss://127.0.0.1:41970", "wss://localhost/relay", "wss://[::1]:8443"].every((relay) => askNote({ ...R, relay }, site) === askNote(only, site)) && askNote({ ...R, relay: "wss://localhost.example" }, site) === "", "N-13: a link to this device (its port, or a relay on it): told the browser may ask");
+  ok(/^Your browser may ask .*Choose Allow/.test(askNote(only, site)) && ["ws://127.0.0.1:41970", "wss://127.0.0.1:41970", "wss://localhost/relay", "wss://[::1]:8443", "wss://localhost.:8443", "wss://a.localhost./relay", "wss://[::ffff:127.0.0.1]:8443", "wss://[::ffff:7f01:203]"].every((relay) => askNote({ ...R, relay }, site) === askNote(only, site)) && ["wss://localhost.example", "wss://notlocalhost.", "wss://[::ffff:128.0.0.1]", "wss://[::2]"].every((relay) => askNote({ ...R, relay }, site) === ""), "N-13: a link to this device (its port, or a relay on it): told the browser may ask");
   ok(askNote(R, site) === "" && /^If the relay can't be reached/.test(askNote({ ...R, port: 1 }, site)), "N-14: through a remote relay only: nothing; with a port too: only if the relay can't be reached");
   ok(local.every((h) => askNote(only, at(h)) === "") && ["notlocalhost", "127.0.0.1.example", "192.168.1.5"].every((h) => askNote(only, at(h)) !== ""), "N-15: nothing on a page served from this device, which is never asked");
 }

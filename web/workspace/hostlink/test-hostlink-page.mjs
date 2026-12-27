@@ -11,6 +11,7 @@
 import { connect as tcp, createServer } from "node:net";
 import { join } from "node:path";
 import { browser } from "../../agents/a14-cases.mjs";
+import { agentsPagePolicy } from "../../csp-policy.mts";
 import { pairingUrl } from "../../../host/src/link/pair-link.ts";
 import { startTransport } from "../../../host/src/transport.ts";
 import { VerbTable } from "../../../host/src/verbs.ts";
@@ -192,6 +193,31 @@ try {
     ok(await seen(T, `!document.querySelector("dialog.sb-hosts-dlg") && /Paired with/.test(document.getElementById("toast").textContent)`, 5000) && await T.ev(`!!localStorage.getItem("sb-hosts-v1")`), "N-14: …it ends as it should: paired, the dialog gone, and said");
     ok(T.errors.length === 0, "N-15: no exceptions on the page", T.errors);
     gate.close();
+
+    // (the browser's question, closed with Escape. Headless Chrome shows none, so what a page sees of it is played here as
+    //  a window's Chrome 157 does it: the focus goes, the socket closes with it still "prompt", the focus is back)
+    const q2 = new URLSearchParams(L.pairing().query); q2.set("relay", "ws://127.0.0.1:9");
+    const E = await open(q2), n2 = devices();
+    await E.ev(`(() => { let has = true; window.opened = []; document.hasFocus = () => has; navigator.permissions.query = async () => ({ state: "prompt" });
+      window.WebSocket = class { constructor(u) { opened.push(u); this.readyState = 0; setTimeout(() => { has = false; dispatchEvent(new Event("blur")); }, 20); setTimeout(() => { this.readyState = 3; this.onclose({ code: 1006, reason: "" }); has = true; }, 300); } close() {} }; })()`);
+    const shut = await press(E), dials = await E.ev(`window.opened.map((u) => new URL(u).port)`);
+    ok(/closed without an answer/.test(shut) && dials.join() === "9" && devices() === n2, "N-18: the browser's question closed with Escape: the pairing stops there and says so, no other way is dialed, and the question doesn't come again", { shut, dials });
+  }
+  // ---- a relay at an IPv6 address, under the page's real policy: Chrome reaches one on the page's own origin alone
+  {
+    const serve = (hostname, headers = {}) => Bun.serve({ port: 0, hostname, fetch: (r, s) => (s.upgrade(r) ? undefined : new URL(r.url).pathname === "/entry.js" ? new Response(js, { headers: { "content-type": "text/javascript" } }) : new URL(r.url).pathname.startsWith("/api/") ? new Response("{}", { status: 401 }) : new Response(html, { headers: { "content-type": "text/html", ...headers } })), websocket: { message() {} } });
+    let six = null; try { six = serve("::1", { "content-security-policy": agentsPagePolicy() }); } catch { console.log("skip C-1, C-2: this computer has no ::1"); }
+    if (six) {
+      const far = serve("::1"), at = `http://[::1]:${six.port}`, q = new URLSearchParams(H.pairing().query);
+      q.set("relay", `ws://[::1]:${far.port}`); q.delete("port");
+      const P = await B.tab(); await go(P, `${at}/agents/#${q}`);
+      const opens = (u) => P.ev(`new Promise((r) => { const w = new WebSocket(${JSON.stringify(u)}); w.onopen = () => { w.close(); r(true); }; w.onerror = () => r(false); })`);
+      const got = [await opens(`ws://[::1]:${far.port}`), await opens(`ws://localhost:${far.port}`), await opens(`ws://[::1]:${six.port}/relay`)];
+      ok(got.join() === "false,true,true", "C-1: under the page's policy no socket opens to another port at [::1]; one by the name localhost does, and one to the page's own origin", got);
+      const said = await P.ev(`document.querySelector("dialog.sb-hosts-dlg[open]")?.textContent ?? ""`);
+      ok(/can't be used/.test(said) && /IPv6 address/.test(said) && /localhost/.test(said), "C-2: …so a link naming such a relay says at once that it can't be used, and what to do", said);
+      far.stop(true); six.stop(true);
+    }
   }
   // ---- pairing from the page: asked first, told where a link may come from
   {
