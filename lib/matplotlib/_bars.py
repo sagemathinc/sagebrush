@@ -92,16 +92,6 @@ def _bar_drawn(boxes):
     return out
 
 
-def _from_data(data, v):
-    """an argument as matplotlib's data= replaces it: a string that names an entry, that entry; else as it is"""
-    if isinstance(v, str):
-        try:
-            return data[v]
-        except Exception:
-            pass
-    return v
-
-
 def _bar_check(kw, name, what="Rectangle", level=4):
     """the patch properties given to bars checked before anything is drawn: one matplotlib draws and this doesn't warns,
     an unknown one is matplotlib's AttributeError"""
@@ -474,10 +464,11 @@ def bar_draw(self, flat, at, size, thick, base, align, color, label, edgecolor, 
     from matplotlib.patches import _check_alpha
     data = kw.pop("data", None)
     if data is not None:
+        from matplotlib.pyplot import _in_data
         # (data=: each argument that names one of its entries, that entry, as matplotlib's)
         at, size, thick, base, align, color, label, edgecolor, tick_label, alpha = (
-            _from_data(data, v) for v in (at, size, thick, base, align, color, label, edgecolor, tick_label, alpha))
-        kw = {k: _from_data(data, v) for k, v in kw.items()}
+            _in_data(data, v) for v in (at, size, thick, base, align, color, label, edgecolor, tick_label, alpha))
+        kw = {k: _in_data(data, v) for k, v in kw.items()}
     for short, name in _BAR_ALIASES.items():
         if short in kw and (name in kw or name == "edgecolor" and edgecolor is not None):
             raise TypeError("Got both %r and %r, which are aliases of one another"

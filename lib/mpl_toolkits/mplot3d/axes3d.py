@@ -764,7 +764,13 @@ class Axes3D(Axes):
         by default) fades the farther points, down to depthshade_minalpha, as Matplotlib's.  Returns its
         Path3DCollection; the limits autoscaled to the points, with a z margin of 5%."""
         import numpy as np
-        from matplotlib.pyplot import _unfilled
+        from matplotlib.pyplot import _in_data, _unfilled
+        data = kwargs.pop("data", None)
+        if data is not None:
+            # (the arguments Matplotlib's 3-D scatter looks up)
+            xs, ys, zs, s, c = (_in_data(data, v) for v in (xs, ys, zs, s, c))
+            kwargs = {k: _in_data(data, v) if k in ("edgecolors", "facecolor", "facecolors", "color") else v
+                      for k, v in kwargs.items()}
         if "transform" in kwargs:
             self._own_data(kwargs["transform"])
         had_data = self.has_data()
@@ -835,6 +841,8 @@ class Axes3D(Axes):
         one color shaded by the light, colored by its average height through cmap= (with norm, vmin, vmax), or
         given by facecolors=.  Returns its Poly3DCollection."""
         import numpy as np
+        if kwargs.pop("data", None) is not None:
+            raise AttributeError("plot_surface() got an unexpected keyword argument 'data'")
         had_data = self.has_data()
         Z = np.asarray(Z, dtype=float)
         if Z.ndim != 2:
@@ -913,6 +921,8 @@ class Axes3D(Axes):
         column; at most rcount and ccount of them, 50 by default; a stride or count of 0 leaves that direction's
         lines out), as Matplotlib's.  Returns its Line3DCollection."""
         import numpy as np
+        if kwargs.pop("data", None) is not None:
+            raise AttributeError("plot_wireframe() got an unexpected keyword argument 'data'")
         had_data = self.has_data()
         Z = np.asarray(Z, dtype=float)
         if Z.ndim != 2:
