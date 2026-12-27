@@ -21,7 +21,8 @@
 
 import { BRANCHES, BRANCH_NAME, RULE_TEXT, type BranchRecord, type BranchReview, type FileDecision, type ReviewStatus } from "./branch-rules";
 import { canonBytes, type Canon } from "./branch-canon";
-import { HistoryFull, STORE_LIMITS, diff, openBranchStore, refOf, type BranchStore, type Files, type Full } from "./branch-store";
+import { commitLock, freeUnused, type FreeHost, type Freed } from "./branch-free";
+import { HistoryFull, STORE_LIMITS, diff, mib, openBranchStore, refOf, type BranchStore, type Files, type Full } from "./branch-store";
 import type { Kind } from "./paths";
 import { badValue, check } from "./agent-schema";
 import { grantProblem, type Grant } from "./agent-grant";
@@ -40,6 +41,7 @@ export type GitHost = {
   branchAtName(name: string): Promise<{ fid: string; record: BranchRecord } | null>;
   branchReview(fid: string, name: string): Promise<{ record: BranchRecord; review: BranchReview | null } | null>;
   putBranchReview(fid: string, name: string, next: BranchReview, expect: number | null, gate?: { owner: string; live: () => boolean }): Promise<"ok" | "moved" | "stale" | "grant">;
+  records: FreeHost["records"];
 };
 /** Who calls: the grant's id (the owner a branch's record names), the actor credited, and whether it's still in force. */
 export type Caller = { owner: string; actor: string; live: () => boolean; ended?: Promise<void> };
@@ -51,8 +53,10 @@ export const GIT_TEXT = {
   noHistory: "this branch was made before branches kept a history, so it can't be committed: make a new one with git_branch",
   message: `a commit message is 1 to ${STORE_LIMITS.message.toLocaleString("en-US")} characters`,
   commits: `this branch has ${STORE_LIMITS.commits} commits, the most it keeps: make a new branch with git_branch for further work`,
-  // (removing a branch gives nothing back: the store's bound is on all it has taken)
-  history: `this workspace's branch history is full (${STORE_LIMITS.historyBytes / 2 ** 20} MiB in all, and removing branches frees none of it): the files themselves, saving and TimeTravel still work; tell the person`,
+  history: `this workspace's branch history is full (${STORE_LIMITS.historyBytes / 2 ** 20} MiB in all): ask the person to remove branches they no longer need, then commit again; the files themselves, saving and TimeTravel still work`,
+  busy: `this workspace's branch history is full (${STORE_LIMITS.historyBytes / 2 ** 20} MiB in all), and other work on its branches just now kept what no branch uses from being freed: commit again`,
+  freed: (n: number) => `this workspace's branch history was full, and ${mib(n)} that no branch used any more is free now: commit again`,
+  recounted: "this workspace's branch history had been counted as fuller than it is, and the count is right now: commit again",
   changed: "the branch changed while it was being committed (another tab or run is still writing to it): commit again when it's done",
   raced: "another commit on this branch came first: call git_status, then commit again",
   grantChanged: "your grant changed: ask the person to connect you again",
@@ -131,7 +135,7 @@ async function same(host: GitHost, root: string, t: Taken): Promise<boolean> {
 function withCommitLock<R>(fid: string, f: () => Promise<R>): Promise<R> {
   const locks = (globalThis.navigator as any)?.locks;
   if (!locks || typeof locks.request !== "function") return Promise.reject(said("invalid", "this browser has no Web Locks, which commits need: nothing was changed"));
-  return locks.request("sagebrush-branch-commit:" + fid, f);
+  return locks.request(commitLock(fid), f);
 }
 
 /** A pending commit left by a crash, made right: its ref moved (finalized) or not (dropped).  The state after. */
@@ -157,7 +161,7 @@ function finalized(cur: BranchReview, head: string, review: boolean, title?: str
 /** The new branch's first commit, its base (git_branch, after its copies, before it is published): the worktree's
  * canonical bytes, each checked against the base hash its copy recorded (the same function made both: a difference
  * is a bug, said, never committed).  Returns the commit, written and referenced. */
-export async function baseCommit(host: Omit<GitHost, "branchAtName" | "branchReview" | "putBranchReview">, fid: string, name: string, hashes: Map<string, string>, canon: Canon, who: string): Promise<string> {
+export async function baseCommit(host: Omit<GitHost, "branchAtName" | "branchReview" | "putBranchReview" | "records">, fid: string, name: string, hashes: Map<string, string>, canon: Canon, who: string): Promise<string> {
   const store = await openBranchStore(host.dbName);
   const root = BRANCHES + "/" + name;
   const files: Files = new Map(), full = new Map<string, Full>();
@@ -250,6 +254,11 @@ export async function gitCommit(host: GitHost, p: { name: string; message: strin
     }
     tell({ ns: store.name, fid, seq: done.seq });
     return { branch: "agent/" + p.name, commit: oid, unchanged: false, changes, review, next: review ? GIT_TEXT.next.review(p.name) : GIT_TEXT.next.open(p.name) };
+  }).catch(async (e) => {
+    // (no room: made now that this commit has ended, never within it, so that the next try can pass)
+    if ((e as Error)?.message !== GIT_TEXT.history) throw e;
+    const freed = await freeUnused(host).catch((): Freed => ({ bytes: 0, why: "doubt" }));
+    throw freed.bytes ? said("limit", GIT_TEXT.freed(freed.bytes)) : freed.why === "busy" ? said("limit", GIT_TEXT.busy) : (freed.less ?? 0) > 0 ? said("limit", GIT_TEXT.recounted) : e;
   });
 }
 

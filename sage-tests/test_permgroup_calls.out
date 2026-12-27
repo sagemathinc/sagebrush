@@ -1,0 +1,402 @@
+(1,2,3) at [5,6,7] -> [6, 7, 5]
+(1,2,3) at (5,6,7) -> (6, 7, 5)
+(1,2,3) at 'abc' -> 'bca'
+(1,2,3) at 'abcd' -> 'bcad'
+(1,2,3) at [5,6] -> !IndexError
+(1,2,3) at 'ab' -> !IndexError
+(1,2,3) at [5,6,7,8] -> [6, 7, 5, 8]
+(1,2,3) at [] -> !IndexError
+(1,2,3) at () -> !IndexError
+(1,2,3) at '' -> !IndexError
+(1,2,3) at 'a' -> !IndexError
+(1,2,3) at '1' -> !IndexError
+(1,2,3) at [5..9] -> [6, 7, 5, 8, 9]
+(1,2,3) at 'abcde' -> 'bcade'
+(1,2,3) at a list class -> [6, 7, 5]
+(1,2,3) at a str class -> 'bca'
+(1,2,3) at a named tuple -> (6, 7, 5)
+(1,2,3) at 1 -> 2
+(1,2,3) at 0 -> 0
+(1,2,3) at 4 -> 4
+(1,2,3) at -1 -> -1
+(1,2,3) at 10^30 -> 1000000000000000000000000000000
+(1,2,3) at True -> 2
+(1,2,3) at 1.0 -> 2
+(1,2,3) at 2.0 -> 3
+(1,2,3) at 1.5 -> !ValueError
+(1,2,3) at float(1) -> 2
+(1,2,3) at QQ(1) -> 2
+(1,2,3) at 1/2 -> !ValueError
+(1,2,3) at GF(5)(1) -> 2
+(1,2,3) at GF(5)(4) -> !ValueError
+(1,2,3) at GF(7)(6) -> !ValueError
+(1,2,3) at SR(1) -> 2
+(1,2,3) at CC(1) -> 2
+(1,2,3) at complex(1) -> 2
+(1,2,3) at RDF(1) -> 2
+(1,2,3) at CDF(1) -> 2
+(1,2,3) at ZZ[y](1) -> 2
+(1,2,3) at Q(i)(1) -> 2
+(1,2,3) at Zp(5)(1) -> 2
+(1,2,3) at None -> !ValueError
+(1,2,3) at x -> !ValueError
+(1,2,3) at pi -> !ValueError
+(1,2,3) at range(3) -> !ValueError
+(1,2,3) at a set -> !ValueError
+(1,2,3) at a dictionary -> !ValueError
+(1,2,3) at a vector -> !ValueError
+(1,2,3) at a sequence -> !ValueError
+(1,2,3) at a Permutation -> !ValueError
+(1,2,3) at a Partition -> !ValueError
+(1,2,3) at a matrix -> !ValueError
+(1,2,3) at a word -> !ValueError
+(1,2,3) at bytes -> !ValueError
+(1,2) at [5,6,7] -> [6, 5, 7]
+(1,2) at (5,6,7) -> (6, 5, 7)
+(1,2) at 'abc' -> 'bac'
+(1,2) at 'abcd' -> 'bacd'
+(1,2) at [5,6] -> !IndexError
+(1,2) at 'ab' -> !IndexError
+(1,2) at [5,6,7,8] -> [6, 5, 7, 8]
+(1,2) at [] -> !IndexError
+(1,2) at () -> !IndexError
+(1,2) at '' -> !IndexError
+(1,2) at 'a' -> !IndexError
+(1,2) at '1' -> !IndexError
+(1,2) at [5..9] -> [6, 5, 7, 8, 9]
+(1,2) at 'abcde' -> 'bacde'
+(1,2) at a list class -> [6, 5, 7]
+(1,2) at a str class -> 'bac'
+(1,2) at a named tuple -> (6, 5, 7)
+(1,2) at 1 -> 2
+(1,2) at 0 -> 0
+(1,2) at 4 -> 4
+(1,2) at -1 -> -1
+(1,2) at 10^30 -> 1000000000000000000000000000000
+(1,2) at True -> 2
+(1,2) at 1.0 -> 2
+(1,2) at 2.0 -> 1
+(1,2) at 1.5 -> !ValueError
+(1,2) at float(1) -> 2
+(1,2) at QQ(1) -> 2
+(1,2) at 1/2 -> !ValueError
+(1,2) at GF(5)(1) -> 2
+(1,2) at GF(5)(4) -> !ValueError
+(1,2) at GF(7)(6) -> !ValueError
+(1,2) at SR(1) -> 2
+(1,2) at CC(1) -> 2
+(1,2) at complex(1) -> 2
+(1,2) at RDF(1) -> 2
+(1,2) at CDF(1) -> 2
+(1,2) at ZZ[y](1) -> 2
+(1,2) at Q(i)(1) -> 2
+(1,2) at Zp(5)(1) -> 2
+(1,2) at None -> !ValueError
+(1,2) at x -> !ValueError
+(1,2) at pi -> !ValueError
+(1,2) at range(3) -> !ValueError
+(1,2) at a set -> !ValueError
+(1,2) at a dictionary -> !ValueError
+(1,2) at a vector -> !ValueError
+(1,2) at a sequence -> !ValueError
+(1,2) at a Permutation -> !ValueError
+(1,2) at a Partition -> !ValueError
+(1,2) at a matrix -> !ValueError
+(1,2) at a word -> !ValueError
+(1,2) at bytes -> !ValueError
+letters at [5,6,7] -> [6, 7, 5]
+letters at (5,6,7) -> (6, 7, 5)
+letters at 'abc' -> 'bca'
+letters at 'abcd' -> 'bcad'
+letters at [5,6] -> !IndexError
+letters at 'ab' -> !IndexError
+letters at [5,6,7,8] -> [6, 7, 5, 8]
+letters at [] -> !IndexError
+letters at () -> !IndexError
+letters at '' -> !IndexError
+letters at 'a' -> 'b'
+letters at '1' -> !IndexError
+letters at [5..9] -> [6, 7, 5, 8, 9]
+letters at 'abcde' -> 'bcade'
+letters at a list class -> [6, 7, 5]
+letters at a str class -> 'bca'
+letters at a named tuple -> (6, 7, 5)
+letters at 1 -> 1
+letters at 0 -> 0
+letters at 4 -> 4
+letters at -1 -> -1
+letters at 10^30 -> 1000000000000000000000000000000
+letters at True -> True
+letters at 1.0 -> !ValueError
+letters at 2.0 -> !ValueError
+letters at 1.5 -> !ValueError
+letters at float(1) -> !ValueError
+letters at QQ(1) -> !ValueError
+letters at 1/2 -> !ValueError
+letters at GF(5)(1) -> !ValueError
+letters at GF(5)(4) -> !ValueError
+letters at GF(7)(6) -> !ValueError
+letters at SR(1) -> !ValueError
+letters at CC(1) -> !ValueError
+letters at complex(1) -> !ValueError
+letters at RDF(1) -> !ValueError
+letters at CDF(1) -> !ValueError
+letters at ZZ[y](1) -> !ValueError
+letters at Q(i)(1) -> !ValueError
+letters at Zp(5)(1) -> !ValueError
+letters at None -> !ValueError
+letters at x -> !ValueError
+letters at pi -> !ValueError
+letters at range(3) -> !ValueError
+letters at a set -> !ValueError
+letters at a dictionary -> !ValueError
+letters at a vector -> !ValueError
+letters at a sequence -> !ValueError
+letters at a Permutation -> !ValueError
+letters at a Partition -> !ValueError
+letters at a matrix -> !ValueError
+letters at a word -> !ValueError
+letters at bytes -> !ValueError
+(0,2) at [5,6,7] -> [7, 6, 5]
+(0,2) at (5,6,7) -> (7, 6, 5)
+(0,2) at 'abc' -> 'cba'
+(0,2) at 'abcd' -> 'cbad'
+(0,2) at [5,6] -> !IndexError
+(0,2) at 'ab' -> !IndexError
+(0,2) at [5,6,7,8] -> [7, 6, 5, 8]
+(0,2) at [] -> !IndexError
+(0,2) at () -> !IndexError
+(0,2) at '' -> !IndexError
+(0,2) at 'a' -> !IndexError
+(0,2) at '1' -> !IndexError
+(0,2) at [5..9] -> [7, 6, 5, 8, 9]
+(0,2) at 'abcde' -> 'cbade'
+(0,2) at a list class -> [7, 6, 5]
+(0,2) at a str class -> 'cba'
+(0,2) at a named tuple -> (7, 6, 5)
+(0,2) at 1 -> 1
+(0,2) at 0 -> 2
+(0,2) at 4 -> 4
+(0,2) at -1 -> -1
+(0,2) at 10^30 -> 1000000000000000000000000000000
+(0,2) at True -> 1
+(0,2) at 1.0 -> 1
+(0,2) at 2.0 -> 0
+(0,2) at 1.5 -> !ValueError
+(0,2) at float(1) -> 1
+(0,2) at QQ(1) -> 1
+(0,2) at 1/2 -> !ValueError
+(0,2) at GF(5)(1) -> 1
+(0,2) at GF(5)(4) -> !ValueError
+(0,2) at GF(7)(6) -> !ValueError
+(0,2) at SR(1) -> 1
+(0,2) at CC(1) -> 1
+(0,2) at complex(1) -> 1
+(0,2) at RDF(1) -> 1
+(0,2) at CDF(1) -> 1
+(0,2) at ZZ[y](1) -> 1
+(0,2) at Q(i)(1) -> 1
+(0,2) at Zp(5)(1) -> 1
+(0,2) at None -> !ValueError
+(0,2) at x -> !ValueError
+(0,2) at pi -> !ValueError
+(0,2) at range(3) -> !ValueError
+(0,2) at a set -> !ValueError
+(0,2) at a dictionary -> !ValueError
+(0,2) at a vector -> !ValueError
+(0,2) at a sequence -> !ValueError
+(0,2) at a Permutation -> !ValueError
+(0,2) at a Partition -> !ValueError
+(0,2) at a matrix -> !ValueError
+(0,2) at a word -> !ValueError
+(0,2) at bytes -> !ValueError
+on 3,1,2 at [5,6,7] -> [6, 5, 7]
+on 3,1,2 at (5,6,7) -> (6, 5, 7)
+on 3,1,2 at 'abc' -> 'bac'
+on 3,1,2 at 'abcd' -> 'bacd'
+on 3,1,2 at [5,6] -> !IndexError
+on 3,1,2 at 'ab' -> !IndexError
+on 3,1,2 at [5,6,7,8] -> [6, 5, 7, 8]
+on 3,1,2 at [] -> !IndexError
+on 3,1,2 at () -> !IndexError
+on 3,1,2 at '' -> !IndexError
+on 3,1,2 at 'a' -> !IndexError
+on 3,1,2 at '1' -> !IndexError
+on 3,1,2 at [5..9] -> [6, 5, 7, 8, 9]
+on 3,1,2 at 'abcde' -> 'bacde'
+on 3,1,2 at a list class -> [6, 5, 7]
+on 3,1,2 at a str class -> 'bac'
+on 3,1,2 at a named tuple -> (6, 5, 7)
+on 3,1,2 at 1 -> 3
+on 3,1,2 at 0 -> 0
+on 3,1,2 at 4 -> 4
+on 3,1,2 at -1 -> -1
+on 3,1,2 at 10^30 -> 1000000000000000000000000000000
+on 3,1,2 at True -> 3
+on 3,1,2 at 1.0 -> 3
+on 3,1,2 at 2.0 -> 2
+on 3,1,2 at 1.5 -> !ValueError
+on 3,1,2 at float(1) -> 3
+on 3,1,2 at QQ(1) -> 3
+on 3,1,2 at 1/2 -> !ValueError
+on 3,1,2 at GF(5)(1) -> 3
+on 3,1,2 at GF(5)(4) -> !ValueError
+on 3,1,2 at GF(7)(6) -> !ValueError
+on 3,1,2 at SR(1) -> 3
+on 3,1,2 at CC(1) -> 3
+on 3,1,2 at complex(1) -> 3
+on 3,1,2 at RDF(1) -> 3
+on 3,1,2 at CDF(1) -> 3
+on 3,1,2 at ZZ[y](1) -> 3
+on 3,1,2 at Q(i)(1) -> 3
+on 3,1,2 at Zp(5)(1) -> 3
+on 3,1,2 at None -> !ValueError
+on 3,1,2 at x -> !ValueError
+on 3,1,2 at pi -> !ValueError
+on 3,1,2 at range(3) -> !ValueError
+on 3,1,2 at a set -> !ValueError
+on 3,1,2 at a dictionary -> !ValueError
+on 3,1,2 at a vector -> !ValueError
+on 3,1,2 at a sequence -> !ValueError
+on 3,1,2 at a Permutation -> !ValueError
+on 3,1,2 at a Partition -> !ValueError
+on 3,1,2 at a matrix -> !ValueError
+on 3,1,2 at a word -> !ValueError
+on 3,1,2 at bytes -> !ValueError
+no group at [5,6,7] -> [6, 7, 5]
+no group at (5,6,7) -> (6, 7, 5)
+no group at 'abc' -> 'bca'
+no group at 'abcd' -> 'bcad'
+no group at [5,6] -> !IndexError
+no group at 'ab' -> !IndexError
+no group at [5,6,7,8] -> [6, 7, 5, 8]
+no group at [] -> !IndexError
+no group at () -> !IndexError
+no group at '' -> !IndexError
+no group at 'a' -> !IndexError
+no group at '1' -> !IndexError
+no group at [5..9] -> [6, 7, 5, 8, 9]
+no group at 'abcde' -> 'bcade'
+no group at a list class -> [6, 7, 5]
+no group at a str class -> 'bca'
+no group at a named tuple -> (6, 7, 5)
+no group at 1 -> 2
+no group at 0 -> 0
+no group at 4 -> 4
+no group at -1 -> -1
+no group at 10^30 -> 1000000000000000000000000000000
+no group at True -> 2
+no group at 1.0 -> 2
+no group at 2.0 -> 3
+no group at 1.5 -> !ValueError
+no group at float(1) -> 2
+no group at QQ(1) -> 2
+no group at 1/2 -> !ValueError
+no group at GF(5)(1) -> 2
+no group at GF(5)(4) -> !ValueError
+no group at GF(7)(6) -> !ValueError
+no group at SR(1) -> 2
+no group at CC(1) -> 2
+no group at complex(1) -> 2
+no group at RDF(1) -> 2
+no group at CDF(1) -> 2
+no group at ZZ[y](1) -> 2
+no group at Q(i)(1) -> 2
+no group at Zp(5)(1) -> 2
+no group at None -> !ValueError
+no group at x -> !ValueError
+no group at pi -> !ValueError
+no group at range(3) -> !ValueError
+no group at a set -> !ValueError
+no group at a dictionary -> !ValueError
+no group at a vector -> !ValueError
+no group at a sequence -> !ValueError
+no group at a Permutation -> !ValueError
+no group at a Partition -> !ValueError
+no group at a matrix -> !ValueError
+no group at a word -> !ValueError
+no group at bytes -> !ValueError
+degree 5 at [5,6,7] -> !IndexError
+degree 5 at (5,6,7) -> !IndexError
+degree 5 at 'abc' -> !IndexError
+degree 5 at 'abcd' -> !IndexError
+degree 5 at [5,6] -> !IndexError
+degree 5 at 'ab' -> !IndexError
+degree 5 at [5,6,7,8] -> !IndexError
+degree 5 at [] -> !IndexError
+degree 5 at () -> !IndexError
+degree 5 at '' -> !IndexError
+degree 5 at 'a' -> !IndexError
+degree 5 at '1' -> !IndexError
+degree 5 at [5..9] -> [7, 6, 5, 8, 9]
+degree 5 at 'abcde' -> 'cbade'
+degree 5 at a list class -> !IndexError
+degree 5 at a str class -> !IndexError
+degree 5 at a named tuple -> !IndexError
+degree 5 at 1 -> 3
+degree 5 at 0 -> 0
+degree 5 at 4 -> 4
+degree 5 at -1 -> -1
+degree 5 at 10^30 -> 1000000000000000000000000000000
+degree 5 at True -> 3
+degree 5 at 1.0 -> 3
+degree 5 at 2.0 -> 2
+degree 5 at 1.5 -> !ValueError
+degree 5 at float(1) -> 3
+degree 5 at QQ(1) -> 3
+degree 5 at 1/2 -> !ValueError
+degree 5 at GF(5)(1) -> 3
+degree 5 at GF(5)(4) -> 4
+degree 5 at GF(7)(6) -> !ValueError
+degree 5 at SR(1) -> 3
+degree 5 at CC(1) -> 3
+degree 5 at complex(1) -> 3
+degree 5 at RDF(1) -> 3
+degree 5 at CDF(1) -> 3
+degree 5 at ZZ[y](1) -> 3
+degree 5 at Q(i)(1) -> 3
+degree 5 at Zp(5)(1) -> 3
+degree 5 at None -> !ValueError
+degree 5 at x -> !ValueError
+degree 5 at pi -> !ValueError
+degree 5 at range(3) -> !ValueError
+degree 5 at a set -> !ValueError
+degree 5 at a dictionary -> !ValueError
+degree 5 at a vector -> !ValueError
+degree 5 at a sequence -> !ValueError
+degree 5 at a Permutation -> !ValueError
+degree 5 at a Partition -> !ValueError
+degree 5 at a matrix -> !ValueError
+degree 5 at a word -> !ValueError
+degree 5 at bytes -> !ValueError
+types -> ['list', 'tuple', 'str', 'list', 'str', 'tuple']
+the identity of S0 -> ([], 'q', 1, [7, 8])
+the identity of S1 -> ([7], 'q', 1, [7, 8])
+orbit of 1.00000000000000 -> (1, 2, 3, 4, 5)
+stabilizer of 1.00000000000000 -> 24
+orbit of 2 -> (2, 3, 1, 4, 5)
+stabilizer of 2 -> 24
+orbit of 3 -> (3, 4, 5, 1, 2)
+stabilizer of 3 -> 24
+orbit of 2 -> (2, 3, 1, 4, 5)
+stabilizer of 2 -> 24
+orbit of 2.0 -> (2, 3, 1, 4, 5)
+stabilizer of 2.0 -> 24
+orbit of 2 -> (2, 3, 1, 4, 5)
+stabilizer of 2 -> 24
+orbit of 2.00000000000000 -> (2, 3, 1, 4, 5)
+stabilizer of 2.00000000000000 -> 24
+orbit of 4 -> (4, 5, 1, 2, 3)
+stabilizer of 4 -> 24
+orbit of 9 -> !ValueError
+stabilizer of 9 -> !ValueError
+orbit of 0 -> !ValueError
+stabilizer of 0 -> !ValueError
+orbit of 2.50000000000000 -> !ValueError
+stabilizer of 2.50000000000000 -> !ValueError
+orbit of '1' -> !ValueError
+stabilizer of '1' -> !ValueError
+orbit of [1] -> !TypeError
+stabilizer of [1] -> !TypeError
+in S4 -> (True, True, True, True, True)
+in S4 -> (True, True, True, True, True)
