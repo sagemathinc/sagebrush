@@ -36,6 +36,8 @@ import { registerDeviceVerbs } from "./verbs/device.ts";
 import { registerLinkVerbs } from "./verbs/link.ts";
 import { CLIENT_KINDS, type CallContext, type PeerKind, type VerbTable } from "./verbs.ts";
 
+/** how long calls are taken in one go while others wait */
+const SLICE_MS = 40;
 /** The notifications that go to the person's other hosts too. */
 const TOLD = new Set(["global.new"]);
 
@@ -90,6 +92,8 @@ export function startTransport(o: TransportOptions) {
   const noDevice = (l: Live) => l.kind === "host" || l.kind === "outside", still = (l: Live) => whose(l.conn.key) === l.kind;
   const LEFT = { host: "that host doesn't work with this one any more", outside: "that agent isn't let in any more" };
   const notify = (method: string, params: unknown, except?: Live) => { for (const l of states.values()) if (l.paired && l !== except && (!noDevice(l) || (l.kind === "host" && TOLD.has(method) && isHost(l)))) send(l, { jsonrpc: "2.0", method, params }); };
+  /** The person's browsers, each its own (null: nothing); never another host, nor an agent outside. */
+  const each = (make: (conn: string) => { method: string; params: unknown } | null) => { for (const l of states.values()) if (l.paired && !noDevice(l)) { const m = make(l.id); if (m) send(l, { jsonrpc: "2.0", ...m }); } };
   const kill = (l: Live, code: number, reason: string) => { l.conn.close(code, reason); };
   /** One call of another host's, or an agent's outside, from its budget; false: it's used up. */
   function afford(key: string): boolean {
@@ -169,6 +173,26 @@ export function startTransport(o: TransportOptions) {
     } finally { l.aborts.delete(ac); l.inflight--; }
   }
 
+  // Many calls that come together, as from a window that changes hundreds of chats, don't keep the others waiting: after
+  // SLICE_MS of them the host does what else there is to do, and then one of each connection's in turn, each connection's
+  // own in the order they came.
+  const waiting = new Map<Live, string[]>();
+  let sliceEnds = 0, pumping = false;
+  const inSlice = () => { const now = performance.now(); if (!sliceEnds) { sliceEnds = now + SLICE_MS; setImmediate(() => { sliceEnds = 0; }); } return now < sliceEnds; };
+  const pump = () => {
+    pumping = false;
+    while (waiting.size && inSlice()) for (const [l, texts] of [...waiting]) {
+      const t = texts.shift();
+      if (!texts.length) waiting.delete(l);
+      if (t !== undefined) heard(l.conn, t);
+      if (!inSlice()) break;
+      // (its turn again after the others')
+      if (waiting.has(l)) { waiting.delete(l); waiting.set(l, texts); }
+    }
+    later();
+  };
+  const later = () => { if (waiting.size && !pumping) { pumping = true; setImmediate(pump); } };
+
   const handlers: ConnHandlers = {
     open(conn) {
       const l: Live = { conn, paired: false, protocol: 0, inflight: 0, busy: false, aborts: new Set(), id: `c${++connSeq}` };
@@ -178,6 +202,24 @@ export function startTransport(o: TransportOptions) {
       touch(l);
     },
     text(conn, text) {
+      const l = states.get(conn);
+      if (!l) return;
+      const behind = waiting.get(l);
+      if (behind) behind.push(text);
+      else if (!waiting.size && inSlice()) heard(conn, text);
+      else { waiting.set(l, [text]); later(); }
+    },
+    close(conn) {
+      const l = states.get(conn);
+      if (!l) return;
+      // (what came before it closed is done, as a message sent just before a page went)
+      const behind = waiting.get(l);
+      waiting.delete(l);
+      for (const t of behind ?? []) heard(conn, t);
+      closed(conn);
+    },
+  };
+  function heard(conn: Conn, text: string) {
       const l = states.get(conn);
       if (!l) return;
       touch(l);
@@ -215,8 +257,8 @@ export function startTransport(o: TransportOptions) {
       if (m.by !== undefined && beats.late(m.by)) { send(l, { jsonrpc: "2.0", id, error: { code: ERR.LATE, message: "it came too late, so it wasn't done", data: { reason: "late", beat: beats.now() } } }); return; }
       if (l.inflight >= maxInflight) { send(l, { jsonrpc: "2.0", id, error: { code: ERR.NOT_ALLOWED, message: `at most ${maxInflight} calls at once on a connection` } }); return; }
       void call(l, id, m.method, m.params);
-    },
-    close(conn) {
+  }
+  function closed(conn: Conn) {
       const l = states.get(conn);
       if (!l) return;
       states.delete(conn);
@@ -228,8 +270,7 @@ export function startTransport(o: TransportOptions) {
       const set = byKey.get(conn.key);
       set?.delete(l);
       if (set && !set.size) byKey.delete(conn.key);
-    },
-  };
+  }
 
   // (loopback first: if its port is taken, the start fails before the host registers anywhere; and if the relay
   // link can't start, the listener is stopped again)
@@ -250,7 +291,7 @@ export function startTransport(o: TransportOptions) {
       const query = pairingQuery({ code, host: keys.id, key: b64u(keys.noise.raw), relay: o.relay?.url, port: loop?.port });
       return { code, expires, query };
     },
-    notify,
+    notify, each,
     /** who works with this host, or is let in, has changed: the connections of those that don't, or aren't, any more end */
     hostsChanged() { for (const l of [...states.values()]) if (l.paired && (noDevice(l) ? !still(l) : whose(l.conn.key) !== "device")) kill(l, 4403, noDevice(l) ? LEFT[l.kind as keyof typeof LEFT] : "its key is another host's too"); },
     /** connections open now, paired or not */

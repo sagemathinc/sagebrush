@@ -73,6 +73,7 @@ export function placeIOOf(loc: FileLocation, o: PlaceIOOptions = {}): PlaceIO {
       const es = await loc.list(path);
       return { entries: es.filter((e) => e.path !== trashDir).map(treeEntry) };
     },
+    ...(loc.listPage ? { listPage: async (path: string, x: { offset: number; limit: number; hidden: boolean; find?: string[] }) => { const r = await loc.listPage!(path, x); return "full" in r ? { full: true as const, entries: r.entries.filter((e) => e.path !== trashDir).map(treeEntry) } : { ...r, entries: r.entries.map(treeEntry) }; } } : {}),
     async read(path) {
       const r = await loc.read(path);
       return { bytes: r.bytes, etag: r.sha256 };

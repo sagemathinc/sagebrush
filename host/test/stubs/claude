@@ -33,6 +33,8 @@
 //               Its counts are the real program's: each result has the main agent's own (usage) and what the SESSION has
 //               used, per model (modelUsage, total_cost_usd); a session that goes on starts from what it saved, which it
 //               does only when it ends by itself; get_usage says that, and get_settings what it runs on.
+//   "steady N MS W" it writes N numbered words ("W.1 W.2 …"), one every MS ms, in messages of 20 with a Bash call between
+//               them: a reader can tell a word lost, twice or out of order (web/agents/stress.mjs)
 // STUB_USAGE_MS: get_usage is answered after that long, and nothing more is read till then (the worst it could do). When it
 // was asked, each time, goes to $STUB_LOG.usage.
 //   "toolfail P" a Write tool call to P whose result is an error (nothing written)
@@ -162,6 +164,31 @@ async function handle(given) {
     const path = rest.slice(9).trim();
     out({ type: "assistant", message: { id: `${id}t`, content: [{ type: "tool_use", id: `call${n}`, name: "Write", input: { file_path: path, content: "x" } }] } });
     out({ type: "user", message: { content: [{ type: "tool_result", tool_use_id: `call${n}`, is_error: true, content: "Error: EACCES: permission denied" }] } });
+  }
+  // (an agent's message comes quoted, a sensor's wake in the host's words: what it asks for is found in it)
+  const steady = /(?:^|\n> )steady (\d+) (\d+) (\S+)/.exec(rest);
+  if (steady) {
+    const [, N, MS, W] = steady, total = Number(N);
+    let last = "";
+    for (let i = 1, part = 1; i <= total; part++) {
+      const mid = `${id}w${part}`, words = [];
+      out({ type: "stream_event", event: { type: "message_start", message: { id: mid, model, usage: usageOf(1) } } });
+      for (let k = 0; k < 20 && i <= total; k++, i++) {
+        const w = `${W}.${i} `;
+        words.push(w);
+        out({ type: "stream_event", event: { type: "content_block_delta", index: 0, delta: { type: "text_delta", text: w } } });
+        await sleep(Number(MS));
+      }
+      out({ type: "assistant", message: { id: mid, model, content: [{ type: "text", text: (last = words.join("")) }], usage: usageOf(1) } });
+      out({ type: "stream_event", event: { type: "message_delta", delta: { stop_reason: i > total ? "end_turn" : "tool_use" }, usage: usageOf(7) } });
+      out({ type: "stream_event", event: { type: "message_stop" } });
+      if (i > total) break;
+      out({ type: "assistant", message: { id: `${mid}t`, model, content: [{ type: "tool_use", id: `call${mid}`, name: "Bash", input: { command: `make part-${part}` } }] } });
+      out({ type: "user", message: { content: [{ type: "tool_result", tool_use_id: `call${mid}`, content: "made\n".repeat(20) }] } });
+    }
+    use(model, 11, total, 3, 2, 1, 4);
+    result({ type: "result", subtype: "success", is_error: false, result: last, usage: usageOf(7), ...session_() });
+    return;
   }
   if (text.startsWith("tool ")) {
     const path = text.slice(5).trim();

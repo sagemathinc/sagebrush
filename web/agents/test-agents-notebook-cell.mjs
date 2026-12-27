@@ -97,6 +97,20 @@ try {
       const cell = JSON.parse(out.text ?? "{}").cells?.[0], att = Object.values(cell?.attachments ?? {});
       ok("NC-download", out.name === "Box.ipynb" && att.length === 1 && att[0]["image/png"] === PNG && !/sagebrush\/file/.test(out.text), "File > Download: the .ipynb has the picture in it, as Jupyter keeps it", [out.name, cell?.attachments]);
     }
+    if (!first) {
+      // (its cells are sized together: one after the other, the page was laid out anew for each, a long notebook stopping it)
+      const cells = Array.from({ length: 80 }, (_, k) => ({ cell_type: "code", id: `k${k}`, metadata: {}, source: [`x${k} = 1\ny = 2`], execution_count: null, outputs: [] }));
+      await P.ev(`(async () => { await globalThis[Symbol.for("sagebrush.file-locations.v1")].registered.get("browser").createByPerson("/Many.ipynb", new TextEncoder().encode(${JS(JS({ cells, metadata: {}, nbformat: 4, nbformat_minor: 5 }))})); return true; })()`);
+      const row = `[...document.querySelectorAll("nav.side *")].find((e) => !e.children.length && e.textContent.trim() === "Many.ipynb")`, eds = `[...document.querySelectorAll("#artifacts .pane-host:not([hidden]) .nb-root .cell .ed textarea")]`;
+      await until(P, `!!${row}`); await sleep(300);
+      await P.send("Performance.enable");
+      const layouts = async () => (await P.send("Performance.getMetrics")).metrics.find((m) => m.name === "LayoutCount").value, was = await layouts();
+      await P.ev(`(new MutationObserver((l, o) => { if (${eds}.length === 80) { window.__made = true; o.disconnect(); } }).observe(document.querySelector("#artifacts"), { childList: true, subtree: true }), ${row}.click(), true)`);
+      await until(P, `window.__made`); const now = await layouts();
+      await sleep(400);
+      ok("NC-sized-once", now - was < 60, "a notebook of 80 cells opens without the page laid out for each of them", now - was);
+      ok("NC-sized", await P.ev(`(${eds}.length === 80 && ${eds}.every((t) => t.scrollHeight <= t.clientHeight + 1 && t.clientHeight > 25))`), "…each as high as its text", await P.ev(`${eds}.slice(0, 5).map((t) => [t.scrollHeight, t.clientHeight])`));
+    }
     ok("NC-errors", !P.errors.length, "no error in the page", P.errors);
   }
 } finally { await B.close(); server?.kill(); }

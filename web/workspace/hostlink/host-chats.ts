@@ -169,6 +169,12 @@ export class HostChats {
   /** the number of the last chat.list asked for, and of the one `chats` is from */
   private listAsked = 0;
   private listGot = 0;
+  /** the number the host gave `chats` (null: it doesn't, an older one), the changes after it that came (while an
+   *  asking is on its way also those taken already: its answer may be older), how many askings are on their way, and the connection asked on last: the changes come on that one */
+  private listAt: number | null = null;
+  private newer: { way: unknown; n: number; chats: ChatSummary[]; gone: string[] }[] = [];
+  private listAsking = 0;
+  private listWay: unknown;
   /** the host's Claude models by exact ID, for the menu ([] from a host that doesn't list them: its chat.models then) */
   claudeModels: ClaudeModel[] = [];
   /** what may be chosen for each agent there (none from a host that has no modes, or for an agent without) */
@@ -207,8 +213,15 @@ export class HostChats {
 
   /** A notification from the host (wire it to the connection's onNotify). */
   notify(method: string, params: unknown) {
-    const p = params as { chats?: unknown; event?: unknown } | null;
-    if (method === "chat.list" && Array.isArray(p?.chats)) { this.chats = p.chats as ChatSummary[]; for (const k of this.convs.keys()) this.endCut(k); this.on.list?.(); return; }
+    const p = params as { chats?: unknown; event?: unknown; n?: unknown; gone?: unknown } | null;
+    if (method === "chat.list" && Array.isArray(p?.chats)) { this.chats = p.chats as ChatSummary[]; for (const k of this.convs.keys()) this.endCut(k); this.on.list?.(); if (this.listAt !== null && this.listWay !== this.client.way) void this.refresh(); return; }
+    if (method === "chat.changed" && Number.isSafeInteger(p?.n) && Array.isArray(p?.chats) && Array.isArray(p?.gone)) {
+      this.newer.push({ way: this.client.way, n: p.n as number, chats: p.chats as ChatSummary[], gone: p.gone as string[] });
+      if (this.takeChanges()) { for (const k of this.convs.keys()) this.endCut(k); this.on.list?.(); }
+      // (one never came, or none was asked for here: the whole list again. An asking on its way brings it)
+      if (!this.listAsking && this.newer.some((x) => this.listAt === null || x.n > this.listAt)) { this.newer = []; void this.refresh(); }
+      return;
+    }
     if (method === "chat.event" && isEvent(p?.event)) {
       const e = p.event, c = this.convs.get(e.params.conversation as string);
       if (!c) return; // (not opened here: it's fetched when it is)
@@ -218,15 +231,38 @@ export class HostChats {
     }
   }
 
+  /** The changes that follow on what's here, in order; true: there was one. */
+  private takeChanges(): boolean {
+    const was = this.listAt;
+    if (was === null) return false;
+    for (let c; (c = this.newer.find((x) => x.n === this.listAt! + 1)); this.listAt!++) {
+      const all = new Map(this.chats.map((x) => [x.id, x]));
+      for (const id of c.gone) all.delete(id);
+      for (const x of c.chats) all.set(x.id, x);
+      this.chats = [...all.values()].sort((a, b) => b.updated - a.updated);
+    }
+    if (!this.listAsking) this.newer = this.newer.filter((x) => x.n > this.listAt!);
+    return this.listAt !== was;
+  }
+
   /** The host's list, asked again. */
   async refresh(): Promise<string | null> {
-    const n = ++this.listAsked, r = await this.client.call("chat.list", {});
+    const way = (this.listWay = this.client.way);
+    this.listAsking++;
+    let r: Reply;
+    const n = ++this.listAsked;
+    try { r = await this.client.call("chat.list", { changes: true }); } finally { this.listAsking--; }
     this.unlisted = !r.result;
     if (!r.result) return why(r);
     // (one asked for after this has answered already: this is older, and would take a chat made since out of the list)
     if (n < this.listGot) return null;
     this.listGot = n;
     this.chats = ((r.result as { chats?: ChatSummary[] }).chats ?? []);
+    { const at = (r.result as { n?: unknown }).n; this.listAt = Number.isSafeInteger(at) ? (at as number) : null; }
+    // (those that overtook it, on the same connection: another's may be of the host before it was started again)
+    this.newer = this.newer.filter((x) => x.way === way);
+    this.takeChanges();
+    if (!this.listAsking) this.newer = [];
     const cm = (r.result as { claudeModels?: unknown }).claudeModels;
     if (Array.isArray(cm)) this.claudeModels = cm.filter((x): x is ClaudeModel => !!x && typeof x.id === "string" && typeof x.label === "string");
     const ms = (r.result as { modes?: Record<string, unknown> }).modes;
@@ -846,6 +882,8 @@ export class HostChats {
         if (typeof p.id !== "string" || typeof p.text !== "string") break;
         // (the host's own, a wake: a line across the chat, never a message of the person's)
         if (p.author === "host" && !user(p.id)) t.entries.push({ kind: "user", id: p.id, text: wokenBy(p.text, !!p.fresh, p.steer === true), mode: "note", time: e.t, marker: "woken", ...(p.fresh ? { fresh: true as const } : {}) });
+        // (another agent's: the same, with who wrote it, by the host's word)
+        if (p.author === "agent" && typeof p.from === "string" && !user(p.id)) t.entries.push({ kind: "user", id: p.id, text: wroteTo(p.from, p.text), mode: "note", time: e.t, marker: "woken" });
         if (p.author !== "person") break;
         // (a steer with no turn running started one: it's an ordinary message; one into a running turn waits for the
         //  agent's receipt)
@@ -962,6 +1000,8 @@ export function wokenBy(text: string, fresh = false, into = false): string {
   }
   return !said.length ? "Woken by its computer" : `${into ? "Came in while it worked:" : fresh ? "New session for" : "Woken by"} ${said[0]}${said.length > 1 ? `, and ${said.length - 1} more` : ""}`;
 }
+/** What another agent wrote to this chat's, in a line. */
+const wroteTo = (from: string, text: string): string => { const s = text.replace(/\s+/g, " ").trim(); return `Woken by a message from @${from.slice(0, 100)}: “${s.length > 240 ? `${s.slice(0, 239)}…` : s}”`; };
 /** A stretch of a conversation's log as a thread of its own, wherever in the log it is: what a person looks at far back
  *  (page/host-past.ts). What began before it is missing from it, and a turn it doesn't see the end of is drawn as over,
  *  unless the log ends there too (`end`). */

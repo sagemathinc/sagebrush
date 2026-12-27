@@ -91,7 +91,11 @@ export interface FileLocation {
    *  `path`: the file that's open, for a place that tells only of folders it has been asked about. */
   onChange(cb: () => void, path?: string): () => void;
 
+  /** all that's in it */
   list(dir: string): Promise<LocationEntry[]>;
+  /** …or a page of it, for the Files tree (files-tree.ts, PlaceIO.listPage): in the tree's order, `total` in all, the same
+   *  order for every page of one `version`; `found`: where the names in `find` are. `full`: it's listed whole instead. */
+  listPage?(dir: string, o: { offset: number; limit: number; hidden: boolean; find?: string[] }): Promise<{ entries: LocationEntry[]; offset: number; total: number; version: string; found?: Record<string, number> } | { full: true; entries: LocationEntry[] }>;
   /** `max`: a larger file is refused by its size ("too_large"), the rest of it not read; `signal`: nothing more is read.
    *  `copied`: the bytes are its saved copy's, not the place's own. */
   read(path: string, o?: { max?: number; signal?: AbortSignal }): Promise<{ bytes: Uint8Array; version: string; sha256: string; copied?: true }>;

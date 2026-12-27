@@ -645,6 +645,14 @@ ok(p1.total === 5 && p1.entries.map((e) => e.name).join() === "adir,File1,file2"
 const p2 = P.page(big, { offset: 3, limit: 3, find: ["zdir"] });
 ok(p2.version === p1.version && p2.entries.map((e) => e.name).join() === "file10,zdir" && p2.found?.zdir === 4, "the next page: the same listing (version), and find gives a name's place", p2);
 ok(P.page(big, { hidden: true }).total === 6, "hidden: dot files too");
+{ // (where the host's own folder really is was looked up twice for each file: 20,000 files stopped the host for a second)
+  const many = join(home, "files-300"); mkdirSync(many);
+  for (let i = 0; i < 300; i++) writeFileSync(join(many, `f${i}`), "");
+  let asked = 0; const roots = P.roots; P.roots = function () { asked++; return roots.call(this); };
+  const l = P.list(many).entries.length, a = asked, t = P.page(many, {}).total, b = asked - a; delete P.roots;
+  ok(l === 300 && t === 300 && a < 20 && b < 20, "a folder of 300 files: the host's own folder is looked up a few times, not for each", [a, b]);
+  rmSync(many, { recursive: true });
+}
 writeFileSync(join(big, "new"), "x");
 ok(await until(() => P.page(big, {}).version !== p1.version, 3000), "a name added: a new version");
 ok(natCmp("a2", "a10") < 0 && natCmp("B", "a") > 0 && natCmp("x01", "x1") !== 0, "natCmp: numbers as numbers, case aside");

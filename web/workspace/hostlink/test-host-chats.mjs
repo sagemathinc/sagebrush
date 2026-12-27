@@ -349,6 +349,48 @@ try {
   old.notify("chat.list", { chats: [{ id: oid, title: "o", agent: "claude", created: 1, updated: 4 }] });
   ok(await until(() => old.waiting(oid).length === 0 && old.asking(oid) === undefined, 3000), "…dismissed: nothing is asked any more", old.asking(oid));
 
+  // ---- the list's changes: only what changed comes, numbered; one missing, and the list is asked for again
+  {
+    const s = (id, updated, title = id) => ({ id, title, agent: "claude", created: 1, updated });
+    let host = { n: 7, chats: [s("b", 2), s("a", 1)] }, asked = 0, hold = null, way = 1, told = 0;
+    const P = new HostChats({ get way() { return way; }, call: async (m, p) => { asked++; const r = { result: { chats: host.chats, ...(p.changes ? { n: host.n } : {}) } }; await hold; return r; } }, { list: () => { told++; } });
+    const ids = () => P.chats.map((c) => `${c.title}${c.updated}`).join();
+    await P.refresh();
+    P.notify("chat.changed", { n: 8, chats: [s("a", 5)], gone: [] });
+    P.notify("chat.changed", { n: 9, chats: [s("c", 3)], gone: ["b"] });
+    ok(ids() === "a5,c3" && asked === 1 && told === 3, "changes: put in the list, in its order, nothing asked", [ids(), asked, told]);
+    host = { n: 12, chats: [s("d", 9), s("a", 5)] };
+    P.notify("chat.changed", { n: 11, chats: [s("c", 4)], gone: [] });
+    ok(await until(() => ids() === "d9,a5", 1000) && asked === 2, "a number is missing: the list is asked for again", [ids(), asked]);
+    P.notify("chat.changed", { n: 12, chats: [s("zz", 99)], gone: [] });
+    ok(ids() === "d9,a5" && asked === 2, "…one that's in it already changes nothing", ids());
+    // (a change that comes before the answer to an asking it's newer than)
+    let go; hold = new Promise((r) => { go = r; }); host = { n: 14, chats: [s("d", 9)] };
+    const r = P.refresh(); await Promise.resolve();
+    P.notify("chat.changed", { n: 15, chats: [s("e", 20)], gone: [] }); go(); hold = null; await r;
+    ok(ids() === "e20,d9" && asked === 3, "a change that overtakes the list's own answer isn't lost", [ids(), asked]);
+    // (…also when it follows on what's here, so that it's taken at once, and the answer is older)
+    hold = new Promise((r) => { go = r; }); host = { n: 15, chats: [s("e", 20), s("d", 9)] };
+    const r2 = P.refresh(); await Promise.resolve();
+    P.notify("chat.changed", { n: 16, chats: [s("new", 21)], gone: ["d"] }); const at1 = ids(); go(); hold = null; await r2;
+    ok(at1 === "new21,e20" && ids() === at1 && asked === 4, "…nor one taken already, by the older answer that comes after it", [at1, ids(), asked]);
+    P.notify("chat.changed", { n: 17, chats: [s("d", 22)], gone: [] });
+    ok(ids() === "d22,new21,e20" && asked === 4, "…and the next one follows on it", [ids(), asked]);
+    // (its host is started again while an asking is on its way: what the old one said isn't put on the new one's list)
+    hold = new Promise((r) => { go = r; }); const r3 = P.refresh(); await Promise.resolve();
+    P.notify("chat.changed", { n: 18, chats: [s("old", 50)], gone: [] }); way = 3; host = { n: 17, chats: [s("f", 30)] }; const r4 = P.refresh(); go(); hold = null; await r3; await r4;
+    ok(ids() === "f30", "changes of another connection aren't put on this one's list", ids());
+    way = 1;
+    // (its host started again: it counts from the start)
+    host = { n: 1, chats: [s("f", 30)] }; await P.refresh(); P.notify("chat.changed", { n: 2, chats: [s("g", 31)], gone: [] });
+    ok(ids() === "g31,f30" && asked === 7, "a host started again counts anew", [ids(), asked]);
+    // (another way to the same host, where nothing was asked yet, sends whole lists)
+    way = 2; host = { n: 5, chats: [s("h", 40)] }; P.notify("chat.list", { chats: [s("h", 40)] });
+    ok(await until(() => asked === 8, 1000), "on another way to it the list is asked for once", asked); await new Promise((r) => setTimeout(r, 20));
+    P.notify("chat.changed", { n: 6, chats: [s("i", 41)], gone: [] });
+    ok(ids() === "i41,h40" && asked === 8, "…and its changes come there", [ids(), asked]);
+  }
+
   // ---- a "dropped" receipt (the host's word for a message Stop dropped): shown as not sent
   const cid = "bcdefghijklmnopq";
   const dev = (seq, method, params) => ({ seq, t: seq, method, params: { conversation: cid, ...params } });
@@ -379,6 +421,14 @@ try {
     const t = await new HostChats({ call: (m, p) => Promise.resolve(m === "chat.events" ? { result: { events: log.filter((x) => x.seq > p.after), last: 11 } } : { result: { chats: [] } }) }).open(wid);
     const turn = t.entries.find((x) => x.kind === "turn"), line = t.entries.find((x) => x.id === "h1");
     ok(turn?.parts.map((x) => x.id ?? x.kind).join() === "a,h1,b" && line?.marker === "woken" && line.text === "Came in while it worked: 1 new line", "what a watch saw while the agent worked: a line where it went into the turn", { parts: turn?.parts, line });
+  }
+
+  // ---- another agent's message: a line that says who wrote and what, once; one that waited, where it came
+  {
+    const id = "defghijklmnopqrs", w = (seq, method, params) => ({ seq, t: seq, method, params: { conversation: id, ...params } });
+    const l = [w(1, "chat.message", { id: "a1", author: "agent", from: "lite-docs", text: "The relay\nis ready. " + "x".repeat(300) }), w(2, "chat.receipt", { id: "a1", state: "delivered" }), w(3, "chat.message", { id: "a1", author: "agent", from: "lite-docs", text: "again" }), w(4, "chat.message", { id: "a2", author: "agent", from: "relay@studio", text: "Done." })];
+    const t = await new HostChats({ call: (m, p) => Promise.resolve(m === "chat.events" ? { result: { events: l.filter((x) => x.seq > p.after), last: 4 } } : { result: { chats: [] } }) }).open(id), says = t.entries.map((e) => e.text);
+    ok(t.entries.length === 2 && t.entries.every((e) => e.marker === "woken" && e.mode === "note" && !e.receipt) && says[0].startsWith("Woken by a message from @lite-docs: “The relay is ready. xxx") && says[0].endsWith("…”") && says[0].length < 300 && says[1] === "Woken by a message from @relay@studio: “Done.”", "another agent's message is a line of its own in the chat it came to: who wrote, and what", says);
   }
 
   // ---- a wake that a new session answers, not the chat's agent

@@ -4,6 +4,7 @@
 // and what an unpaired connection may send.
 //   bun host/test/test-transport.mjs
 // ci: checks.1 order=60 runner=bun
+import { connect, createServer } from "node:net";
 import { join } from "node:path";
 import { ERR } from "../src/protocol.ts";
 import { fingerprint } from "../src/sessions.ts";
@@ -340,6 +341,24 @@ console.log("stopped " + T.link.state);
   const T4 = startTransport({ stateDir: join(home, "state4b"), verbs: new VerbTable(), host: { name: "h4" }, relay: { url: `ws://127.0.0.1:${S.port}` }, log: (l) => lines.push(l) });
   ok(await until(() => lines.some((l) => /refused this host: no more hosts \[2K$/.test(l))) && !lines.some((l) => /[\n\u2028\x1b]/.test(l)), "why a relay closed: one line", lines);
   T4.stop(); S.stop(true);
+}
+// ---- a page on this computer that stands still while a lot is sent to it: it gets it all once it goes on (what didn't fit was
+// dropped without a word, so the next message couldn't be read: "a bad channel message", and the line ended)
+{
+  const ends = [], sides = [], proxy = createServer((c) => { const h = connect(T.loopbackPort, "127.0.0.1"); ends.push(h); sides.push(c); c.pipe(h); h.pipe(c); for (const s of [c, h]) s.on("error", () => {}); c.on("close", () => h.destroy()); h.on("close", () => c.destroy()); });
+  await new Promise((r) => proxy.listen(0, "127.0.0.1", r));
+  const { code } = T.pairing(), { client } = await pairedClient({ ...at, url: `ws://127.0.0.1:${proxy.address().port}/sagebrush`, device: newDevice() }, { kind: "browser", code });
+  const text = "x".repeat(1 << 20);
+  for (const h of ends) { h.unpipe(); h.pause(); }
+  for (let i = 0; i < 26; i++) T.notify("chat.big", { i, text });
+  await sleep(300);
+  T.notify("chat.big", { i: 26, text: "last" });
+  const got = () => client.notes.filter((m) => m.method === "chat.big").map((m) => m.params.i);
+  for (const [k, h] of ends.entries()) h.pipe(sides[k]);
+  // (however slowly: as long as more comes)
+  for (let n = -1, quiet = 0; got().length < 27 && !client.closeInfo && quiet < 150; await sleep(100)) { quiet = got().length === n ? quiet + 1 : 0; n = got().length; }
+  ok(got().join() === Array.from({ length: 27 }, (_, i) => i).join() && !client.closeInfo, "a page that stood still while 26 MB were sent to it gets all of it, in order", [got().length, client.closeInfo]);
+  client.close(); proxy.close();
 }
 T.stop();
 done();
