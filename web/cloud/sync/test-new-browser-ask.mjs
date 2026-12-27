@@ -7,7 +7,10 @@
 //   - keys pressed while it asks change nothing in the notebook; two tabs ask once; Not me adds nothing, and isn't asked
 //     again, after a reload either;
 //   - soon after sync is turned on, over the Storage panel too; but not over a dialog the page has open already (Approve a new device…, which goes on as before);
-//   - removed from the account, a browser asks nothing any more.
+//   - nor over File → Open;
+//   - signed out, or with another account in: nothing is asked, nor about that one's browser;
+//   - removed from the account, a browser asks nothing any more; reset and approved again it does, the page never loaded
+//     again; and one whose keys were forgotten fetches nothing.
 //   SAGEBRUSH_AGENTS=1 bun web/build.ts && CHROME=google-chrome node web/cloud/sync/test-new-browser-ask.mjs
 import { existsSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -20,13 +23,14 @@ let failures = 0, count = 0;
 const ok = (c, msg, detail) => { count++; console.log((c ? "ok   " : "FAIL ") + msg + (!c && detail !== undefined ? "  " + J(detail)?.slice(0, 1200) : "")); if (!c) failures++; return c; };
 if (!existsSync(join(DIST, "agents", "agents.js")) || !existsSync(join(DIST, "sagebrush-cloud.js"))) { console.log("FAIL no built site with its Agents page: SAGEBRUSH_AGENTS=1 bun web/build.ts first"); process.exit(1); }
 
-const A = "e4a5e4a5-0001-4e4a-8e4a-e4a5e4a5e401";
-const C = await startCloud({ accounts: [A], cloud: true, bindings: { SYNC_E2E: "1" } }), all = [];
-/** A browser signed in as A (or, `out`, as nobody), and tabs of it. */
-async function person(out = false) {
-  const o = await deviceOrigin({ target: C.url, cookie: out ? "" : await C.signIn(A), files: DIST }), B = await device();
+const A = "e4a5e4a5-0001-4e4a-8e4a-e4a5e4a5e401", Z = "e4a5e4a5-0002-4e4a-8e4a-e4a5e4a5e402";
+const C = await startCloud({ accounts: [A, Z], cloud: true, bindings: { SYNC_E2E: "1" } }), all = [];
+/** A browser signed in as `who` (null: as nobody), and tabs of it; its `session(who)`: signed in as another from now on, which no
+ *  page of it has heard. */
+async function person(who = A) {
+  const cookie = async (x) => (x ? await C.signIn(x) : ""), o = await deviceOrigin({ target: C.url, cookie: await cookie(who), files: DIST }), B = await device();
   all.push(o, B);
-  return async (path = "/") => {
+  const tab = async (path = "/") => {
     const P = await B.tab();
     await P.send("Page.enable", {});
     await P.send("Page.addScriptToEvaluateOnNewDocument", { source: `localStorage.setItem("sagebrush-files-sidebar", "1"); window.confirm = () => true; window.answers = []; window.prompt = (t, d) => answers.shift() ?? d ?? "";` });
@@ -51,6 +55,16 @@ async function person(out = false) {
     ok(await P.load(), `(a page at ${path} opens)`);
     return P;
   };
+  return Object.assign(tab, { session: async (x) => o.session(await cookie(x)) });
+}
+/** Sync turned on in P's browser, the account's first. */
+async function turnOn(P) {
+  await P.storage();
+  await P.press("Turn on sync…");
+  await P.ready(`document.querySelector(".e2e-code-dialog")`);
+  await P.ev(`document.querySelector(".e2e-code-dialog input[type=checkbox]").click()`);
+  await P.press("Close");
+  return P.has("Turn off sync here");
 }
 const devices = (P) => P.ev(`(async () => { const m = await import("/sagebrush-e2e.js"), acct = (await (await fetch("/api/sync/v1/e2e/chain?from=0")).json()).account; window.me = await m.DeviceKeys.load(acct); return (await me.devices()).map((d) => d.device.id); })()`);
 /** `b`, which waits, approved in `a`, which asks: the digits typed there, They match pressed in `b`. */
@@ -70,15 +84,10 @@ async function approve(a, b, what) {
 
 try {
   // ---- nobody signed in, and a browser with no keys
-  const nobody = await (await person(true))(), first = await person(), a = await first();
+  const nobody = await (await person(null))(), first = await person(), a = await first();
   await sleep(3000);
   ok(!(await nobody.fetched()) && !(await a.fetched()), "signed out, or with no keys here: nothing is fetched for it");
-  await a.storage();
-  await a.press("Turn on sync…");
-  await a.ready(`document.querySelector(".e2e-code-dialog")`);
-  await a.ev(`document.querySelector(".e2e-code-dialog input[type=checkbox]").click()`);
-  await a.press("Close");
-  ok(await a.has("Turn off sync here"), "(the first browser syncs)");
+  ok(await turnOn(a), "(the first browser syncs)");
   // (as somebody who goes on with the other browser at once: the panel still open, the page not loaded again)
   const soon = await (await person())();
   await soon.waits();
@@ -158,6 +167,73 @@ try {
   ok(!(await b.asks(200)), "a browser removed from the account asks nothing any more", await b.dialogs());
   await a.front();
   ok(await a.asks(), "one that is still in does");
+  await a.press("Not me");
+
+  // ---- over File → Open, which is no <dialog>
+  const key = (P, type, key, code, modifiers = 0) => P.send("Input.dispatchKeyEvent", { type, key, code, modifiers, windowsVirtualKeyCode: key === "Escape" ? 27 : 79 });
+  const pressed = async (P, ...k) => { await key(P, "rawKeyDown", ...k); await key(P, "keyUp", ...k); };
+  await a.ready(`!document.querySelector("dialog.mfk[open]")`);
+  await pressed(a, "Escape", "Escape");
+  await a.ready(`!document.querySelector(".sbfprev")`);
+  await pressed(a, "o", "KeyO", 2);
+  ok(await a.ready(`document.querySelector(".sbfopen [aria-modal=true]")`), "(File → Open is open)");
+  const f = await (await person())();
+  await f.waits();
+  await a.front();
+  await sleep(13_000);
+  ok(!(await a.asks(200)) && (await a.ev(`!!document.querySelector(".sbfopen")`)), "not asked over File → Open", await a.dialogs());
+  await pressed(a, "Escape", "Escape");
+  ok(await a.asks(), "but once that is closed", await a.dialogs());
+
+  // ---- signed out, and another account in
+  const closed = `!document.querySelector("dialog.mfk[open]")`;
+  await first.session(null);
+  const other = await first();
+  await a.front();
+  ok(await a.ready(closed), "signed out in another tab: the question goes away", await a.dialogs());
+  const z = await person(Z), z1 = await z();
+  ok(await turnOn(z1), "(another account syncs too)");
+  const z2 = await (await person(Z))();
+  await z2.waits();
+  await first.session(Z);
+  await other.load();
+  await a.front();
+  await sleep(13_000);
+  ok(!(await a.asks(200)), "another account signed in, which has no keys here: nothing is asked, about its browser or the first one's", await a.dialogs());
+  await first.session(A);
+  await other.load();
+  await a.front();
+  ok(await a.asks(), "signed in again, it asks again", await a.dialogs());
+  await a.press("Not me");
+  await first.session(Z);
+  await sleep(23_000);
+  ok(!(await a.asks(200)), "another account signed in, which no page here has heard yet: its browser isn't asked about", await a.dialogs());
+  await first.session(A);
+  await f.press("Cancel");
+
+  // ---- reset and approved again, the page never loaded again
+  await d.front();
+  const its = (await d.ev(`(async () => { const m = await import("/sagebrush-e2e.js"), acct = (await (await fetch("/api/sync/v1/e2e/chain?from=0")).json()).account; return (await (await m.DeviceKeys.load(acct)).devices()).find((x) => x.current).device.id; })()`));
+  await devices(a);
+  await a.ev(`me.removeDevice(${J(its)}).then(() => true)`);
+  // (as Reset this device… in its Storage panel, before it has seen that it was removed)
+  await d.ev(`(async () => { const m = await import("/sagebrush-e2e.js"); await m.resetDevice((await (await fetch("/api/sync/v1/e2e/chain?from=0")).json()).account); return true; })()`);
+  await pressed(d, "Escape", "Escape");
+  await d.ready(`!document.querySelector(".sbfprev")`);
+  await d.storage();
+  ok(await d.press("Set up this browser from another device…"), "(a browser removed and reset at once is set up again)", await d.ev(`document.body.innerText.slice(-600)`));
+  await approve(a, d, "that browser");
+  ok(await d.has("Turn off sync here", 40_000), "(which syncs again)");
+  await (await person())().then((x) => x.waits());
+  await d.front();
+  ok(await d.asks(80_000), "it asks about the next one, with the keys it has now", await d.dialogs());
+  await d.press("Not me");
+
+  // ---- its keys forgotten here, what it knew of the account's chain kept
+  await d.ev(`new Promise((ok, no) => { const r = indexedDB.open("sagebrush-e2e-v1"); r.onerror = () => no(r.error); r.onsuccess = () => { const tx = r.result.transaction("devices", "readwrite"); tx.objectStore("devices").clear(); tx.oncomplete = () => { r.result.close(); ok(true); }; }; })`);
+  await d.load();
+  await sleep(4000);
+  ok(!(await d.fetched()), "a browser whose keys were forgotten fetches nothing for it");
   const bad = [a, b, d].flatMap((P) => P.errors ?? []).filter((e) => /TypeError|ReferenceError/.test(String(e)));
   ok(bad.length === 0, "no page error", bad);
 } catch (e) {

@@ -244,7 +244,7 @@ export class KeysUI {
   }
   private async run(title: string, f: (b: Box) => Promise<void>, how: How): Promise<void> {
     const run = async (f: (b: Box) => Promise<void>) => {
-      if (this.box) return;
+      if (this.box || this.stopped) return;
       const b = this.shown(new Box(title));
       try { await f(b); } catch (e) {
         if (codeOf(e) !== "cancelled") {
@@ -615,8 +615,16 @@ export class KeysUI {
       // (in with the recovery code: which of the others stay is said first)
       if (!d || (await this.keys.undecided())) return;
       const s = this.newest(await this.waiting(d));
-      if (s && !this.stopped && !this.busy()) await this.answer(d, s);
-    } catch (e) { console.warn("my files: keys", e); } finally { this.asking = false; }
+      if (!s) return;
+      // (the server's chain is still this account's: a page that hasn't heard yet that another account is signed in now would
+      //  ask about that one's browser)
+      await d.chain(true);
+      if (!this.stopped && !this.box && !this.busy()) await this.answer(d, s);
+    } catch (e) {
+      console.warn("my files: keys", e);
+      // (reset here, and perhaps approved again since: the keys this browser has now are taken)
+      if (codeOf(e) === "no_device") await this.mf.recheck().catch((x) => console.warn("my files: keys", x));
+    } finally { this.asking = false; }
   }
   /** The browsers that wait; and when the account's browsers changed since this one read them, whether it is still one. */
   private async waiting(d: Device): Promise<string[]> {

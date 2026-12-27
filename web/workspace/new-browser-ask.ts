@@ -17,9 +17,9 @@ export type Asker = { readonly over: boolean; stop(): void };
 type Chunk = { bootAsker(hash: string): Promise<Asker | null> };
 
 /** Starts it for this page, for as long as the page is open or until the function returned is called. */
-export function askAboutNewBrowsers(o: { chunk?: () => Promise<Chunk>; sealed?: (hash: string) => Promise<boolean> } = {}): () => void {
+export function askAboutNewBrowsers(o: { chunk?: () => Promise<Chunk>; keyed?: (hash: string) => Promise<boolean> } = {}): () => void {
   const chunk = o.chunk ?? (() => import(/* @vite-ignore */ new URL("/sagebrush-cloud.js", location.href).href) as Promise<Chunk>);
-  const sealed = o.sealed ?? here.sealed;
+  const keyed = o.keyed ?? here.keyed;
   let asker: Asker | null = null, who = "", busy = false, ended = false, again = 0;
   const look = async () => {
     const now = signedInHere() ?? "";
@@ -29,7 +29,7 @@ export function askAboutNewBrowsers(o: { chunk?: () => Promise<Chunk>; sealed?: 
     if (ended || asker || busy || !now || Date.now() < again || document.visibilityState !== "visible" || navigator.onLine === false) return;
     busy = true;
     try {
-      if (!(await sealed(now))) return;
+      if (!(await keyed(now))) return;
       again = Date.now() + NEW_BROWSER_ASK.againMs;
       const a = await (await chunk()).bootAsker(now);
       // (signed out, or another account in, meanwhile)

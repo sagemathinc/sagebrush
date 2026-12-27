@@ -267,11 +267,13 @@ export async function bootAsker(hash: string): Promise<Asker | null> {
   const client: CloudClient = new CloudClient("", { fetch: timedFetch, device: () => keys.device() }), keys = new DriveKeys({ hash, core: CORE, client });
   // (removed meanwhile: what is being asked is over too)
   const recheck = async () => { await keys.need(); if (!keys.current) ui.stop(); };
-  // (a page with a dialog of its own open isn't asked over it: approving a browser from the Storage panel is one)
+  // (a page with a dialog of its own open isn't asked over it: approving a browser from the Storage panel is one, and
+  //  File → Open, which is no <dialog>, another; but over the Storage panel itself it is, where sync was just turned on)
+  const open = () => [...document.querySelectorAll<HTMLElement>("dialog[open], [aria-modal=true]:not([aria-label=Storage])")].some((x) => x.getClientRects().length > 0);
   const ui: KeysUI = new KeysUI({
     view: { state: "saved", need: null, vid: null, pending: 0 }, onChange: () => () => {}, unlock: async () => false,
     recheck, clear: async () => ({ done: false, wiped: 0, kept: 0, open: [] }), lookOther: async () => null, useHere: async () => null,
-  }, keys, "", () => document.querySelector("dialog[open]") !== null);
+  }, keys, "", open);
   const stop = () => { ui.stop(); keys.close(); };
   try { if (await keys.need()) { stop(); return null; } } catch (e) { stop(); throw e; }
   return { get over() { return keys.current === null; }, stop };
