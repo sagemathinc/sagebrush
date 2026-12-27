@@ -188,6 +188,8 @@ export class Place {
     this.trashDir = join(d, "trash");
     this.dirAtStart = realish(d);
   }
+  /** The home folder's real path now (its own, where that can't be told). */
+  homeReal(): string { try { return realish(this.home); } catch { return this.home; } }
   /** The host's folder: as configured, as it was when the host started, and its real path now. */
   private roots(): string[] {
     let now = this.dirAtStart; try { now = realish(this.dir); } catch {}
