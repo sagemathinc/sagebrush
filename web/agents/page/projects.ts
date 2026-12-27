@@ -186,7 +186,14 @@ export function projectMenu(id: string, at: HTMLElement) {
   menu.setAttribute("role", "menu");
   item("About…", () => openProjectPage(id));
   item("Rename", () => rename(id));
-  if (emptyProject(id)) item("Remove", () => void globalPart(true).then((p) => p?.projects.remove(id)).then((r) => { if (!r) toast(LOST, 5000); else if ("why" in r) toast(r.why, 5000); }), true);
+  if (emptyProject(id)) item("Remove", async () => {
+    const p = await globalPart(true);
+    if (!p) return toast(LOST, 5000);
+    // Another tab or computer may have added an agent while the menu was open.
+    if (!emptyProject(id)) return toast("This project now has agents. Move them before removing it.", 5000);
+    const r = await p.projects.remove(id);
+    if ("why" in r) toast(r.why, 5000);
+  }, true);
   document.body.append(menu);
   const r = at.getBoundingClientRect();
   Object.assign(menu.style, { left: `${Math.round(Math.max(4, Math.min(r.left, innerWidth - menu.offsetWidth - 6)))}px`, top: `${Math.round(Math.max(4, Math.min(r.bottom + 4, innerHeight - menu.offsetHeight - 6)))}px` });

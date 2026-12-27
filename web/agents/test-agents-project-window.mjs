@@ -79,6 +79,14 @@ await rig("agents-project-window", async (K) => {
   await K.press(`${K.sec(C)} .thread-more`); await K.item("About");
   ok(await seen(`/^No agents yet/.test(${D}?.querySelector(".muted").innerText ?? "")`), "PW-empty: one with nobody in it says how they come there, and its ⋯ opens the window too");
   await P.ev(`(${D}.querySelector('[aria-label="Close"]').click(), true)`); await shut();
+  // A chat arrives after the menu opened, before Remove is pressed.
+  await K.press(`${K.sec(C)} .thread-more`);
+  H2.messages.setAgent(up, { tags: [C] });
+  await P.until(`${K.LIST}.some(l => l[0] === "CoCalc" && l.includes("Upgrade the kernels"))`);
+  await K.item("Remove");
+  ok(await seen(`/has agents/.test(document.querySelector("#toast").innerText)`, 2000) && !K.names(H2).find(p => p.id === C)?.gone, "PW-arrived: Remove explains why the newly occupied project stays");
+  H2.messages.setAgent(up, { tags: [S] });
+  await K.has("CoCalc", []);
   await K.press(`${K.sec(S)} .tcaret`);
   ok(await K.has("Sagebrush", []) && !(await P.ev(`!!${D}`)), "PW-fold: the arrow folds it, and opens nothing");
 
