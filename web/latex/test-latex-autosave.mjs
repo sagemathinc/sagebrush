@@ -433,6 +433,17 @@ function editor(f, drafts, timers, page = fakePage(f)) {
   check("shut: ...which the next page recovers and writes", f.text === "own", f.text);
 }
 
+// ---- the same as drafts are recovered: one, several, or one as the file has it: all of them stay, and no version is made
+{
+  for (const texts of [["one"], ["one", "two"], ["start"]]) {
+    const f = fakeFile(), d = fakeDrafts(), t = fakeTimers();
+    texts.forEach((text, i) => { const x = editor(f, d, t); x.type(text); x.saver.disposed = true; });
+    const n = d.m.size, e = editor(f, d, t); e.page.io.shut = () => "another account";
+    const r = await e.saver.recover(f.text); await settle();
+    check(`shut: ${texts.length} draft${texts.length > 1 ? "s" : ""} (${texts}) not recovered, kept as they are`, r.recovered === 0 && r.kept === 0 && d.m.size === n && f.versions.length === 0 && e.text === f.text, { r, v: f.versions, n: d.m.size, was: n });
+  }
+}
+
 const failed = results.filter(([, ok]) => !ok);
 console.log(`${results.length - failed.length}/${results.length} autosave checks passed`);
 if (failed.length) process.exit(1);

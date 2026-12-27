@@ -299,7 +299,7 @@ export class MyFiles {
   private countAgain = false;
   /** when the sync now running started */
   private askedAt = 0;
-  /** what pastNow noted last */
+  /** what pastNow noted last, and for which volume */
   private past = "";
   /** when a sync last ended well, and the volume's generation then */
   private lookedAt = 0;
@@ -582,8 +582,8 @@ export class MyFiles {
   /** Everything changed here before `before` is in Cloud: what other accounts' turns that ended by then changed has been seen
    *  to. (Not written, they count on: only more is held back.) */
   private pastNow(before: number) {
-    const { ws } = this.h, vid = this.sync?.vid, past = awayPast(this.me, before).join("\n");
-    if (vid && past && past !== this.past) void notePast(ws, vid, (was) => awayPast(this.me, before, was)).then(() => { this.past = past; }, () => {});
+    const { ws } = this.h, vid = this.sync?.vid, past = awayPast(this.me, before).join("\n"), noted = `${vid}\n${past}`;
+    if (vid && past && noted !== this.past) void notePast(ws, vid, (was) => awayPast(this.me, before, was)).then(() => { this.past = noted; }, () => {});
   }
   /** Every entry here, Trash's too. */
   private async everything(): Promise<Entry[]> {

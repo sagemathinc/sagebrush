@@ -146,6 +146,8 @@ writeFileSync(join(dir, "entry.ts"), [
   `export { REPLAY, replayOf } from ${J(join(here, "sync-replay.ts"))};`,
   `export { configureD11 } from ${J(join(here, "sync-rewrite.ts"))};`,
   `export { VolumeSync } from ${J(join(here, "cloud-volume.ts"))};`,
+  `export { IdbStore, setSaveGate } from ${J(join(here, "..", "notebook", "stores.js"))};`,
+  `export { readPast } from ${J(join(here, "my-files-bind.ts"))};`,
   `export * as signedIn from ${J(join(here, "signed-in.ts"))};`,
   `export * as mfModule from ${J(join(here, "my-files.ts"))};`,
   `export * as wsModule from ${J(join(here, "my-files-ws.ts"))};`,
@@ -1926,6 +1928,9 @@ try {
     await offline(p, false); await unlock(p); await trySend(p); await unlock(q); await trySend(q);
     const o = { here: await p.ev(`texts().then((l) => l.some((x) => x.includes("its own, not sent 66")))`), held: (await p.ev(`mf.heldFiles()`)).filter((x) => /own-66/.test(x)).length, at: await q.ev(`get("/own-66.txt")`), there: await q.ev(`texts().then((l) => l.some((x) => x.includes("its own, not sent 66")))`), line: await p.ev(`view().held`) };
     ok(o.here && ((o.held === 1 && o.line > 0 && o.at === "agreed too 66" && !o.there) || o.at === "its own, not sent 66"), "66: …200 changes of account later its own unsent edit is still here, held back and asked about, or it went up", o);
+    // (My files of another volume opened later in the same page: the note is each volume's own)
+    const noted = await q.ev(`(async () => { const now = Date.now(), was = mf.sync, at = async () => { mf.pastNow(now); await sleep(100); return (await m.readPast(ws, mf.sync.vid)).length > 0; }, r = [await at()]; try { mf.sync = { vid: "another-66" }; r.push(await at()); } finally { mf.sync = was; } return r; })()`);
+    ok(J(noted) === "[true,true]", "66: …and what a copy has seen to is noted for each volume, also for one opened later in the same page", noted);
     await closeTab(p); await closeTab(q);
   }
 
@@ -1961,6 +1966,40 @@ try {
     const asks = await p.ev(`(async () => { const out = []; for (const k of [1, 2, 3, 9]) { let n = 0; ws.own = () => { if (++n === k) throw Object.assign(new Error("asked"), { code: "locked" }); }; out.push(await ws.putFile("/asks-67.txt", new TextEncoder().encode("asks " + k)).then(() => n, (e) => e.message)); } delete ws.own; return out; })()`);
     const opened = await p.ev(`(async () => { const n = m.signedIn.accountsSeen().n, opening = m.Workspace.open({ name: "mf-67-late", mainName: "mf-67-late-main" }); await signAs(${J(B)}); await signAs(${J(A)}); const w = await opening, r = [w.seen.n === n, m.signedIn.accountsSeen().n !== n]; w.close(); return r; })()`);
     ok(J(asks) === J(["asked", "asked", "asked", 3]) && J(opened) === "[true,true]", "67: …asked at each of the three places, and counted from before the files were opened", { asks, opened });
+    // (a notebook's and a board's contents are written in a transaction of their own, before their entry's: another account
+    //  that comes in just before it, and one that comes in just after)
+    const docs = await p.ev(`(async () => {
+      const COUNT = "sagebrush-signed-in-count", out = {};
+      const comes = () => { const [n, who] = localStorage.getItem(COUNT).split(" "); localStorage.setItem(COUNT, (Number(n) + 5) + " " + who + " " + n); };
+      for (const [kind, p, doc, text] of [["notebook", "/doc-67.ipynb", (t) => ({ mode: "python", cells: [{ type: "code", code: t }] }), (c) => c.cells[0].code], ["board", "/doc-67.board.json", (t) => ({ title: "doc-67", nodes: [], note: t }), (c) => c.doc.note]]) {
+        ws.seen = m.signedIn.accountsSeen();
+        const e = await ws.create(p, { kind, content: doc("old") });
+        const at = async () => { const x = await ws.read(e.path); const c = x.content ?? x; return JSON.stringify(c).includes("new") ? "new" : JSON.stringify(c).includes("old") ? "old" : "neither"; };
+        const wrote = async () => (await ws.stat(e.path)).updated;
+        const own = ws.own, why = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(ws), "othersWhy");
+        let n = 0; ws.own = () => { own.call(ws); if (++n === 2) comes(); };
+        const did = await ws.write(e.path, doc("new")).then(() => "saved", (x) => x.code); delete ws.own;
+        out[kind] = [did, await at()];
+        ws.seen = m.signedIn.accountsSeen(); n = 0;
+        const was = await wrote(); await sleep(5);
+        let asked = false; const once = () => { if (!asked) { asked = true; comes(); } };
+        if (kind === "board") ws.own = () => { own.call(ws); if (++n === 3) once(); };
+        else Object.defineProperty(ws, "othersWhy", { configurable: true, get() { const v = why.get.call(ws); if (++n === 2) once(); return v; } });
+        const then = await ws.write(e.path, doc("new 2")).then(() => "saved", (x) => x.code); delete ws.own; delete ws.othersWhy;
+        out[kind].push(then, await at(), asked, (await wrote()) > was);
+      }
+      return out;
+    })()`);
+    ok(J([docs.notebook, docs.board]) === J(Array(2).fill(["locked", "old", "saved", "new", true, true])), "67: …a notebook or a board it refuses is as it was; one written just before the other account came in is saved, and noted as every save", docs);
+    // (the notebook page's own save, which asks its page and waits for the workspace)
+    await p.ev(`(async () => { ws.seen = m.signedIn.accountsSeen(); m.setSaveGate(() => ws.othersWhy); const e = await ws.create("/page-67.ipynb", { kind: "notebook", content: { cells: [{ type: "code", code: "old" }] } }); window.st67 = new m.IdbStore(ws.main, e.ref); window.nb67 = await st67.load(); return true; })()`);
+    await q.ev(`(ws.seen = m.signedIn.accountsSeen(), window.letGo67 = null, void ws.locked(() => new Promise((r) => (window.letGo67 = r))), true)`); await q.until(`!!window.letGo67`);
+    await p.ev(`(window.nbDid = st67.save({ ...nb67, cells: [{ ...nb67.cells[0], code: "late" }], baseRev: nb67.rev }).then((x) => x?.saved ?? String(x), (e) => "threw " + e.message), true)`); await p.ev(`sleep(100)`);
+    await q.ev(`signAs(${J(B)}).then(() => signAs(${J(A)})).then(() => letGo67())`);
+    const nb = await p.ev(`(async () => { const did = await nbDid, r = await new m.IdbStore(ws.main, st67.id).load(); m.setSaveGate(null); return [did, r.cells[0].code]; })()`);
+    ok(/^not saved: another account was signed in here/.test(nb[0]) && nb[1] === "old", "67: …so is a notebook page's save that waited for the workspace", nb);
+    const vs = await p.ev(`(async () => { const e = await ws.stat("/page-67.txt"), n = (await ws.versionsUsage("/page-67.txt")).count, did = await ws.keepVersion(e, new TextEncoder().encode("a version 67")).then(() => "kept", (x) => x.code); return [ws.others, did, (await ws.versionsUsage("/page-67.txt")).count === n]; })()`);
+    ok(J(vs) === `[true,"locked",true]`, "67: …and a text kept as a version of a file", vs);
     await p.ev(`(ws.seen = m.signedIn.accountsSeen(), true)`);
     const same = await q.ev(`signAs("").then(() => signAs(${J(A)})).then(() => true)`) && await p.ev(`ws.putFile("/page-67.txt", new TextEncoder().encode("its own 67")).then(() => ws.others)`);
     await unlock(q); await trySend(q);
@@ -2036,6 +2075,35 @@ try {
     await u.ev(`(window.seen0 = m.signedIn.accountsSeen(), m.signedIn.setSignedInHere(${J(B)}).then(() => m.signedIn.setSignedInHere(null)).then(() => m.signedIn.setSignedInHere(${J(A)})).then(() => true))`);
     then.push(await others(u));
     ok(early && !first[0] && !first[1] && then.every((x) => x), "45: …a page's own account, read after it opened the files, is no other one; one that comes later is", { early, first, then });
+    // (its first answer is another account: what it has open of this one's isn't its to write, nor what it keeps for later)
+    const as = (P, who, at = "") => P.ev(`m.signedIn.setSignedInHere(${J(who)}${at && ", " + at}).then(() => sleep(5))`);
+    const fresh = async (P) => { await open(P, origins[1].origin + "/"); await P.ev(`(window.seen0 = m.signedIn.accountsSeen(), true)`); };
+    await as(p, B); await as(p, A); await fresh(u);
+    await as(u, B);
+    const wrong = [await others(u), await u.ev(`m.accountHash(${J(A)}).then((me) => m.signedIn.othersSinceKept(m.signedIn.pageSeen(), me))`)];
+    // (…also where that answer is out of date as it comes, and this account is read next)
+    await fresh(v); await v.ev(`(window.at0 = m.signedIn.accountAsked(), sleep(5))`); await as(p, A); await as(v, B, "at0"); await as(v, A);
+    wrong.push(await others(v));
+    // (one that opens the files in this account's turn, though it was another's before: they are its to write)
+    await v.ev(`(window.seen0 = m.signedIn.accountsSeen(), true)`); wrong.push(await others(v));
+    ok(J(wrong) === "[true,true,true,false]", "45: …a page whose first answer is another account is another's, whoever is in after", wrong);
+    // (nobody was in; the answer that comes late says what another page has read meanwhile)
+    await as(p, B); await as(p, null); await fresh(v); await v.ev(`(window.at0 = m.signedIn.accountAsked(), sleep(5))`); await as(p, A);
+    const lateOwn = [await others(v)]; await as(v, A, "at0"); lateOwn.push(await others(v)); await as(p, B); await as(p, A); lateOwn.push(await others(v));
+    ok(J(lateOwn) === "[true,false,true]", "45: …a page's own account is its own also where its answer comes after another page's", lateOwn);
+    // (what a page kept while nobody was signed in is for whoever comes in next, also where another account was in before that)
+    const next = async (...who) => { await as(p, B); await as(p, null); await fresh(u); await as(u, null); const seen = await u.ev(`m.signedIn.pageSeen()`); await p.ev(`sleep(5)`); for (const w of who) await as(p, w); return p.ev(`m.accountHash(${J(A)}).then((me) => m.signedIn.othersSinceKept(${J(seen)}, me))`); };
+    const out = [await next(A), await next(null, A), await next(B, A), await next(B, null, A)];
+    ok(J(out) === "[false,false,true,true]", "45: …what was kept while nobody was signed in is the next one's, whoever was in before", out);
+    // (this browser's storage full from before the account changes: with room kept for it, and without)
+    const full = []; for (const room of [true, false]) full.push(await p.ev(`(async () => {
+      const s = m.signedIn, me = await m.accountHash(${J(A)}); localStorage.clear(); await s.setSignedInHere(${J(A)}); await sleep(5);
+      const seen = s.accountsSeen(); ${room ? "" : `localStorage.removeItem("sagebrush-signed-in-room");`}
+      let n = 0; for (let len = 1 << 20; len; ) try { localStorage.setItem("full-" + n, "x".repeat(len)); n++; } catch { len >>= 1; }
+      await s.setSignedInHere(${J(B)}); await sleep(5); const during = Date.now(), r = [s.othersSince(seen, me)]; await sleep(5);
+      await s.setSignedInHere(${J(A)}); r.push(s.othersSince(seen, me), s.awayFrom(me, during), s.signedInHere() === me);
+      for (let i = 0; i < n; i++) localStorage.removeItem("full-" + i); return r; })()`));
+    ok(J(full) === "[[true,true,true,true],[true,true,true,true]]", "45: …with this browser's storage full: another account is seen all the same", full);
     ok(r.older, "45: an answer to a question older than what is known here: left out", r);
     ok(r.fromAsked, "45: another account's turn counts from the first page that asked and had no answer yet", r);
     ok(r.keptLater && r.past && r.stays, "45: another account's turn: counts while it ended after this account's changes were sent, no longer once they are, and stays in the list", r);
