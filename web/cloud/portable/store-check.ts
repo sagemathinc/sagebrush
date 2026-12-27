@@ -2,7 +2,8 @@
 // The database's rows (holdings, versions) are written after their files and removed before them, so a row whose file the
 // bucket doesn't have is never a deletion or an upload on its way; a file that nothing names may be.
 import { Database } from "bun:sqlite";
-import { join } from "node:path";
+import { readdirSync } from "node:fs";
+import { dirname, join } from "node:path";
 import { bucketFiles, fileSize, halfMade, indexLost, isThere, onlyItsLog } from "./disk-gate.ts";
 
 /** (SQLite, asked anything of such a database, would remove the log, which has all there is of it) */
@@ -23,14 +24,38 @@ function* listed(shareDb: string): Generator<string> {
   }
 }
 
+/** Every key of a file synced on an earlier release: each account's own database lists its files (web/cloud/sync/account.ts:
+ * their rows too are written after the files, and removed before them) */
+function* synced(shareDb: string): Generator<string> {
+  const dir = join(dirname(shareDb), "objects", "SyncAccount");
+  for (const n of isThere(dir) ? readdirSync(dir) : []) {
+    if (!n.endsWith(".sqlite")) continue;
+    const f = join(dir, n);
+    if (onlyItsLog(f)) throw new Error(ONLY_ITS_LOG(f));
+    let db: Database | null = null;
+    try {
+      db = openWith(f, "holdings");
+      if (db) for (const r of db.query("SELECT key FROM holdings").iterate() as Iterable<{ key: string }>) yield r.key;
+    } catch (e) {
+      throw new Error(`${f}: ${(e as Error).message}`);
+    } finally {
+      db?.close();
+    }
+  }
+}
+
 /** The bucket's index, null for a bucket without one, or without its table (none yet, or killed in its first write).  The
  * caller closes it */
 export function openIndex(bucket: string): Database | null {
   const f = join(bucket, "index.sqlite");
-  if (!isThere(f) || onlyItsLog(f)) return null;
+  return !isThere(f) || onlyItsLog(f) ? null : openWith(f, "objects");
+}
+
+/** A database opened to be read, null for one without that table */
+function openWith(f: string, table: string): Database | null {
   const db = new Database(f, { readonly: true });
   try {
-    if (db.query("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'objects'").get()) return db;
+    if (db.query("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?").get(table)) return db;
   } catch (e) {
     if (!halfMade(f, e)) {
       db.close();
@@ -80,14 +105,16 @@ export function storeLost(shareDb: string, bucket: string): string | null {
 export const SWEEP_OWED = "sweep_owed";
 
 /** Why the store's files that its index doesn't name must stay for now; null: they may go.  While a file the site's
- * database lists isn't where the index says, the index may be older than the files, and that one among them */
+ * database lists, or one that an account synced, isn't where the index says, the index may be older than the files, and
+ * that one among them */
 export function sweepHeld(shareDb: string, bucket: string): string | null {
   try {
     const index = indexOf(bucket);
     try {
-      let n = 0;
-      for (const key of listed(shareDb)) if (!index.file(key)) n++;
-      return n ? `${n} of the files the site's database lists aren't where the index of ${bucket} says` : null;
+      const gone = (keys: Iterable<string>) => { let n = 0; for (const key of keys) if (!index.file(key)) n++; return n; };
+      const n = gone(listed(shareDb)), s = gone(synced(shareDb));
+      const what = [n && `${n} of the files the site's database lists`, s && `${s} of the files synced on an earlier release`].filter(Boolean).join(" and ");
+      return what ? `${what} aren't where the index of ${bucket} says` : null;
     } finally {
       index.close();
     }
@@ -95,6 +122,23 @@ export function sweepHeld(shareDb: string, bucket: string): string | null {
     return `${bucket} can't be compared with the site's database (${(e as Error).message})`;
   }
 }
+
+/** The files synced on an earlier release: how many the accounts' own databases list, how many of them the bucket's index
+ * doesn't have, and how many aren't there (those, and what the index has without its file) */
+export function syncedCounts(shareDb: string, bucket: string): { listed: number; missing: number; gone: number } {
+  const look = () => {
+    const keys = [...synced(shareDb)], index = indexOf(bucket);
+    try {
+      return { listed: keys.length, missing: keys.filter((k) => !index.has(k)), gone: keys.filter((k) => !index.file(k)) };
+    } finally {
+      index.close();
+    }
+  };
+  const a = look(), b = a.gone.length ? look() : a;
+  return { listed: b.listed, missing: twice(a.missing, b.missing), gone: twice(a.gone, b.gone) };
+}
+/** (of a running server, what was on its way in or out just then: only what is so in two looks counts) */
+const twice = (x: string[], y: string[]) => { const s = new Set(y); return x.filter((v) => s.has(v)).length; };
 
 export interface StoreCounts {
   /** the files the site's database lists, and how many of them the bucket's index doesn't have */
@@ -124,8 +168,6 @@ export function storeCounts(shareDb: string, bucket: string): StoreCounts {
     }
   };
   const a = look();
-  // (of a running server, what was on its way in or out just then: only what is so twice counts)
   const b = a.missing.length + a.damaged.length + a.unnamed.length ? look() : a;
-  const twice = (x: string[], y: string[]) => { const s = new Set(y); return x.filter((v) => s.has(v)).length; };
   return { listed: b.keys.length, missing: twice(a.missing, b.missing), indexed: b.rows.length, damaged: twice(a.damaged, b.damaged), unnamed: twice(a.unnamed, b.unnamed) };
 }

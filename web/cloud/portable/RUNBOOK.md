@@ -239,7 +239,7 @@ $S delete someone@example.edu --confirm someone@example.edu
 - It ends the account's sessions and disables it. Then it deletes its shared files (their links stop working), its connected computers and relay tokens, the folders its hosts saved here (section 16), and everything an earlier release synced for it. Nobody else's files are touched. It can't be undone.
 - If something couldn't be deleted yet, the command says what is still there and exits with an error. The account stays disabled. The server goes on by itself once a day; to go on sooner, run the same command again after five minutes.
 - The last active admin can't be deleted: promote somebody else first.
-- While files of the site are missing from its store (`check` says so), files there that the store's index doesn't name are kept, since the missing ones may be among them. If a deletion was once cut short, some of a deleted person's files can be among them too: nobody can tell which. The server removes them by itself, at its next start or with its daily jobs, once nothing is missing any more (section 12).
+- While files of the site, or files that anybody synced on an earlier release, are missing from its store (`check` says so), files there that the store's index doesn't name are kept, since the missing ones may be among them. If a deletion was once cut short, some of a deleted person's files can be among them too: nobody can tell which. The server removes them by itself, at its next start or with its daily jobs, once nothing is missing any more (section 12).
 - What stays: backups made before, and the site's log of admin commands, which keeps the email. Files in the person's own browser aren't on the site.
 
 ## 9. Storage
@@ -426,7 +426,7 @@ The restore doesn't put the backup key on the new machine. The next backup doesn
 
 ### Files that an earlier release synced
 
-Earlier releases could sync people's files to the server, where whoever runs the server could read them. This release doesn't: nobody can turn sync on, and nothing goes up or comes down. What was synced before is still on the server's disk, in the backups made since, and in every new one; this release doesn't delete it. `check` doesn't count these files: if the site's store was ever copied or repaired by hand, keep a copy of the `bucket` folder before you delete an account. To delete one account with everything synced for it, use `delete` (section 8). A file that a browser had only listed, and not downloaded yet, can't be downloaded there any more. A browser that had sync on turns it off by itself, and keeps its files.
+Earlier releases could sync people's files to the server, where whoever runs the server could read them. This release doesn't: nobody can turn sync on, and nothing goes up or comes down. What was synced before is still on the server's disk, in the backups made since, and in every new one; this release doesn't delete it. `check` compares these files too with what each account's own database lists, and says how many are missing (section 12). To delete one account with everything synced for it, use `delete` (section 8). A file that a browser had only listed, and not downloaded yet, can't be downloaded there any more. A browser that had sync on turns it off by itself, and keeps its files.
 
 An earlier release offers sync again. If you have to go back to one, tell your people not to turn sync on there: their files would go to the server as before.
 
@@ -470,6 +470,7 @@ It changes nothing yet: it says how many files are gone. Run it again with that 
 - A file that is there with another size is left as it is. To go on without it, move it away, and run the command again.
 - It first copies the database beside itself, as `data/share.sqlite.before-…` (and `bucket/index.sqlite.before-…`, if that changes too). Delete these copies when all is well: people you delete later are still in them, and in every backup made while they are there.
 - If the store has files but its index is gone, nobody can say which file is which. The command then asks you to move the `bucket` folder out of the site's directory. Keep it.
+- Files that people synced on an earlier release are listed in each account's own database, not in the site's. `check` counts them too, but this command leaves those lists as they are. If such files are gone for good, `check` says so in a `note` line, which doesn't hold up an upgrade; it ends when that account is deleted (section 8). If the store has files that its index doesn't name, `check` fails instead, since the missing ones may be among them: put the right index back or, if there is none, move the unnamed files to a folder outside the site's directory, and keep them.
 - It needs a disk-state record that says "clean", as `backup` does.
 
 ## 13. After a disk error

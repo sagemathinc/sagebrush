@@ -17,6 +17,7 @@ import { startSyncServer } from "../sync-server";
 import { PortableDiskBucket } from "../r2-disk";
 import { Database } from "bun:sqlite";
 import { spawn, spawnSync } from "node:child_process";
+import { sweepHeld } from "../store-check.ts";
 import { createHash, randomBytes } from "node:crypto";
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -368,10 +369,12 @@ ok((await bucketOf(b)).length === 0 && named(b, [b.id]).join() === "selfhost_aud
   await stop();
   const times = said().split("are kept for now").length - 1;
   ok(gone.join() === "0,0" && has() === "true,true" && owed() === 1 && times === 1, `while a file of the site is missing from the index, a deletion ends and removes no file that the index doesn't name; the log says so once (${gone}; ${has()}; ${owed()}; ${times})`);
-  const during = note();
+  const during = note(), since = () => db((d) => (d.query("SELECT v FROM selfhost_meta WHERE k = 'sweep_owed'").get() as Row).v);
+  db((d) => d.query("UPDATE selfhost_meta SET v = '1700000000' WHERE k = 'sweep_owed'").run(), true);
   stop = await serve();
   await Bun.sleep(300);
   await stop();
+  ok(since() === "1700000000", `a try that is held back doesn't move since when (${since()})`);
   ok(has() === "true,true" && owed() === 1 && /while 1 of the files/.test(before) && !/has waited/.test(before) && /while 1 of the files.*has waited for this since \d{4}-.*right index is back/.test(during), `check says what holds it back, since when, and what ends it (${has()}; ${before}; ${during})`);
   index((d) => d.query(`INSERT INTO objects (${columns.join()}) VALUES (${columns.map(() => "?").join()})`).run(...columns.map((c) => row[c])));
   const after = note();
@@ -379,6 +382,55 @@ ok((await bucketOf(b)).length === 0 && named(b, [b.id]).join() === "selfhost_aud
   for (let i = 0; i < 100 && owed(); i++) await Bun.sleep(100);
   await stop();
   ok(has() === "true,false" && owed() === 0 && /nothing holds that back/.test(after) && note() === "", `with the index right again the server does it by itself: what was left goes, the site's file stays (${has()}; ${owed()}; ${after})`);
+}
+// ---- the same for a file that somebody synced on an earlier release: it is listed in the account's own database only
+{
+  const F = "sixth@example.org", G = "seventh@example.org", H = "eighth@example.org", data = join(site, "bucket", "data"), left = "cd".repeat(16), key = `s/${"0".repeat(32)}/kept`;
+  const made = run("admin", "--data", site, "create", F), account = db((d) => (d.query("SELECT account_id FROM selfhost_accounts WHERE email_canon = ?").get(F) as Row).account_id);
+  ok(made.status === 0 && account, `${F} is made (${made.stderr})`);
+  const bucket = new PortableDiskBucket(join(site, "bucket"));
+  await bucket.put(key, "a file somebody synced");
+  bucket.close();
+  // (its own database, with the one table that is asked for)
+  const own = join(site, "data", "objects", "SyncAccount", "e".repeat(64) + ".sqlite"), acct = new Database(own, { create: true });
+  acct.run("PRAGMA journal_mode=WAL");
+  acct.run("CREATE TABLE holdings (sha256 TEXT PRIMARY KEY, key TEXT NOT NULL, size INTEGER NOT NULL)");
+  acct.query("INSERT INTO holdings VALUES (?, ?, 22)").run(sha("a file somebody synced"), key);
+  acct.close();
+  const index = <T>(f: (d: Database) => T) => { const d = new Database(join(site, "bucket", "index.sqlite"), { readwrite: true }); try { return f(d); } finally { d.close(); } };
+  const bytes = new TextEncoder().encode(key), row = index((d) => d.query("SELECT * FROM objects WHERE key = ?").get(bytes) as Row), columns = Object.keys(row);
+  const has = () => [row.id, left].map((f) => existsSync(join(data, f))).join(), owed = () => db((d) => (d.query("SELECT count(*) AS n FROM selfhost_meta WHERE k = 'sweep_owed'").get() as Row).n);
+  const checked = () => { const r = run("check", "--data", site); return { status: r.status, said: (r.stdout + r.stderr).split("\n").filter((l) => /synced on an earlier release/.test(l)).join("\n") }; };
+  const whole = checked();
+  ok(/^ok .*synced on an earlier release is in its store \(1\)/m.test(whole.said), `check counts what people synced (${whole.said})`);
+  index((d) => d.query("DELETE FROM objects WHERE key = ?").run(bytes));
+  writeFileSync(join(data, left), "left");
+  const remove = async (x: string) => { stop = await serve(); run("admin", "--data", site, "create", x); const r = del(x, "--confirm", x).status; await stop(); return r; };
+  const status = await remove(G), bad = checked();
+  ok(status === 0 && has() === "true,true" && owed() === 1 && /1 of the files synced on an earlier release aren't where/.test(said()), `while a synced file is missing from the index, a deletion removes no file that the index doesn't name (${status}; ${has()}; ${owed()}; ${said().slice(-400)})`);
+  ok(bad.status !== 0 && /^FAIL .*1 of the 1 files that people synced.*may be the same ones/m.test(bad.said), `check fails, as the missing one may be there (${bad.status}; ${bad.said})`);
+  const none = run("forget-files", "--data", site);
+  ok(/^Nothing more can be taken out/.test(none.stdout) && /1 file\(s\) that people synced on an earlier release/.test(none.stdout), `forget-files leaves an account's own list as it is, and says so (${none.status}; ${none.stdout}${none.stderr})`);
+  // (an account's database that can't be read: nobody can say what it lists)
+  const kept = readFileSync(own);
+  writeFileSync(own, "not a database".repeat(100));
+  const broken = checked(), index2 = sweepHeld(join(site, "data", "share.sqlite"), join(site, "bucket"));
+  writeFileSync(own, kept);
+  ok(/^FAIL .*can't be compared.*SyncAccount/m.test(broken.said) && /can't be compared/.test(index2 ?? ""), `an account's database that can't be read holds the cleanup back too, and check names it (${broken.said}; ${index2})`);
+  index((d) => d.query(`INSERT INTO objects (${columns.join()}) VALUES (${columns.map(() => "?").join()})`).run(...columns.map((c) => row[c])));
+  stop = await serve();
+  for (let i = 0; i < 100 && owed(); i++) await Bun.sleep(100);
+  await stop();
+  ok(has() === "true,false" && owed() === 0, `with the index right again the server does it by itself, and the synced file stays (${has()}; ${owed()})`);
+  // (gone for good: said, but no reason to stop an upgrade)
+  rmSync(join(data, row.id));
+  const held = sweepHeld(join(site, "data", "share.sqlite"), join(site, "bucket"));
+  ok(/^1 of the files synced/.test(held ?? ""), `a file that the index names and that isn't there holds the cleanup back (${held})`);
+  index((d) => d.query("DELETE FROM objects WHERE key = ?").run(bytes));
+  const lost = checked();
+  ok(!/^FAIL/m.test(lost.said) && /^note 1 of the 1 files that people synced.*are gone/m.test(lost.said), `a synced file that is gone for good is a note (${lost.said})`);
+  const last = await remove(H);
+  ok(last === 0 && owed() === 1, `and it holds the cleanup back, as nobody can say more (${last}; ${owed()})`);
 }
 console.log(`${count - failures}/${count} checks passed`);
 process.exit(failures ? 1 : 0);
