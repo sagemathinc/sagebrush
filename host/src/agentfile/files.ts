@@ -6,6 +6,7 @@ import { createHash } from "node:crypto";
 import { closeSync, existsSync, fstatSync, openSync, readSync, rmSync, statfsSync, statSync, writeSync, mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { chatId, type Chats } from "../chats/chats.ts";
+import { scrubCredentials } from "../secrets.ts";
 import type { Messages } from "../messages/messages.ts";
 import { FORMAT_VERSION, line, LIMITS, type Program } from "./format.ts";
 import type { Made } from "./make.ts";
@@ -49,16 +50,16 @@ export function openAgentFiles(o: {
     if (all.length !== 1) throw new Error(all.length ? `${all.length} chats here are called that: say which by its id, ${all.map((c) => c.id).join(", ")}` : "there's no such chat on this host: give its agent's name, its title or its id");
     return all[0].id;
   }
-  async function make(chat: string, w: { other: boolean; context: boolean }, out: string): Promise<Made & { title: string }> {
+  async function make(chat: string, w: { other: boolean; context: boolean }, out: string): Promise<Made> {
     const c = o.chats.get(chat);
     if (!c) throw new Error("no such conversation");
-    const { agent, model, effort } = c.meta, title = line(o.chats.titleOf(chat)) || "Chat", name = o.messages.handleOf(chat);
+    const { agent, model, effort } = c.meta, known = o.known(), title = line(o.chats.titleOf(chat, (s) => scrubCredentials(s, known))) || "Chat", name = o.messages.handleOf(chat);
     if (agent === "open") throw new Error("an open model's chat can't be exported yet: only Claude Code's and Codex's");
     if (o.chats.isRunning(chat)) throw new Error("it's working just now, and what it's doing wouldn't be in the file: wait until it's done, or stop it");
     if (existsSync(out)) throw new Error("there's a file of that name already");
-    const { made } = await inWorker({ make: { out, chat: c.dir, ...w, attachments: o.attachments, known: o.known(), by: `sagebrush-host ${o.version}`, agent: { program: agent as Program, title, ...(name ? { name } : {}), ...(model ? { model } : {}), ...(effort ? { effort } : {}) }, from: { name: o.host, id: createHash("sha256").update(`${o.hostId} ${chat}`).digest("hex") } } });
+    const { made } = await inWorker({ make: { out, chat: c.dir, ...w, attachments: o.attachments, known, keys: title === (line(o.chats.titleOf(chat)) || "Chat") ? 0 : 1, by: `sagebrush-host ${o.version}`, agent: { program: agent as Program, title, ...(name ? { name } : {}), ...(model ? { model } : {}), ...(effort ? { effort } : {}) }, from: { name: o.host, id: createHash("sha256").update(`${o.hostId} ${chat}`).digest("hex") } } });
     o.log(`[export] ${chat}: ${made!.messages} messages, ${made!.files} files${w.other ? ", for someone else" : ""}`);
-    return { ...made!, title };
+    return made!;
   }
   async function look(path: string): Promise<Seen> { const l = (await inWorker({ look: path })).look!; return { ...l, here: o.imports.here(sourceOf(l.manifest)) }; }
   async function take(path: string, how: How): Promise<TakenIn> {
@@ -66,8 +67,8 @@ export function openAgentFiles(o: {
     room(l.bytes * 2);
     const p = o.imports.begin({ program: a.program, title: a.title, name: a.name ?? "", ...(how.name ? { handle: how.name } : {}), moved: !!how.moved, theirs: !how.mine, asMine: !!how.asMine, source: sourceOf(m), again: !!how.again, model: a.model, effort: a.effort, from: placeOf(m.from), made: m.made, kind: m.from.kind });
     try {
-      const u = (await inWorker({ unpack: path, place: p })).unpacked!;
-      return { ...o.imports.finish(p.conversation, u), messages: u.messages, files: u.files, dropped: u.dropped };
+      const u = (await inWorker({ unpack: path, place: p, known: o.known() })).unpacked!;
+      return { ...(await o.imports.finish(p.conversation, u)), messages: u.messages, files: u.files, dropped: u.dropped };
     } catch (e) { o.imports.cancel(p.conversation); throw e; }
   }
 

@@ -718,7 +718,9 @@ export class Chats {
     const to = join(this.o.dir, meta.id);
     new ConversationLog(from, meta);
     renameSync(from, to);
-    try { this.open(new ConversationLog(to)); }
+    // (its log is whole and over: nothing in it runs, waits or asks, so it's opened as a new one's, not read through: a long
+    //  one would hold up everything else)
+    try { this.open(new ConversationLog(to), true); }
     catch (e) { this.logs.delete(meta.id); renameSync(to, from); throw e; }
     this.o.onList?.();
   }

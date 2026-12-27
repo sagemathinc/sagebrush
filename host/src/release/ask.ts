@@ -138,9 +138,9 @@ export type FileAnswer = { ok: true; made?: Made; taken?: TakenIn } | { ok: fals
 export function checkFile(x: unknown): FileAnswer {
   const a = map(x), n = (o: Record<string, unknown>, ks: string[]) => { for (const k of ks) if (!Number.isSafeInteger(o[k]) || (o[k] as number) < 0) bad(k); };
   if (a.ok !== true) return { ok: false, error: plain(a.error, 1000) || "no reason given" };
-  if (a.taken !== undefined) { const t = map(a.taken); n(t, ["messages", "files", "dropped"]); return { ok: true, taken: { conversation: plain(t.conversation, 16), title: plain(t.title, 200), ...(t.handle === undefined ? {} : { handle: plain(t.handle, 40) }), messages: t.messages as number, files: t.files as number, dropped: t.dropped as number } }; }
+  if (a.taken !== undefined) { const t = map(a.taken); n(t, ["messages", "files", "dropped"]); return { ok: true, taken: { conversation: plain(t.conversation, 16), title: plain(t.title, 200), ...(t.handle === undefined ? {} : { handle: plain(t.handle, 40) }), ...(t.unnamed === undefined ? {} : { unnamed: plain(t.unnamed, 300) }), messages: t.messages as number, files: t.files as number, dropped: t.dropped as number } }; }
   const m = map(a.made); n(m, ["size", "messages", "files", "keys"]);
-  return { ok: true, made: { size: m.size as number, messages: m.messages as number, files: m.files as number, keys: m.keys as number, context: Number.isSafeInteger(m.context) ? (m.context as number) : null, left_out: (Array.isArray(m.left_out) ? m.left_out : []).slice(0, 50).map((s: unknown) => plain(s, 300)) } };
+  return { ok: true, made: { title: plain(m.title, 200), size: m.size as number, messages: m.messages as number, files: m.files as number, keys: m.keys as number, context: Number.isSafeInteger(m.context) ? (m.context as number) : null, left_out: (Array.isArray(m.left_out) ? m.left_out : []).slice(0, 50).map((s: unknown) => plain(s, 300)) } };
 }
 const CHECKS = { agentfile: checkFile, browsers: checkBrowsers, remove: checkDone, status: checkStatus, check: checkStatus, pair: checkPair, restart: checkDone, upgrade: checkDone };
 type Answers = { [K in keyof typeof CHECKS]: ReturnType<(typeof CHECKS)[K]> };

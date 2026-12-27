@@ -51,13 +51,14 @@ export function claudeSession(id: string, home: string): string | null {
 
 /** What a text's pictures and attachments on CoCalc are: where each stands, and its address there. (A link elsewhere, which
  *  may only look like one, isn't among them.) */
+const BLOB = /(?:https?:\/\/[^\s"'()<>\]\\/]+|(?<![\w.~%/:@?=&#-]))\/blobs\/[^\s"'()<>\]\\]+/g;
 export function blobsIn(text: string, site: URL | null): { ref: string; url: URL }[] {
   const out = new Map<string, { ref: string; url: URL }>();
-  for (const [ref] of text.matchAll(/(?:https?:\/\/[^\s"'()<>\]\\/]+)?\/blobs\/[^\s"'()<>\]\\]+/g)) {
+  for (const [ref] of text.matchAll(BLOB)) {
     let url: URL; try { url = new URL(ref.replaceAll("&amp;", "&"), site ?? "http://none.invalid"); } catch { continue; }
     if (site && url.origin === site.origin && url.pathname.startsWith("/blobs/") && UUID.test(url.searchParams.get("uuid") ?? "") && !url.username) out.set(ref, { ref, url });
   }
-  return [...out.values()].sort((a, b) => b.ref.length - a.ref.length);
+  return [...out.values()];
 }
 async function fetchBlob(url: URL, site: URL, token: string | undefined): Promise<Uint8Array> {
   if (url.origin !== site.origin) throw new Error("not CoCalc's own address");
@@ -79,7 +80,8 @@ export function whose(text: string): { author: "person" | "host"; text: string }
   if (s) return s[1] === "Sensor wake" ? by(s[2], line(/^Summary: (.*)$/m.exec(text)?.[1], 300) || "it woke the agent") : by(s[2], "a scheduled prompt:");
   return r ? by("A reminder", line(r[1], 300)) : { author: "person", text };
 }
-const EMPTY = /^\s*(?::robot: Thinking\.*\s*)?$/;
+/** nothing said: CoCalc's words for an answer that hasn't begun are an agent's only, a person may write them */
+const empty_ = (r: Obj) => (r.sender_type === "agent" ? /^\s*(?::robot: Thinking\.*\s*)?$/ : /^\s*$/).test(String(r.content ?? ""));
 
 export type Made = { path: string; title: string; program: Program; messages: number; files: number; context: number | null; keys: number; left_out: string[] };
 export async function fromCocalc(o: Options): Promise<Made | { threads: Obj[] }> {
@@ -95,8 +97,9 @@ export async function fromCocalc(o: Options): Promise<Made | { threads: Obj[] }>
   const program: Program | null = claude ? "claude" : rollout || info.acp_config || agents.has("openai-codex-agent") ? "codex" : null;
   if (!program) throw new Error("this thread's agent is neither Claude Code nor Codex: a Sagebrush host can't go on with it");
 
-  const left: string[] = [], counts = { keys: 0, away: 0, lost: 0 }, title = line(info.title) || "An agent from CoCalc";
+  const left: string[] = [], counts = { keys: 0, away: 0, lost: 0 };
   const mask = (s: string) => { const t = scrubCredentials(s); if (t !== s) counts.keys += Math.max(1, t.split("[key]").length - s.split("[key]").length); return t; };
+  const title = mask(line(info.title)) || "An agent from CoCalc";
   const file = resolve(o.out ?? `${title.replace(/[^\p{L}\p{N}_]+/gu, "-").replace(/^-+|-+$/g, "").slice(0, 60) || "agent"}.sbagent`);
   if (existsSync(file)) throw new Error(`there's a ${basename(file)} already: --out names another`);
   const address = (s: string | undefined) => { try { const u = new URL(s ?? ""); return /^https?:$/.test(u.protocol) ? u : null; } catch { return null; } };
@@ -123,35 +126,45 @@ export async function fromCocalc(o: Options): Promise<Made | { threads: Obj[] }>
       return name;
     };
     const words = async (s: unknown) => {
-      let t = mask(typeof s === "string" ? s : "");
-      for (const { ref, url } of blobsIn(t, site)) { const n = await picture(url); if (n) t = t.replaceAll(ref, refOf(n)); }
-      return t;
+      const t = mask(typeof s === "string" ? s : "");
+      const to = new Map<string, string>();
+      for (const { ref, url } of blobsIn(t, site)) { const n = await picture(url); if (n) to.set(ref, refOf(n)); }
+      // (each where it stands: the same words within a longer link are another's)
+      return t.replace(BLOB, (ref) => to.get(ref) ?? ref);
     };
     // ---- the chat: a person's message, and each answer a turn of its own that names what it's for
     const owner = info.created_by ?? rows.find((r) => r.sender_type === "user")?.sender_id, log: Event[] = []; let waiting: string[] = [], messages = 0, others = 0, empty = 0;
-    const at_ = (r: Obj) => Date.parse(r.timestamp) || 0, idOf = (r: Obj, i: number) => line(r.message_id, 100) || `m${i}`;
+    // (in the order of their times, as CoCalc shows them; one without a time stands with the one before it)
+    const when = new Map<Obj, number>(); let before = 0; for (const r of rows) when.set(r, (before = Date.parse(r.timestamp) || before));
+    rows.sort((a, b) => when.get(a)! - when.get(b)!);
+    const at_ = (r: Obj) => when.get(r)!, idOf = (r: Obj, i: number) => line(r.message_id, 100) || `m${i}`;
     const message = async (r: Obj, i: number, more: Obj = {}) => {
       const id = idOf(r, i), w = whose(await words(r.content)), else_ = w.author === "person" && r.sender_id !== owner; messages++; if (else_) others++;
       log.push({ t: at_(r), method: "chat.message", params: { id, author: w.author, text: else_ ? `[Written by another person in the CoCalc chat, ${line(r.sender_label, 40) || "unnamed"}:]\n${w.text}` : w.text, ...more } });
       return id;
     };
-    for (let i = 0; i < rows.length; i++) {
-      const r = rows[i], t = at_(r), id = idOf(r, i);
-      if (EMPTY.test(String(r.content ?? ""))) { empty++; continue; }
-      if (r.sender_type === "user") { waiting.push(await message(r, i)); continue; }
+    // (what was written while it answered went into that turn, whatever stands between: the last answer begun before it.
+    //  A turn's end stands before the next one's start, as two never run at once here)
+    const turns = rows.flatMap((r, i) => (r.sender_type === "agent" && !empty_(r) ? [{ id: `t-${idOf(r, i)}`, from: at_(r), to: Math.max(at_(r), Date.parse(r.edited_at) || 0), i }] : []));
+    turns.forEach((x, k) => { x.to = Math.min(x.to, turns[k + 1]?.from ?? Infinity); });
+    for (const [i, r] of rows.entries()) {
+      const t = at_(r), id = idOf(r, i);
+      if (empty_(r)) { empty++; continue; }
+      if (r.sender_type === "user") {
+        const into = turns.findLast((x) => x.i < i && x.from <= t && t < x.to);
+        if (!into) { waiting.push(await message(r, i)); continue; }
+        const mid = await message(r, i, { steer: true, turn_id: into.id });
+        for (const state of ["delivered", "read"]) log.push({ t, method: "chat.receipt", params: { id: mid, state, turn_id: into.id } });
+        continue;
+      }
       if (r.sender_type !== "agent") { log.push({ t, method: "chat.notice", params: { text: await words(r.content) } }); continue; }
-      const end = Math.max(t, Date.parse(r.edited_at) || 0), turn = (at: number, event: Obj, more: Obj = {}) => log.push({ t: at, method: "turn.event", params: { turn_id: `t-${id}`, agent: program, event, ...more } });
+      const its = turns.find((x) => x.i === i)!, turn = (at: number, event: Obj, more: Obj = {}) => log.push({ t: at, method: "turn.event", params: { turn_id: its.id, agent: program, event, ...more } });
       const text = await words(r.content);
       turn(t, { type: "turn_started" }, { messages: waiting }); waiting = [];
       turn(t, { type: "message_revised", message: id, revision: 1 }); turn(t, { type: "text_delta", message: id, revision: 1, text });
-      // (what was written while it answered went into that turn)
-      while (rows[i + 1]?.sender_type === "user" && at_(rows[i + 1]) < end) {
-        const m = rows[++i]; if (EMPTY.test(String(m.content ?? ""))) { empty++; continue; }
-        const mid = await message(m, i, { steer: true, turn_id: `t-${id}` });
-        for (const state of ["delivered", "read"]) log.push({ t: at_(m), method: "chat.receipt", params: { id: mid, state, turn_id: `t-${id}` } });
-      }
-      turn(end, { type: "turn_finished", outcome: r.generating ? "interrupted" : "completed" });
+      turn(its.to, { type: "turn_finished", outcome: r.generating ? "interrupted" : "completed" });
     }
+    log.sort((a, b) => a.t - b.t);
     f.add("log.jsonl", log.map((e) => JSON.stringify(e)).join("\n") + "\n");
     const md = await x.text(at + "transcript.md"); if (md) f.add("transcript.md", mask(md));
 

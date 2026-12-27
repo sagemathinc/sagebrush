@@ -142,7 +142,7 @@ function importInto(at?: string) {
       try {
         const r = await call(h, "agentfile.import", { id, mine: mine.box.checked, moved: moved.box.checked, asMine: asMine.box.checked, again: !!here }, MAKE_MS);
         id = ""; busy = false;
-        toast(`Imported${text(r.handle, 40) ? `: @${text(r.handle, 40)}` : ""}. It does nothing until you write to it.`, 6000);
+        toast(`Imported${text(r.handle, 40) ? `: @${text(r.handle, 40)}` : ""}. It does nothing until you write to it.${text(r.unnamed, 200) ? ` It has no name yet: ${text(r.unnamed, 200)}.` : ""}`, 6000);
         if (d.isConnected) d.close();
         show?.(String(r.conversation));
       } catch (e) { busy = false; if (!d.isConnected) { toast(`Not imported: ${said(e)}.`, 8000); return drop(); } doing.textContent = ""; note.textContent = `Not imported: ${said(e)}${(e as { reason?: string }).reason ? ", so it may be there: look at its chats" : ""}.`; go.disabled = body.inert = false; }

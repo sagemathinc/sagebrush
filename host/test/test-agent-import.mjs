@@ -52,7 +52,7 @@ const J = (l) => l.map((x) => JSON.stringify(x)).join("\n") + "\n";
 const make = (name, { agent = {}, log = chat, parts = {}, m = {}, change } = {}) => {
   const f = new AgentFile(join(home, name)); f.add("log.jsonl", J(log)); for (const [k, v] of Object.entries(parts)) f.add(k, v);
   if (change) change(f);
-  f.finish({ made: T0, by: "test", from: { kind: "cocalc", name: "old place", id: createHash("sha256").update(name).digest("hex") }, agent: { program: "claude", title: "Numbat list", name: "support", model: "claude-opus-5-6", effort: "high", ...agent }, counts: { messages: 3, events: log.length }, left_out: ["2 watches: make them again"], ...m });
+  f.finish({ made: T0, by: "test", from: { kind: "cocalc", name: "old place", id: createHash("sha256").update(name).digest("hex") }, agent: { program: "claude", title: "Numbat list", name: "support", model: "claude-opus-5-6", effort: "high", ...agent }, counts: { messages: log.filter((e) => e.method === "chat.message").length, events: log.length }, left_out: ["2 watches: make them again"], ...m });
   return join(home, name);
 };
 

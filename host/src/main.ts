@@ -516,7 +516,7 @@ export function startHost(o: HostOptions) {
     }
     registerCloneVerbs(verbs, clones, cloneOff);
     // (an agent as a file, for the command line on this computer and the person's pages: agentfile/)
-    imports = openImport({ dir: o.dir, work, chats, messages, host: o.name, attachments: join(workIn(home, work).home, "Attachments"), digest: (chat) => xchat!.digest(chat, 12) || null, log });
+    imports = openImport({ dir: o.dir, work, chats, messages, host: o.name, attachments: join(workIn(home, work).home, "Attachments"), log });
     agentFiles = openAgentFiles({ dir: o.dir, chats, messages, imports, host: o.name, hostId: hostKeys.id, version: o.release?.version ?? "", attachments: join(workIn(home, work).home, "Attachments"), known: knownSecrets, log });
     registerAgentFileVerbs(verbs, agentFiles);
     registerModelVerbs(verbs, { models, strict: hostStrict, maxSteps: o.openModels?.maxSteps ?? MAX_STEPS, log });
