@@ -22,14 +22,17 @@ const R = (e: Element) => e.getBoundingClientRect();
 
 // A placeholder has one text node. asWords folds spaces and omits MathML and SVG, so match a
 // selection endpoint by its non-space character on the selected side of the boundary.
-function keepSelection(el: HTMLElement) {
-  const s = getSelection(), text = el.firstChild;
-  if (!text || s?.type !== "Range" || (s.anchorNode !== text && s.focusNode !== text)) return;
+function keepSelection(cs: Chunk[]) {
+  const s = getSelection();
+  if (s?.type !== "Range") return;
+  let changed = false;
   const range = s.getRangeAt(0);
   const point = (node: Node, off: number) => {
-    if (node !== text) return (): [Node, number] => [node, off];
+    const el = cs.find((c) => c.el.firstChild === node)?.el;
+    if (!el) return (): [Node, number] => [node, off];
+    changed = true;
     const end = node === range.endContainer && off === range.endOffset;
-    let left = (text.textContent!.slice(0, off).match(/\S/g)?.length ?? 0) + (end ? 0 : 1);
+    let left = (node.textContent!.slice(0, off).match(/\S/g)?.length ?? 0) + (end ? 0 : 1);
     return (): [Node, number] => {
       if (!left) return [el, 0];
       const it = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
@@ -41,7 +44,7 @@ function keepSelection(el: HTMLElement) {
     };
   };
   const a = point(s.anchorNode!, s.anchorOffset), b = point(s.focusNode!, s.focusOffset);
-  return () => s.setBaseAndExtent(...a(), ...b());
+  if (changed) return () => s.setBaseAndExtent(...a(), ...b());
 }
 
 export function drawnList(o: { right: HTMLElement; preview: HTMLElement;
@@ -75,12 +78,14 @@ export function drawnList(o: { right: HTMLElement; preview: HTMLElement;
   const kids = (c: Chunk) => [...(c.el.children as HTMLCollectionOf<HTMLElement>)];
   const draw = (cs: Chunk[]) => {
     cs = cs.filter((c) => !c.drawn);
+    const restore = keepSelection(cs);
     for (const c of cs) {
-      const restore = keepSelection(c.el);
       c.el.replaceChildren(...c.ps.map(piece)); c.el.style.cssText = ""; drawn(c); lay(kids(c));
-      restore?.();
     }
-    for (const c of cs) { release(kids(c)); if (c.px) { real += c.el.offsetHeight; guess += c.px; } }
+    restore?.();
+    // Measure every piece before changing any of their styles, so a print batch shares a layout.
+    release(cs.flatMap(kids));
+    for (const c of cs) if (c.px) { real += c.el.offsetHeight; guess += c.px; }
     if (guess > 2000) scale = Math.min(3, Math.max(0.3, real / guess));
   };
 
@@ -268,8 +273,16 @@ export function drawnList(o: { right: HTMLElement; preview: HTMLElement;
      *  `now`: in one go; else a few milliseconds a frame. */
     whole: async (now = false): Promise<() => void> => {
       held++;
-      for (let k = 0, t = performance.now(); k < shown.length; k++) {
-        if (!shown[k].drawn) still(() => draw([shown[k]]));
+      for (let k = 0, t = performance.now(); k < shown.length;) {
+        const batch: Chunk[] = [];
+        let bytes = 0;
+        while (k < shown.length) {
+          const c = shown[k++];
+          if (c.drawn) continue;
+          batch.push(c); bytes += c.n;
+          if (!now && (batch.length >= PATCH_BUDGET.items || bytes >= PATCH_BUDGET.bytes)) break;
+        }
+        if (batch.length) still(() => draw(batch));
         if (!now && performance.now() - t > 30) { await new Promise((r) => setTimeout(r)); t = performance.now(); if (over) break; }
       }
       let done = false;
