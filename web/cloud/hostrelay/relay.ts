@@ -133,15 +133,18 @@ export class HostRelay extends DurableObject<HostRelayEnv> {
   /** a revoked token: its registration (also one whose token check is in flight) and every pipe to this host end, and
    *  so does every pipe admitted under it, as the host's token (hostToken), whether or not the registration that admitted
    *  it is still connected or was replaced since, or as the client's own (clientToken, also one being checked) */
-  async revoked(tokenId: string) {
+  async revoked(tokenId: string, account?: string) {
     if (!tokenId) return;
+    // A host id can be registered under a different account by the time a key removal is retried.
+    const matches = (a: { account?: string }) => account === undefined || a.account === account;
     let any = false;
-    for (const w of this.live("host")) { const a = this.att(w) as HostAtt; if (a.tokenId === tokenId) { any = true; this.set(w, { ...a, state: "closed" }); close(w, 4403, "not admitted: the token was revoked"); } }
+    for (const w of this.live("host")) { const a = this.att(w) as HostAtt; if (matches(a) && a.tokenId === tokenId) { any = true; this.set(w, { ...a, state: "closed" }); close(w, 4403, "not admitted: the token was revoked"); } }
     for (const c of this.live("connect")) { const a = this.att(c) as ConnAtt;
+      if (!matches(a)) continue;
       if (a.clientToken === tokenId) { this.pre.delete(c); await this.fail(c, a, 4403, "not admitted: the token was revoked"); }
       else if (a.state === "open" && (any || a.hostToken === tokenId)) await this.endPipe(a.pipe!, 4403, "not admitted: the host's token was revoked");
     }
-    for (const { w, r } of this.resting()) if (any || r.clientToken === tokenId || r.hostToken === tokenId) this.drop(w);
+    for (const { w, r } of this.resting()) if (matches(r) && (any || r.clientToken === tokenId || r.hostToken === tokenId)) this.drop(w);
   }
 
   /** this host's row under a token being taken out (dropToken): a registration waits for it before it writes the row */
@@ -228,7 +231,7 @@ export class HostRelay extends DurableObject<HostRelayEnv> {
     if (url.pathname === "/revoke-token") {
       // (the host's registration ends, and with it every pipe to it and every pipe the token admitted: a revoke stops
       // what's open too, not only new pipes)
-      await this.revoked(url.searchParams.get("token") ?? "");
+      await this.revoked(url.searchParams.get("token") ?? "", req.headers.get("x-hr-account") ?? undefined);
       return new Response("ok");
     }
     if (url.pathname === "/end") {
@@ -352,7 +355,7 @@ export class HostRelay extends DurableObject<HostRelayEnv> {
     // revoke that completes before it leaves no row, and this registration ends; and only while the token has fewer than
     // MAX_TOKEN_HOSTS hosts, or this one is among its first MAX_TOKEN_HOSTS already: a token from before the limit can
     // have more rows than that, and those after them wait for one of the first to be gone)
-    this.set(ws, { ...(now as HostAtt), tokenId: who.id });
+    this.set(ws, { ...(now as HostAtt), account: who.account, tokenId: who.id });
     const token = who;
     const add = async () => {
       while (this.dropping) await this.dropping.catch(() => {});
@@ -424,7 +427,7 @@ export class HostRelay extends DurableObject<HostRelayEnv> {
     if (!who) return no(4403, pub ? "not admitted: the person hasn't let this key in" : "not admitted: sign in");
     // (the client's own token goes on the socket before it's checked once more, below: a revoke then either finds it
     // here or has already marked the token revoked, which that check sees)
-    if (who.id) this.set(ws, { ...now, clientToken: who.id });
+    if (who.id) this.set(ws, { ...now, account: who.account, clientToken: who.id });
     // (after the awaits: the host now registered; a pipe only to a host of the client's own account: another account's
     // hosts aren't reachable, nor billed)
     const h = this.registered();

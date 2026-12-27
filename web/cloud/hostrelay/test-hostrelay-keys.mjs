@@ -218,6 +218,16 @@ const H = await hostOf(ca, "host A"), HB = await hostOf(cb, "host B");
     await db.prepare("DELETE FROM relay_tokens WHERE id = ?1").bind(`rk${id3}`).run();
     ok((await remove(id3, ca)).status === 200 && (await reg4.L.closedWith()) === 4403, "…and one whose end stopped halfway, as it's asked for again", reg4.L.closed);
   }
+  { // A key used only by a client never has a registration row of its own.
+    const client = newSigner(), cid = idOf(client.pub);
+    await letIn(client, ca);
+    const pipe = await open(client, H);
+    await db.prepare("DELETE FROM relay_tokens WHERE id = ?1").bind(`rk${cid}`).run();
+    const retry = await remove(cid, ca);
+    const closed = await Promise.all([pipe.d.leg.closedWith(), pipe.a.leg.closedWith()]);
+    ok(pipe.first === "hello through it" && retry.ok && closed.every(code => code === 4403) && H.L.closed === null && q.d.leg.closed === null,
+      "retrying removal of a client-only key closes both ends at once and leaves other pipes alone", closed);
+  }
   await letIn(K3, ca); const p3 = await open(K3, H, { headers: { "x-test-limits": JSON.stringify({ recheckMs: 600 }) } });
   await db.prepare("DELETE FROM relay_tokens WHERE id = ?1").bind(`rk${id3}`).run();
   ok(p3.first && (await p3.d.leg.closedWith(15_000)) === 4403, "…and where nobody told this host's object: it looks for itself", p3.d.leg.closed);
