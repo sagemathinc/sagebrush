@@ -154,7 +154,7 @@ CODES = [
     ("movvar", "movvar([1 3 5 7], 3)"),
     ("movstd", "movstd([1 3 5 7], 3)"),
     ("cov", "cov([0 0; 2 4; 4 8])"),
-    ("corrcoef", "corrcoef([0 3; 2 1; 4 -1])"),
+    ("corrcoef", "corrcoef([0 1; 1 3; 2 2])"),
     ("quantile", "quantile([1 3 7 9], [0.25 0.5 0.75])"),
     ("prctile", "prctile([1 3 7 9], [25 50 75])"),
     # linear algebra
@@ -448,7 +448,7 @@ OUTPUTS = {
 "movvar([1 3 5 7], 3)": "\nans =\n\n     2     4     4     2\n\n",
 "movstd([1 3 5 7], 3)": "\nans =\n\n    1.4142    2.0000    2.0000    1.4142\n\n",
 "cov([0 0; 2 4; 4 8])": "\nans =\n\n     4     8\n     8    16\n\n",
-"corrcoef([0 3; 2 1; 4 -1])": "\nans =\n\n     1    -1\n    -1     1\n\n",
+"corrcoef([0 1; 1 3; 2 2])": "\nans =\n\n    1.0000    0.5000\n    0.5000    1.0000\n\n",
 "quantile([1 3 7 9], [0.25 0.5 0.75])": "\nans =\n\n     2     5     8\n\n",
 "prctile([1 3 7 9], [25 50 75])": "\nans =\n\n     2     5     8\n\n",
 "[lb, ub] = bandwidth([1 2 0; 3 4 5; 0 0 6])": "\nlb =\n\n     1\n\n\nub =\n\n     1\n\n",
