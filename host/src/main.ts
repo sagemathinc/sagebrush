@@ -407,7 +407,7 @@ export function startHost(o: HostOptions) {
         return name || its.length ? `You're ${name ? `@${name}` : "an agent"}${its.length ? `, in project ${its.join(" and ")}` : ""}.` : "";
       },
       onLimited: (meta) => accounts.limited(meta),
-      onSignedOut: (meta) => accounts.signedOut(meta), signedInNow: (meta) => accounts.signedInNow(meta), freeAt: (meta) => accounts.freeAt(meta), goesOn: o.goesOn,
+      onSignedOut: (meta) => accounts.signedOut(meta), signedInNow: (meta) => accounts.signedInNow(meta), freeAt: (meta) => accounts.freeAt(meta), wakesPaused: () => !!watches?.isPaused(), goesOn: o.goesOn,
       onEvent: (e) => { transport?.notify("chat.event", { event: e }); chatIndex?.added(e); usage?.added(e); },
       onList: () => transport?.notify("chat.list", { chats: chats!.list() }),
       augment, standing: (meta) => (meta.agent === "codex" ? standingNotes(notesFor(meta.id)) : ""),

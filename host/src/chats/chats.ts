@@ -97,6 +97,8 @@ export type ChatsOptions = {
   signedInNow?: (meta: ChatMeta) => Promise<boolean>;
   /** its turn ended as its subscription's limit was reached: when one it can use has room (ms), null if that isn't known */
   freeAt?: (meta: ChatMeta) => number | null;
+  /** whether the person has paused what wakes agents here: no turn goes on by itself meanwhile */
+  wakesPaused?: () => boolean;
   /** (tests) how long it is till a turn goes on by itself (goes-on.ts), and till a sign-in is looked at again */
   goesOn?: Partial<GoesOnTimes> & { signIn?: readonly number[] };
   /** the agent's name, and what it's in (messages.ts), for the list */
@@ -638,7 +640,7 @@ export class Chats {
     if (!l) return null;
     const since = this.activity.get(l)!.activeSince, turns = this.turnEnds.get(chat)!, end = turns.lastEnd(), asks = this.openApprovals(chat)[0], n = this.queued.get(chat)?.length, more = n ? { queued: n } : {};
     if (this.running.has(chat)) return { ...(asks ? { is: "person", at: asks.at } : { is: "working", at: since }), ...more };
-    if (end?.kind && end.kind !== "stopped") return { is: "ended", at: end.at, kind: end.kind, ...(turns.stuck ? { stuck: true as const } : {}), ...(turns.goesOn ? { again: turns.goesOn.again.at } : {}), ...more };
+    if (end?.kind && end.kind !== "stopped") return { is: "ended", at: end.at, kind: end.kind, ...(turns.stuck ? { stuck: true as const } : {}), ...(turns.goesOn && !this.o.wakesPaused?.() ? { again: turns.goesOn.again.at } : {}), ...more };
     const q = this.questions.get(chat)!.open().at(-1);
     return { ...(q ? { is: "person", at: q.at } : { is: "idle", at: since }), ...(end ? { last: end.kind ? "stopped" as const : "well" as const } : {}), ...more };
   }
@@ -864,7 +866,7 @@ export class Chats {
   /** How its last turn ended, for the person's list, if not well, nor by their own Stop; till another turn begins. */
   private stoppedOf(chat: string) {
     const t = this.turnEnds.get(chat)!, e = t.lastEnd();
-    return e?.kind && e.kind !== "stopped" ? { stopped: { turn: e.turn, kind: e.kind, at: e.at, ...(e.says ? { says: e.says } : {}), ...(t.twice || t.stuck ? { twice: true as const } : {}), ...(t.stuck ? { stuck: true as const } : {}), ...(t.goesOn ? { again: t.goesOn.again.at } : {}) } } : {};
+    return e?.kind && e.kind !== "stopped" ? { stopped: { turn: e.turn, kind: e.kind, at: e.at, ...(e.says ? { says: e.says } : {}), ...(t.twice || t.stuck ? { twice: true as const } : {}), ...(t.stuck ? { stuck: true as const } : {}), ...(t.goesOn && !this.o.wakesPaused?.() ? { again: t.goesOn.again.at } : {}) } } : {};
   }
   /** A conversation's open questions, whole, in the order asked. */
   openQuestions(id: string): Question[] { return this.questions.get(id)?.open() ?? []; }
@@ -1197,7 +1199,7 @@ export class Chats {
     if (over < 0) return this.setTimer(chat);
     // (the computer was off since: what was asked then is old, and the person says whether it still matters)
     if (over > this.times.late) { turns.lapse(); this.saysEnded(l); this.o.onList?.(); return; }
-    if (this.paused || this.hurried || this.running.has(chat) || this.queued.get(chat)?.length || this.ungiven.has(chat) || this.payOwed(l)) return this.setTimer(chat, true);
+    if (this.paused || this.hurried || this.o.wakesPaused?.() || this.running.has(chat) || this.queued.get(chat)?.length || this.ungiven.has(chat) || this.payOwed(l)) return this.setTimer(chat, true);
     const turnId = newTurnId(), all = turns.left, ids = new Set(all.map((x) => x.turn)), was = Object.fromEntries(all.map((x) => [x.turn, x]));
     const given = all.flatMap((x) => this.givenTo(l, x.turn)).filter((m) => !(typeof m.again === "string" && m.again in was)).map((m) => {
       const q = this.questions.get(chat)!.answered(String(m.id));
