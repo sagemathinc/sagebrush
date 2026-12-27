@@ -29,7 +29,14 @@ def partial_fraction_decomposition(self):
         for p in parts:
             q = q - p
         return q.numerator(), parts
-    q, r = n.quo_rem(d)
+    if type(d).__name__ == "PolynomialInexact":
+        f = -(-self)  # (with a monic denominator)
+        q, r = f._num._quo_rem(f._den)
+        if d.degree() < 2:
+            return q, [FractionFieldElement(r, f._den)] if r else []
+        # (the factors are those of the denominator as given: a multiple root of (3*y - 1)^3 is lost when 1/27 is rounded)
+    else:
+        q, r = n.quo_rem(d)
     P = d.parent()
     parts = []
     facs = list(d.factor())

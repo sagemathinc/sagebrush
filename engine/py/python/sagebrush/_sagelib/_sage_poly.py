@@ -1796,6 +1796,23 @@ def polygen(base=None, name="x"):
     return PolynomialRing(base or ZZ, name).gen()
 
 
+def hash_key(x):
+    """x, or for a plain Fraction (an element of QQ inside the library) the
+    Rational equal to it: Sage's elements that contain
+    rationals hash them through it.
+
+    EXAMPLES::
+
+        sage: from _sage_poly import hash_key  # sagebrush only
+        sage: from fractions import Fraction
+        sage: hash(hash_key(Fraction(int(1), int(2)))) == hash(1/2), hash(1/2) == hash(0.5), hash(2/1) == hash(2.0)  # sagebrush only
+        (True, False, True)
+    """
+    if type(x) is _F and x._denominator != 1:
+        return _sa().Rational._from_coprime_ints(x._numerator, x._denominator)
+    return x
+
+
 def poly_hash(terms):
     """The hash of the polynomial sum c * prod(v^e) over terms {monomial: c},
     a monomial a sorted tuple of (variable name, exponent > 0): a constant
@@ -1806,8 +1823,8 @@ def poly_hash(terms):
     if not t:
         return hash(0)
     if list(t) == [()]:
-        return hash(t[()])
-    return hash(frozenset((m, hash(c)) for m, c in t.items()))
+        return hash(hash_key(t[()]))
+    return hash(frozenset((m, hash(hash_key(c))) for m, c in t.items()))
 
 
 def _polynomial_slice_stop(f, s):
@@ -2447,6 +2464,12 @@ class Polynomial:
             # polynomials in different variables are different
             return False
         if o is None:
+            import _sage_rpoly
+            if type(other).__name__ != "RealIntervalElement" and not _sage_rpoly._known(type(other), _sage_rpoly._FINITE):
+                # (a real or complex number: over its field, each coefficient converted first)
+                r = _sage_rpoly.equals_number(iter(self._c), other)
+                if r is not None:
+                    return r
             if len(self._c) < 2 and type(other).__name__ in _VALUES_OF_CONSTANTS:
                 return self[0] == other
             return NotImplemented
