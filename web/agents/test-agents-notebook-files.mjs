@@ -226,6 +226,21 @@ try {
   await open("/proj/mine.ipynb", 7);
   const own = await run(4);
   ok("NF-own", own === "changed outside", "the person's own runs all the same", own);
+
+  // ---- where the frame can't be had, as without a network: the first run finds that out, and isn't lost
+  B.handlers.add((m) => { if (m.method === "Fetch.requestPaused" && m.sessionId === P.sessionId) void P.send("Fetch.failRequest", { requestId: m.params.requestId, errorReason: "InternetDisconnected" }); });
+  await P.send("Fetch.enable", { patterns: [{ urlPattern: "*/runner/*" }] });
+  await go();
+  await open("/proj/theirs.ipynb", 4);
+  await begin(1);
+  const off = await ask();
+  ok("NF-away", /can't run "theirs\.ipynb" safely/.test(off ?? "") && !(await P.ev(`window.__workers.some((u) => /sagebrush-worker/.test(u))`)), "the frame can't be had: one from elsewhere is asked about at its first run, and hasn't run", off);
+  await press("Don't run it"); await idle();
+  ok("NF-away-no", !(await P.ev(`window.__workers.some((u) => /sagebrush-worker/.test(u))`)) && /can't start the sealed frame/.test(await out(1)), "…no: it isn't", await out(1));
+  await go();
+  await open("/proj/mine.ipynb", 7);
+  const away = await run(4);
+  ok("NF-away-own", away === "changed outside", "the person's own runs at its first run, once", away);
 } catch (e) {
   ok("NF-run", false, "the run threw: " + String(e?.stack ?? e).slice(0, 600));
 } finally { await B.close(); server?.kill(); }

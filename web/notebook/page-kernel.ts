@@ -49,6 +49,8 @@ const tests = /^(localhost|127\.0\.0\.1|\[::1\])$/.test(globalThis.location?.hos
 const RUNNER = !(tests && new URLSearchParams(location.search).get("runner") === "0") && globalThis.crossOriginIsolated === true && RUNNER_BROWSER;
 // (set once the sealed frame didn't start here: what comes after doesn't wait for one again)
 let gaveUp = false;
+// (without a network it can't be had: once there is one, it's tried again)
+if (typeof addEventListener === "function") addEventListener("offline", () => addEventListener("online", () => { gaveUp = false; }, { once: true }));
 /** What the notebooks of this page may change and read: the record the notebook page has too. */
 let record: ReturnType<typeof createPermissions> | null = null;
 const perms = () => (record ??= watched(createPermissions()));
@@ -342,7 +344,8 @@ const trusted = new Set<string>();
 const isPlain = (w: any) => !(w instanceof RunnerWorker) || !!w.inner;
 /**
  * The worker a notebook's Python runs in here: in the sealed frame. Where that can't start, the page's own for the
- * person's own notebook (`own`, asked then); for another, only once they say so. `key`: the notebook's.
+ * person's own notebook (`own`, asked then); for another, only once they say so. `key`: the notebook's. The run that found it
+ * out goes there too (handOver): the frame never had it.
  */
 export function sealedWorker(o: { site: string; name?: string; key: string; title(): string; own(): boolean; shown(): boolean }): any {
   const plain = () => new Worker(new URL("sagebrush-worker.js", o.site), { type: "module", name: o.name ?? "" });
@@ -355,13 +358,13 @@ export function sealedWorker(o: { site: string; name?: string; key: string; titl
       const refuse = () => no("not run: this browser can't start the sealed frame its code runs in");
       if (!o.shown() || !question({
         ref: o.key, kernel: o, text: `This browser can't run "${short(o.title())}" safely.`,
-        note: "Sagebrush runs a notebook's code in a sealed frame, without the network and apart from this page. That frame can't start in this browser. Run it in the page itself only if you trust who wrote it.",
+        note: `Sagebrush runs a notebook's code in a sealed frame, without the network and apart from this page. That frame can't start ${navigator.onLine === false ? "without a network" : "in this browser"}. Run it in the page itself only if you trust who wrote it.`,
         buttons: [{ label: "Run it anyway", run: () => { trusted.add(o.key); yes(); } }, { label: "Don't run it", primary: true, run: refuse }],
         still: () => true, none: refuse,
       })) refuse();
     }, plain);
   };
-  return RUNNER && !gaveUp ? new RunnerWorker(new URL("runner/", o.site).href, { name: o.name ?? "", fallback: instead }) : instead();
+  return RUNNER && !gaveUp ? new RunnerWorker(new URL("runner/", o.site).href, { name: o.name ?? "", fallback: instead, handOver: true }) : instead();
 }
 
 // ---- the site's package set, asked for once
