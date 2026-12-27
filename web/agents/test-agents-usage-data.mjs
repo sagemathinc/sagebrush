@@ -98,6 +98,16 @@ ok(csv(["a", "b"], [["=1+1", 2], [' "x", y', -3], ["@SUM", 0], ["\t=2", 1], ["pl
   l[0].link.client = was; U.set("7"); await settle();
   const f = await U.rows(["one", "away", ""]);
   ok(f.not.join() === "away" && f.rows.filter((r) => r.place === "one").map((r) => r.chat).join() === "r0,r1,r2", "the file: page after page of each, and who couldn't be asked", [f.not, f.rows.length]);
+  U.set("today"); await settle();
+  const now = Date.now;
+  try {
+    l[0].link.client = null;
+    const tomorrow = dayAt(dayOf(now()), 1);
+    Date.now = () => tomorrow;
+    U.refresh(); await settle();
+    ok(!of("one").answer && of("one").no, "an offline computer's yesterday is never counted in Today", of("one"));
+  } finally { Date.now = now; }
+
   U.forget();
   ok(U.places().length === 1 && !U.places()[0].answer, "forgotten: nothing of it stays");
   U.stop();

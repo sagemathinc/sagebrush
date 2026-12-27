@@ -74,7 +74,7 @@ export async function unpack(o: Opened, to: Place, known: readonly string[] = []
     const name = free(1); used.add(name); names.set(n, name); put(join(to.chat, "files", name), await member(o, n));
   }
   // (the log, numbered anew, in closed chunks: whole before the host opens it)
-  const settle = new Settle(), { all, dropped } = await events(o, now), texts = noTexts(), refs = /agentfile:files\/([^\s)>"\]`]+)/g;
+  const settle = new Settle(), { all, dropped } = await events(o, now), texts = noTexts(), refs = /agentfile:files\/([^\s)>"'\]`]+)/g;
   const here = (_: string, rest: string) => { let p = rest; try { p = decodeURIComponent(rest); } catch {} const n = names.get("files/" + p); return n ? join(to.files, n) : `${FILE_REF}${rest}`; };
   let seq = 0, cleared: number | undefined, chunk: string[] = [];
   const close = () => { if (chunk.length) put(join(to.chat, "chunks", `${pad(seq - chunk.length + 1)}-${pad(seq)}.jsonl`), chunk.join("\n") + "\n"); chunk = []; };

@@ -60,13 +60,20 @@ export function make(j: Make): Made {
       return given.get(n)!;
     };
     const missing = new Set<string>(), named = new RegExp(`[\`"<(]${j.attachments.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}/((?:[^\\n"\`<>()\\\\]|\\\\.)+)`, "g");
+    const closer = new Map([["`", "`"], ['"', '"'], ["'", "'"], ["<", ">"], ["(", ")"]]);
     const refs = (text: string, attached: boolean) => {
       if (!text.includes("Attachments/")) return text;
       for (const n of there) for (const w of forms(n)) for (const at of [`${j.attachments}/${w}`, `Attachments/${w}`]) {
         if (!text.includes(at) || (!attached && !given.get(n))) continue;
         // (a longer path that only ends so is another file's)
         const re = new RegExp(`(^|[\\s(<"'\`])${at.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?=$|[\\s)>"'\`])`, "g");
-        if (re.test(text)) { const to = place(n); if (to) text = text.replace(re, (_, b) => `${b}${refOf(to)}`); }
+        text = text.replace(re, (match, before, offset) => {
+          // Inside quotes a space can be part of a longer, missing name. Only pack an exact match.
+          const end = closer.get(before);
+          if (end && text[offset + match.length] !== end) return match;
+          const to = place(n);
+          return to ? `${before}${refOf(to)}` : match;
+        });
       }
       // (one the person attached that isn't there any more)
       if (attached) for (const m of text.matchAll(named)) if (!missing.has(m[1])) { missing.add(m[1]); lost++; }
