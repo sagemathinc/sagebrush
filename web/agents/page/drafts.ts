@@ -405,6 +405,15 @@ export function earlyDrafts(known: (id: string) => boolean) {
 export function dropOwnEarly() { early = ""; asks(); mend(HOST_EARLY); changeEarly((l) => l.filter((e) => e.page !== page || !ofHost(e.chat))); doneApart(); }
 /** A chat that's gone: nothing typed for it stays. */
 export function forgetEarly(...ids: string[]) { mend(HOST_EARLY); changeEarly((l) => l.filter((e) => !(ids.includes(e.chat) && ours(e)))); }
+/** Whether much of `is` came at once (pasted): more than anybody types between two writes. */
+function pasted(was: string, is: string): boolean {
+  const n = Math.min(was.length, is.length);
+  if (is.length < 500) return false;
+  let i = 0, j = 0;
+  while (i < n && was.charCodeAt(i) === is.charCodeAt(i)) i++;
+  while (j < n - i && was.charCodeAt(was.length - 1 - j) === is.charCodeAt(is.length - 1 - j)) j++;
+  return is.length - i - j >= 500;
+}
 export function putDraft(id: string, text: string, now = false) {
   if (waits(id)) {
     early = text;
@@ -417,6 +426,9 @@ export function putDraft(id: string, text: string, now = false) {
     return;
   }
   if (draftsPending.get(id) !== text) when.set(id, Date.now());
+  // (a pasted text is stored before the page lays it out: a long one takes a slow computer seconds, and a browser gives a tab
+  //  that is closed meanwhile half a second to store anything, then ends it)
+  now ||= pasted(draftsPending.get(id) ?? had.get(id) ?? "", text);
   draftsPending.set(id, text);
   fresh.add(id);
   tooLong.delete(id);

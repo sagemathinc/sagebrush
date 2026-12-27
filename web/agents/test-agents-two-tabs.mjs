@@ -12,7 +12,7 @@ import { inParts } from "./test-parts.mjs";
 import { browser, fakeAgent, pair } from "./a14-cases.mjs";
 
 const here = new URL(".", import.meta.url).pathname;
-const mine = await inParts(import.meta.url, 7, 54);
+const mine = await inParts(import.meta.url, 7, 55);
 let failures = 0;
 const ok = (c, msg, detail) => { console.log((c ? "ok   " : "FAIL ") + msg + (!c && detail !== undefined ? "  " + JSON.stringify(detail).slice(0, 1200) : "")); if (!c) failures++; };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -217,11 +217,12 @@ try {
     // (a second tab's words are kept by the rules of any draft)
     const MAX = 512 * 1024, TOTAL = 2 * MAX, EARLY = "sb-host-early-v1", beside = async () => JSON.parse(await S.ev(`localStorage.getItem("${EARLY}") ?? "[]"`)), stored = async () => JSON.parse(await S.ev(`localStorage.getItem("sagebrush-agents-drafts-v1") ?? "{}"`));
     const unkept = (T) => T.ev(`(() => { const n = document.querySelector('#draft-unkept'); return n?.checkVisibility() ? n.textContent : ''; })()`), size = async () => JSON.stringify(await stored()).length + JSON.stringify(await beside()).length;
-    const shut = async (T) => { await B.send("Target.closeTarget", { targetId: T.targetId }); await sleep(500); };
+    const shut = async (T) => { await B.send("Target.closeTarget", { targetId: T.targetId }); await until("the tab closed", async () => !(await B.send("Target.getTargets")).targetInfos.some((t) => t.targetId === T.targetId)); await sleep(500); };
     // (a long text reaches out of the window: its box is opened by a click on its block, not on a place; one paragraph after
     //  another taken out, so the text is all there is)
     const put = async (T, text) => { await front(T); await T.until(`!!document.querySelector("#editor textarea, #editor .mb-block")`); await T.ev(`(document.querySelector("#editor textarea") ?? (document.querySelector("#editor .mb-block").click(), 0), true)`); await T.until(`!!document.querySelector("#editor textarea")`); while (await T.ev(`(() => { const b = document.querySelector("#editor .mb-block"); if (!b) return false; b.click(); document.querySelector("#editor textarea").select(); return true; })()`)) await T.key("Backspace", { windowsVirtualKeyCode: 8 }); await T.ev(`(document.querySelector("#editor textarea").select(), true)`); if (text) await T.send("Input.insertText", { text }); else await T.key("Backspace", { windowsVirtualKeyCode: 8 }); };
-    const fill = async (T, text) => { await put(T, text); await sleep(500); };
+    // (and stored, as the draft or beside another tab's, or said not to be: a long text takes a loaded computer seconds)
+    const fill = async (T, text) => { await put(T, text); await sleep(500); if (text) await until("the text stored, or said not to be", async () => (await T.ev(`((id, text) => JSON.parse(localStorage.getItem("sagebrush-agents-drafts-v1") ?? "{}")[id] === text || JSON.parse(localStorage.getItem("${EARLY}") ?? "[]").some((e) => e.chat === id && e.text === text))(document.querySelector("#threads .thread.on")?.dataset.thread, ${JSON.stringify(text)})`)) || !!(await unkept(T))); };
     /** a new chat with a draft in the first tab, and in `n` others words of their own there */
     const inTabs = async (title, first, ...others) => { await front(S); await newChat(S); await note(S, title); await sleep(800); const id = await S.ev(`document.querySelector("#threads .thread.on").dataset.thread`), all = []; for (const _ of others) { const T = await tab(); await goTo(T, id); all.push(T); } await fill(S, first); for (const [i, T] of all.entries()) await fill(T, others[i]); return { id, all }; };
     /** another chat shown, and this one again, faster than a draft is written */
@@ -374,6 +375,15 @@ try {
         }
         for (const x of [a, b, c]) await write(S, x, "");
       }
+    }
+    if (mine(6)) {
+      // (a long text pasted, and the page then busy laying it out, for longer than the browser waits for a tab that's closed)
+      const { all: [U] } = await inTabs("pasted", "first", "");
+      await U.ev(`(addEventListener("input", () => setTimeout(() => { for (const t = Date.now(); Date.now() - t < 4000; ); }), { once: true }), true)`);
+      await put(U, "pasted ".repeat(3000).trim()); await shut(U);
+      const there = (await beside()).map((e) => e.text.length).join(); await again(S);
+      ok(there === "20999" && await shows(S, "first " + "pasted ".repeat(3000).trim()), "a long text pasted, and the tab closed at once on a slow computer: it's kept", [there, (await box(S)).slice(0, 40)]);
+      await put(S, ""); await sleep(600);
     }
     if (mine(6)) {
       // (nine chats' words of other pages, each near the limit)
