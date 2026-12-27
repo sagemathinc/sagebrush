@@ -827,6 +827,12 @@ try {
   await press(toggle); await until(`${shown}.querySelectorAll(".me-c .katex").length === 80`);
   const editShift = shifts(fileAt, await atWords());
   ok("FV-md-cold-edit", !editShift.length, "the same long file on Edit", editShift.slice(-3));
+  // The space just typed at the end of a paragraph has to move the caret.
+  for (const type of ["keyDown", "keyUp"]) await send("Input.dispatchKeyEvent", { type, key: "End", code: "End", windowsVirtualKeyCode: 35 });
+  const column = () => ev("getSelection().getRangeAt(0).getBoundingClientRect().left");
+  const columns = [await column()];
+  for (let i = 0; i < 2; i++) { await send("Input.insertText", { text: " " }); columns.push(await column()); }
+  ok("FV-md-spaces-end", columns[2] > columns[1] && columns[1] > columns[0], "each space just typed at the end moves the caret", columns);
   await send("Network.setCacheDisabled", { cacheDisabled: false });
 
   // ---- the classic UI: its pane head as it was

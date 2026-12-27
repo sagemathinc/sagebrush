@@ -436,7 +436,17 @@ export class Editor {
     const isText = (x) => x && (x.t === "text" || x.t === "tag" || x.t === "mark" || (x.t === "nl" && !x.hard));
     const walk = (to, ns, s, e) => {
       ns.forEach((x, i) => {
-        if (x.t === "text") put(to, document.createTextNode(x.text ?? T.slice(x.s, x.e)), x.s, x.e, x.text === undefined ? "t" : "x");
+        // Prose in a file or a cell collapses spaces like the reader. Keep those at the caret at the
+        // end of a paragraph visible as they are typed, including the two for a hard break.
+        if (x.t === "text" && x.text === undefined && this.o.breaks === false && n.type !== "code" && x.e === n.e && /[ \t]/.test(T[x.e - 1])) {
+          let a = x.e;
+          while (a > x.s && /[ \t]/.test(T[a - 1])) a--;
+          if (a > x.s) put(to, document.createTextNode(T.slice(x.s, a)), x.s, a, "t");
+          const tail = h("span");
+          tail.style.whiteSpace = "pre-wrap";
+          put(tail, document.createTextNode(T.slice(a, x.e)), a, x.e, "t");
+          to.append(tail);
+        } else if (x.t === "text") put(to, document.createTextNode(x.text ?? T.slice(x.s, x.e)), x.s, x.e, x.text === undefined ? "t" : "x");
         else if (x.t === "tag") { const t = h("span", "me-tag"); put(t, document.createTextNode(T.slice(x.s, x.e)), x.s, x.e, "t"); to.append(t); }
         else if (x.t === "nl") put(to, document.createTextNode(x.hard || n.type === "code" || this.o.breaks !== false ? "\n" : " "), x.s, x.e, "x");
         else if (x.t === "mark") {
