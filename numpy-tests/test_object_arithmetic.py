@@ -210,7 +210,8 @@ ROWS = [
     # clip
     '[np.clip(x,None,None) is x for x in [O([1,2])]]', 'np.clip(O([1,2]),None,None)', 'np.clip(O([1,2,3]),2,None)', "np.clip(O(['a','c']),'b','d')",
     'np.clip(O([1,5]),2,3,where=[True,False],out=O([7,8]))', 'np.clip(O([1,2]),2,3,out=np.zeros(2))',
-    'np.ptp(O(Q(5)))', 'np.ptp(O([Q(1,2),Q(1,3)]))', 'np.clip(np.arange(3),1,Q(3,2))', 'np.var(O([2-1j,1.5]),dtype=complex)', 'np.dot(O([1]),O([1,2]))',
+    'np.ptp(O(Q(5)))', 'np.ptp(O([Q(1,2),Q(1,3)]))', 'np.clip(np.arange(3),1,Q(3,2))', 'np.clip(np.arange(3,dtype=np.int8),[2**70],300)', 'np.clip(np.arange(3),-2**70,[2**70])', 'np.clip(np.arange(3),2**70,[1])',
+    'np.var(O([2-1j,1.5]),dtype=complex)', 'np.dot(O([1]),O([1,2]))',
     'np.logical_xor(O([1,2]),[0,3],dtype=bool)', 'np.conjugate(O(1j))', 'np.equal.reduce(O([1,2]))',
     # a function without a loop of objects, or without a method
     'np.float_power(O([1]),2)', 'np.exp(2**64)', 'np.sqrt(2**64)', 'np.exp(O([1,2]))', 'O([1+2j]).conjugate()', 'O([1+2j]).conj()',

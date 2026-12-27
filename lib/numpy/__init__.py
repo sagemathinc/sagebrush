@@ -4703,6 +4703,13 @@ def clip(a, a_min=None, a_max=None, out=None, **kw):
     # (strings refused: NumPy has no clip loop for them, even with no bounds)
     r = a if type(a) is ndarray else asarray(a)
     kind = r.dtype.kind
+    if kind in "iu" and (_type(a_min) is _builtins.int or _type(a_max) is _builtins.int):
+        # (a Python int at or past the end of the array's own range is no bound, never an error, as NumPy's)
+        bits = 8 * r.dtype.itemsize - (kind == "i")
+        if _type(a_min) is _builtins.int and a_min <= (-(1 << bits) if kind == "i" else 0):
+            a_min = None
+        if _type(a_max) is _builtins.int and a_max >= (1 << bits) - 1:
+            a_max = None
     if kind == "O" or kw and kw.get("dtype") is object or \
             not (a_min is None or type(a_min) is float or type(a_min) is int and -4611686018427387904 < a_min < 4611686018427387904) and _object_bound(a_min) or \
             not (a_max is None or type(a_max) is float or type(a_max) is int and -4611686018427387904 < a_max < 4611686018427387904) and _object_bound(a_max):
@@ -4718,13 +4725,6 @@ def clip(a, a_min=None, a_max=None, out=None, **kw):
     rk = r.dtype.kind
     # (a sequence, a buffer or an array-protocol object is its array, with that array's dtype)
     a_min, a_max = [asarray(x) if _array_bound(x) else x for x in (a_min, a_max)]
-    if rk in "iu" and (_type(a_min) is _builtins.int or _type(a_max) is _builtins.int):
-        # (a Python int at or past the end of the array's own range is no bound, never an error, as NumPy's)
-        bits = 8 * r.dtype.itemsize - (rk == "i")
-        if _type(a_min) is _builtins.int and a_min <= (-(1 << bits) if rk == "i" else 0):
-            a_min = None
-        if _type(a_max) is _builtins.int and a_max >= (1 << bits) - 1:
-            a_max = None
     dt = None
     # (the usual rule lets every operand into the type found for them: only another one has to be asked)
     strict = casting != "same_kind"
