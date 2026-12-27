@@ -8,14 +8,14 @@ import { hostKey, idbStore, type DeviceKey, type KeyStore } from "./device-key";
 import { b64u, connectHost, hello, portOf, type ConnectOptions, type HostAddress, type HostClient, type Reply, type Way } from "./host-client";
 import { blockedHere, loopbackState, onThisDevice, whyNot, type Failure, type LoopbackState } from "./loopback";
 import { allowedRelay, HOST_ID, NOISE_KEY, relayAddress, type Pairing } from "./pair-url";
-import { HOSTS_KEY, linkEpoch, undoOnForget } from "./sign-out";
+import { HOSTS_ACCOUNT, HOSTS_KEY, linkEpoch, undoOnForget } from "./sign-out";
 
 export type HostRecord = { id: string; name: string; key: string; relay?: string; port?: number; paired: number };
 const KEY = HOSTS_KEY;
 /** Told (on window) when this tab changes its host records: a host paired or forgotten. */
 export const HOSTS_CHANGED = "sb-hosts-changed";
 
-function valid(r: Partial<HostRecord>): r is HostRecord {
+export function valid(r: Partial<HostRecord>): r is HostRecord {
   return typeof r.id === "string" && HOST_ID.test(r.id) && typeof r.key === "string" && NOISE_KEY.test(r.key) && typeof r.name === "string" && r.name.length <= 80
     && (r.relay === undefined || relayAddress(r.relay) === r.relay) && (r.port === undefined || (Number.isInteger(r.port) && r.port > 0 && r.port < 65536))
     && (r.relay !== undefined || r.port !== undefined) && typeof r.paired === "number";
@@ -57,7 +57,13 @@ export function keepPort(id: string, key: string, port: number, storage: Storage
   if (!had || had.port === port) return false;
   try { return keepHost({ ...had, port }, storage); } catch { return false; }
 }
-export function forgetHostRecord(id: string, storage: Storage = localStorage) { put(hostRecords(storage).filter((x) => x.id !== id), storage); }
+/** Keep all of these instead, in one write. */
+export const keepHosts = (list: HostRecord[]) => put(list, localStorage);
+export function forgetHostRecord(id: string, storage: Storage = localStorage) {
+  // (it was put here from the account's list, and what came with it is still to be (account-local.ts finish): not this one again)
+  try { const f = JSON.parse(storage.getItem(HOSTS_ACCOUNT) ?? "null"), l = f?.doing?.hosts; if (Array.isArray(l) && l.some((r) => r.id === id)) { f.doing.hosts = l.filter((r) => r.id !== id); storage.setItem(HOSTS_ACCOUNT, JSON.stringify(f)); } } catch {}
+  put(hostRecords(storage).filter((x) => x.id !== id), storage);
+}
 
 /** The ways to reach a host, the relay first (it works from anywhere), then loopback; `near`: loopback first. */
 export function addressesOf(r: { id?: string; host?: string; key: string; relay?: string; port?: number }, near = false): HostAddress[] {

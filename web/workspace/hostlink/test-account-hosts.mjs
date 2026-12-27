@@ -274,10 +274,12 @@ for (const kind of ["order", "name", "browser"]) for (const dies of [null, "took
     const change = (x, how) => (kind === "name" ? pair(x, { ...hs[4], name: how }) : move(x, kind === "order" ? "five" : "browser", { first: "one", last: "three", five: kind === "order" ? "browser" : null }[how]));
     const was = is(a), warn = console.warn; change(a, "first"); shut.dies = dies; console.warn = () => {}; try { await a.sync(); await b.sync(); } finally { console.warn = warn; } shut.dies = null;
     const first = is(a), all = async () => { for (const x of [shut, other, shut]) await x.sync(); return [is(a), is(b)].join("|"); };
-    return { shut, other, is, change, was, first, all, had: first === is(b) && first !== was };
+    const saved = () => { const list = A.list(); return kind === "name" ? list.hosts.map(h => h.name).sort().join() : [...list.hosts, {name:"browser",place:list.here}].sort((x,y)=>x.place-y.place).map(h=>h.name).join(); };
+    return { saved, shut, other, is, change, was, first, all, had: first === is(b) && first !== was };
   };
   const when = `${kind}, ${dies ? `closed at "${dies}"` : "not closed"}`;
   { const { shut, other, is, change, first, all, had } = await made(); change(other, "last"); const want = is(other); await other.sync(); shut.open(); const now = await all(); ok(had && want !== first && now === `${want}|${want}`, `${when}: changed again in the other browser: that stays`, [first, want, now]); }
+  { const { shut, other, is, change, first, all, had, was, saved } = await made(); change(other, "five"); const want = is(other); await other.sync(); const before = saved(); shut.open(); const now = await all(); ok(had && want === was && before === want && saved() === want && want !== first && now === `${want}|${want}`, `${when}: restored to the original value in the other browser: that stays`, [first, want, now]); }
   { const { shut, is, change, was, all } = await made(); shut.open(); change(shut, "five"); const want = is(shut), now = await all(); ok(want === was && now === `${want}|${want}`, `${when}: put back to how it was in the one that closed, before it looks: so in both`, [was, want, now]); }
 }
 {
@@ -323,6 +325,84 @@ for (const kind of ["pin", "unpin", "order", "name", "browser", "host", "gone"])
   const A = account(), a = A.browser("a"), b = A.browser("b", { by: a }), h = machine({ name: "h" }); for (const x of [a, b, a, b]) await x.sync();
   pair(a, h); await a.sync(); const warn = console.warn; console.warn = () => {}; b.dies = "took"; await b.sync(); b.dies = null; console.warn = warn; b.open(); forget(b, h); pair(b, { ...h, name: "again" }); for (const x of [b, a, b, a]) await x.sync();
   ok(names(a) === "again" && names(b) === "again", "a host that came as the page closed, taken out there and paired again: there in both, as it was paired last", [names(a), names(b)]);
+}
+for (const kind of ["name","order","browser","pin","forget"]) for(const dies of [null,"took"]) {
+  const A=account(),a=A.browser("a"),b=A.browser("b",{by:a}),hs=["1","2","3","4","5"].map(name=>machine({name})),c=chat();
+  for(const h of hs)pair(a,h);
+  pin(a,hs[0],c); await a.sync();
+  const warn=console.warn; b.dies=dies;console.warn=()=>{};try{await b.sync();}finally{b.dies=null;console.warn=warn;}
+  const view=x=>kind==="pin"?!!pins(x):kind==="order"||kind==="browser"?order(x).join():names(x);
+  const first=view(a), label=kind+" "+(dies??"control");
+  ok(first===view(b)&&names(b)==="1,2,3,4,5"&&pins(b)===c,label+" first list visible in fresh B");
+  b.open();
+  if(kind==="name")pair(b,{...hs[4],name:"new"});
+  if(kind==="order"||kind==="browser")move(b,kind==="order"?"5":"browser","1");
+  if(kind==="pin")pin(b,hs[0],c,false);
+  if(kind==="forget")forget(b,hs[4]);
+  const want=view(b);
+  for(const x of [b,a,b,a]) await x.sync();
+  ok(first!==want && view(a)===want&&view(b)===want,label+" local edit before second sync",{first,want,a:view(a),b:view(b)});
+}
+for(const kind of ["host","pin"]) for(const dies of [null,"took","wrote","written"]) for(const again of [null,"took"]){
+ const A=account(), a=A.browser("a"), b=A.browser("b",{by:a}), h=machine({name:"keep"}), x=machine({name:"extra"}), c=chat();
+ pair(a,h);for (const t of [a,b,a,b])await t.sync();
+ const shut=dies==="took"?b:a, other=shut===a?b:a;
+ if(kind==="pin")pin(a,h,c);else pair(a,x);
+ const view=t=>kind==="pin"?!!pins(t):names(t).includes("extra");
+ const warn=console.warn;console.warn=()=>{};shut.dies=dies;
+ await a.sync();await b.sync();shut.dies=null;
+ const setup=view(a)&&view(b);
+ shut.open();if(kind==="pin")pin(shut,h,c,false);else forget(shut,x);
+ shut.dies=again;await shut.sync();shut.dies=null;console.warn=warn;
+ const before=view(shut);shut.open();
+ for (const t of [shut,other,shut])await t.sync();
+ ok(setup&&!before&&!view(shut)&&!view(other),kind+" first "+dies+" then "+again,{setup,before,a:view(a),b:view(b)});
+}
+// A moves the last host to the front. B moves a different host while A's incoming order is still pending.
+for(const stop of [null,HOSTS_ACCOUNT,SIDE_ORDER_KEY]) {
+ const A=account(),a=A.browser("a"),b=A.browser("b",{by:a});
+ for(const name of ["1","2","3","4","5","6","7"])pair(a,machine({name}));
+ for(const x of [a,b,a,b])await x.sync();
+ move(a,"7","1");await a.sync();
+ const warn=console.warn, write=b.store.setItem;
+ let cut=false;b.store.setItem=function(k,v){if(k===stop&&!cut){cut=true;throw new DOMException("full","QuotaExceededError");}write.call(this,k,v);};
+ console.warn=()=>{};try{await b.sync();}finally{b.store.setItem=write;console.warn=warn;}
+ b.open();const seen=order(b).join();
+ move(b,"5","2");const local=order(b).join();
+ for(const x of [b,a,b,a])await x.sync();
+ ok(cut===!!stop&&order(a).join()==="7,1,5,2,3,4,6,browser"&&order(a).join()===order(b).join(),"separate moves "+stop,{cut,seen,local,a:order(a).join(),b:order(b).join()});
+}
+// B has room for the metadata and runs out when saving the pin. Neither user unpins it.
+{
+  const A = account(), a = A.browser("a"), b = A.browser("b", { by: a }), h = machine(), c = chat();
+  pair(a, h); for (const x of [a,b,a,b]) await x.sync();
+  b.on(() => localStorage.setItem(HOST_CHAT_LISTS, JSON.stringify({[h.id]:[{id:c}]})));
+  pin(a, h, c); await a.sync();
+  const s = b.store, write = s.setItem, warn = console.warn;
+  const size = () => [...s.m].reduce((n,[k,v]) => n+k.length+v.length, 0), cap = size()+86;
+  let refused = "";
+  s.setItem = function(k,v) {
+    if (size() - (this.getItem(k)?.length ?? -k.length) + String(v).length > cap) {
+      refused = k; throw new DOMException("full", "QuotaExceededError");
+    }
+    write.call(this,k,v);
+  };
+  try { console.warn = () => {}; await b.sync(); } finally { s.setItem = write; console.warn = warn; }
+  ok(A.list().pins.length === 1 && pins(a) === c, "still pinned in A before B retries");
+  for (const x of [b,a,b]) await x.sync();
+  ok(A.list().pins.length === 1 && pins(a) === c && pins(b) === c, "a storage failure cannot unpin a chat", {refused,a:!!pins(a),b:!!pins(b),account:A.list().pins.length});
+}
+for(const dies of [null,"took","wrote","written"]) {
+ const A=account(),a=A.browser("a"),b=A.browser("b",{by:a}),h=machine(),c=chat();
+ pair(a,h);pin(a,h,c);for(const x of [a,b,a,b])await x.sync();
+ const shut=dies==="took"?b:a,other=shut===a?b:a;
+ const warn=console.warn;shut.dies=dies;console.warn=()=>{};
+ pin(a,h,c,false);try{await a.sync();await b.sync();}finally{shut.dies=null;console.warn=warn;}
+ const off=!pins(a)&&!pins(b)&&!A.list().pins.length;
+ pin(other,h,c);await other.sync();
+ const on=pins(other)===c&&A.list().pins.length===1;
+ shut.open();for(const x of [shut,other,shut])await x.sync();
+ ok(off&&on&&pins(a)===c&&pins(b)===c&&A.list().pins.length===1,"explicit repin after unpin "+dies,{off,on,a:!!pins(a),b:!!pins(b),account:A.list().pins.length});
 }
 // ---- a store from earlier: the browsers go on from what they have, and what is only there
 {
@@ -400,13 +480,13 @@ for (const kind of ["pin", "unpin", "order", "name", "browser", "host", "gone"])
   ok(again === "h" && names(a) === "h" && names(b) === "h" && !A.list().hosts.some((g) => g.id === x.id), "signed out and in again: what this browser's last list says is gone stays gone, though that one puts it back", [again, names(a), names(b)]);
   // (this browser had that version itself: what it noted then)
   const C = account(), c = C.browser("c"), two = machine({ name: "two" }); await c.sync(); pair(c, h); pair(c, x); pair(c, two); await c.sync(); const had = C.row, at = C.list().hosts.find((g) => g.id === x.id).at; before(C, x); c.kept = c.seen = C.row; C.row.version += 1; c.past.add(C.row);
-  c.on(() => { forgetHostRecord(x.id); const f = JSON.parse(localStorage.getItem(HOSTS_ACCOUNT)); delete f.hosts[x.id]; f.over = { [x.id]: at }; localStorage.setItem(HOSTS_ACCOUNT, JSON.stringify(f)); }); c.past.delete(had); c.open();
+  c.on(() => { forgetHostRecord(x.id); const f = JSON.parse(localStorage.getItem(HOSTS_ACCOUNT)); delete f.hosts[x.id]; delete f.base; f.over = { [x.id]: at }; localStorage.setItem(HOSTS_ACCOUNT, JSON.stringify(f)); }); c.past.delete(had); c.open();
   // (a page that closed before the list said it: noted still. And what such a browser takes out meanwhile is gone here all the same)
   before(C); console.warn = () => {}; c.dies = "took"; await c.sync(); const two2 = names(c); before(C, two); await c.sync(); c.dies = null; console.warn = warn; c.open();
   C.row = had; await c.sync(); ok(two2 === "h,two" && names(c) === "h" && !c.on(() => c.hosts.found().length) && C.list().gone.hosts.some((g) => g.id === x.id), "what this browser itself noted as gone in that version counts, and goes into the list; what such a browser takes out now is gone too", [two2, names(c), C.list().gone]);
   await c.sync(); await c.sync(); ok(!c.on(() => localStorage.getItem(HOSTS_ACCOUNT)).includes('"over"'), "…and isn't kept here once the list says it");
   // (the list this browser took last says nothing of what is gone, and an earlier one turns up: there may be others)
-  const E = account(), e = E.browser("e"), z = machine({ name: "z" }); await e.sync(); pair(e, h); await e.sync(); const first = E.row; before(E); e.kept = e.seen = E.row; e.past.add(E.row); e.past.delete(first); E.row = first; await e.sync();
+  const E = account(), e = E.browser("e"), z = machine({ name: "z" }); await e.sync(); pair(e, h); await e.sync(); const first = E.row; before(E); e.on(() => { const f = JSON.parse(localStorage.getItem(HOSTS_ACCOUNT)); delete f.base; localStorage.setItem(HOSTS_ACCOUNT, JSON.stringify(f)); }); e.kept = e.seen = E.row; e.past.add(E.row); e.past.delete(first); E.row = first; await e.sync();
   ok(E.list().gone.hostsTo > 0 && names(e) === "h", "the last list by such a browser, and an earlier one turns up: that there may be others gone is said", E.list().gone);
   // (a host by nobody known, of a time for which the list doesn't know all that is gone)
   const g = E.browser("g", { by: e }); await e.on(() => e.hosts.approved(g.id)); e.hosts.stop(); await g.sync(); await e.sync();
@@ -632,8 +712,10 @@ for (const own of [false, true]) {
       }
       else if (what === 4 && rnd(6) === 0) { b.on(() => { for (const k of [HOSTS_KEY, HOSTS_ACCOUNT, HOST_CHAT_PINS, SIDE_ORDER_KEY]) localStorage.removeItem(k); }); /* (what never went up is lost, as at any sign-out) */ const up = new Set(A.list().hosts.map((h) => h.name)); for (const nm of here.map((r) => r.name)) if (!up.has(nm) && !B.some((o) => o !== b && names(o).split(",").includes(nm))) alive.delete(nm); for (const [c, by] of off) if (by === i) off.delete(c); for (const [c] of on) if (!A.list().pins.some((p) => p.chat === c)) on.delete(c); log.push([i, "signs out"]); for (const nm of up) if (![...alive.keys()].includes(nm)) alive.set(nm, null); }
       else {
-        const dies = [null, null, null, "took", "wrote", "written"][rnd(6)];
-        if (dies) { const warn = console.warn; console.warn = () => {}; b.dies = dies; await b.sync(); b.dies = null; console.warn = warn; b.shut = true; log.push([i, "closed", dies]); }
+        const dies = [null, null, null, "took", "wrote", "written", "full", "full"][rnd(8)];
+        // (no room in the storage at one of its writes; the page stays open, or not)
+        if (dies === "full") { const at = rnd(6), st = b.store, write = st.setItem.bind(st), warn = console.warn; let k = 0; st.setItem = (key, v) => { if (k++ === at) throw new DOMException("full", "QuotaExceededError"); write(key, v); }; console.warn = () => {}; try { await b.sync(); } finally { console.warn = warn; delete st.setItem; } if (rnd(2)) b.shut = true; log.push([i, "full", at, !!b.shut]); }
+        else if (dies) { const warn = console.warn; console.warn = () => {}; b.dies = dies; await b.sync(); b.dies = null; console.warn = warn; b.shut = true; log.push([i, "closed", dies]); }
         else { await b.sync(); log.push([i, "sync"]); }
       }
     }

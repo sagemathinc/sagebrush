@@ -20,7 +20,7 @@ import { channelText, VOUCHED_KINDS, voucherText, type AccountNamed, type Identi
 import { emptyList, fromEarlier, goneNone, hostEntryText, NewerList, readList, sameList, signerEntryText, withGone, writeList, type AccountList, type ListedHost, type ListedSigner, type ListedVoucher } from "../account-list";
 import type { Chunk, Device } from "../my-files-keys";
 import type { AccountRecord, RecordRead } from "../e2e/account-record";
-import { adopt, aloneHosts, followed, goneBefore, leaveAccount, letIn, setAlone, setIn, setLetIn, setNo, setNot, settle, type Won } from "./account-local";
+import { adopt, aloneHosts, baseOf, followed, goneBefore, leaveAccount, letIn, setAlone, setIn, setLetIn, setNo, setNot, settle, toWrite, written } from "./account-local";
 import { copyHidden, forgetKept, HOSTS_ARRANGED, HOSTS_FORGOTTEN, HOSTS_KEY, linkEpoch, ownerNow } from "./sign-out";
 import { keepOnlyHosts } from "./chat-cache";
 import { forgetHostRecord, hostRecords, HOSTS_CHANGED } from "./hosts";
@@ -234,39 +234,39 @@ export class AccountHosts {
     const ours = async () => (await this.o.ours()) && this.here && linkEpoch() === epoch && this.o.keys.current?.device.id === d.device.id;
     if (!(await ours())) return false;
     const rec = this.o.record?.(d) ?? (await this.record(d)), me = d.device.id;
-    // (what the person changed here goes up with the next try, whatever was written meanwhile)
-    let won: Won | undefined;
     for (let i = 0; i < 6; i++) {
       const r = await rec.read({ orOlder: this.orOlder });
       await this.read(d);
       if (!(await ours())) return false;
       if (r.usable === false && r.why === "waiting") { this.wait(true); return true; }
       // (what this browser took last tells what changed here only while it still has what it took)
-      const took = r.base ? readList(r.base) : null, base = followed(account) ? took : null;
+      const noted = r.base ? readList(r.base) : null, took = baseOf(account, noted, null, me) ?? noted;
       // (with what this browser itself noted as gone, before the list said so)
       const last = withGone(took ?? { ...emptyList(), gone: goneNone() }, goneBefore(account));
       if (r.usable === false && r.why === "removed" && !r.base && !this.orOlder) { this.wait(true); return true; }
       // (one from before what this browser has seen: written over with what it took last; what is only there is asked about)
       const its = r.usable ? readList(r.data) : r.usable === false && r.why === "older" && r.there ? readList(r.there) : null;
-      const all = its && r.usable ? its : its ? fromEarlier(last, its) : last, silent = !(r.usable ? its! : took ?? last).gone;
+      const all = its && r.usable ? its : its ? fromEarlier(last, its) : last, silent = !(r.usable ? its! : took ?? last).gone, base = baseOf(account, noted, all, me);
       await this.check(base, all);
       const before = new Set(hostRecords().map((h) => h.id)), key = await (this.o.signer ?? (async () => (await signKey()).key))().catch(() => undefined);
       if (!(await ours())) return false;
       // (a signing key without its browser's own word goes, but this browser's own, which is signed below)
       const own = (l: AccountList) => ({ ...l, signers: l.signers.filter((s) => this.signerOf(s) || (s.by === me && s.key === key)) }), there = own(all);
       const my = this.browser(me);
-      const s = settle(account, base && own(base), there, me, this.now(), { key, counts: (id) => this.counts(id), adder: (h) => this.signerOf(h), mayAdopt: my?.code === false, silent, gone: last.gone, won });
-      won = s.won;
+      const s = settle(account, base && own(base), there, me, this.now(), { key, counts: (id) => this.counts(id), adder: (h) => this.signerOf(h), mayAdopt: my?.code === false, silent, gone: last.gone });
       await this.swept(before);
       if (r.usable) { if (r.old) this.old = true; await r.took(); }
       this.wait(false);
       this.newer = false;
       const fresh = [...this.fresh].filter((id) => this.browser(id));
-      const want: AccountList = await this.signed(d, { ...s.list, vouchers: await this.vouchers(d, s.list), signers: s.list.signers.filter((x) => this.browser(x.by)?.removed === false) }, key);
+      let want: AccountList = await this.signed(d, { ...s.list, vouchers: await this.vouchers(d, s.list), signers: s.list.signers.filter((x) => this.browser(x.by)?.removed === false), wrote: Object.fromEntries(Object.entries(s.list.wrote).filter(([id]) => this.browser(id)?.removed === false)) }, key);
       const due = !r.usable || !r.current || !sameList(want, readList(r.data)) || this.others().some((x) => x.added > r.at);
       if (due) {
+        // (its number noted here first: a page that closes before the answer knows by it, later, what became of it)
+        want = toWrite(account, want, me);
         const wrote = await rec.write((now) => (same(now, r) ? writeList(want) : null), { orOlder: this.orOlder });
         if (!wrote) continue;
+        written(account, want);
         await wrote.took();
       }
       this.list = want; this.left = s.left; this.otherKey = s.otherKey;
