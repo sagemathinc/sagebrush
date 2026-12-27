@@ -1006,9 +1006,11 @@ class MPolynomialRing_(_ParentMethods):
                 return self(cs[0] if cs else 0)
             raise TypeError("cannot convert %r into %r" % (x, self))
         if type(x).__name__ == "Series":
-            # (an exact series is a polynomial in its variable, or a constant)
+            # (an exact series is a polynomial in its variable, or a constant; over a ring with variables of its own a
+            # coefficient first, and over other fields refused, as in Sage)
             if x.parent() == self._base:
                 return MPolynomial(self, {(0,) * self._n: x} if x else {})
+        if type(x).__name__ == "Series" and _ring_kind(self._base) in ("ZZ", "QQ", "mod", "ff"):
             if x._prec is not None or x._v < 0 and any(x._c):
                 raise TypeError("unable to convert %r to an element of %r" % (x, self))
             if not any(x._c):
