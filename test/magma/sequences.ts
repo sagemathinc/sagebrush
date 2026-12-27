@@ -147,9 +147,6 @@ test("integers put into a sequence over GF(2) by cat:= are counted at what they 
   assert.equal(r.status, 0, r.error?.message ?? r.stdout + r.stderr);
   assert.equal(r.stdout.trim(), "68055 55 0 continued");
 });
-  assert.equal(r.status, 0, r.error?.message ?? r.stdout + r.stderr);
-  assert.equal(r.stdout.trim(), "200001 0 continued");
-});
 
 test("finite field cat:= overwriting a saved copy 40 times at 128 MiB completes, and reads the live heap only a few times", () => {
   const { spawnSync } = require("node:child_process");
