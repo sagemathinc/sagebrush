@@ -6,7 +6,7 @@
 //   - Changes go one after another (`turn`), so a version comes after what is here as it's made.
 import { sha256Hex } from "../../sha256";
 import { hasCredential } from "../../../host/src/secrets";
-import { afterOf, bytesOf, check, COPY_BYTES, COPY_MAX, Gone, goesNow, isSigned, type Kept, namesAll, placesOf, type Rec, type Said, sinceOf, textOf, THREAD_MAX, topOf, trustedKeys, VERSIONS_MAX, type Went as WentThread, wordsIn } from "../../../host/src/global/records";
+import { afterOf, bytesOf, check, COPY_BYTES, COPY_MAX, Gone, goesNow, inThread, isSigned, type Kept, namesAll, placesOf, type Rec, type Said, sinceOf, textOf, THREAD_MAX, topOf, trustedKeys, VERSIONS_MAX, type Went as WentThread, wordsIn } from "../../../host/src/global/records";
 import { everTheirs, wordRoom } from "../../../host/src/global/hostword";
 import { LetGo, openShares, spent, whatWent } from "../../../host/src/global/shares";
 import { signedBy, type SignKey } from "../../workspace/hostlink/sign-key";
@@ -157,12 +157,21 @@ export async function openCopy(o: CopyOptions) {
     if (s.went) o.tell?.(left);
     return s.went;
   });
+  /** A page from before threads were cleared out, open in another tab, wrote in one that went: a thread again, for all. */
+  async function wroteOld() {
+    const l = [...rows.values()].filter((r) => inThread(r.rec) && gone.over(r.rec.of) && !gone.stayed(r.rec.of, r.id)), again: Again = { gone: [], letGo: [] };
+    if (!l.length) return;
+    for (const r of l) { const g = gone.back(r.rec.of); if (g) again.gone.push(g); }
+    await store(l, again);
+    tell(l.map((r) => r.id));
+  }
   /** Another tab wrote: ids, what it told of. afresh: it can't say what else. */
   const heard = (ids: string[], afresh = false) => turn(async () => {
     if (afresh) goneRev = -1;
     // (what couldn't be read now is among all that's read the next time)
     const s = await o.db.since(ids, { gone: goneRev, letGo: letGoRev }).catch((e) => { goneRev = -1; throw e; }), x = over ? null : have(s, ids);
     if (x) tell(x.news, false);
+    if (x?.news.length) await wroteOld();
   });
   /** Whose word is the person's, looked at again when a browser was vouched for, or no longer. */
   function settle() {
@@ -174,6 +183,7 @@ export async function openCopy(o: CopyOptions) {
   const tell = (ids: string[], elsewhere = true) => { rev++; if (elsewhere && ids.length) o.tell?.(ids); for (const f of [...listeners]) { try { f(ids); } catch (e) { console.warn("global:", e); } } };
   have(stored);
   setBack();
+  await wroteOld().catch(() => {});
 
   const room1 = (r: Rec) => wordRoom(r, isSigned(r.by) && keys.has(r.by.key), r.kind === "host" ? everTheirs([key.key], all.values()) : keys, all.values());
   /** Why there's no room for one more, or null. `with1`: of the same, about to be kept with it; `more`: of any. */

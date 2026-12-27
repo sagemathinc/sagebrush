@@ -357,6 +357,18 @@ const nid = (i) => `${Date.now().toString(36)}-${i.toString(16).padStart(8, "0")
     ok(early === "false,false" && !!M.board.get(th(42)), "…nor is anything else that is there read as either", early);
     for (const x of [Q, N, M]) { x.carry.stop(); x.copy.stop(); }
   }
+  // ---- a page from before threads were cleared out, open in another tab, still shows one that went, and somebody writes there
+  {
+    const tabs = tabsOf(), A = await tabs.open(), B = await tabs.open(), t = th(51), start = said("post", t, words(511, "Which day?", "Swim"), who), reply = said("post", t, words(512, "One more thing"), { ...who, host: "hostB" }, start), id = idOf(reply), old = () => A.db.rows.set(id, { id, rec: reply, got: at(), from: "hostB", there: true });
+    await A.copy.add([start], "hostA"); await tabs.heard(); for (const w of ["there", "whole"]) await A.copy.mark(A.copy.ids(), w); await days(61, A.copy); await tabs.heard(); const went = A.copy.over(t) && B.copy.over(t);
+    // (it stores it as it did, and tells the tabs)
+    const shows = (x) => x.board.get(t)?.posts.map((p) => p.text).join() ?? ""; old(); await B.copy.heard([id]); await tabs.heard(); const now = [A, B].map(shows), N = await tabs.open();
+    ok(went && now.every((x) => x === "One more thing") && [A, B, N].every((x) => shows(x) === "One more thing" && !x.copy.over(t)), "somebody writes in a thread that went, in an earlier version of the page that still shows it: the thread is there again, in every tab", [went, ...[A, B, N].map(shows)]);
+    // (with no tab of this version open to hear it)
+    for (const w of ["there", "whole"]) await A.copy.mark(A.copy.ids(), w); await days(61, A.copy); await tabs.heard(); const again = A.copy.over(t); old(); const M = await tabs.open();
+    ok(again && shows(M) === "One more thing" && !M.copy.over(t), "…also in a page that opens after", [again, shows(M)]);
+    for (const x of [A, B, N, M]) tabs.shut(x);
+  }
   // ---- a part of a thread that went comes, and its start doesn't
   {
     const P = await browser(), O = await browser(), t = th(31), start = said("post", t, words(311, "Which day?", "Dinner"), who);

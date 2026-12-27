@@ -487,6 +487,8 @@ export class Gone {
   }
   has(id: string): boolean { return this.ids.has(id); }
   over(of: string): boolean { return this.of.has(of); }
+  /** that one stayed of a thread that went */
+  stayed(of: string, id: string): boolean { return !!this.of.get(of)?.stayed.includes(id); }
   /** the thread is here again: what was known of it */
   back(of: string): Went | undefined {
     const x = this.of.get(of);
