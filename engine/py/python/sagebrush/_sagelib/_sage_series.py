@@ -570,8 +570,9 @@ class SeriesRing_(_ParentMethods):
                         den = den.add_bigoh(den._v + max(1, _whole(prec) + den._v - num._v))
                     r = self._own(num / den, x)
                 r = r if n else Series(self, 0, [], None)
-            except (ArithmeticError, ValueError):
-                if type(n).__name__ not in ("MPolynomial", "_SeriesPolynomial"):
+            except (ArithmeticError, ValueError, NotImplementedError) as e:
+                # (1/x over RR['x'], whose field of fractions isn't there, is no series over it in any case)
+                if type(n).__name__ not in ("MPolynomial", "_SeriesPolynomial") and not (isinstance(e, NotImplementedError) and _rounded_polynomials(self._base)):
                     raise
                 raise TypeError("unable to convert %s to an element of %r" % (x, self)) from None
             return r.add_bigoh(prec) if prec is not None else r
@@ -726,7 +727,7 @@ class SeriesRing_(_ParentMethods):
         (nor of a ring that coerces into it): it converts by its coefficients, not as a scalar."""
         if type(x).__name__ == "_TowerPolynomial" and not x.parent()._symbolic:
             return not self._in_base(x)
-        if _poly_elt(x):
+        if _polynomial(x):
             # (a polynomial that does not coerce into the base gives its coefficients, whatever its
             # variable: Sage's S(QQ['y'].gen()) over K['x'] is the series x; one that coerces into
             # SR or Frac(QQ['x']) is a constant, _coerces_base)
@@ -907,9 +908,22 @@ def _coerces_into(x, B):
     return not isinstance(P, type) and _ring_coerces(P, B)
 
 
+def _rounded_polynomials(B):
+    """Whether B is a ring of polynomials over rounded numbers, RR['x'] or Qp(5)['x']."""
+    return type(B).__name__ in ("PolynomialRingInexact", "PolynomialRing_padic_")
+
+
 def _ring_coerces(P, B):
     if _same_ring(P, B):
         return True
+    if _rounded_polynomials(B):
+        # (QQ['x'] lies in RR['x'], by the name of the variable)
+        if type(P).__name__ == type(B).__name__ or _poly_base(P):
+            k, K = P.base_ring(), B.base_ring()
+            # (RR and RDF, both of 53 bits, take each other's numbers, so do CC and CDF)
+            both = {type(k).__name__, type(K).__name__} in ({"_RealField", "RealDoubleField_"}, {"ComplexField_", "ComplexDoubleField_"}) and k.precision() == K.precision()
+            return _names(P) == _names(B) and (both or _ring_coerces(k, K))
+        return not (type(P).__name__ == "_TowerRing" or isinstance(P, SeriesRing_)) and _ring_coerces(P, B.base_ring())
     if type(B).__name__ == "_FractionField" and _poly_base(P) and _ring_coerces(P, B.ring()):
         return True
     if _poly_base(P) or type(P).__name__ == "_TowerRing":
