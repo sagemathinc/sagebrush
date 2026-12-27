@@ -83,9 +83,12 @@ export type NotebookChrome = {
   wire(): void;
   /** the file has another name now (`history`: the key its TimeTravel is kept under then) */
   renamed(path: string, address: string | null, history: string | null): void;
-  /** TimeTravel: an edit recorded (doc, its base; "head": the notebook as it is now, whatever was here), and the history opened
-   *  (after wire). `elsewhere`: it was changed where its file is, not in this notebook. */
-  record(doc: unknown, base: unknown, meta?: { elsewhere: true }): void;
+  /** TimeTravel: the notebook as it is here now, a version if something was changed (`kept`: chosen over what another has
+   *  written since, so also if nothing was); */
+  record(doc: unknown, kept?: boolean): void;
+  /** …its file as read, `was` before that (null: taken in place of what was here), a version if no tab has kept it yet; */
+  recordFile(doc: unknown, was: unknown): void;
+  /** …and the history opened (after wire) */
   startHistory(): void;
   /** Python's files: a message of the kernel's (true when it was one) and the files given to a new interpreter */
   pyFileMessage(m: any): boolean;
@@ -436,7 +439,17 @@ export function notebookChrome(o: {
     sec.append(head, el("p", "muted hnb-ttnote", "The cells as they were, version by version, kept in this browser (outputs are not kept). Reverting adds a new version, so it can be undone here too."), viewEl);
     top.append(sec);
     let h: any = null, view: any = null, why = "", store: any = null, begun: Promise<void> | null = null;
-    const queue: { doc: any; base: any; meta?: { elsewhere: true } }[] = [];
+    // (what isn't kept yet, in order: the history isn't open, or the file's version before it is being looked for)
+    const queue: { doc: any; file?: { was: any; meta?: { elsewhere: true } } }[] = [];
+    let keeping = false;
+    async function keep() {
+      if (keeping) return;
+      keeping = true;
+      for (let x; h && (x = queue.shift()); ) {
+        try { if (x.file) await h.read(x.doc, x.file.was, x.file.meta); else h.typed(x.doc); } catch (e) { console.warn("history:", e); }
+      }
+      keeping = false;
+    }
     const versions = () => h?.versions() ?? [];
     function draw(toEnd = false) {
       const vs = versions(), atEnd = +slider.value === +slider.max;
@@ -490,7 +503,7 @@ export function notebookChrome(o: {
       async open() {
         const at = key;
         const comp = o.comp(), mod = o.mod();
-        queue.push({ doc: comp.snapshot(), base: "head" });
+        queue.unshift({ doc: comp.snapshot(), file: { was: null } });
         try {
           const [hmod, db] = await Promise.all([import(/* @vite-ignore */ new URL("sagebrush-history.js", SITE).href), mod.openHistoryDb()]);
           await histories;
@@ -500,7 +513,7 @@ export function notebookChrome(o: {
           await hh.init();
           if (!alive) return hh.close();
           h = hh;
-          for (const { doc, base, meta } of queue.splice(0)) if (base) h.record(doc, base === "head" ? h.docOfHead() : base, meta);
+          await keep();
           h.on(() => { if (!sec.hidden) draw(false); });
           if (!sec.hidden) draw(true);
         } catch (e) { why = `TimeTravel couldn't load: ${String((e as Error)?.message ?? e).slice(0, 200)}`; if (!sec.hidden) draw(true); }
@@ -511,8 +524,8 @@ export function notebookChrome(o: {
         const p: Promise<void> = Promise.resolve(begun).then(() => store?.renameTo(now)).catch((e: unknown) => console.warn("history:", e)).finally(() => taking.delete(p));
         taking.add(p);
       },
-      record(doc: any, base: any, meta?: { elsewhere: true }) { if (!base) return; if (h) h.record(doc, base === "head" ? h.docOfHead() : base, meta); else queue.push({ doc, base, meta }); },
-      close() { try { h?.close(); } catch {} try { view?.destroy?.(); } catch {} },
+      record(doc: any, file?: { was: any; meta?: { elsewhere: true } }) { queue.push({ doc, file }); void keep(); },
+      close() { try { for (const x of queue.splice(0)) if (!x.file) h?.typed(x.doc); h?.close(); } catch {} h = null; try { view?.destroy?.(); } catch {} },
     };
   }
   const keys = item("Keyboard shortcuts", "Keyboard shortcuts (H in command mode)", "H");
@@ -559,7 +572,8 @@ export function notebookChrome(o: {
       if (!kpop.hidden) drawPop();
       if (history) tt?.renamed(history);
     },
-    record: (doc, base, meta) => tt?.record(doc, base, meta),
+    record: (doc, kept) => tt?.record(doc, kept ? { was: null } : undefined),
+    recordFile: (doc, was) => tt?.record(doc, { was, meta: { elsewhere: true } }),
     startHistory: () => void tt?.start(),
     pyFileMessage,
     pyFilesNow: () => [...pyFiles],
