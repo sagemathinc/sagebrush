@@ -667,7 +667,34 @@ const newChat = (title, model = m.id) => { const c = H.chats.create("open", titl
   script = () => ({ text: "2+2 = ", finish: "length" });
   c = newChat("c18b");
   H.chats.send(c.id, { id: "x18b", text: "hi" });
-  ok(await until(() => finished(c.L).length === 1) && /cut off/.test(allText(c.L)), "(18b) an answer cut off by the output limit says so", allText(c.L));
+  ok(await until(() => finished(c.L).length === 1) && allText(c.L).startsWith("2+2 = 2+2 = 2+2 = 2+2 = \n") && /cut off/.test(allText(c.L)), "(18b) an answer cut off at its length each time: gone on with three times, then it says so", allText(c.L));
+  // (cut off once, in the middle of a word: gone on with in the same message, as one text, and nothing says it was cut)
+  n0 = seen.length;
+  script = (b) => (b.messages.some((x) => /cut off at its length/.test(textOf(x.content))) ? { text: "ntinues here." } : { text: "The proof co", finish: "length" });
+  c = newChat("c18c");
+  H.chats.send(c.id, { id: "x18c", text: "prove it" });
+  ok(await until(() => finished(c.L).length === 1) && allText(c.L) === "The proof continues here." && new Set(events(c.L).filter((e) => e.type === "text_delta").map((e) => e.message)).size === 1 && seen.length - n0 === 2, "(18c) an answer cut off once goes on in the same message, word and all", events(c.L).filter((e) => e.type === "text_delta"));
+  ok(seen.at(-1).body.max_tokens === 32000, "(18d) a reply on OpenRouter has room for 32,000 tokens", seen.at(-1).body.max_tokens);
+  // (what goes on is a tool call written as text: only that is taken back, the words before it stay)
+  script = (b) => (b.messages.some((x) => /written as text/.test(textOf(x.content))) ? { text: "Done." } : b.messages.some((x) => /cut off at its length/.test(textOf(x.content))) ? { text: '{"name":"ls","arguments":{"path":"."}}' } : { text: "First I look. ", finish: "length" });
+  c = newChat("c18e");
+  H.chats.send(c.id, { id: "x18e", text: "look" });
+  ok(await until(() => finished(c.L).length === 1), "(a turn)");
+  { const by = new Map(); for (const e of events(c.L)) { if (e.type === "message_revised") { if ((by.get(e.message)?.r ?? 0) < e.revision) by.set(e.message, { r: e.revision, t: "" }); } else if (e.type === "text_delta" && by.get(e.message)?.r === e.revision) by.get(e.message).t += e.text; }
+    const shown = [...by.values()].map((x) => x.t).filter(Boolean);
+    ok(JSON.stringify(shown) === JSON.stringify(["First I look. ", "Done."]), "(18e) a call written as text after a cut is taken back alone", shown); }
+  // (an endpoint that doesn't give that much room is asked for less, and the run's next request asks for what it took)
+  n0 = seen.length;
+  script = (b) => (b.max_tokens > 8192 ? { status: 400, error: { error: { message: "max_tokens is too large: this model supports at most 8192 completion tokens" } } } : b.messages.some((x) => x.role === "tool") ? { text: "ok" } : { call: { name: "ls", args: { path: "." } } });
+  c = newChat("c18f");
+  H.chats.send(c.id, { id: "x18f", text: "hi" });
+  ok(await until(() => finished(c.L).length === 1) && allText(c.L).startsWith("ok") && JSON.stringify(seen.slice(n0).map((x) => x.body.max_tokens)) === "[32000,8192,8192]", "(18f) an endpoint with less room for a reply: asked for less, once", seen.slice(n0).map((x) => x.body.max_tokens));
+  // (what's left of the key's limit pays for less)
+  n0 = seen.length;
+  script = (b) => (b.max_tokens > 900 ? { status: 402, error: { error: { message: "This request requires more credits, or fewer max_tokens. You requested up to 32000 tokens, but can only afford 900" } } } : { text: "short" });
+  c = newChat("c18g");
+  H.chats.send(c.id, { id: "x18g", text: "hi" });
+  ok(await until(() => finished(c.L).length === 1) && allText(c.L).startsWith("short") && JSON.stringify(seen.slice(n0).map((x) => x.body.max_tokens)) === "[32000,900]", "(18g) the little credit that is left is used for a shorter reply", seen.slice(n0).map((x) => x.body.max_tokens));
 }
 
 {

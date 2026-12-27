@@ -8,6 +8,8 @@
 //   - our fetch: a passing failure tried again (MAX_RETRIES, after 2, 4, 8, 16 s, or the provider's Retry-After, never
 //     longer than RETRY_AFTER_MAX), a ":free" model's rate limit waited out briefly then said plainly, a reasoning
 //     setting the endpoint refuses dropped, and every other failure in our words (words.ts);
+//   - the room a reply has (ROOM, ROOM_OWN), less of it where an endpoint, or what's left of a key's credit, doesn't give
+//     that much; and a reply cut off at its length gone on with, at most CUT_MAX times;
 //   - the loop's guards: the step cap (0: none) with its "one reply left" note; an empty reply asked again once; a tool
 //     call written as text (gpt-oss) run for it, at most twice, with a nudge; the same failing call a third time, or
 //     the same call REPEAT_STOP times in a row, ends the run ("stuck"), never a silent spin.
@@ -97,8 +99,18 @@ export function retryAfterMs(h: string | null, now = Date.now()): number | null 
   return Number.isFinite(t) ? Math.max(0, t - now) : null;
 }
 
+/** What a reply may have at most, thinking, words and a tool call's arguments together: on OpenRouter, and on an endpoint
+ *  of the person's own, whose models often have a small context. What isn't used costs nothing. An endpoint that refuses it
+ *  is asked for less, ROOMS one after the other; what it took is what the run's next requests ask for. */
+export const ROOM = 32_000, ROOM_OWN = 8192;
+const ROOMS = [8192, 2048, 1024];
+const ROOM_REFUSED = /max_tokens|max_completion_tokens|(?:output|completion) tokens|context (?:length|window|size)|maximum context|no (?:allowed )?(?:endpoints|providers)/i;
+/** How many times a reply cut off at its length is gone on with. */
+export const CUT_MAX = 3;
+
 /** The fetch our model requests go by (pi-ai gives it to the OpenAI SDK). */
 function ourFetch(who: string, isOR: boolean, privacy: (() => Privacy) | undefined, said: (m: string) => void, tapOf?: (body: string | undefined) => ((ev: any) => void) | null): typeof fetch {
+  let took = 0;
   return (async (url: RequestInfo | URL, init?: RequestInit) => {
     const t0 = performance.now();
     let body = typeof init?.body === "string" ? init.body : undefined, tries = 0, attempts = 0, freeWaited = 0, freeTries = 0, droppedReasoning = false;
@@ -109,10 +121,15 @@ function ourFetch(who: string, isOR: boolean, privacy: (() => Privacy) | undefin
     for (const k of [...headers.keys()]) if (/^x-stainless/i.test(k)) headers.delete(k);
     init = { ...init, headers };
     const fail = (e: Error): never => { said(e.message); throw e; };
+    const askedRoom = () => { try { return Number(JSON.parse(body ?? "{}")?.max_tokens) || 0; } catch { return 0; } };
+    let least = 0;
+    const lessRoom = (n: number) => { least = n; body = JSON.stringify({ ...JSON.parse(body!), max_tokens: n }); };
+    if (took && askedRoom() > took) lessRoom(took);
     for (;;) {
       attempts++;
       const r = await fetch(url, { ...init, ...(body !== undefined ? { body } : {}) });
       if (r.ok) {
+        if (least) took = least;
         const tap = tapOf?.(body);
         if (!tap || !r.body) return r;
         return new Response(tapSSE(r.body, tap), { status: r.status, statusText: r.statusText, headers: r.headers });
@@ -121,10 +138,14 @@ function ourFetch(who: string, isOR: boolean, privacy: (() => Privacy) | undefin
       const msg = String(j?.error?.message ?? j?.message ?? `HTTP ${r.status}`).slice(0, 400);
       const src = String(j?.error?.metadata?.limit_source ?? "");
       if (privacy && /data policy|privacy|data.collection|zero.data.retention|\bzdr\b/i.test(msg)) fail(new WordsError("no_provider", NO_PROVIDER));
+      // (what's left of the credits, or of the key's limit, pays for less than the whole room: asked for what it does pay)
+      const afford = r.status === 402 ? Math.floor(Number(/can only afford (\d+)/i.exec(msg)?.[1])) : 0;
+      if (afford >= 256 && afford < askedRoom()) { lessRoom(afford); continue; }
       if ((r.status === 402 || r.status === 403) && (src === "openrouter_key_limit" || (r.status === 402 && !src && /key limit|credit limit/i.test(msg)))) fail(new WordsError("credit_limit", CREDIT_LIMIT));
       if (r.status === 402 && (src === "openrouter_credits" || (!src && /insufficient credits|more credits/i.test(msg)))) fail(new WordsError("credit_limit", NO_CREDITS));
       if (r.status === 401) fail(new WordsError("key_refused", `${isOR ? "OpenRouter" : "the endpoint"}: the key was refused (401)`));
       const refused = r.status === 400 || r.status === 404 || r.status === 422;
+      if (refused && ROOM_REFUSED.test(msg)) { const had = askedRoom(), n = ROOMS.find((x) => x < had); if (n) { lessRoom(n); continue; } }
       // (a reasoning setting the endpoint refuses: dropped, once; only if the request has one, never by its prompt's words)
       if (refused && body && !droppedReasoning && /reason/i.test(msg)) {
         let b: any = null;
@@ -171,7 +192,7 @@ export function piOpenAI(o: { base: string; key: () => string; model: string; na
     stream: ({ maxTokens, temperature }) => (m, ctx, opts) => {
       last = null;
       return api.streamSimple(m, ctx, {
-        ...opts, apiKey: o.key() || "none", temperature, maxTokens: Math.max(maxTokens, o.caps?.maxTokens ?? 0), maxRetries: 0, fetch: f, identity: null as any,
+        ...opts, apiKey: o.key() || "none", temperature, maxTokens: o.caps?.maxTokens ?? maxTokens, maxRetries: 0, fetch: f, identity: null as any,
         onPayload: (p: any) => ({
           ...p, ...(o.caps?.reasoning ? { reasoning: o.caps.reasoning } : {}), ...(isOR ? { usage: { include: true } } : {}), ...(o.privacy ? { provider: providerOf(o.privacy()) } : {}),
           ...(webNow() ? { tools: [...(Array.isArray(p.tools) ? p.tools : []), WEB_TOOL], max_tool_calls: WEB_TURN_MAX - turnSearches } : {}),
@@ -189,6 +210,7 @@ const RESULT_MAX = 10_000;
 const clip = (s: string) => (s.length > RESULT_MAX ? s.slice(0, RESULT_MAX) + `\n[... cut: ${s.length - RESULT_MAX} more characters]` : s);
 export const EMPTY_NUDGE = "Your last reply was empty. Reply to the person now: call a tool if you still need one, or give your answer.";
 export const TEXT_CALL_NUDGE = "Your last reply was a tool call written as text, not a call: it has been run for you. Now reply to the person in plain words (or call a tool the proper way).";
+export const CUT_NUDGE = "Your last reply was cut off at its length limit. Go on exactly where it stopped, without repeating anything or saying that it was cut.";
 export const LAST_REPLY = "You have one reply left: give your final answer now.";
 export const STEER_PREFIX = "The person adds, while you work: ";
 
@@ -234,6 +256,8 @@ export type RunOpts = {
   /** the person's words while the run works: taken at each model turn's end */
   steer?: () => string[];
   onText?: (turn: number, delta: string) => void;
+  /** the reply of this model turn was cut off at its length: the next one goes on with it */
+  onCut?: (turn: number) => void;
   /** that model turn's streamed text is taken back (it was a tool call written as text, run for it instead) */
   onRetract?: (turn: number) => void;
   onCall?: (s: Step) => void;
@@ -247,7 +271,7 @@ export type RunOpts = {
 /** Runs `prompt` on Pi's Agent with our tools. */
 export async function runAgentPi(spec: PiSpec, tools: Tools, prompt: string, o: RunOpts): Promise<RunResult> {
   const steps: Step[] = [], errors: string[] = [];
-  let tokensIn = 0, tokensOut = 0, cost = 0, answer: string | null = null, stop: RunStop = "cap", calls = 0, nudged = false, textCalls = 0, truncated = false;
+  let tokensIn = 0, tokensOut = 0, cost = 0, answer: string | null = null, stop: RunStop = "cap", calls = 0, nudged = false, textCalls = 0, cuts = 0, truncated = false;
   const cap = o.maxSteps > 0 ? o.maxSteps : Infinity;
   const toolArgs = new Map(o.specs.map((t) => [t.name, new Set(Object.keys(t.args))]));
   const byId = new Map<string, Step>();
@@ -283,6 +307,8 @@ export async function runAgentPi(spec: PiSpec, tools: Tools, prompt: string, o: 
       if (message.stopReason === "error" || message.stopReason === "aborted") return;
       const noCall = !toolResults.length && !message.content.some((c) => c.type === "toolCall");
       if (noCall && !textOf(message) && !nudged && calls < cap) { nudged = true; agent.steer({ role: "user", content: EMPTY_NUDGE, timestamp: Date.now() }); return { action: "continue" }; }
+      // (cut off in its words: gone on with. One cut off in a tool call wasn't run: Pi tells the model so, which makes it anew)
+      if (noCall && message.stopReason === "length" && textOf(message) && cuts < CUT_MAX && calls < cap && !o.signal.aborted) { cuts++; o.onCut?.(calls); agent.steer({ role: "user", content: CUT_NUDGE, timestamp: Date.now() }); return { action: "continue" }; }
       const tc = noCall ? textToolCall(textOf(message), toolArgs) : null;
       if (tc && textCalls < 2 && calls < cap) {
         textCalls++;
@@ -339,7 +365,7 @@ export async function runAgentPi(spec: PiSpec, tools: Tools, prompt: string, o: 
       if (!tcs.length) {
         const s: Step = { turn: calls, tool: "final", args: { answer: text } };
         if (!text) { s.error = `an empty reply (${m.stopReason})`; s.note = nudged ? "an empty reply again" : "an empty reply: asked again"; }
-        else { answer = text; stop = "final"; if (m.stopReason === "length") truncated = true; }
+        else { answer = text; stop = "final"; truncated = m.stopReason === "length"; }
         steps.push(s); o.onStep?.(s);
         return;
       }
@@ -377,7 +403,7 @@ export async function runAgentPi(spec: PiSpec, tools: Tools, prompt: string, o: 
  *  start (an exchange: from a person's message to the next one), so a tool call never loses its result. */
 export function trimSession(s: AgentMessage[], chars = 60_000): AgentMessage[] {
   let out = s;
-  const nudge = (t: string) => t.startsWith(STEER_PREFIX) || t === EMPTY_NUDGE || t.startsWith(TEXT_CALL_NUDGE) || t === LAST_REPLY;
+  const nudge = (t: string) => t.startsWith(STEER_PREFIX) || t === EMPTY_NUDGE || t === CUT_NUDGE || t.startsWith(TEXT_CALL_NUDGE) || t === LAST_REPLY;
   // (a person's message: Pi keeps it as text, or as parts)
   const textOf = (c: unknown) => (typeof c === "string" ? c : Array.isArray(c) ? c.map((p: any) => (p?.type === "text" ? String(p.text ?? "") : "")).join("") : null);
   const person = (m: AgentMessage) => { if ((m as { role?: string }).role !== "user") return false; const t = textOf((m as { content?: unknown }).content); return t !== null && !nudge(t); };
