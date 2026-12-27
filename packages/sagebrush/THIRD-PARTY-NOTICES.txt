@@ -1171,6 +1171,12 @@ cylinder: nothing.
 
 dates: nothing.
 
+density:
+- `engine/algo-density-dbscan`: The argument checks and messages of scikit-learn's `dbscan`, in `lib/_packs/density_dbscan.py`: see the section scikit-learn.
+- `engine/algo-density-hdbscan`: the single linkage tree, the condensed tree, the selection of clusters and the labels of scikit-learn 1.9.1's
+  `sklearn/cluster/_hdbscan/_linkage.pyx` and `_tree.pyx`, rewritten in Rust; `lib/_packs/density_hdbscan.py` follows
+  `HDBSCAN` of its `hdbscan.py` (BSD 3-Clause, `LICENSE-SCIKIT-LEARN.txt`): see the section scikit-learn.
+
 descent:
 - `engine/algo-descent-curve-fit`: statsmodels 0.15.0's `statsmodels/robust/robust_linear_model.py` (BSD 3-Clause, `LICENSE-STATSMODELS.txt`): the covariance `H1`
   and the scale about zero of its `RLM`, as `m_estimator` and `mad` in `src/fit.rs`.
@@ -1244,13 +1250,21 @@ matfun: nothing.
 
 mesh: nothing.
 
-metrics: nothing.
+metrics:
+- `engine/algo-metrics-rank-metrics`: The test `published` in `tests/values.rs` takes its inputs and printed digits from the examples in the documentation
+  of scikit-learn 1.9.1's `sklearn/metrics/_ranking.py` and `_classification.py` (BSD-3-Clause; the licence is in
+  `LICENSE-SCIKIT-LEARN.txt`). The code follows the conventions of `roc_curve`, `det_curve` and `roc_auc_score` there;
+  no function is taken from them.
 
 mip: nothing.
 
 mixed: nothing.
 
-mixtures: nothing.
+mixtures:
+- `engine/algo-mixtures-gmm-em`: The precision's Cholesky factor by reversed rows and columns (`from_precisions`) is adapted from
+  `_compute_precision_cholesky_from_precisions` of scikit-learn 1.9.1's `sklearn/mixture/_gaussian_mixture.py`, and
+  `lib/_packs/mixtures_gmm_em.py` (the starts, the checks of given parameters and their messages, the choice among several
+  starts) from that file and `sklearn/mixture/_base.py` (BSD-3-Clause).
 
 multiple: nothing.
 
@@ -1276,6 +1290,14 @@ optimize:
 orthogonal: nothing.
 
 panel: nothing.
+
+partition:
+- `engine/algo-partition-birch`: `_CFNode.insert_cf_subcluster`, `_split_node`, `_CFSubcluster` and `Birch._fit` of scikit-learn 1.9.1's
+  `sklearn/cluster/_birch.py` (BSD-3-Clause), rewritten in Rust with an explicit path, and with BETULA's features by default;
+  `lib/_packs/partition_birch.py` has `_hc_cut` of its `sklearn/cluster/_agglomerative.py`.
+- `engine/algo-partition-kmeans-variants`: `MiniBatchKMeans` and `BisectingKMeans` of scikit-learn 1.9.1's `sklearn/cluster/_kmeans.py`,
+  `sklearn/cluster/_k_means_minibatch.pyx` and `sklearn/cluster/_bisect_k_means.py` (BSD-3-Clause), their steps rewritten in
+  Rust; the tests' random numbers follow S. Vigna's splitmix64.c (public domain).
 
 pde: nothing.
 
