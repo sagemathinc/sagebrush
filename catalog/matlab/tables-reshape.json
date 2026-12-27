@@ -17,7 +17,7 @@
     ],
     "differs": [
       "Timetables, and row names as a grouping variable, are not supported yet.",
-      "A grouping variable that is an input variable too, and a grouped result without groups, are refused."
+      "A grouping variable that is an input variable too, a grouped result without groups, and an empty text in a cell array that groups are refused."
     ],
     "status": "partial",
     "see_also": [
@@ -42,6 +42,7 @@
     ],
     "differs": [
       "A table as the output needs OutputVariableNames with groups, and is refused for a table with row names.",
+      "An empty text in a cell array that groups is refused.",
       "Timetables, and row names as a grouping variable, are not supported yet."
     ],
     "status": "partial",
@@ -67,7 +68,9 @@
     ],
     "differs": [
       "One variable at a time; timetables are not supported yet.",
-      "The default sum of integers, a place without a value in an integer or logical variable, and missing indicator values are refused."
+      "The default sum of integers, a place without a value in an integer or logical variable, and missing indicator values are refused.",
+      "An empty text in a cell array that groups, or that is the indicator, is refused.",
+      "Not confirmed: the new variables are in ascending order of the indicator's values; the result has no row names, units or description; with GroupingVariables, variables named in no argument are left out."
     ],
     "status": "partial",
     "see_also": [

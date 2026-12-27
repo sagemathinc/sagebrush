@@ -87,6 +87,10 @@ def groups(name, t, c, in_order):
             v = call("cellstr", 1, v)
         if width(v) != 1 or len(_m._dims(v)) > 2:
             raise _err("%s: the grouping variable '%s' must be a vector." % (name, t.names[j]))
+        if type(v) is Cell and any(_m._istext(x) and not _m._numel(x) for x in v.a):
+            # (ismissing's page counts '' in a cell array as missing; the pages of these functions don't name it)
+            raise _err("%s: an empty text in the cell array '%s', whose values make the groups, is not supported in Sagebrush: whether its rows "
+                       "are left out is not confirmed. Use a string array." % (name, t.names[j]))
         (r, gone), = ranks(v, t.names[j])
         if isinstance(v, ValueObj) and t.n:
             # (a class may keep its missing values as something other than NaN)
@@ -347,7 +351,10 @@ def gap(v, name):
 
 def unstack_(nargout, t, vars, ivar, *args):
     """[U, is] = unstack(S, vars, ivar, GroupingVariables=, ConstantVariables=, NewDataVariableNames=, AggregationFunction=,
-    VariableNamingRule=): a variable's values distributed over new variables, one for each value of ivar"""
+    VariableNamingRule=): a variable's values distributed over new variables, one for each value of ivar
+    Not confirmed, as the page leaves them open: the new variables are in ascending order of the indicator's values; the
+    constant variables come after the grouping variables; without GroupingVariables the row names are left out; with them, the
+    variables named in no argument are; the units of the variables and the table's description are left out."""
     a_table("unstack", t)
     opts = options("unstack", args, ("GroupingVariables", "ConstantVariables", "NewDataVariableNames", "AggregationFunction", "VariableNamingRule"))
     c = variables("unstack", "vars", t, vars)

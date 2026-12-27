@@ -70,6 +70,15 @@ test("unstack: groups in the order of their first rows, new variables in ascendi
     ["unstack(table([1; 2], [\"a b\"; \"aB\"], [1; 2]), 3, 2)", /become the same variable name/], ["unstack(table([1; 2], [1; 2], int8([1; 2])), 3, 2, AggregationFunction=@max)", /no missing value/]]);
 });
 
+test("an empty text in a cell array that makes the groups is refused; in a string array it is a value", () => {
+  const T = ["T = table({''; 'p'; 'p'}, [\"a\"; \"a\"; \"b\"], [1; 2; 3], [\"\"; \"p\"; \"p\"]);"];
+  const no = /an empty text in the cell array 'Var1', whose values make the groups, is not supported/;
+  errors(T, [["unstack(T, 3, 2, GroupingVariables=1)", no], ["unstack(T(:, 1:3), 3, 1)", no], ["varfun(@sum, T, InputVariables=3, GroupingVariables=1)", no],
+    ["rowfun(@sum, T, InputVariables=3, GroupingVariables=1, OutputVariableNames=\"s\")", no]]);
+  same(T, [["height(unstack(T, 3, 2, GroupingVariables=4))", "2"], ["varfun(@sum, T, InputVariables=3, GroupingVariables=4).sum_Var3", "[1; 5]"],
+    ["unstack(T(2:3, 1:3), 3, 2).b", "3"]]);
+});
+
 test("rows2vars: arrays where the classes allow it, else cells; names from the rows or a variable", () => {
   same(["T = table([1; 2], [3; 4], {'u'; 'v'}, VariableNames=[\"a\", \"b\", \"c\"], RowNames=[\"r1\", \"r 2\"]);"], [
     ["rows2vars(T(:, 1:2), VariableNamingRule=\"preserve\")", "table({'a'; 'b'}, [1; 3], [2; 4], VariableNames=[\"OriginalVariableNames\", \"r1\", \"r 2\"])"],
