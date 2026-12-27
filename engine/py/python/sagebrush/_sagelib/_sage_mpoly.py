@@ -5480,8 +5480,45 @@ def _gcd(f, g):
         return MPolynomial(R, {e: v * c for e, v in ph._d.items()})
     r = _gcd_kronecker(f, g)
     if r is None:
-        r = _gcd_field(f, g)
+        try:
+            r = _gcd_field(f, g)
+        except _NoQuotient:
+            r = _gcd_of_short(f, g)
     return _normalize_unit(r)
+
+
+# rounded coefficients leave no gcd: a fraction isn't reduced then, and a person reads a NotImplementedError
+_NoQuotient = type("NotImplementedError", (NotImplementedError,), {"__module__": "builtins"})
+
+
+def _gcd_of_short(f, g):
+    """The gcd of f and g with real floating-point coefficients that are all short, as the rational numbers they are.
+    Coefficients that fill their precision may have been rounded, and a common factor with them: refused.
+
+    EXAMPLES::
+
+        sage: x, y = RR['x,y'].gens(); p = x*y*(5*x + 3); p.gcd(y^2), (y^2).gcd(p), p.gcd(x + y)
+        (y, y, 1.00000000000000)
+        sage: x, y, z = RR['x,y,z'].gens(); (x^2/7 + x*y/3 - x*z).gcd(x*z/7 + y*z/3)
+        Traceback (most recent call last):
+        ...
+        NotImplementedError: the gcd of polynomials with rounded coefficients over Real Field with 53 bits of precision
+    """
+    R, QQ = f._ring, _sa().QQ
+    S, short = R.change_ring(QQ), []
+    for h in (f, g):
+        d = {}
+        for e, c in h._d.items():
+            try:
+                z = complex(c)
+                q = _F(z.real)
+                if z.imag or R._base(QQ(q)) != c or abs(q.numerator).bit_length() > 26 or q.denominator.bit_length() > 26:
+                    raise ValueError
+            except (TypeError, ValueError, ArithmeticError, NotImplementedError):
+                raise _NoQuotient("the gcd of polynomials with rounded coefficients over %s" % (R._base,)) from None
+            d[e] = QQ(q)
+        short.append(S(d))
+    return R({e: R._base(c) for e, c in _gcd(*short).dict().items()})
 
 
 def _kron_data(fs):
@@ -5644,8 +5681,8 @@ def _primitive_rational(h):
 def _gcd_field(f, g):
     """gcd over a field, recursively: as polynomials in one variable with
     coefficients in the others, by contents and primitive remainder
-    sequences (pseudo-division).  It is 1 where rounded coefficients leave
-    no exact quotient by a content."""
+    sequences (pseudo-division).  _NoQuotient where rounded coefficients
+    leave no exact quotient by a content."""
     R = f._ring
     vs = [i for i in range(R._n) if any(e[i] for e in f._d) or any(e[i] for e in g._d)]
     if not vs:
@@ -5665,7 +5702,7 @@ def _gcd_field(f, g):
     c = _gcd_field(cf, cg)
     pf, pg = _exact_div(f, cf), _exact_div(g, cg)
     if pf is None or pg is None:
-        return R.one()
+        raise _NoQuotient
     # primitive PRS in variable i
     a, b = pf, pg
     if _deg(a, i) < _deg(b, i):
@@ -5678,12 +5715,14 @@ def _gcd_field(f, g):
             break
         a, b = b, _primitive_part(r, i)
         if b is None:
-            return R.one()
+            raise _NoQuotient
     if b._d and _deg(b, i) == 0:
         h = R.one()
     else:
         h = _primitive_part(a, i)
-    return R.one() if h is None else _normalize_unit(c * h)
+    if h is None:
+        raise _NoQuotient
+    return _normalize_unit(c * h)
 
 
 def _deg(f, i):
