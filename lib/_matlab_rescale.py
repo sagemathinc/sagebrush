@@ -67,7 +67,7 @@ def _add_pairs(v):
     while v.shape[1] > 1:
         h = v.shape[1] // 2
         a, b, odd = v[:, :h], v[:, h:2 * h], v[:, 2 * h:]
-        # Why this is exact: NOTES.md, "Derivations", 1.
+        # Why this is exact: "Derivations" at the end, 1.
         c = a + b
         w = c - a
         e = c - w
@@ -138,7 +138,7 @@ def _row_means(p, s, k):
     lo = rest - (hi - t)
     m1 = hi / n
     # hi - n*m1 without rounding: m1 in two halves of at most 26 bits, by the
-    # factor 2**27 + 1 (NOTES.md, "Derivations", 2).
+    # factor 2**27 + 1 ("Derivations" at the end, 2).
     c = 134217729.0 * m1
     upper = c - (c - m1)
     m2 = ((hi - upper * n) - (m1 - upper) * n + lo) / n
@@ -303,7 +303,7 @@ def _portion(part, whole, width):
 
 def _product(a, b):
     """a*b as (rounded product, its error), for |a|, |b| in [1/2, 1)."""
-    # Halves by 2**27 + 1, and the error term: NOTES.md, "Derivations", 2, 3.
+    # Halves by 2**27 + 1, and the error term: "Derivations" at the end, 2, 3.
     p = a * b
     c = 134217729.0 * a
     a1 = c - (c - a)
@@ -406,3 +406,35 @@ def rescale(A, l=0.0, u=1.0, inputmin=None, inputmax=None):
         r = np.where(constant, np.where(unbounded, np.nan, low), r)
         r = np.where(missing, np.nan, r)
         return r.astype(A.dtype)
+
+
+# ------------------------------------------------------------------ Derivations
+#
+# Doubles have 53 bits; "unit" is the last place of a number, and fl rounds to nearest. No overflow occurs at the
+# scales used. Fact S: if x and y have the same sign and differ by at most a factor 2, x-y is exact, since it is a
+# multiple of the smaller unit and no larger than the smaller number.
+#
+# 1. _add_pairs. Let c = fl(a+b).
+#    - The error a+b-c is a double: it is a multiple of the smaller operand's unit, and no larger than the smaller
+#      operand, because the larger operand is itself a candidate for c.
+#    - Subtracting the larger operand from c is exact: either a+b was exact by S, or c is within a factor 2 of that
+#      operand, and S applies.
+#    - If |a| >= |b|, then w = c-a is exact, c-w = a, and the result is 0 + (b-w) = a+b-c.
+#    - If |a| < |b| and c is exact, then w = b and the result is 0. Otherwise |c| >= |a|, and w = c-a+h with h the
+#      rounding error of that subtraction. By the two facts above c-w = a-h is exact, and so is a-(c-w) = h. w
+#      differs from b by a few roundings only, so b-w = (a+b-c)-h is exact by S. The sum of the two is a+b-c, a
+#      double, so it is exact too.
+# 2. Two halves by 134217729 = 2^27+1 (_row_means, _product). Scale m to an integer in [2^52, 2^53).
+#    - c = fl((2^27+1)m) and t = fl(c-m), about 2^27*m, lie between 2^79 and about 2^80, so both are multiples of
+#      2^27. Their difference is a multiple of 2^27 of size at most 2^53: exact, with at most 26 bits.
+#    - It equals m minus the rounding error of t, which is an integer of size at most 2^26. So the other half, m -
+#      upper, also fits in 26 bits.
+#    - In _row_means both halves times n are therefore exact for n <= 2^27. hi - upper*n is exact by S. The last
+#      difference is hi - n*m1, a multiple of m1's unit and at most n/2 units, hence exact. For longer samples (over
+#      1 GB of doubles) m2 is only rounded.
+# 3. Error term of _product. With a = a1+a2 and b = b1+b2 as in 2, the four partial products have at most 52 bits
+#    and are exact. For a, b in [1/2, 1):
+#    - p-a1*b1 is a multiple of 2^-54 below 2^-25;
+#    - after a2*b1 is taken off, a multiple of 2^-79 below 2^-26 is left, and after a1*b2 a smaller one: all of
+#      these fit in 53 bits;
+#    - a2*b2 minus the rest is a*b-p, a multiple of 2^-106 of size at most 2^-54, hence exact.
