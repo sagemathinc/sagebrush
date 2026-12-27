@@ -1528,7 +1528,7 @@ def _intersect(B1, B2, n):
 # ---- the Sage-mode surface loaded on first use (lib/_sage_modular.py's
 # Gamma0 and ModularSymbols resolve these names here; Cusp is built here)
 
-from _sage_modular import (Cusps, Gamma0, ModularSymbols, _factor, _gamma0_index, _divisors, _phi,
+from _sage_modular import (Gamma0, ModularSymbols, _factor, _gamma0_index, _divisors, _phi,
                            _positive_level)
 
 def _is_infinite(x):
@@ -1623,6 +1623,7 @@ class _Cusp:
         return self._b == 0
 
     def parent(self):
+        from _sage_modular import Cusps
         return Cusps
 
     def _other(self, x):
