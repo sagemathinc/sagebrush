@@ -191,6 +191,13 @@ def _known(G):
         G._order_value()
 
 
+def _named(G):
+    """Stabilizer, DerivedSubgroup and membership of another group's element (not #G) let Magma name a group that is all
+    of Sym(2) the symmetric group; of a higher degree its order does (MPermGroup.__repr__)."""
+    if isinstance(G, MPermGroup) and G._n == 2 and G._order == 2:
+        G._symmetric = True
+
+
 class _MapNotModelled:
     """The map PermutationGroup< ... > also returns (Magma
     prints it after the group when the constructor is printed): not
@@ -218,6 +225,7 @@ class MPermGroup:
         self._n, self.gens, self._order, self.kind = n, [tuple(g) for g in gens], order, kind
         self.up = up  # (the group it was made in as a subgroup, sub< G | ... >'s G; None for one made alone)
         self.computed = computed
+        self._symmetric = False  # (True: Magma has found it to be all of Sym(n), lib/_magma_classes.py)
         if computed and order == 1:
             self.gens = []
 
@@ -237,8 +245,8 @@ class MPermGroup:
         show_points(self)
         gens = self.public_gens()
         name = _global_name(self)
-        # (once its order is known to be n!, Magma names it the symmetric group; of degree 1, never)
-        kind = "Symmetric group" if self.n > 1 and self._order is not None and self._order == _m._math.factorial(self.n) else self.kind
+        # (once its order is known to be n!, Magma names it the symmetric group; of degree 1 or 2, once its classes are)
+        kind = "Symmetric group" if self._symmetric or self.n > 2 and self._order == _m._math.factorial(self.n) else self.kind
         lines = ["%s %sacting on a set of cardinality %d" % (kind, name + " " if name else "", self.n)]
         if self._order is not None:
             lines.append(_order_text(self._order))
@@ -274,6 +282,7 @@ class MPermGroup:
         if x.G is self:
             return True
         _known(self)
+        _named(self)
         return self._has(x.images)
 
     def _magma_coerce(self, x):
@@ -790,6 +799,7 @@ def stabilizer(G, x, name="Stabilizer"):
         raise MagmaError("Cannot compute stabilizer of this object", "'%s'" % name, True, _m._call_pos(name))
     _refuse_private(G)
     _known(G)
+    _named(G)
     _used(G)
     r = _engine_group(G, "stabilizer", point=x - 1)
     return MPermGroup(G.n, [tuple(y + 1 for y in g) for g in r["gens"]], int(r["order"]), up=G)
@@ -814,6 +824,7 @@ def index(G, H):
 
 def derived_subgroup(G):
     _known(G)
+    _named(G)
     _used(G)
     r = _engine_group(G, "derived_subgroup")
     return MPermGroup(G._n, [tuple(y + 1 for y in g) for g in r["gens"]], int(r["order"]), up=G, computed=_private(G))

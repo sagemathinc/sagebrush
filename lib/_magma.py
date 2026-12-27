@@ -6366,6 +6366,8 @@ def _same(a, b):
     if (isinstance(a, _MFFMat) and _over_numbers(b) and b.base_ring() is _sa.QQ
             or isinstance(b, _MFFMat) and _over_numbers(a) and a.base_ring() is _sa.QQ):
         return False
+    if any(isinstance(x, _MFFPoly) and _zq_poly(y) and y._ring._base is not _sp.ZZ for x, y in ((a, b), (b, a))):
+        return False  # (nor a polynomial over the rationals)
     if isinstance(a, MTuple) and isinstance(b, MTuple):
         # (two of one Cartesian product: <1, 2> cmpeq <1/1, 2> is false, though eq says true)
         from _magma_universe import same_slots
@@ -9933,6 +9935,9 @@ def _bad_types(name, args, pos=None):
         return MagmaError("Bad argument types", "'%s'" % name, True, pos)
     if any(getattr(a, "_marked", False) is True for a in args):
         return _groups().points_refusal()
+    for a in args:
+        if getattr(a, "_count_only", False):
+            return _Refusal(a.msg, a.where)  # (Magma's sequence of classes would be taken: lib/_magma_classes.py)
     # (an argument given by reference, f(~x), is marked "~", as Magma's:
     # the procedure call being made is that intrinsic's, _refcall)
     rc = _REFCALL[0]
@@ -11264,11 +11269,9 @@ def Factorisation(*args, Al=None, Proof=None):
 
 # ------------------------------------------------------------------ polynomials over finite fields
 
-# The work one operation on polynomials over a finite field may take, in
-# products of coefficients (one over an extension field counting as
-# _FFPOLY_EXT of them), admitted before it starts: a product's degrees
-# multiplied, a power's result degree squared (over 2), a division's
-# quotient and divisor degrees multiplied.
+# The work of a computation over a finite field, in products of coefficients
+# (one over an extension field counting as _FFPOLY_EXT of them), admitted
+# before it starts: factorization below, matrices.
 _FFPOLY_WORK = 10 ** 6
 _FFPOLY_EXT = 8
 # Factorization, Roots and IsIrreducible: through the engine's
@@ -11343,7 +11346,7 @@ class _MFFPolyRing(_MPolyVariable):
         return None if c is None else self.P([c])
 
     def _magma_contains(self, x):
-        # (checked against Magma: an integer, the field's elements and the
+        # (checked against Magma: an integer, the field's and its subfields' elements and the
         # ring's polynomials are in it; a rational, another field's element
         # is "Bad argument types")
         if isinstance(x, _MFFPoly):
@@ -11352,7 +11355,7 @@ class _MFFPolyRing(_MPolyVariable):
             raise MagmaError("membership of a polynomial of another ring is not supported yet", "'in'")
         if isinstance(x, _MFunRatElt):
             return _ratfun().in_finite_ring(self, x)
-        if not isinstance(x, _Fraction) and self._const(x) is not None:
+        if not isinstance(x, _Fraction) and self._const(x) is not None or _is_ff(x) and _ffp_meets(self, x):
             return True
         if isinstance(x, (bool, str, MReal, _Fraction)) or _is_ff(x):
             raise MagmaError("Bad argument types", "'in'", True)
@@ -11372,11 +11375,16 @@ class _MFFPolyRing(_MPolyVariable):
                         raise
                     raise MagmaError("Cannot coerce sequence element %d into the coefficient ring" % (k + 1), "'!'", True)
             return _MFFPoly(self, self.P(cs))
-        if isinstance(x, _MFFPoly) and x.R is not self:
+        if isinstance(x, _MFFPoly) and x.R is not self and not _ffp_meets(self, x):
             raise MagmaError("coercion of a polynomial of another ring is not supported yet", "'!'")
         if isinstance(x, _MFunRatElt):
             return _ratfun().into_polynomials(self, x, None)
-        p = self._lift(x)
+        if _is_ff(x):
+            # (as the field takes it: from a subfield, or by value from a larger one)
+            c = _ff_into(self.F, x, paid)
+            p = None if c is None else self.P([c])
+        else:
+            p = _ffp_bring(self, x, "'!'") if isinstance(x, _MFFPoly) or _zq_poly(x) and _ffp_meets(self, x) else self._lift(x)
         if p is None:
             # (a polynomial over the integers or the rationals and an element of another field, by their values)
             y = _ratfun().into_finite_ring(self, x) if _zq_poly(x) or _is_ff(x) or isinstance(x, _MResElt) else None
@@ -11396,21 +11404,22 @@ def _ffpoly_ring(F):
     return R
 
 
-def _ffp_ext(R):
-    return 1 if R.F.n == 1 else _FFPOLY_EXT
-
-
-def _ffp_admit(work, R, what, op):
-    if work * _ffp_ext(R) > _FFPOLY_WORK:
-        raise MagmaError("%s of polynomials over a finite field of more than %d coefficient products is not supported yet"
-                         % (what, _FFPOLY_WORK), "'%s'" % op, True)
+def _ffp_arith(R, count, what):
+    """Python's arithmetic of R's polynomials (lib/_magma_ffmore.py), once
+    the memory for count coefficients is admitted: only an interrupt or
+    memory ends it, whatever its work.  (Measured on Node, the operands
+    apart: a coefficient of a dividend and divisor, the costliest, takes
+    450 bytes over GF(p^2) and 1400 over GF(p^7) with the lists and packed
+    integers it goes through, one of a product 150 to 950.)"""
+    _poly_admit(count * (300 + 200 * R.F.n), "%s of polynomials over %s with %d coefficients" % (what, _gf_name(R.F), count))
+    import _magma_ffmore
+    return _magma_ffmore.arith(R)
 
 
 def _ffp_engine(f, cap, *lens):
     """Whether f's ring takes the engine's nmod_poly for polynomials of
     these lengths (lib/_sage_ff.py's routes: a prime field below 2^63, each
-    length at most cap), so that _FFPOLY_WORK, which bounds the Python
-    loops, does not apply: the engine's own limits and memory ledger do."""
+    length at most cap); else the arithmetic is _ffp_arith's."""
     B = f._ring._base
     return isinstance(B, _sff.IntegerModRing_) and bool(_sff._engine_prime(B)) and max(lens) <= cap
 
@@ -11636,19 +11645,19 @@ def _ffpoly_op(o, a, b, pos):
             raise _incompatible("C", o, a, b, pos)
         if not c:
             raise MagmaError("Argument 2 is not a unit", where, True, pos)
-        return _MFFPoly(R, _ffp_times(R, f, R.P([1 / c]), o))
+        return _MFFPoly(R, _ffp_times(R, f, R.P([1 / c])))
     g = _ffp_bring(R, b, where)
     if o == "+":
         return _MFFPoly(R, f + g)
     if o == "-":
         return _MFFPoly(R, f - g)
     if o == "*":
-        return _MFFPoly(R, _ffp_times(R, f, g, o))
+        return _MFFPoly(R, _ffp_times(R, f, g))
     if o == "/:=":
         # (the quotient stays in the ring: g is to be a unit there)
         if g.degree() != 0:
             raise MagmaError("Argument 1 is not invertible", where, True, pos)
-        return _MFFPoly(R, _ffp_times(R, f, R.P([1 / g._c[0]]), o))
+        return _MFFPoly(R, _ffp_times(R, f, R.P([1 / g._c[0]])))
     if g.degree() < 0:
         raise MagmaError("Division by zero", where, True, pos)
     if o == "/":
@@ -11656,24 +11665,26 @@ def _ffpoly_op(o, a, b, pos):
         if q is None:
             raise MagmaError("a quotient of polynomials over %s is not supported yet" % _gf_name(R.F), where, True, pos)
         return q
-    # f = q*g + r with deg r < deg g (Knuth's Algorithm D: deg f - deg g + 1 steps of deg g + 1 products)
-    m, n = _sff._flen(f), _sff._flen(g)
-    if m >= n and not _ffp_engine(f, _sff._ENGINE_POLY_DIV_MAX, m, n):
-        _ffp_admit((m - n + 1) * n, R, "a division", o)
-    q, r = f.quo_rem(g)
-    return _MFFPoly(R, q if o == "div" else r)
+    return _MFFPoly(R, _ffp_divided(R, f, g)[o == "mod"])
 
 
-def _ffp_times(R, f, g, o):
-    """f * g, admitted by the products the engine or the Python loop makes:
-    that loop passes over the zeros of its first factor."""
+def _ffp_divided(R, f, g, admitted=False):
+    """(q, r) with f = q*g + r and deg r < deg g.  (admitted: the memory is, once for an operation of many steps,
+    since reading the free heap collects it.)"""
     m, n = _sff._flen(f), _sff._flen(g)
-    if not _ffp_engine(f, _sff._ENGINE_POLY_MUL_MAX, m, n):
-        u, v = (sum(1 for c in h._c if c) for h in (f, g))
-        if u * n > v * m:
-            f, g, u, n = g, f, v, m
-        _ffp_admit(u * n, R, "a product", o)
-    return f * g
+    if m < n or _ffp_engine(f, _sff._ENGINE_POLY_DIV_MAX, m, n):
+        return f.quo_rem(g)
+    A = _ffp_arith(R, 0 if admitted else m + n, "a division")
+    q, r = A.divided(A.take(f), A.take(g))
+    return A.give(q), A.give(r)
+
+
+def _ffp_times(R, f, g, admitted=False):
+    m, n = _sff._flen(f), _sff._flen(g)
+    if not m or not n or _ffp_engine(f, _sff._ENGINE_POLY_MUL_MAX, m, n):
+        return f * g
+    A = _ffp_arith(R, 0 if admitted else m + n, "a product")
+    return A.give(A.times(A.take(f), A.take(g)))
 
 
 def _ffp_power(f, e, pos):
@@ -11691,9 +11702,10 @@ def _ffp_power(f, e, pos):
         # (c^(q-1) = 1 for the leading coefficient c)
         return _MFFPoly(R, R.P([R.F.K(0)] * d + [p._c[-1] ** (e % (R.F.q - 1))]))
     # (the longest factor is the last square, f^(2^k) with 2^k the highest binary digit of e: Knuth 4.6.3)
-    if not _ffp_engine(p, _sff._ENGINE_POLY_MUL_MAX, ((n - 1) << (int(e).bit_length() - 1)) + 1):
-        _ffp_admit(d * d // 2, R, "a power", "^")
-    return _MFFPoly(R, p ** e)
+    if _ffp_engine(p, _sff._ENGINE_POLY_MUL_MAX, ((n - 1) << (int(e).bit_length() - 1)) + 1):
+        return _MFFPoly(R, p ** e)
+    A = _ffp_arith(R, 2 * d, "a power")
+    return _MFFPoly(R, A.give(A.power(A.take(p), int(e))))
 
 
 def _ffpoly_eq(a, b, op, pos):
@@ -11702,13 +11714,16 @@ def _ffpoly_eq(a, b, op, pos):
         x, y = (a, b) if isinstance(a, _MFFPolyRing) else (b, a)
         return x._magma_eq(y, op)
     x, y = (a, b) if isinstance(a, _MFFPoly) else (b, a)
-    if isinstance(y, _MFFPoly) and y.R is not x.R:
+    R = _ffp_common(a, b)
+    if R is not None:
+        # (as Magma's: both go into the ring in which it adds them)
+        return _ffp_bring(R, a, "'%s'" % op)._c == _ffp_bring(R, b, "'%s'" % op)._c
+    if _zq_poly(y):
+        raise _incompatible("C", op, a, b, pos)
+    if isinstance(y, _MFFPoly):
         if y.R.F.p != x.R.F.p:
             raise _incompatible("C", op, a, b, pos)
         raise _FFRefusal("comparison of polynomials over two finite fields of one characteristic is not supported yet", "'%s'" % op, True, pos)
-    q = x.R._lift(y)
-    if q is not None:
-        return q._c == x.p._c
     if isinstance(y, (bool, str, MReal)) or isinstance(y, _Fraction) or _is_ff(y):
         raise _bad_types(op, (a, b), pos)
     raise MagmaError("comparison of a polynomial over a finite field with a %s is not supported yet" % _type_of(y), "'%s'" % op, True, pos)
@@ -11741,8 +11756,15 @@ def _ffp_eval(f, x, where):
         d = max(f.p.degree(), 0) * max(x.p.degree(), 0)
         if d > _COLLECT_MAX:
             raise MagmaError("a polynomial of degree more than %d is not supported yet" % _COLLECT_MAX, where, True)
-        _ffp_admit(d * d // 2, R, "a composition", "Evaluate")
-        return _MFFPoly(R, f.p(x.p))
+        # (two neighbouring parts at a time, u + v*x^(2^k): as many coefficients made at each k)
+        _ffp_arith(R, 2 * d, "a composition")
+        parts, g = [R.P([c]) for c in f.p._c], x.p
+        while len(parts) > 1:
+            pairs = zip(parts[::2], parts[1::2] + [R.P([])])
+            parts = [u + _ffp_times(R, v, g, True) if v else u for u, v in pairs]
+            if len(parts) > 1:
+                g = _ffp_times(R, g, g, True)
+        return _MFFPoly(R, parts[0] if parts else f.p)
     c = None if isinstance(x, _Fraction) else R._const(x)
     if c is None:
         if _is_ff(x) and _ffwrap(x.parent()).p == R.F.p:
@@ -11841,41 +11863,41 @@ def _ffp_gcd(args, lcm=False, name=None):
     and the field's elements among them): monic, as Magma's.  name: the
     one it was called by (GCD, LeastCommonMultiple, ...)."""
     R = next(a.R for a in args if isinstance(a, _MFFPoly))
-    canon = "Lcm" if lcm else "Gcd"
-    name = name or canon
+    name = name or ("Lcm" if lcm else "Gcd")
     ps = []
     for a in args:
         p = R._lift(a)
         if p is None:
             raise _bad_types(name, args)
         ps.append(p)
-    # (the whole fold admitted at once, before any step: a Gcd's running
-    # degree never exceeds the first's, an Lcm's the sum so far, HARD-53E-1)
-    work, run = 0, max(ps[0].degree(), 1)
-    for p in ps[1:]:
-        d = max(p.degree(), 1)
-        work += run * d * (2 if lcm else 1)
-        if lcm:
-            run += d
-    _ffp_admit(work, R, "a %s" % canon, name)
     g = ps[0]
     for p in ps[1:]:
         if lcm:
             if not g._c or not p._c:
                 g = R.P([])
                 continue
-            g = (g * p).quo_rem(g.gcd(p))[0]
+            g = _ffp_times(R, _ffp_divided(R, g, _ffp_euclid(R, g, p))[0], p)
         else:
-            g = g.gcd(p)
-    return _MFFPoly(R, g.monic() if g._c else g)
+            g = _ffp_euclid(R, g, p)
+    return _MFFPoly(R, _ffp_times(R, g, R.P([1 / g._c[-1]])) if g._c else g)
+
+
+def _ffp_euclid(R, f, g):
+    """A greatest common divisor of f and g by Euclid's algorithm, up to a
+    constant (0 only of two zeros)."""
+    if _ffp_engine(f, _sff._ENGINE_POLY_GCD_MAX, _sff._flen(f), _sff._flen(g)):
+        return f.gcd(g)
+    _ffp_arith(R, _sff._flen(f) + _sff._flen(g), "a Gcd")
+    while g:
+        f, g = g, _ffp_divided(R, f, g, True)[1]
+    return f
 
 
 def _ffp_resultant(f, g):
     """Resultant of polynomials over a common finite field (integers
     and the field's elements among them, as constants), an element of the
     field: by the Euclidean algorithm, Res(a, b) = (-1)^(deg a deg b)
-    lc(b)^(deg a - deg r) Res(b, r) with r = a mod b, admitted before it
-    starts (each step a division of the running degrees)."""
+    lc(b)^(deg a - deg r) Res(b, r) with r = a mod b."""
     R = next(a.R for a in (f, g) if isinstance(a, _MFFPoly))
     def lift(x):
         p = R._lift(x)
@@ -11902,7 +11924,7 @@ def _ffp_resultant(f, g):
     if a is None or b is None:
         raise _bad_types("Resultant", (f, g), _located("Resultant"))
     F = a.base_ring()
-    _ffp_admit(max(a.degree(), 1) * max(b.degree(), 1), R, "a resultant", "Resultant")
+    _ffp_arith(R, _sff._flen(a) + _sff._flen(b), "a resultant")
     res = F(1)
     while True:
         if not a._c or not b._c:
@@ -11917,7 +11939,7 @@ def _ffp_resultant(f, g):
             if da * db % 2:
                 res = -res
             continue
-        r = a.quo_rem(b)[1]
+        r = _ffp_divided(R, a, b, True)[1]
         if not r._c:
             return F(0)
         if da * db % 2:
@@ -11927,14 +11949,10 @@ def _ffp_resultant(f, g):
 
 
 def _ffp_derivative(f, k):
-    n = max(f.p.degree(), 0)
-    _ffp_admit(n * min(k, n), f.R, "a derivative", "Derivative")
-    p = f.p
-    for _ in range(k):
-        if not p._c:
-            break
-        p = p.derivative()
-    return _MFFPoly(f.R, p)
+    if not k:
+        return f
+    A = _ffp_arith(f.R, _sff._flen(f.p), "a derivative")
+    return _MFFPoly(f.R, A.give(A.derivative(A.take(f.p), k)))
 
 
 # ------------------------------------------------------------------ integers
@@ -14222,6 +14240,8 @@ def Seqint(s, b=None):
             raise _bad_types("Seqint", args)
         if not 0 <= d < b:
             raise _arg_error("Seqint", "Sequence digit %d should be >= 0 and < %d" % (i, b))
+    while x and not x[-1]:
+        x.pop()  # (zeros above the number's digits: they add nothing to it, and no power of b is needed for them)
     # (the result, the power beside it and the products being made)
     _poly_admit(len(x) * b.bit_length() // 2, "Seqint of %d digits" % len(x))
     while len(x) > 1:
@@ -19265,6 +19285,19 @@ def _conjugacy_classes(G):
     (lib/_magma_classes.py, loaded when first used)."""
     import _magma_classes
     return _magma_classes.conjugacy_classes(G)
+
+
+@_signature("NumberOfClasses", "GrpPerm", ret="RngIntElt")
+def _number_of_classes(G):
+    """The number of conjugacy classes of Sym(n), or of an abelian group."""
+    import _magma_classes
+    return _magma_classes.number_of_classes(G)
+
+
+@_signature("Nclasses", "GrpPerm", ret="RngIntElt")
+def _nclasses(G):
+    """NumberOfClasses' other name, as Magma has both."""
+    return _number_of_classes(G)
 
 
 def _perm_subgroup(H, G):
