@@ -3522,6 +3522,62 @@ try {
       "My files: a notebook saved in another tab just after a sync made it: the edit is counted, and sent: " + JSON.stringify({ s, p, t, there: other.text("n.ipynb").slice(0, 200) }));
   }
 
+  // ---- the drive's folder of TimeTravel's versions (tt-hidden.ts), which this page only leaves alone
+  {
+    const { whole, withoutHistories, takesHistories, HISTORY_FOLDER: H, NOT_OURS } = M, base = memClient(), pass = "correct horse battery staple", vid = await VolumeSync.create(base, mockCore, pass);
+    const repo = withoutHistories(await VolumeSync.open(base, mockCore, vid, pass)), all = whole(repo), fetch = (k) => { const l = k.split("/"); return base.read(vid, l[0], l.at(-1)); };
+    const now = async () => { const h = await base.head(); await all.loadIndex(h.index, fetch); return h.snapshot ? all.snapshot(h.snapshot, fetch) : null; };
+    const put = async (changes) => { // (a browser that keeps versions there)
+      const s = await now(), h = await base.head(), e = await all.edit(s, changes.map(([path, t]) => ({ path, bytes: t === null ? null : enc.encode(t), mtime_ms: 5 })), fetch, { device: "dev-x", time_ms: (s?.time_ms ?? 0) + 1 });
+      for (const x of e.objects) await base.putObject(vid, "p", x.sha256, x.bytes);
+      await base.commit(vid, { base_generation: h.generation, snapshot: e.snapshot, index: e.index });
+    };
+    const part = `${H}/doc/ab/cd/x/l.0.jsonl.gz`, names = async (r, s, dir) => (await r.list(s, dir, fetch)).map((n) => n.name).sort().join();
+    await put([["a.txt", "one"], [part, "versions"]]);
+    const s1 = await now(), top = await names(repo, s1, "");
+    await put([[".sagebrush/other.json", "{}"]]);
+    const s2 = await now();
+    ok(top === "a.txt" && (await names(repo, s2, "")) === ".sagebrush,a.txt" && (await names(repo, s2, ".sagebrush")) === "other.json" && (await names(all, s2, ".sagebrush")) === "history,other.json"
+      && (await names(repo, s2, H)) === "" && (await repo.read(s2, part, fetch).catch((e) => e.kind)) === "MissingBlob" && (await repo.holds(s2, part, enc.encode("versions"), fetch)) === false
+      && (await repo.diff(null, s2, fetch)).map((d) => d.path).filter((p) => p.startsWith(H)).length === 0 && dec.decode(await all.read(s2, part, fetch)) === "versions" && withoutHistories(repo) === repo,
+      "the versions' folder is in no list, comparison or read of the drive's files; nor is the folder it is in, for its sake alone");
+    ok((await Promise.all([part, H, ".sagebrush"].map((path) => repo.edit(s2, [{ path, bytes: enc.encode("x"), mtime_ms: 1 }], fetch, { device: "d", time_ms: 9 }).then(() => "made", (e) => e.kind)))).join() === "Unsupported,Unsupported,Unsupported", "…and no file is put in its place");
+    const mem = memWorkspace(), ws = { ...mem, list: async (root) => [...mem.entries.values()].filter((e) => root === "/" || e.path.startsWith(root + "/")), contents: async (e) => e.bytes }, store = memStore();
+    const sync = new VolumeSync(myFilesFiles(ws, { scope: vid, store }), { vid, client: base, device: "dev-a", store });
+    sync.setRepo(repo);
+    const first = await sync.sync(), pulled = [...mem.entries.keys()].filter((p) => mem.entries.get(p).kind !== "folder").sort().join();
+    await mem.putFile("/mine.txt", enc.encode("mine")); await mem.putFile(`/${H}/own.txt`, enc.encode("a file by that name"));
+    const second = await sync.sync();
+    await put([[part, "more versions"]]);
+    const third = await sync.sync(), waits = await sync.pending(), s3 = await now();
+    ok([first, second, third].every((s) => s.state === "idle") && pulled === "/.sagebrush/other.json,/a.txt" && dec.decode(await all.read(s3, part, fetch)) === "more versions" && dec.decode(await all.read(s3, "mine.txt", fetch)) === "mine" && (await names(all, s3, H)) === "doc"
+      && !!(await mem.stat(`/${H}/own.txt`)) && waits.count === 0, "a page that syncs beside it: its files go up and come down, the versions stay as they are, and a file here by that name stays here: " + JSON.stringify({ first, second, third, pulled, waits }));
+    ok([H, `${H}/x`, ".sagebrush"].every((p) => takesHistories(p) && NOT_OURS.test(p)) && [".sagebrush/other/x", ".sagebrush/history-1.json", "a/.sagebrush/history/x"].every((p) => !takesHistories(p) && !NOT_OURS.test(p)), "…the one rule for both");
+    // (a file synced there by an app from before that knew of no such folder: whatever became of it here, it is left as it is in
+    //  the drive, and holds up nothing)
+    const old = (x) => { x.setRepo(all); x.listed = (...l) => x.files.list(...l); x.unsynced = () => false; }, P = `${H}/notes.txt`;
+    for (const [what, change, there] of [
+      ["removed since", (f) => f.del(P)], ["moved out, offline, before the update", (f) => { f.del(P); f.put("moved.txt", "notes"); }, "moved.txt"], ["changed since", (f) => f.put(P, "other notes")],
+      ["as it was", () => {}], ["its folder's own name", (f) => { f.del(P); f.del(".sagebrush"); }, null, ".sagebrush"]]) for (const drive of [false, true]) {
+      if (drive && what.startsWith("its folder")) continue;
+      const base = memClient(), vid = await VolumeSync.create(base, mockCore, pass), all = whole(await VolumeSync.open(base, mockCore, vid, pass)), path = what.startsWith("its folder") ? ".sagebrush" : P;
+      const dev = async (name) => { const files = memFiles(), store = memStore(), open = () => { const x = new VolumeSync(files, { vid, client: base, device: name, store }); x.setRepo(withoutHistories(all)); return x; }; return { files, open }; };
+      const a = await dev("a"), b = await dev("b"), before = (x) => { const s = x.open(); old(s); s.setRepo(all); return s; };
+      a.files.put(path, "notes"); a.files.put("one.txt", "one");
+      const s0 = before(a); await s0.sync(); const sb = before(b); await sb.sync();
+      const same = b.files.names();
+      if (drive) { await change(a.files); a.files.put("another.txt", "nothing related"); }
+      const sa = a.open(), first = await sa.sync();
+      if (!drive) { await change(a.files); a.files.put("another.txt", "nothing related"); }
+      const s1 = await sa.sync(), s2 = await sa.sync(), waits = await sa.pending();
+      await sb.sync();
+      const f = (k) => { const l = k.split("/"); return base.read(vid, l[0], l.at(-1)); }, h = await base.head(); await all.loadIndex(h.index, f);
+      const left = await all.snapshot(h.snapshot, f).then((s) => all.read(s, path, f)).then((x) => dec.decode(x), (e) => e.kind);
+      ok(same === [path, "one.txt"].sort().join() && [first, s1, s2].every((s) => s.state === "idle") && waits.count === 0 && left === "notes" && b.files.text(path) === "notes" && b.files.text("another.txt") === "nothing related" && (!there || b.files.text(there) === "notes"),
+        `a file synced where the versions are kept now, ${what}${drive ? " (before the update)" : ""}: what else changed goes up, and the drive keeps it: ` + JSON.stringify({ same, first, s1, s2, waits, left, b: b.files.names() }));
+    }
+  }
+
   // ---- what agents of one page were given (given.ts): one number, one file
   {
     const g = new Given(5), x = { path: "/a", kind: "file", fid: "x", created: 1, ref: "/a" }, y = { ...x, fid: "y" }, z = { ...x, fid: "z" };
