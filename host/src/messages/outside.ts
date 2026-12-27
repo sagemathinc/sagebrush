@@ -147,7 +147,7 @@ export function openDesk(c: Core, away: ReturnType<typeof openAway>, o: Outsider
     if (!r) return null;
     heardFrom.delete(its); heardFrom.set(its, id);
     if (heardFrom.size > 5000) heardFrom.delete(heardFrom.keys().next().value!);
-    const { at } = away.wasHere(id, m.id, m.to), turn = at === undefined || r.state !== "started" ? undefined : chats.turnOf?.(at, its);
+    const { at } = away.wasHere(id, m.id, m.to), turn = at === undefined || r.state !== "started" || r.unsure ? undefined : chats.turnOf?.(at, its);
     if (at !== undefined && (r.state === "queued" || r.state === "starting" || turn === "runs")) waits.set(at, (waits.get(at) ?? new Set()).add(id));
     return { ...r, ...(turn ? { turn } : {}) };
   }

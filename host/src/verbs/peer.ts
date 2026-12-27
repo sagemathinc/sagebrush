@@ -35,11 +35,11 @@ const idsOf = (o: Record<string, unknown>, k: string): string[] => (Array.isArra
 /** (a kind this host doesn't know is a later version's: unknown) */
 const kindOf = (x: unknown) => (isEndKind(x) ? x : typeof x === "string" ? "unknown" : bad(`kind (${END_KINDS.join(", ")})`));
 const common = (o: Record<string, unknown>) => ({ turn: /^[\w-]{1,60}$/.test(str(o, "turn", { max: 60 })) ? (o.turn as string) : bad("turn"), at: typeof o.at === "number" && Number.isFinite(o.at) && Math.abs(o.at) < 8e15 ? o.at : bad("at"), ...(o.says === undefined ? {} : { says: str(o, "says", { max: 2000 }) }), ...(o.waits === true ? { waits: true as const } : {}), ...(typeof o.again === "number" && o.again > 0 && o.again < 8e15 ? { again: o.again } : {}) });
-const endOf = (o: Record<string, unknown>): EndReport => ({ ...common(o), kind: o.kind === null ? null : kindOf(o.kind), ids: idsOf(o, "ids"), ...(o.answered === undefined ? {} : { answered: idsOf(o, "answered") }), ...(o.never === true ? { never: true as const } : {}), ...(o.asks === true ? { asks: true as const } : {}), ...(o.stuck === true ? { stuck: true as const } : {}), ...(Number.isSafeInteger(o.steps) ? { steps: o.steps as number } : {}) });
+const endOf = (o: Record<string, unknown>): EndReport => ({ ...common(o), kind: o.kind === null ? null : kindOf(o.kind), ids: idsOf(o, "ids"), ...(o.answered === undefined ? {} : { answered: idsOf(o, "answered") }), ...(o.never === true ? { never: true as const } : {}), ...(o.asks === true ? { asks: true as const } : {}), ...(o.stuck === true ? { stuck: true as const } : {}), ...(o.unsure === true ? { unsure: true as const } : {}), ...(Number.isSafeInteger(o.steps) ? { steps: o.steps as number } : {}) });
 const newsOf = (o: Record<string, unknown>): ProjectReport => ({ ...common(o), kind: kindOf(o.kind), project: PROJECT_ID.test(str(o, "project", { max: 40 })) ? (o.project as string) : bad("project"), name: o.name === "" || HANDLE_RE.test(str(o, "name", { max: 40 })) ? (o.name as string) : bad("name") });
 
 export function registerPeerVerbs(t: VerbTable, w: { peers: Peers; messages: Messages; ends: Ends; unstick: Unstick }) {
-  const from = (ctx: CallContext) => { const h = w.peers.host(ctx.peer.id); if (!h) throw new VerbError(ERR.NOT_ALLOWED, "that host doesn't work with this one"); return h.id; };
+  const from = (ctx: CallContext) => { const h = w.peers.host(ctx.peer.id); if (!h) throw new VerbError(ERR.NOT_ALLOWED, "that host doesn't work with this one"); w.peers.heard(ctx.peer.id); return h.id; };
   t.register({ name: "peer.list", params: () => ({}), handler: () => w.peers.list() });
   t.register({
     name: "peer.agents",

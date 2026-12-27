@@ -1179,7 +1179,7 @@ await part("a wake over a restart", async () => {
       const b = open(name);
       if (!may) await free(b, id, 1); else { await settle(); b.W.tick(); await settle(); }
       if (may && evs(b.C, id).some((e) => e.params.event?.type === "text_delta")) ok(first === "A" && got() === "", "…stopped in the ordinary way after its worker answered: not given again", { first, again: got() });
-      else ok(may ? first === "A" && got() === "" && told(b.C, id) === 1 : first === "" && got() === "A" && b.B.used() === 1, `…stopped in the ordinary way ${may ? "as its worker had it: not given again, and the person is told" : "before its worker had it: the next start gives it, once"}`, { first, again: got(), told: told(b.C, id), used: b.B.used() });
+      else ok(may ? first === "A" && got() === "" && told(b.C, id) === 0 && evs(b.C, id).some((e) => e.params.event?.code === "host_stopped") : first === "" && got() === "A" && b.B.used() === 1, `…stopped in the ordinary way ${may ? "as its worker had it: not given again, and its turn says that it was cut off" : "before its worker had it: the next start gives it, once"}`, { first, again: got(), told: told(b.C, id), used: b.B.used() });
       b.stop();
     }
   });
@@ -1248,7 +1248,7 @@ await part("a wake over a restart", async () => {
       process.env.STUB_INIT_DELAY_MS = "50";
       const b = open(`${name}-after`), warned = told(b.C, id);
       if (!may) await free(b, id, 1); else { await settle(); b.W.tick(); await settle(); }
-      ok(n === 2 && got() === (may ? "" : "A") && warned === (may ? 1 : 0), `${how}, and a kill as the turn's end is written, ${may ? "its worker given it: not again, and said once" : "its worker still starting: given at the next start"}`, { n, asked, got: got(), warned });
+      ok(n === 2 && (may ? [asked, got()].filter(Boolean).join() : got()) === "A" && !warned, `${how}, and a kill as the turn's end is written, ${may ? "its worker being given it: it has it, or is given it at the next start, once in all" : "its worker still starting: given at the next start"}`, { n, asked, got: got(), warned });
       b.stop();
     }
   }

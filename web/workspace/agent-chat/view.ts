@@ -101,6 +101,8 @@ export interface Unsent {
   remove?: () => void;
   /** one to a chat on a computer that got no answer: which computer, and what the person can do */
   doubt?: { host: string; /** taken back, which this browser had no room to note */ full?: boolean; back: () => void; again?: () => void };
+  /** one that its agent may have or not, for its host stopped just then (`maybe`): it's sent again, as a new one */
+  again?: () => void;
   /** one that waits for its host: which, and whether it goes by itself once that's back, or asks first (`send`) */
   waits?: { host: string; asks: boolean; full?: boolean; dont: () => void; send?: () => void };
   /** one its host keeps till it has updated: taken back; `off`: no update waits there any more, a turn does */
@@ -122,14 +124,15 @@ export function userNode(e: UserEntry, md: (src: string) => string, un: Unsent =
     `<div class="bubble board-text">${md(e.text)}</div>` +
     answersTag(e) +
     ((e.waits && un.waits?.full) || (e.doubt && un.doubt?.full) ? `<div class="tag" role="status">This browser's storage is full: it couldn't be noted that this isn't to be sent. Leave this page open, or make room: it's tried again.</div>` : e.waits ? `<div class="tag" role="status">${un.waits?.asks ? "Not sent: you wrote this more than a day ago." : `Not sent yet: it goes when ${esc(un.waits?.host ?? "the host")} is back.`}</div>` : e.doubt ? `<div class="tag" role="status">No answer${un.doubt ? ` from ${esc(un.doubt.host)}` : ""} yet: it may have arrived</div>` : e.unsent && !(un.gone !== undefined && e.unsent_why === "page") ? `<div class="tag">${UNSENT[cls(e.unsent_why ?? "", ["full", "over", "disconnected", "run", "page", "turn"]) as "full"] ?? UNSENT.unknown}</div>` : e.steers && un.gone === undefined ? `<div class="tag">${STEERING}</div>` : e.mode === "queued" ? `<div class="tag">${e.receipt_reason === "update" && !un.update?.off ? "Goes once the host has updated" : un.gone !== undefined ? `Queued: ${esc(un.gone)} can't be used here now` : un.waitsFor === undefined ? "Queued: sent when the current turn ends" : `Queued for ${esc(un.waitsFor)}: sent once ${esc(un.waitsFor)} is connected and says it doesn't have it`}</div>` : "") +
+    (e.maybe ? `<div class="tag" role="status">It isn't known whether the agent got this: the host stopped just then</div>` : "") +
     (e.mode === "note" ? `<div class="tag">Note: not sent to the agent</div>` : "") +
     (e.mode === "steer" ? `<div class="tag">${steerTag(e)}</div>` : "") +
     disclosure(e);
-  const doubt = e.doubt && un.doubt, waits = e.waits && un.waits, kept = e.mode === "queued" && un.update;
-  if (doubt || waits || kept || (e.mode === "queued" && (un.send || un.remove))) {
+  const doubt = e.doubt && un.doubt, waits = e.waits && un.waits, kept = e.mode === "queued" && un.update, again = e.maybe && un.again;
+  if (doubt || waits || kept || again || (e.mode === "queued" && (un.send || un.remove))) {
     const row = document.createElement("div");
     row.className = "att-actions";
-    for (const [words, f] of waits ? ([["Send", waits.send], ["Don't send", waits.dont]] as const) : doubt ? ([["Take back", doubt.back], ["Send again", doubt.again]] as const) : kept ? ([["Take back", kept.back]] as const) : [[un.to === undefined ? "Send" : `Send to ${un.to}`, un.send], ["Remove", un.remove]] as const) {
+    for (const [words, f] of waits ? ([["Send", waits.send], ["Don't send", waits.dont]] as const) : doubt ? ([["Take back", doubt.back], ["Send again", doubt.again]] as const) : kept ? ([["Take back", kept.back]] as const) : again ? ([["Send again", again]] as const) : [[un.to === undefined ? "Send" : `Send to ${un.to}`, un.send], ["Remove", un.remove]] as const) {
       if (!f) continue;
       const b = document.createElement("button");
       b.type = "button";

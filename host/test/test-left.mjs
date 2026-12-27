@@ -244,7 +244,8 @@ runningPrograms(${JSON.stringify(dir)}).endLeft(); setTimeout(() => { writeFileS
   ok(await until(() => claudes.filter(([p]) => !alive(p)).length === 1, 5000), "(one agent ended with it, its command stayed)");
   const commands = [list()[1], list()[3]];
   ok(commands.every(alive), "killed outright: its agents' commands still run");
-  await start();
-  ok(await until(() => !list().some(alive), 5000), "started again: what it had left running is ended", list().filter(alive));
+  // (what they never took is given to new ones)
+  const old = list(); await start();
+  ok(await until(() => !old.some(alive), 5000), "started again: what it had left running is ended", old.filter(alive));
 }
 done();

@@ -4,7 +4,10 @@
 //     its own relay, with its own token, so no record can send it, or the token, anywhere else.
 //   - Each host dials every other one and calls only over the connection it dialed (link/dialhost.ts). What it's asked
 //     over the other's is what verbs.ts AND_HOSTS names: records it has. So it takes records, and none are pushed on it.
-//   - One that isn't there is tried again now and then; it dials this one as it comes back, and is dialed back at once.
+//   - One that isn't there is tried again now and then; it dials this one as it comes back, and is dialed back at once. That
+//     may be a moment before the relay knows it again: one that has just shown itself (it dialed this host, or called it) is
+//     tried again soon, not now and then. And as this host is back on the relay itself, or another dials it anew, the
+//     connection it had there is tried: one that doesn't answer is let go of, and made anew. What waits for it goes then.
 import { createHmac } from "node:crypto";
 import { DEFAULTS } from "../defaults.ts";
 import { openCarry } from "../global/carry.ts";
@@ -34,15 +37,15 @@ export type PeersOptions = {
   connected?: (id: string) => void;
   log: (s: string) => void;
   /** (tests) */
-  times?: Partial<{ pingMs: number; awayMs: number; retryMs: number }>;
+  times?: Partial<{ pingMs: number; awayMs: number; retryMs: number; checkMs: number }>;
 };
-type Other = { key: string; host: HostData; call?: HostCall; budget: Budget; busy?: boolean; /** it called while it was being dialed */ again?: boolean; tries: number; last: number; timer?: ReturnType<typeof setTimeout>; ping?: ReturnType<typeof setInterval> };
+type Other = { key: string; host: HostData; call?: HostCall; budget: Budget; busy?: boolean; /** it called while it was being dialed */ again?: boolean; tries: number; last: number; /** when it last showed itself, and when it's dialed next */ seen: number; next: number; /** whether its connection still answers is being asked */ checked?: boolean; timer?: ReturnType<typeof setTimeout>; ping?: ReturnType<typeof setInterval> };
 
 /** An agent outside that is let in; called: what the person's other agents call it, before the @. */
 export type Agent = Outside & { called: string };
 
 export function openPeers(o: PeersOptions) {
-  const { global } = o, me = b64u(o.keys.noise.raw), T = { pingMs: DEFAULTS.hostPingMs, awayMs: DEFAULTS.hostAwayMs, retryMs: DEFAULTS.hostRetryMs, ...o.times };
+  const { global } = o, me = b64u(o.keys.noise.raw), T = { pingMs: DEFAULTS.hostPingMs, awayMs: DEFAULTS.hostAwayMs, retryMs: DEFAULTS.hostRetryMs, checkMs: DEFAULTS.hostCheckMs, ...o.times };
   const outs = new Map<string, Other>();
   // (it takes only: what it has, the others take)
   // (…and nothing more of what a host gave once it isn't one of them)
@@ -82,7 +85,7 @@ export function openPeers(o: PeersOptions) {
     for (const [key, host] of now) {
       const x = outs.get(key);
       if (x) x.host = host;
-      else { const n: Other = { key, host, budget: budget(DEFAULTS.hostCallBurst * 0.9, DEFAULTS.hostCallsPerMinute * 0.9), tries: 0, last: -Infinity }; outs.set(key, n); soon(n, 0); }
+      else { const n: Other = { key, host, budget: budget(DEFAULTS.hostCallBurst * 0.9, DEFAULTS.hostCallsPerMinute * 0.9), tries: 0, last: -Infinity, seen: -Infinity, next: Infinity }; outs.set(key, n); soon(n, 0); }
     }
     o.changed();
     const now1 = JSON.stringify([...lets]);
@@ -97,7 +100,17 @@ export function openPeers(o: PeersOptions) {
   }
   function soon(x: Other, ms: number) {
     clearTimeout(x.timer);
+    x.next = performance.now() + ms;
     if (o.relay && !stopped && outs.get(x.key) === x) x.timer = setTimeout(() => void dial(x), ms);
+  }
+  const wait = (x: Other) => Math.min(T.retryMs, 1000 * 2 ** x.tries);
+  /** Its connection may have ended with nobody here told so: it answers now, or it's made anew. */
+  async function check(x: Other) {
+    const its = x.call;
+    if (!its || x.checked) return;
+    x.checked = true;
+    const t = setTimeout(() => its.close(4408, "no answer"), T.checkMs);
+    try { await its.call("ping", {}); } finally { clearTimeout(t); x.checked = false; }
   }
   async function dial(x: Other) {
     if (x.busy || x.call) return;
@@ -113,10 +126,11 @@ export function openPeers(o: PeersOptions) {
     const r = await dialHost({ relay: o.relay!, keys: o.keys, to: { id: x.host.id, key: x.key }, onNote });
     x.busy = false;
     if (stopped || outs.get(x.key) !== x) { if ("call" in r) r.close(1000, "not linked any more"); return; }
-    const retry = () => Math.min(T.retryMs, 1000 * 2 ** x.tries++) * (0.5 + Math.random() / 2);
+    const retry = () => { const ms = wait(x) * (0.5 + Math.random() / 2); x.tries++; return ms; };
     if ("failed" in r) {
       // (not connected to the relay, or it doesn't know this one yet: it dials as either changes)
-      soon(x, x.again ? 1000 : r.refused || r.failed.code === 4404 ? T.awayMs : retry());
+      //  (unless it has just shown itself: then the relay is about to)
+      soon(x, x.again ? 1000 : r.refused || r.failed.code === 4404 && performance.now() - x.seen > T.awayMs ? T.awayMs : retry());
       return;
     }
     x.call = r;
@@ -166,9 +180,18 @@ export function openPeers(o: PeersOptions) {
     /** A call to one of them, by its id; closed: it isn't connected. */
     call: async (id: string, method: string, params: unknown, within?: number): Promise<Reply> => { const x = [...outs.values()].find((y) => y.host.id === id && y.call); return x ? ask(x, method, params, within) : { closed: { code: 4404, reason: "not connected" } }; },
     /** One of them connected to this one: it's there, so it's dialed too. */
-    came(key: string) { const x = outs.get(key); if (!x || x.call) return; if (x.busy) x.again = true; else soon(x, Math.max(0, x.last + 1000 - performance.now())); },
+    came(key: string) { const x = outs.get(key); if (!x) return; x.seen = performance.now(); x.tries = 0; if (x.call) void check(x); else if (x.busy) x.again = true; else soon(x, Math.max(0, x.last + 1000 - performance.now())); },
+    /** One of them asked something of this one: it's there. */
+    heard(key: string) {
+      const x = outs.get(key), t = performance.now();
+      if (!x) return;
+      x.seen = t;
+      // (not more often than one that can't be reached is tried)
+      const at = Math.max(t, x.last + wait(x));
+      if (!x.call && !x.busy && at < x.next) soon(x, at - t);
+    },
     /** This host is connected to the relay (again). */
-    up() { for (const x of outs.values()) if (!x.call && !x.busy) { x.tries = 0; soon(x, Math.random() * 500); } },
+    up() { for (const x of outs.values()) { x.tries = 0; if (x.call) void check(x); else if (x.busy) x.again = true; else soon(x, Math.random() * 500); } },
     /** For the person: whether this host works with their others, and which are connected. */
     list: () => { others(); return { on: own, relay: !!o.relay, hosts: [...outs.values()].map((x) => ({ id: x.host.id, name: x.host.name, connected: !!x.call })) }; },
     stop() { stopped = true; for (const x of [...outs.values()]) drop(x, "the host is stopping"); carry.stop(); },

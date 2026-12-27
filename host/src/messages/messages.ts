@@ -418,11 +418,11 @@ export function openMessages(o: MessagesOptions) {
     if (same && !(same.expires && same.expires < t)) return `This same message to @${them.handle} is already held; it goes once.`;
     const prev = sends.get(key);
     const prior = prev && o.chats.messageState(toConv, prev.id);
-    const again = prior?.uncertain && prior.told;
+    // (its host stopped as it was being given: nobody knows whether that one came, so this one goes, and says so)
+    const again = prior?.uncertain;
     // (a queue that can't be asked (its conversation can't be opened for now) never says it already waits)
     if (prev && !again && (prev.state === "delivered" || o.chats.get(toConv))) {
       prev.n++;
-      if (prior?.uncertain) return `Your message to @${them.handle} may not have been read. The host stopped during delivery. This retry did not send another copy.`;
       return prev.state === "queued" ? `This same message to @${them.handle} already waits in its queue; it goes once.`
         : `Delivered to @${them.handle} ${Math.round((t - prev.at) / 1000)} s ago already: the same message isn't sent twice.`;
     }

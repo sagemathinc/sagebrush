@@ -192,8 +192,8 @@ await part("the host killed around it", async () => {
   const onWay = (e) => e.method === "chat.receipt" && e.params.state === "dispatching";
   const points = [
     ["before it's written down as on its way", (e) => e.method === "chat.message" && e.params.author === "host" && e.params.steer, "again"],
-    ["as it's given", onWay, "possibly"],
-    ["once it was given, not read", (e) => e.method === "chat.receipt" && e.params.state === "delivered", "maybe"],
+    ["as it's given", onWay, "again"],
+    ["once it was given, not taken up", (e) => e.method === "chat.receipt" && e.params.state === "delivered", "again"],
     ["once it was read", (e) => e.method === "chat.receipt" && e.params.state === "read", "never"],
   ];
   for (const [k, [when, at, then]] of points.entries()) {
@@ -209,8 +209,8 @@ await part("the host killed around it", async () => {
     await nap(100); b.W.tick(); await nap(100); await b.idle(id); b.W.tick(); await nap(100); await b.idle(id);
     // (the turn that was cut off isn't run again; so each one more is the wake's)
     const w = b.wakes(id), told = b.evs(id).filter((e) => e.method === "chat.notice" && /may not have been answered/.test(e.params.text)).length, own = w.filter((x) => x.turn_id);
-    const good = { again: own.length === 1 && !MAYBE.test(own[0].text) && !told, possibly: !own.length && told === 1 && /possibly_delivered/.test(b.states(id, w[0]?.id)), maybe: own.length === 1 && MAYBE.test(own[0].text) && !told, never: !own.length && !told }[then];
-    ok(cut && good, `killed ${when}: ${{ again: "it's given at the next start, once", possibly: "shown as possibly delivered, and not given again", maybe: "it starts a turn, saying it may have come already", never: "nothing more" }[then]}`, { cut, told, w: w.map((x) => [x.turn_id, x.text.slice(-120)]), s: w.map((x) => b.states(id, x.id)) });
+    const good = { again: own.length === 1 && !MAYBE.test(own[0].text) && !told, never: !own.length && !told }[then];
+    ok(cut && good, `killed ${when}: ${{ again: "it's given at the next start, once", never: "nothing more" }[then]}`, { cut, told, w: w.map((x) => [x.turn_id, x.text.slice(-120)]), s: w.map((x) => b.states(id, x.id)) });
     const n = w.length; b.stop();
     const c = open(`${name}-after`, { log: join(work, `${name}.log`) }); await nap(100); c.W.tick(); await nap(150); await c.idle(id);
     ok(c.wakes(id).length === n, "…and the start after that gives nothing more", c.wakes(id).length);

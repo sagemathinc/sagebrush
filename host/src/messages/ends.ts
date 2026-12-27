@@ -44,7 +44,7 @@ type Asked = { id: string; chat: string; to?: string; host?: string; name: strin
 /** One from another host, given to `chat` as `id` (`orig`: that host's own id for it). */
 type Due = { id: string; host: string; orig: string; from: string; chat: string; at: number; answered?: true; told?: EndKind };
 /** What a host is told of its agents' messages: those a turn had, or (why) that were never given to their agent. */
-export type EndReport = { turn: string; at: number; kind: EndKind | null; never?: true; says?: string; waits?: true; steps?: number; asks?: true; /** refused before too: chats/turnends.ts */ stuck?: true; /** when it goes on by itself */ again?: number; ids: string[]; answered?: string[] };
+export type EndReport = { turn: string; at: number; kind: EndKind | null; never?: true; says?: string; waits?: true; steps?: number; asks?: true; /** refused before too: chats/turnends.ts */ stuck?: true; /** nobody can say whether its agent got them */ unsure?: true; /** when it goes on by itself */ again?: number; ids: string[]; answered?: string[] };
 /** …and of its coordinator's project. `name`: the agent's, there. */
 export type ProjectReport = { project: string; name: string; turn: string; at: number; kind: EndKind; says?: string; waits?: true; again?: number };
 type Out = { host: string; at: number; end?: EndReport; news?: ProjectReport };
@@ -141,12 +141,13 @@ export function openEnds(o: EndsOptions) {
   const again = new Set<string>();
 
   // ---- what a sender is told
-  type About = { who: string; at: number; kind: EndKind | null; never?: boolean; says?: string; waits?: boolean; steps?: number; asks?: boolean; reply?: string; stuck?: boolean; again?: number };
+  type About = { who: string; at: number; kind: EndKind | null; never?: boolean; says?: string; waits?: boolean; steps?: number; asks?: boolean; reply?: string; stuck?: boolean; unsure?: boolean; again?: number };
   const message = (l: Asked[]) => `your message of ${utc(l[0].at)} (${q(l[0].about)})${l.length > 1 ? ` and ${l.length - 1} more of yours` : ""}`;
   const said = (x: { kind: EndKind | null; says?: string }) => (x.says ? ` ${x.kind && PROVIDER.has(x.kind) ? "The provider said" : "The error says"}: ${q(x.says)}.` : "");
   function line(l: Asked[], x: About): string {
     const them = `@${x.who}`;
     if (x.never) return `[turn ended] ${them} never got ${message(l)}: ${x.kind === "stopped" ? `the person stopped it, or cleared its chat, before the message was read. ${NOW.stopped(them)}` : `it couldn't be given to it. Send it again if it matters.`}`;
+    if (x.unsure) return `[turn ended] It isn't known whether ${them} got ${message(l)}: its host stopped at ${utc(x.at)}, just as ${l.length > 1 ? "they were" : "it was"} being given. ${l.length > 1 ? "They aren't" : "It isn't"} given again by itself, so that nothing is done twice. If ${l.length > 1 ? "they" : "it"} still matter${l.length > 1 ? "" : "s"}, send ${l.length > 1 ? "them" : "it"} again: the same words go as a new message.`;
     if (!x.kind) return `[turn ended] ${them} finished its turn without an answer to you. It had ${message(l)}, at ${utc(x.at)}.${x.asks ? " It asked the person something, and may be waiting for that." : ""}${x.reply ? ` It wrote last, in its own chat: ${q(x.reply)}.` : ""} Write to it if you still need an answer.`;
     if (x.waits) return `[turn ended] ${them} couldn't begin: ${WHY[x.kind]}.${said(x)} At ${utc(x.at)}, with ${message(l)}. ${l.length > 1 ? "They wait" : "It waits"} there and ${l.length > 1 ? "are" : "is"} given to it once the person has seen to that, so don't send ${l.length > 1 ? "them" : "it"} again. If it can't wait, ask the person or somebody else.`;
     if (x.again) return `[turn ended] ${them}'s turn was cut short: ${WHY[x.kind]}.${said(x)} At ${utc(x.at)}, with ${message(l)}. It goes on by itself at ${utc(x.again)}, so don't send ${l.length > 1 ? "them" : "it"} again. If it can't wait, give the work to somebody else, or ask the person.`;
@@ -181,12 +182,12 @@ export function openEnds(o: EndsOptions) {
     again.delete(chat);
     const mine = st.asked.filter((e) => e.to === chat), theirs = st.due.filter((e) => e.chat === chat);
     const gone = new Set<string>(), told = new Map<string, EndKind>(), out: Out[] = [], heard = new Map<string, Set<string>>();
-    const turns = new Map<string, { end: TurnEnd; mine: Asked[]; theirs: Due[] }>(), last = o.chats.endsOf(chat).at(-1)?.turn;
+    const turns = new Map<string, { end: TurnEnd & { unsure?: true }; mine: Asked[]; theirs: Due[] }>(), last = o.chats.endsOf(chat).at(-1)?.turn;
     let owed = st.owed;
     for (const e of [...mine, ...theirs]) {
       const f = o.chats.fateOf(chat, e.id), here = "about" in e;
       if (f?.is === "ended") {
-        const t = turns.get(f.end.turn) ?? { end: f.end, mine: [], theirs: [] };
+        const t = turns.get(f.end.turn) ?? { end: { ...f.end, ...(f.unsure ? { unsure: true as const } : {}) }, mine: [], theirs: [] };
         if (here) t.mine.push(e); else t.theirs.push(e);
         turns.set(f.end.turn, t);
       } else if (f?.is === "dropped") {
@@ -208,7 +209,7 @@ export function openEnds(o: EndsOptions) {
         for (const e of news) { heard.set(end.turn, (heard.get(end.turn) ?? new Set()).add(`${e.from}@${host}`)); if (!over(e, end)) told.set(e.id, end.kind!); }
         for (const e of its) if (over(e, end)) gone.add(e.id);
         const answered = news.filter((e) => e.answered).map((e) => e.orig), { turn, at, kind, says, waits, steps, asks } = end, stuck = "stuck" in end;
-        if (news.length) out.push({ host, at: now(), end: { turn, at, kind, ...(says ? { says: clean(says) } : {}), ...(waits ? { waits } : {}), steps, ...(asks ? { asks } : {}), ...(stuck ? { stuck } : {}), ...(end.again ? { again: end.again.at } : {}), ids: news.map((e) => e.orig), ...(answered.length ? { answered } : {}) } });
+        if (news.length) out.push({ host, at: now(), end: { turn, at, kind, ...(says ? { says: clean(says) } : {}), ...(waits ? { waits } : {}), steps, ...(asks ? { asks } : {}), ...(stuck ? { stuck } : {}), ...(end.unsure ? { unsure: true as const } : {}), ...(end.again ? { again: end.again.at } : {}), ids: news.map((e) => e.orig), ...(answered.length ? { answered } : {}) } });
       }
     }
     // (each conversation's turns in their order; nothing is written for one that ended well)

@@ -1007,7 +1007,8 @@ await part("a file watch's reach", async () => {
       ok(toolSpecs({ cwd: box, strict: () => true, chat: id6, table: W.tools }).some((t) => t.name === "watch") && !toolSpecs({ cwd: box, strict: () => true, chat: id6, table: W.tools }).some((t) => ["memory_read", "chat_read", "sensor_propose"].includes(t.name)), "…and no other tool behind a switch came with it");
     }
 
-    // (a wake, its host killed as the model's provider got its request: not asked again, and the person is told)
+    // (a wake, its host killed as the model's provider got its request, with nothing of an answer yet: its conversation hasn't
+    //  got it, so it's asked now, once)
     const id5 = chat(), D5 = join(H2, ".state5"), asked = () => seen.filter((x) => /wake KILL/.test(textOf(lastUser(x.body)))).length;
     let copied = false;
     mkdirSync(join(opts.dir, "chats", id5, "agent"), { recursive: true }); writeFileSync(join(opts.dir, "chats", id5, "agent", "openmodel-session.json"), "not a session"); // (its turn says so before the request: that isn't its answer)
@@ -1017,7 +1018,7 @@ await part("a file watch's reach", async () => {
     W = startHost({ ...opts, dir: D5 });
     await new Promise((r) => setTimeout(r, 300)); await step(id5); await step(id5);
     const notes = W.chats.get(id5).after(0, 1e9).filter((e) => e.method === "chat.notice").map((e) => e.params.text);
-    ok(copied && asked() === 1 && notes.length === 1 && /may not have been answered/.test(notes[0]), "an open model: the host killed as the provider got a wake's request: the next start doesn't ask again, and says so", { copied, asked: asked(), notes });
+    ok(copied && asked() === 2 && !notes.length, "an open model: the host killed as the provider got a wake's request, no answer begun: the next start asks, once", { copied, asked: asked(), notes });
   } finally { W.stop(); for (const k of ["HOME", "PATH"]) process.env[k] = was[k]; }
 });
 server.stop(true);

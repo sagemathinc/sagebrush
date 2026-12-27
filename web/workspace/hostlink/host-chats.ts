@@ -1151,6 +1151,7 @@ export class HostChats {
         const steer = p.steer === true && !!runningTurn(t);
         const entry: UserEntry = { kind: "user", id: p.id, text: p.text, mode: steer ? "steer" : "sent", time: e.t, ...(p.theirs === true ? { theirs: true as const } : {}) };
         if (steer) entry.receipt = "steering";
+        for (const x of t.entries) if (x.kind === "user" && x.maybe && x.text === p.text) delete x.maybe;
         if (typeof p.answers === "string" && QUESTION_ID_RE.test(p.answers)) entry.answers = t.asked?.[p.answers]?.text ?? (c.from ? "an earlier question" : p.answers);
         // (an answer that never reached the agent, sent again: here now, not where it was)
         if (user(p.id)) {
@@ -1184,6 +1185,10 @@ export class HostChats {
           if (p.reason === "update") { u.mode = "queued"; u.receipt_reason = "update"; delete u.receipt; delete u.settled; }
           else if (u.mode === "steer") { u.receipt = "queued"; if (typeof p.reason === "string") u.receipt_reason = p.reason; }
           else u.mode = "queued";
+        } else if (p.state === "possibly_delivered") {
+          // (shown on its own, also where it was said to be in a turn)
+          u.maybe = true; u.mode = "sent"; delete u.receipt; delete u.receipt_reason;
+          for (const x of t.entries) if (x.kind === "turn") x.parts = x.parts.filter((q) => !(q.kind === "steer" && q.id === u.id));
         } else if (p.state === "dropped") dropped(u); // (Stop dropped it before it ran: the host says which, each one)
         break;
       }

@@ -93,6 +93,9 @@ export interface UserEntry {
   steers?: true;
   /** (a chat on a host) it went, and no answer came: whether the host has it isn't known. The person may take it back */
   doubt?: true;
+  /** (a chat on a host) the host stopped as it gave it to its agent, and it can't be known whether that got it: it doesn't
+   *  go again by itself. Gone once the same words went again */
+  maybe?: true;
   /** (a chat on a host that was offline as this was written: it hasn't gone, and goes once the host is back) */
   waits?: true;
   /** one that hasn't gone: whom it was written for. The paired agent, by its name, and its run (undefined: one without a

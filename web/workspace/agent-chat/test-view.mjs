@@ -98,6 +98,9 @@ check(u.className === "user other", "a kept message with a hostile mode: class o
     const buttons = all(node, "button");
     for (const b of buttons) b.onclick();
     check(/Not sent/.test(node.innerHTML) && !/Queued/.test(node.innerHTML) && buttons.map((b) => b.textContent).join() === "Send,Remove" && sent === 1 && removed === 1 && !find(userNode(e, hooks.md), "button"), "an unsent message says so, with Send and Remove where the page can", node.innerHTML);
+    // (one nobody can say the agent got, for its host stopped just then)
+    let anew = 0; const m = { kind: "user", id: "m", mode: "sent", maybe: true, text: "go" }, may = userNode(m, hooks.md, { again: () => anew++ }), its = all(may, "button"); its[0]?.onclick();
+    check(/It isn't known whether the agent got this/.test(may.innerHTML) && its.map((b) => b.textContent).join() === "Send again" && anew === 1 && !all(userNode(m, hooks.md), "button").length && !/isn't known/.test(userNode({ ...m, maybe: undefined }, hooks.md, { again() {} }).innerHTML), "one nobody can say the agent got says so, with Send again where the page can", may.innerHTML);
     // (one that waits for an agent not connected here: for whom, and whom Send would give it to)
     const waits = userNode({ ...e, unsent: undefined }, hooks.md, { waitsFor: "Claude", to: "<b>Other", send() {}, remove() {} });
     check(/Queued for Claude/.test(waits.innerHTML) && all(waits, "button").map((b) => b.textContent).join() === "Send to <b>Other,Remove" && !/<b>/.test(userNode({ ...e, unsent: undefined }, hooks.md, { waitsFor: "<b>x" }).innerHTML), "a message waiting for another agent says for which, and whom Send would give it to", waits.innerHTML);

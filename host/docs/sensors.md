@@ -44,7 +44,7 @@ A watch is data, never a command. An agent sets one with the `watch` tool. It be
   - A reminder, a sensor and a schedule wait for a turn of their own.
   - At most one message a minute goes into a turn; what comes meanwhile goes together in the next. None goes while the agent waits for the person's permission, nor before it's known to have read the last one.
   - The pause and the wake budget hold these as they hold every wake, and each counts as one.
-  - Never twice: it's recorded as on its way before the agent is given it. A host that stops just then says it was possibly delivered (`possibly_delivered`, and a notice), and doesn't give it again.
+  - Never twice: it's recorded as on its way before the agent is given it. A host that stops just then finds out at its next start whether the agent has it (chats.md): if it surely hasn't, it comes again; if nobody can say, that's said (`possibly_delivered`, and a notice), and it isn't given again.
   - A turn that ends, or is stopped, before its agent is known to have read it doesn't lose it: it's marked `unread` and starts the next turn, saying "this may have reached you already".
 - **Batching:** a conversation's wakes within a few seconds are one message, of at most 56,000 characters: more go in the next message, never cut off. Its id comes from the wakes in it, so sending it again is the same message.
 - **Untrusted text:** anything a wake quotes (titles, comments, file lines, check names) is untrusted. It's quoted on one line, with control, separator and invisible characters (bidi controls, zero-width characters, tags) removed, and the message says it's data, not instructions. Links are GitHub's own only.

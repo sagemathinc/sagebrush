@@ -22,8 +22,8 @@ const lines = (f) => (existsSync(f) ? readFileSync(f, "utf8").trim().split("\n")
 const given = (words) => [...lines(process.env.STUB_REQUESTS).map((x) => x.text), ...lines(process.env.STUB_LOG).flatMap((x) => x.turnStart?.text ?? [])].filter((t) => t.includes(words)).length;
 const open = (dir, more = {}) => new Chats({
   dir, onEvent: () => {}, account: () => ({ id: "default", configDir: join(home, "accounts") }), ...more,
-  claude: { cwd: join(home, "work"), bin: () => join(STUBS, "claude"), privateDir: join(home, "private"), mcp: () => '{"mcpServers":{}}', system: "stub", onProcess: () => {} },
-  codex: { cwd: join(home, "work"), bin: () => join(STUBS, "codex"), overrides: [], onProcess: () => {} },
+  claude: { cwd: join(home, "work"), bin: () => join(STUBS, "claude"), privateDir: join(home, "private"), mcp: () => '{"mcpServers":{}}', system: "stub", configDirs: () => [undefined, join(home, "accounts")], onProcess: () => {} },
+  codex: { cwd: join(home, "work"), bin: () => join(STUBS, "codex"), overrides: [], homes: () => [undefined, join(home, "accounts")], onProcess: () => {} },
 });
 let n = 0;
 const from = "docs@studio", fresh = () => join(home, `chats${++n}`), evs = (C, id) => C.get(id).after(0, 1e9);

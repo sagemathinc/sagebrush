@@ -16,6 +16,7 @@ import { join } from "node:path";
 import { randomBytes } from "node:crypto";
 import type { AgentMessage } from "@earendil-works/pi-agent-core";
 import { toolBody, type Emit, type Turn } from "../turn.ts";
+import { type Mark, markOf } from "../given.ts";
 import type { ModelEntry, ModelStore } from "./models.ts";
 import { withoutCutLine } from "../../chats/endings.ts";
 import { stoppedAt } from "../../../../web/workspace/message-link.ts";
@@ -150,6 +151,11 @@ export class OpenModelDriver {
     if (kept !== all) try { this.o.onTrim?.(chat, JSON.stringify(kept)); } catch {}
   }
   private scrub(s: string) { return scrub(s, [...this.o.models.keys(), ...(this.o.secrets?.() ?? [])]); }
+
+  /** (given.ts) Its session is written once a turn is over: one cut off by its host's end isn't in it, nor what that had. */
+  mark(_chat: string): Mark { return markOf(); }
+  after(_m: Mark): "none" | null { return this.unwinding.size ? null : "none"; }
+  settled(_m: Mark, _until: number) { return true; }
 
   /** The conversation is gone or starts afresh: its turns end, its session is forgotten. */
   drop(chat: string) {
