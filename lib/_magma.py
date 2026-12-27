@@ -1549,8 +1549,9 @@ def _fun_places(x, w, op, pos):
             return x
         if isinstance(x, MSet) and x.kind != w.kind:
             return x
-        u = _witness_elt(w)
-        if u is None or not _fun_char_in(u) and not _fun_char_in(_witness_elt(x)) and not _takes_numbers(u) and not isinstance(u, _MCoeffPoly):
+        u = _more().coeff_poly_into(w.universe, 0) if isinstance(getattr(w, "universe", None), _MCoeffPolyRing) else _witness_elt(w)
+        if u is None or not _fun_char_in(u) and not _fun_char_in(_witness_elt(x)) and not _takes_numbers(u) and not _coeff_poly_in(u) and not (
+                _MCoeffPoly and _coeff_poly_in(_witness_elt(x))):
             return x
         out = [_UNDEF if v is _UNDEF else _fun_places(v, u, op, pos) for v in (_ff_walk(x) if isinstance(x, MSet) else x)]
         if any(v is _NOCOERCE for v in out):
@@ -1564,6 +1565,8 @@ def _fun_places(x, w, op, pos):
         if y is _NOCOERCE:
             raise MagmaError("No valid universe containing all elements", "'%s'" % op, True, pos)
         return y
+    if isinstance(x, _MCoeffPoly) and (_num(w) or isinstance(w, _sp.Polynomial) or isinstance(w, _MNFElt) and w.parent() is x.R.base):
+        return _more().coeff_poly_out(x, w)
     if isinstance(w, _MCoeffPoly) and not isinstance(x, (MTuple, MSeq, MRange, MSet)):
         y = _more().coeff_poly_into(w.R, x)
         if y is _NOCOERCE:
@@ -1608,6 +1611,14 @@ def _fun_char_in(w):
     if isinstance(w, MTuple):
         return any(_fun_char_in(v) for v in w)
     return isinstance(w, (MSeq, MRange, MSet)) and _fun_char_in(_witness_elt(w))
+
+
+def _coeff_poly_in(w):
+    """Whether w is, or holds, a polynomial over a number field or a polynomial ring."""
+    if isinstance(w, MTuple):
+        return any(_coeff_poly_in(v) for v in w)
+    return isinstance(w, _MCoeffPoly) or isinstance(w, (MSeq, MRange, MSet)) and (
+        isinstance(getattr(w, "universe", None), _MCoeffPolyRing) or _coeff_poly_in(_witness_elt(w)))
 
 
 def _fun_constant(x):
@@ -3452,7 +3463,7 @@ def _like(c, val, refuse, depth=2, spent=None):
         u = _fixed_universe(c)
         if isinstance(u, _MMRing) and isinstance(c, MSeq):
             return MSeq(_into_universe(val, u, "seq"), u)
-        known = u is not None and (_udesc(u) is not None or isinstance(u, (_MFinField, _MPairUniverse, _MResRing, _MFFPolyRing, _MVectorSpace, _MSubspace, _MAnalyticRing))
+        known = u is not None and (_udesc(u) is not None or isinstance(u, (_MFinField, _MPairUniverse, _MResRing, _MFFPolyRing, _MCoeffPolyRing, _MVectorSpace, _MSubspace, _MAnalyticRing))
                                    or _is_perm_group(u) or u is c.universe and isinstance(u, (MSet, MSeq, MRange)))
         if isinstance(u, (_MVectorSpace, _MSubspace)):
             _vspace_admit(u, len(val), ":=")
@@ -6634,7 +6645,10 @@ def _in(x, s, pos=None, op="in"):
         v = _fun_constant(x) if x.F._char else _fun_whole(x)
         return v is not None and not isinstance(v, _sp.Polynomial) and (_is_ff(v) or type(v) is int) and _in_range(int(v), s)
     if isinstance(x, (MTuple, MSeq, MRange, MSet)) and isinstance(s, (MSeq, MSet)):
-        x = _fun_places(x, _witness_elt(s), op, pos)
+        try:
+            x = _fun_places(x, _witness_elt(s), op, pos)
+        except MagmaError as e:
+            return _more().none_equal(x, s, e)
         if x is _NOCOERCE:
             return False
     if isinstance(x, _MFunRatElt) and x.F._char and isinstance(s, (MSeq, MSet)) and _fixed_universe(s) is _QQ:
@@ -6653,7 +6667,10 @@ def _in(x, s, pos=None, op="in"):
         # (among polynomials over a number field or a polynomial ring: x in their ring, y of L[y] in [x] of K[x])
         U = s.universe if isinstance(s.universe, _MCoeffPolyRing) else getattr(_witness_elt(s), "R", None)
         if isinstance(U, _MCoeffPolyRing):
-            y = _more().coeff_poly_into(U, x)
+            try:
+                y = _more().coeff_poly_into(U, x)
+            except MagmaError as e:
+                return _more().none_equal(x, s, e)
             if y is _NOCOERCE:
                 raise MagmaError("No valid universe containing all elements", "'%s'" % op, True, pos)
             return any(v is not _UNDEF and y == v for v in s)
@@ -7520,6 +7537,8 @@ def _cat(a, b, pos=None, replacing=False):
             # (elements of one's own universe are kept as they are, and not looked at)
             own = lambda s: s if s.universe is U else _groups().into(s, U)
             return MSeq(list(own(a)) + list(own(b)), U)
+        if _MCoeffPoly and (_coeff_poly_in(a) or _coeff_poly_in(b)):
+            return _more().coeff_cat(a, b, pos)
         left, right = _cat_product(a, pos), _cat_product(b, pos)
         if left is not right and (isinstance(left, _MAnalyticRing) or isinstance(right, _MAnalyticRing)):
             raise MagmaError("concatenating these series or complex sequences is not supported yet", "'cat'", True, pos)

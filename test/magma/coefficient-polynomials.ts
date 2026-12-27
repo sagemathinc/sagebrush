@@ -51,3 +51,47 @@ test("membership compares in one ring of polynomials", () => {
     ["<Q![b,1],1> in [<x,1>];", "Runtime error in 'in': No valid universe containing all elements"],
   ]);
 });
+
+test("polynomials in nested sequences and tuples, also when something else was mixed first", () => {
+  rows([
+    ["B := [<1>,<1/2>];", ""],
+    ["K<a> := QuadraticField(2); L<b> := QuadraticField(3); P<x> := PolynomialRing(K); Q<y> := PolynomialRing(L); Z<z> := PolynomialRing(Rationals());", ""],
+    ["x in [x]; [P|x]; y in [x]; [P|y,1]; S := [x,2]; Type(S[2]); IsUnit(S[2]);", "true [ x ] true [ x, 1 ] RngUPolElt true"],
+    ["T := [[[x]]]; [[y]] in T; Index(T,[[y]]); [[x]] in T; [[Q!1]] in T; T := [[P|],[P|x]]; [y] in T; [y] in [T[2]]; Index(T,[y]); [] in T; [y,1] in T; [y] in [[],[x]];", "true 1 true false true true 2 true false true"],
+    ["T := <[P|]>; T[1] := [y]; T; Parent(T[1][1]) eq P; T := <1,[P|]>; T[2] := [1,2]; Type(T[2][1]);", "<[ x ]> true RngUPolElt"],
+    ["T[2] := [\"a\"];", "Runtime error in :=: New component not in cartesian product"],
+    ["[x] in [[z]]; [P!1] in [[1]]; [P!(1/2)] in [[1]]; [P!a] in [[a]]; [x] in [[a]]; <P!2,1> in [<2,1>]; [P![1,a]] in [[z]]; [z] in [[x]];", "true true false true false true false true"],
+  ]);
+});
+
+test("polynomials over two number fields have no universe in a literal or a cat, as their fields' elements", () => {
+  rows([
+    ["K<a> := QuadraticField(2); L<b> := QuadraticField(3); P<x> := PolynomialRing(K); Q<y> := PolynomialRing(L); Z<z> := PolynomialRing(Rationals());", ""],
+    ["[x,y];", "Runtime error in [ ... ]: No valid universe containing all elements"],
+    ["[[x],[y]];", "Runtime error in [ ... ]: No valid universe containing all elements"],
+    ["[<x,1>,<y,2>];", "Runtime error in [ ... ]: No valid universe containing all elements"],
+    ["[b,x];", "Runtime error in [ ... ]: No valid universe containing all elements"],
+    ["[[P|],[y]];", "Runtime error in [ ... ]: No valid universe containing all elements"],
+    ["[x] cat [y];", "Runtime error in 'cat': Incompatible sequences"],
+    ["[P|] cat [Q|];", "Runtime error in 'cat': Incompatible sequences"],
+    ["[[x]] cat [[y]];", "Runtime error in 'cat': Incompatible sequences"],
+    ["S := [[x],[x]]; S[2] := [y]; Parent(S[2][1]) eq P; S[2] in S; S[2][1] := Q![b,1];", "true true Runtime error in :=: Sequence mutation failed"],
+    ["S := [[z],[x]]; S; Parent(S[1][1]) eq P; [z] in S; S := [[1],[x]]; Type(S[1][1]);", "[ [ x ], [ x ] ] true true RngUPolElt"],
+    ["S := [x] cat [1,2]; S; Type(S[2]); S := [1/2] cat [x]; Type(S[1]); S := [z] cat [x]; Parent(S[1]) eq P; S := [P|] cat [1..3]; S; Type(S[1]); S := [<x,1>] cat [<z,2>]; Parent(S[2][1]) eq P;", "[ x, 1, 2 ] RngUPolElt RngUPolElt true [ 1, 2, 3 ] RngUPolElt true"],
+  ]);
+});
+
+test("an element of a quadratic field among polynomials over a cyclotomic one: unequal to all, or not in the field", () => {
+  rows([
+    ["K<a> := CyclotomicField(5); L<b> := QuadraticField(5); P<x> := PolynomialRing(K); Q<y> := PolynomialRing(L); M<c> := QuadraticField(3); R<z> := PolynomialRing(M);", ""],
+    ["Q![b,1] in [x]; [Q![b,1]] in [[x]]; <Q![b,1],1> in [<x,1>]; <b,1> in [<x,1>]; b in [x]; Q![b,1] in [P![a,1]]; x in [y];", "false false false false false false true"],
+    ["R![c,1] in [x];", "Runtime error in 'in': No valid universe containing all elements"],
+    ["[R![c,1]] in [[x]];", "Runtime error in 'in': No valid universe containing all elements"],
+    ["P![a,1] in [y];", "Runtime error in 'in': No valid universe containing all elements"],
+    ["[P|R![c,1]];", "Runtime error in [ ... ]: Coerce failed for sequence element"],
+    ["F<g> := CyclotomicField(10); PF<u> := PolynomialRing(F); [P|PF![g,1]]; PF![g^2,1] in [P![a,1]]; [PF![g,1]] in [[x]];", "[ x - a^3 ] true false"],
+    ["C<w> := CyclotomicField(3); PC<v> := PolynomialRing(C); N<s> := QuadraticField(-3); PN<t> := PolynomialRing(N); PN![s,1] in [v]; <PN![s,1],1> in [<v,1>];", "false false"],
+    ["GF(5)!1 in [y];", "Runtime error in 'in': No valid universe containing all elements"],
+    ["1.5 in [y];", "Runtime error in 'in': No valid universe containing all elements"],
+  ]);
+});
