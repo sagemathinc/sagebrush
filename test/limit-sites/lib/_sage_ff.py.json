@@ -145,6 +145,11 @@
   "owner": "finite fields and polynomials",
   "reason": "Doctest output for incompatible polynomial and rational parents. No size restriction."
  },
+ "lib/_sage_ff.py :: Polynomial_ff.__call__ :: raise TypeError(\"unsupported mix of keyword and positional arguments\") #0": {
+  "class": "none",
+  "owner": "number fields",
+  "reason": "A maximal order, an example, a TypeError of the arguments or a returned value; nothing is limited."
+ },
  "lib/_sage_ff.py :: Polynomial_ff.__floordiv__ :: raise TypeError(\"unsupported operand parent(s) for //: '%r' and '%r'\" % ((P, P) if P is not None else (self._ring, b.parent()))) #0": {
   "class": "none",
   "owner": "finite fields + configuration",

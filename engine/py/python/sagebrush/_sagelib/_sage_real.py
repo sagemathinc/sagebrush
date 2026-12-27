@@ -5530,10 +5530,15 @@ def _ev(s, R, prec):
         a = args[0]
         if name == "conjugate":
             return a.conjugate() if isinstance(a, ComplexNumberMP) else a
+        if name in ("real_part", "imag_part"):
+            re, im = (a._re, a._im) if isinstance(a, ComplexNumberMP) else (a, R(0))
+            return re if name == "real_part" else im
         if name == "max" and not cx:
             return max(args)
         if name == "zeta" and len(args) == 1 and isinstance(a, RealNumberMP):
             return a.zeta()
+        if name in ("gamma", "zeta") and len(args) == 1 and isinstance(a, ComplexNumberMP) and not (a._re._special or a._im._special):
+            return _ev_mpmath(name, a, R, prec)
         if name == _sage_expr._BESSEL_I:
             order = _sage_expr._py_number(op[1])
             if len(args) != 2 or cx or args[1]._special or not isinstance(order, int):
@@ -5593,6 +5598,21 @@ def _ev(s, R, prec):
             raise TypeError("cannot evaluate %s numerically" % name)
         return f()
     raise TypeError("cannot evaluate %r numerically" % (e,))
+
+
+def _ev_mpmath(name, a, R, prec):
+    """gamma or zeta of the complex number a, by mpmath with 30 bits to spare."""
+    try:
+        from mpmath import mp
+    except ImportError:
+        raise NotImplementedError("%s of a complex number at %d bits needs mpmath" % (name, prec)) from None
+    with mp.workprec(prec + 30):
+        v = getattr(mp, name)(mp.mpc(*[mp.mpf((t._m, t._e)) for t in (a._re, a._im)]))
+        parts = []
+        for t in (v.real, v.imag):
+            sign, m, e, _ = t._mpf_
+            parts.append(RealNumberMP(R, *_round_int(-m if sign else m, e, prec, R._rnd)) if m else R(0))
+    return _simplify(ComplexNumberMP(ComplexField_(prec), *parts))
 
 
 def _ev_number(v, R, prec):

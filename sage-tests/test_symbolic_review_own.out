@@ -1,0 +1,33 @@
+assume(x,'imaginary') ;; (bool(x^2>=0), bool(exp(x)>0), bool(cosh(x)>0), bool(1/x^2>0), bool(1/(1+x^2)<=1), bool(1+x^2>0)) -> (False, False, False, False, False, False)
+assume(z,'complex') ;; (bool(z^2>=0), bool(exp(z)>0), bool(cosh(z)>0), bool(1/z^2>0), bool(1/(1+z^2)<=1), bool(1+z^2>0)) -> (False, False, False, False, False, False)
+assume(x,'imaginary',y>0) ;; (bool(x^2+y>0), bool(y+cosh(x)>0), bool(y^2>0), bool(abs(x*y)>=0)) -> (False, False, True, True)
+assume(y>0) ;; (bool(cos(x)<=1), bool(cosh(x)>=1), bool(1/x^2>0), bool(1/(1+x^2)<=1)) -> (False, False, False, False)
+assume(x,'real') ;; (bool(abs(cos(x))<=1), bool(tanh(x)<1)) -> (True, True)
+sum(x^k,k,0,oo) -> -1/(x - 1)
+assume(x>0) ;; sum(x^k,k,0,oo) -> -1/(x - 1)
+assume(y>0) ;; (sum((x/sqrt(2))^k,k,0,oo), sum((pi*x)^k,k,0,oo), sum((x*cos(1))^k,k,0,oo), sum(((1+I)*x)^k,k,0,oo), sum((I*x)^k,k,0,oo)) -> (-2/(sqrt(2)*x - 2), -1/(pi*x - 1), -1/(x*cos(1) - 1), 1/(-(I + 1)*x + 1), 1/(-I*x + 1))
+assume(x^2==4) ;; sum((x/5)^k,k,0,oo) -> -5/(x - 5)
+assume(abs(x)<1) ;; (sum((x/sqrt(2))^k,k,0,oo), sum((I*x)^k,k,0,oo), sum(I^k*x^(2*k),k,0,oo)) -> (-2/(sqrt(2)*x - 2), 1/(-I*x + 1), 1/(-I*x^2 + 1))
+assume(abs(x)<1/2) ;; sum(((1+I)*x)^k,k,0,oo) -> 1/(-(I + 1)*x + 1)
+assume(x>0) ;; (sum(exp((I-1)*k*x),k,0,oo), sum(exp(-k*x),k,0,oo)) -> (1/(-e^((I - 1)*x) + 1), 1/(-e^(-x) + 1))
+sum((log(8)/log(2)/4)^k,k,0,oo) -> 1/(-1/4*log(8)/log(2) + 1)
+assume(x^2==4) ;; sum((x/3+1)^k,k,0,oo) -> sum((1/3*x + 1)^k, k, 0, +Infinity)
+assume(abs(x)==1) ;; (sum(x^k/k^2,k,1,oo), sum(x^k/k,k,1,oo)) -> (sum(x^k/k^2, k, 1, +Infinity), sum(x^k/k, k, 1, +Infinity))
+assume(abs(x)>=1) ;; sum(x^k/k^2,k,1,oo) -> sum(x^k/k^2, k, 1, +Infinity)
+assume(x^2==1) ;; sum(x^k/k^2,k,1,oo) -> sum(x^k/k^2, k, 1, +Infinity)
+assume(x==-1) ;; sum(x^k/k,k,1,oo) -> sum(x^k/k, k, 1, +Infinity)
+sum((log(4)/log(2)/2)^k,k,0,oo) -> ValueError
+sum((sin(1)^2+cos(1)^2)^k,k,0,oo) -> ValueError
+sum((sin(1+I)/sin(1-I))^k,k,0,oo) -> ValueError
+assume(x,'real') ;; sum(1/k^(1-x^2),k,1,oo) -> ValueError
+assume(x,'imaginary') ;; (sum(1/k^(1-x^2),k,1,oo), sum(1/k^(1-x^2),k,1,oo).subs(x=I)) -> (zeta(-x^2 + 1), 1/6*pi^2)
+assume(x,'complex') ;; sum(1/k^(1-x^2),k,1,oo) -> zeta(-x^2 + 1)
+assume(y>0) ;; sum(1/k^(1-x^2),k,1,oo) -> zeta(-x^2 + 1)
+(solve(abs(x)/sqrt(x)==0,x,explicit_solutions=True), solve(abs(x)/x==0,x), solve(abs(x-1)/(x-1)==0,x), solve(abs(x)^2/x==0,x), solve(abs(x)/sin(x)==0,x,explicit_solutions=True)) -> ([], [], [], [], [])
+solve(abs(x)*log(x)==0,x,explicit_solutions=True) -> [x == 1]
+assume(x,'integer') ;; (solve(cosh(x)==2,x,explicit_solutions=True), solve(cosh(x)==1,x,explicit_solutions=True)) -> ([], [x == 0])
+(x^2*x^y).subs({x:z,z^(y+2):5}) -> 5
+(((2*I*x+2*I)/(4*x+4)).numerator_denominator(), (1/(x+I)+1/(x-I)).numerator_denominator(), ((x*I+1)/(x-I)).numerator_denominator()) -> ((I, 2), (2*x, (x + I)*(x - I)), (I*x + 1, x - I))
+((1/((x-1)*(x-2))+1/((x-2)*(x-3))).numerator_denominator(), (1/(x*y-x)+1/(y-1)).numerator_denominator(), ((x^2-1)^10/(x-1)^8).numerator_denominator()) -> ((2, (x - 1)*(x - 3)), (x + 1, x*y - x), ((x^2 - 1)^2*(x + 1)^8, 1))
+real(x+10^17*gamma(1+I)).subs(x=-49801566811835604).n(150) -> 0.27136911174621980919529629675876502021511431
+gamma(-5+I/10^20).n(100) -> -0.014217647236931670606056843694 + 8.3333333333333333333333333333e17*I

@@ -1219,6 +1219,25 @@ a `TypeError` in both.
 
 Pinned by `test/sage-deviations.test.ts`.
 
+## Divergent sums of powers, and relations nobody has decided
+
+`sum(1/k^x, k, 1, oo)` is `zeta(x)` with `assume(x > 1)`, and `ValueError: Sum is divergent.` with `assume(x < 1)`, where
+Sage 10.10 leaves both sums as they are: the sum of $1/k^s$ diverges for every real $s \le 1$. With
+`assume(x, 'rational')`, `solve(x == pi + e, x)` is `[x == pi + e]` (Sage: `[]`): nobody knows whether $\pi + e$ is
+rational. `(log(1/4)/log(2)).is_integer()` is `True` (Sage: `False`), since it is $-2$. The rows are in
+`sage-tests/test_symbolic_answers_own.sage`.
+
+## Geometric series with a variable in the ratio: the formula, for a ratio below 1 in size
+
+`sum(x^k, k, 0, oo)` is `-1/(x - 1)`. **This is the sum only where `abs(x) < 1`**; elsewhere the series has none. Sage
+10.10 asks whether `abs(x) - 1` is positive (a `ValueError`) unless the assumptions tell. Sagebrush gives the formula
+without a question, with no assumption as with one that doesn't decide it (`assume(x > 0)`, `assume(x < 1)`): the
+condition is the reader's, and `assume(abs(x) < 1)` states it. It is not given where the assumptions show that there is
+no sum: `assume(x > 1)`, `assume(abs(x) >= 1)`, `assume(x, 'real')` for `sum(exp(I*k*x), k, 0, oo)`, whose ratio has
+size 1, or `assume(x^2 == 4)` for the ratio `x + 1` are `ValueError: Sum is divergent.` Where it depends on the value
+that is taken, `assume(x^2 == 4)` for the ratio `x/3 + 1`, the sum stays as it is. The rows are in
+`sage-tests/test_symbolic_review_own.sage`.
+
 ## Ranges: no number before the end is lost, and list and iterator agree
 
 A range has the numbers start + k step before its end, and the end itself if a step comes within the tolerance (1/100000 step) of
@@ -1236,8 +1255,9 @@ it. The count is exact, also where the end is as far past a number as the tolera
 | `ellipsis_range(1.0, Ellipsis, 3, 'x')` | `[1.00000000000000, 2.00000000000000, 3, 'x']` | `[1.00000000000000, 2.00000000000000, 3.00000000000000, 'x']` |
 | `ellipsis_range(QQbar(1/2), Ellipsis, 3)` | `ValueError` | `[1/2, 3/2, 5/2]` |
 | `ellipsis_range(1, Ellipsis, None)` | `[0, 1]` | `TypeError` |
+| `[0*v, v..2*v]` for `v = vector(GF(3), [1, 0])` | `[(0, 0), (1, 0)]` | `[(0, 0), (1, 0), (2, 0)]` |
 
-Pinned by `test/sage-deviations.test.ts`.
+Pinned by `test/sage-deviations.test.ts`; the last row by `sage-tests/test_range_tolerances`.
 
 ## The denominator of a symbolic matrix is least
 
@@ -1407,6 +1427,7 @@ Where Sage refuses (or says that the two aren't equal) and Sagebrush answers:
 | `P(FQ) + 1/x`, `x` in `Frac(QQ['x'])` | `TypeError` | `x^-1 + x` |
 | `a + i`, `i` in `QuadraticField(-1, 'i')` | `TypeError` | `a + i` |
 | 1 in `ZZ['x']['y'][['t']]` `==` 1 in `Frac(ZZ['y,x'])` | `False` | `True` |
+| `vector(ZZ[['q']], [q, 2]) == vector(SR[['q']], [q, 2])`, as `q == q` for the two series | `False` | `True`: their difference is 0 |
 
 Where the answers differ, or Sagebrush refuses:
 

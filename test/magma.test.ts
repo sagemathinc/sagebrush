@@ -923,10 +923,9 @@ test("a value added to a collection is made like its elements, all the way down 
   const out = session(refused.map(([src]) => src).join("\n") + "\nA;\n");
   for (const [src, msg] of refused) assert.ok(out.includes(msg), `${src}\n${out}`);
   assert.match(out, /\[ <2, "p"> \]\n$/);
-  // elements Sagebrush knows no parent for: a value of another type is
-  // refused in words, never written unchecked
+  // (a value of another type never takes a map's place)
   const f = session("f := map< {1} -> {1} | x :-> x >; A := [f]; A[1] := 3;\nA;\n");
-  assert.match(f, /not supported yet/);
+  assert.match(f, /Sequence mutation failed/);
   assert.doesNotMatch(f, /\[ 3 \]/);
 });
 
@@ -2649,7 +2648,6 @@ test("VectorSpace, KSpace and RSpace as Magma's: unit vectors, coercion, members
     ["V := VectorSpace(Rationals(), 3); S := [V| V.1]; x := (1/2) in S;", "Runtime error in 'in': No valid universe containing all elements"],
     ["V := VectorSpace(Rationals(), 3); S := [V| V.1]; x := \"a\" in S;", "Runtime error in 'in': No valid universe containing all elements"],
     ["V := VectorSpace(Rationals(), 3); S := [V| V.1]; x := Vector(Rationals(), [1,0]) in S;", "Runtime error in 'in': No valid universe containing all elements"],
-    ["V := VectorSpace(Rationals(), 3); x := [V| V.1] cat [V| V.2];", "concatenating sequences over a vector space is not supported yet"],
     ["V := VectorSpace(Rationals(), 10^4); v := V.1; x := [V| v : i in [1..101]];", "a collection of vectors with more than"],
     // (the correctness review CORR-7E2-2: a multiset's enumeration, Sprint, a set in a tuple)
     ["V := VectorSpace(Rationals(),2); for v in {* V.1,V.2 *} do v; end for;", "the order of a set of vectors is not supported yet"],

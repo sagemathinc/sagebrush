@@ -40,7 +40,7 @@ import { migrate, migrationsOf } from "./migrate.ts";
 import { BackupError, macKeyFrom, macKeyText, newKey, readKey, recipientOf, selfTest, writeKeyFile } from "./backup/archive.ts";
 import { restoreMarkers, unfinishedMessage } from "./backup/markers.ts";
 import { compareSince, compareWithDisk, filesToCompare, tryRoots, type Armed, type Compared } from "./disk-compare.ts";
-import { DiskGate, freshSite, siteBegun, integrityCheck, keepStopped, openDatabase, readRecord, recovery, setGate } from "./disk-gate.ts";
+import { DiskGate, freshSite, siteBegun, halfMade, integrityCheck, keepStopped, openDatabase, readRecord, recovery, setGate, syncNew } from "./disk-gate.ts";
 
 export interface SiteConfig {
   v: 1;
@@ -248,6 +248,7 @@ async function openDb(dir: string): Promise<Database> {
   mkdirSync(p.data, { recursive: true, mode: 0o700 });
   const db = openDatabase(join(p.data, "share.sqlite"));
   db.exec("PRAGMA journal_mode = WAL; PRAGMA synchronous = FULL; PRAGMA busy_timeout = 5000");
+  syncNew(join(p.data, "share.sqlite"));
   migrate(db, [{ prefix: "share", files: await migrationsOf("share") }, { prefix: "selfhost", files: await migrationsOf("selfhost") }, { prefix: "site", files: await migrationsOf("site") }]);
   return db;
 }
@@ -849,6 +850,10 @@ function setUp(dir: string, email?: string): boolean {
     const has = (t: string) => !!db.query("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?").get(t);
     if (!has("selfhost_meta") || !has("selfhost_accounts") || !db.query("SELECT 1 FROM selfhost_meta WHERE k = 'bootstrapped'").get()) return false;
     return email === undefined || byEmail(db, email)?.role === "admin";
+  } catch (e) {
+    // (init killed in the database's first write, before anything was in it)
+    if (halfMade(f, e)) return false;
+    throw e;
   } finally {
     db.close();
   }

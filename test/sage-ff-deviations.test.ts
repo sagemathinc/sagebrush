@@ -38,3 +38,13 @@ print(w, w.base_ring())
     "4 4 |--> 4 True", "x^2 + 2*x + 2 True", "(t, 2*t) Power Series Ring in t over Finite Field in z2 of size 5^2",
   ]);
 });
+
+test("series: a vector over ZZ[['q']] beside one over SR[['q']] with the same variable (sagebrush only; Sage: False)", () => {
+  const program = `
+q = ZZ[['q']].gen(); Q = SR[['q']].gen(); s = vector(ZZ[['q']], [q, 2]); k = vector(SR[['q']], [Q, 2])
+print(s == k, k == s, s != k, q == Q, vector(ZZ[['q']], [1, 2]) == vector(SR[['q']], [1, 2]))
+print(s - k, s + k, (s + k).base_ring())
+`;
+  const out = execFileSync("node", [cli, "--sage", "-c", program], { encoding: "utf8" });
+  assert.deepEqual(out.trim().split("\n"), ["True True False True True", "(0, 0) (2*q, 4) Power Series Ring in q over Symbolic Ring"]);
+});

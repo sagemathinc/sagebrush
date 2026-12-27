@@ -214,6 +214,11 @@ def _no_coercion(op, a, b):
 
 
 
+def _of_order(F, b):
+    """Whether b is an element of the order that the residue field F reduces."""
+    return hasattr(b, "_ring") and hasattr(b, "_K") and F.has_coerce_map_from(b._ring)
+
+
 def _is_symbolic(x):
     """Whether x is Sagebrush's own symbolic Expression (_sage_expr's), not a user's class of that name (by type(),
     which a class can't misreport, as it can its __class__)."""
@@ -656,7 +661,13 @@ class IntegerModRing_(_ParentMethods):
 
             sage: GF(7).gen(), Integers(12).gen(), GF(5, modulus=[1, 1]).gen()
             (1, 1, 4)
+            sage: GF(7).gen(1)
+            Traceback (most recent call last):
+            ...
+            IndexError: only one generator
         """
+        if i != 0:
+            raise IndexError("only one generator" if self._is_gf else "n must be 0")
         return _elt(self, self._root % self._n)
 
     def gens(self):
@@ -1151,6 +1162,8 @@ class IntegerMod:
             return R, self._v % n, b._v % n
         if isinstance(b, int):
             return self._parent, self._v, int(b) % self._parent._n
+        if hasattr(self._parent, "_P") and _of_order(self._parent, b):
+            return self._parent, self._v, self._parent(b)._v
         if op in _parents.SIGNS.values():
             if _parents._is_a(b, _parents._ALGEBRAIC) or _parents._is_a(b, _parents._NUMBER_FIELD):
                 _no_coercion(op, self, b)
@@ -2895,7 +2908,7 @@ class FiniteField_ext(_ParentMethods):
         self._f = list(modulus)            # monic, constant first, length n + 1
         self._q = p ** n
         self._prime_field = GF(p)
-        self._primitive = None
+        self._primitive = self._generator = self._root_unit = None
         self._logs = None                  # (generator, log table), _log_table
 
     def __pow__(self, n):
@@ -3295,16 +3308,35 @@ class FiniteField_ext(_ParentMethods):
 
             sage: GF(9, 'a').multiplicative_generator()
             a
+
+        For another modulus, the first generator in the order of to_integer::
+
+            sage: R.<t> = GF(1000003)[]; K.<a> = GF(1000003^2, modulus=t^2 + 1); K.multiplicative_generator()
+            a + 2
         """
-        g = self.gen()
         if self._primitive is None:
             primes = [r for r, e in _factor_int(self._q - 1)]
             self._primitive = _is_primitive_poly(self._f, self._p, self._n, primes)
         if self._primitive:
-            return g
-        for e in self:
-            if e and e.multiplicative_order() == self._q - 1:
-                return e
+            return self.gen()
+        if self._generator is None:
+            N = self._q - 1
+            powers = [N // r for r, e in _factor_int(N)]
+            # (from p on: the constants before it have order at most p - 1)
+            for k in range(self._p if self._n > 1 else 1, self._q):
+                e = self._at(k)
+                if not any((e ** m).is_one() for m in powers):
+                    self._generator = e
+                    break
+        return self._generator
+
+    def _at(self, k):
+        """The element with to_integer() k."""
+        c = []
+        for _ in range(self._n):
+            k, r = divmod(k, self._p)
+            c.append(r)
+        return self._make(c)
 
     # discrete logarithms by table lookup up to this size; BSGS beyond.
     # The table is a packed array of 32-bit ints: 4 bytes per element,
@@ -3418,12 +3450,7 @@ class FiniteField_ext(_ParentMethods):
                 x = x * g
         else:
             for idx in range(1, self._q):
-                c = []
-                t = idx
-                for _ in range(self._n):
-                    c.append(t % self._p)
-                    t //= self._p
-                yield self._make(c)
+                yield self._at(idx)
 
     def list(self):
         """All elements, in Sage's order.
@@ -3608,6 +3635,8 @@ class FiniteFieldElement:
             _no_coercion(op, self, b)
         if isinstance(b, (bool, int)):
             return self._parent._make([int(b)])
+        if hasattr(self._parent, "_P") and _of_order(self._parent, b):
+            return self._parent(b)
         if isinstance(b, _F):
             _no_coercion(op, self, b)
         return None
@@ -6219,6 +6248,8 @@ class Polynomial_ff:
         B = self._ring._base
         r = Polynomial_ff(self._ring, [B.one()])
         b = self
+        if e == 0 and mod is not None and getattr(B, "_use_generic_polynomials", False):
+            return r % mod  # (0 modulo a constant)
         if mod is not None:
             # in Rust (engine/web nmod_poly_powmod: one call for the whole
             # power) over a prime field within its caps; an engine without the
@@ -6463,6 +6494,10 @@ class Polynomial_ff:
         """
         if not args:
             return self(kwds[self._ring._name]) if self._ring._name in kwds else self
+        if len(args) > 1:
+            raise TypeError("Wrong number of arguments")
+        if kwds.get(self._ring._name) is not None:
+            raise TypeError("unsupported mix of keyword and positional arguments")
         x, = args
         if x is None:
             # (Sage: f(None) is f, a constant or not)
@@ -6498,7 +6533,7 @@ class Polynomial_ff:
             x + 5
         """
         if not self._c:
-            return self
+            raise ZeroDivisionError("division by zero in %s" % ("algebraic field" if getattr(self._ring._base, "_use_generic_polynomials", False) else "finite field"))
         return self * (1 / self._c[-1])
 
     def derivative(self, *args):
@@ -6768,7 +6803,7 @@ class Polynomial_ff:
         a, b = self._common(b)
         if not a or not b:
             g, B = a or b, a._ring._base
-            return g.monic() if not _is_ff_base(B) or isinstance(B, IntegerModRing_) and B._n >> 64 and B.is_field() else g
+            return g.monic() if g and not _is_ff_base(B) or g and isinstance(B, IntegerModRing_) and B._n >> 64 and B.is_field() else g
         B = a._ring._base
         if not B.is_field() and any(len(v._c) == 1 and v._c[0].is_unit() for v in (a, b)):
             return a._ring(1)
