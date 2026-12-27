@@ -509,12 +509,60 @@
     ],
     "differs": [
       "The order and representatives are checked against Magma for n up to 30; a larger n runs the same rule, as far as memory allows.",
-      "Only the symmetric groups (and DihedralGroup(3), which is Sym(3)): another dihedral group's classes are refused, since Magma's representatives there come from its own algorithm.",
+      "Only the symmetric groups (and DihedralGroup(3), which is Sym(3)) and abelian groups. Of an abelian group that is not cyclic, or a cyclic one of order above 5000, of degree above 100 with several generators, or from Stabilizer, DerivedSubgroup and the like, only the number of classes is known: # gives it, and an entry is refused, since Magma's order there isn't known.",
       "The table inside another value ([C], <C>) or in a string (Sprint) is refused: Magma lays it out in ways of its own."
     ],
     "status": "partial",
     "see_also": [
       "Sym"
+    ],
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "structures"
+    ]
+  },
+  {
+    "name": "NumberOfClasses",
+    "kind": "function",
+    "signature": "(<GrpPerm> G) -> RngIntElt",
+    "summary": "The number of conjugacy classes of a symmetric or an abelian permutation group.",
+    "examples": [
+      {
+        "code": "NumberOfClasses(Sym(5)); NumberOfClasses(CyclicGroup(12));",
+        "expected": "7\n12\n"
+      }
+    ],
+    "differs": [
+      "Another group's number of classes is refused."
+    ],
+    "status": "partial",
+    "see_also": [
+      "ConjugacyClasses",
+      "Nclasses"
+    ],
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "structures"
+    ]
+  },
+  {
+    "name": "Nclasses",
+    "kind": "function",
+    "signature": "(<GrpPerm> G) -> RngIntElt",
+    "summary": "The number of conjugacy classes of a symmetric or an abelian permutation group.",
+    "examples": [
+      {
+        "code": "Nclasses(Sym(5)); Nclasses(CyclicGroup(12));",
+        "expected": "7\n12\n"
+      }
+    ],
+    "differs": [
+      "Another group's number of classes is refused."
+    ],
+    "status": "partial",
+    "see_also": [
+      "ConjugacyClasses",
+      "NumberOfClasses"
     ],
     "upstream_version": "Magma 2.18",
     "tags": [

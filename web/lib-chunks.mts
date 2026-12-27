@@ -148,17 +148,17 @@ export function groupOf(path: string, sets: Record<string, Set<string>>): string
   if (/^_matlab_(lu|colamd)$/.test(top)) return "matlab-lu";
   // (MATLAB's data analysis and signal functions, imported only by those built-ins' first call: their own group;
   // one lazy group per MATLAB family, design/matlab.md)
-  if (top === "_matlab_data") return "matlab-data";
+  if (/^_matlab_(data|rescale)$/.test(top)) return "matlab-data";
   // (MATLAB's function functions, optimization and quadrature, the same way: matlab-funfun)
   if (top === "_matlab_funfun") return "matlab-funfun";
   // (and the figures and plots, the same way: matlab-plot)
-  if (top === "_matlab_plot") return "matlab-plot";
+  if (/^_matlab_(plot|spy|subplot)$/.test(top)) return "matlab-plot";
   // (and the text functions with the number and index conversions, the same way, and _matlab_text, which imports them)
-  if (/^_matlab_(more|text|str2num)$/.test(top)) return "matlab-text";
+  if (/^_matlab_(more|text|str2num|mat2str)$/.test(top)) return "matlab-text";
   // (and the sparse matrices, the same way: matlab-sparse)
   if (/^_matlab_sparse(_large)?$/.test(top)) return "matlab-sparse";
   // (and the matrix factorizations with the polynomial, interpolation and counting functions: matlab-numeric)
-  if (/^_matlab_(linalg|poly)$/.test(top)) return "matlab-numeric";
+  if (/^_matlab_(linalg|poly|interp|null_rational|rank)$/.test(top)) return "matlab-numeric";
   // (and eigs, the same way: matlab-eigs)
   if (top === "_matlab_eigs") return "matlab-eigs";
   // (and the nonstiff ODE solvers, the same way: matlab-ode)
@@ -167,8 +167,9 @@ export function groupOf(path: string, sets: Record<string, Set<string>>): string
   // their own group, so that matlab-more's other users don't fetch them; one lazy group per MATLAB family,
   // design/matlab.md)
   if (top === "_matlab_matfun") return "matlab-matfun";
-  // (the set functions, with the array functions: setxor is one of these; and the random numbers)
-  if (/^_matlab_(sets|random)$/.test(top)) return "matlab-arrays";
+  // (the set functions, with the array functions: setxor is one of these; and the random numbers; and the colon's
+  // elements and the scaling by powers of two, which rank, null and rescale import)
+  if (/^_matlab_(sets|random|colon|pow2)$/.test(top)) return "matlab-arrays";
   if (/^_matlab_(arguments|arrays|text|fileio)$/.test(top)) return "matlab-" + top.slice("_matlab_".length);
   if (/^_matlab/.test(top)) return "matlab-more";
   if (top === "_magma_curves") return "magma-curves";

@@ -1196,7 +1196,8 @@ def genfromtxt(fname, dtype=float, comments="#", delimiter=None, skip_header=0, 
         if t.upper() == "FALSE":
             return False
         raise ValueError("Invalid boolean")
-    conv = str2bool if kind == "b" else int if kind in "iu" else complex if kind == "c" else float
+    # (as NumPy's: a field of a 64-bit integer dtype is an integer's text; of a narrower one any number, cut to an int)
+    conv = str2bool if kind == "b" else (int if _self.dtype(dtype).itemsize == 8 else lambda t: int(float(t))) if kind in "iu" else complex if kind == "c" else float
     convs = [conv] * width
     # (a converter's column: through usecols when given, an unselected one unused, as NumPy's)
     for c, f in (converters or {}).items():
