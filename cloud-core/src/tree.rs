@@ -223,6 +223,7 @@ impl Repo {
     }
     pub async fn load_index(&mut self, ids: Vec<String>, fetch: &mut impl Fetch) -> Result<()> {
         held(&self.last).take();
+        *held(&self.small) = Small::default();
         self.index = Index::load(&self.key, fetch, ids).await?;
         Ok(())
     }
