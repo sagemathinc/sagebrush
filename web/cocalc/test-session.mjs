@@ -272,6 +272,11 @@ function world({ hash = `#code=C1&project=${PROJECT}&path=hw%2Flab1.ipynb`, save
   w.wire.writeIfUnchanged = [{ err: { code: "PLACEMENT_STALE" } }];
   const wr = await files.writeIfUnchanged("a", new Uint8Array([1]), "s0").catch((x) => x);
   ok(w.hosts.at(-1).host.id === "host-c" && w.hosts.at(-2).closed, "PLACEMENT_STALE: renewed to the new host and reconnected", wr);
+  // (a file being made that its caller has dropped meanwhile: not sent again)
+  w.wire.create = [{ err: { code: "PLACEMENT_STALE" } }, { ret: { version: "1:2:3", sha256: "ab" } }];
+  const made = await files.create("n", new Uint8Array([1]), { wanted: () => false }).catch((x) => x);
+  ok(made.code === "OFFLINE" && w.wire.create.length === 1, "a create refused as stale and no longer wanted: not sent again", made);
+  w.wire.create = [];
   // (twice stale: the retry's refusal goes to the caller, as PROJECT_MOVING)
   w.wire.read = [{ err: { code: "PLACEMENT_STALE" } }, { err: { code: "PLACEMENT_STALE", retry_after_ms: 3000 } }];
   const e2 = await files.read("a").catch((x) => x);

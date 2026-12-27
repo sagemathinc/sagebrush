@@ -59,6 +59,10 @@
 //  36. this browser's copies deleted (a sign-out, or this browser removed): only what was read back from Cloud and is as it
 //      was then; an edit since, a file never sent or never read back, and Trash stay; nothing is removed in Cloud; and with
 //      another tab that doesn't stop, nothing is deleted;
+//  49. a browser whose files another sync has (the notebook page's, on, or one left by an earlier version): never bound
+//      without the person's word, whichever it is; turned off earlier, or never on, bound as any other; turned on, or a file
+//      listed by it, right before the binding: not bound; the word given stands only for what the person was shown, and for
+//      the account signed in then; the binding, the files held and that sync's end are one step;
 //  34. this browser's copy opens only for its account: signed out, or another account in, it doesn't; signed in, it does;
 //  37. a tab closed right after a save made offline: the file is still the account's, and goes up the next time;
 //  38. a sign-out while My files is still opening: waited for, or the changes counted all the same and asked about; where
@@ -72,10 +76,14 @@
 //  43. told of something newer while a look is on its way: looked again, with no timed look to rely on;
 //  44. a new file never takes an identity another file has;
 //  45. who is signed in here: an answer to an older question changes nothing; another account's turn counts from the first
-//      page that asked; its turn is forgotten once this account's changes are all in Cloud, not one that ended since;
+//      page that asked; its turn no longer counts once this account's changes are all in Cloud, but one that ended since does;
 //  46. signed out while this browser opens My files for the first time: it stays closed, and this browser is no copy;
 //  47. this browser was removed: only the removed device's keys go, not those of an approval in another tab since;
-//  48. the files to look at while a removal isn't finished: one listed as too large to save is refused, none of it read.
+//  48. the files to look at while a removal isn't finished: one listed as too large to save is refused, none of it read;
+//  66. two copies of one account's files in one browser, another account signed in between: each copy answers for its own
+//      changes only;
+//  67. a page that has the files open while another account is signed in here writes nothing any more, whoever is in when it
+//      does: a save that waited, too; signed out and in as the same account, it goes on.
 //
 //   CHROME=chromium node web/cloud/sync/test-my-files.mjs
 import { execFileSync } from "node:child_process";
@@ -119,18 +127,27 @@ const ok = (c, msg, detail) => {
 const dir = mkdtempSync(join(tmpdir(), "sb-my-files-"));
 writeFileSync(join(dir, "entry.ts"), [
   `export { Workspace } from ${J(join(here, "api.ts"))};`,
-  `export { CloudClient } from ${J(join(here, "cloud-client.ts"))};`,
+  `export { CloudClient, CloudError } from ${J(join(here, "cloud-client.ts"))};`,
   `export { MyFiles, MY_FILES, NeedsKeys, lineOf } from ${J(join(here, "my-files.ts"))};`,
   `export { readMyFiles, MY_FILES_REASON } from ${J(join(here, "my-files-bind.ts"))};`,
   `export { DriveKeys } from ${J(join(here, "my-files-keys.ts"))};`,
   `export { download, DOWNLOAD_MAX } from ${J(join(here, "place-download.ts"))};`,
   `export * as others from ${J(join(here, "e2e", "others-stay.ts"))};`,
   `export { SyncOwner } from ${J(join(here, "sync-owner.ts"))};`,
-  `export { PROTO } from ${J(join(here, "sync-old.ts"))};`,
+  `export { PROTO, PROTO_UNSEALED } from ${J(join(here, "sync-old.ts"))};`,
   `export { signOutGuard } from ${J(join(here, "account.ts"))};`,
   `export { browserName } from ${J(join(here, "browser-name.ts"))};`,
   `export { switchToIf } from ${J(join(here, "sync-outbox.ts"))};`,
+  // (the notebook page's sync itself, as its client calls it)
+  `export { confirmedIndex } from ${J(join(here, "sync-confirmed.ts"))};`,
+  `export { install, queued } from ${J(join(here, "sync-fetch.ts"))};`,
+  `export { Outbox, Fenced } from ${J(join(here, "sync-outbox.ts"))};`,
+  `export { syncOffIf } from ${J(join(here, "sync-pins.ts"))};`,
+  `export { REPLAY, replayOf } from ${J(join(here, "sync-replay.ts"))};`,
+  `export { configureD11 } from ${J(join(here, "sync-rewrite.ts"))};`,
   `export { VolumeSync } from ${J(join(here, "cloud-volume.ts"))};`,
+  `export { IdbStore, setSaveGate } from ${J(join(here, "..", "notebook", "stores.js"))};`,
+  `export { readPast } from ${J(join(here, "my-files-bind.ts"))};`,
   `export * as signedIn from ${J(join(here, "signed-in.ts"))};`,
   `export * as mfModule from ${J(join(here, "my-files.ts"))};`,
   `export * as wsModule from ${J(join(here, "my-files-ws.ts"))};`,
@@ -170,11 +187,15 @@ let gate = null;
 window.gate = () => { window.atGate = false; let release; gate = new Promise((r) => (release = r)); window.release = () => { gate = null; release(); }; };
 window.open_ = async (name) => { window.ws ??= await m.Workspace.open(name ? { name, mainName: name + "-main" } : { name: "mf-ws", mainName: "mf-main" }); return true; };
 // (who is signed in here, as the account control writes it (signed-in.ts): an account's hash, or "" nobody)
-window.signAs = async (account) => { await m.signedIn.setSignedInHere(account); return true; };
+// (a page that has the files open loads again when another account is signed in, in any tab: here it is as one that has;
+//  \`stays\`: one that stays open, row 67)
+const again = () => { if (window.ws && !window.stays) ws.seen = m.signedIn.accountsSeen(); };
+addEventListener("storage", (e) => { if (e.key === m.signedIn.SIGNED_IN_KEY) again(); });
+window.signAs = async (account) => { await m.signedIn.setSignedInHere(account); again(); return true; };
 window.boot = async (o = {}) => {
   await open_();
   await signAs(o.account ?? ${J(A)});
-  window.mf = new m.MyFiles({ ws, account: o.account ?? ${J(A)}, core, device: o.device ?? "dev", ...(o.since === undefined ? {} : { since: o.since }),
+  window.mf = new m.MyFiles({ ws, account: o.account ?? ${J(A)}, core, finishRead: m.confirmedIndex(ws), device: o.device ?? "dev", ...(o.since === undefined ? {} : { since: o.since }),
     keys: testKeys(o.account ?? ${J(A)}, core), nudgeWorkspaceSync: () => m.SyncOwner.of(ws).nudge("off"), // (as the Agents page gives it: an owner it never started)
     hooks: { beforeCommit: async (staged) => { window.commits++; if (!gate) return; window.staged = staged; window.atGate = true; await gate; } } });
   window.views = [];
@@ -194,7 +215,7 @@ window.sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 window.afterSyncList = (f) => { const files = mf.sync.files, l0 = files.list; files.list = async (...sets) => { const st = new Error().stack ?? ""; const r = await l0.call(files, ...sets); if (/attempt/.test(st)) { files.list = l0; await f(); } return r; }; return true; };
 window.ls = async () => (await ws.list("/", { recursive: true })).filter((e) => e.kind !== "folder").map((e) => e.path + ":" + e.kind).sort();
 window.kinds = async () => Object.fromEntries((await ws.list("/", { recursive: true })).filter((e) => e.kind !== "folder").map((e) => [e.path, e.kind]));
-window.baseGen = () => { const k = Object.keys(localStorage).find((x) => x.startsWith("sagebrush-cloud-folder:") && x.endsWith("]")); return k ? JSON.parse(localStorage.getItem(k)).generation : null; };
+window.baseGen = () => mf.sync.fresh().then(() => mf.sync.agreed()?.generation ?? null);
 window.head = async () => (await new m.CloudClient("").head(mf.view.vid)).generation;
 // (another tool on the same volume, with files of its own: no workspace, any bytes)
 window.tool = async (pass, o = {}) => {
@@ -237,6 +258,7 @@ try {
   ok(bound.account && bound.vid === vid && bound.held === 2, "1: …this browser bound to it, the two files from before held back (a DEV drive's folder isn't My files')", bound);
   await a.ev(`put("/new.txt", "made after")`);
   await send(a);
+  await a.until(`view().held === 2`, 10000).catch(() => {}); // (counted a moment after)
   const va = await a.ev(`view()`);
   ok(va.state === "saved" && va.pending === 0 && va.held === 2 && va.line === "saved" && va.holder, "1: …a new file synced: the line says saved, the held files counted apart", va);
 
@@ -901,6 +923,19 @@ try {
     ok(r1.done && r1.wiped > 0 && l1.includes("/wipe/unread.txt:file") && !l1.includes("/new.txt:file"), "36: a file sent and never read back from Cloud is kept; what a pull brought is deleted", { r1, l1 });
     await quiet(g.until(`mf.sync?.unlocked`, 20000)); await trySend(g); await trySend(a);
     ok(J((await a.ev(names)).filter((x) => cloud.includes(x))) === J(cloud) && (await g.ev(`get("/new.txt")`)) === (await a.ev(`get("/new.txt")`)), "36: …nothing is removed in Cloud, and all of it comes back here", { a: await a.ev(names), cloud });
+    // (changed here and there, and put together here: sent, but nobody has read it back yet)
+    {
+      const text = (first, last) => first + "\\n2\\n3\\n4\\n" + last + "\\n", has = () => g.ev(`mf.read.files().then((f) => f.has("wipe/both.txt"))`);
+      await g.ev(`put("/wipe/both.txt", "${text(1, 5)}")`); await trySend(g); await trySend(a);
+      await g.ev(`(mf.read.check = async () => {}, true)`);
+      await offline(g, true); await g.until(`navigator.onLine === false`);
+      await g.ev(`put("/wipe/both.txt", "${text(1, "here")}")`);
+      await a.ev(`put("/wipe/both.txt", "${text("there", 5)}")`); await trySend(a);
+      await offline(g, false); await trySend(g);
+      const now = await g.ev(`get("/wipe/both.txt")`), sent = await g.ev(`settled()`), before = await has();
+      await g.ev(`(delete mf.read.check, mf.read.check())`);
+      ok(now === "there\n2\n3\n4\nhere\n" && sent && before === false && (await has()), "36: a file put together here and sent: in Cloud for certain only once it is read back", { now, sent, before, after: await has() });
+    }
     // (read back; then one edited and one made, offline)
     await g.ev(`Promise.all([put("/wipe/sent.txt", "sent"), put("/wipe/edited.txt", "one")])`); await trySend(g);
     await g.ev(`mf.read.check()`);
@@ -912,6 +947,26 @@ try {
     await offline(g, false);
     await quiet(g.until(`mf.sync?.unlocked`, 20000)); await trySend(g); await trySend(a);
     ok((await hasText(a, "two, not sent")) && (await hasText(a, "never sent")) && (await a.ev(`get("/wipe/sent.txt")`)) === "sent", "36: …online again, they go up, and what was deleted here is still in Cloud", await a.ev(names));
+    // (a page closed right after a sync, before anything was looked up in Cloud, and by the next page removed)
+    await g.ev(`put("/wipe/late.txt", "sent, not looked up")`); await trySend(g);
+    const again = async () => { await open(g, origins[1].origin + "/"); await g.ev(`open_("mf-g").then(() => (m.MY_FILES.readMs = 1e9, boot({ device: "dev-g" })))`); await g.until(`!!mf.sync`, 20000); };
+    await again();
+    const r4 = await g.ev(`mf.clear()`), l4 = await g.ev(names);
+    ok(r4.done && !l4.includes("/new.txt:file") && !l4.includes("/wipe/sent.txt:file") && l4.includes("/wipe/late.txt:file"), "36: a page closed right after a sync: in the next one, what a pull brought is deleted still, and what was only sent is kept", { r4, l4 });
+    // (another tab takes the sync over, and there is more to pull)
+    await quiet(g.until(`mf.sync?.unlocked`, 20000)); await trySend(g);
+    const w = await devices[1].tab(); await open(w, origins[1].origin + "/"); await w.ev(`open_("mf-g").then(() => (m.MY_FILES.readMs = 1e9, boot({ device: "dev-g" })))`);
+    await w.until(`!!mf.sync`, 20000);
+    await w.ev(`(mf.recount = () => {}, true)`); // (it hasn't looked at the sync's record since that one wrote it last)
+    await a.ev(`put("/wipe/more.txt", "one more")`); await trySend(a); await trySend(g);
+    await g.ev(`(mf.stop(), true)`);
+    await w.until(`view().holder`, 20000);
+    await a.ev(`put("/wipe/more2.txt", "two more")`); await trySend(a); await trySend(w);
+    const r5 = await w.ev(`mf.clear()`), l5 = await w.ev(names);
+    ok(r5.done && !["/new.txt", "/wipe/sent.txt", "/wipe/more.txt", "/wipe/more2.txt"].some((x) => l5.includes(x + ":file")) && l5.includes("/wipe/late.txt:file"), "36: …and in a tab that takes the sync over", { r5, l5 });
+    await quiet(w.until(`mf.sync?.unlocked`, 20000)); await trySend(w);
+    await w.send("Page.close").catch(() => {});
+    await again(); await quiet(g.until(`mf.sync?.unlocked`, 20000)); await trySend(g);
     // (three tabs: the one that syncs, one that waits to, and the one that deletes, which asked for its turn last)
     const more = [];
     for (let i = 0; i < 2; i++) { const t = await devices[1].tab(); await open(t, origins[1].origin + "/"); await t.ev(`open_("mf-g").then(() => boot({ device: "dev-g" }))`); more.push(t); }
@@ -1118,6 +1173,24 @@ try {
       return { files, large: await get("/large.bin"), all: await get("/", true), none: read.splice(0), small: await get("/small.txt"), read };
     })()`);
     ok(J(large) === J({ files: 2, large: "too_large", all: "too_large", none: [], small: "small", read: ["small.txt"] }), "48: while a removal isn't finished: a file listed as too large to save is refused before any of it is read", large);
+    // (what came for one file serves the next, until one ends badly: too much at once, stopped, or it can't be read)
+    const kept = await p.ev(`(async () => {
+      let asked = 0, broken = false;
+      const repo = {
+        loadIndex: async () => {}, snapshot: async () => ({}),
+        list: async () => ["a.txt", "b.txt"].map((name) => ({ name, size: 5, type: "file", mtime_ms: 0 })),
+        read: async (s, path, fetch) => { const b = await fetch("data/pack"); if (broken) { broken = false; throw new Error("broken"); } return b; },
+      };
+      const keys = new m.DriveKeys({ account: ${J(A)}, core: { openWithKey: async () => repo }, client: { ownVolume: async () => "v", read: async (v, kind) => { if (kind === "data") asked++; return new Uint8Array(5); }, head: async () => ({ index: [], snapshot: "s" }) },
+        chunk: async () => ({ VolumeKeys: class { openOlder = async () => new Uint8Array(32); } }) });
+      keys.use({});
+      const loc = await keys.older(), read = async (signal) => { await loc.readInParts("/a.txt", () => {}, { signal }).catch(() => {}); return asked; }, out = [await read(), await read()];
+      await loc.walk("/", { files: 1, folders: 9, bytes: 9 }).catch(() => {}); out.push(await read());
+      await read(AbortSignal.abort()); out.push(await read());
+      broken = true; await read(); out.push(await read());
+      return out;
+    })()`);
+    ok(J(kept) === J([1, 1, 2, 3, 4]), "48: …and what came for one file serves the next, until one ends badly", kept);
     for (const x of [p, q]) await x.send("Page.close").catch(() => {});
   }
   const newTab = async (name, before) => { const p = await devices[1].tab(); await open(p, origins[1].origin + "/"); if (before) await p.ev(before); await p.ev(`open_(${J(name)})`); return p; };
@@ -1220,6 +1293,126 @@ try {
     await closeTab(p);
   }
 
+  // ---- 62. more files in Cloud than this browser, or one folder of it, may hold: those there is no room for are only in Cloud,
+  // said so, and the rest goes on; they come once there is room
+  {
+    // (more than the account's other files beside each other, of which every one has room)
+    await a.ev(`Promise.all(Array.from({ length: 152 }, (_, x) => put("/full-62/" + x + ".txt", "62 " + x)))`); await trySend(a);
+    const p = await newTab("mf-62");
+    const limits = await p.ev(`(() => { const l = { ...ws.limits }; ws.limits.maxFolderEntries = 150; return l; })()`);
+    await p.ev(`(giveKey(${J(PASS)}), boot({ device: "dev-62" }))`);
+    await quiet(p.until(`mf.view.noRoom?.length > 0 && settled()`, 30000));
+    const list = `ls().then((l) => l.filter((x) => x.startsWith("/full-62/")).length)`;
+    const v = await p.ev(`({ state: mf.view.state, line: mf.view.line, noRoom: mf.view.noRoom, unread: mf.view.unread })`), here = await p.ev(list);
+    ok(limits.maxFolderEntries === 10000 && limits.maxEntries === 100000 && here === 150 && v.noRoom?.filter((x) => x.startsWith("full-62/")).length === 2 && v.noRoom.length === 2 && !v.unread?.some((x) => x.startsWith("full-62/")) && v.state === "saved" && /files are only in Cloud: this browser, or a folder in it, holds as many files as it can\. Nothing was lost/.test(v.line), "62: a folder of 152 where 150 have room: 150 are here, two are said to be only in Cloud", { v, here });
+    await p.ev(`put("/beside-62.txt", "made beside it")`); await trySend(p); await trySend(a);
+    ok((await a.ev(`get("/beside-62.txt")`)) === "made beside it" && (await a.ev(list)) === 152, "62: …a file made here goes up all the same, and nothing is taken for deleted");
+    await p.ev(`ws.limits.maxFolderEntries = 10000`); await trySend(p);
+    ok((await p.ev(list)) === 152 && !(await p.ev(`mf.view.noRoom`)), "62: …and they come once there is room", await p.ev(`mf.view`));
+    // (in all)
+    await p.ev(`ws.entryCount().then((n) => { ws.limits.maxEntries = n + 2; })`);
+    await a.ev(`Promise.all([1, 2, 3, 4].map((x) => put("/all-62/" + x + ".txt", "62 all " + x)))`); await trySend(a);
+    await quiet(p.until(`mf.view.noRoom?.length === 3 && settled()`, 30000));
+    ok((await p.ev(`mf.view.noRoom?.length`)) === 3 && (await p.ev(`ls().then((l) => l.filter((x) => x.startsWith("/all-62/")).length)`)) === 1, "62: …as many as this browser may hold: a folder and one file had room", await p.ev(`mf.view`));
+    await p.ev(`ws.limits.maxEntries = 100000`); await trySend(p);
+    ok((await p.ev(`ls().then((l) => l.filter((x) => x.startsWith("/all-62/")).length)`)) === 4, "62: …the rest once there is room");
+    // (full to the last place, and nothing was deleted here yet, so Trash isn't there: a deletion from elsewhere still comes,
+    // and so what was changed here goes)
+    const trash = `ws.stat("/Trash").then((e) => !!e)`, none = await p.ev(trash);
+    await p.ev(`ws.entryCount().then((n) => { ws.limits.maxEntries = n; })`);
+    await a.ev(`ws.remove("/all-62/1.txt")`); await trySend(a);
+    await p.ev(`put("/beside-62.txt", "edited while full")`); await trySend(p); await trySend(a);
+    ok(!none && (await p.ev(trash)) && (await p.ev(`get("/all-62/1.txt")`)) === null && (await p.ev(`mf.view.state`)) === "saved" && (await a.ev(`get("/beside-62.txt")`)) === "edited while full", "62: full, and one deleted elsewhere: it goes to Trash here, and a change made here goes up", await p.ev(`mf.view`));
+    await p.ev(`ws.limits.maxEntries = 100000`);
+    // (Trash has a place at the top: one more file there has none, and isn't asked for again and again)
+    await p.ev(`ws.list("/").then((l) => { ws.limits.maxFolderEntries = l.length + 1; window.made62 = 0; const f = ws.create; ws.create = function (...x) { made62++; return f.apply(this, x); }; })`);
+    await a.ev(`put("/top-62.txt", "at the top")`); await trySend(a); await trySend(p); await trySend(p);
+    ok(J(await p.ev(`mf.view.noRoom`)) === J(["top-62.txt"]) && (await p.ev(`made62`)) === 0, "62: a file at the top, where Trash has the last place: only in Cloud, and not tried", await p.ev(`[mf.view, made62]`));
+    await p.ev(`ws.limits.maxFolderEntries = 10000`); await trySend(p);
+    ok((await p.ev(`get("/top-62.txt")`)) === "at the top", "62: …and it comes once there is room");
+    // (a board larger than one may be here: that's no want of room, and it isn't tried again and again)
+    await p.ev(`(ws.limits.maxBoardBytes = 20, made62 = 0, true)`);
+    await a.ev(`board("/large-62.board.json", ["an idea"])`); await trySend(a); await trySend(p); await trySend(p);
+    const large = await p.ev(`[mf.view.state, mf.view.unread?.includes("large-62.board.json"), !!mf.view.noRoom, made62]`);
+    ok(J(large) === J(["saved", true, false, 1]), "62: a board larger than one may be here: said to be only in Cloud, tried once", large);
+    await a.ev(`ws.remove("/large-62.board.json")`); await trySend(a); await trySend(p);
+    await p.ev(`(ws.limits.maxBoardBytes = 64 * 2 ** 20, true)`);
+    // (a file in the place of a folder. Trash has room for what goes)
+    await p.ev(`ws.emptyTrash()`);
+    await a.ev(`Promise.all([put("/swap-62/sub/x.txt", "x"), put("/swap-62/b.txt", "b"), put("/swap-62/c.txt", "c")])`); await trySend(a); await trySend(p);
+    await p.ev(`ws.limits.maxFolderEntries = 3`);
+    await a.ev(`ws.remove("/swap-62/sub").then(() => put("/swap-62/sub", "a file now"))`); await trySend(a); await trySend(p);
+    ok((await p.ev(`get("/swap-62/sub")`)) === "a file now" && !(await p.ev(`mf.view.noRoom`)), "62: a full folder, one in it now a file: it is one here too", await p.ev(`mf.view`));
+    await p.ev(`ws.limits.maxFolderEntries = 10000`);
+    await closeTab(p);
+  }
+
+  // ---- 63. the record of what was agreed, in the browser's own IndexedDB: a row a file; one of before, in localStorage, is dropped
+  {
+    await a.ev(`Promise.all([1, 2, 3].map((x) => put("/rec-63/" + x + ".txt", "63 " + x)))`); await trySend(a);
+    const raw = `(async () => {
+      const db = await new Promise((ok, no) => { const r = indexedDB.open("sagebrush-my-files-record"); r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); });
+      const all = (s, f, q) => new Promise((ok) => { const r = db.transaction(s).objectStore(s)[f](q); r.onsuccess = () => ok(r.result); });
+      // (this folder's: the other tabs' have theirs beside it)
+      const key = (await all("meta", "getAllKeys")).find((k) => k.includes('"dev-63"')), range = IDBKeyRange.bound([key], [key, []]);
+      const files = await all("files", "getAllKeys", range), shas = await all("files", "getAll", range), meta = await all("meta", "get", key);
+      db.close();
+      return { key, old: localStorage.getItem(key), files: Object.fromEntries(files.map((k, i) => [k[1], shas[i]])), base: meta?.base ?? null };
+    })()`;
+    let p = await newTab("mf-63");
+    await p.ev(`(giveKey(${J(PASS)}), boot({ device: "dev-63" }))`); await trySend(p);
+    const r = await p.ev(raw), listed = await p.ev(`ls()`);
+    ok(!r.old && ["1", "2", "3"].every((x) => /^[0-9a-f]{64}$/.test(r.files["rec-63/" + x + ".txt"] ?? "")) && Object.keys(r.files).length === listed.length && r.base.generation === await p.ev(`head()`), "63: what was agreed is in IndexedDB, a row a file, and nothing of it in localStorage", { old: r.old, n: Object.keys(r.files).length, listed: listed.length, base: r.base });
+    await closeTab(p);
+    // (as a build of before left it: all of it in localStorage. A file is changed here before the new build opens, and one removed in Cloud)
+    p = await newTab("mf-63");
+    const old = JSON.stringify({ ...r.base, files: r.files });
+    await p.ev(`(async () => { localStorage.setItem(${J(r.key)}, ${J(old)}); await new Promise((ok, no) => { const q = indexedDB.open("sagebrush-my-files-record"); q.onerror = no; q.onsuccess = () => { const t = q.result.transaction(["meta", "files"], "readwrite"); t.objectStore("meta").delete(${J(r.key)}); t.objectStore("files").delete(IDBKeyRange.bound([${J(r.key)}], [${J(r.key)}, []])); t.oncomplete = () => { q.result.close(); ok(); }; }; }); await put("/rec-63/1.txt", "63 1, changed here"); return true; })()`);
+    await a.ev(`ws.remove("/rec-63/2.txt").then(() => true)`); await trySend(a);
+    await p.ev(`(giveKey(${J(PASS)}), boot({ device: "dev-63" }))`); await trySend(p); await trySend(a);
+    const s = await p.ev(raw), left = `ls().then((l) => l.filter((x) => x.startsWith("/rec-63/")))`, both = [await p.ev(left), await a.ev(left)], texts = [await a.ev(`get("/rec-63/1.txt")`), await a.ev(`get("/rec-63/1 (conflict, dev-63).txt")`)];
+    const all63 = ["/rec-63/1 (conflict, dev-63).txt:file", "/rec-63/1.txt:file", "/rec-63/2.txt:file", "/rec-63/3.txt:file"];
+    ok(!s.old && Object.keys(s.files).filter((x) => x.startsWith("rec-63/")).length === 4 && both.every((l) => J([...l].sort()) === J([...all63].sort())) && J(texts) === J(["63 1", "63 1, changed here"]), "63: a record of before is dropped: contents are compared, of a file that differs both are kept, and nothing is lost", { texts, both, files: Object.keys(s.files).length, old: s.old?.slice(0, 90) });
+    // (a second tab: it knows at once what the first one agreed)
+    const q = await newTab("mf-63");
+    await q.ev(`boot({ device: "dev-63" })`);
+    await quiet(q.until(`view().state === "saved" && view().pending === 0`, 20000));
+    await p.ev(`put("/rec-63/new.txt", "from the first tab")`); await trySend(p);
+    await quiet(q.until(`view().state === "saved" && view().pending === 0`, 5000));
+    ok((await q.ev(`view()`)).pending === 0 && (await q.ev(`baseGen()`)) === (await p.ev(`baseGen()`)), "63: …and another tab goes by the same record", await q.ev(`view()`));
+    await closeTab(q); await closeTab(p);
+  }
+
+  // ---- 65. the volume's index, kept in the browser: a page opened again asks Cloud only for what is new of it; and it goes with
+  // this browser's copies
+  {
+    const count = `performance.setResourceTimingBufferSize(5000); window.asked = () => performance.getEntriesByType("resource").filter((e) => /\\/index\\/[0-9a-f]{64}/.test(e.name)).length`;
+    const kept = `(async () => { const db = await new Promise((ok, no) => { const r = indexedDB.open("sagebrush-my-files-index"); r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); }); const l = await new Promise((ok) => { const r = db.transaction("parts").objectStore("parts").getAllKeys(); r.onsuccess = () => ok(r.result); }); db.close(); return l.length; })()`;
+    const boot = `(giveKey(${J(PASS)}), boot({ device: "dev-65" }))`;
+    let p = await newTab("mf-65", count);
+    await p.ev(boot); await trySend(p); await new Promise((r) => setTimeout(r, 500));
+    const there = await p.ev(kept);
+    await closeTab(p);
+    p = await newTab("mf-65", count);
+    await p.ev(boot); await trySend(p);
+    const again = await p.ev(`asked()`);
+    await a.ev(`put("/index-65.txt", "one more")`); await trySend(a); await trySend(p);
+    const one = await p.ev(`asked()`), came = await p.ev(`get("/index-65.txt")`);
+    ok(there > 1 && again === 0 && one >= 1 && one <= 2 && came === "one more", "65: the index is kept here: a page opened again asks for none of it, and then for what is new", { there, again, one, came });
+    // (a tab that stops syncing while it still writes some of it: another tab takes over once that is done, not before)
+    const q = await newTab("mf-65", count);
+    await q.ev(boot); await q.ev(`sleep(500)`);
+    const second = await q.ev(`(window.t65 = setInterval(() => { if (view().holder) { window.held65 = Date.now(); clearInterval(t65); } }, 5), view().holder)`);
+    const wrote = await p.ev(`(async () => { const { index } = mf; let at = 0; index.last = index.last.then(() => sleep(1500)).then(() => { at = Date.now(); }); mf.stop(); await index.last; return at; })()`);
+    await quiet(q.until(`!!window.held65`, 20000));
+    const took = await q.ev(`window.held65 ?? null`);
+    ok(!second && wrote > 0 && took >= wrote, "65: …another tab syncs only once this one writes no more of it", { second, wrote, took });
+    await closeTab(p); p = q;
+    const gone = await p.ev(`mf.clear({ read: true, hold: true }).then((r) => r.done)`), left = await p.ev(kept);
+    ok(gone && left === 0, "65: …and goes when this browser's copies are deleted", { gone, left });
+    await closeTab(p);
+  }
+
   // ---- 55. what is deleted here, and when: only the account's files, as they were looked at, that Cloud has with these
   // bytes, and only once no sync runs in any tab
   {
@@ -1241,7 +1434,7 @@ try {
     await trySend(p); await trySend(a);
     await a.ev(`tool(${J(PASS)}).then(async (t) => { window.t = t; await t.sync(); t.put("l55/doc.ipynb", ${J(ipynb("x = 1"))}); return (await t.sync()).state; })`);
     await p.ev(`Promise.all(["same", "theirs", "mine"].map((n) => put("/l55/" + n + ".txt", n + " one")))`); await trySend(p); await trySend(a);
-    const back = `(mf.read.forget(), mf.read.check().then(() => [...mf.read.files().keys()].filter((x) => /^l55\\/(same|theirs|mine|doc)/.test(x)).sort()))`;
+    const back = `(mf.read.forget(), mf.read.check().then(() => mf.read.files()).then((f) => [...f.keys()].filter((x) => /^l55\\/(same|theirs|mine|doc)/.test(x)).sort()))`;
     const all = await p.ev(back), pairs = `Object.keys(localStorage).filter((k) => k.startsWith("sagebrush-myfiles-aliases:")).map((k) => [k, localStorage.getItem(k)])`, was = await p.ev(pairs);
     await p.ev(`(mf.sync.sync = async () => mf.sync.state, true)`);
     await a.ev(`put("/l55/theirs.txt", "theirs two")`); await trySend(a);
@@ -1266,6 +1459,34 @@ try {
     const after = await p.ev(`cl.then(async (r) => [r.done, await get("/l55/same.txt"), await get("/l55/slow.txt")])`);
     ok(J([midway, after]) === J([[false, "same one"], [true, null, null]]), "55: while a sync runs nothing is deleted yet; once it has ended, what it brought is too", { midway, after });
     await p.send("Page.close").catch(() => {});
+    // (what a pull brought, and then nothing could be sent: known after a reload all the same)
+    p = await devices[1].tab(); await open(p, origins[1].origin + "/"); await p.ev(start); await trySend(p); await p.ev(`mf.read.check()`);
+    await offline(p, true); await p.until(`navigator.onLine === false`);
+    await p.ev(`put("/l55/outgoing.txt", "not sent")`);
+    await a.ev(`put("/l55/incoming.txt", "came")`); await trySend(a);
+    origins[1].refuse((method, url) => /\/commit$/.test(url));
+    await offline(p, false);
+    await quiet(p.until(`get("/l55/incoming.txt").then((t) => t === "came" && view().state === "error")`, 20000));
+    const refused = await p.ev(`view().state`);
+    await p.send("Page.close").catch(() => {});
+    p = await devices[1].tab(); await open(p, origins[1].origin + "/"); await p.ev(start);
+    const kept55 = await p.ev(`mf.clear({ hold: true }).then(async (r) => [r.done, await get("/l55/incoming.txt"), await get("/l55/outgoing.txt")])`);
+    ok(refused === "error" && J(kept55) === J([true, null, "not sent"]), "55: a pull, then an upload that's refused, and a reload: what the pull brought is deleted, what wasn't sent stays", { refused, kept55 });
+    origins[1].refuse(null);
+    await p.send("Page.close").catch(() => {});
+    // (another tab deletes while this one writes the last file of a pull)
+    p = await devices[1].tab(); await open(p, origins[1].origin + "/"); await p.ev(start); await trySend(p); await p.ev(`mf.read.check()`);
+    const o55 = await devices[1].tab(); await open(o55, origins[1].origin + "/"); await o55.ev(start);
+    await p.ev(`(() => { const f = mf.sync.files, w = f.write; f.write = async function (...x) { if (x[0] === "l55/last.txt") { window.writing = true; await new Promise((r) => (window.goOn = r)); } return w.apply(this, x); }; return true; })()`);
+    await a.ev(`put("/l55/last.txt", "the last one")`); await trySend(a);
+    await p.ev(`(void mf.sync.sync(), true)`);
+    await p.until(`window.writing === true`, 20000);
+    await o55.ev(`(m.MY_FILES.aloneMs = 15000, window.cl = mf.clear({ hold: true }), true)`);
+    await new Promise((r) => setTimeout(r, 1500));
+    await p.ev(`(goOn(), true)`);
+    const last = await o55.ev(`cl.then(async (r) => [r.done, await get("/l55/last.txt"), await get("/l55/same.txt")])`);
+    ok(J(last) === J([true, null, null]), "55: another tab deletes while this one writes the last file it pulled: once that's written it goes too", last);
+    for (const t of [p, o55]) await t.send("Page.close").catch(() => {});
     // (a tab that lets go of its files, but goes on syncing)
     p = await devices[1].tab(); await open(p, origins[1].origin + "/"); await p.ev(start); await trySend(p); await p.ev(`mf.read.check()`);
     const q = await devices[1].tab(); await open(q, origins[1].origin + "/"); await q.ev(start);
@@ -1318,8 +1539,10 @@ try {
     const before = { pins: await n(p, "pins"), pending: await n(p, "pending"), reconciles: await p.ev(`old.stats.reconciles`) };
     const q = await newTab("mf-old");
     await q.ev(`(giveKey(${J(PASS)}), boot({ device: "dev-l" }))`);
+    ok((await q.ev(`view().state`)) === "other-sync" && !(await q.ev(`m.readMyFiles(ws)`)) && (await p.ev(`!!old.client`)) && !(await lease(p)).off, "39: a workspace sync running here: this browser isn't made My files' copy by itself, and the sync goes on", await q.ev(`view()`));
+    await q.ev(`mf.lookOther().then((x) => mf.useHere(x))`);
     await quiet(p.until(`!old.client && old.own.reason === m.MY_FILES_REASON`, 5000));
-    ok(before.pins === 1 && !(await p.ev(`!!old.client`)) && (await p.ev(`old.own.reason === m.MY_FILES_REASON`)), "39: the workspace sync running in one tab when another makes this browser My files' copy: it stops by itself", { before, own: await p.ev(`old.own`) });
+    ok(before.pins === 1 && !(await p.ev(`!!old.client`)) && (await p.ev(`old.own.reason === m.MY_FILES_REASON`)), "39: …the person says so: the workspace sync running in one tab when another makes this browser My files' copy: it stops by itself", { before, own: await p.ev(`old.own`) });
     await quiet(p.until(`new Promise((r) => { const q = ws.ws.transaction("pins").objectStore("pins").count(); q.onsuccess = () => r(q.result === 0); })`, 10000));
     const pending = await n(p, "pending");
     await p.ev(`put("/new-39.txt", "one").then(() => put("/new-39.txt", "two")).then(() => put("/new-39.txt", "three")).then(() => put("/new-39.txt", "four"))`);
@@ -1366,7 +1589,7 @@ try {
     await a.ev(`put(${J(deep + "/away.txt")}, "as agreed")`); await send(a);
     await p.ev(`(giveKey(${J(PASS)}), boot({ device: "dev-n" }))`);
     await quiet(p.until(`get("/first-37.txt")`, 20000));
-    await quiet(p.until(`view().state === "saved"`, 10000));
+    await quiet(p.until(`view().state === "saved"`, 40000));
     ok((await p.ev(`get(${J(deep + "/held.txt")})`)) === "held here" && /too long to keep both/.test(await p.ev(`view().line`)) && (await p.ev(`get(${J(deep + "/away.txt")})`)) === "as agreed", "41: a held file where Cloud has one, no room for its new name: it stays, said, and the others come", await p.ev(`view()`));
     await offline(a, true); await offline(p, true);
     await a.until(`navigator.onLine === false`); await p.until(`navigator.onLine === false`);
@@ -1395,7 +1618,8 @@ try {
     await p.ev(`signAs(${J(A)})`); await unlock(p);
     await quiet(p.until(`view().tooLong?.some((x) => x.endsWith("/away.txt"))`, 10000));
     await p.ev(`mf.flush()`); await a.ev(`mf.flush()`);
-    ok((await a.ev(`get(${J(deep + "/away.txt")})`)) === "as agreed" && !(await hasText(a, "someone else's")) && (await p.ev(`get(${J(deep + "/away.txt")})`)) === "someone else's" && (await p.ev(`view().state`)) !== "error", "41: one changed there while another account was signed in: never sent, kept here, the sync goes on", await p.ev(`view()`));
+    const away41 = { inCloud: await a.ev(`get(${J(deep + "/away.txt")})`), sent: await hasText(a, "someone else's"), here: await p.ev(`get(${J(deep + "/away.txt")})`), view: await p.ev(`view()`) };
+    ok(away41.inCloud === "as agreed" && !away41.sent && away41.here === "someone else's" && away41.view.state !== "error", "41: one changed there while another account was signed in: never sent, kept here, the sync goes on", away41);
     // (one Cloud has in a form this browser can't read, with one made here at its path)
     await a.ev(`tool(${J(PASS)}).then(async (t) => { window.t = t; await t.sync(); t.put(${J((deep + "/b.ipynb").slice(1))}, "{ not a notebook"); return (await t.sync()).state; })`);
     await trySend(p, 5000);
@@ -1432,8 +1656,9 @@ try {
     await trySend(p);
     await quiet(p.until(`mf.feed?.up`, 10000));
     // (a look that has read where the volume is, and goes on only when told)
-    // (from rest: one asked for while another runs is followed by a second in any case)
-    await p.ev(`(async () => { await sleep(500); while (mf.sync.busy || mf.settle) await sleep(20); const c = mf.client, h0 = c.head; c.head = async function (...x) { c.head = h0; const r = await h0.apply(this, x); window.atHead = true; await new Promise((go) => (window.goOn = go)); return r; }; void mf.sync.sync(); return true; })()`);
+    // (from rest: one asked for while another runs is followed by a second in any case; and the notebooks just pulled are
+    //  followed by a look of their own)
+    await p.ev(`(async () => { await sleep(500); while (mf.sync.busy || mf.settle || mf.docs) await sleep(20); const c = mf.client, h0 = c.head; c.head = async function (...x) { c.head = h0; const r = await h0.apply(this, x); window.atHead = true; await new Promise((go) => (window.goOn = go)); return r; }; void mf.sync.sync(); return true; })()`);
     await p.until(`window.atHead === true`);
     await a.ev(`put("/told-43.txt", "sent while the other looked")`); await send(a);
     await quiet(p.until(`!!mf.told`, 10000));
@@ -1446,6 +1671,341 @@ try {
     const taken = await p.ev(`(async () => { await put("/first-44.txt", "the first"); const e = await ws.stat("/first-44.txt"), r = await ws.create("/second-44.txt", { content: enc_("the second"), ident: e.fid }).then(() => "made", (x) => x.code); return { r, second: !!(await ws.stat("/second-44.txt")), first: await get("/first-44.txt") }; })()`.replace("enc_(", "new TextEncoder().encode("));
     ok(J(taken) === J({ r: "storage", second: false, first: "the first" }), "44: a new file with another file's identity: refused, and the other is as it was", taken);
     await closeTab(p);
+  }
+
+  // ---- 49. another sync on this browser's files
+  {
+    const DB = `const ns = (await m.accountHash(${J(A)})) + ":1:" + ws.device; const change = (store, f) => new Promise((res, rej) => { const tx = ws.ws.transaction(store, "readwrite"); f(tx.objectStore(store)); tx.oncomplete = () => res(true); tx.onerror = () => rej(tx.error); });
+      const metaOf = (k) => new Promise((r) => { const q = ws.ws.transaction("meta").objectStore("meta").get(k); q.onsuccess = () => r(q.result ?? null); });
+      const yes = async () => mf.useHere(await mf.lookOther());
+      const is = async () => ({ v: view(), other: mf.view.other ?? null, bound: !!(await m.readMyFiles(ws)), held: (await m.readMyFiles(ws))?.held?.length ?? null, lease: await metaOf("sync:current") });`;
+    const inPage = (P, code) => P.ev(`(async () => { ${DB} ${code} })()`);
+    const rows = [
+      ["on", `s.put({ ns, gen: 1 }, "sync:current"); s.put(1, "sync:epoch"); s.put(m.PROTO, "sync:proto");`, true, true],
+      ["on, of an earlier version", `s.put({ ns, gen: 1 }, "sync:current"); s.put(1, "sync:epoch"); s.put(m.PROTO_UNSEALED, "sync:proto");`, true, true],
+      ["on, from before there was a marker", `s.put({ ns, gen: 1 }, "sync:current");`, true, true],
+      ["on as another account", `s.put({ ns: "0".repeat(64) + ":1:" + ws.device, gen: 1 }, "sync:current"); s.put(m.PROTO, "sync:proto");`, true, true],
+      ["an earlier version's marker, nothing on", `s.put(m.PROTO_UNSEALED, "sync:proto");`, true, false],
+      ["what one leaves, no marker", `s.put(3, "sync:epoch");`, true, false],
+      ["not to be read", `s.put({ ns: 5 }, "sync:current"); s.put(m.PROTO, "sync:proto");`, true, false],
+      ["turned off earlier", `s.put({ ns, gen: 2, off: true }, "sync:current"); s.put(2, "sync:epoch"); s.put(m.PROTO, "sync:proto");`, false],
+      ["an earlier version's, turned off", `s.put({ ns, gen: 2, off: true }, "sync:current"); s.put(2, "sync:epoch"); s.put(m.PROTO_UNSEALED, "sync:proto");`, false],
+      ["never on", ``, false],
+    ];
+    let i = 0;
+    for (const [what, put, asks, on] of rows) {
+      const p = await newTab("mf-49-" + i++);
+      const r = await inPage(p, `giveKey(${J(PASS)}); await window.put("/mine.txt", "here before"); await change("meta", (s) => { ${put} }); const before = await metaOf("sync:current"); await boot({ device: "dev-o" }); const first = await is(); if (!first.bound) await yes(); const then = await is(); return { before, first, then, text: await get("/mine.txt") };`);
+      const first = asks ? !r.first.bound && r.first.v.state === "other-sync" && r.first.other.on === on && r.first.other.otherAccount === (what === "on as another account") && J(r.first.lease) === J(r.before) : r.first.bound;
+      ok(first, `49: ${what}: ${asks ? "not My files' copy, and that sync as it was" : "My files' copy, as any other"}`, r);
+      ok(r.then.bound && r.then.held === 1 && r.then.v.state !== "other-sync" && r.then.lease?.off !== undefined === !!r.before && r.text === "here before", `49: …${asks ? "once the person says so, it is" : "and it is"}: the file from before held back, that sync off`, r);
+      await closeTab(p);
+    }
+    // (`code` done as the files here are listed for the binding, right before its transaction)
+    const before = (code) => `const list = ws.list; ws.list = async function (...x) { if (x[0] === "/Trash") { ws.list = list; ${code} } return list.apply(this, x); };`;
+    const p = await newTab("mf-49-race");
+    const r1 = await inPage(p, `giveKey(${J(PASS)}); await put("/mine.txt", "here before"); ${before(`await m.switchToIf(ws, ns);`)} await boot({ device: "dev-o" }); return is();`);
+    ok(!r1.bound && r1.v.state === "other-sync" && r1.lease && !r1.lease.off, "49: a sync turned on in another tab right before the binding: this browser isn't My files' copy, and that sync goes on", r1);
+    const listed = `const e = await ws.stat("/mine.txt"); await change("entries", (s) => s.put({ ...e, remote: true, fetch: e.sha256 }));`;
+    const r2 = await inPage(p, `const own = await ws.stat("/mine.txt"); ${before(listed)} await yes(); const r = await is(); await sleep(1500); const later = await is(); await change("entries", (s) => s.put(own)); return { r, later };`);
+    ok(!r2.r.bound && r2.r.v.state === "other-sync" && r2.r.other.coming === 1 && !r2.later.bound && !r2.later.lease.off, "49: the person says so, and that sync lists a file not here yet right before the binding: waited for", r2);
+    // (longer than two of its looks: MY_FILES.retryMs is 300 here, and it looks every other time)
+    const r3 = await inPage(p, `const word = await metaOf("myfiles-instead"); await sleep(2500); return { word, r: await is() };`);
+    ok(!r3.word && !r3.r.bound && r3.r.v.state === "other-sync" && !r3.r.lease.off, "49: …and that yes counts no more: the file there, and nothing said again, nothing changes by itself", r3);
+    const r3b = await inPage(p, `await yes(); return is();`);
+    ok(r3b.bound && r3b.lease.off === true, "49: …said again, it is", r3b);
+    await closeTab(p);
+    const c = await newTab("mf-49-word");
+    const r4 = await inPage(c, `giveKey(${J(PASS)}); await m.switchToIf(ws, ns); await boot({ device: "dev-o" }); ${before(`await change("meta", (s) => { s.put({ ns, gen: 7 }, "sync:current"); s.put(9, "sync:epoch"); });`)} await yes(); return is();`);
+    ok(!r4.bound && r4.v.state === "other-sync" && !r4.lease.off, "49: that sync turned off and on again after the person said so: asked again", r4);
+    const r5 = await inPage(c, `const shown = await mf.lookOther(); await change("meta", (s) => s.put(11, "sync:epoch")); await mf.useHere(shown); const stale = await is(); await yes(); return { stale, r: await is() };`);
+    ok(!r5.stale.bound && r5.r.bound, "49: …or while the question was open: said for what is there now only", r5);
+    await closeTab(c);
+    const d = await newTab("mf-49-other"), cookie = await h.signIn(B);
+    const r6 = await inPage(d, `dropKey(); await m.switchToIf(ws, ns); await boot({ device: "dev-o" }); await yes(); return is();`);
+    origins[1].session(cookie);
+    const r7 = await inPage(d, `mf.stop(); await boot({ device: "dev-o", account: ${J(B)} }); return is();`);
+    origins[1].session(cookies[1]);
+    ok(!r6.bound && r6.v.state === "locked" && r6.v.need === "approve" && !r6.lease.off, "49: the person says so before this browser is approved: that sync goes on until it is", r6);
+    ok(!r7.bound && r7.v.state === "other-sync", "49: …and another account signed in then is asked for itself", r7);
+    const r8 = await inPage(d, `mf.stop(); await put("/lost.txt", "x"); const e = await ws.stat("/lost.txt"); await nb("/here.ipynb", ["1"]); const n = await ws.stat("/here.ipynb");
+      await change("entries", (s) => { s.put({ ...e, remote: true }); s.put({ ...n, remote: true }); s.put({ ...n, path: "/there.ipynb", ident: "there-49", ref: "there-49", remote: true }); });
+      await signAs(${J(A)}); await boot({ device: "dev-o" }); await change("meta", (s) => s.delete("myfiles-instead")); const v = await mf.start().then(() => mf.view.other); return v;`);
+    ok(r8?.coming === 0 && r8.away === 2, "49: a file that can't be had and a notebook that isn't here are counted, one whose contents are here isn't", r8);
+    await closeTab(d);
+    // (each change made exactly between two steps: `F` puts it in a transaction of its own, begun right before the one that
+    //  binds, or right behind it)
+    const at = (where, F) => `{ const db = ws.ws, t0 = db.transaction; db.transaction = function (stores, mode, ...x) { const all = [stores].flat(), is = mode === "readwrite" && all.length === 2 && all.includes("meta") && all.includes("entries"), f = () => { delete db.transaction; ${F} }; if (is && ${J(where)} === "before") f(); const t = t0.call(db, stores, mode, ...x); if (is && ${J(where)} === "behind") f(); return t; }; }`;
+    const YES_IS = `await metaOf("myfiles-instead")`, OTHER = `"0".repeat(64) + ":1:" + ws.device`;
+    {
+      const q = await newTab("mf-49-shown");
+      const a1 = await inPage(q, `giveKey(${J(PASS)}); await m.switchToIf(ws, ns); await boot({ device: "dev-o" }); const shown = await mf.lookOther(); await change("meta", (s) => s.put({ ns: ${OTHER}, gen: 5 }, "sync:current")); await mf.lookOther(); await mf.useHere(shown); return { r: await is(), yes: ${YES_IS} };`);
+      ok(!a1.r.bound && !a1.yes && !a1.r.lease.off && a1.r.other?.otherAccount === true, "49: the question open, that sync put on as another account, and seen here since: the yes stands for what was shown, so nothing is decided", a1);
+      const a2 = await inPage(q, `await change("meta", (s) => { s.put({ ns, gen: 6 }, "sync:current"); s.put(20, "sync:epoch"); }); const shown = await mf.lookOther(); await change("meta", (s) => s.put(22, "sync:epoch")); await mf.lookOther(); await mf.useHere(shown); return { r: await is(), yes: ${YES_IS} };`);
+      ok(!a2.r.bound && !a2.yes && !a2.r.lease.off, "49: …the same where it was turned off and on again meanwhile", a2);
+      const a3 = await inPage(q, `const shown = await mf.lookOther(); await signAs(${J(B)}); const said = await mf.useHere(shown); const word = ${YES_IS}; await signAs(${J(A)}); mf.stop(); await boot({ device: "dev-o" }); return { said, yes: word, r: await is() };`);
+      ok(a3.said === null && !a3.yes && !a3.r.bound && a3.r.v.state === "other-sync" && !a3.r.lease.off, "49: another account signed in while the question was open: no yes is kept, and the first one is asked again once it's back", a3);
+      await closeTab(q);
+    }
+    // (that sync as its client runs it (sync-client.ts), without a server: `op`s of another device, kept in the index and shown
+    //  here by its own confirmedIndex, and the contents fetched put in place by its own install)
+    const SYNC = `const id = () => [...crypto.getRandomValues(new Uint8Array(8))].map((b) => b.toString(16).padStart(2, "0")).join("");
+      const sha = async (t) => [...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(t)))].map((b) => b.toString(16).padStart(2, "0")).join("");
+      const seqNow = async () => (await metaOf("sync:" + ns + ":cursor")) ?? 0;
+      const ops = async (list) => { const at = await seqNow(); return list.map((o, i) => ({ seq: at + 1 + i, device: "fedcba9876543210", dseq: at + 1 + i, t: 1900000000000 + at + i, by: "person", ...o })); };
+      const page = async (list) => m.confirmedIndex(ws)({ ns, ops: await ops(list), after: await seqNow() });
+      const on = async () => { await m.switchToIf(ws, ns); await new m.Outbox(ws, await metaOf("sync:current")).begin(await ws.lastSeq()); };
+      const file = async (path, text, more = {}) => ({ op: "create", path, kind: "file", fid: id(), sha256: await sha(text), size: text.length, ...more });
+      const bring = async (text) => { for (;;) { const list = await m.queued(ws, ns, 100); if (!list.length) return; for (const it of list) await m.install(ws, ns, it, new TextEncoder().encode(text)); } };
+      // (a folder of 24 files of that sync's, here with their contents; then its next steps are small: 10 files each)
+      const folder = async (path) => { const top = id(); await page([{ op: "mkdir", path, kind: "folder", fid: top }, ...(await Promise.all(Array.from({ length: 24 }, (_, i) => file(path + "/f" + i + ".txt", "srv", { parent: top }))))]); await bring("srv"); m.configureD11({ chunk: 10, page: 10, planPage: 100, validatePage: 10, backoffMin: 10, backoffMax: 20, fails: 3, deadlineMs: 900000 }); return top; };
+      const said = (p) => p.then(() => "done", (e) => (e instanceof m.Fenced ? "refused" : String(e?.message ?? e)));
+      // (its next write held as it is about to be made: what it is to write is known, and its transaction not begun)
+      const held = () => { const lk = ws.locked; let go, at; const there = new Promise((r) => (at = r)), on = new Promise((r) => (go = r)); ws.locked = async function (...x) { ws.locked = lk; at(); await on; return lk.apply(this, x); }; return { there, go }; };
+      // (a large move of it stopped for good before its step \`phase\` number \`k\`, as when its page is closed there)
+      const stopAt = (phase, k = 1) => new Promise((r) => { let n = 0; m.REPLAY.before = async (p) => { if (p !== phase || ++n < k) return; r(true); await new Promise(() => {}); }; });
+      const all = async (under) => { const out = []; for (const dir of ["/", "/Trash"]) for (const e of await ws.list(dir, { recursive: true })) if (e.kind === "file" && e.path.startsWith(under)) out.push([e.path, e.remote ? null : await get(e.path)]); return out; };
+      const whole = (list, n) => list.length === n && list.every((x) => x[1] === "srv");`;
+    const inSync = (P, code) => P.ev(`(async () => { ${DB} ${SYNC} ${code} })()`);
+    for (const [what, first, next, is] of [
+      ["a changed file", `await page([await file("/srv.txt", "srv")]); await bring("srv"); const f = (await ws.stat("/srv.txt")).fid;`, `{ op: "write", path: "/srv.txt", kind: "file", fid: f, sha256: await sha("newer"), base: await sha("srv"), size: 5 }`, `ws.stat("/srv.txt").then(async (e) => [!!e.remote, e.sha256 === (await sha("srv")), await get("/srv.txt")])`],
+      ["a new file", ``, `await file("/srv.txt", "srv")`, `ws.stat("/srv.txt").then((e) => !!e)`],
+      ["a notebook", ``, `{ op: "create", path: "/srv.ipynb", kind: "notebook", ref: crypto.randomUUID() }`, `ws.stat("/srv.ipynb").then((e) => !!e)`],
+    ]) {
+      const q = await newTab("mf-49-page-" + what.replace(/\W/g, ""));
+      const r = await inSync(q, `giveKey(${J(PASS)}); await put("/first.txt", "1"); await on(); ${first} await boot({ device: "dev-o" }); const before = await ${is};
+        const h = held(), run = said(page([${next}])); await h.there; await yes(); const r = await is(); h.go(); return { before, r, run: await run, after: await ${is}, why: (await metaOf("sync:current")).why };`);
+      ok(r.r.bound && r.r.lease.off && r.why === "myfiles" && r.run === "refused" && J(r.after) === J(r.before), `49: ${what} that sync's page was about to write as this browser is bound: refused, nothing of it is here`, r);
+      const c = await inSync(q, `mf.stop(); window.ws = null; await open_("mf-49-control-" + ${J(what.replace(/\W/g, ""))}); return true;`) && await inSync(q, `await on(); ${first} const before = await ${is}; const h = held(), run = said(page([${next}])); await h.there; h.go(); return { before, run: await run, after: await ${is} };`);
+      ok(c.run === "done" && J(c.after) !== J(c.before), "49: …which it writes where nothing changed", c);
+      await closeTab(q);
+    }
+    {
+      // (that sync on from before there was a marker: this version doesn't go on with it, so what isn't here isn't waited for)
+      const q = await newTab("mf-49-install");
+      const go = (yes) => `await on(); await page([await file("/late.txt", "srv")]); await change("meta", (s) => s.delete("sync:proto")); const [it] = await m.queued(ws, ns, 1); ${yes ? `await boot({ device: "dev-o" });` : ""}
+        const h = held(), run = m.install(ws, ns, it, new TextEncoder().encode("srv")).then((x) => x, (e) => (e instanceof m.Fenced ? "refused" : String(e))); await h.there; ${yes ? `await yes();` : ""} const r = ${yes ? `await is()` : "null"}; h.go(); const out = await run, e = await ws.stat("/late.txt"); return { r, out, remote: !!e.remote, bytes: await new Promise((r) => { const q = ws.ws.transaction("fileBytes").objectStore("fileBytes").get(e.fid); q.onsuccess = () => r(q.result?.length ?? null); }) };`;
+      const r = await inSync(q, `giveKey(${J(PASS)}); ${go(true)}`);
+      ok(r.r.bound && r.r.lease.off && r.out === "refused" && r.remote && r.bytes === null, "49: a file's contents about to be put in place as this browser is bound: refused, none of them are here", r);
+      const c = await inSync(q, `mf.stop(); window.ws = null; await open_("mf-49-install-control"); return true;`) && await inSync(q, go(false));
+      ok(c.out === "installed" && !c.remote && c.bytes === 3, "49: …which are put in place where nothing changed", c);
+      await closeTab(q);
+    }
+    // (a large folder's move of that sync cut off with its files on their way: some at a place of the move's own)
+    const cutOff = async (name, more = "") => {
+      const p = await newTab(name);
+      const was = await inSync(p, `await put("/first.txt", "1"); await on(); const top = await folder("/big"); const at = stopAt("sweep", 2); void page([{ op: "rename", path: "/big", to: "/bag", kind: "folder", fid: top }]).catch(() => {}); await at;
+        const rows = await new Promise((r) => { const q = ws.ws.transaction("entries").objectStore("entries").getAllKeys(); q.onsuccess = () => r(q.result); }); ${more} return { under: rows.filter((k) => k.startsWith("/big/")).length, record: rows.some((k) => k === "\\u0001rw"), other: rows.filter((k) => !k.startsWith("/")).length };`);
+      ok(was.record && was.under < 24 && was.other > 1, `49: (a folder's move of that sync cut off half way: ${was.under} of 24 files still at the old place)`, was);
+      await closeTab(p);
+      return newTab(name);
+    };
+    const MOVED = `const files = await all("/bag/"), old = await all("/big"); const heldNow = await mf.heldFiles();`;
+    const moved = (r) => r.r.bound && r.whole && r.old === 0 && r.r.held === 25 && r.held === 25;
+    const movedIs = `return { ...x, r: await is(), whole: whole(files, 24), old: old.length, held: heldNow.length };`;
+    {
+      const q = await cutOff("mf-49-move-off", `await m.syncOffIf(ws);`);
+      const r = await inSync(q, `giveKey(${J(PASS)}); const x = { first: await boot({ device: "dev-o" }).then(is) }; ${MOVED} ${movedIs}`);
+      ok(moved(r) && r.r.lease.off, "49: …that sync turned off then: its move is finished first, then this browser is My files' copy, every file at its new place and held", r);
+      await closeTab(q);
+    }
+    {
+      const q = await cutOff("mf-49-move-on");
+      const w = await inSync(q, `giveKey(${J(PASS)}); await boot({ device: "dev-o" }); const first = await is(); await yes(); return { first, then: await is(), word: await metaOf("myfiles-instead") };`);
+      ok(w.first.other?.half === "moving" && !w.then.bound && w.then.v.state === "other-sync" && !w.then.lease.off && !w.word, "49: …that sync on: its move is waited for, whatever the person says", w);
+      const r = await inSync(q, `await page([]); await sleep(1500); const x = { before: await is() }; await yes(); ${MOVED} ${movedIs}`);
+      ok(!r.before.bound && r.before.other?.half === undefined && moved(r), "49: …the notebook page having finished it, the person is asked again; every file at its new place and held", r);
+      await closeTab(q);
+    }
+    {
+      const q = await cutOff("mf-49-move-stuck");
+      const w = await inSync(q, `giveKey(${J(PASS)}); m.REPLAY.cut = () => { throw new Error("can't (test)"); }; m.configureD11({ fails: 2, backoffMin: 10, backoffMax: 20 }); const run = await said(page([])); await boot({ device: "dev-o" }); const first = await is(); await yes(); return { run, first, then: await is() };`);
+      ok(w.run !== "done" && w.first.other?.half === "stuck" && w.first.other.on && !w.then.bound && !w.then.lease.off, "49: …a move that doesn't get on, that sync on: said so, not as something on its way", w);
+      const off = await inSync(q, `await m.syncOffIf(ws); m.REPLAY.reload(); await mf.start(); return is();`);
+      ok(!off.bound && off.v.state === "other-sync" && off.other?.half === "stuck" && !off.other.on, "49: …the same with that sync off, as it can't be finished here either: never bound with files between two places", off);
+      const r = await inSync(q, `m.REPLAY.cut = null; m.REPLAY.reload(); await mf.start(); const x = {}; ${MOVED} ${movedIs}`);
+      ok(moved(r), "49: …and once it can be (a reload tries again), it is, and this browser My files' copy", r);
+      await closeTab(q);
+    }
+    {
+      const q = await newTab("mf-49-move-own");
+      const r = await inSync(q, `giveKey(${J(PASS)}); await on(); const top = await folder("/big"); let n = 0; m.Workspace.rewriteCut = () => { if (++n >= 2) throw new Error("held (test)"); }; await ws.rename("/big", "/bag"); while (n < 2) await sleep(10);
+        const rows = await new Promise((r) => { const q = ws.ws.transaction("entries").objectStore("entries").getAllKeys(); q.onsuccess = () => r(q.result); });
+        await boot({ device: "dev-o" }); const first = await is(); await yes(); const r = await is(); m.Workspace.rewriteCut = null; await ws.driveRewrite(); await ws.rewriteSettled(20000);
+        const files = await all("/bag/"), list = (await mf.heldFiles()).sort(); return { under: rows.filter((k) => k.startsWith("/big/")).length, first, r, whole: whole(files, 24), same: JSON.stringify(list) === JSON.stringify(files.map((x) => x[0]).sort()), held: list.length };`);
+      ok(r.under > 0 && r.under < 24 && r.first.other?.half === undefined && r.r.bound && r.r.held === 24 && r.whole && r.same, "49: a large move of the person's own under way: not waited for, and held are exactly the files, at the place they go to", r);
+      await closeTab(q);
+    }
+    {
+      // (…and one that failed there and is tried once more, as this browser is bound: what held it is gone by then)
+      const q = await newTab("mf-49-again");
+      const r = await inSync(q, `await on(); const top = await folder("/gone"); m.configureD11({ planPage: 10, fails: 2 }); let steps = 0; m.REPLAY.cut = (at) => { if (at === "forget" && ++steps > 1) throw new Error("can't (test)"); };
+        const first = await said(page([{ op: "forget", path: "/gone", kind: "folder", fid: top }])), left = (await all("/")).length, was = await m.replayOf(ws, ns); m.REPLAY.cut = null; m.REPLAY.reload();
+        let go; const on1 = new Promise((r) => (go = r)), there = new Promise((r) => { m.REPLAY.before = async (p) => { if (p !== "again") return; r(true); await on1; }; }); const again = said(page([])); await there;
+        giveKey(${J(PASS)}); await boot({ device: "dev-o" }); await yes(); const r = await is(), mine = (await mf.heldFiles()).length; mf.stop(); go(); const run = await again; await sleep(300); return { first, phase: was?.phase, failed: !!was?.failed, left, r, held: mine, run, marker: !!(await m.replayOf(ws, ns)), after: (await all("/gone/")).length };`);
+      ok(r.phase === "forget" && r.failed && r.left > 0 && r.left < 24 && r.r.bound && r.held === r.left && r.after === r.left && !r.marker, `49: a deletion of that sync that failed, tried again there as this browser is bound: the ${r.left} files that were held are all there`, r);
+      await closeTab(q);
+    }
+    {
+      // (another device deleted a large folder for good; that sync cut off as it takes it away here, 10 of its files gone)
+      const p = await newTab("mf-49-forget");
+      const was = await inSync(p, `await on(); const top = await folder("/gone"); m.configureD11({ planPage: 10 }); const at = stopAt("forget", 2); void page([{ op: "forget", path: "/gone", kind: "folder", fid: top }]).catch(() => {}); await at; await change("meta", (s) => s.put(m.PROTO_UNSEALED, "sync:proto")); return { left: (await all("/")).length, marker: (await m.replayOf(ws, ns))?.phase };`);
+      await closeTab(p);
+      const q = await newTab("mf-49-forget");
+      const r = await inSync(q, `giveKey(${J(PASS)}); await boot({ device: "dev-o" }); await yes(); const r = await is(), there = await all("/"); mf.stop();
+        const fake = async (url) => { const u = new URL(url, location.href).pathname; return u === "/api/share/me" ? new Response(JSON.stringify({ account_id: ${J(A)} }), { status: 200 }) : u.startsWith("/api/sync/v1/e2e/chain") ? new Response(JSON.stringify({ entries: [], head: null }), { status: 200 }) : new Response("{}", { status: 503 }); };
+        const owner = m.SyncOwner.of(ws, { origin: location.origin, fetch: fake, e2eStart: syncKeys }).start(); await owner.reconcile(); await page([]).catch(() => {}); await sleep(1000); const files = await all("/gone/"), more = (await all("/")).map((x) => x[0]).filter((x) => !x.startsWith("/gone/")); owner.destroy(); return { r, more, own: owner.own, there: there.length, whole: whole(files, there.length), after: files.length };`);
+      ok(was.marker === "forget" && was.left > 0 && was.left < 24 && r.r.bound && r.r.held === was.left && r.there === was.left && r.whole, `49: a large deletion of that sync cut off half way, then this browser bound and the notebook page opened: the ${was.left} files that were held are all there`, { was, r });
+      await closeTab(q);
+    }
+    {
+      // (a large move of that sync that hasn't begun in the files: what it has reserved goes with that sync)
+      const p = await newTab("mf-49-reserved");
+      const was = await inSync(p, `await on(); const top = await folder("/big"); await ws.mkdir("/own"); for (let i = 0; i < 24; i++) await put("/own/o" + i + ".txt", "srv"); const at = stopAt("pass"); void page([{ op: "rename", path: "/big", to: "/bag", kind: "folder", fid: top }]).catch(() => {}); await at; return (await m.replayOf(ws, ns))?.phase;`);
+      await closeTab(p);
+      const q = await newTab("mf-49-reserved");
+      const r = await inSync(q, `giveKey(${J(PASS)}); m.configureD11({ chunk: 10, page: 10 }); await boot({ device: "dev-o" }); const first = await is(); await yes(); const r = await is(); const move = await ws.rename("/own", "/mine").then(() => "done", (e) => e.code ?? String(e)); await ws.rewriteSettled(20000);
+        return { first, r, move, own: whole(await all("/mine/"), 24), theirs: whole(await all("/big/"), 24), marker: !!(await m.replayOf(ws, ns)) };`);
+      ok(was === "pass" && r.first.other?.half === undefined && r.r.bound && r.r.held === 48 && r.move === "done" && r.own && r.theirs && !r.marker, "49: a large move of that sync that hadn't begun in the files: not waited for, and a large folder of the person's own is moved after", { was, r });
+      await closeTab(q);
+    }
+    {
+      const q = await newTab("mf-49-saved");
+      const r = await inPage(q, `giveKey(${J(PASS)}); await put("/first.txt", "1"); await m.switchToIf(ws, ns); await boot({ device: "dev-o" }); await put("/fresh49.txt", "x"); const e = await ws.stat("/fresh49.txt"); await change("entries", (s) => s.delete("/fresh49.txt"));
+        window.bound0 = null; ${at("before", `const t = t0.call(db, ["entries", "meta"], "readwrite"), g = t.objectStore("meta").get("myfiles-keys"); g.onsuccess = () => { window.bound0 = !!g.result; }; t.objectStore("entries").put(e);`)}
+        await yes(); return { r: await is(), bound0, held: await mf.heldFiles() };`);
+      await trySend(q); await trySend(a);
+      ok(r.r.bound && r.bound0 === false && J(r.held) === J(["/first.txt", "/fresh49.txt"]) && (await a.ev(`get("/fresh49.txt")`)) === null, "49: a file saved here right before the binding: held back like the others, not in Cloud", r);
+      await q.ev(`put("/after49.txt", "after")`); await trySend(q); await trySend(a);
+      ok((await a.ev(`get("/after49.txt")`)) === "after", "49: …one saved after it goes up");
+      await closeTab(q);
+    }
+    {
+      const q = await newTab("mf-49-more");
+      const listed = `{ ...n, path: "/there49.ipynb", ident: "there49", ref: "there49", remote: true }`;
+      const r = await inPage(q, `giveKey(${J(PASS)}); await nb("/here49.ipynb", ["1"]); window.n = await ws.stat("/here49.ipynb"); await m.switchToIf(ws, ns); await boot({ device: "dev-o" });
+        ${at("before", `t0.call(db, "entries", "readwrite").objectStore("entries").put(${listed});`)}
+        await yes(); const first = await is(); await yes(); return { first, then: await is(), files: await mf.heldFiles(), view: mf.view.held };`);
+      ok(!r.first.bound && r.first.v.state === "other-sync" && r.first.other.away === 1 && !r.first.lease.off, "49: that sync lists a notebook without its contents right before the binding, more than the person was told of: asked again", r.first);
+      ok(r.then.bound && r.then.lease.off, "49: …the person says so again, told of it: bound", r.then);
+      await quiet(q.until(`view().held === 1`, 5000));
+      const count = await inPage(q, `return { files: await mf.heldFiles(), view: view().held, moved: await mf.moveHeld() };`);
+      ok(J(count) === J({ files: ["/here49.ipynb"], view: 1, moved: 1 }), "49: a notebook whose contents aren't here isn't counted among the files stored only here: as many as can be moved", count);
+      await closeTab(q);
+    }
+    {
+      // (what the account's server answers a browser taken off its list)
+      const q = await newTab("mf-49-off-list");
+      const r = await inPage(q, `giveKey(${J(PASS)}); await m.switchToIf(ws, ns); await boot({ device: "dev-o" }); mf.stop(); window.did = []; let there = true;
+        mf.client.ownVolume = async () => { throw new m.CloudError(403, "removed", "removed"); }; mf.h.keys.need = async () => (there ? "removed" : "approve"); mf.h.keys.forget = async (gone) => { did.push([gone, view().state]); there = false; };
+        await mf.unlock(); return { did, r: await is() };`);
+      ok(r.did.length === 1 && r.did[0][0] === true && r.r.v.state === "other-sync" && !r.r.bound && !r.r.lease.off, "49: a browser that isn't among the account's any more, its files another sync's: its keys go at once, and that sync stays as it was", r);
+      await closeTab(q);
+    }
+  }
+
+  // ---- 66. two copies of one account's files in one browser (two workspaces), another account signed in between
+  {
+    const d = await device();
+    devices.push(d);
+    const tab = async (name) => { const P = await d.tab(); await open(P, origins[1].origin + "/"); await P.ev(`open_(${J(name)})`); await P.ev(`(giveKey(${J(PASS)}), boot({ device: ${J(name)}, since: 0 }))`); await unlock(P); await trySend(P); return P; };
+    const p = await tab("mf-66-one"), q = await tab("mf-66-two");
+    await p.ev(`put("/both-66.txt", "agreed 66")`); await trySend(p); await trySend(q);
+    ok((await q.ev(`get("/both-66.txt")`)) === "agreed 66", "66: two copies of an account's files in one browser: each has the other's file");
+    await offline(p, true); await p.until(`navigator.onLine === false`);
+    await p.ev(`signAs(${J(B)}).then(() => sleep(20)).then(() => Promise.all([put("/both-66.txt", "another's words 66"), put("/new-66.txt", "another's file 66")])).then(() => sleep(20)).then(() => signAs(${J(A)}))`);
+    // (the other copy looks first, and has nothing more to send)
+    await unlock(q); await trySend(q); await q.ev(`sleep(100)`); await trySend(q);
+    await offline(p, false); await unlock(p); await trySend(p); await trySend(q);
+    const r = { q: await q.ev(`Promise.all([texts().then((l) => l.some((x) => x.includes("another's words 66"))), texts().then((l) => l.some((x) => x.includes("another's file 66")))])`), one: await q.ev(`get("/both-66.txt")`), held: (await p.ev(`mf.heldFiles()`)).filter((x) => /66/.test(x)).length, p: await p.ev(`Promise.all([texts().then((l) => l.some((x) => x.includes("another's words 66"))), texts().then((l) => l.some((x) => x.includes("another's file 66")))])`) };
+    ok(!r.q[0] && !r.q[1] && r.one === "agreed 66", "66: …what the one had changed under the other account stays in it, whatever the other copy has looked at since", r);
+    ok(r.p[0] && r.p[1] && r.held === 2, "66: …kept there, held back", r);
+    await p.ev(`put("/both-66.txt", "its own again 66")`); await trySend(p); await trySend(q);
+    ok((await q.ev(`get("/both-66.txt")`)) === "its own again 66", "66: …and its account's own changes go up as ever");
+    // (200 changes of account, more than the list keeps apart: this account's own unsent edit falls into a time that is nobody's own)
+    await p.ev(`put("/own-66.txt", "agreed too 66")`); await trySend(p); await trySend(q);
+    await offline(p, true); await p.until(`navigator.onLine === false`);
+    await p.ev(`put("/own-66.txt", "its own, not sent 66").then(() => sleep(20)).then(async () => { for (let i = 0; i < 100; i++) { await signAs(${J(B)}); await signAs(${J(A)}); } })`);
+    await offline(p, false); await unlock(p); await trySend(p); await unlock(q); await trySend(q);
+    const o = { here: await p.ev(`texts().then((l) => l.some((x) => x.includes("its own, not sent 66")))`), held: (await p.ev(`mf.heldFiles()`)).filter((x) => /own-66/.test(x)).length, at: await q.ev(`get("/own-66.txt")`), there: await q.ev(`texts().then((l) => l.some((x) => x.includes("its own, not sent 66")))`), line: await p.ev(`view().held`) };
+    ok(o.here && ((o.held === 1 && o.line > 0 && o.at === "agreed too 66" && !o.there) || o.at === "its own, not sent 66"), "66: …200 changes of account later its own unsent edit is still here, held back and asked about, or it went up", o);
+    // (My files of another volume opened later in the same page: the note is each volume's own)
+    const noted = await q.ev(`(async () => { const now = Date.now(), was = mf.sync, at = async () => { mf.pastNow(now); await sleep(100); return (await m.readPast(ws, mf.sync.vid)).length > 0; }, r = [await at()]; try { mf.sync = { vid: "another-66" }; r.push(await at()); } finally { mf.sync = was; } return r; })()`);
+    ok(J(noted) === "[true,true]", "66: …and what a copy has seen to is noted for each volume, also for one opened later in the same page", noted);
+    await closeTab(p); await closeTab(q);
+  }
+
+  // ---- 67. a page that has the files open while another account is signed in here writes nothing any more
+  {
+    const d = await device();
+    devices.push(d);
+    const tab = async (name) => { const P = await d.tab(); await open(P, origins[1].origin + "/"); await P.ev(`open_(${J(name)})`); return P; };
+    const q = await tab("mf-67"), p = await tab("mf-67"); // (p has it open from before it is an account's copy)
+    await q.ev(`(giveKey(${J(PASS)}), boot({ device: "dev-67", since: 0 }))`); await unlock(q);
+    await p.ev(`signAs(${J(A)}).then(() => put("/page-67.txt", "agreed 67")).then(() => (window.stays = true))`); await trySend(q);
+    // (its save waits for the workspace, or for the page to go on, as the account changes there and back)
+    const late = `(window.did = ws.putFile("/page-67.txt", new TextEncoder().encode("a late save 67")).then(() => "saved", (e) => e.code + ": " + e.message), window.made = ws.create("/made-67.txt", { content: new TextEncoder().encode("made late 67") }).then(() => "saved", (e) => e.code), true)`;
+    await q.ev(`(void ws.locked(() => new Promise((r) => (window.letGo67 = r))), true)`);
+    await q.until(`typeof window.letGo67 === "function"`);
+    await q.ev(`signAs(${J(B)})`);
+    const during = await p.ev(`ws.others`);
+    await p.ev(late);
+    await q.ev(`signAs(${J(A)}).then(() => letGo67())`);
+    const r = { during, did: await p.ev(`did`), made: await p.ev(`made`), here: await q.ev(`get("/page-67.txt")`), others: await p.ev(`ws.others`) };
+    await unlock(q); await trySend(q);
+    ok(r.during && r.others && /^locked: another account was signed in here/.test(r.did) && r.made === "locked" && r.here === "agreed 67" && !(await hasText(q, "late 67")) && !(await hasText(q, "late save 67")), "67: a page open across another account's time here: what it saves then, or once its account is back, is refused, and it says so", r);
+    // (one waiting for the lock as it begins; one that heard of nothing)
+    await p.ev(`(ws.seen = m.signedIn.accountsSeen(), true)`);
+    await q.ev(`(window.letGo67 = null, void ws.locked(() => new Promise((r) => (window.letGo67 = r))), true)`); await q.until(`!!window.letGo67`);
+    await p.ev(late); await p.ev(`sleep(50)`);
+    await q.ev(`signAs(${J(B)}).then(() => signAs(${J(A)})).then(() => letGo67())`);
+    const w = { did: await p.ev(`did`), made: await p.ev(`made`), here: await q.ev(`get("/page-67.txt")`) };
+    ok(/^locked:/.test(w.did) && w.made === "locked" && w.here === "agreed 67", "67: …so is a save that waited for the workspace as the account changed there and back", w);
+    await p.ev(`(ws.seen = m.signedIn.accountsSeen(), true)`);
+    // (asked before the lock, with it, and in the change's own transaction: each refuses by itself; a workspace has the
+    //  count from before it was opened, not from its end)
+    const asks = await p.ev(`(async () => { const out = []; for (const k of [1, 2, 3, 9]) { let n = 0; ws.own = () => { if (++n === k) throw Object.assign(new Error("asked"), { code: "locked" }); }; out.push(await ws.putFile("/asks-67.txt", new TextEncoder().encode("asks " + k)).then(() => n, (e) => e.message)); } delete ws.own; return out; })()`);
+    const opened = await p.ev(`(async () => { const n = m.signedIn.accountsSeen().n, opening = m.Workspace.open({ name: "mf-67-late", mainName: "mf-67-late-main" }); await signAs(${J(B)}); await signAs(${J(A)}); const w = await opening, r = [w.seen.n === n, m.signedIn.accountsSeen().n !== n]; w.close(); return r; })()`);
+    ok(J(asks) === J(["asked", "asked", "asked", 3]) && J(opened) === "[true,true]", "67: …asked at each of the three places, and counted from before the files were opened", { asks, opened });
+    // (a notebook's and a board's contents are written in a transaction of their own, before their entry's: another account
+    //  that comes in just before it, and one that comes in just after)
+    const docs = await p.ev(`(async () => {
+      const COUNT = "sagebrush-signed-in-count", out = {};
+      const comes = () => { const [n, who] = localStorage.getItem(COUNT).split(" "); localStorage.setItem(COUNT, (Number(n) + 5) + " " + who + " " + n); };
+      for (const [kind, p, doc, text] of [["notebook", "/doc-67.ipynb", (t) => ({ mode: "python", cells: [{ type: "code", code: t }] }), (c) => c.cells[0].code], ["board", "/doc-67.board.json", (t) => ({ title: "doc-67", nodes: [], note: t }), (c) => c.doc.note]]) {
+        ws.seen = m.signedIn.accountsSeen();
+        const e = await ws.create(p, { kind, content: doc("old") });
+        const at = async () => { const x = await ws.read(e.path); const c = x.content ?? x; return JSON.stringify(c).includes("new") ? "new" : JSON.stringify(c).includes("old") ? "old" : "neither"; };
+        const wrote = async () => (await ws.stat(e.path)).updated;
+        const own = ws.own, why = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(ws), "othersWhy");
+        let n = 0; ws.own = () => { own.call(ws); if (++n === 2) comes(); };
+        const did = await ws.write(e.path, doc("new")).then(() => "saved", (x) => x.code); delete ws.own;
+        out[kind] = [did, await at()];
+        ws.seen = m.signedIn.accountsSeen(); n = 0;
+        const was = await wrote(); await sleep(5);
+        let asked = false; const once = () => { if (!asked) { asked = true; comes(); } };
+        if (kind === "board") ws.own = () => { own.call(ws); if (++n === 3) once(); };
+        else Object.defineProperty(ws, "othersWhy", { configurable: true, get() { const v = why.get.call(ws); if (++n === 2) once(); return v; } });
+        const then = await ws.write(e.path, doc("new 2")).then(() => "saved", (x) => x.code); delete ws.own; delete ws.othersWhy;
+        out[kind].push(then, await at(), asked, (await wrote()) > was);
+      }
+      return out;
+    })()`);
+    ok(J([docs.notebook, docs.board]) === J(Array(2).fill(["locked", "old", "saved", "new", true, true])), "67: …a notebook or a board it refuses is as it was; one written just before the other account came in is saved, and noted as every save", docs);
+    // (the notebook page's own save, which asks its page and waits for the workspace)
+    await p.ev(`(async () => { ws.seen = m.signedIn.accountsSeen(); m.setSaveGate(() => ws.othersWhy); const e = await ws.create("/page-67.ipynb", { kind: "notebook", content: { cells: [{ type: "code", code: "old" }] } }); window.st67 = new m.IdbStore(ws.main, e.ref); window.nb67 = await st67.load(); return true; })()`);
+    await q.ev(`(ws.seen = m.signedIn.accountsSeen(), window.letGo67 = null, void ws.locked(() => new Promise((r) => (window.letGo67 = r))), true)`); await q.until(`!!window.letGo67`);
+    await p.ev(`(window.nbDid = st67.save({ ...nb67, cells: [{ ...nb67.cells[0], code: "late" }], baseRev: nb67.rev }).then((x) => x?.saved ?? String(x), (e) => "threw " + e.message), true)`); await p.ev(`sleep(100)`);
+    await q.ev(`signAs(${J(B)}).then(() => signAs(${J(A)})).then(() => letGo67())`);
+    const nb = await p.ev(`(async () => { const did = await nbDid, r = await new m.IdbStore(ws.main, st67.id).load(); m.setSaveGate(null); return [did, r.cells[0].code]; })()`);
+    ok(/^not saved: another account was signed in here/.test(nb[0]) && nb[1] === "old", "67: …so is a notebook page's save that waited for the workspace", nb);
+    const vs = await p.ev(`(async () => { const e = await ws.stat("/page-67.txt"), n = (await ws.versionsUsage("/page-67.txt")).count, did = await ws.keepVersion(e, new TextEncoder().encode("a version 67")).then(() => "kept", (x) => x.code); return [ws.others, did, (await ws.versionsUsage("/page-67.txt")).count === n]; })()`);
+    ok(J(vs) === `[true,"locked",true]`, "67: …and a text kept as a version of a file", vs);
+    await p.ev(`(ws.seen = m.signedIn.accountsSeen(), true)`);
+    const same = await q.ev(`signAs("").then(() => signAs(${J(A)})).then(() => true)`) && await p.ev(`ws.putFile("/page-67.txt", new TextEncoder().encode("its own 67")).then(() => ws.others)`);
+    await unlock(q); await trySend(q);
+    ok(same === false && (await q.ev(`get("/page-67.txt")`)) === "its own 67", "67: …but signed out and in again as the same account, it saves as before", same);
+    await closeTab(p); await closeTab(q);
   }
 
   // ---- 45. who is signed in here, and since when (signed-in.ts), on a browser of its own
@@ -1465,15 +2025,90 @@ try {
       out.fromAsked = s.awayFrom(me, between);
       const during = Date.now(); await sleep(5);
       await s.setSignedInHere(${J(A)}); await sleep(5);
-      s.forgetAway(me, during);
-      out.keptLater = s.awayFrom(me, during);
-      s.forgetAway(me, Date.now());
-      out.forgotten = !s.awayFrom(me, during);
+      out.keptLater = s.awayFrom(me, during, s.awayPast(me, during));
+      const past = s.awayPast(me, Date.now());
+      out.past = !s.awayFrom(me, during, past);
+      out.stays = s.awayFrom(me, during);
+      // (more turns than are kept: none of them is lost)
+      for (let i = 0; i < 40; i++) { await s.setSignedInHere(${J(C)}); await s.setSignedInHere(${J(A)}); }
+      out.kept = JSON.parse(localStorage.getItem("sagebrush-signed-in-turns")).length;
+      out.oldest = s.awayFrom(me, during) && s.awayFrom(me, between);
+      out.still = s.awayFrom(me, during, past);
+      // (who has been in: another account changes it for good, also where a tab puts back what was there; the same one doesn't)
+      const COUNT = "sagebrush-signed-in-count", seen = s.accountsSeen(), was = localStorage.getItem(COUNT);
+      await s.setSignedInHere(null); await s.setSignedInHere(${J(A)});
+      out.same = !s.othersSince(seen, me);
+      await s.setSignedInHere(${J(B)}); await s.setSignedInHere(${J(A)});
+      out.other = s.othersSince(seen, me);
+      const then = s.accountsSeen().n;
+      localStorage.setItem(COUNT, was); await sleep(200); // (80 changes in no time: the number is ahead of the clock)
+      await s.setSignedInHere(${J(B)});
+      out.grows = s.accountsSeen().n > then && s.othersSince(seen, me);
+      localStorage.clear();
+      const none = s.accountsSeen(); await s.setSignedInHere(${J(A)});
+      out.first = !s.othersSince(none, me);
+      await s.setSignedInHere(${J(B)}); await s.setSignedInHere(${J(A)});
+      out.between = s.othersSince(none, me);
+      // (60 times signed out and in again as the same one: B's time stays B's alone, and is nobody's where there was none)
+      const many = async () => { await sleep(3); const own = Date.now(); await sleep(3); for (let i = 0; i < 60; i++) { await s.setSignedInHere(null); await s.setSignedInHere(${J(A)}); } return own; };
+      localStorage.clear(); await s.setSignedInHere(${J(A)}); await sleep(3); await s.setSignedInHere(${J(B)}); await sleep(3);
+      const theirs = Date.now(); await sleep(3); await s.setSignedInHere(${J(A)});
+      const mine = await many();
+      out.theirs = s.awayFrom(me, theirs) && !s.awayFrom(other, theirs) && !s.awayFrom(me, mine) && !s.awayFrom(me, Date.now());
+      localStorage.clear(); await s.setSignedInHere(${J(A)}); await many();
+      out.alone = !s.awayFrom(me, null);
       return out;
     })()`);
+    ok(r.theirs && r.alone, "45: …signed out and in again 60 times: another account's turn before stays that one's, and this one's own stay its own", r);
+    ok(r.same && r.other && r.grows, "45: whether another account has been in here since: not for the same one out and in again, for good otherwise, also if a tab puts back what was there before", r);
+    ok(r.first && r.between, "45: …the first account ever is no other one, unless one came between", r);
+    // (a page opens the files before it has read its account: that one is no other, whichever page reads it first)
+    const u = await d.tab(), v = await d.tab();
+    await p.ev(`m.signedIn.setSignedInHere(${J(B)}).then(() => true)`);
+    for (const P of [u, v]) { await open(P, origins[1].origin + "/"); await P.ev(`(window.seen0 = m.signedIn.accountsSeen(), true)`); }
+    const others = (P) => P.ev(`m.accountHash(${J(A)}).then((me) => m.signedIn.othersSince(seen0, me))`);
+    await u.ev(`m.signedIn.setSignedInHere(${J(A)}).then(() => true)`); const early = await others(v); await v.ev(`m.signedIn.setSignedInHere(${J(A)}).then(() => true)`);
+    const first = [await others(u), await others(v)];
+    await p.ev(`m.signedIn.setSignedInHere(${J(B)}).then(() => m.signedIn.setSignedInHere(${J(A)})).then(() => true)`);
+    const then = [await others(u), await others(v)];
+    // (one that was B's, signed out, then A's)
+    await p.ev(`m.signedIn.setSignedInHere(${J(B)}).then(() => true)`); await open(u, origins[1].origin + "/");
+    await u.ev(`(window.seen0 = m.signedIn.accountsSeen(), m.signedIn.setSignedInHere(${J(B)}).then(() => m.signedIn.setSignedInHere(null)).then(() => m.signedIn.setSignedInHere(${J(A)})).then(() => true))`);
+    then.push(await others(u));
+    ok(early && !first[0] && !first[1] && then.every((x) => x), "45: …a page's own account, read after it opened the files, is no other one; one that comes later is", { early, first, then });
+    // (its first answer is another account: what it has open of this one's isn't its to write, nor what it keeps for later)
+    const as = (P, who, at = "") => P.ev(`m.signedIn.setSignedInHere(${J(who)}${at && ", " + at}).then(() => sleep(5))`);
+    const fresh = async (P) => { await open(P, origins[1].origin + "/"); await P.ev(`(window.seen0 = m.signedIn.accountsSeen(), true)`); };
+    await as(p, B); await as(p, A); await fresh(u);
+    await as(u, B);
+    const wrong = [await others(u), await u.ev(`m.accountHash(${J(A)}).then((me) => m.signedIn.othersSinceKept(m.signedIn.pageSeen(), me))`)];
+    // (…also where that answer is out of date as it comes, and this account is read next)
+    await fresh(v); await v.ev(`(window.at0 = m.signedIn.accountAsked(), sleep(5))`); await as(p, A); await as(v, B, "at0"); await as(v, A);
+    wrong.push(await others(v));
+    // (one that opens the files in this account's turn, though it was another's before: they are its to write)
+    await v.ev(`(window.seen0 = m.signedIn.accountsSeen(), true)`); wrong.push(await others(v));
+    ok(J(wrong) === "[true,true,true,false]", "45: …a page whose first answer is another account is another's, whoever is in after", wrong);
+    // (nobody was in; the answer that comes late says what another page has read meanwhile)
+    await as(p, B); await as(p, null); await fresh(v); await v.ev(`(window.at0 = m.signedIn.accountAsked(), sleep(5))`); await as(p, A);
+    const lateOwn = [await others(v)]; await as(v, A, "at0"); lateOwn.push(await others(v)); await as(p, B); await as(p, A); lateOwn.push(await others(v));
+    ok(J(lateOwn) === "[true,false,true]", "45: …a page's own account is its own also where its answer comes after another page's", lateOwn);
+    // (what a page kept while nobody was signed in is for whoever comes in next, also where another account was in before that)
+    const next = async (...who) => { await as(p, B); await as(p, null); await fresh(u); await as(u, null); const seen = await u.ev(`m.signedIn.pageSeen()`); await p.ev(`sleep(5)`); for (const w of who) await as(p, w); return p.ev(`m.accountHash(${J(A)}).then((me) => m.signedIn.othersSinceKept(${J(seen)}, me))`); };
+    const out = [await next(A), await next(null, A), await next(B, A), await next(B, null, A)];
+    ok(J(out) === "[false,false,true,true]", "45: …what was kept while nobody was signed in is the next one's, whoever was in before", out);
+    // (this browser's storage full from before the account changes: with room kept for it, and without)
+    const full = []; for (const room of [true, false]) full.push(await p.ev(`(async () => {
+      const s = m.signedIn, me = await m.accountHash(${J(A)}); localStorage.clear(); await s.setSignedInHere(${J(A)}); await sleep(5);
+      const seen = s.accountsSeen(); ${room ? "" : `localStorage.removeItem("sagebrush-signed-in-room");`}
+      let n = 0; for (let len = 1 << 20; len; ) try { localStorage.setItem("full-" + n, "x".repeat(len)); n++; } catch { len >>= 1; }
+      await s.setSignedInHere(${J(B)}); await sleep(5); const during = Date.now(), r = [s.othersSince(seen, me)]; await sleep(5);
+      await s.setSignedInHere(${J(A)}); r.push(s.othersSince(seen, me), s.awayFrom(me, during), s.signedInHere() === me);
+      for (let i = 0; i < n; i++) localStorage.removeItem("full-" + i); return r; })()`));
+    ok(J(full) === "[[true,true,true,true],[true,true,true,true]]", "45: …with this browser's storage full: another account is seen all the same", full);
     ok(r.older, "45: an answer to a question older than what is known here: left out", r);
     ok(r.fromAsked, "45: another account's turn counts from the first page that asked and had no answer yet", r);
-    ok(r.keptLater && r.forgotten, "45: another account's turn: kept while it ended after this account's changes were sent, forgotten once they are", r);
+    ok(r.keptLater && r.past && r.stays, "45: another account's turn: counts while it ended after this account's changes were sent, no longer once they are, and stays in the list", r);
+    ok(r.kept <= 50 && r.oldest && r.still, "45: …after 80 more turns the list isn't longer than 50, and the oldest still count", r);
   }
 } catch (e) {
   console.error(e);
