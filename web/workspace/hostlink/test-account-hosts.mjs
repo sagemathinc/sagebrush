@@ -30,7 +30,7 @@ globalThis.indexedDB = { open(name) {
 } };
 const { AccountHosts } = await import("./account-hosts.ts");
 const { hostRecords, keepHost, forgetHostRecord } = await import("./hosts.ts");
-const { accountSigners, setAlone } = await import("./account-local.ts");
+const { accountSigners, adopt, setAlone } = await import("./account-local.ts");
 const { DEVICE_DB, forgetHosts, forgetKept, HOST_CHAT_LISTS, HOST_CHAT_PINS, HOSTS_ACCOUNT, HOSTS_KEY, OWNER_KEY, SIDE_ORDER_KEY } = await import("./sign-out.ts");
 const { SIGNED_IN_KEY } = await import("../signed-in.ts");
 
@@ -45,24 +45,28 @@ function account() {
     const B = { id, dev, key: b64u(s.pub), store: new Store(), kept: null, session: new Store() };
     B.device = { device: { id, sign: async (b) => new Uint8Array(Buffer.from(s.sign(new TextDecoder().decode(b)), "base64url")) }, site: "https://sagebrush.space", account: A.e2e, devices: async () => A.devices.map((x) => ({ device: { ...x }, current: x.id === id, at: 1_700_000_000_000 })), chain: async () => ({ generation: A.generation }) };
     const read = async ({ orOlder } = {}) => {
-      const r = A.row, base = B.kept?.data ?? null;
+      const r = A.row, base = B.kept?.data ?? null, seen = B.seen;
       if (!r) return { usable: false, why: "none", base };
       const w = A.devices.find((x) => x.id === r.signer);
       if (w.removed !== null) return { usable: false, why: "removed", base };
+      // (from before what this browser has seen, or another of the same number)
+      if (seen && (r.version < seen.version || (r.version === seen.version && r !== seen))) return { usable: false, why: "older", base, there: B.past.has(r) ? null : r.data };
       const old = !B.kept && r.at < dev.added;
       if (old && !orOlder) return { usable: false, why: "waiting", base };
+      B.saw(r);
       return { usable: true, data: r.data, base, version: r.version, signer: r.signer, next: !!B.kept && r.version === B.kept.version + 1, current: r.epoch === A.epoch, old, at: r.at, took: async () => { if (B.dies === "took") throw new Error("the page closed"); B.kept = r; } };
     };
+    B.past = new Set(); B.saw = (r) => { B.past.add(r); if (!B.seen || r.version > B.seen.version) B.seen = r; };
     B.record = { read, write: async (make, o) => {
       const r = await read(o);
       if (!r.usable && (r.why === "waiting" || (r.why === "removed" && !r.base && !o?.orOlder))) throw Object.assign(new Error("waits"), { why: "waiting" });
       const data = await make(r);
       if (data === null) return false;
       A.writes = (A.writes ?? 0) + 1;
-      A.row = { version: (A.row?.version ?? 0) + 1, data, signer: id, at: A.seq, epoch: A.epoch };
+      const now = A.row = { version: Math.max(A.row?.version ?? 0, B.seen?.version ?? 0) + 1, data, signer: id, at: A.seq, epoch: A.epoch };
       if (B.dies === "wrote") throw new Error("the page closed");
-      B.kept = A.row;
-      return true;
+      B.saw(now);
+      return { took: async () => { if (B.dies === "written") throw new Error("the page closed"); B.kept = now; } };
     } };
     B.open = () => {
       const keys = { current: B.device, chunk: async () => ({ verifyStrict: async (key, text, sig) => sig.length === 64 && verifySig(key, new TextDecoder().decode(text), b64u(sig)), forgetRecord: async () => { B.kept = null; } }), id: async () => A.e2e, onChange: () => () => {} };
@@ -224,13 +228,112 @@ const forget = (B, h) => B.on(() => { forgetKept(h.id); forgetHostRecord(h.id); 
   await under; a.hosts.stop();
 }
 // ---- a page that closes in the middle
-for (const dies of ["took", "wrote"]) {
+for (const [dies, when] of [["took", "once the hosts were in place, before they were taken for so"], ["wrote", "once it had written, before it knew"], ["written", "once it knew, before that was taken for what it has"]]) {
   const A = account(), a = A.browser("a"), b = A.browser("b", { by: a }), h1 = machine(), h2 = machine(), h3 = machine();
   pair(a, h1); await a.sync(); await b.sync(); pair(a, h2); await a.sync(); pair(b, h3);
   const warn = console.warn; console.warn = () => {};
   b.dies = dies; await b.sync(); b.dies = null; console.warn = warn;
   b.open(); await b.sync(); await a.sync();
-  ok(names(a) === names(b) && [h1, h2, h3].every((h) => names(a).split(",").includes(h.name)), `closed ${dies === "took" ? "once the hosts were in place, before they were taken for so" : "once it had written, before it knew"}: opened again, nothing is lost`, [names(a), names(b)]);
+  ok(names(a) === names(b) && [h1, h2, h3].every((h) => names(a).split(",").includes(h.name)), `closed ${when}: opened again, nothing is lost`, [names(a), names(b)]);
+}
+{
+  const A = account(), a = A.browser("a"), b = A.browser("b", { by: a }), h1 = machine(), h2 = machine(), mine = machine();
+  await a.sync(); await b.sync(); await a.sync(); await b.sync(); pair(a, h1); pair(a, h2); await a.sync();
+  const warn = console.warn; console.warn = () => {}; b.dies = "took"; await b.sync(); b.dies = null; console.warn = warn;
+  const had = names(b); pair(b, mine); forget(a, h1); await a.sync(); b.open(); await b.sync(); const at = names(b), up = A.list().hosts.some((h) => h.id === h1.id); await a.sync(); await b.sync();
+  ok(had.split(",").length === 2 && !at.split(",").includes(h1.name) && !up && names(a) === names(b) && names(a) === [h2.name, mine.name].sort().join(), "closed once the hosts were in place, and one forgotten in the other browser before it's opened again: it doesn't come back, not even for a moment, and one paired here stays", [had, at, up, names(a), names(b)]);
+}
+// ---- a store from earlier: the browsers go on from what they have, and what is only there
+{
+  const A = account(), a = A.browser("a"), b = A.browser("b", { by: a }), c = A.browser("c", { by: a }), H = ["first", "second", "third", "fourth"].map((name) => machine({ name }));
+  pair(a, H[0]); await a.sync(); await b.sync(); await c.sync(); await a.sync(); await b.sync(); await c.sync();
+  const was = A.row; pair(a, H[1]); await a.sync(); await b.sync(); const last = A.row.version;
+  A.row = was; await b.sync();
+  ok(names(b) === "first,second" && A.row.version === last + 1 && A.list().hosts.length === 2, "the record is an earlier one than this browser has seen: its hosts stay, and it writes them again, above both", [names(b), A.row.version - last]);
+  await c.sync(); await a.sync();
+  ok([a, b, c].every((B) => names(B) === "first,second"), "…so every browser has them", [a, b, c].map(names));
+  const then = A.row; pair(a, H[2]); await a.sync(); await b.sync(); A.row = then; pair(c, H[3]); await c.sync(); await a.sync(); await b.sync();
+  ok([a, b].every((B) => names(B) === "first,second,third" && B.on(() => B.hosts.found().map((h) => [h.name, h.by].join()).join(";")) === "fourth,c"), "…one paired meanwhile in a browser that hadn't seen the later one: not used by that, and asked about", [a, b].map((B) => [names(B), B.on(() => B.hosts.found())]));
+  await c.sync(); await a.sync(); await b.sync();
+  ok([a, b, c].every((B) => names(B) === "first,fourth,second,third"), "…and there for all, with no answer, once the browser that has it has looked", [a, b, c].map(names));
+  forget(a, H[0]); await a.sync(); await b.sync(); A.row = then; await a.sync(); await b.sync(); await c.sync(); await a.sync(); await b.sync();
+  ok([a, b].every((B) => !names(B).includes("first")), "…and a host forgotten since doesn't come back where that was seen", [a, b, c].map(names));
+}
+{
+  const A = account(), a = A.browser("a"), b = A.browser("b", { by: a }), h = machine(); await a.sync(); await b.sync(); await a.sync(); pair(a, h); await a.sync(); await b.sync(); await b.sync();
+  A.remove(b); A.row = { version: A.row.version + 1, data: A.row.data, signer: b.id, at: A.seq, epoch: A.epoch };
+  a.on(() => { for (const k of [HOSTS_KEY, HOSTS_ACCOUNT]) localStorage.removeItem(k); }); await a.sync();
+  ok(names(a) === h.name && A.list().hosts.length === 1 && A.row.signer === a.id, "its hosts' records gone here, and the last list by a browser that's removed: they come back from what it took last, and no empty list is written", [names(a), A.list().hosts.length]);
+}
+{
+  const A = account(), a = A.browser("a"), b = A.browser("b", { by: a }), h = machine({ name: "h" }), x = machine({ name: "x" }), y = machine({ name: "y" }), c1 = chat(), c2 = chat(), all = async (...l) => { for (const B of l) await B.sync(); };
+  await all(a, b, a); pair(a, h); await all(a, b, a, b); const c = A.browser("c", { by: a }); await a.on(() => a.hosts.approved(c.id)); a.hosts.stop(); await all(c, a, b);
+  // (b is away: a host is added, and a chat pinned, and both taken out again)
+  pair(a, x); pin(a, h, c1); pin(a, x, c2); await a.sync(); const between = A.row; forget(a, x); pin(a, h, c1, false); await a.sync(); const last = A.row; await b.sync();
+  ok(names(b) === "h" && A.list().gone.hosts.some((g) => g.id === x.id) && A.list().gone.pins.some((p) => p.chat === c1), "a host added and forgotten while a browser was away, and a pin: the list says that they're gone", A.list().gone);
+  A.row = between; await b.sync(); const found = b.on(() => b.hosts.found().length);
+  ok(names(b) === "h" && pins(b) === "" && found === 0 && !A.list().hosts.some((g) => g.id === x.id) && A.row.version > last.version, "…and the version in between handed out after: neither is back, and there's nothing to ask", [names(b), pins(b), found]);
+  await all(a, c, b); ok([a, b, c].every((B) => names(B) === "h" && pins(B) === "" && B.on(() => B.hosts.found().length) === 0), "…nor in the others", [a, b, c].map(names));
+  // (one that the last list says nothing of: its browser is lost)
+  for (const yes of [true, false]) {
+    const was = A.row, z = yes ? x : y, had = names(a); pair(c, z); await c.sync(); const fork = A.row; A.row = was; pin(a, h, chat()); await a.sync(); pin(a, h, chat()); await a.sync(); A.row = fork; await a.sync(); await b.sync();
+    const asks = (B) => B.on(() => B.hosts.found().map((f) => [f.name, f.by, f.long].join()).join(";"));
+    ok(names(a) === had && names(b) === had && asks(a) === `${z.name},c,false` && asks(b) === asks(a) && !a.on(() => a.hosts.names()).includes(z.name), `${z.name}: only an earlier version has it: not used, and the person is asked, in each browser`, [names(a), asks(a), asks(b)]);
+    await b.on(() => b.hosts.answer(z.id, yes)); b.hosts.stop(); await a.sync();
+    ok(names(a) === names(b) && names(a) === (yes ? "h,x" : "h,x") && !asks(a) && !asks(b) && names(a).includes(z.name) === yes, yes ? "…theirs: used in all, by the word of the browser they said it in" : "…not theirs: in none, and not asked about again", [names(a), names(b), asks(a)]);
+    if (!yes) { A.row = fork; await a.sync(); await b.sync(); ok(!asks(a) && !asks(b) && names(a) === "h,x", "…also when that version is handed out again", [names(a), asks(a)]); await c.sync(); ok(!names(c).includes("y"), "…and its own browser lets it go too", names(c)); }
+  }
+}
+{
+  const A = account(), a = A.browser("a"), b = A.browser("b", { by: a }), h = machine({ name: "h" }), late = machine({ name: "late" }), warn = console.warn;
+  await a.sync(); await b.sync(); await a.sync(); await b.sync(); pair(b, late);
+  console.warn = () => {}; b.dies = "wrote"; await b.sync(); b.dies = null; console.warn = warn;
+  await a.sync(); const there = names(a); forget(a, late); await a.sync(); b.open(); await b.sync(); const at = names(b), up = A.list().hosts.length; await a.sync();
+  ok(there === "late" && at === "" && up === 0 && names(a) === "", "a host that went up from a page that closed before it heard so, and was forgotten in another browser: not put up again", [there, at, up, names(a)]);
+  // (one browser's clock is a year ahead of the other's)
+  const t = clock; clock += 365 * DAY; pair(a, h); await a.sync(); clock = t + 60_000; await b.sync(); forget(b, h); await b.sync(); await a.sync(); const gone = names(a) + names(b);
+  pair(b, h); await b.sync(); await a.sync(); await b.sync();
+  ok(gone === "" && names(a) === "h" && names(b) === "h", "forgotten, and paired again in a browser whose clock is behind: it's there, in both", [gone, names(a), names(b)]);
+  pin(a, h, "chatchatchatchat"); clock += 365 * DAY; await a.sync(); clock -= 364 * DAY; await b.sync(); pin(b, h, "chatchatchatchat", false); await b.sync(); await a.sync(); const off = pins(a); pin(b, h, "chatchatchatchat"); await b.sync(); await a.sync();
+  ok(off === "" && pins(a) === "chatchatchatchat", "…a pin likewise", [off, pins(a)]);
+  // (…and in one that never saw it there)
+  const k = machine({ name: "k" }), s = clock; clock += 800 * DAY; pair(a, k); await a.sync(); forget(a, k); await a.sync(); clock = s; pair(b, k); await b.sync(); await a.sync();
+  ok(names(a) === "h,k" && names(b) === "h,k", "…also where the browser that pairs it hadn't seen it come or go", [names(a), names(b)]);
+}
+// ---- with a browser that has a version from before the list said what is gone
+{
+  /** The list as such a browser writes it: what it read, `out` taken out. */
+  const before = (A, out) => { const x = JSON.parse(new TextDecoder().decode(A.row.data)); delete x.gone; delete x.found; x.hosts = x.hosts.filter((h) => h.id !== out?.id); A.row = { ...A.row, version: A.row.version + 1, data: new TextEncoder().encode(JSON.stringify(x)) }; };
+  const A = account(), a = A.browser("a"), b = A.browser("b", { by: a }), h = machine({ name: "h" }), x = machine({ name: "x" }), late = machine({ name: "late" }), all = async () => { for (const B of [a, b, a, b]) await B.sync(); };
+  await all(); pair(a, h); pair(a, x); await all(); const between = A.row;
+  before(A, x); await all();
+  ok(names(a) === "h" && names(b) === "h" && A.list().gone.hosts.some((g) => g.id === x.id), "it takes a host out: gone in the others, and the list says so from then on", [names(a), names(b), A.list().gone]);
+  before(A); const v = A.row.version; await all();
+  ok(A.row.version === v + 1 && A.list().gone.hosts.some((g) => g.id === x.id) && A.list().gone.hostsTo > 0, "it writes the list again: what is gone goes up once more, and that there may be others", [A.row.version - v, A.list().gone]);
+  A.row = between; await all(); ok(names(a) === "h" && names(b) === "h" && !a.on(() => a.hosts.found().length), "…and the version with the host in it, handed out after, brings nothing back", [names(a), names(b)]);
+  const warn = console.warn; pair(a, late); await a.sync(); console.warn = () => {}; b.dies = "took"; await b.sync(); b.dies = null; console.warn = warn; const came = names(b); before(A, late); b.open(); await b.sync(); await all();
+  ok(came === "h,late" && names(a) === "h" && names(b) === "h" && !A.list().hosts.some((g) => g.id === late.id), "it takes out a host, and here the page closed just as that had come: not put up again", [came, names(a), names(b)]);
+  // (it puts back one that it had in use itself, as a page that closed in the middle does; here the person signed out and in since)
+  for (const B of [a, b]) B.on(() => { for (const k of [HOSTS_KEY, HOSTS_ACCOUNT, HOST_CHAT_PINS, SIDE_ORDER_KEY]) localStorage.removeItem(k); });
+  A.row = { ...between, version: A.row.version + 1 }; before(A); await a.sync(); const again = names(a); await all();
+  ok(again === "h" && names(a) === "h" && names(b) === "h" && !A.list().hosts.some((g) => g.id === x.id), "signed out and in again: what this browser's last list says is gone stays gone, though that one puts it back", [again, names(a), names(b)]);
+  // (this browser had that version itself: what it noted then)
+  const C = account(), c = C.browser("c"), two = machine({ name: "two" }); await c.sync(); pair(c, h); pair(c, x); pair(c, two); await c.sync(); const had = C.row, at = C.list().hosts.find((g) => g.id === x.id).at; before(C, x); c.kept = c.seen = C.row; C.row.version += 1; c.past.add(C.row);
+  c.on(() => { forgetHostRecord(x.id); const f = JSON.parse(localStorage.getItem(HOSTS_ACCOUNT)); delete f.hosts[x.id]; f.over = { [x.id]: at }; localStorage.setItem(HOSTS_ACCOUNT, JSON.stringify(f)); }); c.past.delete(had); c.open();
+  // (a page that closed before the list said it: noted still. And what such a browser takes out meanwhile is gone here all the same)
+  before(C); console.warn = () => {}; c.dies = "took"; await c.sync(); const two2 = names(c); before(C, two); await c.sync(); c.dies = null; console.warn = warn; c.open();
+  C.row = had; await c.sync(); ok(two2 === "h,two" && names(c) === "h" && !c.on(() => c.hosts.found().length) && C.list().gone.hosts.some((g) => g.id === x.id), "what this browser itself noted as gone in that version counts, and goes into the list; what such a browser takes out now is gone too", [two2, names(c), C.list().gone]);
+  await c.sync(); await c.sync(); ok(!c.on(() => localStorage.getItem(HOSTS_ACCOUNT)).includes('"over"'), "…and isn't kept here once the list says it");
+  // (the list this browser took last says nothing of what is gone, and an earlier one turns up: there may be others)
+  const E = account(), e = E.browser("e"), z = machine({ name: "z" }); await e.sync(); pair(e, h); await e.sync(); const first = E.row; before(E); e.kept = e.seen = E.row; e.past.add(E.row); e.past.delete(first); E.row = first; await e.sync();
+  ok(E.list().gone.hostsTo > 0 && names(e) === "h", "the last list by such a browser, and an earlier one turns up: that there may be others gone is said", E.list().gone);
+  // (a host by nobody known, of a time for which the list doesn't know all that is gone)
+  const g = E.browser("g", { by: e }); await e.on(() => e.hosts.approved(g.id)); e.hosts.stop(); await g.sync(); await e.sync();
+  E.row = { ...first, data: writeList({ ...readList(first.data), hosts: [...readList(first.data).hosts, { id: z.id, key: z.key, name: "z", relay: z.relay, place: 9, at: 1_800_000_000_001, by: id26() }] }) }; await e.sync();
+  const q = e.on(() => e.hosts.found());
+  ok(names(e) === "h" && q.length === 1 && q[0].name === "z" && q[0].by === null && q[0].long === true, "a host only an earlier list has, by nobody known, from before the list knows all: asked about, as one that may have been removed", q);
+  ok(e.on(() => adopt(E.id, E.list().found[0], e.id) && !e.hosts.found().length && names(e) === "h,z"), "said to be theirs: used, and not asked about any more, before the list is written");
+  await e.sync(); await g.sync(); ok(names(g) === "h,z" && E.list().hosts.find((y) => y.id === z.id).by === e.id && !E.list().found.length, "…and in the other browser too, by the word of the one they said it in", [names(g), E.list().hosts.map((y) => y.by === e.id)]);
 }
 // ---- the forty-first, another key, one that can't be kept here, paired while signed out
 {
@@ -430,24 +533,57 @@ for (const own of [false, true]) {
   for (; rounds < 150 && !bad; rounds++) {
     const s0 = seed; const A = account(), B = [A.browser("0")]; await B[0].sync();
     for (let i = 1; i < 3; i++) { B.push(A.browser(String(i), { by: B[0] })); await B[0].sync(); await B[i].sync(); }
-    const alive = new Map(), log = [];
+    const alive = new Map(), log = [], hostOf = new Map();
     for (let step = 0; step < 30; step++) {
-      const i = rnd(3), b = B[i], here = b.on(() => hostRecords()), what = rnd(7);
+      const i = rnd(3), b = B[i];
+      // (a page that closed in the middle: opened again, it looks at the record before the person does anything in it)
+      if (b.shut) { b.shut = false; b.open(); await b.sync(); log.push([i, "opened"]); }
+      const here = b.on(() => hostRecords()), what = rnd(7);
       if (what === 0 && here.length < 12) { const h = machine(); pair(b, h); alive.set(h.name, h); log.push([i, "pair", h.name]); }
       else if (what === 1 && here.length) { const r = here[rnd(here.length)]; forget(b, r); alive.delete(r.name); log.push([i, "forget", r.name]); }
       else if (what === 2 && here.length) { const o = order(b), x = o[rnd(o.length)], y = o[rnd(o.length)]; if (x !== y) { move(b, x, y); log.push([i, "move", x, y]); } }
-      else if (what === 3 && here.length) { pin(b, here[rnd(here.length)], chat()); log.push([i, "pin"]); }
+      else if (what === 3 && here.length) { const h = here[rnd(here.length)], c = chat(); pin(b, h, c); hostOf.set(c, h.id); log.push([i, "pin"]); }
       else if (what === 4 && rnd(6) === 0) { b.on(() => { for (const k of [HOSTS_KEY, HOSTS_ACCOUNT, HOST_CHAT_PINS, SIDE_ORDER_KEY]) localStorage.removeItem(k); }); /* (what never went up is lost, as at any sign-out) */ const up = new Set(A.list().hosts.map((h) => h.name)); for (const nm of here.map((r) => r.name)) if (!up.has(nm) && !B.some((o) => o !== b && names(o).split(",").includes(nm))) alive.delete(nm); log.push([i, "signs out"]); for (const nm of up) if (![...alive.keys()].includes(nm)) alive.set(nm, null); }
-      else { await b.sync(); log.push([i, "sync"]); }
+      else {
+        const dies = [null, null, null, "took", "wrote", "written"][rnd(6)];
+        if (dies) { const warn = console.warn; console.warn = () => {}; b.dies = dies; await b.sync(); b.dies = null; console.warn = warn; b.shut = true; log.push([i, "closed", dies]); }
+        else { await b.sync(); log.push([i, "sync"]); }
+      }
     }
+    for (const b of B) if (b.shut) b.open();
     for (let k = 0; k < 3; k++) for (const b of B) await b.sync();
     const w = A.writes; for (const b of B) await b.sync();
-    const same = new Set(B.map((b) => [names(b), order(b).join(), pins(b)].join("|"))).size === 1;
+    // (a pin of a host that's gone shows nothing)
+    const pinned = (b) => pins(b).split(",").filter((c) => A.list().hosts.some((h) => h.id === hostOf.get(c))).join();
+    const same = new Set(B.map((b) => [names(b), order(b).join(), pinned(b)].join("|"))).size === 1;
     // (forgotten where it was known: gone; else there. A sign-out may bring back one forgotten there and not yet said)
     const now = names(B[0]).split(",").filter(Boolean), lost = [...alive].filter(([nm, h]) => h && !now.includes(nm)).map(([nm]) => nm), back = now.filter((nm) => !alive.has(nm));
-    if (!same || A.writes !== w || lost.length || back.length) bad = { seed: s0, same, more: A.writes - w, lost, back, orders: B.map((b) => order(b).join()), pins: B.map(pins), log: log.slice(-30) };
+    if (!same || A.writes !== w || lost.length || back.length) bad = { seed: s0, same, more: A.writes - w, lost, back, orders: B.map((b) => order(b).join()), pins: B.map(pins), log: log.map((l) => l.join(" ")) };
   }
   ok(!bad, `at random, ${rounds} times three browsers: they end alike, nothing is lost or comes back, and they come to rest`, bad);
+}
+// ---- at random, with earlier versions handed out
+{
+  let seed = Number(process.env.SEED ?? 1) + 50, bad = null, back = 0, asked = 0, rounds = 0;
+  const rnd = (k) => { seed = (seed * 1103515245 + 12345) & 0x7fffffff; return (seed >> 8) % k; };
+  for (; rounds < 100 && !bad; rounds++) {
+    const A = account(), B = [A.browser("0")], log = [], forgot = new Set(), paired = new Set(), rows = []; await B[0].sync();
+    for (let i = 1; i < 3; i++) { B.push(A.browser(String(i), { by: B[0] })); await B[0].sync(); await B[i].sync(); }
+    const was = () => { if (rows.at(-1) !== A.row) rows.push(A.row); };
+    for (let step = 0; step < 30; step++) {
+      const i = rnd(3), b = B[i], here = b.on(() => hostRecords()), what = rnd(8);
+      if (what === 0 && here.length < 8) { const h = machine(); pair(b, h); paired.add(h.name); log.push(`${i} pair ${h.name}`); }
+      else if (what === 1 && here.length) { const r = here[rnd(here.length)]; forget(b, r); paired.delete(r.name); await b.sync(); was(); if (!A.list().hosts.some((h) => h.id === r.id)) forgot.add(r.name); log.push(`${i} forget ${r.name}`); }
+      else if (what === 2 && rows.length > 2) { A.row = rows[Math.max(0, rows.length - 2 - rnd(4))]; back++; log.push(`back to ${A.row.version}: ${A.list().hosts.map((h) => h.name)}`); }
+      else { await b.sync(); was(); asked += b.on(() => b.hosts.found().length); log.push(`${i} sync: ${names(b)} ${b.on(() => b.hosts.found().map((h) => `?${h.name}`))}`); }
+    }
+    for (let k = 0; k < 4; k++) for (const b of B) await b.sync();
+    const found = B.map((b) => b.on(() => b.hosts.found().map((h) => h.name).sort().join()));
+    const w = A.writes; for (const b of B) await b.sync();
+    const again = [...forgot].filter((x) => B.some((b) => names(b).split(",").includes(x))), lost = [...paired].filter((x) => !names(B[0]).split(",").includes(x) && !found[0].split(",").includes(x));
+    if (new Set(B.map((b) => names(b) + order(b))).size > 1 || new Set(found).size > 1 || again.length || lost.length || A.writes !== w) bad = { again, lost, found, names: B.map(names), more: A.writes - w, log };
+  }
+  ok(!bad && back > 50 && asked > 0, `at random, ${rounds} times three browsers, ${back} times an earlier version (${asked} times a question): none forgotten is used again, none in use is lost, and they end alike`, bad);
 }
 console.log(failures ? `account-hosts: ${failures} of ${count} FAILED` : `account-hosts: all ${count} passed`);
 process.exit(failures ? 1 : 0);

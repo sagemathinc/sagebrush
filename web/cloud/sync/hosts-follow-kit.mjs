@@ -20,6 +20,8 @@ if (!existsSync(join(DIST, "agents", "agents.js")) || !existsSync(join(DIST, "sa
 }
 export const top = mkdtempSync(join(tmpdir(), "sb-hosts-follow-")), home = join(top, "one"), home2 = join(top, "two");
 mkdirSync(home); mkdirSync(home2);
+/** Another host's home folder. */
+export const homeOf = (name) => { mkdirSync(join(top, name)); return join(top, name); };
 // (what the browsers are given: this build, or another tree's)
 const SHOWN = join(top, "dist");
 symlinkSync(DIST, SHOWN);

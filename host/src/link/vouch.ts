@@ -32,7 +32,7 @@ export const channelText = (of: AccountNamed, host: HostNamed, channel: string, 
 export const voucherText = (v: VoucherBody) => `${VOUCHER_LABEL}\n${JSON.stringify([v.of.site, v.of.account, v.of.generation, v.host, v.hostKey, v.identity, v.kind, v.name, v.by, v.at])}`;
 
 const SITE = /^https?:\/\/[a-z0-9.:[\]-]{1,200}$/, ACCOUNT = /^[a-z2-7]{26}$/, GENERATION = /^[A-Za-z0-9_-]{26,43}$/;
-const NAME = /^[^\p{Cc}\p{Cf}\p{Cs}]{0,80}$/u;
+const NAME = /^[^\p{Cc}\p{Cf}\p{Cs}\p{Zl}\p{Zp}]{0,80}$/u;
 const only = (o: object, keys: string[]) => Object.keys(o).every((k) => keys.includes(k));
 const isObj = (o: unknown): o is Record<string, unknown> => !!o && typeof o === "object" && !Array.isArray(o);
 /** One of an account's own keys for a browser, or a channel key: 32 bytes in base64url, one spelling for each. */

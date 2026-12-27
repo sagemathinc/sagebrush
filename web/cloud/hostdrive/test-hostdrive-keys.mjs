@@ -284,9 +284,11 @@ try {
   ok(await has(c, "Your other browsers and your recovery code open this copy too.", DLG) && (await keyed(c)).length === 3, "another host's folder saved, the sign-in a new one: the recovery code opens it at once", await text(c, DLG));
   await c.ev(`(${DLG}.close(), true)`);
   await menu(c, place(H1.id), "Saved in Cloud…");
+  const shown = await line(c, H1.id);
   await press(c, "Delete the copy", DLG);
   await press(c, "Delete it for good", DLG);
   await c.until(`!${DLG}`, 40000).catch(() => {});
+  ok(/read only copy/.test(shown) && (await c.until(`/lab box\\s+offline$/.test((${place(H1.id)})?.innerText ?? "")`, 10000).then(() => true, () => false)), "its line in Files says so at once: offline, and no copy to read", [shown, await line(c, H1.id)]);
   await load(c, 2);
   await saved(c);
   await sleep(2500);

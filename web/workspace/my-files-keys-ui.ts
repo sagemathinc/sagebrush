@@ -15,7 +15,7 @@ import { browserName } from "./browser-name";
 import type { MyFiles, MyFilesView } from "./my-files";
 import { DriveKeys, wantsSignIn, type Device } from "./my-files-keys";
 import { download, leftWords, saveBlob } from "./place-download";
-import { and, type AccountHosts, type Asked } from "./hostlink/account-hosts";
+import { and, type AccountHosts, type Asked, type FoundHost } from "./hostlink/account-hosts";
 import { signedInAgain, signInAgainUrl } from "./sign-in-again";
 
 export const KEYS_UI = {
@@ -189,6 +189,8 @@ export class KeysUI {
 
   /** the browsers asked about that came in with the recovery code, answered or put off in this page */
   private readonly askedIn = new Set<string>();
+  /** …and the hosts of an earlier list */
+  private readonly askedOf = new Set<string>();
 
   constructor(private readonly mf: MyFiles, private readonly keys: DriveKeys, private readonly email = "", private readonly hosts: AccountHosts | null = null) {
     hosts?.onChange(() => { this.changed(); void this.look(); });
@@ -225,6 +227,8 @@ export class KeysUI {
     if (d.recoveryUnconfirmed && !this.sheet) return say("unsaved", "You haven't saved a recovery code. Without one, nobody can open your files if you lose this browser.", act("Get a new code", () => void this.newCode()));
     const x = this.hosts?.asks()[0];
     if (x) return say("letin", `“${x.name}” came in with the recovery code. ${x.hosts.length ? "It can't use your hosts yet." : `It added ${and(x.added)}.`}`, act("Answer", () => void this.letIn(x)));
+    const h = this.hosts?.found()[0];
+    if (h) return say("found", `An earlier list of your hosts has ${h.name} too. It isn't used until you say so.`, act("Answer", () => void this.useFound(h)));
     return null;
   }
   /** Which code opens what, while one is being replaced. */
@@ -627,7 +631,9 @@ export class KeysUI {
       const s = this.newest(await this.waiting(d));
       if (s) return await this.answer(d, s);
       const x = this.hosts?.asks().find((y) => !this.askedIn.has(y.id));
-      if (x) await this.letIn(x, "auto");
+      if (x) return await this.letIn(x, "auto");
+      const h = this.hosts?.found().find((y) => !this.askedOf.has(y.id));
+      if (h) await this.useFound(h, "auto");
     } catch (e) { console.warn("my files: keys", e); } finally { this.asking = false; }
   }
   /** The browsers that wait; and when the account's browsers changed since this one read them, whether it is still one. */
@@ -705,6 +711,18 @@ export class KeysUI {
       b.name(`Remove “${x.name}”?`);
       const words = await this.remove(b, d, x);
       if (words) await b.ask([p(words), p("Get a new recovery code too, in Browsers and recovery: the old one may be in other hands.")], [{ label: "Done", primary: true }]);
+    }, how);
+  }
+  /** A host that only an earlier version of the list has: whether it's the person's. */
+  private useFound(h: FoundHost, how: How = "chosen"): Promise<void> {
+    this.askedOf.add(h.id);
+    return this.flow("Use this host?", async (b) => {
+      const on = new Date(h.at).toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" });
+      const said = await b.ask([p(`An earlier list of your hosts has ${h.name} too: ${h.by ? `“${h.by}” added it` : "it was added"} on ${on}. This browser doesn't know it.`),
+        ...(h.long ? [p("It may be one you removed before.")] : []),
+        p("If it's yours, use it in all your browsers. If you don't know it, or removed it, take it off the list.")], [{ label: "Take it off" }, { label: "Use it", primary: true }]);
+      b.say([p("One moment…", "mfk-small")]);
+      await this.hosts!.answer(h.id, said === "Use it");
     }, how);
   }
   /** Remove `x`, if the person says so, with the hosts it added: what became of it, in words; null: kept. */

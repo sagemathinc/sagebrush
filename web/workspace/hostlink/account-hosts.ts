@@ -17,10 +17,10 @@
 //   given anything here until they let that browser in.
 // - What a host says it knows is what drops a voucher or makes a new one, so two browsers don't undo each other's.
 import { channelText, VOUCHED_KINDS, voucherText, type AccountNamed, type Identity } from "../../../host/src/link/vouch.ts";
-import { emptyList, hostEntryText, NewerList, readList, sameList, signerEntryText, writeList, type AccountList, type ListedHost, type ListedSigner, type ListedVoucher } from "../account-list";
+import { emptyList, fromEarlier, goneNone, hostEntryText, NewerList, readList, sameList, signerEntryText, withGone, writeList, type AccountList, type ListedHost, type ListedSigner, type ListedVoucher } from "../account-list";
 import type { Chunk, Device } from "../my-files-keys";
 import type { AccountRecord, RecordRead } from "../e2e/account-record";
-import { aloneHosts, followed, leaveAccount, letIn, setAlone, setIn, setLetIn, setNot, settle } from "./account-local";
+import { adopt, aloneHosts, followed, goneBefore, leaveAccount, letIn, setAlone, setIn, setLetIn, setNo, setNot, settle } from "./account-local";
 import { copyHidden, forgetKept, HOSTS_ARRANGED, HOSTS_FORGOTTEN, HOSTS_KEY, linkEpoch, ownerNow } from "./sign-out";
 import { keepOnlyHosts } from "./chat-cache";
 import { forgetHostRecord, hostRecords, HOSTS_CHANGED } from "./hosts";
@@ -60,6 +60,8 @@ export interface Connections {
 type Browser = { id: string; name: string; kind: string; key: string; by: string | null; code: boolean; added: number; removed: boolean; at: number | null };
 /** A browser of the account that a host doesn't know yet, and that the person is asked about first. */
 export type Asked = { id: string; name: string; at: number | null; /** who let it in, if it didn't come in with the code itself */ by: string | null; /** the hosts it can't use yet */ hosts: string[]; /** hosts it added, which aren't used here until then */ added: string[] };
+/** A host that only an earlier version of the list has: the person is asked whether it's theirs. */
+export type FoundHost = { id: string; name: string; at: number; /** the browser that added it, in its own word */ by: string | null; /** it may be one they took out: the list doesn't know of all that were, back to when it was paired */ long: boolean };
 type Keys = { readonly current: Device | null; chunk(): Promise<Chunk>; id(): Promise<string>; onChange(f: () => void): () => void };
 type Options = {
   account: string; keys: Keys;
@@ -75,7 +77,7 @@ type Options = {
 const b64u = (b: Uint8Array) => btoa(String.fromCharCode(...b)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
 const vouched = (kind: string) => (VOUCHED_KINDS as readonly string[]).includes(kind);
 /** A browser's name as a voucher has it. */
-const named = (s: string) => [...s.replace(/[\p{Cc}\p{Cf}\p{Cs}]+/gu, " ").trim()].slice(0, 80).join("");
+const named = (s: string) => [...s.replace(/[\p{Cc}\p{Cf}\p{Cs}\p{Zl}\p{Zp}]+/gu, " ").trim()].slice(0, 80).join("");
 const within = <T>(p: Promise<T>, ms: number, or: T): Promise<T> => Promise.race([p, new Promise<T>((r) => setTimeout(() => r(or), ms))]);
 const whyOf = (e: unknown) => (e as { why?: string } | null)?.why;
 
@@ -196,7 +198,7 @@ export class AccountHosts {
   private counts(id: string) { const x = this.browser(id); return !!x && !x.removed && vouched(x.kind) && this.mayUse(x); }
   /** Look at what these entries' browsers signed. */
   private async check(...lists: (AccountList | null)[]) {
-    const of = this.of!, all = lists.flatMap((l) => (l ? [...l.hosts.map((h) => [h, hostEntryText(of, h)] as const), ...l.signers.map((s) => [s, signerEntryText(of, s)] as const)] : []));
+    const of = this.of!, all = lists.flatMap((l) => (l ? [...[...l.hosts, ...l.found].map((h) => [h, hostEntryText(of, h)] as const), ...l.signers.map((s) => [s, signerEntryText(of, s)] as const)] : []));
     for (const [e, text] of all) {
       const key = this.browser(e.by)?.key, id = `${key} ${e.sig} ${text}`;
       if (!key || !e.sig || this.checked.has(id)) continue;
@@ -238,16 +240,20 @@ export class AccountHosts {
       if (!(await ours())) return false;
       if (r.usable === false && r.why === "waiting") { this.wait(true); return true; }
       // (what this browser took last tells what changed here only while it still has what it took)
-      const base = followed(account) && r.base ? readList(r.base) : null;
+      const took = r.base ? readList(r.base) : null, base = followed(account) ? took : null;
+      // (with what this browser itself noted as gone, before the list said so)
+      const last = withGone(took ?? { ...emptyList(), gone: goneNone() }, goneBefore(account));
       if (r.usable === false && r.why === "removed" && !r.base && !this.orOlder) { this.wait(true); return true; }
-      const all = r.usable ? readList(r.data) : base ?? emptyList();
+      // (one from before what this browser has seen: written over with what it took last; what is only there is asked about)
+      const its = r.usable ? readList(r.data) : r.usable === false && r.why === "older" && r.there ? readList(r.there) : null;
+      const all = its && r.usable ? its : its ? fromEarlier(last, its) : last, silent = !(r.usable ? its! : took ?? last).gone;
       await this.check(base, all);
       const before = new Set(hostRecords().map((h) => h.id)), key = await (this.o.signer ?? (async () => (await signKey()).key))().catch(() => undefined);
       if (!(await ours())) return false;
       // (a signing key without its browser's own word goes, but this browser's own, which is signed below)
       const own = (l: AccountList) => ({ ...l, signers: l.signers.filter((s) => this.signerOf(s) || (s.by === me && s.key === key)) }), there = own(all);
       const my = this.browser(me);
-      const s = settle(account, base && own(base), there, me, this.now(), { key, counts: (id) => this.counts(id), adder: (h) => this.signerOf(h), mayAdopt: my?.code === false });
+      const s = settle(account, base && own(base), there, me, this.now(), { key, counts: (id) => this.counts(id), adder: (h) => this.signerOf(h), mayAdopt: my?.code === false, silent, gone: last.gone });
       await this.swept(before);
       if (r.usable) { if (r.old) this.old = true; await r.took(); }
       this.wait(false);
@@ -258,6 +264,7 @@ export class AccountHosts {
       if (due) {
         const wrote = await rec.write((now) => (same(now, r) ? writeList(want) : null), { orOlder: this.orOlder });
         if (!wrote) continue;
+        await wrote.took();
       }
       this.list = want; this.left = s.left; this.otherKey = s.otherKey;
       for (const id of fresh) this.fresh.delete(id);
@@ -377,6 +384,18 @@ export class AccountHosts {
       const added = this.addedBy(x.id).filter((h) => f?.not.includes(h.id)).map((h) => h.name);
       return hosts.length || added.length ? [{ id: x.id, name: x.name, at: x.at, by: (x.by && this.browser(x.by)?.name) || null, hosts, added }] : [];
     });
+  }
+  /** The hosts that only an earlier version of the list has, which wait for the person's word. */
+  found(): FoundHost[] {
+    const l = this.here ? this.list : null, here = new Set(hostRecords().map((h) => h.id));
+    return (l?.found ?? []).filter((h) => !here.has(h.id)).map((h) => ({ id: h.id, name: h.name, at: h.at, by: this.signerOf(h)?.name ?? null, long: h.at <= (l!.gone?.hostsTo ?? 0) }));
+  }
+  /** One of them is the person's (`yes`): used, in all their browsers; or taken out. */
+  async answer(id: string, yes: boolean): Promise<boolean> {
+    const h = this.here && this.list?.found.find((x) => x.id === id), me = this.device?.device.id;
+    if (!h || !me) return false;
+    if (!yes) setNo(this.o.account, id); else if (!adopt(this.o.account, h, me)) return false;
+    return within(this.wrote(), ACCOUNT_HOSTS.writeMs, false);
   }
   async letIn(id: string): Promise<boolean> { setLetIn(id); return this.approved(id); }
   /** Forget these hosts, in all the account's browsers. */
