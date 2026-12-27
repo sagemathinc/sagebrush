@@ -1,0 +1,223 @@
+f 2 False False True
+TypeError
+TypeError
+f 2 False False True
+ZeroDivisionError
+f 2 False False True
+ArithmeticError
+f 2 False False True
+ArithmeticError
+1 1 False False True
+f 2 False False True
+TypeError
+f 2 False False True
+f 3 False False True
+TypeError
+TypeError
+ZeroDivisionError
+f^2 3 False False True
+ArithmeticError
+ArithmeticError
+ArithmeticError
+ArithmeticError
+1 1 False False True
+1 1 False False True
+TypeError
+f 3 False False True
+f 4 False False True
+TypeError
+TypeError
+f^3 4 False False True
+ZeroDivisionError
+f^3 4 False False True
+ArithmeticError
+ArithmeticError
+ArithmeticError
+1 1 False False True
+f^3 4 False False True
+TypeError
+f 4 False False True
+f 5 False False True
+TypeError
+TypeError
+f^2 5 False False True
+f^3 5 False False True
+ArithmeticError
+ArithmeticError
+ArithmeticError
+f^3 5 False False True
+1 1 False False True
+1 1 False False True
+TypeError
+f 5 False False True
+f 7 False False True
+TypeError
+TypeError
+f^5 7 False False True
+f^4 7 False False True
+ArithmeticError
+f^3 7 False False True
+f^3 7 False False True
+ArithmeticError
+f^3 7 False False True
+1 1 False False True
+TypeError
+f 7 False False True
+f 8 False False True
+TypeError
+TypeError
+f^3 8 False False True
+ZeroDivisionError
+ArithmeticError
+ArithmeticError
+ArithmeticError
+ArithmeticError
+1 1 False False True
+f^3 8 False False True
+TypeError
+f 8 False False True
+f 9 False False True
+TypeError
+TypeError
+ZeroDivisionError
+f^5 9 False False True
+ArithmeticError
+ArithmeticError
+ArithmeticError
+ArithmeticError
+1 1 False False True
+1 1 False False True
+TypeError
+f 9 False False True
+() 1 True False True
+() 1 True False True
+1 1 False False True
+() 1 True False True
+() 1 True False True
+1 1 False False True
+() 1 True False True
+() 1 True False True
+1 1 False False True
+() 1 True False True
+() 1 True False True
+1 1 False False True
+TypeError
+TypeError
+1 1 False False True
+TypeError
+TypeError
+TypeError
+() 1 True False True
+() 1 True False True
+TypeError
+TypeError
+TypeError
+1 1 False False True
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+(1) 4 False False True
+(1) 4 False False True
+f 4 False False True
+(1) 4 False False True
+(1) 4 False False True
+f 4 False False True
+(1) 4 False False True
+(1) 4 False False True
+f 4 False False True
+(1) 4 False False True
+(1) 4 False False True
+f 4 False False True
+TypeError
+TypeError
+1 1 False False True
+TypeError
+TypeError
+TypeError
+(0) 1 True False True
+(0) 1 True False True
+TypeError
+TypeError
+TypeError
+1 1 False False True
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+(1, 1) 6 False False True
+(1, 1) 6 False False True
+f0*f1 6 False False True
+(1, 1) 6 False False True
+(1, 1) 6 False False True
+f0*f1 6 False False True
+(1, 1) 6 False False True
+(1, 1) 6 False False True
+f0*f1 6 False False True
+(1, 1) 6 False False True
+(1, 1) 6 False False True
+f0*f1 6 False False True
+TypeError
+TypeError
+f1 3 False False True
+TypeError
+TypeError
+TypeError
+(0, 0) 1 True False True
+(0, 0) 1 True False True
+TypeError
+TypeError
+TypeError
+1 1 False False True
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+(1, 1, 1) 30 False False True
+(1, 1, 1) 30 False False True
+f0*f1*f2 30 False False True
+(1, 1, 1) 30 False False True
+(1, 1, 1) 30 False False True
+f0*f1*f2 30 False False True
+(1, 1, 1) 30 False False True
+(1, 1, 1) 30 False False True
+f0*f1*f2 30 False False True
+(1, 1, 1) 30 False False True
+(1, 1, 1) 30 False False True
+f0*f1*f2 30 False False True
+TypeError
+TypeError
+f1*f2^2 15 False False True
+TypeError
+TypeError
+TypeError
+(0, 0, 0) 1 True False True
+(0, 0, 0) 1 True False True
+TypeError
+TypeError
+TypeError
+1 1 False False True
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError

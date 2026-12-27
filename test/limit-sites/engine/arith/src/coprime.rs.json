@@ -69,11 +69,6 @@
   "owner": "engine arith (big-integer wire decoder)",
   "reason": "test code: the big-integer decoder's correctness, allocation and Stop tests; refuses nothing itself"
  },
- "engine/arith/src/coprime.rs :: row_fixed_work :: limit: u64, #0": {
-  "class": "none",
-  "owner": "engine arith (big-integer wire decoder)",
-  "reason": "the decoder's and the gcd check's plumbing (bounds for the caller's reservation and work admission, the workspace, word masks); refuses nothing itself"
- },
  "engine/arith/src/coprime.rs :: saturated_totals_keep_the_families_aligned :: assert_eq!((u.get(Family::Div), u.get(Family::Move), u.get(Family::Gcd)), (usize::MAX as u64, u64::MAX - usize::MAX as u64, 0)); #0": {
   "class": "none",
   "owner": "engine arith (big-integer wire decoder)",
@@ -188,5 +183,10 @@
   "class": "none",
   "owner": "engine arith (big-integer wire decoder)",
   "reason": "test code: the big-integer decoder's correctness, allocation and Stop tests; refuses nothing itself"
+ },
+ "engine/arith/src/coprime.rs :: zeroed :: limit: u64, #0": {
+  "class": "none",
+  "owner": "zpoly_divrem",
+  "reason": "the word ledger's and the meter's own fields and the memory lent to a call, moved by an edit beside them: refuses nothing itself"
  }
 }

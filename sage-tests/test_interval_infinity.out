@@ -1,0 +1,288 @@
+RIF(1) == infinity => False
+infinity == RIF(1) => False
+RIF(1) != infinity => True
+infinity != RIF(1) => True
+RIF(1) < infinity => True
+infinity < RIF(1) => False
+RIF(1) <= infinity => True
+infinity <= RIF(1) => False
+RIF(1) > infinity => False
+infinity > RIF(1) => True
+RIF(1) >= infinity => False
+infinity >= RIF(1) => True
+RIF(1) == -infinity => False
+-infinity == RIF(1) => False
+RIF(1) != -infinity => True
+-infinity != RIF(1) => True
+RIF(1) < -infinity => False
+-infinity < RIF(1) => True
+RIF(1) <= -infinity => False
+-infinity <= RIF(1) => True
+RIF(1) > -infinity => True
+-infinity > RIF(1) => False
+RIF(1) >= -infinity => True
+-infinity >= RIF(1) => False
+RIF(1, 2) == infinity => False
+infinity == RIF(1, 2) => False
+RIF(1, 2) != infinity => True
+infinity != RIF(1, 2) => True
+RIF(1, 2) < infinity => True
+infinity < RIF(1, 2) => False
+RIF(1, 2) <= infinity => True
+infinity <= RIF(1, 2) => False
+RIF(1, 2) > infinity => False
+infinity > RIF(1, 2) => True
+RIF(1, 2) >= infinity => False
+infinity >= RIF(1, 2) => True
+RIF(1, 2) == -infinity => False
+-infinity == RIF(1, 2) => False
+RIF(1, 2) != -infinity => True
+-infinity != RIF(1, 2) => True
+RIF(1, 2) < -infinity => False
+-infinity < RIF(1, 2) => True
+RIF(1, 2) <= -infinity => False
+-infinity <= RIF(1, 2) => True
+RIF(1, 2) > -infinity => True
+-infinity > RIF(1, 2) => False
+RIF(1, 2) >= -infinity => True
+-infinity >= RIF(1, 2) => False
+RIF(1, oo) == infinity => True
+infinity == RIF(1, oo) => True
+RIF(1, oo) != infinity => False
+infinity != RIF(1, oo) => False
+RIF(1, oo) < infinity => False
+infinity < RIF(1, oo) => False
+RIF(1, oo) <= infinity => True
+infinity <= RIF(1, oo) => True
+RIF(1, oo) > infinity => False
+infinity > RIF(1, oo) => False
+RIF(1, oo) >= infinity => True
+infinity >= RIF(1, oo) => True
+RIF(1, oo) == -infinity => False
+-infinity == RIF(1, oo) => False
+RIF(1, oo) != -infinity => True
+-infinity != RIF(1, oo) => True
+RIF(1, oo) < -infinity => False
+-infinity < RIF(1, oo) => True
+RIF(1, oo) <= -infinity => False
+-infinity <= RIF(1, oo) => True
+RIF(1, oo) > -infinity => True
+-infinity > RIF(1, oo) => False
+RIF(1, oo) >= -infinity => True
+-infinity >= RIF(1, oo) => False
+RIF(-oo, 1) == infinity => False
+infinity == RIF(-oo, 1) => False
+RIF(-oo, 1) != infinity => True
+infinity != RIF(-oo, 1) => True
+RIF(-oo, 1) < infinity => True
+infinity < RIF(-oo, 1) => False
+RIF(-oo, 1) <= infinity => True
+infinity <= RIF(-oo, 1) => False
+RIF(-oo, 1) > infinity => False
+infinity > RIF(-oo, 1) => True
+RIF(-oo, 1) >= infinity => False
+infinity >= RIF(-oo, 1) => True
+RIF(-oo, 1) == -infinity => True
+-infinity == RIF(-oo, 1) => True
+RIF(-oo, 1) != -infinity => False
+-infinity != RIF(-oo, 1) => False
+RIF(-oo, 1) < -infinity => False
+-infinity < RIF(-oo, 1) => False
+RIF(-oo, 1) <= -infinity => True
+-infinity <= RIF(-oo, 1) => True
+RIF(-oo, 1) > -infinity => False
+-infinity > RIF(-oo, 1) => False
+RIF(-oo, 1) >= -infinity => True
+-infinity >= RIF(-oo, 1) => True
+RIF(oo) == infinity => True
+infinity == RIF(oo) => True
+RIF(oo) != infinity => False
+infinity != RIF(oo) => False
+RIF(oo) < infinity => False
+infinity < RIF(oo) => False
+RIF(oo) <= infinity => True
+infinity <= RIF(oo) => True
+RIF(oo) > infinity => False
+infinity > RIF(oo) => False
+RIF(oo) >= infinity => True
+infinity >= RIF(oo) => True
+RIF(oo) == -infinity => False
+-infinity == RIF(oo) => False
+RIF(oo) != -infinity => True
+-infinity != RIF(oo) => True
+RIF(oo) < -infinity => False
+-infinity < RIF(oo) => True
+RIF(oo) <= -infinity => False
+-infinity <= RIF(oo) => True
+RIF(oo) > -infinity => True
+-infinity > RIF(oo) => False
+RIF(oo) >= -infinity => True
+-infinity >= RIF(oo) => False
+RIF(-oo) == infinity => False
+infinity == RIF(-oo) => False
+RIF(-oo) != infinity => True
+infinity != RIF(-oo) => True
+RIF(-oo) < infinity => True
+infinity < RIF(-oo) => False
+RIF(-oo) <= infinity => True
+infinity <= RIF(-oo) => False
+RIF(-oo) > infinity => False
+infinity > RIF(-oo) => True
+RIF(-oo) >= infinity => False
+infinity >= RIF(-oo) => True
+RIF(-oo) == -infinity => True
+-infinity == RIF(-oo) => True
+RIF(-oo) != -infinity => False
+-infinity != RIF(-oo) => False
+RIF(-oo) < -infinity => False
+-infinity < RIF(-oo) => False
+RIF(-oo) <= -infinity => True
+-infinity <= RIF(-oo) => True
+RIF(-oo) > -infinity => False
+-infinity > RIF(-oo) => False
+RIF(-oo) >= -infinity => True
+-infinity >= RIF(-oo) => True
+RealIntervalField(100)(1) == infinity => False
+infinity == RealIntervalField(100)(1) => False
+RealIntervalField(100)(1) != infinity => True
+infinity != RealIntervalField(100)(1) => True
+RealIntervalField(100)(1) < infinity => True
+infinity < RealIntervalField(100)(1) => False
+RealIntervalField(100)(1) <= infinity => True
+infinity <= RealIntervalField(100)(1) => False
+RealIntervalField(100)(1) > infinity => False
+infinity > RealIntervalField(100)(1) => True
+RealIntervalField(100)(1) >= infinity => False
+infinity >= RealIntervalField(100)(1) => True
+RealIntervalField(100)(1) == -infinity => False
+-infinity == RealIntervalField(100)(1) => False
+RealIntervalField(100)(1) != -infinity => True
+-infinity != RealIntervalField(100)(1) => True
+RealIntervalField(100)(1) < -infinity => False
+-infinity < RealIntervalField(100)(1) => True
+RealIntervalField(100)(1) <= -infinity => False
+-infinity <= RealIntervalField(100)(1) => True
+RealIntervalField(100)(1) > -infinity => True
+-infinity > RealIntervalField(100)(1) => False
+RealIntervalField(100)(1) >= -infinity => True
+-infinity >= RealIntervalField(100)(1) => False
+RealIntervalField(100)(1, 2) == infinity => False
+infinity == RealIntervalField(100)(1, 2) => False
+RealIntervalField(100)(1, 2) != infinity => True
+infinity != RealIntervalField(100)(1, 2) => True
+RealIntervalField(100)(1, 2) < infinity => True
+infinity < RealIntervalField(100)(1, 2) => False
+RealIntervalField(100)(1, 2) <= infinity => True
+infinity <= RealIntervalField(100)(1, 2) => False
+RealIntervalField(100)(1, 2) > infinity => False
+infinity > RealIntervalField(100)(1, 2) => True
+RealIntervalField(100)(1, 2) >= infinity => False
+infinity >= RealIntervalField(100)(1, 2) => True
+RealIntervalField(100)(1, 2) == -infinity => False
+-infinity == RealIntervalField(100)(1, 2) => False
+RealIntervalField(100)(1, 2) != -infinity => True
+-infinity != RealIntervalField(100)(1, 2) => True
+RealIntervalField(100)(1, 2) < -infinity => False
+-infinity < RealIntervalField(100)(1, 2) => True
+RealIntervalField(100)(1, 2) <= -infinity => False
+-infinity <= RealIntervalField(100)(1, 2) => True
+RealIntervalField(100)(1, 2) > -infinity => True
+-infinity > RealIntervalField(100)(1, 2) => False
+RealIntervalField(100)(1, 2) >= -infinity => True
+-infinity >= RealIntervalField(100)(1, 2) => False
+RealIntervalField(100)(1, oo) == infinity => True
+infinity == RealIntervalField(100)(1, oo) => True
+RealIntervalField(100)(1, oo) != infinity => False
+infinity != RealIntervalField(100)(1, oo) => False
+RealIntervalField(100)(1, oo) < infinity => False
+infinity < RealIntervalField(100)(1, oo) => False
+RealIntervalField(100)(1, oo) <= infinity => True
+infinity <= RealIntervalField(100)(1, oo) => True
+RealIntervalField(100)(1, oo) > infinity => False
+infinity > RealIntervalField(100)(1, oo) => False
+RealIntervalField(100)(1, oo) >= infinity => True
+infinity >= RealIntervalField(100)(1, oo) => True
+RealIntervalField(100)(1, oo) == -infinity => False
+-infinity == RealIntervalField(100)(1, oo) => False
+RealIntervalField(100)(1, oo) != -infinity => True
+-infinity != RealIntervalField(100)(1, oo) => True
+RealIntervalField(100)(1, oo) < -infinity => False
+-infinity < RealIntervalField(100)(1, oo) => True
+RealIntervalField(100)(1, oo) <= -infinity => False
+-infinity <= RealIntervalField(100)(1, oo) => True
+RealIntervalField(100)(1, oo) > -infinity => True
+-infinity > RealIntervalField(100)(1, oo) => False
+RealIntervalField(100)(1, oo) >= -infinity => True
+-infinity >= RealIntervalField(100)(1, oo) => False
+RealIntervalField(100)(-oo, 1) == infinity => False
+infinity == RealIntervalField(100)(-oo, 1) => False
+RealIntervalField(100)(-oo, 1) != infinity => True
+infinity != RealIntervalField(100)(-oo, 1) => True
+RealIntervalField(100)(-oo, 1) < infinity => True
+infinity < RealIntervalField(100)(-oo, 1) => False
+RealIntervalField(100)(-oo, 1) <= infinity => True
+infinity <= RealIntervalField(100)(-oo, 1) => False
+RealIntervalField(100)(-oo, 1) > infinity => False
+infinity > RealIntervalField(100)(-oo, 1) => True
+RealIntervalField(100)(-oo, 1) >= infinity => False
+infinity >= RealIntervalField(100)(-oo, 1) => True
+RealIntervalField(100)(-oo, 1) == -infinity => True
+-infinity == RealIntervalField(100)(-oo, 1) => True
+RealIntervalField(100)(-oo, 1) != -infinity => False
+-infinity != RealIntervalField(100)(-oo, 1) => False
+RealIntervalField(100)(-oo, 1) < -infinity => False
+-infinity < RealIntervalField(100)(-oo, 1) => False
+RealIntervalField(100)(-oo, 1) <= -infinity => True
+-infinity <= RealIntervalField(100)(-oo, 1) => True
+RealIntervalField(100)(-oo, 1) > -infinity => False
+-infinity > RealIntervalField(100)(-oo, 1) => False
+RealIntervalField(100)(-oo, 1) >= -infinity => True
+-infinity >= RealIntervalField(100)(-oo, 1) => True
+RealIntervalField(100)(oo) == infinity => True
+infinity == RealIntervalField(100)(oo) => True
+RealIntervalField(100)(oo) != infinity => False
+infinity != RealIntervalField(100)(oo) => False
+RealIntervalField(100)(oo) < infinity => False
+infinity < RealIntervalField(100)(oo) => False
+RealIntervalField(100)(oo) <= infinity => True
+infinity <= RealIntervalField(100)(oo) => True
+RealIntervalField(100)(oo) > infinity => False
+infinity > RealIntervalField(100)(oo) => False
+RealIntervalField(100)(oo) >= infinity => True
+infinity >= RealIntervalField(100)(oo) => True
+RealIntervalField(100)(oo) == -infinity => False
+-infinity == RealIntervalField(100)(oo) => False
+RealIntervalField(100)(oo) != -infinity => True
+-infinity != RealIntervalField(100)(oo) => True
+RealIntervalField(100)(oo) < -infinity => False
+-infinity < RealIntervalField(100)(oo) => True
+RealIntervalField(100)(oo) <= -infinity => False
+-infinity <= RealIntervalField(100)(oo) => True
+RealIntervalField(100)(oo) > -infinity => True
+-infinity > RealIntervalField(100)(oo) => False
+RealIntervalField(100)(oo) >= -infinity => True
+-infinity >= RealIntervalField(100)(oo) => False
+RealIntervalField(100)(-oo) == infinity => False
+infinity == RealIntervalField(100)(-oo) => False
+RealIntervalField(100)(-oo) != infinity => True
+infinity != RealIntervalField(100)(-oo) => True
+RealIntervalField(100)(-oo) < infinity => True
+infinity < RealIntervalField(100)(-oo) => False
+RealIntervalField(100)(-oo) <= infinity => True
+infinity <= RealIntervalField(100)(-oo) => False
+RealIntervalField(100)(-oo) > infinity => False
+infinity > RealIntervalField(100)(-oo) => True
+RealIntervalField(100)(-oo) >= infinity => False
+infinity >= RealIntervalField(100)(-oo) => True
+RealIntervalField(100)(-oo) == -infinity => True
+-infinity == RealIntervalField(100)(-oo) => True
+RealIntervalField(100)(-oo) != -infinity => False
+-infinity != RealIntervalField(100)(-oo) => False
+RealIntervalField(100)(-oo) < -infinity => False
+-infinity < RealIntervalField(100)(-oo) => False
+RealIntervalField(100)(-oo) <= -infinity => True
+-infinity <= RealIntervalField(100)(-oo) => True
+RealIntervalField(100)(-oo) > -infinity => False
+-infinity > RealIntervalField(100)(-oo) => False
+RealIntervalField(100)(-oo) >= -infinity => True
+-infinity >= RealIntervalField(100)(-oo) => True
