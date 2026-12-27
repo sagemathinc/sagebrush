@@ -1,0 +1,182 @@
+[ <3, 1>, <1, 2> ]
+[ <2, 2>, <1, 1> ]
+[ <1, 5> ]
+[
+    {@ 1, 2 @},
+    {@ 3, 4 @},
+    {@ 5 @}
+]
+[
+    {@ 1 @},
+    {@ 2 @},
+    {@ 3 @},
+    {@ 4 @},
+    {@ 5 @}
+]
+{@ 3, 4 @}
+{@ 5 @}
+
+>> Cycle(h,7);
+        ^
+Runtime error in 'Cycle': Argument 2 not in support of group
+
+
+>> Cycle(h);
+        ^
+Runtime error in 'Cycle': Bad argument types
+Argument types given: GrpPermElt
+
+{ 5 }
+{ 5 }
+{ 1, 2, 3, 4 }
+{ 1, 2, 3, 4 }
+{ 1, 2, 3, 4, 5 }
+{ 1, 2, 3, 4, 5 }
+{}
+[ 2, 3, 1 ]
+{ 2, 4 }
+{@ 2, 4 @}
+<2, 3>
+[
+    [ 2, 1 ],
+    [ 4, 3 ]
+]
+true
+{}
+[]
+[ 2, 2 ]
+{* 2^^2, 3 *}
+[ 2, 3, 1 ]
+{ 1, 2, 3 }
+
+>> [7]^g;
+      ^
+Runtime error in '^': Cannot apply permutation to this object
+
+
+>> 7^g;
+    ^
+Runtime error in '^': Cannot apply permutation to this object
+
+
+>> [* 1, 2 *]^g;
+             ^
+Runtime error in '^': Cannot apply permutation to this object
+
+
+>> "a"^g;
+      ^
+Runtime error in '^': Cannot apply permutation to this object
+
+GSet{@ <1, 2>, <2, 3>, <2, 1>, <3, 4>, <1, 3>, <3, 2>, <4, 1>, <2, 4>, <4, 3>, 
+<3, 1>, <4, 2>, <1, 4> @}
+GSet{@
+    { 1, 2 },
+    { 2, 3 },
+    { 1, 4 },
+    { 1, 3 },
+    { 2, 4 },
+    { 3, 4 }
+@}
+GSet{@
+    {@ 1, 2 @},
+    {@ 2, 3 @},
+    {@ 3, 4 @},
+    {@ 1, 3 @},
+    {@ 4, 1 @},
+    {@ 2, 4 @}
+@}
+GSet{@
+    { 1, 2 },
+    { 2, 3 },
+    { 3, 4 },
+    { 1, 3 },
+    { 1, 4 },
+    { 2, 4 }
+@}
+GSet{@ 1, 2, 3, 4 @}
+true
+6
+GSet{@
+    {}
+@}
+GSetIndx
+
+>> Orbit(G, {1,7});
+        ^
+Runtime error in 'Orbit': Cannot apply permutation to this object
+
+
+>> 7^G;
+    ^
+Runtime error in '^': Cannot apply permutation to this object
+
+
+>> {1,7}^G;
+        ^
+Runtime error in '^': Cannot apply permutation to this object
+
+true
+
+>> Stabilizer(Sym(5),[1,7]);
+             ^
+Runtime error in 'Stabilizer': Cannot compute stabilizer of this object
+
+6
+6
+Symmetric group G acting on a set of cardinality 4
+Order = 24 = 2^3 * 3
+    (1, 2, 3, 4)
+    (1, 2)
+
+>> CycleStructure(1);
+                 ^
+Runtime error in 'CycleStructure': Bad argument types
+Argument types given: RngIntElt
+
+
+>> Fix(1);
+      ^
+Runtime error in 'Fix': Bad argument types
+Argument types given: RngIntElt
+
+4
+3
+1
+0
+1
+1
+2
+0
+true
+false
+true
+false
+true
+false
+true
+false
+true
+true
+false
+true
+false
+true
+false
+true
+true
+true
+true
+false
+false
+false
+true
+false
+false
+true
+true
+true
+true
+false
+true
+true

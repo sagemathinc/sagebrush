@@ -106,7 +106,12 @@ def _call(what, n, gens, **extra):
     _admit(n, gens, what)
     from _sagebrush_lib._engine import call
     g = [[x - 1 for x in im] for im in gens] or [list(range(n))]
-    return call("perm_group", n=n, gens=g, what=list(what), **extra)
+    try:
+        return call("perm_group", n=n, gens=g, what=list(what), **extra)
+    except ValueError as e:
+        if "do not fit" not in str(e):
+            raise
+        raise MagmaError("%s" % e)  # (the engine's own refusal: the rest of the chain is larger than its memory)
 
 
 def is_group(x):
@@ -213,6 +218,8 @@ class MPermGroup:
 
     _lazy_magma_type = "GrpPerm"
     _lazy_ext_type = "GrpPerm"
+    _own_intrinsics = _MSymGroup._own_intrinsics
+    plain = False  # (True: one that Magma goes on calling a permutation group when it is all of Sym(n))
 
     def __init__(self, n, gens, order=None, kind="Permutation group", up=None, computed=False):
         self._n, self.gens, self._order, self.kind = n, [tuple(g) for g in gens], order, kind
@@ -238,7 +245,7 @@ class MPermGroup:
         gens = self.public_gens()
         name = _global_name(self)
         # (once its order is known to be n!, Magma names it the symmetric group; of degree 1, never)
-        kind = "Symmetric group" if self.n > 1 and self._order is not None and self._order == _m._math.factorial(self.n) else self.kind
+        kind = "Symmetric group" if self.n > 1 and not self.plain and self._order is not None and self._order == _m._math.factorial(self.n) else self.kind
         lines = ["%s %sacting on a set of cardinality %d" % (kind, name + " " if name else "", self.n)]
         if self._order is not None:
             lines.append(_order_text(self._order))
@@ -255,6 +262,10 @@ class MPermGroup:
 
     def _magma_card(self):
         return self._order_value()
+
+    def __iter__(self):
+        import _magma_groups_more
+        return _magma_groups_more.iterate(self)
 
     def _identity(self):
         return _MPerm(self, tuple(range(1, self._n + 1)))
