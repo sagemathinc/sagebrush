@@ -85,14 +85,16 @@ _OWN_WORDS = _re.compile(
 
 
 # (Magma's own errors that hold such words: numbers past its bounds, and a program's string said back)
-_MAGMAS = _re.compile(r"(?:Integer is|Limits are|Argument \d+ \(-?\d+\) is) too large|String \".*\" does not represent an? .*", _re.S)
+_MAGMAS = _re.compile(r"(?:Integer is|Limits are|Argument \d+ \(-?\d+\) is) too large|String \".*\" does not represent an? .*|Unknown verbose flag \".*\"", _re.S)
+# (and the one of Magma's that begins with a small letter)
+_GRAPH = _re.compile(r"argument \d+ does not yield a pair or a set or sequence of pairs in the map's graph")
 # (what a message quotes is the program's: a name, a string)
 _QUOTED = _re.compile(r"\"[^\"]*\"|(?<![A-Za-z])'[^'\n]*'")
 
 
 def _own(text):
     """Whether text is a refusal in Sagebrush's words, not an error of Magma's."""
-    return _MAGMAS.fullmatch(text) is None and _OWN_WORDS.search(_QUOTED.sub("''", text)) is not None
+    return (_MAGMAS.fullmatch(text) or _GRAPH.fullmatch(text)) is None and _OWN_WORDS.search(_QUOTED.sub("''", text)) is not None
 
 
 def _words(e):
@@ -102,6 +104,9 @@ def _words(e):
         m = _re.search(r"local variable '([A-Za-z_][A-Za-z0-9_]*)'", str(e))
         return None if m is None else "Runtime error: Variable '%s' has not been initialized\n" % _m._spelled(m.group(1))
     if type(e) is NameError:
+        m = _re.search(r"free variable '([A-Za-z_][A-Za-z0-9_]*)'", str(e))  # (read in a sequence's or set's constructor)
+        if m:
+            return "Runtime error: Variable '%s' has not been initialized\n" % _m._spelled(m.group(1))
         m = _re.match(r"name '([A-Za-z_][A-Za-z0-9_]*)' is not defined", str(e))
         return "Runtime error: Variable '%s' has not been initialized\n" % _m._spelled(m.group(1)) if m and m.group(1) in _m._LOST else None
     if type(e) is not _m.MagmaError or getattr(e, "_memory_refusal", False) or _own(str(e)):

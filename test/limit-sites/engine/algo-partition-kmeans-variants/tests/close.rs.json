@@ -1,0 +1,32 @@
+{
+ "engine/algo-partition-kmeans-variants/tests/close.rs :: a_small_tolerance :: let o = kmeans_variants::MiniBatchOptions { tol: 1e-3, reassignment_ratio: 0.0, max_no_improvement: None, ..Default::default() }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (max_iter, tol, max_cluster_size) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-partition-kmeans-variants/tests/close.rs :: directions_by_hand :: let p = Ball { o: kmeans_variants::SphericalOptions { max_iter: most, tol: 0.0 }, ..p.clone() }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (max_iter, tol, max_cluster_size) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-partition-kmeans-variants/tests/close.rs :: directions_by_the_cosine :: let p = Ball { start: x[..6].to_vec(), x, n: 6, d: 3, k: 2, w: None, o: kmeans_variants::SphericalOptions { max_iter: 1, tol: 0.0 } }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (max_iter, tol, max_cluster_size) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-partition-kmeans-variants/tests/close.rs :: one_large_column :: let q = Cuts { k: 2, draws: &b.draws, trials: 1, max_iter: 300, tol: 0.0, absolute: false, by_size: false }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (max_iter, tol, max_cluster_size) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-partition-kmeans-variants/tests/close.rs :: what_the_check_lets_through :: for (name, c) in [\"centre off by 1 %\", \"running weight 1 too large\", \"one iteration too many\", \"smoothed inertia off by 1e-6, near 1e6\", \"one iteration too many, near 1e6\"].iter().zip(c) { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (max_iter, tol, max_cluster_size) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-partition-kmeans-variants/tests/close.rs :: what_the_check_lets_through :: if let Some(s) = f.splits.first_mut().filter(|s| s.stop == kmeans_variants::Stop::Fixed && s.iterations < b.o.max_iter) { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (max_iter, tol, max_cluster_size) and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}

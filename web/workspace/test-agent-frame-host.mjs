@@ -8,7 +8,8 @@
 // (csp-policy.mts). A message's pictures (message-pictures.ts): which it names, the port's limits, sent with its turn or
 // steer once read, only to a frame that takes them, and said when they don't go. A stand-in frame on real MessagePorts.
 //   bun web/workspace/test-agent-frame-host.mjs
-import { ACTOR, cleanDraft, cleanResult, FRAME_PROTOCOL, hostFrame, MAX_PROMPT } from "./agent-frame-host.ts";
+import { CLOUD_ROOT } from "./cloud-at.ts";
+import { ACTOR, cleanDraft, cleanResult, FRAME_PROTOCOL, hostFrame, MAX_PROMPT, MAX_FILE_OPS } from "./agent-frame-host.ts";
 import { attachmentsNamed, cleanPictures, messagePictures, PICTURES_DATA_MAX, PICTURES_MAX } from "./message-pictures.ts";
 import { PICTURE_DATA_MAX } from "./model-picture.ts";
 import { LINUX_FRAME_ORIGIN, linuxOriginFor } from "./linux-origin.ts";
@@ -71,6 +72,23 @@ function setup(over = {}) {
   await tick();
   ok(JSON.stringify(t.seen[0]) === JSON.stringify({ grant: t.grant }) && t.seen[1]?.turn?.chat === "c1" && t.seen[1].turn.agent === "claude" && t.seen[1].turn.model === "claude-opus-5-6" && t.seen[1].turn.effort === "high", "the grant first, then what was asked before the frame connected", t.seen);
   ok(early.steer("x") === false, "no steer before the frame says the turn takes one");
+}
+
+// ---- the look: after the grant, before anything asked for; again when it changes, and to a frame that loads again
+{
+  let look = { light: false, colors: { background: "#0e1116" } }, dressed = 0;
+  const t = setup({ look: () => look, dressed: () => dressed++ });
+  t.host.relook();
+  t.host.terminal();
+  t.hello(); await tick();
+  ok(JSON.stringify(t.seen.map((m) => Object.keys(m)[0])) === '["grant","look","terminal"]' && JSON.stringify(t.seen[1].look) === JSON.stringify(look), "the look goes right after the grant, before what was asked for", t.seen);
+  look = { light: true, colors: { background: "#ffffff" } };
+  t.host.relook(); await tick();
+  ok(t.seen.at(-1).look?.light === true && t.seen.length === 4, "  ...and again when it changes");
+  t.fromFrame({ dressed: {} }); t.fromFrame({ dressed: { x: 1 } }); await tick();
+  ok(dressed === 1 && t.log.dropped.join() === "malformed dressed", "  ...the frame's answer to it, and no other", [dressed, t.log.dropped]);
+  t.seen.length = 0; t.hello(); await tick();
+  ok(t.seen[1]?.look?.light === true, "  ...a frame that loads again is told it");
 }
 
 // ---- the port: malformed messages refused, never acted on
@@ -430,6 +448,101 @@ function setup(over = {}) {
 }
 
 // ---- a message's pictures: which it names (this browser's attachments only), and the port's limits
+// ---- My files at /cloud there: offered to a frame that can, each operation checked, answered only while a turn is at work
+{
+  const ops = [], ends = [], AT = CLOUD_ROOT;
+  let on = true, stops = 0, reply = async () => ({ value: 1 });
+  const cloud = { on: () => on, says: "CLOUD", op: (f, who) => { ops.push({ ...f, who }); return reply(f); }, stopping: () => stops++, ended: (cut, left, more) => ends.push([cut, left.map((w) => w.chat).join(), ...(more ? ["more"] : [])]) };
+  const make = () => { const t = setup({ cloud }); t.hello(); return t; };
+  const filed = (t) => t.seen.filter((m) => m.filed).map((m) => m.filed), J = JSON.stringify;
+  const start = (t, chat = "c1", agent = "claude") => { t.host.turn({ chat, agent, model: "", effort: "", prompt: "hi" }, () => {}); };
+  const turnId = (t, chat = "c1") => t.seen.findLast((m) => m.turn?.chat === chat).turn.id;
+  const end = (t, id, outcome = "completed") => t.fromFrame({ event: { turn: id, draft: { type: "turn_finished", outcome } } });
+  const stat = (id, path = AT + "/My files/x") => ({ file: { id, op: "stat", args: { path } } });
+
+  // (a frame from before /cloud: never told of it, its operations refused)
+  const old = make(); start(old); await tick();
+  old.fromFrame(stat(1)); await tick();
+  ok(J(old.seen[0]) === J({ grant: old.grant }) && !old.seen.some((m) => m.mount) && filed(old)[0]?.code === "EACCES" && !ops.length, "a frame that doesn't say it can mount /cloud: not told of it, and nothing answered", old.seen);
+
+  const t = make(); t.fromFrame({ mount: { can: true } }); await tick();
+  const g = t.seen.findLast((m) => m.grant).grant;
+  ok(g.instructions === "GRANT CLOUD" && J(g.tools) === J(t.grant.tools) && J(t.seen.at(-1)) === J({ mount: { on: true } }), "one that can: told it's on, with the line about it among the instructions", t.seen);
+  t.fromFrame(stat(1)); await tick();
+  ok(filed(t)[0]?.code === "EACCES" && !ops.length, "no turn at work: refused, the page's files not asked");
+  start(t); await tick();
+  t.fromFrame(stat(2)); await tick();
+  ok(J(filed(t)[1]) === J({ id: 2, value: 1 }) && J(ops) === J([{ op: "stat", args: { path: AT + "/My files/x" }, who: [{ chat: "c1", agent: "claude", actor: "agent:claude-in-browser" }] }]), "a turn at work: answered, for that chat and agent", ops);
+  reply = async () => ({ bytes: new Uint8Array([1, 2]) });
+  t.fromFrame({ file: { id: 3, op: "read", args: { h: 1, pos: 0, max: 10 } } });
+  t.fromFrame({ file: { id: 4, op: "write", args: { h: 1, pos: 0 }, body: new Uint8Array([7]) } }); await tick();
+  ok(filed(t)[2].bytes instanceof Uint8Array && filed(t)[2].bytes.length === 2 && ops[2].body?.[0] === 7, "bytes both ways");
+  reply = async () => ({ code: "ENOENT", message: "no such file" });
+  t.fromFrame(stat(5)); await tick();
+  reply = async () => { throw new Error("broke"); };
+  t.fromFrame(stat(6)); await tick();
+  ok(J(filed(t).slice(-2)) === J([{ id: 5, code: "ENOENT", message: "no such file" }, { id: 6, code: "EIO", message: "broke" }]), "an operation's error, by its name; one that threw: EIO", filed(t).slice(-2));
+  reply = async () => ({ value: 1 });
+
+  // (malformed: refused, never asked of the page's files)
+  const F = (op, args, more = {}) => ({ file: { id: 9, op, args, ...more } }), P = AT + "/My files/x", b = new Uint8Array(1);
+  const bad = [F("exec", { path: P }), F("constructor", {}), F("stat", {}), F("stat", { path: P, more: 1 }), F("stat", { path: "/etc/passwd" }), F("stat", { path: AT + "y" }), F("stat", { path: AT + "/../x" }), F("stat", { path: AT + "//x" }), F("stat", { path: AT + "/./x" }), F("stat", { path: AT + "/x/" }), F("stat", { path: AT + "/a\0b" }), F("stat", { path: AT + "/" + "x".repeat(4096) }), F("stat", { path: 7 }),
+    F("rename", { from: P, to: "/tmp/x" }), F("open", { path: P, write: 1, trunc: false }), F("read", { h: 0, pos: 0, max: 1 }), F("read", { h: 1, pos: -1, max: 1 }), F("read", { h: 1, pos: 0, max: (4 << 20) + 1 }), F("read", { h: 1, pos: 0.5, max: 1 }), F("write", { h: 1, pos: 0 }), F("write", { h: 1, pos: 0 }, { body: "text" }), F("write", { h: 1, pos: 0 }, { body: new Uint8Array((4 << 20) + 1) }), F("stat", { path: P }, { body: b }), F("truncate", { path: P, size: -1 }), { file: { op: "stat", args: { path: P } } }, { mount: { can: "yes" } }, { cloud: {} }];
+  const n0 = ops.length, d0 = t.log.dropped.length;
+  for (const m of bad) t.fromFrame(m);
+  await tick(20);
+  ok(ops.length === n0 && t.log.dropped.length === d0 + bad.length, `${bad.length} malformed operations (a path outside /cloud or with .. in it, sizes, a body where none goes): refused`, [ops.length - n0, t.log.dropped.length - d0]);
+
+  // (two chats at work; one stopped isn't from then on, and an answer that comes after the last is held back)
+  start(t, "c2", "codex"); await tick();
+  t.fromFrame(stat(20)); await tick();
+  ok(ops.at(-1).who.map((w) => w.actor).join() === "agent:claude-in-browser,agent:codex-in-browser", "two at work: an operation is for both");
+  end(t, turnId(t, "c2")); await tick();
+  ok(J(ends) === J([[false, "c1"]]), "a turn over: said, with those still at work", ends);
+  let let_; reply = () => new Promise((r) => (let_ = () => r({ value: "late" })));
+  t.fromFrame(stat(21)); await tick();
+  end(t, turnId(t)); await tick();
+  let_(); await tick();
+  ok(filed(t).at(-1).id === 21 && filed(t).at(-1).code === "EACCES" && J(ends.at(-1)) === J([false, ""]), "an answer that comes once no turn is at work: not given", filed(t).at(-1));
+  reply = async () => ({ value: 1 });
+  const h = t.host.turn({ chat: "c1", agent: "claude", model: "", effort: "", prompt: "again" }, () => {}); await tick();
+  h.interrupt();
+  ok(stops === 1, "Stop: said at once, before the turn has ended"); h.interrupt(); ok(stops === 1, "…once");
+  const n1 = ops.length;
+  t.fromFrame(stat(22)); await tick();
+  ok(ops.length === n1 && filed(t).at(-1).code === "EACCES", "Stop: refused from that moment, before the agent has ended");
+  end(t, turnId(t), "interrupted"); await tick();
+  ok(J(ends.at(-1)) === J([true, ""]), "…and said to have been stopped");
+
+  // (two stopped: the first to end says another is on its way)
+  const [one, two] = ["c1", "c2"].map((chat) => t.host.turn({ chat, agent: "claude", model: "", effort: "", prompt: "x" }, () => {})); await tick();
+  one.interrupt(); two.interrupt();
+  end(t, turnId(t), "interrupted"); end(t, turnId(t, "c2"), "interrupted"); await tick();
+  ok(stops === 3 && J(ends.slice(-2)) === J([[true, "", "more"], [true, ""]]), "two stopped at once: said of the first that the other is still ending", ends.slice(-2));
+
+  // (turned off while Linux runs)
+  start(t); await tick();
+  on = false;
+  t.fromFrame(stat(24)); await tick();
+  ok(ops.length === n1 && filed(t).at(-1).code === "EACCES", "turned off, and the frame not told yet: refused already");
+  t.host.regrant(); await tick();
+  t.fromFrame(stat(23)); await tick();
+  ok(J(t.seen.findLast((m) => m.mount)) === J({ mount: { on: false } }) && t.seen.findLast((m) => m.grant).grant.instructions === "GRANT" && ops.length === n1 && filed(t).at(-1).code === "EACCES", "turned off: said, its line gone, nothing answered");
+  on = true; t.host.regrant(); await tick();
+  // (too many at once)
+  reply = () => new Promise(() => {});
+  for (let i = 0; i < MAX_FILE_OPS + 1; i++) t.fromFrame(stat(100 + i));
+  await tick(30);
+  ok(ops.length === n1 + MAX_FILE_OPS && filed(t).at(-1).code === "EBUSY", "operations not yet answered have an end", [ops.length - n1, filed(t).at(-1)]);
+  // (the frame loads again: its turns ended, said once each; the new one says again what it can)
+  t.hello(); await tick();
+  ok(J(ends.at(-1)) === J([true, ""]) && t.seen.at(-1).grant?.instructions === "GRANT", "the frame loaded again: its turn over, and /cloud not offered until it says it can");
+  reply = async () => ({ value: 1 });
+  t.fromFrame({ mount: { can: true } }); start(t); await tick();
+  t.fromFrame(stat(1)); await tick();
+  ok(J(filed(t).at(-1)) === J({ id: 1, value: 1 }), "…then as before, those never answered not counted");
+}
+
 const PNG = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
 const pic = (n, over = {}) => ({ name: `/Attachments/c1/${n}.png`, mimeType: "image/png", data: PNG, ...over });
 {
@@ -612,7 +725,7 @@ ok(cleanResult({ content: [] }).content[0].text === "no answer" && cleanResult({
 {
   const g = linuxGrant();
   const names = g.tools.map((t) => t.name);
-  ok(JSON.stringify(names) === JSON.stringify([...FILE_TOOLS.map((t) => t.name), "run_notebook", "run_file", "latex_build"]), "the grant: exactly the address file tools and the three run verbs", names);
+  ok(JSON.stringify(names) === JSON.stringify([...FILE_TOOLS.map((t) => t.name), "find_message", "run_notebook", "run_file", "latex_build"]), "the grant: exactly the address file tools, the one that looks in its own chat and the three run verbs", names);
   ok(!names.some((n) => /^workspace_|shell|exec|term|key/.test(n)), "  ...no workspace verbs, shell, exec, terminal or keys");
   ok(g.tools.every((t) => /^[a-z][a-z0-9_]{0,63}$/.test(t.name) && t.inputSchema.type === "object" && t.inputSchema.additionalProperties === false && t.description.length <= 8192) && JSON.stringify(g).length < 64 << 10 && g.instructions.length <= 16384, "  ...each a plain name and a closed object schema, within the frame's bounds");
   const more = linuxGrant({ tools: GLOBAL_TOOLS, instruction: ` ${GLOBAL_INSTRUCTION}` });

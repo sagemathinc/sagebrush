@@ -147,6 +147,8 @@ try {
   const gq = r?.gnurQueued;
   check(gq?.lang === "7" && /NameError/.test(gq?.inB) && gq?.inA === "42" && gq?.edited === "2" && J(gq?.blankTyped) === J(["[ ]", "7"]), "GNU R's Run all runs what it queued: in R though the page switched to Python, in its own notebook's runtime though another notebook was opened, as written though edited meanwhile, a blank cell typed into meanwhile not run", gq);
   check(J(gr?.before) === J(["[2]1", "[3]1"]) && J(gr?.after) === J(gr?.before) && gr?.first === "failed", "GNU R's Run all stops at a cell that fails: the cells after it keep their outputs and counts", gr);
+  const sr = r?.stopRemoving;
+  check(J(sr?.first) === J(["forget w"]) && J(sr.waits) === J(["stale", "stale"]) && sr.next[0] === "forget w" && sr.next.includes("set v 2") && sr.next.includes("set u 5") && J(sr.left) === J(["ok", "ok"]) && sr.runtime === "cpython", "Stop while an edited cell's names are removed: no cell runs, all wait; the next Run all removes them first", sr);
   check(J(r?.streams) === J(["prefix", "suffix"]), "streams: a partial line stays in its own run's cell", r?.streams);
   const m = r?.remote;
   check(m?.out === "7" && J(m?.inner) === J([]) && m?.state === "ok", "routing: with a remote interpreter selected, a fallback language's cells run in the browser's runtime, never sent to the remote one", m);
