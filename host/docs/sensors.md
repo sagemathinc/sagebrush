@@ -34,12 +34,18 @@ A watch is data, never a command. An agent sets one with the `watch` tool. It be
 ## Wakes
 
 - **What a wake is:** a message from the host in the conversation (`chats.ts` `wake`, author `host`).
-  - It's given to the agent as the host's, never as the person's words, and starts a turn of its own.
+  - It's given to the agent as the host's, never as the person's words, and starts a turn of its own, or, while its agent works, goes into the running turn (below).
   - It's held first, on disk, and taken out only once it's in the conversation (written at once), so a host that stops, restarts or is killed sends it later, and never twice: wakes on their way are marked so before they go, and after a crash go again alone, as the same message, which the conversation takes once.
-  - If a turn is running or messages wait, it stays held, and is sent within a few seconds of the conversation being free.
+  - If a turn is running that doesn't take it, or messages wait, it stays held, and is sent within a few seconds of the conversation being free.
   - If the host can't take it now (it's restarting for an upgrade, or the conversation's log couldn't be read at start), it's tried again after 10 s, then 20 s and so on, at most every 10 minutes; the overview says "delivery failed; trying again".
   - If it's in the conversation but its turn can't start, the person is told so in a notice, and it's never written again.
   - It's never dropped. Past 300 held for one conversation, the oldest are counted and said as a number.
+- **Into a running turn** (`chats.ts` `wakeInto`): what an agent's own `pr`, `repo` or `file` watch saw reaches the agent at the next step of the turn it runs (Claude Code, Codex, open models), so it needn't end its turn to hear it.
+  - A reminder, a sensor and a schedule wait for a turn of their own.
+  - At most one message a minute goes into a turn; what comes meanwhile goes together in the next. None goes while the agent waits for the person's permission, nor before it's known to have read the last one.
+  - The pause and the wake budget hold these as they hold every wake, and each counts as one.
+  - Never twice: it's recorded as on its way before the agent is given it. A host that stops just then says it was possibly delivered (`possibly_delivered`, and a notice), and doesn't give it again.
+  - A turn that ends, or is stopped, before its agent is known to have read it doesn't lose it: it's marked `unread` and starts the next turn, saying "this may have reached you already".
 - **Batching:** a conversation's wakes within a few seconds are one message, of at most 56,000 characters: more go in the next message, never cut off. Its id comes from the wakes in it, so sending it again is the same message.
 - **Untrusted text:** anything a wake quotes (titles, comments, file lines, check names) is untrusted. It's quoted on one line, with control, separator and invisible characters (bidi controls, zero-width characters, tags) removed, and the message says it's data, not instructions. Links are GitHub's own only.
 - **A conversation that's gone** (its folder removed): its watches end.
