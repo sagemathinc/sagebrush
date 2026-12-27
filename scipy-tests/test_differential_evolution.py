@@ -82,3 +82,6 @@ with warnings.catch_warnings(record=True) as ws:
     warnings.simplefilter("always")
     r = de(quad, b2, constraints=Bounds([8, 8], [9, 9]), rng=2, polish=pol, maxiter=2)
 show("infeasible", r); print(r.maxcv, [(w.category.__name__, str(w.message)) for w in ws])
+# the types of what it gives
+for kw in ({}, dict(polish=False), dict(maxiter=1, polish=False), dict(constraints=Bounds([-1, 0], [1, 2]), polish=False), dict(callback=lambda x, convergence: True)):
+    r = de(quad, b2, rng=1, **kw); print(sorted((k, type(v).__name__) for k, v in r.items()), repr(r.success))
