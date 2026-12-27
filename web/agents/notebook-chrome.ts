@@ -545,8 +545,10 @@ export function notebookChrome(o: {
       /** its file has another name now: its history goes on under that */
       renamed(now: string) {
         const who = whose, was = key, move = JSON.stringify([who, was, now]), first = moves.get(move);
+        // (left open from before the account changed: it isn't that one's doing, as in renameHistories)
+        const where = who !== tabOwner() ? "free" : first ? "beside" : "over";
         key = now;
-        const p: Promise<void> = Promise.all([begun, first]).then(async () => store?.renameTo(await settled(store.db, now, who), first ? "beside" : "over")).catch((e: unknown) => console.warn("history:", e)).finally(() => { taking.delete(p); if (moves.get(move) === p) moves.delete(move); });
+        const p: Promise<void> = Promise.all([begun, first]).then(async () => store?.renameTo(await settled(store.db, now, who), where)).catch((e: unknown) => console.warn("history:", e)).finally(() => { taking.delete(p); if (moves.get(move) === p) moves.delete(move); });
         moves.set(move, p);
         taking.set(p, hashOf(who).then((w) => historyOfAccount(w, was)));
       },

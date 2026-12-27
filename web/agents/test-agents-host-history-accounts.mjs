@@ -77,6 +77,13 @@ async function cases(A, B) {
       const bx = await A.T.look(X), by = await A.T.look(Y), ax = await looks("a", X), ay = await A.T.look(Y);
       ok(`HA-rename-${open ? "open" : "closed"}`, has(bx, "b at x") && !has(bx, "b at y") && has(by, "b at y") && !has(by, "b at x") && has(ay, "a at x") && !has(ay, "a at y") && !has(ax, "a at x"), "a notebook renamed, the account changed before its history was: its own went along, over what an earlier one of that name had; the other's two stay as they were", { bx, by, ax, ay });
     }
+    // (open twice in the page, in two chats; and one left open there by another account)
+    await fresh(); await made("a", X, "a1"); await made("a", Y, "a at y"); await A.T.open("m", X); await A.T.open("n", X); await sleep(80); await A.T.type("m", "a2"); await A.T.type("n", "a3"); await A.T.rename(X, Y); await A.T.settled(); await sleep(80);
+    const two = await A.T.look(Y);
+    ok("HA-rename-two", ["a1", "a2", "a3"].every((t) => has(two, t)) && !has(two, "a at y"), "one that is open twice as it's renamed: all of it is under its new name", two);
+    await fresh(); await made("b", Y, "b at y"); await A.T.open("m", X); await sleep(80); await A.T.type("m", "b at x"); await A.T.account("a"); await A.T.rename(X, Y); await A.T.settled(); await sleep(80);
+    const oy = await looks("b", Y), ox = await A.T.look(X);
+    ok("HA-rename-left-open", has(oy, "b at y") && !has(oy, "b at x") && has(ox, "b at x"), "renamed by another account than the one it was left open by: that one's two stay as they were", { oy, ox });
     // (the note of it outlives the sign-out, for whoever made them; and the page that would have done it)
     await fresh(); await made("b", X, "b1"); await made("a", X, "a1"); await B.go(url); await B.T.hold(); await A.T.rename(X, Y); await sleep(50); await A.T.account(null); await A.go(url); await B.T.free(); await A.T.settled(); await sleep(100); await A.T.settled();
     const ry = await looks("a", Y), rb = await looks("b", Y);
@@ -165,6 +172,8 @@ async function any(tabs, seed) {
       // (their own of that notebook goes, and no other's)
       const [k, b] = pick(mine);
       if (b.of === who) { say("clear", k, b.path, b.of); await t.ev(`(T.clear(${J(k)}), true)`); for (const x of texts.values()) if ((x.of === b.of || x.of === null) && x.paths.has(b.path)) x.maybe = true; }
+      // (nobody's page may hear of an account as that is done)
+      if (b.of === null) { await t.T.close(k); open.delete(k); }
     } else if (r < 92) {
       const from = pick(paths), theirs = paths.filter((p) => p !== from && !ever.get(p).has(who) && !ever.get(p).has(null)), to = rnd(3) && theirs.length ? pick(theirs) : `/p${names++}.ipynb`;
       // (in this tab one open of another account's stays as it is, and one that nobody told goes on under its old name)
