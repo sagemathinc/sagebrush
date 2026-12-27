@@ -10,7 +10,7 @@
 import { createHash, generateKeyPairSync } from "node:crypto";
 import { chmodSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { sourceOf } from "../../scripts/wasm-modules.mjs";
+import { MODULES, sourceOf } from "../../scripts/wasm-modules.mjs";
 import { buildKeys, checkCore } from "../build.ts";
 import { installScript } from "../release/install-sh.ts";
 import { checkNewer, unsignedManifest } from "../release/manifest.ts";
@@ -46,7 +46,9 @@ ok(/--keys/.test(throws(() => buildKeys({ active: "x", recovery: "" }))), "…bu
   const root = tempHome("sbcore-"), name = "sagebrush-cloud-core.wasm", at = (f) => join(root, "wasm", f), put = (f, v) => writeFileSync(at(f), typeof v === "string" ? v : JSON.stringify(v));
   const id = (t) => ({ sha256: createHash("sha256").update(t).digest("hex"), bytes: t.length }), git = (...a) => Bun.spawnSync(["git", "-C", root, "-c", "user.name=t", "-c", "user.email=t@example.com", ...a]);
   const real = JSON.parse(readFileSync(new URL("../../wasm/pins.json", import.meta.url), "utf8"));
-  const pins = (source) => put("pins.json", { ...real, source, modules: { ...real.modules, [name]: { ...real.modules[name], ...id("the pinned core") } } });
+  // (a module new in this change has no pin yet)
+  const modules = Object.fromEntries(MODULES.map((m) => [m, real.modules[m] ?? { ...real.modules[name], ...id(m) }]));
+  const pins = (source) => put("pins.json", { ...real, source, modules: { ...modules, [name]: { ...real.modules[name], ...id("the pinned core") } } });
   const takes = (own) => throws(() => checkCore(root, own)) === "";
   mkdirSync(join(root, "wasm")); git("init", "-q"); git("commit", "-q", "--allow-empty", "-m", "a");
   const mine = sourceOf(root), another = "0".repeat(64);

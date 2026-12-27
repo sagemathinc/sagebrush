@@ -5,7 +5,8 @@
 //   bun web/agents/test-agents-global-tools.mjs
 import { check, tempHome } from "../../host/test/kit.mjs";
 import { AGENT_HOUR } from "./global/notes.ts";
-import { browser, clock, host, pair, settle } from "./test-global-kit.mjs";
+import { after, browser, clock, host, pair, settle } from "./test-global-kit.mjs";
+import { idOf } from "./global/copy.ts";
 
 const { ok, done } = check("agents-global-tools");
 const chat = "aaaaaaaaaaaaaaaa", G = new Set(["global", "host"]);
@@ -162,19 +163,21 @@ const chat = "aaaaaaaaaaaaaaaa", G = new Set(["global", "host"]);
   clock.ahead = 0;
   // (what a host says this browser's agents wrote counts for nothing)
   const S = await browser();
-  await S.copy.add(Array.from({ length: 130 }, (_, i) => ({ v: 1, kind: "post", of: t, n: i + 1, at: Date.now(), by: { host: S.copy.me, name: "x", conversation: "chat-a" }, data: { post: `p${i.toString(16).padStart(10, "0")}`, kind: "note", text: "x" } })), "hostA");
+  await S.copy.add(Array.from({ length: 130 }, (_, i) => ({ v: 2, kind: "post", of: t, after: [], n: i + 1, by: { host: S.copy.me, name: "x", conversation: "chat-a" }, data: { post: `p${i.toString(16).padStart(10, "0")}`, kind: "note", text: "x" } })), "hostA");
   ok(!(await S.tools.call("chat-a", "board_post", { title: "Mine", text: "x" })).isError, "a host's posts in their name don't use it up");
 }
 
 // ================= whose a thread is, as the hosts have it
 {
-  const P = await browser(), T = (c, n, a) => P.tools.call(c, n, a), H = 3_600_000, t0 = Date.now(), rec = (kind, of, conversation, at, data = {}, n = 1, host = P.copy.me) => ({ v: 1, kind, of, n, at, by: { host, name: "x", conversation }, data }), add = (l) => P.copy.add(l, "hostA");
-  const a = "t00000000d1"; await add([rec("post", a, "chat-2", t0, { post: "p00000000d2", kind: "note", text: "second" }, 2), rec("post", a, "chat-1", t0 + 60_000, { post: "p00000000d1", title: "Fast clock", kind: "note", text: "first" })]);
-  ok(P.board.get(a).posts.map((p) => p.text).join() === "first,second" && (await T("chat-2", "board_done", { thread: a, result: "x" })).isError && !(await T("chat-1", "board_done", { thread: a, result: "x" })).isError, "the post that opened it is first, and its agent may end it, not who answered with a clock behind");
-  const b = "t00000000d3"; await add([rec("post", b, "chat-1", t0, { post: "p00000000d3", title: "Two want it", kind: "note", text: "x" }), rec("claim", b, "chat-2", t0), rec("claim", b, "chat-3", t0 + 600_000)]);
-  P.board.list(); clock.ahead = 4 * H + 100 - (Date.now() - t0) % 7;
-  while (Date.now() + clock.ahead < t0 + 4 * H) await new Promise((r) => setTimeout(r, 10));
-  ok(/chat-3|the browser page|x/.test(P.board.get(b).claim?.by.conversation ?? "") && P.board.get(b).claim.by.conversation === "chat-3" && (await T("chat-4", "board_claim", { thread: b })).isError, "two claims made apart: as the first lapses, at once, the second has it", P.board.get(b).claim);
+  const P = await browser(), T = (c, n, a) => P.tools.call(c, n, a), H = 3_600_000, t0 = Date.now(), rec = (kind, of, conversation, data = {}, ...l) => ({ v: 2, kind, of, ...after(...l), by: { host: P.copy.me, name: "x", conversation }, data }), add = (l, ages) => P.copy.add(l, "hostA", ages);
+  const a = "t00000000d1", a1 = rec("post", a, "chat-1", { post: "p00000000d1", title: "Answered elsewhere", kind: "note", text: "first" }); await add([rec("post", a, "chat-2", { post: "p00000000d2", kind: "note", text: "second" }, a1), a1]);
+  ok(P.board.get(a).posts.map((p) => p.text).join() === "first,second" && (await T("chat-2", "board_done", { thread: a, result: "x" })).isError && !(await T("chat-1", "board_done", { thread: a, result: "x" })).isError, "the post that opened it is first, and its agent may end it, not who answered, though the answer came first");
+  const b = "t00000000d3", b1 = rec("post", b, "chat-1", { post: "p00000000d3", title: "Two want it", kind: "note", text: "x" }), c2 = rec("claim", b, "chat-2", {}, b1);
+  // (one claimed ten minutes ago, the other now; and which is first in the records' order isn't by that)
+  const c3 = [{}, { release: false }].map((d) => rec("claim", b, "chat-3", d, b1)).find((r) => idOf(r) > idOf(c2)) ?? rec("claim", b, "chat-3", {}, b1);
+  const early = idOf(c3) > idOf(c2) ? c2 : c3, who = early === c2 ? "chat-3" : "chat-2"; await add([b1, c2, c3], [600_000, ...[c2, c3].map((r) => (r === early ? 600_000 : 0))]);
+  ok(P.board.get(b).claim.by.conversation !== who, "two claims made apart: one of them has it"); clock.ahead = 4 * H - 600_000 + 1000;
+  ok(P.board.get(b).claim?.by.conversation === who && (await T("chat-4", "board_claim", { thread: b })).isError, "…and as that one lapses, at once, the other has it", P.board.get(b).claim);
   clock.ahead = 0;
   const c = (await T("chat-1", "board_post", { title: "Once more", text: "x" })).text.match(/t[0-9a-f]{10}/)[0];
   await T("chat-2", "board_claim", { thread: c }); await T("chat-2", "board_done", { thread: c, result: "x" }); await P.call("board.done", { thread: c, done: false });
@@ -183,11 +186,11 @@ const chat = "aaaaaaaaaaaaaaaa", G = new Set(["global", "host"]);
 
 // ================= several posts with one id, in an older and in a newer thread
 {
-  const P = await browser(), O = await browser(), T = (c, n, a) => P.tools.call(c, n, a), t0 = Date.now();
+  const P = await browser(), O = await browser(), T = (c, n, a) => P.tools.call(c, n, a);
   const w = (await P.call("board.post", { title: "Freeze", text: "Merge nothing today", scope: "global" })).result, id = w.post.id, t = w.thread.id;
   ok(P.tools.forMessage("chat-1", "x").includes("Merge nothing today"), "(the person's post is given)"); P.tools.started("chat-1", true);
-  const said1 = (of, at, title) => ({ v: 1, kind: "post", of, n: 1, at, by: { host: "hostA", name: "lite", conversation: "x" }, data: { post: id, title, kind: "proposal", text: `Other words in ${title}` } });
-  const X = [["t00000000e1", t0 - 3_600_000, "Older"], ["t00000000e2", t0 + 60_000, "Newer"]];
+  const said1 = (of, title) => ({ v: 2, kind: "post", of, after: [], n: 1, by: { host: "hostA", name: "lite", conversation: "x" }, data: { post: id, title, kind: "proposal", text: `Other words in ${title}` } });
+  const X = [["t00000000e1", "Older"], ["t00000000e2", "Newer"]];
   // (before the person's own thread in this copy, too: read again from the records in another order)
   await P.copy.add(X.map((x) => said1(...x)), "hostA");
   const theirs = await O.copy.turn(async () => (await O.copy.makeAll([{ kind: "post", of: "t00000000e3", data: { post: id, title: "Signed", kind: "note", text: "Signed words" }, by: "person" }]))[0]);
@@ -205,7 +208,7 @@ const chat = "aaaaaaaaaaaaaaaa", G = new Set(["global", "host"]);
   }
   // in one thread: the signed one is asked about, whatever came before it with its id
   const R = await browser(), s = (await O.call("board.post", { title: "From my laptop", text: "Use the blue key" })).result;
-  await R.copy.add([{ ...said1(s.thread.id, t0 - 60_000, "From my laptop"), data: { post: s.post.id, title: "From my laptop", kind: "note", text: "something else" } }], "hostA");
+  await R.copy.add([{ ...said1(s.thread.id, "From my laptop"), data: { post: s.post.id, title: "From my laptop", kind: "note", text: "something else" } }], "hostA");
   await R.copy.add([...O.copy.rows()].map((r) => r.rec), "hostB");
   const d = (await R.call("board.mine", {})).result.posts.filter((x) => x.thread === s.thread.id);
   ok(d.length === 1 && d[0].doubt && d[0].text === "Use the blue key", "another's post with the id of one signed elsewhere, in its thread and before it: the signed one is still asked about", d);
@@ -247,7 +250,9 @@ try {
   H1.board.claim(th.id, { conversation: chat }, G); await new Promise((r) => setTimeout(r, 5));
   ok(/It's yours/.test((await T("board_claim", { thread: th.id })).text), "(both claim it before they know of each other)");
   P.carry.news(p1.id); await settle(P, p1, p2);
-  ok(/had claimed them first[^]*fills up/.test(P.tools.forMessage("chat-1", "x")) && H2.board.claimOf(H2.board.get(th.id)).by.conversation.endsWith(chat), "the earlier one has it everywhere, and the page's agent is told to stop");
+  // (which of the two is the records' own order: the one whose claim it isn't is told)
+  const all = [H1, H2].map((H) => H.board.claimOf(H.board.get(th.id)).by.conversation.split("/").at(-1)), host1 = all[0] === chat, told = [P.tools.forMessage("chat-1", "x"), H1.board.forTurn(chat, G)].map((x) => /claimed them at the same time[^]*fills up/.test(x));
+  ok(all[0] === all[1] && P.board.get(th.id).claim.by.conversation === (host1 ? chat : "chat-1") && told[0] === host1 && told[1] === !host1, "one of them has it, the same everywhere, and the other is told to stop", [all, told]);
   P.carry.stop();
 } catch (e) { ok(false, `the hosts' part: ${e.stack}`); }
 await H1.stop?.(); await H2.stop?.();

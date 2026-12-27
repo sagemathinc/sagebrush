@@ -37,7 +37,6 @@ An attacker who got a copy of the server's stored sync records would learn the s
 These are encrypted on the way and at rest, but Sagebrush's server can read them today. Making each of them end-to-end is planned:
 
 - **Agents' conversation logs** that Sagebrush keeps so you can read them on another device.
-- **The relay to your own computers**: a remote notebook or terminal, and an agent's requests, pass through Sagebrush's relay.
 
 ## The limits {#limits}
 

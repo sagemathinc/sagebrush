@@ -6,10 +6,11 @@ import { join } from "node:path";
 import { startHost } from "../../host/src/main.ts";
 import { newDevice, pairedClient } from "../../host/test/client.mjs";
 import { openBoard } from "./global/board.ts";
-import { openCarry } from "./global/carry.ts";
-import { openCopy } from "./global/copy.ts";
+import { openCarry } from "../../host/src/global/carry.ts";
+import { idOf, openCopy } from "./global/copy.ts";
 import { openNotes } from "./global/notes.ts";
 import { openServe } from "./global/serve.ts";
+import { openTogether } from "./global/together.ts";
 import { openTools } from "./global/tools.ts";
 
 export const signer = async () => {
@@ -20,17 +21,18 @@ export const signer = async () => {
 let ids = 0;
 const memDb = () => {
   const rows = new Map(), id = `page-${String(++ids).padStart(12, "0")}`;
-  let told;
-  return { rows, told: async (next) => (next === undefined ? structuredClone(told) : void (told = structuredClone(next))), load: async () => ({ id, rows: [...rows.values()] }), put: async (l) => { for (const r of l) rows.set(r.id, structuredClone(r)); } };
+  let told, gone, back = 0;
+  return { rows, gone: async () => structuredClone(gone), drop: async (l, next) => { for (const id of l) rows.delete(id); gone = structuredClone(next); }, setBack: async (ms) => { back = ms; }, told: async (next) => (next === undefined ? structuredClone(told) : void (told = structuredClone(next))), load: async () => ({ id, back, rows: [...rows.values()] }), put: async (l) => { for (const r of l) rows.set(r.id, structuredClone(r)); } };
 };
 /** the page's clock: ms ahead of the real one */
 export const clock = { ahead: 0 };
-const now = () => Date.now() + clock.ahead;
-/** (db, key: those of another, for the same browser once more) */
+const now0 = () => Date.now() + clock.ahead;
+/** (db, key: those of another, for the same browser once more; now: a clock of its own; most, share, tell: copy.ts) */
 export const browser = async (o = {}) => {
-  const db = o.db ?? memDb(), key = o.key ?? (await signer()), copy = await openCopy({ db, signer: async () => key, now }), notes = openNotes(copy, now);
+  const now = o.now ?? now0;
+  const db = o.db ?? memDb(), key = o.key ?? (await signer()), copy = await openCopy({ db, signer: async () => key, now, most: o.most, share: o.share, tell: o.tell }), notes = openNotes(copy, now);
   const carry = openCarry(copy), board = await openBoard(copy, notes, { peers: carry.peers, flush: carry.flush, told: db.told, now });
-  return { db, key, copy, notes, board, carry, tools: openTools(notes, board), call: openServe(notes, board) };
+  return { db, key, copy, notes, board, carry, together: openTogether(copy), tools: openTools(notes, board), call: openServe(notes, board) };
 };
 export const host = (home, name) => startHost({ dir: join(home, name), name, work: join(home, `${name}-w`), port: 0, origins: [], site: "https://sagebrush.space/", given: { claude: null, codex: null }, log: () => {} });
 /** A page's connection to a host, as carry.ts has it. */
@@ -42,5 +44,7 @@ export const pair = async (H, device = newDevice()) => {
 export const settle = async (P, ...peers) => {
   for (let i = 0; i < 3; i++) { for (const p of peers) P.carry.news(p.id); await new Promise((r) => setTimeout(r, 400)); await P.carry.settled(); }
 };
+/** What a record says it comes after: records, or their ids. */
+export const after = (...l) => ({ after: l.map((r) => (typeof r === "string" ? r : idOf(r))), n: 1 + Math.max(0, ...l.map((r) => r.n ?? 0)) });
 /** What a host's agent wrote, as a record. */
-export const said = (kind, of, data, by = {}, n = 1) => ({ v: 1, kind, of, n, at: now(), by: { host: "hostA", name: "lite", conversation: "x", ...by }, data });
+export const said = (kind, of, data, by = {}, ...l) => ({ v: 2, kind, of, ...after(...l), by: { host: "hostA", name: "lite", conversation: "x", ...by }, data });

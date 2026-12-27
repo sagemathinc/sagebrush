@@ -4,29 +4,50 @@ Notes and board threads with the scope `global` are for all of the person's agen
 
 ## Records
 
-What travels is a **record**: a version of a note, a board post, a claim, an end, a word on another browser. The same code reads them everywhere (`src/global/records.ts`).
+What travels is a **record**: a version of a note, a board post, a claim, an end, a word on another browser or a host. The same code reads them everywhere (`src/global/records.ts`).
 
 - A record never changes. Its id is the hash of its content, so a changed one is another record.
 - Copies merge as sets. Records can arrive twice, late, in any order, by any way.
-- Each has a number, one above the highest its maker knew for that note. For the person's, that counts what any browser signed, also one that isn't known there. The highest number is current; then the latest time; then the id. Two notes of one moment go by their ids. Every copy with the same records, and the same browsers known, shows the same thing.
-- A thread's first post is the one with its title, whatever the clocks of those that answer say. The others follow by the time each was made. Of several posts with one id in a thread, the person's counts, then a signed one, then the first.
+- **No clock decides anything between copies.** Hosts are often virtual machines whose clocks drift, so no record says when it was made. It names the records its maker had seen last of the same note, thread, browser or host (`after`, at most 16), and so comes after those and all they come after.
+- **One order, from the records alone.** A record also has a number, `n`: one more than the highest in the copy it was made in, of any note, thread, browser or host. So a record's number is above that of all its maker had. Any two records are in the order of their numbers, then of their ids; one that comes after another is after it whatever its number says. Every reader uses this order: a thread's posts, the instructions, a brief's versions, the standing notes, the index, the latest threads. So two copies with the same records give an agent the same text, but for how long ago things were and what follows from that (which threads are quiet, a claim that lapses).
+- The version of a note that counts is the one that no other comes after. Two that were made without seeing each other: every copy takes the same one, the later in that order. When both are the person's (one note changed in two browsers at once), Memory and `memory_read` show the other one too, and the next change replaces both.
+- Every copy with the same records, and the same browsers known, shows the same thing.
+- A thread's first post is the one with its title. The others follow, each after all that its maker had seen. Of several posts with one id in a thread, the person's counts, then a signed one, then the first.
+- **How long ago** something was is each copy's own count. Whoever gives a record says for how long there has been one, and the copy counts on from there by its own clock; no two clocks are ever compared. This is for showing it, for a claim that lapses, and for what's called quiet. A clock that is put back leaves everything as old as it was when that was noticed, also over a restart or a reload: the copy keeps by how much it was put back, in all. One put forward makes everything older, and a claim may lapse early there. The one date in a record is the day the person says a post holds until.
 - A note's checks, its PR and handoffs stay on the host they're on.
-- At most 48 KB each, in bytes as it's sent. A note that can't be a record (one too large, say) stays on the host it was written on, and whoever wrote it is told. What looks like a credential is refused on each side. A key the host knows of 8 to 15 characters is replaced by `[key]` in a record before it's made there. In a note from elsewhere it's masked where the host shows it, and the record stays as it was signed. A page knows no host's keys, so what's signed there isn't masked.
+- At most 48 KB each, in bytes as it's sent. A note that can't be a record (one too large, say) stays on the host it was written on, and whoever wrote it is told. As no record says what replaces it, its host does. What looks like a credential is refused on each side. A key the host knows of 8 to 15 characters is replaced by `[key]` in a record before it's made there. In a note from elsewhere it's masked where the host shows it, and the record stays as it was signed. A page knows no host's keys, so what's signed there isn't masked.
 
 ## Where they are
 
 | Place | Kept in |
 |---|---|
-| A host | `<host folder>/global/records/`, a file each, with the host's MAC. Its memory and board show them beside their own |
+| A host | `<host folder>/global/records/`, a file each, with the host's MAC, and `global/clock.json`. Its memory and board show them beside their own |
 | The page | this browser's storage. It works with no host, offline and signed out |
 
 Memory shows these as one more place, "Every host", and so does the Board. The page answers for it itself, so both work before any host is paired. A note or thread a host has too is shown once.
 
-There's no copy on Sagebrush's servers. Hosts don't talk to each other for this. **The open page carries records**: when it connects to a host each gives what the other lacks (`global.have`, `global.take`, `global.give`), and what's new goes on at once (`global.new`). A host that isn't connected is tried again by itself while the page is open.
+There's no copy on Sagebrush's servers. **Hosts that are online at once have each other's records** through the relay (below), with no page open. **The open page carries them too**: when it connects to a host each gives what the other lacks (`global.have`, `global.take`, `global.give`), and what's new goes on at once (`global.new`). A host that isn't connected is tried again by itself while the page is open.
 
-A sign-out clears the page's copy, as it does the page's hosts. If something in it is on no host yet, the person is asked first; also when the browser can't tell in 3 seconds, or can't read it. **What was written while nobody was signed in** is asked about at the next sign-in: "Are these yours?", with how many notes and posts there are and the first lines of three. Until the person answers, no host and no agent is given any of it, and nothing deletes it but their answer or a sign-out they choose. **A sign-in that has run out** leaves the copy as it is. If a first host is then paired with nobody signed in, only what no host has stays, shut: the page says how much there is, never what, and it's back when that account signs in. It goes when another account does.
+A sign-out clears the page's copy, as it does the page's hosts. If something in it is on no host yet, the person is asked first; also when the browser can't tell in 3 seconds, or can't read it. **What was written while nobody was signed in** is asked about at the next sign-in: "Are these yours?", with how many notes and posts there are and the first lines of three. Until the person answers, no host and no agent is given any of it, and nothing deletes it but their answer or a sign-out they choose. The same goes for what was written after a sign-out whose answer never came. **A sign-in that has run out** leaves the copy as it is. If a first host is then paired with nobody signed in, only what no host has stays, shut: the page says how much there is, never what, and it's back when that account signs in. It goes when another account does.
 
 Two browsers of the person's have each other's records through a host both are paired with.
+
+## Hosts linked through the relay
+
+The person's hosts reach each other through the relay they're on, with no page open, and keep their copies in step. Their agents see the same global notes and board, and write to each other ([memory.md](memory.md), Messages between agents). The relay passes on what it can't read, and keeps nothing.
+
+**Which hosts.** A record of kind `host` says whether a host works with the person's others. It names the key of the host's channel, and a browser signs it.
+- The page signs one by itself for each host it's paired with, from the key it pinned as it paired: once it has everything the host was told of hosts, and only if no browser known there said yes and nobody said no. So there's nothing to set up.
+- The person turns it off, or on again, in the host's window under Details ("Other hosts"), which also says which hosts it's connected to. Forgetting a host turns it off. Pairing with it again turns it on. A sign-out changes nothing.
+- A yes counts while its browser is the person's. It still does after that browser signed out, and until it's removed: a signed-out browser stays in the host's list of browsers, with no way in, and Remove is there for it too.
+- A no counts from any browser that ever was the person's, and holds until a yes that comes after it. Of a yes and a no that didn't see each other, the no holds.
+- Each host decides this for itself, from its own copy, at every call. One that's no longer among them loses its connections at once, both ways, and what was being asked gets no answer. It keeps the records it has.
+
+**How.** Each host dials every other one, on its own relay with its own token, and only asks: `global.hello`, `global.have`, `global.take`. Nothing is pushed on a host; it's told that there's something new (`global.new`) and asks for it. What it can ask for is that, `ping`, and the three calls for messages (`peer.agents`, `peer.message`, `peer.became`). No file, terminal, chat, sign-in or device is reached this way. A record names no address, so hosts on different relays, or on none, aren't linked: a page carries their records.
+
+A connection that ends is tried again after 1 second, then 2, and so on up to a minute; a host that isn't there, every 5 minutes, and it dials as soon as it's back.
+
+**Revoking a host's relay token** ends its connections: at once where the relay can be told, else within 3 minutes. A relay run with a file of tokens (`src/relay/main.ts --tokens`) takes no new connection with that token, and what's open stays until it closes. Hosts that use one token all lose it.
 
 ## Agents in the page
 
@@ -47,7 +68,13 @@ The person's word (a decision or note of theirs, confirmed, pinned, approved, a 
 
 Anything else that claims to be the person's **waits**: agents are told it isn't confirmed. One press in Memory confirms a note: the page signs its own version of the words shown. For another browser of theirs, the person presses once for all it signed, after comparing a code of 20 letters and digits shown in both.
 
-**What the person did on one host alone** (an older page, or a confirmation given to one host) holds on that host and waits everywhere else. So does which older note a newer one replaced there. A version the person signs decides on every host.
+**No host can say it for them.** The person writes, confirms, pins, changes, hides and uploads what's global in the page, under "Every host", and the page signs it. A host's own verbs refuse these, and say where it's done; so do its board's, for a global thread. A record has no field in which a host could say that the person said something.
+
+A host's global notes from before there were records, also those the person wrote or confirmed there, become an agent's as the host starts, with every word they had. They wait for one press in the page. One that another had replaced there is put away, so agents aren't given both.
+
+**A host whose disk takes no more** starts and works all the same. A global note its disk has no room for as a record stays on that host, which says so in its log, to whoever wrote it, and in Memory. It becomes a record with the next one there is room for, or as the host starts.
+
+A global note that only one host has (one too large for a record, or a file the host didn't write) can be hidden there, and nothing else.
 
 **An agent's note the person changed.** A newer note of that agent's replaces it only once the person confirms it, and the agent can't put it away. If they only unpinned it, or put it away and brought it back, its words are still the agent's, so a newer one replaces it at once; but only the person puts it away.
 
@@ -55,9 +82,9 @@ Anything else that claims to be the person's **waits**: agents are told it isn't
 
 **After a sign-out** a browser has a new key. What it signed before comes back from the hosts, and waits for one press, as another browser's would.
 
-**Uploading a file.** Its marks are the person's word only if they say so then, and the page signs those. A brief's mark holds only if its words are those it was approved in. A note there twice counts as marked if either is, in any order. Uploaded notes that wait can be confirmed all at once, in the browser they were uploaded in: a record that only says it was uploaded isn't among them. An upload can be undone in any browser of theirs: that is signed too.
+**Uploading a file.** Its marks are the person's word only if they say so then, and the page signs those. A brief's mark holds only if its words are those it was approved in. A note there twice counts as marked if either is, in any order. Uploaded notes that wait can be confirmed all at once, in the browser they were uploaded in: a record that only says it was uploaded isn't among them. An upload can be undone in any browser of theirs: that is signed too. One made on a host before there were records, with notes of both kinds, is undone there for the host's own, and says how many are left under Every host.
 
-Only the person's later version replaces one of theirs, whatever number another record has.
+Only the person's later version replaces one of theirs, whatever another record says it comes after. That another browser isn't theirs holds until a yes that comes after it: a yes by a browser that hadn't heard of the no doesn't undo it. A no by a browser that was itself removed, or that came in only through one that was, doesn't count any more: then it has to be said again, from a browser that stays.
 
 **A removed device.** What a host took from it before stays, as board posts do. Nothing it signs later is taken. The person can put a note away, or withdraw a post, from any browser.
 
@@ -65,18 +92,21 @@ Only the person's later version replaces one of theirs, whatever number another 
 
 **A compromised host** can:
 - read everything global, and every record it's given;
-- write records as any agent, under any host's name, and claim threads with an early time;
+- write records as any agent, under any host's name, say of its own record that it comes after any other, and give it a high number: that places its own records late, and never one of the person's;
 - tell its own agents anything, as it could before;
-- keep back what it has.
+- keep back what it has;
+- write to an agent on another host as an agent of its own, where it names a tag that one has, while it's linked;
+- guess the tags on another host: tags come to it as hashes, but it has the key to those, so it can try words, and ask which agents have one. How many tags a host asks about it sees anyway. A tag isn't a password: don't put a secret in one.
 
 It can't:
 - make another host or the page take its words as the person's;
 - change, replace or withdraw what the person signed;
-- fill the others: a page takes at most 4,000 records (8 MB) that aren't the person's from one host, and 1,000 an hour.
+- fill the others (Limits);
+- reach a file, a terminal, a chat or a sign-in on another host, or link one.
 
 **A compromised agent in the page** can write notes and posts as an agent, 120 notes and 120 posts and claims an hour for all the page's agents together (60 for one chat), and read what's global. These are counted from the records, so loading the page again or opening another tab begins no new hour. It can't sign, confirm, pin, or say which chat it is.
 
-**An old browser that was signed out** has no key and no copy left. It can't connect to a host or sign. What it signed stays valid.
+**An old browser that was signed out** has no key and no copy left. It can't connect to a host or sign. What it signed stays valid. A host it was connected to lists it as signed out.
 
 **A browser that was stolen signed in** is the person, until each host removes it and the others withdraw their word for it.
 
@@ -84,7 +114,7 @@ It can't:
 
 ## Claims
 
-Two agents that can't reach each other may both claim a thread. Once their records meet, the earliest claim that still holds has it, everywhere the same; the other agent is told as its next turn starts. When that claim lapses, the next one that still holds has the thread at once, and a third agent is refused. An end of the thread, or the person's opening it again, clears every claim made before it. `board_claim` says this for a global thread. Times come from the machines that made them, so a wrong clock can win: a claim is a courtesy, not a lock.
+Two agents that can't reach each other may both claim a thread. Once their records meet, one of the two has it, the same one everywhere; the other agent is told as its next turn starts. A claim lapses four hours after its agent's last word or claim there, by the clock of the copy that looks. An agent that claims again what it still has keeps its place, so that takes the thread from nobody. When the first lapses, the other that still holds has the thread at once, and a third agent is refused. An end of the thread, or the person's opening it again, clears every claim that doesn't come after it. An end that hadn't seen something the person said there, in its latest words, doesn't end the thread. `board_claim` says this for a global thread. A claim is a courtesy, not a lock.
 
 ## Waking
 
@@ -92,6 +122,17 @@ A post wakes nobody unless the person asks. Then the page gives it to each conne
 
 ## Limits
 
-5,000 current notes for every host (1,000 more for those the person writes themselves); 20,000 records and 48 MB for each copy; 200 records or 2 MB a call; 20 unsigned versions of one note. Past a limit a record is refused and counted, never dropped silently. A host takes 20,000 records an hour from one device.
+5,000 current notes for every host (1,000 more for those the person writes themselves); 20,000 records and 48 MB for each copy; 200 records or 2 MB a call; 20 unsigned versions of one note, and 600 signed by browsers that aren't known yet. The person's word on a browser or a host is still taken by a full copy. Past a limit a record is refused and counted, never dropped silently. A host takes 20,000 records an hour from one device.
 
-Old records are never cleared out. A copy that is full takes no more.
+**From other hosts**, what isn't the person's word:
+
+| | From one host, made there | …made elsewhere, that it passes on |
+|---|---|---|
+| In an hour, in a day | 1,000, 4,000 (8 MB) | the same |
+| At any time | 5,000 (12 MB) | 2,500 (6 MB) |
+
+What was made at one place and comes by way of others, whichever they are, is at most 2,500 too (5,000 where a page brings it); what all of them pass on is at most 5,000, and all of this together 80% of a copy. What's over waits for its time: it's asked for, or given, again every ten minutes, after all that a limit doesn't keep out.
+
+When a share is full, the oldest in it that says nothing any more goes, by the records' own order. A note that was put away (unless it replaced another), or a thread that has ended, goes whole, if all of it came from that host, so what is left never says anything it didn't say before. Of other notes and ended threads only the versions, claims and answers in between go. The copy writes down which went. They go from that host's memory and from the page's other tabs too, and aren't taken again until something more is said of the same note or thread. No copy goes by what another let go. What still holds never goes for something new, and nothing of the person's or made here goes at all. A copy that is full takes no more until there is room.
+
+Between two hosts: 300 calls at once, then 120 a minute, at most 512 KB each; one connection each way; 32 linked hosts.

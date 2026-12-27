@@ -75,6 +75,25 @@ export class VolumeKeys {
   }
 
   /**
+   * The key of a volume that `open` refuses here with `older_epoch_unseen`: a removal wasn't finished, and this browser never
+   * opened the volume. Whoever was removed has that epoch's keys too, so what is found with this key may be theirs: it is for
+   * looking and copying, by the person's word, and never for writing. Nothing is kept as seen, so `open` goes on refusing until
+   * a browser that has opened the volume finishes the removal. `finished` (the error's code): one has; `open` it.
+   */
+  async openOlder(vid: string): Promise<Uint8Array> {
+    return this.#onChain(async (currentEpoch) => {
+      const rows = await this.#server.rows(vid);
+      const sealed = rows.filter((r) => r.recipient_kind === "account-epoch" && EPOCH_ID.test(r.recipient_id)).map((r) => Number(r.recipient_id));
+      const epoch = sealed.length ? Math.max(...sealed) : NaN;
+      if (epoch > currentEpoch) throw new Moved();
+      if (epoch === currentEpoch) throw new DeviceKeysError("finished", "this volume is sealed for the current epoch");
+      const keys = Number.isNaN(epoch) ? null : await this.#keys.epochKeys(epoch);
+      if (!keys) throw new VolumeKeyError("no_row_for_epoch", "This volume isn't sealed for an epoch this device can read.");
+      return openVolumeKey({ keys, currentEpoch: epoch, vid, rows, seen: { get: (v) => this.#seen.get(v), keep: async (_, commitment) => commitment } });
+    });
+  }
+
+  /**
    * Store `mk` for the current epoch: at the volume's creation, before anything is written to it, and again when `open`
    * says it isn't current. Answers with the volume's key as stored, which is another device's if that one was first: only
    * that key may be written with. `fresh_auth_required` (the error's code): sign in again first.
@@ -154,11 +173,17 @@ async function sealedVolumes(t: Transport): Promise<{ vid: string; epoch: number
   return (r.json.volumes as { vid: string; epoch: number }[]).filter((v) => typeof v?.vid === "string" && VOLUME_ID.test(v.vid) && Number.isSafeInteger(v.epoch));
 }
 
+/** Whether a volume didn't open because a removal wasn't finished: a browser that has opened it before must do that. */
+export const waitsForRemoval = (e: unknown): boolean => e instanceof VolumeKeyError && (e.why === "older_epoch_unseen" || e.why === "no_row_for_epoch");
+
 /** Every one of the account's volumes opened once (a recovery, before it changes anything): this browser knows their keys
- *  from then on. Throws if one doesn't open. */
-export async function openAll(keys: EpochReader, t: Transport = sameOrigin): Promise<void> {
+ *  from then on. Throws if one doesn't open; `leave`: but for one that waits for a removal (the person was told that it opens
+ *  to look and copy only, until a browser that has opened it finishes that). */
+export async function openAll(keys: EpochReader, t: Transport = sameOrigin, leave = false): Promise<void> {
   const volumes = new VolumeKeys(keys, t);
-  for (const { vid } of await sealedVolumes(t)) (await volumes.open(vid)).mk.fill(0);
+  for (const { vid } of await sealedVolumes(t)) {
+    try { (await volumes.open(vid)).mk.fill(0); } catch (e) { if (!leave || !waitsForRemoval(e)) throw e; }
+  }
 }
 
 /** The volumes whose key isn't sealed for the current epoch: a removal or a recovery that isn't finished. Read from the

@@ -14,6 +14,7 @@ _capacity.py
 _cmap_data.py
 _display_budget.py
 _erh.py
+_figures.py
 _graph_spring.py
 _graphics.py
 _interact.py

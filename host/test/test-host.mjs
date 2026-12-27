@@ -4,7 +4,7 @@
 //   bun host/test/test-host.mjs
 // ci: checks.1 order=57 runner=bun
 import "../../web/own-home.mjs";
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { ACCOUNTS, accountChoice } from "../src/agents/accounts.ts";
 import { CLAUDE_CHOICES, codexCatalog, modelChoices } from "../src/agents/models.ts";
@@ -15,7 +15,9 @@ import { VERSION } from "../src/release/version.ts";
 import { ERR } from "../src/protocol.ts";
 import { writeState } from "../src/state-file.ts";
 import { newDevice, pairedClient } from "./client.mjs";
-import { check, freePort, spawnTracked, tempHome, until } from "./kit.mjs";
+import { check, spawnTracked, tempHome, until } from "./kit.mjs";
+// (the host's own: not among those the OS hands to outgoing connections, one of which may have it while a host restarts)
+import { choosePort } from "../src/link/port.ts";
 
 const { ok, done } = check("host");
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -191,7 +193,7 @@ process.env.STUB_LOG = join(home, "stub.log");
     return r;
   };
   const stop = async (r) => { r.p.kill("SIGTERM"); await until(() => r.p.exitCode !== null, 5000); return r.p.exitCode; };
-  const P = await freePort(), sq = Bun.listen({ hostname: "127.0.0.1", port: P, socket: { data() {} } });
+  const P = choosePort(), sq = Bun.listen({ hostname: "127.0.0.1", port: P, socket: { data() {} } });
   mkdirSync(dir, { recursive: true });
   writePending(dir, { from: "0.0.1", to: VERSION, attempts: 0, at: Date.now() });
   let r = start(["--port", String(P)]);
@@ -216,12 +218,18 @@ process.env.STUB_LOG = join(home, "stub.log");
       ok(await until(async () => /EACCES/.test((await adminCall(dir, "status"))?.waiting?.why ?? ""), 15_000) && r.p.exitCode === null, "a port this user may not listen on: waits, saying so", r.out);
       await stop(r);
     } else console.log(`     (left out: a port this user may not listen on; port 1 is ${low || "allowed"} here)`);
-    const Q = await freePort(), pf = join(dir, "state", "loopback-port.json");
+    const Q = choosePort(), pf = join(dir, "state", "loopback-port.json");
     rmSync(pf); mkdirSync(pf); writeFileSync(join(pf, "x"), "");
+    // (a port given is given at the next start too: it's no reason not to start. One the host chose would be another one then)
     r = start(["--port", String(Q)]);
-    ok(await until(async () => /couldn't keep the loopback port/.test((await adminCall(dir, "status"))?.waiting?.why ?? ""), 15_000) && !/is running/.test(r.out), "a port that can't be kept (its file can't be written): it isn't up on it, and waits", r.out);
+    ok(await until(async () => (await adminCall(dir, "status"))?.port === Q, 15_000) && r.out.split("couldn't write down port").length === 2, "a port given that can't be written down (a full disk): the host is up on it, and says so once", r.out);
+    await stop(r);
     rmSync(pf, { recursive: true });
-    ok(await until(async () => (await adminCall(dir, "status"))?.port === Q, 15_000) && JSON.parse(readFileSync(pf, "utf8")).data.port === Q, "…until it can", r.out);
+    chmodSync(join(dir, "state"), 0o500);
+    r = start([]);
+    ok(await until(() => /couldn't keep the loopback port/.test(r.out), 15_000) && !/is running/.test(r.out), "one the host chose, which can't be kept: it isn't up on it, and waits", r.out);
+    chmodSync(join(dir, "state"), 0o700);
+    ok(await until(() => /is running/.test(r.out), 15_000) && JSON.parse(readFileSync(pf, "utf8")).data.port > 0, "…until it can", r.out);
     await stop(r);
   }
 }
@@ -245,14 +253,15 @@ process.env.STUB_LOG = join(home, "stub.log");
   ok(await until(() => second.p.exitCode !== null, 15_000) && second.p.exitCode === 1 && second.out.includes(`port ${P} on 127.0.0.1 is taken`) && second.out.includes(`process ${r.p.pid}`) && !/#pair=/.test(second.out), "a second host on the same folder: the port is taken, said with who has it; it doesn't start on another", second.out);
   await stop(r);
   r = start();
-  ok(await portOf(r) === P, "started again: the same port");
+  ok(await portOf(r) === P, "started again: the same port", r.out);
   await stop(r);
-  const Q = await freePort();
+  let Q = P;
+  while (Q === P) Q = choosePort();
   r = start("--port", String(Q));
-  ok(await portOf(r) === Q && kept() === Q, "--port wins, and is kept…");
+  ok(await portOf(r) === Q && kept() === Q, "--port wins, and is kept…", r.out);
   await stop(r);
   r = start();
-  ok(await portOf(r) === Q, "…by the next start without it");
+  ok(await portOf(r) === Q, "…by the next start without it", r.out);
   await stop(r);
   r = start("--port", "0");
   const any = await portOf(r);

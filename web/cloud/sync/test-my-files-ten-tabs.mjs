@@ -1,4 +1,4 @@
-// ci: web-sync.10 order=51 chrome
+// ci: web-sync.12 order=144 chrome
 // Ten tabs of one browser, an agent at work in each, all on My files, and a second browser of the same account: nothing
 // an agent was told is saved may be lost. Real Chromes (cloud-devices.mjs) with the real workspace, My files, Web Lock,
 // BroadcastChannel and storage of the page, against the REAL /api/cloud/v1 in Miniflare (test-harness.mjs startCloud).
@@ -6,6 +6,7 @@
 // whole, create, rename, remove.
 //   1. an agent's edit is of the very file it read: another at that path since (made again, or brought by a sync), at the
 //      same revision, is never written over: refused, and both texts are there;
+//   1b. a tab that sees late what the one that syncs agreed with Cloud doesn't go on saying that changes wait;
 //   2. ten tabs, set up in the first: the others open by themselves; the tab that syncs killed, another goes on by itself;
 //   3. ten agents and two in the second browser, at random, while tabs are closed, the tab that syncs is killed (twice),
 //      and the first browser loses the network and gets it back: at the end every line an agent was told is saved is in
@@ -42,7 +43,7 @@ const ok = (c, msg, detail) => {
 
 const dir = mkdtempSync(join(tmpdir(), "sb-ten-tabs-"));
 writeFileSync(join(dir, "entry.ts"), [
-  `export { Workspace } from ${J(join(here, "api.ts"))};`,
+  `export { LIMITS, Workspace } from ${J(join(here, "api.ts"))};`,
   `export { CloudClient } from ${J(join(here, "cloud-client.ts"))};`,
   `export { MyFiles, MY_FILES, NeedsKeys } from ${J(join(here, "my-files.ts"))};`,
   `export { accountHash } from ${J(join(here, "..", "sync-protocol", "protocol.ts"))};`,
@@ -60,7 +61,8 @@ m.MY_FILES.pullMs = 1500; m.MY_FILES.settleMs = 200; m.MY_FILES.countMs = 50; m.
 ${TEST_KEYS}
 window.boot = async (name, device, late = 0) => {
   await m.signedIn.setSignedInHere(${J(A)});
-  window.ws = await m.Workspace.open({ name: "ten-ws", mainName: "ten-main" });
+  // (one file is written far more than the 20 times whose versions a workspace keeps: here all of them are, for the last check)
+  window.ws = await m.Workspace.open({ name: "ten-ws", mainName: "ten-main", limits: { ...m.LIMITS, maxVersions: 1000 } });
   window.agent = ws.forAgent("agent:" + name);
   window.mf = new m.MyFiles({ ws, account: ${J(A)}, core: m.core, device, keys: testKeys(${J(A)}, m.core),
     ...(late ? { locks: { request: (n, f) => sleep(late).then(() => navigator.locks.request(n, f)) } } : {}) });
@@ -205,6 +207,26 @@ try {
     ok(J([...again].sort()) === J([...two].sort()) && !theirs.some((c) => c.includes("dev-a")), "1: …and still, with the kept list of them lost; never in the other browser", { again, theirs });
     a2.go();
     await a2.send("Page.close").catch(() => {});
+  }
+
+  // ---- 1b. the tab that syncs writes down what it agreed with Cloud, which another tab sees 300 ms late
+  {
+    const a3 = await tab(0), h1 = await holder(), other = h1 === a3 ? a : a3;
+    await other.until(settled, 30000);
+    // (from the first file that comes on, this tab reads the record as it was before, until 300 ms after the last word of it)
+    await other.ev(`(() => { const r = mf.sync.record, load = r.load, ch = new BroadcastChannel("sagebrush-my-files-record"); let until = 0; window.waited = false; window.stale = 0;
+      r.load = async () => { if (performance.now() < until) stale++; else await load.call(r); };
+      const unwatch = ws.watch(() => { until ||= Infinity; });
+      ch.onmessage = () => { until = performance.now() + 300; };
+      window.late = () => { r.load = load; unwatch(); ch.close(); };
+      mf.onChange((v) => { if (v.pending > 0) waited = true; }); })()`);
+    await b.ev(`Promise.all([1, 2, 3, 4, 5].map((i) => do_.create("/late-" + i + ".txt", "late " + i))).then(() => mf.flush(20000))`);
+    await other.until(`files().then((f) => [1, 2, 3, 4, 5].every((i) => f["/late-" + i + ".txt"]))`, 30000);
+    const waited = await other.until(`waited`, 10000).then(() => true, () => false), right = await other.until(settled, 10000).then(() => true, () => false);
+    ok(waited && right, "1b: what was agreed with Cloud seen late by another tab: the changes it takes for waiting are counted again, and it says saved", { waited, stale: await other.ev(`stale`), view: await other.ev(`view()`) });
+    await other.ev(`late()`);
+    a3.go();
+    await a3.send("Page.close").catch(() => {});
   }
 
   // ---- 2. ten tabs, set up in the first; the one that syncs killed
