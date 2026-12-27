@@ -955,6 +955,8 @@ class Vector(_FixedLength):
         return _sa().vector(F, self)
 
     def __mul__(self, other):
+        if _is_symbolic_function(other):
+            return NotImplemented  # (a callable vector, by its __rmul__)
         # A vector times a linear function gives a componentwise MILP
         # expression. Keep its comparison operators for vector constraints.
         if hasattr(type(other), "_milp_vector_product"):
@@ -3106,6 +3108,8 @@ class Matrix:
         return _as_held(self, Matrix(self._base, [[-a for a in r] for r in self._rows], self.ncols()))
 
     def __mul__(self, other):
+        if _is_symbolic_function(other) and other._vec:
+            return NotImplemented
         other = self._sr_number(other)
         L, other = self._scalar_lift(other)
         if L is not None:
@@ -5250,6 +5254,8 @@ def vector(*args, **kwds):
             entries = conv
         elif ring is None:
             raise TypeError("unable to find a common ring for all elements")
+    if ring is None and any(map(_is_symbolic_function, entries)):
+        return _sa().symbolic_expression(list(entries))  # (x |--> (1, a*x), a callable vector)
     if ring is None and _meets_polynomials(entries):
         # (before a decimal beside a polynomial is taken for its exact value)
         return Vector(entries)

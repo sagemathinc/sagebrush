@@ -13,7 +13,7 @@ or its field of fractions.
 import math as _math
 from fractions import Fraction as _F
 
-from _sage_matrix import (Matrix, Vector, _shape, _sa, _norm, _bounded_list, _sr_rational, _symbolic_entry,
+from _sage_matrix import (_is_symbolic_function, Matrix, Vector, _shape, _sa, _norm, _bounded_list, _sr_rational, _symbolic_entry,
                           _loose_matrix, _POLYNOMIALS)
 
 # the most rows or columns of a matrix whose eigenvalues are looked for
@@ -1200,7 +1200,7 @@ def entrywise(a, f):
     polynomials over the ring where the results meet)."""
     if a._poly is not None:
         return _sa().matrix([[f(e) for e in r] for r in a._rows]) if a.nrows() and a.ncols() else a
-    return _sr_matrix([[_norm(f(_sr(e))) for e in r] for r in a._rows], a.ncols())
+    return _sr_matrix([[_norm(f(e if _is_symbolic_function(e) else _sr(e))) for e in r] for r in a._rows], a.ncols())
 
 
 def variables(a):

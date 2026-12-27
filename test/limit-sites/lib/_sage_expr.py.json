@@ -388,6 +388,11 @@
   "owner": "Sage kernel",
   "reason": "laplace/inverse_laplace: no rule for this input; the public function returns it unevaluated, as Sage does (an unsupported case, not a cap)"
  },
+ "lib/_sage_expr.py :: _lifted :: sage: arctan2(f, g), max_symbolic(f, g, 1), erf(f)(0), matrix([[f, 1]]).apply_map(sin) # sagebrush only #0": {
+  "class": "none",
+  "owner": "symbolic engine",
+  "reason": "The name of Sage's function max_symbolic, called for callable expressions; not a limit."
+ },
  "lib/_sage_expr.py :: _limit_at :: \"\"\"The engine's limit of the expression string s, by way of 1/v where #0": {
   "class": "none",
   "owner": "Sage kernel",
@@ -688,6 +693,16 @@
   "class": "none",
   "owner": "Sage numerics",
   "reason": "The symbolic maximum is a mathematical operation."
+ },
+ "lib/_sage_expr.py :: max_symbolic :: r = _lifted(max_symbolic, args) #0": {
+  "class": "none",
+  "owner": "symbolic engine",
+  "reason": "The name of Sage's function max_symbolic, called for callable expressions; not a limit."
+ },
+ "lib/_sage_expr.py :: max_symbolic :: r = _lifted(max_symbolic, args) #1": {
+  "class": "none",
+  "owner": "symbolic engine",
+  "reason": "The name of Sage's function max_symbolic, called for callable expressions; not a limit."
  },
  "lib/_sage_expr.py :: max_symbolic :: raise NotImplementedError(\"symbolic maximum of an empty iterator\") #0": {
   "class": "coverage",

@@ -1696,3 +1696,17 @@ A constant whose value the certified logarithms give, such as `log(27)/log(3)`, 
 of a dictionary; in Sage they are equal with different hashes. Pinned by `sage-tests/test_element_order_*` and
 `test/sage_logforms.sage`. For factorizations with matrices as factors: `(F^2).value()` is `F.value()^2` in Sagebrush also when the unit
 doesn't commute with the factors; Sage 10.10 moves the unit to the front.
+
+## Functions of callable expressions keep the arguments
+
+With `a = var('a'); f(x) = a*x; h(y) = y + a`, a function of `f` is a callable expression with the arguments of `f`, so that `sin(f)(3)`
+is `sin(3*a)`. Sage 10.10 has this for `sin`, `exp`, `gamma` and its other older functions. It refuses `f` in the rest, or drops the
+arguments. Sagebrush does the same for every function; the arguments of several callables are joined as in Sage's `f + h`.
+
+| Input | Sage 10.10 | Sagebrush |
+|---|---|---|
+| `erf(f)`, `sec(f)`, `sgn(f)`, `dilog(f)`, `bessel_J(1, f)` | `TypeError` | `x \|--> erf(a*x)`, … |
+| `arctan2(f, h)`, `max_symbolic(f, h)`, `beta(f, 2)` | `TypeError` | `(x, y) \|--> arctan2(a*x, a + y)`, … |
+| `floor(f)`, `ceil(f)`, `binomial(a, f)` | `floor(a*x)`, which has no arguments to call it with | `x \|--> floor(a*x)`, … |
+| `binomial(f, h)` | `x \|--> binomial(a*x, a + y)` | `(x, y) \|--> binomial(a*x, a + y)` |
+| `f == QQ['x'].gen()` | `RuntimeError` | `x \|--> a*x == x` |

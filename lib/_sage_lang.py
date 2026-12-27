@@ -1909,6 +1909,41 @@ class _RealField(_ParentMethods):
 _NO_VAR = object()  # (SymbolicFunction.gradient: no variable read)
 
 
+def _arguments(calls):
+    """The arguments of an expression made of these callable expressions, as in Sage: those of the one that has all, else
+    the ones they begin with alike and then the others by name; None without a callable expression.
+
+    EXAMPLES::
+
+        sage: var('a t y z'); f(x) = a*x; g(y) = y; h(t, x) = t*x; k(x, z) = z
+        (a, t, y, z)
+        sage: f + g, g*h, k - h, h/f
+        ((x, y) |--> a*x + y, (t, x, y) |--> t*x*y, (t, x, z) |--> -t*x + z, (t, x) |--> t/a)
+    """
+    own = None
+    for f in calls:
+        if isinstance(f, SymbolicFunction):
+            a, b = own or f._args, f._args
+            if set(a) < set(b):
+                a = b
+            elif not set(b) <= set(a):
+                k = 0
+                while a[k:k + 1] == b[k:k + 1]:
+                    k += 1
+                a = a[:k] + tuple(sorted(set(a[k:] + b[k:]), key=str))
+            own = a
+    return own
+
+
+def _expression(v):
+    from _sage_expr import _expr
+    return _expr(v)
+
+
+def _plain(v):
+    return v._expr if isinstance(v, SymbolicFunction) else v
+
+
 class SymbolicFunction:
     """f(x) = x^2: a callable expression, printed x |--> x^2.  Calling it
     substitutes; its methods (diff, taylor, ...) give callable results.
@@ -1924,6 +1959,15 @@ class SymbolicFunction:
         t
         sage: r(t) = (cos(t), sin(t)); r, r.diff(t)
         (t |--> (cos(t), sin(t)), t |--> (-sin(t), cos(t)))
+
+    So do functions of it and relations, and calling these substitutes the same arguments::
+
+        sage: a = var('a'); f(x) = a*x; g(x, y) = a*x*y; sin(f), sin(f)(3), sin(g)(2, 3), (f == 1)(3)
+        (x |--> sin(a*x), sin(3*a), sin(6*a), 3*a == 1)
+        sage: vector([1, f]), 2^f, abs(f), bool(f == g), ~f
+        (x |--> (1, a*x), x |--> 2^(a*x), x |--> abs(a*x), False, x |--> 1/(a*x))
+        sage: r(x) = (x, a); matrix([[1, 2], [3, 4]])*r, vector([1, 2])*r, vector([1, 2])*f, (f*matrix([[1, 2]]))(3)
+        (x |--> (2*a + x, 4*a + 3*x), x |--> 2*a + x, x |--> (a*x, 2*a*x), [3*a 6*a])
     """
 
     def __init__(self, expr, args):
@@ -2006,6 +2050,18 @@ class SymbolicFunction:
         """
         return self._args
 
+    args = arguments
+
+    def number_of_arguments(self):
+        """The number of arguments.
+
+        EXAMPLES::
+
+            sage: f(x, y) = x; f.number_of_arguments()
+            2
+        """
+        return len(self._args)
+
     def expression(self):
         """The expression, as an ordinary symbolic expression.
 
@@ -2038,13 +2094,15 @@ class SymbolicFunction:
     def _fast_callable(self, names=None):
         return self._expr._fast_callable(names if names is not None else [str(a) for a in self._args])
 
-    def _wrap(self, r):
+    def _wrap(self, r, args=None):
         from _sage_expr import Expression
-        from _sage_matrix import Vector
-        if isinstance(r, Expression) and not r.is_relational():
-            return SymbolicFunction(r, self._args)
-        if isinstance(r, Vector) and all(isinstance(e, Expression) for e in r):
-            return SymbolicFunction(r, self._args)
+        from _sage_matrix import Matrix, Vector
+        if isinstance(r, Matrix) and getattr(r.base_ring(), "_symbolic_ring", False):
+            return r.apply_map(lambda e: SymbolicFunction(e, args or self._args))
+        if isinstance(r, Vector) and all(isinstance(e, (Expression, SymbolicFunction)) for e in r):
+            return SymbolicFunction(r, _arguments((SymbolicFunction(0, args or self._args), *r)))
+        if isinstance(r, Expression):
+            return SymbolicFunction(r, args or self._args)
         return r
 
     def _each(self, f):
@@ -2179,8 +2237,8 @@ class SymbolicFunction:
     integrate = integral
 
     def _binop(self, other, op, rev=False):
-        o = other._expr if isinstance(other, SymbolicFunction) else other
-        return self._wrap(op(o, self._expr) if rev else op(self._expr, o))
+        o = _plain(other)
+        return self._wrap(op(o, self._expr) if rev else op(self._expr, o), _arguments((self, other)))
 
     def __add__(self, o): return self._binop(o, lambda a, b: a + b)
     def __radd__(self, o): return self._binop(o, lambda a, b: a + b, True)
@@ -2191,29 +2249,30 @@ class SymbolicFunction:
     def __truediv__(self, o): return self._binop(o, lambda a, b: a / b)
     def __rtruediv__(self, o): return self._binop(o, lambda a, b: a / b, True)
     def __pow__(self, o): return self._binop(o, lambda a, b: a ** b)
+    def __rpow__(self, o): return NotImplemented if isinstance(o, str) else self._binop(o, lambda a, b: _expression(a) ** b, True)
     def __neg__(self): return self._wrap(-self._expr)
-
-    def _rel(self, o, op):
-        o = o._expr if isinstance(o, SymbolicFunction) else o
-        return op(self._expr, o)
+    def __pos__(self): return self
+    def __invert__(self): return 1 / self
+    def __abs__(self): return self._wrap(abs(self._expr))
+    def __bool__(self): return any(map(bool, self._expr)) if self._vec else bool(self._expr)
 
     def __eq__(self, o):
-        return self._rel(o, lambda a, b: a == b)
+        return self._binop(o, lambda a, b: a == b)
 
     def __ne__(self, o):
-        return self._rel(o, lambda a, b: a != b)
+        return self._binop(o, lambda a, b: a != b)
 
     def __lt__(self, o):
-        return self._rel(o, lambda a, b: a < b)
+        return self._binop(o, lambda a, b: a < b)
 
     def __le__(self, o):
-        return self._rel(o, lambda a, b: a <= b)
+        return self._binop(o, lambda a, b: a <= b)
 
     def __gt__(self, o):
-        return self._rel(o, lambda a, b: a > b)
+        return self._binop(o, lambda a, b: a > b)
 
     def __ge__(self, o):
-        return self._rel(o, lambda a, b: a >= b)
+        return self._binop(o, lambda a, b: a >= b)
 
     def __hash__(self):
         return hash((repr(self),))
@@ -2298,9 +2357,10 @@ def symbolic_expression(e):
     from _sage_expr import _expr
     if isinstance(e, (list, tuple)):
         from _sage_matrix import Vector
-        return Vector(_expr(x) for x in e)
+        args = _arguments(e)
+        return Vector(_expr(x) for x in e) if args is None else SymbolicFunction([_plain(x) for x in e], args)
     if isinstance(e, SymbolicFunction):
-        return e._expr
+        return e
     return _expr(e)
 
 

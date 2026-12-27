@@ -5712,6 +5712,11 @@ def binomial(n, k):
     if type(k).__name__ == "NumberFieldElement" and k._is_rational():
         # (int(k) truncates: binomial(5, K(-3/2)) was 0)
         k = _q(k._rational_())
+    if "Expression" in (type(n).__name__, type(k).__name__):
+        from _sage_expr import _lifted
+        r = _lifted(binomial, (n, k))
+        if r is not None:
+            return r
     if _symbolic(n) or _symbolic(k):
         return _symbolic_fun("binomial", n, k)
     k0 = k
@@ -6592,6 +6597,11 @@ def factorial(n, algorithm=None, hold=False):
         ...
         OverflowError: factorial(1000000000) has about 2.85e+10 bits; Sagebrush's integers have at most 1073741824
     """
+    if type(n).__name__ == "Expression":
+        from _sage_expr import _lifted
+        r = _lifted(factorial, (n,), {'algorithm': algorithm, 'hold': hold})
+        if r is not None:
+            return r
     if isinstance(n, (str, bytes)) or n is None:
         # (SR would read a text as an expression)
         raise _no_factorial(n) if algorithm is None else TypeError("factorial of a number, not of %s" % type(n))
