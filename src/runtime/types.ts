@@ -754,7 +754,7 @@ export class PyProperty {
   constructor(public fget: any, public fset: any, public fdel: any, public doc: any) {}
 }
 // property.__init__: the docstring given, else the getter's as it is now. An instance of a subclass has it as its own
-// attribute (its class has a __doc__, None too, which would hide the field); one without a __dict__ keeps it in the field.
+// attribute (its class has a __doc__, None too, which would hide the field), so one without a __dict__ has none.
 function initProperty(p: PyProperty, fget: any, fset: any, fdel: any, doc: any): PyProperty {
   p.fget = fget;
   p.fset = fset;
@@ -770,7 +770,8 @@ function initProperty(p: PyProperty, fget: any, fset: any, fdel: any, doc: any):
     try {
       setattr(p, "__doc__", doc);
     } catch (e) {
-      if (doc !== null || !isinstance(toPyExc(e), T.AttributeError)) throw e;
+      // (one given is dropped where the instance can't hold it, the getter's own an error, as CPython has it)
+      if (p.getterDoc || !isinstance(toPyExc(e), T.AttributeError)) throw e;
     }
   return p;
 }
@@ -828,11 +829,17 @@ getset(property, "fget", (p) => p.fget);
 getset(property, "__isabstractmethod__", (p: PyProperty) => [p.fget, p.fset, p.fdel].some((f) => f !== null && O.truth(getattr(f, "__isabstractmethod__", false))));
 getset(property, "fset", (p) => p.fset);
 getset(property, "fdel", (p) => p.fdel);
-// (a subclass without a __doc__ of its own comes here too: its instances keep theirs in their __dict__, as CPython's)
-const ownDoc = (p: PyProperty): boolean => typeOf(p) !== property && hasInstanceDict(p);
-getset(property, "__doc__", (p) => (hasOwn.call(p, "__doc__") ? p.__doc__ : p.doc) ?? null, (p, v) => (ownDoc(p) ? putAttr(p, "__doc__", v) : void (p.doc = v)), (p) => {
-  if (hasOwn.call(p, "__doc__")) delete p.__doc__;
-  p.doc = null;
+// (a subclass without a __doc__ of its own comes here too: its instances keep theirs in their __dict__, as CPython's,
+// where the class's None is found without one)
+const holdsDoc = (p: PyProperty): boolean => {
+  if (typeOf(p) === property) return false;
+  if (!hasInstanceDict(p)) raise(T.AttributeError, `'${typeName(p)}' object attribute '__doc__' is read-only`);
+  return true;
+};
+getset(property, "__doc__", (p) => (typeOf(p) === property ? p.doc : hasInstanceDict(p) && hasOwn.call(p, "__doc__") ? p.__doc__ : null) ?? null, (p, v) => (holdsDoc(p) ? putAttr(p, "__doc__", v) : void (p.doc = v)), (p) => {
+  if (!holdsDoc(p)) p.doc = null;
+  else if (!hasOwn.call(p, "__doc__")) raise(T.AttributeError, `'${typeName(p)}' object has no attribute '__doc__'`);
+  else delete p.__doc__;
 });
 
 // asDunder(): the function implicit special-method calls use, which take
@@ -859,8 +866,11 @@ function wrapsFunction<W extends PyStaticMethod | PyClassMethod>(w: W, f: any): 
   const own = typeOf(w).$ctor === null; // (nobody's __setattr__)
   const plain = typeof f === "function" && typeOf(f) === fnType; // (as fnType's own getsets read them)
   for (const name of ["__module__", "__name__", "__qualname__", "__doc__"]) {
-    const v = plain ? f[name] ?? null : getattr(f, name, NO_ATTR);
-    if (v === NO_ATTR) continue;
+    let v = plain ? f[name] ?? null : getattr(f, name, NO_ATTR);
+    if (v === NO_ATTR) {
+      if (name !== "__doc__") continue;
+      v = null; // (every object has one in CPython)
+    }
     if (own) (w as any)[name] = v;
     else setattr(w, name, v);
   }
@@ -881,7 +891,10 @@ function wrappedAnnotations(type: PyType): void {
 const staticmethod: PyType = builtinType("staticmethod", [object], (f: any) => wrapsFunction(new PyStaticMethod(f), f));
 bindClass(PyStaticMethod, staticmethod);
 wrappedAnnotations(staticmethod);
-method(staticmethod, "__get__", (s: PyStaticMethod, _o: any, _t: any = null) => s.f);
+const boundTo = (o: any, t: any): void => {
+  if (o === null && t === null) raise(T.TypeError, "__get__(None, None) is invalid");
+};
+method(staticmethod, "__get__", (s: PyStaticMethod, o: any, t: any = null) => (boundTo(o, t), s.f));
 // (callable since CPython 3.10: a staticmethod used directly, as a __get__)
 const staticCall = method(staticmethod, "__call__", (s: PyStaticMethod, ...a: any[]) => callObj(s.f, a));
 staticCall.$kw = (pos: any[], names: string[], values: any[]) => callKw(pos[0].f, pos.slice(1), names, values);
@@ -909,7 +922,7 @@ wrappedAnnotations(classmethod);
   };
   object.$dict.set("__init_subclass__", new PyClassMethod(isub));
 }
-method(classmethod, "__get__", (s: PyClassMethod, o: any, t: any = null) => bindMethod(s.f, t === null || t === undefined ? typeOf(o) : t));
+method(classmethod, "__get__", (s: PyClassMethod, o: any, t: any = null) => (boundTo(o, t), bindCallable(s.f, t === null ? typeOf(o) : t)));
 getset(classmethod, "__func__", (s) => s.f);
 getset(classmethod, "__isabstractmethod__", (s: PyClassMethod) => isAbstractAttr(s.f));
 
@@ -1185,16 +1198,19 @@ for (const [tname, kind] of [["method_descriptor", "method"], ["wrapper_descript
   method(dt, "__repr__", (f: any) => `<${kind} '${f.__name__ ?? f.name}' of '${tpName(f.$owner)}' objects>`);
   method(dt, "__reduce__", (f: any) => tuple([builtinGetattr(), tuple([f.$owner, f.__name__ ?? f.name])]));
 }
-// (CPython's MethodType(func, obj): any callable, called with the object first; a function binds as before)
-const methodType = builtinType("method", [object], (f: any, self: any) => {
+// (a method of any callable, called with the object first; a function binds as before)
+function bindCallable(f: any, self: any): any {
   if (typeof f === "function") return bindMethod(f, self);
-  if (lookupType(typeOf(f), "__call__") === undefined) raise(T.TypeError, "first argument must be callable");
   const m: any = (...a: any[]) => callObj(f, [self, ...a]);
   m.$self = self;
   m.$func = f;
   m.$kw = (pos: any[], names: string[], values: any[]) => callKw(f, [self, ...pos], names, values);
   m.$kwPos = true;
   return m;
+}
+const methodType = builtinType("method", [object], (f: any, self: any) => {
+  if (typeof f !== "function" && lookupType(typeOf(f), "__call__") === undefined) raise(T.TypeError, "first argument must be callable");
+  return bindCallable(f, self);
 });
 method(methodType, "__reduce__", (m: any) => tuple([builtinGetattr(), tuple([m.$self, m.$func.__name__])]));
 getset(methodType, "__self__", (m) => m.$self);
@@ -1583,7 +1599,7 @@ function bestBase(bases: any[]): any {
 // (a base whose instances carry a dict: a class without __slots__ of its own (or with __dict__ in them), or a builtin
 // exception type, whose instances keep their attributes)
 function givesDict(b: any): boolean {
-  return b.$heap === true ? b.$noDict !== true : b.$mro.includes(T.BaseException);
+  return b.$heap === true ? b.$noDict !== true : b.$hasDict === true || b.$mro.includes(T.BaseException);
 }
 // (CPython's solid_base: the nearest class along the best bases that adds an instance layout, a class with slots of
 // its own, else the builtin base; the builtin exceptions share BaseException's)
@@ -5469,7 +5485,7 @@ getset(object, "__class__", (o) => typeOf(o), (o, c) => {
 // (an instance's __dict__ descriptor, as CPython's lookup finds it along the MRO, in the class that gave its instances
 // a dict over its base's (a builtin exception type's own): sys._clear_type_descriptors takes it out of a class, and an
 // instance none of whose classes still has one has none to read, set or delete; its attributes are still its own)
-const ownsDict = (c: any): boolean => (c.$heap === true ? c.$noDict !== true && !givesDict(c.$bestBase ?? object) : c === T.BaseException);
+const ownsDict = (c: any): boolean => (c.$heap === true ? c.$noDict !== true && !givesDict(c.$bestBase ?? object) : c === T.BaseException || c.$hasDict === true);
 const dictCleared = (o: any): boolean => {
   const mro = typeOf(o).$mro;
   return mro.some((c: any) => c.$dictDescrCleared === true) && !mro.some((c: any) => ownsDict(c) && c.$dictDescrCleared !== true);
@@ -5496,6 +5512,7 @@ const delDictOf = (o: any): void => {
 };
 getset(object, "__dict__", (o) => (dictCleared(o) ? noDict(o) : dictOf(o)), (o, v) => (dictCleared(o) ? noDict(o) : setDictOf(o, v)), (o) => (dictCleared(o) ? noDict(o) : delDictOf(o)));
 classDict = { get: dictOf, set: setDictOf, del: delDictOf };
+for (const type of [staticmethod, classmethod]) getset(type, "__dict__", dictOf, setDictOf, delDictOf);
 
 // bytes/bytearray methods that mirror str methods run the str version on a
 // latin-1 view and convert results back to the receiver's type.

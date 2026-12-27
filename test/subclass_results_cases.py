@@ -330,3 +330,39 @@ class Users:
 print(Users.a(2), Users.b, Users.c, Users().b, Users.t, Users.__dict__["a"](5), Users.__dict__["a"].unit, Users.__dict__["q"].__name__, Users.__dict__["q"].__doc__)
 o = staticmethod(ann); o.__init__(len); print(o.__func__ is len, o.__name__); del o.__name__; print(hasattr(o, "__name__"))
 o.__dict__ = {"m": 1}; print(vars(o), o.m, o.__func__ is len)
+class SlotS(staticmethod): __slots__ = ()
+class SlotC(classmethod): __slots__ = ("unit",)
+class SlotP(property): __slots__ = ()
+for K in (SlotS, SlotC):
+    w = K(ann); w.x = 1; print(K.__name__, w.__name__, w.__doc__, sorted(vars(w)), w.x, "__dict__" in vars(K), "__dict__" in vars(StatA))
+w.unit = "m"; print(w.unit, "unit" in vars(w), w.__get__(None, int)() is int)
+class SlotUser:
+    s = SlotS(ann)
+    @SlotC
+    def c(cls, x): return cls.__name__, x
+print(SlotUser.s(1), SlotUser().c(2))
+def tried(f):
+    try: return f()
+    except Exception as e: return "%s: %s" % (type(e).__name__, e)
+class SlotD(property): "class doc"; __slots__ = ()
+class Marked(property): pass
+print(tried(lambda: SlotP(ann)), tried(lambda: SlotD(ann)), SlotP(ann, doc="abc").__doc__, SlotD(ann, None, None, "abc").__doc__, tried(lambda: setattr(SlotP(None), "__doc__", 1)))
+p = SlotP(lambda s: 1); print(p.__doc__, p.fget(0))
+q = Marked(ann); del q.__doc__; print(q.__doc__, tried(lambda: delattr(q, "__doc__")))
+q = property(ann); del q.__doc__; del q.__doc__; print(q.__doc__)
+class Called:
+    def __call__(self, cls): return cls
+for K in (staticmethod, classmethod):
+    w = K(ann)
+    print(tried(lambda: K(ann).__get__(None)), tried(lambda: K(ann).__get__(None, None)), tried(lambda: delattr(w, "__dict__")), len(vars(w)), "__dict__" in vars(K))
+    print(tried(lambda: type("W", (K,), {"__slots__": ("__dict__",)})), K(Called()).__doc__, tried(lambda: K(Called()).__name__))
+    def old(): "old"
+    print(functools.wraps(K(Called()))(old).__doc__)
+print(classmethod(functools.partial(ann)).__get__(1)(), classmethod(staticmethod(ann)).__get__(1, bool)(), classmethod(None).__get__(1).__func__, classmethod.__new__(classmethod).__get__(1).__func__)
+class Binds:
+    a = classmethod(functools.partial(ann)); b = classmethod(Called())
+print(Binds.a(), Binds().b())
+try: p.x = 1; print("set")
+except AttributeError as e: print(type(e).__name__)
+class SlotSub(SlotS): __slots__ = ("k",)
+z = SlotSub(ann); z.k = 5; z.j = 6; print(z.k, vars(z)["j"], "k" in vars(z), z.__name__)
