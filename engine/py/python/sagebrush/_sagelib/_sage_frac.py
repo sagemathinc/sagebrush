@@ -103,7 +103,9 @@ class _FractionField(_ParentMethods):
             3*w
         """
         R = self._R
-        if den is not None and any(hasattr(f, "_num") and hasattr(f, "_den") for f in (num, den)):
+        if den is not None and hasattr(den, "_num") and hasattr(den, "_den") and not hasattr(num, "_num"):
+            den = R(den)  # (a polynomial, as F(x + 1) is; Sage refuses F(1, 1/x))
+        if den is not None and hasattr(num, "_num") and hasattr(num, "_den"):
             return self(num) / self(den)
         if type(R).__name__ == "_SeriesPolynomialRing":
             return R.fraction(num) if den is None else R.fraction(num) / R.fraction(den)
@@ -1157,7 +1159,11 @@ class FractionFieldElement:
 
             sage: x = QQ['x'].gen(); (1/x).valuation(x), (x^3/(x + 1)).valuation(x), (x/(x^2 - 1)^2).valuation(x + 1), valuation(1/x^2)
             (-1, 3, -2, -2)
+            sage: t = Frac(QQ['x']).gen(); v = QQ['s']['x'].gen(); (1/t).valuation(t), (1/v).valuation(v), (1/RR['x'].gen()).valuation()
+            (-1, -1, -1)
         """
+        if isinstance(v, FractionFieldElement) and v._den == 1:
+            v = v._num
         return self._num.valuation(v) - self._den.valuation(v)
 
     def __neg__(self):
@@ -1384,7 +1390,7 @@ class FractionFieldElement:
         if type(o).__name__ == "_SeriesPolynomial" or type(o).__name__ == "Series" and not _tower(self):
             return NotImplemented
         if not (_parents._is_a(o, _parents._OF_POLYNOMIALS) or type(o).__name__ == "Series"
-                or isinstance(o, (int, _F)) or type(o).__name__ == "IntegerMod" or _parents._is_a(o, _parents._ALGEBRAIC)):
+                or isinstance(o, (int, _F)) or type(o).__name__.startswith("IntegerMod") or _parents._is_a(o, _parents._ALGEBRAIC)):
             return NotImplemented
         from _sage_order import _relations
         test = _relations[op]
@@ -1964,8 +1970,8 @@ def _ideal_operand(R, o):
 
     EXAMPLES::
 
-        sage: x = QQ['x'].gen(); QQ['x'].ideal(x) == ZZ['x'].gen(), QQ['x'].ideal(x) == ZZ['y'].gen()
-        (True, False)
+        sage: x = QQ['x'].gen(); [QQ['x'].ideal(x) == f for f in (ZZ['x'].gen(), ZZ['y'].gen(), ZZ['x,y'].gen())]
+        [True, False, False]
     """
     import _sage_ffmat, _sage_poly, _sage_mpoly
     S = _sage_ffmat._scalar_parent(o)
@@ -1974,7 +1980,7 @@ def _ideal_operand(R, o):
     if S is R or S == R:
         return o
     if isinstance(S, (_sage_poly.PolynomialRing_, _sage_mpoly.MPolynomialRing_)):
-        return R(o) if R.base_ring() is _sa().QQ and _over_zz(S) and _compatible(S, R.gen()) else None
+        return R(o) if isinstance(S, _sage_poly.PolynomialRing_) and R.base_ring() is _sa().QQ and _over_zz(S) and _compatible(S, R.gen()) else None
     B = R.base_ring()
     P = _sage_ffmat._vector_pushout(B, S)
     return o if P is not None and (P is B or P == B) else None

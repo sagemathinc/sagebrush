@@ -41,5 +41,10 @@
   "class": "coverage",
   "owner": "Sage polynomials",
   "reason": "This coefficient domain or symbolic operation has no implementation."
+ },
+ "lib/_sage_tower.py :: _fits :: except NotImplementedError: #0": {
+  "class": "none",
+  "owner": "multivariate polynomials",
+  "reason": "the question whether one ring maps into another is answered 'no'; refuses nothing"
  }
 }

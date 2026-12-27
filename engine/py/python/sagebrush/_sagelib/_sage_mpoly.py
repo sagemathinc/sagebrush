@@ -3239,10 +3239,14 @@ class MPolynomial:
         if not self._d:
             # zero: in the common parent of the coefficients and the values
             vals = list(new.values())
+            if fixed and kwds:
+                vals = list(_fixed_values(R, fixed).values()) + list(kwds.values())  # (both, as Sage)
             if any(_number_parent(v) is _sa().SR for v in vals):
                 return _sa().SR(0)
             _frac_more()._check_values(R._base, vals)
             if all(isinstance(v, MPolynomial) and v._ring is R for v in vals):
+                return self
+            if fixed and kwds and own and all(inside(v) for v in vals) and any(isinstance(v, MPolynomial) for v in vals):
                 return self
             return _evaluate_at(self, vals + [_sa().Integer(0)] * (R._n - len(vals)))
         if self.is_constant():
@@ -6550,7 +6554,7 @@ class _FractionField:
         # was kept with its exponents unconverted; arithmetic, x/z, converts
         # by name before it gets here)
         conv = lambda f: f if isinstance(f, MPolynomial) and f._ring is R else R(f)
-        if named and num._ring.characteristic() == R.characteristic() and set(num._ring._names) & set(R._names):
+        if named and (num._ring.characteristic() == R.characteristic() or num._ring._base is _sa().ZZ) and set(num._ring._names) & set(R._names):
             conv = lambda f: _map_vars(f, R)
         if R._base is _sa().ZZ:
             # (rational coefficients: their denominators are cleared)
@@ -6800,6 +6804,20 @@ class MFraction:
     def __rtruediv__(self, o):
         t = self._pair(o, "/", True)
         return NotImplemented if t is None else t[1] / t[0]
+
+    def inverse(self):
+        """1 over the fraction.
+
+        EXAMPLES::
+
+            sage: x, y = QQ['x,y'].gens(); (x/y).inverse(), (x/y).is_unit(), (x/y - x/y).is_unit()
+            (y/x, True, False)
+        """
+        return self ** -1
+
+    def is_unit(self):
+        """Whether it has an inverse: unless it is 0."""
+        return bool(self._num)
 
     def __floordiv__(self, o):
         return self / o  # (in a field, as Sage)

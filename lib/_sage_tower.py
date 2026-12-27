@@ -30,6 +30,14 @@ def supports(base):
     return False
 
 
+def _fits(S, R):
+    """Whether S is known to map into R."""
+    try:
+        return _multi._coerces_into(S, R)
+    except NotImplementedError:
+        return False
+
+
 def ring(base, name):
     key = (base, name)
     if key not in _RINGS:
@@ -95,13 +103,18 @@ class _TowerRing(_poly.PolynomialRing_):
             if x.denominator() != 1:
                 raise TypeError("fraction must have unit denominator")
             x = x.numerator()
-        if isinstance(x, (_frac.FractionFieldElement, _multi.MFraction)) and x.parent() != B and not self._symbolic and x.denominator().is_constant():
+        if isinstance(x, (_frac.FractionFieldElement, _multi.MFraction)) and x.parent() != B and not self._symbolic and x.denominator().degree() == 0:
             # (as its numerator: the z of Frac(QQ['z']) is that of QQ['z'])
-            x = x.numerator() / x.denominator().constant_coefficient()
+            c = x.denominator().constant_coefficient()
+            x = x.numerator() if c == 1 else x.numerator() / c
+            if isinstance(x, _multi.MPolynomial) and x.parent() != self._inner:
+                return _TowerPolynomial(self, [B(x)])  # (a coefficient, as Sage)
+        if isinstance(x, _frac.FractionFieldElement) and _frac._tower(x) and self._field and x.parent() != B:
+            raise TypeError("unable to convert %r to an element of %r" % (x, self))
         if isinstance(x, _TowerPolynomial):
             if x.parent() is self:
                 return x
-            if not x._ring._symbolic and (self._symbolic or x._ring._name != self._name and _multi._coerces_into(x._ring, self._inner)):
+            if not x._ring._symbolic and (self._symbolic or x._ring._name != self._name and _fits(x._ring, self._inner)):
                 return _TowerPolynomial(self, [B(x)])
             x = x.list()
         if isinstance(x, dict):
@@ -780,6 +793,8 @@ class _TowerPolynomial:
             return _poly._call_inner(self, args, kwds)
         if args and args[0] is None or not self and not args and self.variable_name() not in kwds:
             return self
+        if args and type(args[0]) in (list, tuple) and len(args[0]) == 1:
+            args = tuple(args[0])
         symbolic = self._ring._symbolic or self._ring._field and getattr(self._ring._inner, "_symbolic", False)
         if args and self.variable_name() in kwds:
             raise TypeError("unsupported mix of keyword and positional arguments")
@@ -909,6 +924,24 @@ class _TowerPolynomial:
             n = _poly._degree_index(degree) + 1
         _poly._admit_terms(n, "Reversing a polynomial")
         return self._ring([self[i] for i in reversed(range(n))])
+
+    def valuation(self, p=None):
+        """The exponent of the lowest term; with a polynomial p of this ring, the largest k with p^k dividing self.
+
+        EXAMPLES::
+
+            sage: s = QQ['s'].gen(); x = QQ['s']['x'].gen(); (x^2*(x + s)^3).valuation(x + s), (x^2*(x + s)).valuation(x), x.valuation(x + s)
+            (3, 2, 0)
+        """
+        from _sage_polyops import _valuation
+
+        def quotient(g, h):
+            try:
+                q, r = g.quo_rem(h)
+            except ArithmeticError:
+                return None
+            return None if r else q
+        return _valuation(self, p, "division by zero polynomial", quotient)
 
     def is_unit(self):
         """Whether the polynomial is a unit: a constant that is one in the

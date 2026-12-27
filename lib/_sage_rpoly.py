@@ -767,6 +767,24 @@ class PolynomialInexact:
         """
         return self._c[0] if self._c else self._ring._base(0)
 
+    def valuation(self, p=None):
+        """The exponent of the lowest term; with a polynomial p of this ring, the largest k with p^k dividing self.
+
+        EXAMPLES::
+
+            sage: x = RR['x'].gen(); (x^3 + x^2).valuation(x), (x^3 + x^2).valuation(), (x + 1).valuation(x)
+            (2, 2, 0)
+        """
+        from _sage_polyops import _valuation
+
+        def quotient(g, h):
+            try:
+                q, r = g.quo_rem(h)
+            except ArithmeticError:
+                return None
+            return None if r else q
+        return _valuation(self, p, "division by zero polynomial", quotient)
+
     def map_coefficients(self, f, new_base_ring=None):
         """Apply f to the nonzero coefficients."""
         from _sage_poly import PolynomialRing
