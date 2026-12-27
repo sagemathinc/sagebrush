@@ -92,11 +92,40 @@ await hostPage("agents-host-full", { ms: 5 }, async (K) => {
     const w = [said(a), await boxes(a)];
     ok(`HF-dont-send-${kind}`, w[0] === 0 && w[1] === 1, "full, taken back before it went: in the box, and never sent", w);
   }
+  // (…its chat made since, the one before it held at the host's door: the person's words are nowhere but there)
+  const dont = (t) => ev(`([...document.querySelectorAll("#log .user")].find((u) => u.innerText.includes(${js(t.slice(0, 30))})).querySelectorAll(".att-actions button").forEach((b) => b.textContent === "Don't send" && b.click()), true)`);
+  for (const ms of [100, 2600]) {
+    const a = big(`fh-first-${ms}`), b = big(`fh-behind-${ms}`); await fresh(); await away(); await K.say(a); await users(1); await K.say(b); await users(2);
+    await fill(); hold("chat.send", "before"); H = K.host(NAME); await came(); await dont(b); await sleep(ms); await die(false);
+    await settled(`HF-dont-send-behind-${ms}`, [a], `full, two that waited, the browser dead ${ms} ms after the second was taken back: the first`); await sleep(1500);
+    const w = [said(b), await boxes(b)];
+    ok(`HF-dont-send-behind-${ms}-box`, w[0] === 0 && w[1] === 1, "…the second: in the box, and never sent", w);
+  }
+  {
+    // (the page is left as pages are, and nothing dies)
+    const a = big("fi-left"); await K.chat(H); await away(); await K.say(a); await users(1); await fill(); await dont(a); await sleep(500);
+    H = K.host(NAME); await K.send("Page.navigate", { url: `${K.origin}/favicon.ico` }); await sleep(500); await K.send("Page.handleJavaScriptDialog", { accept: true }); await sleep(500);
+    await ev(`(localStorage.removeItem("x-fill"), sessionStorage.clear(), true)`); await K.go(`${K.origin}/agents/?ui=next&home&speed=${500 + ++n}`); await until(ON, 30000); await sleep(2500);
+    const w = [said(a), await boxes(a)];
+    ok("HF-dont-send-left", w[0] === 0 && w[1] === 1, "full, taken back, and the page left: in the box, and never sent", w);
+  }
   {
     // (typed while the chat is made: under its new id only where that fits; and it all goes on once there's room)
     const a = big("ff-first"), b = big("ff-next"); await fresh(); hold("chat.create", "before"); await K.say(a); await users(1);
     await K.send("Input.insertText", { text: b }); await sleep(600); await fill(); letIn(); await sleep(1500); await die(false);
     await settled("HF-typed", [a, b], "full, the next one typed as the chat was made");
+  }
+  {
+    // (the draft of a chat no list has yet: another draft that goes as the page starts doesn't take it along)
+    const a = big("fj-unlisted"), id = "unlisted".padEnd(16, "a"); H.stop(); await until(OFF);
+    await K.send("Page.navigate", { url: `${K.origin}/favicon.ico` }); await sleep(400);
+    await ev(`(localStorage.setItem("sagebrush-agents-drafts-v1", ${js(js({ [id]: a, "0gone": "of a chat that is no more" }))}), true)`);
+    await K.go(`${K.origin}/agents/?ui=next&home&speed=${500 + ++n}`); await sleep(1500);
+    await ev(`(document.querySelector('#threads .thost[data-key^="host:"] .tnew-host').click(), true)`); await sleep(500);
+    await K.send("Input.insertText", { text: "other words" }); await sleep(900);
+    const w = [await boxes(a), await boxes("other words"), await boxes("of a chat that is no more")];
+    ok("HF-unlisted", js(w) === "[1,1,0]", "a draft of a host's chat that no list has, its host away: it stays as another is written, and one of no chat goes", w);
+    H = K.host(NAME); await until(ON, 30000);
   }
   {
     // (nothing dies: it's sent, and what the box kept of it goes)

@@ -19,7 +19,7 @@ import { AGENT_NAMES, approvalsOf, HELD_ASKS_MS, HostChats, inShort, keptList, q
 import { chatCache, keepOnlyHosts } from "../../workspace/hostlink/chat-cache";
 import { hostRecords, HOSTS_CHANGED, type HostRecord } from "../../workspace/hostlink/hosts";
 import { IMAGE_NAME } from "../../workspace/image-store";
-import { claim, dropSent, fates, hasSent, keepGoing, keepHeld, notGoing, onlyHere, readSent, shareFate, writeSent, type Fate, type KeptSent } from "../../workspace/hostlink/sent-record";
+import { claim, dropSent, fates, hasSent, keepGoing, keepHeld, notAlone, notGoing, readSent, shareFate, takenAlone, writeSent, type Fate, type KeptSent } from "../../workspace/hostlink/sent-record";
 import { forgetKept, forgetSeen, HOST_CHAT_CHOICE, HOST_CHAT_LISTS, HOST_CHAT_PINS, HOST_DRAFT, HOST_MODELS, HOST_NEW, HOST_SENT, HOSTS_ARRANGED, HOSTS_FORGOTTEN, hostsHidden, ownerSettled, isHostChat, isNewHostChat, linkEpoch, newHostChat } from "../../workspace/hostlink/sign-out";
 import { $, esc, toast } from "./dom";
 import { finish } from "../moves";
@@ -79,7 +79,7 @@ type Live = { record: HostRecord; link: HostLink; chats: HostChats; models: Mode
  *  lost on the way) the host makes it once; `sent`: its first message as last tried, with its id; `named`: by the person;
  *  `made`: its chat there, once the host has made it (it refused what was chosen, or its answer was lost): still this one
  *  until it's written in */
-type Waits = { id: string; text: string; at: number; /** (of a chat made since: it was on its way there) */ went?: true };
+type Waits = { id: string; text: string; at: number; /** (of a chat made since: it was on its way there) */ went?: true; /** (…: the person took it back, and its words are for the box, whose draft had no room) */ taken?: 1 };
 type Draft = { host: string; thread: Thread; choice: Choice; making: boolean; key: string; named?: boolean; sent?: { id: string; text: string }; /** what waits for its host, in the order it was written: each till it goes itself, or is taken back */ queue?: Waits[]; /** the one that goes now, no longer among them; `waited`: it was */ going?: Waits; /** words of its that came back to its box, till they're stored there */ words?: string[]; made?: string; /** when it was last typed in, or begun */ typed?: number; /** the project it was begun in and whatever else the person said (projects.ts), given with its first message */ tags?: string[]; handle?: string };
 
 const live = new Map<string, Live>();
@@ -151,7 +151,7 @@ let handing = 0;
 const notHanded = (gone: (chat: string, id: string) => boolean) => { for (const h of handed.values()) h.rest = h.rest.filter((x) => !gone(h.chat, x.id)); };
 /** …looked at again while there are any. */
 function handOn() {
-  for (const h of handed.values()) for (const x of h.rest) if (!keptGoing(x)) { const m = { host: h.d.host, chat: h.chat, id: x.id, text: x.text }; if (x.went) keepGoing(m); else keepHeld({ ...m, held: x.at }); }
+  for (const h of handed.values()) for (const x of h.rest) if (!x.taken && !keptGoing(x)) { const m = { host: h.d.host, chat: h.chat, id: x.id, text: x.text }; if (x.went) keepGoing(m); else keepHeld({ ...m, held: x.at }); }
   if (!handing && handed.size) handing = window.setTimeout(() => { handing = 0; if (over || !begun) return; handOn(); keepDrafts(); }, 2000);
 }
 /** the longest message that waits in a new chat */
@@ -230,16 +230,18 @@ function restore(k: any): boolean {
 /** One made on its host since, whose messages had no room but here: they're that chat's, as those of the record are, and so
  *  is what's in its box. */
 function handedOver(k: Kept & { key: string; choice: Choice; artifacts: Artifact[] }): boolean {
-  const l = live.get(k.host)!, chat = k.to!, rest = (k.queue ?? []).filter((x) => typeof x?.id === "string" && typeof x.text === "string" && typeof x.at === "number" && !keptGoing(x));
+  const l = live.get(k.host)!, chat = k.to!, rest = (k.queue ?? []).filter((x) => typeof x?.id === "string" && typeof x.text === "string" && (typeof x.at === "number" || !!x.taken) && !keptGoing(x));
   if (handed.has(k.id)) return false;
   handed.set(k.id, { d: { host: k.host, key: k.key, thread: { ...newThread(k.id, "New chat"), artifacts: k.artifacts }, choice: k.choice, making: false }, chat, rest });
   became.set(k.id, chat);
   for (const x of rest) {
     if (known.has(x.id)) continue;
     known.add(x.id);
-    if (x.went) l.chats.unanswered(chat, x.text, x.id, x.at, undefined, undefined, undefined, ++sends); else l.chats.wait(chat, x.text, x.id, { held: x.at, mark: ++sends });
+    if (x.taken) { if (x.went) l.chats.keepTaken(chat, x.text, x.id); }
+    else if (x.went) l.chats.unanswered(chat, x.text, x.id, x.at, undefined, undefined, undefined, ++sends); else l.chats.wait(chat, x.text, x.id, { held: x.at, mark: ++sends });
   }
   moveDraft(k.id, chat);
+  for (const x of rest) if (x.taken) { if (!unsentIn(chat).includes(x.text.trim())) addUnsent(chat, x.text); onceStored(x.id, chat, x.text, () => settled(x.id)); }
   handOn();
   if (l.link.client) void l.chats.open(chat).then(() => l.chats.catchUp(chat));
   return true;
@@ -1120,16 +1122,21 @@ const held = new Set<{ id: string; text: string; mid: string; at: number; steer:
 function hold(id: string, text: string, mid: string, steer = false, turn?: string) { const x = { id, text, mid, at: sends, steer, turn }; held.add(x); return () => void held.delete(x); }
 /** …and in the storage from this moment, if the browser dies instead. False: there's no room for it. */
 function sending(l: Live, chat: string, text: string, id: string, steer = false, turn?: string): boolean { known.add(id); notStored(id); return keepGoing({ host: l.record.id, chat, id, text, steer, turn }); }
+/** Nothing has to keep its words any more. */
+function settled(id: string) { ended.add(id); if ([...handed.values()].some((h) => h.rest.some((x) => x.id === id))) keepDrafts(); }
 /** What became of one, written for the other pages. One that's the person's again is written so at once, and its words go
  *  from the record once they're stored in its chat's box. */
 function fated(l: Live, p: { conversation: string; id: string; text: string }, how: Fate) {
-  ended.add(p.id);
   const may = () => hostRecords().some((x) => x.id === l.record.id && x.paired === l.record.paired);
-  if (!may()) return;
+  if (!may()) return void ended.add(p.id);
   const m = { host: l.record.id, chat: p.conversation, id: p.id, text: p.text };
-  if (how === "there" || storedIn(p.conversation, p.text) || !unsentIn(p.conversation).includes(p.text.trim())) return shareFate(m, how);
-  shareFate(m, "taken"); onlyHere(p.id, true);
-  onceStored(p.id, p.conversation, p.text, () => { if (!may()) return; onlyHere(p.id, false); shareFate(m, how); });
+  if (how === "there" || storedIn(p.conversation, p.text) || !unsentIn(p.conversation).includes(p.text.trim())) { shareFate(m, how); return settled(p.id); }
+  // (no room for it there: where it is still, it's marked in its place, in less than it took)
+  if (!takenAlone(m)) for (const h of handed.values()) {
+    const i = h.rest.findIndex((x) => x.id === p.id);
+    if (i >= 0) { h.rest[i] = { id: p.id, text: p.text, ...(how === "taken" ? { went: true } : {}), taken: 1 } as Waits; keepDrafts(); }
+  }
+  onceStored(p.id, p.conversation, p.text, () => { if (may()) { notAlone(p.id); shareFate(m, how); } settled(p.id); });
 }
 /** The page goes: what's on its way is in its chat after, in doubt, for whether the host has it isn't known (a new chat's
  *  first message: in its box); with its id, as are the ones that got no answer, so one the host has is recognised then,
@@ -1150,7 +1157,7 @@ function keepSent() {
   }
   // (settled in another tab, or taken back there: so it is, whatever this one knows of it)
   const kept = readSent(), done = new Set(kept.filter((x) => x.done).map((x) => x.id)), its = mine.filter((x) => !done.has(x.id));
-  const others = kept.filter((x) => x.done || (!known.has(x.id) && !its.some((m) => m.id === x.id)));
+  const others = kept.filter((x) => x.done || (x.taken && x.alone && !ended.has(x.id) && !its.some((m) => m.id === x.id)) || (!known.has(x.id) && !its.some((m) => m.id === x.id)));
   for (const x of its) if (x.doubt !== undefined && kept.some((k) => k.id === x.id && k.taken)) { delete x.doubt; delete x.held; x.taken = true; }
   for (const x of its) if (x.doubt === undefined && unsentIn(x.chat).includes(x.text) && !afterReload(x.chat).includes(x.text)) x.alone = true;
   // (this page may be shown again, and they be settled then)
@@ -1170,7 +1177,7 @@ function restoreSent(waiting = false) {
     if (x.taken) l.chats.keepTaken(x.chat, x.text, x.id, x.told);
     else if (typeof x.held === "number") l.chats.wait(x.chat, x.text, x.id, { held: x.held, mark: ++sends });
     else l.chats.unanswered(x.chat, x.text, x.id, typeof x.doubt === "number" ? x.doubt : undefined, x.steer, x.passed, typeof x.turn === "string" ? x.turn : undefined, ++sends);
-    if (x.alone) { const have = unsentIn(x.chat); if (!have.includes(x.text)) addUnsent(x.chat, x.text); if (x.taken) onceStored(x.id, x.chat, x.text, () => onlyHere(x.id, false)); }
+    if (x.alone) { const have = unsentIn(x.chat); if (!have.includes(x.text)) addUnsent(x.chat, x.text); if (x.taken) onceStored(x.id, x.chat, x.text, () => { notAlone(x.id); settled(x.id); }); }
   }
 }
 /** What became of any in another tab: so it is here. */
