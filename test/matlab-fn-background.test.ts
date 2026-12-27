@@ -38,6 +38,11 @@ test("background: outputs, arrays of futures, states", () => {
     "finished\nint8\nab\n     2     2\nunavailable\n3\nduration\ndatetime\n");
 });
 
+test("background: a program's function that calls others, with and without values read from a persistent variable", () => {
+  shows("f = parfeval(backgroundPool, @outer, 1, [1 2 3]); disp(fetchOutputs(f))\nfunction r = outer(x)\npersistent p\np = twice([x 4]); r = [twice(p) twice(7)];\nend\nfunction y = twice(x)\ny = 2*x;\nend",
+    "     4     8    12    16    14\n");
+});
+
 test("background: empty, NaN, Inf, complex, integer and large values come back as they are", () => {
   shows("v = {[], zeros(0, 3), [NaN Inf -Inf], 1+2i, uint8([1; 2]), single(0.5), 'text', \"s\", {1, 'a'}, struct('x', 1), true};\nok = true(size(v)); for k = 1:numel(v), r = fetchOutputs(parfeval(backgroundPool, @(x) x, 1, v{k})); ok(k) = isequaln(r, v{k}) && strcmp(class(r), class(v{k})); end, disp(all(ok))\nr = fetchOutputs(parfeval(backgroundPool, @(n) 1:n, 1, 200000)); disp(sum(r) == 200000*200001/2)",
     "   1\n   1\n");

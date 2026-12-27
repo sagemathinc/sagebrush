@@ -66,7 +66,7 @@ class _Profiler:
         if self.history != "off" and len(self.events) < self.size:
             self.events.append((out, e.index, _time.time() if self.history == "timestamp" else 0.0))
 
-    def call(self, f, nargout, args):
+    def call(self, f, nargout, args, fresh=False):
         e = self.entry(f)
         parent = self.stack[-1] if self.stack else None
         clock = _CLOCKS[self.timer]
@@ -82,7 +82,7 @@ class _Profiler:
         self.event(0, e)
         t0 = clock()
         try:
-            return _plain(f, nargout, args)
+            return _plain(f, nargout, args, fresh)
         finally:
             dt = clock() - t0
             e.active -= 1
@@ -98,7 +98,7 @@ class _Profiler:
 
     def start(self):
         self.on = True
-        _m.Function.call = lambda f, nargout, args: _p.call(f, nargout, args)
+        _m.Function.call = lambda f, nargout, args, fresh=False: _p.call(f, nargout, args, fresh)
 
     def stop(self):
         self.on = False

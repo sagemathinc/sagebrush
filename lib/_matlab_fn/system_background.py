@@ -632,11 +632,11 @@ def _calls_watched():
         init(self, *args, **kw)
         made.add(self)
 
-    def watched(self, nargout, args):
+    def watched(self, nargout, args, fresh=False):
         if self.f.__name__.startswith("_nf_") and self not in made:
             raise _Stop("a nested function (%s) of the program can't run in the background: it would change the variables it shares "
                         "with the function around it. Use a local function, and pass them as arguments. This is not supported." % self.name)
-        return call(self, nargout, args)
+        return call(self, nargout, args, fresh)
 
     def end():
         F.__init__, F.call = init, call
