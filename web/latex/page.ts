@@ -117,6 +117,8 @@ const BANNER_OFF = "sagebrush-latex-banner-dismissed";
 
 // (sandbox: the hosting page's runner and kernel classes, for Run, boot.ts; none, Run says why it can't run)
 type Host = {
+  /** in a frame whose address has an id of its own (boot-place.ts): that id, and the document it stands for */
+  named?: { at: string; fid: string };
   ws: Workspace; fid: string; back(): void; sandbox?: { WorkerKernel: unknown; RunnerWorker: unknown } | null;
   /** The File menu drawn into `menu` by the notebook page's own one (boot.ts texFileMenu, U0); its key handler returned */
   fileMenu?(menu: HTMLElement, o: { print(): void; close(): void; text(): string | null; save(): Promise<void> }): (e: KeyboardEvent) => void;
@@ -239,6 +241,9 @@ let fenceEnd = () => {}, fenceSettled: Promise<void> = Promise.resolve(), fenceW
 let fenceOff: (() => void) | null = null;
 // (a file opened in place, as the latest mount opens one: for the navigation owner below)
 let openFile: ((fid: string) => void) | null = null;
+/** The document the address names. */
+let named: Host["named"];
+const asked = (): string | null => { const t = new URLSearchParams(location.search).get("tex"); return named && t === named.at ? named.fid : t; };
 // (back to the entry shown by its key, or to `key`, the traversal tagged: its token)
 const traverseShown = (nav: any, failed: () => void, key = shownKey) => {
   const tok = ++retTok; retPending = tok;
@@ -306,7 +311,7 @@ const fenceStale = (ev: PopStateEvent) => {
     fenceTok = 0; retPending = 0; returning = false;
     const off = fenceOff; fenceWake = fenceOff = null; off?.();
     fenceDone(); intent();
-    const t = new URLSearchParams(location.search).get("tex");
+    const t = asked();
     if (t && openFile) openFile(t); else location.reload();
     return;
   }
@@ -338,6 +343,7 @@ const LEAVE_LOST = "Your last changes couldn't be saved, and this browser couldn
 
 export async function mount(root: HTMLElement, host: Host): Promise<void> {
   mark("tex-mount", {});
+  named = host.named;
   // (the editor shown is closed first: its pending edits written, or durable in its drafts, before this file is read)
   const my = ++mounts;
   // (the fence's listener: once, before any mount's own, so a stale landing it takes never reaches them)
@@ -553,7 +559,7 @@ export async function mount(root: HTMLElement, host: Host): Promise<void> {
     landOff?.();
     const onLand = (ev: PopStateEvent) => {
       // (no editor of this mount left to take it (a fast close): the newer entry's file opened here)
-      if (returning && !landsHere(ev.state)) { supersede(); const t = new URLSearchParams(location.search).get("tex"); if (t) openHere(t); else location.reload(); return; }
+      if (returning && !landsHere(ev.state)) { supersede(); const t = asked(); if (t) openHere(t); else location.reload(); return; }
       if (returning) { returning = false; if (!isShown()) pushShown(); else noteShown(); }
       landed();
     };
@@ -581,7 +587,7 @@ export async function mount(root: HTMLElement, host: Host): Promise<void> {
     else { pushShown(); landed(); }
   };
   window.addEventListener("popstate", (ev) => {
-    const t = new URLSearchParams(location.search).get("tex");
+    const t = asked();
     const st = ev.state && typeof ev.state === "object" ? ev.state : null;
     // (a return under way: its landing; or a newer Back or Forward, which goes on below in its place)
     if (returning) {
