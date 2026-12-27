@@ -47,7 +47,7 @@
   "class": "none",
   "owner": "Magma compatibility",
   "reason": "MaximalOrder is an intrinsic's name, not a cap: call-position lists, its argument dispatch and docstring"
- },
+  },
  "src/magma.ts :: refuse :: if (bracketDepth(nested) <= MAX_PY_NEST - Math.ceil(this.ind.length / 4 / 5)) return nested; #0": {
   "class": "1",
   "disposition": {
