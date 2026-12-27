@@ -368,15 +368,16 @@ ones, but not `KeyboardInterrupt` (Ctrl-C) or `SystemExit`.
   - `sum` and `prod` of integers are double unless `'native'` is given (as
     MATLAB's documentation says). In the integer class (`'native'`, `cumsum`,
     `cumprod`) every step saturates: `sum(int8([100 100 -100]), 'native')` is 27.
-- **`colon`** (lib/_matlab_colon.py) computes `a:d:b` by Sagebrush's own
-  rule, since the documentation gives none for steps that are not whole
-  numbers. If a, d and b are the doubles nearest decimals of at most 15
-  digits, with b on their grid, the number of elements is that of the
-  decimals (proved in the module). Numbers that read as such decimals give
-  the doubles nearest the decimal elements: `0:0.1:1` holds exactly the
-  literals 0.3 and 0.7, where MATLAB can differ in an element's last digit.
-  A computed end point close enough to the grid counts as on it, so
-  `0:0.1:1-eps` has 11 elements. A NaN operand gives one element, NaN. **`linspace`** follows its
+- **`colon`** (lib/_matlab_colon.py): element k of `a:d:b` is `a + k*d` in
+  double arithmetic, the product rounded and then the sum, and the last one is
+  b where the step lands on it. The documentation of `find` prints that no
+  element of `0:0.1:1` equals 0.3, which this gives (0.30000000000000004); it
+  gives no rule, so other elements can differ from MATLAB's in the last digit.
+  The number of elements is Sagebrush's own rule for steps that are not whole:
+  if a, d and b are decimals of at most 15 digits, it is that of the
+  decimals (proved in design/matlab-ranges.md). A computed end point close enough
+  to the grid counts as on it, so `0:0.1:1-eps` has 11 elements. A NaN operand
+  gives one element, NaN. **`linspace`** follows its
   documentation: the spacing (x2 - x1)/(n - 1), both ends included.
   **`rand`** gives MATLAB's numbers: the Mersenne twister seeded
   with 5489, as `rng default` does, and so do `randi` and `randperm(n)`.

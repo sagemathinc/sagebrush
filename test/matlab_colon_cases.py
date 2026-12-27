@@ -1,6 +1,6 @@
 """Tests of lib/_matlab_colon.py (a:d:b): [part [seed [seconds]]]
 
-Parts: fixed, count, single, computed, chains, chains1, extreme, array; without arguments all of them.
+Parts: fixed, count, single, computed, chains, chains1, ends, extreme, array; without arguments all of them.
 The truth is computed here from the decimals as written, in Fractions/whole
 numbers, independently of the module.
 """
@@ -13,7 +13,6 @@ from fractions import Fraction as F
 import numpy as np
 
 import _matlab_colon as cr
-
 plan, element, array = cr.plan, cr.element, cr.array
 
 
@@ -54,7 +53,35 @@ def same(p):
     return v
 
 
+def pages():
+    """Every printed result found on MathWorks' help pages (design/matlab-ranges.md, 1)."""
+    y = same(plan(0, .1, 1))                                    # find
+    if np.flatnonzero(y == .3).size or \
+            np.flatnonzero(abs(y - .3) < .001).tolist() != [3]:
+        fail("find page", y)
+
+    def shows(t, want):
+        got = same(plan(*t))
+        if ["%.4f" % x for x in got] != ["%.4f" % x for x in want]:
+            fail("page", t, got)
+        return got
+    shows((0, .1, 1), [i / 10 for i in range(11)])              # colon
+    shows((10, -2, 0), [10, 8, 6, 4, 2, 0])
+    if plan(0, .3, 1).n != 4:
+        fail("0:0.3:1")
+    if shows((1, -.2, 0), [1, .8, .6, .4, .2, 0])[-1] != 0:     # for
+        fail("for page")
+    v = shows((0, 1 / 3, 1), [0, 1 / 3, 2 / 3, 1])              # isuniform
+    if abs(np.diff(v) - np.diff(v).mean()).max() > 4 * math.ulp(1.0):
+        fail("isuniform page")
+    shows((1, .2, 2.1), [1, 1.2, 1.4, 1.6, 1.8, 2])    # creating matrices
+    shows((-2.5, 1, 2.5), [-2.5, -1.5, -.5, .5, 1.5, 2.5])
+    shows((.5, 1, 3.5), [.5, 1.5, 2.5, 3.5])                    # sym.colon
+
+
 def fixed():
+    pages()
+
     def is_(got, want):
         if list(map(repr, got)) != list(map(repr, want)):
             fail(got, "wanted", want)
@@ -64,14 +91,19 @@ def fixed():
             a, d, b = f32(a), f32(d), f32(b)
         return same(plan(a, d, b, single)).tolist()
 
-    is_(full(0, .1, .5), [0.0, .1, .2, .3, .4, .5])
-    is_(full(0, .1, 1), [i / 10 for i in range(11)])
+    def way(a, d, n, b):
+        return [a + k * d for k in range(n)] + [b]
+
+    is_(full(0, .1, .5), way(0.0, .1, 5, .5))
+    is_(full(0, .1, 1), way(0.0, .1, 10, 1.0))
     is_(full(0, .1, .3), [0.0, .1, .2, .3])
-    is_(full(1, -.1, 0), [i / 10 for i in range(10, -1, -1)])
+    is_(full(1, -.1, 0), way(1.0, -.1, 10, 0.0))
     is_(full(0, -.1, -.3), [0.0, -.1, -.2, -.3])
-    is_(full(-1, .1, 1), [i / 10 for i in range(-10, 11)])
-    is_(full(0, .1, .55), [0.0, .1, .2, .3, .4, .5])
-    is_(full(100, .1, 100.3), [100.0, 100.1, 100.2, 100.3])
+    is_(full(-1, .1, 1), way(-1.0, .1, 20, 1.0))
+    if element(plan(-1, .1, 1), 10) != 0:
+        fail("-1:0.1:1 misses 0")
+    is_(full(0, .1, .55), way(0.0, .1, 5, 5 * .1))
+    is_(full(100, .1, 100.3), way(100.0, .1, 3, 100.3))
     is_(full(0, 1, 5), [0.0, 1.0, 2.0, 3.0, 4.0, 5.0])
     is_(full(0, 2, 5.5), [0.0, 2.0, 4.0])
     is_(full(3, 1, 3), [3.0])
@@ -80,6 +112,15 @@ def fixed():
                        (100, .1, 100.3, 4), (0, .01, 1, 101)):
         if len(full(a, d, b, True)) != n:
             fail("single", a, d, b)
+    # Ends plainly before the next element, all numbers stored exactly.
+    for a, d, b, n in ((1e6, 1.5, 1000001.375, 1), (1e6, 1.5, 1000001.4375, 1),
+                       (1e6, 1.5, 1000001.5, 2), (1000000.5, 1.5, 1000001.9375, 1),
+                       (-1e6, -1.5, -1000001.375, 1), (1e6, 1.7, 1000001.5, 1),
+                       (0, .25, .9999, 4), (0, .1, .9999, 10)):
+        if len(full(a, d, b, True)) != n:
+            fail("single end", a, d, b, "wanted", n)
+    if full(1e15, 1.5, 1e15 + 1.375) != [1e15]:
+        fail("double end")
     # Ends and steps that were computed.
     is_(full(0, .1, .7 - .4), [0.0, .1, .2, .7 - .4])
     is_(full(0, .1, .1 + .2), [0.0, .1, .2, .1 + .2])
@@ -120,10 +161,18 @@ def fixed():
                 fail(t, e)
         else:
             fail("no error", t)
+    try:
+        array(plan(0, 1e-300, 1e300))
+    except ValueError as e:
+        if str(e) != cr.TOO_LARGE:
+            fail(e)
+    else:
+        fail("no error for a huge array")
     # Ends whose difference overflows; whole numbers near 2**53; -0.
     big = sys.float_info.max
     is_(full(-big, big, big), [-big, 0.0, big])
-    is_(full(big, -big / 2, -big), [big, big / 2, 0.0, -big / 2, -big])
+    is_(full(big, -big / 2, -big), [big, big / 2, 0.0,
+         (big / 2 - 3 * (big / 4)) * 2, -big])    # the product rounded, in halves
     t = 2.0 ** 53
     is_(full(t - 7, 7, t - 1), [t - 7])
     is_(full(t - 14, 7, t), [t - 14, t - 7, t])
@@ -180,12 +229,13 @@ def count(rnd, stop, single=False):
             x = element(p, k)
             if not single and 0 <= e and e + digits <= 15 and x != (i + k * j) * 10 ** e:
                 fail("whole", p, k)
-            # The decimal a person means, rounded once.
-            want = float(F(i + k * j) * F(10) ** e)
-            if single:
-                x, want = f32(x), f32(want)
-            if x != want:
-                fail("not the decimal meant", (i, j, m), e, k, x, want)
+            # Near the decimal meant: a and d as stored, and two roundings.
+            want = F(i + k * j) * F(10) ** e
+            u = F(1, 2 ** (24 if single else 53))
+            near = u * (abs(F(a)) + k * abs(F(d))) + F(1, 2 ** 53) * (
+                k * abs(F(d)) + abs(F(x))) + u * abs(F(b)) * 4 * (k == n - 1)
+            if abs(F(x) - want) > near * F(33, 32):
+                fail("accuracy", (i, j, m), e, k, x)
     return done
 
 
@@ -244,7 +294,7 @@ def chain(rnd, v, k, size, to):
 
 def chains(rnd, stop, single=False):
     """a, d, b each by 0 to 3 operations on sizes up to twice the result
-    (NOTES 2.7); the exact fractions tell the count."""
+    (design/matlab-ranges.md, 2.7); the exact fractions tell the count."""
     u = F(1, 2 ** (24 if single else 53))
     done = skipped = 0
 
@@ -275,12 +325,103 @@ def chains(rnd, stop, single=False):
                for v, V in ((a, A), (d, D), (b, B))):
             skipped += 1
             continue
+        # An end short by over |d|/10**4 counts as short on purpose.
+        if abs(F(a) + N * F(d) - F(b)) * 10 ** 4 > abs(F(d)):
+            skipped += 1
+            continue
         p = plan(a, d, b, single)
         if p.n != N + 1:
             fail("chain", a, d, b, "got", p.n, "wanted", N + 1)
         if done % 4 == 0:
             ordered(p, some(p.n, rnd), d, single)
-    print("   (%d with a computed number that looks short)" % skipped)
+    print("   (%d skipped: a computed number that looks short, or a gap over |d|/10^4)" % skipped)
+    return done
+
+
+def rule(a, d, b, single):
+    """The count by design/matlab-ranges.md, 2, written again in Fractions."""
+    bits, low = (24, -149) if single else (53, -1074)
+    u = F(1, 2 ** bits)
+    fa, fd, fb = F(a), F(d), F(b)
+
+    def errors(v):
+        v = abs(v)
+        if v == math.floor(v) and v <= 2.0 ** bits:
+            return F(0), F(0), True
+        half = F(2) ** max(math.frexp(v)[1] - bits, low) / 2
+        if v >= (2.0 ** -126 if single else 2.0 ** -1022) and short(v, single):
+            if F("%.5e" % v if single else "%.14e" % v) == F(v):
+                half = F(0)
+            return half, half, True
+        return half, max(half, 16 * u * F(v) + F(1, 2 ** 1075)), False
+
+    (ha, ea, sa), (hd, ed, sd), (hb, eb, sb) = map(errors, (a, d, b))
+    q = (fb - fa) / fd
+    n = math.floor(q)
+    past = (n + 1 - q) * abs(fd)
+    if q == n or 2 * past >= abs(fd):
+        return n + 1
+    s = b - a
+    if single:
+        s = f32(s)
+    s = abs(F(s) - (fb - fa)) if hd and math.isfinite(s) else F(0)
+    close = past <= abs(fd) / 10 ** 4
+    short3 = sa and sd and sb
+    whole = d == math.floor(d) and abs(d) <= 2.0 ** bits
+    if past <= max(ha + hb, s) + (n + 1) * hd and (hd or short3 or close):
+        return n + 2
+    if close and not short3 and not whole and \
+            past <= max(ea + eb, s) + (n + 1) * ed:
+        return n + 2
+    return n + 1
+
+
+def ends(rnd, stop):
+    """a, d exact, b any number near an element: the count is that of
+    fix((b-a)/d), unless b is within |d|/10**4 or is the nearest float; and
+    whole numbers as the integer classes hold them, up to 2**53."""
+    done = 0
+    while done & 255 or time.time() < stop:
+        done += 1
+        single = rnd.random() < .6
+        bits = 24 if single else 53
+        sign = rnd.choice((1, -1))
+        if rnd.random() < .3:
+            top = rnd.choice((2 ** 7, 2 ** 15, 2 ** 23, 2 ** 31, 2 ** bits))
+            top = min(top, 2 ** bits) - 1
+            i, m = rnd.randint(-top, top), rnd.randint(-top, top)
+            j = rnd.randint(1, max(1, int(10 ** rnd.uniform(0, 6)))) * sign
+            want = max((m - i) // j + 1, 0)
+            p = plan(i, j, m, single)
+            if p.n != want:
+                fail("whole", i, j, m, p.n, want)
+            if want and element(p, want - 1) != i + (want - 1) * j:
+                fail("whole element", i, j, m)
+            if 0 < want <= 100 and \
+                    same(p).tolist() != list(range(i, m + sign, j)):
+                fail("whole array", i, j, m)
+            continue
+        a = float(rnd.randint(-10 ** rnd.randint(0, 6), 10 ** 6))
+        if not single:
+            a *= 10 ** rnd.randint(0, 9)
+        d = rnd.choice((.5, .25, 1.5, 2.5, .75, .125, 3.0, 1.0)) * sign
+        n = int(10 ** rnd.uniform(0, 4))
+        b = F(a) + n * F(d) - F(d) * F(rnd.choice(
+            (0, 1, 10, 100, rnd.randint(1, 499))), 1000)
+        b = f32(float(b)) if single else float(b)
+        q = (F(b) - F(a)) / F(d)
+        if q < 0:
+            continue
+        p = plan(a, d, b, single)
+        m = math.floor(q)
+        past = (m + 1 - q) * abs(F(d))
+        if p.n not in (m + 1, m + 2):
+            fail("ends", a, d, b, p.n)
+        near = F(float(np.spacing(np.float32(abs(b))))) / 2 if single \
+            else F(math.ulp(b)) / 2
+        if p.n == m + 2 and past > near and past * 10 ** 4 > abs(F(d)):
+            fail("past a plain end", a, d, b)
+        ordered(p, some(p.n, rnd), d, single)
     return done
 
 
@@ -318,24 +459,15 @@ def extreme(rnd, stop):
             if p.n:
                 fail("not empty", a, d, b)
             continue
-        q = (F(b) - F(a)) / F(d)
-        n = math.floor(q)
-        if p.n - 1 not in (n, n + 1):
-            fail("count", a, d, b, p.n, float(q))
-        if p.n - 1 == n + 1:
-            past = (n + 1 - q) * abs(F(d))
-            def exact(v):
-                return abs(v) <= 2.0 ** 53 and v == math.floor(v)
-
-            def err(v):
-                half = F(math.ulp(v)) / 2
-                if exact(d) or exact(v) or short(v) and abs(v) >= 2.0 ** -1022:
-                    return half
-                return max(half, abs(F(v)) / 2 ** 49 + F(1, 2 ** 1075))
-            tol = err(a) + err(b) + (n + 1) * err(d)
-            wide = abs(F(b) - F(a)) / 2 ** 53 + (n + 1) * F(math.ulp(d)) / 2
-            if past > max(tol, wide) or 2 * past >= abs(F(d)):
-                fail("added", a, d, b)
+        if p.n != rule(a, d, b, False):
+            fail("count", a, d, b, p.n)
+        a1, d1, b1 = f32(a), f32(d), f32(b)
+        if d1 and all(map(math.isfinite, (a1, d1, b1))) and \
+                (b1 - a1) * d1 > 0:
+            p1 = plan(a1, d1, b1, True)
+            if p1.n != rule(a1, d1, b1, True):
+                fail("count in single", a1, d1, b1, p1.n)
+            ordered(p1, some(p1.n, rnd), d1, True)
         ordered(p, some(p.n, rnd), d)
         if p.n <= 200:
             same(p)
@@ -386,6 +518,7 @@ PARTS = {
     "computed": computed,
     "chains": chains,
     "chains1": lambda r, s: chains(r, s, True),
+    "ends": ends,
     "extreme": extreme,
     "array": arrays,
 }
@@ -393,7 +526,7 @@ PARTS = {
 if __name__ == "__main__":
     which = sys.argv[1] if len(sys.argv) > 1 else "all"
     seed = int(sys.argv[2]) if len(sys.argv) > 2 else 1
-    seconds = float(sys.argv[3]) if len(sys.argv) > 3 else 6
+    seconds = float(sys.argv[3]) if len(sys.argv) > 3 else 5
     for name in PARTS if which == "all" else [which]:
         t = time.time()
         got = PARTS[name](random.Random(seed), t + seconds)

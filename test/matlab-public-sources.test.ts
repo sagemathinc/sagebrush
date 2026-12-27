@@ -18,7 +18,7 @@ function cases(name: string, args: string[], want: RegExp): void {
   assert.equal(r.status, 0, r.stdout + r.stderr);
   assert.match(r.stdout, want);
 }
-for (const part of ["fixed", "count", "single", "computed", "chains", "chains1", "extreme", "array"])
+for (const part of ["fixed", "count", "single", "computed", "chains", "chains1", "ends", "extreme", "array"])
   test(`a:d:b against exact arithmetic: ${part}`, () => cases("colon", [part, "1", "4"], /^\w+ +seed 1: \d+ cases ok/m));
 test("the rank rule and the basic solution", () => cases("rank", [], /^\d+ checks passed$/m));
 test("mat2str's text read back", () => cases("mat2str", [], /^\d+ checks passed$/m));
@@ -58,6 +58,41 @@ for i = 1:size(L, 1)
 end
 `);
   assert.equal(out, "11 1 1 1\n11 1 1 1\n41 1 1 1\n7 1 1 1\n9 1 1 1\n201 1 1 1\n0 1 1 1\n1 1 1 1\n8 1 1 1\n5 1 1 1\n");
+});
+
+test("ranges with decimal steps: loops, compiled loops and vectors have the same elements, a + k d but for the last", () => {
+  const out = matlab(`function r = walk(a, d, b) %#jit
+r = zeros(1, 0); k = 0;
+for t = a:d:b, k = k + 1; r(k) = t; end
+end
+function r = plain(a, d, b)
+r = zeros(1, 0);
+for t = a:d:b, r(end+1) = t; end
+end
+bad = 0; count = 0;
+for s = [10 100 1000 3 7]
+  for i = [1 2 3 7 12 25]
+    for a = [0 1 -1 .3 2.5 -17/s 100.1]
+      for m = [0 1 3.5 10 41 70]
+        for sgn = [1 -1]
+          d = sgn * i / s; b = a + m * d; v = a:d:b; n = numel(v); w = a + (0:n-1) * d;
+          ok = isequal(v, walk(a, d, b)) && isequal(v, plain(a, d, b)) && n == floor(m) + 1 && isequal(v(1:n-1), w(1:n-1)) && abs(v(n) - w(n)) < 1e-12;
+          bad = bad + ~ok; count = count + 1;
+        end
+      end
+    end
+  end
+end
+fprintf('%d of %d\\n', bad, count);
+`);
+  assert.equal(out, "0 of 2520\n");
+});
+
+// (MathWorks' pages of find and of for; the last count follows from colon's fix((k-j)/i) = 0, the three numbers being exact)
+test("ranges: what the documentation prints", () => {
+  assert.equal(matlab(said(["size(find((0:0.1:1) == 0.3))", "find(abs((0:0.1:1) - 0.3) < 0.001)", "numel(0:0.3:1)", "numel(single(1000000):single(1.5):single(1000001.375))"])) +
+    matlab("for v = 1.0:-0.2:0.0, end\nfprintf('%d %d\\n', v == 0, numel(1.0:-0.2:0.0));\n"),
+  "[1 0]\n4\n4\n1\n1 6\n");
 });
 
 test("ranges: a NaN operand, empty and undefined ones", () => {
