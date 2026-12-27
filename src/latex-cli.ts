@@ -57,7 +57,7 @@ import * as programmingCode from "../web/latex/engine/programming.mjs";
 import * as pythontexCode from "../web/latex/engine/pythontex.mjs";
 import { itemKey, MAX_RESULT, WRAPPER_VERSION, depsOf, safeRel, DEPS_MAX, DEPS_BYTES, staleOfSync, readComplete, BLOCKED } from "../web/latex/engine/sagetex.mjs";
 import { PAGE_CSS } from "../web/latex/style";
-import { imageCandidates, graphicsPathOf, notFoundWhy, sniffImage, admitImageBytes, IMAGE_EXTS } from "../web/latex/images";
+import { imageCandidates, imageRef, notFoundWhy, sniffImage, admitImageBytes, IMAGE_EXTS } from "../web/latex/images";
 import { engineInputs, admitInput, includedCount, citesDiffer, citesWanted, INPUT_BOUNDS, type Known } from "../web/latex/inputs";
 import { bblFor } from "../web/latex/bib";
 import { checkResult, checkText, lineOf, type CheckResult, type ImageReport } from "../web/latex/check";
@@ -250,7 +250,7 @@ export function renderTex(file: string, text: string): { result: CheckResult; ht
   let docReal: string | null = null;
   try { docReal = realpathSync(resolve(file)); } catch {}
   const toWs = (p: string) => "/" + relative(root, p).split(sep).join("/"), toDisk = (w: string) => join(root, ...w.slice(1).split("/"));
-  const doc = docReal && inRoot(docReal) ? toWs(docReal) : null, dirs = graphicsPathOf(text);
+  const doc = docReal && inRoot(docReal) ? toWs(docReal) : null;
   // (\input and \include, inputs.ts: the files the document asks for, read from the same folder by the same rules (inside
   //  it by their real paths), until it asks for no new one; a .tex outside the folder reads none)
   const known = new Map<string, Known>();
@@ -280,9 +280,9 @@ export function renderTex(file: string, text: string): { result: CheckResult; ht
   }
   { const { ei } = inputsNow(), want = citesWanted(first.cites); if (citesDiffer(ei.cited, want)) cited = want; }
   let kept = 0;
-  for (const name of first.imageRefs as string[]) {
-    const c = doc ? imageCandidates(name, doc, dirs) : { ok: false as const, why: "the .tex is outside the folder the command runs in: run it from a folder that holds it" };
-    if (!c.ok) { images[name] = { why: c.why }; imgReport.push({ name, found: false, why: c.why }); continue; }
+  for (const ref of first.imageRefs as string[]) {
+    const { name, dirs } = imageRef(ref), c = doc ? imageCandidates(name, doc, dirs) : { ok: false as const, why: "the .tex is outside the folder the command runs in: run it from a folder that holds it" };
+    if (!c.ok) { images[ref] = { why: c.why }; imgReport.push({ name, found: false, why: c.why }); continue; }
     let got: { path: string; url: string } | { why: string } | null = null;
     for (const local of c.paths.map(toDisk)) {
       if (!existsSync(local)) continue;
@@ -318,10 +318,10 @@ export function renderTex(file: string, text: string): { result: CheckResult; ht
     if ("url" in got) {
       const url = "data:application/x-sb-latex-cli-asset," + imageAssets.size;
       imageAssets.set(url, { data: got.url, name });
-      images[name] = url;
+      images[ref] = url;
       imgReport.push({ name, found: true, path: got.path });
     }
-    else { images[name] = got; imgReport.push({ name, found: false, why: got.why }); }
+    else { images[ref] = got; imgReport.push({ name, found: false, why: got.why }); }
   }
   // (the code items' results, from `sagebrush latex run`'s file beside it, for the items still as they were run)
   const saved = readResults(file);

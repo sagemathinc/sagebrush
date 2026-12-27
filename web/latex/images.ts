@@ -26,18 +26,16 @@ function resolveRel(from: string, rel: string): string | null {
   try { return normPath("/" + out.join("/")); } catch { return null; }
 }
 
-/** The folders of a \graphicspath{{dir/}{../figs/}} in the preamble (the last one, as LaTeX keeps the last), in order;
- * comments are skipped. */
-export function graphicsPathOf(text: string): string[] {
-  const pre = String(text).slice(0, 2 ** 20).split(/\\begin\s*\{document\}/)[0].replace(/(^|[^\\])%.*$/gm, "$1");
-  let last: string[] = [];
-  for (const m of pre.matchAll(/\\graphicspath\s*\{((?:\s*\{[^{}]*\})*)\s*\}/g)) last = [...m[1].matchAll(/\{([^{}]*)\}/g)].map((d) => d[1].trim()).filter(Boolean).slice(0, 16);
-  return last;
+/** A picture as the engine asks for it (its imageRefs): the name as written, and the folders of the \graphicspath in
+ * force there (engine/render.mjs), which the same name can have others of elsewhere. */
+export function imageRef(ref: string): { name: string; dirs: string[] } {
+  const [name, ...dirs] = ref.split("\0");
+  return { name, dirs };
 }
 
 /** The workspace paths an \includegraphics argument may name, in the order LaTeX tries them: relative to the opened
- * file's folder, then to each \graphicspath folder (`dirs`, themselves relative to the file's folder), each as written
- * and then with each allowed extension; and the folders searched. Or why it names none. A name may go up ("../x.png")
+ * file's folder, then to each \graphicspath folder (`dirs`, themselves relative to the file's folder), as written, then
+ * with each allowed extension in turn (a plot.png in a later folder before a plot.jpg in the first); and the folders searched. Or why it names none. A name may go up ("../x.png")
  * as TeX's may, but never above the workspace's top folder; a leading "/" is that top folder (`root`; William, Nov 2:
  * never the real filesystem's), searched alone, as TeX searches an absolute name; never a URL or a backslash. */
 export function imageCandidates(arg: string, docPath: string, dirs: string[] = [], root = "/"): { ok: true; paths: string[]; searched: string[] } | { ok: false; why: string } {
@@ -72,18 +70,21 @@ function candidates(arg: string, docPath: string, dirs: string[], root: string, 
   if (s.includes("\\")) return { ok: false, why: "a backslash: write the path with / (e.g. figs/" + s.replace(/^.*[\\/]/, "") + ")" };
   if (/%(2f|2e|5c)/i.test(s)) return { ok: false, why: "not a file name" };
   const folder = parentOf(docPath);
-  const searched: string[] = [], paths: string[] = [];
+  const searched: string[] = [], bases: string[] = [];
   // (a leading "/": the top folder alone; else the file's folder, then \graphicspath's, never an absolute one or a URL)
   for (const d of s.startsWith("/") ? [null] : ["", ...dirs]) {
     if (d !== null && (d.startsWith("/") || d.includes("\\") || /^[A-Za-z][A-Za-z0-9+.-]*:/.test(d))) continue;
     const dir = d === null ? root : d === "" ? folder : resolveRel(folder, d);
     if (dir === null) continue;
     const base = resolveRel(dir, s);
-    if (base === null || base === "/" || paths.includes(base) || (s.startsWith("/") && base !== root && !base.startsWith(root === "/" ? "/" : root + "/"))) continue;
+    if (base === null || base === "/" || bases.includes(base) || (s.startsWith("/") && base !== root && !base.startsWith(root === "/" ? "/" : root + "/"))) continue;
     // (the folder the file would be in: "../x.png" is looked for in the parent)
     if (!searched.includes(parentOf(base))) searched.push(parentOf(base));
-    paths.push(...names(base));
+    bases.push(base);
   }
+  // (every folder for one spelling before the next)
+  const all = bases.map(names), paths: string[] = [];
+  for (let k = 0; all.some((l) => k < l.length); k++) for (const l of all) if (k < l.length && !paths.includes(l[k])) paths.push(l[k]);
   if (!paths.length) return { ok: false, why: "above the workspace's top folder" };
   return { ok: true, paths, searched };
 }

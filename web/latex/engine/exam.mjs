@@ -18,11 +18,19 @@ function value(s) {
   return /^(?:\d+\.?\d*|\.\d+)$/.test(s) ? Number(s) : NaN;
 }
 
+// (examdoc 7: answers are printed with the option answers or \printanswers, which \ifprintanswers tells: the machine's
+//  test, and the renderer's switch, each local to its group)
+const print = (on) => function () { this.letTo(this.csTok("ifprintanswers"), this.csTok(on ? "iftrue" : "iffalse")); this.emit(this.csTok(on ? "printanswers" : "noprintanswers")); };
+export const CLASS_COMMANDS = [[/^exam$/, [["printanswers", print(true)], ["printanswerstrue", print(true)], ["noprintanswers", print(false)], ["printanswersfalse", print(false)],
+  "solutiontitle", "framedsolutions", "unframedsolutions", "shadedsolutions"], (m, opt) => m.letTo(m.csTok("ifprintanswers"), m.csTok(/(^|[[,\s])answers\s*($|[\],])/.test(opt) ? "iftrue" : "iffalse"), true)]];
+// (what an answer leaves when it isn't printed)
+const blanks = { solution: "", solutionorbox: "makeemptybox", solutionorlines: "fillwithlines", solutionordottedlines: "fillwithdottedlines", solutionorgrid: "fillwithgrid" };
+
 function collect(R, root) {
   const totals = { numquestions: 0, numparts: 0, numsubparts: 0, numsubsubparts: 0, numbonusquestions: 0, numpoints: 0, numbonuspoints: 0 };
   const questions = new Map();
   // The switches also affect the questions after a parts environment ends.
-  let add = false, decimals = false;
+  let add = false, decimals = false, answers = false;
   function scan(nodes, question, list, number = 0) {
     let start = 0, item;
     const end = (i) => {
@@ -32,9 +40,9 @@ function collect(R, root) {
     };
     for (let i = 0; i < nodes.length; i++) {
       const n = nodes[i], name = R.csName(n);
-      if (n.t === "cls") add = (n.opt || "").split(",").some((x) => x.trim() === "addpoints");
+      if (n.t === "cls") { const o = (n.opt || "").split(",").map((x) => x.trim()); add = o.includes("addpoints"); answers = o.includes("answers"); }
       if (name === "addpoints" || name === "noaddpoints") add = name === "addpoints";
-      if (list && n.t === "C" && n.name === "question" && !list.depth) number = n.v;
+      if (list && n.t === "C" && n.name === "question" && !list.depth) number = n.add ? number + n.v : n.v;
       // A brace group can contain whole items. Share the enclosing list's numbering,
       // but keep the group intact for rendering local styles and unit names.
       if (list && n.t === "g") {
@@ -95,12 +103,12 @@ function collect(R, root) {
     if (!decimals && n % 1 === 0.5) return (Math.floor(n) || "") + "½";
     return String(Number(n.toPrecision(15)));
   }
-  return { totals, questions, amount };
+  return { totals, questions, amount, answers };
 }
 
 export function install({ alph, roman, cssDim, fitsBoxes }) {
   return function prepare(R, nodes) {
-    const { totals, questions, amount } = collect(R, nodes);
+    const { totals, questions, amount, answers } = collect(R, nodes);
     // Margin, box and format switches persist across lists. Unit names are group-local.
     let margin, box, format, current;
     // A format, title or unit can be used repeatedly. Guard self-references and charge
@@ -178,6 +186,27 @@ export function install({ alph, roman, cssDim, fitsBoxes }) {
       }
     }
 
+    // An answer: in its frame with its title, else the space it leaves.
+    function answer(n, ctx, flow) {
+      if (!Object.hasOwn(blanks, n.env)) return false;
+      const style = ctx.exam || {}, [title, ...rest] = n.kids, [size, j] = R.opt(rest, -1), kids = size ? rest.slice(j + 1) : rest;
+      if (style.answers ?? answers) {
+        const frame = style.frame ?? "framedsolutions";
+        const b = flow.open("div", ' class="exam-solution" style="margin:.5em 0' + (frame === "framedsolutions" ? ";border:1px solid currentColor;padding:.4em" : frame === "shadedsolutions" ? ";background:rgba(128,128,128,.2);padding:.4em" : "") + '"');
+        flow.noindent = true;
+        R.walk([title, ...kids], ctx, flow); flow.close(b);
+        return true;
+      }
+      // (its numbers count, but nothing of it is printed: no text, no label, no note)
+      const keep = [new Map(R.labels), R.labelKeys.length, R.fnotes.length, R.target];
+      R.walk(kids, ctx, new flow.constructor(false));
+      R.labels = keep[0]; R.labelKeys.length = keep[1]; R.fnotes.length = keep[2]; R.target = keep[3];
+      const len = size && R.str(size).trim();
+      if (blanks[n.env]) { if (len) command(blanks[n.env], [{ t: "g", kids: size }], -1, ctx, flow); }
+      else { const h = len && cssDim(len); if (h && !h.endsWith("%") && !h.startsWith("-")) flow.block('<div class="exam-space" style="height:' + h + '"></div>'); }
+      return true;
+    }
+
     function command(name, nodes, i, ctx, flow) {
       const style = ctx.exam || {}, q = current;
       if (Object.hasOwn(totals, name)) { flow.text(amount(totals[name]), ctx.st); return i; }
@@ -193,6 +222,9 @@ export function install({ alph, roman, cssDim, fitsBoxes }) {
       }
       switch (name) {
         case "addpoints": case "noaddpoints": return i;
+        case "printanswers": case "noprintanswers": ctx.exam = { ...style, answers: name === "printanswers" }; return i;
+        case "framedsolutions": case "unframedsolutions": case "shadedsolutions": ctx.exam = { ...style, frame: name }; return i;
+        case "solutiontitle": flow.html("<b>Solution:</b> ", ctx.st); return i;
         case "pointsinmargin": case "pointsinrightmargin": case "nopointsinmargin":
           margin = name === "pointsinmargin" ? "left" : name === "pointsinrightmargin" ? "right" : null; return i;
         case "boxedpoints": case "bracketedpoints":
@@ -226,6 +258,6 @@ export function install({ alph, roman, cssDim, fitsBoxes }) {
           return i;
       }
     }
-    return { command, list };
+    return { command, list, answer };
   };
 }
