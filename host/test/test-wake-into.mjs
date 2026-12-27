@@ -168,6 +168,29 @@ await part("a turn is counted as it starts, once for each file", async () => {
     w.stop();
   }
 });
+await part("two busy files", async () => {
+  const mk = (how, more) => { const logs = ["a", "b"].map((x) => join(work, `two-${how}-${x}.log`)); logs.forEach((l) => writeFileSync(l, ""));
+    const x = { t: Date.parse("2026-12-27T00:00:00Z"), runs: false, got: [], fate: new Map() };
+    x.open = () => { x.w = openWatches({ dir: join(home, `wt-${how}`), checker: new Checker({ resolvePath: () => null, inside: () => true }), hostPath: (p) => p, now: () => x.t, every: { ...every, batch: 10 },
+      deliver: (chat, id, text) => { if (x.runs) return "busy"; x.got.push(text); x.fate.set(id, true); return true; }, takes: () => x.runs, into: (chat, id) => { x.fate.set(id, null); return true; }, had: (chat, id) => x.fate.get(id) ?? (x.fate.has(id) ? null : false) }); };
+    x.open(); for (const path of logs) x.w.add("c1", { kind: "file", path }); x.w.tick();
+    x.add = (i, s) => { appendFileSync(logs[i], `${s}\n`); x.w.tick(); }; x.go = async () => { await nap(30); x.w.tick(); };
+    x.turns = async (i) => { for (let k = 0; k < 12; k++) { x.t += 60_000; x.add(i, `${"ab"[i]}${k}.`); await x.go(); } }; return x; };
+  // (more than one message of the first file's lines, meant for a turn that's over, unread; then a line of the other)
+  const l = mk("long"); await l.turns(0); l.runs = true; l.add(0, "earlier"); await l.go();
+  for (let i = 0; i < 10; i++) l.add(0, Array.from({ length: 20 }, (_, k) => `${i}-${k}.${"a".repeat(288)}`).join("\n"));
+  l.fate.set([...l.fate.keys()].at(-1), "unread"); l.runs = false; l.w.tick(); await l.go();
+  const none = l.got.length === 12, due = l.w.held()[0]?.until; l.add(1, "from-b"); await l.go(); await l.go();
+  ok(none && l.got.length === 13 && l.got[12].includes("from-b") && l.w.held()[0]?.until === due && due === Date.parse("2026-12-27T01:01:00Z"), "the other file's line starts one turn, with it there, and none for the first file's lines alone; when those come stays as it was said", [none, l.got.length, l.got.slice(12).map((x) => x.includes("from-b")), due, l.w.held()]);
+  l.t = due; for (let i = 0; i < 3; i++) { l.w.tick(); await l.go(); } const all = l.got.slice(12).join("\n");
+  ok(!l.w.held().length && Array.from({ length: 200 }, (_, i) => `${Math.floor(i / 20)}-${i % 20}.`).every((x, i, a) => all.split(`"${x}a`).length === 2 && (!i || all.indexOf(`"${a[i - 1]}a`) < all.indexOf(`"${x}a`))), "…and then they all come, once, in their order", l.w.held());
+  l.w.stop();
+  const s = mk("separate"); await s.turns(0); await s.turns(1); s.t += 60_000; s.add(0, "later-a"); s.add(1, "later-b"); await s.go();
+  const h = s.w.held()[0]; ok(h?.until === Date.parse("2026-12-27T01:01:00Z") && h.first === true && h.lines === 2, "each waits for its own time: the first of them is said as that", s.w.held());
+  s.t = h.until; s.w.tick(); await s.go(); const h2 = s.w.held()[0];
+  ok(s.got.length === 25 && s.got[24].includes("later-a") && h2?.until === Date.parse("2026-12-27T01:13:00Z") && !h2.first && h2.lines === 1, "…then the other's time", [s.got.length, s.w.held()]);
+  s.w.stop();
+});
 await part("how other agents' turns ended", async () => {
   let t = Date.parse("2026-12-27T00:00:00Z"), runs = true; const got = [], fate = new Map();
   const w = openWatches({ dir: join(home, "we"), checker: new Checker({ resolvePath: () => null, inside: () => true }), hostPath: (p) => p, now: () => t, every,
