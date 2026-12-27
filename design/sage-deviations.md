@@ -1599,3 +1599,18 @@ A constant whose value the certified logarithms give, such as `log(27)/log(3)`, 
 of a dictionary; in Sage they are equal with different hashes. Pinned by `sage-tests/test_element_order_*` and
 `test/sage_logforms.sage`. For factorizations with matrices as factors: `(F^2).value()` is `F.value()^2` in Sagebrush also when the unit
 doesn't commute with the factors; Sage 10.10 moves the unit to the front.
+
+## p-adic zeros keep their precision
+
+`O(p^n)` is a number of which `n` digits are known. Sage 10.10 turns it into the exact 0 in three places; here the result keeps the
+precision of what was put in. `B = Qp(3, 2)`, `x = B['x'].gen()`, `K.<t> = Qq(9, 2)`; `w` is a root of `y^2 - 3` over `Zp(3, 3)`.
+
+| Input | Sage 10.10 | Sagebrush |
+|---|---|---|
+| `(x - x)(t)`, where `x - x` prints as `O(3^2)*x` | `0` | `O(3^2)` |
+| `(x - x + 3)(t)` | `3 + O(3^3)` | `3 + O(3^2)` |
+| `B(K(0, 1))`, `B(t - t)` | `0`, `0` | `O(3)`, `O(3^2)` |
+| `(1 + w).add_bigoh(-1)` | `1 + w + O(w^6)` | `O(w^-1)` |
+
+An element of an extension that lies in the ground field converts to it whatever its valuation (`B(K(3))` is a `NotImplementedError`
+in Sage). Pinned by `sage-tests/test_padic_b6084.sage`.

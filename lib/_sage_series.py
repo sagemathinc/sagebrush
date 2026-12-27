@@ -1790,7 +1790,7 @@ class Series:
                     raise TypeError("unsupported operand parent(s): '%r' and '%r'" % (self._R, o.parent()))
                 return B
             from _sage_padic import _series_pushout, _coerces
-            if series and not _coerces(P, B) and _coerces(B, P):
+            if isinstance(o, Series) and not _coerces(P, B) and _coerces(B, P):
                 return P
             return _series_pushout(B, P)
         T = self._residue_target(o, op)

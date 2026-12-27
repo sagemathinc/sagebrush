@@ -68,6 +68,9 @@ def member(R, x):
             return False
         if type(x).__name__ == "Polynomial_padic":
             return x.degree() <= 0 and x[0] in R
+        if R is _ZZ[0] and type(x).__name__ in ("UnramifiedExtensionElement", "EisensteinExtensionElement"):
+            c = x._ground()  # (its value in Qp, or None)
+            return c is not None and c in R
     try:
         return bool(R(x) == x)
     except (TypeError, ValueError, ArithmeticError):
@@ -137,6 +140,9 @@ def value_member(R, x):
     """
     if type(x) is not int and not isinstance(x, _Fraction):
         symbolic = getattr(R, "_symbolic_ring", False)
+        if R is _parent_QQ() and type(x).__name__ in ("UnramifiedExtensionElement", "EisensteinExtensionElement"):
+            c = x._ground()  # (its value in Qp, or None)
+            return c is not None and c in R
         if x is None or isinstance(x, (str, bytes, list, tuple, dict)):
             return False
         if parent_of(x) is R:
@@ -332,8 +338,11 @@ def polynomial_member(R, x, B=None):
             return True
         except (TypeError, ValueError, ArithmeticError, NotImplementedError):
             return False
-    if type(x).__name__ == "Polynomial_padic" and x.parent().variable_name() not in _names(R):
-        return False
+    if type(x).__name__ == "Polynomial_padic":
+        if x.parent().variable_name() not in _names(R):
+            return False
+        if x.degree() > 0 and not several:
+            return not _ring_characteristic(B) and _all_in(x.list(), B)
     if _characteristic(x) == 1 and _ring_characteristic(B) > 1:
         return False  # (the zero ring's 0)
     return x in B

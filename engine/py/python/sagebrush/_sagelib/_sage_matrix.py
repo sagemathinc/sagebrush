@@ -2394,6 +2394,8 @@ class Matrix:
             (True, False)
         """
         import _sage_ffmat
+        if type(other).__name__ == "PadicMatrix":
+            return NotImplemented  # (its comparison: over the p-adics)
         return _sage_ffmat._coerced_eq(self, other)
 
     def set_immutable(self):
@@ -2975,6 +2977,8 @@ class Matrix:
         return _as_held(self, Matrix(self._base, [[-a for a in r] for r in self._rows], self.ncols()))
 
     def __mul__(self, other):
+        if type(other).__name__ == "PadicMatrix":
+            return NotImplemented  # (its product: over the p-adics)
         other = self._sr_number(other)
         L, other = self._scalar_lift(other)
         if L is not None:
