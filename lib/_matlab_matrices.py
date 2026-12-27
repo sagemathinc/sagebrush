@@ -242,7 +242,7 @@ def _second_difference(u, s, near=None, across=None):
         h = s[0]
         if n > 2:
             # Neighbours first: exact when they are within a factor 2 of each
-            # other (Sterbenz), so a large common offset is not rounded in.
+            # other, so a large common offset is not rounded in.
             steps = u[1:] - u[:-1]
             inner = steps[1:] - steps[:-1]
             if h != 1:

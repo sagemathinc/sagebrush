@@ -6,9 +6,8 @@ Written from public sources:
                (section 2.1 and the proof of theorem 3).  Their book, Solving
                Least Squares Problems, 1974, chapter 23, was not consulted.
   [lsqnonneg]  https://www.mathworks.com/help/matlab/ref/lsqnonneg.html
-Cited from memory, not opened: Bareiss 1968, Oettli and Prager 1964, Wedin, and
-Golub and Van Loan, Matrix Computations, section 5.3.
-"Own rule" marks a choice of Sagebrush that no page or paper prescribes.
+The exact division in _solve_integers and the changed data in _noise are shown in
+their own docstrings.  "Own rule" marks a choice of Sagebrush that no page or paper prescribes.
 """
 import math
 from dataclasses import dataclass
@@ -294,9 +293,9 @@ def _noise(S, t, y, r):
     Relative changes u in the entries of C move lambda_j = c_j' r by up to
     u sum_i (|c_ij| + sum_p |c_ip| |g_p|) |r_i|, to first order in the change of the
     columns that r is orthogonal to.  (b) |r_i| <= u (|d_i| +
-    sum_j |c_ij| x_j) in every row: by the theorem of Oettli and Prager (Numer. Math. 6
-    (1964) 405-409) x solves C x = d exactly for data changed by u relatively; then no
-    multiplier counts.  Both look at each entry's own size, so a small entry beside a
+    sum_j |c_ij| x_j) = u s_i in every row: with t = r_i / s_i, |t| <= u, and x >= 0, the
+    data c_ij + t |c_ij| and d_i - t |d_i| have the residual r_i - t s_i = 0.  So x solves
+    C x = d exactly for data changed by u relatively; then no multiplier counts.  Both look at each entry's own size, so a small entry beside a
     large one keeps its meaning.
     """
     u = 10 * max(S.shape) * EPS
@@ -334,9 +333,9 @@ def _answer(C, d, x, lam, flag, iterations, reason, blocked=(), exact=False):
 def _doubtful(S, P, y, w, tol, size, size_t):
     """Own rule: could rounding have changed a decision?
 
-    A least-squares fit has relative errors of the order eps * cond(columns P) (Wedin;
-    Golub, Van Loan, Matrix Computations, section 5.3).  Doubt: a multiplier within that
-    of its tolerance, or a positive y within that of 0.
+    Our own measure for the rounding is eps * cond(columns P); it only decides when the
+    exact method is run.  Doubt: a multiplier within that of its tolerance, or a positive y
+    within that of 0.
     """
     cond = float(np.linalg.cond(S[:, P])) if P else 1.0
     err = 4 * EPS * cond
@@ -381,9 +380,14 @@ def _integers(v):
 
 
 def _solve_integers(A):
-    """Solve A[:, :-1] z = A[:, -1] by Bareiss' fraction-free elimination; None if singular.
+    """Solve A[:, :-1] z = A[:, -1] by elimination without fractions; None if singular.
 
-    E. H. Bareiss, Math. Comp. 22 (1968) 565-578: every division below is exact.
+    Every division below is exact.  Let D = last, the determinant of the leading c rows
+    and columns, and M(i, q) the determinant of those bordered by row i and column q: an
+    integer, the entry here.  Plain elimination has M(i, q) / D in its place.  Its next step is
+    M(i, q) / D - M(i, c) M(c, q) / (M(c, c) D); times the new leading determinant M(c, c)
+    that is (M(c, c) M(i, q) - M(i, c) M(c, q)) / D, again a bordered determinant, so an
+    integer.  Exchanging rows changes signs only.
     """
     k = len(A)
     last = 1
