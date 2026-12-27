@@ -164,7 +164,7 @@ async function tab(W) {
   W.P = await W.B.tab({ retry: true });
   await W.P.send("Page.addScriptToEvaluateOnNewDocument", { source: PROBE });
   await W.P.send("Performance.enable");
-  if (has("profile")) { await W.P.send("Profiler.enable"); await W.P.send("Profiler.setSamplingInterval", { interval: 1000 }); await W.P.send("Profiler.start"); }
+  if (has("profile")) { await W.P.send("Profiler.enable"); await W.P.send("Profiler.setSamplingInterval", { interval: 1000 }); W.profiled = Date.now(); await W.P.send("Profiler.start"); }
 }
 /** What the window does from now on: a pause is said with it. */
 const does = (W, what) => { W.doing = what; W.did.push({ at: Date.now(), what }); };
@@ -174,19 +174,23 @@ async function drain(W) {
   // (the page stands still as its memory is weighed, by this test's own asking: that's no fault of the page's)
   for (const g of s?.gaps ?? []) if (W.weighed.some((x) => g.at - g.ms >= x.from - 30 && g.at <= x.to)) W.own.push(g); else W.pauses.push({ ...g, what: W.did.findLast((x) => x.at <= g.at - g.ms / 2)?.what ?? "" });
   for (const t of s?.toasts ?? []) W.toasts.push(`${at()} ${t}`);
-  if (has("profile") && s?.gaps.length) try { const { profile } = await W.P.send("Profiler.stop"); await W.P.send("Profiler.start"); W.profiles.push({ gaps: s.gaps, top: topOf(profile) }); } catch {}
+  if (has("profile") && s?.gaps.length) try { const { profile } = await W.P.send("Profiler.stop"), from = W.profiled; W.profiled = Date.now(); await W.P.send("Profiler.start"); for (const g of s.gaps) W.profiles.push({ ...g, top: topOf(profile, g.at - g.ms - 20 - from, g.at - from) }); } catch {}
 }
-/** Where a profile's time went: the functions with the most time of their own, and with all they call. */
-function topOf(p) {
+/** Where a profile's time went between two moments (ms from its start): the functions with the most time of their own, and
+ *  with all they call. */
+function topOf(p, from, to) {
   const by = new Map(p.nodes.map((n) => [n.id, n])), self = new Map(), all = new Map(), up = new Map();
   for (const n of p.nodes) for (const c of n.children ?? []) up.set(c, n.id);
   const name = (n) => `${n.callFrame.functionName || "(anonymous)"} ${n.callFrame.url.split("/").pop().slice(0, 40)}:${n.callFrame.lineNumber + 1}:${n.callFrame.columnNumber}`;
+  let t = 0;
   p.samples.forEach((id, i) => {
+    t += (p.timeDeltas[i] ?? 0) / 1000;
+    if (t < from || t > to) return;
     const ms = (p.timeDeltas[i] ?? 0) / 1000, n = by.get(id), seen = new Set();
     self.set(name(n), (self.get(name(n)) ?? 0) + ms);
     for (let k = id; k !== undefined; k = up.get(k)) { const x = name(by.get(k)); if (!seen.has(x)) { seen.add(x); all.set(x, (all.get(x) ?? 0) + ms); } }
   });
-  const best = (m) => [...m].filter(([k]) => !/^\((idle|root|program)\)/.test(k)).sort((a, b) => b[1] - a[1]).slice(0, 25).map(([k, v]) => `${Math.round(v)} ms ${k}`);
+  const best = (m) => [...m].filter(([k]) => !/^\(root\)/.test(k)).sort((a, b) => b[1] - a[1]).slice(0, 25).map(([k, v]) => `${Math.round(v)} ms ${k}`);
   return { self: best(self), all: best(all) };
 }
 const seen = async (W, expr, ms = 15_000) => { try { await W.P.until(expr, ms); return true; } catch { return false; } };
@@ -309,7 +313,7 @@ try {
     }
     await sleep(1000);
   } })());
-  const weigh = async (W) => { try { const from = Date.now(); await W.P.send("HeapProfiler.collectGarbage"); await W.P.ev("new Promise((r) => setTimeout(r, 40))"); W.weighed.push({ from, to: Date.now() }); const { metrics } = await W.P.send("Performance.getMetrics"), m = Object.fromEntries(metrics.map((x) => [x.name, x.value])); W.memory.push({ t: Number(at()), heap: Math.round(m.JSHeapUsedSize / 2 ** 20 * 10) / 10, nodes: m.Nodes, listeners: m.JSEventListeners }); } catch {} };
+  const weigh = async (W) => { const it = { from: Date.now(), to: Infinity }; W.weighed.push(it); try { await W.P.send("HeapProfiler.collectGarbage"); await W.P.ev("new Promise((r) => setTimeout(r, 40))"); it.to = Date.now(); const { metrics } = await W.P.send("Performance.getMetrics"), m = Object.fromEntries(metrics.map((x) => [x.name, x.value])); W.memory.push({ t: Number(at()), heap: Math.round(m.JSHeapUsedSize / 2 ** 20 * 10) / 10, nodes: m.Nodes, listeners: m.JSEventListeners }); } catch {} it.to = Math.min(it.to, Date.now()); };
 
   // ---- what the two windows do
   const LOC = `[...document.querySelectorAll("#side-files-body .ft-row")]`, file = (name) => `${LOC}.find((r) => r.dataset.path?.split("/").pop() === ${JS(name)})`;
@@ -319,7 +323,9 @@ try {
   const actions = {
     async typing(W) { does(W, "a message typed and sent"); await type(W, W.dice.of(typedIn[W.name])); },
     async look(W) { does(W, "a chat with a working agent shown"); await show(W, W.dice.of(workers)); await sleep(W.dice.int(500, 2500)); },
-    async long(W) { const id = W.dice.of(big); does(W, "a chat of 5,000 messages opened"); await show(W, id); await sleep(800); does(W, "a chat of 5,000 messages scrolled"); for (let i = 0; i < 6; i++) { await W.P.ev(`(() => { const s = document.querySelector("#scroll") ?? document.querySelector("#log").parentElement; s.scrollTop = ${i % 2 ? "s.scrollHeight" : "0"}; return true; })()`); await sleep(250); } },
+    async long(W) { const id = W.dice.of(big); does(W, "a chat of 5,000 messages opened"); await show(W, id); await sleep(800); does(W, "a chat of 5,000 messages scrolled"); for (let i = 0; i < 6; i++) { const moved = await W.P.ev(`(() => { const s = document.querySelector("#log"), was = s.scrollTop; s.scrollTop = ${i % 2 ? "s.scrollHeight" : "0"}; return Math.abs(s.scrollTop - was) > 100; })()`); if (moved) note.scrolled = (note.scrolled ?? 0) + 1; await sleep(250); }
+      // (named by itself: a pause long after the scrolling isn't the scrolling's)
+      does(W, "a chat of 5,000 messages left open, the rest of it drawn"); },
     async files(W) { does(W, "a folder of 20,000 files opened"); const open = `${file("big")}?.getAttribute("aria-expanded") === "true"`; if (!(await press(W, file("big")))) { fault("files", `window ${W.name}: the folder isn't in the tree, ten seconds long`, { connected: await W.P.ev(CONN), cut: !!W.cut, tree: await W.P.ev(`document.querySelector("#side-files-body")?.innerText.slice(0, 300) ?? null`), rows: await W.P.ev(`${LOC}.length`), scrolled: await W.P.ev(`document.querySelector("#side-files-body")?.scrollTop`) }); return; } await sleep(1500); await seen(W, `${LOC}.some((r) => /file-0/.test(r.dataset.path ?? ""))`, 15_000); does(W, "a folder of 20,000 files closed"); for (let i = 0; i < 5 && (await seen(W, `${open} || (${TOP}, false)`, 1000)); i++) { await press(W, file("big")); await sleep(300); } },
     async tab(W) {
       if (!(await W.P.ev(`!!${file(tabs[0])}`))) { does(W, "a folder opened"); await press(W, file("work")); await press(W, file("tabs")); }
