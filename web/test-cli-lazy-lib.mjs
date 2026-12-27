@@ -13,7 +13,8 @@
 //     blob: a Python start decodes none, every other mode's first start exactly the families named here (a later one,
 //     its compiled modules kept, none), and the eager blob is empty, so that a
 //     new library file costs no start anything; a family's files are exactly its own, in no other blob;
-//   - what each first start unpacks is at most so many kB.
+//   - what each first start unpacks is at most so many kB;
+//   - no start unpacks the function catalog (catalog.gen.js), and its first read does, once.
 //   node web/test-cli-lazy-lib.mjs [bundle]      (default build/cli/pyjs.cjs)
 import { execFileSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -36,12 +37,13 @@ writeFileSync(preload, `
 const zlib = require("zlib");
 const fs = require("fs");
 const orig = zlib.gunzipSync;
-const seen = { blobs: [], bytes: 0, coeffpoly: 0, coeffpolyNames: null, lazy: 0, lazyNames: null, rill: 0, rillNames: null, datasets: 0, datasetsNames: null, dplyr: 0, dplyrNames: null, data: 0, dataNames: null, sprig: 0, sprigNames: null };
+const seen = { blobs: [], bytes: 0, catalog: 0, coeffpoly: 0, coeffpolyNames: null, lazy: 0, lazyNames: null, rill: 0, rillNames: null, datasets: 0, datasetsNames: null, dplyr: 0, dplyrNames: null, data: 0, dataNames: null, sprig: 0, sprigNames: null };
 zlib.gunzipSync = function (...a) {
   const out = orig.apply(this, a);
   try {
     const t = Buffer.from(out).toString("utf8");
     if (t.startsWith("{")) { const names = Object.keys(JSON.parse(t)); if (names.every((n) => n.endsWith(".py"))) { seen.blobs.push(names); if (names.length) seen.bytes += a[0].length; } }
+    if (t.startsWith('{"') && t.includes('"groups":{') && t.includes('"missing":[')) { const c = JSON.parse(t); if (c.python?.groups !== undefined) seen.catalog++; }
     if (t.startsWith("{") && t.includes('"pathlib/__init__.py":') && !t.includes('"sage_all.py":')) { seen.lazy++; seen.lazyNames = Object.keys(JSON.parse(t)); }
     else if (t.startsWith("{") && t.includes('"_magma_coeffpoly.py":')) { seen.coeffpoly++; seen.coeffpolyNames = Object.keys(JSON.parse(t)); }
     else if (t.startsWith("{") && t.includes('"_rill/__init__.py":')) { seen.rill++; seen.rillNames = Object.keys(JSON.parse(t)); }
@@ -95,6 +97,7 @@ try {
     check(r.seen.rill === 0, `${what}: Rill's family decoded 0 times (${r.seen.rill})`);
     check(r.seen.datasets === 0, `${what}: Rill's dataset family decoded 0 times (${r.seen.datasets})`);
     check(r.seen.sprig === 0, `${what}: Sprig's family decoded 0 times (${r.seen.sprig})`);
+    check(r.seen.catalog === 0, `${what}: the function catalog unpacked 0 times (${r.seen.catalog})`);
   }
   // (the first start with a cache, an empty one of its own: no more than without. A later one, its modules compiled and
   // kept: no source is read, so no blob is unpacked at all; a traceback through the library still shows its lines,
@@ -105,6 +108,9 @@ try {
     inBudget(`${what}, an empty cache`, first, most);
     check(again.stdout === first.stdout && (want === null || again.stdout.trim().split("\n").pop() === want) && again.seen.blobs.slice(1).length === 0, `${what} again: no blob unpacked (${JSON.stringify(again.stdout.trim().slice(-40))}, ${familiesOf(again.seen)})`);
   }
+  // (the function catalog, src/lib-embed.ts installEmbeddedText: unpacked once, by the first thing that reads it)
+  const cat = run(["-c", "import sys, json; a = sys._sagebrush_catalog; print(a is sys._sagebrush_catalog, 'python' in json.loads(a))"]);
+  check(cat.stdout === "True True\n" && cat.seen.catalog === 1, `the function catalog: unpacked once, at its first read (${JSON.stringify(cat.stdout)}, ${cat.seen.catalog})`);
   const cache = join(dir, "cache");
   const trace = "import traceback, json\ntry: json.loads('{')\nexcept ValueError: print(traceback.format_exc())";
   const [first, again] = [run(["-c", trace], undefined, cache), run(["-c", trace], undefined, cache)];

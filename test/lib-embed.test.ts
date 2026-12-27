@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { gzipSync } from "node:zlib";
 import { join } from "node:path";
-import { installEmbeddedLib, installEmbeddedPackages, libEmbedStats, PACKAGE_BLOB_BYTES } from "../src/lib-embed";
+import { installEmbeddedLib, installEmbeddedPackages, installEmbeddedText, libEmbedStats, PACKAGE_BLOB_BYTES } from "../src/lib-embed";
 
 // The CLI's embedded library, compressed (src/lib-embed.ts; plan cli-lib-gzip-plan-r1): the payload made exactly as
 // scripts/build-cli.mjs makes it, decoded by the production installer on a fresh global object.
@@ -272,4 +272,26 @@ test("asciiSource: the same strings, templates, regular expressions and names, i
   for (const text of ["String.raw`é`", "String.raw`a\\`é`", "String.raw`A${`n=${1}`}é`", "const raw = String.raw; raw`é`", "a.b()`x${1}é${2}`"]) assert.throws(() => asciiSource(text), /a tagged template/, text);
   for (const text of ['"\\é"', '"\\\\\\é"', "`\\é`", "/\\é/"]) assert.throws(() => asciiSource(text), /a backslash before/, text);
   assert.throws(() => asciiSource("f('é'"), /doesn't parse/);
+});
+
+// The CLI's function catalog (scripts/build-cli.mjs catalog.gen.js, installEmbeddedText): one text, unpacked at its
+// first read, the same characters as the plain string it was before.
+test("an embedded text: unpacked once, at its first read, to exactly its characters, then a plain value", () => {
+  const pack = (t: string) => gzipSync(Buffer.from(t, "utf8"), { level: 9 }).toString("base64");
+  for (const text of ["", "\ufeffa", JSON.stringify({ python: { groups: { a: [{ doc: "é ∫ 𝔽\n\"\\\u2028" }] }, missing: [] } })]) {
+    const g: any = {};
+    installEmbeddedText(g, "T", pack(text));
+    const before = libEmbedStats.texts.T ?? 0;
+    assert.deepEqual(Object.keys(g), ["T"]);
+    assert.equal(libEmbedStats.texts.T ?? 0, before, "listing the names unpacks nothing");
+    assert.equal(g.T, text);
+    assert.equal(g.T, text);
+    assert.equal(libEmbedStats.texts.T, before + 1, "unpacked once");
+    assert.deepEqual(Object.getOwnPropertyDescriptor(g, "T"), { value: text, writable: true, enumerable: true, configurable: true });
+  }
+  const bad: any = {};
+  installEmbeddedText(bad, "T", Buffer.from("not gzip").toString("base64"));
+  for (let i = 0; i < 2; i++) assert.throws(() => bad.T, /header|gzip|incorrect/i, "a damaged one is an error at each read, never an empty catalog");
+  bad.T = "set";
+  assert.equal(bad.T, "set");
 });
