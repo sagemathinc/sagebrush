@@ -30,6 +30,7 @@ import { CloudClient, CloudError } from "./cloud-client";
 import type { Repo } from "./cloud-core";
 import { MyVersions } from "./my-files-versions";
 import { withoutHistories } from "./tt-hidden";
+import { everywhereOn } from "./tt-on";
 import { sha256, VolumeSync, type BaseStore, type SyncState } from "./cloud-volume";
 import { DriveHistory, type Deleted, type Version } from "./cloud-history";
 import { Feed } from "./my-files-feed";
@@ -317,7 +318,7 @@ export class MyFiles {
   private read: ReadBack | null = null;
   private reading: ReturnType<typeof setTimeout> | null = null;
   private copy: Copy | null = null;
-  /** TimeTravel's versions, this browser's and the others' */
+  /** TimeTravel's versions, this browser's and the others' (null too where they don't go to the drive: tt-on.ts) */
   private versions: MyVersions | null = null;
   /** this browser's copies are being deleted: nothing syncs, and `alone` is told once no other tab does */
   private clearing: { alone: () => void } | null = null;
@@ -766,9 +767,9 @@ export class MyFiles {
       still: () => !this.stopped && !this.away(), sends: () => this.view.holder && !this.stopped && !this.clearing && !!this.sync?.unlocked && this.online() && !this.away() });
   }
   private attach(vid: string, repo: Repo | null) {
-    const versions = (this.versions = this.versionsOf(vid, async () => { await this.sync?.ended(); }));
-    versions.start();
-    const { ws } = this.h, { sync, files } = this.volume(vid, repo && versions.hide(repo));
+    const versions = (this.versions = everywhereOn() ? this.versionsOf(vid, async () => { await this.sync?.ended(); }) : null);
+    versions?.start();
+    const { ws } = this.h, { sync, files } = this.volume(vid, repo && (versions?.hide(repo) ?? withoutHistories(repo)));
     this.sync = sync;
     this.copy = files;
     this.read = new ReadBack({ sync, files, client: this.client, store: this.store, open: async () => withoutHistories((await this.h.keys.open(vid)).repo) });
@@ -947,6 +948,7 @@ export class MyFiles {
   versionsSide() { return this.versions?.side() ?? null; }
   /** …and the files whose past versions (TimeTravel) it wasn't seen to have (null: not known). */
   async versionsWaiting(): Promise<string[] | null> {
+    if (!everywhereOn()) return [];
     try {
       if (this.versions) return await this.versions.waiting();
       this.me ||= await accountHash(this.h.account);

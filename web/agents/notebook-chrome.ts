@@ -17,6 +17,7 @@ import type { Whole } from "./notebook-whole";
 import { withCellIds } from "../notebook/nbformat.js";
 import { openBoardHistoryDb, openHistoryDb, renameHistories } from "../notebook/stores.js";
 import { type At, finish } from "./moves";
+import { everywhereOn, keptWhere } from "../workspace/tt-on";
 
 const SITE = new URL("../", import.meta.url);
 
@@ -348,7 +349,7 @@ export function notebookChrome(o: {
   M.append(consoleItem);
   const tt = o.history != null ? timeTravel(o.history) : null;
   if (tt) {
-    const ttItem = item("TimeTravel", "Every past version of this notebook: look at one, or go back to it");
+    const ttItem = item("TimeTravel", `Every past version of this notebook${everywhereOn() ? "" : " edited here (kept in this browser)"}: look at one, or go back to it`);
     ttItem.dataset.nb = "timetravel";
     ttItem.setAttribute("aria-pressed", "false");
     ttItem.onclick = () => tt.show(!tt.shown);
@@ -456,7 +457,7 @@ export function notebookChrome(o: {
     head.append(el("b", "", "TimeTravel"), prev, slider, next, info, el("span", "sp"), revert, clear, close);
     const viewEl = el("div", "nb-artifact"), viewRoot = el("div", "nb-root");
     viewEl.append(viewRoot);
-    sec.append(head, el("p", "muted hnb-ttnote", "The cells as they were, version by version (outputs are not kept). Reverting adds a new version, so it can be undone here too."), viewEl);
+    sec.append(head, el("p", "muted hnb-ttnote", `The cells as they were, version by version${keptWhere()} (outputs are not kept). Reverting adds a new version, so it can be undone here too.`), viewEl);
     top.append(sec);
     let h: any = null, view: any = null, why = "", store: any = null, begun: Promise<any> | null = null;
     const queue: { doc: any; base: any }[] = [];

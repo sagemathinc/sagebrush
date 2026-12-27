@@ -16,10 +16,14 @@ already isn't taken in again unless you add `--again`.
 
 For yourself, everything in the chat goes in: messages, answers, tool calls, thinking, the files you attached, and what the
 agent still has in its context. For someone else (`--for-other`) only what the two of you wrote, with your attached files: no
-tool calls, thinking, or messages from other agents. `--context` adds the agent's context, which holds things the chat
+tool calls, thinking, messages from other agents, or messages of yours that never reached the agent. `--context` adds the agent's context, which holds things the chat
 doesn't show, such as what it read in your files; its thinking stays out.
 
-What looks like a key becomes `[key]`, in the chat and in the context. A password in ordinary words can't be recognised, and
+The file has the chat as you see it. A message you took back isn't in it. One that never reached the agent is marked so in the
+text for people, and so is a run that a sensor started for itself; an agent that begins from the file is told of neither, as
+the old one didn't know them. Of an answer that was written over, only the last words are there.
+
+What looks like a key becomes `[key]`, in the title, the chat and the context. A password in ordinary words can't be recognised, and
 attached files go in as they are. What the agent may do, its project, notes, sensors, watches and schedules stay behind. The
 command says what was left out. An agent at work can't be exported until it's done; an open model's can't yet.
 
@@ -71,7 +75,10 @@ told what it is now, where, and that things mentioned earlier may not be here.
 in words. `src/agentfile/write.ts` writes one, for `src/agentfile/make.ts` and `src/agentfile/from-cocalc.ts`.
 
 **It's read as a stranger's**, whoever made it:
-- only those names, no hidden file, nothing outside its folder; each part must have the size and SHA-256 the manifest says;
+- only those names, no hidden file, nothing outside its folder; each part must have the size and SHA-256 the manifest says,
+  also those only for people;
+- the chat must be whole: every line readable, and as many messages and events as the manifest says. If not, it's refused, also
+  when you only look at it;
 - of the log, only the events and fields the format lists. Messages that never ran are "not sent", questions still open are
   taken back, a turn without an end is cut off, and costs aren't counted. So nothing in it runs, waits or asks;
 - at most 2 GB, 60,000 parts and 4 GB unpacked, with room on the disk checked first.
@@ -83,4 +90,6 @@ one session. If the file has no context, the agent gets the end of the chat, quo
 **How it's done.** A file is made and read in a process of its own (`src/agentfile/worker.ts`), so a long chat never sits in the
 host's memory.
 The host says where the parts go (`src/agentfile/take.ts`: `<host folder>/incoming`), then moves the chat in whole, and its
-files to `Attachments` in the home folder, where the files attached to a chat are. If a step fails, nothing is left.
+files to `Attachments` in the home folder, where the files attached to a chat are. If a step fails, nothing is left. What the
+chat still needs once it's there (its name, what its agent is told first) is written down before it's moved, so a host that
+stops at any point finishes it at its next start, or clears it away. If its name can't be written, you're told, and it has none.

@@ -47,6 +47,7 @@ import { headOf, placesIn, tailOf } from "../../workspace/text-place";
 import { uiNext } from "./ui-flag";
 import { deletedFiles, earlierVersions, myFiles, myFilesKeys, myFilesView, onMyFiles } from "./my-files";
 import { versionsAlong, versionsMoved } from "./versions";
+import { everywhereOn } from "../../workspace/tt-on";
 import { sizeWords } from "../../workspace/size-words";
 import { texOpeningOver } from "./place-board";
 
@@ -756,7 +757,7 @@ export function mountFilesTree(container: HTMLElement, how: TreeOpen) {
       setHeadKey("");
       renderArtifacts();
     },
-    histories: versionsAlong,
+    ...(everywhereOn() ? { histories: versionsAlong } : {}),
     // (dragged, also onto an agent in the chat list; the menu's way to the same: page/drop-file.ts)
     ...(hooks.fileDrag ? { carries: hooks.fileDrag.carry, dragSays: hooks.fileDrag.says, beside: hooks.fileDrag.choose } : {}),
     toast: (t, o) => treeToast(t, o),

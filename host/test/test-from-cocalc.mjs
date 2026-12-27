@@ -25,7 +25,7 @@ const SITE = `http://127.0.0.1:${site.port}`, AWAY = `http://127.0.0.1:${other.p
 const KEY = `sk-ant-api03-${"a".repeat(80)}`;
 
 // ---- the chat, as `cocalc export chat` gives it
-const CLAUDE = uu("c"), CODEX = uu("d"), LOST = uu("e"), OPEN = uu("f"), MANY = "abcdef00-1111-4111-8111-111111111111", SESSION = uu("a");
+const CLAUDE = uu("c"), CODEX = uu("d"), LOST = uu("e"), OPEN = uu("f"), MANY = "abcdef00-1111-4111-8111-111111111111", TIMES = "abcdef01-1111-4111-8111-111111111111", SESSION = uu("a");
 const T = (i) => new Date(Date.parse("2026-12-01T10:00:00Z") + i * 60_000).toISOString();
 let k = 0;
 const row = (thread, type, content, more = {}) => ({ event: "chat-message", message_kind: "message", message_id: `${thread.slice(0, 4)}-${++k}`, thread_id: thread, timestamp: T(k), edited_at: null, sender_id: type === "agent" ? "acp-harness" : "person-1", sender_type: type, sender_label: type, content, generating: false, ...more });
@@ -38,6 +38,8 @@ const rows = {
   [CODEX]: [row(CODEX, "user", "Count"), row(CODEX, "agent", "Three", { sender_id: "gpt-made-up", acp_thread_id: uu("b") })],
   [LOST]: [row(LOST, "user", "Hello"), row(LOST, "agent", "Hi", { acp_thread_id: uu("9") })],
   [MANY]: [row(MANY, "user", RPC), row(MANY, "agent", "Told it", { edited_at: T(100) }), row(MANY, "user", "and quickly", { timestamp: T(50) }), row(MANY, "user", WAKE, { timestamp: T(101) }), row(MANY, "agent", ":robot: Thinking..", { timestamp: T(102) }), row(MANY, "system", "The project restarted", { timestamp: T(103) }), row(MANY, "agent", "Half an ans", { generating: true, timestamp: T(104) })],
+  [TIMES]: [row(TIMES, "user", "Start", { timestamp: T(0) }), row(TIMES, "agent", `Here: ![](/blobs/full.png?uuid=${uu(2)})`, { timestamp: T(2), edited_at: T(5) }), row(TIMES, "system", "A sensor began", { timestamp: T(3) }), row(TIMES, "user", "Quickly", { timestamp: T(4) }), row(TIMES, "user", ":robot: Thinking...", { timestamp: T(6) }),
+    row(TIMES, "user", `/blobs/full.png?uuid=${uu(2)} ${AWAY}/blobs/full.png?uuid=${uu(2)} ${AWAY}/x/blobs/full.png?uuid=${uu(2)} "/blobs/full.png?uuid=${uu(2)}"`, { timestamp: T(7) }), row(TIMES, "agent", "Two", { timestamp: T(8), edited_at: T(20) }), row(TIMES, "agent", "Three", { timestamp: T(9), edited_at: T(10) }), row(TIMES, "user", "After", { timestamp: T(11) })],
   [OPEN]: [row(OPEN, "user", "Hello"), row(OPEN, "agent", "Hi", { sender_id: "another-model" })],
 };
 const item = (role, text) => ({ timestamp: T(1), type: "response_item", payload: { type: "message", role, content: [{ type: "input_text", text }] } });
@@ -46,7 +48,7 @@ const zipped = (path, version = 1) => {
   const z = new AgentFile(path), put = (n, s) => z.member(`chat-x/${n}`, Buffer.from(typeof s === "string" ? s : JSON.stringify(s)));
   put("manifest.json", { format: "cocalc-export", version, kind: "chat" });
   put("threads/index.json", Object.entries(rows).map(([id, r]) => ({ thread_id: id, title: `Thread ${id[0]}`, message_count: r.length, last_message_at: T(9) })));
-  for (const [id, r] of Object.entries(rows)) { put(`threads/${id}/thread.json`, { title: `Thread ${id[0]}`, created_by: "person-1", ...(id === OPEN ? { agent_model: "another-model" } : id === CODEX ? { acp_config: {} } : { agent_model: "opus" }) }); put(`threads/${id}/messages.jsonl`, J(r)); put(`threads/${id}/transcript.md`, `# x\n${KEY}\n`); }
+  for (const [id, r] of Object.entries(rows)) { put(`threads/${id}/thread.json`, { title: id === TIMES ? `Key ${KEY}` : `Thread ${id[0]}`, created_by: "person-1", ...(id === OPEN ? { agent_model: "another-model" } : id === CODEX ? { acp_config: {} } : { agent_model: "opus" }) }); put(`threads/${id}/messages.jsonl`, J(r)); put(`threads/${id}/transcript.md`, `# x\n${KEY}\n`); }
   put(`threads/${CODEX}/codex/session.jsonl`, rollout);
   z.finish({}); return path;
 };
@@ -90,6 +92,16 @@ try {
   ok(msgs[1].steer === true && steer < end && many[steer + 1].params.state === "delivered" && many[end].t === Date.parse(T(100)) && !many.find((e) => e.params.messages?.includes(msgs[1].id)), "one written while it answered went into that answer", many);
   ok(many.some((e) => e.method === "chat.notice" && e.params.text === "The project restarted") && !JSON.stringify(many).includes(":robot:") && many.at(-1).params.event.outcome === "interrupted", "CoCalc's own line is a notice, a placeholder is no answer, and one cut off is cut off", many.slice(-6));
 
+  // ---- by their times
+  const asked0 = asked.length, tm = await make(TIMES, "times.sbagent"), ta = await inside(tm.path), tl = said(ta), of = (words) => tl.find((e) => e.method === "chat.message" && e.params.text === words)?.params, asks = tl.filter((e) => e.params.event?.type === "turn_started").map((e) => e.params);
+  ok(of("Quickly").turn_id === asks[0].turn_id && of("Quickly").steer === true && tl.some((e) => e.method === "chat.receipt" && e.params.id === of("Quickly").id && e.params.state === "delivered") && tl.every((e, i) => !i || e.t >= tl[i - 1].t), "one written while it answered, with a notice between: into that answer all the same, each event at its time", tl);
+  ok(!!of(":robot: Thinking...") && asks[1].messages.includes(of(":robot: Thinking...").id), "the words CoCalc has for an answer not begun, written by the person: a message like any other", tl.map((e) => e.params.text));
+  ok(tl.findIndex((e) => e.params.event?.type === "turn_finished" && e.params.turn_id === asks[1].turn_id) < tl.findIndex((e) => e.params === asks[2]) && !of("After").steer, "an answer changed long after: it's over when the next one begins", tl);
+  const link = "agentfile:files/22222222-full.png", four = tl.filter((e) => e.method === "chat.message")[3].params.text;
+  ok(four === `${link} ${AWAY}/blobs/full.png?uuid=${uu(2)} ${AWAY}/x/blobs/full.png?uuid=${uu(2)} "${link}"` && strange.length === 0, "the same address on another site stays that site's", four);
+  ok(tm.title === "Key [key]" && !/aaaaaaaa/.test(tm.path) && !Object.values(ta).map(String).join().includes(KEY) && tm.keys >= 1, "a key in the title is in neither the file nor its name", [tm.path, tm.title, tm.keys]);
+  asked.length = asked0;
+
   // ================= pictures: CoCalc's own only
   const names = Object.keys(all).filter((n) => n.startsWith("files/")).sort();
   ok(names.join() === "files/11111111-a-b.png,files/22222222-full.png" && all[names[0]].equals(PNG) && first.split("(agentfile:files/11111111-a-b.png)").length === 2 && first.includes('src="agentfile:files/11111111-a-b.png"') && first.includes("(agentfile:files/22222222-full.png)"), "pictures come along, each once, and the text shows them from there", [names, first]);
@@ -130,6 +142,6 @@ try {
   ok(!readdirSync(home).some((n) => /\.part$|^n\.sbagent/.test(n)), "and nothing is left of any of them");
 
   // ================= the host's side reads it
-  for (const [f, n] of [[path, 3], [cx.path, 1], [lost.path, 1]]) { const l = await look(await openFile(f)); ok(l.messages === n && !!l.context === (f !== lost.path), `${f.split("/").at(-1)} is a file a host takes in`, l); }
+  for (const [f, n] of [[path, 3], [cx.path, 1], [lost.path, 1], [tm.path, 5]]) { const l = await look(await openFile(f)); ok(l.messages === n && !!l.context === (f !== lost.path && f !== tm.path), `${f.split("/").at(-1)} is a file a host takes in`, l); }
 } finally { site.stop(true); other.stop(true); }
 done();

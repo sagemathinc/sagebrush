@@ -45,6 +45,7 @@ import { registerFileTools } from "./tools/file-tools.ts";
 import { Place } from "./files/place.ts";
 import { registerFsVerbs } from "./verbs/fs.ts";
 import { Histories } from "./history/history.ts";
+import { everywhereOn } from "../../web/workspace/tt-on.ts";
 import { registerHistoryVerbs } from "./verbs/history.ts";
 import { Terms } from "./term/terms.ts";
 import { registerTermVerbs } from "./verbs/term.ts";
@@ -405,9 +406,9 @@ export function startHost(o: HostOptions) {
     registerAccountVerbs(verbs, accounts, log, (ctx) => (transport ? devicesFor(transport.sessions, ctx) : { devices: [] }));
     // (this host's files: the person's clients (fs.*) and the agents' tools; the host's own folder is never reachable)
     // (and their versions, for TimeTravel in each of the person's browsers: only in the host's own folder)
-    const history = new Histories({ dir: o.dir, log });
-    place = new Place({ home, dir: o.dir, told: (what, path, to) => (what === "wrote" ? history.wrote(path) : history[what](path, to!)) });
-    registerHistoryVerbs(verbs, { history, place, name: (key) => transport?.sessions.list().devices.find((d) => d.key === key)?.name ?? "" });
+    const history = everywhereOn() ? new Histories({ dir: o.dir, log }) : null;
+    place = new Place({ home, dir: o.dir, told: history === null ? undefined : (what, path, to) => (what === "wrote" ? history.wrote(path) : history[what](path, to!)) });
+    if (history) registerHistoryVerbs(verbs, { history, place, name: (key) => transport?.sessions.list().devices.find((d) => d.key === key)?.name ?? "" });
     const placeName = () => placeOf(o.name);
     files = registerFsVerbs(verbs, { place, placeName, log, moved: (from, to) => kernels?.moved(from, to) });
     const fileTools = registerFileTools(tools, { place, placeName });
@@ -516,7 +517,7 @@ export function startHost(o: HostOptions) {
     }
     registerCloneVerbs(verbs, clones, cloneOff);
     // (an agent as a file, for the command line on this computer and the person's pages: agentfile/)
-    imports = openImport({ dir: o.dir, work, chats, messages, host: o.name, attachments: join(workIn(home, work).home, "Attachments"), digest: (chat) => xchat!.digest(chat, 12) || null, log });
+    imports = openImport({ dir: o.dir, work, chats, messages, host: o.name, attachments: join(workIn(home, work).home, "Attachments"), log });
     agentFiles = openAgentFiles({ dir: o.dir, chats, messages, imports, host: o.name, hostId: hostKeys.id, version: o.release?.version ?? "", attachments: join(workIn(home, work).home, "Attachments"), known: knownSecrets, log });
     registerAgentFileVerbs(verbs, agentFiles);
     registerModelVerbs(verbs, { models, strict: hostStrict, maxSteps: o.openModels?.maxSteps ?? MAX_STEPS, log });

@@ -65,7 +65,7 @@ export type Event = { t: number; method: string; params: Record<string, unknown>
 type Kind = "s" | "n" | "b" | "o" | "l";
 const EVENTS: Record<string, Record<string, Kind>> = {
   "chat.message": { id: "s", author: "s", from: "s", text: "s", steer: "b", answers: "s", turn_id: "s", theirs: "b" },
-  "chat.receipt": { id: "s", state: "s", turn_id: "s" },
+  "chat.receipt": { id: "s", state: "s", reason: "s", turn_id: "s" },
   "chat.notice": { text: "s" },
   "chat.cleared": {},
   "chat.ask": { id: "s", text: "s", title: "s", options: "l", multiple: "b", turn_id: "s" },
@@ -89,6 +89,8 @@ export function eventOf(x: any): Event | null {
   if (["id", "turn_id", "answers", "question"].some((f) => p[f] !== undefined && !ID(p[f]))) return null;
   if (m === "chat.message" && (!ID(p.id) || typeof p.text !== "string" || !["person", "agent", "host"].includes(p.author))) return null;
   if (m === "chat.receipt" && !ID(p.id) || m === "chat.notice" && typeof p.text !== "string" || m === "chat.ask" && typeof p.text !== "string") return null;
+  // (a sensor's own run, which its chat's agent knows nothing of: that it is one, not what it was told)
+  if (m === "chat.message" && p.author === "host" && x.params.fresh) p.fresh = true;
   if (p.options) p.options = p.options.filter((o: any) => typeof o?.label === "string").slice(0, 8).map((o: any) => pick(o, { label: "s", description: "s" }));
   if (m === "turn.event") {
     const ev = p.event, t = ev && Object.hasOwn(TURN, ev.type) ? TURN[ev.type] : null;
@@ -100,6 +102,60 @@ export function eventOf(x: any): Event | null {
     if (!["claude", "codex", "open"].includes(p.agent)) delete p.agent;
   }
   return { t: x.t, method: m, params: p };
+}
+
+/** The chat as the person sees it (web/workspace/hostlink/host-chats.ts): a message they took back isn't in it, nor what was
+ *  only for that one; one sent again stands where it went last; of a text the agent revised, only its last words, whole,
+ *  where it began. Used where a file is made and again where one is read. `unsent`: the messages that never reached the
+ *  agent; `fresh`: those that a sensor's own runs answered, and their turns. */
+export function asSeen(all: Iterable<Event>): { events: Event[]; unsent: Set<string>; fresh: Set<string> } {
+  type Said = { i: number; e: Event; rev: number; text: string[]; cut: boolean };
+  const l = [...all], gone = new Set<number>(), at = new Map<string, number[]>(), unsent = new Set<string>(), fresh = new Set<string>(), said = new Map<string, Said>(), thinks = new Map<string, string[]>(), thought = new Map<number, string[]>();
+  const turns = new Map<string, { events: number[]; for: Set<string>; did: boolean }>(), turnOf = (id: string) => turns.get(id) ?? turns.set(id, { events: [], for: new Set(), did: false }).get(id)!;
+  const drop = (id: string) => { for (const i of at.get(id) ?? []) gone.add(i); at.delete(id); unsent.delete(id); };
+  l.forEach((e, i) => {
+    const p = e.params as Record<string, any>, id = p.id as string;
+    if (e.method === "chat.message") {
+      drop(id); at.set(id, [i]);
+      if (p.turn_id) turnOf(p.turn_id).for.add(id);
+      if (p.fresh) { fresh.add(id); if (p.turn_id) fresh.add(p.turn_id); }
+    } else if (e.method === "chat.receipt") {
+      const its = at.get(id);
+      if (!its) return void gone.add(i);
+      its.push(i);
+      if (p.state === "dropped" && p.reason === "withdrawn") drop(id);
+      else if (p.state === "dropped") unsent.add(id);
+      else if (["started", "delivered", "possibly_delivered"].includes(p.state)) unsent.delete(id);
+    } else if (e.method === "turn.event") {
+      const ev = p.event, t = turnOf(p.turn_id), key = `${p.turn_id}\n${ev.message}`, had = said.get(key), rev = Number(ev.revision) || 0;
+      t.events.push(i);
+      if (ev.type === "turn_started") for (const m of p.messages ?? []) { t.for.add(m); if (fresh.has(m)) fresh.add(p.turn_id); }
+      if (!["turn_started", "turn_info", "turn_finished", "turn_meta"].includes(ev.type)) t.did = true;
+      if (ev.type === "thinking_delta") {
+        // (its pieces as one, up to the next thing the turn does)
+        const x = thinks.get(p.turn_id), words = ev.text ?? "";
+        if (x) { x.push(words); gone.add(i); } else { const x = [words]; thinks.set(p.turn_id, x); thought.set(i, x); }
+        return;
+      }
+      thinks.delete(p.turn_id);
+      if (ev.type === "message_revised" || ev.type === "text_delta") {
+        const words = ev.type === "text_delta" ? [ev.text ?? ""] : [];
+        if (!had) said.set(key, { i, e, rev, text: words, cut: false });
+        else { gone.add(i); if (ev.type === "message_revised" || rev > had.rev) Object.assign(had, { rev, text: words, cut: false }); else if (rev === had.rev) had.text.push(...words); }
+      } else if (ev.type === "message_truncated") { gone.add(i); if (had) had.cut = true; }
+    }
+  });
+  for (const t of turns.values()) if (!t.did && t.for.size && ![...t.for].some((m) => at.has(m))) for (const i of t.events) gone.add(i);
+  const whole = new Map([...said.values()].map((s) => [s.i, s]));
+  const events = l.flatMap((e, i): Event[] => {
+    if (gone.has(i)) return [];
+    const s = whole.get(i), th = thought.get(i);
+    if (th) return [{ ...e, params: { ...e.params, event: { ...(e.params as any).event, text: th.join("") } } }];
+    if (!s) return [e];
+    const { message } = (e.params as any).event, say = (event: Record<string, unknown>): Event => ({ ...e, params: { ...e.params, event: { ...event, ...(message === undefined ? {} : { message }), revision: 1 } } });
+    return s.text.join("") ? [say({ type: "message_revised" }), say({ type: "text_delta", text: s.text.join("") }), ...(s.cut ? [say({ type: "message_truncated" })] : [])] : [];
+  });
+  return { events, unsent, fresh };
 }
 
 /** What a log read elsewhere needs at its end, so that nothing in it waits or runs here: a turn that never ended is cut

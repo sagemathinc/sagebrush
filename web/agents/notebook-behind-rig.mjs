@@ -82,6 +82,8 @@ export async function openPage(other = false) {
   const seen = async (expr, ms = 10000) => { try { await until(expr, ms); return true; } catch { return false; } };
   await send("Runtime.enable");
   await send("Page.enable");
+  // (web/workspace/tt-on.ts)
+  if (globalThis.sbHistories) await send("Page.addScriptToEvaluateOnNewDocument", { source: "globalThis.sbHistories = true" });
   await send("Emulation.setDeviceMetricsOverride", { width: 1600, height: 900, deviceScaleFactor: 1, mobile: false });
   // (the notebooks' interpreters that are there now: made, and not ended)
   await send("Page.addScriptToEvaluateOnNewDocument", { source: `(() => {

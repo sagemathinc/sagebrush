@@ -4,6 +4,7 @@
 // editors keep of a text file, a notebook and a board in their own history databases. A row for each way a version could be
 // lost, or shown where it shouldn't be.
 //   CHROME=chromium node web/cloud/sync/test-timetravel-drive.mjs
+import "../../workspace/tt-on-suites.mjs";
 import { checks, rig } from "./my-files-rig.mjs";
 import { crash, offline } from "../../workspace/cloud-devices.mjs";
 
