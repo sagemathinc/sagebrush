@@ -2876,7 +2876,7 @@ class FiniteField_ext(_ParentMethods):
         self._f = list(modulus)            # monic, constant first, length n + 1
         self._q = p ** n
         self._prime_field = GF(p)
-        self._primitive = None
+        self._primitive = self._generator = self._root_unit = None
         self._logs = None                  # (generator, log table), _log_table
 
     def __pow__(self, n):
@@ -3276,16 +3276,35 @@ class FiniteField_ext(_ParentMethods):
 
             sage: GF(9, 'a').multiplicative_generator()
             a
+
+        For another modulus, the first generator in the order of to_integer::
+
+            sage: R.<t> = GF(1000003)[]; K.<a> = GF(1000003^2, modulus=t^2 + 1); K.multiplicative_generator()
+            a + 2
         """
-        g = self.gen()
         if self._primitive is None:
             primes = [r for r, e in _factor_int(self._q - 1)]
             self._primitive = _is_primitive_poly(self._f, self._p, self._n, primes)
         if self._primitive:
-            return g
-        for e in self:
-            if e and e.multiplicative_order() == self._q - 1:
-                return e
+            return self.gen()
+        if self._generator is None:
+            N = self._q - 1
+            powers = [N // r for r, e in _factor_int(N)]
+            # (from p on: the constants before it have order at most p - 1)
+            for k in range(self._p if self._n > 1 else 1, self._q):
+                e = self._at(k)
+                if not any((e ** m).is_one() for m in powers):
+                    self._generator = e
+                    break
+        return self._generator
+
+    def _at(self, k):
+        """The element with to_integer() k."""
+        c = []
+        for _ in range(self._n):
+            k, r = divmod(k, self._p)
+            c.append(r)
+        return self._make(c)
 
     # discrete logarithms by table lookup up to this size; BSGS beyond.
     # The table is a packed array of 32-bit ints: 4 bytes per element,
@@ -3399,12 +3418,7 @@ class FiniteField_ext(_ParentMethods):
                 x = x * g
         else:
             for idx in range(1, self._q):
-                c = []
-                t = idx
-                for _ in range(self._n):
-                    c.append(t % self._p)
-                    t //= self._p
-                yield self._make(c)
+                yield self._at(idx)
 
     def list(self):
         """All elements, in Sage's order.
