@@ -289,6 +289,22 @@ const approved = (ss, chat, spec) => { const p = ss.propose(chat, spec); if (!p.
     ok(a.ss.get(id).runs.length === 3 && !before && a.delivered.length === 1, kind + " only runs the remaining civil slot after rollback");
     close(a);
   }
+  for (const late of [0, 2000]) {
+    const ten = Date.parse("2026-12-21T10:00Z"), name = "between-ticks-" + late;
+    wall = ten + 5 * M;
+    const clock = clockFor(name), a = harness(name, { clock });
+    const spec = { kind: "prompt", title: "daily", prompt: "check", schedule: { kind: "daily", timezone: "UTC", times: ["10:00", "10:15", "10:30"] } };
+    const active = approved(a.ss, "c", spec), paused = approved(a.ss, "p", spec);
+    a.ss.suspend(paused.id); await due(a.ss);
+    wall = ten - 10000; clock.now(); // another part of the host sees the correction first
+    elapsed += 10000 + late; wall = ten + late;
+    const fresh = approved(a.ss, "f", spec);
+    a.ss.resume(paused.id); await due(a.ss);
+    const caught = active.runs.length === 1 && active.slot === ten && active.next === ten + 15 * M;
+    advance(1); await due(a.ss);
+    ok(caught && a.delivered.length === 1 && !fresh.runs.length && !paused.runs.length, `first tick ${late} ms past the corrected slot runs it once, only for an already active schedule`);
+    close(a);
+  }
   wall = Date.parse("2026-12-21T10:37Z");
   const fresh = open("first-slot");
   const noon = approved(fresh.ss, "c", { kind: "prompt", title: "noon", prompt: "noon", schedule: { kind: "daily", timezone: "UTC", times: ["12:00"] } });

@@ -442,26 +442,31 @@ export function openSensors(o: SensorsOptions) {
       void runOne(s, by, sha).catch((e) => log(`[sensors] ${s.id}: ${(e as Error).message}`)).finally(() => { active--; running.delete(s.id); pump(); });
     }
   }
+  const planned = new WeakMap<Sensor, { at: number }>();
   /** The next run from now on, for one that starts again (resumed, or a new version approved): as far from the last one
    *  as any other. */
-  const nextFrom = (s: Sensor) => nextAllowed(s.approved!, s.slot, time(s));
-  let observed: number | undefined;
+  function nextFrom(s: Sensor) {
+    // An approval or resume after a correction starts here, never at the earlier correction.
+    if (o.clock) planned.set(s, o.clock.wallChange());
+    return nextAllowed(s.approved!, s.slot, time(s));
+  }
   /** Sensors due now are owed a run (once, however many were missed), their next set, both saved before they wait for
    *  a slot (if that can't be saved, the run waits for the next tick: never run twice). Not while paused. */
   function tick() {
     if (stopped || o.watches.isPaused()) return;
-    const changes = o.clock?.changes(), calendar = changes !== observed;
-    observed = changes;
+    const change = o.clock?.wallChange();
     for (const s of st.sensors) {
       if (s.state !== "active" || !s.approved || s.due) continue; // an owed prompt keeps its delivery key
       const t = time(s);
-      // A correction can bring an earlier civil slot into view. Never rewind the consumed slot.
-      if (s.next === null || calendar && !interval(s.approved.schedule) && t < s.next) {
-        const next = nextAllowed(s.approved, s.slot, t);
+      // A civil slot may have arrived between the observed correction and this tick.
+      // Include the instant of the correction. The consumed slot still sets the lower bound.
+      const calendar = change && planned.get(s) !== change && !interval(s.approved.schedule);
+      if (calendar) planned.set(s, change);
+      if (s.next === null || calendar && t < s.next) {
+        const next = nextAllowed(s.approved, s.slot, calendar ? change.at - 1 : t);
         if (next !== null && (s.next === null || next < s.next)) { s.next = next; saveSoon(); }
-        continue;
       }
-      if (t < s.next) continue;
+      if (s.next === null || t < s.next) continue;
       const slot = s.next, next = nextAllowed(s.approved, slot, t);
       try { apply((x) => { const y = x.sensors.find((z) => z.id === s.id)!; y.next = next; y.slot = slot; y.due = true; }); }
       catch (e) { log(`[sensors] ${s.id}: its run waits: its next time couldn't be saved: ${(e as Error).message}`); }

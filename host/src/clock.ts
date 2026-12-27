@@ -22,7 +22,7 @@ export function openClock(dir: string, { wall = Date.now, steady = () => perform
     try { restore(JSON.parse(readFileSync(join(dir, name + ".json"), "utf8")).data?.clock); } catch {}
   }
   // Each chat contributes its last complete event before the first read, ahead of any repairs.
-  let base: number | undefined, offset = 0, changes = 0, n = 0, gap = 0, fixed: { h: number; w: number } | undefined;
+  let base: number | undefined, offset = 0, change = { at: initial }, n = 0, gap = 0, fixed: { h: number; w: number } | undefined;
   function read() {
     if (fixed) return fixed;
     const w = wall(), t = steady();
@@ -36,7 +36,7 @@ export function openClock(dir: string, { wall = Date.now, steady = () => perform
     const h = base + Math.floor(t - start);
     if (Math.abs(w - h - offset) >= 1000) {
       log(`[clock] wall clock changed by ${w - h - offset} ms. Timers continue by elapsed time. Calendar schedules follow the wall and may be delayed.`);
-      offset = w - h; changes++;
+      offset = w - h; change = { at: w };
     }
     return { h, w };
   }
@@ -47,7 +47,8 @@ export function openClock(dir: string, { wall = Date.now, steady = () => perform
       try { writeState(file, format, { clock: sample() }); }
       catch (e) { log(`[clock] couldn't save the time: ${(e as Error).message}`); }
     },
-    changes() { read(); return changes; },
+    // Identity distinguishes two corrections to the same wall time.
+    wallChange() { read(); return change; },
     date(t: number) { const { h, w } = read(); return t + (w - h); },
     uncertain(state: object) { read(); return gap > 0 && ((state as { clock?: Stamp }).clock?.n ?? 0) <= gap; },
     // A durable edit is applied to a copy and then to objects held by live polls.
