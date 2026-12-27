@@ -924,10 +924,9 @@ test("a value added to a collection is made like its elements, all the way down 
   const out = session(refused.map(([src]) => src).join("\n") + "\nA;\n");
   for (const [src, msg] of refused) assert.ok(out.includes(msg), `${src}\n${out}`);
   assert.match(out, /\[ <2, "p"> \]\n$/);
-  // elements Sagebrush knows no parent for: a value of another type is
-  // refused in words, never written unchecked
+  // (a value of another type never takes a map's place)
   const f = session("f := map< {1} -> {1} | x :-> x >; A := [f]; A[1] := 3;\nA;\n");
-  assert.match(f, /not supported yet/);
+  assert.match(f, /Sequence mutation failed/);
   assert.doesNotMatch(f, /\[ 3 \]/);
 });
 

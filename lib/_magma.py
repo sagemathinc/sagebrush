@@ -947,7 +947,7 @@ def _product_ring(R, S, pos):
         if d == e:
             return R
         for u, v in ((d, e), (e, d)):
-            if u[0] == "Mat" and (v == ("Q",) or v[0] == "Mat"):
+            if u[0] == "Mat" and u[1] == u[2] and (v == ("Q",) or v[0] == "Mat"):  # (of a module over one ring only)
                 return _smat.MatrixSpace(_sa.QQ, u[1], u[2])
     for u, v in ((R, S), (S, R)):
         if v is _ZZ:
@@ -3322,6 +3322,16 @@ def _elt_ring(c):
     return None
 
 
+def _space_takes(S, x):
+    """S!x for a vector space or a subspace S, or _NOCOERCE."""
+    try:
+        return S._magma_coerce(x)
+    except MagmaError as e:
+        if "not supported yet" in str(e):
+            raise
+        return _NOCOERCE
+
+
 def _elt_into(x, c):
     """x as an element of the parent of the element c, or _NOCOERCE; None
     where Sagebrush doesn't know how Magma coerces into it."""
@@ -3337,9 +3347,13 @@ def _elt_into(x, c):
         return _NOCOERCE if isinstance(x, (bool, str)) else _coerce_struct(x, c.R)
     if isinstance(c, _MFunRatElt):
         return _more().fun_elt_into(c.F, x)
+    if isinstance(c, _MFFVec) and not (isinstance(x, _MFFVec) and x.F is c.F):
+        return _space_takes(Parent(c), x)  # (0, coordinates, a vector over another field)
     if isinstance(c, _FFLIN):
         y = _ffm_like(c, x)
         return _NOCOERCE if y is None else y
+    if isinstance(c, _MCoeffPoly):
+        return _more().coeff_poly_into(c.R, x)
     if isinstance(c, _MAnalytic):
         return x if getattr(x, "R", None) is c.R else _coerce_struct(x, c.R)
     if isinstance(c, _MVector):
@@ -3377,6 +3391,11 @@ def _fixed_universe(c):
         return c.universe
     inf = getattr(c, "_inf", None)
     return None if inf is _NOINF else inf
+
+
+def _maps_alike(f, g):
+    """Whether the value g is a map of f's domain and codomain, as one put in f's place has to be."""
+    return isinstance(g, MMap) and (g is f or _cmpeq(g.dom, f.dom) and _cmpeq(g.cod, f.cod))
 
 
 _LIKE_DEPTH_MAX = 100
@@ -3476,6 +3495,10 @@ def _like(c, val, refuse, depth=2, spent=None):
         if not isinstance(val, MTuple) or len(val) != len(c):
             raise refuse()
         return MTuple([_fact_like(p, _like(p, q, refuse, depth + 1, spent)) for p, q in zip(c, val)])
+    if isinstance(c, MMap):
+        if not _maps_alike(c, val):
+            raise refuse()
+        return val
     if isinstance(val, (MSet, MTuple)) or isinstance(val, (MSeq, MRange)) and not isinstance(c, (_MVector, _MFFVec, _MPerm)):
         raise refuse()
     y = _more().element_like(c, val, spent)
@@ -4333,8 +4356,12 @@ def _map_takes(x, space):
         return space.coerce(x)
     if _is_perm_group(space):
         return _NOCOERCE if isinstance(x, MSet) else _coerce_struct(x, space)
-    if isinstance(space, _MSubspace):
-        return _coerce_struct(x, space)  # (its element, whose parent the rule sees: V.1 of the full space goes in)
+    if isinstance(space, (_MSubspace, _MVectorSpace, _MFFVecSpace)):
+        # (its element, whose parent the rule sees: V.1 of the full space goes into a subspace, a subspace's vector
+        # into the full space; a sequence of coordinates is a vector, one of vectors has an image for each)
+        if isinstance(x, (MSet, MTuple)) or isinstance(x, MSeq) and isinstance(_first_defined(x), (_MVector, _MFFVec, MSeq, MRange, MSet, MTuple)):
+            return _NOCOERCE
+        return _space_takes(space, x)
     if _is_ring(space) and not isinstance(space, _MOrder):
         return _ring_into(space, x)
     return x if _in(x, space) else _NOCOERCE
@@ -6546,6 +6573,22 @@ def _meets(x, s):
     return None if _common(dx, dy) is None else "U"
 
 
+def _over_algebra(x):
+    """Whether x is a collection over a matrix algebra, or a tuple with one, at any depth."""
+    todo = [x]
+    while todo:
+        x = todo.pop()
+        if isinstance(x, MTuple):
+            todo.extend(y for y in x if isinstance(y, (MSeq, MSet, MTuple)))
+        elif isinstance(x, (MSeq, MSet)):
+            if _is_matrix_algebra(_fixed_universe(x)):
+                return True
+            y = _witness_elt(x)
+            if isinstance(y, (MSeq, MSet, MTuple)):
+                todo.append(y)
+    return False
+
+
 def _in(x, s, pos=None, op="in"):
     if isinstance(x, _sfrac.QuotientElement) and isinstance(s, _sp.PolynomialRing_):
         raise MagmaError("Bad argument types", "'%s'" % op, True, pos)
@@ -6631,6 +6674,12 @@ def _in(x, s, pos=None, op="in"):
         if y is _NOCOERCE:
             raise MagmaError("No valid universe containing all elements", "'%s'" % op, True, pos)
         return any(_cmpeq(y, z) for z in (s.items if isinstance(s, MSet) else s))  # (in any order)
+    if (type(x) is int or isinstance(x, (MSeq, MRange))) and isinstance(s, (MSeq, MSet)) and isinstance(_witness_elt(s), (_MVector, _MFFVec)):
+        # (0 and coordinates go into the space the vectors are of: [1, 0] in [V.1])
+        y = _space_takes(Parent(_witness_elt(s)), x)
+        if y is _NOCOERCE:
+            raise MagmaError("No valid universe containing all elements", "'%s'" % op, True, pos)
+        return any(z is not _UNDEF and _cmpeq(y, z) for z in (s.items if isinstance(s, MSet) else s))
     if (_is_ff(x) or isinstance(x, _MResElt)) and (isinstance(s, MRange) or isinstance(s, (MSeq, MSet)) and _fixed_universe(s) is _ZZ):
         # (a prime field's element, or a residue, is the integer it lifts to among integers: GF(5)!0 is not in [5])
         try:
@@ -6704,6 +6753,18 @@ def _in(x, s, pos=None, op="in"):
             x = _matalg().ff_made_like(y, x)
             if x is None:
                 return False
+        elif y is not None and _over_algebra(y):
+            # ([1] in {[R | A]} for a matrix algebra R: over it first, as the elements are)
+            try:
+                x = _like(y, x, _Refused)
+            except _Refused:
+                # (what doesn't go in: false, as [1/2], or Magma's error, as ["a"])
+                try:
+                    return any(z is not _UNDEF and _eq(x, z) for z in (s.items if isinstance(s, MSet) else s))
+                except MagmaError as e:
+                    if "not supported yet" in str(e):
+                        raise
+                    raise MagmaError("No valid universe containing all elements", "'%s'" % op, True, pos)
     if isinstance(s, (MSeq, MSet)) and isinstance(_witness_elt(s), (_MFunRatElt, _MResElt)):
         y = _elt_into(x, _witness_elt(s))
         if y is _NOCOERCE:
@@ -6769,7 +6830,8 @@ def _compatible(x, y):
         return _matalg().ff_meet(x, y) is not None
     dx, dy = _desc(x), _desc(y)
     if dx is not None and dy is not None:
-        return _common(dx, dy) is None
+        # (matrices of one shape that isn't square, over two rings, are in no universe)
+        return _common(dx, dy) is None and not (dx != dy and dx[0] == dy[0] == "Mat" and dx[1] != dx[2])
     if (dx is None) != (dy is None):
         return False
     kx, ky = _eq_kind(x), _eq_kind(y)
@@ -7452,7 +7514,7 @@ def _cat(a, b, pos=None, replacing=False):
                 # no representable product here. Keep ordinary cat for
                 # them, never using value compatibility for finite fields.
                 if target is None and len(left.rings) == len(right.rings) and all(
-                        d and e and _common(d, e) is None
+                        d and e and _common(d, e) is None and (d == e or d[0] != "Mat" or d[1] == d[2])
                         for d, e in zip(map(_udesc, left.rings), map(_udesc, right.rings))):
                     return MSeq(list(a) + list(b))
             else:
@@ -14941,6 +15003,8 @@ def _lift(name, s, x, cannot="Cannot lift element into sequence"):
         if isinstance(x, _MFFMat) and isinstance(e, _smat.Matrix):
             y = _matalg()._by_value(x, Parent(e))
             y = y if isinstance(y, _smat.Matrix) else _NOCOERCE
+        elif type(x) is int and not x and isinstance(e, _smat.Matrix) and (isinstance(e, _MModMat) or not e.is_square()):
+            y = e * 0
         elif isinstance(e, _MFFMat) and not e.is_algebra() and (_num(x) or _is_ff(x)):
             # (the integer 0 alone goes into a module of matrices, as Magma's)
             y = _ffm_new(e.F, [[e.F.K(0)] * e.ncols() for _ in range(e.nrows())]) if type(x) is int and not x else _NOCOERCE
@@ -14957,7 +15021,7 @@ def _lift(name, s, x, cannot="Cannot lift element into sequence"):
             ok = ((kx == ke == "struct" and _struct_cat(x) == _struct_cat(e))
                   or (isinstance(e, _MPairUniverse) and e == x)
                   or (kx in ("set", "mset") and ke in ("set", "mset") and not (kx == "mset" and ke == "set"))
-                  or (kx == ke == "map") or (kx == ke == "grp")
+                  or (kx == ke == "map" and _maps_alike(e, x)) or (kx == ke == "grp")
                   or (type(x) is type(e) and isinstance(e, (_MModSpace, _MVectorSpace)) and x.base is e.base)
                   or (kx == ke == "tup" and len(x) == len(e)))
             if ke == "seq" and _row_depth(e) == 0 and name == "Index" and not (kx == "seq" and not len(x)):

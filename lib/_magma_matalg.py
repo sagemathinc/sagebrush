@@ -8,7 +8,7 @@ import math
 import _magma as _m
 import _sage_ffsub as _ffsub
 from _magma import (MRange, MReal, _FFRefusal, _MModSpace, _check_ff_presentation, _eq, MSeq, MSet, MTuple, MagmaError, Parent, _FFLIN, _Fraction, _MFFMat, _MFFMatSpace, _MFFPoly, _MFFVec, _MFinField,
-                    _MMatrix, _MModMat, _NOINF, _QQ, _UNDEF, _UNIVERSE_FAIL, _ZZ, _admit_matrix_lifts,
+                    _MMatrix, _MModMat, _MVector, _NOINF, _QQ, _UNDEF, _UNIVERSE_FAIL, _ZZ, _admit_matrix_lifts,
                     _as_inferred, _cmpeq, _collection_universe, _common_algebra, _ff_into, _ff_norm, _ff_unrelated, _ffm_like, _ffm_matrix, _ffm_scalar,
                     _ffwrap, _first_defined, _fixed_universe, _int, _is_ff, _is_matrix_algebra, _key, _m_num,
                     _matrix_algebra, _matrix_coerce, _matrix_space_data, _members, _provenance, _sa,
@@ -91,18 +91,53 @@ def ff_literal(items, kind):
     """The items of a literal, matrices or vectors over a finite field among them, or integer matrices and a field's
     elements, in one universe (_unified's errors)."""
     if not any(isinstance(x, _FFLIN) for x in items):
-        # (square integer matrices with elements of a finite field are in the algebra over it)
-        k = next(k for k, x in enumerate(items) if isinstance(x, _smat.Matrix))
-        x = items[k]
-        if x.base_ring() is not _sa.ZZ and x.base_ring() is not _sa.QQ:
-            return items
-        if isinstance(x, _MModMat) or x.base_ring() is _sa.QQ or not x.is_square():
-            k = max(k, next(j for j, y in enumerate(items) if _is_ff(y)))
+        try:
+            items = ff_ready(items, _Apart)
+        except _Apart as e:
             raise MagmaError("No valid universe containing all elements" if kind == "seq" else
-                             "Cannot coerce argument %d into the universe" % (k + 1), _UNIVERSE_FAIL[kind])
-        F = _ffwrap(next(y for y in items if _is_ff(y)).parent())
-        items = [y if y is not x else _ffm_matrix(F, (x._rows,)) for y in items]
+                             "Cannot coerce argument %d into the universe" % (e.k + 1), _UNIVERSE_FAIL[kind])
     return _unified(items, kind)
+
+
+class _Apart(Exception):
+    def __init__(self, k):
+        self.k = k
+
+
+def ff_ready(items, NoUniverse):
+    """The items, matrices over the integers or the rationals and a finite field's elements, for ff_unify: the first
+    square integer matrix is in the algebra over the field; NoUniverse at the first with none."""
+    if any(isinstance(x, _FFLIN) for x in items):
+        return items
+    k = next(k for k, x in enumerate(items) if isinstance(x, _smat.Matrix))
+    x = items[k]
+    if x.base_ring() is not _sa.ZZ and x.base_ring() is not _sa.QQ:
+        return items
+    if isinstance(x, _MModMat) or x.base_ring() is _sa.QQ or not x.is_square():
+        raise NoUniverse(max(k, next(j for j, y in enumerate(items) if _is_ff(y))))
+    F = _ffwrap(next(y for y in items if _is_ff(y)).parent())
+    return [y if y is not x else _ffm_matrix(F, (x._rows,)) for y in items]
+
+
+def apart(items):
+    """The first of the items, matrices among them, that has no universe with those before it, or None: matrices of two
+    shapes, two of a module over two rings, a number, a polynomial or a vector beside a module's; a string, a boolean
+    or a vector beside any.  (Matrices over other rings, and integers beside a module's, are not decided here.)"""
+    plain = lambda x: isinstance(x, _smat.Matrix) and (x.base_ring() is _sa.ZZ or x.base_ring() is _sa.QQ)
+    j, c = next(((j, x) for j, x in enumerate(items) if plain(x)), (None, None))
+    if c is None:
+        return None
+    module = isinstance(c, _MModMat) or not c.is_square()
+    for k, x in enumerate(items):
+        if x is _UNDEF or x is c or _int(x):
+            continue
+        if isinstance(x, _smat.Matrix):
+            off = (x.nrows(), x.ncols()) != (c.nrows(), c.ncols()) or module and plain(x) and x.base_ring() is not c.base_ring()
+        else:
+            off = module or isinstance(x, (str, bool, _MVector, _MFFVec))
+        if off:
+            return max(j, k)
+    return None
 
 
 def _kind_of(x):
@@ -225,6 +260,10 @@ def literal_parent(items, kind, pos):
         return Parent(c) if c.is_algebra() else _NOINF
     c = next((x for x in items if isinstance(x, _smat.Matrix)), None)
     where = _UNIVERSE_FAIL[kind]
+    k = apart(items)
+    if k is not None:
+        raise MagmaError("No valid universe containing all elements" if kind == "seq" else
+                         "Cannot coerce argument %d into the universe" % (k + 1), where, True, pos)
     if kind == "set" and not (c.is_square() and not isinstance(c, _MModMat)):
         first = next((i for i, x in enumerate(items) if _int(x)), None)
         if first is not None:

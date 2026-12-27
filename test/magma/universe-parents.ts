@@ -123,3 +123,84 @@ test("cat and Append of vectors", () => {
     ["[V|V.1] cat [V.2]; [K.1] cat [];", "[ (1 0), (0 1) ] [ ( 1 -1) ]"],
   ]);
 });
+
+test("an empty selection of vectors keeps its space through cat", () => {
+  rows([
+    ["V := VectorSpace(GF(3),2); H := sub<V|V.1>; K := sub<V|V.2>; S := [H.1][[]] cat [K.1][[]]; Append(~S,7); #S; Dimension(Universe(S));", "Runtime error in 'Append': Cannot coerce element into the universe 0 2"],
+    ["S := [H.1][[]] cat [H.1][[]]; Dimension(Universe(S)); S := [H.1] cat [K.1][[]]; Dimension(Universe(S)); S := [] cat [H.1][[]]; Dimension(Universe(S));", "1 2 1"],
+    ["N := NullSpace(Matrix(Rationals(),2,1,[1,1])); M := NullSpace(Matrix(Rationals(),2,1,[1,2])); S := [N.1][[]] cat [M.1][[]]; Universe(S); Append(~S,7); #S; Append(~S,[1,2]); S;", "Full Vector space of degree 2 over Rational Field Runtime error in 'Append': Cannot coerce element into the universe 0 [ (1 2) ]"],
+  ]);
+});
+
+test("a sequence in a set of sequences over a declared matrix algebra", () => {
+  rows([
+    ["A := IdentityMatrix(Integers(),2); R := MatrixAlgebra(Integers(),2); [1] in {[R|A]}; [1] in {[A]}; [1] in [[R|A]]; [2] in {[R|A]}; [1/1] in {[R|A]}; [1,2] in {[R|A,2*A]}; [1] notin {[R|A]};", "true true true false true true false"],
+    ["[1/2] in {[R|A]}; [GF(5)!1] in {[R|A]}; [IdentityMatrix(Rationals(),2)] in {[R|A]}; <[1]> in {<[R|A]>}; [[1]] in {[[R|A]]}; {1} in {{R|A}}; [] in {[R|A]}; [R|A] in {[1]};", "false true true true true true false false"],
+    ["{[1]} subset {[R|A]}; {[1]} eq {[R|A]}; #({[1]} join {[R|A]}); #({[1]} diff {[R|A]}); Index([[R|A]],[1]);", "true true 1 0 1"],
+    ["[\"a\"] in {[R|A]};", "Runtime error in 'in': No valid universe containing all elements"],
+  ]);
+});
+
+test("a map in a tuple or a sequence is never replaced by one between other structures", () => {
+  rows([
+    ["f := map<Integers()->Integers()|x:->x>; g := map<Rationals()->Rationals()|x:->x+1>; h := map<Integers()->Integers()|x:->x+5>; t := <<f>>; t[1] := <g>; t[1][1](1); t[1] := <h>; t[1][1](1);", "Runtime error in :=: New component not in cartesian product 1 6"],
+    ["t := <[f],1>; t[1] := [g]; t[1][1](1); t[1][1] := g; t[1][1](1); t[1][1] := h; t[1][1](1); t := <<<f>>>; t[1] := <<g>>; t[1][1][1](1);", "Runtime error in :=: New component not in cartesian product 1 Runtime error in :=: Sequence mutation failed 1 6 Runtime error in :=: New component not in cartesian product 1"],
+    ["S := [f]; S[1] := g; S[1](1); S[1] := h; S[1](1); S[1] := 1; #S; S := [<f>]; S[1] := <g>; S[1][1](1);", "Runtime error in :=: Sequence mutation failed 1 6 Runtime error in :=: Sequence mutation failed 1 Runtime error in :=: Sequence mutation failed 1"],
+    ["S := [f]; Append(~S,g); Append(~S,1); Append(~S,h); #S; S := [<f>]; Append(~S,<g>); #S; S := [[f]]; Append(~S,[g]); #S;", "Runtime error in 'Append': Cannot coerce element into the universe Runtime error in 'Append': Cannot coerce element into the universe 2 Runtime error in 'Append': Cannot coerce element into the universe 1 Runtime error in 'Append': Cannot coerce element into the universe 1"],
+    ["S := [f,h]; #S; S := [f,g]; #S; S := [<f,1>,<h,1/2>]; #S; S := [f] cat [h]; #S;", "2 2 2 2"],
+    ["[<f>,<1>];", "Runtime error in [ ... ]: No valid universe containing all elements"],
+    ["[f,1];", "Runtime error in [ ... ]: No valid universe containing all elements"],
+    ["[f] cat [1];", "Runtime error in 'cat': Incompatible sequences"],
+  ]);
+});
+
+test("a polynomial over a number field is never replaced by one of another ring", () => {
+  rows([
+    ["K<a> := QuadraticField(2); P<x> := PolynomialRing(K); Z<z> := PolynomialRing(Rationals()); t := <x>; t[1] := a; t; t[1] := 3; t; t[1] := 1/2; t; t[1] := z+1; t; t := <<x>>; t[1] := <a>; t;", "<a> <3> <1/2> <x + 1> <<a>>"],
+    ["S := [x]; S[1] := a; S; S[2] := x; S[4] := 1/2; S; S := [<x,1>]; S[1] := <a,2>; S; S := [[x]]; S[1][1] := a; S; t := <x>; t[1] := true; t;", "[ a ] [ a, x, undef, 1/2 ] [ <a, 2> ] [ [ a ] ] Runtime error in :=: New component not in cartesian product <x>"],
+    ["[1,x]; [x,1/2]; [[1],[x]]; [<1,x>,<x,a>]; S := [x]; Append(~S,\"a\"); #S;", "[ 1, x ] [ x, 1/2 ] [ [ 1 ], [ x ] ] [ <1, x>, <x, a> ] Runtime error in 'Append': Cannot coerce element into the universe 1"],
+  ]);
+});
+
+test("a matrix that isn't square shares no universe with a number or a matrix over another ring", () => {
+  rows([
+    ["A := Matrix(1,2,[1,2]); B := Matrix(1,2,[1/2,1]); C := Matrix(2,2,[1,2,3,4]); D := Matrix(2,2,[1/2,2,3,4]); [<A>,<1/2>];", "Runtime error in [ ... ]: No valid universe containing all elements"],
+    ["[<1/2>,<A>];", "Runtime error in [ ... ]: No valid universe containing all elements"],
+    ["[A,B];", "Runtime error in [ ... ]: No valid universe containing all elements"],
+    ["[<A>,<B>];", "Runtime error in [ ... ]: No valid universe containing all elements"],
+    ["[[A],[B]];", "Runtime error in [ ... ]: No valid universe containing all elements"],
+    ["{<A>,<1/2>};", "Runtime error in { ... }: Cannot coerce argument 2 into the universe"],
+    ["{A,B};", "Runtime error in { ... }: Cannot coerce argument 2 into the universe"],
+    ["[A,1/2];", "Runtime error in [ ... ]: No valid universe containing all elements"],
+    ["[<A>,<true>];", "Runtime error in [ ... ]: No valid universe containing all elements"],
+    ["[<A>,<GF(5)!1>];", "Runtime error in [ ... ]: No valid universe containing all elements"],
+    ["[<A>] cat [<B>];", "Runtime error in 'cat': Incompatible sequences"],
+    ["[A] cat [B];", "Runtime error in 'cat': Incompatible sequences"],
+    ["{A} join {B};", "Runtime error in 'join': No valid universe containing all elements"],
+    ["{<A>} join {<B>};", "Runtime error in 'join': No valid universe containing all elements"],
+    ["S := [<A>]; S[1] := <1/2>; S; S[1] := <2*B>; S; Append(~S,<B>); #S; S := [A]; Append(~S,B); Append(~S,0); Append(~S,1); S;", "Runtime error in :=: Sequence mutation failed [ < [1 2] > ] [ < [1 2] > ] Runtime error in 'Append': Cannot coerce element into the universe 1 Runtime error in 'Append': Cannot coerce element into the universe Runtime error in 'Append': Cannot coerce element into the universe [ [1 2], [0 0] ]"],
+    ["[<C>,<1/2>]; [<C>,<D>]; [<C>,<GF(5)!1>]; [<A>,<2*A>]; [<A,1>] cat [<A,1/2>];", "[ < [1 2] [3 4] >, < [1/2 0] [ 0 1/2] > ] [ < [1 2] [3 4] >, < [1/2 2] [ 3 4] > ] [ < [1 2] [3 4] >, < [1 0] [0 1] > ] [ < [1 2] >, < [2 4] > ] [ < [1 2], 1 >, < [1 2], 1/2 > ]"],
+    ["[<C>,<true>];", "Runtime error in [ ... ]: No valid universe containing all elements"],
+  ]);
+});
+
+test("a map on vectors has one image for each vector of a sequence, seen in the map's domain", () => {
+  rows([
+    ["H := NullSpace(Matrix(Rationals(),2,1,[1,1])); f := map<H->Integers()|v:->Dimension(Parent(v))>; f([H.1,H.1]); f([H.1]); f([1,-1]); f({H.1}); f([[1,-1],[2,-2]]); f([]); f([H.1,2*H.1,0*H.1]);", "[ 1, 1 ] [ 1 ] 1 { 1 } [ 1, 1 ] [] [ 1, 1, 1 ]"],
+    ["f(<H.1,H.1>);", "Runtime error in map application: Element is not in the domain of the map"],
+    ["V := VectorSpace(GF(3),2); K := sub<V|V.1>; g := map<K->Integers()|v:->Dimension(Parent(v))>; g([K.1,K.1]); g([1,0]); g([[1,0],[2,0]]); g([V.1,V.1]); g(V.1);", "[ 1, 1 ] 1 [ 1, 1 ] [ 1, 1 ] 1"],
+    ["W := VectorSpace(Rationals(),2); h := map<W->Integers()|v:->Dimension(Parent(v))>; h(H.1); h([H.1,H.1]); h([W.1,W.2]); h([1,2]); k := map<V->Integers()|v:->Dimension(Parent(v))>; k(K.1); k([K.1,K.1]); k([[1,0],[0,1]]);", "2 [ 2, 2 ] [ 2, 2 ] 2 2 [ 2, 2 ] [ 2, 2 ]"],
+  ]);
+});
+
+test("0, coordinates and vectors over another field go into a sequence of vectors", () => {
+  rows([
+    ["V := VectorSpace(GF(3),2); H := sub<V|V.1>; S := [H.1]; Append(~S,0); S; Index(S,0); Append(~S,[7,3]); S; Append(~S,[0,1]); Append(~S,1); #S; S[1] := 0; S; Insert(~S,1,0); #S; Dimension(Universe(S));", "[ (1 0), (0 0) ] 2 [ (1 0), (0 0), (1 0) ] Runtime error in 'Append': Cannot coerce element into the universe Runtime error in 'Append': Cannot coerce element into the universe 3 [ (0 0), (0 0), (1 0) ] 4 1"],
+    ["S := [V.1]; Append(~S,0); Append(~S,[1/2,2]); S; Index(S,[2,2]); Index(S,[1,2]); Append(~S,[1,2,3]); Append(~S,\"a\"); #S; Exclude(S,[4,0]);", "[ (1 0), (0 0), (2 2) ] 3 0 Runtime error in 'Append': Cannot coerce element into the universe Runtime error in 'Append': Cannot coerce element into the universe 3 [ (0 0), (2 2) ]"],
+    ["W := VectorSpace(GF(9),2); S := [V.1]; Append(~S,W.1); S; Append(~S,W.1*GF(9).1); #S; S := [W.1]; Append(~S,V.1); #S; Universe(S) eq W;", "[ (1 0), (1 0) ] Runtime error in 'Append': Cannot coerce element into the universe 2 2 true"],
+    ["[1,0] in [V.1]; 0 in [V.1]; [1,0] in [H.1]; 0 in [H.1,H!0]; N := NullSpace(Matrix(Rationals(),2,1,[1,1])); [1,-1] in [N.1]; 0 in [N.1];", "true false true true true false"],
+    ["[0,1] in [H.1];", "Runtime error in 'in': No valid universe containing all elements"],
+    ["[1,0,0] in [V.1];", "Runtime error in 'in': No valid universe containing all elements"],
+    ["S := [N.1]; Append(~S,0); Append(~S,[2,-2]); S; Append(~S,[1,1]); Index(S,0); Index(S,[1,-1]); #S;", "[ ( 1 -1), (0 0), ( 2 -2) ] Runtime error in 'Append': Cannot coerce element into the universe 2 1 3"],
+  ]);
+});
