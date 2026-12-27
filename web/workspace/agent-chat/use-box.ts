@@ -16,6 +16,9 @@ export function modelWords(id: string): string {
   return g ? `GPT-${g[1]}${g[2].replace(/-([a-z])/g, (_, x: string) => `-${x.toUpperCase()}`)}` : id;
 }
 
+/** A sign-in by its id: one the person hasn't named, as what it is ("Claude 2"). */
+export const signInName = (id: string): string => { const m = /^(claude|codex)(?:-(\d{1,3}))?$/.exec(id); return m ? `${m[1] === "claude" ? "Claude" : "Codex"} ${m[2] ?? 2}` : id; };
+
 /** An amount of money: to the cent, or as many places as a small one needs. */
 export const usdWords = (x: number): string => (x === 0 ? "$0" : x < 0.00005 ? "under $0.0001" : `$${x < 0.01 ? x.toFixed(4) : x.toFixed(2).replace(/\B(?=(\d{3})+(?!\d))/g, ",")}`);
 
@@ -53,7 +56,7 @@ export function costOfTurn(turn: Turn): { rows: [string, string][]; words: strin
 export function subscriptionHtml(turn: Turn, place?: string): string {
   const sub = turn.subscription;
   if (!sub || typeof sub.id !== "string" || !/^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/.test(sub.id)) return "";
-  const name = sub.id === "default" ? `${place?.replace(/^on /, "") || "this host"}'s own` : sub.id;
+  const name = sub.id === "default" ? `${place?.replace(/^on /, "") || "this host"}'s own` : signInName(sub.id);
   const who = typeof sub.identity === "string" && /^[a-f0-9]{32}$/.test(sub.identity) ? `<span data-identity="${sub.identity}"></span>` : "";
   return esc(name) + who;
 }

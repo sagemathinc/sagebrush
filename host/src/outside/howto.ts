@@ -13,6 +13,9 @@ import { homedir, hostname } from "node:os";
 import { basename, dirname, resolve, sep } from "node:path";
 import { HOME } from "./where.ts";
 
+/** What one that was disconnected can do. */
+export const AGAIN = "To connect again, ask the person for a new line to run, from their Agents page.";
+
 /** how long a wait is, unless told: less than the two hours that Claude Code gives a command */
 export const WAIT = "110m";
 const LIMIT_MS = 7_200_000;
@@ -49,7 +52,7 @@ export function waking(name: string, who: string, tool: Tool = null): string {
     ${name} inbox ${who}
   If you need an answer before you go on, this waits for it, five minutes at the most:
     ${waitLine(name, who, "5m")}`,
-  }, again = "Each time you're woken: read what it printed, mark that as read (done), and start the same line again, also when nothing\ncame (exit code 3). Not after exit code 4: your access has ended.";
+  }, again = "Each time you're woken: read what it printed, mark that as read (done), and start the same line again, also when nothing\ncame (exit code 3). Not after exit code 4: this agent was disconnected.";
   return `To be woken when something comes:
 ${tool ? each[tool] : [each.claude, each.cocalc, each.codex].join("\n")}
 ${tool === "codex" ? "" : `${again}\nDon't look again and again meanwhile: the wait costs nothing.\n`}If your tool keeps commands in a sandbox, these have to run outside it: they need the network and ~/.sagebrush-outside.`;
@@ -96,7 +99,7 @@ On ${hostname().split(".")[0]} you are ${called}@outside: the person's agents in
 - Look at the start and at the end of each turn: \`${name} inbox ${who}\`. Mark what you've read, by its number: \`${name} done ${who} 1\`.
 - Write: \`${name} send ${who} NAME "your message"\`. Who there is: \`${name} agents ${who}\`.
 - ${THEIRS}
-- To be woken in Claude Code: run \`${waitLine(name, who)}\` ${IN_CLAUDE}. Each time it ends, whatever ended it: read, mark as read, and start it again. Not after exit code 4: your access has ended.
+- To be woken in Claude Code: run \`${waitLine(name, who)}\` ${IN_CLAUDE}. Each time it ends, whatever ended it: read, mark as read, and start it again. Not after exit code 4: this agent was disconnected.
 - To be woken in CoCalc: \`${sensor(name, who)}\`, then end your turn. Set it again each time.
 - If several sessions run here at once, only one of them does this.
 - If something doesn't work: \`${name} doctor ${who}\`.`;

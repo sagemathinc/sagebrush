@@ -34,7 +34,7 @@ const idOf = (e: UserEntry | Turn) => (e.kind === "turn" ? e.turn_id : e.id);
 const chatOf = (ref: MessageRef) => { const id = ref.chat ?? current().id; return hostAgents?.nowId(id) ?? id; };
 /** What this browser has now of a chat, with no host asked. */
 const threadOf = (id: string): Thread | null => state.threads.find((t) => t.id === id) ?? hostAgents?.here(id) ?? null;
-const timeWords = (t: number) => new Date(t).toLocaleString(undefined, { ...(new Date(t).getFullYear() === new Date().getFullYear() ? {} : { year: "numeric" }), month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }).replace(/\s/g, " ");
+const timeWords = (t: number) => new Date(t).toLocaleString("en-US", { ...(new Date(t).getFullYear() === new Date().getFullYear() ? {} : { year: "numeric" }), month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }).replace(/\s/g, " ");
 const agentOf = (t: Thread, e: Turn) => (e.agent ?? hostAgents?.about(t.id)?.agent ?? "Claude").replace(/ in browser$/, "");
 
 // ---- going to one

@@ -1,0 +1,34 @@
+// An agent's file keeps each attachment and its references together when names are long or made alike.
+//   bun host/test/test-agent-attachments.mjs
+// ci: checks.1 order=100 runner=bun
+import { mkdirSync, readFileSync, readdirSync, truncateSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { make } from "../src/agentfile/make.ts";
+import { openFile, unpack } from "../src/agentfile/read.ts";
+import { check, tempHome } from "./kit.mjs";
+
+const { ok, done } = check("agent-attachments");
+const home = tempHome(), attachments = join(home, "Attachments"), chat = join(home, "chat"), out = join(home, "test.sbagent.zip");
+mkdirSync(attachments); mkdirSync(join(chat, "chunks"), { recursive: true });
+const repeated = "2026 " + "x".repeat(111), long = "é".repeat(116);
+const names = [long + ".txt", long + " (2).txt", repeated + ".txt", repeated + " (2).txt", "𐐀" + "x".repeat(75) + ".txt", "a b.txt", "a-b.txt", "🌿.txt"];
+names.forEach((n, i) => writeFileSync(join(attachments, n), String(i)));
+// A sparse file over the limit, mentioned twice.
+const big = "too big (2).txt";
+writeFileSync(join(attachments, big), ""); truncateSync(join(attachments, big), 500_000_001);
+const text = [...names, big, big].map((n) => `File: \`${join(attachments, n)}\``).join("\n");
+const event = { seq: 1, t: Date.now(), method: "chat.message", params: { author: "person", id: "m1", text } };
+writeFileSync(join(chat, "live.jsonl"), JSON.stringify(event) + "\n");
+const made = make({ chat, out, attachments, other: false, context: false, known: [], agent: { program: "claude", title: "Files" }, from: { name: "here", id: "1".repeat(64) }, by: "test" });
+const file = await openFile(out), packed = Object.keys(file.manifest.files).filter((n) => n.startsWith("files/"));
+ok(made.files === names.length && packed.every((n) => n.endsWith(".txt") && Buffer.byteLength(n.slice(6)) <= 200), "the extension and a name that fits, even after numbering", packed);
+ok(made.left_out.some((s) => /^1 attached file:/.test(s)), "an attachment too large to include is counted once", made.left_out);
+const dest = join(home, "copy"), files = join(dest, "files"), chunks = join(dest, "chunks");
+mkdirSync(dest);
+await unpack(file, { chat: dest, files, conversation: "abcdef1234567890", session: crypto.randomUUID(), cwd: home });
+const restored = JSON.parse(readFileSync(join(chunks, readdirSync(chunks)[0]), "utf8").split("\n")[0]);
+const paths = restored.params.text.split("\n").map((s) => s.split("`")[1]);
+ok(paths[5] === join(files, "a b.txt") && paths[6] === join(files, "a-b.txt") && paths[7] === join(files, "🌿.txt"), "a space, a dash and a drawing keep their names", paths);
+ok(paths[4].includes("𐐀") && paths[4].endsWith(".txt"), "the imported name keeps a letter made of a surrogate pair whole", paths[4]);
+ok(names.every((_, i) => paths[i].startsWith(files + "/") && Buffer.byteLength(paths[i].slice(files.length + 1)) <= 200 && readFileSync(paths[i], "utf8") === String(i)), "each line refers to its own copy, even when two names shorten or flatten alike", paths);
+done();

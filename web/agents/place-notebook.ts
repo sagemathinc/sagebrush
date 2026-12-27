@@ -521,10 +521,10 @@ export function mountPlaceNotebook(o: {
     said();
     follow(); way();
     if (closing) comp.setReadOnly?.(true);
-    // ("Saving…" from the first keystroke; a flush that finds nothing changed saves nothing and says nothing: then it's
-    //  back to what it said)
+    // ("Saving…" from the first keystroke, and only where what's to be saved is another text: drawing its cells and
+    //  formulas as it opens touches the notebook too, and is nobody's change. One undone in time: back to what it said)
     let back = 0, changedSince = false;
-    comp.on("dirty", () => { if (closing) return; o.touched?.(); queueMicrotask(() => { if (alive && comp && !dirty && now() !== shownText) { dirty = true; o.edited?.(true); } }); if (["clean", "saving", "failed"].includes(doc.state().kind) && !away()) chrome.saved("Saving…"); changedSince = false; clearTimeout(back); back = window.setTimeout(() => { if (!alive || closing || changedSince || now() !== shownText) return; dirty = false; o.edited?.(false); if (doc.state().kind === "clean") chrome.saved(`Saved in ${loc.label}`); }, 1500); });
+    comp.on("dirty", () => { if (closing) return; o.touched?.(); queueMicrotask(() => { if (!alive || !comp) return; if (!dirty && now() !== shownText) { dirty = true; o.edited?.(true); } if (dirty && ["clean", "saving", "failed"].includes(doc.state().kind) && !away()) chrome.saved("Saving…"); }); changedSince = false; clearTimeout(back); back = window.setTimeout(() => { if (!alive || closing || changedSince || now() !== shownText) return; dirty = false; o.edited?.(false); if (doc.state().kind === "clean") chrome.saved(`Saved in ${loc.label}`); }, 1500); });
     comp.on("change", (dd: any) => { changedSince = true; if (now() !== shownText) { dirty = true; o.edited?.(true); } chrome.record(dd); });
     chrome.startHistory();
     comp.on("saved", (t: unknown) => { if (!away() && typeof t === "string" && t.startsWith("not saved")) chrome.saved(`Not saved: ${t.replace(/^not saved:?\s*/, "")}`); });

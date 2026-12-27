@@ -877,6 +877,8 @@ function mountText(a: Artifact, h: Host, loc: FileLocation, head: ReturnType<typ
     guardLeave(); // (at once: leaving while the file is still being read asks too)
     void doc.ready().then(() => back(carry?.focus ?? false));
   } else if (carry?.edit) void doc.ready().then(() => back(carry.focus));
+  // (an empty one has nothing to look at: it's there to be written)
+  else if (isMd && !carry) void doc.ready().then(() => { if (!gone && !closing && !shownAsIs && mode === "view" && doc.writable() && doc.holds() && !doc.text().trim()) { mode = "edit"; show(false); } }, () => {});
   show(false);
   paintState();
   h.copy = () => doc.text();
