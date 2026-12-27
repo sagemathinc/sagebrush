@@ -1241,6 +1241,20 @@
    "new": "(x, *args=, **kwds=)",
    "reason": "Sage 10.10's own sqrt signature, from the oracle's inspect.signature: (x, *args, **kwds). In Sage the second argument by position is extend for a residue, an element of a finite field or a p-adic number, and prec by keyword: sqrt(GF(7)(2), True) is 3, sqrt(GF(7)(2), prec=True) is 1.0, and only a signature that keeps the two apart can answer both. prec, extend and all are still taken by position and by keyword. Of 9,679 calls (55 numbers of all kinds, None, True, False and 20 by position and by keyword) 34 change, each from a wrong answer or an error to Sage's.",
    "pr": 25761
+  },
+  {
+   "name": "numpy.hsplit",
+   "old": "(ary, n)",
+   "new": "(ary, indices_or_sections)",
+   "reason": "NumPy's own name for the argument (NumPy 2.5.1): numpy.hsplit(a, indices_or_sections=2) was a TypeError, and n was never a parameter of NumPy's.",
+   "pr": 2699
+  },
+  {
+   "name": "numpy.vsplit",
+   "old": "(ary, n)",
+   "new": "(ary, indices_or_sections)",
+   "reason": "NumPy's own name for the argument (NumPy 2.5.1): numpy.vsplit(a, indices_or_sections=2) was a TypeError, and n was never a parameter of NumPy's.",
+   "pr": 2699
   }
  ]
 }
