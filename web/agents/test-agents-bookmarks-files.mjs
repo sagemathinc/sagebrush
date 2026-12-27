@@ -30,12 +30,12 @@ await rig("agents-bookmarks-files", async (K) => {
   await open("/teaching"); await open("/teaching/backups.md");
   ok(await tab("backups.md") && await seen(`/Nightly/.test(document.querySelector("#artifacts .pane-body").innerText)`) && await on(false), "a file's head has the icon", await P.ev(`document.querySelector("#artifacts")?.innerText.slice(0, 300)`));
   await K.press(B); await on(true);
-  ok(await until(() => marks().length === 1, 15_000) && /^lite:\/teaching\/backups\.md$/.test(marks()[0].to), "bookmarked by its address", marks());
+  ok(await until(() => marks().length === 1, 15_000) && /^lite:~\/teaching\/backups\.md$/.test(marks()[0].to), "bookmarked by its address", marks());
   await K.shot("file");
   await open("/relay.board.json"); await tab("relay"); await sleep(1500); await on(false); await K.press(B);
   ok(await until(() => marks().some((m) => m.kind === "board"), 15_000) && marks().find((m) => m.kind === "board").lines?.length > 20, "a whiteboard too, with what it says", marks());
   await K.press(ROW);
-  ok(await seen(`${LIST}.length === 2 && /^relay\\.board\\.json .* lite:\\/ · /.test(${LIST}[0]) && /^backups\\.md # Backups Nightly.* lite:\\/teaching · /.test(${LIST}[1])`), "in the list: its name, its first lines, its folder", await list());
+  ok(await seen(`${LIST}.length === 2 && /^relay\\.board\\.json .* lite:~ · /.test(${LIST}[0]) && /^backups\\.md # Backups Nightly.* lite:~\\/teaching · /.test(${LIST}[1])`), "in the list: its name, its first lines, its folder", await list());
   await K.shot("files-list");
   await K.press("#marks-page .k-e:nth-child(2) .k-go");
   ok(await tab("backups.md") && await on(true), "a press opens it beside the chat");
@@ -48,7 +48,7 @@ await rig("agents-bookmarks-files", async (K) => {
   await P.until(`!!document.querySelector("#side-files-body input.ft-input")`); await sleep(50);
   await P.ev(`(document.querySelector("#side-files-body input.ft-input").focus(), true)`); await P.send("Input.insertText", { text: "copies" });
   for (const type of ["keyDown", "keyUp"]) await P.send("Input.dispatchKeyEvent", { type, key: "Enter", code: "Enter", windowsVirtualKeyCode: 13 });
-  ok(await until(() => marks().some((m) => m.to === "lite:/teaching/copies.md" && m.title === "copies.md") && marks().length === 2, 15_000) && await on(true), "renamed in Files, its bookmark goes along", marks().map((m) => m.to));
+  ok(await until(() => marks().some((m) => m.to === "lite:~/teaching/copies.md" && m.title === "copies.md") && marks().length === 2, 15_000) && await on(true), "renamed in Files, its bookmark goes along", marks().map((m) => m.to));
   rmSync(join(home, "teaching", "copies.md"));
   await K.press(ROW);
   ok(await seen(`${LIST}.some((x) => /^copies\\.md .*it isn't there any more/.test(x))`, 15_000), "deleted, it says so, and its lines are there", await list());
@@ -62,7 +62,7 @@ await rig("agents-bookmarks-files", async (K) => {
   const vis = (id) => P.ev(`getComputedStyle(${cell(id)}.querySelector(".mark-cell")).visibility`);
   await P.send("Input.dispatchMouseEvent", { type: "mouseMoved", x: 5, y: 5 });
   await P.ev(`(${cell("peak")}.querySelector(".mark-cell").click(), true)`);
-  ok(await until(() => marks().some((m) => m.kind === "cell" && m.to === "cell:peak lite:/fourier.ipynb" && m.lines === "N = 25\nplot(partial(N))"), 15_000), "one press bookmarks the cell: its code, and which it is", marks().filter((m) => m.kind === "cell"));
+  ok(await until(() => marks().some((m) => m.kind === "cell" && m.to === "cell:peak lite:~/fourier.ipynb" && m.lines === "N = 25\nplot(partial(N))"), 15_000), "one press bookmarks the cell: its code, and which it is", marks().filter((m) => m.kind === "cell"));
   await P.ev(`(document.querySelector("#artifacts .pane-host:not([hidden])").scrollTop = 0, true)`);
   ok((await vis("peak")) === "visible" && (await vis("c12")) === "hidden", "it stays in sight there", [await vis("peak"), await vis("c12")]);
   await P.ev(`(${cell("peak")}.scrollIntoView({ block: "center" }), true)`); await K.shot("cell");

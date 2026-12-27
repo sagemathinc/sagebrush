@@ -204,6 +204,17 @@ try {
   const long = await a.ev(`keyOf("/texts/long.md").then(async (k) => { const f = await mf.versions.drive.read(await mf.versions.fileOf(k)), r = await m.readLogs(f); return { texts: texts.map((t) => t.length), whole: [...r.lines.keys()].filter((x) => x.startsWith("v ")).length, bytes: [...f.values()].reduce((n, b) => n + b.length, 0), all: texts.reduce((n, t) => n + t.length, 0) }; })`);
   ok(same(l, long.texts) && long.bytes < long.all / 10 && long.whole > 0 && long.whole < 20, "60 versions of a long text: all there, a whole document among them now and then, and a tenth of what they come to at most", [l.length, long.bytes, long.all, long.whole]);
 
+  // ---- the drive's index files: few, whatever goes along; with no place to spare the versions wait for a push of files
+  await a.ev(`(m.DRIVE.room = 1000, version("/texts/long.md", "waits for a place"))`);
+  const waits = await a.ev(`sent()`); await pull(c);
+  l = await c.ev(`log("/texts/long.md").then((l) => l.includes("waits for a place"))`);
+  await a.ev(`put("/texts/other.md", "a file")`); await a.ev(`sent()`); await pull(c);
+  l = [waits, l, await c.ev(`log("/texts/long.md").then((l) => l.includes("waits for a place"))`)];
+  ok(same(l, [["texts/long.md"], false, true]), "no place to spare in the index: a version waits, and goes along with the next file", l);
+  await a.ev(`(m.DRIVE.room = 50, true)`);
+  l = await a.ev(`mf.client.head(mf.view.vid).then((h) => [h.generation, h.index.length])`);
+  ok(l[0] > 40 && l[1] < 25, "after many pushes the drive has few index files", l);
+
   // ---- this browser's storage wiped
   await a.ev(`edit("/texts/wiped.md", "before the wipe")`); await a.ev(`sent()`);
   await wipe(r, a);

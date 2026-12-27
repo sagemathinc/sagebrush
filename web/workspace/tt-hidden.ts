@@ -25,6 +25,7 @@ export function withoutHistories(repo: Repo, along?: Along): Repo {
   const none = (c: Change) => { if (takesHistories(c.path)) throw new CoreError("Unsupported", `${c.path} is where the drive keeps its histories`); };
   const out: Hidden = {
     loadIndex: (ids, f) => repo.loadIndex(ids, f),
+    mergeIndex: (ids, f) => repo.mergeIndex(ids, f),
     snapshot: (id, f) => repo.snapshot(id, f),
     async list(snap, dir, fetch) {
       const d = dir.replace(/\/$/, "");

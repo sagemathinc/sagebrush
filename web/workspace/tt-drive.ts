@@ -27,10 +27,9 @@ export const DRIVE = {
   alongMs: 8_000,
   /** …read back this long after a sync */
   readMs: 3_000,
-  /** no push of its own with this few places left in the drive's index (each push takes one, and none is given back yet: a
-   *  drive without any takes no more files); `spare`: nor, with this few, one that nobody waits for: these versions go along
-   *  with files, or before a sign-out */
-  room: 50, spare: 600,
+  /** no push of its own with this few places left in the drive's index: each takes one, and the next push of files, which makes
+   *  many index files one (cloud-volume.ts fewer), must have its own */
+  room: 50,
   /** how much goes in one commit (packed), and is held in memory of the packs read */
   bytes: 8 << 20, held: 16 << 20,
 };
@@ -166,8 +165,8 @@ export class TtDrive implements TtPlace {
   }
   /** What waits sent now, by itself, and read back. `any`: also by a tab that isn't the one that sends (each commit is made on
    *  the one it read, or not at all): what came from another volume is in this tab only. */
-  now(any = false): Promise<void> { return this.alone(any, DRIVE.room); }
-  /** …if so much of it waits that it's a push's worth, or `all`; and if there is room to spare. */
+  now(any = false): Promise<void> { return this.alone(any); }
+  /** …if so much of it waits that it's a push's worth, or `all`. */
   async some(all = false): Promise<void> {
     let n = 0;
     for (const x of this.queue.values()) for (const l of x.lines.values()) n += JSON.stringify(l.at).length;
@@ -175,17 +174,17 @@ export class TtDrive implements TtPlace {
     if (n > (all ? 0 : DRIVE.bytes)) await this.alone();
   }
 
-  private async alone(any = false, room = DRIVE.spare): Promise<void> {
+  private async alone(any = false): Promise<void> {
     if (!any && !this.o.sends()) { this.later("alone", DRIVE.aloneMs, () => this.alone()); return; }
     await this.o.ended();
     // (what went is read back as the next round plans: one that finds nothing left to send is the last)
-    for (let tries = 0; tries < 50 && !this.closed; tries++) if (!(await this.turn(() => this.push(room)))) { this.waits = DRIVE.aloneMs; return; }
+    for (let tries = 0; tries < 50 && !this.closed; tries++) if (!(await this.turn(() => this.push()))) { this.waits = DRIVE.aloneMs; return; }
   }
   /** One commit of its own; false: nothing to send. */
-  private async push(room: number): Promise<boolean> {
+  private async push(): Promise<boolean> {
     const { client, vid, device } = this.o, at = await this.head(), time_ms = Math.max(Date.now(), (at.snap?.time_ms ?? 0) + 1), changes = await this.plan(at, time_ms);
     if (!changes.length) return false;
-    if (at.index + room > MAX_INDEX_FILES) throw new NotNow("later");
+    if (at.index + DRIVE.room > MAX_INDEX_FILES) throw new NotNow("later");
     this.check();
     const staged = await at.repo.edit(at.snap, changes, at.fetch, { device, time_ms });
     try {
