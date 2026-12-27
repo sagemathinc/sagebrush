@@ -1,0 +1,57 @@
+{
+ "engine/algo-optimize-dual-annealing/src/anneal.rs :: best :: pub maxfun: u64, #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-optimize-dual-annealing/src/anneal.rs :: best :: pub maxiter: u64, #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-optimize-dual-annealing/src/anneal.rs :: default :: maxfun: 10_000_000, #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-optimize-dual-annealing/src/anneal.rs :: default :: maxiter: 1000, #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-optimize-dual-annealing/src/anneal.rs :: dual_annealing :: && options.maxfun > 0) #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-optimize-dual-annealing/src/anneal.rs :: full :: self.nfev >= self.options.maxfun #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-optimize-dual-annealing/src/anneal.rs :: iteration :: return Ok(Some(Status::MaxEvaluations)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-optimize-dual-annealing/src/anneal.rs :: iteration :: return Ok(Some(Status::MaxEvaluations)); #1": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-optimize-dual-annealing/src/anneal.rs :: iteration :: return Ok(Some(Status::MaxEvaluations)); #2": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-optimize-dual-annealing/src/anneal.rs :: run :: return Ok((nit, Status::MaxEvaluations)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-optimize-dual-annealing/src/anneal.rs :: run :: while nit < o.maxiter { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}

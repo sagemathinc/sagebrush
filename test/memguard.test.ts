@@ -94,10 +94,13 @@ test("each D1 site raises SagebrushMemoryError past its allowance, before anythi
     "    del made[:]",
     "    print(guard(lambda: matrix(F, m, n)), len(made))",
     "print(guard(lambda: FM._admit_size(F, 10, 50, 3)))",
-    // dense conversion: degree 2^20 - 1 converts, 2^20 is refused
+    // dense conversion: 32 bytes a coefficient against the memory left, looked at past 2^20 of them
+    "import _capacity; _capacity.room = lambda: 32 * (2^20 + 1)",
     "S = PolynomialRing(QQ, 't,w'); R = QQ['t']",
-    "print(guard(lambda: R(S.gen(0)^(2^20 - 1))))",
     "print(guard(lambda: R(S.gen(0)^(2^20))))",
+    "print(guard(lambda: R(S.gen(0)^(2^20 + 1))))",
+    "_capacity.room = lambda: 0",
+    "print(guard(lambda: R(S.gen(0)^(2^20 - 1))))",
   ].join("\n") + "\n", ".sage");
   assert.equal(r.stderr, "");
   const lines = r.stdout.split("\n");
@@ -117,7 +120,43 @@ test("each D1 site raises SagebrushMemoryError past its allowance, before anythi
   assert.ok(need > limit, rest[0]);
   assert.match(rest[1], /^A 10 x 50 matrix over Finite Field of size 7 with its working space needs about /);
   assert.equal(rest[2], "admitted");
-  assert.equal(rest[3], "Converting this polynomial of degree 1048576 to a dense one needs about 8.4 MB, but Sagebrush has a fixed limit of about 8.3 MB for this conversion. | 8388616 8388608 this conversion True");
+  assert.equal(rest[3], "Converting this polynomial of degree 1048577 to a dense one needs about 34 MB, but Sagebrush allows about 33 MB for one polynomial here. | 33554496 33554464 one polynomial False");
+  assert.equal(rest[4], "admitted");
+});
+
+test("a polynomial longer than V8's longest list is a MemoryError with any memory, never the end of the process", () => {
+  const r = run("--sage", [
+    "import _capacity; _capacity.room = lambda: 2^60",
+    "R.<x> = ZZ[]",
+    "for f in (lambda: x^(2^27 - 1), lambda: x^220000000, lambda: (x + 1).shift(300000000), lambda: (x + 1).reverse(300000000), lambda: R({300000000: 1}), lambda: R(range(300000000))):",
+    "    try: f(); print('computed')",
+    "    except MemoryError as e: print(e)",
+  ].join("\n") + "\n", ".sage");
+  assert.equal(r.stderr, "");
+  const said = (what: string, n: number) => `${what} needs a list of ${n} coefficients, more than the JavaScript engine's longest (about 2^27 = 134217728). The Python package (pip install sagebrush) has no such limit.`;
+  assert.deepEqual(r.stdout.split("\n"), [
+    said("A power of degree 134217727 of a polynomial", 134217728),
+    said("A power of degree 220000000 of a polynomial", 220000001),
+    said("Shifting a polynomial of degree 1 by 300000000", 300000002),
+    said("Reversing a polynomial to degree 300000000", 300000001),
+    said("Converting a dictionary of degree 300000000 to a dense polynomial", 300000001),
+    said("Converting a range to a polynomial of degree 299999999", 300000000), "",
+  ]);
+});
+
+test("an engine's refusal of memory over the binary wire is a MemoryError, its other errors as before", () => {
+  const r = run("--sage", [
+    "from _sage_ff import _sbw1_parse",
+    "def record(code, text): return b'SBW1er' + int(code).to_bytes(2, 'little') + bytes(8) + len(text).to_bytes(2, 'little') + text.encode()",
+    "for e in ((7, \"the call's memory reservation was refused\"), (7, 'a length past the cap'), (8, 'an invariant'), (4, 'a zero modulus')):",
+    "    try: _sbw1_parse(record(*e), raising=True)",
+    "    except Exception as x: print(type(x).__name__, x)",
+  ].join("\n") + "\n", ".sage");
+  assert.equal(r.stderr, "");
+  assert.equal(r.stdout, [
+    "MemoryError Not enough memory for this computation: the engine could not have what it needs.",
+    "ValueError a length past the cap", "RuntimeError an invariant", "ValueError a zero modulus", "",
+  ].join("\n"));
 });
 
 test("matrix allowances name the routes for getting more memory on the command line", () => {

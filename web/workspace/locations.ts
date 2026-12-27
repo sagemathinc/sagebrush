@@ -71,7 +71,16 @@ export interface FileLocation {
    *  without one, with a dir that isn't a clean absolute path, or sharing its place with another, isn't reachable by
    *  address (it's still drawn in Files). */
   readonly place?: { name: string; dir?: string };
+  /** Its top is its place's home folder (a machine's): "/x" here is the address "place:~/x". That folder's own path there,
+   *  as the place last said it, then, where that is or goes through a link, its real one; none while it hasn't. A location
+   *  without it: its paths are the place's own. */
+  homes?(): readonly string[];
+  /** …asked for where it isn't known yet; none: the place can't say now. Never throws. */
+  homesSoon?(): Promise<readonly string[]>;
   writable(): boolean;
+  /** Whether another account was signed in here since this page opened it, so that nothing is written there from it, nor
+   *  kept for it (this browser's files). */
+  others?(): boolean;
   status(): LocationStatus;
   /** The person asks for something of it (a file pressed, Reload): connected now if it isn't, also where the page no
    *  longer tries by itself. Whether it is. */
@@ -83,10 +92,14 @@ export interface FileLocation {
    *  `path`: the file that's open, for a place that tells only of folders it has been asked about. */
   onChange(cb: () => void, path?: string): () => void;
 
-  list(dir: string): Promise<LocationEntry[]>;
+  /** Include the entry at `wanted` (a full location path) even when the folder listing is cut short. */
+  list(dir: string, wanted?: string): Promise<LocationEntry[]>;
   /** `max`: a larger file is refused by its size ("too_large"), the rest of it not read; `signal`: nothing more is read.
    *  `copied`: the bytes are its saved copy's, not the place's own. */
   read(path: string, o?: { max?: number; signal?: AbortSignal }): Promise<{ bytes: Uint8Array; version: string; sha256: string; copied?: true }>;
+  /** the file as this browser last read or wrote it there, kept here (file-cache.ts): shown at once, then compared with
+   *  versions(); null: not kept. Never what the place has now. */
+  recent?(path: string): Promise<{ bytes: Uint8Array; version: string; sha256: string } | null>;
   /** caps.range: bytes [start, end) of a file, without reading the rest */
   readRange?(path: string, start: number, end: number): Promise<Uint8Array>;
   /** a file of any size for a download: its bytes in order, a part at a time, with the size of the whole; rejects if it
@@ -122,6 +135,9 @@ export interface FileLocation {
   /** caps.pin: keep on this device, or stop */
   pin?(path: string, on: boolean): Promise<void>;
 }
+
+/** Whether a place's refusal says that the file isn't there: each kind of place has a word of its own for it. */
+export const isGone = (e: unknown) => ["missing", "not_found", "not_a_folder"].includes((e as { code?: string } | null)?.code ?? "");
 
 // (one registry per page, whichever bundle asks: the page's own and a lazy chunk (sagebrush-cloud.js, built apart, with
 //  its own copy of this module) register into, and the Files section reads from, the same one)

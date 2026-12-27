@@ -125,8 +125,17 @@ def _quadratic(K):
 
 def _generator_image(A, T):
     """The image of the generator of the number field A in the number field T that contains it, both
-    embedded in the complex numbers: None when there is none, a NotImplementedError for fields this
-    has no rule for (cyclotomic and quadratic fields, and copies of a field, have one)."""
+    embedded in the complex numbers: None when there is none.  Cyclotomic and quadratic fields, and copies
+    of a field, have a formula; for others it is the root in T of A's polynomial that is the same number.
+
+    EXAMPLES::
+
+        sage: x = polygen(QQ, 'x'); K.<a> = QuadraticField(2); L.<w> = NumberField(x^4 - 2, embedding=1)
+        sage: L(a), a + w, L.has_coerce_map_from(K), K.has_coerce_map_from(L), QuadraticField(3).gen() in L
+        (w^2, w^2 + w, True, False, False)
+        sage: M.<v> = NumberField(x^4 - 2, embedding=CC(0, 1)); M(a), M.coerce(a)
+        (-v^2, -v^2)
+    """
     if _embedded_real(A) is None or _embedded_real(T) is None or T._n % A._n:
         return None
     m, n = _order(A), _order(T)
@@ -140,7 +149,8 @@ def _generator_image(A, T):
         return T.gen()
     p, q = _quadratic(A), _quadratic(T)
     if p is None or q is None and not n:
-        raise _missing(A, T)
+        from _sage_nf_more import _algebraic
+        return _root_in(T, A._uf, _algebraic(A.gen()))
     a, b, D, e = p
     if q is not None:
         a2, b2, D2, e2 = q
@@ -156,6 +166,35 @@ def _generator_image(A, T):
         z = zeta(abs(d))
         root = sum((T(int(_s._sa().kronecker(d, k))) * z ** k for k in range(abs(d))), T(0)) * isqrt(D // d)
     return (root * e - b) / (2 * a)
+
+
+def _root_in(T, f, z):
+    """The element of the embedded number field T that is the number z, a root of the irreducible polynomial f
+    (rational coefficients, constant first); None when z is not in T."""
+    from _sage_nf import _monic_model
+    from _sage_nf_more import _algebraic
+    h, t, n = _monic_model(f)[0], T._f, _order(T)
+    # (a simple root of T's polynomial modulo p embeds T, and then z, in Q_p: h, monic and integral, has a root
+    # modulo p.  For a cyclotomic field of order n, p = 1 modulo n)
+    value = lambda c, x, p: sum(int(a) * pow(x, i, p) for i, a in enumerate(c)) % p
+    dt, sa = [i * a for i, a in enumerate(t)][1:], _s._sa()
+    if n:
+        primes, p = [], 1
+        while len(primes) < 10:
+            p += n
+            if sa.is_prime(p):
+                primes.append(p)
+    else:
+        primes = [p for p in sa.primes(100) if any(value(t, x, p) == 0 != value(dt, x, p) for x in range(p))]
+    for p in primes:
+        X = sa.PolynomialRing(sa.GF(p), "x").gen()
+        m = X.parent()([int(a) % p for a in h])
+        if (pow(X, p, m) - X).gcd(m).degree() == 0:
+            return None
+    for r, _ in T["x"](list(f)).roots():
+        if _algebraic(r) == z:
+            return r
+    return None
 
 
 def _number_fields(A, B):
@@ -637,6 +676,8 @@ def _equal_polynomial(f, o):
             return False
         d[int(e[0])] = c
     if f._prec is not None:
+        if d and not f:
+            return False  # (in QQ[[x]][y] O(x^2) is the polynomial 0, which x^2 is not)
         d = {e: c for e, c in d.items() if e < f._prec}
     g = f if T is f._R._base else f._over(T)
     top = g._v + len(g._c)

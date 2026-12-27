@@ -17,7 +17,7 @@ import { plainBox } from "./plain-box.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-const mine = await inParts(import.meta.url, 4, 39);
+const mine = await inParts(import.meta.url, 4, 41);
 let fails = 0, checks = 0;
 const ok = (id, cond, msg, detail) => {
   checks++;
@@ -61,6 +61,7 @@ try {
     T.away = async () => { await send("Page.navigate", { url: "about:blank" }); await sleep(400); };
     T.back = async () => { await T.ev(`(history.back(), true)`); await sleep(400); await T.up(); };
     T.reload = async () => { await send("Page.reload"); await sleep(300); await T.up(); };
+    T.front = async () => { await send("Page.bringToFront"); await sleep(100); };
     T.close = async () => { tabs.delete(T); await fetch(`${cdp}/json/close/${t.id}`); w.close(); await sleep(300); };
     // (it takes a moment, longer on a slow machine: a page the tab is sent to before then goes down with it, for good)
     T.crash = async () => { const down = new Promise((r) => (T.crashed = () => r(true))); void send("Page.crash"); if (!(await Promise.race([down, sleep(30000)]))) throw new Error("the tab never crashed"); await sleep(200); };
@@ -362,6 +363,14 @@ try {
     await star(A); await sleep(1700); await B.ev(`(${row}.click(), true)`); await sleep(1700); await A.reload(); if ((await A.shown()) !== id) await A.pick(id);
     await A.seen(`!!${row}`, 5000); await sleep(500);
     ok("HN-turns-unstar", (await how()) === "false,false", "a star taken off in one tab, the turn read in another: both stay so", { now: await how(), b: await how(B) });
+    // (a reply, a star given in the other tab, and at once this one goes, which hasn't heard of the star: the copy has the reply, and the star)
+    await A.front(); await A.ev(`(document.querySelector(".rd-toggle [data-view=log]")?.click(), true)`); await sleep(1700);
+    await A.type("one more thing"); await A.until(`/one more thing/.test(document.querySelector("#editor textarea")?.value ?? document.querySelector("#editor").textContent)`); await sleep(100); await A.enter(); await A.until(`document.querySelectorAll("#log > .turn").length > 1 && !!document.querySelector("#log > .turn:last-of-type .status.done")`);
+    await star(B); await sleep(150); await A.away(); await sleep(300);
+    const kept = await K.ev(`new Promise((ok) => { const q = indexedDB.open("sagebrush-host-chats-v1"); q.onsuccess = () => { const t = q.result.transaction(["chats", "seen"]), c = t.objectStore("chats").getAll(), s = t.objectStore("seen").getAll(); t.oncomplete = () => { q.result.close(); const r = c.result.find((x) => x.chat === ${JSON.stringify(id)}), e = JSON.parse(r?.json ?? "{}").entries ?? []; ok({ more: e.some((x) => x.text === "one more thing"), done: e.at(-1)?.outcome ?? e.at(-1)?.kind, stars: s.result.find((x) => x.chat === ${JSON.stringify(id)})?.reader?.s ?? null }); }; }; })`);
+    ok("HN-kept-going", kept?.more && kept.done === "completed", "the page gone a moment after a reply: this browser's copy of the chat has it", kept);
+    ok("HN-kept-going-marks", kept?.stars?.length === 1, "…and the star given in another tab that this one hadn't heard of", kept);
+    await B.close();
   });
 
   await part("HN-out", async () => {

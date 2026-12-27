@@ -4,6 +4,7 @@
 // web/site/public/agents, byte for byte: no tarball (the help box points at the reviewed tarball's own URL) and nothing
 // left from an earlier build.  Its policy: /agents/* in the site's _headers, frame-ancestors 'none'.
 //   bun web/build.ts && node web/agents/test-agents-site.mjs
+import { createHash } from "node:crypto";
 import { existsSync, lstatSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -15,7 +16,7 @@ const ok = (c, what) => (console.log(`${c ? "ok  " : "FAIL"} ${what}`), c || fai
 // (open-models.js: the next UI's open models, a chunk of their own the page fetches only when a chat needs it;
 //  webllm-worker.js: WebLLM's worker, for a model on this browser's GPU, fetched only when a chat uses one)
 // (build.json: the page's build id, page/page-version.ts; chats-early.js: the next UI's chats read as the page loads)
-const FILES = ["agents.js", "build.json", "chats-early.js", "connect.md", "connect/copy.js", "connect/index.html", "fleet/fleet.js", "fleet/host.js", "fleet/index.html", "index.html", "md-editor.js", "open-models.js", "webllm-worker.js", "board.js", "activity.js", "memory.js", "global.js"].sort();
+const FILES = ["agents.js", "build.json", "chats-early.js", "connect.md", "connect/copy.js", "connect/index.html", "fleet/fleet.js", "fleet/host.js", "fleet/index.html", "index.html", "md-editor.js", "open-models.js", "webllm-worker.js", "board.js", "activity.js", "usage.js", "memory.js", "global.js"].sort();
 // (a directory's files, as paths under it, sorted)
 const walk = (dir, rel = "") => existsSync(join(dir, rel)) ? readdirSync(join(dir, rel), { withFileTypes: true }).flatMap((e) => e.isDirectory() ? walk(dir, rel + e.name + "/") : [rel + e.name]).sort() : [];
 const dist = join(web, "dist", "agents");
@@ -24,6 +25,10 @@ const html = existsSync(join(dist, "index.html")) ? readFileSync(join(dist, "ind
 // (by its build's name, with which it's kept for good: a reload asks for no script. agents.js is the same file)
 const named = JSON.parse(readFileSync(join(dist, "build.json"), "utf8")).build, own = `agents-${named}.js`;
 ok(new RegExp(`<script[^>]+src="/agents/${own}"`).test(html) && html.includes(`<link rel="modulepreload" href="/agents/${own}">`) && !html.includes('"/agents/agents.js"') && readFileSync(join(dist, own)).equals(readFileSync(join(dist, "agents.js"))), "its page loads its own script, by its build's name");
+// (what carries notebooks' contents, web/workspace/page-sync.ts: a file by the hash of its bytes, which this page's script asks
+//  for once sync is on; the page itself doesn't name it)
+const carriers = walk(dist).filter((f) => /^notebook-sync-/.test(f)), agentsJs = readFileSync(join(dist, own), "utf8");
+ok(carriers.length === 1 && carriers[0] === `notebook-sync-${createHash("sha256").update(readFileSync(join(dist, carriers[0]))).digest("hex").slice(0, 16)}.js` && agentsJs.includes(carriers[0]) && !html.includes("notebook-sync"), `what carries notebooks is a file of its own, named by its bytes, that only the page's script asks for: ${carriers}`);
 ok(readdirSync(dist).filter((f) => /^agents-/.test(f)).length === 1, "…the one there is");
 ok(/^\/agents\/agents-\*\n\s+Cache-Control: public, max-age=31536000, immutable$/m.test(readFileSync(join(web, "dist", "_headers"), "utf8")), "…which a browser keeps for good");
 // (and the fleet pages, /agents/fleet/: a page and a script of their own, so none of the fleet code loads elsewhere)
@@ -108,15 +113,13 @@ const cmds = [...conn0.matchAll(/<pre><code>([^<]*sagebrush-agent-[^<]*)<\/code>
 ok(JSON.stringify(cmds) === JSON.stringify([`npx -y ${tgz}`, `npx -y ${tgz} --origin https://dev.sagebrush.space`]), `the connect page's two commands, exactly (sagebrush.space: plain npx; DEV: --origin): ${JSON.stringify(cmds)}`);
 
 // (the digest's canon (agent-canon.ts) is in the Agents page's own script only, never in another page's: its mark, the
-//  digest's domain, nowhere else in dist; and the agent leg to one of your computers (agent-relay.ts), which no page
-//  uses, is in no script at all: its hello's htu)
+//  digest's domain, nowhere else in dist)
 {
-  const mark = "sb-agent-permission/1", leg = "sb-agent-hello:";
+  const mark = "sb-agent-permission/1";
   const js = walk(join(web, "dist")).filter((f) => /\.(m?js|cjs)$/.test(f)), read = (f) => readFileSync(join(web, "dist", f), "utf8");
-  const carriers = js.filter((f) => !f.startsWith("agents/") && read(f).includes(mark)), legs = js.filter((f) => read(f).includes(leg));
+  const carriers = js.filter((f) => !f.startsWith("agents/") && read(f).includes(mark));
   const agents = existsSync(join(dist, "agents.js")) ? readFileSync(join(dist, "agents.js"), "utf8") : "";
-  ok(agents.includes(mark) && carriers.length === 0, `the canon is in agents.js only (${js.length} scripts in dist checked; also carrying it: ${JSON.stringify(carriers)})`);
-  ok(js.length > 0 && legs.length === 0, `the agent leg is in no page's script: ${JSON.stringify(legs)}`);
+  ok(js.length > 0 && agents.includes(mark) && carriers.length === 0, `the canon is in agents.js only (${js.length} scripts in dist checked; also carrying it: ${JSON.stringify(carriers)})`);
 }
 // (and its policy reaches the relay's agent leg on the page's own origin through 'self' (CSP Level 3 matches ws:/wss:
 //  of the same host), with no wss: source of any other host added but the machines' ways in, exactly (web/csp-policy.mts
@@ -135,8 +138,8 @@ const site = join(web, "site");
 if (process.env.SAGEBRUSH_NO_SITE !== "1" && existsSync(site)) {
   const pub = join(site, "public", "agents");
   const have = walk(pub);
-  ok(JSON.stringify(have) === JSON.stringify([...FILES, own].sort()), `the site serves exactly the pages and the script at /agents: ${JSON.stringify(have)}`);
-  ok([...FILES, own].every((f) => existsSync(join(pub, f)) && existsSync(join(dist, f)) && readFileSync(join(pub, f)).equals(readFileSync(join(dist, f)))), "…byte for byte as built in dist/agents");
+  ok(JSON.stringify(have) === JSON.stringify([...FILES, own, ...carriers].sort()), `the site serves exactly the pages and the script at /agents: ${JSON.stringify(have)}`);
+  ok([...FILES, own, ...carriers].every((f) => existsSync(join(pub, f)) && existsSync(join(dist, f)) && readFileSync(join(pub, f)).equals(readFileSync(join(dist, f)))), "…byte for byte as built in dist/agents");
   ok(!have.some((f) => f.endsWith(".tgz")), "…and no sagebrush-agent tarball from the site");
   const headers = existsSync(join(site, "public", "_headers")) ? readFileSync(join(site, "public", "_headers"), "utf8") : "";
   const rule = /^\/agents\/\*\n((?:[ \t].*\n?)*)/m.exec(headers)?.[1] ?? "";

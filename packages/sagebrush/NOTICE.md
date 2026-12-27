@@ -37,6 +37,16 @@ This package (`dist/sagebrush.cjs` and `bin/sagebrush.cjs`) bundles:
    `_cremona_small.py`), from ecdata, under the Artistic License 2.0
    (`LICENSE-Artistic-2.0.txt`).
 
-7. **Google's Turbo colormap**: its 256-entry table (embedded as
-   `_matlab_turbo.py`), by Anton Mikhailov, Copyright 2019 Google LLC,
-   under the Apache License 2.0 (`LICENSE-APACHE`).
+7. **Google's Turbo colormap**: its 256-entry table (embedded in
+   `_matlab_turbo.py` and `_cmap_data.py`), by Anton Mikhailov, Copyright
+   2019 Google LLC, under the Apache License 2.0 (`LICENSE-APACHE`).
+
+8. **ColorBrewer's color schemes** (embedded in `_cmap_data.py`): Copyright
+   (c) 2002 Cynthia Brewer, Mark Harrower, and The Pennsylvania State
+   University, under the Apache License 2.0 (`LICENSE-APACHE`); the notice is
+   in `THIRD-PARTY-NOTICES.txt`.
+
+9. **The Gist colormaps of Yorick** (`gist_earth` and others, embedded in
+   `_cmap_data.py`): Copyright (c) 1996 The Regents of the University of
+   California, by David H. Munro, under a BSD-style license, whose text is in
+   `THIRD-PARTY-NOTICES.txt`.

@@ -72,13 +72,15 @@ export function isAccountFolder(p: string): boolean {
 }
 /** What's known of a sign-in is asked again after this long: signed in, and not. */
 const ASK_IN_MS = 10 * 60_000, ASK_OUT_MS = 60_000;
+/** Shown to a client as last heard, it's asked again behind that, but not within this of the last time. */
+const BEHIND_MS = 5000;
 
 /** A sign-in as the person's clients see it. `unknown`: the program couldn't say whether it's signed in (it failed, or was
  *  too slow), and nothing was known of it before. `key`: which sign-in it is, whatever its name: one added under a removed one's name has another. */
-export type AccountView = { id: string; key: string; signedIn: boolean; unknown?: true; who?: string; removable: boolean; inUse: boolean };
+export type AccountView = { id: string; key: string; signedIn: boolean; unknown?: true; who?: string; removable: boolean; inUse: boolean; /** now() only: the program is being asked */ asking?: true };
 /** A program and its sign-ins. `managed`: false for a program given as the host started (SB_CLAUDE, SB_CODEX), whose
  *  sign-in isn't the host's to change. */
-export type AgentAccounts = { agent: AgentKind; name: string; installed: boolean; managed: boolean; accounts: AccountView[] };
+export type AgentAccounts = { agent: AgentKind; name: string; installed: boolean; managed: boolean; accounts: AccountView[]; /** now() only: the program is still looked for */ asking?: true };
 /** A refusal in the host's own words: the only errors a client is told as they are. */
 export class AccountError extends Error {}
 
@@ -135,7 +137,7 @@ export function accountChoice(stateDir: string, log: (s: string) => void = () =>
 
   // ---- signed in or not, as last heard
   // (signedIn absent: asked, and the program didn't say)
-  type Known = { signedIn?: boolean; at: number };
+  type Known = { signedIn?: boolean; who?: string; at: number };
   const known = new Map<string, Known>(), asking = new Map<string, Promise<SignInStatus>>();
   const kid = (s: AccountSpec) => `${s.agent}/${s.id}`;
   /** Being signed out or removed (places): no new turn starts on it. */
@@ -150,9 +152,9 @@ export function accountChoice(stateDir: string, log: (s: string) => void = () =>
       if (asking.get(id) === p) {
         asking.delete(id);
         // (a program that failed to say changes nothing of what was known)
-        const was = known.get(id)?.signedIn;
-        if (st.unknown && was !== undefined) st = { signedIn: was };
-        if (listed(s.agent).includes(s)) known.set(id, { ...(st.unknown ? {} : { signedIn: st.signedIn }), at: Date.now() });
+        const was = known.get(id);
+        if (st.unknown && was?.signedIn !== undefined) st = { signedIn: was.signedIn, ...(was.who ? { who: was.who } : {}) };
+        if (listed(s.agent).includes(s)) known.set(id, { ...(st.unknown ? {} : { signedIn: st.signedIn, ...(st.who ? { who: st.who } : {}) }), at: Date.now() });
       }
       return st;
     })();
@@ -171,6 +173,37 @@ export function accountChoice(stateDir: string, log: (s: string) => void = () =>
     }
   }
   for (const k of AGENT_KINDS) refreshOld(k);
+
+  // ---- as last heard, for a client that shows them at once (now()): a program takes seconds to say it
+  const there = new Map<AgentKind, { installed: boolean; managed: boolean; at: number }>();
+  async function lookFor(k: AgentKind) {
+    const f = (await o.programs?.findAsync(k)) ?? null;
+    there.set(k, { installed: !!f, managed: f?.how !== "given", at: Date.now() });
+    return f;
+  }
+  const viewOf = (s: AccountSpec, managed: boolean) => ({ id: s.id, key: keyOf(s), removable: managed && ["ours", "gone", "replaced"].includes(folderOf(s)), inUse: inUse(s) });
+  const heard = (): AgentAccounts[] => AGENT_KINDS.map((agent) => {
+    const t = there.get(agent);
+    if (!t) return { agent, name: agentName(agent), installed: false, managed: true, accounts: [], asking: true };
+    return { agent, name: agentName(agent), installed: t.installed, managed: t.managed, accounts: listed(agent).map((s): AccountView => {
+      const c = known.get(kid(s)), v = viewOf(s, t.managed);
+      return { ...v, signedIn: t.installed && c?.signedIn === true, ...(t.installed && c?.signedIn && c.who ? { who: c.who } : {}), ...(!t.installed || c?.signedIn !== undefined ? {} : c ? { unknown: true } : { asking: true }) };
+    }) };
+  });
+  /** (who is in use changes with the turns: every client hears those anyway) */
+  const said = (a: AgentKind) => JSON.stringify(heard().find((x) => x.agent === a), (k, v) => (k === "inUse" ? undefined : v));
+  let behind: Promise<void> | null = null;
+  /** Ask the programs again, one round at a time; the clients are told only if something is otherwise than they were
+   *  told. */
+  function askBehind() {
+    const old = (at?: number) => !at || Date.now() - at > BEHIND_MS;
+    if (behind || !AGENT_KINDS.some((k) => old(there.get(k)?.at) || (there.get(k)!.installed && listed(k).some((s) => old(known.get(kid(s))?.at))))) return;
+    behind = Promise.all(AGENT_KINDS.map(async (k) => {
+      const was = said(k);
+      if (await lookFor(k)) await Promise.all(listed(k).filter((s) => old(known.get(kid(s))?.at)).map(ask));
+      if (said(k) !== was) o.changed?.();
+    })).then(() => {}, (e) => log(`[accounts] the programs couldn't be asked: ${(e as NodeJS.ErrnoException)?.code ?? "no code"}`)).finally(() => { behind = null; });
+  }
 
   // ---- the person's changes, one at a time
   let line: Promise<unknown> = Promise.resolve();
@@ -269,14 +302,18 @@ export function accountChoice(stateDir: string, log: (s: string) => void = () =>
     /** Every program and its sign-ins, each asked now whether it's signed in. */
     async list(): Promise<AgentAccounts[]> {
       return Promise.all(AGENT_KINDS.map(async (agent) => {
-        const f = (await o.programs?.findAsync(agent)) ?? null, managed = f?.how !== "given";
+        const f = await lookFor(agent), managed = f?.how !== "given";
         const accounts = await Promise.all(listed(agent).map(async (s): Promise<AccountView> => {
           const st: SignInStatus = f ? await ask(s) : { signedIn: false };
-          return { id: s.id, key: keyOf(s), signedIn: st.signedIn, ...(st.unknown ? { unknown: true as const } : {}), ...(st.signedIn && st.who ? { who: st.who } : {}), removable: managed && ["ours", "gone", "replaced"].includes(folderOf(s)), inUse: inUse(s) };
+          const v = viewOf(s, managed);
+          return { id: v.id, key: v.key, signedIn: st.signedIn, ...(st.unknown ? { unknown: true as const } : {}), ...(st.signedIn && st.who ? { who: st.who } : {}), removable: v.removable, inUse: v.inUse };
         }));
         return { agent, name: agentName(agent), installed: !!f, managed, accounts };
       }));
     },
+    /** The same at once, as last heard (`asking`: not heard yet), and asked again behind it: `changed` when that finds
+     *  something else. */
+    now(): AgentAccounts[] { askBehind(); return heard(); },
     /** A new sign-in, not signed in yet, in a folder of its own. `name`: the person's; its id is made from it. */
     add: (agent: AgentKind, name = ""): Promise<{ id: string }> => inLine(async () => {
       await mayChange(agent);
@@ -345,14 +382,23 @@ export function accountChoice(stateDir: string, log: (s: string) => void = () =>
       if (argv) ready(s);
       return argv && { argv, env: envOf(s) };
     },
+    /** Its turn ended with its program saying that it isn't signed in: asked now, so the next turn takes another sign-in
+     *  if there's one, and the clients see it. */
+    signedOut(meta: ChatMeta) {
+      const id = current.get(key(meta)), s = id && AGENT_KINDS.includes(meta.agent as AgentKind) ? spec(meta.agent as AgentKind, id) : undefined;
+      if (s && o.programs) void ask(s).then(() => o.changed?.());
+    },
     /** A sign-in terminal ended: ask again now, and tell the clients. It may be signed in with another account than before:
      *  Codex's processes, which keep the one before in memory, are let go (one in a turn once that ends), at once, for the
-     *  person's next message may come before the answer, or the program can't say. Claude Code reads it again by itself. */
-    async refresh(agent: AgentKind, id: string): Promise<void> {
+     *  person's next message may come before the answer, or the program can't say. Claude Code reads it again by itself.
+     *  True: it's signed in. */
+    async refresh(agent: AgentKind, id: string): Promise<boolean> {
       const s = spec(agent, id);
       // (one that was signed in stays so if the program can't say; any other may be by now, so it isn't passed over)
-      if (s) { for (const x of same(s)) { const c = known.get(kid(x)); forgetKnown(x); if (c?.signedIn) known.set(kid(x), { signedIn: true, at: 0 }); if (agent === "codex") o.drop?.(x.agent, x.id); } await ask(s); }
+      if (s) { for (const x of same(s)) { const c = known.get(kid(x)); forgetKnown(x); if (c?.signedIn) known.set(kid(x), { signedIn: true, at: 0 }); if (agent === "codex") o.drop?.(x.agent, x.id); } }
+      const now = s ? await ask(s) : null;
       o.changed?.();
+      return now?.signedIn === true;
     },
   };
 }

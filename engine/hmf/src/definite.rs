@@ -34,9 +34,7 @@
 //! Cl+(F) (D = 1), of dimension h+, on which T_P acts as N(P) + 1 times the
 //! translation by [P]; so S_2(N) = S_2^B(N) has dimension dim - h+, and the
 //! characteristic polynomial of T_P on it is that on M_2^B(N) divided by
-//! (x^m - (N(P) + 1)^m)^(h+/m), m the order of [P] in Cl+(F). The new part
-//! divides out the old forms of each level M | N, M != N, with
-//! multiplicity the number of divisors of N/M.
+//! (x^m - (N(P) + 1)^m)^(h+/m), m the order of [P] in Cl+(F).
 
 use crate::classes::{central, product, short_vectors, Budget, ClassSet, MAX_NODES};
 use crate::p1::Mat;
@@ -49,7 +47,7 @@ use num_integer::Integer;
 use num_traits::{One, Signed, ToPrimitive, Zero};
 use sagebrush_arith::zmat::{charpoly, ZMat};
 use sagebrush_bigint::BigInt;
-use std::collections::{HashMap, HashSet};
+use std::collections::HashSet;
 use std::sync::Arc;
 
 /// The largest P^1(O_F/N) handled.
@@ -60,11 +58,10 @@ pub const MAX_POINTS: u64 = 1 << 22;
 /// The largest dimension whose Hecke matrices are formed and whose
 /// characteristic polynomials are computed (as weightnew.rs).
 pub const MAX_DIMENSION: usize = 4000;
-/// The most divisors of a level whose spaces are built together (newspaces).
+/// The most divisors of a level (newspaces).
 pub const MAX_DIVISORS: u128 = 256;
 /// The most points of P^1(O_F/M) over all the divisors M of a level, and
-/// times the number of classes (newspaces build a space for every divisor;
-/// the hardening review HARD-3AE-4).
+/// times the number of classes (the hardening review HARD-3AE-4).
 pub const MAX_TOTAL_P1: u128 = 1 << 21;
 pub const MAX_TOTAL_POINTS: u128 = 1 << 23;
 /// The most terms (an action on P^1 each) of one Hecke matrix: a row per
@@ -101,48 +98,89 @@ pub fn divisor_census(fac: &[(QPrime, u32)]) -> Result<(u128, u128), String> {
     Ok((count, total))
 }
 
-/// P^1(O_F/P^e): the points (a : 1), a in O_F/P^e, then (1 : b), b in P/P^e.
+/// The projective line P^1(O_F/P^e), its points numbered 0, 1, ...,
+/// size() - 1, with the action of 2 x 2 matrices. `ring` is read by
+/// DefiniteSpace::degenerate_factor.
+///
+/// Own derivation (rewritten from the definition; no source consulted for
+/// the numbering). R = O_F/P^e is local with maximal ideal P/P^e of
+/// q^(e-1) elements, q = N(P). A point is a pair (x, y), x or y a unit, up
+/// to multiplication by a unit. If y is a unit the class contains exactly
+/// one pair (x', 1), x' = x y^-1; otherwise x is a unit and the class
+/// contains exactly one (1, y'), y' = y x^-1 in P (scaling by a unit keeps
+/// whether the second entry is a unit, and fixes a 1 only for the unit 1).
+/// So the points are numbered: (x : 1) as the index i(x) = x0 + A x1 of x
+/// in `QLocalRing::element` (0 <= i < #R = q^e), and (1 : y), y in P, as
+/// q^e + (the rank of y among the elements of P): q^e + q^(e-1) points.
+/// The image of a point is put into this normal form, so it does not depend
+/// on the representative, and an invertible matrix permutes the points.
 #[derive(Clone, Debug)]
 struct LocalP1 {
     ring: QLocalRing,
-    points: Vec<(Res, Res)>,
-    index: HashMap<(Res, Res), u32>,
+    /// #R = q^e.
+    card: u32,
+    /// For each element of R (by index): the index of its inverse, or
+    /// u32::MAX if it lies in P.
+    inverse: Vec<u32>,
+    /// For each element of R in P: its rank among the elements of P
+    /// (u32::MAX for units).
+    rank: Vec<u32>,
+    /// The elements of P by rank (their indices).
+    in_p: Vec<u32>,
 }
 
 impl LocalP1 {
-    /// Built only after its size is checked against MAX_P1 (with_classes).
+    /// The projective line over the given ring. Its size is at most MAX_P1:
+    /// checked by the caller (with_classes).
     fn new(ring: QLocalRing) -> LocalP1 {
-        let mut points = vec![];
-        for i in 0..ring.card() {
+        let card = ring.card();
+        assert!(card < 1 << 31, "checked by with_classes");
+        let mut inverse = vec![u32::MAX; card as usize];
+        let mut rank = vec![u32::MAX; card as usize];
+        let mut in_p = vec![];
+        for i in 0..card {
             sagebrush_interrupt::check();
-            points.push((ring.element(i), ring.one()));
-        }
-        for i in 0..ring.card() {
-            sagebrush_interrupt::check();
-            let b = ring.element(i);
-            if ring.in_p(b) {
-                points.push((ring.one(), b));
+            let x = ring.element(i);
+            match ring.inv(x) {
+                Some(y) => inverse[i as usize] = Self::index_in(&ring, y),
+                None => {
+                    rank[i as usize] = in_p.len() as u32;
+                    in_p.push(i as u32);
+                }
             }
         }
-        let index = points.iter().enumerate().map(|(i, &p)| (p, i as u32)).collect();
-        LocalP1 { ring, points, index }
+        LocalP1 { ring, card: card as u32, inverse, rank, in_p }
     }
+    /// The index of a canonical residue in `QLocalRing::element`.
+    fn index_in(ring: &QLocalRing, x: Res) -> u32 {
+        debug_assert!(x.0 < ring.a && x.1 < ring.c);
+        (x.0 + ring.a * x.1) as u32
+    }
+    /// The number of points, N(P)^e + N(P)^(e - 1).
     fn size(&self) -> u64 {
-        self.points.len() as u64
+        self.card as u64 + self.in_p.len() as u64
     }
-    /// The image of point i under m (acting on columns), None if singular.
+    /// The number of the image of point i under m, m acting on column vectors
+    /// of homogeneous coordinates; None if m times that vector is not
+    /// unimodular (its entries both lie in P), so that it is no point.
     fn act(&self, m: &Mat, i: u32) -> Option<u32> {
         let r = &self.ring;
-        let (u, v) = self.points[i as usize];
-        let x = r.add(r.mul(m[0], u), r.mul(m[1], v));
-        let y = r.add(r.mul(m[2], u), r.mul(m[3], v));
-        let p = if let Some(yi) = r.inv(y) {
-            (r.mul(x, yi), r.one())
+        let (x, y) = if i < self.card { (r.element(i as u64), r.one()) } else { (r.one(), r.element(self.in_p[(i - self.card) as usize] as u64)) };
+        let x1 = r.add(r.mul(m[0], x), r.mul(m[1], y));
+        let y1 = r.add(r.mul(m[2], x), r.mul(m[3], y));
+        let (xi, yi) = (Self::index_in(r, x1), Self::index_in(r, y1));
+        if self.inverse[yi as usize] != u32::MAX {
+            // (x1 y1^-1 : 1)
+            let yinv = r.element(self.inverse[yi as usize] as u64);
+            Some(Self::index_in(r, r.mul(x1, yinv)))
+        } else if self.inverse[xi as usize] != u32::MAX {
+            // (1 : y1 x1^-1), y1 x1^-1 in P
+            let xinv = r.element(self.inverse[xi as usize] as u64);
+            let k = Self::index_in(r, r.mul(y1, xinv));
+            Some(self.card + self.rank[k as usize])
         } else {
-            let xi = r.inv(x)?;
-            (r.one(), r.mul(y, xi))
-        };
-        self.index.get(&p).copied()
+            None
+        }
     }
 }
 
@@ -162,6 +200,9 @@ pub struct DefiniteSpace {
 }
 
 /// p(x) / q(x) for a monic q, if exact (coefficients constant term first).
+/// Compared: Shoup, Theorem 7.10 (division with remainder by a polynomial
+/// with unit leading coefficient, over any ring, here Z) and section 17.1
+/// (the schoolbook algorithm); exact iff the remainder is 0.
 fn divide_exact(p: &[BigInt], q: &[BigInt]) -> Option<Vec<BigInt>> {
     let (n, m) = (p.len(), q.len());
     if m == 0 || !q[m - 1].is_one() {
@@ -188,6 +229,7 @@ fn divide_exact(p: &[BigInt], q: &[BigInt]) -> Option<Vec<BigInt>> {
     }
 }
 
+/// The product (schoolbook; Shoup, section 17.1).
 fn poly_mul(a: &[BigInt], b: &[BigInt]) -> Vec<BigInt> {
     let mut out = vec![BigInt::zero(); a.len() + b.len() - 1];
     for (i, x) in a.iter().enumerate() {
@@ -554,7 +596,7 @@ impl DefiniteSpace {
     }
 
     /// hecke_matrix with the neighbour elements of P given (they depend only
-    /// on the classes and P, so newspaces share them across divisors).
+    /// on the classes and P).
     pub(crate) fn hecke_matrix_with(&self, p: &QPrime, theta: &[Vec<(usize, BElt)>]) -> Result<HeckeMatrix, String> {
         let f = self.field();
         f.check(&p.ideal)?;
@@ -694,6 +736,9 @@ fn unit_generators(classes: &ClassSet, units: &[BElt]) -> Result<Vec<BElt>, Stri
 
 /// The divisors of the ideal N (from its factorization); an Err above
 /// MAX_DIVISORS, before they are built.
+/// Compared: Conrad, "Factoring in quadratic fields", Corollary 5.11 with
+/// unique factorization (section 7): the divisors of prod P_i^e_i are the
+/// prod P_i^k_i, 0 <= k_i <= e_i, each once.
 pub fn divisors(f: &QuadField, n: &QIdeal) -> Result<Vec<QIdeal>, String> {
     let fac = f.factor(n)?;
     let mut count = 1u128;
@@ -716,58 +761,181 @@ pub fn divisors(f: &QuadField, n: &QIdeal) -> Result<Vec<QIdeal>, String> {
     Ok(out)
 }
 
-/// The characteristic polynomial of T_P on the new subspace S_2(N)^new and
-/// its dimension: the cusp characteristic polynomials of the levels M | N
-/// with the old forms divided out, each new part of level M occurring
-/// sigma_0(N/M) times at level N.
+/// The characteristic polynomial of T_P on the new subspace S_2(N)^new
+/// (monic, integer coefficients, constant term first; its degree is the
+/// dimension of the new subspace). P does not divide N. An Err for an ideal
+/// of another field and above the limits MAX_DIVISORS, MAX_TOTAL_P1,
+/// MAX_TOTAL_POINTS, MAX_DIMENSION and MAX_HECKE_TERMS (INTERFACE.md).
+///
+/// Rewritten from public sources: Shemanske-Walling, "Twists of Hilbert
+/// modular forms", section 3 (S^- on p. 7, Proposition 3.2, Theorems 3.5
+/// and 3.6), through Dembélé-Voight 2013, Theorem 7.28 with D = 1 (S_2^B(N)
+/// = S_2(N) as Hecke modules). For P prime to N, T_P commutes with every
+/// shift B_a, a | N/M, and S_2(N) is the direct sum over M | N and a | N/M
+/// of S_2(M)^new | B_a (independence for one newform: Prop. 3.2; distinct
+/// newforms have distinct eigenvalue systems away from N: Thms 3.5, 3.6;
+/// S^- is spanned by such forms: p. 7). So the characteristic polynomial of
+/// T_P on S_2(N) is the product over M | N of that on S_2(M)^new to the
+/// power d(N/M), the number of divisors of N/M, and the new polynomials are
+/// found by exact division, from (1) upwards. This is right only for P
+/// prime to N: for P | N the operator is U_P, which does not act on the
+/// copies g | B_a as on g (Shemanske-Walling, Theorem 3.3 and the shift
+/// operators of section 1), so such a P is refused.
 pub fn new_charpoly(order: &MaximalOrder, level: &QIdeal, p: &QPrime) -> Result<Vec<BigInt>, String> {
     let f = *order.alg().field();
+    f.check(level)?;
     f.check(&p.ideal)?;
-    // the size of all the divisor spaces, before the class set (HARD-3AE-4)
-    let (_, total) = divisor_census(&f.factor(level)?)?;
-    let divs = divisors(&f, level)?;
-    // all levels use the classes prime to N(N)
+    if f.ideal_div(level, &p.ideal)?.is_some() {
+        return Err("new_charpoly: the prime must not divide the level (U_P does not respect the old copies)".into());
+    }
+    let fac = f.factor(level)?;
+    // limits from the exponents alone, before the class set
+    let (_, total_p1) = divisor_census(&fac)?;
     let nn = f.principal(&QElt::int(level.norm().to_i64().ok_or("level too large")?))?;
     let classes = Arc::new(ClassSet::coprime_to(order, &nn)?);
-    if total * classes.len() as u128 > MAX_TOTAL_POINTS {
+    if total_p1.saturating_mul(classes.len() as u128) > MAX_TOTAL_POINTS {
         return Err("H #P^1(O_F/M) over the divisors M of the level is too large (unsupported)".into());
     }
-    let mut sorted = divs.clone();
-    sorted.sort_by_key(|d| d.norm());
-    let mut new: HashMap<QIdeal, Vec<BigInt>> = HashMap::new();
-    // the neighbour elements once (they depend only on the classes and P),
-    // and the Hecke terms counted over all the divisor spaces
-    let mut theta = None;
+    let exps: Vec<u32> = fac.iter().map(|(_, e)| *e).collect();
+    let divs = divisor_exponents(&exps);
+    let ideal_of = |v: &[u32]| -> Result<QIdeal, String> {
+        let mut x = f.unit_ideal();
+        for ((q, _), &k) in fac.iter().zip(v) {
+            for _ in 0..k {
+                x = f.ideal_mul(&x, &q.ideal)?;
+            }
+        }
+        Ok(x)
+    };
+    let mut spaces = vec![];
     let mut terms: u128 = 0;
-    for m in &sorted {
-        let sp = DefiniteSpace::with_classes(classes.clone(), m)?;
-        sp.check_hecke(p, 1)?;
+    for v in &divs {
+        sagebrush_interrupt::check_coarse();
+        let sp = DefiniteSpace::with_classes(classes.clone(), &ideal_of(v)?)?;
+        if sp.dimension() > MAX_DIMENSION {
+            return Err(format!("dimension {} is above {} (unsupported)", sp.dimension(), MAX_DIMENSION));
+        }
         terms += sp.dimension() as u128 * (p.norm as u128 + 1);
-        if terms > MAX_HECKE_TERMS {
-            return Err(format!("T_P at a prime of norm {} on the spaces of the divisors of the level is too large a computation (unsupported)", p.norm));
-        }
-        if theta.is_none() {
-            theta = Some(sp.neighbour_elements(p)?);
-        }
-        let mut cp = sp.cusp_charpoly_with(p, theta.as_ref().unwrap())?;
-        for d in &sorted {
-            if d == m || f.ideal_div(m, d)?.is_none() {
-                continue;
-            }
-            let q = f.ideal_div(m, d)?.unwrap();
-            let mult = divisors(&f, &q)?.len();
-            for _ in 0..mult {
-                cp = divide_exact(&cp, &new[d]).ok_or("internal error: an old factor does not divide")?;
-            }
-        }
-        new.insert(*m, cp);
+        spaces.push(sp);
     }
-    Ok(new.remove(level).unwrap())
+    if terms > MAX_HECKE_TERMS {
+        return Err(format!("T_P at a prime of norm {} on the spaces of the divisors of the level is too large a computation (unsupported)", p.norm));
+    }
+    // the neighbour elements depend only on the classes and P
+    let theta = spaces[divs.len() - 1].neighbour_elements(p)?;
+    let mut new: Vec<Vec<BigInt>> = vec![];
+    for (k, v) in divs.iter().enumerate() {
+        sagebrush_interrupt::check_coarse();
+        let mut q = spaces[k].cusp_charpoly_with(p, &theta)?;
+        for (j, w) in divs[..k].iter().enumerate() {
+            if let Some(m) = multiplicity(w, v) {
+                for _ in 0..m {
+                    q = divide_exact(&q, &new[j]).ok_or("internal error: an old factor does not divide the characteristic polynomial")?;
+                }
+            }
+        }
+        new.push(q);
+    }
+    Ok(new.pop().expect("(1) and N are divisors"))
+}
+
+/// Every exponent vector 0 <= v <= e (componentwise), sorted so that a
+/// divisor comes before every multiple of it (by the sum of the exponents),
+/// the last one being e itself.
+pub(crate) fn divisor_exponents(e: &[u32]) -> Vec<Vec<u32>> {
+    let mut out: Vec<Vec<u32>> = vec![vec![]];
+    for &k in e {
+        out = out.into_iter().flat_map(|v| (0..=k).map(move |i| {
+            let mut w = v.clone();
+            w.push(i);
+            w
+        })).collect();
+    }
+    out.sort_by_key(|v| (v.iter().sum::<u32>(), v.clone()));
+    out
+}
+
+/// For divisors M' = w and M = v (exponent vectors): if M' properly
+/// divides M, the number d(M/M') of divisors of M/M', the product of
+/// v_i - w_i + 1; else None.
+pub(crate) fn multiplicity(w: &[u32], v: &[u32]) -> Option<u64> {
+    if w == v || w.iter().zip(v).any(|(a, b)| a > b) {
+        return None;
+    }
+    Some(w.iter().zip(v).map(|(a, b)| (b - a + 1) as u64).product())
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// LocalP1 against the definition, for split, inert and ramified primes
+    /// and e = 1, 2, 3: the size, that act is the action on homogeneous
+    /// coordinates (compared by cross products, which do not know the
+    /// numbering), that points are distinct, that units permute, and that None
+    /// comes exactly when both entries lie in P.
+    #[test]
+    fn local_p1_is_the_projective_line() {
+        let f = QuadField::new(13).unwrap();
+        let mut seen = 0;
+        for (p, e) in [(2i64, 1u32), (2, 2), (3, 1), (3, 2), (3, 3), (5, 1), (13, 1), (13, 2)] {
+            for pr in f.primes_above(p).unwrap() {
+                let r = QLocalRing::new(&f, pr, e).unwrap();
+                let l = LocalP1::new(r.clone());
+                let n = l.size() as u32;
+                assert_eq!(Some(n as u128), p1_size(pr.norm, e));
+                // coordinates of point i, read off the action on (0 : 1) of
+                // nothing but the documented normal form
+                let pt = |i: u32| if i < l.card { (r.element(i as u64), r.one()) } else { (r.one(), r.element(l.in_p[(i - l.card) as usize] as u64)) };
+                let same = |u: (Res, Res), v: (Res, Res)| r.mul(u.0, v.1) == r.mul(u.1, v.0);
+                for i in 0..n {
+                    let u = pt(i);
+                    assert!(r.is_unit(u.0) || r.is_unit(u.1));
+                    if n <= 200 {
+                        assert!((0..i).all(|j| !same(u, pt(j))));
+                    }
+                }
+                let c = r.card();
+                for s in 0..40u64 {
+                    let m: Mat = [r.element((s * 7 + 1) % c), r.element((s * s + 3) % c), r.element((5 * s + 2) % c), r.element((s * 11 + 4) % c)];
+                    let det = r.sub(r.mul(m[0], m[3]), r.mul(m[1], m[2]));
+                    let mut hit = vec![false; n as usize];
+                    for i in 0..n {
+                        let (x, y) = pt(i);
+                        let v = (r.add(r.mul(m[0], x), r.mul(m[1], y)), r.add(r.mul(m[2], x), r.mul(m[3], y)));
+                        match l.act(&m, i) {
+                            None => assert!(r.in_p(v.0) && r.in_p(v.1)),
+                            Some(k) => {
+                                assert!(r.is_unit(v.0) || r.is_unit(v.1));
+                                assert!(same(v, pt(k)));
+                                hit[k as usize] = true;
+                            }
+                        }
+                    }
+                    if r.is_unit(det) {
+                        assert!(hit.iter().all(|&h| h));
+                        seen += 1;
+                    }
+                }
+            }
+        }
+        assert!(seen > 100, "{} invertible matrices", seen);
+    }
+
+    #[test]
+    fn divisors_and_multiplicities() {
+        let v = divisor_exponents(&[2, 1]);
+        assert_eq!((v.len(), v[0].clone(), v[5].clone()), (6, vec![0, 0], vec![2, 1]));
+        for (k, a) in v.iter().enumerate() {
+            // a divisor comes before its multiples
+            assert!(v[k + 1..].iter().all(|b| multiplicity(b, a).is_none()));
+        }
+        // N/M = P^2 Q has 6 divisors
+        assert_eq!(multiplicity(&[0, 0], &[2, 1]), Some(6));
+        assert_eq!(multiplicity(&[1, 1], &[2, 1]), Some(2));
+        assert_eq!(multiplicity(&[1, 1], &[1, 1]), None);
+        assert_eq!(multiplicity(&[2, 0], &[1, 1]), None);
+    }
 
     #[test]
     fn exact_division() {
