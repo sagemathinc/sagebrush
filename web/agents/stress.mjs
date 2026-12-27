@@ -289,7 +289,8 @@ try {
 
   // ---- what the two windows do
   const LOC = `[...document.querySelectorAll("#side-files-body .ft-row")]`, file = (name) => `${LOC}.find((r) => r.dataset.path?.split("/").pop() === ${JS(name)})`;
-  const press = async (W, expr, ms = 10_000) => (await seen(W, `!!(${expr})`, ms)) && W.P.ev(`(${expr}.click(), true)`);
+  // (the tree draws the rows in view: scrolled to its top, where these folders are)
+  const press = async (W, expr, ms = 10_000) => (await W.P.ev(`(() => { const b = document.querySelector("#side-files-body"); for (let e = b; e; e = e.parentElement) if (e.scrollTop) e.scrollTop = 0; return true; })()`), await seen(W, `!!(${expr})`, ms)) && W.P.ev(`(${expr}.click(), true)`);
   const actions = {
     async typing(W) { does(W, "a message typed and sent"); await type(W, W.dice.of(typedIn[W.name])); },
     async look(W) { does(W, "a chat with a working agent shown"); await show(W, W.dice.of(workers)); await sleep(W.dice.int(500, 2500)); },
