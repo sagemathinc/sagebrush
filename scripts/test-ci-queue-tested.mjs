@@ -268,25 +268,27 @@ for (const files of [["src/compile.ts"], ["web/notebook/x.ts"], ["engine/poly/sr
     }
   }
   // (a change to the LaTeX group's inputs keeps web-artifacts, whose suite checks the group's caps, even when light:
-  // #1702, Nov 24 2026; and only that job beyond the light set)
+  // #1702, Nov 24 2026; and only that job, with web-artifacts-files, which has half its suites, beyond the light set)
   for (const files of [["web/latex/split.ts"], ["scripts/latex-group.mjs"], ["web/latex/core/x.ts", "src/compile.ts"], ["pnpm-lock.yaml"]]) {
     const on = pr(files, { CI_PR_LIGHT: "true" }), off = pr(files);
     assert.equal(on.latex_budget, "true", files.join());
-    assert.ok(runSet(on, PR).has("web-artifacts"), `${files.join()}: light keeps web-artifacts`);
-    assert.ok(runSet(off, PR).has("web-artifacts"), `${files.join()}: not light, the full tier runs it as before`);
+    for (const j of ["web-artifacts", "web-artifacts-files"]) {
+      assert.ok(runSet(on, PR).has(j), `${files.join()}: light keeps ${j}`);
+      assert.ok(runSet(off, PR).has(j), `${files.join()}: not light, the full tier runs ${j} as before`);
+    }
     const base = pr(files.filter((f) => f === "src/compile.ts").length ? ["src/compile.ts"] : ["design/x.md"], { CI_PR_LIGHT: "true" });
     // (beyond it, only the affected examples, web-browser, web-runner, web-export, web-lookalike and engine-cpython jobs
     // light keeps since batch merging, the ones the change selects without light)
     const kept = (j) => ["examples", "examples-census", "web-browser", "web-runner", "web-export", "web-lookalike", "engine-cpython"].includes(j) && runSet(off, PR).has(j);
-    assert.deepEqual([...runSet(on, PR)].filter((j) => !runSet(base, PR).has(j) && j !== "web-artifacts" && j !== "wasm-modules" && !["checks", "size-totals", "size-base", "size-gate"].includes(j) && !kept(j)), [], `${files.join()}: nothing else beyond the light set`);
-    n += 4;
+    assert.deepEqual([...runSet(on, PR)].filter((j) => !runSet(base, PR).has(j) && !["web-artifacts", "web-artifacts-files", "wasm-modules"].includes(j) && !["checks", "size-totals", "size-base", "size-gate"].includes(j) && !kept(j)), [], `${files.join()}: nothing else beyond the light set`);
+    n += 6;
   }
   // (and a change outside them doesn't: the light set as before)
   for (const files of [["web/board/x.ts"], ["web/latex/test-latex-units.mjs"], ["src/compile.ts"]]) {
     const on = pr(files, { CI_PR_LIGHT: "true" });
     assert.equal(on.latex_budget, "false", files.join());
-    assert.ok(!runSet(on, PR).has("web-artifacts"), `${files.join()}: light, no web-artifacts`);
-    n += 2;
+    for (const j of ["web-artifacts", "web-artifacts-files"]) assert.ok(!runSet(on, PR).has(j), `${files.join()}: light, no ${j}`);
+    n += 3;
   }
   // (latex_budget is a pull request's only: a queue group and a push follow the full tier, as before)
   for (const event of ["merge_group", "push"]) assert.equal(paths(event, ["web/latex/split.ts"]).latex_budget, "false", event);

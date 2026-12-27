@@ -51,14 +51,18 @@
 //                                                             goes on; one that was cut off isn't gone on with. An error: it's stopped, but the host can't
 //                                                             write that down, so a restart may run it)
 //   chat.retry {conversation, turn}                        -> {retried}   (the conversation's last turn, whose agent's
-//                                                             program couldn't be installed: its messages, in a new
-//                                                             turn; false: nothing to try again, or it was already)
+//                                                             program couldn't be installed, or isn't signed in: its
+//                                                             messages, in a new turn; false: nothing to try again,
+//                                                             or it was already)
 //   chat.folder {folder}                                    -> {folder}   (a folder an agent that may not do everything
 //                                                             could work in, "~/proj": its whole path, or why not)
 //   chat.set {conversation, title?, model?, effort?, mode?, from?, folder?, agent?} -> {conversation}   (from: the mode
 //                                                             it had as the person chose: refused if it's another by
 //                                                             now; folder: as chat.folder, "" the host's own again; a Claude conversation's model: kept as
 //                                                             its line's exact id, "opus" or an older id as its line's)
+//   chat.clear {conversation, stop?}                       -> {cleared}   (its agent starts afresh at the next message;
+//                                                             the log stays, with a chat.cleared event; stop: a running
+//                                                             turn is stopped first, else it's refused while one runs)
 //   chat.remove {conversation}                             -> {removed}
 //   chat.models {}                                         -> what chat.set may choose, per agent (agents/models.ts)
 // Notifications to every paired client: chat.event {event} (each new event, as chat.events gives it) and chat.list
@@ -206,6 +210,15 @@ export function registerChatVerbs(t: VerbTable, chats: Chats, models?: { get(): 
       return i.search(p, ctx.conn?.id ?? "");
     },
   });
+  // (a link to a message (web/workspace/message-link.ts): the page opens a long conversation there)
+  t.register({
+    name: "chat.place",
+    params: (raw) => {
+      const o = obj(raw), part = o.part === undefined ? undefined : str(o, "part", { max: 7 });
+      return { conversation: convOf(o), entry: str(o, "entry", { max: 128 }), part };
+    },
+    handler: (p) => { known(p.conversation); return { seq: index?.()?.seqOf(p.conversation, p.entry, p.part) ?? null }; },
+  });
   t.register({
     name: "chat.interrupt",
     params: (raw) => { const o = obj(raw); return { conversation: convOf(o), turn: o.turn === undefined ? undefined : str(o, "turn", { max: 64 }) }; },
@@ -245,6 +258,18 @@ export function registerChatVerbs(t: VerbTable, chats: Chats, models?: { get(): 
       if (p.agent && p.agent !== l.meta.agent && chats.isRunning(p.conversation)) throw new VerbError(ERR.NOT_ALLOWED, "a turn is running: interrupt it, or wait, before changing the agent");
       plain(() => chats.set(p.conversation, p));
       return { conversation: chats.list().find((c) => c.id === p.conversation) };
+    },
+  });
+  t.register({
+    name: "chat.clear",
+    params: (raw) => {
+      const o = obj(raw);
+      if (o.stop !== undefined && typeof o.stop !== "boolean") throw new VerbError(ERR.BAD_PARAMS, "stop: true or false");
+      return { conversation: convOf(o), stop: o.stop === true };
+    },
+    handler: async (p) => {
+      known(p.conversation);
+      try { return { cleared: await chats.clear(p.conversation, p.stop) }; } catch (e) { throw new VerbError(ERR.NOT_ALLOWED, (e as Error).message); }
     },
   });
   t.register({

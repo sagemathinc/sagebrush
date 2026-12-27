@@ -1,4 +1,4 @@
-// ci: web-artifacts.1 order=51 runner=bun chrome
+// ci: web-artifacts-files.1 order=51 runner=bun chrome
 // An image pasted or dropped into the Agents page's composer (#1791 step 2), in the real page: saved in this browser's
 // workspace in the chat's own folder, its path in that chat's draft; text pastes as before; the help line says the
 // agent can see images only when its hello says workspace.image; and such an agent reads the saved file as an image.
