@@ -249,6 +249,39 @@ fn eval_peaks_caps_and_baselines() {
         eprintln!("{} at {}: each of {} allocations failed in turn: the memory refusal, at the baseline", a, v, k_total);
     }
 
+    // a long point: a refused allocation, whichever it is, is answered by
+    // smaller transforms or by the plain rule, the reply's own apart
+    let square = "f".repeat(10_000);
+    for (a, v) in [("1,0,1", square.as_str()), (ones.as_str(), long_v.as_str()), ("1,2,6", &format!("{}/2", "b".repeat(9_000)))] {
+        let (want, k_total) = call_failing(a, v, 0);
+        let want = want.unwrap();
+        let mut refused = 0;
+        // (each of the first and last ones, 40 between)
+        let ks = (1..=k_total).filter(|&k| k <= 30 || k + 10 > k_total || k % (k_total / 40).max(1) == 0);
+        for k in ks {
+            let (_, after) = measure(
+                || call_failing(a, v, k).0,
+                |x| match x {
+                    Ok(x) => assert!(x == &want, "allocation {} of {}", k, k_total),
+                    Err(e) => {
+                        assert_eq!(e, &DivFault::Memory, "allocation {} of {}", k, k_total);
+                        refused += 1;
+                    }
+                },
+            );
+            assert_eq!(after, 0, "after failing allocation {} of {}", k, k_total);
+        }
+        eprintln!("a long point: {} of {} allocations refused end the call", refused, k_total);
+        // (the point and the top coefficient read, and the reply)
+        assert!(refused <= 10 && k_total > 25, "{} of {}", refused, k_total);
+        for size in [1 << 13, 1 << 14, 1 << 15] {
+            fail_from(size);
+            let (got, _) = call_failing(a, v, 0);
+            fail_from(0);
+            assert!(got.unwrap() == want, "the first allocation of {} bytes or more refused", size);
+        }
+    }
+
     // a Stop at the first and the last poll of each phase: back at the
     // baseline (a warm-up Stop first, for the unwinder's own allocations)
     #[cfg(panic = "unwind")]

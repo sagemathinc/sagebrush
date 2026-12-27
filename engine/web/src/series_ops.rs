@@ -406,26 +406,15 @@ impl Lender for Loan {
         if need <= self.lent.get() {
             return Some(self.lent.get());
         }
-        self.held.borrow_mut().take();
         // (a quarter more where there is room, so that a growing call asks a
-        // few times only)
+        // few times only; refused, it keeps what it has, and may go on in it)
         let more = need.saturating_add(need / 4);
-        let ask = |all: u64| sagebrush_ledger::reserve_beside(self.what, all.saturating_sub(live), live);
-        let got = match ask(more) {
-            Ok(r) => Ok((more, r)),
-            Err(_) => ask(need).map(|r| (need, r)),
-        };
-        let (all, r) = match got {
-            Ok(x) => x,
-            Err(e) => {
-                super::op_error(self.what, e);
-                // (what was lent stays counted: the call may go on with it)
-                *self.held.borrow_mut() = ask(self.lent.get()).ok();
-                return None;
-            }
+        let ask = |all: u64| sagebrush_ledger::reserve_beside(&mut self.held.borrow_mut(), self.what, all.saturating_sub(live), live);
+        let all = match ask(more) {
+            Ok(()) => more,
+            Err(_) => ask(need).map(|()| need).map_err(|e| super::op_error(self.what, e)).ok()?,
         };
         self.lent.set(all);
-        *self.held.borrow_mut() = Some(r);
         Some(all)
     }
     fn failed(&self, bytes: u64) {

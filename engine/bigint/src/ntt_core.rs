@@ -6,6 +6,32 @@ use std::sync::{Arc, Mutex};
 
 const BLOCK: usize = 1 << 12;
 
+/// n zeros.  With TRY, None where the allocator has no room for them; without
+/// it, never None (the program ends there, as for any `vec!`).
+pub(crate) fn zeros<T: Clone + Default, const TRY: bool>(n: usize) -> Option<Vec<T>> {
+    if !TRY {
+        return Some(vec![T::default(); n]);
+    }
+    let mut v = room::<T, TRY>(n)?;
+    v.resize(n, T::default());
+    Some(v)
+}
+
+/// An empty vector with room for exactly n, as [`zeros`].
+pub(crate) fn room<T, const TRY: bool>(n: usize) -> Option<Vec<T>> {
+    if !TRY {
+        return Some(Vec::with_capacity(n));
+    }
+    let mut v = Vec::new();
+    v.try_reserve_exact(n).ok()?;
+    Some(v)
+}
+
+/// What a call without TRY made (there is always something).
+pub(crate) fn made<T>(x: Option<T>) -> T {
+    x.expect("a call without TRY has no None")
+}
+
 // The work of this thread's transform products since it started, by kind:
 // [butterflies and pointwise products, reductions mod p, words zero-filled].
 // Cumulative and wrapping: a caller meters a product by the difference
@@ -140,12 +166,17 @@ pub(crate) struct Table<W: NttWord> {
 
 impl<W: NttWord> Table<W> {
     pub(crate) fn new(p: W, primitive_root: W, max_root_log: u32, log: u32) -> Table<W> {
+        made(Self::build::<false>(p, primitive_root, max_root_log, log))
+    }
+
+    /// The table (with TRY, None where there is no memory for it).
+    pub(crate) fn build<const TRY: bool>(p: W, primitive_root: W, max_root_log: u32, log: u32) -> Option<Table<W>> {
         assert!(log <= max_root_log);
         let n = 1usize << log;
         let modulus = W::modulus(p);
         let (root, iroot) = W::root(modulus, primitive_root, log);
-        let mut tw = vec![[W::default(); 2]; n.max(2)];
-        let mut itw = vec![[W::default(); 2]; n.max(2)];
+        let mut tw = zeros::<[W; 2], TRY>(n.max(2))?;
+        let mut itw = zeros::<[W; 2], TRY>(n.max(2))?;
         count(256 + 4 * n.max(2) as u64);
         let half = n / 2;
         let (mut w, mut iw) = (W::from_usize(1), W::from_usize(1));
@@ -183,13 +214,13 @@ impl<W: NttWord> Table<W> {
             }
             k /= 2;
         }
-        Table {
+        Some(Table {
             p,
             log,
             modulus,
             tw,
             itw,
-        }
+        })
     }
 
     pub(crate) fn bytes(&self) -> usize {
@@ -498,6 +529,11 @@ pub(crate) fn word_square(x: &[u64], t: &Table<u64>, log: u32) -> Vec<u64> {
 }
 
 pub(crate) fn conv_table<W: NttWord>(a: &[W], b: &[W], t: &Table<W>) -> Vec<W> {
+    made(conv_table_in::<W, false>(a, b, t))
+}
+
+/// [`conv_table`] (with TRY, None where there is no memory for it).
+pub(crate) fn conv_table_in<W: NttWord, const TRY: bool>(a: &[W], b: &[W], t: &Table<W>) -> Option<Vec<W>> {
     let len = (a.len() + b.len()).saturating_sub(1);
     let log = len.next_power_of_two().trailing_zeros();
     assert!(log <= t.log);
@@ -507,19 +543,19 @@ pub(crate) fn conv_table<W: NttWord>(a: &[W], b: &[W], t: &Table<W>) -> Vec<W> {
     if a.is_empty() || b.is_empty() {
         // (a pending Stop is seen before the zeros are allocated and charged, as on every other path)
         sagebrush_interrupt::check_coarse();
-        let zero = vec![W::default(); len];
+        let zero = zeros::<W, TRY>(len)?;
         count(len as u64);
         tally(0, 0, len as u64);
-        return zero;
+        return Some(zero);
     }
     let square = std::ptr::eq(a, b);
     // (the units are counted as each stage is done, never ahead of it: a
     // load's n zero-filled words and its inputs reduced; each transform's
     // butterflies, including partial ones; the prefix of pointwise products;
     // the len final reductions)
-    let load = |x: &[W]| {
+    let load = |x: &[W]| -> Option<Vec<W>> {
         count((n + x.len()) as u64);
-        let mut f = vec![W::default(); n];
+        let mut f = zeros::<W, TRY>(n)?;
         // Shoup multiplication by one reduces any input word into [0, 2p).
         let one = W::from_usize(1);
         let wp = W::shoup(one, t.modulus);
@@ -527,10 +563,10 @@ pub(crate) fn conv_table<W: NttWord>(a: &[W], b: &[W], t: &Table<W>) -> Vec<W> {
             *d = W::mul_shoup_lazy(s, one, wp, p);
         }
         tally(0, x.len() as u64, n as u64);
-        f
+        Some(f)
     };
     sagebrush_interrupt::check_coarse();
-    let mut fa = load(a);
+    let mut fa = load(a)?;
     sagebrush_interrupt::check_coarse();
     tft::<_, 1>(&mut fa, a.len(), len, t);
     let product = W::pointwise(n, p);
@@ -539,7 +575,7 @@ pub(crate) fn conv_table<W: NttWord>(a: &[W], b: &[W], t: &Table<W>) -> Vec<W> {
             *x = product(*x, *x);
         }
     } else {
-        let mut fb = load(b);
+        let mut fb = load(b)?;
         sagebrush_interrupt::check_coarse();
         tft::<_, 1>(&mut fb, b.len(), len, t);
         for (x, &y) in fa[..len].iter_mut().zip(&fb) {
@@ -560,7 +596,7 @@ pub(crate) fn conv_table<W: NttWord>(a: &[W], b: &[W], t: &Table<W>) -> Vec<W> {
         *x = (*x).min(x.wrapping_sub(&p));
     }
     tally(0, len as u64, 0);
-    fa
+    Some(fa)
 }
 
 /// x loaded and forward-transformed at 2^log points (log <= the table's),
@@ -675,9 +711,9 @@ pub(crate) fn finish<W: NttWord>(mut acc: Vec<W>, t: &Table<W>, len: usize) -> V
 /// last, a_last b_last, wraps onto index 0 and is taken off there (modulo
 /// p), and the caller adds it back exactly.  The first min(len, 2^log)
 /// coefficients, each in [0, p).  Counted as conv_table at 2^log points
-/// (one more for the fold).
+/// (one more for the fold).  With TRY, None where there is no memory for it.
 #[cfg_attr(not(any(test, target_pointer_width = "32")), allow(dead_code))]
-pub(crate) fn conv_table_cyclic<W: NttWord>(a: &[W], b: &[W], t: &Table<W>) -> Vec<W> {
+pub(crate) fn conv_table_cyclic<W: NttWord, const TRY: bool>(a: &[W], b: &[W], t: &Table<W>) -> Option<Vec<W>> {
     let len = a.len() + b.len() - 1;
     let n = 1usize << t.log;
     assert!(len <= n + 1);
@@ -685,23 +721,23 @@ pub(crate) fn conv_table_cyclic<W: NttWord>(a: &[W], b: &[W], t: &Table<W>) -> V
     // (counted as conv_table, stage by stage as done: two loads, three
     // transforms, n pointwise products, min(len, n) final reductions, and
     // the fold's product)
-    let load = |x: &[W]| {
+    let load = |x: &[W]| -> Option<Vec<W>> {
         count((n + x.len()) as u64);
-        let mut f = vec![W::default(); n];
+        let mut f = zeros::<W, TRY>(n)?;
         for (d, &s) in f.iter_mut().zip(x) {
             *d = W::reduce(s, t.modulus);
         }
         tally(0, x.len() as u64, n as u64);
-        f
+        Some(f)
     };
     sagebrush_interrupt::check_coarse();
-    let mut fa = load(a);
+    let mut fa = load(a)?;
     sagebrush_interrupt::check_coarse();
     dif(&mut fa, t);
     let fb = if std::ptr::eq(a, b) {
         None
     } else {
-        let mut fb = load(b);
+        let mut fb = load(b)?;
         sagebrush_interrupt::check_coarse();
         dif(&mut fb, t);
         Some(fb)
@@ -738,7 +774,7 @@ pub(crate) fn conv_table_cyclic<W: NttWord>(a: &[W], b: &[W], t: &Table<W>) -> V
         tally(0, 1, 0);
     }
     tally(0, kept as u64, 0);
-    fa
+    Some(fa)
 }
 
 fn table_bytes<W: NttWord>(t: &Table<W>) -> usize {

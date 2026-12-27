@@ -19,7 +19,7 @@ use crate::ledger::{Coef, DivFault, Words};
 use crate::pscale::{hold, Ints};
 use crate::qpoly::{bits, norm};
 use crate::zmul::SCHOOLBOOK_WORDS;
-use sagebrush_bigint::ntt::{mul_words_local, mul_words_local_peak64, mul_words_local_work64};
+use sagebrush_bigint::ntt::{mul_words_local_peak64, mul_words_local_work64, try_mul_words_local};
 
 /// The least n max(bits p, bits q), about the value's bits, for the split.
 const SPLIT_BITS: u64 = 1 << 16;
@@ -70,30 +70,35 @@ pub(super) fn product(s: &mut Ints, x: &[u64], y: &[u64], led: &Words, m: &mut M
     let n = long.len().checked_add(w).ok_or(DivFault::Memory)?;
     s.p.grow(n, 0, m)?;
     let mut cut = w;
-    let (piece, _held) = loop {
-        let points = cut.checked_mul(4).and_then(usize::checked_next_power_of_two).ok_or(DivFault::Memory)?;
-        let piece = long.len().min(points + 1 - cut);
-        match hold(mul_words_local_peak64(piece as u64, cut as u64).ok_or(DivFault::Memory)?.div_ceil(8), led) {
-            Ok(held) => break (piece, held),
-            Err(DivFault::Memory) => cut = cut.div_ceil(2),
-            Err(e) => return Err(e),
+    while cut as u64 > SCHOOLBOOK_WORDS {
+        if by_pieces(&mut s.p.v[..n], long, short, cut, led, m)? {
+            return Ok(norm(&s.p.v, n));
         }
-        if cut as u64 <= SCHOOLBOOK_WORDS {
-            return s.mul(x, y, m);
-        }
+        cut = cut.div_ceil(2);
+    }
+    s.mul(x, y, m)
+}
+
+/// out = long short, the shorter one in pieces of `cut` words, or false where
+/// a transform's memory is refused, by the ledger or by the allocator.
+fn by_pieces(out: &mut [u64], long: &[u64], short: &[u64], cut: usize, led: &Words, m: &mut Meter) -> Result<bool, DivFault> {
+    let points = cut.checked_mul(4).and_then(usize::checked_next_power_of_two).ok_or(DivFault::Memory)?;
+    let piece = long.len().min(points + 1 - cut);
+    let _held = match hold(mul_words_local_peak64(piece as u64, cut as u64).ok_or(DivFault::Memory)?.div_ceil(8), led) {
+        Err(DivFault::Memory) => return Ok(false),
+        held => held?,
     };
-    m.add(n)?;
-    let out = &mut s.p.v[..n];
+    m.add(out.len())?;
     out.fill(0);
     for (j, y) in short.chunks(cut).enumerate() {
         for (i, x) in long.chunks(piece).enumerate() {
             m.add_u64(mul_words_local_work64(x.len() as u64, y.len() as u64).ok_or(DivFault::Work)?)?;
-            let z = mul_words_local(x, y);
+            let Some(z) = try_mul_words_local(x, y) else { return Ok(false) };
             m.add(z.len())?;
             add_at(&mut out[j * cut + i * piece..], &z)?;
         }
     }
-    Ok(norm(out, n))
+    Ok(true)
 }
 
 /// out += z (a carry past out is an invariant failure).
