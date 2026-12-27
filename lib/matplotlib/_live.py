@@ -419,6 +419,9 @@ class ContourSet(_Mappable):
 
     _ready = False
 
+    def get_clip_on(self):
+        return self._prim.options.get("clip") is not False
+
     def set_clip_on(self, b):
         """Whether the bands are cut at the Axes' edges, as matplotlib's."""
         from matplotlib.pyplot import _clip

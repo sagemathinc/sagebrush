@@ -1205,6 +1205,9 @@ class PolynomialInexact:
         if len(self._c) <= 1:
             return PolynomialInexact(R, [self._c[0] ** n] if self._c else [])
         _admit((len(self._c) - 1) * n + 1, "A power of degree %d of a polynomial" % ((len(self._c) - 1) * n))
+        if self._c[-1] == 1 and not any(self._c[:-1]) and not any(map(_negative_zero, self._c)):
+            # (t^d: no rounding, no zero with a sign, and no product of long lists of zeros)
+            return PolynomialInexact(R, [R._base(0)] * ((len(self._c) - 1) * n) + [R._base(1)])
         r, b = None, self
         while n:
             if n & 1:
@@ -1689,6 +1692,12 @@ def _sub(a, b):
     c = [a._c[i] - b._c[i] for i in range(min(n, m))]
     c += a._c[m:] if n > m else [-x for x in b._c[n:]]
     return PolynomialInexact(a._ring, c)
+
+
+def _negative_zero(c):
+    """Whether c, a real or complex number, has -0.0 as its real or imaginary part."""
+    import math
+    return any(not x and math.copysign(1.0, float(x)) < 0 for x in (c.real(), c.imag()))
 
 
 def _mul(a, b):
