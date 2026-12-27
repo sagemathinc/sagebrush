@@ -1,0 +1,202 @@
+{
+ "lib/_sage_graph_orientation.py :: _Digits.arctan :: raise ArithmeticError(\"this is too large\") #0": {
+  "class": "none",
+  "owner": "Sage graphs",
+  "reason": "our own evaluation of the function is for moderate arguments; the engine's real numbers are asked instead; no limit"
+ },
+ "lib/_sage_graph_orientation.py :: _Digits.exp :: raise ArithmeticError(\"this is too large\") #0": {
+  "class": "none",
+  "owner": "Sage graphs",
+  "reason": "our own evaluation of the function is for moderate arguments; the engine's real numbers are asked instead; no limit"
+ },
+ "lib/_sage_graph_orientation.py :: _Digits.sin_cos :: raise ArithmeticError(\"this is too large\") #0": {
+  "class": "none",
+  "owner": "Sage graphs",
+  "reason": "our own evaluation of the function is for moderate arguments; the engine's real numbers are asked instead; no limit"
+ },
+ "lib/_sage_graph_orientation.py :: _Learner.over :: \"\"\"Whether what exceeds a cap by x is too much.\"\"\" #0": {
+  "class": "none",
+  "owner": "Sage graphs",
+  "reason": "the load a vertex may have in the search for the least one; no limit on a computation"
+ },
+ "lib/_sage_graph_orientation.py :: _Prices :: cap, and earns at most the largest sum of their prices then. If all #0": {
+  "class": "none",
+  "owner": "Sage graphs",
+  "reason": "the load a vertex may have in the search for the least one; no limit on a computation"
+ },
+ "lib/_sage_graph_orientation.py :: _Prices :: over is _Learner's; a set that fits below a cap weighs at most cap + near. #0": {
+  "class": "none",
+  "owner": "Sage graphs",
+  "reason": "the load a vertex may have in the search for the least one; no limit on a computation"
+ },
+ "lib/_sage_graph_orientation.py :: _Prices.largest :: \"\"\"The sets that leave v below cap and to which no edge can be added, #0": {
+  "class": "none",
+  "owner": "Sage graphs",
+  "reason": "the load a vertex may have in the search for the least one; no limit on a computation"
+ },
+ "lib/_sage_graph_orientation.py :: _Prices.largest :: def largest(self, v, cap): #0": {
+  "class": "none",
+  "owner": "Sage graphs",
+  "reason": "the load a vertex may have in the search for the least one; no limit on a computation"
+ },
+ "lib/_sage_graph_orientation.py :: _Prices.largest :: todo = [] if over(-cap) else [(0, cap, 0)] #0": {
+  "class": "none",
+  "owner": "Sage graphs",
+  "reason": "the load a vertex may have in the search for the least one; no limit on a computation"
+ },
+ "lib/_sage_graph_orientation.py :: _Signs :: don't separate a sum from 0, that is a NotImplementedError. #0": {
+  "class": "none",
+  "owner": "Sage graphs",
+  "reason": "text of a docstring, no limit"
+ },
+ "lib/_sage_graph_orientation.py :: _Signs.bounds :: raise NotImplementedError(\"weights that are too large or too small for our real numbers cannot be compared\") #0": {
+  "class": "coverage",
+  "owner": "Sage graphs",
+  "reason": "symbolic weights past the range of our real numbers, like exp(exp(100)), cannot be compared here; no work or size is limited"
+ },
+ "lib/_sage_graph_orientation.py :: _Signs.box :: raise NotImplementedError(\"weights that are too close to each other cannot be compared\") from error #0": {
+  "class": "coverage",
+  "owner": "Sage graphs",
+  "reason": "a weight whose value our real numbers cannot enclose cannot be compared here; no work or size is limited"
+ },
+ "lib/_sage_graph_orientation.py :: _Signs.box :: raise NotImplementedError(\"weights with the value %s cannot be compared\" % (e,)) #0": {
+  "class": "coverage",
+  "owner": "Sage graphs",
+  "reason": "a weight whose value our real numbers cannot enclose cannot be compared here; no work or size is limited"
+ },
+ "lib/_sage_graph_orientation.py :: _Signs.form :: raise NotImplementedError(\"weights with this symbolic value cannot be compared\") #0": {
+  "class": "coverage",
+  "owner": "Sage graphs",
+  "reason": "a weight whose value our real numbers cannot enclose cannot be compared here; no work or size is limited"
+ },
+ "lib/_sage_graph_orientation.py :: _Signs.pair :: c = (size[a] / size[b]).limit_denominator(1 << 30) #0": {
+  "class": "none",
+  "owner": "Sage graphs",
+  "reason": "a guess of the ratio of two weights, which is then proved or not used; no limit"
+ },
+ "lib/_sage_graph_orientation.py :: _Signs.plain :: \"\"\"The constant e with |x|, (x^n)^r, max and min of real numbers as #0": {
+  "class": "none",
+  "owner": "Sage graphs",
+  "reason": "the functions max and min of real numbers, no limit"
+ },
+ "lib/_sage_graph_orientation.py :: _Signs.plain :: elif kind in (\"fun:max\", \"fun:min\"): #0": {
+  "class": "none",
+  "owner": "Sage graphs",
+  "reason": "the functions max and min of real numbers, no limit"
+ },
+ "lib/_sage_graph_orientation.py :: _Signs.plain :: if not (\"3:abs\" in s or \"@max\" in s or \"@min\" in s or \"P{P{\" in s): #0": {
+  "class": "none",
+  "owner": "Sage graphs",
+  "reason": "the functions max and min of real numbers, no limit"
+ },
+ "lib/_sage_graph_orientation.py :: _Signs.plain :: x = y if found[1] == (-1 if kind == \"fun:max\" else 1) else x #0": {
+  "class": "none",
+  "owner": "Sage graphs",
+  "reason": "the functions max and min of real numbers, no limit"
+ },
+ "lib/_sage_graph_orientation.py :: _Signs.proved :: except (TypeError, ValueError, ArithmeticError, NotImplementedError, AttributeError, RecursionError): #0": {
+  "class": "none",
+  "owner": "Sage graphs",
+  "reason": "one way to prove that a sum is 0 does not apply: the next one is tried; no limit"
+ },
+ "lib/_sage_graph_orientation.py :: _Signs.proved :: except (TypeError, ValueError, ArithmeticError, NotImplementedError, AttributeError, RecursionError): #1": {
+  "class": "none",
+  "owner": "Sage graphs",
+  "reason": "one way to prove that a sum is 0 does not apply: the next one is tried; no limit"
+ },
+ "lib/_sage_graph_orientation.py :: _Signs.search :: head = {k: (c / most).limit_denominator(1 << 100) for k, c in form.items()} #0": {
+  "class": "none",
+  "owner": "Sage graphs",
+  "reason": "the sum without its tiny part, which is tried first; the whole sum decides; no limit"
+ },
+ "lib/_sage_graph_orientation.py :: _Signs.search :: raise NotImplementedError(\"these weights cannot be compared: a difference of two sums is less than 2^%d, \" #0": {
+  "class": "coverage",
+  "owner": "Sage graphs",
+  "reason": "the sign of a difference that is neither separated from 0 nor proved to be 0: a wrong answer is the alternative, as nothing decides this for transcendental numbers"
+ },
+ "lib/_sage_graph_orientation.py :: _Signs.search :: raise NotImplementedError(\"weights that are too large for our real numbers, or whose value they cannot give to so many digits, cannot be compared\") #0": {
+  "class": "coverage",
+  "owner": "Sage graphs",
+  "reason": "symbolic weights past the range of our real numbers, like exp(exp(100)), cannot be compared here; no work or size is limited"
+ },
+ "lib/_sage_graph_orientation.py :: _Signs.sign :: except NotImplementedError as error: #0": {
+  "class": "none",
+  "owner": "Sage graphs",
+  "reason": "a refusal is remembered for the next question about the same sum and passed on; no limit"
+ },
+ "lib/_sage_graph_orientation.py :: _Signs.sign :: raise NotImplementedError(self.signs[key]) #0": {
+  "class": "coverage",
+  "owner": "Sage graphs",
+  "reason": "the remembered refusal of a sum whose sign could not be decided before: a wrong answer is the alternative"
+ },
+ "lib/_sage_graph_orientation.py :: _Signs.size :: except (NotImplementedError, ValueError): #0": {
+  "class": "none",
+  "owner": "Sage graphs",
+  "reason": "a weight whose size is not known yet is handled by the exact comparison; no limit"
+ },
+ "lib/_sage_graph_orientation.py :: _finite_weights :: raise NotImplementedError(\"weights that are too large for our real numbers cannot be compared\") #0": {
+  "class": "coverage",
+  "owner": "Sage graphs",
+  "reason": "symbolic weights past the range of our real numbers, like exp(exp(100)), cannot be compared here; no work or size is limited"
+ },
+ "lib/_sage_graph_orientation.py :: _least_load :: orientation algorithms to minimize the maximum outdegree, 2006), so the #0": {
+  "class": "none",
+  "owner": "Sage graphs",
+  "reason": "text of a docstring, no limit"
+ },
+ "lib/_sage_graph_orientation.py :: _least_outdegree :: one of at most k - 2 (Venkateswaran, Minimizing maximum indegree, Discrete #0": {
+  "class": "none",
+  "owner": "Sage graphs",
+  "reason": "text of a docstring, no limit"
+ },
+ "lib/_sage_graph_orientation.py :: _sums_as_ints :: except NotImplementedError: #0": {
+  "class": "none",
+  "owner": "Sage graphs",
+  "reason": "two weights that cannot be compared yet are counted apart; the search refuses if their difference decides; no limit"
+ },
+ "lib/_sage_graph_orientation.py :: _sums_as_ints :: raise NotImplementedError(\"weights that are too large or too small for our real numbers cannot be compared\") #0": {
+  "class": "coverage",
+  "owner": "Sage graphs",
+  "reason": "symbolic weights past the range of our real numbers, like exp(exp(100)), cannot be compared here; no work or size is limited"
+ },
+ "lib/_sage_graph_orientation.py :: _work_clock :: import _limits #0": {
+  "class": "3",
+  "disposition": {
+   "3": {
+    "limits": "graphs.orientation_work"
+   }
+  },
+  "owner": "Sage graphs",
+  "reason": "the opt-in limit of the search for a weighted minimum_outdegree_orientation (NP-hard), unlimited by default"
+ },
+ "lib/_sage_graph_orientation.py :: _work_clock :: most, clock = _limits.finalize()[\"graphs.orientation_work\"], _Clock(tick) #0": {
+  "class": "3",
+  "disposition": {
+   "3": {
+    "limits": "graphs.orientation_work"
+   }
+  },
+  "owner": "Sage graphs",
+  "reason": "the opt-in limit of the search for a weighted minimum_outdegree_orientation (NP-hard), unlimited by default"
+ },
+ "lib/_sage_graph_orientation.py :: _work_clock :: session sets graphs.orientation_work (lib/_limits.py; it is unlimited #0": {
+  "class": "3",
+  "disposition": {
+   "3": {
+    "limits": "graphs.orientation_work"
+   }
+  },
+  "owner": "Sage graphs",
+  "reason": "the opt-in limit of the search for a weighted minimum_outdegree_orientation (NP-hard), unlimited by default"
+ },
+ "lib/_sage_graph_orientation.py :: _work_clock.count :: raise NotImplementedError(\"this weighted orientation takes more than the limit graphs.orientation_work\") #0": {
+  "class": "3",
+  "disposition": {
+   "3": {
+    "limits": "graphs.orientation_work"
+   }
+  },
+  "owner": "Sage graphs",
+  "reason": "the opt-in limit of the search for a weighted minimum_outdegree_orientation (NP-hard), unlimited by default"
+ }
+}

@@ -1,0 +1,394 @@
+CycleGraph(2.5) -> TypeError
+CompleteGraph(2.5) -> TypeError
+StarGraph(2.5) -> TypeError
+PathGraph(2.5) -> TypeError
+WheelGraph(2.5) -> TypeError
+Circuit(2.5) -> TypeError
+CompleteBipartiteGraph(2.5, 3) -> TypeError
+CompleteBipartiteGraph(3, 2.5) -> TypeError
+KneserGraph(2.5, 1) -> TypeError
+Grid2dGraph(2.5, 2) -> TypeError
+Grid2dGraph(2, 2.5) -> TypeError
+CubeGraph(2.5) -> TypeError
+RandomGNP(2.5, 0) -> TypeError
+RandomDirectedGNC(2.5) -> TypeError
+CycleGraph(3.0) -> TypeError
+CompleteGraph(3.0) -> TypeError
+StarGraph(3.0) -> TypeError
+PathGraph(3.0) -> TypeError
+WheelGraph(3.0) -> TypeError
+Circuit(3.0) -> TypeError
+CompleteBipartiteGraph(3.0, 3) -> TypeError
+CompleteBipartiteGraph(3, 3.0) -> TypeError
+KneserGraph(3.0, 1) -> TypeError
+Grid2dGraph(3.0, 2) -> TypeError
+Grid2dGraph(2, 3.0) -> TypeError
+CubeGraph(3.0) -> TypeError
+RandomGNP(3.0, 0) -> TypeError
+RandomDirectedGNC(3.0) -> TypeError
+CycleGraph(5/2) -> TypeError
+CompleteGraph(5/2) -> TypeError
+StarGraph(5/2) -> TypeError
+PathGraph(5/2) -> TypeError
+WheelGraph(5/2) -> TypeError
+Circuit(5/2) -> TypeError
+CompleteBipartiteGraph(5/2, 3) -> TypeError
+CompleteBipartiteGraph(3, 5/2) -> TypeError
+Grid2dGraph(5/2, 2) -> TypeError
+Grid2dGraph(2, 5/2) -> TypeError
+CubeGraph(5/2) -> TypeError
+RandomGNP(5/2, 0) -> TypeError
+RandomDirectedGNC(5/2) -> TypeError
+CycleGraph('3') -> TypeError
+CompleteGraph('3') -> TypeError
+StarGraph('3') -> TypeError
+PathGraph('3') -> TypeError
+WheelGraph('3') -> TypeError
+Circuit('3') -> TypeError
+CompleteBipartiteGraph('3', 3) -> TypeError
+CompleteBipartiteGraph(3, '3') -> TypeError
+KneserGraph('3', 1) -> TypeError
+Grid2dGraph('3', 2) -> TypeError
+Grid2dGraph(2, '3') -> TypeError
+CubeGraph('3') -> TypeError
+RandomGNP('3', 0) -> TypeError
+RandomDirectedGNC('3') -> TypeError
+CycleGraph(None) -> TypeError
+CompleteGraph(None) -> TypeError
+StarGraph(None) -> TypeError
+PathGraph(None) -> TypeError
+WheelGraph(None) -> TypeError
+Circuit(None) -> TypeError
+CompleteBipartiteGraph(None, 3) -> TypeError
+CompleteBipartiteGraph(3, None) -> TypeError
+KneserGraph(None, 1) -> TypeError
+Grid2dGraph(None, 2) -> TypeError
+Grid2dGraph(2, None) -> TypeError
+CubeGraph(None) -> TypeError
+RandomGNP(None, 0) -> TypeError
+RandomDirectedGNC(None) -> TypeError
+CycleGraph(float(3)) -> TypeError
+CompleteGraph(float(3)) -> TypeError
+StarGraph(float(3)) -> TypeError
+PathGraph(float(3)) -> TypeError
+WheelGraph(float(3)) -> TypeError
+Circuit(float(3)) -> TypeError
+CompleteBipartiteGraph(float(3), 3) -> TypeError
+CompleteBipartiteGraph(3, float(3)) -> TypeError
+KneserGraph(float(3), 1) -> TypeError
+Grid2dGraph(float(3), 2) -> TypeError
+Grid2dGraph(2, float(3)) -> TypeError
+CubeGraph(float(3)) -> TypeError
+RandomGNP(float(3), 0) -> TypeError
+RandomDirectedGNC(float(3)) -> TypeError
+CycleGraph(RDF(3)) -> TypeError
+CompleteGraph(RDF(3)) -> TypeError
+StarGraph(RDF(3)) -> TypeError
+PathGraph(RDF(3)) -> TypeError
+WheelGraph(RDF(3)) -> TypeError
+Circuit(RDF(3)) -> TypeError
+CompleteBipartiteGraph(RDF(3), 3) -> TypeError
+CompleteBipartiteGraph(3, RDF(3)) -> TypeError
+KneserGraph(RDF(3), 1) -> TypeError
+Grid2dGraph(RDF(3), 2) -> TypeError
+Grid2dGraph(2, RDF(3)) -> TypeError
+CubeGraph(RDF(3)) -> TypeError
+RandomGNP(RDF(3), 0) -> TypeError
+RandomDirectedGNC(RDF(3)) -> TypeError
+CycleGraph([1, 2]) -> TypeError
+CompleteGraph([1, 2]) -> TypeError
+StarGraph([1, 2]) -> TypeError
+PathGraph([1, 2]) -> TypeError
+WheelGraph([1, 2]) -> TypeError
+Circuit([1, 2]) -> TypeError
+CompleteBipartiteGraph([1, 2], 3) -> TypeError
+CompleteBipartiteGraph(3, [1, 2]) -> TypeError
+KneserGraph([1, 2], 1) -> TypeError
+Grid2dGraph([1, 2], 2) -> TypeError
+Grid2dGraph(2, [1, 2]) -> TypeError
+CubeGraph([1, 2]) -> TypeError
+RandomGNP([1, 2], 0) -> TypeError
+RandomDirectedGNC([1, 2]) -> TypeError
+CycleGraph(x) -> TypeError
+CompleteGraph(x) -> TypeError
+StarGraph(x) -> TypeError
+PathGraph(x) -> TypeError
+WheelGraph(x) -> TypeError
+Circuit(x) -> TypeError
+CompleteBipartiteGraph(x, 3) -> TypeError
+CompleteBipartiteGraph(3, x) -> TypeError
+KneserGraph(x, 1) -> TypeError
+Grid2dGraph(x, 2) -> TypeError
+Grid2dGraph(2, x) -> TypeError
+CubeGraph(x) -> TypeError
+RandomGNP(x, 0) -> TypeError
+RandomDirectedGNC(x) -> TypeError
+CycleGraph(SR(5/2)) -> TypeError
+CompleteGraph(SR(5/2)) -> TypeError
+StarGraph(SR(5/2)) -> TypeError
+PathGraph(SR(5/2)) -> TypeError
+WheelGraph(SR(5/2)) -> TypeError
+Circuit(SR(5/2)) -> TypeError
+CompleteBipartiteGraph(SR(5/2), 3) -> TypeError
+CompleteBipartiteGraph(3, SR(5/2)) -> TypeError
+KneserGraph(SR(5/2), 1) -> TypeError
+Grid2dGraph(SR(5/2), 2) -> TypeError
+Grid2dGraph(2, SR(5/2)) -> TypeError
+CubeGraph(SR(5/2)) -> TypeError
+RandomGNP(SR(5/2), 0) -> TypeError
+RandomDirectedGNC(SR(5/2)) -> TypeError
+CycleGraph(pi) -> TypeError
+CompleteGraph(pi) -> TypeError
+StarGraph(pi) -> TypeError
+PathGraph(pi) -> TypeError
+WheelGraph(pi) -> TypeError
+Circuit(pi) -> TypeError
+CompleteBipartiteGraph(pi, 3) -> TypeError
+CompleteBipartiteGraph(3, pi) -> TypeError
+KneserGraph(pi, 1) -> TypeError
+Grid2dGraph(pi, 2) -> TypeError
+Grid2dGraph(2, pi) -> TypeError
+CubeGraph(pi) -> TypeError
+RandomGNP(pi, 0) -> TypeError
+RandomDirectedGNC(pi) -> TypeError
+CycleGraph(sqrt(10)) -> TypeError
+CompleteGraph(sqrt(10)) -> TypeError
+StarGraph(sqrt(10)) -> TypeError
+PathGraph(sqrt(10)) -> TypeError
+WheelGraph(sqrt(10)) -> TypeError
+Circuit(sqrt(10)) -> TypeError
+CompleteBipartiteGraph(sqrt(10), 3) -> TypeError
+CompleteBipartiteGraph(3, sqrt(10)) -> TypeError
+KneserGraph(sqrt(10), 1) -> TypeError
+Grid2dGraph(sqrt(10), 2) -> TypeError
+Grid2dGraph(2, sqrt(10)) -> TypeError
+CubeGraph(sqrt(10)) -> TypeError
+RandomGNP(sqrt(10), 0) -> TypeError
+RandomDirectedGNC(sqrt(10)) -> TypeError
+CycleGraph(oo) -> TypeError
+CompleteGraph(oo) -> TypeError
+StarGraph(oo) -> TypeError
+PathGraph(oo) -> TypeError
+WheelGraph(oo) -> TypeError
+Circuit(oo) -> TypeError
+CompleteBipartiteGraph(oo, 3) -> TypeError
+CompleteBipartiteGraph(3, oo) -> TypeError
+KneserGraph(oo, 1) -> TypeError
+Grid2dGraph(oo, 2) -> TypeError
+Grid2dGraph(2, oo) -> TypeError
+CubeGraph(oo) -> TypeError
+RandomGNP(oo, 0) -> TypeError
+RandomDirectedGNC(oo) -> TypeError
+CycleGraph(float(nan)) -> TypeError
+CompleteGraph(float(nan)) -> TypeError
+StarGraph(float(nan)) -> TypeError
+PathGraph(float(nan)) -> TypeError
+WheelGraph(float(nan)) -> TypeError
+Circuit(float(nan)) -> TypeError
+CompleteBipartiteGraph(float(nan), 3) -> TypeError
+CompleteBipartiteGraph(3, float(nan)) -> TypeError
+KneserGraph(float(nan), 1) -> TypeError
+Grid2dGraph(float(nan), 2) -> TypeError
+Grid2dGraph(2, float(nan)) -> TypeError
+CubeGraph(float(nan)) -> TypeError
+RandomGNP(float(nan), 0) -> TypeError
+RandomDirectedGNC(float(nan)) -> TypeError
+CycleGraph(RR(3)) -> TypeError
+CompleteGraph(RR(3)) -> TypeError
+StarGraph(RR(3)) -> TypeError
+PathGraph(RR(3)) -> TypeError
+WheelGraph(RR(3)) -> TypeError
+Circuit(RR(3)) -> TypeError
+CompleteBipartiteGraph(RR(3), 3) -> TypeError
+CompleteBipartiteGraph(3, RR(3)) -> TypeError
+KneserGraph(RR(3), 1) -> TypeError
+Grid2dGraph(RR(3), 2) -> TypeError
+Grid2dGraph(2, RR(3)) -> TypeError
+CubeGraph(RR(3)) -> TypeError
+RandomGNP(RR(3), 0) -> TypeError
+RandomDirectedGNC(RR(3)) -> TypeError
+CycleGraph(AA(3)) -> TypeError
+CompleteGraph(AA(3)) -> TypeError
+StarGraph(AA(3)) -> TypeError
+PathGraph(AA(3)) -> TypeError
+WheelGraph(AA(3)) -> TypeError
+Circuit(AA(3)) -> TypeError
+CompleteBipartiteGraph(AA(3), 3) -> TypeError
+CompleteBipartiteGraph(3, AA(3)) -> TypeError
+KneserGraph(AA(3), 1) -> TypeError
+Grid2dGraph(AA(3), 2) -> TypeError
+Grid2dGraph(2, AA(3)) -> TypeError
+CubeGraph(AA(3)) -> TypeError
+RandomGNP(AA(3), 0) -> TypeError
+RandomDirectedGNC(AA(3)) -> TypeError
+CycleGraph(-1) -> ValueError
+CycleGraph(0) -> ('Cycle graph', [], [], [])
+CycleGraph(1) -> ('Cycle graph', [0], [], [(0, (0.0, 0.0))])
+CycleGraph(2) -> ('Cycle graph', [0, 1], [(0, 1)], [(0, (0.0, 1.0)), (1, (0.0, -1.0))])
+CycleGraph(3) -> ('Cycle graph', [0, 1, 2], [(0, 1), (0, 2), (1, 2)], [(0, (0.0, 1.0)), (1, (-0.8660254038, -0.5)), (2, (0.8660254038, -0.5))])
+CycleGraph(5) -> ('Cycle graph', [0, 1, 2, 3, 4], [(0, 1), (0, 4), (1, 2), (2, 3), (3, 4)], [(0, (0.0, 1.0)), (1, (-0.9510565163, 0.3090169944)), (2, (-0.5877852523, -0.8090169944)), (3, (0.5877852523, -0.8090169944)), (4, (0.9510565163, 0.3090169944))])
+CycleGraph(int(4)) -> ('Cycle graph', [0, 1, 2, 3], [(0, 1), (0, 3), (1, 2), (2, 3)], [(0, (0.0, 1.0)), (1, (-1.0, 0.0)), (2, (0.0, -1.0)), (3, (1.0, 0.0))])
+CycleGraph(6/2) -> ('Cycle graph', [0, 1, 2], [(0, 1), (0, 2), (1, 2)], [(0, (0.0, 1.0)), (1, (-0.8660254038, -0.5)), (2, (0.8660254038, -0.5))])
+CycleGraph(SR(3)) -> ('Cycle graph', [0, 1, 2], [(0, 1), (0, 2), (1, 2)], [(0, (0.0, 1.0)), (1, (-0.8660254038, -0.5)), (2, (0.8660254038, -0.5))])
+CycleGraph((x + 1).subs(x=2)) -> ('Cycle graph', [0, 1, 2], [(0, 1), (0, 2), (1, 2)], [(0, (0.0, 1.0)), (1, (-0.8660254038, -0.5)), (2, (0.8660254038, -0.5))])
+CycleGraph(GF(5)(3)) -> ('Cycle graph', [0, 1, 2], [(0, 1), (0, 2), (1, 2)], [(0, (0.0, 1.0)), (1, (-0.8660254038, -0.5)), (2, (0.8660254038, -0.5))])
+order of CycleGraph(True) -> (1, 0)
+CompleteGraph(-1) -> ('Complete graph', [], [], [])
+CompleteGraph(0) -> ('Complete graph', [], [], [])
+CompleteGraph(1) -> ('Complete graph', [0], [], [(0, (0.0, 0.0))])
+CompleteGraph(2) -> ('Complete graph', [0, 1], [(0, 1)], [(0, (0.0, 1.0)), (1, (0.0, -1.0))])
+CompleteGraph(3) -> ('Complete graph', [0, 1, 2], [(0, 1), (0, 2), (1, 2)], [(0, (0.0, 1.0)), (1, (-0.8660254038, -0.5)), (2, (0.8660254038, -0.5))])
+CompleteGraph(5) -> ('Complete graph', [0, 1, 2, 3, 4], [(0, 1), (0, 2), (0, 3), (0, 4), (1, 2), (1, 3), (1, 4), (2, 3), (2, 4), (3, 4)], [(0, (0.0, 1.0)), (1, (-0.9510565163, 0.3090169944)), (2, (-0.5877852523, -0.8090169944)), (3, (0.5877852523, -0.8090169944)), (4, (0.9510565163, 0.3090169944))])
+CompleteGraph(int(4)) -> ('Complete graph', [0, 1, 2, 3], [(0, 1), (0, 2), (0, 3), (1, 2), (1, 3), (2, 3)], [(0, (0.0, 1.0)), (1, (-1.0, 0.0)), (2, (0.0, -1.0)), (3, (1.0, 0.0))])
+CompleteGraph(6/2) -> ('Complete graph', [0, 1, 2], [(0, 1), (0, 2), (1, 2)], [(0, (0.0, 1.0)), (1, (-0.8660254038, -0.5)), (2, (0.8660254038, -0.5))])
+CompleteGraph(SR(3)) -> ('Complete graph', [0, 1, 2], [(0, 1), (0, 2), (1, 2)], [(0, (0.0, 1.0)), (1, (-0.8660254038, -0.5)), (2, (0.8660254038, -0.5))])
+CompleteGraph((x + 1).subs(x=2)) -> ('Complete graph', [0, 1, 2], [(0, 1), (0, 2), (1, 2)], [(0, (0.0, 1.0)), (1, (-0.8660254038, -0.5)), (2, (0.8660254038, -0.5))])
+CompleteGraph(GF(5)(3)) -> ('Complete graph', [0, 1, 2], [(0, 1), (0, 2), (1, 2)], [(0, (0.0, 1.0)), (1, (-0.8660254038, -0.5)), (2, (0.8660254038, -0.5))])
+order of CompleteGraph(True) -> (1, 0)
+StarGraph(-1) -> ('Star graph', [0], [], [(0, (0.0, 0.0))])
+StarGraph(0) -> ('Star graph', [0], [], [(0, (0.0, 0.0))])
+StarGraph(1) -> ('Star graph', [0, 1], [(0, 1)], [(0, (0.0, 0.0)), (1, (0.0, 1.0))])
+StarGraph(2) -> ('Star graph', [0, 1, 2], [(0, 1), (0, 2)], [(0, (0.0, 0.0)), (1, (0.0, 1.0)), (2, (0.0, -1.0))])
+StarGraph(3) -> ('Star graph', [0, 1, 2, 3], [(0, 1), (0, 2), (0, 3)], [(0, (0.0, 0.0)), (1, (0.0, 1.0)), (2, (-0.8660254038, -0.5)), (3, (0.8660254038, -0.5))])
+StarGraph(5) -> ('Star graph', [0, 1, 2, 3, 4, 5], [(0, 1), (0, 2), (0, 3), (0, 4), (0, 5)], [(0, (0.0, 0.0)), (1, (0.0, 1.0)), (2, (-0.9510565163, 0.3090169944)), (3, (-0.5877852523, -0.8090169944)), (4, (0.5877852523, -0.8090169944)), (5, (0.9510565163, 0.3090169944))])
+StarGraph(int(4)) -> ('Star graph', [0, 1, 2, 3, 4], [(0, 1), (0, 2), (0, 3), (0, 4)], [(0, (0.0, 0.0)), (1, (0.0, 1.0)), (2, (-1.0, 0.0)), (3, (0.0, -1.0)), (4, (1.0, 0.0))])
+StarGraph(6/2) -> ('Star graph', [0, 1, 2, 3], [(0, 1), (0, 2), (0, 3)], [(0, (0.0, 0.0)), (1, (0.0, 1.0)), (2, (-0.8660254038, -0.5)), (3, (0.8660254038, -0.5))])
+StarGraph(SR(3)) -> ('Star graph', [0, 1, 2, 3], [(0, 1), (0, 2), (0, 3)], [(0, (0.0, 0.0)), (1, (0.0, 1.0)), (2, (-0.8660254038, -0.5)), (3, (0.8660254038, -0.5))])
+StarGraph((x + 1).subs(x=2)) -> ('Star graph', [0, 1, 2, 3], [(0, 1), (0, 2), (0, 3)], [(0, (0.0, 0.0)), (1, (0.0, 1.0)), (2, (-0.8660254038, -0.5)), (3, (0.8660254038, -0.5))])
+StarGraph(GF(5)(3)) -> ('Star graph', [0, 1, 2, 3], [(0, 1), (0, 2), (0, 3)], [(0, (0.0, 0.0)), (1, (0.0, 1.0)), (2, (-0.8660254038, -0.5)), (3, (0.8660254038, -0.5))])
+order of StarGraph(True) -> (2, 1)
+PathGraph(-1) -> ('Path graph', [], [], [])
+PathGraph(0) -> ('Path graph', [], [], [])
+PathGraph(1) -> ('Path graph', [0], [], [(0, (0.0, 0.0))])
+PathGraph(2) -> ('Path graph', [0, 1], [(0, 1)], [(0, (0.0, 0.0)), (1, (1.0, 0.0))])
+PathGraph(3) -> ('Path graph', [0, 1, 2], [(0, 1), (1, 2)], [(0, (0.0, 0.0)), (1, (1.0, 0.0)), (2, (2.0, 0.0))])
+PathGraph(5) -> ('Path graph', [0, 1, 2, 3, 4], [(0, 1), (1, 2), (2, 3), (3, 4)], [(0, (0.0, 0.0)), (1, (1.0, 0.0)), (2, (2.0, 0.0)), (3, (3.0, 0.0)), (4, (4.0, 0.0))])
+PathGraph(int(4)) -> ('Path graph', [0, 1, 2, 3], [(0, 1), (1, 2), (2, 3)], [(0, (0.0, 0.0)), (1, (1.0, 0.0)), (2, (2.0, 0.0)), (3, (3.0, 0.0))])
+order of PathGraph(True) -> (1, 0)
+WheelGraph(-1) -> ValueError
+WheelGraph(0) -> ('Wheel graph', [], [], [])
+WheelGraph(1) -> ('Wheel graph', [0], [], [(0, (0.0, 0.0))])
+WheelGraph(2) -> ('Wheel graph', [0, 1], [(0, 1)], [(0, (0.0, 1.0)), (1, (0.0, -1.0))])
+WheelGraph(3) -> ('Wheel graph', [0, 1, 2], [(0, 1), (0, 2), (1, 2)], [(0, (0.0, 1.0)), (1, (-0.8660254038, -0.5)), (2, (0.8660254038, -0.5))])
+WheelGraph(5) -> ('Wheel graph', [0, 1, 2, 3, 4], [(0, 1), (0, 2), (0, 3), (0, 4), (1, 2), (1, 4), (2, 3), (3, 4)], [(0, (0.0, 0.0)), (1, (0.0, 1.0)), (2, (-1.0, 0.0)), (3, (0.0, -1.0)), (4, (1.0, 0.0))])
+WheelGraph(int(4)) -> ('Wheel graph', [0, 1, 2, 3], [(0, 1), (0, 2), (0, 3), (1, 2), (1, 3), (2, 3)], [(0, (0.0, 0.0)), (1, (0.0, 1.0)), (2, (-0.8660254038, -0.5)), (3, (0.8660254038, -0.5))])
+WheelGraph(6/2) -> ('Wheel graph', [0, 1, 2], [(0, 1), (0, 2), (1, 2)], [(0, (0.0, 1.0)), (1, (-0.8660254038, -0.5)), (2, (0.8660254038, -0.5))])
+WheelGraph(SR(3)) -> ('Wheel graph', [0, 1, 2], [(0, 1), (0, 2), (1, 2)], [(0, (0.0, 1.0)), (1, (-0.8660254038, -0.5)), (2, (0.8660254038, -0.5))])
+WheelGraph((x + 1).subs(x=2)) -> ('Wheel graph', [0, 1, 2], [(0, 1), (0, 2), (1, 2)], [(0, (0.0, 1.0)), (1, (-0.8660254038, -0.5)), (2, (0.8660254038, -0.5))])
+WheelGraph(GF(5)(3)) -> ('Wheel graph', [0, 1, 2], [(0, 1), (0, 2), (1, 2)], [(0, (0.0, 1.0)), (1, (-0.8660254038, -0.5)), (2, (0.8660254038, -0.5))])
+order of WheelGraph(True) -> (1, 0)
+Circuit(-1) -> ValueError
+Circuit(0) -> ('Circuit', [], [], [])
+Circuit(1) -> ('Circuit', [0], [(0, 0)], None)
+Circuit(2) -> ('Circuit', [0, 1], [(0, 1), (1, 0)], [(0, (1.0, 0.0)), (1, (-1.0, 0.0))])
+Circuit(3) -> ('Circuit', [0, 1, 2], [(0, 1), (1, 2), (2, 0)], [(0, (1.0, 0.0)), (1, (-0.5, 0.8660254038)), (2, (-0.5, -0.8660254038))])
+Circuit(5) -> ('Circuit', [0, 1, 2, 3, 4], [(0, 1), (1, 2), (2, 3), (3, 4), (4, 0)], [(0, (1.0, 0.0)), (1, (0.3090169944, 0.9510565163)), (2, (-0.8090169944, 0.5877852523)), (3, (-0.8090169944, -0.5877852523)), (4, (0.3090169944, -0.9510565163))])
+Circuit(int(4)) -> ('Circuit', [0, 1, 2, 3], [(0, 1), (1, 2), (2, 3), (3, 0)], [(0, (1.0, 0.0)), (1, (0.0, 1.0)), (2, (-1.0, 0.0)), (3, (0.0, -1.0))])
+Circuit(6/2) -> ('Circuit', [0, 1, 2], [(0, 1), (1, 2), (2, 0)], [(0, (1.0, 0.0)), (1, (-0.5, 0.8660254038)), (2, (-0.5, -0.8660254038))])
+Circuit(SR(3)) -> ('Circuit', [0, 1, 2], [(0, 1), (1, 2), (2, 0)], [(0, (1.0, 0.0)), (1, (-0.5, 0.8660254038)), (2, (-0.5, -0.8660254038))])
+Circuit((x + 1).subs(x=2)) -> ('Circuit', [0, 1, 2], [(0, 1), (1, 2), (2, 0)], [(0, (1.0, 0.0)), (1, (-0.5, 0.8660254038)), (2, (-0.5, -0.8660254038))])
+Circuit(GF(5)(3)) -> ('Circuit', [0, 1, 2], [(0, 1), (1, 2), (2, 0)], [(0, (1.0, 0.0)), (1, (-0.5, 0.8660254038)), (2, (-0.5, -0.8660254038))])
+order of Circuit(True) -> (1, 1)
+CompleteBipartiteGraph(-1, 3) -> ValueError
+CompleteBipartiteGraph(0, 3) -> ('Complete bipartite graph of order 0+3', [0, 1, 2], [], [(0, (0.0, 0.0)), (1, (1.5, 0.0)), (2, (3.0, 0.0))])
+CompleteBipartiteGraph(1, 3) -> ('Complete bipartite graph of order 1+3', [0, 1, 2, 3], [(0, 1), (0, 2), (0, 3)], [(0, (1.5, 1.0)), (1, (0.0, 0.0)), (2, (1.5, 0.0)), (3, (3.0, 0.0))])
+CompleteBipartiteGraph(2, 3) -> ('Complete bipartite graph of order 2+3', [0, 1, 2, 3, 4], [(0, 2), (0, 3), (0, 4), (1, 2), (1, 3), (1, 4)], [(0, (0.0, 1.0)), (1, (3.0, 1.0)), (2, (0.0, 0.0)), (3, (1.5, 0.0)), (4, (3.0, 0.0))])
+CompleteBipartiteGraph(3, 3) -> ('Complete bipartite graph of order 3+3', [0, 1, 2, 3, 4, 5], [(0, 3), (0, 4), (0, 5), (1, 3), (1, 4), (1, 5), (2, 3), (2, 4), (2, 5)], [(0, (0.0, 1.0)), (1, (1.5, 1.0)), (2, (3.0, 1.0)), (3, (0.0, 0.0)), (4, (1.5, 0.0)), (5, (3.0, 0.0))])
+CompleteBipartiteGraph(5, 3) -> ('Complete bipartite graph of order 5+3', [0, 1, 2, 3, 4, 5, 6, 7], [(0, 5), (0, 6), (0, 7), (1, 5), (1, 6), (1, 7), (2, 5), (2, 6), (2, 7), (3, 5), (3, 6), (3, 7), (4, 5), (4, 6), (4, 7)], [(0, (0.0, 1.0)), (1, (1.25, 1.0)), (2, (2.5, 1.0)), (3, (3.75, 1.0)), (4, (5.0, 1.0)), (5, (0.0, 0.0)), (6, (2.5, 0.0)), (7, (5.0, 0.0))])
+CompleteBipartiteGraph(int(4), 3) -> ('Complete bipartite graph of order 4+3', [0, 1, 2, 3, 4, 5, 6], [(0, 4), (0, 5), (0, 6), (1, 4), (1, 5), (1, 6), (2, 4), (2, 5), (2, 6), (3, 4), (3, 5), (3, 6)], [(0, (0.0, 1.0)), (1, (1.3333333333333333, 1.0)), (2, (2.6666666666666665, 1.0)), (3, (4.0, 1.0)), (4, (0.0, 0.0)), (5, (2.0, 0.0)), (6, (4.0, 0.0))])
+CompleteBipartiteGraph(6/2, 3) -> ('Complete bipartite graph of order 3+3', [0, 1, 2, 3, 4, 5], [(0, 3), (0, 4), (0, 5), (1, 3), (1, 4), (1, 5), (2, 3), (2, 4), (2, 5)], [(0, (0.0, 1.0)), (1, (1.5, 1.0)), (2, (3.0, 1.0)), (3, (0.0, 0.0)), (4, (1.5, 0.0)), (5, (3.0, 0.0))])
+CompleteBipartiteGraph(SR(3), 3) -> ('Complete bipartite graph of order 3+3', [0, 1, 2, 3, 4, 5], [(0, 3), (0, 4), (0, 5), (1, 3), (1, 4), (1, 5), (2, 3), (2, 4), (2, 5)], [(0, (0.0, 1.0)), (1, (1.5, 1.0)), (2, (3.0, 1.0)), (3, (0.0, 0.0)), (4, (1.5, 0.0)), (5, (3.0, 0.0))])
+CompleteBipartiteGraph((x + 1).subs(x=2), 3) -> ('Complete bipartite graph of order 3+3', [0, 1, 2, 3, 4, 5], [(0, 3), (0, 4), (0, 5), (1, 3), (1, 4), (1, 5), (2, 3), (2, 4), (2, 5)], [(0, (0.0, 1.0)), (1, (1.5, 1.0)), (2, (3.0, 1.0)), (3, (0.0, 0.0)), (4, (1.5, 0.0)), (5, (3.0, 0.0))])
+order of CompleteBipartiteGraph(True, 3) -> (4, 3)
+CompleteBipartiteGraph(3, -1) -> ValueError
+CompleteBipartiteGraph(3, 0) -> ('Complete bipartite graph of order 3+0', [0, 1, 2], [], [(0, (0.0, 1.0)), (1, (1.5, 1.0)), (2, (3.0, 1.0))])
+CompleteBipartiteGraph(3, 1) -> ('Complete bipartite graph of order 3+1', [0, 1, 2, 3], [(0, 3), (1, 3), (2, 3)], [(0, (0.0, 1.0)), (1, (1.5, 1.0)), (2, (3.0, 1.0)), (3, (1.5, 0.0))])
+CompleteBipartiteGraph(3, 2) -> ('Complete bipartite graph of order 3+2', [0, 1, 2, 3, 4], [(0, 3), (0, 4), (1, 3), (1, 4), (2, 3), (2, 4)], [(0, (0.0, 1.0)), (1, (1.5, 1.0)), (2, (3.0, 1.0)), (3, (0.0, 0.0)), (4, (3.0, 0.0))])
+CompleteBipartiteGraph(3, 3) -> ('Complete bipartite graph of order 3+3', [0, 1, 2, 3, 4, 5], [(0, 3), (0, 4), (0, 5), (1, 3), (1, 4), (1, 5), (2, 3), (2, 4), (2, 5)], [(0, (0.0, 1.0)), (1, (1.5, 1.0)), (2, (3.0, 1.0)), (3, (0.0, 0.0)), (4, (1.5, 0.0)), (5, (3.0, 0.0))])
+CompleteBipartiteGraph(3, 5) -> ('Complete bipartite graph of order 3+5', [0, 1, 2, 3, 4, 5, 6, 7], [(0, 3), (0, 4), (0, 5), (0, 6), (0, 7), (1, 3), (1, 4), (1, 5), (1, 6), (1, 7), (2, 3), (2, 4), (2, 5), (2, 6), (2, 7)], [(0, (0.0, 1.0)), (1, (2.5, 1.0)), (2, (5.0, 1.0)), (3, (0.0, 0.0)), (4, (1.25, 0.0)), (5, (2.5, 0.0)), (6, (3.75, 0.0)), (7, (5.0, 0.0))])
+CompleteBipartiteGraph(3, int(4)) -> ('Complete bipartite graph of order 3+4', [0, 1, 2, 3, 4, 5, 6], [(0, 3), (0, 4), (0, 5), (0, 6), (1, 3), (1, 4), (1, 5), (1, 6), (2, 3), (2, 4), (2, 5), (2, 6)], [(0, (0.0, 1.0)), (1, (2.0, 1.0)), (2, (4.0, 1.0)), (3, (0.0, 0.0)), (4, (1.3333333333333333, 0.0)), (5, (2.6666666666666665, 0.0)), (6, (4.0, 0.0))])
+CompleteBipartiteGraph(3, 6/2) -> ('Complete bipartite graph of order 3+3', [0, 1, 2, 3, 4, 5], [(0, 3), (0, 4), (0, 5), (1, 3), (1, 4), (1, 5), (2, 3), (2, 4), (2, 5)], [(0, (0.0, 1.0)), (1, (1.5, 1.0)), (2, (3.0, 1.0)), (3, (0.0, 0.0)), (4, (1.5, 0.0)), (5, (3.0, 0.0))])
+CompleteBipartiteGraph(3, SR(3)) -> ('Complete bipartite graph of order 3+3', [0, 1, 2, 3, 4, 5], [(0, 3), (0, 4), (0, 5), (1, 3), (1, 4), (1, 5), (2, 3), (2, 4), (2, 5)], [(0, (0.0, 1.0)), (1, (1.5, 1.0)), (2, (3.0, 1.0)), (3, (0.0, 0.0)), (4, (1.5, 0.0)), (5, (3.0, 0.0))])
+CompleteBipartiteGraph(3, (x + 1).subs(x=2)) -> ('Complete bipartite graph of order 3+3', [0, 1, 2, 3, 4, 5], [(0, 3), (0, 4), (0, 5), (1, 3), (1, 4), (1, 5), (2, 3), (2, 4), (2, 5)], [(0, (0.0, 1.0)), (1, (1.5, 1.0)), (2, (3.0, 1.0)), (3, (0.0, 0.0)), (4, (1.5, 0.0)), (5, (3.0, 0.0))])
+order of CompleteBipartiteGraph(3, True) -> (4, 3)
+Grid2dGraph(SR(3), 2) -> ('2D Grid Graph for [3, 2]', 6, 7)
+Grid2dGraph(2, SR(3)) -> ('2D Grid Graph for [2, 3]', 6, 7)
+CubeGraph(SR(3)) -> ('3-Cube', 8, 12)
+KneserGraph(5, 2) -> ('Kneser graph with parameters 5,2', 10, 15)
+KneserGraph(5, 5/2) -> TypeError
+KneserGraph(5, '2') -> TypeError
+ClawGraph() -> ('Claw graph', 4, 3)
+DeBruijn(0, 0) -> ('De Bruijn digraph (k=0, n=0): Looped multi-digraph on 0 vertices', [], [])
+DeBruijn(0, 0, vertices='integers') -> []
+DeBruijn(1, 0) -> ('De Bruijn digraph (k=1, n=0): Looped multi-digraph on 1 vertex', [''], [('', '', '0')])
+DeBruijn(1, 0, vertices='integers') -> [(0, 0, None)]
+DeBruijn(2, 0) -> ('De Bruijn digraph (k=2, n=0): Looped multi-digraph on 1 vertex', [''], [('', '', '0'), ('', '', '1')])
+DeBruijn(2, 0, vertices='integers') -> [(0, 0, None), (0, 0, None)]
+DeBruijn(12, 0) -> ('De Bruijn digraph (k=12, n=0): Looped multi-digraph on 1 vertex', [''], [('', '', '0'), ('', '', '1'), ('', '', '10'), ('', '', '11'), ('', '', '2'), ('', '', '3'), ('', '', '4'), ('', '', '5'), ('', '', '6'), ('', '', '7'), ('', '', '8'), ('', '', '9')])
+DeBruijn(12, 0, vertices='integers') -> [(0, 0, None), (0, 0, None), (0, 0, None), (0, 0, None), (0, 0, None), (0, 0, None), (0, 0, None), (0, 0, None), (0, 0, None), (0, 0, None), (0, 0, None), (0, 0, None)]
+edges of DeBruijn(True, 0) -> [('', '', '1')]
+DeBruijn(True, 0, vertices='integers') -> TypeError
+edges of DeBruijn(False, 0) -> []
+DeBruijn(False, 0, vertices='integers') -> TypeError
+DeBruijn(RDF(2), 0, vertices='integers') -> TypeError
+DeBruijn(GF(5)(2), 0, vertices='integers') -> TypeError
+DeBruijn(Zmod(6)(2), 0, vertices='integers') -> TypeError
+DeBruijn(2.5, 0, vertices='integers') -> TypeError
+DeBruijn('ab', 0) -> ('De Bruijn digraph (k=ab, n=0): Looped multi-digraph on 1 vertex', [''], [('', '', 'a'), ('', '', 'b')])
+DeBruijn('ab', 0, vertices='integers') -> [(0, 0, None), (0, 0, None)]
+DeBruijn(['AA', 'B'], 0) -> ("De Bruijn digraph (k=['AA', 'B'], n=0): Looped multi-digraph on 1 vertex", [''], [('', '', 'AA'), ('', '', 'B')])
+DeBruijn(['AA', 'B'], 0, vertices='integers') -> [(0, 0, None), (0, 0, None)]
+DeBruijn([1, 2], 0) -> ('De Bruijn digraph (k=[1, 2], n=0): Looped multi-digraph on 1 vertex', [''], [('', '', '1'), ('', '', '2')])
+DeBruijn([1, 2], 0, vertices='integers') -> [(0, 0, None), (0, 0, None)]
+DeBruijn(range(0, 3), 0) -> ('De Bruijn digraph (k=range(0, 3), n=0): Looped multi-digraph on 1 vertex', [''], [('', '', '0'), ('', '', '1'), ('', '', '2')])
+DeBruijn(range(0, 3), 0, vertices='integers') -> [(0, 0, None), (0, 0, None), (0, 0, None)]
+DeBruijn(0, 1) -> ('De Bruijn digraph (k=0, n=1): Looped digraph on 0 vertices', [], [])
+DeBruijn(0, 1, vertices='integers') -> []
+DeBruijn(1, 1) -> ('De Bruijn digraph (k=1, n=1): Looped digraph on 1 vertex', ['0'], [('0', '0', '0')])
+DeBruijn(1, 1, vertices='integers') -> [(0, 0, None)]
+DeBruijn(2, 1) -> ('De Bruijn digraph (k=2, n=1): Looped digraph on 2 vertices', ['0', '1'], [('0', '0', '0'), ('0', '1', '1'), ('1', '0', '0'), ('1', '1', '1')])
+DeBruijn(2, 1, vertices='integers') -> [(0, 0, None), (0, 1, None), (1, 0, None), (1, 1, None)]
+DeBruijn(12, 1) -> ('De Bruijn digraph (k=12, n=1): Looped digraph on 12 vertices', ['0', '1', '2', '3', '4', '5', '6', '7', '8', '9', '10', '11'], [('0', '0', '0'), ('0', '1', '1'), ('0', '10', '10'), ('0', '11', '11'), ('0', '2', '2'), ('0', '3', '3'), ('0', '4', '4'), ('0', '5', '5'), ('0', '6', '6'), ('0', '7', '7'), ('0', '8', '8'), ('0', '9', '9'), ('1', '0', '0'), ('1', '1', '1')])
+DeBruijn(12, 1, vertices='integers') -> [(0, 0, None), (0, 1, None), (0, 2, None), (0, 3, None), (0, 4, None), (0, 5, None), (0, 6, None), (0, 7, None), (0, 8, None), (0, 9, None), (0, 10, None), (0, 11, None), (1, 0, None), (1, 1, None)]
+edges of DeBruijn(True, 1) -> [('1', '1', '1')]
+DeBruijn(True, 1, vertices='integers') -> TypeError
+edges of DeBruijn(False, 1) -> []
+DeBruijn(False, 1, vertices='integers') -> TypeError
+DeBruijn(RDF(2), 1, vertices='integers') -> TypeError
+DeBruijn(GF(5)(2), 1, vertices='integers') -> TypeError
+DeBruijn(Zmod(6)(2), 1, vertices='integers') -> TypeError
+DeBruijn(2.5, 1, vertices='integers') -> TypeError
+DeBruijn('ab', 1) -> ('De Bruijn digraph (k=ab, n=1): Looped digraph on 2 vertices', ['a', 'b'], [('a', 'a', 'a'), ('a', 'b', 'b'), ('b', 'a', 'a'), ('b', 'b', 'b')])
+DeBruijn('ab', 1, vertices='integers') -> [(0, 0, None), (0, 1, None), (1, 0, None), (1, 1, None)]
+DeBruijn(['AA', 'B'], 1) -> ("De Bruijn digraph (k=['AA', 'B'], n=1): Looped digraph on 2 vertices", ['AA', 'B'], [('AA', 'AA', 'AA'), ('AA', 'B', 'B'), ('B', 'AA', 'AA'), ('B', 'B', 'B')])
+DeBruijn(['AA', 'B'], 1, vertices='integers') -> [(0, 0, None), (0, 1, None), (1, 0, None), (1, 1, None)]
+DeBruijn([1, 2], 1) -> ('De Bruijn digraph (k=[1, 2], n=1): Looped digraph on 2 vertices', ['1', '2'], [('1', '1', '1'), ('1', '2', '2'), ('2', '1', '1'), ('2', '2', '2')])
+DeBruijn([1, 2], 1, vertices='integers') -> [(0, 0, None), (0, 1, None), (1, 0, None), (1, 1, None)]
+DeBruijn(range(0, 3), 1) -> ('De Bruijn digraph (k=range(0, 3), n=1): Looped digraph on 3 vertices', ['0', '1', '2'], [('0', '0', '0'), ('0', '1', '1'), ('0', '2', '2'), ('1', '0', '0'), ('1', '1', '1'), ('1', '2', '2'), ('2', '0', '0'), ('2', '1', '1'), ('2', '2', '2')])
+DeBruijn(range(0, 3), 1, vertices='integers') -> [(0, 0, None), (0, 1, None), (0, 2, None), (1, 0, None), (1, 1, None), (1, 2, None), (2, 0, None), (2, 1, None), (2, 2, None)]
+DeBruijn(0, 2) -> ('De Bruijn digraph (k=0, n=2): Looped digraph on 0 vertices', [], [])
+DeBruijn(0, 2, vertices='integers') -> []
+DeBruijn(1, 2) -> ('De Bruijn digraph (k=1, n=2): Looped digraph on 1 vertex', ['00'], [('00', '00', '0')])
+DeBruijn(1, 2, vertices='integers') -> [(0, 0, None)]
+DeBruijn(2, 2) -> ('De Bruijn digraph (k=2, n=2): Looped digraph on 4 vertices', ['00', '01', '10', '11'], [('00', '00', '0'), ('00', '01', '1'), ('01', '10', '0'), ('01', '11', '1'), ('10', '00', '0'), ('10', '01', '1'), ('11', '10', '0'), ('11', '11', '1')])
+DeBruijn(2, 2, vertices='integers') -> [(0, 0, None), (0, 1, None), (1, 2, None), (1, 3, None), (2, 0, None), (2, 1, None), (3, 2, None), (3, 3, None)]
+DeBruijn(12, 2) -> ('De Bruijn digraph (k=12, n=2): Looped digraph on 144 vertices', ['00', '01', '02', '03', '04', '05', '06', '07', '08', '09', '0,10', '0,11', '10', '11', '12', '13', '14', '15', '16', '17'], [('0,10', '10,0', '0'), ('0,10', '10,1', '1'), ('0,10', '10,10', '10'), ('0,10', '10,11', '11'), ('0,10', '10,2', '2'), ('0,10', '10,3', '3'), ('0,10', '10,4', '4'), ('0,10', '10,5', '5'), ('0,10', '10,6', '6'), ('0,10', '10,7', '7'), ('0,10', '10,8', '8'), ('0,10', '10,9', '9'), ('0,11', '11,0', '0'), ('0,11', '11,1', '1')])
+DeBruijn(12, 2, vertices='integers') -> [(0, 0, None), (0, 1, None), (0, 2, None), (0, 3, None), (0, 4, None), (0, 5, None), (0, 6, None), (0, 7, None), (0, 8, None), (0, 9, None), (0, 10, None), (0, 11, None), (1, 12, None), (1, 13, None)]
+edges of DeBruijn(True, 2) -> [('11', '11', '1')]
+DeBruijn(True, 2, vertices='integers') -> TypeError
+edges of DeBruijn(False, 2) -> []
+DeBruijn(False, 2, vertices='integers') -> TypeError
+DeBruijn(RDF(2), 2, vertices='integers') -> TypeError
+DeBruijn(GF(5)(2), 2, vertices='integers') -> TypeError
+DeBruijn(Zmod(6)(2), 2, vertices='integers') -> TypeError
+DeBruijn(2.5, 2, vertices='integers') -> TypeError
+DeBruijn('ab', 2) -> ('De Bruijn digraph (k=ab, n=2): Looped digraph on 4 vertices', ['aa', 'ab', 'ba', 'bb'], [('aa', 'aa', 'a'), ('aa', 'ab', 'b'), ('ab', 'ba', 'a'), ('ab', 'bb', 'b'), ('ba', 'aa', 'a'), ('ba', 'ab', 'b'), ('bb', 'ba', 'a'), ('bb', 'bb', 'b')])
+DeBruijn('ab', 2, vertices='integers') -> [(0, 0, None), (0, 1, None), (1, 2, None), (1, 3, None), (2, 0, None), (2, 1, None), (3, 2, None), (3, 3, None)]
+DeBruijn(['AA', 'B'], 2) -> ("De Bruijn digraph (k=['AA', 'B'], n=2): Looped digraph on 4 vertices", ['AA,AA', 'AA,B', 'B,AA', 'BB'], [('AA,AA', 'AA,AA', 'AA'), ('AA,AA', 'AA,B', 'B'), ('AA,B', 'B,AA', 'AA'), ('AA,B', 'BB', 'B'), ('B,AA', 'AA,AA', 'AA'), ('B,AA', 'AA,B', 'B'), ('BB', 'B,AA', 'AA'), ('BB', 'BB', 'B')])
+DeBruijn(['AA', 'B'], 2, vertices='integers') -> [(0, 0, None), (0, 1, None), (1, 2, None), (1, 3, None), (2, 0, None), (2, 1, None), (3, 2, None), (3, 3, None)]
+DeBruijn([1, 2], 2) -> ('De Bruijn digraph (k=[1, 2], n=2): Looped digraph on 4 vertices', ['11', '12', '21', '22'], [('11', '11', '1'), ('11', '12', '2'), ('12', '21', '1'), ('12', '22', '2'), ('21', '11', '1'), ('21', '12', '2'), ('22', '21', '1'), ('22', '22', '2')])
+DeBruijn([1, 2], 2, vertices='integers') -> [(0, 0, None), (0, 1, None), (1, 2, None), (1, 3, None), (2, 0, None), (2, 1, None), (3, 2, None), (3, 3, None)]
+DeBruijn(range(0, 3), 2) -> ('De Bruijn digraph (k=range(0, 3), n=2): Looped digraph on 9 vertices', ['00', '01', '02', '10', '11', '12', '20', '21', '22'], [('00', '00', '0'), ('00', '01', '1'), ('00', '02', '2'), ('01', '10', '0'), ('01', '11', '1'), ('01', '12', '2'), ('02', '20', '0'), ('02', '21', '1'), ('02', '22', '2'), ('10', '00', '0'), ('10', '01', '1'), ('10', '02', '2'), ('11', '10', '0'), ('11', '11', '1')])
+DeBruijn(range(0, 3), 2, vertices='integers') -> [(0, 0, None), (0, 1, None), (0, 2, None), (1, 3, None), (1, 4, None), (1, 5, None), (2, 6, None), (2, 7, None), (2, 8, None), (3, 0, None), (3, 1, None), (3, 2, None), (4, 3, None), (4, 4, None)]
+DeBruijn(-1, 1, vertices='integers') -> ValueError
+DeBruijn(2, int(2)) -> ('De Bruijn digraph (k=2, n=2): Looped digraph on 4 vertices', ['00', '01', '10', '11'], [('00', '00', '0'), ('00', '01', '1'), ('01', '10', '0'), ('01', '11', '1'), ('10', '00', '0'), ('10', '01', '1'), ('11', '10', '0'), ('11', '11', '1')])

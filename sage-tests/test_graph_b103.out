@@ -3,7 +3,7 @@
 02 directed Laplacian :: ([0, -1, 0, 1], [1, -1, 0, 0])
 03 weighted Laplacian and trees :: ([2, -2, -2, 2], 2, [1, -1, -1, 1])
 03 rational Laplacian :: [1/2, -1/2, -1/2, 1/2]
-03 missing Laplacian weight :: ValueError cannot find the weight of (0, 1, None). Consider setting parameter 'default_weight'
+03 missing Laplacian weight :: ValueError the edge (0, 1, None) has no label: give its weight as default_weight
 03 default Laplacian weight :: [3, -3, -3, 3]
 03 RDF weights :: (Real Double Field, [0.5, -0.5, -0.5, 0.5])
 04 signless :: [1, 1, 1, 1]
@@ -21,11 +21,11 @@
 07 parallel weighted equality :: True
 08 graph to digraph :: [(0, 1, 'a'), (1, 0, 'a'), (1, 1, 'b')]
 08 parallel reverse arcs :: [(0, 1, 'a'), (0, 1, 'b'), (1, 0, 'a'), (1, 0, 'b'), (1, 1, 'c'), (1, 1, 'c')]
-08 reject parallel conversion :: ValueError no multiple edges but input digraph has multiple edges
+08 reject parallel conversion :: ValueError multiedges=False, but the graph has multiple edges
 09 rectangular adjacency :: ([0, 1], [(0, 1, None)])
 09 wide weighted adjacency :: ([0, 1], [(0, 1, 1)])
 09 wide adjacency counts :: ([0, 1, 2], 5)
-09 narrow adjacency :: IndexError matrix index out of range
+09 narrow adjacency :: IndexError the diagonal of the 2 x 1 matrix ends before its row 1
 13 edge filter :: ([], [(1, 2, None)])
 13 edge sort key :: [(1, 2), (0, 1)]
 13 edge key stable order :: [(1, 2, 'b'), (1, 2, 'a')]
@@ -34,9 +34,9 @@
 14 vertex degree and predicate :: ([], [])
 14 combined vertex filters :: [3]
 14 vertex sort key :: [2, 1, 0]
-14 reject unsorted key :: ValueError sort keyword is False, yet a key function is given
-15 relabel collision :: NotImplementedError Non injective relabeling
-15 partial relabel collision :: NotImplementedError Non injective relabeling
+14 reject unsorted key :: ValueError a key needs sort=True
+15 relabel collision :: NotImplementedError two vertices would get the same name
+15 partial relabel collision :: NotImplementedError two vertices would get the same name
 15 partial relabel copy :: ([1, 2], [(1, 2, 2)], {2: (1, 2), 1: (2, 3)}, [0, 1])
 15 relabel function :: ([2, 3], [(2, 3, 2)], {2: (1, 2), 3: (2, 3)}, [2, 3])
 15 relabel parallel copy :: ([(0, 1, 'a'), (0, 1, 'b')], [(2, 1, 'b')], 1)
