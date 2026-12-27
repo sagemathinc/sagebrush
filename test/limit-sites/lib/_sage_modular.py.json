@@ -211,6 +211,11 @@
   "class": "coverage",
   "owner": "modular forms and elliptic curves"
  },
+ "lib/_sage_modular.py :: ModularForms.base_ring :: raise NotImplementedError(\"modular forms with a character over a finite field\") #0": {
+  "class": "coverage",
+  "owner": "modular forms and elliptic curves",
+  "reason": "forms with a character over a finite field aren't available, in Sage 10.10 neither; refused, never the ring of another space"
+ },
  "lib/_sage_modular.py :: ModularSymbols.dimension :: except NotImplementedError: #0": {
   "class": "none",
   "owner": "modular symbols",
