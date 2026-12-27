@@ -1917,7 +1917,7 @@ class File:
     def lookup(self, start, path, follow=True, seen=0):
         """(the group, the link) path names from the object start, following soft links on the way; (None, None) for
         the start or the root itself; None where a part isn't there"""
-        parts = [p for p in path.split("/") if p and p != "."]
+        parts = components(path)
         o = self.root if path.startswith("/") else start
         group = link = None
         for i, p in enumerate(parts):
@@ -1952,6 +1952,26 @@ class File:
         if k is None:
             return self.root if path.startswith("/") else start
         return self.follow(group, k, seen)
+
+
+def components(path):
+    """the names in a path: "." is where one is, and ".." a name like another"""
+    return [p for p in path.split("/") if p and p != "."]
+
+
+def names_itself(path):
+    """whether a path ends with ".", which no link is"""
+    return path.rstrip("/").split("/")[-1] == "."
+
+
+def new_name(path):
+    """the names in the path of something new"""
+    parts = components(path)
+    if not parts:
+        raise H5Error("the new object needs a name")
+    if names_itself(path):
+        raise H5Error("the name '%s' already exists: a last '.' is the group itself" % path)
+    return parts
 
 
 def group_messages(tracked=False):

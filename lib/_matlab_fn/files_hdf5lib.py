@@ -286,8 +286,7 @@ def loc_object(v):
 
 
 def join(base, name):
-    parts = [p for p in ("" if name.startswith("/") else base).split("/") + name.split("/") if p and p != "."]
-    return "/" + "/".join(parts)
+    return "/" + "/".join(h5.components(name if name.startswith("/") else base + "/" + name))
 
 
 def open_object(v, name, *kinds):
@@ -398,7 +397,8 @@ def encoding_args(args):
 def modifiable(v):
     v = ident(v, "datatype")
     if v.t.locked or v.t.addr is not None:
-        raise _err("The datatype is locked: it can't be changed. Change a copy made with H5T.copy.")
+        raise _err("The datatype can't be changed: it is locked, a predefined one, or that of a dataset, an attribute or the file. "
+                   "Change a copy made with H5T.copy.")
     return v.t
 
 
@@ -526,9 +526,7 @@ def new_link(v, name, lcpl, make):
     f, o, base = loc_object(ident(v, *LOC))
     writable(v)
     name = text_arg(name)
-    parts = [p for p in name.split("/") if p and p != "."]
-    if not parts:
-        raise _err("The new object needs a name.")
+    parts = h5.new_name(name)
     g = f.root if name.startswith("/") else o
     for p in parts[:-1]:
         k = g.links().get(p)
@@ -763,10 +761,18 @@ def d_space(nargout, did):
 
 @bi("H5D.get_type")
 def d_type(nargout, did):
-    """H5D.get_type(dsID): the dataset's datatype"""
+    """H5D.get_type(dsID): the dataset's datatype, which can't be changed"""
     v = ident(did, "dataset")
-    t = v.o.type
-    return object_id(v.f, v.f.object(t.addr), "") if t.addr is not None else Id("datatype", t=t)
+    return type_id(v, v.o.type)
+
+
+def type_id(v, t):
+    """an identifier of the datatype of a dataset or attribute"""
+    if t.addr is not None:
+        return object_id(v.top, v.f.object(t.addr), "")
+    t = t.copy()
+    t.locked = True
+    return Id("datatype", t=t)
 
 
 @bi("H5D.get_create_plist")
@@ -1073,9 +1079,9 @@ def s_type(nargout, sid):
 
 @bi("H5S.is_simple")
 def s_is_simple(nargout, sid):
-    """H5S.is_simple(spaceID): 1, as every dataspace of the library is simple"""
-    space_arg(sid)
-    return 1.0
+    """H5S.is_simple(spaceID): 1 for every dataspace but a null one"""
+    v = space_arg(sid)
+    return float(v.sp.dims is not None or v.unset)
 
 
 @bi("H5S.select_all")
@@ -1303,6 +1309,8 @@ def t_commit(nargout, loc, name, tid, *args):
     v = ident(tid, "datatype")
     if v.t.addr is not None:
         raise _err("H5T.commit: the datatype is a named one already.")
+    if v.t.locked:
+        raise _err("H5T.commit: the datatype is locked, a predefined one, or that of a dataset or attribute: commit a copy made with H5T.copy.")
     f, k, path = new_link(loc, name, lcpl, lambda f: h5.Link("", "hard", f.new_object([(h5.M_TYPE, 1, h5.encode_type(v.t))]).addr))
     o = f.object(k.target)
     v.top, v.f, v.o, v.path = loc.top, f, o, path
@@ -1924,8 +1932,9 @@ def a_space(nargout, aid):
 
 @bi("H5A.get_type")
 def a_type(nargout, aid):
-    """H5A.get_type(attrID): a copy of the attribute's datatype"""
-    return Id("datatype", t=ident(aid, "attribute").attr.type.copy())
+    """H5A.get_type(attrID): the attribute's datatype, which can't be changed"""
+    v = ident(aid, "attribute")
+    return type_id(v, v.attr.type)
 
 
 def attr_info(a):
@@ -1991,7 +2000,7 @@ def find_link(loc, name):
     f, o, _ = loc_object(ident(loc, *LOC))
     name = text_arg(name, "link's name")
     r = f.lookup(o, name, False)
-    if r is None or r[1] is None:
+    if r is None or r[1] is None or h5.names_itself(name):
         raise _err("There is no link '%s'." % name)
     return f, r[0], r[1]
 
@@ -2000,8 +2009,9 @@ def find_link(loc, name):
 def l_exists(nargout, loc, name, lapl="H5P_DEFAULT"):
     """H5L.exists(locID, name, laplID): 1 if there is a link of the name"""
     f, o, _ = loc_object(ident(loc, *LOC))
-    r = f.lookup(o, text_arg(name, "link's name"), False)
-    return float(r is not None)
+    name = text_arg(name, "link's name")
+    r = f.lookup(o, name, False)
+    return float(r is not None and not h5.names_itself(name) and name != "")
 
 
 @bi("H5L.create_hard")

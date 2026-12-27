@@ -241,7 +241,7 @@ test("HDF5: what is refused, and leaves no file behind", () => {
     fails("h5create('e.h5', '/r', 3)"), fails("h5write('e.h5', '/r', [1 2 3])"), fails("h5write('e.h5', '/r', ones(2, 3) * 1i)"),
     fails("h5read('e.h5', '/r', [1 1], [3 1])"), fails("h5read('e.h5', '/q')"), fails("h5readatt('e.h5', '/r', 'q')"),
     fails("h5read('https://example.org/a.h5', '/r')"), fails("h5read('cut.h5', '/t')"), fails("h5read('text.h5', '/t')"),
-    fails("H5D.read(4)"), fails("H5T.set_size(H5D.get_type(H5D.open(H5F.open('e.h5'), 'r')), 0)"), fails("H5S.create_simple(2, 3, [])"), fails("H5F.mount(1)"),
+    fails("H5D.read(4)"), fails("H5T.set_size(H5T.copy(H5D.get_type(H5D.open(H5F.open('e.h5'), 'r'))), 0)"), fails("H5S.create_simple(2, 3, [])"), fails("H5F.mount(1)"),
     fails("H5S.close(H5T.copy('H5T_NATIVE_INT'))"),
   ], { "cut.h5": inflateSync(Buffer.from(FILES.new, "base64")).subarray(0, 700), "text.h5": Buffer.from("no data\n") },
   dir => assert.equal(existsSync(join(dir, "n.h5")), false));
@@ -330,6 +330,19 @@ test("HDF5: when a dataset's data get their place in the file", () => {
     `s = H5D.get_space(d); H5S.select_elements(s, 'H5S_SELECT_SET', [8 0]), d = H5D.create(f, 'p', 'H5T_IEEE_F64LE', s, q); H5D.write(d, 'H5ML_DEFAULT', H5S.create_simple(1, 2, []), s, ${P}, [1 2]), ${show}`.replace("'p', 'H5T_IEEE_F64LE', s, q", "'p', 'H5T_IEEE_F64LE', H5S.create_simple(1, 9, 20), q"),
     make("l", "LATE", "3"), show, two, "clear f d s, h5create('a.h5', '/w', 9, 'ChunkSize', 3), h5write('a.h5', '/w', [1 2], 1, 2, 8), f = H5F.open('a.h5'); d = H5D.open(f, 'w');", show]),
     "     2    12\n   7   7   7\n     2    72\n     2   120\n     0     0\n     1    48\n     1     0     0     0     0     0     0     0     2\n     1    48\n     0     0\n     2    72\n     1    48\n");
+});
+
+test("HDF5: '.' in a path is where one is; a null dataspace is not simple; a dataset's datatype can't be changed", () => {
+  const locked = "The datatype can't be changed: it is locked, a predefined one, or that of a dataset, an attribute or the file. Change a copy made with H5T.copy.\n";
+  const itself = (who: string, n: string) => `${who}: the name '${n}' already exists: a last '.' is the group itself\n`;
+  assert.equal(run(["h5create('a.h5', '/./x', 2), h5write('a.h5', '/./x', [1 2]), h5create('a.h5', '/g/././y', 1), i = h5info('a.h5'); disp([i.Datasets.Name ' ' i.Groups.Name ' ' i.Groups.Datasets.Name])",
+    fails("h5create('a.h5', '/n/.', 2)"),
+    `f = H5F.open('a.h5', 'H5F_ACC_RDWR'); s = H5S.create_simple(1, 2, []); d = H5D.create(f, '/./z', 'H5T_STD_I32LE', s, ${P}); disp(H5I.get_name(d))`, fails(`H5D.create(f, 'n/.', 'H5T_STD_I32LE', s, ${P})`),
+    `disp([H5L.exists(f, './g', ${P}) H5L.exists(f, 'g/.', ${P}) H5L.exists(f, '/', ${P})])`, fails(`H5L.delete(f, 'g/.', ${P})`),
+    "disp([H5S.is_simple(H5S.create('H5S_NULL')) H5S.is_simple(H5S.create('H5S_SCALAR')) H5S.is_simple(H5S.create('H5S_SIMPLE')) H5S.is_simple(s)]), H5S.set_extent_none(s), disp(H5S.is_simple(s))",
+    "t = H5D.get_type(d);", fails("H5T.set_order(t, 'H5T_ORDER_BE')"), fails("H5T.set_size(t, 2)"),
+    "h5writeatt('a.h5', '/x', 'a', 1), t = H5A.get_type(H5A.open(H5D.open(f, 'x'), 'a'));", fails("H5T.set_order(t, 'H5T_ORDER_BE')"), "t = H5T.copy(t); H5T.set_order(t, 'H5T_ORDER_BE'), disp(H5T.get_order(t))"]),
+    "x /g y\n" + itself("h5create", "/n/.") + "/z\n" + itself("H5D.create", "n/.") + "     1     0     1\nThere is no link 'g/.'.\n     0     1     1     1\n     0\n" + locked + locked + locked + "     1\n");
 });
 
 test("HDF5: H5I.get_file_id gives the identifier of the opening an object came from", () => {
