@@ -3355,6 +3355,20 @@ try {
       await open(fr);
       await pick("both");
     }
+    // links in the document: the contents' go to their part, Back to where the link was, and one to a place that isn't there
+    // says so
+    {
+      const fl = await mk("/t/links.tex", enc("\\documentclass{article}\n\\usepackage{hyperref}\n\\begin{document}\n\\hyperlink{nowhere}{Gone}\n\\tableofcontents\n" + Array.from({ length: 40 }, (_, i) => `\\section{Part ${i}}\n${"Words go on. ".repeat(20 + (i % 5) * 60)}\n`).join("\n") + "\\end{document}\n"));
+      await open(fl);
+      await until(`document.querySelectorAll(".tex-preview .ch").length > 40`, 20000);
+      const at = () => ev(`(() => { const r = document.querySelector(".tex-right"), h = [...r.querySelectorAll("h2, h3")].find((h) => /Part 25$/.test(h.textContent.trim())); return { top: Math.round(r.scrollTop), down: h && Math.round(h.getBoundingClientRect().top - r.getBoundingClientRect().top), hash: location.hash, said: document.querySelector(".tex-status").textContent }; })()`);
+      const follow = async (re) => { await ev(`([...document.querySelectorAll(".tex-preview a[href^='#']")].find((a) => ${re}.test(a.textContent)).click(), true)`); await sleep(900); return at(); };
+      const l1 = await follow(/Part 25$/);
+      await ev(`(history.back(), true)`); await sleep(900);
+      const l2 = await at();
+      const l3 = await follow(/^Gone$/);
+      check(l1.down >= 0 && l1.down < 120 && l1.hash && l2.top < 5 && !l2.hash && l3.top < 5 && !l3.hash && /doesn't have the place it names/.test(l3.said), "links: a line of the contents goes to its part, Back to the contents, and a link to a place the document hasn't says so", { l1, l2, l3 });
+    }
     // (never on open: no runner frame, no worker script for it, no results file, after the preview has rendered)
     await sleep(1500);
     const onOpen = { runner: requests.slice(n0).filter((u) => /\/runner\/|sagebrush-worker\.js/.test(u)), frames: await ev(`document.querySelectorAll("iframe[sandbox]").length`), results: await resultsOf("/t/run.tex"), chips: await ev(`document.querySelectorAll(".tex-preview .sagechip").length`) };
