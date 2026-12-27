@@ -2,6 +2,7 @@
 // fetched once a host is listed (host-files.ts). Here: what the page asks of it.
 import type { HostConn } from "../../workspace/hostlink/host-location";
 import { ownerNow } from "../../workspace/hostlink/sign-out";
+import { everywhereOn } from "../../workspace/tt-on";
 import type { Left, Side } from "../../workspace/tt-carry";
 import type { TreeAddr } from "../../workspace/files-tree";
 
@@ -25,6 +26,7 @@ function versions() {
 }
 /** A host's from now on. Returns what ends it. */
 export function followVersions(id: string, conn: HostConn): () => void {
+  if (!everywhereOn()) return () => {};
   let over = false, stop = () => {}, timer: ReturnType<typeof setTimeout> | undefined;
   const go = () => void versions().then((v) => { if (!over) stop = v.follow(id, conn); }, () => { if (!over) timer = setTimeout(go, 30_000); });
   go();

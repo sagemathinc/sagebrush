@@ -1232,7 +1232,9 @@
   :is(#side-board, #side-memory, #side-marks):hover { background: light-dark(#e8e5db, #2c302d); }
   :is(#side-board, #side-marks).on { background: light-dark(#e2ded2, #303431); color: var(--ink); }
   :is(#side-board, #side-memory, #side-marks) .bcount { margin-left: auto; min-width: 18px; padding: 0 5px; border-radius: 9px; background: #b45309; color: #fff; font-size: 12px; line-height: 18px; text-align: center; letter-spacing: 0; }
-  .bcount[hidden] { display: none; }
+  .bcount[hidden], .bdone[hidden] { display: none; }
+  #side-board .bdone { margin-left: auto; font-weight: 400; letter-spacing: 0; text-transform: none; }
+  #side-board .bcount:not([hidden]) + .bdone { margin-left: 0; }
   body:is(.board-on, .marks-on) :is(main, #artifacts, #sep-pane, #home) { display: none !important; }
   body.ui-next:is(.board-on, .marks-on) nav.side .brand #brand { background: none; }
   body.board-on #board-page, body.marks-on #marks-page { display: flex; flex: 1 1 auto; min-width: 0; min-height: 0; }
@@ -1413,7 +1415,7 @@
     </section>
     <!-- (the next UI: the message board of the person's computers, page/board.ts; there once one of them has a board) -->
     <div id="side-places">
-    <button id="side-board" type="button" hidden><svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="1.8" y="2.3" width="12.4" height="11.4" rx="2"/><path d="M4.8 6h6.4M4.8 9.6h4"/></svg><span>Board</span><span class="bcount" hidden></span></button>
+    <button id="side-board" type="button" hidden><svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="1.8" y="2.3" width="12.4" height="11.4" rx="2"/><path d="M4.8 6h6.4M4.8 9.6h4"/></svg><span>Board</span><span class="bcount" hidden></span><span class="bdone" hidden></span></button>
     <button id="side-memory" type="button" hidden title="What your agents keep in mind, on every host"><svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" aria-hidden="true"><path d="M4 4h8v8H4zM6.6 6.6h2.8v2.8H6.6zM6 1.8V4M10 1.8V4M6 12v2.2M10 12v2.2M1.8 6H4M1.8 10H4M12 6h2.2M12 10h2.2"/></svg><span>Memory</span><span class="bcount" hidden></span></button>
     <button id="side-marks" type="button" hidden title="What you bookmarked, on every device"><svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" aria-hidden="true"><path d="M4 2.2h8v11.6l-4-3-4 3z"/></svg><span>Bookmarks</span></button>
     </div>

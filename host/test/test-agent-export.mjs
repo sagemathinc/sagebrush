@@ -53,7 +53,7 @@ const session = [
 const J = (l) => l.map((x) => JSON.stringify(x)).join("\n") + "\n";
 const craft = (name, { agent = {}, l = log, parts = { "context/claude.jsonl": J(session) } } = {}) => {
   const f = new AgentFile(join(home, name)); f.add("log.jsonl", J(l)); for (const [k, v] of Object.entries(parts)) f.add(k, v);
-  f.finish({ made: T0, by: "test", from: { kind: "sagebrush", name: "Mallory's", id: createHash("sha256").update(name).digest("hex") }, agent: { program: "claude", title: "Numbats", name: "numbats", model: "claude-opus-5-6", ...agent }, counts: { messages: 4, events: l.length }, left_out: [] });
+  f.finish({ made: T0, by: "test", from: { kind: "sagebrush", name: "Mallory's", id: createHash("sha256").update(name).digest("hex") }, agent: { program: "claude", title: "Numbats", name: "numbats", model: "claude-opus-5-6", ...agent }, counts: { messages: l.filter((e) => e.method === "chat.message").length, events: l.length }, left_out: [] });
   return join(home, name);
 };
 
@@ -78,8 +78,8 @@ try {
 
   // ---- and back
   const none = await cli("import", mine, "--mine", "--copy"), B = newest("Numbats");
-  const words = (c) => evs(c).filter((e) => e.method === "chat.message").map((e) => [e.t, e.params.author, e.params.from, e.params.text.replace(/\(<[^>]*>\)/, "(PIC)").replace(/ghp_k+/g, "[key]")]), said = (c) => evs(c).filter((e) => e.params.event?.type === "text_delta").map((e) => e.params.event.text).join("").replace(/\(<[^>]*>\)/g, "(PIC)").replace(/ghp_k+/g, "[key]");
-  ok(none.code === 0 && B !== A && JSON.stringify(words(A)) === JSON.stringify(words(B)) && said(A) === said(B), "taken in again: the same chat, word for word, with its times", [none, said(A), said(B)]);
+  const words = (c) => evs(c).filter((e) => e.method === "chat.message").map((e) => [e.t, e.params.author, e.params.from, e.params.text.replace(/\(<[^>]*>\)/, "(PIC)").replace(/ghp_k+/g, "[key]")]), said = (c) => { const m = new Map(); for (const { params: { turn_id, event: e } } of evs(c)) if (e?.type === "message_revised") m.set(`${turn_id} ${e.message}`, ""); else if (e?.type === "text_delta") m.set(`${turn_id} ${e.message}`, (m.get(`${turn_id} ${e.message}`) ?? "") + e.text); return [...m.values()].join(""); }, plain = (s) => s.replace(/\(<[^>]*>\)/g, "(PIC)").replace(/ghp_k+/g, "[key]");
+  ok(none.code === 0 && B !== A && JSON.stringify(words(A)) === JSON.stringify(words(B)) && plain(said(A)) === plain(said(B)), "taken in again: the same chat, word for word, with its times", [none, said(A), said(B)]);
   ok(evs(B).some((e) => e.params.text?.includes(`(<${join(att, B.slice(0, 6))}-map---key.png>)`) || e.params.text?.includes(`(<${join(att, B.slice(0, 6))}-map-key.png>)`)) && readdirSync(att).some((f) => f.startsWith(B.slice(0, 6))), "…its picture shown from a file of its own", readdirSync(att));
   await say(B, "hello again");
   ok(/you are a copy of @numbats on a Sagebrush host \(attic\)/.test(told()) && lines(LOG).filter((x) => x.argv).at(-1).argv.includes("--resume"), "…and its agent goes on in what it knew", told());

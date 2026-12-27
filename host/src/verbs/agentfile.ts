@@ -5,7 +5,7 @@
 //   agentfile.put {id?, offset, data} -> {id, size}   (a file sent here in pieces, in order; the first without an id)
 //   agentfile.look {id}              -> {agent, from, made, messages, first, last, context, files, bytes, left_out, here}
 //                                       (nothing is taken in; here: the ones of the same agent that are here already)
-//   agentfile.import {id, mine, moved?, asMine?, name?, again?} -> {conversation, title, handle?, messages, files, dropped}
+//   agentfile.import {id, mine, moved?, asMine?, name?, again?} -> {conversation, title, handle?, unnamed?, messages, files, dropped}
 //   agentfile.drop {id}              -> {}
 import type { AgentFiles } from "../agentfile/files.ts";
 import { CHAT_ID_RE } from "../chats/log.ts";

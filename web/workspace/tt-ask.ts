@@ -3,6 +3,7 @@
 // hosts). Over a channel of this site's own pages, by the history's key in this browser: a page that has the place says so
 // at once, and then what is there, or why not. Nobody there: no answer.
 import type { LogFiles } from "./tt-logs.ts";
+import { everywhereOn } from "./tt-on.ts";
 import { NotNow, type TtFile, type TtPlace } from "./tt-store.ts";
 
 type Msg =
@@ -41,6 +42,7 @@ export function answer(place: TtPlace, fileOf: (key: string) => Promise<TtFile |
  *  has places open; "none": those that have don't know this file). */
 export type Asked = { files: LogFiles | null; name: string } | { why: string };
 export function ask(key: string): Promise<Asked> {
+  if (!everywhereOn()) return Promise.resolve({ why: "none" });
   if (typeof BroadcastChannel !== "function") return Promise.resolve({ why: "nobody" });
   const ch = new BroadcastChannel(NAME), id = Math.random().toString(36).slice(2);
   return new Promise<Asked>((ok) => {

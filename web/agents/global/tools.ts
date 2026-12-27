@@ -12,9 +12,10 @@ export function openTools(notes: Notes, board?: Board, find?: (a: Record<string,
   /** a conversation's standing part as it was last given, and the one given with a message under way */
   const stood = new Map<string, string>(), giving = new Map<string, string>();
   const kindOk = (k: unknown): k is Kind => (KINDS as readonly unknown[]).includes(k);
-  async function call(conversation: string, name: string, a: Record<string, unknown>): Promise<Out> {
+  /** `who`: what that chat's agent is ("GLM 5.2"), the page's word */
+  async function call(conversation: string, name: string, a: Record<string, unknown>, who = ""): Promise<Out> {
     const viewer = { conversation };
-    if (board && name.startsWith("board_")) return board.tool(conversation, name, a);
+    if (board && name.startsWith("board_")) return board.tool(conversation, name, a, who);
     if (find && name === "find_bookmark") return find(a);
     switch (name) {
       case "memory_index": {

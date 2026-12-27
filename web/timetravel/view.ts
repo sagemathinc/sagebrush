@@ -4,6 +4,7 @@ import { serve } from "./worker";
 
 export { panel } from "./panel";
 export { everywhere, sliderAt } from "./everywhere";
+export { everywhereOn } from "../workspace/tt-on";
 export { BOARD, boardText } from "./board-form";
 
 if (typeof document === "undefined") serve();

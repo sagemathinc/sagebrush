@@ -81,6 +81,8 @@ target) for a link that leads into it. The folder, or any folder holding it, is 
 
 ## TimeTravel's versions
 
+(Not in this version: `web/workspace/tt-on.ts`. Each browser keeps its own versions, and a host has none of these calls.)
+
 The past versions of the files, notebooks and boards that paired browsers edit are kept in the host's own folder
 (`history/`), and every paired browser shows all of them. Nothing of them is written beside the files, and they go to no
 server and no other host. They are the host's, as its files are: whoever is paired with it sees them.

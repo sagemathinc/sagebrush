@@ -118,7 +118,10 @@ export async function rig({ account, n = 2, built = false, more = {}, code = [] 
   try {
     for (let i = 0; i < n; i++) {
       origins.push(await deviceOrigin({ target: h.url, cookie: await h.signIn(account), pages, ...(built ? { files: DIST, isolated: true } : {}) }));
-      devices.push(await device());
+      const d = await device(), tab = d.tab.bind(d);
+      // (web/workspace/tt-on.ts)
+      d.tab = async (...a) => { const P = await tab(...a); if (globalThis.sbHistories) await P.send("Page.addScriptToEvaluateOnNewDocument", { source: "globalThis.sbHistories = true" }); return P; };
+      devices.push(d);
     }
     const bucket = await h.mf.getR2Bucket("CLOUD_BUCKET", "sync");
     return {

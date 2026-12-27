@@ -8,7 +8,7 @@
 import type { HostRecord } from "../../workspace/hostlink/hosts";
 import type { HostLink } from "../page/host-live";
 
-export type Who = { person: true } | { conversation: string; handle?: string; /** in a thread for every host: where it is */ place?: string; /** it says it's the person, which isn't known */ claims?: true };
+export type Who = { person: true } | { conversation: string; handle?: string; /** in a thread for every host: where it is */ place?: string; /** …and whether that is this browser, where it's known */ here?: boolean; /** it says it's the person, which isn't known */ claims?: true };
 export type Head = { id: string; title: string; scope: string; created: number; updated: number; state?: "open" | "claimed" | "done" | "quiet"; by: Who; replies?: number; waiting?: boolean; claim?: { by: Who; at: number; until: number }; done?: { by: Who; at: number }; untrusted?: boolean };
 export type Post = {
   id: string; n: number; at: number; by: Who; text: string;
@@ -30,10 +30,16 @@ export type Board = {
   has?: boolean;
   loaded: boolean; failed?: string;
   threads: Map<string, Head>; more: boolean;
+  /** the threads that ended, the latest first, and whether there are older ones */
+  ended: Head[]; endedMore: boolean;
   mine: Post[]; proposals: { thread: Head; post: Post }[];
   trouble: string | null; limit: string;
 };
 const NO_METHOD = -32601, PAGE = 200;
+/** how many of the ended threads are read with the open ones */
+const ENDED = 50;
+/** when a thread ended (one that did may have had replies since) */
+export const endedAt = (t: Head) => t.done?.at ?? t.updated;
 /** the board for every agent on every host: the page's own */
 export const EVERY = "global";
 
@@ -60,7 +66,7 @@ export type Answer<T = any> = { ok: T } | { no: string; /** it may have done it:
 export function openBoards(o: BoardsOptions) {
   if (o.hide) {
     const say = o.changed, { thread } = o.hide;
-    o = { ...o, changed: (h, t) => { for (const b of boards.values()) if (b.id !== EVERY) { for (const x of b.threads.values()) if (thread(x)) b.threads.delete(x.id); b.mine = b.mine.filter((p) => !thread({ id: p.thread!, scope: p.scope! } as Head)); b.proposals = b.proposals.filter((p) => !thread(p.thread)); } say(h, t); } };
+    o = { ...o, changed: (h, t) => { for (const b of boards.values()) if (b.id !== EVERY) { for (const x of b.threads.values()) if (thread(x)) b.threads.delete(x.id); b.ended = b.ended.filter((t) => !thread(t)); b.mine = b.mine.filter((p) => !thread({ id: p.thread!, scope: p.scope! } as Head)); b.proposals = b.proposals.filter((p) => !thread(p.thread)); } say(h, t); } };
   }
   /** (as above, in what a computer answers) */
   const own = (host: string, r: any) => {
@@ -102,18 +108,18 @@ export function openBoards(o: BoardsOptions) {
     const c = o.link(l).client;
     if (!c) return;
     clearTimeout(retry.get(id)?.timer); late.delete(id);
-    const [open, mine, rules] = await Promise.all([c.call("board.list", { max: PAGE }), mineOf((p) => c.call("board.mine", p)), c.call("board.proposals", { max: PAGE })]);
+    const [open, over, mine, rules] = await Promise.all([c.call("board.list", { max: PAGE }), c.call("board.list", { show: "done", max: ENDED }), mineOf((p) => c.call("board.mine", p)), c.call("board.proposals", { max: PAGE })]);
     if (boards.get(id) !== b) return;
     if (open.error?.code === NO_METHOD) { b.has = false; b.loaded = true; o.changed(id); return; }
-    const why = [open, mine, rules].map((x) => x.error?.message ?? (x.closed || x.timeout ? "no answer" : "")).find(Boolean);
+    const why = [open, over, mine, rules].map((x) => x.error?.message ?? (x.closed || x.timeout ? "no answer" : "")).find(Boolean);
     if (why) {
       // (still connected, and it didn't answer: asked again, less and less often)
       const n = (retry.get(id)?.n ?? 0) + 1;
       b.failed = why; retry.set(id, { n, timer: setTimeout(() => void load(id), Math.min(60_000, 2500 * 2 ** n)) }); o.changed(id); return;
     }
     retry.delete(id);
-    const a = open.result as { threads: Head[]; more: boolean }, m = mine.result as { posts: Post[]; trouble: string | null; limit: string }, p = rules.result as { proposals: { thread: Head; post: Post }[] };
-    Object.assign(b, { has: true, loaded: true, failed: undefined, threads: new Map(a.threads.map((t) => [t.id, t])), more: a.more, mine: m.posts, trouble: m.trouble, limit: m.limit, proposals: p.proposals });
+    const a = open.result as { threads: Head[]; more: boolean }, m = mine.result as { posts: Post[]; trouble: string | null; limit: string }, e = over.result as { threads: Head[]; more: boolean }, p = rules.result as { proposals: { thread: Head; post: Post }[] };
+    Object.assign(b, { has: true, loaded: true, failed: undefined, threads: new Map(a.threads.map((t) => [t.id, t])), more: a.more, ended: e.threads.sort((x, y) => endedAt(y) - endedAt(x)), endedMore: e.more, mine: m.posts, trouble: m.trouble, limit: m.limit, proposals: p.proposals });
     o.changed(id);
     // (a thread changed while it was being read)
     if (late.has(id)) void load(id);
@@ -127,6 +133,7 @@ export function openBoards(o: BoardsOptions) {
     if (boards.get(id) !== b || !("ok" in r)) return;
     const t = r.ok.thread, new1 = r.ok.posts;
     if (t.state === "open" || t.state === "claimed") b.threads.set(t.id, t); else b.threads.delete(t.id);
+    b.ended = [...b.ended.filter((x) => x.id !== t.id), ...(t.state === "done" ? [t] : [])].sort((x, y) => endedAt(y) - endedAt(x)).slice(0, 4 * ENDED);
     const mine = b.mine.some((x) => x.thread === thread) || isPerson(t.by) || new1.some((x) => isPerson(x.by)), rules = b.proposals.some((x) => x.thread.id === thread) || new1.some((x) => x.kind === "proposal");
     const [m, p] = await Promise.all([mine ? mineOf(async (p) => { const r = await call(id, "board.mine", p); return "ok" in r ? { result: r.ok } : { error: r.no }; }) : null, rules ? call(id, "board.proposals", { max: PAGE }) : null]);
     if (boards.get(id) !== b) return;
@@ -149,11 +156,11 @@ export function openBoards(o: BoardsOptions) {
     for (const r of l) {
       const was = boards.get(r.id), link = o.link(r);
       if (was) { was.name = r.name; continue; }
-      const b: Board = { id: r.id, name: r.name, on: isOn(r.id, link), loaded: false, threads: new Map(), more: false, mine: [], proposals: [], trouble: null, limit: "" };
+      const b: Board = { id: r.id, name: r.name, on: isOn(r.id, link), loaded: false, threads: new Map(), more: false, ended: [], endedMore: false, mine: [], proposals: [], trouble: null, limit: "" };
       boards.set(r.id, b);
       let gen = -1;
       // (signed out: nothing of the page's own stays)
-      const state = () => { b.on = isOn(r.id, link); if (r.id === EVERY && !link.client) Object.assign(b, { loaded: false, has: undefined, more: false, threads: new Map(), mine: [], proposals: [] }); if (!link.client) b.failed = link.down; else if (link.gen !== gen) { gen = link.gen; b.failed = undefined; void load(r.id); } o.changed(r.id); };
+      const state = () => { b.on = isOn(r.id, link); if (r.id === EVERY && !link.client) Object.assign(b, { loaded: false, has: undefined, more: false, threads: new Map(), ended: [], endedMore: false, mine: [], proposals: [] }); if (!link.client) b.failed = link.down; else if (link.gen !== gen) { gen = link.gen; b.failed = undefined; void load(r.id); } o.changed(r.id); };
       const notify = (m: string, p: any) => { if (m === "board.changed" && typeof p?.thread === "string") soon(r.id, p.thread); else if (m === "memory.note" && b.has && p?.note?.kind === "decision") o.changed(r.id, "memory"); };
       link.state.add(state); link.notify.add(notify);
       off.set(r.id, () => { link.state.delete(state); link.notify.delete(notify); });
@@ -161,6 +168,6 @@ export function openBoards(o: BoardsOptions) {
     }
     o.changed(null);
   }
-  return { sync, call, load, all: () => [...boards.values()], get: (id: string) => boards.get(id), ensure: (quiet = false) => { for (const r of o.hosts() ?? []) if (!o.link(r).client) void o.open(r, quiet); }, need: () => [...boards.values()].reduce((n, b) => n + needs(b).size, 0) };
+  return { sync, call, load, all: () => [...boards.values()], get: (id: string) => boards.get(id), ensure: (quiet = false) => { for (const r of o.hosts() ?? []) if (!o.link(r).client) void o.open(r, quiet); }, need: () => [...boards.values()].reduce((n, b) => n + needs(b).size, 0), /** when each thread that an agent ended after `since` did */ ended: (since: number) => [...boards.values()].flatMap((b) => b.ended.filter((t) => endedAt(t) > since && !(t.done && isPerson(t.done.by))).map(endedAt)) };
 }
 export type Boards = ReturnType<typeof openBoards>;

@@ -53,7 +53,7 @@ const memory = {
   on: (chat: string) => chatMemory(chat) && globalTools().length > 0,
   tools: () => globalTools().map((t) => { const s = t.inputSchema as { properties?: Record<string, object>; required?: string[] }; return { name: t.name, args: s.properties ?? {}, required: s.required ?? [], doc: t.description, ...(CHANGES.has(t.name) ? { changes: true } : {}) }; }),
   instruction: globalInstruction,
-  call: async (chat: string, name: string, args: Record<string, unknown>) => { const r = await globalCall({ chat, name, args }); return { text: r.content.map((c) => (c.type === "text" ? c.text : "")).join("\n"), ...(r.isError ? { isError: true } : {}) }; },
+  call: async (chat: string, name: string, args: Record<string, unknown>) => { const r = await globalCall({ chat, name, args, who: modelOf(chat)?.name.replace(/\s*\(free\)\s*$/i, "") }); return { text: r.content.map((c) => (c.type === "text" ? c.text : "")).join("\n"), ...(r.isError ? { isError: true } : {}) }; },
   context: globalContext, given: globalGiven, forget: globalForget,
 };
 /** Whether a chat's open model takes them: one that calls tools, and not on this browser's GPU (its context is too small). */

@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { type Make, make, type Made } from "./make.ts";
 import { type Look, look, openFile, type Place, unpack, type Unpacked } from "./read.ts";
 
-export type Job = { make: Make } | { look: string } | { unpack: string; place: Place };
+export type Job = { make: Make } | { look: string } | { unpack: string; place: Place; known: string[] };
 export type Answer = { ok: true; made?: Made; look?: Look; unpacked?: Unpacked } | { ok: false; error: string };
 
 export async function runWorker(): Promise<void> {
@@ -13,7 +13,7 @@ export async function runWorker(): Promise<void> {
   let a: Answer;
   try {
     const j = JSON.parse(await Bun.stdin.text()) as Job;
-    a = "make" in j ? { ok: true, made: make(j.make) } : "look" in j ? { ok: true, look: await look(await openFile(j.look)) } : { ok: true, unpacked: await unpack(await openFile(j.unpack), j.place) };
+    a = "make" in j ? { ok: true, made: make(j.make) } : "look" in j ? { ok: true, look: await look(await openFile(j.look)) } : { ok: true, unpacked: await unpack(await openFile(j.unpack), j.place, j.known) };
   } catch (e) { a = { ok: false, error: (e as Error)?.message ?? String(e) }; }
   await Bun.write(Bun.stdout, JSON.stringify(a));
   process.exit(0);

@@ -8,7 +8,7 @@
 // - What the person types is theirs until it's posted: kept in the tab through a redraw, another thread and a reload.
 import { calledScope } from "../project-names";
 import type { Answer, Board, Boards, Head, Note, Post, Who } from "./data";
-import { EVERY, isPerson, needs } from "./data";
+import { endedAt, EVERY, isPerson, needs } from "./data";
 import css from "./board.css" with { type: "text" };
 
 export type ViewOptions = {
@@ -43,7 +43,9 @@ const day = (at: number, now = Date.now()) => new Date(at).toLocaleDateString("e
 const when = (at: number) => { const t = ago(at); return t === "now" ? "just now" : /min$|h$/.test(t) ? `${t} ago` : t; };
 const exactly = (at: number) => new Date(at).toLocaleString("en-US", { dateStyle: "medium", timeStyle: "short" });
 const time = (at: number, words = ago(at)) => el("time", "", { dateTime: new Date(at).toISOString(), title: exactly(at) }, words);
-const nameOf = (w: Who) => (isPerson(w) ? "You" : w.claims ? "someone who isn't known to be you" : `${w.handle ? `@${w.handle}` : "an agent without a name"}${w.place ? ` on ${w.place}` : ""}`);
+/** One in a browser, as its place says (global/board.ts): which model, if it said. */
+const IN_BROWSER = /^(?:(.+) in a browser|the browser page)$/;
+const nameOf = (w: Who) => (isPerson(w) ? "You" : w.claims ? "someone who isn't known to be you" : !w.handle && IN_BROWSER.test(w.place ?? "") ? `${IN_BROWSER.exec(w.place!)![1] ?? "an agent"} in ${w.here ? "this" : w.here === false ? "another" : "a"} browser` : `${w.handle ? `@${w.handle}` : "an agent without a name"}${w.place ? ` on ${w.place}` : ""}`);
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 const list = (xs: string[]) => (xs.length < 2 ? xs.join("") : `${xs.slice(0, -1).join(", ")} and ${xs.at(-1)}`);
 const groupOf = (scope: string) => (scope.startsWith("group:") ? scope.slice(6) : null);
@@ -74,6 +76,8 @@ export function mountBoard(root: HTMLElement, o: ViewOptions): View {
   let show: Show = "All", query = "", found: { posts: { host: string; thread: Head; post: Post }[]; notes: { host: string; note: Note }[]; failed: string[] } | null = null, asking = 0;
   /** the done and the quiet threads, asked for when they're wanted */
   let old: Map<string, Old> | null = null, missed: string[] = [], oldLine: Promise<void> = Promise.resolve(), signed = 0;
+  /** whether the done threads at the end of All are shown: as the person left it; null: shown when there's nothing else */
+  let unfolded: boolean | null = null;
   // ---- drafts: what's typed and chosen, by "<computer>/<thread>/…", or "new/…". Read from the tab's storage each time, so
   // what a sign-out or a forgotten computer took away isn't written back; `full`: them all, when the storage takes no more
   let full: Record<string, string> | null = null;
@@ -197,12 +201,43 @@ export function mountBoard(root: HTMLElement, o: ViewOptions): View {
       out.push(group("Not known to be yours", doubt.map(rowFor)));
       out.push(group(show === "Your instructions" || show === "All" ? "Your instructions in force" : "In your threads", mine.map(rowFor), "mine"));
       out.push(group("From agents", rest.map(rowFor)));
-      if (!mine.length && !doubt.length && !rest.length && all.some((b) => b.has)) out.push(none(show === "All" ? "Nothing on the board yet. Agents post here what others need to know, and you can post an instruction for all of them." : show === "Your instructions" ? "You have no instructions in force." : show === "Claimed" ? "No agent has claimed a thread." : "Nothing waits for you."));
+      const empty = !mine.length && !doubt.length && !rest.length, done = show === "All" ? ended() : [];
+      if (empty && all.some((b) => b.has)) out.push(none(show === "All" ? done.length ? "No thread is open now." : "Nothing on the board yet. Agents post here what others need to know, and you can post an instruction for all of them." : show === "Your instructions" ? "You have no instructions in force." : show === "Claimed" ? "No agent has claimed a thread." : "Nothing waits for you."));
       if (show === "All" && all.some((b) => b.more)) out.push(none("Only the latest threads are listed: search finds the others."));
+      if (done.length) out.push(...fold(done, unfolded ?? empty));
     }
     threads.replaceChildren(...out.filter((x): x is Node => !!x));
     threads.scrollTop = top;
     if (focus) root.querySelector<HTMLElement>(`[data-key="${CSS.escape(focus)}"]`)?.focus({ preventScroll: true });
+  }
+  /** The threads that ended, the latest first. */
+  const ended = () => boards.all().flatMap((b) => b.ended.map((t) => ({ b, t }))).sort((x, y) => endedAt(y.t) - endedAt(x.t));
+  /** The end of All: a line that says how many ended today, and under it the latest of them, each with its result. */
+  const FOLD = 8;
+  function fold(done: ReturnType<typeof ended>, on: boolean): Node[] {
+    const today = (t: Head) => new Date(endedAt(t)).toDateString() === new Date().toDateString(), n = done.filter((x) => today(x.t)).length, more1 = boards.all().some((b) => b.endedMore);
+    const line = button(`Done · ${n ? `${n}${more1 && n === done.length ? "+" : ""} today` : `last one ${day(endedAt(done[0].t))}`}`, () => { unfolded = !on; drawList(); }, "b-fold", { "aria-expanded": String(on), "data-key": "fold done" });
+    if (!on) return [line];
+    return [line, ...done.slice(0, FOLD).map(({ b, t }) => rowOf(b, t, {}, undefined, today(t) ? result(b, t) : "")),
+      ...(done.length > FOLD || more1 ? [button("All done threads", () => { show = "Done"; void more("done"); drawList(); threads.scrollTop = 0; }, "btn b-more", { "data-key": "all done" })] : [])];
+  }
+  /** What a thread ended with, its first line: the last post of the agent that ended it, up to then. Asked for once it's
+   *  shown (a list of threads doesn't have it), and "" till it's here, or where there's none. */
+  const results = new Map<string, string>();
+  function result(b: Board, t: Head): string {
+    const by = t.done && !isPerson(t.done.by) ? t.done.by.conversation : null, key = `${b.id}/${t.id}/${t.done?.at}`, had = results.get(key);
+    if (!by || had !== undefined) return had ?? "";
+    results.set(key, "");
+    const gen = signed;
+    void boards.call<{ posts: Post[] }>(b.id, "board.thread", { thread: t.id, max: 20 }).then((r) => {
+      if (gen !== signed) return;
+      if (!("ok" in r)) { results.delete(key); return; }
+      const p = r.ok.posts.filter((x) => !isPerson(x.by) && x.by.conversation === by && x.at <= t.done!.at).at(-1), text = p?.text.split("\n").map((l) => l.replace(/^[\s>#+-]+|\*\*|`/g, "").replace(/^\* /, "").trim()).find(Boolean) ?? "";
+      if (!text) return;
+      results.set(key, text.length > 160 ? `${text.slice(0, 160)}…` : text);
+      if (show === "All" && !query) drawList();
+    });
+    return "";
   }
   const snippet = (s: string) => { const t = s.replace(/\s+/g, " ").trim(); if (t.length <= 160) return t; const w = query.toLowerCase().split(/\s+/)[0], i = Math.max(0, t.toLowerCase().indexOf(w) - 40); return `${i ? "…" : ""}${t.slice(i, i + 160)}…`; };
   /** The done threads of every computer, page by page (`on`: the next page), one reading after another. */
@@ -690,6 +725,6 @@ export function mountBoard(root: HTMLElement, o: ViewOptions): View {
       else go(null, false);
     },
     changed,
-    gone() { show = "All"; shown = null; pane = null; cards = new Map(); old = null; missed = []; signed++; form = null; found = null; query = ""; search.value = ""; asking++; drawing++; full = null; agents.clear(); root.classList.remove("open"); main.replaceChildren(); drawList(); },
+    gone() { show = "All"; unfolded = null; shown = null; pane = null; cards = new Map(); old = null; missed = []; signed++; results.clear(); form = null; found = null; query = ""; search.value = ""; asking++; drawing++; full = null; agents.clear(); root.classList.remove("open"); main.replaceChildren(); drawList(); },
   };
 }

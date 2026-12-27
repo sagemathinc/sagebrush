@@ -2,7 +2,7 @@
 // only), a place of its own
 // like Home: the sidebar's Board row, with how many threads need the person, its address (?board, or ?board=<computer>/<thread>)
 // and the board itself, a file fetched when it's first opened (agents/board.js, board/view.ts).
-import { BOARD_DRAFTS, HOSTS_FORGOTTEN } from "../../workspace/hostlink/sign-out";
+import { BOARD_DRAFTS, BOARD_SEEN, HOSTS_FORGOTTEN } from "../../workspace/hostlink/sign-out";
 import { HOSTS_CHANGED } from "../../workspace/hostlink/hosts";
 import { openBoards } from "../board/data";
 import { $, toast } from "./dom";
@@ -24,6 +24,16 @@ const row = () => $<HTMLButtonElement>("#side-board"), root = () => $("#board-pa
 
 const boards = openBoards({ hosts: withGlobal.hosts, link: withGlobal.link, open: (r, quiet) => withGlobal.open(r, (x) => openLink(x, undefined, quiet)), hide: { thread: threadHere, note: heldHere }, changed: (host, thread) => { drawRow(); view?.changed(host, thread); } });
 
+/** How many threads agents ended since the person last looked at the board, here or in another tab: said on its row,
+ *  quietly. (Never looked yet: from now on.) */
+function endedSince(): number {
+  let at = 0;
+  try { at = Number(localStorage.getItem(BOARD_SEEN)) || 0; } catch { return 0; }
+  const l = at ? boards.ended(at) : [], looking = boardPlace.on && document.visibilityState === "visible";
+  // (a host's clock may be ahead of this one's: what's seen is seen)
+  if (!at || (l.length && looking)) try { localStorage.setItem(BOARD_SEEN, String(Math.max(Date.now(), ...l))); } catch {}
+  return looking ? 0 : l.length;
+}
 /** The sidebar's row: there once a board is (this page has one of its own: page/global.ts). */
 function drawRow() {
   const b = row(), all = boards.all(), n = boards.need();
@@ -34,7 +44,9 @@ function drawRow() {
   const c = $(".bcount", b), text = n ? String(n) : "", title = n ? `${n} ${n === 1 ? "thread needs" : "threads need"} you` : "";
   if (c.textContent !== text) c.textContent = text;
   c.hidden = !n; c.title = title;
-  b.setAttribute("aria-label", title ? `Board: ${title}` : "Board");
+  const over = endedSince(), e = $(".bdone", b), ended = over ? `${over} ended since you last looked` : "";
+  e.textContent = over ? `${over} done` : ""; e.hidden = !over; e.title = ended;
+  b.setAttribute("aria-label", title || ended ? `Board: ${[title, ended].filter(Boolean).join(", ")}` : "Board");
 }
 async function load(): Promise<View | null> {
   if (view) return view;
@@ -115,7 +127,8 @@ export function mountBoardPlace() {
   const sync = () => boards.sync();
   onOurs.add(sync);
   window.addEventListener(HOSTS_CHANGED, sync);
-  window.addEventListener("storage", (e) => { if (e.key === null || e.key === "sb-hosts-v1") sync(); });
+  window.addEventListener("storage", (e) => { if (e.key === null || e.key === "sb-hosts-v1") sync(); else if (e.key === BOARD_SEEN) drawRow(); });
+  document.addEventListener("visibilitychange", () => { if (boardPlace.on) drawRow(); });
   window.addEventListener(HOSTS_FORGOTTEN, gone);
   onShut.add(() => { if (!boardPlace.on || view) return gone(); boards.sync(); waitsHere(); drawRow(); });
   onBack.add(() => { if (boardPlace.on && !view) void show(at, false); });
