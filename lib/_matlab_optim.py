@@ -244,19 +244,44 @@ class _Counter:
         self.n = 0
 
 
-def _fd_jacobian(F, x, f0, count, lo=None, hi=None):
+def _fd_jacobian(F, x, f0, count, lo=None, hi=None, base=None):
     """forward differences: column j from x + h_j e_j, h_j = sqrt(eps) max(|x_j|, 1) with x_j's sign, or the other one
-    where that point is outside the bounds lo and hi and the other is not"""
+    where that point is outside the bounds lo and hi and the other is not. Where the rounding of the values (of F + base
+    and base, for an F that subtracts base) is over 1e-4 of the column, as for the constant term of a line through data
+    near 1e8, once more with a step that brings it to 1e-7, at most 2^20 h_j"""
     J = np.zeros((f0.size, x.size))
-    for j in range(x.size):
-        h = _SQRT_EPS * max(abs(x[j]), 1.0) * (1.0 if x[j] >= 0 else -1.0)
-        if lo is not None and not lo[j] <= x[j] + h <= hi[j] and lo[j] <= x[j] - h <= hi[j]:
-            h = -h
+    size = np.abs(f0) if base is None else np.maximum(np.abs(f0 + base), np.abs(base))
+    size = float(np.max(size)) if f0.size else 0.0
+
+    def inside(j, h):
+        return lo is None or lo[j] <= x[j] + h <= hi[j]
+
+    def column(j, h):
         xj = x.copy()
         xj[j] += h
-        h = xj[j] - x[j]
+        h = float(xj[j] - x[j])
         count.n += 1
-        J[:, j] = (F(xj) - f0) / h
+        return (F(xj) - f0) / h, h
+
+    for j in range(x.size):
+        h = _SQRT_EPS * max(abs(x[j]), 1.0) * (1.0 if x[j] >= 0 else -1.0)
+        if not inside(j, h) and inside(j, -h):
+            h = -h
+        J[:, j], h = column(j, h)
+        most = float(np.max(np.abs(J[:, j]))) if f0.size else 0.0
+        noise = _EPS * size / abs(h)
+        if 1e-4 * most < noise < _math.inf:
+            h *= min(1e7 * noise / most, 2.0 ** 20) if most > 0 else 2.0 ** 20
+            if not inside(j, h):
+                h = -h
+            if inside(j, h):
+                try:
+                    c = column(j, h)[0]
+                except _m.MatlabError:
+                    # (fun isn't defined that far)
+                    continue
+                if np.all(np.isfinite(c)):
+                    J[:, j] = c
     return J
 
 
@@ -416,7 +441,7 @@ def fminunc_(nargout, fun, x0, options=None):
     function fun from x0, by the BFGS quasi-Newton method with a line search (MATLAB's default algorithm,
     'quasi-newton'); the gradient by forward differences unless SpecifyObjectiveGradient is set and fun returns
     it second. grad is a column; hessian the quasi-Newton approximation. exitflag 1: the gradient is below
-    OptimalityTolerance (relative to the first); 2: the step is below StepTolerance; 0: the limits."""
+    OptimalityTolerance (relative to the first, and then small for the sizes of x and fval too: _small_slope); 2: the step is below StepTolerance; 0: the limits."""
     f = _fun(fun, "fminunc")
     x, shape = _start(x0, "fminunc")
     d = _options(options, "fminunc")
@@ -454,7 +479,7 @@ def fminunc_(nargout, fun, x0, options=None):
     stepsize, lsstep = 0.0, 0.0
     while True:
         fo = float(np.max(np.abs(g))) if n else 0.0
-        if fo <= otol * g0:
+        if fo <= otol * g0 and (fo <= otol or _small_slope(x, fx, g)):
             flag = 1
             break
         if it >= maxit or count.n >= maxfev:
@@ -481,7 +506,7 @@ def fminunc_(nargout, fun, x0, options=None):
                         p = size * p
         if a == 0.0:
             # (no decrease along the search direction: as far as the gradient's accuracy allows)
-            flag = 5
+            flag = 1 if fo <= otol * g0 else 5
             break
         s = a * p
         y = gn - g
@@ -510,6 +535,13 @@ def fminunc_(nargout, fun, x0, options=None):
                     ("algorithm", Char("quasi-newton")), ("message", Char(msg.strip("\n")))]),
            _out(g.reshape((-1, 1))), _out((H + H.T) / 2)]
     return out[:nargout]
+
+
+def _small_slope(x, fx, g):
+    """whether moving any variable by its own size, or by 1, would change the function by at most 1e-3 of its size, or
+    of 1, by the gradient g. From x = 15, exp(x) - x has the gradient 3e6 at the start; a step to x = -4470, where it is
+    -1, makes it small only against that"""
+    return bool(np.all(np.abs(g) * np.maximum(np.abs(x), 1.0) <= 1e-3 * max(abs(fx), 1.0)))
 
 
 def _wolfe(fg, x, f0, g0, p, c1=1e-4, c2=0.9):
@@ -624,6 +656,22 @@ def lsqcurvefit_(nargout, fun, x0, xdata, ydata, lb=None, ub=None, options=None)
             return v - yv, _md(rr[1]).astype(np.float64)
         return R(z), None
 
+    def scaled(J):
+        d = np.sqrt(np.sum(J * J, axis=0))
+        d = np.where(d > 0, d, 1.0)
+        return J / d, d
+
+    def settled(J, r, rn):
+        """whether no step can lower the sum of squares rn by over 1e-6 of it, to first order, or it is rounding.
+        The gradient against the one at the start doesn't show that for nearly dependent columns: in a line through the
+        days 738000 to 738005 the slope 1 for 2 left a small one"""
+        size = max(float(np.max(np.abs(r + yv))), float(np.max(np.abs(yv)))) if r.size else 0.0
+        if not np.any(J) or rn <= r.size * (100 * _EPS * size) ** 2:
+            return True
+        Js, _d = scaled(J)
+        left = r - Js @ np.linalg.lstsq(Js, r, rcond=None)[0]
+        return rn - float(left @ left) <= 1e-6 * rn
+
     def fit(x, r, J, mu, maxit, maxfev, later=False):
         """(x, residuals, Jacobian, sum of squares, iterations, exitflag, last step's length) from x with the
         damping mu. A later fit, which the user did not ask for, ends at the last step it took when fun fails"""
@@ -631,11 +679,16 @@ def lsqcurvefit_(nargout, fun, x0, xdata, ydata, lb=None, ub=None, options=None)
         g = J.T @ r
         fo0 = max(1.0, float(np.max(np.abs(g)))) if n else 1.0
         it, step = 0, 0.0
+        # (close: the steps by the scaled Jacobian itself, for nearly dependent columns, where J'*J has lost their
+        # difference; from the first stop that isn't settled. slow: how often it would have stopped since)
+        close, slow = False, 0
         while True:
             g = J.T @ r
             fo = float(np.max(np.abs(g))) if n else 0.0
             if fo <= otol * fo0 * _SQRT_EPS:
-                return x, r, J, rn, it, 1, step
+                if close or settled(J, r, rn):
+                    return x, r, J, rn, it, 1, step
+                close, mu = True, 1e-20
             if it >= maxit or count.n >= maxfev:
                 return x, r, J, rn, it, 0, step
             # (the variables at a bound that the gradient pushes outward stay there; the step is over the others)
@@ -649,7 +702,12 @@ def lsqcurvefit_(nargout, fun, x0, xdata, ydata, lb=None, ub=None, options=None)
             try:
                 for _k in range(60):
                     p = np.zeros(n)
-                    p[free] = np.linalg.solve(A + mu * np.diag(np.maximum(np.diag(A), 1e-12)), -gf)
+                    if close:
+                        Js, dj = scaled(Jf)
+                        p[free] = np.linalg.lstsq(np.concatenate([Js, _math.sqrt(mu) * np.eye(gf.size)]),
+                                                  np.concatenate([-r, np.zeros(gf.size)]), rcond=None)[0] / dj
+                    else:
+                        p[free] = np.linalg.solve(A + mu * np.diag(np.maximum(np.diag(A), 1e-12)), -gf)
                     xn = np.minimum(np.maximum(x + p, lo), hi)
                     rnew, Jn = evaluate(xn)
                     rnn = float(rnew @ rnew)
@@ -663,7 +721,7 @@ def lsqcurvefit_(nargout, fun, x0, xdata, ydata, lb=None, ub=None, options=None)
                     return x, r, J, rn, it, 2 if count.n < maxfev else 0, step
                 if Jn is None:
                     # (the differences only where the step is taken: a refused one costs one evaluation)
-                    Jn = _fd_jacobian(R, xn, rnew, count, lo, hi)
+                    Jn = _fd_jacobian(R, xn, rnew, count, lo, hi, yv)
             except (_m.MatlabError, np.linalg.LinAlgError):
                 if not later:
                     raise
@@ -684,13 +742,21 @@ def lsqcurvefit_(nargout, fun, x0, xdata, ydata, lb=None, ub=None, options=None)
                 held = ((x <= lo) & (g > 0)) | ((x >= hi) & (g < 0))
                 gfree = float(np.max(np.abs(g[~held]))) if np.any(~held) else 0.0
                 if gfree <= otol * fo0:
+                    slow += close
+                    if slow < 3 and not settled(J[:, ~held], r, rn):
+                        close, mu = True, min(mu, 1e-20)
+                        continue
                     return x, r, J, rn, it, 1 if float(np.max(np.abs(g))) <= otol * fo0 * _SQRT_EPS else 3, step
             if step <= xtol * (xtol + float(np.linalg.norm(x))):
+                slow += close
+                if slow < 3 and not settled(J[:, free], r, rn):
+                    close, mu = True, min(mu, 1e-20)
+                    continue
                 return x, r, J, rn, it, 1 if float(np.max(np.abs(g))) <= otol * fo0 else 2, step
 
     r0, J0 = evaluate(x)
     if J0 is None:
-        J0 = _fd_jacobian(R, x, r0, count, lo, hi)
+        J0 = _fd_jacobian(R, x, r0, count, lo, hi, yv)
     # (the damping multiplies diag(J'*J) in the step.  The first fit starts it at 1e-3 of that diagonal's largest entry.
     # That has the units of the data: far above 1 the steps are short, and the fit can stop where it started.  So it
     # goes on from its result with a damping of at most 1, and, if it is still at a limit, once more from x0.  The

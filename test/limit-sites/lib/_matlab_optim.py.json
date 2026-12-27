@@ -74,6 +74,11 @@
   "owner": "matlab",
   "reason": "numerical method: the rounding allowed in a constraint, against the size of its terms or 1, when linprog decides whether a feasible point exists; not a limit on a computation"
  },
+ "lib/_matlab_optim.py :: _fd_jacobian :: size = np.abs(f0) if base is None else np.maximum(np.abs(f0 + base), np.abs(base)) #0": {
+  "class": "none",
+  "owner": "matlab",
+  "reason": "stopping tests and difference steps from rounding error, relative to the data; no limit on size"
+ },
  "lib/_matlab_optim.py :: _pivot_loop :: \"\"\"the simplex iterations on the tableau for the costs: 0 optimal, 2 unbounded, 3 at the MaxIterations option's #0": {
   "class": "none",
   "owner": "matlab",
@@ -134,10 +139,15 @@
   "owner": "matlab",
   "reason": "refuses nothing: the census matches 'maximum' or '.max' in np.maximum, which keeps a nonnegative variable's rounding at 0; not a limit"
  },
- "lib/_matlab_optim.py :: fminunc_ :: OptimalityTolerance (relative to the first); 2: the step is below StepTolerance; 0: the limits.\"\"\" #0": {
+ "lib/_matlab_optim.py :: _small_slope :: return bool(np.all(np.abs(g) * np.maximum(np.abs(x), 1.0) <= 1e-3 * max(abs(fx), 1.0))) #0": {
   "class": "none",
   "owner": "matlab",
-  "reason": "refuses nothing: the census matches 'limit' or 'max' in the documentation of MATLAB's MaxIterations, MaxFunctionEvaluations and older optimset option names; not a limit on a computation"
+  "reason": "stopping tests and difference steps from rounding error, relative to the data; no limit on size"
+ },
+ "lib/_matlab_optim.py :: fminunc_ :: OptimalityTolerance (relative to the first, and then small for the sizes of x and fval too: _small_slope); 2: the step is below StepTolerance; 0: the limits.\"\"\" #0": {
+  "class": "none",
+  "owner": "matlab",
+  "reason": "stopping tests and difference steps from rounding error, relative to the data; no limit on size"
  },
  "lib/_matlab_optim.py :: fminunc_ :: if it >= maxit or count.n >= maxfev: #0": {
   "class": "none",
