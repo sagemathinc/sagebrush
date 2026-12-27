@@ -1356,11 +1356,12 @@ export class Chats {
   }
   /** The person stopped the turn before its agent showed that it had those that went into it: whether it has is in its own
    *  record, the one it goes on from. Said before the turn's end is, so their sender is told of that, and not that its agent
-   *  never had them. What the record doesn't have whole is dropped, as what waits is. */
+   *  never had them. (Codex's program goes on running then: what's in its record
+   *  already it has.) What the record doesn't have whole is dropped, as what waits is. */
   private hadAtStop(l: ConversationLog, turn: string) {
     const msgs = this.handed.get(l.meta.id), as = msgs && this.handedAs.get(msgs);
     if (!as?.mark || this.o.alone === false) return;
-    try { if (hadWhole(this.driver(l.meta.agent).after(as.mark), as.sum)) this.hadThem(l, turn, msgs!); }
+    try { if (hadWhole(this.driver(l.meta.agent).after(as.mark, true), as.sum)) this.hadThem(l, turn, msgs!); }
     catch (e) { this.o.log?.(`[chats] ${l.meta.id}: whether its agent had what went into the turn can't be told (${(e as Error).message})`); }
   }
   /** Those that wait go into the running turn, in the order they came, once it takes them. */

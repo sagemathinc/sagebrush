@@ -155,7 +155,7 @@ export class OpenModelDriver {
 
   /** (given.ts) Its session is written once a turn is over: one cut off by its host's end isn't in it, nor what that had. */
   mark(_chat: string): Mark { return markOf(); }
-  after(_m: Mark): "none" | null { return this.unwinding.size ? null : "none"; }
+  after(_m: Mark, _live = false): "none" | null { return this.unwinding.size ? null : "none"; }
   settled(_m: Mark, _until: number) { return true; }
 
   /** The conversation is gone or starts afresh: its turns end, its session is forgotten. */

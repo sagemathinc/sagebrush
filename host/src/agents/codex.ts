@@ -188,9 +188,9 @@ export class CodexDriver {
     if (!p?.thread) return null;
     try { const home = codexHome(p.account); return markOf({ id: p.thread, in: home, file: findRollout(home, p.thread) }); } catch { return null; }
   }
-  /** What that rollout says after a mark; null while its program runs, or where it can't be told. */
-  after(m: Mark): Line[] | null | "none" {
-    if (!this.ended(m)) return null;
+  /** What that rollout says after a mark; null while its program runs (`live`: also then, for what's there already), or where it can't be told. */
+  after(m: Mark, live = false): Line[] | null | "none" {
+    if (!live && !this.ended(m)) return null;
     const f = this.record(m);
     return f === null ? null : f === "" ? "none" : linesAfter(f, m.f === undefined ? 0 : m.size, lineOf);
   }
