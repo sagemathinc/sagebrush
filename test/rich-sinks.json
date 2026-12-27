@@ -400,7 +400,7 @@
    "owner": "phase-5",
    "readers": []
   },
-  "web/latex/editor.ts :: yieldNow :: const piece = document.createElement(\"div\"); piece.className = \"pc\"; piece.innerHTML = safePreviewHtml(h); w.appendChild(piece); #0": {
+  "web/latex/drawn.ts :: piece :: const piece = (h: string) => { const p = el(\"pc\"); p.innerHTML = o.safe(h); return p; }; #0": {
    "kind": "rich",
    "owner": "phase-5",
    "readers": []
