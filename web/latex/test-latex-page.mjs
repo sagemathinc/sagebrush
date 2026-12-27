@@ -125,6 +125,9 @@ const DOC = "\\documentclass{article}\n\\begin{document}\n\\section{Hello}\nSome
 // (and the editor's kept view put back, or not, once its chunk came (view.ts's mark, data-view): a selection made in code
 //  before then is put back over, as a person's never is (a pointer or a key counts as moving); no editor, no mark)
 const open = async (fid, q = "&latex=1") => { await go(base + "?tex=" + encodeURIComponent(fid) + q); return until(`!!document.querySelector(".tex-page") && (!document.querySelector(".tex-right") || document.querySelector(".tex-right").dataset.view === "1")`, 20000); };
+// (the view last chosen, as if by the person, for every file with none of its own: both, for the rows that write in the
+//  source; null: no choice made yet)
+const lastView = (v) => ev(`(localStorage.${v ? `setItem("sagebrush-tex-view", ${JSON.stringify(JSON.stringify({ last: v }))})` : `removeItem("sagebrush-tex-view")`}, true)`);
 const page = (expr) => ev(`(() => { const P = document.querySelector(".tex-page"); return ${expr}; })()`);
 const typeInto = (text) => ev(`(() => { const t = document.querySelector(".tex-src"); t.value = ${JSON.stringify(text)}; t.dispatchEvent(new Event("input")); return true; })()`);
 const ctrlS = () => send("Input.dispatchKeyEvent", { type: "keyDown", key: "s", code: "KeyS", modifiers: 2, windowsVirtualKeyCode: 83 });
@@ -144,6 +147,7 @@ try {
   //  the next one make a Welcome of its own, listed late, so again after a section below has removed the first)
   if (!(await until(`(async () => { const id = localStorage.getItem("sagebrush-current"); return !!id && (await ${W}.stat("/Welcome.ipynb"))?.ref === id; })()`, 60000))) throw new Error("the first visit's /Welcome.ipynb not open and listed within 60 s");
   await ev(`localStorage.removeItem("sagebrush-latex-preview"); true`);
+  await lastView("both");
   // (LATEX_PAGE_PART: CI runs the sections before "opening, the banner" as part 1 and the rest as part 2, at the same
   //  time (WORKERS in scripts/web-tests.mjs); unset, all of them in order. The two blocks are not re-indented, so the
   //  rows keep their lines for the branches in flight)
@@ -177,6 +181,14 @@ try {
     check(listed && er.found && er.inView && er.top && er.w === 390, "phone: the empty file list offers New LaTeX document, in view and not covered", er);
     if (listed) { await mark(); await ev(`([...document.querySelectorAll(".sbfiles .fempty button")].find((b) => b.textContent === "New LaTeX document").click(), true)`); }
     check(listed && await madeAs("/Untitled.tex"), "phone: New LaTeX document (the empty file list): /Untitled.tex made and opened in the editor");
+    // (the build leaves out the spaces of the page's styles, algorithm-build.mjs: every rule is the source's still)
+    {
+      const PAGE_CSS = new Function(readFileSync(new URL("./style.ts", import.meta.url), "utf8").replace(/^export /gm, "") + "\nreturn PAGE_CSS;")();
+      const r = await ev(`(() => { const rules = (t) => { const s = new CSSStyleSheet(); s.replaceSync(t); return [...s.cssRules].map((x) => x.cssText.replace(/, /g, ",")); };
+        const built = document.getElementById("sb-tex-style").textContent, want = rules(${JSON.stringify(PAGE_CSS)}), got = rules(built).slice(0, want.length);
+        return { n: want.length, other: want.filter((x, i) => x !== got[i]).slice(0, 3).concat(got.filter((x, i) => x !== want[i]).slice(0, 3)), spaces: built.startsWith("\\n.tex-page {") }; })()`);
+      check(r.n > 100 && !r.other.length && !r.spaces, "the page's styles are built without their spaces, and every rule is as in the source", r);
+    }
     // (the File menu with the files panel closed: on a phone the panel lies over the page, as it is meant to)
     await ev(`localStorage.removeItem("sagebrush-files-sidebar"); true`);
     await go(base + "?latex=1"); await until(`!!${W}`, 60000);
@@ -760,6 +772,16 @@ try {
         await ev(`(() => { window.confirm = () => { window.__asked++; return window.__answer; }; const t = document.querySelector(".tex-src"); t.dispatchEvent(new Event("input")); return true; })()`); await saveStateIs(/^Saved/);
         check(frozen && r.asks.length === 1 && r.asks[0].ro === true && r.asks[0].lost === lost && r.ro === false && r.url === fa && r.at === 0 && r.src.includes(mark) && !r.saw,
           `U8-HOLD (grader H2, H4${lost ? ", H7" : ""}): two leaves at once, the write failing${lost ? " and the draft not kept" : ""}: asked once, ${lost ? "LEAVE_LOST" : "LEAVE"}, the editor still frozen while asked; declined, editable again on the file's entry, its text kept`, { frozen, r });
+      }
+      // (10b) no room in the browser for a draft: what is typed is written to the file all the same, and Saved
+      {
+        const mark = "% no room for a draft";
+        await writesWork(); await saveStateIs(/^Saved/);
+        await ev(`(() => { window.__lsSet = localStorage.setItem; localStorage.setItem = function (k, v) { if (String(k).startsWith("sb-tex-draft:")) throw new Error("test: storage full"); return window.__lsSet.call(localStorage, k, v); };
+          const t = document.querySelector(".tex-src"); t.value += ${JSON.stringify(mark + "\n")}; t.dispatchEvent(new Event("input")); return true; })()`);
+        const at = await ev(`document.querySelector(".tex-savestate").textContent`), saved = await saveStateIs(/^Saved/), file = await textOf(fa);
+        await ev(`(localStorage.setItem = window.__lsSet, delete window.__lsSet, true)`);
+        check(/^Not saved: this browser couldn't keep a copy/.test(at) && saved && file.includes(mark), "no room for a draft: it says so, and the file is written all the same", { at, saved, file: file.slice(-40) });
       }
       // (11) (the test review L6) no Navigation API, the history on an entry of another script's (unnumbered, as a pushState of
       // its own leaves it) while the switch to B waits on A's close: A asked for again is pushed as a new entry, and
@@ -3356,36 +3378,67 @@ try {
     check(bar.run >= 0 && bar.label === "Run" && bar.hidden === false && bar.run === bar.toggle + 1 && (bar.file < 0 || bar.file < bar.run),
       "Run: in the toolbar, right after the preview toggle (after File ▾ where there is one), shown for a document with SageTeX code", bar);
     // the view (William, Nov 18: hide the source, one click): Source | Both | PDF, each a button of the toggle, remembered
-    // for this file in this browser; a file with none kept opens with both on a wide page, the source on a narrow one
+    // for this file in this browser; a file with none kept opens in the view last chosen, before any choice as the document alone
+    // (William, Dec 27), and one with nothing in it yet with its source
     {
+      await lastView(null);
+      await open(fr);
       const vis = () => ev(`(() => { const s = (c) => getComputedStyle(document.querySelector(c)).display !== "none";
         const m = document.querySelector(".tex-main").getBoundingClientRect().width, r = document.querySelector(".tex-right").getBoundingClientRect().width;
         return { view: document.querySelector(".tex-page").dataset.view, src: s(".tex-left"), doc: s(".tex-right"), full: r >= m - 2, both: s('.tex-view [data-view="both"]'),
           pressed: [...document.querySelectorAll(".tex-view button")].map((b) => b.dataset.view + ":" + b.getAttribute("aria-pressed")).join() }; })()`);
       const pick = (v) => ev(`(document.querySelector('.tex-view [data-view="${v}"]').click(), true)`);
       const v0 = await vis();
-      check(v0.view === "both" && v0.src && v0.doc && !v0.full && v0.pressed === "source:false,both:true,pdf:false", "view: a file with none kept opens with both on a wide page, Both pressed", v0);
-      await pick("pdf");
+      check(v0.view === "pdf" && !v0.src && v0.doc && v0.full && v0.pressed === "source:false,both:false,pdf:true", "view: before any choice, the document alone, the page's width, PDF pressed", v0);
+      const fb = await mk("/t/view-blank.tex", enc("\\documentclass{article}\n\\begin{document}\n\n\\end{document}\n"));
+      await open(fb);
+      const vb = await vis();
+      await open(fr);
+      await pick("both");
       const v1 = await vis();
-      check(v1.view === "pdf" && !v1.src && v1.doc && v1.full && v1.pressed === "source:false,both:false,pdf:true", "view: PDF shows the document alone, the page's width", v1);
+      check(vb.view === "both" && vb.src && vb.doc && v1.view === "both" && v1.src && v1.doc && !v1.full && v1.pressed === "source:false,both:true,pdf:false", "view: one with nothing in it yet opens with its source beside it; Both shows both", { vb, v1 });
+      await pick("pdf");
       await open(fr);
       const v2 = await vis();
       const fo = await mk("/t/view-other.tex", enc("\\documentclass{article}\n\\begin{document}\nOther.\n\\end{document}\n"));
       await open(fo);
       const v3 = await vis();
       await pick("source");
-      const v4 = await vis();
-      check(v2.view === "pdf" && v3.view === "both" && v4.view === "source" && v4.src && !v4.doc, "view: kept for this file (reopened: PDF), another file its own (both, then Source shows the source alone)", { v2, v3, v4 });
+      const v4 = await vis(), fo2 = await mk("/t/view-third.tex", enc("\\documentclass{article}\n\\begin{document}\nThird.\n\\end{document}\n"));
+      await open(fo2);
+      const v7 = await vis();
+      await open(fr);
+      const v8 = await vis();
+      check(v2.view === "pdf" && v3.view === "pdf" && v4.view === "source" && v4.src && !v4.doc && v7.view === "source" && v8.view === "pdf", "view: kept for this file (reopened: PDF, whatever is chosen for another), a file with none kept in the view last chosen (PDF, then Source)", { v2, v3, v4, v7, v8 });
+      await pick("both");
       await send("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 2, mobile: true });
       const fn = await mk("/t/view-new.tex", enc("\\documentclass{article}\n\\begin{document}\nNew.\n\\end{document}\n"));
       await open(fn);
-      const v5 = await vis();
+      const v5 = await vis(), fn2 = await mk("/t/view-new2.tex", enc(""));
+      await open(fn2);
+      const v9 = await vis();
       await open(fr);
+      await pick("pdf");
       const v6 = await vis();
       await send("Emulation.clearDeviceMetricsOverride");
-      check(v5.view === "source" && v5.src && !v5.doc && !v5.both && v6.view === "pdf" && !v6.src && v6.doc, "view: on a phone, a file with none kept opens with the source, Both isn't offered, and a kept PDF shows the document", { v5, v6 });
+      check(!v5.src && v5.doc && !v5.both && v9.view === "source" && v9.src && !v9.doc && v6.view === "pdf" && !v6.src && v6.doc, "view: on a phone, a file with none kept opens as the document alone, an empty one with its source, and Both isn't offered", { v5, v6, v9 });
       await open(fr);
       await pick("both");
+    }
+    // links in the document: the contents' go to their part, Back to where the link was, and one to a place that isn't there
+    // says so
+    {
+      const fl = await mk("/t/links.tex", enc("\\documentclass{article}\n\\usepackage{hyperref}\n\\begin{document}\n\\hyperlink{nowhere}{Gone}\n\\tableofcontents\n" + Array.from({ length: 40 }, (_, i) => `\\section{Part ${i}}\n${"Words go on. ".repeat(20 + (i % 5) * 60)}\n`).join("\n") + "\\end{document}\n"));
+      await open(fl);
+      await until(`document.querySelectorAll(".tex-preview .ch").length > 40`, 20000);
+      const at = () => ev(`(() => { const r = document.querySelector(".tex-right"), h = [...r.querySelectorAll("h2, h3")].find((h) => /Part 25$/.test(h.textContent.trim())); return { top: Math.round(r.scrollTop), down: h && Math.round(h.getBoundingClientRect().top - r.getBoundingClientRect().top), hash: location.hash, said: document.querySelector(".tex-status").textContent }; })()`);
+      const follow = async (re) => { await ev(`([...document.querySelectorAll(".tex-preview a[href^='#']")].find((a) => ${re}.test(a.textContent)).click(), true)`); await sleep(900); return at(); };
+      const l1 = await follow(/Part 25$/);
+      await ev(`(history.back(), true)`); await sleep(900);
+      const l2 = await at();
+      const l3 = await follow(/^Gone$/), l4 = await follow(/Part 25$/);
+      check(l1.down >= 0 && l1.down < 120 && l1.hash && l2.top < 5 && !l2.hash && l3.top < 5 && !l3.hash && /doesn't have the place it names/.test(l3.said) && l4.said === "", "links: a line of the contents goes to its part, Back to the contents, and a link to a place the document hasn't says so, until another is followed", { l1, l2, l3, l4 });
+      await open(fr);
     }
     // (never on open: no runner frame, no worker script for it, no results file, after the preview has rendered)
     await sleep(1500);
@@ -3406,6 +3459,7 @@ try {
       // (a grant this browser remembers: put through the editor page's own workspace, the test build's __sbTexWs)
       await ev(`window.__sbTexWs.putAgentGrant("embedtest", { id: "embedtest", folders: ["/"], write: true, run: true, expires: null })`);
       await go(base + "?latex=1"); await until(`!!${W}`, 60000);
+      await lastView(null);
       const n0 = requests.length;
       await ev(`(() => { const f = document.createElement("iframe"); f.id = "sbembed"; f.style.cssText = "position:fixed;left:0;top:0;width:1000px;height:700px;z-index:99999;border:0;background:#fff"; f.src = "/?tex=${fe}&latex=1&embed=1"; document.body.append(f); return true; })()`);
       const D = `document.getElementById("sbembed").contentDocument`;
@@ -3466,6 +3520,7 @@ try {
       const bytes = await ev(`${W}.read("/t/embed.tex").then((r) => new TextDecoder().decode(r.content))`);
       check(early === null && a2?.ok === true && /Typed\./.test(bytes), "embed: with a write held, the may-close answer waits for it, then ok, the edit in the file", { early, a2, bytes: bytes.slice(-40) });
       await ev(`(document.getElementById("sbembed").remove(), true)`);
+      await lastView("both");
       await open(fr);
       await until(`!!window.__sbTexWs`, 20000);
       await ev(`window.__sbTexWs.putAgentGrant("embedtest", null)`);
@@ -3558,6 +3613,7 @@ try {
       const s4 = await fstate();
       check(qb?.fid === fb && !r4 && (await resultsOf("/t/made-b.tex")) === null, "agent-made: edited after it asked, the yes runs nothing", { qb, s4 });
       await ev(`(document.getElementById("sbmade").remove(), window.__bc.close(), true)`);
+      await lastView("both");
     }
     // (PythonTeX, step (a): \py and pycode run by the same Run, as Python; their results read back by the worker's
     //  PythonTeX chunk (sagebrush-latex-pythontex.js; when it is fetched, only for a result to read back, is pinned in
@@ -3917,7 +3973,10 @@ $P = \sage{g[0]}$
         await until(`document.querySelectorAll(".tex-preview section.slide").length === 3`, 20000);
       }
       // ---- printed as beamer makes its PDF (plan PR 2, gap G5): a page for each frame, the class's paper (128 x 96 mm for
-      // 4:3), no slide split, each frame's title on it (the site's print rule hides every <header>; the slide's isn't)
+      // 4:3), no slide split, each frame's title on it (the site's print rule hides every <header>; the slide's isn't);
+      // from the Source view too, where the page doesn't show the document
+      const seen = (v) => ev(`(document.querySelector('.tex-view [data-view="${v}"]').click(), 1)`);
+      await seen("source");
       await ev(`(window.sagebrush.latex.printMode(true), 1)`);
       await send("Emulation.setEmulatedMedia", { media: "print" });
       const paper = await ev(`document.getElementById("sb-tex-slide-page")?.textContent ?? ""`);
@@ -3929,6 +3988,7 @@ $P = \sage{g[0]}$
       const boxes = [...pb.matchAll(/\/MediaBox\s*\[\s*0\s+0\s+([\d.]+)\s+([\d.]+)\s*\]/g)].map((m) => [+m[1], +m[2]]);
       const mm = (pt) => (pt * 25.4) / 72;
       const gone = await ev(`!document.getElementById("sb-tex-slide-page")`);
+      await seen("both");
       check(pb.startsWith("%PDF-") && boxes.length === 3 && boxes.every(([w, h]) => Math.abs(mm(w) - 128) < 0.5 && Math.abs(mm(h) - 96) < 0.5) && paper === "@page { size: 128mm 96mm; margin: 0; }" && JSON.stringify(titles) === JSON.stringify(["Computed", "Curve"]) && gone,
         "Print, beamer: one 128 x 96 mm page for each of the 3 frames, the frames' titles shown; the page size gone after", { boxes: boxes.map(([w, h]) => [mm(w).toFixed(1), mm(h).toFixed(1)]), paper, titles, gone });
       // (the test review's #888 Q2/Q3: the Print button's own path, printPreview(): the slide page set while the browser's print

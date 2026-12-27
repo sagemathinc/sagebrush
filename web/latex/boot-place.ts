@@ -36,15 +36,13 @@ const EMBEDDED_CSS = `
   .tex-page.tex-embedded[data-view="both"] .tex-main > .sb-edge { display: block !important; }
 }
 `;
-/** The Agents page's side of an embedded document (page.ts Host.pane): its layout, the view the address asks for (at full
- *  width, Home's, &view=both: both, as on its own page), and the pane's messages, only from the frame's own parent, of this
- *  very origin. It asks before it closes, {t: "may-close", id}, and the page's leave guard answers, its edit written or the
+/** The Agents page's side of an embedded document (page.ts Host.pane): its layout, and the pane's messages, only from the
+ *  frame's own parent, of this very origin. It asks before it closes, {t: "may-close", id}, and the page's leave guard answers, its edit written or the
  *  person asked, {t: "may-close", id, ok}; {t: "stay"}: it stays after all (its file wasn't renamed), written in again. */
 export function inPane(leave?: string) {
   document.head.append(Object.assign(document.createElement("style"), { textContent: EMBEDDED_CSS }));
-  const view = new URLSearchParams(location.search).get("view");
   return {
-    ...(view === "both" || view === "source" ? { view } : {}), ...(leave ? { leave } : {}),
+    ...(leave ? { leave } : {}),
     listen(leaveOk: () => Promise<boolean | null>, stay: () => void, on: AddEventListenerOptions) {
       addEventListener("message", (e: MessageEvent) => {
         if (e.source !== parent || e.origin !== location.origin) return;
@@ -66,7 +64,7 @@ export async function mountPlaceTex(root: HTMLElement, fid: string, sandbox: { W
   page.catch(() => {});
   let info: PlaceInfo;
   try { info = await bridge.hello(); } catch (e) { root.textContent = "This file can't be opened here: " + String((e as Error)?.message ?? e); return; }
-  // (the document's own id: the editor's drafts are found by it. `fid` is this frame's, for its messages)
+  // (the document's own id: the editor's drafts are found by it, and the view chosen for it. `fid` is this frame's, for its messages)
   const doc = /^[0-9a-f]{16}$/.test(info.doc ?? "") ? info.doc! : fid, ws = placeWorkspace(bridge, doc, info);
   // (its File menu has the place's own actions; the notebook page's Terminal, on this browser's files, not here)
   root.classList.add("tex-place");

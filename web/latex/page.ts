@@ -43,19 +43,26 @@ noteOffline("/sagebrush-latex.js");
 // (comments on the preview: comments.ts, its own chunk, /sagebrush-latex-comments.js, fetched on the first call;
 // a document without comments never loads it)
 export type { Thread } from "./comments";
-const commentsUrl = new URL("sagebrush-latex-comments.js", import.meta.url).href;
+/** A chunk of this page's own, /sagebrush-latex-<name>.js. */
+const chunkUrl = (name: string) => new URL(`sagebrush-latex-${name}.js`, import.meta.url).href;
+const commentsUrl = chunkUrl("comments");
 export const loadComments = (): Promise<typeof import("./comments")> => import(commentsUrl);
 export async function attachComments(...a: Parameters<typeof import("./comments").attachComments>) { return (await loadComments()).attachComments(...a); }
 // (a document's live comments in this page: comments-doc.ts, a chunk of its own, /sagebrush-latex-comments-doc.js)
-const docCommentsUrl = new URL("sagebrush-latex-comments-doc.js", import.meta.url).href;
+const docCommentsUrl = chunkUrl("comments-doc");
 const loadDocComments = (): Promise<typeof import("./comments-doc")> => import(docCommentsUrl);
 // (an agent on this computer, paired with the page: agent.ts, a chunk of its own, /sagebrush-latex-agent.js; mounted
 // once per page, as the editor switches files in place)
-const agentUrl = new URL("sagebrush-latex-agent.js", import.meta.url).href;
+const agentUrl = chunkUrl("agent");
+/** Such a chunk, fetched on its first use. A failed fetch is forgotten, so the next
+ *  use fetches it again, by a URL of its own: a browser may keep a failed module's result for its URL; each caller says it. */
+function lazy<T>(name: string): () => Promise<T> {
+  const url = chunkUrl(name);
+  let mod: Promise<T> | null = null, tries = 0;
+  return () => (mod ??= (import(tries++ ? `${url}?try=${tries}` : url) as Promise<T>).catch((e) => { mod = null; throw e; }));
+}
 // (the presenter, present.ts: a chunk of its own, /sagebrush-latex-present.js; a failed fetch is tried again by a URL of its own)
-const presentUrl = new URL("sagebrush-latex-present.js", import.meta.url).href;
-let presentMod: Promise<typeof import("./present")> | null = null, presentTries = 0;
-const loadPresent = () => (presentMod ??= (import(presentTries++ ? `${presentUrl}?try=${presentTries}` : presentUrl) as Promise<typeof import("./present")>).catch((e) => { presentMod = null; throw e; }));
+const loadPresent = lazy<typeof import("./present")>("present");
 // (Run's Sage session, run-core.mjs: the hosting page's kernel and runner classes (Host.sandbox), its interpreter in
 // the runner, the opaque-origin sandbox, with no fallback; one per page, kept warm for the next Run and
 // for the next file opened in place; started again on a Run after it failed to start. Each Run's number: a Run is
@@ -67,25 +74,21 @@ let sageSession: ReturnType<typeof sessionOf> | null = null;
 let liveIds: Set<number> & { over?: number } = new Set(), liveFid = "";
 // (Run's code, run-core.mjs: a chunk of its own, /sagebrush-latex-run.js, fetched on the first Run (it is first-use
 //  code: the editor loads without it); a failed fetch is tried again by a URL of its own)
-const runUrl = new URL("sagebrush-latex-run.js", import.meta.url).href;
-let runMod: Promise<typeof import("./run-core.mjs")> | null = null, runTries = 0;
+const loadRun = lazy<typeof import("./run-core.mjs")>("run");
 // (@interact, a Sagebrush extension: the preview's interacts drawn, and a Run's checked, by interact.ts, a chunk of its own,
 //  /sagebrush-latex-interact.js, fetched only once a preview or a Run has one; a failed fetch is tried again by a URL of
 //  its own)
-const interactUrl = new URL("sagebrush-latex-interact.js", import.meta.url).href;
+const loadInteract = lazy<typeof import("./interact")>("interact");
 // (the preview's code blocks coloured: hl.ts, its own chunk, /sagebrush-latex-hl.js, fetched once a preview has one;
 //  one import for the page; not fetched, the code stays plain: a failed import isn't tried again, as the browser keeps
 //  it for its URL)
-const hlUrl = new URL("sagebrush-latex-hl.js", import.meta.url).href;
+const hlUrl = chunkUrl("hl");
 let hlMod: Promise<typeof import("./hl") | null> | null = null;
 // (where you were in the file: view.ts, its own chunk, /sagebrush-latex-view.js (design/view-state.md))
-const viewUrl = new URL("sagebrush-latex-view.js", import.meta.url).href;
-let interactMod: Promise<typeof import("./interact")> | null = null, interactTries = 0;
-const loadInteract = () => (interactMod ??= (import(interactTries++ ? `${interactUrl}?try=${interactTries}` : interactUrl) as Promise<typeof import("./interact")>).catch((e) => { interactMod = null; throw e; }));
-const loadRun = () => (runMod ??= (import(runTries++ ? `${runUrl}?try=${runTries}` : runUrl) as Promise<typeof import("./run-core.mjs")>).catch((e) => { runMod = null; throw e; }));
+const viewUrl = chunkUrl("view");
+// (its links followed: reader.ts, its own chunk, /sagebrush-latex-reader.js, asked for again after a failure)
+const reader = lazy<typeof import("./reader")>("reader");
 let runGen = 0;
-// (a failed fetch is forgotten, so the next try fetches again, by a URL of its own: a browser may keep a failed
-// module's result for its URL; each caller says the failure)
 // (an agent this tab had before its reload: its reload record (agent-pair.ts's RELOAD_KEY), resumed by the pairing module)
 // (another page's record (the Agents page's, kept while the person is on Files or here): left alone, unread past its
 //  page, for that page to take when they go back to it (A5); this page's own, on a reload or a navigation back: the
@@ -136,13 +139,13 @@ type Host = {
   /** Embedded, with its File menu (a file of another place, a Cloud volume's or a machine's, in the Agents page's pane:
    *  place-ws.ts): the menu `fileMenu` draws, under its button, as on this page */
   embedMenu?: boolean;
-  /** Embedded: the pane's side of it (boot.ts, so none of it weighs on this page): the view it asks for, what to ask before
+  /** Embedded: the pane's side of it (boot.ts, so none of it weighs on this page): what to ask before
    *  leaving another place's document that isn't saved, and its messages, given what answers them */
-  pane?: { view?: View; leave?: string; listen(leaveOk: () => Promise<boolean | null>, stay: () => void, on: AddEventListenerOptions): void };
+  pane?: { leave?: string; listen(leaveOk: () => Promise<boolean | null>, stay: () => void, on: AddEventListenerOptions): void };
   /** The site's address before its own paths: "" on the site, sagebrush.space's in the app (docs-link.ts siteHref) */
   site?: string;
   /** Embedded in the Agents page's pane (boot.ts, ?embed=1, a frame of this site's only): no Files, home, title, File
-   * menu, Agent or Share, never a pairing of its own, the document alone by default, and a may-close question from the
+   * menu, Agent or Share, never a pairing of its own, and a may-close question from the
    * pane answered by this page's own leave guard */
   embed?: boolean;
 };
@@ -159,19 +162,31 @@ type View = "source" | "both" | "pdf";
 const VIEWS: [View, string, string][] = [["source", "Source", "Show the source only"], ["both", "Both", "Show the source and the document side by side"], ["pdf", "PDF", "Show the document only"]];
 const VIEW_KEY = "sagebrush-tex-view", VIEWS_KEPT = 200;
 const viewsKept = (): Record<string, View> => { try { const m = JSON.parse(localStorage.getItem(VIEW_KEY) ?? "{}"); return m && typeof m === "object" && !Array.isArray(m) ? m : {}; } catch { return {}; } };
+// (the view last chosen, whatever the file: in the same record, so it is never the oldest one dropped)
+const LAST_VIEW = "last";
 const keptViewOf = (fid: string): View | null => { const v = viewsKept()[fid]; return VIEWS.some(([x]) => x === v) ? v : null; };
 const keepView = (fid: string, v: View) => {
   const m = viewsKept();
+  delete m[LAST_VIEW];
   delete m[fid]; m[fid] = v;
   const ks = Object.keys(m);
   for (const k of ks.slice(0, Math.max(0, ks.length - VIEWS_KEPT))) delete m[k];
+  m[LAST_VIEW] = v;
   try { localStorage.setItem(VIEW_KEY, JSON.stringify(m)); } catch {}
+};
+
+/** A document with nothing to show yet: no text, or nothing but comments between \begin{document} and \end{document}. */
+const nothingIn = (t: string) => {
+  // Consume escaped backslashes and percent signs in pairs. A delimiter
+  // inside a comment must not start or end the document.
+  const body = t.replace(/\\[\\%]|%[^\r\n]*/g, (x) => x.startsWith("%") ? "" : x);
+  return !body.replace(/^[^]*?\\begin\{document\}/, "").replace(/\\end\{document\}[^]*$/, "").trim();
 };
 
 // ---- a published document, opened read only (?tex-doc=, boot.ts: the articles' links): doc.ts, a chunk of its own
 // (/sagebrush-latex-doc.js), fetched only for such a link; it's given the editor's pieces from here, so they aren't
 // bundled twice
-const docUrl = new URL("sagebrush-latex-doc.js", import.meta.url).href;
+const docUrl = chunkUrl("doc");
 export async function openDoc(root: HTMLElement, path: string, ws: Workspace | null, open: (e: Entry) => unknown): Promise<void> {
   let m: typeof import("./doc");
   try { m = await import(docUrl); } catch { root.textContent = "Couldn't load this document's page. Check the network, then reload to try again."; return; }
@@ -420,7 +435,7 @@ export async function mount(root: HTMLElement, host: Host): Promise<void> {
   //  unless the text is written (a file that can't be saved here, a failed write, the bar asking). Share… saves only
   //  once there is text, so the saver below exists then)
   let textNow: () => string | null = () => null;
-  const fileKey = host.fileMenu?.(fileMenu, { print: () => printPreview(), close: () => showFile(false), text: () => textNow(), save: async () => { if (!saveable || !(await saver?.flush())) throw Error("not saved"); } });
+  const fileKey = host.fileMenu?.(fileMenu, { print: printPreview, close: () => showFile(false), text: () => textNow(), save: async () => { if (!saveable || !(await saver?.flush())) throw Error("not saved"); } });
   fileBtn.disabled = !host.fileMenu;
   fileBtn.onclick = (ev) => { ev.stopPropagation(); showFile(fileMenu.hidden); };
   document.addEventListener("click", (ev) => { if (!fileMenu.hidden && !fileMenu.contains(ev.target as Node)) showFile(false); }, on);
@@ -538,6 +553,7 @@ export async function mount(root: HTMLElement, host: Host): Promise<void> {
     });
     return true;
   };
+  let inDoc: ReturnType<typeof import("./reader").links> | null = null;
   // Back and Forward among those entries: the same question first; declined, the history is taken back to the entry
   // shown and the editor, its text unsaved, stays as it is
   // (the shown entry again, as a new one after this: when going back to it isn't possible or didn't land on it)
@@ -600,6 +616,8 @@ export async function mount(root: HTMLElement, host: Host): Promise<void> {
       // (this file's own entries: a fragment's new entry, unnumbered, is the one after the shown one)
       if (typeof st?.sbTex !== "number" || typeof st?.sbTexId !== "string") history.replaceState({ ...(st ?? {}), sbTex: shownAt + 1, sbTexId: entryId() }, "");
       noteShown();
+      // (among a file's own entries, a link followed in it: the preview where it was then, or at the link's place)
+      inDoc?.landed();
       return;
     }
     void leaveOk().then((ok) => {
@@ -751,16 +769,37 @@ export async function mount(root: HTMLElement, host: Host): Promise<void> {
     // (an edit: its draft durable now, its write scheduled (autosave.ts); the last message is stale)
     onEdit: () => { edits++; saver?.edited(); if (!saving) say(""); },
   });
+  // (a link in the document followed: an entry of its own, so that Back goes back to where it was, the contents)
+  const connect = () => reader().then((m) => {
+    if (!live()) return;
+    return inDoc ??= m.links(E, (id) => {
+      history.pushState({ sbTex: shownAt + 1, sbTexId: entryId() }, "", "#" + encodeURIComponent(id));
+      noteShown();
+    }, life.signal);
+  });
+  void connect().catch(() => {});
+  // Until the reader arrives, keep a click in this document. A failed import can be retried.
+  const follow = (ev: MouseEvent) => {
+    const a = (ev.target as Element).closest?.("a[href^='#']");
+    if (!a || ev.button > 1) return;
+    ev.preventDefault();
+    const id = a.getAttribute("href")!.slice(1);
+    if (inDoc) return inDoc.follow(id);
+    void connect().then((d) => d?.follow(id), () => { if (live()) say("Couldn't load links. Check the network, then try again."); });
+  };
+  preview.addEventListener("click", follow, on);
+  preview.addEventListener("auxclick", follow, on);
   const { src, gate, request } = E;
   textNow = () => src.value;
   // (where you were, put back once view.ts is here; until then a scroll, key, click or touch, or a target in the URL,
   //  means the person has moved and it isn't put back, though their view is kept from then on. Not fetched: nothing kept)
+  let beforeView: (() => void) | undefined;
   {
     let moved = !!location.hash;
     const mv = () => { moved = true; }, evs = ["wheel", "keydown", "pointerdown", "touchstart"];
     for (const e of evs) root.addEventListener(e, mv, { capture: true, passive: true });
     const done = () => { for (const e of evs) root.removeEventListener(e, mv, true); };
-    import(viewUrl).then((m) => { done(); if (live()) m.attachView(E, right, host.fid, moved, life.signal); }, done);
+    import(viewUrl).then((m) => { done(); if (live()) beforeView = m.attachView(E, right, host.fid, moved, life.signal); }, done);
   }
   // ---- the name at the top (William's M0, Nov 3): it follows this file renamed or moved elsewhere (the file panel,
   // another tab), read again by its identity on any change; and a click on it renames the file there, as a notebook's
@@ -1063,13 +1102,15 @@ export async function mount(root: HTMLElement, host: Host): Promise<void> {
   src.addEventListener("keydown", flushKey);
   document.addEventListener("keydown", (ev) => { if (ev.target !== src) flushKey(ev); }, on);
   // The view: the source, both side by side, or the document alone (PDF), one click each, remembered for this file in
-  // this browser (keptViewOf/keepView). With none kept, both on a wide page, and on a narrow one (700 px or less) the source,
-  // as before: there is no room for both there, so Both isn't offered (CSS: a kept "both" shows the document)
+  // this browser (keptViewOf/keepView). A file with none kept opens in the view last chosen for any file, and before any
+  // choice as the document alone (William, Dec 27: people read the document, agents edit its source). One with nothing in
+  // it yet has nothing to read: its source beside the document, or alone where there is no room for both (Both isn't
+  // offered there: CSS) or where the source was the last choice
   const setView = (v: View) => { page.dataset.view = v; for (const b of viewBtns) b.setAttribute("aria-pressed", String(b.dataset.view === v)); };
-  // (embedded, the pane's own record for the file, and the document alone until the person chooses: William, Nov 18)
-  const viewKey = host.embed ? "pane:" + host.fid : host.fid;
-  setView(keptViewOf(viewKey) ?? (host.embed ? host.pane?.view ?? "pdf" : matchMedia("(max-width: 700px)").matches ? "source" : "both"));
-  for (const b of viewBtns) b.onclick = () => { const v = b.dataset.view as View; setView(v); keepView(viewKey, v); };
+  // (embedded, the pane's own record for the file: William, Nov 18)
+  const viewKey = host.embed ? "pane:" + host.fid : host.fid, last = keptViewOf(LAST_VIEW);
+  setView(keptViewOf(viewKey) ?? (!nothingIn(opened.text) ? last ?? "pdf" : last === "source" || matchMedia(`(max-width: ${host.embed ? 520 : 700}px)`).matches ? "source" : "both"));
+  for (const b of viewBtns) b.onclick = () => { const v = b.dataset.view as View; beforeView?.(); setView(v); keepView(viewKey, v); };
   leaveWords = host.pane?.leave;
   host.pane?.listen(leaveOk, () => current?.hold(false), on);
   // (the browser's own prompt on leaving only when a write has failed: William, Nov 2, "never" otherwise)
@@ -1106,7 +1147,10 @@ export async function mount(root: HTMLElement, host: Host): Promise<void> {
   // printMode(true) puts the page in its print layout for a browser an agent drives, whose own print-to-PDF (CDP
   // Page.printToPDF) then makes the file, and printMode(false) puts it back)
   const sb = ((globalThis as any).sagebrush ??= {});
-  const handle = { print: () => printPreview(), printMode: (on: boolean) => { document.documentElement.classList.toggle("tex-print", !!on); slidePages(!!on); }, fid: host.fid };
+  const handle = { print: printPreview, printMode: (on: boolean) => {
+    printMode(!!on);
+    if (on && !inDoc) void connect().catch(() => {});
+  }, fid: host.fid };
   sb.latex = handle;
   // (left in its print layout, by an agent's printMode(true) then the page left or another file opened: put back, as
   //  the layout hides all but this preview, and the slide page would stay the next page's paper)
@@ -1163,7 +1207,7 @@ export async function mount(root: HTMLElement, host: Host): Promise<void> {
     if (!saveable && (st.k === "saved" || st.k === "edited")) st = { k: "readonly" };
     saveState.classList.toggle("failed", st.k === "failed");
     saveState.textContent = st.k === "saving" ? "Saving…" : st.k === "saved" ? "Saved ✓" : st.k === "edited" ? "Edited" : st.k === "blocked" ? "Not saved yet: changed elsewhere" : st.k === "readonly" ? "Read-only" : "Not saved: " + st.why;
-    saveState.title = st.k === "failed" && !host.ws.others ? "Your edits are kept in this browser; they are written again on the next edit or Ctrl/Cmd+S" : st.k === "readonly" ? whyNot : "";
+    saveState.title = st.k === "failed" && !host.ws.others ? "Keep this page open until your edits are saved. Retry with Ctrl/Cmd+S." : st.k === "readonly" ? whyNot : "";
   };
 
   // ---- a change to this file made elsewhere (an agent through sagebrush-mcp, another tab, another device): with no
@@ -1287,7 +1331,7 @@ export async function mount(root: HTMLElement, host: Host): Promise<void> {
       if (!live()) return;
       savedText = t; docRev = w.rev; void cm?.saved(snap);
       if (conflict === c) { conflict = null; bar.hidden = true; }
-      saver?.settled(g);
+      saver?.settled(g, t);
       say("Saved: yours kept, theirs is in TimeTravel");
     } catch (err) {
       if (!live()) return;
@@ -1366,9 +1410,13 @@ export async function mount(root: HTMLElement, host: Host): Promise<void> {
     // (edits this file had that never reached it: another tab's, or this browser's before it closed)
     if (saveable) void s.recover(savedText).then((r) => {
       if (!live()) return;
-      if (r.recovered) say("Recovered your unsaved edits");
-      else if (beside.length) say(`What you wrote before and wasn't saved is in ${beside.join(", ")}`);
-      else if (r.kept) say(r.kept + " unsaved drafts from other tabs were kept as versions of this file: open its history to compare them");
+      if (r.recovered) { say("Recovered your unsaved edits"); return; }
+      const notes = [];
+      if (beside.length) notes.push(`What you wrote before and wasn't saved is in ${beside.join(", ")}.`);
+      else if (r.kept) notes.push((r.kept === 1 ? "One unsaved draft was kept as a version" : r.kept + " unsaved drafts were kept as versions") + " of this file. Open its history to compare.");
+      if (r.remaining) notes.push((r.remaining === 1 ? "One unsaved draft remains" : r.remaining + " unsaved drafts remain") +
+        " in this browser. Opening this file again " + (r.remaining === 1 ? "puts it in the editor." : "tries once more to keep them as versions."));
+      if (notes.length) say(notes.join(" "));
     });
   }
 
@@ -1381,20 +1429,22 @@ export async function mount(root: HTMLElement, host: Host): Promise<void> {
   void parentOf; void enc;
 }
 
+// ---- printing (synchronous even while the reader is downloading)
+/** In its print layout, for a browser an agent drives, whose own print-to-PDF then makes the file; false puts it back. */
+function printMode(on: boolean) { document.documentElement.classList.toggle("tex-print", on); slidePages(on); }
+
 /** The preview printed alone (PRINT_CSS, while <html> has tex-print): the browser's dialog, with "Save as PDF". */
 export function printPreview() {
-  const html = document.documentElement;
-  html.classList.add("tex-print");
-  slidePages(true);
-  const done = () => { html.classList.remove("tex-print"); slidePages(false); };
+  printMode(true);
+  const done = () => printMode(false);
   window.addEventListener("afterprint", done, { once: true });
-  try { window.print(); } finally { setTimeout(() => { if (html.classList.contains("tex-print")) done(); }, 0); }
+  try { window.print(); } finally { setTimeout(() => { if (document.documentElement.classList.contains("tex-print")) done(); }, 0); }
 }
 
 /** A beamer document printed as beamer makes its PDF: one slide a page, the page the class's own paper (beamer.mjs
  * slideStyle's aspect-ratio, in mm: 128 x 96 mm, 160 x 90 mm for aspectratio=169, ...), no margins, while it prints;
  * any other document keeps PRINT_CSS's page. */
-export function slidePages(on: boolean) {
+function slidePages(on: boolean) {
   const id = "sb-tex-slide-page";
   document.getElementById(id)?.remove();
   if (!on) return;
@@ -1416,7 +1466,7 @@ export const PRINT_CSS = `
   html.tex-print body { background: #fff !important; }
   html.tex-print .tex-page { position: static !important; display: block !important; inset: auto !important; left: 0 !important; background: #fff !important; z-index: auto; }
   html.tex-print .tex-page > :not(.tex-main), html.tex-print .tex-left, html.tex-print .tex-right > :not(.tex-preview), html.tex-print .tex-filemenu { display: none !important; }
-  html.tex-print .tex-main, html.tex-print .tex-right { display: block !important; overflow: visible !important; background: none !important; padding: 0 !important; border: 0 !important; }
+  html.tex-print .tex-page .tex-main, html.tex-print .tex-page .tex-right { display: block !important; overflow: visible !important; background: none !important; padding: 0 !important; border: 0 !important; }
   html.tex-print .tex-page .page { max-width: none !important; margin: 0 !important; padding: 0 !important; box-shadow: none !important; zoom: 1 !important; }
   html.tex-print .tex-preview .pc { content-visibility: visible !important; contain-intrinsic-size: none !important; }
   html.tex-print .tex-preview .ch.sync-flash { outline: none !important; }
