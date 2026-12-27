@@ -24,13 +24,13 @@ import { hasCredential, inName, MASKED, scrubCredentials } from "../secrets.ts";
 import { filesIn, openFolder, readState, type StateFormat, writeState } from "../state-file.ts";
 import type { Device, Person, PersonPost } from "./person.ts";
 import { everywhere } from "../global/everywhere.ts";
-import { CLAIM_MS } from "../global/records.ts";
+import { CLAIM_MS, NO_START } from "../global/records.ts";
 import { type Author, type By, cut, DIGEST_LINES, DIGEST_WORDS, INSTRUCTIONS_BUDGET, isPerson, line, nameOf, PER_HOUR, POST_KINDS, type PostKind, POSTS_MAX, QUIET_DAYS, quoted, READ_BUDGET, standingOf, TEXT_MAX, TITLE_MAX, words } from "./words.ts";
 
 export * from "./words.ts";
 export { CLAIM_MS };
 /** (one by the person has no text here) */
-export type Post = { id: string; /** its place among all the board's posts */ n: number; at: number; by: By; kind: PostKind; text: string; /** a proposal: what the person made of it (note: the memory note it was kept as) */ decided?: Decided };
+export type Post = { id: string; /** its place among all the board's posts */ n: number; at: number; by: By; kind: PostKind; text: string; /** a proposal: what the person made of it (note: the memory note it was kept as) */ decided?: Decided; /** the person's, in a thread whose records went: how it ended, and its words are here (`leave`) */ ended?: "done" | "withdrawn" };
 export type Decided = { how: "kept" | "dropped"; at: number; device: string; note?: string };
 export type Claim = { by: Author; at: number };
 export type Thread = { id: string; title: string; scope: string; created: number; updated: number; posts: Post[]; claim?: Claim; done?: { by: By; at: number }; /** its file isn't as this host wrote it */ untrusted?: boolean };
@@ -47,7 +47,7 @@ const DEDUPE_MS = 20_000;
 const isAuthor = (a: any): a is Author => !!a && typeof a.conversation === "string" && (CHAT_RE.test(a.conversation) || (FAR_RE.test(a.conversation) && typeof a.place === "string")) && (a.claims === undefined || a.claims === true) && (a.handle === undefined || typeof a.handle === "string");
 const isBy = (a: any): a is By => (!!a && a.person === true && Object.keys(a).length === 1) || (isAuthor(a) && !("person" in a));
 const isPost = (p: any): p is Post => !!p && POST_RE.test(p.id) && Number.isSafeInteger(p.n) && p.n > 0 && Number.isFinite(p.at) && isBy(p.by) && POST_KINDS.includes(p.kind) && typeof p.text === "string"
-  && (p.decided === undefined || (p.kind === "proposal" && !!p.decided && ["kept", "dropped"].includes(p.decided.how) && Number.isFinite(p.decided.at) && typeof p.decided.device === "string" && (p.decided.note === undefined || typeof p.decided.note === "string")));
+  && (p.ended === undefined || p.ended === "done" || p.ended === "withdrawn") && (p.decided === undefined || (p.kind === "proposal" && !!p.decided && ["kept", "dropped"].includes(p.decided.how) && Number.isFinite(p.decided.at) && typeof p.decided.device === "string" && (p.decided.note === undefined || typeof p.decided.note === "string")));
 type Kept = { thread: Omit<Thread, "untrusted">; mac: string };
 const THREAD_STATE: StateFormat<Kept | null> = {
   name: "board thread", version: 1, initial: () => null,
@@ -79,6 +79,8 @@ export type BoardOptions = {
   person?: Person;
   /** a global thread's next records (global/board.ts), after which `adopt` has it as they make it; false: not kept */
   global?: (thread: string, records: GlobalWrite[], who: Author) => boolean;
+  /** whether nothing is kept any more of a global thread but what this board has (global/store.ts, clear) */
+  over?: (thread: string) => boolean;
   /** who claimed a global thread, as its records say now (global/board.ts): the one that has it, then the later ones */
   claims?: (thread: string) => (Claim & { until: number })[];
   /** where a global thread, or a post in one ("thread post"), stands among all (global/store.ts, place) */
@@ -190,6 +192,7 @@ export function openBoard(o: BoardOptions) {
   }
   const NAMED = "a group or a handle it names has a key this host knows in it";
   const NOT_KEPT = "it couldn't be kept on this host: try again later";
+  const notKept = (t: Thread) => no(t.scope === "global" && o.over?.(t.id) ? "nobody has said anything in that thread for weeks, and only this host still has it: start a new one that says what it's about" : NOT_KEPT);
   /** An agent's change to a thread: this host's own is written as it is now; a global one is what its records make, this
    *  change's among them. */
   function keep(t: Thread, records: GlobalWrite[], who: Author): Thread | null {
@@ -198,13 +201,18 @@ export function openBoard(o: BoardOptions) {
   }
   /** A global thread as the records have it (global/board.ts), kept as this host's threads are. Its posts keep their place
    *  among those here, which is by when they came: so what comes late is still told of. Never over a thread of another scope. */
-  function adopt(t: Omit<Thread, "posts"> & { posts: Omit<Post, "n">[] }): void {
+  function adopt({ noStart, decides, ...t }: Omit<Thread, "posts"> & { posts: Omit<Post, "n">[]; /** the records don't have its first post */ noStart?: boolean; /** what the person made of proposals the records don't have */ decides?: Map<string, Decided> }): void {
     const was = threads.get(t.id);
     if (t.scope !== "global" || (was && was.scope !== "global") || unread.has(t.id)) return;
+    // (nothing to show yet; or its file, which may be all there is of the rest, isn't as this host wrote it)
+    if (noStart && (was ? was.untrusted : !t.posts.length)) return;
     const had = new Map((was?.untrusted ? [] : was?.posts ?? []).map((p) => [p.id, p.n]));
     let top = seq;
     // (masked as it's kept, or it would seem changed every time; the records themselves never change)
-    const next = masked({ ...t, posts: t.posts.map((p) => ({ ...p, n: had.get(p.id) ?? ++top })) }, known());
+    // (a thread whose records went, and that is one again: what doesn't come back with it stays, where it was)
+    const its = new Map(t.posts.map((p) => [p.id, p])), old = was?.untrusted ? [] : was?.posts ?? [], more = old.some((p) => !its.has(p.id));
+    const own = (p: Post) => { const d = p.kind === "proposal" ? decides?.get(p.id) : undefined; return d ? { ...p, decided: d } : p; }, posts = more ? [...old.map((p) => its.get(p.id) ?? own(p)), ...t.posts.filter((p) => !had.has(p.id))] : t.posts;
+    const next = masked({ ...t, ...(noStart && was ? { title: was.title, created: was.created } : {}), ...(more ? { updated: Math.max(was!.updated, t.updated) } : {}), posts: posts.map((p) => ({ ...p, n: had.get(p.id) ?? ++top })) }, known());
     if (was && !was.untrusted && macOf(was) === macOf(next)) return;
     // (whose it was before these: another's may have lapsed since the file was written)
     const mine = holder.get(t.id) ?? was?.claim?.by.conversation;
@@ -214,6 +222,28 @@ export function openBoard(o: BoardOptions) {
     const still = !o.claims || o.claims(t.id).some((x) => x.by.conversation === mine);
     if (mine && CHAT_RE.test(mine) && still && c && c.by.conversation !== mine) lost.set(mine, (lost.get(mine) ?? new Set()).add(t.id)); else if (c) lost.get(c.by.conversation)?.delete(t.id);
   }
+  /** A global thread's records are about to go: what the person said there, which only those have, is kept in its file from
+   *  now on. They ended all of it, or the thread wouldn't go. ids: its posts. Whether that file has all of them now, as it's
+   *  read back from the disk. over: false where only some posts of agents' go, and the person's words stay. */
+  function leave(id: string, ids: string[], over = true): boolean {
+    const t = threads.get(id);
+    if (!t || t.scope !== "global" || t.untrusted) return false;
+    if (!over) return ids.every((x) => t.posts.some((p) => p.id === x)) && onDisk(t);
+    const posts = t.posts.map((p) => { const x = theirs(t, p); return x?.ended ? { ...p, text: x.text, ended: x.ended.how } : p; }), here = new Set(posts.map((p) => p.id));
+    if (!ids.every((x) => here.has(x)) || posts.some((p) => isPerson(p.by) && !p.ended)) return false;
+    if (posts.some((p, i) => p !== t.posts[i] && (p.text !== t.posts[i].text || p.ended !== t.posts[i].ended))) save({ ...t, posts });
+    return onDisk(threads.get(id)!);
+  }
+  /** Whether a thread's file has each of its posts as they are here. One that's gone, or older, is written again; one that
+   *  isn't as this host wrote it is left as it is. */
+  function onDisk(t: Thread, again = true): boolean {
+    let k: Kept | null = null;
+    try { k = readState(join(dir, `${t.id}.json`), THREAD_STATE); } catch { return false; }
+    if (k && (k.thread.id !== t.id || !same(macOf(k.thread), k.mac))) return false;
+    const its = new Map(k?.thread.posts.map((p) => [p.id, p]));
+    if (t.posts.every((p) => { const x = its.get(p.id); return !!x && x.text === p.text && x.ended === p.ended; })) return true;
+    return again && onDisk(save(t), false);
+  }
   /** Whether what this agent writes in that scope would say a name with a key in it: its own handle, or the group. */
   const named = (who: Author, scope: string) => inName([who.handle, scope], known());
   /** The place of the last one to come (in a global thread not always its last: one may come late, or from a clock behind). */
@@ -221,7 +251,7 @@ export function openBoard(o: BoardOptions) {
   const convOf = (b: By) => (isPerson(b) ? undefined : b.conversation);
   /** The person's post a thread names, if there is one: its own thread's, never another's id written into a file. */
   const theirs = (t: Thread, p: Post): PersonPost | undefined => { const x = isPerson(p.by) ? o.person?.get(p.id) : undefined; return x?.thread === t.id ? x : undefined; };
-  const textOf = (t: Thread, p: Post) => (isPerson(p.by) ? theirs(t, p)?.text ?? "" : p.text);
+  const textOf = (t: Thread, p: Post) => (isPerson(p.by) ? theirs(t, p)?.text ?? (p.ended && !t.untrusted ? p.text : "") : p.text);
   // (a post of the person's whose thread's file wasn't written: a stop between the two. Its thread is made whole)
   for (const x of o.person?.all() ?? []) {
     if (x.scope === "global") continue;
@@ -344,7 +374,7 @@ export function openBoard(o: BoardOptions) {
     // (its result, board_done's, still goes in a full one)
     if (t.posts.length >= POSTS_MAX) return no(`that thread has its ${POSTS_MAX} posts: start a new one that sums it up`);
     const p = make(who, kind, text as string), next = { ...t, updated: p.at, posts: [...t.posts, p] }, kept = keep(next, [{ kind: "post", data: { post: p.id, kind, text: p.text } }], who);
-    if (!kept) return no(NOT_KEPT);
+    if (!kept) return notKept(t);
     counted(who);
     return { ok: true, thread: kept, post: p, ...warn };
   }
@@ -363,13 +393,13 @@ export function openBoard(o: BoardOptions) {
       if (!mine) return no("it isn't claimed by you");
       const { claim: _c, ...rest } = t;
       const kept = keep(rest, [{ kind: "claim", data: { release: true } }], who);
-      if (!kept) return no(NOT_KEPT);
+      if (!kept) return notKept(t);
       counted(who);
       return { ok: true, thread: kept };
     }
     if (c && !mine) return no(`${nameOf(c.by)} has it (their claim lapses ${new Date(c.until).toISOString().slice(0, 16)}Z unless they post): reply there, or take something else`);
     const next: Thread = { ...t, claim: { by: { conversation: who.conversation, ...(who.handle ? { handle: who.handle } : {}) }, at: now() } }, kept = keep(next, [{ kind: "claim", data: o.claims?.(t.id).some((x) => x.by.conversation === who.conversation) ? { on: true } : {} }], who);
-    if (!kept) return no(NOT_KEPT);
+    if (!kept) return notKept(t);
     counted(who);
     return { ok: true, thread: kept, until: claimOf(kept)?.until ?? now() + CLAIM_MS };
   }
@@ -381,11 +411,11 @@ export function openBoard(o: BoardOptions) {
     if (t.untrusted) return no(changed);
     if (t.done) return convOf(t.done.by) === who.conversation ? { ok: true, thread: t } : no(`it's done already: ${nameOf(t.done.by)} said so`);
     const c = claimOf(t);
-    if (c ? c.by.conversation !== who.conversation : convOf(t.posts[0].by) !== who.conversation) return no(c ? `${nameOf(c.by)} has it: reply there` : "claim it first (board_claim): only the agent that has a thread, or the one that started it, ends it");
+    if (c ? c.by.conversation !== who.conversation : t.title === NO_START || convOf(t.posts[0].by) !== who.conversation) return no(c ? `${nameOf(c.by)} has it: reply there` : "claim it first (board_claim): only the agent that has a thread, or the one that started it, ends it");
     const why = named(who, t.scope) ? NAMED : refusal(who, text);
     if (why) return no(why);
     const result = mask(text as string), p = make(who, "note", result), next: Thread = { ...t, updated: p.at, posts: [...t.posts, p], done: { by: p.by, at: p.at } }, kept = keep(next, [{ kind: "post", data: { post: p.id, kind: "note", text: p.text } }, { kind: "done", data: {} }], who);
-    if (!kept) return no(NOT_KEPT);
+    if (!kept) return notKept(t);
     counted(who);
     if (!kept.done) return no("your result is there, but the thread didn't end: read it (board_read)");
     return { ok: true, thread: kept, ...said(result !== text) };
@@ -432,6 +462,7 @@ export function openBoard(o: BoardOptions) {
   /** One of the person's in its thread: what the host says of it, then its words quoted. */
   function personOne(t: Thread, p: Post, r?: Reader): string {
     const x = theirs(t, p);
+    if (!x && p.ended && !t.untrusted) return `${p.id} FROM THE PERSON (it no longer holds: ${p.ended === "done" ? "the person marked the thread done" : "withdrawn"}), ${age(p.at)}:\n${quoted(p.text)}`;
     if (!x) return `${p.id} marked as the person's, but this host has no such post of theirs: don't act on it`;
     const st = x.doubt ? "this host can't vouch for it: don't act on it" : x.ended ? `it no longer holds: ${x.ended.how === "done" ? "the person marked the thread done" : "withdrawn"}` : !o.person!.holds(x) ? "it no longer holds: its date has passed" : r && !isFor(x, r) ? `an instruction ${whom(x)}, not for you` : `an instruction ${whom(x)}${until(x)}`;
     return `${p.id} FROM THE PERSON (${st})${x.changed && !x.ended && !x.doubt ? `, changed ${age(x.changed.at)}` : ""}, ${age(p.at)}:\n${quoted(x.text)}`;
@@ -673,5 +704,5 @@ export function openBoard(o: BoardOptions) {
 
   /** What reads or writes posts here, once a key learned since is masked in them. */
   const fresh = <A extends unknown[], T>(f: (...a: A) => T) => (...a: A): T => { learn(); return f(...a); };
-  return { adopt, latest, post: fresh(post), reply: fresh(reply), claim: fresh(claim), done: fresh(done), list: fresh(list), search: fresh(search), head, render: fresh(render), hasRead, forTurn: fresh(forTurn), startedTurn, compacted, forget, scopesFor, theirs, textOf, words1, gaveTo, personPost: fresh(personPost), personChange: fresh(personChange), personKeep: fresh(personKeep), personWithdraw: fresh(personWithdraw), personDone: fresh(personDone), get person() { learn(); return o.person; }, mask, called, isFor, proposals: fresh(proposals), proposal: fresh(proposal), decide: fresh(decide), stateOf, claimOf, waiting, get: fresh((id: string) => threads.get(id)), see: fresh(seen), onChange: (f: (id: string) => void) => { listeners.push(f); } };
+  return { adopt, leave, latest, post: fresh(post), reply: fresh(reply), claim: fresh(claim), done: fresh(done), list: fresh(list), search: fresh(search), head, render: fresh(render), hasRead, forTurn: fresh(forTurn), startedTurn, compacted, forget, scopesFor, theirs, textOf, words1, gaveTo, personPost: fresh(personPost), personChange: fresh(personChange), personKeep: fresh(personKeep), personWithdraw: fresh(personWithdraw), personDone: fresh(personDone), get person() { learn(); return o.person; }, mask, called, isFor, proposals: fresh(proposals), proposal: fresh(proposal), decide: fresh(decide), stateOf, claimOf, waiting, get: fresh((id: string) => threads.get(id)), see: fresh(seen), onChange: (f: (id: string) => void) => { listeners.push(f); } };
 }
