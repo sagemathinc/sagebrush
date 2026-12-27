@@ -438,20 +438,43 @@ def _pair(a, b, op, reverse=False):
                     return a, None
                 raise
             return t
+        if op == "==" and _apart(a._num, getattr(b, "_num", b)):
+            return _converted(a, b) or _converted(b, a) or (a, None)
         if t[0] is not a and _tower(t[0]) and _sys.modules["_sage_mpoly"]._twice(t[0]) or t[1] is None and (reverse or op == "==" or type(b) is FractionFieldElement):
             return _met(a, b, op, reverse) or t[1] is None and _converted(a, b) or t
         return t
     return _paired(a, b, op, reverse)
 
 
+def _apart(p, q):
+    """Whether p and q are nested polynomials in one variable and each one's coefficient ring has a variable that the
+    other's hasn't.
+
+    EXAMPLES::
+
+        sage: y = QQ['x,z']['y'].gen(); Y = RR['z,w']['y'].gen(); z = Y.parent()('z'); 1/y == 1/Y, z/y == z/Y, 1/Y == z/y
+        (True, True, False)
+    """
+    if type(p).__name__ != "_TowerPolynomial" or type(q).__name__ != "_TowerPolynomial":
+        return False
+    R, S = p._ring, q._ring
+    if R._name != S._name or R._symbolic or S._symbolic:
+        return False
+    a, b = set(R._inner.variable_names()), set(S._inner.variable_names())
+    return not (a <= b or b <= a)
+
+
 def _converted(a, b):
     """The fraction a of nested polynomials and b, a polynomial or fraction in some of a's variables, both in a's
-    field; None where b has another variable. For rings of which none has all the variables in one order.
+    field, by the names of the variables; None where b has another variable, or a coefficient that a's numbers don't
+    have. For rings of which none has all the variables in one order.
 
     EXAMPLES::
 
         sage: y = QQ['x,z']['y'].gen(); x = QQ['y,x'].gen(1); z = QQ['y,z'].gen(1); 1/y + z, 1/y + x, y*x/y == x
         ((z*y + 1)/y, (x*y + 1)/y, True)
+        sage: w = RR['z,w']['y']('z'); 1/y*w, w*(1/y), 1/y*w == w/y
+        (z/y, z/y, True)
         sage: 1/y + QQ['y,t'].gen(1)
         Traceback (most recent call last):
         ...
@@ -459,29 +482,78 @@ def _converted(a, b):
     """
     if not _tower(a) or a._num.parent()._symbolic or type(b).__name__ not in _MEET and type(b).__name__ != "PolynomialInexact":
         return None
-    from _sage_mpoly import _is_fraction, _own_names, _univariate_ring
+    from _sage_mpoly import _is_fraction, _own_names, _ring_kind, _univariate_ring
+    T = a._num.parent()
+    A, names = T._inner, (*T._inner.variable_names(), T._name)
+    B, QQ = A.base_ring(), _sa().QQ
+    place = {n: i for i, n in enumerate(names)}
+    if b.parent().characteristic() != T.characteristic() or len(place) < len(names):
+        return None
 
-    def names(p):
-        """The names of the variables that occur in p."""
+    def number(c):
+        """The number c in B: itself, or a rational number."""
+        P = getattr(c, "parent", _sa().ZZ.one().parent)()
+        if P is B or P == B:
+            return c
+        if B.characteristic():
+            if _ring_kind(P) != "mod" and P is not _sa().ZZ:
+                raise TypeError("no element of %s: %s" % (B, c))
+            return B(int(c))
+        if _ring_kind(P) == "complex":
+            if c.imag():
+                raise TypeError("no element of %s: %s" % (B, c))
+            c = c.real()
+        return B(QQ(c))
+
+    def ring(p):
+        return p._ring if type(p).__name__ == "MPolynomial" else _univariate_ring(p)
+
+    def terms(p):
+        """{exponents of the variables in names: number}, None if a coefficient of p is a fraction."""
         if _is_fraction(p):
-            return names(p.numerator()) | names(p.denominator())
-        R = p._ring if type(p).__name__ == "MPolynomial" else _univariate_ring(p)
-        if R is None:
-            return set()  # (a number)
-        own, found = _own_names(R), set()
+            if p.denominator() != 1:
+                return None
+            p = p.numerator()
+        S = ring(p)
+        if S is None:
+            return {(0,) * len(names): number(p)}
+        own, found = _own_names(S), {}
         for e, c in p.dict().items() if hasattr(p, "dict") else enumerate(p.list()):
             if c:
-                found.update(n for n, i in zip(own, e if hasattr(e, "__len__") else (e,)) if i)
-                found |= names(c)
+                inner = terms(c)
+                if inner is None:
+                    return None
+                e = [(place[n], int(i)) for n, i in zip(own, e if hasattr(e, "__len__") else (e,)) if i]
+                for t, k in inner.items():
+                    t = list(t)
+                    for n, i in e:
+                        t[n] += i
+                    t = tuple(t)
+                    found[t] = found[t] + k if t in found else k
         return found
-    R = a._num.parent()
-    if b.parent().characteristic() != R.characteristic() or not names(b) <= {R._name, *R._inner.variable_names()}:
-        return None
-    if _is_fraction(b):
-        n, d = a._coerce(b.numerator()), a._coerce(b.denominator())
-        return None if n is None or not d else (a, n / d)
-    c = a._coerce(b)
-    return (a, c) if c is not None or type(b).__name__ == "_TowerPolynomial" and b._ring._name == R._name else None  # (None: b's own operator)
+
+    def value(p):
+        """p in the field of a."""
+        t = terms(p)
+        if t is not None:
+            rows = {}
+            for e, c in t.items():
+                rows.setdefault(e[-1], {})[e[:-1] if len(e) > 2 or type(A).__name__ == "MPolynomialRing_" else e[0]] = c
+            return FractionFieldElement(T({i: A(r) for i, r in rows.items()}), T(1), False)
+        if _is_fraction(p):
+            return value(p.numerator()) / value(p.denominator())
+        own, r = _own_names(ring(p)), value(0)
+        for e, c in p.dict().items() if hasattr(p, "dict") else enumerate(p.list()):
+            m = value(c)
+            for n, i in zip(own, e if hasattr(e, "__len__") else (e,)):
+                if i:
+                    m = m * (T.gen() if n == T._name else T(A.gens()[place[n]])) ** int(i)
+            r = r + m
+        return r
+    try:
+        return a, value(b)
+    except (KeyError, TypeError, ValueError, OverflowError):
+        return None  # (another variable, or a number that isn't in B)
 
 
 _MEET = frozenset(("MPolynomial", "MFraction", "_TowerPolynomial", "FractionFieldElement", "Polynomial", "Polynomial_ff", "Polynomial_nf"))

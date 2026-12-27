@@ -541,7 +541,14 @@ class _TowerPolynomial:
 
             sage: t = QQ['s']['x'].gen(); z = QQ['s','x']['y','z'].gen(1); t - 1/(z + 1), (z + z)/t, t*z/t == z
             ((x*z + (x - 1))/(z + 1), 2*z/x, True)
+            sage: f = 1/QQ['z,x']['y'].gen(); w = AA['z,w']['y'].gen(); w - f
+            (y^2 - 1)/y
         """
+        if type(other) is _frac.FractionFieldElement and _frac._apart(self, other._num):
+            t = _frac._pair(other, self, op, True)  # (by the names of the variables)
+            if t[1] is None:
+                raise TypeError("no common parent of %r and %r" % (self._ring, other.parent()))
+            return t[1], t[0]
         try:
             t = self._paired(other, op)
         except (TypeError, ValueError):
