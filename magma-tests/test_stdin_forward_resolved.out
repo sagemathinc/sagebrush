@@ -1,0 +1,57 @@
+5
+
+K(
+    b: true
+)
+>>   f := 5; return f;
+     ^
+Runtime error in :=: Forward declared variable must be resolved to a user 
+program
+5
+5
+1
+2
+2 11
+2 7
+6
+true
+Unresolved user program
+5
+2
+2
+
+>> forward a, b; b := a; b;
+                 ^
+Runtime error in :=: Forward declared variable must be resolved to a user 
+program
+Unresolved user program
+
+>> forward c; c := c; c;
+              ^
+Runtime error in :=: Forward declared variable must be resolved to a user 
+program
+Unresolved user program
+Univariate Polynomial Ring in x over Integer Ring
+
+>> forward e; e, g := Quotrem(7, 2); e;
+              ^
+Runtime error in :=: Forward declared variable must be resolved to a user 
+program
+Unresolved user program
+1 3
+1 2
+1 2
+
+>> p(2 : bad := 0); print p(3);
+    ^
+Runtime error in procedure call: No parameters are possible
+
+>> p(2 : bad := 0); print p(3);
+                           ^
+Runtime error: Attempt to call user procedure as a function
+
+
+>> if false then function Q(n) return n; end function; end if; print Q(6);
+                                                                      ^
+Runtime error: Attempt to call user procedure as a function
+

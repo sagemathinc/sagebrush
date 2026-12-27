@@ -90,7 +90,9 @@ try {
     ok(/./.test(await err(P, `t.kept().then(() => t.exportPrivate("pkcs8"))`) ?? "") && /./.test(await err(P, `t.exportPrivate("jwk")`) ?? "") && /./.test(await err(P, `t.exportPrivate("raw")`) ?? ""), "K-2: exportKey of its private half fails (pkcs8, jwk, raw)");
     await go(P, site + "/");
     ok((await P.ev(`t.deviceKey().then((d) => [...d.publicRaw].join(","))`)) === a && a.split(",").length === 32, "K-3: the same key after a reload");
-    ok((await P.ev(`JSON.stringify(Object.keys(localStorage)).includes("x25519") || JSON.stringify(Object.values(localStorage)).length > 4000`)) === false, "K-4: nothing of the key in localStorage");
+    // (the room signed-in.ts keeps is left out of the count by its name, and is spaces only)
+    const stored = await P.ev(`(() => { const { "sagebrush-signed-in-room": room = "", ...rest } = { ...localStorage }; return { room: /^ *$/.test(room), named: JSON.stringify(Object.keys(localStorage)).includes("x25519"), size: JSON.stringify(Object.values(rest)).length }; })()`);
+    ok(stored.room && !stored.named && stored.size <= 4000, "K-4: nothing of the key in localStorage", stored);
     const noFallback = await P.ev(`t.withoutX25519()`);
     ok(/can't hold a Sagebrush device key/.test(noFallback?.message ?? "") && noFallback.kept === false, "K-5: without WebCrypto X25519, a plain failure and no key kept", noFallback);
   }
@@ -596,7 +598,8 @@ try {
       }
       signedIn = true;
     }
-    // (two tabs of the new person: the second one's answer comes first, Pair pressed in the first)
+    // (two tabs of the new person: the second one's answer comes first, Pair pressed in the first.
+    //  The last person's own tab may ask in between, and be the one that waits: the new host is there already then)
     {
       const P0 = await fresh("acct-1"); await P0.ev(`h.plant(${JSON.stringify({ id: H2.keys.id, name: "box two", key: "A".repeat(43), port: 9, paired: 1 })})`);
       const X = await B.tab(); acct = "acct-1"; signedIn = true; await go(X, pairingUrl(site, H2.pairing().query)); await seen(X, `!!${YES}`, 5000); await new Promise((r) => setTimeout(r, 500));
@@ -604,7 +607,7 @@ try {
       const T1 = await B.tab(); await go(T1, pairingUrl(site, H.pairing().query)); await until(() => free.length === 1, 5000);
       await seen(T1, `!!${YES}`, 5000); await T1.ev(`${YES}.click()`);
       const T2 = await B.tab(); await go(T2, site + "/agents/");
-      ok(await seen(T2, `localStorage.getItem("sb-hosts-owner") === "acct-2" && h.records().length === 0`, 5000), "E-8: a new person's second tab hears first who they are, and the last one's hosts go");
+      ok(await seen(T2, `localStorage.getItem("sb-hosts-owner") === "acct-2" && !h.records().some((r) => r.name === "box two")`, 5000), "E-8: a new person's second tab hears first who they are, and the last one's hosts go");
       ok(await seen(X, `!document.querySelector("dialog.sb-hosts-dlg")`, 5000), "E-8: …the last person's own pairing link, left open in a tab, goes too");
       await new Promise((r) => setTimeout(r, 300)); free[0]();
       ok(await seen(T1, `h.records().length === 1 && h.records()[0].name === "lab box"`, 10_000), "E-8: …and the pairing under way in their first tab goes on", await T1.ev(`document.querySelector("dialog.sb-hosts-dlg .sb-hosts-msg")?.textContent ?? document.getElementById("toast").textContent`));
@@ -850,6 +853,8 @@ try {
   }
   // ---- Sign out with a note or a post for all the person's agents that no host has (sign-out.ts, onlyHere): asked first
   {
+    // (the pages the rows before left open would settle a sign-out themselves, at a moment of their own)
+    for (const t of (await B.send("Target.getTargets")).targetInfos) if (t.type === "page" && t.url.startsWith(site)) await B.send("Target.closeTarget", { targetId: t.targetId });
     signedIn = true; logoutFails = false;
     const A = await B.tab(); await go(A, site + "/agents/"); await seen(A, `!!document.querySelector(".sbacct-btn")`, 5000);
     const dbs = () => A.ev(`indexedDB.databases().then((l) => l.some((d) => d.name === "sagebrush-global-v1"))`);
@@ -867,7 +872,7 @@ try {
       const l1 = logouts, k = A.loads; await signOut(A); const out = await until(() => logouts === l1 + 1, 5000); if (out) await settle(A, k);
       ok(out && !(await A.ev(`sessionStorage.getItem("asked-out")`)) && !(await dbs()), `G-${n}: ${what}: not asked`);
     }
-    // (the browser's answer comes too late, or it can't read what it has: it isn't known, so the person is asked, and told so)
+    // (the browser's answer doesn't come, or it can't read what it has: it isn't known, so the person is asked, and told so)
     for (const [n, how] of [[5, "late"], [6, "fails"]]) {
       signedIn = true; const m = A.loads; await A.send("Page.reload", {}); await settle(A, m); await seen(A, `!!document.querySelector(".sbacct-btn")`, 5000);
       await put([{ id: "a", rec: {}, got: 1 }]); await answer(false); await A.ev(`o.reading("${how}")`);
@@ -905,20 +910,64 @@ try {
       ok(s6.startsWith("true,,"), "G-8: …after a sign-out the next account is asked", s6);
       await A.ev(`h.forget()`);
       // (written signed out, after a sign-out's own deletion and before its answer was heard: whoever is seen next is asked)
-      const lost = async () => { await A.ev(`h.forget()`); await A.ev(`(localStorage.setItem("sb-hosts-leaving", JSON.stringify({ at: Date.now(), of: "acct-1", gone: true })), true)`); await put([{ id: "a", rec: {}, got: 1 }, { id: "b", rec: {}, got: 1, there: true }]); };
-      const rows = () => A.ev(`new Promise((r) => { const q = indexedDB.open("sagebrush-global-v1", 1); q.onupgradeneeded = () => { q.transaction.abort(); }; q.onerror = () => r(0); q.onsuccess = () => { const c = q.result.transaction("records").objectStore("records").count(); c.onsuccess = () => { q.result.close(); r(c.result); }; }; })`);
+      // (…and the page itself asks who is signed in, a second after it is loaded or 1.5 s after a sign-out: that done first, for its
+      //  answer would settle what follows, rightly, in the middle of it)
+      const forgotten = async () => { await A.ev(`h.forget()`); await new Promise((r) => setTimeout(r, 1700)); await itsOwn(); };
+      const lost = async () => { await forgotten(); await A.ev(`(localStorage.setItem("sb-hosts-leaving", JSON.stringify({ at: Date.now(), of: "acct-1", gone: true })), true)`); await put([{ id: "a", rec: {}, got: 1 }, { id: "b", rec: {}, got: 1, there: true }]); };
+      const ids = () => A.ev(`new Promise((r) => { setTimeout(r, 5000, "no answer: its deletion waits, maybe"); const q = indexedDB.open("sagebrush-global-v1", 1); q.onupgradeneeded = () => { q.transaction.abort(); }; q.onerror = () => r(""); q.onsuccess = () => { const c = q.result.transaction("records").objectStore("records").getAllKeys(); c.onsuccess = () => { q.result.close(); r(c.result.join(" ")); }; }; })`);
+      const rows = async () => { const l = await ids(); return l.startsWith("no answer") ? l : l.split(" ").filter(Boolean).length; };
       // (with room for the mark again)
       const m9 = A.loads; await A.send("Page.reload", {}); await settle(A, m9); await itsOwn();
       for (const who of ["acct-1", "acct-2"]) {
-        await lost(); const got = await A.ev(`h.seen("${who}", true)`), now = [await mark(), await rows()];
-        ok(got[0] === "in" && got[1] === who && now.join() === "1,1", `G-9: written after a sign-out whose answer was lost, then ${who === "acct-1" ? "the same account" : "another one"} is signed in: it stays and waits for their word, and what a host has goes`, [got, now]);
+        await lost(); const got = await A.ev(`h.seen("${who}", true)`), now = [await mark(), await ids()];
+        ok(got[0] === "in" && got[1] === who && now.join() === "1,a", `G-9: written after a sign-out whose answer was lost, then ${who === "acct-1" ? "the same account" : "another one"} is signed in: it stays and waits for their word, and what a host has goes`, [got, now]);
       }
       for (const who of [null, "acct-2"]) {
-        await lost(); await A.ev(`o.reading("late")`); const got = await A.ev(`h.seen(${JSON.stringify(who)}, true)`), n = await rows();
-        ok(got[0] === "unsure" && n === 2, `G-9: …and where the browser takes more than 3 s to say what it has, ${who ? "somebody signed in" : "nobody signed in"}: nothing is deleted, it's asked again`, [got, n]);
+        await lost(); await A.ev(`o.reading("late") && o.still()`);
+        await A.ev(`(window.got = null, h.seen(${JSON.stringify(who)}, true).then((r) => { window.got = r; }), true)`);
+        // (asked, and no answer: it waits for 3 s of the page's own clock, no less and no more)
+        const asked = await seen(A, `o.waiting() === 1`, 5000); await A.ev(`o.pass(2999)`); await new Promise((r) => setTimeout(r, 300)); const early = await A.ev(`window.got`);
+        await A.ev(`o.pass(1)`); await seen(A, `window.got !== null`, 5000); const got = await A.ev(`window.got`), n = await ids();
+        ok(asked && early === null && got?.[0] === "unsure", `G-9: …it waits 3 s for the browser to say what it has, ${who ? "somebody signed in" : "nobody signed in"}`, [asked, early, got]);
+        // (…and its answer, once it comes, isn't acted on any more)
+        const read = await A.ev(`o.readNow()`); await new Promise((r) => setTimeout(r, 300)); const then = await ids();
+        ok(got?.[0] === "unsure" && n === "a b" && read > 0 && then === "a b", `G-9: …and where the browser takes more than 3 s to say what it has, ${who ? "somebody signed in" : "nobody signed in"}: nothing is deleted, it's asked again`, [got, n, read, then, await A.ev(`o.gone()`)]);
         const m10 = A.loads; await A.send("Page.reload", {}); await settle(A, m10); await itsOwn();
       }
-      await A.ev(`h.forget()`);
+      // (another tab writes to the copy, or deletes it, after this page has looked at it)
+      const clean = async () => { const n = A.loads; await A.send("Page.reload", {}); await settle(A, n); await A.until(`window.ready === true && !h.asking()`, 10_000); };
+      const left = async (rows) => { await forgotten(); await A.ev(`(localStorage.setItem("sb-hosts-leaving", JSON.stringify({ at: Date.now(), of: "acct-1", gone: true })), true)`); if (rows) await put(rows); };
+      for (const who of [null, "acct-1", "acct-2"]) {
+        await clean(); await left([{ id: "b", rec: {}, got: 1, there: true }]); await A.ev(`o.between("writes")`);
+        const got = await A.ev(`h.seen(${JSON.stringify(who)}, true)`), n = await rows(), m = await mark();
+        ok(got[0] === (who ? "in" : "out") && n === 1 && m === (who ? "1" : null), `G-10: a note written as that is settled, ${who ? `${who} signed in` : "nobody signed in"}: it stays${who ? " and waits for their word" : ""}`, [got, n, m]);
+        // (they don't say, and are signed out by the site; then somebody signs in)
+        const out = await A.ev(`h.seen(null, true)`), n1 = await rows(), next = await A.ev(`h.seen("acct-3", true)`), n2 = await rows(), m2 = await mark();
+        ok(out[0] === "out" && n1 === 1 && next[0] === "in" && n2 === 1 && m2 === "1", "G-10: …nobody says whose it is, nobody is signed in, and then another one is: it's there still, and waits for their word", [out, n1, next, n2, m2]);
+      }
+      // (written while what a host has is being taken out: behind that, with nothing of nobody's there before)
+      for (const who of ["acct-1", "acct-2"]) {
+        await clean(); await left(Array.from({ length: 500 }, (_, i) => ({ id: `b${i}`, rec: {}, got: 1, there: true }))); await A.ev(`o.behind()`);
+        const got = await A.ev(`h.seen("${who}", true)`), m = await mark(); let n = 0; for (let i = 0; i < 60 && (n = await rows()) !== 1; i++) await new Promise((r) => setTimeout(r, 50));
+        const next = await A.ev(`h.seen("acct-3", true)`), n1 = await rows();
+        ok(got[0] === "in" && m === "1" && n === 1 && next[0] === "in" && n1 === 1, `G-10: …written behind what is taken out then, ${who} signed in: it waits for their word, also as another one signs in`, [got, m, n, next, n1]);
+      }
+      for (const who of ["acct-1", "acct-2"]) {
+        await clean(); await left([{ id: "w", rec: { kind: "host", data: { linked: true } }, got: 1 }, { id: "a", rec: {}, got: 1 }]);
+        const got = await A.ev(`h.seen("${who}", true)`), n = await rows();
+        ok(got[0] === "in" && n === 1, `G-10: …what the page itself said of the last hosts isn't kept with the notes, ${who} signed in`, [got, n]);
+      }
+      for (const who of [null, "acct-1"]) {
+        await clean(); await left([{ id: "a", rec: {}, got: 1 }]); await A.ev(`o.between("deletes")`);
+        const got = await A.ev(`h.seen(${JSON.stringify(who)}, true)`), t = await A.ev(`o.tables()`);
+        ok(got[0] === (who ? "in" : "out") && t !== "", `G-11: the copy deleted by another tab as that is settled, ${who ? "somebody signed in" : "nobody signed in"}: none without its tables is left`, [got, t]);
+      }
+      for (const who of [null, "acct-1"]) {
+        await clean(); await left(null); const was = await A.ev(`o.tables(true)`);
+        const got = await A.ev(`h.seen(${JSON.stringify(who)}, true)`), t = await A.ev(`o.tables()`);
+        ok(was === "" && got[0] === (who ? "in" : "out") && t !== "", `G-11: …one left so before, ${who ? "somebody signed in" : "nobody signed in"}: it's settled, and that one goes`, [was, got, t]);
+      }
+      await clean(); await A.ev(`h.forget()`);
       signedIn = true;
     }
     // (Sign out everywhere: from its dialog, the same question)

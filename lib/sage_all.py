@@ -52,6 +52,12 @@ __all__ = [
     "EllipticCurve_from_j",
     "Newforms",
     "newform_orbits",
+    "EtaGroup",
+    "EtaProduct",
+    "EisensteinForms",
+    "delta_qexp",
+    "eisenstein_series_qexp",
+    "victor_miller_basis",
     "HilbertModularForms",
     "NumberField",
     "QuadraticField",
@@ -3129,7 +3135,8 @@ def is_prime(n, proof=None):
             # (a number field's element is prime when its ideal in the maximal order is a prime ideal, as Sage's
             # NumberFieldElement.is_prime: 0, units and non-integral elements are not)
             return _nf_element_is_prime(ring, n)
-        if getattr(ring, "_is_generic_field", False) or getattr(ring, "is_field", lambda: False)():
+        # (an expression is tested by the integer it is: is_prime(SR(7)) is True, though SR is a field)
+        if ring is not SR and (getattr(ring, "_is_generic_field", False) or getattr(ring, "is_field", lambda: False)()):
             import warnings
             warnings.warn("Testing primality in %s, which is a field, hence the result will always be False. Using n.is_prime() instead will silence this warning." % ring, UserWarning)
             return False
@@ -3246,7 +3253,7 @@ def _the_integer(n):
         # (known to finitely many digits only: no integer is singled out)
         raise TypeError("a p-adic number is not exactly an integer")
     if kind == "RealIntervalElement":
-        if n._lo != n._hi or n._lo.denominator != 1:
+        if n._lo != n._hi or type(n._lo) is float or n._lo.denominator != 1:
             raise ValueError("unable to convert interval %s to an integer" % n)
         return int(n._lo)
     if kind == "_TowerPolynomial" and n.degree() <= 0:
@@ -6168,6 +6175,7 @@ def _sine_of_pi(G, lo, hi):
 
 def _interval_factorial(x):
     """An interval holding Gamma(y + 1) for each y in x."""
+    x._finite()
     lo, hi = x._lo + 1, x._hi + 1
     F = x.parent()
     if min(_math.floor(hi), 0) >= lo:

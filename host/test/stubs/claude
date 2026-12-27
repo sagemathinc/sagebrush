@@ -27,7 +27,8 @@
 //               of 120,000 characters; "askhold C": three times, all at once. What was answered goes to $STUB_LOG.
 //   "toolfail P" a Write tool call to P whose result is an error (nothing written)
 //   otherwise   a reply quoting the text, streamed in two pieces, then the whole message
-// While the file $STUB_HOLD is there, the reply to a message with its words in it stops after its first piece. With CLAUDE_CONFIG_DIR set, each result is appended to the session's transcript where Claude Code keeps it
+// While the file $STUB_HOLD is there, the reply to a message with its words in it stops after its first piece; what is
+// then written to the file $STUB_HOLD.more comes as further pieces of it. With CLAUDE_CONFIG_DIR set, each result is appended to the session's transcript where Claude Code keeps it
 // (projects/<the folder's name>/<session>.jsonl; a name over 200 characters cut, with a short hash after it), and
 // --resume needs that transcript to be there. With $STUB_REQUESTS set, each message handled appends a line there,
 // {model, text}: the model its request would have been sent with.
@@ -62,6 +63,7 @@ const result = (m) => { if (transcript) appendFileSync(transcript, JSON.stringif
 // (read without asking first whether it's there: a suite removes it at any moment, and a throw here would leave the
 //  turn running for ever, with no result and no exit)
 const held = (text) => { try { return !!process.env.STUB_HOLD && text.includes(readFileSync(process.env.STUB_HOLD, "utf8")); } catch (e) { if (e.code === "ENOENT") return false; process.stderr.write(`stub: ${e.message}\n`); process.exit(4); } };
+const more = () => { try { return readFileSync(`${process.env.STUB_HOLD}.more`, "utf8"); } catch (e) { if (e.code === "ENOENT") return ""; process.stderr.write(`stub: ${e.message}\n`); process.exit(4); } };
 
 const asks = !argv.includes("--dangerously-skip-permissions"), mode = asks ? opt("--permission-mode") : "bypassPermissions";
 const answers = new Map(), rules = new Set();
@@ -161,7 +163,11 @@ async function handle(given) {
   if (text === "think twice") for (const s of ["one", "two"]) out({ type: "assistant", message: { id: `${id}k`, content: [{ type: "thinking", thinking: `thought ${s}` }] } });
   out({ type: "stream_event", event: { type: "message_start", message: { id } } });
   out({ type: "stream_event", event: { type: "content_block_delta", index: 0, delta: { type: "text_delta", text: reply.slice(0, 5) } } });
-  while (held(text)) await sleep(20);
+  for (let told = 0; held(text); await sleep(20)) {
+    const all = more();
+    if (all.length > told) out({ type: "stream_event", event: { type: "content_block_delta", index: 0, delta: { type: "text_delta", text: all.slice(told) } } });
+    told = all.length;
+  }
   out({ type: "stream_event", event: { type: "content_block_delta", index: 0, delta: { type: "text_delta", text: reply.slice(5) } } });
   out({ type: "stream_event", event: { type: "message_stop" } });
   const content = [...(text.startsWith("think") && text !== "think twice" ? [{ type: "thinking", thinking: "stub thinking" }] : []), { type: "text", text: reply }];

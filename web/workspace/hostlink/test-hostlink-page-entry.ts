@@ -99,6 +99,8 @@ let free = () => {};
 const held = () => new Promise<undefined>((r) => { free = () => r(undefined); });
 let sockets = 0;
 class Counted { constructor() { sockets++; throw new Error("counted, not opened"); } }
+const late: (() => void)[] = [], gone: string[] = [];
+let clock = 0, timers: { at: number; run: () => void }[] = [], realTimeout: typeof setTimeout | null = null;
 const results: Record<string, unknown> = {};
 const later = (name: string, p: Promise<unknown>) => { results[name] = null; void p.then((r) => { results[name] = r; }, (e) => { results[name] = { threw: String(e) }; }); };
 (window as any).o = {
@@ -137,16 +139,75 @@ const later = (name: string, p: Promise<unknown>) => { results[name] = null; voi
     // (a turn later: how each link ended is a promise's answer)
     window.fetch = (async (u: RequestInfo, i?: RequestInit) => { await new Promise((r) => setTimeout(r)); if (String(u) === "/auth/logout") sessionStorage.setItem("asked", JSON.stringify({ records: hostRecords().length, ended: links.map((l) => l.ended?.reason) })); return real(u, i); }) as typeof fetch;
   },
-  /** from now on, the global records here are read in 3.1 s ("late"), or can't be */
+  /** from now on, the global records here are read only once readNow() says so ("late"), or can't be; and what is deleted
+   *  of them is noted */
   reading(how: "late" | "fails") {
-    const real = IDBObjectStore.prototype.getAll;
+    const real = IDBObjectStore.prototype.getAll, del = IDBCursor.prototype.delete, drop = indexedDB.deleteDatabase;
+    const by = (what: string) => void gone.push(`${what} by ${(new Error().stack ?? "").split("\n").slice(3, 8).map((l) => l.trim().split(" ")[1]).join(" < ")}`);
+    IDBCursor.prototype.delete = function (this: IDBCursor) { by(String(this.primaryKey)); return del.call(this); };
+    indexedDB.deleteDatabase = function (this: IDBFactory, name: string) { by(name); return drop.call(indexedDB, name); };
     IDBObjectStore.prototype.getAll = function (this: IDBObjectStore, ...a: any[]) {
       if (this.name !== "records") return (real as any).apply(this, a);
       const r = (real as any).apply(this, a), its: any = { result: undefined };
-      if (how === "late") r.onsuccess = () => setTimeout(() => { its.result = r.result; its.onsuccess?.(); }, 3100); else setTimeout(() => its.onerror?.());
+      if (how === "late") r.onsuccess = () => late.push(() => { its.result = r.result; its.onsuccess?.(); }); else setTimeout(() => its.onerror?.());
       return its;
     } as typeof real;
     return true;
+  },
+  /** every reading that waits is answered: how many */
+  readNow: () => { const l = late.splice(0); for (const f of l) f(); return l.length; },
+  waiting: () => late.length,
+  gone: () => gone,
+  /** the page's clock stands still: what it sets for a second or more from now on runs only as pass() reaches it */
+  still() {
+    const real = realTimeout = window.setTimeout;
+    window.setTimeout = ((f: () => void, ms = 0, ...a: unknown[]) => { if (ms < 1000) return real.call(window, f, ms, ...a); timers.push({ at: clock + ms, run: f }); return real.call(window, () => {}, 0); }) as typeof setTimeout;
+    return true;
+  },
+  /** that clock goes on by `ms` (what the page sets after this is the browser's own again): how many timers that ran */
+  pass(ms: number) {
+    if (realTimeout) { window.setTimeout = realTimeout; realTimeout = null; }
+    clock += ms;
+    const due = timers.filter((t) => t.at <= clock); timers = timers.filter((t) => t.at > clock);
+    for (const t of due) t.run();
+    return due.length;
+  },
+  /** the next time this page has looked at the global copy and goes on to change or delete it: first, as another tab, a note
+   *  is written to it ("writes"), or it's deleted ("deletes") */
+  between(what: "writes" | "deletes") {
+    const F = indexedDB, name = "sagebrush-global-v1", open = F.open, del = F.deleteDatabase; let opened = 0, done = false;
+    const act = () => new Promise<void>((ok) => {
+      if (what === "deletes") { const q = del.call(F, name); q.onsuccess = () => ok(); return; }
+      const q = open.call(F, name, 1); q.onsuccess = () => { const t = q.result.transaction("records", "readwrite"); t.objectStore("records").put({ id: "late", rec: {}, got: 1 }); t.oncomplete = () => { q.result.close(); ok(); }; };
+    });
+    const first = (real: any) => ((n: string, ...a: any[]) => {
+      if (n !== name || done || (real === open && !opened++)) return real.call(F, n, ...a);
+      done = true; F.open = open; F.deleteDatabase = del;
+      const q: any = {};
+      void act().then(() => { const w = real.call(F, n, ...a); for (const k of ["onsuccess", "onerror", "onblocked", "onupgradeneeded"]) w[k] = (e: Event) => { q.transaction = w.transaction; try { q.result = w.result; } catch {} q[k]?.(e); }; });
+      return q;
+    }) as any;
+    F.open = first(open); F.deleteDatabase = first(del);
+    return true;
+  },
+  /** the next time this page takes out of the global copy what a host has: a note that another tab writes to it meanwhile, which
+   *  waits its turn behind that */
+  behind() {
+    const P = IDBObjectStore.prototype, real = P.openCursor;
+    P.openCursor = function (this: IDBObjectStore, ...a: any[]) {
+      if (this.name === "records") {
+        P.openCursor = real;
+        const q = indexedDB.open("sagebrush-global-v1", 1); q.onsuccess = () => { const t = q.result.transaction("records", "readwrite"); t.objectStore("records").put({ id: "late", rec: {}, got: 1 }); t.oncomplete = () => q.result.close(); };
+      }
+      return (real as any).apply(this, a);
+    } as typeof real;
+    return true;
+  },
+  /** the tables of the global copy ("": it has none, null: there is no copy); `hollow`: one without any is made first */
+  async tables(hollow = false): Promise<string | null> {
+    if (hollow) await new Promise<void>((ok) => { const q = indexedDB.deleteDatabase("sagebrush-global-v1"); q.onsuccess = () => { const o = indexedDB.open("sagebrush-global-v1", 1); o.onsuccess = () => { o.result.close(); ok(); }; }; });
+    if (!(await indexedDB.databases()).some((d) => d.name === "sagebrush-global-v1")) return null;
+    return new Promise((ok) => { const o = indexedDB.open("sagebrush-global-v1"); o.onsuccess = () => { const l = [...o.result.objectStoreNames].join(); o.result.close(); ok(l); }; });
   },
   /** a first device key here, or a host's chat kept, with another tab's sign-out heard just as the write is under way
    *  (`when` "write"; its deletion was done before) or as the database is still being opened ("open"): what's left */
