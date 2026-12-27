@@ -19,7 +19,7 @@ import { inParts } from "./test-parts.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-const mine = await inParts(import.meta.url, 4, 87);
+const mine = await inParts(import.meta.url, 4, 92);
 let fails = 0, checks = 0;
 const ok = (id, cond, msg, detail) => {
   checks++;
