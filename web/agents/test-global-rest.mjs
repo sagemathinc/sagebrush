@@ -1,0 +1,60 @@
+// Three browsers of the person's and two hosts that carry between them, each often away: they open things, take them out of
+// the history, clear it, bookmark, take off, rename and sort, in a random order. In the end all have the same, nothing more is
+// written, what is shown is what should be, and nothing that was cleared or taken off is left anywhere.
+//   bun web/agents/test-global-rest.mjs [runs] [first seed]
+// ci: checks.1 order=99 runner=bun
+import { join } from "node:path";
+import { check, tempHome } from "../../host/test/kit.mjs";
+import { openGlobal } from "../../host/src/global/store.ts";
+import { openHistory } from "./global/history.ts";
+import { openMarks } from "./global/marks.ts";
+import { openOrders } from "./global/orders.ts";
+import { browser, clock } from "./test-global-kit.mjs";
+
+const { ok, done } = check("global-rest"), home = tempHome(), RUNS = Number(process.argv[2] ?? 25), FIRST = Number(process.argv[3] ?? 1), PJ = `pj-${"a".repeat(16)}`;
+/** a random number below n, the same for one seed */
+const dice = (s) => (n) => { s = (s + 0x6d2b79f5) | 0; let t = Math.imul(s ^ (s >>> 15), 1 | s); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) % n; };
+const now = () => Date.now() + clock.ahead, at = (i) => `lite:~/thing-${i}.md`, THINGS = 6;
+
+async function run(seed) {
+  const d = dice(seed), said = [], P = await Promise.all([0, 1, 2].map(() => browser()));
+  const G = [0, 1].map((i) => openGlobal({ dir: join(home, `${seed}-${i}`), macKey: new Uint8Array(32).fill(7), signers: () => [P[0].key.key], now }));
+  for (const a of P) for (const b of P) if (a !== b) await a.copy.vouch(b.copy.key, true);
+  const H = P.map((p, i) => openHistory(p.copy, { name: `Device ${i}`, now })), M = P.map((p) => openMarks(p.copy, now)), O = P.map((p) => openOrders(p.copy));
+  // what should be shown: which removals each copy has heard of, and which each visit's browser had
+  const heard = [...P, ...G].map(() => new Set()), visits = [], removals = [];
+  const recs = (c) => [...c.all()].map((k) => k.rec), join1 = (a, b) => { for (const x of heard[a]) heard[b].add(x); };
+  const meet = async (p, g) => { await P[p].copy.add(recs(G[g]), `host${g}`); G[g].add(recs(P[p].copy), "page"); join1(3 + g, p); join1(p, 3 + g); };
+  const steps = 40 + d(40);
+  for (let i = 0; i < steps; i++) {
+    const p = d(3), x = d(THINGS), what = d(16); clock.ahead += d(3) * 1000; said.push([p, x, what]);
+    if (what < 4) { H[p].saw({ kind: "file", to: at(x), title: `thing-${x}.md` }); visits.push({ x, knew: new Set(heard[p]) }); }
+    else if (what < 6) await H[p].flush();
+    else if (what === 6 || what === 7) { const n = removals.length; removals.push({ x: what === 6 && d(2) ? undefined : x }); const r = removals[n].x === undefined ? H[p].clear() : H[p].remove(at(x)); heard[p].add(n); await r; }
+    else if (what < 10) await M[p].set({ kind: "file", to: at(x), title: `thing-${x}.md`, lines: `words ${i}` });
+    else if (what === 10) await M[p].remove(at(x));
+    else if (what === 11) { const m = M[p].all().find((m) => m.to === at(x)); if (m) await M[p].move(m.to, { ...m, to: at(d(THINGS)) }); }
+    else if (what === 12) await O[p].set(PJ, ["a", "b", "c"].slice(d(3)));
+    else await meet(p, d(2));
+  }
+  const ids = (l) => l.map((c) => c.ids().join()), all = [...P.map((p) => p.copy), ...G], round = async () => { for (const h of H) if (h.waits()) await h.flush(); for (const g of [0, 1]) for (const p of [0, 1, 2]) await meet(p, g); };
+  let rounds = 0; for (let was; rounds < 15 && was !== ids(all).join("|"); rounds++) { was = ids(all).join("|"); await round(); }
+  const should = [...new Set(visits.filter((v) => removals.every((r, n) => (r.x !== undefined && r.x !== v.x) || v.knew.has(n))).map((v) => v.x))].sort().join();
+  const list = (h) => JSON.stringify(h.all().map((x) => [x.to, x.device, x.at])), shown = (h) => [...new Set(h.all().map((x) => Number(/-(\d)/.exec(x.to)[1])))].sort().join();
+  const wrong = [];
+  if (rounds >= 15 || H.some((h) => h.waits())) wrong.push("not at rest");
+  if (new Set(ids(all)).size !== 1) wrong.push("not the same records");
+  if (new Set(H.map(list)).size !== 1 || new Set(M.map((m) => JSON.stringify(m.all()))).size !== 1 || new Set(O.map((o) => JSON.stringify([...o.all()]))).size !== 1) wrong.push("not the same lists");
+  if (shown(H[0]) !== should) wrong.push(`the history shows ${shown(H[0])}, and should ${should}`);
+  // (and nothing that isn't shown is in a record of any copy)
+  const kept = (c, kind) => JSON.stringify([...c.all()].filter((k) => k.rec.kind === kind).map((k) => k.rec.data)), there = (s) => new Set([...s.matchAll(/thing-(\d)/g)].map((m) => Number(m[1])));
+  for (const c of all) { if ([...there(kept(c, "seen"))].sort().join() !== should) wrong.push("a visit that was taken out is in a record"); if ([...there(kept(c, "mark"))].some((x) => !M[0].all().some((m) => m.to.includes(`thing-${x}`) || m.title === `thing-${x}.md`))) wrong.push("a bookmark that was taken off is in a record"); }
+  await H[d(3)].clear(); for (const m of M[1].all()) await M[1].remove(m.to);
+  for (let i = 0; i < 3; i++) await round();
+  if (all.some((c) => /thing-|words/.test(JSON.stringify(recs(c)))) || P.some((p) => /thing-|words/.test(JSON.stringify([...p.db.rows.values()])))) wrong.push("something is left once all was cleared");
+  for (const h of H) h.stop(); for (const p of P) p.copy.stop(); for (const g of G) g.stop();
+  return wrong.length ? { seed, wrong: [...new Set(wrong)], ...(process.argv[3] ? { said } : {}) } : null;
+}
+const bad = []; for (let i = 0; i < RUNS; i++) { const r = await run(FIRST + i); if (r) bad.push(r); }
+ok(!bad.length, `${RUNS} random runs of three browsers and two hosts: at rest, all the same, what's shown is right, and nothing is left of what was cleared or taken off`, [bad.length, bad.slice(0, 6)]);
+done();

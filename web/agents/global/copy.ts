@@ -6,7 +6,7 @@
 //   - Changes go one after another (`turn`), so a version comes after what is here as it's made.
 import { sha256Hex } from "../../sha256";
 import { hasCredential } from "../../../host/src/secrets";
-import { afterOf, bytesOf, check, COPY_BYTES, COPY_MAX, Gone, goesNow, inThread, isSigned, type Kept, namesAll, oldVersions, placesOf, type Rec, type Said, sinceOf, textOf, THREAD_MAX, topOf, trustedKeys, versioned, VERSIONS_MAX, type Went as WentThread, wordsIn } from "../../../host/src/global/records";
+import { afterOf, bytesOf, check, COPY_BYTES, COPY_MAX, Gone, goesNow, inThread, isSigned, type Kept, namesAll, oldVersions, placesOf, type Rec, type Said, sinceOf, textOf, THREAD_MAX, topOf, trustedKeys, versioned, VERSIONS_MAX, wordIsWhole, type Went as WentThread, wordsIn } from "../../../host/src/global/records";
 import { everTheirs, wordRoom } from "../../../host/src/global/hostword";
 import { type Gate, OPEN } from "./gate";
 import { LetGo, openShares, spent, whatWent } from "../../../host/src/global/shares";
@@ -66,7 +66,7 @@ export async function openCopy(o: CopyOptions) {
   const gate = o.gate ?? OPEN, now = o.now ?? Date.now, verify = o.verify ?? signedBy, most = o.most ?? COPY_MAX;
   const all = new Map<string, Kept>(), rows = new Map<string, Row>(), about = new Map<string, Kept[]>(), size = new Map<string, number>(), listeners = new Set<(ids: string[]) => void>();
   let newest = 0, top = 0, places: { rev: number; is: ReturnType<typeof placesOf> } | undefined;
-  let bytes = 0, rev = 0, keys = new Set<string>(), over = false, queue: Promise<unknown> = Promise.resolve();
+  let bytes = 0, rev = 0, keys = new Set<string>(), /** whose word is whose changed: all versions are looked at again (`tidy`) */ turned = false, over = false, queue: Promise<unknown> = Promise.resolve();
   const key = await o.signer(), { id: me, ...stored } = await o.db.load(), shares = openShares(o.share), looked = new Map<string, number>();
   let gone = new Gone(), goneRev = 0;
   /** what went to make room (shares.ts) */
@@ -146,11 +146,13 @@ export async function openCopy(o: CopyOptions) {
     settle();
   }
   /** Of what these are of, the versions that say nothing any more go from this browser, for all its tabs (one that couldn't
-   *  goes with the next). Their ids. */
+   *  goes with the next); of everything, once another browser is known for the person's. Their ids. */
   async function tidy(l: Iterable<{ rec: Rec }>): Promise<string[]> {
+    if (turned) l = [...all.values()];
+    turned = false;
     const ids = [...new Set([...l].flatMap((k) => (versioned(k.rec.kind) ? [k.rec.of] : [])))].flatMap((of) => oldVersions(about.get(of) ?? []).map((k) => k.id));
     if (!ids.length) return [];
-    try { await o.db.replaced(ids); } catch (e) { console.warn("global:", e); return []; }
+    try { await o.db.replaced(ids); } catch (e) { turned = true; console.warn("global:", e); return []; }
     drops(ids);
     return ids;
   }
@@ -184,12 +186,14 @@ export async function openCopy(o: CopyOptions) {
     const s = await o.db.since(ids, { gone: goneRev, letGo: letGoRev }).catch((e) => { goneRev = -1; throw e; }), x = over ? null : have(s, ids);
     if (x) tell(x.news, false);
     if (x?.news.length) await wroteOld();
+    // (two tabs may have written of the same without having heard of each other: what one of them replaced goes here)
+    if (x) { const went = await tidy(x.news.flatMap((id) => all.get(id) ?? [])); if (went.length) { tell([], false); o.tell?.(went); } }
   });
   /** Whose word is the person's, looked at again when a browser was vouched for, or no longer. */
   function settle() {
     const next = trustedKeys([key.key], all.values());
     if (next.size === keys.size && [...next].every((x) => keys.has(x))) return;
-    keys = next;
+    keys = next; turned = true;
     for (const r of rows.values()) hold(r);
   }
   const tell = (ids: string[], elsewhere = true) => { rev++; if (elsewhere && ids.length) o.tell?.(ids); for (const f of [...listeners]) { try { f(ids); } catch (e) { console.warn("global:", e); } } };
@@ -275,9 +279,10 @@ export async function openCopy(o: CopyOptions) {
   async function makeAll(list: Make[], whole = false, checked = false): Promise<(Kept | { why: string })[]> {
     const out: (Row | { why: string })[] = [], rows1: Row[] = [];
     for (const { kind, of, data, by } of list) for (let all1 = false; !all1; ) {
-      const person = by === "person", with1 = whole || kind === "done" ? rows1.filter((r) => r.rec.of === of) : [], l: Kept[] = [...(about.get(of) ?? []), ...with1.map((r) => ({ id: r.id, rec: r.rec, person: isSigned(r.rec.by), since: r.got }))];
+      const person = by === "person", several = kind === "done" || kind === "host" || kind === "outside", with1 = whole || several ? rows1.filter((r) => r.rec.of === of) : [], l: Kept[] = [...(about.get(of) ?? []), ...with1.map((r) => ({ id: r.id, rec: r.rec, person: isSigned(r.rec.by), since: r.got }))];
       // (an end that can't name all there is there is said in several: the last is the one asked for)
-      all1 = kind !== "done" || namesAll(l);
+      // (…and so is a yes to a host that more have said no to)
+      all1 = kind === "done" ? namesAll(l) : !several || wordIsWhole(kind, data, l);
       const who: Rec["by"] = by === "person" ? { key: key.key } : { host: me, name: "the browser page", ...by };
       const rec: Rec = JSON.parse(JSON.stringify({ v: 2, kind, of, ...afterOf(kind, who, l, rows1.reduce((n, r) => Math.max(n, r.rec.n), top)), by: who, data }));
       if (person) rec.sig = await key.sign(textOf(rec));

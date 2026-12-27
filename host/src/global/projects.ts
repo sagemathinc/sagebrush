@@ -40,6 +40,11 @@ export const NAME_MAX = 60;
 /** Two names that are the same to a person. */
 export const sameName = (a: string, b: string) => a.normalize("NFKC").toLowerCase() === b.normalize("NFKC").toLowerCase();
 
+/** A name as an agent writes it: as it was told (`called`, in quotes, with those in the name escaped), or as it reads. */
+function unquoted(s: string): string {
+  try { const x = JSON.parse(s); if (typeof x === "string") return x; } catch {}
+  return s.replace(/^"(.*)"$/s, "$1");
+}
 /** For what agents read and write: ids as names, and names as ids. `names`: the projects there are; `tags`: a chat's. */
 export function openNaming(o: { names: () => ReadonlyMap<string, Project>; tags: (chat: string) => readonly string[]; /** what's said of a name (the host's secrets masked) */ said?: (s: string) => string }) {
   const called = (id: string, names = o.names()) => { const n = names.get(id)?.name; return n === undefined ? undefined : JSON.stringify(o.said ? o.said(n) : n); };
@@ -54,7 +59,7 @@ export function openNaming(o: { names: () => ReadonlyMap<string, Project>; tags:
     if (typeof x !== "string") return { scope: x };
     const m = /^project(?::\s*(.*))?$/su.exec(x.trim());
     if (!m) return { scope: x };
-    const its = o.tags(chat).filter((t) => PROJECT_ID.test(t)), want = m[1]?.trim().replace(/^"(.*)"$/s, "$1");
+    const its = o.tags(chat).filter((t) => PROJECT_ID.test(t)), want = m[1] && unquoted(m[1].trim());
     if (!its.length) return { why: "you're in no project: the person puts a chat in one" };
     if (!want) return { scope: `group:${its[0]}` };
     if (PROJECT_ID.test(want) && its.includes(want)) return { scope: `group:${want}` };

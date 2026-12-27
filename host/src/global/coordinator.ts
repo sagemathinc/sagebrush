@@ -7,7 +7,7 @@
 //   - Its agents are told with their next message when it's another than they were told, or there's none any more, and
 //     again once their context was compacted. An open model isn't: it can't write to the others.
 import { PROJECT_ID } from "./records.ts";
-import type { Project } from "./projects.ts";
+import { coordinatorOf, type Project } from "./projects.ts";
 
 /** you: this agent. agent: `to`, as this one writes to it. none: the person chose none, or it left. unknown: its host isn't
  *  heard from now. */
@@ -22,8 +22,8 @@ export function openCoordination(o: {
 }) {
   /** A project's, as one of its agents has it; undefined: it never had one. */
   function seen(chat: string, project: string): Seen | undefined {
-    const c = o.projects().get(project)?.coordinator;
-    if (c === undefined) return undefined;
+    const all = o.projects(), c = coordinatorOf(all, project);
+    if (all.get(project)?.coordinator === undefined) return undefined;
     if (!c) return { is: "none" };
     if (c.host !== o.host) { const to = o.awayNamed(c.host, c.name, project); return to ? { is: "agent", to: `@${to}` } : to === null ? { is: "none" } : { is: "unknown", name: c.name }; }
     const name = o.tagsOf(c.chat).includes(project) ? o.handleOf(c.chat) : undefined;

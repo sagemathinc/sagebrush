@@ -15,14 +15,16 @@ export function openProjects(copy: Copy) {
   }
   const make = async (id: string, data: ProjectData): Promise<Done> => { try { await copy.make("project", id, data, "person"); return { id }; } catch (e) { return { why: String((e as Error)?.message ?? e) }; } };
   /** (what a later version of the page keeps in it stays) */
-  const next = (id: string, what: Partial<ProjectData>): Promise<Done> => copy.turn(async () => {
+  const change = async (id: string, what: Partial<ProjectData>): Promise<Done> => {
     const was = projectNow(copy.of(id));
     return was ? make(id, { ...was, ...what }) : { why: "That project isn't in this browser." };
-  });
+  };
+  const next = (id: string, what: Partial<ProjectData>) => copy.turn(() => change(id, what));
   return {
     all,
     create: (raw: string): Promise<Done> => copy.turn(async () => { const n = named(raw); return "why" in n ? n : make(projectId(crypto.getRandomValues(new Uint8Array(10))), { name: n.name }); }),
-    async rename(id: string, raw: string): Promise<Done> { const n = named(raw, id); return "why" in n ? n : all().get(id)?.name === n.name ? { id } : next(id, { name: n.name, gone: undefined }); },
+    // (looked at in its turn: another may take the name meanwhile)
+    rename: (id: string, raw: string): Promise<Done> => copy.turn(async () => { const n = named(raw, id); return "why" in n ? n : all().get(id)?.name === n.name ? { id } : change(id, { name: n.name, gone: undefined }); }),
     /** Out of the lists (its notes and threads stay where they are). */
     remove: (id: string) => next(id, { gone: true }),
     /** Which agent coordinates it (host/src/global/coordinator.ts); null: none. */

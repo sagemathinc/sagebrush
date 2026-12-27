@@ -4,12 +4,13 @@
 // ci: checks.1 order=64 runner=bun
 import "../../web/own-home.mjs";
 import { webcrypto } from "node:crypto";
-import { browser } from "../../web/agents/test-global-kit.mjs";
+import { browser, signer } from "../../web/agents/test-global-kit.mjs";
 import { openProjects } from "../../web/agents/global/projects.ts";
 import { openCoordination } from "../src/global/coordinator.ts";
-import { wordRoom } from "../src/global/hostword.ts";
+import { openCarry } from "../src/global/carry.ts";
+import { linkedHosts, wordRoom } from "../src/global/hostword.ts";
 import { homeOf, NAME_MAX, openNaming, projectId, projectName, projectsOf, sameName } from "../src/global/projects.ts";
-import { afterOf, check as checked, Gone, goesNow, PROJECT_ID, wordsIn, WORDS_MAX } from "../src/global/records.ts";
+import { afterOf, check as checked, Gone, goesNow, PROJECT_ID, textOf, wordsIn, WORDS_MAX } from "../src/global/records.ts";
 import { TAG_RE } from "../src/messages/messages.ts";
 import { check } from "./kit.mjs";
 
@@ -45,6 +46,7 @@ const SB = "pj-" + "a".repeat(16), CC = "pj-" + "c".repeat(16), KEY = "B" + "A".
   ok(sc("one", "project") === `group:${SB}` && sc("both", "project") === `group:${CC}` && homeOf(["old", CC, SB]) === CC, "project: the one it's in is the first of its tags that's a project");
   ok(sc("both", "project:sagebrush") === `group:${SB}` && sc("both", 'project: "Co "Calc""') === `group:${CC}` && sc("both", `project:${SB}`) === `group:${SB}`, "project:<name>, of its own");
   ok(/in no project "Co/.test(sc("one", 'project:Co "Calc"')) && !sc("one", "project:CoCalc").includes(CC) && /in no project/.test(sc("none", "project")), "…never one it isn't in, and it's told only its own", sc("one", "project:CoCalc"));
+  { const was = names.get(SB); names.set(SB, { id: SB, name: 'My "File" \\ 2' }); ok(sc("one", `project:${N.called(SB)}`) === `group:${SB}` && sc("one", 'project:My "File" \\ 2') === `group:${SB}`, "a name with quotes in it, as the agent was told it", N.called(SB)); names.set(SB, was); }
   ok(sc("one", "host") === "host" && sc("one", "group:old") === "group:old", "the other scopes as before");
   names.set(CC, { id: CC, name: "Sagebrush" });
   ok(/two of your projects/.test(sc("both", "project:Sagebrush")), "two of one name: it says which ids they have");
@@ -64,13 +66,15 @@ const SB = "pj-" + "a".repeat(16), CC = "pj-" + "c".repeat(16), KEY = "B" + "A".
   await P.remove(id); await give(A, B);
   ok(Q.all().get(id).gone === true && PROJECT_ID.test((await Q.create("Heron")).id), "removed: its name may be used again");
   ok("why" in (await P.rename(CC, "Other")), "one that isn't in this browser: said");
+  const [one, two] = [await P.create("One"), await P.create("Two")], both = await Promise.all([P.rename(one.id, "New"), P.rename(two.id, "New")]);
+  ok(both.filter((r) => "why" in r).length === 1 && [...P.all().values()].filter((p) => p.name === "New").length === 1, "two renamed to one name at the same moment: one of them has it, and the other is told", both);
   A.copy.stop(); B.copy.stop();
 }
 // ================= its coordinator, as its agents are told of it
 {
-  const ME = "h".repeat(26), FAR = "f".repeat(26); let coordinator, away;
+  const ME = "h".repeat(26), FAR = "f".repeat(26); let coordinator, away, gone;
   const names = { a: "tests", b: "docs", c: "relay" }, tags = { a: [SB], b: [SB], c: [CC] };
-  const C = openCoordination({ host: ME, projects: () => new Map([[SB, { id: SB, name: "Heron", coordinator }], [CC, { id: CC, name: "Relay" }]]), called: () => '"Heron"', tagsOf: (c) => tags[c], handleOf: (c) => names[c], awayNamed: () => away, begun: () => false });
+  const C = openCoordination({ host: ME, projects: () => new Map([[SB, { id: SB, name: "Heron", coordinator, ...(gone ? { gone } : {}) }], [CC, { id: CC, name: "Relay" }]]), called: () => '"Heron"', tagsOf: (c) => tags[c], handleOf: (c) => names[c], awayNamed: () => away, begun: () => false });
   const turn = (c) => { const s = C.note(c); C.started(c, true); return s; };
   ok(!turn("a") && !turn("b") && !C.lines("a").length, "a project that never had one: nothing is said");
   coordinator = { host: ME, chat: "a", name: "tests" };
@@ -89,6 +93,8 @@ const SB = "pj-" + "a".repeat(16), CC = "pj-" + "c".repeat(16), KEY = "B" + "A".
   ok(/is @far@studio/.test(turn("b")), "\u2026and once it is, who it is");
   coordinator = null;
   ok(/has no coordinator now/.test(turn("b")) && !turn("b"), "taken away by the person: said once");
+  coordinator = { host: ME, chat: "a", name: "tests" }; turn("a"); turn("b"); gone = true;
+  ok(C.seen("b", SB)?.is === "none" && !/is @/.test(C.lines("b").join()) && !/You are/.test(C.lines("a").join()) && /has no coordinator now/.test(turn("b")) && /no longer the coordinator/.test(turn("a")), "the project was removed: nobody coordinates it any more, and both are told", [C.lines("a"), C.lines("b")]);
 }
 // ================= an agent outside: the record alone
 {
@@ -101,5 +107,28 @@ const SB = "pj-" + "a".repeat(16), CC = "pj-" + "c".repeat(16), KEY = "B" + "A".
   ok(afterOf("outside", { key: KEY }, l).after.includes(id(0)), "said of it in many browsers at once: the next word names the no among them, so a yes can count again");
   const hosts = l.map((k, i) => ({ ...k, rec: { ...k.rec, kind: "host", data: { id: "a".repeat(26), name: "lite", linked: i > 0 } } }));
   ok(afterOf("host", { key: KEY }, hosts).after.includes(id(0)), "\u2026and so of a host");
+}
+// ================= many browsers said no to a host at once: one yes that saw them all is enough
+{
+  const HK = "h".repeat(43), P = await browser(), data = (linked) => ({ id: "a".repeat(26), name: "lite", linked }), S = await Promise.all(Array.from({ length: 40 }, signer));
+  for (const s of S) await P.copy.vouch(s.key, true);
+  const no = async (s, more = {}) => { const r = { v: 2, kind: "host", of: HK, after: [], n: 1, by: { key: s.key }, data: data(false), ...more }; r.sig = await s.sign(textOf(r)); return r; };
+  const keys = new Set([P.key.key, ...S.map((s) => s.key)]), is = () => linkedHosts(P.copy.all(), { keys, left: new Set(), ever: keys }).has(HK), say = (linked) => P.copy.turn(() => P.copy.make("host", HK, data(linked), "person"));
+  await P.copy.add(await Promise.all(S.slice(0, 17).map((s) => no(s))), "hostA"); const before = is(); await say(true); const one = is();
+  await P.copy.add([await no(S[17])], "hostA"); const again = is(); await say(true); const two = is(); await say(false); const off = is(); await say(true);
+  ok(!before && one && !again && two && !off && is(), "17 said no at once: a yes that saw them links it, one more no parts it, and so on", { before, one, again, two, off, now: is() });
+  await P.copy.add(await Promise.all(S.slice(18, 40).map((s) => no(s, { n: 5 }))), "hostA"); const many = is(); await say(true);
+  ok(!many && is(), "\u2026and 22 more");
+  P.copy.stop();
+}
+// ================= what is given first, and what is looked through for a key
+{
+  const r = (id, kind, n, by = { key: KEY }) => ({ id, rec: { v: 2, kind, of: id, after: [], n, by, data: {} } }), given = [];
+  const rows = [r("p", "project", 9), r("o", "outside", 1), r("a", "note", 99, { host: "hostA", name: "x" }), r("h", "host", 2)], copy = { digest: () => "x", get: () => undefined, add: () => ({ took: [], refused: [] }), rows: () => rows, mark: async () => {}, onChange: () => () => {} };
+  const C = openCarry(copy), call = async (m, p) => { if (m === "global.give") given.push(...p.records.map((x) => x.of)); return { result: m === "global.have" ? { ids: [] } : m === "global.give" ? { took: [], refused: [] } : { digest: "y", words: [] } }; };
+  await C.met({ id: "hostA", call }); C.stop();
+  ok(given.join() === "h,o,p,a", "a host is given the person's words on hosts and on agents outside first", given);
+  const order = { v: 2, kind: "order", of: `or-${SB}`, after: [], n: 1, by: { key: KEY }, data: { ids: ["an-agent"], was: ["one-more"], later: `ghp_${"a1B2c3D4e5".repeat(4)}` } }, w = wordsIn(order);
+  ok(w.includes("ghp_") && !w.includes("an-agent") && !w.includes("one-more"), "an order's ids aren't looked through for a password; what a later version put beside them is", w);
 }
 done();

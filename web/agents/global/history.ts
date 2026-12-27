@@ -8,7 +8,8 @@
 //     it out as it writes next. All of it cleared is the same for everything. No clock has a say in it.
 //   - A writing is kept whole or not at all; and what was written by two tabs at once, or is still in a record though it was
 //     removed, is made one and taken out by whichever browser writes next (`untidy`).
-import { ALL, type Device, GONE, highest, type Item, once, removed, seenIn, seenRecords } from "../../../host/src/global/marks";
+import { ALL, type Device, GONE, heardOf, highest, type Item, once, removed, seenIn, seenRecords } from "../../../host/src/global/marks";
+import { cutLine } from "../../../host/src/memory/read";
 import { bytesOf, PROJECT_ID, SEEN_ITEMS, SEEN_PARTS } from "../../../host/src/global/records";
 import { hashOf, type Copy } from "./copy";
 import { shown, type Thing, whyNotKept } from "./marks";
@@ -22,14 +23,29 @@ export function weekOf(at: number): string {
   const d = new Date(at), day = (d.getUTCDay() + 6) % 7, thursday = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate() - day + 3)), year = thursday.getUTCFullYear();
   return `${year}w${String(1 + Math.floor((thursday.getTime() - Date.UTC(year, 0, 1)) / (7 * 86_400_000))).padStart(2, "0")}`;
 }
+/** A record's week ("sn-<browser>-2026w53"), and which part of it it is. */
+const weekPart = (of: string): [string, number] => { const i = of.lastIndexOf("-"); return [of.slice(0, i), Number(of.slice(i + 1))]; };
+/** A number that no person's removals come to. */
+const STRANGE = 2 ** 40;
 export const keyOf = (to: string) => hashOf(to).slice(0, 32);
 
 export function openHistory(copy: Copy, o: { name: string; now?: () => number }) {
-  const now = o.now ?? Date.now, me = { id: hashOf(copy.me).slice(0, 16), name: o.name };
-  let wait: Item[] = [], l: Seen[] | null = null, high = 0, looked = false;
+  const now = o.now ?? Date.now, me = { id: hashOf(copy.me).slice(0, 16), name: cutLine(o.name, 80) };
+  /** (this tab's, not this browser's: another one may remove something at the same moment, not having heard of this one's) */
+  const by = [...crypto.getRandomValues(new Uint8Array(4))].map((x) => x.toString(16).padStart(2, "0")).join("");
+  let wait: Item[] = [], l: Seen[] | null = null, high = 0, own = 0, heard: Record<string, number> = {}, looked = false;
   copy.onChange(() => { l = null; looked = false; });
-  /** the highest number of a removal known here */
-  const top = () => { if (!looked) { looked = true; for (const r of seenRecords(copy.all())) high = Math.max(high, highest(r.items)); } return high; };
+  const look = () => {
+    if (looked) return;
+    looked = true;
+    for (const k of copy.all()) if (k.rec.kind === "seen") { const n = highest((k.rec.data as { items: Item[] }).items); if (k.person || n < STRANGE) high = Math.max(high, n); }
+    heard = heardOf(seenRecords(copy.all()).flatMap((r) => r.items));
+  };
+  /** the highest number of a removal known here: also in what a browser wrote that this one doesn't know, or no longer, as
+   *  it may be known elsewhere */
+  const top = () => { look(); return high; };
+  /** …and of each tab's own, for what is opened now (marks.ts, Item) */
+  const known = () => { look(); return own ? { ...heard, [by]: Math.max(own, heard[by] ?? 0) } : { ...heard }; };
   const goneIn = (recs: { items: Item[] }[], more: Item[] = []) => removed([...recs.flatMap((r) => r.items), ...more], keyOf);
   /** Whether a record here has what was removed, or stands in two versions. */
   const untidy = () => { const recs = seenRecords(copy.all()), gone = goneIn(recs); return recs.some((r) => r.split || r.items.some(gone)); };
@@ -54,18 +70,27 @@ export function openHistory(copy: Copy, o: { name: string; now?: () => number })
    *  Null, or why it couldn't be. */
   const write = (more: Item[], all = false): Promise<string | null> => copy.turn(async () => {
     const taken = [...wait], recs = seenRecords(copy.all()), gone = goneIn(recs, [...more, ...taken]), make: { of: string; data: object }[] = [];
-    const mine = recs.filter((r) => r.of.startsWith(`sn-${me.id}-`));
-    for (const r of all ? recs.filter((r) => !mine.includes(r)) : []) { const left = r.items.filter((x) => !gone(x)); if (r.split || left.length !== r.items.length) make.push({ of: r.of, data: { device: r.device, items: left } }); }
-    // (by week, each week's in as many parts as it takes, the oldest first, so only the last part changes as more comes)
-    const weeks = new Map<string, Item[]>();
-    for (const x of [...mine.flatMap((r) => r.items), ...taken, ...more]) { const w = weekOf(x.at), at = weeks.get(w); if (at) at.push(x); else weeks.set(w, [x]); }
-    for (const [week, items] of weeks) {
-      const parts = partsOf(once(items.filter((y) => !gone(y))).reverse());
-      const had = mine.filter((r) => r.of.startsWith(`sn-${me.id}-${week}-`));
-      for (let i = 0; i < Math.max(parts.length, had.length); i++) {
-        const of = `sn-${me.id}-${week}-${i + 1}`, was = had.find((r) => r.of === of), next = parts[i] ?? [];
-        if (was ? !was.split && same([...was.items].reverse(), next) && was.device.name === me.name : !next.length) continue;
-        make.push({ of, data: { device: me, items: next } });
+    type Week = { device: Device; had: Map<number, (typeof recs)[number]>; items: Item[] };
+    const weeks = new Map<string, Week>(), week = (of: string, device: Device) => { const w = weeks.get(of) ?? { device, had: new Map(), items: [] }; weeks.set(of, w); return w; };
+    const mine = (of: string) => of.startsWith(`sn-${me.id}-`), untidy1 = new Set<string>();
+    for (const r of recs) if (r.split || r.items.some(gone)) untidy1.add(weekPart(r.of)[0]);
+    for (const r of recs.sort((a, b) => weekPart(a.of)[1] - weekPart(b.of)[1])) {
+      const [of, part] = weekPart(r.of);
+      if (!mine(of) && !(all && untidy1.has(of))) continue;
+      const w = week(of, mine(of) ? me : r.device);
+      w.had.set(part, r); w.items.push(...r.items);
+    }
+    for (const x of [...taken, ...more]) week(`sn-${me.id}-${weekOf(x.at)}`, me).items.push(x);
+    // (each week's in as many parts as it takes, the oldest first, so only the last part changes as more comes. A part that
+    // isn't here any more stays away: the others keep their numbers, and new ones come after them)
+    for (const [of, { device, had, items }] of weeks) {
+      const parts = partsOf(once(items.filter((y) => !gone(y))).reverse()), at = [...had.keys()];
+      for (let n = Math.max(0, ...at) + 1; at.length < parts.length && n <= SEEN_PARTS; n++) at.push(n);
+      for (let n = 1; at.length < parts.length; n++) if (!at.includes(n)) at.push(n);
+      for (const [i, n] of at.entries()) {
+        const was = had.get(n), next = parts[i] ?? [];
+        if (was ? !was.split && same([...was.items].reverse(), next) && was.device.name === device.name : !next.length) continue;
+        make.push({ of: `${of}-${n}`, data: { device, items: next } });
       }
     }
     try {
@@ -77,12 +102,12 @@ export function openHistory(copy: Copy, o: { name: string; now?: () => number })
     return null;
   });
   // (numbered at once: what is opened while it's being written comes after it)
-  const take = (to: string) => { high = top() + 1; return write([{ kind: GONE, to, at: now(), n: high }], true); };
+  const take = (to: string) => { high = own = top() + 1; return write([{ kind: GONE, to, at: now(), n: own, by }], true); };
   return {
     me,
     /** Opened here, now. In the list at once; kept with the next `flush`. Null, or why it can't be kept: one that can't
      *  isn't in the list, and stops none of the others. */
-    saw(t: Thing): string | null { const why = whyNotKept(t.to); if (!why) { wait.push({ ...small(t), at: now(), r: top() }); l = null; } return why; },
+    saw(t: Thing): string | null { const why = whyNotKept(t.to); if (!why) { const r = top(); wait.push({ ...small(t), at: now(), r, ...(r ? { h: known() } : {}) }); l = null; } return why; },
     /** something is still to be written, or taken out */
     waits: () => wait.length > 0 || untidy(),
     flush: (): Promise<string | null> => write([], untidy()),

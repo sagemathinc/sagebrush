@@ -92,7 +92,7 @@ export const textOf = (r: Rec): string => { const { sig: _s, ...rest } = r; retu
 
 /** All that's in one but its keys and signature, to look for a credential in: chance letters of theirs look like one now
  *  and then. */
-export const wordsIn = (r: Rec): string => JSON.stringify([isSigned(r.by) ? null : r.by, r.kind === "browser" || r.kind === "host" || r.kind === "outside" || versioned(r.kind) ? null : r.of, r.kind === "host" ? r.data.name : r.kind === "outside" ? { ...r.data, id: null, replaces: null } : r.kind === "order" ? null : r.data]);
+export const wordsIn = (r: Rec): string => JSON.stringify([isSigned(r.by) ? null : r.by, r.kind === "browser" || r.kind === "host" || r.kind === "outside" || versioned(r.kind) ? null : r.of, r.kind === "host" ? r.data.name : r.kind === "outside" ? { ...r.data, id: null, replaces: null } : r.kind === "order" ? { ...r.data, ids: null, was: null } : r.data]);
 
 const obj = (x: unknown): x is Record<string, unknown> => !!x && typeof x === "object" && !Array.isArray(x);
 const text = (x: unknown, max: number, line = false): x is string => typeof x === "string" && x.length <= max && (!line || oneLine(x) === x);
@@ -181,9 +181,14 @@ export function inOrder(l: Kept[], all = l): Kept[] {
  *  who didn't see each other's. `all`: of the same, if l is only some of them: one of l may come after another by way of
  *  one that isn't in it. */
 export function tips(l: Kept[], all = l): Kept[] {
+  const before = beforeThem(l, all);
+  return inOrder(l, all).filter((k) => !before.has(k.id));
+}
+/** The ids of all that those come after, by way of what is in `all`. */
+function beforeThem(l: Kept[], all: Kept[]): Set<string> {
   const by = new Map(all.map((k) => [k.id, k])), before = new Set<string>(), todo = l.flatMap((k) => k.rec.after);
   for (let id = todo.pop(); id !== undefined; id = todo.pop()) if (!before.has(id)) { before.add(id); todo.push(...(by.get(id)?.rec.after ?? [])); }
-  return inOrder(l, all).filter((k) => !before.has(k.id));
+  return before;
 }
 const last = (l: Kept[], all?: Kept[]): Kept | undefined => tips(l, all).at(-1);
 /** Where each note, thread ("thread") and post ("thread post") stands among all there are, for whoever lists them: the
@@ -214,17 +219,31 @@ export function placesOf(records: Iterable<Kept>): Map<string, Place> {
 /** What a record made now names of those there are (l), and its number (top: the highest there is, of all). The person's: first the latest of the person's
  *  own, so theirs hang together whatever others there are, or aren't. In a thread, the latest of all. A version of a note
  *  names those of its own sort: the person's what is signed, an agent's what isn't. A word on a host or an agent outside names the latest nos
- *  itself: a yes counts over those it names (hostword.ts). */
+ *  itself: a yes counts over those it names (hostword.ts). First those that no word of the person's names yet: with more
+ *  than one can name, the next names the rest (`openNos`). */
 export function afterOf(kind: Rec["kind"], by: Rec["by"], l: Kept[], top = Math.max(0, ...l.map((k) => k.rec.n))): Pick<Rec, "after" | "n"> {
   const signed = isSigned(by), all = kind === "note" ? l.filter((k) => isSigned(k.rec.by) === signed) : versioned(kind) ? l.filter((k) => k.person) : l;
-  const no = (k: Kept) => (kind === "host" ? k.rec.data.linked === false : kind === "outside" && k.rec.data.on === false);
+  const no = (k: Kept) => saysNo(k.rec);
   // (named first is what others mustn't be able to crowd out: the person's nos, one's own, the person's, and how the thread stands)
   const first = [all.filter((k) => k.person && no(k)), signed ? all.filter((k) => k.person) : all.filter((k) => sameAgent(k.rec.by, by)), ...(kind === "note" ? [] : [all.filter((k) => k.person), all.filter((k) => no(k) || (k.rec.kind === "done" && counts(k)))]), all];
-  const names = [...new Map(first.flatMap((x) => tips(x, all).reverse()).map((k) => [k.id, k])).values()].slice(0, AFTER_MAX);
+  const names = [...new Map([...inOrder(openNos(all), all).reverse(), ...first.flatMap((x) => tips(x, all).reverse())].map((k) => [k.id, k])).values()].slice(0, AFTER_MAX);
   // (and of history what those came after, though it went from here: a copy that was away may still have it)
   const before = kind === "seen" ? names.flatMap((k) => k.rec.after) : [];
   return { after: [...new Set([...names.map((k) => k.id), ...before])].slice(0, AFTER_MAX), n: Math.min(N_MAX, 1 + top) };
 }
+/** A no to a host, or to an agent outside. */
+const saysNo = (r: Rec) => (r.kind === "host" ? r.data.linked === false : r.kind === "outside" && r.data.on === false);
+/** The nos about one host or agent outside (l: all there is on it) that no word of the person's comes after: the person's
+ *  own, or, where there are none, anybody's. Told by the person's words alone, as what others say between them doesn't
+ *  count. */
+function openNos(l: Kept[]): Kept[] {
+  const nos = l.filter((k) => saysNo(k.rec));
+  if (!nos.length) return [];
+  const own = l.filter((k) => k.person), before = beforeThem(own, own), open = nos.filter((k) => !before.has(k.id)), theirs = open.filter((k) => k.person);
+  return theirs.length ? theirs : open;
+}
+/** Whether one word made now is enough: a yes names all the person's nos, or it's said once more, after the first. */
+export const wordIsWhole = (kind: Rec["kind"], data: object, l: Kept[]) => saysNo({ kind, data } as Rec) || openNos(l).filter((k) => k.person).length <= AFTER_MAX;
 // ---- a bookmark, an order, or a week of history: only what its last version says counts
 /** Of a bookmark's or an order's versions the one that counts: the highest number, then the highest id. One made after others is above
  *  them all, so it's the same in every copy, whichever of the versions between it has seen. */

@@ -5,7 +5,7 @@
 // ci: checks.1 order=97 runner=bun
 import { check, tempHome } from "../../host/test/kit.mjs";
 import { openMarks } from "./global/marks.ts";
-import { browser, clock, host, pair, settle, signer } from "./test-global-kit.mjs";
+import { browser, clock, host, pair, settle, signer, tabsOf } from "./test-global-kit.mjs";
 
 const { ok, done } = check("marks");
 const TO = "message:aaaaaaaaaaaaaaaa/m1", thing = (o = {}) => ({ kind: "message", to: TO, title: "Partial sums", lines: "It only gets narrower.", where: "Claude · lite", ...o });
@@ -93,5 +93,37 @@ const A = await browser(), M = openMarks(A.copy, () => Date.now() + clock.ahead)
   const P = await browser(), M = openMarks(P.copy), r = await M.set({ kind: "file", to: "lite:/Annual  Report.txt", title: "Annual  Report.txt" }), k = await M.set({ kind: "file", to: `lite:/ghp_${"a1B2c3D4e5".repeat(4)}.md`, title: "k" });
   ok("id" in r && M.has("lite:/Annual  Report.txt") && "why" in k, "a name with two spaces is kept; an address with a key in it isn't, and says why", [r, k]);
   P.copy.stop();
+}
+// ---- taken off: its address goes too
+{
+  const P = await browser(), M = openMarks(P.copy), to = "lite:~/a private name.md";
+  await M.set({ kind: "file", to, title: "x" }); await M.remove(to);
+  await M.set({ kind: "file", to, title: "x" }); await M.move(to, { ...M.all()[0], to: "lite:~/new.md" });
+  ok(!M.has(to) && !JSON.stringify([...P.copy.all()]).includes("private") && P.copy.of(M.idOf(to)).length === 1, "taken off, or moved: where it was is in no record", [...P.copy.all()].map((k) => k.rec.data));
+  P.copy.stop();
+}
+// ---- renamed to a very long address that is bookmarked
+{
+  const P = await browser(), M = openMarks(P.copy);
+  for (const [i, end] of ["a.md", "\u{1F600}.md"].entries()) {
+    const to = `lite:/${"\u{1F600}/d".repeat(1100)}`.slice(0, 4194 - end.length) + end, from = `lite:~/now${i}.md`;
+    await M.set({ kind: "file", to, title: "there", lines: `the old text ${i}` }); await M.set({ kind: "file", to: from, title: "now", lines: `the new text ${i}` });
+    const r = await M.move(from, { ...M.all().find((x) => x.to === from), to }), l = M.all();
+    ok("id" in r && l.find((x) => x.to === to)?.lines === `the new text ${i}` && l.find((x) => x.lines === `the old text ${i}`)?.to.isWellFormed(), "renamed to an address of 4,194 characters that has a bookmark: both keep their words", [r, l.map((x) => [x.to.length, x.lines])]);
+  }
+  P.copy.stop();
+}
+// ---- one that says nothing any more is kept nowhere
+{
+  const T = tabsOf(), A = await T.open(), B = await T.open(), X = openMarks(A.copy), Y = openMarks(B.copy), stored = () => [...A.db.rows.values()].filter((r) => r.rec.kind === "mark").length;
+  await Promise.all([X.set(thing({ lines: "words one" })), Y.set(thing({ lines: "words two" }))]); await T.heard();
+  ok(A.copy.of(X.idOf(TO)).length === 1 && B.copy.of(X.idOf(TO)).length === 1 && stored() === 1 && X.all()[0].lines === Y.all()[0].lines, "bookmarked in two tabs at once: one is kept, in both and in what is stored", [A.copy.of(X.idOf(TO)).length, B.copy.of(X.idOf(TO)).length, stored()]);
+  T.shut(B); T.shut(A);
+  const P = await browser(), M = openMarks(P.copy), Q = await browser(), N = openMarks(Q.copy);
+  await M.set(thing()); await Q.copy.vouch(P.copy.key, true); const give = (a, b) => b.copy.add([...a.copy.all()].filter((k) => k.rec.kind === "mark").map((k) => k.rec), "elsewhere");
+  await give(P, Q); await N.remove(TO); await give(Q, P); const before = M.has(TO);
+  await P.copy.vouch(Q.copy.key, true); const words = JSON.stringify([...P.copy.all(), ...P.db.rows.values()]).includes("narrower"), after = M.has(TO); await P.copy.vouch(Q.copy.key, false);
+  ok(before && !after && !words && !M.has(TO), "taken off in a browser that is known to be theirs only later: its words go then, and don't come back", { before, after, words, back: M.has(TO) });
+  P.copy.stop(); Q.copy.stop();
 }
 done();
