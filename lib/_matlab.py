@@ -1602,8 +1602,10 @@ def _qr_solve(A, B, ka=0, near=False):
         alpha = x[0]
         xnorm = float(_col_norms(x[1:].reshape((-1, 1)))[0]) if x.size > 1 else 0.0
         if xnorm == 0 and (not cplx or alpha.imag == 0):
-            if j + 1 < n:
-                norms[j + 1:] = _col_norms(R[j + 1:, j + 1:])
+            # (row j leaves the columns: only the length of one with an entry there changes)
+            c = j + 1 + np.flatnonzero(R[j, j + 1:])
+            if c.size:
+                norms[c] = _col_norms(R[j + 1:, c])
             continue
         beta = -_math.copysign(_math.hypot(abs(alpha), xnorm), alpha.real)
         knt = 0
@@ -1633,13 +1635,13 @@ def _qr_solve(A, B, ka=0, near=False):
     if near:
         r = k if r is None else r
     else:
-        r, tol = _matlab_rank.rank(m, n, R)
+        r, tol = _matlab_rank.rank(m, n, R[:k])
     if r < k:
         # (the text as MathWorks' mrdivide page prints it, www.mathworks.com/help/matlab/ref/double.mrdivide.html)
         warning_("Rank deficient, rank = %d, tol =  %e." % (r, _math.ldexp(tol, -ka)))
     X = np.zeros((n, Y.shape[1]), dtype=dt)
     ok = np.all(np.isfinite(Y), axis=0)
-    X[:, ok] = _matlab_rank.solve(R, perm, Y[:, ok], r)
+    X[:, ok] = _matlab_rank.solve(R[:k], perm, Y[:k, ok], r)
     if not np.all(ok):
         # (a right-hand side with NaN or Inf: NaN in its basic variables)
         X[np.ix_(perm[:r], ~ok)] = _math.nan
