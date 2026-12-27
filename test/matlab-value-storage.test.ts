@@ -77,6 +77,7 @@ test("a persistent variable is one variable for all calls of its function: a cal
     "disp(count(3)), disp(count(0)), disp(list(4)), disp(after(2)), disp(held()), disp(size(grow(3)))",
     "setmin(1); disp(setmin(0))",
     "h = maker(); disp([h() h()])",
+    "one = shared(); two = shared(); disp([one() two() one() two()])", "inner(2); disp(inner(-1)); outer(2); disp(outer(-1))", "keep = kept(); kept(5); keep(); disp(kept())",
     // (count: 4 calls, then a fifth)
     "function r = count(n), persistent c; if isempty(c), c = 0; end; c = c + 1; if n > 0, count(n - 1); end; r = c; end",
     "function r = list(n), persistent q; q(end+1) = n; if n > 0, list(n - 1); end; r = q; end",
@@ -92,5 +93,11 @@ test("a persistent variable is one variable for all calls of its function: a cal
     "  function ensure(), n = max(n, 1); end", "end",
     "function h = maker(), h = @next;", "  function y = next(), persistent n; if isempty(n), n = 0; end; n = n + 1; wipe(); y = n; end", "end",
     "function wipe(), clear all, end",
-  ]), ["4", "5", "4 3 2 1 0", "30", "1 2 3 100 2 3", "1 1", "10", "1 2"]);
+    // (two handles of two calls count one variable; a call before the count, without and with a nested function)
+    "function h = shared(), persistent n; if isempty(n), n = 0; end; h = @up; function y = up(), n = n + 1; y = n; end, end",
+    "function y = inner(k), persistent n; if isempty(n), n = 0; end; if k < 0, y = n; return, end; if k > 0, inner(k - 1); end; n = n + 1; y = n; end",
+    "function y = outer(k), persistent n; if isempty(n), n = 0; end; if k < 0, y = n; return, end; if k > 0, outer(k - 1); end; up(); y = n; function up(), n = n + 1; end, end",
+    "function o = kept(v), persistent n; if isempty(n), n = 0; end; if nargin, n = v; end; o = n; if ~nargin && n == 0, o = @keep; end",
+    "  function keep(), n = max(n, 1); end", "end",
+  ]), ["4", "5", "4 3 2 1 0", "30", "1 2 3 100 2 3", "1 1", "10", "1 2", "1 2 3 4", "3", "3", "5"]);
 });
