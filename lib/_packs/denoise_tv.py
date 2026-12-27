@@ -61,7 +61,7 @@ def anisotropic(y, weight, diagonals=False):
         _check(weight)
         weight = np.full(count, weight)
     elif not each and not pairs:
-        if weight.shape != (count,) or y.ndim == 1:
+        if weight.shape != (count,):
             shapes = f"({y.size - 1},)" if y.ndim == 1 and y.size else f"({count},)" if y.ndim > 1 else "(0,)"
             raise ValueError(f"weight must be a number or have the shape {shapes} or {(count, *y.shape)}, not {weight.shape}")
         _check(weight)

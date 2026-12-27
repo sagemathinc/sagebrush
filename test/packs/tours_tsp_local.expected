@@ -202,3 +202,8 @@ refused: ValueError neighbors must be at least 1, and max_depth at least 3 and, 
 refused: ValueError neighbors must be at least 1, and max_depth at least 3 and, unless the costs are integers, at most 2000
 refused: TypeError 'float' object cannot be interpreted as an integer
 refused: ValueError seed must be in 0 to 2**64 - 1
+types 9007199254740993
+types 5
+types 5.0
+types a whole number that is no double: it would be rounded
+types a whole number that is no double: it would be rounded

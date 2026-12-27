@@ -86,3 +86,8 @@ refused("overflow", lambda: ChebyshevSeries([1e200]) * ChebyshevSeries([1e200]))
 refused("empty", lambda: ChebyshevSeries([]))
 refused("zero", lambda: p / 0)
 print(chebfun(np.sin, max_len=2 ** 20 + 2), chebfun(np.abs, split=True, max_pieces=10001))
+
+# a jump is no root, also where one side ends at 0: the value there is that on the right
+for f in (lambda x: np.where(x < 0, x, 1.0), lambda x: np.where(x < 0, x**3, -1.0), lambda x: np.where(x < 0, 1.0, x), lambda x: np.where(x < 0, x * (x + 0.5), 1.0)):
+    q = chebfun(f, breakpoints=[0.0])
+    print("jump", np.round(q.roots().x, 6).tolist(), q.roots().count.tolist())

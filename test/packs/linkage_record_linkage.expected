@@ -103,3 +103,5 @@ ValueError a pair is given twice
 ValueError the lists of texts must have the same length
 TypeError 'int' object is not iterable
 TypeError expected texts
+components 120000 True
+components 120000 True

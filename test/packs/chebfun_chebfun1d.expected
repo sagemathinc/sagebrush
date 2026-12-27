@@ -38,3 +38,7 @@ overflow: OverflowError a result or a partial sum is too large for a double
 empty: ValueError coef must be a row of at least one coefficient
 zero: ZeroDivisionError division of a series by zero
 <ChebyshevSeries on [-1, 1]: 14 coefficients, 1 piece> <ChebyshevSeries on [-1, 1]: 4 coefficients, 2 pieces>
+jump [] []
+jump [] []
+jump [0.0] [1]
+jump [-0.5] [1]

@@ -140,3 +140,7 @@ isotropic negative ValueError weight must not be negative
 isotropic NaN ValueError y and weight must be finite (no NaN or infinity)
 isotropic sizes ValueError the numbers in y and weight are too large, too small or too far apart in size
 refused after the start, and what ran: 0 ['tv-grid', 'tv-line', 'tv-path', 'tv-plane']
+one axis [2.0, 2.0, 8.0, 8.0] [2.0, 2.0, 8.0, 8.0]
+one axis [2.0, 4.0] [2.0, 4.0]
+one axis [3.0] [3.0]
+one axis [] []

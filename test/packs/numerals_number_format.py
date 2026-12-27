@@ -124,3 +124,12 @@ def halfway():
 
 
 print("refused halfway:", halfway())
+
+# a whole number in a list with others that is no double isn't rounded
+for x in ([1.0, 2**53 + 1], [2**63 + 1, 0], [None, 2**53 + 1], (0.5, -2**53 - 1)):
+    for f in (lambda: F.format_number(x, 0), lambda: F.format_column(x, places=0)):
+        try:
+            print(f())
+        except (TypeError, ValueError) as e:
+            print(type(e).__name__, e)
+print(F.format_number([1.0, 2**53 + 2], 0), F.format_number([0.5, 2.0**60], 0))

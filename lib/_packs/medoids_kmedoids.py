@@ -16,6 +16,7 @@ from typing import NamedTuple
 
 import numpy as np
 import _algos
+from _packs.whole import doubles
 
 _METRICS = {"euclidean": 0, "sqeuclidean": 1, "cityblock": 2, "chebyshev": 3}
 _METHODS = {"fasterpam": 0, "fastpam1": 1, "alternate": 2, "exact": 3, "clara": 4, "evaluate": 5}
@@ -50,13 +51,12 @@ class Clustering(NamedTuple):
 
 def _numbers(x, what, ndim):
     """x as a C-contiguous array of doubles, and whether it holds integers"""
-    x = np.asarray(x)
-    if x.ndim != ndim:
+    a = np.asarray(x)
+    if a.ndim != ndim:
         raise ValueError(f"{what} must be a {ndim}-D array")
-    if x.dtype.kind not in "biuf":
-        raise TypeError(f"{what} must hold real numbers, not {x.dtype}")
-    # (an integer array has no number beyond 2**53 here: each is a double)
-    return np.ascontiguousarray(x, dtype=np.float64), x.dtype.kind != "f"
+    if a.dtype.kind not in "biuf":
+        raise TypeError(f"{what} must hold real numbers, not {a.dtype}")
+    return doubles(x, a)
 
 
 def _indices(x, what, n):

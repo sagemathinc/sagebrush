@@ -12,6 +12,7 @@ from operator import index
 
 import numpy as np
 import _algos
+from _packs.whole import doubles
 
 _ERRORS = {-10: "the number is not finite",
            -11: "a number of digits or an exponent is out of range",
@@ -105,10 +106,7 @@ def _doubles(x):
     """x as float64, its shape kept, and where it is None (or None)"""
     a = np.asarray(x)
     if a.dtype.kind in "biuf":
-        out = a.astype(np.float64)
-        if a.dtype.kind in "iu" and a.dtype.itemsize == 8 and any(int(v) != w for v, w in zip(a.ravel().tolist(), out.ravel().tolist())):
-            raise ValueError("a whole number that is no double: it would be rounded")
-        return np.ascontiguousarray(out).reshape(a.shape), None
+        return doubles(x, a)[0], None
     if a.dtype.kind != "O":
         raise TypeError(f"numbers are needed, not {a.dtype}")
     out, missing = np.empty(a.size), np.zeros(a.size, np.uint8)
@@ -246,7 +244,7 @@ def format_column(x, preset="r", *, unit="i", **options):
         c = np.array([0 if v is None else v for v in a.ravel().tolist()], np.complex128).reshape(a.shape)
         re, im = np.ascontiguousarray(c.real), np.ascontiguousarray(c.imag)
     else:
-        re, missing = _doubles(a)
+        re, missing = _doubles(x)
     if re.ndim != 1:
         raise ValueError(f"one dimension is needed, not {re.ndim}")
     # the options

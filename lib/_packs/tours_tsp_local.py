@@ -13,6 +13,7 @@ from operator import index
 
 import numpy as np
 import _algos
+from _packs.whole import doubles
 
 __all__ = ["Tour", "matrix", "points"]
 
@@ -38,22 +39,20 @@ _ERRORS = {-10: "there are too many cities",
 _MOST = 2**53  # (counts go to the kernel as doubles)
 
 
-def _numbers(a, what):
+def _numbers(x, what):
     """an array of float64, and whether it had integers"""
-    a = np.asarray(a)
-    if a.dtype.kind in "biu":
-        if a.dtype.kind == "u" and a.size and a.max() > 2**63 - 1:
-            raise ValueError(f"{what} are too large")
-        return a.astype(np.float64, copy=False), True  # (NumPy's int64 here holds only what a double does)
+    a = np.asarray(x)
+    if a.dtype.kind == "u" and a.size and a.max() > 2**63 - 1:
+        raise ValueError(f"{what} are too large")
     if a.dtype.kind == "O":
         # (Python integers beyond int64, fractions; None is no number)
         if any(x is None or isinstance(x, (str, bytes)) for x in a.flat):
             raise TypeError(f"{what} must be real numbers")
         if a.size and all(isinstance(x, (int, np.integer)) for x in a.flat):
             raise ValueError(f"{what} are too large")
-    elif a.dtype.kind != "f":
+    elif a.dtype.kind not in "biuf":
         raise TypeError(f"{what} must be real numbers, not {a.dtype}")
-    return a.astype(np.float64, copy=False), False
+    return doubles(x, a)
 
 
 def _city(c, n, name):

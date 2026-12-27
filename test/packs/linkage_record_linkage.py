@@ -149,3 +149,12 @@ for f in (lambda: R.pairs({"a": [1], "b": [1, 2]}, block=R.Full()), lambda: R.pa
           lambda: R.one_to_one([0, 0], [1, 1], [1, 2]), lambda: R.one_to_one([0], [1], [np.inf]), lambda: R.one_to_one([0], [1], [np.nan]), lambda: R.one_to_one([0], [1, 2], [1]), lambda: R.one_to_one([-1], [1], [1]), lambda: R.one_to_one([0.5], [1], [1]),
           lambda: R.greedy([1], [0], [1.0]), lambda: R.clusters([0], [5], [1.0], 3), lambda: R.evaluate([0], [1], [1], ([0, 0], [1, 1])), lambda: R.jaro(["a"], ["b", "c"]), lambda: R.jaro(1, "a"), lambda: R.jaro([1], "a")):
     no(f)
+
+# scipy.sparse.csgraph.connected_components without its kernel (no connection, say): the same, only slower
+from scipy.sparse import csr_matrix
+def gone(*_):
+    raise RuntimeError("no kernel")
+large, there = csr_matrix((120000, 120000)), R.components
+for R.components in (there, gone):
+    print("components", connected_components(large, return_labels=False), connected_components(large)[1].tolist() == list(range(120000)))
+R.components = there

@@ -78,6 +78,8 @@ test("importlib.util.find_spec: what is there, without running it, and a note fo
     writeFileSync(join(dir, "prog.py"), `
 import sys
 from importlib.util import find_spec
+print([find_spec(n).submodule_search_locations is not None for n in ("networkx", "sortedcontainers", "scipy.io", "tabulate", "scipy.optimize")], "networkx" in sys.modules)
+print(find_spec(""), find_spec("json."))
 s = find_spec("loud")
 print(s.name, s.origin.endswith("loud.py"), s.submodule_search_locations, s.has_location, "loud" in sys.modules)
 print([find_spec(n) is not None for n in ("math", "numpy", "scipy.optimize", "networkx", "sagebrush.optimize", "json", "sys", "nosuch", "ortools")])
@@ -90,7 +92,9 @@ sys.modules["gone"] = None
 print(find_spec("gone"), find_spec(".optimize", "scipy").name)
 `);
     const r = spawnSync(process.execPath, [CLI, join(dir, "prog.py")], { encoding: "utf8", timeout: 120000 });
-    assert.equal(r.stdout, `loud True None True False
+    assert.equal(r.stdout, `[True, True, True, False, False] False
+None None
+loud True None True False
 [True, True, True, True, True, True, True, False, False]
 scipy True None None
 __path__ attribute not found on 'math' while trying to find 'math.x'
@@ -99,5 +103,32 @@ None scipy.optimize
     assert.equal(r.stderr, "Note: no module named 'ortools'. Sagebrush has sagebrush.optimize.knapsack and sagebrush.optimize.traveling_salesman.\n");
   } finally {
     rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("sagebrush.linkage takes pandas columns with something missing", () => {
+  const out = mkdtempSync(join(tmpdir(), "own-pandas-"));
+  try {
+    const set = execFileSync(process.execPath, [join(__dirname, "../../scripts/optional-packages.mjs"), "build", "--out", out, "pandas"], { encoding: "utf8" }).trim().split("\n").pop()!;
+    const code = `
+import pandas as pd
+from importlib.util import find_spec
+from sagebrush.linkage import count_pairs, Exact
+day = pd.to_datetime(pd.Series(["2020-01-02", "2020-01-02", None]))
+for x in (["a", "a", None], day, [1.5, 1.5, None], [7, 7, 8], [True, True, False], [None, None, None]):
+    d = pd.DataFrame({"x": x})
+    print(d["x"].dtype, count_pairs(d, block=Exact("x")), count_pairs(d, d, block=Exact("x")))
+print(find_spec("pandas").submodule_search_locations is not None)
+`;
+    assert.equal(execFileSync(process.execPath, [CLI, "--pkgset", join(out, "pkgset", set + ".json"), "-c", code], { encoding: "utf8", timeout: 300000 }), `str 1 4
+datetime64[us] 1 4
+float64 1 4
+int64 1 5
+bool 1 5
+object 0 0
+True
+`);
+  } finally {
+    rmSync(out, { recursive: true, force: true });
   }
 });

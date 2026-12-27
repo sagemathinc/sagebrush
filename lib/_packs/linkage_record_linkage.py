@@ -193,7 +193,8 @@ def _column(values, name):
     if isinstance(values, (str, bytes)):
         raise TypeError(f"column {name!r} must be a sequence, not a {type(values).__name__}")
     if hasattr(values, "to_numpy"):
-        values = values.to_numpy()
+        # (a pandas column with something missing may have no array: its entries then)
+        values = values.to_numpy() if getattr(getattr(values, "dtype", None), "kind", "O") in "biuf" else list(values)
     if isinstance(values, np.ndarray):
         if values.ndim != 1:
             raise ValueError(f"column {name!r} must have one dimension")
@@ -215,8 +216,9 @@ def _column(values, name):
             if isinstance(x, (int, np.integer)) and abs(int(x)) > 2**53:
                 raise ValueError("whole numbers beyond 2**53 must be given as text: as float64, different ones could be equal")
         return _NUMBER, np.array([np.nan if x is None else float(x) for x in values], dtype=np.float64)
-    # (NumPy's own dates by their name: Sagebrush's NumPy hasn't the type)
-    values = [x.astype("datetime64[D]").tolist() if type(x).__name__ == "datetime64" else x for x in values]
+    # (NumPy's own dates by their name: Sagebrush's NumPy hasn't the type; pandas' Timestamp is no datetime here)
+    values = [x.astype("datetime64[D]").tolist() if type(x).__name__ == "datetime64" else
+              x.to_pydatetime() if hasattr(x, "to_pydatetime") else x for x in values]
     if all(x is None or isinstance(x, datetime.date) for x in values):
         return _DATE, _dates(values)
     raise TypeError(f"column {name!r} must hold texts, numbers or dates, one kind only")

@@ -116,3 +116,7 @@ def late():
 
 
 print("refused after the start, and what ran:", *late())
+
+# a signal has one axis, so one weight in a row is a number
+for y in ([1.0, 2.0, 9.0, 8.0], [1.0, 5.0], [3.0], []):
+    print("one axis", tv.anisotropic(y, [1.0])[0].tolist(), tv.anisotropic(y, 1.0)[0].tolist())

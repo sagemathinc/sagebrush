@@ -410,7 +410,8 @@ class ChebyshevSeries:
         return x, y
 
     def roots(self):
-        """The roots in the domain, as Roots; of a complex series the points where both parts are numerically zero."""
+        """The roots in the domain, as Roots; of a complex series the points where both parts are numerically zero.  Where the
+        series jumps, its value is that on the right: a zero that only the left side reaches there is no root."""
         at, count, kind = _call("chebfun_roots", self._arrays, (self._complex,))
         return Roots(at[:, 0].copy(), at[:, 1].copy(), at[:, 2].copy(), count.astype(np.int64), (kind & 1) != 0, (kind & 2) != 0)
 

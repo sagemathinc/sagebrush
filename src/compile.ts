@@ -957,6 +957,7 @@ R.loader.load = (name: string) => {
 // Its parent is imported by then.
 R.loader.locate = (name: string) => {
   const dot = name.lastIndexOf("."), leaf = name.slice(dot + 1);
+  if (leaf === "") return null; // (its file would be the directory's own __init__.py)
   const parent = dot < 0 ? null : R.sysModules.$m.get(name.slice(0, dot));
   if (dot >= 0 && (parent === undefined || parent === null || parent.__path__ === undefined)) return null;
   if (parent?.$ns) nsRefresh(parent);
@@ -967,8 +968,15 @@ R.loader.locate = (name: string) => {
     if (fileExists(init)) return [init, true, null];
     if (fileExists(file)) return [file, false, null];
   }
-  for (const all of [packageRegistry()?.modules, optional && Object.fromEntries(optional.plan.modules)])
-    if (all && Object.hasOwn(all, name)) return [null, Object.keys(all).some((m) => m.startsWith(name + ".")), null];
+  const reg = packageRegistry();
+  const pkg = reg !== null && Object.hasOwn(reg.modules, name) ? reg.packages[reg.modules[name]] : optional?.plan.packages.get(optional.plan.modules.get(name) ?? "");
+  if (pkg) {
+    try {
+      return [null, Object.hasOwn(pkg.files, pathJoin(pkg.root, ...name.split("."), "__init__.py")), null];
+    } catch {
+      return null; // (the browser's worker couldn't fetch the package's list of files: an import fails too)
+    }
+  }
   const portions = nsPortions(dirs, leaf);
   return portions?.length ? [null, true, portions] : null;
 };

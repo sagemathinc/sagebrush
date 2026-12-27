@@ -354,3 +354,7 @@ samples refused: ValueError each sample needs at least k points
 nodes refused: ValueError the exact search needs more than max_iter nodes
 overflow refused: ValueError a distance is above the largest float64
 2**53 + 1 refused: NotImplementedError int64 values beyond 2**53 are not supported yet
+2**63 + 1 refused: ValueError a whole number that is no double: it would be rounded
+2**53 + 1 and 0.5 refused: ValueError a whole number that is no double: it would be rounded
+weight 2**53 + 1 refused: ValueError a whole number that is no double: it would be rounded
+types 7 7.0

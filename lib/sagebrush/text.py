@@ -11,7 +11,7 @@ __doc__ = """Words and texts: stems, phonetic codes, sentences, readability, the
     cologne               its Cologne code, for German
     match_rating_codex    its code for the match rating approach
     match_rating_compare  whether two names match by it
-    fold                  a word in capital letters without accents
+    fold                  a word in lowercase letters without accents
     syllables             an estimate of a word's syllables
     tokens                the words, numbers, spaces and signs of a text
     remove_stop_words     the same without the words of a list

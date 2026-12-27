@@ -114,7 +114,8 @@ Markov's factor n^2). It is not a bound. Let J be the sum over both sides of err
   Otherwise they are joined only if both are within 16 * 2^-52 hs of e (hs of their own piece) and p is numerically zero in between. `count` is the larger one,
   plus 1 if its parity disagrees with the signs on both sides and e isn't a kink. The joined cluster is certified only if one of the two was and the signs at the new lo and hi are proved opposite.
 
-If a one-sided value is larger than J, a sign change at e is a jump and not a root. So a true jump smaller than J (for `build` about 3e-14 of the largest |f|, up to 5e-13 if f is noisy, plus the slope term) is
+If a one-sided value is larger than J, a sign change at e is a jump and not a root. If it is the right one, which is p(e), a zero of the left piece at e is no root either: it is left out if it
+isn't certified and is less than 2^-40 hs before e, taken for a cluster as the mean of its eigenvalues before polishing. So a true jump smaller than J (for `build` about 3e-14 of the largest |f|, up to 5e-13 if f is noisy, plus the slope term) is
 reported as a root. After a derivative J is far larger, most of all on short pieces: the derivative of sqrt(abs(x)), split at 0, jumps there from about -5e9 to 5e9, and 0 is reported with count 1, not certified. After `compose`, J doesn't know the error of the inner p beyond the rounding of x, so a zero at a breakpoint can still be lost there if h cancels a large part of p.
 
 **A double zero of f needn't be a root of p.** p differs from f by its approximation error, so near a double zero of f it can have two simple roots, one cluster with count 2, or none, and then
