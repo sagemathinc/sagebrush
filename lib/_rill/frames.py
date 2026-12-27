@@ -13,7 +13,7 @@ import re
 
 from . import fmt, mem
 from .eval import NotSupported, RError
-from .values import MISSING, NULL, REnv, RList, RVector, plain
+from .values import MISSING, NULL, REnv, RList, RVector, plain, plain_days
 
 
 def is_df(v):
@@ -267,6 +267,8 @@ def _cells(col, opts):
     f = _factors()
     if f.is_factor(col):
         return ["<NA>" if s is None else fmt.escape_string(s, "") for s in f.labels_of(col)]
+    if not isinstance(col, RVector):
+        raise NotSupported("printing a data frame with a column that is a list")
     if col.type == "character":
         return ["<NA>" if s is None else fmt.escape_string(s, "") for s in col.data]
     if _is_date_column(col):
@@ -746,6 +748,9 @@ def _head_count(n, total, tail=False):
 
 def _head_tail(sess, call, args, tail):
     x = args[0][1]
+    if plain_days(x) is not x:
+        from .dates import restore
+        return restore(_head_tail(sess, call, [(args[0][0], plain_days(x)), *args[1:]], tail), x)
     n = _head_n(args, call)
     if is_df(x):
         total = nrow_of(x)

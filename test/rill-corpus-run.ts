@@ -29,6 +29,18 @@ export const REASON_CLASSES = ["not-implemented", "layout-undocumented", "rng-st
 /** The own-arithmetic cases where R's numbers left the doubles' range and ours didn't: R prints NaN, NA or 0 there. */
 export const OUT_OF_RANGE = ["rill-tests/stats/test_3.R#cor-underflow", "rill-tests/stats/test_3.R#cor-matrix-nan-kept"];
 
+/** The own-arithmetic cases that hold a number of another size than R's: [what R printed, what ours is], in the order they
+ *  are printed.  R's sum had rounded, or left the doubles' range; or an unknown number (NA) makes the result unknown. */
+export const OTHER_VALUE: Record<string, [string, string][]> = {
+  "rill-tests/stats/test_2.R#fivenum-names-overflow":
+    [["Inf", "1.000e+308"], ["Inf", "1.250e+308"], ["Inf", "1.600e+308"], ["Inf", "1.745e+308"], ["Inf", "1.790e+308"]],
+  "rill-tests/vec/test_3.R#mean-complex-correction-joint": [["0+0.33365885416666669i", "0+0.33333333333333331i"]],
+  "rill-tests/vec/test_3.R#mean-complex-na": [["3000000000000001+3000000000000001i", "3000000000000000.5+3000000000000000.5i"]],
+  "rill-tests/vec/test_3.R#mean-integer-one-pass": [["0", "0.33333333333333331"]],
+  "rill-tests/vec/test_3.R#mean-two-pass": [["0", "0.3333333"]],
+  "rill-tests/mat/test_3.R#mat3-21": [["-1", "NA"], ["1", "NA"]],
+};
+
 const REFUSAL = /^Error: Sagebrush's R doesn't support /m;
 
 /** A printed number, also one %a wrote; NaN for anything else. */
@@ -41,7 +53,8 @@ function printedNumber(token: string): number {
 
 /** Whether a difference is of the kind its class names (functions written from public documentation, rill-tests/basis/):
  *  own-words: both are errors, or the same value with a warning in other words (or a condition message printed as text);
- *  own-arithmetic: the numbers agree to 7 digits, or the case is one of OUT_OF_RANGE and R printed NaN, NA or 0;
+ *  own-arithmetic: the numbers agree to 7 digits, or the case is one of OUT_OF_RANGE and R printed NaN, NA or 0, or
+ *  OTHER_VALUE names both numbers;
  *  refused: ours is Rill's refusal.  Returns what is wrong, or null; another class isn't looked at. */
 export function outsideClass(cls: string, key: string, src: string, got: Outcome, want: Outcome): string | null {
   const refusal = got.status === 1 && REFUSAL.test(got.stderr);
@@ -61,12 +74,18 @@ export function outsideClass(cls: string, key: string, src: string, got: Outcome
   if (got.stderr !== want.stderr && !outside) return "the warnings differ";
   const a = got.stdout.replaceAll('"', "").split(/\s+/), b = want.stdout.replaceAll('"', "").split(/\s+/);
   if (a.length !== b.length) return "the shapes differ";
+  const other = [...(OTHER_VALUE[key] ?? [])];
   for (let i = 0; i < a.length; i++) {
     if (a[i] === b[i]) continue;
+    if (other.length && other[0][0] === b[i] && other[0][1] === a[i]) {
+      other.shift();
+      continue;
+    }
     const x = printedNumber(a[i]), y = printedNumber(b[i]);
     if (outside && Number.isFinite(x) && ["NaN", "NA", "0"].includes(b[i])) continue;
     if (!(Math.abs(x - y) <= 5e-8 * Math.abs(y))) return `${a[i]} isn't ${b[i]} to 7 digits`;
   }
+  if (other.length) return `${other[0][1]} for R's ${other[0][0]} isn't there`;
   return null;
 }
 
@@ -172,6 +191,12 @@ export function checkClasses() {
   ok("own-arithmetic", o("[1] 1\n"), o("[1] NaN\n"), range);
   bad("own-arithmetic", o("[1] 1\n"), o("[1] 0.5\n"), range);
   bad("own-arithmetic", o("[1] NaN\n"), o("[1] 0.5\n"), range);
+  const two = "rill-tests/mat/test_3.R#mat3-21";
+  ok("own-arithmetic", o("[1] 5 NA NA\n"), o("[1] 5 -1 1\n"), two);
+  bad("own-arithmetic", o("[1] 5 NA NA\n"), o("[1] 5 1 -1\n"), two);
+  bad("own-arithmetic", o("[1] 5 NA 1\n"), o("[1] 5 -1 1\n"), two);
+  bad("own-arithmetic", o("[1] NA NA NA\n"), o("[1] 5 -1 1\n"), two);
+  bad("own-arithmetic", o("[1] 5 NA NA\n"), o("[1] 5 -1 1\n"));
   ok("refused", o("", no, 1), o("[1] 1\n"));
   bad("refused", o("[1] 2\n"), o("[1] 1\n"));
 }

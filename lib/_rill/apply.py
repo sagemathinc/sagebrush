@@ -6,7 +6,7 @@ from . import mem
 from .args import Closure, match
 from .eval import Callback, NotSupported, RError, _Element, _Promise, _aliased, _condition
 from .lists import RANK, _element, names_of
-from .values import GLOBAL_ENV, MISSING, NULL, Lang, RBuiltin, RClosure, REnv, RList, RVector, Sym, chr_, has_class, head_of, lgl, sym
+from .values import GLOBAL_ENV, MISSING, NULL, Lang, RBuiltin, RClosure, REnv, RList, RVector, Sym, chr_, has_class, head_of, lgl, plain_days, sym
 
 # (the call lapply, sapply and vapply make of FUN, which names it in an error's header and on the "Calls:" line,
 # R 4.5.3: "Error in FUN(X[[i]], ...) : x", "Calls: lapply -> FUN")
@@ -27,7 +27,9 @@ def called(sess, f, e, args):
     return v
 
 
-def _data(value, caller):
+def _data(value, caller, dated=False):
+    if dated and plain_days(value) is not value:
+        return value
     if value is NULL:
         return RList([])
     if not isinstance(value, (RVector, RList)) or value.attrs and set(value.attrs) - {"names"}:
@@ -144,7 +146,8 @@ def _scalar_names(result, names):
     return names
 
 
-def _simplify(result, scalar_names=True):
+def _simplify(result, scalar_names=True, agreed=False):
+    """agreed: rows get names only if every result has the same (apply()); else the first one's (sapply())."""
     from .base import coerce_elt
     n = len(result)
     if not n:
@@ -155,7 +158,8 @@ def _simplify(result, scalar_names=True):
     width = len(first)
     if not width or any(not isinstance(v, (RVector, RList)) or len(v) != width for v in result.data):
         return result
-    if any(v.attrs and set(v.attrs) != {"names"} for v in result.data):
+    # (dates and time differences are joined as their numbers, under their names, R 4.5.3)
+    if any(v.attrs and set(plain_days(v).attrs or ()) - {"names"} for v in result.data):
         raise NotSupported("simplifying callback results with attributes other than names")
     names = names_of(result)
     if any(isinstance(v, RList) for v in result.data):
@@ -173,14 +177,17 @@ def _simplify(result, scalar_names=True):
                 names = _scalar_names(result, names)
             return RVector(out_type, data, _names(names))
         from .mat import _make
-        return _make(out_type, data, width, n, names_of(first), names)
+        rows = names_of(first)
+        if agreed and rows is not None and any(names_of(v) is None or names_of(v).data != rows.data for v in result.data):
+            rows = None
+        return _make(out_type, data, width, n, rows, names)
 
 
 def _iterate(sess, call, args, name, callback=None):
     options = {"lapply": (), "sapply": ("simplify", "USE.NAMES"), "vapply": ("FUN.VALUE", "USE.NAMES")}
     vals, extra = _args(args, ("X", "FUN", *options[name]))
     target = yield from _target(sess, vals["FUN"], call)
-    x = _data((yield from _force(vals["X"], call)), name)
+    x = _data((yield from _force(vals["X"], call)), name, True)
     n = len(x)
     names = names_of(x)
     if name == "vapply":
@@ -194,7 +201,7 @@ def _iterate(sess, call, args, name, callback=None):
     with mem.reserve(n, "list"):
         data = []
         for i in range(n):
-            data.append((yield _invoke(target, [(None, _element(x, i))], extra, FUN_CALL)))
+            data.append((yield _invoke(target, [(None, _element(x, i, True))], extra, FUN_CALL)))
         if name == "sapply":
             # (lapply has returned: what sapply forces now is under its own frame alone, R 4.5.3: sapply(1, function(i)
             # i, USE.NAMES = stop("x")) has no "Calls:" line)
@@ -218,6 +225,7 @@ def _simplify_flag(vals, key, call):
 
 def _typed(sess, call, template, target, x, names, extra, use_names):
     from .base import coerce_elt
+    template = plain_days(template)
     if not isinstance(template, RVector) or template.attrs and set(template.attrs) != {"names"}:
         raise NotSupported("vapply with this kind of FUN.VALUE")
     n, width, kind = len(x), len(template), template.type
@@ -225,7 +233,7 @@ def _typed(sess, call, template, target, x, names, extra, use_names):
     with mem.reserve(n * width, kind):
         out = []
         for i in range(n):
-            v = yield _invoke(target, [(None, _element(x, i))], extra, FUN_CALL)
+            v = yield _invoke(target, [(None, _element(x, i, True))], extra, FUN_CALL)
             if not isinstance(v, RVector):
                 raise NotSupported("vapply with a non-atomic callback result")
             if len(v) != width:
@@ -264,7 +272,7 @@ def _multi(sess, call, args, map_only, callback=None):
     target = yield from _target(sess, vals["f" if map_only else "FUN"], call)
     vectors = []
     for tag, v in rest:
-        vectors.append((tag, _data((yield from _force(v, call)), name)))
+        vectors.append((tag, _data((yield from _force(v, call)), name, True)))
     sizes = [len(v) for _, v in vectors]
     more = _data((yield from _force(vals.get("MoreArgs", NULL), call)), name)
     if not isinstance(more, RList):
@@ -439,7 +447,7 @@ def Filter(sess, call, args):
 
 
 def _apply(sess, call, vals, extra):
-    from .mat import _make, dimnames, dims
+    from .mat import _make, dimnames, dims, title_names
     target = yield from _target(sess, vals["FUN"], call)
     if "simplify" in vals:
         vals["simplify"] = yield from _force(vals["simplify"], call)
@@ -463,6 +471,10 @@ def _apply(sess, call, vals, extra):
         by_rows = margin.data[0] == 1
         n, width = (rows, cols) if by_rows else (cols, rows)
         names, slice_names = (rn, cn) if by_rows else (cn, rn)
+    # (the names of the dimnames go along with both margins; along one, R's rule for the title of the rows isn't known)
+    named = title_names(x)
+    if named is not None and len(margin) == 2:
+        named = {"names": RVector("character", [named.data[int(m) - 1] for m in margin.data])}
     with mem.reserve(n, "list", (width, x.type)):
         out = []
         for i in range(n):
@@ -475,7 +487,14 @@ def _apply(sess, call, vals, extra):
             out.append((yield _invoke(target, [(None, part)], extra)))
         setting = vals.get("simplify")
         simplified = setting is None or isinstance(setting, RVector) and setting.type == "logical" and (len(setting.data) == 1 and list(setting.data) == [True])
-        result = _simplify(RList(out, _names(names)), scalar_names=False) if simplified else RList(out, _names(names))
+        result = RList(out, _names(names))
+        if simplified and all(v is NULL or isinstance(v, RVector) and not v.data for v in out):
+            # (results without a value: one vector without a value, or NULL, R 4.5.3)
+            types = [v.type for v in out if v is not NULL]
+            return RVector(max(types, key=RANK.__getitem__), []) if types else NULL
+        if simplified and not any(isinstance(v, RList) for v in out):
+            # (lists stay as they are, R 4.5.3)
+            result = _simplify(result, scalar_names=False, agreed=True)
         if len(margin) == 2:
             # (x's dimnames are kept even when both parts are NULL, R 4.5.3: apply(matrix(1:4, 2, dimnames =
             # list(NULL)), c(1, 2), f) has dimnames list(NULL, NULL))
@@ -486,11 +505,14 @@ def _apply(sess, call, vals, extra):
                 nr, nc, dn = (rows, cols, (rn, cn)) if margin.data[0] == 1 else (cols, rows, (cn, rn))
                 attrs = {"dim": RVector("integer", [nr, nc])}
                 if keep or any(v is not None for v in dn):
-                    attrs["dimnames"] = RList([NULL if v is None else v for v in dn])
+                    attrs["dimnames"] = RList([NULL if v is None else v for v in dn], named)
                 return RList(result.data, attrs)
-            if margin.data[0] == 1:
-                return _make(result.type, result.data, rows, cols, rn, cn, keep)
-            return _make(result.type, result.data, cols, rows, cn, rn, keep)
+            made = _make(result.type, result.data, *((rows, cols, rn, cn) if margin.data[0] == 1 else (cols, rows, cn, rn)), keep)
+            if named is not None:
+                made.attrs["dimnames"].attrs = named
+            return made
+        if named is not None and result.attrs and "dim" in result.attrs:
+            raise NotSupported("apply() with more than one value for each row or column, of a matrix whose dimnames have names")
         return result
 
 

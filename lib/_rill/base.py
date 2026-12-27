@@ -25,11 +25,11 @@ from .assign import names_assign, subassign, subassign2
 from .strings import (LETTERS, MONTH_ABB, MONTH_NAME, endsWith, formatC, format_, letters, nchar, paste, paste0,
                       pretty_num, sprintf, startsWith, substr, substring, tolower, toupper, trimws)
 from .seqrep import rep, rep_len, rev, seq, seq_along, seq_len
-from .summary import max_, mean, min_, prod, sum_
+from .summary import max_, min_, prod, sum_
 from .vecops import (all_, any_, cummax, cummin, cumprod, cumsum, diff, duplicated, in_, match, order, range_, rank,
                      sort, unique, which, which_max, which_min)
 from .eval import NotSupported, RError, Shortened, condition_message, stop
-from .values import GLOBAL_ENV, NULL, Lang, RBuiltin, RClosure, REnv, RList, RVector, Sym, cplx_na, cplx_of, cplx_parts, has_class, head_of, lgl, sym
+from .values import GLOBAL_ENV, NULL, Lang, RBuiltin, RClosure, REnv, RList, RVector, Sym, cplx_na, cplx_of, cplx_parts, has_class, head_of, lgl, plain_days, sym
 
 INT_MAX = 2147483647
 COLON_FUZZ = 2.0 ** -23  # `:`'s length allowance, single precision's epsilon (R 4.5.3, rill-tests/core/test_3.R)
@@ -50,6 +50,8 @@ def _vec(v, op=None):
 
 def _check_attrs(*vs):
     for v in vs:
+        if has_class(v, "difftime"):
+            raise NotSupported("this operation on time differences (as.numeric() of one works)")
         if v.attrs and not set(v.attrs) <= {"names", "dim", "dimnames"}:
             raise NotSupported("operands with attributes other than names, dim and dimnames")
 
@@ -489,7 +491,8 @@ def arith(sess, call, args):
         from .dates import arithmetic
         return arithmetic(sess, call, args)
     if any(has_class(v, "difftime") for _, v in args):
-        raise NotSupported("arithmetic on difftime values")
+        from .dates import with_time_difference
+        return with_time_difference(sess, call, args)
     if any(_factor_kind(v) for _, v in args):
         return _factor_ops(sess, call, op, [_vec(v) for _, v in args])
     if any(_is_dim_table(v) for _, v in args):
@@ -622,6 +625,9 @@ def compare(sess, call, args, op=None):
     if any(has_class(v, "Date") for _, v in args):
         from .dates import comparison
         return comparison(sess, call, args)
+    if any(has_class(v, "difftime") for _, v in args):
+        from .dates import with_time_difference
+        return with_time_difference(sess, call, args)
     op = op or call.fn.name
     x, y = _vec(args[0][1], op), _vec(args[1][1], op)
     _check_attrs(x, y)
@@ -821,7 +827,7 @@ def combine(sess, call, args):
         if not isinstance(v, RVector):
             raise NotSupported("c() of this type")
         if v.attrs and set(v.attrs) != {"names"}:
-            raise NotSupported("c() of values with attributes other than names")
+            raise NotSupported("c() of time differences (as.numeric() of one works)" if has_class(v, "difftime") else "c() of values with attributes other than names")
         named = named or name is not None or bool(v.attrs)
         vals.append((name, v))
     if not vals:
@@ -1126,7 +1132,13 @@ def print_value(sess, v, digits=None, width=None, max_print=None, gap=1, quote=T
         print_summary_lm(sess, v, digits)
         return
     if isinstance(v, RList):
-        _print_list(sess, v, opts)
+        cls = v.attrs.get("class") if v.attrs else None
+        if cls is not None and set(v.attrs) - {"useLAPACK"} == {"names", "class"} \
+                and list(cls.data) in (["eigen"], ["det"], ["qr"]) \
+                and all(isinstance(e, RVector) for e in v.data):
+            _print_decomposition(sess, v, cls, opts, digits)
+        else:
+            _print_list(sess, v, opts)
         return
     if (isinstance(v, RVector) and v.attrs and "dim" in v.attrs and "names" in v.attrs
             and set(v.attrs) <= {"dim", "dimnames", "names"}):
@@ -1152,7 +1164,9 @@ def print_value(sess, v, digits=None, width=None, max_print=None, gap=1, quote=T
     if isinstance(v, RVector) and v.attrs and "class" in v.attrs and "dim" not in v.attrs:
         _print_classed(sess, v, digits)
         return
-    if isinstance(v, RVector) and v.attrs and "dim" in v.attrs and set(v.attrs) - {"dim", "dimnames"}:
+    if isinstance(v, RVector) and v.attrs and ("dim" in v.attrs and set(v.attrs) - {"dim", "dimnames"}
+                                               or set(v.attrs) == {"logarithm"}):
+        # (determinant()$modulus says in an attribute whether it is a logarithm)
         _print_with_attributes(sess, v, digits)
         return
     limit = sess.options["max.print"] if max_print is None else max_print
@@ -1174,6 +1188,24 @@ def print_value(sess, v, digits=None, width=None, max_print=None, gap=1, quote=T
     with _print_reservation(v):
         if fmt.print_value(v, sess.write_out, opts) is None:
             raise NotSupported("printing this value")
+
+
+def _print_decomposition(sess, v, cls, opts, digits):
+    """print() of what eigen(), determinant() and qr() give, as R 4.5.3 prints it: the first under a heading, the others
+    as lists that show their class as an attribute."""
+    if cls.data[0] == "eigen":
+        sess.write_out("eigen() decomposition\n")
+        _print_list(sess, RList(v.data, {"names": v.attrs["names"]}), opts)
+        return
+    for i, e in enumerate(v.data):
+        sess.write_out(_list_tag(v.attrs["names"].data[i], i) + "\n")
+        print_value(sess, e, digits)
+        sess.write_out("\n")
+    if "useLAPACK" in v.attrs:
+        sess.write_out('attr(,"useLAPACK")\n')
+        print_value(sess, v.attrs["useLAPACK"], digits)
+    sess.write_out('attr(,"class")\n')
+    print_value(sess, cls, digits)
 
 
 def _is_table_class(v):
@@ -1214,17 +1246,18 @@ def _print_classed(sess, v, digits):
         print_value(sess, v.attrs["class"])
 
 
-# (a model matrix's attributes beyond its dim and dimnames, which print.default shows after it, R 4.5.3)
-MATRIX_EXTRA_ATTRIBUTES = ("assign", "contrasts")
+# (the attributes of a model matrix and of chol(pivot = TRUE) beyond dim and dimnames, which print.default shows after
+# the matrix, R 4.5.3)
+MATRIX_EXTRA_ATTRIBUTES = ("assign", "contrasts", "pivot", "rank")
 
 
 def _print_with_attributes(sess, v, digits):
     """A matrix, then each further attribute: attr(,"assign") and its value; a list's elements each under
     attr(,"contrasts")$name, followed by a blank line."""
     extra = [k for k in v.attrs if k not in ("dim", "dimnames")]
-    if any(k not in MATRIX_EXTRA_ATTRIBUTES for k in extra) or "class" in v.attrs:
+    if any(k not in MATRIX_EXTRA_ATTRIBUTES and k != "logarithm" for k in extra) or "class" in v.attrs:
         raise NotSupported("printing this value")
-    print_value(sess, RVector(v.type, v.data, {k: a for k, a in v.attrs.items() if k in ("dim", "dimnames")}),
+    print_value(sess, RVector(v.type, v.data, {k: a for k, a in v.attrs.items() if k in ("dim", "dimnames")} or None),
                 digits)
     for k in extra:
         a = v.attrs[k]
@@ -1249,7 +1282,7 @@ def _print_factor(sess, v, opts):
         # (R's print reaches it through print.factor, its stack shortened on Rscript's "Calls:" line)
         err.frames = [Shortened("<Anonymous> ... print.factor"), "as.character", "as.character.factor"]
         raise
-    if "dim" in v.attrs:
+    if "dim" in v.attrs and v.data:             # (without values: factor(), R 4.5.3)
         # (a factor with a dim, outer(1, 1:2, "factor"): its labels as an unquoted character matrix, then its
         # levels, R 4.5.3)
         from .mat import dims, print_matrix
@@ -1296,6 +1329,8 @@ def _print_list(sess, v, opts):
                 pass
             elif e is not NULL and not _printable_list_leaf(e):
                 raise NotSupported("printing a list holding this value")
+            elif plain_days(e) is not e and len(e.data) > sess.options["max.print"]:
+                raise NotSupported("printing dates or time differences longer than max.print")
             elif e is not NULL:
                 k, b = _print_need(e)
                 strings, extra = max(strings, k), max(extra, b)
@@ -1313,7 +1348,7 @@ def _printable_list_leaf(v):
     if not v.attrs or set(v.attrs) == {"names"}:
         return True
     from .mat import dims
-    return set(v.attrs) <= {"dim", "dimnames"} and dims(v) is not None
+    return plain_days(v) is not v or set(v.attrs) <= {"dim", "dimnames"} and dims(v) is not None
 
 
 def _list_tag_width(nm, i):
@@ -1356,6 +1391,9 @@ def _write_list(v, write, opts):
             continue
         if isinstance(e, RList):
             write("named list()\n" if e.attrs else "list()\n")
+        elif plain_days(e) is not e:
+            from .dates import print_value
+            print_value(e, write, opts)
         else:
             fmt.print_value(e, write, opts)
         write("\n")
@@ -1585,14 +1623,6 @@ PREFLIGHT["format.pval"] = _preflight_coefmat
 PREFLIGHT["printCoefmat"] = _preflight_coefmat
 
 
-def _preflight_det(call, plan):
-    from .mat import preflight_det
-    preflight_det(call, plan)
-
-
-PREFLIGHT["det"] = _preflight_det
-
-
 def _preflight_attr(e, plan):
     from .formula import attr_check
     attr_check(e, plan)
@@ -1704,18 +1734,8 @@ is_array_ = _lazy("arrays", "is.array")
 pretty_ = _lazy("pretty", "pretty")
 dot_pretty_ = _lazy("pretty", ".pretty")
 nclass_sturges_ = _lazy("pretty", "nclass.Sturges")
-matrix_ = _lazy("mat", "matrix")
-t_ = _lazy("mat", "t")
-matprod_ = _lazy("mat", "%*%")
-crossprod_ = _lazy("mat", "crossprod")
-tcrossprod_ = _lazy("mat", "tcrossprod")
 cbind_ = _lazy("mat", "cbind")
 rbind_ = _lazy("mat", "rbind")
-solve_ = _lazy("mat", "solve")
-det_ = _lazy("mat", "det")
-chol_ = _lazy("mat", "chol")
-chol2inv_ = _lazy("mat", "chol2inv")
-diag_ = _lazy("mat", "diag")
 outer_ = _lazy("mat", "outer")
 as_date_ = _lazy("dates", "as.Date")
 format_date_ = _lazy("dates", "format.Date")
@@ -1750,7 +1770,6 @@ median_ = _lazy("stats", "median")
 quantile_ = _lazy("stats", "quantile")
 var_ = _lazy("stats", "var")
 sd_ = _lazy("stats", "sd")
-fivenum_ = _lazy("stats", "fivenum")
 IQR_ = _lazy("stats", "IQR")
 mad_ = _lazy("stats", "mad")
 summary_ = _lazy("stats", "summary")
@@ -1906,7 +1925,6 @@ FORMALS = {
     "prod": Closure(DOTS, "na.rm"),
     "min": Closure(DOTS, "na.rm"),
     "max": Closure(DOTS, "na.rm"),
-    "mean": Closure("x", "trim", "na.rm", DOTS, required=("x",)),
     "which": Closure("x", "arr.ind", "useNames", required=("x",)),
     "which.max": Closure("x", required=("x",)),
     "which.min": Closure("x", required=("x",)),
@@ -1975,17 +1993,8 @@ FORMALS = {
     # (R's generic: its method's arguments reach it unevaluated, eval.LAZY_DOTS)
     "aggregate": Closure("x", DOTS),
     "proportions": Closure("x", "margin", required=("x",)),
-    "matrix": Closure("data", "nrow", "ncol", "byrow", "dimnames"),
-    "t": Closure("x", required=("x",)),
-    "crossprod": Closure("x", "y", required=("x",)),
-    "tcrossprod": Closure("x", "y", required=("x",)),
     "cbind": Closure(DOTS, "deparse.level"),
     "rbind": Closure(DOTS, "deparse.level"),
-    "solve": Closure("a", "b", DOTS, required=("a",)),
-    "det": Closure("x", DOTS, required=("x",)),
-    "chol": Closure("x", DOTS, required=("x",)),
-    "chol2inv": Closure("x", "size", "LINPACK", required=("x",)),
-    "diag": Closure("x", "nrow", "ncol", "names"),
     "outer": Closure("X", "Y", "FUN", DOTS, required=("X", "Y")),
     # (merge.data.frame's formals: merge() of anything else is refused)
     "merge": Closure("x", "y", "by", "by.x", "by.y", "all", "all.x", "all.y", "sort", "suffixes", "no.dups",
@@ -2002,7 +2011,6 @@ FORMALS = {
     "nclass.Sturges": Closure("x", required=("x",)),
     "var": Closure("x", "y", "na.rm", "use", required=("x",)),
     "sd": Closure("x", "na.rm", required=("x",)),
-    "fivenum": Closure("x", "na.rm", required=("x",)),
     "IQR": Closure("x", "na.rm", "type"),
     "mad": Closure("x", "center", "constant", "na.rm", "low", "high"),
     "summary": Closure("object", DOTS, required=("object",)),
@@ -2199,18 +2207,8 @@ BUILTINS["is.infinite"] = is_infinite
 BUILTINS["is.vector"] = is_vector
 BUILTINS["options"] = options
 # matrices (mat.py)
-BUILTINS["matrix"] = matrix_
-BUILTINS["t"] = t_
-BUILTINS["%*%"] = matprod_
-BUILTINS["crossprod"] = crossprod_
-BUILTINS["tcrossprod"] = tcrossprod_
 BUILTINS["cbind"] = cbind_
 BUILTINS["rbind"] = rbind_
-BUILTINS["solve"] = solve_
-BUILTINS["det"] = det_
-BUILTINS["chol"] = chol_
-BUILTINS["chol2inv"] = chol2inv_
-BUILTINS["diag"] = diag_
 BUILTINS["outer"] = outer_
 BUILTINS["merge"] = merge_
 BUILTINS["read.csv"] = read_csv_
@@ -2223,7 +2221,6 @@ BUILTINS[".pretty"] = dot_pretty_
 BUILTINS["nclass.Sturges"] = nclass_sturges_
 BUILTINS["var"] = var_
 BUILTINS["sd"] = sd_
-BUILTINS["fivenum"] = fivenum_
 BUILTINS["IQR"] = IQR_
 BUILTINS["mad"] = mad_
 BUILTINS["summary"] = summary_
@@ -2364,7 +2361,6 @@ BUILTINS["sum"] = sum_
 BUILTINS["prod"] = prod
 BUILTINS["min"] = min_
 BUILTINS["max"] = max_
-BUILTINS["mean"] = mean
 def typeof_(sess, call, args):
     x = args[0][1]
     if isinstance(x, RBuiltin) and x.name == "ifelse":
