@@ -1190,7 +1190,9 @@ export class VolumeSync {
         if (sha === null) delete files[p];
         else files[p] = sha;
       }
-      base = { ...base, generation: (base?.generation ?? 0) + 1, snapshot: landed.sent.snapshot, time: landed.time, files, away: base?.away?.filter((p) => !(p in landed.sent.files)) };
+      // (what it said of a path is the volume's by now: nothing there that this device couldn't take)
+      const unread = base?.unread && Object.fromEntries(Object.entries(base.unread).filter(([p]) => !(p in landed.sent.files)));
+      base = { ...base, generation: (base?.generation ?? 0) + 1, snapshot: landed.sent.snapshot, time: landed.time, files, away: base?.away?.filter((p) => !(p in landed.sent.files)), ...(unread ? { unread } : {}) };
       try {
         this.saveBase(base, (b) => journal.landed(b));
         await this.record.kept();

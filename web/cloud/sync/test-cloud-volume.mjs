@@ -3316,6 +3316,25 @@ try {
     await o.sync();
     ok(all.state === "idle" && !all.no_room && !all.unread && d.files.size === n - 1 && there.files.size === n - 1, "…and all of them once there is room: " + JSON.stringify({ here: d.files.size, there: there.files.size }));
   }
+  // (one that our own commit deleted, its answer lost: read as there was no room for it before that was known, and never asked for after)
+  {
+    const base = memClient(), pass = "correct horse battery staple", vid = await VolumeSync.create(base, mockCore, pass), d = FOLDERS.mine("later");
+    let land = null, fails = false;
+    const client = { ...base, commit: (...a) => { if (!fails) return base.commit(...a); land = () => base.commit(...a); throw new CloudError(503, "unavailable", "timed out"); } };
+    const s = new VolumeSync(d.sync, { vid, client, repo: await VolumeSync.open(base, mockCore, vid, pass), device: "dev-a", store: memStore() });
+    d.put("x", "one"); d.put("y", "two");
+    await s.sync();
+    d.del("x"); fails = true;
+    const lost = await s.sync();
+    d.keep("x", "another account's"); d.sync.most = 1;
+    const no = await s.sync();
+    fails = false;
+    await land();
+    d.put("z", "three"); d.sync.most = 9;
+    const l = [await s.sync(), await s.sync()], there = memFiles();
+    await new VolumeSync(there, { vid, client: base, repo: await VolumeSync.open(base, mockCore, vid, pass), device: "dev-c", store: memStore() }).sync();
+    ok(lost.state === "error" && no.no_room?.join() === "x" && l.every((x) => x.state === "idle" && !x.unread) && there.names() === "y,z", "one there was no room for, deleted by a commit whose answer was lost: not asked for any more, and the rest goes on: " + JSON.stringify([lost.state, no, l, there.names()]));
+  }
   // (one of them deleted there, one renamed into a full folder there, one of its names made here)
   {
     const base = memClient(), pass = "correct horse battery staple", vid = await VolumeSync.create(base, mockCore, pass), there = memFiles(), d = FOLDERS.mine("later");
