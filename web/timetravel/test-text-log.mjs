@@ -144,6 +144,19 @@ const writerModule = "data:text/javascript;base64," + btoa('export function keep
   is("TW-next", "A one, A two, ~B two, B three", "A one, A two, B three", "what came from another browser is shown once, as that one's");
   is("TW-before", "A one, ~B two, A two", "A one, A two", "…also where the copy's id is the earlier one");
   is("TW-open", "A one, A two, B two, B three", "A one, A two, B three", "what a file had as a browser first opened it is the version of the one that wrote it");
+  // One browser saw the edit while the browser that made it was still waiting for the save to finish.
+  const slow = at("A zero, A one, ~A two, B one, B two");
+  const signs = new Set(needed(slow));
+  const merged = once(slow.map((v) => signs.has(v.time) ? v : { ...v, sign: undefined }));
+  ok("TW-slow", merged.map((v) => v.time).join() === "t000,t001,t004", "an edit seen before its writer kept the opening version and the edit: each version once, the writer's", merged);
+  ok("TW-slow-same", merged[1].same?.includes("t003") && merged[2].same?.includes("t002"), "both copies still lead to the versions shown", merged);
+  is("TW-repeat", "A one, A two, B one, B two", "A one, A two, B one, B two", "two independent edits with the same texts stay separate");
+  is("TW-different", "A one, ~A two, B one, B three", "A one, A two, B one, B three", "a different edit after opening the same file stays separate");
+  is("TW-return", "B zero, A one, ~A two, B one, B two", "B zero, A one, A two, B one, B two", "returning to earlier text in an existing history stays visible");
+  ok("TW-partial", once(slow.map((v, i) => i === 3 ? { ...v, base: "earlier" } : v)).length === 5, "the first version here has an earlier base outside the loaded range: keep it");
+  ok("TW-author", once(slow.map((v, i) => i === 3 ? { ...v, meta: { author: { label: "Editor" } } } : v)).length === 5, "an attributed edit is not a copy of the opening text");
+  ok("TW-other-base", once(slow.map((v, i) => i === 4 ? { ...v, base: "another" } : v)).length === 5, "an edit made on a different version stays separate");
+  ok("TW-wait", once(slow.map((v, i) => i === 4 ? { ...v, sign: undefined } : v)).length === 5, "until the edit is known keep both versions");
   is("TW-run", "B zero, A one, A two, ~B one, ~B two, B three", "B zero, A one, A two, B three", "several of them, taken in after more were made");
   is("TW-back", "A one, A two, A one", "A one, A two, A one", "one browser that has a text again: each is a version");
   is("TW-program", "A one, B two, ~B one", "A one, B two, B one", "a program put an earlier text back, after this browser's own change: shown");
