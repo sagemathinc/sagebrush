@@ -549,6 +549,9 @@ export function openBoard(o: BoardOptions) {
     const was = { ...(given.get(chat) ?? told[chat])?.p }, p = { ...was }, text = instructions(chat, p, { scopes, handle, conversation: chat });
     const first = Object.keys(p).filter((id) => told[chat]?.p[id] === undefined);
     if (first.length) { const t = told[chat] ?? { n: -1, p: {} }; told[chat] = { ...t, p: { ...t.p, ...Object.fromEntries(first.map((id) => [id, 0])) } }; keepTold(); }
+    // (also in what this turn was begun with, which becomes what it was told once it's noted as begun: startedTurn)
+    const g = given.get(chat);
+    if (g) for (const id of first) g.p[id] ??= 0;
     return { text, had: () => {
       const now1 = Object.keys(p).filter((id) => p[id] !== was[id]), over = Object.keys(was).filter((id) => p[id] === undefined);
       if (!now1.length && !over.length) return;

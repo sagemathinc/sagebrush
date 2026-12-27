@@ -313,7 +313,12 @@ const macKey = new Uint8Array(32).fill(7);
     ok(has(y.person.get(q.post.id)) && !after.includes("the new one") && !after.includes("no longer hold") && y.intoTurn(c, host).text === "", "…known to have it: not again, also after a restart", after);
     // (the turn's own start, not yet noted as begun, doesn't take that back)
     y.forTurn(c, host); const q2 = y.personPost({ title: "More", text: "And the third." }, P), g2 = y.intoTurn(c, host); g2.had(); y.startedTurn(c, true);
-    ok(part(g2.text).includes("And the third.") && !y.forTurn(c, host).includes("And the third."), "…nor when that turn is only beginning", g2.text); }
+    ok(part(g2.text).includes("And the third.") && !y.forTurn(c, host).includes("And the third."), "…nor when that turn is only beginning", g2.text);
+    // (a turn that works, and ends before its agent is known to have it)
+    const unread = (what) => { y.forTurn(c, host); const q3 = y.personPost({ title: "Fourth", text: `The fourth, ${what}.` }, P); y.intoTurn(c, host); y.startedTurn(c, true); if (what === "withdrawn") y.personWithdraw(q3.post.id, P); return [has(y.person.get(q3.post.id)), y.forTurn(c, host)]; };
+    const [had3, stands] = unread("standing"); y.startedTurn(c, true); const [had4, gone] = unread("withdrawn");
+    ok(!had3 && part(stands).includes("(you may have had this before: don't do again what you've done):\n  > The fourth, standing."), "…a turn that did work and ended before its agent is known to have it: given again, saying so", stands);
+    ok(!had4 && /no longer hold for you:[^]*The fourth, withdrawn[^]*the person withdrew it/.test(gone), "…or, withdrawn by then, that it no longer holds", gone); }
   // (given to one as a member of a group, then changed for others: its new words aren't that one's)
   { const d7 = join(home, "board7"); mkdirSync(d7); const s7 = () => openBoard({ dir: d7, macKey, person: openPerson({ dir: d7, seqFile: join(home, "seq7.json"), macKey, host: "h", now: () => t }), now: () => t }), c = "q".repeat(16), y = s7(), q = y.personPost({ title: "Tables", text: "Read table one.", scope: "group:docs" }, P);
     const had = y.forTurn(c, docs, "docs"); y.startedTurn(c, true);
