@@ -36,6 +36,7 @@ import { FILES, paneOf, saveHome } from "./home";
 import { kindOf } from "../../workspace/paths";
 import { hosts, workspace } from "./state";
 import { addTab, type OpenInto, placeFor, type TabHow, pinTab, threadOfKey } from "./tabs";
+import { hereName } from "./my-files";
 import { uiNext } from "./ui-flag";
 import { over } from "./left";
 import { asWas, boardFrame, boardLook, mergeBoards } from "./place-board";
@@ -438,9 +439,12 @@ function mount(threadId: string, a: Artifact, h: Host, carry: Carry | null = nul
   // (a view that takes no text (a picture, the LaTeX editor's frame) leaves it waiting, the page still asking)
   const waits = handed.get(key) ?? readKept(key), takes = !loc || (viewOf(a) !== null && (waits?.as ?? viewOf(a)) === viewOf(a));
   const before = carry?.kept ?? (takes ? waits : null);
-  const head = placeHead({ name, place: loc?.label ?? before?.place ?? a.location ?? "", path, address: loc ? placeAddress(loc, path) : null });
+  // (this browser's: called My files while it's their copy, pane-hosts.ts)
+  const here = loc?.id === "browser";
+  const head = placeHead({ name, place: here ? hereName() : loc?.label ?? before?.place ?? a.location ?? "", path, address: loc ? placeAddress(loc, path) : null });
   // (Reload, Try again and the rest are the person's: its place is reached for first, if it's away)
   const ask = () => askFor(a);
+  if (here) head.head.dataset.here = "";
   head.reloadB.addEventListener("click", ask);
   const box = Object.assign(document.createElement("div"), { className: "file-body place-body" });
   h.el.replaceChildren(head.head, box);
@@ -687,7 +691,10 @@ function mountText(a: Artifact, h: Host, loc: FileLocation, head: ReturnType<typ
   const bd = isBoard ? boardFrame({ name, edited: (t) => edited(t), say: (why) => { boardSay = why; if (!gone) paintState(); }, runs: () => { if (gone || toldRuns.has(loc.id)) return; paintState(); if (note.textContent) { toldRuns.add(loc.id); toast(runsHere, 6000); } }, travel: () => void tt.show(true) }) : null;
   // (its versions, TimeTravel's: what is typed, and each change that comes from elsewhere. The copy this browser keeps of it,
   //  shown while the file is read, is none)
-  const tt = fileHistory(head.head, box, historySource(loc, path), {
+  // (this browser's file: its history is its identity's, not its name's)
+  let fid: string | undefined;
+  const known = loc.kind === "browser" ? workspace?.stat(path).then((e) => { fid = e?.fid ?? undefined; }, () => {}) : undefined;
+  const tt = fileHistory(head.head, box, known ? { ...historySource(loc, path, () => fid), ready: () => known } : historySource(loc, path), {
     name, text: () => (doc.holds() ? doc.text() : null), may: () => !closing && doc.holds() && (doc.writable() || doc.waits()),
     revert: (t) => { edited(bd ? asWas(t, doc.text()) : t); tt.flush(); show(false); },
     ...(bd ? { board: () => { const b = boardLook(name); return { ...b, show: (t: string) => b.show(asWas(t, doc.text())) }; }, settled: () => bd.settle() } : {}),
