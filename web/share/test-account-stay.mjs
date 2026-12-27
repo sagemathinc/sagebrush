@@ -10,7 +10,8 @@
 //   - a page loaded signed out stays as it is once somebody is in (the Agents page loads again), and one that opens the
 //     files after all (a copy saved, Retry) follows from then on as any other does;
 //   - what was typed while another account was in isn't saved to the files of the one that comes after;
-//   - a shared notebook is left, by any way, only with what was typed saved, or once it was asked.
+//   - a shared notebook is left, by any way, only with what was typed saved, or once it was asked, also about what was
+//     typed while the next one was on its way.
 //   SAGEBRUSH_AGENTS=1 bun web/build.ts && node web/share/test-account-stay.mjs [notebook] [space] [shared] [agents] [board] [asleep] [again] [late] [before] [leaving]
 import { startDev } from "./serve-dev.mjs";
 import { device } from "../workspace/cloud-devices.mjs";
@@ -303,8 +304,64 @@ try {
     now = await here(Q);
     ok(/isn't saved in it/.test(line) && !/are saved/.test(line), "a reader's copy that nothing is saved to any more: the line over it says so", line);
     ok(asked.some((d) => d.type === "confirm") && /# later/.test(now.code), "…and the book's version is shown only once what isn't saved was asked about", { now, asked: asked.map((d) => d.says) });
-    stay = "beforeunload";
+    // (typed in while another notebook is on its way: the collection's files wait here until they are let through)
     for (const T of [P, Q]) await shut(T);
+    const slow = await shareOf("Slow", ["one", "two", "three"]);
+    await as(null);
+    const NAME = `document.querySelector("#nbname").textContent`;
+    const R = await tab(`${slow}?f=one.ipynb`, TA, (P) => P.send("Page.addScriptToEvaluateOnNewDocument", { source: `{
+      const real = window.fetch, waits = [];
+      window.fetch = (u, ...a) => (window.__held && String(u?.url ?? u).startsWith(${J(new URL(dev.files).origin)}) ? new Promise((ok, no) => waits.push((lost) => (lost ? no(new Error("the connection was lost")) : ok(real(u, ...a))))) : real(u, ...a));
+      window.__let = (lost) => { window.__held = false; const n = waits.length; for (const f of waits.splice(0)) f(lost); return n; };
+    }` }));
+    const on = async (n) => { await R.ev("(window.__held = true)"); await list(R, n); await R.until(`/^opening /.test(${STATUS})`, 10000); };
+    const typed = async (t) => { await end(R, t); await quiet(R.until(`/couldn't be saved/.test(${STATUS})`, 15000)); };
+    const asks = () => asked.filter((d) => d.P === R).map((d) => d.type);
+    const through = async (name, lost = false) => { const n = await R.ev(`window.__let(${lost})`); await quiet(R.until(`${NAME} === ${J(name)} && !/^opening /.test(${STATUS})`, 6000)); await sleep(1000); return n; };
+    await R.send("Page.bringToFront");
+    await R.ev("(window.__same = true)");
+    stay = "confirm"; asked.length = 0;
+    await on("two.ipynb");
+    await typed("  # while it came");
+    let let1 = await through("one.ipynb");
+    now = await here(R);
+    ok(let1 === 1 && now.name === "one.ipynb" && /# while it came/.test(now.code) && J(asks()) === J(["confirm"]) && /couldn't be saved/.test(now.says), "a shared notebook typed in while the next one is on its way, which can't be saved: asked before that one takes its place; told to stay, it's all there", { let1, now, asks: asks() });
+    ok(await R.ev(`[...document.querySelectorAll("button.link.on")].map((b) => b.textContent).join() === "one.ipynb"`), "…and the list still has it as the one that is open");
+    stay = "beforeunload"; asked.length = 0;
+    await on("two.ipynb");
+    await R.ev("(window.__held = true)");
+    await list(R, "three.ipynb");
+    await R.until(`${STATUS} === "opening three.ipynb…"`, 10000);
+    let1 = await through("three.ipynb");
+    now = await here(R);
+    ok(let1 === 2 && now.name === "three.ipynb" && !/# while/.test(now.code) && J(asks()) === J(["confirm"]), "…a third one pressed while the second is on its way, told yes: asked once, and the last one pressed is opened", { let1, now, asks: asks() });
+    asked.length = 0;
+    await typed("  # lost");
+    await on("two.ipynb");
+    let1 = await through("three.ipynb", true);
+    stay = "confirm";
+    await list(R, "two.ipynb");
+    await sleep(2500);
+    now = await here(R);
+    ok(let1 === 1 && now.name === "three.ipynb" && /# lost/.test(now.code) && J(asks()) === J(["confirm", "confirm"]), "…one that couldn't be loaded after that was asked: the next time it is asked again", { let1, now, asks: asks() });
+    asked.length = 0;
+    await R.send("Page.bringToFront");
+    await R.ev(`(${TA}.focus(), ${TA}.setSelectionRange(1e6, 1e6), true)`);
+    for (let i = 0; i < "  # lost".length; i++) await key(R, "Backspace", "Backspace", 8);
+    await quiet(R.until(`!/couldn't be saved/.test(${STATUS})`, 6000));
+    now = await here(R);
+    await list(R, "two.ipynb");
+    await quiet(R.until(`${NAME} === "two.ipynb"`, 6000));
+    ok(!/couldn't be saved/.test(now.says) && now.code === "print('the book')" && (await R.ev(NAME)) === "two.ipynb" && !asks().length, "…what couldn't be saved taken back by hand: nothing is asked about it any more", { now, asks: asks() });
+    await as(A);
+    stay = "beforeunload"; asked.length = 0;
+    await R.send("Page.bringToFront");
+    await on("one.ipynb");
+    await end(R, "  # and kept");
+    let1 = await through("one.ipynb");
+    now = await here(R);
+    ok(let1 === 1 && now.name === "one.ipynb" && !asks().length && /# and kept/.test(await bytes("/Slow/two.ipynb")), "…with somebody signed in: saved in their copy, and nothing is asked", { let1, now, asks: asks(), kept: await bytes("/Slow/two.ipynb") });
+    await shut(R);
   }
 
   // (a text too long to be kept as a draft: the browser asks about it, once the page's own question is told yes)
