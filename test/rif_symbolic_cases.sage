@@ -63,7 +63,7 @@ for n in [300, 1100]:
         print(n, abs(v.real_part().n() - 1/2) < 1e-14)
     except NotImplementedError as err:
         print(n, err)
-# beside a variable an interval has no answer yet (Sage gives an equation), so solve() must not find "no solution"
+# beside a variable an interval that is a point gives an equation, as in Sage
 x = var('x')
 for f in [lambda: x == RIF(1), lambda: RIF(1) == x, lambda: x + 1 != RIF(1), lambda: RIF(1) != x, lambda: solve(x == RIF(1), x)]:
     try:
