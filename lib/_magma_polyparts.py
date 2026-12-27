@@ -684,8 +684,8 @@ def one(name, args):
 # ------------------------------------------------------------------ parts
 
 def has_root(args):
-    """HasRoot(f) and HasRoot(f, R): whether f has a root in R, and one: over the integers and the rationals the least,
-    over a finite field the first that Roots lists; 0 for the zero polynomial."""
+    """HasRoot(f) and HasRoot(f, R): whether f has a root in R, and one: 0 if it is a root; else over the integers
+    and the rationals the least, over a finite field the first that Roots lists."""
     name = "HasRoot"
     if not 1 <= len(args) <= 2 or not _is_poly(args[0]) or len(args) == 2 and not _m._is_ring(args[1]):
         raise _bad(name, args)
@@ -701,9 +701,7 @@ def has_root(args):
     if len(cs) == 1:
         return _multi([False, _m._NOVAL])
     if not cs[0]:
-        # (0 is a root; the least one only if there is no negative one)
-        if isinstance(R, _MFinField):
-            return _multi([True, R.K(0)])
+        return _multi([True, _m._coerce(R, 0)])
     rs = _m._roots(f)
     if not len(rs):
         return _multi([False, _m._NOVAL])

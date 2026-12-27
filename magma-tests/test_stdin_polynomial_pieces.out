@@ -104,3 +104,11 @@ Finite field of size 5
 Runtime error in 'BaseRing': Bad argument types
 Argument types given: RngMPolElt
 
+true 0
+true -2
+true 0
+true -1/2
+true 0
+true 0
+true -1/2
+true 0

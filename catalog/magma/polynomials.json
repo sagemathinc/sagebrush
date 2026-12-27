@@ -624,7 +624,7 @@
     "name": "HasRoot",
     "kind": "function",
     "signature": "(<RngUPolElt> f, <Rng> R) -> BoolElt, RngElt",
-    "summary": "Whether the polynomial f has a root in R (without R, in its coefficient ring), and one if so: over the integers and the rationals the least.",
+    "summary": "Whether the polynomial f has a root in R (without R, in its coefficient ring), and one if so: 0 if that is a root, else over the integers and the rationals the least.",
     "examples": [
       {
         "code": "P<x> := PolynomialRing(Rationals()); HasRoot(x^2 - 1/4); HasRoot(x^2 + 1);",

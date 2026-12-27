@@ -40,3 +40,7 @@ LeadingMonomial(3*a*b^2 - a^2);
 Degree(a*b^2 + a^3, 1), Degree(a*b^2 + a^3, b), Degree(a*b^2 + a^3, c), Degree(A!0, 1);
 BaseRing(P); BaseRing(Z); BaseRing(G); BaseRing(A); CoefficientRing(B); CoefficientRing(x); BaseRing(4*g);
 BaseRing(a);
+// HasRoot gives 0 if that is a root, else the least
+RQ<x> := PolynomialRing(Rationals()); RZ<z> := PolynomialRing(Integers()); RF<g> := PolynomialRing(GF(5));
+HasRoot(x*(x-1)*(x+2)); HasRoot((x-1)*(x+2)); HasRoot((x+1/2)*x^3); HasRoot((x+1/3)*(x+1/2)*(x-1));
+HasRoot((z+5)*z*(z-1)); HasRoot(z^2*(2*z+1), Rationals()); HasRoot((2*z+1)*(z-3), Rationals()); HasRoot((3*g^2+4*g)*(g-2), Integers());
