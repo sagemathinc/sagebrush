@@ -71,6 +71,14 @@ function put(k: string, v: string | null): boolean {
   try { localStorage.removeItem(k); } catch {}
   return true;
 }
+/** A tab that was asleep when an account was deleted must still drop what it kept for
+ *  that account, even if the same id is in use again. Use the reserved space above. */
+export const DELETED_PREFIX = "sagebrush-account-deleted-";
+export const deletionMark = (hash: string) => hash ? get(DELETED_PREFIX + hash) : null;
+export function accountDeleted(hash: string): void {
+  if (hash) put(DELETED_PREFIX + hash, crypto.randomUUID());
+}
+
 function turns(): Turn[] {
   try { const v = JSON.parse(get(TURNS_KEY) ?? "[]"); return Array.isArray(v) ? v.filter((t) => t && typeof t.who === "string" && typeof t.read === "number" && typeof t.from === "number") : []; } catch { return []; }
 }

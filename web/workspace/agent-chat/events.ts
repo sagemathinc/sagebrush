@@ -281,6 +281,9 @@ export interface Thread extends RunPlace {
   made?: string;
   /** pinned by the person: listed under Pinned, above the recent chats */
   pinned?: boolean;
+  /** Writers in a chat sent to open models. Each must agree before their messages can go to providers that train.
+   *  Account hashes, "" signed out, "?" for earlier writers whose account is unknown or gone. */
+  omWriters?: string[];
   entries: (UserEntry | Turn)[];
   artifacts: Artifact[];
   applied_seq: number;
