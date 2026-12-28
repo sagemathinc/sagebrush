@@ -1570,6 +1570,8 @@ export class Chats {
     this.o.onList?.();
     if (still) {
       for (const x of still.into) if (!x.said) this.receipt(l, { id: x.m.id, state: "delivered", turn_id: turnId });
+      // (one that didn't get into it is queued again, and its receipt says so first: that turn's end isn't the end of it)
+      for (const x of still.missed) this.receipt(l, { id: x.id, state: "queued" });
       // (first of what waits, till they go in a moment: a Stop, or one taken back, is of them too)
       if (still.missed.length) { this.queued.set(chat, [...still.missed, ...(this.queued.get(chat) ?? [])]); setTimeout(() => this.goesInto(l, mine, still.missed), 0); }
       this.tidyWaits(l);

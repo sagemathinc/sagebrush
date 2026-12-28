@@ -4,6 +4,7 @@
 // which also takes what's written to it (a steer). In random orders, each from its number: a message is given once, whole; or never, and then something says why; and none is given that shouldn't
 // be any more. With the real conversations, logs and restarts, and a stand-in for the agent's program.
 //   bun host/test/test-update-orders.mjs [how many, 1500] [the first, 0]      (one order, told step by step: … 1 NUMBER)
+//   KEPT=1: in every random order it's Claude Code under a keeper
 // ci: checks.1 order=102 runner=bun
 import "../../web/own-home.mjs";
 import { cpSync, existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
@@ -228,7 +229,7 @@ async function order(seed, told, { keeps = seed % 2 === 1, of } = {}) {
 }
 
 // ---- what a review found, each by itself
-const row = async (words, want, told) => { const o = await order(`row${++rows}`, told); ok(!o.wrong.length && o.ends.join() === want, words, [o.wrong, o.ends]); };
+const row = async (words, want, told, how) => { const o = await order(`row${++rows}`, told, how); ok(!o.wrong.length && o.ends.join() === want, words, [o.wrong, o.ends]); };
 let rows = 0;
 if (MANY > 1) {
   await row("an update cuts a turn off, and what waited behind it is too old by the time the host is up: the turn goes on all the same", "given,late",
@@ -314,6 +315,9 @@ if (MANY > 1) {
     const u = w.C().ungiven.get(w.id); if (u) w.C().retry(w.id, u.turn); was.push(became());
     if (was.join() !== "starting,starting,late,late") throw new Error(was.join());
   });
+  // ---- its agent ran on without the host
+  for (const [words, put, end] of [["an answer", (DO) => { DO.ask(); DO.dies("never"); DO.answer(); }, "asked again"], ["what the person wrote", (DO) => { DO.dies("never"); DO.steer(); }, "given"]]) await row(`${words} that didn't get into the running turn as the host died is queued again: also where that turn ends well, and the next one's program can't be installed, over an update`, `given,${end},given`,
+    async (DO, w) => { DO.person(); w.now().take(); DO.gone(); put(DO); await DO.kill(); DO.finish(); await w.tick(); await DO.update(() => {}); await DO.fails(); }, { keeps: true, of: "claude" });
   // (a deadline that passes between two looks at the clock: whichever they are, it's given, or the person is told)
   const all = [];
   for (let at = 1; at <= 40; at++) { const o = await order(`clock${at}`, async (DO, w) => { DO.away(1); w.now().give(); await DO.update(); reads = at; w.now().give(); await w.tick(); reads = 0; }); all.push({ at, ...o }); }
@@ -349,7 +353,7 @@ if (MANY > 1) {
 const ends = {}, bad = [];
 try {
   for (let i = FIRST; i < FIRST + MANY; i++) {
-    const o = await order(i);
+    const o = await order(i, undefined, process.env.KEPT ? { keeps: true, of: "claude" } : undefined);
     for (const e of o.ends) ends[e] = (ends[e] ?? 0) + 1;
     if (o.wrong.length) bad.push(o);
     await tick(); rmSync(join(home, String(i)), { recursive: true, force: true });
@@ -359,5 +363,5 @@ try {
 console.log(JSON.stringify(ends));
 for (const o of bad.sort((a, b) => a.steps.length - b.steps.length).slice(0, process.env.SHOW ? Number(process.env.SHOW) : 5)) console.log(`${o.seed} ${o.agent}: ${o.wrong.join("; ")}\n    ${o.steps}`);
 ok(!bad.length, `${MANY} random orders: each message given once and whole, or never and it's said why`, `${bad.length} orders went wrong: ${bad.slice(0, 20).map((o) => o.seed).join(" ")}`);
-if (MANY > 1000) ok(["given", "taken back", "late", "unlinked", "unsure"].every((e) => ends[e] > 5), "…and every such end was among them", ends);
+if (MANY > 1000 && !process.env.KEPT) ok(["given", "taken back", "late", "unlinked", "unsure"].every((e) => ends[e] > 5), "…and every such end was among them", ends);
 done();

@@ -64,8 +64,8 @@ try {
     const p = await direct();
     // (with no sign-in a message is answered by saying so; the host ends such a program itself, so that the next one finds the sign-in)
     await w.do("send", { chat, id: "m1", text: "hello" });
-    const e = ends(await over(1, 60_000))[0].params.event;
-    ok(e.outcome === "completed" || e.error?.code === "host_not_signed_in", "a message of the host's reaches it, and its answer the host", e);
+    const p1 = await over(1, 60_000), e = ends(p1)[0].params.event, said = evs(p1, "turn_error").at(-1)?.params.event;
+    ok(e.outcome === "completed" || said?.code === "host_not_signed_in", "a message of the host's reaches it, and its answer the host", [e, said]);
     ok(!lives(p), "nothing of the first part is left");
   } else {
     // 1. killed while a command of its runs
