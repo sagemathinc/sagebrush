@@ -296,3 +296,31 @@ B := Adjoint(ZeroMatrix(Rationals(),126,126));
   }
   assert.match(text, /\nend\n$/);
 });
+
+test("matrices over a quadratic field beside rational ones", () => {
+  assert.equal(session(`N<i> := QuadraticField(-1);
+Q := Matrix(Rationals(),2,2,[1,2,3,1/2]); R := Q*i;
+R + Q;
+Q - R;
+R*Q;
+Matrix(2,2,[1,2,3,4])*R;
+R + Q eq Q + R;
+[R, Q];
+`), `[      i + 1     2*i + 2]
+[    3*i + 3 1/2*(i + 1)]
+[      -i + 1     -2*i + 2]
+[    -3*i + 3 1/2*(-i + 1)]
+[       7*i        3*i]
+[ 9/2*i 25/4*i]
+[ 7*i  3*i]
+[15*i  8*i]
+true
+[
+    [      i     2*i]
+    [    3*i 1/2*i],
+
+    [  1   2]
+    [  3 1/2]
+]
+`);
+});

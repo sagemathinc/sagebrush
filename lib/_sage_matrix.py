@@ -122,7 +122,11 @@ def _exact_rows(base, rows):
             if k not in known:
                 known[k] = _exact_in(base, x)
             return known[k]
-        return _exact_entry(base, x) if x is None or isinstance(x, str) or type(x).__name__ in _POLYNOMIALS else _exact_in(base, x)
+        # (an element of Magma mode's own fields stays what it is: Q*i + Q, whose
+        # sum is made over QQ)
+        if x is None or isinstance(x, str) or type(x).__name__ in _POLYNOMIALS or type(x).__module__.startswith("_magma"):
+            return _exact_entry(base, x)
+        return _exact_in(base, x)
     return [[entry(x) for x in r] for r in rows]
 
 
