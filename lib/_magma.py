@@ -1823,7 +1823,7 @@ def _families():
 
 def _fun_matrix(M):
     """Whether M is a matrix of rational functions."""
-    return isinstance(M, _smat.Matrix) and M._base is _sa.SR and any(isinstance(x, _MFunRatElt) for r in M._rows for x in r)
+    return isinstance(M, _smat.Matrix) and _smat._is_SR(M._base) and any(isinstance(x, _MFunRatElt) for r in M._rows for x in r)
 
 
 def _fun_matrices(a, b):

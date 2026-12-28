@@ -493,13 +493,13 @@ def solve_in_polynomials(M, B, R):
     return answer([[c[i] for c in cols] for i in range(n)], len(cols))
 
 
-def _clearing(p, q, sign=1):
+def _clearing(p, q):
     """((a, b), (c, d)) of determinant 1 with a p + b q = g and c p + d q = 0,
     g the greatest common divisor of the polynomials p and q != 0: p itself
-    when it divides q, sign*q for p = 0."""
+    when it divides q, q for p = 0."""
     one, zero = p.parent()(1), p.parent()(0)
     if not p:
-        return (zero, sign * one), (-sign * one, zero)
+        return (zero, one), (-one, zero)
     z, rem = q.quo_rem(p)
     if not rem:
         return (one, zero), (-z, one)
@@ -515,9 +515,10 @@ def _clearing(p, q, sign=1):
 def polynomial_smith(M, R, n, transforms=False, budget=None):
     """(d, U, V) for the rows M of a matrix over a ring R of polynomials in one
     variable over a field: U M V is diagonal with the entries d, each dividing
-    the next, the units among them 1; U and V, lists of rows of determinant a
-    unit, are None unless asked for.  Over ZZ[t], which has matrices without a
-    Smith form, it takes only the steps where one entry divides another.
+    the next; U and V, lists of rows of determinant a unit, are None unless
+    asked for.  Every nonzero divisor has the leading coefficient 1, over
+    ZZ[t] a positive one.  Over ZZ[t], which has matrices without a Smith
+    form, it takes only the steps where one entry divides another.
 
     Row and column operations of determinant 1 clear the row and the column of
     each diagonal entry; its degree falls whenever it changes, so that this
@@ -569,32 +570,20 @@ def polynomial_smith(M, R, n, transforms=False, budget=None):
             if i == k:
                 break
             rows(k, i, _clearing(A[k][k], one))
-            columns(k, j, _clearing(A[k][k], one, -1))
+            columns(k, j, _clearing(A[k][k], one))
         while True:
             for i in range(k + 1, m):
                 if A[i][k]:
                     rows(k, i, _clearing(A[k][k], A[i][k]))
             for j in range(k + 1, n):
                 if A[k][j]:
-                    columns(k, j, _clearing(A[k][k], A[k][j], -1))
+                    columns(k, j, _clearing(A[k][k], A[k][j]))
             admit()
             # (a column operation may have put entries below the diagonal)
             if not any(A[i][k] for i in range(k + 1, m)):
                 break
 
-    def unit(k):
-        c = A[k][k]
-        if c and c.degree() == 0 and c != one and R.base_ring().is_field():
-            q = one.quo_rem(c)[0]
-            A[k][k] = one
-            if U:
-                U[k] = [q * x for x in U[k]]
-
-    # (a unit as the last entry of a square matrix is scaled with the one
-    # before it, as the constant factors in Sage's printed answers are)
     for start in reversed(range(size)):
-        if start < max(m, n) - 1:
-            unit(start)
         for j in range(start + 1, size):
             k = j - 1
             a, b = A[k][k], A[j][j]
@@ -608,9 +597,16 @@ def polynomial_smith(M, R, n, transforms=False, budget=None):
             if U:
                 combine(U, k, j, T)
                 combine(V, k, j, ((one, one), (y * c, x * d)))
-        for k in range(start, size if start < max(m, n) - 1 else start):
-            unit(k)
         admit()
+    for k in range(size):
+        # (the unit that makes the leading coefficient 1, over ZZ[t] positive)
+        if A[k][k]:
+            c = A[k][k].leading_coefficient()
+            q = one.quo_rem(R(c))[0] if R.base_ring().is_field() else -one if c < 0 else one
+            if q != one:
+                A[k][k] = q * A[k][k]
+                if U:
+                    U[k] = [q * x for x in U[k]]
     return [A[i][i] for i in range(size)], U, [list(r) for r in zip(*V)] if V else V
 
 
@@ -622,7 +618,8 @@ def _ZZ():
 def polynomial_divisors(M, R, n, budget=None):
     """The elementary divisors of the rows M of a matrix over a ring R of
     polynomials in one variable over a field, each dividing the next: units
-    are 1, the others Sage's up to a constant factor."""
+    are 1, the others have the leading coefficient 1 (over ZZ[t] a positive
+    one)."""
     return polynomial_smith(M, R, n, budget=budget)[0]
 
 
@@ -801,6 +798,25 @@ def _sqrt_content(e):
 
 # ---- maxspin: the span of the vectors v, v A, v A^2, ... so far
 
+def _entry_bytes(x):
+    """About the memory an entry of a vector takes: that of the integers in it."""
+    if isinstance(x, int):
+        return 32 + x.bit_length() // 8
+    if isinstance(x, Fraction):
+        return 96 + (x.numerator.bit_length() + x.denominator.bit_length()) // 8
+    kind = type(x).__name__
+    if "Polynomial" in kind and hasattr(x, "list"):
+        parts = x.list()
+    elif "Fraction" in kind:
+        parts = [x.numerator(), x.denominator()]
+    elif kind == "Expression":
+        return 64 + 16 * len(str(x))
+    else:
+        parts = getattr(x, "_c", ())
+        parts = parts if isinstance(parts, (list, tuple)) else ()
+    return 64 + sum(map(_entry_bytes, parts))
+
+
 def _span_for(A, v, w):
     """An empty span for the vectors v, w = v A, v A^2, ...: over the field of fractions of w's ring, where the matrix
     and the vector meet; with rounded numbers there, over the exact values of these."""
@@ -815,7 +831,7 @@ def _span_for(A, v, w):
         raise TypeError("%r is no integral domain: its vectors span no vector space" % (S,))
     if (S is sa.ZZ or S is sa.QQ) and (P is S or P is sa.QQ or ff._mod_ring(P)):
         # (residues count by their representatives, as in Sage)
-        return _RationalSpan(sa.QQ) if not ff._mod_ring(P) else _Span(sa.QQ)
+        return _RationalSpan() if not ff._mod_ring(P) else _Span(sa.QQ)
     if getattr(B, "_numeric", False):
         return _RoundedSpan(P, A, v) if B is P else _RoundedPolynomialSpan(P, A, v)
     if B is not P and (B is sa.ZZ or B.is_field()):
@@ -851,7 +867,17 @@ class _Span:
     """The span over the exact field K of the vectors added so far, by Gaussian elimination."""
 
     def __init__(self, K):
-        self.K, self.rows = K, []
+        self.K, self.rows, self.held, self.last = K, [], 0, 0
+
+    def hold(self, v):
+        """Count the memory of a vector kept here, and ask for that of the next one, larger by as much as this one was
+        than the last: the entries of the rows of an elimination grow faster than those of v, v A, v A^2, ..."""
+        from _sage_matrix import _allocation_allowance, _check_allocation
+        now = sum(map(_entry_bytes, v))
+        self.held += now
+        _check_allocation("The elimination of the vectors v, v A, v A^2, ...", self.held + 3 * (now + max(0, now - self.last)),
+                          _allocation_allowance(), "one list")
+        self.last = now
 
     def add(self, v):
         """Take v into the span: whether it was independent of the vectors there."""
@@ -862,42 +888,64 @@ class _Span:
                 row = [x - c * y if y else x for x, y in zip(row, b)]
         j = next((j for j, x in enumerate(row) if x), None)
         if j is not None:
+            self.hold(row)
             self.rows.append((j, row))
         return j is not None
 
 
 class _RationalSpan(_Span):
-    """The same over QQ, on primitive integer rows: a rational factor changes no dependence.  With a prime p on their
-    residues: vectors that are independent there are independent over QQ."""
+    """The same over QQ, for vectors of rational numbers.  Independence is proved modulo a prime, with rows of small
+    residues; a dependence by exact elimination, of primitive integer rows, and from there on without the prime."""
 
-    def __init__(self, K, p=None):
-        self.K, self.p, self.rows = K, p, []
+    def __init__(self):
+        super().__init__(None)
+        self.p, self.vectors = 2 ** 61 - 1, []
 
-    def add(self, v):
-        row, p = [x if isinstance(x, int) else Fraction(x) for x in v], self.p
-        d = math.lcm(*(x.denominator for x in row))
-        row = [int(d * x) for x in row]
-        if p:
-            row = [x % p for x in row]
-        for j, b in self.rows:
-            if row[j] and p:
-                c = row[j]
-                row = [(x - c * y) % p for x, y in zip(row, b)]
-            elif row[j]:
-                g = math.gcd(b[j], row[j])
-                a, c = b[j] // g, row[j] // g
-                row = [a * x - c * y for x, y in zip(row, b)]
-                g = math.gcd(*row)
-                if g > 1:
-                    row = [x // g for x in row]
-        j = next((j for j, x in enumerate(row) if x), None)
-        if j is None:
+    def add(self, *vs):
+        """Take the first of the vectors vs into the span, and with it the others: whether it was independent."""
+        ws = []
+        for v in vs:
+            v = [x if isinstance(x, int) else Fraction(x) for x in v]
+            d = math.lcm(*(x.denominator for x in v))
+            ws.append([int(d * x) for x in v])
+            self.hold(ws[-1])
+        self.vectors.append(ws)
+        if len(self.vectors) * len(ws) > len(ws[0]):
             return False
-        if p:
-            c = pow(row[j], -1, p)
-            row = [c * x % p for x in row]
-        self.rows.append((j, row))
-        return True
+        new = self._take(ws)
+        if not new and self.p:
+            self.p, self.rows, self.last = 0, [], 0
+            new = [self._take(ws) for ws in self.vectors][-1]
+        return new
+
+    def _take(self, ws):
+        p, new = self.p, False
+        for row in ws:
+            if p:
+                row = [x % p for x in row]
+            for j, b in self.rows:
+                if row[j] and p:
+                    c = row[j]
+                    row = [(x - c * y) % p for x, y in zip(row, b)]
+                elif row[j]:
+                    g = math.gcd(b[j], row[j])
+                    a, c = b[j] // g, row[j] // g
+                    row = [a * x - c * y for x, y in zip(row, b)]
+                    g = math.gcd(*row)
+                    if g > 1:
+                        row = [x // g for x in row]
+            j = next((j for j, x in enumerate(row) if x), None)
+            if j is not None:
+                if p:
+                    c = pow(row[j], -1, p)
+                    row = [c * x % p for x in row]
+                else:
+                    self.hold(row)
+                self.rows.append((j, row))
+            elif not new:
+                return False
+            new = True
+        return new
 
 
 def _exact_parts(x):
@@ -920,8 +968,7 @@ class _RoundedSpan:
     makes no vector independent, and no tolerance has to be chosen.  Sage eliminates with the rounded products, so
     that its answer for 0.1 times the identity depends on the last digits.
 
-    Complex vectors x + i y are counted by the real ones (x, y) and (-y, x).  Independence is proved modulo a
-    prime, a dependence by exact elimination."""
+    Complex vectors x + i y are counted by the real ones (x, y) and (-y, x)."""
 
     def __init__(self, K, A, v):
         from _sage_matrix import _ffmat, _sa
@@ -944,33 +991,19 @@ class _RoundedSpan:
         self.columns = [[z and (int(d * z[0]), int(d * z[1])) for z in c] for c in zip(*rows)]
         d = math.lcm(*(t.denominator for z in self.x for t in z))
         self.x = [(int(d * a), int(d * b)) for a, b in self.x]
-        self.vectors, self.fast = [], _RationalSpan(None, 2 ** 61 - 1)
-
-    def _take(self, span, x):
-        new = span.add([a for a, _ in x] + ([b for _, b in x] if self.complex else []))
-        if new and self.complex:
-            span.add([-b for _, b in x] + [a for a, _ in x])
-        return new
+        self.started, self.span = False, _RationalSpan()
 
     def add(self, v):
         for t in v:
             _into(self.K, t)
-        if self.vectors:
-            x = [(i, a, b) for i, (a, b) in enumerate(self.vectors[-1]) if a or b]
+        if self.started:
+            x = [(i, a, b) for i, (a, b) in enumerate(self.x) if a or b]
             if any(col[i] is None for col in self.columns for i, _, _ in x):
                 raise TypeError("the entries don't convert into %r" % (self.K,))
             self.x = [(sum(a * col[i][0] - b * col[i][1] for i, a, b in x), sum(a * col[i][1] + b * col[i][0] for i, a, b in x) if self.complex else 0)
                       for col in self.columns]
-        self.vectors.append(self.x)
-        if len(self.vectors) > len(self.x):
-            return False
-        if self._take(self.fast, self.x):
-            return True
-        span = _RationalSpan(None)
-        new = [self._take(span, x) for x in self.vectors][-1]
-        if new:  # (the prime divides a minor: from here on without it)
-            self.fast = span
-        return new
+        self.started, x, y = True, [a for a, _ in self.x], [b for _, b in self.x]
+        return self.span.add(x + y, [-b for b in y] + x) if self.complex else self.span.add(x)
 
 
 class _RoundedPolynomialSpan:

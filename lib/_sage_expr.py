@@ -5023,6 +5023,13 @@ class _ObjectExpression(Expression):
     def pyobject(self):
         return self._value
 
+    def subs(self, *args, **kw):
+        # (a matrix in SR has no variables, whatever its entries, as in Sage)
+        return self if hasattr(self._value, "nrows") else super().subs(*args, **kw)
+
+    def __call__(self, *args, **kw):
+        return self if hasattr(self._value, "nrows") else super().__call__(*args, **kw)
+
     def __repr__(self):
         return repr(self._value)
 

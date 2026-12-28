@@ -12,6 +12,7 @@ eigenspace is computed once over L = K[t]/(f), and t sent to each root of f
 in QQbar: a reduced echelon basis goes to the reduced echelon basis.
 """
 import functools as _ft
+import math as _m
 from fractions import Fraction as _F
 
 
@@ -228,7 +229,27 @@ def _aa():
     return AA
 
 
-def _common_field(xs):
+class _Costly(Exception):
+    pass
+
+
+def _least_degree(gens):
+    """A divisor of the degree of the field that the algebraic numbers gens generate: the least common multiple of
+    their degrees and of 2^r, r square roots among them being independent.  They are where the quadratic characters
+    of their discriminants modulo some primes are, as vectors over GF(2)."""
+    ds = [g[1] * g[1] - 4 * g[0] * g[2] for g in gens if len(g) == 3]
+    ps = [p for p in range(3, 300, 2) if all(p % q for q in range(3, 18, 2) if q < p) and all(d % p for d in ds)]
+    basis = []
+    for d in ds:
+        v = sum((pow(d, p // 2, p) != 1) << i for i, p in enumerate(ps))
+        for b in basis:
+            v = min(v, v ^ b)
+        if v:
+            basis.append(v)
+    return _m.lcm(2 ** len(basis), *(len(g) - 1 for g in gens))
+
+
+def _common_field(xs, most=None):
     """(L, values): an absolute number field with an embedding in QQbar that
     contains the algebraic numbers xs, and xs as its elements; (None, None)
     when they are all rational.
@@ -241,6 +262,8 @@ def _common_field(xs):
     from _sage_qqbar import QQbar, AlgebraicNumber
     sa = _sa()
     R = sa.PolynomialRing(sa.QQ, "x")
+    if most is not None and _least_degree({tuple(x._gen.g) for x in xs if x._gen is not None}) > most:
+        raise _Costly
     L, theta, found = None, None, []  # (found: a root and its value in L)
     for x in xs:
         if x._gen is None or any(x._gen is g for g, _, _ in found):
@@ -255,6 +278,8 @@ def _common_field(xs):
             L, theta = sa.NumberField(R(h), "a", embedding=y), y
             found.append((x._gen, y, L.gen()))
             continue
+        if most is not None and int(L.degree()) * (len(h) - 1) > 4 * most:
+            raise _Costly  # (the factorization goes by a norm of this degree)
         parts = [[L(c) for c in g.list()] for g, _ in sa.PolynomialRing(L, "x")([L(c) for c in h]).factor()]
         digits = 40
         while len(parts) > 1:
@@ -269,6 +294,8 @@ def _common_field(xs):
         if len(cs) == 2:
             found.append((x._gen, y, -cs[0]))
             continue
+        if most is not None and int(L.degree()) * (len(cs) - 1) > most:
+            raise _Costly
         m, inverse, p = _generator(L, cs)
         k, d = int(L.degree()), len(cs) - 1
         theta = _nearest(p, [(y, m, theta)])[0]
@@ -299,10 +326,21 @@ def _value(x, theta):
     return AlgebraicNumber(theta._gen, cs)
 
 
-def closed_echelon(rows, base, ncols):
+def closed_echelon(rows, base, ncols, want_rows=True):
     """_sage_ffmat._echelon of rows over QQbar or AA whose entries are given in
-    different number fields, computed in one that contains them; None if they
-    share one (arithmetic between two fields makes a new one at each step).
+    different number fields; None inside of another such elimination.
+
+    There are two ways.  Entry by entry each step finds the field of its own
+    two numbers: fast where few entries meet, as in a diagonal matrix, but
+    these fields can grow.  Or the elimination is done in one field that
+    contains all entries: its steps are cheap, but to find it takes long where
+    many entries are unrelated.  Which is better isn't known before.  So the
+    first way is begun and its work counted, a step between fields whose
+    degrees have the product m as m^3 + 2600 (up to m = 64 after it is done,
+    for it may be the last one); at 200000 units, and whenever four times as
+    many are reached, the common field is looked for, up to the
+    degree (units/48)^(1/3), which takes less time than was spent already.
+    If there is one, the elimination is done in it.
 
     EXAMPLES::
 
@@ -310,12 +348,35 @@ def closed_echelon(rows, base, ncols):
         sage: matrix(AA, 2, [a, b, 2, a*b]).rank()
         1
     """
+    import _sage_qqbar
     from _sage_ffmat import _echelon
-    from _sage_qqbar import QQbar
-    xs = [x for r in rows for x in r]
-    if len({id(x._gen) for x in xs if x._gen is not None}) < 2:
+    QQbar, xs = _sage_qqbar.QQbar, [x for r in rows for x in r]
+    if _sage_qqbar._meter is not None:
         return None
-    L, values = _common_field(xs)
+    spent, stop, box = 0, 200000, None
+
+    def meter(m):
+        nonlocal spent, stop, box
+        cost = m ** 3 + 2600
+        spent += cost
+        if spent - (cost if m <= 64 else 0) < stop:
+            return
+        _sage_qqbar._meter = None
+        try:
+            box = _common_field(xs, int((stop / 48) ** (1 / 3)))
+        except _Costly:
+            stop *= 4
+            _sage_qqbar._meter = meter
+            return
+        raise _Costly
+
+    _sage_qqbar._meter = meter
+    try:
+        return _echelon(rows, base, ncols, want_rows)
+    except _Costly:
+        L, values = box
+    finally:
+        _sage_qqbar._meter = None
     m, pivots, d = _echelon([values[i * ncols:i * ncols + ncols] for i in range(len(rows))], L, ncols)
     back = lambda x: base(_shown(QQbar(x)))
     return [[back(x) for x in r] for r in m], pivots, back(d)

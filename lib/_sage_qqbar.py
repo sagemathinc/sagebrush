@@ -2547,12 +2547,17 @@ def _check_degree(d, what):
         raise NotImplementedError("%s of degree up to %d (more than %d) is not available in sagebrush yet" % (what, d, _degree_cap))
 
 
+_meter = None  # (_sage_eigen.closed_echelon's function that is told the size of each step below)
+
+
 def _combine(a, b, op, T, civ):
     """a op b for elements of different fields: the minimal polynomial is a
     factor of the characteristic polynomial of a Kronecker combination."""
     fa, fb = a._minpoly_coeffs(), b._minpoly_coeffs()
     # (checked before the Kronecker matrix is built)
     _check_degree((len(fa) - 1) * (len(fb) - 1), "an algebraic number")
+    if _meter is not None:
+        _meter((len(fa) - 1) * (len(fb) - 1))
     if op == "/":
         fb = list(reversed(fb))  # the minimal polynomial of 1/b
     A, B = _companion(fa), _companion(fb)
