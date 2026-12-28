@@ -1460,10 +1460,14 @@ def asmatrix(data, dtype=None):
 
 
 def shares_memory(a, b, /, max_work=None):
-    """Whether two numeric arrays share bytes of storage."""
+    """Whether two arrays share bytes of storage."""
+    a, b = asarray(a), asarray(b)
     if max_work is not None:
-        raise NotImplementedError("shares_memory(max_work=) is not supported")
-    return _np.shares_memory(asarray(a), asarray(b))
+        from numpy._more import _max_work
+        if _max_work(max_work) == 0 and _np._fp_overlaps(a, b, True):
+            from numpy.exceptions import TooHardError
+            raise TooHardError("Exceeded max_work")
+    return _np.shares_memory(a, b)
 
 
 def _asfarray(a, dtype="float64"):
@@ -10982,6 +10986,11 @@ def _m_put(self, indices, values, mode="raise"):
     return _put(self, indices, values, mode)
 
 
+def _m_compress(self, condition, axis=None, out=None):
+    from numpy._more import compress
+    return compress(condition, self, axis, out)
+
+
 def _m_choose(self, *choices, out=None, mode="raise"):
     from numpy._manip import choose
     choices = choices[0] if len(choices) == 1 else choices
@@ -12095,6 +12104,12 @@ _ON_DEMAND = {
     "_einsum": ("einsum", "einsum_path"),
     "_manip": ("argpartition", "array_split", "choose", "dsplit", "hsplit", "partition", "put", "put_along_axis", "split",
                "unique_all", "unique_counts", "unique_inverse", "unique_values", "vsplit"),
+    "_more": ("apply_over_axes", "asarray_chkfinite", "astype", "bartlett", "base_repr", "binary_repr",
+              "bitwise_left_shift", "bitwise_right_shift", "blackman", "compress", "diagflat", "extract", "hamming",
+              "hanning", "histogram2d", "histogramdd", "i0", "iscomplex", "isfortran", "isreal", "kaiser",
+              "mask_indices", "matrix_transpose", "may_share_memory", "min_scalar_type", "packbits", "permute_dims",
+              "place", "putmask", "require", "rollaxis", "setxor1d", "trim_zeros", "typename", "unpackbits",
+              "unstack", "unwrap"),
     "_npyio": ("fromfile", "fromstring", "load", "loadtxt", "save", "savetxt", "savez", "savez_compressed"),
     "_nanfunctions": ("nan_to_num", "nanargmax", "nanargmin", "nancumprod", "nancumsum", "nanmax", "nanmean", "nanmedian",
                       "nanmin", "nanpercentile", "nanprod", "nanquantile", "nanstd", "nansum", "nanvar"),

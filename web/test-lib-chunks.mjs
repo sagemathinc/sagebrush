@@ -343,6 +343,7 @@ ok(groupOf("matplotlib/_colorbar.py", { py: new Set(["core.py"]), sci: new Set([
 // (the functions of arrays loaded at first use: a group of their own)
 ok(groupOf("numpy/_nanfunctions.py", { py: new Set(["core.py"]), sci: new Set(["numpy/__init__.py"]) }) === "mod-numpy-arrays", "numpy._nanfunctions is mod-numpy-arrays");
 ok(groupOf("numpy/_manip.py", { py: new Set(["core.py"]), sci: new Set(["numpy/__init__.py"]) }) === "mod-numpy-arrays", "numpy._manip is mod-numpy-arrays");
+ok(groupOf("numpy/_more.py", { py: new Set(["core.py"]), sci: new Set(["numpy/__init__.py"]) }) === "mod-numpy-arrays", "numpy._more is mod-numpy-arrays");
 ok(groupOf("numpy/_npyio.py", { py: new Set(["core.py"]), sci: new Set(["numpy/__init__.py"]) }) === "mod-numpy-io", "numpy._npyio is mod-numpy-io");
 ok(groupOf("numpy/_geev_wasm.py", { py: new Set(["core.py"]), sci: new Set(["numpy/__init__.py"]) }) === "mod-numpy-geev-wasm", "numpy._geev_wasm is mod-numpy-geev-wasm");
 console.log(`${checks - fails}/${checks} checks passed`);

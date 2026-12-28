@@ -598,8 +598,9 @@ Pinned by `test/python-deviations.test.ts`, which compares with a Taylor series 
 | `get_facecolor()` of a flat 3 by 3 `plot_surface` with a different face color for each face, `shade=False` and `view_init(0, 90)` | faces 0, 1, 3, 4, or 1, 0, 4, 3 with that code turned off | 1, 0, 4, 3 | The depths are equal, so the sort decides their order |
 | `np.unique([1., 1., 0., -0.])[0]`, and so `np.intersect1d([1., 1., 0., -0.], ['-0.0'])` | `-0.0` and `['-0.0']`, or `0.0` and `[]` with the AVX2 code turned off | `0.0` and `[]` | $0.0$ and $-0.0$ are equal, and NumPy doesn't fix which of them `np.unique` keeps: its sort decides |
 | `np.unique_values(['b', 'a', 'c'])` | `['b', 'c', 'a']` or another order: that of its hash table | `['a', 'b', 'c']` | NumPy documents no order, and one that depends on nothing can be relied on; sorted, as `np.unique` gives |
+| `np.unpackbits(np.zeros(0, 'uint8'), count=8)` | whatever was in the memory, for instance `[1, 0, 0, 1, 0, 0, 0, 0]` | `[0, 0, 0, 0, 0, 0, 0, 0]` | NumPy leaves the places past an empty array's bits unwritten; its manual says they are zeros |
 
-The references are NumPy 2.5.1, pandas 3.1.0 and Matplotlib 3.11.1. In the last two rows neither answer is more right
+The references are NumPy 2.5.1, pandas 3.1.0 and Matplotlib 3.11.1. In the two rows of `np.unique` neither answer is more right
 than the other; Sagebrush's doesn't depend on the CPU.
 
 Ruling: December 22, 2026 (where the reference is provably wrong, Sagebrush keeps the right answer).  Pinned by
