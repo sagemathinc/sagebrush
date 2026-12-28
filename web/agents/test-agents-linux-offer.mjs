@@ -316,7 +316,7 @@ try {
     await ev(`__sbChatStore.flush()`);
     await reopen(id);
     const back = await chat(), its = await mine("then this");
-    ok("LO-left", /then this\s+Queued/.test(before.log) && /Interrupted/i.test(back.log) && !back.busy && /Not sent/.test(its) && /Send/.test(its) && /Remove/.test(its) && !/Queued/.test(back.log), `loaded again with ${what}, and two messages waiting: the turn says it was interrupted, the messages that they weren't sent, with Send and Remove`, { before, back, its });
+    ok("LO-left", /then this\s+Queued/.test(before.log) && /This page was loaded again while /.test(back.log) && !back.busy && /Not sent/.test(its) && /Send/.test(its) && /Remove/.test(its) && !/Queued/.test(back.log), `loaded again with ${what}, and two messages waiting: the turn says so, the messages that they weren't sent, with Send and Remove`, { before, back, its });
     await ev(`(([...${act("and that", "Remove")})?.click(), true)`);
     await say("a third");
     await sleep(500);

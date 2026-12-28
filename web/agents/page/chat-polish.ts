@@ -53,8 +53,9 @@ function messageOf(t: Thread, turn: Turn): UserEntry | null {
 const kept = (turn: Turn) => installOf(turn) === "failed" || !!turn.error?.waits;
 /** Retry is offered on the latest exchange's failed or interrupted turn (a later message of the person's, or a later
  *  turn, has moved on), where the chat's agent runs in this page, or on a host that's connected; with "another model"
- *  where that agent is an open model in this page. */
-export function retryableOf(t: Thread, turn: Turn): { other: boolean; words?: string } | null {
+ *  where that agent is an open model in this page. `again`: the person tries a turn again that waits still: what they wrote behind
+ *  it goes on waiting, behind the new one. */
+export function retryableOf(t: Thread, turn: Turn, again = false): { other: boolean; words?: string } | null {
   if (!uiNext()) return null;
   const onHost = !!hostAgents?.has(t.id);
   // (an agent's program that couldn't be installed on its host, or isn't signed in there: the host has the message, and
@@ -64,20 +65,20 @@ export function retryableOf(t: Thread, turn: Turn): { other: boolean; words?: st
   // (an answer to a question isn't said again without it: the question is open again if its agent never had it)
   if (!e || !(onHost ? !e.answers && hostAgents!.mayResend(t.id) : session.canRetry(t))) return null;
   const i = t.entries.indexOf(turn);
-  if (t.entries.slice(i + 1).some((e) => e.kind === "turn" || asks(e))) return null;
+  if (t.entries.slice(i + 1).some((e) => e.kind === "turn" || (asks(e) && !(again && e.mode === "queued")))) return null;
   return { other: !onHost && hasOpenModel(t.id) };
 }
 /** Retry: with another model, the picker first (its Cancel retries nothing); then the message sent again. A host keeps its
  *  chats' logs: there it's a message like any other, below. */
-export async function retryTurn(t: Thread, turn: Turn, other: boolean) {
+export async function retryTurn(t: Thread, turn: Turn, other: boolean, again = false) {
   if (hostAgents?.has(t.id) && kept(turn)) return hostAgents.retry(t.id, turn.turn_id);
   const had = messageOf(t, turn);
-  if (!had || !retryableOf(t, turn)) return;
+  if (!had || !retryableOf(t, turn, again)) return;
   if (hostAgents?.has(t.id)) return hostAgents.resend(t.id, had.text);
   if (other && !(await chooseOpenModel(t))) return;
   // (the turn and its message as the chat has them now: another tab may have written in it, or deleted it, meanwhile)
   const now = t.entries.find((x): x is Turn => x.kind === "turn" && x.turn_id === turn.turn_id), e = now && messageOf(t, now);
-  if (!e || session.chat(t.id) !== t || !retryableOf(t, now)) return;
+  if (!e || session.chat(t.id) !== t || !retryableOf(t, now, again)) return;
   if (session.retry(t, e)) { now.retried = true; save(); renderAll(); }
 }
 

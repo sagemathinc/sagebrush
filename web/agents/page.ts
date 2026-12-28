@@ -489,6 +489,8 @@ addEventListener("keydown", (e) => {
 // (a turn that was running when the page closed can't go on: it ends interrupted; the next UI: not one another tab of
 //  this browser is running now, which is left to it)
 { const elsewhere = chatStore?.liveElsewhere(); session.endInterrupted(elsewhere ? (id) => elsewhere.has(id) : undefined); }
+// (one of a tab that is gone, by its lock: at once, and again a little later, should the browser still be letting go of it)
+if (chatStore) for (const ms of [0, 1000, 5000]) setTimeout(() => void chatStore!.liveGone().then((some) => { if (some) session.lookNow(); }), ms);
 // (the next UI: leaving while changes can't be kept (a write failed and storage is full): the browser asks first)
 if (chatStore) addEventListener("beforeunload", (e) => { if (chatStore!.leaveAtRisk()) { e.preventDefault(); e.returnValue = ""; } });
 // (A14: a reload record of this page waiting for its restore says this page was connected: no demo, even before the
