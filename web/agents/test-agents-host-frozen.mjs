@@ -97,6 +97,32 @@ await frozenHost(async ({ ok, sleep, origin, H, held, thaw, send, ev, until, see
     const t0 = Date.now(); while (!once("to an older one") && Date.now() - t0 < 10000) await sleep(100);
     await settled();
     ok("HZ-old-again", once("to an older one") === 1 && !(await ev(inDoubt("to an older one"))), "…it goes when the person says so, once", said(A));
+    // (a finger, or the focus, on Take back as Send again comes beside it, on a computer's screen and a phone's)
+    for (const [how, width, height] of [["finger", 1600, 900], ["finger", 390, 844], ["key", 1600, 900]]) {
+      const words = `held ${how} ${width}`, back = `[...(${row(words)}?.querySelectorAll("button") ?? [])].find((b) => b.textContent === "Take back")`;
+      const again = `[...(${row(words)}?.querySelectorAll("button") ?? [])].some((b) => b.textContent === "Send again")`;
+      await box();
+      line.frozen = true;
+      await say(words);
+      await until(inDoubt(words), 20000);
+      await send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile: false });
+      await until(`!document.querySelector("#threads .thost .conn.on")`, 15000);
+      held.splice(0);
+      slow = true; thaw(); await until(`(${back}?.scrollIntoView({ block: "center" }), !!document.querySelector("#threads .thost .conn.on"))`, 60000);
+      const early = !(await ev(again)), at = await ev(`(() => { const r = ${back}.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()`);
+      if (how === "finger") await send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [at] }); else await ev(`(${back}.focus(), true)`);
+      await until(again, 10000); slow = false;
+      const on = await ev(`document.activeElement?.textContent`);
+      if (how === "finger") await send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+      else for (const type of ["keyDown", "keyUp"]) await send("Input.dispatchKeyEvent", { type, key: " ", code: "Space", windowsVirtualKeyCode: 32, ...(type === "keyDown" ? { text: " " } : {}) });
+      const got = await seen(`${inBox}.includes(${JSON.stringify(words)}) && !${row(words)}`, 8000);
+      await sleep(600);
+      ok(`HZ-old-held-${how}-${width}`, early && got && !once(words), `${how === "finger" ? "a finger down on" : "the focus on"} Take back as Send again comes beside it, ${width} px wide: it's taken back, and never sent`, { early, on, got, sent: once(words), box: await ev(inBox) });
+      await send("Emulation.setDeviceMetricsOverride", { width: 1600, height: 900, deviceScaleFactor: 1, mobile: false });
+      await box();
+      await ev(`(document.querySelector("#editor textarea").select(), true)`); await send("Input.dispatchKeyEvent", { type: "keyDown", key: "Backspace", code: "Backspace", windowsVirtualKeyCode: 8 }); await send("Input.dispatchKeyEvent", { type: "keyUp", key: "Backspace", code: "Backspace", windowsVirtualKeyCode: 8 });
+      await until(`!${inBox}.includes(${JSON.stringify(words)})`, 5000);
+    }
     line.frozen = true;
     await say("back from an older one");
     await until(inDoubt("back from an older one"), 20000);
