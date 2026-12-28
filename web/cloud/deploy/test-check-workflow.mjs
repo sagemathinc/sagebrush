@@ -232,6 +232,29 @@ test("plan in token-check mode (N-TC-1): refused", () => {
   refuses(once("    if: inputs.mode != 'token-check' && inputs.mode != 'dev-probe'\n", ""), /job plan runs in token-check or dev-probe mode/);
   refuses(once("    if: inputs.mode != 'token-check' && inputs.mode != 'dev-probe'\n", "    if: inputs.mode != 'token-check'\n"), /job plan runs in token-check or dev-probe mode/);
 });
+test("the trial of deleting an account: both jobs exactly their text; no secret on its machine once a browser ran; it always signs out, and is always asked after", () => {
+  const at = (job, as) => [(a, b) => inJob(real, job, (t) => { assert.equal(t.split(a).length, 2, a); return t.replace(a, b); }), new RegExp(`job ${job} isn't exactly ${as}`)];
+  const [trial, RE] = at("delete-trial", "DELETE_TRIAL_JOB"), [after, RE2] = at("delete-trial-refused", "DELETE_TRIAL_REFUSED_JOB"), LATE = /job delete-trial has a secret in or after the step that runs a browser/;
+  const TOKEN = "          DEV_AUTH_TOKEN: ${{ secrets.DEV_AUTH_TOKEN }}\n", CLOSE = "      - name: signed out\n        if: always()\n", RUN = '        run: SESSIONS="$RUNNER_TEMP/trial-sessions" node web/cloud/sync/dev-delete-trial.mjs\n';
+  for (const bad of [trial("          CHROME: google-chrome\n", "          CHROME: google-chrome\n" + TOKEN), trial(CLOSE, CLOSE + "        env:\n" + TOKEN), trial(CLOSE, "      - name: again\n        env:\n" + TOKEN + "        run: node web/cloud/sync/dev-trial-session.mjs refused\n" + CLOSE)]) { refuses(bad, RE); refuses(bad, LATE); }
+  // (the same for the host relay's check)
+  refuses(inJob(real, "dev-probe", (t) => t.replace("        if: always() && inputs.probe == 'host-relay'\n", (x) => x + "        env:\n" + TOKEN)), /job dev-probe has a secret in or after the step that runs a browser/);
+  refuses(trial(CLOSE, "      - name: signed out\n"), RE);
+  refuses(trial(RUN, RUN + "      - run: env\n"), RE);
+  refuses(trial("      closed: ${{ steps.trial.outputs.closed }}\n", "      closed: ${{ steps.trial.outputs.closed }}\n      site: ${{ steps.trial.outputs.site }}\n"), RE);
+  refuses(trial("    environment: dev\n", ""), /job delete-trial's environment is undefined/);
+  refuses(trial(" && inputs.probe == 'delete-trial'", ""), RE);
+  refuses(after("    if: always() && ", "    if: "), RE2);
+  refuses(after("    needs: delete-trial\n", ""), RE2);
+  refuses(after("mjs refused\n", 'mjs refused "$RUNNER_TEMP/trial-sessions"\n'), RE2);
+  refuses(after("      contents: read\n", "      contents: write\n"), RE2);
+  refuses(after(TOKEN, TOKEN + "          SMOKE_SITE: ${{ needs.delete-trial.outputs.site }}\n"), RE2);
+  refuses(after("    environment: dev\n", ""), /job delete-trial-refused's environment is undefined/);
+  for (const [job, re] of [["delete-trial", RE], ["delete-trial-refused", RE2]]) refuses(real.replace(jobOf(real, job), "\n"), re);
+  // (all it runs is owned: what a step without a secret starts too, with node or bun, and what that imports)
+  assert.ok(secretClosure(trial("node web/cloud/sync/dev-delete-trial.mjs", "bun web/cloud/sync/my-files-rig.mjs"), readRepo, ownedBy(CODEOWNERS)).includes("job delete-trial runs web/cloud/sync/my-files-rig.mjs with its secrets, and CODEOWNERS doesn't list it"));
+  for (const f of ["dev-trial-session", "dev-delete-trial", "delete-trial", "trial-browser"]) assert.deepEqual(secretClosure(real, readRepo, ownedBy(CODEOWNERS.replace(new RegExp(`^/web/cloud/sync/${f}\\.mjs.*$`, "m"), ""))), [`job delete-trial runs web/cloud/sync/${f}.mjs with its secrets, and CODEOWNERS doesn't list it`]);
+});
 test("dev-probe: exactly its text; another command, secret, permission, runner, condition or step, or its inputs elsewhere: refused", () => {
   const probe = (a, b) => inJob(real, "dev-probe", (t) => { assert.equal(t.split(a).length, 2, a); return t.replace(a, b); }), RE = /job dev-probe isn't exactly DEV_PROBE_JOB/;
   const CMD = "        run: node web/cloud/sync/dev-delete-probe.mjs\n";
@@ -249,7 +272,7 @@ test("dev-probe: exactly its text; another command, secret, permission, runner, 
   refuses(probe(VOL, "          GITHUB_TOKEN: ${{ github.token }}\n" + VOL), RE);
   // (the host relay's check: its step has no secret, its packages run no install script, and the session always ends)
   const SMOKE = '        run: SMOKE_SESSION="$RUNNER_TEMP/relay-session" bun web/cloud/hostrelay/smoke.mjs\n';
-  refuses(probe("          CHROME: google-chrome\n", "          CHROME: google-chrome\n          DEV_AUTH_TOKEN: ${{ secrets.DEV_AUTH_TOKEN }}\n"), RE);
+  refuses(probe(SMOKE, "          DEV_AUTH_TOKEN: ${{ secrets.DEV_AUTH_TOKEN }}\n" + SMOKE), RE);
   refuses(probe(SMOKE, SMOKE.replace("smoke.mjs", "other.mjs")), RE);
   refuses(probe('          version: "11.9.0"\n', '          version: 11\n'), RE);
   refuses(probe("--frozen-lockfile --ignore-scripts", "--frozen-lockfile"), RE);
@@ -316,7 +339,7 @@ test("runner policy: the real workflows are clean; the allowed jobs use the vari
   }
 });
 test("runner policy: a protected job moved to the variable or the self-hosted label is refused (auto-dev and selfhost-artifact)", () => {
-  for (const [text, file, jobs] of [[real, "cloud-dev.yml", ["deploy", "token-check", "dev-probe", "record-stop"]], [selfhost, "cloud-selfhost.yml", ["build", "docker", "push"]]]) {
+  for (const [text, file, jobs] of [[real, "cloud-dev.yml", ["deploy", "token-check", "dev-probe", "delete-trial", "delete-trial-refused", "record-stop"]], [selfhost, "cloud-selfhost.yml", ["build", "docker", "push"]]]) {
     for (const j of jobs) for (const to of [VAR, SELF]) {
       const p = runnerPolicy(inJob(text, j, runsTo(to)), RUNNER_ALLOWED[file]);
       assert.ok(p.some((x) => x.startsWith(`job ${j} runs on `)), `${file} ${j} -> ${to.trim()}: ${JSON.stringify(p)}`);
@@ -368,7 +391,7 @@ test("runner policy through the lint CLI itself: a protected cloud-selfhost.yml 
     writeFileSync(join(root, ".github/workflows/cloud-dev.yml"), real);
     // (what the CLI's ownership check reads besides: CODEOWNERS, the PROD workflow and the probe scripts)
     const repo = fileURLToPath(new URL("../../../", import.meta.url));
-    for (const f of [".github/CODEOWNERS", ".github/workflows/cloud-prod.yml", ".github/workflows/cloud-dev-tick.yml", "web/cloud/sync/dev-delete-probe.mjs", "web/cloud/sync/dev-volume-check.mjs", "web/cloud/hostrelay/dev-session.mjs", ".github/workflows/cloud-dev-d1-inspect.yml", ".github/workflows/cloud-prod-d1.yml", ".github/workflows/cloud-dev-rollback.yml", ".github/workflows/cloud-entry.yml", "web/cloud/sync/dev-dbsize-probe.mjs", "web/cloud/sync/dev-purge-canary.mjs", "web/cloud/sync/size-fixture.mts"]) {
+    for (const f of [".github/CODEOWNERS", ".github/workflows/cloud-prod.yml", ".github/workflows/cloud-dev-tick.yml", "web/cloud/sync/dev-delete-probe.mjs", "web/cloud/sync/dev-volume-check.mjs", "web/cloud/sync/dev-trial-session.mjs", "web/cloud/sync/dev-delete-trial.mjs", "web/cloud/sync/delete-trial.mjs", "web/cloud/sync/trial-browser.mjs", "web/cloud/hostrelay/dev-session.mjs", ".github/workflows/cloud-dev-d1-inspect.yml", ".github/workflows/cloud-prod-d1.yml", ".github/workflows/cloud-dev-rollback.yml", ".github/workflows/cloud-entry.yml", "web/cloud/sync/dev-dbsize-probe.mjs", "web/cloud/sync/dev-purge-canary.mjs", "web/cloud/sync/size-fixture.mts"]) {
       mkdirSync(join(root, f, ".."), { recursive: true });
       cpSync(join(repo, f), join(root, f));
     }

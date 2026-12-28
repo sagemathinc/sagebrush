@@ -52,6 +52,8 @@ import { enabledFrom } from "../auto-dev/flag.mjs";
 export const SECRETS = {
   "token-check": ["CF_DEV_WORKER_TOKEN", "SYNC_URL_KEY"],
   "dev-probe": ["DEV_AUTH_TOKEN"],
+  "delete-trial": ["DEV_AUTH_TOKEN"],
+  "delete-trial-refused": ["DEV_AUTH_TOKEN"],
   // (the keys Worker has no secret of its own: the DEV Worker token deploys and reads it back, nothing else)
   "keys-dev": ["CF_DEV_WORKER_TOKEN"],
   // (the site's list of deploys, written to DEV's D1 after the deploy)
@@ -63,7 +65,7 @@ export const SECRETS = {
 // write permission.  The host relay's check runs the host's and the page's own code and packages from the lockfile, so
 // its step has no secret: the command before it (dev-session.mjs) leaves it a session of five minutes, the one after ends it.
 export const DEV_PROBE_JOB = [
-  "    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/master' && inputs.mode == 'dev-probe'",
+  "    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/master' && inputs.mode == 'dev-probe' && inputs.probe != 'delete-trial'",
   "    runs-on: ubuntu-24.04",
   "    timeout-minutes: 10",
   "    environment: dev",
@@ -132,6 +134,63 @@ export const DEV_PROBE_JOB = [
   "          retention-days: 90",
   "          if-no-files-found: warn",
 ].join("\n");
+// The trial of deleting an account: its page runs in browsers, so the command before it is the last on that machine with a
+// secret; what is asked with DEV's token afterwards is a job of its own, which reads no file of the trial's.
+export const DELETE_TRIAL_JOB = [
+  "    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/master' && inputs.mode == 'dev-probe' && inputs.probe == 'delete-trial'",
+  "    runs-on: ubuntu-24.04",
+  "    timeout-minutes: 165",
+  "    environment: dev",
+  "    permissions:",
+  "      contents: read",
+  "    outputs:",
+  "      closed: ${{ steps.trial.outputs.closed }}",
+  "    steps:",
+  "      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0",
+  "        with:",
+  "          ref: master",
+  "          persist-credentials: false",
+  "      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0",
+  "        with:",
+  "          node-version: \"24.21.0\"",
+  "      - name: signed in as the trial's three accounts",
+  "        env:",
+  "          DEV_AUTH_TOKEN: ${{ secrets.DEV_AUTH_TOKEN }}",
+  "          TRIAL: ${{ inputs.probe_run }}",
+  "        run: node web/cloud/sync/dev-trial-session.mjs open \"$RUNNER_TEMP/trial-sessions\"",
+  "      - name: the trial",
+  "        id: trial",
+  "        env:",
+  "          CHROME: google-chrome",
+  "        timeout-minutes: 155",
+  "        run: SESSIONS=\"$RUNNER_TEMP/trial-sessions\" node web/cloud/sync/dev-delete-trial.mjs",
+  "      - name: signed out",
+  "        if: always()",
+  "        run: node web/cloud/sync/dev-trial-session.mjs close \"$RUNNER_TEMP/trial-sessions\"",
+].join("\n");
+export const DELETE_TRIAL_REFUSED_JOB = [
+  "    needs: delete-trial",
+  "    if: always() && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/master' && inputs.mode == 'dev-probe' && inputs.probe == 'delete-trial'",
+  "    runs-on: ubuntu-24.04",
+  "    timeout-minutes: 10",
+  "    environment: dev",
+  "    permissions:",
+  "      contents: read",
+  "    steps:",
+  "      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0",
+  "        with:",
+  "          ref: master",
+  "          persist-credentials: false",
+  "      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0",
+  "        with:",
+  "          node-version: \"24.21.0\"",
+  "      - name: no closed account signs in again",
+  "        env:",
+  "          DEV_AUTH_TOKEN: ${{ secrets.DEV_AUTH_TOKEN }}",
+  "          TRIAL: ${{ inputs.probe_run }}",
+  "          CLOSED: ${{ needs.delete-trial.outputs.closed }}",
+  "        run: node web/cloud/sync/dev-trial-session.mjs refused",
+].join("\n");
 // (the jobs that hold the DEV Worker token and install the cf CLI: never with install scripts)
 const CREDENTIALED = ["deploy", "keys-dev"];
 export const NO_SECRET_ANYWHERE = /R2_(?:ENDPOINT|BUCKET|ACCESS_KEY_ID|SECRET_ACCESS_KEY)|publish-engine\.mjs/;
@@ -165,7 +224,10 @@ export function check(text, { enabled = false } = {}) {
     if (!/^ {4}permissions:/m.test(t)) fail(`job ${name} doesn't state its permissions`);
     if (!/^ {4}timeout-minutes: \d+/m.test(t)) fail(`job ${name} has no timeout`);
     const env = /^ {4}environment: (.*)$/m.exec(t)?.[1];
-    if (["deploy", "token-check", "dev-probe", "keys-dev", "site-changes"].includes(name) ? env !== "dev" : env !== undefined) fail(`job ${name}'s environment is ${env}`);
+    if (["deploy", "token-check", "dev-probe", "delete-trial", "delete-trial-refused", "keys-dev", "site-changes"].includes(name) ? env !== "dev" : env !== undefined) fail(`job ${name}'s environment is ${env}`);
+    // (a page's code in a browser could have written any file of its machine: no secret in a step after it)
+    const steps = t.split(/\n(?= {6}- )/), browser = steps.findIndex((x) => /^ {10}CHROME:|dev-delete-trial\.mjs|hostrelay\/smoke\.mjs/m.test(x));
+    if (browser >= 0 && steps.slice(browser).some((x) => /\bsecrets\b/.test(x))) fail(`job ${name} has a secret in or after the step that runs a browser`);
     // (the release n comes from master's first-parent line: plan's and build's checkouts are the full history)
     if (["plan", "build"].includes(name)) for (const st of t.split(/\n(?= {6}- )/).filter((x) => /uses: actions\/checkout@/.test(x))) if (!/\n {10}fetch-depth: 0\n/.test(st + "\n")) fail(`job ${name} checks out without fetch-depth: 0`);
     if (name === "plan" && !/^ {4}if: inputs\.mode != 'token-check' && inputs\.mode != 'dev-probe'$/m.test(t)) fail("job plan runs in token-check or dev-probe mode (N-TC-1: if: inputs.mode != 'token-check' && inputs.mode != 'dev-probe')");
@@ -257,10 +319,11 @@ export function check(text, { enabled = false } = {}) {
   if (lines.filter((l) => /inputs\.migrations_applied\b/.test(l)).length !== 2 || !pj.includes("          ACK: ${{ inputs.migrations_applied }}")) fail("migrations_applied doesn't reach exactly plan's decision (ACK) and deploy's D1 migrations step (MIGRATIONS)");
   for (const x of checkKeysJob(jobs)) fail(x);
   // (the probe of DEV: its whole job, to the letter; its two inputs in its own steps only)
-  if ((jobs["dev-probe"] ?? []).map(([, l]) => l).filter((l) => l.trim() && !/^ *#/.test(l)).join("\n") !== DEV_PROBE_JOB) fail("job dev-probe isn't exactly DEV_PROBE_JOB");
+  for (const [name, exactly, as] of [["dev-probe", DEV_PROBE_JOB, "DEV_PROBE_JOB"], ["delete-trial", DELETE_TRIAL_JOB, "DELETE_TRIAL_JOB"], ["delete-trial-refused", DELETE_TRIAL_REFUSED_JOB, "DELETE_TRIAL_REFUSED_JOB"]])
+    if ((jobs[name] ?? []).map(([, l]) => l).filter((l) => l.trim() && !/^ *#/.test(l)).join("\n") !== exactly) fail(`job ${name} isn't exactly ${as}`);
   // (on the whole text, comments too: Actions substitutes an expression in a run: script's comment as well)
-  if (text.split("inputs.probe").length !== 17) fail("the inputs probe and probe_run are used outside dev-probe's steps");
-  if (text.split("'dev-probe'").length !== 3) fail("the mode dev-probe is named outside plan's and dev-probe's if:");
+  if (text.split("inputs.probe").length !== 22) fail("the inputs probe and probe_run are used outside dev-probe's steps and the trial's");
+  if (text.split("'dev-probe'").length !== 5) fail("the mode dev-probe is named outside plan's, dev-probe's and the trial's two if:");
   // (an input by its own name only: inputs['probe_run'], inputs.*, toJSON(inputs) or the event itself would pass the rules above)
   if (/\binputs\s*\[|\binputs\s*\.\s*\*|\(\s*inputs\s*[,)]|\binputs\s*\}\}|\bgithub\s*(?:\[|\.\s*(?:event\b|\*))|\(\s*github\s*[,)]/.test(text)) fail("the inputs are used other than each by its name");
   for (const x of runnerPolicy(text, RUNNER_ALLOWED["cloud-dev.yml"])) fail(x);
@@ -1043,9 +1106,12 @@ export function ownedBy(codeowners) {
   return (path) => res.some((re) => re.test(path));
 }
 
-// The scripts a job holding a secret runs (a job with an environment: `node <path>` and `bash <path>` in its steps),
+// The scripts a job holding a secret runs (a job with an environment: `node <path>`, `bash <path>` and `bun <path>` in its steps,
+// also those whose own step has no secret: it is the same machine),
 // with every relative import they reach (static imports and exports, and import()), each of which must be owned:
 // code that a deploy secret reaches changes only with the owner's review.  read(path) -> its text, or null.
+// (but for the host relay's check, from before bun was asked about: it runs the host's own code, some fifty files that change daily)
+const HOST_CHECK = "web/cloud/hostrelay/smoke.mjs";
 export function secretClosure(text, read, owned) {
   const problems = [];
   const lines = text.split("\n");
@@ -1060,7 +1126,7 @@ export function secretClosure(text, read, owned) {
   const seen = new Set();
   for (const [name, body] of Object.entries(jobs)) {
     if (!body.some((l) => /^ {4}environment:/.test(l))) continue;
-    const todo = [...body.join("\n").matchAll(/(?:^|[\s;(&|])(?:node|bash) ((?:web|scripts)\/[\w./-]+\.(?:mjs|js|mts|ts|sh))\b/g)].map((m) => m[1]);
+    const todo = [...body.join("\n").matchAll(/(?:^|[\s;(&|])(?:node|bash|bun) ((?:web|scripts)\/[\w./-]+\.(?:mjs|js|mts|ts|sh))\b/g)].map((m) => m[1]).filter((f) => f !== HOST_CHECK);
     while (todo.length) {
       const f = posix.normalize(todo.shift());
       if (seen.has(f)) continue;
