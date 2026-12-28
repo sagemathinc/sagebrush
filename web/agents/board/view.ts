@@ -301,7 +301,7 @@ export function mountBoard(root: HTMLElement, o: ViewOptions): View {
   const why = (a: Extract<Answer, { no: string }>) => (a.unsure ? `${a.no} It may have it all the same: look at the thread before you send it again. Your words are still here.` : a.no);
   /** what the host adds to an answer */
   const also = (r: { warn?: string }) => (r.warn ? `${r.warn[0].toUpperCase()}${r.warn.slice(1)}` : "");
-  const woke = (r: { wakes?: number; had?: number }) => (r.wakes === undefined ? "" : r.wakes ? `Waking ${plural(r.wakes, "agent")}` : r.had ? "They have it, or were woken with it before" : "No agent was woken");
+  const woke = (r: { wakes?: number; had?: number }) => (r.wakes === undefined ? "" : r.wakes ? `Waking ${plural(r.wakes, "agent")}` : r.had ? "They received it, or were woken with it, before" : "No agent was woken");
   const grow = (t: HTMLTextAreaElement) => { t.style.height = "auto"; t.style.height = `${Math.min(t.scrollHeight + 2, innerHeight * 0.4)}px`; };
   function area(key: string, label: string, rows = 1) {
     const t = el("textarea", "", { rows, placeholder: label, "aria-label": label, value: draft(key) });
@@ -608,7 +608,7 @@ export function mountBoard(root: HTMLElement, o: ViewOptions): View {
     if (x.text === "" && x.doubt && !x.thread) { c.append(el("div", "by", {}, el("b", "", {}, "Marked as yours"), time(x.at, when(x.at))), el("p", "seen", {}, `${host} has no such post of yours, so no agent follows it.`)); return c; }
     const kind = x.doubt ? "is this yours?" : x.ended ? (x.ended.how === "done" ? "ended: you marked the thread done" : `withdrawn ${when(x.ended.at)}`) : !x.holds ? "ended: its date has passed" : "instruction";
     const by = el("div", "by", {}, el("span", "", {}, el("b", "", {}, "You"), ` · ${kind} · ${forWhom(host, x.scope!, x.to).replace(/^for /, "")}${x.until && x.holds ? ` · until ${day(x.until)}` : ""}`), el("span", "grow"));
-    if (x.holds && !busy(p, x)) by.append(button("Withdraw", () => act(p, c, "board.withdraw", { ...one(p, x) }, () => "Withdrawn. Agents that had it are told.")), button("Edit", () => edit(p, x, c)));
+    if (x.holds && !busy(p, x)) by.append(button("Withdraw", () => act(p, c, "board.withdraw", { ...one(p, x) }, () => "Withdrawn. Agents that received it are told.")), button("Edit", () => edit(p, x, c)));
     // (one to say yes or no to: its words as they are, whole, never as Markdown, which can leave some out)
     const asks = !!x.doubt || (!!x.unpaired && !!x.holds), reads = x.reads ?? x.text;
     c.append(by, asks ? el("div", "text words", {}, reads) : quote(x.text, "text"));
@@ -621,7 +621,7 @@ export function mountBoard(root: HTMLElement, o: ViewOptions): View {
       return c;
     }
     if (x.unpaired && x.holds) c.append(el("p", "ask", {}, "Posted from a device that's no longer paired with this computer. It still holds."), el("div", "acts", {}, button("It's still right: keep it", () => act(p, c, "board.keep", { ...one(p, x), seen: x.text }), "btn")));
-    const seen = x.seen && (x.seen.of === 0 ? "no agent there yet" : x.seen.n === 0 ? "no agent has had it yet: each gets it as its next turn starts" : x.seen.n === x.seen.of ? (x.seen.of === 1 ? "the agent it's for has it" : `all ${x.seen.of} agents have it`) : `${x.seen.n} of ${x.seen.of} agents have it; the others get it as their next turn starts`);
+    const seen = x.seen && (x.seen.of === 0 ? "no agent there yet" : x.seen.n === 0 ? "no agent has received it yet: each gets it as its next turn starts" : x.seen.n === x.seen.of ? (x.seen.of === 1 ? "the agent it's for has received it" : `all ${x.seen.of} agents have received it`) : `${x.seen.n} of ${x.seen.of} agents have received it; the others get it as their next turn starts`);
     const foot = el("div", "seen", {}, el("span", "", { title: exactly(x.at) }, `Posted ${when(x.at)}${x.changed && x.changed.at !== x.at ? `, changed ${when(x.changed.at)}` : ""}${seen ? ` · ${seen}` : ""}`));
     c.append(foot);
     if (x.holds && x.seen && x.seen.n < x.seen.of) foot.append(el("span", "grow"), button("Wake them now…", async (b) => {
@@ -685,7 +685,7 @@ export function mountBoard(root: HTMLElement, o: ViewOptions): View {
         // (these very words are there: saved by a call whose answer was lost)
         if (now.text === mine) return Object.keys(rest).length ? call(rest) : { ok: {} };
         return { no: "Not saved: it was changed elsewhere since you began this. What you typed is kept." };
-      }, null, (r) => { clear(); return `Changed. Agents that had it get it again, marked as changed.${r.warn ? ` ${also(r)}.` : ""}`; }, () => {
+      }, null, (r) => { clear(); return `Changed. Agents that received it get it again, marked as changed.${r.warn ? ` ${also(r)}.` : ""}`; }, () => {
         // (left, or cancelled, meanwhile: its draft is as that made it)
         if (pane !== p || !c.isConnected || !now || now.text === x.text || now.text === what.text) return false;
         // (what the person typed and chose stays in its boxes; what they left alone is as it is now)

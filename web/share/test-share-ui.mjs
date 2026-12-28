@@ -116,6 +116,17 @@ try {
     ok(/EIO/.test(bad) && /SHA-256/.test(bad) && !bad.includes("6,6"), "a file that is not the one shared is refused: " + bad.trim().split("\n").at(-1));
   }
 
+  // not available (a hosted site answers so while its owner is blocked): the page says that, not that it was deleted
+  {
+    await send("Page.enable");
+    const { identifier } = await send("Page.addScriptToEvaluateOnNewDocument", { source: "const f = window.fetch; window.fetch = (u, ...r) => (String(u).startsWith('/api/share/c/') ? Promise.resolve(new Response('{}', { status: 403 })) : f(u, ...r));" });
+    await send("Page.navigate", { url: link });
+    await until("document.querySelector('#title').textContent === 'Not found'");
+    const said = await ev("document.querySelector('#status').textContent");
+    ok(said === "This collection isn't available.", "a link that isn't available says so: " + said);
+    await send("Page.removeScriptToEvaluateOnNewDocument", { identifier });
+  }
+
   // deleted by its owner: gone
   const id = link.split("/s/")[1];
   const del = await ev(`fetch('/api/share/collections/${id}', { method: 'DELETE' }).then((r) => r.status)`);

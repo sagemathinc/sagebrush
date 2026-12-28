@@ -214,7 +214,8 @@ export const copySettled = () => { if (links.unmarked) links.unmarked.waits = fa
 export const dropCopy = () => deleteDb(GLOBAL_DB, true);
 
 /** Dispatched on window once this tab has dropped its host links, for whatever shows the hosts. Its detail is "other"
- *  when that was because another account is signed in here now (ownerSeen), else "signed out". */
+ *  when that was because another account is signed in here now (ownerSeen); "taken over" when that is so too, and this tab
+ *  was somebody else's till now, so what they had open goes as at a sign-out; else "signed out". */
 export const HOSTS_FORGOTTEN = "sb-hosts-forgotten";
 
 /** Whose this browser's hosts are, once asked: the signed-in account's ("in"); nobody is signed in ("out") or the site
@@ -262,11 +263,11 @@ export const linkEpoch = (): number => links.epoch;
 
 /** Close every host connection in this tab: its own sign-out, or (`heard`) another tab's, when this tab's own late
  *  writes are taken back too. */
-function dropLinks(heard = false, why: "signed out" | "other" = "signed out") {
+function dropLinks(heard = false, why: "signed out" | "taken over" | "other" = "signed out") {
   links.epoch++;
   links.whose = undefined;
   // (what this tab knew of who is signed in may be over: asked again at the next use)
-  if (why === "signed out") { links.me = links.said = undefined; if (!links.asking) links.owner = undefined; }
+  if (why !== "other") { links.me = links.said = undefined; if (!links.asking) links.owner = undefined; }
   // (the latest write first: a key goes only once the record made with it has. A moment later, for this tab may hear of
   //  the sign-out before its own view of the storage has: a list written from the old view would bring records back)
   const undo = links.undo.splice(0).reverse(), now = links.undoNow.splice(0);
@@ -295,7 +296,7 @@ function heard(word: unknown) {
   if (id && links.asking) links.named = id;
   // (nobody's in particular (ownerLeft), or still being asked: the answer says whose this tab is; or it's who the site
   //  told this tab too, so a link they're asked about here is their own. Else it's somebody else's, left open)
-  dropLinks(true, id === "" || (id !== undefined && (links.asking || id === links.said)) ? "other" : "signed out");
+  dropLinks(true, id === undefined ? "signed out" : id === "" || links.asking || id === links.said ? "other" : "taken over");
 }
 
 /** Another tab says that the sign-out begun at `from` is over: nobody is signed in. An answer on its way here is asked for
@@ -653,9 +654,9 @@ async function settle(read: () => Promise<Answer>, first?: Promise<Answer>): Pro
     if (links.left !== left) { at = stamp(); continue; }
     const id = a.state === "in" ? a.id : "";
     // (no answer, but another tab has one: somebody else is signed in now)
-    if (a.state === "none" && me && links.named && links.named !== me) { dropLinks(false); return "none"; }
+    if (a.state === "none" && me && links.named && links.named !== me) { dropLinks(false, "taken over"); return "none"; }
     // (this tab was somebody else's a moment ago: what they had open goes)
-    if (me && id && id !== me) { const was = stamp(); dropLinks(false); if (at === was) at = stamp(); }
+    if (me && id && id !== me) { const was = stamp(); dropLinks(false, "taken over"); if (at === was) at = stamp(); }
     me = id || me;
     if (a.state !== "none") links.said = id || undefined;
     if (stamp() === at) {

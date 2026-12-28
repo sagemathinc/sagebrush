@@ -384,6 +384,21 @@ if it had one dimension.  Sagebrush gives the value the function has for the sam
 Under the standing rule of December 22, 2026 (give the provably right answer where the reference is wrong), without a
 ruling on this item.  The check is the value for `np.asarray(m)`.  Pinned by `test/python-deviations.test.ts`.
 
+## np.einsum of a matrix in three dimensions, and in a dtype of the other byte order
+
+An optimized `np.einsum` in NumPy 2.5.1 reshapes its operands with their own `reshape`, which a `numpy.matrix` answers with
+two dimensions: a product with three axes loses one, and most of its numbers.  With a `dtype=` whose bytes are in the other
+order, NumPy's sum has the right bytes, read in the wrong order.  `m = np.matrix([[1, 2], [3, 4]])`:
+
+| Input | NumPy 2.5.1 | Sagebrush |
+|---|---|---|
+| `np.einsum('ij,jk->ijk', m, m, optimize=True)` | `matrix([[1, 4], [9, 16]])` | `array([[[1, 2], [6, 8]], [[3, 6], [12, 16]]])` |
+| `np.einsum('i->', np.array([100, 100], np.int8), dtype='>i4')` | `-939524096` | `200` |
+
+Under the standing rule of December 22, 2026 (give the provably right answer where the reference is wrong), without a
+ruling on this item.  The check is the same call for `np.asarray(m)`, and with `dtype='i4'`.  Pinned by
+`test/python-deviations.test.ts`.
+
 ## scipy.spatial.distance: integer vectors do not wrap around
 
 SciPy's scalar metrics subtract and multiply integer vectors in the vectors' own type, so `uint8`, `int8` and the

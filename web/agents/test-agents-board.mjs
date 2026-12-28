@@ -431,12 +431,13 @@ try {
     { const x = await first(); ok("B-edit-whom-back", x.text === "For whom it is for." && x.to?.join() === "docs", "whom it's for chosen and taken back, then narrowed elsewhere: it stays narrowed", x); }
     await verb(c1, "board.edit", { post, to: [] }); await seen(`!/for @docs|@docs/.test(document.querySelector(${JSON.stringify(mine)})?.innerText ?? "")`, 5000); }
   // (one agent is given it with a turn of its own: it isn't counted, or woken for it)
+  ok("B-received", await has(mine, /no agent has received it yet: each gets it as its next turn starts/, 5000), "a post no turn started with yet: nobody has received it, and when they will", await text(mine));
   await c1.call("chat.send", { conversation: builder.id, id: "m-builder-000002", text: "echo hello" });
-  await has(mine, /1 of 3 agents have it/, 30000);
+  await has(mine, /1 of 3 agents have received it; the others/, 30000);
   await press("Wake them now", mine);
   ok("B-wake-ask", await has(mine, /2 agents start a turn with it now\./, 5000) && H.watches.held().length === 0, "Wake them now: says how many first, and wakes none by that", await text(mine));
   await press("Wake 2 agents", mine);
-  ok("B-wake", await has("#toast", /Waking 2 agents/, 5000) && await has(mine, /all 3 agents have it/, 40000), "…then wakes them, and says when they have it", [await text("#toast"), await text(mine)]);
+  ok("B-wake", await has("#toast", /Waking 2 agents/, 5000) && await has(mine, /all 3 agents have received it/, 40000), "…then wakes them, and says when they have it", [await text("#toast"), await text(mine)]);
   await press("Withdraw", mine);
   ok("B-withdraw", await has(mine, /withdrawn just now/, 5000) && !(await read(rank))[0].holds && await seen(`!(document.querySelector(${JSON.stringify(P + ".mine")})?.innerText ?? "").includes("rank test")`, 5000), "Withdraw: it no longer holds", await text(mine));
   await click(row(sign)); await has(MAIN, /The books disagree/, 5000); await press("Mark done", P + ".head"); await has(P + ".head", /This ends/, 3000); await press("Mark done", P + ".head");

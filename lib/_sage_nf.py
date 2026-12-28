@@ -117,10 +117,7 @@ def _residue_lift(x):
     return int(x)
 
 
-def _is_expression(x):
-    """Whether x is an element of the symbolic ring (_sage_expr, loaded on demand)."""
-    m = _sys.modules.get("_sage_expr")
-    return m is not None and isinstance(x, m.Expression)
+from _parents import _is_expression  # (whether x is an element of the symbolic ring, _sage_expr, loaded on demand)
 
 
 def _is_mpolynomial(x):
@@ -2019,12 +2016,14 @@ def _latex_name(K):
 def _real_to_q(a):
     """a as a Fraction; a real number (a Python float, or an element of RR, RDF or a RealField)
     through QQ, as Sage converts it: the simplest rational at its precision (QQ(0.1) is 1/10),
-    not its binary value.  QQ's refusals stand (a precision past its bound), except for a decimal
+    not its binary value; a symbolic number that is rational as that.  QQ's refusals stand (a precision past its bound), except for a decimal
     literal after x + 0 or x * 1, which Sage may read as the literal or as RR: when the two readings
     agree (0.5 * 1 is 1/2 either way) that is the value, and otherwise QQ's refusal stands.
 
     (Examples: NumberField_absolute.__call__.)
     """
+    if type(a).__name__ == "Expression":
+        a = a._rational_()
     if isinstance(a, float) or (not isinstance(a, (int, _F)) and _inexact_number(a)):
         sa = _sa()
         try:
@@ -2630,6 +2629,11 @@ class NumberFieldElement(_RationalValue):
             if e.base_ring().characteristic():
                 return NotImplemented
             raise NotImplementedError("matrix exponents are unavailable")
+        if _is_expression(e):
+            try:
+                e = e._integer_()  # (the power is in the field, as in Sage)
+            except TypeError:
+                pass
         if isinstance(e, _F) and type(e) is not _F and e.denominator != 1 or _is_expression(e):
             r = _more()._power(self, e)
             if r is not None:

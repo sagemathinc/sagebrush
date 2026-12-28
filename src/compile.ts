@@ -427,8 +427,9 @@ R.jitProblem = (line: string) => {
   try { callObj(getattr(getattr(R.importModule("sys"), "stderr"), "write"), [line + "\n"]); } catch {}
 };
 
+// (R.sourceSeen: the CLI loads what a program names, before it runs; src/cli.ts)
 /** Whether its functions may be compiled without a marker: the setting now, or one it can make itself (R.hot decides). */
-const watching = (source: string) => auto.on || /compile_loops|_njit/.test(source);
+const watching = (source: string) => (R.sourceSeen?.(source), auto.on) || /compile_loops|_njit/.test(source);
 
 /** A module's source: its text, or, for a file of the embedded library, what reads it (sourceOnUse). */
 type Source = string | (() => string);
