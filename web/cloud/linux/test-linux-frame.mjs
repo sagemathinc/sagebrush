@@ -1510,12 +1510,12 @@ try {
     N = await started(136); await until(() => steerOn(136));
     ok(await kept(N.X) === '["idb","persistent",1,0]', "a disk that is in IndexedDB is opened there, also where there's file storage: no second one", await kept(N.X));
     // (a phone, whose page was ended as it installed an agent on such a disk)
-    const PHONE = "globalThis.__deviceMiB = 512";
+    const PHONE = `globalThis.__deviceMiB = 512; ${IPHONE}`;
     N = await started(141, PHONE); await until(() => steerOn(141));
     ok(await kept(N.X) === '["idb","persistent",1,0]', "  ...on a phone too, once an agent has begun a conversation there", await kept(N.X));
-    await evalIn(N.X, `(() => { for (const k of Object.keys(localStorage)) if (k.startsWith("lf-chat-")) localStorage.removeItem(k); return true; })()`);
-    N = await started(142); await until(() => steerOn(142));
-    ok(await kept(N.X) === '["idb","persistent",1,0]', "  ...on a computer also before that", await kept(N.X));
+    await evalIn(N.X, `(() => { for (const k of Object.keys(localStorage)) if (/^lf-(chat|used)-/.test(k)) localStorage.removeItem(k); return true; })()`);
+    N = await started(142, "globalThis.__deviceMiB = 512"); await until(() => steerOn(142));
+    ok(await kept(N.X) === '["idb","persistent",1,0]', "  ...on a computer, a small one too, also before that", await kept(N.X));
     await evalIn(N.X, `(() => { for (const k of Object.keys(localStorage)) if (k.startsWith("lf-chat-")) localStorage.removeItem(k); return true; })()`);
     N = await started(145, PHONE); await until(() => steerOn(145));
     ok(await kept(N.X) === '["idb","persistent",1,0]', "  ...on a phone, signed in there and its chats cleared since: still that one", await kept(N.X));

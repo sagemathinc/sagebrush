@@ -693,7 +693,7 @@ async function diskPlace(uk, name) {
   // (a phone's page hasn't the memory to install an agent on a disk in IndexedDB, and was ended by the phone in the middle of it: one
   //  on which no agent has ever begun a conversation is passed over there. It stays as it is)
   if (!(await uk.dataDiskInfo({ name, backend: "idb" })).exists) return "opfs";
-  return (passedOver = uk.autoMemoryMiB().mib <= 512 && !everUsed(name)) ? "opfs" : "idb";
+  return (passedOver = onPhone() && !everUsed(name)) ? "opfs" : "idb";
 }
 /** An earlier disk of this phone's was passed over as this Linux was made: said in the terminal. */
 let passedOver = false;
