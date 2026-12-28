@@ -2904,29 +2904,30 @@ class Expression:
             sage: m.n(100)  # sagebrush only
             Traceback (most recent call last):
             ...
-            NotImplementedError: cannot evaluate integrate(e^(-x^2)*log(x), x, 4, 5) at 100 bits
+            NotImplementedError: cannot evaluate integrate(e^(-x^2)*log(x), x, 4, 5) at 100 bits...
+            sage: t = var('t'); (t + pi).n(100)  # sagebrush only
+            t + 3.1415926535897932384626433833
         """
         if prec is not None:
             digits = None  # (prec counts, as in Sage)
         if self.is_relational():
-            return _one("rel", _relop(self._op()[0][4:]), _expr(self.lhs().n())._s, _expr(self.rhs().n())._s)
+            return _one("rel", _relop(self._op()[0][4:]), _expr(self.lhs().n(prec, digits))._s, _expr(self.rhs().n(prec, digits))._s)
         if _atom(self._s) is not None:
             return _atom(self._s).n(prec, digits)
         if "F9:integrate4{" in self._s:
             from _sage_real import _asked_prec
             bits = _asked_prec(prec, digits)
             if self._s.startswith("F9:integrate4{"):
-                f, x, a, b = self.operands()
-                if not (set(f._names()) - {str(x)} or a._names() or b._names()):
-                    return _integral_value(f, x, a, b, bits)
+                if _closed(self):
+                    return _integral_value(*self.operands(), bits)
             else:
                 reduced = _evaluate_integrals(self, bits)
                 if reduced._s != self._s:
-                    if reduced._op()[0] == "float" and bits is not None and bits > 53:
-                        return float(reduced)
                     return reduced.n(prec, digits)
         if self._names():
-            return self._n_partial()
+            if _has_closed_sum(self):
+                raise TypeError("cannot evaluate symbolic expression numerically")
+            return self._n_partial(prec, digits)
         if _is_directed(self._s):
             raise TypeError("Python infinity cannot have complex phase.")
         if self._s.startswith("F4:@max") and self._op()[0] == "fun:max":
@@ -3003,15 +3004,15 @@ class Expression:
                 rules.extend((s, Expression(s)._base_conjugates()._s))
         return _one("subs", self._s, *rules)
 
-    def _n_partial(self):
+    def _n_partial(self, prec, digits):
         # numerical approximation of the constants of an expression with variables
         ops = self._op()
         tag = ops[0]
         if tag in ("symbol",):
             return self
         if tag in ("rational", "complex", "float", "constant"):
-            return _expr(self.n())
-        kids = [Expression(s)._n_partial() if Expression(s)._names() else _expr(Expression(s).n()) for s in ops[1:]]
+            return _expr(self.n(prec, digits))
+        kids = [Expression(s)._n_partial(prec, digits) if Expression(s)._names() else _expr(Expression(s).n(prec, digits)) for s in ops[1:]]
         if tag == "add":
             r = kids[0]
             for k in kids[1:]:
@@ -11942,10 +11943,7 @@ def _evaluate_integrals(expr, bits):
     # Reduce closed definite integrals before looking for free variables.
     # The integration variable is bound only inside the integral.
     if expr._s.startswith("F9:integrate4{"):
-        f, x, a, b = expr.operands()
-        if set(f._names()) - {str(x)} or a._names() or b._names():
-            return expr
-        return _expr(_integral_value(f, x, a, b, bits))
+        return _expr(_integral_value(*expr.operands(), bits)) if _closed(expr) else expr
     rules = []
     for t in expr.operands():
         if "F9:integrate4{" in t._s:
@@ -11953,42 +11951,15 @@ def _evaluate_integrals(expr, bits):
     return _one("subs", expr._s, *rules) if rules else expr
 
 
-def _moment_primitive(f, x, a, b):
-    # Power moments of exponentials and error functions, optionally with
-    # a logarithm, and quadratic oscillations have special-function
-    # primitives. Both our primitive evaluators and QAG use doubles.
-    kernel = None
-    logarithm = False
-    for t in (f.operands() if f._op()[0] == "mul" else [f]):
-        if not t._names() or t._s == x._s:
-            continue
-        op = t._op()
-        if op[:2] == ["pow", x._s] and not Expression(op[2])._names():
-            continue
-        if op[0] == "fun:log" and not (Expression(op[1]) / x)._names():
-            logarithm = True
-            continue
-        if kernel is not None:
-            return False
-        if op[:2] == ["pow", "ce"]:
-            exponent = Expression(op[2])
-            if not (exponent / x)._names():
-                kernel = "exponential"
-            elif not (exponent / x**2)._names():
-                kernel = "gaussian"
-            else:
-                return False
-        elif op[0] in ("fun:erf", "fun:erfc") and not (Expression(op[1]) / x)._names():
-            kernel = "error function"
-        elif op[0] in ("fun:sin", "fun:cos") and not (Expression(op[1]) / x**2)._names():
-            kernel = "oscillation"
-        else:
-            return False
-    # On the half-line Sage leaves the log-Gaussian tail unevaluated
-    # when the finite endpoint contributes a nonzero erf(x)*log(x).
-    if kernel == "gaussian" and logarithm and b._s == "c+":
-        return a._s in ("n0/1;", "n1/1;")
-    return kernel is not None
+def _closed(expr):
+    """Whether an unevaluated integral or sum has no free variables: its own variable is bound."""
+    f, x, a, b = expr.operands()
+    return not (set(f._names()) - {str(x)} or a._names() or b._names())
+
+
+def _has_closed_sum(expr):
+    # (such a sum has a value, but none is computed)
+    return "F4:@sum4{" in expr._s and (expr._s.startswith("F4:@sum4{") and _closed(expr) or any(map(_has_closed_sum, expr.operands())))
 
 
 def _integral_value(f, x, a, b, bits):
@@ -11998,10 +11969,15 @@ def _integral_value(f, x, a, b, bits):
     these before the quadrature fallback, since a rapidly oscillating
     transformed tail can require many subdivisions.
     """
-    # Check before rounding even the endpoints: distinct exact bounds
-    # can coincide as doubles. A small difference is not an error bound.
-    if bits is not None and bits > 53 and _moment_primitive(f, x, a, b):
-        raise NotImplementedError("cannot evaluate integrate(%s, %s, %s, %s) at %s bits" % (f, x, a, b, bits))
+    # (15 digits are 54 bits by Sage's count, and a double has them)
+    if bits is not None and bits > 54:
+        if a._s == b._s:
+            from _sage_real import RealField
+            return RealField(bits)(0)
+        # Everything below is in doubles: not the digits asked for (#26675).
+        raise NotImplementedError(
+            "cannot evaluate integrate(%s, %s, %s, %s) at %s bits: an unevaluated integral is computed in double precision "
+            "only. Its .n() gives that value, and numerical_integral an estimate of the error too" % (f, x, a, b, bits))
     a, b = float(a), float(b)
     if a == b:
         return _real(0.0)
@@ -12027,8 +12003,7 @@ def _integral_value(f, x, a, b, bits):
                         from sage_all import CC
                         z = scale * _quadratic_tail(float(rate), a, b, op[0] == "fun:sin")
                         return CC(z) if z.imag else _real(z.real)
-    # N returns a machine float even for explicit precision requests.
-    # Unlike numerical_integral, it has no error channel for a failed run.
+    # A machine float, as Sage's N gives. Unlike numerical_integral, it has no error channel for a failed run.
     return _held_quadrature(f, x, a, b)
 
 
