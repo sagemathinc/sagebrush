@@ -26,7 +26,8 @@
 // waiting for it (a run, a question) is answered as not run, saying so, and
 // only what is asked after that, as the person runs it again, runs there
 // (the correctness review's CORR-CAP-4).  What isn't code (the files, the libraries) is
-// given to it as it was to the runner.
+// given to it as it was to the runner.  A fallback that asks the person before
+// it runs anything (its `asks`: notebook/page-kernel.ts) is given the runs too.
 
 /** What a run waiting for the runner is told when the runner is given up. */
 export const NOT_RUN = "This code wasn't run: the sandboxed runner didn't start, and code doesn't run outside it by itself. Run it again to run it in this page's own interpreter.\n";
@@ -220,11 +221,11 @@ export class RunnerWorker {
       // asked again)
       const held = [];
       for (const m of this.queue) {
-        if (m && typeof m === "object" && m.id !== undefined) held.push(m);
+        if (!w.asks && m && typeof m === "object" && m.id !== undefined) held.push(m);
         else w.postMessage(m);
       }
       this.queue = [];
-      this.ongiveup?.();
+      if (!w.asks) this.ongiveup?.();
       for (const m of held) this.refuse(m);
     };
     // a frame that hasn't loaded: slow, or (WebKit and Firefox, whose frame has no load event then) its page couldn't be

@@ -14,6 +14,7 @@ import { TRASH } from "../workspace/paths";
 import { imageFolder, saveImage } from "../workspace/image-store";
 import { canonical, cellForm, preflight, type NotebookEdit } from "../workspace/notebook-edit";
 import { ENVELOPE, showsRecord } from "../workspace/notebook-form";
+import type { PageKernel } from "../notebook/types";
 import type { Kept, PageRun } from "../workspace/run-verbs";
 import type { NotebookChrome } from "./notebook-chrome";
 import type { CloudPast, Past } from "./notebook-past";
@@ -99,6 +100,8 @@ export type NotebookHost = {
   /** Whether an agent's run of `ref` could run here now (pageRun's own condition), decided synchronously: null while the
    * notebook is still being mounted (not known yet). */
   canRun(ref: string): boolean | null;
+  /** The file actually attached, while it can still be opened by reference. */
+  reference(): string | null;
   copyText(): string;
 };
 
@@ -135,8 +138,7 @@ export function fenceMoved(f: Fence, seen: Fence): boolean {
 /** The interpreter, started on the first Run, not before: its worker is made when the component first asks it to
  * execute (the code was taken from the cell at the person's click, before this). Until then nothing else starts it
  * (a completion waits for the first Run). */
-function lazyKernel(mod: any, closing: () => boolean = () => false) {
-  const k = new mod.WorkerKernel({ createWorker: () => new Worker(new URL("sagebrush-worker.js", SITE), { type: "module" }) });
+function lazyKernel(mod: any, k: any, closing: () => boolean = () => false) {
   const execute = k.execute.bind(k);
   k.execute = (code: string, o: any, sink: any) => {
     // (a notebook closing runs nothing, by whatever path a Run came: ART-C2b r4)
@@ -202,12 +204,12 @@ export type NotebookToShare = { ws: Workspace; ref: string; path: string; here: 
 /** What a page adds around the notebook (the next UI, page landing N4): the notebook page's toolbar and its line
  *  (notebook-chrome.ts), above it, wired once it's attached; and a reactive notebook (a Run reruns what depends on it). */
 export type NotebookExtras = {
-  chrome?: (o: { art: HTMLElement; nbRoot: HTMLElement; notice: string; comp(): any; mod(): any; kernel(): any; stopKernel(): void; whole(): Promise<Whole>; flush(): Promise<void>; past(): Promise<Past>; images(): object | null; share(): Promise<void> }) => NotebookChrome;
+  chrome?: (o: { art: HTMLElement; nbRoot: HTMLElement; notice: string; comp(): any; mod(): any; kernel(): any; stopKernel(): void; whole(): Promise<Whole>; flush(): Promise<void>; past(): Promise<Past>; images(): object | null; share(): Promise<void>; permissions(): void }) => NotebookChrome;
   reactive?: boolean;
   /** the versions My files has of the notebook at `path` (null: it isn't in My files, or that isn't open) */
   cloud?: (path: string) => CloudPast | null;
 };
-export const NOTICE = "Runs here when you click Run, with this browser workspace's full notebook access: the code can read and change any file in your workspace, not only the folders you gave the agent. An agent allowed to read this folder can read the outputs.";
+export const NOTICE = "Runs here when you click Run, in a sealed frame without the network. Its code can read this browser's files, and asks before it changes one; a notebook from elsewhere asks before it reads one too. An agent that may read this folder can read the outputs.";
 /**
  * A notebook artifact, mounted into `box`. The handle is returned at once and owns everything the mount makes, so it
  * can be disposed at any point, even while the mount is still reading or loading (ART-C2); `ready` settles when the
@@ -237,7 +239,7 @@ export function mountNotebook(ws: Workspace, path: string, box: HTMLElement, ui:
   //  of it ("four copies of my empty notebook"))
   const onlyEdits = !!extras.reactive;
   let touched = false, unsaved = false;
-  const chrome = extras.chrome?.({ art: el, nbRoot, notice: NOTICE, comp: () => nb, mod: () => modRef, kernel: () => kernel, stopKernel: () => host.stopKernel(), whole: async () => { if (!attached || !nb) throw new Error("the notebook isn't loaded"); return whole(nb.snapshot(), { comp: nb }); }, flush: () => host.flush(), past: () => past(), images: () => (docRef ? { read: pictureBytes, folder: () => imageFolder("nb", docRef!) } : null), share }) ?? null;
+  const chrome = extras.chrome?.({ art: el, nbRoot, notice: NOTICE, comp: () => nb, mod: () => modRef, kernel: () => kernel, stopKernel: () => host.stopKernel(), whole: async () => { if (!attached || !nb) throw new Error("the notebook isn't loaded"); return whole(nb.snapshot(), { comp: nb }); }, flush: () => host.flush(), past: () => past(), images: () => (docRef ? { read: pictureBytes, folder: () => imageFolder("nb", docRef!) } : null), share, permissions: () => python?.permissions?.() }) ?? null;
   if (chrome) { box.insertBefore(chrome.top, el); el.after(chrome.warning); notice.remove(); }
   let cantRun: (mode: unknown) => string | null = () => null; // (the interpreter's, once it is loaded)
   /** Its TimeTravel, to look at: under sync's journal the store's own (every save is a version), else opened for it; My files' versions with it. */
@@ -271,7 +273,7 @@ export function mountNotebook(ws: Workspace, path: string, box: HTMLElement, ui:
   let bound = false; // (true while the pane may save this document: set at attach, false at let-go and dispose)
   let attached = false;
   let nb: Nb = null;
-  let kernel: any = null;
+  let kernel: any = null, python: PageKernel | null = null; // (python: its files and what it may change, notebook/page-kernel.ts)
   let running = 0;
   let moving = false; // (its file is being renamed or moved, by the person here: not looked at till that's done)
   let check: () => Promise<void> = async () => {}; // (the path, ref and fence checked again: set once attached)
@@ -364,8 +366,8 @@ export function mountNotebook(ws: Workspace, path: string, box: HTMLElement, ui:
       handover = null;
       // (destroy leaves the page's one plot tooltip, shared by every notebook here: hidden, not removed)
       for (const t of document.querySelectorAll<HTMLElement>(".sbnb-tip")) t.hidden = true;
-      kernel?.close();
-      kernel = null;
+      python?.dispose();
+      kernel = python = null;
       nb = null;
       chrome?.dispose();
       chrome?.top.remove();
@@ -390,7 +392,7 @@ export function mountNotebook(ws: Workspace, path: string, box: HTMLElement, ui:
       // A tab owns the whole pane. Only TimeTravel switches between the live editor and a past version inside it.
       box.hidden = on;
       // (the notebook's popups belong to the document body: a hidden notebook's are closed)
-      if (on) for (const p of document.querySelectorAll<HTMLElement>(".sbnb-pop:not(dialog)")) p.hidden = true;
+      if (on) { python?.hidden(); for (const p of document.querySelectorAll<HTMLElement>(".sbnb-pop:not(dialog)")) p.hidden = true; }
       else nb?.resize();
     },
     interrupt: () => nb?.interrupt(),
@@ -667,6 +669,7 @@ export function mountNotebook(ws: Workspace, path: string, box: HTMLElement, ui:
         close: () => { told = true; pageRuns.delete(tell); },
       };
     },
+    reference: () => alive && attached && bound && !frozen ? docRef : null,
     copyText: () => (nb ? nb.cells().map((c: any) => c.ta.value).join("\n\n") : ""),
   };
   // A label on a cell (the agent wrote it, or changed it since its output): text, for assistive technology too, until the
@@ -856,7 +859,7 @@ export function mountNotebook(ws: Workspace, path: string, box: HTMLElement, ui:
       for (let i = 1; ; i++) {
         const name = `${stem} (copy${i > 1 ? ` ${i}` : ""}).ipynb`;
         try {
-          await ws.create(name, { content: contentOf(doc), mode: doc.mode, ...(signal ? { signal } : {}) });
+          await ws.createCopyOf(entry, name, { content: contentOf(doc), mode: doc.mode, ...(signal ? { signal } : {}) });
           return { name, but };
         } catch (e) {
           if ((e as { code?: string }).code !== "exists" || i >= 50) throw e;
@@ -879,7 +882,12 @@ export function mountNotebook(ws: Workspace, path: string, box: HTMLElement, ui:
     if (!alive) return;
     if (hist) void docTell.then((t) => Object.assign(hist.DOC_SYNC, t));
     if (journal && !hdb) return fail("This browser saves notebooks through sync, which needs storage that isn't available here.");
-    const k = (kernel = lazyKernel(mod, () => frozen));
+    python = mod.pageKernel({
+      site: SITE.href, files: { ws, ref }, title: () => path.split("/").pop()!, shown: () => alive && !!el.offsetParent, say: (t: string) => ui.notice(t), comp: () => (attached ? nb : null),
+      // (the one in view recomputes what read them, as far as Auto goes; another's cells are marked stale)
+      changed: (paths: string[]) => { if (attached && !frozen) void (el.offsetParent ? nb.filesChanged(paths) : kernel.reactive?.filesChanged(paths, true)); },
+    });
+    const k = (kernel = lazyKernel(mod, python!.kernel, () => frozen || !alive));
     k.on?.("status", (t: string) => { chrome?.kernelStatus(String(t)); ui.kernel?.(); });
     // (images in its Markdown cells kept as workspace files, #1872: shown from the workspace, and a pasted or dropped
     //  one saved in this notebook's own folder, /Attachments/nb-<its ref>, as on the notebook page)
@@ -897,7 +905,7 @@ export function mountNotebook(ws: Workspace, path: string, box: HTMLElement, ui:
     };
     // (reactive in the next UI, as the notebook page and the prototype's pane are: a person's Run reruns what depends on
     //  what it changed; an agent's edit still runs nothing (applyEdits, run: false))
-    const comp = (nb = mod.createNotebook(nbRoot, { kernel: k, assetBase: SITE.href, ...(extras.reactive ? { reactive: reactiveHere(), analyzer } : { reactive: false }), remotePictures: "click", images, refuseRun, cantRun: (m: string) => !!cantRun(m) }));
+    const comp = (nb = mod.createNotebook(nbRoot, { kernel: k, assetBase: SITE.href, ...(extras.reactive ? { reactive: reactiveHere(), analyzer } : { reactive: false }), remotePictures: "click", images, refuseRun, onExplicitRun: () => python?.beforeRun(), cantRun: (m: string) => !!cantRun(m) }));
     // (tests, loopback pages only: Run all, for which the pane has no button, test-agents-artifacts.mjs)
     if (/^(127\.0\.0\.1|localhost)$/.test(location.hostname)) (globalThis as any).__sbTestPaneRunAll = () => comp.runAllGesture();
 

@@ -20,6 +20,7 @@
 // view's chunk (web/latex/share.ts, fetched on the first talk), drawn with its author's results; its code runs, in the
 // runner, only when the reader presses Run, and what it makes is kept in the page, never saved.  One interpreter at a
 // time: opening a talk stops the notebook's, and leaving it disposes the talk's.  Elsewhere a talk is a download.
+import { notebookPage } from "../notebook-page";
 import { preloadSoon, preloadState, preloadStop, type PreloadTable } from "../preload";
 import { createNotebook, fromFile, MemoryStore, RunnerWorker, toIpynb, WorkerKernel } from "../notebook/index.js";
 import { RUNNER_BROWSER } from "../notebook/runner-browser.js";
@@ -738,7 +739,7 @@ async function main() {
     }
   };
 
-  // ("Copy to my workspace": the copy the first edit makes, made now, then opened in the notebook page (/?nb=<its ref>, as
+  // ("Copy to my workspace": the copy the first edit makes, made now, then opened in the notebook page (?nb=<its ref>, as
   // the File menu's Recent opens one), where the reader goes on; once the notebook has one, "Open my copy" opens it.  A
   // copy deleted since is made again)
   const mineBtn = $("#mine") as HTMLButtonElement;
@@ -769,7 +770,15 @@ async function main() {
       // (typed in as the copy was made, or looked for)
       if (!(await mayLeave()) || s.apart !== apart) return;
       store?.isUnsaved(false);
-      location.href = `/?nb=${encodeURIComponent(e.ref)}`;
+      // Back returns to the chapter that was open, including one picked in the list.
+      if (!c.kind) {
+        const u = new URL(location.href);
+        if (u.searchParams.get("f") !== f.path) {
+          u.searchParams.set("f", f.path);
+          history.replaceState(history.state, "", u);
+        }
+      }
+      location.href = notebookPage(e.ref);
     } catch (e: any) {
       $("#status").textContent = e?.code === "conflict" ? "Your copy was changed in another tab: reload to see it." : `Your copy couldn't be made: ${String(e?.message ?? e).slice(0, 200)}`;
     } finally {
