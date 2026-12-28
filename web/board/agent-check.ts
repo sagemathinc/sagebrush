@@ -6,6 +6,7 @@
 import { formatError, isBoard } from "./doc";
 import { checkText, isObj } from "./check-text";
 import { markdownProblems } from "../agents/om/nb-check";
+export { editItems, readItems } from "./agent-items";
 
 type Katex = { renderToString(tex: string, o: Record<string, unknown>): string };
 export type BoardLook = {

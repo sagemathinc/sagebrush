@@ -83,7 +83,7 @@ function made(t: Thread): string[] {
   for (const e of es) {
     if (e.kind !== "turn") continue;
     for (const c of Object.values(e.tools ?? {})) {
-      if ((c.tool === "write" || c.tool === "edit") && c.status === "ok" && c.summary) out.add(c.summary);
+      if ((c.tool === "write" || c.tool === "edit" || c.tool === "whiteboard_edit") && c.status === "ok" && c.summary) out.add(c.summary);
       if (c.tool !== "run_python") continue;
       if (c.saved) for (const a of c.saved) out.add(a);
       else for (const m of String(c.output ?? "").matchAll(/^\[saved: (.+)\]$/gm)) for (const a of m[1].split(", ")) out.add(a.trim());

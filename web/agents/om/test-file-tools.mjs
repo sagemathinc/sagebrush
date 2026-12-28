@@ -61,7 +61,7 @@ const T = fileTools({ ...AS, locations: () => [B, C, M], open: (loc, e, shown) =
 const call = (n, a) => T.call(n, a, new AbortController().signal);
 const revOf = (t) => /\(revision (sha256:[0-9a-f]{16})\)/.exec(t)?.[1];
 
-ok(FILE_TOOLS.map((t) => t.name).join() === "volumes,ls,read,write,edit,open,notebook_check", "the tools", FILE_TOOLS.map((t) => t.name));
+ok(FILE_TOOLS.map((t) => t.name).join() === "volumes,ls,read,write,edit,whiteboard_read,whiteboard_edit,open,notebook_check", "the tools", FILE_TOOLS.map((t) => t.name));
 ok(FILE_TOOLS.find((t) => t.name === "edit").required.includes("expected_revision"), "edit REQUIRES expected_revision (no edit without having read)");
 
 let r = await call("volumes", {});
