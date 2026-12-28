@@ -8732,7 +8732,9 @@ export function fma64(a: number, b: number, c: number): number {
   const cb = 134217729 * b, bh = cb - (cb - b), bl = b - bh;
   const e = ah * bh - p + ah * bl + al * bh + al * bl;
   const s = p + c, bb = s - p, t = p - (s - bb) + (c - bb);
-  return s + addOdd(t, e);
+  // (t + e lies within r (1 -+ 2^-52): where both ends give the same sum, that is the answer; else, beside a tie, to odd)
+  const r = t + e, u = s + r * (1 + 2 ** -52);
+  return u === s + r * (1 - 2 ** -52) && u !== 0 ? u : s + addOdd(t, e);
 }
 // (a non-finite or zero factor: the product is exact, inf, NaN or a signed zero, and IEEE's sum of it with c is the
 // FMA's; a finite product and a non-finite c: c; c zero and a nonzero product: the product rounded once, its sign kept
@@ -8775,7 +8777,10 @@ export function fmaParts(x: number): [bigint, number] {
   return [hi >>> 31 ? -m : m, (bexp === 0 ? 1 : bexp) - 1075];
 }
 // float32 operands: a*b is exact in a double, its sum with c rounded to odd, then once to float32
-export const fma32 = (a: number, b: number, c: number): number => Math.fround(addOdd(a * b, c));
+export function fma32(a: number, b: number, c: number): number {
+  const s = a * b + c, u = Math.fround(s * (1 + 2 ** -52));
+  return u === Math.fround(s * (1 - 2 ** -52)) && u !== 0 ? u : Math.fround(addOdd(a * b, c));
+}
 const fr = Math.fround;
 
 // y[j] = the sum over k < K of A[j, k] x[k], j < N, as dgemv_t (f32: sgemv_t): A[j, k] at ad[pa + j*sj + k*sk], x[k]
@@ -8940,8 +8945,182 @@ export function gemvN(f32: boolean, M: number, K: number, ad: any, pa: number, s
   }
 }
 
+// The sum of x[k] y[k], k < n, x[k] at xd[px + k*sx], y[k] at yd[py + k*sy], as ddot (f32: sdot); unit: both contiguous,
+// or copied so. (OpenBLAS 0.3.33's kernel/x86_64/[sdcz]dot.c, [cz]axpy.c and [cz]gemv_[nt]_4.c with their Haswell microkernels, which
+// NumPy 2.5.1 runs; the C parts of these fuse nothing)
+const lanes = new Float64Array(64);
+function dotReal(f32: boolean, n: number, xd: any, px: number, sx: number, yd: any, py: number, sy: number, unit: boolean): number {
+  let k = 0;
+  if (!unit) {
+    let s = 0, t = 0;
+    if (f32) {
+      for (; k + 1 < n; k += 2) s += fr(fr(xd[px + k * sx] * yd[py + k * sy]) + fr(xd[px + (k + 1) * sx] * yd[py + (k + 1) * sy]));
+      return fr(k < n ? s + fr(xd[px + k * sx] * yd[py + k * sy]) : s);
+    }
+    for (; k + 3 < n; k += 4) {
+      const x = px + k * sx, y = py + k * sy;
+      s += xd[x] * yd[y] + xd[x + 2 * sx] * yd[y + 2 * sy];
+      t += xd[x + sx] * yd[y + sy] + xd[x + 3 * sx] * yd[y + 3 * sy];
+    }
+    for (; k < n; k++) s += xd[px + k * sx] * yd[py + k * sy];
+    return s + t;
+  }
+  // (four registers of four doubles or eight floats, fused; their halves added, then the registers, then pairs)
+  const w = f32 ? 8 : 4, all = 4 * w, h = w / 2, n1 = n - (n % all), L = lanes;
+  let d = 0;
+  if (n1) {
+    L.fill(0, 0, all);
+    if (f32) {
+      for (; k < n1; k++) L[k & 31] = fma32(xd[px + k * sx], yd[py + k * sy], L[k & 31]);
+      const half = (r: number, i: number) => fr(L[r * 8 + i] + L[r * 8 + i + 4]), lane = (i: number) => fr(fr(half(0, i) + half(1, i)) + fr(half(2, i) + half(3, i)));
+      d = fr(fr(lane(0) + lane(1)) + fr(lane(2) + lane(3)));
+    } else {
+      for (; k < n1; k++) L[k & 15] = fma64(xd[px + k * sx], yd[py + k * sy], L[k & 15]);
+      const half = (r: number, i: number) => L[r * 4 + i] + L[r * 4 + i + h], lane = (i: number) => half(0, i) + half(1, i) + (half(2, i) + half(3, i));
+      d = lane(0) + lane(1);
+    }
+  }
+  if (!f32) {
+    for (; k < n; k++) d += xd[px + k * sx] * yd[py + k * sy];
+    return d;
+  }
+  // (the last floats' products are added in double)
+  let s = 0;
+  for (; k < n; k++) s += fr(xd[px + k * sx] * yd[py + k * sy]);
+  return fr(s + d);
+}
+
+// The same of complex numbers, as zdotu (f32: cdotu; c = -1: zdotc, cdotc, x conjugated), into to[at] and to[at + 1]: the
+// four real sums apart, the result made as re + im*i, so an infinite or NaN imaginary part makes the real part NaN
+function dotComplex(f32: boolean, n: number, xd: any, px: number, sx: number, yd: any, py: number, sy: number, unit: boolean, c: number, to: any, at: number): void {
+  const w = f32 ? 4 : 2, all = 4 * w, n1 = unit ? n - (n % all) : 0, L = lanes, R = (v: number) => (f32 ? fr(v) : v);
+  const d = [0, 0, 0, 0];
+  let k = 0;
+  if (n1) {
+    L.fill(0, 0, 4 * all);
+    // (fma32 and fma64 in loops of their own, each inlined)
+    if (f32)
+      for (; k < n1; k++) {
+        const x = 2 * (px + k * sx), y = 2 * (py + k * sy), i = (k & (all - 1)) * 4;
+        L[i] = fma32(xd[x], yd[y], L[i]);
+        L[i + 1] = fma32(c * xd[x + 1], yd[y + 1], L[i + 1]);
+        L[i + 2] = fma32(xd[x], yd[y + 1], L[i + 2]);
+        L[i + 3] = fma32(c * xd[x + 1], yd[y], L[i + 3]);
+      }
+    else
+      for (; k < n1; k++) {
+        const x = 2 * (px + k * sx), y = 2 * (py + k * sy), i = (k & (all - 1)) * 4;
+        L[i] = fma64(xd[x], yd[y], L[i]);
+        L[i + 1] = fma64(c * xd[x + 1], yd[y + 1], L[i + 1]);
+        L[i + 2] = fma64(xd[x], yd[y + 1], L[i + 2]);
+        L[i + 3] = fma64(c * xd[x + 1], yd[y], L[i + 3]);
+      }
+    for (let q = 0; q < 4; q++) {
+      const lane = (i: number) => R(R(L[4 * i + q] + L[4 * (i + w) + q]) + R(L[4 * (i + 2 * w) + q] + L[4 * (i + 3 * w) + q]));
+      d[q] = f32 ? fr(fr(lane(0) + lane(2)) + fr(lane(1) + lane(3))) : lane(0) + lane(1);
+    }
+  }
+  for (; k < n; k++) {
+    const x = 2 * (px + k * sx), y = 2 * (py + k * sy);
+    d[0] = R(d[0] + R(xd[x] * yd[y]));
+    d[1] = R(d[1] + R(c * xd[x + 1] * yd[y + 1]));
+    d[2] = R(d[2] + R(xd[x] * yd[y + 1]));
+    d[3] = R(d[3] + R(c * xd[x + 1] * yd[y]));
+  }
+  const im = R(d[2] + d[3]);
+  to[at] = R(d[0] - d[1]) + im * 0;
+  to[at + 1] = im;
+}
+
+// y[j] = the sum over k < K of A[j, k] x[k], j < N, of complex numbers, as zgemv_t (f32: cgemv_t); the arguments are
+// gemvT's, in complex elements. OpenBLAS multiplies each sum by alpha, 1 + 0i, so an infinity in one part makes the
+// other NaN
+function gemvTC(f32: boolean, N: number, K: number, ad: any, pa: number, sj: number, sk: number, xd: any, px: number, sx: number, y: Float64Array): void {
+  const w = f32 ? 4 : 2, NB = f32 ? 2048 : 1024, k4 = K & -4, L = lanes, R = (v: number) => (f32 ? fr(v) : v);
+  for (let j = 0; j < N; j++) {
+    const r = pa + j * sj;
+    let yr = 0, yi = 0, k = 0;
+    const add = (re: number, im: number) => {
+      yr = R(yr + (re - im * 0));
+      yi = R(yi + (im + re * 0));
+    };
+    while (k < k4) {
+      const end = Math.min(k + NB, k4);
+      L.fill(0, 0, 4 * w);
+      if (f32)
+        for (; k < end; k++) {
+          const a = 2 * (r + k * sk), x = 2 * (px + k * sx), i = (k & (w - 1)) * 4;
+          L[i] = fma32(ad[a], xd[x], L[i]);
+          L[i + 1] = fma32(ad[a + 1], xd[x], L[i + 1]);
+          L[i + 2] = fma32(ad[a], xd[x + 1], L[i + 2]);
+          L[i + 3] = fma32(ad[a + 1], xd[x + 1], L[i + 3]);
+        }
+      else
+        for (; k < end; k++) {
+          const a = 2 * (r + k * sk), x = 2 * (px + k * sx), i = (k & (w - 1)) * 4;
+          L[i] = fma64(ad[a], xd[x], L[i]);
+          L[i + 1] = fma64(ad[a + 1], xd[x], L[i + 1]);
+          L[i + 2] = fma64(ad[a], xd[x + 1], L[i + 2]);
+          L[i + 3] = fma64(ad[a + 1], xd[x + 1], L[i + 3]);
+        }
+      const re = (i: number) => R(L[4 * i] - L[4 * i + 3]), im = (i: number) => R(L[4 * i + 1] + L[4 * i + 2]);
+      if (f32) add(fr(fr(re(0) + re(2)) + fr(re(1) + re(3))), fr(fr(im(0) + im(2)) + fr(im(1) + im(3))));
+      else add(re(0) + re(1), im(0) + im(1));
+    }
+    if (k < K) {
+      let sr = 0, si = 0;
+      for (; k < K; k++) {
+        const a = 2 * (r + k * sk), x = 2 * (px + k * sx);
+        const u = R(R(ad[a] * xd[x]) - R(ad[a + 1] * xd[x + 1])), v = R(R(ad[a] * xd[x + 1]) + R(ad[a + 1] * xd[x]));
+        [sr, si] = k === k4 ? [u, v] : [R(sr + u), R(si + v)];
+      }
+      add(sr, si);
+    }
+    y[2 * j] = yr;
+    y[2 * j + 1] = yi;
+  }
+}
+
+// y[i] = the sum over k < K of A[i, k] x[k], i < M, of complex numbers, as zgemv_n (f32: cgemv_n): the columns in fours,
+// then two (where x is unit-strided) and one, each group's products by x's real and imaginary parts fused apart; the
+// last M mod 4 outputs a plain sum each
+function gemvNC(f32: boolean, M: number, K: number, ad: any, pa: number, si: number, sk: number, xd: any, px: number, sx: number, ux: boolean, y: Float64Array): void {
+  const m4 = M & -4, R = (v: number) => (f32 ? fr(v) : v);
+  for (let i = 0; i < M; i++) {
+    let yr = 0, yi = 0;
+    for (let k = 0; k < K; ) {
+      const g = i >= m4 ? 1 : K - k >= 4 ? 4 : ux && K - k >= 2 ? 2 : 1;
+      let a = 2 * (pa + i * si + k * sk), x = 2 * (px + k * sx);
+      let rr = R(ad[a] * xd[x]), ir = R(ad[a + 1] * xd[x]), ri = R(ad[a] * xd[x + 1]), ii = R(ad[a + 1] * xd[x + 1]);
+      if (f32)
+        for (let q = 1; q < g; q++) {
+          a += 2 * sk;
+          x += 2 * sx;
+          rr = fma32(ad[a], xd[x], rr);
+          ir = fma32(ad[a + 1], xd[x], ir);
+          ri = fma32(ad[a], xd[x + 1], ri);
+          ii = fma32(ad[a + 1], xd[x + 1], ii);
+        }
+      else
+        for (let q = 1; q < g; q++) {
+          a += 2 * sk;
+          x += 2 * sx;
+          rr = fma64(ad[a], xd[x], rr);
+          ir = fma64(ad[a + 1], xd[x], ir);
+          ri = fma64(ad[a], xd[x + 1], ri);
+          ii = fma64(ad[a + 1], xd[x + 1], ii);
+        }
+      yr = R(yr + R(rr - ii));
+      yi = R(yi + R(ir + ri));
+      k += g;
+    }
+    y[2 * i] = yr - yi * 0 + 0;
+    y[2 * i + 1] = yi + yr * 0 + 0;
+  }
+}
+
 // matmul(x, y): mode "matmul", NumPy's matmul; "dot", the 1-D and 2-D products of NumPy's dot (cblas_matrixproduct:
-// a matrix neither C- nor F-contiguous is copied C-contiguous); "none", neither's gemv, each sum in order (NumPy's
+// a matrix neither C- nor F-contiguous is copied C-contiguous); "vdot", its vdot's of two vectors; "none", neither's gemv, each sum in order (NumPy's
 // dot of more than two dimensions, MATLAB's mtimes, the complex parts below)
 // The largest magnitude in an integer array
 function largest(a: NDArray): number {
@@ -8953,7 +9132,7 @@ function largest(a: NDArray): number {
   });
   return r;
 }
-function matmul(x: any, y: any, laid = true, mode: "matmul" | "dot" | "none" = "matmul"): any {
+function matmul(x: any, y: any, laid = true, mode: "matmul" | "dot" | "vdot" | "none" = "matmul"): any {
   const a = loopArray(operand(x).arr), b = loopArray(operand(y).arr);
   checkMatmulDims(a, b);
   const A = a.ndim === 1 ? reshape(a, [1, a.shape[0]]) : a;
@@ -8973,6 +9152,9 @@ function matmul(x: any, y: any, laid = true, mode: "matmul" | "dot" | "none" = "
   // (the output in the layout NumPy's gufunc iterator gives it (laid; else C-contiguous, as NumPy's dot of more than
   // two dimensions allocates it), written there directly: ob(bk), the offset of the bk-th batch in C order)
   const { out, ob } = matmulOut(batch, n, p, ct, laid ? a : null, b);
+  // (a strided vector as it is: reshape would have copied it)
+  const Av = a.ndim === 1 ? new NDArray(a.dt, a.data, [1, m], [m, a.strides[0]], a.offset) : a, Bv = b.ndim === 1 ? new NDArray(b.dt, b.data, [m, 1], [b.strides[0], 1], b.offset) : b;
+  if (mode !== "none" && m > 0 && vectorProducts(Av, Bv, ct, batch, mode, out, ob)) return squeezeMatmul(out, a, b, ct);
   if (ct.cplx) {
     // via real arithmetic on the parts
     const ar = realPart(copy(A, ct)), ai = imagPart(copy(A, ct)), br = realPart(copy(B, ct)), bi = imagPart(copy(B, ct));
@@ -9167,6 +9349,89 @@ function matmul(x: any, y: any, laid = true, mode: "matmul" | "dot" | "none" = "
   });
   return squeezeMatmul(out, a, b, ct);
 }
+// The products of a vector with a vector, and of a complex matrix with a vector, as NumPy sums them (A [..., n, m], B
+// [..., m, p], n or p being 1); false for the others. Past 10,000 terms OpenBLAS shares a vector's sum among its threads,
+// so NumPy's last digits depend on the computer: those stay plain sums.
+function vectorProducts(A: NDArray, B: NDArray, ct: DType, batch: number[], mode: "matmul" | "dot" | "vdot", out: NDArray, ob: (bk: number) => number): boolean {
+  const f32 = ct === D.float32 || ct === D.complex64, [n, m] = A.shape.slice(-2), p = B.shape[B.ndim - 1], both = n === 1 && p === 1;
+  if ((!f32 && ct !== D.float64 && ct !== D.complex128) || !(both || (ct.cplx && (n === 1 || p === 1)))) return false;
+  // (an operand of another dtype is cast first, C-contiguous)
+  const rows = Math.abs(A.strides[A.ndim - 2]), F0 = p === 1 ? rows < Math.abs(A.strides[A.ndim - 1]) : Math.abs(B.strides[B.ndim - 2]) < Math.abs(B.strides[B.ndim - 1]);
+  const cA = A.dt !== ct, cB = B.dt !== ct;
+  if (cA) A = copy(A, ct);
+  if (cB) B = copy(B, ct);
+  const lead = (x: NDArray) => bstrides(new NDArray(x.dt, x.data, x.shape.slice(0, -2), x.strides.slice(0, -2), x.offset), batch);
+  const as0 = A.strides[A.ndim - 2], as1 = A.strides[A.ndim - 1], bs0 = B.strides[B.ndim - 2], bs1 = B.strides[B.ndim - 1];
+  const ad = A.data, bd = B.data, od = out.data, each = (f: (pa: number, pb: number, o: number) => void) => loop2(batch, lead(A), A.offset, lead(B), B.offset, (pa, pb, bk) => f(pa, pb, ob(bk)));
+  const c = mode === "vdot" ? -1 : 1; // (vdot: two vectors, the first conjugated)
+  // (NumPy's own loop, for strides BLAS isn't given: each sum in order)
+  const plain = (pa: number, pb: number, o: number) => {
+    const R = (v: number) => (f32 ? fr(v) : v);
+    for (let i = 0; i < n * p; i++) {
+      let x = pa + (p === 1 ? i * as0 : 0), y = pb + (p === 1 ? 0 : i * bs1), sr = 0, si = 0;
+      for (let k = 0; k < m; k++, x += as1, y += bs0) {
+        if (!ct.cplx) sr = R(sr + R(ad[x] * bd[y]));
+        else {
+          sr = R(sr + R(R(ad[2 * x] * bd[2 * y]) - R(c * ad[2 * x + 1] * bd[2 * y + 1])));
+          si = R(si + R(R(ad[2 * x] * bd[2 * y + 1]) + R(c * ad[2 * x + 1] * bd[2 * y])));
+        }
+      }
+      if (ct.cplx) [od[2 * (o + i)], od[2 * (o + i) + 1]] = [sr, si];
+      else od[o + i] = sr;
+    }
+  };
+  const blas = (as1 >= 1 && bs0 >= 1) || m === 1;
+  if (m === 1 && mode === "dot") {
+    // (NumPy scales by the lone element: zaxpy, which fuses its groups of 16 (float32: 32) contiguous elements)
+    const f = f32 ? fma32 : fma64, R = (v: number) => (f32 ? fr(v) : v), mv = p === 1, outs = mv ? n : p, so = mv ? as0 : bs1, n1 = outs > 1 && so <= 1 ? outs & (f32 ? -32 : -16) : 0;
+    each((pa, pb, o) => {
+      const [md, pm, xd, px] = mv ? [ad, pa, bd, pb] : [bd, pb, ad, pa];
+      if (!ct.cplx) {
+        od[o] = xd[px] * md[pm];
+        return;
+      }
+      const dr = xd[2 * px], di = xd[2 * px + 1];
+      for (let j = 0; j < outs; j++) {
+        const xr = md[2 * (pm + j * so)], xi = md[2 * (pm + j * so) + 1], z = 2 * (o + j), y0 = outs > 1 ? 0 : -0;
+        od[z] = j < n1 ? f(xi, -di, R(xr * dr)) + 0 : y0 + R(R(dr * xr) - R(di * xi));
+        od[z + 1] = j < n1 ? f(xr, di, R(xi * dr)) + 0 : y0 + R(R(dr * xi) + R(di * xr));
+      }
+    });
+    return true;
+  }
+  if (both) {
+    if ((!blas || m === 1) && mode !== "dot" && !(mode === "vdot" && blas)) each(plain);
+    else if (m > 10_000) {
+      if (!ct.cplx) return false;
+      each(plain);
+    } else {
+      // (np.dot copies an operand strided backwards, or not at all)
+      const unit = (as1 === 1 || as1 <= 0) && (bs0 === 1 || bs0 <= 0);
+      each((pa, pb, o) => {
+        if (ct.cplx) dotComplex(f32, m, ad, pa, as1, bd, pb, bs0, unit, c, od, 2 * o);
+        else od[o] = dotReal(f32, m, ad, pa, as1, bd, pb, bs0, unit);
+      });
+    }
+    return true;
+  }
+  // (a complex matrix and a vector: zgemv_t or zgemv_n, chosen as for real numbers below)
+  const mv = p === 1, outs = mv ? n : p, so = mv ? as0 : bs1, sk = mv ? as1 : bs0, vs = mv ? bs0 : as1;
+  let route = 0;
+  if (mode === "dot") route = mv === ((mv ? cA : cB) ? F0 : mv ? as0 === 1 && as1 === n : bs0 === 1 && bs1 === m) ? 2 : 1;
+  else if (vs >= 1 && m > 1) route = sk === 1 && so >= m ? 1 : so === 1 && sk >= outs ? 2 : 0;
+  if (!route) each(plain);
+  else {
+    const y = new Float64Array(2 * outs);
+    each((pa, pb, o) => {
+      const [md, pm, xd, px] = mv ? [ad, pa, bd, pb] : [bd, pb, ad, pa];
+      if (route === 1) gemvTC(f32, outs, m, md, pm, so, sk, xd, px, vs, y);
+      else gemvNC(f32, outs, m, md, pm, so, sk, xd, px, vs, vs === 1 || (mode === "dot" && vs <= 0), y);
+      for (let j = 0; j < 2 * outs; j++) od[2 * o + j] = y[j];
+    });
+  }
+  return true;
+}
+
 // matmul's output, [...batch, n, p] of dtype ct, in the layout NumPy's gufunc iterator gives it (a given; else, a null,
 // C-contiguous): its batch axes in the order iterAxisOrder takes them for the operands (a length-1 or broadcast axis a
 // zero stride, saying nothing; the result not yet allocated, all zeros), the core axes innermost, C-contiguous;
@@ -14837,7 +15102,7 @@ newBuiltinModule("_numpy", (m) => {
       if (n !== m) raise(T.ValueError, `shapes ${shapeStr(a.shape)} and ${shapeStr(b.shape)} not aligned: ${n} (dim ${i}) != ${m} (dim ${j})`);
     }
     if (isO(a) || isO(b)) return objMatmul(a, b);
-    return matmul(a, b, !c, k === "dot" ? "dot" : c || k === "plain" ? "none" : "matmul");
+    return matmul(a, b, !c, k === "dot" || k === "vdot" ? k : c || k === "plain" ? "none" : "matmul");
   });
   fn("concatenate", (arrays: any, axis: any = 0) => {
     // Discover each input once, retaining protocol results and inferred

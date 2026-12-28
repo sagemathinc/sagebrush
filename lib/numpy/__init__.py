@@ -9413,6 +9413,42 @@ def _dot2_values(a, b):
     return r
 
 
+def _dot0(a, b):
+    # (a 0-d operand times a 1-D or 2-D one of floats or complex numbers is the scaling of _dot2, a matrix's along its
+    # longer axis; None: multiply's)
+    dt = result_type(a.dtype, b.dtype) if a.dtype.kind in "biufc" and b.dtype.kind in "biufc" else None
+    x, s = (a, b) if b.ndim == 0 else (b, a)
+    if dt is None or dt.char not in "fdFD" or x.ndim not in (1, 2) or x.size < 2:
+        return None
+    if _fp_watch:
+        with errstate(all="ignore"):
+            r = _scaled(x, s, dt)
+        if s != 0:  # (a zero scale: nothing is computed)
+            _np._fp_products("dot", x.reshape(-1, 1), s.reshape(1), True)
+        return r
+    return _scaled(x, s, dt)
+
+
+def _scaled(x, s, dt):
+    x, s = asarray(x, dtype=dt), s.astype(dt)
+    if s == 0:
+        return zeros(x.shape, dt)
+    if dt.kind == "f":
+        return multiply(x, s) + dt.type(0)
+    if _builtins.min(x.strides) < 0:
+        x = x.copy()
+    if x.ndim == 1 or 1 in x.shape or x.shape[0] < x.shape[1]:
+        # (each row contiguous where x's is)
+        line = x if x.ndim == 1 else x.T if x.shape[1] == 1 else x
+        r = _np.matmul(line[..., None], s.reshape(1), False, "dot")
+        return r.reshape(x.shape)
+    xr, xi, sr, si = x.real, x.imag, s.real, s.imag
+    r = empty(x.shape, dt)
+    r.real = xr * sr - xi * si + sr.dtype.type(0)
+    r.imag = xr * si + xi * sr + sr.dtype.type(0)
+    return r
+
+
 def _dot_args(a, b):
     # (NumPy's dot, inner and vdot convert each operand twice: once for the type of the product, a copy, then to that
     # type; seen only by an object whose own __array__ does the converting)
@@ -9457,6 +9493,9 @@ def dot(a, b, out=None):
     if out is not None:
         return _dot_into(a, b, out)
     if a.ndim == 0 or b.ndim == 0:
+        r = _dot0(a, b)
+        if r is not None:
+            return r
         if _fp_watch and "O" not in (a.dtype.kind, b.dtype.kind):
             with errstate(all="ignore"):
                 r = multiply(a, b)
@@ -9705,14 +9744,15 @@ def _imatmul(self, *args, **kw):
 def vdot(a, b):
     # (NumPy's vdot is a dot of the flattened operands, a BLAS dot: not dot's scaling of a lone element)
     a, b = _dot_args(a, b)
-    r = asarray(_np.matmul(a.ravel().conj(), b.ravel()))
-    return r[()]
+    if "O" in (a.dtype.kind, b.dtype.kind):
+        return asarray(_np.matmul(a.ravel().conj(), b.ravel()))[()]
+    return asarray(_np.matmul(a.reshape(-1), b.reshape(-1), False, "vdot"))[()]
 
 
 def inner(a, b, /):
     a, b = _dot_args(a, b)
     if a.ndim == 0 or b.ndim == 0:
-        return dot(a, b) if _fp_watch else a * b
+        return dot(a, b)
     # (NumPy's inner is its dot of a with b's last axis made its second last: of 1-D and 2-D operands, dot's
     # product; its error names that transposed shape)
     if a.shape[-1] != b.shape[-1]:
