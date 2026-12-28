@@ -8,7 +8,7 @@ import { createHash } from "node:crypto";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { openKernels, sagebrushCommand } from "../src/kernels/kernels.ts";
-import { olderVersion, ownCopy } from "../src/kernels/copy.ts";
+import { isOlder, olderVersion, ownCopy } from "../src/kernels/copy.ts";
 import { notebookProgram } from "../src/kernels/program.ts";
 import PINNED from "../src/kernels/program.json";
 import { startedAt } from "../src/kernels/started.ts";
@@ -150,6 +150,9 @@ ok(r.state === "failed" && /doesn't run here/.test(r.error) && !r.left.length, "
   use("3.0.3");
   ok(asked().length === n && asked().every((x) => x === "/"), "one new enough is asked its version once, and none in a folder of the person's", asked());
   ok(olderVersion([put("other", "of theirs")], "3.0.0") === null && olderVersion([join(h, "none")], "3.0.0") === null, "one that doesn't say a version is used as it was");
+  const slow = join(h, "slow"); writeFileSync(slow, "#!/bin/sh\nexec sleep 30\n", { mode: 0o755 });
+  const t0 = Date.now(), said = olderVersion([slow], "3.0.0");
+  ok(/didn't say its version within 5 seconds/.test(said) && Date.now() - t0 < 9000, "one that hangs isn't run, and the host waits 5 seconds for it at most", said);
   r = await tries(R.put("3.0.1", program("3.0.1")), d);
   ok(r.state === "installed" && ownCopy(d, "3.0.1") === join(d, "agents", "sagebrush-3.0.1", "sagebrush"), "the version this host names installs beside the older copy, and is the one that runs", r);
   // the person's own setting is never passed by: it's said, and nothing is offered
@@ -162,7 +165,17 @@ ok(r.state === "failed" && /doesn't run here/.test(r.error) && !r.left.length, "
   writeFileSync(bin, program("3.0.1"));
   ok(refused() === null, "…and a newer one put there runs without a restart of the host");
   K.stopAll();
+  // …nor by an agent's checks and builds, which run it in the person's folder too
+  const e2 = join(home, "older-host"), bin2 = join(e2, "bin", "sagebrush"), tex = join(home, "work", "a.tex");
+  mkdirSync(join(e2, "bin"), { recursive: true }); writeFileSync(bin2, program("3.0.0"), { mode: 0o755 }); writeFileSync(tex, "x"); writeFileSync(nb2, "{}");
+  const H2 = startHost({ dir: e2, name: "Box2", work: join(home, "work"), home, port: 0, origins: [], site: "https://sagebrush.space/", given: { claude: join(STUBS, "claude"), codex: join(STUBS, "codex") }, log: () => {}, kernels: { program: { pinned: { ...v.pinned, oldest: "3.0.1" }, url: v.url } } });
+  const chat = H2.chats.create("claude", "work").id, call = async (n, path) => H2.tools.call(chat, n, { path: `box2:${path}` });
+  writeFileSync(ran, "");
+  const two = [await call("notebook_check", nb2), await call("latex_build", tex)], did = readFileSync(ran, "utf8").trim().split("\n");
+  ok(two.every((t) => t.isError && t.text.includes("need sagebrush 3.0.1 or later, and this is 3.0.0") && t.text.includes(bin2)) && did.every((l) => l === "--version"), "an agent's notebook_check and latex_build refuse it in the same words, and only its version was asked", [two, did]);
+  H2.stop();
 }
+ok(PINNED.oldest === undefined ? PINNED.version === "0.10.10" : /^\d+\.\d+\.\d+$/.test(PINNED.oldest) && !isOlder(PINNED.version, PINNED.oldest), "the pin says the oldest version notebooks run with, and it isn't above its own", [PINNED.version, PINNED.oldest]);
 r = await tries({ ...R.put("1.0.5", program("1.0.5")), url: `${R.url}/none` });
 ok(r.state === "failed" && /404/.test(r.error), "not at its address: said", r);
 r.p.install(true);

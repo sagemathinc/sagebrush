@@ -64,17 +64,19 @@ export function runsIn(p: string, platform = platformKey()): boolean {
 }
 export const isOlder = (v: string, oldest = OLDEST) => !!oldest && compareVersions(v, oldest) < 0;
 // (asked once for a file that hasn't changed and is new enough: an older one is asked again, it may be a link to one updated since)
-const newEnough = new Set<string>();
-/** The version the program `cmd` says it is, where that's older than `oldest`; null: it isn't, or it doesn't say. It's
- *  asked in the root folder, not in one of the person's. */
+const newEnough = new Set<string>(), ASK_MS = 5000; // (the host stands still meanwhile)
+/** What's said of the program `cmd` where it isn't to be run: "is " and its version, one older than `oldest`, or that it
+ *  gave none in time (asked again at the next start); null: it's new enough, or it doesn't say. It's asked in the root
+ *  folder, not in one of the person's. */
 export function olderVersion(cmd: string[], oldest = OLDEST): string | null {
   if (!oldest) return null;
   let as = "";
   try { as = `${oldest} ${JSON.stringify(cmd)} ${asOf(realpathSync(cmd[0]))}`; } catch {}
   if (as && newEnough.has(as)) return null;
-  const r = spawnSync(cmd[0], [...cmd.slice(1), "--version"], { cwd: "/", env: agentEnv() as NodeJS.ProcessEnv, encoding: "utf8", timeout: 20_000, killSignal: "SIGKILL", stdio: ["ignore", "pipe", "ignore"] });
+  const r = spawnSync(cmd[0], [...cmd.slice(1), "--version"], { cwd: "/", env: agentEnv() as NodeJS.ProcessEnv, encoding: "utf8", timeout: ASK_MS, killSignal: "SIGKILL", stdio: ["ignore", "pipe", "ignore"] });
   const v = /^sagebrush v?(\d+\.\d+\.\d+)(\s|$)/.exec(r.stdout ?? "")?.[1];
-  if (v && isOlder(v, oldest)) return v;
+  if (v && isOlder(v, oldest)) return `is ${v}`;
+  if (!v && (r.error as NodeJS.ErrnoException | undefined)?.code === "ETIMEDOUT") return `didn't say its version within ${ASK_MS / 1000} seconds`;
   if (v && as) newEnough.add(as);
   return null;
 }

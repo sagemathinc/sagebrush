@@ -111,6 +111,15 @@ export function sagebrushCommand(dir: string, env: Record<string, string | undef
   return null;
 }
 
+/** The command for whatever runs the program in a folder of the person's (a kernel, an agent's check or build), or why
+ *  there's none though the person set one: that one is never passed by, so it's said. */
+export function commandHere(dir: string, home = homedir(), oldest = OLDEST): { cmd: string[] | null; refused: string | null } {
+  const cmd = sagebrushCommand(dir, process.env, undefined, home, oldest), set = cmd && setCommand(dir), old = set ? olderVersion(cmd, oldest) : null;
+  return { cmd: old ? null : cmd, refused: old ? `Notebooks here need sagebrush ${oldest} or later, and this ${old}. ${set}` : cmd ? null : badOverride() };
+}
+/** The oldest version for these options: a test's own pin has its own. */
+export const oldestFor = (o?: Pick<KernelsOptions, "program">) => (o?.program?.pinned ? o.program.pinned.oldest : OLDEST);
+
 // ---- the servers running, on disk, for the next start of a host that was killed
 
 /** `by`: the host process it belongs to. */
@@ -152,8 +161,7 @@ export type KernelsOptions = {
 };
 
 export function openKernels(o: KernelsOptions) {
-  const L = { ...LIMITS, ...o.limits }, oldest = o.program?.pinned ? o.program.pinned.oldest : OLDEST;
-  const command = o.command ?? (() => sagebrushCommand(o.dir, process.env, undefined, o.home, oldest));
+  const L = { ...LIMITS, ...o.limits }, command = () => (o.command ? { cmd: o.command(), refused: null } : commandHere(o.dir, o.home, oldestFor(o)));
   const setHere = () => (o.command ? null : badOverride() ?? setCommand(o.dir));
   const program = notebookProgram({ ...o.program, dir: o.dir, log: o.log });
   const kernels = new Map<string, Kernel>(), file = join(o.dir, "kernels.json");
@@ -331,12 +339,8 @@ export function openKernels(o: KernelsOptions) {
       const folder = realpathSync(dirname(abs));
       if (!statSync(folder).isDirectory()) throw new FsError("its folder isn't a folder", "not_a_folder");
       room(page);
-      const cmd = command();
-      const bad = cmd || o.command ? null : badOverride();
-      if (bad) throw new KernelError(bad, "no_program");
-      // (one the person set is never passed by, so it's said)
-      const set = cmd && setHere(), old = set ? olderVersion(cmd, oldest) : null;
-      if (old) throw new KernelError(`Notebooks here need sagebrush ${oldest} or later, and this is ${old}. ${set}`, "no_program");
+      const { cmd, refused } = command();
+      if (refused) throw new KernelError(refused, "no_program");
       if (!cmd) { const offer = program.offer(); throw new KernelError(NO_PROGRAM, "no_program", offer ? { offer } : {}); }
       // (at the host's limit: the oldest that no page is with and that runs nothing makes room)
       if (kernels.size >= L.perHost) { const old = [...kernels.values()].find((k) => !k.pages.size && !k.busy.size); if (old) end(old, "no page was open on it, and it made room for another notebook"); }

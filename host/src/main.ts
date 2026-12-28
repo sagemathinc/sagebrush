@@ -44,7 +44,7 @@ import { Place } from "./files/place.ts";
 import { registerFsVerbs } from "./verbs/fs.ts";
 import { Terms } from "./term/terms.ts";
 import { registerTermVerbs } from "./verbs/term.ts";
-import { openKernels, sagebrushCommand, type Kernels, type KernelsOptions } from "./kernels/kernels.ts";
+import { commandHere, oldestFor, openKernels, type Kernels, type KernelsOptions } from "./kernels/kernels.ts";
 import { registerKernelVerbs } from "./verbs/kernel.ts";
 import { Drive, type DriveOptions } from "./drive/drive.ts";
 import { registerDriveVerbs } from "./verbs/drive.ts";
@@ -384,7 +384,7 @@ export function startHost(o: HostOptions) {
     const heldBack = (chat: string) => { try { return chats!.heldIn(chat) !== null; } catch { return true; } };
     // (what an agent builds, runs and shows of them: outside what holds its own commands back, so not in every mode)
     checks = registerCheckTools(tools, {
-      place, files: fileTools, placeName, work, command: o.kernels?.command ?? (() => sagebrushCommand(o.dir, process.env, undefined, home)),
+      place, files: fileTools, placeName, work, command: () => (o.kernels?.command ? { cmd: o.kernels.command(), refused: null } : commandHere(o.dir, home, oldestFor(o.kernels))),
       held: heldBack,
       show: (chat, e) => chats!.inTurn(chat, e), onProcess: running.onProcess,
     });
