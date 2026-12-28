@@ -427,6 +427,22 @@ try {
   ok("NF-now-large", many === "1099" && (await settled("/big/frames/2.txt", "new", 60000)) === "new" && (await text("/big/frames/0.txt")) === "new" && (await text("/big/before/0.txt")) === "old" && (await settled("/big/before/5.txt", null, 60000)) === null && !(await said("/isn't (saved|made|renamed|deleted) in this browser/", 500)), "more than a thousand files renamed, and new ones written at the old name at once: all are kept", [many, await text("/big/frames/0.txt"), await text("/big/frames/2.txt"), await text("/big/before/0.txt"), await text("/big/before/5.txt")]);
   await esc();
 
+  // ---- what couldn't be saved is only in its Python: a rename of its folder takes it along, and nothing takes its place
+  await go();
+  await put("/uk/old.tmp/log.bin", "older\n");
+  await put("/uk/keeps.ipynb", nb(`import os as u0\nu0.makedirs("new.tmp", exist_ok=True)\nopen("new.tmp/big.bin", "w").write("only here\\n")\nopen("new.tmp/small.txt", "w").write("small\\n")\nu0.rename("new.tmp", "new")\nprint("moved")`, `print(open("new/big.bin").read(), open("new/small.txt").read())`, `import os as u2\nopen("old.tmp/log.bin", "w").write("today's\\n")\nu2.rename("old.tmp", "old")\nprint("moved")`, `print(open("old/log.bin").read())`));
+  await allow("/uk/keeps.ipynb");
+  // (no room for these two)
+  await P.ev(`(() => { const w = window.__pageFiles.w; for (const m of ["create", "write", "putFile"]) { const f = w[m]; w[m] = function (p, ...a) { return /^\\/uk\\/.*\\.bin$/.test(p) ? Promise.reject(new DOMException("no room", "QuotaExceededError")) : f.call(this, p, ...a); }; } return true; })()`);
+  const kept0 = await run(0), saidBig = await said("/big\\.bin isn't saved in this browser/");
+  await settled("/uk/new/small.txt", "small\n"); await sleep(500); await esc();
+  const has0 = await run(1);
+  ok("NF-only-new", kept0 === "moved" && saidBig && (await text("/uk/new/big.bin")) === null && /^only here\s+small$/.test(has0), "a new file that couldn't be saved, its folder renamed: said, and Python has it under the new name", [kept0, saidBig, has0]);
+  const kept2 = await run(2), saidLog = await said("/log\\.bin isn't saved in this browser/");
+  await settled("/uk/old/log.bin", "older\n"); await sleep(500); await esc();
+  const has2 = await run(3);
+  ok("NF-only-older", kept2 === "moved" && saidLog && (await text("/uk/old/log.bin")) === "older\n" && has2 === "today's", "one there already whose new contents couldn't be saved, its folder renamed: Python has the new ones, not the older", [kept2, saidLog, has2, await text("/uk/old/log.bin")]);
+
   // ---- a finger: down and up on the button counts; not one from before the question could be read, nor one that slid off it
   await P.send("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 1 });
   await go();
