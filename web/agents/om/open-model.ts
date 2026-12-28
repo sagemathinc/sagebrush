@@ -20,7 +20,7 @@ import type { RawModel } from "./model-rank";
 import { capsOf, CREDIT_LIMIT, DEFAULT_CAPS, FREE_LIMITED, keyInfoOf, NO_CREDITS, NO_PROVIDER, OPENROUTER, scrubSecrets, levelFor, levelsOf, ROOM, ROOM_MOST, ROOM_OWN, stepCostAt, type Caps, type KeyInfo } from "./core-backends";
 import { errText, type Msg, type Step } from "./harness";
 import { NEW_MESSAGE, SUMMARY_END, piOpenAI, piOverBackend, runAgentPi, trimSession, withoutThought, WEB_TURN_MAX, type PiSpec, type WebUse, startsExchange, type Added, userTextOf } from "./pi-harness";
-import { blindNote, leftLine, picturesIn, picturesNamed, RECENT, recalled, withoutPictures, type Pic, type ReadFile } from "./pictures";
+import { blindNote, changedNote, idsIn, idsOf, leftLine, picturesIn, picturesNamed, RECENT, recalled, unblinded, withoutPictures, type Earlier, type Pic, type ReadFile } from "./pictures";
 import { leftNote } from "../../workspace/message-pictures";
 import { CONTEXTS, contextFor, ensureLocal, recoveringLocal, withEngine, type Prep } from "./webllm/engine";
 import { pinned } from "./webllm/pins";
@@ -273,9 +273,11 @@ export function piSpecOf(m: OpenModel, by: Sender): PiSpec {
 /** Models chosen before it was kept whether they take pictures (or by an id typed): asked of the catalogue once, and kept with
  *  the chat. One it can't be asked of now, or that isn't in it, stays unknown. */
 const LOOK_MS = 8000, notListed = new Set<string>();
+/** `p`, but no longer than `signal`. */
+const soon = <T>(p: Promise<T>, signal: AbortSignal): Promise<T> => new Promise((ok, no) => { const off = () => no(signal.reason); if (signal.aborted) off(); signal.addEventListener("abort", off, { once: true }); p.then(ok, no).finally(() => signal.removeEventListener("abort", off)); });
 async function lookSees(m: OpenModel, signal: AbortSignal): Promise<boolean> {
   if (m.provider !== "openrouter" || seesOf(m) !== null || notListed.has(m.model)) return false;
-  const all = await catalogue(openRouterBase(), AbortSignal.any([signal, AbortSignal.timeout(LOOK_MS)])).catch(() => null);
+  const all = await soon(knownCatalogue(), AbortSignal.any([signal, AbortSignal.timeout(LOOK_MS)])).catch(() => null);
   const x = all?.find((c) => c.id === m.model);
   if (all && !x) notListed.add(m.model);
   if (!x) return false;
@@ -320,6 +322,11 @@ export function earlierOf(t: Thread): string {
 /** A clone's summary of the chat it came from, while its context hasn't been cleared: never after a "Context cleared"
  *  line, whichever copy of the chat still holds it (cleared in one tab while another changed the model). */
 const summaryOf = (t: OMThread): string | undefined => (lastClear(t) ? undefined : t.openModel?.preamble);
+/** The key of the message now being answered. */
+function nowOf(es: Thread["entries"]): string {
+  const open = es.filter((e): e is Turn => e.kind === "turn" && !e.outcome);
+  return messageKey((open.findLast((e) => e.here) ?? open.at(-1))?.answers ?? "");
+}
 /** The exchanges before the message being answered (after a "Context cleared" line, none from before it). */
 export function historyOf(t: Thread): Msg[] {
   const es = sinceClear(t.entries);
@@ -327,7 +334,7 @@ export function historyOf(t: Thread): Msg[] {
   const lastTurn = es.map((e) => e.kind === "turn" && !!e.outcome).lastIndexOf(true);
   // (nor when it's sent again (Retry), its first turn failed and finished; nor a message still queued, not sent yet)
   //  (the page's own turn, not one of the paired agent's still running beside it)
-  const open = es.filter((e): e is Turn => e.kind === "turn" && !e.outcome), now = messageKey((open.findLast((e) => e.here) ?? open.at(-1))?.answers ?? "");
+  const now = nowOf(es);
   const out: Msg[] = [];
   for (const e of es.slice(0, lastTurn + 1)) {
     if (e.kind === "user") { if (e.mode !== "note" && e.mode !== "queued" && !e.marker && messageKey(e.id) !== now && e.text.trim()) out.push({ role: "user", content: e.text }); continue; }
@@ -344,6 +351,29 @@ export function historyOf(t: Thread): Msg[] {
   while (msgs.length > 1 && msgs.reduce((a, m) => a + m.content.length, 0) > HISTORY_CHARS) msgs = msgs.slice(1);
   if (msgs[0]?.role === "assistant") msgs = msgs.slice(1);
   return msgs;
+}
+
+/** What a turn's message, and what was added while it ran, showed: each picture's path and its file's sha256 then (pictures.ts). */
+type Shown = Turn & { omPictures?: string[] };
+/** …of one message; undefined: not known (another agent's turn, or one of before this was kept). */
+function shownOf(t: Thread, e: UserEntry): string[] | undefined {
+  const turn = t.entries.findLast((x): x is Shown => x.kind === "turn" && !!(x as Shown).omPictures && (messageKey(x.answers ?? "") === messageKey(e.id) || x.parts.some((p) => p.kind === "steer" && p.id === e.id)));
+  return turn && idsOf(e.text, turn.omPictures!);
+}
+const isAsked = (e: Thread["entries"][number]): e is UserEntry => e.kind === "user" && e.mode !== "note" && e.mode !== "queued" && !e.marker;
+/** The messages of the RECENT exchanges before the one being answered whose pictures a model taking over is given, the
+ *  newest first: whole, whatever historyOf cuts from their words, and what was added while a turn ran too. */
+function earlierPictures(t: Thread): Earlier[] {
+  const es = sinceClear(t.entries), now = nowOf(es);
+  const at = now ? es.findIndex((e) => e.kind === "user" && messageKey(e.id) === now) : -1, out: Earlier[] = [];
+  let old = 1;
+  for (const e of es.slice(0, at < 0 ? es.length : at).reverse()) {
+    if (old > RECENT) break;
+    if (!isAsked(e)) continue;
+    if (e.text.trim()) out.push({ text: e.text, old, shown: shownOf(t, e) });
+    if (e.mode !== "steer") old++;
+  }
+  return out;
 }
 
 /** The words a person reads for a request's web searches: a "Searched the web" row, its pages and cost. */
@@ -371,11 +401,9 @@ export function openModels(d: OMDeps) {
   }
 
   /** What a model kept from before models were let think can do, asked of the catalogue once: whether that changed anything. */
-  let listed: Promise<CatModel[]> | null = null;
   async function factsOf(m: OpenModel): Promise<boolean> {
     if (!m.caps?.guess || m.provider !== "openrouter") return false;
-    const asked = (listed ??= catalogue(openRouterBase(), AbortSignal.timeout(8000)));
-    const row = await asked.then((c) => c.find((x) => x.id === m.model), () => { if (listed === asked) listed = null; return undefined; });
+    const row = await soon(knownCatalogue(), AbortSignal.timeout(LOOK_MS)).then((c) => c.find((x) => x.id === m.model), () => undefined);
     if (!row || !m.caps?.guess) return false;
     m.caps = row.caps; d.save();
     return true;
@@ -488,22 +516,30 @@ export function openModels(d: OMDeps) {
         if (f.bytes.length > PAGE_READ_MAX) throw new Error("too large");
         return f;
       };
-      const seen = async (msg: string, before: string[] = []): Promise<{ pictures: Pic[]; words: string }> => {
+      // (kept with the turn: what they are now, for a model that takes over, or is said to see only later)
+      const showed = (ids: string[]) => { const at = d.thread(chat)?.entries.find((e): e is Shown => e.kind === "turn" && e.turn_id === me); if (at) { at.omPictures = [...new Set([...(at.omPictures ?? []), ...ids])]; d.save(); } };
+      const seen = async (msg: string, before: Earlier[] = []): Promise<{ pictures: Pic[]; words: string }> => {
         if (!eyes()) {
           const names = picturesNamed(msg);
-          if (names.length) say(blindLine(m, names));
+          if (names.length) { say(blindLine(m, names)); showed(await orStop(idsIn(msg, readOwn))); }
           return { pictures: [], words: names.length ? `${msg}${blindNote(names)}` : msg };
         }
-        const { pics, left } = await orStop(picturesIn(msg, before, readOwn));
+        const { pics, left, ids, changed } = await orStop(picturesIn(msg, before, readOwn));
+        if (picturesNamed(msg).length || ids.length) showed(ids);
         if (left.length) say(leftLine(m.name, left));
-        return { pictures: pics, words: `${msg}${leftNote(left)}` };
+        return { pictures: pics, words: `${msg}${leftNote(left)}${changedNote(changed)}` };
+      };
+      // (the pictures of the message whose words end so, each message once, the last first)
+      const shownBefore = () => {
+        const left = t.entries.filter(isAsked).filter((e) => e.text.trim() && picturesNamed(e.text).length).reverse();
+        return (words: string) => { const i = left.findIndex((e) => words.trimEnd().endsWith(e.text.trim())); return i < 0 ? [] : shownOf(t, left.splice(i, 1)[0]) ?? []; };
       };
       let own: AgentMessage[] | undefined, mine: Awaited<ReturnType<typeof seen>>;
       try {
-        const before = kept ? [] : historyOf(t).filter((x) => x.role === "user").slice(-RECENT).map((x) => x.content).reverse();
+        const before = kept ? [] : earlierPictures(t);
         // (asked only where a picture may come of it)
-        if ((withTools || [prompt, ...before].some((x) => picturesNamed(x).length)) && await orStop(lookSees(m, ac.signal))) d.save();
-        own = kept && await orStop(recalled(kept, startsExchange, readOwn));
+        if ((withTools || [prompt, ...before.map((x) => x.text)].some((x) => picturesNamed(x).length)) && await orStop(lookSees(m, ac.signal))) d.save();
+        own = kept && await orStop(recalled(eyes() ? unblinded(kept, shownBefore()) : kept, startsExchange, readOwn, withTools ? (p) => fileTools({ ...d.files, ...d.places?.(chat) }).picture(p, ac.signal) : undefined));
         mine = await seen(prompt, before);
       } catch (e) { return finish(ac.signal.aborted ? "interrupted" : "error", ac.signal.aborted ? undefined : { code: "harness", message: errText(e) }); }
       const asked = noted ? `${mine.words}\n\n${noted}` : mine.words;
@@ -878,6 +914,8 @@ export function openModels(d: OMDeps) {
     label: (chat: string) => { const m = of(chat); return m ? labelOf(m) : null; },
     turn,
     drawOptions,
+    /** Whether the chat's model takes pictures, looked up for one chosen before that was kept: before a message with one is sent. */
+    async looksUp(chat: string): Promise<void> { const m = of(chat); if (m && await lookSees(m, AbortSignal.timeout(LOOK_MS))) d.save(); },
     /** The chat back to no open model: its model forgotten (its key stays, for another chat). */
     clear(t: OMThread) { delete t.openModel; delete t.omSession; d.save(); },
     /** set (or change) a chat's model; settings it had stay: its temperature, thinking and steps, web search on the same
@@ -937,6 +975,13 @@ const rawOf = (m: any): RawModel => {
     architecture: { output_modalities: strs(m.architecture?.output_modalities) },
   };
 };
+/** The catalogue as last read in this page (an hour at most), its base with it. */
+let known: { base: string; at: number; list: Promise<CatModel[]> } | null = null;
+const HOUR = 3_600_000;
+export function knownCatalogue(base = openRouterBase()): Promise<CatModel[]> {
+  if (!known || known.base !== base || Date.now() - known.at > HOUR) { const k = { base, at: Date.now(), list: catalogue(base) }; known = k; k.list.catch(() => { if (known === k) known = null; }); }
+  return known.list;
+}
 export async function catalogue(base = openRouterBase(), signal?: AbortSignal): Promise<CatModel[]> {
   const r = await fetch(`${base}/models`, { signal, credentials: "omit", referrerPolicy: "no-referrer" });
   if (!r.ok) throw new Error(`OpenRouter's models: HTTP ${r.status}`);

@@ -111,7 +111,7 @@ export function notebookPlots(name: string, ipynb: string): { line: string; plot
   let doc: Doc;
   try { doc = readDoc(name, ipynb); } catch { return []; }
   return doc.cells.flatMap((c: Cell) => {
-    const plots = c.type ? [] : (c.outputs ?? []).flatMap((o): { png?: string; svg?: string }[] => { const d = o?.data; return d?.["image/png"] ? [{ png: textOf(d["image/png"]) }] : d?.["image/svg+xml"] ? [{ svg: textOf(d["image/svg+xml"]) }] : []; });
+    const plots = c.type ? [] : (c.outputs ?? []).flatMap((o): { png?: string; svg?: string }[] => { const d = o?.data; const raster = ["image/png", "image/jpeg", "image/gif", "image/webp"].find((k) => d?.[k]); return raster ? [{ png: textOf(d[raster]) }] : d?.["image/svg+xml"] ? [{ svg: textOf(d["image/svg+xml"]) }] : []; });
     return plots.length ? [{ line: `+++ id=${c.id}`, plots }] : [];
   });
 }

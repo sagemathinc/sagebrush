@@ -55,6 +55,8 @@ class PyWorker {
       else if ((x = /^savefig\("(.*)", (\d+)\)$/.exec(l))) this.send({ fsChanged: `${this.cwd}/${x[1]}`, data: png(+x[2]) });
       else if (l === "clear_output()") this.send({ id: m.id, clear: true });
       else if (l === "bad()") this.send({ id: m.id, display: { "image/png": "AAAA" } });
+      else if ((x = /^jpeg\((\d+)\)$/.exec(l))) this.send({ id: m.id, display: { "image/jpeg": b64(png(+x[1])) } });
+      else if ((x = /^svgfile\("(.*)", (\d+)\)$/.exec(l))) this.send({ fsChanged: `${this.cwd}/${x[1]}`, data: enc.encode(`<svg xmlns='http://www.w3.org/2000/svg' width='${x[2]}' height='9'/>`) });
       else if (l === "svg()") this.send({ id: m.id, display: { "image/svg+xml": "<svg xmlns='http://www.w3.org/2000/svg' width='33' height='9'/>" } });
     }
     this.send({ id: m.id, done: true, ms: 1 });
@@ -109,7 +111,11 @@ function chat(model, L = browserLoc()) {
     page() { c.om = openModels({ thread: () => c.t, save() { c.saves++; }, files: { locations: () => [L], person: () => "Pat" }, context: () => [] }); },
     /** a new page: the chat as it was kept, nothing else */
     reload() { c.t = JSON.parse(JSON.stringify(c.t)); forgetHeld(); c.page(); },
-    start(text) { const id = `u${++n}`; c.t.entries.push({ kind: "user", id, text, mode: "sent", time: 1 }); const turn = `t${n}`; return c.om.turn(text, (d) => apply(c.t, { ...d, turn_id: turn, seq: ++c.seq, time: 1, ...(d.type === "turn_started" ? { answers: id } : {}) }), c.t.id); },
+    start(text) { const id = `u${++n}`; c.t.entries.push({ kind: "user", id, text, mode: "sent", time: 1 }); const turn = `t${n}`; return c.om.turn(text, (d) => {
+      apply(c.t, { ...d, turn_id: turn, seq: ++c.seq, time: 1 });
+      // (as the session has it)
+      if (d.type === "turn_started") Object.assign(c.t.entries.findLast((e) => e.turn_id === turn), { here: true, answers: id });
+    }, c.t.id); },
     async ask(text) { const from = asked.length, h = c.start(text); await h.done; return c.result(from); },
     result(from) { const turn = c.t.entries.findLast((e) => e.kind === "turn"); return { sent: asked.slice(from), turn, said: turn.parts.filter((p) => p.kind === "message").map((p) => p.text).join("\n") }; } };
   c.page();
@@ -185,7 +191,7 @@ for (const id of ["s/blind", "s/none"]) {
   const py = await c.ask(`SAY ${calls(["run_python", { code: "show(141)\nshow(142)" }], ["run_python", { code: 'savefig("a.png", 143)' }], ["run_python", { code: 'show(144)\nsavefig("b.png", 145)' }], ["run_python", { code: "show(1)\nclear_output()\nshow(146)" }], ["run_python", { code: "bad()" }], ["run_python", { code: [1, 2, 3, 4, 5].map((i) => `show(20${i})`).join("\n") }])}`);
   const step = (i) => picsOf(py.sent[i]).slice(picsOf(py.sent[i - 1]).length);
   ok(step(1).join() === "141,142" && step(2).join() === "143", "Python's plots: the ones it shows; with none shown, those it saves", [step(1), step(2)]);
-  ok(step(3).join() === "144" && step(4).join() === "146", "…a plot both shown and saved: once; one cleared: not at all", [step(3), step(4)]);
+  ok(step(3).join() === "144,145" && step(4).join() === "146", "…one shown and another saved: both; one cleared: not at all", [step(3), step(4)]);
   ok(step(5).length === 0 && /couldn't be shown to you: figure 1/.test(wordsOf(py.sent[5])), "…one that can't be drawn: said, the turn goes on", wordsOf(py.sent[5]).slice(-300));
   ok(step(6).join() === "201,202,203,204" && CALL_MAX === 4 && /figure 5: not shown to you \(at most 4 a run\), and not kept/.test(wordsOf(py.sent[6])), "…five: the first four", step(6));
   ok(/come back to you as pictures/.test(JSON.stringify(py.sent[0].tools)) && nothing(c), "…it's told so in the tool's words; the kept chat has none of the bytes");
@@ -193,9 +199,9 @@ for (const id of ["s/blind", "s/none"]) {
   ok(picsOf(after.sent[0]).join() === picsOf(py.sent[6]).join(), "…a question after it: the plots are still before it", picsOf(after.sent[0]));
   c.reload();
   const later = await c.ask("SAY and after a reload?");
-  ok(picsOf(later.sent[0]).length === 0 && /a picture you were shown here isn't sent again/.test(wordsOf(later.sent[0])) && later.turn.outcome === "completed", "…after a reload, a plot kept in no file: words", picsOf(later.sent[0]));
+  ok(picsOf(later.sent[0]).join() === "143,145" && /a picture you were shown here isn't sent again/.test(wordsOf(later.sent[0])) && later.turn.outcome === "completed", "…after a reload, those saved in a file again, a plot kept in none: words", picsOf(later.sent[0]));
   const nbr = await c.ask(`SAY ${calls(["read", { path: "browser:/nb.ipynb" }], ["read", { path: "browser:/pic.png" }])}`);
-  ok(picsOf(nbr.sent[1]).join() === "151,152,153,154" && /saved plots of cell first, c152, c153, c154, in this order\. 1 more saved plot in these lines/.test(wordsOf(nbr.sent[1])), "a notebook's saved plots: the first four of the cells read, the rest said", [picsOf(nbr.sent[1]), wordsOf(nbr.sent[1]).slice(-1500)]);
+  ok(picsOf(nbr.sent[1]).slice(-4).join() === "151,152,153,154" && /saved plots of cell first, c152, c153, c154, in this order\. 1 more saved plot in these lines/.test(wordsOf(nbr.sent[1])), "a notebook's saved plots: the first four of the cells read, the rest said", [picsOf(nbr.sent[1]), wordsOf(nbr.sent[1]).slice(-1500)]);
   ok(picsOf(nbr.sent[2]).at(-1) === 160, "a picture it reads", picsOf(nbr.sent[2]));
   const line = wordsOf(nbr.sent[1]).split("\n").find((l) => l.includes("+++ id=c155"))?.trim().split("\t")[0];
   const rest = await c.ask(`SAY ${calls(["read", { path: "browser:/nb.ipynb", offset: Number(line) }])}`);
@@ -287,7 +293,7 @@ for (const id of ["s/blind", "s/none"]) {
   const u = await chat(o2, browserLoc(attached(196))).ask(`SAY ${shot(196)}`);
   ok(/It isn't known whether unlisted sees pictures/.test(u.said) && picsOf(u.sent[0]).length === 0 && u.turn.outcome === "completed", "…one the catalogue doesn't have: said that it isn't known, no picture sent", u.said);
   const o3 = { provider: "openrouter", model: "s/eye", name: "eye", tools: true, web: false, caps: { json: "none", stop: true, reasoning: { effort: "none" } } }; normalizeSaved(o3);
-  lists = -5; const f = await chat(o3, browserLoc(attached(197))).ask(`SAY ${shot(197)}`); lists = 0;
+  lists = -5; mem.set("sb-open-model-openrouter", `${BASE}/other`); const f = await chat(o3, browserLoc(attached(197))).ask(`SAY ${shot(197)}`); lists = 0; mem.set("sb-open-model-openrouter", BASE);
   ok(/It isn't known/.test(f.said) && f.turn.outcome === "completed" && o3.caps.sees === undefined, "…the catalogue can't be reached: the turn still runs, and it's asked again another time", f.said);
 }
 
@@ -306,6 +312,116 @@ for (const id of ["s/blind", "s/none"]) {
   const folder = { path: "/Agents/x", address: "browser:/Agents/x/", files: async () => [], save: async (p) => ({ shown: `browser:${p}`, ok: true }) };
   const r = await runPython(folder, "show(7)");
   ok(!r.images && /^\[figure 1: not kept\. To keep one/.test(r.text), "run_python for a model that doesn't see: its words as they were", r.text);
+}
+
+// ---- one damaged picture is its own failure
+globalThis.Image = class { async decode() { const w = /width='(\d+)'/.exec(await (await fetch(this.src)).text())?.[1]; if (!w) throw new Error("no"); this.naturalWidth = +w; this.naturalHeight = 9; } };
+const cell = (id, ...datas) => ({ cell_type: "code", id, metadata: {}, source: "plot()", execution_count: 1, outputs: datas.map((data) => ({ output_type: "display_data", metadata: {}, data })) });
+const book = (...cells) => enc.encode(JSON.stringify({ cells, metadata: {}, nbformat: 4, nbformat_minor: 5 })), P = (w) => ({ "image/png": b64(png(w)) });
+const eye2 = () => ({ ...or("s/eye"), model: "s/eye2", name: "eye2" });
+const turns = async (c, k) => { const out = []; for (let i = 0; i < k; i++) out.push(picsOf((await c.ask(`SAY more ${i}`)).sent[0]).join()); return out; };
+{
+  const c = chat(or("s/eye"), browserLoc({ "/nb.ipynb": book(cell("a", { "image/png": "invalid" }), cell("b", P(701))), ...attached(702) }));
+  const r = await c.ask(`SAY ${calls(["read", { path: "browser:/nb.ipynb" }])}`), s = await c.ask(`SAY ${shot(702)} ${calls(["read", { path: "browser:/nb.ipynb" }])}`);
+  ok(picsOf(r.sent[1]).join() === "701" && /Couldn't be shown to you: saved plot 1 \(cell a: it's damaged\)/.test(wordsOf(r.sent[1])) && picsOf(s.sent[0]).join() === "701,702" && picsOf(s.sent[1]).at(-1) === 701, "a notebook's damaged plot: said which; the one after it, a picture attached next and the same read again are sent", [picsOf(r.sent[1]), s.sent.map(picsOf), s.said]);
+}
+// ---- another model takes over: the pictures as they were, as old as they are
+{
+  for (const reload of [false, true]) {
+    const c = chat(or("s/eye"), browserLoc(attached(711, 712)));
+    await c.ask(`SAY ${shot(711)} ${shot(712)}`);
+    c.L.files.set(`${A}/p711.png`, png(999)); if (reload) c.reload();
+    c.om.set(c.t, eye2());
+    const r = await c.ask("SAY what was it?");
+    ok(picsOf(r.sent[0]).join() === "712" && /not shown to you, as the file has changed or gone since .*p711\.png/.test(wordsOf(r.sent[0])) && !/p712[^\n]*as its file is now/.test(wordsOf(r.sent[0])), `a file changed since${reload ? ", and a reload" : ""}: not passed off as the one shown; the other goes`, [picsOf(r.sent[0]), wordsOf(r.sent[0]).slice(-700)]);
+    const w = await c.ask(`SAY anew ${shot(711)}`);
+    ok(picsOf(w.sent[0]).join() === "712,999" && !/not shown to you with/.test(wordsHere(w.sent[0])), "…attached again as it is now: sent", picsOf(w.sent[0]));
+  }
+  const c = chat(or("s/eye"), browserLoc(attached(715)));
+  await c.ask(`SAY ${shot(715)}`); await turns(c, 2);
+  c.om.set(c.t, eye2());
+  const after = await turns(c, 2);
+  ok(after.join("|") === "715|", "a picture of turn 1, another model from turn 4 on: sent in turn 4, not in turn 5", after);
+  const d = chat(or("s/eye"), browserLoc(attached(716)));
+  await d.ask(`SAY ${shot(716)}`); d.om.set(d.t, eye2()); d.reload();
+  const kept = await turns(d, 4);
+  ok(kept.join("|") === "716|716|716|", "…from turn 2 on: in turns 2 to 4", kept);
+}
+{
+  const c = chat(or("s/eye"), browserLoc(attached(721, 722)));
+  let h; onStep = (k) => { if (k === 0) { onStep = null; const id = `u${++n}`; c.t.entries.push({ kind: "user", id, text: `also ${shot(722)}`, mode: "steer", time: 1 }); c.t.entries.findLast((e) => e.kind === "turn").parts.push({ kind: "steer", id }); h.steer(`also ${shot(722)}`, []); } };
+  h = c.start(`SAY ${"x".repeat(3050)} ${shot(721)} ${calls(["run_python", { code: "pass" }])}`); await h.done;
+  c.om.set(c.t, eye2());
+  const r = await c.ask("SAY and you?");
+  ok(picsOf(r.sent[0]).join() === "721,722" && /the picture browser:\/Attachments\/c1\/p721\.png, from an earlier message:/.test(wordsOf(r.sent[0])), "a picture after 3,050 characters, and one added while the turn ran: the next model has both", picsOf(r.sent[0]));
+  // (a chat of before that was kept, or another agent's turn: how its file was isn't known, and that is said)
+  for (const e of c.t.entries) delete e.omPictures;
+  c.om.set(c.t, or("s/eye"));
+  const u = await c.ask("SAY and then?");
+  ok(picsOf(u.sent[0]).join() === "721,722" && (wordsOf(u.sent[0]).match(/as its file is now \(it may have changed since\)/g) ?? []).length === 2, "…not known what it was then: sent, and said to be as it is now", wordsOf(u.sent[0]).slice(-700));
+}
+{
+  const ws = Array.from({ length: 8 }, (_, i) => 731 + i), c = chat(or("s/eye"), browserLoc(attached(730, ...ws)));
+  await c.ask(`SAY ${shot(730)}`); c.om.set(c.t, eye2());
+  const r = await c.ask(`SAY ${ws.map(shot).join(" ")}`);
+  ok(picsOf(r.sent[0]).join() === [730, ...ws].join(), "one before, eight in the message to another model: all nine", picsOf(r.sent[0]));
+}
+// ---- said to see pictures only after one was sent
+for (const reload of [false, true]) {
+  const c = chat({ provider: "endpoint", base: BASE, model: "mine", name: "mine", tools: true }, browserLoc({ ...attached(741, 742, 743), "/pic.png": png(744) }));
+  await c.ask(`SAY old ${shot(741)}`); await c.ask("SAY two"); await c.ask("SAY three");
+  await c.ask(`SAY look ${shot(742)} ${shot(743)} ${calls(["read", { path: "browser:/pic.png" }])}`);
+  c.L.files.set(`${A}/p743.png`, png(999));
+  if (reload) c.reload();
+  c.t.openModel.sees = true;
+  const r = await c.ask("SAY look at it again"), w = wordsOf(r.sent[0]);
+  ok(picsOf(r.sent[0]).join() === "742" && !/You can't see pictures/.test(w) && /p741\.png\. Read it/.test(w) && /weren't shown: browser:\/Attachments\/c1\/p743\.png/.test(w) && /You couldn't see pictures then: read it again/.test(w), `an endpoint ticked as one that sees${reload ? ", after a reload" : ""}: the recent picture goes, an older and a changed one in words, and it isn't told any more that it can't see`, [picsOf(r.sent[0]), w.slice(-1500)]);
+  ok(picsOf((await c.ask("SAY more")).sent[0]).join() === "742" && nothing(c), "…and with the next");
+  c.t.openModel.sees = false;
+  ok(!/image_url/.test(JSON.stringify((await c.ask("SAY blind again")).sent)), "…unticked: none");
+}
+// ---- more plots than one answer shows
+{
+  const c = chat(or("s/eye"), browserLoc({ "/nb.ipynb": book(cell("five", ...[751, 752, 753, 754, 755].map(P)), cell("j", { "image/jpeg": b64(png(756)) })) }));
+  const r = await c.ask(`SAY ${calls(["read", { path: "browser:/nb.ipynb" }], ["read", { path: "browser:/nb.ipynb", plot: 5 }], ["read", { path: "browser:/nb.ipynb", plot: 9 }], ["run_python", { code: "jpeg(757)" }])}`);
+  ok(/2 more saved plots in these lines: read this notebook with plot: 5 to see them/.test(wordsOf(r.sent[1])) && picsOf(r.sent[2]).slice(4).join() === "755,756" && /"plot"/.test(JSON.stringify(r.sent[0].tools)), "a cell's fifth plot: read says how to see it, and so it's seen; a JPEG one too", [r.sent.map(picsOf), wordsOf(r.sent[1]).slice(0, 0)]);
+  ok(/has 6 saved plots: plot is a number from 1 to 6/.test(wordsOf(r.sent[3])) && picsOf(r.sent[4]).at(-1) === 757, "…one there isn't: said; a JPEG its Python shows: seen", wordsOf(r.sent[3]).slice(-300));
+  c.reload();
+  ok(picsOf((await c.ask("SAY again")).sent[0]).join() === "751,752,753,754,755,756", "…after a reload: the notebook's plots again");
+  c.L.files.set("/nb.ipynb", book(cell("five", P(999)))); c.reload();
+  const g = await c.ask("SAY again");
+  ok(picsOf(g.sent[0]).length === 0 && /browser:\/nb\.ipynb, its saved plot 5: read it with plot: 5/.test(wordsOf(g.sent[0])), "…its file changed: words, with the plot's number", picsOf(g.sent[0]));
+  const b = await chat(or("s/blind"), browserLoc()).ask("SAY hi");
+  ok(!/"plot"/.test(JSON.stringify(b.sent[0].tools)), "…a model that can't see isn't told of it");
+}
+// ---- read, or saved by Python: again after a reload, as long as the file is what it was, and the chat may read it
+{
+  const c = chat(or("s/eye"), browserLoc({ ...attached(761), "/pic.png": png(762), "/was.png": png(763) }));
+  await c.ask(`SAY ${shot(761)} ${calls(["read", { path: "browser:/pic.png" }], ["read", { path: "browser:/was.png" }], ["run_python", { code: 'savefig("a.png", 764)\nsvgfile("b.svg", 382)' }])}`);
+  c.L.files.set("/was.png", png(999)); c.reload();
+  const r = await c.ask("SAY and now?");
+  ok(picsOf(r.sent[0]).join() === "761,762,764,764" && /It was browser:\/was\.png/.test(wordsOf(r.sent[0])), "after a reload: attached, read and saved ones again; one whose file changed in words", [picsOf(r.sent[0])]);
+  c.reload(); const may = c.om; c.om = openModels({ thread: () => c.t, save() {}, files: { locations: () => [c.L], person: () => "Pat" }, places: () => ({ may: (_l, p) => (p === "/pic.png" ? "off" : "write") }), context: () => [] });
+  ok(picsOf((await c.ask("SAY and now?")).sent[0]).join() === "761,764,764", "…one this chat may no longer read: not read again"); c.om = may;
+  const slow = c.L.versions; c.L.versions = () => new Promise(() => {}); c.reload();
+  const t0 = Date.now(), s = await c.ask("SAY slow"); c.L.versions = slow;
+  ok(s.turn.outcome === "completed" && Date.now() - t0 < 12_000, "…a file that never answers: the turn goes on without it", Date.now() - t0);
+}
+// ---- what Python saves
+{
+  const c = chat(or("s/eye"));
+  const r = await c.ask(`SAY ${calls(["run_python", { code: 'svgfile("blue.svg", 385)' }], ["run_python", { code: 'show(772)\nsavefig("same.png", 772)\nsavefig("other.png", 773)' }], ["run_python", { code: 'savefig("c.pdf", 1)' }], ["run_python", { code: [1, 2, 3, 4, 5].map((i) => `savefig("m${i}.png", 78${i})`).join("\n") }])}`);
+  const step = (i) => picsOf(r.sent[i]).slice(picsOf(r.sent[i - 1]).length).join();
+  ok(step(1) === "770" && /shown to you, in this order: browser:\S+blue\.svg/.test(wordsOf(r.sent[1]).replaceAll(/Agents\/[^\]]*?\//g, "")), "an SVG its Python saves: drawn, and sent", [step(1), wordsOf(r.sent[1]).slice(-300)]);
+  ok(step(2) === "772,773", "a plot shown and saved: once; another saved beside it: too", step(2));
+  ok(step(4) === "781,782,783,784" && /m5\.png \(at most 4 a run\)/.test(wordsOf(r.sent[4])), "five saved: four sent, the fifth said", [step(4), wordsOf(r.sent[4]).slice(-400)]);
+}
+{
+  const c = chat(or("s/eye"), browserLoc({ [`${A}/95% CI.png`]: png(791), [`${A}/score%20plot.png`]: png(792), [`${A}/score plot.png`]: png(793) }));
+  const r = await c.ask(`SAY ![a](<${A}/95% CI.png>) <img src="${A}/score%20plot.png" alt="b" width="9">`);
+  ok(picsOf(r.sent[0]).join() === "791,792", "a % in a file's name: that very file, not another", [picsOf(r.sent[0]), r.said]);
+  c.reload(); c.om.set(c.t, eye2());
+  ok(picsOf((await c.ask("SAY you?")).sent[0]).join() === "791,792", "…for a model taking over too");
 }
 srv.close();
 console.log(fails ? `${fails} of ${checks} failed` : `ok: pictures for the open models, ${checks} checks`);

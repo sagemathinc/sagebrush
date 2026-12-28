@@ -8,15 +8,22 @@
 //   - Every request holds the pictures of this turn and of the RECENT turns before it, REQUEST_MAX at most (the newest);
 //     an older one is a line of words, so a long chat doesn't pay for all of them again and again.
 //   - The transcript kept with the chat has no picture in it, only which it was: an attachment is read again from its
-//     file, one of a tool's is had again while this page is open (`held`); one that can't be is a line of words.
+//     file, and so is one a tool read or saved, by the chat's own tools (so only where it may read now); any other of a
+//     tool's is had again while this page is open (`held`). A file that has changed since isn't the picture shown then:
+//     that one, and one that can't be had, is a line of words.
+//   - A model taking a chat over is given a picture as old as it is, and only as it was: the turn keeps what its message
+//     showed (open-model.ts, omPictures). One whose model is said to see pictures only later gets the recent ones then.
 // No DOM but for a drawn SVG.
 import type { AgentMessage } from "@earendil-works/pi-agent-core";
+import { SVG_MAX_BYTES } from "../../image-size";
 import { fromBase64, imageType } from "../../workspace/image-store";
-import { attachmentsNamed, messagePictures, PICTURES_DATA_MAX, PICTURES_MAX, type MessagePictures } from "../../workspace/message-pictures";
+import { attachmentsNamed, messagePictures, PICTURES_DATA_MAX, PICTURES_MAX, readNamed, type MessagePictures } from "../../workspace/message-pictures";
 import { modelPicture, PICTURE_DATA_MAX, PICTURE_SIDE } from "../../workspace/model-picture";
 
-/** A picture in Pi's transcript (its image block), which it is (`id`), and its file's address, if it has one. */
-export type Pic = { type: "image"; mimeType: string; data: string; id?: string; at?: string };
+/** A picture in Pi's transcript (its image block), which it is (`id`), and its file's address, if it has one (`plot`: which of
+ *  a notebook's saved plots). `old`: the turns there were since it was shown, when this message was sent (a takeover's);
+ *  `now`: an earlier message's whose file may have changed since; `unseen`: the model couldn't see when it was sent. */
+export type Pic = { type: "image"; mimeType: string; data: string; id?: string; at?: string; plot?: number; old?: number; now?: true; unseen?: true };
 /** The turns before this one whose pictures are sent again. */
 export const RECENT = 3;
 /** The most pictures in one request, and their base64 characters together; over either, the oldest go
@@ -41,25 +48,50 @@ export const forgetHeld = () => { held.clear(); size = 0; };
 /** Reads a file of this browser's: its bytes, and their sha256. */
 export type ReadFile = (path: string) => Promise<{ bytes: Uint8Array; sha256: string }>;
 const idOf = (path: string, sha: string) => `${path} ${sha}`;
-/** The pictures of the person's message `now`, then those of the ones before it (the newest first), eight in all, each
- *  file once; `left`: the message's own that can't be sent, each with why. */
-export async function picturesIn(now: string, before: string[], read: ReadFile): Promise<{ pics: Pic[]; left: MessagePictures["left"] }> {
-  const pics: Pic[] = [], sha = new Map<string, string>();
+/** An earlier message: its text, the turns since (1: the last one), and what its pictures were then (by id; undefined: not
+ *  known, another agent's turn or a chat of before that was kept). */
+export type Earlier = { text: string; old: number; shown?: string[] };
+/** The pictures of the person's message `now` (eight at most), after those of the ones before it (`before`: the newest
+ *  first), as many as a request holds, each file once; `left`: the message's own that can't be sent, each with why; `ids`: what its files are now; `changed`: the
+ *  addresses of the earlier ones left out, their files not what they were. */
+export async function picturesIn(now: string, before: Earlier[], read: ReadFile): Promise<{ pics: Pic[]; left: MessagePictures["left"]; ids: string[]; changed: string[] }> {
+  let pics: Pic[] = [];
+  const ids: string[] = [], changed = new Set<string>();
   let left: MessagePictures["left"] = [];
-  for (const text of [now, ...before]) {
-    const got = pics.length < PICTURES_MAX ? await messagePictures(text, async (p) => { const f = await read(p); sha.set(p, f.sha256); return f.bytes; }, modelPicture) : null;
-    if (text === now && got) left = got.left;
+  for (const m of [{ text: now, old: 0, shown: undefined }, ...before] as Earlier[]) {
+    if (pics.length >= REQUEST_MAX) break;
+    const its: Pic[] = [], sha = new Map<string, string>(), had = (p: string) => pics.some((x) => x.at === `browser:${p}`);
+    const got = await messagePictures(m.text, async (p) => {
+      const same = (id: string) => { if (m.shown && !m.shown.includes(id)) { if (!had(p)) changed.add(`browser:${p}`); throw new Error("changed"); } };
+      const f = await read(p).catch((e) => { same(""); throw e; }), id = idOf(p, f.sha256);
+      if (!m.old) ids.push(id);
+      same(id); sha.set(p, f.sha256);
+      return f.bytes;
+    }, modelPicture);
+    if (!m.old && got) left = got.left;
     for (const p of got?.pictures ?? []) {
-      if (pics.length >= PICTURES_MAX || pics.some((x) => x.at === `browser:${p.name}`)) continue;
+      if (pics.length + its.length >= REQUEST_MAX || had(p.name)) continue;
       const id = idOf(p.name, sha.get(p.name) ?? "");
       hold(id, p);
-      pics.push({ type: "image", mimeType: p.mimeType, data: p.data, id, at: `browser:${p.name}` });
+      its.push({ type: "image", mimeType: p.mimeType, data: p.data, id, at: `browser:${p.name}`, ...(m.old ? { old: m.old, ...(m.shown ? {} : { now: true as const }) } : {}) });
     }
+    // (the oldest first, as in a transcript: what must be left out of a request is what's first)
+    pics = [...its, ...pics];
   }
-  return { pics, left };
+  return { pics, left, ids: [...new Set(ids)], changed: [...changed].filter((a) => !pics.some((x) => x.at === a)) };
 }
+/** What the pictures a message names are now, for a model that isn't given them (by id; one that can't be read: left out). */
+export async function idsIn(text: string, read: ReadFile): Promise<string[]> {
+  const out: string[] = [];
+  for (const x of attachmentsNamed(text).filter((x) => x.sure).slice(0, PICTURES_MAX)) await readNamed(x, read).then((f) => out.push(idOf(f.name, f.got.sha256)), () => {});
+  return out;
+}
+/** Those of `ids` that `text` names. */
+export const idsOf = (text: string, ids: string[]): string[] => { const names = attachmentsNamed(text).flatMap((x) => [x.name, x.raw ?? x.name]); return ids.filter((id) => names.some((n) => id.startsWith(`${n} `))); };
+/** What a model taking a chat over is told of earlier pictures it isn't given. */
+export const changedNote = (at: string[]) => (at.length ? `\n\n[Sagebrush: not shown to you, as the file has changed or gone since it was in an earlier message: ${at.slice(0, PICTURES_MAX).join(", ")}${at.length > PICTURES_MAX ? ", …" : ""}.]` : "");
 /** The files' names of the pictures a message shows (those it names as pictures). */
-export const picturesNamed = (text: string): string[] => attachmentsNamed(text).filter((x) => x.sure).map((x) => x.name.split("/").pop()!);
+export const picturesNamed = (text: string): string[] => attachmentsNamed(text).filter((x) => x.sure).map((x) => (x.raw ?? x.name).split("/").pop()!);
 /** What a model that can't see is told after a message with pictures. */
 export const blindNote = (names: string[]) => `\n\n[Sagebrush: the person's message shows ${names.length === 1 ? "a picture" : `${names.length} pictures`} (${names.slice(0, PICTURES_MAX).join(", ")}${names.length > PICTURES_MAX ? ", …" : ""}). You can't see pictures: say so to the person if it matters, and never describe or guess what ${names.length === 1 ? "it shows" : "they show"}.]`;
 /** What the person is told of those that can't be sent: the files' names by why, each reason once. */
@@ -69,23 +101,29 @@ export function leftLine(name: string, left: MessagePictures["left"]): string {
   return `_Not shown to ${name}: ${[...by].map(([why, n]) => `${n.slice(0, 8).join(", ")}${n.length > 8 ? ` and ${n.length - 8} more` : ""} (${why})`).join("; ")}._`;
 }
 /** A message's content for Pi: its words, then each picture after its address. */
-export const withPictures = (text: string, pics: Pic[]) => [{ type: "text" as const, text }, ...pics.flatMap((p) => [{ type: "text" as const, text: `\n[Sagebrush: the picture ${p.at}:]` }, p])];
+export const withPictures = (text: string, pics: Pic[]) => [{ type: "text" as const, text }, ...pics.flatMap((p) => [{ type: "text" as const, text: `\n[Sagebrush: the picture ${p.at}${p.old ? ", from an earlier message" : ""}${p.now ? ", as its file is now (it may have changed since)" : ""}:]` }, p])];
 
 // ---- a tool's
-/** A tool's pictures (PNG or JPEG data URLs) as Pi's image blocks. `at`: the address it was read by. */
-export function toolPictures(urls: string[], at?: string): Pic[] {
-  return urls.flatMap((u) => {
-    const m = /^data:(image\/(?:png|jpeg));base64,([A-Za-z0-9+/]+=*)$/.exec(u);
+const DATA_URL = /^data:(image\/(?:png|jpeg));base64,([A-Za-z0-9+/]+=*)$/;
+/** What a picture a tool read or saved is known by: its file's sha256 (and which of a notebook's plots). */
+export const fileId = (sha256: string, plot = 0) => `file ${sha256} ${plot}`;
+export const shaOf = async (u: Uint8Array) => Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", u as BufferSource)), (x) => x.toString(16).padStart(2, "0")).join("");
+/** A tool's pictures (PNG or JPEG data URLs) as Pi's image blocks. `at`: the address it was read by; `kept`: those of
+ *  them that are a file's, by their place. */
+export function toolPictures(urls: string[], at?: string, kept: ({ at: string; id: string; plot?: number } | null)[] = []): Pic[] {
+  return urls.flatMap((u, i) => {
+    const m = DATA_URL.exec(u);
     if (!m) return [];
-    const id = `tool ${Date.now().toString(36)}-${++made}`;
+    const k = kept[i], id = k?.id ?? `tool ${Date.now().toString(36)}-${++made}`, its = k?.at ?? at;
     hold(id, { mimeType: m[1], data: m[2] });
-    return [{ type: "image" as const, mimeType: m[1], data: m[2], id, ...(at ? { at } : {}) }];
+    return [{ type: "image" as const, mimeType: m[1], data: m[2], id, ...(its ? { at: its } : {}), ...(k?.plot ? { plot: k.plot } : {}) }];
   });
 }
 /** A plot as a model is given it (a data URL), from a display's PNG (base64) or SVG (its text), or a file's bytes; or why not. */
 export async function plotPicture(p: { png?: string; svg?: string; bytes?: Uint8Array }, signal?: AbortSignal): Promise<string | { why: string }> {
   try {
-    const u = p.bytes ?? (p.png !== undefined ? fromBase64(p.png.replace(/\s+/g, ""), 32 << 20)! : await drawnSvg(p.svg ?? ""));
+    const u = p.bytes ?? (p.png !== undefined ? fromBase64(p.png.replace(/\s+/g, ""), 32 << 20) : await drawnSvg(p.svg ?? ""));
+    if (!u) return { why: "it's damaged" };
     const got = await modelPicture(u, { max: PICTURE_DATA_MAX, signal });
     return "why" in got ? got : `data:${got.mimeType};base64,${got.data}`;
   } catch { return { why: "it can't be drawn" }; }
@@ -103,8 +141,11 @@ async function drawnSvg(svg: string): Promise<Uint8Array> {
     return new Uint8Array(await (await cv.convertToBlob({ type: "image/png" })).arrayBuffer());
   } finally { URL.revokeObjectURL(url); }
 }
-/** Whether a file a run saved is a picture a model can be shown. */
-export const isPlot = (u: Uint8Array) => !!imageType(u);
+/** A file as a picture a model can be shown (by its bytes; an SVG by its name too), for plotPicture; null: it's none. */
+export function plotOf(name: string, u: Uint8Array): { bytes: Uint8Array } | { svg: string } | null {
+  if (imageType(u)) return { bytes: u };
+  return /\.svg$/i.test(name) && u.length <= SVG_MAX_BYTES ? { svg: new TextDecoder().decode(u) } : null;
+}
 
 // ---- the transcript
 type Block = { type?: string; id?: string; at?: string; data?: string };
@@ -112,24 +153,60 @@ const blocks = (m: AgentMessage): Block[] => { const c = (m as { content?: unkno
 const isPic = (b: Block): b is Pic => b?.type === "image";
 const swap = (m: AgentMessage, f: (p: Pic) => unknown): AgentMessage => (blocks(m).some(isPic) ? { ...m, content: blocks(m).map((b) => (isPic(b) ? f(b) : b)) } as AgentMessage : m);
 /** What stands for a picture that isn't sent again. */
-const words = (p: Pic) => ({ type: "text", text: `[Sagebrush: a picture you were shown here isn't sent again.${p.at ? ` It was ${p.at}: read it, if you can reach it, to see it again.` : ""}]` });
+const words = (p: Pic) => ({ type: "text", text: p.unseen ? `[Sagebrush: a picture of the person's that you weren't shown: ${p.at}. Read it, if you can reach it, to see it as it is now.]`
+  : `[Sagebrush: a picture you were shown here isn't sent again.${p.at ? ` It was ${p.at}${p.plot ? `, its saved plot ${p.plot}` : ""}: read it${p.plot ? ` with plot: ${p.plot}` : ""}, if you can reach it, to see it again.` : ""}]` });
 /** The transcript as it's kept with the chat: which picture each was, none of their bytes. */
 export const withoutPictures = (s: AgentMessage[]): AgentMessage[] => s.map((m0) => {
   const m = swap(m0, (p) => ({ ...p, data: "" })), d = (m as { details?: { images?: unknown[] } }).details;
   return d?.images?.length ? { ...m, details: { ...d, images: [] } } as AgentMessage : m;
 });
-/** A kept transcript for the chat's next turn: the last RECENT turns' pictures back in it (an attachment only if its file is
+// (what a message with pictures told a model that couldn't see them (blindNote), and what read told it of one)
+const BLIND = /\n\n\[Sagebrush: the person's message shows (?:a picture|\d+ pictures) \([^\n]*?\)\. You can't see pictures: say so to the person if it matters, and never describe or guess what (?:it shows|they show)\.\]/g;
+export const BLIND_READ = "You can't see pictures here, so you know only this about it: never describe what it shows.";
+/** A kept transcript of a model said to see pictures only since: no longer told that it can't, and each message's pictures
+ *  in their place, for recalled() to read. `shown`: what a message's were, by the words before that note (the last message first). */
+export function unblinded(s: AgentMessage[], shown: (before: string) => string[]): AgentMessage[] {
+  const out = [...s];
+  for (let i = s.length - 1; i >= 0; i--) {
+    const m = s[i] as { role?: string; content?: unknown }, c = typeof m.content === "string" ? [{ type: "text", text: m.content }] : blocks(s[i]) as { type?: string; text?: string }[];
+    if (m.role === "toolResult" && c.some((b) => b.text?.includes(BLIND_READ))) out[i] = { ...m, content: c.map((b) => (b.text ? { ...b, text: b.text.replace(BLIND_READ, "You couldn't see pictures then: read it again to see it.") } : b)) } as AgentMessage;
+    if (m.role !== "user" || !c.some((b) => b.text && b.text.search(BLIND) >= 0)) continue;
+    out[i] = { ...m, content: c.flatMap((b) => {
+      if (!b.text) return [b];
+      const ids = [...b.text.matchAll(BLIND)].reverse().flatMap((x) => shown(b.text!.slice(0, x.index)));
+      return withPictures(b.text.replace(BLIND, ""), ids.slice(0, PICTURES_MAX).map((id) => ({ type: "image", mimeType: "image/png", data: "", id, at: `browser:${id.slice(0, id.lastIndexOf(" "))}`, unseen: true })));
+    }) } as AgentMessage;
+  }
+  return out;
+}
+/** Reads a tool's picture again from its file, if that's as it was (file-tools.ts picture): a data URL, or null. */
+export type ReadAgain = (p: { at: string; id: string; plot?: number }) => Promise<string | null>;
+/** How long a chat's next turn waits at most for the files of a tool's pictures (ms): they may be on another machine. */
+const AGAIN_MS = 8000;
+/** A kept transcript for the chat's next turn: the last RECENT turns' pictures back in it (a file's only if it's
  *  as it was), the others in words. `starts`: whether a message begins a turn. */
-export async function recalled(s: AgentMessage[], starts: (m: AgentMessage) => boolean, read: ReadFile): Promise<AgentMessage[]> {
+export async function recalled(s: AgentMessage[], starts: (m: AgentMessage) => boolean, read: ReadFile, again?: ReadAgain, ms = AGAIN_MS): Promise<AgentMessage[]> {
   if (!s.some((m) => blocks(m).some(isPic))) return s;
-  const from = s.flatMap((m, i) => (starts(m) ? [i] : [])).at(-RECENT) ?? 0;
-  for (const p of s.slice(from).flatMap(blocks).filter(isPic)) {
+  // (how many turns ago each message was, this one's not counted)
+  let ago = 1;
+  const age = new Array<number>(s.length);
+  for (let i = s.length - 1; i >= 0; i--) { age[i] = ago; if (starts(s[i])) ago++; }
+  const recent = (i: number, p: Pic) => age[i] + (p.old ?? 0) <= RECENT;
+  const wanted = s.flatMap((m, i) => blocks(m).filter(isPic).filter((p) => recent(i, p)));
+  let late: ReturnType<typeof setTimeout> | undefined;
+  const over = new Promise<null>((r) => { late = setTimeout(() => r(null), ms); });
+  await Promise.all([...new Map(wanted.filter((p) => p.id?.startsWith("file ") && p.at && !held.has(p.id)).map((p) => [p.id!, p])).values()].map(async (p) => {
+    const m = DATA_URL.exec((again && await Promise.race([again({ at: p.at!, id: p.id!, plot: p.plot }).catch(() => null), over])) || "");
+    if (m) hold(p.id!, { mimeType: m[1], data: m[2] });
+  }));
+  clearTimeout(late);
+  for (const p of wanted) {
     const path = p.id?.startsWith("/Attachments/") && p.at?.startsWith("browser:/") ? p.at.slice("browser:".length) : null;
     if (!path || held.has(p.id!)) continue;
     const got = await read(path).then(async (f) => (idOf(path, f.sha256) === p.id ? modelPicture(f.bytes) : null)).catch(() => null);
     if (got && !("why" in got)) hold(p.id!, got);
   }
-  return s.map((m, i) => swap(m, (p) => { const h = i >= from && p.id ? held.get(p.id) : null; return h ? { ...p, ...h } : words(p); }));
+  return s.map((m, i) => swap(m, (p) => { const h = recent(i, p) && p.id ? held.get(p.id) : null, { unseen: _, ...rest } = p; return h ? { ...rest, ...h } : words(p); }));
 }
 /** What each request of a run is given of its transcript: its newest pictures, REQUEST_MAX at most. As it begins,
  *  no more are left out than must be; later in it a few go at once, and stay out: what's before them is the same from one

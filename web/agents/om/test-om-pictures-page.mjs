@@ -120,11 +120,11 @@ try {
   const draft = () => ev(`(document.querySelector('#editor textarea')?.value ?? '') + document.getElementById('editor').innerText + document.getElementById('editor').innerHTML`);
   const stored = () => ev(`(async () => { await window.__sbChatStore.flush(); return JSON.stringify((await window.__sbChatStore.read()).threads); })()`);
   /** A picture pasted into the message box: `w` across, a colour on white. */
-  const paste = async (w, h, colour) => {
+  const paste = async (w, h, colour, name = "image.png") => {
     await field();
-    await ev(`(async () => { const c = new OffscreenCanvas(${w}, ${h}), g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, ${w}, ${h}); g.fillStyle = ${JSON.stringify("COLOUR")}.replace('COLOUR', '${colour}'); g.fillRect(0, 0, ${w} / 2, ${h}); const d = new DataTransfer(); d.items.add(new File([await c.convertToBlob({ type: 'image/png' })], 'image.png', { type: 'image/png' })); document.querySelector('#editor textarea').dispatchEvent(new ClipboardEvent('paste', { clipboardData: d, bubbles: true, cancelable: true })); })()`);
+    await ev(`(async () => { const c = new OffscreenCanvas(${w}, ${h}), g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, ${w}, ${h}); g.fillStyle = ${JSON.stringify("COLOUR")}.replace('COLOUR', '${colour}'); g.fillRect(0, 0, ${w} / 2, ${h}); const d = new DataTransfer(); d.items.add(new File([await c.convertToBlob({ type: 'image/png' })], ${JSON.stringify(name)}, { type: 'image/png' })); document.querySelector('#editor textarea').dispatchEvent(new ClipboardEvent('paste', { clipboardData: d, bubbles: true, cancelable: true })); })()`);
     await until(`/Attachments/.test((document.querySelector('#editor textarea')?.value ?? '') + document.getElementById('editor').innerHTML)`);
-    await sleep(300);
+    await sleep(name === "image.png" ? 300 : 800);
   };
   /** A sent picture as a browser reads it: its size, the pixel a quarter in, and how many of its pixels aren't white. */
   const look = (url) => ev(`(async () => { const b = await createImageBitmap(await (await fetch(${JSON.stringify(url)})).blob()), c = new OffscreenCanvas(b.width, b.height), g = c.getContext('2d'); g.drawImage(b, 0, 0); const d = g.getImageData(0, 0, b.width, b.height).data; let ink = 0, clear = 0; for (let i = 0; i < d.length; i += 4) { if (d[i] + d[i + 1] + d[i + 2] < 700) ink++; if (d[i + 3] < 255) clear++; } return { w: b.width, h: b.height, at: [...g.getImageData(b.width >> 2, b.height >> 1, 1, 1).data].slice(0, 3), ink, clear }; })()`);
@@ -164,7 +164,7 @@ try {
 
   // ---- one that sees
   const s1 = await go(), p1 = await Promise.all(pics(s1[0]).map(look));
-  ok("P-sent", p1.length === 2 && p1.every((p) => p.w === 1568 && p.h === 784) && p1[0].at.join() === "0,0,192" && p1[1].at.join() === "192,0,0", "it's sent the picture, made smaller, and the one asked about before", p1);
+  ok("P-sent", p1.length === 2 && p1.every((p) => p.w === 1568 && p.h === 784) && p1[0].at.join() === "192,0,0" && p1[1].at.join() === "0,0,192", "it's sent the picture, made smaller, after the one asked about before", p1);
 
   // ---- this browser's Python: a matplotlib plot shown, and one of Sage's
   await typed(`RUN ${JSON.stringify("import matplotlib.pyplot as plt\nplt.plot([1, 4, 9], linewidth=5)\nplt.show()")}`);
@@ -176,7 +176,7 @@ try {
 
   // ---- kept, and after a reload
   const kept = await stored();
-  ok("P-kept", !/iVBORw0KGgo|\/9j\//.test(kept) && /Attachments/.test(kept), "the chat as stored: no picture's bytes in it", kept.length);
+  ok("P-kept", !/iVBORw0KGgo|\/9j\//.test(kept) && /"omPictures":\["\/Attachments\//.test(kept), "the chat as stored: which pictures, none of their bytes", kept.length);
   const said = await log();
   await open("&ui=next", null);
   await until(`/reply \\d+ end/.test(document.getElementById('log').innerText)`);
@@ -184,12 +184,49 @@ try {
   ok("P-reload", replies(again) === replies(said) && /can't see pictures: it was told/.test(again), "after a reload the chat reads as it did", [replies(said), replies(again)]);
   await typed("ASK after a reload");
   const r1 = await go(), rp = await Promise.all(pics(r1[0]).map(look));
-  ok("P-again", rp.length === 2 && rp[0].at.join() === "0,0,192" && /a picture you were shown here isn't sent again/.test(r1[0].messages.map(words).join("\n")), "…its next question goes with the person's pictures again, the plots in words", rp);
+  ok("P-again", rp.length === 1 && rp[0].at.join() === "0,0,192" && /a picture you were shown here isn't sent again/.test(r1[0].messages.map(words).join("\n")), "…its next question goes with the picture of three turns ago again, an older one and the plots in words", rp);
+
+  // ---- what its Python saves: an SVG and a picture, there again after a reload; a % in a name
+  await typed(`RUN ${JSON.stringify("import matplotlib.pyplot as plt\nplt.plot([3, 2, 1], linewidth=5)\nplt.savefig('blue.svg')\nplt.savefig('blue.png')\nplt.close()")}`);
+  const v1 = await go(180000), vw = words(v1.at(-1).messages.findLast((m) => m.role === "tool")), vp = pics(v1.at(-1)), vs = await Promise.all(vp.slice(-2).map(look));
+  ok("P-svg", /shown to you, in this order: [^\]]*blue\.svg, [^\]]*blue\.png/.test(vw) && vs.every((p) => p.w > 200 && p.ink > 500 && p.clear === 0), "an SVG its Python saves is drawn and sent, as a PNG is", [vw.slice(-400), vs]);
+  await sleep(500); await open("&ui=next", null);
+  await until(`/reply \\d+ end/.test(document.getElementById('log').innerText)`);
+  await paste(60, 30, "#00c000", "95% CI.png"); await paste(60, 30, "#c000c0", "score%20plot.png"); await paste(60, 30, "#c0c000", "score plot.png");
+  await typed("ASK the saved ones? ");
+  const v2 = await go(), v2p = await Promise.all(pics(v2[0]).map(look));
+  ok("P-saved", pics(v2[0]).slice(-5, -3).join() === vp.slice(-2).join(), "…and after a reload both go again, read from their files", v2p.map((p) => [p.w, p.h]));
+  ok("P-percent", v2p.slice(-3).map((p) => p.at.join()).join("|") === "0,192,0|192,0,192|192,192,0", "pictures with a % in their names: each its own file", [v2p.slice(-3), (await log()).slice(-300)]);
+
+  // ---- an older chat, whose model was chosen before it was kept whether it sees: said before it's sent
+  await click("#agent-opts .om-line"); await until(`!!document.querySelector('.om-set-dlg')`);
+  ok("P-settings", /It sees pictures/.test(await ev(`document.querySelector('.om-set-model').innerText`)), "the model's settings say that it sees", await ev(`document.querySelector('.om-set-model')?.innerText`));
+  await ev(`(document.querySelector('.om-set-dlg .om-change').click(), true)`); await pick("plain/words-9b");
+  await sleep(500); await stored();
+  await send("Page.navigate", { url: `${origin}/robots.txt` }); await until(`location.pathname === '/robots.txt' && document.readyState === 'complete'`);
+  const older = await ev(`(async () => {
+    let n = 0; const got = (r) => new Promise((ok, no) => { r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); });
+    for (const { name } of await indexedDB.databases()) {
+      const db = await got(indexedDB.open(name));
+      for (const s of db.objectStoreNames) {
+        const st = db.transaction(s, 'readwrite').objectStore(s), keys = await got(st.getAllKeys()), all = await got(st.getAll());
+        for (const [i, x] of all.entries()) if (typeof x?.json === 'string' && /"sees":false/.test(x.json)) { n++; x.json = x.json.replace(/,"sees":false|"sees":false,/g, ''); await got(st.keyPath === null ? st.put(x, keys[i]) : st.put(x)); }
+      }
+      db.close();
+    }
+    return n;
+  })()`);
+  await open("&ui=next", null);
+  await until(`/words-9b/.test(document.getElementById('who').innerText)`);
+  const older2 = /"sees":false/.test(await stored());
+  await typed("ASK older? "); await paste(60, 30, "#c00000");
+  await until(`!!document.getElementById('om-blind')`, 10000).catch(() => {});
+  ok("P-older", older === 1 && !older2 && /words-9b can't see pictures: .*Change the model…/.test(await blind()), "an older chat, whose model was chosen before it was kept whether it sees: looked up, and said before it's sent", [older, older2, await blind()]);
+  await go();
 
   // ---- a person's own endpoint: ticked as one that sees
   await ev(`(document.querySelector('#agent-opts .om-line').click(), true)`);
   await until(`!!document.querySelector('.om-set-dlg')`);
-  ok("P-settings", /It sees pictures/.test(await ev(`document.querySelector('.om-set-model').innerText`)), "the model's settings say that it sees", await ev(`document.querySelector('.om-set-model')?.innerText`));
   await ev(`(document.querySelector('.om-set-dlg .om-change').click(), true)`);
   await until(`!!document.querySelector('.om-dlg')`);
   await ev(`([...document.querySelectorAll('.om-dlg button, .om-dlg [role=tab]')].find((b) => /Your endpoint/.test(b.textContent)).click(), true)`);
@@ -207,7 +244,7 @@ try {
   ok("P-own-quiet", (await blind()) === "" && /Attachments/.test(await draft()), "…ticked there: the line goes at once, the draft still there");
   await ev(`(document.querySelector('.om-set-dlg .om-set-x').click(), true)`);
   const e1 = await go(), ep = await Promise.all(pics(e1[0]).map(look));
-  ok("P-own", e1[0].model === "my-eyes" && ep[0]?.w === 400 && ep[0].at.join() === "0,192,0", "…and it's sent the picture", ep);
+  ok("P-own", e1[0].model === "my-eyes" && ep.at(-1)?.w === 400 && ep.at(-1).at.join() === "0,192,0", "…and it's sent the picture", ep);
   ok("P-clean", exceptions.length === 0, "no exception in the page", exceptions);
   code = fails ? 1 : 0;
   console.log(fails ? `${fails} of ${checks} failed` : `all ${checks} passed`);

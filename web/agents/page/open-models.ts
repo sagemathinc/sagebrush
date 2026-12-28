@@ -211,10 +211,17 @@ function drawForChat(t: { id: string }) {
   info.append(box);
 }
 
+const lookedUp = new Set<string>();
 /** Above the model's settings line, while the message being written shows a picture its model can't see: said before it's sent. */
 function drawBlind() {
-  const m = modelOf(current().id), text = m && seesOf(m) === false ? editor?.value ?? "" : "";
-  const blind = !!text && attachmentsNamed(text).some((x) => x.sure);
+  const m = modelOf(current().id), sees = m && seesOf(m), text = m && sees !== true ? editor?.value ?? "" : "";
+  const shows = !!text && attachmentsNamed(text).some((x) => x.sure), blind = shows && sees === false;
+  // (one chosen before it was kept whether it does: asked of the catalogue once a chat, and drawn then (its save))
+  if (shows && sees === null && !lookedUp.has(`${current().id} ${m!.model}`)) {
+    const chat = current().id;
+    lookedUp.add(`${chat} ${m!.model}`);
+    void load().then(({ om }) => om.looksUp(chat)).catch(() => {});
+  }
   let p = document.getElementById("om-blind");
   if (!blind) return void p?.remove();
   if (!p) {
