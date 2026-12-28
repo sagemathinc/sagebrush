@@ -637,7 +637,7 @@ function leave(to?: string) { if (to && session.chat(to)) state.current = to; el
 
 const keeping = new Map<string, ReturnType<typeof setTimeout>>();
 function keep(l: Live, id: string) {
-  if (keeping.has(id) || l.chats.work === undefined) return;
+  if (keeping.has(id) || (l.chats.work === undefined && !toKeep(l, id))) return;
   // (one after the other: each goes by what the one before it kept)
   keeping.set(id, setTimeout(() => { keeping.delete(id); inTurn(id, () => store(l, id)); }, 1000));
 }
@@ -651,7 +651,11 @@ const sameMarks = (a: ReaderState | undefined, b: ReaderState | undefined) => JS
 const toKeep = (l: Live, id: string) => {
   const k = live.get(l.record.id) === l && !l.link.removed ? l.chats.kept(id) : null;
   // A chat known to be empty can already have files open. Don't save a placeholder awaiting its messages.
-  return k && (k.last || (k.thread.artifacts.length && summaryOf(id)?.last === 0)) ? k : null;
+  if (!k) return null;
+  // Before chat.list, paths from the host still need its working folder.
+  // A file opened by the person in an empty chat already has its location.
+  if (k.last) return l.chats.work === undefined ? null : k;
+  return k.thread.artifacts.length && summaryOf(id)?.last === 0 && !k.thread.artifacts.some(a => a.turn_id) ? k : null;
 };
 /** The page goes: what came a moment ago, not kept yet, or being kept. */
 function keepNow() {

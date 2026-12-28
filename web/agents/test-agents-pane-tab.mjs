@@ -3,12 +3,14 @@
 import "../own-home.mjs";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { VerbTable } from "../../host/src/verbs.ts";
 import { hostPage } from "./host-page-kit.mjs";
 
 await hostPage("agents-pane-tab", { ms: 20 }, async (K) => {
   const { ev, ok, until, press, seen } = K;
   for (const name of ["one.py", "two.py"]) writeFileSync(join(K.home, name), "print(42)");
   const H = K.host("lab"), b = H.chats.create("claude", "Other chat").id;
+  const c = H.chats.create("claude", "Before the list").id;
   await K.pair(H);
   const a = await K.chat(H);
   await K.say("Compare the two files.");
@@ -36,4 +38,25 @@ await hostPage("agents-pane-tab", { ms: 20 }, async (K) => {
   ok("PT-reload", await ev(first), "after a reload its first tab is still in front");
   await show(b); await open("one.py"); await load(b);
   ok("PT-empty", await seen(first), "a file opened before the first message is there on reload");
+  // A returning page has the cached list and can open a file before the
+  // host has named its working folder.
+  const call = VerbTable.prototype.call;
+  let release, asked = false;
+  const wait = new Promise(r => { release = r; });
+  VerbTable.prototype.call = async function (name, ...args) {
+    if (name === "chat.list") { asked = true; await wait; }
+    return call.call(this, name, ...args);
+  };
+  try {
+    await load(a);
+    await show(c);
+    await open("two.py");
+    await K.send("Page.navigate", { url: "about:blank" });
+    await until('location.href === "about:blank"');
+  } finally {
+    VerbTable.prototype.call = call;
+    release();
+  }
+  await load(c);
+  ok("PT-early", asked && await seen(`${tab}?.endsWith("/two.py")`), "a file opened before the host lists the empty chat is there on reload");
 });
