@@ -32,3 +32,11 @@ for x in A:
 a = np.arange(5)
 r = np.delete(a, slice(0, 0)); r[0] = 9; print(a); r = np.insert(a, [], []); r[0] = 9; print(a)
 p = np.array([-1, 0]); np.insert(a, p, 1); print(p)
+for q in (np.True_, np.False_, True, False, np.array(True), np.array([True]), np.array([[True]]), np.int64(1), np.uint8(2), np.array(1), np.array([1]), np.float64(1), 1.0, None, "1"):
+    for a in (np.arange(1), np.arange(4), np.arange(6).reshape(2, 3)):
+        for f in (np.delete, lambda a, q, *ax: np.insert(a, q, 9, *ax)):
+            for ax in ((), (0,)):
+                try:
+                    print(repr(q), a.shape, ax, f(a, q, *ax).tolist())
+                except Exception as e:
+                    print(repr(q), a.shape, ax, type(e).__name__, str(e)[:60])

@@ -86,6 +86,7 @@
   "test_imatmul_inplace.py",
   "test_indexing.py",
   "test_insert_delete.py",
+  "test_insert_join_more.py",
   "test_int_assign_depth.py",
   "test_int_assign_float_index.py",
   "test_int_assign_overflow.py",

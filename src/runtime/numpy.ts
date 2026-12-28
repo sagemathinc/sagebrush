@@ -14776,7 +14776,7 @@ newBuiltinModule("_numpy", (m) => {
   // axes in that order, which are then put back; given: the operands as they were before they had one type)
   const joined = (arrs: any[], given: any[], axis: any, join: (arrs: any[], axis: number) => any): any => {
     const nd = arrs.length ? arrs[0].ndim : 0, at = intNum(axis), ax = at < 0 ? at + nd : at;
-    if (nd < 2 || ax < 0 || ax >= nd || arrs.some((a) => a.ndim !== nd) || given.every((a) => a.isC())) return join(arrs, at);
+    if (nd < 2 || ax < 0 || ax >= nd || arrs.some((a) => a.ndim !== nd) || given.every((a) => a.size && a.isC())) return join(arrs, at);
     const perm = joinedOrder(given);
     if (perm.every((p, i) => p === i)) return join(arrs, at);
     concatShapes(arrs.map((a) => a.shape), ax);
@@ -14867,30 +14867,32 @@ newBuiltinModule("_numpy", (m) => {
     if (isO(a) || isO(b)) return objMatmul(a, b);
     return matmul(a, b, !c, k === "dot" ? "dot" : c || k === "plain" ? "none" : "matmul");
   });
-  fn("concatenate", (arrays: any, axis: any = 0) => {
+  // (from: the operands as they were before a cast, whose strides order the result)
+  fn("concatenate", (arrays: any, axis: any = 0, from: any = null) => {
     // Discover each input once, retaining protocol results and inferred
     // object arrays. Only implicit bytes can promote to Unicode.
     const inputs = O.toArray(arrays).map(asOperand);
     const xs = inputs.map((x: any) => anyArray(x) ? x : fromPy(x, null, undefined, true));
     promoteBytes(inputs, xs);
+    const given = from === null ? xs : O.toArray(from);
     if (xs.some(isO)) {
       // With no Unicode or actual object operand the common dtype is
       // bytes. Apply the same refusal as an explicit request for 'S'.
       if (xs.every((x: any, i: number) => !isO(x) || byteInput(inputs[i], x))) toDtype("S");
       if (axis === null) return objConcat(xs.map((x: any) => objReshape(objOperand(x), [x.size])), 0);
-      return joined(xs.map(objOperand), xs, axis, objConcat);
+      return joined(xs.map(objOperand), given, axis, objConcat);
     }
     if (xs.some(isS)) {
       for (const x of inputs) checkTextPromotion(pyScalar(x));
       const sa = xs.map((x: any) => isS(x) ? x : numToStr(x, strDtype(0)));
       if (axis === null) return strConcat(sa.map((a: StrArray) => strReshape(a, [a.size])), 0);
-      return joined(sa, xs, axis, strConcat);
+      return joined(sa, given, axis, strConcat);
     }
     const as: NDArray[] = xs.map((x: any) => asarray(x));
     return keepWide(as, () => {
       const arrs = as.map(wideArray);
       if (axis === null) return concat(arrs.map(ravel), 0);
-      return joined(arrs, as, axis, concat);
+      return joined(arrs, given, axis, concat);
     });
   });
   // (lib/numpy's hstack (vert false) and vstack (vert true) with no dtype, when every item is a float64 operand that

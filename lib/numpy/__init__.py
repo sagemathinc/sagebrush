@@ -7030,7 +7030,7 @@ def _concatenate_to(arrays, axis, out, dtype, casting):
     if r is None:
         # (each operand by itself: a common type would have made the ints beside floats 1.0 before they are strings)
         native = to if to.isnative else to.newbyteorder("=")
-        r = _np.concatenate([a if a.dtype == native else a.astype(native, copy=False) for a in arrays], axis)
+        r = _np.concatenate([a if a.dtype == native else a.astype(native, copy=False) for a in arrays], axis, arrays)
         if native is not to:
             r = r.astype(to)
     return _out(r, out)
@@ -7921,23 +7921,25 @@ def insert(arr, obj, values, axis=None):
     n, shape, at = arr.shape[axis], list(arr.shape), (slice(None),) * axis
     if isinstance(obj, slice):
         indices = arange(*obj.indices(n), dtype=intp)
+    elif type(obj) is _builtins.int:
+        indices = None
     else:
         indices = array(obj)
         if indices.dtype.kind == "b":
-            if asarray(obj).ndim != 1:
+            if obj.ndim != 1:
                 raise ValueError("boolean array argument obj to insert must be one dimensional")
             indices = flatnonzero(indices)
         elif indices.ndim > 1:
             raise ValueError("index array argument obj to insert must be one dimensional or scalar")
-    if indices.size == 1:
-        i = indices.item()
+    if indices is None or indices.size == 1:
+        i = obj if indices is None else indices.item()
         if i < -n or i > n:
             raise IndexError(f"index {obj} is out of bounds for axis {axis} with size {n}")
         values = array(values, copy=None, ndmin=arr.ndim, dtype=arr.dtype)
         if not hasattr(type(i), "__index__"):
             raise TypeError("slice indices must be integers or None or have an __index__ method")
         i = i + n if i < 0 else i
-        if indices.ndim == 0:
+        if indices is None or indices.ndim == 0:
             values = moveaxis(values, 0, axis)
         more = values.shape[axis]
         shape[axis] += more
@@ -7948,15 +7950,14 @@ def insert(arr, obj, values, axis=None):
         return _method_result(given, new)
     if indices.size == 0 and not isinstance(obj, ndarray):
         indices = indices.astype(intp)
-    elif indices.dtype.kind not in "iu":
-        raise IndexError("arrays used as indices must be of integer (or boolean) type")
-    indices = indices.astype(intp)
     indices[indices < 0] += n
     more = len(indices)
     indices[indices.argsort(kind="stable")] += arange(more)
     shape[axis] += more
     old = ones(shape[axis], dtype=bool_)
     old[indices] = False
+    if arr.dtype.kind != "O":  # (a list written into an array of objects is one object an element where it can be)
+        values = array(values, copy=None, dtype=arr.dtype)
     new = _np.empty_moved(lambda: empty(shape, arr.dtype, order), [arr, values])
     new[at + (indices,)] = values
     new[at + (old,)] = arr
@@ -7976,9 +7977,9 @@ def delete(arr, obj, axis=None):
         keep = ones(n, dtype=bool_)
         keep[gone.start:gone[-1] + 1:gone.step] = False
     else:
-        idx = asarray(obj)
-        if isinstance(obj, (_builtins.int, integer)) and not isinstance(obj, _builtins.bool) or idx.size == 1 and idx.dtype.kind in "iu":
-            i = idx.item()
+        idx = array([0]) if type(obj) is _builtins.int else asarray(obj)
+        if isinstance(obj, (_builtins.int, integer)) and not isinstance(obj, (_builtins.bool, bool_)) or idx.size == 1 and idx.dtype.kind in "iu":
+            i = obj if type(obj) is _builtins.int else idx.item()
             if i < -n or i >= n:
                 raise IndexError(f"index {i} is out of bounds for axis {axis} with size {n}")
             keep = ones(n, dtype=bool_)
