@@ -11,7 +11,7 @@
 // bottom"): a title, one short line, the tabs, the key, the filter and its sort, the list; every longer explanation in
 // one "Details" disclosure, closed. Keys are typed into a masked TEXT field (-webkit-text-security: Chrome, Safari,
 // Firefox 114+), never a password field, so no browser offers to save or update a "password" after using it.
-import { PERMISSIVE, type KeyInfo } from "./core-backends";
+import { PERMISSIVE, STEP, stepCostAt, type KeyInfo } from "./core-backends";
 import { allowAlways, allowedAlways, allowTraining, FULL, offered, onKept, take } from "./kept-for";
 import { signedInHere, whoseNow } from "../../workspace/signed-in";
 import { focusBack } from "../../workspace/focus-back";
@@ -19,7 +19,7 @@ import { leftWords, lineWarnings } from "./settings";
 import { rankModels, signalSources, type Ranked } from "./model-rank";
 import { fitOf, gpuInfo, theEngine, withEngine, WEBLLM_MODELS } from "./webllm/engine";
 import { cacheState, items, totalBytes } from "./webllm/pins";
-import { askCredit, catalogue, endpointBase, forgetKey, unbatch, keyFor, keyAllowed, keyInfoWords, keyRemembered, keySlot, KEY_MIN, loopbackOverride, NOT_A_KEY, openRouterBase, setKey, shortName, UNKNOWN, type CatModel, type OpenModel, type Provider } from "./open-model";
+import { askCredit, catalogue, endpointBase, forgetKey, unbatch, keyFor, keyAllowed, keyInfoWords, keyRemembered, keySlot, KEY_MIN, loopbackOverride, NOT_A_KEY, openRouterBase, setKey, shortName, thinkOf, UNKNOWN, type CatModel, type OpenModel, type Provider } from "./open-model";
 
 
 function el<K extends keyof HTMLElementTagNameMap>(tag: K, props: Record<string, unknown> = {}, ...kids: (Node | string | null)[]): HTMLElementTagNameMap[K] { const e = document.createElement(tag); Object.assign(e, props); e.append(...kids.filter((k): k is Node | string => k !== null)); return e; }
@@ -339,11 +339,12 @@ function keyRow(slot0: string, label: string, where: string, optional = false, t
 }
 
 
-// (the sorts, in the Sort menu's order: "Cheapest" is an agent step's estimated cost, 10k tokens in and 1k out;
+// (the sorts, in the Sort menu's order: "Cheapest" is an agent step's estimated cost, its thinking counted (core-backends.ts STEP);
 //  "Newest", the catalogue's created; "Largest context"; ties by name. Another order (e.g. a ranking for agents) is one
 //  more entry here, put first: the menu and the list read only SORTS and sortBy.)
-const SORT = "sb-open-model-sort", DEFAULT_SORT = "best", STEP_IN = 10_000, STEP_OUT = 1_000;
-export const stepCost = (m: Pick<CatModel, "inPerM" | "outPerM">) => (STEP_IN * m.inPerM + STEP_OUT * m.outPerM) / 1e6;
+const SORT = "sb-open-model-sort", DEFAULT_SORT = "best";
+export const stepCost = (m: Pick<CatModel, "inPerM" | "outPerM"> & { caps?: CatModel["caps"] }) => stepCostAt(m, thinkOf(m));
+const stepOf = (m: { caps?: CatModel["caps"] }) => { const n = STEP.think[thinkOf(m) ?? ""] ?? 0; return `${STEP.in / 1000}k in + ${STEP.out / 1000}k out${n ? ` + about ${n / 1000}k of thinking` : ""}`; };
 export const stepWords = (x: number) => (x <= 0 ? "free" : x < 0.00001 ? "<$0.00001" : `$${x >= 0.01 ? x.toFixed(3).replace(/0+$/, "").replace(/\.$/, "") : Number(x.toPrecision(2))}`);
 const byKey = (key: (m: CatModel) => number) => (ms: CatModel[]) => [...ms].sort((a, b) => key(a) - key(b) || a.name.localeCompare(b.name));
 /** "Best for agents" (model-rank.ts): each current line's newest version first, by agent quality for the price; its
@@ -353,7 +354,7 @@ export type BestRow = { m: CatModel; why: string; more: { m: CatModel; why: stri
 export function bestRows(ms: CatModel[], query = ""): BestRow[] {
   const by = new Map(ms.map((m) => [m.id, m]));
   const r = rankModels(ms.map((m) => m.raw ?? { id: m.id, name: m.name, context_length: m.context, pricing: { prompt: m.inPerM / 1e6, completion: m.outPerM / 1e6 }, supported_parameters: m.tools ? ["tools"] : [] }), query);
-  // (its cost a step in the row's own words (STEP_IN in, STEP_OUT out, as the row and Cheapest say), never a second
+  // (its cost a step in the row's own words (as the row and Cheapest say), never a second
   //  estimate beside it)
   const stepSaid = (m: CatModel | undefined) => { if (!m) return null; const c = stepCost(m); return Number.isFinite(c) ? (c > 0 ? `≈${stepWords(c)} a step` : "free") : null; };
   const why = (e: Ranked, m?: CatModel) => { const s = stepSaid(m); const reason = s ? e.reason.replace(/≈\S+ a step/, s) : e.reason; return `${reason}${e.basis !== "rated" && !/estimat/i.test(e.reason) ? " (quality estimated from related versions)" : ""}`; };
@@ -430,7 +431,7 @@ function drawOpenRouter(pane: HTMLElement, now: OpenModel | null | undefined, se
     freeNote, count, list);
   det(key.note, mk, privNote,
     para("Free models (OpenRouter's free variants, both prices 0) are rate-limited, and their providers may store or train on your prompts: they're hidden unless you tick Free only, and choosing one asks you first. Fine for public data, such as big tables of mathematical data."),
-    para(`Cheapest sorts by an agent step's estimated cost: ${STEP_IN / 1000}k tokens in and ${STEP_OUT / 1000}k out, at the model's prices.`),
+    para(`Cheapest sorts by an agent step's estimated cost: ${STEP.in / 1000}k tokens in, ${STEP.out / 1000}k out and what it's likely to think, at the model's prices.`),
     para(`Best for agents puts each model's newest version first, by how well it does as an agent (Agent Arena's votes on coding-agent sessions) for its cost per step; a model with no rating of its own is estimated from related versions, and its tooltip says so. Hover a model for why it's where it is. ${signalSources().lines.join(" ")}`),
     catWords);
   const choose = (m: CatModel) => {
@@ -463,7 +464,7 @@ function drawOpenRouter(pane: HTMLElement, now: OpenModel | null | undefined, se
   const item = (m: CatModel, why?: string, older?: boolean) => {
     const l = known(m);
     const free = m.inPerM === 0 && m.outPerM === 0;
-    const cost = el("span", { className: "om-step", textContent: free ? "" : `≈${stepWords(stepCost(m))}/step`, title: `${per(m.inPerM)} in, ${per(m.outPerM)} out per million tokens; a step ≈ ${STEP_IN / 1000}k in + ${STEP_OUT / 1000}k out` });
+    const cost = el("span", { className: "om-step", textContent: free ? "" : `≈${stepWords(stepCost(m))}/step`, title: `${per(m.inPerM)} in, ${per(m.outPerM)} out per million tokens; a step ≈ ${stepOf(m)}` });
     const facts = el("div", { className: "om-facts" },
       free ? el("span", { className: "om-badge", textContent: "free (rate-limited)", title: "Free on OpenRouter: rate-limited. Sagebrush asks for providers that don't store or train on your prompts; if none of this model's do, the chat says so." }) : null,
       `${Math.round(m.context / 1000)}k context${free ? "" : " · "}`, free ? null : cost,

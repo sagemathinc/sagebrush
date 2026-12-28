@@ -35,6 +35,7 @@ const CATALOGUE = { data: [
   { id: "tiny/agent-1b", name: "Tiny: Agent 1B", context_length: 32768, pricing: { prompt: "0.00000002", completion: "0.00000004" }, supported_parameters: ["tools", "stop"], is_open_weight: true, created: 1766000000 },
   { id: "tiny/agent-1b:batch", name: "Tiny: Agent 1B (batch)", context_length: 32768, pricing: { prompt: "0.00000001", completion: "0.00000002" }, supported_parameters: ["tools"], is_open_weight: true, created: 1766000001 },
   { id: "open/coder-7b", name: "Open: Coder 7B", context_length: 65536, pricing: { prompt: "0.0000001", completion: "0.0000002" }, supported_parameters: ["tools", "stop"], is_open_weight: true, created: 1760000000 },
+  { id: "deep/think", name: "Deep: Think", context_length: 1048576, pricing: { prompt: "0.000001", completion: "0.000002" }, supported_parameters: ["tools", "reasoning"], reasoning: { mandatory: true, supported_efforts: ["max", "high", "low"] }, top_provider: { max_completion_tokens: 200000 }, is_open_weight: true, created: 1750000000 },
 ] };
 const chunk = (delta, extra = {}) => `data: ${JSON.stringify({ id: "sb", object: "chat.completion.chunk", model: "stand-in", choices: [{ index: 0, delta, finish_reason: null }], ...extra })}\n\n`;
 const stub = createServer((req, res) => {
@@ -448,6 +449,28 @@ try {
   await ev(`(document.querySelector('.om-dlg .om-use')?.click(), true)`); await sleep(200); room.push(await ev(`!document.querySelector('.om-dlg')`)); await full(false); await mark("ada"); const r3 = await row();
   ok("OM-key-forget", r3 === "false,false,true" && !(await ev(`Object.values(localStorage).some((v) => v.includes(${JSON.stringify(OLD)}))`)) && !/left/.test(await ev(`document.querySelector('#agent-opts').innerText`)), "forgotten with a full storage: it's gone for good, and what was left of it with it", r3);
   ok("OM-key-room", /^This browser's storage is full, so the key is kept until this tab closes\.$/.test(room[0]) && /^Key kept until this tab closes/.test(room[1]) && room[2] === true, "a key to be remembered, with no room for it: said, and then used", room);
+  }
+
+  // ---- a model that thinks: high at first, changed for the chat in its settings, and the last choice kept for the next chat
+  {
+    await open("", SETUP);
+    await ev(`(document.getElementById('who').click(), true)`); await until(`!!document.querySelector('#who-info .om-who-use')`);
+    await ev(`(document.querySelector('#who-info .om-who-use').click(), true)`);
+    await until(`!!document.querySelector('.om-dlg .om-item[data-id="deep/think"]')`);
+    const price = await ev(`document.querySelector('.om-dlg .om-item[data-id="deep/think"] .om-step').title`);
+    await ev(`(document.querySelector('.om-dlg .om-item[data-id="deep/think"]').click(), true)`); await until(`!document.querySelector('.om-dlg .om-use').disabled`);
+    await ev(`(document.querySelector('.om-dlg .om-use').click(), true)`);
+    const line = `(document.querySelector('#agent-opts .om-line')?.title ?? "")`, sent = () => { const c = JSON.parse(seen.findLast((s) => s.method === "POST" && s.url === "/api/v1/chat/completions").body); return [c.reasoning?.effort, c.max_tokens, "temperature" in c].join(); };
+    await until(`/thinks: high/.test(${line})`);
+    ok("OM-think-price", /about 3k of thinking/.test(price), "its price counts what it's likely to think", price);
+    await say("think of it", `/hello: think of it/.test(document.getElementById('log').innerText) && document.querySelector('#stop').hidden`);
+    ok("OM-think", sent() === "high,200000,false", "a model that thinks is asked for high, and for a reply as long as it can give", sent());
+    await ev(`(document.querySelector('#agent-opts .om-line').click(), true)`); await until(`!!document.querySelector('.om-set-dlg .om-think')`);
+    const opts = await ev(`[...document.querySelectorAll('.om-set-dlg .om-think option')].map((o) => o.textContent).join()`);
+    await ev(`(() => { const s = document.querySelector('.om-set-dlg .om-think'); s.value = "max"; s.dispatchEvent(new Event("change")); document.querySelector('.om-set-dlg .om-set-x').click(); return true; })()`);
+    await until(`/thinks: highest/.test(${line})`);
+    await say("more of it", `/hello: more of it/.test(document.getElementById('log').innerText) && document.querySelector('#stop').hidden`);
+    ok("OM-think-set", opts === "Low,High,Highest" && sent() === "max,200000,false" && (await ev(`localStorage.getItem("sb-open-model-think")`)) === "max", "its settings offer the levels it has; the one chosen counts from the next message, and for the next chat", [opts, sent()]);
   }
 
   // ---- the classic UI (the default): none of it, and nothing asked of the endpoint

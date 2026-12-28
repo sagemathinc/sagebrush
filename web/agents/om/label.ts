@@ -21,9 +21,11 @@ export type OpenModel = {
   open?: boolean;
   hf?: string;
   licence?: string | null;
-  /** settings: temperature, the step cap (unset: DEFAULT_STEPS; 0: unlimited), tokens per step, its context (a model on
+  /** settings: temperature (unset: the model's own while it thinks, else 0), the step cap (unset: DEFAULT_STEPS; 0: unlimited), tokens per step, its context (a model on
    *  this browser's GPU: unset is "auto", by the device) */
   temperature?: number;
+  /** how much it thinks before it answers (core-backends.ts levelsOf; unset: the browser's last choice, high at first) */
+  think?: string;
   maxSteps?: number;
   maxTokens?: number;
   context?: number;
@@ -74,6 +76,13 @@ export const unbatch = (id: string) => id.replace(/:batch$/, "");
 export const batchOnly = (m: { id: string; endpoints?: unknown }) => isBatch(m.id) || (Array.isArray(m.endpoints) && m.endpoints.length > 0 && !m.endpoints.includes("/api/v1/chat/completions"));
 /** A chat's saved model as it can run: a ":batch" choice made its base model ("(batch)" out of its name). */
 export function normalizeSaved(m: OpenModel): boolean {
+  // (a choice kept from when no model was let think: `reasoning` said so. How it thinks isn't known: any level)
+  const old = m.caps as (Caps & { reasoning?: unknown; maxTokens?: number }) | undefined;
+  if (old && "reasoning" in old) {
+    m.caps = { json: old.json, stop: old.stop, think: { must: !!old.maxTokens, efforts: ["high", "medium", "low"] } };
+    normalizeSaved(m);
+    return true;
+  }
   if (m.provider !== "openrouter" || !isBatch(m.model)) return false;
   m.model = unbatch(m.model); m.name = m.name.replace(/\s*\(batch\)\s*$/i, "");
   return true;

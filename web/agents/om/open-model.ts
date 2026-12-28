@@ -17,9 +17,9 @@
 //     not to remember it) and for their account alone (kept-for.ts), sent only to the endpoint they're for, in its Authorization header; never in a
 //     chat, never logged, never to a host.
 import type { RawModel } from "./model-rank";
-import { capsOf, CREDIT_LIMIT, DEFAULT_CAPS, FREE_LIMITED, keyInfoOf, NO_CREDITS, NO_PROVIDER, OPENROUTER, scrubSecrets, type Caps, type KeyInfo } from "./core-backends";
+import { capsOf, CREDIT_LIMIT, DEFAULT_CAPS, FREE_LIMITED, keyInfoOf, NO_CREDITS, NO_PROVIDER, OPENROUTER, scrubSecrets, levelFor, levelsOf, ROOM, ROOM_OWN, stepCostAt, type Caps, type KeyInfo } from "./core-backends";
 import { errText, type Msg, type Step } from "./harness";
-import { NEW_MESSAGE, SUMMARY_END, piOpenAI, piOverBackend, runAgentPi, trimSession, WEB_TURN_MAX, type PiSpec, type WebUse, userTextOf } from "./pi-harness";
+import { NEW_MESSAGE, SUMMARY_END, piOpenAI, piOverBackend, runAgentPi, trimSession, withoutThought, WEB_TURN_MAX, type PiSpec, type WebUse, userTextOf } from "./pi-harness";
 import { CONTEXTS, contextFor, ensureLocal, recoveringLocal, withEngine, type Prep } from "./webllm/engine";
 import { pinned } from "./webllm/pins";
 import { fileTools, FILE_TOOLS, FILE_TOOLS_LEAN, FILES_INSTRUCTION, missedNotice, type FileToolsDeps } from "./file-tools";
@@ -53,6 +53,8 @@ import { drawLine, leftWords, lineOf, lineWarnings, note, row, settingsDialog, t
 export const DEFAULT_STEPS = 50, UNLIMITED = 0;
 /** A step's reply at most, on this browser's GPU (its output is the slow part: a few tokens a second on a laptop). */
 export const LOCAL_MAX_TOKENS = 512;
+/** The longest reply asked for: the model's own (OpenRouter's catalogue), nothing shorter of ours. */
+const roomOf = (m: OpenModel) => m.maxTokens ?? (m.provider === "webllm" ? LOCAL_MAX_TOKENS : m.caps?.room ?? (m.provider === "openrouter" ? ROOM : ROOM_OWN));
 export const stepCap = (m: Pick<OpenModel, "maxSteps">) => (m.maxSteps === UNLIMITED ? Infinity : m.maxSteps ?? DEFAULT_STEPS);
 /** Web search for new chats: on unless the person last turned it off (William, Dec 20: "YES" on by default, "a
  *  checkbox so the user can turn it off, either to save money or for privacy or benchmarking"). */
@@ -60,6 +62,17 @@ const WEB_PREF = "sb-open-model-web";
 export const webDefault = () => { try { return localStorage.getItem(WEB_PREF) !== "off"; } catch { return true; } };
 export const webOn = (m: Pick<OpenModel, "provider" | "web" | "tools">) => m.provider === "openrouter" && m.tools !== false && (m.web ?? webDefault());
 export const setWebPref = (on: boolean) => { try { localStorage.setItem(WEB_PREF, on ? "on" : "off"); } catch {} };
+/** How much a model thinks before it answers: the chat's choice, else the browser's last one, high at first (a mathematician's
+ *  questions need it); the nearest level the model has, null for one that doesn't think. */
+const THINK_PREF = "sb-open-model-think";
+export const thinkPref = () => { try { return localStorage.getItem(THINK_PREF) || "high"; } catch { return "high"; } };
+const setThinkPref = (v: string) => { try { localStorage.setItem(THINK_PREF, v); } catch {} };
+export const thinkOf = (m: Pick<OpenModel, "think" | "caps">): string | null => levelFor(levelsOf(m.caps), m.think ?? thinkPref());
+const LEVEL_WORDS: Record<string, string> = { none: "Off", on: "On", minimal: "Minimal", low: "Low", medium: "Medium", high: "High", xhigh: "Very high", max: "Highest" };
+/** Its temperature: the person's choice, else its own while it thinks (many think badly at 0), else 0. */
+const temperatureOf = (m: OpenModel): number | undefined => m.temperature ?? ((thinkOf(m) ?? "none") !== "none" ? undefined : 0);
+/** What it thinks is shown up to this much a turn (characters); all of it counts. */
+const THOUGHT_SHOWN = 40_000;
 /** A search row's words: how many searches, its pages, and what the request cost. */
 export function webRow(w: WebUse): { summary: string; body: string } {
   const n = w.searches, pages = w.sources.length;
@@ -253,7 +266,7 @@ export function piSpecOf(m: OpenModel, by: Sender): PiSpec {
   const base = m.provider === "openrouter" ? openRouterBase() : endpointBase(String(m.base ?? ""));
   if (!base) throw new Error("This chat's endpoint URL isn't allowed (https, or http only to this computer or a private address): choose its model again.");
   const slot = keySlot(m);
-  return piOpenAI({ base, key: keyForTurn(slot, by), model: m.model, caps: m.caps ?? DEFAULT_CAPS, name: m.name, label: labelOf(m), context: m.context, openrouter: m.provider === "openrouter", ...(m.provider === "openrouter" ? { privacy: () => ({ allowCollection: mayTrain(m), zdr: m.zdr }), web: () => webOn(m) } : {}) });
+  return piOpenAI({ base, key: keyForTurn(slot, by), model: m.model, caps: m.caps ?? DEFAULT_CAPS, think: thinkOf(m), name: m.name, label: labelOf(m), context: m.context, openrouter: m.provider === "openrouter", ...(m.provider === "openrouter" ? { privacy: () => ({ allowCollection: mayTrain(m), zdr: m.zdr }), web: () => webOn(m) } : {}) });
 }
 /** The model's own transcript kept with a chat, when it's of this model since the last "Context cleared" and not empty
  *  (a trimmed-away one: the chat's plain history is given instead, so the model is never left with nothing), and it holds
@@ -370,7 +383,8 @@ export function openModels(d: OMDeps) {
     const m = of(chat);
     void (async () => {
       if (!m || !t) return finish("error", { code: "no_agent", message: "This chat has no open model: choose one (the agent's name in the header)." });
-      emit({ type: "turn_info", model: m.model.replace(/[^A-Za-z0-9._:\/@-]/g, "-").slice(0, 128) });
+      const level = thinkOf(m);
+      emit({ type: "turn_info", model: m.model.replace(/[^A-Za-z0-9._:\/@-]/g, "-").slice(0, 128), ...(level ? { effort: level } : {}) });
       // (whose keys may go with it: before the site has said who is signed in here, it waits for that. A model on this
       //  browser's GPU needs none)
       if (m.provider !== "webllm") {
@@ -470,6 +484,13 @@ export function openModels(d: OMDeps) {
       const streamed = new Set<string>();
       const texts = new Map<string, string>();
       const stream = (turn: number, delta: string) => { const id = `p${runs}-${turn}`; if (!streamed.has(id)) { streamed.add(id); emit({ type: "message_revised", message: id, revision: 1 }); } texts.set(id, (texts.get(id) ?? "") + delta); emit({ type: "text_delta", message: id, revision: 1, text: delta }); };
+      // (what it thinks, as it comes)
+      let thought = 0;
+      const think = (_turn: number, delta: string) => {
+        const left = THOUGHT_SHOWN - thought;
+        thought += delta.length;
+        if (left > 0 && delta) emit({ type: "thinking_delta", text: delta.length < left ? delta : `${delta.slice(0, left)}\n\n(It thinks on; no more of it is shown.)` });
+      };
       // (a streamed reply that tells the person to run open(<address>): shown again with the address alone (tidy))
       const tidyStreamed = () => { for (const [id, t0] of texts) { const t1 = tidy(t0); if (t1 !== t0) { texts.set(id, t1); emit({ type: "message_revised", message: id, revision: 3 }); emit({ type: "text_delta", message: id, revision: 3, text: t1 }); } } };
       // (a question in the turn, Continue or Stop: an attention card the person answers; Stop (or the Stop button) ends it)
@@ -579,7 +600,7 @@ export function openModels(d: OMDeps) {
       const run = async (msg: string, session: AgentMessage[] | undefined) => {
         runs++;
         const r = await runAgentPi(spec, tools, msg, {
-          maxSteps: stepCap(m), maxTokens: m.maxTokens ?? (local ? LOCAL_MAX_TOKENS : 1024), temperature: m.temperature ?? 0, signal: ac.signal,
+          maxSteps: stepCap(m), maxTokens: roomOf(m), temperature: temperatureOf(m), signal: ac.signal,
           // (this browser's model has the same file tools as any other; the lean prompt only when it has none, as every
           //  prompt token is prefill time on a laptop)
           // (the same tools whichever: on this browser's GPU said in a few words each, with the lean prompt that uses them)
@@ -592,7 +613,7 @@ export function openModels(d: OMDeps) {
             const code = s.tool === "run_python" && typeof s.args?.code === "string" ? s.args.code : "";
             emit({ type: "tool_call_started", call: id, tool: s.tool, name: w.name, summary: w.summary, ...(code ? { input: code } : {}) });
           },
-          steer: added, onText: stream,
+          steer: added, onText: stream, onThink: think,
           onUse: (u) => sum.add({ model: m.model, from: local ? "browser" : m.provider === "openrouter" ? "openrouter" : "own", ...u }, u.input_tokens + (u.cache_read_tokens ?? 0) + (u.cache_write_tokens ?? 0)),
           onPhase: setPhase, onDelta: (n: number) => { chars += n; },
           // (a streamed model's speeds from its timing; this browser's come from its own figures, above)
@@ -621,8 +642,8 @@ export function openModels(d: OMDeps) {
         if (!still || modelKey(still) !== modelKey(m)) return;
         if (r.stop !== "error" && r.stop !== "aborted" && !ac.signal.aborted) {
           // (its first exchanges cut away: it has this turn for sure, so another's next request gets the chat's own words)
-          const messages = trimSession(r.session);
-          t.omSession = { model: modelKey(m), clears, messages, turns: [...(messages.length === r.session.length ? known : []), ...(me ? [me] : [])] }; d.save();
+          const whole = withoutThought(r.session), messages = trimSession(whole);
+          t.omSession = { model: modelKey(m), clears, messages, turns: [...(messages.length === whole.length ? known : []), ...(me ? [me] : [])] }; d.save();
         }
       };
       used = () => {
@@ -651,7 +672,7 @@ export function openModels(d: OMDeps) {
           const paid = await catalogue(openRouterBase(), ac.signal).then((c) => c.find((x) => x.id === base) ?? null, () => null);
           if (ac.signal.aborted) return finish("interrupted");
           if (paid) {
-            const step = (10_000 * paid.inPerM + 1_000 * paid.outPerM) / 1e6;
+            const step = stepCostAt(paid, thinkOf({ ...m, caps: paid.caps }));
             const words = step < 0.00001 ? "<$0.00001" : `$${step >= 0.01 ? step.toFixed(3) : Number(step.toPrecision(2))}`;
             const go = await ask(`paid-${++asks}`, FREE_LIMITED(labelOf(m).split(" · ")[0]), `Its paid version, ${base}, isn't rate-limited this way: about ${words} a step, from your key. Allow: use it for this chat.`);
             if (go && !ac.signal.aborted) {
@@ -674,7 +695,8 @@ export function openModels(d: OMDeps) {
         }
         const worst = [...fails.values()].sort((a, b) => b.n - a.n)[0];
         const why = worst ? `${worst.what} failed ${worst.n} time${worst.n === 1 ? "" : "s"}: ${worst.err.replace(/[_*`]/g, "")}` : "";
-        if (!answered) say(r.stop === "cap" && r.turns >= stepCap(m) ? `_I stopped after ${stepCap(m)} steps without an answer${why ? ` (${why.replace(/\.$/, "")})` : ""}. Ask again, or raise Max steps in the model's settings (the line under the composer)._` : worst ? `_Stopped: ${why}_` : "_The model ended its turn without an answer (an empty reply). Ask again, or try another model._");
+        if (!answered) say(r.stop === "cap" && r.turns >= stepCap(m) ? `_I stopped after ${stepCap(m)} steps without an answer${why ? ` (${why.replace(/\.$/, "")})` : ""}. Ask again, or raise Max steps in the model's settings (the line under the composer)._` : worst ? `_Stopped: ${why}_` : r.cut === "thinking" ? "_The model used the longest reply it can give for thinking alone. Ask again with less thinking (the line under the composer), or for a smaller step._" : "_The model ended its turn without an answer (an empty reply). Ask again, or try another model._");
+        else if (r.cut === "text") say("_The reply ended here: it's the longest this model can give, or your credit pays for. Ask it to go on._");
         finish("completed");
       } catch (e) {
         finish(ac.signal.aborted ? "interrupted" : "error", ac.signal.aborted ? undefined : { code: "harness", message: errText(e) });
@@ -695,8 +717,9 @@ export function openModels(d: OMDeps) {
     const m = of(chat);
     if (!m) { box.replaceChildren(); box.hidden = true; return; }
     const or = m.provider === "openrouter";
+    const level = thinkOf(m), temperature = temperatureOf(m);
     const ctx = m.provider === "webllm" ? [m.context ? `context ${m.context.toLocaleString()}` : "context auto"] : [];
-    const paint = (i: KeyInfo | null) => drawLine(box, { chat, label: labelOf(m), bits: [`temp ${m.temperature ?? 0}`, stepsWords(m), ...ctx, ...(webOn(m) ? ["web"] : []), leftWords(i)], warns: lineWarnings({ keyInfo: i, allowCollection: or && mayTrain(m) }) }, () => openSettings(box, chat, change));
+    const paint = (i: KeyInfo | null) => drawLine(box, { chat, label: labelOf(m), bits: [...(level ? [level === "none" ? "no thinking" : level === "on" ? "thinks" : `thinks: ${LEVEL_WORDS[level].toLowerCase()}`] : []), ...(temperature !== undefined ? [`temp ${temperature}`] : []), stepsWords(m), ...ctx, ...(webOn(m) ? ["web"] : []), leftWords(i)], warns: lineWarnings({ keyInfo: i, allowCollection: or && mayTrain(m) }) }, () => openSettings(box, chat, change));
     // (what's already known of the key's limit, at once: a redraw paints the line as it was)
     const key = or ? keyFor("openrouter") : "";
     paint(keyInfoKnown(key));
@@ -712,7 +735,11 @@ export function openModels(d: OMDeps) {
     const or = m.provider === "openrouter";
     const kept = () => { d.save(); drawOptions(box, chat, change); };
     const sel = (cls: string, label: string, opts: [string, string][], value: string, set: (v: string) => void) => { const s = document.createElement("select"); s.className = cls; s.setAttribute("aria-label", label); for (const [v, l] of opts) s.append(new Option(l, v, false, v === value)); s.onchange = () => { set(s.value); kept(); }; return s; };
-    const temp = sel("om-temp", "Temperature", [["0", "0"], ["0.3", "0.3"], ["0.7", "0.7"], ["1", "1"]], String(m.temperature ?? 0), (v) => (m.temperature = Number(v)));
+    const levels = levelsOf(m.caps);
+    const think = levels.length ? sel("om-think", "Thinking", levels.map((l): [string, string] => [l, LEVEL_WORDS[l]]), thinkOf(m)!, (v) => { m.think = v; setThinkPref(v); temp.value = tempNow(); }) : null;
+    if (think) think.disabled = levels.length === 1;
+    const tempNow = () => String(temperatureOf(m) ?? "");
+    const temp = sel("om-temp", "Temperature", [...(levels.some((l) => l !== "none") ? [["", "The model's own"] as [string, string]] : []), ["0", "0"], ["0.3", "0.3"], ["0.7", "0.7"], ["1", "1"]], tempNow(), (v) => { if (v) m.temperature = Number(v); else delete m.temperature; temp.value = tempNow(); });
     const stepOpts: [string, string][] = [["6", "6"], ["12", "12"], ["24", "24"], ["40", "40"], ["50", "50"], ["100", "100"], [String(UNLIMITED), "Unlimited"]];
     const cur = String(m.maxSteps === UNLIMITED ? UNLIMITED : stepCap(m));
     if (!stepOpts.some(([v]) => v === cur)) stepOpts.splice(-1, 0, [cur, cur]);
@@ -720,7 +747,8 @@ export function openModels(d: OMDeps) {
     const chg = Object.assign(document.createElement("button"), { type: "button", className: "om-change", textContent: "Change…", title: "Choose another open model for this chat" });
     const sections: Section[] = [
       { title: "Model", cls: "om-set-model", body: [row(Object.assign(document.createElement("span"), { className: "om-set-val", textContent: labelOf(m) }), chg)] },
-      { title: "Temperature", body: [row(temp), note("0 gives the steadiest answers; higher ones vary more.")] },
+      ...(think ? [{ title: "Thinking", cls: "om-set-think", body: [row(think), note("How much it thinks before each step. More is better for mathematics, slower, and costs more: it's paid as output.")] }] : []),
+      { title: "Temperature", body: [row(temp), note("0 gives the steadiest answers; higher ones vary more. A model that thinks does so best at its own.")] },
       { title: "Max steps", body: [row(steps), note("The most model steps in one turn before it must answer. Unlimited: until it answers, you press Stop, or your key's limit is reached.")] },
       { title: "Web search", cls: "om-set-web", body: or && m.tools !== false
         ? [tick("om-web", "Let the model search the web", webOn(m), (v) => { m.web = v; setWebPref(v); kept(); }),
@@ -765,11 +793,11 @@ export function openModels(d: OMDeps) {
     drawOptions,
     /** The chat back to no open model: its model forgotten (its key stays, for another chat). */
     clear(t: OMThread) { delete t.openModel; delete t.omSession; d.save(); },
-    /** set (or change) a chat's model; settings it had stay: its temperature and steps, web search on the same
+    /** set (or change) a chat's model; settings it had stay: its temperature, thinking and steps, web search on the same
      *  provider, and zero data retention for any OpenRouter model (a stricter privacy is never dropped by a change) */
     set(t: OMThread, m: OpenModel) {
       const was = t.openModel;
-      t.openModel = { ...m, ...(was ? { temperature: was.temperature, maxSteps: was.maxSteps } : {}),
+      t.openModel = { ...m, ...(was ? { temperature: was.temperature, maxSteps: was.maxSteps } : {}), ...(was?.think ? { think: was.think } : {}),
         ...(was?.web !== undefined && was.provider === m.provider ? { web: was.web } : {}),
         ...(was?.zdr && m.provider === "openrouter" ? { zdr: true } : {}),
         // (a clone's summary: the chat's, whichever its model)

@@ -19,7 +19,7 @@ globalThis.__sbRetryMs = 1;
 const { catalogue, earlierOf, endpointBase, filesMade, keyFor, localBudget, LOCAL_MAX_TOKENS, OM_SYSTEM_LEAN_TOOLS, openModels, ownTranscript, scrubKeys, setKey } = await import("./open-model.ts");
 const { contextNote } = await import("./context-note.ts");
 const { fitMsgs, NEW_MESSAGE, SUMMARY_END } = await import("./pi-harness.ts");
-const { scrubSecrets } = await import("./core-backends.ts");
+const { capsOf, levelFor, levelsOf, reasoningOf, scrubSecrets } = await import("./core-backends.ts");
 const { piOpenAI, runAgentPi, trimSession, withoutReasoning } = await import("./pi-harness.ts");
 const { bestRows, stepCost, stepWords } = await import("./picker.ts");
 
@@ -52,6 +52,69 @@ const runFor = async (spec, session, ms) => {
   try { return await runAgentPi(spec, { async call() { return { text: "" }; } }, "again", { maxSteps: 50, maxTokens: 100, temperature: 0, signal: ac.signal, specs: [], system: "s", session }); }
   finally { clearTimeout(t); }
 };
+
+// ---- a model that thinks is asked to, high at first, and may answer at its own full length
+{
+  const row = (reasoning, max = 943718) => ({ id: "m", supported_parameters: ["reasoning", "tools"], reasoning, top_provider: { max_completion_tokens: max }, context_length: 1048576 });
+  const asked = (c, want) => reasoningOf(c, levelFor(levelsOf(c), want));
+  const glm = capsOf(row({ mandatory: true, supported_efforts: ["max", "high", "low"] })), ds = capsOf(row({ mandatory: false, supported_efforts: ["max", "high", "low", "none"] })), plain = capsOf(row({ mandatory: false })), any = capsOf(row({ mandatory: false, supported_efforts: null })), must = capsOf(row({ mandatory: true })), old = capsOf({ supported_parameters: ["tools"] });
+  ok(levelsOf(glm).join() === "low,high,max" && levelsOf(ds).join() === "none,low,high,max" && levelsOf(plain).join() === "none,on" && levelsOf(any).join() === "none,low,medium,high" && levelsOf(must).join() === "on" && !levelsOf(old).length, "the levels a model has, as the catalogue lists them: no \"Off\" for one that always thinks", [glm, ds, plain, any, must, old].map(levelsOf));
+  ok(JSON.stringify([glm, ds, plain, must, old].map((c) => asked(c, "high") ?? null)) === JSON.stringify([{ effort: "high" }, { effort: "high" }, { enabled: true }, { enabled: true }, null]), "high, asked of each");
+  ok(JSON.stringify([glm, ds, plain, must].map((c) => asked(c, "none"))) === JSON.stringify([{ effort: "low" }, { effort: "none" }, { enabled: false }, { enabled: true }]) && asked(glm, "medium").effort === "high", "off where it can be, else the least; a level it hasn't: the nearest", [glm, ds, plain, must].map((c) => asked(c, "none")));
+  ok(glm.room === 943718 && glm.window === 1048576, "its longest reply and its context, from the catalogue", glm);
+}
+const sse = (...deltas) => ({ status: 200, sse: deltas.map((d) => `data: ${JSON.stringify({ id: "s", object: "chat.completion.chunk", model: "m", choices: [{ index: 0, delta: d.end ? {} : d, finish_reason: d.end ?? null }] })}\n\n`).join("") + "data: [DONE]\n\n" });
+{
+  // (the whole turn, as a chat sends it: OpenRouter's stand-in)
+  const cat = { data: [{ id: "deep/think", name: "Deep: Think", context_length: 1048576, pricing: { prompt: "0.000001", completion: "0.000002" }, supported_parameters: ["tools", "reasoning"], reasoning: { mandatory: false, supported_efforts: ["max", "high", "low", "none"] }, top_provider: { max_completion_tokens: 200000 }, is_open_weight: true }] };
+  let answer = () => sse({ role: "assistant", reasoning: "First, 23 is prime. " }, { reasoning: "So h = 3." }, { content: "The class number is 3." }, { end: "stop" });
+  const chats = [], s = await stand((n, req, b) => (/models$/.test(req.url) ? { status: 200, body: cat } : /key$/.test(req.url) ? { status: 200, body: { data: {} } } : (chats.push(JSON.parse(b)), answer(chats.length))));
+  fresh(); mem.set("sb-open-model-openrouter", s.base); setKey("openrouter", "sk-or-v1-fakefakefakefakefake", true);
+  const [row] = await catalogue(s.base);
+  const t = { id: "c", events: [], artifacts: [], turns: [], entries: [], messages: [], queue: [], openModel: { provider: "openrouter", model: row.id, name: "Think", caps: row.caps, tools: false } };
+  const om = openModels({ thread: () => t, save() {} });
+  const turn = async (text) => { const ev = [], h = om.turn(text, (d) => ev.push(d), "c"); await h.done; return ev; };
+  const words = (ev, type) => ev.filter((e) => e.type === type).map((e) => e.text).join("");
+  let ev = await turn("What is the class number of Q(sqrt(-23))?");
+  ok(chats[0]?.reasoning?.effort === "high" && chats[0].max_tokens === 200000 && !("temperature" in chats[0]), "a chat that chose nothing: thinking high, its own longest reply, its own temperature", { ...chats[0], messages: 0, tools: 0 });
+  ok(words(ev, "thinking_delta") === "First, 23 is prime. So h = 3." && words(ev, "text_delta") === "The class number is 3." && ev.find((e) => e.type === "turn_info")?.effort === "high", "what it thinks is shown as that, beside its answer, and the level it ran with", ev.map((e) => [e.type, e.text]));
+  ok(t.omSession?.messages.length === 2 && !/prime/.test(JSON.stringify(t.omSession)) && /class number is 3/.test(JSON.stringify(t.omSession)), "the transcript kept for the next turn holds the answer, not the thinking", t.omSession);
+  t.openModel.think = "none"; await turn("again");
+  ok(chats.at(-1).reasoning?.effort === "none" && chats.at(-1).temperature === 0, "switched off for the chat: asked for none", chats.at(-1).reasoning);
+  // (a choice saved before models were let think)
+  t.openModel = { provider: "openrouter", model: row.id, name: "Think", caps: { json: "none", stop: true, reasoning: { effort: "none" } }, tools: false };
+  const { normalizeSaved } = await import("./label.ts");
+  normalizeSaved(t.openModel); await turn("again");
+  ok(chats.at(-1).reasoning?.effort === "high" && chats.at(-1).max_tokens === 32000, "a chat whose model was kept from before: it thinks now too", chats.at(-1).reasoning);
+  // (credit for less than the longest reply)
+  t.openModel = { provider: "openrouter", model: row.id, name: "Think", caps: row.caps, tools: false };
+  let from = chats.length;
+  answer = (n) => (n - from === 1 ? { status: 402, body: { error: { code: 402, message: "This request requires more credits, or fewer max_tokens. You requested up to 200000 tokens, but can only afford 61234. To increase, visit https://openrouter.ai/settings/credits" } } } : sse({ role: "assistant", content: "paid" }, { end: "stop" }));
+  ev = await turn("again");
+  ok(chats.slice(from).map((c) => c.max_tokens).join() === "200000,61234" && words(ev, "text_delta") === "paid", "credit for less than that: asked for what it pays for", chats.slice(from).map((c) => c.max_tokens));
+  from = chats.length;
+  answer = () => ({ status: 402, body: { error: { code: 402, message: "This request requires more credits, or fewer max_tokens. You requested up to 200000 tokens, but can only afford 12." } } });
+  ev = await turn("again");
+  ok(chats.length - from === 1 && ev.some((e) => e.code === "credit_limit"), "…for no reply at all: said at once", ev.at(-2));
+  // (a provider that takes less than the catalogue says; one that refuses whatever it's asked)
+  from = chats.length;
+  answer = () => (chats.at(-1).max_tokens > 20000 ? { status: 400, body: { error: { message: "max_tokens is too large: this model's maximum output is 16384" } } } : sse({ role: "assistant", content: "fits" }, { end: "stop" }));
+  ev = await turn("again");
+  ok(chats.slice(from).map((c) => c.max_tokens).join() === "200000,65536,32000,16384" && words(ev, "text_delta") === "fits", "refused as too long: less, till it's taken", chats.slice(from).map((c) => c.max_tokens));
+  from = chats.length;
+  answer = () => ({ status: 400, body: { error: { message: "maximum context length exceeded" } } });
+  ev = await turn("again");
+  ok(chats.length - from <= 9 && ev.some((e) => e.type === "turn_error" && /context length/.test(e.message)), "refused whatever the length: a few tries, then its words", { n: chats.length - from, e: ev.at(-2) });
+  // (a reply that ran out of room is said to have)
+  answer = () => sse({ role: "assistant", content: "half a pro" }, { end: "length" });
+  ok(/longest this model can give/.test(words(await turn("again"), "text_delta")), "an answer that ended at its longest says so");
+  answer = () => sse({ role: "assistant", reasoning: "on and on" }, { end: "length" });
+  ok(/for thinking alone/.test(words(await turn("again"), "text_delta")), "…and one that was all thinking");
+  answer = () => sse({ role: "assistant", reasoning: "x".repeat(50000) }, { content: "done" }, { end: "stop" });
+  const long = words(await turn("again"), "thinking_delta");
+  ok(long.length < 40200 && /no more of it is shown/.test(long), "very long thinking is shown up to a bound", long.length);
+  s.close(); fresh();
+}
 
 // ---- a refused request naming "reasoning": asked once more without any reasoning field, then its error stands
 {
