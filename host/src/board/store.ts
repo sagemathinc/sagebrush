@@ -22,6 +22,7 @@ import { existsSync, mkdirSync, renameSync } from "node:fs";
 import { join } from "node:path";
 import { hasCredential, inName, MASKED, scrubCredentials } from "../secrets.ts";
 import { filesIn, openFolder, readState, type StateFormat, writeState } from "../state-file.ts";
+import { madeBy, type Call } from "../tools/calls.ts";
 import type { Device, Person, PersonPost } from "./person.ts";
 import { everywhere } from "../global/everywhere.ts";
 import { CLAIM_MS, NO_START } from "../global/records.ts";
@@ -261,7 +262,7 @@ export function openBoard(o: BoardOptions) {
     const p: Post = { id: x.id, n: x.doubt ? seq + 1 : x.n, at: x.at, by: { person: true }, kind: "note", text: "" };
     try { save(t ? { ...t, updated: Math.max(t.updated, x.at), posts: [...t.posts, p].sort((a, b) => a.n - b.n) } : { id: x.thread, title: x.title, scope: x.scope, created: x.at, updated: x.at, posts: [p] }); } catch (e) { log(`[board] ${x.thread}: ${(e as Error).message}`); }
   }
-  const newId = (c: string) => `${c}${randomBytes(5).toString("hex")}`;
+  const newId = (c: string, call?: Call) => `${c}${madeBy(call, c, 5, () => randomBytes(5).toString("hex"))}`;
   const scopesFor = (tags: readonly string[] = []) => new Set(["global", "host", ...tags.map((t) => `group:${t}`)]);
   /** A claim that still holds: not lapsed since its agent's last word in the thread. */
   const claimOf = (t: Thread): (Claim & { until: number }) | undefined => {
@@ -311,7 +312,7 @@ export function openBoard(o: BoardOptions) {
   }
   const counted = (who: Author) => { postsBy.get(who.conversation)!.push(now()); };
   const kindOf = (k: unknown): PostKind | null => (k === undefined ? "note" : (POST_KINDS as readonly unknown[]).includes(k) ? (k as PostKind) : null);
-  const make = (who: Author, kind: PostKind, text: string): Post => ({ id: newId("p"), n: seq + 1, at: now(), by: { conversation: who.conversation, ...(who.handle ? { handle: who.handle } : {}) }, kind, text });
+  const make = (who: Author, kind: PostKind, text: string, call?: Call): Post => ({ id: newId("p", call), n: seq + 1, at: now(), by: { conversation: who.conversation, ...(who.handle ? { handle: who.handle } : {}) }, kind, text });
   const recent = (at: number) => { const d = now() - at; return d >= 0 && d < DEDUPE_MS; };
   /** The same words again from the same conversation within seconds: a retried call, not a second post. */
   const again = (t: Thread, who: Author, text: string, kind: PostKind) => t.posts.find((p) => convOf(p.by) === who.conversation && p.text === text && p.kind === kind && recent(p.at));
@@ -329,8 +330,11 @@ export function openBoard(o: BoardOptions) {
     threads.delete(old.id);
     return true;
   }
-  /** Start a thread. `like`: open threads whose titles say nearly the same. */
-  function post(input: { title?: unknown; text?: unknown; scope?: unknown; kind?: unknown }, who: Author, scopes: Set<string>): R<{ thread: Thread; like: Thread[]; warn?: string }> {
+  /** Start a thread. `like`: open threads whose titles say nearly the same. `call`: a tool's (tools/calls.ts): what it posted
+   *  before its host was stopped is what it posts. */
+  function post(input: { title?: unknown; text?: unknown; scope?: unknown; kind?: unknown }, who: Author, scopes: Set<string>, call?: Call): R<{ thread: Thread; like: Thread[]; warn?: string }> {
+    const there = call?.again ? threads.get(newId("t", call)) : undefined;
+    if (there) return { ok: true, thread: there, like: [], ...said(typeof input.text === "string" && mask(input.text) !== input.text) };
     const scope = input.scope ?? "host", kind = kindOf(input.kind);
     if (!kind) return no(`kind is one of ${POST_KINDS.join(", ")}`);
     if (named(who, String(scope))) return no(NAMED);
@@ -352,17 +356,19 @@ export function openBoard(o: BoardOptions) {
     const twin = like.find((t) => t.title.toLowerCase() === (title as string).toLowerCase());
     if (twin) return no(`there's an open thread with this title, ${twin.id}: read it (board_read) and reply there`);
     if (scope !== "global" && !room()) return no(full);
-    const p = make(who, kind, text as string);
-    const t: Thread = { id: newId("t"), title: title as string, scope, created: p.at, updated: p.at, posts: [p] };
+    const p = make(who, kind, text as string, call);
+    const t: Thread = { id: newId("t", call), title: title as string, scope, created: p.at, updated: p.at, posts: [p] };
     const kept = keep(t, [{ kind: "post", data: { post: p.id, title, kind, text: p.text } }], who);
     if (!kept) return no(NOT_KEPT);
     counted(who);
     return { ok: true, thread: kept, like, ...warn };
   }
 
-  function reply(id: unknown, input: { text?: unknown; kind?: unknown }, who: Author, scopes: Set<string>): R<{ thread: Thread; post: Post; warn?: string }> {
+  function reply(id: unknown, input: { text?: unknown; kind?: unknown }, who: Author, scopes: Set<string>, call?: Call): R<{ thread: Thread; post: Post; warn?: string }> {
     const t = seen(id, scopes), kind = kindOf(input.kind);
     if (!t) return noThread(id);
+    const there = call?.again ? t.posts.find((p) => p.id === newId("p", call)) : undefined;
+    if (there) return { ok: true, thread: t, post: there, ...said(typeof input.text === "string" && mask(input.text) !== input.text) };
     if (!kind) return no(`kind is one of ${POST_KINDS.join(", ")}`);
     if (t.untrusted) return no(changed);
     if (named(who, t.scope)) return no(NAMED);
@@ -373,7 +379,7 @@ export function openBoard(o: BoardOptions) {
     if (why) return no(why);
     // (its result, board_done's, still goes in a full one)
     if (t.posts.length >= POSTS_MAX) return no(`that thread has its ${POSTS_MAX} posts: start a new one that sums it up`);
-    const p = make(who, kind, text as string), next = { ...t, updated: p.at, posts: [...t.posts, p] }, kept = keep(next, [{ kind: "post", data: { post: p.id, kind, text: p.text } }], who);
+    const p = make(who, kind, text as string, call), next = { ...t, updated: p.at, posts: [...t.posts, p] }, kept = keep(next, [{ kind: "post", data: { post: p.id, kind, text: p.text } }], who);
     if (!kept) return notKept(t);
     counted(who);
     return { ok: true, thread: kept, post: p, ...warn };
@@ -405,7 +411,8 @@ export function openBoard(o: BoardOptions) {
   }
 
   /** End a thread, with its result as the last post: by the agent that has it, or the one that started it. */
-  function done(id: unknown, text: unknown, who: Author, scopes: Set<string>): R<{ thread: Thread; warn?: string }> {
+  /** `call`: a tool's (tools/calls.ts): its result, if it came to be there before its host was stopped, isn't posted again. */
+  function done(id: unknown, text: unknown, who: Author, scopes: Set<string>, call?: Call): R<{ thread: Thread; warn?: string }> {
     const t = seen(id, scopes);
     if (!t) return noThread(id);
     if (t.untrusted) return no(changed);
@@ -414,7 +421,8 @@ export function openBoard(o: BoardOptions) {
     if (c ? c.by.conversation !== who.conversation : t.title === NO_START || convOf(t.posts[0].by) !== who.conversation) return no(c ? `${nameOf(c.by)} has it: reply there` : "claim it first (board_claim): only the agent that has a thread, or the one that started it, ends it");
     const why = named(who, t.scope) ? NAMED : refusal(who, text);
     if (why) return no(why);
-    const result = mask(text as string), p = make(who, "note", result), next: Thread = { ...t, updated: p.at, posts: [...t.posts, p], done: { by: p.by, at: p.at } }, kept = keep(next, [{ kind: "post", data: { post: p.id, kind: "note", text: p.text } }, { kind: "done", data: {} }], who);
+    const there = call?.again ? t.posts.find((p) => p.id === newId("p", call)) : undefined;
+    const result = mask(text as string), p = there ?? make(who, "note", result, call), next: Thread = { ...t, updated: p.at, posts: there ? t.posts : [...t.posts, p], done: { by: p.by, at: p.at } }, kept = keep(next, [...(there ? [] : [{ kind: "post" as const, data: { post: p.id, kind: "note", text: p.text } }]), { kind: "done", data: {} }], who);
     if (!kept) return notKept(t);
     counted(who);
     if (!kept.done) return no("your result is there, but the thread didn't end: read it (board_read)");

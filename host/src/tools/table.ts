@@ -8,6 +8,8 @@
 //   - Results are text, at most MAX_RESULT characters, the cut's note included, so one tool can't flood the agent's
 //     context.
 
+import type { Call } from "./calls.ts";
+
 /** a picture for the agent to see: a PNG, in base64 */
 export type ToolImage = { data: string; mimeType: "image/png" };
 export type ToolResult = { text: string; isError?: boolean; images?: ToolImage[] };
@@ -15,7 +17,12 @@ export type ToolSpec = {
   name: string;
   description: string;
   inputSchema: Record<string, unknown>;
-  handler: (chat: string, args: Record<string, unknown>) => ToolResult | string | Promise<ToolResult | string>;
+  handler: (chat: string, args: Record<string, unknown>, call?: Call) => ToolResult | string | Promise<ToolResult | string>;
+  /** What a second run of the same call does, whose host was stopped in the first (calls.ts). "reads": it only looks, and
+   *  runs nothing of anybody's, so nobody can tell that it was run twice. "once": it finds what the first did, by the call's
+   *  id or as it stands now, and does only what's missing. Absent: neither is so, so it isn't run again, and the agent is
+   *  told that nobody knows. */
+  again?: "reads" | "once";
   /** what the tool reaches beyond its conversation, for agents that get it only by the person's choice (an open model,
    *  agents/openmodel/tools.ts): "gh" (GitHub, as this host's sign-in), "chats" (the host's other conversations),
    *  "messages" (writes to other agents), "memory" (brings in others' notes and the person's briefs), "run" (runs a
@@ -69,6 +76,8 @@ export class ToolTable {
   names() { return [...this.tools.keys()]; }
   /** what a tool uses (its tags); undefined: it says nothing (a strict allowlist never offers it) */
   uses(name: string): readonly string[] | undefined { return this.tools.get(name)?.uses; }
+  /** …and what a second run of a call would do (one there isn't does nothing) */
+  again(name: unknown): "reads" | "once" | undefined { const t = typeof name === "string" ? this.tools.get(name) : undefined; return t ? t.again : "reads"; }
   /** The tools tagged with one use, e.g. "gh": for a driver that must leave them out. */
   using(what: string) { return [...this.tools.values()].filter((t) => t.uses?.includes(what)).map((t) => t.name); }
   /** Each tool with what it reaches (`uses`), for an agent whose tools are filtered by it; as `chat`'s agent is told of
@@ -78,7 +87,7 @@ export class ToolTable {
   list() { return [...this.tools.values()].map(({ name, description, inputSchema }) => ({ name, description, inputSchema })); }
 
   /** One call, for `chat`: always a result, never a throw. */
-  async call(chat: string, name: unknown, args: unknown): Promise<ToolResult> {
+  async call(chat: string, name: unknown, args: unknown, call?: Call): Promise<ToolResult> {
     const t = typeof name === "string" ? this.tools.get(name) : undefined;
     if (!t) return { text: `There is no tool ${typeof name === "string" ? name.slice(0, 64) : "by that name"} on this host.`, isError: true };
     // (no arguments at all is an empty object; anything else must be one)
@@ -87,7 +96,7 @@ export class ToolTable {
     const bad = argsProblem(t.inputSchema, a as Record<string, unknown>);
     if (bad) return { text: `${t.name}: ${bad}.`, isError: true };
     try {
-      const r = await t.handler(chat, a as Record<string, unknown>);
+      const r = await t.handler(chat, a as Record<string, unknown>, call);
       const out = typeof r === "string" ? { text: r } : r;
       return { text: capped(shown(out?.text ?? "")), ...(out?.isError ? { isError: true } : {}), ...(out?.images?.length ? { images: out.images } : {}) };
     } catch (e) {

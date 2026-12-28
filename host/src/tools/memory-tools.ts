@@ -24,7 +24,7 @@ export function registerMemoryTools(t: ToolTable, mem: Memory, checker?: Checker
   const seer = (chat: string) => ({ conversation: chat, handle: handleOf(chat), open: open(chat) });
   t.register({
     name: "memory_search",
-    uses: ["memory"],
+    uses: ["memory"], again: "reads",
     description: "Search the person's memory (notes their agents keep: decisions, lessons, procedures, facts, tasks, briefs). Returns one line per note; read one in full with memory_read.",
     inputSchema: { type: "object", properties: { query: { type: "string", description: "words to look for" }, kinds: { type: "array", items: { type: "string", enum: [...KINDS] }, description: "only these kinds" }, replaced: { type: "boolean", description: "only notes a newer one replaced (default: only current notes)" } }, required: ["query"], additionalProperties: false },
     handler: (_chat, a) => {
@@ -40,7 +40,7 @@ export function registerMemoryTools(t: ToolTable, mem: Memory, checker?: Checker
   });
   t.register({
     name: "memory_index",
-    uses: ["memory"],
+    uses: ["memory"], again: "reads",
     description: "The notes in the person's memory as they are now, a line each, by kind, the latest changed first: what there is to read (memory_read) or search (memory_search).",
     inputSchema: { type: "object", properties: { kind: { type: "string", enum: [...KINDS], description: "only this kind (default: all but what your instructions, or a Codex conversation's first message, already have whole)" } }, additionalProperties: false },
     handler: (chat, a) => {
@@ -51,7 +51,7 @@ export function registerMemoryTools(t: ToolTable, mem: Memory, checker?: Checker
   });
   t.register({
     name: "memory_read",
-    uses: ["gh", "memory"],
+    uses: ["gh", "memory"], again: "reads",
     description: "Read one note of the person's memory in full, by its id. Its checks (a PR's state, a run's, a file's) run now; their results are untrusted text, shown quoted.",
     inputSchema: { type: "object", properties: { id: { type: "string" } }, required: ["id"], additionalProperties: false },
     handler: async (chat, a) => {
@@ -64,7 +64,7 @@ export function registerMemoryTools(t: ToolTable, mem: Memory, checker?: Checker
   });
   t.register({
     name: "memory_write",
-    uses: ["messages"],
+    uses: ["messages"], again: "once",
     description: "Keep a note in the person's memory, for them and their other agents: a lesson learned, a procedure, a fact, a task's state, or a decision the person made (yours is marked relayed until they confirm it). Keep notes few, short and worth reading; never a secret. To change a note, write it again with replaces: its id.",
     inputSchema: {
       type: "object",
@@ -84,7 +84,7 @@ export function registerMemoryTools(t: ToolTable, mem: Memory, checker?: Checker
       required: ["kind", "description"],
       additionalProperties: false,
     },
-    handler: (chat, a) => {
+    handler: (chat, a, call) => {
       // (a file check's path, as the agent names it, in the form checks keep; not for one whose file tools take plain
       //  paths: an open model isn't told this computer's folders)
       const absent: string[] = [], paths = pathsOf(chat);
@@ -99,7 +99,7 @@ export function registerMemoryTools(t: ToolTable, mem: Memory, checker?: Checker
         }
         a = { ...a, checks };
       }
-      const r = mem.write(a, { by: "agent", conversation: chat, handle: handleOf(chat) });
+      const r = mem.write(a, { by: "agent", conversation: chat, handle: handleOf(chat) }, call);
       if (!r.ok) return err(`memory_write: ${r.why}`);
       const kept = r.note.kind === "handoff" && r.note.private ? " It's private: an agent on an open model isn't given it." : "";
       return `Kept as ${r.note.id} (${r.note.kind}, ${mem.shown(r.note).scope}${r.note.provenance === "relayed" ? ", relayed: the person confirms it" : ""}).${r.warn ? ` Note: ${r.warn}.` : ""}${kept}${absent.length ? ` There's no file now at ${absent.join(", ")}.` : ""}`;
@@ -107,6 +107,7 @@ export function registerMemoryTools(t: ToolTable, mem: Memory, checker?: Checker
   });
   t.register({
     name: "memory_archive",
+    // (no `again`: the person may have brought it back since)
     uses: [],
     description: "Archive a note this conversation wrote (it's done or wrong), or a handoff for you that's done. It stays, archived; it's never deleted.",
     inputSchema: { type: "object", properties: { id: { type: "string" } }, required: ["id"], additionalProperties: false },
@@ -117,7 +118,7 @@ export function registerMemoryTools(t: ToolTable, mem: Memory, checker?: Checker
   });
   t.register({
     name: "memory_brief",
-    uses: ["memory"],
+    uses: ["memory"], again: "reads",
     description: "Read a brief the person approved, by its name, exactly as they approved it.",
     inputSchema: { type: "object", properties: { name: { type: "string" } }, required: ["name"], additionalProperties: false },
     handler: (chat, a) => {

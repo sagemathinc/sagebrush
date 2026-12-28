@@ -488,8 +488,11 @@ C.stopAll();
       const L = Q.get(c.id);
       ok(receipts(L, "w2").join() === "queued" && Q.list().find((x) => x.id === c.id).queued === 1 && Q.messageState(c.id, "w2")?.state === "queued" && Q.send(c.id, { id: "w2", text: "after that" }) === "duplicate", `${agent}, ${how} with a message queued: it still waits, and the same id again is a duplicate`, receipts(L, "w2"));
       const ends = () => L.after(0, 1e9).filter((e) => e.params.turn_id === turn1 && ["turn_error", "turn_finished"].includes(e.params.event?.type)).map((e) => e.params.event.code ?? e.params.event.outcome);
-      ok(ends().join() === "host_stopped,error", `…the turn that ran is ended, and says the host stopped`, ends());
+      // (under keepers it goes on over the host's stop; the crash's copy hasn't its agent)
+      const goesOn = agent === "claude" && how === "stopAll" && globalThis.KEPT === "on";
+      if (!goesOn) ok(ends().join() === "host_stopped,error", `…the turn that ran is ended, and says the host stopped`, ends());
       Q.resume();
+      if (goesOn) { await until(() => ends().length); ok(ends().join() === "completed", "…the turn that ran goes on to its own end", ends()); }
       await until(() => ranAgain(L, "w2", "after that")); await until(() => !Q.isRunning(c.id));
       const twice = () => new Set(L.after(0, 1e9).filter((e) => e.params.event?.text?.endsWith("reply to: after that")).map((e) => e.params.turn_id)).size;
       ok(twice() === 1 && receipts(L, "w2").join() === "queued,started" && Q.send(c.id, { id: "w2", text: "after that" }) === "duplicate", "…once the host is up it runs, once, and it's answered", receipts(L, "w2"));
@@ -497,7 +500,7 @@ C.stopAll();
       if (how === "crash") { const n = L.last, Q3 = R(crashDir); Q3.resume(); await sleep(100); ok(Q3.get(c.id).last === n && !Q3.isRunning(c.id), "…and the next start finds nothing more to say or run"); Q3.stopAll(); }
       Q.stopAll();
       Q = how === "crash" ? R(crashDir) : R();
-      ok(Q.get(c.id).after(0, 1e9).filter((e) => e.params.turn_id === turn1 && e.params.event?.code === "host_stopped").length === 1, "…said once, however often the host starts");
+      ok(Q.get(c.id).after(0, 1e9).filter((e) => e.params.turn_id === turn1 && e.params.event?.code === "host_stopped").length === (goesOn ? 0 : 1), "…said once, however often the host starts");
       Q.stopAll();
     }
     });
@@ -633,14 +636,15 @@ C.stopAll();
   for (const agent of ["claude", "codex"]) await part(`round 4: ${agent}, steers`, async () => {
     const D5 = join(home, `r4-${agent}`);
     const Q = R3(D5);
-    let onSteer = null;
+    let onSteer = null, now = null;
     const drv = Q[agent], turnOf = drv.turn.bind(drv);
-    drv.turn = (...a) => { const t = turnOf(...a), steer = t.steer.bind(t); t.steer = (x) => (onSteer ? onSteer(x, steer) : steer(x)); return t; };
+    drv.turn = (...a) => { const t = now = turnOf(...a), steer = t.steer.bind(t); t.steer = (x) => (onSteer ? onSteer(x, steer) : steer(x)); return t; };
     const c = Q.create(agent, "steers");
     const L = Q.get(c.id), live = join(L.dir, "live.jsonl");
     // (how many times the agent answered `text`, each answer its own message)
     const answered = (text) => new Set(L.after(0, 1e9).filter((e) => e.params.event?.type === "text_delta" && e.params.event.text.endsWith(`: ${text}`)).map((e) => e.params.event.message)).size;
-    const slow = async (id, text) => { Q.send(c.id, { id, text }); await sleep(400); };
+    // (until it can be steered: on a busy machine its agent begins later)
+    const slow = async (id, text) => { now = null; Q.send(c.id, { id, text }); await sleep(400); await until(() => now?.canSteer()); };
     Q.send(c.id, { id: "v0", text: "hello" });
     await until(() => finishedTurns(L).length === 1 && !Q.isRunning(c.id));
 
@@ -661,8 +665,11 @@ C.stopAll();
     onSteer = (x, steer) => { onSteer = null; limitWrites(live); return steer(x); };
     r = null; err = null;
     try { r = Q.send(c.id, { id: "s2", text: "steer two", steer: true }); } catch (x) { err = x; } finally { restoreWrites(); onSteer = null; }
-    ok(r === "delivered", `${agent}: a steer given to the agent, its "delivered" not written: 'delivered'`, { r, err: err?.message });
-    ok(Q.send(c.id, { id: "s2", text: "steer two", steer: true }) === "duplicate", "…the same id again: a duplicate");
+    // (under keepers what it's given goes through a file too, which that keeps from being written: it isn't given it, and that's said)
+    const held = agent === "claude" && !!globalThis.KEPT;
+    if (held) ok(r === null && /wasn't taken/.test(err?.message ?? ""), `${agent}: a steer that nothing can be written of: an error`, { r, err: err?.message });
+    else ok(r === "delivered", `${agent}: a steer given to the agent, its "delivered" not written: 'delivered'`, { r, err: err?.message });
+    { const r = Q.send(c.id, { id: "s2", text: "steer two", steer: true }); ok(r === (held ? "delivered" : "duplicate"), held ? "…the same id again: taken" : "…the same id again: a duplicate", r); }
     ok(Q.send(c.id, { id: "s3", text: "steer three", steer: true }) === "delivered" && Q.send(c.id, { id: "s3", text: "steer three", steer: true }) === "duplicate", "…a steer delivered with every write: the same id again, a duplicate");
     await until(() => !Q.isRunning(c.id) && answered("steer two") >= 1 && answered("steer three") >= 1);
     await until(() => !Q.isRunning(c.id));
@@ -703,10 +710,10 @@ C.stopAll();
       if (!fsizeOk) { ok(true, `${label}: skipped (needs prlimit for RLIMIT_FSIZE)`); return; }
       const D6 = join(home, `r5-${agent}-${what === "refuses it" ? "refused" : "cant"}-${restart ? "restart" : "live"}`);
       let Q = R3(D6);
-      let mode = null;
+      let mode = null, now = null;
       const drv = Q[agent], turnOf = drv.turn.bind(drv);
       drv.turn = (...a) => {
-        const t = turnOf(...a), steer = t.steer.bind(t), can = t.canSteer?.bind(t);
+        const t = now = turnOf(...a), steer = t.steer.bind(t), can = t.canSteer?.bind(t);
         t.canSteer = () => (mode === "cant" ? false : can ? can() : true);
         t.steer = (x) => (mode ? false : steer(x));
         return t;
@@ -717,7 +724,7 @@ C.stopAll();
       Q.send(c.id, { id: "v0", text: "hello" });
       await until(() => finishedTurns(L).length === 1 && !Q.isRunning(c.id));
       Q.send(c.id, { id: "v1", text: "slow work" });
-      await sleep(400);
+      await sleep(400); await until(() => now?.canSteer());
       mode = what === "refuses it" ? "refuse" : "cant";
       hook = (e) => { if (e.method === "chat.message" && e.params.id === "s1") { hook = null; limitWrites(join(L.dir, "live.jsonl"), 250); } };
       let r = null, err = null;
@@ -803,7 +810,7 @@ C.stopAll();
     // (found, and its agent has the message: killed then, it isn't given it again, also where the disk was full as what's
     //  kept of its wait was to go)
     let wait; const D7 = join(home, "chats-r7"), waits = (d) => join(d, f.id, "waiting.json"), F = R3(D7, { prepare: () => async () => { wait = readFileSync(waits(D7)); } }), f = F.create("claude", "found");
-    F.send(f.id, { id: "f1", text: "slow and once" }); await until(() => F.get(f.id).after(0, 1e9).at(-1).params.event?.type === "turn_info", 3000);
+    F.send(f.id, { id: "f1", text: "slow and once" }); await until(() => F.get(f.id).after(0, 1e9).some((e) => e.params.event?.type === "turn_info"));
     cpSync(D7, `${D7}-killed`, { recursive: true }); writeFileSync(waits(`${D7}-killed`), wait); await until(() => !F.isRunning(f.id)); F.stopAll();
     const F2 = R3(`${D7}-killed`); F2.resume();
     ok(!F2.isRunning(f.id) && F2.get(f.id).after(0, 1e9).some((e) => e.params.event?.code === "host_stopped"), "killed once its agent, looked for first, had the message: cut off, and not given it again");
@@ -812,7 +819,8 @@ C.stopAll();
     const D8 = join(home, "chats-r8"), G = R3(D8, { prepare: () => async () => {}, augment: (_m, _t, given) => { if (!existsSync(`${D8}-killed`)) cpSync(D8, `${D8}-killed`, { recursive: true }); return given; } }), g = G.create("claude", "being given");
     G.send(g.id, { id: "g1", text: "just once" }); await until(() => answers(G.get(g.id), "just once") === 1); await until(() => !G.isRunning(g.id)); G.stopAll();
     const G2 = R3(`${D8}-killed`); G2.resume();
-    ok(!G2.isRunning(g.id) && G2.get(g.id).after(0, 1e9).some((e) => e.params.event?.code === "host_stopped"), "killed as its agent was being given it: cut off, and not given it again");
+    if (globalThis.KEPT === "on") ok(await until(() => answers(G2.get(g.id), "just once") === 1, 5000) && !G2.get(g.id).after(0, 1e9).some((e) => e.params.event?.code === "host_stopped"), "killed just before its agent was given it: the turn begins again, and it's given it", receipts3(G2.get(g.id), "g1"));
+    else ok(!G2.isRunning(g.id) && G2.get(g.id).after(0, 1e9).some((e) => e.params.event?.code === "host_stopped"), "killed as its agent was being given it: cut off, and not given it again");
     G2.stopAll();
     const Q2 = R3(D6); Q2.resume();
     await until(() => answers(Q2.get(c.id), "still looking") === 1); await until(() => !Q2.isRunning(c.id));
@@ -849,9 +857,16 @@ C.stopAll();
     // (stopped in its order, not killed: the turn's end is in its log already, and guidance its agent hadn't read runs too)
     const Q8 = R3(D6); Q8.send(c.id, { id: "kd", text: "slow" }); await until(() => Q8.get(c.id).after(0, 1e9).at(-1).params.event?.type === "turn_info", 3000);
     const on = Q8.send(c.id, { id: "ke", text: "one more thing", context: "f.md", steer: true }); Q8.stopAll(); await until(() => !Q8.isRunning(c.id));
+    // (it takes it a moment later, on a busy machine well after the host is gone; or the host went before its keeper had it:
+    //  then it never had it)
+    let had = false;
+    if (globalThis.KEPT && globalThis.KEPT !== "on") { const at = join(home, "codex-home", "projects"); had = !!await until(() => readdirSync(at, { recursive: true }).some((f) => f.endsWith(`${Q8.get(c.id).meta.session}.jsonl`) && readFileSync(join(at, f), "utf8").includes("one more thing")), 10_000); }
     const ends = Q8.get(c.id).after(0, 1e9).filter((e) => e.params.event?.type === "turn_finished").at(-1).params.event.outcome; R3(D6).stopAll();
     const Q9 = R3(D6, note); Q9.resume();
-    ok(on === "delivered" && ends === "error" && await until(() => answers(Q9.get(c.id), "one more thing (open: f.md)") === 1, 5000), "guidance the agent of a turn the host cut off hadn't read: it runs at the next start, however often the host starts before", [on, ends, receipts3(Q9.get(c.id), "ke")]);
+    if (globalThis.KEPT === "on") ok(on === "delivered" && await until(() => answers(Q9.get(c.id), "one more thing") === 1, 5000), "guidance the agent of a turn hadn't read as the host stopped: read as that goes on", [on, receipts3(Q9.get(c.id), "ke")]);
+    // (…and where the computer went down only after its agent had read it, its record says so)
+    else if (globalThis.KEPT) ok(on === "delivered" && (had ? receipts3(Q9.get(c.id), "ke").at(-1) === "read" && answers(Q9.get(c.id), "one more thing (open: f.md)") === 0 : await until(() => answers(Q9.get(c.id), "one more thing (open: f.md)") === 1, 5000)), "guidance the agent of a turn had read as the computer went down: read, and not given again (one it never had is given then)", [had, on, receipts3(Q9.get(c.id), "ke")]);
+    else ok(on === "delivered" && ends === "error" && await until(() => answers(Q9.get(c.id), "one more thing (open: f.md)") === 1, 5000), "guidance the agent of a turn the host cut off hadn't read: it runs at the next start, however often the host starts before", [on, ends, receipts3(Q9.get(c.id), "ke")]);
     await until(() => !Q9.isRunning(c.id)); Q9.stopAll();
     Q4.stopAll();
   });
@@ -869,7 +884,7 @@ C.stopAll();
     if (how === "the host starts again") { Q.stopAll(); Q = R3(at, note); Q.resume(); } else Q.paused = null;
     await until(() => answers(Q.get(id), "and then (open: b.md)") === 1, 8000); await until(() => !Q.isRunning(id));
     const ends = log().filter((e) => ["turn_error", "turn_finished"].includes(e.params.event?.type)).map((e) => e.params.event.code ?? e.params.event.outcome), n = began();
-    ok(st === "delivered" && ends.join() === "host_stopped,error,completed,completed,completed,completed" && log().filter((e) => e.method === "chat.message" && /^on-/.test(e.params.id)).length === 1 && answers(Q.get(id), "on that (open: a.md)") === 1 && answers(Q.get(id), "and then (open: b.md)") === 1 && !log().some((e) => e.params.state === "dropped" && e.params.id !== "never-came"), `…its turn is cut off, and says so, and goes on; what waited runs, in its order and once, with what was open`, [st, ends, ["n2", "n3", "n4"].map((m) => receipts3(Q.get(id), m).join())]);
+    ok(st === "delivered" && ends.join() === (globalThis.KEPT ? "completed,completed,completed" : "host_stopped,error,completed,completed,completed,completed") && log().filter((e) => e.method === "chat.message" && /^on-/.test(e.params.id)).length === (globalThis.KEPT ? 0 : 1) && answers(Q.get(id), "on that (open: a.md)") === 1 && answers(Q.get(id), "and then (open: b.md)") === 1 && !log().some((e) => e.params.state === "dropped" && e.params.id !== "never-came"), `${globalThis.KEPT ? "…its turn goes on" : "…its turn is cut off, and says so, and goes on"}; what waited runs, in its order and once, with what was open`, [st, ends, ["n2", "n3", "n4"].map((m) => receipts3(Q.get(id), m).join())]);
     Q.stopAll(); const Z = R3(at, note); Z.resume();
     ok(!Z.isRunning(id) && began() === n && !existsSync(join(at, id, "waiting.json")), "…and not again after another start", began()); Z.stopAll();
   });
@@ -934,7 +949,7 @@ await part("the verbs", async () => {
   // (a catch-up page over the channel: big events don't make the reply too big for it)
   const LW = C2.get(id);
   for (let i = 0; i < 30; i++) LW.append("chat.message", { id: `big${i}`, text: "文".repeat(64_000) });
-  const big = await client.call("chat.events", { conversation: id, after: 0 });
+  const big = await client.call("chat.events", { conversation: id, after: 0 }, 30_000);
   ok(big.result && big.result.events.length > 0 && big.result.events.length < big.result.last, "chat.events over big events: a page that fits the channel (fewer events, ask again for the rest)", big.error ?? big.result?.events.length);
   const slow = await client.call("chat.send", { conversation: id, id: "w2", text: "slow one" });
   await sleep(200);
@@ -1120,5 +1135,36 @@ for (const agent of ["claude", "codex"]) await part(`${agent} not signed in on t
     }
   } finally { Date.now = clock; }
   C3.stopAll(); delete process.env.STUB_OUT; execFileSync("rm", ["-f", sign]);
+});
+// ---- the person's message into a turn whose program goes on without its host (keeper/), which was killed before it went:
+//      from the next start on it's a message that waits, also in the moment before it goes
+await part("on its way into a turn that goes on", async () => {
+  const home9 = join(home, "on-its-way"), work = join(home9, "work"); mkdirSync(work, { recursive: true });
+  let n = 0;
+  for (const [what, act, want] of [
+    ["the host is up again: it goes into that turn, once", () => {}, { into: ["and this"], turns: 1, m1: "delivered", took: "running" }],
+    ["…and the person's Stop, at once: it's dropped with that turn, and begins none", (C, id, turn) => C.interrupt(id, turn), { into: [], turns: 1, m1: "dropped", took: "over" }],
+    ["…or it's taken back at once: it doesn't go", (C, id) => C.withdraw(id, "m1") === "withdrawn", { into: [], turns: 1, m1: "dropped", took: "running" }],
+    ["…or that turn is over at once: it begins the next one", (_C, _id, _t, end) => { end("completed"); return true; }, { into: [], turns: 2, m1: "started", took: "running" }],
+  ]) {
+    const at = join(home9, String(++n)), into = []; let turn = "", end = null;
+    const make = (dir) => new Chats({ dir, alone: true, onEvent: () => {}, account: () => ({ id: "default", configDir: home9 }), claude: { cwd: work, bin: () => { throw new Error("no program here"); }, privateDir: home9, mcp: () => "{}", system: "", keepers: { root: join(home9, "none"), log() {} } }, codex: { cwd: work, bin: () => "", overrides: [] } });
+    const turnOf = (id, emit, steer) => { let over; const t = { id, ended: false, done: new Promise((r) => (over = r)), canSteer: () => !t.ended, steer, interrupt: () => end("interrupted") }; end = (outcome) => { if (t.ended) return; t.ended = true; emit({ type: "turn_finished", outcome, at: [1, 9, 0] }); over(outcome); }; return t; };
+    // (each new turn has its words at once)
+    const turns = (steer) => ({ mark: () => ({ boot: "x", size: 0, at: Date.now() }), turn: (_c, id, prompt, emit, _a, _m, handing) => { turn = id; emit({ type: "turn_started" }); handing(prompt); return turnOf(id, emit, steer); } });
+    const A = make(at); Object.assign(A.driver("claude"), turns(() => { cpSync(at, `${at}-cut`, { recursive: true }); return false; }));
+    const { id } = A.create("claude", "t"); A.send(id, { id: "m0", text: "work on it" }); A.send(id, { id: "m1", text: "and this", steer: true }); A.stopAll();
+    const first = A.get(id).after(0, 1e9).find((e) => e.params.event?.type === "turn_started").params.turn_id;
+    // (its driver says that the program is there, and what went into that turn; asked as the conversations are opened)
+    const its = { turn: first, run: 1, account: { id: "default", configDir: home9 }, note: undefined, session: "s", steers: [], gave: true, dropped: false, lost: false };
+    const says = { still: () => its, kept: () => new Set([id]), floored: () => null, goesOn: () => false, leaveOff() {}, wake() {}, takeUp: (_c, emit) => turnOf(first, emit, (text) => { into.push(text); return true; }) };
+    const proto = Object.getPrototypeOf(A.driver("claude")), was = Object.fromEntries(Object.keys(says).map((k) => [k, proto[k]])); let B;
+    try { Object.assign(proto, says); B = make(`${at}-cut`); } finally { Object.assign(proto, was); }
+    Object.assign(B.driver("claude"), says, turns(() => true));
+    B.resume(); const did = act(B, id, first, (o) => end(o)); await sleep(60);
+    const l = B.get(id).after(0, 1e9), is = { into, turns: l.filter((e) => e.params.event?.type === "turn_started").length, m1: l.filter((e) => e.method === "chat.receipt" && e.params.id === "m1").at(-1)?.params.state, took: B.isRunning(id) ? "running" : "over" };
+    ok(did !== false && JSON.stringify(is) === JSON.stringify(want), `a message on its way into a turn that goes on, as the host is killed: ${what}`, [did, is]);
+    B.stopAll();
+  }
 });
 await done();

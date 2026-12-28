@@ -255,6 +255,17 @@ ok(/Never tell the person to run a command/.test(big) && /never as \.ipynb JSON/
   const dot = await strictT.call("write", { path: ".bashrc", content: "evil" }, sig);
   const dot2 = await strictT.call("write", { path: "proj/.git/hooks/pre-commit", content: "evil" }, sig);
   ok(hr1.isError && /host's own folder/.test(hr1.text) && dot.isError && dot2.isError && !existsSync(join(cwd, ".bashrc")), "the host's own folder is never reached by the FILE tools; strict mode refuses dotfiles (.bashrc, .git/hooks)", { hr1: hr1.text, dot: dot.text });
+  // (a host's own lock, which any descriptor of that file closed in its process lets go of: also by a hard link from elsewhere)
+  {
+    const src = new URL("../src/", import.meta.url).pathname, held = join(home, "locked"), c = Bun.spawn([process.execPath, "-e", `
+      import { linkSync } from "node:fs"; import { lockFile, lockFolder } from "${src}lock.ts"; import { openTools } from "${src}agents/openmodel/tools.ts";
+      const l = await lockFolder(${JSON.stringify(held)}), hard = ${JSON.stringify(join(cwd, "hard"))}; linkSync(lockFile(${JSON.stringify(held)}), hard);
+      const r = await openTools("c", { cwd: ${JSON.stringify(cwd)}, strict: () => false, hostDir: ${JSON.stringify(held)} }).call("read", { path: hard }, new AbortController().signal);
+      console.log(JSON.stringify([l.held, r.isError, r.text])); setInterval(() => {}, 1000);`], { stdout: "pipe", stderr: "pipe" });
+    const first = await c.stdout.getReader().read(), [isHeld, refused, text] = JSON.parse(new TextDecoder().decode(first.value ?? new Uint8Array()) || "[]"), { lockFolder } = await import("../src/lock.ts"), other = await lockFolder(held, 0);
+    c.kill(9); await c.exited; rmSync(join(cwd, "hard"), { force: true });
+    ok(isHeld && refused && /host's own folder/.test(text) && other.taken === true, "nor its lock's file, by a hard link from elsewhere: it's held on", [isHeld, refused, text, other]);
+  }
   const leak = await shared.call("run", { command: `base64 -w0 ${join(H0, "open-models.json")}` }, sig);
   ok(!leak.isError && Buffer.from(leak.text.split("\n")[0], "base64").toString() === "secret" && !(await strictT.call("run", { command: "true" }, sig)).text.includes("[exit"), "shared host: run CAN read the host's own folder (as the docs say: scrubbing isn't a boundary); strict mode has no run", leak.text.slice(0, 80));
 }

@@ -258,14 +258,15 @@ runningPrograms(${JSON.stringify(dir)}).endLeft(); setTimeout(() => { writeFileS
   const dir = join(home, "state"), pids = join(home, "pids");
   // (stand-ins that start a command, wait for it, and never answer)
   // (one of them ends as the host does, its command staying)
-  const agent = script("busy-agent", `case "$*" in *--version*) echo "9.9.9"; exit 0;; esac\nsleep 300 </dev/null &\necho "$$ $!" >> ${pids}\ncase "$*" in *app-server*) wait;; *) cat >/dev/null;; esac`);
+  const agent = script("busy-agent", `case "$*" in *--version*) echo "9.9.9"; exit 0;; esac\necho "\${SB_KEEPER:-none}" >> ${pids}.marks\nsleep 300 </dev/null &\necho "$$ $!" >> ${pids}\ncase "$*" in *app-server*) wait;; *) cat >/dev/null;; esac`);
   let port = 0;
   // (what it says is kept, and said if it doesn't come up. Its port was free a moment ago; taken since by something else on
   //  this computer, another is tried)
+  // (with the switch on it's on for this host too: one without it ends what runs under a keeper)
   const start = async () => {
     for (let i = 0; ; i++) {
       port = await freePort();
-      const t0 = Date.now(), p = spawnTracked(process.execPath, [new URL("../src/cli.ts", import.meta.url).pathname, "run", "--dir", dir, "--work", join(home, "w"), "--port", String(port), "--name", "left"], { env: { ...process.env, HOME: home, SB_CLAUDE: agent, SB_CODEX: agent }, stdio: ["ignore", "pipe", "pipe"] });
+      const t0 = Date.now(), p = spawnTracked(process.execPath, [new URL("../src/cli.ts", import.meta.url).pathname, "run", ...(globalThis.KEPT ? ["--keepers=on"] : []), "--dir", dir, "--work", join(home, "w"), "--port", String(port), "--name", "left"], { env: { ...process.env, SB_KEEPER: "a".repeat(24), HOME: home, SB_CLAUDE: agent, SB_CODEX: agent, ...(globalThis.KEPT ? { SB_KEEPER_PROGRAM: process.env.KEEPER } : {}) }, stdio: ["ignore", "pipe", "pipe"] });
       let out = "", last = null;
       for (const f of [p.stdout, p.stderr]) f.on("data", (d) => { out += d; });
       const over = () => p.exitCode !== null || p.signalCode !== null;
@@ -281,15 +282,21 @@ runningPrograms(${JSON.stringify(dir)}).endLeft(); setTimeout(() => { writeFileS
   for (const agent of ["claude", "codex"]) await c.call("chat.send", { conversation: (await c.call("chat.create", { agent })).result.conversation.id, id: `m-${agent}`, text: "work" });
   const list = () => (existsSync(pids) ? readFileSync(pids, "utf8").trim().split(/\s+/).map(Number) : []);
   ok(await until(() => list().length === 4, 15_000) && list().every(alive), "(both agents at work, each with a command)", list());
+  const marks = readFileSync(`${pids}.marks`, "utf8").trim().split("\n");
+  ok(marks.length === 2 && !marks.includes("a".repeat(24)), "a host that another's agent started under a keeper: its own agents don't have that one's mark, which they'd be ended by", marks);
   // (whatever becomes of the host)
   process.on("exit", () => { for (const p of list()) try { process.kill(p, "SIGKILL"); } catch {} });
   await sleep(2500); // (the list is looked over every second)
   const claudes = readFileSync(pids, "utf8").trim().split("\n").map((l) => l.split(" ").map(Number));
   H.kill("SIGKILL"); await until(() => H.signalCode === "SIGKILL");
-  ok(await until(() => claudes.filter(([p]) => !alive(p)).length === 1, 5000), "(one agent ended with it, its command stayed)");
+  if (globalThis.KEPT) { await sleep(1000); ok(claudes.flat().every(alive), "(neither agent ended with it: one's keeper holds its input, the other doesn't look)"); }
+  else ok(await until(() => claudes.filter(([p]) => !alive(p)).length === 1, 5000), "(one agent ended with it, its command stayed)");
   const commands = [list()[1], list()[3]];
   ok(commands.every(alive), "killed outright: its agents' commands still run");
-  await start();
-  ok(await until(() => !list().some(alive), 5000), "started again: what it had left running is ended", list().filter(alive));
+  // (what they never took is given to new ones)
+  const old = list(); await start();
+  // (under keepers Claude Code's isn't left: it goes on, its command too)
+  if (globalThis.KEPT === "on") { await until(() => claudes.some((x) => !x.some(alive)), 5000); await sleep(1500); ok(claudes.filter((x) => x.every(alive)).length === 1 && claudes.filter((x) => !x.some(alive)).length === 1, "started again: what it had left running is ended, and what goes on isn't", claudes.map((x) => x.map(alive))); }
+  else ok(await until(() => !old.some(alive), 5000), "started again: what it had left running is ended", old.filter(alive));
 }
 done();

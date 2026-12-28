@@ -9,7 +9,8 @@
 export type Approval = { what: string; text: string; cwd?: string; why?: string; chat?: string };
 export type Allowed = "once" | "chat" | "no";
 /** Ask the person; aborted when it no longer waits (its answer then counts for nothing). */
-export type Approve = (chat: string, a: Approval, gone: AbortSignal) => Promise<Allowed>;
+/** …`since`: one that outlives the host: its name, the same after a start, and when it was asked. */
+export type Approve = (chat: string, a: Approval, gone: AbortSignal, since?: { key: string; at: number }) => Promise<Allowed>;
 
 export const MAX_APPROVAL = 100_000, MAX_APPROVALS = 20;
 export const REFUSED = "The person said no to this. Don't try another way to do the same: go on without it, or ask them (ask_person).";
@@ -20,7 +21,7 @@ export class Asks {
   private open = new Map<string, { c: AbortController; answer: (r: Allowed, why?: string) => void }>();
   /** when the last one stopped waiting */
   private over = 0;
-  constructor(private approve: Approve | undefined, private chat: string) {}
+  constructor(private approve: Approve | undefined, private chat: string, private since?: (id: string) => { key: string; at: number }) {}
   /** Whether its program waits for the person, or did less than `ms` ago: silent, it isn't done. */
   waited(ms: number) { return this.open.size > 0 || Date.now() - this.over < ms; }
   /** `answer` is called once with what the person said, or with a refusal and why; never after cancel() or end(). */
@@ -30,8 +31,10 @@ export class Asks {
     const c = new AbortController();
     this.open.set(id, { c, answer });
     const done = (r: Allowed, why?: string) => { if (this.open.get(id)?.c !== c) return; this.open.delete(id); this.over = Date.now(); answer(r === "chat" && !a.chat ? "once" : r, why); };
-    this.approve(this.chat, a, c.signal).then((r) => done(r, REFUSED), () => done("no", UNASKED.none));
+    this.approve(this.chat, a, c.signal, ...(this.since ? [this.since(id)] : [])).then((r) => done(r, REFUSED), () => done("no", UNASKED.none));
   }
+  /** What was answered before this host's start, again. */
+  given(id: string, r: Allowed, why?: string) { const x = this.open.get(id); if (x) { this.cancel(id); x.answer(r, why); } }
   /** Its program no longer waits for this one. */
   cancel(id: string) { const x = this.open.get(id); if (x) { this.open.delete(id); this.over = Date.now(); x.c.abort(); } }
   /** The program is gone: nothing is answered. */

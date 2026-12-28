@@ -15,6 +15,7 @@ import { shownFile, SHOWN_MAX } from "../agents/shown.ts";
 import { agentEnv } from "../agents/turn.ts";
 import { FsError, type Place } from "../files/place.ts";
 import { regularBytes } from "../files/regular.ts";
+import type { Call } from "./calls.ts";
 import type { registerFileTools } from "./file-tools.ts";
 import type { ToolImage, ToolTable } from "./table.ts";
 
@@ -33,7 +34,9 @@ export type CheckToolsOptions = {
   /** whether the conversation's agent is held back (any mode but the default) */
   held: (chat: string) => boolean;
   /** a file shown in the conversation's running turn; false: none runs */
-  show: (chat: string, event: Record<string, unknown>) => boolean;
+  show: (chat: string, event: Record<string, unknown>, call?: Call) => boolean;
+  /** that call showed it already, before its host was stopped */
+  shown: (chat: string, call?: Call) => boolean;
   onProcess?: (pid: number | undefined, runs: boolean) => void;
   limits?: Partial<typeof LIMITS>;
 };
@@ -82,6 +85,7 @@ export function registerCheckTools(t: ToolTable, o: CheckToolsOptions) {
 
   t.register({
     name: "latex_build",
+    again: "reads",
     description: "Build a .tex file and see it, as the person's LaTeX editor shows it: whether it built, each error and warning with its file and line, how many pages (or beamer frames), and one of them as a picture (page: which; the first if you don't say). Nothing is written beside the document. After you change a .tex, build it, look at the page, and tell the person what the build said.",
     inputSchema: { type: "object", properties: { path: ADDR, page: { type: "integer" } }, required: ["path"], additionalProperties: false },
     handler: answer(async (a, chat) => {
@@ -109,6 +113,7 @@ export function registerCheckTools(t: ToolTable, o: CheckToolsOptions) {
     }),
   });
 
+  // (no `again`: its cells may do anything, so they're never run twice for one call)
   t.register({
     name: "notebook_check",
     description: "Run the code cells of a notebook (.ipynb) as its Run does, in its folder, and hear which failed and why. The file isn't changed: no outputs are written into it. timeout_s: how long one cell may take (60 if you don't say). After you change a notebook, check it and tell the person what it said.",
@@ -129,10 +134,13 @@ export function registerCheckTools(t: ToolTable, o: CheckToolsOptions) {
 
   t.register({
     name: "open",
+    again: "once",
     description: "Show the person a file, beside this chat. Then name it by its address in your message.",
     inputSchema: { type: "object", properties: { path: ADDR }, required: ["path"], additionalProperties: false },
-    handler: answer((a, chat) => {
-      const r = resolve(a.path), st = o.place.stat(r.abs);
+    handler: answer((a, chat, call) => {
+      const r = resolve(a.path);
+      if (o.shown(chat, call)) return `${r.addr} is shown to the person, beside this chat.`;
+      const st = o.place.stat(r.abs);
       // (a pipe or a device is none, though it's listed as one)
       if ((st.target ?? st.kind) !== "file" || !statSync(r.abs).isFile()) throw new FsError(`${r.addr} isn't a file: only a file is shown beside the chat`);
       // (as the page finds it: by its real path where that's in the home folder too, or in the working folder)
@@ -141,7 +149,7 @@ export function registerCheckTools(t: ToolTable, o: CheckToolsOptions) {
       // (in the home folder the page reads the file itself; elsewhere it can't, and has the text that goes with this)
       const text = !shared && st.size <= SHOWN_MAX && regularBytes(real, SHOWN_MAX)?.includes(0) === false, ev = shownFile(abs, root, text);
       if (!ev) throw new FsError(`${r.addr} can't be shown`);
-      if (!o.show(chat, { ...ev, open: true })) throw new FsError("it can only be shown while your turn runs");
+      if (!o.show(chat, { ...ev, open: true }, call)) throw new FsError("it can only be shown while your turn runs");
       return `${r.addr} is shown to the person, beside this chat.`;
     }),
   });

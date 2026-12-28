@@ -36,6 +36,7 @@ import { channelOf, originOf, runOptions, siteNotAllowed } from "../options.ts";
 import { OWN_FOLDER } from "../agents/folder.ts";
 import { readState, writeFileAtomic, writeState, type StateFormat } from "../state-file.ts";
 import { DELEGATED_ENV } from "../share.ts";
+import { endKept, keeperProgram, kept } from "../keeper/program.ts";
 import { SERVICE_ENV } from "./admin.ts";
 import { awayFrom, command, inContainer, lines, lingerText, lingering, linkText, noBusText, relayOffText, noUserBus, shellWord, userName } from "./advice.ts";
 import { adminCall, beforeBoot, oldHost, plain, type HostStatus } from "./ask.ts";
@@ -49,7 +50,7 @@ export const DEFAULT_NAME = "sagebrush-host";
 export const NAME_RE = /^[A-Za-z0-9_.@-]{1,60}$/;
 /** What the installing shell had that the host needs under the service too (its PATH, for claude, codex, gh). Never a
  *  secret: a unit file is readable by other processes of the user, and is often backed up. */
-export const PASS_ENV = ["PATH", "SB_CLAUDE", "SB_CODEX", "LANG"];
+export const PASS_ENV = ["PATH", "SB_CLAUDE", "SB_CODEX", "SB_KEEPERS", "LANG"];
 export const launchdLabel = (name: string) => (name === DEFAULT_NAME ? "space.sagebrush.host" : `space.sagebrush.host.${name}`);
 /** The system this runs on: a test's stand-in (pretend) for a Mac's launchd on another system. */
 let platform: string = process.platform;
@@ -797,6 +798,12 @@ async function uninstallLocked(dir: string, got: Record<string, string | true>) 
   } else console.log(`No ${f}`);
   delete cfg.service;
   writeConfig(dir, cfg);
+  // (agents that run on without their host don't end with its service)
+  if (kept(dir).length) {
+    const k = await keeperProgram(dir), r = await endKept(dir, "program" in k ? k.program : null);
+    if (r.left.length) console.log(`${r.left.length} of its agents may still be running (${"why" in k ? k.why : "they couldn't be ended"}): end them yourself${platform === "linux" ? " (systemctl --user stop sagebrush-agents.slice ends those of every host of yours)" : ""}.`);
+    else console.log(`Ended its ${r.all} running agent${r.all === 1 ? "" : "s"}.`);
+  }
   if (oldHost(dir) || (await adminCall(dir, "status"))) console.log(`A host is still running on ${dir}, not as this service: stop it before deleting its files.`);
   console.log(leftText(dir));
 }

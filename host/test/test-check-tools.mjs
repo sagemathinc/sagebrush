@@ -12,6 +12,7 @@ import { startHost } from "../src/main.ts";
 import { Place } from "../src/files/place.ts";
 import { regularBytes } from "../src/files/regular.ts";
 import { claudeQuiet, codexQuiet } from "../src/tools/agent-config.ts";
+import { openCalls } from "../src/tools/calls.ts";
 import { registerCheckTools } from "../src/tools/check-tools.ts";
 import { registerFileTools } from "../src/tools/file-tools.ts";
 import { ToolTable } from "../src/tools/table.ts";
@@ -163,7 +164,7 @@ const end = async (chat = A) => { writeFileSync(HOLD, "-none-"); await until(() 
   const T = new ToolTable(), place = new Place({ home, dir: join(home, ".sagebrush-host") }), files = registerFileTools(T, { place, placeName: () => "lab" });
   let program = command;
   const seen = [];
-  const K = registerCheckTools(T, { place, files, placeName: () => "lab", work: join(home, "work"), command: () => program, held: () => false, show: () => true, onProcess: (pid, runs) => seen.push([pid, runs]), limits: { checkMs: 1500, buildMs: 1500, out: 1 << 20, atOnce: 2 } });
+  const K = registerCheckTools(T, { place, files, placeName: () => "lab", work: join(home, "work"), command: () => program, held: () => false, show: () => true, shown: () => false, onProcess: (pid, runs) => seen.push([pid, runs]), limits: { checkMs: 1500, buildMs: 1500, out: 1 << 20, atOnce: 2 } });
   const late = await T.call("a", "notebook_check", { path: "lab:~/work/hang.ipynb" }), p = ran().at(-1);
   ok(late.isError && /didn't finish in time/.test(late.text) && await until(() => !alive(p.pid) && !alive(p.child), 5000).then(() => true, () => false), "past its time: ended, with what it started", late);
   ok(seen.length === 2 && seen[0][0] === p.pid && seen[0][1] === true && seen[1][0] === p.pid && seen[1][1] === false, "the host knows of it while it runs", seen);
@@ -195,6 +196,53 @@ const end = async (chat = A) => { writeFileSync(HOLD, "-none-"); await until(() 
   await end();
   ok((await say({ subject: "Too late" })).isError && metas().length === n && metas().every((e) => e.params.turn_id === metas()[0].params.turn_id), "the turn over: it stays as it was");
   ok(claudeQuiet.includes("mcp__sagebrush__turn_meta") && H.chats.claude.o.system(A).includes("turn_meta"), "an agent is told to say it, and never asks for leave to");
+}
+
+// ================= a call whose host was stopped after it was done, and before its answer was written down (tools/calls.ts)
+{
+  // (each tool there is, and what a second run of its call may do: a new one is decided on here)
+  const AGAIN = {
+    reads: ["ls", "read", "search", "latex_build", "chat_list", "chat_read", "chat_search", "find_message", "list_agents", "memory_search", "memory_index", "memory_read", "memory_brief", "board_read", "board_search", "watches", "sensors", "sensor_log"],
+    once: ["ask_person", "withdraw_question", "turn_meta", "open", "send_message", "board_post", "board_reply", "board_done", "memory_write"],
+    undefined: ["notebook_check", "write", "edit", "copy", "move", "trash", "board_claim", "memory_archive", "watch", "unwatch", "sensor_propose", "sensor_test", "sensor_pause", "sensor_delete", "notify_agent", "clone_agent"],
+  };
+  const wrong = [...H.tools.names().filter((t) => !AGAIN[String(H.tools.again(t))]?.includes(t)), ...Object.values(AGAIN).flat().filter((t) => !H.tools.names().includes(t)).map((t) => `no ${t}`)];
+  ok(!wrong.length, "each tool says what a second run of its call does, as it's written down here", wrong);
+
+  const dir = join(home, "kept-calls"), key = "k".repeat(43); let n = 0;
+  /** The call is done, and its host gone before that's written down; `between`; then the next host is asked. */
+  const twice = async (name, args, between, chat = A) => {
+    const id = `0123456789abcdef.${++n}`; let first;
+    const one = openCalls({ dir, tools: { again: (t) => H.tools.again(t), call: async (...a) => (first = await H.tools.call(...a)) }, at: (s) => { if (s === "done") throw new Error("gone"); } });
+    await one.call(chat, key, id, name, args).catch(() => {}); await between?.();
+    return [first, await openCalls({ dir, tools: H.tools }).call(chat, key, id, name, args)];
+  };
+  const events = (f, chat = A) => H.chats.get(chat).after(0, 1e9).filter(f), unknown = (r) => r.isError && /isn't known whether it was done/.test(r.text);
+  const was = ran().length, [n1, n2] = await twice("notebook_check", { path: "lab:~/work/fine.ipynb" });
+  ok(!n1.isError && unknown(n2) && ran().length === was + 1, "notebook_check: its cells run once, and the agent is told that nobody knows", [n1, n2, ran().length - was]);
+  const [a1, a2] = await twice("ask_person", { questions: [{ question: "Which day?" }, { question: "Which room?" }] }, () => H.chats.dismiss(A, H.chats.openQuestions(A).find((q) => q.text === "Which day?").id)), its = events((e) => e.method === "chat.ask" && /Which (day|room)/.test(e.params.text));
+  ok(its.length === 2 && H.chats.openQuestions(A).map((q) => q.text).join() === "Which room?" && a1.text === a2.text, "ask_person: a question the person closed meanwhile isn't asked again", [a1, a2, its.length]);
+  // (it asked one of two: the other is asked)
+  { const at = its[1].params.id, call = { id: "f".repeat(64), again: false, at: Date.now() }; await H.tools.call(A, "ask_person", { question: "One of two?" }, call); const r = await H.tools.call(A, "ask_person", { questions: [{ question: "One of two?" }, { question: "Two of two?" }] }, { ...call, again: true }); ok(events((e) => e.method === "chat.ask" && /of two/.test(e.params.text)).length === 2 && !r.isError, "…and what it hadn't come to is", [r, at]); }
+  const [w1, w2] = await twice("withdraw_question", { id: "q999" }), open = H.chats.openQuestions(A)[0].id, [w3, w4] = await twice("withdraw_question", { id: open });
+  ok(w1.isError && w1.text === w2.text && !w3.isError && w4.text === `${open} isn't open any more.`, "withdraw_question: one that never was isn't said to be closed", [w1, w2, w3, w4]);
+  await turn();
+  const metas = () => events((e) => e.params.event?.type === "turn_meta").length, m0 = metas(), s0 = shown().length;
+  const [t1, t2] = await twice("turn_meta", { subject: "the budget", priority: "high" }), [o1, o2] = await twice("open", { path: "lab:~/work/fine.ipynb" });
+  ok(metas() === m0 + 1 && !t2.isError && shown().length === s0 + 1 && !o2.isError && o1.text === o2.text, "turn_meta and open: one event each", [t1, t2, o1, o2, metas() - m0, shown().length - s0]);
+  await end();
+  H.messages.setAgent(A, { handle: "one", tags: ["t"] }); H.messages.setAgent(B, { handle: "two", tags: ["t"] });
+  H.messages.setPaused(true);
+  const [s1, s2] = await twice("send_message", { to: "@two", text: "urgent", within_minutes: 0.01 }, () => Bun.sleep(900)), r = H.messages.setPaused(false);
+  ok(/^Held/.test(s1.text) && r.delivered === 0 && r.discarded === 1 && /the 0\.01 minutes it was good for are over/.test(s2.text) && !events((e) => e.params.text === "urgent", B).length, "send_message: good for as long as it was when it was first asked", [s1, s2, r]);
+  const [d1, d2] = await twice("send_message", { to: "@two", text: "in time", within_minutes: 0.01 }, () => Bun.sleep(900));
+  ok(/^Delivered/.test(d1.text) && /^Delivered/.test(d2.text) && events((e) => e.method === "chat.message" && e.params.text === "in time", B).length === 1, "…and one that was given in time was", [d1, d2]);
+  const id = /^Posted as (\S+)\./.exec((await call("board_post", { title: "a task", text: "do this" }, B)).text)[1];
+  await call("board_claim", { thread: id }, B);
+  const [b1, b2] = await twice("board_claim", { thread: id, release: true });
+  ok(/isn't claimed by you/.test(b1.text) && unknown(b2) && /claimed by @two/.test((await call("board_read", {})).text), "board_claim: nobody is told that another's claim was given back", [b1, b2]);
+  const note = /^Kept as (\S+) /.exec((await call("memory_write", { kind: "fact", description: "one's own", body: "x" })).text)[1], [r1, r2] = await twice("memory_archive", { id: note }, () => H.memory.change(note, { archived: false }, { by: "person" }));
+  ok(/^Archived/.test(r1.text) && unknown(r2) && !H.memory.get(note).archived, "memory_archive: a note the person brought back meanwhile isn't archived again", [r1, r2]);
 }
 
 // ================= the agent has them

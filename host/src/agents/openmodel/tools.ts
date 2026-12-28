@@ -22,6 +22,7 @@ import { createHash } from "node:crypto";
 import type { ToolTable } from "../../tools/table.ts";
 import { regularBytes } from "../../files/regular.ts";
 import { noMemory, placeFor } from "../../share.ts";
+import { isHeldAt } from "../../held.ts";
 import { wasKilled } from "../tools.ts";
 import { agentEnv } from "../turn.ts";
 import { editKeepsCells, looksLikeJson, notebookFromText, notebookText, readOnlyRanges, roundTrips } from "./notebook-text.ts";
@@ -65,7 +66,7 @@ export function absOf(raw: unknown, cwd: string): string {
 export function pathFor(raw: unknown, cwd: string, strict: boolean, hostDir?: string): string {
   const abs = absOf(raw, cwd);
   const real = realOf(abs);
-  if (hostDir && (inside(resolve(hostDir), abs) || (existsSync(hostDir) && inside(realpathSync(hostDir), real)))) throw new Error("that is the agent host's own folder: not for its agents' tools");
+  if (hostDir && (inside(resolve(hostDir), abs) || isHeldAt(abs) || (existsSync(hostDir) && inside(realpathSync(hostDir), real)))) throw new Error("that is the agent host's own folder: not for its agents' tools");
   if (!strict) return abs;
   const root = realpathSync(cwd);
   if (!inside(root, real)) throw new Error("strict mode: only files in the working folder");

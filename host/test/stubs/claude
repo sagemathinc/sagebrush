@@ -25,6 +25,11 @@
 //               waiting for the answer after 0.5 s, and its turn goes on; "asklater C": it asks once its turn is over; "askbehind C":
 //               it asks, and answers without waiting; the message after it waits for that answer; "asklong": a command
 //               of 120,000 characters; "askhold C": three times, all at once. What was answered goes to $STUB_LOG.
+//   "both F C"  words begun, then a Bash call that goes on till the file F is beside $STUB_LOG, and beside it it asks for C
+//               ("ask"); once both are over it replies, and then to what came meanwhile
+//   "do:gate-F" it waits until the file gate-F is beside $STUB_LOG, then it replies
+//   "steady N MS W" it writes N numbered words ("W.1 W.2 …"), one every MS ms, in messages of 20 with a Bash call between
+//               them: a reader can tell a word lost, twice or out of order
 //   "sub …"     a subagent on another model (stub-small) works in the turn too
 //   "cutoff"    the reply begins (what its request had read is said) and never ends
 //   "behind …"  …and a second after the turn's end it does something more by itself, with a result of its own
@@ -140,6 +145,8 @@ async function handle(given) {
   }
   if (text === "crash") { process.stderr.write("stub: something broke\n"); process.exit(3); }
   if (text === "eat everything") for (const held = []; ;) held.push(Buffer.alloc(16 << 20, 1));
+  const gate = /^do:(gate-\S+)$/.exec(text)?.[1];
+  if (gate) while (!existsSync(join(dirname(process.env.STUB_LOG), gate))) await sleep(25);
   if (text.startsWith("slow")) await sleep(text.startsWith("slower") ? 5000 : 1500);
   // (another agent's message comes quoted, after a line that says whose it is)
   if (/^\[A message from @[^\]]*\]\n> slow/.test(text)) await sleep(1500);
@@ -155,6 +162,30 @@ async function handle(given) {
     out({ type: "assistant", message: { id: `${id}t`, content: [{ type: "tool_use", id: `call${n}`, name: "Write", input: { file_path: path, content: "x" } }] } });
     out({ type: "user", message: { content: [{ type: "tool_result", tool_use_id: `call${n}`, is_error: true, content: "Error: EACCES: permission denied" }] } });
   }
+  const steady = /(?:^|\n> )steady (\d+) (\d+) (\S+)/.exec(rest);
+  if (steady) {
+    const [, N, MS, W] = steady, total = Number(N);
+    let last = "";
+    for (let i = 1, part = 1; i <= total; part++) {
+      const mid = `${id}w${part}`, words = [];
+      out({ type: "stream_event", event: { type: "message_start", message: { id: mid, model, usage: usageOf(1) } } });
+      for (let k = 0; k < 20 && i <= total; k++, i++) {
+        const w = `${W}.${i} `;
+        words.push(w);
+        out({ type: "stream_event", event: { type: "content_block_delta", index: 0, delta: { type: "text_delta", text: w } } });
+        await sleep(Number(MS));
+      }
+      out({ type: "assistant", message: { id: mid, model, content: [{ type: "text", text: (last = words.join("")) }], usage: usageOf(1) } });
+      out({ type: "stream_event", event: { type: "message_delta", delta: { stop_reason: i > total ? "end_turn" : "tool_use" }, usage: usageOf(7) } });
+      out({ type: "stream_event", event: { type: "message_stop" } });
+      if (i > total) break;
+      out({ type: "assistant", message: { id: `${mid}t`, model, content: [{ type: "tool_use", id: `call${mid}`, name: "Bash", input: { command: `make part-${part}` } }] } });
+      out({ type: "user", message: { content: [{ type: "tool_result", tool_use_id: `call${mid}`, content: "made\n".repeat(20) }] } });
+    }
+    use(model, 11, total, 3, 2, 1, 4);
+    result({ type: "result", subtype: "success", is_error: false, result: last, usage: usageOf(7), ...session_() });
+    return;
+  }
   if (text.startsWith("tool ")) {
     const path = text.slice(5).trim();
     const abs = resolve(process.cwd(), path);
@@ -162,6 +193,17 @@ async function handle(given) {
     writeFileSync(abs, `written by the stub: ${path}\n`);
     out({ type: "assistant", message: { id: `${id}t`, content: [{ type: "tool_use", id: `call${n}`, name: "Write", input: { file_path: path, content: "x" } }] } });
     out({ type: "user", message: { content: [{ type: "tool_result", tool_use_id: `call${n}`, content: `File created successfully at: ${path}` }] } });
+  }
+  const both = /^both (\S+) (.+)$/s.exec(text);
+  if (both) {
+    const gate = async () => { while (!existsSync(join(dirname(process.env.STUB_LOG), both[1]))) await sleep(20); };
+    out({ type: "stream_event", event: { type: "message_start", message: { id: `${id}a`, model, usage: usageOf(1) } } });
+    out({ type: "stream_event", event: { type: "content_block_delta", index: 0, delta: { type: "text_delta", text: "First the build, " } } });
+    out({ type: "assistant", message: { id: `${id}t`, content: [{ type: "tool_use", id: `call${n}`, name: "Bash", input: { command: "make all" } }] } });
+    const told = want(both[2]);
+    await gate();
+    out({ type: "user", message: { content: [{ type: "tool_result", tool_use_id: `call${n}`, content: "made" }] } });
+    out({ type: "assistant", message: { id: `${id}b`, content: [{ type: "text", text: `asked: ${await told}` }] } });
   }
   const asked = /^(ask|askcancel|asklater|askbehind|asklong|askhold)(?: (.*))?$/s.exec(text);
   if (asked) {
@@ -222,7 +264,11 @@ async function pump() {
   busy = false;
 }
 let buf = "";
+// ($STUB_WHOLE: every byte it's given goes to that file with ".stdin" after it, and how it was started to ".argv" and ".env")
+const whole = process.env.STUB_WHOLE;
+if (whole) { appendFileSync(`${whole}.argv`, argv.join("\n") + "\n"); appendFileSync(`${whole}.env`, Object.entries(process.env).filter(([k]) => k !== "SB_KEEPER").sort().map((x) => x.join("=")).join("\n") + "\n\n"); }
 for await (const chunk of process.stdin) {
+  if (whole) appendFileSync(`${whole}.stdin`, chunk);
   buf += new TextDecoder().decode(chunk);
   for (let i; (i = buf.indexOf("\n")) >= 0;) {
     const line = buf.slice(0, i); buf = buf.slice(i + 1);

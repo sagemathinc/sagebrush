@@ -9,7 +9,13 @@
 //     memory but a reserve, so what they take too much of ends one of them, never the host. Each has the same share as
 //     any other, so one that starts a hundred processes leaves the next one its half.
 // A program that was ended because the memory was full can be told from one that stopped by itself (Place.outOfMemory).
+//
+// The agents that run on while the host is away (its option --keepers) can't be in the host's cgroup, which ends with its
+// service. Each has a unit of its own (a scope of the user's systemd), all in one slice, sagebrush-agents.slice, which has
+// the limits the programs' cgroup has: agentsShare. Without a systemd of this user there's none of that: said, and an
+// agent has only what's above the cgroups in this list.
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmdirSync, statSync, writeFileSync } from "node:fs";
+import { spawn, spawnSync } from "node:child_process";
 import { totalmem } from "node:os";
 import { join, resolve } from "node:path";
 
@@ -30,6 +36,15 @@ const PIDS_KEPT = 256;
 export const DELEGATED_ENV = "SB_HOST_CGROUP";
 
 const linux = process.platform === "linux", sh = existsSync("/bin/sh") ? "/bin/sh" : null, nice = sh && process.platform !== "win32" ? Bun.which("nice") : null;
+
+/** What may be used in the cgroup `at`: the least any cgroup above allows, else all there is; and what of it isn't the
+ *  programs' (`reserve`). `programs`: how much they may take together; null: too little to divide. */
+function memoryFor(at: string, root: string, total = totalmem()) {
+  let max = total;
+  for (let d = at; d.length > root.length; d = d.slice(0, d.lastIndexOf("/"))) max = Math.min(max, number(join(d, "memory.max")) ?? max);
+  const reserve = Math.min(RESERVE_MAX, Math.max(RESERVE_MIN, Math.floor(max / 20)));
+  return { reserve, programs: max >= 2 * reserve ? max - reserve : null };
+}
 
 /** A cgroup folder divided: `host` for the host itself, `programs` with one for each program in it. */
 export type Division = { programs: string; memoryMax: number | null };
@@ -80,12 +95,9 @@ export function divide(at: string, o: { root?: string; pid?: number; total?: num
   } catch { return null; }
   put(join(host, "cpu.weight"), HOST_WEIGHT);
   put(join(programs, "cpu.weight"), PROGRAMS_WEIGHT);
-  // (the least any cgroup above allows, else all there is)
-  let max = o.total ?? totalmem();
-  for (let d = at; d.length > root.length; d = d.slice(0, d.lastIndexOf("/"))) max = Math.min(max, number(join(d, "memory.max")) ?? max);
-  const reserve = Math.min(RESERVE_MAX, Math.max(RESERVE_MIN, Math.floor(max / 20)));
+  const m = memoryFor(at, root, o.total), reserve = m.reserve;
   let memoryMax: number | null = null;
-  if (max >= 2 * reserve && put(join(programs, "memory.max"), max - reserve)) memoryMax = max - reserve;
+  if (m.programs !== null && put(join(programs, "memory.max"), m.programs)) memoryMax = m.programs;
   // (the host's own memory isn't taken back to make room for theirs)
   put(join(host, "memory.low"), reserve);
   const pids = number(join(at, "pids.max"));
@@ -137,14 +149,14 @@ export type Place = {
  *  that isn't there is given back as it is, so that starting it fails as it always did. */
 export function placeFor(argv: string[], env: Record<string, string | undefined> = process.env, cwd: string = process.cwd()): Place {
   const plain: Place = { argv, outOfMemory: () => false, own: false, noRoom: () => false, over() {} };
-  if (!sh || !nice || process.platform === "win32" || !(argv[0].includes("/") ? existsSync(resolve(cwd, argv[0])) : Bun.which(argv[0], { PATH: env.PATH ?? "", cwd }))) return plain;
+  if (!startable(argv, env, cwd)) return plain;
   let cg: string | null = null;
   if (division) {
     for (const d of ended) try { rmdirSync(d); ended.delete(d); } catch (e) { if ((e as NodeJS.ErrnoException).code === "ENOENT") ended.delete(d); }
     const d = join(division.programs, `p${++leaf}`);
     try { mkdirSync(d); cg = d; } catch {}
   }
-  const wrapped = [sh, "-c", '{ [ -z "$1" ] || echo $$ >"$1/cgroup.procs"; [ -z "$2" ] || echo "$2" >/proc/self/oom_score_adj; } 2>/dev/null; n=$3; shift 3; exec "$n" -n ' + NICE + ' "$@"', "sh", cg ?? "", linux ? String(oomScore()) : "", nice, ...argv];
+  const wrapped = through(argv, cg);
   if (!linux) return { ...plain, argv: wrapped };
   let seen = oomIn(cg), over = false, atEnd = false, noRoomAtEnd = false;
   const refused0 = refusedIn(cg), noRoom = () => refusedIn(cg) > refused0;
@@ -164,7 +176,81 @@ export function placeFor(argv: string[], env: Record<string, string | undefined>
     },
   };
 }
+const startable = (argv: string[], env: Record<string, string | undefined>, cwd: string) => !!sh && !!nice && process.platform !== "win32" && !!(argv[0].includes("/") ? existsSync(resolve(cwd, argv[0])) : Bun.which(argv[0], { PATH: env.PATH ?? "", cwd }));
+/** The line of sh that takes a program's place and becomes it. */
+const through = (argv: string[], cg: string | null): string[] => [sh!, "-c", '{ [ -z "$1" ] || echo $$ >"$1/cgroup.procs"; [ -z "$2" ] || echo "$2" >/proc/self/oom_score_adj; } 2>/dev/null; n=$3; shift 3; exec "$n" -n ' + NICE + ' "$@"', "sh", cg ?? "", linux ? String(oomScore()) : "", nice!, ...argv];
 const oomScore = () => Math.min(1000, Math.max(OOM_FIRST, (number("/proc/self/oom_score_adj") ?? 0) + 200));
+
+// ---- the agents that run on while the host is away
+const TOP = "sagebrush", AGENTS = "-agents.slice";
+/** All of theirs against all else of this user's that systemd started, the host's service too, when both want the CPU: a
+ *  fifth. (A slice's name says where it is: sagebrush-agents.slice is in
+ *  sagebrush.slice, which has nothing else in it) */
+const AGENTS_WEIGHT = 25;
+/** From this version on a scope is ended when one process in it is, for memory, unless it's told otherwise; before, it
+ *  can't be told. */
+const SCOPE_OOM_SINCE = 253;
+
+export type AgentsShare = {
+  /** what to start instead of a keeper's `argv`: the same in a unit of its own; and its cgroup */
+  unit(name: string, argv: string[]): { argv: string[]; cgroup: string | null };
+  /** the agent's program as its keeper starts it: it gives way to the host, and is ended before it, and before its keeper */
+  program(argv: string[], env?: Record<string, string | undefined>, cwd?: string): string[];
+  /** Of the agent in this cgroup (its folder's `about` says which), from now on: placeFor's answers. */
+  place(cgroup: string | null): Omit<Place, "argv">;
+  /** whether the limits are there; false: said */
+  limits: Promise<boolean>;
+};
+/** The slice of this host's agents, with its limits; null: no systemd of this user is here to give it. `run`, `total`,
+ *  `top`: tests' own. */
+export function agentsShare(prefix: string, log: (s: string) => void = () => {}, o: { run?: string; total?: number; top?: string } = {}): AgentsShare | null {
+  if (!linux) return null;
+  const root = "/sys/fs/cgroup", top = o.top ?? TOP, name = `${top}${AGENTS}`, run = o.run ?? process.env.XDG_RUNTIME_DIR, uid = process.getuid!(), user = join(root, "user.slice", `user-${uid}.slice`, `user@${uid}.service`);
+  const systemd = run && existsSync(join(run, "systemd/private")) && Bun.which("systemd-run") && Bun.which("systemctl") ? Number(/^systemd (\d+)/.exec(spawnSync("systemd-run", ["--version"], { encoding: "utf8", timeout: 5000 }).stdout ?? "")?.[1] ?? NaN) : NaN;
+  if (!(systemd > 0) || !existsSync(user)) {
+    log("[share] there's no systemd of this user here, so the agents have no unit of their own: they have a lower priority only, and where this host is a service, stopping it ends them");
+    return null;
+  }
+  const env = { ...process.env, XDG_RUNTIME_DIR: run }, slice = join(user, `${top}.slice`, name), m = memoryFor(user, root, o.total);
+  let pids = Infinity; for (let d = user; d.length > root.length; d = d.slice(0, d.lastIndexOf("/"))) pids = Math.min(pids, number(join(d, "pids.max")) ?? pids);
+  const set = (unit: string, ...what: string[]) => new Promise<boolean>((ok) => {
+    const c = spawn("systemctl", ["--user", "set-property", "--runtime", unit, ...what], { env, stdio: ["ignore", "ignore", "pipe"], timeout: 30_000 }); let said = "";
+    c.stderr!.on("data", (b) => { said += b; });
+    c.on("error", (e) => { log(`[share] the agents' limits: ${e.message}`); ok(false); });
+    c.on("close", (code) => { if (code !== 0) log(`[share] the agents' limits couldn't be set (${said.trim() || `systemctl ended with ${code}`}): they have a lower priority only`); ok(code === 0); });
+  });
+  // (kept by systemd while this user's session is, also while no host runs; said again at each start, as the machine may be another size)
+  const limits = Promise.all([set(name, `MemoryMax=${m.programs ?? "infinity"}`, `TasksMax=${pids < Infinity && pids > 2 * PIDS_KEPT ? pids - PIDS_KEPT : "infinity"}`), set(`${top}.slice`, `CPUWeight=${AGENTS_WEIGHT}`)]).then((r) => r.every(Boolean));
+
+  // An agent's cgroup goes with its last process, and its count with it, before the host hears of the end. The slice's own
+  // count stays, and has all of theirs: what in it is no other agent's that's known is that one's. (Two killed at the same
+  // moment, one of them for memory: the first asked about has it)
+  const live = new Set<{ now(): number }>(); let base = oomIn(slice) || 0, gone = 0;
+  const unknown = () => { const n = oomIn(slice); if (Number.isNaN(n)) return 0; if (n < base) { base = n; gone = 0; } return n - base - gone - [...live].reduce((s, x) => s + x.now(), 0); };
+  return {
+    limits,
+    unit(of, argv) {
+      const unit = `${prefix}-${of}.scope`;
+      return { argv: ["systemd-run", "--user", "--scope", "--collect", "--quiet", `--unit=${unit}`, `--slice=${name}`, ...(systemd >= SCOPE_OOM_SINCE ? ["--property=OOMPolicy=continue"] : []), "--", ...argv], cgroup: join(slice, unit) };
+    },
+    program: (argv, env = process.env, cwd = process.cwd()) => (startable(argv, env, cwd) ? through(argv, null) : argv),
+    place(cg) {
+      if (!cg) return { outOfMemory: () => false, own: false, noRoom: () => false, over() {} };
+      // (one that's there already: what was before this host is no news)
+      const start = oomIn(cg) || 0, refused0 = refusedIn(cg); let had = start, seen = start, over = false, atEnd = false, noRoomAtEnd = false;
+      const me = { now() { const n = oomIn(cg); if (n > had) had = n; return had - start; } };
+      live.add(me);
+      const rose = () => { me.now(); if (Number.isNaN(oomIn(cg))) had += Math.max(0, unknown()); const up = had > seen; seen = had; return up; };
+      const noRoom = () => refusedIn(cg) > refused0;
+      return {
+        own: true,
+        outOfMemory: () => (over ? atEnd : rose()),
+        noRoom: () => (over ? noRoomAtEnd : noRoom()),
+        over() { if (over) return; atEnd = rose(); noRoomAtEnd = noRoom(); over = true; live.delete(me); gone += me.now(); },
+      };
+    },
+  };
+}
 
 /** The cgroups there are for programs now (tests). */
 export const placesNow = () => (division ? readdirSync(division.programs).filter((n) => /^p\d+$/.test(n)) : []);

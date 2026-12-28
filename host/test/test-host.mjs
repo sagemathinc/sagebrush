@@ -253,7 +253,7 @@ process.env.STUB_LOG = join(home, "stub.log");
   const P = await portOf(r);
   ok(P > 0 && kept() === P, "a first start with no --port: a port chosen, and kept", { P, out: r.out });
   const second = start();
-  ok(await until(() => second.p.exitCode !== null, 15_000) && second.p.exitCode === 1 && second.out.includes(`port ${P} on 127.0.0.1 is taken`) && second.out.includes(`process ${r.p.pid}`) && !/#pair=/.test(second.out), "a second host on the same folder: the port is taken, said with who has it; it doesn't start on another", second.out);
+  ok(await until(() => second.p.exitCode !== null, 15_000) && second.p.exitCode === 1 && second.out.includes(`another host works on ${dir} already (process ${r.p.pid})`) && !/#pair=/.test(second.out), "a second host on the same folder: said, with which one has it; it doesn't start on another port", second.out);
   await stop(r);
   r = start();
   ok(await portOf(r) === P, "started again: the same port", r.out);

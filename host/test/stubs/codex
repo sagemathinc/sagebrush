@@ -165,6 +165,9 @@ async function runTurn(id, given) {
   if (text.startsWith("slow")) await sleep(text.startsWith("slower") ? 5000 : 1500);
   // (another agent's message comes quoted, after a line that says whose it is)
   if (/^\[A message from @[^\]]*\]\n> slow/.test(text)) await sleep(1500);
+  // (while the file $STUB_HOLD is there, a turn with its words in it goes on, as Claude Code's stand-in has it)
+  const holds = () => { try { return !!process.env.STUB_HOLD && text.includes(readFileSync(process.env.STUB_HOLD, "utf8")); } catch { return false; } };
+  while (!t.interrupted && holds()) await sleep(25);
   // (one answer with a web search in it, then a command, then the next answer, which has what was steered meanwhile)
   if (text.startsWith("steps")) {
     await sleep(400);

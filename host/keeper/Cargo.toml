@@ -1,0 +1,30 @@
+# The keeper: one small static program per running agent (see README.md). A crate of its own, not in the engine's
+# workspace: that one forbids `unsafe`, which the few system calls here need (all in src/sys.rs). No dependencies.
+[package]
+name = "sb-keeper"
+version = "1.0.0"
+edition = "2021"
+publish = false
+
+[[bin]]
+name = "sb-keeper"
+path = "src/main.rs"
+
+# (only for the checker: the same src/step.rs, as wasm)
+[lib]
+name = "sb_keeper_check"
+crate-type = ["cdylib"]
+path = "src/check.rs"
+
+[features]
+# tests only: SB_KEEPER_DIE=<n> kills it before its n-th action
+die = []
+
+[profile.release]
+opt-level = "z"
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true
+
+[workspace]

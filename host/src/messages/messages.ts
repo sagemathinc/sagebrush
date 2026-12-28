@@ -260,9 +260,10 @@ export function openMessages(o: MessagesOptions) {
   }
 
   /** An agent's message, from its own conversation (the host's word for who sends), to a handle, here or on another host
-   *  (handle@host). Says what became of it. */
-  function send(fromConversation: string, toRaw: unknown, textRaw: unknown, withinMinutes?: unknown): string | Promise<string> {
-    const at = now();
+   *  (handle@host). Says what became of it. `id`: the message's own, for a call that may come again (tools/calls.ts); `first`: it
+   *  may have been sent before, by a call that came then. */
+  function send(fromConversation: string, toRaw: unknown, textRaw: unknown, withinMinutes?: unknown, id = `am-${randomBytes(8).toString("hex")}`, first?: number): string | Promise<string> {
+    const at = first ?? now();
     if (!st.paused && st.held.length) flushHeld();
     const me = entry(fromConversation);
     if (!me) return "Not sent: this conversation has no handle, so it can't send messages. The person gives it one.";
@@ -274,13 +275,15 @@ export function openMessages(o: MessagesOptions) {
     // (handle, or handle@host, taken apart once: anything else is nobody's)
     const whole = typeof toRaw === "string" ? toRaw.trim().replace(/^@/, "").toLowerCase() : "", [to, host, more] = whole.split("@");
     const mins = typeof withinMinutes === "number" ? withinMinutes : undefined, named = more === undefined && HANDLE_RE.test(to);
-    if (named && o.others && host !== undefined && host !== o.others.place) return away.send(fromConversation, to, host, text, at, mins);
+    if (named && o.others && host !== undefined && host !== o.others.place) return away.send(fromConversation, to, host, text, at, mins, id, first !== undefined);
     const toConv = named && (host === undefined || o.others) ? convOf(to) : undefined;
     if (!toConv) return `There's no agent @${whole.slice(0, 110)} here (list_agents shows who you can write to).`;
     if (toConv === fromConversation) return "That's you.";
     const them = entry(toConv)!;
     if (!them.tags.some((t) => me.tags.includes(t))) return `You and @${them.handle} share no tag, so you can't write to each other. The person decides that (each conversation's tags).`;
     const t = now();
+    // (it may have been given before, and is that one then; else its time was over before it could be)
+    if (first !== undefined && mins && at + mins * 60_000 < t && !o.chats.messageState(toConv, id)) return `Not delivered to @${them.handle}: the ${mins} minutes it was good for are over.`;
     // (a retried send: the same text to the same agent, held, queued, or delivered within 20 s: sent once)
     settleSends(t);
     // (held: the same text from the same agent to the same one, still within its deadline, is held already, however long
@@ -299,7 +302,7 @@ export function openMessages(o: MessagesOptions) {
     const g = guard({ key: me.handle, shown: me.handle }, { key: them.handle, shown: them.handle }, text, fromConversation);
     if ("no" in g) return `Not sent: ${g.no}`;
     const { count } = g, before = st.held.some((x) => x !== same && isPair(x, fromConversation, toConv));
-    const m = mask({ id: `am-${randomBytes(8).toString("hex")}`, from: me.handle, to: them.handle, text, at: t, fromConversation, toConversation: toConv, ...(mins ? { expires: t + mins * 60_000 } : {}) });
+    const m = mask({ id, from: me.handle, to: them.handle, text, at: t, fromConversation, toConversation: toConv, ...(mins ? { expires: (first ?? t) + mins * 60_000 } : {}) });
     const told = m.text === text ? "" : MASKED;
     if (st.paused || before) {
       if (st.held.length >= MAX_HELD) return `Not sent: ${st.paused ? "messages on this host are paused and " : ""}${MAX_HELD} are held already; wait for the person.`;

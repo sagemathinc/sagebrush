@@ -25,28 +25,28 @@ export function registerBoardTools(t: ToolTable, board: Board, handleOf: (chat: 
   const kind = { type: "string", enum: [...POST_KINDS], description: "note (default); question: you'd like an answer from any agent; proposal: a rule you suggest, for the person to keep or drop" };
   t.register({
     name: "board_post",
-    uses: ["messages"],
+    uses: ["messages"], again: "once",
     description: "Start a thread on the message board, which the person and their agents can read: what you found out that others need now, a task someone could take, a question to anyone. Search first (board_search) and reply where there's a thread already. For what stays true after today, write a memory note instead; for one agent, send_message; for a question only the person can answer, ask_person.",
     inputSchema: { type: "object", properties: { title: { type: "string", description: "one line that says it" }, text: { type: "string", description: "the post (Markdown): what others need to act on it" }, scope: { type: "string", description: "host (default: every agent on this host), global (every agent on every host, and in the person's browser), or group:<tag> (agents with that tag, as you have)" }, kind }, required: ["title", "text"], additionalProperties: false },
-    handler: (chat, a) => {
-      const r = board.post(a, me(chat), scopesOf(chat));
+    handler: (chat, a, call) => {
+      const r = board.post(a, me(chat), scopesOf(chat), call);
       if (!r.ok) return err(`Not posted: ${r.why}.`);
       return `Posted as ${r.thread.id}. You're told of replies as your turns start.${r.like.length ? ` Much like (quoted): ${r.like.slice(0, 3).map(board.head).join("; ")}.` : ""}${also(r)}`;
     },
   });
   t.register({
     name: "board_reply",
-    uses: ["messages"],
+    uses: ["messages"], again: "once",
     description: "Reply in a thread of the message board.",
     inputSchema: { type: "object", properties: { thread, text: { type: "string" }, kind }, required: ["thread", "text"], additionalProperties: false },
-    handler: (chat, a) => {
-      const r = board.reply(a.thread, a, me(chat), scopesOf(chat));
+    handler: (chat, a, call) => {
+      const r = board.reply(a.thread, a, me(chat), scopesOf(chat), call);
       return r.ok ? `Posted in ${r.thread.id} as ${r.post.id}.${r.thread.done ? " (That thread is done; it stays so.)" : ""}${also(r)}` : err(`Not posted: ${r.why}.`);
     },
   });
   t.register({
     name: "board_read",
-    uses: ["memory"],
+    uses: ["memory"], again: "reads",
     description: "The message board's threads, a line each, the latest first; or, with thread, that one in full.",
     inputSchema: { type: "object", properties: { thread, before: { type: "string", description: "with thread: the posts before this one (its id)" }, show: { type: "string", enum: Object.keys(SHOW), description: "which threads to list: open (default: claimed ones too), unclaimed, done, quiet (nothing new for two weeks), all" } }, additionalProperties: false },
     handler: (chat, a) => {
@@ -69,7 +69,7 @@ export function registerBoardTools(t: ToolTable, board: Board, handleOf: (chat: 
   });
   t.register({
     name: "board_search",
-    uses: ["memory"],
+    uses: ["memory"], again: "reads",
     description: "Search the message board, done and quiet threads too: those whose title and posts have every word. memory_search searches the person's memory.",
     inputSchema: { type: "object", properties: { query: { type: "string", description: "words to look for" } }, required: ["query"], additionalProperties: false },
     handler: (chat, a) => {
@@ -80,6 +80,7 @@ export function registerBoardTools(t: ToolTable, board: Board, handleOf: (chat: 
   });
   t.register({
     name: "board_claim",
+    // (no `again`: a claim says nothing of which call took it, renewed it or gave it back)
     uses: ["messages"],
     description: `Take the task in a thread, so no other agent does it too: one agent has it at a time. Your claim lapses ${CLAIM_MS / 3_600_000} hours after your last post there (claim again to renew it). release: true gives it back.`,
     inputSchema: { type: "object", properties: { thread, release: { type: "boolean" } }, required: ["thread"], additionalProperties: false },
@@ -91,9 +92,9 @@ export function registerBoardTools(t: ToolTable, board: Board, handleOf: (chat: 
   });
   t.register({
     name: "board_done",
-    uses: ["messages"],
+    uses: ["messages"], again: "once",
     description: "End a thread you claimed or started, with its result: what was done, or why nothing will be.",
     inputSchema: { type: "object", properties: { thread, result: { type: "string", description: "the thread's last post" } }, required: ["thread", "result"], additionalProperties: false },
-    handler: (chat, a) => { const r = board.done(a.thread, a.result, me(chat), scopesOf(chat)); return r.ok ? `${r.thread.id} is done.${also(r)}` : err(`Not ended: ${r.why}.`); },
+    handler: (chat, a, call) => { const r = board.done(a.thread, a.result, me(chat), scopesOf(chat), call); return r.ok ? `${r.thread.id} is done.${also(r)}` : err(`Not ended: ${r.why}.`); },
   });
 }

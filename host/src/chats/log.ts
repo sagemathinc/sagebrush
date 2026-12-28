@@ -191,16 +191,17 @@ export class ConversationLog {
   }
 
   /** A new event: numbered, and on disk before anyone hears of it; with `sync` (messages and receipts, what a restart
-   *  recovers from), synced to the disk too before this returns. */
-  append(method: string, params: Record<string, unknown>, sync = false): LogEvent {
-    const e: LogEvent = { seq: this.last + 1, t: Date.now(), method, params: { ...params, conversation: this.meta.id } };
+   *  recovers from), synced to the disk too before this returns. `first`: what goes with it, as an event of the same
+   *  method before it, in the same write: a host that's killed leaves none of them or both. */
+  append(method: string, params: Record<string, unknown>, sync = false, first: Record<string, unknown> | null = null): LogEvent {
+    const t = Date.now(), all = [...(first ? [first] : []), params].map((p, k): LogEvent => ({ seq: this.last + 1 + k, t, method, params: { ...p, conversation: this.meta.id } })), e = all.at(-1)!;
     const lf = join(this.dir, "live.jsonl");
     let size = 0, isNew = false;
     try { size = statSync(lf).size; } catch { isNew = true; }
     try {
       const fd = openSync(lf, "a", 0o600);
       try {
-        const buf = Buffer.from(JSON.stringify(e) + "\n");
+        const buf = Buffer.from(all.map((x) => JSON.stringify(x) + "\n").join(""));
         for (let at = 0; at < buf.length;) at += writeSync(fd, buf, at, buf.length - at);
         if (sync) fsyncSync(fd);
       } finally { closeSync(fd); }
@@ -208,17 +209,28 @@ export class ConversationLog {
       if (sync && isNew) { try { const d = openSync(this.dir, "r"); try { fsyncSync(d); } finally { closeSync(d); } } catch {} }
     }
     catch (err) {
-      // (an append that failed part way leaves no part of its line behind, or the next event would run into it)
+      // (an append that failed part way leaves no part of its lines behind, or the next event would run into it)
       try { if (existsSync(lf) && statSync(lf).size > size) truncateSync(lf, size); } catch {}
       throw err;
     }
-    this.live.push(e);
+    this.live.push(...all);
     this.last = e.seq;
     this.meta.updated = e.t;
-    try { this.onEvent?.(e); } catch {}
+    for (const x of all) try { this.onEvent?.(x); } catch {}
     // (the event is on disk: a chunk that can't close now doesn't undo it, and closes later; the caller goes on)
     if (this.live.length >= CHUNK_EVENTS) { try { this.close(); } catch (err) { try { this.onCloseError?.(err as Error); } catch {} } }
     return e;
+  }
+
+  /** The files whose events are on the disk itself. */
+  private safe = new Set<string>();
+  /** All its events so far are on the disk itself when this returns: what they were made from may go. */
+  sync() {
+    const put = (path: string) => { const fd = openSync(path, "r"); try { fsyncSync(fd); } finally { closeSync(fd); } }, lf = join(this.dir, "live.jsonl");
+    for (const { file } of this.chunks) if (!this.safe.has(file)) { put(file); this.safe.add(file); }
+    if (existsSync(lf)) put(lf);
+    // (some file systems refuse that for a folder)
+    for (const d of [join(this.dir, "chunks"), this.dir]) try { put(d); } catch {}
   }
 
   /** The live events become a closed chunk (at a turn's end, and every CHUNK_EVENTS events). Once the chunk is in

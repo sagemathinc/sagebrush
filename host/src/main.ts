@@ -19,6 +19,7 @@
 //   (a relay's sign-in token comes from the environment, SB_RELAY_TOKEN, or the file install keeps it in, never the
 //    command line; SB_CLAUDE and
 //    SB_CODEX name the programs to run, if not the host's own pinned copies or the PATH's)
+import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { homedir, hostname } from "node:os";
 import { join, resolve, sep } from "node:path";
@@ -51,9 +52,13 @@ import { registerDriveVerbs } from "./verbs/drive.ts";
 import { placeOf } from "./address.ts";
 import { beforeMigration } from "./state-file.ts";
 import { agentPaths } from "./files/agent-path.ts";
-import { protectHost } from "./share.ts";
+import { agentsShare, protectHost, type AgentsShare } from "./share.ts";
+import { FLOORS } from "./keeper/floors.ts";
+import { dropCopied, keeperProgram, mayRun, runDir, stopKept } from "./keeper/program.ts";
 import { PROGRAMS, systemText } from "./system-text.ts";
-import { startToolEndpoint } from "./tools/endpoint.ts";
+import { lockFolder } from "./lock.ts";
+import { chatOf } from "./agents/fresh.ts";
+import { noStaying, startToolEndpoint, stayingEndpoint } from "./tools/endpoint.ts";
 import { ToolTable } from "./tools/table.ts";
 import type { DirectMode } from "./link/direct-offer.ts";
 import { startTransport } from "./transport.ts";
@@ -69,6 +74,23 @@ import { relayOrigin } from "./relay/wire.ts";
 import { readConfig, relayTokenFile, useStarter } from "./release/service.ts";
 import { RESTART_CODE, Updater, endTrial, keepOlder, markHealthy, onTrial, readFailed, recount, settleMs, startFailed, startupCheck, trialWaits } from "./release/upgrade.ts";
 import { VERSION } from "./release/version.ts";
+import { openKeepers } from "./keeper/run.ts";
+
+type KeeperOptions = Parameters<typeof openKeepers>[0];
+/** A host's keepers, and the place its agents have its tools from while it's away too. Neither where what they need can't be
+ *  written (the disk is full, a folder can't be made): this start is one without them, and its log says so. But not where an
+ *  agent from before may still run: nobody would hear it, and its conversation would get a second one. */
+function withKeepers(k: NonNullable<HostOptions["keepers"]>, dir: string, tools: Omit<Parameters<typeof stayingEndpoint>[0], "stays">, log: (line: string) => void) {
+  dropCopied(dir, log);
+  try {
+    const keepers = openKeepers({ root: runDir(dir), hostVersion: VERSION, log, keeper: k.program, unit: k.unit, share: k.share, floors: k.floors ?? FLOORS, keeperVersion: k.version, at: k.at });
+    return { keepers, endpoint: stayingEndpoint({ ...tools, stays: { dir } }) };
+  } catch (e) {
+    if (mayRun(dir, k.program)) throw new Error(`what the agents that run on need can't be written, and some from before may still run: ${(e as Error).message}`);
+    log(`[keepers] the agents of this start end with it, as without --keepers: ${(e as Error).message}`);
+    return null;
+  }
+}
 import { registerAccountVerbs } from "./verbs/accounts.ts";
 import { devicesFor } from "./verbs/device.ts";
 import { registerChatVerbs } from "./verbs/chat.ts";
@@ -141,6 +163,9 @@ export type HostOptions = {
   /** open models (agents/openmodel/): strict mode (the person's per-host opt-in), the step cap, and for tests a
    *  stand-in OpenRouter or model */
   openModels?: { strict?: boolean; maxSteps?: number; openRouterBase?: string; spec?: (m: ModelEntry, web: () => boolean) => PiSpec };
+  /** the agents run on while this host is updated, or dies (keeper/): the keepers' program, and, where there's a systemd of
+   *  this user, the unit each gets and what they may take of the machine (share.ts). Needs the lock on its folder (lock.ts) */
+  keepers?: { program: string; unit?: AgentsShare["unit"]; share?: AgentsShare; /** (tests: before and after each step; which versions go on) */ at?: KeeperOptions["at"]; floors?: KeeperOptions["floors"]; version?: number };
   /** cloning agents (clones/clones.ts): on unless false. Off, the clone.* verbs refuse and no agent has the clone_agent
    *  tool */
   clone?: boolean;
@@ -191,7 +216,7 @@ export function startHost(o: HostOptions) {
   const programs = agentPrograms({ dir: o.dir, log, given: o.given, ...o.programs, installed: () => { choices.stale(); transport?.notify("accounts.changed", {}); } });
   // (never a program the host didn't check. A turn whose program is missing waits while the pinned one is installed
   //  (agents/prepare.ts); anything else that would run it (the model menu's catalog) goes without)
-  const bin = (k: AgentKind) => () => { const f = programs.find(k); if (!f) throw new Error(`${agentName(k)} isn't installed here yet`); return f.bin; };
+  const versions: { [k in AgentKind]?: string | null } = {}, bin = (k: AgentKind) => () => { const f = programs.find(k); if (!f) throw new Error(`${agentName(k)} isn't installed here yet`); versions[k] = f.version || null; return f.bin; };
   /** …once it's known, however long the program takes to say its version */
   const binSoon = (k: AgentKind) => async () => { await programs.findAsync(k); return bin(k)(); };
   const dirs = (k: AgentKind) => () => programs.find(k)?.pathDirs ?? [];
@@ -254,7 +279,7 @@ export function startHost(o: HostOptions) {
   let messages: Messages | null = null, xchat: Xchat | null = null, watches: Watches | null = null, sensors: Sensors | null = null, clones: Clones | null = null, imports: Import | null = null, agentFiles: AgentFiles | null = null;
   // (the host's own secrets, by value: its relay token, its open models' keys and its agents' tool tokens; never in a
   //  note or a message)
-  const knownSecrets = () => [...secrets(), ...(chats ? chats.list().map((m) => endpoint.tokenFor(m.id)) : [])];
+  const knownSecrets = () => [...secrets(), ...(chats ? endpoint.secrets(chats.list().map((m) => m.id)) : [])];
   let placed: ReturnType<typeof openGlobal>["place"] | undefined, shared: ((id: string) => boolean) | undefined;
   const memory = openMemory({ dir: join(o.dir, "memory"), host: o.name, checker, showPath: paths.show, macKey: loadKeys(o.dir, log).derive("memory notes"), handleExists: (h) => !!messages?.handleExists(h), mayHandOff: (conv, to) => !!messages?.mayHandOff(conv, to), tagsOfHandle: (h) => messages?.tagsOfHandle(h) ?? [], tagsOf: (c) => messages?.tagsOf(c) ?? [], place: (id) => placed?.(id), shared: (id) => shared?.(id) ?? true, known: knownSecrets, log });
   // (what's for every agent on every host, and in the page: the records of it, which the person's open page carries)
@@ -313,7 +338,10 @@ export function startHost(o: HostOptions) {
   const compacted = (chat: string) => { memory.compacted(chat); board.compacted(chat); standingSent.delete(chat); standingGiven.delete(chat); runsSaid.delete(chat); runsGiven.delete(chat); };
   // (the tool endpoint first: the drivers give each conversation its address and token; anything that fails after it
   //  started stops it again, and whatever else had started)
-  const endpoint = startToolEndpoint({ tools, known: (c) => !!chats?.get(c), log });
+  const forTools = { tools, known: (c: string) => !!chats?.get(c), log };
+  const staying = o.keepers ? withKeepers(o.keepers, o.dir, forTools, log) : null;
+  if (!o.keepers) noStaying(o.dir, log);
+  const endpoint = staying?.endpoint ?? startToolEndpoint(forTools);
   // (upgrades: the updater downloads, the admin endpoint and host.upgrade install; host.status and host.check for the page)
   let updater: Updater | null = null, admin: Admin | null = null;
   /** A new pairing link, and whether its relay brings anyone here, as far as that's known now (link.known). */
@@ -330,17 +358,18 @@ export function startHost(o: HostOptions) {
       dir: chatsDir, folders,
       prepare: (agent) => (agent === "open" ? null : installs(programs, agent)),
       claude: {
-        cwd: o.work, bin: bin("claude"), pathDirs: dirs("claude"), quiet: claudeQuiet, mcp: (chat) => claudeMcpConfig(server, endpoint.url, endpoint.tokenFor(chat)), system: (chat) => standingFor(chat) + memory.standing(scopesOf(chat)),
+        cwd: o.work, bin: bin("claude"), pathDirs: dirs("claude"), quiet: claudeQuiet, mcp: (chat) => { const key = endpoint.give(chat); return { text: claudeMcpConfig(server, endpoint.url, key), key: createHash("sha256").update(key).digest("hex") }; }, over: endpoint.takeBack, system: (chat) => standingFor(chat) + memory.standing(scopesOf(chat)),
         onTranscript: (chat, f) => keep(chat, f, "claude-transcript.jsonl"),
         kept: (chat) => join(keptDir(chat), "claude-transcript.jsonl"),
         configDirs: () => [undefined, ...accounts.accounts().flatMap((a) => (a.agent === "claude" ? [a.configDir] : []))],
         onRateLimit: (account, info) => accounts.report("claude", account, info),
         onCompact: compacted, onProcess: running.onProcess,
+        ...(staying ? { log, version: () => versions.claude ?? null, keepers: staying.keepers } : {}),
       },
       codex: {
         cwd: o.work, bin: bin("codex"), pathDirs: dirs("codex"), quiet: codexQuiet,
         overrides: (chat) => [...["check_for_update_on_startup=false", `developer_instructions=${JSON.stringify(standingFor(chat))}`, "analytics.enabled=false", "feedback.enabled=false"].flatMap((kv) => ["-c", kv]), ...codexMcpOverrides(server)],
-        env: (chat) => codexMcpEnv(endpoint.url, endpoint.tokenFor(chat)),
+        env: (chat) => codexMcpEnv(endpoint.url, endpoint.give(chat)),
         onRollout: (chat, f, rel) => { keep(chat, f, "codex-rollout.jsonl"); writeFileSync(join(keptDir(chat), "codex-rollout.rel"), rel, { mode: 0o600 }); },
         kept: (chat) => {
           const f = join(keptDir(chat), "codex-rollout.jsonl"), r = join(keptDir(chat), "codex-rollout.rel");
@@ -370,9 +399,11 @@ export function startHost(o: HostOptions) {
       onStarted: (meta, ok) => { checks?.ended(meta.id); sensors?.testOver(meta.id); clones?.started(meta.id, ok); imports?.started(meta.id, ok); memory.startedTurn(meta.id, ok); board.startedTurn(meta.id, ok); const h = standingGiven.get(meta.id); standingGiven.delete(meta.id); if (ok && h !== undefined) standingSent.set(meta.id, h); const r = runsGiven.get(meta.id); runsGiven.delete(meta.id); if (ok && r) runsSaid.set(meta.id, r); },
       onClear: (chat) => { for (const f of ["claude-transcript.jsonl", "codex-rollout.jsonl", "codex-rollout.rel", "openmodel-session.json", "openmodel-steps.jsonl"]) rmSync(join(keptDir(chat), f), { force: true }); clones?.cleared(chat); imports?.forget(chat); compacted(chat); },
       onRemoving: (chat, had) => messages?.keepHad(chat, had),
-      onRemove: (chat) => { chatIndex?.removed(chat); usage?.removed(chat); accounts.forget(chat); memory.forget(chat); board.forget(chat); standingSent.delete(chat); standingGiven.delete(chat); runsSaid.delete(chat); runsGiven.delete(chat); givenTo.delete(chat); clones?.forget(chat); imports?.forget(chat); messages?.forget(chat); xchat?.forget(chat); watches?.forget(chat); sensors?.forget(chat); },
+      onRemove: (chat) => { chatIndex?.removed(chat); usage?.removed(chat); accounts.forget(chat); memory.forget(chat); board.forget(chat); standingSent.delete(chat); standingGiven.delete(chat); runsSaid.delete(chat); runsGiven.delete(chat); givenTo.delete(chat); clones?.forget(chat); imports?.forget(chat); messages?.forget(chat); xchat?.forget(chat); watches?.forget(chat); sensors?.forget(chat); endpoint.forget(chat); },
       log,
     });
+    // (only agents that run on while the host was away have theirs still, a fresh run's too: it's its conversation's)
+    endpoint.only(new Set([...chats.claude.kept()].map(chatOf)));
     registerChatTools(tools, chats);
     registerChatVerbs(verbs, chats, choices, workIn(o.home ?? homedir(), work), () => chatIndex);
     registerAccountVerbs(verbs, accounts, log, (ctx) => (transport ? devicesFor(transport.sessions, ctx) : { devices: [] }));
@@ -386,7 +417,7 @@ export function startHost(o: HostOptions) {
     checks = registerCheckTools(tools, {
       place, files: fileTools, placeName, work, command: o.kernels?.command ?? (() => sagebrushCommand(o.dir, process.env, undefined, home)),
       held: heldBack,
-      show: (chat, e) => chats!.inTurn(chat, e), onProcess: running.onProcess,
+      show: (chat, e, call) => chats!.inTurn(chat, e, call), shown: (chat, call) => chats!.didBefore(chat, call), onProcess: running.onProcess,
     });
     // (the person's terminals, for their paired browsers only: no agent's tool opens one)
     terms = new Terms({ place, log, signIn: (a, id) => (AGENT_KINDS.includes(a as AgentKind) ? accounts.signIn(a as AgentKind, id) : null), signInEnded: (a, id) => void accounts.refresh(a as AgentKind, id).then((ok) => { if (ok) chats?.signedIn(a); }) });
@@ -570,6 +601,13 @@ export async function runHost(argv: string[]) {
   protectHost((s) => console.log(s));
   // (a pending upgrade counted first, before the options are even read: every failed start counts)
   const service = !!process.env.SB_HOST_SERVICE, dir = dirOf(argv);
+  // (before anything of the folder is read or counted: another host may be at work on it)
+  const lock = await lockFolder(dir);
+  if (!lock.held && lock.taken) {
+    console.error(`sagebrush-host: another host works on ${dir} already${lock.pid ? ` (process ${lock.pid})` : ""}: this one ends, and has changed nothing. Two on one folder would write over each other: give this one a folder of its own (--dir), or stop the other first.`);
+    process.exit(1);
+  }
+  if (!lock.held) console.error(`sagebrush-host: ${dir} can't be locked (${(lock as { why: string }).why}), so nothing keeps a second host off it: don't start one there.`);
   const start = startupCheck(dir, VERSION, (s) => console.log(s));
   if (start.action === "rolled-back") {
     console.log(`[upgrade] ${start.text}${service ? " (restarting)" : " (start the host again)"}`);
@@ -583,6 +621,17 @@ export async function runHost(argv: string[]) {
     try { return runOptions(argv); }
     catch (e: any) { startFailed(dir, VERSION, String(e?.message ?? e)); console.error(`sagebrush-host: ${e?.message ?? e}`); process.exit(2); }
   })();
+  // (a host that one of its agents starts isn't told so; nor does this one, started by another's agent under a keeper, pass
+  //  that one's mark on: what has it is ended with that agent)
+  delete process.env.SB_KEEPERS; delete process.env.SB_KEEPER;
+  let keepers: HostOptions["keepers"];
+  if (v.keepers) {
+    const k = lock.held ? await keeperProgram(dir) : { why: "without that lock two hosts could write to one agent" };
+    if ("why" in k) console.error(`sagebrush-host: its agents don't run on while it's away (--keepers): ${k.why}. They end with it, as without the option.`);
+    else { const share = agentsShare("sagebrush-agent", (s) => console.log(s)) ?? undefined; keepers = { program: k.program, unit: share?.unit, share }; }
+  }
+  // (agents an earlier start left to run on: this one can't take them up, and would start others in their conversations)
+  if (!keepers) { const why = await stopKept(dir, (s) => console.log(s)); if (why) { console.error(`sagebrush-host: ${why}.`); process.exit(1); } }
   let urlSaid = false;
   // (read again at each check: an install with another --update-url needs no restart)
   const updateUrl = () => {
@@ -605,6 +654,7 @@ export async function runHost(argv: string[]) {
     origins: v.origins,
     relay: v.relay ? { url: v.relay, ...(token ? { token } : {}) } : undefined,
     direct: v.direct,
+    keepers,
     openModels: { strict: v.strict || process.env.SB_OPEN_MODELS_STRICT === "1" },
     site: v.site,
     given: { ...(process.env.SB_CLAUDE ? { claude: process.env.SB_CLAUDE } : {}), ...(process.env.SB_CODEX ? { codex: process.env.SB_CODEX } : {}) },

@@ -6,8 +6,12 @@
 #      master's own ci run for it succeeded, it has master's release keys, and it isn't older than the commit of the
 #      release dev has (its manifest names it) unless the input `older` says that's meant. The other jobs use master's
 #      own signer and publisher, as of the start.
+#      Then, at that commit too, keepers (no environment, no secret, nothing installed but Rust): the small program that
+#      goes into each executable (host/keeper, host/release/keepers.sh), Linux's two on Linux, macOS's two on a Mac. A
+#      commit from before it existed has none, and its hosts are built without.
 #   1. for dev, build (no environment, no secret), at that commit: the four sagebrush-host executables (host/build.ts, the production
-#      keys built in; it refuses while they're unset or if one is the prototype's), named by their version, the
+#      keys built in; it refuses while they're unset or if one is the prototype's; it also refuses if the commit has
+#      host/keeper and a platform's program is missing), named by their version, the
 #      release's install.sh (the same keys filled in), and the UNSIGNED manifest (host/release/manifest.ts, which
 #      refuses unless the version is newer than the one published in dev's folder, HOST_RELEASE_BASE/dev, and that can be
 #      established), uploaded as an artifact. The repository variable HOST_RELEASE_BASE is
@@ -73,9 +77,45 @@ jobs:
         id: commit
         env: { COMMIT: "${{ inputs.commit }}", OLDER: "${{ inputs.older && '--older' || '' }}", BASE: "${{ vars.HOST_RELEASE_BASE }}", GH_TOKEN: "${{ github.token }}" }
         run: node host/release/commit.mjs --commit "$COMMIT" --repo "$GITHUB_REPOSITORY" --published "${BASE%/}/dev" ${OLDER:+"$OLDER"}
+  keepers:
+    needs: commit
+    if: github.repository == 'sagemathinc/sagebrush' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/master' && inputs.channel == 'dev'
+    strategy:
+      matrix:
+        include:
+          - { os: ubuntu-24.04, native: linux-x64, platforms: "linux-x64 linux-arm64", targets: "x86_64-unknown-linux-musl aarch64-unknown-linux-musl" }
+          - { os: macos-15, native: darwin-arm64, platforms: "darwin-arm64 darwin-x64", targets: "aarch64-apple-darwin x86_64-apple-darwin" }
+    name: keepers (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - name: check the commit
+        env: { SHA: "${{ needs.commit.outputs.sha }}" }
+        run: |
+          # (an empty ref would check out master's newest)
+          [[ "$SHA" =~ ^[0-9a-f]{40}$ ]] || { echo "no commit to build"; exit 1; }
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: ${{ needs.commit.outputs.sha }}
+          persist-credentials: false
+      - name: has this commit the keepers' program?
+        id: has
+        run: if [ -d host/keeper ]; then echo "keeper=yes" >> "$GITHUB_OUTPUT"; else echo "::notice::this commit has no host/keeper (it's from before it), so there's nothing to build here"; fi
+      - name: build
+        if: steps.has.outputs.keeper == 'yes'
+        env: { RUSTUP_TOOLCHAIN: "1.99.1", TARGETS: "${{ matrix.targets }}", PLATFORMS: "${{ matrix.platforms }}" }
+        run: |
+          rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal
+          rustup target add $TARGETS
+          sh host/release/keepers.sh keepers $PLATFORMS
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: steps.has.outputs.keeper == 'yes'
+        with: { name: "host-keepers-${{ matrix.native }}", path: keepers/, retention-days: 3, if-no-files-found: error }
   build:
     # (a commit that was refused, or a job that didn't run: this one is skipped, and the ones after it)
-    needs: commit
+    needs: [commit, keepers]
     if: github.repository == 'sagemathinc/sagebrush' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/master' && inputs.channel == 'dev'
     runs-on: ubuntu-latest
     permissions:
@@ -110,12 +150,17 @@ jobs:
           node-version: ${{ steps.node.outputs.node }}
       - run: pnpm install --frozen-lockfile --ignore-scripts
       - run: bun host/test/test-upgrade.mjs && bun host/test/test-service.mjs && bun host/test/test-release-tools.mjs
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        if: hashFiles('host/keeper/Cargo.toml') != ''
+        with: { pattern: "host-keepers-*", merge-multiple: true, path: keepers }
       - name: build
         env: { V: "${{ inputs.version }}", D: "${{ inputs.valid_days }}", BASE: "${{ vars.HOST_RELEASE_BASE }}", SHA: "${{ needs.commit.outputs.sha }}" }
         run: |
           # (dev's published version must be readable, and older: manifest.ts --published refuses otherwise)
           [[ "$BASE" =~ ^https://[^[:space:]]+$ ]] || { echo "set the repository variable HOST_RELEASE_BASE (https://..., the folder holding the channels)"; exit 1; }
-          bun host/build.ts --version "$V" --out release
+          # (a commit that has the keepers' program is never built without it: build.ts refuses if one is missing)
+          if [ -d host/keeper ]; then with=(--keepers keepers); else with=(); echo "::notice::this commit has no host/keeper (it's from before it): the hosts are built without the keepers' program"; fi
+          bun host/build.ts --version "$V" --out release "${with[@]}"
           # (each executable named by its version: publishing a release never replaces an earlier one's)
           for p in linux-x64 linux-arm64 darwin-arm64 darwin-x64; do mv "release/sagebrush-host-$p" "release/sagebrush-host-$V-$p"; done
           bun host/release/install-sh.ts release/install.sh

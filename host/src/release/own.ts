@@ -4,7 +4,9 @@ import { existsSync, lstatSync, readdirSync, readFileSync, realpathSync, statSyn
 import { homedir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { isAccountFolder } from "../agents/accounts.ts";
+import { isAgentFolder, isFile, isMark, isRealFolder, isRunFile } from "../keeper/whose.ts";
 import { placeOf, TMP_FILES, TMP_RE } from "../kernels/copy.ts";
+import { CHAT_FOLDER, isCallFile } from "../tools/calls.ts";
 import { STARTER_RE } from "./starter.ts";
 import { EXE, FORMAT, KEPT, MANIFEST_MAX, SIG_MAX, VERSION_RE, isLink, isSignature, keptFiles, layout, linkVersion } from "./upgrade.ts";
 
@@ -13,9 +15,9 @@ const TMP = /^\.[a-z-]+(\.json)?\.[0-9a-f]{12}\.tmp$|^[a-z-]+\.(json|sig)\.tmp-[
 const files = (...names: string[]) => { const s = new Set(names); return (n: string, p: string) => s.has(n) && isFile(p); };
 /** Written by the host itself, at the top of its folder. */
 const TOP_FILES = /^(config\.json|upgrade-note\.json|upgrade-pending\.json|upgrade-starts(\.back)?|host-keys\.json|sessions\.json|accounts\.json|open-models\.json|models\.json|kernels\.json|pool-[A-Za-z0-9_-]+\.json)$/;
-/** In versions/<version>: the executable (also as it's being copied or downloaded, or put aside for the one replacing it)
- *  and its signed manifest. */
-const VERSION_FILE = new RegExp(`^${EXE}(\\.part(-[0-9a-f]{8})?)?$|^manifest\\.(json|sig)(\\.tmp-[0-9a-f]{8})?$`);
+/** In versions/<version>: the executable (also as it's being copied or downloaded, or put aside for the one replacing it),
+ *  its keepers' program and its signed manifest. */
+const VERSION_FILE = new RegExp(`^${EXE}(\\.part(-[0-9a-f]{8})?)?$|^sb-keeper(\\.part)?$|^manifest\\.(json|sig)(\\.tmp-[0-9a-f]{8})?$`);
 /** In sensors/: an approved copy (<id>.<sha>.json), and what a sensor remembers (<id>.json), also half written. */
 const SENSOR_FILE = /^\.?s[0-9a-f]{8}(\.[0-9a-f]{64})?\.json(\.[0-9a-f]{12}\.tmp)?$/;
 /** In board/threads/ and board/old/: a thread, also half written. */
@@ -26,13 +28,17 @@ const RECORD_FILE = /^\.?[0-9a-f]{40}\.json(\.[0-9a-f]{12}\.tmp)?$/;
 const FOLDERS: Record<string, (name: string, path: string) => boolean> = {
   versions: (n, p) => VERSION_RE.test(n) && isFolder(p) && every(p, (c) => VERSION_FILE.test(c) && isFile(join(p, c))) && manifestIsOurs(p, n),
   bin: (n, p) => (/^(current|previous)(\.tmp-[0-9a-f]+)?$/.test(n) && linkVersion(p) !== null) || (/^start(\.tmp-[0-9a-f]{8})?$|^\.start\.tmp-[0-9a-f]{8}\.[0-9a-f]{12}\.tmp$/.test(n) && starterIsOurs(p)),
-  state: (n, p) => (LOCK.test(n) && lockIsOurs(p)) || files("admin.json", "loopback-port.json", "relay-token", "failed-versions.json", "board-seq.json", "release-keys.json", "release-keys.sig", KEPT)(n, p) || (/^admin-[0-9a-f]{8}\.sock$/.test(n) && isSocket(p)) || (/^(before|newer)-/.test(n) && isRealFolder(p) && allKept(dirname(dirname(p)), n)),
+  state: (n, p) => (LOCK.test(n) && lockIsOurs(p)) || files("admin.json", "tool-keys.json", "host.lock", "loopback-port.json", "relay-token", "failed-versions.json", "board-seq.json", "release-keys.json", "release-keys.sig", KEPT)(n, p) || (/^(admin|tools)-[0-9a-f]{8}\.sock$/.test(n) && isSocket(p)) || (/^(before|newer)-/.test(n) && isRealFolder(p) && allKept(dirname(dirname(p)), n)),
   chats: (n, p) => (/^[a-z2-7]{16}$/.test(n) && existsSync(join(p, "meta.json"))) || (n === ".removed" && isFolder(p)),
   global: (n, p) => files("clock.json", "gone.json", "ages.json")(n, p) || (n === "records" && isFolder(p) && every(p, (c) => RECORD_FILE.test(c) && isFile(join(p, c)))),
   memory: (n, p) => files("changes.json", "undone.json")(n, p) || (n === "notes" && isFolder(p)),
   messages: files("agents.json", "rates.json"),
   board: (n, p) => files("told.json", "person.json")(n, p) || (/^(threads|old)$/.test(n) && isFolder(p) && every(p, (c) => THREAD_FILE.test(c) && isFile(join(p, c)))),
   xchat: files("settings.json"),
+  // (what became of the running agents' last calls: tools/calls.ts)
+  calls: (n, p) => isMark(n, p) || CHAT_FOLDER.test(n) && isRealFolder(p) && every(p, (c) => isCallFile(c, join(p, c))),
+  // (the running agents under keepers: a folder for each, what was given to it, and this start's number: keeper/)
+  run: (n, p) => isRunFile(n, p) || isAgentFolder(n, p),
   search: files("index.db", "index.db-wal", "index.db-shm", "index.db-journal"),
   usage: files("usage.db", "usage.db-wal", "usage.db-shm", "usage.db-journal"),
   watches: files("watches.json", "budget.json"),
@@ -85,8 +91,6 @@ function readSmall(p: string, max: number): string {
   return readFileSync(p, "utf8");
 }
 const isSocket = (p: string) => { try { return lstatSync(p).isSocket(); } catch { return false; } };
-const isFile = (p: string) => { try { return lstatSync(p).isFile(); } catch { return false; } };
-const isRealFolder = (p: string) => { try { return lstatSync(p).isDirectory(); } catch { return false; } };
 const isFolder = (p: string) => { try { return statSync(p).isDirectory(); } catch { return false; } };
 /** What in `dir` is the host's (paths; a folder of its own once, unless something else is in it), and what isn't. */
 export function ownEntries(dir: string): { own: string[]; other: string[] } {

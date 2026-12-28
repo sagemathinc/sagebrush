@@ -51,7 +51,9 @@ for (const agent of ["claude", "codex"]) {
   const running = () => began(() => say(work));
   /** the next text it's given, by a wake */
   const woken = async (text) => { const k = given(agent).length; C.wake(id, { id: `w${++n}`, text }); await until(() => given(agent).length > k); await idle(); return given(agent).at(-1); };
-  const again = async () => { C.stopAll(); await idle(); C = open(name); };
+  // (under keepers a turn goes on over the host's end: it's the next one that hears of it)
+  const KEPT = agent === "claude" && globalThis.KEPT, kept = KEPT === "on", goesOn = async () => { C.stopAll(); C = open(name); C.resume(); await idle(); };
+  const again = kept ? goesOn : KEPT ? async () => { C.stopAll(); C = open(name); await idle(); } : async () => { C.stopAll(); await idle(); C = open(name); };
   const only = async (what) => { const t = await next("and another"); ok(t === "and another", `${agent}: …${what}: once, not with the turn after`, t); };
 
   await next("hello");
@@ -71,9 +73,12 @@ for (const agent of ["claude", "codex"]) {
   C.interrupt(id); await idle();
   const a1 = await next("first", { from: "helper" }), a2 = await next("second", { from: "helper" });
   ok(HELD("your last turn")(a1) && HELD("an earlier turn of yours")(a2), `${agent}: Stop, then two messages from another agent: each says the person stopped it`, [a1, a2]);
-  await began(() => C.wake(id, { id: `w${++n}`, text: work }));
-  await again();
-  ok(ends().at(-1).ended?.by === "host", `${agent}: (a wake's turn, its tool running, ended by the host)`, ends().at(-1));
+  { const k = ends().length;
+    await began(() => C.wake(id, { id: `w${++n}`, text: work }));
+    await again();
+    if (kept) ok(ends().length === k + 1 && ends().at(-1).outcome === "completed" && !ends().at(-1).ended, `${agent}: (a wake's turn, its tool running, goes on as the host stops and starts)`, ends().slice(k)); }
+  // (after a power cut it's the next start that says so)
+  if (!kept) ok(ends().at(-1).ended?.by === (KEPT ? "nobody" : "host"), `${agent}: (a wake's turn, its tool running, ended by the host)`, ends().at(-1));
   { const k = given(agent).length; C.wake(id, { id: `w${++n}`, text: "it's five" }); await until(() => given(agent).length > k); await idle(); t = given(agent).at(-1); }
   ok(HELD("an earlier turn of yours")(t), `${agent}: …also with a wake, after a restart that ended another turn`, t);
   t = await next("what now");
@@ -94,8 +99,9 @@ for (const agent of ["claude", "codex"]) {
     t = await next("what happened?");
     ok(PERSON.test(t), `${agent}: …and so does the person's next message, never "go on"`, t);
   }
-  { // (its program has ended, and the host still finds out why: nothing is written of its end yet. The turn is still the one
-    //  that runs, so the Stop is its own)
+  // (its program has ended, and the host still finds out why: nothing is written of its end yet. The turn is still the one
+  //  that runs, so the Stop is its own. A keeper says both at once: that moment isn't there)
+  if (!KEPT) {
     await again(); process.env.STUB_SLOW_END = "1";
     const T = await running(), k = ends().length; C.send(id, { id: `m${++n}`, text: "a question", from: "helper" });
     process.kill(pids.get(agent), "SIGTERM"); await until(() => !C[agent].running(id), 5000, 5);
@@ -231,6 +237,25 @@ for (const agent of ["claude", "codex"]) {
   }
 
   // ---- the host stops (its service stopped or restarted), and what's given next is another agent's message, or a wake
+  if (kept) {
+    const k = ends().length;
+    await running(); await goesOn();
+    ok(ends().length === k + 1 && ends().at(-1).outcome === "completed" && !ends().at(-1).ended, `${agent}: the host stops and starts: the turn goes on, and ends as if nothing had been`, ends().slice(k));
+    t = await next("the tests pass", { from: "helper" });
+    ok(!t.includes(FROM), `${agent}: …and nothing is said of it`, t);
+    // (both at once: the next host finds it ended, by what ended it)
+    { const k = ends().length; await running(); process.kill(pids.get(agent), "SIGTERM"); await goesOn();
+      ok(ends().length === k + 1 && ends().at(-1).ended?.by === "program" && ends().at(-1).ended.why === "signal", `${agent}: the host and its program stopped together: the turn has one end, its program's`, ends().slice(k)); }
+    t = await next("go on");
+    ok(NOBODY("something on this computer ended your program")(t), `${agent}: …and it wasn't the person`, t);
+  } else if (KEPT) for (const update of [false, true]) {
+    await running(); if (update) { C.paused = "restarting"; C.interruptAll(); }
+    await again();
+    ok(ends().at(-1).ended?.by === "nobody", `${agent}: the host ${update ? "restarts for an upgrade" : "stops"}, and the computer goes down: the turn has an end at the next start`, ends().at(-1));
+    t = await next("the tests pass", { from: "helper" });
+    ok(NOBODY("this host or this computer stopped without warning")(t) && /A message from @helper/.test(t), `${agent}: …said before whatever comes next`, t);
+    await only("said");
+  } else {
   await running();
   C.stopAll(); await idle();
   ok(ends().at(-1).ended?.by === "host" && ends().at(-1).ended.why === "stopped", `${agent}: the host stops: the log says it was the host`, ends().at(-1));
@@ -253,6 +278,7 @@ for (const agent of ["claude", "codex"]) {
   C = open(name);
   t = await next("go on");
   ok(NOBODY("this host stopped or restarted")(t), `${agent}: …and it wasn't the person`, t);
+  }
 
   // ---- the host killed (what's on disk at that moment is all there is)
   await running();
@@ -266,6 +292,11 @@ for (const agent of ["claude", "codex"]) {
   await only("said");
 
   // ---- an upgrade that can't wait
+  if (kept) {
+    const k = ends().length; await running(); C.paused = "restarting"; const waits = C.busy(); C.interruptAll(); await goesOn();
+    ok(waits === 0 && ends().length === k + 1 && ends().at(-1).outcome === "completed" && !ends().at(-1).ended, `${agent}: an upgrade doesn't wait for a turn that goes on over it, nor ends it`, [waits, ends().slice(k)]);
+    t = await next("go on"); ok(t === "go on", `${agent}: …and nothing is said of it`, t);
+  } else if (!KEPT) {
   await running();
   C.paused = "restarting"; C.interruptAll(); await idle();
   ok(ends().at(-1).ended?.by === "host" && ends().at(-1).ended.why === "upgrade", `${agent}: an upgrade that can't wait: the log says the host ended it`, ends().at(-1));
@@ -273,6 +304,7 @@ for (const agent of ["claude", "codex"]) {
   t = await next("go on");
   ok(NOBODY("this host restarted for an upgrade")(t), `${agent}: …and so does its next turn`, t);
   await only("said");
+  }
 
   // ---- stopped, then a turn that never reached the agent's work: still said
   await running();

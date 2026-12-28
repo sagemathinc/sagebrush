@@ -33,6 +33,7 @@ import { join } from "node:path";
 import { type Check, type CheckResult, type Checker, checkKey, renderCheck, validateCheck, validateChecks } from "../checks/checks.ts";
 import { filesIn, openFolder, readState, type StateFormat, writeFileAtomic, writeState } from "../state-file.ts";
 import { hasCredential, inName, MASKED, scrubCredentials } from "../secrets.ts";
+import { madeBy, type Call } from "../tools/calls.ts";
 import { BRIEF_NAME, cutLine, DESC_MAX, EVERY, fingerprintOf, forEvery, HANDLE_RE, ID_RE, IMPORT_MAX, inTurn, type Kind, KINDS, lineKey, type LogEntry, markedIn, type Note, NOTE_MAX, openReader, OWN_WORD, type Places, PRIVATE_GLOBAL, type R, sameTriggers, SCOPE_RE, TRIGGERS_MAX, triggersOf, type Who, wordsOf } from "./read.ts";
 
 export * from "./read.ts";
@@ -316,7 +317,10 @@ export function openMemory(o: MemoryOptions) {
   }
 
   /** A new note, or why not. The host stamps it. */
-  function write(given: Record<string, unknown>, who: Who): R<{ note: Note; warn?: string }> {
+  function write(given: Record<string, unknown>, who: Who, call?: Call): R<{ note: Note; warn?: string }> {
+    // (the same call of a tool's, after its host was stopped: what it wrote is what it writes)
+    const id = call ? madeBy(call, "note", 8, () => "").replace(/^.(.{7})/, "c$1-") : newId(), there = call?.again ? notes.get(id) : undefined;
+    if (there) return { ok: true, note: there };
     // (masked before anything is cut to its length, so no part of a key is left)
     const kn = known(), input = masked(given, kn);
     if (hasSecret(given, kn)) return { ok: false, why: SECRET };
@@ -380,7 +384,7 @@ export function openMemory(o: MemoryOptions) {
     if (inScope + 1 > SCOPE_SOFT) warns.push(`${scope} holds ${inScope + 1} current notes (more than ${SCOPE_SOFT}); archive the ones that are done`);
     const t = now();
     const n: Note = {
-      id: newId(), kind, scope, description, body, created: t, updated: t, version: 1,
+      id, kind, scope, description, body, created: t, updated: t, version: 1,
       author: { by: who.by, host: o.host },
       ...(who.by === "agent" ? { source: { conversation: who.conversation } } : {}),
       provenance: who.by === "person" ? "confirmed" : OWN_WORD(kind) ? "relayed" : "agent",

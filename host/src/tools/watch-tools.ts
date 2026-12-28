@@ -58,6 +58,7 @@ export function registerWatchTools(t: ToolTable, ws: Watches) {
     name: "watches",
     description: "This conversation's watches: what each watches, whether it's live, and what it last saw.",
     inputSchema: { type: "object", properties: {}, additionalProperties: false },
+    again: "reads",
     handler: (chat) => {
       const mine = ws.list(chat);
       if (!mine.length) return "This conversation has no watches. watch sets one.";
