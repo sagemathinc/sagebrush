@@ -2113,18 +2113,14 @@ def _exact_bands(R, d, e, k):
 
 
 class _Wide:
-    """matrices m 2**e, the exponents e floats beside the entries m (0, or
-    2**-60 to 2**60 in size): products whose entries are out of float64's range"""
+    """matrices m 2**e, the exponents e floats beside the entries m (0, or 1/2
+    to 1 in size, so that e tells how large an entry is): products whose
+    entries are out of float64's range"""
 
     def __init__(self, m, e):
         size = np.abs(m)
-        far = (size > 2.0 ** 60) | (size < 2.0 ** -60) & (size > 0)
-        k = 0.0
-        if far.any():
-            k = np.zeros(m.shape)
-            k[far] = np.ceil(np.log2(size[far]))
-            m = _times_power2(m, -k)
-        self.m = m
+        k = np.ceil(np.log2(np.where(size > 0, size, 1.0)))
+        self.m = _times_power2(m, -k)
         # (a zero: below every other entry; 2**(1e300): as good as infinite)
         self.e = np.where(size > 0, np.clip(e + k, -1e300, 1e300), -_math.inf)
 

@@ -75,7 +75,7 @@ async function serve(dir: string): Promise<{ stop: () => Promise<void>; log: () 
   let log = "";
   p.stdout.on("data", (d) => (log += d));
   p.stderr.on("data", (d) => (log += d));
-  for (let i = 0; i < 150 && !/Serving/.test(log) && p.exitCode === null; i++) await Bun.sleep(100);
+  for (let i = 0; i < 600 && !/Serving/.test(log) && p.exitCode === null; i++) await Bun.sleep(100);
   return { log: () => log, stop: async () => { if (p.exitCode === null) { p.kill("SIGTERM"); await new Promise((r) => p.once("exit", r)); } } };
 }
 const origin = `http://site.localhost:${port}`;
@@ -587,6 +587,7 @@ for (const step of ["1", "2a", "2", "3", "4", "5a"]) {
       else db.run("INSERT INTO versions (hash, collection, owner, created, size, manifest_key, manifest_bytes) VALUES (?, ?, 'a', ?, 1, ?, 1)", [v, c, created, `a/m/${v}`]);
       db.run("INSERT INTO upload_receipts (owner, attempt_hash, request_digest, collection, version, state, created) VALUES ('a', ?, 'd', ?, ?, 'committed', 1)", [v, c, v]);
     }
+    db.run("UPDATE versions SET title = 'First' WHERE hash = 'v0'");
     const shares = () => [db.query("SELECT id || ' ' || latest AS x FROM collections WHERE owner = 'a' ORDER BY id").all(), db.query("SELECT version || ' ' || state AS x FROM upload_receipts WHERE owner = 'a' ORDER BY 1").all()].flat().map((r) => (r as { x: string }).x).join(", ");
     unlinkSync(at("a/x/2")!);
     const before = [rows(), files()].join("|"), asked = forget(), wrong = forget("--count", "7"), same = [rows(), files()].join("|") === before;
@@ -595,7 +596,8 @@ for (const step of ["1", "2a", "2", "3", "4", "5a"]) {
     c?.close();
     ok(none.status === 0 && /No file is missing/.test(none.stdout) && asked.status !== 0 && /3 file\(s\).*are gone[^]*--count 3$/m.test(asked.stderr) && wrong.status !== 0 && /not 7: nothing was changed/.test(wrong.stderr) && same, `forget-files says how many files are gone, and changes nothing without that number (${none.stdout.trim()}; ${asked.stderr.trim()}; ${wrong.stderr.trim()}; ${same})`);
     ok(done.status === 0 && /1 version\(s\) of shares have lost their list/.test(done.stdout) && rows() === "h1 v0,v1 v1" && files() === before.split("|")[1] && !at("a/x/2") && !!at("a/x/1") && had === 2 && (lstatSync(join(site, "data", copy[0])).mode & 0o777) === 0o600, `with it, only the rows of what is gone go: a version with a file left stays, every file stays, and a copy is kept (${done.status} ${done.stdout.trim()} ${done.stderr.trim()}; ${rows()}; ${had})`);
-    ok(shares() === "c2 v0, v0 committed, v2 retired, v3 retired", `a share whose newest version is gone shows the one before, one without any is gone, and their uploads' receipts are retired (${shares()})`);
+    const { title, updated } = db.query("SELECT title, updated FROM collections WHERE id = 'c2'").get() as { title: string; updated: number };
+    ok(shares() === "c2 v0, v0 committed, v2 retired, v3 retired" && title === "First" && updated === 0, `a share whose newest version is gone shows the one before, with its title and date (${title}, ${updated}), one without any is gone, and their uploads' receipts are retired (${shares()})`);
     const more = forget(), left = checked();
     ok(more.status === 0 && /Nothing more can be taken out.*1 version\(s\).*check goes on counting/.test(more.stdout) && /^FAIL 1 of the 3 files/.test(left), `asked again it says what is left, as check does (${more.stdout.trim()}; ${left})`);
     const part = run(["backup", "--data", site, "--to", join(root, "backups-part")]);
@@ -665,12 +667,18 @@ for (const step of ["1", "2a", "2", "3", "4", "5a"]) {
     afresh();
     unlinkSync(file2);
     symlinkSync(join(root, "linked-file"), file2);
-    const nowhere = stopped(/can't be looked at.*link to something that isn't there/);
+    const nowhere = stopped(/can't be looked at.*link to something that isn't there/), one1 = run(["backup", "--data", site, "--to", other]);
+    renameSync(bucket, `${bucket}-x`);
+    symlinkSync(join(root, "linked-file"), bucket);
+    const unmounted = stopped(/can't be looked at.*bucket is a link to something that isn't there/), one2 = run(["backup", "--data", site, "--to", other]);
+    unlinkSync(bucket);
+    renameSync(`${bucket}-x`, bucket);
+    const plain = [one1, one2].every((r) => r.status !== 0 && /^sagebrush-server: .*link to something that isn't there$/.test(r.stderr.trim()));
     unlinkSync(file2);
     mkdirSync(file2);
     const folder = forget();
     afresh();
-    ok(listOnly.status !== 0 && older(list9).test(listOnly.stderr) && linked && nowhere && folder.status === 0 && folder.stdout.includes(file2) && rows() === all2, `nor does it pass over a version's list that is there, a link to a file, one that leads nowhere, or a folder in a file's place (${listOnly.stderr.trim().slice(0, 200)}; ${linked} ${nowhere}; ${folder.stdout.trim()})`);
+    ok(listOnly.status !== 0 && older(list9).test(listOnly.stderr) && linked && nowhere && unmounted && plain && folder.status === 0 && folder.stdout.includes(file2) && rows() === all2, `nor does it pass over a version's list that is there, a link to a file, one that leads nowhere, or a folder in a file's place (${listOnly.stderr.trim().slice(0, 200)}; ${linked} ${nowhere} ${unmounted} ${plain}; ${one1.stderr.trim().slice(0, 200)}; ${one2.stderr.trim().slice(0, 200)}; ${folder.stdout.trim()})`);
     ok(one && every && replaced && /older than they are/.test(warned) && /\b1 file\(s\) of this site are gone[^]*--count 1$/.test(moved.stderr.trim()), `an index older than its files (one row missing, all of them, another file's name in it): forget-files stops and names the files; with them moved away it goes on (${one} ${every} ${replaced}; ${warned}; ${moved.stderr.trim()})`);
     writeFileSync(file2, "");
     const short = forget();
@@ -707,6 +715,11 @@ for (const step of ["1", "2a", "2", "3", "4", "5a"]) {
     let begun = "";
     try { const l = lostFiles(none0, young); begun = `${storeLost(none0, young)} ${typeof l === "string" ? l : l.count} ${existsSync(`${y}-journal`)}`; } catch (e) { begun = (e as Error).message; }
     ok(begun === "null 0 true", `a store whose index was killed in its first write, with no file yet, isn't lost (${begun})`);
+    rmSync(`${y}-journal`);
+    writeFileSync(y, "");
+    writeFileSync(`${y}-wal`, "log");
+    const logOnly = storeLost(none0, young);
+    ok(/index\.sqlite is empty, with its log still beside it$/.test(logOnly ?? "") && readFileSync(`${y}-wal`, "utf8") === "log", `one whose index is empty with its log beside it is lost, and keeps the log (${logOnly})`);
     const bare = join(root, "bare.sqlite"), said2: string[] = [];
     writeFileSync(bare, "");
     writeFileSync(`${bare}-wal`, "log");

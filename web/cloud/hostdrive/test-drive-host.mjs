@@ -2,7 +2,7 @@
 // browser, told of changes, paused, off; what it makes of the site's answers, and of others' in its place; when it saves;
 // what the saving process is started with; and the packaged program doing it. What a save does is in test-drive.mjs.
 //   bun web/cloud/hostdrive/test-drive-host.mjs
-// ci: checks.2 order=60 runner=bun
+// ci: checks.8 order=60 runner=bun
 import { randomBytes } from "node:crypto";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
