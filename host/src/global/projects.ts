@@ -75,7 +75,7 @@ type Registers = Pick<ToolTable, "register">;
 export const inProjects = (t: Registers, n: Naming): Registers => ({
   register: (s) => t.register({
     ...s,
-    handler: async (chat, a) => {
+    handler: async (chat, a, call) => {
       const args = { ...a };
       if (args.scope !== undefined) { const r = n.scope(chat, args.scope); if ("why" in r) return { text: `${s.name}: ${r.why}.`, isError: true }; args.scope = r.scope; }
       if (Array.isArray(args.authority)) {
@@ -83,7 +83,7 @@ export const inProjects = (t: Registers, n: Naming): Registers => ({
         for (const x of args.authority) { const r = n.scope(chat, x); if ("why" in r) return { text: `${s.name}: ${r.why}.`, isError: true }; l.push(typeof r.scope === "string" ? r.scope.replace(/^group:(?=pj-)/, "") : r.scope); }
         args.authority = l;
       }
-      const r = await s.handler(chat, args);
+      const r = await s.handler(chat, args, call);
       return typeof r === "string" ? n.told(r) : { ...r, text: n.told(r.text) };
     },
   }),

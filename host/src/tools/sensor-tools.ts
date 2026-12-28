@@ -81,6 +81,7 @@ export function registerSensorTools(t: ToolTable, ss: Sensors, held: (chat: stri
   });
   t.register({
     name: "sensors",
+    again: "reads",
     description: "This conversation's sensors: approved or waiting for the person, paused or ended, and each one's last run.",
     inputSchema: { type: "object", properties: {}, additionalProperties: false },
     handler: (chat) => { const mine = ss.list(chat); return mine.length ? mine.map((s) => `- ${ss.describe(s)}`).join("\n") : "This conversation has no sensors. sensor_propose proposes one."; },
@@ -95,6 +96,7 @@ export function registerSensorTools(t: ToolTable, ss: Sensors, held: (chat: stri
   });
   t.register({
     name: "sensor_log",
+    again: "reads",
     description: "One of this conversation's sensors' last runs (all it keeps, up to 50): when, how long, the exit, whether it woke you, and the error if it failed (its stderr's end quoted).",
     inputSchema: { type: "object", properties: { id: { type: "string" } }, required: ["id"], additionalProperties: false },
     handler: (chat, a) => {

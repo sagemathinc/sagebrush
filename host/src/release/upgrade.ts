@@ -33,6 +33,7 @@ import { chmodSync, closeSync, constants, existsSync, fstatSync, fsyncSync, ftru
 import { homedir } from "node:os";
 import { basename, dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { isThere, readState, writeFileAtomic, writeState, type StateFormat } from "../state-file.ts";
+import { versionsInUse } from "../keeper/program.ts";
 import { isChannel, isKey, type Channel } from "./key.ts";
 import { MAX_ATTEMPTS, PUT_BACK_STARTS, STARTER_ENV } from "./starter.ts";
 
@@ -654,14 +655,14 @@ export class Updater {
   /** Which downloaded version is ready, checked again (at start, after a key statement, before an upgrade): newer ones
    *  that no longer check out are removed (never the one bin/current runs, nor bin/previous: what a rollback runs). */
   recheck(): string | undefined {
-    const L = layout(this.o.dir), current = linkVersion(L.current), previous = linkVersion(L.previous);
+    const L = layout(this.o.dir), current = linkVersion(L.current), previous = linkVersion(L.previous), used = versionsInUse(this.o.dir);
     this.ready = undefined;
     // (with no channel known nothing is ready, and nothing is removed for it)
     const known = this.channel() !== null;
     for (const v of installedVersions(this.o.dir)) {
       if (!(compareVersions(v, this.o.version) > 0) || v === current) continue;
       if (!this.isFailed(v) && this.releasable(v)) { this.ready ??= v; continue; }
-      if (!known || this.isFailed(v) || this.held.has(v) || v === previous || v === this.o.installed?.()) continue;
+      if (!known || this.isFailed(v) || this.held.has(v) || v === previous || v === this.o.installed?.() || !used || used.has(v)) continue;
       try { rmSync(join(layout(this.o.dir).versions, v), { recursive: true, force: true }); this.o.log?.(`[upgrade] ${v} no longer checks out (its signing key, channel or validity): removed`); } catch {}
     }
     if (this.ready) this.status = `ready ${this.ready}`;
@@ -746,10 +747,13 @@ export class Updater {
     return this.snapshot();
   }
   /** Versions no longer needed: all but this one, current, previous, the one ready, a pending upgrade's, the last
-   *  install's and the one an upgrade under way is going to. */
+   *  install's, the one an upgrade under way is going to, and those that agents still running were started by
+   *  (keeper/program.ts). */
   prune() {
+    const used = versionsInUse(this.o.dir);
+    if (!used) { this.o.log?.("[upgrade] no version was removed: which ones the running agents need isn't known"); return; }
     const L = layout(this.o.dir), p = readPending(this.o.dir);
-    const keep = new Set([this.o.version, linkVersion(L.current), linkVersion(L.previous), this.ready, p?.from, p?.to, this.o.installed?.(), ...this.held].filter(Boolean) as string[]);
+    const keep = new Set([this.o.version, linkVersion(L.current), linkVersion(L.previous), this.ready, p?.from, p?.to, this.o.installed?.(), ...this.held, ...used].filter(Boolean) as string[]);
     let names: string[] = [];
     try { names = readdirSync(L.versions); } catch {}
     for (const v of names) if (VERSION_RE.test(v) && !keep.has(v)) { try { rmSync(join(L.versions, v), { recursive: true, force: true }); this.o.log?.(`[upgrade] removed version ${v}`); } catch {} }

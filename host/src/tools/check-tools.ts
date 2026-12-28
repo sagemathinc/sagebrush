@@ -82,6 +82,7 @@ export function registerCheckTools(t: ToolTable, o: CheckToolsOptions) {
 
   t.register({
     name: "latex_build",
+    again: "reads",
     description: "Build a .tex file and see it, as the person's LaTeX editor shows it: whether it built, each error and warning with its file and line, how many pages (or beamer frames), and one of them as a picture (page: which; the first if you don't say). Nothing is written beside the document. After you change a .tex, build it, look at the page, and tell the person what the build said.",
     inputSchema: { type: "object", properties: { path: ADDR, page: { type: "integer" } }, required: ["path"], additionalProperties: false },
     handler: answer(async (a, chat) => {
@@ -111,6 +112,7 @@ export function registerCheckTools(t: ToolTable, o: CheckToolsOptions) {
 
   t.register({
     name: "notebook_check",
+    again: "reads",
     description: "Run the code cells of a notebook (.ipynb) as its Run does, in its folder, and hear which failed and why. The file isn't changed: no outputs are written into it. timeout_s: how long one cell may take (60 if you don't say). After you change a notebook, check it and tell the person what it said.",
     inputSchema: { type: "object", properties: { path: ADDR, timeout_s: { type: "integer" } }, required: ["path"], additionalProperties: false },
     handler: answer(async (a, chat) => {
@@ -129,6 +131,7 @@ export function registerCheckTools(t: ToolTable, o: CheckToolsOptions) {
 
   t.register({
     name: "open",
+    again: "once",
     description: "Show the person a file, beside this chat. Then name it by its address in your message.",
     inputSchema: { type: "object", properties: { path: ADDR }, required: ["path"], additionalProperties: false },
     handler: answer((a, chat) => {

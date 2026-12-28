@@ -123,9 +123,9 @@ export class Endings {
   }
   /** The log has been read and no turn runs: one with no end was cut off as the host was killed (but for one that waits
    *  for its program, which goes on, and a wake its agent did nothing for, which goes again). */
-  over() {
+  over(/** the host ended it, for its update */ mine = false) {
     const t = this.now;
-    if (t && !t.waits) this.end(false, t.worked || this.has(t.turn, (k) => !NOTED(k)) || t.handed && this.has(t.turn, (k) => k === "away") ? { by: "nobody" } : null);
+    if (t && !t.waits) this.end(false, t.worked || this.has(t.turn, (k) => !NOTED(k)) || t.handed && this.has(t.turn, (k) => k === "away") ? mine ? { by: "host", why: "upgrade" } : { by: "nobody" } : null);
   }
   /** Whether `turn` is the last one, and was cut off. */
   wasCut(turn: string) { return this.last?.turn === turn && !!this.last.cut; }

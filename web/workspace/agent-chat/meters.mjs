@@ -80,6 +80,9 @@ export class ClaudeMeter {
     this.done = false; // a request ended since the process started
     this.sum = new UseSum();
   }
+  /** All it knows between two turns, to go on from in another host process (from). */
+  save() { return { base: this.base, seen: [...this.seen], now: [...this.now], done: this.done, sum: this.sum.list() }; }
+  static from(x) { const m = new ClaudeMeter(); m.base = x.base; m.seen = new Map(x.seen); m.now = new Map(x.now); m.done = x.done; for (const u of x.sum) m.sum.add(u); return m; }
   /** Its answer to get_usage: the session's totals at that moment. Too late once a request of ours has ended: those are in it. */
   totals(modelUsage) { if (!this.base && !this.done && modelUsage && typeof modelUsage === "object") this.base = this.read(modelUsage); }
   read(mu) { return Object.fromEntries(Object.entries(mu).map(([k, u]) => [k, { ...fromSession(u), model: typeof u?.canonicalModel === "string" && u.canonicalModel ? u.canonicalModel : k.replace(/\[[^\]]*\]$/, ""), guess: u?.costBasis === "unknown" }])); }

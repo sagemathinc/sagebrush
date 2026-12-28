@@ -3,6 +3,7 @@
 //   list_agents {}                                   the agents this one may write to (sharing a tag), with handles
 //   send_message {to, text, within_minutes?}         a message to an agent's handle; says what became of it
 import type { Messages } from "../messages/messages.ts";
+import { madeBy } from "./calls.ts";
 import type { ToolTable } from "./table.ts";
 
 export function registerMessageTools(t: ToolTable, msgs: Messages) {
@@ -21,7 +22,7 @@ export function registerMessageTools(t: ToolTable, msgs: Messages) {
   });
   t.register({
     name: "send_message",
-    uses: ["messages"],
+    uses: ["messages"], again: "once",
     description: "Send a message to another of the person's agents, by its handle (list_agents shows who). It arrives in that agent's conversation as yours. Say what you need plainly; don't send the same message again and again. Never send a secret.",
     inputSchema: {
       type: "object",
@@ -33,6 +34,7 @@ export function registerMessageTools(t: ToolTable, msgs: Messages) {
       required: ["to", "text"],
       additionalProperties: false,
     },
-    handler: (chat, a) => msgs.send(chat, a.to, a.text, a.within_minutes),
+    // (a call with an id is one message, whatever stops in between)
+    handler: (chat, a, call) => msgs.send(chat, a.to, a.text, a.within_minutes, call ? `am-${madeBy(call, "message", 8, () => "")}` : undefined),
   });
 }

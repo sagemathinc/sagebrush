@@ -260,8 +260,8 @@ export function openMessages(o: MessagesOptions) {
   }
 
   /** An agent's message, from its own conversation (the host's word for who sends), to a handle, here or on another host
-   *  (handle@host). Says what became of it. */
-  function send(fromConversation: string, toRaw: unknown, textRaw: unknown, withinMinutes?: unknown): string | Promise<string> {
+   *  (handle@host). Says what became of it. `id`: the message's own, for a call that may come again (tools/calls.ts). */
+  function send(fromConversation: string, toRaw: unknown, textRaw: unknown, withinMinutes?: unknown, id = `am-${randomBytes(8).toString("hex")}`): string | Promise<string> {
     const at = now();
     if (!st.paused && st.held.length) flushHeld();
     const me = entry(fromConversation);
@@ -274,7 +274,7 @@ export function openMessages(o: MessagesOptions) {
     // (handle, or handle@host, taken apart once: anything else is nobody's)
     const whole = typeof toRaw === "string" ? toRaw.trim().replace(/^@/, "").toLowerCase() : "", [to, host, more] = whole.split("@");
     const mins = typeof withinMinutes === "number" ? withinMinutes : undefined, named = more === undefined && HANDLE_RE.test(to);
-    if (named && o.others && host !== undefined && host !== o.others.place) return away.send(fromConversation, to, host, text, at, mins);
+    if (named && o.others && host !== undefined && host !== o.others.place) return away.send(fromConversation, to, host, text, at, mins, id);
     const toConv = named && (host === undefined || o.others) ? convOf(to) : undefined;
     if (!toConv) return `There's no agent @${whole.slice(0, 110)} here (list_agents shows who you can write to).`;
     if (toConv === fromConversation) return "That's you.";
@@ -299,7 +299,7 @@ export function openMessages(o: MessagesOptions) {
     const g = guard({ key: me.handle, shown: me.handle }, { key: them.handle, shown: them.handle }, text, fromConversation);
     if ("no" in g) return `Not sent: ${g.no}`;
     const { count } = g, before = st.held.some((x) => x !== same && isPair(x, fromConversation, toConv));
-    const m = mask({ id: `am-${randomBytes(8).toString("hex")}`, from: me.handle, to: them.handle, text, at: t, fromConversation, toConversation: toConv, ...(mins ? { expires: t + mins * 60_000 } : {}) });
+    const m = mask({ id, from: me.handle, to: them.handle, text, at: t, fromConversation, toConversation: toConv, ...(mins ? { expires: t + mins * 60_000 } : {}) });
     const told = m.text === text ? "" : MASKED;
     if (st.paused || before) {
       if (st.held.length >= MAX_HELD) return `Not sent: ${st.paused ? "messages on this host are paused and " : ""}${MAX_HELD} are held already; wait for the person.`;

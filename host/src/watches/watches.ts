@@ -23,6 +23,7 @@
 // Not built here: a watch on a command (an agent runs commands with its own tools), and on another agent's turn.
 // Kept in <host>/watches/watches.json (a versioned state file). Adding and ending are written before memory changes;
 // what a watch has seen is saved shortly after, and a failure to save it is logged (a restart may then see it again).
+import { isHeldFile } from "../held.ts";
 import type { AgentPaths } from "../files/agent-path.ts";
 import { createHash, randomBytes } from "node:crypto";
 import { closeSync, constants, existsSync, fstatSync, lstatSync, openSync, readlinkSync, readSync, realpathSync, statSync } from "node:fs";
@@ -706,7 +707,7 @@ export function openWatches(o: WatchesOptions) {
       //  names, and (by what this process actually opened) inside the agents' folder and not the host's own, so a
       //  folder swapped in along the path is refused, not read)
       const before = lstatSync(abs);
-      if (!before.isFile()) { checks.set(w.id, { at: now(), ok: false, error: "not a plain file in this host's folders" }); return; }
+      if (!before.isFile() || isHeldFile(before)) { checks.set(w.id, { at: now(), ok: false, error: "not a plain file in this host's folders" }); return; }
       fd = openSync(abs, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
       const fst = fstatSync(fd);
       if (!fst.isFile() || !sameFile(before, fst) || o.hostPath(w.spec.path) !== abs || !sameFile(statSync(abs), fst) || !openedInside(fd, abs, w.chat)) { checks.set(w.id, { at: now(), ok: false, error: "not a plain file in this host's folders" }); return; }

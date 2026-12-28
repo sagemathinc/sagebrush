@@ -59,6 +59,7 @@ export function registerFileTools(t: ToolTable, o: { place: Place; placeName: ()
 
   t.register({
     name: "ls",
+    again: "reads",
     description: "List a folder of this host's (folders end with /).",
     inputSchema: { type: "object", properties: { path: ADDR }, required: ["path"], additionalProperties: false },
     handler: run((a) => {
@@ -71,6 +72,7 @@ export function registerFileTools(t: ToolTable, o: { place: Place; placeName: ()
 
   t.register({
     name: "read",
+    again: "reads",
     description: `Read a text file of this host's, with line numbers. offset (the first line, from 1) and limit (lines) read part of a long one; a long answer is cut at a line and says where to go on. ${REVISION_HELP}`,
     inputSchema: { type: "object", properties: { path: ADDR, offset: { type: "integer" }, limit: { type: "integer" } }, required: ["path"], additionalProperties: false },
     handler: run((a) => {
@@ -171,6 +173,7 @@ export function registerFileTools(t: ToolTable, o: { place: Place; placeName: ()
 
   t.register({
     name: "search",
+    again: "reads",
     description: "Find files and folders of this host's by name (all the words, any case), under path (default: the home folder); 8 folders deep, not in node_modules or .git.",
     inputSchema: { type: "object", properties: { query: { type: "string" }, path: ADDR }, required: ["query"], additionalProperties: false },
     handler: run(async (a) => {

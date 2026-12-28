@@ -107,7 +107,7 @@ export const commandsNow = (pid: number): Commands | null => {
  *  gives (called again, it ends what's new since). What `before` lists goes on, and all that runs when that isn't known;
  *  so does what was started to stay: in a session of its own below a command, or no longer under the program. */
 export function holdCommands(pid: number, before: Commands | null): () => void {
-  if (!before) return () => {};
+  if (!before || pid < 2) return () => {};
   // (the program as it was then, or is now: never one that has its number later)
   const own = before.get(pid) || startedAt(pid), of = (t: Table) => (own && t.started.get(pid) === own ? [...commandsIn(t, pid, before).keys()] : []);
   const them = ending((t) => new Set(of(t).flatMap((c) => [...family(t, c, true)])));

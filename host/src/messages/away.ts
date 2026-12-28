@@ -11,7 +11,7 @@
 //   - It's delivered when its agent is given it, not as its turn begins: a host killed between the two has it wait there.
 //   - The recipient's host asks its conversations' logs what it has (chats.ts became). It keeps a list only of what a
 //     conversation had that was removed.
-import { createHmac, randomBytes } from "node:crypto";
+import { createHmac } from "node:crypto";
 import { placeOf } from "../address.ts";
 import { AWAY_ID } from "../chats/log.ts";
 import { HANDLE_RE } from "../memory/store.ts";
@@ -285,7 +285,7 @@ export function openAway(c: Core, others: Others | undefined) {
     return p;
   }
   /** at: when it was called. */
-  async function send(fromConversation: string, handle: string, name: string, text: string, at: number, mins?: number): Promise<string> {
+  async function send(fromConversation: string, handle: string, name: string, text: string, at: number, mins: number | undefined, msgId: string): Promise<string> {
     const host = hostBy(name);
     if (Array.isArray(host)) return host.length ? `Not sent: "${name}" could be any of ${host.map((p) => `"${p}"`).join(", ")}: write @${handle}@ and one of those.` : `There's no host "${name.slice(0, 70)}" that works with this one (list_agents shows who you can write to).`;
     const { id, place } = host, to = `@${handle}@${place}`, expires = mins ? at + mins * 60_000 : undefined;
@@ -315,7 +315,7 @@ export function openAway(c: Core, others: Others | undefined) {
       const st = c.state();
       if (st.held.some((x) => x.host === id && cut.has(x.id))) return "Not sent: it couldn't be held (this host's disk can't be written now).";
       if (st.held.length >= MAX_HELD) return `Not sent: ${MAX_HELD} messages wait already; wait for the person.`;
-      const m = c.mask({ id: `am-${randomBytes(8).toString("hex")}`, from: me.handle, to: handle, text, at, fromConversation, toConversation: "", host: id, place, ...(expires !== undefined ? { expires } : {}), ...(connected(id) && !st.paused ? { went: true as const } : {}) });
+      const m = c.mask({ id: msgId, from: me.handle, to: handle, text, at, fromConversation, toConversation: "", host: id, place, ...(expires !== undefined ? { expires } : {}), ...(connected(id) && !st.paused ? { went: true as const } : {}) });
       // (on disk before it goes: whatever stops this host now, it goes on from there)
       back.add(m.id);
       end = new Promise<End>((done) => {

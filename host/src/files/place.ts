@@ -27,6 +27,7 @@ import { cp, lstat, readdir } from "node:fs/promises";
 import { createHash, randomBytes } from "node:crypto";
 import { basename, dirname, join } from "node:path";
 import { normPath } from "../address.ts";
+import { isHeldAt, isHeldFile } from "../held.ts";
 import { letGo, readLease, renameNoReplace } from "./noreplace.ts";
 
 export type Reason = "not_found" | "exists" | "conflict" | "not_a_folder" | "is_a_folder" | "not_empty" | "denied" | "too_large" | "refused";
@@ -202,7 +203,7 @@ export class Place {
    *  real path. */
   private reach(abs: string, entry = false): string {
     const r = realish(abs, entry);
-    if (this.inRoots(abs) || this.inRoots(r) || (!entry && this.inRoots(realish(abs, true)))) throw new FsError(`${abs} is this host's own folder: it isn't reachable through Files or an agent's file tools`, "denied");
+    if (this.inRoots(abs) || this.inRoots(r) || (!entry && (this.inRoots(realish(abs, true)) || isHeldAt(abs)))) throw new FsError(`${abs} is this host's own folder: it isn't reachable through Files or an agent's file tools`, "denied");
     return r;
   }
   /** Why `abs` can't be moved away or trashed: the root, the home folder, or a folder holding the host's (as
@@ -538,6 +539,7 @@ export class Place {
     //  swapped meanwhile), the copy is removed and refused. Inside it, links are copied as links, never followed)
     const id0 = lstatSync(rf);
     const n = await countAsync(rf, this.copyMax);
+    if (n.held) throw new FsError(`not ${from}: a file of this host's own is inside it`, "refused");
     if (n.over) throw new FsError(`${from} is too big to copy here (more than ${this.copyMax.entries} entries or ${Math.round(this.copyMax.bytes / 1024 ** 2)} MB)`, "too_large");
     const part = scratchName(dirname(to), "part");
     const same = () => { try { const a = lstatSync(rf); return a.ino === id0.ino && a.dev === id0.dev && realish(from) === rf; } catch { return false; } };
@@ -644,12 +646,13 @@ export class Place {
 
 /** Files, folders and bytes under a path (links counted, not followed), asynchronously; `over` once a cap is passed
  *  (the count stops there). */
-export async function countAsync(abs: string, cap: { entries: number; bytes: number }): Promise<{ files: number; dirs: number; bytes: number; over: boolean }> {
-  const n = { files: 0, dirs: 0, bytes: 0, over: false };
+export async function countAsync(abs: string, cap: { entries: number; bytes: number }): Promise<{ files: number; dirs: number; bytes: number; over: boolean; held: boolean }> {
+  const n = { files: 0, dirs: 0, bytes: 0, over: false, held: false };
   const stack: [string, number][] = [[abs, 0]];
   while (stack.length) {
     const [p, depth] = stack.pop()!;
     let l; try { l = await lstat(p); } catch { continue; }
+    if (isHeldFile(l)) n.held = true;
     if (l.isDirectory()) {
       n.dirs++;
       if (depth > 64) continue;

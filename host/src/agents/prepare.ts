@@ -49,7 +49,7 @@ export type Waiting = Turn & { readonly waiting: boolean; leave(): void };
 /** The turn that waits for `ready`, then is the one `begin` starts. `again`: it was waiting when the host last stopped, so
  *  it has said that it started. `emit` answers whether the event was kept. `held`: whether it may not begin just now (the
  *  host is about to stop). `off`: just before its agent is given it, what's kept of its waiting goes (false: it can't). */
-export function preparedTurn(id: string, program: string, emit: (e: Record<string, unknown>) => boolean, ready: Prepare, begin: (emit: Emit) => Turn, o: { again?: boolean; held?: () => boolean; off?: () => boolean } = {}): Waiting {
+export function preparedTurn(id: string, program: string, emit: (e: Record<string, unknown>) => boolean, ready: Prepare, begin: (emit: Emit) => Turn, o: { again?: boolean; /** …which its agent's driver knows by itself (keeper/run.ts): nothing more is said of it */ quiet?: boolean; held?: () => boolean; off?: () => boolean } = {}): Waiting {
   let real: Turn | null = null, over = false, told = false, finish!: (outcome: string) => void;
   const done = new Promise<string>((r) => (finish = r));
   const say: Emit = (e) => { if (!over && !real) { told = true; emit(e); } };
@@ -64,7 +64,7 @@ export function preparedTurn(id: string, program: string, emit: (e: Record<strin
     if (over) return;
     // (from this event on it counts as run, whatever happens: it and what follows are one step. Not kept, its agent is given
     //  nothing: the next start would give it again. Nothing was said of an install, nor had to be: it was here all along)
-    if ((told || o.again) && !emit({ type: "model_prep", state: "ready", program, text: `Installed ${program}`, ms: Date.now() - at }) || o.off && !o.off()) {
+    if ((told || o.again && !o.quiet) && !emit({ type: "model_prep", state: "ready", program, text: `Installed ${program}`, ms: Date.now() - at }) || o.off && !o.off()) {
       say({ type: "model_prep", state: "failed", program, text: `Couldn't start ${program}: this host can't write to its disk` });
       return end("error");
     }
@@ -79,7 +79,7 @@ export function preparedTurn(id: string, program: string, emit: (e: Record<strin
     get ended() { return real ? real.ended : over; },
     get limited() { return real?.limited ?? false; },
     canSteer: () => real?.canSteer() ?? false,
-    steer: (text, read, person) => real?.steer(text, read, person) ?? false,
+    steer: (text, read, person, ids) => real?.steer(text, read, person, ids) ?? false,
     interrupt() { if (real) real.interrupt(); else end("interrupted"); },
     leave() {
       if (real || over) return;

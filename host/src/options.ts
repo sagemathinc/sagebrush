@@ -13,7 +13,7 @@ export const DEFAULT_ORIGINS = ["https://sagebrush.space", "https://dev.sagebrus
 const RUN_OPTIONS = {
   dir: { type: "string" }, name: { type: "string" }, work: { type: "string" }, port: { type: "string" },
   origin: { type: "string", multiple: true }, relay: { type: "string" }, site: { type: "string" }, "update-url": { type: "string" }, channel: { type: "string" },
-  "open-models-strict": { type: "boolean" }, direct: { type: "string" },
+  "open-models-strict": { type: "boolean" }, keepers: { type: "string" }, direct: { type: "string" },
 } as const;
 
 /** The host's folder from its arguments (--dir D or --dir=D), read before anything else is: a new version that rejects
@@ -45,11 +45,15 @@ export function runOptions(argv: string[]) {
   try { pairingUrl(site, ""); site = new URL(site).origin; } catch { throw new Error(`--site: an https:// address (or http:// on this computer), not ${JSON.stringify(site)}`); }
   const direct = v.direct || "on";
   if (direct !== "on" && direct !== "local" && direct !== "off") throw new Error(`--direct: on, local or off (not ${JSON.stringify(v.direct)})`);
+  // (the agents run on while this host is updated or dies. Under a service it's the environment that says so (SB_KEEPERS:
+  //  release/service.ts PASS_ENV): a version from before it, gone back to, doesn't know the option, and wouldn't start)
+  const keepers = v.keepers || process.env.SB_KEEPERS || "off";
+  if (keepers !== "on" && keepers !== "off") throw new Error(`--keepers: on or off (not ${JSON.stringify(keepers)})`);
   return {
     dir: dirOf(argv), name: v.name, work: resolve(v.work ?? homedir()), port, site,
     // (one that isn't an origin matches no page's: kept as given here, refused by install)
     origins: v.origin?.length ? v.origin.map((o) => originOf(o) ?? o) : DEFAULT_ORIGINS,
-    relay: v.relay || undefined, updateUrl: v["update-url"], channel: v.channel === undefined ? undefined : channelOf(v.channel), strict: v["open-models-strict"] === true,
+    relay: v.relay || undefined, updateUrl: v["update-url"], channel: v.channel === undefined ? undefined : channelOf(v.channel), strict: v["open-models-strict"] === true, keepers: keepers === "on",
     // (direct connections with a browser, link/direct.ts; local: only over a network both are on, no STUN server asked)
     direct: direct === "off" ? undefined : direct as DirectMode,
   };

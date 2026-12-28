@@ -38,7 +38,8 @@ export function registerChatTools(t: ToolTable, chats: Chats) {
       additionalProperties: false,
     },
     // (it reaches nothing beyond its conversation: offered to a strict open model too)
-    uses: [],
+    // (the same questions asked again while they're open are those that are there)
+    uses: [], again: "once",
     handler: (chat, a) => {
       if ((a.questions === undefined) === (a.question === undefined)) return { text: "ask_person needs `questions` (a list), or one plain `question`.", isError: true };
       let asked;
@@ -51,11 +52,12 @@ export function registerChatTools(t: ToolTable, chats: Chats) {
     name: "withdraw_question",
     description: "Take back a question you asked with ask_person that no longer needs an answer: you found it out yourself, or the person settled it in another message. It leaves their list of what waits for them.",
     inputSchema: { type: "object", properties: { id: { type: "string", description: "the question's id, as ask_person gave it (q1)" } }, required: ["id"], additionalProperties: false },
-    uses: [],
-    handler: (chat, a) => {
+    uses: [], again: "once",
+    handler: (chat, a, call) => {
       const id = String(a.id);
       if (QUESTION_ID_RE.test(id) && chats.dismiss(chat, id, "agent")) return `${id} is withdrawn.`;
       const open = chats.openQuestions(chat).map((q) => q.id);
+      if (call?.again && QUESTION_ID_RE.test(id) && !open.includes(id)) return `${id} isn't open any more.`;
       return { text: `${id.slice(0, 20)} isn't an open question of yours (${open.length ? `open: ${open.join(", ")}` : "none is open"}).`, isError: true };
     },
   });
@@ -63,7 +65,7 @@ export function registerChatTools(t: ToolTable, chats: Chats) {
     name: "turn_meta",
     description: `Say what this turn is about, for the person's list of turns. subject: one line on what it did or asks, plain text, at most ${TURN_SUBJECT_MAX} characters ("" clears it). priority: high when it needs the person (a decision, results they asked for), normal, or low (for the record). Call it as often as you like while the turn runs, best near its end, when you know what came of it: the last call wins. Without a subject the list shows your reply's first line; without a priority, a turn the person started is normal and any other low. A question asked with ask_person is high by itself.`,
     inputSchema: { type: "object", properties: { subject: { type: "string" }, priority: { type: "string", enum: [...TURN_PRIORITIES] } }, additionalProperties: false },
-    uses: [],
+    uses: [], again: "once",
     handler: (chat, a) => {
       if (a.subject === undefined && a.priority === undefined) return { text: "Give a subject, a priority, or both.", isError: true };
       if (a.priority !== undefined && !(TURN_PRIORITIES as readonly unknown[]).includes(a.priority)) return { text: `priority is one of ${TURN_PRIORITIES.join(", ")}.`, isError: true };
