@@ -12,15 +12,16 @@
 // No DOM but for a drawn SVG.
 import type { AgentMessage } from "@earendil-works/pi-agent-core";
 import { fromBase64, imageType } from "../../workspace/image-store";
-import { attachmentsNamed, messagePictures, PICTURES_MAX, type MessagePictures } from "../../workspace/message-pictures";
+import { attachmentsNamed, messagePictures, PICTURES_DATA_MAX, PICTURES_MAX, type MessagePictures } from "../../workspace/message-pictures";
 import { modelPicture, PICTURE_DATA_MAX, PICTURE_SIDE } from "../../workspace/model-picture";
 
 /** A picture in Pi's transcript (its image block), which it is (`id`), and its file's address, if it has one. */
 export type Pic = { type: "image"; mimeType: string; data: string; id?: string; at?: string };
 /** The turns before this one whose pictures are sent again. */
 export const RECENT = 3;
-/** The most pictures in one request, and their base64 characters together; over either, the oldest go until it's half. */
-export const REQUEST_MAX = 16, REQUEST_DATA = 12 << 20;
+/** The most pictures in one request, and their base64 characters together; over either, the oldest go until it's half
+ *  (as much as one message may bring: PICTURES_MAX, PICTURES_DATA_MAX, so what was just sent stays). */
+export const REQUEST_MAX = 2 * PICTURES_MAX, REQUEST_DATA = 2 * PICTURES_DATA_MAX;
 /** The most pictures one tool call gives. */
 export const CALL_MAX = 4;
 
@@ -128,11 +129,13 @@ export async function recalled(s: AgentMessage[], starts: (m: AgentMessage) => b
  *  it stays out, and as many go with it as make it half: what's before them is the same from request to request, as a
  *  provider's cache needs it. */
 export function newestPictures(): (s: AgentMessage[]) => AgentMessage[] {
-  const out = new Set<string>();
+  // (how many are out, counted from the start: a run's transcript only grows, and one file may be in it more than once)
+  let out = 0;
   return (s) => {
-    const all = s.flatMap(blocks).filter((b): b is Pic => isPic(b) && !!b.id && !out.has(b.id));
-    let n = all.length, data = all.reduce((a, p) => a + p.data.length, 0);
-    if (n > REQUEST_MAX || data > REQUEST_DATA) for (const p of all) { if (n <= REQUEST_MAX / 2 && data <= REQUEST_DATA / 2 || n === 1) break; out.add(p.id!); n--; data -= p.data.length; }
-    return out.size ? s.map((m) => swap(m, (p) => (p.id && out.has(p.id) ? words(p) : p))) : s;
+    const all = s.flatMap(blocks).filter(isPic);
+    let n = all.length - out, data = all.slice(out).reduce((a, p) => a + p.data.length, 0);
+    if (n > REQUEST_MAX || data > REQUEST_DATA) while (n > 1 && (n > REQUEST_MAX / 2 || data > REQUEST_DATA / 2)) { data -= all[out++].data.length; n--; }
+    let i = 0;
+    return out ? s.map((m) => swap(m, (p) => (i++ < out ? words(p) : p))) : s;
   };
 }

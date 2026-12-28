@@ -210,7 +210,17 @@ for (const id of ["s/blind", "s/none"]) {
   ok(Math.max(...counts) === REQUEST_MAX && picsOf(r.sent.at(-1)).at(-1) === 354 && counts.join() === "0,4,8,12,16,8,12", "a turn of 24 plots: never more than 16 in a request, the newest", counts);
   const fit = newestPictures(), im = (id, k) => ({ role: "user", content: [{ type: "image", id, data: "x".repeat(k), mimeType: "image/png" }] });
   const left = (s) => fit(s).flatMap((m) => m.content).filter((b) => b.type === "image").length;
-  ok(left([im("a", 9 << 20), im("b", 5 << 20)]) === 1 && left([im("a", 9 << 20), im("b", 5 << 20), im("c", 1)]) === 2 && newestPictures()([im("z", 13 << 20)]).flatMap((m) => m.content)[0].type === "image", "…nor more than they may weigh together; one alone always goes");
+  ok(left([im("a", 12 << 20), im("b", 5 << 20)]) === 1 && left([im("a", 12 << 20), im("b", 5 << 20), im("c", 1)]) === 2 && newestPictures()([im("z", 17 << 20)]).flatMap((m) => m.content)[0].type === "image", "…nor more than they may weigh together; one alone always goes");
+  const heavy = (k) => Array.from({ length: 8 }, (_, i) => im(`${k}${i}`, 1 << 20)), sent = newestPictures()([...heavy("old"), im("mid", 1 << 20), ...heavy("new")]).flatMap((m) => m.content);
+  ok(sent.filter((b) => b.type === "image").map((b) => b.id).join() === heavy("new").map((m) => m.content[0].id).join(), "…a message of eight as heavy as they may be: all eight go");
+}
+
+{
+  // (the same files again: an older one that goes doesn't take the one just attached with it)
+  const first = Array.from({ length: 8 }, (_, i) => 401 + i), other = first.map((w) => w + 20), c = chat(or("s/eye"), browserLoc(attached(...first, ...other)));
+  await c.ask(`SAY ${first.map(shot).join(" ")}`); await c.ask(`SAY ${other.map(shot).join(" ")}`);
+  const r = await c.ask(`SAY ${first.map(shot).join(" ")}`), one = await c.ask(`SAY ${shot(401)}`);
+  ok(picsOf(r.sent[0]).join() === first.join() && picsOf(one.sent[0]).at(-1) === 401, "files attached again after others: those of the message are always sent", [picsOf(r.sent[0]), picsOf(one.sent[0])]);
 }
 
 // ---- added while it runs, stopped, failed, tried again
