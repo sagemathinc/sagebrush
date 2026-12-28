@@ -17,7 +17,7 @@ const cases = [
   ["comprehension", 1700, "[i for i in range(10**12) if i < 0]"],
   ["recursive", 1700, "def descend(n):\n    if n: return descend(n-1)\n    while True: pass\ndescend(20)"],
   // The same long engine call as in web/test-notebook.mjs.
-  ["factor", 1700, "factor(1000000000000000000000000000000000000003 * 3000000000000000000000000000000000000037)"],
+  ["factor", 1700, "print('factoring', flush=True)\nfactor(1000000000000000000000000000000000000003 * 3000000000000000000000000000000000000037)"],
 ];
 const dev = await startDev({ sitePort: 0, filesPort: 0, limits: {} });
 let browser, failed = 0;
@@ -38,6 +38,9 @@ try {
         return kernel.generation;
       }, code);
       await page.waitForSelector(".cell.running");
+      // The worker reports start before the first load of Sage mode. Wait
+      // for the cell itself so Stop cannot interrupt that load instead.
+      if (name === "factor") await page.waitForFunction(() => document.querySelector(".cell .out").textContent.includes("factoring"));
       const stop = await page.evaluate(async ms => {
         await new Promise(r => setTimeout(r, ms));
         if (!document.querySelector(".cell.running")) throw Error("cell finished before Stop");
