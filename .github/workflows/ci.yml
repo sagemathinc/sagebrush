@@ -1584,6 +1584,13 @@ jobs:
     # a sync, sharing, security or data-loss path, scripts/ci-paths.mjs fullTierPaths; and a pull request changing the
     # LaTeX group's inputs even under PR CI light, latex_budget: the group's caps are checked only here)
     if: ${{ !contains(needs.changes.outputs.plan_skip, ',web-artifacts,') && (!cancelled() && needs.changes.result == 'success' && contains(fromJSON('["success", "skipped"]'), needs.wasm-modules.result) && ((github.repository == 'sagemathinc/sagebrush' || vars.CI_RUNNER != '') && ((needs.changes.outputs.web == 'true' && needs.changes.outputs.full == 'true') || needs.changes.outputs.latex_budget == 'true'))) }}
+    # (two parts side by side since Dec 28 2026: as one job its green runs took up to 17.8 minutes of its 20.  Each part builds
+    #  the site itself and runs every second suite, web-tests.mjs --shard; of the long tier's two builds each part has one.
+    #  The matrix keeps the job's id, as web-hosts' does.  scripts/test-ci-runners.mjs checks that no suite is left out)
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2]
     runs-on: ${{ github.repository == 'sagemathinc/sagebrush' && vars.SB_CI_RUNNER != '' && (github.event_name == 'merge_group' || (github.event_name == 'push' && github.ref == 'refs/heads/master')) && vars.SB_CI_RUNNER || github.repository == 'sagemathinc/sagebrush' && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && startsWith(github.head_ref, 'batch/') && (vars.SB_CI_RUNNER_TRAIN || 'sagebrush-spot-pr') || github.repository == 'sagemathinc/sagebrush' && vars.SB_CI_RUNNER_PR != '' && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && vars.SB_CI_RUNNER_PR || (github.event_name == 'pull_request' || github.event_name == 'pull_request_target') && github.event.pull_request.head.repo.full_name != github.repository && 'ubuntu-24.04' || vars.CI_RUNNER || 'ubuntu-24.04' }}
     # (the long tier adds two more builds and test sets, about 13 minutes on a spot runner; the short tier takes
     # about 8 since the page's opening and its files have web-artifacts-files, Dec 27 2026: room for the suites to come)
@@ -1616,15 +1623,18 @@ jobs:
       - name: the agents chat's artifacts
         run: |
           SAGEBRUSH_AGENTS=1 bun web/build.ts
-          node scripts/web-tests.mjs run web-artifacts.1
+          node scripts/web-tests.mjs run web-artifacts.1 --shard ${{ matrix.part }}/2
       # (the long tier: the page built without the LaTeX editor (SAGEBRUSH_LATEX_PREVIEW=0), where A14's reconnect cases
-      # run (AGENTS_LATEX=0 insists on both), then with its test build (SAGEBRUSH_LATEX_PREVIEW=test). Last in this job:
-      # each build changes every bundle)
-      - name: the agents chat's artifacts, without LaTeX and with its test build
-        if: needs.changes.outputs.long == 'true'
+      # run (AGENTS_LATEX=0 insists on both), in part 1; with its test build (SAGEBRUSH_LATEX_PREVIEW=test), in part 2.
+      # Last in this job: each build changes every bundle)
+      - name: the agents chat's artifacts, without LaTeX
+        if: needs.changes.outputs.long == 'true' && matrix.part == '1'
         run: |
           SAGEBRUSH_AGENTS=1 SAGEBRUSH_LATEX_PREVIEW=0 bun web/build.ts
           node scripts/web-tests.mjs run web-artifacts.3
+      - name: the agents chat's artifacts, with LaTeX's test build
+        if: needs.changes.outputs.long == 'true' && matrix.part == '2'
+        run: |
           SAGEBRUSH_AGENTS=1 SAGEBRUSH_LATEX_PREVIEW=test bun web/build.ts
           node scripts/web-tests.mjs run web-artifacts.2
 
