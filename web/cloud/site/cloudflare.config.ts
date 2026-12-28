@@ -127,6 +127,9 @@ export default defineConfig({
               // (never on production for the notebook page's own sync, which My files replaces there: a notebook's or a board's
               //  edit that a device emptying its Trash hadn't read goes with it. Were that sync wanted after all, this first)
               SYNC_E2E: bindings.text("1"),
+              // (the notebook page's own sync, after an account's plan stops including it: the data stays, read-only, and no
+              // clock deletes it ("1" would: ../../sync/env.ts lapsedDeletes).  Off until William says otherwise)
+              SYNC_LAPSED_DELETES: bindings.text("0"),
               CLOUD_CLI: bindings.text("1"),
               CLOUD_CLI_JOIN: bindings.text("1"),
               CLOUD_DEVICE_IP: bindings.rateLimit({ namespace: "4112", simple: { limit: 300, period: 60 } }),
@@ -233,6 +236,9 @@ export default defineConfig({
               // a plan gets sync: one on SYNC_EMAILS or on an active class's list (interim-plan.ts); every other one is
               // told "Sync isn't available yet", as before.  SYNC_ACCOUNTS still admits by id.)
               SYNC_ADMIT: bindings.text("all"),
+              // (the notebook page's own sync, after an account's plan stops including it: the data stays, read-only, and no
+              // clock deletes it ("1" would: ../../sync/env.ts lapsedDeletes).  Off until William says otherwise)
+              SYNC_LAPSED_DELETES: bindings.text("0"),
               // connected computers (web/cloud/remote): production's own relay and account objects, and the per-IP
               // limit before any D1 work, 60 a minute, in a namespace of its own (42xx, as the rest of production's,
               // never DEV's).  The challenge key is a secret of its own, set by hand and never in the deploy's secrets
