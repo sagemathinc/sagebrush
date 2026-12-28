@@ -8651,7 +8651,13 @@ def _same_plain(U, V):
 
 def _cat_own(a, b, pos=None):
     """a cat:= b for a variable's own a.  Integers, rationals, strings and tuples of them that are in a's universe as they
-    stand are put into it in place; every other pair goes through _cat."""
+    stand are put into it in place, and so is what a list b holds into a list a; every other pair goes through _cat."""
+    if type(a) is MList and type(b) is MList:
+        # (as Append(~H, x) does: a list has no universe, and what it holds isn't copied again for each cat:=)
+        b = _own(b)  # (all of it at once, so that _own asks for room for all of it; and H cat:= H)
+        a = _mine(a)
+        a.extend(b)
+        return _Kept(a)
     if type(a) is MSeq and (type(b) is MSeq or type(b) is MRange and _fixed_universe(a) is _ZZ) and len(a) and len(b):
         U = _fixed_universe(a)
         if type(b) is MRange or b.universe is None or _same_plain(a.universe, b.universe):
