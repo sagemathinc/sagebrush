@@ -13,6 +13,8 @@
 //     through the mount, from the notebook's own folder (1000 numbers, up to 1419.422480946);
 //   - the first edit makes the reader's copy at /GitHub/<owner>/<repo>/<path>, with the files of its folder beside it;
 //   - a file whose bytes aren't the ones listed (its git blob id) can't be read: EIO, and the cell says why;
+//   - on a phone's width: the bar one line with one main button, results first, long code behind "Show the code (24 lines)",
+//     and nothing saved with its code called stale: only a change of the code does;
 //   - not found (or private), GitHub's limit (with jsDelivr's listing, and the banner's line), the limit with jsDelivr
 //     failing too, and an address that isn't one: each said in one line.
 //   bun web/build.ts && CHROME=chromium node web/gh/test-gh-page.mjs
@@ -41,7 +43,13 @@ const FILES = { "examples/notebooks/count-zeros.ipynb": fx("count-zeros.ipynb"),
   //  listed after it)
   "examples/noreadme1/a.txt": Buffer.from("no README here\n"),
   "examples/zeta-only/README.md": Buffer.from("# Zeta's own README\n\nOnly this folder's.\n"),
-  "examples/zeta-only/b.txt": Buffer.from("b\n") };
+  "examples/zeta-only/b.txt": Buffer.from("b\n"),
+  // (saved with its results: long code, short code, and long code whose cell shows nothing)
+  "examples/phone/a-long-name-for-a-notebook-read-on-a-phone.ipynb": Buffer.from(JSON.stringify({ cells: [
+    { cell_type: "code", execution_count: 1, metadata: {}, outputs: [{ output_type: "stream", name: "stdout", text: "saved long\n" }], source: Array.from({ length: 23 }, (_, i) => `x${i} = ${i}`).join("\n") + "\nprint('ran long')" },
+    { cell_type: "code", execution_count: 2, metadata: {}, outputs: [{ output_type: "stream", name: "stdout", text: "saved short\n" }], source: "print('ran short')" },
+    { cell_type: "code", execution_count: 3, metadata: {}, outputs: [], source: Array.from({ length: 9 }, (_, i) => `y${i} = ${i}`).join("\n") },
+  ], metadata: { kernelspec: { name: "python3", display_name: "Python 3", language: "python" } }, nbformat: 4, nbformat_minor: 5 })) };
 const blobId = (b) => createHash("sha1").update(Buffer.concat([Buffer.from(`blob ${b.length}\0`), b])).digest("hex");
 const TREE = { sha: "t".repeat(40), truncated: false, tree: [{ path: "examples", mode: "040000", type: "tree", sha: "a".repeat(40) }, { path: "examples/notebooks", mode: "040000", type: "tree", sha: "b".repeat(40) },
   ...Object.entries(FILES).map(([path, b]) => ({ path, mode: "100644", type: "blob", sha: blobId(b), size: b.length }))].sort((a, b) => (a.path < b.path ? -1 : 1)) };
@@ -203,6 +211,55 @@ try {
   await ev(`document.querySelector("#runall").click(), 1`);
   ok(await until(`/EIO|Errno 5/.test(${outText}) && /git blob id/.test(${outText})`, 180000), "a file whose bytes aren't its listing's: EIO, \"wrong git blob id\"", await ev(outText).catch(() => null));
   tamper = false;
+
+  // ---- a notebook on a phone: the bar one line, results first, long code behind one line; nothing saved is "stale"
+  await send("Emulation.setDeviceMetricsOverride", { width: 402, height: 760, deviceScaleFactor: 1, mobile: true });
+  ok(await go("/gh/o/math-notebooks/blob/main/examples/phone/a-long-name-for-a-notebook-read-on-a-phone.ipynb") && await until(`!document.querySelector("#nb").hidden && document.querySelectorAll("#nb .cell").length === 3`, 60000), "a notebook on a screen 402 wide");
+  const shownIn = (sel) => ev(`[...document.querySelectorAll(${JSON.stringify(sel)})].filter((b) => b.offsetParent).map((b) => b.textContent)`);
+  const bar = await ev(`(() => { const b = document.querySelector("#nbbar"), n = document.querySelector("#nbname"), r = document.createRange(); r.selectNodeContents(n); return { h: b.offsetHeight, name: n.offsetHeight, w: n.offsetWidth, title: n.title, page: document.documentElement.scrollWidth }; })()`);
+  ok(bar.h <= 56 && bar.name <= 24 && bar.w > 150 && bar.title === "examples/phone/a-long-name-for-a-notebook-read-on-a-phone.ipynb" && bar.page <= 402, "the bar is one line: the file's name shortened, all of it in its title", bar);
+  const above = () => ev(`["#title", "#filestoggle", "#meta", "#files", "#status"].filter((q) => document.querySelector(q)?.offsetParent).map((q) => q + " " + document.querySelector(q).innerText.split(String.fromCharCode(10)).join(" | "))`);
+  ok(JSON.stringify(await above()) === JSON.stringify(["#filestoggle o/math-notebooks · 1 file ▸", "#status Run all runs this in your browser. Your changes stay in your own copy."]) && await ev(`document.querySelector("#nbbar").getBoundingClientRect().top < 100`), "above the notebook: one line saying where it's from, the bar, one short sentence", await above());
+  await ev(`document.querySelector("#filestoggle").click(), 1`);
+  ok(/#meta From github\.com\/o\/math-notebooks.*main at 0123456.*Copy badge/.test((await above()).join("; ")) && (await above()).some((x) => x.startsWith("#files ")), "…which opens to the branch, the commit, the badge and the files", await above());
+  await ev(`document.querySelector("#filestoggle").click(), 1`);
+  ok(JSON.stringify(await shownIn("#nbbar button")) === JSON.stringify(["▶ Run all", "…"]), "…with one main button, and the rest behind \"…\"", await shownIn("#nbbar button"));
+  await ev(`document.querySelector("#nbmoreb").click(), 1`);
+  const menu = await ev(`(() => { const m = document.querySelector("#nbmore").getBoundingClientRect(); return { in: m.left >= 0 && m.right <= innerWidth, focus: document.activeElement?.id, open: document.querySelector("#nbmoreb").getAttribute("aria-expanded") }; })()`);
+  ok(JSON.stringify(await shownIn("#nbmore button")) === JSON.stringify(["Download .ipynb", "Copy to my workspace"]) && menu.in && menu.focus === "download" && menu.open === "true", "\"…\" opens them as a menu, the focus in it", { menu, b: await shownIn("#nbmore button") });
+  await send("Input.dispatchKeyEvent", { type: "keyDown", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
+  ok(await ev(`!document.querySelector("#nbmore").offsetParent && document.activeElement.id === "nbmoreb"`), "…and Escape closes it");
+  const marks = () => ev(`({ stale: document.querySelectorAll("#nb .stale").length, word: /stale/.test(document.querySelector("#nb").innerText), faded: [...document.querySelectorAll("#nb .out, #nb .n")].filter((x) => getComputedStyle(x).opacity !== "1").length })`);
+  const none = JSON.stringify({ stale: 0, word: false, faded: 0 });
+  ok(JSON.stringify(await marks()) === none, "the results saved with the code aren't faded, nor called stale", await marks());
+  const folds = () => ev(`[...document.querySelectorAll("#nb .cell")].map((c) => { const y = (q) => { const e = c.querySelector(q); return e?.offsetParent ? Math.round(e.getBoundingClientRect().top) : null; }; return { out: y(".out"), code: y(".ed"), line: c.querySelector(".codefold")?.offsetParent ? c.querySelector(".codefold").textContent : null, at: y(".codefold") }; })`);
+  let f = await folds();
+  ok(f[0].line === "Show the code (24 lines)" && f[0].code === null && f[0].out < f[0].at, "a cell with 24 lines of code: its result first, then \"Show the code (24 lines)\"", f[0]);
+  ok(f[1].line === null && f[1].code !== null && f[1].code < f[1].out && f[2].line === "Show the code (9 lines)" && f[2].code === null, "short code stays as it is; long code that shows nothing is its line", f);
+  await ev(`document.querySelector("#nb .codefold").click(), 1`);
+  f = await folds();
+  const whole = await ev(`(() => { const t = document.querySelector("#nb .cell textarea"); return { h: t.offsetHeight, need: t.scrollHeight, n: t.value.split("\\n").length }; })()`);
+  ok(f[0].line === "Hide the code" && f[0].code !== null && whole.n === 24 && whole.h >= whole.need && whole.h > 24 * 15, "opened, all of it is there", { f: f[0], whole });
+  ok(await ev(`window.shared.nb.snapshot().cells[0].code.split("\\n").length === 24 && !/codefold|longcode/.test(JSON.stringify(window.shared.nb.snapshot())) && document.querySelector("#copyline").hidden`), "the notebook itself is as it was, and no copy was made");
+  await send("Emulation.setDeviceMetricsOverride", { width: 1000, height: 760, deviceScaleFactor: 1, mobile: false });
+  f = await folds();
+  ok(f.every((x) => x.line === null && x.code !== null) && f[0].code < f[0].out && JSON.stringify(await shownIn("#nbbar button")) === JSON.stringify(["▶ Run all", "■ Stop", "Download .ipynb", "Copy to my workspace"]), "on a wide screen all the code is there, above its results, and all the bar's buttons", { f, b: await shownIn("#nbbar button") });
+  await send("Emulation.setDeviceMetricsOverride", { width: 402, height: 760, deviceScaleFactor: 1, mobile: true });
+  // (only a change of the code makes a result stale; the code as it was again, it isn't)
+  const type = (text) => ev(`(() => { const t = document.querySelectorAll("#nb .cell textarea")[1]; t.value = ${JSON.stringify(text)}; t.dispatchEvent(new Event("input", { bubbles: true })); return [...document.querySelectorAll("#nb .cell")].map((c) => c.classList.contains("stale")); })()`);
+  ok(JSON.stringify(await type("print('other')")) === "[false,true,false]" && (await marks()).word, "a change of a cell's code: its result alone is stale", await marks());
+  ok(JSON.stringify(await type("print('ran short')")) === "[false,false,false]" && JSON.stringify(await marks()) === none, "…and not once the code is as it was", await marks());
+  // (Stop is the main button while cells run)
+  await type("import time; time.sleep(3); print('ran short')");
+  await ev(`(document.querySelector("#runall").focus(), document.querySelector("#runall").click()), 1`);
+  ok(await until(`document.querySelector("#stop").offsetParent && !document.querySelector("#runall").offsetParent`) && await ev(`document.activeElement.id`) === "stop", "while cells run, the main button is Stop", await shownIn("#nbbar button"));
+  ok(await until(`/ran long/.test(document.querySelector("#nb").innerText) && /ran short/.test(document.querySelectorAll("#nb .cell .out")[1].textContent) && document.querySelector("#runall").offsetParent && !document.querySelector("#stop").offsetParent`, 180000), "…and Run all again after it");
+  ok(JSON.stringify(await marks()) === none, "…its results fresh", await marks());
+  // (another interpreter: what the last one showed is still this code's)
+  await ev(`window.shared.nb.restart(), 1`);
+  await sleep(500);
+  ok(JSON.stringify(await marks()) === none, "an interpreter started again leaves the results as they are", await marks());
+  await send("Emulation.clearDeviceMetricsOverride");
 
   // ---- not found, the limit, and an address that isn't one
   mode = "notfound";

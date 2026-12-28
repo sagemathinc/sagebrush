@@ -1070,9 +1070,12 @@ export function createNotebook(root, opts = {}) {
   // An output is stale when this interpreter did not produce it: after a
   // restart, or loaded from storage, or from another tab (opts.staleOnLoad).
   // It stays visible, dimmed, until the cell runs again.
+  // With opts.staleWhenChanged (a page that shows what somebody published) only a change of the code makes it stale:
+  // an output saved with the code beside it, or left by an interpreter that is gone, is that code's (`asSaved`).
   const stoppedText = (ms) => `stopped after ${secs(ms)}; the interpreter restarted`;
   const STOPPED_TITLE = "It did not stop when interrupted, so the interpreter was restarted: run the cells you need again";
-  function markStale(cell) {
+  function markStale(cell, asSaved = false) {
+    if (asSaved && opts.staleWhenChanged && cell.stoppedAfter == null && cell.ta.value === cell.ranText) return;
     const ran = reactive() ? cell.ms != null : /\d/.test(cell.n.textContent);
     if (cell.type !== "code" || (!cell.out.childNodes.length && !ran)) return;
     cell.el.classList.add("stale");
@@ -1086,7 +1089,7 @@ export function createNotebook(root, opts = {}) {
     cell.time.textContent = "stale";
     cell.time.title = "Not computed by the current interpreter: run the cell to update it";
   }
-  const freshen = (cell) => { cell.excluded = false; cell.el.classList.remove("stale"); cell.time.title = ""; };
+  const freshen = (cell) => { cell.excluded = false; cell.changedFrom = null; cell.el.classList.remove("stale"); cell.time.title = ""; };
   function clearTiming(cell) {
     cell.stoppedAfter = cell.stoppedTitle = cell.ms = null;
     cell.time.textContent = cell.time.title = "";
@@ -1147,7 +1150,7 @@ export function createNotebook(root, opts = {}) {
         k.parked?.clear();
         k.lastCellRun?.clear();
         k.reactive?.restarted();
-        if (k === kernel) for (const c of cells()) markStale(c);
+        if (k === kernel) for (const c of cells()) markStale(c, true);
       });
       // (a mode's library being fetched before its first run, web/lib-lazy.ts:
       // said where the user is looking, on the cells waiting for it)
@@ -3035,7 +3038,18 @@ export function createNotebook(root, opts = {}) {
     // (outside the reactive notebook: a cell with an output whose code was changed since, by a run or as loaded;
     // its output is the old code's, as the notebook page shows)
     if (!reactive()) {
-      cell.el.classList.toggle("edited", cell.type === "code" && !!cell.out.firstChild && cell.ranText != null && cell.ta.value != cell.ranText);
+      const edited = cell.el.classList.toggle("edited", cell.type === "code" && !!cell.out.firstChild && cell.ranText != null && cell.ta.value != cell.ranText);
+      // (stale by its change alone, and not once the code is as it was)
+      if (opts.staleWhenChanged && edited && !cell.el.classList.contains("stale")) {
+        cell.changedFrom = [cell.time.textContent, cell.time.title];
+        markStale(cell);
+        cell.time.title = "The code was changed since: run the cell to update it";
+      } else if (!edited && cell.changedFrom) {
+        const [text, title] = cell.changedFrom;
+        freshen(cell);
+        cell.time.textContent = text;
+        cell.time.title = title;
+      }
       return;
     }
     const r = kernel?.reactive;
@@ -5053,7 +5067,7 @@ export function createNotebook(root, opts = {}) {
       if (c.n != null) setPrompt(cell, `[${c.n}]`);
       cell.ms = typeof c.ms === "number" && c.ms >= 0 ? c.ms : null;
       // (and one this interpreter's scheduler left stale while the notebook wasn't shown: a run it stopped then)
-      if (opts.staleOnLoad && (!kernel?.ran?.has(cell.id) || kernel?.reactive?.stale?.has(cell.id))) markStale(cell);
+      if (opts.staleOnLoad && (!kernel?.ran?.has(cell.id) || kernel?.reactive?.stale?.has(cell.id))) markStale(cell, true);
     }
   }
   // Show a document, replacing what is there.

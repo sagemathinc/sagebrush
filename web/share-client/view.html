@@ -43,6 +43,35 @@
   #nbbar b, #talkbar b { flex: 1; overflow-wrap: anywhere; font: 600 13px ui-monospace, SFMono-Regular, Menlo, monospace; }
   #nbbar button, #talkbar button { font: inherit; font-size: 13px; padding: 4px 10px; border-radius: 6px; border: 1px solid var(--line); background: transparent; color: var(--fg); cursor: pointer; }
   #nbbar button.primary, #talkbar button.primary { background: var(--accent); border-color: var(--accent); color: var(--bg); }
+  /* (on a narrow screen: the name on one line, shortened, one main button (Run all, Stop while it runs), the rest behind
+     "…"; view.ts moreMenu) */
+  .more { display: contents; }
+  #nbbar .moreb, #talkbar .moreb { display: none; }
+  @media screen and (max-width: 640px) {
+    #nbbar b, #talkbar b { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+    #nbbar b .dir, #talkbar b .dir { display: none; }
+    #nbbar button, #talkbar button { flex: none; min-height: 36px; white-space: nowrap; }
+    #nbbar:not(.running) #stop, #nbbar.running #runall { display: none; }
+    #nbbar .moreb, #talkbar .moreb { display: block; min-width: 40px; }
+    .more { display: none; position: absolute; top: 100%; right: 0; z-index: 4; min-width: 200px; padding: 4px; background: var(--bg); border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 4px 16px rgba(0,0,0,.18); }
+    .more.open { display: block; }
+    #nbbar .more button, #talkbar .more button { display: block; width: 100%; min-height: 40px; border: 0; background: none; color: var(--fg); text-align: left; }
+  }
+  /* (a GitHub file's page there: one line above the notebook says where it's from, and opens to the rest: view.ts) */
+  @media screen and (max-width: 640px) {
+    .ghfile #title, .ghfile:not(.source) #meta { display: none; }
+    .ghfile #meta { margin-top: 6px; }
+    #filestoggle { min-height: 32px; margin: 4px 0 0; max-width: 100%; text-align: left; }
+  }
+  /* (and there a cell's long code is one line under its result, "Show the code (24 lines)", till it is opened: view.ts
+     foldCode; the code itself is in the page as it was, and printed) */
+  .codefold { display: none; }
+  @media screen and (max-width: 640px) {
+    #nb .cell.longcode:not(.markdown):not(.raw) .body { display: flex; flex-direction: column; }
+    #nb .cell.longcode .out { order: -1; }
+    #nb .cell.longcode:not(.codeshown):not(.markdown):not(.raw) .ed { display: none; }
+    #nb .cell:not(.markdown):not(.raw) .codefold { display: block; align-self: flex-start; min-height: 32px; margin: 2px 0; padding: 4px 10px; border: 0; background: none; color: var(--accent); font-size: 13px; text-decoration: underline; cursor: pointer; }
+  }
   /* (the history player: under the bar, while a published edit history plays) */
   #histbar { display: flex; gap: 10px; align-items: center; padding: 8px 0; border-bottom: 1px solid var(--line); font-size: 13px; }
   #histbar input[type=range] { flex: 1; }
@@ -71,9 +100,12 @@
   <b id="nbname" tabindex="-1"></b>
   <button class="primary" id="runall" title="Run every cell in your browser">▶ Run all</button>
   <button id="stop" title="Interrupt">■ Stop</button>
+  <button class="moreb" id="nbmoreb" title="More" aria-label="More" aria-expanded="false" aria-controls="nbmore">…</button>
+  <span class="more" id="nbmore">
   <button id="download" title="This notebook as .ipynb, with your changes">Download .ipynb</button>
   <button id="history" hidden title="Replay how this notebook was written, version by version">▶ History</button>
   <button class="primary" id="mine" title="Make your own copy of this notebook, kept in this browser, and open it">Copy to my workspace</button>
+  </span>
 </div>
 <p id="copyline" hidden></p>
 <p id="status"></p>
@@ -88,8 +120,11 @@
 <div id="talkbar" hidden>
   <b id="talkname" tabindex="-1"></b>
   <button class="primary" id="talkrun" title="Run this document's code in your browser">▶ Run</button>
+  <button class="moreb" id="talkmoreb" title="More" aria-label="More" aria-expanded="false" aria-controls="talkmore">…</button>
+  <span class="more" id="talkmore">
   <button id="talkpresent" title="Present the slides full screen (arrow keys move; Shift+Enter runs the code and S stops it; Escape leaves)">Present</button>
   <button class="primary" id="talkmine" title="Make your own copy of this talk and its folder, kept in this browser, and open it in the editor">Copy to my workspace</button>
+  </span>
 </div>
 <div id="talk" hidden></div>
 <script type="module" src="/sagebrush-share.js"></script>

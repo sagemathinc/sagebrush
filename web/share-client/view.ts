@@ -94,6 +94,42 @@ const el = (tag: string, text = "", attrs: Record<string, string> = {}) => {
   for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v);
   return e;
 };
+const narrow = () => matchMedia("(max-width: 640px)").matches;
+/** A file's path as the bar's name: its folder apart, left out on a narrow screen (view.html) */
+const named = (at: HTMLElement, path: string) => { const i = path.lastIndexOf("/") + 1; at.replaceChildren(...(i ? [el("span", path.slice(0, i), { class: "dir" })] : []), path.slice(i)); at.title = path; };
+/** A bar's "…" (shown on a narrow screen only): its other buttons as a menu, closed by a choice, a press elsewhere or Escape */
+function moreMenu(button: HTMLElement, menu: HTMLElement) {
+  const set = (open: boolean) => { menu.classList.toggle("open", open); button.setAttribute("aria-expanded", String(open)); };
+  const isOpen = () => menu.classList.contains("open");
+  button.onclick = () => { set(!isOpen()); if (isOpen()) menu.querySelector<HTMLElement>("button:not([hidden])")?.focus(); };
+  menu.addEventListener("click", () => set(false));
+  document.addEventListener("pointerdown", (e) => { if (isOpen() && !menu.contains(e.target as Node) && !button.contains(e.target as Node)) set(false); });
+  menu.parentElement!.addEventListener("keydown", (e) => { if (e.key === "Escape" && isOpen()) { set(false); button.focus(); } });
+}
+/** Code longer than this many lines is one line on a narrow screen till it is opened */
+const LONG_CODE = 8;
+/** Each code cell's long code, on a narrow screen (view.html): "Show the code (24 lines)" under its result.  Only what
+ * is shown changes: the notebook, its copy and its download are as they were. */
+function foldCode(at: HTMLElement) {
+  for (const cell of at.querySelectorAll<HTMLElement>(".cell:not(.markdown):not(.raw)")) {
+    const ta = cell.querySelector("textarea"), ed = cell.querySelector(".ed");
+    const lines = (ta?.value ?? "").trimEnd().split("\n").length;
+    if (!ed || lines <= LONG_CODE || cell.querySelector(".codefold")) continue;
+    const b = el("button", "", { type: "button", class: "codefold" });
+    const set = (open: boolean) => {
+      const n = (ta!.value.trimEnd().split("\n")).length;
+      cell.classList.toggle("codeshown", open);
+      b.textContent = open ? "Hide the code" : `Show the code (${n} line${n === 1 ? "" : "s"})`;
+      b.setAttribute("aria-expanded", String(open));
+    };
+    b.onclick = () => set(!cell.classList.contains("codeshown"));
+    // (Enter on the cell goes into its code, so it is opened first)
+    cell.addEventListener("keydown", (e) => { if (e.key === "Enter" && e.target === cell && !e.shiftKey && !e.ctrlKey && !e.metaKey && !e.altKey) set(true); }, true);
+    cell.classList.add("longcode");
+    set(false);
+    ed.before(b);
+  }
+}
 const size = (n: number) => (n < 1e3 ? `${n} B` : n < 1e6 ? `${(n / 1e3).toFixed(1)} kB` : n < 1e9 ? `${(n / 1e6).toFixed(1)} MB` : `${(n / 1e9).toFixed(2)} GB`);
 const hex = (b: ArrayBuffer) => [...new Uint8Array(b)].map((x) => x.toString(16).padStart(2, "0")).join("");
 // (a talk's \input or \include file as listed, past the LaTeX editor's own limit (EDIT_MAX, web/latex/save.ts): refused
@@ -221,16 +257,21 @@ async function main() {
   }
 
   // (a GitHub file's page: the folder's list folded into one line, "<folder> · N files ▸", so the notebook comes first;
-  // a folder's page shows it open)
-  if (gh && gh.at.kind === "blob") {
-    const t = $("#filestoggle") as HTMLButtonElement, n = ghFilesIn(gh, c.manifest.files).length;
-    const label = `${ghDir(gh).replace(/\/$/, "") || gh.listing.repo} · ${n} file${n === 1 ? "" : "s"}`;
-    const set = (open: boolean) => { list.hidden = !open; t.textContent = `${label} ${open ? "▾" : "▸"}`; t.setAttribute("aria-expanded", String(open)); };
+  // a folder's page shows it open. On a narrow screen "<owner>/<repo> · N files ▸" is all there is above the notebook: the
+  // branch, the commit and the badge open with it. A shared collection's list is folded there too, if it has more than a few)
+  const ghFile = gh?.at.kind === "blob", few = narrow();
+  if (ghFile || (!gh && few && c.manifest.files.length > 3)) {
+    const t = $("#filestoggle") as HTMLButtonElement, n = gh ? ghFilesIn(gh, c.manifest.files).length : c.manifest.files.length;
+    const label = `${!gh ? "" : `${few ? c.manifest.title : ghDir(gh).replace(/\/$/, "") || gh.listing.repo} · `}${n} file${n === 1 ? "" : "s"}`;
+    if (ghFile && few) { document.body.classList.add("ghfile"); t.after(meta); }
+    const set = (open: boolean) => { list.hidden = !open; document.body.classList.toggle("source", open); t.textContent = `${label} ${open ? "▾" : "▸"}`; t.setAttribute("aria-expanded", String(open)); };
     t.onclick = () => set(list.hidden);
     set(false);
     t.hidden = false;
   }
   const NOT_RUN = /^Nothing has run yet/;
+  // (on a narrow screen, one short line, as true once it has run)
+  const SHORT = "Run all runs this in your browser.";
   // one interpreter, with every file of the collection mounted
   const mount: Mount = c.manifest.files.map((f) => [(gh ? gh.root : "") + f.path, { url: fileUrl(f), ...(f.gitSha1 ? { gitSha1: f.gitSha1 } : { sha256: f.sha256 }), size: f.size }]);
   // (a GitHub notebook's own folder, under the repository's root: the interpreter's working folder and sys.path[0], as
@@ -546,10 +587,22 @@ async function main() {
         if (why) $("#status").textContent = why;
         return !!why;
       };
-      nb ??= createNotebook($("#nb"), { kernel, staleOnLoad: true, assetBase: "/", refuseRun, cantRun: (m: string) => !!WorkerKernel.cantRun(m) });
+      if (!nb) {
+        nb = createNotebook($("#nb"), { kernel, staleOnLoad: true, staleWhenChanged: true, assetBase: "/", refuseRun, cantRun: (m: string) => !!WorkerKernel.cantRun(m) });
+        // (cells queued or running: a narrow screen's one main button is Stop meanwhile, the focus with it)
+        let runs = 0;
+        nb.on("running", (on: boolean) => {
+          runs = Math.max(0, runs + (on ? 1 : -1));
+          const was = document.activeElement;
+          $("#nbbar").classList.toggle("running", runs > 0);
+          const [from, to] = runs > 0 ? [$("#runall"), $("#stop")] : [$("#stop"), $("#runall")];
+          if (was === from && !from.offsetParent) to.focus({ preventScroll: true });
+        });
+      }
       // (the book's version, when the reader has a copy, keeps nothing: their copy is one, and it isn't written over)
       store = new CopyStore(doc, f, copy, !(at && which === "original" && copies()[keyOf(f)]));
       await nb.attach(store);
+      foldCode($("#nb"));
       // (attached after the reader went elsewhere: let go of it, show nothing of it)
       if (me !== view) { nb.detach(); return; }
     } finally {
@@ -561,10 +614,10 @@ async function main() {
     setMine();
     $("#nb").hidden = false;
     $("#nbbar").hidden = false;
-    $("#nbname").textContent = f.path;
+    named($("#nbname"), f.path);
     if (copy) yours(f, copy.at); else original(f, which === "original" ? copies()[keyOf(f)] ?? null : null);
     firstMakes = !copy && !hidden && !(which === "original" && copies()[keyOf(f)]);
-    $("#status").textContent = hidden ? `You have a copy of this notebook, which can't be shown now: ${hidden}.` : copy ? "Your copy, as you left it. Run all runs it in your browser." : `Nothing has run yet: the outputs are ${W.asShared}. Run all runs this notebook in your browser.${firstMakes ? FIRST_MAKES : ""}`;
+    $("#status").textContent = hidden ? `You have a copy of this notebook, which can't be shown now: ${hidden}.` : copy ? "Your copy, as you left it. Run all runs it in your browser." : narrow() ? `${SHORT}${firstMakes ? " Your changes stay in your own copy." : ""}` : `Nothing has run yet: the outputs are ${W.asShared}. Run all runs this notebook in your browser.${firstMakes ? FIRST_MAKES : ""}`;
     mark(f);
     if (reveal) bringIn("#nbbar", "#nbname");
   }
@@ -628,7 +681,7 @@ async function main() {
     const root = el("div");
     $("#talk").replaceChildren(root);
     $("#talk").hidden = $("#talkbar").hidden = false;
-    $("#talkname").textContent = f.path;
+    named($("#talkname"), f.path);
     setTalkMine(f);
     say("These are the author's results. Press Run to run this talk's code in your browser.");
     let shaped = false;
@@ -819,6 +872,8 @@ async function main() {
     }
   };
 
+  moreMenu($("#nbmoreb"), $("#nbmore"));
+  moreMenu($("#talkmoreb"), $("#talkmore"));
   $("#runall").onclick = () => nb?.runAll();
   $("#stop").onclick = () => nb?.interrupt();
   $("#download").onclick = () => {
