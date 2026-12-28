@@ -112,7 +112,7 @@
    },
    "CLOUD_DELETES": {
     "type": "text",
-    "value": "1"
+    "value": "0"
    },
    "R2_ACCOUNT_ID": {
     "type": "secret"

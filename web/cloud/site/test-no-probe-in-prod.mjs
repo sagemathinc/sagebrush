@@ -125,7 +125,7 @@ for (const name of ["SIGN_OUT_EVERYWHERE", "SYNC_E2E", "CLOUD_CLI", "CLOUD_CLI_J
 // (the files stored for a closed account deleted with it: approved for DEV only, so once, there, and nowhere in production's part)
 {
   const at = [...cfg.matchAll(/CLOUD_DELETES/g)].map((m) => m.index);
-  ok(at.length === 1 && at[0] > envDev && at[0] < envEnd && /\n {14}CLOUD_DELETES: bindings\.text\("1"\),\n/.test(cfg), `the config names CLOUD_DELETES once, inside the dev env branch (${at.length} mention(s))`);
+  ok(at.length === 1 && at[0] > envDev && at[0] < envEnd && /\n {14}CLOUD_DELETES: bindings\.text\("0"\),\n/.test(cfg), `the config names CLOUD_DELETES once, inside the dev env branch (${at.length} mention(s))`);
 }
 // (the sweep of cloud volumes nothing was ever saved to: on nowhere, until the owner's yes)
 // (its name nowhere at all, a comment included: however it would be written, quoted or not)
