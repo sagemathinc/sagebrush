@@ -9,7 +9,7 @@ import { floatRepr, formatComplex, formatSpecText, repr } from "./format";
 import { newBuiltinModule } from "./modules";
 import * as FD from "./fdlibm";
 import * as CR from "./crmath";
-import { glibcExp, glibcHypot, glibcLog, glibcLog1p, glibcPow } from "./libm";
+import { glibcExp, complexLength, glibcLog, log1p, glibcPow } from "./libm";
 
 export class PyComplex {
   constructor(public re: number, public im: number) {}
@@ -43,7 +43,7 @@ function cpow(a: [number, number], b: [number, number]): PyComplex {
     if (bi !== 0 || br < 0) st.edom = true;
     [re, im] = [0, 0];
   } else {
-    const vabs = glibcHypot(ar, ai);
+    const vabs = complexLength(ar, ai);
     let len = glibcPow(vabs, br);
     const at = CR.atan2(ai, ar);
     let phase = at * br;
@@ -623,7 +623,7 @@ function catanh(z: PyComplex): PyComplex {
     return C(-glibcLog(Math.sqrt(ay) / Math.sqrt(CR.hypot(ay, 2))), copysign(CR.atan2(2, -ay) / 2, z.im));
   }
   errno = 0;
-  return C(glibcLog1p((4 * z.re) / ((1 - z.re) * (1 - z.re) + ay * ay)) / 4, -CR.atan2(-2 * z.im, (1 - z.re) * (1 + z.re) - ay * ay) / 2);
+  return C(log1p((4 * z.re) / ((1 - z.re) * (1 - z.re) + ay * ay)) / 4, -CR.atan2(-2 * z.im, (1 - z.re) * (1 + z.re) - ay * ay) / 2);
 }
 
 // cos(z) = cosh(iz)
@@ -718,7 +718,7 @@ function clog(z: PyComplex): PyComplex {
     const h = CR.hypot(ax, ay);
     if (0.71 <= h && h <= 1.73) {
       const am = ax > ay ? ax : ay, an = ax > ay ? ay : ax;
-      lr = glibcLog1p((am - 1) * (am + 1) + an * an) / 2;
+      lr = log1p((am - 1) * (am + 1) + an * an) / 2;
     } else lr = glibcLog(h);
   }
   errno = 0;

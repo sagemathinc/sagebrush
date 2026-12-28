@@ -1,7 +1,7 @@
 // Module registry, import machinery, and builtin modules written in JS.
 
 import { globalsDict, realGlobals, namespaceOf, instanceDict, NS_DICT, NS_GLOBALS, NS_LAZY, dictMeta, hooks, setattr, putAttr, currentExc, lookupType, isType, checkArity, bindArgs, sig, raiseExc, missingNameObj , classDelete } from "./object";
-import { glibcLog, glibcExp, glibcExp2, glibcLog1p, glibcPow } from "./libm";
+import { glibcLog, glibcExp, glibcExp2, log1p, glibcPow } from "./libm";
 import { bumpVersion, raiseNameError, unexpectedKeyword } from "./object";
 import { T, DONE, markRaised, FloatBox, PyDict, PyBytes, NotImplemented, typeOf, raise, PrimBox, unbox, builtin, tuple, getattr, getattrOpt, NO_ATTR, isinstance, dictSet, dictGet, dictDelete, typeName, callKw, callObj, positionalArray } from "./object";
 import * as O from "./ops";
@@ -1304,7 +1304,7 @@ newBuiltinModule("math", (m) => {
   unary("acosh", CR.acosh, (x) => x >= 1 || x !== x, "expected argument value not less than 1, got %s");
   unary("atanh", CR.atanh, (x) => (x > -1 && x < 1) || x !== x, "expected a number between -1 and 1, got %s");
   unary("fabs", Math.abs);
-  unary("log1p", glibcLog1p, (x) => x > -1 || x !== x, "expected argument value > -1, got %s");
+  unary("log1p", log1p, (x) => x > -1 || x !== x, "expected argument value > -1, got %s");
   // (x times CPython's constants, so no intermediate overflows, CORR-447-4;
   // an infinite result is CPython's too)
   const radToDeg = 180 / Math.PI, degToRad = Math.PI / 180;

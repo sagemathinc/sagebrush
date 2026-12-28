@@ -20,7 +20,7 @@ import * as Ty from "./types";
 import { PyComplex } from "./complex";
 import type { PyMemoryView } from "./memoryview";
 import { newBuiltinModule } from "./modules";
-import { glibcLog, glibcExp, glibcExp2, glibcLog1p, EXP_TABLES, LOG_TABLES, glibcPow, glibcPowf, glibcHypot, numpyLogf } from "./libm";
+import { glibcLog, glibcExp, glibcExp2, log1p, EXP_TABLES, LOG_TABLES, glibcPow, glibcPowf, complexLength, numpyLogf } from "./libm";
 import { gemmBuffers, wasmUnary, wasmSinCos, wasmSort, wasmArgsort } from "./kernels";
 import { ND_MATMUL_MIN, ndMatmul, useNd } from "./nd";
 import * as FD from "./fdlibm";
@@ -4721,9 +4721,9 @@ const BIN: Record<string, { f: Bin; c?: CBin; out?: "bool" | "float"; int?: Bin;
   fmax: { f: (x, y) => (x !== x ? y : y !== y ? x : Math.max(x, y)), c: cmaxmin(true, true) },
   fmin: { f: (x, y) => (x !== x ? y : y !== y ? x : Math.min(x, y)), c: cmaxmin(false, true) },
   arctan2: { f: CR.atan2, out: "float" },
-  hypot: { f: glibcHypot, out: "float" },
+  hypot: { f: complexLength, out: "float" },
   copysign: { f: (x, y) => withSign(x, signBit(y)), out: "float" },
-  logaddexp: { f: (x, y) => { const m = Math.max(x, y); return x === y ? m + Math.LN2 : m + glibcLog1p(glibcExp(-Math.abs(x - y))); }, out: "float" },
+  logaddexp: { f: (x, y) => { const m = Math.max(x, y); return x === y ? m + Math.LN2 : m + log1p(glibcExp(-Math.abs(x - y))); }, out: "float" },
   equal: { f: (x, y) => +(x === y), out: "bool", c: (a, b, c, d) => [+(a === c && b === d), 0] },
   not_equal: { f: (x, y) => +(x !== y), out: "bool", c: (a, b, c, d) => [+(a !== c || b !== d), 0] },
   less: { f: (x, y) => +(x < y), out: "bool" },
@@ -5373,7 +5373,7 @@ function clogRealPart(x: number, y: number, single: boolean): number {
   if (a === 0) return -Infinity;
   if (single) {
     const s = a * a + b * b;
-    return s > 0.5 && s < 2 ? glibcLog1p((a * a - 1) + b * b) / 2 : glibcLog(s) / 2;
+    return s > 0.5 && s < 2 ? log1p((a * a - 1) + b * b) / 2 : glibcLog(s) / 2;
   }
   const k = a > 2 ** 300 ? 600 : a < 2 ** -300 ? -600 : 0;
   if (k !== 0) {
@@ -5387,7 +5387,7 @@ function clogRealPart(x: number, y: number, single: boolean): number {
     const [sh, sl] = distill([-1, ph, pl, qh, ql]);
     // (|s| < 2^-20: log1p's series to its cube, the rest below 2^-62 relative, summed onto sh in one rounding)
     if (Math.abs(sh) < 2 ** -20) return (sh + (sl - (sh * sh) / 2 + (sh * sh * sh) / 3)) / 2;
-    return (glibcLog1p(sh) + sl / (1 + sh)) / 2;
+    return (log1p(sh) + sl / (1 + sh)) / 2;
   }
   const [sh, sl] = distill([ph, pl, qh, ql]);
   const hi = glibcLog(sh) / 2, lo = sl / (2 * sh);
@@ -5672,7 +5672,7 @@ function stridedKernel(op: string): any {
 // A finite binary32 input has at most 24 significant bits. Its square
 // fits exactly in binary64, even at either end of the exponent range.
 // Round the sum and sqrt in binary64, then store in binary32. Correcting
-// the sqrt as in glibcHypot can move it off a binary32 midpoint, giving
+// the sqrt as in complexLength can move it off a binary32 midpoint, giving
 // the other neighbour from NumPy 2.5.1 on x86-64.
 function hypotLoop(a: NDArray, b: NDArray, sa: number[], sb: number[], out: NDArray): void {
   const single = out.dt === D.float32;
@@ -5681,7 +5681,7 @@ function hypotLoop(a: NDArray, b: NDArray, sa: number[], sb: number[], out: NDAr
   loop2(out.shape, sa, a.offset, sb, b.offset, (p, q, k) => {
     const x = a.data[p], y = b.data[q];
     if (x === x && y === y) {
-      out.data[k] = single ? Math.sqrt(x * x + y * y) : glibcHypot(x, y);
+      out.data[k] = single ? Math.sqrt(x * x + y * y) : complexLength(x, y);
       return;
     }
     // NumPy propagates the first NaN, quieted. Infinity wins only against
@@ -5927,7 +5927,7 @@ const UN: Record<string, { f: Un; c?: CUn; c32?: CUn; float?: boolean; keepInt?:
   log: { f: glibcLog, c: clog, float: true },
   log2: { f: CR.log2, float: true },
   log10: { f: FD.log10, float: true },
-  log1p: { f: glibcLog1p, float: true },
+  log1p: { f: log1p, float: true },
   sin: { f: CR.sin, c: (a, b) => (b === 0 ? [CR.sin(a), Number.isFinite(a) ? CR.cos(a) * b : b] : [hmul(CR.sin(a), b, "cosh"), hmul(CR.cos(a), b, "sinh")]), float: true },
   cos: { f: CR.cos, c: (a, b) => (b === 0 ? [CR.cos(a), Number.isFinite(a) ? -CR.sin(a) * b : -b] : [hmul(CR.cos(a), b, "cosh"), -hmul(CR.sin(a), b, "sinh")]), float: true },
   tan: { f: CR.tan, float: true },
@@ -6001,7 +6001,7 @@ function clog(a: number, b: number): [number, number] {
       const [xh, xl] = twoProd(x, x), [yh, yl] = twoProd(y, y);
       const t = xh - 1; // exact (Sterbenz)
       const s = t + yh, bb = s - t, err = (t - (s - bb)) + (yh - bb);
-      return [glibcLog1p(s + (err + xl + yl)) / 2, im];
+      return [log1p(s + (err + xl + yl)) / 2, im];
     }
   }
   return [glibcLog(FD.v8hypot(x, y)), im];
@@ -6060,7 +6060,7 @@ function unaryKernel(op: string, contiguous: boolean): any {
            if (d < 0) return;
          }`;
     // (Stop polled every 1024 elements: a large array of slow functions stays interruptible)
-    k = new Function("EXP", "LOG", "LOG1P", "FD", "POW", "CR", "EXP2", "POLL", "ad", "ao", "st", "shape", "od", "n", body).bind(null, glibcExp, glibcLog, glibcLog1p, FD, glibcPow, CR, glibcExp2, O.pollInterrupt);
+    k = new Function("EXP", "LOG", "LOG1P", "FD", "POW", "CR", "EXP2", "POLL", "ad", "ao", "st", "shape", "od", "n", body).bind(null, glibcExp, glibcLog, log1p, FD, glibcPow, CR, glibcExp2, O.pollInterrupt);
     unKernels.set(key, k);
   }
   return k;
@@ -12675,7 +12675,7 @@ const ratioLog = (n: bigint, d: bigint): number => {
   if (2n * n > d && n < 2n * d) {
     if (n === d) return 0;
     const [m, s] = parts(n > d ? n - d : d - n, d), t = m * 2 ** -s;
-    return glibcLog1p(n > d ? t : -t);
+    return log1p(n > d ? t : -t);
   }
   const [m, s] = parts(n, d), v = m * 2 ** -s;
   return Number.isFinite(v) && v >= 2 ** -1022 ? glibcLog(v) : glibcLog(m) - s * Math.LN2;

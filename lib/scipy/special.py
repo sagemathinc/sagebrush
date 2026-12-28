@@ -912,24 +912,8 @@ def _amos_log(x):
 
 
 def _amos_norm(q):
-    # Match the binary64 complex modulus used to normalize Miller's sum.
-    # Borges's differential correction, as in glibcHypot in libm.ts. The
-    # recurrence starts near underflow, so scale before squaring.
-    a, b = abs(q.real), abs(q.imag)
-    if a < b:
-        a, b = b, a
-    if b <= a * 2.0**-54:
-        return a
-    scale = 2.0**600 if b < 2.0**-459 else 1.0
-    a, b = a * scale, b * scale
-    h = _math.sqrt(a * a + b * b)
-    if h <= 2 * b:
-        d = h - b
-        residual = a * (2 * d - a) + (d - 2 * (a - b)) * d
-    else:
-        d = h - a
-        residual = 2 * d * (a - 2 * b) + ((4 * d - b) * b + d * d)
-    return (h - residual / (2 * h)) / scale
+    # The length of the complex number q (np.hypot is complexLength in src/runtime/libm.ts).
+    return float(np.hypot(q.real, q.imag))
 
 
 def _amos_mlri(n, x):

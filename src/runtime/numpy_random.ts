@@ -10,7 +10,7 @@ import * as Obj from "./object";
 import * as O from "./ops";
 import { newBuiltinModule } from "./modules";
 import { NDArray, StrArray, ObjArray, admitArray, admitWide, admitWork, copy as cast, empty, loop2, moved, pyScalarOf, rawWords, shapeFor, take1d, toDtype } from "./numpy";
-import { glibcLog as crlog, glibcExp, glibcExpf, glibcLog1p, glibcLog1pf, glibcPow, LOG_TABLES, EXP_TABLES } from "./libm";
+import { glibcLog as crlog, glibcExp, glibcExpf, log1p, glibcLog1pf, glibcPow, LOG_TABLES, EXP_TABLES } from "./libm";
 import { KI, WI, FI, KE, WE, FE, ZIGGURAT_NOR_R, ZIGGURAT_NOR_INV_R, ZIGGURAT_EXP_R } from "./ziggurat_data";
 import { wasmRandom } from "./kernels";
 
@@ -343,8 +343,8 @@ function zigNormal(g: Gen): number {
     if (rabs < KI[idx]) return x;
     if (idx === 0) {
       for (;;) {
-        const xx = -ZIGGURAT_NOR_INV_R * glibcLog1p(-g.nextDouble());
-        const yy = -glibcLog1p(-g.nextDouble());
+        const xx = -ZIGGURAT_NOR_INV_R * log1p(-g.nextDouble());
+        const yy = -log1p(-g.nextDouble());
         if (yy + yy > xx * xx) return Math.floor(rabs / 256) & 1 ? -(ZIGGURAT_NOR_R + xx) : ZIGGURAT_NOR_R + xx;
       }
     } else if ((FI[idx - 1] - FI[idx]) * g.nextDouble() + FI[idx] < glibcExp(-0.5 * x * x)) return x;
@@ -356,7 +356,7 @@ function zigExponential(g: Gen): number {
     const idx = (LO >>> 3) & 0xff, ri = (HI >>> 0) * 2097152 + (LO >>> 11);
     const x = ri * WE[idx];
     if (ri < KE[idx]) return x;
-    if (idx === 0) return ZIGGURAT_EXP_R - glibcLog1p(-g.nextDouble());
+    if (idx === 0) return ZIGGURAT_EXP_R - log1p(-g.nextDouble());
     if ((FE[idx - 1] - FE[idx]) * g.nextDouble() + FE[idx] < glibcExp(-x)) return x;
   }
 }
@@ -645,7 +645,7 @@ function beta(g: Gen, a: number, b: number): number {
       if (x > 0 && y > 0) return x / (x + y);
       // (one of them underflowed: x / (x + y) by logarithms)
       const delta = crlog(u) / a - crlog(v) / b;
-      return delta > 0 ? glibcExp(-glibcLog1p(glibcExp(-delta))) : glibcExp(delta - glibcLog1p(glibcExp(delta)));
+      return delta > 0 ? glibcExp(-log1p(glibcExp(-delta))) : glibcExp(delta - log1p(glibcExp(delta)));
     }
   }
   const x = standardGamma(g, a), y = standardGamma(g, b);
@@ -757,7 +757,7 @@ function binomN(b: bigint): BinomN {
 }
 // (qn: the Generator's exp(n log1p(-p)), the legacy RandomState's exp(n log(q)))
 function binomialInversion(g: Gen, N: BinomN, p: number, legacy: boolean): number {
-  const n = N.d, q = 1.0 - p, qn = glibcExp(n * (legacy ? crlog(q) : glibcLog1p(-p))), np = n * p;
+  const n = N.d, q = 1.0 - p, qn = glibcExp(n * (legacy ? crlog(q) : log1p(-p))), np = n * p;
   const bound = Math.trunc(Math.min(n, np + 10.0 * Math.sqrt(np * q + 1)));
   let X = 0, px = qn, U = g.nextDouble();
   while (U > px) {
@@ -1417,10 +1417,10 @@ newBuiltinModule("_nprandom", (m) => {
   });
   fn("zig_normal", (g: Gen, size: any) => fill(size, "float64", () => zigNormal(g), g, 6));
   fn("zig_exponential", (g: Gen, size: any) => fill(size, "float64", () => zigExponential(g), g, 7));
-  fn("inv_exponential", (g: Gen, size: any) => fill(size, "float64", () => -glibcLog1p(-g.nextDouble())));
+  fn("inv_exponential", (g: Gen, size: any) => fill(size, "float64", () => -log1p(-g.nextDouble())));
   fn("zig_normal_f", (g: Gen, size: any) => fill(size, "float32", () => zigNormalF(g)));
   fn("zig_exponential_f", (g: Gen, size: any) => fill(size, "float32", () => zigExponentialF(g)));
-  fn("inv_exponential_f", (g: Gen, size: any) => fill(size, "float32", () => fround(-glibcLog1p(-nextFloat(g)))));
+  fn("inv_exponential_f", (g: Gen, size: any) => fill(size, "float32", () => fround(-log1p(-nextFloat(g)))));
   // (four items, as set_state takes: a bare generator has no spare Gaussian, which is a RandomState's)
   fn("get_state", (g: MT19937) => [Array.from(g.key), g.pos, 0, 0]);
   // (the key's 624 words as a uint32 array, and pos)

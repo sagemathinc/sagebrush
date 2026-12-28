@@ -56,18 +56,21 @@ pass, and CI runs them.
     NumPy's ziggurats for `normal` and `exponential`.
 - **Bit-for-bit math:** NumPy's distributions and ufuncs call glibc's libm,
   and V8's `Math.log` and `Math.exp` differ from it in the last bit for 7–10%
-  of inputs. So `libm.ts` ports glibc's `log` and `exp`, which come from Arm's
+  of inputs. So `libm.ts` ports `log` and `exp` of Arm's
   optimized-routines (MIT OR Apache-2.0 WITH LLVM-exception; the tables are
-  generated from `math/log_data.c` and `math/exp_data.c`). The port includes
-  the fused multiply-adds of glibc's x86-64 FMA build. It agrees with glibc on
+  generated from `math/log_data.c` and `math/exp_data.c`), from which glibc's
+  come. The port includes the fused multiply-adds of a GCC build for FMA CPUs. It agrees with glibc on
   every one of 200,000 test inputs each, and Python's `math.log`/`math.exp`
-  use it too, so they match CPython.
+  use it too, so they match CPython. `log1p` is Sun's fdlibm's, so its last
+  bit can differ from NumPy's (about one argument in a thousand on $(-1, 0)$).
 - **Not bit-for-bit, to rounding error only:**
   - `sinh`, `cosh`, `tanh`, `expm1`, `log10` and `cbrt`
-    (`src/runtime/fdlibm.ts`). `sin`, `cos`, `tan`, `arcsin`, `arccos`,
-    `arctan`, `arctan2`, `hypot`, `log2`, `arcsinh`, `arccosh` and `arctanh`
+    (`src/runtime/fdlibm.ts`), and `log1p`. `sin`, `cos`, `tan`, `arcsin`, `arccos`,
+    `arctan`, `arctan2`, `log2`, `arcsinh`, `arccosh` and `arctanh`
     are correctly rounded (`src/runtime/crmath.ts`), so they agree with glibc
     wherever glibc is correctly rounded.
+  - `hypot` of float64 (`complexLength` in `src/runtime/libm.ts`, from
+    Borges's paper arXiv:1904.09481).
   - linalg decompositions (LAPACK's blocked algorithms order operations
     differently).
   - fft (pocketfft).
@@ -281,7 +284,7 @@ to a 109 KB module:
   covers every `numpy.fft` transform, including Bluestein's inner FFTs.
   Twiddle tables come from the TypeScript (`Math.cos`/`Math.sin`) and stay
   resident in WebAssembly memory between calls of the same length;
-- `vexp`/`vlog`: glibc's `exp` and `log` over arrays, two lanes at a time
+- `vexp`/`vlog`: `libm.ts`'s `exp` and `log` over arrays, two lanes at a time
   (`np.exp`, `np.log`);
 - `vsincos`: correctly rounded `sin` and `cos` over arrays, the fast path of
   `src/runtime/crmath.ts` (`np.sin`, `np.cos`);
@@ -303,13 +306,10 @@ to a 109 KB module:
   6.3 ms, `normal` 365 → 17 ms. These are also in the relaxed-SIMD module,
   for the normals' `log`. Generator's `standard_normal`/`normal` and
   `standard_exponential`/`exponential` are NumPy's ziggurats, with its
-  tables (src/runtime/ziggurat_data.ts) and glibc's `exp` and `log1p` in
-  the rare branches, so `default_rng` streams match NumPy for these too.
-  glibc 2.43's `log1p` (fdlibm's algorithm) is the FMA build's: the
-  polynomial's products are fused, except `s * (hfsq + R)`. That was found
-  against glibc on 250k inputs, with 0 mismatches. `np.log1p` and
-  `math.log1p` use it too; V8's `Math.log1p` evaluates the polynomial in
-  another order.
+  tables (src/runtime/ziggurat_data.ts), and `libm.ts`'s `exp` and `log1p` in
+  the rare branches. `log1p` is Sun's fdlibm's: in the far tail (about one
+  exponential in 2,200, one normal in 3,900) a `default_rng` value can differ
+  from NumPy's in the last bit, for about one such value in 20,000.
 
 glibc's `exp` and `log` are compiled with fused multiply-adds on x86-64 (the
 FMA build), and NumPy calls them, so matching NumPy bit for bit means
