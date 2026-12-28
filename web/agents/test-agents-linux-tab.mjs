@@ -1,0 +1,216 @@
+// ci: web-artifacts.1 order=27 runner=bun chrome
+// One Linux in a browser (page/linux-tab.ts): two tabs of the Agents page at its real address, its files from this checkout's
+// build, the site's answers and a stand-in for the Linux frame from here (Chrome's Fetch interception; nothing goes out).
+// Checked, by what each tab shows and what each frame is given:
+//   - a tab whose Linux is in another tab: the page is all there, a message stays in the box, with where Linux is and "Use it
+//     here" beside Send, the terminal out of sight; >_ says it too; no frame is made for it;
+//   - two agents at work at once in one tab, in two chats, one frame;
+//   - "Use it here": the other tab's Linux is asked to write its disk and end, its frame goes, then this tab may; what was in the
+//     box is sent as the person sends it; the other tab says where Linux is now, and can have it back;
+//   - an agent at work in the other tab: the person is asked first, by its name; Cancel changes nothing;
+//   - the other tab doesn't answer, or its disk can't be written: nothing is taken, its agent works on, and that is said;
+//   - a tab of another account is never asked, nor answers;
+//   - that tab closed: this one has Linux again by itself;
+//   - a message sent in both at the same moment: one frame is given it, the other tab says that nothing was sent, with Retry.
+//   SAGEBRUSH_AGENTS=1 bun web/build.ts && CHROME=/usr/bin/chromium bun web/agents/test-agents-linux-tab.mjs
+import { spawn } from "node:child_process";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { agentsPagePolicy } from "../csp-policy.mts";
+import { devtoolsPort, startServe } from "../test-port.mjs";
+
+const here = dirname(fileURLToPath(import.meta.url));
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+let fails = 0, checks = 0;
+const ok = (id, cond, msg, detail) => { checks++; if (!cond) fails++; console.log(`${cond ? "ok  " : "FAIL"} ${id}: ${msg}${!cond && detail !== undefined ? "  " + JSON.stringify(detail).slice(0, 500) : ""}`); };
+
+let server;
+const port = await startServe(() => (server = spawn("python3", [join(here, "..", "serve.py"), "0"], { stdio: ["ignore", "pipe", "pipe"] }))).port;
+const PROD = "https://sagebrush.space", DEV = "https://dev.sagebrush.space";
+const PROD = "https://sagebrush.space";
+// (asked: what the frames were given, "TAB words"; frame: each its tab's, told by the page's own ?t=)
+const site = { asked: [], keeps: false };
+// (the stand-in: answers a turn "frame: " and its words, but one that begins with "wait"; asked to leave, says so, or that it can't)
+const SPEAKS = `<!doctype html><script>
+const heard = (text) => fetch("/said?" + encodeURIComponent(text)).then((r) => r.text()).catch(() => "");
+addEventListener("message", (e) => { const p = e.ports[0]; if (!p) return; p.postMessage({ tells: { steers: true } }); p.postMessage({ ready: { v: 1, claude: "2.1.354", codex: "0.177.4" } });
+  p.onmessage = async ({ data: { turn: t, leave, terminal, interrupt } }) => {
+    if (terminal) return void heard("terminal");
+    if (interrupt) return void heard("interrupt");
+    if (leave) { const ok = (await heard("leave")) !== "keep"; return p.postMessage({ left: { ok } }); }
+    if (!t) return;
+    void heard(t.agent + ": " + t.prompt);
+    const say = (draft) => p.postMessage({ event: { turn: t.id, draft } });
+    say({ type: "turn_started" });
+    if (!t.prompt.startsWith("wait")) { say({ type: "message_revised", message: "m", revision: 1 }); say({ type: "text_delta", message: "m", revision: 1, text: "frame: " + t.prompt }); say({ type: "turn_finished", outcome: "completed" }); }
+  }; });
+parent.postMessage({ hello: { v: 1 } }, "*");
+</` + `script>`;
+
+const profile = mkdtempSync(join(tmpdir(), "sb-agents-linux-offer-"));
+const chrome = spawn(process.env.CHROME ?? "chromium", ["--headless", "--no-sandbox", "--disable-gpu", "--remote-debugging-port=0", "--host-resolver-rules=MAP * ~NOTFOUND , EXCLUDE 127.0.0.1", `--user-data-dir=${profile}`, "about:blank"], { stdio: ["ignore", "ignore", "pipe"] });
+let code = 1;
+try {
+  const cdpPort = await devtoolsPort(profile, undefined, { child: chrome });
+  let targets;
+  for (let i = 0; i < 300 && !targets; i++) targets = await fetch(`http://127.0.0.1:${cdpPort}/json`).then((r) => r.json(), () => sleep(100).then(() => undefined));
+  let n = 0;
+  const exceptions = [];
+  async function answer({ requestId, request }, send) {
+    const u = new URL(request.url);
+    const give = (status, type, body, headers = {}) => send("Fetch.fulfillRequest", { requestId, responseCode: status, responseHeaders: Object.entries({ "content-type": type, ...headers }).map(([name, value]) => ({ name, value })), body: Buffer.from(body).toString("base64") });
+    const json = (status, v) => give(status, "application/json", JSON.stringify(v), { "cache-control": "no-store" });
+    if (u.origin === "https://linux.sagebrush.space") {
+      const said = u.pathname === "/said" ? decodeURIComponent(u.search.slice(1)) : u.pathname;
+      site.asked.push(said);
+      return give(200, u.pathname === "/said" ? "text/plain" : "text/html", u.pathname === "/said" ? (said === "leave" && site.keeps ? "keep" : "ok") : SPEAKS, { "cross-origin-embedder-policy": "require-corp", "cross-origin-resource-policy": "cross-origin" });
+    }
+    if (u.origin !== PROD) return send("Fetch.failRequest", { requestId, errorReason: "BlockedByClient" });
+    if (u.pathname === "/api/share/me") return json(200, { account_id: "a", name: "Person a", email: "a@example.com" });
+    if (u.pathname === "/api/relay/token") return json(200, { may: true });
+    if (u.pathname.startsWith("/api/") || u.pathname.startsWith("/auth/")) return json(404, null);
+    const r = await fetch(`http://127.0.0.1:${port}${u.pathname}${u.search}`), type = r.headers.get("content-type") ?? "application/octet-stream";
+    const policy = u.pathname === "/agents/" ? { "content-security-policy": agentsPagePolicy().replace("script-src ", "script-src 'unsafe-inline' ") } : {};
+    return give(r.status, type, new Uint8Array(await r.arrayBuffer()), { "cross-origin-opener-policy": "same-origin", "cross-origin-embedder-policy": "require-corp", ...policy });
+  }
+  /** A tab of this browser: its page's DevTools, the site answered from here. */
+  async function tab(target) {
+    const cdp = new WebSocket(target.webSocketDebuggerUrl), waiting = new Map();
+    await new Promise((r) => (cdp.onopen = r));
+    let n = 0;
+    const send = (method, params = {}) => new Promise((r) => { const id = ++n; waiting.set(id, r); cdp.send(JSON.stringify({ id, method, params })); });
+    cdp.onmessage = (e) => {
+      const m = JSON.parse(e.data);
+      if (m.id && waiting.has(m.id)) { waiting.get(m.id)(m.result ?? m.error); waiting.delete(m.id); return; }
+      if (m.method === "Fetch.requestPaused") void answer(m.params, send).catch((err) => console.log("  (request failed:", m.params.request.url, String(err), ")"));
+      // (a turn at work in this tab: the page asks before it is left)
+      else if (m.method === "Page.javascriptDialogOpening") void send("Page.handleJavaScriptDialog", { accept: true });
+      else if (m.method === "Runtime.exceptionThrown") exceptions.push(m.params.exceptionDetails.exception?.description ?? m.params.exceptionDetails.text);
+    };
+    const ev = async (expression) => { const r = await send("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true }); if (r?.exceptionDetails) throw new Error(JSON.stringify(r.exceptionDetails).slice(0, 300)); return r?.result?.value; };
+    const until = async (expr, ms = 15000) => { const t = Date.now(); while (Date.now() - t < ms) { if (await ev(expr).catch(() => false)) return true; await sleep(50); } return false; };
+    await send("Page.enable");
+    await send("Runtime.enable");
+    await send("Fetch.enable", { patterns: [{ urlPattern: "*" }] });
+    await send("Emulation.setDeviceMetricsOverride", { width: 1500, height: 900, deviceScaleFactor: 1, mobile: false });
+    return { send, ev, until };
+  }
+  const READY = `document.readyState === 'complete' && !!document.querySelector('#editor .mb') && !!document.querySelector('#acctslot')`;
+
+  const list = () => fetch(`http://127.0.0.1:${cdpPort}/json`).then((r) => r.json());
+  /** The page in a tab, with what the test does there. */
+  const page = async (target) => {
+    const t = await tab(target), { send, ev, until } = t;
+    // (every tab of a headless browser counts as looked at: none is held back)
+    await send("Emulation.setFocusEmulationEnabled", { enabled: true });
+    Object.assign(t, {
+      load: async () => { const q = `t=${++n}`; await send("Page.navigate", { url: `${PROD}/agents/?speed=20&ui=next&chat&${q}` }); if (!(await until(`location.search.endsWith('${q}') && ${READY} && !!document.getElementById('lp-term-btn')`, 30000))) throw new Error("the page wasn't drawn"); await sleep(1200); },
+      chat: async () => { await ev(`(document.getElementById('new').click(), true)`); await sleep(300); if (await ev(`!!document.querySelector(".new-menu")`)) await ev(`([...document.querySelectorAll(".new-menu button")].find((b) => /In this browser/.test(b.textContent)).click(), true)`); await sleep(200); },
+      type: async (text) => {
+        if (!(await ev(`!!document.querySelector("#editor textarea")`))) {
+          const [x, y] = await ev(`(() => { const r = document.querySelector("#editor .mb-block").getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()`);
+          for (const type of ["mousePressed", "mouseReleased"]) await send("Input.dispatchMouseEvent", { type, x, y, button: "left", clickCount: 1 });
+          await until(`!!document.querySelector("#editor textarea")`, 5000);
+        }
+        await ev(`(document.querySelector("#editor textarea").focus(), true)`);
+        await send("Input.insertText", { text }); await sleep(80);
+      },
+      press: (id) => ev(`(document.getElementById(${JSON.stringify(id)}).click(), true)`),
+      say: async (text) => { await t.type(text); await t.press("send"); await sleep(400); },
+      at: () => ev(`(() => { const h = document.getElementById('send-hint'), d = document.getElementById('lp-tab'); return { who: document.getElementById('who').textContent.trim(), log: document.getElementById('log').innerText, box: document.getElementById('editor').innerText.trim(), hint: h.hidden ? "" : document.getElementById('send-hint-text').textContent, act: h.hidden || !h.checkVisibility() ? "" : document.getElementById('send-hint-act').textContent, asks: d?.open ? d.querySelector('p').textContent : "", frame: !!document.querySelector('.lp-panel iframe'), panel: !!document.querySelector('#host-term')?.checkVisibility(), body: document.body.innerText }; })()`),
+      answer: (yes) => ev(`([...document.querySelectorAll('#lp-tab button')].at(${yes ? -1 : 0}).click(), true)`),
+    });
+    return t;
+  };
+  const A = await page(targets.find((t) => t.type === "page"));
+  await A.load();
+  await A.ev(`(localStorage.setItem("lp-agent", "claude"), true)`);
+  await A.load();
+  const another = async () => { const { targetId } = await A.send("Target.createTarget", { url: "about:blank" }); const t = await page((await list()).find((x) => x.id === targetId)); t.id = targetId; return t; };
+  const HINT = "Linux is open in another tab of this browser.", USE = "Use it here";
+  const given = (words, ms = 6000) => (async () => { for (let t = Date.now(); Date.now() - t < ms; await sleep(50)) if (site.asked.includes(words)) return true; return false; })();
+  const hint = (t, on = true) => t.until(`document.getElementById('send-hint').hidden === ${!on}`, 6000);
+  const brief = (x) => ({ ...x, log: x.log.slice(-200), body: x.body.slice(-300) });
+  const frames = () => site.asked.filter((x) => x === "/linux/frame").length;
+
+  // ---- one tab has it; the other is all there but for that
+  const B = await another();
+  await B.load(); await B.chat();
+  ok("LT-free", !(await B.at()).hint, "Linux in no tab yet: a second tab offers Claude as ever", brief(await B.at()));
+  await A.chat(); await A.say("hello from A");
+  ok("LT-first", await given("claude: hello from A") && await A.until(`document.getElementById('log').innerText.includes("frame: hello from A")`, 5000), "the first tab that sends has Linux, and answers");
+  await hint(B);
+  let b = await B.at();
+  ok("LT-elsewhere", b.hint === HINT && b.act === USE && /in another tab/.test(b.who) && !b.frame && !b.panel, "the other says so beside Send, with Use it here, before anything is sent there and with no terminal open", brief(b));
+  await B.say("for Claude, from B");
+  b = await B.at();
+  ok("LT-box", b.box === "for Claude, from B" && !b.log.includes("from B") && b.hint === HINT && !b.frame && frames() === 1, "a message there stays in the box, and no frame is made", brief(b));
+  await B.press("lp-term-btn");
+  await B.until(`!!document.getElementById('lp-tab')?.open`, 3000); b = await B.at();
+  await B.answer(false); await sleep(200);
+  ok("LT-terminal", b.asks === HINT && (await B.at()).hint === HINT && !site.asked.includes("leave"), "its >_ says the same and asks; Cancel: nothing changes", brief(b));
+
+  // ---- two agents at once in one tab
+  await A.chat(); await A.say("wait for Claude");
+  await A.ev(`(localStorage.setItem("lp-agent", "codex"), true)`); await A.chat(); await A.say("wait for Codex");
+  await A.chat(); await A.say("a third chat");
+  ok("LT-two", await given("claude: wait for Claude") && await given("codex: wait for Codex") && await given("codex: a third chat") && frames() === 1 && !site.asked.includes("interrupt"), "two agents at work at once in one tab, in two chats, and a third answers: one Linux", site.asked);
+
+  // ---- an agent at work there: asked first
+  await B.press("send-hint-act");
+  await B.until(`!!document.getElementById('lp-tab')?.open`, 6000); b = await B.at();
+  ok("LT-working", /^(Claude and Codex|Codex and Claude) are at work in the other tab\. Using Linux here stops them/.test(b.asks) && !site.asked.includes("leave"), "agents at work in the other tab: said first, by their names, and nothing is stopped yet", b.asks);
+  await B.answer(false); await sleep(500);
+  ok("LT-cancel", (await B.at()).hint === HINT && !site.asked.includes("leave") && (await A.at()).frame, "...Cancel: they work on");
+
+  // ---- its disk can't be written; it doesn't answer: nothing taken
+  site.keeps = true;
+  await B.press("send-hint-act"); await B.until(`!!document.getElementById('lp-tab')?.open`, 6000); await B.answer(true);
+  ok("LT-kept", await given("leave") && await B.until(`document.body.innerText.includes("The other tab couldn't save Linux's disk, so Linux stays there.")`, 6000) && (await B.at()).hint === HINT && !(await B.at()).frame && (await A.at()).frame && !(await A.at()).hint, "its disk can't be written: Linux stays there, and that is said", [brief(await B.at()), brief(await A.at())]);
+  await A.say("on it goes");
+  ok("LT-kept-on", await given("codex: on it goes"), "  ...and that tab goes on as before");
+  site.keeps = false; site.asked.length = 0;
+  await A.ev(`(window.__post = BroadcastChannel.prototype.postMessage, BroadcastChannel.prototype.postMessage = function (m) { if (this.name !== "sagebrush-linux-tab") return window.__post.call(this, m); }, true)`);
+  await B.press("send-hint-act");
+  ok("LT-silent", await B.until(`document.body.innerText.includes("The other tab doesn't answer. Close it, or go to it, then press Use it here again.")`, 9000) && (await B.at()).hint === HINT && !(await B.at()).frame && (await A.at()).frame && !site.asked.includes("leave"), "it doesn't answer: nothing is taken from it, ever, and that is said", brief(await B.at()));
+  await A.ev(`(BroadcastChannel.prototype.postMessage = window.__post, true)`);
+
+  // ---- a tab of another account
+  const other = await A.ev(`new Promise((r) => { const c = new BroadcastChannel("sagebrush-linux-tab"), got = []; c.onmessage = (e) => got.push(e.data); c.postMessage({ ask: "x1", of: "b", what: "stop" }); setTimeout(() => { c.close(); r(got.filter((m) => m.to === "x1").length); }, 800); })`);
+  ok("LT-account", other === 0 && !site.asked.includes("leave") && (await A.at()).frame, "asked by a tab of another account: no answer, and nothing ended", other);
+
+  // ---- Use it here
+  await B.press("send-hint-act"); await B.until(`!!document.getElementById('lp-tab')?.open`, 6000); await B.answer(true);
+  ok("LT-use", await given("leave") && await hint(B, false) && await hint(A), "Stop and use it here: this tab may, and the other says where Linux is now", [brief(await B.at()), brief(await A.at())]);
+  const a = await A.at();
+  ok("LT-gave", !a.frame && a.hint === HINT && a.act === USE && /Linux is open in another tab now\./.test(a.body), "  ...its frame is gone, and it can have it back", brief(a));
+  ok("LT-box-kept", (await B.at()).box === "for Claude, from B" && !site.asked.some((x) => x.endsWith("from B")), "  ...what was in the box is there still, not sent by itself", brief(await B.at()));
+  await B.press("send");
+  ok("LT-box-sent", await given("claude: for Claude, from B") && await B.until(`document.getElementById('log').innerText.includes("frame: for Claude, from B")`, 5000), "  ...sent, it's answered here", site.asked);
+  site.asked.length = 0;
+  await A.press("lp-term-btn"); await A.until(`!!document.getElementById('lp-tab')?.open`, 3000); await A.answer(true);
+  ok("LT-back", await given("terminal", 9000) && site.asked.includes("leave") && (await A.at()).panel && await hint(B), "and back, from >_: no agent at work, so it isn't asked twice, and the terminal is shown", [site.asked, brief(await A.at())]);
+
+  // ---- the tab that has it goes; then both at the same moment
+  await A.send("Page.navigate", { url: "about:blank" });
+  ok("LT-closed", await hint(B, false), "the tab that has it is closed: this one may, by itself", brief(await B.at()));
+  await A.load(); await A.chat(); await B.chat();
+  site.asked.length = 0;
+  await A.type("both, from A"); await B.type("both, from B");
+  await Promise.all([A.press("send"), B.press("send")]);
+  await sleep(3500);
+  const both = [await A.at(), await B.at()], got = site.asked.filter((x) => /: both, from [AB]$/.test(x)), lost = both.find((x) => /so nothing was sent/.test(x.log)), won = both.find((x) => /frame: both, from/.test(x.log));
+  ok("LT-both", got.length === 1 && !!lost && !!won && lost !== won && lost.hint === HINT && !lost.frame && /Retry/.test(lost.log), "a message in both at the same moment: exactly one goes, the other tab says that nothing was sent, with Retry", [got, both.map(brief)]);
+  ok("LT-errors", exceptions.length === 0, "no page exceptions", exceptions.slice(0, 3));
+  code = fails ? 1 : 0;
+} catch (e) {
+  console.log("FAIL " + (e?.stack ?? e));
+  fails++;
+} finally {
+  chrome.kill("SIGKILL"); server?.kill();
+  try { rmSync(profile, { recursive: true, force: true }); } catch {}
+}
+console.log(fails ? `${fails} of ${checks} FAILED` : `all ${checks} passed`);
+process.exit(fails ? 1 : code);

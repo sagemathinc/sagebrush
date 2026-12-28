@@ -39,6 +39,8 @@
 //     started for it where none runs, and not where there's no disk; not while that agent works, in any tab; the other
 //     agent's turn goes on; the next message asks for the sign-in again; its script, in a real shell: the program's
 //     processes ended, its files gone, everything else left;
+//   - one Linux in a browser: a second tab starts none, on a copy neither; asked to leave, it writes its disk, ends itself and
+//     lets go of it, in that order; a disk that can't be written ends nothing; two tabs at the same moment: one gets it;
 //   - all of Linux taken out: every account's disk, also with nobody signed in or while Linux starts, every tab's Linux ended
 //     first; a tab that doesn't let go: said, and nothing removed; the next message starts Linux anew;
 //   - Linux's memory: a size for the device, 512 MB at least, or the one the person chose, one of those offered and no other;
@@ -233,7 +235,7 @@ export async function createKernel(opts) {
     },
     async addCommand(name, h) { commands.set(name, h); },
     async mount(at, fs, o) { if (globalThis.__noMount && at === "/cloud") { F.refused = (F.refused ?? 0) + 1; throw new Error("no 9p"); } F.mounts.push({ at, fs, o }); return { unmount: async () => {} }; },
-    async sync() { F.syncs = (F.syncs ?? 0) + 1; return true; },
+    async sync() { F.syncs = (F.syncs ?? 0) + 1; if (globalThis.__holdSync) await globalThis.__holdSync; return F.syncs !== globalThis.__noSync; },
     close() { F.closed = true; db?.close(); },
   };
 }
@@ -1189,27 +1191,67 @@ try {
   ok(await asksIn("__h"), "  ...the next message to Claude asks for the sign-in again");
   await ev(`__h.port.postMessage({ interrupt: { turn: 203 } })`);
 
-  // (no Linux here: started for it; and a second tab, whose Linux has a copy of the disk only)
+  // (no Linux here: started for it; and a second tab, which has none while this one does)
   X = await page();
   ok(await forget("claude") === OK && await fake(X, "forgot") === `["claude"]`, "a disk here and no Linux: it's started, and the sign-in taken off", await fake(X, "forgot"));
+  const turnIn = (tab, id, chat, prompt, agent = "claude") => ev(`(${tab}.port.postMessage({ turn: { id: ${id}, chat: "${chat}", agent: "${agent}", model: "", effort: "", prompt: "${prompt}" } }), true)`);
+  const endIn = async (tab, id, outcome = "") => { const f = `${tab}.log.find((m) => m.event?.turn === ${id} && m.event.draft.type === "turn_finished" && (!${JSON.stringify(outcome)} || m.event.draft.outcome === ${JSON.stringify(outcome)}))`; return until(() => ev(`!!${f}`), 9000); };
+  const steerIn = (tab, id) => until(() => ev(`${tab}.log.some((m) => m.steerable?.turn === ${id} && m.steerable.on)`), 9000);
+  const errorIn = (tab, id) => ev(`${tab}.log.find((m) => m.event?.turn === ${id} && m.event.draft.type === "turn_error")?.event.draft.message ?? ""`);
+  const leave = async (tab) => { await ev(`(${tab}.log = ${tab}.log.filter((m) => !m.left), true)`); await ev(`(${tab}.port.postMessage({ leave: {} }), true)`); await until(() => ev(`${tab}.log.some((m) => m.left)`), 20000); return ev(`JSON.stringify(${tab}.log.filter((m) => m.left).map((m) => m.left.ok))`); };
   let Y = await second();
   await evalIn(X, "(__fake.forgot = [], globalThis.__signedOut = [], true)");
-  await ev(`__o.port.postMessage({ turn: { id: 210, chat: "f2", agent: "claude", model: "", effort: "", prompt: "wait" } })`);
-  await until(() => ev("__o.log.some((m) => m.steerable?.on)"));
-  ok(await forget("claude") === not("busy"), "Claude Code at work in another tab: busy");
-  await ev(`__o.port.postMessage({ interrupt: { turn: 210 } })`);
-  await until(() => ev("__o.log.some((m) => m.event?.draft.type === 'turn_finished')"));
-  ok(await forget("claude", "__o") === OK && await fake(X, "forgot") === `["claude"]` && await fake(Y, "forgot") === `["claude (a copy)"]`, "asked in the tab with the copy: taken off the disk by the tab that has it, and out of the copy", [await fake(X, "forgot"), await fake(Y, "forgot")]);
+  await turnIn("__o", 210, "f2", "hello");
+  ok(await endIn("__o", 210, "error") && await errorIn("__o", 210) === "Linux is open in another tab of this browser." && await fake(Y, "kernels") === "null", "one Linux in a browser: a message in a second tab starts none, not on a copy of the disk either, and says where it is", await errorIn("__o", 210));
+  await turn(211, "f1", "", "wait"); await until(() => steerOn(211));
+  ok(await forget("claude", "__o") === not("busy") && await fake(X, "forgot") === "[]", "Claude's sign-in taken out in one tab while Claude Code is at work in the other: busy");
+  await turn(212, "f3", "", "hello", "codex"); await until(() => finished(212, "completed"));
+  ok(await finished(212, "completed") && !(await finished(211)) && await fake(X, "kernels") === "1", "two agents at once in one tab, in two chats: one Linux, and one's answer doesn't wait for the other's");
+  await ev(`__h.port.postMessage({ interrupt: { turn: 211 } })`); await until(() => finished(211));
+  ok(await forget("claude", "__o") === OK && await fake(X, "forgot") === `["claude"]` && await fake(Y, "kernels") === "null", "  ...idle: taken off the disk by the tab that has it", await fake(X, "forgot"));
   await evalIn(X, "(__fake.forgot = [], globalThis.__forgetFails = true)");
   ok(await forget("claude", "__o") === not("failed"), "  ...the tab that has the disk couldn't: failed");
+  await evalIn(X, "(globalThis.__forgetFails = false, globalThis.__signedOut = [], true)");
 
-  // (all of it: two tabs with a Linux, another account's disk, a tab that doesn't let go)
-  await evalIn(X, `(globalThis.__forgetFails = false, globalThis.__signedOut = [], new Promise((r) => { const q = indexedDB.open("kwdisk:sb-agents-00ff-v1"); q.onsuccess = () => { q.result.close(); r(true); }; }))`);
-  await evalIn(Y, "(globalThis.__signedOut = [], true)");
-  await turn(220, "f1", "", "wait"); await until(() => steerOn(220));
+  // (Linux goes to the other tab)
+  await turn(213, "f1", "", "wait"); await until(() => steerOn(213));
+  await evalIn(X, "(__fake.syncs = 0, globalThis.__noSync = 1, true)");
+  ok(await leave("__h") === "[false]" && !(await finished(213)) && await fake(X, "closed") === "null" && await fake(X, "live") === "1", "another tab is to have Linux, and the disk can't be written: said, and nothing is ended, the agent works on");
+  await turnIn("__o", 214, "f2", "hello");
+  ok(await endIn("__o", 214, "error") && await fake(Y, "kernels") === "null", "  ...and the other tab doesn't get the disk");
+  await evalIn(X, "(__fake.syncs = 0, globalThis.__noSync = 0, globalThis.__holdSync = new Promise((r) => { globalThis.__synced = r; }), true)");
+  const going1 = leave("__h");
+  await until(async () => await fake(X, "syncs") === "1"); await sleep(300);
+  await turnIn("__o", 215, "f2", "hello");
+  ok(!(await finished(213)) && await fake(X, "closed") === "null" && await endIn("__o", 215, "error"), "while its disk is written, nothing is ended yet and no other tab has it");
+  await evalIn(X, "(__synced(), globalThis.__holdSync = null, true)");
+  ok(await going1 === "[true]" && await finished(213, "interrupted") && await fake(X, "closed") === "true" && +(await fake(X, "syncs")) >= 2, "written: the agent's turn is ended, what it did last written too, Linux ended, and that said", await fake(X, "syncs"));
+  await turnIn("__o", 216, "f2", "hello");
+  ok(await endIn("__o", 216, "completed") && await fake(Y, "opts.disks[0].mode") === `"persistent"` && await fake(Y, "opts.disks[0].name") === await fake(X, "opts.disks[0].name"), "  ...the other tab's next message starts Linux there, on that same disk");
+  await turn(217, "f1", "", "hello");
+  ok(await until(() => finished(217, "error"), 9000) && await fake(X, "kernels") === "1", "  ...and the first tab has none now");
+  ok(await leave("__h") === "[true]" && await leave("__o") === "[true]", "asked of a tab with no Linux: nothing to do; and of the other, idle: done");
+  // (both at the same moment; then one that is still starting)
+  await Promise.all([evalIn(X, "(__fake.kernels = 0, true)"), evalIn(Y, "(__fake.kernels = 0, true)")]);
+  await Promise.all([turn(218, "f1", "", "hello"), turnIn("__o", 218, "f2", "hello")]);
+  await until(() => finished(218)); await endIn("__o", 218);
+  const both = [await fake(X, "kernels"), await fake(Y, "kernels")].sort(), ends = [!!(await finished(218, "completed")), await ev(`__o.log.some((m) => m.event?.turn === 218 && m.event.draft.outcome === "completed")`)];
+  ok(both.join() === "0,1" && ends[0] !== ends[1], "a message in two tabs at the same moment: exactly one of them gets the disk and answers", [both, ends]);
+  X = await page("globalThis.__holdKernel = new Promise((r) => { globalThis.__goOn = r; })"); Y = await second();
+  await turn(219, "f1", "", "hello"); await until(async () => await fake(X, "kernels") === "1");
+  const going2 = leave("__h"); await sleep(300);
+  await turnIn("__o", 219, "f2", "hello");
+  ok(await endIn("__o", 219, "error") && await ev("!__h.log.some((m) => m.left)"), "asked while Linux starts: the disk isn't let go of before that start has ended itself");
+  await evalIn(X, "(__goOn(), true)");
+  ok(await going2 === "[true]" && await fake(X, "closed") === "true", "  ...then it is");
+  await turnIn("__o", 220, "f2", "wait");
+  ok(await steerIn("__o", 220), "  ...and the other tab starts it");
+
+  // (all of it: the other tab's Linux, another account's disk, a tab that doesn't let go)
+  await evalIn(X, `new Promise((r) => { const q = indexedDB.open("kwdisk:sb-agents-00ff-v1"); q.onsuccess = () => { q.result.close(); r(true); }; })`);
   await evalIn(X, `(navigator.locks.request("sagebrush-linux-disk:sb-agents-00ff", () => new Promise((r) => { globalThis.__free = r; })), true)`);
-  ok(await disks(X) === 2 && await forget("disk", "__o") === not("elsewhere") && await disks(X) === 2, "all of Linux, and a tab has a disk and doesn't let go of it: said, and no disk removed", await disks(X));
-  ok(await finished(220, "error") && await fake(X, "closed") === "true" && await fake(Y, "closed") === "true", "  ...the Linux of both tabs is ended, the turn in the other tab with it");
+  ok(await disks(X) === 2 && await forget("disk") === not("elsewhere") && await disks(X) === 2, "all of Linux, and a tab has a disk and doesn't let go of it: said, and no disk removed", await disks(X));
+  ok(await endIn("__o", 220, "error") && await fake(Y, "closed") === "true", "  ...the Linux of the other tab is ended, its turn with it");
   await evalIn(X, "(__free(), true)");
   site.answer = () => 401;
   ok(await forget("disk", "__o") === OK && await disks(X) === 0 && await evalIn(X, `Object.keys(localStorage).filter((k) => k.startsWith("lf-")).length`) === 0, "asked again, with nobody signed in: every account's disk is gone, and which conversation each chat had there");
