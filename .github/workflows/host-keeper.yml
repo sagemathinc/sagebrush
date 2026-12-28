@@ -42,7 +42,8 @@ jobs:
           rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal
           rustup target add $TARGETS
           sh host/release/keepers.sh keepers $PLATFORMS
-      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+      - id: bun
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
           bun-version: "1.4.4"
       - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
@@ -51,10 +52,12 @@ jobs:
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version-file: .node-version
-      - run: pnpm install --frozen-lockfile --ignore-scripts
+      - id: packages
+        run: pnpm install --frozen-lockfile --ignore-scripts
       - name: each in a host built with it, and this computer's run
         env: { PLATFORMS: "${{ matrix.platforms }}" }
         run: sh host/release/check-keepers.sh keepers $PLATFORMS
       - name: what a build and a host do with one
-        if: ${{ !cancelled() }}
+        # (also where the step before it failed, but not where it hasn't what it runs with)
+        if: ${{ !cancelled() && steps.bun.outcome == 'success' && steps.packages.outcome == 'success' }}
         run: bun host/test/test-keepers.mjs

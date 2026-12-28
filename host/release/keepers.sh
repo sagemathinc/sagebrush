@@ -32,7 +32,9 @@ for p in "$@"; do
   case $p in darwin-*)
     # (what the file itself says it needs)
     needs=$(otool -l "$made" | awk '$1 == "minos" { print $2; exit }')
-    [ "$needs" = "$MACOSX_DEPLOYMENT_TARGET" ] || { echo "keepers.sh: the program for $p needs macOS ${needs:-(it doesn't say)}, not $MACOSX_DEPLOYMENT_TARGET" >&2; exit 1; }
+    # (never an apostrophe inside ${...}: macOS's sh, bash 3.2, takes it for a quote that begins)
+    unsaid="(it doesn't say)"
+    [ "$needs" = "$MACOSX_DEPLOYMENT_TARGET" ] || { echo "keepers.sh: the program for $p needs macOS ${needs:-$unsaid}, not $MACOSX_DEPLOYMENT_TARGET" >&2; exit 1; }
     echo "$p: macOS $needs or newer" ;;
   esac
   if [ "$p" = "$own" ]; then
