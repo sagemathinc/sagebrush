@@ -879,7 +879,8 @@ def from_entries(s, x, pos):
     out = []
     for i, r in enumerate(x if rows else [x]):
         for k, c in enumerate(r):
-            c = _entry(c, s._magma_ring)
+            # (a collection is no entry, not even [2], which Integers(m)!x takes)
+            c = None if isinstance(c, (MSeq, MRange, MSet, MTuple, _m.MList)) else _entry(c, s._magma_ring)
             if c is None:
                 where = "element %d of sequence %d" % (k + 1, i + 1) if rows else "sequence element %d" % (k + 1)
                 raise MagmaError("Cannot coerce %s into the coefficient ring" % where, "'!'", True, pos)
