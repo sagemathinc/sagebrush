@@ -72,7 +72,7 @@
   "owner": "Sage-mode polynomials (roots and radicals)",
   "reason": "an unsupported kind of ring, not a cap"
  },
- "lib/_sage_nthroot.py :: _simple :: b = a.limit_denominator(2 ** (p // 3)) #0": {
+ "lib/_sage_nthroot.py :: _simple :: for b in (a.limit_denominator(2 ** (p // 3)), *decimals): #0": {
   "class": "none",
   "owner": "Sage-mode polynomials (roots and radicals)",
   "reason": "the name of a method of Fraction, not a cap"
@@ -107,7 +107,7 @@
   "owner": "Sage-mode polynomials (roots and radicals)",
   "reason": "rounded coefficients for which neither answer is shown: refused in words, no size is limited"
  },
- "lib/_sage_nthroot.py :: squarefree_rounded :: has a square as it is stored or up to rounding, and a NotImplementedError says that neither is shown. #0": {
+ "lib/_sage_nthroot.py :: squarefree_rounded :: that its coefficients are up to a few units (_simple). A NotImplementedError says that neither is shown. #0": {
   "class": "coverage",
   "owner": "Sage-mode polynomials (roots and radicals)",
   "reason": "rounded coefficients for which neither answer is shown: refused in words, no size is limited"

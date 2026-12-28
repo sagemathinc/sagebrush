@@ -403,11 +403,12 @@ def _radical_over_fractions(f):
 def squarefree_rounded(f):
     """Whether no square of a nonconstant polynomial divides f, which is not 0, in several variables over a real or
     complex field or over fractions of polynomials (nested ones too) over one.  The coefficients are rounded: True is
-    proven for every polynomial whose coefficients are those of f up to a few units in the last place, False where f
-    has a square as it is stored or up to rounding, and a NotImplementedError says that neither is shown.
+    proven for every polynomial whose coefficients are those of f up to a few units in the last place.  For False there
+    is a polynomial that has a square factor exactly: f as it is stored, or with the simple fractions and decimals
+    that its coefficients are up to a few units (_simple).  A NotImplementedError says that neither is shown.
 
     Numbers that show no rounding (_shows_no_rounding) are taken as they are.  Otherwise f is seen on lines in general
-    position, for complex values of the variables of the coefficients: a square factor of f is one there (_on_a_line).
+    position, for complex values of the variables of the coefficients: without one there f has none (_on_a_line).
 
     EXAMPLES::
 
@@ -441,14 +442,14 @@ def squarefree_rounded(f):
         return _has_square(_flat_quotient(f, F, iter(values).__next__)[0], m) if F is sa.QQ else _has_square_modulo(f, values)
     if all(_shows_no_rounding(c, p) for c in exact):
         return not has_square(exact)
-    random, seen = Random(1), []
-    while len(seen) < 6 and seen.count(False) < 4:
-        seen.append(_on_a_line(f, p, random))
-        if seen[-1] is True:
-            return True
+    random = Random(1)
+    if _on_a_line(f, p, random):
+        return True
     simple = [_simple(c, p) for c in exact]
-    if seen.count(False) == 4 or has_square(exact) or simple != exact and has_square(simple):
+    if has_square(exact) or simple != exact and has_square(simple):
         return False
+    if any(_on_a_line(f, p, random) for _ in range(5)):
+        return True
     raise NotImplementedError("is_squarefree: a polynomial with a square factor may have these coefficients up to rounding")
 
 
@@ -470,12 +471,11 @@ def _shows_no_rounding(c, p):
 
 
 def _on_a_line(f, p, random):
-    """What a line in general position shows of f, whose numbers are rounded to p bits.  True: no polynomial with the
-    coefficients of f up to rounding has a square factor, as none has a double root on the line: around each root z of
-    f there is a circle, apart from the others, where f is greater than all that the rounding can change (Rouche's
-    theorem).  False: up to rounding, f has a multiple root there, of roots that are far nearer to each other than to
-    the next, and all other roots are proven to be apart.  None: neither.  The rounding is 4 units of each coefficient, and for roots that are this near 2*deg(f)
-    units of all terms, as the products and sums that f was made with may have been rounded at each step.
+    """Whether a line in general position proves that no polynomial with the coefficients of f up to rounding has a
+    square factor, as none has a double root on the line: around each root of f there is a circle, apart from the
+    others, where f is greater than all that the rounding can change (Rouche's theorem).  The numbers of f are rounded
+    to p bits.  The rounding is 4 units of each coefficient, and for roots that are far nearer to each other than to the
+    next 2*deg(f) units of all terms, as the products and sums that f was made with may have been rounded at each step.
 
     EXAMPLES::
 
@@ -484,7 +484,7 @@ def _on_a_line(f, p, random):
         sage: x, y = RR['x,y'].gens(); [_on_a_line(f, 53, Random(int(1))) for f in ((x + 0.63*y)^2*(x - 4.97), (x + 0.63*y)*(x - 4.97), (x + 0.63*y)*(x + 0.63000001*y))]  # sagebrush only
         [False, True, True]
     """
-    from math import gcd, hypot, ldexp, log2
+    from math import gcd, hypot, ldexp
     sa = _sa()
     W = 4 * p + 64
     C, unit = sa.ComplexField(W), 2.0 ** -min(p, 1000)
@@ -600,15 +600,15 @@ def _on_a_line(f, p, random):
         poly.append((sum(x for x, _ in parts) // n, sum(y for _, y in parts) // n))
     size = [size_of(z) for z in b]
     if size_of(poly[D]) <= 2 * T * unit * _lead_size(rows, axis, D, [size_of(z) for z in a], size):
-        return None
+        return False
     roots = _complex_roots(poly, W)
     if roots is None:
-        return None
+        return False
     if D == 1:
         return True
     lead = size_of(poly[D])
     apart = [[size_of((z[0] - w[0], z[1] - w[1])) for w in roots] for z in roots]
-    tight, unclear = 2.0 ** -min(p / 4, 500), []
+    tight = 2.0 ** -min(p / 4, 500)
     for i, z in enumerate(roots):
         others = sorted(d for j, d in enumerate(apart[i]) if j != i)
         near = others[0]
@@ -623,32 +623,8 @@ def _on_a_line(f, p, random):
             if low > unit * (2 * T * total(3, on) if close else 4 * total(2, on)):
                 break
         else:
-            unclear.append(i)
-    if not unclear:
-        return True
-    for i in list(unclear):
-        if i not in unclear:
-            continue
-        z, order = roots[i], sorted(range(D), key=lambda j: apart[i][j])
-        for k in range(D, 1, -1):
-            radius = apart[i][order[k - 1]]
-            if k < D and radius and k * (log2(apart[i][order[k]]) - log2(radius)) < min(p * (0.5 if k < 5 else 0.75), 500):
-                continue
-            c = sum(roots[j][0] for j in order[:k]) // k, sum(roots[j][1] for j in order[:k]) // k
-            for _ in range(4):
-                taylor = _shifted(poly, c, k + 1, W)
-                step = product(taylor[k - 1], _inverse(taylor[k], W)) if any(taylor[k]) else (0, 0)
-                c = c[0] - step[0] // k, c[1] - step[1] // k
-            taylor = _shifted(poly, c, k, W)
-            at = [size_of(w) for w in on_line(c)]
-            # (a coefficient j of the change is at most its size on a circle of radius 2^h, over 2^(h*j))
-            sums = [(h, log2(total(3, [s + 2.0 ** h * t for s, t in zip(at, size)]))) for h in range(-12, 9)]
-            if all(not any(t) or log2(size_of(t) or 5e-324) <= log2(2 * T * unit) + min(s - h * j for h, s in sums) for j, t in enumerate(taylor)):
-                unclear = [j for j in unclear if j not in order[:k]]
-                break
-        else:
-            return None
-    return False
+            return False
+    return True
 
 
 def _exponent(x):
@@ -690,31 +666,6 @@ def _slopes(logs, m):
 def _fixed(z, W):
     """The pair of whole numbers that z of a complex field is over 2^W, cut."""
     return tuple(int((x * 2 ** W).floor()) for x in (z.real(), z.imag()))
-
-
-def _inverse(z, W):
-    n = z[0] * z[0] + z[1] * z[1]
-    return (z[0] << 2 * W) // n, (-z[1] << 2 * W) // n
-
-
-def _shifted(poly, c, k, W):
-    """The first k coefficients of a polynomial as one in t - c.  Its coefficients and c are pairs over 2^W.
-
-    EXAMPLES::
-
-        sage: from _sage_nthroot import _shifted  # sagebrush only
-        sage: _shifted([(int(1), int(0)), (int(2), int(0)), (int(1), int(0))], (int(0), int(1)), 3, 0)  # sagebrush only
-        [(0, 2), (2, 2), (1, 0)]
-    """
-    poly, r, (a, b) = list(poly), [], c
-    for _ in range(k):
-        x, y = poly[-1]
-        for i in range(len(poly) - 2, -1, -1):
-            u, v = poly[i]
-            x, y = u + ((a * x - b * y) >> W), v + ((a * y + b * x) >> W)
-            poly[i] = x, y
-        r.append(poly.pop(0))
-    return r
 
 
 def _complex_roots(poly, W):
@@ -895,14 +846,15 @@ def _has_square_modulo(f, values):
 
 
 def _simple(c, p):
-    """The number c of QQ or QQ(i), stored with p bits, or a fraction with a denominator up to 2^(p/3) that is nearer
-    to it than 8 units in the last place: 1/3 for RR(1/3), which no other number is by chance.
+    """The number c of QQ or QQ(i), stored with p bits, or one that is nearer to it than 8 units in the last place: a
+    fraction with a denominator up to 2^(p/3), as 1/3 for RR(1/3), or the shortest decimal, with fewer digits than p
+    bits hold.
 
     EXAMPLES::
 
         sage: from _sage_nthroot import _simple  # sagebrush only
-        sage: [_simple(RR(c).exact_rational(), 53) for c in (1/3, 0.1*0.1, 2, 0, 1 + 2^-40)], _simple(RR(pi).exact_rational(), 53) == RR(pi).exact_rational()  # sagebrush only
-        ([1/3, 1/100, 2, 0, 1099511627777/1099511627776], True)
+        sage: [_simple(RR(c).exact_rational(), 53) for c in (1/3, 0.1*0.1, 2, 0, 1 + 2^-40, 0.1234567*1.1)], _simple(RR(pi).exact_rational(), 53) == RR(pi).exact_rational()  # sagebrush only
+        ([1/3, 1/100, 2, 0, 1099511627777/1099511627776, 13580237/100000000], True)
     """
     from fractions import Fraction
     if type(c.parent()).__name__ == "NumberField_absolute":
@@ -910,8 +862,15 @@ def _simple(c, p):
         a, b = [_sa().QQ(x) for x in c.list()]
         return K(_simple(a, p)) + K(_simple(b, p)) * K.gen()
     a = Fraction(int(c.numerator()), int(c.denominator())) if callable(c.numerator) else Fraction(c.numerator, c.denominator)
-    b = a.limit_denominator(2 ** (p // 3))
-    return _sa().QQ(b.numerator) / b.denominator if p > 20 and a and abs(b - a) * 2 ** (p - 4) <= abs(a) else c
+    if p <= 20 or not a or a.denominator == 1:
+        return c
+    near = abs(a) / 2 ** (p - 3)
+    first = (a.denominator.bit_length() - a.numerator.bit_length()) * 3 // 10
+    decimals = (Fraction(round(a * Fraction(10) ** k)) / Fraction(10) ** k for k in range(first, first + 3 * (p - 6) // 10))
+    for b in (a.limit_denominator(2 ** (p // 3)), *decimals):
+        if abs(b - a) <= near:
+            return _sa().QQ(b.numerator) / b.denominator
+    return c
 
 
 def innermost(K):
