@@ -109,16 +109,16 @@ export function drawLine(box: HTMLElement, p: LineParts, open: () => void): HTML
 export const lineOf = (box: HTMLElement, chat: string) => { const b = box.querySelector<HTMLButtonElement>(":scope > .om-line"); return b && b.dataset.chat === chat ? b : null; };
 
 export type Section = { title: string; body: (Node | string)[]; cls?: string };
-/** The "Model settings" dialog: its sections, each a title and its controls (which apply at once); closed by Esc, a
+/** The "Model settings" dialog, or another by its `title`: its sections, each a title and its controls (which apply at once); closed by Esc, a
  *  click outside it, × or Done, focus then back on the line, unless it's somewhere by then. */
-export function settingsDialog(sections: Section[], returnTo: () => HTMLElement | null): HTMLDialogElement {
+export function settingsDialog(sections: Section[], returnTo: () => HTMLElement | null, title = "Model settings"): HTMLDialogElement {
   style();
   document.querySelector("dialog.om-set-dlg")?.remove();
   const d = document.createElement("dialog");
   d.className = "om-set-dlg";
   d.setAttribute("aria-labelledby", "om-set-title");
   const head = document.createElement("div"); head.className = "om-set-head";
-  const h = Object.assign(document.createElement("h2"), { id: "om-set-title", textContent: "Model settings" });
+  const h = Object.assign(document.createElement("h2"), { id: "om-set-title", textContent: title });
   const x = Object.assign(document.createElement("button"), { type: "button", className: "om-set-x", textContent: "×", title: "Close" });
   x.setAttribute("aria-label", "Close");
   x.onclick = () => d.close();
