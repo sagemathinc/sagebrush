@@ -4,8 +4,10 @@
 // panel form (`side`, the prototype's): its menu opens upward.
 import { mountAccount } from "../../workspace/account";
 import { accountHash } from "../../sync-protocol/protocol";
+import type { OMThread } from "../om/label";
 import { openDeleteAccount } from "./delete-account";
 import { browsersLook, myBrowsers, onMyFiles, setAccount } from "./my-files";
+import { save, state } from "./session";
 import { sideRead, watchSignedOut } from "./signed-out";
 
 let mounted = false, signedInName: string | null = null;
@@ -23,7 +25,7 @@ export function mountSideAccount(beforeNavigate: () => Promise<boolean>, stayed:
   let shows: string | null | undefined;
   const read = () => {
     shows = undefined;
-    const m = (now = mountAccount(slot, { side: true, beforeNavigate, stayed, browsers: myBrowsers, deleteAccount: openDeleteAccount }));
+    const m = (now = mountAccount(slot, { side: true, beforeNavigate, stayed, browsers: myBrowsers, deleteAccount: (o) => void openDeleteAccount(o, { models: () => state.threads.flatMap((t) => (t as OMThread).openModel ?? []), save }) }));
     m.look(browsersLook());
     void m.ready.then((a) => {
       signedInName = a.state === "in" ? a.name : null;
