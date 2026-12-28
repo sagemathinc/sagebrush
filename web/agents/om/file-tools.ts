@@ -62,6 +62,11 @@ export type FileToolsDeps = {
   missed?(shown: string, why: string): void;
   /** KaTeX, for notebook_check's math (null: math not checked) */
   katex?(): Promise<Katex | null>;
+  /** the chat whose agent this is, for what only its own pane shows */
+  chat?: string;
+  /** a whiteboard's code run where the person has it open beside `chat` (page/run-board.ts), `text` its file as read,
+   *  `ids` its items (null: all): each one's state and output, or why it wasn't run; none: this page can't */
+  runBoard?(chat: string, loc: FileLocation, path: string, text: string, ids: string[] | null, signal?: AbortSignal): Promise<{ items: { id: string; page: number; state: string; output: string }[] } | { why: string }>;
   /** what looks at a board an agent writes (board/agent-check.ts, a file of its own, fetched when first needed); none, or
    *  not loaded: only that it's a board's JSON is looked at, and the answer says so */
   boardCheck?(): Promise<typeof BoardCheck>;
@@ -106,6 +111,7 @@ export const FILE_TOOLS: ToolSpec[] = [
   { name: "edit", changes: true, args: { path: S, old_string: S, new_string: S, replace_all: { type: "boolean" }, expected_revision: S }, required: ["path", "old_string", "new_string", "expected_revision"], doc: `Change part of a file where it is: old_string replaced by new_string, which must match exactly (whitespace too) and be unique in the file, unless replace_all is true. All of it or nothing. expected_revision is required: the revision read gave. ${REVISION_HELP} A notebook is edited in its Markdown text, as read shows it. Keep each +++ id= line with its cell.` },
   { name: "whiteboard_read", args: { path: S, page: I, find: S, offset: I }, required: ["path"], doc: "A whiteboard's (.board.json) items, one a line, and its edges; find: only those with these words." },
   { name: "whiteboard_edit", changes: true, args: { path: S, expected_revision: S, page: I, items: { type: "array", items: { type: "object" } }, remove: { type: "array", items: S }, edges: { type: "array", items: { type: "object" } } }, required: ["path", "expected_revision"], doc: "Change a whiteboard. items: {id, title, text (Markdown, $math$), code, color, x, y, w}, by id: only the fields given change (null: removed), a new id is added (below: \"id\" puts it there). remove: ids. edges: {from, to, label}." },
+  { name: "whiteboard_run", changes: true, args: { path: S, ids: { type: "array", items: S } }, required: ["path"], doc: "Run a whiteboard's code (all, or items ids and what depends on them) in the board open beside this chat (open shows it): each item's output." },
   { name: "open", changes: true, args: { path: S }, required: ["path"], doc: `Show a file to the person, beside this chat, by its address. Never tell the person to run a command to open a file: use this.` },
   { name: "notebook_check", args: { path: S }, required: ["path"], doc: `Check a notebook (.ipynb) by its address: its code cells run in order on a copy (the person's notebook isn't changed; not those of a notebook set to standard Python, GNU R or GNU Octave: the answer says so), each failure said with its error; each Markdown cell's math typeset, and the marks a lost or doubled escape leaves (a "\\n" written out, a command without its backslash). After you change a notebook, check it and tell the person what it said.` },
 ];
@@ -482,6 +488,27 @@ export function fileTools(d: FileToolsDeps = {}): FileTools {
       d.wrote?.(r.shown, "edited");
       if (w.late) d.missed?.(r.shown, w.late);
       return `Edited ${r.shown} (revision ${shaRev(w.sha256)}): ${did}${lateNote(w)}${look}`;
+    },
+    async whiteboard_run(a, signal) {
+      const { r, now, mod } = await boardAt(a), text = asUtf8(now.bytes);
+      if (a.ids !== undefined && a.ids !== null && !Array.isArray(a.ids)) throw new EditError("ids is a list of items' ids");
+      const ids = Array.isArray(a.ids) && a.ids.length ? a.ids.map(String) : null;
+      // (a board that can't be opened has nothing to run: why, as whiteboard_read says it)
+      items(r, () => mod.readItems(text, {}, 200));
+      // (running shows in the board, which may keep a slow item's output in the file: where the chat may change it)
+      if (may(r) !== "write") throw new EditError(`${r.shown}: this chat may only read there, so its code isn't run`);
+      if (!d.runBoard || !d.chat) throw new EditError(`${r.shown}: a whiteboard's code can't be run in this page`);
+      live(signal, r);
+      const got = await d.runBoard(d.chat, r.loc, r.path, text, ids, signal);
+      if ("why" in got) throw new EditError(`${r.shown}: ${got.why}.`);
+      const many = got.items.some((i) => i.page > 1), each = Math.max(200, Math.floor((RESULT_MAX - 400) / got.items.length) - 80);
+      // (a long output: its start and its end, where an error says what it is)
+      const cut = (t: string) => (t.length > each ? `${t.slice(0, Math.floor(each / 3))}\n…[${t.length - each} characters left out]…\n${t.slice(t.length - Math.ceil((2 * each) / 3))}` : t);
+      const lines = got.items.map((i) => `${JSON.stringify(i.id)}${many ? ` (page ${i.page})` : ""}: ${i.state || "ran"}${i.output.trim() ? `\n${cut(i.output.trimEnd())}` : ", no text output"}`);
+      const shown: string[] = [];
+      let n = 0;
+      for (const l of lines) { if (shown.length && n + l.length > RESULT_MAX - 400) break; shown.push(l); n += l.length + 1; }
+      return `Ran in the open board ${r.shown}:\n${shown.join("\n")}${shown.length < lines.length ? `\n(${lines.length - shown.length} more items: give their ids)` : ""}`;
     },
     async open(a, signal) {
       const r = await where(arg(a, "path"));

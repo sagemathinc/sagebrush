@@ -36,7 +36,7 @@ const base = (more = {}) => ({ format: "sagebrush-board", version: 1, title: "Su
 // ---- the tools' cost: both under 600 characters of words, none of it for a small model
 {
   const two = FILE_TOOLS.filter((t) => /^whiteboard_/.test(t.name));
-  ok(two.length === 2 && two.reduce((n, t) => n + t.doc.length, 0) <= 600 && !FILE_TOOLS_LEAN.some((t) => /^whiteboard_/.test(t.name)), "both tools' words under 600 characters, not among the small models' tools", two.map((t) => t.doc.length));
+  ok(two.length === 3 && two.reduce((n, t) => n + t.doc.length, 0) <= 600 && !FILE_TOOLS_LEAN.some((t) => /^whiteboard_/.test(t.name)), "the three tools' words under 600 characters, not among the small models' tools", two.map((t) => t.doc.length));
 }
 // ---- read
 {
@@ -97,6 +97,22 @@ const base = (more = {}) => ({ format: "sagebrush-board", version: 1, title: "Su
   ok(!r.isError && p.nodes[0].children.map((n) => n.id).join() === "k,n,m" && p.nodes[2].id === "y" && p.nodes[2].x === undefined && doc().pages[0].nodes.length === 1, "added in a group, after one in it, and free on a board that arranges itself (no place written)", r.text);
   r = await edit({ page: 2, remove: ["g"] });
   ok(!r.isError && /removed g and the 3 in it with 1 edge/.test(r.text) && doc().pages[1].nodes.map((n) => n.id).join() === "z,y", "a group removed with what's in it", r.text);
+}
+// ---- its code run where the person has it open (page/run-board.ts, a stand-in here)
+{
+  const L = place({ "/s.board.json": JSON.stringify(base({ nodes: [{ id: "k", code: "1/0" }, { id: "m", code: "2" }] })) }), got = [];
+  let may = "write", answer = { items: [{ id: "k", page: 1, state: "failed", output: "x".repeat(20000) + "ZeroDivisionError" }, { id: "m", page: 1, state: "", output: "" }] };
+  const T = (o = {}) => fileTools({ locations: () => [L], may: () => may, chat: "c1", author: () => null, boardCheck: () => import("../../board/agent-check.ts"), runBoard: async (chat, loc, path, text, ids) => { got.push([chat, path, ids]); return answer; }, ...o });
+  const run = (a = {}, o) => T(o).call("whiteboard_run", { path: "lite:/s.board.json", ...a }, new AbortController().signal);
+  let r = await run();
+  ok(!r.isError && /"k": failed\nx+\n…\[\d+ characters left out\]…\nx+ZeroDivisionError\n"m": ran, no text output$/.test(r.text) && r.text.length <= RESULT_MAX && got[0].join() === "c1,/s.board.json,", "run: each item's state and output, a long one cut in its middle", r.text.slice(-300));
+  await run({ ids: ["m"] });
+  ok(got[1][2].join() === "m", "only the items asked", got);
+  answer = { why: "it isn't open" };
+  r = await run(); ok(r.isError && /it isn't open\.$/.test(r.text), "why it wasn't run: said", r.text);
+  may = "read"; const n = got.length;
+  r = await run(); ok(r.isError && got.length === n, "a place it may only read: not run", r.text);
+  may = "write"; r = await run({}, { chat: undefined }); ok(r.isError && got.length === n, "no chat known: not run", r.text);
 }
 // ---- the guards: the revision read, what this chat may change, a file laid out by hand
 {

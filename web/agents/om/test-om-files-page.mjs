@@ -43,6 +43,11 @@ const SCRIPTS = {
   OPENIT: [{ open: { path: "browser:/notes.md" } }],
   READUP: [{ read: { path: "@UPLOAD@" } }],
   READNB: [{ read: { path: "@UPLOADNB@" } }],
+  BOARDCLOSED: [{ write: { path: "browser:/b.board.json", content: JSON.stringify({ format: "sagebrush-board", version: 1, title: "B", nodes: [{ id: "a", code: "x = 6 * 7\nprint('a', x)", x: 0, y: 0 }, { id: "b", code: "print('b', x + 1)", x: 0, y: 300 }, { id: "n", text: "words", x: 400, y: 0 }] }) } }, { whiteboard_run: { path: "browser:/b.board.json" } }],
+  BOARDOPEN: [{ open: { path: "browser:/b.board.json" } }, { whiteboard_run: { path: "browser:/b.board.json" } }],
+  BOARDEDIT: [{ whiteboard_read: { path: "browser:/b.board.json" } }, { whiteboard_edit: { path: "browser:/b.board.json", expected_revision: "@REV@", items: [{ id: "a", code: "x = 10\nprint('a', x)" }, { id: "b", code: "1 / 0" }] } }, { whiteboard_run: { path: "browser:/b.board.json", ids: ["b"] } }],
+  BOARDNONE: [{ whiteboard_run: { path: "browser:/b.board.json", ids: ["n"] } }],
+  BOARDLOOP: [{ whiteboard_read: { path: "browser:/b.board.json" } }, { whiteboard_edit: { path: "browser:/b.board.json", expected_revision: "@REV@", items: [{ id: "b", code: "while True: pass" }] } }, { whiteboard_run: { path: "browser:/b.board.json" } }],
   OPENNB: [{ open: { path: "browser:/spiral.ipynb" } }],
   OPENLATE: [{ open: { path: "browser:/other.md" } }],
   SPIRAL: [{ run_python: { code: SPIRAL } }, { read: { path: "@FOLDER@spiral.png" } }],
@@ -248,6 +253,23 @@ try {
   {
     const t = await tabs(), body = await ev(`document.getElementById('artifacts').innerText`);
     ok("F-open-nb", t.includes("/spiral.ipynb") && !t.some((x) => x.startsWith("loc:")  && /spiral/.test(x)) && !/"cells"|"type":/.test(body), "a notebook the agent opens is shown as a notebook (the Files section's way), not as its JSON", { t, body: body.slice(0, 300) });
+  }
+
+  // ---- a whiteboard's code, run in the board open beside the chat (whiteboard_run), and nowhere else
+  {
+    const did = (k, n) => `/done ${k} after ${n} tool calls?/.test(${TEXT}(document.getElementById('log'))) && document.querySelector('#stop').hidden`;
+    await say("BOARDCLOSED", did("BOARDCLOSED", 2));
+    ok("F-board-closed", /isn't open beside this chat/.test(results.at(-1) ?? ""), "not open: its code isn't run, and what to do is said", results.at(-1));
+    await say("BOARDOPEN", did("BOARDOPEN", 2), 90000);
+    ok("F-board-run", /^Ran in the open board browser:\/b\.board\.json:\n"a": ran\na 42\n"b": ran\nb 43$/.test(results.at(-1) ?? ""), "opened and run at once: each item's output", results.at(-1));
+    await say("BOARDEDIT", did("BOARDEDIT", 3), 90000);
+    ok("F-board-edited", /"b": \w+\n[\s\S]*ZeroDivisionError/.test(results.at(-1) ?? "") && !/"a"/.test(results.at(-1)), "edited, then one item run: the code as it is now, its error", results.at(-1));
+    await say("BOARDNONE", did("BOARDNONE", 1));
+    ok("F-board-none", /no code in "n"/.test(results.at(-1) ?? ""), "an item without code: said", results.at(-1));
+    const frame = `[...document.querySelectorAll('iframe.board-frame')].at(-1).contentWindow.sagebrushBoard`;
+    await say("BOARDLOOP", `${frame}?.kernel() === 'running'`, 60000);
+    await ev(`(document.querySelector('#stop').click(), true)`);
+    ok("F-board-stop", await until(`document.querySelector('#stop').hidden && ${frame}.kernel() !== 'running'`, 30000).catch(() => false), "Stop while its code runs: the turn ends and the board's code stops");
   }
 
   // ---- a file whose tab the person closed isn't open beside the chat any more: the note leaves it out
