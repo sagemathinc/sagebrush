@@ -40,7 +40,8 @@ export interface Files {
    *  (cloud-marks.ts), here and wherever one is given or taken below; `marks`: every entry with a mark, those in Trash too.
    *  `empty`: folders here with no file in them, nor in any folder of theirs, which have no entry in the volume but may
    *  have to make way for a file. `back`: those in `apart` that the person took back out of the volume, which stay here (path
-   *  -> identity): theirs in the volume goes, as if they had deleted it here */
+   *  -> identity): theirs in the volume goes, as if they had deleted it here. Those of them that are at no path here, in Trash
+   *  or gone, are in it as "/<identity>" */
   list(skipped?: Set<string>, others?: Set<string>, apart?: Set<string>, idents?: Map<string, string>, marks?: Marked[], empty?: Set<string>, back?: Map<string, string>): Promise<Map<string, string>>;
   /** a sync that listed these as taken `back` ended well: the volume has none of them any more (their identities) */
   tookBack?(idents: string[]): Promise<void>;

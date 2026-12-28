@@ -325,6 +325,8 @@ export function myFilesFiles(ws: Workspace, o: MyFilesOptions): Files & Copy {
         out.set(rel, s);
         idents?.set(rel, identOf(e));
       }
+      // (taken back too, and in Trash here, or gone from it: its removal goes to the volume as any, and with that it is done)
+      if (taken?.size) { const there = new Set(entries.filter((e) => !e.trashed).map(identOf)); for (const id of taken) if (!there.has(id)) back!.set("/" + id, id); }
       // (those in Trash as they were at that same moment: one put back while two listings were read would be in neither)
       if (marks) for (const e of all) if (within(e.path, TRASH) && e.cloud?.vid === o.scope && ours(e)) marks.push({ id: identOf(e), path: e.path, trashed: true, mark: e.cloud });
       // (and those gone from Trash too, read after: one that goes in between is in both, and said once)

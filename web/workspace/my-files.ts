@@ -827,10 +827,9 @@ export class MyFiles {
     await updateMyFiles(ws, (cur) => {
       if (!cur || cur === "unreadable" || cur.account !== this.me || !cur.brought) return undefined;
       const { brought, ...rest } = cur, owners = ownersOf(cur), ids = brought.ids.filter((id) => here.has(id) && owners.get(id) === this.me), out = new Set(ids);
-      // (one in Trash here is held too, for when it is put back: in Cloud it is gone, or never was)
-      const gone = ids.filter((id) => shown.has(id));
-      n = gone.length;
-      return { ...rest, held: [...cur.held.filter((id) => !out.has(id)), ...ids], back: [...new Set([...(cur.back ?? []), ...gone])],
+      // (one in Trash here is held and taken back too: that it went there may not be in Cloud yet, and it may be put back before it is)
+      n = ids.filter((id) => shown.has(id)).length;
+      return { ...rest, held: [...cur.held.filter((id) => !out.has(id)), ...ids], back: [...new Set([...(cur.back ?? []), ...ids])],
         owners: Object.fromEntries(Object.entries(cur.owners ?? {}).map(([a, l]) => [a, l.filter((id) => !out.has(id))])) };
     });
     this.post({ t: "changed" });

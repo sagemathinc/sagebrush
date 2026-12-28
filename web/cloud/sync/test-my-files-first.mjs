@@ -12,7 +12,7 @@
 //   CHROME=chromium node web/cloud/sync/test-my-files-first.mjs
 import { checks, rig } from "./my-files-rig.mjs";
 
-const id = (n) => `a9f1a9f1-00${n}-4a9f-8a9f-a9f1a9f1b0${n}`, A = id(21), B = id(22), C = id(23), D = id(24), E = id(25), F = id(26), G = id(27), X = id(29), J = JSON.stringify;
+const id = (n) => `a9f1a9f1-00${n}-4a9f-8a9f-a9f1a9f1b0${n}`, A = id(21), B = id(22), C = id(23), D = id(24), E = id(25), F = id(26), G = id(27), H = id(28), K = id(30), X = id(29), J = JSON.stringify;
 const { ok, done } = checks();
 const HELPERS = `
   m.FIRST_FILES.on = true;
@@ -24,7 +24,7 @@ const HELPERS = `
   true`;
 let r;
 try {
-  r = await rig({ account: A, n: 2, more: { accounts: [A, B, C, D, E, F, G, X] } });
+  r = await rig({ account: A, n: 2, more: { accounts: [A, B, C, D, E, F, G, H, K, X] } });
   // (a browser nobody has signed in to, in device `i`: its storage empty, its workspace a new one)
   const page = async (i, name) => { const P = await r.tab(i); await P.ev(HELPERS); await P.ev(`m.Workspace.open({ name: ${J(name)}, mainName: ${J(name + "-main")} }).then((w) => { window.ws = w; return true; })`); return P; };
   const fresh = async (i, name) => { const P = await r.tab(i); await P.ev(`(localStorage.clear(), true)`); await r.devices[i].closeTab?.(P); return page(i, name); };
@@ -83,6 +83,22 @@ try {
     const left = await a.ev(`bound()`);
     await shut(a); a = await page(0, "first-2a"); await boot(a, "dev-a", B); await both(a, b);
     ok(left.back === 3 && J(await a.ev(`files()`)) === J(before) && J(await b.ev(`files()`)) === J({ "/since.txt": "made since" }) && (await a.ev(`bound()`)).back === 0, "2: taken back with no way to Cloud, and the page closed: done by the next one", { left, a: await a.ev(`files()`), b: await b.ev(`files()`), bound: await a.ev(`bound()`) });
+    await shut(a, b);
+  }
+  // (…offline, one of them in Trash by then and put back after, before Cloud has heard of either; in an account without files, and in one with some)
+  for (const [name, some] of [["2e", false], ["2f", true]]) {
+    const who = some ? K : H; await as(0, who); await as(1, who);
+    const b = await fresh(1, "first-" + name + "b"); if (some) { await boot(b, "dev-b", who); await b.ev(`put("/there.txt", "there")`); await both(b); }
+    const a = await fresh(0, "first-" + name + "a");
+    await a.ev(`put("/xx.txt", "x").then(() => put("/yy.txt", "y")).then(() => put("/zz.txt", "z"))`); await boot(a, "dev-a", who);
+    if (!some) await boot(b, "dev-b", who);
+    await both(a, b);
+    const sent = Object.values(await b.ev(`files()`)).filter((t) => ["x", "y", "z"].includes(t)).length;
+    await a.ev(`(window.fetch1 = window.fetch, window.fetch = () => Promise.reject(new TypeError("Failed to fetch")), true)`);
+    const at = await a.ev(`(async () => { const l = (await ws.list("/", { recursive: true })).map((e) => e.path), of = (n) => l.find((p) => p.endsWith("/" + n)); const y = of("yy.txt"), z = of("zz.txt"); await ws.remove(y); await ws.remove(z); await mf.undoBrought(); await ws.restore((await ws.list(m.TRASH)).find((e) => e.path.includes("yy")).path); return [y, z]; })()`);
+    await a.ev(`(window.fetch = window.fetch1, true)`); await both(a, b, a);
+    const here = Object.values(await a.ev(`files()`)), there = Object.values(await b.ev(`files()`)), l = await a.ev(`bound()`);
+    ok(sent === 3 && here.includes("x") && here.includes("y") && !here.includes("z") && !there.some((t) => ["x", "y", "z"].includes(t)) && l.back === 0, `2: taken back offline, one put back from Trash after: here only, all gone in Cloud (${some ? "an account with files" : "one without"})`, { sent, at, here, there, l });
     await shut(a, b);
   }
 
