@@ -29,7 +29,7 @@ import functools
 _INF = float("inf")
 
 
-class NoValue(ValueError):
+class _NoValue(ValueError):
     """The digits asked for can't be had; the message says why."""
 
 
@@ -157,9 +157,9 @@ def _enclosed(value, w):
     while True:
         box = _call("enclose_ball", value._s, str(bits), "")
         if box[0] == "base":
-            raise NoValue("the integrand has a function that is known in double precision only")
+            raise _NoValue("the integrand has a function that is known in double precision only")
         if box[0] in ("inf", "-inf", "nan", "complex_nan"):
-            raise NoValue("the integrand has no finite value at %s" % value)
+            raise _NoValue("the integrand has no finite value at %s" % value)
         if box[0] != "retry":
             ends = [(int(box[i], 16), int(box[i + 1])) for i in range(0, 8, 2)]
             parts, sizes, errors = [], [], []
@@ -176,7 +176,7 @@ def _enclosed(value, w):
             if wrong < -64 * w:
                 return [(0, 0), (0, 0)]  # (zero, or too small to matter to any sum)
         if bits > 64 * w:
-            raise NoValue("the integrand cannot be computed to the digits asked for at a sample")
+            raise _NoValue("the integrand cannot be computed to the digits asked for at a sample")
         bits *= 2
 
 
@@ -191,7 +191,7 @@ def _run(f, x, a, b, kind, shift, bits, w):
         n, small = (0 if step > 0 else -1), 0
         while small < 4 or abs(n) < 8:
             if abs(n) > (40 if kind in ("finite", "half", "line") else 160):
-                raise NoValue("the integrand does not die out at an end of the interval, or too slowly")
+                raise _NoValue("the integrand does not die out at an end of the interval, or too slowly")
             v = sample(n, k)
             terms.append(v)
             s = max((_size(p) for p in v if p[0]), default=None)
@@ -201,7 +201,7 @@ def _run(f, x, a, b, kind, shift, bits, w):
             n += step
         ends.append(n)
     if not tops:
-        raise NoValue("every sample of the integrand is 0")
+        raise _NoValue("every sample of the integrand is 0")
     before, change, gain, slow = None, None, None, 0
     while True:
         sums = [_total([v[i] for v in terms], w) for i in (0, 1)]
@@ -223,7 +223,7 @@ def _run(f, x, a, b, kind, shift, bits, w):
             good = w if d is None else max(sizes) - d
             slow = slow + 1 if gain is not None and good < min(1.3 * gain + 2, w - 20) else 0
             if k >= 8 and slow >= 2:
-                raise NoValue("halving the step does not bring the digits: a kink, a pole or a fast oscillation inside")
+                raise _NoValue("halving the step does not bring the digits: a kink, a pole or a fast oscillation inside")
             change, gain = now, good
         before = value
         k += 1
@@ -236,30 +236,17 @@ def _dies_fast(f, x, a, b, kind):
     for end, side in sides:
         try:
             near, far = (max((_size(v) for v in _enclosed(f.subs({x: end + side * 2 ** k}), 64) if v[0]), default=-_INF) for k in (12, 16))
-        except NoValue:
+        except _NoValue:
             continue  # (exp(-exp(x)), too small to be written: nearer nodes tell)
         if not far < min(2 * near, -32) and far > -_INF:
             return False
     return True
 
 
-def integral(f, x, a, b, bits, near=None, others=()):
-    """The integral of f over x from a to b, an element of RealField(bits), or of ComplexField(bits) if it isn't real; NoValue
+def _definite(f, x, a, b, bits, near=None, others=()):
+    """The integral of f over x from a to b, an element of RealField(bits), or of ComplexField(bits) if it isn't real; _NoValue
     if the digits can't be had. Its value in double precision, near or one of others, has to be
-    the same to 10 digits; without any, a third run has to agree.
-
-    EXAMPLES::
-
-        sage: from _sage_tanh_sinh import integral  # sagebrush only
-        sage: integral(x^(-1/2), x, SR(0), SR(1), 200)  # sagebrush only
-        2.0000000000000000000000000000000000000000000000000000000000
-        sage: integral(exp(-x)*log(x), x, SR(0), SR(oo), 100) + euler_gamma.n(100)  # sagebrush only
-        0.00000000000000000000000000000
-        sage: integral(1/x, x, SR(0), SR(1), 100)  # sagebrush only
-        Traceback (most recent call last):
-        ...
-        _sage_tanh_sinh.NoValue: the integrand does not die out at an end of the interval, or too slowly
-    """
+    the same to 10 digits; without any, a third run has to agree."""
     from _sage_real import ComplexField, ComplexNumberMP, RealField, RealNumberMP, _round_int
     ends = float(a), float(b)
     if ends == (-_INF, _INF):
@@ -281,7 +268,7 @@ def integral(f, x, a, b, bits, near=None, others=()):
                 break
             w = bits + lost + 32
         else:
-            raise NoValue("the value is 0 or too close to it for a number of correct digits")
+            raise _NoValue("the value is 0 or too close to it for a number of correct digits")
         values.append(value)
         w += 64
     last = values[-1]
@@ -290,7 +277,7 @@ def integral(f, x, a, b, bits, near=None, others=()):
         for v, u in zip(value, last):
             d = _size(_minus(u, v))
             if d is not None and d > top - bits - 4:
-                raise NoValue("two runs with different nodes don't agree")
+                raise _NoValue("two runs with different nodes don't agree")
     if kind == "finite":
         width, = [p for p in _enclosed(b - a, w)[:1]]
         last = [(m * width[0], e + width[1]) for m, e in last]
@@ -303,7 +290,7 @@ def integral(f, x, a, b, bits, near=None, others=()):
     # 12 digits as a rule, of the size of the terms.
     allowed = (1e-10 + 1e-14 * 2.0 ** min(lost, 900)) * abs(complex(value))
     if near is not None and abs(complex(value) - near) > allowed and not any(abs(complex(value) - d) <= allowed for d in others):
-        raise NoValue("the value in double precision is another one")
+        raise _NoValue("the value in double precision is another one")
     return value
 
 

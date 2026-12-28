@@ -347,6 +347,11 @@
   "owner": "symbolic expressions",
   "reason": "Sage's own error type for a variable that is not the ring's over a number field, AA or QQbar; not a cap"
  },
+ "lib/_sage_expr.py :: _in_doubles :: except (ValueError, ArithmeticError, NotImplementedError): #0": {
+  "class": "none",
+  "owner": "Sage numerics",
+  "reason": "No value in double precision: a third run is asked for instead."
+ },
  "lib/_sage_expr.py :: _in_ring :: except NotImplementedError: #0": {
   "class": "none",
   "owner": "symbolic expressions",
@@ -460,11 +465,6 @@
  "lib/_sage_expr.py :: _log_form :: except NotImplementedError: #0": {
   "class": "none",
   "owner": "Sage order and equality"
- },
- "lib/_sage_expr.py :: _many_digits :: except (ValueError, ArithmeticError, NotImplementedError): #0": {
-  "class": "none",
-  "owner": "Sage numerics",
-  "reason": "A double precision value that is not to be had: a third run is asked for instead."
  },
  "lib/_sage_expr.py :: _many_digits :: raise NotImplementedError(\"cannot evaluate integrate(%s, %s, %s, %s) at %s bits: %s\" % (f, x, a, b, bits, why)) #0": {
   "class": "coverage",

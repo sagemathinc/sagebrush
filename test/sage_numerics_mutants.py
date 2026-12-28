@@ -56,7 +56,7 @@ if __name__ == "__main__":
     check("quadrature", [
         ("moment machine", fault("expr._log_gaussian", "right - left", "left - right")),
         ("moment bits", fault("expr._integral_value", "bits > 54", "bits > 100")),
-        ("moment digits", fault("expr._many_digits", "many(f, x, a, b, bits,", "many(f, x, a, b, 53,")),
+        ("moment digits", fault("expr._many_digits", "_definite(f, x, a, b, bits,", "_definite(f, x, a, b, 53,")),
         ("moment bounds", fault("expr._integral_value", "if bits is not None", "if float(a) != float(b) and bits is not None")),
         ("gamma moment", fault("expr._integral_value", "bits > 54", "bits > 64")),
         ("tail cancellation", fault("expr._integral_value", "bits > 54", "False")),

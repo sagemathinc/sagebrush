@@ -2906,6 +2906,8 @@ class Expression:
             1.93316631591500e-8
             sage: m.n(100)  # sagebrush only
             1.9331663603428459630826807839e-8
+            sage: integrate(exp(-x)*log(x), x, 0, oo, hold=True).n(150)  # sagebrush only
+            -0.57721566490153286060651209008240243104215934
             sage: integrate(abs(x - 1/3), x, 0, 1, hold=True).n(100)  # sagebrush only
             Traceback (most recent call last):
             ...
@@ -12013,14 +12015,14 @@ def _integral_value(f, x, a, b, bits):
 
 def _many_digits(f, x, a, b, bits):
     """The held integral to more digits than a double has: an estimate that two runs and the double agree on, else an error."""
-    from _sage_tanh_sinh import NoValue, integral as many
+    from _sage_tanh_sinh import _NoValue, _definite
     if float(a) > float(b):
         return -_many_digits(f, x, b, a, bits)
     near = _in_doubles(f, x, float(a), float(b))
     first = next(near, None)
     try:
-        return many(f, x, a, b, bits, first, near)
-    except NoValue as err:
+        return _definite(f, x, a, b, bits, first, near)
+    except _NoValue as err:
         why = str(err)
     if first is not None:
         why += ". Its .n() gives the value in double precision, and numerical_integral an estimate of the error too"

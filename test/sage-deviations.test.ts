@@ -292,7 +292,7 @@ test("an unevaluated integral has the digits asked for, or refuses, by every way
   ].join("\n");
   const out = execFileSync(process.execPath, [__dirname + "/../src/cli.js", "--sage", "-c", src], { encoding: "utf8" }).trim().split("\n");
   // (Sage 10.10 gives J.n(100) as 1.247056058244003, and RealField(100)(J) as 1.2470560582440028962736278118)
-  refused.forEach((s, i) => assert.match(out[i], /^NotImplementedError cannot evaluate integrate\(abs\(x - 1\/3\), x, 0, 2\) at \d+ bits: .*double precision.*\.n\(\).*numerical_integral/, s));
+  refused.forEach((s, i) => assert.match(out[i], /^NotImplementedError cannot evaluate integrate\(abs\(x - 1\/3\), x, 0, 2\) at \d+ bits: .+\. Its \.n\(\) gives the value in double precision, and numerical_integral /, s));
   assert.deepEqual(out.slice(refused.length), [
     "1.247056058244003 1.247056058244003 1.247056058244003 1.247056058244003 1.2470561 0.00000000000000000000000000000",
     "t + 3.1415926535897932384626433833", "3.1415926535897932385 == 3.0000000000000000000", "1.4142135623730950488*t",
