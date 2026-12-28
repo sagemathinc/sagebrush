@@ -480,6 +480,42 @@ await part("steers after failure", async () => {
       ok(before && replay.length && replay.every(([, want, first, next]) => first === want && next === want),
         name + ": corrections first, once, at every restart", { before, replay });
     }
+    // A log from before a turn's end named the corrections left unread: one
+    // whose turn has ended isn't given again by itself, whatever came since.
+    // One whose turn the host's stop or a crash cut off is, as it was then.
+    for (const [how, later] of [["error", 0], ["error", 1], ["error", 4], ["completed", 0], ["cut", 0], ["killed", 0]]) {
+      H.stop();
+      const at = { ...opts, dir: join(home, "old-log-" + how + later) };
+      H = startHost(at);
+      const model = H.models.add({ provider: "openrouter", model: "deepseek/deepseek-v4.1-flash", name: "A", key: KEY }).id;
+      const { id } = H.chats.create("open", "old");
+      H.chats.set(id, { model });
+      const L = H.chats.get(id), asked = [];
+      const event = (turn_id, event, more) => L.append("turn.event", { turn_id, agent: "open", event, ...more }, true);
+      const turn = (n, text, inside = () => {}, end = "completed") => {
+        L.append("chat.message", { id: "m" + n, author: "person", text, turn_id: "t" + n }, true);
+        event("t" + n, { type: "turn_started" }, { messages: ["m" + n] });
+        inside("t" + n);
+        if (end === "error") event("t" + n, { type: "turn_error", message: "Busy", retryable: false });
+        if (end === "cut") event("t" + n, { type: "turn_error", message: "The host stopped", code: "host_stopped", retryable: true });
+        if (end !== "killed") event("t" + n, { type: "turn_finished", outcome: end === "cut" ? "error" : end });
+      };
+      turn(0, "List files.", (turn_id) => {
+        L.append("chat.message", { id: "A", author: "person", text: "Change-A" }, true);
+        for (const state of ["dispatching", "delivered"]) L.append("chat.receipt", { id: "A", state, turn_id }, true);
+      }, how);
+      for (let i = 1; i <= later; i++) turn(i, "Go on " + i);
+      H.stop();
+      reply = async (messages, res) => {
+        asked.push(messages.map((m) => textOf(m.content)).join("\n").match(/Change-\w/g)?.join() ?? "");
+        res.writeHead(200, { "Content-Type": "text/event-stream" }).end(await sse({ text: "done" }).text());
+      };
+      H = startHost(at);
+      await new Promise((r) => setTimeout(r, 300));
+      await until(() => !H.chats.busy(), 15_000);
+      const itself = asked.length, twice = H.chats.send(id, { id: "A", text: "Change-A", steer: true });
+      ok(itself === (how === "cut" || how === "killed" ? 1 : 0) && twice === "duplicate" && asked.length === itself, `an older host's log, a correction whose turn ended (${how}), ${later} turns after it: ${itself ? "given again once" : "nothing starts by itself"}`, { asked, twice });
+    }
     // During an update the resumed request itself can take new corrections.
     // Those must follow the unanswered one from before the update.
     H.stop();

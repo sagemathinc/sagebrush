@@ -366,6 +366,8 @@ export class Chats {
     // (the last turn that began)
     let began: string | undefined;
     const opening = new Map<string, number>();
+    // (the person's, delivered to an open model in the turn that runs)
+    const corrections = new Set<string>();
     // (what fresh runs left for its agent, and what of that went with a turn that didn't complete, and whose agent did nothing yet)
     let notes: string[] = [], went: { turn: string; notes: string[] } | null = null;
     const back = () => { if (went) notes = [...went.notes, ...notes]; went = null; };
@@ -406,6 +408,9 @@ export class Chats {
               else if (x && (x.s === "ran" || !x.host && (x.s === "waiting" || x.s === "unsettled"))) { x.unsaid = x.s === "waiting" || x.turn !== turn; x.s = "ran"; x.at = e.t; said.get(m)!.turn = turn; }
             }
           } else if (cut?.turn === turn) { if (ev?.type === "turn_finished") cut = null; else { cut.more = true; if (ev?.type === "turn_error") { cut.why = true; if (ev.code === CUT_OFF.code) halted = turn; } } }
+          // (corrections the turn that ends here took, and nothing says were left unread: an older host wrote no more than that,
+          //  and they aren't given again. Where the host stopped it, they are)
+          if (ev?.type === "turn_finished") { if (halted !== turn) for (const x of corrections) { const r = state.get(x); if (r?.s === "ran" && r.unread === turn) { delete r.unread; delete r.maybe; delete r.front; } } corrections.clear(); }
           if (turn === on && ev && WORK.has(ev.type)) onWorked = true;
           const id = own.get(e.params.turn_id as string), r = id === undefined ? undefined : state.get(id), type = (e.params.event as { type: string })?.type;
           if (r && (r.s === "unsettled" || r.host && r.s === "dispatching") && r.turn === e.params.turn_id && !r.away && !(r.host && (BEGUN.has(type) || type === "turn_error" && r.s === "unsettled"))) r.s = "ran";
@@ -466,6 +471,7 @@ export class Chats {
           if (st === "unread" && r.maybe) r.s = "ran";
           // Older logs can have a delivery without the dispatch receipt.
           if (st === "delivered" && !r.host && l.meta.agent === "open") r.front = true;
+          if (st === "delivered" && l.meta.agent === "open" && said.get(id)!.p.author === "person") corrections.add(id);
           if (st === "unread" && r.front && r.unread === e.params.turn_id) r.s = "waiting";
           if (st === "started" || st === "read" || st === "dropped") delete r.front;
           r.s = st === "queued" ? "waiting" : st === "dropped" ? "dropped" : st === "dispatching" ? "dispatching"
