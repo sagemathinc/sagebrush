@@ -116,7 +116,8 @@ export function pinTab(thread: Thread, id: string) {
 /** The thread a host's key names (Home's, or a chat's). */
 export const threadOfKey = (key: string): Thread | undefined => { const id = key.split("\u0000")[0]; return id === FILES.id ? FILES : session.chat(id) ?? undefined; };
 
-/** A preview's host kept once the person works in it: an edit (typing anywhere in it), a Run, a cell added. */
+/** A preview's host kept once the person works in it: an edit (typing anywhere in it), a Run, a cell added. (The
+ *  Markdown editor sends no `input`: files.ts and location-file.ts say its changes.) */
 export function pinOnUse(key: string, id: string, el: HTMLElement) {
   const pin = () => { const t = threadOfKey(key); if (t) pinTab(t, id); };
   el.addEventListener("input", pin, true);
