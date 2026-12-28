@@ -5982,7 +5982,13 @@ function cexp2(a: number, b: number): [number, number] {
 // are finite, but not their hypot)
 function clog1p(a: number, b: number): [number, number] {
   const h = CR.hypot(a + 1, b);
-  return [0.7 < h && h < 1.4 ? glibcLog1p(a * (2 + a) + b * b) / 2 : h === Infinity ? clog(a, b)[0] : glibcLog(h), CR.atan2(b, a + 1)];
+  let near = 0;
+  if (0.7 < h && h < 1.4) {
+    // (|1 + z|^2 - 1 = 2a + a^2 + b^2 as an exact pair: 2a and b^2 may cancel)
+    const [s, t] = distill([2 * a, ...twoProd(a, a), ...twoProd(b, b)]);
+    near = (glibcLog1p(s) + t / (1 + s)) / 2;
+  }
+  return [0.7 < h && h < 1.4 ? near : h === Infinity ? clog(a, b)[0] : glibcLog(h), CR.atan2(b, a + 1)];
 }
 const finite = (a: number, b: number) => Number.isFinite(a) && Number.isFinite(b);
 // (complex sin, cos, sinh, cosh, tan and tanh: a product whose cosh overflows is finite where the whole is; a zero part is
