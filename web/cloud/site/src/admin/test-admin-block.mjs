@@ -80,7 +80,7 @@ function make(more = {}) {
   const stored = new Map([A, B, ADM, ADM2].flatMap((p) => [[`${p.tag}/file`, `file ${p.tag}`], [`${p.tag}/manifest`, J({ title: `Share ${p.tag}`, files: [] })]]));
   env = {
     SHARE_DB: new D1(image), SHARE_BUCKET: { get: async (k) => (stored.has(k) ? { size: 9, body: new Response(stored.get(k)).body } : null), head: async () => null, put: async () => ({}), delete: async (k) => { for (const x of [k].flat()) stored.delete(x); }, list: async () => ({ objects: [], truncated: false }) },
-    AUTH_PROVIDER: "workos", AUTH_ORIGIN: SITE, SESSION_KEY: "k", SHARE_DEV: "1", DEV_AUTH_TOKEN: "dev-token", FILES_ORIGIN: "https://files.test", ADMIN_ACCOUNTS: `${ADM.id},${ADM2.id}`, HOST_RELAY_ACCOUNTS: "*",
+    AUTH_PROVIDER: "workos", AUTH_ORIGIN: SITE, SESSION_KEY: "k", SHARE_DEV: "1", DEV_AUTH_TOKEN: "dev-token", FILES_ORIGIN: "https://files.test", ADMIN_ACCOUNTS: `${ADM.id},${ADM2.id}`, HOST_RELAY_ACCOUNTS: "", HOST_RELAY_ADMIT: "all",
     HOST_RELAY: { idFromName: (x) => x, get: (id) => ({ fetch: (_u, init) => outside(`relay ${id}`, () => (ended.push([id, JSON.parse(init.body).which]), Response.json({}))) }) }, ...more,
   };
   db = env.SHARE_DB.db;
@@ -161,6 +161,17 @@ const others = () => J([db.query("SELECT account_id, disabled, deleting, generat
   ok((await post(A, "unblock", { confirm: "yes", form_token: u1 })).status === 303 && since() === null, "the first unblocks it");
   const none = await post(A, "unblock", { confirm: "yes", form_token: u2 }, { who: ADM2 });
   ok(none.status === 200 && none.text.includes("isn&#39;t blocked. Nothing was changed.") && since() === null, "the second: it isn't blocked, and nothing changes", none);
+  await settle();
+}
+
+// ---- two forms sent at the same moment: both have read that it isn't blocked before either changes it
+{
+  make();
+  const [t1, t2] = [await tokenOf(A, "block", ADM), await tokenOf(A, "block", ADM2)], row = () => db.query("SELECT generation, disabled, signed_out_all_at FROM accounts WHERE account_id = ?").get(A.id), g0 = row().generation;
+  let other, first;
+  just = { at: /UPDATE accounts SET generation/, f: async () => { other = await post(A, "block", { confirm: "yes", form_token: t2 }, { who: ADM2 }); first = row(); clock += 5000; } };
+  const r = await post(A, "block", { confirm: "yes", form_token: t1 });
+  ok(other?.status === 303 && r.status === 303 && first.generation === g0 + 1 && first.disabled === s0 && same(row(), first) && sessions(A) === 0, "two blocks at once: one takes effect, and the account goes one step", [g0, first, row(), other?.status, r.status]);
   await settle();
 }
 

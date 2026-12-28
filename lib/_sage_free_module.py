@@ -447,6 +447,16 @@ class FreeModule_:
     def coordinates(self, v):
         return list(self.coordinate_vector(v))
 
+    def _first_ngens(self, n):
+        """The first n generators: V.<a,b> = QQ^2 in a file asks for them.
+
+        EXAMPLES::
+
+            sage: (QQ^3)._first_ngens(2)
+            ((1, 0, 0), (0, 1, 0))
+        """
+        return tuple(self.gens()[:n])
+
     def gen(self, i=0):
         """The i-th generator, also written V.i."""
         from operator import index
