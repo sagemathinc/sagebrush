@@ -69,7 +69,7 @@ for R in (ZZ, QQ, RDF, CDF, GF(7)):
 
 print("floors by a float")
 R = RealField(100)
-for A in (vector(R, [3, 5]), vector(R, [-1.25, 7]), matrix(R, [[3, 5], [7, 9]]), matrix(ZZ, 1, 2, [2^70 + 1, -5]), vector([2^70, 3])):
+for A in (vector(R, [3, 5]), vector(R, [-1.25, 7]), matrix(R, [[3, 5], [7, 9]]), matrix(ZZ, 1, 2, [2^70 + 1, -5]), vector([2^70, 3]), vector(R, [1/3, -1/3, 3/10])):
     for k in (np.float64(2), np.float32(-0.5)):
         print(ask(operator.floordiv, A, k), ask(operator.floordiv, k, A), ask(operator.mod, k, A))
 A = vector(NumberField(polygen(QQ)^3 - 2, "d"), [3, 5])

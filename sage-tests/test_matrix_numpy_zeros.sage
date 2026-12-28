@@ -14,5 +14,3 @@ f, c = np.float64(0), np.complex128(0)
 for A in (vector(GF(7), [5, 6]), matrix(GF(7), [[5, 6]]), matrix(GF(5), [[1]])):
     print(show(f * A), show(c * A), show(f + A), show(f - A), show(f / A), show(f < A))
 print(show(matrix(GF(7), [[5, 6]]) * f), show(matrix(GF(5), [[1]]) * f))
-A = vector(AA, [3, -5])
-print((A // np.float64(2)).tolist(), (np.float64(2) // A).tolist(), (np.float64(2) % A).tolist())

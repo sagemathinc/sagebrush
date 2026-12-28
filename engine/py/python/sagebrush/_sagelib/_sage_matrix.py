@@ -655,7 +655,7 @@ class _ToNumPy:
         else:
             x = x.item() if op in _COMPARISONS or not x else _own_number(x)
         xs = a.reshape(-1).tolist()
-        if kind == "float" and x and op in (_operator.floordiv, _operator.mod) and (R in (_sa().ZZ, _sa().AA) or type(R).__name__ in _FLOATING and _FLOATING[type(R).__name__] == "f"):
+        if kind == "float" and x and op in (_operator.floordiv, _operator.mod) and (R is _sa().ZZ or type(R).__name__ in _FLOATING and _FLOATING[type(R).__name__] == "f"):
             x, xs = float(x), [float(e) for e in xs]  # (rounded down as floats are)
         r = [op(x, e) if reflected else op(e, x) for e in xs]
         b = numpy.empty(len(r), dtype="bool" if op in _COMPARISONS else object)
@@ -728,10 +728,11 @@ class _ToNumPy:
         return self.parent()([R(e) for e in r])
 
     def _check_floors(self, x):
-        # (no floors of quotients in SR or in a field GF(q) that isn't prime; by a float in a number field they go by its embedding)
+        # (no floors of quotients in SR or in a field GF(q) that isn't prime. By a float in AA or a number field: what Sage gives
+        # is the floor for a float near the entry, another integer where the quotient is one)
         xs = self.list()
         T = type(xs[0]).__name__ if xs else ""
-        if xs and self.base_ring() is _sa().SR or T == "FiniteFieldElement" or T == "NumberFieldElement" and _parents._numpy_kind(type(x)) != "int":
+        if xs and self.base_ring() is _sa().SR or T == "FiniteFieldElement" or T in ("AlgebraicReal", "NumberFieldElement") and _parents._numpy_kind(type(x)) != "int":
             self._no_operation("//", x)
 
     def __floordiv__(self, x):
