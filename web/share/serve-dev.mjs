@@ -1,4 +1,4 @@
-// Sharing, locally: web/dist served as web/serve.py does (with web/dist/_headers),
+// Sharing, locally: web/dist or the site with Home at /, each with its own _headers,
 // the share API in Miniflare (a local D1 and R2) on the same origin, and the
 // files Worker on a second port, a different origin as the user-content
 // domain is.  Sign in with POST /auth/dev {token: "dev-token", account_id}.
@@ -19,10 +19,10 @@ const { Miniflare, convertV4MiniflareOptions } = require("miniflare");
 
 const MIME = { ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".json": "application/json", ".wasm": "application/wasm", ".css": "text/css", ".png": "image/png", ".svg": "image/svg+xml", ".txt": "text/plain", ".webmanifest": "application/manifest+json", ".woff2": "font/woff2" };
 
-function headerRules() {
+function headerRules(dir) {
   const out = [];
   let cur = null;
-  const f = join(DIST, "_headers");
+  const f = join(dir, "_headers");
   for (const line of existsSync(f) ? readFileSync(f, "utf8").split("\n") : []) {
     if (!line.trim() || line.trim().startsWith("#")) continue;
     if (!/^\s/.test(line)) out.push((cur = [line.trim(), []]));
@@ -89,7 +89,7 @@ function listen(srv, port) {
 // and closed beforehand, the EADDRINUSE of master 1246a589); their URLs, from the ports they hold, then go into the
 // Worker's bindings.  `onBound`, tests only, is called with them (and the addresses both listen on) once both are held
 // and before the Worker is built.
-export async function startDev({ sitePort = 8790, filesPort = 8791, limits, onBound } = {}) {
+export async function startDev({ sitePort = 8790, filesPort = 8791, limits, onBound, homeSite = false } = {}) {
   const variant = devVariant();
   // (each server answers through its handler, set once the Worker is up; before that, nothing knows their URLs, but a
   // request that comes anyway is answered 503, never left open)
@@ -107,7 +107,7 @@ export async function startDev({ sitePort = 8790, filesPort = 8791, limits, onBo
     throw e;
   }
   try {
-    return await startWorker({ variant, site, files, limits, siteServer, filesServer, handlers });
+    return await startWorker({ variant, site, files, limits, siteServer, filesServer, handlers, homeSite });
   } catch (e) {
     siteServer.close();
     filesServer.close();
@@ -115,7 +115,7 @@ export async function startDev({ sitePort = 8790, filesPort = 8791, limits, onBo
   }
 }
 
-async function startWorker({ variant, site, files, limits, siteServer, filesServer, handlers }) {
+async function startWorker({ variant, site, files, limits, siteServer, filesServer, handlers, homeSite }) {
   const script = execFileSync("bun", ["build", variant.entry, "--format", "esm", "--target", "browser"], { encoding: "utf8" });
   const mf = new Miniflare(convertV4MiniflareOptions({
     workers: [{
@@ -133,7 +133,8 @@ async function startWorker({ variant, site, files, limits, siteServer, filesServ
     for (const s of readFileSync(m, "utf8").replace(/--.*$/gm, "").split(";").map((s) => s.trim()).filter(Boolean)) await db.prepare(s).run();
   await checkVariant(mf, db, variant);
   if (limits) for (const [id, l] of Object.entries(limits)) await db.prepare("INSERT INTO limits_cache (account_id, limits, fetched) VALUES (?1, ?2, ?3)").bind(id, JSON.stringify(l), 4e9).run();
-  const rules = headerRules();
+  const dir = homeSite ? join(here, "../site/public") : DIST;
+  const rules = headerRules(dir);
   const log = { files: [], site: [] }; // (each request to the files domain, and to the site: G-10's share cases)
 
   // (a request the Worker can't answer, as one still in flight when close() disposes it: 502, never an unhandled
@@ -166,8 +167,8 @@ async function startWorker({ variant, site, files, limits, siteServer, filesServ
     if (/^\/s\/[a-z2-7]{12}(@[0-9a-f]{8,64})?\/?$/.test(path)) path = "/s/";
     // (a public GitHub repository's notebook or folder: the same page, as the site's Worker serves it)
     if (path.startsWith("/gh/")) path = "/s/";
-    let file = normalize(join(DIST, decodeURIComponent(path)));
-    if (!file.startsWith(DIST)) return res.writeHead(403).end();
+    let file = normalize(join(dir, homeSite && path === "/notebook" ? "notebook.html" : decodeURIComponent(path)));
+    if (!file.startsWith(dir)) return res.writeHead(403).end();
     if (existsSync(file) && statSync(file).isDirectory()) file = join(file, "index.html");
     if (!existsSync(file)) return res.writeHead(404).end("not found");
     const h = { "content-type": MIME[extname(file)] ?? "application/octet-stream", "cache-control": "no-store" };
