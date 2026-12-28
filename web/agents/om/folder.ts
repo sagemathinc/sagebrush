@@ -27,6 +27,15 @@ export function folderOf(t: Chat): string | undefined {
   const at = lastClear(t);
   return t.omFolder && (!at || t.omFolderAt === at) ? t.omFolder : undefined;
 }
+/** Every folder of its own the chat has or had. */
+export const foldersOf = (t: Chat): string[] => [...new Set([...(Array.isArray(t.omOld) ? t.omOld : []), ...(t.omFolder ? [t.omFolder] : [])])];
+/** `from`, one of them or a folder it is in, is at `to` now: whether the chat has any there. */
+export function folderMoved(t: Chat, from: string, to: string): boolean {
+  const now = (p: string) => (p === from || p.startsWith(from + "/") ? to + p.slice(from.length) : p), had = foldersOf(t).join("\n");
+  if (Array.isArray(t.omOld)) t.omOld = t.omOld.map(now);
+  if (t.omFolder) t.omFolder = now(t.omFolder);
+  return foldersOf(t).join("\n") !== had;
+}
 /** The folders this chat had before its last clear. */
 export const oldFolders = (t: Chat): string[] => [...(Array.isArray(t.omOld) ? t.omOld : []), ...(t.omFolder && !folderOf(t) ? [t.omFolder] : [])];
 

@@ -47,7 +47,7 @@ import { TRASH, freePath, kindOf, nameOf as fileName, parentOf, splitExt, within
 import { gatherPresence } from "../shell/presence";
 import { syncOffIf } from "./sync-pins";
 import { untouched } from "./sync-kept";
-import { freeOf, namesIn, placeFor, stillIn, type InCloud, type Place } from "./my-files-first";
+import { canStay, freeOf, namesIn, placeFor, stillIn, type Chats, type InCloud, type Place } from "./my-files-first";
 import { bindHere, bringRecords, contentHere, finishMove, otherSync, sayInstead, takes, type FinishRead, type OtherSync, type Shown, type Was } from "./my-files-other";
 import { accountHash } from "../sync-protocol/protocol";
 
@@ -228,6 +228,8 @@ export type MyFilesHost = {
   open?(): string[];
   /** The contents of a file listed here without them, fetched (bring-from.ts). */
   bring?(e: Entry): Promise<void>;
+  /** This page's chats (my-files-first.ts). Absent: none are known. */
+  chats?: Chats;
   locks?: LockManager | null;
   online?: () => boolean;
   /** tests: VolumeSync's hooks */
@@ -486,7 +488,7 @@ export class MyFiles {
       if (takes(was.other)) await bringRecords(ws);
       // (the account has files in Cloud: those made here before it came in go into a folder of their own)
       const cloud = await this.namesInCloud(vid, repo);
-      const made = await this.bindNow(me, vid, was, cloud && placeFor(cloud, [...(await ws.list("/")), ...(await ws.list("/Agents").catch(() => []))]));
+      const made = await this.bindNow(me, vid, was, cloud && placeFor(cloud, [...(await ws.list("/")), ...(await ws.list("/Agents").catch(() => []))], this.h.chats?.folders() ?? []));
       // (a sync was turned on here, or off, meanwhile: looked at again)
       if (made === "changed") return await this.startOnce();
       bound = made;
@@ -499,10 +501,14 @@ export class MyFiles {
       return this.view;
     }
     if (bound.bring) {
-      // (a start before this one was cut off: what there is in Cloud by now, if it can be asked)
-      let cloud: InCloud | null = null;
-      if (!repo && !this.away()) try { ({ repo } = await this.h.keys.open(bound.vid)); cloud = await this.namesInCloud(bound.vid, repo); } catch (e) { console.warn("my files: the names in Cloud:", e); }
-      bound = await this.bringIn(bound, cloud);
+      if (this.away()) return await this.waitFor(null);
+      // (a start before this one was cut off: nothing is moved, nor sent, before Cloud can be asked what names there are)
+      if (!repo) try { ({ repo } = await this.h.keys.open(bound.vid)); } catch (e) {
+        const need = e instanceof NeedsKeys ? e.need : noAccess(e) ? await this.h.keys.need() : undefined;
+        if (need === undefined) throw e;
+        return await this.waitFor(need);
+      }
+      bound = await this.bringIn(bound, repo);
     }
     this.binding = bound;
     if (ws.ws.name === WS_DB) setFilesBound(me);
@@ -700,43 +706,107 @@ export class MyFiles {
   /** The files made here before the first sign-in, moved into the folder they go into, then the account's (`bring`). One that
    *  can't be moved stays where it is, held, as any other from before. Cut off in between, all of them are held still, and the
    *  next start goes on; one tab at a time. The binding after. */
-  private async bringIn(b: MyFilesBinding, cloud: InCloud | null): Promise<MyFilesBinding> {
+  private async bringIn(b: MyFilesBinding, repo: Repo): Promise<MyFilesBinding> {
     const { ws } = this.h, locks = this.h.locks === undefined ? globalThis.navigator?.locks : this.h.locks;
+    const list = () => ws.list("/", { recursive: true }), moves = (from: string, to: string) => ws.rename(from, to, { retitle: false });
     const run = async (): Promise<MyFilesBinding> => {
-      const now = await readMyFiles(ws), bring = now && now !== "unreadable" && now.account === this.me ? now.bring : undefined;
-      if (!bring || !stillIn(this.me)) return now && now !== "unreadable" ? now : b;
+      const now = await readMyFiles(ws);
+      if (!now || now === "unreadable") return b;
+      if (now.account !== this.me || !now.bring || !stillIn(this.me)) return now;
       // (one the person has moved into My files meanwhile is there, where it was)
-      const held = new Set((now as MyFilesBinding).held), ids = new Set(bring.ids.filter((id) => held.has(id))), list = () => ws.list("/", { recursive: true });
-      // (another browser's folder has that name in Cloud by now: another name, and what is here already goes with it)
-      let into = bring.into;
-      if (cloud && freeOf(into, cloud.top) !== into) {
-        const to = freeOf(into.replace(/ \(\d+\)$/, ""), [...cloud.top, ...(await ws.list("/")).map((e) => fileName(e.path))]);
-        if (await ws.stat("/" + into)) await ws.rename("/" + into, "/" + to, { retitle: false });
-        const next = await updateMyFiles(ws, (cur) => (cur && cur !== "unreadable" && cur.account === this.me && cur.bring?.into === into ? { ...cur, bring: { ...cur.bring, into: to } } : undefined));
-        if (!next || next === "unreadable" || next.bring?.into !== to) return next && next !== "unreadable" ? next : b;
-        into = to;
+      const held = new Set(now.held), ids = new Set(now.bring.ids.filter((id) => held.has(id)));
+      const { was = [] } = now.bring;
+      let { into, stay = [] } = now.bring;
+      // (looked at again once all are there: another device may have made a folder of that name, or a chat's, meanwhile. One that
+      //  comes after that is met by the sync, and what both have in it stays theirs: `met`)
+      for (;;) {
+        const cloud = (await this.namesInCloud(b.vid, repo)) ?? { top: [], agents: [] }, may = canStay(cloud, stay);
+        if (freeOf(into, cloud.top) === into && may.length === stay.length && into === now.bring.into && !was.length && (await this.allIn(ids, into, stay))) break;
+        // (the name first, then what is moved for it: cut off in between, the next start knows both)
+        let to = into;
+        if (freeOf(into, cloud.top) !== into) {
+          to = freeOf(into.replace(/ \(\d+\)$/, ""), [...cloud.top, ...(await ws.list("/")).map((e) => fileName(e.path))]);
+          was.push(into);
+        }
+        const next = await updateMyFiles(ws, (cur) => (cur && cur !== "unreadable" && cur.account === this.me && cur.bring ? { ...cur, bring: { ids: cur.bring.ids, into: to, ...(may.length ? { stay: may } : {}), ...(was.length ? { was } : {}) } } : undefined));
+        if (!next || next === "unreadable" || !next.bring) return next && next !== "unreadable" ? next : b;
+        [into, stay] = [to, may];
+        // (what is in the folder already goes with it: whole, or, where a start before this one was cut off, what is left of it)
+        for (const w of was) {
+          const from = "/" + w;
+          if (!(await ws.stat(from))) continue;
+          if (!(await ws.stat("/" + into))) await moves(from, "/" + into);
+          else await this.moveInto((await ws.list(from)).map((e) => e.path), from, "/" + into);
+        }
+        await this.moveInto(await this.tops(ids, "/" + into, stay), "", "/" + into);
+        await this.chatsFollow(into, was);
+        if (!stillIn(this.me)) return next;
+        const done = await updateMyFiles(ws, (cur) => {
+          if (!cur || cur === "unreadable" || cur.account !== this.me || !cur.bring) return undefined;
+          const { was: _, ...bring } = cur.bring;
+          return { ...cur, bring };
+        });
+        if (!done || done === "unreadable" || !done.bring) return next;
+        now.bring = done.bring;
+        was.length = 0;
+        // (what couldn't be moved stays, held)
+        const left = new Set((await list()).filter((e) => ids.has(identOf(e)) && !within(e.path, "/" + into) && !stay.some((d) => within(e.path, d))).map((e) => identOf(e)));
+        for (const id of left) ids.delete(id);
       }
-      const folder = "/" + into, stay = bring.stay ?? [], stays = (p: string) => stay.some((d) => within(p, d));
-      const top = (p: string) => p.split("/").slice(0, stay.length && within(p, "/Agents") && p !== "/Agents" ? 3 : 2).join("/");
-      // (each file or folder at the top that has one of them, whole: what else is in it moves along, and stays held)
-      for (const p of new Set((await list()).filter((e) => ids.has(identOf(e)) && !within(e.path, folder) && !stays(e.path)).map((e) => top(e.path)))) {
-        try {
-          const dir = folder + p.slice(0, p.lastIndexOf("/"));
-          for (const d of new Set([folder, dir])) if (!(await ws.stat(d))) await ws.mkdir(d);
-          const names = new Set((await ws.list(dir)).map((e) => e.path)), to = freePath(dir, ...splitExt(fileName(p)), (q) => names.has(q));
-          if (to) await ws.rename(p, to, { retitle: false });
-        } catch (e) { console.warn("my files: not moved into its folder, so only in this browser:", e); }
-        if (!stillIn(this.me)) return now as MyFilesBinding;
-      }
-      const there = (await list()).filter((e) => ids.has(identOf(e)) && (within(e.path, folder) || stays(e.path))).map((e) => identOf(e)), moved = new Set(there);
+      if (!stillIn(this.me)) return now;
+      const folder = "/" + into, there = (await this.everything()).filter((e) => ids.has(identOf(e))).map((e) => identOf(e)), moved = new Set(there);
+      const some = (await list()).some((e) => moved.has(identOf(e)) && within(e.path, folder));
       const after = await updateMyFiles(ws, (cur) => {
         if (!cur || cur === "unreadable" || cur.account !== this.me || !cur.bring || !stillIn(this.me)) return undefined;
-        const { bring: _, ...rest } = cur, next = { ...rest, held: cur.held.filter((id) => !moved.has(id)), ...(there.length ? { brought: { ids: there, into } } : {}) };
+        const { bring: _, ...rest } = cur, next = { ...rest, held: cur.held.filter((id) => !moved.has(id)), ...(there.length ? { brought: { ids: there, ...(some ? { into } : {}) } } : {}) };
         return claimFor(next, this.me, there) ?? next;
       });
       return after && after !== "unreadable" ? after : b;
     };
     return locks ? locks.request("sagebrush-myfiles-bring:" + ws.ws.name, run) : run();
+  }
+  /** Whether each of these files that is here, but for those in Trash, is in the folder `into` or in one of `stay`. */
+  private async allIn(ids: ReadonlySet<string>, into: string, stay: string[]): Promise<boolean> {
+    return (await this.h.ws.list("/", { recursive: true })).every((e) => !ids.has(identOf(e)) || within(e.path, "/" + into) || stay.some((d) => within(e.path, d)));
+  }
+  /** What is to be moved for these files to be in `folder`: each file or folder at the top that has one of them, whole (what
+   *  else is in it moves along, and stays held), but for one with a folder in it that stays, or a drive's: what else that has. */
+  private async tops(ids: ReadonlySet<string>, folder: string, stay: string[]): Promise<string[]> {
+    const all = await this.h.ws.list("/", { recursive: true }), out = new Set<string>();
+    const stays = (p: string) => stay.some((d) => within(p, d)) || DRIVE_FOLDER.test(p.slice(1)), parted = new Set<string>();
+    for (const p of [...stay, ...all.map((e) => e.path).filter((q) => DRIVE_FOLDER.test(q.slice(1)))]) for (let d = parentOf(p); d !== "/"; d = parentOf(d)) parted.add(d);
+    for (const e of all) {
+      if (!ids.has(identOf(e)) || within(e.path, folder) || stays(e.path)) continue;
+      const l = e.path.split("/");
+      let n = 2;
+      while (n < l.length && parted.has(l.slice(0, n).join("/"))) n++;
+      out.add(l.slice(0, n).join("/"));
+    }
+    return [...out];
+  }
+  /** Each of `paths`, in `from`, at the same place in `folder`, under a free name there. */
+  private async moveInto(paths: string[], from: string, folder: string): Promise<void> {
+    const { ws } = this.h;
+    for (const p of paths) {
+      if (!stillIn(this.me)) return;
+      try {
+        const dir = folder + p.slice(from.length, p.lastIndexOf("/"));
+        for (let k = 2; k <= dir.split("/").length; k++) { const d = dir.split("/").slice(0, k).join("/"); if (!(await ws.stat(d))) await ws.mkdir(d); }
+        const names = new Set((await ws.list(dir)).map((e) => e.path)), to = freePath(dir, ...splitExt(fileName(p)), (q) => names.has(q));
+        if (!to) continue;
+        await ws.rename(p, to, { retitle: false });
+        this.h.chats?.moved(p, to);
+      } catch (e) { console.warn("my files: not moved into its folder, so only in this browser:", e); }
+    }
+  }
+  /** A chat whose folder isn't where it was goes on where it is by now: in `into`, moved there now or by a start that was cut off. */
+  private async chatsFollow(into: string, was: string[]): Promise<void> {
+    const { ws, chats } = this.h;
+    for (const f of new Set(chats?.folders())) {
+      if (await ws.stat(f)) continue;
+      const w = was.find((x) => within(f, "/" + x)), to = "/" + into + (w === undefined ? f : f.slice(w.length + 1));
+      if (await ws.stat(to)) chats!.moved(f, to);
+    }
   }
   /** Those files stay in My files: nothing is said of them any more. */
   async keepBrought(): Promise<void> {
@@ -751,13 +821,16 @@ export class MyFiles {
   /** …or are taken back: here they stay, where and as they are now, only in this browser; in Cloud they go to Trash, by the next
    *  sync that gets through (Files.list `back`). How many. */
   async undoBrought(): Promise<number> {
-    const { ws } = this.h, here = new Set((await ws.list("/", { recursive: true })).map((e) => identOf(e)));
+    const { ws } = this.h, all = (await this.everything()).map((e) => ({ id: identOf(e), trashed: !!e.trashed || within(e.path, TRASH) }));
+    const here = new Set(all.map((e) => e.id)), shown = new Set(all.filter((e) => !e.trashed).map((e) => e.id));
     let n = 0;
     await updateMyFiles(ws, (cur) => {
       if (!cur || cur === "unreadable" || cur.account !== this.me || !cur.brought) return undefined;
       const { brought, ...rest } = cur, owners = ownersOf(cur), ids = brought.ids.filter((id) => here.has(id) && owners.get(id) === this.me), out = new Set(ids);
-      n = ids.length;
-      return { ...rest, held: [...cur.held.filter((id) => !out.has(id)), ...ids], back: [...new Set([...(cur.back ?? []), ...ids])],
+      // (one in Trash here is held too, for when it is put back: in Cloud it is gone, or never was)
+      const gone = ids.filter((id) => shown.has(id));
+      n = gone.length;
+      return { ...rest, held: [...cur.held.filter((id) => !out.has(id)), ...ids], back: [...new Set([...(cur.back ?? []), ...gone])],
         owners: Object.fromEntries(Object.entries(cur.owners ?? {}).map(([a, l]) => [a, l.filter((id) => !out.has(id))])) };
     });
     this.post({ t: "changed" });
@@ -768,6 +841,10 @@ export class MyFiles {
   private async takenBack(): Promise<ReadonlySet<string>> {
     const b = await readMyFiles(this.h.ws);
     return new Set(b && b !== "unreadable" && b.account === this.me ? b.back : undefined);
+  }
+  /** One of those that was another device's too, before this browser sent it: it stays in Cloud if they are taken back. */
+  private async met(ident: string): Promise<void> {
+    await updateMyFiles(this.h.ws, (cur) => (!cur || cur === "unreadable" || cur.account !== this.me || !cur.brought?.ids.includes(ident) ? undefined : { ...cur, brought: { ...cur.brought, ids: cur.brought.ids.filter((id) => id !== ident) } }));
   }
   private async tookBack(idents: string[]): Promise<void> {
     const gone = new Set(idents);
@@ -1001,7 +1078,7 @@ export class MyFiles {
   // ---- the sync, this tab's or another's
   private volume(vid: string, repo: Repo | null): { sync: VolumeSync; files: Copy; read: ReadBack } {
     const { ws } = this.h;
-    const files = myFilesFiles(ws, { scope: vid, owned: (entries) => this.owned(entries), adopt: (e) => this.adopt(e), first: (entries) => this.asFirst(entries), away: async (at) => awayFrom(this.me, at) && awayFrom(this.me, at, await readPast(ws, vid)), disown: (e) => this.disown(e), back: () => this.takenBack(), tookBack: (ids) => this.tookBack(ids), ...(this.store ? { store: this.store } : {}) });
+    const files = myFilesFiles(ws, { scope: vid, owned: (entries) => this.owned(entries), adopt: (e) => this.adopt(e), first: (entries) => this.asFirst(entries), away: async (at) => awayFrom(this.me, at) && awayFrom(this.me, at, await readPast(ws, vid)), disown: (e) => this.disown(e), back: () => this.takenBack(), tookBack: (ids) => this.tookBack(ids), met: (id) => this.met(id), ...(this.store ? { store: this.store } : {}) });
     // (what a pull wrote here was read from Cloud; what it put together wasn't: that counts once it is read back. Told to this
     //  sync's own record, also as the page has let go of it)
     const write = files.write;
@@ -1480,7 +1557,7 @@ export class MyFiles {
         const pending = p.count - tooLarge.length + undecided.length;
         const state = this.view.state === "saved" && pending > 0 ? "waiting" : this.view.state === "waiting" && pending === 0 ? "saved" : this.view.state;
         const b = await readMyFiles(ws), ids = b && b !== "unreadable" && b.account === this.me && b.brought ? new Set(b.brought.ids) : null;
-        const said = ids ? entries.filter((e) => ids.has(identOf(e)) && !others.has(e)) : [], n = said.length, into = b && b !== "unreadable" ? b.brought?.into : undefined;
+        const big = new Set(tooLarge), said = ids ? entries.filter((e) => ids.has(identOf(e)) && !others.has(e) && !big.has(e.path.slice(1).normalize("NFC"))) : [], n = said.length, into = b && b !== "unreadable" ? b.brought?.into : undefined;
         // (those of a chat's folder stay there)
         const chats = into ? said.filter((e) => within(e.path, "/Agents")).length : 0;
         this.set({ pending, conflicts, held: held.length, state, tooLarge, brought: n ? { n, ...(into && chats < n ? { into, ...(chats ? { chats } : {}) } : {}) } : undefined });

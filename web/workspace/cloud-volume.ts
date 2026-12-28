@@ -44,6 +44,8 @@ export interface Files {
   list(skipped?: Set<string>, others?: Set<string>, apart?: Set<string>, idents?: Map<string, string>, marks?: Marked[], empty?: Set<string>, back?: Map<string, string>): Promise<Map<string, string>>;
   /** a sync that listed these as taken `back` ended well: the volume has none of them any more (their identities) */
   tookBack?(idents: string[]): Promise<void>;
+  /** the file here of this identity is one that another device had there too, before this one sent any: as much its */
+  met?(ident: string): Promise<void>;
   /** each of `files` listed here without its contents, if what is at its path is still `now` (null: nothing), which it takes
    *  the place of: only another such file, never contents. Whether each was. Absent: this device holds every file whole */
   place?(files: { path: string; mark: Omit<Mark, "vid">; now: string | null }[]): Promise<Placed[]>;
@@ -1960,6 +1962,12 @@ export class VolumeSync {
         }
       };
       const merged = new Map<string, string>();
+      // (nothing was agreed on of p: no commit of ours put it there, for one that landed is agreed on by now)
+      const metHere = async (p: string) => {
+        if (!this.files.met || p in baseFiles) return;
+        const id = await this.files.which?.(p);
+        if (id) await this.files.met(id);
+      };
       let until: number | null = null;
       /** The file at `p`, changed here (`now`) and in the volume (`theirs`), as one, and `mine`, if that is to be kept
        *  beside it; null: not to be had. */
@@ -2089,6 +2097,7 @@ export class VolumeSync {
             // (whose it is, of the file those bytes were in: one gone meanwhile was perhaps not the volume's)
             if ((await this.files.owned?.(p)) !== false) {
               if (this.files.owned && (await this.files.sha(p)) !== sha) continue;
+              await metHere(p);
               journal.settle(p, [sha]);
             } else if ((await takeUp(p)) !== null) continue;
             else twin(p, sha);
@@ -2120,6 +2129,7 @@ export class VolumeSync {
               if (!put) continue;
               // (what the volume has, if nothing of ours is left to send)
               if (put === true) {
+                await metHere(p);
                 this.isJoined(base, p, note);
                 if (is !== sha) merged.set(p, is);
                 await stays(p, sha);

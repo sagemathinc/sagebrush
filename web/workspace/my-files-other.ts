@@ -16,10 +16,9 @@
 import type { Entry, Workspace } from "./api";
 import { inTx, req } from "./db";
 import { asOlder, olderHere, type Older } from "./older-here";
-import { TRASH, within } from "./paths";
 import { claimFor, madeIn, MY_FILES_KEY, myFilesIn, TAKE_OVER, type MyFilesBinding } from "./my-files-bind";
 import { DRIVE_FOLDER, identOf } from "./my-files-ws";
-import { goesTo } from "./my-files-first";
+import { goesTo, type Place } from "./my-files-first";
 import { isElsewhere, type ContentHere } from "./row-meta";
 import { awayFrom, unreadSince, whoMade } from "./signed-in";
 import { detectOldSync, PROTO, PROTO_KEY, PROTO_UNSEALED } from "./sync-old";
@@ -236,7 +235,7 @@ export async function bindHere(w: Workspace, b: { account: string; vid: string }
     const early = new Set(((await req(meta.get(YES))) as Yes | undefined)?.early), unsaid = (e: Entry) => !begins && isEarly(e, marks, who) && !e.trashed && !isElsewhere(e, here) && !early.has(identOf(e)) && !early.has("path:" + e.path);
     const old = theirs ? all.flatMap((e) => { const x = older.get(identOf(e)); return x && x.rev === (e.rev ?? 0) && e.remote && !e.cloud ? [asOlder(e, x)] : []; }) : [], olds = new Set(old.map((e) => identOf(e)));
     const some = theirs ? all.filter((e) => !first.has(identOf(e)) && !theirs(e) && !olds.has(identOf(e)) && !noRecord(e) && !unsaid(e) && !(begins && (e.missing || e.remote || e.created >= asked))) : [];
-    const taken = begins && into !== null ? [] : some, shown = begins ? some.filter((e) => !e.trashed && !within(e.path, TRASH)).map((e) => identOf(e)) : [];
+    const taken = begins && into !== null ? [] : some, shown = begins ? some.map((e) => identOf(e)) : [];
     const ids = new Set(taken.map((e) => identOf(e))), held = all.map((e) => identOf(e)).filter((id) => !ids.has(id)), nobodys = held.filter((id) => first.has(id));
     const bound: MyFilesBinding = { ...b, at: Date.now(), held, ...(nobodys.length ? { first: nobodys } : {}), ...(!shown.length ? {} : into === null ? { brought: { ids: shown } } : { bring: { ids: shown, ...into } }) }, made = claimFor(bound, b.account, ids) ?? bound;
     came = [...old, ...taken.filter((e) => e.remote && !e.cloud && e.kind !== "file" && !isElsewhere(e, here)).map(({ remote: _, ...e }) => e)];

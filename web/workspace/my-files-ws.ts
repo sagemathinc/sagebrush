@@ -87,6 +87,8 @@ export type MyFilesOptions = {
   back?: () => Promise<ReadonlySet<string>>;
   /** …the volume has none of these any more */
   tookBack?: (idents: string[]) => Promise<void>;
+  /** …and one that another device had there too, before this one sent any (Files.met) */
+  met?: (ident: string) => Promise<void>;
   /** where the aliases and the unreadable documents are kept (the page's localStorage by default) */
   store?: BaseStore;
   /** this copy's own key in `store` (the volume's id, whose marks are this copy's, and the workspace's identity: another volume or workspace starts afresh) */
@@ -330,6 +332,7 @@ export function myFilesFiles(ws: Workspace, o: MyFilesOptions): Files & Copy {
       return out;
     },
     async tookBack(idents) { await o.tookBack?.(idents); },
+    async met(ident) { await o.met?.(ident); },
     async place(files) {
       here();
       const C = await ws.cloudFiles(), l = files.map((f) => ({ ...f, path: at(f.path.normalize("NFC")) }));

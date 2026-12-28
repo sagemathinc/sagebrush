@@ -57,7 +57,7 @@ window.boot = async (device, who = ${J(account)}) => {
   giveKey(${J(PASS)});
   window.ws ??= await m.Workspace.open({ name: "mf-ws", mainName: "mf-main" });
   await m.signedIn.setSignedInHere(who);
-  window.mf = new m.MyFiles({ ws, account: who, core, device, keys: testKeys(who, core) });
+  window.mf = new m.MyFiles({ ws, account: who, core, device, keys: testKeys(who, core), ...(window.chats ? { chats: window.chats } : {}) });
   await mf.start();
   return true;
 };
