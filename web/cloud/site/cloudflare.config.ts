@@ -145,8 +145,9 @@ export default defineConfig({
               // (DEV's synthetic accounts that may sync too, reviewed here, never a secret; production has neither list:
               // test-no-test-accounts-in-prod.mjs.  In order: the end-to-end check's; the sync fuzz harness's two scratch
               // accounts, fz-scratch-1 and fz-scratch-2 (plan-fuzz-F3b A4: fixed for the fuzz programme, their data wiped
-              // after each campaign, removed from here when it ends).  Each gets DEV's fixed plan (sync/test-plan.ts))
-              SYNC_TEST_ACCOUNTS: bindings.text("5e5e5e5e-00d5-4e5e-8e5e-5e5e5e5e5ed5,623fcb7a-2eab-4172-9f29-f2a7554031dd,3e851d8a-5efe-4dd3-82c5-7f890bc4c2f8"),
+              // after each campaign, removed from here when it ends); and six whose deletion is tried here, three at a
+              // time, each once, as a deleted account can't come back.  Each gets DEV's fixed plan (sync/test-plan.ts))
+              SYNC_TEST_ACCOUNTS: bindings.text("5e5e5e5e-00d5-4e5e-8e5e-5e5e5e5e5ed5,623fcb7a-2eab-4172-9f29-f2a7554031dd,3e851d8a-5efe-4dd3-82c5-7f890bc4c2f8,9f8f907d-dcb3-42c2-bee3-540c8eaa0304,c6720ca2-ab5a-4424-addd-735c07ca05d2,53ce7890-725b-465b-b046-9c809f48c5bb,aff4d612-47bc-4a96-912d-635f885b3d8c,8d6684b7-5180-4b3e-bcc4-4caf9fdde7f6,c82d1759-9c8e-4e2a-a145-9546445643b4"),
               SYNC_URL_KEY: bindings.secret(),
               // (nothing reads it any more. DEV's Worker still holds it, set by hand, and the deploy's read-back wants the
               // Worker's secrets to be exactly the declared ones: it goes from here and from the Worker together)
