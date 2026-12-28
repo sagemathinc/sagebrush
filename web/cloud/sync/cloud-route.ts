@@ -21,6 +21,8 @@
 //
 //   GET  /api/cloud/v1/token                                   {token, expires_ms}; or, for an account with a key
 //                                                              chain, {challenge, expires_ms}, for a device to sign
+//   GET  /api/cloud/v1/token?empty                             {empty: true} if nothing was ever stored for an account with a
+//                                                              key chain; else, or where that can't be told, {}
 //   POST /api/cloud/v1/token                                   {device, challenge, sig} -> {token, expires_ms}
 //   POST /api/cloud/v1/volumes                                 {sealed_meta, config (base64), key_commitment, key? (base64)}
 //                                                              -> {vid, generation, key?: the key file's id}
@@ -308,6 +310,12 @@ export async function handleCloud(req: Request, env: CloudEnv): Promise<Response
       const is = await account.cloudDevice({ device: null }).catch(() => null);
       if (is === null) return unsaid();
       if (is === "session") return json(200, { token: await tokenFor(key, who.session, null, expires), expires_ms: expires });
+      // (a browser with no keys of this account asks whether there is anything yet that it can't open. It hides a question,
+      //  no more: keys and volumes are decided as ever. What can't be told is left out)
+      if (url.searchParams.has("empty")) {
+        const none = await Promise.all([account.cloudNever(), env.SYNC_VOLUME!.get(env.SYNC_VOLUME!.idFromName("own:" + (await accountHash(who.id)))).neverStored({ owner: await accountHash(who.id) })]).then((x) => x.every((y) => y === true), () => false);
+        return json(200, none ? { empty: true } : {});
+      }
       const until = Date.now() + CLOUD.challengeMs;
       return json(200, { challenge: await sealFor(key, "cloud-challenge-v1", who.session, until), expires_ms: until });
     }

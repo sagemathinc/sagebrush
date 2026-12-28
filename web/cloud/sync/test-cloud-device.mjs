@@ -14,7 +14,7 @@ import { cloudTokenMessage } from "../../workspace/e2e/cloud-token.mjs";
 const page = (f) => import("data:text/javascript," + encodeURIComponent(buildEntry("../../workspace/" + f)));
 const [{ CloudClient, CloudError }, { pageDevice }] = await Promise.all([page("cloud-client.ts"), page("cloud-device.ts")]);
 
-const A = "c1c1c1c1-0011-4c1c-8c1c-c1c1c1c1c111", B = "c1c1c1c1-0012-4c1c-8c1c-c1c1c1c1c112";
+const A = "c1c1c1c1-0011-4c1c-8c1c-c1c1c1c1c111", B = "c1c1c1c1-0012-4c1c-8c1c-c1c1c1c1c112", C = "c1c1c1c1-0013-4c1c-8c1c-c1c1c1c1c113";
 let count = 0, failures = 0;
 function ok(cond, what) {
   count++;
@@ -24,7 +24,7 @@ const sha = (b) => createHash("sha256").update(b).digest("hex");
 const b64 = (s) => Buffer.from(s).toString("base64");
 const text = (b) => new TextDecoder().decode(b);
 
-const h = await startCloud({ accounts: [A, B], cloud: true, bindings: { SYNC_E2E: "1" } });
+const h = await startCloud({ accounts: [A, B, C], cloud: true, bindings: { SYNC_E2E: "1" } });
 try {
   const req = async (cookie, method, path, o = {}) => {
     const body = o.json !== undefined ? JSON.stringify(o.json) : o.body;
@@ -139,6 +139,34 @@ try {
   ok(c1.status === 200 && (await head()).device === lap.id, "a commit: HEAD names the device by its id in the chain: " + JSON.stringify(c1));
   // (the push the session opened before the chain began isn't the device's: nothing of it is committed)
   ok((await cloud(cA1, p1.token, "POST", `volumes/${vid}/pushes/${push0.push_id}/renew`, { json: {} })).status === 410, "a push opened by a session isn't a device's");
+
+  // ---- a browser with none of an account's keys asks whether anything was ever stored for it: only what is known to be
+  //      nothing is said to be, deleted files count, and the answer opens nothing
+  {
+    const cC = await h.signIn(C), empty = (cookie = cC, o) => cloud(cookie, null, "GET", "token?empty", o), said = (r) => r.status === 200 && r.empty === true && !("token" in r) && !("challenge" in r), not = (r) => r.status === 200 && !("empty" in r) && !("token" in r);
+    const n1 = await empty();
+    ok(!("empty" in n1), "an account with no keys: not said (the browser makes the first ones, as ever): " + JSON.stringify(n1));
+    const { genesis: begin } = await chainOf(e2eIdOf(C), (json) => req(cC, "POST", "/api/sync/v1/e2e/chain", { json }), ok), one = await device("one");
+    await begin(one);
+    ok(said(await empty()), "keys, and nothing stored: said, with no token and no challenge");
+    const ctxC = { ...ctx, account: e2eIdOf(C) }, { challenge } = await ask(cC);
+    const tok = (await cloud(cC, null, "POST", "token", { json: { device: one.id, challenge, sig: b64u(await one.sign.sign(cloudTokenMessage({ ...ctxC, challenge, signer: one.id }))) } })).token;
+    const { vid: v } = await cloud(cC, tok, "POST", "volumes", { json: { sealed_meta: "sealed", config: b64("config"), key_commitment: "kc" } });
+    ok(v && said(await empty()), "a drive nothing was ever put in: said");
+    const put = async (base, tag) => {
+      const { push_id } = await cloud(cC, tok, "POST", `volumes/${v}/pushes`, { json: { base_generation: base } }), begun = await empty(), xs = ["snap ", "index ", "pack "].map((x) => x + tag);
+      for (const x of xs) await cloud(cC, tok, "PUT", `volumes/${v}/pushes/${push_id}/objects/${sha(x)}`, { body: x });
+      const r = await cloud(cC, tok, "POST", `volumes/${v}/commit`, { json: { push_id, base_generation: base, snapshot: sha(xs[0]), index: [sha(xs[1])], packs: [sha(xs[2])], locator: null, declared_bytes: 1 } });
+      return { r, begun };
+    };
+    const first = await put(0, "a file");
+    ok(first.r.status === 200 && not(first.begun) && not(await empty()), "a file on its way there, and once it is: no more said: " + JSON.stringify(first));
+    const gone = await put(1, "the file deleted again");
+    ok(gone.r.status === 200 && not(await empty()), "deleted again: never said again: " + JSON.stringify(gone));
+    ok(not(await empty(cA1)), "an account with a drive that has files: not said");
+    const own = "empty" in (await empty(cB)), out = await empty(""), far = await empty(cC, { headers: { origin: "https://elsewhere.example" } }), key = await cloud(cC, tok, "GET", "token?empty", { headers: { cookie: "" } });
+    ok(!own && out.status === 401 && far.status === 403 && key.status === 401, "only the account's own session, on this site's pages, is told: " + JSON.stringify([out.status, far.status, key.status]));
+  }
 
   // ---- removed: the phone's commit is held just before the swap, the laptop removes it, and nothing is published
   const w = await stage(cA2, tPhone, 1, "two");

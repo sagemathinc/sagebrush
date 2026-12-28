@@ -513,6 +513,20 @@ export class SyncVolume extends DurableObject<VolumeEnv> {
     await this.arm();
     return { vid: who === a.owner ? this.get("own_vid") : null };
   }
+  /** Whether nothing was ever stored in any of the account's volumes: each at generation 0, which only grows, and none with a
+   *  push begun. False where that can't be told. */
+  async neverStored(a: { owner: string }): Promise<boolean> {
+    if (this.get("closed")) return false;
+    const own = (await this.ownVolume(a)).vid, all = new Set((await this.volumeRows(a)).map((r) => r.vid));
+    if (own) all.add(own);
+    const ns = this.env.SYNC_VOLUME!;
+    return (await Promise.all([...all].map((vid) => ns.get(ns.idFromName("vol:" + vid)).untouched(a)))).every((x) => x === true);
+  }
+  /** (a volume) nothing was ever committed to it, nor is about to be */
+  async untouched(a: { owner: string }): Promise<boolean> {
+    const h = await this.head(a);
+    return "ok" in h && h.ok.generation === 0 && h.ok.snapshot === null && this.sql.exec("SELECT 1 FROM pushes LIMIT 1").toArray().length === 0;
+  }
   /** Claims `vid` (already checked to be one of the account's volumes) as the account's own, if none is: the own
    *  volume as it is after, the first claim's whichever came first (two browsers making one at once agree on it). */
   async claimOwnVolume(a: { owner: string; vid: string; over?: string }): Promise<VolResult<{ vid: string }>> {

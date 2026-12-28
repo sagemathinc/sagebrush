@@ -309,6 +309,9 @@ try {
 
   // ---- a second browser, approved from the first
   const approveFrom = async (from, to, wrongFirst = false) => {
+    // (an account with nothing in Cloud yet: not asked by itself, so chosen)
+    await to.until(`${DLG}?.querySelector("h3")?.textContent === "Approve this browser" || ${NOTE}.includes("Nothing is in Cloud yet")`, 30000).catch(() => {});
+    if (!(await to.ev(`!!${DLG}`)) && (await to.ev(NOTE)).includes("Nothing is in Cloud yet")) await act(to, "Approve this browser");
     await title(to, "Approve this browser");
     await title(from, "Is this you?", 40000);
     const before = [await text(from), await to.ev(`!!${DLG}.querySelector(".mfk-digits")`)];

@@ -158,6 +158,8 @@ export type MyFilesView = {
   state: MyFilesState;
   /** (locked) what it waits for */
   need?: Need;
+  /** (…to be approved) there is nothing in Cloud yet that it can't open: asked again at each look, never kept */
+  empty?: boolean;
   /** (other-sync) what that sync is */
   other?: OtherSync;
   /** changes here the volume doesn't have yet */
@@ -521,10 +523,25 @@ export class MyFiles {
 
   /** Not opened yet, for `need`; looked at again after a while (an approval may be finished by the other browser alone). */
   private async waitFor(need: Need | null): Promise<MyFilesView> {
-    this.set({ state: "locked", need: need ?? undefined });
+    const empty = need === "approve" && (await this.client.nothingYet());
+    this.set({ state: "locked", need: need ?? undefined, empty });
+    if (empty) this.lookEmpty();
     if (need === "removed") await this.removed();
     this.retryStart(need === null || need === "finishing" ? MY_FILES.retryMs : 2 * MY_FILES.retryMs);
     return this.view;
+  }
+
+  private looksEmpty = false;
+  /** Nothing in Cloud yet: asked again as the page comes back to the front. */
+  private lookEmpty() {
+    if (this.looksEmpty || typeof document === "undefined") return;
+    this.looksEmpty = true;
+    const look = () => {
+      if (document.visibilityState !== "visible" || this.view.state !== "locked" || !this.view.empty) return;
+      void this.client.nothingYet().then((empty) => { if (!empty && this.view.state === "locked" && this.view.need === "approve") this.set({ empty: false }); });
+    };
+    document.addEventListener("visibilitychange", look);
+    this.timers.push(() => { document.removeEventListener("visibilitychange", look); this.looksEmpty = false; });
   }
 
   /** These files are the notebook page's sync's, looked at again after a while: it may have been turned off, or have brought

@@ -107,6 +107,12 @@ export class CloudClient {
     return this.tokenLoad;
   }
 
+  /** For a browser with none of the account's keys: whether nothing was ever stored in Cloud for it. False where that isn't
+   *  said. */
+  async nothingYet(): Promise<boolean> {
+    try { return ((await this.parse(await this.fetchFn(this.origin + PREFIX + "token?empty", { credentials: "same-origin", cache: "no-store" }))) as { empty?: unknown } | null)?.empty === true; } catch { return false; }
+  }
+
   /** The token forgotten: this browser is another device of the account now, or none. */
   forget() { this.token = null; }
 

@@ -166,7 +166,7 @@ function wrong(e: unknown): string {
 }
 
 /** What the questions need of My files; a page that runs none gives a stand-in (cloud-boot.ts bootAsker). */
-export type KeysHost = Pick<MyFiles, "onChange" | "unlock" | "recheck" | "clear" | "lookOther" | "useHere"> & Partial<Pick<MyFiles, "space" | "setSpace">> & { readonly view: Pick<MyFilesView, "state" | "need" | "vid" | "pending" | "other"> };
+export type KeysHost = Pick<MyFiles, "onChange" | "unlock" | "recheck" | "clear" | "lookOther" | "useHere"> & Partial<Pick<MyFiles, "space" | "setSpace">> & { readonly view: Pick<MyFilesView, "state" | "need" | "empty" | "vid" | "pending" | "other"> };
 
 /** (what a browser or a password app offers to keep is a password: the sign-in page is on this site too) */
 const NOTE = "It isn't your password. Keep it as a note, not as this site's password.";
@@ -232,7 +232,9 @@ export class KeysUI {
     const say = (key: string, text: string, ...acts: Notice["acts"]): Notice => ({ key: key + text, text, acts });
     if (v.state === "locked") switch (v.need) {
       case "setup": return say("setup", "Your files are only in this browser.", act("Set up My files", () => void this.setUp()));
-      case "approve": case "removed": return say("approve", "Your files are in Cloud. Approve this browser to open them here." + kept, act("Approve this browser", () => void this.approve()));
+      case "approve": if (v.empty) return say("empty", "Nothing is in Cloud yet. What you make here is only in this browser until you approve it." + kept, act("Approve this browser", () => void this.approve()));
+      // falls through
+      case "removed": return say("approve", "Your files are in Cloud. Approve this browser to open them here." + kept, act("Approve this browser", () => void this.approve()));
       case "finishing": return say("finishing", "Your other browser is adding this one. Keep Sagebrush open there." + kept, act("Start over", () => void this.startOver()));
       case "others": return say("others", "Your files open here once you've said which of your other browsers stay." + kept, act("Choose", () => void this.choose()));
       case "sign_in": return say("sign_in", "Sign in again to finish setting up My files." + kept, act("Sign in", () => void this.goOn()));
@@ -347,7 +349,8 @@ export class KeysUI {
    *  stay, whenever it isn't said: it has no Not now) */
   private offer(v: KeysHost["view"]) {
     if (v.need === "others" && v.state === "locked" && document.visibilityState === "visible") return void this.choose("auto");
-    if (this.offered || v.state !== "locked" || !v.need || document.visibilityState !== "visible") return;
+    // (nothing in Cloud yet: no digits asked for, till there is)
+    if (this.offered || v.state !== "locked" || !v.need || (v.need === "approve" && v.empty) || document.visibilityState !== "visible") return;
     const f = { setup: () => this.setUp("auto"), approve: () => this.approve("auto") }[v.need as "setup"];
     if (!f) return;
     this.offered = true;

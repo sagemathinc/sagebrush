@@ -4149,6 +4149,12 @@ export class SyncAccount extends DurableObject<SyncEnv> {
     const devices = JSON.parse(String(this.one("SELECT devices FROM e2e_head WHERE id = 1")!.devices)) as string[];
     return a.device !== null && devices.includes(a.device) ? "current" : "none";
   }
+  /** Whether nothing was ever stored by this account's own sync, deleted files and earlier versions included (its volumes say
+   *  it for themselves: volume.ts neverStored). */
+  async cloudNever(): Promise<boolean> {
+    if (this.deleted() || this.retired() > 0) return false;
+    return !this.exists() || ["ops", "docs", "holdings", "reservations", "outbox"].every((t) => !this.one(`SELECT 1 AS x FROM ${t} LIMIT 1`));
+  }
   /**
    * Whether `device`, by `session`, may be told of a volume's changes (volume.ts, the feed): it is the account's now, and
    * the session wasn't revoked here.  `feed`: the volume has a socket of theirs open until then, so it is asked to look
