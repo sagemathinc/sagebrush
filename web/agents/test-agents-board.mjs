@@ -556,13 +556,13 @@ try {
       ok("B-kept-edit", v === "Use the new build." && await has(M2, /changed since you began this[^]*Use no build/, 5000) && (await val(`${M2} textarea`)) === "Use the new build.", "a change begun is open with its words at once, and once it's known says that the post was changed elsewhere", [v, await text(M2)]);
       await press("Keep theirs", M2); }
     // (one that is there no more)
-    await type(box, ""); await ev(`(() => { const e = document.querySelector(${JSON.stringify(box)}); e.value = ""; e.dispatchEvent(new Event("input")); })()`); await click(row(other)); await has(MAIN, /Something else/, 5000); await sleep(2200);   // (longer than one just read isn't asked for again)
+    await type(box, ""); await ev(`(() => { const e = document.querySelector(${JSON.stringify(box)}); e.value = ""; e.dispatchEvent(new Event("input")); })()`); await click(row(other)); await has(MAIN, /Something else/, 5000);
     { const usual = before["board.thread"]; before["board.thread"] = async (raw) => { if (raw.thread !== seenOnce) return usual(raw); await sleep(400); return { error: { code: -32602, message: "there's no such thread" } }; };
       const t = await open1(seenOnce);
       ok("B-kept-gone", /line 39\./.test(t) && await has(MAIN, /there's no such thread/, 5000) && !/line 39|withdrawn/.test(await text(MAIN)) && !(await vis(P + ".reply textarea")), "a thread that is gone since: said, and nothing of it stays", (await text(MAIN)).slice(0, 300));
       before["board.thread"] = usual; }
-    // (one never opened: its first posts came with the news of it)
-    const fresh1 = tid(await tell("board_post", { title: "Never opened yet", text: "It says so at once." })); await has(LIST, /Never opened yet/, 8000); await sleep(500);
+    // (one never opened: it's among the first rows, which are read ahead)
+    const fresh1 = tid(await tell("board_post", { title: "Never opened yet", text: "It says so at once." })); await has(LIST, /Never opened yet/, 8000); for (let i = 0; i < 60 && asked.filter((x) => x === fresh1).length < 2; i++) await sleep(50); await sleep(200);
     { const go1 = hold(), t = await open1(fresh1); ok("B-kept-news", /It says so at once/.test(t), "one that just came is there at once too, though it was never opened", t); go1(); }
     // (the page opened anew: the first rows are read by themselves, a few at a time, and any other as the pointer comes to it)
     asked = []; most = 0; await go(`${origin}/agents/?speed=20&board`); await has(LIST, /Never opened yet/, 15000);

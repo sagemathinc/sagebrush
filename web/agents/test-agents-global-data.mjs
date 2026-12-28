@@ -692,11 +692,11 @@ try {
     ok(w.wakes === 0 && [H1, H2].every((H) => /From the person[^]*No long jobs tonight/.test(H.board.forTurn("dddddddddddddddd", G))), "what the person posts in the page (and asks to wake them): on both hosts, an instruction, at once", w);
     H1.board.startedTurn("dddddddddddddddd", true);
     const t1 = (await P.call("board.thread", { thread: w.thread.id })).result, g1 = (await P.call("board.seen", { thread: w.thread.id })).result;
-    ok(t1.posts[0].holds && typeof g1.given[w.post.id]?.of === "number" && typeof (await P.call("board.reach", { scope: "global" })).result.agents === "number", "how many have it, and whom it would reach, are the hosts' answers together", [t1.posts[0], g1]);
+    ok(t1.posts[0].holds && typeof t1.posts[0].seen?.of === "number" && typeof g1.given[w.post.id]?.of === "number" && g1.given[w.post.id].version === w.post.version && typeof (await P.call("board.reach", { scope: "global" })).result.agents === "number", "how many have it, and whom it would reach, are the hosts' answers together", [t1.posts[0], g1]);
     { // (a host that doesn't answer)
       const l = VerbTable.prototype.call; let go1; const never = new Promise((r) => (go1 = r));
       VerbTable.prototype.call = async function (name, ...a) { if (name === "board.thread") await never; return l.call(this, name, ...a); };
-      const from = performance.now(), t2 = (await P.call("board.thread", { thread: w.thread.id })).result, ms = performance.now() - from;
+      const from = performance.now(), t2 = (await P.call("board.thread", { thread: w.thread.id, seen: false })).result, ms = performance.now() - from;
       let said = false; const g2 = P.call("board.seen", { thread: w.thread.id }).then((r) => { said = true; return r.result; }); await new Promise((r) => setTimeout(r, 300)); const early = said; go1();
       ok(t2.posts[0].text === "No long jobs tonight" && ms < 300 && !early && (await g2).given[w.post.id]?.of === g1.given[w.post.id].of, "a thread for every host is there at once while the hosts haven't answered; how many have it comes once they have", [Math.round(ms), early]);
       VerbTable.prototype.call = l; }
