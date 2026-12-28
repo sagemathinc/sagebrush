@@ -2,6 +2,7 @@
 // demand.  The notebook component and the worker come from the page's own origin (serve.mjs fetches them from
 // Sagebrush's site; deployed under that site, they are simply there).  A 3D plot's scene becomes a real object.
 import * as THREE from "three";
+import { LOOK, NOT_RUN } from "./look.ts";
 import { LIMITS } from "./read.ts";
 
 // (one engine per language: a MATLAB object doesn't see the names a Sage or Python one left behind, such as Sage's
@@ -18,6 +19,7 @@ export function engine(mode = "python") {
 }
 
 export async function newKernel(signal?: AbortSignal) {
+  if (LOOK) throw new Error(NOT_RUN);
   const url = new URL("/sagebrush-notebook.js", location.href).href;
   const m = await import(url);
   signal?.throwIfAborted();

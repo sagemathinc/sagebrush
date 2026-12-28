@@ -13,22 +13,23 @@ import { earlierVersions } from "./my-files";
 import { hostAgents, workspace } from "./state";
 
 type Source = Pick<TextHistoryOptions, "key" | "ready" | "another" | "who" | "earlier" | "had" | "saved" | "mine" | "clearCheck">;
-/** Where a file's history is, and who changed it, where that's known. `fid`: this browser's file's identity. */
-export function historySource(loc: Pick<FileLocation, "id" | "kind">, path: string, fid?: () => string | undefined): Source {
+/** Where a file's history is, and who changed it, where that's known. `fid`: this browser's file's identity; `follows`: its view
+ *  stays with that file under another name (the LaTeX editor's). */
+export function historySource(loc: Pick<FileLocation, "id" | "kind">, path: string, fid?: () => string | undefined, follows = false): Source {
   if (loc.kind === "browser") {
     // (under the name it has by now)
     const versions = async () => { const id = fid?.(), at = id ? await workspace?.pathOfFile(id) : null; return earlierVersions(at?.ok ? at.path : path, { toast: (t, u) => toast(t, u?.ms ?? 2500, u?.undo ? { label: "Undo", run: u.undo } : undefined), preview: previewIn }); };
     const clearCheck = async () => {
-      const ws = workspace, id = fid?.(), file = await ws?.stat(path);
+      const ws = workspace, id = fid?.(), at = follows && id ? await ws?.pathOfFile(id) : null, name = at?.ok ? at.path : path, file = await ws?.stat(name);
       if (!ws || ws.others || !id || file?.fid !== id) throw new Error("This file has moved or changed. Open it again before clearing history.");
       return async () => {
-        const now = await ws.stat(path);
+        const now = await ws.stat(name);
         if (workspace !== ws || ws.others || fid?.() !== id || now?.fid !== id || now.rev !== file.rev)
           throw new Error("This file has moved or changed. Open it again before clearing history.");
-        return lastKept(ws, path, id);
+        return lastKept(ws, name, id);
       };
     };
-    return { ...ownHistory(() => workspace, fid ?? (() => undefined)), clearCheck, saved: async (open) => { const show = await versions(); if (open) show?.(); return show && "Saved in Cloud: earlier versions…"; } };
+    return { ...ownHistory(() => workspace, fid ?? (() => undefined), follows), clearCheck, saved: async (open) => { const show = await versions(); if (open) show?.(); return show && "Saved in Cloud: earlier versions…"; } };
   }
   let whose = ownerNow();
   const known = historiesMoved();

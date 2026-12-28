@@ -46,7 +46,8 @@ import { fileHistory, historySource } from "./text-history";
 import { formOf, lf } from "../../workspace/line-ends";
 import { asWas, boardFrame, boardLook, mergeBoards } from "./place-board";
 import { drawTooLarge, mountPlaceTexFrame, mountShownFile, placeAddress, placeDownload, placeHead, tooLargeOver } from "./place-views";
-import { mountSpaceView, spaceFilesOf } from "./space-view";
+import { mountSpaceView } from "./space-view";
+import { spaceFilesOf } from "./space-files";
 import { spaceOffered } from "../../workspace/space-gate";
 import { saveBlob } from "../../workspace/place-download";
 import { cameFrom, fileUnkept, flush, forgetTyped, keepFile, keepInTab, keepNow, leave, leftFor, leftUnder, mayBeLeft, moveLeft, onUnkept, ownNow, settling, signedOutOf, tabText, takeLeft, typedOn } from "./kept-files";
@@ -668,7 +669,7 @@ function mount(threadId: string, a: Artifact, h: Host, carry: Carry | null = nul
     const at = following(loc);
     let dl = placeDownload(at, path);
     if (dl) head.head.append(" ", dl);
-    mountSpaceView(h, spaceFilesOf(at), path, head, (to) => {
+    mountSpaceView(h, spaceFilesOf(at), path, head, at, (to) => {
       path = to; name = to.split("/").pop() || to; key = keptKey(a.location!, to);
       own = handed.get(key) ?? readKept(key);
       drops.get(h)!.key = key;

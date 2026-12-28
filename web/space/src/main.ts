@@ -25,11 +25,13 @@ import { createAgent } from "./agent.ts";
 import { startDemoAgent } from "./demo-agent.ts";
 import { conversation, type AgentSession } from "./session.ts";
 import { sceneTools } from "./space-tools.ts";
-import { hostWriter, readOwn, type WriteSpace } from "./files.ts";
+import { hostWriter, readOwn, type Own, type WriteSpace } from "./files.ts";
+import { travel } from "./travel.ts";
 import { mathObjects, seconds } from "./math.ts";
 import { textures } from "./textures.ts";
 import { preset, defaults } from "./patterns.ts";
 import { EDIT, keepEdit } from "./keep.ts";
+import { LOOK, NOT_RUN } from "./look.ts";
 import { supported as xrSupported } from "../../xr-input.js";
 import { groundPlan, placedOnGround, moundFor, supportAt as blockAt, EYE, SIGN, STEP } from "./ground.ts";
 // (the languages whose files are entered: by their names; each parser loaded the first time one of its files is)
@@ -868,6 +870,7 @@ async function load(name, data = null, again = false, opts: { room?: boolean; ed
   if (!opts.edit) stopAgent();
   growing = null;
   // (the file written again while you are inside one of its rooms: it is what you'll come back out to)
+  if (LOOK && again && !opts.room && scopes.length) again = false; // (another version, looked at from in a room: out of it, to that)
   if (again && scopes.length && !opts.room) {
     if (tour && tour.space === scopes[0].space) { refreshTour(next); renderTours(); }
     scopes[0].space = next; scopes[0].P = null;
@@ -892,7 +895,7 @@ async function load(name, data = null, again = false, opts: { room?: boolean; ed
   // Keep an unmodified file model. Rendering adds cyclic links and replaces previews with
   // downloaded text. Only shallow copies of the nodes enter that path.
   const outer = !opts.room || !scopes.length;
-  editing.available(outer && next.tree?.base !== "workspace:");
+  editing.available(!LOOK && outer && next.tree?.base !== "workspace:");
   space = { ...next, nodes: next.nodes.map((n) => ({ ...n })) };
   if (tour?.space === next) tour.space = space;
   const nodes = space.nodes, index = new Map(nodes.map((n, i) => [n.id, i]));
@@ -902,7 +905,7 @@ async function load(name, data = null, again = false, opts: { room?: boolean; ed
     const p = preset(nd);
     if (p) { nd.text ??= p.text; nd.lang ??= p.lang; }
   }
-  const stored = opening || (opts.room && (!outer || part("edit").hidden));
+  const stored = !LOOK && (opening || (opts.room && (!outer || part("edit").hidden)));
   if (stored) restore(nodes, outer);
   pickables = [];
   const nextObjects = nodes.map(makeObject);
@@ -1377,7 +1380,7 @@ function showOverlay(nd) {
   } else if (nd.kind === "note") body += `<div class="md">${markdown(String(nd.text ?? ""), { texParens: true, remote: false })}</div>`;
   else if (runnable(nd)) {
     const isMath = nd.kind === "math", mode = language(nd);
-    body += `<div class="runbar"><select class="mode" title="The language">${(isMath ? ["sage", "python"] : RUNS).map((m) => `<option${m === mode ? " selected" : ""}>${m}</option>`).join("")}</select>` +
+    body += `<div class="runbar"><select class="mode" title="The language"${LOOK ? " disabled" : ""}>${(isMath ? ["sage", "python"] : RUNS).map((m) => `<option${m === mode ? " selected" : ""}>${m}</option>`).join("")}</select>` +
       `<button class="run" title="Run (Shift+Enter)">▶ Run</button><button class="stop" title="Stop" hidden>■ Stop</button><span class="runstate"></span></div>` +
       `<div class="code-edit"></div>` + (isMath ?
         `<p class="hint">Up to ${nd.resolution ?? 40} points · ${seconds(nd)} s budget. Each pass runs the code again. Finish with a 3D surface.</p>` :
@@ -1911,7 +1914,7 @@ function outputHtml(nd) {
   if (nd.svg) h += `<img class="fig" alt="the figure" src="data:image/svg+xml;base64,${btoa(unescape(encodeURIComponent(nd.svg)))}">`;
   if (isBase64(nd.png)) h += `<img class="fig" alt="the figure" src="data:image/png;base64,${nd.png}">`;
   if (nd.scene) h += `<p class="hint">Its 3D plot is the object in the space.</p>`;
-  return h || `<p class="hint">Not run yet.</p>`;
+  return h || `<p class="hint">${LOOK ? NOT_RUN : "Not run yet."}</p>`;
 }
 function mountRunner(nd) {
   const box = ui.overlay, out = box.querySelector<HTMLElement>(".output"), state = box.querySelector<HTMLElement>(".runstate");
@@ -2013,6 +2016,7 @@ function runState(nd, text, busy) {
 }
 // A person's own run lasts until they stop it. The headset's panel has no Stop, so runs there keep the 30 s limit.
 async function runNode(nd, all = false) {
+  if (LOOK) return;
   const mode = language(nd);
   const t0 = performance.now();
   const current = layers, text = String(nd.text ?? "");
@@ -2801,10 +2805,11 @@ const editing = editSpace(root, {
     for (const n of [...space.nodes, ...layers.extra]) if (runnable(n) && n.kind !== "math") n._file = { text: String(n.text ?? ""), lang: n.lang };
     layers.saved(JSON.stringify([spaceName, ""]));
   },
-  copied(path) {
+  copied(own: Own) {
+    const path = own.path;
     spaceName = path;
     if (embedded) detached = true;
-    else window.history.replaceState(null, "", "?file=" + encodeURIComponent(path));
+    else { window.history.replaceState(null, "", "?file=" + encodeURIComponent(path)); void past(own); }
     ui.space.add(new Option(path, path, true, true));
     ui.space.value = path;
   },
@@ -2854,6 +2859,7 @@ export function startAgent(session?: AgentSession) {
 }
 
 function showAgent(open: boolean, session?: AgentSession) {
+  if (LOOK) return;
   if (session) stopAgent();
   if (!agent) {
     if (!space) throw Error("Open a space first");
@@ -2951,6 +2957,7 @@ function renderChat() {
   }));
 }
 chatButton.onclick = () => { if (chatBox.hidden) startAgent(); else setChat(false); };
+root.classList.toggle("look", LOOK);
 fab.onclick = () => setChat(true);
 part("chatfold").onclick = () => setChat(false);
 part("chatform").onsubmit = (e) => { e.preventDefault(); submitChat(chatInput.value); };
@@ -3000,9 +3007,25 @@ function embed() {
         if (!nd) { ui.status.textContent = "couldn't find " + m.enter + " in this folder"; return; }
         await enterRoom(nd, true);
       }
-    }).catch(fail);
+    }).then(() => shown(m), (e) => { fail(e); shown(m, String(e?.message ?? e)); });
   }
+  // (a version of it: which one is there now, or why it can't be)
+  const shown = (m, error?: string) => { if (LOOK) window.parent.postMessage({ sagebrush: "space-shown", version: 1, revision: m.revision, error }, location.origin); };
   window.parent.postMessage({ sagebrush: "space-ready", version: 1 }, location.origin);
+}
+// (TimeTravel of a person's own space, on this page of its own; in a frame, the page around it has it)
+let its: ReturnType<typeof travel> | null = null;
+async function past(own: Own | null) {
+  const was = its;
+  its = null;
+  await was?.close();
+  if (!own) return;
+  its = travel(own, {
+    root, button: part<HTMLButtonElement>("timetravel"), say: (t) => { ui.status.textContent = t; },
+    may: () => (editing.dirty || editing.saving || editing.loading ? "Save or undo your changes in the space first." : true),
+    load: () => load(own.path, own.data, true, { write: own.writer() }),
+    shown: (on) => { held.clear(); if (on) releaseLook(); renderer.setAnimationLoop(on ? null : tick); },
+  });
 }
 async function start() {
   if (embedded) return embed();
@@ -3018,9 +3041,10 @@ async function start() {
     if (!editing.loading) editing.busy(true);
     try {
       if (local) {
-        const { data, write } = await readOwn(path);
-        await load(path, data, false, { write });
-      } else await load(path);
+        const own = await readOwn(path);
+        await load(path, own.data, false, { write: own.writer() });
+        await past(own);
+      } else { await load(path); await past(null); }
     } finally {
       if (editing.loading) editing.busy(false);
       sel.disabled = false;

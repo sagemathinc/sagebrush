@@ -2,6 +2,7 @@
 // notebook's own for Python, Sage and MATLAB, a small scanner for Magma, JavaScript and TypeScript, JSON and Rust),
 // drawn as text nodes only; and editable as highlighted text (a textarea over the highlighted copy of what it holds).
 import { tokensOf, drawTokens, type Lang, type Tok } from "../../code/tokens.ts";
+import { LOOK } from "./look.ts";
 
 // (a space's `lang`, or a file's extension, as the highlighter's language; TypeScript reads as JavaScript)
 const LANG: Record<string, Lang> = {
@@ -26,6 +27,7 @@ export function editor(el: HTMLElement, { value, lang, onRun, onChange }: { valu
   pre.setAttribute("aria-hidden", "true");
   pre.append(code);
   ta.spellcheck = false;
+  ta.readOnly = LOOK;
   ta.setAttribute("autocapitalize", "off");
   ta.setAttribute("autocomplete", "off");
   el.replaceChildren(pre, ta);
@@ -40,7 +42,7 @@ export function editor(el: HTMLElement, { value, lang, onRun, onChange }: { valu
   ta.addEventListener("input", () => { paint(); onChange?.(ta.value); });
   ta.addEventListener("keydown", (e) => {
     if (e.key === "Enter" && (e.shiftKey || e.ctrlKey || e.metaKey)) { e.preventDefault(); onRun?.(); }
-    else if (e.key === "Tab") {
+    else if (e.key === "Tab" && !ta.readOnly) {
       e.preventDefault();
       ta.setRangeText("    ", ta.selectionStart, ta.selectionEnd, "end");
       paint(); onChange?.(ta.value);

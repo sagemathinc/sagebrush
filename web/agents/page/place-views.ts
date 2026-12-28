@@ -8,6 +8,8 @@ import { type FileLocation, isGone } from "../../workspace/locations";
 import { readOnlyWords } from "../../workspace/copied";
 import { addressOf } from "../../workspace/address";
 import { downloadButton, MIME, renderShownFile, type ShownFile } from "../../workspace/file-show";
+import type { PlaceFrame } from "../../latex/place-ws";
+import { historySource } from "./text-history";
 import { toast } from "./dom";
 import { md } from "./render";
 import { askFrame, TEX_READY, filesTree, type Released } from "./files";
@@ -118,7 +120,7 @@ const TEX_PAGE = "/tex-frame/";
 // page has nothing else to do, given the next .tex opened (its hello answered then), and another made after it. Moving a
 // loaded frame to where it's shown needs moveBefore (elsewhere a move loads the frame again): a browser without it
 // loads a page for each file, as does a file opened before the kept one is ready.
-type TexFrame = { frame: HTMLIFrameElement; fid: string; asked: unknown[]; stop(): void };
+type TexFrame = { frame: PlaceFrame; fid: string; asked: unknown[]; stop(): void };
 let spare: { f: TexFrame; at: HTMLElement } | null = null, spareWanted = false;
 const canMove = typeof Element !== "undefined" && "moveBefore" in Element.prototype;
 function texFrame(): TexFrame {
@@ -268,6 +270,8 @@ export function mountPlaceTexFrame(box: HTMLElement, o: { loc: FileLocation; pat
     tooLargeOver(box, loc, o.path, null);
     frame.contentWindow?.location.reload();
   };
+  // (one of this browser's: kept by the file's id, wherever it is by then)
+  frame.placeHistory = ws ? { ...historySource(loc, o.path, () => own, true), ready: () => found! } : historySource(loc, o.path);
   const ops: Record<string, (d: any) => Promise<unknown>> = {
     // (`doc`: the same each time the file of this name is opened, for this account: what was typed and not saved is found again
     //  by it, also when the sync has meanwhile kept both versions, and the file of this name is the other one. The frame's own

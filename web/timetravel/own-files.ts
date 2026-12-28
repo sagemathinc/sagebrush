@@ -14,7 +14,8 @@ type Files = Pick<Workspace, "history" | "versionById" | "pathOfFile" | "read" |
 export async function lastKept(w: Pick<Files, "history">, path: string, id: string): Promise<number> {
   return (await w.history(path)).reduce((n, v) => (v.fid === id ? Math.max(n, v.id ?? 0) : n), 0);
 }
-export function ownHistory(ws: () => Files | null | undefined, fid: () => string | undefined): Pick<TextHistoryOptions, "key" | "who" | "earlier" | "had" | "mine"> {
+/** `tex`: for the LaTeX editor, whose text has the file's byte-order mark, and "\n" line ends (web/latex/save.ts). */
+export function ownHistory(ws: () => Files | null | undefined, fid: () => string | undefined, tex = false): Pick<TextHistoryOptions, "key" | "who" | "earlier" | "had" | "mine"> {
   // (the versions an agent's writes left, in the order they were kept)
   const byAgents = async (since: number, after = 0) => {
     const w = ws(), id = fid(), at = w && id ? await w.pathOfFile(id) : null;
@@ -25,7 +26,7 @@ export function ownHistory(ws: () => Files | null | undefined, fid: () => string
       const author = authorOf(v.author);
       if (!author || v.t <= since) continue;
       const f = formOf(await w!.versionById(at.path, v.id!).catch(() => new Uint8Array([0xff])));
-      if (f) out.push({ text: f.text, by: { author, step: v.step === "before" ? "before" : "after", at: v.t } });
+      if (f) out.push({ text: tex && f.bom ? "\ufeff" + f.text : f.text, by: { author, step: v.step === "before" ? "before" : "after", at: v.t } });
     }
     return out;
   };
@@ -52,10 +53,10 @@ export function ownHistory(ws: () => Files | null | undefined, fid: () => string
           from = v.t;
           if (v.t < since || v.id! <= after) continue;
           const f = formOf(await w.versionById(at.path, v.id!).catch(() => new Uint8Array([0xff])));
-          if (f) out.push({ id: v.id!, t: v.t, text: f.text, by, ...(step === "after" ? { stays: true } : {}) });
+          if (f) out.push({ id: v.id!, t: v.t, text: tex && f.bom ? "\ufeff" + f.text : f.text, by, ...(step === "after" ? { stays: true } : {}) });
         }
-        const c = now.content, f = typeof c === "string" ? { text: lf(c) } : c instanceof Uint8Array ? formOf(c) : null, t = now.entry.updated;
-        if (f) out.push({ t, text: f.text, by: { elsewhere: true, at: t }, stays: true });
+        const c = now.content, f = typeof c === "string" ? { text: lf(c), bom: false } : c instanceof Uint8Array ? formOf(c) : null, t = now.entry.updated;
+        if (f) out.push({ t, text: tex && f.bom ? "\ufeff" + f.text : f.text, by: { elsewhere: true, at: t }, stays: true });
         return out;
       }
       return [];
