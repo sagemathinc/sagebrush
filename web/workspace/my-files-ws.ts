@@ -30,7 +30,7 @@ import type { Workspace, Entry } from "./api";
 import type { Bytes } from "./cloud-core";
 import type { Files, BaseStore } from "./cloud-volume";
 import { EVERY, sha256 } from "./cloud-volume";
-import { asRead, changed, codeOf, dropEmpty, makeAt } from "./cloud-volume-ws";
+import { asRead, changed, codeOf, dropEmpty, makeAt, versionIn } from "./cloud-volume-ws";
 import { FIRST_REV, newIdent } from "./ident";
 import { tokenOf, type Mark } from "./cloud-marks";
 import { isElsewhere } from "./row-meta";
@@ -283,6 +283,7 @@ export function myFilesFiles(ws: Workspace, o: MyFilesOptions): Files & Copy {
   };
   // (`f`, false if it was refused for the file is another, or another revision, now)
   const unless = (f: Promise<unknown>) => f.then(() => true, (x) => { if (changed(x)) return false; throw x; });
+  const version = async (rel: string) => { const e = await statFile(rel); return e && versionIn(ws, e); };
   return {
     scope: JSON.stringify(["my-files", workspace, generation, o.scope]),
     async list(skipped, _others, apart, idents, marks, empty) {
@@ -425,7 +426,7 @@ export function myFilesFiles(ws: Workspace, o: MyFilesOptions): Files & Copy {
       }
       return b;
     },
-    async write(rel, bytes, expect, ident) {
+    async write(rel, bytes, expect, ident, is) {
       here();
       rel = rel.normalize("NFC");
       const p = at(rel), kind = kindOf(p);
@@ -453,7 +454,8 @@ export function myFilesFiles(ws: Workspace, o: MyFilesOptions): Files & Copy {
         //  its contents, which is listed anew)
         if (!first && (e.remote || !(await mine(e)))) return false;
         const was = await still(rel, e, first ? undefined : expect);
-        if (!was || (first && !(await firstOf([e])).has(e))) return false;
+        // (asked after `was` was read: a save since then is another revision than the one named here)
+        if (!was || (first && !(await firstOf([e])).has(e)) || (is !== undefined && (await version(rel)) !== is)) return false;
         const { rev: base, ...expected } = was;
         const w = await ws.write(p, content, { base, expect: expected, keepEmpty: true }).catch((x) => { if (changed(x)) return null; throw x; });
         if (!w) return false;
@@ -494,7 +496,8 @@ export function myFilesFiles(ws: Workspace, o: MyFilesOptions): Files & Copy {
       save("aliases", a);
       return true;
     },
-    async remove(rel, expect) {
+    version,
+    async remove(rel, expect, is) {
       here();
       const e = await statFile(rel);
       if (!e) return expect === undefined;
@@ -503,7 +506,7 @@ export function myFilesFiles(ws: Workspace, o: MyFilesOptions): Files & Copy {
       const was = await still(rel, e, expect), c = away(e);
       // (one that was moved or put back here, and waits to be sent, is no copy of what the volume has at its path)
       if (c) return !!was && c.at === rel.normalize("NFC") && !c.out && (await (await ws.cloudFiles()).unlist(ws, o.scope, [{ path: e.path, now: tokenOf(c) }]))[0];
-      return !!was && unless(ws.remove(at(rel), was));
+      return !!was && unless(ws.remove(at(rel), was, undefined, is === undefined ? {} : { still: async () => (await version(rel)) === is }));
     },
     async renameEmpty(from, to) {
       here();
@@ -518,7 +521,7 @@ export function myFilesFiles(ws: Workspace, o: MyFilesOptions): Files & Copy {
         throw x;
       }
     },
-    async removeFolder(folder, files) {
+    async removeFolder(folder, files, is) {
       here();
       const f = await ws.stat(at(folder));
       if (f?.kind !== "folder") return false;
@@ -540,11 +543,12 @@ export function myFilesFiles(ws: Workspace, o: MyFilesOptions): Files & Copy {
       }
       // (asked again as it goes, holding the lock that every change of them waits for)
       const same = async () => {
-        const now = await inIt();
+        const now = await inIt(), folders = new Map<string, number>();
         if (now?.length !== was.size) return false;
         for (const e of now) {
           const w = was.get(e.path);
           if (!w || e.kind !== w.kind || e.ref !== w.ref || e.fid !== w.fid || e.created !== w.created || (e.kind === "file" ? e.rev ?? 0 : ((await ws.contents(e)) as { rev?: number } | undefined)?.rev ?? 0) !== w.rev) return false;
+          if (is && (await versionIn(ws, e, folders)) !== is.get(relOf(e.path)!)) return false;
         }
         return true;
       };
