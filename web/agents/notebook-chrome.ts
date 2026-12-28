@@ -501,6 +501,19 @@ export function notebookChrome(o: {
     top.append(sec);
     // One connection for this view, including when its history is opened anew.
     let database: Promise<IDBDatabase | null> | undefined;
+    function connection(): Promise<IDBDatabase | null> {
+      if (database) return database;
+      // Clearing site data can close the database without a versionchange.
+      // A late event from the old connection must leave its replacement alone.
+      const release = () => { if (database === opening) database = undefined; };
+      const opening: Promise<IDBDatabase | null> = o.mod().openHistoryDb({ onVersionChange: release }).then((db: IDBDatabase | null) => {
+        if (db) db.addEventListener("close", release);
+        else release();
+        return db;
+      });
+      database = opening;
+      return opening;
+    }
     const pending = new Set<Promise<unknown>>();
     async function finishFirst<T>(work: Promise<T>): Promise<T> {
       pending.add(work);
@@ -619,14 +632,25 @@ export function notebookChrome(o: {
         const mod = o.mod();
         if (alive) { const doc = bare(o.comp().snapshot()); queue.push({ f: (h) => (typed ? h.typed(doc) : h.opened(doc)), ...(typed && { typed }), n, at: Date.now() }); }
         try {
-          database ??= mod.openHistoryDb({ onVersionChange: () => { database = undefined; } });
-          const [hmod, db] = await Promise.all([historyModule(), database]);
-          if (!db) database = undefined;
+          const opening = connection();
+          const [hmod, opened] = await Promise.all([historyModule(), opening]);
           await first;
           // (closed meanwhile: what was typed in it is kept all the same)
           if (!alive && !queue.some((q) => q.n === n && q.typed)) return;
+          let db = opened;
           if (!db) { why = "TimeTravel needs this browser's storage, which is not available here."; return; }
-          const its = new mod.IdbPatchStore(db, await settled(db, at, who)), hh = new hmod.NotebookHistory(its).keepDated();
+          let name: string;
+          try { name = await settled(db, at, who); }
+          catch (e) {
+            // The first transaction can meet a closing connection before the event arrives.
+            if (!(e instanceof DOMException && e.name === "InvalidStateError")) throw e;
+            if (database === opening) database = undefined;
+            db.close();
+            db = await connection();
+            if (!db) throw e;
+            name = await settled(db, at, who);
+          }
+          const its = new mod.IdbPatchStore(db, name), hh = new hmod.NotebookHistory(its).keepDated();
           store = its;
           const some = await setAside(db, at, turnsSince()).catch(() => false);
           // (another one of this notebook here may be reading it anew: after that)

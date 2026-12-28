@@ -51,6 +51,33 @@ async function cases(A, B) {
   const fresh = async () => { url = site(); await A.go(url); };
   const again = () => A.go(url);
   const X = "/x.ipynb", Y = "/y.ipynb";
+  // Chrome can close the open history database without a versionchange. The notebook stays open through sign-in.
+  for (const clear of ["history", "indexeddb", "all", "before-read"]) {
+    await fresh(); await A.T.opened("m", X); await A.T.settled();
+    if (clear === "before-read") {
+      // No event at all if the connection closes just as the first transaction starts.
+      await A.ev(`(() => {
+        const start = IDBDatabase.prototype.transaction;
+        IDBDatabase.prototype.transaction = function (...args) {
+          if (this.name === "sagebrush-history") { IDBDatabase.prototype.transaction = start; this.close(); }
+          return start.apply(this, args);
+        };
+      })()`);
+    } else {
+      const origin = new URL(url).origin;
+      const r = clear === "history"
+        ? await A.send("IndexedDB.deleteDatabase", { securityOrigin: origin, databaseName: "sagebrush-history" })
+        : await A.send("Storage.clearDataForOrigin", { origin, storageTypes: clear });
+      if (r.error) throw new Error(JSON.stringify(r.error));
+    }
+    await A.T.account("a");
+    await A.T.type("m", "first"); await A.T.settled();
+    await A.T.type("m", "second"); await A.T.settled();
+    await A.T.close("m"); await A.T.settled();
+    const kept = await A.T.look(X);
+    ok("HA-reopen-" + clear, has(kept, "first") && has(kept, "second"), "both edits after sign-in survive reopening the notebook", kept);
+  }
+
   { // The same notebook in two tabs. Close it fifteen times here, including while still opening.
     await fresh(); await B.go(url); await B.T.opened("other", X);
     await A.ev(`(() => {
