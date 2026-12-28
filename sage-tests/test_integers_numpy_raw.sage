@@ -82,7 +82,7 @@ print('''10r + 3r''', "a" + '3r' "0r", rb'10r', r"\10r")
 print(f"{10r!r} {'3r'} {u + 10r} {u+10:} {(u+10r)[0]:03d} {(u+10)[0]:03d}")
 print(f'{f"{u + 10r}"} {f"{u + 10}"}')
 s = """
-10r"""; t(lambda: u + 10r); t(lambda: s)
+10r"""; t(lambda: u + 10r); t(lambda: repr(s))
 v = u + \
   10r; t(lambda: v)
 w = (u +

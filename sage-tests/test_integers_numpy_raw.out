@@ -94,8 +94,7 @@ ndarray int64 [5]
 10 3r [4] [260] 004 260
 [4] [260]
 ndarray uint8 [4]
-str  
-10r
+str  '\n10r'
 ndarray uint8 [4]
 ndarray int64 [14]
 ndarray uint8 [4]

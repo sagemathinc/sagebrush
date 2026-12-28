@@ -83,7 +83,7 @@ print('''10r + 3r''', "a" + '3r' "0r", rb'10r', r"\10r")
 print(f"{10 !r} {'3r'} {u + 10 } {u+_sage_const_10 :} {(u+10 )[_sage_const_0 ]:03d} {(u+_sage_const_10 )[_sage_const_0 ]:03d}")
 print(f'{f"{u + 10 }"} {f"{u + _sage_const_10 }"}')
 s = """
-10r"""; t(lambda: u + 10 ); t(lambda: s)
+10r"""; t(lambda: u + 10 ); t(lambda: repr(s))
 v = u +   10 ; t(lambda: v)
 w = (u +
    10  +   # 3r
