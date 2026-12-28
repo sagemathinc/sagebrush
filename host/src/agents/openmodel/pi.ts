@@ -140,12 +140,14 @@ function ourFetch(who: string, isOR: boolean, privacy: (() => Privacy) | undefin
       if (privacy && /data policy|privacy|data.collection|zero.data.retention|\bzdr\b/i.test(msg)) fail(new WordsError("no_provider", NO_PROVIDER));
       // (what's left of the credits, or of the key's limit, pays for less than the whole room: asked for what it does pay)
       const afford = r.status === 402 ? Math.floor(Number(/can only afford (\d+)/i.exec(msg)?.[1])) : 0;
-      if (afford >= 256 && afford < askedRoom()) { lessRoom(afford); continue; }
+      if (afford > 0 && afford < askedRoom()) { lessRoom(afford); continue; }
       if ((r.status === 402 || r.status === 403) && (src === "openrouter_key_limit" || (r.status === 402 && !src && /key limit|credit limit/i.test(msg)))) fail(new WordsError("credit_limit", CREDIT_LIMIT));
       if (r.status === 402 && (src === "openrouter_credits" || (!src && /insufficient credits|more credits/i.test(msg)))) fail(new WordsError("credit_limit", NO_CREDITS));
       if (r.status === 401) fail(new WordsError("key_refused", `${isOR ? "OpenRouter" : "the endpoint"}: the key was refused (401)`));
       const refused = r.status === 400 || r.status === 404 || r.status === 422;
-      if (refused && ROOM_REFUSED.test(msg)) { const had = askedRoom(), n = ROOMS.find((x) => x < had); if (n) { lessRoom(n); continue; } }
+      // An endpoint may name the field in a validation error or pass on its provider's refusal.
+      const refusal = [msg, typeof j?.error === "string" ? j.error : "", j?.detail, j?.error?.metadata?.raw];
+      if (refused && ROOM_REFUSED.test(JSON.stringify(refusal))) { const had = askedRoom(), n = ROOMS.find((x) => x < had); if (n) { lessRoom(n); continue; } }
       // (a reasoning setting the endpoint refuses: dropped, once; only if the request has one, never by its prompt's words)
       if (refused && body && !droppedReasoning && /reason/i.test(msg)) {
         let b: any = null;
@@ -312,13 +314,27 @@ export async function runAgentPi(spec: PiSpec, tools: Tools, prompt: string, o: 
       const came = () => { for (const t of o.steer?.() ?? []) agent.steer({ role: "user", content: t, timestamp: Date.now() }); };
       if (message.stopReason === "error" || message.stopReason === "aborted") return;
       const noCall = !toolResults.length && !message.content.some((c) => c.type === "toolCall");
-      if (noCall && !textOf(message) && !nudged && calls < cap) { nudged = true; agent.steer({ role: "user", content: EMPTY_NUDGE, timestamp: Date.now() }); came(); return { action: "continue" }; }
+      if (noCall && !textOf(message) && !nudged && calls < cap) {
+        nudged = true;
+        if (truncated) o.onCut?.(calls);
+        agent.steer({ role: "user", content: EMPTY_NUDGE, timestamp: Date.now() });
+        came();
+        return { action: "continue" };
+      }
       // (cut off in its words: gone on with. One cut off in a tool call wasn't run: Pi tells the model so, which makes it anew)
-      if (noCall && message.stopReason === "length" && textOf(message) && cuts < CUT_MAX && calls < cap && !o.signal.aborted) { cuts++; o.onCut?.(calls); agent.steer({ role: "user", content: CUT_NUDGE, timestamp: Date.now() }); came(); return { action: "continue" }; }
+      if (noCall && message.stopReason === "length") {
+        // End before interpreting JSON or taking a correction. The chat marks this answer as cut first.
+        if (!textOf(message) || cuts >= CUT_MAX || calls >= cap || o.signal.aborted) return { action: "end" };
+        cuts++;
+        o.onCut?.(calls);
+        agent.steer({ role: "user", content: CUT_NUDGE, timestamp: Date.now() });
+        came();
+        return { action: "continue" };
+      }
       const tc = noCall ? textToolCall(textOf(message), toolArgs) : null;
       if (tc && textCalls < 2 && calls < cap) {
         textCalls++;
-        answer = null;
+        answer = null; truncated = false; stop = "cap";
         o.onRetract?.(calls);
         const s: Step = { turn: calls, tool: tc.name, args: tc.args, note: "written as text: run for it" };
         steps.push(s); o.onCall?.(s);
@@ -377,7 +393,8 @@ export async function runAgentPi(spec: PiSpec, tools: Tools, prompt: string, o: 
         steps.push(s); o.onStep?.(s);
         return;
       }
-      if (text) { answer = null; stop = "cap"; }
+      // A tool step supersedes the partial answer, even if the call has no accompanying text.
+      answer = null; truncated = false; stop = "cap";
       for (const c of tcs) {
         const s: Step = { turn: calls, thought: text || undefined, tool: c.name, args: c.arguments as Record<string, unknown> };
         if ((c as any).argumentsError) s.error = String((c as any).argumentsError).slice(0, 300);
@@ -402,9 +419,32 @@ export async function runAgentPi(spec: PiSpec, tools: Tools, prompt: string, o: 
   try { await agent.prompt(prompt); } catch (e) { errors.push(errText(e)); stop = o.signal.aborted ? "aborted" : "error"; }
   finally { o.signal.removeEventListener("abort", onAbort); }
   if (o.signal.aborted) stop = "aborted";
-  else if (stuck && stop !== "final") { stop = "stuck"; errors.push(`stopped: ${stuck}`); }
+  else if (stuck) { stop = "stuck"; errors.push(`stopped: ${stuck}`); }
   if (stop === "cap") errors.push(answer === null && calls < cap ? "ended without an answer" : `no final answer in ${o.maxSteps} steps`);
   return { answer, stop, steps, turns: calls, tokensIn, tokensOut, cost, errors, ...(truncated ? { truncated: true } : {}), session: agent.state.messages.filter((m) => (m as { role?: string }).role !== "system") };
+}
+
+/** Even one answer (sometimes in several parts) may be too long. Keep both ends of its text, marked,
+ *  without changing the messages on screen, the person's question or a tool call's arguments. */
+function fitReply<M>(messages: M[], chars: number): M[] {
+  let longest = 0;
+  for (const m of messages as any[]) {
+    if (m?.role !== "assistant" || !Array.isArray(m.content)) continue;
+    for (const c of m.content) if (c?.type === "text") longest = Math.max(longest, c.text.length);
+  }
+  for (let n = Math.floor(Math.min(chars, longest) / 4); n >= 32; n = Math.floor(n / 2)) {
+    const cut = messages.map((m: any) => {
+      if (m?.role !== "assistant" || !Array.isArray(m.content)) return m;
+      return { ...m, content: m.content.map((c: any) => {
+        if (c?.type !== "text" || c.text.length <= 2 * n + 40) return c;
+        const left = c.text.slice(0, n).replace(/[\uD800-\uDBFF]$/, "");
+        const right = c.text.slice(-n).replace(/^[\uDC00-\uDFFF]/, "");
+        return { ...c, text: left + "\n[… middle of answer left out …]\n" + right };
+      }) };
+    });
+    if (JSON.stringify(cut).length <= chars) return cut;
+  }
+  return [];
 }
 
 /** A conversation's Pi transcript, kept with it: at most `chars` characters of JSON, whole exchanges dropped from the
@@ -420,7 +460,7 @@ export function trimSession(s: AgentMessage[], chars = 60_000): AgentMessage[] {
     if (next > 0) { out = out.slice(next); continue; }
     // (one exchange too long by itself: its tool results cut short, the exchange kept; only if that's not enough, none)
     const cut = out.map((m: any) => (m?.role === "toolResult" && Array.isArray(m.content) ? { ...m, content: m.content.map((p: any) => (p?.type === "text" && String(p.text ?? "").length > 300 ? { ...p, text: String(p.text).slice(0, 300) + " [… cut]" } : p)) } : m));
-    return JSON.stringify(cut).length <= chars ? cut : [];
+    return JSON.stringify(cut).length <= chars ? cut : fitReply<AgentMessage>(cut, chars);
   }
   return out;
 }

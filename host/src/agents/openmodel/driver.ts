@@ -84,7 +84,8 @@ function stepsOf(l: StepLine[]): AgentMessage[] {
 }
 /** A session's model: the entry's provider, base and model id (any other is a switch). */
 const sessionModel = (m: Pick<ModelEntry, "provider" | "base" | "model">) => `${m.provider}|${m.base}|${m.model}`;
-const textOfMsg = (m: any): string => (typeof m?.content === "string" ? m.content : Array.isArray(m?.content) ? m.content.filter((c: any) => c?.type === "text").map((c: any) => c.text).join("") : "").trim();
+const rawTextOfMsg = (m: any): string => (typeof m?.content === "string" ? m.content : Array.isArray(m?.content) ? m.content.filter((c: any) => c?.type === "text").map((c: any) => c.text).join("") : "");
+const textOfMsg = (m: any) => rawTextOfMsg(m).trim();
 const ROW: Record<string, string> = { ls: "Listed", read: "Read", write: "Wrote", edit: "Edited", run: "Ran", ask_person: "Asked you", withdraw_question: "Took back a question" };
 
 const HANDOVER_HEAD = "[Earlier in this conversation (another model), for context only: answer only the new message below.\n";
@@ -99,12 +100,15 @@ export function handoverOf(msgs: AgentMessage[], tools: Map<string, Set<string>>
   const lines: string[] = [], files = new Set<string>();
   const ok = new Set(msgs.filter((m: any) => m?.role === "toolResult" && !m.isError).map((m: any) => m.toolCallId));
   const list = msgs as any[];
+  let joining = false;
   for (let i = 0; i < list.length; i++) {
     const m = list[i];
     if (m?.role === "user") {
       // (the host's line on the turn before it was for that moment)
       const t = withoutCutLine(textOfMsg(m));
-      if (!t || t === EMPTY_NUDGE || t === CUT_NUDGE || t === LAST_REPLY || t.startsWith(TEXT_CALL_NUDGE)) continue;
+      if (t === CUT_NUDGE) { joining = lines.at(-1)?.startsWith("Agent: ") ?? false; continue; }
+      if (t && t !== EMPTY_NUDGE) joining = false;
+      if (!t || t === EMPTY_NUDGE || t === LAST_REPLY || t.startsWith(TEXT_CALL_NUDGE)) continue;
       if (t.startsWith(TOLD_PREFIX)) { const s = t.slice(TOLD_PREFIX.length); if (s) lines.push(`Not the person: ${s.slice(0, 4000)}`); continue; }
       if (t.startsWith(STEER_PREFIX)) { const s = withoutCutLine(t.slice(STEER_PREFIX.length)); if (s) lines.push(`Person: ${s.slice(0, 4000)}`); continue; }
       if (t.startsWith(HANDOVER_HEAD) && t.includes(HANDOVER_SPLIT)) {
@@ -120,17 +124,25 @@ export function handoverOf(msgs: AgentMessage[], tools: Map<string, Set<string>>
       lines.push(`Person: ${t.slice(0, 4000)}`);
     } else if (m?.role === "assistant") {
       for (const c of m.content ?? []) if (c?.type === "toolCall" && (c.name === "write" || c.name === "edit") && ok.has(c.id) && typeof c.arguments?.path === "string") files.add(c.arguments.path);
-      if ((m.content ?? []).some((c: any) => c?.type === "toolCall")) continue;
+      if ((m.content ?? []).some((c: any) => c?.type === "toolCall")) { joining = false; continue; }
       const t = textOfMsg(m);
-      if (!t) continue;
+      if (!t) {
+        // A space or newline can be a whole continuation, with an empty retry after it.
+        if (joining) lines[lines.length - 1] = (lines.at(-1) + rawTextOfMsg(m)).slice(0, "Agent: ".length + 4000);
+        continue;
+      }
       // (a tool call written as text, run for it: not an answer; its file counts if it went well)
       const tc = textToolCall(t, tools);
       if (tc) {
+        joining = false;
         const next = list[i + 1], nt = next?.role === "user" ? textOfMsg(next) : "";
         if ((tc.name === "write" || tc.name === "edit") && typeof tc.args.path === "string" && nt.startsWith(TEXT_CALL_NUDGE) && !nt.slice(TEXT_CALL_NUDGE.length).startsWith("\nIts result (an error)")) files.add(tc.args.path);
         continue;
       }
-      lines.push(`Agent: ${t.slice(0, 4000)}`);
+      // The split can be inside a word or on either side of a space.
+      if (joining) lines[lines.length - 1] = (lines.at(-1) + rawTextOfMsg(m)).slice(0, "Agent: ".length + 4000);
+      else lines.push(`Agent: ${rawTextOfMsg(m).trimStart().slice(0, 4000)}`);
+      joining = false;
     }
   }
   if (!lines.length && !files.size) return "";
@@ -198,7 +210,8 @@ export class OpenModelDriver {
     const f = this.file(chat), tmp = `${f}.${process.pid}.part`;
     mkdirSync(join(this.o.dir(chat), "agent"), { recursive: true, mode: 0o700 });
     // (scrubbed of keys as everything shown is: what it keeps is what a later model is given)
-    const kept = trimSession(messages);
+    // Leave room for a long reply and its prompt, including continuations.
+    const kept = trimSession(messages, 240_000);
     writeFileSync(tmp, this.scrub(JSON.stringify({ v: SESSION_FORMAT, model, messages: kept, ...(its && kept === messages ? { its } : {}) })), { mode: 0o600 });
     renameSync(tmp, f);
     // (its steps are in it now)
@@ -386,6 +399,7 @@ export class OpenModelDriver {
         });
         flush();
         session = r.session;
+        if (r.stop === "final" && r.truncated) { say(`om${runs}-cut-${turnId.slice(-6)}`, "\n\n_(The answer was cut off: the model reached its output limit.)_"); flush(); }
         // (the person's words after the model's last step: answered in this turn too, the session going on; also after
         //  a step cap, or the guard that stops a model going in circles, so a message said "delivered" is never dropped)
         if ((r.stop === "final" || r.stop === "cap" || r.stop === "stuck") && steers.length && !t.ac.signal.aborted) { text = take(false).join("\n\n"); continue; }
@@ -401,7 +415,6 @@ export class OpenModelDriver {
           const code = /credit limit|out of credits/.test(why) ? "credit_limit" : /promises not to store/.test(why) ? "no_provider" : /free version .* rate-limited/.test(why) ? "free_rate_limited" : /the key was refused/.test(why) ? "key_refused" : "open_model";
           return t.end("error", code, why);
         }
-        if (r.answer !== null && r.truncated) { say(`om${runs}-cut-${turnId.slice(-6)}`, "\n\n_(The answer was cut off: the model reached its output limit.)_"); flush(); }
         if (r.answer === null) {
           const cap = this.o.maxSteps ?? 50;
           const note = r.stop === "stuck" ? `_I stopped: ${(r.errors.at(-1) ?? "").replace(/^stopped: /, "")}._` : r.stop === "cap" && cap > 0 && r.turns >= cap ? `_I stopped after ${cap} steps without an answer._` : "_The model gave no answer._";

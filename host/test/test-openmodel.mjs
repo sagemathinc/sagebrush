@@ -722,6 +722,84 @@ const newChat = (title, model = m.id) => { const c = H.chats.create("open", titl
   c = newChat("c18g");
   H.chats.send(c.id, { id: "x18g", text: "hi" });
   ok(await until(() => finished(c.L).length === 1) && allText(c.L).startsWith("short") && JSON.stringify(seen.slice(n0).map((x) => x.body.max_tokens)) === "[32000,900]", "(18g) the little credit that is left is used for a shorter reply", seen.slice(n0).map((x) => x.body.max_tokens));
+
+  // Hold the reply in the endpoint until the correction has been accepted by the host.
+  const room = async (name, reply, correctAt = 0) => {
+    const c = newChat(name), at = seen.length;
+    let resume, steered;
+    const held = new Promise((r) => { resume = r; });
+    script = (b, i) => {
+      const nth = i - at, out = reply(b, nth);
+      return nth === correctAt ? { ...out, holds: [held] } : out;
+    };
+    H.chats.send(c.id, { id: "ask", text: "show the proof" });
+    if (correctAt) {
+      await until(() => seen.length >= at + correctAt);
+      steered = H.chats.send(c.id, { id: "change", text: "Skip listing.", steer: true });
+      resume();
+    }
+    const done = await until(() => finished(c.L).length === 1);
+    const requests = seen.slice(at).map((x) => x.body), ev = events(c.L);
+    return { c, done, steered, requests, text: allText(c.L), ran: ev.some((e) => e.type === "tool_call_started"),
+      messages: new Set(ev.filter((e) => e.type === "text_delta").map((e) => e.message)).size };
+  };
+  for (const [status, error] of [[400, { error: "max_tokens is too large" }], [422, { detail: [{ loc: ["body", "max_tokens"], msg: "too large" }] }], [400, { error: { message: "provider error", metadata: { raw: "max_tokens is too large" } } }]]) {
+    const a = await room("small", (b) => b.max_tokens > 2048 ? { status, error } : { text: "ok" });
+    ok(a.done && a.text === "ok" && a.requests.at(-1).max_tokens === 2048, "a smaller reply when the endpoint refuses the size in " + JSON.stringify(error), a.requests.map((x) => x.max_tokens));
+  }
+  const ls = { call: { name: "ls", args: { path: "." } } };
+  const cut = (text) => ({ text, finish: "length" });
+  const changed = (b) => lastUser(b).includes("Skip listing.");
+  {
+    const a = await room("change", (b, i) => i === 1 ? cut("Let me ") : i === 2 && !changed(b) ? ls : { text: "skip it." }, 1);
+    ok(a.done && a.steered === "delivered" && !a.ran && a.requests.length === 2 && changed(a.requests[1]), "the very next request has the correction, even when going on with a cut reply", a.requests.map(lastUser));
+  }
+  {
+    const answer = " word".repeat(13000);
+    const a = await room("long", () => ({ text: answer }));
+    script = () => ({ text: "yes" });
+    H.chats.send(a.c.id, { id: "again", text: "next" });
+    const done = await until(() => finished(a.c.L).length === 2);
+    const ms = seen.at(-1).body.messages;
+    ok(done && ms.some((m) => m.role === "user" && textOf(m.content).includes("show the proof")) && ms.some((m) => m.role === "assistant" && textOf(m.content).trim() === answer.trim()), "a 13,000 word reply and its question reach the next turn", ms.map((m) => textOf(m.content).length));
+  }
+  for (const n of [128, 255]) {
+    const a = await room("afford", (b) => b.max_tokens > n ? { status: 402, error: { error: { message: "You can only afford " + n } } } : { text: "short" });
+    ok(a.done && a.text === "short" && a.requests.at(-1).max_tokens === n, "a short answer when the balance covers only " + n + " tokens");
+  }
+  {
+    const a = await room("again", (_, i) => i === 1 ? cut("The proof co") : { text: i === 2 ? "" : "ntinues." });
+    ok(a.done && a.text === "The proof continues." && a.messages === 1, "an empty retry in the middle of one message keeps the parts together", a.messages);
+    const saved = JSON.parse(readFileSync(join(home, "state", "chats", a.c.id, "agent", "openmodel-session.json"), "utf8"));
+    const hand = handoverOf(saved.messages);
+    ok(hand.includes("Person: show the proof") && hand.includes("Agent: The proof continues.") && !/last reply was/.test(hand), "a switch carries the completed words without making the host a speaker", hand);
+  }
+  {
+    const a = await room("cut call", (_, i) => i < 4 ? cut("part") : i === 4 ? cut('{"name":"ls","arguments":{"path":"."}}') : { text: "unexpected" });
+    ok(a.done && !a.ran && a.requests.length === 4 && a.text.includes("output limit"), "even a complete-looking text call at the last length stop does not run", a.text);
+  }
+  {
+    const a = await room("repeat", (_, i) => i === 1 ? cut("I need to ch") : ls);
+    ok(a.done && /same ls call 5 times/.test(a.text) && !/output limit/.test(a.text), "a partial reply cannot hide the reason repeated calls stopped", a.text);
+  }
+  {
+    const a = await room("last cut", (_, i) => i <= 4 ? cut("part") : { text: "new answer" }, 4);
+    ok(a.done && a.steered === "delivered" && a.requests.length === 5 && changed(a.requests[4]) && /part.*output limit.*new answer/s.test(a.text), "the cutoff is shown before the answer to a late correction", a.text);
+  }
+  for (const parts of [["Not", " ", "ready"], ["x=1", "\n", "y=2"]]) {
+    const a = await room("space", (_, i) => i < 3 ? cut(parts[i - 1]) : { text: parts[2] });
+    const saved = JSON.parse(readFileSync(join(home, "state", "chats", a.c.id, "agent", "openmodel-session.json"), "utf8"));
+    ok(a.done && handoverOf(saved.messages).includes(parts.join("")), "a switch keeps a continuation consisting of " + JSON.stringify(parts[1]));
+  }
+  for (const parts of [[" function".repeat(28000)], [" word".repeat(32000), " word".repeat(18000)]]) {
+    const a = await room("large", (_, i) => i < parts.length ? cut(parts[i - 1]) : { text: parts[i - 1] + " end" });
+    script = () => ({ text: "yes" });
+    H.chats.send(a.c.id, { id: "again", text: "next" });
+    const done = await until(() => finished(a.c.L).length === 2);
+    const ms = seen.at(-1).body.messages;
+    const answer = ms.filter((m) => m.role === "assistant").map((m) => textOf(m.content)).join("");
+    ok(done && ms.some((m) => m.role === "user" && textOf(m.content).includes("show the proof")) && answer.includes("left out") && answer.endsWith(" end"), "the question and marked excerpts of an oversized reply survive (parts: " + parts.length + ")", answer.length);
+  }
 }
 
 {
