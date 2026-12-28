@@ -7,6 +7,7 @@ import type { PairState, RunSide } from "../../workspace/agent-pair";
 import { FIND_RULE } from "../../workspace/message-link";
 import { FIND_MESSAGE } from "../find-message";
 import { FILE_TOOLS, FILES_INSTRUCTION } from "../om/file-tools";
+import { TIME_RULE } from "../../workspace/person-time";
 
 export const RUN_TOOLS: ToolSchema[] = [
   { name: "run_notebook", description: "Run a notebook in this browser (its path, /x.ipynb or browser:/x.ipynb), cell by cell, in the notebook beside the chat (opened there if it isn't): its outputs are shown and saved, and returned here.", inputSchema: { type: "object", properties: { path: { type: "string" }, timeout_s: { type: "integer", minimum: 1, maximum: 600 } }, required: ["path"], additionalProperties: false } },
@@ -18,7 +19,7 @@ export const RUN_INSTRUCTION = "Run what you make with run_notebook (a notebook)
 /** The grant, as the frame lists it to the guest's MCP servers. more: the person's memory and board (page/global.ts). */
 export function linuxGrant(more: { tools: ToolSchema[]; instruction: string } = { tools: [], instruction: "" }): ToolGrant {
   const tools: ToolSchema[] = [...FILE_TOOLS, FIND_MESSAGE].map((t) => ({ name: t.name, description: t.doc, inputSchema: { type: "object", properties: t.args, required: t.required, additionalProperties: false } }));
-  return { tools: [...tools, ...RUN_TOOLS, ...more.tools], instructions: `${FILES_INSTRUCTION} ${RUN_INSTRUCTION} ${FIND_RULE}${more.instruction}` };
+  return { tools: [...tools, ...RUN_TOOLS, ...more.tools], instructions: `${FILES_INSTRUCTION} ${RUN_INSTRUCTION} ${FIND_RULE} ${TIME_RULE}${more.instruction}` };
 }
 /** A run verb's arguments, checked before the verbs see them. */
 export function runArgs(name: string, a: Record<string, unknown>): { path: string; timeout_s?: number; pages?: number[] } {

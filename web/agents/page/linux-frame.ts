@@ -19,6 +19,7 @@ import { pinPlaces, readsOthers, setOthers } from "./may-use";
 import { locations } from "../../workspace/locations";
 import { hostsOffered, openHostsDialog } from "./hosts";
 import { uiNext } from "./ui-flag";
+import { timeNote, zoneHere } from "../../workspace/person-time";
 import type { OwnTab, OwnTerminal } from "./host-term";
 
 export type LinuxAgents = {
@@ -384,6 +385,9 @@ export function linuxAgents(d: LinuxFrameDeps): LinuxAgents {
   const TOLD = ["storage", "focus", "visibilitychange"];
   for (const e of TOLD) addEventListener(e, changed);
 
+  // (a message with the person's local time after it, one into a running turn too, which may have run for hours; never a
+  //  /command, whose words it would be)
+  const timed = (text: string) => (text.startsWith("/") ? text : text + timeNote(zoneHere()));
   // (the turns that run, each by its chat, for tell)
   const telling = new Map<string, { emit: (d: ChatDraft) => void }>();
   let told = 0;
@@ -412,6 +416,7 @@ export function linuxAgents(d: LinuxFrameDeps): LinuxAgents {
       // (the conversation so far, given to an agent switched to, before the person's message: kept until the frame has
       //  taken a turn's prompt, so a turn that failed before that (its agent didn't start) and its Retry give it again)
       const preamble = typeof c.preamble === "string" && c.preamble ? c.preamble : null;
+      prompt = timed(prompt);
       if (preamble) prompt = `${preamble}\n\n---\n\nThe person's new message:\n\n${prompt}`;
       const accepted = forgot === undefined && !preamble && !more ? undefined : (sent: boolean) => {
         if (more) d.given?.(id, sent);
@@ -437,7 +442,7 @@ export function linuxAgents(d: LinuxFrameDeps): LinuxAgents {
       const mine = { emit }, over = () => { if (telling.get(id) === mine) telling.delete(id); };
       telling.set(id, mine);
       void t.done.then(over, over);
-      return { ...t, steer: (text) => t.steer(text, d.pictures?.(text) ?? null) } as LocalTurn;
+      return { ...t, steer: (text) => t.steer(timed(text), d.pictures?.(text) ?? null) } as LocalTurn;
     },
     tell(id, text) {
       const t = telling.get(id), message = `page-${++told}`;

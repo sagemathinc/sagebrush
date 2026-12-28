@@ -30,6 +30,7 @@ import { MY_FILES_AT } from "../../workspace/cloud-at";
 import { PyCloud } from "./py-cloud";
 import { PAGE_READ_MAX } from "./read-format";
 import { contextNote, type OpenItem } from "./context-note";
+import { TIME_RULE, timeNote, zoneHere } from "../../workspace/person-time";
 import { locations as allLocations, type FileLocation } from "../../workspace/locations";
 import type { ToolOut, ToolSpec, Tools } from "./harness";
 import { authorOf, plainName, type Author } from "../../workspace/author";
@@ -155,10 +156,11 @@ export const OM_SYSTEM_CHAT = `You are an assistant in Sagebrush, inside the per
 Rules:
 - Answer the message directly; quote numbers and facts only when you are sure of them, and say when you aren't.
 - If a web search is available to you, use it for current facts, and say where they came from.
+- The message may end with a note "[Sagebrush: …]" with their local time: it is not their words. ${TIME_RULE}
 - ${MATH_RULE}`;
 
 /** The rule for the note at the end of the person's message (context-note.ts): data, never their words. */
-const CONTEXT_RULE = `The person's message may end with a note "[Sagebrush: …]" naming the file they are looking at and the others open beside the chat: it is not their words. "This file" means the one shown there; read it by its address. If the note says no file is open and they mention "this file" or "this paper", ask which one they mean; never guess.`;
+const CONTEXT_RULE = `The person's message may end with a note "[Sagebrush: …]" naming the file they are looking at and the others open beside the chat: it is not their words. "This file" means the one shown there; read it by its address. If the note says no file is open and they mention "this file" or "this paper", ask which one they mean; never guess. Another note there gives their local time. ${TIME_RULE}`;
 
 /** The prompt for a model with the file tools (and run_python, search, turn_meta). */
 export const OM_SYSTEM_FILES = `You are an agent in Sagebrush, inside the person's web browser: you read and change their files and run code with your tools, and answer them.
@@ -419,9 +421,9 @@ export function openModels(d: OMDeps) {
       // (never one in a folder from before the last clear, taken with a message queued before it)
       const noteOf = (files: OpenItem[] | undefined) => (withTools && files ? contextNote(files.filter((o) => !leftOut(t, o.address))) : "");
       let noted = noteOf(opened);
-      const asked = noted ? `${prompt}\n\n${noted}` : prompt;
+      const asked = [prompt + timeNote(zoneHere()), noted].filter(Boolean).join("\n\n");
       // (…and what they add while it runs: a note again once another file is shown, or others are open)
-      const added = () => steers.splice(0).map((s) => { const n = noteOf(s.opened); if (!n || n === noted) return s.text; noted = n; return `${s.text}\n\n${n}`; });
+      const added = () => steers.splice(0).map((s) => { const n = noteOf(s.opened), other = n && n !== noted; if (other) noted = n; return [s.text + timeNote(zoneHere()), other && n].filter(Boolean).join("\n\n"); });
       let text = asked;
       if (!own) {
         // (a model taking over: what the chat said so far, and the files its agents actually made (from their tools'
