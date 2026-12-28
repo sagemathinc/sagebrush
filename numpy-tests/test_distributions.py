@@ -1,5 +1,5 @@
 # numpy.random's distributions: values, shapes, errors and the generator's next number, as NumPy 2.5.1's
-import numpy as np
+import numpy as np, warnings, zlib
 def show(t, g, f):
     try:
         r = f(g)
@@ -102,3 +102,42 @@ for args in [(10**16, 5, 7), (5, 10**16, 7), (10**16, 10**16, 3), (2**53, 2**53,
         print("large", args, type(got).__name__, got, s.hypergeometric(*args, size=3).tolist(), s.random())
     except ValueError as e:
         print("large", args, e)
+
+# counts past 2**53 whose parts are doubles; what is left of the trials stays exact
+for n, p in [(2**54, [.1, .45, .45]), (2**54 + 4, [.5, .5]), (2**53 + 2, [.3, .7]), (2**62, [1., 0]), (2**63 - 1024, [0, 1.]), (2**60, [0., 0, 1])]:
+    for G in ("pcg", "old"): show(("multinomial", G, n, p), gens[G](), lambda g: g.multinomial(n, p)); show(("multinomial", G, n, p, 2), gens[G](), lambda g: g.multinomial(n, p, 2) if n < 2**54 else g.multinomial(5, p))
+show("multinomial wide", gens["pcg"](), lambda g: g.multinomial([2**54, 5], [[.1, .45, .45]]))
+# a shape within the output's memory
+for dt in (np.float64, np.float32):
+    for i, shape in enumerate((lambda a: a[:1], lambda a: a[2:3], lambda a: a[::-1], lambda a: a, lambda a: a[1:2].reshape(()), lambda a: a[1:2].astype("f4"), lambda a: a[::-1].astype("f8"))):
+        a = np.array([.5, 2, 3, 40], dt); show(("gamma overlap", dt.__name__, i), gens["pcg"](), lambda g: (g.standard_gamma(shape(a), out=a, dtype=dt) is a, a.tolist()))
+a = np.arange(1., 7).reshape(2, 3); show("gamma overlap column", gens["pcg"](), lambda g: g.standard_gamma(a[:, 1:2], out=a))
+# the same bits over long runs
+for a in (.01, 1.2, 3, 40):
+    print("weibull", a, zlib.crc32(np.random.default_rng(17).weibull(a, 50000).tobytes()))
+    # (pareto's and power's last bits are the C library's expm1's)
+    for name in ("pareto", "power"): print(name, a, " ".join("%.11e" % v for v in getattr(np.random.default_rng(17), name)(a, 300)))
+for k in (.03, .3, .5, .99, 1.001, 30): print("gamma32", k, zlib.crc32(np.random.default_rng(42).standard_gamma(k, 50000, dtype="f4").tobytes()))
+# the types of a parameter
+class Index:
+    def __index__(self): return 2
+class Float:
+    def __float__(self): return 2.5
+class Int:
+    def __int__(self): return 2
+class Text(str): pass
+TYPES = dict(int=3, bool=True, float=2.5, complex=2 + 1j, none=None, text="2", word="x", bytes=b"2", big=2**70, minus=-1, minus0=-0.0, tiny=-1e-60, huge=1e40, index=Index(), hasfloat=Float(), hasint=Int(), mytext=Text("2"),
+             ints=[1, 2], bools=[True, False], texts=["1", "2"], nones=[1, None], complexes=[1j, 2], ragged=[[1], [2, 3]], mixed=[1, [2, 3]], empty=[], range=range(1, 3), dict={1: 2}, set={1}, keys={1: 2}.keys(), bytearray=bytearray(b"\x01\x02"), indices=[Index(), 1], floats=[Float(), 1],
+             objects=np.array([1, 2], object), onone=np.array([1, None], object), otext=np.array(["1", "2"], object), ocomplex=np.array([1j, 1], object), o0=np.array(2, object), o0none=np.array(None, object), o0text=np.array("2", object), words=np.array(["x", "1"]), hugef8=np.array([1e40, 2]), minusi8=np.array([1, -1]), i8huge=np.float64(1e40))
+for t in "bool int8 uint8 int16 int32 int64 uint32 uint64 float32 float64 complex64 complex128 U3 >f4 >f8 >i8".split():
+    x = np.array([1, 2]).astype(t); TYPES.update({t + "s": x, t + "[0]": x[0], t + "()": np.array(x[1]).astype(t), t + "none": x[:0]})
+CALLS = dict(gamma32=("pcg", lambda g, v: g.standard_gamma(v, dtype="f4")), gamma32_2=("pcg", lambda g, v: g.standard_gamma(v, 2, dtype="f4")), gamma=("pcg", lambda g, v: g.standard_gamma(v)), oldgamma=("old", lambda g, v: g.standard_gamma(v)),
+             n=("pcg", lambda g, v: g.multinomial(v, [.3, .7])), n2=("pcg", lambda g, v: g.multinomial(v, [[.3, .7], [.5, .5]])), oldn=("old", lambda g, v: g.multinomial(v, [.3, .7])),
+             pvals=("pcg", lambda g, v: g.multinomial(5, v)), oldpvals=("old", lambda g, v: g.multinomial(5, v)), alpha=("pcg", lambda g, v: g.dirichlet(v)), oldalpha=("old", lambda g, v: g.dirichlet(v)))
+for t, v in TYPES.items():
+    for name, (G, f) in CALLS.items():
+        with warnings.catch_warnings(record=True) as w:
+            warnings.simplefilter("always"); show((name, t), gens[G](), lambda g: f(g, v))
+        for x in w: print("   ", x.category.__name__, x.message)
+for G in ("pcg", "old"):
+    for n, p, size in (("x", [2, 3.], None), (-1, [2, 3.], None), ("1", [.5, .5], -1), (-1, [.5, .5], -1), (3, [.5, .5], -1), (3, [.5, .5], (2, -1)), ([3, 4], [.5, .5], -1), (3, [[.5, .5]], (-1, 1))): show(("multinomial", G, n, p, size), gens[G](), lambda g: g.multinomial(n, p, size))

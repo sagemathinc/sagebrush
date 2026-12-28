@@ -9,8 +9,8 @@ import numpy as _np
 import _numpy as _array_core
 import _nprandom as _r
 from numpy.random import (_LAM_MAX, _NOT_NEGATIVE, _NONNEG, _POSITIVE, _PROB, RandomState, _broadcast_dims, _buffer_array,
-                          _c_integer, _constrain, _count_shape, _double, _doubles, _fill, _fit, _int64_array, _long,
-                          _nonneg, _parameters, _safe_cast, _shuffle_axis, _size_dims)
+                          _c_integer, _cast_error, _constrain, _count_shape, _double, _doubles, _fill, _fit, _int64_array,
+                          _long, _nonneg, _parameters, _safe_cast, _shuffle_axis, _size_dims)
 
 # (constraints of numpy/random/_common.pyx, as random.py's)
 _NOT_NAN = [*_POSITIVE, (7, "{0} must not be NaN", "{0} must not be NaN")]
@@ -71,17 +71,39 @@ def triangular(self, left, mode, right, size):
     return draw(self, "triangular", size, (a, "", None), (m, "", None), (b, "", None))
 
 
+def _gamma_shape(x):
+    scalar, (k,) = _parameters([(x, "shape", _NONNEG)])
+    return scalar, k
+
+
+def _gamma_shape_f(x):
+    # (cont_f's: any array is cast to float32, safely or not)
+    x = _buffer_array(x)
+    v = x if isinstance(x, _np.ndarray) else _doubles(x)
+    a = v.astype(_np.float32, copy=False)
+    if v.dtype.kind == "f" and _np.any(_np.isinf(a) & _np.isfinite(v)):
+        _warnings.warn("overflow encountered in cast", RuntimeWarning, stacklevel=6)
+    if a.ndim:
+        _constrain(a, "shape", _NONNEG, False)
+        return False, a
+    k = float(x.item()) if v is x else _double(x)
+    _constrain(a.item(), "shape", _NONNEG, True)
+    return True, k
+
+
 def standard_gamma(self, shape, size, dtype, out):
     if out is not None and not (isinstance(out, _np.ndarray) and out.flags.c_contiguous):
         raise ValueError("Supplied output array must be C-contiguous, writable, aligned, and in machine byte-order.")
-    def draws(kernel):
+    def draws(kernel, parameter):
         def fill(g, dims):
-            scalar, (k,) = _parameters([(shape, "shape", _NONNEG)])
+            scalar, k = parameter(shape)
             if not scalar:
                 dims, (k,) = _fit(dims, [k])
-            return kernel(g, k, dims)
+            # (into out as they are made: a shape in out's memory is read anew for each draw)
+            return kernel(g, k, dims, out)
         return fill
-    return _fill("standard_gamma", (draws(_r.standard_gamma), draws(_r.standard_gamma_f)), self._g, size, dtype, out)
+    return _fill("standard_gamma", (draws(_r.standard_gamma, _gamma_shape), draws(_r.standard_gamma_f, _gamma_shape_f)),
+                 self._g, size, dtype, out)
 
 
 def _rows(size, d):
@@ -94,15 +116,26 @@ def _rows(size, d):
         return tuple(size) + (d,)
 
 
-def _pvals(pvals, most):
-    a = _buffer_array(pvals)
-    if isinstance(a, _np.ndarray) and not _safe_cast(a.dtype, _np.float64):
-        raise TypeError("Cannot cast array data from %r to dtype('float64') according to the rule 'safe'" % (a.dtype,))
-    a = _np.asarray(a, float)
-    if most and a.ndim > most:
-        raise ValueError("object too deep for desired array" if isinstance(pvals, _np.ndarray) else "setting an array element "
-                         "with a sequence. The requested array would exceed the maximum number of dimension of 1.")
-    return a
+def _zeros(shape):
+    if any(d < 0 for d in shape):
+        raise ValueError("negative dimensions are not allowed")
+    return _np.zeros(shape, dtype=_np.int64)
+
+
+def _float64_array(x, most):
+    # (x as float64, an array only by a safe cast; at most `most` dimensions, unless that is 0)
+    a = _buffer_array(x)
+    if isinstance(a, _np.ndarray):
+        if most and a.ndim > most:
+            raise ValueError("object too deep for desired array")
+        if not _safe_cast(a.dtype, _np.float64):
+            raise _cast_error(a, "float64")
+        return _np.asarray(a, float)
+    if most and isinstance(a, (list, tuple)) and any(not isinstance(v, (float, int, str, bytes)) and _np.ndim(v)
+                                                         for v in a):
+        raise ValueError("setting an array element with a sequence. The requested array would exceed the maximum number of "
+                         "dimension of 1.")
+    return _np.asarray(a, float)
 
 
 def _check_sums(a, pvals, where):
@@ -126,41 +159,46 @@ def _check_sums(a, pvals, where):
 
 
 def multinomial(self, n, pvals, size):
-    count, p = _int64_array(n), _pvals(pvals, 0)
+    count, p = _int64_array(n), _float64_array(pvals, 0)
     d = p.shape[-1] if p.ndim else 0
     if not d:
         raise ValueError("pvals must have at least 1 dimension and the last dimension of pvals must be greater than 0.")
     _constrain(p, "pvals", _PROB, False)
     _check_sums(p, pvals, "[:-1]" if p.ndim == 1 else "[...,:-1]")
-    count = _np.asarray(count)
-    if not count.ndim and p.ndim == 1:
-        shape = _size_dims(_rows(size, d))
-        _nonneg(count.item(), "n")
+    one = isinstance(count, int)
+    if one and p.ndim == 1:
+        out = _zeros(_size_dims(_rows(size, d)))
+        if type(n) is not int:
+            count = _long(_c_integer(n))  # (read again as a C integer: text has none)
+        _nonneg(count, "n")
     else:
-        if _np.any(count < 0):
-            raise ValueError("n < 0")
-        lead = _broadcast_dims([count.shape, p.shape[:-1]] + ([] if size is None else [_size_dims(size)]))
+        _nonneg(count, "n")
+        dims = [] if size is None else [_size_dims(size)]
+        if dims and min(dims[0], default=0) < 0:
+            raise ValueError("negative dimensions are not allowed")
+        lead = _broadcast_dims([() if one else count.shape, p.shape[:-1]] + dims)
         if size is not None and lead != _rows(size, d)[:-1]:
             raise ValueError(f"Output size {_rows(size, d)[:-1]} is not compatible with broadcast dimensions of inputs {lead}.")
-        shape = lead + (d,)
-    return _r.multinomial(self._g, _np.zeros(shape, dtype=_np.int64), _np.broadcast_to(count, shape[:-1]),
-                          _np.broadcast_to(p, shape))
+        out = _zeros(lead + (d,))
+    if not one:
+        count = _np.broadcast_to(count, out.shape[:-1])
+    return _r.multinomial(self._g, out, count, _np.broadcast_to(p, out.shape))
 
 
 def legacy_multinomial(self, n, pvals, size):
     n = _long(_c_integer(n))
-    p = _pvals(pvals, 1)
+    p = _float64_array(pvals, 1)
     if not p.ndim:
         raise TypeError("pvals must be a 1-d sequence")
     d = p.size
     _constrain(p, "pvals", _PROB, False)
     if d:
         _check_sums(p, pvals, "[:-1]")
-    out = _np.zeros(_size_dims(_rows(size, d)), dtype=_np.int64)
+    out = _zeros(_size_dims(_rows(size, d)))
     _nonneg(n, "n")
     if not d:
         return out
-    return _r.multinomial(self._aug, out, _np.broadcast_to(_np.asarray(n), out.shape[:-1]), _np.broadcast_to(p, out.shape))
+    return _r.multinomial(self._aug, out, n, _np.broadcast_to(p, out.shape))
 
 
 def multivariate_hypergeometric(self, colors, nsample, size, method):
@@ -449,20 +487,14 @@ def multivariate_normal(self, mean, cov, size, check_valid, tol, method):
 
 
 def dirichlet(self, alpha, size):
+    if isinstance(alpha, _np.generic) and not isinstance(alpha, _np.flexible):
+        raise TypeError(f"object of type 'numpy.{type(alpha).__name__}' has no len()")
     n = len(alpha)
-    alpha = _buffer_array(alpha)
-    if isinstance(alpha, _np.ndarray) and alpha.ndim > 1:
-        # (the array's depth is checked before its cast)
-        raise ValueError("object too deep for desired array")
-    if isinstance(alpha, _np.ndarray) and not _safe_cast(alpha.dtype, _np.float64):
-        # (an array is cast to float64 only safely: an object, string or complex array is refused)
-        raise TypeError("Cannot cast array data from %r to dtype('float64') according to the rule 'safe'"
-                        % (alpha.dtype,))
-    alpha = _np.asarray(alpha, float)
-    if alpha.ndim == 0:
+    # (text, a dict and what has no elements by index are single objects)
+    single = isinstance(alpha, (str, bytes, dict)) or not (hasattr(alpha, "__getitem__") or hasattr(alpha, "__array__"))
+    alpha = None if single else _float64_array(alpha, 1)
+    if single or not alpha.ndim:
         raise ValueError("object of too small depth for desired array")
-    if alpha.ndim != 1:
-        raise ValueError("setting an array element with a sequence. The requested array would exceed the maximum number of dimension of 1.")
     if n > alpha.size:
         raise ValueError("alpha has fewer elements than its reported length")
     alpha = alpha[:n]

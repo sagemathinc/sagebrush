@@ -559,7 +559,7 @@
       }
     ],
     "differs": [
-      "A probability of NaN is a ValueError, where NumPy may never return.",
+      "A count n of NaN is a ValueError, where NumPy gives 0.",
       "Checked against NumPy 2.5.1 by its signature, its examples and the scripts in numpy-tests/."
     ],
     "status": "partial",
@@ -611,6 +611,7 @@
       }
     ],
     "differs": [
+      "With default_rng, about one draw in 1,000 differs from NumPy's in its last digits, by the expm1 of the C library NumPy calls.",
       "Checked against NumPy 2.5.1 by its signature, its examples and the scripts in numpy-tests/."
     ],
     "status": "partial",
@@ -628,6 +629,7 @@
       }
     ],
     "differs": [
+      "With default_rng, about one draw in 1,000 differs from NumPy's in its last digits, by the expm1 of the C library NumPy calls.",
       "Checked against NumPy 2.5.1 by its signature, its examples and the scripts in numpy-tests/."
     ],
     "status": "partial",
@@ -713,6 +715,7 @@
       }
     ],
     "differs": [
+      "About one draw in 1,500 differs from NumPy's in its last digits: cos and arccos are correctly rounded here, and not always in the C library NumPy calls.",
       "Checked against NumPy 2.5.1 by its signature, its examples and the scripts in numpy-tests/."
     ],
     "status": "partial",

@@ -10,7 +10,7 @@ import * as Obj from "./object";
 import * as O from "./ops";
 import { newBuiltinModule } from "./modules";
 import { NDArray, StrArray, ObjArray, admitArray, admitWide, admitWork, copy as cast, empty, loop2, moved, pyScalarOf, rawWords, shapeFor, take1d, toDtype } from "./numpy";
-import { glibcLog as crlog, glibcExp, glibcExpf, glibcLog1p, glibcLog1pf, glibcPow, glibcPowf, LOG_TABLES, EXP_TABLES } from "./libm";
+import { glibcLog as crlog, glibcExp, glibcExpf, glibcLog1p, glibcLog1pf, glibcLogf, glibcPow, glibcPowf, LOG_TABLES, EXP_TABLES } from "./libm";
 import { KI, WI, FI, KE, WE, FE, ZIGGURAT_NOR_R, ZIGGURAT_NOR_INV_R, ZIGGURAT_EXP_R } from "./ziggurat_data";
 import { wasmRandom } from "./kernels";
 import { cos, acos } from "./crmath";
@@ -881,7 +881,7 @@ function binomial(g: Gen, N: BinomN, p: number, legacy: boolean): number | bigin
 function standardGammaF(g: Gen, shape: number): number {
   if (shape === 1) return zigExponentialF(g);
   if (shape === 0) return 0;
-  const log = (x: number): number => fround(crlog(x)), f = fround;
+  const log = glibcLogf, f = fround;
   if (shape < 1) {
     const rest = f(1 - shape), by = f(1 / shape);
     for (;;) {
@@ -1159,20 +1159,21 @@ newBuiltinModule("_nprandom", (m) => {
     }
     return a;
   };
-  // An array of draws whose parameters are numbers or arrays already broadcast to its shape, the draws made in C order.
-  const fillEach = (size: any, dt: string, p: any, q: any, f: (p: number, q: number) => number | bigint): any => {
+  // An array of draws (out, C-contiguous, where it is given) whose parameters are numbers or arrays already broadcast to
+  // its shape, the draws made in C order.
+  const fillEach = (size: any, dt: string, p: any, q: any, f: (p: number, q: number) => number | bigint, out: NDArray | null = null): any => {
     const sh = shape(size, dt);
     if (sh === null) {
       const v = f(num(p), num(q));
       return dt === "int64" ? O.normBig(BigInt(v)) : O.mkfloat(v as number);
     }
-    const a = empty(sh, dtypeOf(dt)), still = sh.map(() => 0);
+    const a = out ?? empty(sh, dtypeOf(dt)), still = sh.map(() => 0), d = a.data, o = a.offset;
     const read = (x: any): any => x instanceof NDArray ? x : { data: [num(x)], strides: still, offset: 0 };
     const P = read(p), Q = read(q);
     loop2(sh, P.strides, P.offset, Q.strides, Q.offset, (i, j, k) => {
       if ((k & 1023) === 0) O.pollInterrupt();
       const v = f(P.data[i], Q.data[j]);
-      a.data[k] = typeof v === "number" ? v : admitWide(v, a.dt);
+      d[o + k] = typeof v === "number" ? v : admitWide(v, a.dt);
     });
     return a;
   };
@@ -1313,8 +1314,8 @@ newBuiltinModule("_nprandom", (m) => {
   fn("floats", (g: Gen, size: any) => fill(size, "float32", () => nextFloat(g)));
   fn("legacy_gauss", (a: Legacy, size: any) => fill(size, "float64", () => legacyGauss(a), a.g, 1, 0, 0, a));
   fn("legacy_exponential", (g: Gen, size: any) => fill(size, "float64", () => -crlog(1.0 - g.nextDouble()), g, 2));
-  fn("standard_gamma", (g: Gen | Legacy, k: any, size: any) => fillEach(size, "float64", k, 0, (k) => standardGamma(g, k)));
-  fn("standard_gamma_f", (g: Gen, k: any, size: any) => fillEach(size, "float32", k, 0, (k) => standardGammaF(g, fround(k))));
+  fn("standard_gamma", (g: Gen | Legacy, k: any, size: any, out: any) => fillEach(size, "float64", k, 0, (k) => standardGamma(g, k), out));
+  fn("standard_gamma_f", (g: Gen, k: any, size: any, out: any) => fillEach(size, "float32", k, 0, (k) => standardGammaF(g, fround(k)), out));
   // draws of DISTRIBUTIONS[name], its parameters numbers or arrays already broadcast to the draws' shape, in C order
   fn("draw", (s: Source, name: string, size: any, params: any[]) => {
     const f = DISTRIBUTIONS[name], dt = WHOLE.has(name) ? "int64" : "float64", arrays = params.map((x) => x instanceof NDArray);
@@ -1340,24 +1341,27 @@ newBuiltinModule("_nprandom", (m) => {
       return out;
     });
   });
-  // rows of random_multinomial's draws into out, zeros at first: the counts n, a number or an array of out's shape without its
+  // rows of random_multinomial's draws into out, zeros at first: the counts n, an integer or an array of out's shape without its
   // last axis, and pvals, whose rows are broadcast to them
-  fn("multinomial", (s: Source, out: NDArray, n: NDArray, pvals: NDArray) => {
+  fn("multinomial", (s: Source, out: NDArray, n: any, pvals: NDArray) => {
+    const N = n instanceof NDArray ? n : { data: [n], strides: out.shape.slice(1).map(() => 0), offset: 0 };
     const g = bits(s), legacy = s instanceof Legacy, d = out.shape[out.ndim - 1], lead = out.shape.slice(0, -1), step = pvals.strides[pvals.ndim - 1], z = out.data;
     let draws = 0;
-    loop2(lead, n.strides, n.offset, pvals.strides.slice(0, -1), pvals.offset, (i, j, k) => {
-      let left = 1.0, dn = n.data[i];
+    // (what is left is kept exactly, as a bigint while it is past 2^53)
+    const exact = (x: number | bigint): number | bigint => (Number.isSafeInteger(Number(x)) ? Number(x) : BigInt(x));
+    orRestore(g, () => loop2(lead, N.strides, N.offset, pvals.strides.slice(0, -1), pvals.offset, (i, j, k) => {
+      let left = 1.0, dn = exact(N.data[i]);
       const o = k * d;
       for (let c = 0; c < d - 1; c++) {
         if ((draws++ & 1023) === 0) O.pollInterrupt();
-        const p = pvals.data[j + c * step], got = Number(binomial(g, binomN(BigInt(dn)), p / left, legacy));
-        z[o + c] = got;
-        dn -= got;
+        const p = pvals.data[j + c * step], got = binomial(g, binomN(BigInt(dn)), p / left, legacy);
+        z[o + c] = typeof got === "number" ? got : admitWide(got, out.dt);
+        dn = typeof dn === "number" ? dn - (got as number) : exact(dn - BigInt(got));
         if (dn <= 0) break;
         left -= p;
       }
-      if (dn > 0) z[o + d - 1] = dn;
-    });
+      if (dn > 0) z[o + d - 1] = typeof dn === "number" ? dn : admitWide(dn, out.dt);
+    }));
     return out;
   });
   // rows of the multivariate hypergeometric distribution (random_mvhg_count.c, random_mvhg_marginals.c) into out, zeros at first

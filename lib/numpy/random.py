@@ -382,6 +382,9 @@ def _int64_array(x):
         return _np.asarray(x, _np.int64)
     if type(x) in (str, _builtins.bytes):
         x = int(x)
+    if isinstance(x, _np.floating) and not -2.0**63 <= x < 2.0**63:
+        _warnings.warn("invalid value encountered in cast", RuntimeWarning, stacklevel=4)
+        return -2**63
     return _long(_c_integer_of_item(x))
 
 
@@ -1263,7 +1266,7 @@ def _c_integer(v):
     if isinstance(v, _np.ndarray):
         if v.ndim:
             raise TypeError("only 0-dimensional arrays can be converted to Python scalars")
-        return _c_integer_of_item(v[()])
+        return _int(v.item())
     f = getattr(type(v), "__int__", None)
     if isinstance(v, _np.str_) and f == getattr(_np.str_, "__int__", None):
         f = None
