@@ -641,6 +641,15 @@ export function openModels(d: OMDeps) {
           if (whoseNow() !== by()) return finish("error", { code: "account", message: CHANGED });
           allowTraining(m, go); d.save();
         }
+        // A chat chosen before prices were kept, or on an earlier day. Never delay the request for a price.
+        // A rate-limited free model looks up its paid version separately, with Stop tied to that lookup.
+        if (m.provider === "openrouter" && !m.model.endsWith(":free") && m.price?.at !== new Date().toISOString().slice(0, 10)) {
+          const id = m.model;
+          void knownCatalogue().then((list) => {
+            const price = list.find((x) => x.id === id)?.price;
+            if (price && m.model === id) m.price = price;
+          }, () => {});
+        }
         let r = await run(text, own);
         // (the person's words that came after the model's last step: answered too, in this turn)
         while (r.stop === "final" && steers.length && !ac.signal.aborted) r = await run(added().join("\n\n"), r.session);
@@ -853,22 +862,5 @@ const HOUR = 3_600_000;
 export function knownCatalogue(base = openRouterBase()): Promise<CatModel[]> {
   if (!known || known.base !== base || Date.now() - known.at > HOUR) { const k = { base, at: Date.now(), list: catalogue(base) }; known = k; k.list.catch(() => { if (known === k) known = null; }); }
   return known.list;
-}
-/** A chat's OpenRouter model as the catalogue has it now, on the chat: what it takes and how long its replies may be. One
- *  with none of that yet waits for it (FRESH_MS at most: then it goes as it is). True: something changed. */
-const FRESH_MS = 4000;
-export async function freshen(m: OpenModel): Promise<boolean> {
-  if (m.provider !== "openrouter" || m.caps?.room) {
-    // (its prices of today: for this turn if they come in time, never waited for)
-    if (m.provider === "openrouter" && m.price?.at !== new Date().toISOString().slice(0, 10)) void knownCatalogue().then((l) => { const p = l.find((x) => x.id === m.model)?.price; if (p) m.price = p; }, () => {});
-    return false;
-  }
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  const list = await Promise.race([knownCatalogue().catch(() => null), new Promise<null>((r) => { timer = setTimeout(() => r(null), FRESH_MS); })]).finally(() => clearTimeout(timer));
-  const now = list?.find((x) => x.id === m.model);
-  if (!now) return false;
-  m.caps = now.caps;
-  if (now.price) m.price = now.price;
-  return true;
 }
 export type { UserEntry };
