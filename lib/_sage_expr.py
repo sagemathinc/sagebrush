@@ -9726,6 +9726,8 @@ def _in_ring(e, ring):
     B, name = ring.base_ring(), ring.variable_name()
     kind = type(B).__name__
     algebraic = kind.startswith(("NumberField", "_Algebraic"))
+    # (a ValueError: a number outside an embedded number field)
+    refused = (TypeError, ValueError) if kind.startswith("NumberField") else TypeError
 
     def guard(d):
         _sage_poly._admit_terms(d + 1, "Converting an expression of degree %d to a dense polynomial" % d)
@@ -9744,7 +9746,7 @@ def _in_ring(e, ring):
             for t in op[1:]:
                 try:
                     m = monomial(Expression(t))
-                except (TypeError, ValueError):  # (ValueError: a number outside an embedded number field)
+                except refused:
                     if not algebraic:
                         raise
                     return None  # (fraction may take the numbers as one)
@@ -9788,7 +9790,7 @@ def _in_ring(e, ring):
                 try:
                     for t in numbers:
                         _in_base(B, t)
-                except (TypeError, ValueError):
+                except refused:
                     # (a whole number is converted as one, as in Sage; so is 2*sqrt(-2), which is one number times
                     # one root there and 2*I times sqrt(2) here, neither of them in QQ[sqrt(-2)].  Two roots are two
                     # numbers in Sage as well: sqrt(-2)*sqrt(3)*x is not in QQ[sqrt(-6)][x], and is refused below)
@@ -9800,14 +9802,14 @@ def _in_ring(e, ring):
                             c = c * t
                         try:
                             u, args = ring([_in_base(B, c)]), [t for t in args if t._names()]
-                        except (TypeError, ValueError):
+                        except refused:
                             if whole:
                                 raise
             for t in args:
                 try:
                     a, b = fraction(t)
                 except ValueError:
-                    if all(n.is_numeric() for n in numbers):
+                    if refused is TypeError or all(n.is_numeric() for n in numbers):
                         raise
                     # (I beside a root, as in sqrt(-3)*x: the root is refused in Sage, with a TypeError)
                     c = numbers[0]

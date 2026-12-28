@@ -846,6 +846,8 @@ class NumberField_absolute(_ParentMethods):
         elif _is_expression(x) or _inexact_number(x):
             if not _nf_embedded(self):
                 return False
+            if getattr(x, "_lit_ambiguous", None) is not None:
+                return True  # (a rational number by either reading, though the conversion is refused)
         else:
             return _number_field_member(self, x)
         try:
