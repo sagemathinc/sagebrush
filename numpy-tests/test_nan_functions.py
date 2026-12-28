@@ -492,3 +492,65 @@ for mode in ("raise", "warn"):
 # seventh review round: a cast (buffered) NaN-seeded sum's runs are cut at NumPy's 8192-element buffer
 show("w1a", raising_quiet(lambda: np.nansum(np.array([0.] * 8191 + [1e40, -1e40, n]), dtype=np.float32, initial=n,
                                             where=[True] * 8193 + [False])))
+
+# (Codex's reviews of #26170: arrays of objects, copyto's casts, outputs with kept dimensions, a refused replacement)
+for a in ([2, 1, 3], [1., n, 2.], [n, 3, 1], [[1., n], [4, 2.]], [[n, n], [1., 2.]], [n, n]):
+    a = np.array(a, object)
+    for ax in (None, 0, -1):
+        for f in ("nanargmax nanargmin nancumsum nancumprod nansum nanprod nanmean nanvar nanstd nanmin nanmax" if a.shape != (2,) else
+                  "nanargmax nanargmin nancumsum nancumprod nansum nanprod nanmean nanvar nanstd").split():
+            show("object %s %r %r" % (f, a.tolist(), ax), lambda: getattr(np, f)(a, axis=ax))
+        if a.ndim == 1:
+            for q in (.5, 0, 1):
+                for how in ("linear", "lower", "nearest"):
+                    show("object q %r %r %r %s" % (a.tolist(), ax, q, how), lambda: np.nanquantile(a, q, axis=ax, method=how))
+            show("object qs %r" % a.tolist(), lambda: np.nanquantile(a, [.25, .5], axis=ax, method="lower"))
+            show("object p %r" % a.tolist(), lambda: np.nanpercentile(a, 50, axis=ax))
+
+
+def copied(d, src, **k):
+    a = np.array(["zz"] * 2) if d == "U2" else np.ones(2, d)
+    try:
+        np.copyto(a, src, **k)
+    except Exception as e:
+        return "%s %s" % (type(e).__name__, a.tolist())
+    return repr(a)
+
+
+for c in "no equiv safe same_kind unsafe".split():
+    for d in "? i1 i8 u1 u8 f4 f8 c8 c16 U2 O".split():
+        for s in (True, 5, 300, -1, 2.5, 2 + 3j, "ab", "5", None, np.int8(3), np.array(3), np.float64(300.2), np.array([1, 2]),
+                  np.array([1.5, 2]), [3, 4], [1.5], np.bool_(1), np.float32(1.5), np.array(None), 2**40, np.complex64(1)):
+            print("copyto", c, d, repr(s), copied(d, s, casting=c))
+for k, (src, where) in enumerate(((1, True), ([[1., 2.]], [[True, False]]))):
+    a = np.matrix([[0., 5.]])
+    np.copyto(a, src, where=where)
+    print("copyto matrix", k, a.tolist())
+x26 = np.array([[1., n, 2.], [4., 5., 6.]])
+for sh in ((2,), (1, 1), (1,), (), (2, 1), (1, 3), (3,), (3, 1), (2, 3), (2, 2)):
+    for ax in (None, 0, 1, (0, 1)):
+        for kd in (True, False):
+            for q in (.5, [.25, .5]):
+                o = np.full(sh, -9.)
+                try:
+                    r = np.nanquantile(x26, q, axis=ax, keepdims=kd, out=o) is o
+                except Exception as e:
+                    r = type(e).__name__
+                print("q out", sh, ax, kd, q, r, o.tolist())
+for f in (np.nancumsum, np.nancumprod, np.cumsum, np.cumprod):
+    for v in (n, 3., 2):
+        for ax in (0, None, -1):
+            show("%s 0-d %r %r" % (f.__name__, v, ax), lambda: f(np.array(v), axis=ax, out=np.full(1, -1.)))
+for how in ("lower", "linear", "nearest"):
+    try:
+        np.nanquantile(["a", "b", "c"], .5, method=how)
+    except TypeError:
+        print("q of strings", how, "TypeError")
+a = np.array([n], "f")
+a.flags.writeable = False
+for v in (1e40, 1.):
+    show("read-only %r" % v, raising(lambda: np.nan_to_num(a, copy=False, nan=v), "over"))
+for v in (1e40, np.float64(1e40)):
+    a = np.array([n, n], "f")
+    show("copyto over", raising(lambda: np.copyto(a, v), "over"))
+    print("copyto over leaves", a.tolist())

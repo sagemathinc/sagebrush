@@ -577,6 +577,9 @@ Pinned by `test/python-deviations.test.ts`, which compares with a Taylor series 
 | `plt.hist([0, 0], bins=1, weights=[True, True])[0]` | `[1.]` | `[2.]` | A bin's height is the sum of its weights; the reference adds them as Booleans |
 | `get_facecolor()` of a flat 3 by 3 `plot_surface` with a different face color for each face, `shade=False` and `view_init(0, 90)` | faces 0, 1, 3, 4, or 1, 0, 4, 3 with that code turned off | 1, 0, 4, 3 | The depths are equal, so the sort decides their order |
 | `np.unique([1., 1., 0., -0.])[0]`, and so `np.intersect1d([1., 1., 0., -0.], ['-0.0'])` | `-0.0` and `['-0.0']`, or `0.0` and `[]` with the AVX2 code turned off | `0.0` and `[]` | $0.0$ and $-0.0$ are equal, and NumPy doesn't fix which of them `np.unique` keeps: its sort decides |
+| `np.nanquantile([[1., nan, 3.], [4., 5., nan]], .5, axis=1, method="inverted_cdf", weights=[1, 2, 3])` | `IndexError` | `array([3., 5.])` | One weight for each column, as `np.quantile` takes them |
+| `np.nanquantile(np.arange(12.).reshape(2, 2, 3), [[.25, .75]], axis=(0, 2)).shape` | `(2, 2, 1)` | `(1, 2, 2)` | The dimensions of `q` come first, as the documentation of NumPy says and `np.quantile` gives |
+| `np.nanquantile(np.array([[nan, nan], [1, 4]], "f"), [.1], axis=1)[0, 1]` | `np.float32(1.3)` | `np.float64(1.3)` | The type is that of `np.quantile` for the same `q`. NumPy takes it from the first slice alone, here one of NaNs only |
 
 The references are NumPy 2.5.1, pandas 3.1.0 and Matplotlib 3.11.1. In the last two rows neither answer is more right
 than the other; Sagebrush's doesn't depend on the CPU.
