@@ -12005,6 +12005,21 @@ def _has_closed_sum(expr):
     return "F4:@sum4{" in expr._s and (expr._s.startswith("F4:@sum4{") and _closed(expr) or any(map(_has_closed_sum, expr.operands())))
 
 
+def _exact_floats(expr):
+    """expr with each floating-point number as the rational number that it is: beside a double a sum would be one."""
+    rules, todo = {}, [expr]
+    while todo:
+        t = todo.pop()
+        op = t._op()
+        if op[0] in ("float", "mp", "mpc"):
+            v = _py_number(t._s) if op[0] != "mpc" else None
+            if v is not None and _m.isfinite(v):
+                rules[t._s] = _expr(_Fraction(v.exact_rational() if hasattr(v, "exact_rational") else float(v)))._s
+        elif op[0] not in ("symbol", "rational", "complex", "constant"):
+            todo.extend(Expression(s) for s in op[1:])
+    return _one("subs", expr._s, *[u for rule in rules.items() for u in rule]) if rules else expr
+
+
 def _integral_value(f, x, a, b, bits):
     """Machine evaluation of a held definite integral.
 
@@ -12040,7 +12055,11 @@ def _integral_value(f, x, a, b, bits):
                 if op[:2] == ["pow", "ce"] and weight._s == log(x)._s and _m.isfinite(b):
                     rate = -Expression(op[2]) / x**2
                     if not rate._names() and float(rate) > 0:
-                        return _real(_log_gaussian(float(rate), a, b, scale, float(_expr(ends[1]) - _expr(ends[0])), (rate, _expr(ends[0]))))
+                        v = _log_gaussian(rate, *(_exact_floats(_expr(t)) for t in ends), scale)
+                        if v is None:
+                            raise NotImplementedError("cannot evaluate integrate(%s, %s, %s, %s) in double precision: its parts "
+                                                      "below and above 1 cancel" % (f, x, *ends))
+                        return _real(v)
                 if op[0] in ("fun:sin", "fun:cos") and weight._s == (x**-2)._s:
                     rate = Expression(op[1]) / x**2
                     if not rate._names() and float(rate) > 0:
@@ -12535,12 +12554,14 @@ def _quadratic_tail(rate, a, b, sine):
     return tail(a) - tail(b)
 
 
-def _log_gaussian(rate, a, b, scale, width, exact):
-    # scale times the integral of exp(-rate*x^2)*log(x) from a to b = a + width; exact = (rate, a) unrounded.
+def _log_gaussian(rate, a, b, scale):
+    """scale times the integral of exp(-rate*x^2)*log(x) from a to b, exact numbers with 0 < a < b; None if it cancels."""
     # Integration by parts gives sqrt(pi)/2 erf(u) log(x) - u H(u),
     # divided by sqrt(rate), with u = sqrt(rate)*x and H a 2F2.
     import mpmath as mp
-    root, half_gamma = _m.sqrt(rate), _m.sqrt(_m.pi) / 2
+    from _sage_quadrature import _integrate
+    r, p, q = float(rate), float(a), float(b)
+    root, half_gamma = _m.sqrt(r), _m.sqrt(_m.pi) / 2
 
     def primitive(t):
         u = root * t
@@ -12554,24 +12575,40 @@ def _log_gaussian(rate, a, b, scale, width, exact):
         return half_gamma * erf_u * _m.log(t) - u * h
 
     with mp.workprec(53):
-        left, right = primitive(a), primitive(b)
-    if abs(right - left) > 0.125 * max(abs(left), abs(right)) or b > 2 * a and root * a < 0.5:
+        left, right = primitive(p), primitive(q)
+    if abs(right - left) > 0.125 * max(abs(left), abs(right)):
         return scale * ((right - left) / root)
-    # The two values cancel. With u = root*(x - c), exp(-rate*c^2) taken out of the part from c on leaves
-    # a smooth function that dies out by u = end. Each part has one sign: they meet at 1.
-    from _sage_quadrature import _integrate
-    cuts, total = [a, 1.0, b] if a < 1 < b else [a, b], mp.mpf(0)
-    for c, d in zip(cuts, cuts[1:]):
-        low = root * c
-        end = min(root * (width if len(cuts) == 2 else d - c), 42 / (low + _m.sqrt(low * low + 42)))
-        log = (lambda h, c=c: _m.log1p(c - 1 + h)) if 0.5 <= c <= 2 else lambda h, c=c: _m.log(c + h)
-        v = _integrate(lambda u: _m.exp(-u * (2 * low + u)) * log(u / root), 0.0, end, 0.0, 5e-14, 87, 6, "qag")[0]
-        with mp.workprec(80):
-            # (an exponent of -10^6 needs more digits than a double has)
-            power = exact[0] if c == 1 else exact[0] * exact[1]**2
-            total += mp.exp(-mp.mpf(str(power.n(90)))) * v
+
+    # The two values cancel. Every width and distance from 1 below is a difference of the exact ends, rounded once.
+    def power(c, v):
+        # (an exponent of -10^6 needs more digits than a double has)
+        return mp.exp(-mp.mpf(str((rate * c**2).n(90)))) * v
+
+    def part(c, d):
+        # From c to d, on one side of 1. With u = root*(x - c), what exp(-rate*c^2) leaves is smooth and dies out by u = end.
+        low, beyond = root * float(c), float(c - 1)
+        end = min(root * float(d - c), 42 / (low + _m.sqrt(low * low + 42)))
+        log = (lambda h: _m.log1p(beyond + h)) if abs(beyond) <= 0.5 else lambda h: _m.log(float(c) + h)
+        return power(c, _integrate(lambda u: _m.exp(-u * (2 * low + u)) * log(u / root), 0.0, end, 0.0, 5e-14, 87, 6, "qag")[0] / root)
+
+    one, below, above = _expr(1), float(1 - a), float(b - 1)
+    m = min(below, above)
     with mp.workprec(80):
-        return scale * total / root
+        if m <= 0:
+            parts = [part(a, b)]
+        elif m > 0.5 or r * m > 20:
+            parts = [part(a, one), part(one, b)]
+        else:
+            # The values at 1 - u and 1 + u together: each of the two terms is negative.
+            both = _integrate(lambda u: _m.exp(-r * u * u) * (_m.cosh(2 * r * u) * _m.log1p(-u * u) - 2 * _m.sinh(2 * r * u) * _m.atanh(u)),
+                              0.0, m, 0.0, 5e-14, 87, 6, "qag")[0]
+            parts, more = [power(one, both)], float(a + b - 2)
+            if more:
+                parts.append(part(2 - a, b) if more > 0 else part(a, 2 - b))
+        total = sum(parts)
+        if abs(total) < max(map(abs, parts)) / 256:
+            return None
+        return scale * total
 
 
 class _IntegrationPoint(float):
