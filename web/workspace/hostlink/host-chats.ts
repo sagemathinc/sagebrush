@@ -692,6 +692,17 @@ export class HostChats {
     if (was === "old") this.toldOld(p);
     return { was, text: p.text };
   }
+  /** …and one its host has, that waits there: the words are in the box first, so they're somewhere whatever the host says. */
+  async takeWaiting(conversation: string, id: string): Promise<{ was: Told; text: string } | null> {
+    const e = this.convs.get(conversation)?.thread.entries.find((x): x is UserEntry => x.kind === "user" && x.id === id);
+    if (e?.mode !== "queued" || this.sent.has(id)) return null;
+    const p: Sent = { conversation, id, text: e.text };
+    this.sent.set(id, p);
+    this.take(p);
+    const was = await this.tell(p);
+    // (as `next` has it for one that came all the same: told again, once it answers)
+    return { was, text: p.text };
+  }
   private take(p: Sent) { this.settled(p); delete p.at; p.doubt = false; p.taken = true; this.on.shared?.share(p, "taken"); this.unshow(p); this.on.back?.(p.conversation, p.text, p.mark); }
   private toldOld(p: Sent) { p.told = true; this.trim((x) => x.told); }
   /** The host is told that one was taken back, and the person if it turns out otherwise than they know. */
@@ -914,7 +925,9 @@ export class HostChats {
         } else if (p.state === "queued") {
           // (its turn was over before the agent had it: it isn't in that one, and waits below it)
           for (const x of t.entries) if (x.kind === "turn" && x.parts.some((q) => q.kind === "steer" && q.id === u.id)) x.parts = x.parts.filter((q) => !(q.kind === "steer" && q.id === u.id));
-          if (u.mode === "steer") { u.receipt = "queued"; if (typeof p.reason === "string") u.receipt_reason = p.reason; }
+          // (its host is about to update: it begins on it after)
+          if (p.reason === "update") { u.mode = "queued"; u.receipt_reason = "update"; delete u.receipt; delete u.settled; }
+          else if (u.mode === "steer") { u.receipt = "queued"; if (typeof p.reason === "string") u.receipt_reason = p.reason; }
           else u.mode = "queued";
         } else if (p.state === "started") {
           // (it waited, and its turn begins: the one the host names, with any others that waited)
@@ -985,6 +998,7 @@ export class HostChats {
 /** What a wake says, in one line: each watch's or sensor's own words start a line (what they quote never does: it's
  *  indented, or in quotes on the same line). fresh: a new session answers it, not the chat's agent. */
 export function wokenBy(text: string, fresh = false): string {
+  if (text.startsWith("[after the host's update]")) return "Went on after the host's update";
   const cut = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1)}…` : s), said: string[] = [], lines = text.split("\n");
   for (const [i, l] of lines.entries()) {
     const s = /^\[sensor s[0-9a-f]{8} ("(?:[^"\\]|\\.)*")\] (.*)$/.exec(l), w = !s && /^\[watch w[0-9a-f]{8}[^\]]*\] (.*)$/.exec(l);
@@ -1027,7 +1041,7 @@ function dropped(t: Thread, u: UserEntry) {
   while (u.ran && !t.entries.some((x) => x.kind === "turn" && x.turn_id === u.ran)) { const was = u.tried?.pop(); if (was) u.ran = was; else delete u.ran; }
   if (!u.tried?.length) delete u.tried;
   if (u.mode === "steer") { u.receipt = "rejected"; delete u.receipt_reason; }
-  else u.mode = "note";
+  else { u.mode = "note"; delete u.receipt_reason; }
 }
 /** A turn the host's log never finished: ended, with why. */
 function unfinished(turn: Turn, time: number) {
