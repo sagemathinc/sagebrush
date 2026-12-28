@@ -349,6 +349,13 @@ try {
   ok("LF-mem-less", (await memNow()).says === "Linux runs with 512 MB: this browser didn't give it more.", "less than was asked for: said", await memNow());
   await pickMem("0"); mm = await memNow();
   ok("LF-mem-auto", mm.kept === null && (await memSent()) === "[1024,0]", "back to the device's own: nothing kept", [mm, await memSent()]);
+  // (a sign-in, asked for while the person has the terminal open: the words on trust above it, and no line under it)
+  const trustThere = () => ev(`document.querySelector('.lp-trust').checkVisibility()`);
+  const status = async (short) => { await fe(`(__f.send({ status: { text: ${JSON.stringify(short)}, frac: null, short: ${JSON.stringify(short)} } }), true)`); await sleep(200); };
+  await status("Claude Code: sign in");
+  const during = [await trustThere(), (await memNow()).there];
+  await status("Claude Code ready");
+  ok("LF-mem-trust", JSON.stringify([during, [await trustThere(), (await memNow()).there]]) === "[[true,false],[false,true]]", "during a sign-in the words on trust are there and the memory line isn't; after it, the other way round", during);
   await fe(`(__f.send({ show: { on: false } }), true)`);
   await sleep(200);
   ok("LF-hide", await ev(`document.querySelector('#host-term').hidden && document.getElementById('lp-term-btn').getAttribute('aria-pressed') === 'false'`), "the frame's Hide hides the panel");
