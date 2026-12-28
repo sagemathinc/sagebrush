@@ -310,7 +310,11 @@ try {
       return { gh, calls };
     };
     const sleeps = [], logs = [];
+    // (another branch whose name ends in the stamp branch's ref, at another commit: ls-remote names it first)
+    const other = (to) => git(["push", "-q", "--force", "origin", `${to}:refs/heads/backup/refs/heads/core-api/auto`]);
     reset();
+    other(git(["commit-tree", "HEAD^{tree}", "-m", "another branch's commit"]));
+    ok(git(["ls-remote", "origin", "refs/heads/core-api/auto"]).split("\t")[1].startsWith("refs/heads/backup/"), "(the other branch is ls-remote's first row)");
     let { gh, calls } = lagGh(1);
     let r = stampCommit({ root: repo, env, git, gh, stamp: level8, sleep: (ms) => sleeps.push(ms), log: (m) => logs.push(m) });
     ok(r.action === "queued" && calls.filter((c) => c.includes("enablePullRequestAutoMerge")).length === 2, "head lag once: queued on the second try");
@@ -324,12 +328,13 @@ try {
     reset();
     sleeps.length = 0;
     let newer = null;
-    ({ gh, calls } = lagGh(1, () => { newer = git(["rev-parse", "HEAD^"]); git(["push", "-q", "--force", "origin", `${newer}:refs/heads/core-api/auto`]); }));
+    ({ gh, calls } = lagGh(1, () => { newer = git(["rev-parse", "HEAD^"]); other("HEAD"); git(["push", "-q", "--force", "origin", `${newer}:refs/heads/core-api/auto`]); }));
     refused(() => stampCommit({ root: repo, env, git, gh, stamp: level8, sleep: (ms) => sleeps.push(ms), log: () => {} }), /moved to [0-9a-f]{40} while queuing/, "head moved: not retried");
     ok(sleeps.length === 0 && branch() === newer && calls.filter((c) => c.includes("enablePullRequestAutoMerge")).length === 1, "head moved: no wait, no second try, and the newer head stays");
     reset();
     ({ gh, calls } = lagGh(1, undefined, "gh: GraphQL: Resource not accessible by integration"));
     refused(() => stampCommit({ root: repo, env, git, gh, stamp: level8, sleep: () => { throw new Error("no wait expected"); }, log: () => {} }), /couldn't be queued: gh: GraphQL: Resource not accessible/, "any other error: fails at once, no retry");
+    git(["push", "-q", "origin", "--delete", "refs/heads/backup/refs/heads/core-api/auto"]);
   }
   // 6. refusals
   reset();
