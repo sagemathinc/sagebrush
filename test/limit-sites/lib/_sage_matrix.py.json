@@ -249,10 +249,15 @@
   "owner": "linear algebra",
   "reason": "the memory guard of the tall integer Hermite transformation: a running total of its entries' bytes, updated at every pairwise step, against a quarter of the heap (_capacity.heap_figure), the typed SagebrushMemoryError past it"
  },
- "lib/_sage_matrix.py :: _ToNumPy.__mod__ :: raise TypeError(\"unsupported operand type(s) for %%: elements of %s and '%s'\" % (R, type(x).__name__)) #0": {
+ "lib/_sage_matrix.py :: _ToNumPy.__mod__ :: TypeError: unsupported operand type(s) for %: entries of Integer Ring and 'ndarray' #0": {
   "class": "none",
-  "owner": "Sage kernel",
-  "reason": "Sage's TypeError for operands without this operator; refuses nothing"
+  "owner": "Sage-mode matrices (entries and their ring)",
+  "reason": "a doctest's expected-exception line or a docstring; not a cap"
+ },
+ "lib/_sage_matrix.py :: _ToNumPy._no_operation :: raise TypeError(\"unsupported operand type(s) for %s: entries of %s and '%s'\" % (op, self.base_ring(), type(x).__name__)) #0": {
+  "class": "none",
+  "owner": "Sage-mode matrices (entries and their ring)",
+  "reason": "Sage's TypeError for operands whose rings don't meet, or a caught refusal that refuses nothing itself; not a cap"
  },
  "lib/_sage_matrix.py :: _allocation_allowance :: from _sage_ffmat import _heap_limit, _HEAP_SHARE #0": {
   "class": "2",

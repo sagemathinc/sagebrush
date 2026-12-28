@@ -1813,9 +1813,11 @@ def _coerced_eq(x, y):
     # to a linear tensor when a vector is the left side of its equation.
     if a is not None and a[0] == "vector" and getattr(type(y), "_milp_vector", False):
         return y._left_equality(x)
+    if type(y) is float and not y and a is not None and _characteristic(a[1]):
+        return not any(_entries(a[2]))
     if a is not None and (b is None or b[0] == "scalar") and _of_numpy(y):
         truth = type(y).__name__ in ("bool", "bool_")
-        if truth or a[0] == "vector" or len(a[2]) != a[3]:
+        if truth or a[0] == "vector" or len(a[2]) != a[3] or type(y).__name__[0] in "cf" and _characteristic(a[1]):
             # (no element of a ring of Sage's: the array of NumPy's comparisons; a number 0 is the zero of x's space)
             return not any(_entries(a[2])) if not truth and not y else _numpy_array(x) == y
         y = _sage_matrix._own_number(y)
@@ -2326,6 +2328,8 @@ class FFVector(_ToNumPy):
 
     def _order(self, o, op):
         """Compare with integral zero or a vector over a number field."""
+        if _of_numpy(o) and not o and type(o).__name__ not in ("bool", "bool_"):
+            o = 0
         if type(o) in (int, bool):
             from _sage_order import _relations
             return _integer_order(self, o, _relations[op])

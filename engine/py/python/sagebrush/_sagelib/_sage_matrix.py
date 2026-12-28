@@ -346,6 +346,8 @@ def _meet_symbolic(cls):
         def method(self, other):
             if not reflected and _of_numpy(other):
                 return _with_numpy(self, op, other)
+            if not reflected and _no_dimensions(other):
+                return NotImplemented  # (NumPy's operation with each entry)
             p = _symbolic_pair(self, other)
             if p is None:
                 p = _symbolic_and_number(self, other)
@@ -369,8 +371,17 @@ def _meet_symbolic(cls):
 
     @_ft.wraps(divide)
     def __truediv__(self, other):
-        if _of_numpy(other) and (other or hasattr(self, "nrows") or _parents._numpy_kind(type(other)) in ("int", "bool")):
-            return _with_numpy(self, _operator.truediv, other)
+        if _of_numpy(other):
+            kind, R = _parents._numpy_kind(type(other)), self.base_ring()
+            if not other and kind == "complex" and R is not _sa().SR and not R.characteristic():
+                nan = float("nan")
+                return self * _sa().CDF(nan, nan)
+            if other or hasattr(self, "nrows") or kind in ("int", "bool"):
+                return _with_numpy(self, _operator.truediv, other)
+            if R is _sa().ZZ or R is _sa().QQ:
+                return _sa().vector(_sa().RDF, list(self)) / other
+        elif _no_dimensions(other) and hasattr(self, "nrows"):
+            return NotImplemented
         p = _symbolic_pair(self, other) if _is_sr_scalar(other) else None
         if p is not None:
             return p[0] / other
@@ -527,6 +538,11 @@ def _of_numpy(x):
     return T.__module__ == "numpy" and T.__name__ != "ndarray" and _parents._numpy_kind(T) is not None
 
 
+def _no_dimensions(x):
+    """Whether x is a NumPy array of shape ()."""
+    return type(x).__name__ == "ndarray" and type(x).__module__ == "numpy" and x.shape == ()
+
+
 _FLOATING = {"_RealField": "f", "RealField_": "f", "RealDoubleField_": "f", "ComplexField_": "c", "ComplexDoubleField_": "c"}
 
 
@@ -583,11 +599,24 @@ def _numpy_array(v, dtype=None):
         for i, x in enumerate(xs):
             a[i] = x
     else:
+        real = _FLOATING.get(type(R).__name__) if getattr(R, "precision", int)() <= 53 else None
+        if xs and (real == "c" or R is _sa().QQ):
+            raise ValueError("setting an array element with a sequence: an entry of %s as a %s" % (R, dtype))
         a = numpy.array(xs, dtype=dtype)
+        if xs and not dtype.itemsize and kind in "US":
+            # (at least as wide as the strings of int64 or float64)
+            n = 21 if all(isinstance(x, int) for x in xs) else 32 if real else 0
+            if a.dtype.itemsize < numpy.dtype("%s%d" % (kind, n)).itemsize:
+                a = a.astype("%s%d" % (kind, n))
     return a.reshape(shape)
 
 
 _COMPARISONS = (_operator.eq, _operator.ne, _operator.lt, _operator.le, _operator.gt, _operator.ge)
+
+
+def _float_remainder(e, y):
+    """The remainder of NumPy's float64: NaN by 0."""
+    return float(e) % y if y else float("nan")
 
 
 class _ToNumPy:
@@ -600,37 +629,112 @@ class _ToNumPy:
             raise ValueError("Unable to avoid copy while creating an array as requested.")
         return _numpy_array(self, dtype)
 
+    if _sys.implementation.name == "cpython":
+        _array = __array__
+
+        @property
+        def __array__(self):
+            # (NumPy reads a real vector's own entries, whose strings have all their digits, and one without entries)
+            if not hasattr(self, "nrows") and (not len(self) or _FLOATING.get(type(self.base_ring()).__name__) == "f" and self.base_ring() is not _sa().RDF):
+                raise AttributeError("__array__")
+            return self._array
+
     def _with_numpy_number(self, op, x, reflected=False):
         """op(self, x), or op(x, self), for a NumPy scalar x: the array of the entries' results."""
         import numpy
         a = _numpy_array(self)
         if a.dtype.kind != "O":
             return op(x, a) if reflected else op(a, x)
-        x = x.item() if op in _COMPARISONS or not x else _own_number(x)
+        R, kind = self.base_ring(), _parents._numpy_kind(type(x))
+        if op is _operator.floordiv:
+            self._check_floors(x)
+        if R is _sa().SR and op in _COMPARISONS[2:] and a.size and (kind == "complex" and x or abs(x) == float("inf")):
+            self._no_operation("<", x)
+        if not x and op not in (*_COMPARISONS[:2], _operator.pow) and R.characteristic() and (kind != "complex" or op is not _operator.floordiv):
+            x = 0  # (a zero of any type is the ring's)
+        else:
+            x = x.item() if op in _COMPARISONS or not x else _own_number(x)
         r = [op(x, e) if reflected else op(e, x) for e in a.reshape(-1).tolist()]
         b = numpy.empty(len(r), dtype="bool" if op in _COMPARISONS else object)
         for i, e in enumerate(r):
             b[i] = e
         return b.reshape(a.shape)
 
+    def _no_operation(self, op, x):
+        raise TypeError("unsupported operand type(s) for %s: entries of %s and '%s'" % (op, self.base_ring(), type(x).__name__))
+
     def __mod__(self, x):
-        """The remainders of the entries by a NumPy number, in the same ring.
+        """The remainders of the entries by an integer or a NumPy number, in the same ring.
 
         EXAMPLES::
 
             sage: import numpy as np
-            sage: vector([5, 7]) % np.int64(3), matrix(QQ, [[1/2, 5]]) % np.int64(3)
-            ((2, 1), [2 2])
+            sage: vector([5, 7]) % np.int64(3), matrix(QQ, [[1/2, 5]]) % 3, vector(RDF, [3, 5]) % np.int64(2)
+            ((2, 1), [2 2], (1.0, 1.0))
+            sage: matrix([[1, 2]]) % np.array([1, 2])
+            Traceback (most recent call last):
+            ...
+            TypeError: unsupported operand type(s) for %: entries of Integer Ring and 'ndarray'
         """
-        if not _of_numpy(x) or _parents._numpy_kind(type(x)) == "bool":
-            return NotImplemented
-        R, c = self.base_ring(), _own_number(x)
-        if R.characteristic() or not hasattr(R(0), "__mod__"):
-            raise TypeError("unsupported operand type(s) for %%: elements of %s and '%s'" % (R, type(x).__name__))
-        r = [R(R(e) % c) for e in (self.list() if hasattr(self, "nrows") else self)]
-        return self.parent()(r)
+        sa, R, grid, name, y = _sa(), self.base_ring(), hasattr(self, "nrows"), type(x).__name__, x
+        xs = self.list() if grid else list(self)
+        if not xs:
+            return self.__copy__()
+        kind, array = _parents._numpy_kind(type(x)) or ("int" if isinstance(x, int) else None), False
+        if kind is None:
+            if type(x).__module__ != "numpy":
+                return NotImplemented
+            array = True
+            if _no_dimensions(x):
+                y, kind = x.item(), {"i": "int", "u": "int", "f": "float", "b": "bool"}.get(x.dtype.kind)
+        c = sa.Integer(int(y)) if kind == "int" else None
+        real = kind in ("int", "float", "bool")
+        r = None
+        if R is sa.ZZ:
+            small = all(-2 ** 63 <= e < 2 ** 63 for e in xs)
+            if c is not None:
+                r = [e % c for e in xs]
+            elif kind == "bool":
+                r = [0 if small else e % int(y) for e in xs]
+            elif real and small:
+                r = [_float_remainder(e, float(y)) for e in xs]
+                if all(e - e != 0 or e == int(e) for e in r):
+                    r = [int(e) for e in r]
+                else:
+                    r = None
+        elif R is sa.QQ or any(T.__name__ == "IntegerMod" for T in type(xs[0]).__mro__):
+            if name == "float64" and (y - y != 0 or y == int(y)):
+                c = int(y)
+            if c is not None and not array:
+                if not grid and R.characteristic() == 2 and abs(c) == 1:
+                    raise ArithmeticError("reduction modulo %s not defined" % c)
+                r = [R(R(e) % sa.Integer(c)) for e in xs]
+        elif R is sa.RDF:
+            if real and (array or _of_numpy(x)):
+                r = [_float_remainder(e, float(y)) for e in xs]
+        elif _FLOATING.get(type(R).__name__) == "f":
+            if c is not None and not array:
+                r = [e % c for e in xs]
+            elif name.startswith("float") and grid and R.precision() < 53:
+                r = [e % R(float(y)) for e in xs]
+            elif real and grid and R.precision() == 53 and (array or name in ("float64", "bool", "bool_")):
+                # (a vector over RR has NumPy's numbers as entries then, in Sage)
+                r = [_float_remainder(e, float(y)) for e in xs]
+        if r is None:
+            self._no_operation("%", x)
+        return self.parent()([R(e) for e in r])
 
-    def numpy(self, dtype=None):
+    def _check_floors(self, x):
+        # (no floors of quotients in SR or in a field GF(q) that isn't prime)
+        xs = self.list()
+        if xs and (self.base_ring() is _sa().SR or type(xs[0]).__name__ == "FiniteFieldElement"):
+            self._no_operation("//", x)
+
+    def __floordiv__(self, x):
+        self._check_floors(x)
+        return NotImplemented  # (NumPy's array of the quotients)
+
+    def numpy(self, dtype=Ellipsis):
         """The entries as NumPy's array: a matrix's as NumPy reads them, a vector's as they are.
 
         EXAMPLES::
@@ -641,8 +745,10 @@ class _ToNumPy:
             sage: vector(QQ, [1/2, 2]).numpy(), vector(RDF, [1/2, 2]).numpy()
             (array([1/2, 2], dtype=object), array([0.5, 2. ]))
         """
-        if dtype is None and not hasattr(self, "nrows") and self.base_ring() not in (_sa().RDF, _sa().CDF):
-            dtype = object
+        if dtype is Ellipsis:
+            dtype = None if hasattr(self, "nrows") or self.base_ring() in (_sa().RDF, _sa().CDF) else object
+        if dtype is None and self.base_ring() is _sa().CDF:
+            dtype = complex  # (without entries too)
         return _numpy_array(self, dtype)
 
 
@@ -665,7 +771,10 @@ def _with_numpy(m, op, x):
     if op is _operator.truediv:
         if not x and kind == "int":
             raise ZeroDivisionError("division by zero")
-    elif op is not _operator.mul:
+    elif op is _operator.mul:
+        if grid and not x and kind != "int" and m.base_ring().characteristic():
+            return m * 0 if m.nrows() == m.ncols() else m._with_numpy_number(op, x)
+    else:
         square = grid and m.nrows() == m.ncols()
         if not x and (not square or m.base_ring().characteristic()):
             return m.__copy__()
@@ -899,6 +1008,8 @@ def _integer_orders():
                 return _integer_order(self, int(other), op)
             if _of_numpy(other) and _parents._numpy_kind(type(other)) != "bool" and (hasattr(self, "nrows") or not other):
                 c = _own_number(other) if other else 0
+                if other and self.base_ring() is _sa().SR and _parents._numpy_kind(type(other)) == "complex":
+                    self._no_operation("<", other)
                 if not isinstance(c, int) and self.base_ring().characteristic():
                     raise TypeError("no order of a matrix over %s and %s" % (self.base_ring(), other))
                 return _integer_order(self if isinstance(c, int) else self.change_ring(c.parent()), c, op)
