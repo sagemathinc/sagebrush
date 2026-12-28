@@ -73,7 +73,7 @@ import { filesLocked, LOCKED_WHY, othersHere, OTHERS_WHY } from "../workspace/si
 import { filesToggle } from "../workspace/files-toggle";
 import { backToAgentsTab } from "../workspace/mode-switch";
 import { filesResize } from "../workspace/resize";
-import { freePath, nameOf, parentOf, splitExt, safeName } from "../workspace/paths";
+import { TRASH, freePath, nameOf, parentOf, splitExt, safeName, within as inside } from "../workspace/paths";
 import { followDeleted } from "../page/deleted-here";
 import { startMigrator } from "../workspace/migrator";
 import { showReloadNotice, showLossNotice, showBusyNotice, hideBusyNotice, showStaleNotice, showHistoryNotice } from "../workspace/notice";
@@ -1003,6 +1003,7 @@ function wsSave(id: string, d: BoardDoc, bridge?: string) {
         wsRev = out.rev;
         wsAt = d;
         logSave(out.late ? "written, entry late" : "written", d, epoch, wsRev);
+        dropPending(id, SESSION + ":"); // (from while it was in Trash, below)
         if (out.late) console.warn("workspace: a board's entry not updated after its save:", out.late);
         // (kept, without each version: said, as the notebook page says it)
         if (typeof out.saved === "string") showBusyNotice(out.saved);
@@ -1032,7 +1033,14 @@ function wsSave(id: string, d: BoardDoc, bridge?: string) {
         if (await adoptWrite(w, id)) { if (wsLatest.get(epoch) === d) wsLatest.delete(epoch); went(); dropPending(id, header + "\n"); }
         else await wsConflict(w, id, d, header, epoch);
       }
-      else throw e;
+      else {
+        // (the board journal, in Trash: this change is in the pending copy till it is out again, for Workspace.dropContents)
+        if (journalOn && inside((await w.pathOf("board", id)) ?? "/", TRASH)) {
+          const t = JSON.stringify(d);
+          try { if (t.length <= PENDING_MAX) localStorage.setItem(PENDING + id, header + "\n" + t); } catch (err) { console.warn("workspace:", err); }
+        }
+        throw e;
+      }
     }
   }).catch((e) => {
     // A conflict read can fail too. Keep the pending edit and let the next save try again.

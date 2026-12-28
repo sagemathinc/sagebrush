@@ -956,9 +956,12 @@ export function mountBrowser(container: HTMLElement, host: BrowserHost): Browser
     if (anchor !== null && !drawn.has(anchor)) anchor = null;
     paintSel();
   }
+  /** Of what was to be deleted for good, what wasn't (Workspace.emptyTrash's `kept`). */
+  const stayed = (kept: string[]) => (!kept.length ? [] : [kept.length === 1 ? `"${nameOf(kept[0])}" was changed after it was deleted: it's in ${nameOf(parentOf(kept[0])) || "Files"} now` : `${kept.length} files were changed after they were deleted: they're in Recovered now`]);
   async function emptyAll() {
     if (!confirm(emptyTrashQuestion((window as any).__SB_DESKTOP_APP__ === true))) return;
-    try { const n = await w.emptyTrash(); say(`${n} item${n === 1 ? "" : "s"} deleted for good`); } catch (e) { fail(e); }
+    const kept: string[] = [];
+    try { const n = await w.emptyTrash(undefined, undefined, kept); say([...(n || !kept.length ? [`${n} item${n === 1 ? "" : "s"} deleted for good`] : []), ...stayed(kept)].join(". ")); } catch (e) { fail(e); }
     refresh();
   }
   // (the storage meter, "34 MB used of 2.1 GB": opens the Storage panel; asked again at most every few seconds)
@@ -989,7 +992,8 @@ export function mountBrowser(container: HTMLElement, host: BrowserHost): Browser
       if (can("restore")) items.push(["Restore", () => w.restore(e.path).then((x) => say(`Restored to ${x.path}`)).catch(fail).then(refresh)]);
       if (can("emptyTrash")) items.push(...(items.length ? ["-" as const] : []), ["Delete for good…", () => {
         if (!confirm(`Delete "${nameOf(e.path)}" for good? This can't be undone.`)) return;
-        w.emptyTrash([e.path]).then(() => say(`"${nameOf(e.path)}" deleted for good`)).catch(fail).then(refresh);
+        const kept: string[] = [];
+        w.emptyTrash([e.path], undefined, kept).then((n) => say([...(n || !kept.length ? [`"${nameOf(e.path)}" deleted for good`] : []), ...stayed(kept)].join(". "))).catch(fail).then(refresh);
       }, "danger"]);
       if (!writable || !items.length) return;
       popup(at, items);

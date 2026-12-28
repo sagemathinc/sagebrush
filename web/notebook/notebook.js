@@ -4924,7 +4924,7 @@ export function createNotebook(root, opts = {}) {
   // (its record is gone, say: written again whole, over the revision this page has, though nothing has changed since)
   const saveAgain = () => { lastJson = null; return saved(); };
   // Whether `doc` has nothing but results that the last one saved hasn't.
-  const onlyResults = (mine, doc) => !!mine.synced && (mine.synced.meta.name ?? "") === (doc.name ?? "") && JSON.stringify(mine.synced.doc) === JSON.stringify(baseOf(doc.mode, doc.cells));
+  const onlyResults = (mine, doc) => !!mine.synced && (mine.synced.meta.name ?? "") === (doc.name ?? "") && JSON.stringify(mine.synced.meta.metadata ?? {}) === JSON.stringify(doc.metadata ?? {}) && JSON.stringify(mine.synced.doc) === JSON.stringify(baseOf(doc.mode, doc.cells));
   async function saved() {
     for (let i = 0; i < 5; i++) {
       flush();

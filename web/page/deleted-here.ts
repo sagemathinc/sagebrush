@@ -22,7 +22,8 @@ export function followDeleted(w: Workspace, shown: () => Shown | null, said: (te
     if (!bar) {
       bar = Object.assign(document.createElement("div"), { id: "sb-deleted" });
       bar.setAttribute("role", "status");
-      bar.style.cssText = "position:fixed;left:50%;transform:translateX(-50%);top:44px;z-index:60;max-width:min(720px,94vw);background:#fff8e1;color:#5d4200;border:1px solid #e0b84a;border-radius:6px;padding:6px 12px;font:14px/1.4 system-ui,sans-serif;display:flex;gap:10px;align-items:center";
+      // (on a phone below, where it covers no menu)
+      bar.style.cssText = `position:fixed;left:50%;transform:translateX(-50%);${matchMedia("(max-width: 640px)").matches ? "bottom:calc(84px + env(safe-area-inset-bottom));width:max-content" : "top:44px"};z-index:60;max-width:min(720px,94vw);background:#fff8e1;color:#5d4200;border:1px solid #e0b84a;border-radius:6px;padding:6px 12px;font:14px/1.4 system-ui,sans-serif;display:flex;gap:10px;align-items:center`;
       bar.append(document.createElement("span"), document.createElement("button"));
       document.body.append(bar);
     }

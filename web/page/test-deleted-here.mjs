@@ -53,6 +53,16 @@ try {
   await nb(ref);
   await O.ev(`${W}.remove("/one.ipynb").then(() => true)`);
   ok("DH-said", await P.seen(`/it's in Trash/.test(${BAR}?.innerText)`), "a notebook deleted in another tab: its page says so");
+  {
+    // (on a phone: over none of the page's menus)
+    const Q = await tab();
+    await Q.send("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 1, mobile: true });
+    await Q.go("/?nb=" + encodeURIComponent(ref)); await Q.until(`!!${BAR}`);
+    const r = await Q.ev(`(() => { const r = ${BAR}.getBoundingClientRect(); return { top: r.top, bottom: r.bottom, left: r.left, right: r.right, over: [...document.querySelectorAll("button, select, a")].filter((b) => b.checkVisibility() && !${BAR}.contains(b)).filter((b) => { const q = b.getBoundingClientRect(); return q.width && q.left < r.right && q.right > r.left && q.top < r.bottom && q.bottom > r.top; }).map((b) => (b.id || b.className || b.textContent).slice(0, 40)) }; })()`);
+    ok("DH-phone", r.left >= 0 && r.right <= 390 && r.bottom <= 844 && !r.over.length, "on a phone it covers no button", r);
+    if (process.env.SHOT) { const { writeFileSync } = await import("node:fs"); writeFileSync(process.env.SHOT, Buffer.from((await Q.send("Page.captureScreenshot", { format: "png" })).data, "base64")); }
+    await Q.go("about:blank");
+  }
   await sleep(800);
   ok("DH-stays", (await at("notebook", ref)) === "/Trash/one.ipynb", "…and only shown, it stays in Trash", await at("notebook", ref));
   await press(P);
@@ -201,7 +211,7 @@ try {
     if (!open) await away();
     await empty();
     const p = await at("notebook", id);
-    ok(open ? "DH-written-nb" : "DH-written-nb-closed", p === "/Recovered/w.ipynb" && (await text(p)) === "w = 12", `a notebook written in while it's in Trash, ${open ? "still open" : "closed since"}, and Trash emptied: in Recovered, with that`, [p, p && await text(p)]);
+    ok(open ? "DH-written-nb" : "DH-written-nb-closed", p === "/Recovered/w.ipynb" && (await text(p)) === "w = 12" && (await gone(id)).history > 0, `a notebook written in while it's in Trash, ${open ? "still open" : "closed since"}, and Trash emptied: in Recovered, with that and its history`, [p, p && await text(p), await gone(id)]);
     if (open) {
       const back = await P.seen(`!${BAR} && (${SAVED})`);
       await caret(); await P.type("3");
@@ -222,6 +232,27 @@ try {
     await away(); await trash("/b1.ipynb"); await empty();
     const [ga, gb] = [await gone(a), await gone(b)];
     ok("DH-unwritten-nb", !(await at("notebook", a)) && !(await at("notebook", b)) && !ga.nb && !gb.nb, "one only looked at in Trash, and one put back with what was written, then deleted again: gone", [await at("notebook", a), await at("notebook", b), ga, gb]);
+  }
+  {
+    // (only a setting of its own changed there; and Recovered a file of the person's: beside that)
+    const id = await make("/fig.ipynb", "nb", "g = 1");
+    await nb(id); await trash("/fig.ipynb"); await P.until(`!!${BAR}`);
+    await P.ev(`(window.sagebrush.notebook.setFigures("png"), true)`); await sleep(1500); await away();
+    await O.ev(`(async () => { if (await ${W}.stat("/Recovered")) await ${W}.remove("/Recovered"); await ${W}.create("/Recovered", { content: new TextEncoder().encode("mine") }); return true; })()`);
+    await empty();
+    const p = await at("notebook", id), f = p && await O.ev(`${W}.read(${J(p)}).then((r) => r.content.metadata?.sagebrush?.figures)`);
+    ok("DH-written-figures", p === "/fig.ipynb" && f === "png", "its Figures changed in Trash, and Trash emptied, a file named Recovered being there: kept, beside that file", [p, f]);
+    if (p) await trash(p);
+    await trash("/Recovered"); await empty();
+  }
+  // (a folder with one written in there: put back, or that one alone taken out, and deleted again: gone)
+  for (const how of ["restore", "takeOut"]) {
+    const id = await make("/fo/in/f.ipynb", "nb", "f = 1");
+    await trash("/fo");
+    const marked = await O.ev(`${W}.typedInTrash(${J(id)}).then(async () => { const t = await ${W}.pathOf("notebook", ${J(id)}); await ${how === "restore" ? `${W}.restore("/Trash/fo")` : `${W}.takeOut("notebook", ${J(id)})`}; return t; })`);
+    const back = await at("notebook", id);
+    await trash("/fo"); await empty();
+    ok("DH-folder-" + how, marked === "/Trash/fo/in/f.ipynb" && back === "/fo/in/f.ipynb" && !(await at("notebook", id)) && !(await gone(id)).nb, `a folder with a notebook written in while it was in Trash, ${how === "restore" ? "put back" : "and that one alone taken out"}, and deleted again: gone, all of it`, [marked, back, await at("notebook", id)]);
   }
   for (const open2 of [true, false]) {
     ref = await make("/w.board.json", "board", "one");
@@ -246,6 +277,16 @@ try {
     }
     await trash(p); await empty();
     ok(open2 ? "DH-written-board-off" : "DH-written-board-closed-off", (await at("board", ref)) === null && !(await gone(ref)).kept.some((k) => /pending/.test(k)), "…deleted there, and Trash emptied: gone", [await at("board", ref), await gone(ref)]);
+  }
+  for (const newer of [false, true]) {
+    // (a board written in in Trash, its page closed; put back, with a change made there by another or not; deleted again)
+    ref = await make("/bk/x.board.json", "board", "one");
+    await open(); await trash("/bk"); await P.until(`!!${BAR}`); await write(" two"); await leave(); await sleep(500); await away();
+    const had = (await gone(ref)).kept.some((k) => /pending/.test(k));
+    await O.ev(`${W}.restore("/Trash/bk").then(() => true)`);
+    if (newer) await O.ev(`${W}.read("/bk/x.board.json").then((r) => { (r.content.nodes ?? r.content.pages[0].nodes)[0].text = "newer"; return ${W}.write("/bk/x.board.json", r.content, { base: r.rev }); }).then(() => true)`);
+    await trash("/bk"); await empty();
+    ok("DH-board-back" + (newer ? "-newer" : ""), had && (await at("board", ref)) === null, `a board written in in Trash, put back${newer ? ", changed there" : ""} and deleted again: gone`, [had, await at("board", ref), await gone(ref)]);
   }
   {
     ref = await make("/u.board.json", "board", "one");
@@ -339,6 +380,30 @@ try {
     const p = await settled(async () => !!(await at("notebook", id)), true) && await at("notebook", id);
     const got = await settled(() => text(p), "x=12345"); await sleep(1500);
     ok("DH-journal", on && journaled && got === "x=12345" && (await text(p)) === "x=12345" && (await P.ev(`[...document.querySelectorAll("#cells .cell textarea")].map((t) => t.value).join("|")`)) === "x=12345", "with sync's journal: kept again with what is typed around it, each letter once", [on, journaled, p, got, await text(p)]);
+  }
+
+  // (and a board: written in in Trash, its page still open or closed since, and Trash emptied, or it put back)
+  await O.ev(`(async () => { const db = await new Promise((ok, no) => { const r = indexedDB.open("sagebrush-workspace"); r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); }); await new Promise((ok, no) => { const t = db.transaction("meta", "readwrite"); t.objectStore("meta").put({ v: 1, active: true }, "journal"); t.oncomplete = ok; t.onerror = () => no(t.error); }); db.close(); return true; })()`);
+  await O.go("/agents/?ui=next&chat&setup=0"); await O.until(`!!${W}`);
+  for (const how of ["open", "closed", "back"]) {
+    ref = await make(`/jb-${how}.board.json`, "board", "one");
+    await open();
+    const on = await P.seen(`!!window.sagebrush.boardJournal?.()`);
+    await write("!"); await leave(); const first = await settled(() => text(`/jb-${how}.board.json`), "one!");
+    await trash(`/jb-${how}.board.json`); await P.until(`!!${BAR}`);
+    await write(" two"); await leave(); await sleep(1000);
+    if (how !== "open") await away();
+    if (how === "back") { await O.ev(`${W}.restore("/Trash/jb-back.board.json").then(() => true)`); await open(); } else await empty();
+    const p = await at("board", ref), got = p && await settled(() => text(p), "one! two");
+    ok("DH-journal-board-" + how, on && first === "one!" && p === (how === "back" ? "/jb-back.board.json" : `/Recovered/jb-${how}.board.json`) && got === "one! two", `with sync's journal: a board written in in Trash, ${how === "back" ? "put back and opened" : `Trash emptied, its page ${how === "open" ? "still open" : "closed since"}`}: with that`, [on, first, p, got, await gone(ref)]);
+    if (how === "open") {
+      await P.until(`!${BAR}`); await sleep(500); await write(" three"); await leave();
+      const l = async () => (await O.ev(`${W}.list("/", { recursive: true }).then((l) => l.map((e) => e.path).filter((x) => x.includes("jb-open")))`));
+      ok("DH-journal-board-on", (await settled(() => text(p), "one! two three")) === "one! two three" && (await l()).length === 1, "…and its page goes on in it", [await text(p), await l()]);
+    }
+    const n = await O.ev(`${W}.list("/", { recursive: true }).then((l) => l.map((e) => e.path).filter((x) => x.includes("jb-${how}")).length)`);
+    if (n !== 1) ok("DH-journal-board-one-" + how, false, "one file", n);
+    await away();
   }
 
   ok("DH-no-errors", !errors.length, "no page exceptions", errors);
