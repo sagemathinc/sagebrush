@@ -156,3 +156,69 @@ for x in X:
     show(("uv",repr(x)),lambda:np.sort(np.unique_values(x))); show(("us",repr(x)),lambda:np.sort(np.unique(x,sorted=False)))
 r=np.unique_all(A([1])); print(r._fields,type(r).__name__,type(r).__module__,np.unique_counts([1])._fields,np.unique_inverse([1])._fields)
 show("us2",lambda:np.unique(A([3,1,3]),return_counts=True,sorted=False)); show("us3",lambda:np.unique(A([3,1,3]),False,False,False,None,sorted=True)); show("us4",lambda:np.unique([1],False,False,False,None,True))
+
+
+# ---- the first reader's cases
+def typed(f):
+    r = f()
+    return r, type(r).__name__, r.dtype.str if hasattr(r, "dtype") else None, np.asarray(r).flatten(order="K").tolist() if isinstance(r, (np.ndarray, np.matrix)) else None
+
+
+O = np.empty(2, object)
+O[0], O[1] = [1, 2], [3, 4]
+CHOICES = {"objects": np.array([1, "red"], object), "lists": O, "U6": np.array(["a", "b"], "U6"), "be": np.array([[1, 2], [3, 4]], ">i4"),
+           "list be": [np.array([1, 2], ">i4"), np.array([3, 4], ">i4")], "matrix": np.matrix([[1, 2], [3, 4]]), "matrices": [np.matrix([[1, 2]]), np.matrix([[3, 4]])],
+           "U list": [np.array("a", "U6"), "b"], "0d": np.array(5), "none": np.zeros((0, 2)), "tuple": (1, 2.5), "3d": np.arange(8).reshape(2, 2, 2), "range": range(2),
+           "str": "ab", "dict": {0: 5, 1: 6}, "F": np.asfortranarray([[1, 2], [3, 4]]), "None": [None, 1], "i1": np.array([1, 2], "i1"), "objects in a list": [O, O]}
+INDEX = {"list": [0, 1], "1": 1, "F": np.asfortranarray([[0, 0], [1, 0]]), "matrix": np.matrix([[0, 1]]), "bool": [True, False], "be": np.array([0, 1], ">i4"), "int32": np.int32(1)}
+for c, x in CHOICES.items():
+    for i, a in INDEX.items():
+        show("choose %s by %s" % (c, i), lambda: typed(lambda: np.choose(a, x)))
+        if i in ("F", "matrix"):
+            show("choose %s by %s, method" % (c, i), lambda: typed(lambda: a.choose(x)))
+show("choose of an iterator", lambda: np.choose([0, 1], (i for i in range(3))))
+for f in (np.unique_all, np.unique_counts, np.unique_inverse):
+    show(f.__name__ + "'s class", lambda: isinstance(f([1]), type(f([2]))))
+
+
+def npy(shape, descr, data):
+    h = repr({"descr": descr, "fortran_order": False, "shape": shape}).encode().ljust(117) + b"\n"
+    return b"\x93NUMPY\x01\x00" + len(h).to_bytes(2, "little") + h + data
+
+
+for shape, descr, data in (((2,), "<U1", "00d8000000dc0000"), ((2,), "<U2", "00d800006100000000dc000062000000"), ((2,), "<U2", "6100000000d8000000dc000062000000")):
+    show("npy %s" % data, lambda: (lambda a: (a, a.dtype.str))(np.load(io.BytesIO(npy(shape, descr, bytes.fromhex(data))))))
+buf = io.BytesIO()
+np.savez(buf, x=[0], y=[1])
+
+
+def archive(old, new, count, key):
+    z = np.load(io.BytesIO(buf.getvalue().replace(old, new, count)))
+    try:
+        r = z[key]
+    except Exception as e:  # (zipfile's BadZipFile, here a ValueError)
+        r = str(e)
+    return z.files, len(z), list(z.keys()), [v.tolist() for v in z.values()] if count > 1 else None, r
+
+
+show("another name in the archive", lambda: (archive(b"x.npy", b"z.npy", 1, "x"), archive(b"x.npy", b"z.npy", 1, "y")))
+show("a name twice", lambda: archive(b"y.npy", b"x.npy", 2, "x"))
+end = os.path.join(tempfile.mkdtemp(), "a.npz")
+np.savez(end, x=1)
+
+
+def closed_twice():
+    z = np.load(end)
+    return z["x"], z.close(), z.close(), z.files
+
+
+show("closed twice", closed_twice)
+
+
+def matrix_to_file(**kw):
+    np.matrix([[1, 2], [3, 4]], dtype="i2").tofile(end, **kw)
+    with open(end, "rb") as f:
+        return f.read()
+
+
+show("a matrix to a file", lambda: (matrix_to_file(), matrix_to_file(sep=",")))

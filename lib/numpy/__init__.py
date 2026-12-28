@@ -10932,7 +10932,9 @@ def _m_put(self, indices, values, mode="raise"):
 
 def _m_choose(self, *choices, out=None, mode="raise"):
     from numpy._manip import choose
-    return choose(self, choices[0] if len(choices) == 1 else choices, out, mode)
+    choices = choices[0] if len(choices) == 1 else choices
+    len(choices)  # (the method's error for one without a length)
+    return choose(self, choices, out, mode)
 
 
 def _m_partition(self, kth, axis=-1, kind="introselect", order=None):
@@ -11177,7 +11179,7 @@ def _m_tobytes(self, order="C"):
         self = _ravel_order(self, order)
         _np._admit_work(self.nbytes * 2, "tobytes")
         n = self.itemsize // 4
-        return "".join(v.ljust(n, "\0") for v in self.ravel().tolist()).encode("utf-32-le", "surrogatepass")
+        return b"".join([v.ljust(n, "\0").encode("utf-32-le", "surrogatepass") for v in self.ravel().tolist()])
     return _np._tobytes(self.T if _bytes_order(self, order) == "F" else self)
 
 
