@@ -15131,6 +15131,19 @@ newBuiltinModule("_numpy", (m) => {
   });
   fn("copy_k", (a: any) => (a instanceof StrArray ? strCopy(a, a.dt, "K") : a instanceof ObjArray ? objCopy(a, "K") : copyK(asarray(a))));
   // raw bytes in and out (little-endian, or '>' dtypes byte-swapped)
+  // (the operands joined, the result's axes laid out in memory in the order of the operands' strides, NumPy's
+  // PyArray_ConcatenateArrays (PyArray_CreateMultiSortedStridePerm, numpy/_core/src/multiarray/shape.c): joined with their
+  // axes in that order, which are then put back; given: the operands as they were before they had one type)
+  const joined = (arrs: any[], given: any[], axis: any, join: (arrs: any[], axis: number) => any): any => {
+    const nd = arrs.length ? arrs[0].ndim : 0, at = intNum(axis), ax = at < 0 ? at + nd : at;
+    if (nd < 2 || ax < 0 || ax >= nd || arrs.some((a) => a.ndim !== nd) || given.every((a) => a.size && a.isC())) return join(arrs, at);
+    const perm = joinedOrder(given);
+    if (perm.every((p, i) => p === i)) return join(arrs, at);
+    concatShapes(arrs.map((a) => a.shape), ax);
+    const r = join(arrs.map((a) => tr(a, perm)), perm.indexOf(ax)), back = perm.map((_, i) => perm.indexOf(i));
+    [r.shape, r.strides] = [back.map((i) => r.shape[i]), back.map((i) => r.strides[i])];
+    return r;
+  };
   fn("frombuffer", (buffer: any, dtype: any = null, count: any = -1, offset: any = 0) => {
     const dt = toDtype(dtype);
     const custom = Ty.pyExporter(buffer) ? buffer : undefined;
@@ -15199,6 +15212,8 @@ newBuiltinModule("_numpy", (m) => {
     if (fpWatch && fpCasts === before) fpCast(x, out);
     return out instanceof NDArray ? scalarMethod(a, out) : out;
   }));
+  // (the new array make() gives, for elements of arrs to be moved into: one of bytes where they are integers in bytes)
+  fn("empty_moved", (make: any, arrs: any[]) => (arrs.some((a) => a instanceof NDArray && isRawWide(a)) ? moved(() => Obj.callObj(make, [])) : Obj.callObj(make, [])));
   fn("nonzero", (a: any) => tuple(nonzero(isO(a) ? objTruth(a) : loopArray(asarray(a)))));
   // (c: the result C-contiguous, as NumPy's dot of more than two dimensions allocates it, its sums not gemv's; d:
   // "dot", the 1-D and 2-D products of NumPy's dot; "plain", each sum in order, not gemv's (MATLAB's mtimes))
@@ -15212,30 +15227,32 @@ newBuiltinModule("_numpy", (m) => {
     if (isO(a) || isO(b)) return objMatmul(a, b);
     return matmul(a, b, !c, k === "dot" || k === "vdot" ? k : c || k === "plain" ? "none" : "matmul");
   });
-  fn("concatenate", (arrays: any, axis: any = 0) => {
+  // (from: the operands as they were before a cast, whose strides order the result)
+  fn("concatenate", (arrays: any, axis: any = 0, from: any = null) => {
     // Discover each input once, retaining protocol results and inferred
     // object arrays. Only implicit bytes can promote to Unicode.
     const inputs = O.toArray(arrays).map(asOperand);
     const xs = inputs.map((x: any) => anyArray(x) ? x : fromPy(x, null, undefined, true));
     promoteBytes(inputs, xs);
+    const given = from === null ? xs : O.toArray(from);
     if (xs.some(isO)) {
       // With no Unicode or actual object operand the common dtype is
       // bytes. Apply the same refusal as an explicit request for 'S'.
       if (xs.every((x: any, i: number) => !isO(x) || byteInput(inputs[i], x))) toDtype("S");
       if (axis === null) return objConcat(xs.map((x: any) => objReshape(objOperand(x), [x.size])), 0);
-      return objConcat(xs, intNum(axis));
+      return joined(xs.map(objOperand), given, axis, objConcat);
     }
     if (xs.some(isS)) {
       for (const x of inputs) checkTextPromotion(pyScalar(x));
       const sa = xs.map((x: any) => isS(x) ? x : numToStr(x, strDtype(0)));
       if (axis === null) return strConcat(sa.map((a: StrArray) => strReshape(a, [a.size])), 0);
-      return strConcat(sa, intNum(axis));
+      return joined(sa, given, axis, strConcat);
     }
     const as: NDArray[] = xs.map((x: any) => asarray(x));
     return keepWide(as, () => {
       const arrs = as.map(wideArray);
       if (axis === null) return concat(arrs.map(ravel), 0);
-      return concat(arrs, intNum(axis));
+      return joined(arrs, given, axis, concat);
     });
   });
   // (lib/numpy's hstack (vert false) and vstack (vert true) with no dtype, when every item is a float64 operand that
@@ -15284,7 +15301,7 @@ newBuiltinModule("_numpy", (m) => {
       const s = arrs[i].shape;
       if (s.length !== s0.length || (s.length === 2 && s[1] !== s0[1])) return null;
     }
-    return concat(arrs, 0);
+    return s0.length === 2 && joinedOrder(arrs).some((p, i) => p !== i) ? null : concat(arrs, 0);
   });
   fn("broadcast_to", (a: any, shape: any, writeable = false) => {
     // Only broadcast_arrays allows writes, and only over a writeable source.
@@ -16224,6 +16241,32 @@ newBuiltinModule("_numpy", (m) => {
   });
 });
 
+// (the axes, outermost first, in the order of the arrays' strides, where they agree; C order where nothing decides)
+function joinedOrder(arrs: { shape: number[]; strides: number[] }[]): number[] {
+  const nd = arrs[0].shape.length, perm = arrs[0].shape.map((_, i) => i);
+  for (let i0 = 1; i0 < nd; i0++) {
+    const p = perm[i0];
+    let to = i0;
+    for (let i1 = i0 - 1; i1 >= 0; i1--) {
+      const q = perm[i1];
+      let unclear = true, swap = false;
+      for (const a of arrs) {
+        if (a.shape[p] === 1 || a.shape[q] === 1) continue;
+        if (Math.abs(a.strides[p]) <= Math.abs(a.strides[q])) swap = false;
+        else if (unclear) swap = true;
+        unclear = false;
+      }
+      if (unclear) continue;
+      if (!swap) break;
+      to = i1;
+    }
+    if (to !== i0) {
+      perm.splice(i0, 1);
+      perm.splice(to, 0, p);
+    }
+  }
+  return perm;
+}
 function concat(arrs: NDArray[], axis: number): NDArray {
   if (arrs.length === 0) raise(T.ValueError, "need at least one array to concatenate");
   const nd = arrs[0].ndim;

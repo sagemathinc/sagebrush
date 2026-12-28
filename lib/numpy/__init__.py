@@ -6979,7 +6979,7 @@ def _concatenate_to(arrays, axis, out, dtype, casting):
     if r is None:
         # (each operand by itself: a common type would have made the ints beside floats 1.0 before they are strings)
         native = to if to.isnative else to.newbyteorder("=")
-        r = _np.concatenate([a if a.dtype == native else a.astype(native, copy=False) for a in arrays], axis)
+        r = _np.concatenate([a if a.dtype == native else a.astype(native, copy=False) for a in arrays], axis, arrays)
         if native is not to:
             r = r.astype(to)
     return _out(r, out)
@@ -7003,26 +7003,6 @@ def _r_linspace(start, stop, num):
     dt = result_type(start, stop, float(num))
     with errstate(over="ignore", invalid="ignore"):
         return _inexact_linspace(start, stop, num, True, dt)[0]
-
-
-def _index_join(arrays, axis):
-    # Concatenation chooses the common memory order of the operands. Join
-    # in that order, then restore the logical axes without another copy.
-    nd = arrays[0].ndim if arrays else 0
-    if nd <= 1 or not -nd <= axis < nd:
-        return concatenate(arrays, axis=axis)
-    axis %= nd
-    shape = arrays[0].shape
-    for a in arrays:
-        if a.ndim != nd or a.shape[:axis] + a.shape[axis + 1:] != shape[:axis] + shape[axis + 1:]:
-            # Keep dimension numbers in diagnostics in the original order.
-            return concatenate(arrays, axis=axis)
-    strides = [[s if d != 1 else 0 for d, s in zip(a.shape, a.strides)] for a in arrays]
-    perm = _iter_order(nd, strides)[::-1]
-    if perm == list(range(nd)):
-        return concatenate(arrays, axis=axis)
-    out = concatenate([a.transpose(perm) for a in arrays], axis=perm.index(axis))
-    return _np._own(out.transpose([perm.index(i) for i in range(nd)]), True)
 
 
 class _AxisConcatenator:
@@ -7100,7 +7080,7 @@ class _AxisConcatenator:
                     objs[i] = array(obj, copy=None, subok=True, ndmin=ndmin, dtype=final_dtype)
                 elif obj.dtype != final_dtype:
                     objs[i] = _cast_k(obj, final_dtype)
-        return _index_join(objs, axis)
+        return concatenate(objs, axis=axis)
 
     def __len__(self):
         return 0
@@ -7711,10 +7691,11 @@ def tile(A, reps):
         raise ValueError("array is too big; `arr.size * arr.dtype.itemsize` is larger than the maximum possible size.")
     if size >= 1 << 28:
         empty(shape, A.dtype)  # (whether there is room for it)
+    A = ascontiguousarray(A)
     for ax, r in enumerate(reps):
         if r != 1:
             A = _of_dtype(_copies(A, r, ax), A.dtype)
-    return A
+    return A.reshape(shape)  # (C order, a view of a new array, as NumPy's last step gives)
 
 
 def _copies(a, n, axis):
@@ -7770,13 +7751,19 @@ def roll(a, shift, axis=None):
     total = {}
     for s, ax in zip(shifts, axes):
         total[ax] = total.get(ax, 0) + int(s)  # (as NumPy's: a float shift truncated)
-    for ax, s in total.items():
-        n = a.shape[ax]
-        if n == 0:
-            return a.copy()
-        k = s % n
-        a = take(a, concatenate([arange(n - k, n), arange(0, n - k)]), axis=ax)
-    return a if total else a.copy()
+    if _builtins.any(a.shape[ax] == 0 for ax in total):
+        return a.copy()
+    # (into an array laid out like a, block by block)
+    r = _np.empty_moved(lambda: empty_like(a), [a])
+    blocks = [((), ())]
+    for ax in range(a.ndim):
+        n, k = a.shape[ax], total.get(ax, 0)
+        k = k % n if k else 0
+        pairs = [(slice(None), slice(None))] if not k else [(slice(None, n - k), slice(k, None)), (slice(n - k, None), slice(None, k))]
+        blocks = [(x + (p,), y + (q,)) for x, y in blocks for p, q in pairs]
+    for x, y in blocks:
+        r[y] = a[x]
+    return r
 
 
 def rot90(m, k=1, axes=(0, 1)):
@@ -7864,48 +7851,102 @@ def append(arr, values, axis=None):
     return concatenate([arr, values], axis=axis)
 
 
-def insert(arr, obj, values, axis=None):
-    arr = asarray(arr)
+def _inserted_into(arr, axis):
+    # (insert's and delete's operand and axis: raveled without one, which is the last axis of a matrix's ravel)
+    given, arr = arr, asarray(arr)
+    order = "F" if arr.flags.fnc else "C"
     if axis is None:
-        arr, axis = arr.ravel(), 0
-    axis = _normalize_axis_index(axis, arr.ndim)
-    n = arr.shape[axis]
-    obj = _scalar_arg(obj)
-    if obj < -n or obj > n:
-        raise IndexError(f"index {obj} is out of bounds for axis {axis} with size {n}")
-    i = obj if obj >= 0 else obj + n
-    before = take(arr, arange(0, i), axis)
-    after = take(arr, arange(i, n), axis)
-    v = asarray(values, arr.dtype)
-    if v.ndim < arr.ndim:
-        s = list(arr.shape)
-        s[axis] = 1 if v.ndim == 0 else v.shape[0]
-        v = broadcast_to(v.reshape(s) if v.ndim else v, s)
-    return _of_dtype(concatenate([before, v, after], axis=axis), arr.dtype)
+        if arr.ndim != 1:
+            arr = arr.ravel()
+        axis = arr.ndim - 1
+    else:
+        axis = _normalize_axis_index(axis, arr.ndim)
+    return given, arr, axis, order
+
+
+def insert(arr, obj, values, axis=None):
+    # (after NumPy's lib/_function_base_impl.py, BSD-3-Clause)
+    given, arr, axis, order = _inserted_into(arr, axis)
+    n, shape, at = arr.shape[axis], list(arr.shape), (slice(None),) * axis
+    if isinstance(obj, slice):
+        indices = arange(*obj.indices(n), dtype=intp)
+    elif type(obj) is _builtins.int:
+        indices = None
+    else:
+        indices = array(obj)
+        if indices.dtype.kind == "b":
+            if obj.ndim != 1:
+                raise ValueError("boolean array argument obj to insert must be one dimensional")
+            indices = flatnonzero(indices)
+        elif indices.ndim > 1:
+            raise ValueError("index array argument obj to insert must be one dimensional or scalar")
+    if indices is None or indices.size == 1:
+        i = obj if indices is None else indices.item()
+        if i < -n or i > n:
+            raise IndexError(f"index {obj} is out of bounds for axis {axis} with size {n}")
+        values = array(values, copy=None, ndmin=arr.ndim, dtype=arr.dtype)
+        if not hasattr(type(i), "__index__"):
+            raise TypeError("slice indices must be integers or None or have an __index__ method")
+        i = i + n if i < 0 else i
+        if indices is None or indices.ndim == 0:
+            values = moveaxis(values, 0, axis)
+        more = values.shape[axis]
+        shape[axis] += more
+        new = _np.empty_moved(lambda: empty(shape, arr.dtype, order), [arr, values])
+        new[at + (slice(None, i),)] = arr[at + (slice(None, i),)]
+        new[at + (slice(i, i + more),)] = values
+        new[at + (slice(i + more, None),)] = arr[at + (slice(i, None),)]
+        return _method_result(given, new)
+    if indices.size == 0 and not isinstance(obj, ndarray):
+        indices = indices.astype(intp)
+    indices[indices < 0] += n
+    more = len(indices)
+    indices[indices.argsort(kind="stable")] += arange(more)
+    shape[axis] += more
+    old = ones(shape[axis], dtype=bool_)
+    old[indices] = False
+    if arr.dtype.kind != "O":  # (a list written into an array of objects is one object an element where it can be)
+        values = array(values, copy=None, dtype=arr.dtype)
+    new = _np.empty_moved(lambda: empty(shape, arr.dtype, order), [arr, values])
+    new[at + (indices,)] = values
+    new[at + (old,)] = arr
+    return _method_result(given, new)
 
 
 def delete(arr, obj, axis=None):
-    arr = asarray(arr)
-    if axis is None:
-        arr, axis = arr.ravel(), 0
-    axis = _normalize_axis_index(axis, arr.ndim)
-    n = arr.shape[axis]
+    # (as insert)
+    given, arr, axis, order = _inserted_into(arr, axis)
+    n, shape, at = arr.shape[axis], list(arr.shape), (slice(None),) * axis
     if isinstance(obj, slice):
-        drop = set(range(n)[obj])
+        gone = range(*obj.indices(n))
+        if not gone:
+            return _method_result(given, arr.copy(order))
+        if gone.step < 0:
+            gone = gone[::-1]
+        keep = ones(n, dtype=bool_)
+        keep[gone.start:gone[-1] + 1:gone.step] = False
     else:
-        idx = asarray(obj)
-        if idx.dtype.kind == "b":
-            if idx.shape != (n,):
-                raise ValueError(f"boolean array argument obj to delete must be one dimensional and match the axis length of {n}")
-            return take(arr, flatnonzero(~idx), axis)
-        if idx.dtype.kind not in "iu" and (idx.size or isinstance(obj, ndarray)):
-            raise IndexError("arrays used as indices must be of integer (or boolean) type")
-        drop = set()
-        for i in idx.ravel().tolist():
+        idx = array([0]) if type(obj) is _builtins.int else asarray(obj)
+        if isinstance(obj, (_builtins.int, integer)) and not isinstance(obj, (_builtins.bool, bool_)) or idx.size == 1 and idx.dtype.kind in "iu":
+            i = obj if type(obj) is _builtins.int else idx.item()
             if i < -n or i >= n:
                 raise IndexError(f"index {i} is out of bounds for axis {axis} with size {n}")
-            drop.add(i % n)
-    return take(arr, array([i for i in range(n) if i not in drop], dtype=int64), axis)
+            keep = ones(n, dtype=bool_)
+            keep[i] = False
+        elif idx.dtype.kind == "b":
+            if idx.shape != (n,):
+                raise ValueError(f"boolean array argument obj to delete must be one dimensional and match the axis length of {n}")
+            return _method_result(given, arr[at + (~idx,)])
+        else:
+            if not idx.size and not isinstance(obj, ndarray):
+                idx = idx.astype(intp)
+            keep = ones(n, dtype=bool_)
+            keep[idx,] = False
+            return _method_result(given, arr[at + (keep,)])
+    shape[axis] = _builtins.int(count_nonzero(keep))
+    new = _np.empty_moved(lambda: empty(shape, arr.dtype, order), [arr])
+    new[...] = arr[at + (keep,)]
+    return _method_result(given, new)
 
 
 def resize(a, new_shape):
@@ -8030,7 +8071,7 @@ def pad(array, pad_width, mode="constant", constant_values=0):
             raise NotImplementedError("pad mode %r" % mode)
         res = _of_dtype(concatenate(parts, axis=ax), a.dtype)
     # (a new array always, a 0-d operand's too, which has no axis to pad)
-    return res if res is not a else a.copy()
+    return asfortranarray(res) if a.flags.fnc else ascontiguousarray(res) if res is not a else a.copy()
 
 
 # ------------------------------------------------------------------ searching and sorting
