@@ -40,3 +40,20 @@ for B in (ZZ, QQ, K, GF(7), GF(4, 'b'), Zmod(9), RDF, CC, QQbar, Zp(5), QQ['s'],
     q(n + ("{}, x=3",), lambda: f.subs({}, x=3)); q(n + ("None, x=3",), lambda: f.subs(None, x=3)); q(n + ("0, x=3",), lambda: f.subs(0, x=3))
 for B in (QQ['s'], ZZ['s'], GF(7)['s'], Frac(QQ['s']), K['s'], SR):
     x = PolynomialRing(B, 'x').gen(); f = x^2 + x + 1; print(B, "|", f(0*x), f(x=0*x), 0*x == None, 0*x != None, f(None) == f)
+# None in a dictionary, or as the point itself, is no value either: the other keywords are used
+for B in (ZZ, QQ, K, GF(7), RR, RDF, QQ['s'], ZZ['s'], GF(7)['s'], Frac(QQ['s']), K['s'], GF(4, 'b')['s'], QQ['s,u'], SR, QQ[['s']], LaurentSeriesRing(QQ, 's')):
+    x = PolynomialRing(B, 'x').gen(); s = SR.var('s') if B is SR else B(1) if B in (ZZ, QQ, GF(7), RR, RDF) else B.gen(0); f = x^2 + s*x + s + 1; n = (B,)
+    q(n + ("{x: None}",), lambda: f.subs({x: None})); q(n + ("{x: None}, s=1",), lambda: f.subs({x: None}, s=1))
+    q(n + ("in_dict={x: None}, s=0",), lambda: f.subs(in_dict={x: None}, s=0)); q(n + ("{x: None}, x=None, s=1",), lambda: f.subs({x: None}, x=None, s=1))
+    q(n + ("{0: None}, s=1",), lambda: f.subs({0: None}, s=1)); q(n + ("{0: 2}",), lambda: f.subs({0: 2})); q(n + ("{0: 2}, s=1",), lambda: f.subs({0: 2}, s=1))
+    q(n + ("substitute",), lambda: f.substitute({x: None}, s=1)); q(n + ("f(None)",), lambda: f(None))
+    if B not in (ZZ, QQ, K, GF(7), RR, RDF):
+        q(n + ("f(None, s=1)",), lambda: f(None, s=1)); q(n + ("f(x=None)",), lambda: f(x=None)); q(n + ("f(x=None, s=1)",), lambda: f(x=None, s=1))
+        q(n + ("f(2, x=None)",), lambda: f(2, x=None)); q(n + ("0*x, None",), lambda: ((0*x)(None, s=1), (0*x)(x=None)))
+    if B is not QQ['s,u']: q(n + ("{x: 2}, s=None",), lambda: f.subs({x: 2}, s=None))
+for B in (QQ[['s']], LaurentSeriesRing(QQ, 's')):
+    x = PolynomialRing(B, 'x').gen(); s = B.gen(); f = x^2 + s*x + s + 1; n = (B,)
+    q(n + ("2, 3",), lambda: f.subs(2, 3)); q(n + ("2, 3, x=None",), lambda: f.subs(2, 3, x=None)); q(n + ("0, 0",), lambda: f.subs(0, 0)); q(n + ("0, 0, s=1",), lambda: f.subs(0, 0, s=1))
+for B in (QQ['s'], ZZ['s'], Frac(QQ['s']), SR):
+    x = PolynomialRing(B, 'x').gen(); s = SR.var('s') if B is SR else B.gen(0); f = x^2 + s*x + s + 1; n = (B,)
+    q(n + ("[], s=1",), lambda: f.subs([], s=1)); q(n + ("in_dict=(), s=1",), lambda: f.subs(in_dict=(), s=1)); q(n + ("[]",), lambda: f.subs([]))

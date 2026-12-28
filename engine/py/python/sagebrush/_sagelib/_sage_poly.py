@@ -1717,7 +1717,7 @@ def _univariate_subs(f, args, kwds, strict=False):
         x = args[0]
         if (strict or _inner_ring_of(B)) and name in kwds:
             raise TypeError("unsupported mix of keyword and positional arguments")
-        if x is None or isinstance(x, dict) and not x:
+        if x is None or isinstance(x, (dict, list, tuple)) and not x:
             return f(**kwds) if kwds else f
         if isinstance(x, dict):
             x = value(x)

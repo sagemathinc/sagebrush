@@ -4,6 +4,7 @@ Lines of `test_subs_none_keyword.out` that are Sagebrush's; every other line is 
 
 - Line 110, a dense polynomial over GF(4): Sage refuses an unknown name there; over its other rings it is ignored.
 - Lines 380 to 390, sparse polynomials over `RR['s']`: the same polynomials; Sage writes the coefficient 1 of a sparse one as `1.00000000000000`.
+- Line 870, over `QQ[['s']]`: the same value; Sage gives a polynomial in s for `s=None`, Sagebrush a power series, as without `s=None`.
 
 | Line | Sage 10.10 | Sagebrush |
 | --- | --- | --- |
@@ -16,3 +17,4 @@ Lines of `test_subs_none_keyword.out` that are Sagebrush's; every other line is 
 | 388 | `1.00000000000000*x^2 + 1.00000000000000*x + 2.00000000000000` | `x^2 + x + 2.00000000000000` |
 | 389 | `1.00000000000000*x^2 + 1.00000000000000*x + 2.00000000000000` | `x^2 + x + 2.00000000000000` |
 | 390 | `1.00000000000000*x^2 + 1.00000000000000*x + 2.00000000000000` | `x^2 + x + 2.00000000000000` |
+| 870 | `3*s + 5` | `5 + 3*s` |

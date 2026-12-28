@@ -674,3 +674,232 @@ Univariate Polynomial Ring in s over Finite Field of size 7 | 1 1 False True Tru
 Fraction Field of Univariate Polynomial Ring in s over Rational Field | 1 1 False True True
 Univariate Polynomial Ring in s over Number Field in a with defining polynomial t^2 - 5 | 1 1 False True True
 Symbolic Ring | 1 1 False True True
+(Integer Ring, '{x: None}') | x^2 + x + 2
+(Integer Ring, '{x: None}, s=1') | x^2 + x + 2
+(Integer Ring, 'in_dict={x: None}, s=0') | x^2 + x + 2
+(Integer Ring, '{x: None}, x=None, s=1') | x^2 + x + 2
+(Integer Ring, '{0: None}, s=1') | x^2 + x + 2
+(Integer Ring, '{0: 2}') | 8
+(Integer Ring, '{0: 2}, s=1') | 8
+(Integer Ring, 'substitute') | x^2 + x + 2
+(Integer Ring, 'f(None)') | x^2 + x + 2
+(Integer Ring, '{x: 2}, s=None') | 8
+(Rational Field, '{x: None}') | x^2 + x + 2
+(Rational Field, '{x: None}, s=1') | x^2 + x + 2
+(Rational Field, 'in_dict={x: None}, s=0') | x^2 + x + 2
+(Rational Field, '{x: None}, x=None, s=1') | x^2 + x + 2
+(Rational Field, '{0: None}, s=1') | x^2 + x + 2
+(Rational Field, '{0: 2}') | 8
+(Rational Field, '{0: 2}, s=1') | 8
+(Rational Field, 'substitute') | x^2 + x + 2
+(Rational Field, 'f(None)') | x^2 + x + 2
+(Rational Field, '{x: 2}, s=None') | 8
+(Number Field in a with defining polynomial t^2 - 5, '{x: None}') | x^2 + a*x + a + 1
+(Number Field in a with defining polynomial t^2 - 5, '{x: None}, s=1') | x^2 + a*x + a + 1
+(Number Field in a with defining polynomial t^2 - 5, 'in_dict={x: None}, s=0') | x^2 + a*x + a + 1
+(Number Field in a with defining polynomial t^2 - 5, '{x: None}, x=None, s=1') | x^2 + a*x + a + 1
+(Number Field in a with defining polynomial t^2 - 5, '{0: None}, s=1') | x^2 + a*x + a + 1
+(Number Field in a with defining polynomial t^2 - 5, '{0: 2}') | 3*a + 5
+(Number Field in a with defining polynomial t^2 - 5, '{0: 2}, s=1') | 3*a + 5
+(Number Field in a with defining polynomial t^2 - 5, 'substitute') | x^2 + a*x + a + 1
+(Number Field in a with defining polynomial t^2 - 5, 'f(None)') | x^2 + a*x + a + 1
+(Number Field in a with defining polynomial t^2 - 5, '{x: 2}, s=None') | 3*a + 5
+(Finite Field of size 7, '{x: None}') | x^2 + x + 2
+(Finite Field of size 7, '{x: None}, s=1') | x^2 + x + 2
+(Finite Field of size 7, 'in_dict={x: None}, s=0') | x^2 + x + 2
+(Finite Field of size 7, '{x: None}, x=None, s=1') | x^2 + x + 2
+(Finite Field of size 7, '{0: None}, s=1') | x^2 + x + 2
+(Finite Field of size 7, '{0: 2}') | 1
+(Finite Field of size 7, '{0: 2}, s=1') | 1
+(Finite Field of size 7, 'substitute') | x^2 + x + 2
+(Finite Field of size 7, 'f(None)') | x^2 + x + 2
+(Finite Field of size 7, '{x: 2}, s=None') | 1
+(Real Field with 53 bits of precision, '{x: None}') | x^2 + x + 2.00000000000000
+(Real Field with 53 bits of precision, '{x: None}, s=1') | x^2 + x + 2.00000000000000
+(Real Field with 53 bits of precision, 'in_dict={x: None}, s=0') | x^2 + x + 2.00000000000000
+(Real Field with 53 bits of precision, '{x: None}, x=None, s=1') | x^2 + x + 2.00000000000000
+(Real Field with 53 bits of precision, '{0: None}, s=1') | x^2 + x + 2.00000000000000
+(Real Field with 53 bits of precision, '{0: 2}') | 8.00000000000000
+(Real Field with 53 bits of precision, '{0: 2}, s=1') | 8.00000000000000
+(Real Field with 53 bits of precision, 'substitute') | x^2 + x + 2.00000000000000
+(Real Field with 53 bits of precision, 'f(None)') | x^2 + x + 2.00000000000000
+(Real Field with 53 bits of precision, '{x: 2}, s=None') | 8.00000000000000
+(Real Double Field, '{x: None}') | x^2 + x + 2.0
+(Real Double Field, '{x: None}, s=1') | x^2 + x + 2.0
+(Real Double Field, 'in_dict={x: None}, s=0') | x^2 + x + 2.0
+(Real Double Field, '{x: None}, x=None, s=1') | x^2 + x + 2.0
+(Real Double Field, '{0: None}, s=1') | x^2 + x + 2.0
+(Real Double Field, '{0: 2}') | 8.0
+(Real Double Field, '{0: 2}, s=1') | 8.0
+(Real Double Field, 'substitute') | x^2 + x + 2.0
+(Real Double Field, 'f(None)') | x^2 + x + 2.0
+(Real Double Field, '{x: 2}, s=None') | 8.0
+(Univariate Polynomial Ring in s over Rational Field, '{x: None}') | x^2 + s*x + s + 1
+(Univariate Polynomial Ring in s over Rational Field, '{x: None}, s=1') | x^2 + x + 2
+(Univariate Polynomial Ring in s over Rational Field, 'in_dict={x: None}, s=0') | x^2 + 1
+(Univariate Polynomial Ring in s over Rational Field, '{x: None}, x=None, s=1') | x^2 + x + 2
+(Univariate Polynomial Ring in s over Rational Field, '{0: None}, s=1') | x^2 + x + 2
+(Univariate Polynomial Ring in s over Rational Field, '{0: 2}') | 3*s + 5
+(Univariate Polynomial Ring in s over Rational Field, '{0: 2}, s=1') | 8
+(Univariate Polynomial Ring in s over Rational Field, 'substitute') | x^2 + x + 2
+(Univariate Polynomial Ring in s over Rational Field, 'f(None)') | x^2 + s*x + s + 1
+(Univariate Polynomial Ring in s over Rational Field, 'f(None, s=1)') | x^2 + x + 2
+(Univariate Polynomial Ring in s over Rational Field, 'f(x=None)') | x^2 + s*x + s + 1
+(Univariate Polynomial Ring in s over Rational Field, 'f(x=None, s=1)') | x^2 + x + 2
+(Univariate Polynomial Ring in s over Rational Field, 'f(2, x=None)') | 3*s + 5
+(Univariate Polynomial Ring in s over Rational Field, '0*x, None') | (0, 0)
+(Univariate Polynomial Ring in s over Rational Field, '{x: 2}, s=None') | 3*s + 5
+(Univariate Polynomial Ring in s over Integer Ring, '{x: None}') | x^2 + s*x + s + 1
+(Univariate Polynomial Ring in s over Integer Ring, '{x: None}, s=1') | x^2 + x + 2
+(Univariate Polynomial Ring in s over Integer Ring, 'in_dict={x: None}, s=0') | x^2 + 1
+(Univariate Polynomial Ring in s over Integer Ring, '{x: None}, x=None, s=1') | x^2 + x + 2
+(Univariate Polynomial Ring in s over Integer Ring, '{0: None}, s=1') | x^2 + x + 2
+(Univariate Polynomial Ring in s over Integer Ring, '{0: 2}') | 3*s + 5
+(Univariate Polynomial Ring in s over Integer Ring, '{0: 2}, s=1') | 8
+(Univariate Polynomial Ring in s over Integer Ring, 'substitute') | x^2 + x + 2
+(Univariate Polynomial Ring in s over Integer Ring, 'f(None)') | x^2 + s*x + s + 1
+(Univariate Polynomial Ring in s over Integer Ring, 'f(None, s=1)') | x^2 + x + 2
+(Univariate Polynomial Ring in s over Integer Ring, 'f(x=None)') | x^2 + s*x + s + 1
+(Univariate Polynomial Ring in s over Integer Ring, 'f(x=None, s=1)') | x^2 + x + 2
+(Univariate Polynomial Ring in s over Integer Ring, 'f(2, x=None)') | 3*s + 5
+(Univariate Polynomial Ring in s over Integer Ring, '0*x, None') | (0, 0)
+(Univariate Polynomial Ring in s over Integer Ring, '{x: 2}, s=None') | 3*s + 5
+(Univariate Polynomial Ring in s over Finite Field of size 7, '{x: None}') | x^2 + s*x + s + 1
+(Univariate Polynomial Ring in s over Finite Field of size 7, '{x: None}, s=1') | x^2 + x + 2
+(Univariate Polynomial Ring in s over Finite Field of size 7, 'in_dict={x: None}, s=0') | x^2 + 1
+(Univariate Polynomial Ring in s over Finite Field of size 7, '{x: None}, x=None, s=1') | x^2 + x + 2
+(Univariate Polynomial Ring in s over Finite Field of size 7, '{0: None}, s=1') | x^2 + x + 2
+(Univariate Polynomial Ring in s over Finite Field of size 7, '{0: 2}') | 3*s + 5
+(Univariate Polynomial Ring in s over Finite Field of size 7, '{0: 2}, s=1') | 1
+(Univariate Polynomial Ring in s over Finite Field of size 7, 'substitute') | x^2 + x + 2
+(Univariate Polynomial Ring in s over Finite Field of size 7, 'f(None)') | x^2 + s*x + s + 1
+(Univariate Polynomial Ring in s over Finite Field of size 7, 'f(None, s=1)') | x^2 + x + 2
+(Univariate Polynomial Ring in s over Finite Field of size 7, 'f(x=None)') | x^2 + s*x + s + 1
+(Univariate Polynomial Ring in s over Finite Field of size 7, 'f(x=None, s=1)') | x^2 + x + 2
+(Univariate Polynomial Ring in s over Finite Field of size 7, 'f(2, x=None)') | 3*s + 5
+(Univariate Polynomial Ring in s over Finite Field of size 7, '0*x, None') | (0, 0)
+(Univariate Polynomial Ring in s over Finite Field of size 7, '{x: 2}, s=None') | 3*s + 5
+(Fraction Field of Univariate Polynomial Ring in s over Rational Field, '{x: None}') | x^2 + s*x + s + 1
+(Fraction Field of Univariate Polynomial Ring in s over Rational Field, '{x: None}, s=1') | x^2 + x + 2
+(Fraction Field of Univariate Polynomial Ring in s over Rational Field, 'in_dict={x: None}, s=0') | x^2 + 1
+(Fraction Field of Univariate Polynomial Ring in s over Rational Field, '{x: None}, x=None, s=1') | x^2 + x + 2
+(Fraction Field of Univariate Polynomial Ring in s over Rational Field, '{0: None}, s=1') | x^2 + x + 2
+(Fraction Field of Univariate Polynomial Ring in s over Rational Field, '{0: 2}') | 3*s + 5
+(Fraction Field of Univariate Polynomial Ring in s over Rational Field, '{0: 2}, s=1') | 8
+(Fraction Field of Univariate Polynomial Ring in s over Rational Field, 'substitute') | x^2 + x + 2
+(Fraction Field of Univariate Polynomial Ring in s over Rational Field, 'f(None)') | x^2 + s*x + s + 1
+(Fraction Field of Univariate Polynomial Ring in s over Rational Field, 'f(None, s=1)') | x^2 + x + 2
+(Fraction Field of Univariate Polynomial Ring in s over Rational Field, 'f(x=None)') | x^2 + s*x + s + 1
+(Fraction Field of Univariate Polynomial Ring in s over Rational Field, 'f(x=None, s=1)') | x^2 + x + 2
+(Fraction Field of Univariate Polynomial Ring in s over Rational Field, 'f(2, x=None)') | 3*s + 5
+(Fraction Field of Univariate Polynomial Ring in s over Rational Field, '0*x, None') | (0, 0)
+(Fraction Field of Univariate Polynomial Ring in s over Rational Field, '{x: 2}, s=None') | 3*s + 5
+(Univariate Polynomial Ring in s over Number Field in a with defining polynomial t^2 - 5, '{x: None}') | x^2 + s*x + s + 1
+(Univariate Polynomial Ring in s over Number Field in a with defining polynomial t^2 - 5, '{x: None}, s=1') | x^2 + x + 2
+(Univariate Polynomial Ring in s over Number Field in a with defining polynomial t^2 - 5, 'in_dict={x: None}, s=0') | x^2 + 1
+(Univariate Polynomial Ring in s over Number Field in a with defining polynomial t^2 - 5, '{x: None}, x=None, s=1') | x^2 + x + 2
+(Univariate Polynomial Ring in s over Number Field in a with defining polynomial t^2 - 5, '{0: None}, s=1') | x^2 + x + 2
+(Univariate Polynomial Ring in s over Number Field in a with defining polynomial t^2 - 5, '{0: 2}') | 3*s + 5
+(Univariate Polynomial Ring in s over Number Field in a with defining polynomial t^2 - 5, '{0: 2}, s=1') | 8
+(Univariate Polynomial Ring in s over Number Field in a with defining polynomial t^2 - 5, 'substitute') | x^2 + x + 2
+(Univariate Polynomial Ring in s over Number Field in a with defining polynomial t^2 - 5, 'f(None)') | x^2 + s*x + s + 1
+(Univariate Polynomial Ring in s over Number Field in a with defining polynomial t^2 - 5, 'f(None, s=1)') | x^2 + x + 2
+(Univariate Polynomial Ring in s over Number Field in a with defining polynomial t^2 - 5, 'f(x=None)') | x^2 + s*x + s + 1
+(Univariate Polynomial Ring in s over Number Field in a with defining polynomial t^2 - 5, 'f(x=None, s=1)') | x^2 + x + 2
+(Univariate Polynomial Ring in s over Number Field in a with defining polynomial t^2 - 5, 'f(2, x=None)') | 3*s + 5
+(Univariate Polynomial Ring in s over Number Field in a with defining polynomial t^2 - 5, '0*x, None') | (0, 0)
+(Univariate Polynomial Ring in s over Number Field in a with defining polynomial t^2 - 5, '{x: 2}, s=None') | 3*s + 5
+(Univariate Polynomial Ring in s over Finite Field in b of size 2^2, '{x: None}') | x^2 + s*x + s + 1
+(Univariate Polynomial Ring in s over Finite Field in b of size 2^2, '{x: None}, s=1') | x^2 + x
+(Univariate Polynomial Ring in s over Finite Field in b of size 2^2, 'in_dict={x: None}, s=0') | x^2 + 1
+(Univariate Polynomial Ring in s over Finite Field in b of size 2^2, '{x: None}, x=None, s=1') | x^2 + x
+(Univariate Polynomial Ring in s over Finite Field in b of size 2^2, '{0: None}, s=1') | x^2 + x
+(Univariate Polynomial Ring in s over Finite Field in b of size 2^2, '{0: 2}') | s + 1
+(Univariate Polynomial Ring in s over Finite Field in b of size 2^2, '{0: 2}, s=1') | 0
+(Univariate Polynomial Ring in s over Finite Field in b of size 2^2, 'substitute') | x^2 + x
+(Univariate Polynomial Ring in s over Finite Field in b of size 2^2, 'f(None)') | x^2 + s*x + s + 1
+(Univariate Polynomial Ring in s over Finite Field in b of size 2^2, 'f(None, s=1)') | x^2 + x
+(Univariate Polynomial Ring in s over Finite Field in b of size 2^2, 'f(x=None)') | x^2 + s*x + s + 1
+(Univariate Polynomial Ring in s over Finite Field in b of size 2^2, 'f(x=None, s=1)') | x^2 + x
+(Univariate Polynomial Ring in s over Finite Field in b of size 2^2, 'f(2, x=None)') | s + 1
+(Univariate Polynomial Ring in s over Finite Field in b of size 2^2, '0*x, None') | (0, 0)
+(Univariate Polynomial Ring in s over Finite Field in b of size 2^2, '{x: 2}, s=None') | s + 1
+(Multivariate Polynomial Ring in s, u over Rational Field, '{x: None}') | x^2 + s*x + s + 1
+(Multivariate Polynomial Ring in s, u over Rational Field, '{x: None}, s=1') | x^2 + x + 2
+(Multivariate Polynomial Ring in s, u over Rational Field, 'in_dict={x: None}, s=0') | x^2 + 1
+(Multivariate Polynomial Ring in s, u over Rational Field, '{x: None}, x=None, s=1') | x^2 + x + 2
+(Multivariate Polynomial Ring in s, u over Rational Field, '{0: None}, s=1') | x^2 + x + 2
+(Multivariate Polynomial Ring in s, u over Rational Field, '{0: 2}') | 3*s + 5
+(Multivariate Polynomial Ring in s, u over Rational Field, '{0: 2}, s=1') | 8
+(Multivariate Polynomial Ring in s, u over Rational Field, 'substitute') | x^2 + x + 2
+(Multivariate Polynomial Ring in s, u over Rational Field, 'f(None)') | x^2 + s*x + s + 1
+(Multivariate Polynomial Ring in s, u over Rational Field, 'f(None, s=1)') | x^2 + x + 2
+(Multivariate Polynomial Ring in s, u over Rational Field, 'f(x=None)') | x^2 + s*x + s + 1
+(Multivariate Polynomial Ring in s, u over Rational Field, 'f(x=None, s=1)') | x^2 + x + 2
+(Multivariate Polynomial Ring in s, u over Rational Field, 'f(2, x=None)') | 3*s + 5
+(Multivariate Polynomial Ring in s, u over Rational Field, '0*x, None') | (0, 0)
+(Symbolic Ring, '{x: None}') | x^2 + s*x + s + 1
+(Symbolic Ring, '{x: None}, s=1') | x^2 + x + 2
+(Symbolic Ring, 'in_dict={x: None}, s=0') | x^2 + 1
+(Symbolic Ring, '{x: None}, x=None, s=1') | x^2 + x + 2
+(Symbolic Ring, '{0: None}, s=1') | x^2 + x + 2
+(Symbolic Ring, '{0: 2}') | 3*s + 5
+(Symbolic Ring, '{0: 2}, s=1') | 8
+(Symbolic Ring, 'substitute') | x^2 + x + 2
+(Symbolic Ring, 'f(None)') | x^2 + s*x + s + 1
+(Symbolic Ring, 'f(None, s=1)') | x^2 + x + 2
+(Symbolic Ring, 'f(x=None)') | x^2 + s*x + s + 1
+(Symbolic Ring, 'f(x=None, s=1)') | x^2 + x + 2
+(Symbolic Ring, 'f(2, x=None)') | 3*s + 5
+(Symbolic Ring, '0*x, None') | (0, 0)
+(Symbolic Ring, '{x: 2}, s=None') | 3*s + 5
+(Power Series Ring in s over Rational Field, '{x: None}') | x^2 + s*x + 1 + s
+(Power Series Ring in s over Rational Field, '{x: None}, s=1') | x^2 + x + 2
+(Power Series Ring in s over Rational Field, 'in_dict={x: None}, s=0') | x^2 + 1
+(Power Series Ring in s over Rational Field, '{x: None}, x=None, s=1') | x^2 + x + 2
+(Power Series Ring in s over Rational Field, '{0: None}, s=1') | x^2 + x + 2
+(Power Series Ring in s over Rational Field, '{0: 2}') | 5 + 3*s
+(Power Series Ring in s over Rational Field, '{0: 2}, s=1') | 8
+(Power Series Ring in s over Rational Field, 'substitute') | x^2 + x + 2
+(Power Series Ring in s over Rational Field, 'f(None)') | x^2 + s*x + 1 + s
+(Power Series Ring in s over Rational Field, 'f(None, s=1)') | x^2 + x + 2
+(Power Series Ring in s over Rational Field, 'f(x=None)') | x^2 + s*x + 1 + s
+(Power Series Ring in s over Rational Field, 'f(x=None, s=1)') | x^2 + x + 2
+(Power Series Ring in s over Rational Field, 'f(2, x=None)') | 5 + 3*s
+(Power Series Ring in s over Rational Field, '0*x, None') | (0, 0)
+(Power Series Ring in s over Rational Field, '{x: 2}, s=None') | 5 + 3*s
+(Laurent Series Ring in s over Rational Field, '{x: None}') | x^2 + s*x + 1 + s
+(Laurent Series Ring in s over Rational Field, '{x: None}, s=1') | x^2 + x + 2
+(Laurent Series Ring in s over Rational Field, 'in_dict={x: None}, s=0') | x^2 + 1
+(Laurent Series Ring in s over Rational Field, '{x: None}, x=None, s=1') | x^2 + x + 2
+(Laurent Series Ring in s over Rational Field, '{0: None}, s=1') | x^2 + x + 2
+(Laurent Series Ring in s over Rational Field, '{0: 2}') | 5 + 3*s
+(Laurent Series Ring in s over Rational Field, '{0: 2}, s=1') | 8
+(Laurent Series Ring in s over Rational Field, 'substitute') | x^2 + x + 2
+(Laurent Series Ring in s over Rational Field, 'f(None)') | x^2 + s*x + 1 + s
+(Laurent Series Ring in s over Rational Field, 'f(None, s=1)') | x^2 + x + 2
+(Laurent Series Ring in s over Rational Field, 'f(x=None)') | x^2 + s*x + 1 + s
+(Laurent Series Ring in s over Rational Field, 'f(x=None, s=1)') | x^2 + x + 2
+(Laurent Series Ring in s over Rational Field, 'f(2, x=None)') | 5 + 3*s
+(Laurent Series Ring in s over Rational Field, '0*x, None') | (0, 0)
+(Laurent Series Ring in s over Rational Field, '{x: 2}, s=None') | 5 + 3*s
+(Power Series Ring in s over Rational Field, '2, 3') | 14
+(Power Series Ring in s over Rational Field, '2, 3, x=None') | 14
+(Power Series Ring in s over Rational Field, '0, 0') | 1 + s
+(Power Series Ring in s over Rational Field, '0, 0, s=1') | 2
+(Laurent Series Ring in s over Rational Field, '2, 3') | 14
+(Laurent Series Ring in s over Rational Field, '2, 3, x=None') | 14
+(Laurent Series Ring in s over Rational Field, '0, 0') | 1 + s
+(Laurent Series Ring in s over Rational Field, '0, 0, s=1') | 2
+(Univariate Polynomial Ring in s over Rational Field, '[], s=1') | x^2 + x + 2
+(Univariate Polynomial Ring in s over Rational Field, 'in_dict=(), s=1') | x^2 + x + 2
+(Univariate Polynomial Ring in s over Rational Field, '[]') | x^2 + s*x + s + 1
+(Univariate Polynomial Ring in s over Integer Ring, '[], s=1') | x^2 + x + 2
+(Univariate Polynomial Ring in s over Integer Ring, 'in_dict=(), s=1') | x^2 + x + 2
+(Univariate Polynomial Ring in s over Integer Ring, '[]') | x^2 + s*x + s + 1
+(Fraction Field of Univariate Polynomial Ring in s over Rational Field, '[], s=1') | x^2 + x + 2
+(Fraction Field of Univariate Polynomial Ring in s over Rational Field, 'in_dict=(), s=1') | x^2 + x + 2
+(Fraction Field of Univariate Polynomial Ring in s over Rational Field, '[]') | x^2 + s*x + s + 1
+(Symbolic Ring, '[], s=1') | x^2 + x + 2
+(Symbolic Ring, 'in_dict=(), s=1') | x^2 + x + 2
+(Symbolic Ring, '[]') | x^2 + s*x + s + 1
