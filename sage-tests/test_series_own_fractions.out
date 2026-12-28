@@ -1,0 +1,285 @@
+QQ P x*t | x*t | Power Series Ring in t over Fraction Field of Multivariate Polynomial Ring in x, z over Rational Field
+QQ P t*x | x*t | Power Series Ring in t over Fraction Field of Multivariate Polynomial Ring in x, z over Rational Field
+QQ P x + t | x + t | Power Series Ring in t over Fraction Field of Multivariate Polynomial Ring in x, z over Rational Field
+QQ P t - x | -x + t | Power Series Ring in t over Fraction Field of Multivariate Polynomial Ring in x, z over Rational Field
+QQ P 1/(1 - x*t) | 1 + x*t + x^2*t^2 + O(t^3) | Power Series Ring in t over Fraction Field of Multivariate Polynomial Ring in x, z over Rational Field
+QQ P sum | 1 + x*t + x^2*t^2 + x^3*t^3 | Power Series Ring in t over Fraction Field of Multivariate Polynomial Ring in x, z over Rational Field
+QQ P t/x | 1/x*t | Power Series Ring in t over Fraction Field of Multivariate Polynomial Ring in x, z over Rational Field
+QQ P x/(1 + t) | x - x*t + x*t^2 + O(t^3) | Power Series Ring in t over Fraction Field of Multivariate Polynomial Ring in x, z over Rational Field
+QQ P vector*t | (x*t, z*t) | Ambient free module of rank 2 over the principal ideal domain Power Series Ring in t over Fraction Field of Multivariate Polynomial Ring in x, z over Rational Field
+QQ P fraction*t | x*t | Power Series Ring in t over Fraction Field of Multivariate Polynomial Ring in x, z over Rational Field
+QQ P matrix*t | [x*t z*t] [z*t x*t] | Full MatrixSpace of 2 by 2 dense matrices over Power Series Ring in t over Fraction Field of Multivariate Polynomial Ring in x, z over Rational Field
+QQ L x*t | x*t | Laurent Series Ring in t over Fraction Field of Multivariate Polynomial Ring in x, z over Rational Field
+QQ L t*x | x*t | Laurent Series Ring in t over Fraction Field of Multivariate Polynomial Ring in x, z over Rational Field
+QQ L x + t | x + t | Laurent Series Ring in t over Fraction Field of Multivariate Polynomial Ring in x, z over Rational Field
+QQ L t - x | -x + t | Laurent Series Ring in t over Fraction Field of Multivariate Polynomial Ring in x, z over Rational Field
+QQ L 1/(1 - x*t) | 1 + x*t + x^2*t^2 + O(t^3) | Laurent Series Ring in t over Fraction Field of Multivariate Polynomial Ring in x, z over Rational Field
+QQ L sum | 1 + x*t + x^2*t^2 + x^3*t^3 | Laurent Series Ring in t over Fraction Field of Multivariate Polynomial Ring in x, z over Rational Field
+QQ L t/x | 1/x*t | Laurent Series Ring in t over Fraction Field of Multivariate Polynomial Ring in x, z over Rational Field
+QQ L x/(1 + t) | x - x*t + x*t^2 + O(t^3) | Laurent Series Ring in t over Fraction Field of Multivariate Polynomial Ring in x, z over Rational Field
+QQ L vector*t | (x*t, z*t) | Vector space of dimension 2 over Laurent Series Ring in t over Fraction Field of Multivariate Polynomial Ring in x, z over Rational Field
+QQ L fraction*t | x*t | Laurent Series Ring in t over Fraction Field of Multivariate Polynomial Ring in x, z over Rational Field
+ZZ P x*t | x*t | Power Series Ring in t over Fraction Field of Multivariate Polynomial Ring in x, z over Integer Ring
+ZZ P t*x | x*t | Power Series Ring in t over Fraction Field of Multivariate Polynomial Ring in x, z over Integer Ring
+ZZ P x + t | x + t | Power Series Ring in t over Fraction Field of Multivariate Polynomial Ring in x, z over Integer Ring
+ZZ P t - x | -x + t | Power Series Ring in t over Fraction Field of Multivariate Polynomial Ring in x, z over Integer Ring
+ZZ P 1/(1 - x*t) | 1 + x*t + x^2*t^2 + O(t^3) | Power Series Ring in t over Fraction Field of Multivariate Polynomial Ring in x, z over Integer Ring
+ZZ P sum | 1 + x*t + x^2*t^2 + x^3*t^3 | Power Series Ring in t over Fraction Field of Multivariate Polynomial Ring in x, z over Integer Ring
+ZZ P t/x | 1/x*t | Power Series Ring in t over Fraction Field of Multivariate Polynomial Ring in x, z over Integer Ring
+ZZ P x/(1 + t) | x - x*t + x*t^2 + O(t^3) | Power Series Ring in t over Fraction Field of Multivariate Polynomial Ring in x, z over Integer Ring
+ZZ P vector*t | (x*t, z*t) | Ambient free module of rank 2 over the principal ideal domain Power Series Ring in t over Fraction Field of Multivariate Polynomial Ring in x, z over Integer Ring
+ZZ P fraction*t | x*t | Power Series Ring in t over Fraction Field of Multivariate Polynomial Ring in x, z over Integer Ring
+ZZ P matrix*t | [x*t z*t] [z*t x*t] | Full MatrixSpace of 2 by 2 dense matrices over Power Series Ring in t over Fraction Field of Multivariate Polynomial Ring in x, z over Integer Ring
+ZZ L x*t | x*t | Laurent Series Ring in t over Fraction Field of Multivariate Polynomial Ring in x, z over Integer Ring
+ZZ L t*x | x*t | Laurent Series Ring in t over Fraction Field of Multivariate Polynomial Ring in x, z over Integer Ring
+ZZ L x + t | x + t | Laurent Series Ring in t over Fraction Field of Multivariate Polynomial Ring in x, z over Integer Ring
+ZZ L t - x | -x + t | Laurent Series Ring in t over Fraction Field of Multivariate Polynomial Ring in x, z over Integer Ring
+ZZ L 1/(1 - x*t) | 1 + x*t + x^2*t^2 + O(t^3) | Laurent Series Ring in t over Fraction Field of Multivariate Polynomial Ring in x, z over Integer Ring
+ZZ L sum | 1 + x*t + x^2*t^2 + x^3*t^3 | Laurent Series Ring in t over Fraction Field of Multivariate Polynomial Ring in x, z over Integer Ring
+ZZ L t/x | 1/x*t | Laurent Series Ring in t over Fraction Field of Multivariate Polynomial Ring in x, z over Integer Ring
+ZZ L x/(1 + t) | x - x*t + x*t^2 + O(t^3) | Laurent Series Ring in t over Fraction Field of Multivariate Polynomial Ring in x, z over Integer Ring
+ZZ L vector*t | (x*t, z*t) | Vector space of dimension 2 over Laurent Series Ring in t over Fraction Field of Multivariate Polynomial Ring in x, z over Integer Ring
+ZZ L fraction*t | x*t | Laurent Series Ring in t over Fraction Field of Multivariate Polynomial Ring in x, z over Integer Ring
+GF7 P x*t | x*t | Power Series Ring in t over Fraction Field of Multivariate Polynomial Ring in x, z over Finite Field of size 7
+GF7 P t*x | x*t | Power Series Ring in t over Fraction Field of Multivariate Polynomial Ring in x, z over Finite Field of size 7
+GF7 P x + t | x + t | Power Series Ring in t over Fraction Field of Multivariate Polynomial Ring in x, z over Finite Field of size 7
+GF7 P t - x | -x + t | Power Series Ring in t over Fraction Field of Multivariate Polynomial Ring in x, z over Finite Field of size 7
+GF7 P 1/(1 - x*t) | 1 + x*t + x^2*t^2 + O(t^3) | Power Series Ring in t over Fraction Field of Multivariate Polynomial Ring in x, z over Finite Field of size 7
+GF7 P sum | 1 + x*t + x^2*t^2 + x^3*t^3 | Power Series Ring in t over Fraction Field of Multivariate Polynomial Ring in x, z over Finite Field of size 7
+GF7 P t/x | 1/x*t | Power Series Ring in t over Fraction Field of Multivariate Polynomial Ring in x, z over Finite Field of size 7
+GF7 P x/(1 + t) | x - x*t + x*t^2 + O(t^3) | Power Series Ring in t over Fraction Field of Multivariate Polynomial Ring in x, z over Finite Field of size 7
+GF7 P vector*t | (x*t, z*t) | Ambient free module of rank 2 over the principal ideal domain Power Series Ring in t over Fraction Field of Multivariate Polynomial Ring in x, z over Finite Field of size 7
+GF7 P fraction*t | x*t | Power Series Ring in t over Fraction Field of Multivariate Polynomial Ring in x, z over Finite Field of size 7
+GF7 P matrix*t | [x*t z*t] [z*t x*t] | Full MatrixSpace of 2 by 2 dense matrices over Power Series Ring in t over Fraction Field of Multivariate Polynomial Ring in x, z over Finite Field of size 7
+GF7 L x*t | x*t | Laurent Series Ring in t over Fraction Field of Multivariate Polynomial Ring in x, z over Finite Field of size 7
+GF7 L t*x | x*t | Laurent Series Ring in t over Fraction Field of Multivariate Polynomial Ring in x, z over Finite Field of size 7
+GF7 L x + t | x + t | Laurent Series Ring in t over Fraction Field of Multivariate Polynomial Ring in x, z over Finite Field of size 7
+GF7 L t - x | -x + t | Laurent Series Ring in t over Fraction Field of Multivariate Polynomial Ring in x, z over Finite Field of size 7
+GF7 L 1/(1 - x*t) | 1 + x*t + x^2*t^2 + O(t^3) | Laurent Series Ring in t over Fraction Field of Multivariate Polynomial Ring in x, z over Finite Field of size 7
+GF7 L sum | 1 + x*t + x^2*t^2 + x^3*t^3 | Laurent Series Ring in t over Fraction Field of Multivariate Polynomial Ring in x, z over Finite Field of size 7
+GF7 L t/x | 1/x*t | Laurent Series Ring in t over Fraction Field of Multivariate Polynomial Ring in x, z over Finite Field of size 7
+GF7 L x/(1 + t) | x - x*t + x*t^2 + O(t^3) | Laurent Series Ring in t over Fraction Field of Multivariate Polynomial Ring in x, z over Finite Field of size 7
+GF7 L vector*t | (x*t, z*t) | Vector space of dimension 2 over Laurent Series Ring in t over Fraction Field of Multivariate Polynomial Ring in x, z over Finite Field of size 7
+GF7 L fraction*t | x*t | Laurent Series Ring in t over Fraction Field of Multivariate Polynomial Ring in x, z over Finite Field of size 7
+RR P x*t | x*t | Power Series Ring in t over Fraction Field of Multivariate Polynomial Ring in x, z over Real Field with 53 bits of precision
+RR P t*x | x*t | Power Series Ring in t over Fraction Field of Multivariate Polynomial Ring in x, z over Real Field with 53 bits of precision
+RR P x + t | x + 1.00000000000000*t | Power Series Ring in t over Fraction Field of Multivariate Polynomial Ring in x, z over Real Field with 53 bits of precision
+RR P t - x | -x + 1.00000000000000*t | Power Series Ring in t over Fraction Field of Multivariate Polynomial Ring in x, z over Real Field with 53 bits of precision
+RR P 1/(1 - x*t) | 1.00000000000000 + x*t + x^2*t^2 + O(t^3) | Power Series Ring in t over Fraction Field of Multivariate Polynomial Ring in x, z over Real Field with 53 bits of precision
+RR P sum | 1.00000000000000 + x*t + x^2*t^2 + x^3*t^3 | Power Series Ring in t over Fraction Field of Multivariate Polynomial Ring in x, z over Real Field with 53 bits of precision
+RR P t/x | 1.00000000000000/x*t | Power Series Ring in t over Fraction Field of Multivariate Polynomial Ring in x, z over Real Field with 53 bits of precision
+RR P x/(1 + t) | x - x*t + x*t^2 + O(t^3) | Power Series Ring in t over Fraction Field of Multivariate Polynomial Ring in x, z over Real Field with 53 bits of precision
+RR P vector*t | (x*t, z*t) | Ambient free module of rank 2 over the principal ideal domain Power Series Ring in t over Fraction Field of Multivariate Polynomial Ring in x, z over Real Field with 53 bits of precision
+RR P fraction*t | x*t | Power Series Ring in t over Fraction Field of Multivariate Polynomial Ring in x, z over Real Field with 53 bits of precision
+RR P matrix*t | [x*t z*t] [z*t x*t] | Full MatrixSpace of 2 by 2 dense matrices over Power Series Ring in t over Fraction Field of Multivariate Polynomial Ring in x, z over Real Field with 53 bits of precision
+RR L x*t | x*t | Laurent Series Ring in t over Fraction Field of Multivariate Polynomial Ring in x, z over Real Field with 53 bits of precision
+RR L t*x | x*t | Laurent Series Ring in t over Fraction Field of Multivariate Polynomial Ring in x, z over Real Field with 53 bits of precision
+RR L x + t | x + 1.00000000000000*t | Laurent Series Ring in t over Fraction Field of Multivariate Polynomial Ring in x, z over Real Field with 53 bits of precision
+RR L t - x | -x + 1.00000000000000*t | Laurent Series Ring in t over Fraction Field of Multivariate Polynomial Ring in x, z over Real Field with 53 bits of precision
+RR L 1/(1 - x*t) | 1.00000000000000 + x*t + x^2*t^2 + O(t^3) | Laurent Series Ring in t over Fraction Field of Multivariate Polynomial Ring in x, z over Real Field with 53 bits of precision
+RR L sum | 1.00000000000000 + x*t + x^2*t^2 + x^3*t^3 | Laurent Series Ring in t over Fraction Field of Multivariate Polynomial Ring in x, z over Real Field with 53 bits of precision
+RR L t/x | 1.00000000000000/x*t | Laurent Series Ring in t over Fraction Field of Multivariate Polynomial Ring in x, z over Real Field with 53 bits of precision
+RR L x/(1 + t) | x - x*t + x*t^2 + O(t^3) | Laurent Series Ring in t over Fraction Field of Multivariate Polynomial Ring in x, z over Real Field with 53 bits of precision
+RR L vector*t | (x*t, z*t) | Vector space of dimension 2 over Laurent Series Ring in t over Fraction Field of Multivariate Polynomial Ring in x, z over Real Field with 53 bits of precision
+RR L fraction*t | x*t | Laurent Series Ring in t over Fraction Field of Multivariate Polynomial Ring in x, z over Real Field with 53 bits of precision
+CC P x*t | x*t | Power Series Ring in t over Fraction Field of Multivariate Polynomial Ring in x, z over Complex Field with 53 bits of precision
+CC P t*x | x*t | Power Series Ring in t over Fraction Field of Multivariate Polynomial Ring in x, z over Complex Field with 53 bits of precision
+CC P x + t | x + 1.00000000000000*t | Power Series Ring in t over Fraction Field of Multivariate Polynomial Ring in x, z over Complex Field with 53 bits of precision
+CC P t - x | -x + 1.00000000000000*t | Power Series Ring in t over Fraction Field of Multivariate Polynomial Ring in x, z over Complex Field with 53 bits of precision
+CC P 1/(1 - x*t) | 1.00000000000000 + x*t + x^2*t^2 + O(t^3) | Power Series Ring in t over Fraction Field of Multivariate Polynomial Ring in x, z over Complex Field with 53 bits of precision
+CC P sum | 1.00000000000000 + x*t + x^2*t^2 + x^3*t^3 | Power Series Ring in t over Fraction Field of Multivariate Polynomial Ring in x, z over Complex Field with 53 bits of precision
+CC P t/x | 1.00000000000000/x*t | Power Series Ring in t over Fraction Field of Multivariate Polynomial Ring in x, z over Complex Field with 53 bits of precision
+CC P x/(1 + t) | x - x*t + x*t^2 + O(t^3) | Power Series Ring in t over Fraction Field of Multivariate Polynomial Ring in x, z over Complex Field with 53 bits of precision
+CC P vector*t | (x*t, z*t) | Ambient free module of rank 2 over the principal ideal domain Power Series Ring in t over Fraction Field of Multivariate Polynomial Ring in x, z over Complex Field with 53 bits of precision
+CC P fraction*t | x*t | Power Series Ring in t over Fraction Field of Multivariate Polynomial Ring in x, z over Complex Field with 53 bits of precision
+CC P matrix*t | [x*t z*t] [z*t x*t] | Full MatrixSpace of 2 by 2 dense matrices over Power Series Ring in t over Fraction Field of Multivariate Polynomial Ring in x, z over Complex Field with 53 bits of precision
+CC L x*t | x*t | Laurent Series Ring in t over Fraction Field of Multivariate Polynomial Ring in x, z over Complex Field with 53 bits of precision
+CC L t*x | x*t | Laurent Series Ring in t over Fraction Field of Multivariate Polynomial Ring in x, z over Complex Field with 53 bits of precision
+CC L x + t | x + 1.00000000000000*t | Laurent Series Ring in t over Fraction Field of Multivariate Polynomial Ring in x, z over Complex Field with 53 bits of precision
+CC L t - x | -x + 1.00000000000000*t | Laurent Series Ring in t over Fraction Field of Multivariate Polynomial Ring in x, z over Complex Field with 53 bits of precision
+CC L 1/(1 - x*t) | 1.00000000000000 + x*t + x^2*t^2 + O(t^3) | Laurent Series Ring in t over Fraction Field of Multivariate Polynomial Ring in x, z over Complex Field with 53 bits of precision
+CC L sum | 1.00000000000000 + x*t + x^2*t^2 + x^3*t^3 | Laurent Series Ring in t over Fraction Field of Multivariate Polynomial Ring in x, z over Complex Field with 53 bits of precision
+CC L t/x | 1.00000000000000/x*t | Laurent Series Ring in t over Fraction Field of Multivariate Polynomial Ring in x, z over Complex Field with 53 bits of precision
+CC L x/(1 + t) | x - x*t + x*t^2 + O(t^3) | Laurent Series Ring in t over Fraction Field of Multivariate Polynomial Ring in x, z over Complex Field with 53 bits of precision
+CC L vector*t | (x*t, z*t) | Vector space of dimension 2 over Laurent Series Ring in t over Fraction Field of Multivariate Polynomial Ring in x, z over Complex Field with 53 bits of precision
+CC L fraction*t | x*t | Laurent Series Ring in t over Fraction Field of Multivariate Polynomial Ring in x, z over Complex Field with 53 bits of precision
+RDF P x*t | x*t | Power Series Ring in t over Fraction Field of Multivariate Polynomial Ring in x, z over Real Double Field
+RDF P t*x | x*t | Power Series Ring in t over Fraction Field of Multivariate Polynomial Ring in x, z over Real Double Field
+RDF P x + t | x + 1.0*t | Power Series Ring in t over Fraction Field of Multivariate Polynomial Ring in x, z over Real Double Field
+RDF P t - x | -x + 1.0*t | Power Series Ring in t over Fraction Field of Multivariate Polynomial Ring in x, z over Real Double Field
+RDF P 1/(1 - x*t) | 1.0 + x*t + x^2*t^2 + O(t^3) | Power Series Ring in t over Fraction Field of Multivariate Polynomial Ring in x, z over Real Double Field
+RDF P sum | 1.0 + x*t + x^2*t^2 + x^3*t^3 | Power Series Ring in t over Fraction Field of Multivariate Polynomial Ring in x, z over Real Double Field
+RDF P t/x | 1.0/x*t | Power Series Ring in t over Fraction Field of Multivariate Polynomial Ring in x, z over Real Double Field
+RDF P x/(1 + t) | x - x*t + x*t^2 + O(t^3) | Power Series Ring in t over Fraction Field of Multivariate Polynomial Ring in x, z over Real Double Field
+RDF P vector*t | (x*t, z*t) | Ambient free module of rank 2 over the principal ideal domain Power Series Ring in t over Fraction Field of Multivariate Polynomial Ring in x, z over Real Double Field
+RDF P fraction*t | x*t | Power Series Ring in t over Fraction Field of Multivariate Polynomial Ring in x, z over Real Double Field
+RDF P matrix*t | [x*t z*t] [z*t x*t] | Full MatrixSpace of 2 by 2 dense matrices over Power Series Ring in t over Fraction Field of Multivariate Polynomial Ring in x, z over Real Double Field
+RDF L x*t | x*t | Laurent Series Ring in t over Fraction Field of Multivariate Polynomial Ring in x, z over Real Double Field
+RDF L t*x | x*t | Laurent Series Ring in t over Fraction Field of Multivariate Polynomial Ring in x, z over Real Double Field
+RDF L x + t | x + 1.0*t | Laurent Series Ring in t over Fraction Field of Multivariate Polynomial Ring in x, z over Real Double Field
+RDF L t - x | -x + 1.0*t | Laurent Series Ring in t over Fraction Field of Multivariate Polynomial Ring in x, z over Real Double Field
+RDF L 1/(1 - x*t) | 1.0 + x*t + x^2*t^2 + O(t^3) | Laurent Series Ring in t over Fraction Field of Multivariate Polynomial Ring in x, z over Real Double Field
+RDF L sum | 1.0 + x*t + x^2*t^2 + x^3*t^3 | Laurent Series Ring in t over Fraction Field of Multivariate Polynomial Ring in x, z over Real Double Field
+RDF L t/x | 1.0/x*t | Laurent Series Ring in t over Fraction Field of Multivariate Polynomial Ring in x, z over Real Double Field
+RDF L x/(1 + t) | x - x*t + x*t^2 + O(t^3) | Laurent Series Ring in t over Fraction Field of Multivariate Polynomial Ring in x, z over Real Double Field
+RDF L vector*t | (x*t, z*t) | Vector space of dimension 2 over Laurent Series Ring in t over Fraction Field of Multivariate Polynomial Ring in x, z over Real Double Field
+RDF L fraction*t | x*t | Laurent Series Ring in t over Fraction Field of Multivariate Polynomial Ring in x, z over Real Double Field
+CDF P x*t | x*t | Power Series Ring in t over Fraction Field of Multivariate Polynomial Ring in x, z over Complex Double Field
+CDF P t*x | x*t | Power Series Ring in t over Fraction Field of Multivariate Polynomial Ring in x, z over Complex Double Field
+CDF P x + t | x + 1.0*t | Power Series Ring in t over Fraction Field of Multivariate Polynomial Ring in x, z over Complex Double Field
+CDF P t - x | -x + 1.0*t | Power Series Ring in t over Fraction Field of Multivariate Polynomial Ring in x, z over Complex Double Field
+CDF P 1/(1 - x*t) | 1.0 + x*t + x^2*t^2 + O(t^3) | Power Series Ring in t over Fraction Field of Multivariate Polynomial Ring in x, z over Complex Double Field
+CDF P sum | 1.0 + x*t + x^2*t^2 + x^3*t^3 | Power Series Ring in t over Fraction Field of Multivariate Polynomial Ring in x, z over Complex Double Field
+CDF P t/x | 1.0/x*t | Power Series Ring in t over Fraction Field of Multivariate Polynomial Ring in x, z over Complex Double Field
+CDF P x/(1 + t) | x - x*t + x*t^2 + O(t^3) | Power Series Ring in t over Fraction Field of Multivariate Polynomial Ring in x, z over Complex Double Field
+CDF P vector*t | (x*t, z*t) | Ambient free module of rank 2 over the principal ideal domain Power Series Ring in t over Fraction Field of Multivariate Polynomial Ring in x, z over Complex Double Field
+CDF P fraction*t | x*t | Power Series Ring in t over Fraction Field of Multivariate Polynomial Ring in x, z over Complex Double Field
+CDF P matrix*t | [x*t z*t] [z*t x*t] | Full MatrixSpace of 2 by 2 dense matrices over Power Series Ring in t over Fraction Field of Multivariate Polynomial Ring in x, z over Complex Double Field
+CDF L x*t | x*t | Laurent Series Ring in t over Fraction Field of Multivariate Polynomial Ring in x, z over Complex Double Field
+CDF L t*x | x*t | Laurent Series Ring in t over Fraction Field of Multivariate Polynomial Ring in x, z over Complex Double Field
+CDF L x + t | x + 1.0*t | Laurent Series Ring in t over Fraction Field of Multivariate Polynomial Ring in x, z over Complex Double Field
+CDF L t - x | -x + 1.0*t | Laurent Series Ring in t over Fraction Field of Multivariate Polynomial Ring in x, z over Complex Double Field
+CDF L 1/(1 - x*t) | 1.0 + x*t + x^2*t^2 + O(t^3) | Laurent Series Ring in t over Fraction Field of Multivariate Polynomial Ring in x, z over Complex Double Field
+CDF L sum | 1.0 + x*t + x^2*t^2 + x^3*t^3 | Laurent Series Ring in t over Fraction Field of Multivariate Polynomial Ring in x, z over Complex Double Field
+CDF L t/x | 1.0/x*t | Laurent Series Ring in t over Fraction Field of Multivariate Polynomial Ring in x, z over Complex Double Field
+CDF L x/(1 + t) | x - x*t + x*t^2 + O(t^3) | Laurent Series Ring in t over Fraction Field of Multivariate Polynomial Ring in x, z over Complex Double Field
+CDF L vector*t | (x*t, z*t) | Vector space of dimension 2 over Laurent Series Ring in t over Fraction Field of Multivariate Polynomial Ring in x, z over Complex Double Field
+CDF L fraction*t | x*t | Laurent Series Ring in t over Fraction Field of Multivariate Polynomial Ring in x, z over Complex Double Field
+three x*t | x*t | Power Series Ring in t over Fraction Field of Multivariate Polynomial Ring in x, y, z over Rational Field
+three t*x | x*t | Power Series Ring in t over Fraction Field of Multivariate Polynomial Ring in x, y, z over Rational Field
+three x + t | x + t | Power Series Ring in t over Fraction Field of Multivariate Polynomial Ring in x, y, z over Rational Field
+three t - x | -x + t | Power Series Ring in t over Fraction Field of Multivariate Polynomial Ring in x, y, z over Rational Field
+three 1/(1 - x*t) | 1 + x*t + x^2*t^2 + O(t^3) | Power Series Ring in t over Fraction Field of Multivariate Polynomial Ring in x, y, z over Rational Field
+three sum | 1 + x*t + x^2*t^2 + x^3*t^3 | Power Series Ring in t over Fraction Field of Multivariate Polynomial Ring in x, y, z over Rational Field
+three t/x | 1/x*t | Power Series Ring in t over Fraction Field of Multivariate Polynomial Ring in x, y, z over Rational Field
+three x/(1 + t) | x - x*t + x*t^2 + O(t^3) | Power Series Ring in t over Fraction Field of Multivariate Polynomial Ring in x, y, z over Rational Field
+three vector*t | (x*t, z*t) | Ambient free module of rank 2 over the principal ideal domain Power Series Ring in t over Fraction Field of Multivariate Polynomial Ring in x, y, z over Rational Field
+three fraction*t | x*t | Power Series Ring in t over Fraction Field of Multivariate Polynomial Ring in x, y, z over Rational Field
+three matrix*t | [x*t z*t] [z*t x*t] | Full MatrixSpace of 2 by 2 dense matrices over Power Series Ring in t over Fraction Field of Multivariate Polynomial Ring in x, y, z over Rational Field
+three L x*t | x*t | Laurent Series Ring in t over Fraction Field of Multivariate Polynomial Ring in x, y, z over Rational Field
+three L t*x | x*t | Laurent Series Ring in t over Fraction Field of Multivariate Polynomial Ring in x, y, z over Rational Field
+three L x + t | x + t | Laurent Series Ring in t over Fraction Field of Multivariate Polynomial Ring in x, y, z over Rational Field
+three L t - x | -x + t | Laurent Series Ring in t over Fraction Field of Multivariate Polynomial Ring in x, y, z over Rational Field
+three L 1/(1 - x*t) | 1 + x*t + x^2*t^2 + O(t^3) | Laurent Series Ring in t over Fraction Field of Multivariate Polynomial Ring in x, y, z over Rational Field
+three L sum | 1 + x*t + x^2*t^2 + x^3*t^3 | Laurent Series Ring in t over Fraction Field of Multivariate Polynomial Ring in x, y, z over Rational Field
+three L t/x | 1/x*t | Laurent Series Ring in t over Fraction Field of Multivariate Polynomial Ring in x, y, z over Rational Field
+three L x/(1 + t) | x - x*t + x*t^2 + O(t^3) | Laurent Series Ring in t over Fraction Field of Multivariate Polynomial Ring in x, y, z over Rational Field
+three L vector*t | (x*t, y*t) | Vector space of dimension 2 over Laurent Series Ring in t over Fraction Field of Multivariate Polynomial Ring in x, y, z over Rational Field
+three L fraction*t | x*t | Laurent Series Ring in t over Fraction Field of Multivariate Polynomial Ring in x, y, z over Rational Field
+two of three x*t | x*t | Power Series Ring in t over Fraction Field of Multivariate Polynomial Ring in x, y, z over Rational Field
+two of three t*x | x*t | Power Series Ring in t over Fraction Field of Multivariate Polynomial Ring in x, y, z over Rational Field
+two of three x + t | x + t | Power Series Ring in t over Fraction Field of Multivariate Polynomial Ring in x, y, z over Rational Field
+two of three t - x | -x + t | Power Series Ring in t over Fraction Field of Multivariate Polynomial Ring in x, y, z over Rational Field
+two of three 1/(1 - x*t) | 1 + x*t + x^2*t^2 + O(t^3) | Power Series Ring in t over Fraction Field of Multivariate Polynomial Ring in x, y, z over Rational Field
+two of three sum | 1 + x*t + x^2*t^2 + x^3*t^3 | Power Series Ring in t over Fraction Field of Multivariate Polynomial Ring in x, y, z over Rational Field
+two of three t/x | 1/x*t | Power Series Ring in t over Fraction Field of Multivariate Polynomial Ring in x, y, z over Rational Field
+two of three x/(1 + t) | x - x*t + x*t^2 + O(t^3) | Power Series Ring in t over Fraction Field of Multivariate Polynomial Ring in x, y, z over Rational Field
+two of three vector*t | (x*t, z*t) | Ambient free module of rank 2 over the principal ideal domain Power Series Ring in t over Fraction Field of Multivariate Polynomial Ring in x, y, z over Rational Field
+two of three fraction*t | x*t | Power Series Ring in t over Fraction Field of Multivariate Polynomial Ring in x, y, z over Rational Field
+two of three matrix*t | [x*t z*t] [z*t x*t] | Full MatrixSpace of 2 by 2 dense matrices over Power Series Ring in t over Fraction Field of Multivariate Polynomial Ring in x, y, z over Rational Field
+ZZ in QQ x*t | x*t | Power Series Ring in t over Fraction Field of Multivariate Polynomial Ring in x, z over Rational Field
+ZZ in QQ t*x | x*t | Power Series Ring in t over Fraction Field of Multivariate Polynomial Ring in x, z over Rational Field
+ZZ in QQ x + t | x + t | Power Series Ring in t over Fraction Field of Multivariate Polynomial Ring in x, z over Rational Field
+ZZ in QQ t - x | -x + t | Power Series Ring in t over Fraction Field of Multivariate Polynomial Ring in x, z over Rational Field
+ZZ in QQ 1/(1 - x*t) | 1 + x*t + x^2*t^2 + O(t^3) | Power Series Ring in t over Fraction Field of Multivariate Polynomial Ring in x, z over Rational Field
+ZZ in QQ sum | 1 + x*t + x^2*t^2 + x^3*t^3 | Power Series Ring in t over Fraction Field of Multivariate Polynomial Ring in x, z over Rational Field
+ZZ in QQ t/x | 1/x*t | Power Series Ring in t over Fraction Field of Multivariate Polynomial Ring in x, z over Rational Field
+ZZ in QQ x/(1 + t) | x - x*t + x*t^2 + O(t^3) | Power Series Ring in t over Fraction Field of Multivariate Polynomial Ring in x, z over Rational Field
+ZZ in QQ vector*t | (x*t, z*t) | Ambient free module of rank 2 over the principal ideal domain Power Series Ring in t over Fraction Field of Multivariate Polynomial Ring in x, z over Rational Field
+ZZ in QQ fraction*t | x*t | Power Series Ring in t over Fraction Field of Multivariate Polynomial Ring in x, z over Rational Field
+ZZ in QQ matrix*t | [x*t z*t] [z*t x*t] | Full MatrixSpace of 2 by 2 dense matrices over Power Series Ring in t over Fraction Field of Multivariate Polynomial Ring in x, z over Rational Field
+QQ in RR x*t | x*t | Power Series Ring in t over Fraction Field of Multivariate Polynomial Ring in x, z over Real Field with 53 bits of precision
+QQ in RR t*x | x*t | Power Series Ring in t over Fraction Field of Multivariate Polynomial Ring in x, z over Real Field with 53 bits of precision
+QQ in RR x + t | x + 1.00000000000000*t | Power Series Ring in t over Fraction Field of Multivariate Polynomial Ring in x, z over Real Field with 53 bits of precision
+QQ in RR t - x | -x + 1.00000000000000*t | Power Series Ring in t over Fraction Field of Multivariate Polynomial Ring in x, z over Real Field with 53 bits of precision
+QQ in RR 1/(1 - x*t) | 1.00000000000000 + x*t + x^2*t^2 + O(t^3) | Power Series Ring in t over Fraction Field of Multivariate Polynomial Ring in x, z over Real Field with 53 bits of precision
+QQ in RR sum | 1.00000000000000 + x*t + x^2*t^2 + x^3*t^3 | Power Series Ring in t over Fraction Field of Multivariate Polynomial Ring in x, z over Real Field with 53 bits of precision
+QQ in RR t/x | 1.00000000000000/x*t | Power Series Ring in t over Fraction Field of Multivariate Polynomial Ring in x, z over Real Field with 53 bits of precision
+QQ in RR x/(1 + t) | x - x*t + x*t^2 + O(t^3) | Power Series Ring in t over Fraction Field of Multivariate Polynomial Ring in x, z over Real Field with 53 bits of precision
+QQ in RR vector*t | (x*t, z*t) | Ambient free module of rank 2 over the principal ideal domain Power Series Ring in t over Fraction Field of Multivariate Polynomial Ring in x, z over Real Field with 53 bits of precision
+QQ in RR fraction*t | x*t | Power Series Ring in t over Fraction Field of Multivariate Polynomial Ring in x, z over Real Field with 53 bits of precision
+QQ in RR matrix*t | [x*t z*t] [z*t x*t] | Full MatrixSpace of 2 by 2 dense matrices over Power Series Ring in t over Fraction Field of Multivariate Polynomial Ring in x, z over Real Field with 53 bits of precision
+RR in RDF x*t | x*t | Power Series Ring in t over Fraction Field of Multivariate Polynomial Ring in x, z over Real Double Field
+RR in RDF x + t | x + 1.0*t | Power Series Ring in t over Fraction Field of Multivariate Polynomial Ring in x, z over Real Double Field
+RR in RDF matrix*t | [x*t z*t] [z*t x*t] | Full MatrixSpace of 2 by 2 dense matrices over Power Series Ring in t over Fraction Field of Multivariate Polynomial Ring in x, z over Real Field with 53 bits of precision
+RR in RDF t*matrix | [x*t z*t] [z*t x*t] | Full MatrixSpace of 2 by 2 dense matrices over Power Series Ring in t over Fraction Field of Multivariate Polynomial Ring in x, z over Real Field with 53 bits of precision
+CC in CDF x*t | x*t | Power Series Ring in t over Fraction Field of Multivariate Polynomial Ring in x, z over Complex Double Field
+CC in CDF x + t | x + 1.0*t | Power Series Ring in t over Fraction Field of Multivariate Polynomial Ring in x, z over Complex Double Field
+CC in CDF matrix*t | [x*t z*t] [z*t x*t] | Full MatrixSpace of 2 by 2 dense matrices over Power Series Ring in t over Fraction Field of Multivariate Polynomial Ring in x, z over Complex Field with 53 bits of precision
+CC in CDF t*matrix | [x*t z*t] [z*t x*t] | Full MatrixSpace of 2 by 2 dense matrices over Power Series Ring in t over Fraction Field of Multivariate Polynomial Ring in x, z over Complex Field with 53 bits of precision
+RR in CC x*t | x*t | Laurent Series Ring in t over Fraction Field of Multivariate Polynomial Ring in x, z over Complex Field with 53 bits of precision
+RR in CC t*x | x*t | Laurent Series Ring in t over Fraction Field of Multivariate Polynomial Ring in x, z over Complex Field with 53 bits of precision
+RR in CC x + t | x + 1.00000000000000*t | Laurent Series Ring in t over Fraction Field of Multivariate Polynomial Ring in x, z over Complex Field with 53 bits of precision
+RR in CC t - x | -x + 1.00000000000000*t | Laurent Series Ring in t over Fraction Field of Multivariate Polynomial Ring in x, z over Complex Field with 53 bits of precision
+RR in CC 1/(1 - x*t) | 1.00000000000000 + x*t + x^2*t^2 + O(t^3) | Laurent Series Ring in t over Fraction Field of Multivariate Polynomial Ring in x, z over Complex Field with 53 bits of precision
+RR in CC sum | 1.00000000000000 + x*t + x^2*t^2 + x^3*t^3 | Laurent Series Ring in t over Fraction Field of Multivariate Polynomial Ring in x, z over Complex Field with 53 bits of precision
+RR in CC t/x | 1.00000000000000/x*t | Laurent Series Ring in t over Fraction Field of Multivariate Polynomial Ring in x, z over Complex Field with 53 bits of precision
+RR in CC x/(1 + t) | x - x*t + x*t^2 + O(t^3) | Laurent Series Ring in t over Fraction Field of Multivariate Polynomial Ring in x, z over Complex Field with 53 bits of precision
+RR in CC vector*t | (x*t, z*t) | Vector space of dimension 2 over Laurent Series Ring in t over Fraction Field of Multivariate Polynomial Ring in x, z over Complex Field with 53 bits of precision
+RR in CC fraction*t | x*t | Laurent Series Ring in t over Fraction Field of Multivariate Polynomial Ring in x, z over Complex Field with 53 bits of precision
+one x*t | x*t | Power Series Ring in t over Fraction Field of Univariate Polynomial Ring in x over Rational Field
+one t*x | x*t | Power Series Ring in t over Fraction Field of Univariate Polynomial Ring in x over Rational Field
+one x + t | x + t | Power Series Ring in t over Fraction Field of Univariate Polynomial Ring in x over Rational Field
+one t - x | -x + t | Power Series Ring in t over Fraction Field of Univariate Polynomial Ring in x over Rational Field
+one 1/(1 - x*t) | 1 + x*t + x^2*t^2 + O(t^3) | Power Series Ring in t over Fraction Field of Univariate Polynomial Ring in x over Rational Field
+one sum | 1 + x*t + x^2*t^2 + x^3*t^3 | Power Series Ring in t over Fraction Field of Univariate Polynomial Ring in x over Rational Field
+one t/x | 1/x*t | Power Series Ring in t over Fraction Field of Univariate Polynomial Ring in x over Rational Field
+one x/(1 + t) | x - x*t + x*t^2 + O(t^3) | Power Series Ring in t over Fraction Field of Univariate Polynomial Ring in x over Rational Field
+one vector*t | (x*t, (x + 1)*t) | Ambient free module of rank 2 over the principal ideal domain Power Series Ring in t over Fraction Field of Univariate Polynomial Ring in x over Rational Field
+one fraction*t | x*t | Power Series Ring in t over Fraction Field of Univariate Polynomial Ring in x over Rational Field
+y in F[y,z] P | True | <class 'bool'>
+x in F[y,z] P | True | <class 'bool'>
+gen of F(y) in F[y,z] P | False | <class 'bool'>
+1/y in F[y,z] P | False | <class 'bool'>
+y in F[y,z] L | True | <class 'bool'>
+x in F[y,z] L | True | <class 'bool'>
+gen of F(y) in F[y,z] L | True | <class 'bool'>
+1/y in F[y,z] L | False | <class 'bool'>
+y in F[z,y] P | True | <class 'bool'>
+x in F[z,y] P | True | <class 'bool'>
+gen of F(y) in F[z,y] P | False | <class 'bool'>
+1/y in F[z,y] P | False | <class 'bool'>
+y in F[z,y] L | True | <class 'bool'>
+x in F[z,y] L | True | <class 'bool'>
+gen of F(y) in F[z,y] L | True | <class 'bool'>
+1/y in F[z,y] L | False | <class 'bool'>
+y in F[y] P | True | <class 'bool'>
+x in F[y] P | True | <class 'bool'>
+gen of F(y) in F[y] P | False | <class 'bool'>
+1/y in F[y] P | False | <class 'bool'>
+y in F[y] L | True | <class 'bool'>
+x in F[y] L | True | <class 'bool'>
+gen of F(y) in F[y] L | True | <class 'bool'>
+1/y in F[y] L | False | <class 'bool'>
+y in F[z] P | False | <class 'bool'>
+x in F[z] P | True | <class 'bool'>
+gen of F(y) in F[z] P | False | <class 'bool'>
+1/y in F[z] P | False | <class 'bool'>
+y in F[z] L | False | <class 'bool'>
+x in F[z] L | True | <class 'bool'>
+gen of F(y) in F[z] L | False | <class 'bool'>
+1/y in F[z] L | False | <class 'bool'>
+y in F(y) P | True | <class 'bool'>
+x in F(y) P | True | <class 'bool'>
+gen of F(y) in F(y) P | True | <class 'bool'>
+1/y in F(y) P | True | <class 'bool'>
+y in F(y) L | True | <class 'bool'>
+x in F(y) L | True | <class 'bool'>
+gen of F(y) in F(y) L | True | <class 'bool'>
+1/y in F(y) L | True | <class 'bool'>
+y in F(x,y) P | False | <class 'bool'>
+x in F(x,y) P | True | <class 'bool'>
+gen of F(y) in F(x,y) P | False | <class 'bool'>
+1/y in F(x,y) P | False | <class 'bool'>
+y in F(x,y) L | False | <class 'bool'>
+x in F(x,y) L | True | <class 'bool'>
+gen of F(y) in F(x,y) L | False | <class 'bool'>
+1/y in F(x,y) L | False | <class 'bool'>
+y in F(z) P | False | <class 'bool'>
+x in F(z) P | True | <class 'bool'>
+gen of F(y) in F(z) P | False | <class 'bool'>
+1/y in F(z) P | False | <class 'bool'>
+y in F(z) L | False | <class 'bool'>
+x in F(z) L | True | <class 'bool'>
+gen of F(y) in F(z) L | False | <class 'bool'>
+1/y in F(z) L | False | <class 'bool'>

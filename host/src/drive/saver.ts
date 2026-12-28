@@ -27,6 +27,14 @@ export function refusal(e: unknown): Refusal {
   return { code: /^(ENOSPC|EDQUOT|SQLITE_FULL)$/.test(String(x.code)) ? "room" : "error", message: x.kind ? `the encrypted copy: ${x.kind}` : typeof x.code === "string" ? `the disk: ${x.code}` : x.message || "it failed" };
 }
 
+/** A copy that can't be read may be one that's being removed: the store still lets it be read for a few seconds, part of
+ *  it gone already. So the site is asked once more, and if it has ended this host's access, that is what went wrong. */
+async function overNow(e: unknown, again: (() => Promise<unknown>) | null): Promise<unknown> {
+  if (!again || !(e instanceof SaveError) || e.code !== "broken") return e;
+  try { await again(); } catch (x) { if ((x as { refused?: Refusal }).refused?.code === "ended") return x; }
+  return e;
+}
+
 export async function runSaver(): Promise<void> {
   try { setPriority(15); } catch {}
   const say = (m: unknown) => process.stdout.write(JSON.stringify(m) + "\n");
@@ -37,6 +45,7 @@ export async function runSaver(): Promise<void> {
   const line = async () => { while (!lines.length) await new Promise<void>((r) => { wake = r; }); wake = null; return JSON.parse(lines.shift()!); };
 
   const order = (await line()) as Order;
+  let again: (() => Promise<unknown>) | null = null;
   const end = (m: unknown) => { process.stdout.write(JSON.stringify(m) + "\n", () => process.exit(0)); };
   try {
     if ("look" in order) return end({ done: await look(order.look) });
@@ -48,9 +57,11 @@ export async function runSaver(): Promise<void> {
       if (!a.creds) throw Object.assign(new Error(a.refused?.message ?? "refused"), { refused: a.refused });
       return (creds = a.creds);
     };
+    const access = (fresh: boolean): Promise<Creds> => (!fresh && creds && creds.expires - SPARE_S > Date.now() / 1000 ? Promise.resolve(creds) : (asking ??= ask(fresh).finally(() => { asking = null; })));
+    again = () => access(true);
     const store = new VolumeStore({
       volume: order.volume, pace: new Pace(order.rate), ...("restore" in order ? { inPace: new Pace(order.rate) } : {}),
-      creds: (fresh) => (!fresh && creds && creds.expires - SPARE_S > Date.now() / 1000 ? Promise.resolve(creds) : (asking ??= ask(fresh).finally(() => { asking = null; }))),
+      creds: access,
     });
     const { loadCore } = await import("./core-module.ts");
     let told = 0;
@@ -58,7 +69,7 @@ export async function runSaver(): Promise<void> {
     // (stopped: not in the middle of a file, which is written and moved in one go)
     if ("restore" in order) process.once("SIGTERM", () => process.exit(143));
     end({ done: "restore" in order ? await restore(order.restore, o) : await save(order.job, o) });
-  } catch (e) { end({ failed: refusal(e) }); }
+  } catch (e) { end({ failed: refusal(await overNow(e, again)) }); }
 }
 
 if (import.meta.main) void runSaver();

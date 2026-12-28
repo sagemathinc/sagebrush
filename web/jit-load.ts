@@ -6,3 +6,5 @@ import { loadJit } from "./lib-lazy";
 export function loadCompiler() {
   return loadJit(host);
 }
+/** (the worker fetches the compiler at the first call that needs it, not before) */
+export const compilerAhead = (): void => {};

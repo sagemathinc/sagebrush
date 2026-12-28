@@ -1994,7 +1994,8 @@ export function toPyExc(e: any): any {
     Object.defineProperty(r, "$tb", { value: e, writable: true, enumerable: false });
     return markRaised(r);
   }
-  if (e instanceof RangeError && /call stack/.test(e.message)) {
+  // (V8 says that the stack is full in two ways: the second is of a regular expression it compiles there)
+  if (e instanceof RangeError && /call stack/.test(e.message) || e instanceof SyntaxError && /^Invalid regular expression: [^]*: Stack overflow$/.test(e.message)) {
     const r = T.RecursionError("maximum recursion depth exceeded");
     Object.defineProperty(r, "$tb", { value: e, writable: true, enumerable: false });
     return markRaised(r);

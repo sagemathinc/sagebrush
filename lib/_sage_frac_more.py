@@ -31,6 +31,11 @@ def partial_fraction_decomposition(self):
             q = q - p
         return q.numerator(), parts
     if type(d).__name__ == "PolynomialInexact":
+        # (what n and d have in common first: a pole that isn't there leaves a rounding error for a part)
+        import _sage_rpoly
+        n, d = _sage_rpoly.cancelled(n, d)
+        if d is not self._den:
+            self = FractionFieldElement(n, d)
         f = -(-self)  # (with a monic denominator)
         q, r = f._num._quo_rem(f._den)
         if d.degree() < 2:
@@ -1100,6 +1105,8 @@ def polynomial_power_mod(a, k, m):
         (-4*x - 4, 1)
         sage: u = polygen(AA, 'u'); power_mod(u, -1, QQ['u'].gen()^2 + 1/2)
         -2*u
+        sage: power_mod(u^0*3, 1, 7*u^0), power_mod(u^0*3, 1, u + 1), pow(u^0*3, 1, 7*u^0)
+        (0, 3, 3)
     """
     import sage_all as sa
     if not m:
@@ -1124,6 +1131,8 @@ def polynomial_power_mod(a, k, m):
         a = a % m
         if type(one).__name__ != "PolynomialInexact":
             _admit_power_mod(a, k, m)  # (the memory the powers can take)
+    elif k and type(one).__name__ == "Polynomial_ff":
+        a = a % m  # (pow(a, 1, m) of a constant a over AA is a itself)
     if type(one).__name__ not in ("Polynomial", "PolynomialInexact"):
         return pow(a, k, m) if k else one
     r, a = one, a % m
