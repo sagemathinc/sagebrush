@@ -87,7 +87,7 @@ export class Endings {
       // (its agent starts afresh: it had no turn before)
       this.cuts.clear(); this.broke.clear(); this.last = null;
     } else if (e.method === "turn.event") {
-      const ev = p.event as { type?: string; state?: string; outcome?: string; ended?: Ended } | undefined, agent = String(p.agent);
+      const ev = p.event as { type?: string; state?: string; step?: string; outcome?: string; ended?: Ended } | undefined, agent = String(p.agent);
       if (this.now?.turn !== turn) {
         this.over(); // (one with no end, before this: the host was killed in it)
         if (ev?.type === "turn_finished" || ev?.type === "turn_error") return;
@@ -95,6 +95,8 @@ export class Endings {
       }
       const t = this.now!;
       if (WORK.has(ev?.type ?? "")) t.worked = true;
+      // (nothing is left of what it waited with: it's over, its agent given nothing)
+      else if (ev?.type === "model_prep" && ev.step === "back") { this.now = null; this.given.delete(turn); this.first.delete(turn); }
       else if (ev?.type === "model_prep") t.waits = ev.state !== "ready";
       else if (ev?.type === "turn_finished") this.end(ev.outcome === "completed", (ev.outcome !== "completed" && ev.ended) || null);
     }
@@ -108,7 +110,7 @@ export class Endings {
       const c = this.cuts.get(t.agent), knows = (t.worked || completed) && this.kinds.get(this.first.get(t.turn) ?? "") !== "command";
       if (knows || cut?.by === "person") this.broke.delete(t.agent);
       // (one that only has another go on, and did nothing: that one is still what was cut off, and goes on again)
-      const its = [...(this.given.get(t.turn) ?? [])], onlyOn = !knows && cut?.by !== "person" && its.length > 0 && its.every((x) => /^on/.test(this.kinds.get(x) ?? ""));
+      const its = [...(this.given.get(t.turn) ?? [])], onlyOn = !knows && !t.handed && cut?.by !== "person" && its.length > 0 && its.every((x) => /^on/.test(this.kinds.get(x) ?? ""));
       // (nor one whose agent was never given its wake, or other hosts' messages: those wait again)
       const idle = onlyOn || !knows && !t.handed && cut?.by !== "person" && its.every((x) => NOTED(this.kinds.get(x)));
       if (cut && cut.by !== "person" && !idle) this.broke.set(t.agent, t.turn);

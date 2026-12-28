@@ -1748,7 +1748,9 @@ export class Chats {
     //  began for a wake, which is given again, nor a fresh run)
     if (this.why && !this.refuses) for (const [chat, t] of end) {
       const l = this.logs.get(chat);
-      if (!l || t.ended || this.begun.has(chat) || this.freshRuns.has(chat)) continue;
+      // (one that has another go on, once its agent is given that, is a turn like any other)
+      const b = this.begun.get(chat);
+      if (!l || t.ended || b && !(b.given && isOn(b.id)) || this.freshRuns.has(chat)) continue;
       // (other hosts' messages its agent wasn't given yet wait again: what was to go on before them still is)
       if (this.arriving.has(chat) && this.its.get(chat)?.every((x) => x.away)) continue;
       this.on.set(chat, { turn: t.id, its: this.its.get(chat) });

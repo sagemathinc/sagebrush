@@ -26,13 +26,14 @@ async function order(seed, told) {
   const rnd = (n) => { r = (Math.imul(r, 1664525) + 1013904223) >>> 0; return Math.floor((n * r) / 2 ** 32); };
   for (let i = 0; i < 5; i++) rnd(2);
   const agent = rnd(2) ? "claude" : "codex", steps = [], wrong = [], gone = new Set(), record = [], sent = new Map();
-  let dir = join(home, String(seed)), C, t = null, id, runs = 0, copies = 0, signedOut = false, missing = false, there = null, mute = false, since = 0;
+  let dir = join(home, String(seed)), C, t = null, id, runs = 0, copies = 0, signedOut = false, missing = false, there = null, mute = false, since = 0, owed = -1;
   const events = () => C.get(id).after(0, 1e9);
   /** the messages a prompt gives: the person's in their own words (quoted, they're only recalled), another agent's quoted
    *  under a line that says whose it is */
   const inIt = (text) => [...sent.values()].filter((m) => (m.host ? new RegExp(`\\[A message from @friend@${m.host}[^\\]]*\\]\\n> ${m.text}`).test(text) : text.split("\n").some((l) => l.includes(m.text) && !l.trimStart().startsWith(">"))));
   const open = () => {
-    t = there = null; runs++; mute = false; since = Date.now();
+    t = there = null; mute = false; since = Date.now();
+    const run = ++runs;
     // (its program, while it's missing: `there` ends the wait for it, well or not. A host that died waits for ever)
     const gate = () => new Promise((well, no) => (there = (why) => { there = null; if (why) no(new Error(why)); else well(); }));
     let coming = null;
@@ -74,7 +75,8 @@ async function order(seed, told) {
         finish() { if (this.take()) { emit({ type: "text_delta", text: "done" }); this.end("completed"); } },
         refuse() { if (this.give()) { emit(notSignedIn(agent, "default")); this.end("error"); } },
       };
-      t = mine;
+      // (a host killed as its agent's program came begins that turn a moment later: nobody's, as that host is gone)
+      if (run === runs) t = mine;
       emit({ type: "turn_started" });
       return mine;
     };
@@ -114,7 +116,7 @@ async function order(seed, told) {
     unlink(all) { if (all) { gone.add("h0"); gone.add("h1"); return; } const h = `h${rnd(2)}`; if (gone.has(h) || rnd(3)) return false; gone.add(h); },
     /** no notice can be written until the host starts again */
     mute() { if (mute) return false; mute = true; },
-    async update(meanwhile) { C.paused = "upgrading"; C.interruptAll(); await tick(); if (meanwhile) meanwhile(); else if (!told && !rnd(3)) DO.person(); C.stopAll(); await tick(); open(); },
+    async update(meanwhile) { if (runsNow() && t.took) owed = record.length; C.paused = "upgrading"; C.interruptAll(); await tick(); if (meanwhile) meanwhile(); else if (!told && !rnd(3)) DO.person(); C.stopAll(); await tick(); open(); },
     /** (the old host's writes after it go to the old folder) */
     async kill() { const next = join(home, `${seed}-${++copies}`); cpSync(dir, next, { recursive: true }); dir = next; open(); },
   };
@@ -134,6 +136,11 @@ async function order(seed, told) {
     if (runsNow() || C.isRunning(id)) wrong.push("it never comes to rest");
     C.payOwed(C.get(id));
     const log = events(), of = (m, why) => log.some((e) => e.method === "chat.receipt" && e.params.id === m.id && e.params.state === "dropped" && e.params.reason === why);
+    // (not where it wasn't signed in for a day, the person took back what was to begin the next turn, or the host
+    //  died as it told it to go on: that's said)
+    // (nor where all it was given is too old to be given again, or its host is taken out: the person is told that it may not have been read)
+    const over = owed === record.length && inIt(record.at(-1).said).every((m) => log.some((e) => e.params.not_again?.includes(m.id)));
+    if (owed === record.length && !over && !log.some((e) => /^Taken back: /.test(e.params.event?.text ?? "") || /isn't given again by itself/.test(e.params.text ?? "")) && !(log.some((e) => e.params.event?.waits) && log.some((e) => e.params.reason === "late"))) wrong.push("a turn that an update cut off, its agent at work on it, never went on");
     const notices = log.filter((e) => e.method === "chat.notice").map((e) => e.params), unsure = (m) => notices.some((n) => /may not have been|might not|couldn.t tell/.test(n.text) && (!m.host || n.wake || n.not_again?.includes(m.id) && n.text.includes(`@friend@${m.host} `)));
     const waits = new Set([...(C.queued.get(id) ?? []), ...(C.ungiven.get(id)?.msgs ?? [])].map((m) => m.id));
     // (a turn the host died in, not one it stopped itself, shows as cut off: the person sees that, and can go on)
@@ -171,6 +178,19 @@ if (MANY > 1) {
   await row("a turn that goes on isn't signed in; signed in, a second update comes before its agent has it: it goes on again", "given",
     async (DO, w) => { DO.person(); await DO.update(); DO.out(); DO.finish(); await w.tick(); await DO.in(); await DO.update(); });
   await row("…or the host dies then", "given", async (DO, w) => { DO.person(); await DO.update(); DO.out(); DO.finish(); await w.tick(); await DO.in(); await DO.kill(); });
+  await row("its agent has an answer as an update cuts the turn off, and a second one comes before it's told to go on: it still is, and the question stays closed", "given,given",
+    async (DO, w) => {
+      DO.person(); DO.finish(); await w.tick(); DO.ask(); DO.answer(); w.now().take(); await DO.update(); await DO.update();
+      if (!w.C().isRunning(w.id) || w.C().openQuestions(w.id).length) throw new Error("it doesn't go on, or its question is open");
+    });
+  await row("what was to begin the next turn waits for its program, and is too old at a second start: the turn before it goes on", "given,late",
+    async (DO, w) => { DO.person(); w.now().take(); DO.away(1); DO.gone(); await DO.update(); DO.hours(2); await DO.kill(); });
+  await row("told to go on, it's cut off once more before it has said anything: it's told again", "given",
+    async (DO, w) => { DO.person(); w.now().take(); await DO.update(); w.now().take(); await DO.update(); if (!w.C().isRunning(w.id)) throw new Error("it doesn't go on"); });
+  for (const [words, how, end] of [["is too old by the time its agent would be given it", (DO) => DO.hours(2), "late"], ["comes from a host taken out by then", (DO) => DO.unlink(true), "unlinked"]]) {
+    await row(`an update cuts a turn off, and all that waited behind it ${words}: the turn goes on`, `given,${end}`, async (DO, w) => { DO.person(); w.now().take(); DO.away(1); await DO.update(); how(DO); });
+    await row("…also after a second update", `given,${end}`, async (DO, w) => { DO.person(); w.now().take(); DO.away(1); await DO.update(); how(DO); await DO.update(); });
+  }
   await row("a message that waits for its agent's program over a start of the host, and past its deadline: not given", "late",
     async (DO, w) => { DO.gone(); DO.away(1); await w.tick(); await DO.update(DO.hours); });
   await row("…also where the deadline passes only while the program is installed", "late", async (DO, w) => { DO.gone(); DO.away(1); await w.tick(); await DO.update(); DO.hours(); await DO.there(); });
