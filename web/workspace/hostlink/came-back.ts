@@ -3,8 +3,9 @@
 // this one was loaded.
 import { sentBack } from "./sent-record";
 
-/** `at`: the page's own number for it, as it was sent; without one it came back elsewhere. `sent`: when, if that's known. */
-export type Came = { at?: number; sent?: number; text: string };
+/** `at`: the page's own number for it, as it was sent; without one it came back elsewhere. `sent`: when, if that's known. `id`:
+ *  the message's own. */
+export type Came = { at?: number; sent?: number; id?: string; text: string };
 export const joined = (l: Came[]) => l.map((x) => x.text).join("\n\n");
 /** (as they were; else it's words of the person's own now) */
 export const atStart = (have: string, start: string) => have.trim() === start.trim() || have.startsWith(`${start}\n\n`);
@@ -12,39 +13,38 @@ export const atStart = (have: string, start: string) => have.trim() === start.tr
 export const placeOf = (have: string, l: Came[], i: number) => { const over = l[0].text; return (have.startsWith(over) ? 0 : Math.max(0, have.indexOf(over.trim()) - over.indexOf(over.trim()))) + l.slice(0, i).reduce((n, x) => n + x.text.length + 2, 0); };
 // (one that came back from another page's record has a number of when it came, not of when it was sent)
 const before = (a: Came, b: Came) => (a.sent !== undefined && b.sent !== undefined && a.sent !== b.sent ? a.sent - b.sent : a.at !== undefined && b.at !== undefined ? a.at - b.at : (a.sent ?? Infinity) - (b.sent ?? Infinity) || 0);
-type There = { from: number; len: number };
-/** Where a message is in the box, as paragraphs of its own that are no part of one of `longer`; -1: it isn't. */
-function find(have: string, len: number, is: (t: string) => boolean, longer: There[]): number {
+/** Where a message is in the box, as paragraphs of its own that aren't `taken`: the last place; -1: it isn't. */
+function find(have: string, len: number, is: (t: string) => boolean, taken: (from: number) => boolean): number {
+  let last = -1;
   for (let at = 0; at + len <= have.length; ) {
-    if ((at + len === have.length || have.startsWith("\n\n", at + len)) && is(have.slice(at, at + len)) && !longer.some((x) => x.len > len && at < x.from + x.len && x.from < at + len)) return at;
+    if ((at + len === have.length || have.startsWith("\n\n", at + len)) && !taken(at) && is(have.slice(at, at + len))) last = at;
     const next = have.indexOf("\n\n", at);
     if (next < 0) break;
     at = next + 2;
   }
-  return -1;
+  return last;
 }
 
 /** One comes back to the box, which has `have`; those of `l` came to it before on this page. It goes behind the last there
  *  that was sent before it, else before those sent after it, else before all that's there. What came to the box on this
- *  page then, and which words go in, and where. (null: it's there.) */
+ *  page then, and which words go in, and where. (null: it's there.) Words like its own that are another message's, or part
+ *  of one, aren't it: each has its place. */
 export function cameBack(chat: string, have: string, l: Came[], m: Came & { at: number }): { l: Came[]; at: number; words: string } | null {
   if (l.some((x) => x.at === m.at)) return null;
-  // (the longest first: a short one's words may be a paragraph of a longer one's)
-  const here: (There & { x: Came; own: boolean })[] = [];
-  for (const { x, own, len, is } of [...l.flatMap((x) => [...new Set([x.text, x.text.trim()])].filter(Boolean).map((t) => ({ x, own: true, len: t.length, is: (y: string) => y === t }))),
-    ...sentBack(chat).map((y) => ({ x: { sent: y.sent, text: "" } as Came, own: false, len: y.len, is: y.is }))].sort((a, b) => b.len - a.len)) {
-    if (here.some((y) => (own ? y.x === x : y.own && y.x.sent === x.sent))) continue;
-    const from = find(have, len, is, here);
-    if (from >= 0) here.push({ x, own, len, from });
-  }
-  const mine = here.filter((y) => y.own), known = here.filter((y) => !y.own && !mine.some((z) => z.x.sent === y.x.sent));
-  // (the same words sent twice, and there once: where the later one of them was)
-  const others = known.filter((o) => !known.some((x) => x.from === o.from && x.x.sent! > o.x.sent!));
+  const kept = sentBack(chat), ofId = new Map(kept.map((y) => [y.id, y]));
+  type Known = { x: Came; own: boolean; len: number; is: (t: string) => boolean };
   // (sent again on another page since, and back from there: that's when it was sent)
-  for (const y of mine) for (const o of others) if (o.from === y.from && o.x.sent! > (y.x.sent ?? 0)) y.x = { ...y.x, sent: o.x.sent };
-  const now = [...mine.map((y) => y.x), m].sort(before), there = [...mine, ...others.filter((o) => !mine.some((y) => y.from === o.from))];
-  // (its words were kept in the box, and the page went before it knew)
-  if (have.trim() === m.text.trim() || (m.sent !== undefined && others.some((y) => y.x.sent === m.sent && have.startsWith(m.text, y.from)))) return { l: now, at: 0, words: "" };
+  const mine = l.flatMap((x): Known[] => { const sent = Math.max(x.sent ?? 0, (x.id !== undefined && ofId.get(x.id)?.sent) || 0); const now = sent ? { ...x, sent } : x; return [...new Set([x.text, x.text.trim()])].map((t) => ({ x: now, own: true, len: t.length, is: (y) => y === t })); });
+  const others = kept.filter((y) => y.id !== m.id && !l.some((x) => (x.id === undefined ? x.sent === y.sent : x.id === y.id))).map((y): Known => ({ x: { sent: y.sent, text: "" }, own: false, len: y.len, is: y.is }));
+  // (the longest first: a short one's words may be a part of a longer one's. Of the same words, those that are here for
+  //  certain, then the latest: where there are fewer of them than were sent, the person took one out)
+  const there: (Known & { from: number })[] = [];
+  for (const y of [...mine, ...others].filter((y) => y.len).sort((a, b) => b.len - a.len || +b.own - +a.own || (b.x.sent ?? 0) - (a.x.sent ?? 0))) {
+    if (y.own && there.some((z) => z.x === y.x)) continue;
+    const from = find(have, y.len, y.is, (at) => there.some((z) => at < z.from + z.len && z.from < at + y.len));
+    if (from >= 0) there.push({ ...y, from });
+  }
+  const now = [...there.filter((y) => y.own).map((y) => y.x), m].sort(before);
   const sooner = there.filter((y) => before(y.x, m) <= 0).map((y) => y.from + y.len), later = there.filter((y) => before(y.x, m) > 0).map((y) => y.from);
   if (sooner.length) return { l: now, at: Math.max(...sooner), words: `\n\n${m.text}` };
   return { l: now, at: later.length ? Math.min(...later) : 0, words: have ? `${m.text}\n\n` : m.text };

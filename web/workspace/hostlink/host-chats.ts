@@ -116,7 +116,8 @@ type Sent = {
 type Shared = { fates(): Map<string, Fate>; claim(id: string, asked?: true): Promise<Claim>; share(p: { conversation: string; id: string; text: string; sent?: number; gave?: true }, fate: Fate): void;
   /** its host is asked now whether it had it: its words are kept till that's known */ asks?(p: { conversation: string; id: string; text: string; at?: number; steer?: boolean; turn?: string; passed?: boolean }): void;
   /** it didn't go, for certain: its words are the box's */ failed?(p: { conversation: string; id: string; text: string; sent?: number }): void;
-  /** one sent (then, in that conversation) before these goes back to the box: they don't go by themselves any more, on any page, nor do others sent after it there; and which are so, with those that went back like that */ stay?(ids: string[], conversation: string, sent: number): void; stays?(): Set<string>; };
+  /** one sent (then, in that conversation) before these goes back to the box: they don't go by themselves any more, on any page, nor do others sent after it there; and which are so, with those that went back like that */ stay?(ids: string[], conversation: string, sent: number): void; stays?(): Set<string>;
+  /** whether one sent at `at` in a conversation was sent after one that went back like that, and before that did */ behind?(): (conversation: string, at: number) => boolean; };
 /** What a host said of one taken back. "back": it won't run it; "later": it can't be asked now, and is told first of all
  *  when it can; "begun": it runs already (its event shows it); "ran": it began, and isn't known to run still; "old": its program is too old to be told, so it may still
  *  run. */
@@ -211,7 +212,7 @@ export class HostChats {
   /** Nothing waits for this message any more. */
   private settled(p: Sent) { if (p.place) this.order.over(p.place); delete p.place; }
 
-  constructor(private client: Caller, public on: { list?: () => void; change?: (conversation: string) => void; landed?: (conversation: string, text: string) => void; /** its words are the person's again, for the box; `mark`: as it was sent with; `sent`: when */ back?: (conversation: string, text: string, mark?: number, sent?: number) => void; /** …for it never reached the host, and won't */ unsent?: (conversation: string, text: string) => void; /** one taken back had begun before the host heard of it */ begun?: (conversation: string, text: string, theirs: boolean | undefined, was: "begun" | "ran") => void; /** …or the host is too old to hear of it (`theirs`: taken back on another page) */ old?: (conversation: string, text: string, theirs?: boolean) => void; shared?: Shared } = {}) {}
+  constructor(private client: Caller, public on: { list?: () => void; change?: (conversation: string) => void; landed?: (conversation: string, text: string) => void; /** its words are the person's again, for the box; `mark`: as it was sent with; `sent`: when; `id`: its own */ back?: (conversation: string, text: string, mark?: number, sent?: number, id?: string) => void; /** …for it never reached the host, and won't */ unsent?: (conversation: string, text: string) => void; /** one taken back had begun before the host heard of it */ begun?: (conversation: string, text: string, theirs: boolean | undefined, was: "begun" | "ran") => void; /** …or the host is too old to hear of it (`theirs`: taken back on another page) */ old?: (conversation: string, text: string, theirs?: boolean) => void; shared?: Shared } = {}) {}
 
   /** A notification from the host (wire it to the connection's onNotify). */
   notify(method: string, params: unknown) {
@@ -732,8 +733,8 @@ export class HostChats {
    *  written again.) */
   hear() {
     if (!this.on.shared || !this.sent.size) return;
-    const all = this.on.shared.fates(), stay = this.on.shared.stays?.();
-    for (const p of [...this.sent.values()]) { if (p.at !== undefined && stay?.has(p.id)) p.passed = true; const how = all.get(p.id); if (how) this.elsewhere(p.id, how); else if (p.taken) this.on.shared.share(p, "taken"); }
+    const all = this.on.shared.fates(), stay = this.on.shared.stays?.(), behind = this.on.shared.behind?.();
+    for (const p of [...this.sent.values()]) { if (p.at !== undefined && (stay?.has(p.id) || behind?.(p.conversation, p.at))) p.passed = true; const how = all.get(p.id); if (how) this.elsewhere(p.id, how); else if (p.taken) this.on.shared.share(p, "taken"); }
   }
   /** The host has it. */
   private landed(p: Sent) {
@@ -779,7 +780,7 @@ export class HostChats {
     // (as `next` has it for one that came all the same: told again, once it answers)
     return { was, text: p.text };
   }
-  private take(p: Sent) { this.settled(p); p.sent = p.at; delete p.at; p.doubt = false; p.taken = true; this.on.shared?.share(p, "taken"); this.unshow(p); this.on.back?.(p.conversation, p.text, p.mark, p.sent); }
+  private take(p: Sent) { this.settled(p); p.sent = p.at; delete p.at; p.doubt = false; p.taken = true; this.on.shared?.share(p, "taken"); this.unshow(p); this.on.back?.(p.conversation, p.text, p.mark, p.sent, p.id); }
   private toldOld(p: Sent) { p.told = true; this.trim((x) => x.told); }
   /** The host is told that one was taken back, and the person if it turns out otherwise than they know. */
   private async say(p: Sent) {

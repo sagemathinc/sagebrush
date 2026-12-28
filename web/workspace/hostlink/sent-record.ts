@@ -61,8 +61,9 @@ export function keepAsked(m: { host: string; chat: string; id: string; text: str
   const l = readSent(), at = Date.now(), id = m.id + SECOND;
   if (!l.some((x) => x.id === id)) writeSent([...l, { host: m.host, chat: undefined as never, in: m.chat, id, text: m.text, at, doubt: at, asked: m.at ?? 0, ...(m.steer ? { steer: true as const } : {}), ...(m.turn ? { turn: m.turn } : {}), ...(m.passed ? { passed: true as const } : {}) }]);
 }
-/** The kept ones a page loaded now has to know of. */
-export const sentHere = (): KeptSent[] => readSent().filter((x) => !second(x));
+/** The kept ones a page loaded now has to know of, those without an answer in the order they were sent, whichever page
+ *  wrote them first. */
+export const sentHere = (): KeptSent[] => { const l = readSent().filter((x) => !second(x)), when = (x: KeptSent) => x.doubt ?? x.held ?? x.at; return l.sort((a, b) => when(a) - when(b)); };
 /** …written: all that wait, are in doubt or taken back (the chats bound them); of the ones in a box, the latest, and of the
  *  settled. */
 export function writeSent(l: KeptSent[]) {
@@ -85,6 +86,12 @@ export function keepStay(ids: string[], chat: string, sent: number) {
   if (on.length) writeSent(l.map((x) => (on.includes(x) ? { ...x, passed: true as const } : x)));
 }
 export const staying = (): Set<string> => new Set(readSent().filter((x) => (fate(x) ? x.gave : x.passed && x.doubt !== undefined)).map((x) => x.id));
+/** Whether one sent at `at` in a chat was sent after one that went back to its box by itself, and before that did: so it
+ *  doesn't go without it, whichever page has it, and whether or not it was in the record then. */
+export function behind(): (chat: string, at: number) => boolean {
+  const l = readSent().filter((x) => x.gave && x.done === "back" && x.sent !== undefined);
+  return (chat, at) => l.some((x) => x.chat === chat && x.sent! < at && at < x.at);
+}
 
 /** What a page that goes keeps: its own (`mine`), as what the others have written of them says; and those of the others.
  *  `known`: the ids it knows, its own or not any more. */
@@ -97,7 +104,8 @@ export function asKept(mine: (KeptSent & { /** it knows it only as words in the 
     if (boxed && x.doubt === undefined && k && !k.taken && k.doubt !== undefined) { stay.add(x.id); continue; }
     // (or taken back there)
     if (x.doubt !== undefined && k?.taken) { delete x.doubt; x.taken = true; }
-    if (x.doubt === undefined && k?.sent !== undefined) { x.sent ??= k.sent; if (k.gave) x.gave = true; }
+    // (sent again there, and back: that's when it was sent)
+    if (x.doubt === undefined && k?.sent !== undefined) { x.sent = Math.max(k.sent, x.sent ?? 0); if (k.gave) x.gave = true; }
     its.push(x);
   }
   return { its, others: kept.filter((x) => x.done || stay.has(x.id) || (!known.has(x.id) && !here.has(x.id))) };
@@ -111,10 +119,10 @@ export function keepFailed(m: { host: string; chat: string; id: string; text: st
   if (!was?.done && !was?.taken) writeSent([...l.filter((x) => x !== was), { ...m, at: Date.now() }]);
 }
 /** The messages that came back to a chat's box, on whichever page: when each was sent, and how it's known there. */
-export const sentBack = (chat: string): { sent: number; len: number; is: (text: string) => boolean }[] => readSent().flatMap((x) => {
+export const sentBack = (chat: string): { id: string; sent: number; len: number; is: (text: string) => boolean }[] => readSent().flatMap((x) => {
   if (x.chat !== chat || typeof x.sent !== "number" || !(x.done === "back" || (!x.done && (x.taken || x.doubt === undefined)))) return [];
   const len = x.len ?? x.text.length, sum = x.sum ?? sumOf(x.text);
-  return len ? [{ sent: x.sent, len, is: (t: string) => sumOf(t) === sum }] : [];
+  return len ? [{ id: x.id, sent: x.sent, len, is: (t: string) => sumOf(t) === sum }] : [];
 });
 
 /** What became of one here, for the other pages: at once. (One settled that was never written concerns none of them.) */
