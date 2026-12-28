@@ -123,7 +123,8 @@ const DATA: Record<Rec["kind"], { of: RegExp; ok: (d: any) => boolean }> = {
   claim: { of: THREAD_ID, ok: (d) => only(d, ["release", "on"]) && opt(d.release, flag) && opt(d.on, flag) },
   done: { of: THREAD_ID, ok: (d) => only(d, ["open"]) && opt(d.open, flag) },
   decide: { of: THREAD_ID, ok: (d) => only(d, ["post", "how", "note"]) && typeof d.post === "string" && POST_ID.test(d.post) && ["kept", "dropped"].includes(d.how) && opt(d.note, (n) => typeof n === "string" && ID_RE.test(n)) },
-  browser: { of: KEY, ok: (d) => only(d, ["mine"]) && flag(d.mine) },
+  // (all: what that browser added goes too)
+  browser: { of: KEY, ok: (d) => only(d, ["mine", "all"]) && flag(d.mine) && opt(d.all, (a) => a === true && d.mine === false) },
   // (taken off: `gone`, with none of its words)
   mark: { of: MARK_ID, ok: (d) => madeOk(d) && thingOk(d) && opt(d.gone, flag) && !(d.gone && (d.title ?? d.lines ?? d.where ?? d.pic) !== undefined) && opt(d.pic, (p) => typeof p === "string" && /^data:image\/(png|webp|jpeg);base64,[A-Za-z0-9+/=]+$/.test(p)) && bytesOf(JSON.stringify(d)) <= MARK_MAX },
   seen: { of: SEEN_ID, ok: (d) => obj(d.device) && typeof d.device.id === "string" && PLACE.test(d.device.id) && text(d.device.name, 80, true) && keyOk(d.device.key) && Array.isArray(d.items) && d.items.length <= SEEN_ITEMS && d.items.every((i: any) => thingOk(i) && count(i.at) && opt(i.r, count) && opt(i.n, count)) },
@@ -302,6 +303,16 @@ export function trustedKeys(roots: Iterable<string>, all: Iterable<Kept>): Set<s
   };
   const ever = grow((l, now) => says(l, (k) => (yes(k) ? now : own).has(signer(k))));
   return grow((l, now) => says(l, (k) => (yes(k) ? now : ever).has(signer(k))));
+}
+
+/** The browsers that were taken out with all they added: those that a browser of the person's now (`keys`) said so of, with
+ *  no yes after it; and those that only such ones let in. */
+export function outWithAll(keys: ReadonlySet<string>, all: Iterable<Kept>): Set<string> {
+  const about = new Map<string, Kept[]>(), out = new Set<string>(), by = (k: Kept) => (k.rec.by as Signed).key, theirs = (k: Kept) => keys.has(by(k)), yes = (k: Kept) => k.rec.data.mine === true;
+  for (const k of all) if (k.rec.kind === "browser" && isSigned(k.rec.by) && !keys.has(k.rec.of)) about.set(k.rec.of, [...(about.get(k.rec.of) ?? []), k]);
+  for (const [key, l] of about) if (l.some((k) => theirs(k) && k.rec.data.all === true && !l.some((y) => theirs(y) && yes(y) && beforeThem([y], l).has(k.id)))) out.add(key);
+  for (let more = out.size > 0; more; ) { more = false; for (const [key, l] of about) if (!out.has(key) && !l.some((k) => theirs(k) && !yes(k)) && l.some(yes) && l.filter(yes).every((k) => out.has(by(k)))) { out.add(key); more = true; } }
+  return out;
 }
 
 /** The agent a version is by, or whose words it has; none: the person's own. */

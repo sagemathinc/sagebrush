@@ -165,4 +165,19 @@ for (const kind of ["bookmarks", "orders", "projects", "history"]) {
   ok(was === "Partial sums xy" && its() === was, "a browser is taken out: a host keeps its bookmarks and orders as they were then", [was, its()]);
   G.stop(); A.copy.stop(); B.copy.stop();
 }
+// ---- taken out with all it added: that goes everywhere, also what a browser added that only this one let in. What others added stays,
+//      also where the one that is out changed it last; and what was removed in it stays removed
+{
+  const l = [await browser(), await browser(), await browser(), await browser()], [A, B, C, E] = l, now = () => Date.now() + clock.ahead, M = l.map((b) => openMarks(b.copy, now)), H = l.map((b, i) => openHistory(b.copy, { name: "ABCE"[i], now }));
+  const at = (n) => `lite:~/${n}.md`, file = (n) => ({ kind: "file", to: at(n), title: n }), recs = (x) => [...x.copy.all()].map((k) => k.rec), all = async (who) => { for (let k = 0; k < 3; k++) { for (const x of who) for (const y of who) if (x !== y) await y.copy.add(recs(x), "elsewhere"); for (const h of H) if (h.waits()) await h.flush(); clock.ahead += 1000; } };
+  for (const x of [A, B, C]) for (const y of [A, B, C]) if (x !== y) await x.copy.vouch(y.copy.key, true);
+  await B.copy.vouch(E.copy.key, true); await E.copy.vouch(B.copy.key, true);
+  for (const [i, n] of ["a", "b", "c", "e"].entries()) { await M[i].set(file(`${n}1`)); await M[i].set(file(`${n}2`)); H[i].saw(file(`${n}1`)); H[i].saw(file(`${n}2`)); await H[i].flush(); }
+  await all(l); await M[1].move(at("a2"), { ...M[1].all().find((x) => x.title === "a2"), to: at("a9") }); await H[1].remove(at("c2")); await all(l);
+  const list = (i) => `${M[i].all().map((x) => x.title + (x.out ? " out" : "")).sort().join()} | ${H[i].all().map((x) => x.title).sort().join()}`, was = [0, 2].map(list);
+  await A.copy.vouch(B.copy.key, false, true); const one = list(0); await all([A, C]); const two = [0, 2].map(list);
+  await C.copy.add([...recs(B), ...recs(E)], "elsewhere"); await all([A, C]); const three = [0, 2].map(list), all1 = "a1,a2,b1,b2,c1,c2,e1,e2 | a1,a2,b1,b2,c1,e1,e2", want = "a1,a2 out,c1,c2 | a1,a2,c1";
+  ok(was.every((x) => x === all1) && [one, ...two, ...three].every((x) => x === want), "a browser is taken out with all it added: that's gone here and where it's heard late, with what one added that only it had let in; what others added stays", [was, one, two, three]);
+  for (const h of H) h.stop(); for (const x of l) x.copy.stop();
+}
 done();

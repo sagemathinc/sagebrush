@@ -6,8 +6,9 @@
 //   - Changes go one after another (`turn`), so a version comes after what is here as it's made.
 import { sha256Hex } from "../../sha256";
 import { hasCredential } from "../../../host/src/secrets";
-import { afterOf, bytesOf, check, COPY_BYTES, COPY_MAX, Gone, goesNow, inThread, isSigned, type Kept, latestOf, namesAll, oldVersions, placesOf, type Rec, type Said, sinceOf, textOf, stays, THREAD_MAX, tips, topOf, trustedKeys, versioned, VERSIONS_MAX, wordIsWhole, type Went as WentThread, wordsIn } from "../../../host/src/global/records";
+import { afterOf, bytesOf, check, COPY_BYTES, COPY_MAX, Gone, goesNow, inThread, isSigned, type Kept, latestOf, namesAll, oldVersions, outWithAll, placesOf, type Rec, type Said, sinceOf, textOf, stays, THREAD_MAX, tips, topOf, trustedKeys, versioned, VERSIONS_MAX, wordIsWhole, type Went as WentThread, wordsIn } from "../../../host/src/global/records";
 import { everTheirs, wordRoom } from "../../../host/src/global/hostword";
+import { GONE, type Item, once } from "../../../host/src/global/marks";
 import { projectNow } from "../../../host/src/global/projects";
 import { type Gate, OPEN } from "./gate";
 import { LetGo, openShares, spent, whatWent } from "../../../host/src/global/shares";
@@ -75,6 +76,13 @@ export async function openCopy(o: CopyOptions) {
   const keepCounted = async () => { const l = counted.splice(0).filter((id) => rows.has(id)); if (l.length) try { await o.db.mark(l.map((id) => ({ id, was: true as const }))); } catch (e) { counted.push(...l); throw e; } };
   /** something may count here that is signed by a browser that was taken out (`takeOver`) */
   let owed = false;
+  /** the browsers that were taken out with all they added */
+  let allOut = new Set<string>();
+  /** Which browser added it: of a week of history, the one it was opened in. */
+  const addedBy = (k: Kept) => { const d = k.rec.data as { added?: string; device?: { key?: string } }; return k.rec.kind === "seen" ? d.device?.key : d.added ?? (k.rec.by as { key: string }).key; };
+  /** Whether there's something in it still. */
+  const hasAny = (k: Kept) => { const d = k.rec.data as { gone?: boolean; ids?: string[]; was?: string[]; items?: Item[] }; return k.rec.kind === "seen" ? d.items!.some((x) => x.kind !== GONE) : k.rec.kind === "order" ? d.ids!.length + (d.was?.length ?? 0) > 0 : !d.gone; };
+  const mustGo = (k: Kept) => allOut.size > 0 && versioned(k.rec.kind) && allOut.has(addedBy(k) ?? "") && hasAny(k);
   let gone = new Gone(), goneRev = 0;
   /** what went to make room (shares.ts) */
   let letGo = new LetGo(), letGoRev = 0;
@@ -99,6 +107,7 @@ export async function openCopy(o: CopyOptions) {
       if (k.person && !r.was) { r = { ...r, was: true }; counted.push(r.id); }
       else if (!k.person && r.was) { k.person = k.left = true; owed = true; }
     }
+    if (k.person && mustGo(k)) owed = true;
     newest = Math.max(newest, r.got); top = topOf(top, k);
     rows.set(r.id, r);
     all.set(r.id, k);
@@ -202,7 +211,8 @@ export async function openCopy(o: CopyOptions) {
   });
   /** Whose word is the person's, looked at again when a browser was vouched for, or no longer. */
   function settle() {
-    const next = trustedKeys([key.key], all.values());
+    const next = trustedKeys([key.key], all.values()), out = outWithAll(next, all.values());
+    if (out.size !== allOut.size || [...out].some((x) => !allOut.has(x))) { allOut = out; owed = true; }
     if (next.size === keys.size && [...next].every((x) => keys.has(x))) return;
     keys = next; turned = true;
     for (const r of rows.values()) hold(r);
@@ -324,12 +334,22 @@ export async function openCopy(o: CopyOptions) {
    *  that it counts where that browser wasn't known. (What stands in several versions still is made one, and said, by who
    *  writes of it next.) */
   const madeBy = (k: Kept): object => { const d = k.rec.data as { gone?: boolean; added?: string; last?: string }, by = (k.rec.by as { key: string }).key; return d.gone ? d : { ...d, added: d.added ?? by, last: d.last ?? by }; };
+  /** …as many in each as one record may have */
+  const inParts = (l: Item[]): Item[][] => { const out: Item[][] = [[]]; for (const x of l) { if (bytesOf(JSON.stringify([...out.at(-1)!, x])) > 44 * 1024) out.push([]); out.at(-1)!.push(x); } return out; };
+  const freePart = (of: string, l: Make[]) => { const week = of.slice(0, of.lastIndexOf("-") + 1); for (let n = 1; ; n++) if (!about.has(week + n) && !l.some((x) => x.of === week + n)) return week + n; };
   async function takeOver(): Promise<void> {
     if (!owed || over) return;
     owed = false;
     const l: Make[] = [];
     for (const [of, all1] of about) {
-      const kind = all1[0].rec.kind, t = all1.some((k) => k.left) ? tips(all1.filter((k) => k.person)) : [];
+      const kind = all1[0].rec.kind, t = all1.some((k) => k.left || (k.person && mustGo(k))) ? tips(all1.filter((k) => k.person)) : [];
+      if (kind === "seen" ? t.some(mustGo) : versioned(kind) && t.length > 0 && mustGo(latestOf(t)!)) {
+        // (what was removed in it stays so)
+        const d = t[0].rec.data as { kind: string; device: object; items: Item[] };
+        if (kind !== "seen") l.push({ kind, of, data: kind === "mark" ? { kind: d.kind, to: "-", gone: true } : { ids: [] }, by: "person" });
+        else for (const [i, items] of inParts(once(t.flatMap((k) => (k.rec.data.items as Item[]).filter((x) => x.kind === GONE)))).entries()) l.push({ kind, of: i ? freePart(of, l) : of, data: { device: d.device, items }, by: "person" });
+        continue;
+      }
       if (!t.some((k) => k.left)) continue;
       const one = kind === "project" ? projectNow(all1) : kind === "seen" ? (t.every((k) => k.left && JSON.stringify(k.rec.data) === JSON.stringify(t[0].rec.data)) ? t[0].rec.data : undefined) : [latestOf(t)!].filter((k) => k.left).map(madeBy)[0];
       if (one) l.push({ kind, of, data: one, by: "person" });
@@ -371,8 +391,9 @@ export async function openCopy(o: CopyOptions) {
       for (const x of by.keys()) if ((about.get(x) ?? []).some((k) => k.person && k.rec.kind === "browser")) by.delete(x);
       return [...by].map(([key, x]) => ({ key, code: codeOf(key), ...x }));
     }),
-    /** The person says whether another browser is theirs. */
-    vouch: (key: string, mine: boolean) => turn(async () => { const k = await make("browser", key, { mine }, "person"); await takeOver(); return k; }),
+    /** The person says whether another browser is theirs. `all`: it isn't, and what it added goes too. (Said beside the no: a
+     *  host that doesn't know of that has the no all the same.) */
+    vouch: (key: string, mine: boolean, all = false) => turn(async () => { let k = await make("browser", key, { mine }, "person"); if (!mine && all) k = await make("browser", key, { mine, all }, "person"); await takeOver(); return k; }),
     onChange: (f: (ids: string[]) => void) => { listeners.add(f); return () => void listeners.delete(f); },
     stop: () => { over = true; clearTimeout(first); clearInterval(every); listeners.clear(); },
   };
