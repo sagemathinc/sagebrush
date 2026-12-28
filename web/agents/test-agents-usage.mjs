@@ -163,7 +163,7 @@ try {
         await until(`!!document.querySelector("${D}[open] .use-big")`);
         await press(today ? "range today" : "range 7");
         const read = async () => {
-          if (today) return text(`${D} .use-big`);
+          if (today) return ev(`[...document.querySelectorAll("${D} .use-big")].map((x) => x.innerText).join(" / ")`);
           await ev(`(document.querySelector("${D} .use-plot").focus(), true)`);
           await arrow("End"); const last = await line();
           await arrow("ArrowLeft"); const previous = await line();
@@ -176,8 +176,8 @@ try {
         samples.push({ before, after });
         await press("close"); await until(`!document.querySelector("${D}")`);
       }
-      const used = today ? /^Cost not known$/ : /^Dec 24: cost not known, .*tokens \/ Dec 23: nothing$/;
-      const empty = today ? /^Nothing used$/ : /^Dec 25: nothing \/ Dec 24: cost not known, .*tokens$/;
+      const used = today ? /^About \$0\.92 \/ Not known$/ : /^Dec 24: paid \$0\.92, some not known, .*tokens \/ Dec 23: nothing$/;
+      const empty = today ? /^Nothing used$/ : /^Dec 25: nothing \/ Dec 24: paid \$0\.92, some not known, .*tokens$/;
       const utcDay = offset < 0 ? used : empty;
       ok(today ? "US-midnight-today" : "US-midnight-arrows", utcDay.test(samples[0].before) && utcDay.test(samples[0].after) &&
         used.test(samples[1].before) && empty.test(samples[1].after), `${where}: ${today ? "Today" : "the last two bars"} change at local midnight only`, samples);
@@ -262,10 +262,10 @@ try {
   const wait = new Promise((done) => { release = done; });
   UsageBook.prototype.get = async function (a) { await wait; return get.call(this, a); };
   await clock(midnight + 300);
-  await big("/^Cost not known$/", 4000);
+  await big("/^Not known$/", 4000);
   const partial = await text(`${D} .use-head`);
   UsageBook.prototype.get = get; release();
-  ok("US-partial", /Cost not known/.test(partial) && /waiting/i.test(partial) && await big("/\\$/") && !/waiting/i.test(await text(`${D} .use-head`)), "a partial total says a computer has yet to answer until it does", partial);
+  ok("US-partial", /Paid\s+About \$0\.92/.test(partial) && /API price\s+Not known/.test(partial) && /waiting/i.test(partial) && await big("/\\$/") && !/waiting/i.test(await text(`${D} .use-head`)), "a partial total says a computer has yet to answer until it does", partial);
 
   // A host's new totals arrive after the change of day. Keep using the arrows without refocusing the chart.
   await press("close"); await until(`!document.querySelector("${D}")`);
@@ -279,7 +279,7 @@ try {
   const rolled = await seen(`document.querySelector("${D} .use-line")?.innerText === "Dec 25: nothing"`, 4000);
   await arrow("End"); const next = await line();
   await arrow("ArrowLeft"); const prev = await line();
-  ok("US-midnight-host", rolled && /^Dec 24: \$/.test(last) && next === "Dec 25: nothing" && prev === last, "the chart keeps keyboard focus as the computer answers for the new day", [last, next, prev]);
+  ok("US-midnight-host", rolled && /^Dec 24: paid \$[\d.]+, API price \$[\d.]+, .*tokens$/.test(last) && next === "Dec 25: nothing" && prev === last, "the chart keeps keyboard focus as the computer answers for the new day", [last, next, prev]);
   await pick("*");
 
   // ---- a phone
