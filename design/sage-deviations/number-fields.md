@@ -39,3 +39,12 @@
 - A free symbolic variable is in no absolute number field: `in` is False (Sage: NotImplementedError).
 - Towers with an embedding for each generator are fields of their own, as in Sage. An embedded generator needs an equation with rational coefficients (else TypeError); `NumberField(y^2 - 3, 'b', embedding=1.7)` over a number field is refused, and Sage returns the field.
 - The maps in a homset of relative fields have our own order. Homsets from towers into `QQbar`, `CC` and `GF(p)` aren't there yet, nor are products, powers and inverses of such maps.
+
+## Powers of algebraic numbers with rounded exponents
+
+- A power past the doubles in `CDF` is `+infinity`: `QQbar(2)^RDF(1e5)`; Sage adds a wrong imaginary part (`+infinity + NaN*I`).
+- A real power in `CC` has no imaginary part and right digits: `QQbar(-2)^CC(1e10)`; Sage's are wrong from the eighth digit.
+- `QQbar(0)^RR(1/2)` is 0 and `QQbar(0)^RDF(-1/2)` is `+infinity + NaN*I`; Sage prints `NaN + NaN*I` and 0.0. `RDF(0)^QQbar(I)` is NaN, in Sage 0.0.
+- A base past the doubles keeps its size: `(AA(10)^400)^RDF(-1/2)` is 1e-200 (Sage 0.0), `(AA(10)^-400)^float(-1)` an `OverflowError` (Sage `ZeroDivisionError`).
+- `AA(-10)^float(308.3)` fits in a complex number and is given; Sage raises `OverflowError`.
+- Last digits: the power of the exact number is rounded once.

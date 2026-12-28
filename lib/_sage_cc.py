@@ -69,9 +69,14 @@ def parts(o):
     if isinstance(o, (int, _F)):
         # (exact, and rounded once: 10^400 and 1/10^400 are in CC)
         return number(_sage_real._cc_mp()._R(o)), 0.0
-    from _sage_matrix import _cc_or_none
+    from _sage_matrix import _beyond_doubles, _cc_or_none
     z = _cc_or_none(o)
-    return None if z is None else (z.real, z.imag)
+    if z is None:
+        return None
+    if type(o).__name__ in ("AlgebraicNumber", "AlgebraicReal", "NumberFieldElement") and _beyond_doubles(o):
+        z = _sage_real._cc_mp()(o._rational_() if o._is_rational() else o)
+        return number(z._re), number(z._im)
+    return z.real, z.imag
 
 
 class Element:

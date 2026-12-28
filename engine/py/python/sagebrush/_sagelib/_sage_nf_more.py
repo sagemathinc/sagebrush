@@ -1053,6 +1053,11 @@ class RationalValueMethods:
             return NotImplemented
         if _inexact_number(b):
             v = _value_beside(self, b)
+            if type(b) is complex:
+                return b ** complex(v)
+            if type(b) is float and v.parent() is _sa().RDF:
+                from _sage_real import _cpow
+                return _cpow(b, float(v))
             return v.parent()(b) ** v
         if isinstance(b, (int, _F)):
             return _sa().SR(b) ** _sa().SR(self)

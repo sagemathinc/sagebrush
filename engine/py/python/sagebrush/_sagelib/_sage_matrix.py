@@ -8405,6 +8405,16 @@ def _beyond_doubles(x):
         return False
     if type(x).__name__.startswith("Complex") and callable(getattr(x, "real", None)):
         return _beyond_doubles(x.real()) or _beyond_doubles(x.imag())
+    if type(x).__name__ in ("AlgebraicNumber", "NumberFieldElement"):
+        if x._is_rational():
+            return _beyond_doubles(x._rational_())
+        from _sage_qqbar import _convert, _double
+        try:
+            z = _convert(x)._rounded(_double, 53)
+        except (TypeError, ValueError):
+            return False  # (no embedding)
+        # (each part a rational near it, 0 for a part that is exactly 0 only)
+        return any(t and not _MIN_NORMAL <= abs(t) < 1.79e308 for t in z)
     try:
         f = float(x)
     except OverflowError:

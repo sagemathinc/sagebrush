@@ -36,39 +36,18 @@ def _native(value, scalar, P):
 
 
 def power(a, e):
+    """a^e for an inexact exponent e: the power of a's image in AA (in QQbar where its field is not real)."""
+    from _sage_nf_more import _algebraic, _nf_real
     from _sage_matrix import _inexact_parent
-    from _sage_nf_more import _algebraic
-    from _sage_qqbar import _complex_like, _exact_of_inexact, _round_power
-    from sage_all import RDF, CDF, ComplexField
-    B = _inexact_parent(e)
+    from _sage_qqbar import _complex_like, _exact_of_inexact
+    from sage_all import AA, QQbar
     z = _exact_of_inexact(e)
-    real = not _complex_like(e)
-    if real and z is not False and z._q().denominator == 1:
+    if not _complex_like(e) and z is not False and z._q().denominator == 1:
         if not z:
             return a._K(1)
         raise NotImplementedError("use an exact integer for an integral real exponent")
-    P = _target(a._K, B)
-    x = _algebraic(a)
-    if not x and z is not False:
-        if z.real() < 0:
-            raise ZeroDivisionError("zero cannot be raised to a power with negative real part")
-        if z and not z.real():
-            raise ValueError("zero to a nonzero imaginary power is undefined")
-        return _native(P(0 if z else 1), e, P)
-    if z is False or not z._is_rational():
-        return _native(P(x) ** P(e), e, P)
-    q = z._q()
-    if q.denominator != 1 and real and P is B and x.real() < 0:
-        if type(e) is float:
-            return complex(_round_power(x, q, CDF))
-        if B is RDF:
-            raise ValueError("a fractional real double power requires a nonnegative base")
-        P = ComplexField(B.precision())
-    if type(e) is complex:
-        # (Python's complex power, as Sage: past the doubles its OverflowError)
-        from _sage_qqbar import _python_complex
-        return _python_complex(_round_power(x, q, P))
-    return _native(_round_power(x, q, P), e, P)
+    _target(a._K, _inexact_parent(e))
+    return (AA if _nf_real(a._K) else QQbar)(_algebraic(a))._inexact_pow(e)
 
 
 def interval_map(K):

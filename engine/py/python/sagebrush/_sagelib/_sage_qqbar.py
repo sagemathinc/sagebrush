@@ -12,6 +12,7 @@ different fields the minimal polynomial of the result is a factor of the
 characteristic polynomial of a Kronecker product of companion matrices,
 identified by intersecting certified disks at increasing precision."""
 
+import cmath
 import math
 import operator
 import sys as _sys
@@ -1391,35 +1392,62 @@ class AlgebraicNumber:
         return r
 
     def _inexact_pow(self, e):
+        """self^e for an inexact number e (NotImplemented for any other), rounded once where e is rational: in e's
+        field, in the complex field of its precision for an element of QQbar or for a negative base and a fractional
+        e, or a Python number for a Python number.  As Sage, a power past the doubles is an infinity in RDF and CDF
+        and an OverflowError for a Python number.
+
+        EXAMPLES::
+
+            sage: AA(-2)^RealField(30, rnd='RNDD')(1/2), QQbar(2)^RealField(30, rnd='RNDU')(1/2)
+            (1.4142136*I, 1.4142136)
+            sage: AA(2)^RDF(1100), AA(2)^float(-1100), type(AA(2)^complex(3, 0)) is complex
+            (+infinity, 0.0, True)
+            sage: AA(2)^float(1100)
+            Traceback (most recent call last):
+            ...
+            OverflowError: (34, 'Numerical result out of range')
+            sage: AA(-2)^RDF(1/2)
+            Traceback (most recent call last):
+            ...
+            ValueError: negative number cannot be raised to a fractional power
+        """
         from _sage_matrix import _inexact_parent
-        from _sage_ffmat import _complexified
+        sa = _sa()
         P = _inexact_parent(e)
         if P is None:
             return NotImplemented
         z = _exact_of_inexact(e)
-        def complexified(P):
-            # (a field with directed rounding has the complex field of its precision, which rounds to nearest)
-            return _complexified(P) if getattr(P, "_rnd", "RNDN") == "RNDN" else _sa().ComplexField(P.precision())
-        if type(self) is AlgebraicNumber:
-            P = complexified(P)
-        if type(e) is complex or type(e) is float and type(self) is AlgebraicReal:
-            if z is False or not self or not z._is_rational():
-                return (complex(self) if type(e) is complex else float(self)) ** e
+        real = type(self) is AlgebraicReal
+        native = type(e) is complex or type(e) is float and real
+        if not real:
+            P = self._field_beside(P)
         if z is False or not self or not z._is_rational():
-            return P(self) ** P(e)
-        q = z._q()
-        if q.denominator > 1 and self._is_real() and self.real() < 0:
-            P = complexified(P)
-        value = _round_power(self, q, P)
-        if type(e) is complex:
-            return _python_complex(value)
-        if type(e) is float and type(self) is AlgebraicReal:
-            if P is not _sa().RDF:
-                return complex(value)
-            if math.isinf(float(value)):
-                # (a Python float's own power, as Sage: a finite base to a finite power past the doubles)
+            if z is not False and self and P is sa.CDF and not 1e-300 < max(map(abs, self._rounded(_double, 53))) < 1e300:
+                # (a base past the doubles, though the power may be in their range: in CC, whose exponents are wider)
+                value = P(sa.CC(self) ** sa.CC(e))
+            elif native:
+                from _sage_real import _cpow
+                return complex(self) ** e if type(e) is complex else _cpow(float(self), e)
+            else:
+                return P(self) ** P(e)
+        else:
+            q = z._q()
+            if q.denominator > 1 and real and not _complex_like(e) and self < 0:
+                if P is sa.RDF and type(e) is not float:
+                    raise ValueError("negative number cannot be raised to a fractional power")
+                P = sa.CDF if P is sa.RDF else sa.ComplexField(P.precision())
+            value = _round_power(self, q, P)
+        if not native:
+            return value
+        if P is sa.RDF:
+            value = float(value)
+            if math.isinf(value) and math.isfinite(float(self)):
                 raise OverflowError(34, "Numerical result out of range")
-            return float(value)
+            return value
+        value = complex(value)
+        if cmath.isinf(value):
+            raise OverflowError("complex exponentiation")
         return value
 
     def __rpow__(self, b):
@@ -1690,8 +1718,7 @@ class AlgebraicNumber:
     # ---- conversions
     def __float__(self):
         if not self._is_real():
-            # (a TypeError too: a real field's power then gives way to this number's __rpow__, RDF(2)^QQbar(I))
-            raise _NonrealFloat("a nonreal algebraic number has no real floating value")
+            raise ValueError("Cannot coerce algebraic number with nonzero imaginary part to algebraic real")
         return _double(self._rounded(_double, 53)[0])
 
     def __round__(self, n=None):
@@ -2143,15 +2170,6 @@ class AlgebraicNumber:
         return type(self) is not AlgebraicReal or self >= 0
 
 
-class _NonrealFloat(ValueError, TypeError):
-    """float() of a nonreal algebraic number: Sage's ValueError (by name too), and a TypeError for the operations that
-    then try the other operand."""
-
-
-_NonrealFloat.__name__ = _NonrealFloat.__qualname__ = "ValueError"
-_NonrealFloat.__module__ = "builtins"
-
-
 def _isolate_pair(left, right):
     """Display intervals for two rational roots of a square-free quadratic.
 
@@ -2199,15 +2217,6 @@ def _apply(op, a, b, rev):
     if rev:
         a, b = b, a
     return a + b if op == "+" else a - b if op == "-" else a * b if op == "*" else a / b if op == "/" else a ** b
-
-
-def _python_complex(value):
-    """value as a Python complex, which Python's own complex power gives, as Sage: one past the doubles is its
-    OverflowError."""
-    c = complex(value)
-    if math.isinf(c.real) or math.isinf(c.imag):
-        raise OverflowError("complex exponentiation")
-    return c
 
 
 def _complex_like(o):

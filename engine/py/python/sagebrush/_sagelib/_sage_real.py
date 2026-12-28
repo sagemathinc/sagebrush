@@ -2474,6 +2474,9 @@ class RealNumberMP:
             # (a symbolic exponent: the symbolic ring's power, as Sage:
             # RealField(100)(2)^x is 2.0000000000000000000000000000^x)
             return NotImplemented
+        if type(n).__name__ in ("AlgebraicNumber", "NumberFieldElement"):
+            # (in the field where the two meet, a complex one unless n's field is real: n.__rpow__)
+            return NotImplemented
         x = self
         y = n if isinstance(n, RealNumberMP) else R(n)
         # (Sage's identities, whatever the operands' field: x^0 = 1 (NaN
