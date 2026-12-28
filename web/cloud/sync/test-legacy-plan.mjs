@@ -135,7 +135,7 @@ await run("interim", { ...base, SYNC_LAPSED_DELETES: "1", SYNC_ACCOUNTS: `${Z},$
 const V = "1e9a1e9a-0005-4e9a-8e9a-1e9a1e9a0005";
 for (const v of [undefined, "0", "", "true", "yes", "1 ", "1"]) {
   const deletes = v === "1", what = `SYNC_LAPSED_DELETES ${v === undefined ? "unset" : j(v)}`;
-  await run("clock", { ...base, ...(v === undefined ? {} : { SYNC_LAPSED_DELETES: v }), SYNC_ACCOUNTS: V, SYNC_EMAILS: "v@example.test" }, async ({ db, acct, enable, status }) => {
+  await run("clock", { ...base, ...(v === undefined ? {} : { SYNC_LAPSED_DELETES: v }), SYNC_ACCOUNTS: V, SYNC_EMAILS: "v@example.test" }, async ({ db, acct, at, enable, status }) => {
     const sv = await listedSession(db, Math.floor(Date.now() / 1000))(V, "v@example.test");
     ok((await enable(sv)).body.state === "active", `(${what}: sync on)`);
     await db.prepare("UPDATE identities SET email = 'gone@example.test' WHERE account_id = ?1").bind(V).run();
@@ -156,6 +156,13 @@ for (const v of [undefined, "0", "", "true", "yes", "1 ", "1"]) {
     await acct(V).testPlanMeta({ set: { limits_fetched: 0 } });
     const back = await enable(sv), m2 = await acct(V).testPlanMeta();
     ok(back.body.state === "active" && m2.state === "active" && m2.purge_after === null, `${what}: renewed after the deadline, it is active again (${back.status} ${back.body.state}): ` + j(m2));
+    // (as the version before this one left it: the plan came back after the deadline and was stored, and the account was still
+    // read-only when this version arrived.  The same plan then, so nothing of it is new)
+    await acct(V).testPlanMeta({ set: { ...past, limits: m2.limits, limits_source: "email", limits_fetched: 0 } });
+    const held = await acct(V).testPlanMeta(), bytes = randomBytes(300);
+    const put = async () => (await at(sv, `/api/sync/v1/blob/${sha(bytes)}`, { method: "PUT", headers: { "content-type": "application/octet-stream", "x-sb-ct-sha256": sha(bytes), "x-sb-size": String(bytes.length) }, body: bytes })).status;
+    const taken = await put(), now = await status(sv), m3 = await acct(V).testPlanMeta();
+    ok(held.state === "readonly" && taken === 201 && now.state === "active" && m3.state === "active" && m3.purge_after === null, `${what}: the same plan stored while still read-only: an upload is taken, and it is active (${taken}, ${now.state}): ` + j(m3));
   });
 }
 

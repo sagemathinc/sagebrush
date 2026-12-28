@@ -1948,7 +1948,7 @@ export class SyncAccount extends DurableObject<SyncEnv> {
     const r = await interimPlan(this.env, own);
     if (typeof r === "object") {
       const plan = r.plan;
-      if (this.get("limits") !== JSON.stringify(plan) || this.get("limits_source") !== "email") {
+      if (this.get("limits") !== JSON.stringify(plan) || this.get("limits_source") !== "email" || this.lapseOver(plan)) {
         this.storeLimits(plan, Date.now(), Date.now(), "email");
         this.arm();
       }
@@ -1984,7 +1984,7 @@ export class SyncAccount extends DurableObject<SyncEnv> {
       if (this.get("limits")) this.dropPlan();
       return null;
     }
-    if (this.get("limits") !== JSON.stringify(l) || this.get("limits_source") !== "local") {
+    if (this.get("limits") !== JSON.stringify(l) || this.get("limits_source") !== "local" || this.lapseOver(l)) {
       this.storeLimits(l, Date.now(), Date.now(), "local");
       this.arm();
     }
@@ -2293,6 +2293,11 @@ export class SyncAccount extends DurableObject<SyncEnv> {
     const d = this.get("purge_after");
     return d === undefined ? null : Number(d);
   }
+  /** Whether a read-only clock runs that `l`, a plan with sync, ends now: also where `l` is the plan already stored (one that
+   *  came back past the deadline, stored while the purge still stood). */
+  private lapseOver(l: Limits, now = Date.now()): boolean {
+    return l.sync.enabled && this.exists() && this.state() !== "deleting" && this.get("readonly_since") !== undefined && (now < this.deadline()! || !lapsedDeletes(this.env));
+  }
   /** `now` is the time the plan arrives (the clock, but for tests). */
   private applyPlan(l: Limits, at: number, now = Date.now()) {
     if (!this.exists()) return;
@@ -2311,7 +2316,7 @@ export class SyncAccount extends DurableObject<SyncEnv> {
       for (const ws of this.ctx.getWebSockets()) send(ws, { t: "error", code: "readonly", detail: { message: "this account's plan doesn't include sync: read-only", purge_after: this.deadline() } });
       const p = this.purgeAt();
       if (p !== null) this.wakeBy(p);
-    } else if (since !== undefined && (now < this.deadline()! || !lapsedDeletes(this.env))) {
+    } else if (this.lapseOver(l, now)) {
       // (renewed in time: the clock ends, and the account takes writes again; past the deadline, the purge stands, if one
       // comes at all)
       this.sql.exec("DELETE FROM meta WHERE k IN ('readonly_since', 'readonly_received', 'purge_after')");
