@@ -4110,6 +4110,8 @@ def _index(s, i, pos=None):
         return _qelt(s[i - 1])  # (a rational number, 1 too, as Eltseq(P)'s)
     if isinstance(s, _sp.Polynomial):
         raise bad()  # (f[1] is no coefficient, Coefficient(f, 1), and no value, Evaluate(f, 1), in Magma 2.18-5)
+    if type(s) in _PROGRAMS_HELD:
+        raise bad()
     if callable(s):
         return s(i)
     raise MagmaError("cannot index %s" % _str(s))
@@ -10430,7 +10432,7 @@ _CATEGORIES = ("BoolElt RngIntElt FldRatElt FldReElt MonStgElt SeqEnum RngIntElt
                "GrpPermElt GrpPerm RngIntResElt RngIntRes ModTupRngElt ModTupFldElt ModTupRng ModTupFld AlgMatElt ModMatRngElt ModMatFldElt MtrxS Mtrx RngElt FldElt FldAlgElt FldNumElt FldQuadElt "
                "FldNum FldQuad FldCyc FldCycElt FldAlg FldRe RngSerPow RngSerLaur FldCom RngSerPowElt RngSerLaurElt FldComElt FldFunRat FldFunRatUElt FldFunRatElt RngOrd RngOrdIdl RngOrdElt RngQuad Rng Fld Str Cat Any "
                # (group categories CyclicGroup takes, refused in words: _cyclic_group_cat)
-               "GrpAb GrpAbElt GrpPC GrpFP GrpGPC RngCyc CrvEll PtEll SetPtEll").split()
+               "GrpAb GrpAbElt GrpPC GrpFP GrpGPC RngCyc CrvEll PtEll SetPtEll UserProgram Intrinsic").split()
 for _c in _CATEGORIES:
     globals()[_c] = _Cat(_c)
 
@@ -10555,7 +10557,7 @@ def _type_of(x):
 
 
 def Type(x):
-    t = _type_name(x) or _type(x)
+    t = _type_name(x) or _program_type(x) or _type(x)
     if t == type(x).__name__:
         # (not a Magma type's name, but Python's: never given as a value)
         raise MagmaError("Type of this object is not supported yet", "'Type'")
@@ -10821,6 +10823,7 @@ _ISA_UP = {t: frozenset(s.split()) for t, s in {
     "GrpPermElt": "", "GrpPerm": "Str",
     "CrvEll": "CrvPln Crv Sch Str", "CrvPln": "Crv Sch Str", "CrvHyp": "Crv Sch Str", "Crv": "Sch Str",
     "BoolElt": "", "MonStgElt": "", "Tup": "", "List": "", "Rec": "", "Cat": "", "RecFrmt": "",
+    "UserProgram": "", "Intrinsic": "",
     "SeqEnum": "Str", "RngIntEltFact": "SeqEnum Str", "SetEnum": "Str", "SetIndx": "Str", "GSetIndx": "SetIndx Str", "SetMulti": "Str",
     "Map": "Str",
     "RngInt": "Rng Str", "FldRat": "Fld Rng Str", "FldRe": "Fld Rng Str", "FldFin": "Fld Rng Str",
@@ -16305,7 +16308,8 @@ def _index_of(name, s, x):
             x = _more().number_places(x, _witness_elt(s))
         except (_more().Elsewhere, _more().NoUniverse):
             raise MagmaError("Cannot coerce element into the universe", "'%s'" % name)
-    x = _lift(name, s, x, "Cannot coerce element into the universe")
+    if not isinstance(s, MList):  # (a list has no universe)
+        x = _lift(name, s, x, "Cannot coerce element into the universe")
     if isinstance(s, MRange):
         # (by arithmetic: a range is never walked)
         return (x - s.a) // s.c + 1 if _in_range(x, s) else 0
@@ -16871,9 +16875,10 @@ def Newforms(S):
     return out
 
 
-def qExpansion(f, prec=12):
+def qExpansion(f, prec=None):
     if not isinstance(f, MNewform):
-        raise MagmaError("qExpansion: a newform")
+        raise _no_curve("qExpansion", *((f,) if prec is None else (f, prec)))
+    prec = 12 if prec is None else prec
     return _PowerSeries(_qexp(f._known(prec - 1), prec))
 
 
@@ -17066,12 +17071,20 @@ def Conductor(E):
     return E.conductor()
 
 
+def _no_curve(name, *args):
+    """The error of an argument that is no curve (no form for qExpansion)."""
+    if isinstance(args[0], (bool, str, MSet, MTuple, MList) + (() if name == "jInvariant" else (int, _Fraction, MSeq, MRange))):
+        # (jInvariant takes a number of the upper half plane, or two periods, in Magma)
+        return _bad_types(name, args)
+    return MagmaError("%s of this argument is not supported yet" % name, "'%s'" % name)
+
+
 def aInvariants(E):
     if isinstance(getattr(type(E), "_own_intrinsics", None), dict):
         if "aInvariants" not in E._own_intrinsics:
             raise _bad_types("aInvariants", (E,), _call_pos("aInvariants"))  # (a point)
         return E._own_intrinsics["aInvariants"](E)
-    if not isinstance(E, _ECurveQ):
+    if not _is_curve(E):
         raise _bad_types("aInvariants", (E,), _call_pos("aInvariants"))
     return MSeq(E.a_invariants())
 
@@ -17081,8 +17094,8 @@ def jInvariant(E):
         if "jInvariant" not in E._own_intrinsics:
             raise _bad_types("jInvariant", (E,), _call_pos("jInvariant"))  # (a point)
         return E._own_intrinsics["jInvariant"](E)
-    if not isinstance(E, _ECurveQ):
-        raise _bad_types("jInvariant", (E,), _call_pos("jInvariant"))
+    if not _is_curve(E):
+        raise _bad_types("jInvariant", (E,), _call_pos("jInvariant")) if _is_point(E) or _is_perm_group(E) or _is_ring(E) else _no_curve("jInvariant", E)
     return _m_num(E.j_invariant())
 
 
@@ -21163,6 +21176,10 @@ def _common_kind(name, args):
     return args
 
 
+# (the intrinsics with a form that changes its first argument, Append(~S, x), beside those of _CHECKED_REFS, which check
+# their references themselves; given a reference any other one, or one of these at another place, is Magma's "Bad argument
+# types", its variable left as it is)
+_IN_PLACE = frozenset("Append AssignNames ChangeUniverse ExtractRep Insert InsertBlock Remove Reverse Rotate Undefine".split())
 # (what Reverse(~S) takes, by reference; Sort and those of _CHECKED_REFS check theirs, the others' aren't checked)
 _BY_REF_TYPES = {"Reverse": ("SeqEnum",)}
 
@@ -21192,6 +21209,38 @@ def _takes(name, args):
     return known
 
 
+# the intrinsics that take a function or a procedure, the program's or an intrinsic (Magma 2.18-5, each one asked): the
+# place of that argument, and for those with a collection first its types; to print it, name its type, put it in a
+# collection, or to order by it
+_PROGRAM_AT = {"Error": (0, None), "Parent": (0, None), "Sprint": (0, None), "Type": (0, None),
+               "Append": (1, ("SeqEnum", "RngIntEltFact", "List", "Tup")),
+               "Exclude": (1, ("SeqEnum", "RngIntEltFact", "SetEnum", "SetIndx", "SetMulti")),
+               "Include": (1, ("SeqEnum", "RngIntEltFact", "SetEnum", "SetIndx", "SetMulti")),
+               "Index": (1, ("SeqEnum", "RngIntEltFact", "SetIndx", "List")), "Position": (1, ("SeqEnum", "RngIntEltFact", "SetIndx", "List")),
+               "Sort": (1, ("SeqEnum", "RngIntEltFact", "SetIndx")), "Insert": (2, ("SeqEnum", "RngIntEltFact", "List"))}
+_PROGRAMS = (type(lambda: 0), type(len))
+_PROGRAMS_HELD = _PROGRAMS + (_Cell, _CellCall)
+
+
+def _program(x):
+    """x, or the program that the forward cell x holds."""
+    c = x.cell if type(x) is _CellCall else x
+    return c.value if type(c) is _Cell and c.value is not None else x
+
+
+def _program_arg(name, args, i):
+    """Refuses the call name(args) whose argument i is a program, unless Magma's intrinsic takes one there: never by
+    reference, and to order by only the program's own."""
+    rc = _REFCALL[0]
+    at, first = _PROGRAM_AT.get(name, (None, None))
+    if name == "Sprintf":
+        at = i
+    if (at != i or first is not None and _dispatch_type(args[0]) not in first or name in ("Type", "Parent") and len(args) != 1
+            or name == "Sort" and _program_type(args[i]) != "UserProgram"
+            or name != "Sort" and rc is not None and i in rc[1] and rc[0] is globals().get(name)):
+        raise _bad_types(name, args, _call_pos(name))
+
+
 _BY_ORDER = frozenset("Max Maximum Min Minimum Sort".split())
 _OF_COLLECTIONS = frozenset("Max Maximum Min Minimum Reverse Sort Set Seqset SequenceToSet Setseq SetToSequence IsEmpty Index Position Include Exclude Append Insert Remove".split())
 
@@ -21202,11 +21251,16 @@ def _guarded(name, f):
     taken = set()  # (the classes of arguments found right before, of those in _ONE_TYPE)
 
     def intrinsic(*args, **kw):
-        if args:
-            own = getattr(type(args[0]), "_own_intrinsics", None)
-            if own is not None and name in own and not kw:  # (a curve over a finite field, its points: lib/_magma_curves.py)
-                return own[name](*args)
-        for a in args:
+        by_ref = _REFCALL[0] is not None and _REFCALL[0][0] is intrinsic
+        own = getattr(type(args[0]), "_own_intrinsics", None) if args else None
+        if own is not None and name in own and not kw and not by_ref and not any(type(a) in _PROGRAMS_HELD for a in args):
+            return own[name](*args)  # (a curve over a finite field, its points: lib/_magma_curves.py)
+        for i, a in enumerate(args):
+            if type(a) in _PROGRAMS_HELD:
+                a = _program(a)
+                if a is not args[i]:
+                    args = args[:i] + (a,) + args[i + 1:]
+                _program_arg(name, args, i)
             if getattr(a, "_marked", False) is True and name not in _MARKED_TAKEN:
                 _groups().show_points(a)
             if (isinstance(a, _MMPoly) and name in ("Append", "Insert", "Include")
@@ -21214,8 +21268,9 @@ def _guarded(name, f):
                 continue  # the sequence's universe checks the new element
             if isinstance(a, (_MCoeffPoly, _MCoeffPolyRing, _MMRing, _MMPoly, _MMIdeal)) and name not in a._intrinsics:
                 raise MagmaError("%s of this polynomial or its ring is not supported yet" % name, "'%s'" % name)
-        by_ref = _REFCALL[0] is not None and _REFCALL[0][0] is intrinsic
         if by_ref:
+            if name not in _CHECKED_REFS and (name not in _IN_PLACE or _REFCALL[0][1] != (0,)):
+                raise _bad_types(name, args, _call_pos(name))
             if name in _BY_REF_TYPES and args and _dispatch_type(args[0]) not in _BY_REF_TYPES[name]:
                 raise _bad_types(name, args, _call_pos(name))
         elif tuple(map(type, args)) not in taken:
@@ -21292,7 +21347,7 @@ for _n in _SIGNATURES:
 
 
 for _n, _f in list(globals().items()):
-    if _n[:1].isupper() and not _n.endswith("_") and type(_f) is type(_guarded) \
+    if (_n[:1].isupper() or _n in ("aInvariants", "jInvariant", "qExpansion")) and not _n.endswith("_") and type(_f) is type(_guarded) \
             and getattr(_f, "__module__", None) == __name__:
         globals()[_n] = _guarded(_n, _f)
 

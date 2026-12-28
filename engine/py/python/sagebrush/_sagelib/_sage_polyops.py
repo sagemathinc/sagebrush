@@ -414,6 +414,8 @@ def _valuation_arg(f, p):
     from _sage_frac import PrincipalIdeal
     from _sage_poly import ZZ
     R = f.parent()
+    if hasattr(p, "_c") and callable(getattr(p, "parent", None)) and p.parent() is R:
+        return p
     q = _polynomial_base(p)
     if q is not None:
         P = p.parent()
