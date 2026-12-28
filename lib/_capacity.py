@@ -996,6 +996,28 @@ def effective_guard_bytes(record):
     return None if n is None else max(0, n - record["reserve_bytes"])
 
 
+def guard_bytes_less_gaps(record, collect=False):
+    """effective_guard_bytes(record), with the gaps in V8's pages (engine.ts: heap_gaps) counted as used; for a guard
+    whose many small values can fill the heap until V8 gives up.  The gaps may be pages whose values are gone: before
+    refusing for them alone, collect (collect=True, with a record made after it: None gives one)."""
+    gaps = 0
+    if hasattr(_sys, "_sagebrush_heap_limit"):
+        try:
+            import _sbengine
+            gaps = _sbengine.heap_gaps(collect)
+        except Exception:
+            pass
+    if record is None:
+        record = capacity()
+    n = record["bytes"]
+    if n is None:
+        return None
+    for b in record["basis"]:
+        if b["source"] == "js heap" and b["remaining"] is not None:
+            n = min(n, max(0, b["remaining"] - gaps))
+    return max(0, n - reserve_bytes(n))
+
+
 # ------------------------------------------------------------------ poly
 
 _poly_snap = None
