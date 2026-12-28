@@ -3491,7 +3491,10 @@ class ufunc:
     def _bool_loop(self, args):
         if self._op in ("gcd", "lcm"):
             from numpy._ufunc_loops import _default_loop
-            _default_loop(self._op, self.__name__, args, uniform=True)  # (NumPy's refusal of numbers but integers)
+            if _default_loop(self._op, self.__name__, args, uniform=True) is None:  # (its refusal of numbers but integers)
+                dts = [asarray(x).dtype for x in args]
+                if _builtins.any(d.kind == "U" for d in dts):
+                    raise _UFuncTypeError("ufunc '%s' did not contain a loop with signature matching types (%r, %r) -> None" % (self.__name__, *dts))
             return args
         """bool operands (a list or tuple of bools too) as NumPy's loops take them: square, conjugate (the ufunc), the
         shifts, floor_divide and remainder have no bool loop and compute in int8; positive and sign have none at all,
@@ -4310,7 +4313,7 @@ _UNARY = ["negative", "positive", "absolute", "sign", "square", "sqrt", "cbrt", 
           "trunc", "rint", "reciprocal", "isnan", "isinf", "isfinite", "signbit", "logical_not", "invert"]
 # (the reductions whose order NumPy may change: several axes at once; any other's, one axis at most)
 _REORDERABLE = frozenset(["add", "multiply", "maximum", "minimum", "fmax", "fmin", "logical_and", "logical_or",
-                          "logical_xor", "bitwise_and", "bitwise_or", "bitwise_xor", "hypot", "logaddexp", "gcd", "lcm"])
+                          "logical_xor", "bitwise_and", "bitwise_or", "bitwise_xor", "hypot", "logaddexp", "gcd"])
 # (NumPy's identities: a reduction starts from its identity, in the loop's dtype, where no initial is given (hypot's
 # of [-3.] is 3.0), and an empty one gives it)
 _IDENTITY = {"add": 0, "multiply": 1, "logical_or": False, "logical_and": True, "logical_xor": False, "bitwise_or": 0,
@@ -4769,6 +4772,10 @@ def clip(a, a_min=None, a_max=None, out=None, **kw):
                 return bound(a_min, a_max, out=out, **rest)
             except TypeError:
                 pass
+    if type(out) is tuple:
+        if len(out) != 1:
+            raise ValueError("The 'out' tuple must have exactly one entry per ufunc output")
+        out = out[0]
     where = kw.get("where", True)
     if where is not True and not (type(where) is ndarray and where.dtype == bool_):
         # (first, as NumPy's: the mask an array converts to by the safe rule, or each item's own truth)

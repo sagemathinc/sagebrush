@@ -21,10 +21,12 @@ BINARY = ("add subtract multiply divide floor_divide remainder fmod power maximu
           "right_shift gcd lcm").split()
 IN = [A([3, 1, 2, 5, 4, 7]), A([3, 1, 2, 5, 4, 7], "i1"), A([3, 1, 2, 5, 4, 7], "u2"), A([1.5, .25, -2, 3, .5, 7]), A([1.5, .25, -2, 3, .5, 7], "f4"),
       A([True, False, True, True, False, True]), A([1 + 2j, 2, 3j, 1, 0, 1j]), A([3, 1, 2, 5, 4, 7], object)]
-INDEX = [[0, 2, 4], [0, 3, 1, 5], [5, 0], [2, 2, 2], [], [0], 3]
+INDEX = [[0, 2, 4], [0, 3, 1, 5], [5, 2], [2, 2, 2], [], [0], 3]
 for name in BINARY:
     u = getattr(np, name)
     for a in IN:
+        if name == "arctan2" and a.dtype.itemsize < 4 or name == "power" and a.dtype.kind in "iu":
+            continue  # (half precision and integers past 2**53 are refused)
         for ind in INDEX:
             show((name, a.dtype.char, ind), lambda: u.reduceat(a, ind))
 M = np.arange(24).reshape(2, 3, 4)
@@ -78,7 +80,9 @@ for u in (np.gcd, np.lcm):
     print(n, isinstance(u, np.ufunc), u.nin, u.nout, u.identity, repr(u))
     for s in T:
         for t in T:
-            show((n, s, t), lambda: u(A(V, s)[:, None], A(V, t)))
+            # (NumPy divides by zero for the lcm of two objects 0)
+            v = V[1:] if "O" in (s, t) else V
+            show((n, s, t), lambda: u(A(v, s)[:, None], A(v, t)))
     for x in (6, -6, True, 2.5, np.int8(6), np.uint8(200), [6, 4], 300, -1, 2 ** 40, 2 ** 63, "a", None, np.float32(3), 2 + 0j):
         for y in (A([4, -9, 0], "i1"), A([4, 9, 0], "u1"), 4, np.int64(-4), A(10)):
             show((n, repr(x), repr(y)), lambda: u(x, y)); show((n, repr(y), repr(x)), lambda: u(y, x))

@@ -333,12 +333,14 @@ def _reduceat(uf, a, indices, axis, dtype, out):
     if r is not np._NOOVR:
         return r
     operand, a = a, np.asarray(a)
+    if np.ndim(indices) == 0:
+        raise ValueError("object of too small depth for desired array")
     ind = indices if isinstance(indices, np.ndarray) else np.asarray(indices, dtype=np.int64)
     if ind.ndim > 1:
         raise ValueError("object too deep for desired array")
     if ind.dtype.kind not in "iub" or ind.dtype == np.uint64:
         raise TypeError(f"Cannot cast array data from {ind.dtype!r} to dtype('int64') according to the rule 'safe'")
-    ind = [int(i) for i in np.atleast_1d(ind)]
+    ind = [int(i) for i in ind]
     if a.ndim == 0:
         raise TypeError("cannot reduceat on a scalar")
     axis = 0 if axis is np._omitted else axis
@@ -347,6 +349,8 @@ def _reduceat(uf, a, indices, axis, dtype, out):
         raise ValueError("reduceat does not allow multiple axes")
     axis = axes[0]
     dtype = None if dtype is np._omitted else dtype
+    if dtype is not None:
+        np._general_dtype(dtype)
     out = None if out is np._omitted or out is None or out is Ellipsis else np._one_out(out)
     n = a.shape[axis]
     for i in ind:
@@ -363,20 +367,37 @@ def _reduceat(uf, a, indices, axis, dtype, out):
     none = np.empty((0,), a.dtype)
     if out is None:
         loop = uf.accumulate(none, 0, dtype).dtype
+    elif dtype is None and uf._op in ("logical_or", "logical_and", "logical_xor"):
+        loop = np.dtype("O" if "O" in (a.dtype.char, out.dtype.char) else "?")
     else:
-        loop = dtype if dtype is not None else a.dtype if uf._op in ("logical_or", "logical_and", "logical_xor") else uf._acc_loop(out.dtype, a.dtype)
+        loop = dtype if dtype is not None else uf._acc_loop(out.dtype, a.dtype)
         uf.accumulate(none, 0, loop, np.empty((0,), out.dtype))
         loop = uf.accumulate(none, 0, loop).dtype
     ends = [j if j > i else i + 1 for i, j in zip(ind, ind[1:] + [n])]
     a = a.astype(loop) if a.dtype != loop else a
     res = a[ind]
     longest = max([j - i for i, j in zip(ind, ends)], default=1)
+    # (a sum of floats: the first element and the sum of the others, NumPy's order, which decides the last digit)
+    split = uf._op == "add" and loop.kind in "fc"
     if longest <= 8 or loop.kind in "iub" and longest <= len(ind):
-        # (step by step for all sections at once; in this order a longer sum of floats would be rounded otherwise)
+        # (step by step for all sections at once; so a longer sum of floats would be rounded otherwise)
         at, end = np.array(ind, dtype=np.int64), np.array(ends, dtype=np.int64)
-        for k in range(1, longest):
+        if split and longest > 1:
+            first, at, k0 = res, np.minimum(at + 1, n - 1), 2
+            res, more = a[at], np.flatnonzero(at < end)
+            at = np.where(at < end, at, n)
+        else:
+            k0 = 1
+        for k in range(1, longest + 1 - k0):
             here = np.flatnonzero(at + k < end)
             res[here] = uf(res[here], a[at[here] + k])
+        if k0 == 2:
+            first[more] = uf(first[more], res[more])
+            res = first
+    elif split:
+        for k, (i, j) in enumerate(zip(ind, ends)):
+            if j - i > 1:
+                res[k] = uf(a[i], uf.reduce(a[i + 1:j], 0, loop))
     else:
         for k, (i, j) in enumerate(zip(ind, ends)):
             if j - i > 1:
