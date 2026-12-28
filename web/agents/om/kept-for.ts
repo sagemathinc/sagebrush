@@ -7,8 +7,8 @@
 //     row in the picker any time), and are an account's only once the person says so;
 //   - a message goes for who was in as the person sent it (sender), whatever it waits for.
 // Storage: { <account's hash, or "">: what is theirs }.
-import { onWhose, signedInHere, whoseNow } from "../../workspace/signed-in";
-import type { OpenModel } from "./label";
+import { accountDeleted, deletionMark, DELETED_PREFIX, onWhose, signedInHere, whoseNow } from "../../workspace/signed-in";
+import type { OMThread, OpenModel } from "./label";
 
 type Keys = Record<string, string>;
 const KEYS = "sb-open-model-keys-v2", ALWAYS = "sb-open-model-allow-always-v2";
@@ -36,15 +36,38 @@ function mapOf<T>(v: unknown, of: (x: unknown) => T | null): Record<string, T> {
 const keysIn = (v: unknown): Keys => mapOf(v, (x) => (typeof x === "string" && x ? x : null));
 const idsIn = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : []);
 const allKeys = () => mapOf(get(KEYS), keysIn), allAlways = () => mapOf(get(ALWAYS), idsIn);
-/** kept in this tab only, by whose they are */
-const tab = new Map<string, Keys>();
-const tabOf = (who: string): Keys => { let k = tab.get(who); if (!k) tab.set(who, (k = Object.create(null) as Keys)); return k; };
+/** kept in this tab only, by whose they are. The page and the open models' chunk each have this module: the page gives the
+ *  chunk its own (page/open-models.ts load), so what is typed in the picker is what the page asks about. */
+// A tab may be asleep when another tab deletes the account. Keep a generation with its in-memory
+// keys and check it on read too. Only the random marker, never a tab key, goes in local storage.
+type Tab = { keys: Keys; mark: string | null };
+let tab = new Map<string, Tab>();
+export const tabKeys = () => tab;
+export function shareTabKeys(of: Map<string, Tab>): void {
+  if (of === tab) return;
+  const had = tab;
+  tab = of;
+  for (const [who, k] of had) if (k.mark === deletionMark(who)) Object.assign(tabOf(who), k.keys);
+}
+function tabOf(who: string): Keys {
+  const mark = deletionMark(who), old = tab.get(who);
+  if (old && old.mark === mark) return old.keys;
+  const keys = Object.create(null) as Keys;
+  tab.set(who, { keys, mark });
+  return keys;
+}
 
 /** `f` is called when what may be shown or used changes: who is here, or what is kept, in this tab or another. */
 export function onKept(f: () => void): () => void {
   const off = onWhose(f);
   if (typeof addEventListener !== "function") return off;
-  const stored = (e: StorageEvent) => { if (e.key === null || [KEYS, OLD_KEYS, ALWAYS, OLD_ALWAYS, ASKED].includes(e.key)) f(); };
+  const stored = (e: StorageEvent) => {
+    if (e.key?.startsWith(DELETED_PREFIX)) {
+      const who = e.key.slice(DELETED_PREFIX.length);
+      if (tab.get(who)?.mark !== deletionMark(who)) tab.delete(who);
+      f();
+    } else if (e.key === null || [KEYS, OLD_KEYS, ALWAYS, OLD_ALWAYS, ASKED].includes(e.key)) f();
+  };
   addEventListener("storage", stored); addEventListener(KEPT_EVENT, f);
   return () => { off(); removeEventListener("storage", stored); removeEventListener(KEPT_EVENT, f); };
 }
@@ -87,7 +110,7 @@ export function keepKey(slot: string, key: string, stored: boolean): boolean {
   told();
   return done;
 }
-const everybodys = (): Keys[] => [...Object.values(allKeys()), keysIn(get(OLD_KEYS)), ...tab.values()];
+const everybodys = (): Keys[] => [...Object.values(allKeys()), keysIn(get(OLD_KEYS)), ...[...tab.keys()].map(tabOf)];
 /** Every key there is here, whoever's: only for words to be cleaned of them. */
 export const everyKey = (): string[] => everybodys().flatMap((k) => Object.values(k));
 /** Whether there is a key for a slot here, whoever's: its server takes one. */
@@ -100,25 +123,65 @@ export const allowedAlways = (): string[] => { const now = whoseNow(); return no
 export function allowAlways(id: string): boolean {
   const now = whoseNow(), all = allAlways();
   if (now === null) return false;
-  all[now] = [...new Set([...(all[now] ?? []), id])];
+  if (all[now]?.includes(id)) return true;
+  all[now] = [...(all[now] ?? []), id];
   return put(ALWAYS, all);
 }
-type Leave = Pick<OpenModel, "model" | "allowCollection" | "allowBy">;
+export type Leave = Pick<OpenModel, "model" | "allowCollection" | "allowBy" | "refusedBy">;
+/** Whether whoever is here now said no to it in this chat: that counts there, also for a model they always allow. */
+const refused = (m: Leave): boolean => { const now = whoseNow(); return now !== null && !!m.refusedBy?.includes(now); };
 /** Whether whoever is here now allows it in a chat with this model. */
-export const mayTrain = (m: Leave): boolean => { const now = whoseNow(); return now !== null && !!m.allowCollection && (!!m.allowBy?.includes(now) || allowedAlways().includes(m.model)); };
-/** They allow it for the chat, or it's off there. */
+export const mayTrain = (m: Leave): boolean => { const now = whoseNow(); return now !== null && !!m.allowCollection && !refused(m) && (!!m.allowBy?.includes(now) || allowedAlways().includes(m.model)); };
+/** The transcript goes with the request. The current person's answer controls their checkbox and
+ *  question, but cannot grant permission on behalf of anyone else who wrote in this chat. */
+export function maySendTraining(m: Leave, writers: readonly string[] = []): boolean {
+  if (!mayTrain(m) || m.refusedBy?.length || writers.includes("?")) return false;
+  const always = allAlways();
+  return writers.every((w) => m.allowBy?.includes(w) || always[w]?.includes(m.model));
+}
+// Settings can open before the next send records the writer. Treat older messages
+// and summaries the same way then, without changing the chat on display.
+export function writersOf(t: OMThread | undefined): string[] {
+  if (t?.omWriters?.length) return t.omWriters;
+  const earlier = t?.entries.some((e) => (e.kind === "user" && e.mode !== "note") || (e.kind === "turn" && e.outcome));
+  return earlier || t?.openModel?.preamble || t?.omSession?.messages.length ? ["?"] : [];
+}
+export function recordWriter(t: OMThread, who: string): boolean {
+  const writers = writersOf(t);
+  if (t.omWriters?.includes(who)) return false;
+  if (!writers.includes(who)) writers.push(who);
+  t.omWriters = writers;
+  return true;
+}
+/** Whether to ask them: somebody allowed it in this chat, and they have said neither yes nor no. */
+export const toAskTraining = (m: Leave): boolean => !!m.allowCollection && !mayTrain(m) && !refused(m);
+/** Whoever is here now allows it for the chat, or doesn't: nobody else's answer changes. */
 export function allowTraining(m: Leave, yes: boolean): void {
   const now = whoseNow();
-  if (yes && now === null) return;
-  m.allowCollection = yes;
-  if (yes) m.allowBy = [...new Set([...(m.allowBy ?? []), now!])]; else delete m.allowBy;
+  if (now === null) return;
+  const but = (l?: string[]) => (l ?? []).filter((x) => x !== now), by = but(m.allowBy), no = but(m.refusedBy);
+  (yes ? by : no).push(now);
+  if (yes) m.allowCollection = true;
+  if (by.length) m.allowBy = by; else delete m.allowBy;
+  if (no.length) m.refusedBy = no; else delete m.refusedBy;
 }
+/** Picking the same model (e.g. to replace a key) is not a change of model. Only an explicit
+ *  answer from the picker can change the current person's answer. */
+export function keepTraining(m: Leave, was: Leave): void {
+  const yes = m.allowBy;
+  m.allowCollection ||= was.allowCollection;
+  if (was.allowBy) m.allowBy = was.allowBy;
+  if (was.refusedBy) m.refusedBy = was.refusedBy;
+  if (yes?.length) allowTraining(m, true);
+}
+/** The chat goes on with another model: nobody has said anything about that one. */
+export function forgetTraining(m: Leave): void { delete m.allowCollection; delete m.allowBy; delete m.refusedBy; }
 
 // ---- offered: what was typed or given signed out, or before it said whose it is, and whoever is here now has none of
 export function offered(): { keys: string[]; always: string[] } {
   const now = whoseNow();
   if (now === null) return { keys: [], always: [] };
-  const keys = { ...keysIn(get(OLD_KEYS)), ...(now ? { ...allKeys()[""], ...tab.get("") } : {}) }, ids = [...idsIn(get(OLD_ALWAYS)), ...(now ? allAlways()[""] ?? [] : [])], has = allowedAlways();
+  const keys = { ...keysIn(get(OLD_KEYS)), ...(now ? { ...allKeys()[""], ...tabOf("") } : {}) }, ids = [...idsIn(get(OLD_ALWAYS)), ...(now ? allAlways()[""] ?? [] : [])], has = allowedAlways();
   return { keys: Object.keys(keys).filter((s) => !theirKey(s)), always: [...new Set(ids)].filter((id) => !has.includes(id)) };
 }
 /** The person says that those are theirs: whoever is here now has them, and nobody else any more. False: not all could be
@@ -149,3 +212,28 @@ export function take(what: { keys?: string[]; always?: string[] }): boolean {
 /** Whether whoever is here now was asked about it (once, whatever they said; not known who: no question now). */
 export const askedBefore = (): boolean => { const now = whoseNow(); return now === null || idsIn(get(ASKED)).includes(now); };
 export function nowAsked(): void { const now = whoseNow(); if (now !== null && !askedBefore()) { put(ASKED, [...idsIn(get(ASKED)), now]); told(); } }
+
+/** An account is deleted (not signed out of): all of it here goes, by its hash (accountHash): its keys, also this tab's, what
+ *  it always allows, that it was asked, and its answers in the chats given (their models). What is nobody's stays. True: a
+ *  chat's model has changed, to be saved. */
+export function forgetAccount(hash: string, chats: Leave[] = [], threads: OMThread[] = []): boolean {
+  if (!hash) return false;
+  for (const [k, all] of [[KEYS, allKeys()], [ALWAYS, allAlways()]] as const) if (hash in all) { delete all[hash]; put(k, all); }
+  tab.delete(hash);
+  accountDeleted(hash);
+  const asked = idsIn(get(ASKED));
+  if (asked.includes(hash)) put(ASKED, asked.filter((x) => x !== hash));
+  let changed = false;
+  for (const t of threads) if (t.omWriters?.includes(hash)) {
+    t.omWriters = [...new Set(t.omWriters.map((w) => w === hash ? "?" : w))];
+    changed = true;
+  }
+  for (const m of chats) for (const l of ["allowBy", "refusedBy"] as const) {
+    if (!m[l]?.includes(hash)) continue;
+    const left = m[l].filter((x) => x !== hash);
+    if (left.length) m[l] = left; else delete m[l];
+    changed = true;
+  }
+  told();
+  return changed;
+}

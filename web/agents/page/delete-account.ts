@@ -5,6 +5,9 @@
 // that never came, or that something else gave, is said to be not known, and nothing of this browser's goes. Notes and board
 // posts that are in this browser only go with the account: the person is asked about them before the site is.
 import { loadAgain, STAYS as ONLY_THEY_CLOSE, type DeleteHost } from "../../workspace/account";
+import { accountHash } from "../../sync-protocol/protocol";
+import type { OMThread } from "../om/label";
+import { forgetAccount, type Leave } from "../om/kept-for";
 
 export const DELETE_URL = "/api/share/delete-account";
 /** what the site asks for word for word (DELETE_ACCOUNT_PHRASE there); typed here in any case */
@@ -19,6 +22,7 @@ export const GOES = [
   "Your hosts' connections through this site, and your relay tokens.",
   "Your sign-in, on every browser, with your name and email address.",
   "In this browser: your hosts, and its copies of their chats and files and of your notes and board posts. Notes and posts that none of your hosts has yet are lost.",
+  "In this browser too: your keys for open models, and your answers about training on your prompts.",
 ];
 export const STAYS = [
   "Your own computers: the files and chats on them aren't touched.",
@@ -62,7 +66,8 @@ async function ask(account: string): Promise<Answer> {
 }
 const SAID = { kept: KEPT, sign_in: SIGN_IN, signed_out: SIGNED_OUT, other: OTHER, refused: REFUSED, unknown: UNKNOWN };
 
-export function openDeleteAccount(host: DeleteHost): HTMLDialogElement {
+/** `chats`: the open models of this browser's chats, which say who allowed what in them, and their save. */
+export function openDeleteAccount(host: DeleteHost, chats: { threads?(): OMThread[]; models(): Leave[]; save(): void }): HTMLDialogElement {
   let busy = false, gone = false;
   const dlg = host.dialog(TITLE, () => !busy);
   const list = (items: string[]) => el("ul", { className: "sbacct-list" }, ...items.map((text) => el("li", { textContent: text })));
@@ -103,6 +108,7 @@ export function openDeleteAccount(host: DeleteHost): HTMLDialogElement {
         if (a !== "done") return false;
         gone = true;
         await host.forget().catch(() => {});
+        if (forgetAccount(await accountHash(host.account), chats.models(), chats.threads?.())) chats.save();
         return true;
       });
     } catch {
