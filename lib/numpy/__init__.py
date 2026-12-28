@@ -9337,7 +9337,7 @@ def _dot2(a, b):
     if _fp_watch and "O" not in (a.dtype.kind, b.dtype.kind):
         with errstate(all="ignore"):
             r = _dot2_values(a, b)
-        _np._fp_products("dot", a, b, True)
+        _np._fp_products("dot", a, b, r, True)
         return r
     return _dot2_values(a, b)
 
@@ -9351,17 +9351,72 @@ def _dot2_values(a, b):
     s, x = (b, a) if _blas_scalar(b) else (a, b)
     if s.size != 1:
         return r
-    s, x = s.reshape(()).astype(r.dtype), x.astype(r.dtype).reshape(r.shape)
+    s = s.reshape(()).astype(r.dtype)
     if r.size == 1:
-        if r.dtype.kind == "f":
-            return multiply(x, s)
-        xr, xi, sr, si = x.real, x.imag, s.real, s.imag
-        p = empty(r.shape, r.dtype)
-        p.real = xr * sr - xi * si
-        p.imag = xr * si + xi * sr
-        return p
+        return _product1(x.astype(r.dtype).reshape(r.shape), s, r.dtype)
     if s == 0:
         return zeros(r.shape, r.dtype)
+    return r
+
+
+def _dot0(a, b):
+    # (a 0-d operand times a 1-D or 2-D one of floats or complex numbers is the scaling of _dot2, a matrix's along its
+    # longer axis; None: multiply's)
+    dt = result_type(a.dtype, b.dtype) if a.dtype.kind in "biufc" and b.dtype.kind in "biufc" else None
+    x, s = (a, b) if b.ndim == 0 else (b, a)
+    if dt is None or dt.char not in "fdFD" or x.ndim > 2 or not x.size:
+        return None
+    x, s = asarray(x, dtype=dt), s.astype(dt)
+    if _fp_watch:
+        with errstate(all="ignore"):
+            r = _scaled(x, s, dt)
+        if x.size == 1:
+            _np._fp_products("dot", x.reshape(1), s.reshape(1), r.reshape(()), True)
+        elif s != 0:  # (a zero scale: nothing is computed)
+            y, by_rows = _lines(x)
+            _np._fp_products("dot", (y if by_rows else y.copy().T)[..., None], s.reshape(1), r.reshape(y.shape) if by_rows else r.T, True)
+        return r
+    return _scaled(x, s, dt)
+
+
+def _lines(x):
+    # (the lines of x that NumPy scales one by one, along its longer axis, and whether they are its rows; an operand
+    # strided backwards is copied first)
+    if _builtins.min(x.strides) < 0:
+        x = x.copy()
+    if x.ndim == 1 or 1 in x.shape or x.shape[0] < x.shape[1]:
+        # (each row contiguous where x's is)
+        return x if x.ndim == 1 else x.T if x.shape[1] == 1 else x, True
+    return x, False
+
+
+def _product1(x, s, dt):
+    # (the product of two lone elements, each operation rounded)
+    if dt.kind == "f":
+        return multiply(x, s)
+    xr, xi, sr, si = x.real, x.imag, s.real, s.imag
+    r = empty(x.shape, dt)
+    r.real = xr * sr - xi * si
+    r.imag = xr * si + xi * sr
+    return r
+
+
+def _scaled(x, s, dt):
+    if x.size == 1:
+        return _product1(x, s, dt)
+    if s == 0:
+        return zeros(x.shape, dt)
+    if dt.kind == "f":
+        r = multiply(x, s)
+        r += 0
+        return r if r.flags.c_contiguous else r.copy()
+    y, by_rows = _lines(x)
+    if by_rows:
+        return _np.matmul(y[..., None], s.reshape(1), False, "dot").reshape(x.shape).copy()
+    xr, xi, sr, si = y.real, y.imag, s.real, s.imag
+    r = empty(x.shape, dt)
+    r.real = xr * sr - xi * si + sr.dtype.type(0)
+    r.imag = xr * si + xi * sr + sr.dtype.type(0)
     return r
 
 
@@ -9409,6 +9464,9 @@ def dot(a, b, out=None):
     if out is not None:
         return _dot_into(a, b, out)
     if a.ndim == 0 or b.ndim == 0:
+        r = _dot0(a, b)
+        if r is not None:
+            return r if type(r) is not ndarray or r.ndim else r[()]
         if _fp_watch and "O" not in (a.dtype.kind, b.dtype.kind):
             with errstate(all="ignore"):
                 r = multiply(a, b)
@@ -9422,7 +9480,7 @@ def dot(a, b, out=None):
         # (matmul's sums, but C-contiguous, as NumPy's dot allocates its result: not matmul's batched layout)
         r = _np.matmul(a, b, True)
         if _fp_watch and "O" not in (a.dtype.kind, b.dtype.kind):
-            _np._fp_products("dot", a, b, True)
+            _np._fp_products("dot", a, b, r, True)
         return r
     r = _dot2(a, b)
     return r if type(r) is not ndarray or r.ndim else r[()]
@@ -9439,7 +9497,7 @@ def _matmul_loop(a, b, out, casting="same_kind", dtype=None):
     for i, x in enumerate((a, b)):
         if not _can_cast_rule(x.dtype, dt, casting):
             raise _UFuncTypeError("Cannot cast ufunc 'matmul' input %d from %r to %r with casting rule '%s'" % (i, x.dtype, dt, casting))
-    return a.astype(dt), b.astype(dt)
+    return asarray(a, dtype=dt), asarray(b, dtype=dt)  # (an operand of that dtype as it is, strides and all)
 
 
 def matmul(*args, out=_NoValue, **kw):
@@ -9450,7 +9508,7 @@ def matmul(*args, out=_NoValue, **kw):
     if out is _NoValue and not kw and len(args) == 2 and type(args[0]) is ndarray and type(args[1]) is ndarray:
         r = _np.matmul(args[0], args[1])
         if _fp_watch:
-            _np._fp_products("matmul", args[0], args[1])
+            _np._fp_products("matmul", args[0], args[1], r)
         return r if type(r) is not ndarray or r.ndim else _ufunc_result(matmul, args, r)
     subok, axes = kw.pop("subok", _omitted), kw.pop("axes", _omitted)
     given = dict((k, kw.pop(k)) for k in ("casting", "dtype") if k in kw)
@@ -9496,7 +9554,7 @@ def matmul(*args, out=_NoValue, **kw):
         return _matmul_into(a, b, out)
     r = _np.matmul(a, b)
     if _fp_watch and "O" not in (a.dtype.kind, b.dtype.kind):
-        _np._fp_products("matmul", a, b)
+        _np._fp_products("matmul", a, b, r)
     return _ufunc_result(matmul, args[:2], r, subok, out is not Ellipsis)
 
 
@@ -9525,7 +9583,7 @@ def _matmul_axes(a, b, axes, out, args, subok):
         return target
     r = asarray(_np.matmul(a, b))
     if _fp_watch:
-        _np._fp_products("matmul", a, b)
+        _np._fp_products("matmul", a, b, r)
     return _ufunc_result(matmul, args, moveaxis(r, last[2], axes[2]) if r.ndim else r, subok, out is not Ellipsis)
 
 
@@ -9614,7 +9672,7 @@ def _matmul_into(a, b, out):
                          "The dimension size of 1 does not match the expected output shape.")
     r = asarray(_np.matmul(a, b))
     if _fp_watch and r.dtype.kind in "fc":
-        _, held = _np._fp_catch(lambda: _np._fp_products("matmul", a, b))
+        _, held = _np._fp_catch(lambda: _np._fp_products("matmul", a, b, r))
         _fp_store(out, r, "cast", held, (a, b), True)
         return out
     # (its floating-point errors reported before out is written)
@@ -9628,7 +9686,7 @@ def _imatmul_fp(a, b, r):
     # every operand is finite and the product is not, an invalid value where it is a NaN (inf - inf of two overflows).
     # With an operand not finite nothing is reported; underflow is not detected)
     if _fp_watch and r.dtype.kind in "fc":
-        return _np._fp_products("matmul", a, b)
+        return _np._fp_products("matmul", a, b, r)
     if r.dtype.kind in "fc" and r.size and (_err["over"] != "ignore" or _err["invalid"] != "ignore"):
         fin = isfinite(r)
         if not fin.all() and isfinite(a).all() and isfinite(b).all():
@@ -9657,14 +9715,15 @@ def _imatmul(self, *args, **kw):
 def vdot(a, b):
     # (NumPy's vdot is a dot of the flattened operands, a BLAS dot: not dot's scaling of a lone element)
     a, b = _dot_args(a, b)
-    r = asarray(_np.matmul(a.ravel().conj(), b.ravel()))
-    return r[()]
+    if "O" in (a.dtype.kind, b.dtype.kind):
+        return asarray(_np.matmul(a.ravel().conj(), b.ravel()))[()]
+    return asarray(_np.matmul(a if a.ndim == 1 else a.reshape(-1), b if b.ndim == 1 else b.reshape(-1), False, "vdot"))[()]
 
 
 def inner(a, b, /):
     a, b = _dot_args(a, b)
     if a.ndim == 0 or b.ndim == 0:
-        return dot(a, b) if _fp_watch else a * b
+        return dot(a, b)
     # (NumPy's inner is its dot of a with b's last axis made its second last: of 1-D and 2-D operands, dot's
     # product; its error names that transposed shape)
     if a.shape[-1] != b.shape[-1]:
