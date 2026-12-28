@@ -105,7 +105,8 @@ test("finite field cat:= with 7 saved copies at 96 MiB completes or refuses in w
 test("finite field cat:= with 24 saved copies at 96 MiB completes or refuses in words", () => savedCopies(5, 24, 96));
 test("finite field cat:= with 24 saved copies at 128 MiB completes or refuses in words", () => savedCopies(5, 24, 128));
 
-function convertedCopies(rounds: number, heap: number, first: string, step: string) {
+// (all: there is room for every copy, so a refusal is wrong)
+function convertedCopies(rounds: number, heap: number, first: string, step: string, all = false) {
   const { spawnSync } = require("node:child_process");
   const src = `F := GF(4); K := GF(16); a := F.1; history := [* *]; ${first}
 for i in [1..${rounds}] do ${step} history[i] := S; end for;
@@ -113,7 +114,7 @@ print #history, "continued";\n`;
   const r = spawnSync(process.execPath, [`--max-old-space-size=${heap}`, CLI, "--magma"], { input: src, encoding: "utf8", timeout: WALL(120000) });
   assert.equal(r.status, 0, r.error?.message ?? r.stdout + r.stderr);
   const out = r.stdout.trim().replace(/\s+/g, " ");
-  if (out === `${rounds} continued`) return;
+  if (all || out === `${rounds} continued`) return assert.equal(out, `${rounds} continued`);
   assert.match(out, /^>> .* Runtime error: Not enough memory for this computation\. A concatenation of \d+ finite field entries needs about .* \d+ continued$/);
 }
 
@@ -135,14 +136,51 @@ test("finite field cat:= of a sequence without a declared field, saved 200 times
 // The same with fewer entries: the elements to make are counted also where the slots alone need no reading of the heap.
 test("finite field cat:= promoting the field of 21109 entries after 109 saved copies at 96 MiB completes or refuses in words", () =>
   convertedCopies(110, 96, "S := [F|a : j in [1..21000]];", "if i eq 110 then S cat:= [K.1]; else S cat:= [F!i]; end if;"));
+test("finite field cat:= of 21000 entries, saved 115, 120 and 130 times at 96 MiB, completes or refuses in words", () => {
+  for (const n of [115, 120, 130]) convertedCopies(n, 96, "S := [F|a : j in [1..21000]];", `if i eq ${n} then S cat:= [K.1]; else S cat:= [F!i]; end if;`);
+});
+test("finite field cat:= of 21000 entries saved 110 times at 160 MiB completes", () =>
+  convertedCopies(110, 160, "S := [F|a : j in [1..21000]];", "if i eq 110 then S cat:= [K.1]; else S cat:= [F!i]; end if;", true));
 // Cats of under 1 MB each, which take no reading of the heap of their own, add up: uncounted, each of these filled the heap
 // and ended the process, whatever was free at the start.
-test("finite field cat:= of 5000 entries saved 1000 times at 96 MiB is refused in words", () =>
-  convertedCopies(1000, 96, "S := [F|a : j in [1..5000]];", "S cat:= [F!i];"));
-test("finite field cat:= of 12000 entries without a declared field, saved 500 times at 96 MiB, is refused in words", () =>
-  convertedCopies(500, 96, "S := [a]; S[12000] := a;", "S cat:= [F!i];"));
-test("finite field S := S cat [x] of 1000 entries, saved 3000 times at 96 MiB, is refused in words", () =>
-  convertedCopies(3000, 96, "S := [F|a : j in [1..1000]];", "S := S cat [F!i];"));
+for (const [what, n, first, step] of [
+  ["cat:= of 5000 entries", 1000, "S := [F|a : j in [1..5000]];", "S cat:= [F!i];"],
+  ["cat:= of 12000 entries without a declared field", 500, "S := [a]; S[12000] := a;", "S cat:= [F!i];"],
+  ["cat:= of 99 entries without a declared field", 60000, "T := [a]; T[98] := a;", "S := T; S cat:= [a];"],
+  ["S := S cat [x] of 1000 entries", 3000, "S := [F|a : j in [1..1000]];", "S := S cat [F!i];"],
+  ["S := T cat [x] of one entry", 400000, "T := [F|];", "S := T cat [F!i];"],
+  ["S := T cat [x] promoting the field", 400, "T := [F|a : j in [1..1000]];", "S := T cat [K.1];"],
+] as const) {
+  test(`finite field ${what}, each result saved at 96 MiB, is refused in words`, () => convertedCopies(n, 96, first, step));
+}
+// A loop that keeps none of its results goes to its end, though what it dropped, uncollected, would fill the heap; also
+// beside values that stay.
+for (const [what, src, want] of [
+  ["S := S cat [x]", "S := [F|a : j in [1..3000]]; for i in [1..3000] do S := S cat [F!i]; end for; print #S;", "6000"],
+  ["T := S cat [x]", "S := [F|a : j in [1..9000]]; for i in [1..3000] do T := S cat [F!i]; end for; print #T;", "9001"],
+  ["T := S cat [x] promoting the field", "S := [F|a : j in [1..1000]]; for i in [1..300] do T := S cat [K.1]; end for; print #T;", "1001"],
+  ["S cat:= [x]; T := S", "S := [F|1 : j in [1..17000]]; for i in [1..500] do S cat:= [F!i]; T := S; end for; print #T;", "17500"],
+  ["S := S cat [x]; held[1] := S beside 1.4 MB", "H := [F|a : j in [1..9000]]; for i in [1..20] do held[i] := H; end for; S := [F|]; for i in [1..3000] do S := S cat [F!i]; held[1] := S; end for; print #S;", "3000"],
+  ["&cat of 5000 pairs, twice", "S := &cat [[F|a,1] : i in [1..5000]]; T := &cat [[F|a,1] : i in [1..5000]]; print #S + #T;", "20000"],
+] as const) {
+  test(`finite field ${what}: at 96 MiB, no result kept, the loop goes to its end`, () => {
+    const { spawnSync } = require("node:child_process");
+    const input = `F := GF(4); K := GF(16); a := F.1; held := [* *]; ${src}\n`;
+    const r = spawnSync(process.execPath, ["--max-old-space-size=96", CLI, "--magma"], { input, encoding: "utf8", timeout: WALL(120000) });
+    assert.equal(r.status, 0, r.error?.message ?? r.stdout + r.stderr);
+    assert.equal(r.stdout.trim(), want);
+  });
+}
+// A session that goes on after the refusal, the heap full: each further try is refused in words too, or goes to its end.
+test("finite field cats tried again and again after a refusal at 96 MiB: the session goes on each time", () => {
+  const { spawnSync } = require("node:child_process");
+  const more = `for i in [1..400] do S cat:= [F!i]; held[#held + 1] := S; end for;\n`;
+  const src = `F := GF(4); a := F.1; held := [* *]; S := [F|a : j in [1..12000]];\n${more.repeat(12)}print "continued";\n`;
+  const r = spawnSync(process.execPath, ["--max-old-space-size=96", CLI, "--magma"], { input: src, encoding: "utf8", timeout: WALL(120000) });
+  assert.equal(r.status, 0, r.error?.message ?? r.stdout + r.stderr);
+  assert.match(r.stdout, /Runtime error: Not enough memory for this computation\./);
+  assert.match(r.stdout, /continued\n$/);
+});
 // A cat that replaces nothing makes the entries anew each time.
 test("finite field cat into a larger field, 6 results saved at 96 MiB, completes or refuses in words", () =>
   convertedCopies(6, 96, "T := [F|a : j in [1..24000]];", "S := T cat [K.1];"));

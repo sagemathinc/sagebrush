@@ -2790,14 +2790,23 @@ def _collect_max():
 _HEAP_CHECK_BYTES = 1 << 20
 
 
-def _heap_admit(need, what):
+def _heap_refusal(what, need, free):
+    import _capacity
+    e = _memory_error(_memguard.memory_guard(what, need, free, "one collection"))
+    e.capacity = _capacity.capacity()
+    return e
+
+
+def _heap_admit(need, what, live=False):
     """Admit need against the heap free now and return the measured free
     bytes. Where the host can't say, return None: the collection allowance
-    alone decides. A refusal in words rather than the host's abort."""
+    alone decides. A refusal in words rather than the host's abort.
+    live: collect also when the heap is nearly full, where a reading
+    otherwise counts garbage too."""
     global _cat_credit
     _cat_credit = None  # a new reading, including one for cyclic classes, supersedes the old one
     import _capacity
-    f = getattr(_sys, "_sagebrush_heap_used", None)
+    f = getattr(_sys, "_sagebrush_heap_live" if live else "_sagebrush_heap_used", None)
     try:
         used = f() if callable(f) else None
     except Exception:
@@ -2806,9 +2815,7 @@ def _heap_admit(need, what):
         return
     free = max(0, _capacity.heap_figure() - int(used))
     if need > free:
-        e = _memory_error(_memguard.memory_guard(what, need, free, "one collection"))
-        e.capacity = _capacity.capacity()
-        raise e
+        raise _heap_refusal(what, need, free)
     return free
 
 
@@ -3164,7 +3171,7 @@ def _own_size(v, memo, depth=0):
 def _own(v, name=None, depth=0, cat=False):
     """Value semantics: an assigned (or passed) container is a copy.  The
     name of the variable assigned lets some structures print it (2*C.1 = 0)."""
-    global _cat_credit, _cat_small
+    global _cat_credit
     if v is _UNDECLARED:
         v._fail()
     if name is not None and hasattr(v, "_magma_assigned"):
@@ -3177,9 +3184,15 @@ def _own(v, name=None, depth=0, cat=False):
         # declared field's elements and holes are immutable.
         if cat:
             return v
-        _cat_small -= len(v) * _FIELD_REF_BYTES
-    elif type(v) is MSeq and v.universe is None and len(v) > 99 and _is_ff(_stands_for(v)):
-        _cat_small -= len(v) * _FIELD_REF_BYTES
+        if _cat_last is not None:
+            _cat_done(name)
+        if name is None:
+            _saved_field_seq(len(v))
+    elif type(v) is MSeq and v.universe is None and (name is None or _cat_last is not None) and _is_ff(_stands_for(v)):
+        if _cat_last is not None:
+            _cat_done(name)
+        if name is None:
+            _saved_field_seq(len(v))
     if _cat_credit is not None and type(v) is MSeq and (field_seq or v.universe is None and _is_ff(_stands_for(v))):
         # (a field that is only inferred, [F.1], counts as a declared one)
         twice, left, last, saved = _cat_credit
@@ -7971,14 +7984,49 @@ _CAT_MADE_PRIME_BYTES = 64
 _cat_credit = None
 # What cats too small for a reading of their own, and the copies saved of their results, may still take before the heap
 # is read for them all: 110 saved copies of 21000 entries, 1 MB to each cat, ended the process at 96 MiB uncounted.
+# Only what is kept counts: _own gives back the slots of a cat's result once it has made its copy, and the elements
+# that the cat made once the variable that held them has the next one.
 _cat_small = _HEAP_CHECK_BYTES
+_cat_free = None  # what the last such reading that was not refused found free
+_cat_last = None  # (slots, elements made) of the last ordinary cat, in bytes, until _own or &cat has it
+_cat_named = {}  # (variable, depth of calls): the bytes of the elements made for the value it holds
+# What a saved sequence takes beside its slots: 250 to 420 bytes measured.
+_SAVED_SEQ_BYTES = 320
+
+
+def _live_reserve():
+    """What a reading of the live heap leaves free. V8 counts the collections that leave 80% of the heap live, and
+    ends the process after four that take most of the time: a loop was ended with 78.4 of 96 MiB live on a busy
+    computer. In a larger heap they are too far apart for that."""
+    import _capacity
+    return max(2 * _cat_reserve(), min(_capacity.heap_figure() // 5, 32 << 20))
+
+
+def _cat_done(name=None):
+    """The last cat's result was copied (into the variable name) or is an operand of the next cat: its slots are free."""
+    global _cat_small, _cat_last
+    slots, made = _cat_last
+    _cat_last = None
+    _cat_small += slots
+    if name is not None:
+        key = name, len(_CALLPOS)
+        _cat_small += _cat_named.get(key, 0)
+        _cat_named[key] = made
+
+
+def _saved_field_seq(n):
+    """Count a copy of n finite field entries that goes into a container, for the next small cat's reading."""
+    global _cat_small
+    _cat_small -= n * _FIELD_REF_BYTES + _SAVED_SEQ_BYTES
+    if _cat_named:
+        _cat_named.clear()  # (it may hold the elements made for a variable: they stay)
 
 
 # A cat of n entries. made: the bytes of the elements it converts. replacing: the length
 # of the sequence that a cat:= grows (0 for an empty one or a range), None
 # for an ordinary cat.
 def _admit_field_cat(n, replacing=None, made=0):
-    global _cat_credit, _cat_small
+    global _cat_credit, _cat_small, _cat_last, _cat_free
     need = n * _CAT_SLOT_BYTES
     allow = _COLLECT_MAX * _COLLECT_COST
     what = "A concatenation of %d finite field entries" % n
@@ -7989,13 +8037,21 @@ def _admit_field_cat(n, replacing=None, made=0):
         raise e
     if need + made < _HEAP_CHECK_BYTES:
         # (a growing cat:= replaces its slots: the copies saved of them are counted by _own)
-        _cat_small -= made + (n if replacing is None else 1) * _FIELD_REF_BYTES
+        slots = (n if replacing is None else 1) * _FIELD_REF_BYTES
+        _cat_small -= made + slots
         if _cat_small < 0:
             credit = _cat_credit
-            reserve = _cat_reserve()
-            free = _heap_admit(need + reserve + made, what)
+            # (this reading is of what is live, without the garbage that others near the limit count: _live_reserve)
+            reserve = _live_reserve()
+            free = _heap_admit(need + made + 2 * _cat_reserve(), what, True)
+            if free is not None:
+                # (nor is a loop refused that only overwrites what it saved: the live heap doesn't grow)
+                if free < need + made + reserve and _cat_free is not None and _cat_free - free > _HEAP_CHECK_BYTES // 2:
+                    raise _heap_refusal(what, need + made + reserve, free)
+                _cat_free = free
             _cat_credit = credit  # (a larger cat's own, as it was)
             _cat_small = max(_HEAP_CHECK_BYTES, 0 if free is None else (free - need - reserve - made) // 2)
+        _cat_last = (slots, made) if replacing is None else None
         return
     # A heap reading forces two full collections. Within one top-level
     # statement, charge each copy against the last reading, refreshing
@@ -8514,6 +8570,7 @@ def _reduce(op, s, pos=None):
             return MSeq()
         raise MagmaError("Illegal null sequence")
     r = items[0]
+    grown = False  # (whether r is a sequence made here)
     for x in items[1:]:
         if isinstance(r, _FFLIN) and op in ("+", "*"):
             # (as r + x and r * x, a number of the matrices' universe as its scalar matrix)
@@ -8524,7 +8581,13 @@ def _reduce(op, s, pos=None):
                     raise MagmaError("Operation not defined on elements of type %s" % _type(y), "'&%s'" % op, True, pos)
             r = _add(r, x, pos, "&+") if op == "+" else _mul(r, x, pos, "&*")
         elif op == "cat":
-            r = _cat(r, x)
+            if (grown and r and type(r) is MSeq and type(x) is MSeq and isinstance(r.universe, _MFinField) and x.universe is r.universe
+                    and (len(r) + len(x)) * _CAT_SLOT_BYTES < _HEAP_CHECK_BYTES):
+                r.extend(x)  # (a copy for each of 5000 pairs was garbage enough for V8 to end the process at 96 MiB)
+                continue
+            r, grown = _cat(r, x), True
+            if _cat_last is not None:
+                _cat_done()
         elif op == "and":
             r = r and x
         elif op == "or":
