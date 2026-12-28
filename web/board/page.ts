@@ -73,7 +73,7 @@ import { filesLocked, LOCKED_WHY, othersHere, OTHERS_WHY } from "../workspace/si
 import { filesToggle } from "../workspace/files-toggle";
 import { backToAgentsTab } from "../workspace/mode-switch";
 import { filesResize } from "../workspace/resize";
-import { freePath, nameOf, parentOf, splitExt, safeName, TRASH, within } from "../workspace/paths";
+import { freePath, nameOf, parentOf, splitExt, safeName } from "../workspace/paths";
 import { followDeleted } from "../page/deleted-here";
 import { startMigrator } from "../workspace/migrator";
 import { showReloadNotice, showLossNotice, showBusyNotice, hideBusyNotice, showStaleNotice, showHistoryNotice } from "../workspace/notice";
@@ -959,7 +959,7 @@ function wsSave(id: string, d: BoardDoc, bridge?: string) {
       }
       let path = await w.pathOf("board", id);
       // (deleted elsewhere while it was written in here: taken out of Trash)
-      if (path && within(path, TRASH)) { path = await w.takeOut("board", id); void deleted?.check(); showBusyNotice("This board was deleted while you worked on it, so it's back in your files."); setTimeout(hideBusyNotice, 8000); }
+      if (path?.startsWith("/Trash/")) { path = await w.takeOut("board", id); void deleted?.check(); showBusyNotice("This board was deleted while you worked on it, so it's back in your files."); setTimeout(hideBusyNotice, 8000); }
       // (a board of this browser's kept before, not brought in: in the workspace now, under its own id)
       if (!path) {
         path = await adoptBoard(w, id, d);

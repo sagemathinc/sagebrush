@@ -32,7 +32,7 @@ export function followDeleted(w: Workspace, shown: () => Shown | null, said: (te
       document.body.append(bar);
     }
     const [text, button] = bar.children as unknown as [HTMLElement, HTMLButtonElement];
-    text.textContent = gone!.for_good ? `This ${o.kind} was deleted for good. What is shown here isn't kept anywhere.` : `This ${o.kind} was deleted: it's in Trash.`;
+    text.textContent = gone!.for_good ? `This ${o.kind} was deleted for good. What is shown here isn't kept anywhere.` : `This ${o.kind} was deleted: it's in Trash, and gone once Trash is emptied.`;
     button.textContent = gone!.for_good ? "Keep it" : "Restore";
     button.onclick = () => void restore(false);
   };
@@ -57,10 +57,13 @@ export function followDeleted(w: Workspace, shown: () => Shown | null, said: (te
   async function check(): Promise<void> {
     const o = shown(), n = ++asked;
     if (!o) return clear();
-    const p = await w.pathOf(o.kind, o.ref), was = await o.stored();
-    if (n !== asked || shown()?.ref !== o.ref) return;
+    const p = await w.pathOf(o.kind, o.ref), other = () => n !== asked || shown()?.ref !== o.ref;
+    if (other()) return;
     if (p) listed.add(o.ref);
     if (p ? !within(p, TRASH) : !listed.has(o.ref)) return clear();
+    // (read only now: a large notebook that is where it was isn't read for this)
+    const was = await o.stored();
+    if (other()) return;
     // (what was stored as the deletion was heard of: what is shown and isn't in that was written since, or was on its way)
     if (gone?.ref !== o.ref) gone = { ref: o.ref, kind: o.kind, for_good: !p, was: was ?? o.written() };
     gone.for_good = !p;

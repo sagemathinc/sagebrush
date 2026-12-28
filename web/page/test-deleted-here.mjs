@@ -92,10 +92,16 @@ try {
   await P.until(`!document.querySelector("#cells .cell.running, #cells .cell.queued")`, 60_000);
   await sleep(1500);
   ok("DH-run", /^\/Trash\//.test(await at("notebook", ref)), "a cell only run: it stays in Trash", await at("notebook", ref));
+  ok("DH-run-said", await P.ev(`/it's in Trash, and gone once Trash is emptied/.test(${BAR}?.innerText)`), "…and the page still says where it is, and until when", await P.ev(`${BAR}?.innerText`));
 
   // (Trash emptied)
   await O.ev(`${W}.emptyTrash().then(() => true)`);
   ok("DH-emptied", await P.seen(`/deleted for good/.test(${BAR}?.innerText)`) && !(await P.ev(`[...document.querySelectorAll("body *")].some((x) => !x.children.length && x.checkVisibility() && x.textContent.trim() === "saved in this browser")`)), "Trash emptied: said, and nowhere that it is saved", await P.ev(`${BAR}?.innerText`));
+  await P.ev(`(document.querySelector("#cells .cell .runb").click(), true)`);
+  await sleep(300);
+  await P.until(`!document.querySelector("#cells .cell.running, #cells .cell.queued")`, 60_000);
+  await sleep(1500);
+  ok("DH-emptied-run", (await at("notebook", ref)) == null && await P.ev(`/isn't kept anywhere/.test(${BAR}?.innerText) && ![...document.querySelectorAll("body *")].some((x) => !x.children.length && x.checkVisibility() && x.textContent.trim() === "saved in this browser")`), "a cell run then: still said that nothing of it is kept, and nowhere that it is saved", [await at("notebook", ref), await P.ev(`${BAR}?.innerText`)]);
   await press(P);
   const kept = await settled(async () => !!(await at("notebook", ref)), true) && await at("notebook", ref);
   ok("DH-keep", kept && !/^\/Trash/.test(kept) && (await settled(() => text(kept), "b = 11")) === "b = 11" && await P.seen(`!${BAR}`), "Keep it: a file again, as shown", [kept, kept && await text(kept)]);
