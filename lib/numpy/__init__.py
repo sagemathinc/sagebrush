@@ -10687,6 +10687,9 @@ def _float_ufunc(name, xs, args, out, kw, step):
     float32 operand's signalling NaN widened to float64 reported as NumPy's cast reports it (below); the result
     stored, then the floating-point errors of the loop and of narrowing into out reported under np.errstate"""
     subok = _check_subok(kw.pop("subok", True))
+    for k in kw:
+        if k != "sig" and (k not in _UFUNC_KW or k[:2] == "ax" or k == "keepdims"):
+            raise TypeError("%s() got an unexpected keyword argument %r" % (name, k))
     if kw:
         raise NotImplementedError("%s: %s are not implemented in Sagebrush" % (name, ", ".join(sorted(kw))))
     out = _ufunc_out(_float_args(name, len(xs), args, out))
