@@ -53,3 +53,7 @@ print(show(lambda: x + i), '|', show(lambda: F(2)*i), '|', show(lambda: x/i))
 for K in (RDF, CC, CDF):
     y = K['x'].gen(); f = Frac(QQ['x'])
     print(show(lambda: y//f(2)), '|', show(lambda: y//(1/f.gen())), '|', show(lambda: K['x'](2)//F(2)), '|', show(lambda: y//x))
+
+# a constant of a ring whose variables have one order with the fraction's
+n = Frac(QQ['s']['y,z'])(2)
+print([(n == a, a == n, n != a) for a in (RR['z,w'](2), RDF['y'](2), CC['z'](2), RR['z,y'](2), QQ['x'](2), GF(5)['y'](2), RR['z,w'](3))])

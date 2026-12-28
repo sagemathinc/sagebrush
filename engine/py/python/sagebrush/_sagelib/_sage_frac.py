@@ -564,7 +564,8 @@ def _converted(a, b):
     """
     if not _tower(a) or a._num.parent()._symbolic or type(b).__name__ not in _MEET and type(b).__name__ != "PolynomialInexact":
         return None
-    from _sage_mpoly import _all_names, _is_fraction, _own_names, _ring_kind, _univariate_ring
+    from _sage_frac_more import _merge_names
+    from _sage_mpoly import _is_fraction, _name_order, _own_names, _ring_kind, _univariate_ring
     T = a._num.parent()
     A, names = T._inner, (*T._inner.variable_names(), T._name)
     B, QQ = A.base_ring(), _sa().QQ
@@ -572,7 +573,8 @@ def _converted(a, b):
     if b.parent().characteristic() != T.characteristic() or len(place) < len(names):
         return None
     q = getattr(b, "_num", b)
-    if not (type(q).__name__ == "_TowerPolynomial" and q._ring._name == T._name) and not _all_names(q) <= place.keys():
+    own = _name_order(q)
+    if not set(own) <= place.keys() and [n for n in own if n in place] == [n for n in names if n in own] and _merge_names(names, own) is None:
         return None  # (by the rings, whatever the values: 2 of QQ['t'] is no element here, as its t isn't)
     if type(q).__name__ == "_TowerPolynomial":
         S, inner = q._ring, q._ring._inner.variable_names()
