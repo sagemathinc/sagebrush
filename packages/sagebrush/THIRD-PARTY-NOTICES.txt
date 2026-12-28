@@ -1766,12 +1766,6 @@ is preserved.
 (`s_expm1.c` and `fdlibm.h`: Copyright (C) 2004 by Sun Microsystems, Inc., the same
 permission. The files behind musl's say "Developed at SunPro".)
 
-### The length of a complex number
-
-`complexLength` in `src/runtime/libm.ts` is written from C. F. Borges, "An Improved
-Algorithm for hypot(a,b)", arXiv:1904.09481 (the algorithm "Corrected (Fused)");
-the scaling of very large and very small numbers is Sagebrush's own. No code was copied.
-
 ### marimo (Apache-2.0)
 
 `src/dataflow.ts`, which finds the names a notebook cell defines and
