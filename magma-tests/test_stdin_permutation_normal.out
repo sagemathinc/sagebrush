@@ -1,0 +1,164 @@
+false
+true
+
+>> IsNormal(sub<G|g>, G);
+           ^
+Runtime error in 'IsNormal': Argument is not a subgroup
+
+
+>> IsNormal(G, Sym(4));
+           ^
+Runtime error in 'IsNormal': Could not find a covering group
+
+
+>> IsNormal(sub<G|h>, sub<G|g>);
+           ^
+Runtime error in 'IsNormal': Argument is not a subgroup
+
+
+>> IsNormal(G);
+           ^
+Runtime error in 'IsNormal': Bad argument types
+Argument types given: GrpPerm
+
+60
+1
+120
+4
+
+>> NormalClosure(Sym(3), Sym(4));
+                ^
+Runtime error in 'NormalClosure': Could not find a covering group
+
+Permutation group acting on a set of cardinality 5
+Order = 1
+4
+60
+Symmetric group G acting on a set of cardinality 5
+Order = 120 = 2^3 * 3 * 5
+    (1, 2, 3, 4, 5)
+    (1, 2)
+
+>> Core(Alt(4), Sym(4));
+       ^
+Runtime error in 'Core': Argument is not a subgroup
+
+false
+true
+true
+true
+
+>> IsCyclic(3);
+           ^
+Runtime error in 'IsCyclic': Bad argument types
+Argument types given: RngIntElt
+
+true
+false
+true
+false
+true
+false
+true
+false
+true
+true
+false
+true
+[ 24, 12, 4, 1 ]
+[ 120, 60 ]
+[ 16, 4, 2, 1 ]
+[ 24, 12 ]
+[ 1 ]
+3
+-1
+1
+0
+3
+1
+1
+0
+Permutation group acting on a set of cardinality 5
+Order = 60 = 2^2 * 3 * 5
+    (1, 2, 3)
+    (2, 3, 4)
+    (3, 4, 5)
+[
+    Permutation group acting on a set of cardinality 4
+    Order = 4 = 2^2
+        (1, 2, 3, 4),
+    Permutation group acting on a set of cardinality 4
+    Order = 1
+]
+[
+    Permutation group acting on a set of cardinality 5
+    Order = 1
+]
+[
+    Permutation group acting on a set of cardinality 5
+    Order = 60 = 2^2 * 3 * 5
+        (3, 4, 5)
+        (1, 2, 3)
+]
+true
+false
+true
+false
+true
+false
+false
+false
+Permutation group acting on a set of cardinality 5
+Order = 60 = 2^2 * 3 * 5
+    (1, 2, 3)
+    (2, 3, 4)
+    (3, 4, 5)
+Permutation group acting on a set of cardinality 5
+Order = 4 = 2^2
+    (1, 3)(2, 4)
+    (1, 2)(3, 4)
+4
+2
+Permutation group acting on a set of cardinality 4
+Order = 1
+Permutation group H acting on a set of cardinality 5
+    (1, 2, 3)
+    (1, 2)
+Permutation group H acting on a set of cardinality 5
+    (1, 2, 3)
+    (1, 2)
+Permutation group H acting on a set of cardinality 5
+    (1, 2, 3)
+    (1, 2)
+Permutation group H acting on a set of cardinality 5
+    (1, 2, 3)
+    (1, 2)
+Permutation group H acting on a set of cardinality 5
+Order = 6 = 2 * 3
+    (1, 2, 3)
+    (1, 2)
+Permutation group H acting on a set of cardinality 5
+Order = 6 = 2 * 3
+    (1, 2, 3)
+    (1, 2)
+true
+Permutation group H acting on a set of cardinality 5
+Order = 6 = 2 * 3
+    (1, 2, 3)
+    (1, 2)
+Permutation group K acting on a set of cardinality 5
+Order = 3
+    (1, 2, 3)
+Permutation group a acting on a set of cardinality 5
+Order = 3
+    (1, 2, 3)
+Permutation group H acting on a set of cardinality 5
+Order = 6 = 2 * 3
+    (1, 2, 3)
+    (1, 2)
+false
+24
+Symmetric group G acting on a set of cardinality 4
+Order = 24 = 2^3 * 3
+    (1, 2, 3, 4)
+    (1, 2)

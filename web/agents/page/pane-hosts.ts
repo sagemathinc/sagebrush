@@ -17,7 +17,7 @@ import { browserLocation } from "../../workspace/location-browser";
 import { pinTab, threadOfKey } from "./tabs";
 import { hooks } from "./hooks";
 import { mountOwnText, offerLeft, ownText } from "./location-file";
-import { hereName, myFilesView, onMyFiles, whyClosed } from "./my-files";
+import { cloudVersions, hereName, myFilesView, onMyFiles, whyClosed } from "./my-files";
 import { type Host, kernelChanged, mountAnew, ranOrStopped, renderBar, shownHost } from "./pane";
 import { md, typeset } from "./render";
 import { agentName } from "./session";
@@ -95,7 +95,8 @@ export function mountHost(threadId: string, a: Artifact, h: Host) {
     const path = a.path, ws = workspace;
     const extras: NotebookExtras = bh ? {
       reactive: true,
-      chrome: (o) => (chrome = notebookChrome({ ...o, path, where: () => "Runs in this browser", whereTitle: () => o.notice, savedIn: hereName(), address: placeAddress(locations().find((l) => l.id === "browser")!, path), workspace: async () => ws, toast, history: null })),
+      cloud: cloudVersions,
+      chrome: (o) => (chrome = notebookChrome({ ...o, path, where: () => "Runs in this browser", whereTitle: () => o.notice, savedIn: hereName(), address: placeAddress(locations().find((l) => l.id === "browser")!, path), workspace: async () => ws, toast })),
     } : {};
     const ui: NotebookUi = {
       saved: (t) => (chrome ? chrome.saved(t) : (saved.textContent = t)),

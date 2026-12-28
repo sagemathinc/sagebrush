@@ -105,9 +105,9 @@ const randomToken = () => Array.from(crypto.getRandomValues(new Uint8Array(32)),
 const requestIdOf = async (token: string) => (await sha256Hex("lti-admin-request\n" + token)).slice(0, 32);
 
 /** A page's forms' tokens: each form takes one as the page is built; then all are written in one batch (issue). */
-type Tokens = { forms: string[]; tokens: string[] };
-const newTokens = (): Tokens => ({ forms: [], tokens: [] });
-function token(t: Tokens, form: string): string {
+export type Tokens = { forms: string[]; tokens: string[] };
+export const newTokens = (): Tokens => ({ forms: [], tokens: [] });
+export function token(t: Tokens, form: string): string {
   const v = randomToken();
   t.forms.push(form);
   t.tokens.push(v);
@@ -115,7 +115,7 @@ function token(t: Tokens, form: string): string {
 }
 /** Writes a page's tokens, bound to this admin and session, in one batch: expired ones swept, these inserted, then at
  * most FORM_TOKENS_MAX of the account's kept (the newest), so every form the page shows can act. */
-async function issue(g: LtiGate, t: Tokens): Promise<void> {
+export async function issue(g: LtiGate, t: Tokens): Promise<void> {
   if (!t.tokens.length) return;
   const now = g.now();
   const hashes = await Promise.all(t.tokens.map((v) => sha256Hex(v)));
@@ -126,7 +126,7 @@ async function issue(g: LtiGate, t: Tokens): Promise<void> {
   ]);
 }
 /** Takes `token` for `form`, once: whether it was this admin's and session's, for this form, unexpired. */
-async function take(g: LtiGate, form: string, token: string | undefined): Promise<boolean> {
+export async function take(g: LtiGate, form: string, token: string | undefined): Promise<boolean> {
   if (!token || !/^[0-9a-f]{64}$/.test(token)) return false;
   const r = await g.db.prepare(SQL.FT_TAKE).bind(await sha256Hex(token), g.who.id, g.who.session, form, g.now()).all<{ form_id: string }>();
   return r.results.length === 1;
@@ -158,9 +158,9 @@ const result = (op: string, a: LtiAnswer) => `<p>${esc(op)}: the tool answered $
 // a new session each time: its session's creation is its sign-in (its reauth_ms is the same moment)
 
 /** When this session's person last signed in afresh (ms), or null */
-const reauthAt = (who: LtiGate["who"]) => (who.kind === "local" ? who.created * 1000 : who.reauthMs);
-/** Where to sign in afresh, back to this section: WorkOS's re-authentication, or local sign-in's own page */
-export const reauthLink = (kind: string) => (kind === "local" ? `/auth/login?return=${encodeURIComponent(LTI_PATH)}` : `/auth/login?reauth=1&return=${encodeURIComponent(LTI_PATH)}`);
+export const reauthAt = (who: LtiGate["who"]) => (who.kind === "local" ? who.created * 1000 : who.reauthMs);
+/** Where to sign in afresh, back to `to` (this section): WorkOS's re-authentication, or local sign-in's own page */
+export const reauthLink = (kind: string, to = LTI_PATH) => (kind === "local" ? `/auth/login?return=${encodeURIComponent(to)}` : `/auth/login?reauth=1&return=${encodeURIComponent(to)}`);
 
 // ---- the section
 

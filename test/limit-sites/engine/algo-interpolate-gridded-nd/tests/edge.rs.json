@@ -1,0 +1,17 @@
+{
+ "engine/algo-interpolate-gridded-nd/tests/edge.rs :: grid_equals_points_near_overflow :: let secant = f64::MAX * (0.3 + 0.6 * r[i + 9]) * if (i + (r[18] * 2.0) as usize) % 2 == 0 { 1.0 } else { -1.0 }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (s, nest, tol, max_terms, maxiter) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-interpolate-gridded-nd/tests/edge.rs :: hostile_queries_never_panic :: let odd = [0.0, -0.0, 1.0, -1.0, 0.5, 1e-320, -5e-324, 1e308, -1.7e308, f64::MAX, f64::NAN, f64::INFINITY, f64::NEG_INFINITY, 1e-160, 3.0, 2.0, 7.0, 1e17]; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (s, nest, tol, max_terms, maxiter) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-interpolate-gridded-nd/tests/edge.rs :: sizes_at_the_limits :: fn sizes_at_the_limits() { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (s, nest, tol, max_terms, maxiter) and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}

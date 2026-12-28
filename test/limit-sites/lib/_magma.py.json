@@ -513,16 +513,6 @@
   "owner": "Magma compatibility/runtime memory",
   "reason": "cat into a finite field: the entries made (integers and other fields' elements going in) refused past the collection bound through _collect_refusal (the memory guard), before any is made"
  },
- "lib/_magma.py :: _check_map_codomain :: raise MagmaError(\"a map into a maximal order is not supported yet\", where) #0": {
-  "class": "coverage",
-  "owner": "Magma compatibility",
-  "reason": "Maps into maximal orders require order elements, which Magma mode does not support."
- },
- "lib/_magma.py :: _check_map_domain :: raise MagmaError(\"application of a map on a maximal order is not supported yet\", where) #0": {
-  "class": "coverage",
-  "owner": "Magma compatibility",
-  "reason": "Maps on maximal orders require order elements, which Magma mode does not support."
- },
  "lib/_magma.py :: _collect :: _COLLECT_MAX of them, before the collection is built (HARD-FCC-1).\"\"\" #0": {
   "class": "1+2",
   "owner": "Magma compatibility/runtime memory",
@@ -661,6 +651,16 @@
   "class": "none",
   "owner": "Magma compatibility",
   "reason": "the existing ff.work budget, taken from _sage_ffsub when a collection first has a finite field coordinate; not a new cap"
+ },
+ "lib/_magma.py :: _ff_nest_scan :: elif not universes and isinstance(x, MSeq) and 8 < len(x) <= _COLLECT_MAX - nodes and _ff_plain(x): #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "whether a row walked before is counted whole, or walked again up to the bound; refuses nothing"
+ },
+ "lib/_magma.py :: _ff_nest_scan :: if known is not None and known[1] <= _COLLECT_MAX - nodes: #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "whether a row walked before is counted whole, or walked again up to the bound; refuses nothing"
  },
  "lib/_magma.py :: _ff_nest_scan :: if nodes > _COLLECT_MAX: #1": {
   "class": "2",
@@ -817,7 +817,7 @@
   "owner": "Magma compatibility",
   "reason": "one budget of the existing ff.work limit (lib/_limits.py) shared by a vector's entries; not a new cap"
  },
- "lib/_magma.py :: _ffvec_coerce :: return _MFFVec(F, [F._magma_coerce(e, budget) for e in x]) #0": {
+ "lib/_magma.py :: _ffvec_coerce :: out.append(F._magma_coerce(e, budget)) #0": {
   "class": "none",
   "owner": "Magma compatibility",
   "reason": "Passes the shared ff.work budget to the coercion of each sequence entry."

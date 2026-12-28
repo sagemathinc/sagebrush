@@ -1,0 +1,239 @@
+g=Qp(5,3)["x"](GF(5)["x"].gen()) ;; (g[0].precision_absolute(),g.roots()) => (1, [(O(5), 1)])
+R(1)(K.gen()).trace() => 2 + O(3^2)
+P=Qp(3,4) ;; x=P["x"].gen() ;; L=Qq(9,4,names="t",modulus=x^2-P(1/2,2)) ;; (L.modulus(exact=True),L.gen()^2==1/2) => (x^2 - 1/2, True)
+x=Zp(5,3)["x"].gen() ;; b=(x+Qp(5,1)(1))[1] ;; (b,b==6) => (1 + O(5^3), False)
+(matrix(Zp(5,3),[[1]])+Qp(5,1)(0))[0,0] => 1 + O(5^3)
+A=matrix(Qp(5),1,2) ;; (A==0,A!=0,A.is_zero()) => (True, False, True)
+a=Qp(3,3)(1) ;; (a in K,K(1)==a) => (False, False)
+K(1)+Qp(3,3)(1) => TypeError
+K(1) in B => True
+B(K(1)) => 1 + O(3^2)
+(R(1) in K,K(1)==R(1)) => (True, True)
+K(R(1)) => 1 + O(3^2)
+Z=Zq(9,3,names="t") ;; a=Z(1).add_bigoh(-1) ;; (a.parent().is_field(),Z(1,-1)) => (True, O(3^-1))
+Z=Zq(9,3,names="t") ;; a=Z(1).add_bigoh(-1) ;; a+1 => O(3^-1)
+R.gen() in R => True
+R.gen().base_ring()==B => True
+R.gen()(ZZ["y"].gen()) => (1 + O(3^2))*y
+K.uniformizer_pow(Infinity) => 0
+latex(Qp(3,3,print_max_terms=1)(-1)) => 2 + \cdots + O(3^{3})
+d(Zp(5,3)(1)+Qp(5,3)(0)) => (1 + O(5^3), 5-adic Field with capped relative precision 3)
+d((Zp(5,3)['x'].gen()+Qp(5,1)(1))[1]) => (1 + O(5^3), 5-adic Field with capped relative precision 3)
+d((Qp(5,1)(1)+Zp(5,3)['x'].gen())[1]) => (1 + O(5^3), 5-adic Field with capped relative precision 3)
+d((Zp(5,3)['x'].gen()*Qp(5,1)(1))[1]) => (1 + O(5), 5-adic Field with capped relative precision 3)
+d((Zp(5,3)['x'].gen()+Qp(5,1)['x'](1))[1]) => (1 + O(5), 5-adic Field with capped relative precision 1)
+d((matrix(Zp(5,3),[[1]])+Qp(5,1)(0))[0,0]) => (1 + O(5^3), 5-adic Field with capped relative precision 3)
+d((Qp(5,1)(1)*matrix(Zp(5,3),[[1]]))[0,0]) => (1 + O(5), 5-adic Field with capped relative precision 3)
+d((Zp(5,1)(1)*matrix(Qp(5,3),[[1]]))[0,0]) => (1 + O(5), 5-adic Field with capped relative precision 3)
+d((matrix(Zp(5,1),[[1]])+matrix(Zp(5,3),[[0]]))[0,0]) => (1 + O(5), 5-adic Ring with capped relative precision 3)
+d((PowerSeriesRing(Zp(5,1),'x').gen()+PowerSeriesRing(Qp(5,1),'x')(1))[1]) => (1 + O(5), 5-adic Field with capped relative precision 1)
+d((Qp(5,1)['x'].gen()+PowerSeriesRing(Zp(5,3),'x')(1))[1]) => (1 + O(5), 5-adic Field with capped relative precision 3)
+d((PowerSeriesRing(Zp(5,3),'x')(1)+Qp(5,1)['x'].gen())[1]) => (1 + O(5), 5-adic Field with capped relative precision 3)
+matrix(Qp(5,1),[[1]])==Qp(5,3)(1) => True
+d((matrix(Zp(5,3),[[1]])+matrix(QQ,[[1/5]]))[0,0]) => (5^-1 + 1 + O(5^2), 5-adic Field with capped relative precision 3)
+d((matrix(Qp(5,3),[[1]])+matrix(QQ,[[1/5]]))[0,0]) => (5^-1 + 1 + O(5^2), 5-adic Field with capped relative precision 3)
+d((matrix(Zp(5,1),[[1]])+matrix(QQ,[[1/5]]))[0,0]) => (5^-1 + O(5^0), 5-adic Field with capped relative precision 1)
+d((matrix(Qp(5,1),[[1]])+matrix(QQ,[[1/5]]))[0,0]) => (5^-1 + O(5^0), 5-adic Field with capped relative precision 1)
+P5(g).list() => [O(5), 1 + O(5)]
+P5(g^2+2).list() => [2 + O(5), O(5), 1 + O(5)]
+P5(g-g).list() => [0]
+P5(Zmod(25)["x"]([5,0,1])).list() => [5 + O(5^2), O(5^2), 1 + O(5^2)]
+P5({0:GF(5)(0),1:GF(5)(2)}).list() => [O(5), 2 + O(5)]
+P5(PowerSeriesRing(Qp(5,3),'x')([Qp(5,3)(0,2),1])).list() => [O(5^2), 1 + O(5^3)]
+P5(Zp(5,3)["x"]([Zp(5,3)(0,2),1])).list() => [O(5^2), 1 + O(5^3)]
+Zp(5,3)["x"](g).list() => [O(5), 1 + O(5)]
+P5(g)+1 => (1 + O(5))*x + 1 + O(5)
+PowerSeriesRing(Qp(5,3),'x')(g^2+3) => 3 + O(5) + O(5)*x + (1 + O(5))*x^2
+d(R(1)(t)) => (1 + O(3^2), 3-adic Unramified Extension Field in t defined by x^2 + 2*x + 2)
+d(R(0)(t)) => (0, 3-adic Unramified Extension Field in t defined by x^2 + 2*x + 2)
+d(R(1)(K(1))) => (1 + O(3^2), 3-adic Unramified Extension Field in t defined by x^2 + 2*x + 2)
+d(R(1)(B(2))) => (1 + O(3^2), 3-adic Field with capped relative precision 2)
+d(R(1)(Qp(3,3)(2))) => (1 + O(3^2), 3-adic Field with capped relative precision 3)
+d(R(1)(1/3)) => (1 + O(3^2), 3-adic Field with capped relative precision 2)
+d(S(1)(1/3)) => (1 + O(3^3), 3-adic Field with capped relative precision 3)
+d(S(1)(Qp(3,3)(2))) => (1 + O(3^3), 3-adic Field with capped relative precision 3)
+d(S(1)(u)) => (1 + O(3^3), 3-adic Unramified Extension Ring in u defined by x^2 + 2*x + 2)
+d(S(1)(Qp(3,5)(2))) => (1 + O(3^3), 3-adic Field with capped relative precision 5)
+d(S(0)(1/3)) => (0, 3-adic Field with capped relative precision 3)
+d(R(1)(x)) => (1 + O(3^2), Univariate Polynomial Ring in x over 3-adic Field with capped relative precision 2)
+d(R(0)(x)) => (0, Univariate Polynomial Ring in x over 3-adic Field with capped relative precision 2)
+d(Qp(3,4)["x"](1)(w)) => (1 + O(w^8), 3-adic Eisenstein Extension Field in w defined by y^2 - 3)
+d(Qp(3,4)["x"](0)(w)) => (0, 3-adic Eisenstein Extension Field in w defined by y^2 - 3)
+Qp(3,4)["x"](1)(w).trace() => 2 + O(3^4)
+d(R(1)(matrix(B,[[1,0],[0,1]]))) => ([1 + O(3^2)          0] | [         0 1 + O(3^2)], Full MatrixSpace of 2 by 2 dense matrices over 3-adic Field with capped relative precision 2)
+d(R(0)(matrix(B,[[1,0],[0,1]]))) => ([0 0] | [0 0], Full MatrixSpace of 2 by 2 dense matrices over 3-adic Field with capped relative precision 2)
+d((x+1)(matrix(ZZ,[[1,0],[0,1]]))) => ([2 + O(3^2)          0] | [         0 2 + O(3^2)], Full MatrixSpace of 2 by 2 dense matrices over 3-adic Field with capped relative precision 2)
+R(1)(GF(3)(1)) => TypeError
+R(1)(1.5) => TypeError
+d(R(1)(QQ["y"].gen())) => (1 + O(3^2), Univariate Polynomial Ring in y over 3-adic Field with capped relative precision 2)
+(x+1)(ZZ["y"].gen()) => (1 + O(3^2))*y + 1 + O(3^2)
+(x+1)(QQ["y"].gen()) => (1 + O(3^2))*y + 1 + O(3^2)
+(x^2+1)(ZZ["y"].gen()) => (1 + O(3^2))*y^2 + 1 + O(3^2)
+A==0 => True
+A1==0 => True
+0==A => True
+A!=0 => False
+A==int(0) => True
+A==1 => False
+A==matrix(ZZ,1,2) => True
+A==matrix(QQ,1,2) => True
+A==Qp(5)["x"](0) => False
+A+0 => [0 0]
+A-0 => [0 0]
+0+A => [0 0]
+sum([A,A]) => [0 0]
+matrix(Qp(5),2,2,1)==matrix(QQ,2,2,1) => True
+matrix(Qp(5),0,2)==0 => True
+matrix(Zp(5),1,2)==0 => True
+A in MatrixSpace(Qp(5),1,2) => True
+0 in MatrixSpace(Qp(5),1,2) => True
+matrix(ZZ,1,2) in MatrixSpace(Qp(5),1,2) => True
+Qp(3,3)(1) in K => False
+Zp(3,2)(1) in K => True
+K(1)==Qp(3,3)(1) => False
+Qp(3,3)(1)==K(1) => False
+Qp(3,3)(1)+K(1) => TypeError
+K(1)*Qp(3,3)(1) => TypeError
+K(1)-Qp(3,3)(1) => TypeError
+K(1)/Qp(3,3)(1) => TypeError
+Qp(3,3)(1)/K(1) => TypeError
+Z(1)+Qp(3,4)(1) => TypeError
+(Z(1)+Qp(3,4)(1)).parent() => TypeError
+Z(1)+Qp(3,2)(1) => 2 + O(3^2)
+Z(1)+Zp(3,4)(1) => TypeError
+Z(1)==Qp(3,4)(1) => False
+Z(1)==Zp(3,4)(1) => False
+W(1)==Qp(3,2)(1) => True
+K(0) in B => True
+K(0,1) in B => True
+t-t in B => True
+B(K(0)) => 0
+Qp(3,5)(K(1)) => 1 + O(3^2)
+Qp(3,1)(K(4)) => 1 + O(3)
+Zp(3,2)(K(1)) => 1 + O(3^2)
+Zp(3,2)(K(1/3)) => ValueError
+C(Z(5)) => 2 + 3 + O(3^3)
+Z(1) in C => True
+Zp(3,3)(Z(7)) => 1 + 2*3 + O(3^3)
+Qp(3,4)(W(1)) => 1 + O(3^4)
+W(1) in Qp(3,4) => True
+R(1) in K => True
+K(1)==R(1) => True
+R(1)==K(1) => True
+K(R(0)) => 0
+x in K => False
+K(QQ["x"](1)) => 1 + O(3^2)
+K(ZZ["x"](4)) => 1 + 3 + O(3^2)
+QQ["x"](1) in K => True
+K(1)==QQ["x"](1) => True
+K(Qp(3,3)["x"](1)) => 1 + O(3^2)
+B(R(1)) => 1 + O(3^2)
+W(1)==Qp(3,4)["x"](1) => True
+d(Z(1,-1)) => (O(3^-1), 3-adic Unramified Extension Ring in u defined by x^2 + 2*x + 2)
+d(Z(1).add_bigoh(-1)) => (O(3^-1), 3-adic Unramified Extension Field in u defined by x^2 + 2*x + 2)
+d(Z(0,3).add_bigoh(-1)) => (O(3^-1), 3-adic Unramified Extension Field in u defined by x^2 + 2*x + 2)
+d(Z(0,-1)) => (O(3^-1), 3-adic Unramified Extension Ring in u defined by x^2 + 2*x + 2)
+d(Z(3,2).add_bigoh(0)) => (O(3^0), 3-adic Unramified Extension Ring in u defined by x^2 + 2*x + 2)
+d(Z(1,-1)+1) => (O(3^-1), 3-adic Unramified Extension Ring in u defined by x^2 + 2*x + 2)
+d(Z(1).add_bigoh(-1)+1) => (O(3^-1), 3-adic Unramified Extension Field in u defined by x^2 + 2*x + 2)
+d(K(1,-1)) => (O(3^-1), 3-adic Unramified Extension Field in t defined by x^2 + 2*x + 2)
+K(1) in Qp(3,1) => True
+K(1) in Zp(3,2) => True
+Z(1) in Qp(3,3) => True
+Z(1) in Zp(3,2) => True
+K(1) in ZZ => True
+B(1) in QQ => True
+R(1) in R => True
+1 in R => True
+1/3 in C["x"] => False
+QQ["x"].gen() in R => True
+QQ["y"](1) in R => False
+ZZ["x"].gen() in R => True
+GF(3)(1) in R => False
+B(1) in R => True
+Qp(3,5)["x"].gen() in R => True
+t in R => False
+K(1) in R => True
+None in R => False
+[1,2] in R => False
+SR(1) in R => False
+0.5 in R => False
+x in QQ["x"] => True
+matrix(Qp(5),1,2,{(0,0):3}) => [3 + O(5^20)           0]
+M({(0,1):3}) => [          0 3 + O(5^20)] | [          0           0]
+M(Qp(5)["x"](1)) => [1 + O(5^20)           0] | [          0 1 + O(5^20)]
+MatrixSpace(Qp(5),1,2)({(0,1):1}) => [          0 1 + O(5^20)]
+matrix(Qp(5),matrix(ZZ,0,3)).ncols() => 3
+2/3 in M => True
+Qp(5)(2) in MatrixSpace(Qp(5),1,2) => False
+matrix(QQ,2,2,1/3) in M => True
+matrix(QQ,1,2,[1/5,0]) in MatrixSpace(Zp(5),1,2) => False
+matrix(Qp(5),2,2,1) in MatrixSpace(Zp(5),2,2) => True
+matrix(GF(5),2,2,1) in M => False
+matrix(RR,2,2,1) in M => False
+None in M => False
+[1,2,3,4] in M => False
+A+matrix(ZZ,1,2,[1,2]) => [1 + O(5^20) 2 + O(5^20)]
+matrix(QQ,1,2,[1,2/5])-A => [     1 + O(5^20) 2*5^-1 + O(5^19)]
+A-matrix(QQ,1,2,[1,2/5]) => [4 + 4*5 + 4*5^2 + 4*5^3 + 4*5^4 + 4*5^5 + 4*5^6 + 4*5^7 + 4*5^8 + 4*5^9 + 4*5^10 + 4*5^11 + 4*5^12 + 4*5^13 + 4*5^14 + 4*5^15 + 4*5^16 + 4*5^17 + 4*5^18 + 4*5^19 + O(5^20) 3*5^-1 + 4 + 4*5 + 4*5^2 + 4*5^3 + 4*5^4 + 4*5^5 + 4*5^6 + 4*5^7 + 4*5^8 + 4*5^9 + 4*5^10 + 4*5^11 + 4*5^12 + 4*5^13 + 4*5^14 + 4*5^15 + 4*5^16 + 4*5^17 + 4*5^18 + O(5^19)]
+d(matrix(Zp(5,3),1,2)+matrix(ZZ,1,2,[1,2])) => ([1 + O(5^3) 2 + O(5^3)], Full MatrixSpace of 1 by 2 dense matrices over 5-adic Ring with capped relative precision 3)
+d(matrix(Zp(5,3),1,2,[1,2])*matrix(ZZ,2,1,[1,2])) => ([5 + O(5^3)], Full MatrixSpace of 1 by 1 dense matrices over 5-adic Ring with capped relative precision 3)
+d(matrix(QQ,1,2,[1,2])*matrix(Zp(5,3),2,1,[1,2])) => ([5 + O(5^3)], Full MatrixSpace of 1 by 1 dense matrices over 5-adic Field with capped relative precision 3)
+matrix(ZZ,1,2)==A => True
+A==matrix(RR,1,2) => False
+A+matrix(RR,1,2) => TypeError
+A+matrix(GF(5),1,2) => TypeError
+(A-A)+0 => [0 0]
+0-A => [0 0]
+R(1)("a") => TypeError
+d(R(1)(SR(2))) => TypeError
+d(R(1)(SR.var('q'))) => TypeError
+d(R(0)(B[["s"]].gen())) => (0, Power Series Ring in s over 3-adic Field with capped relative precision 2)
+d(R(1)(QQ[["s"]].gen())) => (1 + O(3^2), Power Series Ring in s over 3-adic Field with capped relative precision 2)
+d(R(1)(matrix(QQ,1,2))) => TypeError
+d(R(0)(matrix(QQ,1,2))) => TypeError
+d(R(1)(Qp(3,4)["y"].gen())) => (1 + O(3^2), Univariate Polynomial Ring in y over 3-adic Field with capped relative precision 4)
+d(x[:1](t)) => (0, 3-adic Unramified Extension Field in t defined by x^2 + 2*x + 2)
+R(1)(Qp(5)(1)) => TypeError
+y == w => False
+E["y"](1) == W(1) => True
+W(1) == E["y"](1) => True
+W(3) == E["y"](3) => True
+W(2) in E => True
+W(2) in Qp(3,3) => True
+W(5) in ZZ => True
+w in QQ => False
+K(1/2) in QQ => True
+K(1/2) in ZZ => True
+s + K(1) == 0 => False
+matrix(E,[[W(2)]]) => [2 + O(3^4)]
+E["y"]([W(2),1]) => (1 + O(3^4))*y + 2 + O(3^4)
+E["y"](W(2)) => 2 + O(3^4)
+R(K(2)) => 2 + O(3^2)
+Qp(3,4)(W(5)) + 1 => 2*3 + O(3^4)
+E(W(5),2) => 2 + 3 + O(3^2)
+E(W(5),relprec=1) => 2 + O(3)
+E(K(5),1) => 2 + O(3)
+Zp(3)(W(5)) => 2 + 3 + O(3^4)
+Zp(3)(W(1/3)) => ValueError
+E(QQ["x"](2)) => 2 + O(3^4)
+E(QQ["x"].gen()) => TypeError
+E(ZZ["x"](2),1) => 2 + O(3)
+E(QQ["x"](0)) => 0
+E(E["y"](0)) => 0
+E(E["y"](2)) => 2 + O(3^4)
+y in E => False
+E.teichmuller(W(2)) => 2 + 2*3 + 2*3^2 + 2*3^3 + O(3^4)
+y in ZZ["y"] => True
+y/3 in QQ["y"] => True
+y/2 in ZZ["y"] => True
+E["y"](1) in GF(3)["y"] => False
+Zp(3,4)["y"].gen() in ZZ["y"] => True
+Qp(3,3).extension(QQ['y'].gen()^2-3,names='w')(1,-1) => O(w^-1)
+(x-x)(t) => O(3^2)
+(x-x+3)(t) => 3 + O(3^2)
+(x-x+1)(1/3) => 1 + O(3)
+B["x"](B(0,1))(t) => O(3)
+B(K(0,1)) => O(3)
+B(t-t) => O(3^2)
+(1+w).add_bigoh(-1) => O(w^-1)

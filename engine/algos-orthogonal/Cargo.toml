@@ -12,6 +12,8 @@ crate-type = ["cdylib", "rlib"]
 # (wasm32 only: elsewhere the crate is empty)
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 algohost = { path = "../algo-host" }
+quad_gauss_legendre = { path = "../algo-orthogonal-gauss-legendre", package = "sagebrush-algos-orthogonal-gauss-legendre" }
+quad_golub_welsch = { path = "../algo-orthogonal-golub-welsch", package = "sagebrush-algos-orthogonal-golub-welsch" }
 
 [lints]
 workspace = true

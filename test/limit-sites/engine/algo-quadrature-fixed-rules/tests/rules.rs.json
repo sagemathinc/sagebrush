@@ -1,0 +1,82 @@
+{
+ "engine/algo-quadrature-fixed-rules/tests/rules.rs :: both_ends_of_the_doubles :: assert_eq!(c(&[h * (1.0 - f64::EPSILON); 2], Spacing::Step(1.0), f64::MAX), [f64::MAX; 2]); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-quadrature-fixed-rules/tests/rules.rs :: both_ends_of_the_doubles :: assert_eq!(c(&[h; 2], Spacing::Step(1.0), f64::MAX), [f64::MAX, INF]); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-quadrature-fixed-rules/tests/rules.rs :: both_ends_of_the_doubles :: assert_eq!(romb(&one(&[f64::MAX; 3], &[3]), &[0.25], NO).unwrap(), [0.5 * f64::MAX]); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-quadrature-fixed-rules/tests/rules.rs :: functions :: for (a, b, w) in [(0.0, u, INF), (u, 0.0, -INF), (-u, 0.0, INF), (1.0, 1.0 + f64::EPSILON, INF), (-f64::MAX, f64::MAX, INF)] { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-quadrature-fixed-rules/tests/rules.rs :: functions :: near(fixed_quad(&mut |t| vec![1e-10; t.len()], -f64::MAX, f64::MAX, 3, Family::ClenshawCurtis, NO).unwrap()[0], 2e-10 * f64::MAX, 4e-16); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-quadrature-fixed-rules/tests/rules.rs :: large_chebyshev_rules :: assert_eq!(make(usize::MAX, NO), Err(Error::TooLarge)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-quadrature-fixed-rules/tests/rules.rs :: shapes_and_errors :: assert_eq!(matlab::trapz(None, &[], vast, Some(3), NO).unwrap(), (vec![], vec![usize::MAX, usize::MAX, 1, 0])); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-quadrature-fixed-rules/tests/rules.rs :: shapes_and_errors :: assert_eq!(trap(none(&[0, usize::MAX, 9], 0), step), Err(Error::TooLarge)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-quadrature-fixed-rules/tests/rules.rs :: shapes_and_errors :: assert_eq!(trap(s(&[3, usize::MAX, 2], 0), step), Err(Error::TooLarge)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-quadrature-fixed-rules/tests/rules.rs :: shapes_and_errors :: assert_eq!(trap(s(&[usize::MAX, 2, 3], 0), step), Err(Error::Shape)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-quadrature-fixed-rules/tests/rules.rs :: shapes_and_errors :: for bad in [s(&[2, 3], 2), s(&[2, 3], -3), s(&[2, 2], 0), s(&[], 0), s(&[usize::MAX, 0], 0), s(&[6], isize::MIN)] { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-quadrature-fixed-rules/tests/rules.rs :: shapes_and_errors :: let vast: &'static [usize] = &[usize::MAX, usize::MAX, 5, 0]; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-quadrature-fixed-rules/tests/rules.rs :: weight_limits :: assert_eq!(r.map(|r| (r.w, r.constant)), Ok((vec![f64::MAX; 2], -INF))); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-quadrature-fixed-rules/tests/rules.rs :: weight_limits :: fn weight_limits() { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-quadrature-fixed-rules/tests/rules.rs :: weight_limits :: let r = w(&[-f64::MAX, f64::MAX], -f64::MAX, f64::MAX); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-quadrature-fixed-rules/tests/rules.rs :: weight_limits :: let r = w(&[0.0, f64::from_bits(1)], 0.0, f64::MAX); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}

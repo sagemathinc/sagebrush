@@ -1,0 +1,24 @@
+// the elements of a permutation group, its generators, orders and exponent
+[g : g in Sym(3)];
+[g : g in DihedralGroup(4)];
+[g : g in CyclicGroup(5)];
+[g : g in sub<Sym(5) | (1,2,3),(4,5)>];
+for g in DihedralGroup(3) do g; end for;
+[g : g in sub<Sym(5) | (3,4),(4,5)>];
+G := Sym(4);
+#[g : g in G | Order(g) eq 2];
+{* Order(g) : g in Alt(4) *};
+for g in Alt(4) do if Order(g) eq 2 then g; end if; end for;
+#Set(G); Seqset([g : g in G]) eq Set(G);
+G!(1,2) in Set(G); G!(1,2) in Set(Alt(4));
+GeneratorsSequence(G); NumberOfGenerators(G); #Generators(G);
+Representative(G); Rep(Alt(4)); GSet(Sym(3));
+FactoredOrder(G); Exponent(G); Exponent(DihedralGroup(6)); Exponent(sub<G|>); Exponent(Alt(5));
+H := sub<Sym(5) | (1,2,3),(1,2)>; H; for g in H do a := g; end for; H;
+AlternatingGroup(6); AlternatingGroup(2); AlternatingGroup(GrpPerm, 4);
+AlternatingGroup(0);
+AlternatingGroup(GrpPerm, 0);
+AlternatingGroup(GrpAb, 4);
+#SymmetricGroup(GrpPerm, 4); #Sym(GrpPerm, 3);
+SymmetricGroup(GrpAb, 4);
+IsIdentity(G!(1,2)); IsId(Id(G));

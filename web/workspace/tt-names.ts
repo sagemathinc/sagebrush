@@ -87,7 +87,7 @@ const under = (path: string, from: string, to: string) => (path === from ? to : 
 
 /** A history as it is said to be: its last line, where its file is now, and what brought it there: that line, then the
  *  folders renamed since. */
-type Held = { e: Entry; path?: string; by: Said[]; /** its file isn't there any more, where it was last */ gone?: true };
+type Held = { e: Entry; path?: string; by: Said[]; /** its file isn't there any more, where it was last */ over?: Ended };
 /** Which of two came to a path last. (Moved with one folder: the one that was at the place before last.) */
 function later(a: Said[], b: Said[], h: string, other: string): number {
   for (let i = 1; i <= a.length && i <= b.length; i++) { const d = order(a[a.length - i], b[b.length - i]); if (d) return d; }
@@ -119,7 +119,7 @@ export class Names {
     const got: Held = { e, path: e.path, by: [e] };
     for (const m of await this.events()) {
       if (order(m, e) <= 0) continue;
-      if ("ended" in m) { if (!m.ended.includes(got.path!)) continue; got.by.push(m); got.gone = true; break; }
+      if ("ended" in m) { if (!m.ended.includes(got.path!)) continue; got.by.push(m); got.over = m; break; }
       const to = under(got.path!, m.move, m.to);
       if (to !== null) { got.path = to; got.by.push(m); }
     }
@@ -128,28 +128,44 @@ export class Names {
   /** What holds of a history, and its file's path now (`gone`: the last it had). */
   async entry(h: string): Promise<(Kept & { gone?: true }) | Forgotten | undefined> {
     const x = await this.held(h);
-    return x && (x.path === undefined ? (x.e as Forgotten) : { ...(x.e as Kept), path: x.path, ...(x.gone ? { gone: true as const } : {}) });
+    return x && (x.path === undefined ? (x.e as Forgotten) : { ...(x.e as Kept), path: x.path, ...(x.over ? { gone: true as const } : {}) });
   }
   /** The history of the file that was at `path` in the commit `at`, whatever became of it, or was said of the path, since; and
    *  whether that file is known to be there no more (`over`). `was`: of a file that may be gone from there without a word: only
    *  the history the path had in that commit, or the one named. */
   async life(path: string, at: number, was?: { h?: string }): Promise<{ h?: string; over?: Ended }> {
-    let p = path, over: Ended | undefined;
+    let p = path, over: Ended | undefined, since: Said | undefined;
+    const stays: { name: string; after?: Said; before?: Said }[] = [];
     for (const m of await this.events()) {
       if (m.at <= at) continue;
-      if ("move" in m) p = under(p, m.move, m.to) ?? p; else if (m.ended.includes(p)) { over = m; break; }
+      if ("move" in m) {
+        const to = under(p, m.move, m.to);
+        if (to === null) continue;
+        stays.push({ name: p, after: since, before: m });
+        p = to;
+        since = m;
+      } else if (m.ended.includes(p)) { over = m; break; }
     }
-    // Look in that commit first. A file may have moved on its own since, leaving another at its old name.
     const then = at >= this.head && !this.mine.length ? this : new Names(this.lines, Math.min(this.head, at));
     let h = await then.at(path);
     if (!h && then !== this) {
-      // It may have gained a history since, before the file ended.
-      h = await (over ? new Names(this.lines, this.head, this.mine, over) : this).at(p);
+      // Find the first assignment while the file had each name. By the end
+      // its history may have moved away and a different file taken its place.
+      stays.push({ name: p, after: since, before: over });
+      for (const { name, after, before } of stays) {
+        const rows = await this.entries(await byPath(name), (x) => "path" in x && x.path === name && x.at > at &&
+          (!after || order(after, x) < 0) && (!before || order(x, before) < 0));
+        if (rows.length) { h = rows.sort(order)[0].h; break; }
+      }
       if (was && h !== was.h) h = undefined;
     }
-    if (h && then !== this && (await this.held(h))?.path === undefined) h = undefined; // forgotten since
-    // (it left, and came back)
-    if (over && h && (await this.at(p)) === h) over = undefined;
+    // Once we know its history, follow the file's own moves too. The old name may
+    // have been given to another file whose deletion says nothing about this one.
+    if (h && then !== this) {
+      const file = await this.held(h);
+      if (file?.path === undefined) h = undefined; // forgotten since
+      else over = file.over;
+    }
     return { ...(h ? { h } : {}), ...(over ? { over } : {}) };
   }
   /** When a file at `path` was last said to be there no more. */
@@ -178,7 +194,7 @@ export class Names {
     let last: Held | undefined;
     for (const h of await this.saidOf(path)) {
       const x = await this.held(h);
-      if (x?.path === path && !x.gone && (!last || later(x.by, last.by, h, last.e.h) > 0)) last = x;
+      if (x?.path === path && !x.over && (!last || later(x.by, last.by, h, last.e.h) > 0)) last = x;
     }
     return last?.e.h;
   }
@@ -213,7 +229,7 @@ export class Names {
       if (!at || all.some((x) => x.at === at && x.lost !== sha) || !all.some((x) => x.at === at)) continue;
       // (said to be elsewhere since: what the file there had isn't known)
       const x = await this.held(h);
-      if (!x || x.path === undefined || x.gone || x.e.at > at) continue;
+      if (!x || x.path === undefined || x.over || x.e.at > at) continue;
       if (!has(x.path) || (await this.at(x.path)) !== h) out.push(h);
     }
     return out.sort();

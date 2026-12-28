@@ -64,6 +64,11 @@
   "owner": "MATLAB numerical methods",
   "reason": "the documented options and limits of integration of the function functions, passed on to the methods, and their messages at a user's or documented count; no size limit of ours"
  },
+ "lib/_matlab_funfun.py :: _multi :: raise _err(\"%s: the \\\"tiled\\\" method needs finite limits; use \\\"iterated\\\".\" % solver) #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
  "lib/_matlab_funfun.py :: _quality :: \"integral exists; splitting the interval at hard points can help.\" % (solver, maxcount, bound)) #0": {
   "class": "none",
   "owner": "MATLAB numerical methods",
@@ -78,6 +83,11 @@
   "class": "none",
   "owner": "MATLAB numerical methods",
   "reason": "the documented options and limits of integration of the function functions, passed on to the methods, and their messages at a user's or documented count; no size limit of ours"
+ },
+ "lib/_matlab_funfun.py :: integral2_ :: finite limits and far fewer evaluations of a smooth integrand\"\"\" #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
  },
  "lib/_matlab_funfun.py :: lsqnonneg_ :: Display ('notify', 'final', 'off' or 'none') and TolX; MaxIter, which the #0": {
   "class": "none",
@@ -98,6 +108,11 @@
   "class": "none",
   "owner": "MATLAB numerical methods",
   "reason": "the documented options and limits of integration of the function functions, passed on to the methods, and their messages at a user's or documented count; no size limit of ours"
+ },
+ "lib/_matlab_funfun.py :: quad2d_ :: (100*eps), MaxFunEvals (2000 calls of fun, each with two 14-by-14 matrices) and Singular (true). The method is that #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
  },
  "lib/_matlab_funfun.py :: quad_ :: (a, b), single = _double_points(*(_limit_arg(v, \"quad\") for v in args[:2])) #0": {
   "class": "none",

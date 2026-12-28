@@ -1,0 +1,32 @@
+{
+ "engine/algo-scattered-scattered/src/cubic.rs :: gradients :: let (g, sweeps, done) = solve(&s, &xy, &at, &f, tol, floor, maxiter, stop)?; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (s, nest, tol, max_terms, maxiter) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-scattered-scattered/src/cubic.rs :: gradients :: pub fn gradients(&self, tol: f64, maxiter: usize, stop: Stop) -> Result<Gradients, Error> { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (s, nest, tol, max_terms, maxiter) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-scattered-scattered/src/cubic.rs :: solve :: fn solve(s: &System, xy: &[[f64; 2]], at: &[usize], f: &[f64], tol: f64, floor: f64, maxiter: usize, stop: &Meter) -> Result<(Vec<[Dw; 2]>, usize, bool), Error> { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (s, nest, tol, max_terms, maxiter) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-scattered-scattered/src/cubic.rs :: solve :: while !met && sweeps < maxiter { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (s, nest, tol, max_terms, maxiter) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-scattered-scattered/src/cubic.rs :: solve :: while sweeps < maxiter { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (s, nest, tol, max_terms, maxiter) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-scattered-scattered/src/cubic.rs :: system :: let p = (0..2).map(|x| (e[x].hi * n[x].hi).abs() + (e[x].hi * k.hi * fr.d[x].hi).abs()).fold(0.0, f64::max); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (s, nest, tol, max_terms, maxiter) and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}

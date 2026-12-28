@@ -111,13 +111,13 @@ try {
   ok(await says(W.UNKNOWN), "no answer from the site: it isn't known, and says that");
   drop = false;
   // (a page of something else than the site, whatever its status, is no answer)
-  for (const [what, r] of [["a page with 200", () => new Response("<h1>Welcome</h1>", { headers: { "content-type": "text/html" } })], ["a redirect to a page", () => Response.redirect(site + "/agents/", 303)], ["JSON with 200 that isn't the site's", () => Response.json({ status: "ok" })], ["an empty 204", () => new Response(null, { status: 204 })],
+  for (const [what, r] of [["a page with 200", () => new Response("<h1>Welcome</h1>", { headers: { "content-type": "text/html" } })], ["a redirect to a page", () => Response.redirect(site + "/agents/", 303)], ["JSON with 200 that isn't the site's", () => Response.json({ status: "ok" })], ["the site's words with an empty id", () => Response.json({ ok: true, request_id: "" }, { status: 202 })], ["an empty 204", () => new Response(null, { status: 204 })],
     ["a page with 401", () => new Response("<h1>Sign in to the network</h1>", { status: 401 })], ["a page with 403", () => new Response("<h1>Blocked</h1>", { status: 403 })], ["a page with 409", () => new Response("no", { status: 409 })]]) {
     page = r; await P.ev(`(dlg().querySelector("[role=status]").textContent = "", true)`); await press();
     ok(await says(W.UNKNOWN) && !!(await P.ev(`!!button("Cancel")`)), `${what}: it isn't known, and says that`);
   }
   page = null;
-  ok(J(await paired()) === J([true, true, true]) && (await P.ev(`T.left === T.stayed && T.left === 12`)), "nothing of this browser's went, and the page was put back each time", await P.ev(`T`));
+  ok(J(await paired()) === J([true, true, true]) && (await P.ev(`T.left === T.stayed && T.left === 13`)), "nothing of this browser's went, and the page was put back each time", await P.ev(`T`));
   asked = []; await P.ev(`(T.save = false, true)`); await press();
   ok(await says(W.EDITS) && !asked.length, "edits that aren't saved: the site isn't asked");
   await P.ev(`(T.save = true)`);

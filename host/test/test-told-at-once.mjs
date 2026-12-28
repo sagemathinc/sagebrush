@@ -55,6 +55,62 @@ function open(name, event, more = {}) {
   return h;
 }
 
+// ---- Codex has it in the conversation, by its own word, and its turn ends with none of its own: read, and not given again
+for (const [what, refused] of [["took it into its turn", false], ["refused it, that turn just over, and began the next with it", true]]) await part(`codex ${what}, and says nothing`, async () => {
+  const h = open(`mute-${refused}`), [id, a] = h.three("codex"), n = (text) => given().filter((x) => x.includes(text)).length;
+  if (refused) process.env.STUB_STEER_HOLD = "1";
+  const mine = refused ? "slow" : "mute";
+  h.C.send(id, { id: "m1", text: mine }); await h.takes(id); h.M.send(a, "kay", `mute one ${refused}`);
+  await h.idle(id); delete process.env.STUB_STEER_HOLD;
+  const m = h.of(id, `mute one ${refused}`);
+  ok(h.turns(id) === 1 && h.states(id, m) === "dispatching,delivered,read" && n(`mute one ${refused}`) === 1, "another agent's message: read, and it begins no other turn", [h.turns(id), h.states(id, m), n(`mute one ${refused}`)]);
+  h.stop();
+});
+
+await part("codex confirms two messages before the host restarts", async () => {
+  const h = open("confirmed"), [id, a] = h.three("codex");
+  h.C.send(id, { id: "m1", text: "confirm then wait" }); await h.takes(id);
+  h.C.send(id, { id: "m2", text: "please check again", steer: true });
+  h.M.send(a, "kay", "also confirmed");
+  const peer = h.of(id, "also confirmed");
+  await until(() => h.states(id, peer).endsWith(",read"), 5000);
+  h.stop();
+  const b = open("confirmed"); await b.idle(id);
+  const mine = b.states(id, "m2"), theirs = b.states(id, peer);
+  ok(mine === "dispatching,delivered,queued,started" && theirs === "dispatching,delivered,read" && b.turns(id) === 2, "after confirmation alone only the person's message goes in again", [mine, theirs, b.turns(id)]);
+  b.stop();
+});
+
+await part("codex starts a single prompt with the steers it refused", async () => {
+  const h = open("mixed"), [id, a] = h.three("codex"), text = "mute together";
+  process.env.STUB_STEER_HOLD = "1";
+  h.C.send(id, { id: "m1", text: "slow" }); await h.takes(id);
+  h.M.send(a, "kay", text);
+  h.C.send(id, { id: "m2", text: "mine too", steer: true });
+  await h.idle(id); delete process.env.STUB_STEER_HOLD;
+  const mine = h.states(id, "m2"), theirs = h.states(id, h.of(id, text));
+  ok(given().some((s) => s.includes(text) && s.includes("mine too")) && mine === "dispatching,delivered" && theirs === "dispatching,delivered,read", "the same prompt confirms the other agent's message alone", [mine, theirs]);
+  h.stop();
+});
+
+await part("codex works before replying to turn/steer", async () => {
+  const h = open("answered"), [id] = h.three("codex");
+  h.C.send(id, { id: "m1", text: "answer then exit" }); await h.takes(id);
+  h.C.send(id, { id: "m2", text: "read before exit", steer: true }); await h.idle(id);
+  const states = h.states(id, "m2");
+  ok(h.reply(id).includes("working") && states === "dispatching,delivered,read", "the person's message was answered before the process exited", [states, h.reply(id)]);
+  h.stop();
+});
+
+await part("codex exits before replying to turn/steer", async () => {
+  const h = open("early"), [id, a] = h.three("codex"), text = "confirmed before exit";
+  h.C.send(id, { id: "m1", text: "confirm then exit" }); await h.takes(id);
+  h.M.send(a, "kay", text); await h.idle(id);
+  const states = h.states(id, h.of(id, text)), count = given().filter((s) => s.includes(text)).length;
+  ok(states === "dispatching,delivered,read" && h.turns(id) === 1 && count === 1, "another agent's message confirmed before the reply is read just once", [states, h.turns(id), count]);
+  h.stop();
+});
+
 for (const agent of ["claude", "codex"]) {
   await part(`${agent}: into its turn`, async () => {
     const h = open(`into-${agent}`), [id, a, b] = h.three(agent);

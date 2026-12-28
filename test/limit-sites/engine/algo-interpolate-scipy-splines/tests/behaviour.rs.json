@@ -1,0 +1,67 @@
+{
+ "engine/algo-interpolate-scipy-splines/tests/behaviour.rs :: default_knot_limit_of_surfaces :: fn default_knot_limit_of_surfaces() { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (s, nest, tol, max_terms, maxiter) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-interpolate-scipy-splines/tests/behaviour.rs :: errors_of_fits :: assert_eq!(f(&x, &y, FitOptions { max_knots: Some(12), ..o }), Error::KnotLimit); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (s, nest, tol, max_terms, maxiter) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-interpolate-scipy-splines/tests/behaviour.rs :: errors_of_smoothing :: assert_eq!(make_smoothing_spline(&[], &[], usize::MAX, None, Lambda::Gcv, &mut never()).unwrap_err(), Error::TooFew); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (s, nest, tol, max_terms, maxiter) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-interpolate-scipy-splines/tests/behaviour.rs :: errors_of_splines :: assert_eq!(s.antiderivative(usize::MAX).unwrap_err(), Error::Degree); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (s, nest, tol, max_terms, maxiter) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-interpolate-scipy-splines/tests/behaviour.rs :: errors_of_surfaces :: assert_eq!(g(&z, GridOptions { maxit: 0, ..o }), Error::Option); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (s, nest, tol, max_terms, maxiter) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-interpolate-scipy-splines/tests/behaviour.rs :: errors_of_surfaces :: assert_eq!(s(SurfaceOptions { max_knots: Some((7, 9)), ..o }), Error::KnotLimit); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (s, nest, tol, max_terms, maxiter) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-interpolate-scipy-splines/tests/behaviour.rs :: no_size_is_refused_but_what_no_array_can_hold :: assert_eq!(s.antiderivative(MAX_CELLS).unwrap_err(), Error::Degree); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (s, nest, tol, max_terms, maxiter) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-interpolate-scipy-splines/tests/behaviour.rs :: smoothing_at_large_parameters_is_the_line :: assert!((s.score[0] / limit - 1.0).abs() < 1e-4); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (s, nest, tol, max_terms, maxiter) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-interpolate-scipy-splines/tests/behaviour.rs :: smoothing_at_large_parameters_is_the_line :: let limit = r * r / n / ((n - 2.0) / n).powi(2); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (s, nest, tol, max_terms, maxiter) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-interpolate-scipy-splines/tests/behaviour.rs :: statuses_have_numbers :: assert_eq!([Interpolating, Polynomial, Fitted, KnotLimit, Impossible, Iterations, TooManyCoefficients, NoKnot].map(Status::code), [-1, -2, 0, 1, 2, 3, 4, 5]); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (s, nest, tol, max_terms, maxiter) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-interpolate-scipy-splines/tests/behaviour.rs :: surface_outcomes :: let o = SurfaceOptions { degrees: (1, 1), smoothing: Some(1e-6), max_knots: Some((40, 40)), ..Default::default() }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (s, nest, tol, max_terms, maxiter) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-interpolate-scipy-splines/tests/behaviour.rs :: surfaces_through_points_on_a_line :: assert!(f.status == Status::KnotLimit && f.fp < 0.9 * square(&z), \"{}\", f.fp); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (s, nest, tol, max_terms, maxiter) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-interpolate-scipy-splines/tests/behaviour.rs :: univariate_goes_on_with_more_knots :: assert_eq!(splrep(&x, &y, &FitOptions { max_knots: Some(7), ..o }, &mut never()).unwrap_err(), Error::SchoenbergWhitney(2)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (s, nest, tol, max_terms, maxiter) and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}

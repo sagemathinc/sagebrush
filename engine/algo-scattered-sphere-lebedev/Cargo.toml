@@ -1,0 +1,18 @@
+[package]
+name = "sagebrush-algos-scattered-sphere-lebedev"
+version = "0.1.0"
+edition = "2021"
+license = "MIT OR Apache-2.0"
+description = "Quadrature on the unit sphere: Lebedev rules, spherical designs, product rules"
+
+[lib]
+name = "quad_sphere_lebedev"
+
+[features]
+default = ["std"]
+# Not a switch for builds without std (the crate always needs it).  src/shared/dd.rs asks for this feature: with it the
+# square root is f64::sqrt, without it one in integers.  The results have the same bits.
+std = []
+
+[lints]
+workspace = true

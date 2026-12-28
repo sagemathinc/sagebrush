@@ -319,7 +319,8 @@ try {
   await go(`${origin}/agents/?speed=20`);
   if (!(await seen(`!!${nb} && !!${cell("first")}`, 8000))) await show();
   await seen(`/idle/.test(${word("hnb-kstate")})`, 15000);
-  ok("HN-order", await seen(`${cell("z3")}.classList.contains("stale")`, 10000) && !(await isStale("after")), "a cell that would use another cell's variable now isn't up to date; one that wouldn't is", [await isStale("z3"), await isStale("after")]);
+  // (both are dimmed till it's known which cells use which: then one of them is)
+  ok("HN-order", await seen(`${cell("z3")}.classList.contains("stale") && !${cell("after")}.classList.contains("stale")`, 10000), "a cell that would use another cell's variable now isn't up to date; one that wouldn't is", [await isStale("z3"), await isStale("after")]);
   await run("z3");
   ok("HN-order-run", await seen(`${out("z3")}.trim() === "z is 2" && ${idle("z3")}`, 20000), "…and running it gives the new one's value", await ev(out("z3")));
   const bads = readFileSync(join(home, "proj", "bad.txt"), "utf8");

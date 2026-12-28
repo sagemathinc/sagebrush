@@ -18,7 +18,7 @@ a black-box oracle.
 from fractions import Fraction as _F
 
 import _parents
-from _parents import member as _member, _is_real
+from _parents import member as _member, parent_of, _is_real
 from _padic import Padic as _Padic, _vp as _integer_val_unit
 from _sage_padic import (PrecisionError, _prec_arg, _int_exponent, _exact_number,
                          _prime_power_exponent, _check_padic_memory, pAdicCappedRelativeElement)
@@ -537,7 +537,7 @@ class EisensteinExtensionGeneric:
             y = _recap(E, y, relprec) if relprec > 0 else _Val(y.v, 0, 0, 0)
         el = self._element(y)
         if absprec is not None:
-            el = el.add_bigoh(absprec)
+            el = el._parent._element(_add_bigoh(el._x, absprec))
         return el
 
     def __contains__(self, x):
@@ -613,7 +613,7 @@ def extension(base, modulus, names=None, prec=None, print_mode=None, implementat
         import _sage_padic_qq
         if _sage_padic_qq.is_unramified(coeffs, p):
             if k is not None and coeffs[-1] == 1:
-                coeffs = _sage_padic_qq.simplest(modulus._c, p)
+                coeffs = _sage_padic_qq.simplest(modulus._c[:len(coeffs)], p)
             return _sage_padic_qq.extension(base, coeffs, name, varname, k)
     if len(coeffs) - 1 != 2 or coeffs[-1] != 1:
         if len(coeffs) - 1 >= 2 and coeffs[-1] == 1 and _eisenstein(coeffs, p):
@@ -650,7 +650,7 @@ def _poly_coefficients(f, p):
         if f._R._base.prime() != p:
             raise TypeError("the modulus %r is not over the %d-adics" % (f, p))
         cs, k = [], None
-        for c in f._c:
+        for c in f._c[:int(f.degree()) + 1]:  # (without leading coefficients that are 0)
             if c is None or c._x.is_exact_zero():
                 cs.append(0)
                 continue
@@ -1012,7 +1012,9 @@ class EisensteinExtensionElement:
         n = _prec_arg(n)
         if n is None:
             return self
-        return self._parent._element(_add_bigoh(self._x, n))
+        # (O(alpha^n) for n < 0 holds elements that are not integral)
+        P = self._parent if n >= 0 else self._parent.fraction_field()
+        return P._element(_add_bigoh(self._x, n))
 
     def norm(self):
         """The norm to the base: N(alpha)^v N(u), known to relative precision
@@ -1071,6 +1073,34 @@ class EisensteinExtensionElement:
         return B(t, absprec=ap)
 
     # ------------------------------------------------------- arithmetic
+    def _ground(self):
+        """The element of the base ring equal to this one, to its precision,
+        or None.
+
+        EXAMPLES::
+
+            sage: K = Qp(3, 4); W.<w> = K.extension(K['y'].gen()^2 - 3)
+            sage: W(4) in K, K(W(4)), w in K
+            (True, 1 + 3 + O(3^4), False)
+            sage: K(w^2), K(W(0, 3))  # sagebrush only
+            (3 + O(3^5), O(3^2))
+        """
+        P, x = self._parent, self._x
+        B = P._base
+        if x.is_exact_zero():
+            return B(0)
+        # (what is known modulo alpha^n is, in the base, known modulo p^ceil(n/2))
+        n = -(-x.absprec() // 2)
+        if x.is_zero():
+            return B(0, n)
+        j, odd = divmod(x.v, 2)
+        if odd:
+            return None  # (an element of the base has an even valuation)
+        # alpha^(2j) = p^j eta^j, eta a unit
+        E = P._E
+        a, b = E.reduce(*E.mul(x.a, x.b, *_uniformizer_unit_power(E, j, x.r)), x.r)
+        return None if b else B(_F(a) * _F(P._p) ** j, n)
+
     def _coerce(self, o):
         """(parent, self's value, o's value) or None."""
         P = self._parent
@@ -1231,6 +1261,12 @@ class EisensteinExtensionElement:
 
     # ------------------------------------------------------- comparison
     def __eq__(self, o):
+        if type(o).__name__ in ("Polynomial_padic", "Polynomial", "MPolynomial"):
+            o = constant_value(o, self._parent)
+            if o is None:
+                return False
+        if type(o).__name__ == "Series":
+            return NotImplemented  # (its own comparison decides)
         try:
             d = self - o
         except (TypeError, ValueError):
@@ -1246,6 +1282,30 @@ class EisensteinExtensionElement:
     # (unhashable, as in Sage: equality up to precision is not transitive,
     # so no hash agrees with it and with the hash of the integers)
     __hash__ = None
+
+
+def constant_value(f, P):
+    """The value of the constant polynomial f where f and the elements of the
+    extension P have a common parent, else None: f is over ZZ, QQ or the
+    p-adics with no more digits than P's ground ring.
+
+    EXAMPLES::
+
+        sage: K.<t> = Qq(9, 2); W.<w> = Qp(3, 2).extension(QQ['y'].gen()^2 - 3)
+        sage: K(1) == Zp(3, 2)['x'](1), K(1) == Zp(3, 4)['x'](1), Zp(3, 4)['x'](1) in K
+        (True, False, False)
+        sage: W(1) == QQ['x'](1), W(1) == QQ['x,y'](1), W(1) == Qp(3, 4)['x'](1), W(1) == ZZ['x'].gen()
+        (True, True, False, False)
+    """
+    if type(f).__name__ == "MPolynomial":
+        return f.constant_coefficient() if f.is_constant() and f.parent().base_ring() in (_sa().ZZ, _sa().QQ) else None
+    if f.degree() > 0:
+        return None
+    B = f.base_ring()
+    if type(f).__name__ == "Polynomial_padic":
+        G = P.ground_ring()
+        return B(f[0]) if B.prime() == G.prime() and B.precision_cap() <= G.precision_cap() else None
+    return f[0] if B in (_sa().ZZ, _sa().QQ) else None
 
 
 def _log_unit(P, a, b, A):
@@ -1390,13 +1450,21 @@ def _pushout_base(A, B):
 # ------------------------------------------------------------------ polynomials over Qp and Zp
 
 def _scalar_base(B, o):
-    """The base of a polynomial over B combined with the scalar o: the
-    pushout with o's p-adic parent, the fraction field for a rational,
-    and B for an integer."""
+    """The base of a polynomial over B combined with the scalar o: B when o's
+    p-adic parent coerces into it, else the p-adics of greater precision (a
+    field if either is), the fraction field for a rational, and B for an
+    integer.
+
+    A scalar of less precision takes no digits from the other coefficients::
+
+        sage: x = Zp(5, 3)['x'].gen(); x + Qp(5, 1)(1)
+        (1 + O(5^3))*x + 1 + O(5)
+    """
     if type(o).__name__ == "pAdicCappedRelativeElement":
         if o.parent().prime() != B.prime():
             raise TypeError("no common parent for %r and %r" % (B, o.parent()))
-        return _pushout_base(B, o.parent())
+        from _sage_padic import _series_pushout
+        return _series_pushout(B, o.parent())
     if not B.is_field() and (isinstance(o, _F) or _over_QQ(o)):
         return B.fraction_field()
     return B
@@ -1437,7 +1505,7 @@ def _coerces_to_padic(o, name):
         sage: y + QQ['y'].gen()/2, y == GF(5)['y'].gen()
         ((4 + 2*5 + 2*5^2 + 2*5^3 + O(5^4))*y, False)
     """
-    if type(o).__name__ in ("pAdicCappedRelativeElement", "EisensteinExtensionElement"):
+    if type(o).__name__ == "pAdicCappedRelativeElement":
         return True
     if not callable(getattr(o, "parent", None)):
         return hasattr(type(o), "__index__")
@@ -1446,6 +1514,26 @@ def _coerces_to_padic(o, name):
         return P.variable_name() == name
     sa = _sa()
     return P is sa.ZZ or P is sa.QQ
+
+
+def _exact_zero(c):
+    """Whether the coefficient c is exactly 0: a residue 0 of GF(p) or
+    Integers(p^k) and an O(p^n) are not (they become O(p) and O(p^n)).
+
+    EXAMPLES::
+
+        sage: R = Qp(5, 3)['x']; R(GF(5)['x'].gen()).list(), R(Integers(25)['x']([0, 1])).list()
+        ([O(5), 1 + O(5)], [O(5^2), 1 + O(5^2)])
+        sage: R(PowerSeriesRing(Qp(5, 3), 'x')([Qp(5, 3)(0, 2), 1])).list()
+        [O(5^2), 1 + O(5^3)]
+    """
+    if isinstance(c, (int, _F)):
+        return c == 0
+    x = getattr(c, "_x", None)
+    if hasattr(x, "is_exact_zero"):
+        return x.is_exact_zero()
+    P = c.parent() if callable(getattr(c, "parent", None)) else None
+    return c == 0 and not (hasattr(P, "characteristic") and P.characteristic())
 
 
 _PRINGS = {}
@@ -1512,6 +1600,16 @@ class PolynomialRing_padic_:
     def __ne__(self, o):
         return self is not o
 
+    def is_field(self, proof=True):
+        """False: a polynomial ring is no field.
+
+        EXAMPLES::
+
+            sage: Qp(5)['v'].is_field(), vector([Zp(5, 4)['x'][['t']].gen(), 1]).parent()
+            (False, Ambient free module of rank 2 over the integral domain Power Series Ring in t over Univariate Polynomial Ring in x over 5-adic Ring with capped relative precision 4)
+        """
+        return False
+
     def base_ring(self):
         return self._base
 
@@ -1542,6 +1640,43 @@ class PolynomialRing_padic_:
     def _first_ngens(self, k):
         return self.gens()[:k]
 
+    def __contains__(self, x):
+        """Whether x is a p-adic polynomial of this ring, or equal to one: a
+        number of the base, or a polynomial or a power series in the variable
+        over numbers of the base (a truncated one by its known coefficients,
+        as in Sage).
+
+        EXAMPLES::
+
+            sage: R.<x> = Zp(3, 2)[]
+            sage: x in R, 1/2 in R, 1/3 in R, QQ['x'].gen() in R, QQ['y'].gen() in R, GF(3)['x'].gen() in R
+            (True, True, False, True, False, False)
+            sage: O(QQ[['x']].gen()^3) in R, QQ['x,y'].gen() in R, QQ['x,y'].gen(1) in R, QQ['y,z'](1) in R
+            (True, True, False, False)
+            sage: z = PowerSeriesRing(Zq(9, 2, names='a'), 'x').gen(); z in R, z + O(z^3) in R, z - z in R, 0*z in R
+            (False, True, False, True)
+        """
+        if x is None or isinstance(x, (str, bytes, list, tuple, dict)):
+            return False
+        if parent_of(x) is self:
+            return True
+        if type(x).__name__ == "MPolynomial":
+            names = [str(n) for n in x.parent().variable_names()]
+            if self._name not in names or x.parent().characteristic():
+                return False
+            i = names.index(self._name)
+            return all(not any(e[:i]) and not any(e[i + 1:]) and c in self._base for e, c in x.dict().items())
+        P = parent_of(x)
+        if callable(getattr(P, "variable_name", None)) and hasattr(x, "list") and type(x).__name__ in ("Polynomial", "Polynomial_padic", "Series"):
+            if P.variable_name() != self._name:
+                return False
+            if type(x).__name__ == "Series" and (P._laurent or P._base.characteristic()):
+                return False
+            if type(x).__name__ == "Series" and x._prec is None and x._c and type(P._base).__name__.startswith(("Unramified", "Eisenstein")):
+                return False  # (as Sage: of the exact series over an extension only 0)
+            return all(c in self._base for c in x.list())
+        return x in self._base
+
     def zero(self):
         return Polynomial_padic(self, [])
 
@@ -1568,7 +1703,7 @@ class PolynomialRing_padic_:
                 cs = x.list()
             except ValueError:
                 raise TypeError("fraction must have unit denominator") from None
-            return Polynomial_padic(self, [None if c == 0 else self._base(c) for c in cs])
+            return Polynomial_padic(self, [None if _exact_zero(c) else self._base(c) for c in cs])
         if isinstance(x, int) and not isinstance(x, bool) and x == 0:
             return self.zero()
         return Polynomial_padic(self, [self._base(x)])
@@ -1615,6 +1750,24 @@ class _NewtonPolygonParent:
 
 
 _NEWTON_PARENT = _NewtonPolygonParent()
+
+
+def _point(R, x):
+    """x, where a polynomial of R is evaluated: a polynomial or a matrix over
+    ZZ or QQ over R's base (the field for QQ), anything else as it is."""
+    kind = type(x).__name__
+    if kind in ("Polynomial", "Matrix"):
+        sa, B = _sa(), R._base
+        A = x.base_ring()
+        if A is not sa.ZZ and A is not sa.QQ:
+            return x
+        if A is sa.QQ:
+            B = B.fraction_field()
+        if kind == "Polynomial":
+            return PolynomialRing_padic(B, x.parent().variable_name())(x)
+        from _sage_padic import padic_matrix
+        return padic_matrix(B, x)
+    return x
 
 
 class _NewtonPolygon:
@@ -1824,6 +1977,16 @@ class Polynomial_padic:
     def parent(self):
         return self._R
 
+    def base_ring(self):
+        """The ring of the coefficients.
+
+        EXAMPLES::
+
+            sage: Qp(3, 2)['x'].gen().base_ring()
+            3-adic Field with capped relative precision 2
+        """
+        return self._R._base
+
     def _coeff(self, i):
         return self._c[i] if 0 <= i < len(self._c) else None
 
@@ -2004,13 +2167,53 @@ class Polynomial_padic:
         return True
 
     def __call__(self, x):
-        """The value at x (Horner)."""
+        """The value at x (Horner), for a constant polynomial too in the ring
+        where the coefficients and x meet.
+
+        EXAMPLES::
+
+            sage: K.<t> = Qq(9, 2); R.<x> = K.ground_ring()[]
+            sage: R(1)(t).parent() is K, R(1)(t).trace(), R(0)(t).parent() is K
+            (True, 2 + O(3^2), True)
+            sage: R(1)(matrix(ZZ, [[1, 2], [3, 4]]))
+            [1 + O(3^2)          0]
+            [         0 1 + O(3^2)]
+            sage: (x^2 + 1)(ZZ['y'].gen()), (x + 1)([1]), R(1)(1/QQ['y'].gen())
+            ((1 + O(3^2))*y^2 + 1 + O(3^2), 2 + O(3^2), 1 + O(3^2))
+            sage: R(1)(1/QQ['y'].gen()).parent(), Qp(3, 1)['x'](1)(Zp(3, 2)['z'].gen()).parent().base_ring()
+            (Fraction Field of Univariate Polynomial Ring in y over 3-adic Field with capped relative precision 2, 3-adic Field with capped relative precision 2)
+
+        A constant's value at a truncated series is exact in the variable::
+
+            sage: s = QQ[['s']].gen(); R(1)(s + O(s^3)), (x + 1)(s + O(s^3))
+            (1 + O(3^2), 1 + O(3^2) + (1 + O(3^2))*s + O(s^3))
+        """
+        if isinstance(x, (list, tuple)):
+            # (a sequence of the variables' values, as Sage takes it: none, or one)
+            if len(x) > 1:
+                raise TypeError("wrong number of arguments: 1 variable, %d values" % len(x))
+            return self(x[0]) if x else self
+        if self._c and self._c[-1] is not None and self._c[-1]._x.is_exact_zero():
+            n = len(self._c)
+            while n and (self._c[n - 1] is None or self._c[n - 1]._x.is_exact_zero()):
+                n -= 1
+            return Polynomial_padic(self._R, self._c[:n])(x)
         from _sage_poly import _common_value
         v = _common_value(self, x)
         if v is not None:
             return v
-        if not self._c:
-            return self._R._base(0)
+        x = _point(self._R, x)
+        if len(self._c) < 2:
+            c = self._c[0] if self._c else self._R._base(0)
+            if type(x) is int or x is None or parent_of(x) is self._R._base:
+                return c
+            if type(x).__name__ == "Series":
+                return x._R(0) + c  # (exact: c, whatever x's own precision is)
+            if _parents._is_a(x, _parents._FRACTIONS) and not x.parent().characteristic():
+                return c
+            if isinstance(x, (str, bytes, dict)):
+                raise TypeError("unsupported operand parent(s): '%r' and '%s'" % (self._R, type(x).__name__))
+            return x * 0 + c
         r = self._c[-1]
         for c in reversed(self._c[:-1]):
             r = r * x
@@ -2184,7 +2387,7 @@ class Polynomial_padic:
         except TypeError:
             return False
         if t is None:
-            return NotImplemented if type(o).__name__ == "Series" else False
+            return NotImplemented if type(o).__name__ in ("Series", "UnramifiedExtensionElement", "EisensteinExtensionElement") else False
         d = t[0] - t[1]
         return all(c is None or c.is_zero() for c in d._c)
 
