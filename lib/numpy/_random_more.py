@@ -45,7 +45,7 @@ def zipf(self, a, size):
 
 def negative_binomial(self, n, p, size):
     if isinstance(self, RandomState):
-        # (a NaN: NumPy's never returns)
+        # (a NaN: NumPy's gives 0)
         return draw(self, "negative_binomial", size, (n, "n", _NOT_NAN), (p, "p", _PROB))
     p, n = _doubles(p), _doubles(n)
     scalar = not p.ndim and not n.ndim
@@ -72,7 +72,7 @@ def triangular(self, left, mode, right, size):
 
 
 def standard_gamma(self, shape, size, dtype, out):
-    if isinstance(out, _np.ndarray) and not out.flags.c_contiguous:
+    if out is not None and not (isinstance(out, _np.ndarray) and out.flags.c_contiguous):
         raise ValueError("Supplied output array must be C-contiguous, writable, aligned, and in machine byte-order.")
     def draws(kernel):
         def fill(g, dims):

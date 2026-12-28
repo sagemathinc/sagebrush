@@ -124,29 +124,30 @@ for f in (lambda: st.levy_stable.pdf(1.0, 1.5, 0), lambda: st.levy_stable.cdf(1.
   assert.equal(out, ["levy_stable.pdf", "levy_stable.cdf", "genextreme.fit", "genpareto.fit", "norm.fit"].map((n) => "NotImplementedError scipy.stats." + n + "\n").join(""));
 });
 
-test("scipy.stats: the samplers whose numpy.random method Sagebrush lacks raise NotImplementedError, after rvs's own checks (daybreak3's B1)", () => {
-  const out = py(`
-import scipy.stats as st
-for name, args in (("t", (3,)), ("f", (2, 5)), ("chi2", (4,)), ("cauchy", ())):
-    try:
-        # (the default random_state: NumPy's global stream, the hardening review's R1)
-        getattr(st, name).rvs(*args, size=2)
-        print(name, "no error")
-    except NotImplementedError as e:
-        print(name, "NotImplementedError", str(e).split(":")[0])
+test("scipy.stats: rvs of t, f, chi2 and cauchy give SciPy 1.18.1's numbers", () => {
+  assert.equal(py(`
+import numpy as np, scipy.stats as st
+for name, args in (("t", (5,)), ("f", (3, 10)), ("chi2", (4,)), ("cauchy", ())):
+    d = getattr(st, name)
+    for g in (7, np.random.default_rng(3)):
+        print(name, ["%.12g" % x for x in d.rvs(*args, size=3, random_state=g)], "%.12g" % d.rvs(*args, loc=2, scale=3, random_state=g))
+np.random.seed(5)
+print(["%.12g" % x for x in st.t(4).rvs(size=2)])
 try:
     st.t.rvs(-1, size=2, random_state=0)
 except ValueError as e:
     print("t invalid df: ValueError", str(e).split(".")[0])
+`), `t ['2.14652246065', '0.0441773064921', '-0.00204443182613'] 8.43956738194
+t ['2.69497257133', '-0.579484029379', '-0.400595274395'] 0.745726484227
+f ['0.772108825521', '0.539035490813', '1.1079086746'] 4.31632647656
+f ['2.99089057897', '1.6271653988', '0.296137062755'] 5.24459470342
+chi2 ['2.26921601013', '1.68310204117', '3.33866946454'] 8.80764803039
+chi2 ['11.8676390851', '4.53359119783', '2.29587072286'] 3.09518481262
+cauchy ['-4.09114937757', '1.20816464381', '-0.195944592653'] -10.2734481327
+cauchy ['-3.62631125537', '-1.08650600984', '1.388035055'] 2.79202738167
+['0.552621749422', '-0.0190061997056']
+t invalid df: ValueError Domain error in arguments
 `);
-  assert.equal(out, [
-    "t NotImplementedError scipy.stats.t.rvs is not in Sagebrush yet",
-    "f NotImplementedError scipy.stats.f.rvs is not in Sagebrush yet",
-    "chi2 NotImplementedError scipy.stats.chi2.rvs is not in Sagebrush yet",
-    "cauchy NotImplementedError scipy.stats.cauchy.rvs is not in Sagebrush yet",
-    "t invalid df: ValueError Domain error in arguments",
-    "",
-  ].join("\n"));
 });
 
 

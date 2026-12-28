@@ -523,5 +523,5 @@ try:
 except ValueError:
     print("ValueError")
 print(s.zipf(1025.0), s.zipf([2000.0, 1e300]).tolist())
-`), "ValueError\n1 [1, 1]");
+`), "ValueError\n1 [1, 1]\n[True, True] True\n[True, True] True");
 });

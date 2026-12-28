@@ -710,13 +710,6 @@ def _rvs_shape(dist, args, loc, scale, size, continuous):
     return size_, fargs
 
 
-def _no_sampler(name, method):
-    def f(self, *args, size=None, random_state=None):
-        raise NotImplementedError("scipy.stats.%s.rvs is not in Sagebrush yet: Sagebrush's numpy.random has no %s, "
-                                  "SciPy's sampler for it" % (name, method))
-    return f
-
-
 def _random_state(seed):
     # (SciPy's check_random_state)
     if seed is None or seed is np.random:
@@ -912,7 +905,8 @@ class t_gen(rv_continuous):
         k = np.where(df == _INF, 0.0, np.where(df > 4, 6.0 / np.where(df > 4, fin - 4, 1.0), np.where(df > 2, _INF, _NAN)))
         return m, v, s, k
 
-    _rvs = _no_sampler("t", "standard_t")
+    def _rvs(self, df, size=None, random_state=None):
+        return random_state.standard_t(df, size=size)
 
 
 t = t_gen()
@@ -1363,7 +1357,8 @@ class f_gen(rv_continuous):
                      / (v1 * np.where(v2 > 8, v2 - 6, 1.0) * np.where(v2 > 8, v2 - 8, 1.0) * (v1 + v2 - 2)), _NAN)
         return m, v, s, k
 
-    _rvs = _no_sampler("f", "f")
+    def _rvs(self, dfn, dfd, size=None, random_state=None):
+        return random_state.f(dfn, dfd, size)
 
 
 f = f_gen(a=0.)
@@ -1420,7 +1415,8 @@ class chi2_gen(rv_continuous):
     def _stats(self, df):
         return df, 2 * df, 2 * np.sqrt(2.0 / df), 12.0 / df
 
-    _rvs = _no_sampler("chi2", "chisquare")
+    def _rvs(self, df, size=None, random_state=None):
+        return random_state.chisquare(df, size)
 
 
 chi2 = chi2_gen(a=0.)
@@ -1467,7 +1463,9 @@ class cauchy_gen(rv_continuous):
     def _stats(self):
         return _NAN, _NAN, _NAN, _NAN
 
-    _rvs = _no_sampler("cauchy", "standard_cauchy")
+    def _rvs(self, size=None, random_state=None):
+        # (SciPy has no sampler of its own here: the quantiles of uniform numbers)
+        return self._ppf(random_state.uniform(size=size))
 
 
 cauchy = cauchy_gen()
