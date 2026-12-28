@@ -115,7 +115,7 @@ try {
   const show = async (name = "run.ipynb") => { await until(`!!${row("proj")}`, 15000); if (!(await ev(`!!${row(name)}`))) await press(row("proj")); await until(`!!${row(name)}`, 10000); await press(row(name)); await opened(); };
 
   // (as a person does in the tree: F2, the new name, Enter)
-  const key = async (k, code, vk) => { for (const type of ["rawKeyDown", "keyUp"]) await send("Input.dispatchKeyEvent", { type, key: k, code, windowsVirtualKeyCode: vk }); };
+  const key = async (k, code, vk, text = "") => { for (const type of [text ? "keyDown" : "rawKeyDown", "keyUp"]) await send("Input.dispatchKeyEvent", { type, key: k, code, windowsVirtualKeyCode: vk, text: type === "keyDown" ? text : "" }); };
   const rename = async (sel, to) => {
     await until(`!!${sel}`, 15000);
     await ev(`(${sel}.focus(), true)`);
@@ -219,6 +219,24 @@ try {
   await sleep(1500);
   await run("long");
   ok("NB-reload-stop", await seen(`/KeyboardInterrupt/.test(${out("long")}) && ${idle("long")}`, 15000), "…and Stop stops it", await ev(out("long")));
+
+  // ---- Stop in the kernel's own dialog (its state clicked): its kernel on the host ends, also while a cell runs
+  await run("long");
+  await until(`${cell("long")}.classList.contains("running")`, 10000);
+  const inPop = (what) => `[...document.querySelectorAll("#artifacts .pane-host:not([hidden]) .hnb-kacts button")].find((b) => b.offsetParent && b.textContent === ${JSON.stringify(what)})`;
+  await press(`document.querySelector("#artifacts .pane-host:not([hidden]) .hnb-kstate")`);
+  await ev(`(${inPop("Stop")}.focus(), true)`);
+  await key("Enter", "Enter", 13, "\r");
+  ok("NB-dialog-stop", await seen(`/not started/.test(${word("hnb-kstate")}) && ${idle("long")} && !!${inPop("Start")}`, 5000) && await onHost(() => H.kernels.count() === 0), "Stop in the kernel's dialog ends it on the host, and says so", [H.kernels.count(), await ev(`[${word("hnb-kstate")}, ${word("hnb-kpop")}, ${cell("long")}.className]`)]);
+  const focused = await ev(`document.activeElement === ${inPop("Start")}`);
+  await key("Escape", "Escape", 27);
+  ok("NB-stop-focus", focused && await ev(`document.activeElement.matches(".hnb-kstate") && !${inPop("Start")}`), "Stop from the keyboard keeps focus on Start, then Escape closes details", [focused, await ev("document.activeElement.className")]);
+  await act();
+  ok("NB-dialog-listed", await seen(`!!document.querySelector(".win")`, 5000) && (await ev(`${books} === 0`)) && !(await seen(`${books} > 0`, 1500)), "…and Activity doesn't list it", await ev(`document.querySelector(".win")?.innerText`));
+  await shut();
+  const ended = H.kernels.count() === 0;
+  if (ended) await run("first");
+  ok("NB-dialog-again", ended && await seen(`/made x/.test(${out("first")}) && /idle/.test(${word("hnb-kstate")})`, 60000) && H.kernels.count() === 1, "…and the next run starts another", [H.kernels.count(), await ev(word("hnb-kstate"))]);
 
   // ---- the browser that had it is gone: still listed, and ended from here
   await run("long");
