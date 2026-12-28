@@ -142,7 +142,7 @@ export type NotebookChrome = {
  * may change (a notebook moved to another interpreter): moved() then says them again. `other`: the other place it can run,
  * offered in ⋯. `name` and `path`: the file's. File's items
  * that need its place: `address` (Copy address), `saveCopy` (Save a copy…, beside it). `history`: a TimeTravel kept
- * in this browser under that key (null: none here), or `past`: the notebook's own, of a file of this browser's (`images`: what shows its pasted pictures). `pyFiles`: Python's files (the kernel is the caller's own, given
+ * in this browser under that key (null: none here), or `past`: the notebook's own, of a file of this browser's (`images`: what shows its pasted pictures). `share`: File's Share… `pyFiles`: Python's files (the kernel is the caller's own, given
  * them at each start: pyFilesNow, pyFileMessage).
  */
 export function notebookChrome(o: {
@@ -153,7 +153,7 @@ export function notebookChrome(o: {
   /** the notebook as it is when asked, whole (notebook-whole.ts): for a file or a copy of it; refused before it's loaded */
   whole(): Promise<Whole>;
   address?: string | null; saveCopy?: (name: string, bytes: Uint8Array) => Promise<string>;
-  history?: string | null; past?: () => Promise<Past>; images?: () => object | null; pyFiles?: boolean; workspace?: () => Promise<unknown>;
+  history?: string | null; past?: () => Promise<Past>; images?: () => object | null; share?: () => Promise<void>; pyFiles?: boolean; workspace?: () => Promise<unknown>;
   toast?: (text: string, ms?: number) => void;
 }): NotebookChrome {
   const say = o.toast ?? (() => {});
@@ -312,7 +312,7 @@ export function notebookChrome(o: {
   //  Delete are the Files tree's, Share and Print the notebook page's own)
   renderFileMenu(T.fileMenu, {
     attr: "data-f", hideDisabled: true,
-    keys: { ...(o.saveCopy ? { saveCopy: "duplicate" } : {}) },
+    keys: { ...(o.saveCopy ? { saveCopy: "duplicate" } : {}), ...(o.share ? { share: "share" } : {}) },
     downloads: [{ key: "ipynb", label: ".ipynb" }, { key: "py", label: ".py" }],
     extra: o.address ? [{ after: "saveCopy", key: "copyaddr", label: "Copy address", title: o.address }] : [],
     chosen: () => toggleFile(false),
@@ -335,6 +335,7 @@ export function notebookChrome(o: {
     if (!k) return;
     toggleFile(false);
     const comp = o.comp(), mod = o.mod();
+    if (k === "share") return void o.share!().catch((err) => say(`Not shared: ${why(err)}`, 6000));
     if (k === "ipynb") void file().then((f) => { download(fileName(".ipynb"), f.text, "application/x-ipynb+json"); if (f.but) say(`Downloaded${f.but}`, 8000); }).catch((err) => say(`Not downloaded: ${why(err)}`, 5000));
     else if (k === "py" && !(mod && comp?.cells().length)) say("Not downloaded: the notebook isn't loaded", 5000);
     else if (k === "py") download(fileName(".py"), mod.toScript(comp.snapshot()), "text/x-python;charset=utf-8");
@@ -416,6 +417,8 @@ export function notebookChrome(o: {
     const loadPast = async () => {
       const m = await historyModule();
       if (pastGone || past) return;
+      // (that file has one name for ever, and this page may be of before, or after, the site's)
+      if (!m.pastPanel) throw new Error("the site was updated since this page was opened: reload it");
       past = m.pastPanel({ art: o.art, assetBase: SITE.href, comp: o.comp, mod: o.mod, flush: o.flush, past: o.past!, say, images: o.images, toggled: pastShown, language: showMode }) as ReturnType<typeof pastPanel>;
       top.append(past.el);
       past.show(true);
