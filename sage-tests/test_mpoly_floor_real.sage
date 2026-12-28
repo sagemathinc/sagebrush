@@ -10,5 +10,5 @@ for A in (QQ, ZZ, RR, CC, RDF, K, AA):
         for f in P: show(f, n)
         for f in P[:-1]:
             if f: show(n, f)
-        print()
+        print('.')
 x = QQ['s']['y,z'].gen(0); print((15/4*x^2)//1.1, (15/4*x^2)//RDF(11/10), parent((15/4*x^2)//1.1))

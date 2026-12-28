@@ -10,7 +10,7 @@ for K in (RR, RDF, CC, CDF, RealField(100), Qp(5, 6), Zp(5, 6), QQ, ZZ):
                 for R in T:
                     try: print(R(f()), end=', ')
                     except (TypeError, ValueError, ZeroDivisionError) as err: print('TypeError' if isinstance(err, TypeError) else type(err).__name__, end=', ')
-            print()
+            print('.')
 for K in (GF(5), AA, QuadraticField(2, 'a')):
     for S in (PowerSeriesRing(K, 'z'), LaurentSeriesRing(K, 'z')):
         t = S.gen()
@@ -18,4 +18,4 @@ for K in (GF(5), AA, QuadraticField(2, 'a')):
             for R in T[1:3] + T[4:]:
                 try: print(R(f), end=', ')
                 except TypeError: print('TypeError', end=', ')
-        print()
+        print('.')

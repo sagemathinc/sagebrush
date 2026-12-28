@@ -430,13 +430,20 @@ def dense_radical(f):
             return _real_radical(f)
         if d and flat.base_ring() in (sa.AA, sa.QQbar):
             return sa.prod([h for h, e in f.factor()], R(1))  # (the constant isn't kept there)
+        if p and d:
+            # (the primes as factor() has them)
+            F = [(R(h), e) for h, e in sa.factor(f)]
+            r = sa.prod([h for h, _ in F], R(1))
+            if d >= p:
+                return r
+            return r * R(f._flatten(flat).leading_coefficient() / sa.prod([h ** e for h, e in F], R(1))._flatten(flat).leading_coefficient())
         g = f._flatten(flat)
         r = whole = flat(1)
         # (which of h and -h is taken shows in the constant, for an even e)
         by = (lambda e: e[::-1]) if _is_number_field(flat.base_ring()) else None
         for h, e in _layers(g):
             c = h.dict()[max(h.dict(), key=by)]
-            if flat.base_ring().is_field() and (p or by):
+            if by or p:
                 h = h * flat(1 / c)
                 if by:
                     h = h * _denominator(h)
@@ -448,7 +455,7 @@ def dense_radical(f):
         if flat.base_ring() is sa.ZZ:
             c = sa.ZZ(c)
             r = r * (sa.radical(c) * (-1 if c < 0 and d else 1))
-        elif d and not d >= p > 0:
+        elif d:
             r = r * flat(c)
         return R(r)
     if d == 0:
@@ -458,6 +465,9 @@ def dense_radical(f):
     if _ring_kind(K) in ("real", "complex"):
         g, back = _exact(f)
         return R([back(K, c) for c in g.radical().list()])
+    if p and type(K).__name__ == "_FractionField" and K.ngens() > 1:
+        F = f.factor()
+        return sa.prod([h for h, _ in F], R(1)) * (1 if d >= p else F.unit())
     if hasattr(f, "_clear_denominators"):
         layers = _over_fractions(f)
     else:
@@ -574,7 +584,7 @@ def _layers(f):
         return []
     if f._ring._dom.generic:
         F = f._ring._base
-        if isinstance(F, _frac._FractionField) and F.ring().base_ring() is not _sa().SR:
+        if isinstance(F, (_frac._FractionField, _m._FractionField)) and F.ring().base_ring() is not _sa().SR:
             # (over GF(p) not a perfect field: x^p - t is irreducible; so in all variables, without the denominators)
             R = f._ring
             S = _m.MPolynomialRing_(F.ring(), R.variable_names(), R._order)
@@ -608,16 +618,38 @@ def _unit_out(a, b):
 
 
 def _own_part(h):
-    """h in several variables over fractions, up to a unit as Sage takes it: over Frac(QQ[t]) without a factor in t
-    alone, else monic."""
-    F = h._ring._base
-    if F.ring().base_ring() is not _sa().QQ:
+    """h in several variables over fractions, without a unit: in characteristic p, over QQ(t, s) and over the
+    fractions of ZZ[t] without the denominators and the common factor of the coefficients (in characteristic p with
+    the leading coefficient of its leading coefficient 1); over QQ(t) without a factor in t alone; else monic.
+
+    EXAMPLES::
+
+        sage: from _sage_nthroot import _own_part  # sagebrush only
+        sage: t, s = GF(5)['t,s'].fraction_field().gens(); R.<u,v> = Frac(GF(5)['t,s'])[]; _own_part(2*u/t + v/s)  # sagebrush only
+        s*u - 2*t*v
+    """
+    sa = _sa()
+    F = h.base_ring()
+    A = F.ring()
+    p = F.characteristic()
+    if not p and A.base_ring() not in (sa.QQ, sa.ZZ):
         return h * (1 / h.leading_coefficient())
-    g = _sa().gcd([c.numerator() for c in h.dict().values()])
-    if g.degree() <= 0:
-        return h
-    g = g * (_sa().lcm([c.denominator() for c in g.list()]) / _sa().gcd([c.numerator() for c in g.list()]))
-    return h * (1 / F(g))
+    cs = h.coefficients()
+    if not p and A.ngens() == 1 and A.base_ring() is sa.QQ:
+        g = sa.gcd([c.numerator() for c in cs])
+        if g.degree() <= 0:
+            return h
+        return h * (1 / F(g * _primitive(g.list())))
+    m = sa.lcm([c.denominator() for c in cs])
+    h = h * F(1 / sa.gcd([c.numerator() * (m // c.denominator()) for c in cs])) * F(m)
+    if p:
+        return h * F(1 / h.leading_coefficient().numerator().leading_coefficient())
+    return h * F(_primitive([q for c in h.coefficients() for q in c.numerator().coefficients()]))
+
+
+def _primitive(qs):
+    """The number that makes the rational numbers qs integers without a common factor."""
+    return _sa().lcm([q.denominator() for q in qs]) / _sa().gcd([q.numerator() for q in qs])
 
 
 def fraction_root(f, n):

@@ -5,7 +5,7 @@ for R in (GF(5)['x'], GF(7)['x'], GF(9,'a')['x'], GF(next_prime(2^70))['x'], GF(
     for s in S:
         try: print(R(s), end=' | ')
         except Exception as err: print('error' if 'Fraction' in str(R) else type(err).__name__, end=' | ')
-    print()
+    print('.')
 R = GF(9,'a')['x']
 for s in ('a/2x', 'x/a', '(a+1)/2*x', 'a^2x/2', '1/a*x', 'x^2.0'): print(R(s), end=' | ')
-print()
+print('.')

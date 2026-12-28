@@ -3876,6 +3876,8 @@ class MPolynomial:
             True
             sage: PolynomialRing(GF(3), [])(1).is_squarefree()  # sagebrush only (Sage raises AttributeError)
             True
+            sage: S.<u,v> = Frac(GF(3)['t'])[]; t = S.base_ring().gen(); (u^3 + t).is_squarefree(), (u^3 + t*v^3).is_squarefree(), (u^3 + v^3).is_squarefree()
+            (True, True, False)
         """
         R = self._ring
         sa = _sa()
@@ -3890,6 +3892,10 @@ class MPolynomial:
         elif R._dom.generic and not R._base.is_field():
             # (no gcd route over other rings: the factorization decides)
             return all(e == 1 for _, e in self.factor())
+        elif R._dom.generic and R.characteristic() and type(R._base).__name__ == "_FractionField" and not self.is_constant():
+            # (not a perfect field: x^p - t is irreducible)
+            import _sage_nthroot
+            return all(e == 1 for _, e in _sage_nthroot._layers(self))
         S, active = _squarefree_ring(self)
         if S is not None:
             return _squarefree_project(self, S, active).is_squarefree()
