@@ -891,6 +891,7 @@ export class HostChats {
         if (c.sending?.delete(p.id)) t.entries = t.entries.filter((x) => !(x.kind === "user" && x.id === p.id));
         const steer = p.steer === true && !!runningTurn(t);
         const entry: UserEntry = { kind: "user", id: p.id, text: p.text, mode: steer ? "steer" : "sent", time: e.t };
+        if (p.theirs === true) entry.theirs = true;
         if (steer) entry.receipt = "steering";
         // (one that begins a turn names it)
         else if (typeof p.turn_id === "string") entry.ran = p.turn_id;
