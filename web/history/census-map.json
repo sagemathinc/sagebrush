@@ -477,9 +477,9 @@
    "class": "EXEMPT",
    "why": "this browser made My files' copy: meta's binding written and sync's lease turned off; a document's entry may say that its contents are here, and they stay as they are"
   },
-  "workspace/contents.ts|1|const gone = await inTx(ws.ws, [\"entries\", \"meta\"], \"readwrite\", async (tx) => {": {
+  "workspace/contents.ts|1|const gone = await inTx(ws.ws, [\"entries\", \"meta\", \"fileBytes\"], \"readwrite\", async (tx) => {": {
    "class": "EXEMPT",
-   "why": "unname: a name without contents gives way to Cloud's file: no document here, no content"
+   "why": "unname: a name without contents gives way to Cloud's file: one whose bytes or document are here stays"
   }
  }
 }

@@ -203,14 +203,19 @@ export function myFilesFiles(ws: Workspace, o: MyFilesOptions): Files & Copy {
     const older = await olderHere(ws, some);
     return new Set([...firsts, ...some.filter((e) => ours!(e) && isElsewhere(e, known) && !older.has(identOf(e)))]);
   };
-  /** (…such a name at `rel`, or at a folder of its path, makes way for what comes) */
+  /** (…such a name at `rel`, or at a folder of its path, makes way for what comes; so does a folder at `rel` that holds
+   *  nothing but such names, which is left empty: dropEmpty) */
   const makeRoom = async (rel: string) => {
+    const gone = async (e: Entry) => {
+      if (e.remote) await (await ws.cloudFiles()).unname(ws, e.path, identOf(e));
+      else { const was = await still(relOf(e.path)!, e, undefined); if (was && (await firstOf([e])).has(e)) await unless(ws.remove(e.path, was)); }
+    };
     for (let i = rel.indexOf("/"); ; i = rel.indexOf("/", i + 1)) {
       const e = await ws.stat(at(i < 0 ? rel : rel.slice(0, i)));
-      if (e && (await bare([e])).has(e)) {
-        if (e.remote) await (await ws.cloudFiles()).unname(ws, e.path, identOf(e));
-        else { const was = await still(rel, e, undefined); if (was && (await firstOf([e])).has(e)) await unless(ws.remove(e.path, was)); }
-      }
+      if (i < 0 && e?.kind === "folder") {
+        const inside = (await ws.list(e.path, { recursive: true })).filter((x) => x.kind !== "folder"), names = await bare(inside);
+        if (names.size === inside.length) for (const x of inside) await gone(x);
+      } else if (e && (await bare([e])).has(e)) await gone(e);
       if (i < 0) return;
     }
   };

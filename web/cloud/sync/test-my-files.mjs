@@ -93,6 +93,9 @@
 //      text that Cloud never had;
 //  71. files made here while another account was signed in stay held, by who was in when they were made; and how far one sync
 //      looks back for what a file was in Cloud once (EARLIER);
+//  72. notebooks that sync brought and nobody opened, one run again since, and older versions of data files;
+//  73. a folder of names without contents where Cloud has a file, contents that came after the binding, a first visit's
+//      notebook changed as another account, and a sign-out right before the binding;
 //
 //   CHROME=chromium node web/cloud/sync/test-my-files.mjs
 import { execFileSync } from "node:child_process";
@@ -2259,6 +2262,10 @@ try {
   // ---- 72. taken over: a notebook that sync brought and nobody opened, one run again since, and a data file whose newer version
   //      never came
   {
+    // (a browser of its own: synced histories are in one database for all of a browser's workspaces, a sign of that sync for good)
+    const d = await device();
+    devices.push(d);
+    const newTab = async (name) => { const P = await d.tab(); await open(P, origins[1].origin + "/"); await P.ev(`open_(${J(name)})`); return P; };
     const ON = `const ns = (await m.accountHash(${J(A)})) + ":1:" + ws.device; await change("meta", (s) => { s.put({ ns, gen: 1 }, "sync:current"); s.put(1, "sync:epoch"); s.put(m.PROTO_UNSEALED, "sync:proto"); });`;
     const START = `giveKey(${J(PASS)}); m.TAKE_OVER.on = true; const change = (store, f, db = ws.ws) => new Promise((ok, no) => { const tx = db.transaction(store, "readwrite"); f(tx.objectStore(store)); tx.oncomplete = () => ok(true); tx.onerror = () => no(tx.error); });
       const ran = async (p, out) => { const e = await ws.stat(p), content = { mode: "python", cells: [{ id: "c0", code: "f()", outputs: [{ output_type: "stream", name: "stdout", text: out }], n: 1 }] }; if (e) await ws.write(p, { ...(await ws.read(p)).content, cells: content.cells }, { base: (await ws.read(p)).rev }); else await ws.create(p, { content }); };`;
@@ -2293,6 +2300,74 @@ try {
     await y.ev(`mf.moveHeld()`); await trySend(y); await trySend(x);
     ok(Object.values(await show(x)).filter((t) => /^older/.test(t)).length === 2, "72: …and then it does", await show(x));
     await closeTab(x); await closeTab(y);
+  }
+
+  // ---- 73. taken over: names in a folder where Cloud has a file, contents that came after the binding, a first visit's notebook
+  //      (still nobody's, or changed as another account, or right as Cloud's is written into it), and a sign-out right before it
+  {
+    const START = `giveKey(${J(PASS)}); const change = (store, f, db = ws.ws) => new Promise((ok, no) => { const tx = db.transaction(store, "readwrite"), q = f(tx.objectStore(store)); tx.oncomplete = () => ok(q?.result ?? null); tx.onerror = () => no(tx.error); });
+      const listOnly = async (p) => { const e = await ws.stat(p); await change("entries", (s) => s.put({ ...e, remote: true })); await change(e.kind === "file" ? "fileBytes" : "boards", (s) => s.delete(e.fid ?? e.ref)); };
+      const cells = [{ id: "w0", code: "welcome" }]; m.MADE.Welcome = { mode: "python", sha256: await m.madeDigest(cells) };
+      const welcome = async () => { const e = await ws.create("/Welcome.ipynb", { content: { mode: "python", cells } }), db = await m.openHistoryDb(); await change("history", (s) => { s.put({ nb: e.ref, time: "v1" }); }, db); db.close(); };
+      const say = async (code) => { const r = await ws.read("/Welcome.ipynb"); await ws.write("/Welcome.ipynb", { ...r.content, cells: [{ id: "w0", code }] }, { base: r.rev }); };`;
+    const ON = `const ns = (await m.accountHash(${J(A)})) + ":1:" + ws.device; await change("meta", (s) => { s.put({ ns, gen: 1 }, "sync:current"); s.put(1, "sync:epoch"); s.put(m.PROTO_UNSEALED, "sync:proto"); }); m.TAKE_OVER.on = true;`;
+    const run = (P, code) => P.ev(`(async () => { ${START} ${code} })()`);
+    const all = (P) => P.ev(`(async () => { const o = {}; for (const e of await ws.list("/", { recursive: true })) if (e.kind !== "folder" && /^.(t73|Welcome)/.test(e.path)) { const t = e.remote ? "(not here)" : await get(e.path); o[e.path] = typeof t === "string" ? t : (t?.cells ?? t?.nodes)?.map((n) => n?.text ?? n).join() ?? null; } return o; })()`);
+    const who = (P) => P.ev(`(async () => { const b = await m.readMyFiles(ws); return { first: b?.first?.length ?? 0, held: await mf.heldFiles(), cloud: Object.keys(mf.sync?.loadBase()?.files ?? {}).filter((p) => /^(t73|Welcome)/.test(p)).sort(), state: mf.view.state, line: mf.view.line }; })()`);
+    const over = async (P) => { await P.ev(`mf.lookOther().then((o) => mf.useHere(o))`); await quiet(P.until(`!!mf.sync`, 15000)); await trySend(P); await trySend(P); };
+
+    const x = await newTab("mf-73x");
+    const off = await x.ev(`m.TAKE_OVER.on`);
+    ok(off === false, "73: the switch is off in this version", off);
+    await run(x, `await welcome(); await ws.mkdir("/t73"); await put("/t73/e", "a file"); await put("/t73/k", "k of x"); await put("/t73/x.txt", "of x"); ${ON} await boot({ device: "dev-73x" }); return true;`);
+    await over(x);
+    const wx = await who(x);
+    ok(wx.first === 1 && J(wx.cloud) === J(["t73/e", "t73/k", "t73/x.txt"]), "73: what a first visit made isn't the account's with the rest: not sent while nobody has changed it", wx);
+
+    const y = await newTab("mf-73y");
+    await run(y, `await ws.mkdir("/t73"); for (const p of ["/t73/e/f.txt", "/t73/e/g/h.txt", "/t73/k/l.txt"]) { await put(p, "?"); await listOnly(p); } await put("/t73/k/real.txt", "real"); await put("/t73/y.txt", "of y");
+      await board("/t73/late.board.json", ["came late"]); const e = await ws.stat("/t73/late.board.json"); window.late = await change("boards", (s) => s.get(e.ref)); window.lateRef = e.ref; await listOnly("/t73/late.board.json"); ${ON} await boot({ device: "dev-73y" }); return true;`);
+    await over(y); await trySend(x);
+    let got = [await all(x), await all(y)];
+    ok(got[1]["/t73/e"] === "a file" && got[1]["/t73/x.txt"] === "of x" && got[0]["/t73/y.txt"] === "of y" && !Object.keys(got[1]).some((p) => p.startsWith("/t73/e/")), "73: a folder of names without contents, where Cloud has a file: the file takes its place, and the sync goes on", { got, y: await who(y) });
+    ok(Object.values(got[1]).includes("real") && Object.values(got[1]).includes("k of x") && Object.values(got[0]).includes("real"), "73: …one that holds a file too: that file, and Cloud's, are both there", got);
+    // (contents that come after the binding: the name is a board from then on)
+    await run(y, `const at = await new Promise((r) => { const q = ws.ws.transaction("boards").objectStore("boards"); r(q.keyPath); }); await change("boards", (s) => (at === null ? s.put(late, lateRef) : s.put(late))); return true;`);
+    await x.ev(`board("/t73/late.board.json", ["of x"])`); await trySend(x); await trySend(y); await trySend(y);
+    got = [await all(x), await all(y)];
+    const texts = await run(y, `const out = []; for (const e of await ws.list("/t73", { recursive: true })) if (e.kind === "board") { const c = await ws.contents(e); const t = JSON.stringify(c ?? null); out.push(["came late", "of x"].filter((x) => t.includes(x)).join() || "(not here)"); } return out.sort();`);
+    ok(J(texts) === J(["came late", "of x"]), "73: a board whose contents came after all, where Cloud has another: both are there", { texts, got });
+
+    // (a first visit's, changed while another account was signed in)
+    const z = await newTab("mf-73z");
+    await run(z, `await welcome(); await boot({ device: "dev-73z" }); return true;`); await trySend(z);
+    const before = await who(z);
+    await run(z, `mf.stop(); await sleep(300); await signAs(${J(B)}); await sleep(20); await say("B's words"); await sleep(20); await signAs(${J(A)}); await sleep(20); await boot({ device: "dev-73z" }); return true;`);
+    await trySend(z); await trySend(z); await trySend(x);
+    const wz = await who(z);
+    ok(before.first === 1 && wz.first === 0 && wz.held.includes("/Welcome.ipynb") && !wz.cloud.includes("Welcome.ipynb") && !(await hasText(x, "B's words")), "73: a first visit's notebook changed while another account was signed in: held, and not sent", { before, wz });
+
+    // (…and changed here just as Cloud's is about to be written into it)
+    const w = await newTab("mf-73w");
+    await run(w, `await welcome(); await boot({ device: "dev-73w" }); return true;`); await trySend(w);
+    await run(w, `const read = ws.read; ws.read = async function (p, o) { if (p === "/Welcome.ipynb" && o?.here && /still/.test(new Error().stack)) { ws.read = read; window.typed = true; await say("typed just then"); } return read.apply(this, arguments); }; return true;`);
+    await run(x, `await say("of x"); return true;`); await trySend(x); await trySend(x); await trySend(w); await trySend(w);
+    const ww = await all(w), typed = await w.ev(`window.typed === true`);
+    ok(typed && Object.values(ww).includes("typed just then") && Object.values(ww).includes("of x"), "73: …changed here just as Cloud's is written into it: both are kept", { typed, ww });
+
+    // (signed out, or another account in, after everything was looked at and right before the change that binds)
+    for (const [n, next] of [["o", `""`], ["b", J(B)]]) {
+      const p = await newTab("mf-73" + n);
+      const r = await run(p, `await put("/t73-${n}.txt", "here"); ${ON} await boot({ device: "dev-73${n}" }); const shown = await mf.lookOther();
+        const list = ws.list, locked = ws.locked; let was = 0;
+        ws.list = async function (...a) { if (a[0] === "/Trash") { ws.list = list; ws.locked = async function (...f) { ws.locked = locked; was++; await signAs(${next}); return locked.apply(this, f); }; } return list.apply(this, a); };
+        await mf.useHere(shown); await sleep(300); const l = await new Promise((r) => { const q = ws.ws.transaction("meta").objectStore("meta").get("sync:current"); q.onsuccess = () => r(q.result); });
+        return { was, bound: await m.readMyFiles(ws), off: l?.off ?? false };`);
+      ok(r.was === 1 && r.bound === null && !r.off, `73: ${n === "o" ? "signed out" : "another account signed in"} right before this browser is bound: it isn't, and the other sync is as it was`, r);
+      await closeTab(p);
+    }
+    for (const P of [x, y, z, w]) await closeTab(P);
+    { const c = await newTab("mf-73c"); await c.ev(`(async () => { giveKey(${J(PASS)}); await boot({ device: "dev-73c" }); return true; })()`); await trySend(c); await c.ev(`(async () => { for (const e of await ws.list("/")) if (/^.(Welcome|t73)/.test(e.path)) await ws.remove(e.path); return true; })()`); await trySend(c); await closeTab(c); }
   }
 
   // ---- 69. the notebook a first visit makes in every browser (Welcome), nobody's while nobody has changed it
