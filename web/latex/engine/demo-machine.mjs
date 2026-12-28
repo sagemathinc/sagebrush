@@ -1273,7 +1273,7 @@ export class Machine extends CoreMachine {
     // \appendix as LaTeX's: a book's chapters, else the sections, counted again from 0 and lettered (\Alph), whatever
     // the document's \the was; then on to the renderer
     // (LaTeX's \pagenumbering: \thepage in that form; the renderer then doesn't know the page, until the document sets it)
-    P.prim("pagenumbering", function (t) { const f = this.toks2str(this.readArgRaw()).trim(); if (this.getS("m:" + f)) this.defThe("page", "\\" + f + "{page}"); this.emit(t); });
+    P.prim("pagenumbering", function (t) { const f = this.toks2str(this.readArgRaw()).trim(); if (this.getS("m:" + f)) this.defThe("page", "\\" + f + "{page}"); this.regSet(this.counterReg("page"), 1, true); this.emit(t); });
     P.prim("appendix", function (t) {
       const c = hasChapters(this.getS("sb:cls") ?? "") ? "chapter" : "section";
       // (and the level below it, from 0 too)
@@ -1663,7 +1663,7 @@ export class Machine extends CoreMachine {
       P.xprim(nm, function (t) {
         const v = this.nextRaw(); if (v === null) return f.call(this, t);
         if (v === this.nxTok && nm === "the") { this.back(v); this.back(this.csTok("number")); return; }
-        if (v !== this.valTok || this.mean(v) !== undefined) { this.back(v); return f.call(this, t); }
+        if (v !== this.valTok || (this.mean(v) ?? VALUE) !== VALUE) { this.back(v); return f.call(this, t); }
         const c = this.readCounterName();
         if (this.owned(c) || /^enumi{1,3}v?$/.test(c)) { this.pushArg(c); this.back(this.csTok("arabic")); return; }
         // (the document's own counter, whose register \the reads)
@@ -1708,7 +1708,7 @@ export class Machine extends CoreMachine {
           this.pushList(raw.concat(this.csTok("relax")));
           const v = this.scanInt(); this.mark({ k: "ctr", name, v, add });
           // (a note's number is the machine's too, for \footnotemark[\value{footnote}])
-          if (r >= 0 && !this.ctrNow && /^(mp)?footnote$/.test(name)) this.regSet(r, (this.regGet(r) + v) | 0, true);
+          if (r >= 0 && !this.ctrNow && /^((mp)?footnote|page)$/.test(name)) this.regSet(r, (this.regGet(r) + v) | 0, true);
           return;
         }
         this.pushList([mkChar(CAT.BGROUP, 123), ...raw, mkChar(CAT.EGROUP, 125)]);

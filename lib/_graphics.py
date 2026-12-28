@@ -3517,6 +3517,9 @@ class Panel:
     def _title_lift(self, P, xt):
         return 0
 
+    def _x_inside(self):
+        return False
+
     def _turned_margins(self, guess, base, top, bottom, w, h):
         # (the bottom margin and the ranges, with the room x tick labels other than upright lines take; _top_room theirs
         # above the plot)
@@ -3936,7 +3939,7 @@ class Panel:
         # (ticks pointing into the plot area: at the grid's level, as matplotlib's axis: under everything, above images and
         # filled regions but below lines, or above the lines too, by axisbelow)
         level = o.get("grid_level") or 0.5
-        over = any(g[2] != "out" for g in (o.get("tick_geo") or {}).values()) and any(_z_of(p) < level for p in self.primitives)
+        over = (self._x_inside() or any(g[2] != "out" for g in (o.get("tick_geo") or {}).values())) and any(_z_of(p) < level for p in self.primitives)
         self._marks_over = [] if over and show_axes else None
         z_mode = _z_order(self.primitives) is not self.primitives or grid_z is not None or over \
             or any(p.options.get("free") for p in self.primitives)  # (one unclipped keeps its place in the order)
@@ -4134,7 +4137,7 @@ class Panel:
                     tick.append("M%s %s%s" % (_fmt(p[0]), _fmt(P.top), self._mark("x", "major", -1, 4)))
                 if (o.get("xtick_label2") if o.get("xtick_label2") is not None else o.get("xtick_labels") is not False) \
                         and math.isfinite(xrot):
-                    labels.append(self._top_label_svg(s, p[0], P, ts, xrot) if xrot else
+                    labels.append(self._top_label_svg(s, p[0], P, ts, xrot) if xrot or o.get("xtick_place") else
                                   '<text x="%s" y="%s" text-anchor="middle">%s</text>' % (_fmt(p[0]), _fmt(P.top - xfar - ts * 0.6), s))
                 if o.get("xtick_labels") is True and math.isfinite(xrot):
                     # (labelbottom=True on a top axis: matplotlib's label1 below the plot too)

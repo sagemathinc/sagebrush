@@ -32,8 +32,10 @@ const policyOf = (mts) => {
   if (!m || !/^\s*"[^"\\]*"(?:\s*,\s*"[^"\\]*")*\s*,?\s*$/.test(m[1])) return null;
   return [...m[1].matchAll(/"([^"]*)"/g)].map((x) => x[1]).join("; ");
 };
+// (lib.rs is compared line by line without its indentation, which says nothing)
+const flat = (rs) => rs.replace(/\n[ \t]+/g, "\n");
 const appServes = (rs, policy) => !!policy && /const SHELL_WORKER_CSP: &str = "([^"]*)";/.exec(rs)?.[1] === policy &&
-  rs.includes(`if path == "/shell/worker-boot.js" {\n                headers.retain(|(h, _)| *h != "Content-Security-Policy");\n                headers.push(("Content-Security-Policy", SHELL_WORKER_CSP.into()));`);
+  flat(rs).includes(`if path == "/shell/worker-boot.js" {\nheaders.retain(|(h, _)| *h != "Content-Security-Policy");\nheaders.push(("Content-Security-Policy", SHELL_WORKER_CSP.into()));`);
 const libRs = readFileSync(join(here, "..", "app", "src-tauri", "src", "lib.rs"), "utf8");
 const policyMts = readFileSync(join(here, "csp-policy.mts"), "utf8");
 const policy = policyOf(policyMts);
@@ -80,9 +82,9 @@ ok(!Object.keys(policies).some((k) => k.startsWith("signer/")), "the approvals w
 // (by the response's type, PageCsp::for_response: an HTML page its own policy; an SVG or XML document the one that runs
 // nothing; anything else none, lib.rs's own test covers each.  The type is served_type's, Tauri's guess with an XML
 // document's corrected (#4117): the response's Content-Type and its policy are both read from it, never Tauri's guess)
-const sendsCsp = (rs) => rs.includes(`let mime = served_type(&path, &asset.mime_type, &asset.bytes);\n            let mut headers = vec![("Content-Type", mime.clone())];`) &&
-  rs.includes(`if let Some(policy) = csp.for_response(&path, &mime) {\n                headers.push(("Content-Security-Policy", policy.to_string()));`) &&
-  rs.includes(`if m == "text/html" {\n            Some(self.of(path))`) &&
+const sendsCsp = (rs) => flat(rs).includes(`let mime = served_type(&path, &asset.mime_type, &asset.bytes);\nlet mut headers = vec![("Content-Type", mime.clone())];`) &&
+  flat(rs).includes(`if let Some(policy) = csp.for_response(&path, &mime) {\nheaders.push(("Content-Security-Policy", policy.to_string()));`) &&
+  flat(rs).includes(`if m == "text/html" {\nSome(self.of(path))`) &&
   rs.includes(`let csp = PageCsp::from_json(&assets.get("/page-csp.json".into())`);
 ok(sendsCsp(libRs) && !sendsCsp(libRs.replace(`m == "text/html"`, `m == "text/plain"`)) && !sendsCsp(libRs.replace(`csp.for_response(&path, &mime)`, `csp.for_response("/", &mime)`)) &&
   !sendsCsp(libRs.replace(`csp.for_response(&path, &mime)`, `csp.for_response(&path, &asset.mime_type)`)) &&

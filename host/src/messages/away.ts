@@ -8,7 +8,7 @@
 //   - How long it's good for counts from the call. What waits for a host that's taken out is over at that moment.
 //   - One that wasn't delivered is said once: as the answer to the call, or, if that's over, in the sender's conversation.
 //     Then it's kept till that's said and on disk, so a host that's killed in between, or a full disk, loses no word of it.
-//   - It's delivered when its agent is given it, not as its turn begins: a host killed between the two gets it again.
+//   - It's delivered when its agent is given it, not as its turn begins: a host killed between the two has it wait there.
 //   - The recipient's host asks its conversations' logs what it has (chats.ts became). It keeps a list only of what a
 //     conversation had that was removed.
 import { createHmac, randomBytes } from "node:crypto";

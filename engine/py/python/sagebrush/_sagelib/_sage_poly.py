@@ -1184,8 +1184,12 @@ class PolynomialRing_(_ParentMethods):
             -1
             sage: R([1, 2, 3]), R(5), R(x^2 + 1)
             (3*x^2 + 2*x + 1, 5, x^2 + 1)
-            sage: R({0: 2, 3: 1/2, 5: 0})
-            1/2*x^3 + 2
+            sage: R({0: 2, 3: 1/2, 5: 0}), R(R['y'](x)), QQ['y'](R['y'].gen()/2)
+            (1/2*x^3 + 2, x, 1/2*y)
+            sage: QQ['y'](R['y'](x))
+            Traceback (most recent call last):
+            ...
+            TypeError: not a constant polynomial
 
         Coefficients that are not in the base ring are refused (they moved
         the result to QQ[x], so that 1/2 was in ZZ['x'])::
@@ -1266,6 +1270,14 @@ class PolynomialRing_(_ParentMethods):
             return Polynomial(self, [self._base(c) for c in x.list()])
         if isinstance(x, dict):
             return Polynomial(self, _dict_coeffs(self._base, x))
+        if type(x).__name__ == "_TowerPolynomial" and not x._ring._symbolic:
+            # (a constant of QQ['x']['y'] is its value in QQ['x']; into another ring by the coefficients, which must
+            # be numbers there: y of QQ['x']['y'] is z in QQ['z'], and x is nothing)
+            if x._ring._inner != self or x._ring._inner is self._base:
+                return self(x.list())
+            if x.is_constant():
+                return self(x[0])
+            raise TypeError("%r is not a constant polynomial" % (x,))
         if isinstance(x, Polynomial):
             # (Sage converts between univariate rings by coefficients, so
             # QQ['y'](f) for f in ZZ['x'] maps x to y; into ZZ only integral
@@ -2599,8 +2611,8 @@ class Polynomial:
         EXAMPLES::
 
             sage: R.<t> = ZZ[]
-            sage: (t + 1)^3, t^QQ(2)
-            (t^3 + 3*t^2 + 3*t + 1, t^2)
+            sage: (t + 1)^3, t^QQ(2), (2*t)^-2
+            (t^3 + 3*t^2 + 3*t + 1, t^2, 1/(4*t^2))
             sage: try:
             ....:     t^1.5
             ....: except TypeError as e:
@@ -2665,7 +2677,8 @@ class Polynomial:
         if type(n) is tuple:
             return self._root_power(*n)
         if n < 0:
-            raise ValueError("negative exponent")
+            F = self._ring.fraction_field()
+            return F(1) / F(self ** -n)
         if n > 1 and self._c:
             if not any(self._c[:-1]):
                 return _monomial_power(self, n)
@@ -3086,6 +3099,10 @@ class Polynomial:
             # elements of their ring: over QQ, a series over ZZ gives one over QQ, as Sage's)
             c = [self._out(a) for a in c]
             r = c.pop()
+        elif len(c) > 1 and (v - v != 0 if type(v) is float else type(v).__name__ == "Expression" or getattr(v, "is_infinity", bool)()):
+            # (from the leading coefficient: 0*infinity is NaN)
+            c = list(c)
+            r = self._out(c.pop())
         for a in reversed(c):
             r = r * v + a
         return self._out(_norm(r)) if isinstance(r, (int, _F)) else r
@@ -3216,6 +3233,8 @@ class Polynomial:
         # integral one of a polynomial over QQ is QQ's, not an int; the correctness review
         # CORR-F3-1)
         B = self._ring._base
+        if new_base_ring is None and callable(getattr(f, "codomain", None)):
+            new_base_ring = f.codomain()  # (a homomorphism of the coefficients)
         T = B if new_base_ring is None else new_base_ring
         return _sa().PolynomialRing(T, self._ring._name, _internal=True)([T(f(B(c))) if c else T(0) for c in self._c])
 
@@ -3332,7 +3351,10 @@ class Polynomial:
             sage: (x^2/2 - 1).lcm(x/3 + 1), (2*x^2 + 4).lcm(3*x - 3)
             (x^3 + 3*x^2 - 2*x - 6, x^3 - x^2 + 2*x - 2)
         """
-        m = (self * other).quo_rem(self.gcd(other))[0]
+        g = self.gcd(other)
+        if not g:
+            return g  # (lcm(0, 0) is 0)
+        m = (self * other).quo_rem(g)[0]
         # (over a field Sage's lcm is monic; over ZZ it is left as it was)
         if m._c and m._ring._base is not ZZ:
             m = m.monic()
@@ -3905,7 +3927,7 @@ class Polynomial:
             if self and self.base_ring() is ZZ and _sa().is_prime(abs(self[0])):
                 return QQ
             raise ValueError("polynomial must be irreducible")
-        if self.base_ring() is ZZ and self.content() != 1:
+        if self.base_ring() is ZZ and abs(self.content()) != 1:
             raise ValueError("polynomial must be irreducible")
         if self.degree() == 1:
             return QQ
