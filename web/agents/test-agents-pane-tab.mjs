@@ -102,13 +102,21 @@ await hostPage("agents-pane-tab", { ms: 20 }, async (K) => {
     const later = window.setTimeout, put = IDBObjectStore.prototype.put;
     window.setTimeout = (f, ms, ...args) => later(f, ms === 1000 ? 30000 : ms, ...args);
     IDBObjectStore.prototype.put = function (row, ...args) {
-      if (this.name === "chats" && row?.chat === "${fresh}" && JSON.parse(row.json).artifacts.length)
-        this.transaction.addEventListener("complete", () => { window.fileKept = true; });
+      if (this.name === "chats" && row?.chat === "${fresh}") {
+        const t = JSON.parse(row.json);
+        if (t.artifacts.some(a => !t.closed?.includes(a.id)))
+          this.transaction.addEventListener("complete", () => { window.fileKept = true; });
+      }
       return put.call(this, row, ...args);
     };
   })()`);
   await show(fresh); await open("one.py");
   const kept = await seen("window.fileKept === true", 2500);
+  await ev(`(document.querySelector('#artifacts [data-close]').click(), true)`);
+  await until(`!document.body.classList.contains('has-artifact')`);
+  await ev(`(window.fileKept = false, document.querySelector('#arts-top').click(), true)`);
+  await press('document.querySelector("dialog.arts-dlg[open] .arts-item")');
+  ok("PT-reopen", await seen(first) && await seen("window.fileKept === true", 2500), "All artifacts keeps the reopened tab before the delayed save");
   await load(fresh);
   ok("PT-leave", kept && await seen(first), "a new tab is kept before the delayed save and is there after reload");
 });

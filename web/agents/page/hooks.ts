@@ -75,4 +75,8 @@ export const hooks = {
   paneShown: [] as ((a: Artifact | null) => void)[],
 };
 /** The person opened a file beside a chat. */
-export const fileOpened = (thread: Thread, id: string, added = false) => { for (const f of hooks.fileOpened) f(thread, id, added); };
+export const fileOpened = (thread: Thread, id: string, added = false) => {
+  // Cards and All artifacts call here before the pane reopens the tab.
+  const reopened = Array.isArray(thread.closed) && thread.closed.includes(id);
+  for (const f of hooks.fileOpened) f(thread, id, added || reopened);
+};
