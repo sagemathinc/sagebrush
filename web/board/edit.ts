@@ -18,6 +18,7 @@ import type { DocEntry } from "../docsearch";
 import { answerOnly } from "./answer-only";
 import { carry, typedOver } from "./take";
 import { canon } from "./merge";
+import { Typing } from "./typing";
 
 interface Found { node: DocNode; parent: DocGroup | null; siblings: DocNode[] }
 
@@ -75,6 +76,9 @@ export function tidy<T extends BoardDoc | BoardPage>(doc: T): T {
 export type EditSource = "person" | "elsewhere" | "history";
 
 type Step = { doc: string; at: number };
+/** Something being written (a note, an arrow's label, the title): its undo step, once it has one, which what it keeps next
+ * joins while no other step came after it. */
+export type Visit = { step?: Step };
 
 export class Editor {
   /** Edit mode (the toolbar shows while it is on) */
@@ -155,13 +159,14 @@ export class Editor {
   inDrawer: () => boolean = () => false;
 
   // (edits are to the page shown: pg(d) is it, within the whole document d)
-  constructor(private board: Board, private doc: () => BoardDoc | null, private change: (d: BoardDoc, by?: EditSource) => Promise<void>,
+  constructor(private board: Board, private doc: () => BoardDoc | null, private change: (d: BoardDoc, by?: EditSource, kept?: boolean) => Promise<void>,
     private pg: (d: BoardDoc) => BoardPage = (d) => d as BoardPage) {
     // (a change is drawn, then kept: keepWriting waits for those under way. One whose drawing failed isn't kept: held
     //  here until it is, or a later change of the person's is, made on the board without it)
-    this.change = (d, by) => {
-      const p = change(d, by), n = ++this.made;
+    this.change = (d, by, kept) => {
+      const p = change(d, by, kept), n = ++this.made;
       this.pending++;
+      this.making = d;
       const ended = p.then(() => { if (this.failed && this.failed.n < n) this.failed = null; }, (error) => { this.failed = { n, d, by, at: this.doc(), error }; }).finally(() => { this.pending--; });
       this.changing = Promise.all([this.changing, ended]);
       return p;
@@ -201,6 +206,10 @@ export class Editor {
       board.el.style.cursor = at || card === "corner" ? "nwse-resize" : card === "edge" ? "move" : "";
     });
     this.listen(window, "keydown", (e) => this.key(e));
+    // (the page going, or out of sight: what is typed is kept at once)
+    const now = () => { for (const t of [...this.due]) t.now(true); };
+    this.listen(window, "pagehide", now);
+    this.listen(document, "visibilitychange", () => { if (document.visibilityState === "hidden") now(); });
     // copying, cutting and pasting items (the page's own clipboard events: no permission asked)
     this.listen(document, "copy", (e) => this.clip(e, false));
     this.listen(document, "cut", (e) => this.clip(e, true));
@@ -264,8 +273,9 @@ export class Editor {
    * its own grants); "inplace", what was typed in Edit, kept as Edit ends; "answer", a reader's answer to a question
    * and its checked attempt (answering is not editing the board's design). `by`: whose change it is, for the approval of
    * the board's code (capability.ts): the person's, or "elsewhere" (an agent's edit, a file opened as the board), whose
-   * result is never approved by being made. */
-  async commit(f: (d: BoardDoc) => void, merge = false, record = true, outside?: "page" | "inplace" | "answer", by: EditSource = "person"): Promise<boolean | null> {
+   * result is never approved by being made.
+   * `visit`: what is being written, its steps one (`merge` is then whether it has one). */
+  async commit(f: (d: BoardDoc) => void, merge = false, record = true, outside?: "page" | "inplace" | "answer", by: EditSource = "person", visit?: Visit): Promise<boolean | null> {
     if (this.leaving) return null;
     if (!this.on && !outside) return null;
     const cur = this.doc();
@@ -275,34 +285,81 @@ export class Editor {
     // (an answer in View: the answer state of one question only, never its design, another item, or the pages)
     if (!this.on && outside === "answer" && !answerOnly(cur, d)) return null;
     const after = JSON.stringify(d);
-    if (after === before) return null;
+    // (what was kept as it was typed is drawn now, and its code runs)
+    const typed = this.undrawn || (outside === "inplace" && !!this.held);
+    this.undrawn = false;
+    if (outside === "inplace") this.held = null;
+    if (after === before) { if (typed) { await this.change(d, by, true); this.selectEdge(this.edgeSel); } return null; }
+    if (visit) merge = this.joins(visit);
     let stepped = record;
     // (not recorded: a setting kept in the document, the toolbar's tools, is no step to undo)
     if (!record) {}
-    else if (!merge || !this.undos.length) {
-      // A note retained only for an edit in progress was absent before this step.
-      let undo = before;
-      if (outside === "inplace" && this.inplace?.deleted) {
-        const prior = JSON.parse(before);
-        remove(this.pg(prior), this.inplace.id);
-        undo = JSON.stringify(prior);
-      }
-      this.undos.push({ doc: undo, at: this.outsideNow });
-    }
-    // (merged back to where it started: no step at all)
-    else if (this.undos.at(-1)!.doc === after) { this.undos.pop(); stepped = false; }
-    if (this.undos.length > 200) this.undos.shift();
+    else stepped = this.step(before, after, merge, outside === "inplace", visit);
     this.redos = [];
     await this.change(d, by);
     this.selectEdge(this.edgeSel);
     this.gone();
     return stepped;
   }
+  // (an undo step for a change, or the last one's: whether one holds it)
+  private step(before: string, after: string, merge: boolean, inplace: boolean, visit?: Visit): boolean {
+    let stepped = true;
+    if (!merge || !this.undos.length) {
+      // A note retained only for an edit in progress was absent before this step.
+      let undo = before;
+      if (inplace && this.inplace?.deleted) {
+        const prior = JSON.parse(before);
+        remove(this.pg(prior), this.inplace.id);
+        undo = JSON.stringify(prior);
+      }
+      this.undos.push({ doc: undo, at: this.outsideNow });
+      if (visit) visit.step = this.undos.at(-1);
+    }
+    // (merged back to where it started: no step at all)
+    else if (this.undos.at(-1)!.doc === after) { this.undos.pop(); stepped = false; if (visit) visit.step = undefined; }
+    if (this.undos.length > 200) this.undos.shift();
+    return stepped;
+  }
+  private joins(visit: Visit) { return !!visit.step && this.undos.at(-1) === visit.step; }
+  /** What is typed and not kept yet (typing.ts). */
+  readonly due = new Set<Typing>();
+  /** The document as it is typed, for the host to keep: nothing is drawn (mount.ts). `aside`: only given to the store. */
+  onTyped: (d: BoardDoc, aside: boolean) => void = () => {};
+  // (something kept as it was typed isn't drawn yet; the change being drawn)
+  private undrawn = false;
+  private making: BoardDoc | null = null;
+  /** Code kept as it is typed, not run: the item's, and what it was (none: it had none). */
+  held: { id: string; code?: string } | null = null;
+  /** Keep a change as it is typed: in the document and the store at once, one undo step with the `visit`'s others,
+   * nothing drawn again and no code run (the next commit does both). False: not now, a change being drawn or something
+   * dragged; if the page is `going`, it is given to the store all the same, over that change ("aside"). */
+  keepTyped(f: (d: BoardDoc) => void, visit: Visit, going = false, inplace = false): boolean | "aside" {
+    const cur = this.doc();
+    if (this.leaving || !cur) return false;
+    const aside = this.pending > 0 || this.moving;
+    if (aside && !going) return false;
+    const before = JSON.stringify((this.pending && this.making) || cur), d = JSON.parse(before) as BoardDoc, held = this.held;
+    f(d);
+    if (aside) this.held = held;
+    const after = JSON.stringify(d);
+    if (after !== before) {
+      if (!aside) { this.step(before, after, this.joins(visit), inplace, visit); this.redos = []; this.undrawn = true; this.failed = null; }
+      this.onTyped(d, aside);
+    }
+    return aside ? "aside" : true;
+  }
+  /** The page shown was changed elsewhere (`was` → `now`): code of the item being written that was changed there runs, or
+   * waits, as theirs, not as it is held here. */
+  heldFrom(was: BoardPage, now: BoardPage) {
+    const h = this.held, code = (p: BoardPage) => (find(p, h!.id)?.node as DocNote | undefined)?.code;
+    if (h && code(was) !== code(now)) this.held = { id: h.id, code: code(now) };
+  }
   /** What is being written where it is, kept in the document (writing it
    * ends), and every change made until now given to the host to keep: before
    * the board is downloaded, or left. */
   async keepWriting() {
     await this.inplace?.end();
+    if (this.panelDone) this.close();
     await this.arriving();
     await this.changing;
   }
@@ -449,7 +506,7 @@ export class Editor {
   /** What is being written in an item that isn't on the incoming page (deleted elsewhere): the item as it was, to stay; null: none. */
   writingGone(page: BoardPage): DocNode | null {
     const w = this.inplace, cur = this.doc();
-    if (!w?.active || !w.typed || !cur || find(page, w.id)) return null;
+    if (!w?.active || !(w.typed || w.wrote) || !cur || find(page, w.id)) return null;
     return find(this.pg(cur), w.id)?.node ?? null;
   }
   // (the settings undo leaves as they are: the toolbar's tools)
@@ -460,13 +517,16 @@ export class Editor {
   }
 
   /** Nothing selected, no note open (another page is shown). */
-  clear() { this.select(null); this.selectEdge(null); this.close(); }
+  clear() { this.close(); this.select(null); this.selectEdge(null); }
   /** Another document is shown: what is being written belonged to the one
    * before, and is dropped, not kept in this one (CORR-A48-4); nothing
    * selected, no panel open. */
   drop() {
     this.inplace?.abandon();
     this.inplace = null;
+    this.panelDone = null;
+    this.undrawn = false;
+    this.held = null;
     this.clear();
   }
   private select(ids: string | string[] | null) {
@@ -1116,31 +1176,60 @@ export class Editor {
     // (the arrow it is of, wherever it is in the list by now: took; gone meanwhile, made again)
     const page = this.edgePage(d).id, wasPaged = !!d.pages?.length;
     const at = () => this.edgeSel ?? -1;
+    // (its label is kept as it is typed (typing.ts): `label0`, what the document has of it from here; Cancel puts back what
+    // it was. Not once another writer has changed it too: then as Done puts them together)
+    const visit: Visit = {}, field = $<HTMLInputElement>(".be-label");
+    let label0 = e.label ?? "";
+    const relabel = (d: BoardDoc, to: string) => {
+      const x = this.pg(d).edges?.[at()];
+      if (!x || (x.label ?? "") !== label0) return;
+      if (to) x.label = to; else delete x.label;
+      label0 = to;
+    };
+    const typing = new Typing((going) => {
+      const was = label0, r = this.keepTyped((d) => relabel(d, field.value.trim()), visit, going);
+      if (r !== true) label0 = was;
+      return r === true;
+    }, this.due);
+    let composing = false;
+    field.addEventListener("compositionstart", () => { typing.now(); typing.stop(); composing = true; });
+    field.addEventListener("compositionend", () => { composing = false; typing.touch(); });
+    field.addEventListener("input", () => { if (!composing) typing.touch(); });
+    const cancel = () => {
+      typing.stop();
+      this.panelDone = null;
+      this.close();
+      if (label0 !== (e.label ?? "")) this.commit((d) => relabel(d, e.label ?? ""), true, true, "inplace", "person", visit);
+    };
     const done = () => {
-      const i = at(), label = $<HTMLInputElement>(".be-label").value.trim(), arrow = $<HTMLSelectElement>(".be-arrow").value, line = $<HTMLSelectElement>(".be-line").value;
+      typing.stop();
+      this.panelDone = null;
+      const i = at(), label = field.value.trim(), arrow = $<HTMLSelectElement>(".be-arrow").value, line = $<HTMLSelectElement>(".be-line").value;
       this.close();
       this.commit((d) => {
         const pg = this.pg(d);
         if (i < 0 && this.edgePage(d).id !== page && !!d.pages?.length === wasPaged) return;
         let x = pg.edges?.[i] as DocEdge | undefined;
-        if (!x) { if (!find(pg, e.from) || !find(pg, e.to)) return; (pg.edges ??= []).push((x = { ...e })); }
+        if (!x) { if (!find(pg, e.from) || !find(pg, e.to)) return; (pg.edges ??= []).push((x = { ...e })); if (label0) x.label = label0; else delete x.label; }
         const set = (k: "label" | "arrow" | "line", v: string) => { if (v) (x as any)[k] = v; else delete x[k]; };
-        if (label !== (e.label ?? "")) set("label", typedOver("label", e.label ?? "", label, x.label ?? ""));
+        if (label !== label0) set("label", typedOver("label", label0, label, x.label ?? ""));
         if (arrow !== (e.arrow ?? "")) set("arrow", arrow);
         if (line !== (e.line ?? "")) set("line", line);
         if (reversed) [x.from, x.to] = [x.to, x.from];
-      });
+      }, true, true, "inplace", "person", visit);
     };
-    const del = () => { const i = at(); this.close(); if (i >= 0) this.deleteEdge(i); };
+    // (closed some other way, Edit left or the page about to be: what is typed stays)
+    this.panelDone = done;
+    const del = () => { const i = at(); typing.stop(); this.panelDone = null; this.close(); if (i >= 0) this.deleteEdge(i); };
     $(".be-done").onclick = done;
-    $(".be-cancel").onclick = () => this.close();
+    $(".be-cancel").onclick = cancel;
     $(".be-del").onclick = del;
     p.addEventListener("keydown", (k) => {
       k.stopPropagation();
-      if (k.key === "Escape") this.close();
+      if (k.key === "Escape") cancel();
       else if (k.key === "Enter" && !(k.target instanceof HTMLSelectElement)) { k.preventDefault(); done(); }
     });
-    $<HTMLInputElement>(".be-label").focus();
+    field.focus();
   }
 
   private deleteEdge(src: number) {
@@ -1309,8 +1398,8 @@ export class Editor {
   /** A question's answer, or its note (the reader's own words), as the
    * reader gave it with its controls (null: removed); one step to undo, in
    * Edit or not: answering is not editing the board's design. */
-  answer(id: string, patch: { answer?: AskAnswer | null; note?: string | null }) {
-    return this.commit((d) => {
+  answer(id: string, patch: { answer?: AskAnswer | null; note?: string | null }, going = false) {
+    const f = (d: BoardDoc) => {
       const n = find(this.pg(d), id)?.node;
       if (n?.kind !== "ask") return;
       // (only what the question takes: an answer it refuses, a note past the length an answer may have, not kept, HARD-448-1)
@@ -1324,7 +1413,9 @@ export class Editor {
         if (v === null || v === undefined) delete n[k];
         else (n as any)[k] = v;
       }
-    }, false, true, "answer");
+    };
+    // (the page `going`: kept at once, its field left as it is)
+    return going ? Promise.resolve(this.keepTyped(f, {}, true)) : this.commit(f, false, true, "answer");
   }
 
   /** A question's answer checked: the answer kept, with its attempt counted
@@ -1368,9 +1459,10 @@ export class Editor {
     // (the page leaving: nothing new is written)
     if (this.leaving) return;
     this.close();
-    const s: InPlace = new InPlace(this.host, id, fresh, () => {
+    const s: InPlace = new InPlace(this.hostFor(id, { step: fresh ? this.undos.at(-1) : undefined }), id, fresh, () => {
       if (this.inplace !== s) return;
       this.inplace = null;
+      this.held = null;
       this.select(this.selected); // (its resize handle back)
     });
     if (!s.start(at)) return;
@@ -1378,13 +1470,17 @@ export class Editor {
     this.select(id);
   }
   // what editing in place needs of the editor
-  private get host(): InPlaceHost {
+  private hostFor(item: string, visit: Visit): InPlaceHost {
     const ed = this;
     return {
       board: this.board,
       doc: () => this.doc(),
       node: (d, id) => (find(this.pg(d), id)?.node as DocNote | DocGroup | undefined) ?? null,
-      commit: (f, merge) => this.commit(f, merge, true, "inplace"),
+      commit: (f, its) => this.commit(f, false, true, "inplace", "person", its ? visit : undefined),
+      keep: (f, going) => this.keepTyped(f, visit, going, true),
+      holdCode: (code) => { if (this.held?.id !== item) this.held = { id: item, code }; },
+      heldCode: () => (this.held?.id === item ? this.held : null),
+      due: this.due,
       remove: (d, id) => remove(this.pg(d), id),
       run: (id) => this.onRun?.(id),
       highlight: (id) => this.highlight?.(id) ?? null,
@@ -1499,7 +1595,9 @@ export class Editor {
     this.unplace = () => { vv?.removeEventListener("resize", fit); vv?.removeEventListener("scroll", fit); };
   }
 
+  private panelDone: (() => void) | null = null; // (an arrow's panel: what is typed in it, kept)
   private close() {
+    this.panelDone?.();
     this.inplace?.end();
     this.unplace?.();
     this.unplace = null;

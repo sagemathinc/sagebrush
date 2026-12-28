@@ -686,6 +686,14 @@ note) edits an item where it is (web/board/inplace.ts):
   (Shift+Enter keeps the change, runs it, and stays), its toolbar's changes
   and what is kept on leaving. A part left empty is taken off; a new note
   left empty is not kept, and leaves no undo step.
+- **What is typed is kept meanwhile** (web/board/typing.ts), as in a
+  notebook: half a second after the last key, at most two seconds after the
+  first one when the typing doesn't stop, and at once as the page goes or is
+  out of sight. The same for an arrow's label and the board's title, whose
+  Esc puts back what they were. It goes to the document and the store, in the
+  visit's one undo step; nothing is drawn, the fields and the caret are left
+  alone, what an input method is composing waits for it to end, and code
+  runs as it was until the item is left or run.
 - **The board keeps the element** while it is edited: laid out again (its
   code run, say), it is placed but not rebuilt, so its fields and output
   stay; it stays mounted wherever the camera goes. Its height follows its

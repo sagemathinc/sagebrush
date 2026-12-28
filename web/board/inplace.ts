@@ -11,6 +11,8 @@
 // { } (hide the code), + image, + code, + detail, + link, color, delete.
 // There is no Cancel: leaving (a click outside, Esc) keeps what was written,
 // and a whole visit is one undo step.  A part left empty is taken off.
+// What is typed is kept meanwhile too (typing.ts), with nothing of it drawn or
+// run until the item is left.
 
 import type { Board } from "./board";
 import { LANGUAGE_NAMES as LANGUAGES, getOwn, type BoardDoc, type DocGroup, type DocNote } from "./doc";
@@ -23,6 +25,7 @@ import { COLORS } from "./colors";
 import { mdWanted } from "../mdedit/option";
 import { TEXT_FIELDS } from "./merge";
 import { typedOver } from "./take";
+import { Typing } from "./typing";
 
 /** What a note uses of the new Markdown editor (web/notebook/md-editor.ts). By itself: that file's own types would bring
  *  the whole editor into the board's stricter type check. */
@@ -55,8 +58,17 @@ export interface InPlaceHost {
   doc(): BoardDoc | null;
   /** the item's node, in the page shown of a document */
   node(d: BoardDoc, id: string): DocNote | DocGroup | null;
-  /** apply a change (one undo step; with `merge`, one step with the one before): whether an undo step now holds it (null: nothing changed) */
-  commit(f: (d: BoardDoc) => void, merge: boolean): Promise<boolean | null>;
+  /** apply a change (one undo step; with `visit`, one step with what this writing of the item kept before, or with adding it) */
+  commit(f: (d: BoardDoc) => void, visit: boolean): Promise<boolean | null>;
+  /** keep a change as it is typed, one undo step with the visit's, nothing drawn (edit.ts `keepTyped`): false: not now;
+   * "aside": in the store only, the board being drawn (the page is `going`) */
+  keep(f: (d: BoardDoc) => void, going: boolean): boolean | "aside";
+  /** the item's code was `code` until it was kept as it is typed: that is what runs until the item is left or run */
+  holdCode(code: string | undefined): void;
+  /** the code that runs, where that isn't what the document has (null: it is) */
+  heldCode(): { code?: string } | null;
+  /** those with something typed and not kept yet */
+  due: Set<Typing>;
   remove(d: BoardDoc, id: string): void;
   /** run a code item (as its code is in the document) */
   run(id: string): void;
@@ -131,12 +143,17 @@ export class InPlace {
   // To keep typing, merge with the other writer's part again, not with the result of our own merge.
   private apart = new Map<string, { was: unknown; other: unknown }>();
   deleted = false; // retained for typing after a deletion elsewhere
-  private stepped = false; // whether this visit has an undo step (what it keeps next joins it)
+  /** something typed in this visit is kept already */
+  wrote = false;
+  private typing: Typing;
+  private before: any = null; // (what the fields said as an input method began: what is kept while it is at work)
   private ended = false;
   private ending: Promise<void> | null = null;
   private off: (() => void)[] = [];
 
-  constructor(private host: InPlaceHost, readonly id: string, private fresh: boolean, private onEnd: () => void) {}
+  constructor(private host: InPlaceHost, readonly id: string, private fresh: boolean, private onEnd: () => void) {
+    this.typing = new Typing((going) => this.keep(going), host.due);
+  }
 
   /** Still being edited (not left). */
   get active() { return !this.ended; }
@@ -260,7 +277,7 @@ export class InPlace {
   // there: it is fetched when an item is first written in, and takes over what is being written in the blocks meanwhile.
   private textEditor(value: string, past?: string[]): BlockEditor | MdText {
     const { board } = this.host, placeholder = this.group ? "Text (Markdown)" : "Text: Markdown, with math: $x^2$";
-    const wanted = !!this.host.mdEditor && mdWanted(), changed = () => { this.fit(); this.place(); };
+    const wanted = !!this.host.mdEditor && mdWanted(), changed = () => { this.fit(); this.place(); this.typing.touch(); };
     if (wanted && !mdModule) this.host.mdEditor!().then((m) => { mdModule = m; this.takeOver(); }, () => {}); // (offline: the blocks stay)
     this.past = [value];
     let t: BlockEditor | MdText;
@@ -353,7 +370,7 @@ export class InPlace {
     const fallback = (s: string) => (lang === "python" || lang === "cpython" || lang === "sage" ? highlightPython(s, lang === "sage") : esc(s));
     const paint = () => { pre.innerHTML = (this.host.highlight(this.id) ?? fallback)(ta.value); };
     ta.addEventListener("input", paint);
-    ta.addEventListener("input", () => this.refilter());
+    ta.addEventListener("input", () => { this.refilter(); this.typing.touch(); });
     ta.addEventListener("blur", () => setTimeout(() => { if (document.activeElement !== ta) this.closeCompleter(); }, 150));
     ta.addEventListener("keydown", (e) => {
       // (the completions listed: ↑/↓ choose, Tab or Enter take one, Esc closes the list, not the item)
@@ -897,10 +914,14 @@ export class InPlace {
     on(this.el, "paste", (e: ClipboardEvent) => this.paste(e), true);
     on(this.el, "keydown", keys);
     on(this.bar, "keydown", keys);
-    on(this.el, "input", () => { this.fit(); this.place(); });
+    on(this.el, "input", () => { this.fit(); this.place(); this.typing.touch(); });
     // (the new editor puts its caret just after it has the focus)
     on(this.el, "focusin", (e: FocusEvent) => { if ((e.target as Element).closest(".me")) requestAnimationFrame(() => this.reveal()); else this.reveal(); });
-    for (const t of ["compositionstart", "compositionend"]) on(this.el, t, () => { this.composing = t === "compositionstart"; if (!this.composing) setTimeout(() => this.takeOver(), 0); });
+    for (const t of ["compositionstart", "compositionend"]) on(this.el, t, () => {
+      this.composing = t === "compositionstart";
+      this.before = this.composing ? this.fields() : null;
+      if (!this.composing) { this.typing.touch(); setTimeout(() => this.takeOver(), 0); }
+    }, t === "compositionstart");
     const vv = window.visualViewport;
     if (vv) for (const t of ["resize", "scroll"]) on(vv, t, () => { this.place(); this.reveal(); });
     on(window, "resize", () => this.place());
@@ -1005,6 +1026,11 @@ export class InPlace {
   private fill(d: BoardDoc, n: any) {
     const v = (el: HTMLInputElement | HTMLTextAreaElement | null) => (el?.value ?? "").trim();
     const set = (k: string, val: string | boolean | undefined) => { if (val) n[k] = val; else delete n[k]; };
+    if (this.before) {
+      for (const k of FIELDS) if (k in this.before) n[k] = this.before[k]; else delete n[k];
+      if (this.pic) (d.images ??= {})[this.pic.key] ??= { w: this.pic.info.w, h: this.pic.info.h };
+      return;
+    }
     set("title", v(this.title));
     set("text", this.text.value.trim());
     set("color", this.color);
@@ -1023,17 +1049,37 @@ export class InPlace {
 
   /** Keep what is written: the visit's undo step, or part of it. */
   private async save() {
-    const r = await this.host.commit((d) => {
+    this.typing.stop();
+    await this.host.commit((d) => {
       const n = this.host.node(d, this.id);
       if (n) { this.apply(d, n); this.known(n); }
-    }, this.fresh || this.stepped);
-    if (r !== null) this.stepped = r;
+    }, true);
+  }
+  /** What is typed so far, kept while it is being written (typing.ts): the fields, the caret and an input method's work are
+   * left alone, and nothing is drawn or run. */
+  private keep(going: boolean): boolean {
+    if (this.ended) return true;
+    const { had, said } = this, apart = new Map(this.apart), typed = this.typed;
+    const r = this.host.keep((d) => {
+      const n = this.host.node(d, this.id) as DocNote | null;
+      if (!n) return;
+      const code = n.code;
+      this.apply(d, n);
+      // (all of its code taken out: a code item still, while it is being written)
+      if (this.hasCode && code !== undefined && n.code === undefined) n.code = "";
+      if (n.code !== code) this.host.holdCode(code);
+      this.known(n);
+    }, going);
+    // (not in the document: what is known of it is as before)
+    if (r !== true) { this.had = had; this.said = said; this.apart = apart; return false; }
+    if (typed) this.wrote = true;
+    return true;
   }
 
   /** Run its code as it is written (Shift+Enter, ▶): kept, then run. */
   async run() {
     if (!this.hasCode) return;
-    const d = this.host.doc(), before = d && (this.host.node(d, this.id) as DocNote | null)?.code, c = this.codeNow();
+    const d = this.host.doc(), held = this.host.heldCode(), before = held ? held.code : d && (this.host.node(d, this.id) as DocNote | null)?.code, c = this.codeNow();
     await this.save();
     // (changed code runs as the board is laid out again; unchanged, it is run here)
     if (c && c === before) this.host.run(this.id);
@@ -1042,7 +1088,7 @@ export class InPlace {
   private del() {
     this.close();
     this.ending = (async () => {
-      await this.host.commit((d) => this.host.remove(d, this.id), this.fresh || this.stepped);
+      await this.host.commit((d) => this.host.remove(d, this.id), true);
       this.finish();
     })();
   }
@@ -1067,7 +1113,9 @@ export class InPlace {
   }
 
   private close() {
+    this.before = null;
     if (!(this.text instanceof BlockEditor)) { this.text.settle(); this.text.el.inert = true; } // (what an input method has goes in; no more is taken)
+    this.typing.stop();
     this.ended = true;
     for (const f of this.off) f();
     this.off = [];

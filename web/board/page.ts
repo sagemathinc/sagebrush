@@ -315,6 +315,8 @@ async function docSyncHere(w: Workspace) {
   });
 }
 const PENDING = "sagebrush-workspace-pending:", PENDING_UNREAD = "sagebrush-workspace-pending-unread:";
+/** A board's title typed here, by its id, until its file is renamed to follow. */
+const RETITLED = "sagebrush-board-retitled:";
 /** The largest save journaled as pending (characters of JSON): a larger board is kept by the workspace alone, and a pending value larger than this isn't ours to parse (LIMIT-12C-4). */
 const PENDING_MAX = 8 * 2 ** 20;
 /** A new board in the workspace, `/<title>.board.json` (the first free name): its id.
@@ -866,6 +868,7 @@ function boardRenameSoon(id: string, title: unknown) {
   boardRenameTimer = setTimeout(async () => {
     const w = ws;
     if (!w) return;
+    try { localStorage.removeItem(RETITLED + id); } catch {}
     // (a conflict: the board written, moved or replaced since it was read; asked again from the start, at most three
     // times, so a save of this page's own in between still renames, and another's newer title renames nothing)
     for (let tries = 0; tries < 3; tries++) {
@@ -1787,7 +1790,14 @@ const host: BoardHost = {
   exportHtml: (d, o) => exportHtml(d, o),
   // (a title changed by an edit on this page: its file renamed to follow; a change from elsewhere, an agent's write
   // or another tab's, is never a rename: CI on #531)
-  titleEdited: (t) => { if (local && ws) boardRenameSoon(source.slice(6), t); },
+  // (`from`, what it was: it is still being typed, and the file renamed once it's done; the page closed before that, at
+  // the next opening: RETITLED)
+  titleEdited: (t, from) => {
+    if (!local || !ws) return;
+    const id = source.slice(6);
+    try { if (from === t) localStorage.removeItem(RETITLED + id); else localStorage.setItem(RETITLED + id, t); } catch {}
+    if (from === undefined) boardRenameSoon(id, t);
+  },
   // (an exported file is itself the saved board: Ctrl/Cmd+S is the browser's, CORR-2C4-1)
   saveKey: !file,
   savedElsewhere: () => !!editCh,
@@ -1854,6 +1864,27 @@ if (openAsFailed && host.store) {
 }
 const mounted = mountBoard(document.getElementById("board")!, host);
 mountedYet = true;
+// The page going, or out of sight: what was being typed is given to be saved by now (typing.ts), so all that isn't saved
+// yet is put where it is at once. A save has its pending copy in localStorage already (wsSave); under the board journal it
+// has none, as a save can't end once the page is gone: made here, taken up at the next load as any (journalLoad), and
+// dropped if the page stays and its saves end. In a frame: sent to the host now, not with the next edits.
+const keepAtOnce = () => {
+  editCh?.flush();
+  const last = journalOn ? wsLatest.get(wsEpoch) : undefined;
+  if (!last) return;
+  const id = source.slice(6), text = JSON.stringify(last);
+  if (text.length > PENDING_MAX) return;
+  try { localStorage.setItem(PENDING + id, `${SESSION}:${wsSeq}:${wsRev}\n${text}`); } catch { return; }
+  void wsWriting.then(() => { if (!wsLatest.size && !wsRefused) dropPending(id, SESSION + ":"); });
+};
+addEventListener("pagehide", keepAtOnce);
+document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden") keepAtOnce(); });
+// (a title being typed as the page was closed: its file, if that is still its title, follows it now)
+if (local) void mounted.opened.then(wsFlush).then(() => {
+  const id = source.slice(6), to = localStorage.getItem(RETITLED + id);
+  if (to === null) return;
+  if (wsAt?.title === to) boardRenameSoon(id, to); else localStorage.removeItem(RETITLED + id);
+}).catch(() => {});
 // (for the page whose pane this is in, of this very origin: Activity)
 if (q.get("embed") === "1") (window as any).sagebrushBoard = { tab: TAB, kernel: mounted.kernel, stop: mounted.stop };
 // (in a page's pane: that the board is drawn, for it to take its "Opening…" away)

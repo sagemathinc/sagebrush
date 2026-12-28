@@ -11,7 +11,7 @@ const fields = {};
 globalThis.document = Object.assign(new EventTarget(), {
   body: { append() {} },
   createElement: () => Object.assign(new EventTarget(), {
-    style: {}, remove() {}, querySelector: k => fields[k] ??= { focus() {} },
+    style: {}, remove() {}, querySelector: k => fields[k] ??= Object.assign(new EventTarget(), { focus() {} }),
   }),
 });
 const { Editor } = await import("./edit.ts");

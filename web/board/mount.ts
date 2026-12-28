@@ -55,6 +55,7 @@ import { Toolbar, defaultTools } from "./toolbar";
 import { PenRow } from "./pen";
 import { effect } from "@preact/signals-core";
 import { Editor, type EditSource, menuKey, tidy } from "./edit";
+import { Typing } from "./typing";
 import { deployedText, lastDeploy } from "../deploys";
 import { findIndex, findIn, textRanges, type FindEntry } from "./find";
 import { printSheets, type Sheet, type PrintOptions } from "./print";
@@ -178,8 +179,9 @@ export interface BoardHost {
    * `outputs`, the slow items' outputs computed here (BoardCode.carry()) */
   exportHtml?(d: BoardDoc, o?: { python?: boolean; outputs?: CachedOutputs[]; carried?: (site?: string) => void }): Promise<string>;
   /** an edit made on this page changed the board's title (never a change from elsewhere, nor a load): the board page
-   * renames its file to follow (William's B2) */
-  titleEdited?(title: string): void;
+   * renames its file to follow (William's B2).  `from`: it is still being typed, and was this before (the
+   * same: put back) */
+  titleEdited?(title: string, from?: string): void;
   /** whether Ctrl/Cmd+S downloads the board as HTML (default); false: the
    * key is left to the browser, as on a page that is itself a saved board
    * (an exported file), whose ⋯ menu still downloads it again */
@@ -574,6 +576,9 @@ export function mountBoard(root: HTMLElement, host: BoardHost) {
     return knownItems ? codeDigest(...args) : Promise.resolve(null);
   }
   async function gateSync(d: BoardDoc, order: CodeCell[], by: EditSource | "load", rememberOnly = false) {
+    // (code being written is kept as it is typed, and runs as it was until its item is left or run)
+    const held = editor.held;
+    if (held) order = order.flatMap((c) => (c.item !== held.id || c.page !== pageIx ? [c] : held.code === undefined ? [] : [{ ...c, code: held.code }]));
     const cells = withPreviews(d, order, byPage), mode = d.mode ?? "python", gate = host.codeGate;
     let digest: string | null = null;
     if (gate) {
@@ -668,7 +673,8 @@ export function mountBoard(root: HTMLElement, host: BoardHost) {
       try { math = await mathModule; } catch (e) { mathModule = null; console.warn("board: its math isn't drawn, KaTeX couldn't be loaded:", e); }
       if (over()) return false;
     }
-    if (!view && !replacing && doc !== again) return false;
+    // (what was kept as it was typed meanwhile is the same board, not drawn: this drawing is of it)
+    if (!view && !replacing && doc !== again) return doc && doc === typedDoc ? show(doc, false, ifStill, by) : false;
     // (a document from elsewhere, fenced: an edit made here while it awaited its pictures or KaTeX wins; it stands
     //  down.  From here to the end, nothing is awaited)
     if (ifStill && !ifStill()) return false;
@@ -818,6 +824,16 @@ export function mountBoard(root: HTMLElement, host: BoardHost) {
     const node = (n: any): any => (n.kind === "group" ? { ...n, children: n.children.map(node) } : flipped.has(n.id) && n.code !== undefined ? { ...n, hideCode: !n.hideCode } : n);
     return { ...v, nodes: (v.nodes ?? []).map(node) };
   }
+  // (a question's field being written in as the page goes, or is out of sight: as if it had been left)
+  let going = false;
+  const keepAnswer = () => {
+    const f = document.activeElement;
+    if (!f || !root.contains(f) || !f.matches(".board-ask-text, .board-ask-number")) return;
+    going = true;
+    try { f.dispatchEvent(new Event("change")); } finally { going = false; }
+  };
+  on(window, "pagehide", keepAnswer);
+  on(document, "visibilitychange", () => { if (document.visibilityState === "hidden") keepAnswer(); });
   // (a question answered with its controls: kept in the document, as any
   // change; not in a version being looked at, which is not the document)
   const answer = (id: string, patch: { answer?: AskAnswer | null; note?: string | null }) => {
@@ -831,7 +847,7 @@ export function mountBoard(root: HTMLElement, host: BoardHost) {
       if (board.askDecided.get(k)?.chosen === "") board.askDecided.set(k, { chosen: "" });
       else { board.askDecided.delete(k); decidedSigs.delete(k); }
     }
-    answering = editor.answer(id, patch).catch(fail);
+    answering = editor.answer(id, patch, going).catch(fail);
   };
   board.onAnswer = answer;
   // (a question's answer checked: its check run in the board's interpreter,
@@ -1589,30 +1605,41 @@ export function mountBoard(root: HTMLElement, host: BoardHost) {
   }).catch(fail);
 
   // editing, and keeping what was edited
-  const editor = new Editor(board, () => doc, async (d, by = "person") => {
+  // (the document as last kept while it was being typed, and as it was before that: TimeTravel's version before the edit)
+  let typedDoc: BoardDoc | null = null, typedFrom: BoardDoc | null = null;
+  const notKept = (e: any) => { unkept = e; say(`**Not kept in this browser:** ${String(e?.message ?? e)}. Download the board (File) to keep it.`); };
+  // (`kept`: the store has it already, as it was typed: only drawn)
+  const editor = new Editor(board, () => doc, async (d, by = "person", kept = false) => {
     // (an edit, an agent's say, while a version is looked at: the board as it is)
     closeTimeTravel(false);
     notice = "";
-    const prev = doc, g = loadGen;
+    const prev = doc, g = loadGen, from = typedFrom ?? prev;
     // (not drawn, the board destroyed meanwhile: the edit is still saved; another board loaded: not)
     if (!(await show(d, false, undefined, by))) {
       if (destroyed && g === loadGen) {
         // (and a version of it: recorded before the history is closed, CORR-54B-2)
-        const kept = cleanDoc(d);
-        try { host.store?.save(kept); } catch {}
+        const last = cleanDoc(d);
+        try { host.store?.save(last); } catch {}
         if (host.noVersions?.()) return;
-        if (!remembered && prev && prev !== replaced) toRecord.push(prev);
+        if (!remembered && from && from !== replaced) toRecord.push(from);
         remembered = true;
-        toRecord.push(kept);
+        toRecord.push(last);
       }
       return;
     }
     // (the document as shown: its pictures' bytes are kept apart, by the
     // host's images; not kept, said, HARD-7F9-1)
-    try { host.store?.save(doc!); unkept = null; } catch (e: any) { unkept = e; say(`**Not kept in this browser:** ${String(e?.message ?? e)}. Download the board (File) to keep it.`); }
-    if (!unkept && (prev?.title ?? "") !== (doc!.title ?? "")) host.titleEdited?.(doc!.title ?? "");
+    if (!kept || unkept) try { host.store?.save(doc!); unkept = null; } catch (e: any) { notKept(e); }
+    if (!unkept && (from?.title ?? "") !== (doc!.title ?? "")) host.titleEdited?.(doc!.title ?? "");
     remember(prev);
   }, (d) => pageOf(d, pageIx));
+  // (what is being typed: in the document and the store, nothing drawn; `aside`: a change is being drawn as the page goes,
+  //  and the store has both)
+  editor.onTyped = (d, aside) => {
+    const next = cleanDoc(d);
+    if (!aside) { typedFrom ??= doc; doc = typedDoc = next; }
+    try { host.store?.save(next); if (!aside) unkept = null; } catch (e: any) { notKept(e); }
+  };
   editor.isActive = mine;
   editor.which = () => loadGen;
   // a document from elsewhere (the store's: another person's change, or the
@@ -1650,6 +1677,7 @@ export function mountBoard(root: HTMLElement, host: BoardHost) {
         paused = true;
         $("runpaused").title = "This board was changed elsewhere: its new and changed code hasn't run yet";
       }
+      editor.heldFrom(pageOf(m.base ?? prev, pageIx), pageOf(m.theirs ?? d, m.theirs ? pageAfter(m.theirs).index : index));
       const fence = from?.with ? () => doc === prev && editor.isStill : undefined;
       if (!(await show(d, false, fence, "elsewhere", from?.asRead ?? given))) {
         paused = wasPaused;
@@ -1678,13 +1706,27 @@ export function mountBoard(root: HTMLElement, host: BoardHost) {
     titleEl.replaceChildren(input);
     input.focus();
     input.select();
-    let done = false;
+    let done = false, put = doc.title ?? "", composing = false;
+    // (kept as it is typed (typing.ts), its file renamed once it is done; Esc puts back what it was)
+    const first = put, visit = {}, to = (t: string) => (d: BoardDoc) => { if (t) d.title = t; else delete d.title; };
+    const typing = new Typing((going) => {
+      const t = input.value.trim();
+      if (!t || t === put || (doc?.title ?? "") !== put) return true;
+      if (editor.keepTyped(to(t), visit, going) !== true) return false;
+      host.titleEdited?.((put = t), first);
+      return true;
+    }, editor.due);
+    input.addEventListener("compositionstart", () => { typing.now(); typing.stop(); composing = true; });
+    input.addEventListener("compositionend", () => { composing = false; typing.touch(); });
+    input.addEventListener("input", () => { if (!composing) typing.touch(); });
     const finish = (keep: boolean) => {
       if (done) return;
       done = true;
-      const t = input.value.trim(), was = doc?.title ?? "";
-      titleEl.textContent = keep ? t : was;
-      if (keep && t !== was) editor.commit((d) => { if (t) d.title = t; else delete d.title; });
+      typing.stop();
+      const was = doc?.title ?? "", t = keep ? input.value.trim() : was === put ? first : was;
+      titleEl.textContent = t;
+      if (t !== was || put !== first) editor.commit(to(t), true, true, undefined, "person", visit);
+      if (put !== first) { if (!keep) host.titleEdited?.(first, first); else if (t === was) host.titleEdited?.(t); }
     };
     input.onkeydown = (e) => {
       e.stopPropagation();
@@ -2760,6 +2802,7 @@ export function mountBoard(root: HTMLElement, host: BoardHost) {
     historyReady = null;
     boardHistory = null;
     remembered = false;
+    typedFrom = null;
     replaced = doc;
     // (the versions it was yet to record: the one before's, recorded there before it is closed)
     const pending = toRecord.splice(0), from = recordedFrom;
@@ -2796,6 +2839,7 @@ export function mountBoard(root: HTMLElement, host: BoardHost) {
     recordedFrom = d;
   };
   function remember(prev?: BoardDoc | null, between?: BoardDoc) {
+    if (typedFrom) [prev, typedFrom] = [typedFrom, null];
     if (host.noVersions?.()) return;
     if (!remembered && prev && prev !== replaced) toRecord.push(prev);
     remembered = true;
