@@ -84,28 +84,48 @@ export function agentEnv(env: Record<string, string | undefined> = process.env):
  *  the conversation (false: none waits with that text), so whatever it answers after has it; `request`: a new request's
  *  answer began; `work`: the agent said or did something. */
 export function steerReads() {
-  type Steer = { read: () => void; text?: string };
+  type Steer = { read: () => void; text?: string; onConfirmation?: boolean };
+  const pending: Steer[] = [];
   let given: Steer[] = [], next: Steer[] = [], now: Steer[] = [];
-  // (said to be in the conversation before the program's answer that it took them was read here; worked: and answered)
-  let early: { text: string; worked: boolean }[] = [];
   return {
-    /** `sure`: it's in the request being made. */
-    add(read?: () => void, text?: string, sure = false) {
-      if (!read) return;
-      const e = early.find((x) => x.text === text);
-      if (e) early = early.filter((x) => x !== e);
-      if (e?.worked) read(); else (e || sure ? now : given).push({ read, text });
+    // Codex can confirm the message and even act on it before turn/steer replies.
+    // Listen from the start, but only include accepted messages in step().
+    sending(text: string, read: () => void, onConfirmation: boolean) {
+      const x = { text, read, onConfirmation };
+      pending.push(x);
+      return (accepted: boolean) => {
+        const i = pending.indexOf(x);
+        if (i < 0) return true; // already confirmed, even if the program exited before replying
+        pending.splice(i, 1);
+        if (accepted) given.push(x);
+        return accepted;
+      };
+    },
+    add(read?: () => void, text?: string) { if (read) given.push({ read, text }); },
+    inPrompt(read: (() => void) | undefined, onConfirmation: boolean) {
+      if (read) now.push({ read, onConfirmation });
     },
     took(text: string): boolean {
-      for (const l of [next, given]) { const i = l.findIndex((x) => x.text === text); if (i >= 0) { now.push(...l.splice(i, 1)); return true; } }
-      early.push({ text, worked: false });
+      for (const l of [next, given, pending]) {
+        const i = l.findIndex((x) => x.text === text);
+        if (i < 0) continue;
+        const [x] = l.splice(i, 1);
+        if (x.onConfirmation) x.read(); else now.push(x);
+        return true;
+      }
       return false;
+    },
+    // A single new prompt can contain both the person's words and other agents' messages.
+    prompt() {
+      const confirmed = now.filter((x) => x.onConfirmation);
+      now = now.filter((x) => !x.onConfirmation);
+      for (const x of confirmed) x.read();
     },
     step() { next.push(...given); given = []; },
     next() { if (!next.length) next.push(...given.splice(0, 1)); },
     request() { now.push(...next); next = []; },
     /** some that the agent isn't known to have yet */
-    waits: () => given.length + next.length + now.length > 0,
-    work() { const r = now; now = []; for (const e of early) e.worked = true; for (const x of r) x.read(); },
+    waits: () => pending.length + given.length + next.length + now.length > 0,
+    work() { const r = now; now = []; for (const x of r) x.read(); },
   };
 }
