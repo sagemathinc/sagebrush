@@ -352,7 +352,8 @@ test("a terminal event at the end of a step is the last row, with requested time
     "[t, y, te] = ode113(@(t, y) 1, [0 .125 1], 1, odeset('MaxStep', .0625, 'Events', @(t, y) deal(t - .125, 1, 0))); fprintf('%g ', t, y, te)",
   ].join("\n"));
   assert.equal(r.status, 0, r.err);
-  assert.equal(r.out, "0 0.125 1 1.125 0.125 1.125 \n".repeat(7) + "0 0.125 1 1.125 0.125 ");
+  // (ode45 and ode23, the first two, have it in te and ye only: their solver, lib/_matlab_rk.py, gives tspan's times alone)
+  assert.equal(r.out, "0 1 0.125 1.125 \n".repeat(2) + "0 0.125 1 1.125 0.125 1.125 \n".repeat(5) + "0 0.125 1 1.125 0.125 ");
 });
 
 test("deval at sol.x(end) of a solution in single, where that lies beyond the interval; farther points are refused", () => {

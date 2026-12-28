@@ -9,7 +9,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { evaluate, growthLimit, producerProblems, recordProblems, strictParse, measureFiles,
   examplesFiles, testedTransition, gateInputs, TOOLCHAIN, MAX_DEPTH, overCap, sha256,
-  CONTENT_BUNDLES, CONTENT_ALLOWANCE, limitOf, welcomeDirs, targetBranch, LATEX_BUNDLES, latexLimit, isLatexChunk, latexChunkLimit, latexFiles, isPackModule, PACKS_FILE, loadLatexRecipe, tracksLatexRecipe, recipeSha256, measure, makeRecord } from "./size-measure.mjs";
+  CONTENT_BUNDLES, CONTENT_ALLOWANCE, limitOf, welcomeDirs, targetBranch, LATEX_BUNDLES, latexLimit, isLatexChunk, latexChunkLimit, latexFiles, PAGE_BUNDLES, pageAsks, isPackModule, PACKS_FILE, loadLatexRecipe, tracksLatexRecipe, recipeSha256, measure, makeRecord } from "./size-measure.mjs";
 
 // (the runner's own event never reaches these cases: on a push to track/*, GITHUB_REF made an event without a ref, like
 // the push case below, a change into a track, which then needed origin/master in the case's scratch repository)
@@ -365,6 +365,72 @@ assert(overCap("record", 262145, 262144));
 assert.equal(overCap("record", 262144, 262144), null);
 assert.equal(gateInputs(["scripts/size-measure.mjs"]).length, 1);
 assert.equal(gateInputs(["README.md"]).length, 0);
+
+// The Agents page: its start (the HTML and what it names) raw and gzip, and a row for each file it fetches later. Built
+// trees, measured as the gate does: measure(), records, evaluate.
+{
+  assert.deepEqual(PAGE_BUNDLES, ["page/start", "page/start.gzip"]);
+  assert.deepEqual(pageAsks(`<!-- <script src="/gone.js"></script> --><link rel="modulepreload" href="./a.js"><link rel="alternate Stylesheet " href='../s.css?v=1'>
+    <link rel="icon" href="/icon.png"><link rel="expect" href="#note"><script>x = '<script src="/no.js">'</script><script src="https://other.example/x.js"></script>
+    <style>a { background: url(/b.png) }</style><script type="module" src="/agents/a.js"></script><script async src=t.js></script>`, "/agents/"),
+    { all: ["/agents/a.js", "/s.css", "/agents/t.js"], run: ["/agents/a.js", "/agents/t.js"] }, "each file once, however its address is written");
+  const H = "0123456789abcdef", MAIN = `agents/agents-${H}.js`, inline = "early();\n", trees = [];
+  const html = (more = "") => `<style>${"s".repeat(40)}</style><script>\n${inline}</script><link rel="modulepreload" href="/${MAIN}">${more}<script type="module" src="/${MAIN}"></script>`;
+  const tree = (dist) => {
+    const d = mkdtempSync(join(tmpdir(), "size-page-"));
+    trees.push(d);
+    const files = { "web/dist/engine/latest.json": '{"id":"e"}', "web/dist/engine/e/manifest.json": '{"files":{}}', "build/cli/pyjs.cjs": "", "build/cli/lib.gen.js": "", "build/cli/packages.gen.js": "",
+      "packages/sagebrush/package.json": '{"version":"0.0.0"}', "scripts/build-id.mjs": 'export const libFiles = () => [];\nexport const buildId = () => "id";\n',
+      ...Object.fromEntries(Object.entries(dist).map(([f, text]) => ["web/dist/" + f, text])) };
+    for (const [f, text] of Object.entries(files)) { mkdirSync(join(d, f, ".."), { recursive: true }); writeFileSync(join(d, f), text); }
+    return d;
+  };
+  const sizes = async (dist) => Object.fromEntries(Object.entries((await measure(tree(dist))).sizes).filter(([k]) => k.startsWith("page/")));
+  const gate = async (base, merge) => compare(await sizes(base), await sizes(merge));
+  const over = async (base, merge, row, delta, what) => assert.deepEqual((await gate(base, merge)).problems.map((p) => p.slice(0, p.indexOf(" exceeds"))), [`${row}: growth +${delta}`], what);
+  try {
+    assert.deepEqual(await sizes({}), {}, "a build without the page: no rows");
+    assert.deepEqual(await sizes({ "index.html": '<script src="/sagebrush-app.js"></script>' }), {}, "another page at the root: no rows");
+    const main = "m".repeat(700), page = html();
+    const built = { "index.html": '<script src="/sagebrush-app.js"></script>', "agents/index.html": page, "agents/agents.js": main, [MAIN]: main, "agents/chats-early.js": inline, [`agents/notebook-sync-${H}.js`]: "n".repeat(30),
+      "agents/board.js": "b".repeat(20), "agents/fleet/host.js": "h".repeat(10), "agents/part.mjs": "p".repeat(5), "agents/late.css": "c".repeat(6), "agents/connect.md": "doc", "agents/build.json": "{}" };
+    const want = { "page/lazy/board": 20, "page/lazy/fleet/host": 10, "page/lazy/late.css": 6, "page/lazy/notebook-sync": 30, "page/lazy/part.mjs": 5,
+      "page/start": page.length + 700, "page/start.gzip": gz(Buffer.from(page)) + gz(Buffer.from(main)) };
+    assert.deepEqual(await sizes(built), want, "the script once, the copy and the inlined script not again");
+    // (the page at the site's root, /agents/ only a redirect to it, which may still preload the script: the same rows)
+    const moved = { ...built, "index.html": page, "agents/index.html": `<link rel="modulepreload" href="/${MAIN}"><meta http-equiv="refresh" content="0;url=/">` };
+    assert.deepEqual(await sizes(moved), want);
+    await over(built, { ...moved, "index.html": html(`<style>${"x".repeat(60000 - 15)}</style>`) }, "page/start", 60000, "growth that comes with the move");
+    // (one file under two addresses is one download)
+    const two = { ...built, "agents/index.html": page.replace(`href="/${MAIN}"`, `href="./agents-${H}.js"`) }, big = "m".repeat(60700);
+    await over(two, { ...built, "agents/agents.js": big, [MAIN]: big }, "page/start", 60000 + "/agents/".length - "./".length, "counted once on both sides");
+    // (a style sheet, its rel a list of words)
+    const styled = (n) => ({ ...built, "agents/index.html": html('<link rel="stylesheet " href="/agents/theme.css">'), "agents/theme.css": "t".repeat(n) });
+    await over(styled(1000), styled(61000), "page/start", 60000);
+    // (a file fetched later has its own row, whatever its name and kind)
+    const later = (start, n, f) => ({ ...built, "agents/agents.js": "m".repeat(start), [MAIN]: "m".repeat(start), ["agents/" + f]: "z".repeat(n) });
+    await over(later(100000, 90000, "start.js"), later(160000, 30000, "start.js"), "page/start", 60000, "a lazy start.js can't pay for the start");
+    for (const [f, row] of [["board.js", "board"], ["part.mjs", "part.mjs"], ["late.css", "late.css"], ["fast.wasm", "fast.wasm"]]) await over(later(700, 1000, f), later(700, 61000, f), "page/lazy/" + row, 60000);
+    // (a second script the page names is the start's, not a lazy file's)
+    const more = await sizes({ ...built, "agents/index.html": html('<script src="/agents/board.js"></script>') });
+    assert.equal(more["page/start"], want["page/start"] + 40 + 20);
+    assert.equal(Object.hasOwn(more, "page/lazy/board"), false);
+    // (fails closed)
+    const without = (o, ...names) => Object.fromEntries(Object.entries(o).filter(([k]) => !names.includes(k)));
+    await assert.rejects(sizes(without(built, "agents/index.html")), /neither index\.html nor agents\/index\.html loads it/, "the script without its page");
+    await assert.rejects(sizes(without(built, MAIN)), /names \/agents\/agents-0123456789abcdef\.js, which isn't in web\/dist/, "a script the page names, not built");
+    await assert.rejects(sizes({ "index.html": page }), /which isn't in web\/dist/, "no folder of scripts at all");
+    await assert.rejects(sizes({ ...styled(1), "agents/index.html": html('<link rel="stylesheet " href="/agents/gone.css">') }), /gone\.css, which isn't in web\/dist/);
+    await assert.rejects(sizes({ ...built, [`agents/board-${H}.js`]: "2" }), /would both be the row page\/lazy\/board/);
+  } finally { for (const d of trees) rmSync(d, { recursive: true, force: true }); }
+  const both = { "page/start": 2_000_000, "page/start.gzip": 500_000 };
+  assert.equal(compare({}, both).ok, true, "the rows are new once");
+  assert.equal(compare(both, { ...both, "page/start": 2_050_000 }).ok, true);
+  assert.match(compare(both, { ...both, "page/start": 2_050_001 }).problems.join(), /^page\/start: growth \+50001 exceeds 50000 bytes/);
+  assert.equal(compare({ ...both, "page/lazy/board": 9 }, both).ok, true, "a lazy file may go");
+  assert.equal(compare(both, {}).problems.filter((p) => /measured on the base but not on the merge/.test(p)).length, 2, "the start may not vanish");
+  assert.match(compare(both, { "page/start": 1 }).problems.join(), /^merge: the Agents page's start is measured incompletely/);
+}
 
 const dir = mkdtempSync(join(tmpdir(), "stateless-size-"));
 try {

@@ -27,6 +27,12 @@ export const TRAINS = /^(?:batch|pins|core-api)\//;
 const SQUASHED = /^Train \S+: (\d+) reviewed (?:\S.* )?PRs? \(#([1-9]\d*)\)$/;
 const subjectOf = (c) => String(c.commit.message).split("\n")[0];
 const MERGE = /^Merge pull request #([1-9]\d*)(?: from [^/\s]+\/(\S+)$)?/, named = (subject) => Number(MERGE.exec(subject)?.[1] ?? /\(#([1-9]\d*)\)$/.exec(subject)?.[1] ?? 0);
+// (a pull request's own title may run over two lines, with its number on the second.  Read so only for a commit within a
+// batch: one on master's own line is looked up on GitHub when its first line names none)
+const ownNumber = (c) => {
+  const title = String(c.commit.message).trimStart().split(/\n\s*\n/)[0].split("\n").map((l) => l.trim());
+  return named(subjectOf(c)) || named(title[0]) || named(title.join(" "));
+};
 
 /** The pull requests that landed in `commits` (a compare's: { sha, parents, commit }), up to `head`: each commit of its
  * first-parent line brings what can be reached from it and not from the one before; a batch's merge is followed along
@@ -49,7 +55,7 @@ export function landed(commits, head) {
       done.add(c.sha);
       const subject = subjectOf(c), merge = MERGE.exec(subject);
       if (merge?.[2] && TRAINS.test(merge[2])) { for (const p of c.parents.slice(1)) lines.push(p.sha); continue; }
-      for (const n of c.landed ?? [named(subject)]) if (n && !got.has(n)) { got.add(n); mine.push({ number: n, merged_at: at }); }
+      for (const n of c.landed ?? [c === top ? named(subject) : ownNumber(c)]) if (n && !got.has(n)) { got.add(n); mine.push({ number: n, merged_at: at }); }
     }
     out = [...mine, ...out];
   }
@@ -61,7 +67,7 @@ export function landed(commits, head) {
 async function ofBatch(gh, repo, number, count) {
   const { items, complete } = await gh.list(`/repos/${repo}/pulls/${number}/commits`, null, { maxPages: 5 });
   // (master merged into the batch names none; a pull request that isn't named leaves the count short)
-  const names = items.map((x) => named(subjectOf(x))), got = [...new Set(names.filter(Boolean))];
+  const names = items.map(ownNumber), got = [...new Set(names.filter(Boolean))];
   const all = count === null ? items.every((x, i) => names[i] || x.parents?.length > 1 || /^(?:wasm\/pins\.json|Core API level \d+): /.test(subjectOf(x))) : got.length === count;
   if (!complete || !all) throw new Error(`the ${count === null ? "" : count + " "}pull requests of the squashed batch #${number} weren't read`);
   return got;

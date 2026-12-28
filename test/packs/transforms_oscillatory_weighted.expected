@@ -15,7 +15,6 @@ cauchy -2.071367397 float [] 25 1
 pole outside -0.2479195968 float [] 15 1
 points -0.05267240068 float ['Break points cannot be specified when using weighted integrand.']
 integers -0.1341432295 float []
-complex 0.3086854225
 nested 0.0086722620
 ['alist', 'blist', 'chebmo', 'elist', 'iord', 'last', 'momcom', 'neval', 'nnlog', 'rlist'] (50,) int32 int32 (25, 50) 4 [11, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11] [0, 4, 5, 1, 6, 2, 7, 9, 8, 10, 11, 3]
 [0.2998046875, 0.5, 0.0, 0.375, 0.3125, 0.25, 0.28125, 0.3046875, 0.30078125, 0.296875, 0.298828125, 0.30029296875] 0.02439290798 0.0972516872467
@@ -70,9 +69,10 @@ chirp cos 8 -0.002804 False ['The extrapolation table constructed for convergenc
 chirp cos 10 -0.002148 False ['The extrapolation table constructed for convergence acceleration']
 peak at 10 sin 0.157 0.0886212992 True []
 peak at 20 cos 0.3 0.170147465 True []
-omega 0 from 1 1 float []
 small omega 1.846e-56 float []
 right, where SciPy isn't
+omega 0 from 1 0.367879
+complex, from 1 to 0 -0.435398-0.308685j
 few moments -0.00167177
 singular system 0.13365
 large phase -6.11239e-13

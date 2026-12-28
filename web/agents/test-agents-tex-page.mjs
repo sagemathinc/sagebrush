@@ -135,11 +135,16 @@ try {
 
   // ---- a \ref clicked in the preview, then Back: the frame's own address and history, and the document stays
   await press(row("three.tex"));
-  const REF = `[...(${page}?.document.querySelectorAll('.tex-preview a[href^="#"]') ?? [])].find((x) => x.textContent === "2")`, third = `${named("three.tex")} && /The third/.test(${src}?.value ?? "") && !${page}.document.querySelector(".tex-gone")`;
+  const REF = `[...(${page}?.document.querySelectorAll('.tex-preview a[href^="#"]') ?? [])].find((x) => x.textContent === "2" && x.getClientRects().length)`, third = `${named("three.tex")} && /The third/.test(${src}?.value ?? "") && !${page}.document.querySelector(".tex-gone")`;
   await until(`${named("three.tex")} && !!${REF}`);
   await ev(`(Object.assign(${src}, { __same: 1 }), ${REF}.scrollIntoView({ block: "center" }), true)`);
-  const to = await ev(`${REF}.getAttribute("href")`), spot = await ev(`(() => { const f = ${shown}.querySelector("iframe.tex-frame").getBoundingClientRect(), r = ${REF}.getClientRects()[0]; return { x: f.x + r.x + r.width / 2, y: f.y + r.y + r.height / 2 }; })()`);
-  for (const type of ["mousePressed", "mouseReleased"]) await send("Input.dispatchMouseEvent", { type, ...spot, button: "left", clickCount: 1 });
+  // (once it keeps still, the same link at the same place: while the preview is drawn anew a click between two links follows nothing; for a moment there may be none)
+  const at3 = () => ev(`(() => { const a = ${REF}, r = a?.getClientRects()[0]; if (!r) { window.__link = null; return null; } const f = ${shown}.querySelector("iframe.tex-frame").getBoundingClientRect(), x = r.x + r.width / 2, y = r.y + r.height / 2, same = window.__link === a; window.__link = a; const on = a.contains(${page}.document.elementFromPoint(x, y)); if (!on) a.scrollIntoView({ block: "center" }); return { x: f.x + x, y: f.y + y, on: same && on, to: a.getAttribute("href") }; })()`);
+  let spot = await at3(), still = 0;
+  for (let k = 0; still < 3 && k < 200; k++) { await sleep(100); const now = await at3(); still = now?.on && now.x === spot?.x && now.y === spot?.y ? still + 1 : 0; spot = now; }
+  if (still < 3) throw new Error("the reference in the preview didn't keep still for 20 s");
+  const to = spot.to;
+  for (const type of ["mousePressed", "mouseReleased"]) await send("Input.dispatchMouseEvent", { type, x: spot.x, y: spot.y, button: "left", clickCount: 1 });
   const went = await seen(`${page}.location.hash === ${JSON.stringify(to)}`);
   await sleep(1500);
   ok("TP-ref", went && (await ev(`${third} && ${src}.__same === 1`)), "a reference followed in the preview: the document is still open, in the same editor", await ev(`[${page}.location.hash, ${page}.document.querySelector(".tex-gone")?.textContent ?? null]`));

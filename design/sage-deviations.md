@@ -863,7 +863,8 @@ Proofs:
   commute, so the first is wrong.  The same holds for `RDF`, `CC`, `AA` and `QQbar`.
 - **Quotients of `ZZ[t]`.**  The map `ZZ[t]/(f) -> QQ[t]/(f)` exists for every monic `f`; Sage uses it for
   `t^3 + 2`.  There `w*w = 1` for `f = t^2 - 1`, so `(1/2)/w = w/2`.
-- **Substitution of zero.**  `g(GF(7)(0))` is `5` in Sage too; `subs` returns `g` for any value that is false.
+- **Substitution of zero.**  `g(GF(7)(0))` is `5` in Sage too; `subs` returns `g` for any value that is false.  Over the
+  p-adics Sagebrush follows Sage here: `f.subs(0)` is `f`, unchanged, for `f` in `Qp(5)['x']`.
 - **Powers modulo 6.**  The text of Sage's power has terms `0*u^2*v` without a sign before them and does not parse.
 - **Order of coefficients.**  `f < g` and `g < f` can not both hold.  Sage compares the leading coefficients in the
   generator `a` only; where these are equal, the next ones decide here.
@@ -937,6 +938,18 @@ minimal). `edge_connectivity` counts no loops (Sage gives 2 for the path 0, 1, 2
 is enough). A vertex named `None` is a vertex like another (Sage: a path that has one gets the diameter `+Infinity`).
 The rows are in `sage-tests/test_graph_live_edges_own.sage`,
 `sage-tests/test_graph_live_edges_more_own.sage` and `sage-tests/test_graph_live_edges_loops_own.sage`.
+
+An edge of weight NaN is as if it weren't there, whatever the order of parallel edges and the algorithm. `periphery` and
+`center` with `algorithm='DHV'` compare rational weights as they are (Sage: their sums as doubles, which tell equal
+distances apart). If an undirected edge of negative weight can be reached there are no shortest walks, and distances by
+weight are a `ValueError` (Sage: in a graph that isn't connected, numbers that aren't distances). `wiener_index` and
+`average_distance` of a graph that isn't connected are `+Infinity`, also with negative weights (Sage: that or a
+`ValueError`, depending on the edges). A loop changes neither a perfect matching nor the connectivity (Sage: it does with
+`algorithm='LP'` and in `vertex_connectivity`).
+
+`plot(color_by_label=True)` gives the colours of the rainbow to the labels in their order, and draws the edges in the
+order of `edges()`; Sage has another order for both, which its manual doesn't give. The rows are in
+`sage-tests/test_graph_weights_searches_own.sage`.
 
 ## `factor` of NaN and of an infinity
 
@@ -1166,6 +1179,9 @@ In one case both answers are right. The Jordan form of `[[u, 1], [0, -u]]` with 
 $\mathbb{Q}(u)$, is diagonal; Sage lists the block of $-u$ first and Sagebrush that of $u$. The order of the blocks
 isn't part of the definition.
 
+With `w = SR.var('w')`, `QQ[sqrt(-2)]['w'](I*sqrt(2)*w)` is `a*w` in Sagebrush and a `TypeError` in Sage 10.10, which does
+convert `sqrt(-2)*w`, the same expression here (pinned by `sage-tests/test_polyconv_deviations.sage`).
+
 Ruling: December 22, 2026 (where the reference is provably wrong, Sagebrush keeps the right answer). Pinned by
 `test/sage-deviations.test.ts`.
 
@@ -1375,6 +1391,19 @@ Ruling: December 22, 2026 (where the reference is provably wrong, Sagebrush keep
 `R([s + O(s^3), 1]) == R([s, 1])` is `True` in Sagebrush and `False` in Sage 10.10. Both systems compare series to their
 common precision, `s + O(s^3) == s` is `True` in both, and the two series agree in each coefficient by that comparison.
 
+## A series beside an element of ZZ['x']['y'] that lies in its coefficients
+
+With `F = Frac(QQ['x'])`, `S = PowerSeriesRing(F, 't')` and `x` the generator of `ZZ['x']` as an element of `ZZ['x']['y']`:
+
+| Input | Sage 10.10 | Sagebrush |
+|---|---|---|
+| `S(x) - x` | `TypeError` | `0` |
+| `S(x) == x` | `False` | `True` |
+
+Both operands are the variable $x$: `S(F.gen()) == ZZ['x'].gen()` is `True` in Sage too, and so is
+`ZZ['x'].gen() == ZZ['x']['y'](ZZ['x'].gen())`. Sage has no common ring for the two, and `==` is then `False`.
+Pinned by an example of `unmet` in `lib/_sage_series_coerce.py`.
+
 ## Series that Sage refuses and Sagebrush answers
 
 With `R` as above, `T = PowerSeriesRing(ZZ[['s']], 'y')`, `Z.<m> = PowerSeriesRing(Zmod(8))` and
@@ -1422,6 +1451,52 @@ $\log(1 + x) = x - x^2/2 + \cdots$ at $x = v$ and $x = sy$, whose powers start a
 the same: `(1 + s + O(s^3))(y)` is `1 + y + O(y^3)`.
 
 Both sections are pinned by `test/sage-deviations.test.ts`.
+
+## Series over fraction fields beside other rings
+
+`FQ = Frac(QQ['a'])`, `F5 = Frac(GF(5)['x'])`, and `P(A)`, `L(A)` are the generators of `A[['x']]` and `A(('x'))`, or of
+`F5[['t']]` in the row that says so. The common ring is the smallest one that holds both operands *by the names of their
+variables*, with fractions or Laurent series where an operand has them (`lib/_sage_common_ring.py`). If the names leave
+several rings open, or none, the operation is refused with Sage's message and the reason after it.
+
+Where Sage refuses (or says that the two aren't equal) and Sagebrush answers:
+
+| Input | Sage 10.10 | Sagebrush |
+|---|---|---|
+| `L(QQ) + a*P(FQ)`, `L(QQ) == P(FQ)` | `TypeError`, `False` | `(a + 1)*x`, `True` |
+| `P(FQ) + w`, `w` the `x` of `QQ['a,x']` | `TypeError` | `2*x` |
+| `L(FQ) + P(QQ['a,b'])` | `TypeError` | `2*x`, over `FQ['b']` |
+| `L(QQ['a'])/(1 + x)`, `x` in `Frac(QQ['x'])` | `TypeError` | `x - x^2 + x^3 + O(x^4)` |
+| `P(FQ) + 1/x`, `x` in `Frac(QQ['x'])` | `TypeError` | `x^-1 + x` |
+| `a + i`, `i` in `QuadraticField(-1, 'i')` | `TypeError` | `a + i` |
+| 1 in `ZZ['x']['y'][['t']]` `==` 1 in `Frac(ZZ['y,x'])` | `False` | `True` |
+| `vector(ZZ[['q']], [q, 2]) == vector(SR[['q']], [q, 2])`, as `q == q` for the two series | `False` | `True`: their difference is 0 |
+
+Where the answers differ, or Sagebrush refuses:
+
+| Input | Sage 10.10 | Sagebrush |
+|---|---|---|
+| `t/T`, `t` in `F5[['t']]`, `T` the `t` of `Frac(GF(5)['t'])` | `1/x*t` | `1` |
+| 2 in `Zmod(6)['x'][['t']]` `==` 2 in `Zmod(4)` | `False` (but `True` for 0 in `Zmod(4)`) | `True` |
+| `t` in `FQ(('t'))` plus `t` in `QQ['t']['a']` | `t + t`, two variables named `t` | `TypeError` |
+| `x` in `Frac(QQ['x'])[['x']]` minus `x` in `QQ[['x']]` | `-x + x` | `TypeError` |
+| `P(GF(5)['a'])/(1 + x)`, `x` in `Frac(QQ['x'])` | an answer (a `TypeError` for `L`) | `TypeError` for both |
+| `P(QQ) + 1/(1 + y)`, `y` in `QQ['x,y']` | `(x*y + 1 + x)/(y + 1)` | `NotImplementedError` |
+
+*Why the answers of the first table are right.* For a domain $A$ and a field $L$, an injective ring map $A \to L$ extends in
+exactly one way to $\operatorname{Frac}(A) \to L$, by $n/d \mapsto i(n)/i(d)$. So $\mathbb{Q}(a)$ maps into every field that
+contains $\mathbb{Q}$ and $a$, and $\mathbb{Q}(x)$ into $\mathbb{Q}((x))$, where a $1/d$ is a Laurent series. Both operands
+therefore have one image each in the common ring, and the values are computed there. All 504 ordered pairs of 25 kinds of
+rings were computed by Sage itself too, with both operands put into that ring first: sums, products and comparisons agree.
+
+*The second table.* $T = t$, so $t/T = 1$. The common ring of $\mathbb{Z}/6$ and $\mathbb{Z}/4$ is $\mathbb{Z}/2$, and there
+2 is 0 on both sides. A ring with two variables of one name can't tell which is meant, so there is none by the names. There is
+no ring map $\mathbb{Q} \to \mathbb{F}_5$; Sage itself refuses that quotient for `L` and for `GF(5)[['x']]`. The last row
+needs a ring with a series variable inside its coefficients, which Sagebrush doesn't have yet. The same holds for sparse
+series beside such fractions.
+
+The rows are pinned by `sage-tests/test_series_common_parent2.sage` and `test/series-foreign-poly.test.ts` where these
+contain them.
 
 ## Radicals and logarithms under assumptions
 
@@ -1489,6 +1564,28 @@ points, listed one after the other in one session. For the other 30 the elements
 Sage's own order isn't fixed: it depends on the groups listed before. The same 400 groups listed in reverse gave
 another order for 107 of them. `sage-tests/test_group_algebra_order.sage` pins 12 groups. The elements, their number
 and the arithmetic don't depend on the order.
+
+## Finite fields: names, prefixes and the maps between them
+
+`GF(q)` has the generator's name `z` + degree, and fields with a prefix (`GF(q)`, `GF(q, prefix='w')`,
+`GF(q, 'a', prefix='z')`) map into each other: for $m \mid n$ the generator of $\mathbb{F}_{p^m}$ goes to
+$g^{(p^n-1)/(p^m-1)}$. That is a ring map exactly when this power is a root of the smaller field's modulus, which holds
+for Conway polynomials, and then all triangles of such maps commute.
+
+| Input | Sage 10.10 | Sagebrush | Why |
+|---|---|---|---|
+| `K = GF(16, 'b', prefix='z', modulus=x^4+x^3+1)`; `K.has_coerce_map_from(GF(4))` | `True` | `False` | The next field up is no longer reached: `GF(256).has_coerce_map_from(K)` is a `ValueError` in Sage, `False` here. Only Conway moduli map, so the answer doesn't depend on the partner. |
+| the same with `modulus=x^4+x^3+x^2+x+1` | `ValueError` | `False` | Whether there is a map is a question with an answer. |
+| `GF(16, 'b')(u + 1)`, `u` in `GF(4, impl='pari_ffelt')` | `b + 1` | `TypeError` | Sage copies the coordinates: `u^2 + u + 1 = 0` and `b^2 + b + 1 != 0`. |
+| `GF(4, 'a')(v)`, `v` in `GF(9, impl='pari_ffelt')` | `a` | `TypeError` | The characteristics differ. |
+| `GF(4, 'a', check_irreducible=False) == GF(4, 'a')`, `proof=False` | `False` | `True` | The field is the same. |
+| `GF(4, 'a', modulus=x^2+1, check_irreducible=False)` | a "field" | `ValueError` | $x^2+1 = (x+1)^2$ over $\mathbb{F}_2$, so the quotient isn't a field. |
+| `GF(7, prefix='w') == GF(7)` | `False` | `True` | A prime field has no generator to name. |
+| `GF(4, 'a', prefix=5)` | the field | `TypeError` | A prefix is text; without the name `a` Sage refuses it too. |
+| `GF(64, 'c').has_coerce_map_from(GF(8, 'd'))` after `GF(64, 'c').subfield(3, 'd')` | `True` | `False`, as before the call | An answer doesn't depend on what was asked earlier; `subfield(3, 'd', map=True)` gives the map. |
+| `GF(64).subfield(3, 'a') is GF(8, 'a')` | `False` | `True` | One field for one name and modulus. |
+
+`sage-tests/test_ff_name_prefix.sage` pins what is as in Sage, among it all pairs of ten fields.
 
 ## The range of a symbolic sum
 
@@ -1637,6 +1734,23 @@ Pinned by `sage-tests/test_nf_edges`, `test_nf_review2`, `test_nf_scalars`, `tes
 fixed precision when that is its correct rounding; a rational number is compared with the exact value, so
 `AA(1/10) == RDF('0.1')` is False (True in Sage). Pinned by `sage-tests/test_b104_p1` and `test_b104_exact`.
 
+## gcd and resultant over inexact fields
+
+The coefficients of a polynomial over `RR`, `CC`, `RDF`, `CDF`, `RealField(n)` or `ComplexField(n)` are rational numbers, or Gaussian rationals. `gcd`, `xgcd`, `lcm`, `resultant`, `discriminant`, `is_squarefree`,
+`radical`, `squarefree_decomposition`, `valuation(p)`, `subresultants`, `pseudo_quo_rem` and `inverse_mod` are computed exactly with these numbers, and only the result is rounded. Sage rounds on the way.
+
+| Input, `x = RR['x'].gen()` | Sage 10.10 | Sagebrush |
+|---|---|---|
+| `((x-1)^2*(x-2)).discriminant()`, `((x-1)^2*(x-2)).resultant(x-1)` | `2.81892564846231e-18`, `1.08420217248550e-19` | `0.000000000000000` twice |
+| `f = 3*(x-1)^2*(x+2)^3; f.is_squarefree(), f.squarefree_decomposition()` | `True`, and `f` itself | `False`, `(3) * (x-1)^2 * (x+2)^3` |
+| `((x-1)^2*(x-2)).gcd(x^3-x)` | `1.00000000000000` | `x - 1.00000000000000` |
+| `((x-0.1)^2).is_squarefree()`; with `(x-1/2)^2` | `False` twice | `True`, for `0.1^2` is rounded in the product, which is then no square; `False` |
+| `xgcd(f, g)[0]` with the roots 1/2, 1/4, 3, 7 of `f` and 1/2, 1/4, 5, 11 of `g` | `1.00000000000000` | `x^2 - 0.750000000000000*x + 0.125000000000000` |
+| `matrix(RR, [[0]]).charpoly().is_gen()` | `False`, though it is `x` | `True` |
+| a coefficient that is infinite or NaN | `NaN`, `0` or `-infinity` | `ValueError` |
+
+Pinned by `sage-tests/test_inexact_poly_gcd_dev.sage` and `test_inexact_poly_functions_dev.sage`; the answers that agree by `sage-tests/test_inexact_poly_gcd.sage` and `test_inexact_poly_functions.sage`.
+
 ## Rounding, norms and roots of algebraic numbers
 
 | Input | Sage 10.10 | Sagebrush |
@@ -1670,6 +1784,8 @@ A bound given to `set_min` or `set_max` is a real number or None, and is checked
 | GLPK: an integer `n`, `200000.01 + 0.0001*n <= 200000.02` | `100.0` | `99.0`; `100.0` for the same row with `max=200000.02` |
 | HiGHS: an integer `n` with a row of large exact numbers, minimize `n` with `1/3*n >= 55249244110721/3`; `1/49*n == 205155502890/49` | `55249244110722.0`; `MIPSolverException` | `55249244110721.0`; `205155502890.0`: the optimum of the numbers as they are |
 | HiGHS and GLPK: maximize `x` with the row `0.1*x <= 0.3`, or `1/10*x <= 3/10` | `2.9999999999999996`, the quotient of the doubles | `3.0`: the optimum is 3 |
+| integer variables without bounds: PPL, minimize `v + w` with `2*v + 2*w >= 5`; GLPK, `2*v + 2*w == 5` | no answer within 8 seconds | `3`; `MIPSolverException`: no feasible solution. The search ends for every program, by the bounds in `_integer_forms` of `lib/_sage_milp.py` |
+| solver GLPK: integers `x`, `y` with `20000000*x - 19999999*y == 1/2` and 19999900 <= `x` <= 20000010, minimize `x` | `x = 19999900`, `y = 19999901`, where the left side is -99 | `MIPSolverException`: no feasible solution, as with PPL. The left side is an integer |
 | `q = copy(p); q.set_min(x, 1)` with a whole family `x` of `p` | changes the minimum in `p`, and not in `q` | changes it in `q`, and not in `p` |
 | a row multiplied by a small or large double, `3*s*x + 2*s*y + 2*s*z <= 4*s` with binary variables and `s = 1e-8` or `1e12` | GLPK: all three are 1, or all are 0; HiGHS refuses most small rows | the optimum of `s = 1`; HiGHS refuses the same rows |
 | `Graph([(0,1,3*w), (1,2,2*w), (0,2,2*w), (0,3,w)]).minimum_outdegree_orientation(by_weight=True)` with `w = 1e-70` | not optimal, or `MIPSolverException` | the least largest load, computed with the exact values of the doubles |
@@ -1822,3 +1938,31 @@ arguments. Sagebrush does the same for every function; the arguments of several 
 | `J.diff(2)` of a vector `J(x, y) = …` | the Jacobian with each entry differentiated by its own first variable | `TypeError` (the second derivatives are no matrix); of functions of one variable the derivatives |
 | `binomial(f, h)` | `x \|--> binomial(a*x, a + y)` | `(x, y) \|--> binomial(a*x, a + y)` |
 | `f == QQ['x'].gen()` | `RuntimeError` | `x \|--> a*x == x` |
+
+## Operations with infinite sets
+
+| Input | Sage 10.10 | Sagebrush | Reason |
+|---|---|---|---|
+| `Set(ZZ) & Set([1]) == Set([1])` | `False` | `True` | The intersection has the one element 1. A formal set that is finite is compared by its elements; infinite ones as in Sage, by the way they are made |
+| `W = Set([1, 2]); (Set(ZZ) & W) + W` | lists 1 and 2 twice, `cardinality()` 4 | `{1, 2}` | |
+| `Set(Primes()) & Set([1, 2])`, also with `+`, `-` and `^^` | `TypeError` | the formal set | As in the other order |
+| `Set([1/2, 4]).issubset(Set(ZZ))` | doesn't end | `False` | 1/2 is no integer |
+| `list(Set(GF(2)^1))`, `Set(GF(2)^2).is_empty()` | `TypeError` | `[(0), (1)]`, `False` | |
+| `list(Set(ZZ) & Set([17, 8, 3, 1/2, 3/2]))` | `[17, 3, 8]` | `[8, 17, 3]` | The same elements in another order, so indices and ranks differ too: the common elements are put into a new set, in the order that set has here |
+| `0 in Set(Primes()) & Set(GF(2)^2)`, and the other operations with `Set(Primes())` on the left | `TypeError` | the formal set | As in the other order |
+
+Pinned by `sage-tests/test_set_infinite_dev.sage`. The operations that agree are in `sage-tests/test_set_infinite.sage` and `test_set_formal.sage`.
+
+## Real and other vectors in a module over QQ or ZZ
+
+A vector over `RR`, `RDF` or `RealField(n)` is in a proper subspace of `QQ^n` if it is there exactly, or if the coordinates found from its entries, in its own field, give the vector again.
+So `(1/3, 1)` is in the span of `(1, 3)` and `(0.1, 0.3)` isn't, as in Sage.
+
+| Input | Sage 10.10 | Sagebrush | Reason |
+|---|---|---|---|
+| `vector(RR, [0.1, 0.3]) in (QQ^2).span_of_basis([[1,1],[0,1]])` | `False` | `True` | The space is all of `QQ^2`. At the last bits of a vector the two may differ in other proper subspaces too |
+| `vector(SR, [0, 0]) in (QQ^2).subspace([])` | `False` | `True` | It is the zero vector |
+| `vector(O, [1, 3]) in QQ^2`, `O` the ring of integers of `QuadraticField(-1)` | `False` | `True` | A vector over `O` has the field as its base ring here; over the field Sage says `True` too |
+| `vector(RR['x'], [1, 3]) in (ZZ^2).span([[1,0],[0,1]])` | `False` | `True` | As over `RR` |
+
+Pinned by `sage-tests/test_module_sums_dev.sage`; the answers that agree by `sage-tests/test_module_sums.sage`.

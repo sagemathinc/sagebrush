@@ -14,6 +14,7 @@ import _algos
 
 import _matlab as _m
 import _matlab_ode as _ode
+import _matlab_rk as _rk
 from _matlab import _err, _text
 
 _NAME = "ode113"
@@ -157,7 +158,9 @@ def solve(nargout, args):
         for j in range(after.size):
             a, b = before[j], after[j]
             if (a < 0 <= b or a > 0 >= b) and (way[j] == 0 or (way[j] > 0 and b > a) or (way[j] < 0 and b < a)):
-                found.append((_ode._event_time(lambda s: event(*at(s))[0][j], 0.0, 1.0, a, b), j))
+                time = _ode._called("ode113", _rk._find_event, event, lambda v: interp(step, [(v - t) / h])[0][:, 0], j, t, a, tn, b,
+                                    float(max(np.spacing(abs(t)), np.spacing(abs(tn)))))
+                found.append((1.0 if time == tn else (time - t) / h, j))
         found.sort()
         end = None
         for s, j in found:

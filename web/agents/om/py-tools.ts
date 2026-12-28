@@ -34,18 +34,20 @@ export const START_MS = 60_000;
 const SAVE_STOP_MS = 3000;
 /** notebook_check's limits: each cell, and all of them. */
 export const CELL_MS = 20_000, CHECK_MS = 60_000;
+/** The most of a cell's error that's said (characters). */
+const ERROR_MAX = 600;
 /** The most of the working folder given to Python: files, all their bytes (each one's at most what's saved from a run,
  *  PAGE_READ_MAX), and how deep its folders go. */
 export const FOLDER_FILES = 200, FOLDER_MAX = 24 << 20, FOLDER_DEPTH = 16;
 
 const NO_ADDRESSES = "Addresses (browser:/…) don't work inside Python: use names relative to the working folder.";
 export const PY_TOOLS: ToolSpec[] = [
-  { name: "run_python", changes: true, args: { code: S }, required: ["code"], doc: `Run Python in this browser (** for powers) with Sage's functions built in (prime_pi, factor, EllipticCurve, ...), numpy and a subset of matplotlib; no installs. print() what you need. It runs in your working folder (the identity line says its address): open("data.csv"), savefig("plot.png"); what it saves there is kept (the result says [saved: …]) and the person can open it. ${NO_ADDRESSES} ${RUN_MS / 1000} s limit.` },
+  { name: "run_python", changes: true, args: { code: S }, required: ["code"], doc: `Run Python in this browser (** for powers) with Sage's functions built in (prime_pi, factor, EllipticCurve, ...), numpy and a subset of matplotlib; no installs. print() what you need. It runs in your working folder (the identity line says its address): open("data.csv"), plt.savefig("plot.png"); what it saves there is kept (the result says [saved: …]) and the person can open it. ${NO_ADDRESSES} ${RUN_MS / 1000} s limit.` },
   { name: "search", args: { query: S }, required: ["query"], doc: `Find Sagebrush's functions by what they do ("count primes", "plot a curve"): each one's call, what it does and an example. Use it before guessing a function's name.` },
 ];
 /** The same tools in a few words each (a model with a small context): the same names and arguments. */
 export const PY_TOOLS_LEAN: ToolSpec[] = [
-  { ...PY_TOOLS[0], doc: `run Python with Sage's functions, numpy and matplotlib in your working folder; print() what you need; savefig("x.png") keeps a file; ${RUN_MS / 1000} s` },
+  { ...PY_TOOLS[0], doc: `run Python with Sage's functions, numpy and matplotlib in your working folder; print() what you need; plt.savefig("x.png") keeps a file; ${RUN_MS / 1000} s` },
   { ...PY_TOOLS[1], doc: "find Sagebrush's functions by what they do" },
 ];
 
@@ -72,13 +74,14 @@ export type PyFolder = {
   cloud?(): PyCloud | null;
 };
 
-type Sink = { out: string; images: number; wrote: Map<string, Uint8Array | null> | null };
+type Sink = { out: string; images: number; failed: { text: string; name: string; message: string } | null; wrote: Map<string, Uint8Array | null> | null };
 const defaultWorker = () => new Worker(new URL("../sagebrush-worker.js", import.meta.url), { type: "module", name: "sagebrush-agents-python" });
 let makeWorker: () => Worker = defaultWorker;
 /** A test's stand-in for the engine's worker (the same messages web/worker.ts speaks); none: the site's. */
 export function setPythonWorker(f: (() => Worker) | null) { makeWorker = f ?? defaultWorker; engine?.close(); engine = null; }
 
-type Ran = { text: string; error: boolean; images: number; stopped: boolean };
+/** (`failed`: the exception that ended it, its text as printed, its name and its message) */
+type Ran = { text: string; error: boolean; failed?: Sink["failed"]; images: number; stopped: boolean };
 const NOT_RUN = "(not run: stopped)";
 /** One interpreter in a worker: its files as this page gave them (by path: the sha256 given, or "py" for what a run
  *  wrote), its working folder, and its language (`load`) loaded once a generation, which its runs are in unless `mode`
@@ -155,23 +158,24 @@ class Interp {
     const why = this.primed !== k.generation ? await this.begin(k, startMs, signal) : null;
     if (why !== null || signal?.aborted) return { text: why ?? NOT_RUN, error: true, images: 0, stopped: true };
     return new Promise((resolve) => {
-      const sink: Sink = { out: "", images: 0, wrote };
+      const sink: Sink = { out: "", images: 0, failed: null, wrote };
       this.sink = sink;
-      let settled = false, stopped = false;
-      const finish = (error: boolean) => { if (settled) return; settled = true; this.sink = null; clearTimeout(timer); signal?.removeEventListener("abort", onAbort); resolve({ text: sink.out, error, images: sink.images, stopped }); };
-      const timer = setTimeout(() => { stopped = true; sink.out += `\n[stopped: the ${ms / 1000} s limit]`; k.interrupt(); }, ms);
+      let settled = false, stopped = false, limit = "";
+      const finish = (error: boolean) => { if (settled) return; settled = true; this.sink = null; clearTimeout(timer); signal?.removeEventListener("abort", onAbort); resolve({ text: sink.out, error, failed: sink.failed, images: sink.images, stopped }); };
+      const timer = setTimeout(() => { stopped = true; sink.out += (limit = `\n[stopped: the ${ms / 1000} s limit]`); k.interrupt(); }, ms);
       const onAbort = () => { stopped = true; k.interrupt(); };
       signal?.addEventListener("abort", onAbort);
       k.execute(code, { mode: this.mode }, {
         start() {},
-        out(t: string) { sink.out += t; },
+        out(t: string, _err?: boolean, is?: { exception?: { ename?: unknown; evalue?: unknown } }) { sink.out += t; if (is?.exception) sink.failed = { text: t, name: String(is.exception.ename ?? ""), message: String(is.exception.evalue ?? "") }; },
         display(bundle: Record<string, unknown>) {
-          if (typeof bundle?.["image/png"] === "string" || typeof bundle?.["image/svg+xml"] === "string") { sink.images++; sink.out += `[figure ${sink.images}: not kept; savefig("name.png") saves it in your working folder]\n`; return; }
+          if (typeof bundle?.["image/png"] === "string" || typeof bundle?.["image/svg+xml"] === "string") { sink.images++; sink.out += `[figure ${sink.images}: not kept. To keep one, run it again: plt.savefig("name.png") before plt.show(), or for a plot of Sage's G = plot(...), then G.save("name.png")]\n`; return; }
           const p = bundle?.["text/plain"];
           sink.out += typeof p === "string" ? p + "\n" : "[a display: " + Object.keys(bundle ?? {}).join(", ") + "]\n";
         },
         interact() { sink.out += "[an interact: not shown here]\n"; },
-        clear() {},
+        // (clear_output(): what was shown so far is gone, as in a notebook; what we said of the limit stays)
+        clear() { sink.out = limit; sink.images = 0; },
         input(_p: string, reply: (s: string | null) => void) { sink.out += "[input() isn't available here]\n"; reply(null); },
         done(_ms: number, o: { error?: boolean } = {}) { finish(!!o.error); },
         stopped(m: string) { stopped = true; sink.out += m; finish(true); },
@@ -199,7 +203,17 @@ const serial = <T>(f: () => Promise<T>, signal: AbortSignal | undefined, stopped
   });
 };
 
-const clip = (t: string) => (t.length > OUT_MAX ? t.slice(0, OUT_MAX) + `\n[... cut: ${t.length - OUT_MAX} more characters]` : t).trim();
+/** What the model reads of a run's output: as printed, its spaces too, without the last line's end. */
+const clip = (t: string) => (t.length > OUT_MAX ? t.slice(0, OUT_MAX) + `\n[... cut: ${t.length - OUT_MAX} more characters]` : t.replace(/\n$/, ""));
+/** What ended a cell, in a few words: from its exception's own line on (its name, a message of several lines, its notes);
+ *  else (another kind of error) the last line it printed. */
+function endOf(r: Ran): string {
+  const f = r.failed;
+  // (the line that begins with its name, and the message's start; a class of a module's says that before it)
+  const its = f?.name ? [...f.text.matchAll(/^([\w.]*\.)?(\w+)(?=:|$)/gm)].filter((m) => m[2] === f.name && (!f.message || f.text.startsWith(`: ${f.message.trimEnd()}`, m.index + m[0].length))) : [];
+  const t = its.length ? f!.text.slice(its.at(-1)!.index).trim() : r.text.trim().split("\n").filter(Boolean).at(-1) ?? "";
+  return (t.length > ERROR_MAX ? `${t.slice(0, ERROR_MAX)}…` : t) || "failed";
+}
 /** An error's next step, for a model: the function search, and plain paths rather than addresses in Python. */
 export function hintFor(text: string, folder: string, cloud = false): string {
   let t = text.replace(/\s*\(to find what is: sagebrush --search (\S+)[^)]*\)/g, (_m, w) => `. Try search("${w}")`);
@@ -271,7 +285,7 @@ export function runCells(cells: string[], signal?: AbortSignal, mode = "python")
         if (signal?.aborted || left <= 0) { out.push({ ok: false, error: signal?.aborted ? "not run: stopped" : `not run: the check's ${CHECK_MS / 1000} s limit` }); continue; }
         if (!code.trim()) { out.push({ ok: true }); continue; }
         const r = await py.exec(code, Math.min(CELL_MS, left), signal, null, Math.min(START_MS, left));
-        out.push(r.error ? { ok: false, error: r.text.trim().split("\n").filter(Boolean).at(-1)?.slice(0, 300) ?? "failed" } : { ok: true });
+        out.push(r.error ? { ok: false, error: endOf(r) } : { ok: true });
       }
       return out;
     } finally { py.close(); }

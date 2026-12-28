@@ -624,11 +624,11 @@ The spatial tests include examples from that release's docstrings and
 spatial tutorial. The directed Hausdorff algorithm follows _hausdorff.pyx,
 Copyright (C) Tyler Reddy, Richard Gowers, and Max Linke, 2016.
 
-`lib/_matlab_ode.py` (ode45 and ode23) takes its step size control from
-SciPy's `scipy/integrate/_ivp/rk.py` and `common.py` (1.18): the starting
-step (`select_initial_step`, after Hairer, Norsett and Wanner) and the
-step size factors (0.9, at least 0.2, at most 10, no growth after a
-rejected step).
+`lib/_matlab_rk.py` (MATLAB mode's ode45 and ode23) takes both
+Runge-Kutta pairs' coefficients, ode45's interpolant and the step size
+control from SciPy's `scipy/integrate/_ivp/rk.py` and `common.py` (1.18,
+BSD-3-Clause): the starting step (`select_initial_step`) and the step size
+factors (0.9, at least 0.2, at most 10, no growth after a rejected step).
 
 `lib/scipy/integrate.py` follows SciPy's `scipy/integrate`: `solve_ivp` and
 its explicit Runge-Kutta solvers (`_ivp/ivp.py`, `rk.py`, `common.py`,
