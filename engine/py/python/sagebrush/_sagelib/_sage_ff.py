@@ -2139,14 +2139,15 @@ def _mod_int_str(x):
 _DEC_EXP_MAX = 10**6
 
 
-def _eval_str(x, name, gen, const, names=None, decimals=False, modn=False):
+def _eval_str(x, name, gen, const, names=None, decimals=False, modn=False, python=False):
     """Evaluate a string in the generator `name`, with its integer literals
     made constants of the target ring by `const` (exponents excepted): plain
     eval returned Python ints and floats for '5' and '1/2' (the second
     review's R2-POL-F4).  A small tokenizer of its own: the browser runtime
     has no tokenize module (Astra's review).  `names` adds other names (the
     base field's generator); `name` wins over them when they share one.
-    With `modn` the values are _ModnTerm's, exponents too."""
+    With `modn` the values are _ModnTerm's, exponents too; with `python`
+    1_000 and 0x10 are numbers too, as Python writes them."""
     src = x.replace("^", "**")
     toks = []  # (kind, text): "num", "name", "op", "sp"
     k = 0
@@ -2192,11 +2193,27 @@ def _eval_str(x, name, gen, const, names=None, decimals=False, modn=False):
             raise _memguard.memory_guard("Reading the decimal %s exactly" % t[:40], 1 << 40,
                                          _DEC_EXP_MAX // 2, "a decimal in a polynomial string", fixed=True)
         S = _sa()
+        if decimals == "real":
+            return S.RR(t)  # (over SR)
         if decimals == "exact":
             # (over RealField(100): 0.1 and 1.5e30 as written, for the base to round)
             from fractions import Fraction
             return S.QQ(Fraction(t))
         return S.QQ(S.RR(t))
+
+    def plain(t):
+        # (Python's other literals: 0x10 is an int, 1_0.5 is '10.5'; any other t is itself)
+        if python and (t[0] == "0" and t[1:2].isalpha() or "_" in t):
+            try:
+                return int(t, 0)
+            except ValueError:
+                pass
+            try:
+                float(t)
+                return t.replace("_", "")
+            except ValueError:
+                pass
+        return t
 
     def lit(t):
         # (a literal's value, as Sage reads it: '001' is 1 (Codex's review of
@@ -2205,6 +2222,9 @@ def _eval_str(x, name, gen, const, names=None, decimals=False, modn=False):
         # field, as Sage), else Sage's TypeError (QQ['x']('x+0.25'))
         if t.isdigit():
             return int(t)
+        t = plain(t)
+        if type(t) is int:
+            return t
         if decimals:
             return dec(t)
         raise TypeError("unable to convert %r: %r is not an integer" % (x, t))
@@ -2214,7 +2234,8 @@ def _eval_str(x, name, gen, const, names=None, decimals=False, modn=False):
         # one as above, so that x^2.0 is x^2 and x^1e1 is x^10, as Sage)
         if t.isdigit():
             return _sa().Rational(int(t))
-        return dec(t)
+        t = plain(t)
+        return _sa().Rational(t) if type(t) is int else dec(t)
 
     def conv(kind, t, exponent):
         if kind != "num":
@@ -2349,7 +2370,21 @@ def _eval_str(x, name, gen, const, names=None, decimals=False, modn=False):
     env.update({name: gen, "__c": const, "__q": lit, "__r": rat, "__p": power, "__builtins__": {}})
     if modn:
         env.update({"__r": lambda t: const(lit(t), True), "__p": lambda b, e: b ** e})
+    elif python and ("//" in x or "%" in x or python == "/" and "/" in x):
+        # (7//2 and 7%4 are 3, of integers; const(7)//const(2) is 7/2 over a field)
+        def whole(t):
+            v = rat(t)
+            return v if set(".eE") & set(t) and t[:2] not in ("0x", "0X") else _Whole(int(v), _sa().Rational)
+
+        def raised(b, e):
+            e = e._out() if type(e) is _Whole else e
+            if type(b) is _Whole and e.denominator == 1 and e >= 0:
+                return b ** int(e)
+            return power(b._out() if type(b) is _Whole else b, e)
+        env.update({"__c": lambda c: _Whole(c, const) if type(c) is int else const(c), "__r": whole, "__p": raised})
     r = eval("".join(out), env)
+    if type(r) is _Whole:
+        r = r._out()
     if type(r).__name__ == "FractionFieldElement":
         # (an exact quotient is the polynomial, as Sage reads it:
         # '(x^2-1)/(x-1)' is x + 1; another quotient is refused (Codex's
@@ -2359,6 +2394,61 @@ def _eval_str(x, name, gen, const, names=None, decimals=False, modn=False):
             raise TypeError("unable to convert %r: not a polynomial" % (x,))
         return r._num if den == 1 else r._num * (1 / den[0])
     return r
+
+
+class _Whole:
+    """An integer met while a string with // or % is read: + - * // % of two are the integers', any other
+    operation is that of const(v), and in a field of fractions 0/5 is 0 over GF(5) too.
+
+    EXAMPLES::
+
+        sage: R = QQ['x,y']; R('7//2*x + 7%4'), R('-7//2'), R('x^(7//2)'), R('7/2*x//1'), GF(5)['x,y']('100//3')
+        (3*x + 3, -4, x^3, 7/2*x, -2)
+        sage: F = Frac(ZZ['x,y']); F('x/2//y'), F('x//2'), F('+7//2/x')
+        (x/(2*y), 0, 3/x)
+    """
+
+    __slots__ = ("_v", "_const")
+
+    def __init__(self, v, const):
+        self._v, self._const = v, const
+
+    def _out(self):
+        return self._const(self._v)
+
+    def __neg__(self):
+        return _Whole(-self._v, self._const)
+
+    def __pos__(self):
+        return self
+
+    def __pow__(self, e):
+        e = e._out() if type(e) is _Whole else e
+        if e.denominator != 1 or e < 0:
+            return self._out() ** e
+        return _Whole(self._v ** int(e), self._const)
+
+    def _operator(op, whole=True):
+        def left(self, o):
+            if type(o) is not _Whole:
+                return op(self._out(), o)
+            if whole:
+                return _Whole(op(self._v, o._v), self._const)
+            a, b = self._out(), o._out()
+            if type(a).__name__ == "MFraction" and o._v:
+                q = _F(self._v, o._v)
+                a, b = self._const(q.numerator), self._const(q.denominator)
+            return op(a, b)
+        return left, lambda self, o: op(o, self._out())
+
+    import operator as _o
+    __add__, __radd__ = _operator(_o.add)
+    __sub__, __rsub__ = _operator(_o.sub)
+    __mul__, __rmul__ = _operator(_o.mul)
+    __floordiv__, __rfloordiv__ = _operator(_o.floordiv)
+    __mod__, __rmod__ = _operator(_o.mod)
+    __truediv__, __rtruediv__ = _operator(_o.truediv, False)
+    del _o, _operator
 
 
 class _ModnTerm:

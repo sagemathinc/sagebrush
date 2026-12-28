@@ -12724,7 +12724,10 @@ async function editInReusedFolder(kitOf) {
   const inTrash = async (w, fid) => (await w.list("/Trash", { recursive: true })).find((e) => e.fid === fid);
   const tree = async (w) => J(await Promise.all((await w.list("/", { recursive: true })).concat(await w.list("/Trash", { recursive: true })).map(async (e) => [e.path, e.kind === "file" ? await contentOf(w, e.path) : 0])));
   const end = async ({ wa, wb, a }, b2, t) => {
-    check(await until(async () => (await outbox(wb)) === 0 && (await settled(wa, a)) && (await settled(wb, b2)) && a.debug().cursor === b2.debug().cursor && (await tree(wa)) === (await tree(wb)) && !(await tree(wa)).includes(",null]"), 20_000), `${t}: synced, the same on both, every file's bytes here: ` + J([b2.status, await tree(wa), await tree(wb)]));
+    // (both looked at in one reading: a copy is listed first and its text fetched after, on each device in its own time, so
+    // one of them read again can have the text while the other hasn't)
+    const same = async () => { const [p, q] = [await tree(wa), await tree(wb)]; return p === q && !p.includes(",null]"); };
+    check(await until(async () => (await outbox(wb)) === 0 && (await settled(wa, a)) && (await settled(wb, b2)) && a.debug().cursor === b2.debug().cursor && (await same()), 20_000), `${t}: synced, the same on both, every file's bytes here: ` + J([b2.status, await tree(wa), await tree(wb)]));
   };
   // (the same browser as an older copy of it left the account: a second one with its device made two changes, so this one
   // reads the log again and sends what it has as new)
