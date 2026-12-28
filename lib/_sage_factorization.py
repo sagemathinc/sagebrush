@@ -52,6 +52,7 @@ def _power(self, n):
     """Scale commuting exponents or repeat an ordered product."""
     if not isinstance(n, int):
         return NotImplemented
+    n = int(n)
     if not self.is_commutative():
         import sage_all
         if not n:
@@ -75,7 +76,7 @@ def _power(self, n):
     state = dict(self.__dict__, _unit=u)
     if state.get("_cv") is not None:
         state["_cv"] **= n
-    return _remake_factorization(type(self), [(p, e * n) for p, e in self if n], state)
+    return _remake_factorization(type(self), [(p, int(e) * n) for p, e in self if n] if n != 1 else list(self), state)
 
 
 def _invert(self):

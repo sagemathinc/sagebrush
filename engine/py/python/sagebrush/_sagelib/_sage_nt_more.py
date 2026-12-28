@@ -1317,6 +1317,12 @@ def _rational_part(v):
     return v
 
 def _step_factorial(x, a, step):
+    if type(a).__name__ == "Expression":
+        try:
+            k = a._integer_()
+            a = k if k >= 0 else a  # (the value is in x's ring then, as in Sage)
+        except TypeError:
+            pass
     if isinstance(a, int) and a >= 0:
         if a == 0:
             return x**0
