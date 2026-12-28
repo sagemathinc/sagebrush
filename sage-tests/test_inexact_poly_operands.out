@@ -1,0 +1,241 @@
+Real Field with 53 bits of precision
+72.0000000000000*x - 144.000000000000 | 1.00000000000000 | 4.00000000000000*x + 4.00000000000000 | 0 | 0 | x^4 - 10.0000000000000*x^3 + 37.0000000000000*x^2 - 60.0000000000000*x + 36.0000000000000
+1728.00000000000 | 12.0000000000000*x - 24.0000000000000 | TypeError | TypeError
+True
+[ 1.00000000000000 -5.00000000000000  6.00000000000000 0.000000000000000]
+[0.000000000000000  1.00000000000000 -5.00000000000000  6.00000000000000]
+[ 1.00000000000000 -7.00000000000000  10.0000000000000 0.000000000000000]
+[0.000000000000000  1.00000000000000 -7.00000000000000  10.0000000000000]
+12.0000000000000 ValueError
+(x - 2.00000000000000, x - 2.00000000000000, x - 2.00000000000000, x - 2.00000000000000, 1.00000000000000, Univariate Polynomial Ring in x over Real Field with 53 bits of precision)
+(x^2 - 5.00000000000000*x + 6.00000000000000, True, (1.00000000000000, 0.500000000000000, -0.500000000000000), True)
+(-0.500000000000000*x + 0.500000000000000, -0.500000000000000*x + 0.500000000000000, -1.00000000000000)
+(2.00000000000000*x - 2.00000000000000, -1.00000000000000, 144.000000000000, 12.0000000000000, 5.00000000000000*x - 10.0000000000000, (x + 1.00000000000000, -3.00000000000000), 12.0000000000000)
+(True, x^2 - 4.00000000000000*x + 7.00000000000000, -x^2 + 6.00000000000000*x - 5.00000000000000)
+(x - 2.00000000000000, x - 2.00000000000000, x - 2.00000000000000, x - 2.00000000000000, 1.00000000000000, Univariate Polynomial Ring in x over Complex Field with 53 bits of precision)
+(x^2 - 5.00000000000000*x + 6.00000000000000, True, (1.00000000000000, 0.500000000000000, -0.500000000000000), True)
+(-0.500000000000000*x + 0.500000000000000, -0.500000000000000*x + 0.500000000000000, -1.00000000000000)
+(2.00000000000000*x - 2.00000000000000, -1.00000000000000, 144.000000000000, 12.0000000000000, 5.00000000000000*x - 10.0000000000000, (x + 1.00000000000000, -3.00000000000000), 12.0000000000000)
+(True, x^2 - 4.00000000000000*x + 7.00000000000000, -x^2 + 6.00000000000000*x - 5.00000000000000)
+True | 1.00000000000000 | x^2 - 5.00000000000000*x + 6.00000000000000 | (1.00000000000000, 0, 1.00000000000000) | 1.00000000000000 | x^2 - 5.00000000000000*x + 6.00000000000000 | x^2 - 5.00000000000000*x + 7.00000000000000 | 0
+2 | 1.00000000000000 | x^2 - 5.00000000000000*x + 6.00000000000000 | (1.00000000000000, 0, 0.500000000000000) | 1.00000000000000 | 2.00000000000000*x^2 - 10.0000000000000*x + 12.0000000000000 | x^2 - 5.00000000000000*x + 8.00000000000000 | 0
+0 | x^2 - 5.00000000000000*x + 6.00000000000000 | 0 | (x^2 - 5.00000000000000*x + 6.00000000000000, 1.00000000000000, 0) | x^2 - 5.00000000000000*x + 6.00000000000000 | 0 | x^2 - 5.00000000000000*x + 6.00000000000000 | ZeroDivisionError
+4 | 1.00000000000000 | x^2 - 5.00000000000000*x + 6.00000000000000 | (1.00000000000000, 0, 0.250000000000000) | 1.00000000000000 | 4.00000000000000*x^2 - 20.0000000000000*x + 24.0000000000000 | x^2 - 5.00000000000000*x + 10.0000000000000 | 0
+I | 1.00000000000000 | x^2 - 5.00000000000000*x + 6.00000000000000 | (1.00000000000000, 0, -I) | 1.00000000000000 | I*x^2 - 5.00000000000000*I*x + 6.00000000000000*I | x^2 - 5.00000000000000*x + 6.00000000000000 + I | 0
+Real Double Field
+72.0*x - 144.0 | 1.0 | 4.0*x + 4.0 | 0 | 0 | x^4 - 10.0*x^3 + 37.0*x^2 - 60.0*x + 36.0
+1728.0 | 12.0*x - 24.0 | TypeError | TypeError
+True
+[ 1.0 -5.0  6.0  0.0]
+[ 0.0  1.0 -5.0  6.0]
+[ 1.0 -7.0 10.0  0.0]
+[ 0.0  1.0 -7.0 10.0]
+12.0 ValueError
+(x - 2.0, x - 2.0, x - 2.0, x - 2.0, 1.0, Univariate Polynomial Ring in x over Real Double Field)
+(x^2 - 5.0*x + 6.0, True, (1.0, 0.5, -0.5), True)
+(-0.5*x + 0.5, -0.5*x + 0.5, -1.0)
+(2.0*x - 2.0, -1.0, 144.0, 12.0, 5.0*x - 10.0, (x + 1.0, -3.0), 12.0)
+(True, x^2 - 4.0*x + 7.0, -x^2 + 6.0*x - 5.0)
+(x - 2.0, x - 2.0, x - 2.0, x - 2.0, 1.0, Univariate Polynomial Ring in x over Complex Double Field)
+(x^2 - 5.0*x + 6.0, True, (1.0, 0.5, -0.5), True)
+(-0.5*x + 0.5, -0.5*x + 0.5, -1.0)
+(2.0*x - 2.0, -1.0, 144.0, 12.0, 5.0*x - 10.0, (x + 1.0, -3.0), 12.0)
+(True, x^2 - 4.0*x + 7.0, -x^2 + 6.0*x - 5.0)
+True | 1.0 | x^2 - 5.0*x + 6.0 | (1.0, 0, 1.0) | 1.0 | x^2 - 5.0*x + 6.0 | x^2 - 5.0*x + 7.0 | 0
+2 | 1.0 | x^2 - 5.0*x + 6.0 | (1.0, 0, 0.5) | 1.0 | 2.0*x^2 - 10.0*x + 12.0 | x^2 - 5.0*x + 8.0 | 0
+0 | x^2 - 5.0*x + 6.0 | 0 | (x^2 - 5.0*x + 6.0, 1.0, 0) | x^2 - 5.0*x + 6.0 | 0 | x^2 - 5.0*x + 6.0 | ZeroDivisionError
+4 | 1.0 | x^2 - 5.0*x + 6.0 | (1.0, 0, 0.25) | 1.0 | 4.0*x^2 - 20.0*x + 24.0 | x^2 - 5.0*x + 10.0 | 0
+I | 1.0 | x^2 - 5.0*x + 6.0 | (1.0, 0, -I) | 1.0 | I*x^2 - 5.0*I*x + 6.0*I | x^2 - 5.0*x + 6.0 + I | 0
+Complex Field with 53 bits of precision
+72.0000000000000*x - 144.000000000000 | 1.00000000000000 | 4.00000000000000*x + 4.00000000000000 | 0 | 0 | x^4 - 10.0000000000000*x^3 + 37.0000000000000*x^2 - 60.0000000000000*x + 36.0000000000000
+1728.00000000000 | 12.0000000000000*x - 24.0000000000000 | TypeError | TypeError
+True
+[ 1.00000000000000 -5.00000000000000  6.00000000000000 0.000000000000000]
+[0.000000000000000  1.00000000000000 -5.00000000000000  6.00000000000000]
+[ 1.00000000000000 -7.00000000000000  10.0000000000000 0.000000000000000]
+[0.000000000000000  1.00000000000000 -7.00000000000000  10.0000000000000]
+12.0000000000000 ValueError
+(x - 2.00000000000000, x - 2.00000000000000, x - 2.00000000000000, x - 2.00000000000000, 1.00000000000000, Univariate Polynomial Ring in x over Complex Field with 53 bits of precision)
+(x^2 - 5.00000000000000*x + 6.00000000000000, True, (1.00000000000000, 0.500000000000000, -0.500000000000000), True)
+(-0.500000000000000*x + 0.500000000000000, -0.500000000000000*x + 0.500000000000000, -1.00000000000000)
+(2.00000000000000*x - 2.00000000000000, -1.00000000000000, 144.000000000000, 12.0000000000000, 5.00000000000000*x - 10.0000000000000, (x + 1.00000000000000, -3.00000000000000), 12.0000000000000)
+(True, x^2 - 4.00000000000000*x + 7.00000000000000, -x^2 + 6.00000000000000*x - 5.00000000000000)
+(x - 2.00000000000000, x - 2.00000000000000, x - 2.00000000000000, x - 2.00000000000000, 1.00000000000000, Univariate Polynomial Ring in x over Complex Field with 53 bits of precision)
+(x^2 - 5.00000000000000*x + 6.00000000000000, True, (1.00000000000000, 0.500000000000000, -0.500000000000000), True)
+(-0.500000000000000*x + 0.500000000000000, -0.500000000000000*x + 0.500000000000000, -1.00000000000000)
+(2.00000000000000*x - 2.00000000000000, -1.00000000000000, 144.000000000000, 12.0000000000000, 5.00000000000000*x - 10.0000000000000, (x + 1.00000000000000, -3.00000000000000), 12.0000000000000)
+(True, x^2 - 4.00000000000000*x + 7.00000000000000, -x^2 + 6.00000000000000*x - 5.00000000000000)
+True | 1.00000000000000 | x^2 - 5.00000000000000*x + 6.00000000000000 | (1.00000000000000, 0, 1.00000000000000) | 1.00000000000000 | x^2 - 5.00000000000000*x + 6.00000000000000 | x^2 - 5.00000000000000*x + 7.00000000000000 | 0
+2 | 1.00000000000000 | x^2 - 5.00000000000000*x + 6.00000000000000 | (1.00000000000000, 0, 0.500000000000000) | 1.00000000000000 | 2.00000000000000*x^2 - 10.0000000000000*x + 12.0000000000000 | x^2 - 5.00000000000000*x + 8.00000000000000 | 0
+0 | x^2 - 5.00000000000000*x + 6.00000000000000 | 0 | (x^2 - 5.00000000000000*x + 6.00000000000000, 1.00000000000000, 0) | x^2 - 5.00000000000000*x + 6.00000000000000 | 0 | x^2 - 5.00000000000000*x + 6.00000000000000 | ZeroDivisionError
+4 | 1.00000000000000 | x^2 - 5.00000000000000*x + 6.00000000000000 | (1.00000000000000, 0, 0.250000000000000) | 1.00000000000000 | 4.00000000000000*x^2 - 20.0000000000000*x + 24.0000000000000 | x^2 - 5.00000000000000*x + 10.0000000000000 | 0
+I | 1.00000000000000 | x^2 - 5.00000000000000*x + 6.00000000000000 | (1.00000000000000, 0, -I) | 1.00000000000000 | I*x^2 - 5.00000000000000*I*x + 6.00000000000000*I | x^2 - 5.00000000000000*x + 6.00000000000000 + I | 0
+Complex Double Field
+72.0*x - 144.0 | 1.0 | 4.0*x + 4.0 | 0 | 0 | x^4 - 10.0*x^3 + 37.0*x^2 - 60.0*x + 36.0
+1728.0 | 12.0*x - 24.0 | TypeError | TypeError
+True
+[ 1.0 -5.0  6.0  0.0]
+[ 0.0  1.0 -5.0  6.0]
+[ 1.0 -7.0 10.0  0.0]
+[ 0.0  1.0 -7.0 10.0]
+12.0 ValueError
+(x - 2.0, x - 2.0, x - 2.0, x - 2.0, 1.0, Univariate Polynomial Ring in x over Complex Double Field)
+(x^2 - 5.0*x + 6.0, True, (1.0, 0.5, -0.5), True)
+(-0.5*x + 0.5, -0.5*x + 0.5, -1.0)
+(2.0*x - 2.0, -1.0, 144.0, 12.0, 5.0*x - 10.0, (x + 1.0, -3.0), 12.0)
+(True, x^2 - 4.0*x + 7.0, -x^2 + 6.0*x - 5.0)
+(x - 2.0, x - 2.0, x - 2.0, x - 2.0, 1.0, Univariate Polynomial Ring in x over Complex Double Field)
+(x^2 - 5.0*x + 6.0, True, (1.0, 0.5, -0.5), True)
+(-0.5*x + 0.5, -0.5*x + 0.5, -1.0)
+(2.0*x - 2.0, -1.0, 144.0, 12.0, 5.0*x - 10.0, (x + 1.0, -3.0), 12.0)
+(True, x^2 - 4.0*x + 7.0, -x^2 + 6.0*x - 5.0)
+True | 1.0 | x^2 - 5.0*x + 6.0 | (1.0, 0, 1.0) | 1.0 | x^2 - 5.0*x + 6.0 | x^2 - 5.0*x + 7.0 | 0
+2 | 1.0 | x^2 - 5.0*x + 6.0 | (1.0, 0, 0.5) | 1.0 | 2.0*x^2 - 10.0*x + 12.0 | x^2 - 5.0*x + 8.0 | 0
+0 | x^2 - 5.0*x + 6.0 | 0 | (x^2 - 5.0*x + 6.0, 1.0, 0) | x^2 - 5.0*x + 6.0 | 0 | x^2 - 5.0*x + 6.0 | ZeroDivisionError
+4 | 1.0 | x^2 - 5.0*x + 6.0 | (1.0, 0, 0.25) | 1.0 | 4.0*x^2 - 20.0*x + 24.0 | x^2 - 5.0*x + 10.0 | 0
+I | 1.0 | x^2 - 5.0*x + 6.0 | (1.0, 0, -I) | 1.0 | I*x^2 - 5.0*I*x + 6.0*I | x^2 - 5.0*x + 6.0 + I | 0
+Real Field with 100 bits of precision
+72.000000000000000000000000000*x - 144.00000000000000000000000000 | 1.0000000000000000000000000000 | 4.0000000000000000000000000000*x + 4.0000000000000000000000000000 | 0 | 0 | x^4 - 10.000000000000000000000000000*x^3 + 37.000000000000000000000000000*x^2 - 60.000000000000000000000000000*x + 36.000000000000000000000000000
+1728.0000000000000000000000000 | 12.000000000000000000000000000*x - 24.000000000000000000000000000 | TypeError | TypeError
+True
+[ 1.0000000000000000000000000000 -5.0000000000000000000000000000  6.0000000000000000000000000000 0.00000000000000000000000000000]
+[0.00000000000000000000000000000  1.0000000000000000000000000000 -5.0000000000000000000000000000  6.0000000000000000000000000000]
+[ 1.0000000000000000000000000000 -7.0000000000000000000000000000  10.000000000000000000000000000 0.00000000000000000000000000000]
+[0.00000000000000000000000000000  1.0000000000000000000000000000 -7.0000000000000000000000000000  10.000000000000000000000000000]
+12.000000000000000000000000000 ValueError
+(x - 2.0000000000000000000000000000, x - 2.0000000000000000000000000000, x - 2.0000000000000000000000000000, x - 2.0000000000000000000000000000, 1.0000000000000000000000000000, Univariate Polynomial Ring in x over Real Field with 100 bits of precision)
+(x^2 - 5.0000000000000000000000000000*x + 6.0000000000000000000000000000, True, (1.0000000000000000000000000000, 0.50000000000000000000000000000, -0.50000000000000000000000000000), True)
+(-0.50000000000000000000000000000*x + 0.50000000000000000000000000000, -0.50000000000000000000000000000*x + 0.50000000000000000000000000000, -1.0000000000000000000000000000)
+(2.0000000000000000000000000000*x - 2.0000000000000000000000000000, -1.0000000000000000000000000000, 144.00000000000000000000000000, 12.000000000000000000000000000, 5.0000000000000000000000000000*x - 10.000000000000000000000000000, (x + 1.0000000000000000000000000000, -3.0000000000000000000000000000), 12.000000000000000000000000000)
+(True, x^2 - 4.0000000000000000000000000000*x + 7.0000000000000000000000000000, -x^2 + 6.0000000000000000000000000000*x - 5.0000000000000000000000000000)
+(x - 2.0000000000000000000000000000, x - 2.0000000000000000000000000000, x - 2.0000000000000000000000000000, x - 2.0000000000000000000000000000, 1.0000000000000000000000000000, Univariate Polynomial Ring in x over Complex Field with 100 bits of precision)
+(x^2 - 5.0000000000000000000000000000*x + 6.0000000000000000000000000000, True, (1.0000000000000000000000000000, 0.50000000000000000000000000000, -0.50000000000000000000000000000), True)
+(-0.50000000000000000000000000000*x + 0.50000000000000000000000000000, -0.50000000000000000000000000000*x + 0.50000000000000000000000000000, -1.0000000000000000000000000000)
+(2.0000000000000000000000000000*x - 2.0000000000000000000000000000, -1.0000000000000000000000000000, 144.00000000000000000000000000, 12.000000000000000000000000000, 5.0000000000000000000000000000*x - 10.000000000000000000000000000, (x + 1.0000000000000000000000000000, -3.0000000000000000000000000000), 12.000000000000000000000000000)
+(True, x^2 - 4.0000000000000000000000000000*x + 7.0000000000000000000000000000, -x^2 + 6.0000000000000000000000000000*x - 5.0000000000000000000000000000)
+True | 1.0000000000000000000000000000 | x^2 - 5.0000000000000000000000000000*x + 6.0000000000000000000000000000 | (1.0000000000000000000000000000, 0, 1.0000000000000000000000000000) | 1.0000000000000000000000000000 | x^2 - 5.0000000000000000000000000000*x + 6.0000000000000000000000000000 | x^2 - 5.0000000000000000000000000000*x + 7.0000000000000000000000000000 | 0
+2 | 1.0000000000000000000000000000 | x^2 - 5.0000000000000000000000000000*x + 6.0000000000000000000000000000 | (1.0000000000000000000000000000, 0, 0.50000000000000000000000000000) | 1.0000000000000000000000000000 | 2.0000000000000000000000000000*x^2 - 10.000000000000000000000000000*x + 12.000000000000000000000000000 | x^2 - 5.0000000000000000000000000000*x + 8.0000000000000000000000000000 | 0
+0 | x^2 - 5.0000000000000000000000000000*x + 6.0000000000000000000000000000 | 0 | (x^2 - 5.0000000000000000000000000000*x + 6.0000000000000000000000000000, 1.0000000000000000000000000000, 0) | x^2 - 5.0000000000000000000000000000*x + 6.0000000000000000000000000000 | 0 | x^2 - 5.0000000000000000000000000000*x + 6.0000000000000000000000000000 | ZeroDivisionError
+4 | 1.0000000000000000000000000000 | x^2 - 5.0000000000000000000000000000*x + 6.0000000000000000000000000000 | (1.0000000000000000000000000000, 0, 0.25000000000000000000000000000) | 1.0000000000000000000000000000 | 4.0000000000000000000000000000*x^2 - 20.000000000000000000000000000*x + 24.000000000000000000000000000 | x^2 - 5.0000000000000000000000000000*x + 10.000000000000000000000000000 | 0
+I | 1.0000000000000000000000000000 | x^2 - 5.0000000000000000000000000000*x + 6.0000000000000000000000000000 | (1.0000000000000000000000000000, 0, -I) | 1.0000000000000000000000000000 | I*x^2 - 5.0000000000000000000000000000*I*x + 6.0000000000000000000000000000*I | x^2 - 5.0000000000000000000000000000*x + 6.0000000000000000000000000000 + I | 0
+(x^2 - 5.0000000000000000000000000000*x + 6.0000000000000000000000000000)/(x + 1.0000000000000000000000000000) | (x + 1.0000000000000000000000000000)/(x^2 - 5.0000000000000000000000000000*x + 6.0000000000000000000000000000)
+(0, [0.500000000000000/(x - 5.00000000000000), 0.500000000000000/(x - 1.00000000000000)])
+[8.00000000000000, 2.00000000000000] [2.00000000000000, x + 1.00000000000000, x^2 - x, x^3 + 1.00000000000000]
+(0, 0.166666666666667*x + 0.0833333333333333) (0.843750000000000*x^2 - 0.562500000000000*x + 0.375000000000000, -0.0820312500000000)
+-x + 1.00000000000000 False True 1.00000000000000 0.000000000000000
+(1.00000000000000, 0.577350269189626, 0) (1.00000000000000, 0.577350269189626, 0)
+(x^4, []) (x, [])
+(x^4, []) (x, [])
+(x^4, []) (x, [])
+x^3 - 6.00000000000000*x^2 + 11.0000000000000*x - 6.00000000000000
+Number Field in i with defining polynomial x^2 + 1 with i = 1*I
+(-1.00000000000000, Univariate Polynomial Ring in x over Complex Field with 53 bits of precision) | 1.00000000000000*I | (1.00000000000000, 1.00000000000000*I, (1.00000000000000, -I, I), (1.00000000000000, I, -I)) | x + I | x^2 + I*x
+(-1.00000000000000, Univariate Polynomial Ring in x over Complex Field with 53 bits of precision) | 1.00000000000000*I | (1.00000000000000, 1.00000000000000*I, (1.00000000000000, -I, I), (1.00000000000000, I, -I)) | x + I | x^2 + I*x
+(-1.0, Univariate Polynomial Ring in x over Complex Double Field) | 1.0*I | (1.0, 1.0*I, (1.0, -I, I), (1.0, I, -I)) | x + I | x^2 + I*x
+(-1.0, Univariate Polynomial Ring in x over Complex Double Field) | 1.0*I | (1.0, 1.0*I, (1.0, -I, I), (1.0, I, -I)) | x + I | x^2 + I*x
+(-1.0000000000000000000000000000, Univariate Polynomial Ring in x over Complex Field with 100 bits of precision) | 1.0000000000000000000000000000*I | (1.0000000000000000000000000000, 1.0000000000000000000000000000*I, (1.0000000000000000000000000000, -I, I), (1.0000000000000000000000000000, I, -I)) | x + I | x^2 + I*x
+Number Field in s with defining polynomial x^2 - 8 with s = 2.828427124746190?
+(8.00000000000000, Univariate Polynomial Ring in x over Real Field with 53 bits of precision) | 2.82842712474619 | (1.00000000000000, 2.82842712474619, (1.00000000000000, 0.353553390593274, -0.353553390593274), (1.00000000000000, -0.353553390593274, 0.353553390593274)) | 1.00000000000000 | x^2 + 2.82842712474619*x
+(8.00000000000000, Univariate Polynomial Ring in x over Complex Field with 53 bits of precision) | 2.82842712474619 | (1.00000000000000, 2.82842712474619, (1.00000000000000, 0.353553390593274, -0.353553390593274), (1.00000000000000, -0.353553390593274, 0.353553390593274)) | 1.00000000000000 | x^2 + 2.82842712474619*x
+Number Field in e with defining polynomial y^2 + 1
+TypeError | TypeError | TypeError | TypeError | TypeError
+TypeError | TypeError | TypeError | TypeError | TypeError
+TypeError | TypeError | TypeError | TypeError | TypeError
+Cyclotomic Field of order 2 and degree 1
+TypeError | TypeError | TypeError | TypeError | TypeError
+(1.00000000000000, Univariate Polynomial Ring in x over Complex Field with 53 bits of precision) | -1.00000000000000 | (1.00000000000000, -1.00000000000000, (1.00000000000000, -1.00000000000000, 1.00000000000000), (1.00000000000000, 1.00000000000000, -1.00000000000000)) | 1.00000000000000 | x^2 - x
+TypeError | TypeError | TypeError | TypeError | TypeError
+Number Field in h with defining polynomial y^3 - 2 with h = 1.259921049894873?
+TypeError | TypeError | TypeError | TypeError | TypeError
+TypeError | TypeError | TypeError | TypeError | TypeError
+(1, Univariate Polynomial Ring in x over Algebraic Real Field) | 1 | (0, Univariate Polynomial Ring in x over Algebraic Real Field) | TypeError
+(1, Univariate Polynomial Ring in x over Algebraic Real Field) | 1 | (0, Univariate Polynomial Ring in x over Algebraic Real Field) | TypeError
+(1, Univariate Polynomial Ring in x over Algebraic Real Field) | 1 | (0, Univariate Polynomial Ring in x over Algebraic Real Field) | TypeError
+(1, Univariate Polynomial Ring in x over Algebraic Real Field) | 1 | (0, Univariate Polynomial Ring in x over Algebraic Real Field) | TypeError
+(1, Univariate Polynomial Ring in x over Algebraic Real Field) | 1 | (0, Univariate Polynomial Ring in x over Algebraic Real Field) | TypeError
+(1, Univariate Polynomial Ring in x over Algebraic Real Field) | 1 | (0, Univariate Polynomial Ring in x over Algebraic Real Field) | TypeError
+(1, Univariate Polynomial Ring in x over Algebraic Field) | 1 | (0, Univariate Polynomial Ring in x over Algebraic Field) | TypeError
+(1, Univariate Polynomial Ring in x over Algebraic Field) | 1 | (0, Univariate Polynomial Ring in x over Algebraic Field) | TypeError
+(1, Univariate Polynomial Ring in x over Algebraic Field) | 1 | (0, Univariate Polynomial Ring in x over Algebraic Field) | TypeError
+(1, Univariate Polynomial Ring in x over Algebraic Field) | 1 | (0, Univariate Polynomial Ring in x over Algebraic Field) | TypeError
+(1, Univariate Polynomial Ring in x over Algebraic Field) | 1 | (0, Univariate Polynomial Ring in x over Algebraic Field) | TypeError
+(1, Univariate Polynomial Ring in x over Algebraic Field) | 1 | (0, Univariate Polynomial Ring in x over Algebraic Field) | TypeError
+(1.0000000000000000000000000000, Univariate Polynomial Ring in x over Real Field with 100 bits of precision) | 1.0000000000000000000000000000 | (0, Univariate Polynomial Ring in x over Real Field with 100 bits of precision) | TypeError
+(1.0000000000000000000000000000, Univariate Polynomial Ring in x over Real Field with 100 bits of precision) | 1.0000000000000000000000000000 | (0, Univariate Polynomial Ring in x over Real Field with 100 bits of precision) | TypeError
+(1.0000000000000000000000000000, Univariate Polynomial Ring in x over Real Field with 100 bits of precision) | 1.0000000000000000000000000000 | (0, Univariate Polynomial Ring in x over Real Field with 100 bits of precision) | TypeError
+(1.0000000000000000000000000000, Univariate Polynomial Ring in x over Real Field with 100 bits of precision) | 1.0000000000000000000000000000 | (0, Univariate Polynomial Ring in x over Real Field with 100 bits of precision) | TypeError
+(1.0000000000000000000000000000, Univariate Polynomial Ring in x over Real Field with 100 bits of precision) | 1.0000000000000000000000000000 | (0, Univariate Polynomial Ring in x over Real Field with 100 bits of precision) | TypeError
+(1.0000000000000000000000000000, Univariate Polynomial Ring in x over Real Field with 100 bits of precision) | 1.0000000000000000000000000000 | (0, Univariate Polynomial Ring in x over Real Field with 100 bits of precision) | TypeError
+8.00000000000000 8.00000000000000 0.500000000000000 0
+[1, 1, 1, 1.00000000000000, 0, 0, 3, 3.00000000000000, 0, 0, 9, 9.00000000000000]
+['TypeError', 'TypeError', 0, 'TypeError', 0, 'TypeError', 0, 'TypeError', 'TypeError', 1.00000000000000, 'TypeError', 1.00000000000000, 'TypeError', 1.00000000000000, 'TypeError', 'TypeError', 0, 'TypeError', 0, 'TypeError', 0, 'TypeError', 'TypeError', 4, 'TypeError', 1, 'TypeError', 2]
+['TypeError', 'TypeError', 0, 'TypeError', 1.00000000000000, 'TypeError', 0, 'TypeError', 'TypeError', 1.00000000000000, 'TypeError', 1.00000000000000, 'TypeError', 1.00000000000000, 'TypeError', 'TypeError', 0, 'TypeError', 1.00000000000000, 'TypeError', 0, 'TypeError', 'TypeError', 4, 'TypeError', 1, 'TypeError', 2]
+['TypeError', 'TypeError', 0, 'TypeError', 1.00000000000000, 'TypeError', 0, 'TypeError', 'TypeError', 1.00000000000000, 'TypeError', 1.00000000000000, 'TypeError', 1.00000000000000, 'TypeError', 'TypeError', 5.00000000000000*x - 6.00000000000000, 'TypeError', 1.00000000000000, 'TypeError', x, 'TypeError', 'TypeError', 4, 'TypeError', 1, 'TypeError', 2]
+['TypeError', 'TypeError', 36.0000000000000, 'TypeError', 1.00000000000000, 'TypeError', 6.00000000000000, 'TypeError', 'TypeError', 1.00000000000000, 'TypeError', 1.00000000000000, 'TypeError', 1.00000000000000, 'TypeError', 'TypeError', 0, 'TypeError', 1.00000000000000, 'TypeError', 0, 'TypeError', 'TypeError', 4, 'TypeError', 1, 'TypeError', 2]
+[1/2, -I, 0.7071067811865475?, 1/3] Algebraic Real Field
+[1/2, -I, 0.7071067811865475?, 1/3] Algebraic Real Field
+[1, 1, 1, 1] Algebraic Real Field
+[1/2, -I, 0.7071067811865475?, 1/3] Algebraic Real Field
+[1/2, -I, 0.7071067811865475?, 1/3] Algebraic Real Field
+[1/2, -I, 0.7071067811865475?, 1/3] Algebraic Real Field
+[1/2, -I, 0.7071067811865475?, 1/3] Algebraic Real Field
+[1/2, -I, 0.7071067811865475?, 1/3] Algebraic Real Field
+[1/2, 1/2, 1, 1/2, -2/3, -2/3, 1, -2/3]
+Univariate Polynomial Ring in x over Real Field with 53 bits of precision True False False True Full MatrixSpace of 3 by 3 dense matrices over Real Field with 53 bits of precision
+Univariate Polynomial Ring in x over Real Field with 53 bits of precision True False False True Full MatrixSpace of 3 by 3 dense matrices over Real Field with 53 bits of precision
+Univariate Polynomial Ring in x over Real Double Field False False False True Full MatrixSpace of 3 by 3 dense matrices over Real Field with 53 bits of precision
+Univariate Polynomial Ring in x over Real Field with 53 bits of precision True False False True Full MatrixSpace of 3 by 3 dense matrices over Real Field with 53 bits of precision
+Univariate Polynomial Ring in x over Complex Field with 53 bits of precision True False False True Full MatrixSpace of 3 by 3 dense matrices over Complex Field with 53 bits of precision
+Univariate Polynomial Ring in x over Real Field with 53 bits of precision True False False True Full MatrixSpace of 3 by 3 dense matrices over Real Field with 53 bits of precision
+Univariate Polynomial Ring in x over Complex Field with 53 bits of precision True False False True Full MatrixSpace of 3 by 3 dense matrices over Complex Field with 53 bits of precision
+Univariate Polynomial Ring in x over Real Field with 53 bits of precision True False False True Full MatrixSpace of 3 by 3 dense matrices over Real Field with 53 bits of precision
+Univariate Polynomial Ring in x over Real Field with 53 bits of precision True False False True Full MatrixSpace of 3 by 3 dense matrices over Real Field with 53 bits of precision
+Univariate Polynomial Ring in x over Real Field with 100 bits of precision True False False True Full MatrixSpace of 3 by 3 dense matrices over Real Field with 100 bits of precision
+Univariate Polynomial Ring in x over Real Double Field True False False True Full MatrixSpace of 3 by 3 dense matrices over Real Double Field
+Univariate Polynomial Ring in x over Real Field with 100 bits of precision True False False True Full MatrixSpace of 3 by 3 dense matrices over Real Field with 100 bits of precision
+Univariate Polynomial Ring in x over Complex Field with 100 bits of precision True False False True Full MatrixSpace of 3 by 3 dense matrices over Complex Field with 100 bits of precision
+Univariate Polynomial Ring in x over Real Field with 53 bits of precision True False False True Full MatrixSpace of 3 by 3 dense matrices over Real Field with 53 bits of precision
+Univariate Polynomial Ring in x over Complex Field with 53 bits of precision True False False True Full MatrixSpace of 3 by 3 dense matrices over Complex Field with 53 bits of precision
+Univariate Polynomial Ring in x over Real Field with 100 bits of precision True False False True Full MatrixSpace of 3 by 3 dense matrices over Real Field with 100 bits of precision
+Univariate Polynomial Ring in x over Real Field with 53 bits of precision False False False True Full MatrixSpace of 3 by 3 dense matrices over Real Double Field
+Univariate Polynomial Ring in x over Real Double Field True False False True Full MatrixSpace of 3 by 3 dense matrices over Real Double Field
+Univariate Polynomial Ring in x over Real Double Field True False False True Full MatrixSpace of 3 by 3 dense matrices over Real Double Field
+Univariate Polynomial Ring in x over Real Double Field True False False True Full MatrixSpace of 3 by 3 dense matrices over Real Double Field
+Univariate Polynomial Ring in x over Complex Double Field True False False True Full MatrixSpace of 3 by 3 dense matrices over Complex Double Field
+Univariate Polynomial Ring in x over Real Double Field True False False True Full MatrixSpace of 3 by 3 dense matrices over Real Double Field
+Univariate Polynomial Ring in x over Complex Field with 53 bits of precision True False False True Full MatrixSpace of 3 by 3 dense matrices over Complex Field with 53 bits of precision
+Univariate Polynomial Ring in x over Real Double Field True False False True Full MatrixSpace of 3 by 3 dense matrices over Real Double Field
+Univariate Polynomial Ring in x over Real Field with 53 bits of precision True False False True Full MatrixSpace of 3 by 3 dense matrices over Real Field with 53 bits of precision
+Univariate Polynomial Ring in x over Real Double Field True False False True Full MatrixSpace of 3 by 3 dense matrices over Real Double Field
+Univariate Polynomial Ring in x over Real Field with 53 bits of precision True False False True Full MatrixSpace of 3 by 3 dense matrices over Real Field with 53 bits of precision
+Univariate Polynomial Ring in x over Complex Field with 53 bits of precision True False False True Full MatrixSpace of 3 by 3 dense matrices over Complex Field with 53 bits of precision
+Univariate Polynomial Ring in x over Complex Field with 53 bits of precision True False False True Full MatrixSpace of 3 by 3 dense matrices over Complex Field with 53 bits of precision
+Univariate Polynomial Ring in x over Complex Double Field True False False True Full MatrixSpace of 3 by 3 dense matrices over Complex Double Field
+Univariate Polynomial Ring in x over Complex Field with 53 bits of precision True False False True Full MatrixSpace of 3 by 3 dense matrices over Complex Field with 53 bits of precision
+Univariate Polynomial Ring in x over Complex Field with 53 bits of precision True False False True Full MatrixSpace of 3 by 3 dense matrices over Complex Field with 53 bits of precision
+Univariate Polynomial Ring in x over Real Field with 53 bits of precision True False False True Full MatrixSpace of 3 by 3 dense matrices over Real Field with 53 bits of precision
+Univariate Polynomial Ring in x over Real Field with 53 bits of precision True False False True Full MatrixSpace of 3 by 3 dense matrices over Real Field with 53 bits of precision
+Univariate Polynomial Ring in x over Real Double Field True False False True Full MatrixSpace of 3 by 3 dense matrices over Real Double Field
+Univariate Polynomial Ring in x over Real Field with 53 bits of precision True False False True Full MatrixSpace of 3 by 3 dense matrices over Real Field with 53 bits of precision
+Univariate Polynomial Ring in x over Complex Field with 53 bits of precision True False False True Full MatrixSpace of 3 by 3 dense matrices over Complex Field with 53 bits of precision
+Sparse Univariate Polynomial Ring in x over Real Field with 53 bits of precision True True True True Full MatrixSpace of 3 by 3 dense matrices over Real Field with 53 bits of precision
+Sparse Univariate Polynomial Ring in x over Complex Field with 53 bits of precision True True True True Full MatrixSpace of 3 by 3 dense matrices over Complex Field with 53 bits of precision
+Sparse Univariate Polynomial Ring in x over Real Field with 53 bits of precision True True True True Full MatrixSpace of 3 by 3 dense matrices over Real Field with 53 bits of precision
+Univariate Polynomial Ring in x over Complex Field with 53 bits of precision True False False True Full MatrixSpace of 3 by 3 dense matrices over Complex Field with 53 bits of precision
+Univariate Polynomial Ring in x over Complex Field with 53 bits of precision True False False True Full MatrixSpace of 3 by 3 dense matrices over Complex Field with 53 bits of precision
+Univariate Polynomial Ring in x over Complex Field with 53 bits of precision True False False True Full MatrixSpace of 3 by 3 dense matrices over Complex Field with 53 bits of precision
+Univariate Polynomial Ring in x over Complex Field with 53 bits of precision True False False True Full MatrixSpace of 3 by 3 dense matrices over Complex Field with 53 bits of precision
+Univariate Polynomial Ring in x over Complex Field with 53 bits of precision True False False True Full MatrixSpace of 3 by 3 dense matrices over Complex Field with 53 bits of precision
+Sparse Univariate Polynomial Ring in x over Complex Field with 53 bits of precision True True True True Full MatrixSpace of 3 by 3 dense matrices over Complex Field with 53 bits of precision
+Sparse Univariate Polynomial Ring in x over Complex Field with 53 bits of precision True True True True Full MatrixSpace of 3 by 3 dense matrices over Complex Field with 53 bits of precision
+Sparse Univariate Polynomial Ring in x over Complex Field with 53 bits of precision True True True True Full MatrixSpace of 3 by 3 dense matrices over Complex Field with 53 bits of precision
+Univariate Polynomial Ring in x over Real Field with 53 bits of precision True False False True Full MatrixSpace of 3 by 3 dense matrices over Real Field with 53 bits of precision
+Univariate Polynomial Ring in x over Real Double Field True False False True Full MatrixSpace of 3 by 3 dense matrices over Real Double Field
+Sparse Univariate Polynomial Ring in x over Real Field with 53 bits of precision True True True True Full MatrixSpace of 3 by 3 dense matrices over Real Field with 53 bits of precision
+Sparse Univariate Polynomial Ring in x over Complex Field with 53 bits of precision True True True True Full MatrixSpace of 3 by 3 dense matrices over Complex Field with 53 bits of precision
+12.0000000000000 | [ 1.00000000000000  1.00000000000000 0.000000000000000]
+[0.000000000000000  1.00000000000000  1.00000000000000]
+[ 1.00000000000000 -5.00000000000000  6.00000000000000] | (0, x + 1.00000000000000) | (1, 0) | (x - 6.00000000000000, 12.0000000000000)
+12.0000000000000 | [ 1.00000000000000  1.00000000000000 0.000000000000000]
+[0.000000000000000  1.00000000000000  1.00000000000000]
+[ 1.00000000000000 -5.00000000000000  6.00000000000000] | (0, x + 1.00000000000000) | (1, 0) | (x - 6.00000000000000, 12.0000000000000)
