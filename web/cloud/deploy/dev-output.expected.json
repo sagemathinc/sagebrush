@@ -110,6 +110,10 @@
     "type": "text",
     "value": "1"
    },
+   "CLOUD_DELETES": {
+    "type": "text",
+    "value": "1"
+   },
    "R2_ACCOUNT_ID": {
     "type": "secret"
    },
