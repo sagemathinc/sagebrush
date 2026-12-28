@@ -10,12 +10,14 @@
 import { effect, signal } from "@preact/signals-core";
 import { INK, type Board, type InkStyle, type Item } from "./board";
 import { answerProblem, ASK_LIMITS } from "./ask";
-import { getOwn, setOwn, inkNode, isNote, pageOf, STICKER_SIZE, GROUP_PAD, ITEM_GAP, type AskAnswer, type BoardDoc, type BoardPage, type DocEdge, type DocGroup, type DocNode, type DocNote } from "./doc";
+import { getOwn, setOwn, inkNode, isNote, paged, pageOf, STICKER_SIZE, GROUP_PAD, ITEM_GAP, type AskAnswer, type BoardDoc, type BoardPage, type DocEdge, type DocGroup, type DocNode, type DocNote } from "./doc";
 import { EMOJI } from "./stickers";
 import { ONLY_PICTURES, PICTURE_GONE, prepare, type ImageStore, type ImageInfo } from "./images";
 import { InPlace, type InPlaceHost } from "./inplace";
 import type { DocEntry } from "../docsearch";
 import { answerOnly } from "./answer-only";
+import { carry, typedOver } from "./take";
+import { canon } from "./merge";
 
 interface Found { node: DocNode; parent: DocGroup | null; siblings: DocNode[] }
 
@@ -70,6 +72,10 @@ export function tidy<T extends BoardDoc | BoardPage>(doc: T): T {
   return { ...doc, nodes: (doc.nodes ?? []).map(strip) };
 }
 
+export type EditSource = "person" | "elsewhere" | "history";
+
+type Step = { doc: string; at: number };
+
 export class Editor {
   /** Edit mode (the toolbar shows while it is on) */
   readonly editing = signal(false);
@@ -93,8 +99,13 @@ export class Editor {
   get escapes() {
     return this.on && (this.edgeSel !== null || this.selected.length > 0 || !!this.panel || this.drawing.value || this.erasing.value || this.connecting.value || this.selecting.value);
   }
-  private undos: string[] = [];
-  private redos: string[] = [];
+  // (each step: the board as it was, and how many changes from elsewhere it has in it, of `outside`)
+  private undos: Step[] = [];
+  private redos: Step[] = [];
+  /** the changes from elsewhere since the oldest step, `gone` of them let go: a step takes those after it in when it is used */
+  private outside: { from: string; to: string }[] = [];
+  private outsideGone = 0;
+  private get outsideNow() { return this.outsideGone + this.outside.length; }
   private selected: string[] = [];
   private edgeSel: number | null = null; // the selected edge: its index in the page's edges
   private panel: HTMLElement | null = null; // an edge's
@@ -144,7 +155,7 @@ export class Editor {
   inDrawer: () => boolean = () => false;
 
   // (edits are to the page shown: pg(d) is it, within the whole document d)
-  constructor(private board: Board, private doc: () => BoardDoc | null, private change: (d: BoardDoc, by?: "person" | "elsewhere") => Promise<void>,
+  constructor(private board: Board, private doc: () => BoardDoc | null, private change: (d: BoardDoc, by?: EditSource) => Promise<void>,
     private pg: (d: BoardDoc) => BoardPage = (d) => d as BoardPage) {
     // (a change is drawn, then kept: keepWriting waits for those under way. One whose drawing failed isn't kept: held
     //  here until it is, or a later change of the person's is, made on the board without it)
@@ -254,7 +265,7 @@ export class Editor {
    * and its checked attempt (answering is not editing the board's design). `by`: whose change it is, for the approval of
    * the board's code (capability.ts): the person's, or "elsewhere" (an agent's edit, a file opened as the board), whose
    * result is never approved by being made. */
-  async commit(f: (d: BoardDoc) => void, merge = false, record = true, outside?: "page" | "inplace" | "answer", by: "person" | "elsewhere" = "person"): Promise<boolean | null> {
+  async commit(f: (d: BoardDoc) => void, merge = false, record = true, outside?: "page" | "inplace" | "answer", by: EditSource = "person"): Promise<boolean | null> {
     if (this.leaving) return null;
     if (!this.on && !outside) return null;
     const cur = this.doc();
@@ -268,9 +279,18 @@ export class Editor {
     let stepped = record;
     // (not recorded: a setting kept in the document, the toolbar's tools, is no step to undo)
     if (!record) {}
-    else if (!merge || !this.undos.length) this.undos.push(before);
+    else if (!merge || !this.undos.length) {
+      // A note retained only for an edit in progress was absent before this step.
+      let undo = before;
+      if (outside === "inplace" && this.inplace?.deleted) {
+        const prior = JSON.parse(before);
+        remove(this.pg(prior), this.inplace.id);
+        undo = JSON.stringify(prior);
+      }
+      this.undos.push({ doc: undo, at: this.outsideNow });
+    }
     // (merged back to where it started: no step at all)
-    else if (this.undos.at(-1) === after) { this.undos.pop(); stepped = false; }
+    else if (this.undos.at(-1)!.doc === after) { this.undos.pop(); stepped = false; }
     if (this.undos.length > 200) this.undos.shift();
     this.redos = [];
     await this.change(d, by);
@@ -308,7 +328,7 @@ export class Editor {
   private changing: Promise<unknown> = Promise.resolve();
   private made = 0;
   private pending = 0;
-  private failed: { n: number; d: BoardDoc; by?: "person" | "elsewhere"; at: BoardDoc | null; error: unknown } | null = null;
+  private failed: { n: number; d: BoardDoc; by?: EditSource; at: BoardDoc | null; error: unknown } | null = null;
   /** Whether a change is being drawn, or couldn't be: not kept yet. */
   get unkept() {
     return this.pending > 0 || !!this.failed;
@@ -334,26 +354,104 @@ export class Editor {
     // left Edit meanwhile: the correctness review's MODE658-UNDO-1)
     await this.inplace?.end();
     if (this.leaving || !this.on) return;
-    const cur = this.doc(), prev = this.undos.pop();
-    if (!cur || !prev) return;
-    this.redos.push(JSON.stringify(cur));
-    this.selectEdge(null);
-    await this.change(this.keep(cur, JSON.parse(prev)));
-    this.gone();
+    await this.back(this.undos, this.redos);
   }
   async redo() {
     if (this.leaving || !this.on) return;
     await this.inplace?.end();
     if (this.leaving || !this.on) return;
-    const cur = this.doc(), next = this.redos.pop();
-    if (!cur || !next) return;
-    this.undos.push(JSON.stringify(cur));
-    this.selectEdge(null);
-    await this.change(this.keep(cur, JSON.parse(next)));
-    this.gone();
+    await this.back(this.redos, this.undos);
   }
-  /** Forget the undo and redo steps (the document changed elsewhere: an undo would write the older one back). */
-  forget() { this.undos = []; this.redos = []; }
+  /** The last step of `steps` taken, the board as it is now a step of `other`. */
+  private async back(steps: Step[], other: Step[]) {
+    const cur = this.doc();
+    while (cur && steps.length) {
+      const d = this.withOutside(steps.pop()!);
+      if (!d) return;
+      const next = this.keep(cur, d);
+      // (what it would take back was changed elsewhere since: the one before it)
+      if (canon(next) === canon(cur)) continue;
+      other.push({ doc: JSON.stringify(cur), at: this.outsideNow });
+      this.selectEdge(null);
+      await this.change(next, "history");
+      this.gone();
+      return;
+    }
+  }
+  private withOutside(s: Step): BoardDoc | null {
+    let d: BoardDoc | null = JSON.parse(s.doc);
+    for (const o of this.outside.slice(s.at - this.outsideGone)) if (d) d = carry(d, JSON.parse(o.from), JSON.parse(o.to));
+    return d;
+  }
+  /** Forget the undo and redo steps (another version is shown than the one they were made on: an undo would write that one back). */
+  forget() { this.undos = []; this.redos = []; this.outside = []; this.outsideGone = 0; }
+  /** The board went `was` → `now` elsewhere, and is shown: the steps stay, each to have that in it, and so does what is selected. */
+  took(was: BoardDoc, now: BoardDoc, before = this.pg(was), base = was, incoming = now, retained = false) {
+    // Carry only the outside change through Undo, without the local half of a conflict.
+    if (retained && this.inplace) this.inplace.deleted = true;
+    else if (this.inplace?.deleted) {
+      const id = this.inplace.id, page = this.pg(incoming);
+      // An unrelated write can echo the note kept for typing. Only a writer
+      // who has taken it up again gives it a place of its own in the step.
+      if (canon(find(page, id)?.node) !== canon(find(before, id)?.node) ||
+          page.edges?.some(e => e.from === id || e.to === id)) this.inplace.deleted = false;
+    }
+    const from = JSON.stringify(base), to = JSON.stringify(incoming);
+    if (from === to) return;
+    const steps = [...this.undos, ...this.redos], last = this.outside.at(-1);
+    if (!steps.length) { this.outsideGone = this.outsideNow; this.outside = []; }
+    // (one after another with no step between them: one)
+    else if (last?.to === from && steps.every((s) => s.at < this.outsideNow)) last.to = to;
+    else this.outside.push({ from, to });
+    if (this.outside.length > 200) {
+      this.outside.shift();
+      this.outsideGone++;
+      this.undos = this.undos.filter((s) => s.at >= this.outsideGone);
+      this.redos = this.redos.filter((s) => s.at >= this.outsideGone);
+    }
+    if (this.edgeSel !== null) this.followEdge(this.edgePage(was, before), this.edgePage(now), this.edgeSel, !!was.pages?.length !== !!now.pages?.length);
+    if (this.selected.some((id) => !this.board.item(id))) this.select(this.selected.filter((id) => this.board.item(id)));
+  }
+  // The original canvas has the identity mount.pageAfter uses for the
+  // first page, in both directions as pages are added and removed.
+  private edgePage(d: BoardDoc, page = this.pg(d)) {
+    return d.pages?.length ? page : paged({ ...d })[0];
+  }
+  // The writer adding the first extra page may have named the old canvas differently.
+  pageWithEdge(before: BoardDoc, pages: BoardPage[]) {
+    const edge = this.edgeSel === null ? null : before.edges?.[this.edgeSel];
+    if (!edge) return -1;
+    const candidates = pages.filter(p => p.edges?.some(e => e.from === edge.from && e.to === edge.to));
+    if (candidates.length === 1) return pages.indexOf(candidates[0]);
+    const exact = candidates.filter(p => p.edges?.some(e => canon(e) === canon(edge)));
+    return exact.length === 1 ? pages.indexOf(exact[0]) : -1;
+  }
+  // A lone arrow can be renamed. For parallel arrows the match must be unique on both
+  // sides: when one disappears, Delete mustn't take its neighbour too.
+  private followEdge(before: BoardPage, after: BoardPage, selected: number, canvasChanged: boolean) {
+    const old = before.edges ?? [], edges = after.edges ?? [], edge = old[selected];
+    if (edge && (before.id === after.id || canvasChanged)) {
+      const ends = (e: DocEdge) => e.from === edge.from && e.to === edge.to;
+      const same = (e: DocEdge) => ends(e) && e.label === edge.label && e.arrow === edge.arrow && e.line === edge.line && e.hidden === edge.hidden;
+      for (const matches of [ends, same]) {
+        const found = edges.filter(matches);
+        if (found.length === 1 && old.filter(matches).length === 1) return this.selectEdge(edges.indexOf(found[0]));
+      }
+    }
+    this.selectEdge(null);
+  }
+  /** Once nothing is being drawn, dragged or resized. */
+  async still() {
+    while (this.pending || this.moving) await (this.pending ? this.changing : new Promise((r) => setTimeout(r, 30)));
+  }
+  /** Whether that is so now. */
+  get isStill() { return !this.pending && !this.moving; }
+  /** What is being written in an item that isn't on the incoming page (deleted elsewhere): the item as it was, to stay; null: none. */
+  writingGone(page: BoardPage): DocNode | null {
+    const w = this.inplace, cur = this.doc();
+    if (!w?.active || !w.typed || !cur || find(page, w.id)) return null;
+    return find(this.pg(cur), w.id)?.node ?? null;
+  }
   // (the settings undo leaves as they are: the toolbar's tools)
   private keep(cur: BoardDoc, d: BoardDoc): BoardDoc {
     if (cur.tools) d.tools = cur.tools;
@@ -1015,20 +1113,25 @@ export class Editor {
     });
     document.body.append(p);
     this.panel = p;
+    // (the arrow it is of, wherever it is in the list by now: took; gone meanwhile, made again)
+    const page = this.edgePage(d).id, wasPaged = !!d.pages?.length;
+    const at = () => this.edgeSel ?? -1;
     const done = () => {
-      const label = $<HTMLInputElement>(".be-label").value.trim(), arrow = $<HTMLSelectElement>(".be-arrow").value, line = $<HTMLSelectElement>(".be-line").value;
+      const i = at(), label = $<HTMLInputElement>(".be-label").value.trim(), arrow = $<HTMLSelectElement>(".be-arrow").value, line = $<HTMLSelectElement>(".be-line").value;
       this.close();
       this.commit((d) => {
-        const x = this.pg(d).edges?.[src] as DocEdge | undefined;
-        if (!x) return;
+        const pg = this.pg(d);
+        if (i < 0 && this.edgePage(d).id !== page && !!d.pages?.length === wasPaged) return;
+        let x = pg.edges?.[i] as DocEdge | undefined;
+        if (!x) { if (!find(pg, e.from) || !find(pg, e.to)) return; (pg.edges ??= []).push((x = { ...e })); }
         const set = (k: "label" | "arrow" | "line", v: string) => { if (v) (x as any)[k] = v; else delete x[k]; };
-        set("label", label);
-        set("arrow", arrow);
-        set("line", line);
+        if (label !== (e.label ?? "")) set("label", typedOver("label", e.label ?? "", label, x.label ?? ""));
+        if (arrow !== (e.arrow ?? "")) set("arrow", arrow);
+        if (line !== (e.line ?? "")) set("line", line);
         if (reversed) [x.from, x.to] = [x.to, x.from];
       });
     };
-    const del = () => { this.close(); this.deleteEdge(src); };
+    const del = () => { const i = at(); this.close(); if (i >= 0) this.deleteEdge(i); };
     $(".be-done").onclick = done;
     $(".be-cancel").onclick = () => this.close();
     $(".be-del").onclick = del;

@@ -517,6 +517,18 @@ class pAdicGeneric_:
             k = _prime_power_exponent(x.modulus(), p)
             a = k if absprec is None else min(k, absprec)
             return self._element(_Padic.from_rational(p, int(x.lift()), cap, absprec=a, relprec=relprec))
+        kind = "" if isinstance(x, (int, _F)) else type(x).__name__
+        if kind in ("UnramifiedExtensionElement", "EisensteinExtensionElement"):
+            y = x._ground() if x.parent().prime() == p else None
+            if y is None:
+                raise TypeError("no conversion of %r to %r" % (x, self))
+            if y._x.is_zero() and not y._x.is_exact_zero() and y._x.v < 0 and relprec is None:
+                return self._element(y._x if absprec is None else y._x.add_bigoh(absprec))  # (Zq's own O(p^-1))
+            return self(y, absprec, relprec)
+        if kind in ("Polynomial_padic", "Polynomial") and x.degree() <= 0:
+            return self(x[0], absprec, relprec)
+        if kind == "MPolynomial" and x.is_constant() and isinstance(x.constant_coefficient(), (int, _F)):
+            return self(x.constant_coefficient(), absprec, relprec)
         from_real = _sa()._real_kind(x) is not None
         from_rational = isinstance(x, _F)
         if from_real:
@@ -542,6 +554,12 @@ class pAdicGeneric_:
         return self._element(_Padic.from_rational(p, q, cap, absprec=absprec, relprec=relprec))
 
     def __contains__(self, x):
+        if type(x).__name__ in ("UnramifiedExtensionElement", "EisensteinExtensionElement"):
+            try:
+                y = self(x)
+                return y._x.is_zero() and not y._x.is_exact_zero() and y._x.v < 0 or bool(y == x)  # (O(p^-1) is 0 there)
+            except (TypeError, ValueError, ArithmeticError):
+                return False
         return not _is_real(x) and _member(self, x)
 
 
@@ -776,7 +794,7 @@ class pAdicCappedRelativeElement:
                 else:
                     s += (" - " if d < 0 else " + ") + t
             if len(shown) < len(terms):
-                s += " + ..."
+                s += " + \\cdots" if latex else " + ..."
             return s + suffix
         if mode == "val-unit":
             u = x.u if P._pos else _centered(x.u, p ** x.r)
@@ -1654,13 +1672,23 @@ def _check_work(w, what):
 
 def _scalar_parent(B, c):
     """(P, c in P) for a matrix over B with the scalar c: Sage's coercion,
-    (the pushout of B and c's parent: the same prime; integers stay in B, a
-    rational moves Zp to Qp, as Sage's pushout with QQ); other scalars are
-    refused."""
+    (B when c's parent coerces into it, else the greater precision, a field if
+    either is, so that c takes no digits from the entries: _series_pushout;
+    the same prime; integers stay in B, a rational moves Zp to Qp, as Sage's
+    pushout with QQ); other scalars are refused.
+
+    EXAMPLES::
+
+        sage: matrix(Zp(5, 3), [[1]]) + Qp(5, 1)(0)
+        [1 + O(5^3)]
+        sage: matrix(Zp(5, 3), [[1, 0], [2, 1]]) + Qp(5, 1)(5)
+        [1 + 5 + O(5^2)              0]
+        [    2 + O(5^3) 1 + 5 + O(5^2)]
+    """
     if isinstance(c, pAdicCappedRelativeElement):
         if c._parent._p != B._p:
             raise TypeError("unsupported operand parent(s): '%r' and '%r'" % (B, c._parent))
-        P = _pushout(B, c._parent)
+        P = _series_pushout(B, c._parent)
         return P, P(c)
     if isinstance(c, int) or type(c).__name__ == "Integer":
         return B, B(c)
@@ -1669,6 +1697,10 @@ def _scalar_parent(B, c):
         P = B if B._field else B.fraction_field()
         return P, P(q)
     raise NotImplementedError("the scalar %r with a matrix over %r is not available in sagebrush yet" % (c, B))
+
+
+def _is_matrix(x):
+    return isinstance(x, PadicMatrix) or type(x).__name__ in ("Matrix", "FFMatrix")
 
 
 class PadicMatrix:
@@ -1832,7 +1864,26 @@ class PadicMatrix:
     def _over(self, P):
         return self if P is self._base else PadicMatrix(P, self._rows, self._ncols)
 
+    def _over_numbers(self, o):
+        """o, a matrix over ZZ or QQ, over this one's ring (its field for QQ);
+        TypeError for a matrix over another ring.
+
+        EXAMPLES::
+
+            sage: A = matrix(Zp(5, 3), 1, 2, [1, 2]); M = matrix(QQ, 1, 2, [1, 1/5])
+            sage: A + M
+            [       2 + O(5^3) 5^-1 + 2 + O(5^2)]
+            sage: (M - A).list(), (A*M.transpose()).list(), (M*A.transpose()).list()
+            ([O(5^3), 5^-1 + 3 + 4*5 + O(5^2)], [2*5^-1 + 1 + O(5^2)], [2*5^-1 + 1 + O(5^2)])
+        """
+        sa, R = _sa(), o.base_ring()
+        if type(o).__name__ != "Matrix" or R is not sa.ZZ and R is not sa.QQ:
+            raise TypeError("unsupported operand parent(s): '%r' and '%r'" % (self.parent(), o.parent()))
+        return padic_matrix(self._base if R is sa.ZZ else self._base.fraction_field(), o)
+
     def _common(self, o, op):
+        if type(o) is not PadicMatrix:
+            o = self._over_numbers(o)
         if o._base._p != self._base._p:
             raise TypeError("unsupported operand parent(s) for %s: '%r' and '%r'" % (op, self.parent(), o.parent()))
         P = _pushout(self._base, o._base)
@@ -1846,13 +1897,24 @@ class PadicMatrix:
         return self._new([[c if i == j else z for j in range(self._ncols)] for i in range(self.nrows())])
 
     def _with_scalar(self, c):
-        """(self over P, c times the identity over P)."""
+        """(self over P, c times the identity over P); the integer 0 is the zero
+        matrix of any shape, as in Sage.
+
+        EXAMPLES::
+
+            sage: A = matrix(Qp(5, 3), 1, 2)
+            sage: A == 0, A != 0, A == 1, A == QQ(0), sum([A, A])
+            (True, False, False, False, [0 0])
+        """
+        if isinstance(c, int) and not c and not self.is_square():
+            z = self._base(0)
+            return self, self._new([[z] * self._ncols for _ in self._rows])
         P, c = _scalar_parent(self._base, c)
         a = self._over(P)
         return a, a._scalar_matrix(c)
 
     def __add__(self, o):
-        if isinstance(o, PadicMatrix):
+        if _is_matrix(o):
             a, m = self._common(o, "+")
         else:
             a, m = self._with_scalar(o)
@@ -1866,7 +1928,7 @@ class PadicMatrix:
         return self._new([[-x for x in r] for r in self._rows])
 
     def __sub__(self, o):
-        if isinstance(o, PadicMatrix):
+        if _is_matrix(o):
             a, m = self._common(o, "-")
         else:
             a, m = self._with_scalar(o)
@@ -1875,7 +1937,9 @@ class PadicMatrix:
         return a._new([[x - y for x, y in zip(r, t)] for r, t in zip(a._rows, m._rows)])
 
     def __rsub__(self, o):
-        a, m = self._with_scalar(o)
+        a, m = self._common(o, "-") if _is_matrix(o) else self._with_scalar(o)
+        if m.dimensions() != a.dimensions():
+            raise TypeError("unsupported operand parent(s) for -: '%r' and '%r'" % (m.parent(), self.parent()))
         return a._new([[y - x for x, y in zip(r, t)] for r, t in zip(a._rows, m._rows)])
 
     def _product(self, m):
@@ -1899,16 +1963,19 @@ class PadicMatrix:
         return self._new(out, m._ncols)
 
     def __mul__(self, o):
-        if isinstance(o, PadicMatrix):
+        if _is_matrix(o):
             a, m = self._common(o, "*")
             return a._product(m)
-        if getattr(type(o), "_is_vector", False) or type(o).__name__ in ("Matrix", "FFMatrix"):
+        if getattr(type(o), "_is_vector", False):
             raise TypeError("a matrix over %r times %s is not available in sagebrush yet" % (self._base, type(o).__name__))
         P, c = _scalar_parent(self._base, o)
         a = self._over(P)
         return a._new([[x * c for x in r] for r in a._rows])
 
     def __rmul__(self, o):
+        if _is_matrix(o):
+            a, m = self._common(o, "*")
+            return m._product(a)
         P, c = _scalar_parent(self._base, o)
         a = self._over(P)
         return a._new([[c * x for x in r] for r in a._rows])
@@ -1946,8 +2013,10 @@ class PadicMatrix:
 
     def __eq__(self, o):
         try:
-            if isinstance(o, PadicMatrix):
+            if _is_matrix(o):
                 a, m = self._common(o, "==")
+            elif getattr(type(o), "_is_vector", False):
+                return False
             else:
                 a, m = self._with_scalar(o)
         except (TypeError, NotImplementedError):
@@ -2093,6 +2162,28 @@ class PadicMatrixSpace:
             raise TypeError("identity matrix must be square")
         return padic_matrix(self._base, self._nrows, self._ncols, 1)
 
+    def __contains__(self, x):
+        """Whether x is a matrix of this shape with entries in the base, or a
+        number of the base for a square shape (0 for any).
+
+        EXAMPLES::
+
+            sage: M = MatrixSpace(Zp(5, 3), 1, 2); A = matrix(Qp(5, 3), 1, 2, [1, 5])
+            sage: A in M, matrix(QQ, 1, 2, [1/5, 0]) in M, matrix(ZZ, 2, 2) in M, 0 in M, 1 in M
+            (True, False, False, True, False)
+            sage: matrix(Qp(3), 0, 2) in MatrixSpace(Qp(5), 0, 2)
+            False
+        """
+        if isinstance(x, PadicMatrix) and x.base_ring().prime() != self._base.prime():
+            return False  # (an empty one too)
+        if isinstance(x, PadicMatrix) or type(x).__name__ == "Matrix" and (x.base_ring() is _sa().ZZ or x.base_ring() is _sa().QQ):
+            return (x.nrows(), x.ncols()) == self.dims() and all(c in self._base for c in x.list())
+        if x is None or isinstance(x, (str, bytes, list, tuple, dict)) or hasattr(x, "nrows") or getattr(type(x), "_is_vector", False):
+            return False
+        if self._nrows != self._ncols:
+            return isinstance(x, int) and not x
+        return x in self._base
+
     def __call__(self, entries=0):
         if isinstance(entries, PadicMatrix):
             if entries.dimensions() != (self._nrows, self._ncols):
@@ -2121,6 +2212,8 @@ def padic_matrix(base, *args):
         rows = args[0]
         if isinstance(rows, PadicMatrix):
             return PadicMatrix(base, rows._rows, rows.ncols())
+        if type(rows).__name__ in ("Matrix", "FFMatrix") and not rows.nrows():
+            return PadicMatrix(base, [], rows.ncols())  # (no row tells the columns)
         rows = _bounded_rows(rows, lim)
         return PadicMatrix(base, rows, len(rows[0]) if rows else 0)
     m = _matrix_dim(args[0], "rows")

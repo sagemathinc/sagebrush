@@ -1,8 +1,8 @@
 # test_series_coefficients_polynomials: recorded deviations from Sage 10.10
 
-296 of the 1,568 lines.
+280 of the 1,568 lines.
 
-- **227 lines: Sagebrush refuses and Sage answers.** They are sums, products, conversions `S(g)` and, 6 times, `==`, mostly of a series over a polynomial ring over series, over `CC`, `QQbar`, `Qp`, `RDF` or a number field, beside `QQ['x']['x']`, or beside a polynomial ring whose generators Sage reads as coefficients.
+- **211 lines: Sagebrush refuses and Sage answers.** They are sums, products, conversions `S(g)` and, 6 times, `==`, mostly of a series over a polynomial ring over series, over `CC`, `QQbar`, `Qp`, `RDF` or a number field, beside `QQ['x']['x']`, or beside a polynomial ring whose generators Sage reads as coefficients.
 - **24 lines: Sage refuses and Sagebrush answers.** The names of the variables decide here: `x` is `x`.
 - **45 lines: both have a value.**
   - In 18 the value and its ring are the same and the text differs: over `RR`, `CC` and `RDF`, Sage prints `x`, `0.000000000000000 + x` or `(0.0 + x)*y` where Sagebrush prints `1.00000000000000*x`.

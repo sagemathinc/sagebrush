@@ -5,17 +5,20 @@
 // error, or the 10 s timeout), nothing. Read once as the page loads: a sign-in or a sign-out reloads the page.
 import { focusBack } from "./focus-back";
 import { signInUrl, type ShareStatus } from "../share-client/upload";
-import { askOwner, copyOf, deleteDb, forgetHosts, HOSTS_KEY, onlyHere, ownerAsked, ownerKnown, ownerNow, signingOut, type Whose } from "./hostlink/sign-out";
+import { askOwner, copyOf, deleteDb, forgetHosts, HOSTS_KEY, linkEpoch, onlyHere, ownerAsked, ownerKnown, ownerNow, signingOut, type Whose } from "./hostlink/sign-out";
 import { accountAsked, doubtHere, filesLocked, noAccounts, olderThanKnown, outdated, setSignedInHere, signedInHere, OTHERS_WHY, SIGNED_IN_KEY } from "./signed-in";
 import { showReloadNotice } from "./notice";
 
 /** The account's endpoint: a 2xx with JSON means signed in, 401 signed out; anything else (another status, a parse or
  * network error, or the 10 s timeout) hides the control. */
 export const ACCOUNT_URL = "/api/share/me";
+/** Said to the page as each lookup ends (lookUp): `detail`, whether its answer counts. The Agents page asks again by and by
+ *  till one does (agents/page/signed-out.ts). */
+export const ACCOUNT_READ = "sagebrush:account-read";
 /** Sign out asks the server to sign out (a POST here), then reloads the page, whether or not that request succeeded. */
 export const SIGN_OUT_URL = "/auth/logout";
 
-export type AccountState = { state: "none" } | { state: "out" } | { state: "in"; name: string; email: string; id: string; everywhere: boolean; deletable?: true };
+export type AccountState = { state: "none" } | { state: "out" } | { state: "in"; name: string; email: string; id: string; everywhere: boolean; deletable?: true; /** from before what is known here, which names the same account: its name may be an old one */ older?: true };
 
 /** The account, as the endpoint answers it within 10 s; anything but a 2xx with JSON or a 401 is "none" (hidden). */
 export async function readAccount(signal?: AbortSignal): Promise<AccountState> {
@@ -53,21 +56,35 @@ export async function askedTwice(a: AccountState, asked: number): Promise<{ a: A
  *  page has one; where it doesn't (the Agents page's classic UI), the site is asked here, the first time; `anew`,
  *  every time (a sign-in can end, and another begin, while a page stays open). */
 export const knowOwner = (anew = false): Promise<Whose> => (!anew || ownerAsked() ? ownerKnown() : undefined) ?? askOwner(askSite);
-/** …and an answer counts for all of this browser, whoever asked: who is signed in here is written as the account control
- *  writes it, but for one older than what is known, or while a sign-out is under way (which says it itself). One that is
- *  out of date and says otherwise is no answer at all, for another account's would delete this one's hosts: asked again,
- *  once. */
-const askSite = async (): Promise<AccountState> => {
-  for (let i = 0; i < 2; i++) {
-    const t = Date.now(), { a, asked } = await askedTwice(await readAccount(AbortSignal.timeout(10_000)), t);
-    if (a.state === "none" || signingOut()) return a;
-    const id = a.state === "in" ? a.id : null;
-    if (await outdated(id, asked)) continue;
-    if (!olderThanKnown(asked)) await setSignedInHere(id, asked).catch(() => {});
-    return a;
-  }
-  return { state: "none" };
+/** …and an answer counts for all of this browser, whoever asked: who is signed in here is written by it, for every tab
+ *  (signed-in.ts), before anything follows it. */
+export const askSite = async (first?: AccountState, begun?: number): Promise<AccountState> => {
+  const { a, asked, counts } = await lookUp(first, begun);
+  if (counts) await setSignedInHere(a.state === "in" ? a.id : null, asked).catch(() => {});
+  return a;
 };
+/** Every question who is signed in goes through here: asked now, or `first`, the answer to what was asked at `asked`. An
+ *  answer older than what is known here is asked for again, twice at most. `counts`: it's the newest there is. If none is, `a`
+ *  is an older one that names whom this browser knows to be signed in, or none at all: one that says otherwise would delete
+ *  this account's hosts. The page is told either way (ACCOUNT_READ). `epoch`: linkEpoch, as it was asked. */
+export async function lookUp(first?: AccountState, asked = Date.now()): Promise<{ a: AccountState; asked: number; epoch: number; counts: boolean }> {
+  for (let i = 0; ; i++) {
+    const epoch = linkEpoch(), given = i ? undefined : first;
+    if (i) asked = Date.now();
+    let a: AccountState;
+    ({ a, asked } = await askedTwice(given ?? (await readAccount(AbortSignal.timeout(10_000))), asked));
+    // (a sign-out under way says itself who is signed in. As a page starts one may have been left unfinished: its first answer
+    //  counts)
+    if (!given && signingOut()) return { a, asked, epoch, counts: false };
+    const id = a.state === "in" ? a.id : null, counts = a.state !== "none" && !olderThanKnown(asked);
+    if (a.state !== "none" && !counts) {
+      if (i < 2) continue;
+      a = (await outdated(id, asked).catch(() => true)) ? { state: "none" } : a.state === "in" ? { ...a, older: true } : a;
+    }
+    if (typeof dispatchEvent === "function") dispatchEvent(new CustomEvent(ACCOUNT_READ, { detail: counts && id !== "" }));
+    return { a, asked, epoch, counts };
+  }
+}
 
 const signedIn = (a: { name?: unknown; email?: unknown; account_id?: unknown; sign_out_everywhere?: unknown; delete_account?: unknown } | null): AccountState => {
   const email = typeof a?.email === "string" ? a.email : "";
@@ -492,12 +509,7 @@ export function mountAccount(slot: HTMLElement, host: AccountHost = {}): { ready
   const read = host.status ? host.status.then(accountFrom) : readAccount(abort.signal);
   const ready = read.catch((): AccountState => ({ state: "none" })).then(async (first) => {
     clearTimeout(timer);
-    let { a, asked } = await askedTwice(first, begun);
-    // (who is signed in here, for every tab (signed-in.ts): written before anything follows it; not known, left as it was.
-    //  An answer that is out of date is neither written nor shown: asked again)
-    const id = a.state === "in" ? a.id : null;
-    if (a.state !== "none" && (await outdated(id, asked).catch(() => false))) a = await askSite();
-    else if (a.state !== "none") await setSignedInHere(id, asked).catch(() => {});
+    const a = await askSite(first, begun);
     if (!gone) draw(a);
     if (a.state !== "none") void followLock(true);
     return a;
