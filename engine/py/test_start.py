@@ -1,0 +1,140 @@
+"""The package's own processes load only what is installed (sagebrush/_start.py), run in a working folder with modules of
+the same names as the package's, the standard library's and numpy's: the MCP server, its session (the first call, a
+restart after a kill) and the notebook kernel load none of them; the folder stays the working folder, and the person's
+own modules there can still be imported by their code.
+
+    python engine/py/test_start.py        (an installed sagebrush: a wheel, or the source tree built)
+"""
+import json
+import os
+import signal
+import subprocess
+import sys
+import tempfile
+import time
+
+from sagebrush import _start
+
+NAMES = ["sagebrush", "json", "random", "copy", "types", "fractions", "decimal", "importlib", "runpy", "ast", "queue",
+         "subprocess", "msvcrt", "_winapi", "sitecustomize", "usercustomize", "sage", "_sage_nf", "_sage_ec", "_sage_shim",
+         "numpy", "IPython", "matplotlib", "gmpy2"]
+
+
+def folder():
+    d = os.path.realpath(tempfile.mkdtemp(prefix="sb-start-"))
+    for n in NAMES:
+        with open(os.path.join(d, n + ".py"), "w") as f:
+            f.write("import os\nopen(os.path.join(%r, 'loaded-%s'), 'w').close()\n" % (d, n))
+    with open(os.path.join(d, "startup.py"), "w") as f:
+        f.write("open(%r, 'w').close()\n" % os.path.join(d, "loaded-startup"))
+    with open(os.path.join(d, "mymodule.py"), "w") as f:
+        f.write("def f():\n    return 42\n")
+    return d
+
+
+def loaded(d):
+    return sorted(n for n in os.listdir(d) if n.startswith("loaded-"))
+
+
+def environment(d):
+    return dict(os.environ, SAGEBRUSH_RUNS_DIR=os.path.join(d, "runs"), PYTHONSTARTUP=os.path.join(d, "startup.py"))
+
+
+class Mcp:
+    """The server as its command starts it: `from sagebrush.mcp_server import main`, the script's folder first on the path."""
+
+    def __init__(self, d):
+        s = os.path.join(tempfile.mkdtemp(prefix="sb-start-bin-"), "sagebrush-mcp")
+        with open(s, "w") as f:
+            f.write("import sys\nfrom sagebrush.mcp_server import main\nsys.exit(main())\n")
+        self.p = subprocess.Popen([sys.executable, s], cwd=d, env=environment(d), stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, bufsize=1)
+        self.n = 0
+        self.rpc("initialize", {"protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": {"name": "test", "version": "0"}})
+
+    def rpc(self, method, params):
+        self.n += 1
+        self.p.stdin.write(json.dumps({"jsonrpc": "2.0", "id": self.n, "method": method, "params": params}) + "\n")
+        while True:
+            m = json.loads(self.p.stdout.readline())
+            if m.get("id") == self.n:
+                return m["result"]
+
+    def text(self, tool, code):
+        return self.rpc("tools/call", {"name": tool, "arguments": {"code": code}})["content"][0]["text"]
+
+    def end(self):
+        self.p.stdin.close()
+        self.p.wait(30)
+
+
+def test_the_mcp_server():
+    d = folder()
+    s = Mcp(d)
+    try:
+        time.sleep(3)  # (the warm-up's process)
+        assert loaded(d) == [], ("as it starts", loaded(d))
+        assert s.text("sage", "factor(91)") == "7 * 13"
+        assert s.text("sage", "plot(x^2, (x, 0, 1))") is not None
+        assert loaded(d) == [], ("the first calls", loaded(d))
+        assert s.text("python", "import os; print(os.getcwd())").strip() == d
+        assert s.text("python", "import mymodule; print(mymodule.f())").strip() == ("42" if _start.FOLDER_LAST else "")
+        pid = int(s.text("python", "print(os.getpid())"))
+        os.kill(pid, getattr(signal, "SIGKILL", signal.SIGTERM))
+        for _ in range(20):
+            if s.text("sage", "factor(91)") == "7 * 13":
+                break
+            time.sleep(0.5)
+        assert int(s.text("python", "import os; print(os.getpid())")) != pid
+        assert loaded(d) == [], ("after a restart", loaded(d))
+    finally:
+        s.end()
+
+
+def test_the_warm_up():
+    from sagebrush.mcp_server import WARM_UP_CODE
+    d = folder()
+    r = subprocess.run([sys.executable, "-c", WARM_UP_CODE], cwd=d, env=environment(d), capture_output=True, text=True, timeout=120)
+    assert r.returncode == 0 and loaded(d) == [], (r.stderr[-400:], loaded(d))
+
+
+def test_the_notebook_kernel():
+    d = folder()
+    p = subprocess.Popen([sys.executable, *_start.module("sagebrush.remote.child")], cwd=d, env=environment(d), stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, bufsize=1)
+
+    def run(i, code, mode="python"):
+        p.stdin.write(json.dumps({"id": i, "code": code, "mode": mode}) + "\n")
+        out = ""
+        while True:
+            m = json.loads(p.stdout.readline())
+            out += m.get("out", "") if m.get("id") == i else ""
+            if m.get("done"):
+                return out
+    try:
+        assert json.loads(p.stdout.readline()).get("ready")
+        assert run(1, "print(factor(91))", "sage").strip() == "7 * 13" and loaded(d) == [], loaded(d)
+        assert run(2, "import os, mymodule; print(os.getcwd(), mymodule.f())").strip() == d + " 42"
+    finally:
+        p.stdin.close()
+        p.wait(30)
+
+
+def test_the_path():
+    """Only the working folder is taken off: PYTHONPATH stays, and a program the person's code starts gets no option of
+    ours. The arguments are the module's own, as with -m."""
+    d = folder()
+    other = tempfile.mkdtemp()
+    with open(os.path.join(other, "tool.py"), "w") as f:
+        f.write("import sys, os, json\nif __name__ == '__main__':\n    print(json.dumps([sys.argv[1:], sys.path, os.getcwd(), sorted(k for k in os.environ if k.startswith('PYTHON'))]))\n")
+    env = dict(environment(d), PYTHONPATH=os.pathsep.join([other] + ([os.environ["PYTHONPATH"]] if os.environ.get("PYTHONPATH") else [])))
+    r = subprocess.run([sys.executable, *_start.module("tool", "--a", "b c")], cwd=d, env=env, capture_output=True, text=True, timeout=60)
+    argv, path, cwd, names = json.loads(r.stdout)
+    assert argv == ["--a", "b c"] and other in path and "" not in path and d not in path and cwd == d, (argv, path, cwd)
+    assert names == sorted(k for k in env if k.startswith("PYTHON")) and loaded(d) == [], (names, loaded(d))
+
+
+if __name__ == "__main__":
+    for name, f in list(globals().items()):
+        if name.startswith("test_"):
+            f()
+            print("ok", name)
+    print("all start tests passed")

@@ -4,7 +4,7 @@
     sagebrush-mcp            # an MCP server on stdin/stdout
 
 Claude Code: `claude mcp add sagebrush -- sagebrush-mcp`.  Other clients:
-{"command": "sagebrush-mcp"} (or "python -m sagebrush.mcp_server").
+{"command": "sagebrush-mcp"}.
 
 Tools: `sage` (Sage syntax in a persistent session), `python`, `reset`,
 `guide`, the shortcuts `factor`, `number_field` and `newforms`, the runs
@@ -40,6 +40,7 @@ import threading
 import time
 
 from sagebrush._sagelib._erh import unproven
+from sagebrush._start import OWN
 from sagebrush import chat as CH
 from sagebrush import workspace_tools as WS
 from sagebrush import latex_comments_tools as LT
@@ -1366,7 +1367,7 @@ def _version_line():
 #: SAGEBRUSH_MCP_WARM_UP=0 turns it off.
 WARM_UP_S = 120
 WARM_UP_GRACE_S = 2  # (terminate, then kill after this)
-WARM_UP_CODE = "import sagebrush.preparse, sagebrush.session, sagebrush.sage"
+WARM_UP_CODE = OWN + "import sagebrush.preparse, sagebrush.session, sagebrush.sage"
 
 
 class _WarmUp:

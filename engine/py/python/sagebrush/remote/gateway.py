@@ -48,6 +48,7 @@ import secrets
 import signal
 import sys
 
+from sagebrush import _start
 from sagebrush.remote import dpop
 from sagebrush.remote.wave_policy import (WaveState, wave_decide, wave_envelope_invalid, wave_record, wave_run_result,
                                           wave_stop)
@@ -214,7 +215,7 @@ class _ChildHandle:
     async def _run(self, port):
         try:
             self.proc = await asyncio.create_subprocess_exec(
-                port.python, "-m", port.module, *port.args, cwd=port.cwd, stdin=asyncio.subprocess.PIPE,
+                port.python, *_start.module(port.module, *port.args), cwd=port.cwd, stdin=asyncio.subprocess.PIPE,
                 stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.DEVNULL, start_new_session=True, limit=4 * MiB)
             for m in self.queue:
                 self._write(m)
