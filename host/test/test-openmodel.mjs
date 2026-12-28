@@ -425,16 +425,21 @@ const newChat = (title, model = m.id) => { const c = H.chats.create("open", titl
     for (let i = 1; i <= 24; i++) if (!await ask(c, i)) break;
     ok(answered === 24 && refused && most <= 8, "24 answers when the shared limit names " + (own ? "max_tokens" : "text input and output"), { answered, refused, most });
   }
-  for (const status of [400, 413, 422]) {
+  for (const [status, error] of [[400, {}], [413, { error: { message: "Over budget" } }], [422, { detail: "The conversation is too long" }]]) {
     const c = newChat("size"), sizes = [];
     script = () => ({ text: "earlier ".repeat(700) });
     await ask(c, 1);
     script = (b) => {
       sizes.push([b.messages.length, b.max_tokens]);
-      return b.messages.length > 2 || b.max_tokens > 1024 ? { status, error: { message: "Over budget" } } : { text: "fits" };
+      return b.messages.length > 2 || b.max_tokens > 1024 ? { status, error } : { text: "fits" };
     };
     const done = await ask(c, 2);
     ok(done && sizes.length <= 8 && sizes.some(([m, n]) => m === 4 && n === 2048) && sizes.filter(([, n]) => n === 1024).length === 1, "a size refusal without a breakdown (" + status + "): 1024 only after leaving out the earlier exchange", sizes);
+    // (remembered only where it was the conversation's length)
+    let next = 0;
+    script = (b) => { next = b.messages.length; return { text: "ok" }; };
+    await ask(c, 3);
+    ok(status === 400 ? next === 6 : next < 6, status === 400 ? "left out for a refusal without a reason: the next turn has the whole conversation again" : "a conversation too long: the next turn begins with less of it", next);
   }
   {
     const c = newChat("no breakdown"), sizes = [];
@@ -449,9 +454,66 @@ const newChat = (title, model = m.id) => { const c = H.chats.create("open", titl
   }
   {
     const c = newChat("another error");
-    let tries = 0;
-    script = () => { tries++; return { status: 422, error: { error: { message: "Bad tool schema" } } }; };
-    ok(!await ask(c, 1) && tries === 1, "a tool schema error is not retried", tries);
+    const sizes = [];
+    script = (b) => { sizes.push(b.max_tokens); return { status: 422, error: { error: { message: "Bad tool schema" } } }; };
+    ok(!await ask(c, 1) && sizes.join() === "32000,2048", "a tool schema error is tried once more, with a small reply", sizes);
+    // (in a conversation too: two requests, and nothing is left out)
+    script = () => ({ text: "earlier ".repeat(700) });
+    for (let i = 1; i <= 12; i++) await ask(c, i + 1);
+    const tries = [];
+    script = (b) => { tries.push([b.messages.length, b.max_tokens]); return { status: 400, error: { error: { message: "Invalid tool schema" } } }; };
+    const failed = !await ask(c, 14);
+    let messages = 0;
+    script = (b) => { messages = b.messages.length; return { text: "fine" }; };
+    ok(failed && tries.length === 2 && tries[0][0] === tries[1][0] && await ask(c, 15) && messages > tries[0][0], "an error of another kind late in a conversation: two requests, both with all of it, as is the next turn's", { tries, messages });
+  }
+  // (what the person said is never left out for a refusal that isn't about its length: the sum of what was said shows it)
+  for (const own of [false, true]) for (const [what, refuse] of [
+    ["a content filter", (b) => /shooting/i.test(JSON.stringify(b.messages)) && /total/.test(lastUser(b)) && { status: 400, error: { error: { code: "content_filter", message: "The prompt was flagged: it exceeds the content filter's limit" } } }],
+    ["max_tokens must be between 1 and 1024", (b, m) => b.max_tokens > 1024 && { status: 400, error: { error: { message: m } } }],
+    ["max_tokens cannot be greater than 1024", (b, m) => b.max_tokens > 1024 && { status: 400, error: { error: { message: m } } }],
+    ["max_tokens is too high for this model", (b, m) => b.max_tokens > 1024 && { status: 400, error: { error: { message: m } } }],
+  ]) {
+    const c = newChat("a sum", own ? H.models.add({ provider: "endpoint", base: OR, model: "own-sum", name: "Own sum", key: KEY }).id : m.id);
+    const sum = (b) => "$" + b.messages.filter((x) => x.role === "user").flatMap((x) => [...textOf(x.content).matchAll(/cost \$(\d+)/g)]).reduce((n, x) => n + Number(x[1]), 0);
+    const tell = async (i, text) => { H.chats.send(c.id, { id: "s" + i, text }); return await until(() => finished(c.L).length === i, 15_000) && finished(c.L).at(-1).outcome === "completed"; };
+    const answers = [], sizes = [];
+    script = (b) => { sizes.push([b.messages.length, b.max_tokens]); const no = refuse(b, what); if (no) return no; const text = sum(b); answers.push(text); return { text }; };
+    await tell(1, "Shooting cost $28. Remember that.");
+    const second = await tell(2, "Editing cost $5. What was the total cost?");
+    script = (b) => { const text = sum(b); answers.push(text); return { text }; };
+    const third = await tell(3, "And once more: how much is it together?");
+    const filter = what === "a content filter";
+    ok(second === !filter && third && answers.join() === (filter ? "$28,$33" : "$28,$33,$33") && !events(c.L).some((e) => e.type === "text_delta" && /left out/i.test(e.text)), "nothing said before is left out for " + what, { second, third, answers, sizes });
+  }
+  {
+    // (a reply cut off right after a read: what was read stays, and the reply is made shorter)
+    const c = newChat("cut after a read", H.models.add({ provider: "endpoint", base: OR, model: "own-8k", name: "Own 8k", key: KEY }).id);
+    writeFileSync(join(work, "nine.txt"), "nine thousand\n".repeat(640));
+    let cut = false, whole = false, sizes = [];
+    script = (b) => {
+      const has = b.messages.some((x) => x.role === "tool" && textOf(x.content).includes("nine thousand"));
+      const input = Math.ceil(JSON.stringify([b.messages, b.tools]).length / 4), at = has || cut ? 1024 + input : 0;
+      sizes.push([b.messages.length, b.max_tokens, has]);
+      if (!has && !cut) return { call: { name: "read", args: { path: "nine.txt" } } };
+      if (cut && b.max_tokens > 1024) return { status: 400, error: { error: { message: `maximum context length is ${at} tokens, you asked for ${input + b.max_tokens}` } } };
+      if (!cut) { cut = true; return { text: "It begins ", finish: "length" }; }
+      whole = has;
+      return { text: "and ends." };
+    };
+    ok(await ask(c, 1) && whole, "a reply cut off after a read goes on with what was read", sizes);
+  }
+  for (const [name, message] of [["a key", (p, n) => `max_tokens (${n}) is more than your API key's tier has left beside this prompt`], ["a model", (p, n) => `the model was not found to have room: maximum completion tokens is ${Math.max(0, 32768 - p)}`]]) {
+    const c = newChat("other words"); let answered = 0, tries = 0, most = 0;
+    script = (b) => {
+      most = Math.max(most, ++tries);
+      const input = Math.ceil(JSON.stringify([b.messages, b.tools]).length / 4);
+      if (input + b.max_tokens > 32768) return { status: 400, error: { error: { message: message(input, b.max_tokens) } } };
+      answered++; tries = 0;
+      return { text: "word ".repeat(1800) };
+    };
+    for (let i = 1; i <= 24; i++) if (!await ask(c, i)) break;
+    ok(answered === 24 && most <= 8, "24 answers when a refusal for its size names " + name, { answered, most });
   }
   for (const message of [
     "max_tokens is too large: this model supports at most 1024 completion tokens",
@@ -762,12 +824,12 @@ const newChat = (title, model = m.id) => { const c = H.chats.create("open", titl
   H.chats.send(id, { id: "fl1", text: "hi" });
   ok(await until(() => finished(L).length === 1, 30_000), "(a free model flooding Retry-After)");
   ok(seen.length - n0 <= 9, "a free model's rate limit: at most 8 waits, whatever Retry-After says", seen.length - n0);
-  // (a 400 whose words merely contain "rate" isn't tried again)
+  // (a 400 whose words merely contain "rate" isn't taken for a rate limit: no waits, only the one try with a small reply)
   const n1 = seen.length;
   script = () => ({ status: 400, error: { error: { message: "Failed to generate a response" } } });
   const g = newChat("gen");
   H.chats.send(g.id, { id: "g1", text: "hi" });
-  ok(await until(() => finished(g.L).length === 1) && seen.length - n1 === 1, "a 400 that only contains \"rate\" in a word isn't retried", seen.length - n1);
+  ok(await until(() => finished(g.L).length === 1) && seen.slice(n1).map((b) => b.body.max_tokens).join() === "32000,2048", "a 400 that only contains \"rate\" in a word isn't a rate limit", seen.slice(n1).map((b) => b.body.max_tokens));
 }
 {
   // (a tool call written as text: run before the model goes on, its result told to it)
@@ -787,7 +849,7 @@ const newChat = (title, model = m.id) => { const c = H.chats.create("open", titl
   script = () => ({ status: 400, error: { error: { message: "Reasoning not supported" } } });
   let c = newChat("c1");
   H.chats.send(c.id, { id: "x1", text: "reasoning" });
-  ok(await until(() => finished(c.L).length === 1) && seen.length - n0 === 1, "(1) a 400 about reasoning, with no reasoning setting in the request: one request, never retried by the prompt's words", seen.length - n0);
+  ok(await until(() => finished(c.L).length === 1) && seen.slice(n0).map((b) => b.body.max_tokens).join() === "32000,2048", "(1) a 400 about reasoning, with no reasoning setting in the request: the one try with a small reply, and none by the prompt's words", seen.slice(n0).map((b) => b.body.max_tokens));
   // (2) a key in a reply: not in the kept session, not in a switch's handover
   script = () => ({ text: `here: ${KEY}` });
   c = newChat("c2");

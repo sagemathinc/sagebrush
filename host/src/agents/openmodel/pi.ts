@@ -105,13 +105,42 @@ export function retryAfterMs(h: string | null, now = Date.now()): number | null 
 export const ROOM = 32_000, ROOM_OWN = 8192;
 const ROOMS = [8192, 2048, 1024];
 const MAX_ATTEMPTS = 8;
-// Only a stated limit on the reply itself can cut the reply below 2048 before
-// trimming history. A count of tokens requested alongside the input isn't a limit.
+/** What a refused request says it was refused for. Words never say that for certain, so what may be lost goes by how sure
+ *  they are:
+ *  - "context": the conversation is too long: less of it is sent, once a smaller reply didn't help, and that is remembered;
+ *  - "unsaid": no reason at all: the same, for this request alone;
+ *  - "reply": only the reply's size, and maybe what it may be (`cap`): never the conversation;
+ *  - "other": something else (its contents, the key, the model, a tool): one try with a small reply, then its own words. */
+type Refusal = { kind: "context" | "unsaid" | "reply" | "other"; cap?: number };
 const OUTPUT_CAP = /(?:at most|up to|maximum of) (\d+) (?:completion|output) tokens|(?:maximum (?:output|completion)(?: tokens)?|max_(?:completion_)?tokens["']?) (?:is|must be (?:at most|<=|less than or equal to)|cannot exceed) (\d+)/i;
-const OUTPUT_SIZE = /max_(?:completion_)?tokens|\d+ (?:in |for )?(?:the )?(?:output|completion|response)/i;
-const OTHER_FAILURE = /api[_ -]?key|unauthori[sz]ed|permission denied|privacy|data policy|reasoning (?:is )?(?:not supported|disabled)|unsupported reasoning|failed to generate|(?:unknown|invalid|unsupported|missing) (?:model|tool)|model.{0,50}not[_ ]found|(?:invalid|bad|unsupported) (?:tool )?schema|tool[_ -]?choice/i;
+const REPLY = /max_(?:completion_|new_|output_)?tokens|max(?:imum)? (?:output|completion)|\d+ (?:in |for )?(?:the )?(?:output|completion|response)|(?:output|completion|response) tokens/i;
+const CONTEXT = /context|prompt|input|sequence|messages|conversation|request (?:is |was )?too (?:large|long|big)|too many tokens/i;
+const TOO_LONG = /too (?:long|large|big|many)|exceed|longer|larger|length|limit|maximum|overflow|window|more than|<=|\bfit/i;
+const CONTENTS = /content[_ -]?(?:filter|policy|management)|moderat|flagged|safety|harmful|guardrail|prohibited|violat/i;
+const OTHER = /api[_ -]?key|unauthori[sz]ed|permission denied|privacy|data policy|reasoning (?:is )?(?:not supported|disabled)|unsupported reasoning|failed to generate|(?:unknown|invalid|unsupported|missing) (?:model|tool)|model.{0,50}not[_ ]found|(?:invalid|bad|unsupported) (?:tool )?schema|tool[_ -]?choice|\bimages?\b|\baudio\b|\bvideo\b/i;
+const NOTHING = /^(?:|bad[_ ]?request(?:[_ ]?error)?|invalid[_ ]request(?:[_ ]error)?|provider returned error|(?:unknown |internal )?error|request (?:failed|rejected)|(?:http |error )?\d+|unprocessable (?:entity|content))\.?$/i;
+function refusalOf(status: number, said: unknown[], had: number): Refusal | null {
+  if (status !== 400 && status !== 404 && status !== 413 && status !== 422) return null;
+  const text = said.filter((x) => x !== undefined && x !== null).map((x) => (typeof x === "string" ? x : JSON.stringify(x)).trim()).filter((x) => !NOTHING.test(x)).join("\n").replace(/(\d),(?=\d{3}\b)/g, "$1");
+  if (status === 404) return /no (?:allowed )?(?:endpoints|providers)/i.test(text) ? { kind: "reply" } : null;
+  if (CONTENTS.test(text)) return { kind: "other" };
+  const reply = REPLY.test(text), context = status === 413 || (CONTEXT.test(text) && TOO_LONG.test(text)) || (!reply && /\d{4,} tokens/.test(text));
+  const m = OUTPUT_CAP.exec(text), stated = m ? Number(m[1] ?? m[2]) : NaN;
+  // (next to nothing left for the reply: that's the conversation's length)
+  if (stated < 256) return { kind: "context" };
+  if (stated < had) return { kind: "reply", cap: stated };
+  if (OTHER.test(text) && !(reply && context)) return { kind: "other" };
+  if (context) return { kind: "context" };
+  if (reply) {
+    const cap = Math.max(0, ...[...text.matchAll(/\d+/g)].map((n) => Number(n[0])).filter((n) => n >= 256 && n < had));
+    return { kind: "reply", ...(cap ? { cap } : {}) };
+  }
+  return { kind: text ? "other" : "unsaid" };
+}
 type History = { chars?: number; shortened?: () => void };
 type Message = { role: string; content: string | { text?: string }[] };
+
+const wordsOf = (m: Message) => (typeof m.content === "string" ? m.content : (m.content ?? []).map((p) => p.text ?? "").join(""));
 
 /** A refused request, retried with less history. Count what's actually sent. Keep the system instructions,
  *  the question and any later corrections. Take whole exchanges, then whole steps of the current exchange,
@@ -119,13 +148,19 @@ type Message = { role: string; content: string | { text?: string }[] };
 function recent(messages: Message[], chars: number): Message[] {
   const question = (m: Message) => {
     if (m.role !== "user") return false;
-    const t = typeof m.content === "string" ? m.content : m.content.map((p) => p.text ?? "").join("");
+    const t = wordsOf(m);
     return !(t.startsWith(STEER_PREFIX) || t.startsWith(TOLD_PREFIX) || t.startsWith(TEXT_CALL_NUDGE) || t === EMPTY_NUDGE || t === CUT_NUDGE || t === LAST_REPLY);
   };
   const start = messages.findLastIndex(question);
   if (start < 0) return messages;
   // The latest step is part of the question too. Replaying just the question could repeat the action.
-  const last = messages.findLastIndex((m) => m.role === "assistant");
+  // (and a reply that was cut off belongs to the step before it, whose results it is made of)
+  let last = messages.findLastIndex((m) => m.role === "assistant");
+  while (last > start + 1 && messages[last + 1]?.role === "user" && wordsOf(messages[last + 1]) === CUT_NUDGE) {
+    const before = messages.slice(0, last).findLastIndex((m) => m.role === "assistant");
+    if (before <= start) break;
+    last = before;
+  }
   const keep = (m: Message, i: number) => m.role === "system" || m.role === "developer" || (i >= start && (m.role === "user" || (last > start && i >= last)));
   let room = chars - 2, from = messages.length;
   for (let i = messages.length - 1; i >= 0; --i) {
@@ -154,11 +189,11 @@ function ourFetch(who: string, isOR: boolean, privacy: (() => Privacy) | undefin
     init = { ...init, headers };
     const fail = (e: Error): never => { said(e.message); throw e; };
     const askedRoom = () => { try { return Number(JSON.parse(body ?? "{}")?.max_tokens) || 0; } catch { return 0; } };
-    let original = 0, trimmed = false;
+    let original = 0, trimmed = false, small = false;
     const setRoom = (n: number) => { body = JSON.stringify({ ...JSON.parse(body!), max_tokens: n }); };
     // A limit learned on this chat's model applies to later turns too. Only remember a size it accepted.
     let messages: Message[] = [];
-    let limit = history.chars, sent: Message[] | undefined;
+    let limit = history.chars, learned = limit, sent: Message[] | undefined;
     const shorter = (chars: number) => {
       if (!messages.length && body) messages = JSON.parse(body).messages ?? [];
       const next = recent(messages, chars);
@@ -174,10 +209,8 @@ function ourFetch(who: string, isOR: boolean, privacy: (() => Privacy) | undefin
       attempts++;
       const r = await fetch(url, { ...init, ...(body !== undefined ? { body } : {}) });
       if (r.ok) {
-        if (sent) {
-          history.chars = limit;
-          history.shortened?.();
-        }
+        if (learned !== undefined && sent) history.chars = learned;
+        if (sent) history.shortened?.();
         if (original || took) took = askedRoom();
         const tap = tapOf?.(body);
         if (!tap || !r.body) return r;
@@ -197,45 +230,49 @@ function ourFetch(who: string, isOR: boolean, privacy: (() => Privacy) | undefin
       if (r.status === 401) fail(new WordsError("key_refused", `${isOR ? "OpenRouter" : "the endpoint"}: the key was refused (401)`));
       const refused = r.status === 400 || r.status === 404 || r.status === 422;
       // An endpoint may name the field in a validation error or pass on its provider's refusal.
-      const refusal = [msg, typeof j?.error === "string" ? j.error : "", j?.detail, j?.error?.metadata?.raw];
-      const reasons = JSON.stringify([...refusal, !j || typeof j === "string" ? raw.slice(0, 1000) : "", j?.error?.code, j?.error?.type, j?.code, j?.type]);
-      const size = r.status === 413 || ((r.status === 400 || r.status === 422) && !OTHER_FAILURE.test(reasons))
-        || (r.status === 404 && /no (?:allowed )?(?:endpoints|providers)/i.test(reasons));
-      if (size && body && attempts < MAX_ATTEMPTS) {
-        const had = askedRoom(), reply = ROOMS.find((x) => x < had);
-        const output = OUTPUT_SIZE.test(reasons);
-        const cap = OUTPUT_CAP.exec(reasons.replace(/(\d),(?=\d{3}\b)/g, "$1"));
-        const max = Number(cap?.[1] ?? cap?.[2]);
-        if (max > 0 && max < had) { original = max; setRoom(max); continue; }
-        original ||= had;
-        // Leave room for tool arguments. Before going below 2048, remove older exchanges.
-        // Reserve the last two tries for the question and the latest step, then a short reply.
-        if (reply && reply >= 2048 && attempts < MAX_ATTEMPTS - 2) {
-          setRoom(trimmed ? 2048 : reply);
-          continue;
-        }
-        let n = attempts >= MAX_ATTEMPTS - 2 ? 1 : limit === undefined ? 60_000 : Math.floor(limit / 2);
-        while (n > 0 && !shorter(n)) n = Math.floor(n / 2);
-        if (n > 0) {
-          trimmed = true;
-          // The prompt alone may have been too large. Try the full allowance again
-          // after a trim unless the refusal included the output size.
-          if (!output && attempts < MAX_ATTEMPTS - 2) setRoom(original);
-          else if (had > 2048) setRoom(2048);
-          continue;
-        }
-        if (reply) {
-          const remaining = MAX_ATTEMPTS - attempts;
-          setRoom(remaining === 1 ? 1024 : remaining === 2 ? Math.min(reply, 2048) : reply);
-          continue;
-        }
-      }
+      const why = refusalOf(r.status, [j?.error?.message, j?.message, typeof j?.error === "string" ? j.error : "", j?.detail, j?.error?.metadata?.raw, !j || typeof j === "string" ? raw.slice(0, 1000) : "", j?.error?.code, j?.error?.type, j?.code, j?.type], askedRoom());
       // (a reasoning setting the endpoint refuses: dropped, once; only if the request has one, never by its prompt's words)
-      if (attempts < MAX_ATTEMPTS && refused && body && !droppedReasoning && /reason/i.test(msg)) {
+      const dropReasoning = () => {
+        if (attempts >= MAX_ATTEMPTS || !refused || !body || droppedReasoning || !/reason/i.test(msg)) return false;
         let b: any = null;
         try { b = JSON.parse(body); } catch {}
-        if (b && typeof b === "object" && Object.hasOwn(b, "reasoning")) { delete b.reasoning; body = JSON.stringify(b); droppedReasoning = true; continue; }
+        if (!b || typeof b !== "object" || !Object.hasOwn(b, "reasoning")) return false;
+        delete b.reasoning; body = JSON.stringify(b); droppedReasoning = true;
+        return true;
+      };
+      if (why?.kind === "other") {
+        if (dropReasoning()) continue;
+        if (body && !small && attempts < MAX_ATTEMPTS && askedRoom() > 2048) { small = true; original ||= askedRoom(); setRoom(2048); continue; }
+      } else if (why && body && attempts < MAX_ATTEMPTS) {
+        const had = askedRoom(), reply = why.cap ?? ROOMS.find((x) => x < had);
+        if (why.kind === "reply") { if (reply) { original = why.cap ?? (original || had); setRoom(reply); continue; } }
+        else {
+          original ||= had;
+          // Leave room for tool arguments. Before going below 2048, remove older exchanges.
+          // Reserve the last two tries for the question and the latest step, then a short reply.
+          if (reply && reply >= 2048 && attempts < MAX_ATTEMPTS - 2) {
+            setRoom(trimmed ? 2048 : reply);
+            continue;
+          }
+          let n = attempts >= MAX_ATTEMPTS - 2 ? 1 : limit === undefined ? 60_000 : Math.floor(limit / 2);
+          while (n > 0 && !shorter(n)) n = Math.floor(n / 2);
+          if (n > 0) {
+            trimmed = true;
+            if (why.kind === "context") learned = limit;
+            // The prompt alone may have been too large. Try the full allowance again
+            // after a trim unless the refusal included the output size.
+            if (!REPLY.test(raw) && attempts < MAX_ATTEMPTS - 2) setRoom(original);
+            else if (had > 2048) setRoom(2048);
+            continue;
+          }
+          if (reply) {
+            const remaining = MAX_ATTEMPTS - attempts;
+            setRoom(remaining === 1 ? 1024 : remaining === 2 ? Math.min(reply, 2048) : reply);
+            continue;
+          }
+        }
       }
+      if (dropReasoning()) continue;
       const after = retryAfterMs(r.headers.get("retry-after"));
       if (freeModel && (r.status === 429 || (r.status >= 500 && /rate.?limit/i.test(msg)))) {
         // (at least a second between tries, and at most FREE_TRIES of them, whatever Retry-After says)
