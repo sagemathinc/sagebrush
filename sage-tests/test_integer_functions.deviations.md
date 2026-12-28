@@ -11,5 +11,5 @@ test_integer_functions.out is SageMath 10.10's output (the project's oracle), ve
 | `RealField(30, rnd='RNDU')(2).log(-2)` | `0.046420323 - 0.21039362*I` | `0.046420324 - 0.21039362*I` | The real part is 0.04642032354..., rounded once here. |
 | `RealField(3)(1/3).log(3)` | `-1.2` (exactly -5/4) | `-1.0` | 1/3 is 5/16 with 3 bits, log(5/16)/log(3) = -1.0587..., and the 3-bit numbers next to it are -1 and -5/4. |
 | `conway_polynomial(110017, 1)` | RuntimeError (not in its table) | `x + 110012` | The Conway polynomial of degree 1 is x - g, g the least primitive root modulo p; here g = 5. |
-| `pow(k, -1)`, `~2r` and `pow(k, 3r, -5r)` for the Python int k = `2r` | `0.5`, `-3`, `-2` | `1/2`, `1/2`, `3` | Sagebrush has one type for Python's int and Sage's Integer. |
+| `pow(k, -1)` and `pow(k, 3r, -5r)` for the Python int k = `2r` | `0.5`, `-2` | `1/2`, `3` | Sagebrush has one type for Python's int and Sage's Integer. |
 | `~n` where the program's text doesn't show that n is an Integer: a function's argument (`def inverse(n): return ~n` with `inverse(3)`), an element of a list, a name from an earlier cell | `1/3` | `-4` | The same: `~n` is 1/n for a literal, arithmetic with one, and a name that only such values are given to; elsewhere it is Python's, which `L[~i]` and `bits & ~mask` need. |
