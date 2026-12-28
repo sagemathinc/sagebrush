@@ -140,7 +140,7 @@ function fakeClaude(args, idx) {
     if (m.type !== "control_request") return onUser(m.message.content);
     send({ type: "control_response", response: { subtype: "success", request_id: m.request_id, response: m.request.subtype === "get_settings" ? { applied: { model: args[args.indexOf("--model") + 1], effort } } : { session: { model_usage: {} } } } });
   };
-  const stdin = new WritableStream({ async write(chunk) { for (const l of dec.decode(chunk).split("\n").filter(Boolean)) await onLine(JSON.parse(l)); } });
+  const stdin = new WritableStream({ async write(chunk) { if (globalThis.__mute) return; for (const l of dec.decode(chunk).split("\n").filter(Boolean)) await onLine(JSON.parse(l)); } });
   return held("process", { stdin, stdout: out.s, stderr: new ReadableStream(), kill() { F.kills++; if (alive) { alive = false; F.live--; } try { out.c.close(); } catch {} } });
 }
 /** Codex's app-server for a chat: JSON-RPC lines; "wait" runs until the test ends it; a steer refused on request. */
@@ -151,7 +151,7 @@ function fakeCodex(chat) {
   let thread = null;
   const me = F.codex[chat] = { end(status, message) { send({ jsonrpc: "2.0", method: "turn/completed", params: { threadId: thread, turn: { id: cur, status, error: message ? { message } : null } } }); } };
   function onMsg(m) {
-    if (m.id === undefined || !m.method) return;
+    if (m.id === undefined || !m.method || globalThis.__mute === true || globalThis.__mute === m.method) return;
     const reply = (result) => send({ jsonrpc: "2.0", id: m.id, result });
     if (m.method === "initialize") reply({});
     else if (m.method === "thread/start" || (m.method === "thread/resume" && F.threads[m.params.threadId])) {
@@ -231,10 +231,12 @@ export async function createKernel(opts) {
         (F.forgot ??= []).push(id + (F.live ? " while one runs" : "")); (globalThis.__signedOut ??= []).push(id);
         return { exitCode: 0, stdout: "", stderr: "" };
       }
+      if (globalThis.__deaf && s.includes(".claude/.credentials.json")) return new Promise(() => {});
       if (s.includes(".claude/.credentials.json")) return signedIn("claude");
       if (s.includes(".codex/auth.json")) return signedIn("codex");
       // (Codex not there yet: its install reads the mounted file from start to end, as cp does, and what it read is summed up)
       if (globalThis.__fresh && s.includes("test -x ~/.local/lib/codex-")) return { exitCode: 1, stdout: "", stderr: "" };
+      if (globalThis.__copies && s.includes("/codex.tgz ~/.cache")) return new Promise((_, no) => o.signal.addEventListener("abort", () => { F.cut = true; no(new Error("aborted")); }));
       if (globalThis.__fresh && s.includes("/codex.tgz ~/.cache")) {
         const { fs, o } = F.mounts.findLast((m) => m.at === "/opt/sb-provided/codex"), f = await fs.open("/codex.tgz", {}), size = (await fs.getattr("/codex.tgz")).size, got = F.read = { size, ro: o.readOnly, n: 0, wrong: 0 };
         try {
@@ -1436,6 +1438,47 @@ try {
     const covers = await ev("__h.log.filter((m) => m.show).at(-1)?.show.on");
     trouble = null; pieces.length = 0; await ev("(__h.log.length = 0, __h.port.postMessage({ terminal: {} }), true)");
     ok(r.took === 0 && covers === false && await until(() => ev("__h.log.some((m) => /^Codex 0\\.177\\.4 .*signed in and running|^Codex is signed in|Codex .*is signed in/.test(m.status?.text ?? ''))"), 60000) && pieces.length === Math.ceil(TGZ / PIECE), "not installed: the terminal doesn't open over the chat's Retry; Try again in its window installs it, from the start", [covers, pieces.length, await ev("JSON.stringify(__h.log.filter((m) => m.status).map((m) => m.status.text).slice(-4))")]);
+  }
+  // ---- nothing is waited for without end: each wait here made short (its clock's step, 1/60 of it), and what the turn says then
+  {
+    const quick = (ms) => `{ const real = globalThis.setInterval; globalThis.setInterval = (f, t, ...a) => real(f, t === ${ms} / 60 ? 20 : t, ...a); }`;
+    const ends = async (id, words) => (await until(() => finished(id, "error"), 15000)) && JSON.stringify(await outcome(id)).includes(words);
+    const has = (X, what) => evalIn(X, what);
+    let N = await started(700, `${quick(30000)} { const real = globalThis.fetch; globalThis.fetch = (u, o) => (String(u).includes("/api/relay/token") ? new Promise((_, no) => o.signal.addEventListener("abort", () => { globalThis.__cut = true; no(o.signal.reason); })) : real(u, o)); }`);
+    ok(await ends(700, "Sagebrush's site didn't answer within 30 seconds.") && await has(N.X, "__cut === true && !globalThis.__fake?.kernels"), "the site says nothing: the turn ends and says so, and nothing is started", await outcome(700));
+    N = await started(702, `${quick(180000)} globalThis.__holdKernel = new Promise((r) => { globalThis.__goKernel = r; });`);
+    ok(await ends(702, "Linux didn't start within 3 minutes."), "Linux doesn't start: the turn ends and says so", await outcome(702));
+    await turn(703, "n1", "", "hello");
+    ok(await ends(703, "couldn't be ended") && await has(N.X, "__fake.kernels") === 1, "  ...it may come yet, so no second one is started on its disk", [await outcome(703), await has(N.X, "__fake.kernels")]);
+    await evalIn(N.X, "(globalThis.__holdKernel = null, __goKernel(), true)");
+    const gone = await until(() => has(N.X, "__fake.stops === 1"), 3000); await sleep(100);
+    await turn(704, "n1", "", "hello");
+    ok(gone && await until(() => finished(704, "completed"), 10000) && await has(N.X, "__fake.kernels") === 2, "  ...it came late: ended, and the next message starts another", await outcome(704));
+    N = await started(706, `${quick(60000)} globalThis.__deaf = true;`);
+    ok(await ends(706, "Linux in this tab doesn't answer."), "Linux stops answering as the sign-in is looked for: said, and it isn't taken for a missing sign-in", await outcome(706));
+    N = await started(708, `${quick(60000)} globalThis.__holdSpawn = new Promise((r) => { globalThis.__goSpawn = r; });`);
+    const none = await ends(708, "Linux in this tab doesn't answer."), kills = await has(N.X, "__fake.kills");
+    await evalIn(N.X, "(globalThis.__holdSpawn = null, __goSpawn(), true)");
+    ok(none && await until(() => has(N.X, `__fake.kills === ${kills} + 1 && __fake.live === 0`), 3000), "Claude Code isn't started: said; and one that comes late is ended", await outcome(708));
+    N = await started(710, `${quick(120000)} globalThis.__mute = true;`);
+    ok(await ends(710, "Claude Code started, but said nothing for 2 minutes.") && await has(N.X, "__fake.live") === 0, "Claude Code started, and silent: the turn ends and says so, and that one is ended", await outcome(710));
+    await evalIn(N.X, "(globalThis.__mute = false, true)"); await turn(711, "n1", "", "hello");
+    ok(await until(() => finished(711, "completed"), 10000), "  ...the next message has another", await outcome(711));
+    await turn(712, "n1", "", "wait"); await until(() => steerOn(712)); await sleep(2500);
+    ok(!(await finished(712)), "  ...one that has answered, and then works for longer than that: left at work", await outcome(712));
+    for (const [id, mute, what] of [[714, "true", "Codex started, and silent"], [716, '"turn/start"', "Codex that doesn't take the message"]]) {
+      N = await started(id, `${quick(120000)} globalThis.__mute = ${mute};`);
+      await turn(id + 1, "n9", "", "hello", "codex");
+      const said = await ends(id + 1, "Codex started, but said nothing for 2 minutes.");
+      await evalIn(N.X, "(globalThis.__mute = false, true)"); await turn(id + 50, "n9", "", "hello", "codex");
+      ok(said && await until(() => finished(id + 50, "completed"), 10000), `${what}: said, and the next message has another`, [await outcome(id + 1), await outcome(id + 50)]);
+    }
+    trouble = null;
+    N = await started(720, `${quick(300000)} globalThis.__fresh = globalThis.__copies = true;`);
+    await turn(721, "n9", "", "hello", "codex");
+    ok(await ends(721, "wasn't installed: nothing moved for 5 minutes.") && await has(N.X, "__fake.cut === true"), "nothing moves as Codex is installed: the turn ends and says so, and what ran in Linux is ended", await outcome(721));
+    await evalIn(N.X, "(globalThis.__copies = false, true)"); await turn(722, "n9", "", "hello", "codex");
+    ok(await until(() => finished(722, "completed"), 60000), "  ...the next message installs it", await outcome(722));
   }
   // ---- where the disk is kept, and one Linux in a browser
   {

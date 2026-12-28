@@ -279,6 +279,15 @@ export function linuxAgents(d: LinuxFrameDeps): LinuxAgents {
       dropped: (why) => console.warn(`linux frame: ${why}`),
     });
     const h = host;
+    // (a page there that never comes: what waits for it isn't left without a word. Counted while this page is awake: a locked phone
+    //  stops it)
+    let n = 0;
+    const waits = setInterval(() => {
+      if (host !== h || h.connected()) return clearInterval(waits);
+      if (++n < 45) return;
+      clearInterval(waits);
+      away("Linux's page didn't load within 45 seconds. Look at your connection, then try again.");
+    }, 1000);
     if (!has) void (ending ?? Promise.resolve()).then(() => d.claim?.() ?? true).then((ok) => {
       if (host !== h) { if (ok && !host) d.dropped?.(); return; }
       if ((has = ok)) return h.release();

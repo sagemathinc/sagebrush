@@ -89,6 +89,7 @@ try {
     const json = (status, v) => give(status, "application/json", JSON.stringify(v), { "cache-control": "no-store" });
     if (u.origin === "https://linux.sagebrush.space" || u.origin === "https://linux-dev.sagebrush.space") {
       site.asked.push(u.href);
+      if (u.pathname === "/linux/frame") await site.loading;
       if (u.pathname === "/signed") await site.signed;
       if (u.pathname === "/leave") { await site.leaving; return give(200, "application/json", JSON.stringify(site.left ?? true), { "cross-origin-resource-policy": "cross-origin" }); }
       if (u.pathname === "/others") return give(200, "application/json", JSON.stringify(await new Promise((r) => site.others.push(r))), { "cross-origin-resource-policy": "cross-origin" });
@@ -402,6 +403,15 @@ try {
     clearTimeout(timer); go(); site.leaving = null; site.left = true;
     ok("LO-end", kept.length === 1 && kept[0][0] === "hidden" && kept[0][1] && !early && both <= 1 && on && now.length === 1 && (ms > 10_000 ? took > 9500 && took < 16_000 : true) && words === (!left || ms > 10_000), `its Linux takes ${what}: the frame stays till then, out of sight, what waits goes to a new one only after that${!left || ms > 10_000 ? ", and the person is told that the last moments can be missing" : ""}`, { kept, early, both, on, took, now, words });
   }
+  // ---- Linux's page never comes: the message isn't left without a word (its clock's step, a second, made short)
+  await fresh();
+  await ev(`(() => { const real = window.setInterval; window.setInterval = (f, ms, ...a) => real(f, ms === 1000 ? 40 : ms, ...a); return true; })()`);
+  let loadIt; site.loading = new Promise((r) => (loadIt = r));
+  await say("are you there");
+  const unloaded = await until(`document.getElementById("log").innerText.includes("Linux's page didn't load within 45 seconds.")`, 6000), noFrame = await ev(`!document.querySelector(".lp-panel iframe")`);
+  loadIt(); site.loading = null;
+  await say("and now");
+  ok("LO-load", unloaded && noFrame && await until(`document.getElementById("log").innerText.includes("frame: and now")`, 6000), "Linux's page doesn't load: the turn ends and says so, and the next message has a new one", { unloaded, noFrame, log: (await chat()).log, said: said() });
   // ---- a word to the running turn: the frame asks the site before its agent is given it
   const tag = (words) => ev(`[...document.querySelectorAll("#log .user")].find((u) => u.innerText.includes(${JSON.stringify(words)}))?.querySelector(".tag")?.innerText ?? ""`);
   const NOT_HAD = "Not sent: the turn ended before the agent had it";

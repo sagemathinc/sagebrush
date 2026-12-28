@@ -633,7 +633,7 @@ const pic = (n, over = {}) => ({ name: `/Attachments/c1/${n}.png`, mimeType: "im
   ok(JSON.stringify(g.t.seen.slice(g.from).map((m) => Object.keys(m)[0])) === '["interrupt","leave"]' && g.events.at(-1)?.outcome === "error" && !g.t.host.connected() && g.left() === undefined, "closed to end: its turns end here at once, its agents are stopped, then it's asked to leave; not over yet", { seen: g.t.seen.slice(g.from), events: g.events });
   const n = g.events.length;
   g.t.fromFrame({ event: { turn: g.id, draft: { type: "turn_started" } } }); g.t.fromFrame({ call: { id: 9, chat: "c1", actor: "agent:claude-in-browser", name: "ls", args: {} } });
-  g.t.fromFrame({ file: { id: 3, op: "list", args: { path: "/cloud" } } }); g.t.fromFrame({ left: { ok: "yes" } }); await tick();
+  g.t.fromFrame({ file: { id: 3, op: "list", args: { path: CLOUD_ROOT } } }); g.t.fromFrame({ left: { ok: "yes" } }); await tick();
   ok(g.events.length === n && !g.calls.length && g.left() === undefined && g.t.seen.at(-1).filed?.code === "EACCES", "  ...meanwhile nothing it says is heard, no tool runs, and its files are refused, not kept waiting", g.t.seen.at(-1));
   g.t.fromFrame({ left: { ok: true } }); await g.done;
   ok(g.left() === true, "  ...it says that it has ended: over");
