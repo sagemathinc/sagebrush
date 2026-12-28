@@ -1,0 +1,7 @@
+{
+ "src/runtime/kernels_wasm.ts ::  :: dGogBzYCACAGQQFqIQYLIABBCGohACABQQhqIQEgAiAHQQFqIgdHDQALCyAGCwMAAAsJABCegICAAAAL4UkMAX8FfCF/BHwBewF/\\ #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "the kernels' WebAssembly module in base64, whose letters happen to spell a census word; not code"
+ }
+}
