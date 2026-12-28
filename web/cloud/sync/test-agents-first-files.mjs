@@ -133,9 +133,10 @@ async function sameName(latency, read) {
   } catch (e) { ok(false, `${at}: the run threw: ${String(e?.stack ?? e).slice(0, 500)}`); } finally { await r.close(); }
 }
 /** The account has a file of its own of the same name. A second tab types while its file is moved, and then the account's is opened
- *  from Files there; and a link in a moved Markdown file, whose `notes.txt` the account has one of as well. */
-async function sameNameOpened(name, latency, tries = 0) {
-  const md = name.endsWith(".md"), at = `the account has one of that name, ${md ? "a link in a Markdown file" : `${name} in a second tab`}, ${latency} ms`, account = `a9f1a9f1-0001-4a9f-8a9f-a9f1a9f1${md ? "8" : "9"}${String(latency).padStart(3, "0")}`, r = await rig({ account, built: true });
+ *  from Files there; and a link in a moved Markdown file, whose `notes.txt` the account has one of as well (`home`: in the second of
+ *  two tabs, both on Home). */
+async function sameNameOpened(name, latency, home = false, tries = 0) {
+  const md = name.endsWith(".md"), at = `the account has one of that name, ${md ? `a link in a Markdown file${home ? " in a second tab's Home" : ""}` : `${name} in a second tab`}, ${latency} ms`, account = `a9f1a9f1-0001-4a9f-8a9f-a9f1a9f1${home ? "c" : md ? "8" : "9"}${String(latency).padStart(3, "0")}`, r = await rig({ account, built: true });
   const CELL = `[...document.querySelectorAll("#artifacts textarea.code-edit")].find((x) => x.checkVisibility())`, EDIT = `[...document.querySelectorAll("#artifacts .mode-toggle")].find((x) => x.checkVisibility() && x.textContent.endsWith("Edit"))`, pane = `document.querySelector("#artifacts").innerText`;
   const texts = (t) => t.ev(textsOf("mine|notes", "new TextDecoder().decode(c)"));
   const put = (t, path, text) => t.ev(`${W}.putFile(${J(path)}, new TextEncoder().encode(${J(text)})).then(() => true)`);
@@ -146,7 +147,7 @@ async function sameNameOpened(name, latency, tries = 0) {
     await b.until(`(${PLACE}).line === "saved"`, 30000);
     const cookie = await r.h.signIn(account), a = await r.devices[0].tab();
     r.origins[0].session("");
-    const go = async (t) => { await t.send("Emulation.setFocusEmulationEnabled", { enabled: true }).catch(() => {}); await t.send("Page.navigate", { url: r.origins[0].origin + "/agents/?ui=next&chat&speed=20" }); await t.until(`document.readyState === "complete" && !!window.__pageFiles?.w`, 30000); };
+    const go = async (t) => { await t.send("Emulation.setFocusEmulationEnabled", { enabled: true }).catch(() => {}); await t.send("Page.navigate", { url: r.origins[0].origin + `/agents/?ui=next${home ? "" : "&chat"}&speed=20` }); await t.until(`document.readyState === "complete" && !!window.__pageFiles?.w`, 30000); };
     const open = async (t, path) => { const row = `[...document.querySelectorAll("#side-files-body .ft-row")].find((x) => x.dataset.path === ${J(path)})`; await t.until(`!!${row}`, 20000); await t.ev(`(${row}.click(), true)`); };
     const edit = async (t, text) => { const it = `(${CELL}?.value ?? "").includes(${J(text)})`; await t.until(`${it} || !!${EDIT} && ${pane}.includes(${J(text)})`, 20000); await t.ev(`(${it} || ${EDIT}.click(), true)`); await t.until(it, 20000); await t.ev(`(() => { const c = ${CELL}; c.focus(); c.setSelectionRange(c.value.length, c.value.length); return true; })()`); };
     const type = async (t, words) => { for (const k of words) { await t.send("Input.dispatchKeyEvent", { type: "keyDown", text: k, key: k, unmodifiedText: k }); await t.send("Input.dispatchKeyEvent", { type: "keyUp", key: k }); } };
@@ -155,12 +156,12 @@ async function sameNameOpened(name, latency, tries = 0) {
     for (let i = 0; i < 12; i++) await put(a, `/f${i}.txt`, `f${i}`);
     await a.ev(`(localStorage.setItem("test-my-files-key", ${J(PASS)}), true)`);
     r.origins[0].session(cookie);
-    const t = md ? a : (await go(a), await r.devices[0].tab()), first = Object.keys(mine)[0];
+    const t = md && !home ? a : (await go(a), await r.devices[0].tab()), first = Object.keys(mine)[0];
     for (const x of new Set([a, t])) { await x.send("Network.enable", {}); await x.send("Network.emulateNetworkConditions", { offline: false, latency, downloadThroughput: -1, uploadThroughput: -1 }); }
     await Promise.all([...new Set([a, t])].map(async (x) => { await go(x); await open(x, first); }));
     // (moved before both had it open: not what this is about. With a slower network, then)
     if (!md) await edit(t, "a draft").catch(() => {});
-    if (tries < 3 && ((await texts(a))[first] !== mine[first] || (!md && !(await t.ev(`(${CELL}?.value ?? "").includes("a draft")`))))) { console.log(`     (${at}: moved too soon, again)`); return await sameNameOpened(name, latency + 130, tries + 1); }
+    if (tries < 3 && ((await texts(a))[first] !== mine[first] || (!md && !(await t.ev(`(${CELL}?.value ?? "").includes("a draft")`))))) { console.log(`     (${at}: moved too soon, again)`); return await sameNameOpened(name, latency + 130, home, tries + 1); }
     let all = await texts(a), words = "", dir = "", kept = true;
     const early = all[first] === mine[first], here = (l) => Object.keys(l).find((p) => /^\/Files from before you signed in, [^/]*\/mine\./.test(p)) ?? "", there = Object.keys(theirs)[0];
     for (let t0 = Date.now(), n = 0, after = 0; Date.now() - t0 < 40000 && after < 10; n++) {
@@ -255,7 +256,7 @@ const groups = [
   () => [letGoOf("its file gone"), letGoOf("nowhere to keep it"), letGoOf("a close that couldn't keep it before"), texLetGo()],
   () => [typing(400, false, true), typing(400, true, true)],
   () => [sameName(20, false), sameName(400, false), sameName(20, true), sameName(400, true)],
-  () => [sameNameOpened("mine.py", 20), sameNameOpened("mine.txt", 400), sameNameOpened("mine.md", 20), sameNameOpened("mine.md", 400)],
+  () => [sameNameOpened("mine.py", 20), sameNameOpened("mine.txt", 400), sameNameOpened("mine.md", 20), sameNameOpened("mine.md", 400), sameNameOpened("mine.md", 20, true), sameNameOpened("mine.md", 400, true)],
 ];
 const only = process.env.ROWS?.split(",").map(Number);
 for (const [i, g] of groups.entries()) if (!only || only.includes(i)) await Promise.all(g());

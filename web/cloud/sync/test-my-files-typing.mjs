@@ -210,13 +210,13 @@ try {
   await a.ev(`(window.cell0 = ${CELLS}[0], true)`);
   await a.ev(`${W}.rename("/calc.ipynb", "/calc (conflict, elsewhere).ipynb").then(() => true)`);
   const BAR = `[...document.querySelectorAll("#artifacts .pane-bar")].find((x) => !x.hidden && x.checkVisibility())`;
-  await a.until(`[...document.querySelectorAll("#artifacts .place-head")].filter(${VIS}).some((x) => x.textContent.startsWith("calc (conflict, elsewhere).ipynb")) && ${CELLS}.length === 2`, 20000).catch(() => {});
+  const titled = await a.until(`[...document.querySelectorAll("#artifacts .place-head")].filter(${VIS}).some((x) => x.textContent.startsWith("calc (conflict, elsewhere).ipynb")) && ${CELLS}.length === 2`, 20000).then(() => true, () => false);
   await clickAt(a, `${CELLS}[0]`);
   await end(a);
   await keys(a, "0");
   const went = await a.until(`${W}.read("/calc (conflict, elsewhere).ipynb").then((r) => r.content.cells[0].code === "a = 10")`, 10000).then(() => true, () => false);
   const same = await a.ev(`window.cell0.isConnected && !window.cell0.readOnly && ${CELLS}[0] === window.cell0`), old = await a.ev(`${W}.stat("/calc.ipynb").then((e) => !!e)`);
-  ok(same && went && !old, "an open notebook the sync put under another name goes along: its tab says the new name, and what is typed goes on there", { same, went, old });
+  ok(titled && same && went && !old, "an open notebook the sync put under another name goes along: its tab says the new name, and what is typed goes on there", { titled, same, went, old });
 
   // (a notebook given another name on the other browser: the one with its cells that came is offered, no more than that)
   await a.ev(`${W}.create("/sheet.ipynb", { content: { mode: "python", cells: [{ code: "s = 1" }, { code: "t = 2" }] } }).then(() => true)`);

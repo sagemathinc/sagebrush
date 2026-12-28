@@ -759,7 +759,8 @@ export function mountFilesTree(container: HTMLElement, how: TreeOpen) {
       if (changed && paneOf() === t) redraw = true;
       return changed;
     };
-    for (const t of state.threads) follow(t);
+    // (Home's files too, or a link in one would lead where that name leads now. Not saved: the tab that moved it did)
+    for (const t of [FILES, ...state.threads]) follow(t);
     void hostAgents?.follow(from.path, follow, true);
     if (redraw) renderArtifacts(true);
   };
