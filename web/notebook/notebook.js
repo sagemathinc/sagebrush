@@ -4746,7 +4746,9 @@ export function createNotebook(root, opts = {}) {
         // (a later showing that follows this one has saved: this text is in that, or replaced there)
         if (mine.superseded && !st.late) return Promise.resolve({ superseded: true });
         // (deleted for good, as its page knows: a result alone doesn't make it again)
-        if (st.gone && onlyResults(mine, sent)) return Promise.resolve({ superseded: true });
+        const results = !!(st.gone || st.typing) && onlyResults(mine, sent);
+        if (st.gone && results) { st.passed = true; return Promise.resolve({ superseded: true }); }
+        if (!results) st.typedAt = Date.now();
         const made = sent;
         entry.doc = sent = withLateResult(mine, sent);
         if (st.appliesSaves && !st.journaled) entry.committed = (rev) => {
@@ -4758,7 +4760,9 @@ export function createNotebook(root, opts = {}) {
         // (`stamp`: where this document is in its store's one order (I1): an older one never replaces a newer one there,
         //  whichever showing of the document asked for it)
         const opts = { base: mine.synced?.doc ?? null, ...(turn ? { turn } : {}), ...(autosaveId ? { autosaveId } : {}), ...(stamp !== undefined ? { stamp } : {}), ...(afterMerge ? { afterMerge } : {}), ...(entry.committed ? { committed: entry.committed } : {}) };
-        try { return Promise.resolve(st.save(base !== undefined ? { ...sent, baseRev: base } : sent, opts)); } catch (e) { return Promise.reject(e); }
+        const save = () => { try { return Promise.resolve(st.save(base !== undefined ? { ...sent, baseRev: base } : sent, opts)); } catch (e) { return Promise.reject(e); } };
+        // (`typing`: where it's in Trash, told of what is written in it, first)
+        return st.typing && !results ? st.typing().catch((e) => console.warn("workspace:", e)).then(save) : save();
       };
       // (waiting behind an earlier save: the store is told of this newer document now, so it is kept (a draft) and is
       //  what this file shows if attached again before the earlier save is answered (the CoCalc entry's store,

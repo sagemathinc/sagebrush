@@ -570,7 +570,7 @@ export async function applyConfirmed(w: Workspace, ns: string, ops: SyncOp[], ho
     }
     // (and a document among them retitled, as a rename made here retitles it: its title is its file's name again)
     for (const r of renamed) await w.retitleRenamed(r).catch((err) => console.warn("sync: retitling a renamed document:", err));
-    if (gone.length) await w.dropContents(gone).catch((err) => console.warn("sync: dropping forgotten contents:", err));
+    if (gone.length) await w.dropContents(gone, "free").catch((err) => console.warn("sync: dropping forgotten contents:", err));
     return { ...r, listed };
   })();
 }
@@ -603,7 +603,7 @@ export async function placeAgain(w: Workspace, ns: string): Promise<void> {
       on ||= v.went;
       w.tell({ ops: v.ops, ...(v.renamed.length ? { renamed: v.renamed } : {}) });
       for (const r of v.renamed) await w.retitleRenamed(r).catch((err) => console.warn("sync: retitling a renamed document:", err));
-      if (v.gone.length) await w.dropContents(v.gone).catch((err) => console.warn("sync: dropping forgotten contents:", err));
+      if (v.gone.length) await w.dropContents(v.gone, "free").catch((err) => console.warn("sync: dropping forgotten contents:", err));
     }
     if (!on) return;
   }

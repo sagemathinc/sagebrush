@@ -813,7 +813,7 @@ export async function viewStep(w: Workspace, ns: string, gen: number, lease?: nu
     meta.put(next ? { ...p, at: next } : { ...p, phase: "retire", at: { step: "echoes", key: "" } }, passKey(ns));
     return { done: !next, ops: v.ops, listed: v.listed, gone: v.gone };
   }, RELAXED));
-  if (r.gone.length) await w.dropContents(r.gone).catch((err) => console.warn("sync: dropping forgotten contents:", err));
+  if (r.gone.length) await w.dropContents(r.gone, "free").catch((err) => console.warn("sync: dropping forgotten contents:", err));
   return r;
 }
 

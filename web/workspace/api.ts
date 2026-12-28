@@ -29,7 +29,7 @@ import { BRANCHES, BRANCH_KEY, BRANCH_HASH_KEY, BRANCH_LIMITS, BRANCH_NAME, bran
 import { TERM_KEPT_KEY, keepable, termKeptOf, type TermKept } from "./term-kept";
 import { inTx, req, hex, openWorkspaceDb, WS_DB, type JournalState, type OpenInfo } from "./db";
 import { best, decide, newer, placeOf, readLocal, readOpfs, resolveReset, writeLocal, writeOpfs, type Held, type Place, type ResetKind, type State, type Witness } from "./witness";
-import { TRASH, PathError, freePath, join, kindOf, nameOf, normPath, parentOf, splitExt, within, type Kind } from "./paths";
+import { RECOVERED, TRASH, PathError, freePath, join, kindOf, nameOf, normPath, parentOf, splitExt, within, type Kind } from "./paths";
 import { IdbStore, heldFor, bytesHash, openDb as openMainDb, openHistoryDb, openBoardHistoryDb, FENCE, deleteNotebookRecord, nextRecord, tellAcked } from "../notebook/stores.js";
 import { dropRows } from "../notebook/journal-rows.js";
 import { SYNC_NB } from "../notebook/sync-rows.js";
@@ -262,6 +262,8 @@ export class NotHere extends WorkspaceError {
 /** `here`: only what is on this device is read; else what is in Cloud is fetched first (bring.ts). */
 type Fetched = { here?: boolean };
 
+/** Meta: a notebook in Trash that was written in there, by its id (Workspace.typedInTrash). */
+const TYPED = "typedInTrash:";
 /** What the board page keeps of a board of this browser's in localStorage, by its id (web/board/page.ts). */
 export const BOARD_KEYS = {
   local: (id: string) => "sagebrush-board:local:" + id,
@@ -2543,7 +2545,9 @@ export class Workspace {
       const dest = taken.has(from.normalize("NFC")) ? freePath(folder, base, ext, (x) => taken.has(x.normalize("NFC"))) : from;
       if (!dest) throw new WorkspaceError("limit", `no free name in ${folder}`);
       await this.admitAt(admit, "restore", "destination", dest);
-      return (await this.move(e.path, dest, "restore", null))[0];
+      const back = (await this.move(e.path, dest, "restore", null))[0];
+      if (e.kind === "notebook") await this.untyped(e.ref);
+      return back;
     });
   }
 
@@ -2562,7 +2566,9 @@ export class Workspace {
       const [base, ext] = splitExt(nameOf(from));
       const dest = taken.has(from.normalize("NFC")) ? freePath(folder, base, ext, (x) => taken.has(x.normalize("NFC"))) : from;
       if (!dest) throw new WorkspaceError("limit", `no free name in ${folder}`);
-      return (e.trashed ? await this.move(p, dest, "restore", null) : await this.move(p, dest, "rename"))[0].path;
+      const to = (e.trashed ? await this.move(p, dest, "restore", null) : await this.move(p, dest, "rename"))[0].path;
+      if (kind === "notebook") await this.untyped(ref);
+      return to;
     });
   }
 
@@ -3034,17 +3040,50 @@ export class Workspace {
         }
         return out;
       });
-      // (then their contents, and their histories)
-      await this.dropContents(gone);
+      // (then their contents, and their histories. With `only`, nobody has written in them since)
+      await this.dropContents(gone, only ? "all" : "locked");
       afterReleases(this);
       this.tell({ ops });
       return gone.length;
     });
   }
 
+  /** A notebook in Trash is about to be written in, or was at `at`, after it was put there: told by the page it is open in
+   * (web/page/deleted-here.ts), so that emptying Trash keeps that (dropContents). A result alone isn't told. */
+  async typedInTrash(ref: string, at = Infinity): Promise<void> {
+    this.open();
+    const since = await inTx(this.ws, "entries", "readonly", async (tx) => {
+      const v = await entriesOf(tx), e = (await v.byRef("notebook", ref, 1))[0];
+      if (!e || !within(e.path, TRASH)) return Infinity;
+      return ((e.trashed ? undefined : await v.get(e.path.split("/", 3).join("/"))) ?? e).updated;
+    });
+    if (since !== Infinity && at >= since) await inTx(this.ws, "meta", "readwrite", async (tx) => { tx.objectStore("meta").put(1, TYPED + ref); });
+  }
+  /** (taken out of Trash: what was written in it there is no longer apart) */
+  private untyped(ref: string | null) {
+    return inTx(this.ws, "meta", "readwrite", async (tx) => { tx.objectStore("meta").delete(TYPED + ref); });
+  }
+  /** What was written in `e` after it was put in Trash, if anything was: a notebook, in its record; a board, which takes nothing
+   * there, in its page's pending copy. */
+  private async writtenSince(e: Entry): Promise<{ board?: PlainBoardRecord } | null> {
+    if (e.kind === "notebook") {
+      if ((await inTx(this.ws, "meta", "readonly", (tx) => req(tx.objectStore("meta").get(TYPED + e.ref)))) === undefined) return null;
+      return (await this.mainTx("notebooks", "readonly", (st) => st.getKey(e.ref!))) === undefined ? null : {};
+    }
+    if (e.kind !== "board") return null;
+    let doc: any = null;
+    try { const text = globalThis.localStorage.getItem(BOARD_KEYS.pending(e.ref!))!; doc = JSON.parse(text.slice(text.indexOf("\n") + 1)); } catch { /* (none, or not one the board's page would read either) */ }
+    if (!isBoard(doc)) return null;
+    const rec: BoardRecord | undefined = await inTx(this.ws, "boards", "readonly", (tx) => req(tx.objectStore("boards").get(e.ref!)));
+    if (rec && canonJson(stripBoard(rec.doc)) === canonJson(stripBoard(doc))) return null;
+    return { board: { ...(rec ? plainRow(rec) : { id: e.ref! }), doc, rev: (rec?.rev ?? 0) + 1, updated: this.now() } };
+  }
   /** The contents and histories of entries removed for good (emptying Trash; a forget from the server, C3), after
-   * their entries' transaction: a failure part way leaves contents without entries, never the reverse. */
-  async dropContents(gone: Entry[]) {
+   * their entries' transaction: a failure part way leaves contents without entries, never the reverse.
+   * What the person wrote in a notebook or board after it was put in Trash outlives that: the document is a file again, in
+   * /Recovered, under its own id, so its open page goes on in it. Its history goes. (`how`: "locked", the caller holds the
+   * workspace's lock; "free", it doesn't; "all", nothing is kept) */
+  async dropContents(gone: Entry[], how: "locked" | "free" | "all" = "locked") {
     // (debt a removal frees is told to the writers waiting on it, not awaited: the caller may hold the workspace lock
     // that a resuming writer's queued ack needs, and waiting here would close that circle)
     const released = (db: IDBDatabase, freed: boolean) => { if (freed) void tellAcked(null, db.name).catch((e) => console.warn("history:", e)); };
@@ -3054,15 +3093,19 @@ export class Workspace {
     for (const e of gone) {
       if (e.ref === null) continue;
       try {
-        if (e.kind === "notebook") {
-          await this.deleteNotebook(e.ref!);
+        const left = how === "all" ? null : await this.writtenSince(e);
+        // (sync's journal holds the document in its history's rows: both stay)
+        const whole = !!left && e.kind === "notebook" && (await this.journalActive());
+        if (e.kind === "notebook" && !whole) {
+          if (!left) await this.deleteNotebook(e.ref!);
           // (its versions, and its journal's rows with their charges, in one transaction: web/notebook/journal-rows.js.
           // Its versions' keys are [id, patch id], a string: [id, -Infinity] up to [id, []] takes every key of its whose
           // second part is a number, a date, a string or binary (they sort in that order, below every array); no
           // array is ever written there)
           if (hdb) released(hdb, await inTx(hdb, "history", "readwrite", async (tx) => { const st = tx.objectStore("history"); st.delete(IDBKeyRange.bound([e.ref, -Infinity], [e.ref, []])); return await dropRows(st, e.ref!); }));
         } else if (e.kind === "board") {
-          await inTx(this.ws, withBoard(), "readwrite", async (tx) => { await boardRowWrite(tx, e.ref!, null, 0); });
+          if (!left)
+            await inTx(this.ws, withBoard(), "readwrite", async (tx) => { await boardRowWrite(tx, e.ref!, null, 0); });
           // (its TimeTravel: by the board's source, "board:local:<id>", with its name in this browser after it)
           const pre = "board:local:" + e.ref;
           // (and its journal's rows, keyed by the same name, the board journal's store's id)
@@ -3071,10 +3114,15 @@ export class Workspace {
           // from before the workspace, its mark as written here, a closed
           // page's changes; none of them bring it back, or vouch for a
           // board under its id)
+          if (left) await this.keepWritten(e, left.board, how === "locked");
           try {
             const ls = (globalThis as any).localStorage as Storage | undefined;
-            for (const k of Object.values(BOARD_KEYS)) ls?.removeItem(k(e.ref));
+            for (const [n, k] of Object.entries(BOARD_KEYS)) if (!left || n === "pending") ls?.removeItem(k(e.ref));
           } catch {}
+        }
+        if (e.kind === "notebook") {
+          if (left) await this.keepWritten(e, undefined, how === "locked");
+          await this.untyped(e.ref);
         }
       } catch (err) { console.warn("workspace: emptying Trash:", err); }
     }
@@ -3123,6 +3171,18 @@ export class Workspace {
     }
     hdb?.close();
     bdb?.close();
+  }
+
+  /** `e`, gone from Trash, listed in /Recovered (what was written in it since: writtenSince). Not so, its contents stay, and are
+   * listed there at the next opening (migrate.ts reconcile). */
+  private keepWritten(e: Entry, board: PlainBoardRecord | undefined, locked: boolean): Promise<void> {
+    const keep = async () => {
+      // (its page has made it a file again meanwhile: with what is in it)
+      if (await this.pathOf(e.kind as "notebook" | "board", e.ref!)) return;
+      const [base, ext] = splitExt(nameOf(e.trashed?.from ?? e.path));
+      await this.adopt(RECOVERED, base, ext, { kind: e.kind, ref: e.ref, mode: e.mode, ...(e.made ? { made: e.made } : {}), ...(e.origin ? { origin: e.origin } : {}) }, board ? { board } : {});
+    };
+    return locked ? keep() : this.locked(keep);
   }
 
   // ------------------------------------------------------------ for the pages

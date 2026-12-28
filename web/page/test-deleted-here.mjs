@@ -3,6 +3,7 @@
 // Workspace.takeOut): said, with Restore; it stays in Trash, with what is written in it, till the person takes it out: the same
 // document under its old name, or beside what has that name now, and alone out of a folder deleted with it. Trash emptied: said,
 // and "Keep it" makes it a file again, as it is shown, a change on its way included; another tab's older one isn't put over it.
+// What was written in it after it was deleted outlives the emptying of Trash: it is in Recovered then, its page open or not.
 //
 //   node web/page/test-deleted-here.mjs
 import { devtoolsPort, launchChrome } from "../test-port.mjs";
@@ -183,6 +184,110 @@ try {
   await write(" four"); await leave();
   const bat2 = await settled(async () => !!(await at("board", ref)), true) && await at("board", ref);
   ok("DH-board-again", bat2 && (await settled(() => text(bat2), "one two! three four")) === "one two! three four" && await P.seen(`!${BAR}`), "written in after that: a file again, and no longer said to be gone", [bat2, bat2 && await text(bat2), await P.ev(`${BAR}?.innerText`)]);
+  // ---- written in while it is in Trash, and Trash emptied then: in Recovered with that; not so if nothing was written
+  const gone = (ref) => O.ev(`(async () => {
+    const all = (db, st, r) => new Promise((ok, no) => { const q = indexedDB.open(db); q.onerror = () => no(q.error); q.onsuccess = () => { const g = q.result.transaction(st).objectStore(st).getAll(); g.onsuccess = () => { q.result.close(); ok(g.result); }; }; });
+    return { nb: (await all("sagebrush", "notebooks")).some((r) => r.id === ${J(ref)}), history: (await all("sagebrush-history", "history")).filter((r) => r.nb === ${J(ref)}).length, kept: Object.keys(localStorage).filter((k) => k.includes(${J(ref)})) };
+  })()`);
+  const empty = () => O.ev(`${W}.emptyTrash().then(() => true)`), trash = (p) => O.ev(`${W}.remove(${J(p)}).then(() => true)`);
+  const away = async () => { await P.go("about:blank"); await sleep(300); };
+  for (const open of [true, false]) {
+    const id = await make("/dir/w.ipynb", "nb", "w = 1");
+    await nb(id);
+    await trash("/dir");
+    await P.until(`!!${BAR}`);
+    await caret(); await P.type("2");
+    await settled(() => text("/Trash/dir/w.ipynb"), "w = 12");
+    if (!open) await away();
+    await empty();
+    const p = await at("notebook", id);
+    ok(open ? "DH-written-nb" : "DH-written-nb-closed", p === "/Recovered/w.ipynb" && (await text(p)) === "w = 12", `a notebook written in while it's in Trash, ${open ? "still open" : "closed since"}, and Trash emptied: in Recovered, with that`, [p, p && await text(p)]);
+    if (open) {
+      const back = await P.seen(`!${BAR} && (${SAVED})`);
+      await caret(); await P.type("3");
+      ok("DH-written-nb-on", back && (await settled(() => text(p), "w = 123")) === "w = 123" && (await at("notebook", id)) === p, "…and its page goes on in it", [back, await text(p), await P.ev(`${BAR}?.innerText`)]);
+    }
+    // (thrown away there: gone)
+    await trash(p); await empty();
+    const g = await gone(id);
+    ok(open ? "DH-written-nb-off" : "DH-written-nb-closed-off", (await at("notebook", id)) === null && !g.nb && !g.history, "…deleted there, and Trash emptied: gone, with its history", [await at("notebook", id), g]);
+  }
+  {
+    // (opened in Trash and only looked at; and written in there, put back, and deleted again)
+    const a = await make("/a1.ipynb", "nb", "a = 1"), b = await make("/b1.ipynb", "nb", "b = 1");
+    await trash("/a1.ipynb"); await nb(a); await P.until(`!!${BAR}`); await sleep(500);
+    await trash("/b1.ipynb"); await nb(b); await P.until(`!!${BAR}`);
+    await caret(); await P.type("2"); await settled(() => text("/Trash/b1.ipynb"), "b = 12");
+    await press(P); await settled(() => at("notebook", b), "/b1.ipynb"); await P.until(`!${BAR}`); await sleep(500);
+    await away(); await trash("/b1.ipynb"); await empty();
+    const [ga, gb] = [await gone(a), await gone(b)];
+    ok("DH-unwritten-nb", !(await at("notebook", a)) && !(await at("notebook", b)) && !ga.nb && !gb.nb, "one only looked at in Trash, and one put back with what was written, then deleted again: gone", [await at("notebook", a), await at("notebook", b), ga, gb]);
+  }
+  for (const open2 of [true, false]) {
+    ref = await make("/w.board.json", "board", "one");
+    await open();
+    await trash("/w.board.json");
+    await P.until(`!!${BAR}`);
+    await write(" two"); await leave(); await sleep(500);
+    if (!open2) {
+      // (its address again, while it is in Trash: with that, and with the line; then closed)
+      await open();
+      ok("DH-written-board-shown", await P.seen(`/it's in Trash/.test(${BAR}?.innerText)`) && await P.ev(`/one two/.test(JSON.stringify(window.sagebrush.board.snapshot()))`), "a board written in while it's in Trash, opened again: with that, and said to be in Trash", await P.ev(`[${BAR}?.innerText, JSON.stringify(window.sagebrush.board.snapshot()).slice(0, 300)]`));
+      await away();
+    }
+    await empty();
+    const p = await at("board", ref);
+    ok(open2 ? "DH-written-board" : "DH-written-board-closed", p === "/Recovered/w.board.json" && (await text(p)) === "one two", `…${open2 ? "still open" : "closed since"}, and Trash emptied: in Recovered, with that`, [p, p && await text(p)]);
+    if (open2) {
+      await P.until(`!${BAR}`); await sleep(500);
+      await write(" three"); await leave();
+      ok("DH-written-board-on", (await settled(() => text(p), "one two three")) === "one two three" && (await at("board", ref)) === p && (await O.ev(`${W}.list("/", { recursive: true }).then((l) => l.filter((e) => e.kind === "board" && /w\\b|changes/.test(e.path)).length)`)) === 1, "…and its page goes on in it", [await text(p), await at("board", ref), await O.ev(`${W}.list("/", { recursive: true }).then((l) => l.map((e) => e.path))`)]);
+      await away();
+    }
+    await trash(p); await empty();
+    ok(open2 ? "DH-written-board-off" : "DH-written-board-closed-off", (await at("board", ref)) === null && !(await gone(ref)).kept.some((k) => /pending/.test(k)), "…deleted there, and Trash emptied: gone", [await at("board", ref), await gone(ref)]);
+  }
+  {
+    ref = await make("/u.board.json", "board", "one");
+    await trash("/u.board.json"); await open(); await P.until(`!!${BAR}`); await sleep(500); await empty();
+    ok("DH-unwritten-board", (await at("board", ref)) === null && await P.seen(`/deleted for good/.test(${BAR}?.innerText)`), "one only looked at in Trash: gone, and said", [await at("board", ref), await P.ev(`${BAR}?.innerText`)]);
+  }
+
+  // ---- a board deleted for good, open in two tabs: written in in one and kept again in the other in the same moment
+  {
+    const Q = await tab(), bad = [];
+    for (let i = 1; i <= 6; i++) {
+      const had = await O.ev(`${W}.list("/", { recursive: true }).then((l) => l.map((e) => e.path))`);
+      ref = await make(`/t${i}.board.json`, "board", "one");
+      await open();
+      await Q.go("/board/?doc=local:" + ref); await Q.until(`window.sagebrush?.board?.snapshot?.().items?.length === 1`); await sleep(600);
+      await trash(`/t${i}.board.json`); await empty();
+      for (const T of [P, Q]) await T.until(`/deleted for good/.test(${BAR}?.innerText)`);
+      await write(` w${i}`);
+      await Promise.all(i % 2 ? [leave(), press(Q)] : [press(Q), leave()]);
+      const all = () => O.ev(`(async () => { const r = []; for (const e of await ${W}.list("/", { recursive: true })) if (e.kind === "board" && !${J(had)}.includes(e.path)) r.push([e.path, JSON.stringify((await ${W}.read(e.path)).content).includes("one w${i}")]); return r; })()`);
+      for (const end = Date.now() + 5000; Date.now() < end && !((await all()).length === 1 && (await all())[0][1]); ) await sleep(100);
+      const l = await all();
+      if (l.length !== 1 || !l[0][1]) bad.push(l);
+      await away();
+    }
+    ok("DH-board-two", !bad.length, "a board deleted for good, written in in one tab and kept in another at once: one file, with that", bad);
+  }
+
+  // ---- a result that comes once it is deleted for good, and "Keep it" before or after it: kept with it; not kept, nothing is stored
+  {
+    const out = (id) => O.ev(`(async () => { const p = await ${W}.pathOf("notebook", ${J(id)}); return p ? JSON.stringify((await ${W}.read(p)).content.cells) : null; })()`);
+    const seen = async (id, re) => { for (const end = Date.now() + 8000; Date.now() < end; await sleep(100)) if (re.test((await out(id)) ?? "")) return true; return false; };
+    const start = async (name, s) => { const id = await make(name, "nb", `import time; time.sleep(${s}); print(40 + 2)`); await nb(id); await P.ev(`(document.querySelector("#cells .cell .runb").click(), true)`); await P.until(`!!document.querySelector("#cells .cell.running")`, 90_000); await trash(name); await empty(); await P.until(`/deleted for good/.test(${BAR}?.innerText)`); return id; };
+    const done = () => P.until(`!document.querySelector("#cells .cell.running, #cells .cell.queued") && [...document.querySelectorAll("#cells .out")].some((x) => /\\b42\\b/.test(x.innerText))`, 60_000);
+    const a = await start("/r1.ipynb", 3); await done(); await sleep(1200); await press(P);
+    ok("DH-result-keep", await seen(a, /\b42\b/), "a result, then Keep it: kept with the result", await out(a));
+    const b = await start("/r2.ipynb", 4); await press(P); await P.until(`!${BAR}`); await done();
+    ok("DH-keep-result", await seen(b, /\b42\b/), "Keep it, then a result: in the file too", await out(b));
+    const c = await start("/r3.ipynb", 3); await done(); await sleep(1200); await away();
+    ok("DH-result-gone", !(await gone(c)).nb && !(await at("notebook", c)), "a result, and nothing pressed: nothing of it is stored", [await gone(c), await at("notebook", c)]);
+  }
+
   // ---- its contents removed once more in the moment it is kept (by sync, say): stored again, so its file has them
   {
     const id = await make("/m.ipynb", "nb", "m=1");
