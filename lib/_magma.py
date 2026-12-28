@@ -435,6 +435,24 @@ def _frames(e):
     return frames, pos, lines
 
 
+def _frame_part(v):
+    """v with each long sequence, list or tuple of scalars and finite field elements only cut to its first members, which
+    print as the beginning of its text and fill what a frame shows (at least two characters each).  One with any other
+    member is kept whole: a matrix or a sequence in it, wherever it is, changes how all of it is laid out."""
+    if type(v) not in (MSeq, MTuple, MList) or not len(v):
+        return v
+    if all(t in _SCALARS or _is_ff(x) for t, x in {type(x): x for x in v}.items()):
+        if len(v) <= _FRAME_VALUE:
+            return v
+        xs = v[:_FRAME_VALUE]
+    else:
+        xs = [x if type(x) in _SCALARS else _frame_part(x) for x in v]
+    return MSeq(xs, v.universe, getattr(v, "sample", None)) if type(v) is MSeq else type(v)(xs)
+
+
+_FRAME_VALUE = 60
+
+
 def _frame_value(v):
     """v as a frame shows it: Magma's Minimal printing, its lines joined, cut at 60 characters."""
     if v is _UNASSIGNED:
@@ -453,11 +471,11 @@ def _frame_value(v):
             s = v
         else:
             # (a value printed over several lines is one line here: [ [ 1, 2 ], [ 3, 4 ] ])
-            s = _re.sub(r"\n\s*", " ", _str(v))
+            s = _re.sub(r"\n\s*", " ", _str(_frame_part(v)))
     except Exception:
         s = "<value>"
     s = s.replace("\n", " ")
-    return s if len(s) <= 60 else s[:60] + "..."
+    return s if len(s) <= _FRAME_VALUE else s[:_FRAME_VALUE] + "..."
 
 
 def _frames_text(frames):
@@ -4572,13 +4590,24 @@ def _global_name(obj):
     Magma names structures this way where it prints them inside others
     (checked against Magma: after `B := X; A := X; delete X;` a record of
     format X prints rec<B | ...>)."""
+    # (while a value is printed no name changes: each structure's is looked for once, not for each element)
+    if _print_depth[0]:
+        known = _print_names.get(id(obj))
+        if known is None:
+            known = _print_names[id(obj)] = obj, _find_global_name(obj)
+        return known[1]
+    return _find_global_name(obj)
+
+
+def _find_global_name(obj):
     # (inside a function Magma doesn't see the globals: none names it there, $.1 or the format's own name)
     if _in_magma_function():
         return None
     main = _sys.modules.get("__main__")
     # (one full space of each degree over a finite field, as Magma's: any variable that holds it names it)
     same = (lambda v: isinstance(v, _MFFVecSpace) and v.F is obj.F and v.n == obj.n) if isinstance(obj, _MFFVecSpace) else (lambda v: v is obj)
-    for k, v in (vars(main).items() if main is not None else ()):
+    # (a copy: each step of a loop over a module's own names counts them all again)
+    for k, v in (dict(vars(main)).items() if main is not None else ()):
         # (a Magma name may begin with _, as _local or __ring; the translator's own names are _m..., unless a
         # user's escaped one (_mx is _mx_, __ring is __ring_), and Python's __x__; _ alone discards, _<x> := ...)
         if k != "_" and same(v) and k not in _PY_MODULE_DUNDERS and not (k.startswith("_m") and not k.endswith("_")):
@@ -6262,7 +6291,15 @@ def _pow(a, b, pos=None, op="^"):
     if _is_perm_group(b):
         if getattr(a, "_marked", False) is True or getattr(b, "_marked", False) is True:
             raise _groups().points_refusal()
+        if _int(a) or isinstance(a, (MSeq, MRange, MSet, MTuple)):
+            if _int(a) and not 1 <= a <= b.n:
+                raise MagmaError("Cannot apply permutation to this object", "'%s'" % op, True, pos)
+            import _magma_groups_more
+            return _magma_groups_more.orbit(b, a, "'%s'" % op, pos)
         raise MagmaError("a permutation group as an exponent is not supported yet (Orbit(G, x) is)", "'%s'" % op, True, pos)
+    if isinstance(b, _MPerm) and (_int(a) or isinstance(a, (MSeq, MRange, MSet, MTuple, MList, str))):
+        import _magma_groups_more
+        return _magma_groups_more.image(a, b, pos)
     if isinstance(a, _MPerm) and (isinstance(b, bool) or not isinstance(b, (int, _MPerm))):
         raise _bad_types(op, (a, b), pos)  # (g^1.1: Magma's, never a conversion error)
     if isinstance(a, _MPerm) and isinstance(b, _MPerm) and not _same_degree(a, b):
@@ -7554,6 +7591,16 @@ def _ff_slot(intern, parent, i):
     return s
 
 
+# the types whose values hold nothing over a finite field, nor another collection
+_FF_NONE = {int, bool, str, _sa.Integer, _sa.Rational}
+
+
+def _ff_plain(x):
+    """Whether every member of x, a list with some, is a number or a string (_FF_NONE), asked at once: walking a long
+    one takes ten times as long, and a sequence can be in many others ([[S] : j in [1..4000]])."""
+    return type(x[0]) in _FF_NONE and set(map(type, x)) <= _FF_NONE
+
+
 def _ff_nest_scan(xs, intern, universes=False, polys=None):
     """The preflight of nested collections (LIMIT-PR45-3/4): an iterative
     walk (an explicit stack, never recursion) over the list xs and its sets,
@@ -7573,13 +7620,28 @@ def _ff_nest_scan(xs, intern, universes=False, polys=None):
     # never change the coefficient ring of a polynomial.
     if universes:
         polys = fields
+    outers = []  # (the counts of the collections around the one walked)
     seen = {}  # (with universes only the fields are asked for: a row used many times in one slot is walked once)
+    # (without universes a collection of more than 8 nodes is walked once in each slot, and what it holds is counted again
+    # for each other use: done has, for its (id, slot), itself, so that no other value gets its id, its nodes, its counts
+    # and the levels below it)
+    done = {}
     stack = [(iter(xs), 1, 0, False)]
+    held = [[None, 0, 0]]  # (beside each of the stack's: the collection, the nodes before it, the levels found below)
     while stack:
         it, d, slot, tup = stack[-1]
         x = next(it, _FF_SCAN_END)
         if x is _FF_SCAN_END:
             stack.pop()
+            if outers:
+                x, before, below = held.pop()
+                held[-1][2] = max(held[-1][2], below + 1)
+                if nodes - before > 8:
+                    done[id(x), slot] = x, nodes - before, counts, below
+                outer = outers.pop()
+                for k, n in counts.items():
+                    outer[k] = outer.get(k, 0) + n
+                counts = outer
             continue
         if tup:
             i, x = x
@@ -7614,12 +7676,24 @@ def _ff_nest_scan(xs, intern, universes=False, polys=None):
         elif universes and isinstance(x, _FFLINALL):
             fields.setdefault(here, {}).setdefault(id(x.F.K), x.F)
         elif isinstance(x, (MSet, MSeq, MTuple)):
+            known = done.get((id(x), here))
+            if known is not None and known[1] <= _COLLECT_MAX - nodes:
+                d += known[3]  # (its deepest collection's)
+            else:
+                known = None  # (or the walk ends inside it: its members are counted, and their depth asked for, up to there)
             if d > _NEST_MAX:
                 raise MagmaError("a value nested more than %d deep is not supported yet" % _NEST_MAX)
             if universes:
                 if seen.get((id(x), here), (0,))[0] >= d:
                     continue
                 seen[id(x), here] = d, x  # (x is kept, so that no other value gets its id)
+            elif known is not None:
+                nodes += known[1]
+                for k, n in known[2].items():
+                    counts[k] = counts.get(k, 0) + n
+                held[-1][2] = max(held[-1][2], known[3] + 1)
+                tallest = max(tallest, len(stack) + 1 + known[3])
+                continue
             u = _fixed_universe(x) if universes else getattr(x, "universe", None)
             if universes and isinstance(u, (_MFFVecSpace, _MFFMatSpace)):
                 u = u.F
@@ -7635,6 +7709,12 @@ def _ff_nest_scan(xs, intern, universes=False, polys=None):
                         polys.setdefault(_ff_slot(intern, here, i), {}).setdefault(id(R.F.K), R.F)
             if isinstance(x, MTuple):
                 stack.append((iter(enumerate(x)), d + 1, here, True))
+            elif not universes and isinstance(x, MSeq) and 8 < len(x) <= _COLLECT_MAX - nodes and _ff_plain(x):
+                nodes += len(x)
+                done[id(x), here] = x, len(x), {}, 0
+                tallest = max(tallest, len(stack) + 1)
+                held[-1][2] = max(held[-1][2], 1)
+                continue
             else:
                 members = _ff_walk(x)
                 if universes:
@@ -7648,6 +7728,14 @@ def _ff_nest_scan(xs, intern, universes=False, polys=None):
                         members = iter([w[1]])
                 stack.append((members, d + 1, here, False))
             tallest = max(tallest, len(stack))
+            if not universes:
+                held.append([x, nodes, 0])
+                outers.append(counts)
+                counts = {}
+    while outers:  # (stopped at the bound)
+        for k, n in counts.items():
+            outers[-1][k] = outers[-1].get(k, 0) + n
+        counts = outers.pop()
     return nodes, fields, counts, tallest
 
 
@@ -8082,6 +8170,12 @@ def _live_reserve():
     return max(_cat_reserve(), min(heap * 11 // 100, 32 << 20))
 
 
+# Between those readings: a pause now and then where the heap is nearly full, so that V8's own collections don't take most
+# of the time (src/runtime/modules.ts). On a busy machine 35 of 48 runs of a loop
+# that keeps nothing beside 60000 entries ended without it.
+_heap_rest = getattr(_sys, "_sagebrush_heap_rest", lambda: None)
+
+
 def _saved_field_seq(n, name=None):
     """Count a copy of n finite field entries, for the next small cat's reading, unless it is the copy a variable takes of
     the cat's result counted just before."""
@@ -8105,6 +8199,7 @@ def _admit_field_cat(n, replacing=None, made=0):
         e.capacity = _capacity.capacity()
         raise e
     if need + made < _HEAP_CHECK_BYTES:
+        _heap_rest()
         # (a growing cat:= replaces its slots: the copies saved of them are counted by _own)
         _cat_small -= made + (n * _FIELD_REF_BYTES + _SAVED_SEQ_BYTES if replacing is None else _FIELD_REF_BYTES)
         _cat_fresh = n if replacing is None else None
@@ -8492,6 +8587,10 @@ def _multi_counts(a, b, count):
 def _meet(a, b, pos=None):
     if _MADE and (isinstance(a, _MADE) or isinstance(b, _MADE)):
         return _made().meet(a, b, pos)
+    if _is_perm_group(a) and _is_perm_group(b):
+        _groups().show_points(a)
+        _groups().show_points(b)
+        raise MagmaError("the intersection of permutation groups is not supported yet", "'meet'", True, pos)
     a, b = _in_plane(a, b)
     _points_pair(a, b, "meet", pos)
     a, b, A, B, w = _set_operands("meet", a, b, pos, "No valid universe containing all elements")
@@ -8559,8 +8658,15 @@ def _cat_part(a, b, pos=None):
 
 
 def _cat_own(a, b, pos=None, own=None):
-    """a cat:= b for a variable's own a (own: what gives the sequence to write into, _mine).  Integers, rationals, strings and tuples of them that are in a's universe as they
-    stand are put into it in place; every other pair goes through _cat."""
+    """a cat:= b for a variable's own a (own: what gives the collection to write into, _mine).  Integers, rationals, strings
+    and tuples of them that are in a's universe as they stand are put into it in place, and so is what a list b holds into a
+    list a; every other pair goes through _cat."""
+    if type(a) is MList and type(b) is MList:
+        # (as Append(~H, x) does: a list has no universe, and what it holds isn't copied again for each cat:=)
+        b = _own(b)  # (all of it at once, so that _own asks for room for all of it; and H cat:= H)
+        a = (own or _mine)(a)
+        a.extend(b)
+        return _Kept(a)
     if type(a) is MSeq and (type(b) is MSeq or type(b) is MRange and _fixed_universe(a) is _ZZ) and len(a) and len(b):
         U = _fixed_universe(a)
         if type(b) is MRange or b.universe is None or _same_plain(a.universe, b.universe):
@@ -9467,6 +9573,7 @@ def RealField(prec=None):
 _PRINT_DEPTH_MAX = 100
 _print_depth = [0]
 _print_at = [None]  # the container the depth was last charged for
+_print_names = {}  # while a container is printed: {id: (structure, _global_name)}
 
 
 def _nested(v, f, *args):
@@ -9484,6 +9591,8 @@ def _nested(v, f, *args):
         return f(*args)
     finally:
         _print_depth[0], _print_at[0] = d, at
+        if not d:
+            _print_names.clear()
 
 
 def _user_fn(v):
@@ -13978,9 +14087,13 @@ def Sqrt(x):
 # its caller's is entered, so a nested or repeated call is told apart.
 _CALL_POS_NAMES = frozenset((
     "SetVerbose GetVerbose IsVerbose "
-    "Alt Append Center ChangeRing CharacteristicPolynomial Coefficients Coercion ConjugacyClasses CyclicGroup DefiningPolynomial Derivative DerivedSubgroup DirectProduct Embed Exclude "
-    "AbelianInvariants BaseChange BaseExtend aInvariants bInvariants cInvariants jInvariant Curve EllipticCurve Id Invariants IsIdentity EllipticCurveFromjInvariant EllipticCurveWithjInvariant IsEllipticCurve IsId IsIsogenous IsOrder IsOrdinary IsPoint IsSupersingular Points QuadraticTwist RationalPoints Scheme WeilPairing "
-    "Random "
+    "Alt Append Center ChangeRing CharacteristicPolynomial Coefficients Coercion ConjugacyClasses CyclicGroup DefiningPolynomial Derivative DerivedSubgroup DirectProduct Embed Exclude Random "
+    "AbelianInvariants BaseChange BaseExtend bInvariants cInvariants Curve EllipticCurve Id Invariants IsIdentity EllipticCurveFromjInvariant EllipticCurveWithjInvariant IsEllipticCurve IsId IsIsogenous IsOrder IsOrdinary IsPoint IsSupersingular Points QuadraticTwist RationalPoints Scheme WeilPairing "
+    "AlternatingGroup Centre CommutatorSubgroup Core CosetAction CosetImage CosetKernel Cycle CycleDecomposition CycleStructure "
+    "DerivedLength DerivedSeries Fix GeneratorsSequence GSet IsAlternating IsAltsym IsCyclic IsElementaryAbelian IsNormal IsPerfect "
+    "IsRegular IsSemiregular IsSimple IsSoluble IsTrivial LowerCentralSeries NilpotencyClass NormalClosure NumberOfGenerators RightTransversal "
+    "SolubleResidual Transitivity Transversal WreathProduct Exponent FactoredOrder IsNilpotent Rep Representative Support "
+    "aInvariants jInvariant "
     "FiniteField GF GaloisField Generator Identity Include Insert Integral IsAbelian IsSolvable IsSubfield IsTransitive IsZero MinimalPolynomial Ngens Norm "
     "NthPrime PrimesInInterval PrimesUpTo Remove "
     "Coefficient Exp Pi Precision "
@@ -19303,6 +19416,38 @@ for _name in _CURVES:
     globals()[_name] = _curves_intrinsic(_name)
 
 
+def _groups_intrinsic(name):
+    """The intrinsic `name` of lib/_magma_groups_more.py, loaded at the first call of one of them."""
+    def intrinsic(*args):
+        import _magma_groups_more
+        return getattr(_magma_groups_more, name)(*args)
+    intrinsic.__name__ = intrinsic.__qualname__ = name
+    return intrinsic
+
+
+for _name in """AlternatingGroup Centre CommutatorSubgroup Core CosetAction CosetImage CosetKernel Cycle CycleDecomposition CycleStructure DerivedLength
+DerivedSeries Fix GeneratorsSequence GSet IsAlternating IsAltsym IsCyclic IsElementaryAbelian IsNormal IsPerfect IsRegular IsSemiregular IsSimple IsSoluble
+IsTrivial LowerCentralSeries NilpotencyClass NormalClosure NumberOfGenerators RightTransversal SolubleResidual Transitivity Transversal WreathProduct""".split():
+    globals()[_name] = _groups_intrinsic(_name)
+
+
+def _of_groups(name):
+    """An intrinsic that Magma has for other kinds of values too: here for permutation groups and permutations."""
+    f, other = _groups_intrinsic(name), globals().get(name)
+    def intrinsic(*args):
+        if len(args) == 1 and not (_is_perm_group(args[0]) or isinstance(args[0], _MPerm)):
+            if other is not None:
+                return other(*args)  # (Support of a polynomial)
+            raise MagmaError("%s of a %s is not supported yet" % (name, _type_of(args[0])), "'%s'" % name)
+        return f(*args)
+    intrinsic.__name__ = intrinsic.__qualname__ = name
+    return intrinsic
+
+
+for _name in "Exponent FactoredOrder IsNilpotent Rep Representative Support".split():
+    globals()[_name] = _of_groups(_name)
+
+
 def BlockMatrix(m, n, Q):
     import _magma_matrix
     return _magma_matrix.BlockMatrix(m, n, Q)
@@ -20610,9 +20755,20 @@ def _perm_member(G, x):
         raise MagmaError("Arguments have no covering structure", "'in'", True)
 
 
+class _OwnIntrinsics(dict):
+    """What intrinsics that other kinds of arguments share do for a permutation group or its elements (lib/_magma_groups_more.py,
+    loaded when one is called)."""
+
+    def __init__(self, names):
+        dict.__init__(self, ((name, _groups_intrinsic(name)) for name in names.split()))
+
+
 class _MSymGroup:
     """Sym(n): the symmetric group on 1 .. n (GrpPerm), its elements the
     permutations, composed left to right as Magma's: i^(p*q) = (i^p)^q."""
+
+    _own_intrinsics = _OwnIntrinsics("Degree Exponent FactoredOrder Generators IsNilpotent IsPrimitive IsSymmetric IsTransitive Orbit Rep Representative Set "
+                                     "Stabiliser Stabilizer Support")
 
     _marked = False  # (True: on the points of a quotient, lib/_magma_groups.py _QuotientSym)
 
@@ -20720,6 +20876,7 @@ class _MPerm:
     """A permutation of 1 .. n, an element of Sym(n) (GrpPermElt)."""
 
     __slots__ = ("G", "images")
+    _own_intrinsics = _OwnIntrinsics("IsId IsIdentity Support")
 
     def __init__(self, G, images):
         self.G, self.images = G, tuple(images)
@@ -20805,6 +20962,8 @@ class _MPerm:
         _groups().show_points(self)
         if isinstance(i, int) and not isinstance(i, bool) and 1 <= i <= self.G.n:
             return self.images[i - 1]
+        if _is_perm_group(i):
+            raise MagmaError("the conjugate of a permutation group is not supported yet", "'^'", True)
         raise MagmaError("Cannot apply permutation to this object", "'^'", True)
 
     def _order(self):
@@ -20874,6 +21033,8 @@ class _MDihedralGroup:
     reflection i -> n + 1 - i ((1, 2) for n = 3, where Magma's is Sym(3)
     and prints as one). Checked against Magma 2.18."""
 
+    _own_intrinsics = _MSymGroup._own_intrinsics
+
     def __init__(self, n):
         self.n = self._n = n
         # (DihedralGroup(3) is Magma's Sym(3), printed without its
@@ -20905,8 +21066,8 @@ class _MDihedralGroup:
         return 2 * self.n
 
     def __iter__(self):
-        # (Magma lists its elements in an order of its own)
-        raise MagmaError("iterating over a dihedral group is not supported yet")
+        import _magma_groups_more
+        return _magma_groups_more.iterate(self)
 
     def _identity(self):
         return _MPerm(self, tuple(range(1, self.n + 1)))
@@ -21398,8 +21559,7 @@ _STR_ARGS = {"Error": None, "SetVerbose": None, "GetVerbose": None, "IsVerbose":
              "Append": {1}, "Include": {1}, "Exclude": {1}, "Insert": {2},
              "Reverse": {0}, "Prune": {0}, "StringToInteger": {0}, "EllipticCurve": {0},
              "ModularSymbols": {0}, "Newforms": {0}, "PolynomialRing": {2},
-             "AbelianGroup": {0}, "Alt": {0}, "Sym": {0}, "SymmetricGroup": {0},
-             "CyclicGroup": {0}, "DihedralGroup": {0}}  # (a category is a string underneath: CyclicGroup(GrpPerm, n))
+             "AbelianGroup": {0}, "Alt": {0}, "AlternatingGroup": {0}, "CyclicGroup": {0}, "DihedralGroup": {0}, "Sym": {0}, "SymmetricGroup": {0}}  # (a category is a string underneath: CyclicGroup(GrpPerm, n))
 # Intrinsics taking integers only, at these positions: a rational there,
 # an integral one too (Rationals()!4, 8/2), is Magma's "Bad argument types"
 # (checked against Magma, CORR-765-1).
@@ -21600,6 +21760,9 @@ def _guarded(name, f):
         by_ref = _REFCALL[0] is not None and _REFCALL[0][0] is intrinsic
         own = getattr(type(args[0]), "_own_intrinsics", None) if args else None
         if own is not None and name in own and not kw and not by_ref and not any(type(a) in _PROGRAMS_HELD for a in args):
+            for a in args:
+                if getattr(a, "_marked", False) is True:
+                    _groups().show_points(a)
             return own[name](*args)  # (a curve over a finite field, its points: lib/_magma_curves.py)
         for i, a in enumerate(args):
             if type(a) in _PROGRAMS_HELD:

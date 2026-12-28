@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 // a wall-clock limit or a child process's timeout, scaled by SAGEBRUSH_TIME_SCALE as in test/magma.test.ts
 const WALL = (ms: number) => ms * (Number(process.env.SAGEBRUSH_TIME_SCALE) || 1);
 
-test("iteration over a number is Magma's error, over a permutation group refused in words, never a Python message (Magma Handbook worked examples)", () => {
+test("iteration over a number is Magma's error, over a permutation group its elements in Magma's order, never a Python message (Magma Handbook worked examples)", () => {
   const { spawnSync } = require("node:child_process");
   const { join } = require("node:path");
   const cases: [string, RegExp][] = [
@@ -20,8 +20,8 @@ test("iteration over a number is Magma's error, over a permutation group refused
     ["for c in Integers() do print c; break; end for;", /Runtime error in for: Iteration is not possible over this object/],
     ["for c in GF(5)!2 do print c; end for;", /Runtime error in for: Iteration is not possible over this object/],
     ["for c in Integers(7)!2 do print c; end for;", /Runtime error in for: Iteration is not possible over this object/],
-    ["C := CyclicGroup(4); print #{ c : c in C };", /iteration over a GrpPerm is not supported yet/],
-    ["C := CyclicGroup(4); for c in C do print c; end for;", /iteration over a GrpPerm is not supported yet/],
+    ["C := CyclicGroup(4); print #{ c : c in C };", /^ ?4 AFTER/],
+    ["C := CyclicGroup(4); for c in C do print c; end for;", /^ ?Id\(C\) \(1, 2, 3, 4\) \(1, 4, 3, 2\) \(1, 3\)\(2, 4\) AFTER/],
   ];
   for (const [src, said] of cases) {
     const r = spawnSync(process.execPath, [join(__dirname, "..", "src", "cli.js"), "--magma"], { input: src + '\nprint "AFTER";\n', encoding: "utf8", timeout: WALL(60000) });
