@@ -10,6 +10,7 @@
 // - A new chat is made on the host by its first message: until then it's only here (a chat never written in leaves
 //   nothing on the host). Its agent, model and thinking level are chosen before it, or later.
 // - A file the agent wrote is the host's: it opens from the host's place in Files, never from this browser's files.
+import { movePane } from "./pane-tab";
 import type { Thread } from "../../workspace/agent-chat/events";
 import { type Artifact, installOf, newThread, runningTurn, type UserEntry } from "../../workspace/agent-chat/events";
 import type { RemoteChat } from "../../workspace/agent-chat/session";
@@ -495,7 +496,7 @@ async function letGo(l: Live, ids: string[]) {
   const sure = failed === null && live.get(l.record.id) === l ? ids.filter((c) => !l.chats.chats.some((x) => x.id === c)) : [];
   for (const c of ids) l.doubted.delete(c);
   if (!sure.length) return;
-  for (const c of sure) { dropDraft(c); forgetAnswers(c, true); cache.drop(l.record.id, c); }
+  for (const c of sure) { movePane(c); dropDraft(c); forgetAnswers(c, true); cache.drop(l.record.id, c); }
   unpin(...sure);
   const lists = readJson<Record<string, ChatSummary[]>>(LISTS, {}), k = lists[l.record.id];
   if (Array.isArray(k)) { lists[l.record.id] = k.filter((c) => !sure.includes(c?.id)); writeJson(LISTS, lists); }
@@ -647,7 +648,11 @@ const marksKept = new Map<string, ReaderState>();
 const setMarks = (t: Thread, r: ReaderState | undefined) => { if (r && Object.keys(r).length) t.reader = r; else delete t.reader; };
 const sameMarks = (a: ReaderState | undefined, b: ReaderState | undefined) => JSON.stringify(a ?? {}) === JSON.stringify(b ?? {});
 /** The chat as it's kept, while its host still has this browser. */
-const toKeep = (l: Live, id: string) => { const k = live.get(l.record.id) === l && !l.link.removed ? l.chats.kept(id) : null; return k?.last ? k : null; };
+const toKeep = (l: Live, id: string) => {
+  const k = live.get(l.record.id) === l && !l.link.removed ? l.chats.kept(id) : null;
+  // A chat known to be empty can already have files open. Don't save a placeholder awaiting its messages.
+  return k && (k.last || (k.thread.artifacts.length && summaryOf(id)?.last === 0)) ? k : null;
+};
 /** The page goes: what came a moment ago, not kept yet, or being kept. */
 function keepNow() {
   // (asked for its host first, as keepMarks does)
@@ -1100,6 +1105,7 @@ async function first(d: Draft, text: string) {
     putDraft(was, "", true);
     became.set(was, made.id);
     chatMade(was, made.id);
+    movePane(was, made.id);
     drafts.delete(was);
     // (called by the message meanwhile, till its host says)
     const name = (title: string) => { const c = summaryOf(made.id); if (c) c.title = title; };
@@ -1535,7 +1541,7 @@ const hostAgents: import("./state").HostAgents = {
     const d = drafts.get(id);
     if (d) {
       deleting.set(id, { host: d.host, list: listOf(d.host) });
-      drafts.delete(id); unpin(id); dropDraft(id); keepDrafts();
+      drafts.delete(id); movePane(id); unpin(id); dropDraft(id); keepDrafts();
       if (state.current === id) goOn(id); else redraw();
       deleting.delete(id);
       return;
@@ -1556,7 +1562,7 @@ const hostAgents: import("./state").HostAgents = {
       try {
         const e = await l.chats.remove(id);
         if (e) { toast(e, 4000); if (was) renderAll(); return; } // (still there: its files opened again)
-        cache.drop(l.record.id, id); takeMarks(l.record.id, id, undefined); looked.delete(id); dropDraft(id); forgetAnswers(id, true); unpin(id);
+        cache.drop(l.record.id, id); movePane(id); takeMarks(l.record.id, id, undefined); looked.delete(id); dropDraft(id); forgetAnswers(id, true); unpin(id);
         if (state.current === id) goOn(id); else redraw();
       } finally { deleting.delete(id); }
     })();

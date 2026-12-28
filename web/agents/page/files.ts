@@ -1,5 +1,6 @@
 // The Agents page (web/agents/page.ts): a workspace file in the pane, a .tex in the LaTeX editor's frame, and (the next
 // UI) the Files tree in the sidebar.
+import { paneTab, pickTab } from "./pane-tab";
 import { BlockEditor } from "../../board/blocks";
 import { blockLang } from "../code-color";
 import { drawTokens, tokensOf } from "../../code/tokens";
@@ -605,6 +606,7 @@ export function following(from: TreeAddr, to: TreeAddr, only?: Host): (t: Thread
       if (Array.isArray(t.closed)) t.closed = t.closed.map((x) => (x === was ? id : x));
       if (!shut && openArtifact === was && paneOf() === t) setOpenArtifact(id);
       if (t === FILES) homeRenamed(was, id);
+      else if (was !== id && paneTab(t.id) === was) pickTab(t.id, id);
       changed = true;
     }
     return changed;

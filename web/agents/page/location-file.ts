@@ -9,6 +9,7 @@
 // what isn't saved yet; the same lines, or lines next to each other, changed on both sides: asked, never written over (the pane's bar: Reload theirs, Keep mine,
 // Save as new); what couldn't be written on Close kept as a copy beside it, or offered as a download, never dropped.
 // A read-only location (Cloud for now) shows the file without ✎ Edit.
+import { pickTab } from "./pane-tab";
 import type { Artifact, Thread } from "../../workspace/agent-chat/events";
 import type { LocationEntry, FileLocation } from "../../workspace/locations";
 import { homeOf } from "../../workspace/address";
@@ -222,6 +223,7 @@ export function openLocationFile(loc: FileLocation, e: LocationEntry, threadId?:
     // (an agent's open isn't the person's)
     if (thread === paneOf()) return addTab(thread, a, { ...how, agent: true });
     // (its tab open again if it was closed, and the last one: the one shown once the chat is)
+    pickTab(thread.id, a.id);
     const closed = !!thread.closed?.includes(a.id);
     if (!closed && thread.artifacts.at(-1) === a) return;
     if (closed) thread.closed = thread.closed!.filter((x) => x !== a.id);

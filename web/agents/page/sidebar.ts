@@ -1,4 +1,5 @@
 // The Agents page (web/agents/page.ts): the chat list.
+import { movePane } from "./pane-tab";
 import { putMarker, type Thread, type UserEntry } from "../../workspace/agent-chat/events";
 import { $, toast } from "./dom";
 import { dropDraft } from "./drafts";
@@ -115,6 +116,7 @@ async function deleteThread(t: Thread) {
   if (!(await mayEndThread(t.id))) return;
   if (t.id === state.current && !fileMode && !(await mayLeaveThread())) return;
   session.remove(t);
+  movePane(t.id);
   dropDraft(t.id);
   try { localStorage.removeItem(`lp-chat-${t.id}`); } catch {}
   forgetPlacesOf(t.id);
