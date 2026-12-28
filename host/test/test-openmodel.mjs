@@ -1508,20 +1508,31 @@ await part("a turn that the host's end cuts off", async () => {
     script = () => ({ text: "All right." });
     const sent = S.chats.send(id, { id: "before", text: "Count September orders." });
     S.stop();
+    const correction = { id: "change", text: "Only confirmed orders.", steer: true };
+    const late = S.chats.send(id, correction);
+    if (!await until(() => !S.chats.busy(), 15_000)) throw new Error("the old host was still running at restart");
     const T = startHost({ ...opts, dir });
     await until(() => !T.chats.busy(), 15_000);
     const at = seen.length;
     T.chats.send(id, { id: "next", text: "Continue." });
     const done = await until(() => seen.length > at && !T.chats.busy(), 15_000);
     const asked = seen.at(-1)?.body.messages.filter((m) => m.role === "user").map((m) => textOf(m.content)).join("\n") ?? "";
-    ok(sent === "started" && done && asked.split("Count September orders.").length === 2 && asked.endsWith("Continue."),
-      "a send accepted immediately before shutdown reaches the next request once", { sent, asked });
+    ok(sent === "started" && late === "queued" && done && T.chats.send(id, correction) === "duplicate" &&
+      asked.match(/Count September orders|Only confirmed orders|Continue\./g)?.join() === "Count September orders,Only confirmed orders,Continue.",
+      "the prompt before shutdown and the correction after it reach the next request once", { sent, late, asked });
     T.stop();
-    let refused;
-    try { T.chats.send(id, { id: "after", text: "Count October orders." }); }
-    catch (e) { refused = e.message; }
-    ok(refused === "the host is stopping" && !events(T.chats.get(id)).some((e) => e.id === "after"),
-      "a send after shutdown is refused before it reaches the log", refused);
+    const pair = [{ id: "after", text: "Count October orders." }, { id: "also", text: "Include November.", steer: true }];
+    const queued = pair.map((m) => T.chats.send(id, m));
+    cpSync(dir, dir + "-killed", { recursive: true });
+    const start = seen.length, U = startHost({ ...opts, dir: dir + "-killed" });
+    const ran = await until(() => seen.length > start && !U.chats.busy(), 15_000);
+    const again = pair.map((m) => U.chats.send(id, m));
+    const lines = events(U.chats.get(id)), requests = seen.slice(start).flatMap((r) => r.body.messages)
+      .filter((m) => m.role === "user").map((m) => textOf(m.content)).join("\n");
+    ok(queued.join() === "queued,queued" && pair.every((m) => lines.some((e) => e.id === m.id && e.state === "queued")) &&
+      ran && again.join() === "duplicate,duplicate" && requests.match(/Count October|Include November/g)?.join() === "Count October,Include November",
+      "two messages after shutdown reach the model once, in order, even if killed as they were queued", { queued, again, requests });
+    U.stop();
   }
   // (before the model said a word: what it was asked is there, once, after as many turns as there were before; also where the
   //  host gives it again itself, after an update)

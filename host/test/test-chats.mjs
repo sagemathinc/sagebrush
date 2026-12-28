@@ -577,6 +577,28 @@ C.stopAll();
   // (each turn that answered `text`: once, it ran once)
   const answers = (l, text) => new Set(l.after(0, 1e9).filter((e) => e.params.event?.type === "text_delta" && e.params.event.text.endsWith(`reply to: ${text}`)).map((e) => e.params.turn_id)).size;
   const receipts3 = (l, id) => l.after(0, 1e9).filter((e) => e.method === "chat.receipt" && e.params.id === id).map((e) => e.params.state + (e.params.reason ? `:${e.params.reason}` : ""));
+  for (const agent of ["claude", "codex"]) await part(`round 3: ${agent}, sent after shutdown`, async () => {
+    const dir = join(home, "after-stop"), Q = R3(dir), { id } = Q.create(agent, "idle");
+    Q.stopAll();
+    const pair = [{ id: "first", text: "Count October." }, { id: "second", text: "Include November.", steer: true }];
+    const sent = pair.map((m) => Q.send(id, m));
+    // Kill right after the second acknowledgement. Only what's on disk can come back.
+    cpSync(dir, dir + "-killed", { recursive: true });
+    const back = R3(dir + "-killed"), l = back.get(id);
+    const saved = l.after(0, 1e9).filter((e) => e.method === "chat.message").map((e) => e.params);
+    ok(sent.join() === "queued,queued" && saved.length === 2 && pair.every((m, i) =>
+      saved[i].id === m.id && saved[i].text === m.text && !saved[i].turn_id && receipts3(l, m.id)[0]?.startsWith("queued")),
+      `${agent}: both messages wait on disk without a turn of their own`, { sent, saved });
+    back.resume();
+    const idle = await until(() => !back.isRunning(id));
+    const again = pair.map((m) => back.send(id, m));
+    const given = agent === "claude" ? requests().map((r) => r.text) :
+      readFileSync(STUB_LOG, "utf8").trim().split("\n").map((line) => JSON.parse(line)).flatMap((e) => (e.turnStart ?? e.turnSteer)?.text ?? []);
+    ok(idle && again.join() === "duplicate,duplicate" && finishedTurns(l).length === 1 &&
+      given.join("\n").match(/Count October|Include November/g)?.join() === "Count October,Include November",
+      `${agent}: the next start gives both once, in order, even with a resend`, { again, given });
+    back.stopAll();
+  });
   for (const agent of ["claude", "codex"]) await part(`round 3: ${agent}, a receipt fails`, async () => {
     for (const how of ["crash", "stopAll", "no restart"]) {
       const D3 = join(home, `r3-${agent}-${how.replace(" ", "-")}`);
@@ -819,22 +841,12 @@ C.stopAll();
     const said = Q2.get(c.id).after(0, 1e9).filter((e) => e.params.event?.code === "host_stopped").length;
     ok(answers(Q2.get(c.id), "still looking") === 1 && !said, "stopped while the program is looked for: the next start runs it, and nothing says that it was cut off", said);
     Q2.stopAll();
-    // A send after stopAll is refused even while the last turn is ending.
+    // (one that comes as the host stops, its chat's turn not quite over: it waits for the next start too)
     const Q3 = R3(D6); Q3.send(c.id, { id: "k2", text: "slow" }); await until(() => Q3.get(c.id).after(0, 1e9).filter((e) => e.params.event?.type === "text_delta").length > 1, 3000);
     Q3.stopAll();
-    const late = { id: "k3", text: "just as it stops" };
-    let refused;
-    try { Q3.send(c.id, late); } catch (e) { refused = e.message; }
-    if (!await until(() => !Q3.isRunning(c.id))) throw new Error("the old host was still running at restart");
-    const Q4 = R3(D6); Q4.resume();
-    const log = Q4.get(c.id);
-    const absent = !log.after(0, 1e9).some((e) => e.params.id === late.id);
-    const resumed = await until(() => !Q4.isRunning(c.id));
-    const retry = Q4.send(c.id, late);
-    const idle = await until(() => !Q4.isRunning(c.id));
-    ok(refused === "the host is stopping" && absent && resumed && retry === "started" && idle && answers(log, late.text) === 1,
-      "a message after shutdown is refused and runs once when retried with the same id after restart",
-      { refused, absent, resumed, retry, receipts: receipts3(log, late.id) });
+    const late = Q3.send(c.id, { id: "k3", text: "just as it stops" }); await until(() => !Q3.isRunning(c.id));
+    const Q4 = R3(D6); Q4.resume(); await until(() => answers(Q4.get(c.id), "just as it stops") === 1, 5000); await until(() => !Q4.isRunning(c.id));
+    ok(late === "queued" && answers(Q4.get(c.id), "just as it stops") === 1, "a message that comes just as the host stops: the next start runs it", [late, receipts3(Q4.get(c.id), "k3")]);
     // (what the person had open when they sent it goes with it, though the host stopped in between)
     Q4.send(c.id, { id: "k4", text: "slow" }); Q4.send(c.id, { id: "k5", text: "about this", context: "a.md" }); Q4.stopAll(); await until(() => !Q4.isRunning(c.id));
     const note = { contextNote: (_meta, open) => ` (open: ${open})` };
