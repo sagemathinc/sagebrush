@@ -8358,7 +8358,7 @@ def _unique_axis(ar, axis, return_index, return_inverse, return_counts):
     return tuple(res)
 
 
-def unique(ar, return_index=False, return_inverse=False, return_counts=False, axis=None, *, equal_nan=True):
+def unique(ar, return_index=False, return_inverse=False, return_counts=False, axis=None, *, equal_nan=True, sorted=True):
     if axis is not None:
         # (the axis checked first, a 1-D array's too, as NumPy's; a 1-D array then takes the plain path)
         ar = asarray(ar)
@@ -10920,9 +10920,21 @@ def _m_sort(self, axis=-1, kind=None, order=None, *, stable=None, descending=Non
     self[...] = sort(self, axis, kind, order, stable=stable, descending=descending)
 
 
+def _m_tofile(self, file, sep="", format="%s"):
+    from numpy._npyio import _tofile
+    return _tofile(self, file, sep, format)
+
+
 def _m_put(self, indices, values, mode="raise"):
     from numpy._manip import _put
     return _put(self, indices, values, mode)
+
+
+def _m_choose(self, *choices, out=None, mode="raise"):
+    from numpy._manip import choose
+    choices = choices[0] if len(choices) == 1 else choices
+    len(choices)  # (the method's error for one without a length)
+    return choose(self, choices, out, mode)
 
 
 def _m_partition(self, kth, axis=-1, kind="introselect", order=None):
@@ -11167,7 +11179,7 @@ def _m_tobytes(self, order="C"):
         self = _ravel_order(self, order)
         _np._admit_work(self.nbytes * 2, "tobytes")
         n = self.itemsize // 4
-        return "".join(v.ljust(n, "\0") for v in self.ravel().tolist()).encode("utf-32-le", "surrogatepass")
+        return b"".join([v.ljust(n, "\0").encode("utf-32-le", "surrogatepass") for v in self.ravel().tolist()])
     return _np._tobytes(self.T if _bytes_order(self, order) == "F" else self)
 
 
@@ -12004,8 +12016,10 @@ class poly1d:
 
 # (functions few programs call, by the module of numpy they are in: it is imported at the first use of one)
 _ON_DEMAND = {
-    "_on_demand": ("block", "copyto", "divmod", "einsum", "fix", "genfromtxt", "load", "loadtxt", "save", "savetxt"),
-    "_manip": ("argpartition", "array_split", "dsplit", "hsplit", "partition", "put", "put_along_axis", "split", "vsplit"),
+    "_on_demand": ("block", "copyto", "divmod", "einsum", "fix", "genfromtxt"),
+    "_manip": ("argpartition", "array_split", "choose", "dsplit", "hsplit", "partition", "put", "put_along_axis", "split",
+               "unique_all", "unique_counts", "unique_inverse", "unique_values", "vsplit"),
+    "_npyio": ("fromfile", "fromstring", "load", "loadtxt", "save", "savetxt", "savez", "savez_compressed"),
     "_nanfunctions": ("nan_to_num", "nanargmax", "nanargmin", "nancumprod", "nancumsum", "nanmax", "nanmean", "nanmedian",
                       "nanmin", "nanpercentile", "nanprod", "nanquantile", "nanstd", "nansum", "nanvar"),
 }
