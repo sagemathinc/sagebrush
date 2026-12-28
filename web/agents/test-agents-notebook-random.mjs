@@ -1,0 +1,270 @@
+// ci: web-artifacts-hosts.1 order=14 runner=bun chrome
+// Two independently paired browsers, a host, an agent's file tools and a program in the notebook's folder.
+// Each edit leaves a distinct word. Once the writers stop, both editors and the file must agree, and no
+// word may be lost unless someone deliberately gave up that edit after the page showed the conflict.
+//   pnpm run build && node scripts/build-cli.mjs && SAGEBRUSH_AGENTS=1 bun web/build.ts
+//   CHROME=google-chrome bun web/agents/test-agents-notebook-random.mjs    (SEED=... ROUNDS=...)
+import { readFileSync, writeFileSync } from "node:fs";
+import { H, file, hostAgain, notebook, ok, openPage, sleep, suite } from "./notebook-behind-rig.mjs";
+
+process.env.SB_SAGEBRUSH ??= JSON.stringify(["bun", new URL("../../build/cli/pyjs.cjs", import.meta.url).pathname]);
+const seed = Number(process.env.SEED ?? 26198);
+let state = seed;
+const below = (n) => (state = (state * 48271) % 2147483647) % n;
+const pick = (xs) => xs[below(xs.length)];
+const order = (xs) => {
+  for (let i = xs.length - 1; i > 0; i--) {
+    const j = below(i + 1);
+    [xs[i], xs[j]] = [xs[j], xs[i]];
+  }
+  return xs;
+};
+const J = JSON.stringify, read = () => JSON.parse(readFileSync(file, "utf8"));
+const source = (c) => [].concat(c.source).join("");
+const say = (what) => console.log("seed", seed, what);
+const doc = JSON.parse(notebook);
+const code = (tag) => `print('saw-${tag}')`;
+doc.cells = ["a", "b", "c", "d", "slow"].map((id) => ({ ...doc.cells[0], id, source: id === "slow" ?
+  "import time\nprint('saw-slow')\ntime.sleep(15)" : code(id) }));
+writeFileSync(file, J(doc));
+
+// Observe the code at the instant the page sends it, before a later edit can change the comparison.
+// Count the first send only: the host knows a repeated sequence number after reconnect.
+function observe() {
+  const WS = WebSocket, open = new Set();
+  let offline = false;
+  window.WebSocket = class extends WS {
+    constructor(url, p) {
+      super(offline ? "ws://127.0.0.1:9/" : url, p);
+      open.add(this);
+      this.addEventListener("close", () => open.delete(this));
+    }
+  };
+  window.cut = (on) => { offline = on; if (on) for (const s of open) s.close(); return true; };
+  const stringify = JSON.stringify, seen = new Set(), sent = window.sent = [];
+  JSON.stringify = function (v, ...args) {
+    if (v?.method === "kernel.send" && v.params?.m?.code) {
+      const { id, seq, m } = v.params, key = id + ":" + seq;
+      if (!seen.has(key)) {
+        seen.add(key);
+        // The page records which cell each run belongs to just before sending it.
+        const books = JSON.parse(localStorage.getItem("sb-host-kernels-v1") ?? "{}");
+        const kernel = Object.values(books).flatMap((book) => book.kernels ?? []).find((k) => k.id === id);
+        const cell = kernel?.runs?.find((r) => r.id === m.id)?.cell;
+        const el = [...document.querySelectorAll("#artifacts .nb-root .cell")].find((e) => e.offsetParent && e.cell.id === cell);
+        sent.push({ cell, code: m.code, shown: el?.cell.ta.value });
+      }
+    }
+    return stringify.call(this, v, ...args);
+  };
+}
+
+const online = '!!document.querySelector("#threads .thost .conn.on")';
+const cells = (p) => `[...${p.nb}.querySelectorAll(".cell")]`;
+const cell = (p, id) => `${cells(p)}.find(el => el.cell.id === ${J(id)})`;
+const snapshot = (p) => p.ev(`${cells(p)}.map(el => ({id:el.cell.id, code:el.cell.ta.value, out:el.cell.out.innerText, state:el.className, excluded:el.cell.excluded}))`);
+const conflict = '[...document.querySelectorAll("#artifacts button")].find(b => b.offsetParent && b.textContent === "Reload theirs")';
+const at = (p, id, fn) => p.ev(`((el) => { ${fn}; return true; })(${cell(p, id)})`);
+const show = async (p) => {
+  await p.until(online, 30000);
+  if (!await p.seen(`!!${p.nb}`, 700)) {
+    await p.until(`!!${p.row("proj")}`);
+    if (!await p.ev(`!!${p.row("run.ipynb")}`)) await p.press(p.row("proj"));
+    await p.until(`!!${p.row("run.ipynb")}`);
+    await p.press(p.row("run.ipynb"));
+  }
+  await p.until(`!!${p.nb} && !!${cell(p, "slow")}`);
+};
+const run = (p, id) => at(p, id, 'el.querySelector(".runb").click()');
+const type = async (p, id, tag) => {
+  await at(p, id, "el.cell.ta.focus(); el.cell.ta.select()");
+  await p.send("Input.insertText", { text: code(tag) });
+  await p.until(`${cell(p, id)}?.cell.ta.value === ${J(code(tag))}`, 3000);
+};
+const agent = async (old_string, tag) => {
+  const path = "lab-box:~/proj/run.ipynb";
+  const before = await H.tools.call("test", "read", { path });
+  const expected_revision = before.text.match(/revision (sha256:[a-f0-9]+)/)?.[1];
+  if (!expected_revision) throw Error(before.text.slice(0, 160));
+  return H.tools.call("test", "edit", { path, expected_revision, old_string, new_string: code(tag) });
+};
+
+// All versions have different text, even edits of the same cell. A deliberate
+// replacement excuses just the version it was based on, never a concurrent one.
+const wanted = new Set();
+let n = 0, runs = 0;
+const add = (before, after) => { wanted.delete(before); wanted.add(after); };
+const tag = (id) => id + ++n;
+const changed = async (p, id) => {
+  const before = await p.ev(`${cell(p, id)}.cell.ta.value`), t = tag(id);
+  await type(p, id, t);
+  add(before, code(t));
+};
+async function write(id, tool) {
+  const t = tag(id);
+  for (let i = 0; i < 8; i++) {
+    const book = read(), c = book.cells.find((c) => c.id === id), before = source(c);
+    if (tool) {
+      const result = await agent(before, t);
+      if (result.isError) {
+        if (/changed|read it again/.test(result.text) || source(read().cells.find((c) => c.id === id)) !== before) continue;
+        throw Error(result.text);
+      }
+    } else {
+      c.source = code(t);
+      c.outputs = [];
+      c.execution_count = null;
+      writeFileSync(file, J(book));
+    }
+    add(before, code(t));
+    return;
+  }
+  throw Error("the agent couldn't get a current revision");
+}
+async function checkRuns(p) {
+  for (const s of await p.ev("sent.splice(0)")) {
+    runs++;
+    ok("NR-run", s.shown === s.code, "the code sent to run matches that cell on screen", s);
+  }
+}
+const marks = (s) => s.match(/saw-\w+/g) ?? [];
+// If the code changed during execution, the initiating browser keeps a
+// stale transcript just for this session. It must never reach the file.
+// After reopening both pages even the visible transcripts must agree.
+const view = (cells, reopened = false) => cells.map(({ id, code, out, state, excluded }) =>
+  [id, code, !reopened && excluded && /\bstale\b/.test(state) ? [] : marks(out)]);
+const disk = () => view(read().cells.map((c) => ({
+  id: c.id, code: source(c), out: c.outputs.flatMap((o) => o.text ?? []).join("")
+})));
+const mismatch = (c) => !/stale|edited|running|queued/.test(c.state) && marks(c.out).some((m) => !marks(c.code).includes(m));
+async function settle(pages, reopened = false) {
+  let last = "", since = 0, seen, wrong;
+  for (let start = Date.now(); Date.now() - start < 30000; await sleep(220)) {
+    for (const p of pages) if (await p.ev(`!!${conflict}`)) {
+      // This is an explicit choice to abandon just the edits on this page
+      // which the file doesn't have. No other missing word is excused.
+      const mine = await snapshot(p), there = disk();
+      say("conflict, chose Reload theirs");
+      await p.press(conflict);
+      for (const c of mine) if (!there.some((v) => v[1] === c.code)) wanted.delete(c.code);
+    }
+    const screens = await Promise.all(pages.map(snapshot)), there = disk(), key = J(there);
+    seen = { screens, there };
+    wrong ??= screens.flat().find(mismatch);
+    if (!screens.every((s) => !s.some((c) => /running|queued/.test(c.state)) && J(view(s, reopened)) === key)) { last = ""; continue; }
+    if (key !== last) { last = key; since = Date.now(); continue; }
+    if (Date.now() - since > 1000) break;
+  }
+  const { screens, there } = seen;
+  const same = !!last && Date.now() - since > 1000;
+  if (!same) {
+    say("disk " + J(there));
+    for (const [i, p] of pages.entries()) say(`browser ${i} ` + J([screens[i], await p.ev('document.querySelector(".hnb-saved")?.innerText')]));
+  }
+  ok("NR-same", same, "both browsers and the file agree on cell order, text and results");
+  const lost = [...wanted].filter((text) => !there.some((c) => text === c[1]));
+  ok("NR-kept", !lost.length, "every edit survived or was knowingly replaced", { lost, there });
+  for (const p of pages) await checkRuns(p);
+  ok("NR-out", !wrong, "outputs agree with the text above or are marked out of date", wrong);
+}
+
+async function reload(p) {
+  await checkRuns(p);
+  await p.ev("(window.oldPage = true)");
+  await p.send("Page.reload");
+  await p.until("!window.oldPage && !!window.sent", 30000);
+  await show(p);
+}
+
+await suite(async (a) => {
+  const b = await openPage(true, observe), pages = [a, b];
+  for (const p of pages) await show(p);
+  const ids = ["a", "b", "c", "d"];
+  for (let round = 0; round < Number(process.env.ROUNDS ?? 1); round++) {
+    for (const action of order(["run", "stop", "move", "delete", "offline", "reload", "restart", "both", "busy"])) {
+      const [p, q] = order([...pages]), [i, j, k] = order([...ids]), delay = pick([0, 60, 420, 800]);
+      say(`${round} ${p === a ? "A" : "B"} ${action} ${i} ${j} ${k} +${delay}ms`);
+      switch (action) {
+        case "both":
+          // The three editors overlap. The file may have changed between
+          // an agent reading it and trying to apply its edit.
+          await Promise.all([changed(p, i), changed(q, i)]);
+          await sleep(delay);
+          await write(i, true);
+          break;
+        case "busy":
+          await changed(p, i);
+          await run(p, i);
+          await sleep(delay);
+          await changed(q, j);
+          await write(k, true);
+          await changed(p, i);
+          break;
+        case "run":
+          await run(p, i);
+          await p.until(`sent.length && ${cell(p, i)}.cell.out.innerText.includes("saw-") && !${cell(p, i)}.classList.contains("running")`, 40000);
+          await sleep(delay);
+          await changed(q, i);
+          await write(j, true);
+          break;
+        case "stop":
+          await run(p, "slow");
+          await p.until(`${cell(p, "slow")}.classList.contains("running") && ${cell(p, "slow")}.cell.out.innerText.includes("saw-slow")`, 40000);
+          await changed(q, j);
+          await write(k, true);
+          await sleep(1200 + delay);
+          await run(p, "slow");
+          ok("NR-stop", await p.seen(`/KeyboardInterrupt|Stopped/.test(${cell(p, "slow")}.cell.out.innerText)`, 20000), "Stop interrupted the long cell");
+          break;
+        case "move": {
+          const before = (await snapshot(p)).map((c) => c.id), index = before.indexOf(i);
+          const down = !index || (index < before.length - 1 && below(2));
+          await at(p, i, "el.cell.ta.focus()");
+          await p.key(down ? "ArrowDown" : "ArrowUp", down ? "ArrowDown" : "ArrowUp", down ? 40 : 38, 1);
+          await p.until(`${cells(p)}[${index + (down ? 1 : -1)}]?.cell.id === ${J(i)}`);
+          await sleep(delay);
+          await write(j, false);
+          break;
+        }
+        case "delete": {
+          await at(p, i, "el.cell.ta.focus()");
+          await p.key("Escape", "Escape", 27);
+          await p.key("d", "KeyD", 68); await p.key("d", "KeyD", 68);
+          await p.until(`!${cell(p, i)}`);
+          await sleep(delay);
+          await changed(q, j);
+          await p.key("z", "KeyZ", 90);
+          await p.until(`!!${cell(p, i)}`);
+          break;
+        }
+        case "offline":
+          await p.ev("cut(true)");
+          await p.until(`!(${online})`);
+          await changed(p, i);
+          await sleep(delay);
+          await write(j, true);
+          await changed(q, k);
+          await p.ev("cut(false)");
+          await p.until(online, 40000);
+          break;
+        case "reload":
+          await changed(p, i);
+          await sleep(delay);
+          await Promise.all([reload(p), write(j, false)]);
+          break;
+        case "restart":
+          await changed(p, i);
+          await sleep(delay);
+          await hostAgain();
+          await write(j, false);
+          await Promise.all(pages.map((x) => x.until(online, 40000)));
+          break;
+      }
+      await settle(pages);
+    }
+  }
+  await Promise.all(pages.map(reload));
+  await settle(pages, true);
+  ok("NR-runs", runs > 0, "the page sent cell runs", runs);
+  ok("NR-errors", pages.every((p) => !p.exceptions.length), "neither page threw", pages.map((p) => p.exceptions));
+}, observe);
