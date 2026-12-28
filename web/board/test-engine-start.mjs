@@ -51,6 +51,8 @@ async function open(dead, ms) {
     const W = window.Worker; let left = ${dead}; window.__deadMade = 0; window.__made = 0;
     window.Worker = function (url, opts) {
       window.__made++;
+      // (its script refused, an HTTP 503 say)
+      if (window.__failNext > 0 && /sagebrush-worker/.test(String(url))) { window.__failNext--; const w = { postMessage() {}, terminate() {}, onmessage: null, onerror: null }; setTimeout(() => w.onerror?.({ message: "" }), 50); return w; }
       if (left-- > 0) { window.__deadMade++; return { postMessage() {}, terminate() {}, addEventListener() {}, removeEventListener() {}, onmessage: null, onerror: null }; }
       return new W(url, opts);
     };
@@ -67,6 +69,11 @@ try {
   // every worker loads: as before
   await open(0, 3000);
   check(await ran(60000), "(the board's code runs: " + JSON.stringify(await ev(`${B}.outputs()`)) + ")");
+  // another language, whose interpreter fails to start, twice: what waits for it ends, and the caption says why
+  await ev(`(window.__failNext = 2, ${B}.edit((d) => { d.mode = "sage"; }), 1)`);
+  const said = await until(`/The code can't run here: The interpreter did not start/.test(document.body.innerText)`, 20000);
+  const inSage = await ev(`Promise.race([${B}.outputs(), new Promise((r) => setTimeout(() => r("(pending after 20 s)"), 20000))])`, 30000);
+  check(said && Array.isArray(inSage) && inSage.every((o) => o.output === "" && o.state === ""), "a new language whose interpreter doesn't start: it ends, and the board says why: " + JSON.stringify([said, inSage]));
   // the interpreter's worker and the analyzer's first worker never load:
   // each made again after the deadline, and the code runs
   await open(2, 3000);

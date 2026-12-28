@@ -3,7 +3,7 @@
 // it (index.html makeKernel, the original of what is here; design/runner.md, the confinement design). In
 // sagebrush-notebook.js, loaded with the first notebook.
 import { WorkerKernel } from "./worker-kernel.js";
-import { RunnerWorker } from "./runner-worker.js";
+import { NOT_RUN, outsideFrame, RunnerWorker } from "./runner-worker.js";
 import { RUNNER_BROWSER } from "./runner-browser.js";
 import { createPermissions, canonicalScope } from "./permissions.js";
 import { covers, EPOCH_MAX, meetTrees, sameTrees, stateOf } from "./confine.js";
@@ -728,6 +728,10 @@ const sharedOf = (ws: Files) => shared.get(ws) ?? shared.set(ws, new Shared(ws))
 // ---- where the sealed frame can't start
 /** A worker that isn't there yet: the page's own, once the person says so. It's asked at a run, and what's sent waits. */
 class Asking {
+  /** (its own worker says so, once there: runner-worker.js outsideFrame) */
+  get outside() { return !!this.inner; }
+  /** (runner-worker.js: what waited for the frame is given to it) */
+  readonly asks = true;
   onmessage: ((e: any) => void) | null = null;
   onerror: ((e: any) => void) | null = null;
   inner: Worker | null = null;
@@ -746,7 +750,7 @@ class Asking {
       w.onmessage = (e) => this.onmessage?.(e);
       w.onerror = (e) => this.onerror?.(e);
       for (const x of this.waits.splice(0)) w.postMessage(x);
-    }, (why) => { if (this.state !== "over") this.onerror?.({ message: why }); });
+    }, (why) => { if (this.state !== "over") this.onerror?.({ message: why, said: true }); });
   }
   terminate() { this.state = "over"; this.waits = []; this.inner?.terminate(); }
 }
@@ -754,20 +758,23 @@ class Asking {
 const trusted = new Set<string>();
 /** Whether `w` runs in the page's own worker, not the sealed frame. */
 const isPlain = (w: any) => !(w instanceof RunnerWorker) || !!w.inner;
+/** What's said where another's notebook isn't run outside the frame. */
+const UNSEALED = "not run: this browser can't start the sealed frame its code runs in";
 /**
  * The worker a notebook's Python runs in here: in the sealed frame. Where that can't start, the page's own for the
  * person's own notebook (`own`, asked then); for another, only once they say so. `key`: the notebook's. The run that found it
- * out goes there too (handOver): the frame never had it.
+ * out is asked about too (Asking); in the person's own it isn't run, and says so: they press Run again.
  */
 export function sealedWorker(o: { site: string; name?: string; key: string; title(): string; own(): boolean; shown(): boolean }): any {
-  const plain = () => new Worker(new URL("sagebrush-worker.js", o.site), { type: "module", name: o.name ?? "" });
-  const instead = (): any => {
+  const plain = () => { const w = new Worker(new URL("sagebrush-worker.js", o.site), { type: "module", name: o.name ?? "" }); return RUNNER ? outsideFrame(w) : w; };
+  // (`found`: the frame was given up just now, with runs waiting for it)
+  const instead = (found = false): any => {
     gaveUp = true;
     if (o.own() || trusted.has(o.key)) return plain();
     return new Asking((yes, no) => {
       // (whose it is may have been learned only since)
-      if (o.own() || trusted.has(o.key)) return yes();
-      const refuse = () => no("not run: this browser can't start the sealed frame its code runs in");
+      if (o.own() || trusted.has(o.key)) return found ? no(NOT_RUN) : yes();
+      const refuse = () => no(UNSEALED);
       if (!o.shown() || !question({
         ref: o.key, kernel: o, text: `This browser can't run "${short(o.title())}" safely.`,
         note: `Sagebrush runs a notebook's code in a sealed frame, without the network and apart from this page. That frame can't start ${navigator.onLine === false ? "without a network" : "in this browser"}. Run it in the page itself only if you trust who wrote it.`,
@@ -776,7 +783,7 @@ export function sealedWorker(o: { site: string; name?: string; key: string; titl
       })) refuse();
     }, plain);
   };
-  return RUNNER && !gaveUp ? new RunnerWorker(new URL("runner/", o.site).href, { name: o.name ?? "", fallback: instead, handOver: true }) : instead();
+  return RUNNER && !gaveUp ? new RunnerWorker(new URL("runner/", o.site).href, { name: o.name ?? "", fallback: () => instead(true) }) : instead();
 }
 
 // ---- the site's package set, asked for once

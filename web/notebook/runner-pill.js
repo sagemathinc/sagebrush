@@ -21,9 +21,9 @@ function plainLine(mount, before) {
 export function createRunnerPill({ mount = document.body, before = null, enabled = new URLSearchParams(location.search).get('runner-info') === '1' } = {}) {
   const show = plainLine(mount, before), pill = enabled ? createPill(mount) : null, observed = new Map();
   const refresh = () => {
-    // (a RunnerWorker's `inner` is the plain worker it was given up for)
+    // (`outside`: said of itself by whoever made it, runner-worker.js outsideFrame, whether its frame was given up now or before)
     const plain = [...observed].filter(([kernel, sandboxed]) => kernel.ready && kernel.worker && !sandboxed(kernel.worker));
-    show(plain.some(([kernel]) => !!(kernel.worker.raw ?? kernel.worker).frame && !!(kernel.worker.raw ?? kernel.worker).inner) ? PLAIN_LINE
+    show(plain.some(([kernel]) => (kernel.worker.raw ?? kernel.worker).outside === true) ? PLAIN_LINE
       : [...observed].some(([kernel]) => kernel.projectAway) ? AWAY_LINE : '');
     pill?.(plain.length > 0);
   };

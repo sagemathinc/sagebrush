@@ -31,6 +31,9 @@
 
 /** What a run waiting for the runner is told when the runner is given up. */
 export const NOT_RUN = "This code wasn't run: the sandboxed runner didn't start, and code doesn't run outside it by itself. Run it again to run it in this page's own interpreter.\n";
+/** `worker`, a plain one made where the frame couldn't be had (its fallback, or one made at once as the frame was given up
+ * before): it says so of itself, for the page to say (runner-pill.js), after a restart too. */
+export const outsideFrame = (worker) => Object.assign(worker, { outside: true });
 /** And when the runner is there but its interpreter couldn't start, `why`. */
 const notStarted = (why) => `Python couldn't start in its sandbox (${why}). Reload the page, or restart the interpreter, to try again.`;
 // (after the frame's page was sent the interpreter, how long it has to say it is here, which it did before that unless
@@ -181,8 +184,8 @@ export class RunnerWorker {
   constructor(src, { name = "", fallback, files, notRun } = {}) {
     this.onmessage = null;
     this.onerror = null;
-    // (called as the frame is given up for the fallback, before anything is answered: worker-kernel.js, whose runs may wait
-    // for its own start, not yet asked of this)
+    // (called with what a run is told, as the frame is given up for the fallback and before anything is answered:
+    // worker-kernel.js, whose runs may wait for its own start, not yet asked of this)
     this.ongiveup = null;
     this.queue = [];
     this.port = null;
@@ -225,14 +228,14 @@ export class RunnerWorker {
         else w.postMessage(m);
       }
       this.queue = [];
-      if (!w.asks) this.ongiveup?.();
+      if (!w.asks) this.ongiveup?.(this.why);
       for (const m of held) this.refuse(m);
     };
     // a frame that hasn't loaded: slow, or (WebKit and Firefox, whose frame has no load event then) its page couldn't be
     // had.  This page asks for it too, which tells: not had, the fallback; had, the frame is waited for, and one that
     // still has nothing long after (something in the browser refuses it) is said, never the fallback
     this.timer = fallback ? setTimeout(() => {
-      fetch(f.src, { cache: "no-store" }).then((r) => (r.ok ? r.text() : Promise.reject(new Error(`HTTP ${r.status}`)))).then(() => {
+      fetch(f.src, { cache: "no-store", signal: this.fetches.signal }).then((r) => (r.ok ? r.text() : Promise.reject(new Error(`HTTP ${r.status}`)))).then(() => {
         if (!this.here && !this.closed && !this.loaded) this.timer = setTimeout(() => this.fail("its page didn't load"), BLOCKED_MS);
       }, () => { if (!this.loaded) giveUp(); });
     }, LOAD_MS) : null;
@@ -295,7 +298,8 @@ export class RunnerWorker {
     //  alone allows: not isolated, the frame has no shared memory and its interpreter can't start)
     f.setAttribute("allow", "cross-origin-isolated *");
     f.src = runner.href;
-    const script = fetch(new URL("sagebrush-worker.js", this.base)).then((r) => {
+    // (ended with this runner: a stopped one's download never keeps the next one's waiting)
+    const script = fetch(new URL("sagebrush-worker.js", this.base), { signal: this.fetches.signal }).then((r) => {
       if (!r.ok) throw new Error(`the interpreter could not be loaded (HTTP ${r.status})`);
       return r.text();
     });
@@ -334,16 +338,18 @@ export class RunnerWorker {
     this.port?.close();
     this.port = null;
     this.frame.remove();
+    // (`answered`: what waits on it is, or will be, answered here, so nothing need be restarted for it; `note`: with what)
+    this.onerror?.({ message: notStarted(why), answered: true, note: this.why });
     for (const m of this.queue.splice(0)) this.refuse(m);
-    // (`answered`: what waits on it is, or will be, answered here, so nothing need be restarted for it)
-    this.onerror?.({ message: notStarted(why), answered: true });
   }
+  /** What a run that isn't run says. */
+  get why() { return this.notRun ?? (this.failed ? `This code wasn't run: ${notStarted(this.failed)}\n` : NOT_RUN); }
   /** Answer `m`, a run or a question, as not run (`notRun`: a cell keeps the output it has, web/notebook/worker-kernel.js). */
   refuse(m) {
     if (!m || typeof m !== "object" || m.id === undefined) return;
     const say = (d) => this.onmessage?.({ data: d });
     if (m.code !== undefined || m.interact !== undefined) {
-      say({ id: m.id, stream: "stderr", text: this.notRun ?? (this.failed ? `This code wasn't run: ${notStarted(this.failed)}\n` : NOT_RUN), notRun: true });
+      say({ id: m.id, stream: "stderr", text: this.why, notRun: true });
       say({ id: m.id, done: true, error: true, ms: 0 });
     } else say({ id: m.id, skipped: true });
   }
@@ -435,6 +441,8 @@ export class RunnerWorker {
     // (kept until the interpreter answers: answered as not run if it can't start)
     if (!this.alive && this.keep) this.queue.push(m);
   }
+  /** Whether the interpreter runs outside the frame, in the plain worker it was given up for (outsideFrame). */
+  get outside() { return this.inner?.outside === true; }
   /** Stop the run with this id (KeyboardInterrupt), if the frame has the flag. */
   get interrupt() {
     if (this.inner) return this.inner.interrupt;

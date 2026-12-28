@@ -689,7 +689,7 @@ async function runNow(method: "workspace.run_notebook" | "workspace.run_file" | 
       kernel.start();
       // (the sandbox's start, within the deadline: one that doesn't answer is said, never retried outside it)
       const started = await Promise.race([
-        new Promise<boolean>((r) => { kernel.on("ready", () => r(true)); }),
+        kernel.whenReady() as Promise<boolean>,
         new Promise<boolean>((r) => setTimeout(() => r(false), RUN_LIMITS.startMs)),
         endedP.then(() => false),
       ]);

@@ -18,7 +18,10 @@
 //   5. what an interpreter without shared memory (WebKit 27.2) can't do is said before it is asked for: Stop's words, input(),
 //      a cocalc.ai project's files, an older interpreter's script beside this page, or one that never answers, too; and nothing changes where memory
 //      is shared.
-//   BROWSER=firefox|webkit|chromium PLAYWRIGHT=<playwright's dir> node web/share/test-runner-engines.mjs   (CHROME=... for chromium)
+//   6. a start that is refused or fails ends all that was asked for before it, in a notebook of several cells, reactive or
+//      not: every cell keeps its output and none after the first runs, until Run is pressed again; the line is there after
+//      a restart too; the error stays on the page; the Console says it, and its prompt works; a recompute ends.
+//   BROWSER=firefox|webkit|chromium PLAYWRIGHT=<playwright's dir> node web/share/test-runner-engines.mjs   (CHROME=... for chromium; ONLY=text of a row's name, 4 on)
 import { createRequire } from "node:module";
 import { createHash, randomBytes } from "node:crypto";
 import { readFileSync } from "node:fs";
@@ -174,7 +177,7 @@ try {
     return { ctx, p };
   };
   // (what a page shows, the notebook page or the shared one: its first cell, its status, the line, its kernel's worker)
-  const shows = (p) => p.evaluate(() => { const k = window.shared?.kernel ?? window.sagebrush.kernel, c = document.querySelector(".cell"), line = document.querySelector(".runner-plain"); return { out: c.querySelector(".out").textContent.trim(), time: c.querySelector(".time")?.textContent ?? "", waits: c.classList.contains("queued") || c.classList.contains("running"), status: document.querySelector("#status").textContent, line: line && !line.hidden ? line.textContent : "", plain: !!(k.worker?.inner || k.worker?.gaveUp), ready: k.ready }; });
+  const shows = (p) => p.evaluate(() => { const k = window.shared?.kernel ?? window.sagebrush.kernel, c = document.querySelector(".cell"), line = document.querySelector(".runner-plain"); return { out: c.querySelector(".out").textContent.trim(), time: c.querySelector(".time")?.textContent ?? "", waits: c.classList.contains("queued") || c.classList.contains("running"), status: document.querySelector("#status").textContent, line: line && !line.hidden ? line.textContent : "", plain: !!(k.worker?.inner || k.worker?.outside), ready: k.ready }; });
   const press = (p) => p.evaluate(() => { void (window.sagebrush?.notebook ?? null)?.runAll?.(); if (window.shared) document.querySelector("#runall").click(); });
   const write = (p, code) => p.evaluate(async (code) => { const n = window.sagebrush.notebook; await n.applyEdits({ set: [{ id: n.cells()[0].id, code }] }, { run: false }); }, code);
   const until = async (p, f, ms) => { let s; for (const t = Date.now(); Date.now() - t < ms; await wait(200)) if (f((s = await shows(p)))) break; return s; };
@@ -183,6 +186,7 @@ try {
   const openShared = async (p) => { await p.goto(`${dev.site}/s/${id}`); await p.waitForFunction(() => !!window.shared && !!document.querySelector("#nb .cell"), null, { timeout: 60000 }); };
   const openOwn = async (p) => { await newOwn(p); await write(p, "print(6 * 7)"); };
   const row = async (name, routes, f, opts) => {
+    if (process.env.ONLY && !name.includes(process.env.ONLY)) return;
     const { ctx, p } = await fresh(routes, opts);
     try { await f(p, ctx); } catch (e) { ok(false, `${name}: ${String(e?.message ?? e).slice(0, 300)}`); } finally { await ctx.close(); }
   };
@@ -262,13 +266,32 @@ try {
     await press(p);
     await wait(1000);
     const s = await until(p, (s) => !s.waits && /^error: /.test(s.status), 20000);
-    ok(s.out === "42" && /^stale/.test(s.time) && /no shared memory/.test(s.status) && !s.waits, "a person's own notebook with an output, where the runner then fails: Run all keeps the output, still stale, and the page says why: " + J(s));
+    ok(s.out === "42" && s.time === "not run" && /no shared memory/.test(s.status) && !s.waits, "a person's own notebook with an output, where the runner then fails: Run all keeps the output, not run, and the page says why: " + J(s));
   }));
   // (what an interpreter that shares no memory with its frame can't do (WebKit 27.2) is said, and before it is asked for;
   // where it shares memory, Stop interrupts and its words stay as they were)
   const KEEPS = "Interrupt the running program (KeyboardInterrupt; variables are kept)", RESTARTS = /Python restarts and its variables will be gone/;
   const shares = (p) => p.evaluate(() => { const k = window.shared?.kernel ?? window.sagebrush.kernel; return !!(k.interruptFlag || k.worker?.interrupt); });
   const stopSays = (p) => p.evaluate(() => { const b = document.querySelector("#stop"), n = b.querySelector("small"), c = document.querySelector(".cell .runb"); return { title: b.title, html: b.innerHTML, note: n && n.getClientRects().length ? n.textContent : "", cell: c.title, hidden: b.hidden }; });
+  // Stop pressed, and what the page then did, by the page's clock: when it sent the interrupt, when it restarted Python (or null)
+  const stopped = async (p) => {
+    await p.evaluate(() => {
+      const k = window.shared?.kernel ?? window.sagebrush.kernel, how = (window.__how = { sent: null, restarted: null }), or = Atomics.or, restart = k.restart, w = k.worker, own = w?.interrupt;
+      Atomics.or = (a, i, v) => { if (a === k.interruptFlag && i === 0 && v === 1) how.sent ??= Math.round(performance.now()); return or(a, i, v); };
+      // (the runner's is a getter of its class)
+      if (own) Object.defineProperty(w, "interrupt", { configurable: true, value: (...a) => { how.sent ??= Math.round(performance.now()); return own.apply(w, a); } });
+      k.restart = function (...a) { how.restarted ??= Math.round(performance.now()); return restart.apply(this, a); };
+      window.__unhook = () => { Atomics.or = or; delete k.restart; if (own) delete w.interrupt; };
+      document.querySelector("#stop").click();
+    });
+    const st = await until(p, (s) => !s.waits && s.out !== "", 15000);
+    return { st, how: await p.evaluate(() => { window.__unhook(); return window.__how; }) };
+  };
+  // `kept` as the interpreter has it, plus 1, asked in a cell of its own (through globals: so the stopped cell isn't run again for it)
+  const keptIs = (p) => p.evaluate(async () => {
+    const x = await Promise.race([window.sagebrush.notebook.applyEdits({ insert: [{ code: "print(globals().get('kept', 0) + 1)" }] }), new Promise((r) => setTimeout(() => r(null), 30000))]);
+    return String(x?.outputs?.[x.ids[0]] ?? "").trim();
+  });
   // (after the others, by itself: a Stop has 2 s to interrupt, and a dozen interpreters starting at once can take them)
   const stopRow = () => row("Stop's words, and input()", [], async (p) => {
     await openOwn(p);
@@ -293,13 +316,8 @@ try {
       ok(RESTARTS.test(said.title) && RESTARTS.test(said.cell) && !said.hidden, "Stop, and the cell's, say before they are pressed that Python restarts and its variables will be gone: " + J(said));
       ok(phoneSaid.note === "Python restarts, variables gone" && phone.in && phone.h <= phone.others + 4, "...and on a phone, on the button: " + J([phoneSaid.note, phone]));
     }
-    await p.evaluate(() => document.querySelector("#stop").click());
-    const st = await until(p, (s) => !s.waits && s.out !== "", 15000);
-    // (Firefox often doesn't see the interrupt in a loop's first seconds, and Python is then restarted, which the cell says:
-    // so before this row too, issue #26771; there either of the two, said truly, will do until that is repaired)
-    const gone = /it did not stop when interrupted, so the interpreter was restarted; variables are gone/, late = can && ENGINE === "firefox" && gone.test(st.out);
-    ok(late || (can ? /KeyboardInterrupt/ : /the interpreter was restarted; variables are gone/).test(st.out), `...and so it is${late ? " (Firefox, issue #26771)" : ""}: ${J(st.out.slice(-100))}`);
-    await until(p, (s) => s.ready, 60000);
+    const { st, how } = await stopped(p);
+    ok((can ? /KeyboardInterrupt/.test(st.out) && how.restarted === null : /the interpreter was restarted; variables are gone/.test(st.out)), `...and so it is: ${J([st.out.slice(-100), how])}`);
     if (can) {
       // Editing the interrupted cell would remove its definitions. Read kept from a new cell
       // without making the interrupted loop a dependency, then remove it before Run all.
@@ -313,6 +331,20 @@ try {
       });
       ok(after.generation === generation && after.value === "42", `Stop keeps the interpreter and the variable for the next cell: ${J([generation, after])}`);
     }
+    if (can) {
+      // (a loop that sleeps sees the interrupt at once in every browser: nothing is restarted there)
+      await until(p, (s) => s.ready, 60000);
+      await openOwn(p);
+      await until(p, (s) => s.ready, 60000);
+      await write(p, "import time\nkept = 41\nwhile True: time.sleep(0.02)");
+      await press(p);
+      await until(p, (s) => s.waits && s.time !== "", 20000);
+      await wait(1000);
+      const { st, how } = await stopped(p);
+      ok(/KeyboardInterrupt/.test(st.out) && how.sent !== null && how.restarted === null, `Stop while a loop sleeps interrupts it, and Python isn't restarted: ${J([st.out.slice(-100), how])}`);
+      ok((await keptIs(p)) === "42", "...and the variables are kept");
+    }
+    await until(p, (s) => s.ready, 60000);
     await write(p, "print(6 * 7)\nname = input('Name? ')\nprint('got', name)");
     await press(p);
     const s = await until(p, (s) => (can ? /Name\?/ : /EOFError/).test(s.out), 30000);
@@ -418,6 +450,7 @@ try {
     ok(slow.waits && slow.out === "" && s.out === "Reload the page: Python here didn't say whether it can reach this project's files." && ms < 20000, `an interpreter that never answers: the run waits, and ends in words some seconds after it is ready: ${J([s.out, ms])}`);
     for (const how of ["Stop", "a restart"]) {
       await p.evaluate(() => window.sagebrush.kernel.restart());
+      await p.evaluate(() => window.sagebrush.notebook.clearOutputs());
       await write(p, MINE);
       await press(p);
       await until(p, (s) => s.ready && s.waits, 60000);
@@ -452,12 +485,181 @@ try {
       await until(p, (s) => s.ready, 30000);
       await wait(3000);
       const s = await shows(p);
-      ok(held.waits && !held.ready && !held.plain && !s.waits && s.plain && (had ? s.out === "42" && /^stale/.test(s.time) : /^This code wasn't run: the sandboxed runner didn't start/.test(s.out)), `${what}: the code isn't run, ${had ? "and the output kept" : "and says so"}: ${J([held.waits, s])}`);
+      ok(held.waits && !held.ready && !held.plain && !s.waits && s.plain && (had ? s.out === "42" && s.time === "not run" : /^This code wasn't run: the sandboxed runner didn't start/.test(s.out)), `${what}: the code isn't run, ${had ? "and the output kept" : "and says so"}: ${J([held.waits, s])}`);
       await press(p);
       const again = await until(p, (s) => /AT:/.test(s.out), 30000);
       ok(again.out === "AT:theirs" && again.line === LINE, "...and pressed again it runs, with the line that says where: " + J([again.out, again.line]));
     }));
   }
+  // ---- 6. a start that is refused or fails, in a notebook of several cells whose outputs were there before (OLD-1…)
+  const ERROR_PAGE = (route) => route.fulfill({ status: 500, contentType: "text/html", headers: { "cross-origin-embedder-policy": "require-corp", "cross-origin-resource-policy": "cross-origin" }, body: "<!doctype html><p>error" });
+  const all = (p) => p.evaluate(() => { const cs = [...document.querySelectorAll(".cell")]; return { outs: cs.map((c) => c.querySelector(".out").textContent.trim()), times: cs.map((c) => c.querySelector(".time").textContent), waits: cs.some((c) => c.matches(".queued, .running")) }; });
+  const allDone = async (p, ms = 30000) => { let s; for (const t = Date.now(); Date.now() - t < ms; await wait(200)) if (!(s = await all(p)).waits) break; return s; };
+  // (`reactive`; the kernel starts anew, with `routes` in its way, and Run is pressed while it does)
+  const several = async (p, ctx, reactive, codes = ["print(11)", "print(22)", "a = 33\nprint(a)", "print(a + 11)"]) => {
+    await openOwn(p);
+    await p.evaluate(async ([reactive, codes]) => {
+      const n = window.sagebrush.notebook;
+      n.setReactive(reactive);
+      n.replace({ mode: "python", cells: codes.map((code, i) => ({ id: `s${i}`, code, outputs: [{ output_type: "stream", name: "stdout", text: `OLD-${i}\n` }], n: i + 1 })) });
+      await n.saved();
+    }, [reactive, codes]);
+    await p.waitForFunction((n) => document.querySelectorAll(".cell .out").length === n && /OLD-/.test(document.querySelector(".cell .out").textContent), codes.length, { timeout: 20000 });
+  };
+  const OLD = ["OLD-0", "OLD-1", "OLD-2", "OLD-3"];
+  for (const reactive of [true, false]) for (const [why, answer] of [["can't be had", (route) => route.abort()], ["is an error page", ERROR_PAGE], ["fails", stub(FAILS)]]) {
+    const what = `Run all, ${reactive ? "reactive" : "not reactive"}, a runner whose page ${why}`;
+    rows.push(row(what, [], async (p, ctx) => {
+      await several(p, ctx, reactive);
+      let release;
+      const released = new Promise((r) => (release = r));
+      const held = async (route) => { await released; await answer(route); };
+      await ctx.route(RUNNER, held);
+      await p.evaluate(() => { const s = window.sagebrush, n = s.notebook; s.kernel.restart(); void n.runAll(); });
+      await wait(800);
+      const during = await all(p);
+      // (and another Run, pressed behind it: refused with it)
+      await p.evaluate(() => { const n = window.sagebrush.notebook; void n.run(n.cells()[3]); });
+      release();
+      await allDone(p);
+      await wait(5000);
+      const s = await all(p), at = await shows(p);
+      ok(during.waits && J(during.outs) === J(OLD) && !s.waits && J(s.outs) === J(OLD) && s.times.every((t) => t === "not run"), `${what}: every cell keeps its output, not run, the later ones and a Run pressed behind it too: ${J([during.outs, s])}`);
+      if (why === "fails") {
+        ok(/^error: Python couldn't start in its sandbox \(no shared memory\)/.test(at.status) && !plainWorker(p), "...and the page's error stays: " + J(at.status));
+        await ctx.unroute(RUNNER, held);
+        await p.evaluate(() => window.sagebrush.kernel.restart());
+      }
+      await press(p);
+      await wait(300);
+      const again = await allDone(p), then = await shows(p);
+      ok(J(again.outs) === J(["11", "22", "33", "44"]) && then.line === (why === "fails" ? "" : LINE), `...and pressed again${why === "fails" ? " after a restart" : ""}, all of it runs: ${J([again, then.line])}`);
+      if (why === "fails") return;
+      // (…the line there after a restart as well: the interpreter is made plain at once then)
+      await p.evaluate(() => window.sagebrush.kernel.restart());
+      await until(p, (s) => s.ready, 30000);
+      await press(p);
+      await wait(300);
+      await allDone(p);
+      await press(p);
+      await wait(300);
+      const more = [await allDone(p), await shows(p)];
+      ok(J(more[0].outs) === J(["11", "22", "33", "44"]) && more[1].plain && more[1].line === LINE, "...and after a restart too, with the line: " + J(more));
+    }));
+  }
+  // (the action ended while its second cell runs, by WorkerKernel.endRuns, as a file question answered no does, or by Stop)
+  const TWO = "import time\nprint('two')\nfor _ in range(30): time.sleep(0.1)";
+  for (const reactive of [true, false]) for (const how of ["ended", "Stop"]) {
+    const what = `Run all, ${reactive ? "reactive" : "not reactive"}, ${how} while its second cell runs`;
+    rows.push(row(what, [], async (p, ctx) => {
+      await several(p, ctx, reactive, ["print(11)", TWO, "a = 33\nprint(a)", "print(a + 11)"]);
+      await until(p, (s) => s.ready, 60000);
+      const can = await shares(p);
+      await p.evaluate(() => void window.sagebrush.notebook.runAll());
+      let mid;
+      for (const t = Date.now(); Date.now() - t < 60000; await wait(100)) if ((mid = await all(p)).outs[1] === "two") break;
+      await p.evaluate((how) => (how === "Stop" ? document.querySelector("#stop").click() : window.sagebrush.kernel.endRuns("not run: the change wasn't allowed")), how);
+      await allDone(p);
+      await wait(1000);
+      const s = await all(p), titles = await p.evaluate(() => [...document.querySelectorAll(".cell .time")].map((t) => t.title));
+      ok(J(mid.outs) === J(["11", "two", "OLD-2", "OLD-3"]) && J(s.outs.slice(2)) === J(["OLD-2", "OLD-3"]) && s.outs[0] === (how === "Stop" && !can ? s.outs[0] : "11")
+        && (how === "Stop" || (s.outs[1] === "two" && s.times.slice(2).every((t) => t === "not run") && titles.slice(2).every((t) => /the change wasn't allowed/.test(t)))), `${what}: the later cells keep their output: ${J([mid, s, titles])}`);
+      await until(p, (s) => s.ready, 60000);
+      await press(p);
+      await p.evaluate(() => void window.sagebrush.notebook.runAll());
+      await wait(300);
+      const again = await allDone(p, 60000);
+      ok(J(again.outs) === J(["11", "two", "33", "44"]), "...and pressed again, all of it runs: " + J(again));
+    }));
+  }
+  // (a cell without code runs nothing, and is cleared only when its turn comes: its output kept, in the file too, where Run
+  // all goes no further than a cell above it, or nothing can start)
+  const reopened = async (p, n) => {
+    await p.evaluate(() => window.sagebrush.notebook.saved());
+    await wait(1500);
+    await p.reload();
+    await p.waitForFunction((n) => document.querySelectorAll(".cell .out").length === n && !document.body.classList.contains("opening"), n, { timeout: 60000 });
+    return (await all(p)).outs;
+  };
+  for (const reactive of [true, false]) {
+    const what = `Run all, ${reactive ? "reactive" : "not reactive"}, cells without code`;
+    rows.push(row(`${what}, ended`, [], async (p) => {
+      await several(p, null, reactive, ["print(11)", TWO, "", "print(44)", " "]);
+      await until(p, (s) => s.ready, 60000);
+      await p.evaluate(() => void window.sagebrush.notebook.runAll());
+      let mid;
+      for (const t = Date.now(); Date.now() - t < 60000; await wait(100)) if ((mid = await all(p)).outs[1] === "two") break;
+      await p.evaluate(() => window.sagebrush.kernel.endRuns("not run: the change wasn't allowed"));
+      const s = await allDone(p), kept = ["11", "two", "OLD-2", "OLD-3", "OLD-4"], file = await reopened(p, 5);
+      ok([mid.outs, s.outs, file].every((x) => J(x) === J(kept)), `${what}, ended while the cell above runs: each keeps its output, in the file too: ${J([mid.outs, s.outs, file])}`);
+      await until(p, (s) => s.ready, 60000);
+      await press(p);
+      await wait(300);
+      const again = await allDone(p, 60000);
+      ok(J(again.outs) === J(["11", "two", "", "44", ""]), "...and pressed again, they are cleared: " + J(again.outs));
+    }));
+    rows.push(row(`${what}, refused`, [], async (p, ctx) => {
+      await several(p, ctx, reactive, ["", "print(22)", "", "print(44)"]);
+      await ctx.route(RUNNER, stub(FAILS));
+      await p.evaluate(() => { const s = window.sagebrush; s.kernel.restart(); void s.notebook.runAll(); });
+      await until(p, (s) => /no shared memory/.test(s.status), 30000);
+      const s = await allDone(p), file = await reopened(p, 4);
+      ok([s.outs, file].every((x) => J(x) === J(OLD)), `${what}, where Python can't start: each keeps its output, in the file too: ${J([s, file])}`);
+    }));
+  }
+  rows.push(row("a stop before the start", [], async (p, ctx) => {
+    await several(p, ctx, true);
+    await ctx.route(RUNNER, async (route) => { await wait(20000); await route.abort().catch(() => {}); });
+    await p.evaluate(() => { const s = window.sagebrush; s.kernel.restart(); void s.notebook.runAll(); });
+    await wait(800);
+    await p.evaluate(() => document.querySelector("#stop").click());
+    const s = await allDone(p, 8000);
+    ok(!s.waits && J(s.outs) === J(OLD), "Stop pressed while Python starts: every cell keeps its output: " + J(s));
+  }));
+  // (settings the engine refuses: the error stays, though Python "is starting" 3 s later)
+  rows.push(row("settings refused", [], async (p, ctx) => {
+    await several(p, ctx, true);
+    await p.evaluate(() => { const s = window.sagebrush; s.kernel.limits = "x".repeat(4097); s.kernel.restart(); void s.notebook.runAll(); });
+    await until(p, (s) => /settings are invalid/.test(s.status), 30000);
+    await wait(4500);
+    const s = await all(p), at = await shows(p);
+    ok(/^error: This engine's settings are invalid/.test(at.status) && !s.waits && J(s.outs) === J(OLD), "settings the engine refuses: the page's error stays, and every cell its output: " + J([at.status, s]));
+  }));
+  // (what waits for an interpreter to be ready ends when it can't start)
+  rows.push(row("a recompute", [], async (p, ctx) => {
+    await several(p, ctx, true);
+    await ctx.route(RUNNER, stub(FAILS));
+    const r = await p.evaluate(() => Promise.race([window.sagebrush.notebook.verify(), new Promise((r) => setTimeout(() => r("(nothing in 30 s)"), 30000))]));
+    const s = await all(p);
+    ok(/no shared memory/.test(r.unstarted ?? "") && J(s.outs) === J(OLD), "a notebook recomputed from nothing where Python can't start: it ends, says why, and every cell keeps its output: " + J([r, s.outs]));
+  }));
+  rows.push(row("the Console", [], async (p, ctx) => {
+    await openOwn(p);
+    await until(p, (s) => s.ready, 60000);
+    const answer = stub(FAILS);
+    await ctx.route(RUNNER, answer);
+    const text = () => p.evaluate(() => [...document.querySelectorAll("#term .xterm-rows > div")].map((d) => d.textContent.trimEnd()).join("\n").trimEnd());
+    const says = async (f, ms = 20000) => { let t; for (const t0 = Date.now(); Date.now() - t0 < ms; await wait(200)) if (f((t = await text()))) break; return t; };
+    await p.evaluate(() => document.querySelector("#consolebtn").click());
+    const opened = await says((t) => /no shared memory/.test(t) && /(>>>|sage:)$/.test(t));
+    const status = (await shows(p)).status;
+    ok(/couldn't start in its sandbox/.test(opened) && /(>>>|sage:)$/.test(opened) && /^console: .*no shared memory/.test(status), "the Console where Python can't start: said, in it and on the page, and the prompt is there: " + J([opened.slice(-300), status]));
+    await p.click("#term");
+    await p.keyboard.type("print(6 * 7)");
+    await p.keyboard.press("Enter");
+    const typed = await says((t) => /wasn't run/.test(t) && /(>>>|sage:)$/.test(t));
+    ok(/print\(6 \* 7\)/.test(typed) && /This code wasn't run/.test(typed) && /(>>>|sage:)$/.test(typed), "...a command isn't dropped: it says it wasn't run, and the prompt is back: " + J(typed.slice(-300)));
+    await p.keyboard.press("Control+d");
+    const renewed = await says((t) => /couldn't start\. Ctrl\+D/.test(t.replace(/\n/g, " ")) && /(>>>|sage:)$/.test(t));
+    ok(/Ctrl\+D tries again\./.test(renewed.replace(/\n/g, "")) && /(>>>|sage:)$/.test(renewed), "...a new session that can't start either says so, and the prompt is back: " + J(renewed.slice(-300)));
+    await ctx.unroute(RUNNER, answer);
+    await p.keyboard.press("Control+d");
+    await says((t) => /A new one started/.test(t));
+    await p.keyboard.type("print(6 * 7)");
+    await p.keyboard.press("Enter");
+    const ran = await says((t) => /\n42\n(>>>|sage:)$/.test(t));
+    ok(/\n42\n(>>>|sage:)$/.test(ran), "...and once it can, Ctrl+D starts one, and a command runs: " + J(ran.slice(-200)));
+  }));
   // (offline, with the service worker: a sandboxed frame isn't served by it, so the runner's page can't be had)
   rows.push(row("offline", [], async (p, ctx) => {
     await openOwn(p);
