@@ -42,6 +42,8 @@
   #nbbar, #talkbar { display: flex; gap: 8px; align-items: center; position: sticky; top: 0; background: var(--bg); padding: 8px 0; z-index: 3; border-bottom: 1px solid var(--line); }
   #nbbar b, #talkbar b { flex: 1; overflow-wrap: anywhere; font: 600 13px ui-monospace, SFMono-Regular, Menlo, monospace; }
   #nbbar button, #talkbar button { font: inherit; font-size: 13px; padding: 4px 10px; border-radius: 6px; border: 1px solid var(--line); background: transparent; color: var(--fg); cursor: pointer; }
+  #stop small { display: none; font-size: 11px; line-height: 1; }
+  @media (hover: none) { #stop small { display: block; } }
   #nbbar button.primary, #talkbar button.primary { background: var(--accent); border-color: var(--accent); color: var(--bg); }
   /* (the history player: under the bar, while a published edit history plays) */
   #histbar { display: flex; gap: 10px; align-items: center; padding: 8px 0; border-bottom: 1px solid var(--line); font-size: 13px; }
