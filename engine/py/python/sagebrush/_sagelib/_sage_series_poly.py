@@ -129,7 +129,9 @@ class _SeriesPolynomialRing(_poly.PolynomialRing_):
             x = x.list()
         elif isinstance(x, dict):
             x = _poly._dict_coeffs(S, x)
-        elif (isinstance(x, _series.Series) or hasattr(x, "variable_name") and hasattr(x, "list")) and x.parent() is not S and not self._is_coefficient(x):
+        elif _series._polynomial(x) and _series._ring_coerces(x.parent(), S._base):
+            pass  # (x of QQ['x'] over RR['x'][['t']]: a coefficient of the coefficients)
+        elif (isinstance(x, _series.Series) or _series._polynomial(x) or hasattr(x, "variable_name") and hasattr(x, "list")) and x.parent() is not S and not self._is_coefficient(x):
             # (as Sage: another ring's polynomial or power series gives its coefficients, whatever its variable)
             x = x.list()
         if isinstance(x, (list, tuple)):

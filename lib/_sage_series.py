@@ -648,6 +648,8 @@ class SeriesRing_(_ParentMethods):
         if _symbolic_base(P):
             # (SR['t'] is no part of SR: its polynomials are series by their coefficients)
             return lies_in(P.ring() if type(P).__name__ == "_FractionField" else P, self._base)
+        if type(P).__name__ == "_TowerRing" and _polynomials_lie_in(P, self._base):
+            return True
         return _symbolic_base(self._base) or lies_in(P, self._base)  # (symbolic coefficients take every variable)
 
     def _by_coefficients(self, x):
@@ -743,6 +745,10 @@ class SeriesRing_(_ParentMethods):
             T = _residue_ring(B, S) if _residues(S) else False
             if T is not False and T != B:
                 return False  # (nor is a series over GF(2), which converts by its lift, one over ZZ or Z/4)
+        if _polynomial(x) or type(x).__name__ == "_TowerPolynomial":
+            r = _polynomials_lie_in(x.parent(), self._base)
+            if r or r is False and _names(x.parent()) != (self._name,) and x.degree() > 0:
+                return r  # (beside rounded numbers the ring of x alone decides, but for a constant)
         return _series_member(self, x)
 
 
@@ -913,17 +919,74 @@ def _rounded_polynomials(B):
     return type(B).__name__ in ("PolynomialRingInexact", "PolynomialRing_padic_")
 
 
+def _numbers_lie_in(k, K):
+    """Whether the numbers k lie in the numbers K: rounded real or complex numbers in those with as many bits or fewer,
+    RDF and CDF having 53, real ones in complex ones; Zp in Zp and Qp in Qp with as many digits or more, Zp in every Qp
+    of the same prime; exact numbers by their own rules.
+
+    rewritten from public sources: Sage's reference manual (Coercion), printed answers of Sage 10.10.
+
+    EXAMPLES::
+
+        sage: from _sage_series import _numbers_lie_in  # sagebrush only
+        sage: [_numbers_lie_in(k, RR) for k in (QQ, RDF, RealField(100), RealField(24), CC)]  # sagebrush only
+        [True, True, True, False, False]
+        sage: [_numbers_lie_in(k, Qp(5, 4)) for k in (ZZ, Zp(5, 8), Qp(5, 4), Qp(5, 8), Qp(7, 4))]  # sagebrush only
+        [True, True, True, False, False]
+    """
+    from _sage_series_coerce import _INEXACT, coerces
+    if type(k).__name__ in _INEXACT and type(K).__name__ in _INEXACT:
+        return k.precision() >= K.precision() and (type(K).__name__.startswith("Complex") or not type(k).__name__.startswith("Complex"))
+    if _is_padic(k) and _is_padic(K):
+        from _sage_padic import _coerces
+        return k.prime() == K.prime() and _coerces(k, K)
+    return coerces(k, K)
+
+
+def _polynomials_lie_in(P, B):
+    """Whether the ring P of polynomials lies in the ring B, where one of the two has rounded numbers or B is sparse:
+    B has the variables of P by their names and in their order, and the numbers (_numbers_lie_in); a dense ring lies in
+    no sparse one.  None where neither is so, or B has symbolic numbers: _ring_coerces has the rule.
+
+    rewritten from public sources: Sage's reference manual (Coercion), printed answers of Sage 10.10.
+
+    EXAMPLES::
+
+        sage: x = QQ['x'].gen(); RR['x'][['t']](x), CC['x,y'][['t']](RR['x'].gen()), RR['y']['x'][['t']](x)
+        (x, x, x)
+        sage: RealField(100)['x'][['t']](RR['x'].gen()), PolynomialRing(RR, 'x', sparse=True)[['t']](x)
+        (1.0000000000000000000000000000*t, 1.00000000000000*t)
+        sage: Qp(5, 4)['x'][['t']](Zp(5, 8)['x'].gen()), Qp(5, 4)['x'][['t']](Qp(5, 8)['x'].gen())
+        ((1 + O(5^4))*x, (1 + O(5^4))*t)
+    """
+    known = _facts(B, P)
+    if "polynomials" not in known:
+        from _sage_common_ring import lies_in
+        from _sage_series_coerce import _bottom, _kind, _polynomials
+        r, T, thin, level = None, B, False, len(_names(P)) == 1
+        while _polynomials(T) or _series_base(T) or type(T).__name__ == "_TowerRing":
+            if type(T).__name__ == "_FractionField":
+                T = T.ring()
+            thin = thin or not _series_base(T) and getattr(T, "_sparse", False) and _names(T) == _names(P)
+            level = level or set(_names(P)) <= set(_names(T))  # (RR['x,y'] is no part of RR['x']['y'])
+            T = T.base_ring()
+        if thin and not P._sparse:
+            r = False
+        elif type(P).__name__ == "_TowerRing" and type(B).__name__ == "MPolynomialRing_" and _kind(T) == "inexact" and set(_levels(P)) == set(map(str, _names(B))):
+            r = _numbers_lie_in(_bottom(P), T)  # (RR['y']['x'] in RR['x,y'], where QQ['y']['x'] is no part of QQ['x,y'])
+        elif level and {_kind(T), _kind(_bottom(P))} & {"inexact", "padic"} and not _symbolic_base(B) and not _symbolic_base(P):
+            r = lies_in(P, B)
+        known["polynomials"] = r
+    return known["polynomials"]
+
+
 def _ring_coerces(P, B):
     if _same_ring(P, B):
         return True
-    if _rounded_polynomials(B):
-        # (QQ['x'] lies in RR['x'], by the name of the variable)
-        if type(P).__name__ == type(B).__name__ or _poly_base(P):
-            k, K = P.base_ring(), B.base_ring()
-            # (RR and RDF, both of 53 bits, take each other's numbers, so do CC and CDF)
-            both = {type(k).__name__, type(K).__name__} in ({"_RealField", "RealDoubleField_"}, {"ComplexField_", "ComplexDoubleField_"}) and k.precision() == K.precision()
-            return _names(P) == _names(B) and (both or _ring_coerces(k, K))
-        return not (type(P).__name__ == "_TowerRing" or isinstance(P, SeriesRing_)) and _ring_coerces(P, B.base_ring())
+    if _poly_base(P) or _rounded_polynomials(P) or type(P).__name__ == "_TowerRing":
+        r = _polynomials_lie_in(P, B)
+        if r is not None:
+            return r
     if type(B).__name__ == "_FractionField" and _poly_base(P) and _ring_coerces(P, B.ring()):
         return True
     if _poly_base(P) or type(P).__name__ == "_TowerRing":
@@ -936,6 +999,40 @@ def _ring_coerces(P, B):
     elif isinstance(P, SeriesRing_) and _series_base(B) and P._name == B._name and (B._laurent or not P._laurent):
         return _ring_coerces(P._base, B._base)
     return (_poly_base(B) or _series_base(B) or type(B).__name__ == "_TowerRing") and _ring_coerces(P, B.base_ring())
+
+
+def _dense_beside(R, P):
+    """The ring R of series, over the dense ring of polynomials for a sparse one where the ring P of polynomials is a
+    dense one in the same variable: the two meet in a dense one.
+
+    rewritten from public sources: printed answers of Sage 10.10.
+
+    EXAMPLES::
+
+        sage: t = PolynomialRing(RR, 'x', sparse=True)[['t']].gen(); (QQ['x'].gen()*t).parent()
+        Power Series Ring in t over Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+    """
+    B = R._base
+    if _series_base(B) or not getattr(B, "_sparse", False) or getattr(P, "_sparse", True) or _names(P) != _names(B):
+        return R
+    B = _sa().PolynomialRing(B.base_ring(), B.variable_name())
+    return (LaurentSeriesRing if R._laurent else PowerSeriesRing)(B, R._name, R._dp, sparse=R._sparse)
+
+
+def _is_coefficient(P, B):
+    """Whether the polynomials of the ring P, another one than B, are coefficients in B (_ring_coerces), with their
+    variables in B's order: the x of QQ['y,x'] beside a series over RR['x,y'] is left to the common ring.
+
+    EXAMPLES::
+
+        sage: from _sage_series import _is_coefficient  # sagebrush only
+        sage: [_is_coefficient(P, RR['x,y']) for P in (QQ['x'], QQ['x,y'], QQ['y,x'], CC['x'])]  # sagebrush only
+        [True, True, False, False]
+    """
+    if _same_ring(P, B) or _symbolic_base(B) or not _ring_coerces(P, B):
+        return False
+    names = _names(P)
+    return len(names) == 1 or [n for n in _names(B) if n in names] == list(names)
 
 
 def _coerces_base(o, B):
@@ -1037,7 +1134,7 @@ def _series_multiple(v, s, left):
         TypeError
     """
     from _sage_matrix import SeriesVector
-    if any(_defers(s, a) for a in v):
+    if any(_defers(s, a) for a in v) and not _crosses(s._R, _entry_ring(v)):
         # (polynomials over a ring of series, in which s is taken first: O(x^2) is the exact 0 there)
         T = sum(s * a for a in v).parent()
         return _sa().vector(T, [T(s) * a for a in v])
@@ -1059,6 +1156,28 @@ def _series_multiple(v, s, left):
     return SeriesVector(t._R, [t._R(a) for a in r])
 
 
+def _crosses(R, F):
+    """Whether F is a ring of polynomials in levels, k['y']['x'], and the coefficients of the ring R of series are
+    polynomials in its variables in another order, k['x,y']: a vector over F has no product with a series in R, though
+    over rounded numbers its entries have.
+
+    rewritten from public sources: printed answers of Sage 10.10.
+
+    EXAMPLES::
+
+        sage: t = RR['x,y'][['t']].gen(); x = RR['y']['x'].gen(); y = RR['x']['y'].gen(); x*t, vector([y, 1])*t
+        (x*t, (y*t, 1.00000000000000*t))
+        sage: try: vector([x, 1])*t
+        ....: except TypeError: print("TypeError")
+        TypeError
+    """
+    if type(F).__name__ != "_TowerRing" or type(R._base).__name__ != "MPolynomialRing_":
+        return False
+    levels = _levels(F)
+    names = [str(n) for n in _names(R._base) if str(n) in levels]
+    return len(names) == len(levels) and names != levels
+
+
 def _entry_ring(v):
     """The ring of the vector v; of the sum of its entries for a plain vector of polynomials or fractions,
     which does not know it."""
@@ -1076,6 +1195,11 @@ def _vector_ring(R, F, op=None):
     from _sage_series_coerce import Undecided, beside_quotient, common_ring, interval_base, target
     if isinstance(F, SeriesRing_) and _inner_variable(R, F):
         return R if _same_ring(_constant_in(R, F.zero())._R, R) else None
+    R = _dense_beside(R, F)
+    if getattr(F, "_sparse", False) and not _series_base(F) and not getattr(R._base, "_sparse", False):
+        F = _sa().PolynomialRing(F.base_ring(), F.variable_name())  # (as _dense_beside, the vector over the sparse ring)
+    if _crosses(R, F):
+        return False
     SR = _sa().SR
     if F is SR and _numbers_under(R) is not SR:
         return False  # (no vector of numbers or series becomes a symbolic one, as Sage)
@@ -1169,7 +1293,7 @@ def _integral(F):
 
 
 def _is_scalar_ring(F):
-    return not (_poly_base(F) or type(F).__name__ in ("_TowerRing", "PolynomialRingInexact"))
+    return not (_poly_base(F) or _rounded_polynomials(F) or type(F).__name__ == "_TowerRing")
 
 
 def _entry(P, a, F):
@@ -2444,11 +2568,14 @@ class Series:
         R = self._R
         t = self._common_target(o, op)
         base, laurent = (self._target_base(o, op), R._laurent) if t is None else t
+        from _sage_series_coerce import _holds_series, _kind
         if not laurent and isinstance(o, Series) and o._R._laurent:
-            from _sage_series_coerce import _holds_series
             laurent = base is not R._base or not _holds_series(base, o._R)  # (else its elements are constants)
         if _same_ring(base, R._base) and laurent == R._laurent:
             return None
+        if _polynomial(o) and _poly_base(base) and R._name in map(str, _names(base)) and len(_names(base)) > 1 and _kind(_numbers_under(base)) in ("inexact", "algebraic"):
+            # (Sage has the series variable x as the x of RR['x,y'] then)
+            raise NotImplementedError("a series in %s beside other polynomials in %s is not available in sagebrush yet" % (R._name, R._name))
         # the default precision as Sage: the other operand's parent when it
         # is the common one, the larger of the two when the common parent is
         # new (QQ[[z]], default 5, meets ZZ((z)), default 20, in QQ((z))
@@ -5112,6 +5239,18 @@ def _beside_vector(name, f):
             return _series_multiple(o, self, name == "__mul__")
         if kind in ("Vector", "SeriesVector", "FFVector"):
             return NotImplemented
+        if t is not Series and (_polynomial(o) or kind == "_TowerPolynomial"):
+            D = _dense_beside(R, o.parent())
+            if D is not R:
+                return getattr(self._over(D._base)._lift_base(o, op), name)(o)
+            if op != "/" and _is_coefficient(o.parent(), R._base):
+                # (x of QQ['x'] beside a series over RR['x'])
+                try:
+                    c = R(o) if _series_base(R._base) else R._base(o)
+                except (TypeError, ValueError, NotImplementedError):
+                    pass  # (by the rules for the common ring)
+                else:
+                    return getattr(self, name)(c)
         if t is not Series and Q is not int:
             zero = _residue_beside_symbols(R, o, op)
             if zero:

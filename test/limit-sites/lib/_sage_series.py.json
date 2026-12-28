@@ -44,6 +44,11 @@
   "owner": "series rings",
   "reason": "a series with intervals over nested series isn't available yet (an unsupported feature, not a cap)"
  },
+ "lib/_sage_series.py :: Series._lift_to :: raise NotImplementedError(\"a series in %s beside other polynomials in %s is not available in sagebrush yet\" % (R._name, R._name)) #0": {
+  "class": "coverage",
+  "owner": "series rings",
+  "reason": "a series in x beside polynomials in several variables with an x among them, over rounded or algebraic numbers: not available yet; not a cap"
+ },
  "lib/_sage_series.py :: Series._over :: raise NotImplementedError(\"intervals as symbols are not available in sagebrush yet\") #0": {
   "class": "coverage",
   "owner": "series rings",
@@ -177,6 +182,11 @@
   "class": "none",
   "owner": "series rings",
   "reason": "an interval, or a rounded image beside a rounded number: the refusal of the comparison goes on instead of a guessed False; not a cap"
+ },
+ "lib/_sage_series.py :: _beside_vector.g :: except (TypeError, ValueError, NotImplementedError): #0": {
+  "class": "none",
+  "owner": "power series",
+  "reason": "a polynomial that can't be converted into the coefficients is taken by the rules for the common ring; no answer is cut"
  },
  "lib/_sage_series.py :: _beside_vector.g :: except NotImplementedError: #0": {
   "class": "none",

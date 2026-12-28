@@ -1194,7 +1194,9 @@ def _poly_meet(R, S):
     if any(not _poly_ring(X) and _ring_class(X) is None and not _tower(X) and B != base
            for X, B in zip(rings, reversed(bases))):
         return None
-    P = base[names.pop()]
+    # (sparse polynomials meet one another and numbers in sparse ones)
+    thin = all(getattr(X, "_sparse", False) for X in rings if _poly_ring(X))
+    P = _sa().PolynomialRing(base, names.pop(), sparse=True) if thin else base[names.pop()]
     if not any(isinstance(X, _FractionField) for X in (R, S)):
         return P
     if type(base).__name__ == "IntegerModRing_" and not base.is_field():
