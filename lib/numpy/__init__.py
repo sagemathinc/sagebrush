@@ -12042,7 +12042,8 @@ class poly1d:
 
 # (functions few programs call, by the module of numpy they are in: it is imported at the first use of one)
 _ON_DEMAND = {
-    "_on_demand": ("block", "copyto", "divmod", "einsum", "fix", "genfromtxt"),
+    "_on_demand": ("block", "copyto", "divmod", "fix", "genfromtxt"),
+    "_einsum": ("einsum", "einsum_path"),
     "_manip": ("argpartition", "array_split", "choose", "dsplit", "hsplit", "partition", "put", "put_along_axis", "split",
                "unique_all", "unique_counts", "unique_inverse", "unique_values", "vsplit"),
     "_npyio": ("fromfile", "fromstring", "load", "loadtxt", "save", "savetxt", "savez", "savez_compressed"),

@@ -299,6 +299,9 @@ order of the elements, `_axes`, from `npyiter_find_best_axis_ordering` in `numpy
 `numpy/lib/_shape_base_impl.py`), `lib/numpy/_npyio.py` (`savetxt`, `loadtxt`'s arguments, `NpzFile` and
 the .npy files, from `numpy/lib/_npyio_impl.py` and `numpy/lib/_format_impl.py`), `lib/numpy/_on_demand.py` (`histogram`'s named rules, from
 `numpy/lib/_histograms_impl.py`),
+`lib/numpy/_einsum.py` (`einsum`'s and `einsum_path`'s parsers, the search for a path and the contraction of two operands by
+matrix products, from `numpy/_core/einsumfunc.py`; that contraction came to NumPy from jcmgray/einsum_bmm, as its comment says,
+and is taken here from NumPy's file only, not from that project; the words of the errors from `numpy/_core/src/multiarray/einsum.cpp`),
 `lib/numpy/random.py` and `lib/numpy/_random_more.py` (the conversions, checks and their order, `choice` and the seeding), `src/runtime/numpy_random.ts`,
 `src/runtime/ziggurat_data.ts` and `kernels/src/random.rs` (MT19937 with
 NumPy's seeding, PCG64 with SeedSequence, and the distributions) follow
