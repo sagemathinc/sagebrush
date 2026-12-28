@@ -400,6 +400,103 @@ def _radical_over_fractions(f):
     return R({e: K(back(A, F(c))) for e, c in r.dict().items()})
 
 
+def squarefree_rounded(f):
+    """Whether no square of a nonconstant polynomial divides f up to rounding, for an f that is not 0, in several
+    variables over a real or complex field or over fractions of polynomials (nested ones too) over one.
+
+    A square of a polynomial with the variable x divides f only if f(x) has a double root wherever the other variables
+    are.  That is asked at a few points: a double root z of a polynomial u(x) is a root of its derivative, and with
+    coefficients that are off by e_i, |u(z)| is at most the sum of the e_i*|z|^i.  A coefficient of f counts as off by
+    a few units in its last place, as those of a product are.
+
+    EXAMPLES::
+
+        sage: from _sage_nthroot import squarefree_rounded  # sagebrush only
+        sage: R.<x,y> = Frac(CC['s'])[]; s = R.base_ring().gen(); [squarefree_rounded(f) for f in ((x + y/s)^2*(x + 1), (x + s*y/3)^2, x^2 + y/s^2)]  # sagebrush only
+        [False, False, True]
+        sage: S.<u,v> = RR[]; [squarefree_rounded(f) for f in ((u + sqrt(2.0)*v)^2*(u - 0.1), (u + v)*(u + (1 + 1e-6)*v))]  # sagebrush only
+        [False, True]
+    """
+    from random import Random
+    from _parents import _numbers_in
+    sa = _sa()
+
+    def flat(e):
+        return sum(map(flat, e), ()) if isinstance(e, tuple) else (int(e),)
+    A = innermost(f.parent().base_ring())
+    p = int(A.precision())
+    C = sa.ComplexField(4 * p + 64)
+    P = C["x"]
+    terms = []
+    for e, c in f.dict().items():
+        parts = [_numbers_in(h)[1] for h in (c.numerator(), c.denominator())] if A is not f.parent().base_ring() else [{(): c}]
+        terms.append((flat(e), [[(flat(i), C(a)) for i, a in h.items()] for h in parts]))
+    if not all(a - a == 0 for _, parts in terms for h in parts for _, a in h):
+        raise ValueError("is_squarefree is not decided for a polynomial with infinite or undefined coefficients")
+    n, k = len(terms[0][0]), len(terms[0][1][0][0][0])
+    if not k:
+        F, cs, _ = _exact_numbers(f.dict().values())
+        if F is sa.QQ and not sa.PolynomialRing(F, f.parent().variable_names())(dict(zip(f.dict(), cs))).is_squarefree():
+            return False  # (one as the numbers are stored, whatever its degree)
+    ulps = C(2).real() ** (6 - p)
+
+    def value(h, at):
+        """The value of h and the sum of the sizes of its terms."""
+        v = s = C(0)
+        for i, a in h:
+            for t, b in zip(at, i):
+                a = a * t ** b
+            v, s = v + a, s + a.abs()
+        return v, s.real()
+
+    def double_root(j, points):
+        """Whether f(x_j) has a double root up to rounding, for these values of the others."""
+        at, inner = points[:n], points[n:]
+        u, off = {}, {}
+        for e, parts in terms:
+            c, s = value(parts[0], inner)
+            if len(parts) > 1:
+                d, t = value(parts[1], inner)
+                c, s = c / d, (s + c.abs() * t / d.abs()) / d.abs()
+            m = C(1)
+            for i in range(n):
+                if i != j:
+                    m = m * at[i] ** e[i]
+            u[e[j]] = u.get(e[j], C(0)) + c * m
+            off[e[j]] = off.get(e[j], C(0).real()) + s * m.abs()
+        u = P([u.get(i, C(0)) for i in range(max(u) + 1)])
+        for z in u.derivative().roots(multiplicities=False):
+            if u(z).abs() <= ulps * sum(s * z.abs() ** i for i, s in off.items()):
+                return True
+        return False
+    random = Random(1)
+    for j in range(n):
+        if max(e[j] for e, _ in terms) > 1:
+            # (at points near 1, then of any size: rounding hides 3*x beside a large x^20, and y^2/10^20 at 1 beside 1)
+            if all(double_root(j, [C(random.choice((-1, 1)) * random.randrange(2 ** 20, 2 ** 21)) / 2 ** 20 * C(2) ** random.randint(*sizes)
+                                   for _ in range(n + k)]) for sizes in ((-1, 1),) * 3 + ((-p, -p // 2), (p // 2, p)) + ((-p, p),) * 5):
+                return False
+    return True
+
+
+def innermost(K):
+    """The ring of the numbers in K, whatever layers of polynomials and fractions it has.
+
+    EXAMPLES::
+
+        sage: from _sage_nthroot import innermost  # sagebrush only
+        sage: innermost(Frac(RDF['s,t']['u'])), innermost(QQ)  # sagebrush only
+        (Real Double Field, Rational Field)
+    """
+    while True:
+        if type(K).__name__ == "_FractionField":
+            K = K.ring()
+        elif hasattr(K, "gens") and K.ngens() and hasattr(K(1), "constant_coefficient"):
+            K = K.base_ring()
+        else:
+            return K
+
+
 def _denominator(h):
     """The least common denominator of the rational numbers in h's coefficients over a number field."""
     sa = _sa()

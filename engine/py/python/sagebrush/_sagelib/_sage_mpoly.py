@@ -3903,11 +3903,22 @@ class MPolynomial:
             True
             sage: S.<u,v> = Frac(GF(3)['t'])[]; t = S.base_ring().gen(); (u^3 + t).is_squarefree(), (u^3 + t*v^3).is_squarefree(), (u^3 + v^3).is_squarefree()
             (True, True, False)
+            sage: S.<u,v> = Frac(RR['s'])[]; s = S.base_ring().gen(); [f.is_squarefree() for f in ((u + v)^2*(u + s*v), (u + v)*(u + s*v), s^2*(u + v))]  # sagebrush only (Sage raises AttributeError)
+            [False, True, True]
+
+        Over real and complex fields up to rounding::
+
+            sage: P.<x,y> = RR[]; ((0.1*x + 2*y)^2*(x - y)).is_squarefree(), ((0.1*x + 2*y)*(x - y)).is_squarefree()  # sagebrush only (Sage raises AttributeError)
+            (False, True)
         """
         R = self._ring
         sa = _sa()
         if _is_poly_ring(R._base):
             return _flat_element(self, _flat_ring(R)).is_squarefree()
+        if len(self) > 1 and R._dom.generic:
+            import _sage_nthroot
+            if _ring_kind(_sage_nthroot.innermost(R._base)) in ("real", "complex"):
+                return _sage_nthroot.squarefree_rounded(self)
         if R._base is sa.ZZ:
             content = _int_content(self)
             if not content:
