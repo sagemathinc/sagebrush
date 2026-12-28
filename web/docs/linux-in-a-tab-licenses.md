@@ -1,7 +1,7 @@
 <!-- description: What Linux in a browser tab is made of, for Claude and Codex in the browser: each program's exact version and license, and where its source code is. -->
 # Licenses and source: Linux in a tab
 
-When Claude or Codex works in your browser, it does so in a small Linux system inside the page. Most of that system is other people's work, much of it open source under licenses that give you the right to its source code. This page lists what your browser downloads from us, in which version, and where the source is.
+When Claude or Codex works in your browser, it does so in a small Linux system inside the page. Most of that system is other people's work, much of it open source under licenses that give you the right to its source code. This page lists what we serve for it, in which version, and where the source is.
 
 It's about the Linux system only. The licenses of Sagebrush itself and of the libraries built into it are in [a file of their own](/THIRD-PARTY-NOTICES.txt).
 
@@ -13,9 +13,11 @@ It's about the Linux system only. The licenses of Sagebrush itself and of the li
 | --- | --- | --- | --- |
 | unkernel | 0.3.0-261211-8c60aa6 | GPL 2.0 or later; the part that runs as JavaScript in the page: MIT | [that version](https://github.com/pithings/unkernel/tree/8c60aa603a3e57e385b2abc7217702faf9a6cf81) |
 | Linux | 7.3.8 | GPL 2.0 | [kernel.org](https://cdn.kernel.org/pub/linux/kernel/v7.x/linux-7.3.8.tar.xz), with [unkernel's changes](https://github.com/pithings/unkernel/tree/8c60aa603a3e57e385b2abc7217702faf9a6cf81/kernel/patches/linux) |
-| BusyBox | 1.37.0, Alpine Linux's package 1.37.0-r32 | GPL 2.0 | [busybox.net](https://busybox.net/downloads/busybox-1.37.0.tar.bz2), with [Alpine's changes](https://gitlab.alpinelinux.org/alpine/aports/-/tree/3.24-stable/main/busybox) |
+| BusyBox | 1.37.0, Alpine Linux's package 1.37.0-r32 | GPL 2.0 | [busybox.net](https://busybox.net/downloads/busybox-1.37.0.tar.bz2), with [Alpine's changes](https://gitlab.alpinelinux.org/alpine/aports/-/tree/b52cea3aa8201f39769a614bd1a3d422eafc8a1c/main/busybox) |
 | virglrenderer | 1.3.0 | MIT; with unkernel's additions: GPL 2.0 or later | [its repository](https://gitlab.freedesktop.org/virgl/virglrenderer/-/tree/1.3.0), with [unkernel's changes](https://github.com/pithings/unkernel/tree/8c60aa603a3e57e385b2abc7217702faf9a6cf81/gl) |
 | Vulkan translator, with naga | 0.3.0-261211-8c60aa6 | GPL 2.0 or later; naga: MIT or Apache 2.0 | [in unkernel](https://github.com/pithings/unkernel/tree/8c60aa603a3e57e385b2abc7217702faf9a6cf81/vk) |
+
+virglrenderer and the Vulkan translator are for graphics, which Linux doesn't use here: we have their files beside the others, and your browser doesn't download them.
 
 How unkernel's files are built from this source is described [in its repository](https://github.com/pithings/unkernel/blob/8c60aa603a3e57e385b2abc7217702faf9a6cf81/README.md). The copyright notices of the parts it contains, in full, are in its [list of third-party software](https://github.com/pithings/unkernel/blob/8c60aa603a3e57e385b2abc7217702faf9a6cf81/THIRD-PARTY.md).
 
