@@ -30,7 +30,7 @@
 import type { Workspace, Entry } from "./api";
 import { CloudClient, CloudError } from "./cloud-client";
 import type { Repo } from "./cloud-core";
-import { EVERY, sha256, VolumeSync, type BaseStore, type SyncState } from "./cloud-volume";
+import { EVERY, sha256, VolumeSync, type BaseStore, type SyncState, keepParts, volumeFetch } from "./cloud-volume";
 import { DriveHistory, type Deleted, type Version } from "./cloud-history";
 import { IndexStore } from "./index-store";
 import { lacking, mergeBoth } from "./merge-both";
@@ -47,7 +47,7 @@ import { TRASH, freePath, kindOf, nameOf as fileName, parentOf, splitExt, within
 import { gatherPresence } from "../shell/presence";
 import { syncOffIf } from "./sync-pins";
 import { untouched } from "./sync-kept";
-import { folderFor, stillIn } from "./my-files-first";
+import { freeOf, namesIn, placeFor, stillIn, type InCloud, type Place } from "./my-files-first";
 import { bindHere, bringRecords, contentHere, finishMove, otherSync, sayInstead, takes, type FinishRead, type OtherSync, type Shown, type Was } from "./my-files-other";
 import { accountHash } from "../sync-protocol/protocol";
 
@@ -168,7 +168,7 @@ export type MyFilesView = {
   held: number;
   /** files made here before the first sign-in that are in My files since, till the person has said that they stay; `into`: in
    *  that folder */
-  brought?: { n: number; into?: string };
+  brought?: { n: number; into?: string; chats?: number };
   /** files over the volume's per-file limit: kept here, never sent (not counted as waiting) */
   tooLarge?: string[];
   /** files in Cloud this browser can't take (a document of a later version, a name not allowed here): only there */
@@ -485,7 +485,8 @@ export class MyFiles {
       }
       if (takes(was.other)) await bringRecords(ws);
       // (the account has files in Cloud: those made here before it came in go into a folder of their own)
-      const made = await this.bindNow(me, vid, was, (await this.client.head(vid)).snapshot ? folderFor(this.h.device) : null);
+      const cloud = await this.namesInCloud(vid, repo);
+      const made = await this.bindNow(me, vid, was, cloud && placeFor(cloud, [...(await ws.list("/")), ...(await ws.list("/Agents").catch(() => []))]));
       // (a sync was turned on here, or off, meanwhile: looked at again)
       if (made === "changed") return await this.startOnce();
       bound = made;
@@ -497,7 +498,12 @@ export class MyFiles {
       this.set({ state: "error", message: "this browser's copy belongs to another My files volume of your account; nothing is synced" });
       return this.view;
     }
-    if (bound.bring) bound = await this.bringIn(bound);
+    if (bound.bring) {
+      // (a start before this one was cut off: what there is in Cloud by now, if it can be asked)
+      let cloud: InCloud | null = null;
+      if (!repo && !this.away()) try { ({ repo } = await this.h.keys.open(bound.vid)); cloud = await this.namesInCloud(bound.vid, repo); } catch (e) { console.warn("my files: the names in Cloud:", e); }
+      bound = await this.bringIn(bound, cloud);
+    }
     this.binding = bound;
     if (ws.ws.name === WS_DB) setFilesBound(me);
     ws.filesOf = me;
@@ -680,36 +686,52 @@ export class MyFiles {
   }
   /** This workspace made the account's copy of `vid`, in one transaction: the files here now held back, those in Trash too
    *  (one restored later is held, like any other from before), and another sync here off (my-files-other.ts). */
-  private async bindNow(account: string, vid: string, was: Was, into: string | null) {
+  private async bindNow(account: string, vid: string, was: Was, into: Place | null) {
     await this.withIds();
     const mine = (e: Entry) => e.kind !== "folder" && !DRIVE_FOLDER.test(e.path.slice(1)), first = new Set<string>();
     for (const e of await this.everything()) if (mine(e) && (await untouched(this.h.ws, e).catch(() => false))) first.add(identOf(e));
     return bindHere(this.h.ws, { account, vid }, was, () => this.away(), mine, first, into);
   }
+  /** The names in Cloud now, for where these files go; null: it has none. */
+  private async namesInCloud(vid: string, repo: Repo | null): Promise<InCloud | null> {
+    const { client } = this, head = await client.head(vid);
+    return head.snapshot && repo ? namesIn(repo, head, keepParts(volumeFetch(client, vid), 32 << 20)) : null;
+  }
   /** The files made here before the first sign-in, moved into the folder they go into, then the account's (`bring`). One that
    *  can't be moved stays where it is, held, as any other from before. Cut off in between, all of them are held still, and the
    *  next start goes on; one tab at a time. The binding after. */
-  private async bringIn(b: MyFilesBinding): Promise<MyFilesBinding> {
+  private async bringIn(b: MyFilesBinding, cloud: InCloud | null): Promise<MyFilesBinding> {
     const { ws } = this.h, locks = this.h.locks === undefined ? globalThis.navigator?.locks : this.h.locks;
     const run = async (): Promise<MyFilesBinding> => {
       const now = await readMyFiles(ws), bring = now && now !== "unreadable" && now.account === this.me ? now.bring : undefined;
       if (!bring || !stillIn(this.me)) return now && now !== "unreadable" ? now : b;
       // (one the person has moved into My files meanwhile is there, where it was)
-      const held = new Set((now as MyFilesBinding).held), ids = new Set(bring.ids.filter((id) => held.has(id))), folder = "/" + bring.into, list = () => ws.list("/", { recursive: true });
-      const top = (p: string) => "/" + p.split("/")[1];
+      const held = new Set((now as MyFilesBinding).held), ids = new Set(bring.ids.filter((id) => held.has(id))), list = () => ws.list("/", { recursive: true });
+      // (another browser's folder has that name in Cloud by now: another name, and what is here already goes with it)
+      let into = bring.into;
+      if (cloud && freeOf(into, cloud.top) !== into) {
+        const to = freeOf(into, [...cloud.top, ...(await ws.list("/")).map((e) => fileName(e.path))]);
+        if (await ws.stat("/" + into)) await ws.rename("/" + into, "/" + to, { retitle: false });
+        const next = await updateMyFiles(ws, (cur) => (cur && cur !== "unreadable" && cur.account === this.me && cur.bring?.into === into ? { ...cur, bring: { ...cur.bring, into: to } } : undefined));
+        if (!next || next === "unreadable" || next.bring?.into !== to) return next && next !== "unreadable" ? next : b;
+        into = to;
+      }
+      const folder = "/" + into, stay = bring.stay ?? [], stays = (p: string) => stay.some((d) => within(p, d));
+      const top = (p: string) => p.split("/").slice(0, stay.length && within(p, "/Agents") && p !== "/Agents" ? 3 : 2).join("/");
       // (each file or folder at the top that has one of them, whole: what else is in it moves along, and stays held)
-      for (const p of new Set((await list()).filter((e) => ids.has(identOf(e)) && !within(e.path, folder)).map((e) => top(e.path)))) {
+      for (const p of new Set((await list()).filter((e) => ids.has(identOf(e)) && !within(e.path, folder) && !stays(e.path)).map((e) => top(e.path)))) {
         try {
-          if (!(await ws.stat(folder))) await ws.mkdir(folder);
-          const names = new Set((await ws.list(folder)).map((e) => e.path)), to = freePath(folder, ...splitExt(fileName(p)), (q) => names.has(q));
+          const dir = folder + p.slice(0, p.lastIndexOf("/"));
+          for (const d of new Set([folder, dir])) if (!(await ws.stat(d))) await ws.mkdir(d);
+          const names = new Set((await ws.list(dir)).map((e) => e.path)), to = freePath(dir, ...splitExt(fileName(p)), (q) => names.has(q));
           if (to) await ws.rename(p, to, { retitle: false });
         } catch (e) { console.warn("my files: not moved into its folder, so only in this browser:", e); }
         if (!stillIn(this.me)) return now as MyFilesBinding;
       }
-      const there = (await list()).filter((e) => ids.has(identOf(e)) && within(e.path, folder)).map((e) => identOf(e)), moved = new Set(there);
+      const there = (await list()).filter((e) => ids.has(identOf(e)) && (within(e.path, folder) || stays(e.path))).map((e) => identOf(e)), moved = new Set(there);
       const after = await updateMyFiles(ws, (cur) => {
         if (!cur || cur === "unreadable" || cur.account !== this.me || !cur.bring || !stillIn(this.me)) return undefined;
-        const { bring: _, ...rest } = cur, next = { ...rest, held: cur.held.filter((id) => !moved.has(id)), ...(there.length ? { brought: { ids: there, into: bring.into } } : {}) };
+        const { bring: _, ...rest } = cur, next = { ...rest, held: cur.held.filter((id) => !moved.has(id)), ...(there.length ? { brought: { ids: there, into } } : {}) };
         return claimFor(next, this.me, there) ?? next;
       });
       return after && after !== "unreadable" ? after : b;
@@ -1458,8 +1480,10 @@ export class MyFiles {
         const pending = p.count - tooLarge.length + undecided.length;
         const state = this.view.state === "saved" && pending > 0 ? "waiting" : this.view.state === "waiting" && pending === 0 ? "saved" : this.view.state;
         const b = await readMyFiles(ws), ids = b && b !== "unreadable" && b.account === this.me && b.brought ? new Set(b.brought.ids) : null;
-        const n = ids ? entries.filter((e) => ids.has(identOf(e)) && !others.has(e)).length : 0, into = b && b !== "unreadable" ? b.brought?.into : undefined;
-        this.set({ pending, conflicts, held: held.length, state, tooLarge, brought: n ? { n, ...(into ? { into } : {}) } : undefined });
+        const said = ids ? entries.filter((e) => ids.has(identOf(e)) && !others.has(e)) : [], n = said.length, into = b && b !== "unreadable" ? b.brought?.into : undefined;
+        // (those of a chat's folder stay there)
+        const chats = into ? said.filter((e) => within(e.path, "/Agents")).length : 0;
+        this.set({ pending, conflicts, held: held.length, state, tooLarge, brought: n ? { n, ...(into && chats < n ? { into, ...(chats ? { chats } : {}) } : {}) } : undefined });
       } catch (e) {
         console.warn("my files: count", e);
       } finally {

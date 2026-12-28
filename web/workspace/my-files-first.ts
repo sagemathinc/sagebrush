@@ -4,8 +4,10 @@
 //   - this browser has had another account, or it isn't known (`begun`, below; signed-in.ts onlyEver);
 //   - the notebook page's sync has had these files (my-files-other.ts asks about those);
 //   - a file was made in another account's time, or while it wasn't known whose time it was, or its contents aren't here.
-// An account that has files in Cloud already gets these in a folder of their own (`folderFor`), so nothing there is written
+// An account that has files in Cloud already gets these in a folder of their own (`placeFor`), so nothing there is written
 // over or put together with one that only has the same name.
+import type { Entry } from "./api";
+import type { Fetch, Head, Repo } from "./cloud-core";
 import { req } from "./db";
 import { doubted, onlyEver, signedInHere, type Seen } from "./signed-in";
 
@@ -34,5 +36,28 @@ export async function goesTo(meta: IDBObjectStore, account: string): Promise<boo
 /** Whether `account` is still the one that is in, for what goes on after that. */
 export const stillIn = (account: string): boolean => signedInHere() === account && !doubted(account);
 
-/** The folder these files go into where the account has some already, from the browser named `device`. */
-export const folderFor = (device: string): string => `Files from ${device.replace(/[^\p{L}\p{N} ._()-]+/gu, " ").replace(/^[ .]+|[ .]+$/g, "").slice(0, 60) || "a browser"}`;
+/** What of these files goes where, in an account that has files already (`bring`): into the folder `into`, but for a chat's
+ *  working folder (/Agents/<its name and id>), which stays: the chat names it, and its agent goes on in it. */
+export type Place = { into: string; stay?: string[] };
+/** The names there are in Cloud: at the top, and in Agents. */
+export type InCloud = { top: string[]; agents: string[] };
+export async function namesIn(repo: Repo, head: Head, fetch: Fetch): Promise<InCloud | null> {
+  if (!head.snapshot) return null;
+  await repo.loadIndex(head.index, fetch);
+  const snap = await repo.snapshot(head.snapshot, fetch), top = await repo.list(snap, "", fetch);
+  return { top: top.map((n) => n.name), agents: top.some((n) => n.name === "Agents" && n.type === "dir") ? (await repo.list(snap, "Agents", fetch)).map((n) => n.name) : [] };
+}
+const same = (name: string) => name.normalize("NFC").toLowerCase(), has = (names: string[], name: string) => names.some((x) => same(x) === same(name));
+const nameOf = (p: string) => p.slice(p.lastIndexOf("/") + 1);
+/** `name`, or with a number, as none of `taken` is called: two browsers of one day don't meet in one folder. */
+export function freeOf(name: string, taken: string[]): string {
+  for (let n = 1; ; n++) { const x = n === 1 ? name : `${name} (${n})`; if (!has(taken, x)) return x; }
+}
+/** `here`: what is at the top here, and in /Agents. (A folder there that Cloud has one of the same name of isn't left there:
+ *  it goes with the rest) */
+export function placeFor(cloud: InCloud, here: Pick<Entry, "path" | "kind">[], now = new Date()): Place {
+  const day = now.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
+  const top = here.filter((e) => e.path.lastIndexOf("/") === 0).map((e) => nameOf(e.path));
+  const stay = has(cloud.top, "Agents") && !cloud.agents.length ? [] : here.filter((e) => e.kind === "folder" && /^\/Agents\/[^/]+$/.test(e.path) && !has(cloud.agents, nameOf(e.path))).map((e) => e.path);
+  return { into: freeOf(`Files from before you signed in, ${day}`, [...cloud.top, ...top]), ...(stay.length ? { stay } : {}) };
+}

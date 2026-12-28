@@ -808,7 +808,7 @@ function myFilesNotice() {
   }
   // (made here before the account came in, and its own now: said till the person has seen it, with the way back)
   if (v && m && v.brought) {
-    const { n, into } = v.brought, who = accountEmail();
+    const { n, into, chats } = v.brought, who = accountEmail();
     const keep = button("OK", `${n === 1 ? "It stays" : "They stay"} in My files`, true);
     const undo = button("Undo", `Only in this browser again; what is in Cloud goes to Trash there`);
     const run = (f: () => Promise<unknown>) => async () => {
@@ -823,7 +823,7 @@ function myFilesNotice() {
       try { sessionStorage.setItem(NOT_NOW, String((v.held ?? 0) + back)); } catch {}
       treeToast(`${back} file${back === 1 ? " is" : "s are"} only in this browser again.`, { ms: 8000 });
     });
-    box.replaceChildren(el("span", { textContent: `${n} file${n === 1 ? "" : "s"} you made here before signing in ${n === 1 ? "is" : "are"} in ${who ? `${who}'s` : "your"} My files now${into ? `, in the folder ${into}` : ""}, so ${n === 1 ? "it goes" : "they go"} with your account.` }), acts(keep, undo));
+    box.replaceChildren(el("span", { textContent: `${n} file${n === 1 ? "" : "s"} you made here before signing in ${n === 1 ? "is" : "are"} in ${who ? `${who}'s` : "your"} My files now${into ? `, in the folder “${into}”${chats ? ` (${chats} in Agents, where your chats have ${chats === 1 ? "it" : "them"})` : ""}` : ""}, so ${n === 1 ? "it goes" : "they go"} with your account.` }), acts(keep, undo));
     tree.notice(box);
     return;
   }

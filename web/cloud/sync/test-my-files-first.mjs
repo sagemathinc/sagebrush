@@ -103,23 +103,31 @@ try {
   {
     await as(0, D); await as(1, D);
     const b = await fresh(1, "first-4b"); await boot(b, "dev-b", D);
-    await b.ev(`(async () => { await put("/x.txt", "of the account"); await ws.mkdir("/d"); await put("/d/f.txt", "of the account"); return true; })()`); await both(b);
+    await b.ev(`(async () => { await put("/x.txt", "of the account"); await ws.mkdir("/d"); await put("/d/f.txt", "of the account"); await ws.mkdir("/Agents"); await ws.mkdir("/Agents/both 1"); await put("/Agents/both 1/o.txt", "of the account"); return true; })()`); await both(b);
     const MAKE = `(async () => { await put("/x.txt", "of this browser"); await ws.mkdir("/d"); await put("/d/f.txt", "of this browser"); await put("/d/g.txt", "g"); await nb("/n.ipynb", "x = 1"); return true; })()`;
-    const old = { "/d/f.txt": "of the account", "/x.txt": "of the account" }, inside = (at) => ({ [`/${at}/d/f.txt`]: "of this browser", [`/${at}/d/g.txt`]: "g", [`/${at}/n.ipynb`]: "x = 1", [`/${at}/x.txt`]: "of this browser" }), sorted = (o) => J(Object.fromEntries(Object.entries(o).sort()));
-    let a = await fresh(0, "first-4a"); await a.ev(MAKE); await boot(a, "dev 4", D); await both(a, b);
-    const want = { ...old, ...inside("Files from dev 4") };
-    ok(sorted(await a.ev(`files()`)) === sorted(want) && sorted(await b.ev(`files()`)) === sorted(want), "4: the account has files: these go into a folder of their own, and nothing is written over", [await a.ev(`files()`), await b.ev(`files()`)]);
+    // (as the page names it, by this browser's own date; a second browser's of that day with a number)
+    const day = await b.ev(`new Date().toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })`), FOLDER = (n) => `Files from before you signed in, ${day}${n > 1 ? ` (${n})` : ""}`;
+    const old = { "/d/f.txt": "of the account", "/x.txt": "of the account", "/Agents/both 1/o.txt": "of the account" }, inside = (at) => ({ [`/${at}/d/f.txt`]: "of this browser", [`/${at}/d/g.txt`]: "g", [`/${at}/n.ipynb`]: "x = 1", [`/${at}/x.txt`]: "of this browser" }), sorted = (o) => J(Object.fromEntries(Object.entries(o).sort()));
+    let a = await fresh(0, "first-4a"); await a.ev(MAKE);
+    // (chats' working folders: one stays where its chat has it; one that Cloud has another of, and a file beside them, don't)
+    await a.ev(`(async () => { for (const d of ["/Agents", "/Agents/plot 7", "/Agents/both 1"]) await ws.mkdir(d); await put("/Agents/plot 7/p.txt", "the chat's"); await put("/Agents/both 1/o.txt", "of this browser"); await put("/Agents/note.txt", "beside"); return true; })()`);
+    await boot(a, "dev 4", D); await both(a, b);
+    const want = { ...old, ...inside(FOLDER(1)), "/Agents/plot 7/p.txt": "the chat's", [`/${FOLDER(1)}/Agents/both 1/o.txt`]: "of this browser", [`/${FOLDER(1)}/Agents/note.txt`]: "beside" };
+    ok(sorted(await a.ev(`files()`)) === sorted(want) && sorted(await b.ev(`files()`)) === sorted(want), "4: the account has files: these go into a folder of their own, named in words, a chat's stay where the chat has them, and nothing is written over", [await a.ev(`files()`), await b.ev(`files()`)]);
     await a.until(`!!mf.view.brought`, 5000).catch(() => {});
-    ok(J(await a.ev(`mf.view.brought ?? null`)) === J({ n: 4, into: "Files from dev 4" }), "4: …said, with the folder", await a.ev(`mf.view.brought ?? null`));
+    ok(J(await a.ev(`mf.view.brought ?? null`)) === J({ n: 7, into: FOLDER(1), chats: 1 }), "4: …said, with the folder", await a.ev(`mf.view.brought ?? null`));
     await shut(a);
     // (the page closed once the first of them was moved)
     a = await fresh(0, "first-4c"); await a.ev(MAKE);
     await a.ev(`(() => { const rename = ws.rename; let n = 0; ws.rename = (...x) => (n++ ? new Promise(() => {}) : rename.apply(ws, x).then((e) => { window.one = true; return e; })); void boot("dev 5", ${J(D)}); return true; })()`);
     await a.until(`!!window.one`, 20000);
     const cut = await a.ev(`bound()`), midway = await a.ev(`files()`);
-    await shut(a); a = await page(0, "first-4c"); await boot(a, "dev 5", D); await both(a, b);
-    const after = { ...want, ...inside("Files from dev 5") };
-    ok(cut.held === 4 && cut.bring && Object.keys(midway).length === 4 && sorted(await a.ev(`files()`)) === sorted(after) && sorted(await b.ev(`files()`)) === sorted(after) && !(await a.ev(`bound()`)).bring, "4: cut off once the first was moved: all held till then, and the next page goes on: each once", { cut, midway, files: await a.ev(`files()`) });
+    await shut(a);
+    // (another browser's folder has come to Cloud meanwhile, under the name this one had chosen)
+    await b.ev(`(async () => { await ws.mkdir(${J("/" + FOLDER(2))}); await put(${J(`/${FOLDER(2)}/x.txt`)}, "of a third browser"); return true; })()`); await both(b);
+    a = await page(0, "first-4c"); await boot(a, "dev 5", D); await both(a, b);
+    const after = { ...want, [`/${FOLDER(2)}/x.txt`]: "of a third browser", ...inside(FOLDER(3)) };
+    ok(cut.held === 4 && cut.bring && Object.keys(midway).filter((x) => x.startsWith(`/${FOLDER(2)}/`)).length > 0 && sorted(await a.ev(`files()`)) === sorted(after) && sorted(await b.ev(`files()`)) === sorted(after) && !(await a.ev(`bound()`)).bring, "4: cut off once the first was moved: all held till then, and the next page goes on: each once, and in no other browser's folder", { cut, midway, files: await a.ev(`files()`) });
     await shut(a);
     // (another account in as they are moved: none of them is the account's, all are held)
     a = await fresh(0, "first-4e"); await a.ev(MAKE);
@@ -133,7 +141,7 @@ try {
     await Promise.all([a, a2].map((P) => P.ev(`boot("dev 6", ${J(D)})`)));
     await Promise.race([a.until(`settled()`, 20000), a2.until(`settled()`, 20000)]);
     for (const P of [a, a2]) await P.ev(`mf.flush()`); await both(b);
-    const two = { ...after, ...inside("Files from dev 6") };
+    const two = { ...after, ...inside(FOLDER(4)) };
     ok(sorted(await a.ev(`files()`)) === sorted(two) && sorted(await b.ev(`files()`)) === sorted(two), "4: two tabs at once: each once", [await a.ev(`files()`), await b.ev(`files()`)]);
     await shut(a, a2, b);
   }
