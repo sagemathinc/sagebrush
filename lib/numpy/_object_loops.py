@@ -7,6 +7,7 @@ the elements are visited by the runtime's three loops (obj_loop, obj_reduce, obj
 each element's own operators and methods. The rules are those of NumPy's manual, "Universal functions (ufunc)", and of
 answers printed by NumPy 2.5.1 (numpy-tests/test_object_arithmetic.py)."""
 import builtins as _builtins
+import math
 
 import numpy as np
 from numpy import _np, asarray, generic, ndarray
@@ -45,19 +46,27 @@ def _write(out, r, where, name):
             np._store(out, r, name)
 
 
+def operands(name, inputs, args, casting):
+    """a call's operands as arrays, for a loop of objects"""
+    xs = [np.array(x, dtype=object) if type(x) in _WEAK or x is None else asarray(x) for x in args]
+    if casting in ("no", "equiv"):
+        for i, (x, a) in enumerate(zip(args, xs)):
+            # (a Python number is weak, made an object under any rule,
+            # beside another operand)
+            dt = asarray(x).dtype if len(xs) == 1 and type(x) in _WEAK else a.dtype
+            if dt.kind != "O":
+                raise np._UFuncTypeError("Cannot cast ufunc '%s' input %sfrom %r to dtype('O') with casting rule '%s'"
+                                         % (name, "" if len(xs) == 1 else "%d " % i, dt, casting))
+    return xs
+
+
 def call(uf, inputs, args, out, where, casting, order="K", subok=True, scalar=True, given=False, op=None, name=None):
     """A ufunc's call in its object loop: args the operands (inputs before their conversion), out an array of any dtype
     or None, where True or a bool array; given where dtype= or signature= chose the loop"""
     op, name = op or uf._op, name or uf.__name__
     if op in _NO_LOOP:
         (_no_loop if given else unsupported)(name)
-    xs = [np.array(x, dtype=object) if type(x) in _WEAK or x is None else asarray(x) for x in args]
-    if casting in ("no", "equiv"):
-        for i, (x, a) in enumerate(zip(args, xs)):
-            # (a Python number is weak: made an object under any rule)
-            if a.dtype.kind != "O":
-                raise np._UFuncTypeError("Cannot cast ufunc '%s' input %sfrom %r to dtype('O') with casting rule '%s'"
-                                         % (name, "" if len(xs) == 1 else "%d " % i, a.dtype, casting))
+    xs = operands(name, inputs, args, casting)
     np._out_cast(name, np._dtype_of(_builtins.object), out, casting)
     m = None if where is True else asarray(where)
     np._float_out_shape([x.shape for x in xs], out, m)
@@ -94,6 +103,45 @@ def _resolved(uf, a, dtype, out):
     return "objects"
 
 
+def gcd(a, b):
+    """np.gcd of two objects: math.gcd, else Euclid's algorithm with the objects' own %"""
+    try:
+        return math.gcd(a, b)
+    except TypeError:
+        pass
+    if not (math.isfinite(a) and math.isfinite(b)):
+        raise ValueError("Can only find greatest common divisor of finite arguments, found \"%s\" and \"%s\"" % (a, b))
+    while b:
+        a, b = b, a % b
+    return abs(a)
+
+
+def lcm(a, b):
+    g = gcd(a, b)
+    return abs(a // g * b) if g else g
+
+
+def wide_gcd(uf, a, b):
+    """gcd or lcm where a Python integer or a result is past 2**53, in Python's integers; None in no 64-bit loop"""
+    from numpy._ufunc_loops import _LOOP_NAMES, _default_loop
+    a, b = np._default_operands((a, b))
+    loop = _default_loop(uf._op, uf.__name__, (a, b), uniform=True)
+    dt = None if loop is None or loop[2] == "O" else np._dtype_of(_LOOP_NAMES[loop[2]])
+    if dt is None or dt.itemsize < 8:
+        return None
+    step = uf._wide_step(dt)
+    if not isinstance(a, ndarray) and not isinstance(b, ndarray):
+        for x in (a, b):
+            # (two Python integers: the loop's type is the first one's, and may not hold the second)
+            if not 0 <= int(x) + (2 ** 63 if dt.kind == "i" else 0) < 2 ** 64:
+                raise OverflowError("Python int too large to convert to C long")
+        v = step(int(a), int(b))
+        return dt.type(v % 2 ** 64 if dt.kind == "u" else (v + 2 ** 63) % 2 ** 64 - 2 ** 63)
+    shape = np.broadcast_shapes(*[x.shape if isinstance(x, ndarray) else () for x in (a, b)])
+    a, b = [np.broadcast_to(x, shape).ravel().tolist() if isinstance(x, ndarray) else [int(x)] * math.prod(shape) for x in (a, b)]
+    return np.array([np._scalar_cast(step(x, y), dt) for x, y in zip(a, b)], dt).reshape(shape)
+
+
 def reduce(uf, a, axis, dtype, out, keepdims, initial, where):
     """ufunc.reduce with objects as operand, out or dtype=; NotImplemented where its loop isn't one of objects"""
     if out is not None:
@@ -108,13 +156,14 @@ def reduce(uf, a, axis, dtype, out, keepdims, initial, where):
             np._reduce_out_check(uf.__name__, a, axis, keepdims, out, where)
         return uf._reduce(a.astype(dtype), axis, dtype, out, keepdims, initial, where)
     name = uf.__name__
-    if uf._op not in np._REORDERABLE and len(axes) > 1:
+    if uf._op not in np._REORDERABLE and len(axes) > 1 and not getattr(uf, "_any_order", False):
         raise ValueError("reduction operation '%s' is not reorderable, so at most one axis may be specified" % name)
     if out is not None:
         np._reduce_out_check(name, a, axis, keepdims, out, where)
     mask = None if where is True else np._where_mask(a, where, axis)
     # (initial= is an object as it is given; without it, the identity only where there is no element)
-    start = None if initial is None else (initial,) if initial is not np._NoValue else _np.obj_identity(uf._op) if not a.size else None
+    start = (None if initial is None else (initial,) if initial is not np._NoValue else None if a.size else
+             _np.obj_identity(uf._op) if isinstance(uf._op, str) else None if uf.identity is None else (uf.identity,))
     if start is None and mask is not None:
         raise ValueError("reduction operation '%s' does not have an identity, so to use a where mask one has to specify "
                          "'initial'" % name)
