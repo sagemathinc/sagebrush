@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { nrm2x87 } from "../src/runtime/geev";
+import { nrm2x87 } from "../src/runtime/nrm2x87";
 
 // The norm of LAPACK's reflectors as NumPy's OpenBLAS computes it, in the x87's 80-bit registers: scipy.linalg.blas.dnrm2's
 // values (SciPy 1.18.1). In the first five the exact norm rounds to the other neighbouring double.

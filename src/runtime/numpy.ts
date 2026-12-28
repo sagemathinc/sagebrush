@@ -30,10 +30,7 @@ import * as RK from "./rk";
 import { ctrlCTakenCount } from "./interrupt";
 import { raiseCtrlC } from "./ctrlc";
 import { zetaArray } from "./zeta";
-import { hyp2f1Array } from "./hyp2f1";
-import * as OD from "./odeint";
-import { hyp1f1, hyperu, status as confluent } from "./hyp1f1";
-import * as RKO from "./rkode";
+import { special } from "./special-load";
 import { PyArray } from "./array";
 import * as SG from "./signal";
 
@@ -12690,6 +12687,8 @@ function searchF64(d: ArrayLike<number>, o: number, s: number, n: number, x: num
   return d[o + pos * s] <= x ? pos + 1 : pos;
 }
 newBuiltinModule("_numpy", (m) => {
+  // (loaded here: a first use, deep in a recursion, has no room for it)
+  const S = special();
   // (a lib/numpy function made to dispatch __array_function__ on its parameters named in relevant, a tuple of str;
   // label its name in NumPy's error, 'numpy.diff')
   m.array_function_dispatch = Obj.builtin((f: any, relevant: any, label: any) => {
@@ -15279,10 +15278,10 @@ newBuiltinModule("_numpy", (m) => {
   });
   // (scipy.integrate.ode's Runge-Kutta integrators, one integrate() call's solver work, native and bit-identical to
   // lib/scipy/integrate.py's solver; rkode.ts, #12139)
-  RKO.bindRkOde(A, (n: number) => empty([n], D.float64));
-  fn("_rk_ode", RKO.rkOde);
-  fn("_ode_items", RKO.odeItems);
-  fn("_ode_same_items", RKO.odeSameItems);
+  S.bindRkOde(A, (n: number) => empty([n], D.float64));
+  fn("_rk_ode", S.rkOde);
+  fn("_ode_items", S.odeItems);
+  fn("_ode_same_items", S.odeSameItems);
   // np.interp's arr_interp (lib/numpy's interp, which converts and checks the arguments as NumPy's: xs float64 of any
   // shape; xp float64, fp float32 or float64, both 1-d of one length n; n >= 1 unless xs is empty; lo and hi the left
   // and right fill values as floats, None for fp's ends).  xp and fp read in place through their strides, never
@@ -15695,7 +15694,7 @@ newBuiltinModule("_numpy", (m) => {
       if (!(col instanceof NDArray) || col.ndim !== 1 || !cContig(col) ||
           (col.dt !== D.float64 && col.dt !== D.float32) || col.dt !== a.dt || col.size !== a.size) return null;
     }
-    const out = empty(a.shape, a.dt);
+    const out = empty(a.shape, a.dt), { hyp1f1, hyperu, confluent } = S;
     const f = name === "hyp1f1" ? hyp1f1 : hyperu;
     for (let i = 0; i < a.size; ++i) {
       // One element takes from under a microsecond to some 45 milliseconds.
@@ -15722,7 +15721,7 @@ newBuiltinModule("_numpy", (m) => {
       if (!(a instanceof NDArray) || a.ndim !== 1 || !cContig(a) || a.offset !== 0 || a.size !== a.data.length ||
           (a.dt !== D.float64 && a.dt !== D.float32) || a.dt !== x.dt || a.size !== x.size) raise(T.TypeError, "_hyp2f1_array: four dense columns of one dtype are required");
     }
-    const out = empty(x.shape, x.dt), bad = hyp2f1Array(args[0].data, args[1].data, args[2].data, x.data, out.data);
+    const out = empty(x.shape, x.dt), bad = S.hyp2f1Array(args[0].data, args[1].data, args[2].data, x.data, out.data);
     return bad < 0 ? out : BigInt(bad);
   });
   // (scipy.integrate's Runge-Kutta arithmetic, native and bit-identical to its Python loops; rk.ts, #4220)
@@ -15749,8 +15748,8 @@ newBuiltinModule("_numpy", (m) => {
     return out;
   });
   // (scipy.integrate.odeint's LSODA core, native and bit-identical to lib/scipy/_lsoda.py's port; odeint.ts, #4276)
-  OD.bindOdeint(A, (n: number) => empty([n], D.float64));
-  fn("_odeint_drive", OD.odeintDrive);
+  S.bindOdeint(A, (n: number) => empty([n], D.float64));
+  fn("_odeint_drive", S.odeintDrive);
   fn("register_scalar", (name: string, cls: any) => {
     scalarCtors[name] = cls;
     typeDtypes.set(cls, D[name]);
