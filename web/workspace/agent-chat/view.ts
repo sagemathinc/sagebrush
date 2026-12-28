@@ -331,7 +331,7 @@ function nowWords(turn: Turn, s: Said, opens: boolean): string {
   const key = s.shown;
   const t = key?.startsWith("tool:") ? Object.values(turn.tools).find((x) => `tool:${esc(String(x.call))}` === key) : undefined;
   if (!t && !key?.startsWith("think:")) return `<span class="more">Working…${liveWords(turn)}</span>`;
-  const words = s.words ??= t ? stepWords(t, true, true) : "Thinking…";
+  const words = s.words ??= t ? stepWords(t, true) : "Thinking…";
   return (opens ? `<button type="button" class="now" data-now="${key}" title="Show it">${words}</button>` : `<span class="now">${words}</span>`) + `<span class="more">${liveWords(turn)}</span>`;
 }
 /** That line, as long as its turn's node is in the page: what it says changes by itself after a while (nowShown), and a
