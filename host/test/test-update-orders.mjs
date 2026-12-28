@@ -134,7 +134,7 @@ async function order(seed, told) {
     if (runsNow() || C.isRunning(id)) wrong.push("it never comes to rest");
     C.payOwed(C.get(id));
     const log = events(), of = (m, why) => log.some((e) => e.method === "chat.receipt" && e.params.id === m.id && e.params.state === "dropped" && e.params.reason === why);
-    const notices = log.filter((e) => e.method === "chat.notice").map((e) => e.params), unsure = (m) => notices.some((n) => /may not have been|might not|couldn.t tell/.test(n.text) && (!m.host || n.wake || n.text.includes(`@friend@${m.host} `)));
+    const notices = log.filter((e) => e.method === "chat.notice").map((e) => e.params), unsure = (m) => notices.some((n) => /may not have been|might not|couldn.t tell/.test(n.text) && (!m.host || n.wake || n.not_again?.includes(m.id) && n.text.includes(`@friend@${m.host} `)));
     const waits = new Set([...(C.queued.get(id) ?? []), ...(C.ungiven.get(id)?.msgs ?? [])].map((m) => m.id));
     // (a turn the host died in, not one it stopped itself, shows as cut off: the person sees that, and can go on)
     const cut = new Set(), for_ = new Map();
@@ -181,6 +181,8 @@ if (MANY > 1) {
     async (DO, w) => { DO.gone(); DO.person(); await w.tick(); DO.away(72); await DO.update(); DO.hours(25); await DO.there(); });
   await row("one that an update cut off, and its host is taken out before it's given again: the person is told, also if only the next start can write it", "unsure",
     async (DO, w) => { DO.away(72); await w.now().give(); await DO.update(); DO.mute(); DO.unlink(true); w.now().finish(); await w.tick(); await DO.kill(); });
+  await row("…also of two such messages: both are named", "given,unsure,unsure",
+    async (DO, w) => { DO.person(); DO.away(72); DO.away(72); w.now().finish(); await w.tick(); w.now().give(); await DO.update(); DO.mute(); DO.unlink(true); w.now().finish(); await w.tick(); await DO.kill(); });
   await row("one that's tried again after a sign-in counts its day from when it came", "late",
     async (DO, w) => { DO.away(72); DO.out(); DO.finish(); await w.tick(); DO.hours(14); await DO.in(); await DO.update(); DO.hours(12); await w.tick(); if (w.now()?.give?.() !== undefined && w.sent.get("ap-0").had) throw new Error("given"); });
   for (const [words, how] of [["too old", (DO) => DO.hours(2)], ["from a host taken out", (DO) => DO.unlink(true)]]) await row(`an answer waits for its agent's program, and one behind it is dropped, ${words}: the answer is given`, words === "too old" ? "given,late" : "given,unlinked",

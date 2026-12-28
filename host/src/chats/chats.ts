@@ -652,14 +652,15 @@ export class Chats {
     const now = Date.now();
     return x.kept === undefined || now - x.kept < KEEP_MS && !(x.via.until !== undefined && x.via.until < now) ? null : "late";
   }
-  /** Those of `msgs` that may be given; the others are dropped, and the person is told of those whose host is gone. */
-  private fit(l: ConversationLog, msgs: Msg[]): { fit: Msg[]; less: boolean; drop(): void } {
+  /** Those of `msgs` that may be given. drop: the others are dropped; what it returns then tells the person. (All receipts go
+   *  before any notice: one that can't be written holds back what comes after it, and a next start goes by the receipts.) */
+  private fit(l: ConversationLog, msgs: Msg[]): { fit: Msg[]; less: boolean; drop(): () => void } {
     let less = false;
     const not: Msg[] = [];
     for (const x of msgs) if (x.lost?.length) { const still = x.lost.filter((y) => !this.unfit(y)); if (still.length < x.lost.length) { not.push(...x.lost.filter((y) => !still.includes(y))); less = true; if (still.length) x.lost = still; } }
     const why = new Map(msgs.map((x) => [x, this.unfit(x)])), of = (w: string) => msgs.filter((x) => why.get(x) === w), cut = of("unlinked");
     const fit = msgs.filter((x) => !why.get(x));
-    return { fit, less: less || fit.length < msgs.length, drop: () => { this.notAgain(l, not); this.drop(l, of("late"), "late"); this.drop(l, cut, "unlinked"); this.unlinked(l, cut.map((x) => ({ id: x.id, from: x.via!.from }))); } };
+    return { fit, less: less || fit.length < msgs.length, drop: () => { const say = this.notAgain(l, not); this.drop(l, of("late"), "late"); this.drop(l, cut, "unlinked"); return () => { say(); this.unlinked(l, cut.map((x) => ({ id: x.id, from: x.via!.from }))); }; } };
   }
   /** The person is told of messages that weren't given as their host doesn't work with this one any more. (Their ids go with
    *  it: a host killed before it's written says it at its next start.) */
@@ -669,10 +670,12 @@ export class Chats {
       this.owe(l, { notice: { unlinked: its.map((x) => x.id), text: `${n === 1 ? "A message" : `${n} messages`} from @${from} waited here, and ${n === 1 ? "wasn't" : "weren't"} given to this agent: that host doesn't work with this one any more.` } });
     }
   }
-  /** …and of those that its agent may not have got before its turn was cut off, and that can't be given again now. (Written
-   *  with each first, so that the next start says it if this one can't, and gives none again.) */
-  private notAgain(l: ConversationLog, msgs: Msg[]) {
-    for (const x of msgs) { const why = this.unfit(x); this.receipt(l, { id: x.id, state: "unread", reason: why }); this.sayNotAgain(l, x.id, x.via!.from, why); }
+  /** …and of those that its agent may not have got before its turn was cut off, and that can't be given again now. (Their
+   *  receipts first, so that the next start says it if this one can't, and gives none again; then what's returned says it.) */
+  private notAgain(l: ConversationLog, msgs: Msg[]): () => void {
+    const all = msgs.map((x) => ({ x, why: this.unfit(x) }));
+    for (const { x, why } of all) this.receipt(l, { id: x.id, state: "unread", reason: why });
+    return () => { for (const { x, why } of all) this.sayNotAgain(l, x.id, x.via!.from, why); };
   }
   private sayNotAgain(l: ConversationLog, id: string, from: string, why: unknown) {
     this.owe(l, { notice: { not_again: [id], text: `A message from @${from} may not have been read before its turn was cut off. It isn't given again: ${why === "late" ? "it's too old by now" : "that host doesn't work with this one any more"}.` } });
@@ -687,7 +690,7 @@ export class Chats {
     if (!of.less && !behind.less && !over.length) return;
     if (u) u.msgs = of.fit;
     if (rest.length) this.queued.set(chat, rest); else this.queued.delete(chat);
-    this.drop(l, over, "said_again"); of.drop(); behind.drop();
+    this.drop(l, over, "said_again"); const say = [of.drop(), behind.drop()]; for (const x of say) x();
     if (u && had && !(u.failed ? this.toTry(chat).length || rest.length : u.msgs.length)) {
       this.ungiven.delete(chat);
       this.owe(l, { event: { turn_id: u.turn, agent: l.meta.agent, event: { type: "model_prep", state: "failed", program: u.program, step: "back", text: "Nothing is left of what this was for" } } });
@@ -1326,7 +1329,7 @@ export class Chats {
       if (!handed && live()) {
         const f = this.fit(l, msgs);
         if (f.less) {
-          msgs = f.fit; f.drop();
+          msgs = f.fit; f.drop()();
           if (this.running.get(chat)?.id === turnId) this.its.set(chat, msgs);
           if (!msgs.length) { nothing = true; throw new Error("nothing is left of it"); }
           const was = made; text = was && text.includes(was) ? text.replace(was, () => make()) : make();
@@ -1517,7 +1520,7 @@ export class Chats {
     if (!this.endings.get(chat)!.goesOn(l.meta.agent, on.turn)) { this.on.delete(chat); this.tidyWaits(l); return false; }
     // (what it would give again may be too old by now: with nothing left of that, it doesn't)
     const old = on.lost?.filter((x) => this.unfit(x)) ?? [];
-    if (old.length) { this.notAgain(l, old); on.lost = on.lost!.filter((x) => !old.includes(x)); }
+    if (old.length) { this.notAgain(l, old)(); on.lost = on.lost!.filter((x) => !old.includes(x)); }
     if (old.length && !on.lost!.length) { this.on.delete(chat); this.tidyWaits(l); return false; }
     if (!q?.length || q[0].command || on.lost) this.goAfter(l, on);
     return this.running.has(chat);
