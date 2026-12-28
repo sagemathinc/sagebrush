@@ -4344,8 +4344,36 @@ export function createNotebook(root, opts = {}) {
     }
     return out;
   };
-  const outputKey = (outs = [], numbered = reactive()) => sortedJSON(numbered ? outs.map((o) =>
-    o.output_type === "execute_result" ? { ...o, execution_count: null } : o) : outs);
+  // Compare what a notebook shows, without changing the outputs saved to disk.
+  // Jupyter may split a text into lines and one stream into several messages.
+  // JSON arrays (including +json displays) and traceback lines are data.
+  function outputKey(outs = [], numbered = reactive(), svg) {
+    const outputs = [];
+    for (const { id, transient, ...o } of outs) {
+      if (numbered) {
+        if (o.output_type === "execute_result") o.execution_count = null;
+        else delete o.execution_count;
+      }
+      if (o.data) {
+        o.metadata ??= {};
+        o.data = Object.fromEntries(Object.entries(o.data).map(([mime, value]) => {
+          const v = Array.isArray(value) && !isJsonMime(mime) ? joinText(value) : value;
+          return [mime, svg && mime === "image/svg+xml" && typeof v === "string" ? svg(v) : v];
+        }));
+      }
+      if (!o.data && o.metadata && !Object.keys(o.metadata).length) delete o.metadata;
+      if (Array.isArray(o.text)) o.text = joinText(o.text);
+      if (o.output_type === "stream" && !o.metadata) {
+        const last = outputs.at(-1);
+        if (last?.output_type === "stream" && !last.metadata && last.name === o.name) {
+          last.text += o.text;
+          continue;
+        }
+      }
+      outputs.push(o);
+    }
+    return sortedJSON(outputs);
+  }
   // (the numbers JSON doesn't keep marked in the attachments and the metadata (src/exact-json.ts), so that they are
   //  compared and merged exactly, and an attachment's never as a change of the metadata, where its notes are)
   const cellKey = (c) => ({ code: c.code ?? "", attachments: markedAttachments(c), outputs: outputKey(c.outputs ?? []), type: cellType(c), metadata: JSON.stringify(exactMetadata(c.metadata)), ms: c.ms ?? null });
@@ -5158,7 +5186,12 @@ export function createNotebook(root, opts = {}) {
       // (`ranAs`: an interpreter taken back from an earlier page: a cell is as it ran only if it would be sent as the same
       // code, in the same language)
       const ran = kernel.ran ?? new Set(), as = kernel.ranAs, r = engine();
-      r.load({ fresh: as ? { has: (id) => ran.has(id) && (as(id, mode, r.effective(id)) || (ran.delete(id), false)) } : ran });
+      // Until analysis knows the dependencies, even matching results may read a changed cell.
+      const pending = as ? cells().filter((c) => ran.has(c.id) && c.out.firstChild) : [];
+      for (const c of pending) c.el.classList.add("stale");
+      r.load({ fresh: as ? { has: (id) => ran.has(id) && (as(id, mode, r.effective(id)) || (ran.delete(id), false)) } : ran }).then(() => {
+        for (const c of pending) if (kernel?.ran === ran && ran.has(c.id) && !r.stale.has(c.id) && !r.errors.has(c.id)) c.el.classList.remove("stale");
+      });
     }
     seedTimes();
     emit("budget", budget); // (after: a listener may ask for the engine)
@@ -5213,6 +5246,7 @@ export function createNotebook(root, opts = {}) {
     // store without it (a page's local store before the journal, the embed's memory store: no sync), which keeps the
     // older rule: theirs, and this one in a copy)
     const merge = keepLocal ? store?.mergeText : undefined;
+    const replacedOutputs = [];
     shown.remoteSeen++;
     loading = true;
     const base = keepLocal ? shown.synced?.cells ?? null : null;
@@ -5373,6 +5407,7 @@ export function createNotebook(root, opts = {}) {
             setHostOutputs(c, remoteMark); // (theirs, with their mark, set before they are drawn)
             c.excluded = false;
             loadOutputs(c.out, rc.outputs);
+            replacedOutputs.push(c.id);
             c.ranText = rc.code ?? "";
             markEdited(c);
             if (opts.staleOnLoad) { markStale(c); kernel?.reactive?.staleFromElsewhere(c.id); }
@@ -5450,7 +5485,7 @@ export function createNotebook(root, opts = {}) {
     // (a mode from there that the reactive notebook takes, out of R, with no scheduler yet: started, as load does it)
     if (reactive() && !kernel.reactive) reactiveLoad(); else reactiveSync(!!opts.holdRemote?.());
     seedTimes(); // (cells new from there)
-    emit("remote", doc);
+    emit("remote", doc, replacedOutputs);
     return !dirty;
   }
   // Replace the cells with a document's (TimeTravel's revert): matched by id
@@ -5627,15 +5662,8 @@ export function createNotebook(root, opts = {}) {
       }
       return new XMLSerializer().serializeToString(doc);
     };
-    // (a text as a file may have it, a list of its lines, joined)
-    const joined = (o) => {
-      const r = { ...o };
-      if (Array.isArray(o.text)) r.text = joinText(o.text);
-      if (o.data) r.data = Object.fromEntries(Object.entries(o.data).map(([k, v]) => [k, Array.isArray(v) && !isJsonMime(k) ? joinText(v) : v]));
-      return r;
-    };
-    // (without execution counts: a loaded result has the file's, one computed here none)
-    const whole = (c) => outputKey(saveOutputs(c.out).map(joined).map((o) => (typeof o.data?.["image/svg+xml"] === "string" ? { ...o, data: { ...o.data, "image/svg+xml": ids(o.data["image/svg+xml"]) } } : o)), true);
+    // A loaded result has the file's count, one computed here none.
+    const whole = (c) => outputKey(saveOutputs(c.out), true, ids);
     const before = new Map(cells().filter((c) => c.type === "code").map((c) => [c.id, [outputText(c.out), whole(c), outputText(c.out, HTML_TEXT_MAX, false), outputText(c.out, Infinity, false)]]));
     const ready = new Promise((resolve) => { const off = kernel.on("ready", () => { off(); resolve(); }); });
     kernel.restart();
@@ -5754,6 +5782,7 @@ export function createNotebook(root, opts = {}) {
     /** `doc` with its file images embedded as Jupyter's {mime: base64}, from the bytes loaded (imagesReady first), and
      * the names of any that couldn't be (image-store.ts embedAttachmentsWith): for an export that leaves this browser. */
     embedImages: (doc) => embedAttachmentsWith(doc, fileFolder, (p) => imageUrls?.bytes(p) ?? null),
+    resultKey: (c) => outputKey(c.out ? cellOutputs(c) : c.outputs ?? [], true),
     get kernel() { return kernel; },
     get mode() { return mode; },
     get meta() { return meta; },
