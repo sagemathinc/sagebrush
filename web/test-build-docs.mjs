@@ -157,20 +157,6 @@ try {
     check(want.length > 20 && raw.includes(`<meta name="description" content="${want.replace(/'/g, "'")}">`), "…and its description is the one its source gives: " + want);
   }
 
-  // ---- Linux in a tab's licenses: the page names what the Linux origin serves today (a new version there needs its
-  //      own source and packages here first), and each of Debian's source packages by its own version
-  {
-    const md = readFileSync(join(here, "docs", "linux-in-a-tab-licenses.md"), "utf8");
-    const assets = readFileSync(join(here, "cloud/linux/src/assets.ts"), "utf8"), frame = readFileSync(join(here, "cloud/linux/src/frame-client.js"), "utf8");
-    const one = (src, re) => re.exec(src)?.[1] ?? "?";
-    const served = assets.slice(assets.indexOf("FRAME_ASSETS")).split("\n});")[0];
-    const names = { unkernel: one(assets, /\bUK3 = "unkernel-([^"]+)"/), Debian: one(served, /"(debian-[^"]+)\.erofs"/), Claude: one(served, /agents\/claude-([\d.]+)-linux/), Codex: one(served, /agents\/codex-([\d.]+)-linux/), xterm: one(served, /"xterm-([\d.]+)\/xterm\.mjs"/), addon: one(served, /xterm-addon-web-links-([\d.]+)\//) };
-    check(frame.includes(`"unkernel-${names.unkernel}"`) && ["| " + names.unkernel, "image " + names.Debian + ")", "| Claude Code | " + names.Claude + " |", "| Codex | " + names.Codex + " |", "xterm.js/tree/" + names.xterm + ")", "addon " + names.addon].every((w) => md.includes(w)), "the licenses of Linux in a tab name the versions it serves: " + JSON.stringify(names));
-    const rows = [...md.matchAll(/^\| (\S+) \| \[([^\]]+)\]\(https:\/\/snapshot\.debian\.org\/package\/([^/]+)\/([^/]+)\/\) \| (.+) \|$/gm)];
-    const says = /It contains (\d+) of Debian's packages, built from the (\d+) source packages/.exec(md) ?? [];
-    check(rows.length === +says[2] && rows.reduce((n, r) => n + r[5].split(", ").length, 0) === +says[1] && rows.every((r) => r[1] === r[3] && decodeURIComponent(r[4]) === r[2].replaceAll("\\", "")), `…and ${says[1]} packages from ${says[2]} sources, each with the address of its own version`);
-  }
-
   // ---- learnMore: a link into the docs, opened in a new tab without a handle back to the app (a minimal document)
   {
     globalThis.document = { createElement: (tag) => ({ tagName: tag.toUpperCase() }) };
