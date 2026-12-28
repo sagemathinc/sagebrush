@@ -2820,20 +2820,26 @@ class ArrayInterface {
 function arrayMethod(x: any): any {
   if (x === null || typeof x !== "object" || x instanceof NDArray || x instanceof DType || isRational(x) || pyScalar(x) !== null) return undefined;
   if (Array.isArray(x) && (Obj.typeOf(x) === T.list || Obj.typeOf(x) === T.tuple)) return undefined;
-  let spec;
-  try {
-    spec = Obj.getattr(x, "__array_interface__", NO_ATTR);
-  } catch (e) {
-    if (!Obj.isinstance(e, T.AttributeError)) throw e;
-    spec = NO_ATTR;
-  }
+  // (a property or a __getattr__ that raises AttributeError: the object has none, as NumPy looks both names up)
+  const own = (name: string) => {
+    try {
+      return Obj.getattr(x, name, NO_ATTR);
+    } catch (e) {
+      if (!Obj.isinstance(e, T.AttributeError)) throw e;
+      return NO_ATTR;
+    }
+  };
+  const spec = own("__array_interface__");
   if (spec !== NO_ATTR) return new ArrayInterface(spec);
-  const m = Obj.getattr(x, "__array__", NO_ATTR);
+  const m = own("__array__");
   return m === NO_ATTR ? undefined : m;
 }
 function hasArrayProtocol(x: any): boolean {
   return arrayMethod(x) !== undefined;
 }
+// (the dtype of a NumPy array or number; null for anything else)
+const npDt = (x: any): DType | null => (x instanceof NDArray ? x.dt
+  : x instanceof Obj.PrimBox || x instanceof Obj.FloatBox || x instanceof PyComplex || (x !== null && typeof x === "object" && x.$npscalar !== undefined) ? scalarDt(Obj.typeOf(x)) ?? null : null);
 // (a list or tuple whose type isn't exactly list or tuple, with __array__)
 function protocolSeq(x: any): boolean {
   const t = Obj.typeOf(x);
@@ -12505,7 +12511,13 @@ function flatArray(f: FlatIter): FlatBase {
 const nestedBufferType = (x: any): boolean => x !== null && typeof x === "object" && !(x instanceof Obj.FloatBox) && bufferItems(x) !== null;
 const unflat = (x: any): any => (x instanceof FlatIter ? flatArray(x) : x);
 // (an operand or a value: a .flat as its array, another sequence as its items)
-const asOperand = (x: any): any => (x instanceof FlatIter ? flatArray(x) : otherSeqItems(x) ?? x);
+// (a matrix or vector of Sage's makes its array itself, one of objects too)
+const meetsNumPy = (x: any): boolean =>
+  x !== null && typeof x === "object" && !anyArray(x) && x.$npscalar === undefined && Obj.lookupType(Obj.typeOf(x), "_meets_numpy") !== undefined;
+const asOperand = (x: any): any =>
+  x instanceof FlatIter ? flatArray(x)
+  : meetsNumPy(x) ? ownArray(x, true)
+  : otherSeqItems(x) ?? x;
 // (a sequence of a class of Sage's: a vector, a partition)
 const sageSeq = (o: any): boolean => {
   if (o === null || typeof o !== "object" || o instanceof NDArray || !(Array.isArray(o) ? (o as any).$cls !== undefined : isOtherSeq(o))) return false;
@@ -12535,8 +12547,9 @@ const rationalList = (x: any): any => {
 // (an object with an array of its own, asked for it once: one of objects has the object loop)
 const givesArray = (x: any): boolean => x !== null && typeof x === "object" && !anyArray(x) && !Array.isArray(x) && !(x instanceof Obj.FloatBox) && pyScalar(x, true) === null && !strLike(x) && arrayMethod(x) !== undefined;
 const arithOperand = (x: any): any => {
-  if (sageSeq(x) || givesArray(x)) return fromPy(x, null, undefined, true);
-  const v = rationalList(asOperand(x));
+  const own = asOperand(x);
+  if (own === x && (sageSeq(x) || givesArray(x))) return fromPy(x, null, undefined, true);
+  const v = rationalList(own);
   return Array.isArray(v) && v !== x ? fromPy(v, null, undefined, true) : v;
 };
 // (a list's items are those of the array NumPy makes of it: Python's numbers where that is one of numbers, so that a list
@@ -12620,7 +12633,7 @@ const objMatmul = (x: any, y: any): any => {
   return one && last ? out.data[0] : out;
 };
 // (o in a @ o or o @ a, read once: another sequence as the array NumPy makes of it)
-const matmulSeq = (o: any): any => (sageSeq(o) || isOtherSeq(o) ? arithOperand(o) : matmulOperand(o, false));
+const matmulSeq = (o: any): any => (meetsNumPy(o) || sageSeq(o) || isOtherSeq(o) ? arithOperand(o) : matmulOperand(o, false));
 const unsupportedInput = (op: string): never => raise(T.TypeError, `ufunc '${op}' not supported for the input types, and the inputs could not be safely coerced to any supported types according to the casting rule ''safe''`);
 const noMethod = (op: string, x: any): never => raise(T.TypeError, `loop of ufunc does not support argument 0 of type ${typeName(x)} which has no callable ${op} method`);
 // (a ufunc of one such object array: Python's operator or function, else the element's method of the ufunc's name)
@@ -16034,6 +16047,35 @@ newBuiltinModule("_numpy", (m) => {
   fn("is_rational", (x: any) => isRational(x));
   // (whether x is a Python int NumPy makes an object of; sage: and this a session of Sage's)
   fn("object_int", (x: any, sage: any = false) => objectInt(x) && (!sage || sageInts()));
+  // (an operator of Sage source beside a literal of it, on the side given: Sage's Integer and its real numbers stand for
+  // arrays of no dimensions, as a Rational does: int64 and float64, never "weak". Only a smaller type, uint64 or float32
+  // beside one tells the difference. A NumPy integer on the right of an Integer comes into ZZ)
+  let float64: any;
+  O.SAGE_NP.read = (a: any, b: any, side: number, inplace: boolean) => {
+    // (a float64 takes in either as it is: most often one, in a loop)
+    float64 ??= scalarCtors.float64;
+    if ((a !== null && a.$cls === float64) || (b !== null && b.$cls === float64)) return null;
+    const da = npDt(a), db = npDt(b);
+    if ((da === null) === (db === null)) return null;
+    const left = da !== null, dt = (da ?? db)!, x = left ? a : b, s = left ? b : a, array = x instanceof NDArray;
+    if (!(side & (left ? 2 : 1)) || (inplace && left && array)) return null;
+    if (!left && !array && dt.isInt && (typeof s === "bigint" || Number.isInteger(s))) return [a, x.$v];
+    if (dt === D.float64 || dt === D.int64 || dt === D.complex128 || !"iufc".includes(dt.kind)) return null;
+    let v: number, to: DType;
+    if (typeof s === "number" && Number.isInteger(s)) [v, to] = [s, D.int64];
+    // (one past 2^53 beside a float32: both go to float64)
+    else if (typeof s === "bigint" && !dt.isInt && Number.isFinite(Number(s))) [v, to] = [Number(s), D.float64];
+    else if (s instanceof Obj.FloatLayout && Obj.typeOf(s).$mro.some((c: any) => c.$name === "RealNumber" || c.$name === "RealDoubleElement"))
+      [v, to] = [toNum(s.$v), D.float64];
+    else return null; // (an int no double holds: refused beside a smaller type, as an int)
+    // (np.float32 on the right takes in what Sage's number is)
+    if (!left && !array) return null;
+    let strong: any;
+    // (s = 0; s += x makes a new s: never an array to write into)
+    if (array && !inplace) (strong = empty([], to)).data[0] = v;
+    else strong = pyScalarOf(to, [v], 0);
+    return left ? [a, strong] : [strong, b];
+  };
   // (a Rational q on the right of a NumPy scalar x, as the NumPy scalar its array holds. Two integers: exactly, in 64
   // bits. Otherwise the float64 loop, each operand rounded to a double, its floating-point errors reported. null where
   // the caller goes on: a complex x, whose array takes q, and a q past int64, whose own operator answers)

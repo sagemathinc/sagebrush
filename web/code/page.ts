@@ -20,6 +20,7 @@ import { tokensOf, drawTokens } from "./tokens";
 import { langOf, type Lang } from "./langs";
 import { EDIT_BYTES, editableOf } from "./edit";
 import { codeUrl } from "./url";
+import { aboutUrl } from "../workspace/about-url";
 import { keepView, viewToRestore } from "../workspace/view-state";
 
 export const CODE = { openBytes: 4 * 2 ** 20, editBytes: EDIT_BYTES, viewBytes: 2 ** 20, liveBytes: 256 * 1024, saveMs: 600 };
@@ -106,7 +107,7 @@ export async function mount(root: HTMLElement, host: Host): Promise<void> {
   fileBtn.setAttribute("aria-haspopup", "menu"); menu.hidden = true; menu.setAttribute("role", "menu");
   menuWrap.append(fileBtn, menu);
   // (Sagebrush, then the file's name, beside the corner Files button, as on the notebook, board and LaTeX pages)
-  const home = el("a", "code-home", "Sagebrush") as HTMLAnchorElement; home.href = "/?home"; home.title = "About Sagebrush, and where to start";
+  const home = el("a", "code-home", "Sagebrush") as HTMLAnchorElement; home.href = aboutUrl(); home.title = "About Sagebrush, and where to start";
   home.onclick = (ev) => { if (ev.button || ev.metaKey || ev.ctrlKey || ev.shiftKey || ev.altKey) return; ev.preventDefault(); void leave(home.href); };
   // (✕: back to the notebook page, which opens the last notebook; what was typed here saved first)
   const close = el("button", "code-close", "✕"); close.title = "Close this file"; close.setAttribute("aria-label", "Close");
