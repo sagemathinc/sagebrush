@@ -115,6 +115,26 @@ await suite(async ({ ev, seen, until, send, press, kernels, left, row, nb, cell,
   await press(inBook("n1.ipynb", "Open"));
   ok("NM-board", await seen(`!document.body.classList.contains("board-on") && !!${nb} && ${nb}.getBoundingClientRect().width > 0`, 5000), "opened from Activity with the board over it: the board goes");
 
+  // ---- on a phone, one touch on a cell's text, another cell chosen before: the cursor is in it, and nothing covers it
+  await send("Emulation.setDeviceMetricsOverride", { width: 402, height: 874, deviceScaleFactor: 1, mobile: true });
+  await send("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 5 });
+  await sleep(500);
+  const touched = [];
+  for (const part of [0.1, 0.5, 0.9]) {
+    await ev(`(${cell("first")}.querySelector("textarea").focus(), true)`);
+    await sleep(100);
+    const at = await ev(`(() => { const t = ${cell("after")}.querySelector("textarea"); t.scrollIntoView({ block: "center" }); const b = t.getBoundingClientRect(); return { x: b.left + b.width * ${part}, y: b.top + 12 }; })()`);
+    await send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [at] });
+    await sleep(60);
+    await send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+    await sleep(300);
+    touched.push(await ev(`(() => { const c = ${cell("after")}, t = c.querySelector("textarea"), b = t.getBoundingClientRect(), h = c.querySelector(".head"); return { cursor: document.activeElement === t, tools: getComputedStyle(h).visibility === "visible" && h.getBoundingClientRect().top >= b.bottom, free: [0.1, 0.5, 0.9].every((x) => c.querySelector(".ed").contains(document.elementFromPoint(b.left + b.width * x, b.top + 12))) }; })()`));
+  }
+  ok("NM-touch", touched.every((x) => x.cursor && x.tools && x.free), "on a phone: one touch at the left, the middle or the right of a cell's text puts the cursor in it, its controls under it", touched);
+  await send("Emulation.setTouchEmulationEnabled", { enabled: false });
+  await send("Emulation.setDeviceMetricsOverride", { width: 1600, height: 900, deviceScaleFactor: 1, mobile: false });
+  await sleep(300);
+
   // ---- signed out in another tab just after a new chat on the host had its first message, its notebook left behind
   const was = await current();
   await press(`document.querySelector("#new")`);

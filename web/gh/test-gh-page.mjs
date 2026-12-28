@@ -258,7 +258,21 @@ try {
   await ev(`(document.querySelector("#nbmoreb").click(), [...document.querySelectorAll("#nbmore button")].find((b) => b.textContent === "Edit cells").click()), 1`);
   await choose(1);
   const tools = await ev(`({ all: ${box(".body", 1)}, head: ${box(".head", 1)}, add: ${box(".adder", 1)}, next: (() => { const b = document.querySelectorAll("#nb .cell")[2].getBoundingClientRect(); return { t: b.top }; })() })`);
-  ok((await editing()) === "addend,adder,head" && tools.head.t >= tools.all.b - 1 && tools.add.t >= tools.head.b - 1 && tools.next.t >= tools.add.b - 1, "after \"Edit cells\": the chosen cell's controls, then + Code and + Text, each in a line of its own under the cell", { tools, shown: await editing() });
+  ok((await editing()) === "addend,adder,adder,head,head,head" && tools.head.t >= tools.all.b - 1 && tools.add.t >= tools.head.b - 1 && tools.next.t >= tools.add.b - 1, "after \"Edit cells\": each cell's controls, then + Code and + Text, each in a line of its own under the cell", { tools, shown: await editing() });
+  // (one touch on a cell's text puts the cursor there, another cell chosen before: nothing moves away from the finger)
+  await send("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 5 });
+  const touched = [];
+  for (const part of [0.1, 0.5, 0.9]) {
+    await choose(0);
+    const at = await ev(`(() => { const t = document.querySelectorAll("#nb .cell")[1].querySelector("textarea"); t.scrollIntoView({ block: "center" }); const b = t.getBoundingClientRect(); return { x: b.left + b.width * ${part}, y: b.top + 12, top: b.top }; })()`);
+    await send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x: at.x, y: at.y }] });
+    await sleep(60);
+    await send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+    await sleep(400);
+    touched.push(await ev(`(() => { const t = document.querySelectorAll("#nb .cell")[1].querySelector("textarea"); return document.activeElement === t && Math.abs(t.getBoundingClientRect().top - ${at.top}) < 2; })()`));
+  }
+  await send("Emulation.setTouchEmulationEnabled", { enabled: false });
+  ok(touched.every((x) => x === true), "…and one touch at the left, the middle or the right of a cell's text puts the cursor in it", touched);
   await ev(`(document.querySelector("#nbmoreb").click(), [...document.querySelectorAll("#nbmore button")].find((b) => b.textContent === "Done editing cells").click()), 1`);
   ok((await editing()) === "", "…till \"Done editing cells\"", await editing());
   // (its code is there to change and run all the same: only adding, moving and deleting cells wait for "Edit cells")

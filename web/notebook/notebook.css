@@ -75,6 +75,12 @@
 .sbnb .cell .adder button { padding: 1px 10px; font-size: 12px; border-radius: 12px; box-shadow: 0 1px 3px rgba(0,0,0,.12); }
 .sbnb .cell:hover > .adder { visibility: visible; }
 @media (hover: none) { .sbnb .cell.active > .adder { visibility: visible; } }
+/* (a touch screen: a cell's toolbar only shows once the cell is touched, so it is in the space under the cell, beside
+   + Code and + Text: at the top it covered the first line, and came between the finger and the text) */
+@media (hover: none) and (pointer: coarse) {
+  .sbnb .cell .head { top: auto; bottom: -6px; }
+  .sbnb .cell .head select { max-width: 78px; }
+}
 /* (not below the last cell: the notebook's own + Code + Text is right there: William's H10) */
 .sbnb .cell:last-child > .adder { display: none; }
 .sbnb .cell.dragging { opacity: .4; }

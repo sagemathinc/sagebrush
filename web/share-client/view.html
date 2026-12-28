@@ -78,8 +78,8 @@
     #nb .cell:not(.markdown):not(.raw) .codefold { display: block; min-height: 32px; margin: 0; padding: 4px; border: 0; background: none; color: var(--accent); font-size: 13px; text-decoration: underline; cursor: pointer; }
   }
   /* (and there a cell has the whole width: its count and Run share the line under its result. What edits cells, a cell's
-     controls and "+ Code", "+ Text", shows only after "Edit cells" in the "…" menu, in lines of its own under the cell,
-     over nothing) */
+     controls and "+ Code", "+ Text", shows only after "Edit cells" in the "…" menu, in lines of its own under each cell,
+     over nothing: under the chosen one alone, the next cell moved up as it was touched, away from the finger) */
   #editcells { display: none; }
   @media screen and (max-width: 640px) {
     body { padding-left: 12px; padding-right: 12px; }
@@ -96,9 +96,9 @@
     :is(#nb, #histview) .out pre.txt { padding: 3px 4px; }
     :is(#nb, #histview) .out figure.plot { margin: 6px 0; }
     #nb .cell .head, #nb .cell .adder, #nb:not(.editing) .addend { display: none; }
-    #nb.editing .cell.active .head { position: static; display: flex; grid-row: 2; justify-self: end; visibility: visible; margin-top: 4px; }
-    #nb.editing .cell .head :is(button, select) { min-width: 40px; min-height: 40px; font-size: 14px; }
-    #nb.editing .cell.active:not(:last-child) > .adder { position: static; display: flex; grid-row: 3; justify-content: center; visibility: visible; margin-top: 6px; transform: none; }
+    #nb.editing .cells .cell .head { position: static; display: flex; grid-row: 2; justify-self: end; visibility: visible; margin-top: 4px; }
+    #nb.editing .cells .cell .head :is(button, select) { min-width: 40px; max-width: none; min-height: 40px; font-size: 14px; }
+    #nb.editing .cells .cell:not(:last-child) > .adder { position: static; display: flex; grid-row: 3; justify-content: center; visibility: visible; margin-top: 6px; transform: none; }
     #nb.editing .cell .adder button { min-height: 36px; padding: 1px 14px; border-radius: 18px; }
   }
   /* (the history player: under the bar, while a published edit history plays) */
