@@ -1,0 +1,158 @@
+# np.save and np.load (strings, Fortran order, byte orders, malformed files), np.savez, np.savez_compressed and NpzFile,
+# np.choose, np.unique_all and its three siblings, compared with NumPy by numpy-tests/run.py.
+# Not compared, as Sagebrush differs: arrays of objects (saved as a pickle by NumPy, refused here), the type of a
+# memory-mapped array, the order of np.unique_values and np.unique(sorted=False) (NumPy's isn't sorted; ours is), and strings
+# in the other byte order (held in the machine's own here).
+import base64
+import io
+import os
+import tempfile
+import warnings
+import numpy as np
+
+warnings.simplefilter("ignore")
+A = np.array
+
+
+def show(tag, f):
+    try:
+        r = repr(f())
+    except Exception as e:
+        r = "%s: %s" % (type(e).__name__, e)
+    print(tag, "->", r.replace("\n", " "))
+
+
+def trip(a):
+    b = io.BytesIO()
+    np.save(b, a)
+    b.seek(0)
+    r = np.load(b)
+    return r, r.dtype, r.shape, r.flags.c_contiguous, r.flags.f_contiguous, r.flags.writeable, b.getvalue()[:256]
+
+
+U = A([["b", "a", "x"], ["d", "c", "yy"]])
+for a in (U, np.asfortranarray(U), A(["", "a\0b", "\u00e9\U0001f600"]), A("ab"), np.zeros((0, 2), "U3"), A(3.5), np.asfortranarray(np.ones((2, 3))),
+          np.arange(12).reshape(3, 4)[:, ::2], np.arange(6).reshape(2, 3).T, A([1, 2], ">i4"), A([1 + 2j]), A([True, False]), A([], "f4"),
+          np.zeros((3, 0)), A([2**40], "u8"), A([1.5, -0.0, np.nan], "f4"), np.zeros((1,) * 5), [1, 2], 7, np.matrix([[1, 2]])):
+    show("save", lambda: trip(a))
+
+
+def raw(head, body=b"", version=1):
+    if isinstance(head, str):
+        head = head.encode()
+    return io.BytesIO(b"\x93NUMPY" + bytes([version, 0]) + len(head).to_bytes(2 if version == 1 else 4, "little") + head + body)
+
+
+def head(descr="<i4", fortran=False, shape=(2,)):
+    return "{'descr': %r, 'fortran_order': %r, 'shape': %r, }" % (descr, fortran, shape)
+
+
+two = b"\1\0\0\0\2\0\0\0"
+for tag, f in (("plain", raw(head(), two)), ("version 2", raw(head(), two, 2)), ("version 3", raw(head(), two, 3)), ("version 4", raw(head(), two, 4)),
+               ("strings", raw(head("<U1", True, (2, 2)), "abcd".encode("utf-32-le"))), ("short", raw(head(), two[:5])), ("longer", raw(head(), two + b"x")),
+               ("no header", raw(b"")), ("not a dict", raw("[1]")), ("keys", raw("{'descr': '<i4'}")), ("syntax", raw("{'descr': ")),
+               ("shape list", raw("{'descr': '<i4', 'fortran_order': False, 'shape': [2]}", two)), ("shape float", raw(head(shape=(2.,)), two)),
+               ("order", raw("{'descr': '<i4', 'fortran_order': 1, 'shape': (2,)}", two)), ("python 2", raw("{'descr': '<i4', 'fortran_order': False, 'shape': (2L,), }", two)),
+               ("descr", raw(head("<q9"), two)), ("objects", raw(head("|O"), two)), ("big header", raw(head() + " " * 11000, two)),
+               ("scalar", raw(head(shape=()), two[:4])), ("empty", io.BytesIO(b"")), ("text", io.BytesIO(b"hello world")), ("cut", io.BytesIO(b"\x93NUMPY\1\0"))):
+    show("load " + tag, lambda: np.load(f))
+show("load big header allowed", lambda: np.load(raw(head() + " " * 11000, two), max_header_size=20000))
+show("load encoding", lambda: np.load(raw(head(), two), encoding="utf8"))
+b = io.BytesIO()
+np.save(b, A([1]))
+np.save(b, U)
+b.seek(0)
+show("load, one after another", lambda: (np.load(b), np.load(b), b.read()))
+
+
+def pack(f, *args, **named):
+    b = io.BytesIO()
+    f(b, *args, **named)
+    b.seek(0)
+    return np.load(b)
+
+
+for f in (np.savez, np.savez_compressed):
+    z = pack(f, A([1, 2]), U, x=np.arange(4000) % 3, **{"\u00e9": A(2.5)})
+    show("npz", lambda: (z, z.files, len(z), list(z), "x" in z, "x.npy" in z, "q" in z, z["arr_0"], z["arr_1.npy"], z["\u00e9"], z["x"].sum(), z.f.x.shape))
+    show("npz items", lambda: [(k, v.shape) for k, v in z.items()])
+    show("npz get", lambda: (z.get("q", 5), z.get("x").size, list(z.keys())[:2], len(list(z.values()))))
+    show("npz no key", lambda: z["q"])
+    show("npz no attribute", lambda: z.f.q)
+    show("npz name taken", lambda: pack(f, 1, arr_0=2))
+    show("npz none", lambda: pack(f))
+    show("npz many", lambda: pack(f, *range(7)))
+    c = io.BytesIO()
+    f(c, x=np.zeros(20000))
+    print("npz compressed", len(c.getvalue()) < 2000)
+Z1 = base64.b85decode(('P)h>@EdT%j2mk;8Apn%^J-7e=|NsC0|NjX96aa2vZDn&VZg6=401yC>000000000^000000001+>=)`A5Xs0;#!#)El3JWxq;934ZWC&xuA`uy'
+              'mS0p-l$aNvUzCyx5_e0?DNY577iT0EqyqUGMmm~03bhIp0Ioy^28JXcPG*1r08mQ<1T6pn2nYZG03iTWdyyCa|NsC0|Ns9602BbjsV;7Cc>w?r'
+              '0H6Q>0000008sz{000000GsR=>KhQr$WX>mt)7xvoLr=CrJ!z;X`!y8pq`drR8o|f7oT60k_r+JDJo3`3KwT27Ni2X8b&$_Mw&VbwF=||E=C3j'
+              'V2096P?`lw0{~D<0|YGq000O8001EX%9C&d|NsC0|NsC02>=uTVRCX`FfMLzc>w?r0H6Q>0000008an_000000GsR=>KhQr$WX>mt)7xvoLr=C'
+              'rJ!z;W}&X5pq`drR8o|f7oT60k_r-cOUx-w1&SAEBo?Fs`5GoVnmP)#3KRe?1{CnY9?EclP#g{bP)h*<Edwn8000O8001EXl<hsYP5=M^kN^Mx'
+              '2><{90000000000fB^si003@bZDn&VZg6=}O928c11$gm2nYZG03iTWdyyAW0001>0000600000000000001h0f_(r0K=&+Zg6=}O928c11$gm'
+              '00;m803iU%lW+r10001>0000900000000000001h0TKZK0AX@+Uob9iaCuNm1qJ{B000930|24`005i;00000'))
+Z2 = base64.b85decode(('BO!PSP)h>@6aWAK001)uoL$afi_wGt004vl000F5004L{Zg6>%PE}1%Spfic0DC87WpiV4CpsV}JZUl~EFdRlZ*p{UVQyb<a%5$4CpsWTVQh0{'
+              'EFdRyXkl<=CpsV~GAt=9AblVpARr(hARr(hARr(hARr(hARr(hARr(hARr(hARr(hARr(hARr(hARr(hARr(hARr(hARr(hARr0_00sb1O9KQH'
+              '0000005b)gU52I*HU$6x00jU500;m80B&z|WiE7hbZBL4Y;RCY0Rj{Q6aWAK001)uoL$afi_wGt004vl000F50000000000004ji00000crI>m'
+              'c~DCM0u%!j0000005b)gU52I*HU$6x00jU500;m800000000000Du9f0001PZ**lYba-@7O9ci10000200IDM0002e000090AV0wZ*6U5Zgc'))
+with np.load(io.BytesIO(Z1)) as z:
+    show("NumPy's own archive", lambda: [(k, v) for k, v in z.items()])
+z = np.load(io.BytesIO(Z2[4:]))
+show("another archive", lambda: (z.files, z["x"], z["note.txt"]))
+bad = bytearray(Z2[4:])
+bad[bad.index(b"\x93NUMPY") + 129] ^= 1
+try:
+    np.load(io.BytesIO(bytes(bad)))["x"]
+except Exception as e:
+    print("a damaged archive", str(e))
+with tempfile.TemporaryDirectory() as d:
+    p = os.path.join(d, "a")
+    np.save(p, U)
+    np.save(p + "2.npy", A([1, 2]))
+    np.savez(p, u=U)
+    print("files", sorted(os.listdir(d)))
+    show("from a file", lambda: (np.load(p + ".npy"), np.load(p + "2.npy")))
+    with np.load(p + ".npz") as z:
+        show("npz from a file", lambda: z["u"])
+    for mode in ("r", "c"):
+        r = np.load(p + "2.npy", mmap_mode=mode)
+        print("mapped", mode, r.tolist(), r.dtype, r.flags.writeable)
+    show("mapped object", lambda: np.load(io.BytesIO(open(p + "2.npy", "rb").read()), mmap_mode="r"))
+    with open(p + "3.npy", "wb") as f:
+        f.write(open(p + "2.npy", "rb").read()[:-3])
+    show("a cut file", lambda: np.load(p + "3.npy"))
+    try:
+        np.save(p + "2.npy", A([None]), allow_pickle=False)
+    except ValueError as e:
+        print("objects", e)
+try:
+    np.load("/nowhere/x.npy")
+except FileNotFoundError as e:
+    print("no file", e)
+
+I=[[0,1,2],A([1,0,-1]),A([0,5,-4]),2,A(1),A([[0],[1]]),A([True,False]),[],A([0.,1.]),A([0,1],"u1"),A([0,1],"u8"),[0.5],"a",A([[0,1,2],[2,1,0]])]
+C=[[[1,2,3],[4,5,6],[7,8,9]],[10,20,30],[A([1,2,3]),4.5,A([1j,2,3])],A([[1,2,3],[4,5,6]],"i1"),[["a","bb","c"],"zzz"],[],5,[[1,2],[3,4]],[A([True]),3],[None,1],[A([1],"f4"),1.5],[[[1],[2]],[[3],[4]]],A(3)]
+for i in I:
+    for c in C:
+        for m in ("raise","clip","wrap"): show((repr(i),repr(c)[:40],m),lambda:np.choose(i,c,mode=m))
+for m in (True,3,"x",None,0,1,2): show(("m",m),lambda:np.choose([0,5],[1,2],mode=m))
+def o(d,sh=(2,)):
+    r=np.full(sh,9,d); return (lambda x:(x is r,r))(np.choose([0,1],[[1,2],[3.7,4.7]],out=r))
+for d in "f8 i8 f4 c16 ? O i1".split(): show(("out",d),lambda:o(d))
+for s in ((3,),(1,2),(),(2,1)): show(("outs",s),lambda:o("f8",s))
+def e(m):
+    r=np.zeros(2,int); 
+    try: np.choose([0,9],[1,2],out=r,mode=m)
+    except Exception as x: return type(x).__name__,r
+    return r
+show("oute",lambda:e("raise")); show("outc",lambda:e("clip"))
+show("outl",lambda:np.choose([0,1],[1,2],out=[0,0])); show("kw",lambda:np.choose(a=[0],choices=[5])); show("m",lambda:A([0,1]).choose([5,6])); show("m2",lambda:A([0,1]).choose(5,6)); show("m3",lambda:A([0,1]).choose([5,6],None,"clip"))
+show("many",lambda:np.choose([0],[[i] for i in range(40)])); show("matrix",lambda:np.choose(np.matrix([[0,1]]),[5,6]))
+show("ro",lambda:np.choose([0,1],[1,2],out=np.broadcast_to(0,(2,))))
+X=[A([3,1,3,2]),A([[3,1],[1,2]]),A([np.nan,1,np.nan]),A(["b","a","b"]),A([]),A(5),[2,2,1],A([True,False,True]),A([-0.,0.]),A([1j,1]),A([3,None,3],object)]
+for x in X:
+    for f in (np.unique_all,np.unique_counts,np.unique_inverse): show((f.__name__,repr(x)),lambda:f(x))
+    show(("uv",repr(x)),lambda:np.sort(np.unique_values(x))); show(("us",repr(x)),lambda:np.sort(np.unique(x,sorted=False)))
+r=np.unique_all(A([1])); print(r._fields,type(r).__name__,type(r).__module__,np.unique_counts([1])._fields,np.unique_inverse([1])._fields)
+show("us2",lambda:np.unique(A([3,1,3]),return_counts=True,sorted=False)); show("us3",lambda:np.unique(A([3,1,3]),False,False,False,None,sorted=True)); show("us4",lambda:np.unique([1],False,False,False,None,True))

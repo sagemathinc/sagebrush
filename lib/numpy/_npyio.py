@@ -633,7 +633,8 @@ def _npy_read(f, allow_pickle, limit, real=False):
     if not isinstance(fortran, bool):
         raise ValueError("fortran_order is not a valid bool: %r" % (fortran,))
     try:
-        dtype = np.dtype(descr)
+        # (strings are held in the machine's byte order)
+        dtype = np.dtype("<" + descr[1:] if isinstance(descr, str) and descr[:2] == ">U" else descr)
     except TypeError as e:
         raise ValueError("descr is not a valid dtype descriptor: %r" % (descr,)) from e
     if dtype.kind == "O":
@@ -842,7 +843,7 @@ def _zip_write(f, members, deflate):
         name = name.encode("utf-8")
         crc, body = zlib.crc32(data) & 0xFFFFFFFF, data
         if deflate:
-            body = zlib.compress(data)[2:-4]
+            body = zlib._deflate(data)[2:-4]
         if at + len(body) > 0xFFFFFF00:
             raise NotImplementedError("np.savez: an archive of 4 GiB or more isn't supported yet")
         # (version 2.0, UTF-8 names, the method, midnight of January 1, 1980, as NumPy's)
