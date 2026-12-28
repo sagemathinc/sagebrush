@@ -777,6 +777,8 @@ def argument_base(f, x):
     if _s._is_padic(B) and _s._is_padic(C) and B.prime() == C.prime():
         # (Zp's series in one over Qp; the argument's precision cap stays when they are both of a kind)
         return C if C._field or not B._field else C.fraction_field()
+    if f._R._unramified and (C is _s._sa().ZZ or C is _s._sa().QQ):
+        return _s._over_numbers(B, C)
     try:
         T = common_ring(C, B)
     except Undecided:
@@ -1440,10 +1442,10 @@ def converted(x, R, prec):
             # (the same coefficients, variable and default precision: the power series that it is, if it is one)
             if (x._v if x._c else x._prec) < 0:
                 raise TypeError("%s is not a power series" % (x,))
-            return _s.Series(R, x._v, x._c, x._prec if prec is None else _s._minp(x._prec, prec))
+            return _s.Series(R, x._v, x._c, x._prec if prec is None else _s._minp(x._prec, prec), x._unsaid)
         if not any(map(_s._series_base, _under(B))) or P._name == R._name and _s._same_ring(P._base, B):
             if not x._c:
-                return _s.Series(R, 0, [], prec)  # (as Sage: O(z^n) alone is the constant 0 there)
+                return _s.Series(R, 0, [], prec, x._unsaid)  # (as Sage: O(z^n) alone is the constant 0 there)
             raise TypeError("unable to convert %s to an element of %r" % (x, R))
     if not is_number_ring(P._base):
         # (series in y over k[x] are constants where the coefficients hold k[x][y])
@@ -1464,7 +1466,7 @@ def converted(x, R, prec):
         if any(_s._series_base(T) and T._laurent for T in _under(B)):
             c = R._attempt(x)
         elif x._v >= 0 and _holds_series(B, W):
-            c = B(_s.Series(W, x._v, x._c, x._prec))  # (a power series, that B has)
+            c = B(_s.Series(W, x._v, x._c, x._prec, x._unsaid))  # (a power series, that B has)
         elif x._v >= 0 and x._prec is None and type(B).__name__ != "PolynomialRing_" and not _s._series_base(B) and holds_polynomials(B, [P._name], P._base):
             c = B(_s._sa().PolynomialRing(P._base, P._name)([0] * x._v + list(x._c)))
         if c is not None:
@@ -1481,7 +1483,7 @@ def converted(x, R, prec):
         if holds_polynomials(B, [P._name], P._base):
             r = _s.Series(R, 0, [B(_s._sa().PolynomialRing(P._base, P._name)([0] * x._v + list(x._c)))], x._prec)
         else:
-            r = _s.Series(R, x._v, [R._coefficient(c) for c in x._c], x._prec)
+            r = _with_unsaid(_s.Series(R, x._v, [R._coefficient(c) for c in x._c], x._prec), x)
     elif R._laurent:
         # (x^n*u, u with a constant term: z^n*S(u), u as the power series that it is; its O(x^k) is one of R,
         # but where u is an element of the coefficient ring)
@@ -1489,9 +1491,33 @@ def converted(x, R, prec):
         own = _s._same_ring(u._R, B) and u._R._dp == B._dp
         e = R._element(u if own else _s.Series(u._R, 0, u._c, None), None)
         r = _s.Series(R, e._v + x._v, e._c, None if own or x._prec is None else x._prec)
+        r = r if own else _with_unsaid(r, x)
     elif x._prec is not None and not any(_s._series_base(T) for T in _under(B)):
         raise TypeError("unable to convert %s to an element of %r" % (x, R))
     return r if r is None or prec is None else r.add_bigoh(prec)
+
+
+def _with_unsaid(r, x):
+    """r, the series x as it is written in another ring, with the coefficients O(p^n) that x does not write; the first
+    that the other ring doesn't have cuts r off.
+
+    EXAMPLES::
+
+        sage: z = PowerSeriesRing(Zq(9, 4, names='a'), 'z').gen(); f = z^2 - z^2 + O(z^5)
+        sage: PowerSeriesRing(Zq(9, 4, names='a').fraction_field(), 'z')(f)[2], PowerSeriesRing(Qp(3, 4), 'z')(f)  # sagebrush only
+        (O(3^4), O(z^5))
+        sage: f = 1 + z - 1 + z^2 - z^2 + O(z^4); g = LaurentSeriesRing(Qq(9, 4, names='a'), 'z')(f); g[0], g[2]  # sagebrush only
+        (O(3^4), O(3^4))
+    """
+    if not x._unsaid:
+        return r
+    R, unsaid = r._R, dict(r._unsaid or {})
+    for e, c in sorted(x._unsaid.items()):
+        try:
+            unsaid[e] = R._coefficient(c)
+        except (TypeError, ValueError):
+            return r.add_bigoh(e)
+    return _s.Series(R, r._v, r._c, r._prec, unsaid) if R._unramified else r
 
 
 def polynomial_over_series(x, R):
@@ -1588,7 +1614,7 @@ def refuse_pole(x, R):
 def _unit_part(x):
     """The power series u with x = t^n*u, n the valuation of the Laurent series x in t."""
     P = x._R
-    return _s.Series(_s.PowerSeriesRing(P._base, P._name, P._dp, sparse=P._sparse), 0, x._c, None if x._prec is None else x._prec - x._v)
+    return _s.Series(_s.PowerSeriesRing(P._base, P._name, P._dp, sparse=P._sparse), 0, x._c, None if x._prec is None else x._prec - x._v, x._unsaid and {e - x._v: c for e, c in x._unsaid.items()})
 
 
 def _polynomial_over_symbols(x, R):
