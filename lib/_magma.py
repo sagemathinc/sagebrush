@@ -7547,8 +7547,10 @@ def _ff_nest_scan(xs, intern, universes=False, polys=None):
             fields.setdefault(here, {}).setdefault(id(x.F.K), x.F)
         elif isinstance(x, (MSet, MSeq, MTuple)):
             known = done.get((id(x), here))
-            if known is not None:
+            if known is not None and known[1] <= _COLLECT_MAX - nodes:
                 d += known[3]  # (its deepest collection's)
+            else:
+                known = None  # (or the walk ends inside it: its members are counted, and their depth asked for, up to there)
             if d > _NEST_MAX:
                 raise MagmaError("a value nested more than %d deep is not supported yet" % _NEST_MAX)
             if universes:
@@ -7577,8 +7579,9 @@ def _ff_nest_scan(xs, intern, universes=False, polys=None):
                         polys.setdefault(_ff_slot(intern, here, i), {}).setdefault(id(R.F.K), R.F)
             if isinstance(x, MTuple):
                 stack.append((iter(enumerate(x)), d + 1, here, True))
-            elif not universes and isinstance(x, MSeq) and len(x) > 8 and _ff_plain(x):
+            elif not universes and isinstance(x, MSeq) and 8 < len(x) <= _COLLECT_MAX - nodes and _ff_plain(x):
                 nodes += len(x)
+                done[id(x), here] = x, len(x), {}, 0
                 tallest = max(tallest, len(stack) + 1)
                 held[-1][2] = max(held[-1][2], 1)
                 continue

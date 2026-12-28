@@ -131,6 +131,42 @@ test("a row shared many times in nested sequences is walked once for finite fiel
     "1", "1984", "a value nested more than 100 deep is not supported yet", ""].join("\n"), r.stderr);
 });
 
+test("a shared row met past the collection bound is walked member by member as far as the bound, and a plain one is read once", () => {
+  // (a row's kept count taken whole there gave 123392 nodes for 122881, and a depth the scan never comes to was refused)
+  const { mkdtempSync, writeFileSync } = require("node:fs");
+  const { join } = require("node:path");
+  const { tmpdir } = require("node:os");
+  const { spawnSync } = require("node:child_process");
+  const f = join(mkdtempSync(join(tmpdir(), "magma-shared-bound-")), "bound.py");
+  writeFileSync(f, [
+    "import _magma as m",
+    "g = m._sa.GF(4, 'a').gen()",
+    "plain = m._ff_plain",
+    "reads = 0",
+    "def counted(x):",
+    "    global reads",
+    "    reads += 1",
+    "    return plain(x)",
+    "m._ff_plain = counted",
+    "S = m.MSeq(['item'] * 600)",
+    "for xs in ([S] * 4000, [m.MSeq([S]) for _ in range(4000)]):",
+    "    reads = 0",
+    "    print(m._ff_nest_scan(xs, {})[0], reads)",
+    "m._COLLECT_MAX = 122880",
+    "for v in (g, 1):",
+    "    S = m.MSeq([v] * 1023)",
+    "    nodes, fields, counts, _ = m._ff_nest_scan([m.MSeq([v] * 511)] + [S] * 120, {})",
+    "    print(nodes, sum(counts.values()))",
+    "D = m.MSeq([1])",
+    "for _ in range(97): D = m.MSeq([D])",
+    "A = m.MSeq([1, 'a', 2] * 30000 + [D])",
+    "print(m._ff_nest_scan([A, m.MSeq([m.MSeq([A])])], {})[0])",
+    "",
+  ].join("\n"));
+  const r = spawnSync(process.execPath, [CLI, f], { encoding: "utf8", timeout: WALL(60000) });
+  assert.equal(r.stdout, "2404000 1\n2408000 1\n122881 122759\n122881 0\n122881\n", r.stderr);
+});
+
 test("AssignNames' error scans a sequence held many times once, at any depth: a count, not a time (#5453)", () => {
   // (a rescan of the shared S per hold costs a fraction of a second, lost in a run's start; S counts its scans)
   const { mkdtempSync, writeFileSync } = require("node:fs");
