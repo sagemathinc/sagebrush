@@ -121,7 +121,7 @@ jobs:
       examples_matrix: ${{ steps.paths.outputs.examples_matrix }}
     steps:
       # (a checkout whose fetch hangs is tried again: git's own limit on a slow transfer, GIT_HTTP_LOW_SPEED_TIME above, did
-      #  not end three of them on Dec 28 2026, and each job was lost at its time limit.  This puts a git before the real one that
+      #  not end 13 of them from Dec 25 to 28 2026, each a job lost at its 5 or 10 minutes.  This puts a git before the real one that
       #  stops actions/checkout's fetch, and no other command, after 150 s, three times the 51 s of the slowest of 11,039
       #  that worked; checkout itself then tries again, up to three times.  After the first fetch that works it is a link to
       #  the real git.  Written here once: every other job that ci waits for names it before its checkout, and
