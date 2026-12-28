@@ -24,6 +24,7 @@ double precision value agree (three runs, where double precision has no value). 
 """
 
 import functools
+import math
 
 
 _INF = float("inf")
@@ -144,10 +145,31 @@ class _Samples:
         return self.a + r if self.b is None else self.b - r
 
     def __call__(self, n, k):
-        from _sage_expr import _one
         r, weight = _node(self.kind, n, k, self.shift, self.w)
-        parts = _enclosed(_one("subs", self.f._s, self.x._s, self.point(n, k, r)._s), self.w)
+        parts = _at(self.f, self.x, self.point(n, k, r), self.w)
         return tuple((m * weight[0], e + weight[1]) for m, e in parts)
+
+
+def _at(f, x, point, w):
+    """f at the point, as _enclosed; an exponential too small to be written is 0."""
+    from _sage_expr import Expression, _one
+    value = _one("subs", f._s, x._s, point._s)
+    try:
+        return _enclosed(value, w)
+    except _NoValue:
+        rules, todo = [], [f]
+        while todo:
+            t = todo.pop()
+            op = t._op()
+            if op[:2] == ["pow", "ce"] and t._names():
+                g = _enclosed(_one("subs", op[2], x._s, point._s), 64)[0]
+                if g[0] < 0 and _size(g) > 30:
+                    rules.extend((t._s, "n0/1;"))
+                    continue
+            todo.extend(Expression(u) for u in op[1:] if op[0] != "symbol")
+        if not rules:
+            raise
+        return _enclosed(_one("subs", _one("subs", f._s, *rules)._s, x._s, point._s), w)
 
 
 def _enclosed(value, w):
@@ -180,6 +202,24 @@ def _enclosed(value, w):
         bits *= 2
 
 
+def _more_beyond(sample, ends, k, enough, w):
+    """Whether f(r) r, at distances r beyond the last nodes, comes back to a size that matters."""
+    for side, n in zip((-1, 1), ends):
+        far = _size(_node(sample.kind, n, k, sample.shift, w)[0])
+        if far is None:
+            continue
+        way = 1 if far > 0 else -1
+        for j in range(abs(far) + 8, 10000, w // 2):
+            r = (side if sample.kind[:4] == "line" else 1, way * j)
+            try:
+                size = max((_size(v) for v in _at(sample.f, sample.x, sample.point(n, k, r), 64) if v[0]), default=None)
+            except (ValueError, ArithmeticError):
+                break  # (as a rule too small to be written)
+            if size is not None and size + way * j > enough:
+                return True
+    return False
+
+
 def _run(f, x, a, b, kind, shift, bits, w):
     """((real part, imaginary part), lost): the integral to about bits bits under the size of its value, from nodes of w bits;
     lost says how many bits the sum lost to cancellation."""
@@ -200,6 +240,8 @@ def _run(f, x, a, b, kind, shift, bits, w):
             small = small + 1 if s is None or s < max(tops) - w else 0
             n += step
         ends.append(n)
+    if tops and _more_beyond(sample, ends, k, max(tops) - w + 16, w):
+        raise _NoValue("the integrand has a part far out, beyond the nodes, or the integral diverges")
     if not tops:
         raise _NoValue("every sample of the integrand is 0")
     before, change, gain, slow = None, None, None, 0
@@ -243,10 +285,49 @@ def _dies_fast(f, x, a, b, kind):
     return True
 
 
-def _definite(f, x, a, b, bits, near=None, others=()):
+def _narrow(f, x, point, scale, enough, bits):
+    """Whether f has a peak at the point that is too narrow for the nodes. scale: how far apart ordinary changes of f are.
+
+    Where f is smooth, the second difference with half the distance is a quarter. A peak narrower than the distance leaves it
+    as it was. enough: the exponent of the changes of the integral that matter."""
+    from _sage_expr import _expr, _Fraction
+    w = bits + 64
+    point, high = _Fraction(point), math.frexp(scale)[1]
+    try:
+        middle = _at(f, x, _expr(point), w)
+    except (ValueError, ArithmeticError):
+        middle = None  # (a pole; or not, as in sin(x)/x at 0)
+
+    def sides(k):
+        return [_at(f, x, _expr(point + t), w) for t in (_Fraction(scale) / (1 << k), -_Fraction(scale) / (1 << k))]
+
+    def size(parts):
+        return max((s for s in map(_size, parts) if s is not None), default=-_INF)
+    try:
+        # A pole there: f(p + d) d does not die out as it does beside a limit, however small it is.
+        near, far = (size(sum(map(tuple, sides(k)), ())) for k in (40, 20))
+        if near > -_INF and near - 20 >= far - 2 and (middle is None or size(middle) > near):
+            return True
+        before, k = None, 12
+        while middle is not None:
+            second = [_total([u, v, (-2 * m, e)], w) for u, v, (m, e) in zip(*sides(k), middle)]
+            now = size([v for v, _ in second])
+            noise = max((s for _, s in second if s is not None), default=0) - w + 16
+            if now < noise or now + high - k < enough:
+                break
+            if before is not None and now >= before - 1:
+                return True
+            before, k = now, k + 2
+    except (ValueError, ArithmeticError):
+        pass
+    return False
+
+
+def _definite(f, x, a, b, bits, near=None, points=(), unsure=None, more=False):
     """The integral of f over x from a to b, an element of RealField(bits), or of ComplexField(bits) if it isn't real; _NoValue
-    if the digits can't be had. Its value in double precision, near or one of others, has to be
-    the same to 12 digits; without any, a third run has to agree."""
+    if the digits can't be had. Its value in double precision, near, has to be the same to 12 digits; without one, a third run
+    has to agree. At the points, the integrand must not have a peak that is too narrow for the nodes. A part that may
+    be 0 or not is given as 0, and its number, 0 or 1, is put into unsure."""
     from _sage_real import ComplexField, ComplexNumberMP, RealField, RealNumberMP, _round_int
     ends = float(a), float(b)
     if ends == (-_INF, _INF):
@@ -272,25 +353,41 @@ def _definite(f, x, a, b, bits, near=None, others=()):
         values.append(value)
         w += 64
     last = values[-1]
-    top = max(_size(v) for v in last if v[0])
+    top, apart = max(_size(v) for v in last if v[0]), []
     for value in values[:-1]:
-        for v, u in zip(value, last):
-            d = _size(_minus(u, v))
-            if d is not None and d > top - bits - 4:
-                raise _NoValue("two runs with different nodes don't agree")
+        apart.append([_size(_minus(u, v)) for v, u in zip(value, last)])
+    worst = [max((d[i] for d in apart if d[i] is not None), default=None) for i in (0, 1)]
+    if any(d is not None and d > top - bits - 4 for d in worst):
+        raise _NoValue("two runs with different nodes don't agree")
+    # Each part by its own size: a small one is right too, or it is asked for with more bits, or it may be 0.
+    for i, d in enumerate(worst):
+        if d is not None and (not last[i][0] or d > _size(last[i]) - bits - 2):
+            if last[i][0] and _size(last[i]) > top - bits - 4 and not more:
+                v = _definite(f, x, a, b, bits + top - _size(last[i]) + 8, near, points, unsure, True)
+                return ComplexField(bits)(v)
+            if last[i][0] and _size(last[i]) > top - bits - 4:
+                raise _NoValue("its %s part is 0 or too close to it for a number of correct digits" % ("real", "imaginary")[i])
+            last[i] = (0, 0)
+            if unsure is not None:
+                unsure.add(i)
     if kind == "finite":
-        width, = [p for p in _enclosed(b - a, w)[:1]]
+        width = _enclosed(b - a, w)[0]
+        if not width[0]:
+            raise _NoValue("the ends are too close to each other")
         last = [(m * width[0], e + width[1]) for m, e in last]
         top = max(_size(v) for v in last if v[0])
     R = RealField(bits)
-    # (a part that is only the rounding of the other is 0)
-    re, im = (RealNumberMP(R, *_round_int(m, e, bits, "RNDN")) if m and _size((m, e)) > top - bits - 4 else R(0) for m, e in last)
+    re, im = (RealNumberMP(R, *_round_int(m, e, bits, "RNDN")) if m else R(0) for m, e in last)
     value = ComplexField(bits)(re, im) if im else re
     # A peak that no node meets shows in none of the runs, but double precision's rule may have met it. Doubles are right to
     # 12 digits as a rule, of the size of the terms.
     allowed = (3e-13 + 1e-14 * 2.0 ** min(lost, 900)) * abs(complex(value))
-    if near is not None and abs(complex(value) - near) > allowed and not any(abs(complex(value) - d) <= allowed for d in others):
+    if near is not None and abs(complex(value) - near) > allowed:
         raise _NoValue("the value in double precision is another one")
+    lo, hi = ends
+    for p in points:
+        if lo < p < hi and _narrow(f, x, p, hi - lo if kind == "finite" else max(1.0, abs(p)), top - bits, bits):
+            raise _NoValue("the integrand has a very narrow peak or a pole at about %s" % p)
     return value
 
 

@@ -377,6 +377,11 @@
   "owner": "Sage numerics",
   "reason": "An expression whose value is 0 or too close to it for correct digits."
  },
+ "lib/_sage_expr.py :: _integral_value :: raise NotImplementedError(\"cannot evaluate integrate(%s, %s, %s, %s): in double precision its ends are one number\" % (f, x, *ends)) #0": {
+  "class": "coverage",
+  "owner": "Sage numerics",
+  "reason": "Two different ends that are one double: refused, since 0 isn't the integral."
+ },
  "lib/_sage_expr.py :: _inverse_laplace :: except (NotImplementedError, ValueError, TypeError): #0": {
   "class": "none",
   "owner": "Sage kernel",
@@ -593,6 +598,11 @@
   "class": "coverage",
   "owner": "sage",
   "reason": "the symbolic solve found fewer roots than the degree: refused rather than an incomplete list; not a resource cap"
+ },
+ "lib/_sage_expr.py :: _same :: except (TypeError, ValueError, ArithmeticError, NotImplementedError): #0": {
+  "class": "none",
+  "owner": "Sage numerics",
+  "reason": "Ends that can't be compared are taken as different: the integral is then computed."
  },
  "lib/_sage_expr.py :: _sign_const :: except (TypeError, ValueError, ArithmeticError, NotImplementedError): #0": {
   "class": "coverage",

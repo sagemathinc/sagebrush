@@ -2902,8 +2902,8 @@ class Expression:
             sage: erf(1).n(prec=53, digits=3)
             0.842700792949715
             sage: m = integrate(exp(-x^2)*log(x), x, 4, 5)
-            sage: m.n()
-            1.93316631591500e-8
+            sage: m.n()  # sagebrush only
+            1.93316636034285e-8
             sage: m.n(100)  # sagebrush only
             1.9331663603428459630826807839e-8
             sage: integrate(exp(-x)*log(x), x, 0, oo, hold=True).n(150)  # sagebrush only
@@ -2921,21 +2921,25 @@ class Expression:
             return _one("rel", _relop(self._op()[0][4:]), _expr(self.lhs().n(prec, digits))._s, _expr(self.rhs().n(prec, digits))._s)
         if _atom(self._s) is not None:
             return _atom(self._s).n(prec, digits)
+        if _has_closed_sum(self):
+            raise TypeError("cannot evaluate symbolic expression numerically")
         if "F9:integrate4{" in self._s:
             from _sage_real import _asked_prec
             bits = _asked_prec(prec, digits)
+            if bits == 54 and not _free_names(self):
+                # (15 digits are 54 bits by Sage's count, and a double has them)
+                v = self.n()
+                return float(v) if isinstance(v, float) else v
             if self._s.startswith("F9:integrate4{"):
-                if _closed(self):
+                if _same(*self.operands()[2:]) or _closed(self):
                     return _integral_value(*self.operands(), bits)
             else:
-                if bits is not None and bits > 54 and not _evaluate_integrals(self, None)._names():
-                    return _integrals_inside(self, bits)
+                if bits is not None and bits > 54:
+                    return self._n_partial(prec, digits) if _free_names(self) else _integrals_inside(self, bits)
                 reduced = _evaluate_integrals(self, bits)
                 if reduced._s != self._s:
                     return reduced.n(prec, digits)
         if self._names():
-            if _has_closed_sum(self):
-                raise TypeError("cannot evaluate symbolic expression numerically")
             return self._n_partial(prec, digits)
         if _is_directed(self._s):
             raise TypeError("Python infinity cannot have complex phase.")
@@ -3021,7 +3025,16 @@ class Expression:
             return self
         if tag in ("rational", "complex", "float", "constant"):
             return _expr(self.n(prec, digits))
-        kids = [Expression(s)._n_partial(prec, digits) if Expression(s)._names() else _expr(Expression(s).n(prec, digits)) for s in ops[1:]]
+        kids = [Expression(s) for s in ops[1:]]
+        if tag in ("add", "mul") and "F9:integrate4{" in self._s:
+            # (the constants together: one by one, those that cancel lose their digits)
+            constants = [k for k in kids if not _free_names(k)]
+            if len(constants) > 1:
+                whole = constants[0]
+                for k in constants[1:]:
+                    whole = whole + k if tag == "add" else whole * k
+                kids = [k for k in kids if _free_names(k)] + [whole]
+        kids = [k._n_partial(prec, digits) if _free_names(k) else _expr(k.n(prec, digits)) for k in kids]
         if tag == "add":
             r = kids[0]
             for k in kids[1:]:
@@ -3039,6 +3052,8 @@ class Expression:
             head = self._s[:len(self._s) - sum(len(t) + 2 for t in ops[1:])]
             return Expression(head + "".join("{%s}" % k._s for k in kids))
         if tag.startswith("fun:"):
+            if tag == "fun:integrate":
+                return _integral_again(kids)
             return _one("fun", tag[4:], *[k._s for k in kids])
         return self
 
@@ -8960,6 +8975,8 @@ class NewSymbolicFunction:
         if self._nargs and len(args) != self._nargs:
             raise TypeError("Symbolic function %s takes exactly %d arguments (%d given)" % (self, self._nargs, len(args)))
         r = _lifted(self, args)
+        if r is None and self._key == "integrate" and len(args) in (2, 4):
+            return _integral_again(args)
         return _one("fun", self._key, *[_argument(a)._s for a in args]) if r is None else r
 
     def name(self):
@@ -11952,7 +11969,7 @@ def _evaluate_integrals(expr, bits):
     # Reduce closed definite integrals before looking for free variables.
     # The integration variable is bound only inside the integral.
     if expr._s.startswith("F9:integrate4{"):
-        return _expr(_integral_value(*expr.operands(), bits)) if _closed(expr) else expr
+        return _expr(_integral_value(*expr.operands(), bits)) if _same(*expr.operands()[2:]) or _closed(expr) else expr
     rules = []
     for t in expr.operands():
         if "F9:integrate4{" in t._s:
@@ -11960,10 +11977,45 @@ def _evaluate_integrals(expr, bits):
     return _one("subs", expr._s, *rules) if rules else expr
 
 
+def _integral_again(args):
+    # (rebuilt from its operands: by its name it would be an unknown function to the engine)
+    return Expression("F9:integrate%d%s" % (len(args), "".join("{%s}" % _argument(a)._s for a in args)))
+
+
+def _free_names(expr):
+    """The names of expr's free variables: an unevaluated integral or sum binds its own."""
+    if "F9:integrate4{" not in expr._s and "F4:@sum4{" not in expr._s:
+        return set(expr._names())
+    parts = [_free_names(t) for t in expr.operands()]
+    if expr._s.startswith(("F9:integrate4{", "F4:@sum4{")):
+        parts[0].discard(str(expr.operands()[1]))
+        del parts[1]
+    return set().union(*parts)
+
+
 def _closed(expr):
-    """Whether an unevaluated integral or sum has no free variables: its own variable is bound."""
-    f, x, a, b = expr.operands()
-    return not (set(f._names()) - {str(x)} or a._names() or b._names())
+    """Whether an unevaluated integral or sum has no free variables."""
+    return not _free_names(expr)
+
+
+def _same(a, b):
+    """Whether the ends of an integral are one number, also 2 and 2.0: its value is 0 then for any integrand."""
+    if isinstance(a, float) or a._s == b._s:
+        return a == b if isinstance(a, float) else True
+
+    def exact(v):
+        v = _py_number(v._s)
+        if hasattr(v, "exact_rational"):
+            return v.exact_rational() if _m.isfinite(v) else None
+        return None if v is None or isinstance(v, float) and not _m.isfinite(v) else _Fraction(v)
+    try:
+        p, q = exact(a), exact(b)
+        if p is not None and q is not None:
+            return p == q
+        # (log(4)/log(2) and 2: proved, not only near)
+        return not (a._names() or b._names()) and abs(float(a) - float(b)) <= 1e-9 * abs(float(a)) and bool(a == b)
+    except (TypeError, ValueError, ArithmeticError, NotImplementedError):
+        return False
 
 
 def _has_closed_sum(expr):
@@ -11978,17 +12030,18 @@ def _integral_value(f, x, a, b, bits):
     these before the quadrature fallback, since a rapidly oscillating
     transformed tail can require many subdivisions.
     """
+    if _same(a, b):
+        from _sage_real import RealField
+        return RealField(bits)(0) if bits is not None and bits > 54 else _real(0.0)
     # (15 digits are 54 bits by Sage's count, and a double has them)
     if bits is not None and bits > 54:
-        if a._s == b._s:
-            from _sage_real import RealField
-            return RealField(bits)(0)
         return _many_digits(f, x, a, b, bits)
+    ends = a, b
     a, b = float(a), float(b)
     if a == b:
-        return _real(0.0)
+        raise NotImplementedError("cannot evaluate integrate(%s, %s, %s, %s): in double precision its ends are one number" % (f, x, *ends))
     if a > b:
-        return -_integral_value(f, x, b, a, None)
+        return -_integral_value(f, x, *ends[::-1], None)
     if a > 0 and f._op()[0] == "mul":
         factors = f.operands()
         constants = [t for t in factors if not t._names()]
@@ -12002,7 +12055,7 @@ def _integral_value(f, x, a, b, bits):
                 if op[:2] == ["pow", "ce"] and weight._s == log(x)._s and _m.isfinite(b):
                     rate = -Expression(op[2]) / x**2
                     if not rate._names() and float(rate) > 0:
-                        return _real(scale * _log_gaussian(float(rate), a, b))
+                        return _real(_log_gaussian(float(rate), a, b, scale, float(_expr(ends[1]) - _expr(ends[0])), (rate, _expr(ends[0]))))
                 if op[0] in ("fun:sin", "fun:cos") and weight._s == (x**-2)._s:
                     rate = Expression(op[1]) / x**2
                     if not rate._names() and float(rate) > 0:
@@ -12013,15 +12066,14 @@ def _integral_value(f, x, a, b, bits):
     return _held_quadrature(f, x, a, b)
 
 
-def _many_digits(f, x, a, b, bits):
+def _many_digits(f, x, a, b, bits, unsure=None):
     """The held integral to more digits than a double has: an estimate that two runs and the double agree on, else an error."""
     from _sage_tanh_sinh import _NoValue, _definite
     if float(a) > float(b):
-        return -_many_digits(f, x, b, a, bits)
-    near = _in_doubles(f, x, float(a), float(b))
-    first = next(near, None)
+        return -_many_digits(f, x, b, a, bits, unsure)
+    first = _in_doubles(f, x, float(a), float(b))
     try:
-        return _definite(f, x, a, b, bits, first, near)
+        return _definite(f, x, a, b, bits, first, _special_points(f, x, True), unsure)
     except _NoValue as err:
         why = str(err)
     if first is not None:
@@ -12030,25 +12082,75 @@ def _many_digits(f, x, a, b, bits):
 
 
 def _in_doubles(f, x, a, b):
-    # (the closed form of a kernel can lose digits that the quadrature has)
-    for value in (lambda: _integral_value(f, x, a, b, 53), lambda: _held_quadrature(f, x, a, b)):
-        try:
-            yield complex(value())
-        except (ValueError, ArithmeticError, NotImplementedError):
-            pass
+    try:
+        return complex(_integral_value(f, x, a, b, 53))
+    except (ValueError, ArithmeticError, NotImplementedError):
+        return None
+
+
+def _closed_integrals(expr):
+    """The strings of the integrals without free variables in expr, the outermost ones."""
+    if "F9:integrate4{" not in expr._s:
+        return set()
+    if expr._s.startswith("F9:integrate4{") and (_same(*expr.operands()[2:]) or _closed(expr)):
+        return {expr._s}
+    return set().union(*map(_closed_integrals, expr.operands()))
+
+
+def _exact_floats(expr):
+    """expr with each floating-point number as the rational number that it is: beside a double a sum would be one."""
+    rules, todo = {}, [expr]
+    while todo:
+        t = todo.pop()
+        op = t._op()
+        if op[0] in ("float", "mp", "mpc"):
+            v = _py_number(t._s) if op[0] != "mpc" else None
+            if v is not None and _m.isfinite(v):
+                rules[t._s] = _expr(_Fraction(v.exact_rational() if hasattr(v, "exact_rational") else float(v)))._s
+        elif op[0] not in ("symbol", "rational", "complex", "constant"):
+            todo.extend(Expression(s) for s in op[1:])
+    return _one("subs", expr._s, *[u for rule in rules.items() for u in rule]) if rules else expr
 
 
 def _integrals_inside(expr, bits):
-    """The value of an expression with unevaluated integrals in it, to more digits than a double has."""
-    from _sage_real import ComplexField, ComplexNumberMP, RealField, evaluate
-    before, extra = None, 32
-    while extra <= 8 * bits + 512:
+    """The value of an expression with unevaluated integrals in it, to more digits than a double has.
+
+    The integrals are put in as rational numbers, right to w bits, and the rest is certified. The answer is given if it stays
+    the same when the last bits of the integrals change: what the operations around them lose shows there."""
+    from _sage_real import ComplexField, ComplexNumberMP, RealField, _certified_n, evaluate
+    expr = _exact_floats(expr)
+    held = {t: Expression(t).operands() for t in _closed_integrals(expr)}
+    zero = [t for t, (f, x, a, b) in held.items() if _same(a, b)]
+    if zero:
+        expr = _one("subs", expr._s, *[u for t in zero for u in (t, "n0/1;")])
+        return expr.n(bits)
+    extra = 32
+    while extra <= 3 * bits + 256:
         w = bits + extra
-        v = evaluate(_evaluate_integrals(expr, w), w)
-        # (what the operations around the integrals lose shows when the working precision changes)
-        if v and before is not None and abs(v - before) <= abs(v) >> (bits + 8):
+        values = {}
+        for t, args in held.items():
+            unsure = set()
+            v = _many_digits(*args, w, unsure)
+            parts = [_Fraction(u.exact_rational()) for u in ((v.real(), v.imag()) if isinstance(v, ComplexNumberMP) else (v, RealField(w)(0)))]
+            # (what each part may be off by: a part that may be 0 or not can have either sign)
+            size = max(map(abs, parts))
+            values[t] = [(p, (size if k in unsure else p) / (1 << (w - 8))) for k, p in enumerate(parts)]
+        found = []
+        for nudge in (0, 1, -1):
+            rules = []
+            for t, parts in values.items():
+                re, im = (p + nudge * off for p, off in parts)
+                rules.extend((t, (_expr(re) + (I * _expr(im) if im else 0))._s))
+            e = _one("subs", expr._s, *rules)
+            try:
+                v = _certified_n(e, bits + 16)
+            except NotImplementedError:
+                break  # (0, or as good as 0)
+            found.append(evaluate(e, w) if v is None else v)
+        if len(found) == 3 and found[0] and all(abs(v - found[0]) <= abs(found[0]) >> (bits + 6) for v in found[1:]):
+            v = found[0]
             return (ComplexField if isinstance(v, ComplexNumberMP) else RealField)(bits)(v)
-        before, extra = v, 3 * extra
+        extra *= 3
     raise NotImplementedError(
         "cannot evaluate %s at %s bits: the value is 0 or too close to it for a number of correct digits" % (expr, bits))
 
@@ -12492,9 +12594,9 @@ def _ieee_source(body, names, principal):
     return lambda *args: fast(*(_Double(float(t), principal) for t in args))
 
 
-def _special_points(f, x):
+def _special_points(f, x, roots=False):
     """Where f may have a narrow peak or a kink: the zeros of its linear
-    subexpressions and the vertices of its quadratic ones, as doubles."""
+    subexpressions and the vertices of its quadratic ones, as doubles; with roots, the zeros of those too."""
     points, seen, todo = set(), set(), [f]
     while todo:
         t = todo.pop()
@@ -12508,12 +12610,17 @@ def _special_points(f, x):
         todo.extend(Expression(s) for s in op[1:])
         if op[0] not in ("add", "mul", "pow"):
             continue
-        d = t.diff(x)
+        d, q = t.diff(x), t
         if d._names():
             t, d = d, d.diff(x)
         if not d._names() and not d.is_trivial_zero():
             try:
                 points.add(float(-t.subs({x: 0}) / d))
+                if roots and q is not t:
+                    p = float(-t.subs({x: 0}) / d)
+                    square = -2 * float(q.subs({x: p})) / float(d)
+                    if square > 0:
+                        points.update((p - _m.sqrt(square), p + _m.sqrt(square)))
             except (ArithmeticError, TypeError, ValueError):
                 pass
     return sorted(p for p in points if _m.isfinite(p))
@@ -12537,7 +12644,8 @@ def _quadratic_tail(rate, a, b, sine):
     return tail(a) - tail(b)
 
 
-def _log_gaussian(rate, a, b):
+def _log_gaussian(rate, a, b, scale, width, exact):
+    # scale times the integral of exp(-rate*x^2)*log(x) from a to b = a + width; exact = (rate, a) unrounded.
     # Integration by parts gives sqrt(pi)/2 erf(u) log(x) - u H(u),
     # divided by sqrt(rate), with u = sqrt(rate)*x and H a 2F2.
     import mpmath as mp
@@ -12556,7 +12664,23 @@ def _log_gaussian(rate, a, b):
 
     with mp.workprec(53):
         left, right = primitive(a), primitive(b)
-        return (right - left) / root
+    if abs(right - left) > 0.125 * max(abs(left), abs(right)) or b > 2 * a and root * a < 0.5:
+        return scale * ((right - left) / root)
+    # The two values cancel. With u = root*(x - c), exp(-rate*c^2) taken out of the part from c on leaves
+    # a smooth function that dies out by u = end. Each part has one sign: they meet at 1.
+    from _sage_quadrature import _integrate
+    cuts, total = [a, 1.0, b] if a < 1 < b else [a, b], mp.mpf(0)
+    for c, d in zip(cuts, cuts[1:]):
+        low = root * c
+        end = min(root * (width if len(cuts) == 2 else d - c), 42 / (low + _m.sqrt(low * low + 42)))
+        log = (lambda h, c=c: _m.log1p(c - 1 + h)) if 0.5 <= c <= 2 else lambda h, c=c: _m.log(c + h)
+        v = _integrate(lambda u: _m.exp(-u * (2 * low + u)) * log(u / root), 0.0, end, 0.0, 5e-14, 87, 6, "qag")[0]
+        with mp.workprec(80):
+            # (an exponent of -10^6 needs more digits than a double has)
+            power = exact[0] if c == 1 else exact[0] * exact[1]**2
+            total += mp.exp(-mp.mpf(str(power.n(90)))) * v
+    with mp.workprec(80):
+        return scale * total / root
 
 
 class _IntegrationPoint(float):
