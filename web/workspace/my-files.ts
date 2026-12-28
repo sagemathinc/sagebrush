@@ -710,7 +710,7 @@ export class MyFiles {
       // (another browser's folder has that name in Cloud by now: another name, and what is here already goes with it)
       let into = bring.into;
       if (cloud && freeOf(into, cloud.top) !== into) {
-        const to = freeOf(into, [...cloud.top, ...(await ws.list("/")).map((e) => fileName(e.path))]);
+        const to = freeOf(into.replace(/ \(\d+\)$/, ""), [...cloud.top, ...(await ws.list("/")).map((e) => fileName(e.path))]);
         if (await ws.stat("/" + into)) await ws.rename("/" + into, "/" + to, { retitle: false });
         const next = await updateMyFiles(ws, (cur) => (cur && cur !== "unreadable" && cur.account === this.me && cur.bring?.into === into ? { ...cur, bring: { ...cur.bring, into: to } } : undefined));
         if (!next || next === "unreadable" || next.bring?.into !== to) return next && next !== "unreadable" ? next : b;

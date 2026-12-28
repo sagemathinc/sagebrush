@@ -7,7 +7,8 @@
 // An account that has files in Cloud already gets these in a folder of their own (`placeFor`), so nothing there is written
 // over or put together with one that only has the same name.
 import type { Entry } from "./api";
-import type { Fetch, Head, Repo } from "./cloud-core";
+import type { Head } from "./cloud-client";
+import type { Fetch, Repo } from "./cloud-core";
 import { req } from "./db";
 import { doubted, onlyEver, signedInHere, type Seen } from "./signed-in";
 
