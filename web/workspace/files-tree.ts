@@ -844,6 +844,7 @@ export function createFiles(hooks: TreeHooks) {
   let pressed = false;
   /** a row to scroll to once it's drawn (a file made in a large folder, found in the host's listing) */
   let revealWanted: string | null = null;
+  let droppedPlace: string | null = null;
   function draw() {
     if (!root) return;
     if (frame) { cancelAnimationFrame(frame); frame = 0; }
@@ -866,6 +867,8 @@ export function createFiles(hooks: TreeHooks) {
     if (ed >= 0) scrollToIndex(ed);
     else if (revealWanted && indexOfKey(revealWanted) >= 0) { scrollToIndex(indexOfKey(revealWanted)); revealWanted = null; }
     paint();
+    // A place moves with its children. The old scroll position can now show only its last files.
+    if (droppedPlace) { scrollToIndex(indexOfKey(droppedPlace)); droppedPlace = null; }
     if (back) backTo();
   }
   // (a reload: the list where it was scrolled to, as soon as the row that was at its top is there, its host asked again;
@@ -2048,6 +2051,7 @@ export function createFiles(hooks: TreeHooks) {
       const to = placeAt(e), from = moving;
       if (!to || !from) return;
       e.preventDefault(); dropOld();
+      droppedPlace = k(from, "/");
       hooks.arrange!(from, to.place);
     });
     root.addEventListener("dragend", () => { if (moving) dropOld(); });

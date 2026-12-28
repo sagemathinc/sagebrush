@@ -28,6 +28,9 @@ await rig("agents-files-places", async (K) => {
   const box = (key, part) => P.ev(`(() => { const e = document.querySelector(${js(place(key))} + ${js(part ? ` ${part}` : "")}), r = (e.scrollIntoView({ block: "nearest" }), e.getBoundingClientRect()); return { x: r.left + ${part ? "r.width / 2" : "1"}, y: r.top + r.height / 2 }; })()`);
   const click = async (p) => { await K.mouse("mousePressed", p); await K.mouse("mouseReleased", p); await sleep(150); };
   const D = `document.querySelector("dialog.host-page-dlg[open]")`, shut = () => P.ev(`(${D}?.close(), true)`);
+  const at = (path, host = L) => `#side-files-body .ft-row[data-place="${host.replace("host:", "machine:")}"][data-path$="${path}"]`;
+  // The first host's listing pushes the second heading down. Measure the click once both lists are here.
+  await P.until(`!!document.querySelector(${js(at("/sub", G))}) && !!document.querySelector(${js(at("/sub"))})`, 20_000);
   const was = await P.ev(OPEN(L));
   await click(await box(L, ".ft-name"));
   ok(await seen(`/lite/.test(${D}?.textContent ?? "")`, 5000) && (await P.ev(OPEN(L))) === was, "FP-name: a click on a host's name: its window, and its files stay as they were", await P.ev(OPEN(L)));
@@ -97,7 +100,6 @@ await rig("agents-files-places", async (K) => {
 
   // ---- files go on as they do
   await click(await box(L, ".ft-caret"));
-  const at = (path) => `#side-files-body .ft-row[data-place="${L.replace("host:", "machine:")}"][data-path$="${path}"]`;
   await P.until(`!!document.querySelector(${js(at("/sub"))})`, 10_000);
   await P.ev(`(document.querySelector(${js(at("/sub"))}).click(), true)`);
   await P.until(`!!document.querySelector(${js(at("/note.txt"))})`, 10_000);
@@ -135,5 +137,9 @@ await rig("agents-files-places", async (K) => {
   await sleep(200); await d.over({ x: r.x, y: r.bottom - 9 });
   const end = await P.ev(`({ tall: ${SC}.scrollHeight, away: [...document.querySelectorAll("#side-files-body .ft-row[hidden]")].map((e) => e.getBoundingClientRect().height) })`), endLine = await P.ev(LINE);
   await d.drop();
-  ok(end.away.length === 1 && end.away[0] === 0 && Math.abs(end.tall - tall) < 3 && endLine === "below This browser" && await inFiles("big-server", "This browser", "lite"), "FP-far: a host with 360 files shown, dragged to the end of the list: it's put there", [tall, end, endLine, await files()]);
+  const dropped = `(() => {
+    const row = document.querySelector(${js(place(L))})?.getBoundingClientRect(), list = ${SC}.getBoundingClientRect();
+    return row?.height > 0 && row.top >= list.top - 1 && row.bottom <= list.bottom + 1;
+  })()`;
+  ok(end.away.length === 1 && end.away[0] === 0 && Math.abs(end.tall - tall) < 3 && endLine === "below This browser" && await seen(`${FILES} === "big-server,This browser,lite" && ${dropped}`, 5000), "FP-far: a host with 360 files shown, dragged to the end of the list: it's put there", [tall, end, endLine, await files(), await P.ev(Y)]);
 });
