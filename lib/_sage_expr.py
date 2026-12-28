@@ -11974,10 +11974,7 @@ def _integral_value(f, x, a, b, bits):
         if a._s == b._s:
             from _sage_real import RealField
             return RealField(bits)(0)
-        # Everything below is in doubles: not the digits asked for (#26675).
-        raise NotImplementedError(
-            "cannot evaluate integrate(%s, %s, %s, %s) at %s bits: an unevaluated integral is computed in double precision "
-            "only. Its .n() gives that value, and numerical_integral an estimate of the error too" % (f, x, a, b, bits))
+        return _many_digits(f, x, a, b, bits)
     a, b = float(a), float(b)
     if a == b:
         return _real(0.0)
@@ -12005,6 +12002,27 @@ def _integral_value(f, x, a, b, bits):
                         return CC(z) if z.imag else _real(z.real)
     # A machine float, as Sage's N gives. Unlike numerical_integral, it has no error channel for a failed run.
     return _held_quadrature(f, x, a, b)
+
+
+def _many_digits(f, x, a, b, bits):
+    """The held integral to more digits than a double has: an estimate that two runs and the double agree on, else an error."""
+    from _sage_tanh_sinh import NoValue, integral as many
+    if float(a) > float(b):
+        return -_many_digits(f, x, b, a, bits)
+    try:
+        try:
+            near = complex(_integral_value(f, x, a, b, 53))
+        except ValueError:
+            raise NoValue("it has no value in double precision to compare with")
+        v = many(f, x, a, b, bits)
+        if not abs(complex(v) - near) <= 1e-5 * abs(near):
+            raise NoValue("the value in double precision is another one")
+        return v
+    except NoValue as err:
+        why = str(err)
+    raise NotImplementedError(
+        "cannot evaluate integrate(%s, %s, %s, %s) at %s bits: %s. Its .n() gives the value in double precision, and "
+        "numerical_integral an estimate of the error too" % (f, x, a, b, bits, why))
 
 
 def _held_quadrature(f, x, a, b, exact=False):
