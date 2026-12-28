@@ -18,6 +18,7 @@ import { AGENT_NAMES, approvalsOf, HostChats, inShort, keptList, questionsOf, to
 import { chatCache, keepOnlyHosts } from "../../workspace/hostlink/chat-cache";
 import { hostRecords, HOSTS_CHANGED, type HostRecord } from "../../workspace/hostlink/hosts";
 import { IMAGE_NAME } from "../../workspace/image-store";
+import { atStart, cameBack, joined, placeOf, type Came } from "../../workspace/hostlink/came-back";
 import { claim, fates, keepAsked, keepStay, readSent, sentHere, shareFate, staying, writeSent, type KeptSent } from "../../workspace/hostlink/sent-record";
 import { mergeReader, type ReaderState } from "../../workspace/agent-chat/reader-model";
 import { dropMarks, leaveMarks, takeMarks, type LeftMarks } from "./host-reader";
@@ -300,7 +301,7 @@ function sync() {
     // (of one taken back in another tab: where the person is)
     const said = (was: "begun" | "ran" | "old", theirs?: boolean) => { if (!theirs || !document.hidden) toast(toldWords(r.name, was), 8000); };
     // (a tab the person looks at goes first when several would give a message back)
-    const l: Live = { record: r, link, chats: new HostChats(proxy, { list: () => listed(l), change: (c) => drawn(l, c), landed: (c, text) => landed(c, text), back: (c, text, at) => back(c, text, at ?? ++sends), unsent: () => toast(`Your message never reached ${r.name}: it's back in its chat's box.`, 8000), begun: (_c, _t, theirs, was) => said(was, theirs), old: (_c, _t, theirs) => said("old", theirs), shared: { fates, stay: keepStay, stays: staying, asks: (p) => { if (hostRecords().some((x) => x.id === id && x.paired === l.record.paired)) keepAsked({ host: id, chat: p.conversation, id: p.id, text: p.text, at: p.at, steer: p.steer, turn: p.turn, passed: p.passed }); }, claim: async (m, asked) => { if (document.hidden && !asked) await new Promise((f) => setTimeout(f, 400)); return claim(m); }, share: (p, how) => { if (hostRecords().some((x) => x.id === id && x.paired === l.record.paired)) shareFate({ host: id, chat: p.conversation, id: p.id, text: p.text }, how); } } }), models: modelsFrom(readJson<Record<string, unknown>>(HOST_MODELS, {})[id]), open: null, call: proxy.call as Call, forgotten: new AbortController(), gen: 0, catching: null, asking: null, listed: false, known: new Set(), doubted: new Map(), off: () => {} };
+    const l: Live = { record: r, link, chats: new HostChats(proxy, { list: () => listed(l), change: (c) => drawn(l, c), landed: (c, text) => landed(c, text), back: (c, text, at, sent) => back(c, text, at ?? ++sends, sent), unsent: () => toast(`Your message never reached ${r.name}: it's back in its chat's box.`, 8000), begun: (_c, _t, theirs, was) => said(was, theirs), old: (_c, _t, theirs) => said("old", theirs), shared: { fates, stay: keepStay, stays: staying, asks: (p) => { if (hostRecords().some((x) => x.id === id && x.paired === l.record.paired)) keepAsked({ host: id, chat: p.conversation, id: p.id, text: p.text, at: p.at, steer: p.steer, turn: p.turn, passed: p.passed }); }, claim: async (m, asked) => { if (document.hidden && !asked) await new Promise((f) => setTimeout(f, 400)); return claim(m); }, share: (p, how) => { if (hostRecords().some((x) => x.id === id && x.paired === l.record.paired)) shareFate({ host: id, chat: p.conversation, id: p.id, text: p.text, sent: p.sent }, how); } } }), models: modelsFrom(readJson<Record<string, unknown>>(HOST_MODELS, {})[id]), open: null, call: proxy.call as Call, forgotten: new AbortController(), gen: 0, catching: null, asking: null, listed: false, known: new Set(), doubted: new Map(), off: () => {} };
     const has = written();
     if (Array.isArray(lists[id])) l.chats.chats = lists[id].filter((c: Listed) => c && typeof c.id === "string" && (!c.bare || has(c.id))).map((c) => ({ ...c, running: false, approvals: undefined }));
     const onNotify = (m: string, p: unknown) => {
@@ -1054,11 +1055,7 @@ async function once(l: Live, id: string, text: string, mode: UserEntry["mode"], 
 }
 /** the messages sent, in order; and those that came back to a chat's box, at its start, by that order */
 let sends = 0;
-const came = new Map<string, { at: number; text: string }[]>();
-const joined = (l: { text: string }[]) => l.map((x) => x.text).join("\n\n");
-const atStart = (have: string, start: string) => have.trim() === start.trim() || have.startsWith(`${start}\n\n`);
-/** Where the i-th of them is in the box that starts with them. */
-const placeOf = (have: string, l: { text: string }[], i: number) => { const over = l[0].text; return (have.startsWith(over) ? 0 : Math.max(0, have.indexOf(over.trim()) - over.indexOf(over.trim()))) + l.slice(0, i).reduce((n, x) => n + x.text.length + 2, 0); };
+const came = new Map<string, Came[]>();
 /** One of a box's paragraphs goes, with the blank line after it, or the one before. */
 function take(id: string, have: string, at: number, text: string) {
   const end = at + text.length;
@@ -1068,17 +1065,16 @@ function take(id: string, have: string, at: number, text: string) {
 }
 /** Text that didn't go: back in its chat's box, before whatever was typed there since, whichever chat is shown; several
  *  in the order they were sent. */
-function back(chat: string, text: string, at: number) {
-  const id = nowId(chat), have = unsentIn(id), l = came.get(id) ?? [], start = joined(l);
+function back(chat: string, text: string, at: number, sent?: number) {
+  const id = nowId(chat), l = came.get(id) ?? [];
   if (l.some((x) => x.at === at)) return;
   // (a chat gone meanwhile, its host forgotten say: no word of it is kept in this browser; they're shown)
   if (!hostAgents.thread(id)) { if (at > signedOut && !told.has(at)) { told.add(at); unsentWords(text); } return; }
-  // (those before it still at the box's start, as they were; else it's words of the person's own now)
-  const as = l.length && atStart(have, start);
-  if (!as && have.trim() === text.trim()) { came.set(id, [{ at, text }]); return; }
-  const now = [...(as ? l : []), { at, text }].sort((a, b) => a.at - b.at), i = now.findIndex((x) => x.at === at);
-  came.set(id, now);
-  if (i) changeUnsent(id, placeOf(have, now, i) - 2, 0, `\n\n${text}`); else changeUnsent(id, 0, 0, have ? `${text}\n\n` : text);
+  const now = cameBack(id, unsentIn(id), l, { at, text, ...(sent === undefined ? {} : { sent }) });
+  if (!now) return;
+  came.set(id, now.l);
+  if (!now.words) return;
+  changeUnsent(id, now.at, 0, now.words);
   if (id === state.current) renderComposer();
 }
 /** the last such message of each chat */
@@ -1122,6 +1118,7 @@ function keepSent() {
   const others = kept.filter((x) => x.done || (!known.has(x.id) && !its.some((m) => m.id === x.id)));
   for (const x of its) if (x.doubt !== undefined && kept.some((k) => k.id === x.id && k.taken)) { delete x.doubt; x.taken = true; }
   for (const x of its) if (x.doubt === undefined && unsentIn(x.chat).includes(x.text) && !afterReload(x.chat).includes(x.text)) x.alone = true;
+  for (const x of its) if (x.taken) { const sent = kept.find((k) => k.id === x.id)?.sent; if (sent !== undefined) x.sent = sent; }
   // (this page may be shown again, and they be settled then)
   for (const x of its) known.add(x.id);
   writeSent([...others, ...its]);

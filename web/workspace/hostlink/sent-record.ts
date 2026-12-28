@@ -17,8 +17,9 @@ export type Fate = "taken" | "there" | "back";
 /** `alone`: its chat's draft was too long to keep it. `doubt`: it's shown in the chat, in doubt, sent then. `steer`:
  *  guidance for a turn (`turn`: that one's id). `passed`: it doesn't go by itself any more, for one sent
  *  after it is there, or one sent before it went back to the box. `taken`: the person took it back, and
- *  its host hasn't said it knows (`told`: it's too old to, and the person was told). `done`: settled, only its id is kept. */
-export type KeptSent = { host: string; chat: string; id: string; text: string; at: number; alone?: true; doubt?: number; held?: number; steer?: true; turn?: string; passed?: true; taken?: true; told?: true; done?: "there" | "back"; asked?: number; in?: string };
+ *  its host hasn't said it knows (`told`: it's too old to, and the person was told). `done`: settled, only its id is kept; and of one whose
+ *  words are in the box when it was `sent`, and how those are known there (`len`, `sum`). */
+export type KeptSent = { host: string; chat: string; id: string; text: string; at: number; alone?: true; doubt?: number; held?: number; steer?: true; turn?: string; passed?: true; taken?: true; told?: true; done?: "there" | "back"; asked?: number; in?: string; sent?: number; len?: number; sum?: number };
 const WEEK = 7 * 86_400_000, DONE_MAX = 200, IN_BOX_MAX = 50, CHARS_MAX = 512 * 1024;
 /** how long a tab that gave one back keeps the others from it: until they've surely heard */
 const HEARD_MS = 5000;
@@ -82,11 +83,27 @@ export function keepStay(ids: string[]) {
 }
 export const staying = (): Set<string> => new Set(readSent().filter((x) => x.passed && !fate(x) && x.doubt !== undefined).map((x) => x.id));
 
+const sumOf = (t: string) => { let h = 2166136261; for (let i = 0; i < t.length; i++) h = Math.imul(h ^ t.charCodeAt(i), 16777619); return h >>> 0; };
+const marks = (text: string, sent?: number) => (text && sent !== undefined ? { sent, len: text.length, sum: sumOf(text) } : {});
+/** The messages that came back to a chat's box, on whichever page, that it starts with still, in the order they were sent. */
+export function sentBack(chat: string, have: string): { sent: number; text: string }[] {
+  const out: { sent: number; text: string }[] = [];
+  let at = 0;
+  const l = readSent().filter((x) => x.chat === chat && typeof x.sent === "number" && (x.done === "back" || (x.taken && !x.done))) as (KeptSent & { sent: number })[];
+  for (const x of l.sort((a, b) => a.sent - b.sent)) {
+    const text = have.slice(at, at + (x.len ?? x.text.length)), end = at + text.length;
+    if (!text || sumOf(text) !== (x.sum ?? sumOf(x.text)) || (end < have.length && !have.startsWith("\n\n", end))) continue;
+    out.push({ sent: x.sent, text });
+    at = end + 2;
+  }
+  return out;
+}
+
 /** What became of one here, for the other pages: at once. (One settled that was never written concerns none of them.) */
-export function shareFate(m: { host: string; chat: string; id: string; text: string }, f: Fate) {
+export function shareFate(m: { host: string; chat: string; id: string; text: string; sent?: number }, f: Fate) {
   const l = readSent(), i = l.findIndex((x) => x.id === m.id), was = l[i];
   if (was?.done || (f !== "taken" && !was) || (f === "taken" && was?.taken)) return;
-  const at = Date.now(), x: KeptSent = f === "taken" ? { ...m, at, taken: true } : { host: m.host, chat: m.chat, id: m.id, text: "", at, done: f };
+  const at = Date.now(), x: KeptSent = f === "taken" ? { ...m, at, taken: true } : { host: m.host, chat: m.chat, id: m.id, text: "", at, done: f, ...(f === "back" ? marks(m.text, m.sent ?? was?.sent ?? was?.doubt) : {}) };
   writeSent([...l.filter((y) => y !== was && y.id !== m.id + SECOND), x]);
 }
 /** May this page give one back to the person? `how`: what became of it already; or it's "busy", for another page that's
