@@ -91,9 +91,13 @@ export function mountComposer(h: ComposerHooks): MessageBox & { resume(): void; 
   //  draft brought back or the box cleared after a send)
   let now: MessageBox = editor;
   // The plain box closes its active block on blur. Keep its selection before that happens.
-  let left: { a: number; f: number } | null = null;
+  let left: { a: number; f: number; whole: boolean } | null = null;
   editor.el.addEventListener("blur", (e) => {
-    if (e.target === editor.field) left = editor.caretIn(editor.value);
+    const field = editor.field;
+    if (field && e.target === field) {
+      const value = editor.value, caret = editor.caretIn(value);
+      left = caret && { ...caret, whole: field.value === value };
+    }
   }, true);
   const box = {
     get value() { return now.value; },
@@ -127,7 +131,7 @@ export function mountComposer(h: ComposerHooks): MessageBox & { resume(): void; 
       if (now !== editor) return now.resume ? now.resume() : now.focus();
       if (!left) return editor.focus();
       const { a, f } = left;
-      editor.focusAt(Math.min(a, f), Math.max(a, f));
+      editor.focusAt(Math.min(a, f), Math.max(a, f), left.whole);
       const t = editor.field;
       if (t && a > f) t.setSelectionRange(t.selectionStart, t.selectionEnd, "backward");
     },

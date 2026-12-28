@@ -123,6 +123,25 @@ try {
     await type(P, "new");
     const after = await draft(P, id);
     ok(found && after === "new second", `Find then Escape keeps the selection in ${mode}`, { found, after });
+    if (mode === "the plain box") {
+      id = await fresh(P);
+      await type(P, "First.\n\nSecond.");
+      await press(P, "ArrowLeft"); await press(P, "ArrowUp", SHIFT, "ArrowUp", 38);
+      await press(P, "f", CTRL, "KeyF", 70);
+      const finding = await P.ev(`document.activeElement.matches(".sb-find input")`);
+      await press(P, "Escape"); await type(P, "X");
+      const text = await draft(P, id);
+      ok(finding && text === "First.\nX.", "Find keeps a selection starting inside the paragraph break", text);
+      id = await fresh(P);
+      await type(P, "- one\n- two");
+      await press(P, "ArrowLeft");
+      for (let i = 0; i < 3; i++) await press(P, "ArrowLeft", SHIFT);
+      await press(P, "f", CTRL, "KeyF", 70);
+      const listFind = await P.ev(`document.activeElement.matches(".sb-find input")`);
+      await press(P, "Escape"); await type(P, "X");
+      const list = await draft(P, id);
+      ok(listFind && list === "- one\n-Xo", "Find keeps the draft in one field while editing a list marker", list);
+    }
     if (!source) {
       id = await fresh(P);
       const plain = mode === "the plain box";

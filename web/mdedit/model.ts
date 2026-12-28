@@ -713,9 +713,13 @@ export class Model {
   }
   has(tag) {
     if (this.a === this.f) { const on = this.marksAt(this.a).some((m) => m.tag === tag), w = this.pend?.at === this.a && (this.pend.wrap?.includes(TAGS[tag]) || this.pend.close?.includes(TAGS[tag])); return on || !!w; }
+    return this.allMarked(tag, this.spans(true));
+  }
+  // The menu counts code blocks as unmarked. A toggle only considers the spans it can change.
+  allMarked(tag, spans) {
     // In source view a selection can cover just the delimiters of a mark.
     let seen = false;
-    for (const [L, s, e] of this.spans(true)) {
+    for (const [L, s, e] of spans) {
       if (L.type === "code") return false;
       for (const r of this.runs(L)) {
         if (r.k === "nl" || r.e <= s || r.s >= e) continue;
@@ -745,7 +749,7 @@ export class Model {
       if (p === m.os) { this.a = this.f = m.s; return; }
       return this.cut([[m.s, m.os, ""], [m.cs, m.e, ""]]); // (in the middle of a bold word: the word plain)
     }
-    this.wrap(tag, d, this.has(tag));
+    this.wrap(tag, d, this.allMarked(tag, this.spans()));
   }
   // what is selected put in a mark that starts with d, or taken out of the marks of that kind
   wrap(tag, d, off) {

@@ -38,6 +38,16 @@ for (const from of ["‹**›Check** the roster", "**Check‹**› the roster", 
   n++;
   if (checked.length) { bad++; console.log(from, "unexpected styles", checked); }
 }
+// A code block keeps the menu unchecked, but a second press must still unmark the words on either side.
+for (const block of ["```py\nx\n```", "    x"]) for (const [tag, open] of [["strong", "**"], ["em", "*"], ["u", "<u>"], ["del", "~~"], ["code", "`"]]) {
+  const from = `‹words\n\n${block}\n\nmore words›`, close = tag === "u" ? "</u>" : open;
+  t(from, (m) => {
+    m.toggle(tag);
+    if (m.T !== `${open}words${close}\n\n${block}\n\n${open}more words${close}` || m.has(tag)) throw new Error(tag + " across code: " + m.T);
+    m.toggle(tag);
+  }, from);
+  t(`‹${block}›`, (m) => m.toggle(tag), `‹${block}›`);
+}
 t("‹foo› bar", (m) => m.toggle("strong"), "**‹foo›** bar"); t("**‹foo›** bar", (m) => m.toggle("strong"), "‹foo› bar"); t("**a ‹foo› b**", (m) => m.toggle("strong"), "**a** ‹foo› **b**");
 t("a ‹b\n\nc› d", (m) => m.toggle("em"), "a *‹b*\n\n*c›* d");
 t("x |", (m) => { m.toggle("strong"); type("hi there")(m); }, "x **hi there|**");
