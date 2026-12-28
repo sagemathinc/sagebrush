@@ -7,12 +7,20 @@
  "runs": 7,
  "ceiling": 73400320,
  "collect_floor": 20000,
+ "plain": {
+  "note": "A plain Python start, the program 1: scripts/heap-budget.mjs. It had grown from 11.6 MB (Oct 18) to 18.6 MB (Dec 27) with nothing saying so. The ceiling is the highest measured run and 1 MiB; raising it is an edit here, in the PR that needs it, in review.",
+  "ceiling": 17685248,
+  "measured": {
+   "median": 16633408,
+   "max": 16636672
+  }
+ },
  "measured": {
-  "median": 69507488,
-  "max": 69579400,
+  "median": 64930896,
+  "max": 64937096,
   "collect_max": [
-   29696,
-   29696
+   34816,
+   34816
   ]
  }
 }
