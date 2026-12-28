@@ -97,9 +97,9 @@ t(lambda: 10r + 10); t(lambda: ~(1r + 2r)); t(lambda: ~(1 + 2r)); a = 5r; t(lamb
 t(lambda: np.float32(2)^2^3); t(lambda: f - 2^53)
 t(lambda: np.array([1],dtype='int32') + 2^40); t(lambda: np.int32(1) + 2^40)
 if u[0] == 250r: print("eq", 1r)
-while True: k = 3r; break
-t(lambda: u + 253r - k); assert u[0r] == 250; print(u[0r:1r])
+while True: raw = 3r; break
+t(lambda: u + 253r - raw); assert u[0r] == 250; print(u[0r:1r])
 @np.vectorize
 def dd(p): return p + 1r
 t(lambda: dd(u)); t(lambda: (lambda *a: a)(10r, u + 10)); print({3r: u + 3r}, {u[0] + 10r}, {u[0] + 10})
-del k; é = u + 10r; print(é); print(u + é, u + 10r, u + 10)
+del raw; é = u + 10r; print(é); print(u + é, u + 10r, u + 10)

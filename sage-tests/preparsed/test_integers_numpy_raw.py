@@ -26,7 +26,7 @@ match -_sage_const_2 :
 match {_sage_const_1 : _sage_const_5 }:
     case {1 : v}: print(v)
 for op in ("a","b"):
-    k = _sage_const_8 
+    k = _sage_const_8
     if op == "a": k <<= np.int64(-_sage_const_2 )
     else: k >>= np.int64(-_sage_const_2 )
     print(k)
@@ -34,7 +34,7 @@ k = _sage_const_8 ; k <<= np.int64(_sage_const_2 ); print(k); k = _sage_const_8 
 k = _sage_const_8 ; k <<= -_sage_const_2 ; print(k); k = _sage_const_8 ; k >>= -_sage_const_2 ; print(k)
 t(lambda: _sage_const_8  << -_sage_const_2 ); t(lambda: _sage_const_8  >> -_sage_const_2 )
 def g(n):
-    k = _sage_const_8 
+    k = _sage_const_8
     for i in range(_sage_const_3 ): k <<= n
     return k
 t(lambda: g(np.int64(-_sage_const_1 ))); t(lambda: g(np.int64(_sage_const_1 )))
@@ -50,27 +50,27 @@ t(lambda: u + 5 ); t(lambda: 1e1  + u); t(lambda: 1.5 +u)
 a = 10 ; b = a + _sage_const_10 ; t(lambda: u + b); t(lambda: u + (3 +4 )); t(lambda: 7 //2 ); t(lambda: _sage_const_7 /2 )
 t(lambda: 8  << -_sage_const_2 ); t(lambda: 8  << _sage_const_2 ); t(lambda: _sage_const_8  << -2 ); t(lambda: 8  << -2 ); t(lambda: _sage_const_2 **_sage_const_100  << -_sage_const_3 ); t(lambda: _sage_const_1  >> -_sage_const_100 )
 def h(n):
-    s = _sage_const_0 
+    s = _sage_const_0
     for i in range(_sage_const_200 ):
-        k = _sage_const_1000 
+        k = _sage_const_1000
         s += k >> n
         k <<= n
         s += k
     return s
 t(lambda: h(_sage_const_2 )); t(lambda: h(-_sage_const_2 )); t(lambda: h(np.int64(-_sage_const_2 )))
 def h2(n):
-    s = _sage_const_0 
+    s = _sage_const_0
     for i in range(n):
-        s += 2 **np.int64(_sage_const_3 ) + 100 //_sage_const_7 
+        s += 2 **np.int64(_sage_const_3 ) + 100 //_sage_const_7
     return s
 t(lambda: h2(_sage_const_100 ))
 def h3(a):
     s = np.float32(_sage_const_0 )
     for i in range(len(a)):
-        s = a[i] + 3 
+        s = a[i] + 3
     return s
 t(lambda: h3(np.array([_sage_const_1 ,_sage_const_2p5 ],dtype='float32')))
-class C: v = 5 
+class C: v = 5
 t(lambda: u + C.v)
 t(lambda: u + (lambda z=10 : z)()); t(lambda: u + {1 : 10 }[_sage_const_1 ])
 t(lambda: u + sum([1 , 2 ])); t(lambda: eval("u + 10r", {"u": u})); t(lambda: u + 10  + 1.5 )
@@ -97,9 +97,9 @@ t(lambda: 10  + _sage_const_10 ); t(lambda: ~(1  + 2 )); t(lambda: ~(_sage_const
 t(lambda: np.float32(_sage_const_2 )**_sage_const_2 **_sage_const_3 ); t(lambda: f - _sage_const_2 **_sage_const_53 )
 t(lambda: np.array([_sage_const_1 ],dtype='int32') + _sage_const_2 **_sage_const_40 ); t(lambda: np.int32(_sage_const_1 ) + _sage_const_2 **_sage_const_40 )
 if u[_sage_const_0 ] == 250 : print("eq", 1 )
-while True: k = 3 ; break
-t(lambda: u + 253  - k); assert u[0 ] == _sage_const_250 ; print(u[0 :1 ])
+while True: raw = 3 ; break
+t(lambda: u + 253  - raw); assert u[0 ] == _sage_const_250 ; print(u[0 :1 ])
 @np.vectorize
-def dd(p): return p + 1 
+def dd(p): return p + 1
 t(lambda: dd(u)); t(lambda: (lambda *a: a)(10 , u + _sage_const_10 )); print({3 : u + 3 }, {u[_sage_const_0 ] + 10 }, {u[_sage_const_0 ] + _sage_const_10 })
-del k; é = u + 10 ; print(é); print(u + é, u + 10 , u + _sage_const_10 )
+del raw; é = u + 10 ; print(é); print(u + é, u + 10 , u + _sage_const_10 )
