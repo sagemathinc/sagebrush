@@ -4093,6 +4093,20 @@ def _collection_universe(s):
     return _inferred(s, s.items if isinstance(s, MSet) else s)
 
 
+def _list_selection(s, i, pos):
+    """L[[i, j, ...]], L[a..b] of a list: a list, with Magma's words for an index that is no integer or outside it."""
+    outside = lambda *_: MagmaError("Indices are not in the range [1 .. %d]" % len(s), "'[]'", True, pos)
+    _admit_selection(i, len(s), pos, outside)
+    out = []
+    for j in i:
+        if not _int_index(j):
+            raise MagmaError("Indexing sequence must consist of integers", "'[]'", True, pos)
+        if not 1 <= j <= len(s):
+            raise outside()
+        out.append(s[j - 1])
+    return MList(out)
+
+
 def _index(s, i, pos=None):
     """s[i], with Magma's rules and words for each kind of s (checked
     against Magma): an integer index; a sequence of them (a range too)
@@ -4107,6 +4121,8 @@ def _index(s, i, pos=None):
             # end (a sequence ends at its last one)
             if isinstance(s, MTuple):
                 raise bad()
+            if type(s) is MList:
+                return _list_selection(s, i, pos)
             n = s.size() if isinstance(s, MRange) else len(s)
             universe = _collection_universe(s) if isinstance(s, (MSeq, MRange)) else None
             if n == 0:
@@ -16059,6 +16075,8 @@ def Append(s, x):
     if type(s) is MTuple:
         # (a tuple stays a tuple, of the product with x's parent as one more factor: any value goes in, as Magma's)
         return MTuple(tuple(s) + (_put(x),))
+    if not isinstance(s, (MSeq, MRange, list)):
+        raise _bad_types("Append", (s, x), _call_pos("Append"))
     return _fact_settle(_append(s, x, lambda s: _own(s) if isinstance(s, MSeq) else _as_seq(s)))
 
 
@@ -16733,6 +16751,32 @@ def _declared(s):
         return s._inf
     return u if u is not None and (_is_struct(u) or isinstance(
         u, (_MFinField, _MResRing, _MFFPolyRing, _MMRing, _MVectorSpace, _MOrder, MSet, MSeq, MRange)) or _is_perm_group(u) or getattr(u, "_collects", False) or isinstance(u, _ECurveQ)) else None
+
+
+def _to_list(name, s, kinds):
+    if not isinstance(s, kinds):
+        raise _bad_types(name, (s,), _call_pos(name))
+    if isinstance(s, MSeq) and any(x is _UNDEF for x in s):
+        raise MagmaError("Undefined sequence element", "'%s'" % name, True, _call_pos(name))
+    return MList([_put(x) for x in _kept_elements(s)])
+
+
+def SequenceToList(s):
+    """The list of a sequence's elements (Handbook, Lists: Creation of Lists)."""
+    return _to_list("SequenceToList", s, (MSeq, MRange))
+
+
+def Seqlist(s):
+    return _to_list("Seqlist", s, (MSeq, MRange))
+
+
+def TupleToList(t):
+    """The list of a tuple's components (Handbook, Tuples and Cartesian Products)."""
+    return _to_list("TupleToList", t, MTuple)
+
+
+def Tuplist(t):
+    return _to_list("Tuplist", t, MTuple)
 
 
 def Explode(s):

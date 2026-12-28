@@ -332,6 +332,92 @@
     ]
   },
   {
+    "name": "SequenceToList",
+    "kind": "function",
+    "signature": "(<SeqEnum> Q) -> List",
+    "summary": "The elements of the sequence Q as a list, whose elements need not be of one kind.",
+    "examples": [
+      {
+        "code": "SequenceToList([1, 2, 3]);",
+        "expected": "[* 1, 2, 3 *]\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "see_also": [
+      "Seqlist",
+      "TupleToList"
+    ],
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "sequences and sets"
+    ]
+  },
+  {
+    "name": "Seqlist",
+    "kind": "function",
+    "signature": "(<SeqEnum> Q) -> List",
+    "summary": "The same as SequenceToList.",
+    "examples": [
+      {
+        "code": "Append(Seqlist([1, 2]), \"a\");",
+        "expected": "[* 1, 2, a *]\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "see_also": [
+      "SequenceToList"
+    ],
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "sequences and sets"
+    ]
+  },
+  {
+    "name": "TupleToList",
+    "kind": "function",
+    "signature": "(<Tup> T) -> List",
+    "summary": "The components of the tuple T as a list.",
+    "examples": [
+      {
+        "code": "TupleToList(<1, \"a\">);",
+        "expected": "[* 1, a *]\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "see_also": [
+      "Tuplist",
+      "SequenceToList"
+    ],
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "sequences and sets"
+    ]
+  },
+  {
+    "name": "Tuplist",
+    "kind": "function",
+    "signature": "(<Tup> T) -> List",
+    "summary": "The same as TupleToList.",
+    "examples": [
+      {
+        "code": "Type(Tuplist(<1, 2>));",
+        "expected": "List\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "see_also": [
+      "TupleToList"
+    ],
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "sequences and sets"
+    ]
+  },
+  {
     "name": "Max",
     "kind": "function",
     "signature": "(<SeqEnum> S) -> Any, RngIntElt",
