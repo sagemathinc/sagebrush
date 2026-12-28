@@ -99,6 +99,8 @@ export type NotebookHost = {
   /** Whether an agent's run of `ref` could run here now (pageRun's own condition), decided synchronously: null while the
    * notebook is still being mounted (not known yet). */
   canRun(ref: string): boolean | null;
+  /** The file actually attached, while it can still be opened by reference. */
+  reference(): string | null;
   copyText(): string;
 };
 
@@ -135,15 +137,59 @@ export function fenceMoved(f: Fence, seen: Fence): boolean {
 /** The interpreter, started on the first Run, not before: its worker is made when the component first asks it to
  * execute (the code was taken from the cell at the person's click, before this). Until then nothing else starts it
  * (a completion waits for the first Run). */
-function lazyKernel(mod: any, closing: () => boolean = () => false) {
-  const k = new mod.WorkerKernel({ createWorker: () => new Worker(new URL("sagebrush-worker.js", SITE), { type: "module" }) });
+function lazyKernel(mod: any, closing: () => boolean, cells: () => any[]) {
+  // writes includes removals (also the old name of a renamed file). Only name the files left.
+  const removed = new Set<string>();
+  const k: any = new mod.WorkerKernel({
+    createWorker: () => new Worker(new URL("sagebrush-worker.js", SITE), { type: "module" }),
+    onMessage(m: any, worker: Worker) {
+      if (worker !== k.worker) return;
+      if (m.start) removed.clear();
+      if (m.fsChanged) {
+        if (m.data === null) removed.add(m.fsChanged);
+        else removed.delete(m.fsChanged);
+      }
+    },
+  });
+  // A cell and its @interact controls both run Python. The notice belongs to the cell,
+  // outside the saved output. The notebook marks the control's owner before asking the kernel.
+  const withFiles = (cell: HTMLElement | undefined, sink: any) => {
+    if (!cell) return sink;
+    return {
+      ...sink,
+      start() {
+        cell.querySelector(":scope > .nb-written")?.remove();
+        sink.start?.();
+      },
+      done(ms: number, info: any) {
+        sink.done(ms, info);
+        const files: string[] = (info?.files?.writes ?? []).filter((path: string) => !removed.has(path));
+        if (!files.length || closing() || !cell.isConnected) return;
+        const line = document.createElement("div");
+        line.className = "nb-written";
+        line.setAttribute("role", "status");
+        // (a cell can write thousands of files: the first few by name, the rest counted)
+        const more = files.length > 4 ? files.length - 3 : 0;
+        const names = files.slice(0, more ? 3 : 4).map(p => p.replace(/^\//, "")).join(", ") + (more ? ` and ${more.toLocaleString("en-US")} more` : "");
+        line.textContent = names + (files.length === 1 ? " is only in Python's memory: it's" : " are only in Python's memory: they're") +
+          " gone when Python stops or the page is loaded again. To keep files, open this notebook with Open ↗.";
+        cell.append(line);
+      },
+    };
+  };
   const execute = k.execute.bind(k);
   k.execute = (code: string, o: any, sink: any) => {
     // (a notebook closing runs nothing, by whatever path a Run came: ART-C2b r4)
     if (closing()) return sink?.stopped?.("\nNot run: this notebook is closing.\n");
     // (a language this pane's interpreter doesn't run is refused by execute: no worker is started for it)
     if (!k.worker && !mod.WorkerKernel.cantRun(o?.mode)) k.start();
-    return execute(code, o, sink);
+    const cell = o?.cell && cells().find(c => c.id === o.cell);
+    return execute(code, o, withFiles(cell?.el, sink));
+  };
+  const interact = k.interact.bind(k);
+  k.interact = (id: string, values: any, sink: any, opts: any) => {
+    const cell = cells().find(c => c.interactRun?.iid === id);
+    return interact(id, values, withFiles(cell?.el, sink), opts);
   };
   return k;
 }
@@ -197,15 +243,17 @@ const GONE = Symbol("gone");
 // times), compared in the form the notebook keeps it (showsRecord: its key order and a cell's stored form don't matter).
 const contentOf = (doc: any) => Object.fromEntries(Object.entries(doc ?? {}).filter(([k]) => !ENVELOPE.includes(k)));
 
+/** What Share… (share-client/notebook-pane.ts) is given of the notebook shown. */
+export type NotebookToShare = { ws: Workspace; ref: string; path: string; here: () => boolean; comp: any; mod: any; kernel: () => any; stored: () => Promise<any>; whole: () => Promise<Whole>; past: () => Promise<Past> };
 /** What a page adds around the notebook (the next UI, page landing N4): the notebook page's toolbar and its line
  *  (notebook-chrome.ts), above it, wired once it's attached; and a reactive notebook (a Run reruns what depends on it). */
 export type NotebookExtras = {
-  chrome?: (o: { art: HTMLElement; nbRoot: HTMLElement; notice: string; comp(): any; mod(): any; kernel(): any; stopKernel(): void; whole(): Promise<Whole>; flush(): Promise<void>; past(): Promise<Past>; images(): object | null }) => NotebookChrome;
+  chrome?: (o: { art: HTMLElement; nbRoot: HTMLElement; notice: string; comp(): any; mod(): any; kernel(): any; stopKernel(): void; whole(): Promise<Whole>; flush(): Promise<void>; past(): Promise<Past>; images(): object | null; share(): Promise<void> }) => NotebookChrome;
   reactive?: boolean;
   /** the versions My files has of the notebook at `path` (null: it isn't in My files, or that isn't open) */
   cloud?: (path: string) => CloudPast | null;
 };
-export const NOTICE = "Runs here when you click Run, with this browser workspace's full notebook access: the code can read and change any file in your workspace, not only the folders you gave the agent. An agent allowed to read this folder can read the outputs.";
+export const NOTICE = "Runs here when you click Run. Python here can't see your workspace's files yet. Files it writes are gone when it stops or the page is loaded again. For a notebook that reads or writes files, use Open ↗.";
 /**
  * A notebook artifact, mounted into `box`. The handle is returned at once and owns everything the mount makes, so it
  * can be disposed at any point, even while the mount is still reading or loading (ART-C2); `ready` settles when the
@@ -235,16 +283,27 @@ export function mountNotebook(ws: Workspace, path: string, box: HTMLElement, ui:
   //  of it ("four copies of my empty notebook"))
   const onlyEdits = !!extras.reactive;
   let touched = false, unsaved = false;
-  const chrome = extras.chrome?.({ art: el, nbRoot, notice: NOTICE, comp: () => nb, mod: () => modRef, kernel: () => kernel, stopKernel: () => host.stopKernel(), whole: async () => { if (!attached || !nb) throw new Error("the notebook isn't loaded"); return whole(nb.snapshot(), { comp: nb }); }, flush: () => host.flush(), past, images: () => (docRef ? { read: pictureBytes, folder: () => imageFolder("nb", docRef!) } : null) }) ?? null;
-  if (chrome) { box.insertBefore(chrome.top, el); el.after(chrome.warning); notice.remove(); }
+  const chrome = extras.chrome?.({ art: el, nbRoot, notice: NOTICE, comp: () => nb, mod: () => modRef, kernel: () => kernel, stopKernel: () => host.stopKernel(), whole: async () => { if (!attached || !nb) throw new Error("the notebook isn't loaded"); return whole(nb.snapshot(), { comp: nb }); }, flush: () => host.flush(), past: () => past(), images: () => (docRef ? { read: pictureBytes, folder: () => imageFolder("nb", docRef!) } : null), share }) ?? null;
+  if (chrome) { box.insertBefore(chrome.top, el); el.after(chrome.warning); }
   let cantRun: (mode: unknown) => string | null = () => null; // (the interpreter's, once it is loaded)
   /** Its TimeTravel, to look at: under sync's journal the store's own (every save is a version), else opened for it; My files' versions with it. */
-  async function past(): Promise<Past> {
+  async function past(cloud = extras.cloud?.(path)): Promise<Past> {
     const main = ws.main, may = () => alive && bound && !ws.others;
     if (!attached || !docRef || !main) throw new Error("the notebook isn't loaded yet");
     if (!may()) throw new Error("this notebook isn't saved here now");
     const hist = await import(new URL("sagebrush-history.js", SITE).href);
-    return hist.openPast({ ref: docRef, name: path.split("/").pop()!, main, mod: modRef, hist, missed: takeMissed, writing: agentWriting, may, own: jstore?.history, cloud: extras.cloud?.(path) });
+    return hist.openPast({ ref: docRef, name: path.split("/").pop()!, main, mod: modRef, hist, missed: takeMissed, writing: agentWriting, may, own: jstore?.history, cloud });
+  }
+  /** Share… (share-client/notebook-pane.ts): of this notebook, as long as it's saved from here. */
+  async function share(): Promise<void> {
+    const comp = nb, ref = docRef;
+    if (!attached || !ref || !comp || !ws.main) throw new Error("the notebook isn't loaded yet");
+    const here = () => alive && bound && !frozen && nb === comp && docRef === ref && !ws.others;
+    if (!here()) throw new Error("this notebook isn't saved here now");
+    if (comp.readOnly) throw new Error("it's open for editing in another tab: share it from there");
+    const m = (await import(new URL("sagebrush-share-notebook.js", SITE).href)) as { shareNotebook(o: NotebookToShare): Promise<void> };
+    if (!m.shareNotebook) throw new Error("the site was updated since this page was opened: reload it");
+    await m.shareNotebook({ ws, ref, path, here, comp, mod: modRef, kernel: () => kernel, stored: () => stored!(), whole: () => whole(comp.snapshot(), { comp }), past: () => past(null) });
   }
   const refuseRun = () => {
     const why = cantRun(nb?.mode) ?? "";
@@ -654,6 +713,7 @@ export function mountNotebook(ws: Workspace, path: string, box: HTMLElement, ui:
         close: () => { told = true; pageRuns.delete(tell); },
       };
     },
+    reference: () => alive && attached && bound && !frozen ? docRef : null,
     copyText: () => (nb ? nb.cells().map((c: any) => c.ta.value).join("\n\n") : ""),
   };
   // A label on a cell (the agent wrote it, or changed it since its output): text, for assistive technology too, until the
@@ -866,7 +926,7 @@ export function mountNotebook(ws: Workspace, path: string, box: HTMLElement, ui:
     if (!alive) return;
     if (hist) void docTell.then((t) => Object.assign(hist.DOC_SYNC, t));
     if (journal && !hdb) return fail("This browser saves notebooks through sync, which needs storage that isn't available here.");
-    const k = (kernel = lazyKernel(mod, () => frozen));
+    const k = (kernel = lazyKernel(mod, () => frozen || !alive, () => nb?.cells() ?? []));
     k.on?.("status", (t: string) => { chrome?.kernelStatus(String(t)); ui.kernel?.(); });
     // (images in its Markdown cells kept as workspace files, #1872: shown from the workspace, and a pasted or dropped
     //  one saved in this notebook's own folder, /Attachments/nb-<its ref>, as on the notebook page)

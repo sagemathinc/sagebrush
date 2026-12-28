@@ -127,6 +127,12 @@ for (const name of ["SIGN_OUT_EVERYWHERE", "SYNC_E2E", "CLOUD_CLI", "CLOUD_CLI_J
   const at = [...cfg.matchAll(/CLOUD_DELETES/g)].map((m) => m.index);
   ok(at.length === 1 && at[0] > envDev && at[0] < envEnd && /\n {14}CLOUD_DELETES: bindings\.text\("1"\),\n/.test(cfg), `the config names CLOUD_DELETES once, inside the dev env branch (${at.length} mention(s))`);
 }
+// (the notebook page's own sync, after an account's plan stops including it: a clock would delete the data where this is
+// "1", web/sync/env.ts lapsedDeletes. On nowhere until the owner's yes, and said so by a written "0", in every branch)
+for (const [file, n] of [["web/cloud/site/cloudflare.config.ts", 2], ["web/site/cloudflare.config.ts", 1]]) {
+  const text = readFileSync(join(root, file), "utf8"), all = text.match(/SYNC_LAPSED_DELETES/g)?.length ?? 0, off = text.match(/\n {14}SYNC_LAPSED_DELETES: bindings\.text\("0"\),\n/g)?.length ?? 0;
+  ok(all === n && off === n, `${file} has SYNC_LAPSED_DELETES ${n} time(s), each the text "0" (${all}, ${off})`);
+}
 // (the sweep of cloud volumes nothing was ever saved to: on nowhere, until the owner's yes)
 // (its name nowhere at all, a comment included: however it would be written, quoted or not)
 ok(!cfg.includes("CLOUD_SWEEP"), "the config names CLOUD_SWEEP nowhere");
