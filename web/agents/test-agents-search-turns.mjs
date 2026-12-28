@@ -449,7 +449,7 @@ try {
   // ---- Search chats from Home: a result in the chat shown before Home, and one in another chat, each show their chat
   {
     const place = () => ev(`({ home: document.body.classList.contains('file-main'), chat: new URL(location.href).searchParams.get('chat'), thread: window.__sbFind.state().thread })`);
-    const from = async (words, chatId) => { await ev(`(document.getElementById('brand').click(), true)`); await until(`document.body.classList.contains('file-main')`); await search(words); const l = await hit(chatId, 0); return { ...(await place()), count: l.count, inView: l.inView }; };
+    const from = async (words, chatId) => { await ev(`(document.getElementById('brand').click(), true)`); await until(`document.body.classList.contains('file-main')`); await search(words); const l = await hit(chatId, 0); await until(`new URL(location.href).searchParams.get('chat') === "${chatId}"`).catch(notYet); return { ...(await place()), count: l.count, inView: l.inView }; };
     await open("split");
     const same = await from("kiwi", "split"), other = await from("mango", "notes");
     ok("ST-search-home", !same.home && same.chat === "split" && same.inView && !other.home && other.chat === "notes" && other.inView, "Search chats from Home: the result's chat is shown, at its place, the chat of before Home too", { same, other });

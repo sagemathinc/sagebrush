@@ -546,11 +546,15 @@ export interface SearchPlace {
   name: string;
   /** what this browser has of its chats, searched now */
   here(query: string, o: SearchOptions): Found;
+  /** its chats found by name, as they're named now: a name that only repeats a message isn't one, once that's known */
+  names(query: string, o: SearchOptions): Found;
+  /** what its chats are called now, by id: of those that are known to be there */
+  titles(): Map<string, string>;
   /** what's kept of them read for that, from now on: null once it is */
   ready(): Promise<void> | null;
   /** it couldn't be reached when last tried */
   away(): boolean;
-  /** its own search, over every chat there (`reading`: how much of them it has read into its index so far, 0 to 1, if
+  /** its own search, over every chat there but their names (`reading`: how much of them it has read into its index so far, 0 to 1, if
    *  not all; `unread`: how many of them it can't read to the end), once it's connected; else why not: it can't be reached, it's too old to be asked, it didn't answer, the
    *  words are too long for it, it couldn't */
   ask(query: string, o: SearchOptions): Promise<(Found & { reading?: number; unread?: number }) | { none: "off" | "old" | "slow" | "long" | "failed"; why?: string }>;
@@ -609,16 +613,16 @@ export const searchLocal = (threads: Thread[], query: string, o: SearchOptions =
   searchFields((function* () { for (const t of threads) yield { id: t.id, title: t.title, fields: localFields(t) }; })(), query, o, max);
 
 /** Where a search looked (this browser, or a host) and what it found there. */
-type Source = { id: string; name: string; hits: ChatHit[]; cut: Set<string>; more: boolean; status: string; line: HTMLElement };
+type Source = { id: string; name: string; hits: ChatHit[]; cut: Set<string>; more: boolean; status: string; line: HTMLElement; /** its line said again, by what's listed of it now */ tell?: () => void; /** the chats known to have been there since the search began */ known: Set<string> };
 /** A chat's results as listed; `later`: those that came after it was. */
-type Group = { src: Source; chat: string; box: HTMLElement; hits: ChatHit[]; later: ChatHit[] };
+type Group = { src: Source; chat: string; title: string; box: HTMLElement; hits: ChatHit[]; later: ChatHit[] };
 
 export interface ChatsSearch {
   /** scope: "all", "browser" or a host's id */
   open(scope?: string, query?: string): void;
   close(): void;
-  /** the hosts there are have changed: what's listed of one that's gone (forgotten, signed out) goes at once, and one
-   *  that's new is searched too */
+  /** the hosts there are, or their chats' names, have changed: what's listed of a host that's gone (forgotten, signed out)
+   *  goes at once, one that's new is searched too, and a chat is listed by the name it has now */
   placesChanged(): void;
   state(): { open: boolean; scope: string; query: string; sources: { id: string; name: string; status: string; hits: number }[]; groups: { chat: string; source: string; hits: number; later: number }[] };
 }
@@ -683,7 +687,7 @@ export function mountChatsSearch(o: ChatsSearchOptions): ChatsSearch {
   };
   /** A group's results and its heading: the chat, its host, and how many came later (a press shows them). */
   const drawGroup = (g: Group) => {
-    const { src } = g, title = g.hits[0].title || "Chat";
+    const { src } = g, title = g.title || "Chat";
     const head = el("div", { cls: "sb-cs-ghead", title: src.id === "browser" ? title : `${title} · ${src.name}` }, el("span", { textContent: title }));
     if (src.id !== "browser") head.append(el("small", { textContent: `· ${src.name}` }));
     if (src.cut.has(g.chat)) head.append(el("small", { textContent: src.id === "browser" ? `· the first ${g.hits.length}` : `· ${g.hits.length + g.later.length}+` }));
@@ -712,14 +716,15 @@ export function mountChatsSearch(o: ChatsSearchOptions): ChatsSearch {
         const k = `${src.id}\n${h.chat}`, g = groups.get(k);
         if (g) {
           if ([...g.hits, ...g.later].some((x) => placeOf(x) === placeOf(h))) continue;
-          g.later.push(h); changed.add(g);
+          // (its only result went: this one is in its place)
+          (g.hits.length ? g.later : g.hits).push(h); changed.add(g);
         } else {
           const n = fresh.get(k);
           if (n) n.hits.push(h);
           else {
             const box = el("div", { cls: "sb-cs-group" });
             box.dataset.chat = h.chat; box.dataset.source = src.id;
-            fresh.set(k, { src, chat: h.chat, box, hits: [h], later: [] });
+            fresh.set(k, { src, chat: h.chat, title: h.title, box, hits: [h], later: [] });
           }
         }
         src.hits.push(h);
@@ -730,23 +735,45 @@ export function mountChatsSearch(o: ChatsSearchOptions): ChatsSearch {
     for (const [k, g] of [...fresh].sort((a, b) => newest(b[1]) - newest(a[1]))) { groups.set(k, g); drawGroup(g); results.append(g.box); }
   };
 
-  const newSource = (id: string, name: string): Source => { const s: Source = { id, name, hits: [], cut: new Set(), more: false, status: "", line: el("div") }; sources.push(s); return s; };
+  /** A host's results joined by its chats' names as they are now, which may have come, changed or gone since the search
+   *  began. A chat that's gone leaves the list; one it never had in its list (made there just now) stays. */
+  const joinNamed = (p: SearchPlace, src: Source, r?: Found) => {
+    const titles = p.titles(), gone = (chat: string) => src.known.has(chat) && !titles.has(chat);
+    for (const id of titles.keys()) src.known.add(id);
+    for (const [k, g] of groups) if (g.src === src && gone(g.chat)) { g.box.remove(); groups.delete(k); src.cut.delete(g.chat); }
+    src.hits = src.hits.filter((h) => !gone(h.chat));
+    const named = p.names(query, opts), now = new Set(named.hits.map((h) => `${h.chat}\n${h.title}`)), stale = (h: ChatHit) => h.field === "title" && !now.has(`${h.chat}\n${h.title}`);
+    // (more names than are listed: which of them went isn't known)
+    const less = named.more ? [] : [...groups.values()].filter((g) => g.src === src && [...g.hits, ...g.later].some(stale));
+    if (less.length) src.hits = src.hits.filter((h) => !stale(h));
+    for (const g of less) { g.hits = g.hits.filter((h) => !stale(h)); g.later = g.later.filter((h) => !stale(h)); if (!g.hits.length) g.hits = g.later.splice(0); g.box.replaceChildren(); }
+    // (the names first, as each was before)
+    join([{ src, r: named }, ...(r ? [{ src, r: { ...r, hits: r.hits.filter((h) => !gone(h.chat) && (named.more || !stale(h))) } }] : [])]);
+    for (const g of less) if (g.hits.length) drawGroup(g); else { g.box.remove(); groups.delete(`${src.id}\n${g.chat}`); }
+    for (const g of groups.values()) {
+      const title = g.src === src ? titles.get(g.chat) : undefined;
+      if (title !== undefined && title !== g.title) { g.title = title; drawGroup(g); }
+    }
+  };
+
+  const newSource = (id: string, name: string): Source => { const s: Source = { id, name, hits: [], cut: new Set(), more: false, status: "", line: el("div"), known: new Set() }; sources.push(s); return s; };
   /** A host's own search; its line says how it's going, and one that can't be asked says so there. */
   const askHost = (p: SearchPlace, src: Source) => {
     const mine = asked, now = () => mine === asked && sources.includes(src), q = query, how = { ...opts };
+    for (const id of p.titles().keys()) src.known.add(id);
     // (never "0 results" of chats that weren't searched)
     const not = (none: keyof typeof NONE, why?: string) => (n: string) => `${NONE[none]}${why ? ` (${why})` : ""}, ${src.hits.length ? `${n} kept here` : "not searched"}`;
     let words = p.away() ? not("off") : (n: string) => (src.hits.length ? `${n}, searching…` : "searching…");
-    const tell = () => say(src, words(count(src)));
+    const tell = src.tell = () => say(src, words(count(src)));
     tell();
     // (some of what's kept still being read: searched again once it is)
-    void p.ready()?.then(() => { if (!now()) return; join([{ src, r: p.here(q, how) }]); tell(); });
+    void p.ready()?.then(() => { if (!now()) return; joinNamed(p, src, p.here(q, how)); tell(); });
     const ask = async (): Promise<void> => {
       const r = await p.ask(q, how);
       if (!now()) return;
-      if ("none" in r) words = not(r.none, r.why);
+      if ("none" in r) { joinNamed(p, src); words = not(r.none, r.why); }
       else {
-        join([{ src, r }]);
+        joinNamed(p, src, r);
         const { reading, unread = 0 } = r;
         words = (n) => `${n}${reading === undefined ? "" : `, still reading its chats (${Math.floor(reading * 100)}%)`}${unread ? `, ${unread} chat${unread === 1 ? "" : "s"} couldn't be read` : ""}`;
         if (reading !== undefined) setTimeout(() => { if (now()) void ask(); }, 2000);
@@ -853,7 +880,9 @@ export function mountChatsSearch(o: ChatsSearchOptions): ChatsSearch {
       if (scope.value !== was && !box.hidden) { run(); return; }
       if (box.hidden || !query.trim()) return;
       for (const p of places()) {
-        if (sources.some((s) => s.id === p.id) || (scope.value !== "all" && scope.value !== p.id)) continue;
+        const its = sources.find((s) => s.id === p.id);
+        if (its) { joinNamed(p, its); its.tell?.(); }
+        if (its || (scope.value !== "all" && scope.value !== p.id)) continue;
         const src = newSource(p.id, p.name);
         status.append(src.line);
         join([{ src, r: p.here(query, opts) }]);

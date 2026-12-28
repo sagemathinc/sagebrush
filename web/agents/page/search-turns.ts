@@ -59,7 +59,9 @@ export async function showChatAt(chat: string, there: () => boolean | Promise<bo
 let pressed = 0;
 /** A result of Search chats: its chat shown, then found in it at its place. One far back in a chat on a host: with what's
  *  around it read first (host-past.ts). */
-async function openHit(h: OpenHit) {
+async function openHit(hit: OpenHit) {
+  // (a new chat found by its name may have been made on its host since)
+  const h = { ...hit, chat: hit.source === "browser" ? hit.chat : hostAgents?.nowId(hit.chat) ?? hit.chat };
   // (a host's results are of its own chats only)
   const mine = ++pressed, there = async () => (h.source === "browser" ? state.threads.some((x) => x.id === h.chat) : !!(await hostAgents?.isOn(h.source, h.chat)));
   const lost = () => toast(h.source === "browser" ? "That chat isn't in this browser any more." : "That chat isn't on that host any more.", 4000), was = state.current;
