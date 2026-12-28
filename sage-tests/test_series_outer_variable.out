@@ -1,0 +1,553 @@
+z + x | Univariate Polynomial Ring in z over Power Series Ring in x over Fraction Field of Univariate Polynomial Ring in y over Rational Field
+z + x | Univariate Polynomial Ring in z over Power Series Ring in x over Fraction Field of Univariate Polynomial Ring in y over Rational Field
+x*z | Univariate Polynomial Ring in z over Power Series Ring in x over Fraction Field of Univariate Polynomial Ring in y over Rational Field
+x*z | Univariate Polynomial Ring in z over Power Series Ring in x over Fraction Field of Univariate Polynomial Ring in y over Rational Field
+-x*z + x | Univariate Polynomial Ring in z over Power Series Ring in x over Fraction Field of Univariate Polynomial Ring in y over Rational Field
+2*x | Univariate Polynomial Ring in z over Power Series Ring in x over Fraction Field of Univariate Polynomial Ring in y over Rational Field
+1 + x | Univariate Polynomial Ring in z over Power Series Ring in x over Fraction Field of Univariate Polynomial Ring in y over Rational Field
+z^2 + 1 + x | Univariate Polynomial Ring in z over Power Series Ring in x over Fraction Field of Univariate Polynomial Ring in y over Rational Field
+z + x + O(x^3) | Univariate Polynomial Ring in z over Power Series Ring in x over Fraction Field of Univariate Polynomial Ring in y over Rational Field
+True
+x/z | Fraction Field of Univariate Polynomial Ring in z over Power Series Ring in x over Fraction Field of Univariate Polynomial Ring in y over Rational Field
+(1 + x)*z | Univariate Polynomial Ring in z over Power Series Ring in x over Fraction Field of Univariate Polynomial Ring in y over Rational Field
+z + x | Univariate Polynomial Ring in z over Power Series Ring in x over Fraction Field of Univariate Polynomial Ring in y over Finite Field of size 5
+Rational Field Fraction Field of Univariate Polynomial Ring in y over Rational Field x x s+z => z + y + x | Univariate Polynomial Ring in z over Power Series Ring in x over Fraction Field of Univariate Polynomial Ring in y over Rational Field
+Rational Field Fraction Field of Univariate Polynomial Ring in y over Rational Field x x z-s => z - y - x | Univariate Polynomial Ring in z over Power Series Ring in x over Fraction Field of Univariate Polynomial Ring in y over Rational Field
+Rational Field Fraction Field of Univariate Polynomial Ring in y over Rational Field x x s*(z+a) => (y + x)*z + y*x + x^2 | Univariate Polynomial Ring in z over Power Series Ring in x over Fraction Field of Univariate Polynomial Ring in y over Rational Field
+Rational Field Fraction Field of Univariate Polynomial Ring in y over Rational Field x x a*s => y*x + x^2 | Univariate Polynomial Ring in z over Power Series Ring in x over Fraction Field of Univariate Polynomial Ring in y over Rational Field
+Rational Field Fraction Field of Univariate Polynomial Ring in y over Rational Field x x s==z => False
+Rational Field Fraction Field of Univariate Polynomial Ring in y over Rational Field x x a==s => False
+Rational Field Fraction Field of Univariate Polynomial Ring in y over Rational Field x x a!=t => False
+Rational Field Fraction Field of Univariate Polynomial Ring in y over Rational Field x x s+z/a => (z + y*x + x^2)/x | Fraction Field of Univariate Polynomial Ring in z over Power Series Ring in x over Fraction Field of Univariate Polynomial Ring in y over Rational Field
+Rational Field Fraction Field of Univariate Polynomial Ring in y over Rational Field x y s+z => TypeError
+Rational Field Fraction Field of Univariate Polynomial Ring in y over Rational Field x y z-s => TypeError
+Rational Field Fraction Field of Univariate Polynomial Ring in y over Rational Field x y s*(z+a) => TypeError
+Rational Field Fraction Field of Univariate Polynomial Ring in y over Rational Field x y a*s => TypeError
+Rational Field Fraction Field of Univariate Polynomial Ring in y over Rational Field x y s==z => False
+Rational Field Fraction Field of Univariate Polynomial Ring in y over Rational Field x y a==s => False
+Rational Field Fraction Field of Univariate Polynomial Ring in y over Rational Field x y a!=t => True
+Rational Field Fraction Field of Univariate Polynomial Ring in y over Rational Field x y s+z/a => TypeError
+Rational Field Fraction Field of Univariate Polynomial Ring in y over Rational Field t x s+z => TypeError
+Rational Field Fraction Field of Univariate Polynomial Ring in y over Rational Field t x z-s => TypeError
+Rational Field Fraction Field of Univariate Polynomial Ring in y over Rational Field t x s*(z+a) => TypeError
+Rational Field Fraction Field of Univariate Polynomial Ring in y over Rational Field t x a*s => TypeError
+Rational Field Fraction Field of Univariate Polynomial Ring in y over Rational Field t x s==z => False
+Rational Field Fraction Field of Univariate Polynomial Ring in y over Rational Field t x a==s => False
+Rational Field Fraction Field of Univariate Polynomial Ring in y over Rational Field t x a!=t => True
+Rational Field Fraction Field of Univariate Polynomial Ring in y over Rational Field t x s+z/a => TypeError
+Rational Field Fraction Field of Univariate Polynomial Ring in y over Rational Field t y s+z => TypeError
+Rational Field Fraction Field of Univariate Polynomial Ring in y over Rational Field t y z-s => TypeError
+Rational Field Fraction Field of Univariate Polynomial Ring in y over Rational Field t y s*(z+a) => TypeError
+Rational Field Fraction Field of Univariate Polynomial Ring in y over Rational Field t y a*s => TypeError
+Rational Field Fraction Field of Univariate Polynomial Ring in y over Rational Field t y s==z => False
+Rational Field Fraction Field of Univariate Polynomial Ring in y over Rational Field t y a==s => False
+Rational Field Fraction Field of Univariate Polynomial Ring in y over Rational Field t y a!=t => True
+Rational Field Fraction Field of Univariate Polynomial Ring in y over Rational Field t y s+z/a => TypeError
+Rational Field Fraction Field of Univariate Polynomial Ring in x over Rational Field x x s+z => TypeError
+Rational Field Fraction Field of Univariate Polynomial Ring in x over Rational Field x x z-s => TypeError
+Rational Field Fraction Field of Univariate Polynomial Ring in x over Rational Field x x s*(z+a) => TypeError
+Rational Field Fraction Field of Univariate Polynomial Ring in x over Rational Field x x a*s => TypeError
+Rational Field Fraction Field of Univariate Polynomial Ring in x over Rational Field x x s==z => False
+Rational Field Fraction Field of Univariate Polynomial Ring in x over Rational Field x x a==s => False
+Rational Field Fraction Field of Univariate Polynomial Ring in x over Rational Field x x a!=t => True
+Rational Field Fraction Field of Univariate Polynomial Ring in x over Rational Field x x s+z/a => TypeError
+Rational Field Fraction Field of Univariate Polynomial Ring in x over Rational Field x y s+z => TypeError
+Rational Field Fraction Field of Univariate Polynomial Ring in x over Rational Field x y z-s => TypeError
+Rational Field Fraction Field of Univariate Polynomial Ring in x over Rational Field x y s*(z+a) => TypeError
+Rational Field Fraction Field of Univariate Polynomial Ring in x over Rational Field x y a*s => TypeError
+Rational Field Fraction Field of Univariate Polynomial Ring in x over Rational Field x y s==z => False
+Rational Field Fraction Field of Univariate Polynomial Ring in x over Rational Field x y a==s => False
+Rational Field Fraction Field of Univariate Polynomial Ring in x over Rational Field x y a!=t => True
+Rational Field Fraction Field of Univariate Polynomial Ring in x over Rational Field x y s+z/a => TypeError
+Rational Field Fraction Field of Univariate Polynomial Ring in x over Rational Field t x s+z => TypeError
+Rational Field Fraction Field of Univariate Polynomial Ring in x over Rational Field t x z-s => TypeError
+Rational Field Fraction Field of Univariate Polynomial Ring in x over Rational Field t x s*(z+a) => TypeError
+Rational Field Fraction Field of Univariate Polynomial Ring in x over Rational Field t x a*s => TypeError
+Rational Field Fraction Field of Univariate Polynomial Ring in x over Rational Field t x s==z => False
+Rational Field Fraction Field of Univariate Polynomial Ring in x over Rational Field t x a==s => False
+Rational Field Fraction Field of Univariate Polynomial Ring in x over Rational Field t x a!=t => True
+Rational Field Fraction Field of Univariate Polynomial Ring in x over Rational Field t x s+z/a => TypeError
+Rational Field Fraction Field of Univariate Polynomial Ring in x over Rational Field t y s+z => TypeError
+Rational Field Fraction Field of Univariate Polynomial Ring in x over Rational Field t y z-s => TypeError
+Rational Field Fraction Field of Univariate Polynomial Ring in x over Rational Field t y s*(z+a) => TypeError
+Rational Field Fraction Field of Univariate Polynomial Ring in x over Rational Field t y a*s => TypeError
+Rational Field Fraction Field of Univariate Polynomial Ring in x over Rational Field t y s==z => False
+Rational Field Fraction Field of Univariate Polynomial Ring in x over Rational Field t y a==s => False
+Rational Field Fraction Field of Univariate Polynomial Ring in x over Rational Field t y a!=t => True
+Rational Field Fraction Field of Univariate Polynomial Ring in x over Rational Field t y s+z/a => TypeError
+Rational Field Univariate Polynomial Ring in u over Fraction Field of Univariate Polynomial Ring in y over Rational Field x x s+z => z + u + x | Univariate Polynomial Ring in z over Power Series Ring in x over Univariate Polynomial Ring in u over Fraction Field of Univariate Polynomial Ring in y over Rational Field
+Rational Field Univariate Polynomial Ring in u over Fraction Field of Univariate Polynomial Ring in y over Rational Field x x z-s => z - u - x | Univariate Polynomial Ring in z over Power Series Ring in x over Univariate Polynomial Ring in u over Fraction Field of Univariate Polynomial Ring in y over Rational Field
+Rational Field Univariate Polynomial Ring in u over Fraction Field of Univariate Polynomial Ring in y over Rational Field x x s*(z+a) => (u + x)*z + u*x + x^2 | Univariate Polynomial Ring in z over Power Series Ring in x over Univariate Polynomial Ring in u over Fraction Field of Univariate Polynomial Ring in y over Rational Field
+Rational Field Univariate Polynomial Ring in u over Fraction Field of Univariate Polynomial Ring in y over Rational Field x x a*s => u*x + x^2 | Univariate Polynomial Ring in z over Power Series Ring in x over Univariate Polynomial Ring in u over Fraction Field of Univariate Polynomial Ring in y over Rational Field
+Rational Field Univariate Polynomial Ring in u over Fraction Field of Univariate Polynomial Ring in y over Rational Field x x s==z => False
+Rational Field Univariate Polynomial Ring in u over Fraction Field of Univariate Polynomial Ring in y over Rational Field x x a==s => False
+Rational Field Univariate Polynomial Ring in u over Fraction Field of Univariate Polynomial Ring in y over Rational Field x x a!=t => False
+Rational Field Univariate Polynomial Ring in u over Fraction Field of Univariate Polynomial Ring in y over Rational Field x x s+z/a => (z + u*x + x^2)/x | Fraction Field of Univariate Polynomial Ring in z over Power Series Ring in x over Univariate Polynomial Ring in u over Fraction Field of Univariate Polynomial Ring in y over Rational Field
+Rational Field Univariate Polynomial Ring in u over Fraction Field of Univariate Polynomial Ring in y over Rational Field x y s+z => TypeError
+Rational Field Univariate Polynomial Ring in u over Fraction Field of Univariate Polynomial Ring in y over Rational Field x y z-s => TypeError
+Rational Field Univariate Polynomial Ring in u over Fraction Field of Univariate Polynomial Ring in y over Rational Field x y s*(z+a) => TypeError
+Rational Field Univariate Polynomial Ring in u over Fraction Field of Univariate Polynomial Ring in y over Rational Field x y a*s => TypeError
+Rational Field Univariate Polynomial Ring in u over Fraction Field of Univariate Polynomial Ring in y over Rational Field x y s==z => False
+Rational Field Univariate Polynomial Ring in u over Fraction Field of Univariate Polynomial Ring in y over Rational Field x y a==s => False
+Rational Field Univariate Polynomial Ring in u over Fraction Field of Univariate Polynomial Ring in y over Rational Field x y a!=t => True
+Rational Field Univariate Polynomial Ring in u over Fraction Field of Univariate Polynomial Ring in y over Rational Field x y s+z/a => TypeError
+Rational Field Univariate Polynomial Ring in u over Fraction Field of Univariate Polynomial Ring in y over Rational Field t x s+z => TypeError
+Rational Field Univariate Polynomial Ring in u over Fraction Field of Univariate Polynomial Ring in y over Rational Field t x z-s => TypeError
+Rational Field Univariate Polynomial Ring in u over Fraction Field of Univariate Polynomial Ring in y over Rational Field t x s*(z+a) => TypeError
+Rational Field Univariate Polynomial Ring in u over Fraction Field of Univariate Polynomial Ring in y over Rational Field t x a*s => TypeError
+Rational Field Univariate Polynomial Ring in u over Fraction Field of Univariate Polynomial Ring in y over Rational Field t x s==z => False
+Rational Field Univariate Polynomial Ring in u over Fraction Field of Univariate Polynomial Ring in y over Rational Field t x a==s => False
+Rational Field Univariate Polynomial Ring in u over Fraction Field of Univariate Polynomial Ring in y over Rational Field t x a!=t => True
+Rational Field Univariate Polynomial Ring in u over Fraction Field of Univariate Polynomial Ring in y over Rational Field t x s+z/a => TypeError
+Rational Field Univariate Polynomial Ring in u over Fraction Field of Univariate Polynomial Ring in y over Rational Field t y s+z => TypeError
+Rational Field Univariate Polynomial Ring in u over Fraction Field of Univariate Polynomial Ring in y over Rational Field t y z-s => TypeError
+Rational Field Univariate Polynomial Ring in u over Fraction Field of Univariate Polynomial Ring in y over Rational Field t y s*(z+a) => TypeError
+Rational Field Univariate Polynomial Ring in u over Fraction Field of Univariate Polynomial Ring in y over Rational Field t y a*s => TypeError
+Rational Field Univariate Polynomial Ring in u over Fraction Field of Univariate Polynomial Ring in y over Rational Field t y s==z => False
+Rational Field Univariate Polynomial Ring in u over Fraction Field of Univariate Polynomial Ring in y over Rational Field t y a==s => False
+Rational Field Univariate Polynomial Ring in u over Fraction Field of Univariate Polynomial Ring in y over Rational Field t y a!=t => True
+Rational Field Univariate Polynomial Ring in u over Fraction Field of Univariate Polynomial Ring in y over Rational Field t y s+z/a => TypeError
+Rational Field Fraction Field of Univariate Polynomial Ring in y over Rational Field x x s+z => TypeError
+Rational Field Fraction Field of Univariate Polynomial Ring in y over Rational Field x x z-s => TypeError
+Rational Field Fraction Field of Univariate Polynomial Ring in y over Rational Field x x s*(z+a) => TypeError
+Rational Field Fraction Field of Univariate Polynomial Ring in y over Rational Field x x a*s => TypeError
+Rational Field Fraction Field of Univariate Polynomial Ring in y over Rational Field x x s==z => False
+Rational Field Fraction Field of Univariate Polynomial Ring in y over Rational Field x x a==s => False
+Rational Field Fraction Field of Univariate Polynomial Ring in y over Rational Field x x a!=t => True
+Rational Field Fraction Field of Univariate Polynomial Ring in y over Rational Field x y s+z => TypeError
+Rational Field Fraction Field of Univariate Polynomial Ring in y over Rational Field x y z-s => TypeError
+Rational Field Fraction Field of Univariate Polynomial Ring in y over Rational Field x y s*(z+a) => TypeError
+Rational Field Fraction Field of Univariate Polynomial Ring in y over Rational Field x y a*s => TypeError
+Rational Field Fraction Field of Univariate Polynomial Ring in y over Rational Field x y s==z => False
+Rational Field Fraction Field of Univariate Polynomial Ring in y over Rational Field x y a==s => False
+Rational Field Fraction Field of Univariate Polynomial Ring in y over Rational Field x y a!=t => True
+Rational Field Fraction Field of Univariate Polynomial Ring in y over Rational Field t x s+z => TypeError
+Rational Field Fraction Field of Univariate Polynomial Ring in y over Rational Field t x z-s => TypeError
+Rational Field Fraction Field of Univariate Polynomial Ring in y over Rational Field t x s*(z+a) => TypeError
+Rational Field Fraction Field of Univariate Polynomial Ring in y over Rational Field t x a*s => TypeError
+Rational Field Fraction Field of Univariate Polynomial Ring in y over Rational Field t x s==z => False
+Rational Field Fraction Field of Univariate Polynomial Ring in y over Rational Field t x a==s => False
+Rational Field Fraction Field of Univariate Polynomial Ring in y over Rational Field t x a!=t => True
+Rational Field Fraction Field of Univariate Polynomial Ring in y over Rational Field t y s+z => TypeError
+Rational Field Fraction Field of Univariate Polynomial Ring in y over Rational Field t y z-s => TypeError
+Rational Field Fraction Field of Univariate Polynomial Ring in y over Rational Field t y s*(z+a) => TypeError
+Rational Field Fraction Field of Univariate Polynomial Ring in y over Rational Field t y a*s => TypeError
+Rational Field Fraction Field of Univariate Polynomial Ring in y over Rational Field t y s==z => False
+Rational Field Fraction Field of Univariate Polynomial Ring in y over Rational Field t y a==s => False
+Rational Field Fraction Field of Univariate Polynomial Ring in y over Rational Field t y a!=t => True
+Rational Field Fraction Field of Univariate Polynomial Ring in x over Rational Field x x s+z => TypeError
+Rational Field Fraction Field of Univariate Polynomial Ring in x over Rational Field x x z-s => TypeError
+Rational Field Fraction Field of Univariate Polynomial Ring in x over Rational Field x x s*(z+a) => TypeError
+Rational Field Fraction Field of Univariate Polynomial Ring in x over Rational Field x x a*s => TypeError
+Rational Field Fraction Field of Univariate Polynomial Ring in x over Rational Field x x s==z => False
+Rational Field Fraction Field of Univariate Polynomial Ring in x over Rational Field x x a==s => False
+Rational Field Fraction Field of Univariate Polynomial Ring in x over Rational Field x x a!=t => True
+Rational Field Fraction Field of Univariate Polynomial Ring in x over Rational Field x y s+z => TypeError
+Rational Field Fraction Field of Univariate Polynomial Ring in x over Rational Field x y z-s => TypeError
+Rational Field Fraction Field of Univariate Polynomial Ring in x over Rational Field x y s*(z+a) => TypeError
+Rational Field Fraction Field of Univariate Polynomial Ring in x over Rational Field x y a*s => TypeError
+Rational Field Fraction Field of Univariate Polynomial Ring in x over Rational Field x y s==z => False
+Rational Field Fraction Field of Univariate Polynomial Ring in x over Rational Field x y a==s => False
+Rational Field Fraction Field of Univariate Polynomial Ring in x over Rational Field x y a!=t => True
+Rational Field Fraction Field of Univariate Polynomial Ring in x over Rational Field t x s+z => TypeError
+Rational Field Fraction Field of Univariate Polynomial Ring in x over Rational Field t x z-s => TypeError
+Rational Field Fraction Field of Univariate Polynomial Ring in x over Rational Field t x s*(z+a) => TypeError
+Rational Field Fraction Field of Univariate Polynomial Ring in x over Rational Field t x a*s => TypeError
+Rational Field Fraction Field of Univariate Polynomial Ring in x over Rational Field t x s==z => False
+Rational Field Fraction Field of Univariate Polynomial Ring in x over Rational Field t x a==s => False
+Rational Field Fraction Field of Univariate Polynomial Ring in x over Rational Field t x a!=t => True
+Rational Field Fraction Field of Univariate Polynomial Ring in x over Rational Field t y s+z => TypeError
+Rational Field Fraction Field of Univariate Polynomial Ring in x over Rational Field t y z-s => TypeError
+Rational Field Fraction Field of Univariate Polynomial Ring in x over Rational Field t y s*(z+a) => TypeError
+Rational Field Fraction Field of Univariate Polynomial Ring in x over Rational Field t y a*s => TypeError
+Rational Field Fraction Field of Univariate Polynomial Ring in x over Rational Field t y s==z => False
+Rational Field Fraction Field of Univariate Polynomial Ring in x over Rational Field t y a==s => False
+Rational Field Fraction Field of Univariate Polynomial Ring in x over Rational Field t y a!=t => True
+Rational Field Fraction Field of Univariate Polynomial Ring in y over Rational Field x x s+z => TypeError
+Rational Field Fraction Field of Univariate Polynomial Ring in y over Rational Field x x z-s => TypeError
+Rational Field Fraction Field of Univariate Polynomial Ring in y over Rational Field x x s*(z+a) => TypeError
+Rational Field Fraction Field of Univariate Polynomial Ring in y over Rational Field x x a*s => TypeError
+Rational Field Fraction Field of Univariate Polynomial Ring in y over Rational Field x x s==z => False
+Rational Field Fraction Field of Univariate Polynomial Ring in y over Rational Field x x a==s => False
+Rational Field Fraction Field of Univariate Polynomial Ring in y over Rational Field x x a!=t => True
+Rational Field Fraction Field of Univariate Polynomial Ring in y over Rational Field x y s+z => TypeError
+Rational Field Fraction Field of Univariate Polynomial Ring in y over Rational Field x y z-s => TypeError
+Rational Field Fraction Field of Univariate Polynomial Ring in y over Rational Field x y s*(z+a) => TypeError
+Rational Field Fraction Field of Univariate Polynomial Ring in y over Rational Field x y a*s => TypeError
+Rational Field Fraction Field of Univariate Polynomial Ring in y over Rational Field x y s==z => False
+Rational Field Fraction Field of Univariate Polynomial Ring in y over Rational Field x y a==s => False
+Rational Field Fraction Field of Univariate Polynomial Ring in y over Rational Field x y a!=t => True
+Rational Field Fraction Field of Univariate Polynomial Ring in y over Rational Field t x s+z => TypeError
+Rational Field Fraction Field of Univariate Polynomial Ring in y over Rational Field t x z-s => TypeError
+Rational Field Fraction Field of Univariate Polynomial Ring in y over Rational Field t x s*(z+a) => TypeError
+Rational Field Fraction Field of Univariate Polynomial Ring in y over Rational Field t x a*s => TypeError
+Rational Field Fraction Field of Univariate Polynomial Ring in y over Rational Field t x s==z => False
+Rational Field Fraction Field of Univariate Polynomial Ring in y over Rational Field t x a==s => False
+Rational Field Fraction Field of Univariate Polynomial Ring in y over Rational Field t x a!=t => True
+Rational Field Fraction Field of Univariate Polynomial Ring in y over Rational Field t y s+z => TypeError
+Rational Field Fraction Field of Univariate Polynomial Ring in y over Rational Field t y z-s => TypeError
+Rational Field Fraction Field of Univariate Polynomial Ring in y over Rational Field t y s*(z+a) => TypeError
+Rational Field Fraction Field of Univariate Polynomial Ring in y over Rational Field t y a*s => TypeError
+Rational Field Fraction Field of Univariate Polynomial Ring in y over Rational Field t y s==z => False
+Rational Field Fraction Field of Univariate Polynomial Ring in y over Rational Field t y a==s => False
+Rational Field Fraction Field of Univariate Polynomial Ring in y over Rational Field t y a!=t => True
+Integer Ring Fraction Field of Univariate Polynomial Ring in y over Integer Ring x x s+z => z + y + x | Univariate Polynomial Ring in z over Power Series Ring in x over Fraction Field of Univariate Polynomial Ring in y over Integer Ring
+Integer Ring Fraction Field of Univariate Polynomial Ring in y over Integer Ring x x z-s => z - y - x | Univariate Polynomial Ring in z over Power Series Ring in x over Fraction Field of Univariate Polynomial Ring in y over Integer Ring
+Integer Ring Fraction Field of Univariate Polynomial Ring in y over Integer Ring x x s*(z+a) => (y + x)*z + y*x + x^2 | Univariate Polynomial Ring in z over Power Series Ring in x over Fraction Field of Univariate Polynomial Ring in y over Integer Ring
+Integer Ring Fraction Field of Univariate Polynomial Ring in y over Integer Ring x x a*s => y*x + x^2 | Univariate Polynomial Ring in z over Power Series Ring in x over Fraction Field of Univariate Polynomial Ring in y over Integer Ring
+Integer Ring Fraction Field of Univariate Polynomial Ring in y over Integer Ring x x s==z => False
+Integer Ring Fraction Field of Univariate Polynomial Ring in y over Integer Ring x x a==s => False
+Integer Ring Fraction Field of Univariate Polynomial Ring in y over Integer Ring x x a!=t => False
+Integer Ring Fraction Field of Univariate Polynomial Ring in y over Integer Ring x x s+z/a => (z + y*x + x^2)/x | Fraction Field of Univariate Polynomial Ring in z over Power Series Ring in x over Fraction Field of Univariate Polynomial Ring in y over Integer Ring
+Integer Ring Fraction Field of Univariate Polynomial Ring in y over Integer Ring x y s+z => TypeError
+Integer Ring Fraction Field of Univariate Polynomial Ring in y over Integer Ring x y z-s => TypeError
+Integer Ring Fraction Field of Univariate Polynomial Ring in y over Integer Ring x y s*(z+a) => TypeError
+Integer Ring Fraction Field of Univariate Polynomial Ring in y over Integer Ring x y a*s => TypeError
+Integer Ring Fraction Field of Univariate Polynomial Ring in y over Integer Ring x y s==z => False
+Integer Ring Fraction Field of Univariate Polynomial Ring in y over Integer Ring x y a==s => False
+Integer Ring Fraction Field of Univariate Polynomial Ring in y over Integer Ring x y a!=t => True
+Integer Ring Fraction Field of Univariate Polynomial Ring in y over Integer Ring x y s+z/a => TypeError
+Integer Ring Fraction Field of Univariate Polynomial Ring in y over Integer Ring t x s+z => TypeError
+Integer Ring Fraction Field of Univariate Polynomial Ring in y over Integer Ring t x z-s => TypeError
+Integer Ring Fraction Field of Univariate Polynomial Ring in y over Integer Ring t x s*(z+a) => TypeError
+Integer Ring Fraction Field of Univariate Polynomial Ring in y over Integer Ring t x a*s => TypeError
+Integer Ring Fraction Field of Univariate Polynomial Ring in y over Integer Ring t x s==z => False
+Integer Ring Fraction Field of Univariate Polynomial Ring in y over Integer Ring t x a==s => False
+Integer Ring Fraction Field of Univariate Polynomial Ring in y over Integer Ring t x a!=t => True
+Integer Ring Fraction Field of Univariate Polynomial Ring in y over Integer Ring t x s+z/a => TypeError
+Integer Ring Fraction Field of Univariate Polynomial Ring in y over Integer Ring t y s+z => TypeError
+Integer Ring Fraction Field of Univariate Polynomial Ring in y over Integer Ring t y z-s => TypeError
+Integer Ring Fraction Field of Univariate Polynomial Ring in y over Integer Ring t y s*(z+a) => TypeError
+Integer Ring Fraction Field of Univariate Polynomial Ring in y over Integer Ring t y a*s => TypeError
+Integer Ring Fraction Field of Univariate Polynomial Ring in y over Integer Ring t y s==z => False
+Integer Ring Fraction Field of Univariate Polynomial Ring in y over Integer Ring t y a==s => False
+Integer Ring Fraction Field of Univariate Polynomial Ring in y over Integer Ring t y a!=t => True
+Integer Ring Fraction Field of Univariate Polynomial Ring in y over Integer Ring t y s+z/a => TypeError
+Integer Ring Fraction Field of Univariate Polynomial Ring in x over Integer Ring x x s+z => TypeError
+Integer Ring Fraction Field of Univariate Polynomial Ring in x over Integer Ring x x z-s => TypeError
+Integer Ring Fraction Field of Univariate Polynomial Ring in x over Integer Ring x x s*(z+a) => TypeError
+Integer Ring Fraction Field of Univariate Polynomial Ring in x over Integer Ring x x a*s => TypeError
+Integer Ring Fraction Field of Univariate Polynomial Ring in x over Integer Ring x x s==z => False
+Integer Ring Fraction Field of Univariate Polynomial Ring in x over Integer Ring x x a==s => False
+Integer Ring Fraction Field of Univariate Polynomial Ring in x over Integer Ring x x a!=t => True
+Integer Ring Fraction Field of Univariate Polynomial Ring in x over Integer Ring x x s+z/a => TypeError
+Integer Ring Fraction Field of Univariate Polynomial Ring in x over Integer Ring x y s+z => TypeError
+Integer Ring Fraction Field of Univariate Polynomial Ring in x over Integer Ring x y z-s => TypeError
+Integer Ring Fraction Field of Univariate Polynomial Ring in x over Integer Ring x y s*(z+a) => TypeError
+Integer Ring Fraction Field of Univariate Polynomial Ring in x over Integer Ring x y a*s => TypeError
+Integer Ring Fraction Field of Univariate Polynomial Ring in x over Integer Ring x y s==z => False
+Integer Ring Fraction Field of Univariate Polynomial Ring in x over Integer Ring x y a==s => False
+Integer Ring Fraction Field of Univariate Polynomial Ring in x over Integer Ring x y a!=t => True
+Integer Ring Fraction Field of Univariate Polynomial Ring in x over Integer Ring x y s+z/a => TypeError
+Integer Ring Fraction Field of Univariate Polynomial Ring in x over Integer Ring t x s+z => TypeError
+Integer Ring Fraction Field of Univariate Polynomial Ring in x over Integer Ring t x z-s => TypeError
+Integer Ring Fraction Field of Univariate Polynomial Ring in x over Integer Ring t x s*(z+a) => TypeError
+Integer Ring Fraction Field of Univariate Polynomial Ring in x over Integer Ring t x a*s => TypeError
+Integer Ring Fraction Field of Univariate Polynomial Ring in x over Integer Ring t x s==z => False
+Integer Ring Fraction Field of Univariate Polynomial Ring in x over Integer Ring t x a==s => False
+Integer Ring Fraction Field of Univariate Polynomial Ring in x over Integer Ring t x a!=t => True
+Integer Ring Fraction Field of Univariate Polynomial Ring in x over Integer Ring t x s+z/a => TypeError
+Integer Ring Fraction Field of Univariate Polynomial Ring in x over Integer Ring t y s+z => TypeError
+Integer Ring Fraction Field of Univariate Polynomial Ring in x over Integer Ring t y z-s => TypeError
+Integer Ring Fraction Field of Univariate Polynomial Ring in x over Integer Ring t y s*(z+a) => TypeError
+Integer Ring Fraction Field of Univariate Polynomial Ring in x over Integer Ring t y a*s => TypeError
+Integer Ring Fraction Field of Univariate Polynomial Ring in x over Integer Ring t y s==z => False
+Integer Ring Fraction Field of Univariate Polynomial Ring in x over Integer Ring t y a==s => False
+Integer Ring Fraction Field of Univariate Polynomial Ring in x over Integer Ring t y a!=t => True
+Integer Ring Fraction Field of Univariate Polynomial Ring in x over Integer Ring t y s+z/a => TypeError
+Integer Ring Univariate Polynomial Ring in u over Fraction Field of Univariate Polynomial Ring in y over Integer Ring x x s+z => z + u + x | Univariate Polynomial Ring in z over Power Series Ring in x over Univariate Polynomial Ring in u over Fraction Field of Univariate Polynomial Ring in y over Integer Ring
+Integer Ring Univariate Polynomial Ring in u over Fraction Field of Univariate Polynomial Ring in y over Integer Ring x x z-s => z - u - x | Univariate Polynomial Ring in z over Power Series Ring in x over Univariate Polynomial Ring in u over Fraction Field of Univariate Polynomial Ring in y over Integer Ring
+Integer Ring Univariate Polynomial Ring in u over Fraction Field of Univariate Polynomial Ring in y over Integer Ring x x s*(z+a) => (u + x)*z + u*x + x^2 | Univariate Polynomial Ring in z over Power Series Ring in x over Univariate Polynomial Ring in u over Fraction Field of Univariate Polynomial Ring in y over Integer Ring
+Integer Ring Univariate Polynomial Ring in u over Fraction Field of Univariate Polynomial Ring in y over Integer Ring x x a*s => u*x + x^2 | Univariate Polynomial Ring in z over Power Series Ring in x over Univariate Polynomial Ring in u over Fraction Field of Univariate Polynomial Ring in y over Integer Ring
+Integer Ring Univariate Polynomial Ring in u over Fraction Field of Univariate Polynomial Ring in y over Integer Ring x x s==z => False
+Integer Ring Univariate Polynomial Ring in u over Fraction Field of Univariate Polynomial Ring in y over Integer Ring x x a==s => False
+Integer Ring Univariate Polynomial Ring in u over Fraction Field of Univariate Polynomial Ring in y over Integer Ring x x a!=t => False
+Integer Ring Univariate Polynomial Ring in u over Fraction Field of Univariate Polynomial Ring in y over Integer Ring x x s+z/a => (z + u*x + x^2)/x | Fraction Field of Univariate Polynomial Ring in z over Power Series Ring in x over Univariate Polynomial Ring in u over Fraction Field of Univariate Polynomial Ring in y over Integer Ring
+Integer Ring Univariate Polynomial Ring in u over Fraction Field of Univariate Polynomial Ring in y over Integer Ring x y s+z => TypeError
+Integer Ring Univariate Polynomial Ring in u over Fraction Field of Univariate Polynomial Ring in y over Integer Ring x y z-s => TypeError
+Integer Ring Univariate Polynomial Ring in u over Fraction Field of Univariate Polynomial Ring in y over Integer Ring x y s*(z+a) => TypeError
+Integer Ring Univariate Polynomial Ring in u over Fraction Field of Univariate Polynomial Ring in y over Integer Ring x y a*s => TypeError
+Integer Ring Univariate Polynomial Ring in u over Fraction Field of Univariate Polynomial Ring in y over Integer Ring x y s==z => False
+Integer Ring Univariate Polynomial Ring in u over Fraction Field of Univariate Polynomial Ring in y over Integer Ring x y a==s => False
+Integer Ring Univariate Polynomial Ring in u over Fraction Field of Univariate Polynomial Ring in y over Integer Ring x y a!=t => True
+Integer Ring Univariate Polynomial Ring in u over Fraction Field of Univariate Polynomial Ring in y over Integer Ring x y s+z/a => TypeError
+Integer Ring Univariate Polynomial Ring in u over Fraction Field of Univariate Polynomial Ring in y over Integer Ring t x s+z => TypeError
+Integer Ring Univariate Polynomial Ring in u over Fraction Field of Univariate Polynomial Ring in y over Integer Ring t x z-s => TypeError
+Integer Ring Univariate Polynomial Ring in u over Fraction Field of Univariate Polynomial Ring in y over Integer Ring t x s*(z+a) => TypeError
+Integer Ring Univariate Polynomial Ring in u over Fraction Field of Univariate Polynomial Ring in y over Integer Ring t x a*s => TypeError
+Integer Ring Univariate Polynomial Ring in u over Fraction Field of Univariate Polynomial Ring in y over Integer Ring t x s==z => False
+Integer Ring Univariate Polynomial Ring in u over Fraction Field of Univariate Polynomial Ring in y over Integer Ring t x a==s => False
+Integer Ring Univariate Polynomial Ring in u over Fraction Field of Univariate Polynomial Ring in y over Integer Ring t x a!=t => True
+Integer Ring Univariate Polynomial Ring in u over Fraction Field of Univariate Polynomial Ring in y over Integer Ring t x s+z/a => TypeError
+Integer Ring Univariate Polynomial Ring in u over Fraction Field of Univariate Polynomial Ring in y over Integer Ring t y s+z => TypeError
+Integer Ring Univariate Polynomial Ring in u over Fraction Field of Univariate Polynomial Ring in y over Integer Ring t y z-s => TypeError
+Integer Ring Univariate Polynomial Ring in u over Fraction Field of Univariate Polynomial Ring in y over Integer Ring t y s*(z+a) => TypeError
+Integer Ring Univariate Polynomial Ring in u over Fraction Field of Univariate Polynomial Ring in y over Integer Ring t y a*s => TypeError
+Integer Ring Univariate Polynomial Ring in u over Fraction Field of Univariate Polynomial Ring in y over Integer Ring t y s==z => False
+Integer Ring Univariate Polynomial Ring in u over Fraction Field of Univariate Polynomial Ring in y over Integer Ring t y a==s => False
+Integer Ring Univariate Polynomial Ring in u over Fraction Field of Univariate Polynomial Ring in y over Integer Ring t y a!=t => True
+Integer Ring Univariate Polynomial Ring in u over Fraction Field of Univariate Polynomial Ring in y over Integer Ring t y s+z/a => TypeError
+Integer Ring Fraction Field of Univariate Polynomial Ring in y over Integer Ring x x s+z => TypeError
+Integer Ring Fraction Field of Univariate Polynomial Ring in y over Integer Ring x x z-s => TypeError
+Integer Ring Fraction Field of Univariate Polynomial Ring in y over Integer Ring x x s*(z+a) => TypeError
+Integer Ring Fraction Field of Univariate Polynomial Ring in y over Integer Ring x x a*s => TypeError
+Integer Ring Fraction Field of Univariate Polynomial Ring in y over Integer Ring x x s==z => False
+Integer Ring Fraction Field of Univariate Polynomial Ring in y over Integer Ring x x a==s => False
+Integer Ring Fraction Field of Univariate Polynomial Ring in y over Integer Ring x x a!=t => True
+Integer Ring Fraction Field of Univariate Polynomial Ring in y over Integer Ring x y s+z => TypeError
+Integer Ring Fraction Field of Univariate Polynomial Ring in y over Integer Ring x y z-s => TypeError
+Integer Ring Fraction Field of Univariate Polynomial Ring in y over Integer Ring x y s*(z+a) => TypeError
+Integer Ring Fraction Field of Univariate Polynomial Ring in y over Integer Ring x y a*s => TypeError
+Integer Ring Fraction Field of Univariate Polynomial Ring in y over Integer Ring x y s==z => False
+Integer Ring Fraction Field of Univariate Polynomial Ring in y over Integer Ring x y a==s => False
+Integer Ring Fraction Field of Univariate Polynomial Ring in y over Integer Ring x y a!=t => True
+Integer Ring Fraction Field of Univariate Polynomial Ring in y over Integer Ring t x s+z => TypeError
+Integer Ring Fraction Field of Univariate Polynomial Ring in y over Integer Ring t x z-s => TypeError
+Integer Ring Fraction Field of Univariate Polynomial Ring in y over Integer Ring t x s*(z+a) => TypeError
+Integer Ring Fraction Field of Univariate Polynomial Ring in y over Integer Ring t x a*s => TypeError
+Integer Ring Fraction Field of Univariate Polynomial Ring in y over Integer Ring t x s==z => False
+Integer Ring Fraction Field of Univariate Polynomial Ring in y over Integer Ring t x a==s => False
+Integer Ring Fraction Field of Univariate Polynomial Ring in y over Integer Ring t x a!=t => True
+Integer Ring Fraction Field of Univariate Polynomial Ring in y over Integer Ring t y s+z => TypeError
+Integer Ring Fraction Field of Univariate Polynomial Ring in y over Integer Ring t y z-s => TypeError
+Integer Ring Fraction Field of Univariate Polynomial Ring in y over Integer Ring t y s*(z+a) => TypeError
+Integer Ring Fraction Field of Univariate Polynomial Ring in y over Integer Ring t y a*s => TypeError
+Integer Ring Fraction Field of Univariate Polynomial Ring in y over Integer Ring t y s==z => False
+Integer Ring Fraction Field of Univariate Polynomial Ring in y over Integer Ring t y a==s => False
+Integer Ring Fraction Field of Univariate Polynomial Ring in y over Integer Ring t y a!=t => True
+Integer Ring Fraction Field of Univariate Polynomial Ring in x over Integer Ring x x s+z => TypeError
+Integer Ring Fraction Field of Univariate Polynomial Ring in x over Integer Ring x x z-s => TypeError
+Integer Ring Fraction Field of Univariate Polynomial Ring in x over Integer Ring x x s*(z+a) => TypeError
+Integer Ring Fraction Field of Univariate Polynomial Ring in x over Integer Ring x x a*s => TypeError
+Integer Ring Fraction Field of Univariate Polynomial Ring in x over Integer Ring x x s==z => False
+Integer Ring Fraction Field of Univariate Polynomial Ring in x over Integer Ring x x a==s => False
+Integer Ring Fraction Field of Univariate Polynomial Ring in x over Integer Ring x x a!=t => True
+Integer Ring Fraction Field of Univariate Polynomial Ring in x over Integer Ring x y s+z => TypeError
+Integer Ring Fraction Field of Univariate Polynomial Ring in x over Integer Ring x y z-s => TypeError
+Integer Ring Fraction Field of Univariate Polynomial Ring in x over Integer Ring x y s*(z+a) => TypeError
+Integer Ring Fraction Field of Univariate Polynomial Ring in x over Integer Ring x y a*s => TypeError
+Integer Ring Fraction Field of Univariate Polynomial Ring in x over Integer Ring x y s==z => False
+Integer Ring Fraction Field of Univariate Polynomial Ring in x over Integer Ring x y a==s => False
+Integer Ring Fraction Field of Univariate Polynomial Ring in x over Integer Ring x y a!=t => True
+Integer Ring Fraction Field of Univariate Polynomial Ring in x over Integer Ring t x s+z => TypeError
+Integer Ring Fraction Field of Univariate Polynomial Ring in x over Integer Ring t x z-s => TypeError
+Integer Ring Fraction Field of Univariate Polynomial Ring in x over Integer Ring t x s*(z+a) => TypeError
+Integer Ring Fraction Field of Univariate Polynomial Ring in x over Integer Ring t x a*s => TypeError
+Integer Ring Fraction Field of Univariate Polynomial Ring in x over Integer Ring t x s==z => False
+Integer Ring Fraction Field of Univariate Polynomial Ring in x over Integer Ring t x a==s => False
+Integer Ring Fraction Field of Univariate Polynomial Ring in x over Integer Ring t x a!=t => True
+Integer Ring Fraction Field of Univariate Polynomial Ring in x over Integer Ring t y s+z => TypeError
+Integer Ring Fraction Field of Univariate Polynomial Ring in x over Integer Ring t y z-s => TypeError
+Integer Ring Fraction Field of Univariate Polynomial Ring in x over Integer Ring t y s*(z+a) => TypeError
+Integer Ring Fraction Field of Univariate Polynomial Ring in x over Integer Ring t y a*s => TypeError
+Integer Ring Fraction Field of Univariate Polynomial Ring in x over Integer Ring t y s==z => False
+Integer Ring Fraction Field of Univariate Polynomial Ring in x over Integer Ring t y a==s => False
+Integer Ring Fraction Field of Univariate Polynomial Ring in x over Integer Ring t y a!=t => True
+Integer Ring Fraction Field of Univariate Polynomial Ring in y over Integer Ring x x s+z => TypeError
+Integer Ring Fraction Field of Univariate Polynomial Ring in y over Integer Ring x x z-s => TypeError
+Integer Ring Fraction Field of Univariate Polynomial Ring in y over Integer Ring x x s*(z+a) => TypeError
+Integer Ring Fraction Field of Univariate Polynomial Ring in y over Integer Ring x x a*s => TypeError
+Integer Ring Fraction Field of Univariate Polynomial Ring in y over Integer Ring x x s==z => False
+Integer Ring Fraction Field of Univariate Polynomial Ring in y over Integer Ring x x a==s => False
+Integer Ring Fraction Field of Univariate Polynomial Ring in y over Integer Ring x x a!=t => True
+Integer Ring Fraction Field of Univariate Polynomial Ring in y over Integer Ring x y s+z => TypeError
+Integer Ring Fraction Field of Univariate Polynomial Ring in y over Integer Ring x y z-s => TypeError
+Integer Ring Fraction Field of Univariate Polynomial Ring in y over Integer Ring x y s*(z+a) => TypeError
+Integer Ring Fraction Field of Univariate Polynomial Ring in y over Integer Ring x y a*s => TypeError
+Integer Ring Fraction Field of Univariate Polynomial Ring in y over Integer Ring x y s==z => False
+Integer Ring Fraction Field of Univariate Polynomial Ring in y over Integer Ring x y a==s => False
+Integer Ring Fraction Field of Univariate Polynomial Ring in y over Integer Ring x y a!=t => True
+Integer Ring Fraction Field of Univariate Polynomial Ring in y over Integer Ring t x s+z => TypeError
+Integer Ring Fraction Field of Univariate Polynomial Ring in y over Integer Ring t x z-s => TypeError
+Integer Ring Fraction Field of Univariate Polynomial Ring in y over Integer Ring t x s*(z+a) => TypeError
+Integer Ring Fraction Field of Univariate Polynomial Ring in y over Integer Ring t x a*s => TypeError
+Integer Ring Fraction Field of Univariate Polynomial Ring in y over Integer Ring t x s==z => False
+Integer Ring Fraction Field of Univariate Polynomial Ring in y over Integer Ring t x a==s => False
+Integer Ring Fraction Field of Univariate Polynomial Ring in y over Integer Ring t x a!=t => True
+Integer Ring Fraction Field of Univariate Polynomial Ring in y over Integer Ring t y s+z => TypeError
+Integer Ring Fraction Field of Univariate Polynomial Ring in y over Integer Ring t y z-s => TypeError
+Integer Ring Fraction Field of Univariate Polynomial Ring in y over Integer Ring t y s*(z+a) => TypeError
+Integer Ring Fraction Field of Univariate Polynomial Ring in y over Integer Ring t y a*s => TypeError
+Integer Ring Fraction Field of Univariate Polynomial Ring in y over Integer Ring t y s==z => False
+Integer Ring Fraction Field of Univariate Polynomial Ring in y over Integer Ring t y a==s => False
+Integer Ring Fraction Field of Univariate Polynomial Ring in y over Integer Ring t y a!=t => True
+Finite Field of size 5 Fraction Field of Univariate Polynomial Ring in y over Finite Field of size 5 x x s+z => z + y + x | Univariate Polynomial Ring in z over Power Series Ring in x over Fraction Field of Univariate Polynomial Ring in y over Finite Field of size 5
+Finite Field of size 5 Fraction Field of Univariate Polynomial Ring in y over Finite Field of size 5 x x z-s => z + 4*y + 4*x | Univariate Polynomial Ring in z over Power Series Ring in x over Fraction Field of Univariate Polynomial Ring in y over Finite Field of size 5
+Finite Field of size 5 Fraction Field of Univariate Polynomial Ring in y over Finite Field of size 5 x x s*(z+a) => (y + x)*z + y*x + x^2 | Univariate Polynomial Ring in z over Power Series Ring in x over Fraction Field of Univariate Polynomial Ring in y over Finite Field of size 5
+Finite Field of size 5 Fraction Field of Univariate Polynomial Ring in y over Finite Field of size 5 x x a*s => y*x + x^2 | Univariate Polynomial Ring in z over Power Series Ring in x over Fraction Field of Univariate Polynomial Ring in y over Finite Field of size 5
+Finite Field of size 5 Fraction Field of Univariate Polynomial Ring in y over Finite Field of size 5 x x s==z => False
+Finite Field of size 5 Fraction Field of Univariate Polynomial Ring in y over Finite Field of size 5 x x a==s => False
+Finite Field of size 5 Fraction Field of Univariate Polynomial Ring in y over Finite Field of size 5 x x a!=t => False
+Finite Field of size 5 Fraction Field of Univariate Polynomial Ring in y over Finite Field of size 5 x x s+z/a => (z + y*x + x^2)/x | Fraction Field of Univariate Polynomial Ring in z over Power Series Ring in x over Fraction Field of Univariate Polynomial Ring in y over Finite Field of size 5
+Finite Field of size 5 Fraction Field of Univariate Polynomial Ring in y over Finite Field of size 5 x y s+z => TypeError
+Finite Field of size 5 Fraction Field of Univariate Polynomial Ring in y over Finite Field of size 5 x y z-s => TypeError
+Finite Field of size 5 Fraction Field of Univariate Polynomial Ring in y over Finite Field of size 5 x y s*(z+a) => TypeError
+Finite Field of size 5 Fraction Field of Univariate Polynomial Ring in y over Finite Field of size 5 x y a*s => TypeError
+Finite Field of size 5 Fraction Field of Univariate Polynomial Ring in y over Finite Field of size 5 x y s==z => False
+Finite Field of size 5 Fraction Field of Univariate Polynomial Ring in y over Finite Field of size 5 x y a==s => False
+Finite Field of size 5 Fraction Field of Univariate Polynomial Ring in y over Finite Field of size 5 x y a!=t => True
+Finite Field of size 5 Fraction Field of Univariate Polynomial Ring in y over Finite Field of size 5 x y s+z/a => TypeError
+Finite Field of size 5 Fraction Field of Univariate Polynomial Ring in y over Finite Field of size 5 t x s+z => TypeError
+Finite Field of size 5 Fraction Field of Univariate Polynomial Ring in y over Finite Field of size 5 t x z-s => TypeError
+Finite Field of size 5 Fraction Field of Univariate Polynomial Ring in y over Finite Field of size 5 t x s*(z+a) => TypeError
+Finite Field of size 5 Fraction Field of Univariate Polynomial Ring in y over Finite Field of size 5 t x a*s => TypeError
+Finite Field of size 5 Fraction Field of Univariate Polynomial Ring in y over Finite Field of size 5 t x s==z => False
+Finite Field of size 5 Fraction Field of Univariate Polynomial Ring in y over Finite Field of size 5 t x a==s => False
+Finite Field of size 5 Fraction Field of Univariate Polynomial Ring in y over Finite Field of size 5 t x a!=t => True
+Finite Field of size 5 Fraction Field of Univariate Polynomial Ring in y over Finite Field of size 5 t x s+z/a => TypeError
+Finite Field of size 5 Fraction Field of Univariate Polynomial Ring in y over Finite Field of size 5 t y s+z => TypeError
+Finite Field of size 5 Fraction Field of Univariate Polynomial Ring in y over Finite Field of size 5 t y z-s => TypeError
+Finite Field of size 5 Fraction Field of Univariate Polynomial Ring in y over Finite Field of size 5 t y s*(z+a) => TypeError
+Finite Field of size 5 Fraction Field of Univariate Polynomial Ring in y over Finite Field of size 5 t y a*s => TypeError
+Finite Field of size 5 Fraction Field of Univariate Polynomial Ring in y over Finite Field of size 5 t y s==z => False
+Finite Field of size 5 Fraction Field of Univariate Polynomial Ring in y over Finite Field of size 5 t y a==s => False
+Finite Field of size 5 Fraction Field of Univariate Polynomial Ring in y over Finite Field of size 5 t y a!=t => True
+Finite Field of size 5 Fraction Field of Univariate Polynomial Ring in y over Finite Field of size 5 t y s+z/a => TypeError
+Finite Field of size 5 Fraction Field of Univariate Polynomial Ring in x over Finite Field of size 5 x x s+z => TypeError
+Finite Field of size 5 Fraction Field of Univariate Polynomial Ring in x over Finite Field of size 5 x x z-s => TypeError
+Finite Field of size 5 Fraction Field of Univariate Polynomial Ring in x over Finite Field of size 5 x x s*(z+a) => TypeError
+Finite Field of size 5 Fraction Field of Univariate Polynomial Ring in x over Finite Field of size 5 x x a*s => TypeError
+Finite Field of size 5 Fraction Field of Univariate Polynomial Ring in x over Finite Field of size 5 x x s==z => False
+Finite Field of size 5 Fraction Field of Univariate Polynomial Ring in x over Finite Field of size 5 x x a==s => False
+Finite Field of size 5 Fraction Field of Univariate Polynomial Ring in x over Finite Field of size 5 x x a!=t => True
+Finite Field of size 5 Fraction Field of Univariate Polynomial Ring in x over Finite Field of size 5 x x s+z/a => TypeError
+Finite Field of size 5 Fraction Field of Univariate Polynomial Ring in x over Finite Field of size 5 x y s+z => TypeError
+Finite Field of size 5 Fraction Field of Univariate Polynomial Ring in x over Finite Field of size 5 x y z-s => TypeError
+Finite Field of size 5 Fraction Field of Univariate Polynomial Ring in x over Finite Field of size 5 x y s*(z+a) => TypeError
+Finite Field of size 5 Fraction Field of Univariate Polynomial Ring in x over Finite Field of size 5 x y a*s => TypeError
+Finite Field of size 5 Fraction Field of Univariate Polynomial Ring in x over Finite Field of size 5 x y s==z => False
+Finite Field of size 5 Fraction Field of Univariate Polynomial Ring in x over Finite Field of size 5 x y a==s => False
+Finite Field of size 5 Fraction Field of Univariate Polynomial Ring in x over Finite Field of size 5 x y a!=t => True
+Finite Field of size 5 Fraction Field of Univariate Polynomial Ring in x over Finite Field of size 5 x y s+z/a => TypeError
+Finite Field of size 5 Fraction Field of Univariate Polynomial Ring in x over Finite Field of size 5 t x s+z => TypeError
+Finite Field of size 5 Fraction Field of Univariate Polynomial Ring in x over Finite Field of size 5 t x z-s => TypeError
+Finite Field of size 5 Fraction Field of Univariate Polynomial Ring in x over Finite Field of size 5 t x s*(z+a) => TypeError
+Finite Field of size 5 Fraction Field of Univariate Polynomial Ring in x over Finite Field of size 5 t x a*s => TypeError
+Finite Field of size 5 Fraction Field of Univariate Polynomial Ring in x over Finite Field of size 5 t x s==z => False
+Finite Field of size 5 Fraction Field of Univariate Polynomial Ring in x over Finite Field of size 5 t x a==s => False
+Finite Field of size 5 Fraction Field of Univariate Polynomial Ring in x over Finite Field of size 5 t x a!=t => True
+Finite Field of size 5 Fraction Field of Univariate Polynomial Ring in x over Finite Field of size 5 t x s+z/a => TypeError
+Finite Field of size 5 Fraction Field of Univariate Polynomial Ring in x over Finite Field of size 5 t y s+z => TypeError
+Finite Field of size 5 Fraction Field of Univariate Polynomial Ring in x over Finite Field of size 5 t y z-s => TypeError
+Finite Field of size 5 Fraction Field of Univariate Polynomial Ring in x over Finite Field of size 5 t y s*(z+a) => TypeError
+Finite Field of size 5 Fraction Field of Univariate Polynomial Ring in x over Finite Field of size 5 t y a*s => TypeError
+Finite Field of size 5 Fraction Field of Univariate Polynomial Ring in x over Finite Field of size 5 t y s==z => False
+Finite Field of size 5 Fraction Field of Univariate Polynomial Ring in x over Finite Field of size 5 t y a==s => False
+Finite Field of size 5 Fraction Field of Univariate Polynomial Ring in x over Finite Field of size 5 t y a!=t => True
+Finite Field of size 5 Fraction Field of Univariate Polynomial Ring in x over Finite Field of size 5 t y s+z/a => TypeError
+Finite Field of size 5 Univariate Polynomial Ring in u over Fraction Field of Univariate Polynomial Ring in y over Finite Field of size 5 x x s+z => z + u + x | Univariate Polynomial Ring in z over Power Series Ring in x over Univariate Polynomial Ring in u over Fraction Field of Univariate Polynomial Ring in y over Finite Field of size 5
+Finite Field of size 5 Univariate Polynomial Ring in u over Fraction Field of Univariate Polynomial Ring in y over Finite Field of size 5 x x z-s => z + 4*u + 4*x | Univariate Polynomial Ring in z over Power Series Ring in x over Univariate Polynomial Ring in u over Fraction Field of Univariate Polynomial Ring in y over Finite Field of size 5
+Finite Field of size 5 Univariate Polynomial Ring in u over Fraction Field of Univariate Polynomial Ring in y over Finite Field of size 5 x x s*(z+a) => (u + x)*z + u*x + x^2 | Univariate Polynomial Ring in z over Power Series Ring in x over Univariate Polynomial Ring in u over Fraction Field of Univariate Polynomial Ring in y over Finite Field of size 5
+Finite Field of size 5 Univariate Polynomial Ring in u over Fraction Field of Univariate Polynomial Ring in y over Finite Field of size 5 x x a*s => u*x + x^2 | Univariate Polynomial Ring in z over Power Series Ring in x over Univariate Polynomial Ring in u over Fraction Field of Univariate Polynomial Ring in y over Finite Field of size 5
+Finite Field of size 5 Univariate Polynomial Ring in u over Fraction Field of Univariate Polynomial Ring in y over Finite Field of size 5 x x s==z => False
+Finite Field of size 5 Univariate Polynomial Ring in u over Fraction Field of Univariate Polynomial Ring in y over Finite Field of size 5 x x a==s => False
+Finite Field of size 5 Univariate Polynomial Ring in u over Fraction Field of Univariate Polynomial Ring in y over Finite Field of size 5 x x a!=t => False
+Finite Field of size 5 Univariate Polynomial Ring in u over Fraction Field of Univariate Polynomial Ring in y over Finite Field of size 5 x x s+z/a => (z + u*x + x^2)/x | Fraction Field of Univariate Polynomial Ring in z over Power Series Ring in x over Univariate Polynomial Ring in u over Fraction Field of Univariate Polynomial Ring in y over Finite Field of size 5
+Finite Field of size 5 Univariate Polynomial Ring in u over Fraction Field of Univariate Polynomial Ring in y over Finite Field of size 5 x y s+z => TypeError
+Finite Field of size 5 Univariate Polynomial Ring in u over Fraction Field of Univariate Polynomial Ring in y over Finite Field of size 5 x y z-s => TypeError
+Finite Field of size 5 Univariate Polynomial Ring in u over Fraction Field of Univariate Polynomial Ring in y over Finite Field of size 5 x y s*(z+a) => TypeError
+Finite Field of size 5 Univariate Polynomial Ring in u over Fraction Field of Univariate Polynomial Ring in y over Finite Field of size 5 x y a*s => TypeError
+Finite Field of size 5 Univariate Polynomial Ring in u over Fraction Field of Univariate Polynomial Ring in y over Finite Field of size 5 x y s==z => False
+Finite Field of size 5 Univariate Polynomial Ring in u over Fraction Field of Univariate Polynomial Ring in y over Finite Field of size 5 x y a==s => False
+Finite Field of size 5 Univariate Polynomial Ring in u over Fraction Field of Univariate Polynomial Ring in y over Finite Field of size 5 x y a!=t => True
+Finite Field of size 5 Univariate Polynomial Ring in u over Fraction Field of Univariate Polynomial Ring in y over Finite Field of size 5 x y s+z/a => TypeError
+Finite Field of size 5 Univariate Polynomial Ring in u over Fraction Field of Univariate Polynomial Ring in y over Finite Field of size 5 t x s+z => TypeError
+Finite Field of size 5 Univariate Polynomial Ring in u over Fraction Field of Univariate Polynomial Ring in y over Finite Field of size 5 t x z-s => TypeError
+Finite Field of size 5 Univariate Polynomial Ring in u over Fraction Field of Univariate Polynomial Ring in y over Finite Field of size 5 t x s*(z+a) => TypeError
+Finite Field of size 5 Univariate Polynomial Ring in u over Fraction Field of Univariate Polynomial Ring in y over Finite Field of size 5 t x a*s => TypeError
+Finite Field of size 5 Univariate Polynomial Ring in u over Fraction Field of Univariate Polynomial Ring in y over Finite Field of size 5 t x s==z => False
+Finite Field of size 5 Univariate Polynomial Ring in u over Fraction Field of Univariate Polynomial Ring in y over Finite Field of size 5 t x a==s => False
+Finite Field of size 5 Univariate Polynomial Ring in u over Fraction Field of Univariate Polynomial Ring in y over Finite Field of size 5 t x a!=t => True
+Finite Field of size 5 Univariate Polynomial Ring in u over Fraction Field of Univariate Polynomial Ring in y over Finite Field of size 5 t x s+z/a => TypeError
+Finite Field of size 5 Univariate Polynomial Ring in u over Fraction Field of Univariate Polynomial Ring in y over Finite Field of size 5 t y s+z => TypeError
+Finite Field of size 5 Univariate Polynomial Ring in u over Fraction Field of Univariate Polynomial Ring in y over Finite Field of size 5 t y z-s => TypeError
+Finite Field of size 5 Univariate Polynomial Ring in u over Fraction Field of Univariate Polynomial Ring in y over Finite Field of size 5 t y s*(z+a) => TypeError
+Finite Field of size 5 Univariate Polynomial Ring in u over Fraction Field of Univariate Polynomial Ring in y over Finite Field of size 5 t y a*s => TypeError
+Finite Field of size 5 Univariate Polynomial Ring in u over Fraction Field of Univariate Polynomial Ring in y over Finite Field of size 5 t y s==z => False
+Finite Field of size 5 Univariate Polynomial Ring in u over Fraction Field of Univariate Polynomial Ring in y over Finite Field of size 5 t y a==s => False
+Finite Field of size 5 Univariate Polynomial Ring in u over Fraction Field of Univariate Polynomial Ring in y over Finite Field of size 5 t y a!=t => True
+Finite Field of size 5 Univariate Polynomial Ring in u over Fraction Field of Univariate Polynomial Ring in y over Finite Field of size 5 t y s+z/a => TypeError
+Finite Field of size 5 Fraction Field of Univariate Polynomial Ring in y over Finite Field of size 5 x x s+z => TypeError
+Finite Field of size 5 Fraction Field of Univariate Polynomial Ring in y over Finite Field of size 5 x x z-s => TypeError
+Finite Field of size 5 Fraction Field of Univariate Polynomial Ring in y over Finite Field of size 5 x x s*(z+a) => TypeError
+Finite Field of size 5 Fraction Field of Univariate Polynomial Ring in y over Finite Field of size 5 x x a*s => TypeError
+Finite Field of size 5 Fraction Field of Univariate Polynomial Ring in y over Finite Field of size 5 x x s==z => False
+Finite Field of size 5 Fraction Field of Univariate Polynomial Ring in y over Finite Field of size 5 x x a==s => False
+Finite Field of size 5 Fraction Field of Univariate Polynomial Ring in y over Finite Field of size 5 x x a!=t => True
+Finite Field of size 5 Fraction Field of Univariate Polynomial Ring in y over Finite Field of size 5 x y s+z => TypeError
+Finite Field of size 5 Fraction Field of Univariate Polynomial Ring in y over Finite Field of size 5 x y z-s => TypeError
+Finite Field of size 5 Fraction Field of Univariate Polynomial Ring in y over Finite Field of size 5 x y s*(z+a) => TypeError
+Finite Field of size 5 Fraction Field of Univariate Polynomial Ring in y over Finite Field of size 5 x y a*s => TypeError
+Finite Field of size 5 Fraction Field of Univariate Polynomial Ring in y over Finite Field of size 5 x y s==z => False
+Finite Field of size 5 Fraction Field of Univariate Polynomial Ring in y over Finite Field of size 5 x y a==s => False
+Finite Field of size 5 Fraction Field of Univariate Polynomial Ring in y over Finite Field of size 5 x y a!=t => True
+Finite Field of size 5 Fraction Field of Univariate Polynomial Ring in y over Finite Field of size 5 t x s+z => TypeError
+Finite Field of size 5 Fraction Field of Univariate Polynomial Ring in y over Finite Field of size 5 t x z-s => TypeError
+Finite Field of size 5 Fraction Field of Univariate Polynomial Ring in y over Finite Field of size 5 t x s*(z+a) => TypeError
+Finite Field of size 5 Fraction Field of Univariate Polynomial Ring in y over Finite Field of size 5 t x a*s => TypeError
+Finite Field of size 5 Fraction Field of Univariate Polynomial Ring in y over Finite Field of size 5 t x s==z => False
+Finite Field of size 5 Fraction Field of Univariate Polynomial Ring in y over Finite Field of size 5 t x a==s => False
+Finite Field of size 5 Fraction Field of Univariate Polynomial Ring in y over Finite Field of size 5 t x a!=t => True
+Finite Field of size 5 Fraction Field of Univariate Polynomial Ring in y over Finite Field of size 5 t y s+z => TypeError
+Finite Field of size 5 Fraction Field of Univariate Polynomial Ring in y over Finite Field of size 5 t y z-s => TypeError
+Finite Field of size 5 Fraction Field of Univariate Polynomial Ring in y over Finite Field of size 5 t y s*(z+a) => TypeError
+Finite Field of size 5 Fraction Field of Univariate Polynomial Ring in y over Finite Field of size 5 t y a*s => TypeError
+Finite Field of size 5 Fraction Field of Univariate Polynomial Ring in y over Finite Field of size 5 t y s==z => False
+Finite Field of size 5 Fraction Field of Univariate Polynomial Ring in y over Finite Field of size 5 t y a==s => False
+Finite Field of size 5 Fraction Field of Univariate Polynomial Ring in y over Finite Field of size 5 t y a!=t => True
+Finite Field of size 5 Fraction Field of Univariate Polynomial Ring in x over Finite Field of size 5 x x s+z => TypeError
+Finite Field of size 5 Fraction Field of Univariate Polynomial Ring in x over Finite Field of size 5 x x z-s => TypeError
+Finite Field of size 5 Fraction Field of Univariate Polynomial Ring in x over Finite Field of size 5 x x s*(z+a) => TypeError
+Finite Field of size 5 Fraction Field of Univariate Polynomial Ring in x over Finite Field of size 5 x x a*s => TypeError
+Finite Field of size 5 Fraction Field of Univariate Polynomial Ring in x over Finite Field of size 5 x x s==z => False
+Finite Field of size 5 Fraction Field of Univariate Polynomial Ring in x over Finite Field of size 5 x x a==s => False
+Finite Field of size 5 Fraction Field of Univariate Polynomial Ring in x over Finite Field of size 5 x x a!=t => True
+Finite Field of size 5 Fraction Field of Univariate Polynomial Ring in x over Finite Field of size 5 x y s+z => TypeError
+Finite Field of size 5 Fraction Field of Univariate Polynomial Ring in x over Finite Field of size 5 x y z-s => TypeError
+Finite Field of size 5 Fraction Field of Univariate Polynomial Ring in x over Finite Field of size 5 x y s*(z+a) => TypeError
+Finite Field of size 5 Fraction Field of Univariate Polynomial Ring in x over Finite Field of size 5 x y a*s => TypeError
+Finite Field of size 5 Fraction Field of Univariate Polynomial Ring in x over Finite Field of size 5 x y s==z => False
+Finite Field of size 5 Fraction Field of Univariate Polynomial Ring in x over Finite Field of size 5 x y a==s => False
+Finite Field of size 5 Fraction Field of Univariate Polynomial Ring in x over Finite Field of size 5 x y a!=t => True
+Finite Field of size 5 Fraction Field of Univariate Polynomial Ring in x over Finite Field of size 5 t x s+z => TypeError
+Finite Field of size 5 Fraction Field of Univariate Polynomial Ring in x over Finite Field of size 5 t x z-s => TypeError
+Finite Field of size 5 Fraction Field of Univariate Polynomial Ring in x over Finite Field of size 5 t x s*(z+a) => TypeError
+Finite Field of size 5 Fraction Field of Univariate Polynomial Ring in x over Finite Field of size 5 t x a*s => TypeError
+Finite Field of size 5 Fraction Field of Univariate Polynomial Ring in x over Finite Field of size 5 t x s==z => False
+Finite Field of size 5 Fraction Field of Univariate Polynomial Ring in x over Finite Field of size 5 t x a==s => False
+Finite Field of size 5 Fraction Field of Univariate Polynomial Ring in x over Finite Field of size 5 t x a!=t => True
+Finite Field of size 5 Fraction Field of Univariate Polynomial Ring in x over Finite Field of size 5 t y s+z => TypeError
+Finite Field of size 5 Fraction Field of Univariate Polynomial Ring in x over Finite Field of size 5 t y z-s => TypeError
+Finite Field of size 5 Fraction Field of Univariate Polynomial Ring in x over Finite Field of size 5 t y s*(z+a) => TypeError
+Finite Field of size 5 Fraction Field of Univariate Polynomial Ring in x over Finite Field of size 5 t y a*s => TypeError
+Finite Field of size 5 Fraction Field of Univariate Polynomial Ring in x over Finite Field of size 5 t y s==z => False
+Finite Field of size 5 Fraction Field of Univariate Polynomial Ring in x over Finite Field of size 5 t y a==s => False
+Finite Field of size 5 Fraction Field of Univariate Polynomial Ring in x over Finite Field of size 5 t y a!=t => True
+Finite Field of size 5 Fraction Field of Univariate Polynomial Ring in y over Finite Field of size 5 x x s+z => TypeError
+Finite Field of size 5 Fraction Field of Univariate Polynomial Ring in y over Finite Field of size 5 x x z-s => TypeError
+Finite Field of size 5 Fraction Field of Univariate Polynomial Ring in y over Finite Field of size 5 x x s*(z+a) => TypeError
+Finite Field of size 5 Fraction Field of Univariate Polynomial Ring in y over Finite Field of size 5 x x a*s => TypeError
+Finite Field of size 5 Fraction Field of Univariate Polynomial Ring in y over Finite Field of size 5 x x s==z => False
+Finite Field of size 5 Fraction Field of Univariate Polynomial Ring in y over Finite Field of size 5 x x a==s => False
+Finite Field of size 5 Fraction Field of Univariate Polynomial Ring in y over Finite Field of size 5 x x a!=t => True
+Finite Field of size 5 Fraction Field of Univariate Polynomial Ring in y over Finite Field of size 5 x y s+z => TypeError
+Finite Field of size 5 Fraction Field of Univariate Polynomial Ring in y over Finite Field of size 5 x y z-s => TypeError
+Finite Field of size 5 Fraction Field of Univariate Polynomial Ring in y over Finite Field of size 5 x y s*(z+a) => TypeError
+Finite Field of size 5 Fraction Field of Univariate Polynomial Ring in y over Finite Field of size 5 x y a*s => TypeError
+Finite Field of size 5 Fraction Field of Univariate Polynomial Ring in y over Finite Field of size 5 x y s==z => False
+Finite Field of size 5 Fraction Field of Univariate Polynomial Ring in y over Finite Field of size 5 x y a==s => False
+Finite Field of size 5 Fraction Field of Univariate Polynomial Ring in y over Finite Field of size 5 x y a!=t => True
+Finite Field of size 5 Fraction Field of Univariate Polynomial Ring in y over Finite Field of size 5 t x s+z => TypeError
+Finite Field of size 5 Fraction Field of Univariate Polynomial Ring in y over Finite Field of size 5 t x z-s => TypeError
+Finite Field of size 5 Fraction Field of Univariate Polynomial Ring in y over Finite Field of size 5 t x s*(z+a) => TypeError
+Finite Field of size 5 Fraction Field of Univariate Polynomial Ring in y over Finite Field of size 5 t x a*s => TypeError
+Finite Field of size 5 Fraction Field of Univariate Polynomial Ring in y over Finite Field of size 5 t x s==z => False
+Finite Field of size 5 Fraction Field of Univariate Polynomial Ring in y over Finite Field of size 5 t x a==s => False
+Finite Field of size 5 Fraction Field of Univariate Polynomial Ring in y over Finite Field of size 5 t x a!=t => True
+Finite Field of size 5 Fraction Field of Univariate Polynomial Ring in y over Finite Field of size 5 t y s+z => TypeError
+Finite Field of size 5 Fraction Field of Univariate Polynomial Ring in y over Finite Field of size 5 t y z-s => TypeError
+Finite Field of size 5 Fraction Field of Univariate Polynomial Ring in y over Finite Field of size 5 t y s*(z+a) => TypeError
+Finite Field of size 5 Fraction Field of Univariate Polynomial Ring in y over Finite Field of size 5 t y a*s => TypeError
+Finite Field of size 5 Fraction Field of Univariate Polynomial Ring in y over Finite Field of size 5 t y s==z => False
+Finite Field of size 5 Fraction Field of Univariate Polynomial Ring in y over Finite Field of size 5 t y a==s => False
+Finite Field of size 5 Fraction Field of Univariate Polynomial Ring in y over Finite Field of size 5 t y a!=t => True

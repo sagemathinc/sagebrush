@@ -18,6 +18,7 @@ import { startHostDrives } from "../host-drives";
 import { Drive } from "../../../../host/src/drive/drive.ts";
 import { Pace, sign, VolumeStore, type Creds } from "../../../../host/src/drive/s3.ts";
 import { openCopy } from "../../../workspace/copy-reader.ts";
+import { freePort } from "./free-port.ts";
 
 const dir = process.argv[2];
 if (!dir) throw new Error("usage: host-drives.ts <run dir>");
@@ -35,8 +36,7 @@ setTimeout(() => { console.log("FAIL the suite finished within 120 s"); process.
 writeFileSync(join(dir, "assets/index.html"), "<h1>home</h1>");
 writeFileSync(join(dir, "assets/404.html"), "<p>404</p>");
 const assets = new PortableAssets(join(dir, "assets"), await buildAssetManifest(join(dir, "assets")));
-const l = Bun.listen({ hostname: "127.0.0.1", port: 0, socket: { data() {} } }), port = l.port;
-l.stop(true);
+const port = freePort();
 const origin = `http://127.0.0.1:${port}`;
 // (a server fills the Workers' one env and freezes it, once a process; here several start in turn, each filling it anew)
 const freeze = Object.freeze;

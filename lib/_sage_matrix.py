@@ -483,7 +483,7 @@ def _over_residues(M, c, op, left=False):
             M.base_ring() is _sa().QQ and (op in "+-" or (op == "/" and left) or not F.is_field())):
         P, Q = (F, M.parent()) if left else (M.parent(), F)
         raise TypeError("unsupported operand parent(s) for %s: '%s' and '%s'" % (op, P, Q))
-    return _sa().vector(F, M) if isinstance(M, Vector) else M.change_ring(F)
+    return _sa().vector(F, list(M)) if isinstance(M, Vector) else M.change_ring(F)
 
 
 def _residue_divide(M, c, left=False):
@@ -968,7 +968,8 @@ class Vector(_FixedLength):
         return r
 
     def __neg__(self):
-        return self._linear(-a for a in self)
+        r = self._hazy_multiple(-1)
+        return self._linear(-a for a in self) if r is None else r
 
     def _scalar_lift(self, other, op="*"):
         """Extend a rational matrix or vector to the scalar's field.
@@ -992,19 +993,32 @@ class Vector(_FixedLength):
                 return Vector(map(P, list.__iter__(self)))
         if F is None:
             return _over_residues(self, other, op)
-        return _sa().vector(F, self)
+        return _sa().vector(F, list(self))
+
+    def _series_multiple(self, s, left):
+        from _sage_series import _series_multiple
+        return _series_multiple(self, s, left)
+
+    def _hazy_multiple(self, c, left=False, divide=False):
+        # (series over unramified extensions of Qp)
+        if len(self) and type(self[0]).__name__ == "Series":
+            s = _sys.modules["_sage_series"]
+            if s._padic_extension(self.base_ring()._base):
+                return s._hazy_vector(self, c, left, divide)
+        return None
 
     def __mul__(self, other):
+        if type(other).__name__ == "Series" and not isinstance(self, SeriesVector):
+            return self._series_multiple(other, False)
+        r = self._hazy_multiple(other)
+        if r is not None:
+            return r
         if _is_symbolic_function(other):
             return NotImplemented  # (a callable vector, by its __rmul__)
         # A vector times a linear function gives a componentwise MILP
         # expression. Keep its comparison operators for vector constraints.
         if hasattr(type(other), "_milp_vector_product"):
             return other._milp_vector_product(self)
-        if type(other).__name__ == "Series":
-            w = other._times_vector(self)
-            if w is not None:
-                return w
         if type(other).__name__ == "ndarray":
             return NotImplemented
         # (over SR, as a vector of polynomials is: entry by entry)
@@ -1064,12 +1078,17 @@ class Vector(_FixedLength):
         return self._linear((_norm(a * other) for a in self), other)
 
     def __rmul__(self, other):
+        if type(other).__name__ == "Series" and not isinstance(self, SeriesVector):
+            return self._series_multiple(other, True)
+        r = self._hazy_multiple(other, True)
+        if r is not None:
+            return r
         # A subclass on the right can receive the product first.
         if isinstance(other, Vector) or _is_ffvector(other):
             return other.__mul__(self)
         if _poly_scalar(other):
             return self * other
-        if getattr(self, "_ring", None) is _sa().SR:
+        if self._ring is not None and self._ring is _sa().SR:
             other = _ffmat()._sr_entry(other)
         L = self._scalar_lift(other)
         if L is not None:
@@ -1087,6 +1106,12 @@ class Vector(_FixedLength):
         return self._linear((_norm(other * a) for a in self), other)
 
     def __truediv__(self, other):
+        if type(other).__name__ == "Series":
+            # (times the inverse, over the Laurent series ring when it is no power series, as Sage)
+            return self._series_multiple(~other, False)
+        r = self._hazy_multiple(other, divide=True)
+        if r is not None:
+            return r
         if type(other).__name__ == "ndarray":
             raise TypeError("unsupported operand parent(s) for /: '%s' and '%s'" % (self.parent(), type(other)))
         r = _ffmat()._nf_divide(self, other)
@@ -5431,6 +5456,15 @@ def _series_entry(R, x, convert=False):
     return y
 
 
+def _is_vector(o):
+    return isinstance(o, Vector) or _is_ffvector(o)
+
+
+def _series_op(u, v, op):
+    from _sage_series import _vector_series_op
+    return _vector_series_op(u, v, op)
+
+
 class SeriesVector(Vector):
     """A vector over a power series ring R: entries in R, kept in R by
     +, -, negation and scalar multiplication (as Sage's free module).
@@ -5473,44 +5507,32 @@ class SeriesVector(Vector):
             out.append(_series_entry(R, 0 if x is None else x, True))
         return out
 
-    def _same(self, other):
-        if not isinstance(other, SeriesVector) or other._ring is not self._ring:
-            if _is_ffvector(other) or isinstance(other, Vector):
-                if _ffmat()._beside_polynomials(self._ring, other.base_ring()) is None:
-                    raise TypeError("unsupported operand parent(s) for +: '%s' and '%s'" % (self.parent(), other.parent()))
-            other = SeriesVector(self._ring, [_series_entry(self._ring, x) for x in _bounded_list(other)])
-        if len(other) != len(self):
-            raise ArithmeticError("vectors of different lengths")
-        return other
-
+    # (with another vector: in the ring where the two parents meet)
     def __add__(self, other):
-        r = None if isinstance(other, Vector) else _no_vector(self, other, "+")
-        if r is not None:
-            return r
-        self = self._beside(other)
-        o = self._same(other)
-        return SeriesVector(self._ring, [a + b for a, b in zip(self, o)])
+        if _is_vector(other):
+            return _series_op(self, other, "+")
+        r = _no_vector(self, other, "+")
+        return NotImplemented if r is None else r
 
     def __radd__(self, other):
-        return self + other if isinstance(other, Vector) else _FixedLength.__radd__(self, other)
+        return _series_op(other, self, "+") if _is_vector(other) else _FixedLength.__radd__(self, other)
 
     def __sub__(self, other):
-        r = None if isinstance(other, Vector) else _no_vector(self, other, "-")
-        if r is not None:
-            return r
-        self = self._beside(other)
-        o = self._same(other)
-        return SeriesVector(self._ring, [a - b for a, b in zip(self, o)])
+        if _is_vector(other):
+            return _series_op(self, other, "-")
+        r = _no_vector(self, other, "-")
+        return NotImplemented if r is None else r
 
     def __rsub__(self, other):
-        return self._beside(other)._same(other) - self._beside(other) if isinstance(other, Vector) else _FixedLength.__rsub__(self, other)
+        return _series_op(other, self, "-") if _is_vector(other) else _FixedLength.__rsub__(self, other)
 
     def __neg__(self):
-        return SeriesVector(self._ring, [-a for a in self])
+        r = self._hazy_multiple(-1)
+        return SeriesVector(self._ring, [-a for a in self]) if r is None else r
 
     def __mul__(self, other):
-        if isinstance(other, Vector):
-            return self.dot_product(other)
+        if _is_vector(other):
+            return _series_op(self, other, "*")
         if other is None or isinstance(other, _SEQUENCES):
             raise TypeError("unsupported operand type(s) for *: 'SeriesVector' and '%s'" % type(other).__name__)
         if isinstance(other, Matrix):
@@ -5528,22 +5550,31 @@ class SeriesVector(Vector):
                     t = t + self[i] * rows[i][j]
                 out.append(t)
             return SeriesVector(R, out)
-        if type(other).__name__ in ("FFMatrix", "PadicMatrix", "FFVector", "Vector"):
+        if type(other).__name__ in ("FFMatrix", "PadicMatrix"):
             raise NotImplementedError("products of vectors over power series rings with %s are not available in sagebrush yet" % type(other).__name__)
-        self = self._beside(other)
-        c = _series_entry(self._ring, other)
-        return SeriesVector(self._ring, [a * c for a in self])
+        return self._scaled(other, False)
+
+    def _scaled(self, c, left, divide=False):
+        from _sage_series import _vector_scaled
+        r = self._hazy_multiple(c, left, divide)
+        if r is None:
+            r = _vector_scaled(self, c, left, divide)
+        if r is None:
+            self = self._beside(c)
+            c = _series_entry(self._ring, 1 / c if divide else c)
+            r = SeriesVector(self._ring, [c * a if left else a * c for a in self])
+        return r
 
     def __rmul__(self, other):
         if isinstance(other, Vector):
             return self.dot_product(other)
         if type(other).__name__ in ("FFMatrix", "PadicMatrix"):
             raise NotImplementedError("products of %s with vectors over power series rings are not available in sagebrush yet" % type(other).__name__)
-        if other is None or isinstance(other, _SEQUENCES) and not isinstance(other, Vector):
+        if _is_vector(other):
+            return _series_op(other, self, "*")
+        if other is None or isinstance(other, _SEQUENCES):
             raise TypeError("unsupported operand type(s) for *: '%s' and 'SeriesVector'" % type(other).__name__)
-        self = self._beside(other)
-        c = _series_entry(self._ring, other)
-        return SeriesVector(self._ring, [c * a for a in self])
+        return self._scaled(other, True)
 
     def _matvec(self, M):
         """M v for a matrix M over ZZ or QQ: M's entries converted into R
@@ -5580,15 +5611,14 @@ class SeriesVector(Vector):
         return self * other
 
     def __truediv__(self, other):
-        raise NotImplementedError("division of vectors over power series rings is not available in sagebrush yet")
+        if _is_vector(other) or isinstance(other, (Matrix, *_SEQUENCES)) or getattr(other, "_is_ffmatrix", False):
+            return NotImplemented
+        return self._scaled(other, False, True)
 
     def dot_product(self, other):
-        self = self._beside(other)
-        o = self._same(other)
-        r = self._ring(0)
-        for a, b in zip(self, o):
-            r = r + a * b
-        return r
+        if not _is_vector(other):
+            raise TypeError("unsupported operand parent(s) for *: '%s' and '%s'" % (self.parent(), type(other)))
+        return _series_op(self, other, "dot")
 
     def base_ring(self):
         return self._ring
@@ -5615,6 +5645,8 @@ class SeriesModule:
         self._R, self._n = R, n
 
     def __repr__(self):
+        if self._R._laurent and self._R._base.is_field():
+            return "Vector space of dimension %d over %r" % (self._n, self._R)
         kind = "principal ideal domain" if self._R._base.is_field() else "integral domain"
         return "Ambient free module of rank %d over the %s %r" % (self._n, kind, self._R)
 
@@ -7548,6 +7580,10 @@ def _cc_or_none(o):
     if type(o).__name__ in ("ComplexNumberMP", "RealNumberMP") and o.prec() < 53:
         # (a coarser field's number: the operation is in that field, its own
         # reflected one, as Sage's coercion: CC(1) + ComplexField(20)(1))
+        return None
+    if type(o).__name__ == "RealIntervalElement":
+        # (no coercion between CC and an interval field, as Sage: complex() of an
+        # interval is its midpoint, which loses the enclosure)
         return None
     try:
         return complex(o)

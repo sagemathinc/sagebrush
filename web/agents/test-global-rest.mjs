@@ -1,0 +1,73 @@
+// Three browsers of the person's, one of them with two tabs that seldom hear each other, and two hosts that carry between them, each often away: they open things, take them out of
+// the history, clear it, bookmark, take off, rename and sort, in a random order. In the end all have the same, nothing more is
+// written, what is shown is what should be, and nothing that was cleared or taken off is left anywhere.
+//   bun web/agents/test-global-rest.mjs [runs] [first seed]
+// ci: checks.1 order=99 runner=bun
+import { join } from "node:path";
+import { check, tempHome } from "../../host/test/kit.mjs";
+import { openGlobal } from "../../host/src/global/store.ts";
+import { openHistory } from "./global/history.ts";
+import { openMarks } from "./global/marks.ts";
+import { openOrders } from "./global/orders.ts";
+import { browser, clock } from "./test-global-kit.mjs";
+
+const { ok, done } = check("global-rest"), home = tempHome(), RUNS = Number(process.argv[2] ?? 20), FIRST = Number(process.argv[3] ?? 1), PJ = `pj-${"a".repeat(16)}`;
+/** a random number below n, the same for one seed */
+const dice = (s) => (n) => { s = (s + 0x6d2b79f5) | 0; let t = Math.imul(s ^ (s >>> 15), 1 | s); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) % n; };
+const now = () => Date.now() + clock.ahead, at = (i) => `lite:~/thing-${i}.md`, THINGS = 6;
+
+/** `parting`: browsers are taken out and let in again meanwhile. (What each knew of is then more than this keeps count of: what's
+ *  asked is that the last thing opened is at the top, and that all is the same and at rest in the end.) */
+async function run(seed, parting) {
+  const d = dice(seed), said = [], P = await Promise.all([0, 1, 2].map(() => browser()));
+  P.push(await browser({ db: P[0].db, key: P[0].key }));
+  const G = [0, 1].map((i) => openGlobal({ dir: join(home, `${seed}-${i}${parting ? "p" : ""}`), macKey: new Uint8Array(32).fill(7), signers: () => [P[0].key.key], now }));
+  for (const a of P) for (const b of P) if (a.copy.key !== b.copy.key) await a.copy.vouch(b.copy.key, true);
+  const H = P.map((p, i) => openHistory(p.copy, { name: `Device ${i % 3}`, now })), M = P.map((p) => openMarks(p.copy, now)), O = P.map((p) => openOrders(p.copy));
+  // what should be shown: which removals each copy has heard of, and which each visit's browser had
+  const heard = [...P, ...G].map(() => new Set()), visits = [], removals = [];
+  const recs = (c) => [...c.all()].map((k) => k.rec), join1 = (a, b) => { for (const x of heard[a]) heard[b].add(x); };
+  const meet = async (p, g) => { await P[p].copy.add(recs(G[g]), `host${g}`); G[g].add(recs(P[p].copy), "page"); join1(4 + g, p); join1(p, 4 + g); };
+  // (one tab hears what the other wrote: all that is stored)
+  const hear = async (p) => { await P[p].copy.heard([], true); for (const x of stored) heard[p].add(x); }, stored = new Set(), wrote = (p) => { if (p % 3 === 0) for (const x of heard[p]) stored.add(x); };
+  // (by both of the others: whom one of them still trusts is trusted)
+  const part = async (p, q, yes) => { if (P[q].copy.key === P[p].copy.key) return; const o = [0, 1, 2].find((i) => i !== q && P[i].copy.key !== P[p].copy.key); await P[o].copy.vouch(P[q].copy.key, yes); wrote(o); await meet(o, 0); await meet(p, 0); await P[p].copy.vouch(P[q].copy.key, yes); wrote(p); };
+  const steps = 40 + d(40), wrong = [];
+  const last = [], first = (p, x, t, how) => { const top = H[p].all()[0]; if (top?.to !== at(x) || top.at < t) wrong.push(`the last thing opened isn't first, as of then${how}`); };
+  const open = async (p, x) => { const t = now(); last[p] = x; H[p].saw({ kind: "file", to: at(x), title: `thing-${x}.md` }); visits.push({ x, knew: new Set(heard[p]) }); if (parting) { first(p, x, t, ""); if (d(2)) { await H[p].flush(); first(p, x, t, " once it's written"); } } };
+  for (let i = 0; i < steps; i++) {
+    const p = d(4), x = d(THINGS), what = d(parting ? 19 : 17); clock.ahead += parting ? 1000 : d(3) * 1000; said.push([p, x, what]);
+    if (what < 4) await open(p, x);
+    else if (what < 6) await H[p].flush();
+    else if (what === 6 || what === 7) { const n = removals.length; removals.push({ x: what === 6 && d(2) ? undefined : x }); const r = removals[n].x === undefined ? H[p].clear() : H[p].remove(at(x)); heard[p].add(n); await r; wrote(p); }
+    else if (what < 10) await M[p].set({ kind: "file", to: at(x), title: `thing-${x}.md`, lines: `words ${i}` });
+    else if (what === 10) await M[p].remove(at(x));
+    else if (what === 11) { const m = M[p].all().find((m) => m.to === at(x)); if (m) await M[p].move(m.to, { ...m, to: at(d(THINGS)) }); }
+    else if (what === 12) await O[p].set(PJ, ["a", "b", "c"].slice(d(3)));
+    else if (what < 16) { await meet(p, d(2)); wrote(p); }
+    else if (what === 16) { if (p % 3 === 0) await hear(p); }
+    else { await part(p, d(3), what === 18); if (last[p] !== undefined) await open(p, last[p]); }
+  }
+  const ids = (l) => l.map((c) => c.ids().join()), all = [...P.map((p) => p.copy), ...G], round = async () => { for (const h of H) if (h.waits()) await h.flush(); for (const g of [0, 1]) for (const p of [0, 1, 2, 3]) { await meet(p, g); await P[0].copy.heard([], true); await P[3].copy.heard([], true); } };
+  if (parting) for (let i = 0; i < 2; i++) { await round(); await round(); for (const a of P) for (const b of P) if (a.copy.key !== b.copy.key) await a.copy.vouch(b.copy.key, true); }
+  let rounds = 0; for (let was; rounds < 15 && was !== ids(all).join("|"); rounds++) { was = ids(all).join("|"); await round(); }
+  const should = [...new Set(visits.filter((v) => removals.every((r, n) => (r.x !== undefined && r.x !== v.x) || v.knew.has(n))).map((v) => v.x))].sort().join();
+  const list = (h) => JSON.stringify(h.all().map((x) => [x.to, x.device, x.at])), shown = (h) => [...new Set(h.all().map((x) => Number(/-(\d)/.exec(x.to)[1])))].sort().join();
+  if (rounds >= 15 || H.some((h) => h.waits())) wrong.push("not at rest");
+  if (new Set(ids(all)).size !== 1) wrong.push("not the same records");
+  if (new Set(H.map(list)).size !== 1 || new Set(M.map((m) => JSON.stringify(m.all()))).size !== 1 || new Set(O.map((o) => JSON.stringify([...o.all()]))).size !== 1) wrong.push("not the same lists");
+  if (!parting && shown(H[0]) !== should) wrong.push(`the history shows ${shown(H[0])}, and should ${should}`);
+  // (and nothing that isn't shown is in a record of any copy)
+  const kept = (c, kind) => JSON.stringify([...c.all()].filter((k) => k.rec.kind === kind).map((k) => k.rec.data)), there = (s) => new Set([...s.matchAll(/thing-(\d)/g)].map((m) => Number(m[1])));
+  for (const c of all) { if (!parting && [...there(kept(c, "seen"))].sort().join() !== should) wrong.push("a visit that was taken out is in a record"); if ([...there(kept(c, "mark"))].some((x) => !M[0].all().some((m) => m.to.includes(`thing-${x}`) || m.title === `thing-${x}.md`))) wrong.push("a bookmark that was taken off is in a record"); }
+  await H[d(3)].clear(); for (const m of M[1].all()) await M[1].remove(m.to);
+  for (let i = 0; i < 3; i++) await round();
+  if (all.some((c) => /thing-|words/.test(JSON.stringify(recs(c)))) || P.some((p) => /thing-|words/.test(JSON.stringify([...p.db.rows.values()])))) wrong.push("something is left once all was cleared");
+  for (const h of H) h.stop(); for (const p of P) p.copy.stop(); for (const g of G) g.stop();
+  return wrong.length ? { seed, wrong: [...new Set(wrong)], ...(process.argv[3] ? { said } : {}) } : null;
+}
+const bad = [], parted = [];
+for (let i = 0; i < RUNS; i++) { const r = await run(FIRST + i), q = await run(FIRST + i, true); if (r) bad.push(r); if (q) parted.push(q); }
+ok(!bad.length, `${RUNS} random runs of three browsers, one with two tabs, and two hosts: at rest, all the same, what's shown is right, and nothing is left of what was cleared or taken off`, [bad.length, bad.slice(0, 6)]);
+ok(!parted.length, `…and as many in which browsers are taken out and let in again: the last thing opened is first, as of then, and in the end all the same, at rest, and nothing left of what was cleared`, [parted.length, parted.slice(0, 6)]);
+done();
