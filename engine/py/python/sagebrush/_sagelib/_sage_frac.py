@@ -149,6 +149,8 @@ class _FractionField(_ParentMethods):
                 import re
                 if re.search(r"[\d)]\s*\(", num) or type(R).__name__ == "_SeriesPolynomialRing":
                     raise
+                if "//" in num or "%" in num:
+                    raise SyntaxError("unable to convert %r: no // and %% in the string of a fraction" % (num,)) from None
                 # (what isn't in the ring is read in the field, where a value is a function: as Sage's x(x + 1), and
                 # 1/2*x over GF(5))
                 from _sage_ff import _eval_str
@@ -1808,7 +1810,7 @@ class FractionFieldElement:
             return _cancels(self, o)
         self, o = a, b
         if type(o) is not FractionFieldElement:
-            return NotImplemented if o is None else self == o
+            return self == o
         try:
             return self._num * o._den == o._num * self._den
         except (TypeError, NotImplementedError) as e:

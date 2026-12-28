@@ -54,3 +54,10 @@ x^2
 1/2*x
 (c*x^2 + c^3, (3*c + 1)*y^2)
 (a*x + 1, s*t, s*t^2)
+SyntaxError | SyntaxError | SyntaxError | SyntaxError | SyntaxError | SyntaxError | SyntaxError | x/(x + 1) | 1/x | .
+SyntaxError | SyntaxError | SyntaxError | SyntaxError | SyntaxError | SyntaxError | SyntaxError | x/(x + 1) | 1/x | .
+SyntaxError | SyntaxError | SyntaxError | SyntaxError | SyntaxError | SyntaxError | SyntaxError | x/(x + 1) | 1/x | .
+SyntaxError | SyntaxError | SyntaxError | SyntaxError | SyntaxError | SyntaxError | SyntaxError | x/(x + 1.00000000000000) | 1.00000000000000/x | .
+SyntaxError | SyntaxError | SyntaxError | SyntaxError | SyntaxError | SyntaxError | SyntaxError | x/(x + 1) | 1/x | .
+SyntaxError | SyntaxError | SyntaxError | SyntaxError | SyntaxError | SyntaxError | SyntaxError | x/(x + 1) | 1/x | .
+SyntaxError | SyntaxError | SyntaxError | SyntaxError | SyntaxError | SyntaxError | SyntaxError | x/(x + 1) | 1/x | .

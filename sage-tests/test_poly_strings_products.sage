@@ -115,3 +115,10 @@ try: print((GF(2^20,'c')['x']('c*x^2+c^3'), GF(7^2,'c')['y']('(3c+1)y^2')))
 except Exception as err: print(type(err).__name__)
 try: print((GF(9,'a')['x']('a x+1'), QQ['s']['t']('s t'), QQ['s']['t']('t s t')))
 except Exception as err: print(type(err).__name__)
+# no // and % in the string of a fraction either; / is a fraction
+for K in (QQ, ZZ, GF(5), RR, AA, QuadraticField(2, 'b'), QQ['s']):
+    F = Frac(K['x'])
+    for s in ('x//(x+1)', '7//2', 'x//x', '(x^2)//x', 'x%2', '1//x', 'x///2', 'x/(x+1)', '1/x'):
+        try: print(F(s), end=' | ')
+        except SyntaxError: print('SyntaxError', end=' | ')
+    print('.')
