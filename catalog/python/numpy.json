@@ -3249,7 +3249,7 @@
   {
     "name": "numpy.partition",
     "kind": "function",
-    "signature": "(a, kth, axis=-1)",
+    "signature": "(a, kth, axis=-1, kind='introselect', order=None)",
     "summary": "A copy in which the element at place kth is the one sorting puts there: none larger before it, none smaller after.",
     "examples": [
       {
@@ -3271,7 +3271,7 @@
   {
     "name": "numpy.argpartition",
     "kind": "function",
-    "signature": "(a, kth, axis=-1)",
+    "signature": "(a, kth, axis=-1, kind='introselect', order=None)",
     "summary": "The indices that would partition a: the one at place kth is the one argsort puts there.",
     "examples": [
       {
