@@ -14,12 +14,13 @@ _int, _range = _builtins.int, _builtins.range
 # ---- windows
 
 def _window(M, f):
-    # (float64 at least; M is an integer, but a float does too)
-    M = np.array([0.0, M])[1]
+    # (float64 or complex128; M is an integer, but a float does too)
+    values = np.array([0.0, M])
+    M = values[1]
     if M < 1:
-        return np.array([], dtype=float)
+        return np.array([], dtype=values.dtype)
     if M == 1:
-        return np.ones(1, dtype=float)
+        return np.ones(1, dtype=values.dtype)
     return f(np.arange(1 - M, M, 2), M)
 
 
@@ -115,6 +116,19 @@ def unwrap(p, discont=None, axis=-1, *, period=2 * np.pi):
     return up
 
 
+def _integer(n, what=""):
+    if isinstance(n, (_builtins.bool, np.bool_)):
+        raise TypeError("an integer is required" + what)
+    n = operator.index(n)
+    if not -2**63 <= n < 2**63:
+        raise OverflowError("Python int too large to convert to C long")
+    return n
+
+
+def _axis_number(axis):
+    return None if axis is None else _integer(axis, " for the axis")
+
+
 # ---- by a mask
 
 def extract(condition, arr):
@@ -122,8 +136,8 @@ def extract(condition, arr):
 
 
 def _masked(arr, mask, vals, name):
-    # (the array, the mask's truth values and the values in the array's own type, by casts that are safe; the numbers of a
-    # list are taken as int() takes them)
+    # (the array, the mask's truth values and the values in the array's own type: an array's by a cast that is safe,
+    # anything else converted as an assignment converts it)
     if isinstance(arr, np._matrix_type):
         arr = arr._a
     if not isinstance(arr, np.ndarray):
@@ -134,11 +148,14 @@ def _masked(arr, mask, vals, name):
     mask = np.asarray(mask, dtype=np.bool_)
     if mask.size != arr.size:
         raise ValueError("%s: mask and data must be the same size" % name)
-    if not isinstance(vals, (list, tuple, str, bytes, _int, float)):
-        vals = np.asarray(vals)
+    if isinstance(vals, np._matrix_type):
+        vals = vals._a
+    if isinstance(vals, np.ndarray):
         if not np.can_cast(vals.dtype, arr.dtype, "safe"):
             raise TypeError("Cannot cast %s from %r to %r according to the rule 'safe'" % (
                 "array data" if vals.ndim else "scalar", vals.dtype, arr.dtype))
+        if vals.dtype == arr.dtype and vals.flags.c_contiguous and arr.flags.c_contiguous and may_share_memory(arr, vals):
+            return arr, mask.ravel(), vals.reshape(-1)  # (read as it is written: place)
     # (a copy, as vals may be a part of arr)
     return arr, mask.ravel(), np.array(vals, dtype=arr.dtype).ravel()
 
@@ -157,11 +174,16 @@ def place(arr, mask, vals):
     n = np.count_nonzero(mask)
     if n and not vals.size:
         raise ValueError("Cannot insert from an empty array!")
-    if n:
+    if n and vals.base is not None and may_share_memory(arr, vals):
+        # (each value is read when its turn comes, after those before it are written)
+        flat, size = arr.reshape(-1), vals.size
+        for k, i in enumerate(np.flatnonzero(mask).tolist()):
+            flat[i] = vals[k % size]
+    elif n:
         _write(arr, mask, vals[np.arange(n) % vals.size])
 
 
-def putmask(a, mask, values):
+def putmask(a, /, mask, values):
     a, mask, values = _masked(a, mask, values, "putmask")
     if values.size:
         # (the value of an element is the one at its own place, counted around)
@@ -170,7 +192,7 @@ def putmask(a, mask, values):
 
 @np._keeps_matrix
 def compress(condition, a, axis=None, out=None):
-    axis = None if axis is None else operator.index(axis)
+    axis = _axis_number(axis)
     condition = np.asarray(condition)
     if condition.ndim != 1:
         raise ValueError("condition must be a 1-d array")
@@ -179,52 +201,63 @@ def compress(condition, a, axis=None, out=None):
 
 # ---- bits
 
-def _bit_order(bitorder):
+_BITS = None
+
+
+def _bit_order(bitorder, pack):
     if not isinstance(bitorder, str):
-        raise TypeError("pack() argument 3 must be str, not %s" % type(bitorder).__name__)
-    if bitorder[:1] not in ("b", "l"):
-        raise ValueError("'order' must be either 'little' or 'big'")
-    return bitorder[:1] == "l"
+        raise TypeError("%s must be str, not %s" % ("pack() argument 3" if pack else "unpack() argument 4",
+                                                    None if bitorder is None else type(bitorder).__name__))
+    if not bitorder.startswith(("big", "little") if pack else ("b", "l")):
+        raise ValueError("'order' must be either 'little' or 'big'" if pack else "'order' must begin with 'l' or 'b'")
+    return bitorder[0] == "l"
 
 
 @np._keeps_matrix
 def packbits(a, /, axis=None, bitorder="big"):
-    little, axis = _bit_order(bitorder), None if axis is None else operator.index(axis)
+    little, axis = _bit_order(bitorder, True), _axis_number(axis)
     a = np.asarray(a)
     a = a if a.ndim else a.ravel()
     if a.dtype.kind not in "biu":
         raise TypeError("Expected an input array of integer or boolean data type")
     a, axis = (a.ravel(), 0) if axis is None else (a, np._normalize_axis_index(axis, a.ndim))
-    a = np.moveaxis(a, axis, -1) != 0
-    out = np.zeros(a.shape[:-1] + ((a.shape[-1] + 7) // 8,), np.uint8)
-    for k in _range(8):
-        bit = a[..., k::8]
-        out[..., :bit.shape[-1]] |= bit.astype(np.uint8) << np.uint8(k if little else 7 - k)
-    return np.ascontiguousarray(np.moveaxis(out, -1, axis))
+    order = "F" if a.flags.fnc else "C"
+    a = np.moveaxis(a, axis, -1)
+    n = a.shape[-1]
+    bits = np.zeros(a.shape[:-1] + ((n + 7) // 8 * 8,), np.uint8)
+    bits[..., :n] = a != 0
+    out = bits.reshape(a.shape[:-1] + (-1, 8) if bits.size else a.shape[:-1] + (bits.shape[-1] // 8, 8)) @ (
+        1 << np.arange(8) if little else 128 >> np.arange(8)).astype(np.uint8)
+    return np.array(np.moveaxis(out, -1, axis), order=order)
 
 
 @np._keeps_matrix
 def unpackbits(a, /, axis=None, count=None, bitorder="big"):
-    little, axis = _bit_order(bitorder), None if axis is None else operator.index(axis)
+    little, axis = _bit_order(bitorder, False), _axis_number(axis)
     a = np.asarray(a)
     a = a if a.ndim else a.ravel()
     if a.dtype != np.uint8:
         raise TypeError("Expected an input array of unsigned byte data type")
     a, axis = (a.ravel(), 0) if axis is None else (a, np._normalize_axis_index(axis, a.ndim))
+    order = "F" if a.flags.fnc else "C"
     a = np.moveaxis(a, axis, -1)
     n = size = a.shape[-1] * 8
     if count is not None:
-        count = operator.index(count)
+        count = _integer(count)
         if count < 0:
             if -count > size:
                 raise ValueError("-count larger than number of elements")
             count += size
         n = count
-    out = np.zeros(a.shape[:-1] + (n,), np.uint8)
-    for k in _range(8):
-        part = out[..., k:size:8]
-        part[...] = a[..., :part.shape[-1]] >> np.uint8(k if little else 7 - k) & np.uint8(1)
-    return np.ascontiguousarray(np.moveaxis(out, -1, axis))
+    global _BITS
+    if _BITS is None:  # (the bits of each byte, the highest first)
+        _BITS = (np.arange(256)[:, None] >> np.arange(7, -1, -1) & 1).astype(np.uint8)
+    out = np.take(_BITS[:, ::-1] if little else _BITS, a, axis=0).reshape(a.shape[:-1] + (size,))
+    if n <= size:
+        out = out[..., :n]
+    else:
+        out = np.concatenate([out, np.zeros(a.shape[:-1] + (n - size,), np.uint8)], -1)
+    return np.array(np.moveaxis(out, -1, axis), order=order)
 
 
 def binary_repr(num, width=None):
@@ -482,7 +515,8 @@ def isreal(x):
     except (AttributeError, NotImplementedError):
         x = np.asanyarray(x)
         if x.dtype.kind == "O":
-            return np.array([getattr(v, "imag", 0) == 0 for v in x.ravel().tolist()], np.bool_).reshape(x.shape) if x.ndim else True
+            real = [getattr(v, "imag", 0) == 0 for v in x.ravel().tolist()]
+            return np.array(real, np.bool_).reshape(x.shape).copy() if x.ndim else real[0]
         im = x if x.dtype.kind == "U" else x.imag
     return im == 0
 
@@ -491,30 +525,44 @@ def isfortran(a):
     return a.flags.fnc
 
 
+def _max_work(max_work):
+    if not isinstance(max_work, _int) or isinstance(max_work, np.generic):
+        raise ValueError("max_work must be an integer")
+    if not -2**63 <= max_work < 2**63:
+        raise OverflowError("Python int too large to convert to C ssize_t")
+    return max_work
+
+
 def may_share_memory(a, b, /, max_work=0):
-    if max_work != 0:
-        return np.shares_memory(a, b, max_work=None if max_work == -1 else max_work)
-    return _builtins.bool(np._np._fp_overlaps(np.asarray(a), np.asarray(b), True))
+    # (0, or None: whether the ranges of memory meet; else exactly, however much work it is)
+    a, b = np.asarray(a), np.asarray(b)
+    if max_work is not None and _max_work(max_work) != 0:
+        return np._np.shares_memory(a, b)
+    return _builtins.bool(np._np._fp_overlaps(a, b, True))
 
 
 def min_scalar_type(a, /):
-    a = np.asarray(a)
-    kind = a.dtype.kind
-    if a.ndim or kind not in "iufc":
-        return a.dtype
-    v = a.item()
+    if type(a) is _int:
+        kind, v = "i", a
+    else:
+        a = np.asarray(a)
+        kind = a.dtype.kind
+        if a.ndim or kind not in "iufc":
+            return a.dtype
+        v = a.item()
     if kind in "iu":
         for t in ("u1", "u2", "u4", "u8") if v >= 0 else ("i1", "i2", "i4", "i8"):
             info = np.iinfo(t)
             if info.min <= v <= info.max:
                 return np.dtype(t)
+        return np.dtype(object)
 
     def fits(x, limit):
         # (what isn't finite fits every type)
         return x != x or x in (np.inf, -np.inf) or -limit < x < limit
     if kind == "f":
         return np.dtype(a.dtype if a.dtype.itemsize == 2 or not fits(v, 3.4e38) else "f2" if fits(v, 65000) else "f4")
-    return np.dtype("c8" if fits(v.real, 3.4e38) and fits(v.imag, 3.4e38) else "c16")
+    return np.dtype("c8" if a.dtype.itemsize == 8 or _builtins.max(_builtins.abs(v.real), _builtins.abs(v.imag)) < 3.4e38 and v == v else "c16")
 
 
 _CODES = {"S1": "character", "?": "bool", "b": "signed char", "B": "unsigned char", "h": "short", "H": "unsigned short", "i": "integer",

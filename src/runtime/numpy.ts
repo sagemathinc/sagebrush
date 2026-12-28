@@ -6751,6 +6751,37 @@ function fpPairs(op: string, label: string, x: any, y: any, r: any, since: [numb
   fpFind("remainder", x, y, r[1], null, f);
   fpReport(f, label);
 }
+// Whether an element of a and one of b, of wa and wb places each, overlap: the starts of a's runs and of b's in order, met
+// in one pass
+function rangesMeet(a: { shape: number[]; strides: number[]; offset: number; dt: any }, wa: number, b: typeof a, wb: number): boolean {
+  const runs = (x: typeof a, w: number): [Float64Array, number] => {
+    // (the axes from the shortest step on, each turned forwards; those that follow on without a gap make the run longer)
+    let start = x.offset * w, run = w;
+    const axes = x.shape.map((n, i) => [n, x.strides[i] * w]).filter(([n, s]) => n > 1 && s !== 0);
+    for (const ax of axes) if (ax[1] < 0) {
+      start += ax[1] * (ax[0] - 1);
+      ax[1] = -ax[1];
+    }
+    axes.sort((p, q) => p[1] - q[1]);
+    let first = 0;
+    for (; first < axes.length && axes[first][1] <= run; first++) run += axes[first][1] * (axes[first][0] - 1);
+    let at = Float64Array.of(start);
+    for (const [n, s] of axes.slice(first)) {
+      admitWork(8 * at.length * n, "shares_memory");
+      const more = new Float64Array(at.length * n);
+      for (let k = 0, o = 0; k < n; k++) for (let i = 0; i < at.length; i++) more[o++] = at[i] + k * s;
+      at = more;
+    }
+    return [at.sort(), run];
+  };
+  const [p, u] = runs(a, wa), [q, v] = runs(b, wb);
+  for (let i = 0, j = 0; i < p.length && j < q.length; ) {
+    if (p[i] + u <= q[j]) i++;
+    else if (q[j] + v <= p[i]) j++;
+    else return true;
+  }
+  return false;
+}
 // (whether o is another view of a's memory than a itself: NumPy computes into a copy of a then, given back only where no
 // error is raised)
 // (same: a itself counts too)
@@ -14141,7 +14172,8 @@ newBuiltinModule("_numpy", (m) => {
       if (x === 0 || x - x !== 0) { r.data[i] = x; continue; }
       const exact = scaleExp(x, e), v = (r.data[i] = exact, r.data[i]);
       if (v - v !== 0) over = true;
-      else if (Math.abs(v) < tiny && scaleExp(v, -e) !== x) under = true;
+      // (rounded up to the smallest normal number, it was below it)
+      else if (Math.abs(v) <= tiny && scaleExp(v, -e) !== x) under = true;
     }
     return tuple([r, over, under]);
   });
@@ -14153,8 +14185,10 @@ newBuiltinModule("_numpy", (m) => {
     }
     return r;
   });
-  fn("shares_memory", (a: NDArray, b: NDArray) => {
-    if (!(a instanceof NDArray && b instanceof NDArray)) raise(T.NotImplementedError, "shares_memory requires numeric arrays");
+  fn("shares_memory", (a: any, b: any) => {
+    // (strings and objects, in a plain list: places in the same one)
+    const listed = (x: any): x is StrArray | ObjArray => x instanceof StrArray || x instanceof ObjArray;
+    if (listed(a) || listed(b)) return listed(a) && listed(b) && a.size > 0 && b.size > 0 && (a.data as any) === b.data && rangesMeet(a, 1, b, 1);
     if (!a.size || !b.size || a.data.buffer !== b.data.buffer) return false;
     const [al, ah] = byteExtent(a), [bl, bh] = byteExtent(b);
     if (al >= bh || bl >= ah) return false;
@@ -14172,7 +14206,7 @@ newBuiltinModule("_numpy", (m) => {
     if (b.ndim === 1 && (a.isC() || fContig(a))) return hits(b, bl, al, ah);
     if (a.ndim === 1 && b.ndim === 1 && Math.abs(a.strides[0] * a.dt.itemsize) === Math.abs(b.strides[0] * b.dt.itemsize))
       return al < bl ? hits(a, al, bl, bl + b.dt.itemsize) : hits(b, bl, al, al + a.dt.itemsize);
-    return raise(T.NotImplementedError, "shares_memory with possibly interleaved strides is not supported");
+    return rangesMeet(a, a.dt.itemsize, b, b.dt.itemsize);
   });
   fn("_can_cast_to_unicode", (src: NDArray | StrArray | ObjArray, dst: StrArray) => {
     if (src instanceof ObjArray) return false;
