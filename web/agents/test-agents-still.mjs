@@ -201,15 +201,18 @@ await hostPage("still", { ms: 5 }, async (K) => {
   // (all it says of its models is said by hand here; asked, it knows neither the level nor Codex's models)
   const asked3 = async (go) => { full = (await go()).result; if (n3++) await new Promise((f) => (tell = f)); return { result: levels(full) }; };
   const says = (level, codex) => { tells = true; third.transport.notify("chat.models", levels(full, level, codex)); tells = false; };
+  // (said as the connection moves to a better way, a word may be lost: the page asks again then, which is held back here, so
+  //  it's said once more)
+  const heard = async (level, seen) => { for (let i = 0; i < 5; i++) { says(level); if (await until(seen, 4000).then(() => true, () => false)) return; } throw new Error(`never heard: ${level}`); };
   at["chat.models"] = asked3;
   await K.pair(third); await until(`/^Claude Code · Opus 5\\.6 on third box$/.test(${words3})`, 15000); await sleep(300);
-  says("low"); await until(`/ · low on third box$/.test(${words3})`); await sleep(300);
+  await heard("low", `/ · low on third box$/.test(${words3})`); await sleep(300);
   { const l = await ev("window.__term"); ok("ST-term-low", l.length === 1, "a level shorter than the room kept for it: the terminal's button stays", l); }
   const C3 = third.chats.create("claude", "Third").id;
   // (…known here: its models, not their level)
   await ev(`(() => { const k = Object.keys(localStorage).find((k) => { try { return !!JSON.parse(localStorage[k])[${JSON.stringify(third.transport.keys.id)}]?.claude?.models; } catch { return false; } }), all = JSON.parse(localStorage[k]); for (const m of all[${JSON.stringify(third.transport.keys.id)}].claude.models) delete m.defaultEffort; localStorage[k] = JSON.stringify(all); return true; })()`);
   await go(`${origin}/agents/?speed=20&again&chat=${C3}`); await until(`/^Claude Code · Opus 5\\.6 on third box$/.test(${words3}) && ${ON} && window.__term.length`); await sleep(600);
-  says("medium"); await until(`/ · medium on third box$/.test(${words3})`); await sleep(300);
+  await heard("medium", `/ · medium on third box$/.test(${words3})`); await sleep(300);
   { const l = await ev("window.__term"); ok("ST-term-again", l.length === 1, "reloaded with the model known and not its level: the button stays as that comes", l); }
 
   // ---- the settings, open as the host says more: the keyboard stays where it is, and so do the rows
