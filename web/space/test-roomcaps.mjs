@@ -81,6 +81,49 @@ const refused = (f, re) => { try { f(); return null; } catch (e) { return re.tes
   ok(cellNames("def g():\n    f(t) = t\nh(x) = x", { sage: true }).defs.sort().join() === "g,h,x", "…a function's f(t) = t binds no name of the cell, the cell's own h(x) = x binds x");
 }
 
+// ---- a method's header (defaults, decorators, annotations) is read in the class body around it: a name bound there
+// before is the class's, not the file's; so neither a cycle nor a link that isn't there
+{
+  const point = "class Point:\n    x = 0\n    def __init__(self, x=x):\n        self.x = x\n\nx = Point().x\nprint(x)\n";
+  const setter = "class C:\n    @property\n    def value(self):\n        return 1\n    @value.setter\n    def value(self, v):\n        pass\n\nc = C()\nvalue = c.value\n";
+  for (const sage of [false, true]) {
+    const mode = sage ? "sage" : "python";
+    const links = (s) => pythonRoom(s, { sage }).edges.map((e) => `${e.from} > ${e.to} ${e.kind}`).join(", ");
+    const cells = (...codes) => notebookRoom({ mode, cells: codes.map((code, i) => ({ id: "c" + i, code })) }).edges.map((e) => `${e.from} > ${e.to}`).join(", ");
+    ok(links(point) === "b:6 > c:Point calls", `${mode}: a default that reads the class's own x: no link back`, links(point));
+    ok(links(setter) === "b:9 > c:C calls", `${mode}: @value.setter reads the class's own value: no link back`, links(setter));
+    const [cls, rest] = point.split("\n\n"), one = cells(cls, rest), above = cells("x = 5", cls), plain = cells("y = 5", cls);
+    ok(one.split(", ").length === 1 && one !== "" && above === plain, `${mode}: the same in a notebook, also below another x`, [one, above, plain]);
+    // (a file whose first block binds x, a class, and whether the class is linked to that x)
+    for (const [what, src, want] of [
+      ["bound in the class before", "class A:\n    x = 0\n    def m(self, y=x): pass", false],
+      ["bound in the class only after", "class A:\n    def m(self, x=x): pass\n    x = 0", true],
+      ["not bound in the class", "class A:\n    def m(self, x=x): pass", true],
+      ["bound under an if", "class A:\n    if x9:\n        x = 0\n    def m(self, x=x): pass", false],
+      ["bound and deleted", "class A:\n    x = 0\n    del x\n    def m(self, x=x): pass", false],
+      ["bound in a loop", "class A:\n    for x in []: pass\n    def m(self, x=x): pass", false],
+      ["a class with a metaclass", "class A(metaclass=M):\n    def m(self, x=x): pass", false],
+      ["bound in the class around the class", "class A:\n    x = 0\n    class B:\n        def m(self, y=x): pass", true],
+      ["a method under an if, bound before it", "class A:\n    x = 0\n    if x9:\n        def m(self, y=x): pass", false],
+      ["a decorator, bound before", "class A:\n    x = 0\n    @x\n    def m(self): pass", false],
+      ["a decorator, not bound", "class A:\n    @x.y\n    def m(self, x): pass", true],
+      ["an annotation, bound before", "class A:\n    x = int\n    def m(self, y: x): pass", false],
+      ["an annotation, not bound", "class A:\n    def m(self, x: x): pass", true],
+      ["an annotation, bound after (by the version)", "class A:\n    def m(self, x: x): pass\n    x = int", false],
+      ["a lambda's body doesn't see the class's", "class A:\n    x = 0\n    def m(self, y=lambda: x): pass", true],
+      ["a lambda's own", "class A:\n    def m(self, y=lambda x: x): pass", false],
+      ["a comprehension's first iterable does", "class A:\n    x = []\n    def m(self, y=[1 for i in x]): pass", false],
+      ["a comprehension's element doesn't", "class A:\n    x = 0\n    def m(self, y=[x for i in x]): pass", true],
+      ["the header's is the class's, the body's the file's", "class A:\n    x = 0\n    def m(self, y=x): return x", true],
+      ["a function's default of its parameter's name", "def g(x=x): return x", true],
+    ]) {
+      const e = pythonRoom("x = 7\n\ndef zz(): pass\n\n" + src + "\n", { sage }).edges;
+      ok(e.some((l) => l.to === "b:1") === want, `${mode}: x ${what}: ${want ? "the file's" : "no link to the file's"}`, e);
+    }
+    ok(links("def g(len=len): return len('a')\n\nlen = g()\n") === "b:3 > f:g calls", `${mode}: a default read before the file binds the name: no link`, links("def g(len=len): return len('a')\n\nlen = g()\n"));
+  }
+}
+
 // ---- a room is checked whole before it is laid out, and refused ones never are (Python, then JavaScript)
 const langs = {
   python: { room: (t) => pythonRoom(t, { path: "many.py" }), fn: (i, body) => `def f${i}():\n    ${body || "pass"}\n`, call: (j) => `f${j}()` },
