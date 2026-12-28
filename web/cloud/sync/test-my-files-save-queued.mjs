@@ -70,10 +70,11 @@ try {
     await type("a\nB\nc\n");
     await a.ev(`${put("/beside.txt", "a\nX\nc\n")}.then(() => true)`);
     await a.until(`${said}.startsWith("Saved in beside (copy).txt: ")`, 8000).catch(() => {});
-    await type("a, typed on\nB\nc\n");
+    // (in the first line of what is shown: that may have the other tab's line by now)
+    const before = await a.ev(`(() => { const t = ${TA}, was = t.value; t.focus(); t.value = was.replace(/^a/, "a, typed on"); t.dispatchEvent(new Event("input", { bubbles: true })); return was; })()`);
     const both = "a, typed on\nB\nc\nfrom another tab\n";
     await a.until(`${TA}.value === ${J(both)} && ${said} !== "Saving…"`, 5000).catch(() => {});
-    const has = { file: await get("/beside.txt"), copy: await get("/beside (copy).txt"), shown: await a.ev(`${TA}.value`), said: await a.ev(said) };
+    const has = { file: await get("/beside.txt"), copy: await get("/beside (copy).txt"), shown: await a.ev(`${TA}.value`), said: await a.ev(said), before };
     ok(has.file === "a\nX\nc\n" && has.copy === both && has.shown === both, "typed on in a copy that another tab wrote in the moment it was made: both are in it, and shown", has);
   }
 } catch (e) {

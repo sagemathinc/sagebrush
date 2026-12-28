@@ -21,6 +21,8 @@
 //   and written on the version it was merged with. Asked still: the same place changed on both sides, or a base that isn't
 //   known (text put back after a reload, a write that never answered: what's there may have in it what the person has
 //   undone since). While an input method composes in the view, nothing is shown or merged: it's looked at after that.
+// - …and where the view goes on beside the file (DocEvents.beside: this browser's own files, where there's always room for
+//   one more), nothing is asked of what was typed in it: it's a copy beside the file at once, and the typing goes on there.
 // - Unsaved text kept over a reload of the page (restore) keeps the version it came from until it's written or the
 //   person chooses: while the place can't be reached, and over any number of reloads, it's still theirs, and never
 //   written over a version they weren't asked about.
@@ -41,8 +43,9 @@
 //   (copy).ext) where the location takes new files, all within bounded time; else handed back to the page (a
 //   download), the doc kept open so a Try again can keep it.
 import { lf, withEnds } from "./line-ends";
-import { type FileLocation, isGone } from "./locations";
+import { type FileLocation, type LocationEntry, isGone } from "./locations";
 import { copyPath } from "./copy-name";
+import { sha256Bytes } from "./sha256-bytes";
 
 export type DocState =
   | { kind: "loading" }
@@ -73,6 +76,10 @@ export type DocEvents = {
   writing?(text: string, on: string): Promise<(version: string | null) => void>;
   /** what's shown is the file as the place itself has it: while that only gives its saved copy, an older one, it stays */
   live?: true;
+  /** Where the two can't be put together, or the file went, nothing is asked: what the person has is saved at once as a copy
+   *  beside the file, `made`, and goes on there: from here on the location gives, and writes, that one for this path. (Text
+   *  put back after a reload is asked about still, and so is what no copy could be made of.) */
+  beside?(made: LocationEntry, why: "changed" | "missing"): void;
   /** the state changed: the page draws its words and buttons from state() */
   state(): void;
 };
@@ -171,7 +178,7 @@ export class LocationDoc {
     return this.changedElsewhere();
   }
 
-  state(): DocState { return this.st; }
+  state(): DocState { return this.copying ? { kind: "saving" } : this.st; }
   writable(): boolean { return this.loc.writable() && this.st.kind !== "gone" && (this.base !== null || this.draft !== null); }
   /** whether an edit made now is kept here (the version it's made over is known): else a view takes none */
   holds(): boolean { return this.base !== null || this.draft !== null; }
@@ -192,7 +199,37 @@ export class LocationDoc {
   /** whether a write of ours may still land, on the file as it was last seen */
   private flying(): boolean { return this.sent.some((x) => x.over === null || x.over > Date.now()); }
 
-  private set(s: DocState) { if (s.kind === "conflict") { this.asks++; this.asking = true; } else if (s.kind === "saving" || s.kind === "clean") this.asking = false; this.st = s; if (this.alive) this.ev.state(); }
+  private set(s: DocState) { if (s.kind === "conflict") { this.asks++; this.asking = true; } else if (s.kind === "saving" || s.kind === "clean") this.asking = false; this.st = s; if (s.kind === "conflict" && this.ev.beside && this.alive && !this.draft && !this.copying && this.loc.writable()) { this.copying = true; void this.line(() => this.goOnBeside()); } if (this.alive) this.ev.state(); }
+  private copying = false; // (the copy beside the file is being made: nothing is asked)
+  /** What the person has, as a copy beside the file, where it goes on; asked after all if none can be made. */
+  private async goOnBeside() {
+    const st = this.st;
+    try {
+      if (!this.alive || st.kind !== "conflict") return;
+      this.hear();
+      const value = this.latest, bytes = enc.encode(this.fileText()), sha = await sha256Bytes(bytes), made = await this.keepCopy(bytes);
+      if (!this.alive) return;
+      this.ev.beside!(made, st.why);
+      this.readNo++; // (a read still on its way is of the file)
+      this.done++;
+      // (as it was made: what somebody writes in it from then on isn't in the text here)
+      this.base = { sha, version: made.version };
+      this.form = dec(bytes);
+      this.saved = value;
+      this.undone = this.unknown = false;
+      this.sent = [];
+      this.theirs = this.disputed = this.failedChoice = null;
+      this.copying = false;
+      this.recheck = true;
+      this.set({ kind: this.latest === value ? "clean" : "saving" });
+      if (this.latest !== value) void this.save();
+      this.lookAgain();
+    } catch (e) {
+      this.failedChoice = msg(e);
+    } finally {
+      if (this.copying) { this.copying = false; if (this.alive) this.ev.state(); }
+    }
+  }
   /** A click on the question: whether it's still the person's answer to the question still asked.  One waiting in line
    *  never answers a later question, about a version they weren't asked about, and gives way to a later click. */
   private choose(): () => boolean {
@@ -777,7 +814,7 @@ export class LocationDoc {
         //  done. One that never answered may have landed: not said to be lost there)
         const saved = () => !this.unsaved() && !this.sent.length && this.st.kind !== "conflict" && this.st.kind !== "gone";
         try {
-          const name = await within(this.keepCopy(out), 10_000, "keeping a copy");
+          const name = (await within(this.keepCopy(enc.encode(out)), 10_000, "keeping a copy")).path;
           this.keptSay = { as: name, text: `${this.path}: ${saved() ? "your last changes are saved; there's a copy of them too," : `your last changes ${this.sent.length ? "may not be" : "weren't"} saved there; they're kept as`} ${name}.` };
         }
         catch (e) { if (!saved()) kept = { text: value, why: msg(e) }; }
@@ -789,10 +826,10 @@ export class LocationDoc {
   }
 
   /** "name (copy).ext", "name (copy 2).ext", ...: never over another file. */
-  private async keepCopy(text: string): Promise<string> {
+  private async keepCopy(bytes: Uint8Array): Promise<LocationEntry> {
     for (let i = 1; i <= 50; i++) {
       const name = copyPath(this.path, i);
-      try { await this.loc.create(name, enc.encode(text)); return name; }
+      try { return await this.loc.create(name, bytes); }
       // (only a taken name moves to the next; anything else (offline, refused) is said)
       catch (e) { if ((e as { code?: string }).code !== "exists" || i === 50) throw e; }
     }

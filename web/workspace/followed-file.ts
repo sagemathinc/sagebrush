@@ -1,13 +1,15 @@
 // A file of this browser's while the person types in it: a FileLocation that has that very file, wherever it is by now, so
 // what isn't saved yet goes to it, and never to another that has its name since. Renamed or moved elsewhere (another tab,
 // an agent) with nothing typed that it hasn't: what is at the path is the file to show, as ever.
-import type { FileLocation } from "./locations";
+import type { FileLocation, LocationEntry } from "./locations";
 
 export type Followed = FileLocation & {
   /** the file, by its place's own word for it (fileOf); undefined: not read yet, or the place has none */
   file(): string | undefined;
   /** where it is, if that isn't the path it was opened at */
-  at(): string | null };
+  at(): string | null;
+  /** `made`, a copy of what is typed, is the file from here on */
+  goOn(made: LocationEntry): void };
 
 /** `path`'s file of `loc`, followed while `unsaved()`; `loc` itself where it doesn't know its files but by their paths. */
 export function followed(loc: FileLocation, unsaved: () => boolean): Followed {
@@ -26,6 +28,7 @@ export function followed(loc: FileLocation, unsaved: () => boolean): Followed {
   return Object.assign(Object.create(loc) as FileLocation, {
     file: () => file,
     at: () => to,
+    goOn(made: LocationEntry) { file = loc.fileOf?.(made.version); to = made.path; },
     async read(path: string, o?: Parameters<FileLocation["read"]>[1]) {
       const p = await where(path), r = await loc.read(p, o);
       if (to === null) file = loc.fileOf?.(r.version);
