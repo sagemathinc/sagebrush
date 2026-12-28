@@ -7559,6 +7559,16 @@ def _ff_slot(intern, parent, i):
     return s
 
 
+# the types whose values hold nothing over a finite field, nor another collection
+_FF_NONE = {int, bool, str, _sa.Integer, _sa.Rational}
+
+
+def _ff_plain(x):
+    """Whether every member of x, a list with some, is a number or a string (_FF_NONE), asked at once: walking a long
+    one takes ten times as long, and a sequence can be in many others ([[S] : j in [1..4000]])."""
+    return type(x[0]) in _FF_NONE and set(map(type, x)) <= _FF_NONE
+
+
 def _ff_nest_scan(xs, intern, universes=False, polys=None):
     """The preflight of nested collections (LIMIT-PR45-3/4): an iterative
     walk (an explicit stack, never recursion) over the list xs and its sets,
@@ -7578,13 +7588,28 @@ def _ff_nest_scan(xs, intern, universes=False, polys=None):
     # never change the coefficient ring of a polynomial.
     if universes:
         polys = fields
+    outers = []  # (the counts of the collections around the one walked)
     seen = {}  # (with universes only the fields are asked for: a row used many times in one slot is walked once)
+    # (without universes a collection of more than 8 nodes is walked once in each slot, and what it holds is counted again
+    # for each other use: done has, for its (id, slot), itself, so that no other value gets its id, its nodes, its counts
+    # and the levels below it)
+    done = {}
     stack = [(iter(xs), 1, 0, False)]
+    held = [[None, 0, 0]]  # (beside each of the stack's: the collection, the nodes before it, the levels found below)
     while stack:
         it, d, slot, tup = stack[-1]
         x = next(it, _FF_SCAN_END)
         if x is _FF_SCAN_END:
             stack.pop()
+            if outers:
+                x, before, below = held.pop()
+                held[-1][2] = max(held[-1][2], below + 1)
+                if nodes - before > 8:
+                    done[id(x), slot] = x, nodes - before, counts, below
+                outer = outers.pop()
+                for k, n in counts.items():
+                    outer[k] = outer.get(k, 0) + n
+                counts = outer
             continue
         if tup:
             i, x = x
@@ -7619,12 +7644,24 @@ def _ff_nest_scan(xs, intern, universes=False, polys=None):
         elif universes and isinstance(x, _FFLINALL):
             fields.setdefault(here, {}).setdefault(id(x.F.K), x.F)
         elif isinstance(x, (MSet, MSeq, MTuple)):
+            known = done.get((id(x), here))
+            if known is not None and known[1] <= _COLLECT_MAX - nodes:
+                d += known[3]  # (its deepest collection's)
+            else:
+                known = None  # (or the walk ends inside it: its members are counted, and their depth asked for, up to there)
             if d > _NEST_MAX:
                 raise MagmaError("a value nested more than %d deep is not supported yet" % _NEST_MAX)
             if universes:
                 if seen.get((id(x), here), (0,))[0] >= d:
                     continue
                 seen[id(x), here] = d, x  # (x is kept, so that no other value gets its id)
+            elif known is not None:
+                nodes += known[1]
+                for k, n in known[2].items():
+                    counts[k] = counts.get(k, 0) + n
+                held[-1][2] = max(held[-1][2], known[3] + 1)
+                tallest = max(tallest, len(stack) + 1 + known[3])
+                continue
             u = _fixed_universe(x) if universes else getattr(x, "universe", None)
             if universes and isinstance(u, (_MFFVecSpace, _MFFMatSpace)):
                 u = u.F
@@ -7640,6 +7677,12 @@ def _ff_nest_scan(xs, intern, universes=False, polys=None):
                         polys.setdefault(_ff_slot(intern, here, i), {}).setdefault(id(R.F.K), R.F)
             if isinstance(x, MTuple):
                 stack.append((iter(enumerate(x)), d + 1, here, True))
+            elif not universes and isinstance(x, MSeq) and 8 < len(x) <= _COLLECT_MAX - nodes and _ff_plain(x):
+                nodes += len(x)
+                done[id(x), here] = x, len(x), {}, 0
+                tallest = max(tallest, len(stack) + 1)
+                held[-1][2] = max(held[-1][2], 1)
+                continue
             else:
                 members = _ff_walk(x)
                 if universes:
@@ -7653,6 +7696,14 @@ def _ff_nest_scan(xs, intern, universes=False, polys=None):
                         members = iter([w[1]])
                 stack.append((members, d + 1, here, False))
             tallest = max(tallest, len(stack))
+            if not universes:
+                held.append([x, nodes, 0])
+                outers.append(counts)
+                counts = {}
+    while outers:  # (stopped at the bound)
+        for k, n in counts.items():
+            outers[-1][k] = outers[-1].get(k, 0) + n
+        counts = outers.pop()
     return nodes, fields, counts, tallest
 
 
