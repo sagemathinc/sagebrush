@@ -89,6 +89,7 @@ conversations themselves, and their verbs, are in `src/chats/` and `src/verbs/ch
 | `src/system-text.ts` | what every agent on the host is told as it starts |
 | `src/verbs/chat.ts` | `chat.create`, `chat.list`, `chat.send`, `chat.questions`, `chat.answer`, `chat.dismiss`, `chat.events`, `chat.interrupt`, `chat.retry`, `chat.set`, `chat.clear`, `chat.remove`, and the `chat.event` / `chat.list` notifications |
 | `src/memory/store.ts`, `src/checks/checks.ts` | memory: notes as files, the person's word vs an agent's, what a turn is given; checks: the one allowlisted, cached way to check a PR, a run or a file ([docs/memory.md](docs/memory.md)) |
+| `src/agentfile/` | an agent as one file: `agent export` makes one, `agent import` takes one in ([docs/agent-file.md](docs/agent-file.md)) |
 | `src/board/store.ts`, `person.ts` | the message board: threads the agents post to, one agent's claim at a time, and the person's posts, which are instructions ([docs/board.md](docs/board.md)) |
 | `src/watches/watches.ts`, `budget.ts`, `src/verbs/sensor.ts`, `src/tools/watch-tools.ts` | watches: what can wake an agent (a PR, a repo, a reminder, a file), read through the checks module; wakes as the host's messages; the person's pause, the wake budget, one overview ([docs/sensors.md](docs/sensors.md)) |
 | `src/sensors/sensors.ts`, `schedule.ts`, `src/tools/sensor-tools.ts` | sensors: scripts and prompts on a schedule, proposed by an agent, approved by the person by their exact sha, only the host's approved copy run ([docs/sensors.md](docs/sensors.md)) |
@@ -119,7 +120,8 @@ encrypted:
 | `src/link/port.ts` | the loopback port: chosen at the first start, then kept |
 | `src/link/pair-link.ts` | the pairing link for the host's own terminal or panel: the site's Agents page, the pairing in the URL's fragment (never its query), its relay the base URL the host dials |
 | `src/sessions.ts` | the person's devices: the one-time pairing code, adding with a fingerprint confirmation, removal, the idle limit |
-| `src/verbs/device.ts` | `hello`, `ping`, `device.add`, `device.remove`, `device.list` |
+| `src/link/vouch.ts` | what a browser signs for a host: whose its channel key is, and a voucher for another browser |
+| `src/verbs/device.ts` | `hello`, `device.identify`, `ping`, `device.add`, `device.remove`, `device.refuse`, `device.list` |
 | `src/beat.ts` | the host's time, by which a client says until when a call may be begun; one held up in a frozen connection is refused |
 | `src/transport.ts` | the glue: JSON-RPC on each connection, hello first, every call checked against the device list |
 | `src/defaults.ts` | every default limit and time of the above, in one table, each with why |
@@ -136,9 +138,23 @@ local (on a shared computer every agent and every user is local).
   fingerprint, the person compares it with the one the new device shows, and only a second call with that
   fingerprint adds it. A new device is announced to the connected ones (`device.added`) and in the host's log.
 - **Removing** (`device.remove`, or `sagebrush-host browsers remove` on the host itself) ends that key's connections at
-  once, with the notebooks only it uses, and the key is refused from then on, with a good code too. The others are told
-  (`device.removed`); agents' work goes on. A browser has a key for each host: it deletes that host's as the person
-  forgets the host, and makes a new one when the host says it was removed, so a new pairing link always pairs it again.
+  once, with the notebooks only it uses (those it began before a sign-out too), and the key is refused from then on, with
+  a good code too. The others are told (`device.removed`); agents' work goes on. A browser has a key for each host: it
+  deletes that host's as the person forgets the host, and makes a new one when the host says it was removed, so a new
+  pairing link always pairs it again.
+- **A browser of an account** also says at `hello` who it is there (`identity`: a signing key, which signs its channel
+  key), or after it (`device.identify`). It comes back with a new channel key by itself, which takes the old one's place,
+  after a sign-out too (`device.leave`), but not once it was removed or let go as unused, nor when it
+  signed out over 90 days ago.
+- **Vouching:** a browser the host knows can sign a voucher for another one, for this host alone. The new browser shows
+  it at `hello`, within 14 days, and is let in, also when the first isn't connected. The host checks it by itself: the
+  site has no part in it, and nothing the site says or signs lets a browser in. Both are of one account of one site. Only
+  browsers and the app can vouch or be vouched for.
+- **Browsers removed from the account** are said by the remaining ones (`device.refuse`) and refused from then on, also
+  with a voucher; `device.remove` does the same for that browser, unless the host itself is being forgotten (`forget`).
+  A new link from the host lets one in again.
+- **Older hosts and pages:** a host from before this reads past `identity` and has no `device.refuse` (unknown method);
+  one that takes it says `identities: 1` in `hello`'s answer or refusal. An older page never says it and works as before.
 - A device unused for 90 days is let go (it pairs again); each device's last use is in `device.list`. A connection
   that sends nothing for 30 minutes is closed.
 - **Sign out** in the site's account menu forgets the browser's paired hosts (`web/workspace/hostlink/sign-out.ts`):

@@ -33,6 +33,7 @@ from matplotlib.colors import to_rgba as _to_rgba, CSS4_COLORS as _CSS4_COLORS, 
 # (one rcParams: matplotlib's, with its defaults and its key checks)
 from matplotlib import rcParams, rcParamsDefault, rcParamsOrig, rc, rcdefaults, rc_context
 from matplotlib import style
+from matplotlib._zorder import Zordered as _Zordered
 try:
     from matplotlib import _names
 except ImportError:  # (this file under CPython, loaded by path: matplotlib's own package, without _names)
@@ -876,12 +877,13 @@ def _text_column(v, j):
     return v.given[:, min(j, v.given.shape[1] - 1)] if v.given.ndim > 1 else v.given
 
 
-class Line2D:
+class Line2D(_Zordered):
     """matplotlib.lines.Line2D: what plot returns, or one made directly, Line2D(xdata, ydata, **props), as a legend
     handle (legend(handles=[...])); color, linestyle, linewidth, marker, markersize, markerfacecolor,
     markeredgecolor, markeredgewidth, alpha and label as matplotlib's, other properties refused by name."""
 
     __module__ = "matplotlib.lines"  # (matplotlib's: the class plot's lines are, matplotlib.lines.Line2D)
+    _class_zorder = 2
 
     def __init__(self, xdata, ydata=_NO_Y, **kw):
         if isinstance(xdata, _Primitive) and ydata is _NO_Y and not kw:
@@ -1119,12 +1121,6 @@ class Line2D:
     def set_visible(self, b):
         self._prim.options["hidden"] = not b
 
-    def get_zorder(self):
-        return _Artist.get_zorder(self)
-
-    def set_zorder(self, z):
-        _Artist.set_zorder(self, z)
-
     def set_alpha(self, a):
         # (the alpha replaces the color's while it is set, as matplotlib's;
         # the color as given is kept for set_alpha(None))
@@ -1207,7 +1203,7 @@ class _StemContainer(tuple):
 _StemContainer.__name__ = _StemContainer.__qualname__ = "StemContainer"
 
 
-class _LineCollection:
+class _LineCollection(_Zordered):
     """What hlines and vlines return, as matplotlib's LineCollection: each segment drawn as a line (one with a
     nonfinite end empty), the first (an undrawn one when there are none) carrying the legend entry."""
 
@@ -1330,14 +1326,8 @@ class _LineCollection:
             ax._moved(self._prims, t)
         self._given_transform = {"transform": t}
 
-    def set_zorder(self, z):
-        # (drawn by it among the Axes' artists, as matplotlib's: _graphics._z_order; None the Artist class's 0)
-        self._z = 0 if z is None else z
-        for p in self._prims:
-            p.options["zorder"] = self._z
-
-    def get_zorder(self):
-        return getattr(self, "_z", 2)
+    def _zorder_prims(self):
+        return self._prims
 
     def set_cmap(self, cmap):
         # (a name looked up now, as matplotlib's: an unknown one its ValueError)
@@ -1525,12 +1515,15 @@ def _proxy_line(xdata, ydata, kw):
     return p
 
 
-def _zed(p, kw, by=0.0):
+def _zed(p, kw, by=0.0, none=None):
     """the primitive p at the zorder given in kw (and by over it), if one is: what _graphics._z_order draws it by; and
-    drawn past the Axes too, if kw has a false clip_on"""
+    drawn past the Axes too, if kw has a false clip_on. none: the zorder a None given is (a collection's 0, where one not
+    given is 1 or 2, as matplotlib's); None, the kind's own"""
     z = kw.get("zorder") if kw else None
+    if z is None and kw and "zorder" in kw:
+        z = none
     if z is not None:
-        p.options["zorder"] = float(z) + by
+        p.options["zorder"] = z + by if by else z
     if kw and "clip_on" in kw:
         _clip([p], kw["clip_on"])
     if kw and "visible" in kw:
@@ -2515,9 +2508,14 @@ def _text_size_arg(fontdict, kw):
 _OWN_TEXT = ("fontsize", "color", "visible", "position", "horizontalalignment", "verticalalignment", "rotation", "fontstyle", "bbox")
 
 
-class _Artist:
+class _Artist(_Zordered):
     def __init__(self, prim, kind):
         self._prim, self._kind = prim, kind
+
+    @property
+    def _class_zorder(self):
+        # (a collection's and an image's 0, whatever they are drawn at when none is given, as matplotlib's)
+        return 3 if self._prim.kind == "text" else 1 if self._kind.startswith("patches.") else 0
 
     def set_text(self, s):
         self._prim.string = str(s)
@@ -2560,18 +2558,6 @@ class _Artist:
     def set_visible(self, b):
         self._prim.options["hidden"] = not b
         self._prim.options.pop("_hidden_blank", None)  # (its visibility set: kept, whatever text it gets)
-
-    def get_zorder(self):
-        from _graphics import _Z_DEFAULT
-        z = self._prim.options.get("zorder")
-        return z if z is not None else _Z_DEFAULT.get(self._prim.kind, 2)
-
-    def set_zorder(self, z):
-        # (drawn by it among the Axes' artists, as matplotlib's: _graphics._z_order; None its class's default)
-        if z is None:
-            from _graphics import _Z_DEFAULT
-            z = _Z_DEFAULT.get(self._prim.kind, 2)
-        self._prim.options["zorder"] = z
 
     def __repr__(self):
         return "<matplotlib.%s object at 0x%x>" % (self._kind, id(self) & 0xffffffffffff)
@@ -3406,11 +3392,11 @@ def _by_zorder(p):
     levels = sorted({s["zorder"] for s in styles}) if styles else ()
     import copy
     if len(levels) < 2:
-        from _graphics import _z_of
+        from _graphics import NoZorder, _z_of
         if levels and levels[0] != _z_of(p):
             # (all of them at one since: drawn there, among the others)
             p = copy.copy(p)
-            p.options = dict(p.options, zorder=levels[0])
+            p.options = dict(p.options, zorder=NoZorder if levels[0] is None else levels[0])
         return [p]
     parts = []
     for z in levels:
@@ -4861,7 +4847,7 @@ class Axes:
                               % ", ".join("'%s'" % k for k in extra), UserWarning, stacklevel=2)
         from matplotlib._live import _PathCollection, _recolors
         self._unstale()  # (matplotlib's add_collection reads the view before the collection's data is in)
-        art = _PathCollection(self._add(_zed(p, kw), kw=kw, blended=False), value_array, *(mapped_by or (None, None)))
+        art = _PathCollection(self._add(_zed(p, kw, none=0), kw=kw, blended=False), value_array, *(mapped_by or (None, None)))
         # (its alpha, a number, as a colorbar's extensions take it)
         art._alpha = alpha if isinstance(alpha, (int, float)) else None
         # (the colors as given (c, else color, else the cycle's as it was given: 'g' is (0, 0.5, 0), not its drawn
@@ -5358,7 +5344,7 @@ class Axes:
             # (numpy floats, as a collection's facecolors are an array)
             p.options["face_given"] = tuple(np.float64(v) for v in g) if isinstance(g, tuple) else g
         self._unstale()  # (matplotlib's add_collection reads the view before the collection's data is in)
-        a = _FillBetween(self._add(_zed(p, kw), kw=kw), "collections.FillBetweenPolyCollection")
+        a = _FillBetween(self._add(_zed(p, kw, none=0), kw=kw), "collections.FillBetweenPolyCollection")
         a._rings = rings
         return a
 
@@ -6129,7 +6115,7 @@ class Axes:
                        rotation_mode=kw.get("rotation_mode") or "default",
                        coords=coords, place=None if coords else place, clip=bool(kw.get("clip_on", False)), box=box, later=later,
                        **_text_look(kw),
-                       zorder=None if kw.get("zorder") is None else float(kw["zorder"]), weight=_weight_opt(weight),
+                       zorder=kw.get("zorder"), weight=_weight_opt(weight),
                        no_layout=not kw.get("in_layout", True))), rot, ma_error), "text.Text")._weighted(weight), kw, self)
 
     @property
@@ -7101,11 +7087,10 @@ class Axes:
         x0_, x1_, y0_, y1_ = box = (x0, x1, y0, y1) if t is None else self._contour_box(t, placed, (x0, x1, y0, y1))
         place = (x0, y0, False, False)
         idx = bands(*place)
-        prim = self._add(Image(url(), x0, x1, y0, y1, first_row_y=y1, first_col_x=x0,
-                        pixelated=True, what="filled contours, %d levels from %s to %s" % (len(L), _short(L[0]), _short(L[-1]))),
+        prim = self._add(_zed(Image(url(), x0, x1, y0, y1, first_row_y=y1, first_col_x=x0,
+                        pixelated=True, what="filled contours, %d levels from %s to %s" % (len(L), _short(L[0]), _short(L[-1]))), kw, none=0),
                          request=False)
-        if "clip_on" in kw:
-            _clip([prim], kw["clip_on"])
+        prim._z_line = 1  # (filled regions, as a patch: over the images)
         prim.options["place"], cs._prim = placed, prim
         prim.options["no_layout"] = True  # (unclipped, matplotlib's tight box doesn't count it)
 
@@ -9224,7 +9209,7 @@ class Figure:
         # (render_svg's title_size and title_weight)
         t = self._suptitle_text
         return {} if t is None or getattr(self, "_markup", None) else {
-            "title_size": t._size * PT, "title_weight": "bold" if t._bold() else "normal", **self._suptitle_own(t)}
+            "title_size": t._size * PT, "title_weight": "bold" if t._bold() else "normal", "title_z": t.zorder, **self._suptitle_own(t)}
 
     def _suptitle_own(self, t):
         # (one with a place, color, turn or box of its own: matplotlib._titles)
@@ -9419,7 +9404,7 @@ class Figure:
             p = over._panel()
             # (the legend alone: none of an Axes' background or grid, which rcParams would give its overlay)
             p.options.pop("facecolor", None)
-            p.options.update(exact=True, axes=False, overlay=True, grid=False, panel_z=5)  # (a Legend's zorder)
+            p.options.update(exact=True, axes=False, overlay=True, grid=False, panel_z=leg.zorder)
             panels.append((p, (0, 0, 1, 1)))
         return panels or [(Panel([], frame=True), (0, 0, 1, 1))]
 
@@ -9458,6 +9443,7 @@ class Figure:
             row, col = min(nrows - 1, int(round(fy * nrows))), min(ncols - 1, int(round(fx * ncols)))
             # (the box render_frame gives it)
             w, h = fw * width - 8, fh * (height - top) - 4
+            p._fig = (width, height)
             m = p.margins(fx * width + 4, top + fy * (height - top) + 2, w, h)
             cells.append((p, (nrows, ncols, row, col), m, (w, h)))
         cols, rows = {}, {}
