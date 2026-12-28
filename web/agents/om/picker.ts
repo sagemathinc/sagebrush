@@ -150,8 +150,8 @@ function askTrain(at: HTMLElement, _name: string, done: (a: "chat" | "model" | n
 /** The picker: resolves with the model chosen (and its key kept as the person said), or null. `now`: the chat's model.
  *  `to`: one for a host of the person's, which calls it: the model comes with the key typed (`_key`), nothing of it is
  *  kept in this browser, and it closes if the host is forgotten (`gone`).
- *  The models IN this browser: only while this tab is open; the key stays here. */
-export function pickOpenModel(now?: OpenModel | null, to?: { host: string; gone: AbortSignal }): Promise<(OpenModel & { _key?: string }) | null> {
+ *  The models IN this browser: only while this tab is open; the key stays here. `left`: it closes, nothing chosen. */
+export function pickOpenModel(now?: OpenModel | null, to?: { host: string; gone: AbortSignal }, left = to?.gone): Promise<(OpenModel & { _key?: string }) | null> {
   const toHost = to?.host;
   style();
   return new Promise((done) => {
@@ -165,8 +165,8 @@ export function pickOpenModel(now?: OpenModel | null, to?: { host: string; gone:
     const still = () => { const now = whoseNow(); if (now === null || now === whose || whose === null) { whose = now ?? whose; return true; } gone(); return false; };
     const off = onKept(() => { if (still()) row?.refresh(); });
     dlg.addEventListener("click", (e) => { if (!still()) e.stopPropagation(); }, true);
-    const close = (v: OpenModel | null) => { off(); to?.gone.removeEventListener("abort", gone); dlg.remove(); if (to || v === null) for (const k of dlg.querySelectorAll<HTMLInputElement>(".om-key")) k.value = ""; focusBack(() => from, { preventScroll: true }); done(v); };
-    to?.gone.addEventListener("abort", gone, { once: true });
+    const close = (v: OpenModel | null) => { off(); left?.removeEventListener("abort", gone); dlg.remove(); if (to || v === null) for (const k of dlg.querySelectorAll<HTMLInputElement>(".om-key")) k.value = ""; focusBack(() => from, { preventScroll: true }); done(v); };
+    left?.addEventListener("abort", gone, { once: true });
     const box = el("div", { className: "om-box" });
     const tabs: [Provider, string][] = [["openrouter", "OpenRouter"], ...(toHost ? [] : [["webllm", "This browser (WebLLM)"] as [Provider, string]]), ["endpoint", "Your endpoint"]];
     let tab: Provider = now?.provider ?? ((() => { try { return localStorage.getItem(LAST) as Provider | null; } catch { return null; } })() ?? "openrouter");

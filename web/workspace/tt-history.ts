@@ -20,7 +20,8 @@ import { byLines, byKey, docOf, recordsOf, textsOf, KEYS, type Codec } from "./t
 export type Mark = { sha: string; at: string[] };
 type Value = { time: string; records: object[] };
 
-const PATCH_ID = /^[0-9a-z]{11}_[A-Za-z0-9_-]{1,64}$/;
+// (an autosave's version is named by the save: its id has dots, web/notebook/history.js classicEnvelope)
+const PATCH_ID = /^[0-9a-z]{11}_[A-Za-z0-9._-]{1,128}$/;
 // (the last time a date can have)
 const LAST_MS = 8.64e15, LAST = LAST_MS.toString(36).padStart(11, "0");
 const isTime = (t: unknown): t is string => typeof t === "string" && PATCH_ID.test(t) && t.slice(0, 11) <= LAST;
@@ -69,8 +70,10 @@ class Values {
     if (this.known.size > 32) this.known.delete(this.known.keys().next().value!);
   }
   /** `e`'s document on those before it; null if it isn't the one its maker saw, or can't be made. */
-  value(e: Env): { doc?: Doc } | null {
+  value(e: Env, part = false): { doc?: Doc } | null {
     const parents = e.parents ?? [];
+    // (several merged, by how they came apart, which isn't here: only a hash says that it came out the same)
+    if (part && parents.length > 1 && !e.mergeParent && !e.isSnapshot && (!e.hash || !this.knows(e))) return null;
     // (merged by an old patchflow, which said nothing of what came out)
     if (parents.length > 1 && !e.mergeParent && !e.hash && !e.inexact && !e.isSnapshot) return {};
     try {
@@ -93,10 +96,12 @@ class Values {
     return !e.hash || sameHashFormat(e.hash, (this.form ??= this.graph.hashOf(this.codec.fromString(""))));
   }
 }
-const isEnv = (x: any): x is Env => isTime(x?.time) && isIds(x.parents ?? []) && (x.hash == null || typeof x.hash === "string") && (x.mergeParent == null || (x.parents ?? []).includes(x.mergeParent));
+export const isEnv = (x: any): x is Env => isTime(x?.time) && isIds(x.parents ?? []) && (x.hash == null || typeof x.hash === "string") && (x.mergeParent == null || (x.parents ?? []).includes(x.mergeParent));
 /** A history from its logs' lines: the same from the same lines, whatever their order. `from`: the logs as they were read
  *  (what couldn't be read of them counts), or the lines this browser keeps. */
-export function historyOf(from: Iterable<Line> | Pick<Read, "lines" | "damaged" | "unread">, codec: Codec): History {
+/** …`roots`: versions with their whole documents (rootOf), for the rest was made on them and what is before them isn't here:
+ *  this is a part of a history then. They're among `envs`. */
+export function historyOf(from: Iterable<Line> | Pick<Read, "lines" | "damaged" | "unread">, codec: Codec, roots: readonly Env[] = []): History {
   const all = new Map<string, Env>(), values = new Map<string, Value>(), marks: Mark[] = [], logs = "damaged" in from ? from : null;
   let gap = !!logs?.damaged.length, strange = !!logs?.unread.length;
   for (const { id, at } of logs ? logs.lines.values() : (from as Iterable<Line>)) {
@@ -108,11 +113,13 @@ export function historyOf(from: Iterable<Line> | Pick<Read, "lines" | "damaged" 
   }
   const envs: Env[] = [], aside: string[] = [], known = new Set<string>(), heads = new Set<string>(), docs = new Values(codec);
   // (by their ids, which are later than those they were made on)
+  const given = new Set(roots.map((e) => e.time));
+  for (const e of roots) all.set(e.time, e);
   for (const time of [...all.keys()].sort()) {
     const e = all.get(time)!, parents = e.parents ?? [];
     // (whether its document is known or not)
     if (!docs.knows(e)) strange = true;
-    let use: Env = { ...e, parents }, is = parents.every((p) => known.has(p)) ? docs.value(use) : null;
+    let use: Env = { ...e, parents }, is = parents.every((p) => known.has(p)) ? docs.value(use, given.size > 0) : null;
     if (!is) {
       const v = values.get(time);
       let doc: Doc | undefined;
@@ -136,6 +143,13 @@ export function historyOf(from: Iterable<Line> | Pick<Read, "lines" | "damaged" 
   marks.sort((a, b) => (canon(a) < canon(b) ? -1 : 1));
   return { envs, marks, aside, whole: !gap && !strange && !aside.length, strange };
 }
+
+/** A version as one that others are made on: with its whole document, and none before it. */
+export function rootOf(e: Env, doc: Doc, codec: Codec): Env {
+  return { ...bare(e), parents: [], isSnapshot: true, snapshot: codec.toString(doc) };
+}
+/** …without its steps: what is known of it but for its document. */
+export function bare(e: Env): Env { const { patch: _p, mergeParent: _m, mergePatch: _q, isSnapshot: _i, snapshot: _s, ...rest } = e; return rest as Env; }
 
 /** A history open in patchflow. */
 export async function openHistory(h: Pick<History, "envs">, codec: Codec, o: { clientId?: string; clock?: () => number } = {}): Promise<Session> {
@@ -269,23 +283,36 @@ function under(s: { getPatch(t: string): Env | undefined }, at: string[]): Set<s
 export const VALUES = { every: 256 * 1024, times: 4 };
 /** The lines `envs` are sent as. Now and then the whole document at one goes with it: with the log's first, and whenever
  *  the steps since are both `every` long and `times` the document, so that these are never more than a quarter of the steps
- *  (`since`: how long they are already). */
-export async function linesFor(h: History, envs: Env[], codec: Codec, since: number | null): Promise<{ lines: Line[]; since: number | null }> {
+ *  (`since`: how long they are already). `left`: the ids of those that don't go: what was made on one of them always has its
+ *  whole document, without which nobody else could read it. `other`: those of another file, whose
+ *  place this one took: what was made on one is a first version. */
+export async function linesFor(h: History, envs: Env[], codec: Codec, since: number | null, left: ReadonlySet<string> = new Set(), other: ReadonlySet<string> = new Set()): Promise<{ lines: Line[]; since: number | null }> {
   const lines: Line[] = [];
   let s: Session | null = null, least = VALUES.every;
   try {
     for (const e of [...envs].sort((a, b) => (a.time < b.time ? -1 : 1))) {
+      if (e.parents?.some((p) => other.has(p))) {
+        s ??= await openHistory(h, codec);
+        const v = valueAt(s, [e.time]);
+        if (v) {
+          const { patch: _p, mergeParent: _m, mergePatch: _q, ...rest } = e;
+          lines.push(envLine({ ...rest, parents: e.parents.filter((p) => !other.has(p) && !left.has(p)), isSnapshot: true, snapshot: codec.toString(v) }));
+          since = 0; least = VALUES.every;
+          continue;
+        }
+      }
       const l = envLine(e);
       lines.push(l);
       since = since === null ? null : since + JSON.stringify(l.at).length;
       // (a first version says the whole document itself)
       if (!(e.parents ?? []).length) { since = 0; continue; }
-      if (since !== null && since < least) continue;
+      const cut = e.parents!.some((p) => left.has(p));
+      if (!cut && since !== null && since < least) continue;
       s ??= await openHistory(h, codec);
       const v = valueAt(s, [e.time]);
       if (!v) continue;
       const records = recordsOf(codec, v), size = JSON.stringify(records).length;
-      if (since !== null && since < size * VALUES.times) { least = size * VALUES.times; continue; }
+      if (!cut && since !== null && since < size * VALUES.times) { least = size * VALUES.times; continue; }
       lines.push(valueLine({ time: e.time, records }));
       since = 0; least = VALUES.every;
     }

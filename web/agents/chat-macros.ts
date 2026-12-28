@@ -335,8 +335,10 @@ export function chatTexts(thread: Thread): string[] {
 
 /** The page's math module (web/math.ts), loaded when there's math. */
 export interface MathModule {
-  typeset(el: Element, o?: { macros?: Record<string, string>; tex?: (s: string) => string }): void;
+  typeset(el: Element, o?: { macros?: Record<string, string>; tex?: (s: string) => string; /** shown once every font they're set in is there */ still?: boolean }): void;
   defines?(name: string): boolean;
+  /** its stylesheet and fonts are there */
+  ready?(): Promise<void>;
 }
 // (each chat's macros as last typeset; when they change, by a definition that comes, changes or goes, the whole chat is
 //  typeset again, so an earlier use renders too (William, Dec 20: "chat should be able to define macros so they work

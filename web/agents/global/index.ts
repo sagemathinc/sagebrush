@@ -8,7 +8,11 @@ import { openCarry, type Peer, type Reply } from "../../../host/src/global/carry
 import { openCopy } from "./copy";
 import { inBrowser, newPageId } from "./db";
 import { openGate } from "./gate";
+import { type History, openHistory } from "./history";
+import { openMarks } from "./marks";
 import { openNotes } from "./notes";
+import { openOrders } from "./orders";
+import { openProjects } from "./projects";
 import { openServe } from "./serve";
 import { storedIn, type Use } from "./stored";
 import { openTogether } from "./together";
@@ -42,7 +46,7 @@ function beginIn(db: ReturnType<typeof storedIn>): Promise<() => void> {
 }
 
 /** Written in this browser, by the person or an agent (not what the page says of their hosts by itself). */
-const mine = (r: { from?: string; rec: Rec }) => !r.from && r.rec.kind !== "host";
+const mine = (r: { from?: string; rec: Rec }) => !r.from && r.rec.kind !== "host" && r.rec.kind !== "order";
 
 /** What it's made of: the browser's own, but for the tests. `told`: it's over for good (gate.ts), so it's to be opened anew. */
 export type PartOptions = { use: Use; newId: () => string; signer: () => Promise<SignKey>; chan: Pick<BroadcastChannel, "postMessage" | "close" | "onmessage"> | null; told?: () => void };
@@ -65,11 +69,16 @@ export async function openPart(o: PartOptions) {
   let later: ReturnType<typeof setTimeout> | undefined, wait = 1000;
   heard = (ids, afresh) => { copy.heard(ids, afresh).then(() => { wait = 1000; return board.heard(); }, () => { if (gate.over()) return; clearTimeout(later); later = setTimeout(() => heard([], true), wait); wait = Math.min(2 * wait, 60_000); }); };
   for (const x of early) heard(...x);
+  const marks = openMarks(copy);
+  let history: History | null = null;
   const serve = openServe(notes, board), tools = openTools(notes, board);
   return {
     /** whether it may be used now; for good not: it's opened anew */
     open: gate.open, over: gate.over,
-    copy, notes, board, together: openTogether(copy),
+    copy, notes, board, marks, projects: openProjects(copy), orders: openOrders(copy),
+    /** what they opened; `name`: what this browser is called there */
+    historyOf: (name: string) => (history ??= openHistory(copy, { name })),
+    together: openTogether(copy),
     carry: { ...carry, met: (p: Peer) => carry.met(host(p)) },
     call: (method: string, p?: unknown): Promise<Reply> => gate.through(() => serve(method, p)).catch((e) => ({ error: { code: -32603, message: `it couldn't be done in this browser: ${(e as Error).message}` } })),
     tools: { ...tools, call: (...a: Parameters<typeof tools.call>) => gate.through(() => tools.call(...a)), started: (...a: Parameters<typeof tools.started>) => gate.open() && tools.started(...a) },
@@ -91,7 +100,7 @@ export async function openPart(o: PartOptions) {
       };
       return locks ? await locks.request(WRITES, { signal: AbortSignal.timeout(8000) }, look) : look();
     },
-    /** …how many notes and posts, and the words of each: what's signed as the person's first (their yes makes that their
+    /** …how many notes, posts and bookmarks, the projects' names, and the words of each: what's signed as the person's first (their yes makes that their
      *  word), and the newest first. */
     here() {
       const l = [...copy.rows()].map((r) => ({ from: r.from, at: r.since ?? r.got, id: r.id, ...r.rec })).filter((r) => !r.from && (r.kind === "note" || r.kind === "post"));
@@ -102,11 +111,11 @@ export async function openPart(o: PartOptions) {
         if (!was || signed(r) > signed(was) || (signed(r) === signed(was) && inOrder([copy.get(was.id)!, copy.get(r.id)!], copy.of(r.of))[1].id === r.id)) each.set(k, r);
       }
       const all = [...each.values()].sort((a, b) => signed(b) - signed(a) || b.at - a.at), notes = all.filter((r) => r.kind === "note").length;
-      return { notes, posts: all.length - notes, words: all.map((r) => (r.kind === "note" ? String(r.data.description) : [r.data.title, String(r.data.text).trim()].filter(Boolean).join(": "))) };
+      return { notes, posts: all.length - notes, bookmarks: marks.all().length, projects: [...openProjects(copy).all().values()].map((p) => p.name), words: all.map((r) => (r.kind === "note" ? String(r.data.description) : [r.data.title, String(r.data.text).trim()].filter(Boolean).join(": "))) };
     },
     /** The person says that what was written here is theirs: also what a key this browser had before signed. */
     async keepAsMine() { for (const key of new Set([...copy.rows()].filter((r) => !r.from && isSigned(r.rec.by)).map((r) => (r.rec.by as { key: string }).key))) if (key !== copy.key) await copy.vouch(key, true); },
-    stop() { gate.close(); clearTimeout(later); carry.stop(); copy.stop(); chan?.close(); },
+    stop() { history?.stop(); gate.close(); clearTimeout(later); carry.stop(); copy.stop(); chan?.close(); },
   };
 }
 export type GlobalPart = Awaited<ReturnType<typeof openGlobal>>;

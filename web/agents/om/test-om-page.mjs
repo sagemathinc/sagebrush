@@ -293,6 +293,67 @@ try {
   const l3 = await lines();
   ok("OM-switch-name", l3.length === l1.length + 1 && /^Switched to medium · [^(]*, which was given/.test(l3.at(-1)), "a model of another name: its name alone", l3);
 
+  // ---- where that chooser can't be had, the status's own menu: a line there too; and Back with the picker open closes it
+  await open("&ui=next", `localStorage.setItem('sb-open-model-last-tab', 'endpoint');`);
+  const byMenu = async (which, model) => {
+    await ev(`(document.getElementById('who').click(), document.querySelector('#who-info ${which}').click(), true)`);
+    await until(`!!document.querySelector('.om-dlg .om-model')`);
+    if (!model) return;
+    await ev(`(() => { const set = (s, v) => { const e = document.querySelector('.om-dlg ' + s); e.value = v; e.dispatchEvent(new Event('input')); }; set('.om-url', ${JSON.stringify(`${STUB}/api/v1`)}); set('.om-model', ${JSON.stringify(model)}); document.querySelector('.om-dlg .om-use').click(); return true; })()`);
+    await until(`!document.querySelector('.om-dlg')`);
+    await sleep(300);
+  };
+  await byMenu(".om-who-use", "a/small");
+  await until(`!!document.querySelector('#agent-opts .om-line') && document.getElementById('toast').hidden`, 30000);
+  await say("hi menu", `/hello: hi menu/.test(document.getElementById('log').innerText) && document.querySelector('#stop').hidden`);
+  await byMenu(".om-who-change", "b/small");
+  const l4 = await lines();
+  ok("OM-switch-menu", l4.length === 1 && l4[0].includes("b/small") && (await logText()).includes(l4[0]), "a/small changed for b/small from the status's menu: a line says so", l4);
+  await ev(`(document.querySelector('#new').click(), true)`);
+  await until(`!/hi menu/.test(document.getElementById('log').innerText)`);
+  await byMenu(".om-who-use");
+  await ev(`(history.back(), true)`);
+  await until(`/hi menu/.test(document.getElementById('log').innerText)`);
+  await sleep(200);
+  ok("OM-back-picker", await ev(`!document.querySelector('.om-dlg')`), "Back to another chat with the picker open: it goes");
+
+  // ---- the same chat in another tab, given another model while this one's picker is open: the line compares with the model
+  //  the chat has by then; and a failed message's "Retry with another model", closed without a choice, sends nothing
+  {
+    const { targetId } = await send("Target.createTarget", { url: await ev(`location.href`) }), { sessionId } = await send("Target.attachToTarget", { targetId, flatten: true });
+    const on = async (expression) => { const r = await browserCall("Runtime.evaluate", {}, (r) => { const id = ++n; waiting.set(id, r); cdp.send(JSON.stringify({ id, method: "Runtime.evaluate", params: { expression, awaitPromise: true, returnByValue: true }, sessionId })); return () => waiting.delete(id); }); if (r.exceptionDetails) throw new Error(JSON.stringify(r.exceptionDetails).slice(0, 300)); return r.result?.value; };
+    const there = async (expr) => { for (let i = 0; i < 400; i++) { if (await on(expr).catch(notYet)) return; await sleep(50); } throw new Error("timeout in the other tab: " + expr); };
+    const pick = (model) => `(() => { const set = (s, v) => { const e = document.querySelector('.om-dlg ' + s); e.value = v; e.dispatchEvent(new Event('input')); }; set('.om-url', ${JSON.stringify(`${STUB}/api/v1`)}); set('.om-model', ${JSON.stringify(model)}); document.querySelector('.om-dlg .om-use').click(); return true; })()`;
+    const otherTab = async (model) => {
+      await there(`!!document.querySelector('#who-info .om-who-change')`);
+      await on(`(document.getElementById('who').click(), document.querySelector('#who-info .om-who-change').click(), true)`);
+      await there(`!!document.querySelector('.om-dlg .om-model')`);
+      await on(pick(model));
+      await there(`!document.querySelector('.om-dlg')`);
+      await until(`document.getElementById('log').innerText.includes(${JSON.stringify(`Switched to ${model.split("/")[1]}`)})`, 10000);
+    };
+    await there(`/hi menu/.test(document.getElementById('log')?.innerText)`);
+    await send("Page.bringToFront");
+    await byMenu(".om-who-change");
+    await otherTab("c/other");
+    await ev(pick("b/small"));
+    await until(`!document.querySelector('.om-dlg')`);
+    await sleep(500);
+    const l5 = await lines();
+    ok("OM-switch-meanwhile", l5.length === l4.length + 2 && /^Switched to other/.test(l5.at(-2)) && /^Switched to small/.test(l5.at(-1)), "another tab's choice while the picker was open, then the model of before chosen here: a line for each", l5);
+    await say("CREDIT please", `!!document.querySelector('#log button.retry[data-retry=other]') && document.querySelector('#stop').hidden`);
+    const sent = () => seen.filter((r) => r.method === "POST" && r.url === "/api/v1/chat/completions").length, before = sent();
+    // (a press of the mouse: Retry takes no other)
+    const [x, y] = await ev(`(() => { const b = document.querySelector('#log button.retry[data-retry=other]'); b.scrollIntoView({ block: "center" }); const r = b.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()`);
+    for (const type of ["mousePressed", "mouseReleased"]) await send("Input.dispatchMouseEvent", { type, x, y, button: "left", clickCount: 1 });
+    await until(`!!document.querySelector('.om-dlg .om-model')`);
+    await otherTab("d/another");
+    await ev(`([...document.querySelectorAll('.om-dlg .om-foot button')].find((b) => b.textContent === "Cancel").click(), true)`);
+    await sleep(1500);
+    ok("OM-retry-cancel", sent() === before && await ev(`!document.querySelector('.om-dlg') && !document.querySelector('#log .retried')`), "Retry with another model, the chat's model changed in another tab, then Cancel: nothing is sent", { sent: sent() - before });
+    await send("Target.closeTarget", { targetId });
+  }
+
   // ---- Stop while the open models' code is still being fetched (it never comes): the turn ends at once
   // (from the server each time: the browser's own copy, which it takes for fresh the longer the older the build is, would
   //  come without a request to hold)
