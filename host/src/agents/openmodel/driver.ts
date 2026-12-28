@@ -176,6 +176,11 @@ export class OpenModelDriver {
     if (!v || typeof v !== "object" || v.v !== SESSION_FORMAT || typeof v.model !== "string" || !Array.isArray(v.messages)) throw new Error("the kept session isn't one this host reads");
     return v;
   }
+  /** …without what a turn began with that never came to anything there, and is given again. */
+  private sessionNow(chat: string): Session | null {
+    const v = this.readSession(chat);
+    return v?.its && this.o.again?.(chat, v.its.turn) ? { ...v, messages: v.messages.slice(0, v.its.at) } : v;
+  }
   private stepsFile(chat: string) { return join(this.o.dir(chat), "agent", "openmodel-steps.jsonl"); }
   private sessionSum(chat: string) { try { return createHash("sha256").update(readFileSync(this.file(chat))).digest("hex").slice(0, 16); } catch { return ""; } }
   private readSteps(chat: string): StepLine[] {
@@ -192,21 +197,22 @@ export class OpenModelDriver {
     return steps && head && "turn" in head && head.turn === turn ? steps.flatMap((x) => "m" in x ? x.read ?? [] : []) : [];
   }
   /** An answer may have reached the model's record before the chat's first event about it.
-   *  A prompt alone in the steps isn't an answer. A finished session already includes it. */
-  answeredOpening(chat: string, turn: string): boolean {
+   *  An ordinary prompt already in the steps stays for Continue. Recovered corrections
+   *  must get an answer, even if the prompt reached the model before the host stopped. */
+  keptOpening(chat: string, turn: string, needAnswer: boolean): boolean {
     const steps = this.readSteps(chat), head = steps[0];
     if (head && "turn" in head && head.turn === turn &&
-        steps.some((x) => "heard" in x || "runs" in x || "m" in x && x.m.role !== "user")) return true;
+        steps.some((x) => "heard" in x || "runs" in x || "m" in x && (!needAnswer || x.m.role !== "user"))) return true;
     try { return this.readSession(chat)?.turn === turn; } catch { return false; }
   }
   /** The steps of a turn that ended before its session was written (its host's end cut it off) are put into that. */
-  private takeSteps(chat: string) {
+  private takeSteps(chat: string, turn: string) {
     const l = this.readSteps(chat);
     const head = l[0];
     // (written since: they're in it. Or the whole turn is given again)
-    if (!head || !("on" in head) || head.on !== this.sessionSum(chat) || head.turn && this.o.again?.(chat, head.turn)) return;
+    if (!head || !("on" in head) || head.on !== this.sessionSum(chat) || head.turn && (head.turn === turn || this.o.again?.(chat, head.turn))) return;
     const its = stepsOf(l);
-    if (its.length) this.keepSession(chat, head.model, [...(head.follows ? this.readSession(chat)?.messages ?? [] : []), ...its]);
+    if (its.length) this.keepSession(chat, head.model, [...(head.follows ? this.sessionNow(chat)?.messages ?? [] : []), ...its]);
   }
   /** Notes a turn's steps from its beginning on. One that can't be written: the file is broken from there on, never short of
    *  a line that nobody misses. */
@@ -362,10 +368,8 @@ export class OpenModelDriver {
     });
     const model = sessionModel(m);
     let stored: Session | null = null;
-    try { this.takeSteps(chat); stored = this.readSession(chat); }
+    try { this.takeSteps(chat, turnId); stored = this.sessionNow(chat); }
     catch (e) { emit({ type: "turn_error", code: "persist", message: `The model's earlier session couldn't be read (${errText(e)}): this turn starts afresh.` }); }
-    // (what never came to anything there, and is given again)
-    if (stored?.its && this.o.again?.(chat, stored.its.turn)) stored = { ...stored, messages: stored.messages.slice(0, stored.its.at) };
     let session: AgentMessage[] | undefined = stored && stored.model === model ? stored.messages : undefined;
     // A reply that fit beside one prompt says nothing about the next prompt.
     const chars = stored?.model === model && stored.history?.chars;
