@@ -134,6 +134,13 @@ export async function withHostLine(run, { site = "127.0.0.1" } = {}) {
         await P.ev(`(localStorage.setItem("__ahead", String(Number(localStorage.getItem("__ahead") ?? 0) + ${ms})), true)`);
         await P.navigate(`${origin}/agents/${q}`);
       },
+      /** another tab of the same browser, on the same clock */
+      async tab(q = "") {
+        const Q = await B.tab();
+        await Q.send("Page.addScriptToEvaluateOnNewDocument", { source: PAGE });
+        await Q.navigate(`${origin}/agents/${q}`);
+        return Object.assign(Q, { close: () => B.send("Target.closeTarget", { targetId: Q.targetId }) });
+      },
       load: (q = "") => P.navigate(`${origin}/agents/${q}`),
       look: (on) => P.ev(`__look(${on})`),
       online: () => P.ev(`(window.dispatchEvent(new Event("online")), true)`),

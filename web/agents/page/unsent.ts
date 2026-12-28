@@ -3,7 +3,7 @@
 // - It is read where each kind is kept, as it is now: what goes from there (another account's sign-in, a sign-out) is gone
 //   from here too, and nothing of it has a second copy.
 // - Notes and posts are the tab's own (sessionStorage): those begun in another tab aren't known here.
-import { readSent } from "../../workspace/hostlink/sent-record";
+import { sentHere } from "../../workspace/hostlink/sent-record";
 import { BOARD_DRAFTS, NOTE_DRAFTS } from "../../workspace/hostlink/sign-out";
 import { unsentOnHosts } from "./drafts";
 import { filesUnsaved } from "./kept-files";
@@ -18,7 +18,7 @@ export const wordsFor = (key: string): string => (key.includes("/") ? answersKep
 export function unsentSaid(): string {
   const drafts = unsentOnHosts(), n = (k: number, one: string, more: string) => (k ? [k === 1 ? one : `${k} ${more}`] : []);
   // (one that comes back to its chat's box as it got no answer is that draft, once)
-  const sent = readSent().filter((x) => !x.done && !x.taken && !drafts.get(x.chat)?.includes(x.text)).length;
+  const sent = sentHere().filter((x) => !x.done && !x.taken && !drafts.get(x.chat)?.includes(x.text)).length;
   // (a new post's title and text are one; an edited one is its thread's and its own)
   const posts = new Set(inTab(BOARD_DRAFTS).filter(([k, v]) => /(^|\/)(text|title)$/.test(k) && said(v)).map(([k]) => k.slice(0, k.lastIndexOf("/")))).size;
   const notes = inTab(NOTE_DRAFTS).filter(([, v]) => !!v && typeof v === "object" && ["description", "body"].some((f) => said((v as Record<string, unknown>)[f]))).length;

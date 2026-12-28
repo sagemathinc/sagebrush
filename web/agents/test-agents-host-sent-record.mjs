@@ -64,6 +64,25 @@ await withHostLine(async (T) => {
   await T.seen(`${LOG}.includes("and the gate shut")`); await sleep(1000);
   ok(times(id, "and the gate shut") === 1 && await P.ev(`${LOG}.split("and the gate shut\\n").length <= 3 && !${BOX}.includes("and the gate shut")`) && !(await record()).length, "one its host had all the same: there once, not in the box, and nothing of it waits in the record", { times: times(id, "and the gate shut"), log: await P.ev(LOG), record: await record() });
 
+  // ---- …and another tab has read the reply, and kept the chat, meanwhile
+  await T.seen(`document.querySelector("#stop").hidden`);
+  // (it was open before that was sent: it knows nothing of one on its way)
+  const Q = await T.tab(`?chat=${id}`);
+  await Q.until(`${ON} && /reply to: and the gate shut/.test(${LOG})`, 30_000);
+  T.at["chat.send"] = async (raw, real) => { await real(); T.freeze(true); return new Promise(() => {}); };
+  await say("switch the lights");
+  await until(() => times(id, "switch the lights"));
+  T.cut(true); T.freeze(false); delete T.at["chat.send"]; T.cut(false);
+  await Q.ev(`(window.dispatchEvent(new Event("online")), true)`); await Q.ev(`__run(3000)`);
+  await Q.until(`/reply to: switch the lights/.test(${LOG})`, 30_000); await Q.ev(`__run(5000)`); await sleep(500);
+  await Q.close();
+  T.cut(true);
+  await T.later(8 * DAY, `?chat=${id}`);
+  await T.seen(OFF); await T.seen(`${LOG}.includes("switch the lights")`, 8000); await sleep(500);
+  await back(); await sleep(1500);
+  const told2 = (await P.ev(LOG)).split("switch the lights").length - 1;
+  ok(times(id, "switch the lights") === 1 && told2 === 2 && !(await P.ev(`${BOX}.includes("switch the lights")`)) && !(await record()).length, "one that another tab has read the reply to: there once, not in the box", { told: told2, box: await P.ev(BOX), log: await P.ev(LOG), record: await record() });
+
   // ---- one written as waiting by another version of the page
   T.cut(true);
   await T.seen(OFF);
@@ -72,6 +91,24 @@ await withHostLine(async (T) => {
   const waits = await T.seen(`${LOG}.includes("water the fig")`, 8000);
   await back();
   ok(waits && await T.seen(`${BOX}.includes("water the fig") && !${LOG}.includes("water the fig")`) && times(id, "water the fig") === 0, "one that another version of the page wrote as waiting: in its chat, then in its box", { waits, record: await record(), log: await P.ev(LOG) });
+  // ---- one that never reached its host, in two tabs that ask it at once: the first one's answer is late
+  await P.ev(`(localStorage.removeItem("sb-host-sent-v1"), true)`);
+  const id2 = T.H.chats.create("claude", "Another chat").id;
+  await T.load(`?chat=${id2}`); await T.seen(`${ON} && document.querySelector("#threads .thread.on")?.dataset.thread === ${JSON.stringify(id2)}`); await T.run(3000);
+  T.freeze(true); await say("feed the cat"); await T.seen(`${LOG}.includes("feed the cat")`);
+  T.cut(true); T.freeze(false);
+  await T.later(8 * DAY, `?chat=${id2}`); await T.seen(OFF); await T.seen(`${LOG}.includes("feed the cat")`, 8000);
+  const R = await T.tab(`?chat=${id2}`); await R.until(`${OFF} && ${LOG}.includes("feed the cat")`, 8000);
+  let answer, asked = 0; const gate = new Promise((r) => (answer = r));
+  T.at["chat.cancel"] = async (raw, real) => { if (!asked++) await gate; return real(); };
+  await P.send("Page.bringToFront"); T.cut(false); await T.online(); await T.run(1600); await until(() => asked);
+  await R.send("Page.bringToFront"); await R.ev(`(window.dispatchEvent(new Event("online")), true)`); await R.ev(`__run(2200)`); await sleep(900);
+  answer(); await sleep(1000);
+  await P.send("Page.bringToFront"); await T.run(3000); await R.send("Page.bringToFront"); await R.ev(`__run(3000)`); await sleep(300);
+  const at2 = `[${BOX}.includes("feed the cat"), ${LOG}.includes("feed the cat")]`, one = await P.ev(at2), two = await R.ev(at2);
+  delete T.at["chat.cancel"];
+  ok(asked && +one[0] + +two[0] === 1 && !one[1] && !two[1] && times(id2, "feed the cat") === 0, "one that never got there, in two tabs, the first one's answer late: in one tab's box, once", { asked, one, two });
+  await R.close();
   ok(!P.errors.length, "no errors on the page", P.errors);
 }).catch((e) => ok(false, "stopped", String(e?.stack ?? e).slice(0, 600)));
 done();
