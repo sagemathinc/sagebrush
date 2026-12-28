@@ -1,0 +1,62 @@
+{
+ "engine/algo-quadrature-quadgk/src/multi.rs ::  :: impl Limit<'_> { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-quadrature-quadgk/src/multi.rs ::  :: pub enum Limit<'a> { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-quadrature-quadgk/src/multi.rs :: fill :: Limit::Const(c) => out.fill(*c), #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-quadrature-quadgk/src/multi.rs :: fill :: Limit::Fn(f) => f(args, out)?, #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-quadrature-quadgk/src/multi.rs :: integral2 :: y: (Limit<'b>, Limit<'b>), #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-quadrature-quadgk/src/multi.rs :: integral3 :: y: (Limit<'b>, Limit<'b>), #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-quadrature-quadgk/src/multi.rs :: integral3 :: z: (Limit<'b>, Limit<'b>), #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-quadrature-quadgk/src/multi.rs :: nested :: fn nested<'b, V: Value<f64>>(f: Nodes<'_, V>, lims: &mut [(Limit<'b>, Limit<'b>)], before: &mut Vec<f64>, ends: (f64, f64), tols: (f64, f64), l: &Level<'_>) -> Result<Nested<V>, Error> { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-quadrature-quadgk/src/multi.rs :: nested :: let set = Settings { abs_tol: own.0, rel_tol: raise(own.1, l.opts.single), max_intervals: INTERVALS, dim: 2, tested: 1 }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-quadrature-quadgk/src/multi.rs :: nested :: let set = Settings { abs_tol: tols.0, rel_tol: raise(tols.1, l.opts.single), max_intervals: INTERVALS, dim: 1, tested: 1 }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-quadrature-quadgk/src/multi.rs :: outermost :: fn outermost<'b, V: Value<f64>>(f: Nodes<'_, V>, a: f64, b: f64, lims: &mut [(Limit<'b>, Limit<'b>)], method: Method, opts: &Options2, cancel: &dyn Fn() -> bool) -> Result<Nested<V>, Error> { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-quadrature-quadgk/src/multi.rs :: unbounded :: matches!(self, Limit::Const(c) if !c.is_finite()) #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}

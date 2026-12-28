@@ -2280,7 +2280,7 @@ export function createNotebook(root, opts = {}) {
   // when it is told something, so that one the wave doesn't run keeps it, as one the scheduler doesn't run does)
   // (runK: the kernel this run is on, as the caller saw it: its outputs and the cell's mark follow it, not the page's
   //  kernel when they arrive)
-  function execCell(cell, code, forget = [], scoped = null, extra = null, viaWave = null, runK = kernel) {
+  function execCell(cell, code, forget = [], scoped = null, extra = null, viaWave = null, runK = kernel, stillPlanned = null) {
     // (the document the run is for, by its id: a run that ends while another one is shown on this interpreter is kept
     //  for it, never given to the document shown)
     const docAtStart = meta.id ?? null, owner = shown;
@@ -2330,7 +2330,7 @@ export function createNotebook(root, opts = {}) {
     const grouped = typeof extra?.stopGroup === "string";
     // (the run prompt it had: a reactive cell shows its position instead, setPrompt)
     const before = cell.position == null ? cell.n.textContent : cell.classicPrompt, ranBefore = cell.ranText, timedBefore = cell.timed;
-    if (!viaWave && !grouped && !keep) clear();
+    if (!viaWave && !grouped && !keep && !stillPlanned) clear();
     else if (grouped && before !== "[*]") cell.nBefore = before;
     // (the code its output will be from: outside the reactive notebook, an edit after it marks the cell edited)
     // Page-order scoping renames variables before execution. Match the registered
@@ -2376,6 +2376,11 @@ export function createNotebook(root, opts = {}) {
     const scheduler = k.reactive, session = scheduler?.session;
     const send = viaWave ?? ((c, o, sink) => {
       if (session !== scheduler?.session) return sink.stopped("");
+      // The file can change during cellSeed, after the scheduler queued this run.
+      if (stillPlanned) {
+        if (!stillPlanned()) return sink.skipped({ notRun: "wait" });
+        if (!keep && !grouped) clear();
+      }
       if (runMode === "gnur") o.doc = docAtStart ?? owner;
       return k.execute(c, o, sink);
     });
@@ -2547,7 +2552,7 @@ export function createNotebook(root, opts = {}) {
         //  under a [ ] as if this run had made it)
         if (deferClear && !grouped && !replay) clear();
         settle(cell);
-        if (grouped && !cleared) {
+        if ((grouped || stillPlanned) && !cleared) {
           setPrompt(cell, before === "[*]" ? cell.nBefore ?? "[ ]" : before);
           cell.ranText = ranBefore;
           cell.timed = timedBefore;
@@ -2706,7 +2711,7 @@ export function createNotebook(root, opts = {}) {
           }
           return analyses.get(key);
         },
-        execute(id, code, forget, scoped, extra) {
+        execute(id, code, forget, scoped, extra, stillPlanned) {
           // (nor a Run the page refuses (opts.refuseRun), however it was asked for: an automatic rerun too)
           if (!live() || opts.refuseRun?.(null)) {
             const c = shown() && (actionMode === null || actionMode === mode) ? cellById(id) : null;
@@ -2714,7 +2719,7 @@ export function createNotebook(root, opts = {}) {
             return Promise.resolve({ ok: false, ms: 0, stopped: true });
           }
           const cell = cellById(id);
-          return cell ? execCell(cell, code, forget, scoped, extra, null, k).then((x) => { markEdited(cell); return x; }) : Promise.resolve({ ok: false, ms: 0, stopped: true });
+          return cell ? execCell(cell, code, forget, scoped, extra, null, k, stillPlanned).then((x) => { markEdited(cell); return x; }) : Promise.resolve({ ok: false, ms: 0, stopped: true });
         },
         // (each fallback language has an interpreter of its own; Sagebrush's share one)
         runtime: () => (isFallback() ? mode : ""),
@@ -2817,10 +2822,10 @@ export function createNotebook(root, opts = {}) {
   }
   // A cell's error as the last analysis found it (cell.problem, its list of errors), said over the cell's output and not
   // in it, so never part of the document.
-  const clearProblem = (cell) => { cell.problem = null; cell.el.querySelector(".problem")?.remove(); };
+  const clearProblem = (cell) => { cell.problem = null; cell.problemSource = undefined; cell.el.querySelector(".problem")?.remove(); };
   // (an error of the text the cell had when it was last analyzed: nothing to say of another it has now, until undone)
   const problemOf = (cell) => {
-    const code = kernel?.reactive?.submitted(cell.id);
+    const code = cell.problemSource ?? kernel?.reactive?.submitted(cell.id);
     return cell.problem && cell.type === "code" && (code === undefined || code === cell.ta.value) ? cell.problem.map(errorText).join("\n") : null;
   };
   // (whether an output's text says the error `m`: on lines of its own, or after an interpreter's "…Error: " and before its
@@ -2917,6 +2922,7 @@ export function createNotebook(root, opts = {}) {
       cls.remove("cancelled");
       cls.add("error");
       cell.problem = st.errors;
+      cell.problemSource = st.source; // a cycle may be in the file edit, before it is submitted
       markEdited(cell);
       return;
     }
@@ -3054,16 +3060,37 @@ export function createNotebook(root, opts = {}) {
   }
 
   function autosize(ta) {
+    if (sizing) { sizing.push(ta); return; }
     if (!ta.offsetParent) return; // hidden: measured when it shows (the ResizeObserver below)
     ta.style.height = "auto";
     ta.style.height = ta.scrollHeight + "px";
+  }
+  // Many cells made in one go: their editors are sized together after it, so the page is laid out once, not for each.
+  let sizing = null;
+  function sizedOnce(make) {
+    if (sizing) return make();
+    sizing = [];
+    try { return make(); } finally {
+      const all = new Set(sizing); sizing = null;
+      const shown = [...all].filter((ta) => ta.offsetParent);
+      for (const ta of shown) ta.style.height = "auto";
+      const heights = shown.map((ta) => ta.scrollHeight);
+      shown.forEach((ta, i) => { ta.style.height = heights[i] + "px"; });
+    }
   }
   // Wrapped lines change with the width (phone rotation) and the font (web
   // fonts load after the first layout), so size every editor again then.
   let resizing = 0;
   const resizeAll = () => {
     cancelAnimationFrame(resizing);
-    resizing = requestAnimationFrame(() => cellsEl.querySelectorAll(".ed textarea, .mb-edit textarea").forEach(autosize));
+    resizing = requestAnimationFrame(() => {
+      const size = () => cellsEl.querySelectorAll(".ed textarea, .mb-edit textarea").forEach(autosize);
+      // (together only where nothing is scrolled, as when it's just been opened: all of them low for a moment, the
+      // place being read could be lost)
+      let top = true;
+      for (let el = cellsEl; el && top; el = el.parentElement) top = el.scrollTop === 0;
+      if (top) sizedOnce(size); else size();
+    });
   };
   addEventListener("resize", resizeAll);
   document.fonts?.ready.then(resizeAll);
@@ -5042,7 +5069,7 @@ export function createNotebook(root, opts = {}) {
     // (a stored cell without an id shown with one, the same on every device and load (nbformat.js cellIdFor), never one
     // made at random: the history matches cells by id; and saved once by the writer, below, so the ids are stored)
     const stored = list ?? [], given = withCellIds(rest.id, stored), idsGiven = given !== stored;
-    for (const c of given.length ? given : [{ code: "" }]) fill(addCell(c.code ?? "", null, false, c.type, c.id), c);
+    sizedOnce(() => { for (const c of given.length ? given : [{ code: "" }]) fill(addCell(c.code ?? "", null, false, c.type, c.id), c); });
     // (an R cell whose last run failed, as its metadata says (setFailed), is shown marked failed again)
     for (const c of cells()) if (c.type === "code" && sbOf(c).failed === true) c.el.classList.add("error");
     const snap = snapshot();

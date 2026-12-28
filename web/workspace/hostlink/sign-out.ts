@@ -87,6 +87,8 @@ export const HOST_FACTS = "sb-host-facts-v1";
 export const HOST_KERNELS = "sb-host-kernels-v1";
 /** The files moved whose other traces here haven't all followed yet (agents/moves.ts): a list, each with where it was and is. */
 export const FILES_MOVED = "sb-files-moved-v1";
+/** Dispatched on window when the person moves a section of the chat list. */
+export const HOSTS_ARRANGED = "sb-hosts-arranged";
 /** The Agents page's own records, in which some of it is of the hosts: the drafts by chat (agents/page/drafts.ts), Home's
  *  tabs (home.ts), the chat list's sections (sidebar.ts), and in sessionStorage the unsaved text of files elsewhere
  *  (location-file.ts, a key each: the prefix, then the place's id and the path as JSON). FILE_KEPT_PREFIX: the same of the

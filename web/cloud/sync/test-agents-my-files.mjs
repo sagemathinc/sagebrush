@@ -405,8 +405,8 @@ try {
     await a.ev(`([...document.querySelectorAll('#artifacts [data-tab]')].find((x) => /table\\.csv/.test(x.textContent)).dispatchEvent(new MouseEvent("dblclick", { bubbles: true })), true)`);
     await a.ev(`(${ROW("shut.ipynb")}.click(), true)`);
     await a.until(`[...document.querySelectorAll('#artifacts .place-head')].some((h) => h.offsetParent !== null && h.textContent.startsWith("shut.ipynb"))`, 20000);
-    const loads0 = a.loads;
-    await a.ev(`(() => { document.querySelector("#acctslot .sbacct-btn").click(); [...document.querySelectorAll("#acctslot .sbacct-menu button")].find((x) => x.textContent === "Sign out").click(); return true; })()`);
+    const loads0 = a.loads, linked = await a.ev(`${W}.stat("/table.csv").then((e) => e.fid)`);
+    await a.ev(`(() => { history.replaceState(history.state, "", location.pathname + location.search + "#aside=NOT-FOR-THE-SITE"); document.querySelector("#acctslot .sbacct-btn").click(); [...document.querySelectorAll("#acctslot .sbacct-menu button")].find((x) => x.textContent === "Sign out").click(); return true; })()`);
     await asks(a, "Sign out?");
     await press(a, "Sign out");
     for (let i = 0; i < 300 && a.loads === loads0; i++) await new Promise((r) => setTimeout(r, 100));
@@ -414,10 +414,11 @@ try {
     const KEPT = `${W}.list("/").then(async (l) => { for (const e of l) { const p = e.path ?? "/" + e.name; if (/stale/.test(p) && p !== "/stale.txt" && new TextDecoder().decode((await ${W}.read(p)).content) === "first version plus my edit") return p; } return null; })`;
     const copy = (await quiet(b.until(`${KEPT}.then((p) => !!p)`, 30000))) !== null ? await b.ev(KEPT) : null;
     ok(!!copy && (await get(b, "/stale.txt")) === "changed elsewhere", "a: Sign out with an open file's edit that couldn't be saved (changed elsewhere meanwhile): kept as a copy beside it, which the other device has, and nothing written over", { copy, stale: await get(b, "/stale.txt") });
-    const FILES = `(() => { const l = document.querySelector("#side-files-body .files-locked"), bar = document.querySelector("#ws-error"); return { says: l?.textContent, to: l?.querySelector("a")?.getAttribute("href")?.startsWith("/auth/login?return="), bar: !bar.hidden }; })()`;
+    const FILES = `(() => { const l = document.querySelector("#side-files-body .files-locked"), bar = document.querySelector("#ws-error"); return { says: l?.textContent, to: l?.querySelector("a")?.getAttribute("href") ?? "", hash: location.hash, bar: !bar.hidden }; })()`;
     await quiet(a.until(`(${FILES}).says`, 20000));
     const out = await quiet(a.ev(FILES));
-    ok(out?.says === "Sign in to see your files." && out.to && !out.bar, "a: signed out: Files says to sign in, with its link; there's no bar as if something had failed", out);
+    ok(out?.says === "Sign in to see your files." && out.to.startsWith("/auth/login?return=") && !out.bar, "a: signed out: Files says to sign in, with its link; there's no bar as if something had failed", out);
+    ok(out?.hash === "#aside=NOT-FOR-THE-SITE" && !out.to.includes("NOT-FOR"), "a: …and the link hasn't what's after the address's #", out);
     // (what the panes left open say then)
     const PANE = `[...document.querySelectorAll('#artifacts .pane-host')].find((x) => x.offsetParent !== null)?.innerText.replace(/\\s+/g, " ").trim() ?? null`;
     const says = async (name) => ((await quiet(a.until(`(${PANE} ?? "").includes(${J(`You're signed out. Sign in to open ${name} from your My files. Nothing of it is lost.`)})`, 20000))) !== null ? true : await a.ev(PANE));
@@ -434,9 +435,22 @@ try {
     await quiet(a.until(`/another account/.test((${FILES}).says ?? "") && !!document.querySelector("#acctslot .sbacct-btn")`, 20000));
     const theirs = await quiet(a.ev(FILES));
     ok(theirs?.says === "The files in this browser are another account's." && !theirs.to && !theirs.bar, "a: …somebody else signed in: Files says whose the files are", theirs);
+    // (a link to one of them: said, nothing else shown, and it waits in the address)
+    const LINK = `({ said: document.querySelector("#toast").textContent, code: new URLSearchParams(location.search).get("code"), none: document.body.classList.contains("home-empty") })`;
+    const beside = await a.ev("location.href");
+    await a.ev(`(location.assign(location.pathname + "?code=${linked}"), true)`);
+    await quiet(a.until(`/files here are an account's/.test((${LINK}).said) && (${LINK}).none`, 20000));
+    const link = await quiet(a.ev(LINK));
+    ok(/files here are an account's/.test(link?.said) && link.none && link.code === linked, "a: …a link to one of those files: says that it can't be looked for, and shows no other", link);
     // (signed in again: this browser is one of the account's still, or is approved once more; the files come back by themselves)
     origins[0].session(await h.signIn(A));
     await a.send("Page.reload");
+    // (the sign-out deleted this browser's copies: what comes back from Cloud has an id of its own here, which the link can't know)
+    await quiet(a.until(`/signed out here since/.test((${LINK}).said)`, 60000));
+    const old = await quiet(a.ev(LINK));
+    ok(/signed out here since/.test(old?.said) && old.none && old.code === null, "a: …its account signed in again: says why it can't be found, and shows no other", old);
+    await a.ev(`(location.assign(${J(beside)}), true)`);
+    await quiet(a.until(`document.querySelectorAll('#artifacts [data-tab]').length >= 3`, 40000));
     const back = async (name, has) => { await a.ev(`(() => { [...document.querySelectorAll('#artifacts [data-tab]')].find((x) => x.textContent.includes(${J(name)}))?.click(); return true; })()`); return (await quiet(a.until(`(() => { const p = [...document.querySelectorAll('#artifacts .pane-host')].find((x) => x.offsetParent !== null); return !!p && (p.innerText + [...p.querySelectorAll("textarea")].map((t) => t.value).join()).includes(${J(has)}) && !/isn't in this browser/.test(document.querySelector("#artifacts").innerText); })()`, 40000))) !== null ? true : await a.ev(`document.querySelector("#artifacts").innerText.slice(0, 400)`); };
     await quiet(a.until(`(${PLACE})?.line === "saved"`, 40000));
     const again = [await back("shut.ipynb", "6 * 7"), await back("table.csv", "2"), await back("stale.txt", "changed elsewhere")];
