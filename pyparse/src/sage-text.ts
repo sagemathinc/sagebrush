@@ -30,6 +30,9 @@ export interface TextOptions {
   numeric_literals?: boolean;
   /** the level of implicit_multiplication(): true is 5; 0 or false (the default): off */
   implicit?: number | boolean;
+  /** (ours) for a Python session, where a number stays Python's: whole numbers as typed, but QQ(1)/2 for a quotient of
+   *  two, QQ(2)**-1, and Integer(5).factor() for a method of one */
+  python?: boolean;
 }
 
 interface Tok {
@@ -231,7 +234,8 @@ function read(text: string, o: { implicit: number; file: boolean }, lines: numbe
   // (a piece from inside a block)
   if (/^(?:[ \t\f]*(?:#[^\n]*)?\n)*[ \t]+[^\s#]/.test(text)) {
     const inner = attempt("if 1:\n" + text);
-    if (inner === null || inner === "deep") return inner;
+    if (inner === null) return null;
+    if (inner === "deep") return "deep";
     return { body: [...inner[0].body, ...inner.slice(1)], lines: lines + 1 };
   }
   // ("..." before a statement: a prompt)
@@ -260,6 +264,7 @@ class Writer {
   private lineStarts: number[] = [0];
   private pythons = new Set<number>(); // where a pattern's numbers start
   private named = new Map<number, string>(); // the ends of numbers and generators that get the names of R.<x> = v, for their ")"
+  private integers = new Set<number>(); // (python) where the whole numbers start that need Integer(...)
   private products: Set<number> | null = null; // the places of implicit products; null: wherever the tokenizer sees one
   private quote: string | null; // for RealNumber('1.5'), null: no quote is safe
   constants: Map<string, string> | null; // a file's numbers, by name
@@ -267,7 +272,7 @@ class Writer {
 
   private returns = new Map<number, string>(); // the places of the line ends that aren't "\n", and what was typed
 
-  constructor(private source: string, private o: { implicit: number; numbers: boolean; file: boolean; timed: number[]; ends?: string[] }) {
+  constructor(private source: string, private o: { implicit: number; numbers: boolean; file: boolean; timed: number[]; ends?: string[]; python?: boolean }) {
     const syntax = { implicit: o.implicit, prompts: false, keywords: KEYWORDS as Record<string, number> };
     this.tokens = new Tokens(source, syntax);
     this.buf = this.tokens.buf;
@@ -311,12 +316,16 @@ class Writer {
       const blank = (this.o.file && !times) || (!imaginary && /^[0-9_]+$/.test(digits) && next?.type === T.DOT && next.start === t.end);
       return digits + (imaginary ? "J" : "") + (blank ? " " : "");
     }
+    // (python: whole numbers as typed, but where names or a method need Sage's, or Python can't read one so long)
+    const typedWhole = this.o.python && !this.integers.has(t.start) && !this.named.has(t.end);
     let made: string;
     if (imaginary) made = `ComplexNumber(0, ${this.quoted(digits)})`;
-    else if (/^0[xXoObB]/.test(digits)) made = `Integer(${digits})`;
+    else if (/^0[xXoObB]/.test(digits)) made = typedWhole ? digits : `Integer(${digits})`;
     else if (/^[0-9_]+$/.test(digits)) {
       const plain = digits.replace(/^[0_]+(?=.)/, "");
-      made = `Integer(${plain.replace(/_/g, "").length > MAX_DIGITS ? this.quoted(plain) : plain})`;
+      const long = plain.replace(/_/g, "").length > MAX_DIGITS;
+      if (typedWhole && !long) return this.quotient(t, next) ? `QQ(${plain})` : plain;
+      made = `Integer(${long ? this.quoted(plain) : plain})`;
     } else made = `RealNumber(${this.quoted(digits)})`;
     if (this.constants === null) return made;
     const name = "_sage_const_" + digits.replace(/\./g, "p").replace(/-/g, "n").replace(/\+/g, "") + (imaginary ? "j" : "");
@@ -346,6 +355,35 @@ class Writer {
       else if (t.type === T.DOT) return list[i + 1]?.type === T.DOT && list[i + 1].start === t.end;
       return false;
     });
+  }
+
+  /** (python) In a text without a tree: whether whole number `t` is all that is divided by one, or has a power -n. */
+  private quotient(t: Tok, next: Tok | undefined): boolean {
+    if (this.products !== null) return false;
+    const { list } = this.tokens, i = this.tokens.from(t.start), over = list[i + 2], before = list[i - 1]?.type;
+    if (next?.type === T.DOUBLESTAR || next?.type === T.CIRCUMFLEX) return this.tokens.text(next) !== "^^" && over?.type === T.MINUS;
+    if (next?.type !== T.SLASH) return false;
+    if (over?.type !== T.NUMBER || !/^(?:[0-9_]+|0[xXoObB]\w+)$/.test(this.tokens.text(over))) return false;
+    return ![T.DOUBLESTAR, T.CIRCUMFLEX, T.PERCENT, T.DOUBLESLASH, T.AT].includes(before);
+  }
+
+  /** (python) Whether the value of `n` is one of Python's ints where Sage has an Integer: whole numbers and their sums. */
+  private whole(n: any): boolean {
+    for (;;) {
+      if (n._type === "SageNumber") return n.kind === "Integer";
+      if (n._type === "UnaryOp" && (n.op._type === "USub" || n.op._type === "UAdd")) n = n.operand;
+      else if (n._type === "BinOp" && ["Add", "Sub", "Mult", "Mod", "FloorDiv", "Pow"].includes(n.op._type)) {
+        if (!this.whole(n.right) || (n.op._type === "Pow" && n.right._type === "UnaryOp")) return false;
+        n = n.left;
+      } else return false;
+    }
+  }
+
+  /** (python) `kind(...)` around the value of `n`, for what Python's ints do not do as Sage's. */
+  private wrap(n: any, kind: "QQ" | "Integer"): void {
+    if (kind === "Integer" && n._type === "SageNumber") return void this.integers.add(this.first(n)); // (Integer(5).factor())
+    this.put(this.first(n), this.first(n), `${kind}(`);
+    this.put(this.last(n), this.last(n), ")");
   }
 
   /** The words and signs. */
@@ -535,7 +573,11 @@ class Writer {
         case "ImportFrom":
           if (n.module === "__future__" && n.level === 0) this.future = Math.max(this.future, this.last(n));
           continue;
+        case "Attribute":
+          if (this.o.python && this.whole(n.value)) this.wrap(n.value, "Integer");
+          break;
         case "BinOp":
+          if (this.o.python && (n.op._type === "Div" ? this.whole(n.right) : n.op._type === "Pow" && n.right._type === "UnaryOp" && n.right.op._type === "USub") && this.whole(n.left)) this.wrap(n.left, "QQ");
           if (n.implicit) {
             let i = this.tokens.from(this.last(n.left));
             while (!(this.tokens.list[i].product || this.tokens.list[i].type === T.SAGE_TIMES)) i++;
@@ -671,13 +713,13 @@ export function preparseText(source: string, o: TextOptions = {}): string {
   // (after "..." at its start, a prompt, Sage goes on with this option's default)
   const numbers = (o.numeric_literals ?? true) || /^[ \t\r\n]*\.\.\./.test(text);
   if (o.ignore_prompts) text = text.replace(/^(?:sage:|>>>)[ \t\r\n]*/, "");
-  return bom + rewrite(text, { implicit: level(o), numbers, file: false, ends: lineEnds(text) }, o.do_time ?? false);
+  return bom + rewrite(text, { implicit: level(o), numbers, file: false, ends: lineEnds(text), python: o.python }, o.do_time ?? false);
 }
 
 /** The line ends as typed; they all stay.  None if there are only "\n". */
 const lineEnds = (text: string): string[] => (text.includes("\r") ? text.match(/\r\n?|\n/g)! : []);
 
-function rewrite(source: string, o: { implicit: number; numbers: boolean; file: boolean; ends: string[] }, time: boolean): string {
+function rewrite(source: string, o: { implicit: number; numbers: boolean; file: boolean; ends: string[]; python?: boolean }, time: boolean): string {
   let text = source.replace(/\r\n?/g, "\n"), timed: number[] = [], { ends } = o;
   if (time) ({ source: text, timed, ends } = takeTime(text, { implicit: o.implicit, prompts: false, keywords: KEYWORDS as Record<string, number> }, o.numbers, ends));
   return new Writer(text, { ...o, timed, ends }).write();

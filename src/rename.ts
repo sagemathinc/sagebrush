@@ -8,13 +8,11 @@
 // Occurrences are found in CPython's AST (pyparse), with Python's scoping:
 // a name bound in a function (and not declared global) is the function's, as
 // are comprehension variables and parameters; attributes and keyword
-// arguments are not names.  Sage cells are analyzed after preparsing and
-// mapped back by the order of the name's occurrences on each line (refused if
-// they do not correspond); MATLAB cells in the MATLAB lexer's tokens
+// arguments are not names.  Sage cells are read in Sage's own syntax, each name
+// at the place it was typed; MATLAB cells in the MATLAB lexer's tokens
 // (src/rename-matlab.ts); Magma cells are not renamed.
-import { parse } from "../pyparse/src/index";
-import { PyScanner, stringPrefix } from "./py-scan";
-import { preparse } from "./sagepre";
+import { argumentNames, rawParse } from "./sage-tree";
+import { PyScanner } from "./py-scan";
 import { isTranslated, type ModeName } from "./modes";
 import { octaveName } from "./matlab";
 import { matlabNamesInWorkspace, matlabReachesWorkspace, renameMatlabCell, matlabRebindsFieldOnly } from "./rename-matlab";
@@ -38,6 +36,9 @@ interface Occurrence {
   // in a class body, a load that may read the class's attribute or the
   // global, depending on the run: it can only keep its name
   maybe?: true;
+  // read by what Sage's syntax stands for (RealNumber by `1.5`), not typed: it
+  // can only keep its name
+  made?: true;
   // the name of a def or class: the statement (what it evaluates before
   // binding the name reads the previous value)
   def?: any;
@@ -1458,7 +1459,7 @@ export function forwardRefers(code: string, name: string, mode: Mode = "python")
   let tree: any;
   try {
     const masked = maskMagics(code, null) ?? code;
-    tree = parse(mode === "sage" ? preparse(masked) : masked, "exec");
+    tree = rawParse(masked, "exec", { sage: mode === "sage" });
   } catch {
     return false;
   }
@@ -1504,9 +1505,7 @@ export function forwardRefers(code: string, name: string, mode: Mode = "python")
  * every occurrence (a cell reading the renamed definition); "definition"
  * keeps the occurrences before the cell first binds the name, and the reads
  * in the statement that binds it (`x = x + 1` -> `x_2 = x + 1`).  Returns the
- * new source, or null if it cannot be done reliably (Magma; a MATLAB cell
- * src/rename-matlab.ts refuses; a Sage cell
- * whose occurrences do not correspond after preparsing; a syntax error).
+ * new source, or null where the rename cannot be told from the text.
  */
 // IPython's line magics and shell lines (`%autoreload 2`, `!pip install x`), as a notebook runs them: kept as written;
 // for the parse, each is a statement of its own indentation and length (`0` and spaces), so every other position is
@@ -1536,15 +1535,16 @@ export function renameInCell(source: string, name: string, to: string, opts: { m
   if (isTranslated(opts.mode)) return null;
   const masked = maskMagics(source, name);
   if (masked === null) return null;
-  const analyzed = opts.mode === "sage" ? preparse(masked) : masked;
+  const sage = opts.mode === "sage";
   let tree: any;
   try {
-    tree = parse(analyzed, "exec");
+    tree = rawParse(masked, "exec", { sage });
   } catch {
     return null;
   }
-  const aLines = analyzed.split("\n");
+  const aLines = masked.split("\n");
   let occ = occurrences(tree, name, aLines, opts.types);
+  if (sage) occ = typedOnce(occ, name, aLines);
   // each occurrence's new name: `to`, or (from the definition) `before` for those before it
   const target = new Map<Occurrence, string>();
   let prefix: { line: number; text: string } | null = null;
@@ -1612,7 +1612,6 @@ export function renameInCell(source: string, name: string, to: string, opts: { m
       // (a statement after the prologue on its logical line, `"doc"; print(x)`,
       // maybe after a `\`: the line is split there, REACT-5EE9-1, D2C5-2)
       if (last && next && next.lineno <= end) {
-        if (aLines[next.lineno - 1] !== source.split("\n")[next.lineno - 1]) return null; // (Sage, preparsed differently)
         marker = { after: next.lineno, text: initLine(to, old), split: byteSlice(aLines[next.lineno - 1], 0, next.col_offset).length };
       } else marker = { after: end, text: initLine(to, old) };
     }
@@ -1641,80 +1640,43 @@ export function renameInCell(source: string, name: string, to: string, opts: { m
   // (whether a function's or a statement's annotation holds it, at any depth)
   const inAnnotation = (o: Occurrence) => o.path.some(([n, k]) => (n._type === "AnnAssign" && k === "annotation") || ((n._type === "FunctionDef" || n._type === "AsyncFunctionDef") && (k === "annotations" || k === "returns")));
   if (future && occ.some((o) => target.get(o) !== name && inAnnotation(o))) return null;
-  // (Sage: the line as preparsed is not the line as written)
-  if (opts.mode === "sage" && occ.some((o) => annotated(o)?.value && target.get(o) !== name)) return null;
-  if (occ.some((o) => o.maybe && target.get(o) !== name)) return null;
+  if (occ.some((o) => (o.maybe || o.made) && target.get(o) !== name)) return null;
   occ = occ.filter((o) => target.get(o) !== name);
   if (!occ.length && !prefix && !marker) return source;
   if (occ.some((o) => o.alias === null && target.get(o) !== name)) return null;
   const lines = source.split("\n");
-  // positions in the original source: the same for Python; for Sage, the
-  // k-th occurrence of the name on a line, as a whole word outside strings
-  // and comments, if the counts agree
   const byLine = new Map<number, Occurrence[]>();
   for (const o of occ) (byLine.get(o.line) ?? byLine.set(o.line, []).get(o.line)!).push(o);
   // (insertions at the end of an annotated assignment, on its last line:
   // below; that line is rewritten too)
   const extra = new Map<number, [number, number, string][]>();
-  if (opts.mode !== "sage") {
-    for (const o of occ) {
-      const st = annotated(o);
-      if (!st?.value) continue;
-      const endText = lines[st.end_lineno - 1];
-      if (endText === undefined || st.annotation.lineno !== o.line || st.annotation.end_lineno !== o.line) return null;
-      const at = byteSlice(endText, 0, st.end_col_offset).length;
-      (extra.get(st.end_lineno) ?? extra.set(st.end_lineno, []).get(st.end_lineno)!).push([at, at, `; ${name}: ${byteSlice(lines[o.line - 1], st.annotation.col_offset, st.annotation.end_col_offset)}`]);
-      if (!byLine.has(st.end_lineno)) byLine.set(st.end_lineno, []);
-    }
+  for (const o of occ) {
+    const st = annotated(o);
+    if (!st?.value) continue;
+    const endText = lines[st.end_lineno - 1];
+    if (endText === undefined || st.annotation.lineno !== o.line || st.annotation.end_lineno !== o.line) return null;
+    const at = byteSlice(endText, 0, st.end_col_offset).length;
+    (extra.get(st.end_lineno) ?? extra.set(st.end_lineno, []).get(st.end_lineno)!).push([at, at, `; ${name}: ${byteSlice(lines[o.line - 1], st.annotation.col_offset, st.annotation.end_col_offset)}`]);
+    if (!byLine.has(st.end_lineno)) byLine.set(st.end_lineno, []);
   }
-  // (Sage: the spans in the cell as written and as preparsed, each line's)
-  const origSpans = opts.mode === "sage" ? wordSpans(source, name) : null, anaSpans = opts.mode === "sage" ? wordSpans(aLines.join("\n"), name) : null;
   for (const [ln, os] of byLine) {
     const text = lines[ln - 1];
     if (text === undefined) return null;
-    let spans: [number, number][] = [];
     const reps: [number, number, string][] = [];
-    if (opts.mode === "sage") {
-      if (aLines.length !== lines.length) return null;
-      const orig = origSpans![ln - 1], ana = anaSpans![ln - 1];
-      const targets = new Set(os.map((o) => target.get(o)));
-      if (orig.length !== ana.length) {
-        // the preparser added occurrences (`K.<a> = ...` is `K = ...; (a,) =
-        // K._first_ngens(1)`): if they all get the same name, every one on
-        // the line as written does (there are no others to keep); only on such
-        // a line: elsewhere the scan missed one, and renaming the others would
-        // leave it reading the old value (`[1..r]`, #5499 review)
-        if (targets.size !== 1 || os.some((o) => o.alias) || ana.length !== os.length || !/\.\s*</.test(text)) return null;
-        reps.push(...orig.map(([a, b]) => [a, b, [...targets][0]!] as [number, number, string]));
-        os.length = 0;
-      } else {
-        // (each span's byte column, in one pass: not a slice from the line's start per occurrence, quadratic on a
-        // line of many, #5499 review)
-        const aText = aLines[ln - 1], at = new Map<number, number>();
-        let col = 0, from = 0;
-        ana.forEach(([s], i) => { col += bytesLen(aText.slice(from, s)); from = s; at.set(col, i); });
-        spans = os.map((o) => {
-          const i = at.get(o.col);
-          return i === undefined ? null : orig[i];
-        }).filter((x): x is [number, number] => x !== null);
-        if (spans.length !== os.length) return null;
-      }
-    } else {
-      spans = os.map((o) => [byteSlice(text, 0, o.col).length, byteSlice(text, 0, o.end).length]);
-      // (`x: int = v`: the key stays x, the value goes to the new name,
-      // assigned first as Python does: `xʹ2 = v; x: int`, from the `=` itself,
-      // so the value keeps its grouping, REACT-EA5D-1, 2)
-      for (let i = 0; i < os.length; i++) {
-        const st = annotated(os[i]);
-        if (!st?.value) continue;
-        const annEnd = byteSlice(text, 0, st.annotation.end_col_offset).length;
-        const eq = /^[\s)]*=/.exec(text.slice(annEnd));
-        if (!eq) return null;
-        const end = annEnd + eq[0].length;
-        if (os.some((o, j) => j !== i && spans[j][0] < end && spans[j][1] > spans[i][0])) return null;
-        reps.push([spans[i][0], end, `${target.get(os[i])} =`]);
-        spans[i] = [-1, -1];
-      }
+    const spans: [number, number][] = os.map((o) => [byteSlice(text, 0, o.col).length, byteSlice(text, 0, o.end).length]);
+    // (`x: int = v`: the key stays x, the value goes to the new name,
+    // assigned first as Python does: `xʹ2 = v; x: int`, from the `=` itself,
+    // so the value keeps its grouping, REACT-EA5D-1, 2)
+    for (let i = 0; i < os.length; i++) {
+      const st = annotated(os[i]);
+      if (!st?.value) continue;
+      const annEnd = byteSlice(text, 0, st.annotation.end_col_offset).length;
+      const eq = /^[\s)]*=/.exec(text.slice(annEnd));
+      if (!eq) return null;
+      const end = annEnd + eq[0].length;
+      if (os.some((o, j) => j !== i && spans[j][0] < end && spans[j][1] > spans[i][0])) return null;
+      reps.push([spans[i][0], end, `${target.get(os[i])} =`]);
+      spans[i] = [-1, -1];
     }
     // (with the occurrence's replacement: `x as to` for an import of x)
     reps.push(...spans.flatMap(([s, e], i) => { if (s < 0) return []; const t = target.get(os[i])!; return [[s, e, os[i].alias ? `${os[i].alias} as ${t}` : t] as [number, number, string]]; }), ...(extra.get(ln) ?? []));
@@ -1734,63 +1696,27 @@ export function renameInCell(source: string, name: string, to: string, opts: { m
   try {
     const check = maskMagics(result, null);
     if (check === null) return null;
-    parse(opts.mode === "sage" ? preparse(check) : check, "exec");
+    rawParse(check, "exec", { sage });
   } catch {
     return null;
   }
   return result;
 }
 
-// The spans of `name` as a whole word in each line of a cell (by line, from
-// the line's start), outside strings and comments and not as an attribute
-// (`.name`; but `[1..name]`, Sage's range, reads it); in an f-string's (or
-// t-string's) replacement fields too, which are code (`f"{x!r:>{w}}"`, `{{`
-// and `}}` being text, and PEP 701's nested quotes, `f"{d["k"]}"`), #5499.
-// (The whole cell at once: a line may start inside a triple-quoted string.)
-function wordSpans(text: string, name: string): [number, number][][] {
-  const found: [number, number][] = [], scan = new PyScanner();
-  for (let i = 0; i < text.length;) {
-    const from = i;
-    i = scan.step(text, i);
-    // (a conversion's r or s, f"{x!r}", is no name)
-    if (scan.token === "code" && !(scan.top.k === "field" && scan.top.past)) scanCode(text, from, i, name, found);
-  }
-  const out: [number, number][][] = [[]];
-  let start = 0, k = 0;
-  for (let j = 0; j <= text.length; j++) {
-    for (; k < found.length && found[k][0] < j; k++) out[out.length - 1].push([found[k][0] - start, found[k][1] - start]);
-    if (text[j] === "\n") { out.push([]); start = j + 1; }
+// The occurrences in a Sage cell that stand in its text, each once: `R.<x> = v` reads R again where it was bound, for the
+// `R._first_ngens(1)` it stands for, which follows the typed R.  Any other read made up by Sage's syntax (`made`: of
+// RealNumber by `1.5`, of var by `f(x) = ...`) has no letters of its own to rename.
+function typedOnce(occ: Occurrence[], name: string, lines: string[]): Occurrence[] {
+  const seen = new Set<string>(), out: Occurrence[] = [];
+  for (const o of occ) {
+    // (alias null: not found in the text, and refused)
+    if (o.alias === null) { out.push(o); continue; }
+    const text = byteSlice(lines[o.line - 1] ?? "", o.col, o.end), at = `${o.line}:${o.col}`;
+    // (an identifier is read NFKC normalized, and may be typed otherwise)
+    if (text !== name && text.normalize("NFKC") !== name) { out.push({ ...o, made: true }); continue; }
+    if (!seen.has(at)) { seen.add(at); out.push(o); }
   }
   return out;
-}
-
-// (names of any script; a number's digits and letters, `0x1f`, `1e5`, `2j`,
-// are not names, and its `.` is not one before another: `1..n`)
-const WORD = /[\p{L}_][\p{L}\p{N}\p{Mn}\p{Mc}_]*/uy, NUMBER = /\d(?:\w|\.(?!\.))*/y, KWARG = /[ \t]*=(?!=)/y;
-
-// wordSpans' scan of a run of code, [i, end), with no string, comment or bracket in it.
-function scanCode(line: string, i: number, end: number, name: string, out: [number, number][]) {
-  while (i < end) {
-    WORD.lastIndex = i;
-    const w = WORD.exec(line);
-    if (w) {
-      const to = i + w[0].length;
-      KWARG.lastIndex = to;
-      // (not a string's prefix, an attribute, nor a keyword argument: f(name=...))
-      if (w[0] === name && !((line[to] === "'" || line[to] === '"') && stringPrefix(line, to)) && (line[i - 1] !== "." || line[i - 2] === ".") &&
-        !(KWARG.test(line) && /[(,]/.test(line[before(line, i)]))) out.push([i, to]);
-      i = to;
-      continue;
-    }
-    NUMBER.lastIndex = i;
-    i = NUMBER.test(line) ? NUMBER.lastIndex : i + 1;
-  }
-}
-
-// The index of the last character before `i` that is not a space or a tab (-1 if none).
-function before(line: string, i: number): number {
-  while (--i >= 0 && (line[i] === " " || line[i] === "\t"));
-  return i;
 }
 
 /**
@@ -1850,8 +1776,7 @@ export function renameRedefinitions(
   for (const c of cells) {
     if (c.defines && seen) {
       const to = fresh();
-      // its reads before its definition are of the previous name (one pass: a Sage
-      // cell is mapped back through the preparser by the original name)
+      // its reads before its definition are of the previous name (one pass)
       let code = renameInCell(c.code, name, to, { mode, octave, rebound, from: "definition", types, ...(current === name ? {} : { before: current }) });
       if (code === null) return null;
       if (code === c.code && mode === "sage") code = renameVar(c.code, name, to, current, types);
@@ -1880,7 +1805,7 @@ export function renameRedefinitions(
 // or a shell line (or is a cell magic's), which may bind anything.
 function notebookTrees(codes: string[], mode: Mode): any[] | null {
   const trees: any[] = [];
-  const tree = (code: string): any => { try { return parse(mode === "sage" ? preparse(code) : code, "exec"); } catch { return null; } };
+  const tree = (code: string): any => { try { return rawParse(code, "exec", { sage: mode === "sage" }); } catch { return null; } };
   for (const code of codes) {
     // (a `%` line continuing an expression or in a string is Python's, not a magic: only a cell Python cannot read as
     // written but can with its magics masked has them, #5497 review 3)
@@ -1966,6 +1891,8 @@ function varCallsHidden(tree: any, name: string, text: string, scanned: number):
       for (const k of Object.keys(x)) if (k !== "_type" && k !== "body") visit(x[k]);
       return;
     }
+    // (the var() of `f(x) = ...` isn't typed)
+    if (x._type === "Expr" && x.silent) return;
     if (x._type === "Call" && x.func?._type === "Name" && x.func.id === "var") {
       const args = [...(x.args ?? []), ...(x.keywords ?? []).filter((k: any) => k.arg === "name" || k.arg == null).map((k: any) => (k.arg == null ? { _type: "Starred" } : k.value))];
       const read = args.map(strings);
@@ -2014,7 +1941,7 @@ function unescapePy(s: string): string {
 function bindsVar(code: string): boolean {
   let tree: any;
   try {
-    tree = parse(preparse(code), "exec");
+    tree = rawParse(code, "exec", { sage: true });
   } catch {
     return false;
   }
@@ -2143,23 +2070,23 @@ const isStmt = (n: any) => STATEMENTS.has(n._type);
 // - a string or identifier spells a new name, `xʹ2` (after NFKC: `ｘʹ2` is the same name) (5, 7, 18);
 // - it reaches globals where the name is not a local (`globals()`, `vars()`, `locals()`, `eval`, `exec`, a
 //   `__dict__` or `__globals__`, `__main__`, `sys.modules`) and has a string naming it (8);
-// - Sage: a symbolic function's definition `f(x) = ...` binds x itself, by var (11).
+// - Sage: it binds the name by a var() that the rewrite cannot give targets, or as an argument of `f(x) = ...`.
 // Python and Sage only: MATLAB's renamer is its own.
 function renameUnsafe(code: string, name: string, mode: Mode, reached = true, taken: Set<string> = new Set()): boolean {
   if (mode !== "python" && mode !== "sage") return false;
   let tree: any;
   // (line magics masked, as the rewrite masks them: a cell with one is read too, Codex round 1 on #6380; only when the
   // cell does not parse as written: a `%` line inside a string is the string's, Codex round 2)
-  const pre = (c: string) => (mode === "sage" ? preparse(c) : c);
-  let parsed = pre(code);
+  const sage = mode === "sage";
+  let parsed = code;
   try {
     try {
-      tree = parse(parsed, "exec");
+      tree = rawParse(parsed, "exec", { sage });
     } catch (e) {
       const masked = maskMagics(code, null);
       if (masked === null || masked === code) throw e;
-      parsed = pre(masked);
-      tree = parse(parsed, "exec");
+      parsed = masked;
+      tree = rawParse(parsed, "exec", { sage });
     }
   } catch {
     return false;
@@ -2258,11 +2185,9 @@ function renameUnsafe(code: string, name: string, mode: Mode, reached = true, ta
   // (a cell above the second definition keeps the name: what it reaches by a string is the first definition's, Codex
   // round 1 item 5)
   if (spelled || (reached && (unsafe || (callsGlobals && namedAnywhere)))) return true;
-  if (mode === "sage" && reached) {
-    for (const m of preparse(code).matchAll(/(?:^|;)[ \t]*__tmp__\s*=\s*var\(\s*"([^"]*)"\s*\)/gm)) if (m[1].split(/[\s,]+/).includes(name)) return true;
-    // (a var() call naming it in a string the text scan cannot read (r'x', '\170', '''x''', '' 'x'): its string read
-    // from the tree, as Python reads it; more such calls than the scan found are calls it would leave to bind the
-    // name itself, #5629 1)
+  if (sage && reached) {
+    // (`f(x) = ...` binds x by its var(), which has no targets to rename)
+    if (argumentNames(tree).has(name)) return true;
     if (varCallsHidden(tree, name, parsed, varCalls(code, name).length)) return true;
   }
   return false;

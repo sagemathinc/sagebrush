@@ -1,11 +1,10 @@
-// A file's room: what one Python or Sage file holds, from a real parse (pyparse, CPython's own grammar; Sage's
-// preparser first for .sage), as a space of its own.  Its objects: each top-level function, each class (entered in
+// A file's room: what one Python or Sage file holds, from a real parse (pyparse, CPython's own grammar; with
+// Sage's syntax for .sage), as a space of its own.  Its objects: each top-level function, each class (entered in
 // turn: its methods), each run of other top-level code, and each imported module (a portal on the wall).  Its links
 // are the file's own references, read from the parse: a function that calls another, or uses a constant defined in a
 // block, or a class's base.  Laid out by roomlayout.js: what calls stands above what it calls.
 //   pythonRoom(text, { path, sage, scope })  -> a sagebrush-space (scope: a class's name, for that class's room)
-import { parse } from "../../../pyparse/src/index.ts";
-import { preparse } from "../../../src/sagepre.ts";
+import { argumentNames, rawParse } from "../../../src/sage-tree.ts";
 import { layered } from "./roomlayout.ts";
 import { checkSpace, utf8Bytes, ROOM_TEXT } from "./read.ts";
 
@@ -59,6 +58,7 @@ function refsOf(nodes) {
       if (f?._type === "Name") calls.add(f.id);
       else if (f?._type === "Attribute" && f.value?._type === "Name") calls.add(f.value.id + "." + f.attr);
     } else if (n._type === "arg") binds.add(n.arg);
+    else if (n.silent) for (const x of argumentNames(n)) binds.add(x); // (Sage's f(x) = x^2 binds x)
     else if (isDef(n) || n._type === "ClassDef") binds.add(n.name);
   });
   return { loads, attrs, calls, binds };
@@ -79,18 +79,12 @@ function flat(body) {
 }
 const containsDef = (s) => [s.body, s.orelse, s.finalbody, ...(s.handlers ?? []).map((h) => h.body)].some((b) => (b ?? []).some((x) => isDef(x) || x._type === "ClassDef" || x._type === "Import" || x._type === "ImportFrom"));
 
-// (Sage's preparser rewrites each `..` range by scanning the file around it again, so its time grows as the number of
-//  `..` times the file's length: a Sage file whose product is over this isn't preparsed, and isn't entered. A
-//  temporary bound, until the preparser rewrites ranges in one pass)
-export const ELLIPSIS_BUDGET = 5e7;
-export function parsePython(text, { sage = false } = {}) {
-  if (sage && (text.split("..").length - 1) * utf8Bytes(text) > ELLIPSIS_BUDGET) throw new Error("it's too long to enter here");
-  // (Sage's preparser lengthens a file (R.<x> = QQ[] becomes R = QQ[('x',)]; (x,) = R._first_ngens(1)): what is
-  //  parsed is held to ROOM_TEXT too)
-  const code = sage ? preparse(text) : text;
-  if (utf8Bytes(code) > ROOM_TEXT) throw new Error("it's too long to enter here");
+// (the parse; what a file holds is read from the text as typed, its lines and columns too.  `file`: a file's numbers are
+//  made at its top, so V.<a,b> = QQ^2 is right in a .sage file and not in a cell)
+export function parsePython(text, { sage = false, file = false } = {}) {
+  if (utf8Bytes(text) > ROOM_TEXT) throw new Error("it's too long to enter here");
   try {
-    return parse(code, "exec", { sage });
+    return rawParse(text, "exec", { sage, file });
   } catch (e) {
     const i = e?.info;
     throw new Error(i ? `${i.type}: ${i.msg} (line ${i.lineno})` : String(e?.message ?? e));
@@ -98,7 +92,7 @@ export function parsePython(text, { sage = false } = {}) {
 }
 
 export function pythonRoom(text, { path = "", sage = /\.sage$/.test(path), scope = null } = {}) {
-  const tree = parsePython(text, { sage });
+  const tree = parsePython(text, { sage, file: true });
   const src = text.split("\n");
   const lang = sage ? "sage" : "python";
   // (an object's own lines, its decorators included, without the indentation it shares)
@@ -305,6 +299,7 @@ export function cellNames(code, { sage = false } = {}) {
     if (n._type === "Name") (n.ctx?._type === "Store" || n.ctx?._type === "Del" ? binds : loads).add(n.id);
     if (n._type === "Import" || n._type === "ImportFrom") for (const al of n.names) if (al.name !== "*") binds.add(al.asname ?? al.name.split(".")[0]);
     if (n._type === "ExceptHandler" && n.name) binds.add(n.name);
+    if (n.silent) for (const x of argumentNames(n)) binds.add(x); // (Sage's f(x) = x^2 binds x)
     if (n._type === "AugAssign" && n.target?._type === "Name") loads.add(n.target.id); // (x += 1 reads x)
   });
   // (statement by statement: a read is the cell's use unless an earlier statement of the cell bound it, so

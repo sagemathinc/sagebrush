@@ -5,7 +5,7 @@
 // matching ranks first, as the box ranks; then what matches the most words (a plural matching its singular, "count"
 // matching "number"), so a query in the model's own words still finds something.
 import { docHead, docStatus, docWords, prepareIndex, type DocEntry } from "../../docsearch";
-import { mapCode, preparse } from "../../../src/sagepre";
+import { preparseText } from "../../../pyparse/src/sage-text";
 
 const SYN: Record<string, string[]> = { count: ["number of"], number: ["count"], how: [], many: ["number of"], graph: ["plot"], plot: ["graph"], draw: ["plot"], list: ["range"], picture: ["figure"], image: ["figure"], save: ["savefig"], solve: ["solve", "roots"], root: ["roots"] };
 const stems = (w: string) => [...new Set([w, w.replace(/(ies)$/, "y"), w.replace(/(es|s)$/, ""), ...(Object.hasOwn(SYN, w) ? SYN[w] : [])].filter((x) => x.length >= 2))];
@@ -53,11 +53,11 @@ function score(e: DocEntry, words: string[], query: string): [number, number] {
   return [n, exact + total + (10 * inSummary) / words.length + (e.name.includes(".") && e.lang === "sage" ? 0 : 4)];
 }
 
-/** A Sage example as run_python runs it (plain Python): Sage's own syntax written as the Python it stands for, outside
- *  strings: ^ is **, 1/2 and 2^-3 exact, and what Sage's preparser rewrites (R.<x> = QQ[], 1.5, [1..5], f(x) = x^2). */
+/** A Sage example as Python that runs in a Python session, where nothing is rewritten: `**` for `^`, `^` for `^^`,
+ *  QQ(1)/2 for 1/2 and QQ(2)**-3 for 2^-3 (Python's are 0.5 and 0.125), whole numbers as typed, the rest
+ *  of Sage's syntax as its calls. */
 export function pyExample(code: string): string {
-  return preparse(mapCode(code, (c) =>
-    c.replace(/\^\^|\^/g, (m) => (m === "^^" ? "^" : "**")).replace(/(?<![\w.]|\*\*\s*)(\d+)(?=\s*\/(?!\/)\s*\d)/g, "QQ($1)").replace(/(?<![\w.])(\d+)(?=\s*\*\*\s*-)/g, "QQ($1)")));
+  return preparseText(code, { python: true });
 }
 /** An example's code at most this long is shown (never cut: a part of it doesn't run, or gives something else); of what
  *  it gives, the first line, at most this much. */
