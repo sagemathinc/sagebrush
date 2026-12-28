@@ -30,7 +30,7 @@ import { locations } from "../../workspace/locations";
 import { NOT_SENT, unsentShown } from "./first-paint";
 import { kindOf } from "../../workspace/paths";
 import { hooks, saysWaits } from "./hooks";
-import { bringChat, fileMode, leaveFiles, placeMoves, syncPlaceUrl, toHomeUnsaved } from "./home";
+import { bringChat, fileMode, leaveFiles, boardPlace, placeMoves, syncPlaceUrl, toHomeUnsaved } from "./home";
 import { over, ran } from "./left";
 import { CLAUDE_MODELS } from "./linux-frame";
 import { callerOf, linkOf, onOurs, openLink, ourHosts, type HostLink, whyAway } from "./host-live";
@@ -48,7 +48,7 @@ import { afterReload, before, draftsPending, dropDraft, dropOwnEarly, earlyDraft
 import { listPlace, renderSidebar } from "./sidebar";
 import { betterTitle, titleFrom } from "../../workspace/agent-chat/title";
 import { answersIn, bar, forgetAnswers, mountQuestions, openOf, show as showQuestions, sync as syncQuestions } from "./questions";
-import { LINUX_PROTO, delegateUi, draftOf, editor, hosts, openArtifact, setHostAgents, setOpenArtifact } from "./state";
+import { LINUX_PROTO, delegateUi, draftOf, editor, hosts, openArtifact, paneChanges, setHostAgents, setOpenArtifact } from "./state";
 import type { TabArt } from "./tabs";
 import { renderHeader } from "./header";
 import { openHostShell } from "./host-term";
@@ -790,12 +790,29 @@ function oneTabEach(t: Thread) {
 }
 const outside = (l: Live, a: Artifact) => { if (!a.body) { a.kind = "markdown"; a.body = `This file is on ${l.record.name}, outside the files it shares with this browser. Ask the agent there for a copy in its home folder to open it here.`; } };
 const unplaced = new WeakMap<Artifact, string>();
+// A chat shown before its files arrive. Keep the choice through a broken connection, but only
+// until another view or a file is chosen, even if the person closes it again before the reply.
+let firstPane: { chat: string; place: number; pane: number } | null = null;
+let paneChat = "";
+function waitForPane(t: Thread) {
+  if (paneChat === t.id) return;
+  paneChat = t.id;
+  firstPane = !fileMode && !boardPlace.on && delegateUi?.showing() == null && isHostChat(t.id) && !t.artifacts.length && openArtifact === null && !hostOf(t.id)?.chats.lastOf(t.id)
+    ? { chat: t.id, place: placeMoves(), pane: paneChanges } : null;
+}
+function firstFiles(t: Thread) {
+  const wanted = firstPane;
+  if (wanted?.chat !== t.id) return;
+  firstPane = null;
+  if (t.id === state.current && !fileMode && !boardPlace.on && wanted.place === placeMoves() && wanted.pane === paneChanges) setOpenArtifact(lastOpen(t));
+}
 /** A chat changed: its files are the host's, a new one of the running turn is shown, and it's drawn if it's the one shown. */
 function drawn(l: Live, id: string) {
   const t = l.chats.thread(id);
   if (!t) return;
   placed(l, t);
-  const had = arts.get(id), turn = runningTurn(t);
+  const had = firstPane?.chat === id ? undefined : arts.get(id), turn = runningTurn(t);
+  if (!l.chats.problem(id)) firstFiles(t);
   arts.set(id, new Set(t.artifacts.map(seenAs)));
   if (had && turn && id === state.current && !fileMode) { const a = t.artifacts.findLast((x) => !had.has(seenAs(x)) && x.turn_id === turn.turn_id); if (a) setOpenArtifact(a.id); }
   keep(l, id);
@@ -835,7 +852,7 @@ async function loadIt(l: Live, id: string) {
       if (!sameMarks(l.chats.thread(id)?.reader, marksKept.get(id))) mark(l, id);
       if (late) keep(l, id);
       if (up && id === state.current) {
-        if (openArtifact === null && !fileMode) setOpenArtifact(lastOpen(current()));
+        if (k.thread.artifacts.length) firstFiles(current());
         renderAll();
         if (!late && !past.thread()) toPlace(id);
       }
@@ -1796,6 +1813,7 @@ if (typeof window !== "undefined" && uiNext()) {
   });
   // (a chat there has no notes: none offered)
   hooks.threadRender.push((t) => { const n = document.querySelector<HTMLElement>("#note"); if (n) n.hidden = drafts.has(t.id) || !!hostOf(t.id); });
+  hooks.threadRender.push(waitForPane);
   hooks.threadRender.push((t) => { if (!up) { up = true; queueMicrotask(() => { goWanted(); saySought(); }); } asks(t); });
   // A reload can interrupt a write begun on pagehide. Start
   // keeping the newly opened file now, after renderArtifacts reopens a closed tab.
