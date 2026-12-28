@@ -172,8 +172,8 @@ type Did = { changes: Change[]; rename?: { from: string; to: string; dirs: strin
  *  nobody else has changed it (`made`: the file as its last write left it); never what is in
  *  `lacks` (a rename that wasn't kept: it's there still, and Python has it no more). */
 type Has = { all: boolean; given: Tree; made: Map<string, Made>; lacks: Set<string> };
-/** What a cell's code has done at a path since the cell began. `theirs`: a file was there then, or another has changed it or
- *  been given it since; else it's the cell's own, one it makes for itself: of its rounds, made and deleted, only the last is
+/** What a cell's code has done at a path since the cell began. `theirs`: a file was there then, or another has changed it
+ *  since; else it's the cell's own (another notebook may have been shown it), one it makes for itself: of its rounds, made and deleted, only the last is
  *  in Trash (`trash`: that one). `gone`: its last change there leaves no file. */
 type Touched = { theirs: boolean; gone: boolean; trash?: any };
 type Queued = Did & { bytes: number; /** of a file: what its cell has done there, as it was then */ cell?: Touched; /** …nobody had the file then but that cell's code */ alone?: boolean; /** of a deletion: the write right before it (`at`), its own */ before?: number; /** of a write: no file was there */ anew?: boolean; /** its Python's own number for it */ told?: number; /** which of all changes it is; `n`: the same, once begun or failed */ at: number; n?: number; /** of a rename: the files that are kept */ kept?: Set<string>; /** what its Python had been given and hadn't read yet as its code did this */ crossed?: Map<string, Sent>; has: Has; may(): boolean; from: Interp; /** whether it may read there, or below, now */ reach(path: string): boolean; refused(): void; unread(path: string, move: boolean): void; say(t: string): void };
@@ -196,6 +196,10 @@ const same = (m: Made | undefined, e: any) => !!m && !!e && !e.remote && m.fid =
 const has = (h: Has, p: string, e: any) => told(h, p) || (!h.lacks.has(p) && same(h.made.get(p), e));
 /** Whether a change that waits is of what is at `p`. */
 const touches = (q: Did, p: string) => q.changes.some((c) => c.path === p) || (!!q.rename && (within(p, q.rename.from) || within(p, q.rename.to))) || (!!q.folder && within(p, q.folder.path));
+/** The names that a rename or a folder's change is of, with all below them. */
+const names = (d: Did) => (d.rename ? [d.rename.from, d.rename.to] : d.folder ? [d.folder.path] : []);
+/** Whether `f` says so of `p`, or of a folder it is in. */
+const upTo = (p: string, f: (p: string) => boolean): boolean => { for (; ; p = parentOf(p)) { if (f(p)) return true; if (p === "/") return false; } };
 const nameIt = (d: Did) => d.rename?.from ?? d.folder?.path ?? d.changes[0].path;
 /**
  * The files as the interpreters have them: what changes in the workspace (this page's, another tab's, sync's) is given to
@@ -213,9 +217,10 @@ class Shared {
   /** Written and deleted again before it could be saved, and let go for want of room: said, once for each. */
   private readonly dropped = new Set<string>();
   private bytes = 0;
-  /** How many changes of each path wait; and which of all are renames or folders' changes. */
-  private readonly waiting = new Map<string, number>();
-  private readonly moves = new Set<Queued>();
+  /** The paths that the waiting changes are of: how many, and which cells' (each one's Python, and how many). Those of renames
+   *  and folders' changes, which are of all below too: how many, by their names. */
+  private readonly waiting = new Map<string, { n: number; cells: Map<Touched, { has: Has; n: number }> }>();
+  private readonly moves = new Map<string, number>();
   /** With more changes waiting than this, room is made. */
   private many = CHANGES_MAX;
   /** What each interpreter's code has done in the cell it runs, by path. */
@@ -293,9 +298,9 @@ class Shared {
     const c = this.cells.get(h) ?? this.cells.set(h, new Map()).get(h)!, is = c.get(path);
     if (is) return is;
     // (its own deletion of an earlier cell's still waits: no file is there, as its code has it)
-    const l = this.latest.get(path) ?? (this.waiting.has(path) ? null : this.now), changing = !!this.unread.get(h)?.has(path) || [...this.pending.keys()].some((p) => within(path, p));
+    const l = this.latest.get(path) ?? (this.waiting.has(path) ? null : this.now), changing = !!this.unread.get(h)?.has(path) || upTo(path, (p) => this.pending.has(p));
     const gone = !changing && l?.has === h && !l.rename && !l.folder && l.changes[0].path === path && l.changes[0].data === null && !l.crossed?.has(path);
-    const some = !gone && (changing || this.known.has(path) || this.waiting.has(path) || [...this.moves, ...(this.now ? [this.now] : [])].some((q) => touches(q, path)));
+    const some = !gone && (changing || this.known.has(path) || this.waiting.has(path) || upTo(path, (p) => this.moves.has(p)) || (!!this.now && touches(this.now, path)));
     const t: Touched = { theirs: some, gone: !some };
     c.set(path, t);
     return t;
@@ -307,16 +312,28 @@ class Shared {
       if (at) at.theirs = true;
       if (c && below) for (const [p, t] of c) if (within(p, path)) t.theirs = true;
     }
+    // (nor what a cell that has ended did there, still waiting)
+    const { now } = this;
+    if (now?.cell && now.has !== but && (below ? within(now.changes[0].path, path) : now.changes[0].path === path)) now.cell.theirs = true;
+    for (const w of below ? [...this.waiting].filter(([p]) => within(p, path)).map(([, w]) => w) : [this.waiting.get(path)]) for (const [t, { has }] of w?.cells ?? []) if (has !== but) t.theirs = true;
   }
   private enqueue(q: Queued) {
     this.queue.set(q.at, q);
     this.bytes += q.bytes;
-    if (q.rename || q.folder) this.moves.add(q); else { const { path } = q.changes[0]; this.waiting.set(path, (this.waiting.get(path) ?? 0) + 1); }
+    this.index(q, 1);
   }
   private dequeue(q: Queued) {
     if (!this.queue.delete(q.at)) return;
     this.bytes -= q.bytes;
-    if (q.rename || q.folder) this.moves.delete(q); else { const { path } = q.changes[0], n = this.waiting.get(path)! - 1; if (n) this.waiting.set(path, n); else this.waiting.delete(path); }
+    this.index(q, -1);
+  }
+  private index(q: Queued, d: 1 | -1) {
+    for (const p of names(q)) { const n = (this.moves.get(p) ?? 0) + d; if (n) this.moves.set(p, n); else this.moves.delete(p); }
+    for (const { path } of q.changes) {
+      const w = this.waiting.get(path) ?? this.waiting.set(path, { n: 0, cells: new Map() }).get(path)!, c = q.cell && (w.cells.get(q.cell) ?? { has: q.has, n: 0 });
+      if (!(w.n += d)) this.waiting.delete(path);
+      if (c) { if ((c.n += d)) w.cells.set(q.cell!, c); else w.cells.delete(q.cell!); }
+    }
   }
   /** What `from`'s code did, to be kept: after all it did before. */
   keep(did: Did, o: Pick<Queued, "has" | "may" | "from" | "reach" | "refused" | "unread" | "say">) {
@@ -326,13 +343,13 @@ class Shared {
     if (unread?.size) q.crossed = new Map(unread);
     // (what a rename or a folder's change moves is what was there: nothing after it takes the place of what waits before it)
     if (!file) this.latest.clear();
-    // (a file that was there before the cell, and is moved away by it, was not its own)
-    if (did.rename && !did.rename.dirs.length) this.touchedBy(o.has, did.rename.from);
-    if (did.rename) for (const p of [did.rename.from, did.rename.to]) {
-      this.notAlone(p, o.has);
-      // (its own: what was at the old name isn't there any more, and what comes to the new one was made elsewhere)
-      for (const [x, t] of this.cells.get(o.has) ?? []) if (within(x, p)) { if (p === did.rename.from && !did.rename.dirs.length) t.gone = true; else t.theirs = true; }
-      if (p === did.rename.to) this.touchedBy(o.has, p).theirs = true;
+    if (did.rename) {
+      const { from, to } = did.rename, whole = did.rename.dirs.length > 0;
+      for (const p of [from, to]) this.notAlone(p, o.has, whole);
+      // (its own: what was at the old name isn't there any more, and what comes to the new one was made elsewhere. A file that
+      //  was there before the cell, and is moved away by it, was not its own)
+      if (!whole) { this.touchedBy(o.has, from).gone = true; this.touchedBy(o.has, to).theirs = true; }
+      else for (const [x, t] of this.cells.get(o.has) ?? []) if (within(x, from) || within(x, to)) t.theirs = true;
     }
     // (one that waits is replaced only by a later write of the same Python to the same file, if nobody else's change of it came
     //  between them. All else is kept in turn, as it would be had nothing kept it waiting: a deletion comes after what was
@@ -468,9 +485,12 @@ class Shared {
       // (a notebook of that name isn't a file of Python's; what a rename leaves there is another's)
       if (e && e.kind !== "file") { if (q.rename) return; throw new Error(`there is a ${e.kind} of that name`); }
       if (e && !ours) throw new Unread(path, false, late ? LATE : CHANGED);
-      const put = e && await this.free(o, () => ws.remove(path, all ? undefined : e, undefined, o)).catch(all ? (err) => { if (err?.code !== "missing") throw err; } : since); // (another has deleted it: so be it)
+      const was = h.made.get(path), put = e && await this.free(o, () => ws.remove(path, all ? undefined : e, undefined, o)).catch(all ? (err) => { if (err?.code !== "missing") throw err; } : since); // (another has deleted it: so be it)
+      // (by the file itself: another tab's change may be heard of only after this)
+      if (put && q.cell && !same(was, put)) q.cell.theirs = true;
       if (put && q.alone && !q.cell!.theirs) {
-        // (its round before this one, by what it was as this cell put it there: whatever else has its name by now stays)
+        // (what is there is as this cell last wrote it, and goes there in the place of its round before: that one by what it was
+        //  as this cell put it there, whatever else has its name by now stays)
         const { trash } = q.cell!;
         q.cell!.trash = put;
         if (trash) await ws.emptyTrash([trash.path], [trash]).catch((err) => console.warn("workspace: a temporary file in Trash:", err));
@@ -483,6 +503,8 @@ class Shared {
         : e && ours ? (await ws.write(path, data, { keepEmpty: false, base: e.rev ?? 0, fid: e.fid, ...o })).entry
         : await ws.create(path, { content: data, ...o }))).catch(all ? (err) => { throw err; } : since);
       if (e && is.fid !== e.fid) anew = true;
+      // (written over what another left there: that is in its history now)
+      if (q.cell && !(e ? same(h.made.get(path), e) && is.fid === e.fid && (is.rev ?? 0) === (e.rev ?? 0) + 1 : !is.rev)) q.cell.theirs = true;
       h.lacks.delete(path);
       h.made.set(path, { fid: is.fid, rev: is.rev });
       this.known.add(path);
@@ -575,7 +597,6 @@ class Shared {
   private tellFile(q: Queued, c: Change) {
     for (const k of this.interps) if (k !== q.from) k.touched(c.path);
     for (const k of [...this.interps]) if (k !== q.from && k.sees(c.path)) {
-      if (q.cell) q.cell.theirs = true;
       this.hand(k, c.path, c.data);
       k.changed([c.path]);
     }

@@ -262,11 +262,13 @@ try {
   const over = await ask(3000);
   ok("NF-unread-append", (await out(0)).includes("PermissionError") && (await settled("/keep/log.txt", "?", 800)) === "old\n" && /trying to write log\.txt in \/keep.*there already/s.test(over ?? ""), "it adds to a file it can't read: refused in words and asked about, and the file is as it was", [await out(0), await text("/keep/log.txt"), over]);
   await esc();
-  await begin(1); await idle(); await esc(); await begin(2); await idle(); await esc();
+  // (ended: it has said something. The question may come after that)
+  const ended = async (i) => { await begin(i); await P.until(`!!(${cell(i)}.querySelector(".out")?.innerText.trim())`, 60000); await idle(); await ask(1500); await esc(); };
+  await ended(1); await ended(2);
   ok("NF-unread-write", /Error/.test(await out(1)) && /PermissionError/.test(await out(2)) && (await settled("/keep/x.txt", "?", 800)) === "theirs" && (await text("/keep/w.txt")) === "theirs", '"x" and "w" the same: no file it can\'t read is replaced', [await out(1), await out(2), await text("/keep/x.txt"), await text("/keep/w.txt")]);
-  await begin(3); await idle(); await esc();
+  await ended(3);
   ok("NF-unread-rename", /PermissionError/.test(await out(3)) && (await settled("/keep/t.txt", "n")) === "n" && (await text("/keep/log.txt")) === "old\n", "nor by a rename onto it", [await out(3), await text("/keep/t.txt"), await text("/keep/log.txt")]);
-  await begin(4); await idle();
+  await begin(4); await P.until(`!!(${cell(4)}.querySelector(".out")?.innerText.trim())`, 60000); await idle();
   const fresh = !(await P.ev(`!!${DLG}`)); await esc();
   ok("NF-unread-new", fresh && (await out(4)) === "ab" && (await settled("/keep/n2.txt", "ab")) === "ab" && (await settled("/keep/n1.txt", "c")) === "c", "a new file it makes, adds to, renames and makes again: kept, and nothing asked", [await out(4), await text("/keep/n2.txt"), await text("/keep/n1.txt")]);
   await begin(0); await ask(); await press("Allow in /keep"); await idle(); await sleep(500);
@@ -525,8 +527,7 @@ try {
     await esc();
   }
   // (a temporary file, and a journal beside the data, made and deleted over and over: the last of each in Trash; the file of an
-  //  earlier cell: each time. On a page of its own: no other notebook is given them)
-  await go();
+  //  earlier cell: each time. Other notebooks are open, which are shown each of them)
   {
     await put("/wt/temp.ipynb", nb(`open("temp/mine.txt", "w").write("early")`, `import os, time\nos.makedirs("temp", exist_ok=True)\nfor i in range(80):\n    with open("temp/log.data", "a") as d, open("temp/data-journal", "w") as j:\n        j.write(f"j{i}"); d.write(f"{i} ")\n    os.remove("temp/data-journal")\n    with open("temp/x.tmp", "w") as f: f.write(f"x{i}")\n    os.remove("temp/x.tmp")\n    time.sleep(0.004)`, `import os, time\nfor i in range(4):\n    with open("temp/mine.txt", "w") as f: f.write(f"m{i}")\n    os.remove("temp/mine.txt")\n    time.sleep(0.02)`));
     await P.ev(`window.__pageFiles.w.mkdir("/wt/temp").then(() => true, () => true)`);
