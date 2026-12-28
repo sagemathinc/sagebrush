@@ -26,11 +26,13 @@ export function mountCopyCode(toast?: (s: string) => void) {
   btn.setAttribute("aria-label", "Copy this code");
   btn.hidden = true;
   document.body.append(btn);
-  let target: HTMLElement | null = null, doneTimer = 0;
+  // (`copied`: the block just copied, whose button says so for a moment; another block's doesn't)
+  let target: HTMLElement | null = null, copied: HTMLElement | null = null, doneTimer = 0;
+  const say = (done: boolean) => { btn.innerHTML = done ? DONE_ICON : COPY_ICON; btn.title = done ? "Copied" : "Copy"; };
   const hide = () => { btn.hidden = true; target = null; };
   const show = (pre: HTMLElement) => {
     target = pre;
-    if (!doneTimer) btn.innerHTML = COPY_ICON;
+    say(pre === copied);
     btn.hidden = false;
     const r = pre.getBoundingClientRect();
     btn.style.top = `${Math.max(0, r.top + 4)}px`;
@@ -46,15 +48,21 @@ export function mountCopyCode(toast?: (s: string) => void) {
   // (it stays put over the block, so anything that moves the block hides it)
   document.addEventListener("scroll", () => { if (target) hide(); }, true);
   addEventListener("resize", () => { if (target) hide(); });
-  btn.addEventListener("pointerleave", (e) => { const to = e.relatedTarget as Node | null; if (!to || !target?.contains(to)) hide(); });
+  // (a finger lifted from the button leaves it before its click comes: a tap elsewhere hides it)
+  btn.addEventListener("pointerleave", (e) => { if (e.pointerType !== "mouse") return; const to = e.relatedTarget as Node | null; if (!to || !target?.contains(to)) hide(); });
   btn.addEventListener("click", async (e) => {
     e.preventDefault(); e.stopPropagation();
-    if (!target) return;
-    const ok = await copy(codeText(target));
+    // (the block under the button now: a message drawn again as it streams has a new one in the old one's place)
+    const r = btn.getBoundingClientRect();
+    const pre = document.elementsFromPoint(r.x + r.width / 2, r.y + r.height / 2).map((x) => x.closest<HTMLElement>(SEL)).find(Boolean) ?? (target?.isConnected ? target : null);
+    if (!pre) { hide(); toast?.("Not copied: that code has just changed. Point at it again."); return; }
+    target = pre;
+    const ok = await copy(codeText(pre));
     if (!ok) { toast?.("Couldn't copy: this browser refused the clipboard."); return; }
-    btn.innerHTML = DONE_ICON; btn.title = "Copied";
+    copied = pre;
+    say(target === pre);
     clearTimeout(doneTimer);
-    doneTimer = window.setTimeout(() => { doneTimer = 0; btn.innerHTML = COPY_ICON; btn.title = "Copy"; }, 1500);
+    doneTimer = window.setTimeout(() => { copied = null; say(false); }, 1500);
   });
   return { button: btn };
 }
