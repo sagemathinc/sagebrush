@@ -240,6 +240,17 @@ for (const why of ["went after its year", "was made in a browser that isn't thei
   ok(!names(X) && !names(Y) && !words(A).includes("x.md") && !words(B).includes("x.md"), `opened knowing of ${often} that ${why}, and ${how} elsewhere: gone in both`, [names(X), names(Y)]);
   stop();
 }
+// ---- opened again once a browser whose removal it knew of isn't the person's any more
+for (const [how, take] of [["all", (Y) => Y.clear()], ["it", (Y) => Y.remove("lite:~/a.md")]]) {
+  const { l: [A, B], h: [X, Y], rest, stop } = await pairOf(), list = (H) => H.all().map((x) => `${x.title} ${Math.round((x.at - t0) / 60_000)}`).join(), said = [];
+  Y.saw(thing("a.md")); await Y.flush(); await take(Y); await rest(); const t0 = now(), open = async (n) => { clock.ahead += 60_000; X.saw(thing(n)); await X.flush(); };
+  await open("a.md"); await open("b.md"); await A.copy.vouch(B.copy.key, false);
+  await open("a.md"); said.push(list(X)); await open("a.md"); said.push(list(X));
+  const R = await browser({ db: A.db, key: A.key }), Z = openHistory(R.copy, { name: "Device 0", now }); said.push(list(Z)); await Z.flush(); said.push(list(Z));
+  await A.copy.vouch(B.copy.key, true); const back = names(X); await open("a.md"); said.push(list(X));
+  ok(said.join(" | ") === "a.md 3,b.md 2 | a.md 4,b.md 2 | a.md 4,b.md 2 | a.md 4,b.md 2 | a.md 5,b.md 2" && back === "b.md,a.md", `a browser that removed ${how} is taken out, and a thing opened again: the last time counts, also after a reload, and once that browser is let in again`, [said, back]);
+  Z.stop(); R.copy.stop(); stop();
+}
 // ---- a removal that couldn't be written, in one of two tabs
 {
   const P = await browser(), X = openHistory(P.copy, { name: "Laptop", now }); X.saw(thing("x.md")); await X.flush();

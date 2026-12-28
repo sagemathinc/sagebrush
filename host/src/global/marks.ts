@@ -43,13 +43,13 @@ const newest = (a: Item, b: Item) => b.at - a.at || text(a.to, b.to) || text(JSO
 const lineOf = (x: Item) => (x.kind === GONE ? `${x.by ?? ""} ${x.to}` : `${dayOf(x.at)} ${x.to}`);
 /** Whether whoever opened a knew of every removal that whoever opened b did (of two removals of one tab: whether a is no earlier). */
 const knewAs = (a: Item, b: Item) => (a.kind === GONE ? (a.n ?? 1) >= (b.n ?? 1) : (a.r ?? 0) >= (b.r ?? 0) && Object.entries(b.h ?? {}).every(([who, n]) => (a.h?.[who] ?? 0) >= n));
-/** Of each thing on each day one, the newest first: the last that was opened, of those that knew of the most removals. Two
- *  that each knew of one the other didn't both stay: a removal may take the one and not the other. */
+/** Of each thing on each day one, the newest first: the last that was opened. An earlier one stays beside it where it knew
+ *  of a removal that the last didn't: that removal may take the one and not the other, or count no more. */
 export function once(l: Item[]): Item[] {
   const by = new Map<string, Item[]>();
   for (const x of [...l].sort(newest)) {
     const k = lineOf(x), had = by.get(k) ?? [];
-    if (!had.some((y) => knewAs(y, x))) by.set(k, [...had.filter((y) => !knewAs(x, y)), x]);
+    if (!had.some((y) => knewAs(y, x))) by.set(k, [...(x.kind === GONE ? had.filter((y) => !knewAs(x, y)) : had), x]);
   }
   return [...by.values()].flat().sort(newest);
 }
