@@ -24,7 +24,7 @@ import { CUT_NUDGE, EMPTY_NUDGE, LAST_REPLY, ROOM, ROOM_OWN, piOpenAI, runAgentP
 import { replyRoom, thinkingOf } from "./facts.ts";
 import { identityOf, isSmall, systemFor } from "./prompt.ts";
 import { UseSum, usageEvent } from "../../../../web/workspace/agent-chat/meters.mjs";
-import { BATCH_ONLY, errText, isBatchId, scrub, WordsError } from "./words.ts";
+import { BATCH_ONLY, CREDIT_BUSY, errText, isBatchId, scrub, WordsError } from "./words.ts";
 
 export type OpenModelOptions = {
   models: ModelStore;
@@ -322,7 +322,13 @@ export class OpenModelDriver {
     const thinking = m.provider === "openrouter" ? thinkingOf(m.facts, effort) : null;
     emit({ type: "turn_info", model: m.model.slice(0, 128), ...(thinking ? { effort: thinking.level } : {}) });
     const web = () => m.web !== false;
-    const history: Session["history"] & { shortened?: () => void } = { shortened: () => {
+    let creditWaits = 0;
+    const history: Session["history"] & { shortened?: () => void; waits?: (on: boolean) => void } = { waits: (on) => {
+      // (said while it lasts; Stop ends it like any other wait)
+      const message = `credit-${turnId}-${on ? ++creditWaits : creditWaits}`;
+      emit({ type: "message_revised", message, revision: on ? 1 : 2 });
+      if (on) emit({ type: "text_delta", message, revision: 1, text: "_Waiting for the OpenRouter account's credit: other requests hold it…_" });
+    }, shortened: () => {
       emit({ type: "message_revised", message: "history-" + turnId, revision: 1 });
       emit({ type: "text_delta", message: "history-" + turnId, revision: 1, text: "_Earlier messages were left out to fit this model’s context._" });
       delete history.shortened;
@@ -447,7 +453,7 @@ export class OpenModelDriver {
         if (r.stop === "aborted" || t.ac.signal.aborted) return t.end("interrupted");
         if (r.stop === "error") {
           const why = r.errors.at(-1) ?? "the model didn't answer";
-          const code = /credit limit|out of credits/.test(why) ? "credit_limit" : /promises not to store/.test(why) ? "no_provider" : /free version .* rate-limited/.test(why) ? "free_rate_limited" : /the key was refused/.test(why) ? "key_refused" : "open_model";
+          const code = why === CREDIT_BUSY ? "credit_busy" : /credit limit|out of credits/.test(why) ? "credit_limit" : /promises not to store/.test(why) ? "no_provider" : /free version .* rate-limited/.test(why) ? "free_rate_limited" : /the key was refused/.test(why) ? "key_refused" : "open_model";
           return t.end("error", code, why);
         }
         if (r.answer === null) {

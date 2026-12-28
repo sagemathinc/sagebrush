@@ -126,6 +126,27 @@ const chat = (m, effort) => { const c = H.chats.create("open", "t"); H.chats.set
   const when = []; script = (b) => { when.push(Date.now()); return b.max_tokens > 32_000 ? { status: 402, headers: { "retry-after": "1" }, error: { code: 402, message: "in flight", metadata: { reason: "in_flight_budget_exhausted", limit_source: "openrouter_in_flight_budget" } } } : null; };
   bs = await turn(chat(add("a/must")));
   ok(bs.length === 2 && when[1] - when[0] >= 990, "…once the time it says is over", when[1] - when[0]);
+  // (…again and again, though it says a moment: longer each time, said meanwhile, and gone when it's over)
+  const FLIGHT = { status: 402, headers: { "retry-after": "0.01" }, error: { code: 402, message: "This request would exceed your available credits given your current in-flight requests. Retry after in-flight requests settle, or add credits.", metadata: { limit_source: "openrouter_in_flight_budget" } } };
+  let left = 4; when.length = 0; script = () => { when.push(Date.now()); return left-- > 0 ? FLIGHT : null; };
+  const cw = chat(add("a/must")); bs = await turn(cw);
+  const gaps = when.slice(1).map((x, i) => x - when[i]), said = events(cw).filter((e) => String(e.message).startsWith("credit-"));
+  ok(events(cw).at(-1).outcome === "completed" && bs.length === 5 && gaps[1] >= 195 && gaps[2] >= 395 && gaps[3] >= 595, "…again and again, though it says a moment: longer each time", gaps);
+  ok(said.filter((e) => e.type === "text_delta" && /Waiting for the OpenRouter account's credit/.test(e.text)).length === 4 && said.at(-1).type === "message_revised" && said.at(-1).revision === 2, "…said while it lasts, and taken back", said);
+  // (it doesn't end: the reason, and what was done before it is kept. The same with no word of whose limit)
+  for (const f of [FLIGHT, { ...FLIGHT, error: { code: 402, message: FLIGHT.error.message } }]) {
+    script = (b) => (b.messages.some((m) => m.role === "tool") ? f : { call: true });
+    const c = chat(add("a/must")); bs = await turn(c); const err = events(c).find((e) => e.type === "turn_error");
+    ok(bs.length === 6 && err?.code === "credit_busy" && /doesn't cover this request together with those still running/.test(err.message), "…about a minute, and then the turn ends with that reason", [bs.length, err]);
+    script = () => null; const [n] = await turn(c, "go on");
+    ok(n.messages.some((m) => m.role === "tool") && n.messages.some((m) => m.tool_calls), "…its work kept for the next turn", n.messages.map((m) => m.role));
+  }
+  {
+    script = () => ({ ...FLIGHT, headers: { "retry-after": "1.4" } });
+    const c = chat(add("a/must")); H.chats.send(c, { id: `q${++q}`, text: "hi" }); await until(() => events(c).some((e) => /Waiting for/.test(e.text ?? "")));
+    const t = Date.now(); H.chats.interrupt(c); await until(() => events(c).some((e) => e.type === "turn_finished"));
+    ok(events(c).at(-1).outcome === "interrupted" && Date.now() - t < 500, "Stop ends the wait", Date.now() - t);
+  }
   // (a reply so long costs more than the credits, or the key's limit, have left: the usual one may not)
   for (const [status, src] of [[402, "openrouter_credits"], [402, "openrouter_key_limit"], [403, "openrouter_key_limit"]]) {
     script = (b) => (b.max_tokens > 32_000 ? { status, error: { code: status, message: "This request would exceed your available credits", metadata: { reason: "weight_exceeds_budget", limit_source: src } } } : null);
