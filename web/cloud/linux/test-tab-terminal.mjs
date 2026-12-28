@@ -30,6 +30,7 @@ const enc = new TextEncoder();
 const F = globalThis.__guest = { shells: 0, booted: 0, cols: 0, rows: 0 };
 export async function checkSupport() { return { ok: true, problems: [] }; }
 export const autoMemoryMiB = () => ({ mib: 2048, why: "auto" });
+export const opfsAvailable = async () => false, dataDiskInfo = async () => ({ exists: false });
 export class MemoryFs { writeFile() {} }
 export async function createKernel() {
   if (globalThis.__fails) throw new Error("no room");
