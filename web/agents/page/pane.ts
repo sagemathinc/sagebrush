@@ -1,5 +1,5 @@
 // The Agents page (web/agents/page.ts): the artifact pane, its tabs and its hosts' lives.
-import { paneTab, pickTab, tabKey } from "./pane-tab";
+import { goingToTrash, paneTab, pickTab, tabKey } from "./pane-tab";
 import type { Thread } from "../../workspace/agent-chat/events";
 import { artifactIcon, artifactIconName, artifactLabel } from "../../workspace/agent-chat/view";
 import type { NotebookHost, NotebookUi } from "../notebook-artifact";
@@ -418,9 +418,10 @@ const previewed = new Map<string, TabArt>();
 /** Return to the file last shown in this chat. If it is gone or closed, take the last open tab. */
 export function lastOpen(t: Thread): string | null {
   const closed = closedOf(t), id = paneTab(t.id);
-  const selected = id === undefined ? undefined : t.artifacts.find((a) => !closed.has(a.id) && tabKey(a) === id);
+  const available = (a: Thread["artifacts"][number]) => !closed.has(a.id) && !goingToTrash(a);
+  const selected = id === undefined ? undefined : t.artifacts.find((a) => available(a) && tabKey(a) === id);
   if (selected) return selected.id;
-  return t.artifacts.findLast((a) => !closed.has(a.id))?.id ?? null;
+  return t.artifacts.findLast(available)?.id ?? null;
 }
 export const closedOf = (t: Thread) => new Set((Array.isArray(t.closed) ? t.closed : []).filter((x): x is string => typeof x === "string"));
 function reopenTab(t: Thread, id: string) {

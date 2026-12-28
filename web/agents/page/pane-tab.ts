@@ -6,7 +6,8 @@ const MOST = 500;
 // The file in front belongs to this browser tab, like the reading position. A reload keeps it.
 // Only change the one entry: a host may have been forgotten since the last write.
 const shown = new Map<string, string>();
-if (typeof window !== "undefined") window.addEventListener(HOSTS_FORGOTTEN, () => shown.clear());
+const pendingTrash = new Set<TreeAddr>();
+if (typeof window !== "undefined") window.addEventListener(HOSTS_FORGOTTEN, () => { shown.clear(); pendingTrash.clear(); });
 function tabs(): Record<string, string> {
   try { const v = JSON.parse(sessionStorage.getItem(PANE_TAB) ?? "{}"); if (v && typeof v === "object" && !Array.isArray(v)) return v; } catch {}
   return {};
@@ -15,6 +16,20 @@ function tabs(): Record<string, string> {
 // way it opened, remember the same place and path. Other cards keep their id.
 const address = (place: string, path: string) => place === "browser" ? path : `loc:${place}:${path}`;
 export const tabKey = (a: Artifact) => a.path ? address(a.location ?? "browser", a.path) : a.id;
+
+// A row has already disappeared from Files. Skip it on a return to the
+// chat, but only close the tab once the move succeeds.
+export function trashing(items: TreeAddr[], work: Promise<void>) {
+  for (const item of items) pendingTrash.add(item);
+  const done = () => { for (const item of items) pendingTrash.delete(item); };
+  void work.then(done, done);
+}
+export function goingToTrash(a: Artifact) {
+  if (a.path) for (const { place, path } of pendingTrash) {
+    if ((a.location ?? "browser") === place && (a.path === path || a.path.startsWith(path + "/"))) return true;
+  }
+  return false;
+}
 
 export function followChoice(from: TreeAddr, to?: TreeAddr) {
   const was = address(from.place, from.path);

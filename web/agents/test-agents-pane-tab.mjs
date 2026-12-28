@@ -212,10 +212,25 @@ await hostPage("agents-pane-tab", { ms: 20 }, async (K) => {
   const last = await K.chat(H);
   await open("two.py"); await open("last.py");
   await show(b);
-  await action("Delete", "last.py");
-  await until(`!document.querySelector('#side-files-body .ft-row[data-path="/last.py"]')`);
-  await show(last);
-  const back = await ev(second);
+  // Files hides the row before the host answers. Return during that interval.
+  let releaseTrash, back = false, removed = false;
+  const trashReply = new Promise(resolve => { releaseTrash = resolve; });
+  const beforeTrash = VerbTable.prototype.call;
+  VerbTable.prototype.call = async function (name, ...args) {
+    const reply = await beforeTrash.call(this, name, ...args);
+    if (name === "fs.trash") { removed = true; await trashReply; }
+    return reply;
+  };
+  try {
+    await action("Delete", "last.py");
+    await until(`!document.querySelector('#side-files-body .ft-row[data-path="/last.py"]')`);
+    for (let i = 0; !removed && i < 100; i++) await K.sleep(50);
+    await show(last);
+    back = removed && await ev(second);
+  } finally {
+    releaseTrash();
+    VerbTable.prototype.call = beforeTrash;
+  }
   await load(last);
   ok("PT-deleted-last", await seen(second, 4000) && back, "deleting the last tab from another chat also brings the surviving file to the front");
 });

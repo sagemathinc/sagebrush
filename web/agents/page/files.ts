@@ -1,7 +1,7 @@
 // The Agents page (web/agents/page.ts): a workspace file in the pane, a .tex in the LaTeX editor's frame, and (the next
 // UI) the Files tree in the sidebar.
 import { tabOwner } from "../../workspace/hostlink/sign-out";
-import { followChoice, paneTab, pickTab, tabKey } from "./pane-tab";
+import { followChoice, paneTab, pickTab, tabKey, trashing } from "./pane-tab";
 import { BlockEditor } from "../../board/blocks";
 import { blockLang } from "../code-color";
 import { drawTokens, tokensOf } from "../../code/tokens";
@@ -730,6 +730,7 @@ export function mountFilesTree(container: HTMLElement, how: TreeOpen) {
     },
     // (a file or folder moved or renamed, within a place or to another one: each tab of it, or of what's in it, follows it:
     //  its new place, path, title and view (read again from where it is now), what wasn't written yet with it)
+    trashing,
     trashed: (at) => paneFileChanged(at),
     moved: (from, to) => {
       paneFileChanged(from, to);

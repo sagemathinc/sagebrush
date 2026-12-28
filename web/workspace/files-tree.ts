@@ -45,6 +45,8 @@ export interface TreeHooks {
   moving?(a: TreeAddr, to: TreeAddr): Promise<(() => void) | undefined>;
   /** a file or folder moved or renamed (`from` → `to`, either a place's): its open tabs follow it */
   moved?(from: TreeAddr, to: TreeAddr): void;
+  /** The rows hidden while the move to Trash is in progress. */
+  trashing?(items: TreeAddr[], work: Promise<void>): void;
   /** After each successful move to Trash, including a partially successful selection. */
   trashed?(at: TreeAddr): void;
   toast(text: string, o?: { ms?: number; undo?: () => unknown; near?: boolean }): void;
@@ -1398,6 +1400,7 @@ export function createFiles(hooks: TreeHooks) {
       }
     })();
     work.catch(() => {});
+    hooks.trashing?.(rs.map(addrOf), work);
     trashing.add(work); void work.finally(() => trashing.delete(work)).catch(() => {});
     const where = labelOf(rs[0].place).replace(/s?$/, (s) => (s ? "s'" : "'s"));
     let undone = false;
