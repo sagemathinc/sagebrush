@@ -1605,11 +1605,21 @@ def _names_meet(o, f):
         sage: from _sage_mpoly import _names_meet
         sage: f = Frac(QQ['s']['y,z'])(2); _names_meet(2, f), _names_meet(RDF['y'](2), f), _names_meet(RR['z,w'](2), f)
         (True, True, True)
-        sage: _names_meet(QQ['x'](2), f), _names_meet(RR['z,y'](2), f), _names_meet(GF(5)['y'](2), f)
-        (False, False, False)
+        sage: _names_meet(QQ['x'](2), f), _names_meet(RR['z,y'](2), f), _names_meet(GF(5)['y'](2), f), _names_meet(SR['x'](2), f)
+        (False, False, False, True)
     """
-    return not _parents._is_a(o, _parents._OF_POLYNOMIALS) or (
-        o.parent().characteristic() == f.parent().characteristic() and _frac_more()._merge_names(_name_order(f), _name_order(o)) is not None)
+    if not _parents._is_a(o, _parents._OF_POLYNOMIALS):
+        return True
+    if o.parent().characteristic() != f.parent().characteristic():
+        return False
+    names, B = _name_order(o), getattr(o, "_num", o).parent().base_ring()
+    while _nested(B):
+        B = _nested(B)[0].base_ring()
+    if B is _sa().SR:
+        return True  # (f is an element of SR there, whatever its variables are)
+    if _ring_kind(B) == "nf" and _nested(f._num._ring._base)[1] and set(names) == set(f._num._ring._names):
+        return True  # (both are in the field of the fractions over K(s), in any order)
+    return _frac_more()._merge_names(_name_order(f), names) is not None
 
 
 def _nested_base(B, P):
@@ -7325,6 +7335,8 @@ class MFraction:
         if t is None:
             return NotImplemented
         if not t:
+            if type(o) is MFraction and _nested(o._num._ring._base) and not _nested(self._num._ring._base):
+                return o.__eq__(self)  # (as from the other side)
             # (a number that has no ring with the coefficients; a constant of a ring whose variables have no order with this one's is no equal)
             c = _number_of(self) if _nested(self._num._ring._base) and _number_parent(o) is not None and _names_meet(o, self) else None
             return c is not None and bool(c == o)

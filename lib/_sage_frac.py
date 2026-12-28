@@ -574,8 +574,9 @@ def _converted(a, b):
         return None
     q = getattr(b, "_num", b)
     own = _name_order(q)
-    if not set(own) <= place.keys() and [n for n in own if n in place] == [n for n in names if n in own] and _merge_names(names, own) is None:
-        return None  # (by the rings, whatever the values: 2 of QQ['t'] is no element here, as its t isn't)
+    if (not set(own) <= place.keys() and [n for n in own if n in place] == [n for n in names if n in own] and _merge_names(names, own) is None
+            and not _sys.modules["_parents"]._over_symbols(b.parent())):
+        return None  # (by the rings, whatever the values: 2 of QQ['t'] is no element here, as its t isn't; all are in SR)
     if type(q).__name__ == "_TowerPolynomial":
         S, inner = q._ring, q._ring._inner.variable_names()
         if S._name == T._name and not place.keys() & set(inner) or S._name != T._name and S._name in place and T._name in inner:

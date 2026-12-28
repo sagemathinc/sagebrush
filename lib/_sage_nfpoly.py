@@ -1128,6 +1128,9 @@ class Polynomial_nf:
             return b.degree() <= 0 and self == b[0]  # (a constant of K['x']['y'])
         if isinstance(self._ring, _PolynomialRingOverRing):
             b = _from_cover(self._ring._base, b)
+        if (type(b).__name__ == "MFraction" and _sys.modules["_sage_mpoly"]._nested(b._num._ring._base)
+                or type(b).__name__ == "FractionFieldElement" and type(b._num).__name__ == "_TowerPolynomial" and not b._num._ring._symbolic):
+            return b.__eq__(self)  # (a constant beside one of the fractions in y and z: as from the other side)
         if (_parents._is_a(b, _parents._POLYNOMIALS) and b.parent() is not self._ring
                 or _inexact_number(b) or _parents._is_a(b, _parents._ALGEBRAIC)):
             return self._order(b, _parents._op.eq)
