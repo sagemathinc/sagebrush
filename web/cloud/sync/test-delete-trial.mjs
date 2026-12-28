@@ -2,8 +2,9 @@
 // The trial of deleting an account on DEV (delete-trial.mjs, dev-trial-session.mjs), rehearsed: the built page and the
 // site's own code in Miniflare, with a stand-in for R2's S3 endpoint. Whole, with the workflow's own session commands; and
 // again with a fault each that it must see: an object of A's that stays, and C's share; one of B's that goes too, or a folder of
-// B's set back a version while A's browser returns (then nothing more is deleted); a list that isn't given (then nothing is).
-//   node web/cloud/sync/test-delete-trial.mjs        ONLY=keep|other|back|keys|none   LOG=1 prints the trial's own lines
+// B's set back a version while A's browser returns, or some of C's, a data object, a snapshot or its HEAD, that goes with A's
+// (then nothing more is deleted); a list that isn't given (then nothing is).
+//   node web/cloud/sync/test-delete-trial.mjs        ONLY=keep|other|data|snapshots|HEAD|back|keys|none   LOG=1 prints the trial's own lines
 import { execFile } from "node:child_process";
 import { createServer, request } from "node:http";
 import { connect } from "node:net";
@@ -24,14 +25,16 @@ const dir = mkdtempSync(join(tmpdir(), "delete-trial-"));
 /** dev-trial-session.mjs as the workflow runs it: {code, out} */
 const session = (op, file, env) => new Promise((yes) => execFile(process.execPath, [join(HERE, "dev-trial-session.mjs"), op, ...(file ? [file] : [])], { env: { PATH: process.env.PATH, ...env } }, (e, out, err) => yes({ code: e ? e.code : 0, out: out + err })));
 
+const OF_C = ["data", "snapshots", "HEAD"];
 async function rehearse(fault, set) {
-  let bucket, kept = 0, bVid = null, took = 0, busy = 0, share = null, inA = null, ended = [], last = ""; const seen = new Set(), closed = [], bVids = [];
+  let bucket, kept = 0, bVid = null, cVid = null, cookieC = null, took = 0, busy = 0, share = null, inA = null, ended = [], last = ""; const seen = new Set(), closed = [], bVids = [];
   const s3 = async (req) => {
     const u = new URL(req.url);
     if (!u.hostname.endsWith("r2.cloudflarestorage.com") || req.method !== "POST" || u.search !== "?delete=") return new Response("no", { status: 599 });
     let names = [...(await req.text()).matchAll(/<Key>([^<]*)<\/Key>/g)].map((x) => x[1]);
     if (fault === "keep") names = names.filter((x) => !(x.includes("/data/") && !kept++));
     if (fault === "other" && bVid && !took++) names.push((await bucket.list({ prefix: `v/${bVid}/data/` })).objects[0].key);
+    if (OF_C.includes(fault) && closed.length && !took++) names.push((await bucket.list({ prefix: `v/${cVid}/${fault}` })).objects[0].key);
     await bucket.delete(names);
     return new Response("<DeleteResult></DeleteResult>");
   };
@@ -55,6 +58,7 @@ async function rehearse(fault, set) {
     const right = req.headers.authorization, look = !own || !right || !closed.length ? "" : /\/head$/.test(p) ? "A" : closed.includes("C") && /\/read-urls$/.test(p) ? "C" : "";
     if (fault === "none" && look && !ended.some((x) => x.look === look)) ended.push({ look, right });
     if (right && ended.some((x) => x.right === right)) return req.resume(), res.writeHead(401, { "content-type": "application/json" }).end('{"error":{"code":"unauthorized"}}');
+    if (own && cookieC && (req.headers.cookie ?? "").includes(cookieC)) cVid = /\/volumes\/([a-z2-7]{26})\/head$/.exec(p)?.[1] ?? cVid;
     const id = own && /^\/api\/share\/c\/([a-z2-7]{12})$/.exec(p)?.[1];
     if (id && !closed.includes("C")) last = seen.has(id) ? last : id, seen.add(id);
     if (fault === "keep" && /^\/api\/share\/c\/[a-z2-7]{12}$/.test(p) && share?.path === p && closed.includes("C")) return res.writeHead(200, { "content-type": "application/json" }).end(share.text);
@@ -66,7 +70,11 @@ async function rehearse(fault, set) {
   });
   site.on("upgrade", (req, s, head) => { const up = connect(Number(w.port), w.hostname, () => { up.write([`${req.method} ${req.url} HTTP/1.1`, ...Object.entries({ ...req.headers, host: w.host, origin: w.origin }).map(([k, v]) => `${k}: ${v}`), "", ""].join("\r\n")); up.write(head); up.pipe(s); s.pipe(up); }); for (const x of [s, up]) { x.on("error", () => { s.destroy(); up.destroy(); }); x.on("close", () => { s.destroy(); up.destroy(); }); } });
   await new Promise((r) => site.listen(0, "127.0.0.1", r));
+  // (a link lapses: those from before A closed say so once C has)
+  const old = new Set();
   const store = async (url, init) => {
+    if (!closed.length) old.add(url);
+    else if (closed.includes("C") && old.has(url)) return new Response("<Error><Code>AccessDenied</Code></Error>", { status: 403 });
     const key = decodeURIComponent(new URL(url).pathname.split("/").slice(2).join("/")), o = await bucket.get(key);
     if (!o) return new Response("<Error><Code>NoSuchKey</Code></Error>", { status: 404 });
     const b = Buffer.from(await o.arrayBuffer());
@@ -77,6 +85,7 @@ async function rehearse(fault, set) {
     const open = await session("open", file, { ...env, TRIAL: String(set) });
     ok(open.code === 0 && (statSync(file).mode & 0o77) === 0, `${fault}: signed in by the workflow's command, and only its owner reads what it leaves`, open);
     const s = JSON.parse(readFileSync(file, "utf8"));
+    cookieC = s.sessions.C;
     ids.push(...Object.values(s.ids), ...Object.values(s.sessions).map((c) => c.split("=")[1]));
     const r = await run({ site: s.site, page: "/agents/", ids: s.ids, sessions: s.sessions, device, store, large: 9 << 20, wait: { gone: fault === "keep" ? 8000 : 60_000, every: 500, back: 45_000 },
       say: (l) => {
@@ -104,6 +113,7 @@ async function rehearse(fault, set) {
       ok(closed.join() === "A,C" && refused.code === 0 && refused.out.split("403").length === 3, "A and C were closed, and can't sign in again", refused);
     } else if (fault === "keep") ok(r.bad.some((x) => /stored objects of A/.test(x)) && r.bad.some((x) => /^C's share/.test(x)) && !r.bad.some((x) => /^A's share/.test(x)), "one object of A's that stays is seen, and a share of C's that does", r);
     else if (fault === "keys") ok(!closed.length && r.bad.some((x) => /^stopped: .*keys of a folder: 503/.test(x)), "a list that isn't given stops it before anything is deleted", { ...r, closed });
+    else if (OF_C.includes(fault)) ok(took > 0 && r.bad.some((x) => (fault === "HEAD" ? /^stopped: C: head of a folder: 404/ : /^C is what it was/).test(x)) && !r.bad.some((x) => /^B/.test(x)) && closed.join() === "A", `C's ${fault} that goes as A closes is seen, and nothing more is deleted`, { ...r, took, closed });
     else ok((fault === "back" || took > 0) && r.bad.some((x) => (fault === "back" ? /^B is the same .*right before C/ : /^B is the same .*after A closed/).test(x)) && closed.join() === "A", fault === "back" ? "a folder of B's set back a version after the first look is seen, and nothing more is deleted" : "one object of B's that goes too is seen, and nothing more is deleted", { ...r, took, closed });
     ok(close.code === 0 && !existsSync(file) && live.every((x) => x === 401), `${fault}: every session has ended, and the file is gone`, { close, live });
     const all = lines.join("\n") + open.out + refused.out + close.out, l = (await bucket.list()).objects.flatMap((x) => x.key.split("/")).filter((x) => x.length > 11);
@@ -119,6 +129,6 @@ ok(forLog(`v 0f8f907d-dcb3-42c2-bee3-540c8eaa0304 https://x.y/z?q=1 a@b.cc ${"a2
   ok(asked.map((x) => x.code).join() === "1,2,0" && file.code === 2, "asked after another account than A and C, or at another site, or with a file: refused; none closed: nothing asked", [asked, file]);
 }
 // (whole first, by itself; then the faults, all at once)
-for (const l of [[["none", 1]], [["keep", 2], ["other", 1], ["back", 1], ["keys", 2]]]) await Promise.all(l.filter(([f]) => !process.env.ONLY || f === process.env.ONLY).map(([f, n]) => rehearse(f, n)));
+for (const l of [[["none", 1]], [["keep", 2], ["other", 1], ["data", 2], ["snapshots", 2], ["HEAD", 1], ["back", 1], ["keys", 2]]]) await Promise.all(l.filter(([f]) => !process.env.ONLY || f === process.env.ONLY).map(([f, n]) => rehearse(f, n)));
 rmSync(dir, { recursive: true, force: true });
 done();

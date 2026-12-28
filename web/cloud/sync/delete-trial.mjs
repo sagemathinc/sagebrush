@@ -9,8 +9,8 @@
 //     asks the next day; the rehearsal looks into the bucket itself);
 //   - A's share and C's: gone; B's share: the same bytes;
 //   - A's offline browser comes back: refused, in words, nothing written;
-//   - C is closed only once B was found the same after A, and again right before C: if anything of B changed, nothing
-//     more is deleted.
+//   - C is closed only once B was found the same after A, and again right before C, and C itself too: if anything of
+//     either changed, nothing more is deleted.
 // The sessions are given (o.sessions); it has no way to make one. Each browser is behind a loopback front that adds its
 // cookie, which the browser never sees. Every line goes through `forLog` first: no id, name of an object, link or cookie.
 import { createHash, randomBytes, randomUUID } from "node:crypto";
@@ -232,8 +232,8 @@ export async function run(o) {
     }
   };
   const plain = (s) => J(Object.fromEntries(Object.entries(s).sort().map(([k, v]) => [k, [v.size, v.sha256]])));
-  /** B's: its objects and its folders' HEADs, as one text */
-  const asIs = (s) => plain(s) + J(Object.entries(b.heads).sort());
+  /** An account's, as `stored` found it last: its objects and its folders' HEADs, as one text */
+  const asIs = (s, x = b) => plain(s) + J(Object.entries(x.heads).sort());
   const sum = (s) => `${Object.keys(s).length} objects, ${Object.values(s).reduce((n, x) => n + x.size, 0)} bytes`;
   /** How many of `s` are still there, by links signed before; a link that says anything else but yes or no such key fails */
   const left = async (s) => { let n = 0; const odd = {}; const l = Object.values(s); for (let i = 0; i < l.length; i += 12) await Promise.all(l.slice(i, i + 12).map(async (x) => { const { status } = await ask(x.link); if (status === 200) n++; else if (status !== 404) odd[status] = (odd[status] ?? 0) + 1; })); return { n, odd }; };
@@ -290,14 +290,16 @@ export async function run(o) {
       const s = (state.accounts[x.p.name].share = await share(x)), v = await shown(s);
       need(v.list === 200 && v.files?.length && v.files.every((f, i) => f === `200 ${s.files[i]}`), `${x.p.name}'s share is shown to anybody`, v);
     }
-    await bSettled();
-    async function bSettled() { for (let i = 0; i < 5; i++) { const x = asIs(await stored(b)); await sleep(3000); if (asIs(await stored(b)) === x) return; } throw new Stop("B's files don't settle"); }
+    // (B and C are compared later with what they are now: nothing of theirs may be on its way still)
+    const settles = async (x) => { for (let i = 0; i < 5; i++) { const was = asIs(await stored(x), x); await sleep(3000); if (asIs(await stored(x), x) === was) return; } throw new Stop(`${x.p.name}'s files don't settle`); };
+    await Promise.all([settles(b), settles(c)]);
     // (A's other browser, signed in and not added to the account's: where the person closes it from)
     const a2 = await browser(A, o.sessions.A2);
     const sb = await stored(b, true);
     before = { stored: asIs(sb), share: J(await shown(state.accounts.B.share)), files: J(await hashes(b)) };
     const signed = Date.now(), sa = await stored(a);
     let sc = await stored(c);
+    const wasC = asIs(sc, c), shareC = J(await shown(state.accounts.C.share));
     const parts = (s) => Object.keys(s).filter((k) => k.includes("/data/")).length;
     ok(parts(sa) >= 4 && Object.keys(sa).length >= 10, `A has ${sum(sa)} stored, ${parts(sa)} of them data, in ${a.f.vids.size} folders`); note(`B has ${sum(sb)}; C has ${sum(sc)}`);
     need((await left(sa)).n === Object.keys(sa).length, "each of A's is there by its link (so that \"gone\" can be told)");
@@ -352,8 +354,10 @@ export async function run(o) {
 
     // ---- C: cut in the middle. The answer never comes, and its browser is closed
     if (!(await bSame("right before C closes"))) throw new Stop("B changed: nothing more is deleted");
-    // (signed anew: those from before A closed may be too old by the time C's are to be gone)
+    // (another account as B is: closing A took nothing of it. And its links signed anew: those from before may be too old by
+    //  the time C's are to be gone)
     sc = await stored(c);
+    if (!ok(asIs(sc, c) === wasC && J(await shown(state.accounts.C.share)) === shareC, `C is what it was before A closed: ${sum(sc)}, its versions and its share`)) throw new Stop("C changed: nothing more is deleted");
     c.f.cutAt = "/api/share/delete-account";
     await o.closed?.("C");
     const t1 = Date.now();
