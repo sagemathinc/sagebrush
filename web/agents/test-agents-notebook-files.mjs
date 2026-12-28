@@ -524,6 +524,21 @@ try {
     ok("NF-waiting-deleted", waited && gone === null && !!was?.startsWith("person\n2\n"), "the file deleted by a third cell while what the first two wrote waits: in Trash with what the second wrote after the person's change", [waited, gone, was]);
     await esc();
   }
+  // (a temporary file, and a journal beside the data, made and deleted over and over: the last of each in Trash; the file of an
+  //  earlier cell: each time. On a page of its own: no other notebook is given them)
+  await go();
+  {
+    await put("/wt/temp.ipynb", nb(`open("temp/mine.txt", "w").write("early")`, `import os, time\nos.makedirs("temp", exist_ok=True)\nfor i in range(80):\n    with open("temp/log.data", "a") as d, open("temp/data-journal", "w") as j:\n        j.write(f"j{i}"); d.write(f"{i} ")\n    os.remove("temp/data-journal")\n    with open("temp/x.tmp", "w") as f: f.write(f"x{i}")\n    os.remove("temp/x.tmp")\n    time.sleep(0.004)`, `import os, time\nfor i in range(4):\n    with open("temp/mine.txt", "w") as f: f.write(f"m{i}")\n    os.remove("temp/mine.txt")\n    time.sleep(0.02)`));
+    await P.ev(`window.__pageFiles.w.mkdir("/wt/temp").then(() => true, () => true)`);
+    await allow("/wt/temp.ipynb", 3);
+    await run(0); await run(1); await run(2);
+    const data = await settled("/wt/temp/log.data", Array.from({ length: 80 }, (_, i) => `${i} `).join(""), 15000);
+    const trash = () => P.ev(`(async () => { const w = window.__pageFiles.w, r = {}; for (const e of await w.list("/Trash", { recursive: true })) { const n = /\\/(data-journal|x|mine)( \\(\\d+\\))?(\\.\\w+)?$/.exec(e.path)?.[1]; if (n) (r[n] ??= []).push(await w.read(e.path).then((x) => new TextDecoder().decode(x.content), () => "")); } for (const n in r) r[n] = [...new Set(r[n])].sort(); return JSON.stringify(r); })()`);
+    const want = J({ "data-journal": ["j79"], mine: ["m0", "m1", "m2", "m3"], x: ["x79"] }), same = (t) => J(Object.fromEntries(Object.entries(JSON.parse(t)).sort())) === want;
+    let was; for (let i = 0; i < 100 && !same(was = await trash()); i++) await sleep(100);
+    ok("NF-temporary", same(was) && data?.endsWith("79 "), "temporary files made and deleted eighty times: the last of each is in Trash; one of an earlier cell's, four times: each", [was, data?.slice(-20)]);
+    await esc();
+  }
   // (deleted by the person in the very moment that what the code wrote is saved)
   {
     const at = "/wt/then/log.txt";
@@ -532,7 +547,7 @@ try {
     await allow("/wt/then.ipynb", 1);
     await P.ev(`(() => { const w = window.__pageFiles.w, f = w.putFile; w.putFile = async function (p, ...a) { if (p !== ${J(at)}) return f.call(this, p, ...a); w.putFile = f; const s = w.stat; w.stat = async function (q) { const e = await s.call(this, q); if (q === p) { w.stat = s; await w.remove(p); } return e; }; return f.call(this, p, ...a); }; return true; })()`);
     await run(0);
-    const there = await settled(at, "0\n1\n", 10000), told = await said("/log\\.txt was deleted while this notebook's code ran, and the code has written it again/"), wrong = await P.ev(`/isn't saved in this browser/.test(document.body.innerText)`);
+    const there = await settled(at, "0\n1\n", 10000), told = await said("/log\\.txt was deleted (or renamed )?while this notebook's code ran, and the code has written it again/"), wrong = await P.ev(`/isn't saved in this browser/.test(document.body.innerText)`);
     ok("NF-deleted-then", there === "0\n1\n" && told && !wrong, "deleted by the person as what the code wrote is being saved: there again with it, and said", [there, told, wrong]);
     await esc();
   }
