@@ -85,8 +85,14 @@ const cache = chatCache();
 if (typeof window !== "undefined") cache.first((change) => finish("chats", (from, to) => change(from.path, (t) => following(from, to)(t, true))));
 const searcher = hostSearch(cache);
 const placesChanged = new Set<() => void>();
+/** A host's chats, and the new ones for it that the person has named: those have no message, and aren't there yet or, just
+ *  being made, only by that name. */
+const withNew = (l: Live) => {
+  const its = [...drafts.values()].filter((d) => d.host === l.record.id && d.named && d.thread.title);
+  return its.length ? [...its.map((d) => ({ id: d.thread.id, title: d.thread.title, updated: Date.now() })), ...l.chats.chats.filter((c) => !its.some((d) => d.made === c.id || (d.making && !d.made && !c.last && c.title === d.thread.title)))] : l.chats.chats;
+};
 const toSearch = (): HostToSearch[] => [...live.values()].sort((a, b) => a.record.name.localeCompare(b.record.name)).map((l) => ({
-  id: l.record.id, name: l.record.name, chats: l.chats.chats,
+  id: l.record.id, name: l.record.name, chats: withNew(l),
   open: (id) => (l.chats.kept(id)?.last || l.chats.thread(id)?.entries.length ? l.chats.thread(id) : undefined),
   away: () => !l.link.client && !!l.link.down,
   connect: () => openLink(l.record, l.link), call: callerOf(l.link).call,
@@ -524,6 +530,7 @@ function listed(l: Live) {
   earlyDrafts(isHere);
   if (first) { goWanted(); saySought(); }
   redraw();
+  for (const f of placesChanged) f();
   if (up) past.look();
   // (whether the shown chat's last turn can still be stopped is the list's to say: dontGoOn)
   const c = summaryOf(state.current), now = JSON.stringify([state.current, c?.cut ?? null, !!c?.running]);
@@ -1559,6 +1566,7 @@ const hostAgents: import("./state").HostAgents = {
   searched: () => searcher.closed(),
   keptHere: () => searcher.size(),
   async isOn(host, id) {
+    if (drafts.has(id)) return drafts.get(id)!.host === host;
     const l = live.get(host), has = () => live.get(host) === l && !!l?.chats.chats.some((c) => c.id === id);
     if (!l || has()) return has();
     // (its list still on its way, or from before the chat was made)
@@ -1616,15 +1624,16 @@ const hostAgents: import("./state").HostAgents = {
   ours: () => [...live.values()].map((l) => ({ id: l.record.id, name: l.record.name })).sort((a, b) => a.name.localeCompare(b.name)),
   rename(chat, title) {
     const id = nowId(chat), d = drafts.get(id), l = hostOf(id);
-    if (d) { d.thread.title = title; d.named = true; keepDrafts(); redraw(); return; }
+    if (d) { d.thread.title = title; d.named = true; keepDrafts(); redraw(); for (const f of placesChanged) f(); return; }
     if (!l) return;
     // (shown at once; as it was again, and said, when the host hasn't taken it)
     const name = (from: string, to: string) => { const c = summaryOf(id), t = l.chats.thread(id); if (c && c.title === from) c.title = to; if (t) t.title = to || "New chat"; };
     const was = summaryOf(id)?.title ?? "";
     name(was, title);
+    for (const f of placesChanged) f();
     void ensure(l).then(async (ok) => {
       const e = ok ? await l.chats.set(id, { title }) : "";
-      if (e !== null) { name(title, was); if (e) toast(`Not renamed: ${e}`, 5000); }
+      if (e !== null) { name(title, was); for (const f of placesChanged) f(); if (e) toast(`Not renamed: ${e}`, 5000); }
       redraw();
       if (id === state.current) renderHeader();
     });

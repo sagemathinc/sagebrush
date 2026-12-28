@@ -80,7 +80,7 @@ function make(more = {}) {
   const stored = new Map([A, B, ADM, ADM2].flatMap((p) => [[`${p.tag}/file`, `file ${p.tag}`], [`${p.tag}/manifest`, J({ title: `Share ${p.tag}`, files: [] })]]));
   env = {
     SHARE_DB: new D1(image), SHARE_BUCKET: { get: async (k) => (stored.has(k) ? { size: 9, body: new Response(stored.get(k)).body } : null), head: async () => null, put: async () => ({}), delete: async (k) => { for (const x of [k].flat()) stored.delete(x); }, list: async () => ({ objects: [], truncated: false }) },
-    AUTH_PROVIDER: "workos", AUTH_ORIGIN: SITE, SESSION_KEY: "k", SHARE_DEV: "1", DEV_AUTH_TOKEN: "dev-token", FILES_ORIGIN: "https://files.test", ADMIN_ACCOUNTS: `${ADM.id},${ADM2.id}`, HOST_RELAY_ACCOUNTS: "*",
+    AUTH_PROVIDER: "workos", AUTH_ORIGIN: SITE, SESSION_KEY: "k", SHARE_DEV: "1", DEV_AUTH_TOKEN: "dev-token", FILES_ORIGIN: "https://files.test", ADMIN_ACCOUNTS: `${ADM.id},${ADM2.id}`, HOST_RELAY_ACCOUNTS: "", HOST_RELAY_ADMIT: "all",
     HOST_RELAY: { idFromName: (x) => x, get: (id) => ({ fetch: (_u, init) => outside(`relay ${id}`, () => (ended.push([id, JSON.parse(init.body).which]), Response.json({}))) }) }, ...more,
   };
   db = env.SHARE_DB.db;
