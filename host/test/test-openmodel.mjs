@@ -391,6 +391,85 @@ await part("steers after failure", async () => {
       back.stop();
       ok(orders.length === 2 && orders.every((order) => order === "Change-F,Change-A,Change-B,Change-Q"), "the interrupted turn's message precedes its corrections, then the queue", orders);
     }
+    // A correction was left unread. Copy the log while it starts its own turn,
+    // including the interval before the model's session knows that turn.
+    {
+      H.stop();
+      const dir = join(home, "recovered-start");
+      H = startHost({ ...opts, dir });
+      const model = H.models.add({ provider: "openrouter", model: "deepseek/deepseek-v4.1-flash", name: "A", key: KEY }).id;
+      const other = H.chats.create("claude", "other").id;
+      const { id } = H.chats.create("open", "recovered start");
+      H.chats.set(id, { model });
+      const l = H.chats.get(id), append = l.append, copies = new Map(), orders = [];
+      const save = (at) => {
+        const copy = dir + "-" + at;
+        cpSync(dir, copy, { recursive: true });
+        copies.set(at, copy);
+      };
+      l.append = function (...args) {
+        if (args[1].event?.type === "turn_finished" && finished(l).length === 1) save("session");
+        const e = append.apply(this, args);
+        const at = e.params.state ?? e.params.event?.type;
+        if (finished(l).length === 1 && (at === "started" && e.params.id === "A" || at === "turn_started" || at === "turn_info")) save(at);
+        return e;
+      };
+      reply = async (messages, res) => {
+        const stream = async (o) => res.writeHead(200, { "Content-Type": "text/event-stream" }).end(await sse(o).text());
+        if (!finished(l).length) {
+          if (orders.length) return stream({});
+          orders.push("first");
+          H.chats.send(id, { id: "A", text: "Change-A", steer: true });
+          H.chats.send(id, { id: "B", text: "Change-B", from: "docs", fromConversation: other });
+          return stream({ call: { name: "ls", args: { path: "." } } });
+        }
+        save("request");
+        return stream({ text: "Done." });
+      };
+      H.chats.send(id, { id: "first", text: "List files." });
+      await until(() => !H.chats.busy(), 15_000);
+      const unread = events(l).filter((e) => e.state === "unread").map((e) => e.id);
+      ok(unread.join() === "A,B", "the person's and the other agent's corrections return in send order", unread);
+      save("completed");
+      H.stop();
+      reply = async (messages, res) => {
+        orders.push(messages.map((m) => textOf(m.content)).join("\n").match(/Change-\w/g)?.join() ?? "");
+        res.writeHead(200, { "Content-Type": "text/event-stream" }).end(await sse({ text: "Done." }).text());
+      };
+      for (const at of ["started", "turn_started", "turn_info", "request", "session", "completed"]) {
+        if (!copies.has(at)) { ok(false, "copied after " + at); continue; }
+        orders.length = 0;
+        H = startHost({ ...opts, dir: copies.get(at) });
+        await until(() => !H.chats.busy(), 15_000);
+        const duplicate = H.chats.send(id, { id: "A", text: "Change-A", steer: true });
+        H.chats.send(id, { id: "next", text: "Change-N" });
+        await until(() => !H.chats.busy(), 15_000);
+        const count = at === "completed" || at === "session" ? 1 : 2;
+        ok(duplicate === "duplicate" && orders.length === count && (count === 1 || orders[0] === "Change-A,Change-B") &&
+          orders.at(-1) === "Change-A,Change-B,Change-N", "restart at " + at + " keeps both corrections once and in order", { orders, duplicate });
+        H.stop();
+      }
+    }
+    // A send during shutdown, before the driver is stopped. The live turn
+    // could still take a steer, but it must wait for the next host.
+    {
+      const dir = join(home, "stopping-steer");
+      H = startHost({ ...opts, dir });
+      const model = H.models.add({ provider: "openrouter", model: "deepseek/deepseek-v4.1-flash", key: KEY }).id;
+      const { id } = H.chats.create("open", "stopping");
+      H.chats.set(id, { model });
+      const driver = H.chats.openModels, stop = driver.stopAll.bind(driver);
+      let late;
+      driver.stopAll = () => {
+        late = H.chats.send(id, { id: "late", text: "A late correction.", steer: true });
+        stop();
+      };
+      H.chats.send(id, { id: "now", text: "One more." });
+      H.stop();
+      await until(() => !H.chats.busy(), 15_000);
+      const receipts = events(H.chats.get(id)).filter((e) => e.id === "late" && e.state).map((e) => e.state);
+      ok(late === "queued" && receipts.join() === "queued", "a correction as shutdown begins waits even when its turn could still take it", { late, receipts });
+    }
     // Leave the provider in the middle of an answer. At every log boundary on
     // failure a new host must find each correction once, ahead of the queue.
     for (const how of ["error", "answered", "update", "shutdown", "stop", "twice", "empty", "thinking"]) for (const agent of [false, true]) {

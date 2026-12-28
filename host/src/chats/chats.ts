@@ -366,6 +366,9 @@ export class Chats {
     // (the last turn that began)
     let began: string | undefined;
     const opening = new Map<string, number>();
+    // A recovered correction can have a started receipt even before turn_started.
+    // Neither says that this new turn got an answer.
+    let starting: string | undefined;
     // (the person's, delivered to an open model in the turn that runs)
     const corrections = new Set<string>();
     // (what fresh runs left for its agent, and what of that went with a turn that didn't complete, and whose agent did nothing yet)
@@ -378,6 +381,7 @@ export class Chats {
         if (e.method === "chat.note") { notes.push(String(e.params.text)); continue; }
         // (its agent started afresh: all that waited then doesn't run, also if the host died before it could say so)
         if (e.method === "chat.cleared") {
+          starting = undefined;
           notes = []; went = null;
           for (const [id, r] of state) if (r.s === "waiting" || r.s === "unsettled" && r.turn || prep && r.s === "ran" && said.get(id)!.turn === prep.turn) { r.s = r.host ? "unsettled" : "waiting"; r.off = true; } else if (r.into) r.off = true;
           if (prep) unsent = prep;
@@ -399,6 +403,7 @@ export class Chats {
             cut = { turn, agent: e.params.agent }; halted = undefined; began = turn;
             if (turn === on) onFor = (Array.isArray(e.params.messages) ? e.params.messages : []).filter((m) => said.has(m));
             opening.clear();
+            starting = e.params.agent === "open" ? turn : undefined;
             for (const m of Array.isArray(e.params.messages) ? e.params.messages : []) {
               const x = state.get(m);
               if (x && l.meta.agent === "open") opening.set(m, opening.size);
@@ -408,6 +413,7 @@ export class Chats {
               else if (x && (x.s === "ran" || !x.host && (x.s === "waiting" || x.s === "unsettled"))) { x.unsaid = x.s === "waiting" || x.turn !== turn; x.s = "ran"; x.at = e.t; said.get(m)!.turn = turn; }
             }
           } else if (cut?.turn === turn) { if (ev?.type === "turn_finished") cut = null; else { cut.more = true; if (ev?.type === "turn_error") { cut.why = true; if (ev.code === CUT_OFF.code) halted = turn; } } }
+          if (turn === starting && ev && (WORK.has(ev.type) || ev.type === "turn_error" || ev.type === "turn_finished")) starting = undefined;
           // (corrections the turn that ends here took, and nothing says were left unread: an older host wrote no more than that,
           //  and they aren't given again. Where the host stopped it, they are)
           if (ev?.type === "turn_finished") { if (halted !== turn) for (const x of corrections) { const r = state.get(x); if (r?.s === "ran" && r.unread === turn) { delete r.unread; delete r.maybe; delete r.front; } } corrections.clear(); }
@@ -473,7 +479,12 @@ export class Chats {
           if (st === "delivered" && !r.host && l.meta.agent === "open") r.front = true;
           if (st === "delivered" && l.meta.agent === "open" && said.get(id)!.p.author === "person") corrections.add(id);
           if (st === "unread" && r.front && r.unread === e.params.turn_id) r.s = "waiting";
-          if (st === "started" || st === "read" || st === "dropped") delete r.front;
+          if (st === "started" && r.front && typeof e.params.turn_id === "string" && e.params.turn_id !== began) {
+            if (starting !== e.params.turn_id) opening.clear();
+            starting = e.params.turn_id;
+            opening.set(id, opening.size);
+          }
+          if (st === "read" || st === "dropped") delete r.front;
           r.s = st === "queued" ? "waiting" : st === "dropped" ? "dropped" : st === "dispatching" ? "dispatching"
             : st === "started" || st === "delivered" || st === "possibly_delivered" ? "ran" : r.s;
           if (st === "started") r.unsaid = false;
@@ -527,6 +538,18 @@ export class Chats {
       // (it wasn't cut off: it goes on waiting, or it said why it failed)
       if (gone?.turn === waits.turn) { if (waits.failed) gone.why = true; else if (behind) gone = null; }
     }
+    // Keep the whole opening together. A new queued receipt also tells gaveAgain to omit
+    // the unfinished prompt from the recovered model session, even after another restart.
+    const retry = new Set<string>();
+    if (starting && l.meta.agent === "open" && !stops.has(starting) && starting !== on && starting !== waits?.turn &&
+        [...opening.keys()].some((id) => state.get(id)?.front) && !this.openModels?.answeredOpening(l.meta.id, starting)) {
+      for (const id of opening.keys()) {
+        const r = state.get(id)!;
+        if (r.s !== "ran" || r.off || r.host || r.away || said.get(id)?.turn !== starting) continue;
+        r.s = "waiting";
+        retry.add(id);
+      }
+    }
     // (a wake, or another host's message, whose turn the person stopped before its agent had it, or that waited then: it isn't
     //  given again)
     const over = [...state].filter(([, r]) => (r.host || r.away) && r.s === "unsettled" && (r.off || stops.has(r.turn)) || r.away && r.off && r.s === "waiting" || r.off && r.maybe && !!r.unread);
@@ -562,6 +585,7 @@ export class Chats {
     delete l.meta.asking; // (an older host's mark: the log says it)
     for (const [id] of over) { this.fate(l.meta.id, id, "dropped"); this.receipt(l, { id, state: "dropped" }); }
     for (const [id, r] of steers) if (r.maybe) { this.receipt(l, { id, state: "unread", turn_id: r.unread, reason: "restart" }); this.receipt(l, { id, state: "queued" }); } else this.receipt(l, { id, state: "queued", reason: "ended" });
+    for (const [id] of again) if (retry.has(id)) this.receipt(l, { id, state: "queued", reason: "ended" });
     for (const [id] of theirs) this.receipt(l, { id, state: "queued" });
     const queued = new Set(again.map(([id]) => id));
     for (const [id, r] of state) if (seen.has(id) && !queued.has(id) && now - r.at < FATE_MS) this.fate(l.meta.id, id, "started", r.at);

@@ -53,7 +53,7 @@ export type OpenModelOptions = {
 
 const SESSION_FORMAT = 1;
 /** its: a turn that ended before the model did anything, and how many messages there were before it */
-type Session = { v: number; history?: { chars?: number }; model: string; messages: AgentMessage[]; its?: { turn: string; at: number } };
+type Session = { v: number; turn?: string; history?: { chars?: number }; model: string; messages: AgentMessage[]; its?: { turn: string; at: number } };
 /** A turn's steps as they come, a line each. The first: whose they are, of which turn, and which kept session they follow (its sum; "": none,
  *  or another model's); then each message as the model has it (`m`), that the model answers (`heard`: only then it had what
  *  came before), and that a tool call it wrote as text is run for it (`runs`), whose result is a message to it (`result`), which
@@ -191,6 +191,14 @@ export class OpenModelDriver {
     const steps = this.readSteps(chat), head = steps?.[0];
     return steps && head && "turn" in head && head.turn === turn ? steps.flatMap((x) => "m" in x ? x.read ?? [] : []) : [];
   }
+  /** An answer may have reached the model's record before the chat's first event about it.
+   *  A prompt alone in the steps isn't an answer. A finished session already includes it. */
+  answeredOpening(chat: string, turn: string): boolean {
+    const steps = this.readSteps(chat), head = steps[0];
+    if (head && "turn" in head && head.turn === turn &&
+        steps.some((x) => "heard" in x || "runs" in x || "m" in x && x.m.role !== "user")) return true;
+    try { return this.readSession(chat)?.turn === turn; } catch { return false; }
+  }
   /** The steps of a turn that ended before its session was written (its host's end cut it off) are put into that. */
   private takeSteps(chat: string) {
     const l = this.readSteps(chat);
@@ -219,7 +227,7 @@ export class OpenModelDriver {
       try { appendFileSync(f, (torn ? "\n{torn\n" : "") + line(x)); torn = false; } catch { torn = true; }
     };
   }
-  private keepSession(chat: string, model: string, messages: AgentMessage[], its?: Session["its"], history?: Session["history"]) {
+  private keepSession(chat: string, model: string, messages: AgentMessage[], its?: Session["its"], history?: Session["history"], turn?: string) {
     const f = this.file(chat), tmp = `${f}.${process.pid}.part`;
     mkdirSync(join(this.o.dir(chat), "agent"), { recursive: true, mode: 0o700 });
     // Scrub whole strings before shortening them: a cut through a key could leave part of it behind.
@@ -227,7 +235,7 @@ export class OpenModelDriver {
     messages = JSON.parse(JSON.stringify(messages, (_, v) => typeof v === "string" ? scrub(v, keys) : v));
     // Leave room for a long reply and its prompt, including continuations.
     const kept = trimSession(messages, 240_000);
-    writeFileSync(tmp, this.scrub(JSON.stringify({ v: SESSION_FORMAT, model, history, messages: kept, ...(its && kept === messages ? { its } : {}) })), { mode: 0o600 });
+    writeFileSync(tmp, this.scrub(JSON.stringify({ v: SESSION_FORMAT, model, turn, history, messages: kept, ...(its && kept === messages ? { its } : {}) })), { mode: 0o600 });
     renameSync(tmp, f);
     // (its steps are in it now)
     try { rmSync(this.stepsFile(chat), { force: true }); } catch {}
@@ -466,7 +474,7 @@ export class OpenModelDriver {
         // (the session is kept whatever the outcome (what the model did is the next turn's to know), but never for a
         //  conversation dropped or removed meanwhile, nor once the host is stopping)
         if (!t.dropped) {
-          try { this.keepSession(chat, model, session, r.stop === "aborted" && !did && !handover ? { turn: turnId, at: before } : undefined, history.chars ? history : undefined); }
+          try { this.keepSession(chat, model, session, r.stop === "aborted" && !did && !handover ? { turn: turnId, at: before } : undefined, history.chars ? history : undefined, turnId); }
           catch (e) { emit({ type: "turn_error", code: "persist", message: `The model's session couldn't be kept (${errText(e)}): its next turn won't remember this one.` }); }
         }
         if (r.stop === "aborted" || t.ac.signal.aborted) return t.end("interrupted");
