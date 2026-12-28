@@ -440,9 +440,9 @@ const SIGN_IN_WORDS: Readonly<Record<string, string>> = Object.freeze({
   claude_not_signed_in: "Claude Code isn't signed in on the computer running your agent. There, run `claude auth login` in a terminal, then send your message again.",
 });
 /** A turn's error as the page says it: a sign-in reason in the page's words alone; with `next` (the next UI), a key's
- *  credit used up or no provider allowed by the account's settings (an open model's: its own plain sentence, which says
+ *  credit used up, or held by its other requests, or no provider allowed by the account's settings (an open model's: its own plain sentence, which says
  *  what to do), and a reply cut off by its host's stop, as they are; any other as "Error: " and its text. */
-export const errorLine = (code: string, message: string, next = false): string => own(SIGN_IN_WORDS, code) ?? (next && (code === "credit_limit" || code === "no_provider" || code === "host_stopped" || code === "connection") ? message : `Error: ${message}`);
+export const errorLine = (code: string, message: string, next = false): string => own(SIGN_IN_WORDS, code) ?? (next && (code === "credit_limit" || code === "credit_busy" || code === "no_provider" || code === "host_stopped" || code === "connection") ? message : `Error: ${message}`);
 const put = <T,>(rec: Record<string, T>, k: string, v: T) => { Object.defineProperty(rec, k, { value: v, writable: true, enumerable: true, configurable: true }); };
 /** A web card's own fields, each kept only in a form the view knows and within its bound (a stored thread's too). */
 function webCard(e: any): Partial<Attention> {

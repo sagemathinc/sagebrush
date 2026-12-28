@@ -101,6 +101,8 @@ const sse = (...deltas) => ({ status: 200, sse: deltas.map((d) => `data: ${JSON.
   await turn("again"); mem.set("sb-open-model-think", "max"); await turn("again");
   ok(chats.at(-1).reasoning?.effort === "none", "another chat's later choice doesn't change this one's", chats.at(-1).reasoning); mem.delete("sb-open-model-think");
   ok(chats.at(-1).session_id === chats.at(-2).session_id && chats.at(-1).session_id !== chats[0].session_id, "one name for one chat's requests");
+  { const name = chats.at(-1).session_id, { chatName: _n, ...again } = t.openModel; om.set(t, again); await turn("again"); const kept = chats.at(-1).session_id;
+    om.set(t, { ...again, model: "other/model" }); await turn("again"); ok(kept === name && !!chats.at(-1).session_id && chats.at(-1).session_id !== name, "the same model chosen again keeps it; another has its own", [name, kept, chats.at(-1).session_id]); om.set(t, again); }
   // (credit held by other requests that still run: waited for, said, and what was done stays)
   {
     const busy = { status: 402, body: { error: { code: 402, message: "This request would exceed your available credits given your current in-flight requests. Retry after in-flight requests settle." } } }, was = process.env.SB_OPENMODEL_RETRY_MS;
@@ -119,6 +121,9 @@ const sse = (...deltas) => ({ status: 200, sse: deltas.map((d) => `data: ${JSON.
     ok(Date.now() - t2 < 500 && evs.at(-1).outcome === "interrupted" && chats.length - from === 1, "Stop ends the wait at once", [Date.now() - t2, evs.at(-1)]);
     from = chats.length; answer = () => ({ status: 402, body: { error: { code: 402, message: "Insufficient credits. Add more using https://openrouter.ai/settings/credits" } } });
     ev = await turn("again"); ok(chats.length - from === 1 && !ev.some((x) => x.phase === "credit") && /out of credits/.test(ev.find((x) => x.type === "turn_error").message), "no credit at all: said at once", ev.find((x) => x.type === "turn_error"));
+    // (told "in a moment" each time: the first time as it says, then no sooner than these)
+    process.env.SB_OPENMODEL_RETRY_MS = "10"; t.omSession = undefined; from = chats.length; answer = () => ({ ...busy, headers: { "retry-after": "0.02" } });
+    const t3 = Date.now(); ev = await turn("again"); ok(chats.length - from === 5 && Date.now() - t3 >= 600 && ev.some((x) => x.code === "credit_busy"), "told each time to try in a moment: the waits grow all the same", [chats.length - from, Date.now() - t3]);
     if (was === undefined) delete process.env.SB_OPENMODEL_RETRY_MS; else process.env.SB_OPENMODEL_RETRY_MS = was; t.omSession = undefined;
   }
   // (credit for less than the longest reply)
@@ -173,7 +178,26 @@ const sse = (...deltas) => ({ status: 200, sse: deltas.map((d) => `data: ${JSON.
   t.entries = [{ kind: "user", id: "u1", text: "Prove it.", mode: "sent", time: 1 }, { kind: "turn", turn_id: "t1", state: "completed", outcome: "completed", here: true, answers: "u1", started: 1, tools: {}, attention: {}, parts: [{ kind: "message", id: "m", revision: 1, text: `${"Lemma. ".repeat(9145)}so finally QED-NEXT` }] }];
   delete t.omSession; answer = () => sse({ role: "assistant", content: "on it goes" }, { end: "stop" });
   await turn("go on");
-  const went = JSON.stringify(chats.at(-1).messages); ok(/Prove it\./.test(went) && /QED-NEXT/.test(went) && went.length < 40000, "asked to go on after a very long answer: it has the question and how the answer ended", went.slice(0, 500)); t.entries = [];
+  const went = JSON.stringify(chats.at(-1).messages); ok(/Prove it\./.test(went) && /QED-NEXT/.test(went) && went.length < 40000, "asked to go on after a very long answer: it has the question and how the answer ended", went.slice(0, 500));
+  // (what fits goes whole: a pasted question of ordinary length, changed to another model; and what doesn't keeps how both begin and end)
+  const lastWent = async (question, reply) => {
+    t.entries = [{ kind: "user", id: "u1", text: question, mode: "sent", time: 1 }, { kind: "turn", turn_id: "t1", state: "completed", outcome: "completed", here: true, answers: "u1", started: 1, tools: {}, attention: {}, parts: [{ kind: "message", id: "m", revision: 1, text: reply }] }];
+    delete t.omSession; answer = () => sse({ role: "assistant", content: "yes" }, { end: "stop" }); await turn("Are you sure?");
+    return JSON.stringify(chats.at(-1).messages.filter((m) => m.role !== "system"));
+  };
+  const readings = Array.from({ length: 400 }, (_, i) => `r${i}=${(i * 37) % 1000}`), pasted = `Here are my readings:\n${readings.join(", ")}\nWhich of them is the largest, and use only the first 200.`;
+  const whole = await lastWent(pasted, "It is r27."); ok(pasted.length > 3500 && readings.every((x) => whole.includes(x)) && /use only the first 200\./.test(whole) && /It is r27\./.test(whole) && !/left out/.test(whole), "another model gets a pasted question whole: every reading and its last sentence", [pasted.length, whole.slice(-300)]);
+  const near = await lastWent(`BEGIN ${"q".repeat(7900)} ASKED-END`, `ANSWER-BEGIN ${"a".repeat(7900)} ANSWER-END`); ok(/BEGIN q/.test(near) && /ASKED-END/.test(near) && /ANSWER-BEGIN/.test(near) && /ANSWER-END/.test(near) && !/left out/.test(near), "a conversation just under the budget: whole", near.length);
+  const past = await lastWent(`BEGIN ${"q".repeat(7900)} ASKED-END`, `ANSWER-BEGIN ${"a".repeat(8100)} ANSWER-END`); ok(past.includes(`BEGIN ${"q".repeat(7900)} ASKED-END`) && !/ANSWER-BEGIN/.test(past) && past.includes(`${"a".repeat(7800)} ANSWER-END`), "just over it: the question whole, the answer without its first words", past.length);
+  const over = await lastWent(`BEGIN ${"q".repeat(20000)} use only the first 200.`, `ANSWER-BEGIN ${"\\alpha\n".repeat(5000)} QED-END`); ok(over.includes(`BEGIN ${"q".repeat(20000)} use only the first 200.`) && /QED-END/.test(over) && !/ANSWER-BEGIN/.test(over) && over.length < 40000, "the last question is never shortened, however long; its answer is", [over.length, over.slice(-300)]);
+  {
+    const talk = (asked, said, n = 4) => { t.entries = Array.from({ length: n }, (_, i) => [{ kind: "user", id: `u${i}`, text: `Q${i}-BEGIN ${"q".repeat(asked)} Q${i}-END`, mode: "sent", time: 1 }, { kind: "turn", turn_id: `t${i}`, state: "completed", outcome: "completed", here: true, answers: `u${i}`, started: 1, tools: {}, attention: {}, parts: [{ kind: "message", id: "m", revision: 1, text: `A${i}-BEGIN ${"a".repeat(said)} A${i}-END` }] }]).flat(); delete t.omSession; };
+    const has = async () => { answer = () => sse({ role: "assistant", content: "yes" }, { end: "stop" }); await turn("Are you sure?"); const w = JSON.stringify(chats.at(-1).messages.filter((m) => m.role !== "system")); return Object.fromEntries(["Q", "A"].map((k) => [k, [0, 1, 2, 3].map((i) => (w.includes(`${k}${i}-BEGIN`) ? "b" : "") + (w.includes(`${k}${i}-END`) ? "e" : "")).join()])); };
+    talk(1000, 2700); const under = await has(); talk(1000, 3200); const some = await has(); talk(3000, 3200); const most = await has();
+    ok(JSON.stringify([under, some, most]) === JSON.stringify([{ Q: "be,be,be,be", A: "be,be,be,be" }, { Q: "be,be,be,be", A: "e,be,be,be" }, { Q: "be,be,be,be", A: "e,e,e,be" }]), "several exchanges: whole while they fit, then the oldest answers are shortened first", [under, some, most]);
+    talk(4200, 3000); const asks = await has(), w = JSON.stringify(chats.at(-1).messages); ok(asks.Q === "be,be,be,be" && asks.A === "e,e,e,be" && /Q0-BEGIN q+\\n\(its middle left out\)\\nq+ Q0-END/.test(w) && w.includes(`Q3-BEGIN ${"q".repeat(4200)} Q3-END`), "…then the older questions; the last one is whole", [asks]);
+  }
+  const alone = await lastWent("Prove it for n = 7.", `${"\\alpha\n".repeat(5000)} QED-END`); ok(/Prove it for n = 7\./.test(alone) && /QED-END/.test(alone), "a short question with a very long answer: whole", alone.slice(0, 300)); t.entries = [];
   answer = () => sse({ role: "assistant", reasoning: "x".repeat(50000) }, { content: "done" }, { end: "stop" });
   const long = words(await turn("again"), "thinking_delta");
   ok(long.length < 40200 && /no more of it is shown/.test(long), "very long thinking is shown up to a bound", long.length);

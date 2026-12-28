@@ -136,7 +136,9 @@ function ourFetch(who: string, isOR: boolean, privacy: (() => Privacy) | undefin
       if (privacy && /data policy|privacy|data.collection|zero.data.retention|\bzdr\b/i.test(msg)) fail(new PolicyError(NO_PROVIDER));
       // (the credit is there, held by requests that still run: waited for, and said meanwhile)
       if (r.status === 402 && (src === "openrouter_in_flight_budget" || /in.?flight/i.test(msg))) {
-        const ra = Number(r.headers.get("retry-after")), wait = Number.isFinite(ra) && ra > 0 ? ra * 1000 : busy < BUSY_WAITS.length ? BUSY_WAITS[busy] * retryMs() : Infinity;
+        const ra = Number(r.headers.get("retry-after")), asked = Number.isFinite(ra) && ra > 0 ? ra * 1000 : 0, least = (BUSY_WAITS[busy] ?? Infinity) * retryMs();
+        // (as long as OpenRouter says; after the first, never less than these: "in a moment" each time would use them all up at once)
+        const wait = busy ? Math.max(asked, least) : asked || least;
         if (busyMs + wait > BUSY_MOST) fail(new CreditError(CREDIT_BUSY));
         busy++; busyMs += wait; hold?.(true);
         try { await sleep(wait, init?.signal); } finally { hold?.(false); }
