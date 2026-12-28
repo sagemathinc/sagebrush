@@ -44,6 +44,8 @@ export const putAway = (of: string, rows: Row[], put: string, turn?: AbortSignal
   within("readwrite", async (s) => { if (!(await once(s, [put])).has(put)) for (const row of rows) s.put({ of, id: row.id, row, put } satisfies Away); }, turn).then(() => true, (e) => { console.warn("sign-out:", e); return false; });
 /** What is put away for an account. Throws where it can't be read. */
 export const awayOf = (of: string): Promise<Away[]> => within("readonly", (s) => req(s.getAll(all(of)) as IDBRequest<Away[]>));
+/** The accounts something is put away for ("": nobody's, taken back by the person). Throws where it can't be read. */
+export const awayFor = (): Promise<string[]> => within("readonly", async (s) => [...new Set((await req(s.getAllKeys()) as [string, string][]).map(([of]) => of).filter((of) => of !== DONE))]);
 /** Those are where they were again (none named: they're deleted for good, all of that account's, if that's `still` to be done as it comes to it; `puts`: times not put away yet that never are to be). True when they're gone. */
 export const notAway = (of: string, read?: Away[], still = () => true, puts: string[] = []): Promise<boolean> =>
   within("readwrite", async (s) => { if (!read) { await req(s.count()); if (still()) { s.delete(all(of)); await once(s, puts); } } else for (const x of read) if ((await req(s.get([of, x.id]) as IDBRequest<Away | undefined>))?.put === x.put) s.delete([of, x.id]); }).then(() => true, () => false);

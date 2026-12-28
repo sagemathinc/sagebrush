@@ -7,7 +7,7 @@ import { HOSTS_FORGOTTEN, HOSTS_KEY, NOTE_DRAFTS } from "../../workspace/hostlin
 import { type Memory, openMemory, waiting } from "../memory/data";
 import type { UserEntry } from "../../workspace/agent-chat/events";
 import { $, toast } from "./dom";
-import { GLOBAL, heldHere, knownHere, onShut, withGlobal } from "./global";
+import { GLOBAL, heldHere, joinedHere, joinedLine, joinedRead, knownHere, goSignIn, onShut, SIGN_IN_SAYS, signInSays, signInWaits, undoJoined, withGlobal } from "./global";
 import { ownCode, strangers } from "./global-trust";
 import { hooks, type HostButton, saysWaits } from "./hooks";
 import { onOurs, openLink } from "./host-live";
@@ -20,8 +20,26 @@ type Mod = typeof import("../memory/view");
 type View = import("../memory/view").View;
 let view: View | null = null, opening: Promise<View | null> | null = null;
 
+/** what was written signed out and became the account's by itself: said here too, and taken back if they want */
+const joinedSaid = (): HTMLElement[] => {
+  const j = joinedHere();
+  if (!j) return [];
+  const p = document.createElement("p"), b = (label: string, run: () => unknown) => Object.assign(document.createElement("button"), { type: "button", className: "btn", textContent: label, onclick: () => void run() });
+  p.className = "mem-joined";
+  p.append(joinedLine(j), " ", b("Undo", undoJoined), " ", b("OK", joinedRead));
+  return [p];
+};
+/** signed out, and an account has notes here: said in the place of "No notes yet" */
+let away = false;
+const lookAway = () => void signInWaits().then((is) => { if (is !== away) { away = is; view?.changed(); } });
+const awaySaid = (): HTMLElement[] => {
+  if (!away) return [];
+  const p = Object.assign(document.createElement("p"), { className: "mem-signin", textContent: SIGN_IN_SAYS + " " });
+  p.append(Object.assign(document.createElement("button"), { type: "button", className: "btn", textContent: "Sign in", onclick: goSignIn }));
+  return [p];
+};
 const uploads = openUploads(() => memory, () => view?.changed());
-const memory: Memory = openMemory({ hosts: withGlobal.hosts, link: withGlobal.link, open: (r) => withGlobal.open(r, openLink), changed: () => changed(), shown: () => !!view?.shown(), hide: heldHere, extra: () => [...strangers(), ...uploads()], foot: ownCode });
+const memory: Memory = openMemory({ hosts: withGlobal.hosts, link: withGlobal.link, open: (r) => withGlobal.open(r, openLink), changed: () => changed(), shown: () => !!view?.shown(), hide: heldHere, extra: () => [...awaySaid(), ...joinedSaid(), ...strangers(), ...uploads()], foot: ownCode });
 /** how many notes wait on each computer (counted as they change: the chat list asks at each word of an answer) */
 let counts = new Map<string, number>(), begun = false;
 function changed() {
@@ -75,7 +93,7 @@ if (typeof window !== "undefined" && uiNext()) {
   window.addEventListener(HOSTS_FORGOTTEN, () => { forgotten++; });
   // (there with no host paired too: this browser has the notes for every agent itself)
   const row = () => { $("#side-memory").hidden = !withGlobal.hosts()?.length; };
-  $("#side-memory").onclick = () => { document.body.classList.remove("nav-open"); void openMemoryWindow(); };
+  $("#side-memory").onclick = () => { document.body.classList.remove("nav-open"); if (!signInSays(true)) { lookAway(); void openMemoryWindow(); } };
   onOurs.add(row); hooks.start.push(row);
   for (const e of [HOSTS_CHANGED, HOSTS_FORGOTTEN]) window.addEventListener(e, row);
   window.addEventListener("storage", (e) => { if (e.key === null || e.key === HOSTS_KEY) row(); });

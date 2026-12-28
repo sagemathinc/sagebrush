@@ -2,16 +2,19 @@
 // UI only; host/docs/global.md). The code and this browser's copy are a file of their own (/agents/global.js), fetched once
 // it's known whose this browser is. Here: that, and its hosts; what the windows ask it (as one more host,
 // "Every host"); and what the agents in this page are given of it.
-import { knowOwner } from "../../workspace/account";
+import { knowOwner, readAccount } from "../../workspace/account";
 import type { FrameCall, ToolResult, ToolSchema } from "../../workspace/agent-frame-host";
 import { HOSTS_CHANGED, type HostRecord } from "../../workspace/hostlink/hosts";
-import { CHAT_MEMORY_OFF, COPY_ASK, COPY_TOLD, COPY_WHOSE, copyHidden, copyOf, copySettled, copyWaits, dropCopy, HOSTS_FORGOTTEN, ownerNow, ownerSettled } from "../../workspace/hostlink/sign-out";
+import { signInPressed, surelyTheirs, undone } from "../../workspace/hostlink/first-account";
+import { CHAT_MEMORY_OFF, COPY_ASK, COPY_TOLD, COPY_WHOSE, copyHidden, copyOf, copySettled, copyWaits, dropCopy, HOSTS_FORGOTTEN, nobodysAgain, ownerNow, ownerSettled } from "../../workspace/hostlink/sign-out";
 import { dropSignKey } from "../../workspace/hostlink/sign-key";
-import { SIGNED_IN_EVENT, SIGNED_IN_KEY } from "../../workspace/signed-in";
+import { signInUrl } from "../../share-client/upload";
+import { awayFor } from "../../workspace/hostlink/put-away";
+import { SIGNED_IN_EVENT, SIGNED_IN_KEY, signedInHere } from "../../workspace/signed-in";
 import type { GlobalPart } from "../global/index";
 import { type HostLink, linkOf, onOurs, ourHosts } from "./host-live";
 import { toast } from "./dom";
-import { askWhose } from "./global-whose";
+import { askWhose, whatIn } from "./global-whose";
 import { GLOBAL_INSTRUCTION, GLOBAL_NAMES, GLOBAL_TOOLS } from "./global-tools";
 import { uiNext } from "./ui-flag";
 
@@ -77,6 +80,18 @@ async function known(over: () => boolean): Promise<boolean> {
   }
   return !over();
 }
+/** Signed out, with something an account has here out of sight. */
+export const signInWaits = async (): Promise<boolean> => copyHidden() || (ownerNow() === null && signedInHere() === "" && (await awayFor().catch(() => [])).some(Boolean) && ownerNow() === null);
+export const SIGN_IN_SAYS = "Sign in to see your notes. Nothing is lost.";
+export const goSignIn = () => { signInPressed(); location.assign(signInUrl(location.pathname + location.search + location.hash)); };
+/** …said to who looks for it. True where nothing can be shown. `inside`: what opens says it itself. (What is put away is looked
+ *  for meanwhile: it opens at once.) */
+export function signInSays(inside = false): boolean {
+  const hidden = copyHidden(), say = () => toast(SIGN_IN_SAYS, 8000, { label: "Sign in", run: goSignIn });
+  if (hidden) say();
+  else if (!inside) void signInWaits().then((is) => { if (is) say(); });
+  return hidden;
+}
 /** Whether it is known. */
 export const isKnown = (): boolean => ownerSettled() && !anew && !copyHidden();
 /** …for a window or a place that shows what was typed in this tab and not kept, which stays in its storage: false when
@@ -95,6 +110,8 @@ export async function knownHere(mine = false): Promise<boolean> {
 }
 /** Told as nobody is signed in any more: the windows and places with the person's words in them go. */
 export const onShut = new Set<() => void>();
+/** …as something was taken out of it (undoJoined): what shows it is drawn anew. */
+export const onUndone = new Set<() => void>();
 /** …and as somebody is again. */
 export const onBack = new Set<() => void>();
 
@@ -116,13 +133,13 @@ export function globalPart(pressed = false): Promise<GlobalPart | null> {
     if (!p || over()) { p?.stop(); return null; }
     // (theirs from the last time they were signed in here. It couldn't be had now: it stays where it is till the next time)
     const id = ownerNow();
-    if (id !== null && !copyWaits()) await p.takeBack(id).catch((e) => console.warn("global:", e));
+    if (!copyWaits()) await p.takeBack(id ?? "").catch((e) => console.warn("global:", e));
     if (over()) { p.stop(); return null; }
     if (p.over()) { p.stop(); throw new Error("another account came in as it was opened"); }
     part = p; failed = ""; again = 1500; link.down = undefined;
     link.client = { call: p.call } as unknown as HostLink["client"];
     p.copy.onChange(news);
-    changed(); meet();
+    changed(); meet(); void sayJoined();
     // (a change asked for before that was settled came just after)
     void settle();
     return p;
@@ -147,6 +164,14 @@ async function theirs(open: () => Promise<GlobalPart>, over: () => boolean): Pro
     const other = copyOf() !== null, why = other ? SHUT : WAITS, back = other && (await knowOwner()) === "in" && copyOf() === ownerNow();
     if (over()) { p.stop(); return null; }
     if (back) { try { await p.keepAsMine(); } catch (e) { p.stop(); throw e; } copySettled(); return p; }
+    if (!other && (await surelyTheirs(await p.begun()))) {
+      if (over()) { p.stop(); return null; }
+      // (the line that says so first: cut off after it, they're asked)
+      try { await p.joined({ ids: p.mineNow(), what: whatIn(p.here()) }); await p.keepAsMine(); } catch (e) { p.stop(); throw e; }
+      copySettled(); joinedNow = true;
+      return p;
+    }
+    if (over()) { p.stop(); return null; }
     waits = "asked"; link.down = why; changed();
     for (const f of [...onWaits]) f();
     const said = await askWhose(p.here(), other);
@@ -159,6 +184,46 @@ async function theirs(open: () => Promise<GlobalPart>, over: () => boolean): Pro
     }
     if (said === null) { waits = "later"; opening = null; link.down = why; changed(); return null; }
   }
+}
+// ---- what was written signed out and became the account's by itself (hostlink/first-account.ts): said, and taken back if they want
+let joinedNow = false, joined: { what: string; who: string; only: string } | null = null;
+export const joinedHere = () => (here() ? joined : null);
+async function sayJoined(): Promise<void> {
+  const p = here(), j = await p?.joined().catch(() => null), first = joinedNow;
+  joined = null; joinedNow = false;
+  if (!p || !j) return;
+  const a = await readAccount(AbortSignal.timeout(10_000));
+  if (p !== here()) return;
+  joined = { what: j.what, who: a.state === "in" && a.id === ownerNow() ? a.email || a.name : "",
+    // (with a computer of theirs paired it goes there)
+    only: (ourHosts() ?? []).length ? "" : /^1 [^,]*$/.test(j.what) && !/ and /.test(j.what) ? "It's" : "They're" };
+  changed();
+  // (a first sign-in shows the recovery sheet too, before or just after this, and under that it can't be pressed: said once
+  //  that's closed, and again if it came over it)
+  const covered = () => !!document.querySelector("dialog:modal"), over = async () => { await new Promise((r) => setTimeout(r, 500)); return p !== here() || !joined; };
+  while (first) {
+    while (covered()) if (await over()) return;
+    toast(joinedLine(joined!), 15_000, { label: "Undo", run: undoJoined });
+    for (const end = Date.now() + 15_000; Date.now() < end && !covered(); ) if (await over()) return;
+    if (!covered()) return;
+  }
+}
+export const joinedLine = (j: { what: string; who: string; only: string }) => `Made before you signed in, now kept for ${j.who || "your account"} in this browser: ${j.what}.${j.only && ` ${j.only} only here, not in Cloud.`}`;
+/** The line has been read. */
+export async function joinedRead(): Promise<void> { joined = null; changed(); await here()?.joined(null).catch(() => {}); }
+/** What was taken out is on no page that shows it: this tab's, and (told by the one it was done in) another's. */
+const anewAll = () => { joined = null; forget(); void globalPart().then(() => tell(onUndone)); };
+export async function undoJoined(): Promise<void> {
+  const p = here(), j = await p?.joined().catch(() => null), r = p && j && undone() ? await nobodysAgain(j.ids, () => here() === p) : null;
+  if (!r) return toast("That couldn't be undone now. Try again from the Memory window.", 6000);
+  await p!.joined(null).catch(() => {});
+  joined = null;
+  // (this tab and the others read anew what there is)
+  try { const c = new BroadcastChannel("sagebrush-global"); c.postMessage({ went: true, undone: true }); c.close(); } catch {}
+  anewAll();
+  // (each a note or a thread)
+  const some = (n: number, why: string) => (n ? ` ${n === 1 ? "One stays" : `${n} stay`} in the account: ${why}.` : "");
+  toast(`${r.went ? `Out of this account: you'll find ${r.went === 1 ? "it" : "them"} here when nobody is signed in.` : "Nothing was taken out."}${some(r.since, "changed or answered since you signed in")}${some(r.stay, "your computers have it already")}`, 12_000);
 }
 const toAsk = () => { forget(WAITS); void globalPart(); };
 let settling: { of: GlobalPart; run: Promise<void> } | null = null;
@@ -254,6 +319,7 @@ const each = () => { if (ourHosts() !== null) tell(onOurs); };
 if (typeof window !== "undefined" && uiNext()) {
   window.addEventListener(HOSTS_FORGOTTEN, () => { forget(); setTimeout(() => void globalPart(), 1500); });
   window.addEventListener(HOSTS_CHANGED, meet);
+  try { new BroadcastChannel("sagebrush-global").onmessage = (e) => { if (e.data?.undone && part) anewAll(); }; } catch {}
   // (somebody has signed in, here or in another tab, with something written here before: shut until they say whose it is)
   const ask = () => { if (!copyWaits() || (!part && copyOf() === null)) return; if (part) void settle(); else toAsk(); };
   window.addEventListener(COPY_ASK, ask);

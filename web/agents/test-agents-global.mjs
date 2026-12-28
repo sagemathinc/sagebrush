@@ -233,7 +233,7 @@ try {
   ok("G-out-again", again.closed && again.open && !again.shown, "signed out in another tab: the Memory window closes, and opened again at once it has nothing of it", again);
   ok("G-out", await seen(`!/Releases need|Fridays|zebra|Rule 1/.test(document.querySelector("dialog.win")?.innerText ?? "")`), "signed out in another tab: nothing of it is left on the page", await text(D));
   await sleep(2500);
-  ok("G-gone", await ev(`new Promise((r) => { const q = indexedDB.open("sagebrush-global-v1"); q.onsuccess = () => { const d = q.result; if (!d.objectStoreNames.contains("records")) { d.close(); return r(0); } const c = d.transaction("records").objectStore("records").count(); c.onsuccess = () => { d.close(); r(c.result); }; }; q.onerror = () => r(-1); })`) === 0, "…nor in this browser's storage, also once it's open again");
+  ok("G-gone", await ev(`new Promise((r) => { const q = indexedDB.open("sagebrush-global-v1"); q.onupgradeneeded = () => { q.transaction.abort(); r(0); }; q.onsuccess = () => { const d = q.result; if (!d.objectStoreNames.contains("records")) { d.close(); return r(0); } const c = d.transaction("records").objectStore("records").count(); c.onsuccess = () => { d.close(); r(c.result); }; }; q.onerror = () => r(-1); })`) === 0, "…nor in this browser's storage, also once it's open again");
   await ev(`(document.querySelector("dialog.win")?.close(), document.querySelector("#side-board").click(), true)`); await seen(`/Nothing on the board yet/.test(document.querySelector("#board-page").innerText)`, 5000);
   ok("G-out-board", !/heron|Quiet hours/.test(await bt()) && /Nothing on the board yet/.test(await bt()), "…and the Board is empty", await bt());
 
@@ -260,7 +260,7 @@ try {
 
   // ================= written while nobody was signed in, and somebody is now: whose it is, asked before any host or agent has it
   const remember = async () => { await ev(`(document.querySelector("dialog.win")?.close(), document.querySelector('#threads [data-thread="${thread}"]').click(), true)`); await until(`!!document.querySelector("#log .user .remember-msg")`); await mouse("#log .user .remember-msg"); await mouse(key("keep new")); await seen(`/^Kept for every agent/.test(document.querySelector("dialog.win .win-said")?.innerText ?? "")`); };
-  const Q = "dialog.sb-whose ", count = () => ev(`new Promise((r) => { const q = indexedDB.open("sagebrush-global-v1"); q.onsuccess = () => { const d = q.result; if (!d.objectStoreNames.contains("records")) { d.close(); return r(0); } const c = d.transaction("records").objectStore("records").count(); c.onsuccess = () => { d.close(); r(c.result); }; }; q.onerror = () => r(-1); })`);
+  const Q = "dialog.sb-whose ", count = () => ev(`new Promise((r) => { const q = indexedDB.open("sagebrush-global-v1"); q.onupgradeneeded = () => { q.transaction.abort(); r(0); }; q.onsuccess = () => { const d = q.result; if (!d.objectStoreNames.contains("records")) { d.close(); return r(0); } const c = d.transaction("records").objectStore("records").count(); c.onsuccess = () => { d.close(); r(c.result); }; }; q.onerror = () => r(-1); })`);
   for (const n of H1.memory.all()) if (/Releases need/.test(n.description)) H1.memory.change(n.id, { archived: true }, { by: "person" });
   const onHost = () => H1.memory.all().filter((n) => /Releases need/.test(n.description) && !n.archived).length, was = onHost();
   await remember(); await ev(`(localStorage.setItem("sb-global-whose", "1"), true)`);
@@ -362,7 +362,8 @@ try {
   const me = (who) => `(() => { const f = window.fetch.bind(window); window.fetch = (u, ...a) => (String(u?.url ?? u).endsWith("/api/share/me") ? Promise.resolve(new Response(${JSON.stringify(who ? JSON.stringify({ account_id: who, email: `${who}@example.org`, name: who }) : "{}")}, { status: ${who ? 200 : 401}, headers: { "Content-Type": "application/json" } })) : f(u, ...a)); })()`;
   let asMe; const signIn = async (who) => { if (asMe) await send("Page.removeScriptToEvaluateOnNewDocument", { identifier: asMe }); asMe = (await send("Page.addScriptToEvaluateOnNewDocument", { source: me(who) })).identifier; };
   // (written here, not come from the host)
-  const madeHere = () => ev(`new Promise((r) => { const q = indexedDB.open("sagebrush-global-v1"); q.onsuccess = () => { const d = q.result; if (!d.objectStoreNames.contains("records")) { d.close(); return r(0); } const c = d.transaction("records").objectStore("records").getAll(); c.onsuccess = () => { d.close(); r(c.result.filter((x) => !x.from && x.rec.kind !== "host").length); }; }; })`);
+  // (it looks and makes nothing: an empty database made here would be in the page's way)
+  const madeHere = () => ev(`new Promise((r) => { const q = indexedDB.open("sagebrush-global-v1"); q.onupgradeneeded = () => { q.transaction.abort(); r(0); }; q.onerror = () => r(0); q.onsuccess = () => { const d = q.result; if (!d.objectStoreNames.contains("records")) { d.close(); return r(0); } const c = d.transaction("records").objectStore("records").getAll(); c.onsuccess = () => { d.close(); r(c.result.filter((x) => !x.from && !["host", "browser"].includes(x.rec.kind)).length); }; }; })`);
   for (const back of ["acct-1", "acct-2"]) {
     const had1 = onHost();
     await ev(`(["sb-hosts-v1", "sb-global-whose"].forEach((k) => localStorage.removeItem(k)), localStorage.setItem("sb-hosts-owner", "acct-1"), new Promise((r) => { const q = indexedDB.deleteDatabase("sagebrush-global-v1"); q.onsuccess = q.onerror = () => r(true); }))`);
@@ -423,6 +424,60 @@ try {
   ok("G-away-twice", o2.join() === "true,true" && both.join() === "acct-1" && once.join() === "1,false,false" && !(await away()).length, "…and once where a page was closed in the middle of that", [o2, both, once, await away()]);
   const out3 = await leave(true), away3 = await away(), last = await inMem("acct-1");
   ok("G-away-erased", out3.join() === "true,true" && !away3.length && last.join() === "0,false,false", "…the box ticked: gone for good", [out3, away3, last]);
+
+  // ================= written signed out, and the first account ever signs in here, by the person's own press: theirs by itself, said, and Undo
+  const T = "#toast", asked1 = () => ev(`!!document.querySelector("${Q.trim()}[open]")`), mem = () => text("dialog.win .win-body");
+  // (as a new browser, with nobody signed in, and a note written in it)
+  const anew = async () => {
+    await ev(`(Object.keys(localStorage).filter((k) => /^(sagebrush-signed-in|sb-global|sb-sign-in|sb-hosts)/.test(k)).forEach((k) => localStorage.removeItem(k)), Promise.all(["sagebrush-global-v1", "${AWAY}"].map((n) => new Promise((r) => { const q = indexedDB.deleteDatabase(n); q.onsuccess = q.onerror = () => r(true); }))))`);
+    await signIn(null); await load(); await remember(); return madeHere();
+  };
+  const press = async () => { await ev(`(document.querySelector("dialog.win")?.close(), true)`); await mouse("a[href^='/auth/login']"); await sleep(800); };
+  // (a window over the page as it loads, as the recovery sheet's is: the line comes once that is closed, when Undo can be pressed)
+  const first = await anew(); await press(); await signIn("acct-1");
+  const cover = (await send("Page.addScriptToEvaluateOnNewDocument", { source: `addEventListener("DOMContentLoaded", () => { const d = document.body.appendChild(document.createElement("dialog")); d.id = "cover"; d.showModal(); })` })).identifier;
+  await load(); await send("Page.removeScriptToEvaluateOnNewDocument", { identifier: cover });
+  const its1 = await seen(`localStorage.getItem("sb-global-whose") === null && localStorage.getItem("sb-sign-in-pressed") === null`, 15000); await sleep(1500); const under = await text(T); await ev(`(document.querySelector("#cover").remove(), true)`);
+  ok("G-first-covered", its1 && !/before you signed in/.test(under ?? ""), "the line about that isn't said under a window that covers it", [its1, under]);
+  const said1 = await seen(`/Made before you signed in, now kept for acct-1@example.org in this browser: 1 note/.test(document.querySelector("${T}")?.innerText ?? "")`, 15000);
+  ok("G-first", first === 1 && said1 && !(await asked1()) && (await madeHere()) === 1 && (await ev(`localStorage.getItem("sb-global-whose") === null && localStorage.getItem("sb-sign-in-pressed") === null`)), "a note from before the first sign-up is the account's, unasked: said, with whose", [first, await text(T), await madeHere(), await text(Q)]);
+  await ev(`(() => { const d = document.body.appendChild(document.createElement("dialog")); d.id = "cover"; d.showModal(); })()`); await sleep(1200); await ev(`(document.querySelector("#toast").hidden = true, document.querySelector("#cover").remove(), true)`);
+  ok("G-first-covered-after", await seen(`!document.querySelector("#toast").hidden && /Made before you signed in/.test(document.querySelector("#toast").innerText)`, 5000), "…and said again after a window that came over it", await text(T));
+  await openMem(); ok("G-first-memory", await seen(`/now kept for acct-1@example.org in this browser: 1 note/.test(document.querySelector("dialog.win .win-body")?.innerText ?? "")`, 8000) && await seen(`/Releases need/.test(document.querySelector("dialog.win .win-body")?.innerText ?? "")`, 15000), "…and in the Memory window, with the note", await mem());
+  await ev(`([...document.querySelectorAll("dialog.win .mem-joined button")].find((b) => b.textContent === "Undo").click(), true)`);
+  const gone1 = await soon(async () => (await madeHere()) === 0 && (await away()).join("|") === "", 8000), put1 = await away(); await sleep(1500);
+  ok("G-first-undo", gone1 && put1.length === 1 && !/Releases need/.test(await mem()), "…Undo: out of the account", [await madeHere(), put1, await mem()]);
+  // (a sign-out: the session's end alone would leave the page shut)
+  await signIn(null);
+  await ev(`(() => { const f = window.fetch.bind(window); window.__here = 1; window.fetch = (u, ...a) => (/\\/(api\\/share\\/me|auth\\/logout)$/.test(String(u?.url ?? u)) ? Promise.resolve(new Response("{}", { status: /me$/.test(String(u?.url ?? u)) ? 401 : 200 })) : f(u, ...a)); document.querySelector("dialog.win")?.close(); document.querySelector(".sbacct-btn").click(); [...document.querySelectorAll(".sbacct-menu button")].find((b) => b.textContent === "Sign out").click(); return true; })()`);
+  const box1 = await soon(() => ev(`(() => { if (!window.__here) return true; const b = [...document.querySelectorAll("dialog[open] .sbacct-foot button")].find((x) => x.textContent === "Sign out"); b?.click(); return !!b; })()`).catch(() => false), 8000);
+  const out0 = await until(`!window.__here && document.readyState === "complete" && !!document.querySelector("#editor .mb")`, 30000).then(() => true, () => false);
+  await openMem(); const back1 = await soon(async () => (await madeHere()) === 1, 15000), had1 = [box1, out0, await away(), await ev(`localStorage.getItem("sb-global-undone")`)];
+  await press(); await signIn("acct-1"); await load();
+  ok("G-first-undone", back1 && (await seen(`!!document.querySelector("${Q.trim()}[open]")`, 15000)), "…there again with nobody signed in, and asked about from then on", [back1, had1, await madeHere(), await away(), await text(T)]);
+  // (and what was written signed in goes with nothing: a thread answered since stays whole, and the line says so)
+  const B1 = "#board-page ", fill = async (q, v) => { await ev(`(document.querySelector(${JSON.stringify(B1 + q)}).focus(), true)`); await send("Input.insertText", { text: v }); }, pressIn = (what) => ev(`([...document.querySelectorAll("#board-page button")].find((b) => b.textContent === ${JSON.stringify(what)}).click(), true)`), on = (re, ms = 8000) => seen(`${re}.test(document.querySelector("#board-page").innerText)`, ms);
+  await anew(); await ev(`(document.querySelector("dialog.win")?.close(), true)`); await mouse("#side-board"); await seen(`!!document.querySelector("#board-page .b-post")`); await mouse(`${B1}.b-post`); await seen(`!!document.querySelector('#board-page [aria-label="Title"]')`);
+  await fill('[aria-label="Title"]', "Lake trips"); await fill(".b-main textarea", "We counted 27 birds"); await pressIn("Post"); const posted = await on("/We counted 27 birds/");
+  await press(); await signIn("acct-1"); await load(); await seen(`/1 note and 1 post/.test(document.querySelector("${T}")?.innerText ?? "")`, 15000); const said2 = await text(T);
+  await mouse("#side-board"); await seen(`!!document.querySelector("#board-page button.th")`); await mouse(`${B1}button.th`); await seen(`!!document.querySelector('#board-page [aria-label="Reply to this thread"], #board-page [placeholder="Reply to this thread"]')`);
+  await fill('.b-main textarea', "Another one after I signed in"); await pressIn("Reply"); const replied = await on("/Another one after I signed in/");
+  await openMem(); await ev(`([...document.querySelectorAll("dialog.win .mem-joined button")].find((b) => b.textContent === "Undo").click(), true)`);
+  const said3 = await seen(`/Out of this account: you'll find it here when nobody is signed in\\. One stays in the account: changed or answered since you signed in/.test(document.querySelector("${T}")?.innerText ?? "")`, 8000), put3 = await away(); await sleep(1500);
+  await ev(`(document.querySelector("dialog.win")?.close(), true)`); if (!(await ev(`document.body.classList.contains("board-on")`))) await mouse("#side-board");
+  const there3 = await on("/27 birds[^]*Another one after I signed in/"), its = await ev("location.href"); await load(its); const after3 = await on("/27 birds[^]*Another one after I signed in/");
+  ok("G-first-undo-since", posted && /1 note and 1 post/.test(said2 ?? "") && replied && said3 && put3.length === 1 && there3 && after3, "…Undo takes out what was there at the sign-in alone: a thread answered since stays whole, also after a reload, and it's said", [posted, said2, replied, said3, await text(T), put3, there3, its, after3, (await text(B1))?.slice(0, 400)]);
+  // (a sign-in this browser didn't begin; another account that was here before; a copy that doesn't say when it began)
+  for (const [n, what, run] of [["link", "signed in without a press on Sign in here", async () => {}], ["second", "another account was signed in here before", async () => { await signIn("acct-2"); await load(); await seen(`localStorage.getItem("sb-hosts-owner") === "acct-2"`); await signIn(null); await load(); await ev(`(localStorage.removeItem("sb-hosts-owner"), true)`); await load(); await press(); }], ["doubt", "it can't be told since when the notes are there", async () => { await ev(`new Promise((r) => { const q = indexedDB.open("sagebrush-global-v1"); q.onsuccess = () => { const t = q.result.transaction("meta", "readwrite"); t.objectStore("meta").delete("begun"); t.oncomplete = () => { q.result.close(); r(true); }; }; })`); await press(); }]]) {
+    const had = await anew(); await run(); await signIn("acct-1"); await load();
+    ok(`G-first-${n}`, had === 1 && (await seen(`!!document.querySelector("${Q.trim()}[open]")`, 15000)) && !/before you signed in/.test(await text(T)), `…${what}: asked, as before`, [had, await text(T), await madeHere(), await away()]);
+  }
+  // (signed out, with what an account has here put away: said to who looks for it)
+  await signIn(null); await ev(`new Promise((r) => { const q = indexedDB.open("${AWAY}", 1); q.onupgradeneeded = () => q.result.createObjectStore("rows", { keyPath: ["of", "id"] }); q.onsuccess = () => { const t = q.result.transaction("rows", "readwrite"); t.objectStore("rows").put({ of: "acct-1", id: "x", row: { id: "x" }, put: "p" }); t.oncomplete = () => { q.result.close(); r(true); }; }; })`);
+  await ev(`(localStorage.removeItem("sb-hosts-owner"), localStorage.removeItem("sb-global-whose"), true)`); await load(); await sleep(1500); await openMem();
+const W = `document.querySelector("dialog.win .win-body")?.innerText ?? ""`;
+  ok("G-signin-says", await seen(`/Sign in to see your notes\\. Nothing is lost\\./.test(${W})`, 5000) && !/No notes yet/.test(await ev(W)), "signed out with an account's notes put away: Memory says to sign in, in its window, and not that there are none", await ev(W));
+  ok("G-first-nobody", (await away()).filter(Boolean).join() === "acct-1", "…and they stay that account's", await away());
   await send("Page.removeScriptToEvaluateOnNewDocument", { identifier: asMe });
 
   // (a database that never answers: said where the notes are, instead of a list that stays empty for good)

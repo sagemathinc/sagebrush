@@ -433,18 +433,18 @@ export function mountMemory(o: ViewOptions): View {
     if (place) { place.value = only; place.onchange = () => { only = place.value; draw(); }; }
     const box = el("input", "", { type: "checkbox", checked: old, "data-key": "old" });
     box.onchange = () => { old = box.checked; draw(); };
-    const all = found(), asks = all.filter(({ h, n }) => waits(h, n)), rest = all.filter(({ h, n }) => !waits(h, n));
+    const all = found(), asks = all.filter(({ h, n }) => waits(h, n)), rest = all.filter(({ h, n }) => !waits(h, n)), extra = memory.extra();
     return [
       el("div", "mem-tools", {}, find, kinds, place, el("label", "", {}, box, "Also replaced and hidden")),
       el("div", "mem-acts", {}, !fresh(next) && button("Remember something…", "new", () => begin(next)),
         ...begun.map((h) => button(`Draft: ${firstLine(fresh(h.id)!)}${hosts.length > 1 ? ` (${h.name})` : ""}`, `go ${h.id}`, () => begin(h.id))),
         button("Download all", "download all", () => download(false)), button("Download recent", "download recent", () => download(true), "btn", { title: "Notes made or changed in the last 7 days" }), button("Upload…", "upload", () => upload.choose(only), "btn", { title: "Notes from a file that Download made" }),
         button("What changed", "log", () => { log = true; said = ""; more = SHOWN; logged.clear(); readLogs(); draw(); win.top(); })),
-      ...say, ...memory.extra(),
+      ...say, ...extra,
       asks.length > 0 && el("section", "", {}, el("h4", "", {}, "Waiting for you"), ...asks.map(({ h, n }) => row(h, n))),
       rest.length > 0 && el("section", "", {}, asks.length > 0 && el("h4", "", {}, "Kept"), ...rest.slice(0, more).map(({ h, n }) => row(h, n))),
       showMore(rest.length),
-      !all.length && hosts.some((h) => h.has) && el("p", "mem-none", {}, query || kind || only ? "No note matches." : "No notes yet. Agents keep them as they work; Remember on one of your messages keeps your own words."),
+      !all.length && hosts.some((h) => h.has) && !extra.some((x) => x.className === "mem-signin") && el("p", "mem-none", {}, query || kind || only ? "No note matches." : "No notes yet. Agents keep them as they work; Remember on one of your messages keeps your own words."),
       ...memory.foot(),
     ];
   }

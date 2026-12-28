@@ -3,6 +3,7 @@
 import { ago, el } from "../window/window";
 import { toast } from "./dom";
 import { globalNow } from "./global";
+import { ourHosts } from "./host-live";
 
 const busy = new Set<string>();
 /** A line for each, with its code to compare with the one that browser shows. */
@@ -21,8 +22,10 @@ export function strangers(): HTMLElement[] {
       el("div", "mem-acts", {}, say("It's my browser", true, "btn primary"), say("It isn't", false, "btn")));
   });
 }
-/** This browser's own code, for the person to compare in another. */
+/** This browser's own code, for the person to compare in another: once there may be one that asks, by a computer they
+ *  share or by what it signed here. */
 export function ownCode(): HTMLElement[] {
   const p = globalNow();
-  return p ? [el("p", "mem-none mem-code", {}, `This browser's code: ${p.copy.code}. If another browser of yours asks whether this one is yours, it shows the same code.`)] : [];
+  if (!p || !(ourHosts()?.length || p.copy.strangers().length || [...p.copy.all()].some((k) => "key" in k.rec.by && k.rec.by.key !== p.copy.key))) return [];
+  return [el("p", "mem-none mem-code", {}, `This browser's code: ${p.copy.code}. If another browser of yours asks whether this one is yours, it shows the same code.`)];
 }

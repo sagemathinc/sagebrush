@@ -17,6 +17,7 @@ import { ACCOUNT_READ, askSite, loadAgain, lookUp, STAYS } from "../../workspace
 import { signInUrl } from "../../share-client/upload";
 import { DOUBT_EVENT, DOUBT_KEY, setSignedInHere, signedInHere, SIGNED_IN_EVENT, SIGNED_IN_KEY } from "../../workspace/signed-in";
 import { accountHash } from "../../sync-protocol/protocol";
+import { signInPressed } from "../../workspace/hostlink/first-account";
 import { askOwner, copyHidden, copyKept, forgetHosts, hostsHidden, HOSTS_FORGOTTEN, inDoubt, isHostChat, isNewHostChat, linkEpoch, onlyHere, ownerNow, signingOut } from "../../workspace/hostlink/sign-out";
 import { hostRecords } from "../../workspace/hostlink/hosts";
 import { asks } from "./afresh";
@@ -165,7 +166,7 @@ function draw() {
   const n = el("div", { id: "signed-out" },
     el("p", {}, el("b", { textContent: "You are signed out." }), chats ? " Your computers' chats are hidden here until you sign in again." : " Your notes and board posts are still in this browser, hidden until you sign in again."), ...kids,
     el("div", { className: "row" },
-      el("button", { type: "button", className: "primary", textContent: "Sign in", onclick: () => location.assign(signInUrl(location.pathname + location.search)) }),
+      el("button", { type: "button", className: "primary", textContent: "Sign in", onclick: () => signInPressed() ?? location.assign(signInUrl(location.pathname + location.search)) }),
       ...(typed ? [el("button", { type: "button", textContent: "Copy what you typed", onclick: () => void copyText(() => typed, "Copied what you typed") })] : []), gone));
   n.dataset.why = why; n.setAttribute("role", "status");
   main.prepend(n);

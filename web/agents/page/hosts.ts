@@ -16,6 +16,7 @@ import { cantPair, forgetHost, hostRecords, pairFromLink, type HostRecord } from
 import { allowedRelay, ownRelay, pageRelays, readPairing, scrubbed, siteServesRelay, type Pairing } from "../../workspace/hostlink/pair-url";
 import { installLine } from "../../workspace/hostlink/install-line";
 import { asYou } from "../../workspace/hostlink/deployment";
+import { signInPressed } from "../../workspace/hostlink/first-account";
 import { forgetKept, HOSTS_FORGOTTEN, HOSTS_KEY, hostsHidden, inDoubt, linkEpoch, ownerAsked, ownerLeft, ownerSettled, type Whose } from "../../workspace/hostlink/sign-out";
 import { keepOnlyHosts } from "../../workspace/hostlink/chat-cache";
 import { hostFiles } from "../../workspace/file-cache";
@@ -218,7 +219,7 @@ async function howToAdd(box: HTMLElement, none: boolean, stop: AbortSignal, left
   const closed = (words: string) => whileThem(p("sb-hosts-closed", words), () => setTimeout(() => { if (!stop.aborted) anew(); }));
   const why = got === "invitation" ? closed(invitation(HOSTS_INVITATION))
     : got === "closed" ? closed(`${asWhom()}Hosts over this site are not open to this account.`)
-    : p("sb-hosts-signin", RELEASE ? "Sign in to add a host. " : "Sign in to make a relay token for a host. ", Object.assign(tag("button", "Sign in"), { type: "button", className: "primary", onclick: () => location.assign(signInUrl(location.pathname + location.search)) }));
+    : p("sb-hosts-signin", RELEASE ? "Sign in to add a host. " : "Sign in to make a relay token for a host. ", Object.assign(tag("button", "Sign in"), { type: "button", className: "primary", onclick: () => signInPressed() ?? location.assign(signInUrl(location.pathname + location.search)) }));
   box.replaceChildren(...(RELEASE ? [] : parts(relay, null)), why);
 }
 

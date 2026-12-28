@@ -2,7 +2,7 @@
 // person's hosts, and what answers the window and the agents.
 import { type Away, awayOf, notAway } from "../../workspace/hostlink/put-away";
 import { type SignKey, signKey } from "../../workspace/hostlink/sign-key";
-import { asideAway, COPY_ASK, COPY_WHOSE, copyOf } from "../../workspace/hostlink/sign-out";
+import { asideAway, BEGUN, COPY_ASK, COPY_WHOSE, copyOf } from "../../workspace/hostlink/sign-out";
 import { check, inOrder, isSigned, type Rec } from "../../../host/src/global/records";
 import { openBoard } from "./board";
 import { openCarry, type Peer, type Reply } from "../../../host/src/global/carry";
@@ -50,6 +50,8 @@ function beginIn(db: ReturnType<typeof storedIn>): Promise<() => void> {
 const mine = (r: { from?: string; rec: Rec }) => !r.from && r.rec.kind !== "host" && r.rec.kind !== "order";
 
 /** What it's made of: the browser's own, but for the tests. `told`: it's over for good (gate.ts), so it's to be opened anew. */
+/** `ids`: the records; `what`: in words. */
+export type Joined = { ids: string[]; what: string };
 export type PartOptions = { use: Use; newId: () => string; signer: () => Promise<SignKey>; chan: Pick<BroadcastChannel, "postMessage" | "close" | "onmessage"> | null; told?: () => void; away?: AwayHere };
 /** What was put away for an account as it was signed out here: read, and said to be back (hostlink/put-away.ts). */
 type AwayHere = { of(id: string): Promise<Away[]>; back(id: string, read: Away[]): Promise<unknown> };
@@ -118,6 +120,12 @@ export async function openPart(o: PartOptions) {
     },
     /** The person says that what was written here is theirs: also what a key this browser had before signed. */
     async keepAsMine() { for (const key of new Set([...copy.rows()].filter((r) => !r.from && isSigned(r.rec.by)).map((r) => (r.rec.by as { key: string }).key))) if (key !== copy.key) await copy.vouch(key, true); },
+    /** What the copy says of its beginning (hostlink/first-account.ts). */
+    begun: () => inBrowser(false, (s) => s.meta.get(BEGUN)),
+    /** What became the account's by itself at a sign-in: kept, for the line that says so and takes it back (null: none, or no more). */
+    joined: (next?: Joined | null): Promise<Joined | null> => gate.through(() => inBrowser(next !== undefined, async (s) => { if (next === undefined) return ((await s.meta.get("joined")) as Joined | undefined) ?? null; if (next) s.meta.put(next, "joined"); else s.meta.delete("joined"); return next; })),
+    /** …the records written here, as it's asked. */
+    mineNow: () => [...copy.rows()].filter(mine).map((r) => r.id),
     /** What was put away as the account `id` was signed out here is back: it's that account's copy, so once it's settled that
      *  nothing in it waits for an answer. First it's kept here, then it isn't kept there. */
     async takeBack(id: string) {

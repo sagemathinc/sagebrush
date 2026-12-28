@@ -8,7 +8,7 @@ import { openBoards } from "../board/data";
 import { $, toast } from "./dom";
 import { boardPlace, fileMode, placeMoves, stateOfNew, syncPlaceUrl } from "./home";
 import { boardWaits } from "./first-paint";
-import { heldHere, isKnown, knownHere, onBack, onShut, threadHere, withGlobal } from "./global";
+import { GLOBAL, heldHere, isKnown, knownHere, onBack, onShut, onUndone, threadHere, withGlobal } from "./global";
 import { onOurs, openLink } from "./host-live";
 import { over } from "./left";
 import { keepPlace } from "./read-place";
@@ -81,7 +81,7 @@ async function show(thread = "", push = true) {
   v.open(at);
 }
 /** Signed out, here or in another tab: nothing of it stays on the page. */
-function gone() { boards.sync(); view?.gone(); at = ""; hide(); drawRow(); }
+function gone(say = true) { boards.sync(); view?.gone(); at = ""; hide(say); drawRow(); }
 /** The page is at the board's address and nothing of it was drawn yet: it stays there, and is shown once somebody is signed in. */
 function waitsHere() { if (boardPlace.on && !view) root().textContent = "Sign in to see the board."; }
 /** Back to what was shown before it. */
@@ -126,6 +126,8 @@ export function mountBoardPlace() {
   window.addEventListener(HOSTS_FORGOTTEN, () => { if (!boardPlace.on || view) return gone(); boards.sync(); void show(at, false); });
   onShut.add(() => { if (!boardPlace.on || view) return gone(); boards.sync(); waitsHere(); drawRow(); });
   onBack.add(() => { if (boardPlace.on && !view) void show(at, false); });
+  // (the thread shown again, if it's one that stays)
+  onUndone.add(() => { if (!view) return; const on = boardPlace.on, [host, id] = at.split("/"), was = host !== GLOBAL || threadHere({ id, scope: GLOBAL }) ? at : ""; gone(false); if (on) { at = was; address(false); void show(was, false); } });
   sync();
   const q = new URLSearchParams(location.search);
   if (q.has("board")) void show(q.get("board") ?? "", false);

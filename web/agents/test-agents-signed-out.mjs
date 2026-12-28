@@ -751,7 +751,7 @@ try {
   who = null; await P.look(); await seen(P, HID, 8000); await sleep(1500); await seen(P, `${HID} && document.readyState === "complete"`, 6000);
   await P.ev(`(window.__same = true, document.querySelector("#signed-out .so-remove").click(), true)`); await seen(P, `!${NOTICE}`, 8000); await sleep(2500);
   const q0 = questions; await memory(P);
-  const opens = await seen(P, `!!${MEM} && /No notes yet/.test(${MEM}.innerText)`, 5000); await sleep(4000);
+  const opens = await seen(P, `!!${MEM} && /Sign in to see your notes|No notes yet/.test(${MEM}.innerText)`, 5000); await sleep(4000);
   ok(opens && questions === q0 && await P.ev("window.__same === true"), "Remove these chats, signed out: Memory opens in that page, and the site isn't asked again and again", { asked: questions - q0, text: await P.ev(`${MEM}?.innerText.slice(-200)`) });
   // (the test's own way to an address: with a load of the page's own just asked for, which Chrome told of before)
   let late = "";

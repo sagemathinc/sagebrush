@@ -39,7 +39,7 @@
 
 import { within } from "../../board/idb-open";
 import { notAway, putAway } from "./put-away";
-import { doubted, signedInHere } from "../signed-in";
+import { accountsSeen, doubted, signedInHere } from "../signed-in";
 
 /** The host records' localStorage key (hosts.ts). */
 export const HOSTS_KEY = "sb-hosts-v1";
@@ -425,6 +425,11 @@ const keepOnlyHere = async (turn?: AbortSignal, still = () => true): Promise<boo
   return true;
 }, turn)) !== "stopped";
 
+/** In the copy's meta: the account that had been here last (its hash; "" none ever) as it was made with nobody signed in. */
+export const BEGUN = "begun";
+export const begunNow = (): string | null => (ownerNow() === null && !signedInHere() ? accountsSeen().who : null);
+/** Whether a sign-out here is still ending. */
+export const leavingHere = (): boolean => leaving() !== null;
 /** Whose what the copy of the global records has is, by what's kept here: an account's id, or "" nobody's yet (written signed
  *  out, and not asked about, or not answered). */
 function copyIs(): string {
@@ -499,6 +504,36 @@ export async function asideAway(turn?: AbortSignal): Promise<boolean> {
       if (!n.result && keys.result.every((k) => k === ASIDE)) drop();
     };
   }, turn)) !== "stopped";
+}
+/** These records are nobody's again: out of the copy, put away as nobody's, for the next time nobody is signed in here. A
+ *  note or a thread stays as a whole where a host has some of it (`stay`), or where there is anything newer in it (`since`):
+ *  that was written signed in, and is the account's. How many of each; null: it couldn't be done. */
+export async function nobodysAgain(ids: string[], still: () => boolean): Promise<{ went: number; stay: number; since: number } | null> {
+  const all = new Set(ids), n = { went: 0, stay: 0, since: 0 };
+  let ok = false;
+  const how = await inCopy((records, meta) => {
+    const a = meta.get(ASIDE), l = records.getAll();
+    l.onsuccess = () => {
+      if (!still()) return;
+      ok = true;
+      const about = new Map<string, Copied[]>(), rows: Copied[] = [];
+      for (const x of l.result as (Copied & { rec?: { of?: string; kind?: string } })[]) {
+        // (what was opened is no thing that grows: each such record by itself)
+        const k = x.rec?.kind === "seen" ? x.id : String(x.rec?.of);
+        about.set(k, [...(about.get(k) ?? []), x]);
+      }
+      for (const its of about.values()) {
+        const those = its.filter((x) => all.has(x.id));
+        if (!those.length) continue;
+        if (those.length < its.length) n.since++; else if (!its.every(only)) n.stay++; else { n.went++; rows.push(...its); }
+      }
+      for (const x of rows) records.delete(x.id);
+      if (rows.length) meta.put([...((a.result ?? []) as Aside[]), { of: "", put: crypto.randomUUID(), rows }], ASIDE);
+    };
+  });
+  if (how !== "done" || !ok) return null;
+  await asideAway();
+  return n;
 }
 /** They said to delete it. True when it's known to be gone. */
 export const dropCopy = () => emptied(copyOf() ?? "", () => true, undefined, true);
