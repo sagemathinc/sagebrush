@@ -197,12 +197,14 @@ try {
   await ev(`(() => { const t = ${boxB}; t.focus(); t.setSelectionRange(t.value.length, t.value.length); return true; })()`);
   await send("Input.insertText", { text: "x" }); // (typed in: its tab stays)
   await ev(`(window.__b = ${boxB}, true)`);
-  await show("/plan.board.json", `!!${FR("board-frame")}?.contentWindow?.sagebrushBoard && !!${FR("board-frame")}.contentDocument.querySelector('[data-sbb="title"]')`);
+  await show("/plan.board.json", `!!${FR("board-frame")}?.contentWindow?.sagebrushBoard && !!${FR("board-frame")}.contentDocument.querySelector('[data-sbb="title"]')?.textContent`); // (drawn: before the storage is full)
   await ev(`(window.__board = ${FR("board-frame")}, true)`);
   for (const w of ["window", "__tex.contentWindow", "__board.contentWindow"]) await ev(`${full2}(${w})`);
   await ev(`(() => { __b.value += "more"; __b.dispatchEvent(new Event("input", { bubbles: true })); return true; })()`); // (behind the board's tab)
   await ev(`(() => { const t = __tex.contentDocument.querySelector(".tex-src"); t.value = "% not kept\\n" + t.value; t.dispatchEvent(new __tex.contentWindow.Event("input", { bubbles: true })); return true; })()`);
-  await ev(`(() => { const d = __board.contentDocument, t = d.querySelector('[data-sbb="title"]'); t.click(); const i = t.querySelector("input") ?? d.querySelector('input[data-sbb], [data-sbb="title"] input'); i.focus(); i.select(); d.execCommand("insertText", false, "New title"); i.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })); i.blur(); return true; })()`);
+  // (its title can be changed once the board is drawn: a click before that does nothing)
+  await until(`(() => { const t = __board.contentDocument.querySelector('[data-sbb="title"]'); if (!t.querySelector("input")) t.click(); return !!t.querySelector("input"); })()`, 30000);
+  await ev(`(() => { const d = __board.contentDocument, t = d.querySelector('[data-sbb="title"]'); const i = t.querySelector("input"); i.focus(); i.select(); d.execCommand("insertText", false, "New title"); i.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })); i.blur(); return true; })()`);
   await start();
   const r7 = await seen(`/Ready: /.test(${D}?.innerText ?? "")`, 60000), all = await said();
   ok("DA-all-named", r7 && ["/notes.txt", "/b.txt", "/paper.tex", "/plan.board.json"].every((p) => all.includes(p)) && /moved\.ipynb|sum\.ipynb/.test(all) && !/ more/.test(all), "nothing can be saved now: a text, a .tex, a board and a notebook, each named", all);
