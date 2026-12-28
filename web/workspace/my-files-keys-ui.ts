@@ -177,6 +177,7 @@ export const clearsItself = (n = navigator as Navigator & { standalone?: boolean
   !n.standalone && (/iPhone|iPad|iPod/.test(n.userAgent) || (/Macintosh/.test(n.userAgent) && n.maxTouchPoints > 1));
 /** Whether `what` wasn't asked yet in this visit; from now on it was. (`here`: on this page, whatever the tab can keep) */
 const here = new Set<string>();
+const askedOf = (what: string): boolean => { if (here.has(what)) return true; try { return !!sessionStorage.getItem(ASKED + what); } catch { return false; } };
 function once(what: string): boolean {
   if (here.has(what)) return false;
   here.add(what);
@@ -204,7 +205,10 @@ export class KeysUI {
   /** the sheet with the code is shown */
   private sheet = false;
   /** (unsafe) as it was last told */
-  private wasUnsafe = false;
+  private wasUnsafe: "save" | "check" | null = null;
+  private checking = false;
+  /** (this browser's tabs: `code`, the code was saved, or another one put in use) */
+  private readonly tabs = typeof BroadcastChannel === "function" ? new BroadcastChannel("sagebrush-myfiles-code") : null;
   private seen: Device | null = null;
 
   /** `busy`: the page has something of its own open, and isn't asked about a new browser over it. */
@@ -213,8 +217,9 @@ export class KeysUI {
     mf.onChange((v) => { this.changed(); this.offer(v); });
     this.timer = setInterval(() => void this.look(), KEYS_UI.askMs);
     document.addEventListener("visibilitychange", this.looked);
+    if (this.tabs) this.tabs.onmessage = () => void this.reread();
   }
-  private readonly looked = () => { void this.look(); if (this.mf.view.need === "others") this.offer(this.mf.view); this.askSafe(); };
+  private readonly looked = () => { void this.look(); if (this.mf.view.need === "others") this.offer(this.mf.view); void this.askSafe(); };
   onChange(f: () => void): () => void { this.subs.add(f); return () => this.subs.delete(f); }
   private changed() { this.wasUnsafe = this.unsafe(); for (const f of this.subs) try { f(); } catch (e) { console.warn("my files:", e); } }
 
@@ -241,24 +246,53 @@ export class KeysUI {
     if (this.keys.unfinished === "sign_in") return say("unfinished", "Removing a browser isn't finished: sign in again first.", act("Finish", () => void this.finish()));
     if (this.keys.unfinished) return say("unfinished", "Removing a browser isn't finished yet. Until it is, a new browser can't open your files.", act("Try again", () => void this.finish()));
     if (this.code) return say("code", `Your new recovery code isn't in use yet: ${this.opens(this.code)}`, act("Finish", () => void this.newCode()));
-    if (this.unsafe()) return say("unsafe", `Not safe yet: save your recovery code. ${CLEARED}`, act("Get a new code", () => void this.newCode()));
+    if (this.unsafe() === "save") return say("unsafe", `Not safe yet: save your recovery code. ${CLEARED}`, act("Get a new code", () => void this.newCode()));
+    if (this.unsafe()) return say("unsafe", `Not safe yet: this browser doesn't know whether you saved your recovery code. ${CLEARED}`, act("Check it", () => void this.safe("chosen")));
     if (d.recoveryUnconfirmed && !this.sheet) return say("unsaved", "You haven't saved a recovery code. Without one, nobody can open your files if you lose this browser.", act("Get a new code", () => void this.newCode()));
     return null;
   }
-  /** Whether the person's files open in this browser alone, nobody has a code yet, and it's one that may be cleared by
-   *  itself: the code isn't put off for later there. */
-  unsafe(): boolean {
+  /** Whether the person's files open in this browser alone, one that may be cleared by itself, and nothing here says that
+   *  anybody has the code ("save": nobody has; "check": it isn't known, as another browser, gone since, let this one in): it
+   *  isn't put off for later there. */
+  unsafe(): "save" | "check" | null {
     const d = this.keys.current;
-    return !!d && !this.sheet && d.recoveryUnconfirmed && d.alone && clearsItself();
+    return !d || this.sheet || d.recoverySaved || !d.alone || !clearsItself() ? null : d.recoveryUnconfirmed ? "save" : "check";
   }
-  /** …asked about once a visit: Files, where it is said all the while, isn't in sight on a phone. */
-  private askSafe() {
-    if (this.stopped || this.box || this.code || this.busy() || document.visibilityState !== "visible" || !this.unsafe() || !once("safe")) return;
-    void this.flow("Not safe yet", async (b) => {
+  /** What this browser keeps of its code read again: another tab may have saved it, or put a new one in use. */
+  private async reread() {
+    const was = this.keys.current;
+    if (!was || this.stopped) return;
+    await this.keys.need().catch((e) => console.warn("my files: keys", e));
+    const d = this.keys.current;
+    if (d && d !== was) { this.seen = d; this.code = await d.recoveryCode().status().catch(() => this.code); }
+    if (!this.stopped) this.changed();
+  }
+  /** The person has `d`'s code, or keeps the old one: this browser's other tabs told. */
+  private async codeSaved(d: Device) {
+    await this.keys.codeSaved(d);
+    if (!this.stopped) this.tabs?.postMessage({ t: "code" });
+  }
+  /** …asked about once a visit: Files, where it is said all the while, isn't in sight on a phone. (Counted once it's shown:
+   *  not while another tab asks something.) */
+  private async askSafe() {
+    const may = () => !this.stopped && !this.box && !this.busy() && document.visibilityState === "visible" && !!this.unsafe() && !askedOf("safe");
+    if (this.checking || !may()) return;
+    this.checking = true;
+    try { await this.reread(); } finally { this.checking = false; }
+    if (may()) await this.safe("auto");
+  }
+  private safe(how: How): Promise<void> {
+    return this.flow("Not safe yet", async (b) => {
+      once("safe");
       const d = this.keys.current;
-      if (!d || (await b.ask([p(CLEARED), p("Get a new recovery code and save it. The one you were shown before stops working then.")], [{ label: "Close" }, { label: "Get a new code", primary: true }])) === "Close") return;
-      await this.replaceCode(b, d, true);
-    }, "auto");
+      if (!d) return;
+      // (a new code begun, and left before it was in use: to finish, or to give up)
+      if (this.code) return this.replaceCode(b, d);
+      const check = this.unsafe() === "check", have = "I have my code", get = "Get a new code";
+      const did = await b.ask([p(CLEARED), p(check ? "This browser doesn't know whether you saved your recovery code. Check the one you have, or get a new one: the old one stops working then."
+        : "Get a new recovery code and save it. The one you were shown before stops working then.")], [{ label: "Close" }, ...(check ? [{ label: have }] : []), { label: get, primary: true }]);
+      if (did === have) await this.checkCode(b, d); else if (did === get) await this.replaceCode(b, d, true);
+    }, how);
   }
   /** Which code opens what, while one is being replaced. */
   private opens(s: { has: string[]; left: string[] }) {
@@ -275,7 +309,7 @@ export class KeysUI {
       // (an approval that was under way as a page closed)
       await d.resumeEnrollments();
       if (!this.stopped && !this.busy()) await this.held(d);
-      this.askSafe();
+      void this.askSafe();
     } catch (e) { console.warn("my files: keys", e); }
   }
 
@@ -302,7 +336,7 @@ export class KeysUI {
           console.warn("my files: keys", e);
           await (this.box ?? b).ask([p(wrong(e), "mfk-bad")], [{ label: "Close" }]).catch(() => {});
         }
-      } finally { b.close(); this.box?.close(); this.box = null; this.changed(); }
+      } finally { b.close(); this.box?.close(); this.box = null; this.changed(); setTimeout(() => void this.askSafe()); }
     };
     if (!navigator.locks || how === "here") return run(f);
     const free = await navigator.locks.request("sagebrush-myfiles-ask", { ifAvailable: true }, async (l) => { if (l) await run(f); return !!l; });
@@ -396,7 +430,7 @@ export class KeysUI {
   /** The person has `d`'s code. */
   private async saved(d: Device, confirm: () => Promise<void>) {
     await confirm();
-    await this.keys.codeSaved(d);
+    await this.codeSaved(d);
   }
   /** The sheet with the code, for the person to print or save: whether they did. */
   private async showCode(b: Box, code: string, no = "Later"): Promise<boolean> {
@@ -705,6 +739,7 @@ export class KeysUI {
       this.asking = false;
       // (another browser added, or the only other one removed: read just now, with nothing else to tell)
       if (this.unsafe() !== this.wasUnsafe) this.changed();
+      void this.askSafe();
     }
   }
   /** The browsers that wait; and when the account's browsers changed since this one read them, whether it is still one. */
@@ -836,7 +871,7 @@ export class KeysUI {
         [bad, again] = [wrong(e), typed];
         continue;
       }
-      if (is === "ok") return this.keys.codeSaved(d);
+      if (is === "ok") return this.codeSaved(d);
       bad = is === "old" ? "That's an older code. It opens nothing any more." : "That isn't your recovery code.";
     }
   }
@@ -888,7 +923,7 @@ export class KeysUI {
   }
   /** `asked`: the person has just said that they want a new one. */
   private async replaceCode(b: Box, d: Device, asked = false) {
-    const rc = d.recoveryCode(), stopped = () => { this.code = null; return this.keys.codeSaved(d); };
+    const rc = d.recoveryCode(), stopped = () => { this.code = null; return this.codeSaved(d); };
     let left: string[] = [], half = await rc.status(), bad = "", stuck = false;
     // (the old code kept, where it can be: not where the new one may have been taken, its answer lost, and it is `half` then;
     //  nor where another tab put it in use)
@@ -941,7 +976,7 @@ export class KeysUI {
       }
     }
     this.code = left.length ? await rc.status() : null;
-    await this.keys.codeSaved(d);
+    await this.codeSaved(d);
     b.name("New recovery code");
     await b.ask([p(this.code ? `It isn't in use for everything yet: ${this.opens(this.code)}` : "Your new code works now. The old one opens nothing any more.")], [{ label: "Done", primary: true }]);
   }
@@ -1034,6 +1069,7 @@ export class KeysUI {
     if (this.timer) clearInterval(this.timer);
     this.timer = null;
     document.removeEventListener("visibilitychange", this.looked);
+    this.tabs?.close();
     this.box?.end();
   }
 }

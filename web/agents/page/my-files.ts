@@ -44,7 +44,8 @@ export function notebooksLate(on: boolean) { if (late === on) return; late = on;
 const seen = () => {
   let line = told?.line ?? "";
   // (in Cloud, but nobody could open it once this browser is cleared: "saved" would be taken for safe)
-  if (told?.state === "saved" && ui?.unsafe()) line = line.replace(/^saved/, "not safe yet: save your recovery code");
+  const unsafe = told?.state === "saved" && ui?.unsafe();
+  if (unsafe) line = line.replace(/^saved/, `not safe yet: ${unsafe} your recovery code`);
   if (late) line += " · notebooks aren't syncing yet: trying again";
   view = told && { ...told, line };
 };

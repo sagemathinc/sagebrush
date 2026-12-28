@@ -7,6 +7,7 @@
 //   - each file of a drive with more than one .zip takes can be found and saved by itself; Save all says that it's too much;
 //   - a dialog that is gone isn't kept, nor what was typed in it;
 //   - which browsers may be cleared by themselves: every one on an iPhone or iPad, but not from the home screen;
+//   - the recovery code saved in one tab is saved in this browser's others at once;
 //   - a sign-out asks first when something begun here may still make this browser one of the account's.
 //   CHROME=google-chrome node web/workspace/test-my-files-keys-ui.mjs
 import { writeFileSync, mkdtempSync, rmSync } from "node:fs";
@@ -33,7 +34,7 @@ window.seal = { left: 0 }; window.drive = {}; window.reads = 0; window.hold = nu
 const read = async () => { reads++; if (hold) await hold.over; return new Uint8Array(1); };
 const others = [{ current: true, at: 1, device: { id: "me", name: "Here", kind: "browser" } }, { current: false, at: 1, device: { id: "o", name: "There", kind: "browser" } }];
 const device = { devices: async () => others, recoveryCode: () => ({ status: async () => null }), resumeEnrollments: async () => {}, heldEnrollments: async () => [], waitingEnrollments: async () => [], behind: false };
-const chunk = async () => ({ DeviceKeys: { load: async () => device }, sealAgain: async () => seal, begunHere: async () => false, VolumeKeys: class { async openOlder() { return new Uint8Array(32); } } });
+const chunk = async () => ({ DeviceKeys: { load: async () => (localStorage.phone ? { ...device, alone: true, recoveryUnconfirmed: false, recoverySaved: !!localStorage.saved } : device) }, sealAgain: async () => seal, begunHere: async () => false, VolumeKeys: class { async openOlder() { return new Uint8Array(32); } } });
 const repo = { loadIndex: async () => {}, snapshot: async () => ({}), list: async (_, d) => drive[d] ?? [], read: async (_, p, fetch) => { await fetch("data/a"); await fetch("data/b"); return new TextEncoder().encode(p); } };
 const keys = new DriveKeys({ account: "a", core: { openWithKey: async () => repo }, client: { ownVolume: async () => "v", head: async () => ({ index: [], snapshot: "s" }), read }, chunk });
 const mf = { view: { state: "locked", need: "unseen", pending: 0, conflicts: [] }, sync: null, onChange: (f) => (f(mf.view), () => {}), unlock: async () => true, recheck: async () => {} };
@@ -44,7 +45,7 @@ window.dlg = () => document.querySelector("dialog.mfk[open]");
 window.press = (l) => { const b = [...dlg().querySelectorAll("button")].find((b) => (b.ariaLabel || b.textContent).split(",")[0] === l); if (!b) throw new Error("no " + l + " in " + dlg().innerText); b.click(); };
 window.act = (l) => ui.notice().acts.find((a) => a.label === l).run();
 window.ready = true;</script>`;
-const server = createServer((q, r) => (q.url === "/s.js" ? r.writeHead(200, { "content-type": "text/javascript" }).end(js) : q.url === "/" ? r.writeHead(200, { "content-type": "text/html" }).end(html) : r.writeHead(404).end()));
+const server = createServer((q, r) => (q.url === "/s.js" ? r.writeHead(200, { "content-type": "text/javascript" }).end(js) : q.url === "/" || q.url === "/?phone" ? r.writeHead(200, { "content-type": "text/html" }).end(html) : r.writeHead(404).end()));
 await new Promise((r) => server.listen(0, "127.0.0.1", r));
 
 const B = await browser();
@@ -121,7 +122,22 @@ try {
     return { yes: await go(true), no: await go(false), asks };
   })()`);
   ok(out.yes === false && out.no === true && out.asks.length === 1 && /begun here, may still finish/.test(out.asks[0]), "a sign-out where My files isn't open says that what was begun here may still finish, and only then", out);
-  ok(P.errors.length === 0, "no page exceptions", P.errors.slice(0, 3));
+
+  // ---- two tabs of an iPhone's browser, the account's only one, which doesn't know whether the code was saved
+  const Q = await B.tab();
+  for (const T of [P, Q]) {
+    await T.send("Page.navigate", { url: `http://127.0.0.1:${server.address().port}/?phone` });
+    await T.until(`window.ready === true && location.search === "?phone"`, 10000);
+    // (asked already, this visit)
+    await T.ev(`(async () => { localStorage.phone = 1; sessionStorage.setItem("sagebrush-myfiles-asked:safe", "1"); Object.defineProperty(navigator, "userAgent", { value: "iPhone" }); await keys.need(); return true; })()`);
+  }
+  const both = async () => [await P.ev(`ui.unsafe()`), await Q.ev(`ui.unsafe()`)], unsaid = await both();
+  // (as after "I have my code", and its last characters typed)
+  await P.ev(`(() => { const d = keys.current; void ui.saved(d, async () => { d.recoverySaved = true; localStorage.saved = 1; }); return true; })()`);
+  await Q.until(`ui.unsafe() === null`, 3000).catch(() => {});
+  const said = await both();
+  ok(J([unsaid, said]) === J([["check", "check"], [null, null]]), "the code found to be saved in one tab: another one of this browser knows at once, without being looked at", [unsaid, said]);
+  ok([...P.errors, ...Q.errors].length === 0, "no page exceptions", [...P.errors, ...Q.errors].slice(0, 3));
 } catch (e) {
   ok(false, "the test ran to its end: " + (e?.stack ?? e));
 } finally {
