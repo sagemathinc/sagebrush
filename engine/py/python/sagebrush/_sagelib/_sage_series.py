@@ -4071,6 +4071,10 @@ class Series:
                 b = b * b
         return r
 
+    def _root_led(self):
+        """self for a root: _led(), but over Zq a power series that is written from an O(p^n) on has none."""
+        return self if self._R._unramified == 2 and self._c and _hazy(self._c[0]) else self._led()
+
     def _doubtful_root(self, e, root):
         """self^e, for self with coefficients that are not written: root(self as it is written), with what is known.
 
@@ -4102,7 +4106,7 @@ class Series:
         root is exact."""
         R = self._R
         e = _F(e)
-        self = self._led()
+        self = self._root_led()
         if self._unsaid:
             return self._doubtful_root(e, lambda f: f._rpow(e))
         if not self._c:
@@ -4192,9 +4196,7 @@ class Series:
         B, p = R._base, int(R._base.characteristic())
         prime = p and _sa().is_prime(p)
         if not p or not prime and not _finite_base(B):
-            f = self._over(_frac(B)) if R._unramified == 2 else self
-            r = (f._log_impl(n) * f._R._base(e))._exp_impl(n)
-            return r if f is self else R(r)
+            return (self._log_impl(n) * B(e))._exp_impl(n)
         if self._prec is not None:
             n = min(n, self._prec)
         self._admit_terms(n, "a power")
@@ -4550,7 +4552,7 @@ class Series:
         if n < 1:
             raise ValueError("n (=%d) must be positive" % n)
         if n > 1:
-            self = self._led()
+            self = self._root_led()
         if n > 1 and self._unsaid:
             return self._doubtful_root(_F(1, n), lambda f: f.nth_root(n, prec))
         if not self._c:

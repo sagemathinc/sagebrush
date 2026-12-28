@@ -50,3 +50,8 @@ for nm, K in (('Qq', Qq(9, 4, names='a')), ('Zq', Zq(9, 4, names='a'))):
 for nm, K in (('Qq41', Qq(4, 1, names='a')), ('Zq41', Zq(4, 1, names='a')), ('Qq94', Qq(9, 4, names='a')), ('Zq94', Zq(9, 4, names='a'))):
     z = PowerSeriesRing(K, 'z', default_prec=6).gen(); e = 1+z-1
     for m, f in (('e', e), ('e+O', e+O(z^4))): t(nm+' sin, cos '+m, lambda: (q(f.sin(4)[0]), q(f.sin(4)[1]), q(f.cos(4)[0])))
+# a series with a precision converted to Qp and Zp keeps it
+for nm, K, B in (('Qq -> Qp', Qq(9, 4, names='a'), Qp(3, 4)), ('Zq -> Zp', Zq(9, 4, names='a'), Zp(3, 4))):
+    for m, S in (('P', PowerSeriesRing), ('L', LaurentSeriesRing)):
+        z = S(K, 'z').gen(); F = S(B, 'z', default_prec=3)
+        for f in (1+z+O(z^5), z^2-z^2+O(z^5), 2+z^3+O(z^4)): t('%s %s %s' % (nm, m, f), lambda: (F(f), F(f).prec(), F(f).add_bigoh(2), F(f).add_bigoh(9)))

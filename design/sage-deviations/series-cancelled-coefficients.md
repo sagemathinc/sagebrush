@@ -71,8 +71,22 @@ $d=O(3)$ all that follows is $\cos d = 1 + O(3^2)$: $\cos 3 - 1$ is $-9/2$ and s
 `e.sin(4)[2]` in P is `O(3^4)`; Sage prints `O(3^3)`. There Sagebrush says more: the coefficient of $z^2$ in
 $\sin(d + z)$ is $-\sin(d)/2$, and $d = O(3^4)$.
 
+**Conversion to Qp and Zp**
+
+| Input | Sage 10.10 | Sagebrush | Why |
+|---|---|---|---|
+| `PowerSeriesRing(Zp(3, 3), 'z')(g - g + O(z^4))`, `g = 1 + z` in L over `Zq(9, 3, names='a')` | `0` | `O(z^4)` | the terms from $z^4$ on aren't known |
+| `PowerSeriesRing(Qp(3, 4), 'z')(k)`, over Zq to `Zp(3, 4)` | `1 + O(3^4) + O(z^4)` | `1 + O(3^4) + O(3^4)*z + O(z^4)` | the coefficient of $z$ is $O(3^4)$, and a series over Qp or Zp writes it |
+| `PowerSeriesRing(Qp(3, 4), 'z')(r)`, `r` in L | TypeError | `(1 + O(3^4))*z` | the coefficient $O(3^4)$ of $z^{-1}$ counts as 0, see below |
+| `PowerSeriesRing(Qp(3, 4), 'z')(k, 3)`, over Zq to `Zp(3, 4)` | `1 + O(3^4) + O(z^4)` | `1 + O(3^4) + O(3^4)*z + O(z^3)` | the precision asked for is the smaller one |
+
+**Roots and powers with a fraction over Zq** are answered only where the logarithm and the exponential they are computed with stay in
+Zq, as for `(z^2)^(1/2)`, `(1 + 3*z)^(1/2)` and `(1 + z + O(z^2))^(1/2)`. Otherwise they raise a ValueError: `(1 + z)^(1/2)`,
+`(1 + z).nth_root(2)`, `m^(1/2)` in P. Sage answers these; where $p$ divides the root's degree it mostly refuses as well (ArithmeticError).
+Over Qq they are answered.
+
 **A leading coefficient $O(p^n)$ counts as 0** in `1/f`, `f.reverse()`, `f(g)` for the `g`, `nth_root` and powers with a
-fraction, as it does in `valuation()`; without that these have no answer. So `m^(1/2)` is `(1 + O(3^4))*z`, as in Sage. Such an
+fraction, as it does in `valuation()`; without that these have no answer. So `m^(1/2)` is `(1 + O(3^4))*z`, as in Sage (but a ValueError over Zq in P, see below). Such an
 answer holds if that leading coefficient is 0, which its digits can't show. In the same way
 a pole that cancelled, $O(3^4)/z$ in `1/z + z - 1/z`, counts as 0 at 0, at $O(3)$ and at a series without a known term such as
 `O(z^4)`, where $1/x$ isn't known at all.
@@ -82,5 +96,6 @@ though the one of `h` is known to four digits only.
 An inverse or root that is written as exact, such as `1/h`, has infinitely many coefficients $O(3^4)$. They are kept up to the
 default precision; beyond it a coefficient still reads 0.
 
-Pinned by the examples in `lib/_sage_series.py` and by `sage-tests/test_series_cut_laurent_to_power.deviations.md`; the calls
+Pinned by the examples in `lib/_sage_series.py`, by `sage-tests/test_series_unramified_roots_own` and by
+`sage-tests/test_series_cut_laurent_to_power.deviations.md`; the calls
 that agree with Sage are in `sage-tests/test_series_cancelled_unramified`.
