@@ -14,6 +14,10 @@
 // Names go to the volume in one Unicode form (NFC): the workspace keeps a name as it was typed and holds no two in a folder
 // that look the same, so two devices that typed one name in two forms have one file, not two that can't be side by side.
 //
+// A file may be listed here without its contents (cloud-marks.ts): it is the volume's whose mark it has, whoever made its
+// entry, and to the sync its mark's token is its SHA-256. It is never written over, only listed anew (`place`); removed, it
+// just goes, for there is nothing of it to keep. Only contents.ts puts such an entry in or changes its mark.
+//
 // Every write, removal and rename a sync applies names the entry and the revision whose contents were just checked against
 // what the sync last saw (`expect`), and the workspace checks both again holding its lock: an edit made here a moment
 // before, in any tab, a document's too, is kept, the change refused, and the sync looks at the file again. A removal goes
@@ -21,9 +25,10 @@
 import type { Workspace, Entry } from "./api";
 import type { Bytes } from "./cloud-core";
 import type { Files, BaseStore } from "./cloud-volume";
-import { sha256 } from "./cloud-volume";
+import { EVERY, sha256 } from "./cloud-volume";
 import { asRead, changed, codeOf, dropEmpty, makeAt } from "./cloud-volume-ws";
 import { FIRST_REV, newIdent } from "./ident";
+import { tokenOf, type Mark } from "./cloud-marks";
 import { MAX_PATH, kindOf, nameOf, normPath, within, TRASH } from "./paths";
 import { fromFile, toIpynb } from "../notebook/ipynb.js";
 import { canonical, type BoardDoc } from "../board/doc";
@@ -71,7 +76,7 @@ export type MyFilesOptions = {
   disown?: (e: Entry) => Promise<void>;
   /** where the aliases and the unreadable documents are kept (the page's localStorage by default) */
   store?: BaseStore;
-  /** this copy's own key in `store` (the volume's id and the workspace's identity: another volume or workspace starts afresh) */
+  /** this copy's own key in `store` (the volume's id, whose marks are this copy's, and the workspace's identity: another volume or workspace starts afresh) */
   scope: string;
 };
 
@@ -92,6 +97,10 @@ export interface Copy {
    *  folders that leaves empty. How many went. */
   wipe(files: Map<string, string>): Promise<number>;
 }
+
+/** The text the record `c` of a document goes to the volume as. */
+export const docBytes = (kind: Entry["kind"], c: unknown): Uint8Array =>
+  enc.encode(kind === "notebook" ? toIpynb(c as Parameters<typeof toIpynb>[0]) : canonical(((c as { doc?: BoardDoc }).doc ?? c) as BoardDoc));
 
 export function myFilesFiles(ws: Workspace, o: MyFilesOptions): Files & Copy {
   const { workspace, generation } = ws.identity;
@@ -123,13 +132,12 @@ export function myFilesFiles(ws: Workspace, o: MyFilesOptions): Files & Copy {
       if (typeof c === "string") return enc.encode(c);
       throw new Error(`${e.path}: its bytes aren't here`);
     }
-    if (e.kind === "notebook") return enc.encode(toIpynb(c as Parameters<typeof toIpynb>[0]));
-    if (e.kind === "board") return enc.encode(canonical(((c as { doc?: BoardDoc }).doc ?? c) as BoardDoc));
-    return null;
+    return e.kind === "folder" ? null : docBytes(e.kind, c);
   };
   // (an entry's SHA-256 as the volume should see it: an alias's remote one for a document only pulled; null when its
   //  contents aren't in this browser)
   const shaOf = async (e: Entry): Promise<string | null> => {
+    if (e.remote && e.cloud) return tokenOf(e.cloud);
     if (e.kind === "file" && e.sha256) return e.sha256;
     const k = identOf(e), was = e.kind === "file" ? undefined : docSha.get(k), now = Date.now(), nth = (e.ref && saves.get(e.ref)) || 0;
     let s: string;
@@ -146,7 +154,14 @@ export function myFilesFiles(ws: Workspace, o: MyFilesOptions): Files & Copy {
       }
       if (e.kind !== "file") docSha.set(k, { entry: e.updated, rev, at: now, sha: s, saves: nth });
     }
-    const rel = relOf(e.path), a = rel === null ? undefined : load<Aliases>("aliases")[rel];
+    return asPulled(relOf(e.path), e, s);
+  };
+  // (a document's text here has SHA-256 `s`: what the bytes it came from had, if it is still only what was pulled. Fetched
+  //  by any page (contents.ts install), its mark says so until the sync takes the mark off)
+  const asPulled = (rel: string | null, e: Pick<Entry, "cloud">, s: string): string => {
+    if (rel === null) return s;
+    const m = e.cloud, a = load<Aliases>("aliases")[rel];
+    if (m?.sha !== undefined && m.as === s && m.vid === o.scope && m.at === rel && !m.out) return m.sha;
     return a && a.local === s ? a.remote : s;
   };
   // (the entries here whose path isn't in NFC, by the path that is: usually none)
@@ -209,33 +224,41 @@ export function myFilesFiles(ws: Workspace, o: MyFilesOptions): Files & Copy {
     return true;
   };
   // (a document's text as the volume should see it, from a read of it: an alias's remote SHA-256 for one only pulled)
-  const docShaOf = async (rel: string, kind: Entry["kind"], content: unknown) => {
-    const text = enc.encode(kind === "notebook" ? toIpynb(content as Parameters<typeof toIpynb>[0]) : canonical(content as BoardDoc));
-    const s = await sha256(text), al = load<Aliases>("aliases")[rel.normalize("NFC")];
-    return al && al.local === s ? al.remote : s;
+  const docShaOf = async (rel: string, e: Entry, content: unknown) => {
+    const text = enc.encode(e.kind === "notebook" ? toIpynb(content as Parameters<typeof toIpynb>[0]) : canonical(content as BoardDoc));
+    return asPulled(rel.normalize("NFC"), e, await sha256(text));
   };
   // (whether the file `e` is the account's, and its contents this browser's to give: read afresh)
-  const mine = async (e: Entry) => !e.remote && (await owned([e]))(e);
+  const mine = async (e: Entry) => (!e.remote || away(e) !== undefined) && (await owned([e]))(e);
+  // (the mark of a file of this volume's that is listed here without its contents)
+  const away = (e: Entry): Mark | undefined => (e.remote && e.cloud?.vid === o.scope ? e.cloud : undefined);
   /** `e`, as it is here now, if its contents are `expect`: with the revision that has them, which the change that follows
    *  names. (null: a data file whose bytes this browser lost has none) */
-  const still = async (rel: string, e: Entry, expect: string | null | undefined): Promise<(ReturnType<typeof asRead> & { rev: number }) | null> => {
+  const still = async (rel: string, e: Entry, expect: string | null | undefined): Promise<(ReturnType<typeof asRead> & { rev?: number }) | null> => {
+    if (e.remote) return expect === undefined || (await shaOf(e)) === expect ? asRead(e) : null;
     if (e.kind === "file") return expect === undefined || (e.missing ? null : await shaOf(e)) === expect ? { ...asRead(e), rev: e.rev ?? 0 } : null;
-    const r = await ws.read(e.path).catch((x) => { if (changed(x)) return null; throw x; });
+    const r = await ws.read(e.path, { here: true }).catch((x) => { if (changed(x)) return null; throw x; });
     here();
     if (!r || r.entry.kind !== e.kind || r.entry.ref !== e.ref || r.entry.created !== e.created) return null;
-    return expect === undefined || (await docShaOf(rel, e.kind, r.content)) === expect ? { ...asRead(e), rev: r.rev } : null;
+    return expect === undefined || (await docShaOf(rel, r.entry, r.content)) === expect ? { ...asRead(e), rev: r.rev } : null;
   };
   // (`f`, false if it was refused for the file is another, or another revision, now)
   const unless = (f: Promise<unknown>) => f.then(() => true, (x) => { if (changed(x)) return false; throw x; });
   return {
     scope: JSON.stringify(["my-files", workspace, generation, o.scope]),
-    async list(skipped, _others, apart, idents) {
+    async list(skipped, _others, apart, idents, marks, empty) {
       const out = new Map<string, string>();
-      const entries = await ws.list("/", { recursive: true });
+      const all = await ws.list("/", { recursive: true, trash: !!marks });
+      const entries = marks ? all.filter((e) => !within(e.path, TRASH)) : all;
       binned = null; // (what is gone from these went before Trash is read)
+      if (empty) {
+        for (const e of entries) if (e.kind === "folder") empty.add(relOf(e.path)!);
+        // (one taken off already, the folders it is in are too)
+        for (const e of entries) if (e.kind !== "folder") for (let d = up(e.path); d !== "/" && empty.delete(relOf(d)!); d = up(d));
+      }
       last = { entries, total: await ws.entryCount(), trash: !!(await ws.stat(TRASH)) };
       here();
-      const ours = await owned(entries);
+      const ours = await owned(all);
       odd = new Map(entries.filter((e) => e.path.normalize("NFC") !== e.path).map((e) => [e.path.normalize("NFC"), e.path]));
       for (const e of entries) {
         const rel = relOf(e.path);
@@ -243,7 +266,9 @@ export function myFilesFiles(ws: Workspace, o: MyFilesOptions): Files & Copy {
         if (DRIVE_FOLDER.test(rel)) { skipped?.add(rel); continue; }
         // (not the account's (held, another account's), or its contents on another device (the workspace sync's, never
         //  fetched): never sent, never taken as removed, and moved aside where the volume needs its name)
-        if (!ours(e) || e.remote) { apart?.add(rel); continue; }
+        if (!ours(e) || (e.remote && !away(e))) { apart?.add(rel); continue; }
+        if (e.cloud?.vid === o.scope) marks?.push({ id: identOf(e), path: rel, trashed: false, mark: e.cloud });
+        if (e.remote) { out.set(rel, tokenOf(e.cloud!)); continue; }
         // (its bytes lost here: not here to send, and never taken as removed either)
         if (e.missing) { skipped?.add(rel); continue; }
         const s = await shaOf(e);
@@ -251,7 +276,50 @@ export function myFilesFiles(ws: Workspace, o: MyFilesOptions): Files & Copy {
         out.set(rel, s);
         idents?.set(rel, identOf(e));
       }
+      // (those in Trash as they were at that same moment: one put back while two listings were read would be in neither)
+      if (marks) for (const e of all) if (within(e.path, TRASH) && e.cloud?.vid === o.scope && ours(e)) marks.push({ id: identOf(e), path: e.path, trashed: true, mark: e.cloud });
+      // (and those gone from Trash too, read after: one that goes in between is in both, and said once)
+      if (marks) { const there = new Set(marks.map((m) => m.id)); for (const m of await (await ws.cloudFiles()).emptied(ws)) if (m.mark.vid === o.scope && !there.has(m.id)) marks.push({ ...m, gone: true }); }
       return out;
+    },
+    async place(files) {
+      here();
+      const C = await ws.cloudFiles(), l = files.map((f) => ({ ...f, path: at(f.path.normalize("NFC")) })), out = await C.place(ws, o.scope, l);
+      // (nothing seen there, and refused: an empty folder may have the name, or a folder of its path be another's)
+      for (const [i, f] of l.entries()) {
+        if (out[i] || f.now !== null) continue;
+        try { if (!(await parents(files[i].path))) continue; }
+        catch (x) {
+          if (codeOf(x) !== "limit") throw x;
+          out[i] = (x as { current?: { folderFull?: string } }).current?.folderFull === undefined ? "all" : "full";
+          continue;
+        }
+        const x = await ws.stat(f.path);
+        if (x && (x.kind !== "folder" || !(await dropEmpty(ws, x)))) continue;
+        out[i] = (await makeAt(ws, f.path, async () => { [out[i]] = await C.place(ws, o.scope, [f]); if (!out[i]) throw Object.assign(new Error(`${f.path} is taken`), { code: "exists" }); })) ? out[i] : false;
+      }
+      return out;
+    },
+    async letGo(files, since) {
+      here();
+      return (await ws.cloudFiles()).letGo(ws, o.scope, files.map((f) => ({ ...f, path: at(f.path) })), since);
+    },
+    async full(folder) { return (await ws.cloudFiles()).isFull(ws, folder === EVERY ? null : folder ? at(folder) : "/"); },
+    async mark(changes) {
+      here();
+      // (contents fetched for a file that was listed here are the account's, as those a pull writes are: said before the
+      //  mark that says so goes)
+      // (by its identity: it may have been moved since it was listed)
+      const took = new Map(changes.filter((c) => !c.mark && c.was.mark.sha !== undefined).map((c) => [c.was.id, c.was.mark]));
+      if (took.size) for (const e of await ws.list("/", { recursive: true, trash: true })) {
+        const m = took.get(identOf(e));
+        if (!m || e.remote) continue;
+        await o.adopt?.(e);
+        // (a document's two SHA-256s are this copy's to know from now on)
+        const p = relOf(e.path);
+        if (p !== null && m.as !== undefined && p === m.at) { const a = load<Aliases>("aliases"); a[p] = { local: m.as, remote: m.sha! }; save("aliases", a); }
+      }
+      return (await ws.cloudFiles()).mark(ws, changes);
     },
     async sha(rel) {
       const e = await statFile(rel);
@@ -300,6 +368,7 @@ export function myFilesFiles(ws: Workspace, o: MyFilesOptions): Files & Copy {
     async read(rel) {
       const e = await statFile(rel);
       if (!e) throw new Error(`${rel}: no such file`);
+      if (e.remote) throw new Error(`${rel}: its contents aren't in this browser`);
       // (every read for a push asks again: a file that isn't the account's is never sent, whatever asked for it)
       if (!(await mine(e))) throw new NotOwned(rel);
       const nth = (e.ref && saves.get(e.ref)) || 0, c = (await ws.contents(e)) as { rev?: number; updated?: number } | undefined, b = await textOf(e, c);
@@ -310,6 +379,8 @@ export function myFilesFiles(ws: Workspace, o: MyFilesOptions): Files & Copy {
         const s = await sha256(b), a = load<Aliases>("aliases"), k = rel.normalize("NFC");
         docSha.set(identOf(e), { entry: e.updated, rev: `${c!.rev ?? ""} ${c!.updated ?? ""}`, at: Date.now(), sha: s, saves: nth });
         if (a[k]?.local === s) { delete a[k]; save("aliases", a); }
+        const m = e.cloud;
+        if (m?.sha !== undefined && m.as === s) await (await ws.cloudFiles()).mark(ws, [{ was: { id: identOf(e), path: e.path, trashed: false, mark: m }, mark: { ...m, as: undefined } }]);
       }
       return b;
     },
@@ -332,8 +403,9 @@ export function myFilesFiles(ws: Workspace, o: MyFilesOptions): Files & Copy {
       if (e) {
         // (something of another kind has the name: what the volume has there isn't for this copy)
         if (e.kind !== kind) return "unread";
-        // (never over a file that isn't the account's: the sync moves such a file aside first)
-        if (!(await mine(e))) return false;
+        // (never over a file that isn't the account's: the sync moves such a file aside first; nor over one listed without
+        //  its contents, which is listed anew)
+        if (e.remote || !(await mine(e))) return false;
         const was = await still(rel, e, expect);
         if (!was) return false;
         const { rev: base, ...expected } = was;
@@ -380,8 +452,23 @@ export function myFilesFiles(ws: Workspace, o: MyFilesOptions): Files & Copy {
       if (!e) return expect === undefined;
       // (never a file that isn't the account's)
       if (!(await mine(e))) return false;
-      const was = await still(rel, e, expect);
+      const was = await still(rel, e, expect), c = away(e);
+      // (one that was moved or put back here, and waits to be sent, is no copy of what the volume has at its path)
+      if (c) return !!was && c.at === rel.normalize("NFC") && !c.out && (await (await ws.cloudFiles()).unlist(ws, o.scope, [{ path: e.path, now: tokenOf(c) }]))[0];
       return !!was && unless(ws.remove(at(rel), was));
+    },
+    async renameEmpty(from, to) {
+      here();
+      const p = at(from), e = await ws.stat(p);
+      if (e?.kind !== "folder") return "changed";
+      try {
+        const moved = await ws.rename(p, at(to), { expect: asRead(e), still: async () => (await ws.list(p, { recursive: true })).every((x) => x.kind === "folder") });
+        return moved ? "done" : "changed";
+      } catch (x) {
+        if (changed(x)) return "changed";
+        if (codeOf(x) === "exists") return "taken";
+        throw x;
+      }
     },
     async removeFolder(folder, files) {
       here();
@@ -439,7 +526,7 @@ export function myFilesFiles(ws: Workspace, o: MyFilesOptions): Files & Copy {
     },
     async peek(rel) {
       const e = await statFile(rel);
-      if (!e || e.missing || !(await mine(e))) return null;
+      if (!e || e.missing || e.remote || !(await mine(e))) return null;
       // (its SHA-256 is these bytes' own: the entry may be of an earlier revision than what is read now)
       const bytes = await textOf(e);
       if (bytes === null) return null;
@@ -453,13 +540,33 @@ export function myFilesFiles(ws: Workspace, o: MyFilesOptions): Files & Copy {
       const folders = new Set<string>();
       const empty = async () => { const l = gone; gone = []; if (l.length) await ws.emptyTrash(l.map((e) => e.path), l); };
       for (const [rel, sha] of files) {
-        const e = await statFile(rel);
-        if (!e || !(await mine(e))) continue;
+        let e = await statFile(rel);
+        if (!e || e.remote || !(await mine(e))) continue;
+        // (fetched, and its mark still there: in Trash, that would say that the person deleted it)
+        if (e.cloud) {
+          await o.adopt?.(e);
+          await (await ws.cloudFiles()).mark(ws, [{ was: { id: identOf(e), path: e.path, trashed: false, mark: e.cloud }, mark: null }]);
+          e = await statFile(rel);
+          if (!e || e.cloud) continue;
+        }
         const was = await still(rel, e, sha);
         if (!was) continue;
         try { gone.push({ ...(await ws.remove(e.path, was)), rev: was.rev }); n++; } catch (x) { if (changed(x)) continue; throw x; }
         if (gone.length === WIPE_AT_ONCE) await empty();
         for (let i = rel.lastIndexOf("/"); i > 0; i = rel.lastIndexOf("/", i - 1)) folders.add(rel.slice(0, i));
+      }
+      // (and what is only listed here: but for what the person did to it that the volume hasn't yet)
+      const entries = await ws.list("/", { recursive: true }), ours = await owned(entries), listed: { path: string; now: string; e: Entry }[] = [];
+      for (const e of entries) {
+        const c = away(e), rel = relOf(e.path);
+        if (!c || rel === null || c.at !== rel || c.out || !ours(e)) continue;
+        listed.push({ path: e.path, now: tokenOf(c), e });
+        for (let i = rel.lastIndexOf("/"); i > 0; i = rel.lastIndexOf("/", i - 1)) folders.add(rel.slice(0, i));
+      }
+      if (listed.length) {
+        const C = await ws.cloudFiles();
+        await C.dropHistory(ws, listed.map((l) => l.e));
+        await C.unlist(ws, o.scope, listed);
       }
       for (const d of [...folders].sort((a, b) => b.length - a.length)) {
         const e = await ws.stat(at(d));

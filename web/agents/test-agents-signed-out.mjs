@@ -22,13 +22,14 @@ import { browser } from "./a14-cases.mjs";
 const { ok, done } = check("agents-signed-out"), sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let dist, who = "acct-1", unanswered = 0, questions = 0;
 // (what the site answers next to a tab, once each, before `who`; one with `held` waits for it. `not`: never to that page of
-//  the tab (`page`), which is still there till the next one loads, and may ask by itself meanwhile)
+//  the tab (`page`), which is still there till the next one loads, and may ask by itself meanwhile; `all`: to every tab,
+//  each time)
 const next = [], by = {}; // (by: how often each tab has asked)
 const says = (who) => who === null ? Response.json({ error: "sign in first" }, { status: 401 }) : who === "404" ? new Response("not found", { status: 404 }) : who === "?" ? (unanswered++, new Response("later", { status: 503 })) : Response.json({ account_id: who, name: who === "acct-2" ? "Ben" : "Ada", email: "ada@example.com", usage: 0, limits: null });
 const port = await startServe(() => (dist = spawn("python3", [join(import.meta.dirname, "..", "serve.py"), "0"], { stdio: ["ignore", "pipe", "pipe"] }))).port;
 const site = Bun.serve({ port: 0, hostname: "127.0.0.1", idleTimeout: 60, fetch: async (r) => {
   const u = new URL(r.url);
-  if (u.pathname === "/api/share/me") { questions++; const of = r.headers.get("x-tab"); of && (by[of] = (by[of] ?? 0) + 1); const at = next.findIndex((x) => x.tab === of && x.not !== r.headers.get("x-page")), n = at < 0 ? undefined : next.splice(at, 1)[0]; if (n?.held) { n.asked?.(); await n.held; } return says(n ? n.who : who); }
+  if (u.pathname === "/api/share/me") { questions++; const of = r.headers.get("x-tab"); of && (by[of] = (by[of] ?? 0) + 1); const at = next.findIndex((x) => (x.all || x.tab === of) && x.not !== r.headers.get("x-page")), n = at < 0 ? undefined : next[at].all ? next[at] : next.splice(at, 1)[0]; if (n?.held) { n.asked?.(); await n.held; } return says(n ? n.who : who); }
   const a = await fetch(`http://127.0.0.1:${port}${u.pathname}${u.search}`), headers = new Headers(a.headers);
   for (const h of ["content-encoding", "content-length", "transfer-encoding"]) headers.delete(h);
   return new Response(a.body, { status: a.status, headers });
@@ -646,7 +647,8 @@ try {
   let go7; const held7 = new Promise((r) => { go7 = r; }), silent = (who) => { for (let i = 0; i < 4; i++) next.push({ tab: "N", who, held: held7 }); };
   who = "acct-1"; silent("?"); await N.go("&home"); const late7 = await both(N, 14_000);
   ok(late7.m && late7.words && late7.b && late7.post && late7.asks > 0 && late7.ms > 5000, "a site that stays silent: they wait for it, ten seconds at most, the page says so, and they open for that account", late7);
-  next.length = 0; silent("acct-2"); who = "acct-2"; await N.go("&home"); await N.ev(WATCH);
+  // (silent to every tab: the others, in doubt since the row before, ask again by themselves, and what one hears all follow)
+  next.length = 0; next.push({ all: true, who: "acct-2", held: held7 }); who = "acct-2"; await N.go("&home"); await N.ev(WATCH);
   await seen(N, `!document.querySelector("#side-memory").hidden`, 8000);
   for (const q of ["memory", "board"]) { await N.ev(`(document.querySelector("#side-${q}").click(), true)`); await sleep(800); }
   const kept7 = await N.ev(KEPT2); go7(); const gone7 = await seen(N, `!(${KEPT2})`, 10_000); next.length = 0;
