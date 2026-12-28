@@ -1033,10 +1033,10 @@ const bdiv = (a: bigint, b: bigint): bigint => {
   return (a % b !== 0n) && ((a < 0n) !== (b < 0n)) ? q - 1n : q;
 };
 const babs = (a: bigint): bigint => (a < 0n ? -a : a);
-function bgcd(a: bigint, b: bigint): bigint {
+const bgcd = (a: bigint, b: bigint): bigint => {
   while (b !== 0n) [a, b] = [b, a % b];
   return babs(a);
-}
+};
 const BIG_OPS: Record<string, (a: bigint, b: bigint) => bigint> = {
   add: (a, b) => a + b,
   subtract: (a, b) => a - b,
@@ -4694,10 +4694,10 @@ function cmaxmin(isMax: boolean, skip: boolean): CBin {
   };
 }
 // (of integers a double holds; lcm32: the product modulo 2**32, as C's of 32 bits, exact where the double isn't)
-function igcd(a: number, b: number): number {
+const igcd: Bin = (a, b) => {
   while (b !== 0) [a, b] = [b, a % b];
   return Math.abs(a);
-}
+};
 const ilcm: Bin = (x, y) => (x === 0 || y === 0 ? 0 : Math.abs((x / igcd(x, y)) * y));
 const lcm32: Bin = (x, y) => (x === 0 || y === 0 ? 0 : Math.imul(Math.abs(x) / igcd(x, y), Math.abs(y)));
 const BIN: Record<string, { f: Bin; c?: CBin; out?: "bool" | "float"; int?: Bin; noBool?: boolean }> = Obj.table({
