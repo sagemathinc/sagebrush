@@ -110,7 +110,7 @@ NotImplementedError
 [1, 0, 0, t^2] True 0 0
 True [t, t]
 [[0, 0], [0, 0], [0.000000000000000, 0.000000000000000], [0.0, 0.0], [0.000000000000000, 0.000000000000000], [0, 0]]
-[1, t, 0] [-2*t, -3*t, 0]
+[1, t, 0] [t, t, 0]
 [2*t, 0] [2*t]
 [[1], 2, 1, 1] Callable function ring with arguments (u, v)
 (u, v) |--> 3 (u, v) |--> (u, 3) Callable function ring with arguments (u, v)

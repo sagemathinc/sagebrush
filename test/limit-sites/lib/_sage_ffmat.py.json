@@ -54,6 +54,16 @@
   "owner": "Sage kernel",
   "reason": "Krylov sequence method name or dimension check"
  },
+ "lib/_sage_ffmat.py :: FFMatrix.maxspin :: sage: matrix(GF(5), 2, [0, 1, 2, 0]).maxspin(vector(GF(5), [1, 0])) #0": {
+  "class": "none",
+  "owner": "Sage matrices",
+  "reason": "A bound of the mathematics, a chosen range or a name with min, max or limit in it; it refuses no size."
+ },
+ "lib/_sage_ffmat.py :: FFMatrix.smith_form :: raise NotImplementedError(\"Smith form over non-exact rings not implemented at present\") #0": {
+  "class": "coverage",
+  "owner": "Sage matrices",
+  "reason": "A form that isn't written yet: it refuses a kind of input, no size."
+ },
  "lib/_sage_ffmat.py :: FFMatrixSpace.list :: raise NotImplementedError(\"cannot list an infinite set\") #0": {
   "class": "coverage",
   "owner": "Sage kernel",

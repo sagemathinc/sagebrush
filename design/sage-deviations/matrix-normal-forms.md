@@ -19,8 +19,8 @@ Where Sagebrush differs from Sage 10.10 on purpose, or not yet agrees.
 
 **Smith forms and elementary divisors**
 
-- The transformation matrices of `D, U, V = A.smith_form()` aren't unique. Ours satisfy `U*A*V == D` with `U` and `V` invertible over the ring; they are other matrices than Sage's. `D` is the same.
-- Elementary divisors over a field's polynomials are fixed up to a unit. A divisor that is a unit is 1, as in Sage; another one can differ from Sage's by a constant: `matrix([[t,2*t,3*t],[2*t,4*t,6*t],[1,1,1]])` over `QQ['t']` has `[1, -t, 0]` (Sage `[1, 2*t, 0]`).
+- The transformation matrices of `D, U, V = A.smith_form()` aren't unique. Ours satisfy `U*A*V == D` with `U` and `V` invertible over the ring; they are other matrices than Sage's. `D` is the same but for the constants of the next point.
+- An elementary divisor is fixed up to a unit only. Ours have the leading coefficient 1 (over `ZZ['t']` a positive one, over a field they are 1 therefore); Sage prints the constant that its elimination leaves. `matrix([[t,2*t,3*t],[2*t,4*t,6*t],[1,1,1]])` over `QQ['t']` has `[1, t, 0]` (Sage `[1, 2*t, 0]`), and `matrix(QQ,[[2]])` has `[1]` (Sage `[2]`).
 - Over `ZZ['t']`, where not every matrix has a Smith form, we answer when the entries divide one another and otherwise say that none is known. Signs can differ from Sage's.
 
 **Other**
