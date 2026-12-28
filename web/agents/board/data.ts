@@ -28,7 +28,7 @@ export type Board = {
   id: string; name: string; on: boolean;
   /** whether that computer has a board (an older host has none); undefined until it said */
   has?: boolean;
-  loaded: boolean; failed?: string;
+  loaded: boolean; failed?: string; /** its host let this browser go */ readonly removed: boolean;
   threads: Map<string, Head>; more: boolean;
   mine: Post[]; proposals: { thread: Head; post: Post }[];
   trouble: string | null; limit: string;
@@ -142,6 +142,8 @@ export function openBoards(o: BoardsOptions) {
   }
   // (the page's own is there, or soon)
   const isOn = (id: string, l: HostLink) => !!l.client || (id === EVERY && !l.down);
+  /** how many calls wait for that computer's answer (Infinity: it can't be asked now) */
+  const waiting = (id: string) => { const r = o.hosts()?.find((x) => x.id === id), l = r && o.link(r); return !l?.client || l.quiet ? Infinity : l.client.waiting ?? 0; };
   /** The computers there are now: a new one's board is read once it's connected; one gone takes its board with it. */
   function sync() {
     const l = o.hosts() ?? [];
@@ -149,7 +151,7 @@ export function openBoards(o: BoardsOptions) {
     for (const r of l) {
       const was = boards.get(r.id), link = o.link(r);
       if (was) { was.name = r.name; continue; }
-      const b: Board = { id: r.id, name: r.name, on: isOn(r.id, link), loaded: false, threads: new Map(), more: false, mine: [], proposals: [], trouble: null, limit: "" };
+      const b: Board = { id: r.id, name: r.name, on: isOn(r.id, link), get removed() { return link.removed && !link.client; }, loaded: false, threads: new Map(), more: false, mine: [], proposals: [], trouble: null, limit: "" };
       boards.set(r.id, b);
       let gen = -1;
       // (signed out: nothing of the page's own stays)
@@ -161,6 +163,6 @@ export function openBoards(o: BoardsOptions) {
     }
     o.changed(null);
   }
-  return { sync, call, load, all: () => [...boards.values()], get: (id: string) => boards.get(id), ensure: (quiet = false) => { for (const r of o.hosts() ?? []) if (!o.link(r).client) void o.open(r, quiet); }, need: () => [...boards.values()].reduce((n, b) => n + needs(b).size, 0) };
+  return { sync, call, load, waiting, all: () => [...boards.values()], get: (id: string) => boards.get(id), ensure: (quiet = false) => { for (const r of o.hosts() ?? []) if (!o.link(r).client) void o.open(r, quiet); }, need: () => [...boards.values()].reduce((n, b) => n + needs(b).size, 0) };
 }
 export type Boards = ReturnType<typeof openBoards>;

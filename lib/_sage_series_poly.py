@@ -2,6 +2,7 @@
 their fractions: where an element of QQ['x']['y'] and a series in x meet.
 """
 import operator
+import re as _re
 
 import _parents
 import _sage_frac as _frac
@@ -123,19 +124,52 @@ class _SeriesPolynomialRing(_poly.PolynomialRing_):
             if x._den != 1:
                 raise TypeError("%s is not an element of %r" % (x, self))
             x = x._num
+        if isinstance(x, _frac.FractionFieldElement) and (_series._polynomial(x._num) or type(x._num) is _TowerPolynomial) and self._is_numerator(x):
+            # (x - 1 of Frac(RR['x']) is the polynomial x - 1, and 1/x is none)
+            if x._den != 1 or x.parent().characteristic() and not S.characteristic():
+                if x.parent().characteristic():
+                    self._constant(x)  # (residues may have an error of their own)
+                raise TypeError("%s is not an element of %r" % (x, self))
+            x = x._num
         if type(x).__name__ == "MPolynomial":
             x = _nested(x, S._name, self._name)
         if isinstance(x, _TowerPolynomial):
             x = x.list()
         elif isinstance(x, dict):
             x = _poly._dict_coeffs(S, x)
-        elif (isinstance(x, _series.Series) or hasattr(x, "variable_name") and hasattr(x, "list")) and x.parent() is not S and not self._is_coefficient(x):
+        elif _series._polynomial(x) and _series._ring_coerces(x.parent(), S._base):
+            pass  # (x of QQ['x'] over RR['x'][['t']]: a coefficient of the coefficients)
+        elif (isinstance(x, _series.Series) or _series._polynomial(x) or hasattr(x, "variable_name") and hasattr(x, "list")) and x.parent() is not S and not self._is_coefficient(x):
             # (as Sage: another ring's polynomial or power series gives its coefficients, whatever its variable)
             x = x.list()
         if isinstance(x, (list, tuple)):
             _admit(len(x), "Converting coefficients to a polynomial")
             return _SeriesPolynomial(self, [self._coefficient(c) for c in x])
         return self._constant(x)
+
+    def _is_numerator(self, x):
+        """Whether the fraction x of polynomials converts as its numerator, by the coefficients: it does
+        not lie in the coefficients of the series, nor its variable with its numbers.
+
+        rewritten from public sources: printed answers of Sage 10.10.
+
+        EXAMPLES::
+
+            sage: x = Frac(RR['x']).gen(); RR[['t']]['u'](x - 1), RR['x'][['t']]['u'](x - 1), QQ['x']['y'][['t']]['u'](Frac(QQ['y']).gen())
+            (u - 1.00000000000000, x - 1.00000000000000, y)
+            sage: try: LaurentSeriesRing(RR, 't')['u'](1/x)
+            ....: except TypeError: print("TypeError")
+            TypeError
+        """
+        B, P = self._base._base, x.parent()
+        if type(x._num) is _TowerPolynomial:
+            return not (P._R._symbolic or x._den == 1 and x._num.degree() <= 0 or _series._lies(P.ring(), B) or _series._polynomials_lie_in(P.ring(), B))
+        if type(B).__name__ == "_FractionField" or x._den == 1 and x._num.degree() <= 0 or _series._ring_coerces(P, B):
+            return False
+        if self._base._name == x._num.parent().variable_name() and _series._ring_coerces(P.ring(), self._base):
+            return False
+        return not (type(B).__name__ == "_TowerRing" and x._num.parent().variable_name() in _series._levels(B)
+                    and _series._numbers_lie_in(P.ring().base_ring(), _series._numbers_under(B)))
 
     def _constant(self, x):
         """The constant x, by itself 0 when it is O(x^n) (as Sage; R([O(x^n)]) keeps it)."""
@@ -638,6 +672,18 @@ class _SeriesPolynomial(_TowerPolynomial):
             n -= 1
         self._n = n  # (one more than the degree)
 
+    def __repr__(self):
+        """The printed form; a rounded 1 before a power of the series variable is left out, as in Sage.
+
+        rewritten from public sources: printed answers of Sage 10.10.
+
+        EXAMPLES::
+
+            sage: V = RR['x'][['t']]; t = V.gen(); u = V['u'].gen(); t, u + t, t*u - t, u + 11*t
+            (1.00000000000000*t, u + t, t*u - t, u + 11.0000000000000*t)
+        """
+        return _re.sub(r"(^-?| )1\.0+\*", r"\1", super().__repr__())
+
     def _known(self):
         """The polynomial without the coefficients O(x^n) above its degree."""
         return self if self._n == len(self._c) else type(self)(self._ring, self._c[:self._n])
@@ -705,6 +751,8 @@ class _SeriesPolynomial(_TowerPolynomial):
     __radd__, __rmul__ = __add__, __mul__
 
     def __eq__(self, other):
+        if _parents.in_no_ring(other):
+            return NotImplemented
         if _several(other):
             return NotImplemented if hasattr(other, "nrows") else False
         if _series._reject_pole(self._ring._base, other):
@@ -763,10 +811,24 @@ class _SeriesPolynomial(_TowerPolynomial):
     __lt__, __le__, __gt__, __ge__ = _parents.order_methods()
 
     def subs(self, *args, **kwds):
+        """Substitute by position, dictionary or name; a keyword that is None is no value, nor is a zero beside it.
+
+        EXAMPLES::
+
+            sage: t = QQ[['x']].gen(); y = QQ[['x']]['y'].gen(); f = t*y + 1
+            sage: f.subs(2, y=None), f.subs(0, y=None, x=1), f.subs(y=None), f.subs(in_dict={y: 2}), f.subs(0, y=3), f.subs({0: 2}, x=None), f.subs(2, 3)
+            (1 + 2*x, y + 1, x*y + 1, 1 + 2*x, 1 + 3*x, 1 + 2*x, 7)
+        """
+        args, kwds = _poly._subs_arguments(self._ring._name, args, kwds)
+        if args and isinstance(args[0], dict) and self._ring._name in kwds:
+            raise TypeError("unsupported mix of keyword and positional arguments")
+        kwds = {k: v for k, v in kwds.items() if v is not None}
+        if len(args) > 1 and not isinstance(args[0], dict) and (args[1] or len(args) > 2):
+            return self(*args, **kwds)  # (a zero in the second place is no value, as in Sage)
         for d in args:
             if not isinstance(d, dict):
                 return self(d, **kwds)
-            kwds.update((str(k), v) for k, v in d.items())
+            kwds.update((str(k) if k else self._ring._name, v) for k, v in d.items())
         return self(**{k: v for k, v in kwds.items() if k in (self._ring._name, self._ring._base._name)})
 
     substitute = subs
@@ -786,7 +848,7 @@ class _SeriesPolynomial(_TowerPolynomial):
             (x^2, x + O(x^3))
         """
         R, y = self._ring, self._ring._name
-        kwds = _values((y, R._base._name), args, kwds)
+        kwds = _values((y, R._base._name), args, {k: v for k, v in kwds.items() if v is not None})
         x = kwds.pop(y, None)
         if x is None:
             if not kwds:

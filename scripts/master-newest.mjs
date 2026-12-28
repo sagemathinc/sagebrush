@@ -33,9 +33,11 @@ export function masterHead(repo) {
   }
 }
 
-// (the branch's head on origin: a sha, or "" when the branch doesn't exist, which is the lease "absent")
+// (the branch's head on origin: a sha, or "" when the branch doesn't exist, which is the lease "absent".  The row of exactly
+//  this ref: ls-remote also gives refs that only end in the name asked for, as a branch backup/refs/heads/NAME would)
 export function remoteHead(git, branch) {
-  const sha = git(["ls-remote", "origin", `refs/heads/${branch}`]).split(/\s/)[0] ?? "";
+  const ref = `refs/heads/${branch}`;
+  const sha = git(["ls-remote", "origin", ref]).split("\n").map((l) => l.split("\t")).find((r) => r[1]?.trim() === ref)?.[0] ?? "";
   return SHA.test(sha) ? sha : "";
 }
 

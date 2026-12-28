@@ -6,13 +6,13 @@
 // lib/numpy/linalg.py, which calls these on one matrix at a time.
 
 import { qrPanelWork, scipyQR } from "./scipy_qr";
-import { generalizedSchur, reorderSchur } from "./scipy_qz";
+import { special } from "./special-load";
 import * as Obj from "./object";
 import { newBuiltinModule } from "./modules";
 import { NDArray, empty, toDtype, ascontig, fma64, gemvT, gemvN, copy as npcopy, admitWork } from "./numpy";
 import { glibcLog, glibcExp, fmaExact } from "./libm";
 import { gemmBuffers, wasmFusedFMA, wasmKernels, wasmLU, wasmLuSolve, wasmQr, wasmQrUnits, wasmSymEig, wasmGenEig, wasmSVD } from "./kernels";
-import { geev, nrm2x87 } from "./geev";
+import { nrm2x87 } from "./nrm2x87";
 import * as FD from "./fdlibm";
 import { useNd, ndCholesky, ndLu, ndMatlabSolve, ndUpperInverse, ndMemoryMax, ndPath, ndProducts, ndRequestWarm, ndScratch, ndThreads, ndWarmState } from "./nd";
 import { ndHasUpperInverse, ndUpperInverseCalls } from "./nd";
@@ -2204,7 +2204,7 @@ function genEig(A: Float64Array, n: number, nobalance: boolean, vectors: boolean
   const cscale = anrm > 0 && anrm < smlnum ? smlnum : anrm > bignum ? bignum : 0;
   if (cscale) lascl(h, anrm, cscale);
   const { lo, hi, scale } = nobalance ? { lo: 1, hi: n, scale: null } : balance(h, n);
-  const g = wasmGenEig(h, n, lo, hi, vectors) ?? geev(h, n, lo, hi, vectors);
+  const g = wasmGenEig(h, n, lo, hi, vectors) ?? special().geev(h, n, lo, hi, vectors);
   if (!g || g === "noconv") return linalgError("Eigenvalues did not converge");
   const { d, e, z } = g;
   if (z) {
@@ -3081,7 +3081,7 @@ newBuiltinModule("_nplinalg", (m) => {
   };
   fn("scipy_qz", (a: NDArray, b: NDArray) => {
     const [n, d] = pencil("qz", a, b);
-    const m = generalizedSchur(packed(a, n, d), packed(b, n, d), n, d);
+    const m = special().generalizedSchur(packed(a, n, d), packed(b, n, d), n, d);
     return schurPair(m, m.info);
   });
   // scipy.linalg.ordqz's exchange: the eigenvalues whose entry of select isn't 0 go first. The same tuple, with
@@ -3093,7 +3093,7 @@ newBuiltinModule("_nplinalg", (m) => {
       n, d, a: packed(a, n, d), b: packed(b, n, d), q: flipped(packed(q, n, d), n, d), z: flipped(packed(z, n, d), n, d),
       alpha: new Float64Array(2 * n), beta: new Float64Array(d * n),
     };
-    return schurPair(m, reorderSchur(m, ascontig(select).data));
+    return schurPair(m, special().reorderSchur(m, ascontig(select).data));
   });
   // LAPACK dgeqrf's output (numpy.linalg.qr's modes "raw" and "economic"): (the factored A, m x n, tau); with
   // `upper` (mode "r") R alone, min(m, n) x n, zero below the diagonal
@@ -3247,7 +3247,7 @@ newBuiltinModule("_nplinalg", (m) => {
     if (m !== n) linalgError("expected square matrix");
     work(16 * n * n + 300 * n, "schur");
     const [A] = mat(a), h = transposed(A, n), { lo, hi, scale } = balance(h, n, true);
-    const g = geev(h, n, lo, hi, "schur");
+    const g = special().geev(h, n, lo, hi, "schur");
     if (!g) return linalgError("Schur form not found. Possibly ill-conditioned.");
     unpermute(g.z!, n, lo, hi, scale);
     return tuple([out(transposed(h, n), [n, n]), out(transposed(g.z!, n), [n, n])]);

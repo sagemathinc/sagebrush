@@ -361,10 +361,11 @@ export async function openBoard(copy: Copy, notes: Notes, o: BoardOptions) {
   const hosts = async (method: string, params: unknown, ms = 4000): Promise<any[]> => (await Promise.all(o.peers().map((h) => Promise.race([h.call(method, params).then((r) => r.result, () => undefined), new Promise<undefined>((r) => setTimeout(() => r(undefined), ms))])))).filter(Boolean);
   const num = (x: unknown) => (Number.isSafeInteger(x) && (x as number) > 0 ? (x as number) : 0);
   async function wake(post: string) { await Promise.race([o.flush(), new Promise((r) => setTimeout(r, 10_000))]); const l = await hosts("board.wake", { post }, 10_000); return { wakes: l.reduce((n, r) => n + num(r.wakes), 0), had: l.reduce((n, r) => n + num(r.had), 0) }; }
-  /** How many of the hosts' agents have each post of the person's in a thread. */
-  async function seenBy(t: GThread): Promise<Map<string, { n: number; of: number }>> {
-    const out = new Map<string, { n: number; of: number }>();
-    if (t.posts.some(holds)) for (const r of await hosts("board.thread", { thread: t.id, max: 500 }, 1500)) for (const p of Array.isArray(r.posts) ? r.posts : []) if (p?.seen && typeof p.id === "string") { const x = out.get(p.id) ?? { n: 0, of: 0 }; out.set(p.id, { n: x.n + num(p.seen.n), of: x.of + num(p.seen.of) }); }
+  /** How many of the hosts' agents have each post of the person's in a thread, as it was when that was asked: a host with
+   *  another version of it hasn't given anyone this one. */
+  async function seenBy(t: GThread, ms?: number): Promise<Map<string, { n: number; of: number; version: number }>> {
+    const out = new Map<string, { n: number; of: number; version: number }>(), now = new Map(t.posts.filter(holds).map((q) => [q.id, q.version]));
+    if (now.size) for (const r of await hosts("board.thread", { thread: t.id, max: 500 }, ms)) for (const p of Array.isArray(r.posts) ? r.posts : []) { const version = now.get(p?.id); if (p?.seen && version !== undefined) { const x = out.get(p.id) ?? { n: 0, of: 0, version }; out.set(p.id, { n: x.n + (p.version === version ? num(p.seen.n) : 0), of: x.of + num(p.seen.of), version }); } }
     return out;
   }
   /** The person's posts that hold, or are asked about: the latest first. */
@@ -375,12 +376,14 @@ export async function openBoard(copy: Copy, notes: Notes, o: BoardOptions) {
     switch (method) {
       // (from the place of the last one had, which may have left the list since)
       case "board.list": { const last = get(p.after); if (p.after !== undefined && !last) return bad("after: there's no such thread"); const l = list(SHOW[p.show ?? "open"] ?? SHOW.open).filter((t) => !last || t.updated < last.updated || (t.updated === last.updated && t.id < last.id)), max = cap(100); return { result: { threads: l.slice(0, max).map(head1), more: l.length > max } }; }
+      // (seen: false: it's all here, so it's answered at once; how many have each post is asked by itself)
       case "board.thread": {
         const t = get(p.thread);
         if (!t) return bad("there's no such thread");
-        const end = p.before === undefined ? t.posts.length : t.posts.findIndex((q) => q.id === p.before), at = Math.max(0, end - cap(100)), seen1 = await seenBy(t);
-        return { result: { thread: head1(t), posts: t.posts.slice(at, Math.max(0, end)).map((q) => ({ ...post1(t, q), ...(holds(q) && seen1.has(q.id) ? { seen: seen1.get(q.id) } : {}) })), more: at > 0 } };
+        const end = p.before === undefined ? t.posts.length : t.posts.findIndex((q) => q.id === p.before), at = Math.max(0, end - cap(100)), seen1 = p.seen === false ? undefined : await seenBy(t, 1500);
+        return { result: { thread: head1(t), posts: t.posts.slice(at, Math.max(0, end)).map((q) => ({ ...post1(t, q), ...(holds(q) && seen1?.has(q.id) ? { seen: seen1.get(q.id) } : {}) })), more: at > 0 } };
       }
+      case "board.seen": { const t = get(p.thread); return t ? { result: { given: Object.fromEntries(await seenBy(t)) } } : bad("there's no such thread"); }
       case "board.search": { const l = search(String(p.query ?? "")), max = cap(50); return { result: { hits: l.slice(0, max).map((h) => ({ thread: head1(h.thread), post: post1(h.thread, h.post) })), more: l.length > max } }; }
       case "board.mine": {
         const all1 = mine(), at = p.after === undefined ? 0 : all1.findIndex((x) => x.p.id === p.after) + 1, l = all1.slice(at);
