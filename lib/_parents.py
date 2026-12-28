@@ -379,7 +379,7 @@ def _constant_int(self):
     _asked(self, "int", "ZZ()")
     c, x = _constant_number(self, True), self
     while _is_a(x, _OF_POLYNOMIALS):
-        if _is_a(x, _FRACTIONS) and x.denominator() != 1:
+        if _is_a(x, _FRACTIONS) and x.denominator() != 1 and x.denominator().degree() <= 0:
             # (5/2 in the fraction field of ZZ['x'], at any level, as Sage; in that of QQ['x'] it has the denominator 1 and gives 2)
             raise TypeError("the denominator is not 1")
         x = _layer(x)[1]
@@ -413,10 +413,12 @@ def _proportional(n, d):
         sage: x = RR['x'].gen(); c = 1e-200; _proportional(7*x + 7, 10*x + 10), _proportional(c*x + c, c*x + 2*c)  # sagebrush only
         (True, False)
     """
-    a, b = n.list(), d.list()
-    if len(a) != len(b):
+    (K, f), (_, g) = _numbers_in(n), _numbers_in(d)
+    if f.keys() != g.keys():
         return False
-    K = n.parent().base_ring()
+    e = max(f)
+    a, b = [f.pop(e)], [g.pop(e)]  # (the leading ones first)
+    a, b = a + list(f.values()), b + [g[k] for k in f]
     p = int(K.precision()) if hasattr(K, "precision") else 53
 
     def stored(c):
@@ -459,7 +461,80 @@ def _proportional(n, d):
         a, b = [[(stored(c.real()), stored(c.imag())) for c in f] for f in (a, b)]
     except (ValueError, OverflowError):
         return False  # (infinite or undefined)
-    return all(times(x, b[-1]) == times(a[-1], y) for x, y in zip(a, b))
+    return all(times(x, b[0]) == times(a[0], y) for x, y in zip(a, b))
+
+
+def _numbers_in(f):
+    """(K, {exponents: number}): the numbers in the polynomial f, whatever layers of polynomials it has, and their ring.
+
+    EXAMPLES::
+
+        sage: from _parents import _numbers_in  # sagebrush only
+        sage: y = RR['x,z']['y'].gen(); x = y.parent()('x'); _numbers_in(3*x*y + 2)  # sagebrush only
+        (Real Field with 53 bits of precision, {(0, (0, 0)): 2.00000000000000, (1, (1, 0)): 3.00000000000000})
+    """
+    K = f.parent().base_ring()
+    if type(f).__name__ == "MPolynomial":
+        terms = {tuple(int(i) for i in e): c for e, c in f.dict().items()}
+    else:
+        terms = {i: c for i, c in enumerate(f.list()) if c}
+    if not hasattr(K, "gens") or not hasattr(K(1), "constant_coefficient"):
+        return K, terms
+    out = {}
+    for e, c in terms.items():
+        K, inner = _numbers_in(c)
+        for i, v in inner.items():
+            out[e, i] = v
+    return K, out
+
+
+def _quotient_of_coefficients(n, d):
+    """n/d where it is in the field of fractions of the coefficients, for nested polynomials n and d of one degree with
+    real or complex coefficients: the quotient of their leading coefficients; None where n/d has the variable.  A
+    number where the two are proportional (_proportional); otherwise decided by the numbers as they are stored.
+
+    EXAMPLES::
+
+        sage: from _parents import _quotient_of_coefficients  # sagebrush only
+        sage: y = RR['x,z']['y'].gen(); x = y.parent()('x')
+        sage: [_quotient_of_coefficients(*f) for f in ((0.5*y, y), (x*y, y), (x*y + x, 2*y + 2), (x*y + 1, y + 1))]  # sagebrush only
+        [0.500000000000000, x, 0.500000000000000*x, None]
+    """
+    if _proportional(n, d):
+        (_, f), (_, g) = _numbers_in(n), _numbers_in(d)
+        e = max(f)
+        c = f[e] / g[e]
+        return c if c and c - c == 0 else None
+    u, v = n.leading_coefficient(), d.leading_coefficient()
+    from _sage_nthroot import _exact_numbers
+    terms = [_numbers_in(f)[1] for f in (n, d)]
+    try:
+        F, cs, _ = _exact_numbers([c for f in terms for c in f.values()])
+    except (ValueError, OverflowError, TypeError):
+        return None  # (infinite or undefined)
+    k = len(terms[0])
+    f, g = dict(zip(terms[0], cs)), dict(zip(terms[1], cs[k:]))
+    top = n.degree()
+
+    def times(p, q):
+        """p times the leading coefficient of q, by the exponents of the variable and of the coefficients."""
+        out = {}
+        for (i, e), c in p.items():
+            for (j, h), a in q.items():
+                if j == top:
+                    m = i, _sum_of(e, h)
+                    out[m] = out.get(m, 0) + c * a
+        return {m: c for m, c in out.items() if c}
+    if times(f, g) != times(g, f):
+        return None
+    if not getattr(v, "is_constant", bool)():
+        return u / v
+    return u * (1 / _numbers_in(v)[1].popitem()[1])
+
+
+def _sum_of(a, b):
+    """The sum of the exponents a and b of _numbers_in."""
+    return tuple(map(_sum_of, a, b)) if isinstance(a, tuple) else a + b
 
 
 def _layer(x):
@@ -479,6 +554,9 @@ def _layer(x):
             # Sage has x/x in no ring of numbers)
             if not n:
                 return "constant", 0
+            if hasattr(n.leading_coefficient(), "constant_coefficient"):
+                c = _quotient_of_coefficients(n, d)
+                return ("other", None) if c is None else ("constant", c)
             if not _proportional(n, d):
                 return "other", None
             c = n.leading_coefficient() / d.leading_coefficient()

@@ -1168,6 +1168,12 @@ def _constant_value(R, x, lift=False):
         if any(c[1:]):
             raise TypeError("not in prime subfield")
         return int(c[0]) if c else 0
+    if name == "FractionFieldElement" and x._den.degree() > 0 and type(x._den).__name__ in ("_TowerPolynomial", "PolynomialInexact"):
+        # (nothing is cancelled over rounded numbers: 0.5*y/y)
+        from _parents import _layer
+        kind, c = _layer(x)
+        if kind == "constant":
+            return _constant_value(R, c, lift) if type(c).__name__ in _RING_ELEMENTS else R(c)
     if name in ("FractionFieldElement", "MFraction"):
         n, d = x._num, x._den
         for f in (d, n):
