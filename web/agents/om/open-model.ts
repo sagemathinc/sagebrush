@@ -271,15 +271,28 @@ export function piSpecOf(m: OpenModel, by: Sender): PiSpec {
   const slot = keySlot(m);
   return piOpenAI({ base, key: keyForTurn(slot, by), model: m.model, caps: m.caps ?? DEFAULT_CAPS, think: thinkOf(m), name: m.name, label: labelOf(m), chat: m.chatName, context: m.context, sees: seesOf(m) === true, openrouter: m.provider === "openrouter", ...(m.provider === "openrouter" ? { privacy: () => ({ allowCollection: mayTrain(m), zdr: m.zdr }), web: () => webOn(m) } : {}) });
 }
+/** Only this caller stops waiting. Other chats and the price lookup share the same read. */
+async function listForChat(stop?: AbortSignal): Promise<CatModel[] | undefined> {
+  if (stop?.aborted) return;
+  const limit = AbortSignal.timeout(8000), signal = stop ? AbortSignal.any([stop, limit]) : limit;
+  let end!: () => void;
+  const done = new Promise<undefined>((resolve) => { end = () => resolve(undefined); });
+  signal.addEventListener("abort", end, { once: true });
+  try { return await Promise.race([knownCatalogue(), done]); }
+  catch { return undefined; }
+  finally { signal.removeEventListener("abort", end); }
+}
+
 /** Models chosen before it was kept whether they take pictures (or by an id typed): asked of the catalogue once, and kept with
  *  the chat. One it can't be asked of now, or that isn't in it, stays unknown. */
-const LOOK_MS = 8000, notListed = new Set<string>();
+const notListed = new Set<string>();
 async function lookSees(m: OpenModel, signal: AbortSignal): Promise<boolean> {
   if (m.provider !== "openrouter" || seesOf(m) !== null || notListed.has(m.model)) return false;
-  const all = await catalogue(openRouterBase(), AbortSignal.any([signal, AbortSignal.timeout(LOOK_MS)])).catch(() => null);
+  const all = await listForChat(signal);
   const x = all?.find((c) => c.id === m.model);
   if (all && !x) notListed.add(m.model);
   if (!x) return false;
+  if (x.price) m.price = x.price;
   m.caps = { ...(m.caps ?? DEFAULT_CAPS), sees: x.caps.sees };
   return true;
 }
@@ -372,12 +385,11 @@ export function openModels(d: OMDeps) {
   }
 
   /** What a model kept from before models were let think can do, asked of the catalogue once: whether that changed anything. */
-  let listed: Promise<CatModel[]> | null = null;
-  async function factsOf(m: OpenModel): Promise<boolean> {
+  async function factsOf(m: OpenModel, signal?: AbortSignal): Promise<boolean> {
     if (!m.caps?.guess || m.provider !== "openrouter") return false;
-    const asked = (listed ??= catalogue(openRouterBase(), AbortSignal.timeout(8000)));
-    const row = await asked.then((c) => c.find((x) => x.id === m.model), () => { if (listed === asked) listed = null; return undefined; });
+    const row = (await listForChat(signal))?.find((x) => x.id === m.model);
     if (!row || !m.caps?.guess) return false;
+    if (row.price) m.price = row.price;
     m.caps = row.caps; d.save();
     return true;
   }
@@ -461,7 +473,7 @@ export function openModels(d: OMDeps) {
       void done.then(() => clearInterval(ticker));
       const speeds = () => ({ ...(inMs ? { prefill_tps: inTok / (inMs / 1000) } : {}), ...(outMs ? { decode_tps: outTok / (outMs / 1000) } : {}) });
       if (m.provider !== "webllm") {
-        if (await orStop(factsOf(m)).catch(() => false)) emit({ type: "turn_info", effort: thinkOf(m) ?? undefined });
+        if (await orStop(factsOf(m, ac.signal)).catch(() => false)) emit({ type: "turn_info", effort: thinkOf(m) ?? undefined });
         if (ac.signal.aborted) return finish("interrupted");
         // (how much it thinks is the chat's from its first turn on: a choice made in another chat isn't this one's)
         if (m.think === undefined && levelsOf(m.caps).length) m.think = thinkPref();
@@ -502,8 +514,8 @@ export function openModels(d: OMDeps) {
       let own: AgentMessage[] | undefined, mine: Awaited<ReturnType<typeof seen>>;
       try {
         const before = kept ? [] : historyOf(t).filter((x) => x.role === "user").slice(-RECENT).map((x) => x.content).reverse();
-        // (asked only where a picture may come of it)
-        if ((withTools || [prompt, ...before].some((x) => picturesNamed(x).length)) && await orStop(lookSees(m, ac.signal))) d.save();
+        // (factsOf already asked for all capabilities on an older chat. If still unknown, don't wait twice.)
+        if (!m.caps?.guess && (withTools || [prompt, ...before].some((x) => picturesNamed(x).length)) && await orStop(lookSees(m, ac.signal))) d.save();
         own = kept && await orStop(recalled(kept, startsExchange, readOwn));
         mine = await seen(prompt, before);
       } catch (e) { return finish(ac.signal.aborted ? "interrupted" : "error", ac.signal.aborted ? undefined : { code: "harness", message: errText(e) }); }
@@ -957,7 +969,6 @@ export async function catalogue(base = openRouterBase(), signal?: AbortSignal): 
   const list = (Array.isArray(data) ? data : []).filter((m: any) => m && typeof m.id === "string" && !batchOnly(m)).slice(0, 2000).map((m: any): CatModel => ({
     id: String(m.id).slice(0, 128), name: String(m.name ?? m.id).slice(0, 120), context: Number(m.context_length) || 0,
     inPerM: Number(m.pricing?.prompt ?? 0) * 1e6, outPerM: Number(m.pricing?.completion ?? 0) * 1e6,
-    ...(Number(m.pricing?.image) > 0 ? { perPicture: Number(m.pricing.image) } : {}),
     caps: capsOf(m), tools: (m.supported_parameters ?? []).includes("tools"), open: !!m.is_open_weight, ...(typeof m.hugging_face_id === "string" && m.hugging_face_id ? { hf: m.hugging_face_id } : {}),
     ...(Number.isFinite(Number(m.created)) && Number(m.created) > 0 ? { created: Number(m.created) } : {}),
     ...priceIn(m, at), raw: rawOf(m),
@@ -967,10 +978,11 @@ export async function catalogue(base = openRouterBase(), signal?: AbortSignal): 
   return list;
 }
 /** A catalogue row's prices, a million tokens (-1 there: none that's fixed). */
-const priceIn = (m: any, at: string): { price?: OpenPrice } => {
+const priceIn = (m: any, at: string): { price?: OpenPrice; perPicture?: number } => {
   const of = (x: unknown) => { const n = Number(x); return x === undefined || x === null || x === "" || !Number.isFinite(n) || n < 0 ? undefined : Math.round(n * 1e12) / 1e6; };
   const p = m.pricing ?? {}, i = of(p.prompt), o = of(p.completion), read = of(p.input_cache_read), write = of(p.input_cache_write);
-  return i === undefined || o === undefined ? {} : { price: { in: i, out: o, ...(read !== undefined ? { read } : {}), ...(write !== undefined ? { write } : {}), at } };
+  const image = Number(p.image), picture = Number.isFinite(image) && image > 0 ? { perPicture: image } : {};
+  return i === undefined || o === undefined ? picture : { ...picture, price: { in: i, out: o, ...picture, ...(read !== undefined ? { read } : {}), ...(write !== undefined ? { write } : {}), at } };
 };
 /** The catalogue as last read in this page (an hour at most), its base with it. */
 let known: { base: string; at: number; list: Promise<CatModel[]> } | null = null;

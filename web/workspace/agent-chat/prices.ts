@@ -95,10 +95,10 @@ function at(c: Counts, rates: Rates): number | undefined {
 
 // ---- open models: what OpenRouter says it charged is the cost. Where it didn't say, an estimate, called one, by its own
 //      public list, the prices the model's picker shows (om/open-model.ts reads it), of the day the turn was
-/** OpenRouter's prices of a model, in dollars per million tokens (read, write: the cache's, where it has them), and the
- *  day they were read. */
-export type OpenPrice = { in: number; out: number; read?: number; write?: number; at: string };
-/** The list as last read, kept in this browser (nothing in it is the person's): {at, of: {id: [in, out, read, write]}}. */
+/** OpenRouter's prices of a model, in dollars per million tokens (read, write: the cache's, where it has them), plus the dollars per
+ *  picture where listed, and the day they were read. */
+export type OpenPrice = { in: number; out: number; read?: number; write?: number; perPicture?: number; at: string };
+/** The list as last read, kept in this browser (nothing in it is the person's): {at, of: {id: [in, out, read, write, picture?]}}. */
 export const OPEN_PRICES_KEY = "sb-open-model-prices-v1";
 type Kept = { at: string; of: Record<string, (number | null)[]> };
 let had: { raw: string; list: Kept } | null = null;
@@ -113,19 +113,19 @@ const okPrice = (x: unknown): x is number => typeof x === "number" && Number.isF
 /** Keep the list just read. A model that's gone from it keeps the price it had: old turns ran on it. */
 export function keepOpenPrices(all: Iterable<[id: string, p: OpenPrice]>, at: string) {
   const of: Kept["of"] = { ...(kept()?.of ?? {}) };
-  for (const [id, p] of all) of[id] = [p.in, p.out, p.read ?? null, p.write ?? null];
+  for (const [id, p] of all) of[id] = [p.in, p.out, p.read ?? null, p.write ?? null, ...(p.perPicture ? [p.perPicture] : [])];
   try { localStorage.setItem(OPEN_PRICES_KEY, JSON.stringify({ at, of })); } catch {}
 }
 export function openPriceOf(id: string | undefined): OpenPrice | undefined {
   const k = kept(), p = k && id && Object.hasOwn(k.of, id) ? k.of[id] : undefined;
   if (!Array.isArray(p) || !okPrice(p[0]) || !okPrice(p[1])) return undefined;
-  return { in: p[0], out: p[1], ...(okPrice(p[2]) ? { read: p[2] } : {}), ...(okPrice(p[3]) ? { write: p[3] } : {}), at: k!.at };
+  return { in: p[0], out: p[1], ...(okPrice(p[2]) ? { read: p[2] } : {}), ...(okPrice(p[3]) ? { write: p[3] } : {}), ...(okPrice(p[4]) ? { perPicture: p[4] } : {}), at: k!.at };
 }
 /** An open model's part of a turn at `p` (a kind of token it has no price of its own for costs what new input does; a web
  *  search, what OpenRouter's costs). */
 export function atOpenPrice(m: ModelUse, p: OpenPrice): number {
   const sum = (m.input_tokens ?? 0) * p.in + (m.cache_read_tokens ?? 0) * (p.read ?? p.in) + (m.cache_write_tokens ?? 0) * (p.write ?? p.in) + (m.output_tokens ?? 0) * p.out;
-  return Math.round((sum / 1e6 + (m.searches ?? 0) * OPEN_SEARCH) * 1e9) / 1e9;
+  return Math.round((sum / 1e6 + (m.pictures ?? 0) * (p.perPicture ?? 0) + (m.searches ?? 0) * OPEN_SEARCH) * 1e9) / 1e9;
 }
 const OPEN_SEARCH = 0.007;
 /** What a request cost the person, from OpenRouter's usage of it (its credits are dollars): what it took, and, on a

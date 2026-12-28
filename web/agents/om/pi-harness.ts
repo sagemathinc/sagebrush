@@ -34,7 +34,9 @@ export type PiSpec = { label: string; model: Model<any>; thinking: ThinkingLevel
   /** a new turn: its searches counted afresh (WEB_TURN_MAX a turn) */
   webTurn?: () => void;
   /** (OpenRouter) what the last request cost the person, if it said */
-  charged?: number };
+  charged?: number;
+  /** Pictures in that request, after fitting the conversation to the model. */
+  pictures?: number };
 /** One model request's web searches (OpenRouter's openrouter:web_search server tool): how many, the pages they gave
  *  (its url_citation annotations), and the request's whole cost (tokens and searches), in $ if OpenRouter said. */
 export type WebUse = { searches: number; sources: { url: string; title: string }[]; cost: number | null };
@@ -206,12 +208,16 @@ export function piOpenAI(o: { base: string; key: () => string; model: string; ca
   const spec: PiSpec = {
     label: `${o.label ?? `${isOR ? "OpenRouter" : base} ${o.model}`}`, model, thinking: "off",
     failure: () => last,
-    stream: ({ maxTokens, temperature }) => (m, ctx, opts) => { last = null; spec.charged = undefined; return api.streamSimple(m, ctx, {
+    stream: ({ maxTokens, temperature }) => (m, ctx, opts) => { last = null; spec.charged = undefined; spec.pictures = 0; return api.streamSimple(m, ctx, {
       ...opts, apiKey: o.key() || "none", temperature, maxTokens, maxRetries: 0, fetch: f, identity: null as any,
       // (the request as our backend sends it: how much it thinks, OpenRouter's usage with its cost and
       //  its provider routing by the chat's data policy)
-      onPayload: (p: any) => ({ ...p, ...(reasoning ? { reasoning } : {}), ...(isOR ? { usage: { include: true }, ...(o.chat ? { session_id: o.chat } : {}) } : {}), ...(o.privacy ? { provider: providerOf(o.privacy()) } : {}),
-        ...(webNow() ? { tools: [...(Array.isArray(p.tools) ? p.tools : []), WEB_TOOL], max_tool_calls: WEB_TURN_MAX - turnSearches } : {}) }),
+      onPayload: (p: any) => {
+        // (a picture in the history can be sent again on each step, and a tool can add one)
+        if (isOR) spec.pictures = p.messages.reduce((n: number, msg: any) => n + (Array.isArray(msg.content) ? msg.content.filter((c: any) => c.type === "image_url").length : 0), 0);
+        return { ...p, ...(reasoning ? { reasoning } : {}), ...(isOR ? { usage: { include: true }, ...(o.chat ? { session_id: o.chat } : {}) } : {}), ...(o.privacy ? { provider: providerOf(o.privacy()) } : {}),
+          ...(webNow() ? { tools: [...(Array.isArray(p.tools) ? p.tools : []), WEB_TOOL], max_tool_calls: WEB_TURN_MAX - turnSearches } : {}) };
+      },
     }); },
     webTurn: () => { turnSearches = 0; },
   };
@@ -266,7 +272,7 @@ export type PiRunOpts = Omit<RunOpts, "steer"> & {
   onSpeed?: (s: { input: number; output: number; prefillMs: number; decodeMs: number }) => void;
   /** what a request used, as soon as it's over, however it ended (meters.mjs's words for it): its cost only when the
    *  provider says it */
-  onUse?: (u: { input_tokens: number; output_tokens: number; cache_read_tokens?: number; cache_write_tokens?: number; thinking_tokens?: number; cost_usd?: number }) => void;
+  onUse?: (u: { input_tokens: number; output_tokens: number; cache_read_tokens?: number; cache_write_tokens?: number; thinking_tokens?: number; pictures?: number; cost_usd?: number }) => void;
 };
 /** The person's words sent while a turn runs, and the pictures they show. */
 export type Added = { text: string; pictures?: Pic[] };
@@ -376,7 +382,11 @@ export async function runAgentPi(spec: PiSpec, tools: Tools, prompt: string, o: 
       const charged = spec.charged ?? (u?.cost?.totalFromProvider ? u.cost.total : undefined);
       tokensIn += pin; tokensOut += u?.output ?? 0; cost += charged ?? 0;
       // (pi-ai writes 0 for the thinking and the cache a provider says nothing of: those are left out)
-      if (pin || u?.output || charged) o.onUse?.({ input_tokens: u?.input ?? 0, output_tokens: u?.output ?? 0, ...(u?.cacheRead ? { cache_read_tokens: u.cacheRead } : {}), ...(u?.cacheWrite ? { cache_write_tokens: u.cacheWrite } : {}), ...(u?.reasoning ? { thinking_tokens: u.reasoning } : {}), ...(charged !== undefined ? { cost_usd: charged } : {}) });
+      if (pin || u?.output || charged !== undefined || (spec.pictures && m.stopReason !== "error" && m.stopReason !== "aborted")) o.onUse?.({
+        input_tokens: u?.input ?? 0, output_tokens: u?.output ?? 0,
+        ...(u?.cacheRead ? { cache_read_tokens: u.cacheRead } : {}), ...(u?.cacheWrite ? { cache_write_tokens: u.cacheWrite } : {}),
+        ...(u?.reasoning ? { thinking_tokens: u.reasoning } : {}), ...(spec.pictures ? { pictures: spec.pictures } : {}), ...(charged !== undefined ? { cost_usd: charged } : {}),
+      });
       if (m.stopReason !== "error" && m.stopReason !== "aborted") { const end = performance.now(), first = firstAt || end; o.onSpeed?.({ input: pin, output: u?.output ?? 0, prefillMs: first - turnStart, decodeMs: end - first }); }
       const usage: Usage = { prompt_tokens: pin, completion_tokens: u?.output, cost: charged };
       const ms = Math.round((m as any).durationMs ?? performance.now() - turnStart);
