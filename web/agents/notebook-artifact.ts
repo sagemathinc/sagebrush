@@ -33,6 +33,8 @@ export type NotebookUi = {
   bar(b: { kind: "conflict" | "refused" | "readonly" | "gone"; text: string; actions?: { label: string; run: () => void }[] } | null): void;
   /** Opens the notebook at `path` (this one, under another name now). */
   open?(path: string): void;
+  /** This notebook was found at `to`, not at `from` any more: whether its tab went along (NotebookHost.moved was called). */
+  along?(from: string, to: string): boolean;
   /** The paired agent's name, for the written-by label. */
   agentName(): string;
   /** A cell started or stopped running (the tab's running mark). */
@@ -41,8 +43,8 @@ export type NotebookUi = {
   kernel?(): void;
   /** Why it isn't here, where that is known better than here (null: it isn't). */
   missing?(): string | null;
-  /** Said after the notebook closed (its last changes kept as a copy). */
-  notice(text: string): void;
+  /** Said after the notebook closed (its last changes kept as a copy; or, `rescue`, nowhere but in this file, to download). */
+  notice(text: string, rescue?: DownloadFile): void;
 };
 
 export type NotebookHost = {
@@ -339,30 +341,17 @@ export function mountNotebook(ws: Workspace, path: string, box: HTMLElement, ui:
       return releasing;
     },
     async dispose() {
-      if (!alive) return;
-      unwatch();
-      endRuns();
-      watchRunning.disconnect();
-      const comp = nb;
-      alive = false;
-      bound = false;
-      if (comp) {
-        comp.detach();
-        comp.destroy();
+      // (whoever lets it go: what was typed and isn't saved is saved first, or kept in a copy and that said, as closing does.
+      //  Not once a close that could do neither has said so, and the person closes it all the same)
+      if (alive && attached && guard !== "kept" && (releasing || touched || unsaved)) {
+        const r = await host.release().catch((e) => ({ ok: false as const, why: (e as Error)?.message ?? String(e) }));
+        if (r.ok) return;
+        // (made now: its figures are drawn by the notebook that is about to go)
+        const file = host.download(), text = file?.text();
+        await text?.catch(() => {});
+        ui.notice(r.why, file && text ? { ...file, text: () => text } : undefined);
       }
-      // (the journal's writer lock and its place in the lock's queue let go: another tab can write the notebook; the
-      // takeover's channel, timers and listeners removed)
-      void jstore?.release();
-      handover?.dispose();
-      handover = null;
-      // (destroy leaves the page's one plot tooltip, shared by every notebook here: hidden, not removed)
-      for (const t of document.querySelectorAll<HTMLElement>(".sbnb-tip")) t.hidden = true;
-      kernel?.close();
-      kernel = null;
-      nb = null;
-      chrome?.dispose();
-      chrome?.top.remove();
-      el.remove();
+      end();
     },
     download: () => (kept && toIpynb ? { name: `${path.split("/").pop()!.replace(/\.ipynb$/i, "")} (copy).ipynb`, type: "application/x-ipynb+json", text: async () => { const w = await whole(kept, { comp: nb }); return { text: toIpynb!(w.doc), but: w.but }; } } : null),
     isRunning: () => running > 0,
@@ -771,12 +760,39 @@ export function mountNotebook(ws: Workspace, path: string, box: HTMLElement, ui:
   }));
   return host;
 
+  /** Gone, and nothing of it kept. */
+  function end() {
+    if (!alive) return;
+    unwatch();
+    endRuns();
+    watchRunning.disconnect();
+    const comp = nb;
+    alive = false;
+    bound = false;
+    if (comp) {
+      comp.detach();
+      comp.destroy();
+    }
+    // (the journal's writer lock and its place in the lock's queue let go: another tab can write the notebook; the
+    // takeover's channel, timers and listeners removed)
+    void jstore?.release();
+    handover?.dispose();
+    handover = null;
+    // (destroy leaves the page's one plot tooltip, shared by every notebook here: hidden, not removed)
+    for (const t of document.querySelectorAll<HTMLElement>(".sbnb-tip")) t.hidden = true;
+    kernel?.close();
+    kernel = null;
+    nb = null;
+    chrome?.dispose();
+    chrome?.top.remove();
+    el.remove();
+  }
   // Closing (NotebookHost.release): frozen, then saved, or kept as a copy, or (false) neither, and then it stays.
   async function doRelease(): Promise<{ ok: true } | { ok: false; why: string }> {
     if (!alive) return { ok: true };
     const comp = nb;
     if (!comp || !attached || !keepCopy || !stored) {
-      await host.dispose();
+      end();
       return { ok: true };
     }
     // (0) frozen first, before anything is awaited: no edit and no Run from here (ART-C2b r4), so the content kept
@@ -814,7 +830,7 @@ export function mountNotebook(ws: Workspace, path: string, box: HTMLElement, ui:
         clearTimeout(timer);
       }
     }
-    await host.dispose();
+    end();
     return { ok: true };
   }
   // (no edits and no Run while it closes: the notebook inert (no focus, no input, no click) and read only, its popups
@@ -1061,7 +1077,15 @@ export function mountNotebook(ws: Workspace, path: string, box: HTMLElement, ui:
       if (!e || (e.ref !== ref && !(e as any).trashed)) {
         const now = await ws.list("/", { recursive: true }).then((l: any[]) => l.find((x) => x.kind === "notebook" && x.ref === ref && !x.trashed), () => undefined);
         if (!owned() || moving || at !== path) return;
-        if (now) return gone(`This notebook is now ${now.path.split("/").pop()}.`, now.path);
+        if (now) {
+          // (found here before whoever moved it has said so, or nobody will: its tab goes along, the notebook as it is, what is
+          //  being typed in it too. Said, where another has its name: the person didn't choose this one's)
+          if (!fenceMoved(f, fence0) && host.goesAlong()) {
+            if (ui.along?.(at, now.path)) { if (e) ui.notice(`The notebook you have open is now ${now.path}.`); return; }
+            moving = along = false;
+          }
+          return gone(`This notebook is now ${now.path.split("/").pop()}.`, now.path);
+        }
       }
       // (moved on another device: the one that came with it is another file here, and only its cells say it may be this one:
       //  offered, never gone on with)

@@ -663,15 +663,19 @@ export function following(from: TreeAddr, to: TreeAddr, only?: Host, elsewhere =
  *  with it, the editor as it is, so another file put at the name it had is opened in a tab of its own. (Moved in Files here:
  *  that sees to its tabs itself.) */
 export function renamedElsewhere(h: Host, from: string, to: string) {
-  const go = () => {
-    const t = threadOfKey(h.key);
-    if (!t || h.el.inert || hosts.get(h.key) !== h || !following({ place: "browser", path: from }, { place: "browser", path: to }, h)(t)) return;
-    if (t === FILES) saveHome(); else save();
-    setHeadKey("");
-    renderArtifacts();
-  };
+  const go = () => void goAlong(h, from, to);
   // (another kind of file by its name now, so in another editor: what's typed written first)
   if (/\.tex$/i.test(to) || !h.settle) go(); else void h.settle().then(go, () => h.stay?.());
+}
+
+/** …at once. Whether its tab went. */
+export function goAlong(h: Host, from: string, to: string): boolean {
+  const t = threadOfKey(h.key);
+  if (!t || h.el.inert || hosts.get(h.key) !== h || !following({ place: "browser", path: from }, { place: "browser", path: to }, h)(t)) return false;
+  if (t === FILES) saveHome(); else save();
+  setHeadKey("");
+  renderArtifacts();
+  return true;
 }
 
 /** (a board's page has it by its id, so it stays as it is) */

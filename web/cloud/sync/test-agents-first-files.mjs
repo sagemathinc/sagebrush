@@ -12,12 +12,15 @@
 import { checks, PASS, PLACE, rig } from "./my-files-rig.mjs";
 
 const { ok, done } = checks(), J = JSON.stringify, W = "window.__pageFiles.w", sleep = (ms) => new Promise((f) => setTimeout(f, ms));
-const TEXTS = `(async () => { const out = {}; for (const e of await ${W}.list("/", { recursive: true })) if (/mine/.test(e.path)) { const c = (await ${W}.read(e.path)).content; out[e.path] = c instanceof Uint8Array ? new TextDecoder().decode(c) : JSON.stringify(c); } return out; })()`;
+// (one moved between the list and its read: listed again)
+const textsOf = (names, body) => `(async () => { for (let i = 0; ; i++) try { const out = {}; for (const e of await ${W}.list("/", { recursive: true })) if (/${names}/.test(e.path)) { const c = (await ${W}.read(e.path)).content; out[e.path] = ${body}; } return out; } catch (e) { if (i > 20) throw e; } })()`;
+const TEXTS = textsOf("mine", "c instanceof Uint8Array ? new TextDecoder().decode(c) : JSON.stringify(c)");
 
-/** `second`: typed in another tab than the one that makes the move. */
-async function typing(latency, code = false, second = false) {
+/** `second`: typed in another tab than the one that makes the move. `held`: that tab hears of the move so much later (ms), once
+ *  the file's own view has found it. */
+async function typing(latency, code = false, second = false, held = 0) {
   const CELL = code ? `document.querySelector("#artifacts textarea.code-edit")` : `[...document.querySelectorAll("#artifacts .cell textarea")].find((t) => t.value.startsWith("two"))`, NAME = code ? "mine.py" : "mine.ipynb";
-  const at = `${code ? "a code file, " : ""}${second ? "in a second tab, " : ""}${latency} ms`, account = `a9f1a9f1-0001-4a9f-8a9f-a9f1a9f1${second ? (code ? "7" : "6") : code ? "c" : "b"}${String(latency).padStart(3, "0")}`, r = await rig({ account, built: true });
+  const at = `${code ? "a code file, " : ""}${second ? "in a second tab, " : ""}${held ? "told of the move late, " : ""}${latency} ms`, account = `a9f1a9f1-0001-4a9f-8a9f-a9f1a9f1${held ? (code ? "4" : "5") : second ? (code ? "7" : "6") : code ? "c" : "b"}${String(latency).padStart(3, "0")}`, r = await rig({ account, built: true });
   try {
     const b = await r.tab(1); // (the account's other device, with a file of its own)
     await b.ev(`${W}.putFile("/other.txt", new TextEncoder().encode("of the account")).then(() => true)`);
@@ -35,6 +38,7 @@ async function typing(latency, code = false, second = false) {
     // the account comes in
     r.origins[0].session(cookie);
     if (second) { await go(); a = await r.devices[0].tab(); await a.send("Emulation.setFocusEmulationEnabled", { enabled: true }).catch(() => {}); }
+    if (held) { await a.send("Page.enable", {}); await a.send("Page.addScriptToEvaluateOnNewDocument", { source: `{ const B = BroadcastChannel; window.BroadcastChannel = class extends B { constructor(n) { super(n); if (n === "sb-pane-files") Object.defineProperty(this, "onmessage", { set(f) { this.addEventListener("message", (e) => setTimeout(() => f.call(this, e), ${held})); } }); } }; }` }); }
     for (const t of new Set([one, a])) { await t.send("Network.enable", {}); await t.send("Network.emulateNetworkConditions", { offline: false, latency, downloadThroughput: -1, uploadThroughput: -1 }); }
     if (second) await one.send("Page.reload");
     await go();
@@ -130,11 +134,10 @@ async function sameName(latency, read) {
 }
 /** The account has a file of its own of the same name. A second tab types while its file is moved, and then the account's is opened
  *  from Files there; and a link in a moved Markdown file, whose `notes.txt` the account has one of as well. */
-async function sameNameOpened(name, latency) {
+async function sameNameOpened(name, latency, tries = 0) {
   const md = name.endsWith(".md"), at = `the account has one of that name, ${md ? "a link in a Markdown file" : `${name} in a second tab`}, ${latency} ms`, account = `a9f1a9f1-0001-4a9f-8a9f-a9f1a9f1${md ? "8" : "9"}${String(latency).padStart(3, "0")}`, r = await rig({ account, built: true });
   const CELL = `[...document.querySelectorAll("#artifacts textarea.code-edit")].find((x) => x.checkVisibility())`, EDIT = `[...document.querySelectorAll("#artifacts .mode-toggle")].find((x) => x.checkVisibility() && x.textContent.endsWith("Edit"))`, pane = `document.querySelector("#artifacts").innerText`;
-  // (one moved between the list and its read: listed again)
-  const texts = (t) => t.ev(`(async () => { for (let i = 0; ; i++) try { const out = {}; for (const e of await ${W}.list("/", { recursive: true })) if (/mine|notes/.test(e.path)) out[e.path] = new TextDecoder().decode((await ${W}.read(e.path)).content); return out; } catch (e) { if (i > 20) throw e; } })()`);
+  const texts = (t) => t.ev(textsOf("mine|notes", "new TextDecoder().decode(c)"));
   const put = (t, path, text) => t.ev(`${W}.putFile(${J(path)}, new TextEncoder().encode(${J(text)})).then(() => true)`);
   const mine = md ? { "/mine.md": "Look at [Notes](notes.txt)", "/notes.txt": "Local notes" } : { ["/" + name]: "a draft" }, theirs = md ? { "/notes.txt": "Account notes" } : { ["/" + name]: "Account original" };
   try {
@@ -154,10 +157,12 @@ async function sameNameOpened(name, latency) {
     r.origins[0].session(cookie);
     const t = md ? a : (await go(a), await r.devices[0].tab()), first = Object.keys(mine)[0];
     for (const x of new Set([a, t])) { await x.send("Network.enable", {}); await x.send("Network.emulateNetworkConditions", { offline: false, latency, downloadThroughput: -1, uploadThroughput: -1 }); }
-    for (const x of new Set([a, t])) await go(x), await open(x, first);
+    await Promise.all([...new Set([a, t])].map(async (x) => { await go(x); await open(x, first); }));
+    // (moved before both had it open: not what this is about. With a slower network, then)
+    if (!md) await edit(t, "a draft").catch(() => {});
+    if (tries < 3 && ((await texts(a))[first] !== mine[first] || (!md && !(await t.ev(`(${CELL}?.value ?? "").includes("a draft")`))))) { console.log(`     (${at}: moved too soon, again)`); return await sameNameOpened(name, latency + 130, tries + 1); }
     let all = await texts(a), words = "", dir = "", kept = true;
     const early = all[first] === mine[first], here = (l) => Object.keys(l).find((p) => /^\/Files from before you signed in, [^/]*\/mine\./.test(p)) ?? "", there = Object.keys(theirs)[0];
-    if (!md) await edit(t, "a draft");
     for (let t0 = Date.now(), n = 0, after = 0; Date.now() - t0 < 40000 && after < 10; n++) {
       if (!md) { await type(t, ` w${n}`); words += ` w${n}`; } else await sleep(60);
       all = await texts(a);
@@ -180,7 +185,45 @@ async function sameNameOpened(name, latency) {
     ok(same(), md ? `${at}: opens the file beside it, not the account's, and what is typed goes there` : `${at}: the account's own opened from Files is the one shown, and what is typed goes there; the draft has its own words`, Object.fromEntries([...new Set([...Object.keys(want), ...Object.keys(all)])].map((p) => [p, [want[p]?.slice(-24), all[p]?.slice(-24)]])));
   } catch (e) { ok(false, `${at}: the run threw: ${String(e?.stack ?? e).slice(0, 500)}`); } finally { await r.close(); }
 }
+/** A notebook with words not saved yet, let go of by its tab: however that comes, they are in its file, in a copy, or offered. (A
+ *  message of a move that it can't go along with: to another kind of file.) */
+async function letGoOf(how) {
+  const at = `let go of while typed in, ${how}`, r = await rig({ account: `a9f1a9f1-0001-4a9f-8a9f-a9f1a9f13${how.length.toString().padStart(3, "0")}`, built: true });
+  const CELL = `[...document.querySelectorAll("#artifacts .cell textarea")].find((t) => t.value.startsWith("two"))`;
+  try {
+    r.origins[0].session("");
+    const a = await r.devices[0].tab();
+    await a.send("Emulation.setFocusEmulationEnabled", { enabled: true }).catch(() => {});
+    await a.send("Page.navigate", { url: r.origins[0].origin + "/agents/?ui=next&chat&speed=20" }); await a.until(`document.readyState === "complete" && !!window.__pageFiles?.w`, 30000);
+    await a.ev(`${W}.create("/mine.ipynb", { content: { mode: "python", cells: [{ id: "c1", type: "code", code: "one = 1" }, { id: "c2", type: "code", code: "two = 2" }] } }).then(() => true)`);
+    const row = `[...document.querySelectorAll("#side-files-body .ft-row")].find((x) => x.querySelector(".ft-name")?.textContent === "mine.ipynb")`;
+    await a.until(`!!${row}`, 20000); await a.ev(`(${row}.click(), true)`);
+    await a.until(`!!${CELL}?.checkVisibility({ visibilityProperty: true })`, 40000);
+    await sleep(1500);
+    await a.ev(`(() => { const c = ${CELL}; c.focus(); c.setSelectionRange(c.value.length, c.value.length); return true; })()`);
+    for (const k of " KEEP THESE") { await a.send("Input.dispatchKeyEvent", { type: "keyDown", text: k, key: k, unmodifiedText: k }); await a.send("Input.dispatchKeyEvent", { type: "keyUp", key: k }); }
+    if (how !== "saved here") {
+      await a.ev(`${W}.remove("/mine.ipynb").then(() => true)`);
+      await a.until(`document.querySelector("#artifacts").innerText.includes("isn't saved anymore")`, 10000);
+      if (how === "nowhere to keep it") await a.ev(`(${W}.create = () => Promise.reject(new Error("no room")), true)`);
+    }
+    const before = await a.ev(TEXTS);
+    ok(!JSON.stringify(before).includes("KEEP THESE"), `${at}: not in any file before`, before);
+    await a.ev(`(() => { const c = new BroadcastChannel("sb-pane-files"); for (const owner of [null, "", undefined]) c.postMessage({ from: { place: "browser", path: "/mine.ipynb" }, to: { place: "browser", path: "/mine.py" }, owner }); return true; })()`);
+    const said = `document.querySelector("#kept-said")?.innerText ?? ""`;
+    let all = {};
+    if (how === "nowhere to keep it") ok(await a.until(`(${said}).includes("Download a copy")`, 10000).then(() => true, () => false), `${at}: it says so, and offers them as a file`, await a.ev(said));
+    else {
+      const to = how === "saved here" ? "/mine.ipynb" : "/mine (copy).ipynb";
+      for (const t0 = Date.now(); Date.now() - t0 < 10000 && !(all = await a.ev(TEXTS))[to]?.includes("KEEP THESE"); ) await sleep(100);
+      ok(all[to]?.includes("KEEP THESE") && Object.values(all).filter((x) => x.includes("KEEP THESE")).length === 1, `${at}: the words are in ${to}, and only there`, all);
+      if (how !== "saved here") ok((await a.ev(said)).includes("(copy).ipynb"), `${at}: and it says where`, await a.ev(said));
+    }
+  } catch (e) { ok(false, `${at}: the run threw: ${String(e?.stack ?? e).slice(0, 500)}`); } finally { await r.close(); }
+}
 await Promise.all([typing(0), typing(400), typing(20, true)]);
+await Promise.all([typing(100, false, true, 700), typing(100, true, true, 700), letGoOf("saved here")]);
+await Promise.all([letGoOf("its file gone"), letGoOf("nowhere to keep it")]);
 await Promise.all([typing(400, false, true), typing(400, true, true)]);
 await Promise.all([sameName(20, false), sameName(400, false), sameName(20, true), sameName(400, true)]);
 await Promise.all([sameNameOpened("mine.py", 20), sameNameOpened("mine.txt", 400), sameNameOpened("mine.md", 20), sameNameOpened("mine.md", 400)]);

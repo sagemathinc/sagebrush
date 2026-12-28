@@ -12,13 +12,13 @@ import { mountSpaceView } from "./space-view";
 import { uiNext } from "./ui-flag";
 import { openAddress } from "./addresses";
 import { $, esc, toast, toastKept } from "./dom";
-import { askFrame, mountFile, renamedElsewhere } from "./files";
+import { askFrame, goAlong, mountFile, renamedElsewhere } from "./files";
 import { browserLocation } from "../../workspace/location-browser";
 import { pinTab, threadOfKey } from "./tabs";
 import { hooks } from "./hooks";
 import { offerLeft } from "./location-file";
 import { cloudVersions, hereName, myFilesView, onMyFiles, whyClosed } from "./my-files";
-import { type Host, kernelChanged, mountAnew, ranOrStopped, renderBar, shownHost } from "./pane";
+import { type Host, kernelChanged, mountAnew, ranOrStopped, renderBar, saveDownload, shownHost } from "./pane";
 import { md, typeset } from "./render";
 import { agentName } from "./session";
 import { FILES } from "./home";
@@ -104,8 +104,9 @@ export function mountHost(threadId: string, a: Artifact, h: Host) {
       agentName,
       running: (on) => ranOrStopped(h, on),
       kernel: kernelChanged,
-      notice: (text) => toastKept(text),
+      notice: (text, rescue) => (rescue ? toastKept(text, () => saveDownload(rescue), "Download a copy") : toastKept(text)),
       missing: () => (bringing() ? `${path.split("/").pop()} isn't in this browser yet. It opens here once it has come from your My files.` : null),
+      ...(bh ? { along: (from: string, to: string) => goAlong(h, from, to) } : {}),
       ...(bh ? { open: (to: string) => void openAddress(placeAddress(locations().find((l) => l.id === "browser")!, to)!) } : {}),
     };
     // (the handle at once: closing never waits for the mount, nor for any read it makes, ART-C2)
