@@ -3,17 +3,19 @@ import { fileOpened } from "./hooks";
 import type { Entry } from "../../workspace/api";
 import { icon as panelIcon } from "../../workspace/files-toggle";
 import { entryUrl } from "../../workspace/entry-url";
+import { locations } from "../../workspace/locations";
+import { browserLocation } from "../../workspace/location-browser";
 import { oneTab, openLocationFile } from "./location-file";
 import { mountFilesTree } from "./files";
 import { lockedWords } from "./locked";
 import { SIGNED_IN_EVENT, SIGNED_IN_KEY } from "../../workspace/signed-in";
-import { $, toast } from "./dom";
+import { $, toast, toastSure } from "./dom";
 import { draftsPending, readDrafts } from "./drafts";
 import { renderArtifacts } from "./pane";
 import { renderAll } from "./render";
 import { current, save, session, state } from "./session";
 import { hasPlaces } from "./may-use";
-import { FILES, fileMode, leaveFiles, paneOf, saveHome } from "./home";
+import { FILES, fileMode, leaveFiles, paneOf, saveHome, started } from "./home";
 import { agentChosen } from "./linux-frame";
 import { delegateUi, editor, hostAgents, pageAgent, setOpenArtifact, workspace } from "./state";
 import { addTab, type OpenInto, placeFor, type TabHow } from "./tabs";
@@ -63,6 +65,8 @@ export function showLocked(on: boolean, open: () => void) {
   if (!on) return;
   openAgain = open;
   box.append(lockedWords(open));
+  // (it stays in the address, for when they are open)
+  if (/[?&](tex|code)=/.test(location.search)) toastSure("The file this link names can't be looked for: the files here are an account's.", 12_000);
   if (hears) return;
   hears = true;
   // (said anew once this page has read who is signed in here, or another tab has)
@@ -77,8 +81,16 @@ async function openAsked(w: NonNullable<typeof workspace>) {
   for (const k of ["tex", "code"]) q.delete(k);
   history.replaceState(history.state, "", location.pathname + (q.size ? `?${q}` : "") + location.hash);
   const at = await w.pathOfFile(fid).catch(() => null);
-  if (at?.ok) await openFromSide(at.entry, "here");
-  else toast("That file isn't in this browser's files.", 8000);
+  // (not before the page has begun: it shows then what Home had open)
+  await started;
+  if (!at?.ok) {
+    return toastSure(at?.why === "trashed" ? "The file this link names is in Trash." : at?.why === "ambiguous" ? "More than one file here has this link's address, so none was opened."
+      : "The file this link names isn't among the files here: it was deleted, it's in another browser or another account, or you signed out here since the link was made. If you know its name, look in Files.", 12_000);
+  }
+  if (sideShows(at.entry)) return void (await openFromSide(at.entry, "here"));
+  // (any other file, as a click in Files opens it: a place's, its text or what it is)
+  const loc = locations().find((l) => l.id === "browser") ?? browserLocation(w, "This browser");
+  await openLocationFile(loc, { path: at.path, kind: "file", size: 0, mtime_ms: 0, version: "" });
 }
 export function mountSideFiles() {
   if (!workspace) return;

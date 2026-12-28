@@ -2,6 +2,9 @@ name: cloud-dev-d1-inspect
 # DEV's D1 databases, for a person (dispatch only, on master, Environment dev; web/cloud/deploy/d1-inspect.mjs).
 #   inspect       read-only: each DEV database's schema (sqlite_master: type, name, tbl_name, sql; never a row of data),
 #                 the rows of its migrations tables (names and timestamps), and the fleet database's time-travel bookmark.
+#   count-deletions  read-only, DEV's share database: how many records of deletions there are, and of accounts' deletions how
+#                 many are open and at which step (one row of six numbers; no account, name or id).  Fails unless none is
+#                 open.  The log says those numbers once they are checked, or that it failed; nothing else of the answer.
 #   mark-applied  one write, to DEV's fleet database only: record a prefix of the fleet migration files (0001 up to some
 #                 N, the input names, in file order) as applied in cf's own migrations table, never running a file.  It
 #                 takes the time-travel bookmark first (the undo), checks read-only that nothing is recorded, writes cf's own
@@ -15,9 +18,9 @@ on:
   workflow_dispatch:
     inputs:
       mode:
-        description: "inspect (read-only) or mark-applied (one write to DEV's fleet DB: the names recorded as applied)"
+        description: "inspect (read-only), count-deletions (read-only: the open deletions of accounts, numbers only) or mark-applied (one write to DEV's fleet DB: the names recorded as applied)"
         type: choice
-        options: [inspect, mark-applied]
+        options: [inspect, count-deletions, mark-applied]
         default: inspect
       names:
         description: "mark-applied only: JSON list, the fleet's first N migration files in order, e.g. [\"0001_fleet_leases.sql\", ...]"
@@ -62,12 +65,12 @@ jobs:
           node-version: "24.21.0"
       - name: the cf CLI, from web/site's lockfile, without install scripts
         run: cd web/cloud/site && npm ci --ignore-scripts
-      - name: inspect or mark-applied
+      - name: inspect, count-deletions or mark-applied
         run: |
           set -euo pipefail
           T=$(mktemp -d "$RUNNER_TEMP/d1.XXXXXX")
           node web/cloud/deploy/d1-inspect.mjs ids > "$T/ids"
-          cat "$T/ids"
+          [ "$MODE" = count-deletions ] || cat "$T/ids"
           cf() { (cd web/cloud/site && npx cf "$@" < /dev/null); }
           # run cf, its output scanned before it is printed; $1: the output's name
           run() { local out="$T/$1"; shift; local rc=0; cf "$@" > "$out" 2> "$out.err" || rc=$?; node web/cloud/deploy/scan-log.mjs "$out" "$out.err"; echo "== $(basename "$out") (rc $rc)"; cat "$out" "$out.err"; return "$rc"; }
@@ -87,6 +90,12 @@ jobs:
               while IFS=$'\t' read -r table sql; do run "$db-rows-$table" d1 query "$id" --sql "$sql"; done < "$T/$db-tables"
             done < "$T/ids"
             [ -z "$fleet" ] || run fleet-bookmark d1 time-travel get-bookmark "$fleet"
+          elif [ "$MODE" = count-deletions ]; then
+            share=$(awk '$1 == "share" { print $2 }' "$T/ids")
+            [ -n "$share" ] || { echo "::error::no share database"; exit 1; }
+            # (never through run, which prints: the log is public)
+            cf d1 query "$share" --sql "$(node web/cloud/deploy/d1-inspect.mjs deletions-sql)" > "$T/share-deletions" 2> "$T/share-deletions.err" || { echo "::error::cf's call failed: nothing is counted"; exit 1; }
+            node web/cloud/deploy/d1-inspect.mjs deletions-check "$T/share-deletions"
           elif [ "$MODE" = mark-applied ]; then
             [ -n "$fleet" ] || { echo "::error::DEV has no fleet database (FLEET_DB_ID.dev is empty)"; exit 1; }
             node web/cloud/deploy/d1-inspect.mjs mark-sql "$NAMES" > "$T/mark.sql"

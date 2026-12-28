@@ -56,7 +56,7 @@
   const here = !!F.chat && S.chat === F.chat, same = here && titles.has(F.chat);
   if (home) {
     const h = json("sb-home-tabs-v1"), f = q.get("file"), tabs = Array.isArray(h?.tabs) ? h.tabs.map((t) => t?.id) : [];
-    cl.add("file-main", (f && tabs.includes(f)) || (h && h.open !== null && tabs.length) ? "has-artifact" : "home-empty");
+    cl.add("file-main", (f && tabs.includes(f)) || (h && h.open !== null && tabs.length && !q.has("tex") && !q.has("code")) ? "has-artifact" : "home-empty");
   } else if (here && S.pane === true) cl.add("has-artifact");
   if (here && S.full === true && S.pane === true) cl.add("fullscreen");
   if (q.has("board")) cl.add("board-on");

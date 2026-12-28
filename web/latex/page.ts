@@ -32,6 +32,7 @@ import { staleWhy } from "./engine/sagetex.mjs";
 import { MADE_CHANNEL } from "../workspace/agent-made-tex";
 import { safePreviewHtml } from "../safe-preview";
 import { noteOffline } from "../keep-offline";
+import { aboutUrl } from "../workspace/about-url";
 // (the embeddable editor, for the questions site: component.ts)
 export { mountEditor, type LatexEditor } from "./component";
 /** latex_build's dependencies (tools.ts latexBuild, build.ts): this module's own styles and input and image rules, so
@@ -392,7 +393,7 @@ export async function mount(root: HTMLElement, host: Host): Promise<void> {
   life.signal.addEventListener("abort", () => pressedObs.disconnect());
   const title = el("span", "tex-title");
   // (Sagebrush, then the file's name, beside the corner Files button, as on the notebook and board pages)
-  const home = el("a", "tex-home", "Sagebrush") as HTMLAnchorElement; home.href = "/?home"; home.title = "About Sagebrush, and where to start";
+  const home = el("a", "tex-home", "Sagebrush") as HTMLAnchorElement; home.href = aboutUrl(); home.title = "About Sagebrush, and where to start";
   // (a plain click: by the page's way out, the edit written first; a new tab or window as the browser makes it)
   home.onclick = (ev) => { if (ev.button || ev.metaKey || ev.ctrlKey || ev.shiftKey || ev.altKey) return; ev.preventDefault(); leaveBy(home.href); };
   // (the save state, as Google Docs shows it: Saving…, Saved ✓; a failed write stays shown, with its reason)

@@ -9,6 +9,9 @@
 //   says where they are (apartLine).
 // A file of its own (/agents/older-files.js, web/build.ts), fetched once the page is idle, or when its Files say that they're
 // closed: loadOlder.
+// The site's count of active users is in it too, as this is read once in every visit when the page is idle, and the count is
+// for the notebook page and this one together: one note, so a browser that opens both is counted once.
+import "../../active";
 import type { Entry, Workspace } from "../../workspace/api";
 import { migrate } from "../../workspace/migrate";
 import { startMigrator } from "../../workspace/migrator";

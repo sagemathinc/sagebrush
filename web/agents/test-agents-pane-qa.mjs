@@ -83,6 +83,8 @@ try {
   //  1 MiB: the page's 300 ms timers held (the test's, never fired, with a handle as a timer has), so all are written
   //  only when the page is left; the composer's chat keeps its own, the correctness review's SEC case)
   const d6 = async (ui) => {
+    // (in the plain box: the Markdown editor, fetched at the first press, may take its place between two of the lines below)
+    await P.navigate(`${site}/agents/?chat&speed=20&editor=plain`);
     const next = await P.ev(`!!localStorage.getItem('sagebrush-agents-index-v1')`), [of, fit, limit] = next ? [20, 17, 1048576] : [10, 8, 524288];
     await P.ev(`(() => { const st = window.setTimeout; window.setTimeout = (f, ms, ...a) => (ms === 300 ? -1 : st(f, ms, ...a)); return true; })()`);
     const big = "x".repeat(60000);
@@ -90,7 +92,10 @@ try {
       const n = await P.ev(`document.querySelectorAll('#threads .thread').length`);
       await P.ev(`(document.querySelector('#new').click(), true)`);
       await P.until(`document.querySelectorAll('#threads .thread').length === ${n + 1}`);
-      await P.draft(big + "#" + i);
+      // (there with its last letter typed: what's pasted is stored at once)
+      const text = big + "#" + i;
+      await P.draft("x");
+      await P.ev(`(() => { const t = document.querySelector("#editor textarea"), v = ${JSON.stringify(text)}; t.value = v.slice(0, -1); t.setSelectionRange(v.length, v.length); return document.execCommand("insertText", false, v.slice(-1)); })()`);
     }
     const pendingBefore = await P.ev(`Object.values(JSON.parse(localStorage.getItem('sagebrush-agents-drafts-v1') ?? '{}')).filter((t) => t.startsWith('xxx')).length`);
     // (some have no room: the page asks before it goes)

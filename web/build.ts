@@ -1267,7 +1267,7 @@ const WORKER: Worker = { shell: SHELL, pages: { "agents/": AGENTS_FILES, ...OTHE
 const OLD_PAGE_ONLY = (p: string) => /^sagebrush-(app|gradescope)\.js(\?|$)/.test(p);
 const SITE_WORKER: Worker = {
   shell: SHELL.filter((p) => p !== "./" && !OLD_PAGE_ONLY(p)),
-  pages: { "./": AGENTS_FILES, notebook: SHELL.filter(OLD_PAGE_ONLY).map((p) => p.split("?")[0]), ...OTHER_PAGES },
+  pages: { "./": AGENTS_FILES, notebook: SHELL.filter(OLD_PAGE_ONLY), ...OTHER_PAGES },
   moved: ["agents/", "agents", "agents/index.html"],
   bytes: (f) => (Object.hasOwn(SITE_MOVED, f) ? SITE_MOVED[f]() : readFileSync(join(DIST, f))),
 };
@@ -1298,7 +1298,7 @@ function workerFor(w: Worker, site: boolean): string {
   // rebuilds, about 140 B less per file; the build checks below that sw.js serves each with exactly these headers)
   const DIGESTS = shortDigests(FULL_DIGESTS);
   // (a change of one of those pages is a new version too)
-  const version = shellHash.copy().update(JSON.stringify([...PAGE_FILES, ...(site ? shell.map((p) => p.split("?")[0]) : [])].map((f) => [f, FULL_DIGESTS[f].sha256])));
+  const version = shellHash.copy().update(JSON.stringify([...PAGE_FILES, ...(site ? shell : [])].map((p) => p.split("?")[0]).map((f) => [f, FULL_DIGESTS[f].sha256])));
   // (the shipped service worker is web/sw.js minus its test-only hook block, byte for byte, asserted in
   // web/sw-hook.mts; a test build, SAGEBRUSH_OFFLINE_TEST=1, also writes the file with the block as dist/sw.test.js)
   // (the stall bound the page's and the worker's chunk fetches use, web/stall-fetch.js: one constant, given to sw.js)

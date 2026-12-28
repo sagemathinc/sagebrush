@@ -51,6 +51,13 @@ export function deleter(db: Database, env: ShareEnv, revoke: Revoke, o: { usedBy
     } while (cursor);
     return { files, bytes };
   };
+  const empty = async (prefix: string) => {
+    for (;;) {
+      const l = await env.SHARE_BUCKET!.list({ prefix, limit: 1000 });
+      if (!l.objects.length) return;
+      await env.SHARE_BUCKET!.delete(l.objects.map((x) => x.key));
+    }
+  };
   const syncedState = (h: string) => (db.query("SELECT state FROM sync_accounts WHERE account_hash = ?").get(h) as { state: string } | null)?.state ?? "none";
   async function plan(account: string): Promise<Holdings> {
     const h = hashOf(account), s = await stored(`s/${h.slice(0, 32)}/`), a = await stored(`a/${h.slice(0, 32)}/`);
@@ -99,6 +106,9 @@ export function deleter(db: Database, env: ShareEnv, revoke: Revoke, o: { usedBy
       await hostDriveScheduled(env as HostDriveEnv, { all: 2 * ms, owed: ms, going: ms });
       // (its sign-in identities, once the purge has used them: the account's own row can't go while one names it)
       if (db.query("SELECT 1 FROM purges WHERE account_hash = ? AND kind = 'admin' AND status IN ('files', 'done')").get(h)) db.query("DELETE FROM identities WHERE account_id = ?").run(account);
+      // (files synced for it that no list of the account's names: its own database is gone, or older than they are.  The
+      // purge has got to its files, so sync's part of it has been asked for)
+      if (["none", "purged"].includes(syncedState(h)) && db.query("SELECT 1 FROM purges WHERE account_hash = ? AND kind = 'admin' AND status IN ('files', 'done')").get(h)) await empty(`s/${h.slice(0, 32)}/`);
       const l = await left(account);
       // (the last, while the account's row still says that there is something to go on with)
       if (!l.length && (o.emptyLogs() || !emptyLog(db))) l.push("deleted text in a database's log, which something (a backup?) is reading");
