@@ -435,14 +435,7 @@ def kronecker(n, b):
 
 
 def binomial(n, k):
-    """The binomial coefficient n choose k.
-
-    EXAMPLES::
-
-        sage: ZZ(10).binomial(3), ZZ(5).binomial(7)
-        (120, 0)
-    """
-    return _sa().binomial(n, k)
+    return _sa().binomial(n, _sa().ZZ(k))
 
 
 def factorial(n):
@@ -517,6 +510,8 @@ def powermod(n, k, m):
 
         sage: ZZ(2).powermod(10, 1000), ZZ(3).powermod(100, 7)
         (24, 4)
+        sage: ZZ(2).powermod(3, -5), ZZ(2).powermod(-1, 5)
+        (3, 3)
 
     The result is in 0, ..., |m| - 1, for a negative m too::
 

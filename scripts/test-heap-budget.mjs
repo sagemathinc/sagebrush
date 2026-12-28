@@ -14,9 +14,9 @@ test("collectMax rounds the used heap up to a MiB, as lib/_magma.py", () => {
   assert.equal(collectMax(68_406_736, 96), 30720);
   assert.equal(collectMax(68_095_424, 96), 31744);
   assert.equal(collectMax(96 * MIB, 96), 0);
-  // (never above limit // 2048, nor 10^6)
-  assert.equal(collectMax(0, 96), 96 * 512);
-  assert.equal(collectMax(0, 4096), 10 ** 6);
+  // (no number of our own above the heap's)
+  assert.equal(collectMax(0, 96), 96 * 1024);
+  assert.equal(collectMax(0, 4096), 4096 * 1024);
 });
 
 test("median", () => {

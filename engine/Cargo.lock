@@ -848,6 +848,21 @@ name = "sagebrush-algos-chebyshev"
 version = "0.1.0"
 dependencies = [
  "algohost",
+ "sagebrush-algos-chebyshev-barycentric",
+]
+
+[[package]]
+name = "sagebrush-algos-chebyshev-barycentric"
+version = "0.1.0"
+dependencies = [
+ "sagebrush-algos-chebyshev-barycentric-check",
+]
+
+[[package]]
+name = "sagebrush-algos-chebyshev-barycentric-check"
+version = "0.1.0"
+dependencies = [
+ "sagebrush-ball",
 ]
 
 [[package]]
@@ -920,7 +935,12 @@ name = "sagebrush-algos-cubature"
 version = "0.1.0"
 dependencies = [
  "algohost",
+ "sagebrush-algos-cubature-cubature",
 ]
+
+[[package]]
+name = "sagebrush-algos-cubature-cubature"
+version = "0.1.0"
 
 [[package]]
 name = "sagebrush-algos-curves"
@@ -1138,6 +1158,33 @@ name = "sagebrush-algos-interpolate"
 version = "0.1.0"
 dependencies = [
  "algohost",
+ "sagebrush-algos-interpolate-bspline",
+ "sagebrush-algos-interpolate-gridded-nd",
+ "sagebrush-algos-interpolate-piecewise-cubic",
+ "sagebrush-algos-interpolate-scipy-splines",
+]
+
+[[package]]
+name = "sagebrush-algos-interpolate-bspline"
+version = "0.1.0"
+
+[[package]]
+name = "sagebrush-algos-interpolate-gridded-nd"
+version = "0.1.0"
+dependencies = [
+ "sagebrush-algos-interpolate-bspline",
+ "sagebrush-algos-interpolate-piecewise-cubic",
+]
+
+[[package]]
+name = "sagebrush-algos-interpolate-piecewise-cubic"
+version = "0.1.0"
+
+[[package]]
+name = "sagebrush-algos-interpolate-scipy-splines"
+version = "0.1.0"
+dependencies = [
+ "sagebrush-algos-interpolate-bspline",
 ]
 
 [[package]]
@@ -1387,6 +1434,33 @@ name = "sagebrush-algos-orthogonal"
 version = "0.1.0"
 dependencies = [
  "algohost",
+ "sagebrush-algos-orthogonal-gauss-legendre",
+ "sagebrush-algos-orthogonal-golub-welsch",
+]
+
+[[package]]
+name = "sagebrush-algos-orthogonal-gauss-legendre"
+version = "0.1.0"
+dependencies = [
+ "sagebrush-algos-orthogonal-gauss-legendre-check",
+]
+
+[[package]]
+name = "sagebrush-algos-orthogonal-gauss-legendre-check"
+version = "0.1.0"
+
+[[package]]
+name = "sagebrush-algos-orthogonal-golub-welsch"
+version = "0.1.0"
+dependencies = [
+ "sagebrush-algos-orthogonal-golub-welsch-check",
+]
+
+[[package]]
+name = "sagebrush-algos-orthogonal-golub-welsch-check"
+version = "0.1.0"
+dependencies = [
+ "sagebrush-bigint",
 ]
 
 [[package]]
@@ -1449,6 +1523,25 @@ dependencies = [
 ]
 
 [[package]]
+name = "sagebrush-algos-polyfit"
+version = "0.1.0"
+dependencies = [
+ "algohost",
+ "sagebrush-algos-polyfit-lsq-polyfit",
+]
+
+[[package]]
+name = "sagebrush-algos-polyfit-lsq-polyfit"
+version = "0.1.0"
+dependencies = [
+ "sagebrush-algos-polyfit-lsq-polyfit-check",
+]
+
+[[package]]
+name = "sagebrush-algos-polyfit-lsq-polyfit-check"
+version = "0.1.0"
+
+[[package]]
 name = "sagebrush-algos-polygons"
 version = "0.1.0"
 dependencies = [
@@ -1474,6 +1567,44 @@ name = "sagebrush-algos-quadrature"
 version = "0.1.0"
 dependencies = [
  "algohost",
+ "sagebrush-algos-quadrature-adaptive-gk",
+ "sagebrush-algos-quadrature-fixed-rules",
+ "sagebrush-algos-quadrature-quadgk",
+ "sagebrush-algos-quadrature-tanhsinh",
+]
+
+[[package]]
+name = "sagebrush-algos-quadrature-adaptive-gk"
+version = "0.1.0"
+dependencies = [
+ "sagebrush-glibm",
+]
+
+[[package]]
+name = "sagebrush-algos-quadrature-fixed-rules"
+version = "0.1.0"
+dependencies = [
+ "sagebrush-bigint",
+]
+
+[[package]]
+name = "sagebrush-algos-quadrature-quadgk"
+version = "0.1.0"
+
+[[package]]
+name = "sagebrush-algos-quadrature-tanhsinh"
+version = "0.1.0"
+dependencies = [
+ "sagebrush-algos-quadrature-tanhsinh-check",
+ "sagebrush-ball",
+]
+
+[[package]]
+name = "sagebrush-algos-quadrature-tanhsinh-check"
+version = "0.1.0"
+dependencies = [
+ "sagebrush-ball",
+ "sagebrush-bigint",
 ]
 
 [[package]]
@@ -1481,6 +1612,38 @@ name = "sagebrush-algos-quality"
 version = "0.1.0"
 dependencies = [
  "algohost",
+]
+
+[[package]]
+name = "sagebrush-algos-rational"
+version = "0.1.0"
+dependencies = [
+ "algohost",
+ "sagebrush-algos-rational-aaa",
+ "sagebrush-algos-rational-pade-fh",
+]
+
+[[package]]
+name = "sagebrush-algos-rational-aaa"
+version = "0.1.0"
+dependencies = [
+ "sagebrush-algos-rational-aaa-check",
+]
+
+[[package]]
+name = "sagebrush-algos-rational-aaa-check"
+version = "0.1.0"
+
+[[package]]
+name = "sagebrush-algos-rational-pade-fh"
+version = "0.1.0"
+
+[[package]]
+name = "sagebrush-algos-rational-pade-fh-check"
+version = "0.1.0"
+dependencies = [
+ "sagebrush-algos-rational-pade-fh",
+ "sagebrush-bigint",
 ]
 
 [[package]]
@@ -1568,7 +1731,25 @@ name = "sagebrush-algos-scattered"
 version = "0.1.0"
 dependencies = [
  "algohost",
+ "sagebrush-algos-scattered-rbf",
+ "sagebrush-algos-scattered-scattered",
+ "sagebrush-algos-scattered-sphere-lebedev",
 ]
+
+[[package]]
+name = "sagebrush-algos-scattered-rbf"
+version = "0.1.0"
+dependencies = [
+ "sagebrush-nd",
+]
+
+[[package]]
+name = "sagebrush-algos-scattered-scattered"
+version = "0.1.0"
+
+[[package]]
+name = "sagebrush-algos-scattered-sphere-lebedev"
+version = "0.1.0"
 
 [[package]]
 name = "sagebrush-algos-season"
@@ -1718,6 +1899,25 @@ name = "sagebrush-algos-transforms"
 version = "0.1.0"
 dependencies = [
  "algohost",
+ "sagebrush-algos-transforms-hankel-abel",
+ "sagebrush-algos-transforms-laplace-inversion",
+ "sagebrush-algos-transforms-oscillatory-weighted",
+]
+
+[[package]]
+name = "sagebrush-algos-transforms-hankel-abel"
+version = "0.1.0"
+
+[[package]]
+name = "sagebrush-algos-transforms-laplace-inversion"
+version = "0.1.0"
+
+[[package]]
+name = "sagebrush-algos-transforms-oscillatory-weighted"
+version = "0.1.0"
+dependencies = [
+ "sagebrush-algos-quadrature-adaptive-gk",
+ "sagebrush-glibm",
 ]
 
 [[package]]
@@ -1996,6 +2196,7 @@ dependencies = [
 name = "sagebrush-node"
 version = "0.1.0"
 dependencies = [
+ "libc",
  "napi",
  "napi-build",
  "napi-derive",

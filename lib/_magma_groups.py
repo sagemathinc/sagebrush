@@ -83,6 +83,10 @@ def _admit_points(count):
         raise _m._collect_refusal()
 
 
+def _what_group(n, k):
+    return "A permutation group of degree %d with %d generator%s (its stabilizer chain and working space)" % (n, k, "" if k == 1 else "s")
+
+
 def _admit(n, gens, what=()):
     """The memory guard's refusal, before the engine is called, when the
     operation (its chain, generators and temporaries) may not fit the
@@ -90,8 +94,7 @@ def _admit(n, gens, what=()):
     need, allow, k = _engine_bytes(n, gens, what), _m._COLLECT_MAX * _m._COLLECT_COST, len(gens)
     if need > allow:
         import _capacity
-        e = _m._memory_error(_m._memguard.memory_guard("A permutation group of degree %d with %d generator%s (its stabilizer chain and working space)" % (n, k, "" if k == 1 else "s"), need, allow,
-                                                       "one computation", fixed=_m._COLLECT_MAX == 10 ** 6))
+        e = _m._memory_error(_m._memguard.memory_guard(_what_group(n, k), need, allow, "one computation"))
         e.capacity = _capacity.capacity()
         raise e
 
@@ -106,7 +109,11 @@ def _call(what, n, gens, **extra):
     _admit(n, gens, what)
     from _sagebrush_lib._engine import call
     g = [[x - 1 for x in im] for im in gens] or [list(range(n))]
-    return call("perm_group", n=n, gens=g, what=list(what), **extra)
+    try:
+        return call("perm_group", n=n, gens=g, what=list(what), **extra)
+    except ValueError as e:
+        # (the engine's memory is smaller than a large heap's allowance)
+        raise _m._engine_full(e, _what_group(n, len(gens))) or e
 
 
 def is_group(x):
@@ -897,9 +904,9 @@ class _SubgroupRecords(_m._SubgroupData):
     order (with multiplicity), then by that order. For a tie or a non-singleton
     conjugacy class we know the order but not Magma's representative."""
 
-    def __init__(self, n, rows, name):
+    def __init__(self, G, rows, name):
         super().__init__(self._message, "'%s'" % name)
-        self.n = n
+        self.G = G
         self.rows = sorted(rows, key=lambda row: (_prime_count(row[0]), row[0]))
 
     def __len__(self):
@@ -912,7 +919,7 @@ class _SubgroupRecords(_m._SubgroupData):
         tied = (i > 1 and self.rows[i - 2][0] == size) or (i < len(self.rows) and self.rows[i][0] == size)
         group = None
         if gens is not None and not tied:
-            group = MPermGroup(self.n, [tuple(x + 1 for x in g) for g in gens], size, computed=True)
+            group = MPermGroup(self.G.n, [tuple(x + 1 for x in g) for g in gens], size, up=self.G, computed=True)
         return _m._SubgroupRecord(size, group, self.where)
 
     _magma_contains = __iter__ = _m._ValueNotModelled._refuse
@@ -925,7 +932,7 @@ class _SmallGroup:
 
     def __init__(self, G):
         m = order(G)
-        self.n, self.size = G.n, m
+        self.G, self.n, self.size = G, G.n, m
         self.cells = m * (m + G.n)
         _admit_points(self.cells)
         _m._heap_admit(self.cells * _m._COLLECT_COST, "A permutation group and its multiplication table")
@@ -970,13 +977,16 @@ class _SmallGroup:
         return frozenset(seen)
 
     def group(self, members):
-        """Keep only generators which enlarge the subgroup."""
+        """The subgroup of these members, made in G: G itself when they are all, as Magma's. Keep only generators which
+        enlarge it."""
         gens, H = [], {self.one}
         for x in members:
             if x not in H:
                 gens.append(x)
                 H = self.closure(gens)
-        return MPermGroup(self.n, [tuple(i + 1 for i in self.elements[g]) for g in gens], len(H), computed=True)
+        if len(H) == self.size:
+            return self.G
+        return MPermGroup(self.n, [tuple(i + 1 for i in self.elements[g]) for g in gens], len(H), up=self.G, computed=True)
 
     def center(self):
         return self.group(x for x, row in enumerate(self.mul) if all(row[g] == self.mul[g][x] for g in self.gens))
@@ -1042,7 +1052,7 @@ class _SmallGroup:
                 if singleton or not normal:
                     rows.append((len(K), [self.elements[g] for g in more] if singleton else None))
         name = "NormalSubgroups" if normal else "Subgroups"
-        return _SubgroupRecords(self.n, rows, name)
+        return _SubgroupRecords(self.G, rows, name)
 
     def mark_conjugates(self, K, seen):
         # Reserve one row of membership slots per subgroup before keeping

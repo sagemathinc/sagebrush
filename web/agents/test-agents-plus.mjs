@@ -146,7 +146,7 @@ try {
   // (this browser's location, from the page's one registry: what the Files section and the tools both use)
   const REG = `globalThis[Symbol.for('sagebrush.file-locations.v1')].registered.get('browser')`;
   const fileText = (p) => ev(`${REG}.read(${JSON.stringify(p)}).then((r) => new TextDecoder().decode(r.bytes), () => null)`);
-  const SETUP = `localStorage.setItem('sb-open-model-openrouter', ${JSON.stringify(`${STUB}/api/v1`)}); localStorage.setItem('sb-open-model-keys-v1', JSON.stringify({ openrouter: ${JSON.stringify(KEY)} }));`;
+  const SETUP = `localStorage.setItem('sb-open-model-openrouter', ${JSON.stringify(`${STUB}/api/v1`)}); localStorage.setItem('sb-open-model-keys-v2', JSON.stringify({ '': { openrouter: ${JSON.stringify(KEY)} } }));`;
 
   // (the chat's model: chosen from the header's popover)
   const useModel = async () => {

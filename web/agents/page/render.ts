@@ -7,6 +7,7 @@ import type { Thread, Turn, UserEntry } from "../../workspace/agent-chat/events"
 import { userNode as viewUserNode, turnNode as viewTurnNode, type Unsent } from "../../workspace/agent-chat/view";
 import { untilLetGo } from "../../workspace/agent-chat/held-key";
 import { renderComposerState } from "../../workspace/agent-chat/composer";
+import { addressEnd } from "../../workspace/address-text";
 import { entryUrl } from "../../workspace/entry-url";
 import { turnMarkdown, userMarkdown } from "../../workspace/agent-chat/transcript";
 import { goneHere, renderConn } from "./connection";
@@ -41,8 +42,17 @@ export function schedule() {
 }
 
 let mathModule: Promise<MathModule> | null = null;
-/** The formulas' script: once it's there, what's drawn is typeset before the next frame. */
-export const loadMath = () => (mathModule ??= (import(new URL("../sagebrush-math.js", import.meta.url).href) as Promise<MathModule>).then((m) => (mathHere = m)));
+/** The formulas' script, with their stylesheet and fonts, so that nothing moves once they're drawn: from then on what's
+ *  drawn is typeset before the next frame. */
+export const loadMath = () => (mathModule ??= (askFonts(), import(new URL("../sagebrush-math.js", import.meta.url).href) as Promise<MathModule>).then(async (m) => { await Promise.race([m.ready?.(), waited]); return (mathHere = m); }));
+let enough = () => {};
+const waited = new Promise<void>((r) => { enough = r; });
+/** …waited for no longer: a chat is drawn in the place of its first paint now (page/first-paint.ts), its formulas with
+ *  what has come of them, never their TeX. */
+export const mathNow = () => enough();
+/** …the stylesheet and the four fonts asked for with the script, not after it (math.ts waits for them; first-paint.js has
+ *  asked already for a chat it draws) */
+const askFonts = () => document.getElementById("sb-katex") ?? document.head.append(...["", "Main-Regular", "Math-Italic", "Size1-Regular", "Size2-Regular"].map((f) => Object.assign(document.createElement("link"), f ? { rel: "preload", as: "font", type: "font/woff2", crossOrigin: "", href: new URL(`../katex/fonts/KaTeX_${f}.woff2`, import.meta.url).href } : { id: "sb-katex", rel: "stylesheet", href: new URL("../katex/katex.min.css", import.meta.url).href })));
 let mathHere: MathModule | null = null;
 /** Math under el, typeset. `thread` (the next UI): a chat's own math, with the built-in macros and the ones defined in
  *  the chat's messages (chat-macros.ts), a definition itself rendering as nothing. */
@@ -53,8 +63,8 @@ export function typeset(el: Element, thread?: Thread) {
   }
   if (!el.querySelector(".math[data-tex]")) return;
   // (at once if it's there: what's below has its place then)
-  if (mathHere) return void mathHere.typeset(el);
-  loadMath().then((m) => m.typeset(el)).catch(() => {});
+  if (mathHere) return void mathHere.typeset(el, { still: true });
+  loadMath().then((m) => m.typeset(el, { still: true })).catch(() => {});
 }
 
 let boxKey: string | null = null;
@@ -63,8 +73,7 @@ let boxKey: string | null = null;
  *  formulas are typeset again when what's defined has changed. */
 export function typesetBox(box: () => Element | null, el: Element | null, draft: () => string) {
   if (!(el ?? box())?.querySelector(".math[data-tex]")) return;
-  mathModule ??= import(new URL("../sagebrush-math.js", import.meta.url).href);
-  mathModule.then((m) => {
+  loadMath().then((m) => {
     const macros = chatMacros([...chatTexts(current()), draft()], typeof m.defines === "function" ? m.defines : undefined);
     const key = JSON.stringify(macros), all = key !== boxKey && box();
     boxKey = key;
@@ -77,7 +86,7 @@ export function typesetBox(box: () => Element | null, el: Element | null, draft:
 //  stays plain)
 const CODE_COLOR_MAX = 64 * 1024;
 export function md(src: string, o: { /** line breaks kept as written */ lines?: boolean; /** a link to a message: one the page goes to */ links?: boolean; picture?: (src: string) => Shown | null } = {}): string {
-  return markdown(src, { texParens: true, lines: !!o.lines, remote: "click", ...(o.links ? { link: (href: string, text: string) => messageLinkHtml(href, text, location.origin + location.pathname) } : {}), ...(o.picture ? { picture: o.picture } : {}), highlight: (code, lang) => (code.length <= CODE_COLOR_MAX ? colorBlock(code, lang) : null) });
+  return markdown(src, { texParens: true, lines: !!o.lines, remote: "click", ...(uiNext() ? { verbatim: addressEnd } : {}), ...(o.links ? { link: (href: string, text: string) => messageLinkHtml(href, text, location.origin + location.pathname) } : {}), ...(o.picture ? { picture: o.picture } : {}), highlight: (code, lang) => (code.length <= CODE_COLOR_MAX ? colorBlock(code, lang) : null) });
 }
 /** …and a person's message, its lines as they wrote them. */
 export const mdMine = (src: string) => md(src, { lines: true });
@@ -217,7 +226,7 @@ function drawEntry(thread: Thread, entry: UserEntry | Turn, inline: Map<string, 
   const steers = entry.kind === "turn" ? entry.parts.filter((p) => p.kind === "steer").map((p) => { const u = inline.get((p as { id: string }).id); return u ? `${u.receipt ?? ""}|${!!u.settled}` : ""; }) : [];
   // (the next UI: the Working line's live figures redraw the turn too; the classic one draws no model getting ready, so
   //  one never redraws it)
-  const key = entry.kind === "user" ? `${entry.mode}|${entry.receipt ?? ""}|${!!entry.settled}|${!!entry.unsent}|${entry.unsent_why ?? ""}|${!!entry.steers}|${entry.doubt ? (hostAgents?.doubt(thread.id, entry.id)?.again ? 2 : 1) : 0}|${entry.mode === "queued" ? JSON.stringify([session.waitsFor(thread, entry), session.sendsTo(thread, entry), goneHere(thread), isRunning(thread)]) : ""}` : JSON.stringify([uiNext() ? entry.parts : entry.parts.filter((p) => p.kind !== "prep"), entry.tools, entry.attention, entry.state, entry.error, !!entry.away, asks(entry) && session.inOtherTab(thread, entry), steers, ...(uiNext() ? [!entry.outcome && (hostAgents?.lost(thread.id) ?? null), entry.live ?? null, entry.usage ?? null, !!entry.retried, entry.outcome === "error" || entry.outcome === "interrupted" ? JSON.stringify(retryableOf(thread, entry)) : "", entry.cut ?? null, entry.outcome ? !!hostAgents?.dontGoOn(thread.id, entry) : false] : [])]);
+  const key = entry.kind === "user" ? `${entry.mode}|${entry.receipt ?? ""}|${!!entry.settled}|${!!entry.unsent}|${entry.unsent_why ?? ""}|${!!entry.steers}|${entry.doubt ? (hostAgents?.doubt(thread.id, entry.id)?.again ? 2 : 1) : 0}|${entry.mode === "queued" ? JSON.stringify([session.waitsFor(thread, entry), session.sendsTo(thread, entry), goneHere(thread), isRunning(thread), hostAgents?.waiting(thread.id, entry)?.off ?? null]) : ""}` : JSON.stringify([uiNext() ? entry.parts : entry.parts.filter((p) => p.kind !== "prep"), entry.tools, entry.attention, entry.state, entry.error, !!entry.away, asks(entry) && session.inOtherTab(thread, entry), steers, ...(uiNext() ? [!entry.outcome && (hostAgents?.lost(thread.id) ?? null), entry.live ?? null, entry.usage ?? null, !!entry.retried, entry.outcome === "error" || entry.outcome === "interrupted" ? JSON.stringify(retryableOf(thread, entry)) : "", entry.cut ?? null, entry.outcome ? !!hostAgents?.dontGoOn(thread.id, entry) : false] : [])]);
   let r = rendered.get(eid), made = false;
   const held = !!r && r.key !== key && !!pressedLine && r.node.contains(pressedLine);
   if (held) turnHeld = true;
@@ -310,15 +319,16 @@ function pressedOf() {
   const id = [...rendered].find(([, r]) => r.node.contains(row))?.[0];
   if (id === undefined) return null;
   const after = [...rendered].filter(([, r]) => button.compareDocumentPosition(r.node) & Node.DOCUMENT_POSITION_FOLLOWING).map(([k]) => k);
-  return { button, ids: [id, ...after], at: [...row.children].indexOf(button) };
+  return { button, ids: [id, ...after], at: [...row.children].indexOf(button), words: button.textContent };
 }
 /** The focus after that button is gone with what it did: the same button of that message, if it still waits, else of the
  *  next one that does (never a turn's question, whose buttons look the same); with none, the message box. */
-function focusNext({ ids, at }: { ids: string[]; at: number }) {
+function focusNext({ ids, at, words }: { ids: string[]; at: number; words: string | null }) {
   // (that key, held down still, would send a draft in the message box)
   untilLetGo();
   const row = ids.map((x) => rendered.get(x)?.node.querySelector(".user .att-actions")).find((x) => x?.children.length);
-  if (row) ((row.children[at] ?? row.children[0]) as HTMLElement).focus();
+  // (by its words first: another button may have come before it)
+  if (row) (([...row.children].find((b) => b.textContent === words) ?? row.children[at] ?? row.children[0]) as HTMLElement).focus();
   else editor.focus();
 }
 
@@ -401,6 +411,8 @@ export function scrollToEnd(force: boolean) {
 function unsentOf(e: UserEntry): Unsent {
   if (e.doubt) return { doubt: hostAgents?.doubt(current().id, e.id) };
   if (e.mode !== "queued") return {};
+  const kept = hostAgents?.waiting(current().id, e);
+  if (kept) return { update: kept };
   const t = current(), gone = (e.unsent || e.to?.here) && !isRunning(t) ? goneHere(t) : null, w = session.waitsFor(t, e), may = e.unsent || w?.free;
   if (gone) return { gone, remove: () => session.removeUnsent(t, e.id) };
   return { waitsFor: w?.agent, to: session.sendsTo(t, e), ...(may ? { send: () => void session.sendUnsent(t, e.id), remove: () => session.removeUnsent(t, e.id) } : {}) };

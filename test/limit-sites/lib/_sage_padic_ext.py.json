@@ -33,6 +33,11 @@
   "class": "coverage",
   "owner": "p-adics"
  },
+ "lib/_sage_padic_ext.py :: Polynomial_padic.__call__ :: raise TypeError(\"unsupported operand parent(s): '%r' and '%s'\" % (self._R, type(x).__name__)) #0": {
+  "class": "none",
+  "owner": "p-adics",
+  "reason": "a TypeError for operands whose parents have no common one, as in Sage: refuses no size"
+ },
  "lib/_sage_padic_ext.py :: Polynomial_padic.__truediv__ :: raise TypeError(\"unsupported operand parent(s) for /: '%r' and '%r'\" % (self._R, o.parent())) #0": {
   "class": "none",
   "owner": "p-adics",
@@ -42,6 +47,16 @@
   "class": "none",
   "owner": "p-adics",
   "reason": "catches the old factorization's refusals only to choose the order of the roots (as Sage's): not a refusal"
+ },
+ "lib/_sage_padic_ext.py :: _NewtonPolygon._alike :: raise NotImplementedError(\"a negative power of a Newton polygon and an ordinary Newton polygon can't be combined: the one is bounded from above, the other from below\") #0": {
+  "class": "coverage",
+  "owner": "p-adics",
+  "reason": "A sum or product of a polygon bounded from above with one bounded from below is no Newton polygon; refuses no size"
+ },
+ "lib/_sage_padic_ext.py :: _NewtonPolygonParent.__call__ :: raise NotImplementedError(\"only zero and one have a constant Newton polygon here\") #0": {
+  "class": "coverage",
+  "owner": "Sage mode",
+  "reason": "A form that isn't written yet: it refuses a kind of input, no size."
  },
  "lib/_sage_padic_ext.py :: _nonintegral_factors :: raise NotImplementedError(\"unresolved factors of negative root valuation\") #0": {
   "class": "coverage",

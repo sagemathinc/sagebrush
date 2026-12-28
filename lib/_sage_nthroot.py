@@ -165,7 +165,7 @@ def poly_root(f, n):
     if d % n or v % n:
         raise _no_power(n)
     c = cs[v]
-    w = K(1) if c == 1 else c.nth_root(n)
+    w = K(1) if c == 1 else K(c).nth_root(n)
     if d == v:
         r = R([0] * (v // n) + [w])
     elif not p:

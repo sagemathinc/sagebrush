@@ -37,6 +37,7 @@ type LinuxAgents = {
   turn(prompt: string, emit: (d: import("../../workspace/agent-chat/events").Draft) => void, chat: string): import("../../workspace/agent-chat/session").LocalTurn;
   choose(chat: string, opts?: { history?: boolean; carry?: (on: boolean) => void }): Promise<string | null>;
   showChat(chat: string | null): void;
+  chooserFor(chat: string): void;
   tell(chat: string, text: string): boolean;
   clear?(chat: string): void;
   setPreamble?(chat: string, log: string): void;
@@ -52,9 +53,11 @@ export type PageAgent = {
   name(chat: string): string | null;
   /** its short name, for the header, the composer's placeholder and Stop ("Qwen3.5-9B · OpenRouter") */
   label(chat: string): string | null;
-  turn(prompt: string, emit: (d: import("../../workspace/agent-chat/events").Draft) => void, chat: string, opened?: OpenFile[]): import("../../workspace/agent-chat/session").LocalTurn;
+  turn(prompt: string, emit: (d: import("../../workspace/agent-chat/events").Draft) => void, chat: string, opened?: OpenFile[], by?: () => string | null): import("../../workspace/agent-chat/session").LocalTurn;
   /** the files open beside a chat now, by address: taken as the person sends a message, given to its turn */
   opened(chat: string): OpenFile[];
+  /** who sends a message in a chat now (om/kept-for.ts sender), given to its turn */
+  sender(): () => string | null;
 };
 type OpenFile = { address: string; shown?: boolean };
 export let pageAgent: PageAgent | null = null;
@@ -63,6 +66,8 @@ export let pageAgent: PageAgent | null = null;
 export type HostAgents = {
   /** a chat on a host, by its id */
   thread(id: string): import("../../workspace/agent-chat/events").Thread | null;
+  /** what the person changed of how a chat on a host is shown here (its Turns view) is kept in this browser */
+  keep(id: string): void;
   /** whether a chat is on a host (asks nothing of it) */
   has(id: string): boolean;
   /** the names of the hosts that can't be reached and haven't said what chats they have since the page opened */
@@ -80,6 +85,8 @@ export type HostAgents = {
   nowId(id: string): string;
   /** a message there without an answer: its computer's name, and what the person can do with it */
   doubt(id: string, message: string): import("../../workspace/agent-chat/view").Unsent["doubt"];
+  /** …and one its computer keeps till it has updated */
+  waiting(id: string, message: import("../../workspace/agent-chat/events").UserEntry): import("../../workspace/agent-chat/view").Unsent["update"];
   remote(t: { id: string }): import("../../workspace/agent-chat/session").RemoteChat | null;
   /** its agent and host in words, for the header, the composer and Stop, and how the host is reached */
   label(id: string): { agent: string; model: string; /** its thinking level, if known */ effort: string; host: string; state: "on" | "wait" | ""; words: string } | null;
@@ -204,7 +211,9 @@ export function setWorkspace(v: typeof workspace) { workspace = v; }
  *  can't be. */
 export let filesWait: (() => void)[] | null = [];
 export function filesKnown() { const l = filesWait; filesWait = null; for (const f of l ?? []) try { f(); } catch (e) { reportError(e); } }
-export function setOpenArtifact(v: typeof openArtifact) { openArtifact = v; }
+/** A file shown or the panel closed, even if the panel ends up as it was. */
+export let paneChanges = 0;
+export function setOpenArtifact(v: typeof openArtifact) { if (v !== openArtifact) paneChanges++; openArtifact = v; }
 export function setFullscreen(v: typeof fullscreen) { fullscreen = v; }
 export function setHeadKey(v: typeof headKey) { headKey = v; }
 export function setConnectedHere(v: typeof connectedHere) { connectedHere = v; }
