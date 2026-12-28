@@ -511,7 +511,9 @@ for a in ([2, 1, 3], [1., n, 2.], [n, 3, 1], [[1., n], [4, 2.]], [[n, n], [1., 2
 def copied(d, src, **k):
     a = np.array(["zz"] * 2) if d == "U2" else np.ones(2, d)
     try:
-        np.copyto(a, src, **k)
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore")
+            np.copyto(a, src, **k)
     except Exception as e:
         return "%s %s" % (type(e).__name__, a.tolist())
     return repr(a)
@@ -546,11 +548,20 @@ for how in ("lower", "linear", "nearest"):
         np.nanquantile(["a", "b", "c"], .5, method=how)
     except TypeError:
         print("q of strings", how, "TypeError")
+
+
+def over_raises(f):
+    def g():
+        with np.errstate(over="raise"):
+            return f()
+    return g
+
+
 a = np.array([n], "f")
 a.flags.writeable = False
 for v in (1e40, 1.):
-    show("read-only %r" % v, raising(lambda: np.nan_to_num(a, copy=False, nan=v), "over"))
+    show("read-only %r" % v, over_raises(lambda: np.nan_to_num(a, copy=False, nan=v)))
 for v in (1e40, np.float64(1e40)):
     a = np.array([n, n], "f")
-    show("copyto over", raising(lambda: np.copyto(a, v), "over"))
+    show("copyto over", over_raises(lambda: np.copyto(a, v)))
     print("copyto over leaves", a.tolist())
