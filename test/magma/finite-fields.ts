@@ -297,7 +297,7 @@ w^2;
   }
   assert.match(out, /No embedding known into LHS field LHS: FldFin RHS: FldFinElt/);
   assert.equal(out.match(/Argument 2 is not a subfield/g)?.length, 2, out);
-  assert.equal(out.match(/entries, rows or columns is not supported yet/g)?.length, 2, out);
+  assert.equal(out.match(/A matrix of more than \d+ entries, rows or columns needs about/g)?.length, 2, out);
   assert.match(out, / 2 $/);
 });
 
