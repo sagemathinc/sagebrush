@@ -1202,8 +1202,6 @@ class Polynomial_nf:
             (6, 2*a + 7)
         """
         from _sage_poly import _univariate_subs
-        if args and args[0] and kwds.get(self._ring._name, self) is None:
-            del kwds[self._ring._name]  # (f.subs(2, y=None) is f(2), as Sage)
         return _univariate_subs(self, args, kwds)
 
     substitute = subs

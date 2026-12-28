@@ -1640,6 +1640,28 @@ def _ignores_keyword(B):
     return not (double or cplx)
 
 
+def _subs_arguments(name, args, kwds):
+    """The arguments of f.subs(*args, **kwds) as (args, kwds), for f in the variable name: in_dict is the name of the first
+    one, a keyword name=None is none, and beside name=v a zero or an empty value given by position is none, as in Sage.
+
+    EXAMPLES::
+
+        sage: from _sage_poly import _subs_arguments as a
+        sage: a('x', (), {'in_dict': 2}), a('x', (2,), {'x': None}), a('x', (0,), {'x': None, 's': 1}), a('x', ({},), {'x': 3})
+        (((2,), {}), ((2,), {}), ((), {'s': 1}), ((), {'x': 3}))
+    """
+    if "in_dict" in kwds:
+        if args:
+            raise TypeError("subs() got multiple values for argument 'in_dict'")
+        args = (kwds["in_dict"],)
+        kwds = {k: v for k, v in kwds.items() if k != "in_dict"}
+    if name in kwds and len(args) < 2:
+        if kwds[name] is None:
+            kwds = {k: v for k, v in kwds.items() if k != name}
+        args = args if args and args[0] else ()
+    return args, kwds
+
+
 def _univariate_subs(f, args, kwds, strict=False):
     """f.subs(*args, **kwds).  A zero matrix or vector given by position, {} and None are no value, as in Sage;
     a keyword's or a dictionary's is one, even if all of its entries are zero, and so is any other positional zero
@@ -1651,10 +1673,22 @@ def _univariate_subs(f, args, kwds, strict=False):
         (x^2 + 1, 1, 5, 5)
         sage: f.subs(0), f.subs(0, x=2)  # sagebrush only
         (1, 5)
+        sage: f.subs(2, x=None), f.subs(0, x=None), f.subs(x=None)
+        (5, x^2 + 1, x^2 + 1)
+        sage: s = QQ['s'].gen(); x = QQ['s']['x'].gen(); g = x + s; g.subs(0, x=None, s=1), g.subs(None, s=1), g.subs({}, s=1)
+        (x + 1, x + 1, x + 1)
+        sage: g.subs(in_dict={x: 2}), g.subs({}, x=3)
+        (s + 2, s + 3)
     """
     R = f.parent()
     B = R.base_ring()
     name = R.variable_name()
+    extension = type(B).__name__ == "FiniteField_ext" and not R.is_sparse()
+    none = kwds.get(name, name) is None
+    args, kwds = _subs_arguments(name, args, kwds)
+    if none and args and extension:
+        # (as in Sage, over these fields alone)
+        raise TypeError("unsupported mix of keyword and positional arguments")
     if kwds:
         # (a name of no variable is ignored, as Sage: f.subs(q=2) is f; polynomials in several variables refuse it,
         # and the symbolic ring looks for it in each coefficient)
@@ -1663,9 +1697,10 @@ def _univariate_subs(f, args, kwds, strict=False):
             S = S.ring() if type(S).__name__ == "_FractionField" else S
             names = None if type(S).__name__.startswith("MPolynomialRing") else names | {S.variable_name()}
             S = S.base_ring()
-        extension = type(B).__name__ == "FiniteField_ext" and not R.is_sparse()
         if names and S is not _sa().SR and not (extension and args):
             kwds = {k: v for k, v in kwds.items() if k in names}
+    if none and not args and not kwds:
+        return f
     if len(args) > 1:
         raise TypeError("Wrong number of arguments")
     tower = _inner_ring_of(B) or type(f).__name__ == "_TowerPolynomial" or type(f).__name__ == "Polynomial_nf" and isinstance(B, _frac.QuotientRing_)
@@ -1679,20 +1714,18 @@ def _univariate_subs(f, args, kwds, strict=False):
                 raise TypeError("keys do not match self's parent")
         return x.get(R.gen(), x.get(0))
     if tower:
-        # (the coefficients take values as well)
+        # (the coefficients take values as well, and None is none for them either)
+        kwds = {k: v for k, v in kwds.items() if v is not None}
         if not args:
             return f(**kwds) if kwds else f
         x = args[0]
-        if name in kwds and not isinstance(x, dict) and not x:
-            return f(**kwds)  # (a zero given by position is no value beside the keyword, as in Sage)
         if (strict or _inner_ring_of(B)) and name in kwds:
             raise TypeError("unsupported mix of keyword and positional arguments")
+        if x is None or isinstance(x, (dict, list, tuple)) and not x:
+            return f(**kwds) if kwds else f
         if isinstance(x, dict):
-            if not x:
-                return f
             x = value(x)
         return f(x, **kwds)
-    extension = type(B).__name__ == "FiniteField_ext" and not R.is_sparse()
     v = args[0] if args else None
     # (over the p-adics a positional zero is no value either, as in Sage)
     # (nor beside the variable's keyword over any ring: f.subs(0, t=2) is f(2), as in Sage)
@@ -2049,7 +2082,7 @@ def PolynomialRing(base, *args, **kwds):
     # The generic coefficient arithmetic also used by characteristic
     # polynomials of matrices over these exact fields.
     if getattr(base, "_use_generic_polynomials", False):
-        return _sage_ff.PolynomialRing_ff(base, names)
+        return _sage_ff.PolynomialRing_ff(base, names, sparse and type(base).__name__ in ("_AlgebraicRealField", "_AlgebraicField"))
     if _sage_ff._is_ff_base(base):
         return _sage_ff.PolynomialRing_ff(base, names, sparse, impl)
     import _sage_nfpoly

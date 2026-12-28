@@ -89,7 +89,7 @@ export type HostAgents = {
   waiting(id: string, message: import("../../workspace/agent-chat/events").UserEntry): import("../../workspace/agent-chat/view").Unsent["update"];
   remote(t: { id: string }): import("../../workspace/agent-chat/session").RemoteChat | null;
   /** its agent and host in words, for the header, the composer and Stop, and how the host is reached */
-  label(id: string): { agent: string; model: string; /** its thinking level, if known */ effort: string; host: string; state: "on" | "wait" | ""; words: string } | null;
+  label(id: string): { agent: string; model: string; /** its thinking level, if known */ effort: string; /** the words of these its host is still to say: their room is kept */ rest: string; /** …it didn't in time: they aren't waited for */ late: boolean; host: string; state: "on" | "wait" | ""; words: string } | null;
   /** a file or folder was moved: the files open beside each chat of the hosts follow it (`f`: a chat's, true if one did),
    *  those of chats kept in this browser and not opened yet too (`shut`: nothing of theirs is on the page) */
   follow(path: string, f: (t: import("../../workspace/agent-chat/events").Thread, shut?: true) => boolean): Promise<void>;
@@ -147,7 +147,9 @@ export type HostAgents = {
   /** the chat shown with its agent's questions beside it, at `question` */
   answer(id: string, question?: string): void;
   /** the host's own window, at its sign-ins or its updates if that's what was pressed */
-  panel(host: string, view?: "main" | "signins" | "updates"): void;
+  panel(host: string, view?: "main" | "signins" | "updates" | "agents"): void;
+  /** a chat on a host (one not made yet too), as the dialogs about it say it */
+  agentIn(id: string): { title: string; host: string } | null;
   create(host: string): void;
   /** the hosts a new chat can be made on, by name */
   ours(): { id: string; name: string }[];

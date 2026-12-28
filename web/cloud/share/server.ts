@@ -815,10 +815,15 @@ async function startIdentitySession(env: ShareEnv, account: string, ttl: number,
 // ---- sign in with WorkOS AuthKit (AUTH_PROVIDER "workos")
 
 export const workosMode = (env: ShareEnv) => env.AUTH_PROVIDER === "workos";
+/** The settings sign-in with WorkOS needs, each of them. */
+const WORKOS_SETTINGS = ["AUTH_ENV", "AUTH_ORIGIN", "WORKOS_CLIENT_ID", "WORKOS_ISSUER", "WORKOS_API_KEY", "REFRESH_KEYS", "SESSION_KEY"] as const;
+/** The names of those that are missing here. */
+const workosMissing = (env: ShareEnv) => WORKOS_SETTINGS.filter((k) => !env[k]);
 /** The WorkOS configuration, or null when any part is missing: sign-in is then unavailable, never another's. */
 function workosConfig(env: ShareEnv): WorkosConfig | null {
-  if (!env.AUTH_ENV || !env.AUTH_ORIGIN || !env.WORKOS_CLIENT_ID || !env.WORKOS_ISSUER || !env.WORKOS_API_KEY || !env.REFRESH_KEYS || !env.SESSION_KEY || !env.SHARE_DB) return null;
-  return { env: env.AUTH_ENV, clientId: env.WORKOS_CLIENT_ID, issuer: env.WORKOS_ISSUER, apiKey: env.WORKOS_API_KEY, ...(env.WORKOS_API ? { api: env.WORKOS_API } : {}) };
+  if (!env.SHARE_DB || workosMissing(env).length) return null;
+  const e = env as Required<Pick<ShareEnv, (typeof WORKOS_SETTINGS)[number]>>;
+  return { env: e.AUTH_ENV, clientId: e.WORKOS_CLIENT_ID, issuer: e.WORKOS_ISSUER, apiKey: e.WORKOS_API_KEY, ...(env.WORKOS_API ? { api: env.WORKOS_API } : {}) };
 }
 /** sign-in responses: never cached, and never sending this URL (its code or state) on as a referrer */
 const AUTH_HEADERS = { "cache-control": "no-store", "referrer-policy": "no-referrer" } as const;
@@ -1039,13 +1044,14 @@ async function sessionsEnded(env: ShareEnv, account: string, sessions: EndedSess
  * Every session of an account ends now, its WorkOS sessions queued for revoking, in one batch with the account's
  * generation bumped (a refresh started before can't write) and, for a sign-out everywhere, the barrier set on D1's
  * clock (a sign-in started before can't make a session); the grants to read its hosts' copies end with them
- * (hostdrive/server.ts endReading).  With `disable`, the account also can't sign in again.
+ * (hostdrive/server.ts endReading).  With `disable`, the account also can't sign in again; for one
+ * disabled already, by another request of the same moment too, its row stays as it is.
  * Returns the sessions the batch deleted.
  */
 async function endAllSessions(env: ShareEnv, account: string, reason: "everywhere" | "disabled" | "deleted", disable = false): Promise<EndedSession[]> {
   const t = now(), db = env.SHARE_DB!, reading = endReading(env as HostDriveEnv, account);
   const all = [
-    db.prepare(`UPDATE accounts SET generation = generation + 1, signed_out_all_at = ${D1_NOW_MS}${disable ? ", disabled = COALESCE(disabled, ?2)" : ""} WHERE account_id = ?1`).bind(account, ...(disable ? [t] : [])),
+    db.prepare(`UPDATE accounts SET generation = generation + 1, signed_out_all_at = ${D1_NOW_MS}${disable ? ", disabled = ?2" : ""} WHERE account_id = ?1${disable ? " AND disabled IS NULL" : ""}`).bind(account, ...(disable ? [t] : [])),
     db.prepare("INSERT INTO revoke_outbox (sid, account_id, reason, created, next_at) SELECT DISTINCT provider_sid, account_id, ?2, ?3, ?3 FROM sessions WHERE account_id = ?1 AND provider_sid IS NOT NULL").bind(account, reason, t),
     db.prepare("DELETE FROM admin_grants WHERE session IN (SELECT token_hash FROM sessions WHERE account_id = ?1)").bind(account),
     db.prepare("DELETE FROM sessions WHERE account_id = ?1 RETURNING token_hash, MAX(expires, COALESCE(abs_expires, 0)) AS ends").bind(account),
@@ -1844,13 +1850,15 @@ function closing(env: ShareEnv, account: string, h: string, t: number, admin: bo
   ];
 }
 
-/** What the log says a deletion waits for at the sign-in service (endSignIns), and what a person has to do about it. */
+/** What the log says a deletion waits for at the sign-in service (endSignIns), and what a person has to do about it.  Names of
+ * settings, never their values; and a query for the records of `issuer` that an account's own deletion waits for, not those of
+ * an account that is only having what it shared deleted (a purge of another kind, whose person still signs in with them). */
 const SIGN_IN_WAITS = {
-  config: "This site's WorkOS configuration is incomplete (AUTH_ENV, AUTH_ORIGIN, WORKOS_CLIENT_ID, WORKOS_ISSUER, WORKOS_API_KEY, REFRESH_KEYS, SESSION_KEY). Set what is missing: the next daily job then ends the deletion.",
-  other_service: "This sign-in record is from another sign-in service than the one configured now, so this site can't delete the person there, and waits until somebody does. By hand: find the record (SELECT identity_id, issuer, subject FROM identities WHERE account_id IN (SELECT account_id FROM accounts WHERE deleting IS NOT NULL)), delete that user at the service its issuer names, then delete that row of identities: the next daily job then ends the deletion.",
-  no_answer: "WorkOS didn't confirm that the person's user there is deleted. The next daily job asks again. If this line comes every day, look at the API key and at WorkOS's status.",
-} as const;
-const signInWaits = (why: keyof typeof SIGN_IN_WAITS, more: { issuer?: string } = {}) => console.log(JSON.stringify({ code: "account_deletion_waits", for: "sign_in", why, ...more, todo: SIGN_IN_WAITS[why] }));
+  config: (names: string) => `This site's WorkOS configuration lacks ${names}. Set what is missing: the next daily job then ends the deletion.`,
+  other_service: (issuer: string) => `This sign-in record is from another sign-in service than the one configured now, so this site can't delete the person there, and waits until somebody does. By hand: find the record (SELECT identity_id, issuer, subject FROM identities WHERE issuer = '${issuer.replaceAll("'", "''")}' AND account_id IN (SELECT account_id FROM purges WHERE kind = 'admin' AND status <> 'done' AND account_id IS NOT NULL)), delete that user at the service its issuer names, then delete that row of identities: the next daily job then ends the deletion.`,
+  no_answer: () => "WorkOS didn't confirm that the person's user there is deleted. The next daily job asks again. If this line comes every day, look at the API key and at WorkOS's status.",
+};
+const signInWaits = (why: keyof typeof SIGN_IN_WAITS, todo: string, more: { issuer?: string; missing?: string[] } = {}) => console.log(JSON.stringify({ code: "account_deletion_waits", for: "sign_in", why, ...more, todo }));
 
 /**
  * The last of a deleted account: its sign-in identities, each first at WorkOS (the person's user there, in this site's
@@ -1864,7 +1872,8 @@ async function endSignIns(env: ShareEnv, account: string): Promise<boolean> {
   const db = env.SHARE_DB!, c = workosConfig(env);
   const all = (await db.prepare("SELECT identity_id, issuer, subject FROM identities WHERE account_id = ?1").bind(account).all<{ identity_id: string; issuer: string; subject: string }>()).results;
   if (!c) {
-    if (all.length) signInWaits("config");
+    const missing = workosMissing(env);
+    if (all.length) signInWaits("config", SIGN_IN_WAITS.config(missing.join(", ")), { missing });
     return !all.length;
   }
   let left = false;
@@ -1872,8 +1881,8 @@ async function endSignIns(env: ShareEnv, account: string): Promise<boolean> {
     const other = i.issuer !== c.issuer;
     if (other || (await deleteUser(c, i.subject)) !== "gone") {
       left = true;
-      if (other) signInWaits("other_service", { issuer: i.issuer });
-      else signInWaits("no_answer");
+      if (other) signInWaits("other_service", SIGN_IN_WAITS.other_service(i.issuer), { issuer: i.issuer });
+      else signInWaits("no_answer", SIGN_IN_WAITS.no_answer());
       continue;
     }
     await db.batch([

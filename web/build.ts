@@ -379,6 +379,7 @@ const result = await Bun.build(<any>{
           if (args.importer.endsWith("/jit/dispatch.ts")) return { path: join(here, "jit-load.ts") };
         });
         build.onResolve({ filter: /^\.\/algos-load$/ }, () => ({ path: join(here, "algos-load.ts") }));
+        build.onResolve({ filter: /^\.\/special-load$/ }, () => ({ path: join(here, "special-load.ts") }));
         build.onResolve({ filter: /^pako\/lib\/deflate$/ }, () => ({ path: join(here, "shims", "deflate.ts") }));
         build.onResolve({ filter: /unames\.gen$/ }, () => ({ path: join(here, "shims", "unames.ts") }));
       },
