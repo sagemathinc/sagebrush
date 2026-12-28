@@ -423,6 +423,14 @@ for (const reload of [false, true]) {
   c.reload(); c.om.set(c.t, eye2());
   ok(picsOf((await c.ask("SAY you?")).sent[0]).join() === "791,792", "…for a model taking over too");
 }
+{
+  const c = chat(or("s/eye"), browserLoc({ [`${A}/a%20b.png`]: png(801), [`${A}/a b.png`]: png(802), [`${A}/c d.png`]: png(803) }));
+  const r = await c.ask(`SAY ![one](${A}/a%20b.png) ![two](<${A}/a b.png>) ![three](${A}/c%20d.png) <img src="${A}/c d.png">`);
+  ok(picsOf(r.sent[0]).join() === "801,802,803" && !/Not shown/.test(r.said), "two files, one's name the other's as a link: both; one file written two ways: once", [picsOf(r.sent[0]), r.said]);
+  c.om.set(c.t, eye2());
+  const s = await c.ask("SAY you?");
+  ok(picsOf(s.sent[0]).join() === "801,802,803" && !/has changed or gone/.test(wordsOf(s.sent[0])), "…another model: the same three, none said to have changed", [picsOf(s.sent[0]), wordsOf(s.sent[0]).slice(-500)]);
+}
 srv.close();
 console.log(fails ? `${fails} of ${checks} failed` : `ok: pictures for the open models, ${checks} checks`);
 process.exit(fails ? 1 : 0);

@@ -34,18 +34,18 @@ const FILES_LOOKED = 100;
  *  attached under another name, a picture if its bytes are. `raw`: a picture's address as it's written, where that says
  *  another file than it does as a link ("%20"): the composer writes a file's own name, so if there is one of that name, it's that. */
 export function attachmentsNamed(text: string): { name: string; sure: boolean; raw?: string }[] {
-  const out = new Map<string, { sure: boolean; raw?: string }>();
+  // (by what's written: "a%20b.png" and "a b.png" may be two files)
+  const out = new Map<string, { name: string; sure: boolean; raw?: string }>();
   if (!text.includes("/Attachments/")) return [];
-  const add = (address: string, sure = true) => { const name = address.replace(/^browser:/, ""); if (PICTURE_NAME.test(name)) out.set(name, { ...out.get(name), sure: sure || !!out.get(name)?.sure }); return name; };
+  const add = (address: string, sure = true, raw?: string) => { const name = address.replace(/^browser:/, ""), k = raw ?? name; if (PICTURE_NAME.test(name)) out.set(k, { name, sure: sure || !!out.get(k)?.sure, ...(raw ? { raw } : {}) }); };
   // (as a link has it: %20 for a space)
   const link = (href: string) => {
     const written = decodeEntities(href).trim(), raw = written.replace(/^browser:/, "");
     let as = written;
     try { as = decodeURIComponent(written); } catch {} // ("95% CI.png": no link's code)
     const name = as.replace(/^browser:/, ""), own = name !== raw && PICTURE_NAME.test(raw);
-    if (own && !PICTURE_NAME.test(name)) return void add(raw);
-    add(as);
-    if (own) out.get(name)!.raw = raw;
+    if (own && !PICTURE_NAME.test(name)) add(raw);
+    else add(as, true, own ? raw : undefined);
   };
   const math = masked(text, { texParens: true }), written = (s: string) => (math ? math.written(s) : s);
   const read = (list: Token[]) => {
@@ -61,7 +61,7 @@ export function attachmentsNamed(text: string): { name: string; sure: boolean; r
   };
   // (text nested too deep for the lexer: none of its pictures, as the chat draws none)
   try { read(newLexer({ gfm: true }).lex(math?.text ?? text)); } catch {}
-  return [...out].map(([name, x]) => ({ name, ...x }));
+  return [...out.values()];
 }
 /** The file an attachment is (its path), and what `read` gives of it. */
 export async function readNamed<T>(x: { name: string; raw?: string }, read: (path: string) => Promise<T>): Promise<{ name: string; got: T }> {
@@ -88,6 +88,8 @@ export function messagePictures(text: string, read: (path: string) => Promise<Ui
     for (const x of take) {
       let name = x.raw ?? x.name;
       const p = await readNamed(x, read).then((f) => { name = f.name; return ready(f.got, { max }); }, () => ({ why: "it couldn't be read: is it still there?" })).catch(() => ({ why: "it couldn't be read" }));
+      // (one file, written two ways)
+      if (pictures.some((x) => x.name === name)) continue;
       if ("why" in p) left.push({ name, why: p.why }); else pictures.push({ name, mimeType: p.mimeType, data: p.data });
     }
     for (const x of names.slice(PICTURES_MAX)) left.push({ name: x.raw ?? x.name, why: `a message brings at most ${PICTURES_MAX}` });

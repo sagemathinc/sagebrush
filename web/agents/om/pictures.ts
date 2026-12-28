@@ -60,15 +60,16 @@ export async function picturesIn(now: string, before: Earlier[], read: ReadFile)
   let left: MessagePictures["left"] = [];
   for (const m of [{ text: now, old: 0, shown: undefined }, ...before] as Earlier[]) {
     if (pics.length >= REQUEST_MAX) break;
-    const its: Pic[] = [], sha = new Map<string, string>(), had = (p: string) => pics.some((x) => x.at === `browser:${p}`);
+    const its: Pic[] = [], other = new Set<string>(), sha = new Map<string, string>(), had = (p: string) => pics.some((x) => x.at === `browser:${p}`);
     const got = await messagePictures(m.text, async (p) => {
-      const same = (id: string) => { if (m.shown && !m.shown.includes(id)) { if (!had(p)) changed.add(`browser:${p}`); throw new Error("changed"); } };
+      const same = (id: string) => { if (m.shown && !m.shown.includes(id)) { other.add(p); throw new Error("changed"); } };
       const f = await read(p).catch((e) => { same(""); throw e; }), id = idOf(p, f.sha256);
       if (!m.old) ids.push(id);
       same(id); sha.set(p, f.sha256);
       return f.bytes;
     }, modelPicture);
     if (!m.old && got) left = got.left;
+    for (const x of got?.left ?? []) if (other.has(x.name)) changed.add(`browser:${x.name}`);
     for (const p of got?.pictures ?? []) {
       if (pics.length + its.length >= REQUEST_MAX || had(p.name)) continue;
       const id = idOf(p.name, sha.get(p.name) ?? "");
