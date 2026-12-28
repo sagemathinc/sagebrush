@@ -384,6 +384,35 @@ if it had one dimension.  Sagebrush gives the value the function has for the sam
 Under the standing rule of December 22, 2026 (give the provably right answer where the reference is wrong), without a
 ruling on this item.  The check is the value for `np.asarray(m)`.  Pinned by `test/python-deviations.test.ts`.
 
+## np.log1p of a small complex number keeps its digits
+
+NumPy 2.5.1 computes the real part of a complex `log1p(z)` as `log(hypot(1 + x, y))`, which loses a small `z`: the digits that
+`1 + x` rounds away, which `log1p` is there to keep.  Its real `log1p` keeps them, and so does Sagebrush's complex one.
+
+| Input | NumPy 2.5.1 | Sagebrush |
+|---|---|---|
+| `np.log1p(1e-20 + 0j)` | `0j` | `(1e-20+0j)` |
+| `np.log1p(1e-10 + 1e-5j)` | `(1.5000001239980566e-10+9.999999998666668e-06j)` | `(1.4999999998249999e-10+9.999999998666668e-06j)` |
+
+Under the standing rule of December 22, 2026 (give the provably right answer where the reference is wrong), without a
+ruling on this item.  The check is the power series, z - z^2/2 + z^3/3 - z^4/4.  Pinned by `test/python-deviations.test.ts`.
+
+## np.log1p, np.expm1 and np.exp2 of large complex numbers
+
+NumPy 2.5.1 takes the hypot of `1 + x` and `y` in `log1p`, which overflows where the logarithm is small; multiplies an infinite
+exponential by the sine of 0 in `expm1`; and reduces the angle of `exp2` after rounding `y log 2`, in complex64 and in complex128.
+Sagebrush gives the values of the functions.
+
+| Input | NumPy 2.5.1 | Sagebrush |
+|---|---|---|
+| `np.log1p(1.3e308 + 1.3e308j)` | `(inf+0.7853981633974483j)` | `(709.8051464969135+0.7853981633974483j)` |
+| `np.log1p(np.complex64(3e38 + 3e38j))` | `(inf+0.78539819j)` | `(88.943420+0.78539819j)` |
+| `np.expm1(np.complex64(90))`, `np.expm1(800 + 0j)` | `(inf+nanj)`, with "invalid value" | `(inf+0j)` |
+| `np.exp2(np.complex64(2.0**69 * 1j))` | `-0.378836-0.925464j` | `-0.376763-0.926310j` |
+
+Under the standing rule of December 22, 2026 (give the provably right answer where the reference is wrong), without a
+ruling on this item.  The checks are the definitions in 80 digits.  Pinned by `test/python-deviations.test.ts`.
+
 ## np.einsum of a matrix in three dimensions, and in a dtype of the other byte order
 
 An optimized `np.einsum` in NumPy 2.5.1 reshapes its operands with their own `reshape`, which a `numpy.matrix` answers with

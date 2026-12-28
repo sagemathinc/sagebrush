@@ -17,7 +17,7 @@ import * as Obj from "./object";
 import * as O from "./ops";
 import * as F from "./format";
 import * as Ty from "./types";
-import { PyComplex } from "./complex";
+import { PyComplex, complexFunctions as CF } from "./complex";
 import type { PyMemoryView } from "./memoryview";
 import { newBuiltinModule } from "./modules";
 import { glibcLog, glibcExp, glibcExp2, glibcLog1p, EXP_TABLES, LOG_TABLES, glibcPow, glibcPowf, glibcHypot, numpyLogf } from "./libm";
@@ -5490,7 +5490,7 @@ function cexpNonFinite(x: number, y: number): [number, number] {
   }
   if (x === -Infinity) {
     if (Number.isFinite(y)) return [0 * CR.cos(y), 0 * CR.sin(y)];
-    return [0, y === -Infinity ? -0 : 0];
+    return [0, signBit(y) ? -0 : 0];
   }
   return [NaN, NaN];
 }
@@ -5877,7 +5877,7 @@ export function binary(op: string, x: any, y: any, out: NDArray | null = null, t
       : ct === D.complex64 && op === "power" ? (p: number, q: number, u: number, v: number) => C32.power(f32(p), f32(q), f32(u), f32(v))
       : ct === D.complex64 && (op === "equal" || op === "not_equal") ? (p: number, q: number, u: number, v: number) => spec.c!(f32(p), f32(q), f32(u), f32(v))
       : spec.c;
-    if (!fc) return raise(T.TypeError, `ufunc '${op}' not supported for complex input`);
+    if (!fc) return raise(T.TypeError, `ufunc '${op}' not supported for the input types, and the inputs could not be safely coerced to any supported types according to the casting rule ''safe''`);
     const ac = a.dt.cplx, bc = b.dt.cplx;
     const [dims, left, right] = rt === D.complex64 && !out ? complexLayout(res, [sa, sb], call) : [shape, sa, sb];
     loop2(dims, left, a.offset, right, b.offset, (p, q, k) => {
@@ -5939,6 +5939,62 @@ function withSign(x: number, negative: number): number {
 
 type Un = (x: number) => number;
 type CUn = (re: number, im: number) => [number, number];
+// (complex expm1, log2 and log10 as NumPy's loops compute them)
+function cexpm1(a: number, b: number): [number, number] {
+  // (a real number's zero imaginary part stays, where NumPy's e^a sin b is a NaN once e^a overflows)
+  const h = CR.sin(b / 2);
+  return [a > 709 ? grown(CR.cos(b), a) : FD.expm1(a) * CR.cos(b) - 2 * h * h, b === 0 && Number.isFinite(a) ? b : a > 709 && Number.isFinite(a) ? grown(CR.sin(b), a) : glibcExp(a) * CR.sin(b)];
+}
+// (2^(a + ib): the angle b log 2 of a large b from log 2 to 159 bits, a rotation for each part of the product)
+function cexp2(a: number, b: number): [number, number] {
+  const big = Math.abs(b);
+  if (!(big > 2 ** 30 && big < 2 ** 128) || !Number.isFinite(a)) return cexp(a * Math.LN2, b * Math.LN2);
+  const [p, q] = twoProd(b, Math.LN2), [r, s] = twoProd(b, 2.3190468138462996e-17);
+  let c = 1, d = 0;
+  for (const t of [b * 5.707708438416212e-34, s, r, q, p]) [c, d] = [c * CR.cos(t) - d * CR.sin(t), c * CR.sin(t) + d * CR.cos(t)];
+  return [grown(c, a * Math.LN2), grown(d, a * Math.LN2)];
+}
+// (NumPy's own takes log(hypot(1 + a, b)), which loses a small a and b: 0 for 1e-20; and is infinite where 1 + a and b
+// are finite, but not their hypot)
+function clog1p(a: number, b: number): [number, number] {
+  const h = CR.hypot(a + 1, b);
+  let near = 0;
+  if (0.7 < h && h < 1.4) {
+    // (|1 + z|^2 - 1 = 2a + a^2 + b^2 as an exact pair: 2a and b^2 may cancel)
+    const [s, t] = distill([2 * a, ...twoProd(a, a), ...twoProd(b, b)]);
+    near = (glibcLog1p(s) + t / (1 + s)) / 2;
+  }
+  return [0.7 < h && h < 1.4 ? near : h === Infinity ? clog(a, b)[0] : glibcLog(h), CR.atan2(b, a + 1)];
+}
+const finite = (a: number, b: number) => Number.isFinite(a) && Number.isFinite(b);
+// (complex sin, cos, sinh, cosh, tan and tanh: a product whose cosh overflows is finite where the whole is; a zero part is
+// kept beside an infinite one; for an infinity or a NaN cmath's tables, with NumPy's sign where C leaves it open)
+function csinU(a: number, b: number): [number, number] {
+  if (!finite(a, b)) return Number.isFinite(a) ? CF.sin(a, b) : [NaN, b === 0 ? b : Math.abs(b) === Infinity ? Infinity : NaN];
+  return b === 0 ? [CR.sin(a), CR.cos(a) * b] : [hmul(CR.sin(a), b, "cosh"), hmul(CR.cos(a), b, "sinh")];
+}
+function ccosU(a: number, b: number): [number, number] {
+  if (!finite(a, b)) return a === 0 && b !== b ? [NaN, a] : CF.cos(a, b);
+  return b === 0 ? [CR.cos(a), -CR.sin(a) * b] : [hmul(CR.cos(a), b, "cosh"), -hmul(CR.sin(a), b, "sinh")];
+}
+function csinhU(a: number, b: number): [number, number] {
+  if (b === 0) return [FD.sinh(a), b];
+  if (a === 0) return [Number.isFinite(b) ? CR.cos(b) * a : a, CR.sin(b)];
+  return finite(a, b) ? [hmul(CR.cos(b), a, "sinh"), hmul(CR.sin(b), a, "cosh")] : CF.sinh(a, b);
+}
+function ccoshU(a: number, b: number): [number, number] {
+  if (b === 0) return [FD.cosh(a), a < 0 || Object.is(a, -0) ? -b : b];
+  return a !== 0 && finite(a, b) ? [hmul(CR.cos(b), a, "cosh"), hmul(CR.sin(b), a, "sinh")] : CF.cosh(a, b);
+}
+const ctanhU = (a: number, b: number): [number, number] => (Math.abs(a) === Infinity && Math.abs(b) === Infinity ? [Math.sign(a), b < 0 ? -0 : 0] : CF.tanh(a, b));
+function ctanU(a: number, b: number): [number, number] {
+  const [p, q] = ctanhU(-b, a);
+  return [q, -p];
+}
+function logTimes(a: number, b: number, k: number): [number, number] {
+  const [p, q] = clog(a, b);
+  return [p * k, q * k];
+}
 const UN: Record<string, { f: Un; c?: CUn; c32?: CUn; float?: boolean; keepInt?: boolean; out?: "bool" }> = Obj.table({
   negative: { f: (x) => -x, c: (a, b) => [-a, -b], keepInt: true },
   positive: { f: (x) => x, c: (a, b) => [a, b], keepInt: true },
@@ -5952,24 +6008,24 @@ const UN: Record<string, { f: Un; c?: CUn; c32?: CUn; float?: boolean; keepInt?:
   // (a real argument keeps its zero imaginary part: exp(inf+0j) = inf+0j)
   exp: { f: glibcExp, c: cexp, float: true },
   // (as math.exp2: glibc's, not JavaScript's 2 ** x)
-  exp2: { f: glibcExp2, float: true },
-  expm1: { f: FD.expm1, float: true },
+  exp2: { f: glibcExp2, c: cexp2, float: true },
+  expm1: { f: FD.expm1, c: cexpm1, float: true },
   log: { f: glibcLog, c: clog, float: true },
-  log2: { f: CR.log2, float: true },
-  log10: { f: FD.log10, float: true },
-  log1p: { f: glibcLog1p, float: true },
-  sin: { f: CR.sin, c: (a, b) => (b === 0 ? [CR.sin(a), Number.isFinite(a) ? CR.cos(a) * b : b] : [hmul(CR.sin(a), b, "cosh"), hmul(CR.cos(a), b, "sinh")]), float: true },
-  cos: { f: CR.cos, c: (a, b) => (b === 0 ? [CR.cos(a), Number.isFinite(a) ? -CR.sin(a) * b : -b] : [hmul(CR.cos(a), b, "cosh"), -hmul(CR.sin(a), b, "sinh")]), float: true },
-  tan: { f: CR.tan, float: true },
-  arcsin: { f: CR.asin, float: true },
-  arccos: { f: CR.acos, float: true },
-  arctan: { f: CR.atan, float: true },
-  sinh: { f: FD.sinh, float: true },
-  cosh: { f: FD.cosh, float: true },
-  tanh: { f: FD.tanh, float: true },
-  arcsinh: { f: CR.asinh, float: true },
-  arccosh: { f: CR.acosh, float: true },
-  arctanh: { f: CR.atanh, float: true },
+  log2: { f: CR.log2, c: (a, b) => logTimes(a, b, Math.LOG2E), float: true },
+  log10: { f: FD.log10, c: (a, b) => logTimes(a, b, Math.LOG10E), float: true },
+  log1p: { f: glibcLog1p, c: clog1p, float: true },
+  sin: { f: CR.sin, c: csinU, float: true },
+  cos: { f: CR.cos, c: ccosU, float: true },
+  tan: { f: CR.tan, c: ctanU, float: true },
+  arcsin: { f: CR.asin, c: CF.arcsin, float: true },
+  arccos: { f: CR.acos, c: CF.arccos, float: true },
+  arctan: { f: CR.atan, c: CF.arctan, float: true },
+  sinh: { f: FD.sinh, c: csinhU, float: true },
+  cosh: { f: FD.cosh, c: ccoshU, float: true },
+  tanh: { f: FD.tanh, c: ctanhU, float: true },
+  arcsinh: { f: CR.asinh, c: CF.arcsinh, float: true },
+  arccosh: { f: CR.acosh, c: CF.arccosh, float: true },
+  arctanh: { f: CR.atanh, c: CF.arctanh, float: true },
   deg2rad: { f: (x) => (x * Math.PI) / 180, float: true },
   rad2deg: { f: (x) => (x * 180) / Math.PI, float: true },
   floor: { f: Math.floor, keepInt: true },
@@ -5990,12 +6046,18 @@ const UN: Record<string, { f: Un; c?: CUn; c32?: CUn; float?: boolean; keepInt?:
 // exp(710+pi/4 j) were inf, log(1+1e-8j).real 0, sin(711j) NaN+inf j).
 // c * cosh(y) or c * sinh(y): through e^(|y|/2) when cosh(y) would overflow,
 // and an exact zero c stays zero (signed) instead of 0 * inf = NaN.
+// (m e^a, finite where the whole is though e^a alone is not)
+function grown(m: number, a: number): number {
+  if (a <= 709 || m === 0) return m && m * glibcExp(a);
+  const e = glibcExp(a < 1418 ? a / 2 : 709);
+  return a < 1418 ? m * e * e : m * e * e * glibcExp(a - 1418);
+}
 function hmul(c: number, y: number, f: "cosh" | "sinh"): number {
   if (c === 0 && Number.isFinite(y)) return f === "sinh" && y < 0 ? -c : c;
   const ay = Math.abs(y);
   if (ay < 709 || !Number.isFinite(ay)) return c * (f === "cosh" ? FD.cosh(y) : FD.sinh(y));
   const e = glibcExp(ay / 2);
-  const v = c * (e / 2) * e;
+  const v = ay < 1418 ? c * (e / 2) * e : grown(c, ay) / 2;
   return f === "sinh" && y < 0 ? -v : v;
 }
 // a * b = p + e exactly (Veltkamp split; no fma in JavaScript)
@@ -6008,12 +6070,8 @@ function twoProd(a: number, b: number): [number, number] {
 function cexp(a: number, b: number): [number, number] {
   // (a real argument keeps its zero imaginary part: exp(inf+0j) = inf+0j)
   if (b === 0) return [glibcExp(a), b];
-  if (a > 709 && a < 1420) {
-    const e = glibcExp(a / 2);
-    return [FD.cos(b) * e * e, FD.sin(b) * e * e];
-  }
-  const e = glibcExp(a);
-  return [e * FD.cos(b), e * FD.sin(b)];
+  if (!finite(a, b)) return cexpNonFinite(a, b);
+  return [grown(FD.cos(b), a), grown(FD.sin(b), a)];
 }
 function clog(a: number, b: number): [number, number] {
   const im = FD.atan2(b, a);
@@ -6044,7 +6102,7 @@ function csqrt(a: number, b: number): [number, number] {
   if (b === Infinity || b === -Infinity) return [Infinity, b];
   if (a !== a) return [NaN, NaN];
   if (a === Infinity) return [Infinity, b !== b ? NaN : Object.is(b, -0) || b < 0 ? -0 : 0];
-  if (a === -Infinity) return [b !== b ? NaN : 0, Object.is(b, -0) || b < 0 ? -Infinity : Infinity];
+  if (a === -Infinity) return [b !== b ? NaN : 0, signBit(b) ? -Infinity : Infinity];
   if (b !== b) return [NaN, NaN];
   if (a === 0 && b === 0) return [0, b];
   const m = Math.max(Math.abs(a), Math.abs(b));
@@ -6175,6 +6233,31 @@ const bigPlus = ([a, i]: [bigint, number], [b, j]: [bigint, number]): [bigint, n
 const FP_SMALL = new Set(["arctan2", "sin", "exp"]);
 // (x itself for a tiny x: NumPy reports an underflow or not by the processor's instructions; here none)
 const FP_SAME = new Set(["tan", "arcsin", "arctan", "arctanh", "sinh", "expm1", "log1p"]);
+// (a complex function of growth g and angle t: exp(g + it), sinh and cosh, and sin and cos, whose angle is the real part)
+const FP_CIRCULAR = new Set(["exp", "exp2", "expm1", "sinh", "cosh", "tanh", "sin", "cos", "tan"]);
+const FP_POLES = new Set(["log", "log2", "log10", "log1p", "arctan", "arctanh"]);
+// (f(x + iy) = r0 + i r1 of one of these: its flags; an underflow, which NumPy reports as the steps of the C library have
+// one, from the result alone)
+function fpComplexFunction(op: string, x: number, y: number, r0: number, r1: number, tiny: number, f: FpFlags): void {
+  const low = (v: number) => v !== 0 && Math.abs(v) < tiny;
+  if (op === "exp" ? finite(x, y) && (Math.abs(r0) < tiny || (Math.abs(r1) < tiny && y !== 0)) : low(r0) || low(r1) || (op === "log" && r0 === 0 && x !== 0 && y !== 0)) f.under = true;
+  const inf = Math.abs(r0) === Infinity || Math.abs(r1) === Infinity;
+  if (FP_POLES.has(op)) {
+    if (inf && finite(x, y)) f.divide = true;
+    return;
+  }
+  const own = op === "sin" || op === "cos" || op === "tan", g = own ? y : x, t = own ? x : y, exp = op === "exp" || op === "exp2";
+  if (Math.abs(t) === Infinity) {
+    if (op === "expm1" || exp && g !== -Infinity || (op === "tan" || op === "tanh" ? Math.abs(g) !== Infinity : !exp && g === g)) f.invalid = true;
+  } else if (exp || op === "sinh" || op === "sin") {
+    if (t !== t ? Number.isFinite(g) && (exp || g !== 0) : exp && g !== g && t !== 0) f.invalid = true;
+  }
+  if (inf && finite(x, y)) f.over = true;
+  if (op === "expm1") {
+    if (g === Infinity && t === 0) f.invalid = true;
+    if (!Number.isFinite(t) && Number.isFinite(g) && FD.expm1(g) === Infinity) f.over = true;
+  }
+}
 type FpFlags = { divide: boolean; over: boolean; under: boolean; invalid: boolean };
 // (x op y = r in a loop whose smallest normal number is tiny: the flags the operation raises, as IEEE 754 has them; a
 // quiet NaN operand raises none)
@@ -6358,6 +6441,7 @@ function fpFind(op: string, x: any, y: any, r: any, mask: any, f: FpFlags, scala
       add(mul(x0, v), mul(x1, u));
       return;
     }
+    if (FP_CIRCULAR.has(op) || FP_POLES.has(op)) return fpComplexFunction(op, x0, x1, r0, r1, tiny, f);
     const nan = (u: number, v: number) => u !== u || v !== v;
     if (op === "power" || op === "float_power") {
       // (cpow, exp(y log x): a NaN exponent, or an infinite one whose product with log x has a NaN)
@@ -6369,16 +6453,10 @@ function fpFind(op: string, x: any, y: any, r: any, mask: any, f: FpFlags, scala
         if (nan(y0 * u - y1 * v, y0 * v + y1 * u)) f.invalid = true;
       }
     }
-    // (the C library's exponential and sine of a NaN and a finite imaginary part)
-    if ((op === "exp" || op === "sin") && x0 !== x0 && Number.isFinite(x1) && x1 !== 0) f.invalid = true;
     if (nan(x0, x1) || (!one && nan(y0, y1))) return;
     if (nan(r0, r1)) f.invalid = true;
-    // (exp(x) (cos y + i sin y): the exponential too small, or a part of the result)
-    if (op === "exp" && Number.isFinite(x0) && Number.isFinite(x1) && (Math.abs(r0) < tiny || (Math.abs(r1) < tiny && x1 !== 0))) f.under = true;
-    const low = (v: number) => v !== 0 && Math.abs(v) < tiny;
-    if ((op === "log" || op === "sin" || op === "cos") && (low(r0) || low(r1) || (op === "log" && r0 === 0 && x0 !== 0 && x1 !== 0))) f.under = true;
     if (![x0, x1, one ? 0 : y0, y1].every(Number.isFinite)) return;
-    const zero = op.startsWith("log") || op === "power" || op === "float_power" ? x0 === 0 && x1 === 0 : false;
+    const zero = op === "power" || op === "float_power" ? x0 === 0 && x1 === 0 : false;
     if (zero && (Math.abs(r0) === Infinity || Math.abs(r1) === Infinity)) f.divide = true;
     else if (Math.abs(r0) === Infinity || Math.abs(r1) === Infinity || (r0 !== r0 && !zero)) f.over = true;
   };
@@ -6959,7 +7037,7 @@ function unaryRaw(op: string, x: any, call: ComplexLoop = {}): any {
     const square = a.dt === D.complex64 && op === "square" ? complexMultiplyKernel(a.dt, [a], call) : null;
     const fc = square ? (re: number, im: number) => square(re, im, re, im)
       : (a.dt === D.complex64 && spec.c32) || spec.c;
-    if (!fc) return raise(T.TypeError, `ufunc '${op}' not supported for complex input`);
+    if (!fc) return raise(T.TypeError, `ufunc '${op}' not supported for the input types, and the inputs could not be safely coerced to any supported types according to the casting rule ''safe''`);
     const [dims, src] = rt === D.complex64 ? complexLayout(out, [a.strides], call) : [a.shape, a.strides];
     loop1(dims, src, a.offset, (p, k) => {
       const r = fc(ad[2 * p], ad[2 * p + 1]);

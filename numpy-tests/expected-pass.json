@@ -31,6 +31,7 @@
   "test_compare_any.py",
   "test_compare_loops.py",
   "test_compare_operands.py",
+  "test_complex_functions.py",
   "test_complex_reductions.py",
   "test_complex_reductions_more.py",
   "test_complex_scalar_order.py",

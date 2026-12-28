@@ -203,6 +203,21 @@ test("scipy.linalg.lu of an integer matrix in Fortran order: P L U is the matrix
   assert.equal(run("import numpy as np\nfrom scipy.linalg import lu\nA = np.asfortranarray([[20, 3], [7, 25]])\np, l, u = lu(A)\nprint(abs(p @ l @ u - A).max().round(9))"), "0.0");
 });
 
+test("np.log1p of a small complex number keeps its digits", () => {
+  // (NumPy 2.5.1: 0.0, 1.5000001239980566e-10, 4.5099998051649104e-08; the power series gives the values here)
+  const [a, b, c] = run("import numpy as np\nfor z in (1e-20+0j, 1e-10+1e-5j, 1e-10-3e-4j): print(np.log1p(z).real)").split("\n").map(Number);
+  assert.equal(a, 1e-20);
+  assert.ok(Math.abs(b / 1.499999999825e-10 - 1) < 1e-15 && Math.abs(c / 4.5099997965995114e-8 - 1) < 1e-15);
+});
+
+test("np.log1p, np.expm1 and np.exp2 of large complex numbers: the functions' values", () => {
+  // (NumPy 2.5.1: inf, inf; inf+nanj twice; -0.378836-0.925464j. The values here: the definitions in 120 digits)
+  const v = run("import numpy as np\nz = [np.log1p(np.array([1.3e308+1.3e308j])), np.log1p(np.complex64(3e38+3e38j)), np.exp2(np.complex64(2.0**69*1j)), np.exp2(np.array([2.0**69*1j, 2.0**100*1j]))]\nfor w in z:\n  for c in np.ravel(w).tolist(): print(c.real, c.imag)").split(/\s+/).map(Number);
+  const want = [709.8051464969135, 0.7853981633974483, 88.9434194, 0.78539816, -0.37676269673098, -0.9263098133734736, -0.37676269673098, -0.9263098133734736, -0.5552362092376004, 0.8316927028364861];
+  want.forEach((w, i) => assert.ok(Math.abs(v[i] / w - 1) < (i > 1 && i < 6 ? 1e-6 : 1e-14), `${i}: ${v[i]}`));
+  assert.equal(run("import numpy as np\nprint(np.expm1(np.complex64(90)), np.expm1(np.array([800+0j])))"), "(inf+0j) [inf+0.j]");
+});
+
 test("np.einsum of a matrix in three dimensions, and in a dtype of the other byte order", () => {
   // (NumPy 2.5.1: [[1, 4], [9, 16]] and -939524096)
   assert.equal(run("import numpy as np\nm = np.matrix([[1, 2], [3, 4]])\nprint(np.einsum('ij,jk->ijk', m, m, optimize=True).tolist())\nprint(np.einsum('i->', np.array([100, 100], np.int8), dtype='>i4'))"), "[[[1, 2], [6, 8]], [[3, 6], [12, 16]]]\n200");
