@@ -13,9 +13,9 @@ export function mountSideAccount(beforeNavigate: () => Promise<boolean>, stayed:
   const slot = document.getElementById("acctslot");
   if (mounted || !slot) return;
   mounted = true;
-  // A missing answer goes through the same retry as an answer that came too late (signed-out.ts).
   let now: ReturnType<typeof mountAccount> | null = null;
-  /** who it names (their hash), "" nobody, null: the site said nothing; undefined: being read */
+  /** who it names (their hash), "" nobody, null: the site said nothing, or only what is older than what is known here, so it's
+   *  read again by and by (signed-out.ts); undefined: being read */
   let shows: string | null | undefined;
   const read = () => {
     shows = undefined;
@@ -25,7 +25,7 @@ export function mountSideAccount(beforeNavigate: () => Promise<boolean>, stayed:
       signedInName = a.state === "in" ? a.name : null;
       if (a.state === "in" && a.id) setAccount(a.id, a.email);
       void (async () => {
-        const who = a.state === "out" ? "" : a.state === "in" && a.id ? await accountHash(a.id) : null;
+        const who = a.state === "out" ? "" : a.state === "in" && a.id && !a.older ? await accountHash(a.id) : null;
         if (now === m) { shows = who; sideRead(); }
       })();
     }, () => {});
@@ -33,7 +33,7 @@ export function mountSideAccount(beforeNavigate: () => Promise<boolean>, stayed:
   read();
   onMyFiles(() => now?.look(browsersLook()));
   // (a sign-in that ends while the page is open)
-  watchSignedOut({ shows: () => shows, read: () => { now?.destroy(); read(); } });
+  watchSignedOut({ shows: () => shows, named: () => signedInName !== null, read: () => { now?.destroy(); read(); } });
 }
 /** The signed-in person's name as the account shows it, or null (not signed in, or not known yet): who an agent's
  *  changes are for, in history (S6). */
