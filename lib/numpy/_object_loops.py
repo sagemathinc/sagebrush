@@ -123,6 +123,10 @@ def wide_gcd(uf, a, b):
         return None
     step = uf._wide_step(dt)
     if not isinstance(a, ndarray) and not isinstance(b, ndarray):
+        for x in (a, b):
+            # (two Python integers: the loop's type is the first one's, and may not hold the second)
+            if not 0 <= int(x) + (2 ** 63 if dt.kind == "i" else 0) < 2 ** 64:
+                raise OverflowError("Python int too large to convert to C long")
         v = step(int(a), int(b))
         return dt.type(v % 2 ** 64 if dt.kind == "u" else (v + 2 ** 63) % 2 ** 64 - 2 ** 63)
     shape = np.broadcast_shapes(*[x.shape if isinstance(x, ndarray) else () for x in (a, b)])

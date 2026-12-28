@@ -389,7 +389,7 @@ def _reduceat(uf, a, indices, axis, dtype, out):
                          f"Found {out.ndim} but expected {len(want)}")
     # (the loop is that of accumulate: asked with an empty operand)
     none = np.empty((0,), a.dtype)
-    if uf._op in np._BOOL_OUT and uf._op[:8] != "logical_" and a.dtype.kind == "O":
+    if uf._op in np._BOOL_OUT and uf._op[:8] != "logical_" and a.dtype.kind == "O" and dtype is None:
         raise np._UFuncTypeError("ufunc '%s' did not contain a loop with signature matching types (<class 'numpy.dtypes.BoolDType'>, "
                                  "<class 'numpy.dtypes.ObjectDType'>, <class 'numpy.dtypes.BoolDType'>) -> None" % name)
     if a.dtype.kind == "U":
@@ -405,6 +405,9 @@ def _reduceat(uf, a, indices, axis, dtype, out):
         loop = dtype if dtype is not None else uf._acc_loop(out.dtype, a.dtype)
         uf.accumulate(none, 0, loop, np.empty((0,), out.dtype))
         loop = uf.accumulate(none, 0, loop).dtype
+    if out is not None and out.shape[axis] > len(ind) and loop.kind == "b" and out.dtype.kind != "b":
+        # (NumPy turns what stands in the places after the first into 0 and 1)
+        raise NotImplementedError(f"{name}.reduceat with an out longer than its one section is only supported for an out of booleans")
     ends = [j if j > i else i + 1 for i, j in zip(ind, ind[1:] + [n])]
     # (the result's axes lie in memory as NumPy's iterator orders them: the operand's strides decide, but for the axis
     # of the sections, over which only the indices move)

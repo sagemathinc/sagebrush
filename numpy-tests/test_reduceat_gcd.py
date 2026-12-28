@@ -168,6 +168,16 @@ for a, b in ((2**53 + 1, 3), (2**53 + 1, 0), (2**63 - 1, 7), (-2**53 - 1, 6), (2
     show("large gcd %r %r, turned" % (a, b), lambda: np.gcd(b, a))
     if type(b) is int and b == 0 or isinstance(b, np.ndarray) and b.dtype.itemsize < 8:
         show("large lcm %r %r" % (a, b), lambda: np.lcm(a, b))
+for a in (123456789012345678, 2**53 + 1, 2**63 - 1, -2**63, 5):
+    for b in (10**20, 2**63, 2**64 - 1, 2**64, -2**63 - 1, -10**20):
+        for f in (np.gcd, np.lcm):
+            show("too large %s %r %r" % (f.__name__, a, b), lambda: f(a, b))
+            show("too large %s %r %r" % (f.__name__, b, a), lambda: f(b, a))
+for u in (np.less, np.equal, np.not_equal):
+    for d in (bool, object):
+        show("compare objects %s %s" % (u.__name__, d.__name__), lambda: u.reduceat(A([1, 2, 3], object), [0, 1], dtype=d))
+for u in (np.logical_and, np.less):
+    show("longer out %s" % u.__name__, lambda: u.reduceat([1, 2], [0], out=np.full(4, True)))
 for x, d in (([2**32, 2**32 - 1, 3], "i8"), ([2**40, 3, 5**20], "i8"), ([2**32, 2**32 - 1, 3], "u8"), ([6, 4], "i4")):
     for i in (1, 3, 2**20):
         show("lcm.reduce from %d %s" % (i, x), lambda: np.lcm.reduce(A(x, d), initial=i))
