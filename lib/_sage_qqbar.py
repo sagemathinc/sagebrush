@@ -2801,12 +2801,10 @@ def _abs_root_form(a):
     rational for some n, so is |a|^d for the least such d, and x^d - |a|^d is then irreducible (Vahlen-Capelli: Lang,
     Algebra VI.9.1; neither |a|^d is a p-th power for p | d, as |a|^(d/p) would be rational, nor of the form -4b^4,
     being positive), so it is the minimal polynomial of |a|."""
-    b = a.abs() if not a._is_rational() else a
-    f = b._minpoly_coeffs()
-    if any(f[1:-1]):
-        return None
-    r = _F(-f[0], f[-1])
-    return (r, len(f) - 1) if r > 0 else None
+    if a._is_rational():
+        return abs(a._q()), 1
+    f = a.abs()._minpoly_coeffs()
+    return None if any(f[1:-1]) else (_F(-f[0], f[-1]), len(f) - 1)
 
 
 def _unity_turn(a):
@@ -2862,8 +2860,18 @@ def _arg(re, im, R, pi0):
 def _round_power_log(a, q, P):
     """a^q = 2^E M (cos phi + i sin phi), E an integer, M and phi from a ball of a at working precision W, each with
     a rigorous bound on its error; accepted when both ends of every part round alike (Ziv's strategy: Muller,
-    Elementary Functions, 3rd ed., section 12.3), else W doubles.  After two doublings, the parts that may be exactly
-    0 or a rounding boundary are decided exactly (_unity_turn, _abs_root_form): then the loop ends."""
+    Elementary Functions, 3rd ed., section 12.3), else W doubles.
+
+    The loop ends for every a and q.  The intervals shrink to the exact parts, so only a part that is 0 or a rounding
+    boundary (a number of p + 1 bits, or a power of 2 at the ends of the range) can stay open for ever.  From the third
+    pass on every open part is decided by itself:
+    - a/|a| = e^(i pi s), s rational (a real, a root of a rational, a rational times a root of unity, (1 + I)^n):
+      the angle is exact, a part that is 0 is seen as such, and _power_part tells whether another one is a boundary;
+    - any other a: q arg(a)/pi is irrational, no part is 0, and _generic_part tells whether it is a boundary.
+    The answer is the exact value (the part is done), "later" (its interval still holds 0, which it is not, or is still
+    wider than a quarter of the spacing of the boundaries: ended by shrinking), or False: the part is not the only
+    boundary its interval may hold, so it is none, and shrinking ends it.  None (it may be one) ends the loop at once,
+    by the exact power."""
     from _sage_real import RealField_, RealNumberMP, _round_q, _rr53
     sa = _sa()
     p = int(P.precision())
@@ -2904,8 +2912,8 @@ def _round_power_log(a, q, P):
         d *= 2
     # the angle of a over pi, exactly where known (a real), else None
     turn = (_F(0) if re > 0 else _F(1)) if real else None
-    exact = {}      # part index -> its exact value v (with the scale 2^E of the last pass: None until known)
-    plain = set()   # parts shown not to be 0 or a rounding boundary
+    exact = {}      # part index -> its exact value (v, E), v 2^E
+    plain = set()   # parts shown not to be a rounding boundary
     turned = False  # (whether _unity_turn was asked)
     W = p + 24
     rounds = 0
@@ -2991,22 +2999,21 @@ def _round_power_log(a, q, P):
                     continue
             done = False
             if rounds >= 2 and i not in plain:
-                v = _power_part(a, q, i, turn, lo, hi, E, p)
-                if v is None and turn is None and not turned:
+                if turn is None and not turned:
                     turned, turn = True, _unity_turn(a)
                     if turn is not None:
-                        v = "later"
-                if isinstance(v, tuple):
+                        break  # (once more, with the exact angle)
+                v = _power_part(a, q, i, turn, lo, hi, E, p)
+                if v is None:
+                    return _round_power_exact(a, q, P)
+                if v is False:
+                    plain.add(i)
+                elif v != "later":
                     exact[i] = v
                     out.append(rounded(*v))
                     continue
-                if v is False or v is None and lo <= 0 <= hi:
-                    # (no turn: q theta/pi is irrational, so neither part is 0)
-                    plain.add(i)
-                elif v is None:
-                    return _round_power_exact(a, q, P)
             out.append(None)
-        if done or all(x is not None for x in out):
+        if done or len(out) == parts and None not in out:
             break
         W *= 2
         rounds += 1
@@ -3019,47 +3026,91 @@ def _round_power_log(a, q, P):
 
 
 def _power_part(a, q, i, turn, lo, hi, E, p):
-    """Part i (0 real, 1 imaginary) of a^q decided exactly: its value (a Fraction), False when it is neither 0 nor a
-    rounding boundary in [lo, hi] 2^E (then the (p+1)-bit number nearest its centre, once the interval is narrower than
-a quarter of their spacing; "later" before), None when not decided here.  With the turn s
-    of a known, the part is |a|^q times cos or sin of pi (q s mod 2): 0, +-1/2 or +-1 are known, and
-    |a|^q = r^(n/(D 2^k)) with |a| = r^(1/D) rational exactly when c^(D 2^k) = r^n (_pow_eq: unique factorization,
-    roots no larger than the operands)."""
+    """Whether part i (0 real, 1 imaginary) of a^q, in [lo, hi] 2^E and not 0, is a rounding boundary: its exact value
+    (v, e) for v 2^e, False (it is none), "later" (a narrower interval is needed), or None (the exact power decides).
+
+    Once the interval is narrower than a quarter of their spacing, the only boundary c it may hold is the (p+1)-bit
+    number nearest its centre.  With the turn s of a, the part is u^q cos(pi t), u = |a|, t = q s (- 1/2) of
+    denominator b; let k2 = cos(pi t)^2, of degree phi(b)/2 (b > 2), whose conjugates are distinct and positive.
+    - u = r^(1/D), r rational: if the part is c, a power of k2 is rational, so all conjugates of k2 are equal and k2 is
+      1, 1/4, 1/2 or 3/4 (Niven); then c is the part exactly when (c^2/k2)^(D 2^k) = r^(2n), by _pow_eq (unique
+      factorization, roots no larger than the operands).
+    - Else no power of u is rational.  If the part is c, u^(2n) = (c^2/k2)^(2^k), so k2 is irrational and its degree is
+      at most u's; and taking conjugates, |u'/u''|^|q| <= b for all conjugates u', u'' of u, as 1/b <= |cos| <= 1.
+      Not all |u'| are equal (their product is rational), so this leaves finitely many q for each a: None."""
     from _sage_real import _round_q, _odd2, _pow_eq
-    if not lo <= 0 <= hi:
-        centre = (lo + hi) / 2
-        cm, ce = _round_q(abs(centre).numerator, abs(centre).denominator, p + 1, "RNDN")
-        if 4 * (hi - lo) >= _F(2) ** ce:
-            return "later"
-    if turn is None:
-        return None
-    sg = (q * turn) % 2
-    if sg > 1:
-        sg -= 2
-    t = sg if i == 0 else sg - _F(1, 2)
-    # (cos(pi t) for the real part; sin(pi sg) = cos(pi (sg - 1/2)) for the imaginary one)
-    t = (t + 1) % 2 - 1
-    factor = {0: 1, 1: -1, -1: -1, _F(1, 2): 0, _F(-1, 2): 0, _F(1, 3): _F(1, 2), _F(-1, 3): _F(1, 2),
-              _F(2, 3): _F(-1, 2), _F(-2, 3): _F(-1, 2)}.get(t)
-    if factor == 0:
-        return _F(0), 0
+    from _sage_integer import euler_phi
     if lo <= 0 <= hi:
-        return False   # (cos(pi t) is not 0 and |a|^q > 0)
-    if factor is None:
-        return None
+        return "later"
+    centre = (lo + hi) / 2
+    cm, ce = _round_q(abs(centre).numerator, abs(centre).denominator, p + 1, "RNDN")
+    if 4 * (hi - lo) >= _F(2) ** ce:
+        return "later"
+    ce += E
+    if turn is None:
+        return _generic_part(a, q, i, cm if centre > 0 else -cm, ce)
+    b = (q * turn - _F(i, 2)).denominator
+    k2 = {1: _F(1), 3: _F(1, 4), 4: _F(1, 2), 6: _F(3, 4)}.get(b)
     form = _abs_root_form(a)
-    if form is None:
-        return False   # (|a|^q is irrational: _abs_root_form)
-    r, D = form
-    c = abs(_F(cm) / factor)
-    if not _pow_eq(_odd2(c.numerator, c.denominator, ce + E), D * q.denominator, _odd2(r.numerator, r.denominator), q.numerator):
+    if form is not None:
+        r, D = form
+        if k2 is None or not _pow_eq(_odd2(cm * cm * k2.denominator, k2.numerator, 2 * ce), D * q.denominator,
+                                     _odd2(r.numerator, r.denominator), 2 * q.numerator):
+            return False
+        return _F(cm if centre > 0 else -cm), ce
+    f = a.abs()._minpoly_coeffs()
+    D = len(f) - 1
+    if k2 is not None or b > 8 * D * D or int(euler_phi(b)) > 2 * D:  # (phi(b) >= sqrt(b/2))
         return False
-    return _F(cm if centre > 0 else -cm), ce + E
+    d = 40
+    while True:
+        sizes = [(x * x + y * y, 2 * e * (abs(x) + abs(y) + e)) for x, y, e in _roots(f, d)]
+        top, low = max(m - e for m, e in sizes), min(m + e for m, e in sizes)
+        if top > low:
+            break
+        d *= 2
+    # ((top/low)^(|q|/2) > b is certain when |q|/2 (1 - low/top) > log2 b, as ln x >= 1 - 1/x)
+    return False if abs(q) * (1 - low / top) > 2 * b.bit_length() else None
+
+
+def _generic_part(a, q, i, cm, ce):
+    """Whether part i of z = a^q may be c = cm 2^ce, for a/|a| not a root of unity: False when it is not, else None.
+
+    q = n/2^k.  If the part is c, z lies in L = QQ(a, conj(a), I): an automorphism over L takes z to w z and conj(z) to
+    w' conj(z), w and w' roots of unity, and keeps z + conj(z) = 2c (z - conj(z) = 2Ic), so |w - 1| = |w' - 1|; w' = w
+    or conj(w) with w != 1 would make z/conj(z) a root of unity.  With n u + 2^k v = 1 the principal 2^k-th root
+    z^u a^v of a is in L too, and so are the principal 2^j-th roots before it: their degree is at most 2 d (d - 1), d
+    that of a.  Finitely many numbers of L have a height below a's, so for a large k a root leaves L: at most a few
+    square roots are taken.
+    Then z = b^n, b of minimal polynomial f.  With M the companion matrix of f modulo a prime l that divides neither end
+    of f, h the characteristic polynomial of M^n (roots x^n, x those of f) shares a root with h(2c - T) (or, w^2 = -1
+    mod l, with h(T - 2wc)) when the part is c.  So a gcd of 1 disproves it, at log2 |n| products."""
+    from _sage_matrix import matrix
+    from _sage_ff import GF
+    d = len(a._minpoly_coeffs()) - 1
+    b, k = AlgebraicNumber(a._gen, list(a._c), a._civ), q.denominator
+    while k > 1:
+        b, k = b.nth_root(2), k // 2
+        if len(b._minpoly_coeffs()) - 1 > 2 * d * (d - 1):
+            return False
+    f, n = b._minpoly_coeffs(), q.numerator
+    if n < 0:
+        f, n = f[::-1], -n
+    for l in (2 ** 61 - 259, 2 ** 61 - 283, 2 ** 61 - 339):  # (primes = 5 mod 8: 2 is no square, w = 2^((l-1)/4))
+        if f[0] % l and f[-1] % l:
+            K = GF(l)
+            top, m = pow(f[-1], -1, l), len(f) - 1
+            M = matrix(K, m, m, lambda x, y: -f[x] * top % l if y == m - 1 else int(x == y + 1))
+            h = (M ** n).charpoly("T")
+            T, c = h.parent().gen(), 2 * cm * pow(2, ce % (l - 1), l) % l
+            g = h(T - c * pow(2, (l - 1) // 4, l) % l) if i else h(c - T)
+            if h.gcd(g).degree() == 0:
+                return False
+    return None
 
 
 def _round_power_exact(a, q, P):
-    """The exact power, rounded: only for a part that may be a rounding boundary and is not decided otherwise (a base
-    whose direction is not a root of unity); its cost grows with q."""
+    """The exact power, rounded: only where _power_part leaves it to decide whether a part is a rounding boundary."""
     from _sage_real import RealField
     from _sage_logforms import _power_budget
     sa = _sa()
@@ -3074,7 +3125,8 @@ def _round_power_exact(a, q, P):
 
 
 def _round_power_box(a, q, P):
-    """a^q by an enclosure that holds the whole power (its size grows with |q log a|: small powers only)."""
+    """a^q by an enclosure that holds the whole power (its size grows with |q log a|: small powers only); a power still
+    open at four times the first precision (a part may be 0 or a rounding boundary) goes to _round_power_log, which ends."""
     # rewritten from public sources: IEEE 754-2019 §§4.3, 5.4, Lang V §§1–3
     from _sage_real import RealField
     sa = _sa()
@@ -3088,15 +3140,8 @@ def _round_power_box(a, q, P):
             if all(rnd(w._lo) == rnd(w._hi) and (w._lo >= 0 or w._hi < 0) for w in box):
                 re, im = [rnd(w._lo) for w in box]
                 return P(re, im) if complex_result else P(re)
-            if bits >= 4 * start:
-                # Zero components and exact midpoints can straddle two
-                # cells forever. Compute the exact root only on this path.
-                from _sage_logforms import _power_budget
-                root = a.nth_root(q.denominator)
-                _power_budget(root, q.numerator)
-                exact = root ** q.numerator
-                re, im = exact._rounded(rnd, p)
-                return P(rnd(re), rnd(im)) if complex_result else P(rnd(re))
+        if bits >= 4 * start:
+            return _round_power_log(a, q, P)
         bits *= 2
 
 

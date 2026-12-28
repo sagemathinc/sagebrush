@@ -5,7 +5,7 @@
 - Comparison uses that same rounded value. `a == RR(2).sqrt()` is True and `a < RR(2).sqrt()` is False; in Sage the other way round.
 - `w + w^4` with a fifth root of unity `w` is real: `QQbar(w + w^4)` prints 0.618033988749895? without an imaginary rest, and `RR`, `RDF`, `float` and `AA` take it. Sage raises TypeError for some of these.
 - A power with exponent 0.5, 0.1 and the like is rounded once from the exact root. A principal square root of a negative number has real part zero. So is one with a large exponent, whatever its size: `AA(2)^RDF(1000)` is 1.0715086071862673e+301 (Sage 1.0715086071861939e+301), and `QQbar(2)^CDF(1e9)` is `+infinity` (Sage: `+infinity + NaN*I`).
-- Zero to a negative real exponent is a ZeroDivisionError, zero to a nonzero imaginary exponent a ValueError, for the complex doubles too. Sage gives 0.
+- Zero to a power with negative real part: a `ZeroDivisionError` for `RDF` and Python numbers where the base is real, `+infinity` in `RR`, as in Sage. In a complex field it is `+infinity + NaN*I`, and zero to a nonzero imaginary exponent `NaN + NaN*I`; Sage prints `NaN + NaN*I` over `CC` and 0.0 over `CDF`.
 - A field without a chosen embedding has no numbers beside `RR`, `CC` and the like: refused in words.
 
 **Conversions between fields**
@@ -44,7 +44,7 @@
 
 - A power past the doubles in `CDF` is `+infinity`: `QQbar(2)^RDF(1e5)`; Sage adds a wrong imaginary part (`+infinity + NaN*I`).
 - A real power in `CC` has no imaginary part and right digits: `QQbar(-2)^CC(1e10)`; Sage's are wrong from the eighth digit.
-- `QQbar(0)^RR(1/2)` is 0 and `QQbar(0)^RDF(-1/2)` is `+infinity + NaN*I`; Sage prints `NaN + NaN*I` and 0.0. `RDF(0)^QQbar(I)` is NaN, in Sage 0.0.
+- `QQbar(0)^RR(1/2)` is 0, in Sage `NaN + NaN*I`. `RDF(0)^QQbar(I)` is NaN, in Sage 0.0.
 - A base past the doubles keeps its size: `(AA(10)^400)^RDF(-1/2)` is 1e-200 (Sage 0.0), `(AA(10)^-400)^float(-1)` an `OverflowError` (Sage `ZeroDivisionError`).
 - `AA(-10)^float(308.3)` fits in a complex number and is given; Sage raises `OverflowError`.
 - Last digits: the power of the exact number is rounded once.
