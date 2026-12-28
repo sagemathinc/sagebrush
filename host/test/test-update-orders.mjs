@@ -170,6 +170,8 @@ async function order(seed, told, { keeps = seed % 2 === 1, of } = {}) {
     async update(meanwhile) { if (runsNow() && t.took && !kept) owed = record.length; C.paused = "upgrading"; C.interruptAll(); await tick(); if (meanwhile) meanwhile(); else if (!told && !rnd(3)) DO.person(); C.stopAll(); await tick(); open(); },
     /** (the old host's writes after it go to the old folder) */
     async kill(changed) { let next = asItWas; asItWas = null; if (!next) { next = join(home, `${seed}-${++copies}`); cpSync(dir, next, { recursive: true }); } if (changed) for (const f of readdirSync(next, { recursive: true })) if (f.endsWith(".jsonl")) writeFileSync(join(next, f), changed(readFileSync(join(next, f), "utf8"))); dir = next; open(); },
+    /** what waits for its program goes with this host (a keeper whose program doesn't start): how many */
+    unreached() { const n = alone.steers.length; alone.steers = alone.steers.filter((x) => x.had); return n - alone.steers.length; },
     /** …or as the next one is being written into the turn */
     dies(how) { if (dies) return false; dies = how ?? ["has", "never"][rnd(2)]; },
   };
@@ -318,6 +320,8 @@ if (MANY > 1) {
   // ---- its agent ran on without the host
   for (const [words, put, end] of [["an answer", (DO) => { DO.ask(); DO.dies("never"); DO.answer(); }, "asked again"], ["what the person wrote", (DO) => { DO.dies("never"); DO.steer(); }, "given"]]) await row(`${words} that didn't get into the running turn as the host died is queued again: also where that turn ends well, and the next one's program can't be installed, over an update`, `given,${end},given`,
     async (DO, w) => { DO.person(); w.now().take(); DO.gone(); put(DO); await DO.kill(); DO.finish(); await w.tick(); await DO.update(() => {}); await DO.fails(); }, { keeps: true, of: "claude" });
+  await row("what the person wrote went into a running turn only at the next start, whose host dies too before the agent's program has it: it's given all the same", "given,given",
+    async (DO, w) => { DO.person(); w.now().take(); DO.dies("never"); DO.steer(); await DO.kill(); await new Promise((r) => setTimeout(r, 2)); if (!DO.unreached()) throw new Error("it wasn't put into the turn"); await DO.kill(); }, { keeps: true, of: "claude" });
   // (a deadline that passes between two looks at the clock: whichever they are, it's given, or the person is told)
   const all = [];
   for (let at = 1; at <= 40; at++) { const o = await order(`clock${at}`, async (DO, w) => { DO.away(1); w.now().give(); await DO.update(); reads = at; w.now().give(); await w.tick(); reads = 0; }); all.push({ at, ...o }); }

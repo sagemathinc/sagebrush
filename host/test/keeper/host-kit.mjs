@@ -76,7 +76,7 @@ export function endAll(keeper, dir) {
  *  as they stand in the end, whatever pieces they came in. */
 export function shown(events) {
   const names = new Map(), call = (id, kind) => { if (id === undefined || id === null) return id; const k = String(id).replace(/msg\d+-/g, "msg-"); return kind === "turn" ? (names.has(id) || names.set(id, `turn ${names.size + 1}`), names.get(id)) : k; };
-  const out = [], used = new Map();
+  const out = [], used = new Map(), onWay = new Set();
   // (one the host hadn't said it took when it was killed: it's said to be dropped at its start, and the page, which was told
   //  nothing, sends it again with the same id and shows it once)
   const again = new Set(events.filter((e, i) => e.method === "chat.message" && events.slice(i + 1).some((x) => x.method === "chat.message" && x.params.id === e.params.id)));
@@ -93,6 +93,12 @@ export function shown(events) {
     if (lost.has(e) || method === "chat.given") continue;
     // (the turn that has begun names it already)
     if (method === "chat.receipt" && params.state === "started" && events.some((x) => x.seq < e.seq && x.params.turn_id === params.turn_id && x.params.messages?.includes(params.id))) continue;
+    // (a message on its way as its host was killed is on its way once more: that's noted, and what its agent was asked says whether it went)
+    if (method === "chat.receipt" && !params.reason && (params.state === "queued" || params.state === "dispatching")) {
+      const ids = params.ids ?? [params.id];
+      if (ids.every((x) => onWay.has(x))) continue;
+      if (params.state === "dispatching") for (const x of ids) onWay.add(x);
+    }
     const { conversation: _c, at: _at, kept: _k, sum: _s, mark: _m, t: _t, ...p } = params;
     // (a turn is one once it has begun: a message names the one it was to begin, and one that waited begins another)
     if (method === "chat.message") delete p.turn_id; else if ("turn_id" in p) p.turn_id = call(p.turn_id, "turn");

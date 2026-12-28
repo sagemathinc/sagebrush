@@ -1682,7 +1682,11 @@ export class Chats {
       // (stopped, taken back, or begun with the next turn since)
       if (!q.some((x) => x.id === m.id)) continue;
       const read = () => { if (this.logs.get(chat) === l) this.receipt(l, { id: m.id, state: "read", turn_id: t.id }); };
-      if (!t.ended && t.steer(m.command ? m.text : this.withNote(l, m.text, m.context), read, undefined, [m.id])) {
+      // (first that it's on its way: were the host to die once more, the next asks the driver whether it went)
+      let goes = !t.ended;
+      if (goes) try { const owing = this.payOwed(l); if (owing) throw owing; l.append("chat.receipt", { id: m.id, state: "dispatching", turn_id: t.id }, true); }
+      catch (e) { goes = false; this.o.log?.(`[chats] ${chat}: a message for its turn waits (${(e as Error).message})`); }
+      if (goes && t.steer(m.command ? m.text : this.withNote(l, m.text, m.context), read, undefined, [m.id])) {
         if (q.length > 1) this.queued.set(chat, q.filter((x) => x.id !== m.id)); else this.queued.delete(chat);
         this.steered.set(chat, [...(this.steered.get(chat) ?? []), m]); this.receipt(l, { id: m.id, state: "delivered", turn_id: t.id });
       } else this.receipt(l, { id: m.id, state: "queued" });
