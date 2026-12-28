@@ -1149,6 +1149,8 @@ export function createNotebook(root, opts = {}) {
         k.reactive?.restarted();
         if (k === kernel) for (const c of cells()) markStale(c);
       });
+      // (what Stop does is known once it is ready: the cells already waiting say it too)
+      k.on("ready", () => { if (k === kernel && k.stopRestarts) for (const c of cells()) if (c.runb.textContent === "■") armStop(c, undefined, k); });
       // (a mode's library being fetched before its first run, web/lib-lazy.ts:
       // said where the user is looking, on the cells waiting for it)
       k.on("loading", (what) => {
@@ -1944,7 +1946,7 @@ export function createNotebook(root, opts = {}) {
         own.interactRun = it;
         own.el.classList.add("queued");
         runBegan(own);
-        armStop(own);
+        armStop(own, undefined, kernel);
       }
     };
     begin();
@@ -2254,7 +2256,7 @@ export function createNotebook(root, opts = {}) {
       // (and what the actions before it say of the cell meanwhile doesn't clear that: showStatus, until its own action
       // queues it)
       const scheduler = engine(), session = scheduler.session;
-      if (scheduler.busy && shownActionMode !== null && shownActionMode !== mode) { cell.waitingRun = true; cell.el.classList.add("queued"); armStop(cell); }
+      if (scheduler.busy && shownActionMode !== null && shownActionMode !== mode) { cell.waitingRun = true; cell.el.classList.add("queued"); armStop(cell, undefined, kernel); }
       // Planning itself waits behind earlier actions. A restart while waiting cancels this Run too.
       // (and it runs the texts the person sees now: `seen`)
       const pending = [...pendingCells(cell), ...editedCells(cell)], seen = seenThen ?? scheduler.seenNow();
@@ -2367,7 +2369,7 @@ export function createNotebook(root, opts = {}) {
     cell.el.classList.add("queued");
     runBegan(cell);
     setPrompt(cell, "[*]");
-    armStop(cell);
+    armStop(cell, undefined, kernel);
     let failed = false;
     let waited = 0, waitFrom = null;
     // (the language it runs in, as the page's was when it was sent: an R run's error marks its cell failed (done))
@@ -2888,7 +2890,7 @@ export function createNotebook(root, opts = {}) {
       runBegan(cell); // (queued by the reactive scheduler: its run's outputs are coming too)
       if (cell.classicPrompt !== "[*]") cell.nBefore = cell.classicPrompt;
       setPrompt(cell, "[*]");
-      armStop(cell);
+      armStop(cell, undefined, kernel);
       return;
     }
     if (st.state === "running" || st.state === "done") return; // (execCell's sink)

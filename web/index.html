@@ -97,6 +97,9 @@
   :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
   button.primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
   button.stop { color: var(--err); }
+  /* (what Stop does where it restarts Python, stop-guard.js: on the button where nothing shows its title) */
+  button.stop small { display: none; font-size: 11px; line-height: 1; }
+  @media (hover: none) { button.stop small { display: block; } }
   button[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); }
   /* (after the name: it takes what room there is, so the toolbar below never moves) */
   #status { color: var(--muted); font-size: 12px; flex: 1 1 0; min-width: 0; text-align: right; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -483,6 +486,7 @@
   html.phone .bar .sp, html.phone .bar #autorun { display: none; }
   html.phone .bar button, html.phone .bar select { flex: none; padding: 8px 12px; font-size: 15px; }
   html.phone .bar #runall, html.phone .bar #stop { flex: 1 0 auto; }
+  html.phone .bar #stop:has(small) { padding-block: 2px; } html.phone .bar #stop small { display: block; }
   /* (File and ⋯ always in view; what doesn't fit scrolls: the stale-cells button last) */
   html.phone .bar #add { order: 1; } html.phone .bar #filebtn { order: 2; } html.phone .bar #morebtn { order: 3; }
   html.phone .bar #agentbtn { display: none; }
@@ -888,6 +892,7 @@ import { RunnerWorker } from "./notebook/runner-worker.js";
 import { NativeWorker } from "./notebook/native-worker.js";
 import { RUNNER_BROWSER } from "./notebook/runner-browser.js";
 import { createRunnerPill } from "./notebook/runner-pill.js";
+import { stopWords } from "./notebook/stop-guard.js";
 const runnerPill = createRunnerPill({ mount: document.getElementById("nbline"), before: document.getElementById("status") });
 // Python runs in the runner, an opaque-origin sandboxed frame (design/runner.md),
 // where the page is cross-origin isolated (the runner hands files to the
@@ -1372,6 +1377,11 @@ function makeKernel(owner) {
       await j?.filesSent([...diskFiles, ...(sent ?? [])]);
     },
     onMessage: (m, sender) => {
+      // (whether this interpreter reaches the project's files: where it can't, the page says so before anything runs)
+      if (m.projectFilesOn !== undefined) {
+        if (sender === k.worker) { k.projectAway = m.projectFilesOn === false; runnerPill.refresh(); }
+        return true;
+      }
       // (a worker's file request onto a cocalc.ai project's files: served by its channel; from a worker without one,
       // dropped)
       if (m.fileReq !== undefined || m.fileTaken !== undefined) {
@@ -1507,6 +1517,7 @@ function makeKernel(owner) {
       reproducible: () => !REACTIVE && (current.id !== owner || nb.meta.reproducible !== false),
     });
   }
+  k.on("ready", () => { if (k === kernel) stopWords($("#stop"), k); });
   const stopRunnerInfo = LOCAL || TAURI ? () => {} : runnerPill.watch(k, w => w instanceof RunnerWorker && !w.inner);
   // (a change of the document's permissions: a narrowing reaches this interpreter at once (its epoch, stored before the
   // policy is posted; or a restart where that isn't possible: no shared memory, a change of the kind of interpreter, the
@@ -2635,6 +2646,7 @@ const showBusy = () => {
   const switching = runallBtn.hidden !== busy;
   runallBtn.hidden = busy;
   stopBtn.hidden = !busy;
+  stopWords(stopBtn, kernel); // (where Stop would restart Python, it says so first)
   // Run all is wider than Stop. Fit it before a reader can see the toolbar wrap and the cells jump.
   if (switching) fitBar?.();
 };

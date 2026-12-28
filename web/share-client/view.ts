@@ -23,6 +23,7 @@
 import { preloadSoon, preloadState, preloadStop, type PreloadTable } from "../preload";
 import { createNotebook, fromFile, MemoryStore, RunnerWorker, toIpynb, WorkerKernel } from "../notebook/index.js";
 import { RUNNER_BROWSER } from "../notebook/runner-browser.js";
+import { stopWords } from "../notebook/stop-guard.js";
 // (the workspace is web/share-client/copy.ts, a chunk fetched on the first need: types only here)
 import type { Entry, GhSource, Workspace } from "../workspace/api";
 import { seenAtLoad } from "../workspace/seen-at-load";
@@ -268,6 +269,7 @@ async function main() {
     else if (/^error: /.test(t) && !kernel.ready) { sandboxGaveUp = true; $("#status").textContent = sandboxText.failed; }
     else if ($("#status").textContent === WorkerKernel.STARTING) $("#status").textContent = before;
   });
+  kernel.on("ready", () => stopWords($("#stop") as HTMLButtonElement, kernel));
   // (a Run stops background loading starting another file; one in flight finishes)
   kernel.on("execute", preloadStop);
   let nb: any = null;

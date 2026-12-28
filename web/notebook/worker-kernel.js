@@ -812,6 +812,10 @@ export class WorkerKernel {
    * without SharedArrayBuffer, where only ending the interpreter stops a run's changes at once. */
   get sharesEpoch() { return !!this.epochShared; }
 
+  /** Whether a Stop ends this interpreter and starts another, its variables gone (no shared memory to interrupt it by);
+   * known once it is ready. */
+  get stopRestarts() { return !!this.ready && !this.interruptFlag && !this.worker?.interrupt; }
+
   // Interrupt what is running: KeyboardInterrupt in the worker (Python loops
   // and the Rust engines check a flag shared with this page), keeping every
   // variable; queued runs are skipped.  Where that is impossible (no

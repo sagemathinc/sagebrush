@@ -15,6 +15,8 @@
 //      more: waited for, and Stop works; a runner page that can't be had (or an error page in its place, or offline with
 //      the service worker): the person's own notebook runs in a plain worker, with the line that says so, which moves
 //      nothing; a shared one doesn't run.
+//   5. what an interpreter without shared memory (WebKit 27.2) can't do is said before it is asked for: Stop's words, input(),
+//      a cocalc.ai project's files; and nothing changes where memory is shared.
 //   BROWSER=firefox|webkit|chromium PLAYWRIGHT=<playwright's dir> node web/share/test-runner-engines.mjs   (CHROME=... for chromium)
 import { createRequire } from "node:module";
 import { createHash, randomBytes } from "node:crypto";
@@ -259,6 +261,84 @@ try {
     await wait(1000);
     const s = await until(p, (s) => !s.waits && /^error: /.test(s.status), 20000);
     ok(s.out === "42" && /^stale/.test(s.time) && /no shared memory/.test(s.status) && !s.waits, "a person's own notebook with an output, where the runner then fails: Run all keeps the output, still stale, and the page says why: " + J(s));
+  }));
+  // (what an interpreter that shares no memory with its frame can't do (WebKit 27.2) is said, and before it is asked for;
+  // where it shares memory, Stop interrupts and its words stay as they were)
+  const KEEPS = "Interrupt the running program (KeyboardInterrupt; variables are kept)", RESTARTS = /Python restarts and its variables will be gone/;
+  const shares = (p) => p.evaluate(() => { const k = window.shared?.kernel ?? window.sagebrush.kernel; return !!(k.interruptFlag || k.worker?.interrupt); });
+  const stopSays = (p) => p.evaluate(() => { const b = document.querySelector("#stop"), n = b.querySelector("small"), c = document.querySelector(".cell .runb"); return { title: b.title, html: b.innerHTML, note: n && n.getClientRects().length ? n.textContent : "", cell: c.title, hidden: b.hidden }; });
+  rows.push(row("Stop's words, and input()", [], async (p) => {
+    await openOwn(p);
+    await until(p, (s) => s.ready, 60000);
+    const can = await shares(p);
+    ok(can || ENGINE === "webkit", `(${ENGINE}: Stop ${can ? "interrupts" : "restarts Python"} here)`);
+    await write(p, "kept = 41\nwhile True: pass");
+    await press(p);
+    await until(p, (s) => s.waits && s.time !== "", 20000);
+    await wait(1500);
+    const said = await stopSays(p);
+    await p.setViewportSize({ width: 390, height: 800 });
+    await p.evaluate(() => document.documentElement.classList.add("phone"));
+    const phone = await p.evaluate(() => { const r = document.querySelector("#stop").getBoundingClientRect(); return { in: r.width > 0 && r.x >= 0 && r.right <= innerWidth, h: r.height, others: Math.max(...[...document.querySelectorAll(".bar #add, .bar #filebtn, .bar #morebtn")].map((b) => b.getBoundingClientRect().height)) }; });
+    const phoneSaid = await stopSays(p);
+    if (process.env.SHOTS) await p.screenshot({ path: join(process.env.SHOTS, `${ENGINE}-stop-phone.png`) });
+    await p.evaluate(() => document.documentElement.classList.remove("phone"));
+    await p.setViewportSize({ width: 1280, height: 800 });
+    if (can) ok(said.title === KEEPS && said.html === "■ Stop" && phoneSaid.html === "■ Stop" && !RESTARTS.test(said.cell), "Stop, which interrupts here, says what it said: " + J([said, phoneSaid.note]));
+    else {
+      ok(RESTARTS.test(said.title) && RESTARTS.test(said.cell) && !said.hidden, "Stop, and the cell's, say before they are pressed that Python restarts and its variables will be gone: " + J(said));
+      ok(phoneSaid.note === "Python restarts, variables gone" && phone.in && phone.h <= phone.others + 4, "...and on a phone, on the button: " + J([phoneSaid.note, phone]));
+    }
+    await p.evaluate(() => document.querySelector("#stop").click());
+    const st = await until(p, (s) => !s.waits && s.out !== "", 15000);
+    ok((can ? /KeyboardInterrupt/ : /the interpreter was restarted; variables are gone/).test(st.out), `...and so it is: ${J(st.out.slice(-100))}`);
+    await until(p, (s) => s.ready, 60000);
+    await write(p, "print(6 * 7)\nname = input('Name? ')\nprint('got', name)");
+    await press(p);
+    const s = await until(p, (s) => /EOFError/.test(s.out) || /Name\?/.test(s.out), 30000);
+    if (can) {
+      const field = await p.waitForSelector(".cell .out input", { timeout: 10000 }).catch(() => null);
+      await field?.fill("Ada");
+      await field?.press("Enter");
+      const got = await until(p, (s) => /got Ada/.test(s.out), 10000);
+      ok(/got Ada/.test(got.out), "input() asks for its line: " + J(got.out));
+    } else ok(/input\(\) can't ask for a line here: give the value in the cell instead\./.test(s.out), "input() says it can't ask here, and what to do: " + J(s.out.slice(-160)));
+  }));
+  rows.push(row("a shared notebook's Stop", [], async (p) => {
+    await openShared(p);
+    const before = await stopSays(p);
+    await press(p);
+    await until(p, (s) => s.out === "42" && s.ready, 60000);
+    const can = await shares(p), said = await stopSays(p);
+    ok(can ? J(said) === J(before) : RESTARTS.test(said.title), `a shared notebook's Stop ${can ? "says what it said" : "says Python restarts"}: ${J(said)}`);
+  }));
+  // (a notebook inside a cocalc.ai project, its session's files a stand-in: read where Python can wait for them; where it
+  // can't, the page says so before anything runs, and neither a read nor a write passes for one of the project's)
+  rows.push(row("a project's files", [], async (p, ctx) => {
+    await ctx.addInitScript(() => {
+      const calls = (window.__calls = []), stat = { name: "data.txt", isDir: false, size: 6, version: "v1" }, bytes = new TextEncoder().encode("theirs");
+      const no = (code) => async (...a) => { calls.push([code, ...a.filter((x) => typeof x === "string")]); throw { code, message: code }; };
+      window.__sagebrushProject = { projectId: "P-test", accountId: "A-test", files: {
+        list: async (d) => { calls.push(["list", d]); if (d !== "") throw { code: "NOT_FOUND", message: d }; return [stat]; },
+        stat: async (f) => { if (f !== "data.txt") throw { code: "NOT_FOUND", message: f }; return stat; },
+        read: async (f) => { calls.push(["read", f]); if (f !== "data.txt") throw { code: "NOT_FOUND", message: f }; return { bytes: bytes.slice(), version: "v1", sha256: [...new Uint8Array(await crypto.subtle.digest("SHA-256", bytes))].map((x) => x.toString(16).padStart(2, "0")).join("") }; },
+        create: no("create"), writeIfUnchanged: no("writeIfUnchanged"), rename: no("rename"), trash: no("trash"),
+      } };
+    });
+    await openOwn(p);
+    await until(p, (s) => s.ready, 60000);
+    await wait(1000);
+    const can = await shares(p), first = await shows(p), AWAY = "Python can't reach this project's files in this browser";
+    const run = async (code) => { await write(p, code); await press(p); await wait(500); return until(p, (s) => !s.waits && /AT:|Error/.test(s.out), 60000); };
+    if (!can) ok(first.line === AWAY && first.out === "", "a project's notebook, before anything runs: the page says Python can't reach the project's files here: " + J([first.line, first.out]));
+    const read = await run("print('AT:' + open('/data.txt').read())");
+    if (can) return ok(/AT:theirs/.test(read.out) && first.line === "", "a project's notebook reads the project's file, and no line: " + J([read.out, first.line]));
+    if (process.env.SHOTS) await p.screenshot({ path: join(process.env.SHOTS, `${ENGINE}-project.png`) });
+    ok(read.out.includes(`PermissionError: [Errno 13] ${AWAY}`) && !/AT:/.test(read.out), "...a read is refused in those words, not as a file that isn't there: " + J(read.out.slice(-200)));
+    const wrote = await run("import os, numpy\nopen('/tmp/x', 'w').write('mine')\nprint(open('/tmp/x').read())\nwith open('/out.txt', 'w') as f: f.write('lost')\nprint('AT:saved')");
+    const after = await p.evaluate(() => ({ calls: window.__calls.filter((c) => c[0] !== "list" && c[0] !== "read"), saved: document.querySelector("#saved").textContent }));
+    ok(/^mine/m.test(wrote.out) && wrote.out.includes(`PermissionError: [Errno 13] ${AWAY}`) && !/AT:/.test(wrote.out) && !after.calls.length && !/wrote|out\.txt/.test(after.saved), "...a write is refused too, never answered as saved, and Python's own scratch and modules work: " + J([wrote.out.slice(-200), after]));
+    ok((await shows(p)).line === AWAY, "...and the line stays");
   }));
   // (offline, with the service worker: a sandboxed frame isn't served by it, so the runner's page can't be had)
   rows.push(row("offline", [], async (p, ctx) => {

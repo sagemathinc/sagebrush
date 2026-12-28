@@ -3,6 +3,9 @@
 /** The one line shown while an interpreter runs in a plain worker because the sandbox's page couldn't be had. */
 export const PLAIN_LINE = 'Running without the sandbox (offline)';
 
+/** …and while an interpreter can't reach the files of the cocalc.ai project its notebook is in (web/worker.ts projectFiles). */
+export const AWAY_LINE = "Python can't reach this project's files in this browser";
+
 /** That line, before `before` in `mount` (else fixed at the page's corner): out of the flow, so nothing moves for it. */
 function plainLine(mount, before) {
   const line = document.createElement('span');
@@ -11,19 +14,21 @@ function plainLine(mount, before) {
   line.hidden = true;
   if (mount === document.body) line.style.cssText = 'position:fixed;bottom:4px;right:16px;z-index:999;font:12px system-ui;color:CanvasText;background:Canvas;padding:1px 6px;border-radius:4px';
   mount.insertBefore(line, before);
-  return (on) => { if (line.hidden === on) { line.hidden = !on; line.textContent = on ? PLAIN_LINE : ''; } };
+  return (text) => { if (line.textContent !== text) { line.hidden = !text; line.textContent = text; } };
 }
 
-/** Watches interpreters: the line above, always; and, behind the ?runner-info=1 flag, the No sandbox button. */
+/** Watches interpreters: the lines above, always; and, behind the ?runner-info=1 flag, the No sandbox button. */
 export function createRunnerPill({ mount = document.body, before = null, enabled = new URLSearchParams(location.search).get('runner-info') === '1' } = {}) {
   const show = plainLine(mount, before), pill = enabled ? createPill(mount) : null, observed = new Map();
   const refresh = () => {
     // (a RunnerWorker's `inner` is the plain worker it was given up for)
     const plain = [...observed].filter(([kernel, sandboxed]) => kernel.ready && kernel.worker && !sandboxed(kernel.worker));
-    show(plain.some(([kernel]) => !!(kernel.worker.raw ?? kernel.worker).frame && !!(kernel.worker.raw ?? kernel.worker).inner));
+    show(plain.some(([kernel]) => !!(kernel.worker.raw ?? kernel.worker).frame && !!(kernel.worker.raw ?? kernel.worker).inner) ? PLAIN_LINE
+      : [...observed].some(([kernel]) => kernel.projectAway) ? AWAY_LINE : '');
     pill?.(plain.length > 0);
   };
   return {
+    refresh,
     /** Observe actual ready workers, including a RunnerWorker's plain-worker fallback. */
     watch(kernel, sandboxed) {
       observed.set(kernel, sandboxed);
