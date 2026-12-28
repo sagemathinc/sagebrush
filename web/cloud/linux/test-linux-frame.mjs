@@ -52,7 +52,7 @@
 //   - the app origin can't see the guest's storage (a credential canary written in the frame).
 //   CHROME=/usr/bin/chromium bun web/cloud/linux/test-linux-frame.mjs
 import { createHmac, randomBytes } from "node:crypto";
-import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { spawn } from "node:child_process";
@@ -223,6 +223,8 @@ export async function createKernel(opts) {
     async exec(cmd, args = [], o = {}) {
       const s = [cmd, ...args].join(" ");
       // (the loop that writes to the disk: it runs for as long as Linux does)
+      // (what a disk is looked at for: the first thing of somebody's in its home, "" for none)
+      if (s.includes("-print -quit")) { F.looks = (F.looks ?? 0) + 1; if (globalThis.__noLook) throw new Error("no answer"); return { exitCode: 0, stdout: globalThis.__onDisk ?? "", stderr: "" }; }
       if (s.includes("nr_dirty")) { (F.savers ??= []).push(o.user ?? "user"); return new Promise(() => {}); }
       if (cmd === "uname") return { exitCode: 0, stdout: "aarch64\n", stderr: "" };
       if (/claude --version|\.local\/bin\/claude --version/.test(s)) return { exitCode: 0, stdout: "2.1.354 (Claude Code)\n", stderr: "" };
@@ -243,6 +245,7 @@ export async function createKernel(opts) {
         try {
           while (got.n < size) { const b = await f.read(got.n, 1 << 20); if (!b.length) break; for (let i = 0; i < b.length; i += 997) if (b[i] !== (((got.n + i) * 7 + ((got.n + i) >>> 12)) & 255)) got.wrong++; got.n += b.length; }
           got.back = await f.read(0, 10).then(() => "read", (e) => e.code);
+          if (globalThis.__unpacks) await new Promise((r) => setTimeout(r, globalThis.__unpacks));
         } catch (e) { got.code = e.code; return { exitCode: 1, stdout: "", stderr: "cp: error reading: Input/output error" }; }
         return { exitCode: 0, stdout: "codex-cli 0.177.4\n", stderr: "" };
       }
@@ -339,12 +342,15 @@ const env = { APP_ORIGIN: APP, RELAY_ORIGIN: RELAY, LINUX_ASSET_HMAC: KEY.toStri
 let serving = worker;
 // (Codex's file: its listed size, each byte known by its place; and one trouble at a time, as `trouble` says)
 const TGZ = 158903045, pieces = [];
+const bytes = (from, to) => { const b = new Uint8Array(to - from); for (let i = 0; i < b.length; i++) b[i] = ((from + i) * 7 + ((from + i) >>> 12)) & 255; return b; };
 let trouble = null;
 function tarball(req) {
   const m = /^bytes=(\d+)-(\d+)$/.exec(req.headers.get("range") ?? ""), at = Number(m?.[1]), to = Number(m?.[2]) + 1;
   pieces.push([at, to]);
   const t = trouble?.(at, to, pieces.length) ?? {};
   if (t.status) return new Response("no", { status: t.status });
+  // (32 KiB at a time, for longer than the test's limit; then the rest)
+  if (t.slow) { let n = 0; return new Response(new ReadableStream({ async pull(c) { const from = at + n * 32768, end = n++ < 8 ? from + 32768 : to; if (n > 1) await sleep(300); c.enqueue(bytes(from, end)); if (end === to) c.close(); } }), { status: 206, headers: { "content-type": "application/gzip", ...ISO } }); }
   const b = new Uint8Array((t.more ?? 0) + to - at);
   for (let i = 0; i < b.length; i++) b[i] = ((at + i) * 7 + ((at + i) >>> 12)) & 255;
   const headers = { "content-type": "application/gzip", "content-range": `bytes ${at}-${to - 1}/${TGZ}`, ...ISO };
@@ -1372,6 +1378,24 @@ try {
     ok(synced().length > then, "  ...another line where that one was: synced all the same", [then, synced().length]);
     p.kill("SIGKILL"); rmSync(dir, { recursive: true, force: true });
   }
+  // ---- what a phone's disk in IndexedDB is looked at for, in a real shell
+  {
+    const src = await Bun.file(new URL("./src/frame-client.js", import.meta.url)).text(), home = mkdtempSync(join(tmpdir(), "sb-look-")), old = new Date("2026-11-16T00:00:00Z");
+    const LOOK = new Function(`return ${/const LOOK = (`(?:[^`\\]|\\.)*`);/.exec(src)?.[1]}`)().replaceAll("/etc/skel/.bashrc", join(home, "skel"));
+    const put = (f, when = old) => { mkdirSync(join(home, "h", f, ".."), { recursive: true }); writeFileSync(join(home, "h", f), "x"); if (when) utimesSync(join(home, "h", f), when, when); };
+    writeFileSync(join(home, "skel"), "x"); utimesSync(join(home, "skel"), old, old);
+    const IMAGE = ["README", ".bashrc", ".profile", ".bash_logout"], look = async (...files) => {
+      rmSync(join(home, "h"), { recursive: true, force: true }); for (const f of IMAGE) put(f); for (const f of files) put(...[f].flat());
+      const p = spawn("bash", ["-c", LOOK], { env: { HOME: join(home, "h"), PATH: process.env.PATH }, stdio: ["ignore", "pipe", "pipe"] }); let out = ""; p.stdout.on("data", (b) => (out += b)); p.stderr.on("data", (b) => (out += `! ${b}`));
+      return new Promise((r) => p.on("close", (c) => r(`${c} ${out.trim()}`)));
+    };
+    // (55e592e2, production's first: a .part of Claude Code, and Codex's package half unpacked)
+    const none = [await look(), await look([".local/share/claude/versions/2.1.354.part", null], [".cache/codex-dl/codex.tgz", null], [".cache/codex-dl/package/vendor/x", null])];
+    ok(none.every((x) => x === "0 "), "a disk nobody used, as the image made it, or with what a broken-off installation left: nothing of anybody's", none);
+    const some = [await look(".claude/projects/-home-user/a.jsonl"), await look(".codex/sessions/2026/b.jsonl"), await look(".claude/.credentials.json"), await look(".local/share/claude/versions/2.1.354"), await look("notes.txt"), await look(["README", new Date()]), await look([".bashrc", new Date()])];
+    ok(some.every((x) => /^0 \.\/.+/.test(x)), "  ...a conversation (its chat cleared, its sign-in taken off), a sign-in, an agent that is all there, a file of the person's with an old date, a changed one of the image's: each is somebody's", some);
+    rmSync(home, { recursive: true, force: true });
+  }
   // ---- the script that takes a sign-in off, in a real shell
   {
     const src = await Bun.file(new URL("./src/frame-client.js", import.meta.url)).text(), cut = (from, to) => src.slice(src.indexOf(from), src.indexOf(to, src.indexOf(from)));
@@ -1434,6 +1458,14 @@ try {
       r = await install(id, (a) => (a === HALF ? what() : null));
       ok(r.read?.code === "EIO" && r.took === 0 && r.pieces.filter(([a]) => a >= HALF).length === 1 && r.end.includes(`${says}.`) && r.end.includes("the download stopped at 8"), `${why}: not asked again, nothing installed, and the turn says where it stopped and why`, brief(r));
     }
+    // (Claude Code's sign-in is in the terminal meanwhile, and a turn waits for it)
+    await started(118, "globalThis.__fresh = true; globalThis.__signedOut = ['claude'];");
+    const asking = await until(() => ev("__h.log.some((m) => m.status?.short === 'Claude Code: sign in') && __h.log.filter((m) => m.show).at(-1)?.show.on === true"));
+    trouble = (a) => (a === HALF ? { status: 404 } : null);
+    await turn(119, "n9", "", "hello", "codex");
+    const failed = await until(() => finished(119, "error"), 60000); await sleep(200);
+    const last = JSON.parse(await ev("JSON.stringify([__h.log.filter((m) => m.show).at(-1).show.on, __h.log.filter((m) => m.status).at(-1).status.short])"));
+    ok(asking && failed && !(await finished(118)) && last[0] === true && last[1] === "Claude Code: sign in", "one agent can't be installed while the other's sign-in is open: that stays in sight, with its own words", [asking, failed, last]);
     // (what couldn't be installed is said in the chat, with its Retry there; the terminal doesn't open over it, and its own Try
     //  again, or opening it, installs it)
     r = await install(117, (a) => (a === HALF ? { status: 404 } : null));
@@ -1448,8 +1480,12 @@ try {
     const has = (X, what) => evalIn(X, what);
     let N = await started(700, `${quick(30000)} { const real = globalThis.fetch; globalThis.fetch = (u, o) => (String(u).includes("/api/relay/token") ? new Promise((_, no) => o.signal.addEventListener("abort", () => { globalThis.__cut = true; no(o.signal.reason); })) : real(u, o)); }`);
     ok(await ends(700, "Sagebrush's site didn't answer within 30 seconds.") && await has(N.X, "__cut === true && !globalThis.__fake?.kernels"), "the site says nothing: the turn ends and says so, and nothing is started", await outcome(700));
-    N = await started(702, `${quick(180000)} globalThis.__holdKernel = new Promise((r) => { globalThis.__goKernel = r; });`);
-    ok(await ends(702, "Linux didn't start within 3 minutes."), "Linux doesn't start: the turn ends and says so", await outcome(702));
+    for (const [id, path] of [[728, "/api/relay/token"], [729, "/linux/session"]]) {
+      N = await started(id, `${quick(30000)} { const real = globalThis.fetch; globalThis.fetch = (u, o) => (String(u).includes("${path}") ? Promise.resolve(new Response(new ReadableStream({ start(c) { c.enqueue(new TextEncoder().encode("{")); } }), { status: 200 })) : real(u, o)); }`);
+      ok(await ends(id, "Sagebrush's site didn't answer within 30 seconds.") && await has(N.X, "!globalThis.__fake?.kernels"), `  ...it begins to answer, and stops in the middle (${path}): the same`, await outcome(id));
+    }
+    N = await started(702, `${quick(360000)} globalThis.__holdKernel = new Promise((r) => { globalThis.__goKernel = r; });`);
+    ok(await ends(702, "Linux didn't start within 6 minutes."), "Linux doesn't start: the turn ends and says so", await outcome(702));
     await turn(703, "n1", "", "hello");
     ok(await ends(703, "couldn't be ended") && await has(N.X, "__fake.kernels") === 1, "  ...it may come yet, so no second one is started on its disk", [await outcome(703), await has(N.X, "__fake.kernels")]);
     await evalIn(N.X, "(globalThis.__holdKernel = null, __goKernel(), true)");
@@ -1462,16 +1498,16 @@ try {
     const none = await ends(708, "Linux in this tab doesn't answer."), kills = await has(N.X, "__fake.kills");
     await evalIn(N.X, "(globalThis.__holdSpawn = null, __goSpawn(), true)");
     ok(none && await until(() => has(N.X, `__fake.kills === ${kills} + 1 && __fake.live === 0`), 3000), "Claude Code isn't started: said; and one that comes late is ended", await outcome(708));
-    N = await started(710, `${quick(120000)} globalThis.__mute = true;`);
-    ok(await ends(710, "Claude Code started, but said nothing for 2 minutes.") && await has(N.X, "__fake.live") === 0, "Claude Code started, and silent: the turn ends and says so, and that one is ended", await outcome(710));
+    N = await started(710, `${quick(240000)} globalThis.__mute = true;`);
+    ok(await ends(710, "Claude Code started, but said nothing for 4 minutes.") && await has(N.X, "__fake.live") === 0, "Claude Code started, and silent: the turn ends and says so, and that one is ended", await outcome(710));
     await evalIn(N.X, "(globalThis.__mute = false, true)"); await turn(711, "n1", "", "hello");
     ok(await until(() => finished(711, "completed"), 10000), "  ...the next message has another", await outcome(711));
     await turn(712, "n1", "", "wait"); await until(() => steerOn(712)); await sleep(2500);
     ok(!(await finished(712)), "  ...one that has answered, and then works for longer than that: left at work", await outcome(712));
     for (const [id, mute, what] of [[714, "true", "Codex started, and silent"], [716, '"turn/start"', "Codex that doesn't take the message"]]) {
-      N = await started(id, `${quick(120000)} globalThis.__mute = ${mute};`);
+      N = await started(id, `${quick(240000)} globalThis.__mute = ${mute};`);
       await turn(id + 1, "n9", "", "hello", "codex");
-      const said = await ends(id + 1, "Codex started, but said nothing for 2 minutes.");
+      const said = await ends(id + 1, "Codex started, but said nothing for 4 minutes.");
       await evalIn(N.X, "(globalThis.__mute = false, true)"); await turn(id + 50, "n9", "", "hello", "codex");
       ok(said && await until(() => finished(id + 50, "completed"), 10000), `${what}: said, and the next message has another`, [await outcome(id + 1), await outcome(id + 50)]);
     }
@@ -1481,6 +1517,15 @@ try {
     ok(await ends(721, "wasn't installed: nothing moved for 5 minutes.") && await has(N.X, "__fake.cut === true"), "nothing moves as Codex is installed: the turn ends and says so, and what ran in Linux is ended", await outcome(721));
     await evalIn(N.X, "(globalThis.__copies = false, true)"); await turn(722, "n9", "", "hello", "codex");
     ok(await until(() => finished(722, "completed"), 60000), "  ...the next message installs it", await outcome(722));
+    // (all of it is there, and it's checked and unpacked: that says nothing till it's done)
+    N = await started(730, `${quick(300000)} ${quick(900000).replaceAll("real", "real2").replace("? 20 :", "? 60 :")} globalThis.__fresh = true; globalThis.__unpacks = 2000;`);
+    await turn(731, "n9", "", "hello", "codex");
+    ok(await until(() => finished(731), 60000) && await finished(731, "completed"), "its last step takes longer than a download may stand still: waited for", await outcome(731));
+    trouble = (a) => (a === 20 * (4 << 20) ? { slow: true } : null);
+    N = await started(724, `${quick(300000)} globalThis.__fresh = true;`);
+    await turn(725, "n9", "", "hello", "codex");
+    ok(await until(() => finished(725), 60000) && await finished(725, "completed") && await has(N.X, "__fake.read.n === __fake.read.size && __fake.read.wrong === 0"), "a very slow connection, less than a piece in all that time: what comes, however little, is movement, and it's installed", await outcome(725));
+    trouble = null;
   }
   // ---- where the disk is kept, and one Linux in a browser
   {
@@ -1519,9 +1564,27 @@ try {
     await evalIn(N.X, `(() => { for (const k of Object.keys(localStorage)) if (k.startsWith("lf-chat-")) localStorage.removeItem(k); return true; })()`);
     N = await started(145, PHONE); await until(() => steerOn(145));
     ok(await kept(N.X) === '["idb","persistent",1,0]', "  ...on a phone, signed in there and its chats cleared since: still that one", await kept(N.X));
-    await evalIn(N.X, `(() => { for (const k of Object.keys(localStorage)) if (/^lf-(chat|used)-/.test(k)) localStorage.removeItem(k); return true; })()`);
+    // (as 55e592e2 leaves it, production's first: no mark of any kind, and a chat that was cleared is gone from here)
+    const unmarked = () => evalIn(N.X, `(() => { for (const k of Object.keys(localStorage)) if (/^lf-(chat|used|disk)-/.test(k)) localStorage.removeItem(k); return true; })()`);
+    const looks = () => evalIn(N.X, `JSON.stringify([__fake.looks ?? 0, __fake.kernels, __fake.stops ?? 0, (globalThis.__wrote ?? "").includes("earlier Linux")])`);
+    await unmarked();
+    N = await started(146, `${PHONE}; globalThis.__onDisk = "./.claude/projects/-home-user/a.jsonl\\n";`); await until(() => steerOn(146));
+    ok(await kept(N.X) === '["idb","persistent",1,0]' && await looks() === "[1,1,0,false]", "a phone, an agent's conversation is on the disk, its chat cleared and its sign-in taken off, and nothing here says so: the disk is looked at, and stays in use", [await kept(N.X), await looks()]);
+    await evalIn(N.X, `(() => { for (const k of Object.keys(localStorage)) if (k.startsWith("lf-chat-")) localStorage.removeItem(k); return true; })()`);
+    N = await started(147, PHONE); await until(() => steerOn(147));
+    ok(await kept(N.X) === '["idb","persistent",1,0]' && await looks() === "[0,1,0,false]", "  ...and isn't looked at again", [await kept(N.X), await looks()]);
+    await unmarked();
+    N = await started(148, `${PHONE}; globalThis.__noLook = true;`); await until(() => steerOn(148));
+    ok(await kept(N.X) === '["idb","persistent",1,0]' && await looks() === "[1,1,0,false]", "  ...it can't be looked at: in doubt, the disk stays in use", [await kept(N.X), await looks()]);
+    await unmarked();
+    N = await started(149, `${PHONE}; globalThis.__noWorkerFiles = true;`); await until(() => steerOn(149));
+    ok(await kept(N.X) === '["idb","persistent",1,0]' && await looks() === "[1,3,1,false]", "  ...nobody used it, but the file storage is refused to Linux's worker: it's opened again, and nothing is said of a new one", [await kept(N.X), await looks()]);
+    await unmarked();
+    N = await started(150, `${PHONE}; globalThis.__noStop = true;`); await until(() => finished(150));
+    ok(/couldn't be ended/.test(JSON.stringify(await outcome(150))) && await evalIn(N.X, "__fake.kernels") === 1 && JSON.parse(await kept(N.X))[3] === 0, "  ...looked at, and that Linux can't be ended: said, and no other is started", [await outcome(150), await kept(N.X)]);
+    await unmarked();
     N = await started(143, PHONE); await until(() => steerOn(143));
-    ok(await kept(N.X) === '["opfs","persistent",1,1]', "a phone's disk in IndexedDB on which no agent ever began: a new one in the file storage, and the old one is left as it is", await kept(N.X));
+    ok(await kept(N.X) === '["opfs","persistent",1,1]' && JSON.parse(await looks()).slice(0, 3).join() === "1,2,1", "a phone's disk in IndexedDB that nobody used: looked at, and ended; a new one in the file storage, and the old one is left as it is", [await kept(N.X), await looks()]);
     const told = () => evalIn(N.X, `(globalThis.__wrote ?? "").includes("earlier Linux are kept; this one is new.")`);
     ok(await told(), "  ...the terminal says so");
     N = await started(144, PHONE); await until(() => steerOn(144));

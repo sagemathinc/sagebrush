@@ -143,7 +143,7 @@ class ProvidedFs {
             const { done, value } = await r.read();
             if (done) break;
             if ((more = n + value.length > b.length)) break;
-            b.set(value, n); n += value.length; bad = 0; heard();
+            b.set(value, n); n += value.length; bad = 0; heard(); this.note(at + n);
           }
           if (more) { why = "more came than was asked for"; ctl.abort(); break; }
           if (n === b.length) return b;
@@ -160,7 +160,7 @@ class ProvidedFs {
     const packed = new ReadableStream({ pull: async (c) => {
       if (at >= this.p.size) return c.close();
       const b = await this.piece(at);
-      at += b.length; this.note(at); c.enqueue(b);
+      at += b.length; c.enqueue(b);
     } }, { highWaterMark: 0 });
     return (this.p.gzip ? packed.pipeThrough(new DecompressionStream("gzip")) : packed).getReader();
   }
@@ -430,8 +430,9 @@ function status(text, frac, short, read = false) {
   post({ status: { text: String(text).slice(0, 2000), frac: frac === null ? null : Math.max(0, Math.min(1, frac)), short: String(short ?? "").slice(0, 80) } });
 }
 const show = (on) => post({ show: { on } });
-/** (`told`: it's in a chat, as its turn's error with Retry: the terminal doesn't open over that) */
-function failed(e, told = false) { if (over || e?.message === REMOVED) return; status(`Couldn't start: ${e?.message ?? e}`, null, "couldn't start", true); show(!told); }
+/** (`told`: it's in a chat, as its turn's error with Retry: the terminal doesn't open over that, and stays where another agent's
+ *  sign-in is in it, with that one's words) */
+function failed(e, told = false) { if (over || e?.message === REMOVED) return; status(`Couldn't start: ${e?.message ?? e}`, null, "couldn't start", true); if (told && signing) signing.ask(); else show(!told); }
 
 // ---- the relay token and the asset session (as /linux/'s page): the site mints both for a signed-in, eligible account,
 // and says where the relay is
@@ -446,8 +447,9 @@ let over = null;
 const relayToken = () => (over ? Promise.reject(new Error(over)) : askSite()).catch((e) => { if (ENDS.has(e?.message)) turnedOff(e.message); throw e; });
 // Nothing a message waits for is waited for without end, or without a word (but the person's own sign-in, and another chat's
 // turn, which say so): the site's answer; the SDK's files; the browser's storage; Linux, there; a small thing done in it; nothing
-// moving as an agent is installed (its last step reads all of it, on a slow phone); an agent's first word, which needs no network.
-const SITE_MS = 30_000, FILES_MS = 90_000, START_MS = 180_000, QUICK_MS = 60_000, INSTALL_MS = 300_000, FIRST_MS = 120_000;
+// moving as an agent is installed, and its last step, which reads all of it and says nothing till it's done; an agent's first word,
+// which needs no network. Each is far more than a slow phone or line was seen to take: work that goes on isn't to be ended.
+const SITE_MS = 30_000, FILES_MS = 90_000, START_MS = 360_000, QUICK_MS = 60_000, INSTALL_MS = 300_000, LAST_MS = 900_000, FIRST_MS = 240_000;
 /** `f` once the page has been awake for `ms` (a locked phone stops it: by the clock, all would be over as it wakes). Gives what
  *  calls it off. */
 const after = (ms, f) => { let n = 0; const t = setInterval(() => { if (++n < 60) return; clearInterval(t); f(); }, ms / 60); return () => clearInterval(t); };
@@ -458,14 +460,15 @@ const soon = (p) => inTime(p, QUICK_MS, DEAF);
 const itsFiles = (p) => inTime(p, FILES_MS, "Linux's files didn't arrive within 90 seconds. Look at your connection, then try again.");
 /** A program just started, or an error; one that comes later is ended. */
 const begun = (p, ms, words) => inTime(p, ms, words, () => void p.then((x) => x.kill("SIGKILL"), () => {}));
-const SILENT = (name) => `${name} started, but said nothing for 2 minutes. Try again, or reload this page first.`;
-const siteSays = (url, o) => { const c = new AbortController(); return inTime(fetch(url, { ...o, signal: c.signal }), SITE_MS, "Sagebrush's site didn't answer within 30 seconds. Look at your connection, then try again.", () => c.abort()); };
+const SILENT = (name) => `${name} started, but said nothing for 4 minutes. Try again, or reload this page first.`;
+/** The site's answer, all of it: a body that stops in the middle is no answer either. */
+const siteSays = (url, o) => { const c = new AbortController(); return inTime(fetch(url, { ...o, signal: c.signal }).then(async (r) => ({ ok: r.ok, status: r.status, text: await r.text() })), SITE_MS, "Sagebrush's site didn't answer within 30 seconds. Look at your connection, then try again.", () => c.abort()); };
 async function askSite() {
   const r = await siteSays(APP + "/api/relay/token", { method: "POST", credentials: "include" });
   if (r.status === 401) throw new Error(whose ? OUT : FIRST);
   if (r.status === 403) throw new Error(OFF);
   if (!r.ok) throw new Error(`The relay token: HTTP ${r.status}.`);
-  const { pass, ...t } = await r.json();
+  const { pass, ...t } = JSON.parse(r.text);
   if (!t.relay) throw new Error(OFF);
   // (only the relay this origin was deployed for, which is also the only one its policy lets through; and a token that can
   //  be a subprotocol's name, or the WebSocket couldn't be made)
@@ -691,16 +694,23 @@ async function diskPlace(uk, name) {
   if (madeInFiles(name)) { if (files) return "opfs"; throw new Error(LOST_DISK); }
   if (!files) return "idb";
   // (a phone's page hasn't the memory to install an agent on a disk in IndexedDB, and was ended by the phone in the middle of it: one
-  //  on which no agent has ever begun a conversation is passed over there. It stays as it is)
+  //  that nobody has used is passed over there, and stays as it is. Where nothing here says that it was used, it's looked at: an
+  //  earlier page kept no mark, and a chat that was cleared left none)
   if (!(await uk.dataDiskInfo({ name, backend: "idb" })).exists) return "opfs";
-  return (passedOver = onPhone() && !everUsed(name)) ? "opfs" : "idb";
+  return onPhone() && !everUsed(name) ? "look" : "idb";
 }
+/** What there is in the home of a Linux that somebody used, or an agent was installed in: its first file that the image didn't bring
+ *  as it is. An installation that broke off leaves only parts of an agent. */
+const LOOK = `cd ~ && find . \\( -path ./.cache/codex-dl -o -path './.local/share/claude/versions/*.part' \\) -prune -o ! -type d \\( -newer /etc/skel/.bashrc -o ! \\( -path ./README -o -path ./.bashrc -o -path ./.profile -o -path ./.bash_logout \\) \\) -print -quit`;
+/** Whether it's certain that nobody has used it: no answer, or a doubt, is no. */
+const unused = async (vm) => { const r = await soon(vm.exec("bash", ["-c", LOOK])).catch(() => null); return r?.exitCode === 0 && !r.stdout.trim() && !r.stderr.trim(); };
 /** An earlier disk of this phone's was passed over as this Linux was made: said in the terminal. */
 let passedOver = false;
-/** Whether an agent was signed in on this account's disk here (marked then, and a chat cleared later leaves the mark), or has begun
- *  a conversation. */
+/** Whether it is known here that this account's disk was used: marked as an agent is signed in, or as the disk was looked at (a chat
+ *  cleared later leaves the mark), or an agent has begun a conversation. */
 const USED_KEY = (name) => `lf-used-${name}`;
 const everUsed = (name) => !!localStorage.getItem(USED_KEY(name)) || Object.keys(localStorage).some((k) => { const c = k.startsWith("lf-chat-") && chatOf(k.slice(8)); return !!(c && (c.claudeStarted || c.codexThread)); });
+const markUsed = (name) => { try { localStorage.setItem(USED_KEY(name), "1"); } catch {} };
 const FILES_KEY = (name) => `lf-disk-${name}`;
 const madeInFiles = (name) => { try { return localStorage.getItem(FILES_KEY(name)) === "opfs"; } catch { return false; } };
 const madeThere = (name) => { try { localStorage.setItem(FILES_KEY(name), "opfs"); } catch {} };
@@ -743,7 +753,7 @@ const mark = (k) => (T[k] = ((performance.now() - T.t0) / 1000).toFixed(1));
 // (not while something is being taken out of this browser: after it)
 const bootLinux = async () => { while (removing) await removing; return startLinux(); };
 /** A Linux that isn't there in time: said. Should it come later, it is ended, and till then no other has the disk. */
-const intoTime = (late) => inTime(late, START_MS, "Linux didn't start within 3 minutes. Reload this page to try again; closing other tabs and apps gives it more memory.", () => {
+const intoTime = (late) => inTime(late, START_MS, "Linux didn't start within 6 minutes. Try again; closing other tabs and apps gives it more memory. If that doesn't help, reload this page.", () => {
   unended = true;
   void late.then((vm) => vm.stop(), () => {}).then(() => { unended = false; if (!machine && !linux) letDiskGo(); }, (e) => console.warn("Linux wasn't ended:", e));
 });
@@ -798,10 +808,18 @@ function startLinux() {
         disks: [{ kind: "data", template: "bundled", mode: "persistent", name: disk, backend }],
         net: { kind: "net", backend: { kind: "wisp", servers: [NOWHERE] } },
       })));
-      let place = await inTime(diskPlace(uk, disk), QUICK_MS, "This browser's private storage, where Linux's disk is, doesn't answer. Reload this page, or start the browser anew.");
+      const place = await inTime(diskPlace(uk, disk), QUICK_MS, "This browser's private storage, where Linux's disk is, doesn't answer. Reload this page, or start the browser anew.");
+      let files = place === "opfs";
+      if (place === "look") {
+        vm = await start("idb");
+        files = await unused(vm);
+        if (files) { await soon(vm.stop()).catch(() => { unended = true; throw new Error(STUCK); }); vm = null; }
+        else markUsed(disk);
+      }
       // (the file storage answers here, and yet a worker isn't let use it: as where there is none)
-      vm = await start(place).catch((e) => { if (place !== "opfs" || !/OpfsUnavailable/.test(`${e?.name} ${e?.message}`)) throw e; if (madeInFiles(disk)) throw new Error(LOST_DISK); return start(place = "idb"); });
-      if (place === "opfs") madeThere(disk);
+      if (files) vm = await start("opfs").catch((e) => { if (!/OpfsUnavailable/.test(`${e?.name} ${e?.message}`)) throw e; if (madeInFiles(disk)) throw new Error(LOST_DISK); return null; });
+      if (files && vm) { madeThere(disk); passedOver = place === "look"; }
+      vm ??= await start("idb");
     } catch (err) {
       if (/DataDiskFormatError|saved data disk is/.test(`${err?.name} ${err?.message}`)) throw new Error("Your saved Linux disk is from another version of this page.");
       throw err;
@@ -913,6 +931,7 @@ async function leave() {
     //  written too)
     stopAll();
     for (const me of [...live]) killClaude(me);
+    // (not written this time: Linux stays, without what was at work, and the page says so)
     if (!(await machine.sync({ timeout: 15000 }))) return false;
   }
   stopAll();
@@ -1094,10 +1113,11 @@ function ensureAgent(id, t) {
     const stop = new AbortController();
     let off, was;
     const v = await new Promise((yes, no) => {
-      // (the words alone, "trying again", are no move)
-      const moves = (frac) => { if (off && frac === was) return; was = frac; off?.(); off = after(INSTALL_MS, () => { no(new Error(`${agent.product} wasn't installed: nothing moved for 5 minutes. Look at your connection, then try again, or reload this page first.`)); stop.abort(); }); };
+      // (the words alone, "trying again", are no move; what comes is, however little: the page is told as the words change)
+      let said;
+      const moves = (frac, ms = INSTALL_MS) => { if (off && frac === was) return; was = frac; off?.(); off = after(ms, () => { no(new Error(`${agent.product} wasn't installed: nothing moved for ${ms / 60_000} minutes. Look at your connection, then try again, or reload this page first.`)); stop.abort(); }); };
       moves();
-      agent.install(vm, (frac, what, label) => (moves(frac), label ? status(label, 0.2, label.replace(/…$/, "").toLowerCase()) : status(`${agent.installing} ${what}`, frac, `installing ${agent.product}`)), stop.signal).then(yes, no);
+      agent.install(vm, (frac, what, label) => { moves(frac, what === "installing" ? LAST_MS : INSTALL_MS); if (label) return status(label, 0.2, label.replace(/…$/, "").toLowerCase()); if (what !== said) status(`${agent.installing} ${said = what}`, frac, `installing ${agent.product}`); }, stop.signal).then(yes, no);
     }).finally(() => off());
     if (v.exitCode !== 0) throw new Error(`${agent.product} didn't install: ${(v.stderr || v.stdout).trim().slice(-300)}`);
     if (broken === id) broken = null;
@@ -1122,7 +1142,7 @@ function ensureAgent(id, t) {
       if (!signing) { signing = { id, ask, run }; await terminal(vm, agent.terminal, agent.env); ask(); }
       await nap();
     }
-    try { localStorage.setItem(USED_KEY(await diskName()), "1"); } catch {}
+    markUsed(await diskName());
     // (the terminal back to a shell before another agent's sign-in may take it)
     if (signing?.run === run) { await terminal(vm, "exec bash -l", {}); signing = null; wakeSignIns(); }
     if (!signing) {

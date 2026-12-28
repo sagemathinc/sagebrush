@@ -31,19 +31,25 @@ const port = await startServe(() => (server = spawn("python3", [join(here, "..",
 const PROD = "https://sagebrush.space";
 // (asked: what the frames were given, "TAB words"; frame: each its tab's, told by the page's own ?t=)
 const site = { asked: [], keeps: false };
-// (the stand-in: answers a turn "frame: " and its words, but one that begins with "wait"; asked to leave, says so, or that it can't)
+// (the stand-in: answers a turn "frame: " and its words, but one that begins with "wait"; asked to leave, says so, or that it can't: "stopped", after
+//  its turns were)
 const SPEAKS = `<!doctype html><script>
-const heard = (text) => fetch("/said?" + encodeURIComponent(text)).then((r) => r.text()).catch(() => "");
+const at = new Map(), heard = (text) => fetch("/said?" + encodeURIComponent(text)).then((r) => r.text()).catch(() => "");
 addEventListener("message", (e) => { const p = e.ports[0]; if (!p) return; p.postMessage({ tells: { steers: true } }); p.postMessage({ ready: { v: 1, claude: "2.1.354", codex: "0.177.4" } });
   p.onmessage = async ({ data: { turn: t, leave, terminal, interrupt } }) => {
     if (terminal) return void heard("terminal");
     if (interrupt) return void heard("interrupt");
-    if (leave) { const ok = (await heard("leave")) !== "keep"; return p.postMessage({ left: { ok } }); }
+    if (leave) {
+      const how = await heard("leave");
+      if (how === "stopped") for (const [id, say] of at) { at.delete(id); say({ type: "turn_finished", outcome: "interrupted" }); }
+      return p.postMessage({ left: { ok: how === "ok" } });
+    }
     if (!t) return;
     void heard(t.agent + ": " + t.prompt);
     const say = (draft) => p.postMessage({ event: { turn: t.id, draft } });
     say({ type: "turn_started" });
     if (!t.prompt.startsWith("wait")) { say({ type: "message_revised", message: "m", revision: 1 }); say({ type: "text_delta", message: "m", revision: 1, text: "frame: " + t.prompt }); say({ type: "turn_finished", outcome: "completed" }); }
+    else at.set(t.id, say);
   }; });
 parent.postMessage({ hello: { v: 1 } }, "*");
 </` + `script>`;
@@ -64,7 +70,7 @@ try {
     if (u.origin === "https://linux.sagebrush.space") {
       const said = u.pathname === "/said" ? decodeURIComponent(u.search.slice(1)) : u.pathname;
       site.asked.push(said);
-      return give(200, u.pathname === "/said" ? "text/plain" : "text/html", u.pathname === "/said" ? (said === "leave" && site.keeps ? "keep" : "ok") : SPEAKS, { "cross-origin-embedder-policy": "require-corp", "cross-origin-resource-policy": "cross-origin" });
+      return give(200, u.pathname === "/said" ? "text/plain" : "text/html", u.pathname === "/said" ? (said === "leave" && site.keeps || "ok") : SPEAKS, { "cross-origin-embedder-policy": "require-corp", "cross-origin-resource-policy": "cross-origin" });
     }
     if (u.origin !== PROD) return send("Fetch.failRequest", { requestId, errorReason: "BlockedByClient" });
     if (u.pathname === "/api/share/me") return json(200, { account_id: "a", name: "Person a", email: "a@example.com" });
@@ -165,11 +171,20 @@ try {
   ok("LT-cancel", (await B.at()).hint === HINT && !site.asked.includes("leave") && (await A.at()).frame, "...Cancel: they work on");
 
   // ---- its disk can't be written; it doesn't answer: nothing taken
-  site.keeps = true;
+  await B.press("send-hint-act"); await B.until(`!!document.getElementById('lp-tab')?.open`, 6000);
+  await A.chat(); await A.say("wait, begun since"); await given("codex: wait, begun since");
+  await B.ev(`(document.getElementById("lp-tab").dataset.first = "1", true)`); await B.answer(true);
+  ok("LT-since", await B.until(`!!document.getElementById('lp-tab')?.open && !document.getElementById('lp-tab').dataset.first`, 6000) && !site.asked.includes("leave"), "another began while the question stood: the yes was for the others, so it's asked again, and nothing is stopped", brief(await B.at()));
+  await B.answer(false); await sleep(300);
+  site.keeps = "keep";
   await B.press("send-hint-act"); await B.until(`!!document.getElementById('lp-tab')?.open`, 6000); await B.answer(true);
-  ok("LT-kept", await given("leave") && await B.until(`document.body.innerText.includes("The other tab couldn't save Linux's disk, so Linux stays there.")`, 6000) && (await B.at()).hint === HINT && !(await B.at()).frame && (await A.at()).frame && !(await A.at()).hint, "its disk can't be written: Linux stays there, and that is said", [brief(await B.at()), brief(await A.at())]);
-  await A.say("on it goes");
+  ok("LT-kept", await given("leave") && await B.until(`document.body.innerText.includes("The other tab couldn't save Linux's disk, so Linux stays there.") && !/stopped there/.test(document.body.innerText)`, 6000) && (await B.at()).hint === HINT && !(await B.at()).frame && (await A.at()).frame && !(await A.at()).hint, "its disk can't be written: Linux stays there, and that is said", [brief(await B.at()), brief(await A.at())]);
+  await A.chat(); await A.say("on it goes");
   ok("LT-kept-on", await given("codex: on it goes"), "  ...and that tab goes on as before");
+  site.keeps = "stopped"; site.asked.length = 0;
+  await B.press("send-hint-act"); await B.until(`!!document.getElementById('lp-tab')?.open`, 6000); await B.answer(true);
+  ok("LT-kept-stopped", await given("leave") && await B.until(`/couldn't save Linux's disk, so Linux stays there\\. (Claude and Codex|Codex and Claude) were stopped there: press Retry in that tab\\./.test(document.body.innerText)`, 6000) && (await A.at()).frame && !(await B.at()).frame, "saved once, but not after the agents were stopped: Linux stays there, and that they were stopped is said", [brief(await B.at()), brief(await A.at())]);
+  await A.chat(); await A.say("wait again"); await given("codex: wait again");
   site.keeps = false; site.asked.length = 0;
   await A.ev(`(window.__post = BroadcastChannel.prototype.postMessage, BroadcastChannel.prototype.postMessage = function (m) { if (this.name !== "sagebrush-linux-tab") return window.__post.call(this, m); }, true)`);
   await B.press("send-hint-act");
@@ -191,6 +206,16 @@ try {
   site.asked.length = 0;
   await A.press("lp-term-btn"); await A.until(`!!document.getElementById('lp-tab')?.open`, 3000); await A.answer(true);
   ok("LT-back", await given("terminal", 9000) && site.asked.includes("leave") && (await A.at()).panel && await hint(B), "and back, from >_: no agent at work, so it isn't asked twice, and the terminal is shown", [site.asked, brief(await A.at())]);
+
+  // ---- a tab that only waits is put to sleep, as a phone does, and the one that has it is loaded again
+  await B.ev(`(window.__ticks = 0, setInterval(() => window.__ticks++, 50), true)`);
+  await B.send("Emulation.setFocusEmulationEnabled", { enabled: false }); await A.send("Page.bringToFront"); await sleep(300);
+  await B.send("Page.setWebLifecycleState", { state: "frozen" }); await sleep(300);
+  const t0 = await B.ev("window.__ticks"); await sleep(600); const asleep = t0 === await B.ev("window.__ticks");
+  await A.load(); await A.chat(); site.asked.length = 0; await A.say("after the reload");
+  ok("LT-asleep", asleep && await given("codex: after the reload") && !(await A.at()).hint, "a tab asleep that waited for Linux doesn't hold it: loaded again, the one that had it has it at once", [asleep, site.asked, brief(await A.at())]);
+  await B.send("Page.setWebLifecycleState", { state: "active" }); await B.send("Emulation.setFocusEmulationEnabled", { enabled: true });
+  ok("LT-awake", await hint(B), "  ...awake again, that one says where Linux is", brief(await B.at()));
 
   // ---- the tab that has it goes; then both at the same moment
   await A.send("Page.navigate", { url: "about:blank" });

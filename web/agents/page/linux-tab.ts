@@ -11,7 +11,8 @@
 // "Use it here": the tab that has it is asked over a channel. It says first which agents are at work there, and the person is
 // asked before any is stopped. Then its disk is written, its Linux ended, its frame taken away, its lock let go of, and
 // this tab takes that. A tab that doesn't answer (a phone's in the background, say), or whose disk can't be written, keeps
-// Linux: nothing is ever taken from it, and that is said.
+// Linux: it is never taken from it, and that is said. (The disk is written before the agents are stopped and again after: where
+// only the second fails, they were stopped all the same, and that is said too.)
 //
 // Whose Linux it is is part of the lock's name and of every message: a tab of another account is never asked, or answers.
 import { ownerNow } from "../../workspace/hostlink/sign-out";
@@ -25,37 +26,46 @@ import { uiNext } from "./ui-flag";
 
 export const ELSEWHERE = "Linux is open in another tab of this browser.";
 const SILENT = "The other tab doesn't answer. Close it, or go to it, then press Use it here again.";
-const KEPT = "The other tab couldn't save Linux's disk, so Linux stays there.";
+const kept = (stopped: string[]) => `The other tab couldn't save Linux's disk, so Linux stays there.${stopped.length ? ` ${stopped.join(" and ")} ${stopped.length > 1 ? "were" : "was"} stopped there: press Retry in that tab.` : ""}`;
 /** How long the other tab may take to say it has heard; then, to write its disk and end its Linux. */
 const HEAR_MS = 5000, GIVE_MS = 50_000;
 const CHANNEL = "sagebrush-linux-tab";
 
 const whose = () => ownerNow() ?? "";
 const lockOf = (of: string) => `sagebrush-linux-tab:${of}`;
-type Ask = { ask: string; of: string; what: "who" | "give" | "stop" };
-type Said = { to: string; working?: string[]; got?: true; gave?: boolean };
+/** (chats: those at work that the person said may be stopped) */
+type Ask = { ask: string; of: string; what: "who" | "give" | "stop"; chats?: string[] };
+/** (working, chats: the agents at work, by name, and their chats; stopped: those that were, though Linux stays) */
+type Said = { to: string; working?: string[]; chats?: string[]; got?: true; gave?: boolean; stopped?: string[] };
 const chan = typeof BroadcastChannel === "undefined" || !uiNext() ? null : new BroadcastChannel(CHANNEL);
 
 let letGo: (() => void) | null = null, mine = "";
 /** Whether this tab has it. */
 export const hasLinux = () => !!letGo;
 
-/** This tab is to have Linux: whether it does. (Waited for a moment: the tab before may be letting go of it just now.) */
-export function claimLinux(): Promise<boolean> {
-  if (letGo) return Promise.resolve(true);
+/** This tab is to have Linux: whether it does. (Tried for a second: the tab before may be letting go of it just now. Never
+ *  queued for: a tab that is put to sleep while it waits in a queue is given the lock all the same, and can't let go of it.) */
+export async function claimLinux(): Promise<boolean> {
   const of = whose();
-  return new Promise((resolve) => {
-    navigator.locks.request(lockOf(of), { signal: AbortSignal.timeout(1000) }, () => {
-      mine = of;
-      const held = new Promise<void>((r) => { letGo = r; });
-      set(false);
-      chan?.postMessage({ changed: of });
-      resolve(true);
-      return held;
-      // (or this tab has it by now, asked for twice at once)
-    }).catch(() => { if (letGo) return resolve(true); set(true); resolve(false); });
-  });
+  for (let i = 0; i <= 10; i++) {
+    if (i) await new Promise((r) => setTimeout(r, 100));
+    if (letGo) return true;
+    if (await take(of)) { set(false); chan?.postMessage({ changed: of }); return true; }
+  }
+  // (or this tab has it by now, asked for twice at once)
+  if (letGo) return true;
+  set(true);
+  return false;
 }
+const take = (of: string) => new Promise<boolean>((resolve) => {
+  navigator.locks.request(lockOf(of), { ifAvailable: true }, (lock) => {
+    if (!lock) return resolve(false);
+    mine = of;
+    const held = new Promise<void>((r) => { letGo = r; });
+    resolve(true);
+    return held;
+  }).catch(() => resolve(false));
+});
 /** Its frame is gone from this tab. */
 export function dropLinux() {
   if (!letGo) return;
@@ -67,10 +77,9 @@ function drawn() { renderComposer(); renderHeader(); renderConn(); }
 let goesOn: () => void = () => {};
 /** What waits in this tab's chats goes on (page/linux-may.ts). */
 export const onFree = (f: () => void) => { goesOn = f; };
-let watching = false;
+let watching: ReturnType<typeof setInterval> | undefined;
 function set(on: boolean) {
   if (!uiNext()) return;
-  // (also when it was so before: it may have gone from one tab to the next, and the watch ended between the two)
   if (on) watch();
   if (linuxElsewhere === on) return;
   setLinuxElsewhere(on);
@@ -78,11 +87,9 @@ function set(on: boolean) {
   // (that tab may only be loading again: a moment later)
   if (!on && !letGo) setTimeout(() => { if (!linuxElsewhere) goesOn(); }, 3000);
 }
-/** Told as the tab that has it lets go of it, however that comes (it was closed, it crashed). */
+/** While another tab has it: looked at every 2 seconds, for that tab may go without a word (it was closed, it crashed). */
 function watch() {
-  if (watching) return;
-  watching = true;
-  void navigator.locks.request(lockOf(whose()), { mode: "shared" }, () => {}).then(() => { watching = false; return look(); }, () => { watching = false; });
+  watching ??= setInterval(() => { if (linuxElsewhere) return void look(); clearInterval(watching); watching = undefined; }, 2000);
 }
 /** Whether another tab has it, as it is now. */
 export async function look() {
@@ -94,14 +101,15 @@ export async function look() {
 
 // ---- the tab that has it
 /** The agents at work here, by their short names. */
-const atWork = () => [...new Set((linuxClaude?.running?.() ?? []).map((id) => linuxClaude?.agentOf(id)?.short ?? "An agent"))];
+const chatsAtWork = () => linuxClaude?.running?.() ?? [];
+const namesOf = (chats: string[]) => [...new Set(chats.map((id) => linuxClaude?.agentOf(id)?.short ?? "An agent"))];
 let giving = false;
-async function heard({ ask, of, what }: Ask) {
+async function heard({ ask, of, what, chats }: Ask) {
   if (!letGo || giving || of !== mine) return;
   const say = (m: Omit<Said, "to">) => chan!.postMessage({ to: ask, ...m });
-  const working = atWork();
-  // (one that began since the person was asked: said, and nothing ended)
-  if (what === "who" || (what === "give" && working.length)) return say({ working });
+  const working = chatsAtWork();
+  // (one that began since the person was asked: said, and nothing ended. What they said yes to is these chats' agents only)
+  if (what === "who" || working.some((id) => what === "give" || (chats && !chats.includes(id)))) return say({ working: namesOf(working), chats: working });
   say({ got: true });
   // (nothing begins here meanwhile)
   giving = true;
@@ -111,19 +119,20 @@ async function heard({ ask, of, what }: Ask) {
   try { gave = (await linuxClaude?.leave?.()) ?? true; } catch (e) { console.warn("Linux didn't leave:", e); } finally { giving = false; }
   if (gave) { dropLinux(); toast("Linux is open in another tab now.", 6000); }
   else { set(false); linuxClaude?.release?.(); }
-  say({ gave });
+  const still = chatsAtWork(), stopped = gave ? [] : namesOf(working.filter((id) => !still.includes(id)));
+  say({ gave, ...(stopped.length ? { stopped } : {}) });
 }
 
 // ---- the tab that is to have it
 const answers = new Map<string, (m: Said) => void>();
 /** What the tab that has it says to that (null: nothing, in time). */
-function ask(what: Ask["what"]): Promise<Said | null> {
+function ask(what: Ask["what"], chats?: string[]): Promise<Said | null> {
   const id = crypto.randomUUID();
   return new Promise((resolve) => {
     const end = (m: Said | null) => { clearTimeout(t); answers.delete(id); resolve(m); };
     let t = setTimeout(end, HEAR_MS, null);
     answers.set(id, (m) => { if (!m.got) return end(m); clearTimeout(t); t = setTimeout(end, GIVE_MS, null); });
-    chan!.postMessage({ ask: id, of: whose(), what } satisfies Ask);
+    chan!.postMessage({ ask: id, of: whose(), what, ...(chats ? { chats } : {}) } satisfies Ask);
   });
 }
 /** Asked of the person, the page behind it: true for yes. */
@@ -153,10 +162,10 @@ export async function useLinuxHere(): Promise<boolean> {
       while (m && m.gave === undefined) {
         const w = m.working ?? [];
         if (w.length && !(await sure(`${w.join(" and ")} ${w.length > 1 ? "are" : "is"} at work in the other tab. Using Linux here stops ${w.length > 1 ? "them" : "it"}, in the middle of what ${w.length > 1 ? "they're" : "it's"} doing.`, "Stop and use it here"))) return false;
-        m = await ask(w.length ? "stop" : "give");
+        m = await (w.length ? ask("stop", m.chats) : ask("give"));
       }
       // (it may have been closed meanwhile: then it's free)
-      if (!m?.gave) { await look(); if (linuxElsewhere) no = m ? KEPT : SILENT; }
+      if (!m?.gave) { await look(); if (linuxElsewhere) no = m ? kept(m.stopped ?? []) : SILENT; }
     }
     // (another tab may have been quicker)
     if (!no && !(await claimLinux())) no = ELSEWHERE;
