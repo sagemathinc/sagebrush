@@ -98,6 +98,27 @@ const rawTextOfMsg = (m: any): string => (typeof m?.content === "string" ? m.con
 const textOfMsg = (m: any) => rawTextOfMsg(m).trim();
 const ROW: Record<string, string> = { ls: "Listed", read: "Read", write: "Wrote", edit: "Edited", run: "Ran", ask_person: "Asked you", withdraw_question: "Took back a question" };
 
+/** How much of a conversation another model is given, in characters: half as many as its context has tokens (it has room
+ *  for its instructions, the new message and a reply beside that in any language), as much as a session keeps at most;
+ *  and so much where the context isn't known. */
+const HANDOVER_MIN = 16_000;
+export const handoverRoom = (context: number | undefined) => Math.min(240_000, Math.max(HANDOVER_MIN, Math.floor((context ?? 0) / 2)));
+/** What of a line that's shortened stays: its beginning and its end, so much of each. */
+const SHORT_END = 400;
+/** The lines of a handover, whole if they fit. If not: the answers are shortened, the oldest first, then what was asked,
+ *  then the oldest are left out; the last of the person's messages stays whole whatever it takes. */
+export function fitLines(lines: string[], room: number): string {
+  const out: (string | null)[] = [...lines], last = lines.findLastIndex((l) => l.startsWith("Person: "));
+  let size = lines.reduce((n, l) => n + l.length + 2, -2), left = false;
+  const put = (i: number, l: string | null) => { size += l === null ? -out[i]!.length - 2 : l.length - out[i]!.length; out[i] = l; };
+  for (const answers of [true, false]) for (let i = 0; i < out.length && size > room; i++) {
+    const l = out[i]!, cut = l.length - 2 * SHORT_END;
+    if (l.startsWith("Agent: ") === answers && i !== last && cut > 100) put(i, `${l.slice(0, SHORT_END).replace(/[\ud800-\udbff]$/, "")} [… ${cut} characters left out …] ${l.slice(-SHORT_END).replace(/^[\udc00-\udfff]/, "")}`);
+  }
+  for (let i = 0; i < out.length && size > room; i++) if (i !== last) { put(i, null); left = true; }
+  return (left ? "(earlier parts left out)\n" : "") + out.filter((l) => l !== null).join("\n\n");
+}
+
 const HANDOVER_HEAD = "[Earlier in this conversation (another model), for context only: answer only the new message below.\n";
 const HANDOVER_SPLIT = "\n\nThe person's new message:\n";
 /** A note of the person's time where the host puts one: a paragraph of its own at the end of a message (several that came
@@ -108,8 +129,8 @@ const FILES_LINE = /\n\nFiles created or changed in this conversation: ([^\n]*)\
 /** A transcript handed to another model: the person's messages (their steers too), the final answers, and the files its
  *  tools wrote, never the tool calls (a model takes those for its own: a tool call written as text included). The
  *  harness's own nudges are left out, matched exactly, never a person's words that happen to start the same way. A
- *  handover handed on again (a second switch) keeps what it carried. */
-export function handoverOf(msgs: AgentMessage[], tools: Map<string, Set<string>> = new Map([["write", new Set(["path", "content", "expected_revision"])], ["edit", new Set(["path", "old_string", "new_string", "expected_revision"])]])): string {
+ *  handover handed on again (a second switch) keeps what it carried. `room`: how much of it, in characters (fitLines). */
+export function handoverOf(msgs: AgentMessage[], room = HANDOVER_MIN, tools: Map<string, Set<string>> = new Map([["write", new Set(["path", "content", "expected_revision"])], ["edit", new Set(["path", "old_string", "new_string", "expected_revision"])]])): string {
   const lines: string[] = [], files = new Set<string>();
   const ok = new Set(msgs.filter((m: any) => m?.role === "toolResult" && !m.isError).map((m: any) => m.toolCallId));
   const list = msgs as any[];
@@ -126,26 +147,26 @@ export function handoverOf(msgs: AgentMessage[], tools: Map<string, Set<string>>
       if (t === CUT_NUDGE) { joining = lines.at(-1)?.startsWith("Agent: ") ?? false; continue; }
       if (t && t !== EMPTY_NUDGE) joining = false;
       if (!t || t === EMPTY_NUDGE || t === LAST_REPLY || t.startsWith(TEXT_CALL_NUDGE)) continue;
-      if (t.startsWith(TOLD_PREFIX)) { const s = t.slice(TOLD_PREFIX.length); if (s) lines.push(`Not the person: ${s.slice(0, 4000)}`); continue; }
-      if (t.startsWith(STEER_PREFIX)) { const s = withoutCutLine(t.slice(STEER_PREFIX.length)); if (s) lines.push(`Person: ${s.slice(0, 4000)}`); continue; }
+      if (t.startsWith(TOLD_PREFIX)) { const s = t.slice(TOLD_PREFIX.length); if (s) lines.push(`Not the person: ${s}`); continue; }
+      if (t.startsWith(STEER_PREFIX)) { const s = withoutCutLine(t.slice(STEER_PREFIX.length)); if (s) lines.push(`Person: ${s}`); continue; }
       if (t.startsWith(HANDOVER_HEAD) && t.includes(HANDOVER_SPLIT)) {
         // (an earlier handover: its lines and files carried on, then the message it brought)
         const at = t.lastIndexOf(HANDOVER_SPLIT), inner = t.slice(HANDOVER_HEAD.length, at), fm = FILES_LINE.exec(inner);
         const body = (fm ? inner.slice(0, fm.index) : inner).replace(/^\(earlier parts left out\)\n/, "");
-        if (body.trim()) lines.push(body);
+        if (body.trim()) lines.push(...body.split(/\n\n(?=(?:Person|Agent|Not the person): )/));
         if (fm && fm[1] !== "none") for (const f of fm[1].split(", ")) if (f) files.add(f);
         const said = withoutCutLine(t.slice(at + HANDOVER_SPLIT.length));
-        if (said.trim()) lines.push(`Person: ${said.slice(0, 4000)}`);
+        if (said.trim()) lines.push(`Person: ${said}`);
         continue;
       }
-      lines.push(`Person: ${t.slice(0, 4000)}`);
+      lines.push(`Person: ${t}`);
     } else if (m?.role === "assistant") {
       for (const c of m.content ?? []) if (c?.type === "toolCall" && (c.name === "write" || c.name === "edit") && ok.has(c.id) && typeof c.arguments?.path === "string") files.add(c.arguments.path);
       if ((m.content ?? []).some((c: any) => c?.type === "toolCall")) { joining = false; continue; }
       const t = textOfMsg(m);
       if (!t) {
         // A space or newline can be a whole continuation, with an empty retry after it.
-        if (joining) lines[lines.length - 1] = (lines.at(-1) + rawTextOfMsg(m)).slice(0, "Agent: ".length + 4000);
+        if (joining) lines[lines.length - 1] = (lines.at(-1) + rawTextOfMsg(m));
         continue;
       }
       // (a tool call written as text, run for it: not an answer; its file counts if it went well)
@@ -157,14 +178,13 @@ export function handoverOf(msgs: AgentMessage[], tools: Map<string, Set<string>>
         continue;
       }
       // The split can be inside a word or on either side of a space.
-      if (joining) lines[lines.length - 1] = ofAgent(lines.at(-1) + rawTextOfMsg(m)).slice(0, "Agent: ".length + 4000);
-      else lines.push(`Agent: ${ofAgent(rawTextOfMsg(m)).trimStart().slice(0, 4000)}`);
+      if (joining) lines[lines.length - 1] = ofAgent(lines.at(-1) + rawTextOfMsg(m));
+      else lines.push(`Agent: ${ofAgent(rawTextOfMsg(m)).trimStart()}`);
       joining = false;
     }
   }
   if (!lines.length && !files.size) return "";
-  const text = lines.join("\n\n");
-  return `${HANDOVER_HEAD}${text.length > 16000 ? "(earlier parts left out)\n" + text.slice(-16000) : text}\n\nFiles created or changed in this conversation: ${files.size ? [...files].join(", ") : "none"}]${HANDOVER_SPLIT}`;
+  return `${HANDOVER_HEAD}${fitLines(lines, room)}\n\nFiles created or changed in this conversation: ${files.size ? [...files].join(", ") : "none"}]${HANDOVER_SPLIT}`;
 }
 
 /** A turn's state. `dropped`: its conversation was dropped or the host is stopping: nothing of it is kept after. */
@@ -360,7 +380,7 @@ export class OpenModelDriver {
     // A reply that fit beside one prompt says nothing about the next prompt.
     const chars = stored?.model === model && stored.history?.chars;
     if (chars && Number.isSafeInteger(chars) && chars > 0) history.chars = chars;
-    const handover = stored && stored.model !== model ? handoverOf(stored.messages) : "";
+    const handover = stored && stored.model !== model ? handoverOf(stored.messages, handoverRoom(m.facts?.context)) : "";
     const strict = this.o.strict(m);
     const given = this.o.tools(chat, strict, m), specs = given.specs;
     // (what a tool gives back is scrubbed before the model sees it: a key read by mistake never reaches its provider)

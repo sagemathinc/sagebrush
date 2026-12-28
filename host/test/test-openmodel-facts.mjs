@@ -113,6 +113,10 @@ const chat = (m, effort) => { const c = H.chats.create("open", "t"); H.chats.set
   ok(b.reasoning.effort === "none" && b.temperature === 0, "thinking turned off", b);
   H.chats.set(c, { effort: "" }); [b] = await turn(c);
   ok(b.reasoning.effort === "high", "back to the usual level");
+  // (a switch: a model with a large context gets a long conversation whole)
+  const LONG = `begin ${"word ".repeat(6000)}end`; await turn(c, LONG); await turn(c, "a short one"); H.chats.set(c, { model: add("a/must") }); [b] = await turn(c, "and now?");
+  const got = b.messages.at(-1).content, all = typeof got === "string" ? got : got.map((x) => x.text ?? "").join("");
+  ok(all.includes(LONG) && all.includes("and now?"), "a switch to a model with a large context: a question of 30,000 characters goes over whole", all.length);
   [b] = await turn(chat(add("a/plain")));
   ok(!("reasoning" in b) && b.temperature === 0, "a model that can't think isn't asked to");
   const whole = JSON.stringify(b.messages[0]).length; [b] = await turn(chat(add("a/tiny")));

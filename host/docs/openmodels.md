@@ -49,7 +49,9 @@ A paired device sends it once, over the host's encrypted channel (`models.add`).
   as a turn ends. Till then each step goes into a file beside it (`openmodel-steps.jsonl`), so a turn that the host's end
   cuts off is remembered too: what it was asked (from before the model is), what it did, and that it isn't known what became of a call that ran. The
   next turn of the same model gets it. Another model gets a handover instead: the messages, the answers and the files
-  made, never the tool calls.
+  made, never the tool calls. All of it goes over whole if it fits: half as many characters as the new model's context has
+  tokens, from 16,000 (also where the context isn't known) to 240,000. If it doesn't, the answers are shortened, the
+  oldest first, then the messages, then the oldest are left out; the person's last message before the switch stays whole.
 
 ## Isolation, said plainly
 

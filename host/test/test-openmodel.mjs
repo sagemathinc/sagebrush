@@ -14,7 +14,7 @@ import { STEER_PREFIX, TOLD_PREFIX, textToolCall, trimSession, WEB_TOOL, TEXT_CA
 import { scrub, isBatchId, BATCH_ONLY } from "../src/agents/openmodel/words.ts";
 import { isSmall, systemFor } from "../src/agents/openmodel/prompt.ts";
 import { notebookFromText, notebookText } from "../src/agents/openmodel/notebook-text.ts";
-import { handoverOf } from "../src/agents/openmodel/driver.ts";
+import { fitLines, handoverOf, handoverRoom } from "../src/agents/openmodel/driver.ts";
 import { cutLine, LATE_STOP } from "../src/chats/endings.ts";
 import { startHost } from "../src/main.ts";
 import { newDevice, pairedClient } from "./client.mjs";
@@ -45,6 +45,23 @@ ok(isSmall({ model: "qwen/qwen3.5-4b" }) && !isSmall({ model: "deepseek/deepseek
 const big = systemFor({ identity: "I", standing: "S", small: false, strict: false }), lean = systemFor({ identity: "I", standing: "S", small: true, strict: true });
 ok(/Never tell the person to run a command/.test(big) && /never as \.ipynb JSON/.test(big) && /\\newcommand/.test(big) && lean.length < big.length * 0.75 && !/newcommand/.test(lean) && /strict mode/.test(lean), "the prompt: the rules learned in use; a lean one for small models; strict mode said", { big: big.length, lean: lean.length });
 
+{
+  // (what fits goes whole, message by message; else old answers are shortened first, then old questions, then left out)
+  const say = (role, text) => ({ role, content: role === "user" ? text : [{ type: "text", text }] }), long = (w, n) => `${w}-begins ${"x".repeat(n - 2 * w.length - 14)} ${w}-ends`;
+  const q = long("Q", 4353), one = handoverOf([say("user", q), say("assistant", "ok")]);
+  ok(q.length === 4353 && one.includes(`Person: ${q}\n\nAgent: ok`), "a long question goes over whole, its end too", one.length);
+  const L = [`Person: ${long("q1", 3000)}`, `Agent: ${long("a1", 3000)}`, `Person: ${long("q2", 3000)}`, `Agent: ${long("a2", 3000)}`, `Person: ${long("q3", 3000)}`, "Agent: yes"], whole = L.join("\n\n");
+  const has = (s) => L.map((l) => (s.includes(l) ? "whole" : s.includes(l.slice(0, 20)) && s.includes(l.slice(-8)) ? "short" : "gone")).join();
+  ok(fitLines(L, whole.length) === whole && has(fitLines(L, whole.length - 1)) === "whole,short,whole,whole,whole,whole", "just fits: whole; one character too many: only the oldest answer is shortened", has(fitLines(L, whole.length - 1)));
+  const steps = [12_000, 9_000, 7_000].map((n) => [has(fitLines(L, n)), fitLines(L, n).length <= n]);
+  ok(JSON.stringify(steps) === JSON.stringify([["whole,short,whole,short,whole,whole", true], ["short,short,whole,short,whole,whole", true], ["short,short,short,short,whole,whole", true]]), "less room: the answers first, then what was asked, the oldest first", steps);
+  const least = fitLines(L, 100); ok(least.startsWith("(earlier parts left out)\n") && has(least) === "gone,gone,gone,gone,whole,gone", "the person's last message is never cut", has(least));
+  const twice = handoverOf([say("user", `${one}and then?`), say("assistant", long("a9", 9000)), say("user", "last")], 12_000);
+  ok(twice.includes(`Person: ${q}`) && twice.includes("Person: and then?") && twice.includes("a9-ends") && !twice.includes(long("a9", 9000)), "a second switch: the same, message by message, with what the first brought", twice.length);
+  const old = handoverOf([say("user", `${handoverOf([say("user", q), say("assistant", long("a8", 9000))])}and then?`), say("assistant", "yes")], 7000);
+  ok(old.includes(`Person: ${q}\n\nAgent: a8-begins`) && old.includes("a8-ends\n\nPerson: and then?") && !old.includes(long("a8", 9000)), "…and of what the first brought, an answer is shortened before a question", old.length);
+  ok(handoverRoom(undefined) === 16_000 && handoverRoom(8192) === 16_000 && handoverRoom(131_072) === 65_536 && handoverRoom(1_048_576) === 240_000, "how much goes over, by the new model's context");
+}
 {
   // (the host's line on a turn that was cut off isn't part of what the person said, nor of its length)
   const said = "notes ".repeat(650) + "Do not delete the original.", h = handoverOf([{ role: "user", content: cutLine({ by: "person" }, true) + said }, { role: "assistant", content: [{ type: "text", text: "ok" }] }]);
