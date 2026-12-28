@@ -1,5 +1,5 @@
 {
- "src/notebook-reactive.ts ::  :: | { state: \"stale\"; why: \"module\" | \"budget\" | \"manual\" | \"ancestor\" | \"raised\" | \"loaded\" | \"restart\" | \"interrupted\" | \"approval\" | \"changed\"; note?: string } #0": {
+ "src/notebook-reactive.ts ::  :: | { state: \"stale\"; why: \"module\" | \"budget\" | \"manual\" | \"ancestor\" | \"raised\" | \"loaded\" | \"restart\" | \"interrupted\" | \"approval\" | \"changed\"; note?: string; left?: object } #0": {
   "class": "none",
   "owner": "remote compute",
   "reason": "The stale states the scheduler reports, \"budget\" among them (its automatic-run time budget); \"raised\" added, a Run all stopped below a failed R cell; \"changed\", a manual cell whose code was replaced and not run since; \"module\", an imported module that changed. It refuses nothing."

@@ -1,0 +1,806 @@
+2
+2
+2
+1
+2
+2
+2
+(2*u^3 + u^2)/(3*u - 1)
+[                1/u                   u]
+[                1/u (2*u + 1)/(3*u - 1)]
+(v + 1)/(v + 3)
+(v + 1)/(v^2 + 3*v)
+(t + 1)/(t^2 - t)
+1
+2/t
+u
+(t^2 + 1)/(t^2 - 5*t)
+[(t^2 + 1)/(t - 5)             1/2*t]
+[      1/(t^2 + 1)               1/t]
+1/(t^3 + t)
+[v^2/(v + 2)           v]
+[        1/v           v]
+v^2/(v + 2)
+(v + 1)/(v^2 + 3*v)
+(t + 1)/(t^4 - t^3 + t^2 - t)
+(t^3 + t^2 + t + 1)/(t^3 - 6*t^2 + 5*t)
+(t^2 + 1)/(t - 5)
+v^2/(v + 2)
+1
+1/v
+(2*u^2 + 7*u - 2)/(3*u^2 - u)
+(v^3 + 3*v + 3)/(v^2 + 3*v)
+(2*t^2 + 5*t - 3)/(t^2 - t)
+(3/2*t^2 + 1/2*t + 2)/(t - 1)
+[          1/2*t             1/t]
+[(t + 1)/(t - 1) (t + 1)/(t - 1)]
+(t + 1)/(t - 1)
+(t^4 + 2*t^3 + t^2 + t - 1)/(t^4 - t^3 + t^2 - t)
+(3/2*t^2 + 1)/t
+[1/u 1/u]
+[1/u 1/u]
+(2*v^4 + 3*v^2 + 4*v + 1)/(v^3 + v)
+(2*v^4 + 4*v^3 + 2*v + 1)/(v^3 + v)
+(2*v^3 + 2*v^2 + 3*v + 2)/(v^2 + 1)
+[(t^2 + 1)/(t - 5)             1/2*t]
+[      1/(t^2 + 1)               1/t]
+(2*v^3 + 2*v^2 + v + 2)/(v^2 + 2*v)
+(t^2 + t + 1)/(t^3 + t)
+v^2/(v + 2)
+(2*u + 1)/(3*u - 1)
+(2*u^2 + 4*u - 1)/(3*u^2 - u)
+(3*u^3 + u^2 + 4*u - 1)/(3*u^2 - u)
+(v^3 + 4*v^2 + 3*v + 2)/(v^2 + 1)
+(v + 1)/(v + 3)
+(1/2*t^5 + 1/2*t^4 + 5/2*t^3 + 1/2*t^2 + t - 1)/(t^4 - t^3 + t^2 - t)
+(3/2*t^4 - 1/2*t^3 + 5/2*t^2 + 1/2*t)/(t^3 - t^2 + t - 1)
+(t^4 - 2*t^2 - 12*t + 5)/(t^3 - 6*t^2 + 5*t)
+(t + 1)/(t - 1)
+(t^2 + 2*t - 1)/(t^2 - t)
+v^2/(v + 2)
+(3/2*t^2 + 1)/t
+(v^2 + 1)/v
+true
+
+>> <GF(5)!3> in [<1/x>,<x>];
+             ^
+Runtime error in 'in': No valid universe containing all elements
+
+
+>> <3*z/3> in [<1/x>,<x>];
+       ^
+Runtime error in '/': Argument 2 is not a unit
+
+
+>> <3*z/3> in {<1/z>,<1>};
+       ^
+Runtime error in '/': Argument 2 is not a unit
+
+
+>> <(3*g)/g> in {<1/x>,<1>};
+             ^
+Runtime error in 'in': No valid universe containing all elements
+
+false
+
+>> <1/g> in [<1/x>,<x>];
+         ^
+Runtime error in 'in': No valid universe containing all elements
+
+false
+true
+
+>> <z/2> in {<1/x>,<1>};
+     ^
+Runtime error in '/': Argument 2 is not a unit
+
+true
+
+>> <x^2/x> in {<GF(5)!1>};
+           ^
+Runtime error in 'in': No valid universe containing all elements
+
+false
+1
+2*z + 4
+x^3
+ww^8
+
+>> GF(7)!(t/(t+2));
+        ^
+Runtime error in '!': Illegal coercion
+LHS: FldFin
+RHS: FldFunRatUElt
+
+>> GF(7)!(z);
+        ^
+Runtime error in '!': Illegal coercion
+LHS: FldFin
+RHS: RngUPolElt
+
+>> Integers()!(x/5);
+             ^
+Runtime error in '!': Illegal coercion
+LHS: RngInt
+RHS: RngUPolElt
+-5*z + 11
+-6*z^3 - 6*z^2 - z - 6
+6*s^3 + 3*s^2 + 2*s + 6
+1/2*x^2 + 1/2
+z^2 + 1
+Univariate rational function field over GF(5)
+Variables: v
+
+>> Rationals()!(2.5);
+              ^
+Runtime error in '!': Illegal coercion
+LHS: FldRat
+RHS: FldReElt
+
+>> (1/v) * (GF(7)!3);
+         ^
+Runtime error in '*': Bad argument types
+Argument types given: FldFunRatUElt[FldFin], FldFinElt
+
+
+>> (1/v) * (Integers(6)!5);
+         ^
+Runtime error in '*': Bad argument types
+Argument types given: FldFunRatUElt[FldFin], RngIntResElt
+
+
+>> (1/t) * (GF(7)!3);
+         ^
+Runtime error in '*': Bad argument types
+Argument types given: FldFunRatUElt[FldRat], FldFinElt
+
+
+>> (1/t) * (Integers(6)!5);
+         ^
+Runtime error in '*': Bad argument types
+Argument types given: FldFunRatUElt[FldRat], RngIntResElt
+
+1/2*t/(t + 1/2)
+
+>> (t) * (2*g^2);
+       ^
+Runtime error in '*': Bad argument types
+Argument types given: FldFunRatUElt[FldRat], RngUPolElt[FldFin]
+
+0
+2/t
+1/t^2
+3/v
+1/v^2
+
+>> (1.5) * (1/t);
+         ^
+Runtime error in '*': Bad argument types
+Argument types given: FldReElt, FldFunRatUElt[FldRat]
+
+
+>> (s) * (1/t);
+       ^
+Runtime error in '*': Bad argument types
+Argument types given: RngUPolElt[FldFin], FldFunRatUElt[FldRat]
+
+
+>> (1/v) * (x^2-1);
+         ^
+Runtime error in '*': Bad argument types
+Argument types given: FldFunRatUElt[FldFin], RngUPolElt[FldRat]
+
+
+>> (t) + (G!2);
+       ^
+Runtime error in '+': Bad argument types
+Argument types given: FldFunRatUElt[FldRat], RngUPolElt[FldFin]
+
+(1/2*t^2 + 1/4*t + 1/2)/(t + 1/2)
+
+>> (s) + (1/(2*t+1));
+       ^
+Runtime error in '+': Bad argument types
+Argument types given: RngUPolElt[FldFin], FldFunRatUElt[FldRat]
+
+
+>> (1/t) + (2*g^2);
+         ^
+Runtime error in '+': Bad argument types
+Argument types given: FldFunRatUElt[FldRat], RngUPolElt[FldFin]
+
+
+>> (1/u) + (2*g^2);
+         ^
+Runtime error in '+': Bad argument types
+Argument types given: FldFunRatUElt[RngInt], RngUPolElt[FldFin]
+
+
+>> (1/u) + (x-x);
+         ^
+Runtime error in '+': Bad argument types
+Argument types given: FldFunRatUElt[RngInt], RngUPolElt[FldRat]
+
+(2*v + 1)/v
+1/t
+
+>> (1/v) + ([1]);
+         ^
+Runtime error in '+': Bad argument types
+Argument types given: FldFunRatUElt[FldFin], SeqEnum[RngIntElt]
+
+
+>> (u/2) + (1.5);
+         ^
+Runtime error in '+': Bad argument types
+Argument types given: FldFunRatUElt[RngInt], FldReElt
+
+
+>> (u/2) + (x^2-1);
+         ^
+Runtime error in '+': Bad argument types
+Argument types given: FldFunRatUElt[RngInt], RngUPolElt[FldRat]
+
+(3*v + 3)/(v^2 + 3*v)
+-3*u/2
+
+>> (1/v) - (2*z);
+         ^
+Runtime error in '-': Bad argument types
+Argument types given: FldFunRatUElt[FldFin], RngUPolElt[RngInt]
+
+(3*v^3 + 1)/v
+
+>> (s) - (g+1);
+       ^
+Runtime error in '-': Arguments are not compatible
+Argument types given: RngUPolElt[FldFin], RngUPolElt[FldFin]
+
+
+>> (1/u) - (g+1);
+         ^
+Runtime error in '-': Bad argument types
+Argument types given: FldFunRatUElt[RngInt], RngUPolElt[FldFin]
+
+
+>> (1/v) - (x-x);
+         ^
+Runtime error in '-': Bad argument types
+Argument types given: FldFunRatUElt[FldFin], RngUPolElt[FldRat]
+
+(-u^2 + 2)/(2*u)
+0
+4/v
+
+>> (1/v) - (s);
+         ^
+Runtime error in '-': Bad argument types
+Argument types given: FldFunRatUElt[FldFin], RngUPolElt[FldFin]
+
+
+>> ([1]) - (1/t);
+         ^
+Runtime error in '-': Bad argument types
+Argument types given: SeqEnum[RngIntElt], FldFunRatUElt[FldRat]
+
+t
+t - 2
+1/2*t
+
+>> (1/v) / (Z!2);
+         ^
+Runtime error in '/': Bad argument types
+Argument types given: FldFunRatUElt[FldFin], RngUPolElt[RngInt]
+
+
+>> (1/u) / (Integers(6)!5);
+         ^
+Runtime error in '/': Bad argument types
+Argument types given: FldFunRatUElt[RngInt], RngIntResElt
+
+
+>> (1/v) ne (GF(7)!3);
+         ^
+Runtime error in 'ne': Bad argument types
+Argument types given: FldFunRatUElt[FldFin], FldFinElt
+
+u/4
+
+>> (1/t) / ("a");
+         ^
+Runtime error in '/': Bad argument types
+Argument types given: FldFunRatUElt[FldRat], MonStgElt
+
+
+>> (1/u) eq ("a");
+         ^
+Runtime error in 'eq': Bad argument types
+Argument types given: FldFunRatUElt[RngInt], MonStgElt
+
+
+>> (1/v) ne ("a");
+         ^
+Runtime error in 'ne': Bad argument types
+Argument types given: FldFunRatUElt[FldFin], MonStgElt
+
+
+>> (t) ne ("a");
+       ^
+Runtime error in 'ne': Bad argument types
+Argument types given: FldFunRatUElt[FldRat], MonStgElt
+
+2*t^2 + t
+t + 1/2
+
+>> (1.5) / (2*v);
+         ^
+Runtime error in '/': Bad argument types
+Argument types given: FldReElt, FldFunRatUElt[FldFin]
+
+
+>> ([1]) eq (2*v);
+         ^
+Runtime error in 'eq': Bad argument types
+Argument types given: SeqEnum[RngIntElt], FldFunRatUElt[FldFin]
+
+true
+
+>> (s) / (2*g^2);
+       ^
+Runtime error in '/': Arguments are not compatible
+Argument types given: RngUPolElt[FldFin], RngUPolElt[FldFin]
+
+
+>> (s) eq (2*g^2);
+       ^
+Runtime error in 'eq': Arguments are not compatible
+Argument types given: RngUPolElt[FldFin], RngUPolElt[FldFin]
+
+
+>> (u/2) ne (2*g^2);
+         ^
+Runtime error in 'ne': Bad argument types
+Argument types given: FldFunRatUElt[RngInt], RngUPolElt[FldFin]
+
+
+>> (1/v) / ((t+5)/(5*t+1));
+         ^
+Runtime error in '/': Arguments are not compatible
+Argument types given: FldFunRatUElt[FldFin], FldFunRatUElt[FldRat]
+
+2/(v^2 + 4*v)
+
+>> (u/2) / (g+1);
+         ^
+Runtime error in '/': Bad argument types
+Argument types given: FldFunRatUElt[RngInt], RngUPolElt[FldFin]
+
+
+>> (t/5) eq (v/(v+1));
+         ^
+Runtime error in 'eq': Arguments are not compatible
+Argument types given: FldFunRatUElt[FldRat], FldFunRatUElt[FldFin]
+
+
+>> (1/t) ne (g+1);
+         ^
+Runtime error in 'ne': Bad argument types
+Argument types given: FldFunRatUElt[FldRat], RngUPolElt[FldFin]
+
+2*t
+3/v
+
+>> z/2 in [1..3];
+    ^
+Runtime error in '/': Argument 2 is not a unit
+
+
+>> (u/2) / (1.5);
+         ^
+Runtime error in '/': Bad argument types
+Argument types given: FldFunRatUElt[RngInt], FldReElt
+
+
+>> (1.5) eq (1/u);
+         ^
+Runtime error in 'eq': Bad argument types
+Argument types given: FldReElt, FldFunRatUElt[RngInt]
+
+
+>> (1/t) ne (s);
+         ^
+Runtime error in 'ne': Bad argument types
+Argument types given: FldFunRatUElt[FldRat], RngUPolElt[FldFin]
+
+
+>> (u/2) ne ([1]);
+         ^
+Runtime error in 'ne': Bad argument types
+Argument types given: FldFunRatUElt[RngInt], SeqEnum[RngIntElt]
+
+false
+
+>> (1/v) eq (x^2-1);
+         ^
+Runtime error in 'eq': Bad argument types
+Argument types given: FldFunRatUElt[FldFin], RngUPolElt[FldRat]
+
+
+>> 1/g in {z,1,2};
+       ^
+Runtime error in 'in': No valid universe containing all elements
+
+[
+    1,
+    3
+]
+[
+    1/u,
+    1/u
+]
+
+>> [z/2, (z^2+z)/(z+1)];
+     ^
+Runtime error in '/': Argument 2 is not a unit
+
+
+>> [x/2, (z^2+z)/(z+1)];
+   ^
+Runtime error in [ ... ]: No valid universe containing all elements
+
+[
+    1/u,
+    u
+]
+2*g + 2
+h + 1
+2/t
+g + 3
+z + 2
+(2*u + 1)/u
+
+>> (GF(7)!3) + (1/u);
+             ^
+Runtime error in '+': Bad argument types
+Argument types given: FldFinElt, FldFunRatUElt[RngInt]
+
+x^2 + 1
+2
+(2*v + 4)/v
+
+>> (G!2) - (s);
+         ^
+Runtime error in '-': Arguments are not compatible
+Argument types given: RngUPolElt[FldFin], RngUPolElt[FldFin]
+
+1
+false
+
+>> (Z!2) / (1/(2*t+1));
+         ^
+Runtime error in '/': Arguments are not compatible
+Argument types given: RngUPolElt[RngInt], FldFunRatUElt[FldRat]
+
+
+>> (GF(7)!3) eq (2*v);
+             ^
+Runtime error in 'eq': Bad argument types
+Argument types given: FldFinElt, FldFunRatUElt[FldFin]
+
+3/v^2
+2/(v + 1)
+true
+2/s
+
+>> (GF(5)!2) eq (u/2);
+             ^
+Runtime error in 'eq': Bad argument types
+Argument types given: FldFinElt, FldFunRatUElt[RngInt]
+
+
+>> (Z!1) eq (1/t);
+         ^
+Runtime error in 'eq': Bad argument types
+Argument types given: RngUPolElt[RngInt], FldFunRatUElt[FldRat]
+
+
+>> (Integers(6)!5) ne (1/v);
+                   ^
+Runtime error in 'ne': Bad argument types
+Argument types given: RngIntResElt, FldFunRatUElt[FldFin]
+
+
+>> (P!2) ne (u/2);
+         ^
+Runtime error in 'ne': Bad argument types
+Argument types given: RngUPolElt[FldRat], FldFunRatUElt[RngInt]
+
+
+>> (Z!1) ne (t);
+         ^
+Runtime error in 'ne': Bad argument types
+Argument types given: RngUPolElt[RngInt], FldFunRatUElt[FldRat]
+
+false
+true
+
+>> S!(GF(25)!3);
+    ^
+Runtime error in '!': Illegal coercion
+
+>> FQ!(3*v/v);
+     ^
+Runtime error in '!': Denominator cannot be coerced
+
+>> E!((t/5+1)/(t-1));
+    ^
+Runtime error in '!': Illegal coercion
+LHS: FldFin
+RHS: FldFunRatUElt
+
+>> FQ!(v/(v+3));
+     ^
+Runtime error in '!': Denominator cannot be coerced
+
+>> S!(t/(t+2));
+    ^
+Runtime error in '!': Illegal coercion
+t/(t + 1)
+v/(v + 2)
+2*g + 1
+2*s + 1
+2*x + 1
+3*x^2 + 2*x + 1
+3*z^2 + 2*z + 1
+1/u
+
+>> FQ!(g);
+     ^
+Runtime error in '!': Illegal coercion
+u
+x
+
+>> ("a") eq (2*v);
+         ^
+Runtime error in 'eq': Bad argument types
+Argument types given: MonStgElt, FldFunRatUElt[FldFin]
+
+4*v
+v/(v + 3)
+
+>> (2*v) * (z+1);
+         ^
+Runtime error in '*': Bad argument types
+Argument types given: FldFunRatUElt[FldFin], RngUPolElt[RngInt]
+
+3*v^2 + 2*v
+
+>> (2*v) - (1.5);
+         ^
+Runtime error in '-': Bad argument types
+Argument types given: FldFunRatUElt[FldFin], FldReElt
+
+-x^2 + 2*x + 1
+
+>> (2*v) - (x^2-1);
+         ^
+Runtime error in '-': Bad argument types
+Argument types given: FldFunRatUElt[FldFin], RngUPolElt[FldRat]
+
+true
+2*t/(t + 1)
+2*v/(v + 1)
+
+>> (2*v) ne (x+1);
+         ^
+Runtime error in 'ne': Bad argument types
+Argument types given: FldFunRatUElt[FldFin], RngUPolElt[FldRat]
+
+
+>> (2*v) ne (x-x);
+         ^
+Runtime error in 'ne': Bad argument types
+Argument types given: FldFunRatUElt[FldFin], RngUPolElt[FldRat]
+
+2*v^2
+true
+
+>> [(2*x)/x, 1/g];
+   ^
+Runtime error in [ ... ]: No valid universe containing all elements
+
+[
+    5,
+    1
+]
+[
+    3,
+    v
+]
+
+>> [3*z/3, (z^2+z)/(z+1)];
+       ^
+Runtime error in '/': Argument 2 is not a unit
+
+[
+    5,
+    t
+]
+1/(t + 1/2)
+
+>> (1/(2*t+1)) - (Integers(6)!5);
+               ^
+Runtime error in '-': Bad argument types
+Argument types given: FldFunRatUElt[FldRat], RngIntResElt
+
+
+>> (1/(2*t+1)) - (2*g^2);
+               ^
+Runtime error in '-': Bad argument types
+Argument types given: FldFunRatUElt[FldRat], RngUPolElt[FldFin]
+
+1/2/(t + 1/2)
+(-1/2*t + 1/4)/(t + 1/2)
+
+>> (1/(2*t+1)) - ([1]);
+               ^
+Runtime error in '-': Bad argument types
+Argument types given: FldFunRatUElt[FldRat], SeqEnum[RngIntElt]
+
+(-t^3 - 1/2*t^2 + t + 1)/(t + 1/2)
+
+>> (1/(2*t+1)) / (GF(5)!2);
+               ^
+Runtime error in '/': Bad argument types
+Argument types given: FldFunRatUElt[FldRat], FldFinElt
+
+false
+true
+2*g^2
+1
+2*v^2/(v^2 + 4)
+(2*v^4 + v^3 + 4*v^2 + 2*v)/(v^3 + v + 4)
+(4*s^4 + 2*s^3 + 6*s + 2)/(s^3 + 4*s^2 + 3*s)
+(4*s^2 + s)/(s^3 + 2*s^2 + s + 1)
+(4*v^4 + 2*v^2 + v + 4)/(v^3 + v^2 + 4*v + 3)
+3/(v + 3)
+(2*t^2 - t + 1/4)/t
+(31*u - 38)/(5*u - 15)
+2*g + 2
+
+>> (h+1) * (g+1);
+         ^
+Runtime error in '*': Arguments are not compatible
+Argument types given: RngUPolElt[FldFin], RngUPolElt[FldFin]
+
+0
+(u + 1)/u
+x^3 + x^2 - x - 1
+h
+h + 2
+x + 3
+2*z + 2
+x + 1
+(v^2 + v + 1)/v
+4*v + 2
+
+>> (g+1) - (t);
+         ^
+Runtime error in '-': Bad argument types
+Argument types given: RngUPolElt[FldFin], FldFunRatUElt[FldRat]
+
+
+>> (z+1) - (1/v);
+         ^
+Runtime error in '-': Bad argument types
+Argument types given: RngUPolElt[RngInt], FldFunRatUElt[FldFin]
+
+(u + 1)/2
+true
+true
+false
+2*v/(v^2 + 4)
+
+>> (1/(t+1/5)) / (v/(v+1));
+               ^
+Runtime error in '/': Arguments are not compatible
+Argument types given: FldFunRatUElt[FldRat], FldFunRatUElt[FldFin]
+
+false
+(s + 1)/s
+
+>> (h+1) / (1/v);
+         ^
+Runtime error in '/': Arguments are not compatible
+Argument types given: RngUPolElt[FldFin], FldFunRatUElt[FldFin]
+
+
+>> (1/(t+1/5)) eq (1/v);
+               ^
+Runtime error in 'eq': Arguments are not compatible
+Argument types given: FldFunRatUElt[FldRat], FldFunRatUElt[FldFin]
+
+v^2/(v^3 + v^2 + v + 1)
+
+>> ((t+5)/(5*t+1)) * (v);
+                   ^
+Runtime error in '*': Arguments are not compatible
+Argument types given: FldFunRatUElt[FldRat], FldFunRatUElt[FldFin]
+
+
+>> ((t+5)/(5*t+1)) / (v/(v+1));
+                   ^
+Runtime error in '/': Arguments are not compatible
+Argument types given: FldFunRatUElt[FldRat], FldFunRatUElt[FldFin]
+
+0
+x^2 - 1
+-t
+0
+true
+t^3 + 2*t^2 - 7
+[
+    t,
+    2
+]
+
+>> [x^2/x, g/g];
+   ^
+Runtime error in [ ... ]: No valid universe containing all elements
+
+
+>> (z^2+z)/(z+1) in [GF(5)|1,3];
+                 ^
+Runtime error in 'in': No valid universe containing all elements
+
+false
+false
+true
+[
+    t,
+    1
+]
+(2*v^2 + 1)/v
+(v^2 + 2)/v
+false
+
+>> (x^2-1) * (1/u);
+           ^
+Runtime error in '*': Bad argument types
+Argument types given: RngUPolElt[FldRat], FldFunRatUElt[RngInt]
+
+x^4 - 2*x^2 + 1
+x^2 + x
+t^2 - 1
+t - 1
+
+>> (x^2-1) eq (1/u);
+           ^
+Runtime error in 'eq': Bad argument types
+Argument types given: RngUPolElt[FldRat], FldFunRatUElt[RngInt]
+
+
+>> {(3*g)/g} eq {3*z/3};
+                    ^
+Runtime error in '/': Argument 2 is not a unit
+
+
+>> {3*z/3} eq {z/2};
+       ^
+Runtime error in '/': Argument 2 is not a unit
+
+false
+
+>> {x/2} eq {(z^2+z)/(z+1)};
+         ^
+Runtime error in 'eq': Arguments 1 and 2 have incompatible universal sets
+
+false
+true
+
+>> {z/1} eq {x^2/x};
+         ^
+Runtime error in 'eq': Arguments 1 and 2 have incompatible universal sets
+
+false
+true
