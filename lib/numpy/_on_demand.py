@@ -1368,8 +1368,9 @@ def _histogram_estimate(a, name, range, weights):
         return lo, hi, 1
     if a.dtype.kind in "iu" and width < 1:
         width = 1
-    # (np.subtract: the span of two Python floats is a float64, not of the width's type)
-    span = np.float64(int(hi) - int(lo)) if np.result_type(lo, hi).kind in "iu" else np.subtract(hi, lo)
+    # (of integers, in the unsigned type of their size, which holds it; np.subtract: of two Python floats, a float64)
+    dt = np.result_type(lo, hi)
+    span = np.dtype("u%d" % dt.itemsize).type(int(hi) - int(lo)) if dt.kind in "iu" else np.subtract(hi, lo)
     return lo, hi, int(np.ceil(span / width))
 
 
