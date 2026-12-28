@@ -49,7 +49,8 @@ import { sha256Bytes } from "./sha256-bytes";
 
 export type DocState =
   | { kind: "loading" }
-  | { kind: "gone"; why: string; large?: true } // (no such file, or not text; or too large for its place to give whole)
+  | { kind: "gone"; why: string; large?: true; goesOn?: true } // (goesOn: written in as it went, and what is typed next goes beside it)
+  // (no such file, or not text; or too large for its place to give whole)
   | { kind: "away"; why: string } // (couldn't be read: the location unreachable; Try again, or the next change)
   | { kind: "clean" } // (what's shown is what the file has)
   | { kind: "saving" }
@@ -77,9 +78,12 @@ export type DocEvents = {
   /** what's shown is the file as the place itself has it: while that only gives its saved copy, an older one, it stays */
   live?: true;
   /** Where the two can't be put together, or the file went, nothing is asked: what the person has is saved at once as a copy
-   *  beside the file, `made`, and goes on there: from here on the location gives, and writes, that one for this path. (Text
-   *  put back after a reload is asked about still, and so is what no copy could be made of.) */
+   *  beside the file, `made`, and goes on there: from here on the location gives, and writes, that one for this path. (Asked
+   *  still: about a text put back after a reload, one whose save was refused just before, and one no copy could be made of;
+   *  and what is asked stays asked.) */
   beside?(made: LocationEntry, why: "changed" | "missing"): void;
+  /** …and whether the person is in the view's editor: a file that goes then leaves them in it, their next key a copy beside it. */
+  editing?(): boolean;
   /** the state changed: the page draws its words and buttons from state() */
   state(): void;
 };
@@ -179,7 +183,7 @@ export class LocationDoc {
   }
 
   state(): DocState { return this.copying ? { kind: "saving" } : this.st; }
-  writable(): boolean { return this.loc.writable() && this.st.kind !== "gone" && (this.base !== null || this.draft !== null); }
+  writable(): boolean { return this.loc.writable() && (this.st.kind !== "gone" || !!this.st.goesOn) && (this.base !== null || this.draft !== null); }
   /** whether an edit made now is kept here (the version it's made over is known): else a view takes none */
   holds(): boolean { return this.base !== null || this.draft !== null; }
   /** whether what's shown was read from the place's saved copy */
@@ -199,7 +203,9 @@ export class LocationDoc {
   /** whether a write of ours may still land, on the file as it was last seen */
   private flying(): boolean { return this.sent.some((x) => x.over === null || x.over > Date.now()); }
 
-  private set(s: DocState) { if (s.kind === "conflict") { this.asks++; this.asking = true; } else if (s.kind === "saving" || s.kind === "clean") this.asking = false; this.st = s; if (s.kind === "conflict" && this.ev.beside && this.alive && !this.draft && !this.copying && this.loc.writable()) { this.copying = true; void this.line(() => this.goOnBeside()); } if (this.alive) this.ev.state(); }
+  private set(s: DocState) { const was = this.st.kind; if (s.kind === "clean") this.askedOnce = false; if (s.kind === "conflict") { this.asks++; this.asking = true; } else if (s.kind === "saving" || s.kind === "clean") this.asking = false; this.st = s; if (s.kind === "conflict" && this.ev.beside && this.alive && !this.draft && was !== "failed" && !this.askedOnce && !this.copying && this.loc.writable()) { this.copying = true; void this.line(() => this.goOnBeside()); } else if (s.kind === "conflict" && !this.copying) this.askedOnce = true; if (this.alive) this.ev.state(); }
+  private goesOn(): { goesOn?: true } { return this.base && this.ev.beside && this.ev.editing?.() ? { goesOn: true } : {}; }
+  private askedOnce = false; // (the person was asked, and their text isn't in the file yet)
   private copying = false; // (the copy beside the file is being made: nothing is asked)
   /** What the person has, as a copy beside the file, where it goes on; asked after all if none can be made. */
   private async goOnBeside() {
@@ -226,6 +232,7 @@ export class LocationDoc {
       this.lookAgain();
     } catch (e) {
       this.failedChoice = msg(e);
+      this.askedOnce = true;
     } finally {
       if (this.copying) { this.copying = false; if (this.alive) this.ev.state(); }
     }
@@ -257,7 +264,7 @@ export class LocationDoc {
       if ((e as { code?: string })?.code === "too_large") this.tooLarge(msg(e), asked, chosen !== null, typed);
       else if (!isGone(e)) this.set({ kind: "away", why: msg(e) });
       else if (this.unsaved()) { this.theirs = null; this.set({ kind: "conflict", why: "missing" }); }
-      else { this.goneVersion = null; this.set({ kind: "gone", why: this.base ? "deleted or moved" : msg(e) }); }
+      else { this.goneVersion = null; this.set({ kind: "gone", why: this.base ? "deleted or moved" : msg(e), ...this.goesOn() }); }
       this.lookAgain();
       return false;
     }
@@ -638,7 +645,7 @@ export class LocationDoc {
     if (!v || "missing" in v) {
       this.theirs = null;
       this.goneVersion = null;
-      this.set(unsaved ? { kind: "conflict", why: "missing" } : { kind: "gone", why: "deleted or moved" });
+      this.set(unsaved ? { kind: "conflict", why: "missing" } : { kind: "gone", why: "deleted or moved", ...this.goesOn() });
       return;
     }
     // (unchanged there, and a save of ours that couldn't be made (offline) is still owed: made now)

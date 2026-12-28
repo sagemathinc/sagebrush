@@ -34,7 +34,7 @@ import { fileLinks, inPlace, mdButtons, mdComing, mdFile, turned, type MdFile } 
 import { save, session, state } from "./session";
 import { lineView } from "./to-line";
 import { FILES, homeRenamed, paneOf, saveHome } from "./home";
-import { kindOf } from "../../workspace/paths";
+import { kindOf, parentOf } from "../../workspace/paths";
 import { filesLocked } from "../../workspace/signed-in";
 import { hereName, whyClosed } from "./my-files";
 import { hosts, openArtifact, setHeadKey, setOpenArtifact, workspace } from "./state";
@@ -787,13 +787,13 @@ function mountText(threadId: string, a: Artifact, h: Host, loc: FileLocation, he
   const here = loc.kind === "browser", known = here ? workspace?.stat(path).then((e) => { fid = e?.fid ?? undefined; }, () => {}) : undefined;
   void known?.then(() => { if (!gone && doc.unsaved()) keep(); }); // (what was typed before that was known: said of this file)
   // (…and what isn't saved yet goes to that file, renamed elsewhere meanwhile, say, never to another that has its name now)
-  const own = here ? followed(loc, () => doc.unsaved()) : null;
+  const own = here ? followed(loc, () => doc.unsaved(), () => { if (!gone) paintState(); }) : null;
   let whyBeside = ""; // (what was typed is in a copy beside it from then on: why)
   const doc: LocationDoc = new LocationDoc(own ?? loc, path, {
     // (this browser's own: never asked, and never waiting for an answer)
-    ...(own ? { beside: (made, why) => {
+    ...(own ? { editing: () => mode === "edit", beside: (made, why) => {
       own.goOn(made);
-      whyBeside = why === "missing" ? `${name} was deleted or moved elsewhere` : `${name} was changed elsewhere meanwhile, in the same lines or right beside them, or replaced`;
+      whyBeside = why === "missing" ? `${name} was deleted, moved or replaced elsewhere` : `${name} was changed elsewhere meanwhile, in the same lines or right beside them`;
       toast(`${whyBeside}. What you wrote is kept in ${made.path.split("/").pop()}, and so is what you type here now.`, 10_000);
     } } : {}),
     // (the file's text, shown: only ever with nothing of the person's lost from it; the caret, the selection and the block
@@ -912,7 +912,7 @@ function mountText(threadId: string, a: Artifact, h: Host, loc: FileLocation, he
     if (bd) note.textContent = bd.hasCode() ? "Runs in this browser" : "";
     toggle.hidden = !!bd || (!doc.writable() && !writing) || st.kind === "loading";
     if (!doc.writable() && !writing && mode === "edit") { mode = "view"; show(); }
-    saved.textContent = boardSay && st.kind === "clean" ? boardSay : st.kind === "gone" ? `(${st.why})` : st.kind === "away" ? `Can't reach it: ${st.why}` : st.kind === "clean" && !loc.writable() ? (doc.waits() && !(bd ? doc.copied() : loc.copied?.(path)) ? "Not connected" : readOnlyWords(loc, path)) : st.kind === "failed" ? `Not saved: ${st.why}` : st.kind === "clean" && own?.at() ? (whyBeside ? `Saved in ${own.at()!.split("/").pop()}: ${whyBeside}` : `Saved in ${own.at()!.slice(1)}: ${name} was moved`) : SAY[st.kind];
+    saved.textContent = boardSay && st.kind === "clean" ? boardSay : st.kind === "gone" ? `(${st.why})` : st.kind === "away" ? `Can't reach it: ${st.why}` : st.kind === "clean" && !loc.writable() ? (doc.waits() && !(bd ? doc.copied() : loc.copied?.(path)) ? "Not connected" : readOnlyWords(loc, path)) : st.kind === "failed" ? `Not saved: ${st.why}` : st.kind === "clean" && own?.at() ? (whyBeside ? `Saved in ${parentOf(own.at()!) === parentOf(path) ? own.at()!.split("/").pop() : own.at()!.slice(1)}: ${whyBeside}` : `Saved in ${own.at()!.slice(1)}: ${name} was ${own.replaced() ? "changed elsewhere too" : "moved"}`) : SAY[st.kind];
     if (st.kind === "clean") since = null;
     docBar(doc, name, setBar, g, { ask: () => askFor(a), unkept: fileUnkept(key), old: earlier(since, doc.text()) });
   }

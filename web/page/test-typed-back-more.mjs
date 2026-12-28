@@ -29,7 +29,7 @@ const bar = (P, page) => P.ev(page ? `document.querySelector(".code-page .code-b
 /** no write of a file gets through in this page, or they do again */
 const refuse = (P, page, no) => P.ev(page
   ? `(() => { const w = window.__sbTestWs; window.__write ??= w.write.bind(w); w.write = ${no} ? async () => { throw new Error("disk full"); } : window.__write; return true; })()`
-  : `(() => { const l = globalThis[Symbol.for("sagebrush.file-locations.v1")].registered.get("browser"); window.__write ??= l.writeIfUnchanged; l.writeIfUnchanged = ${no} ? async () => { throw new Error("disk full"); } : window.__write; return true; })()`);
+  : `(() => { const l = globalThis[Symbol.for("sagebrush.file-locations.v1")].registered.get("browser"); window.__write ??= l.writeIfUnchanged; window.__make ??= l.create; l.writeIfUnchanged = ${no} ? async () => { throw new Error("disk full"); } : window.__write; l.create = ${no} ? async () => { throw new Error("disk full"); } : window.__make; return true; })()`);
 const inTab = (P, f) => P.ev(`Object.keys(sessionStorage).filter((k) => k.includes(${J(f)})).length`);
 
 try {
@@ -46,26 +46,23 @@ try {
     } else { await type(P, false, "mine"); await rename(); }
     const its = await until(async () => (await read(to)).trim() === "mine");
     await sleep(900);
-    const said = await seen(P, `/Saved in ${to.slice(1)}: ${f.slice(1)} was moved/.test(document.querySelector("#artifacts").innerText)`, 3000);
+    const said = await seen(P, `/Saved in ${to.slice(1)}: ${f.slice(1)} was (moved${again ? "|changed elsewhere too" : ""})/.test(document.querySelector("#artifacts").innerText)`, 3000);
     await type(P, false, " too", true);
     const on = await until(async () => /^mine\s?too$/.test((await read(to)).trim())), other = await read(f), gone = await until(async () => !(await kept(f)).length);
     ok(its && said && on && (again ? other === "abc" : /^ERR/.test(other)) && gone, `a ${ext} beside a chat, renamed in another tab as something is ${how} in it${again ? ", and another made with its name and text" : ""}: what's typed is saved in the renamed file, and said so${again ? ", the other as it was" : ""}`, { its, said, on, to: await read(to), other, kept: await kept(f), bar: (await bar(P, false)).slice(0, 200) });
     await close(P);
   }
-  // (…its own file deleted: the one that has its name now isn't written over unasked)
+  // (…its own file deleted: what's typed is in a copy beside the one that has its name now, which stays as it is)
   if (on("name")) {
-    const f = await make(".txt", "abc"), P = await B.tab();
+    const f = await make(".txt", "abc"), copy = f.replace(".", " (copy)."), P = await B.tab();
     await open(P, f, false); await P.until(`/abc/.test(${TEXT(false)})`, 15_000); await edit(P, false);
     await type(P, false, "mine");
     await A.ev(`${W}.remove(${J(f)}).then(() => 1)`); await write(f, "abc");
-    const asks = await seen(P, `/changed elsewhere|was deleted or moved/.test(document.querySelector("#artifacts").innerText)`);
-    await sleep(1500);
-    const before = await read(f);
-    const keep = `[...document.querySelectorAll("button")].find((b) => b.getClientRects().length && /^(Keep mine|Save as new)/.test(b.textContent))`;
-    await sleep(700); await P.ev(`(${keep}?.click(), 1)`);
-    let mine = await until(async () => (await read(f)) === "mine", 2500);
-    if (!mine) { await sleep(700); await P.ev(`(${keep}?.click(), 1)`); mine = await until(async () => (await read(f)) === "mine", 4000); }
-    ok(asks && before === "abc" && mine, "a .txt beside a chat, deleted elsewhere and another made with its name and text: asked, that one as it is till the person says to replace it", { asks, before, now: await read(f), bar: (await bar(P, false)).slice(0, 300) });
+    const its = await until(async () => (await read(copy)) === "mine");
+    const said = await seen(P, `document.querySelector("#artifacts").innerText.includes(${J(`Saved in ${copy.slice(1)}: `)})`);
+    await type(P, false, " too", true);
+    const on = await until(async () => (await read(copy)) === "mine too"), gone = await until(async () => !(await kept(f)).length);
+    ok(its && said && on && gone && (await read(f)) === "abc", "a .txt beside a chat, deleted elsewhere and another made with its name and text: what's typed is in a copy beside that one at once, and typing on goes there", { its, said, on, gone, now: await read(f), copy: await read(copy), bar: (await bar(P, false)).slice(0, 300) });
     await close(P);
   }
 

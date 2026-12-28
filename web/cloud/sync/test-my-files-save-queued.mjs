@@ -76,6 +76,15 @@ try {
     await a.until(`${TA}.value === ${J(both)} && ${said} !== "Saving…"`, 5000).catch(() => {});
     const has = { file: await get("/beside.txt"), copy: await get("/beside (copy).txt"), shown: await a.ev(`${TA}.value`), said: await a.ev(said), before };
     ok(has.file === "a\nX\nc\n" && has.copy === both && has.shown === both, "typed on in a copy that another tab wrote in the moment it was made: both are in it, and shown", has);
+    // (…and the copy given another name, then put in a folder, with nothing typed: what is said goes by it)
+    const names = [];
+    await a.ev(`${W}.mkdir("/box").then(() => true)`);
+    for (const [from, to] of [["/beside (copy).txt", "/kept.txt"], ["/kept.txt", "/box/kept.txt"]]) {
+      await a.ev(`${W}.rename(${J(from)}, ${J(to)}).then(() => true)`);
+      await a.until(`${said}.startsWith(${J(`Saved in ${to.slice(1)}: `)})`, 5000).catch(() => {});
+      names.push((await a.ev(said)).split(":")[0]);
+    }
+    ok(names.join() === "Saved in kept.txt,Saved in box/kept.txt", "the copy renamed, then moved, nothing typed: where it is now is said", names);
   }
 } catch (e) {
   ok(false, "the run threw: " + String(e?.message ?? e).slice(0, 300));

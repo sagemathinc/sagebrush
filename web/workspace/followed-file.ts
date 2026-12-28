@@ -8,12 +8,14 @@ export type Followed = FileLocation & {
   file(): string | undefined;
   /** where it is, if that isn't the path it was opened at */
   at(): string | null;
+  /** whether another file has the path it was opened at */
+  replaced(): boolean;
   /** `made`, a copy of what is typed, is the file from here on */
   goOn(made: LocationEntry): void };
 
-/** `path`'s file of `loc`, followed while `unsaved()`; `loc` itself where it doesn't know its files but by their paths. */
-export function followed(loc: FileLocation, unsaved: () => boolean): Followed {
-  let file: string | undefined, to: string | null = null;
+/** `path`'s file of `loc`, followed while `unsaved()`; `loc` itself where it doesn't know its files but by their paths. `moved`: where it is (at) has changed. */
+export function followed(loc: FileLocation, unsaved: () => boolean, moved: () => void = () => {}): Followed {
+  let file: string | undefined, to: string | null = null, other = false;
   const where = async (path: string): Promise<string> => {
     if (!file || !loc.where) return path;
     if (to === null) {
@@ -22,12 +24,16 @@ export function followed(loc: FileLocation, unsaved: () => boolean): Followed {
       if (v && !("missing" in v) && loc.fileOf!(v.version) === file) return path;
     }
     const now = await loc.where(file);
+    const was = to, had = other;
     to = now === path ? null : now;
+    other = to !== null && !("missing" in ((await loc.versions([path]))[0] ?? { missing: true }));
+    if (to !== was || other !== had) moved();
     return now ?? path;
   };
   return Object.assign(Object.create(loc) as FileLocation, {
     file: () => file,
     at: () => to,
+    replaced: () => other,
     goOn(made: LocationEntry) { file = loc.fileOf?.(made.version); to = made.path; },
     async read(path: string, o?: Parameters<FileLocation["read"]>[1]) {
       const p = await where(path), r = await loc.read(p, o);

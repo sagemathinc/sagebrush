@@ -1255,10 +1255,13 @@ for (const theirs of [false, true]) {
   o.d.dispose();
   // (no room for a copy: asked, the text still here)
   start({ "/a.txt": "one\n" });
-  L.create = async () => { throw new Error("full"); };
+  const make1 = L.create; L.create = async () => { throw new Error("full"); };
   o = beside(L, "/a.txt"); await o.d.ready();
   o.d.edit("mine\n"); await L.theirs("/a.txt", "theirs\n"); void o.d.save();
   ok(await until(() => o.d.state().kind === "conflict") && o.d.text() === "mine\n" && o.d.unsaved() && /full/.test(o.d.failedChoice ?? "") && o.states.at(-1) === "conflict", "beside: no copy can be made: asked, and why, the text still here", [o.d.state(), o.d.failedChoice, o.states]);
+  // (there's room again: what was asked is still for them to answer)
+  L.create = make1; await L.theirs("/a.txt", "theirs again\n"); void o.d.keepMine();
+  ok(await until(() => /changed again/.test(o.d.failedChoice ?? "")) && o.d.state().kind === "conflict" && L.creates.length === 0, "…changed once more as they answer: asked again, no copy by itself", [o.d.state(), o.d.failedChoice, L.creates]);
   await o.d.keepMine();
   ok(L.now("/a.txt") === "mine\n" && o.d.state().kind === "clean", "…Keep mine writes it", [L.now("/a.txt"), o.d.state()]);
   o.d.dispose();
