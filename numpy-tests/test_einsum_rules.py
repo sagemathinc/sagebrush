@@ -271,3 +271,21 @@ for dt in (np.complex128, np.complex64):
     for o in (np.zeros(3, dt), np.zeros(3), np.zeros(2, dt), np.zeros((3, 1), dt), np.zeros(6, complex)[::2]):
         show("vector out %s %s" % (o.dtype, o.shape), lambda: np.einsum("ij,j->i", a[0], u, optimize=True, out=o))
         print(o.tolist())
+
+# (dtype=object, optimized: a letter of one operand alone is summed in that operand's own type, then the products are
+# made of objects; casting= is asked then; an object's sum over all its letters is a plain number in the next step)
+BB = np.array([[True, True], [False, True]])
+OO = np.array([2, 3], object)
+for res in ("i", "", "j"):
+    for opt in (True, False):
+        show("alone %s %s" % (res, opt), lambda: E("ij,i->" + res, BB, [2, 3], dtype=object, optimize=opt))
+        show("alone f4 %s %s" % (res, opt), lambda: E("ij,i->" + res, np.float32([[2 ** 24, 1, 1], [0.1, 0.2, 0.3]]), [2, 3], dtype=object, optimize=opt))
+        show("alone i1 %s %s" % (res, opt), lambda: E("i,ij->" + res, [2, 3], np.int8([[100, 100], [1, 2]]), dtype=object, optimize=opt))
+for c in ("no", "equiv", "safe", "same_kind", "unsafe"):
+    for eq in ("i,i->", "i,j->ij"):
+        show("objects %s %s" % (c, eq), lambda: E(eq, [1, 2], OO, casting=c, optimize=True))
+        show("to objects %s %s" % (c, eq), lambda: E(eq, [1, 2], [2, 3], dtype=object, casting=c, optimize=True))
+for eq, a1, b1 in (("i,j->j", OO, [2, 3]), ("i,j->j", [2, 3], OO), ("i,j->", OO, OO), ("i,i->", [2], [3]), (",->", 2, 3), ("i,->", [2, 5], 3)):
+    for d in (None, object):
+        show("number %s %s" % (eq, d), lambda: E(eq, a1, b1, dtype=d, optimize=True))
+show("no steps", lambda: E("i->i", np.arange(2), optimize=["einsum_path"]))

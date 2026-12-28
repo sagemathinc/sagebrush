@@ -551,6 +551,8 @@ def einsum(*operands, out=None, optimize=False, **kwargs):
     if optimize is False:
         return _plain(operands, out, **kwargs)
     ops, steps = einsum_path(*operands, optimize=optimize, einsum_call=True)
+    if not steps:
+        return _plain(operands, out, **kwargs)  # (a path of no steps, for one operand)
     # (a numpy.matrix is computed with as its array: NumPy's steps reshape it, which a matrix doesn't let them. mats: whether
     # the result of a step is a matrix in NumPy)
     mats = [isinstance(op, np._matrix_type) for op in ops]
@@ -604,10 +606,16 @@ def _contract(eq, a, b, mats, out=None, order="K", dtype=None, casting="same_kin
         raise ValueError(f"ValueError: order must be one of 'C', 'F', 'A', or 'K' (got '{order}')")
     layout = None if order == "K" else order if order != "A" else "F" if a.flags.f_contiguous and b.flags.f_contiguous else "C"
     casting = _casting(casting)
-    # (objects: the operands made objects, then the ordinary product)
-    if "O" in (a.dtype.kind, b.dtype.kind) if dtype is None else np.dtype(dtype).kind == "O":
-        a, b, dtype = a.astype(object), b.astype(object), None
-    objects = a.dtype.kind == b.dtype.kind == "O" and dtype is None
+
+    def as_objects(a, b, ufunc):
+        # (objects: the operands made objects, then the ordinary product. Only now: a letter of one operand alone is
+        # summed before, in that operand's own type)
+        if "O" not in (a.dtype.kind, b.dtype.kind) if dtype is None else np.dtype(dtype).kind != "O":
+            return a, b, dtype, False
+        for k, x in enumerate((a, b)):
+            if not np._can_cast_rule(x.dtype, np.dtype(object), casting):
+                raise np._UFuncTypeError(f"Cannot cast ufunc '{ufunc}' input {k} from {x.dtype!r} to {np.dtype(object)!r} with casting rule '{casting}'")
+        return a.astype(object), b.astype(object), None, True
 
     def arranged(x, term, wanted, mat):
         # (a step of its own, of one operand, gives an array)
@@ -618,7 +626,7 @@ def _contract(eq, a, b, mats, out=None, order="K", dtype=None, casting="same_kin
         shape_b = [b.shape[b_term.index(c)] if c in b_term else 1 for c in res]
         a, ma = arranged(a, a_term, "".join(c for c in res if c in a_term), mats[0])
         b, mb = arranged(b, b_term, "".join(c for c in res if c in b_term), mats[1])
-        a, b = np.reshape(a, shape_a), np.reshape(b, shape_b)
+        a, b, dtype, objects = as_objects(np.reshape(a, shape_a), np.reshape(b, shape_b), "multiply")
         # (a ufunc's 0-d result is a scalar; the product laid out as NumPy's multiply allocates it, order 'K': its axes
         # in the iterator's order over the two operands' strides)
         how = {} if dtype is None else {"dtype": dtype}
@@ -635,6 +643,7 @@ def _contract(eq, a, b, mats, out=None, order="K", dtype=None, casting="same_kin
     a, ma = arranged(a, a_term, "".join(bat + a_keep + con), mats[0])
     b, mb = arranged(b, b_term, "".join(bat + con + b_keep), mats[1])
     mat = ma or mb
+    a, b, dtype, objects = as_objects(a, b, "matmul")
     lgroups, rgroups, ogroups = ((bat, a_keep, con), (bat, con, b_keep), (bat, a_keep, b_keep)) if bat else \
         ((a_keep, con), (con, b_keep), (a_keep, b_keep))
     if _builtins.any(len(g) != 1 for g in lgroups):
