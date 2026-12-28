@@ -197,3 +197,9 @@ def __getattr__(attr):
         raise AttributeError("numpy.lib.arrayterator submodule is now private. To access Arrayterator class use "
                              "numpy.lib.Arrayterator.", name=None)
     raise _missing(f"module 'numpy.lib' has no attribute {attr!r}", attr, __name__)
+
+
+try:
+    __import__("_not_yet").install(__name__)
+except ImportError:  # (this file under CPython, loaded by path: no hook to install)
+    pass

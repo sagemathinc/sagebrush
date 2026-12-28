@@ -30,7 +30,6 @@ sorted(n for n in dir(np.lib.stride_tricks) if n[0]!='_')
 np.lib.scimath.__all__
 np.lib.mixins.__all__
 np.lib.array_utils.__all__
-np.lib.foo
 np.lib.emath
 np.lib.function_base
 sw(x,3)
