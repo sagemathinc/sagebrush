@@ -25,6 +25,7 @@ import numpy as np
 import _matlab as _m
 from _matlab import _bi, _err, _text
 import _matlab_ode as _ode
+import _matlab_rk as _rk
 
 _EPS = 2.220446049250313e-16
 _SQRT2 = _math.sqrt(2.0)
@@ -215,8 +216,10 @@ def _solve(solver, nargout, args):
                 a0, a1 = ev_prev[j], ev_new[j]
                 if (a0 < 0 <= a1 or a0 > 0 >= a1) and a0 != 0 and \
                         (dirn[j] == 0 or (dirn[j] > 0 and a1 > a0) or (dirn[j] < 0 and a1 < a0)):
-                    ts = _ode._event_time(lambda s: evfun(t + s * hs, interp(solver, data, [s])[0][:, 0])[0][j],
-                                          0.0, 1.0, a0, a1)
+                    at = _ode._called(
+                        solver, _rk._find_event, evfun, lambda v: interp(solver, data, [(v - t) / hs])[0][:, 0], j, t, a0, tn, a1,
+                        float(max(np.spacing(abs(t)), np.spacing(abs(tn)))))
+                    ts = (at - t) / hs
                     found.append((ts, j))
             found.sort()
             for ts, j in found:

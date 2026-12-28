@@ -1,6 +1,6 @@
 named map False
-named call TypeError unable to coerce from a finite field other than the prime subfield
-named scalar TypeError unable to coerce from a finite field other than the prime subfield
+named call TypeError no natural map from Finite Field in a of size 2^2 to Finite Field in b of size 2^4
+named scalar TypeError no natural map from Finite Field in a of size 2^2 to Finite Field in b of size 2^4
 named sum TypeError unsupported operand parent(s) for +: 'Finite Field in a of size 2^2' and 'Finite Field in b of size 2^4'
 named membership (False, False)
 Hom repr Set of field embeddings from Finite Field in a of size 2^2 to Finite Field in b of size 2^4
@@ -52,13 +52,10 @@ subfields 64 [(Finite Field of size 2, Ring morphism:
   Defn: d3 |--> d^5 + d^4 + d^2 + 1), (Finite Field in d of size 2^6, Identity endomorphism of Finite Field in d of size 2^6)]
 same prefix (True, z4^2 + z4, True, w4^2 + w4)
 descent z2
-bad descent ValueError z4 is not in the image of (map internal to coercion system -- copy before use)
-Ring morphism:
-  From: Finite Field in z2 of size 2^2
-  To:   Finite Field in z4 of size 2^4
+bad descent ValueError z4 does not lie in the subfield Finite Field in z2 of size 2^2
 nonnested (z6^5 + z6^4 + z6^3 + z6 + 1, Finite Field in z6 of size 2^6, Finite Field in z6 of size 2^6)
-nonnested call TypeError unable to coerce from a finite field other than the prime subfield
-nonnested call one TypeError unable to coerce from a finite field other than the prime subfield
+nonnested call TypeError no natural map from Finite Field in z3 of size 2^3 to Finite Field in z2 of size 2^2
+nonnested call one TypeError no natural map from Finite Field in z3 of size 2^3 to Finite Field in z2 of size 2^2
 in by value (True, False, True, False)
 eq (True, False, True)
 cross prefix (True, w4^2 + w4, w4^2, True, True)
