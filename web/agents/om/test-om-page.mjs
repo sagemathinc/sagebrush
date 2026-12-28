@@ -113,6 +113,9 @@ try {
     exceptions = [];
     await send("Page.navigate", { url });
     await until(`document.readyState === 'complete' && !!document.querySelector('#editor .mb')`);
+    // (the message box is drawn before this browser's files are open, and the header's button answers only after that, as the
+    //  address says which chat it is)
+    await until(`!/[?&]chat(&|$)/.test(location.search)`);
     await sleep(500);
   };
   const say = async (text, wait) => {
