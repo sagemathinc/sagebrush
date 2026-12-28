@@ -280,7 +280,7 @@ export function mountPlaceNotebook(o: {
     other: host ? () => (onHost
       ? { label: "Run in this browser", title: `Its code runs here from now on, without ${host.label}'s files; its variables there are gone`, run: () => runOn(false) }
       : { label: `Run on ${host.label}`, title: `Its code runs on ${host.label} from now on, with that host's files; its variables here are gone`, run: () => runOn(true) }) : undefined,
-    comp: () => comp, mod: () => mod, kernel: () => kernel, whole: async () => { if (!alive || !comp || !shownText) throw new Error("the notebook isn't loaded"); return whole(); }, flush: () => me.flush(),
+    comp: () => comp, mod: () => mod, kernel: () => kernel, stopKernel: () => me.stopKernel(), whole: async () => { if (!alive || !comp || !shownText) throw new Error("the notebook isn't loaded"); return whole(); }, flush: () => me.flush(),
     address: o.address, history: historyOf(loc.id, o.path), pyFiles: true, workspace: o.workspace, toast: o.toast,
     saveCopy: o.loc.writable() ? async (n, bytes) => {
       const dir = o.path.replace(/\/[^/]*$/, "");
@@ -478,7 +478,8 @@ export function mountPlaceNotebook(o: {
       if (!code && (opts as { cell?: string })?.cell === undefined && (!k.worker || k.worker.dead || k.worker.asleep)) return sink?.done?.(0);
       const { cell, mode } = (opts ?? {}) as { cell?: string; mode?: string };
       // (a run of the page before, or one after it, that its kernel took with it: never run anew in another)
-      if (resumed && cell && code) {
+      // An emptied cell still has an id and may have a run to take back. Only a cleanup has no cell.
+      if (resumed && cell) {
         const { w, cells } = resumed;
         if ((cells.delete(cell) && !w.goesOn(cell)) || k.worker !== w || w.dead) return sink?.stopped?.(`\n${w.why || "Not run: run it again."}\n`);
       }
@@ -491,7 +492,7 @@ export function mountPlaceNotebook(o: {
         ran.delete(cell); saveRan();
         sink.done = (ms: number, info: any) => { endedHere.add(cell); if (w === k.worker) { if (info?.error) ran.delete(cell); else ran.set(cell, mark); } return done.call(sink, ms, info); };
       }
-      if (onHost && cell && code) {
+      if (onHost && cell) {
         const c = comp.cells().find((x: any) => x.id === cell);
         cellOf.set(k.nextId, cell);
         about.set(k.nextId, { text: textMark(mode ?? "", c?.ranText ?? c?.ta.value ?? code), book: pressed ? (pressedBook ||= book(mode ?? "", pressed)) : book(mode ?? "", comp.seenNow()) });
@@ -570,10 +571,26 @@ export function mountPlaceNotebook(o: {
     said();
     follow(); way();
     if (closing) comp.setReadOnly?.(true);
-    // ("Saving…" from the first keystroke; a flush that finds nothing changed saves nothing and says nothing: then it's
-    //  back to what it said)
+    // ("Saving…" from the first keystroke, and only where what's to be saved is another text: drawing its cells and
+    //  formulas as it opens touches the notebook too, and is nobody's change. One undone in time: back to what it said)
     let back = 0, changedSince = false;
-    comp.on("dirty", () => { if (closing) return; o.touched?.(); queueMicrotask(() => { if (alive && comp && !dirty && now() !== shownText) { dirty = true; o.edited?.(true); } }); if (["clean", "saving", "failed"].includes(doc.state().kind) && !away()) chrome.saved("Saving…"); changedSince = false; clearTimeout(back); back = window.setTimeout(() => { if (!alive || closing || changedSince || now() !== shownText) return; dirty = false; o.edited?.(false); if (doc.state().kind === "clean") chrome.saved(`Saved in ${loc.label}`); }, 1500); });
+    comp.on("dirty", () => {
+      if (closing) return;
+      o.touched?.();
+      queueMicrotask(() => {
+        if (!alive || closing || !comp) return;
+        if (!dirty && now() !== shownText) { dirty = true; o.edited?.(true); }
+        if (dirty && ["clean", "saving", "failed"].includes(doc.state().kind) && !away()) chrome.saved("Saving…");
+      });
+      changedSince = false;
+      clearTimeout(back);
+      back = window.setTimeout(() => {
+        if (!alive || closing || changedSince || now() !== shownText) return;
+        dirty = false;
+        o.edited?.(false);
+        if (doc.state().kind === "clean") chrome.saved(`Saved in ${loc.label}`);
+      }, 1500);
+    });
     comp.on("change", (dd: any) => { changedSince = true; if (now() !== shownText) { dirty = true; o.edited?.(true); } chrome.record(dd); });
     chrome.startHistory(!!o.kept);
     comp.on("saved", (t: unknown) => { if (!away() && typeof t === "string" && t.startsWith("not saved")) chrome.saved(`Not saved: ${t.replace(/^not saved:?\s*/, "")}`); });
@@ -589,8 +606,9 @@ export function mountPlaceNotebook(o: {
       if (!mine.length) return;
       resumed = going;
       // (one whose text isn't what runs there: what it shows is the other text's, so it's stale once it ends)
-      const other = mine.filter((r) => r.text !== textMark(comp.mode, cells.get(r.cell).ta.value)).map((r) => r.cell);
-      void comp.runCells(mine.map((r) => r.cell), { goesOn: { readers: !other.length && mine.every((r) => r.book === now) } }).then(() => {
+      const changed = () => mine.filter((r) => r.text !== textMark(comp.mode, cells.get(r.cell).ta.value)).map((r) => r.cell);
+      void comp.runCells(mine.map((r) => r.cell), { goesOn: { readers: !changed().length && mine.every((r) => r.book === now) } }).then(() => {
+        const other = changed();
         for (const id of other) { ran.delete(id); k.ran?.delete(id); k.reactive?.staleFromElsewhere(id); }
         if (other.length) saveRan();
       }).finally(() => { if (resumed === going) resumed = null; w.only(new Set()); });

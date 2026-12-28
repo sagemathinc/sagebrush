@@ -1753,7 +1753,7 @@ def _coerced(x, y):
         elif _integral_zero(y):
             return not any(x)
     for a, b in ((x, y), (y, x)):
-        if isinstance(a, _sage_matrix.Matrix) and type(a) is not _sage_matrix.Matrix:
+        if isinstance(a, _sage_matrix.Matrix) and a._over is not None:
             # (made by a join, which records its ring)
             r = a._equal(b)
             if r is not None:
@@ -1777,7 +1777,7 @@ def _coerced(x, y):
             y = y[0]
     if type(x) is _sage_matrix.Matrix and _unrecorded(x):
         import _sage_join
-        r = _sage_join._equal_scalar(x, _entry_ring(x), y)
+        r = _sage_join._equal_scalar(x, None, y)
         if r is not None:
             return r
     a, b = _shape(x), _shape(y)

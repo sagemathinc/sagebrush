@@ -2345,6 +2345,9 @@ class Matrix:
     """
     # (_poly: the ring of the entries of a matrix of polynomials, whose _base is SR)
     __slots__ = ("_base", "_rows", "_subdiv", "_nc", "_immutable", "_poly")
+    # (the ring that a matrix made by a join records, _sage_join.Matrix; None
+    # for every other one, Magma's subclasses too)
+    _over = None
 
     def __init__(self, base, rows, ncols=None):
         # read boundedly and check the shape before converting anything
@@ -3695,6 +3698,9 @@ class Matrix:
             if not _sage_matrix_sr._in_a_field(self):
                 raise NotImplementedError("the row space of a matrix over %r is not available in sagebrush yet" % (self._held(),))
             return _sage_matrix_sr._space_over(self, self.rref()._rows[:int(self.rank())], self.ncols())
+        elif self._base is _sa().SR:
+            import _sage_matrix_sr
+            return _sage_matrix_sr.row_space(self)
         else:
             rows = self._rref()[0]
         from _sage_free_module import FreeModule_
@@ -6090,7 +6096,7 @@ def _typed(A):
         [1], [q^-1], False
         )
     """
-    return A._typed() if isinstance(A, Matrix) and type(A) is not Matrix else A
+    return A._typed() if isinstance(A, Matrix) and A._over is not None else A
 
 
 def _as_held(A, M):
@@ -6114,7 +6120,7 @@ def _over_one(f, op, left=False):
     @_ft.wraps(f)
     def g(self, *args, **kw):
         o = args[0] if args else None
-        if isinstance(o, Matrix) and type(o) is not Matrix:
+        if isinstance(o, Matrix) and o._over is not None:
             return o._beside(g, self, op, args[1:], kw)
         if type(o).__name__ in _PADIC or isinstance(o, Vector) and isinstance(self, Matrix) and _is_padic_vector(o):
             import _sage_padic

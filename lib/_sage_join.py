@@ -30,7 +30,7 @@ def _operand(M, how):
     if getattr(M, "_is_ffmatrix", False):
         return M._base, None, M._ncols, False, True
     if isinstance(M, _sm.Matrix):
-        R = M._poly if type(M) is _sm.Matrix else M._over
+        R = M._poly if M._over is None else M._over
         if R is not None:
             return R, M._rows, M.ncols(), False, True
         R = M._base
@@ -466,13 +466,15 @@ class Matrix(_sm.Matrix):
 def _equal_scalar(A, R, o):
     """Whether A, a square matrix with entries of the ring R, is o times the
     identity for an element o of a ring that has no image in SR (series,
-    quotient rings, positive characteristic); None for any other o."""
+    quotient rings, positive characteristic); None for any other o.  R None:
+    the ring that A's entries tell, asked for such an o only (Magma's real
+    numbers have no parent)."""
     ff = _sm._ffmat()
     S = None if isinstance(o, (_sm.Matrix, _sm.Vector)) else ff._scalar_parent(o)
     if S is None or not A.is_square() or not ff._characteristic(S) and type(S).__name__ != "SeriesRing_" and type(S).__name__ not in _QUOTIENTS:
         return None
     try:
-        T = _common(R, S)
+        T = _common(ff._entry_ring(A) if R is None else R, S)
         c, zero = T(o), T(0)
         return all(bool(T(e) == (c if i == j else zero)) for i, r in enumerate(A._rows) for j, e in enumerate(r))
     except _FAILS:

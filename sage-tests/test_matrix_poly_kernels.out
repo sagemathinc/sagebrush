@@ -1,0 +1,642 @@
+x1 right_kernel dim | (1, 2, True)
+x1 right_kernel basis in | [True]
+x1 right_kernel sums in | [True, True]
+x1 right_kernel 0 | True
+x1 right_kernel q0 | True
+x1 right_kernel x0 | True
+x1 right_kernel f0 | True
+x1 right_kernel gf0 | False
+x1 right_kernel 2-1 | False
+x1 right_kernel -1x | True
+x1 right_kernel -x1 | False
+x1 right_kernel x-xx | True
+x1 right_kernel f-x1 | False
+x1 right_kernel f1/x | False
+x1 right_kernel 12 | False
+x1 right_kernel 1/2 | False
+x1 right_kernel zx | False
+x1 right_kernel gf | False
+x1 right_kernel end | False
+x1 right_kernel endx | False
+x1 right_kernel long | False
+x1 right_kernel list | False
+x1 right_kernel zero | True
+x1 right_kernel one | False
+x1 left_kernel dim | (0, 1, True)
+x1 left_kernel basis in | []
+x1 left_kernel sums in | []
+x1 left_kernel 0 | True
+x1 left_kernel 1 | False
+x1 left_kernel x | False
+1x0 right_kernel dim | (2, 3, True)
+1x0 right_kernel 0 | True
+1x0 right_kernel q0 | True
+1x0 right_kernel x0 | True
+1x0 right_kernel f0 | True
+1x0 right_kernel gf0 | False
+1x0 right_kernel 2-1 | False
+1x0 right_kernel -1x | False
+1x0 right_kernel -x1 | True
+1x0 right_kernel x-xx | False
+1x0 right_kernel f-x1 | True
+1x0 right_kernel f1/xx | False
+1x0 right_kernel 12 | False
+1x0 right_kernel 1/2 | False
+1x0 right_kernel zx | True
+1x0 right_kernel gf | False
+1x0 right_kernel end | True
+1x0 right_kernel endx | True
+1x0 right_kernel long | False
+1x0 right_kernel list | False
+1x0 right_kernel zero | True
+1x0 right_kernel one | False
+1x0 left_kernel dim | (0, 1, True)
+1x0 left_kernel basis in | []
+1x0 left_kernel sums in | []
+1x0 left_kernel 0 | True
+1x0 left_kernel 1 | False
+1x0 left_kernel x | False
+c right_kernel dim | (1, 2, True)
+c right_kernel basis in | [True]
+c right_kernel sums in | [True, True]
+c right_kernel 0 | True
+c right_kernel q0 | True
+c right_kernel x0 | True
+c right_kernel f0 | True
+c right_kernel gf0 | False
+c right_kernel 2-1 | True
+c right_kernel -1x | False
+c right_kernel -x1 | False
+c right_kernel x-xx | False
+c right_kernel f-x1 | False
+c right_kernel f1/x | False
+c right_kernel f1/xx | False
+c right_kernel 12 | False
+c right_kernel 1/2 | False
+c right_kernel zx | False
+c right_kernel gf | False
+c right_kernel end | False
+c right_kernel endx | False
+c right_kernel long | False
+c right_kernel list | False
+c right_kernel zero | True
+c right_kernel one | False
+c left_kernel dim | (0, 1, True)
+c left_kernel basis in | []
+c left_kernel sums in | []
+c left_kernel 0 | True
+c left_kernel 1 | False
+c left_kernel x | False
+two right_kernel dim | (1, 3, True)
+two right_kernel 0 | True
+two right_kernel q0 | True
+two right_kernel x0 | True
+two right_kernel f0 | True
+two right_kernel gf0 | False
+two right_kernel 2-1 | False
+two right_kernel -1x | False
+two right_kernel -x1 | True
+two right_kernel x-xx | False
+two right_kernel f-x1 | True
+two right_kernel f1/xx | False
+two right_kernel 12 | False
+two right_kernel 1/2 | False
+two right_kernel zx | True
+two right_kernel gf | False
+two right_kernel end | False
+two right_kernel endx | False
+two right_kernel long | False
+two right_kernel list | False
+two right_kernel zero | True
+two right_kernel one | False
+two left_kernel dim | (0, 2, True)
+two left_kernel basis in | []
+two left_kernel sums in | []
+two left_kernel 0 | True
+two left_kernel q0 | True
+two left_kernel x0 | True
+two left_kernel f0 | True
+two left_kernel gf0 | False
+two left_kernel 2-1 | False
+two left_kernel -1x | False
+two left_kernel -x1 | False
+two left_kernel x-xx | False
+two left_kernel f-x1 | False
+two left_kernel f1/x | False
+two left_kernel f1/xx | False
+two left_kernel 12 | False
+two left_kernel 1/2 | False
+two left_kernel zx | False
+two left_kernel gf | False
+two left_kernel end | False
+two left_kernel endx | False
+two left_kernel long | False
+two left_kernel list | False
+two left_kernel zero | True
+two left_kernel one | False
+stack right_kernel dim | (1, 2, True)
+stack right_kernel basis in | [True]
+stack right_kernel sums in | [True, True]
+stack right_kernel 0 | True
+stack right_kernel q0 | True
+stack right_kernel x0 | True
+stack right_kernel f0 | True
+stack right_kernel gf0 | False
+stack right_kernel 2-1 | False
+stack right_kernel -1x | True
+stack right_kernel -x1 | False
+stack right_kernel x-xx | True
+stack right_kernel f-x1 | False
+stack right_kernel f1/x | False
+stack right_kernel 12 | False
+stack right_kernel 1/2 | False
+stack right_kernel zx | False
+stack right_kernel gf | False
+stack right_kernel end | False
+stack right_kernel endx | False
+stack right_kernel long | False
+stack right_kernel list | False
+stack right_kernel zero | True
+stack right_kernel one | False
+stack left_kernel dim | (1, 2, True)
+stack left_kernel 0 | True
+stack left_kernel q0 | True
+stack left_kernel x0 | True
+stack left_kernel f0 | True
+stack left_kernel gf0 | False
+stack left_kernel 2-1 | False
+stack left_kernel -1x | False
+stack left_kernel -x1 | True
+stack left_kernel x-xx | False
+stack left_kernel f-x1 | True
+stack left_kernel f1/xx | False
+stack left_kernel 12 | False
+stack left_kernel 1/2 | False
+stack left_kernel zx | True
+stack left_kernel gf | False
+stack left_kernel end | False
+stack left_kernel endx | False
+stack left_kernel long | False
+stack left_kernel list | False
+stack left_kernel zero | True
+stack left_kernel one | False
+beside right_kernel dim | (2, 3, True)
+beside right_kernel 0 | True
+beside right_kernel q0 | True
+beside right_kernel x0 | True
+beside right_kernel f0 | True
+beside right_kernel gf0 | False
+beside right_kernel 2-1 | True
+beside right_kernel -1x | False
+beside right_kernel -x1 | False
+beside right_kernel x-xx | False
+beside right_kernel f-x1 | False
+beside right_kernel f1/x | False
+beside right_kernel f1/xx | False
+beside right_kernel 12 | False
+beside right_kernel 1/2 | False
+beside right_kernel zx | False
+beside right_kernel gf | False
+beside right_kernel end | False
+beside right_kernel endx | False
+beside right_kernel long | False
+beside right_kernel list | False
+beside right_kernel zero | True
+beside right_kernel one | False
+beside left_kernel dim | (0, 1, True)
+beside left_kernel basis in | []
+beside left_kernel sums in | []
+beside left_kernel 0 | True
+beside left_kernel 1 | False
+beside left_kernel x | False
+Fx1 right_kernel | Vector space of degree 2 and dimension 1 over Fraction Field of Univariate Polynomial Ring in x over Rational Field / Basis matrix: / [   1 -1/x]
+Fx1 right_kernel base | Fraction Field of Univariate Polynomial Ring in x over Rational Field
+Fx1 right_kernel dim | (1, 2, True)
+Fx1 right_kernel basis in | [True]
+Fx1 right_kernel sums in | [True, True]
+Fx1 right_kernel 0 | True
+Fx1 right_kernel q0 | True
+Fx1 right_kernel x0 | True
+Fx1 right_kernel f0 | True
+Fx1 right_kernel gf0 | False
+Fx1 right_kernel 2-1 | False
+Fx1 right_kernel -1x | False
+Fx1 right_kernel -x1 | True
+Fx1 right_kernel x-xx | False
+Fx1 right_kernel f-x1 | True
+Fx1 right_kernel f1/x | True
+Fx1 right_kernel f1/xx | False
+Fx1 right_kernel 12 | False
+Fx1 right_kernel 1/2 | False
+Fx1 right_kernel zx | True
+Fx1 right_kernel gf | False
+Fx1 right_kernel end | False
+Fx1 right_kernel endx | False
+Fx1 right_kernel long | False
+Fx1 right_kernel list | False
+Fx1 right_kernel zero | True
+Fx1 right_kernel one | False
+Fx1 left_kernel | Vector space of degree 1 and dimension 0 over Fraction Field of Univariate Polynomial Ring in x over Rational Field / Basis matrix: / []
+Fx1 left_kernel base | Fraction Field of Univariate Polynomial Ring in x over Rational Field
+Fx1 left_kernel dim | (0, 1, True)
+Fx1 left_kernel basis in | []
+Fx1 left_kernel sums in | []
+Fx1 left_kernel 0 | True
+Fx1 left_kernel 1 | False
+Fx1 left_kernel x | False
+Fx1 row_space | Vector space of degree 2 and dimension 1 over Fraction Field of Univariate Polynomial Ring in x over Rational Field / Basis matrix: / [1 x]
+Fx1 row_space base | Fraction Field of Univariate Polynomial Ring in x over Rational Field
+Fx1 row_space dim | (1, 2, True)
+Fx1 row_space basis in | [True]
+Fx1 row_space sums in | [True, True]
+Fx1 row_space 0 | True
+Fx1 row_space q0 | True
+Fx1 row_space x0 | True
+Fx1 row_space f0 | True
+Fx1 row_space gf0 | False
+Fx1 row_space 2-1 | False
+Fx1 row_space -1x | False
+Fx1 row_space -x1 | False
+Fx1 row_space x-xx | False
+Fx1 row_space f-x1 | False
+Fx1 row_space f1/x | False
+Fx1 row_space f1/xx | False
+Fx1 row_space 12 | False
+Fx1 row_space 1/2 | False
+Fx1 row_space zx | False
+Fx1 row_space gf | False
+Fx1 row_space end | False
+Fx1 row_space endx | False
+Fx1 row_space long | False
+Fx1 row_space list | False
+Fx1 row_space zero | True
+Fx1 row_space one | False
+Fx1 column_space | Vector space of degree 1 and dimension 1 over Fraction Field of Univariate Polynomial Ring in x over Rational Field / Basis matrix: / [1]
+Fx1 column_space base | Fraction Field of Univariate Polynomial Ring in x over Rational Field
+Fx1 column_space dim | (1, 1, True)
+Fx1 column_space basis in | [True]
+Fx1 column_space sums in | [True, True]
+Fx1 column_space 0 | True
+Fx1 column_space 1 | True
+Fx1 column_space x | True
+Fx1 rows in | [True, True, True]
+F1x0 right_kernel | Vector space of degree 3 and dimension 2 over Fraction Field of Univariate Polynomial Ring in x over Rational Field / Basis matrix: / [ 1 -x  0] / [ 0  0  1]
+F1x0 right_kernel base | Fraction Field of Univariate Polynomial Ring in x over Rational Field
+F1x0 right_kernel dim | (2, 3, True)
+F1x0 right_kernel basis in | [True, True]
+F1x0 right_kernel sums in | [True, True, True, True]
+F1x0 right_kernel 0 | True
+F1x0 right_kernel q0 | True
+F1x0 right_kernel x0 | True
+F1x0 right_kernel f0 | True
+F1x0 right_kernel gf0 | False
+F1x0 right_kernel 2-1 | False
+F1x0 right_kernel -1x | True
+F1x0 right_kernel -x1 | False
+F1x0 right_kernel x-xx | True
+F1x0 right_kernel f-x1 | False
+F1x0 right_kernel f1/x | False
+F1x0 right_kernel f1/xx | True
+F1x0 right_kernel 12 | False
+F1x0 right_kernel 1/2 | False
+F1x0 right_kernel zx | False
+F1x0 right_kernel gf | False
+F1x0 right_kernel end | True
+F1x0 right_kernel endx | True
+F1x0 right_kernel long | False
+F1x0 right_kernel list | False
+F1x0 right_kernel zero | True
+F1x0 right_kernel one | False
+F1x0 left_kernel | Vector space of degree 1 and dimension 0 over Fraction Field of Univariate Polynomial Ring in x over Rational Field / Basis matrix: / []
+F1x0 left_kernel base | Fraction Field of Univariate Polynomial Ring in x over Rational Field
+F1x0 left_kernel dim | (0, 1, True)
+F1x0 left_kernel basis in | []
+F1x0 left_kernel sums in | []
+F1x0 left_kernel 0 | True
+F1x0 left_kernel 1 | False
+F1x0 left_kernel x | False
+F1x0 row_space | Vector space of degree 3 and dimension 1 over Fraction Field of Univariate Polynomial Ring in x over Rational Field / Basis matrix: / [  1 1/x   0]
+F1x0 row_space base | Fraction Field of Univariate Polynomial Ring in x over Rational Field
+F1x0 row_space dim | (1, 3, True)
+F1x0 row_space basis in | [True]
+F1x0 row_space sums in | [True, True]
+F1x0 row_space 0 | True
+F1x0 row_space q0 | True
+F1x0 row_space x0 | True
+F1x0 row_space f0 | True
+F1x0 row_space gf0 | False
+F1x0 row_space 2-1 | False
+F1x0 row_space -1x | False
+F1x0 row_space -x1 | False
+F1x0 row_space x-xx | False
+F1x0 row_space f-x1 | False
+F1x0 row_space f1/x | False
+F1x0 row_space f1/xx | False
+F1x0 row_space 12 | False
+F1x0 row_space 1/2 | False
+F1x0 row_space zx | False
+F1x0 row_space gf | False
+F1x0 row_space end | False
+F1x0 row_space endx | False
+F1x0 row_space long | False
+F1x0 row_space list | False
+F1x0 row_space zero | True
+F1x0 row_space one | False
+F1x0 column_space | Vector space of degree 1 and dimension 1 over Fraction Field of Univariate Polynomial Ring in x over Rational Field / Basis matrix: / [1]
+F1x0 column_space base | Fraction Field of Univariate Polynomial Ring in x over Rational Field
+F1x0 column_space dim | (1, 1, True)
+F1x0 column_space basis in | [True]
+F1x0 column_space sums in | [True, True]
+F1x0 column_space 0 | True
+F1x0 column_space 1 | True
+F1x0 column_space x | True
+F1x0 rows in | [True, True, True, True]
+Frk1 right_kernel | Vector space of degree 3 and dimension 2 over Fraction Field of Univariate Polynomial Ring in x over Rational Field / Basis matrix: / [     1      0 -1/3/x] / [     0      1   -2/3]
+Frk1 right_kernel base | Fraction Field of Univariate Polynomial Ring in x over Rational Field
+Frk1 right_kernel dim | (2, 3, True)
+Frk1 right_kernel basis in | [True, True]
+Frk1 right_kernel sums in | [True, True, True, True]
+Frk1 right_kernel 0 | True
+Frk1 right_kernel q0 | True
+Frk1 right_kernel x0 | True
+Frk1 right_kernel f0 | True
+Frk1 right_kernel gf0 | False
+Frk1 right_kernel 2-1 | False
+Frk1 right_kernel -1x | False
+Frk1 right_kernel -x1 | False
+Frk1 right_kernel x-xx | False
+Frk1 right_kernel f-x1 | False
+Frk1 right_kernel f1/x | False
+Frk1 right_kernel f1/xx | False
+Frk1 right_kernel 12 | False
+Frk1 right_kernel 1/2 | False
+Frk1 right_kernel zx | False
+Frk1 right_kernel gf | False
+Frk1 right_kernel end | False
+Frk1 right_kernel endx | False
+Frk1 right_kernel long | False
+Frk1 right_kernel list | False
+Frk1 right_kernel zero | True
+Frk1 right_kernel one | False
+Frk1 left_kernel | Vector space of degree 2 and dimension 1 over Fraction Field of Univariate Polynomial Ring in x over Rational Field / Basis matrix: / [   1 -1/x]
+Frk1 left_kernel base | Fraction Field of Univariate Polynomial Ring in x over Rational Field
+Frk1 left_kernel dim | (1, 2, True)
+Frk1 left_kernel basis in | [True]
+Frk1 left_kernel sums in | [True, True]
+Frk1 left_kernel 0 | True
+Frk1 left_kernel q0 | True
+Frk1 left_kernel x0 | True
+Frk1 left_kernel f0 | True
+Frk1 left_kernel gf0 | False
+Frk1 left_kernel 2-1 | False
+Frk1 left_kernel -1x | False
+Frk1 left_kernel -x1 | True
+Frk1 left_kernel x-xx | False
+Frk1 left_kernel f-x1 | True
+Frk1 left_kernel f1/x | True
+Frk1 left_kernel f1/xx | False
+Frk1 left_kernel 12 | False
+Frk1 left_kernel 1/2 | False
+Frk1 left_kernel zx | True
+Frk1 left_kernel gf | False
+Frk1 left_kernel end | False
+Frk1 left_kernel endx | False
+Frk1 left_kernel long | False
+Frk1 left_kernel list | False
+Frk1 left_kernel zero | True
+Frk1 left_kernel one | False
+Frk1 row_space | Vector space of degree 3 and dimension 1 over Fraction Field of Univariate Polynomial Ring in x over Rational Field / Basis matrix: / [  1 2*x 3*x]
+Frk1 row_space base | Fraction Field of Univariate Polynomial Ring in x over Rational Field
+Frk1 row_space dim | (1, 3, True)
+Frk1 row_space basis in | [True]
+Frk1 row_space sums in | [True, True]
+Frk1 row_space 0 | True
+Frk1 row_space q0 | True
+Frk1 row_space x0 | True
+Frk1 row_space f0 | True
+Frk1 row_space gf0 | False
+Frk1 row_space 2-1 | False
+Frk1 row_space -1x | False
+Frk1 row_space -x1 | False
+Frk1 row_space x-xx | False
+Frk1 row_space f-x1 | False
+Frk1 row_space f1/x | False
+Frk1 row_space f1/xx | False
+Frk1 row_space 12 | False
+Frk1 row_space 1/2 | False
+Frk1 row_space zx | False
+Frk1 row_space gf | False
+Frk1 row_space end | False
+Frk1 row_space endx | False
+Frk1 row_space long | False
+Frk1 row_space list | False
+Frk1 row_space zero | True
+Frk1 row_space one | False
+Frk1 column_space | Vector space of degree 2 and dimension 1 over Fraction Field of Univariate Polynomial Ring in x over Rational Field / Basis matrix: / [1 x]
+Frk1 column_space base | Fraction Field of Univariate Polynomial Ring in x over Rational Field
+Frk1 column_space dim | (1, 2, True)
+Frk1 column_space basis in | [True]
+Frk1 column_space sums in | [True, True]
+Frk1 column_space 0 | True
+Frk1 column_space q0 | True
+Frk1 column_space x0 | True
+Frk1 column_space f0 | True
+Frk1 column_space gf0 | False
+Frk1 column_space 2-1 | False
+Frk1 column_space -1x | False
+Frk1 column_space -x1 | False
+Frk1 column_space x-xx | False
+Frk1 column_space f-x1 | False
+Frk1 column_space f1/x | False
+Frk1 column_space f1/xx | False
+Frk1 column_space 12 | False
+Frk1 column_space 1/2 | False
+Frk1 column_space zx | False
+Frk1 column_space gf | False
+Frk1 column_space end | False
+Frk1 column_space endx | False
+Frk1 column_space long | False
+Frk1 column_space list | False
+Frk1 column_space zero | True
+Frk1 column_space one | False
+Frk1 rows in | [True, True, True, True, True]
+Fbeside right_kernel | Vector space of degree 3 and dimension 2 over Fraction Field of Univariate Polynomial Ring in x over Rational Field / Basis matrix: / [   1    0 -1/x] / [   0    1   -1]
+Fbeside right_kernel base | Fraction Field of Univariate Polynomial Ring in x over Rational Field
+Fbeside right_kernel dim | (2, 3, True)
+Fbeside right_kernel basis in | [True, True]
+Fbeside right_kernel sums in | [True, True, True, True]
+Fbeside right_kernel 0 | True
+Fbeside right_kernel q0 | True
+Fbeside right_kernel x0 | True
+Fbeside right_kernel f0 | True
+Fbeside right_kernel gf0 | False
+Fbeside right_kernel 2-1 | False
+Fbeside right_kernel -1x | False
+Fbeside right_kernel -x1 | True
+Fbeside right_kernel x-xx | False
+Fbeside right_kernel f-x1 | True
+Fbeside right_kernel f1/x | True
+Fbeside right_kernel f1/xx | False
+Fbeside right_kernel 12 | False
+Fbeside right_kernel 1/2 | False
+Fbeside right_kernel zx | True
+Fbeside right_kernel gf | False
+Fbeside right_kernel end | False
+Fbeside right_kernel endx | False
+Fbeside right_kernel long | False
+Fbeside right_kernel list | False
+Fbeside right_kernel zero | True
+Fbeside right_kernel one | False
+Fbeside left_kernel | Vector space of degree 1 and dimension 0 over Fraction Field of Univariate Polynomial Ring in x over Rational Field / Basis matrix: / []
+Fbeside left_kernel base | Fraction Field of Univariate Polynomial Ring in x over Rational Field
+Fbeside left_kernel dim | (0, 1, True)
+Fbeside left_kernel basis in | []
+Fbeside left_kernel sums in | []
+Fbeside left_kernel 0 | True
+Fbeside left_kernel 1 | False
+Fbeside left_kernel x | False
+Fbeside row_space | Vector space of degree 3 and dimension 1 over Fraction Field of Univariate Polynomial Ring in x over Rational Field / Basis matrix: / [1 x x]
+Fbeside row_space base | Fraction Field of Univariate Polynomial Ring in x over Rational Field
+Fbeside row_space dim | (1, 3, True)
+Fbeside row_space basis in | [True]
+Fbeside row_space sums in | [True, True]
+Fbeside row_space 0 | True
+Fbeside row_space q0 | True
+Fbeside row_space x0 | True
+Fbeside row_space f0 | True
+Fbeside row_space gf0 | False
+Fbeside row_space 2-1 | False
+Fbeside row_space -1x | False
+Fbeside row_space -x1 | False
+Fbeside row_space x-xx | False
+Fbeside row_space f-x1 | False
+Fbeside row_space f1/x | False
+Fbeside row_space f1/xx | False
+Fbeside row_space 12 | False
+Fbeside row_space 1/2 | False
+Fbeside row_space zx | False
+Fbeside row_space gf | False
+Fbeside row_space end | False
+Fbeside row_space endx | False
+Fbeside row_space long | False
+Fbeside row_space list | False
+Fbeside row_space zero | True
+Fbeside row_space one | False
+Fbeside column_space | Vector space of degree 1 and dimension 1 over Fraction Field of Univariate Polynomial Ring in x over Rational Field / Basis matrix: / [1]
+Fbeside column_space base | Fraction Field of Univariate Polynomial Ring in x over Rational Field
+Fbeside column_space dim | (1, 1, True)
+Fbeside column_space basis in | [True]
+Fbeside column_space sums in | [True, True]
+Fbeside column_space 0 | True
+Fbeside column_space 1 | True
+Fbeside column_space x | True
+Fbeside rows in | [True, True, True, True]
+Fdiag right_kernel | Vector space of degree 2 and dimension 0 over Fraction Field of Univariate Polynomial Ring in x over Rational Field / Basis matrix: / []
+Fdiag right_kernel base | Fraction Field of Univariate Polynomial Ring in x over Rational Field
+Fdiag right_kernel dim | (0, 2, True)
+Fdiag right_kernel basis in | []
+Fdiag right_kernel sums in | []
+Fdiag right_kernel 0 | True
+Fdiag right_kernel q0 | True
+Fdiag right_kernel x0 | True
+Fdiag right_kernel f0 | True
+Fdiag right_kernel gf0 | False
+Fdiag right_kernel 2-1 | False
+Fdiag right_kernel -1x | False
+Fdiag right_kernel -x1 | False
+Fdiag right_kernel x-xx | False
+Fdiag right_kernel f-x1 | False
+Fdiag right_kernel f1/x | False
+Fdiag right_kernel f1/xx | False
+Fdiag right_kernel 12 | False
+Fdiag right_kernel 1/2 | False
+Fdiag right_kernel zx | False
+Fdiag right_kernel gf | False
+Fdiag right_kernel end | False
+Fdiag right_kernel endx | False
+Fdiag right_kernel long | False
+Fdiag right_kernel list | False
+Fdiag right_kernel zero | True
+Fdiag right_kernel one | False
+Fdiag left_kernel | Vector space of degree 2 and dimension 0 over Fraction Field of Univariate Polynomial Ring in x over Rational Field / Basis matrix: / []
+Fdiag left_kernel base | Fraction Field of Univariate Polynomial Ring in x over Rational Field
+Fdiag left_kernel dim | (0, 2, True)
+Fdiag left_kernel basis in | []
+Fdiag left_kernel sums in | []
+Fdiag left_kernel 0 | True
+Fdiag left_kernel q0 | True
+Fdiag left_kernel x0 | True
+Fdiag left_kernel f0 | True
+Fdiag left_kernel gf0 | False
+Fdiag left_kernel 2-1 | False
+Fdiag left_kernel -1x | False
+Fdiag left_kernel -x1 | False
+Fdiag left_kernel x-xx | False
+Fdiag left_kernel f-x1 | False
+Fdiag left_kernel f1/x | False
+Fdiag left_kernel f1/xx | False
+Fdiag left_kernel 12 | False
+Fdiag left_kernel 1/2 | False
+Fdiag left_kernel zx | False
+Fdiag left_kernel gf | False
+Fdiag left_kernel end | False
+Fdiag left_kernel endx | False
+Fdiag left_kernel long | False
+Fdiag left_kernel list | False
+Fdiag left_kernel zero | True
+Fdiag left_kernel one | False
+Fdiag row_space | Vector space of degree 2 and dimension 2 over Fraction Field of Univariate Polynomial Ring in x over Rational Field / Basis matrix: / [1 0] / [0 1]
+Fdiag row_space base | Fraction Field of Univariate Polynomial Ring in x over Rational Field
+Fdiag row_space dim | (2, 2, True)
+Fdiag row_space basis in | [True, True]
+Fdiag row_space sums in | [True, True, True, True]
+Fdiag row_space 0 | True
+Fdiag row_space q0 | True
+Fdiag row_space x0 | True
+Fdiag row_space f0 | True
+Fdiag row_space gf0 | False
+Fdiag row_space 2-1 | True
+Fdiag row_space -1x | True
+Fdiag row_space -x1 | True
+Fdiag row_space x-xx | True
+Fdiag row_space f-x1 | True
+Fdiag row_space f1/x | True
+Fdiag row_space f1/xx | True
+Fdiag row_space 12 | True
+Fdiag row_space 1/2 | True
+Fdiag row_space zx | True
+Fdiag row_space gf | False
+Fdiag row_space end | True
+Fdiag row_space endx | True
+Fdiag row_space long | False
+Fdiag row_space list | False
+Fdiag row_space zero | True
+Fdiag row_space one | False
+Fdiag column_space | Vector space of degree 2 and dimension 2 over Fraction Field of Univariate Polynomial Ring in x over Rational Field / Basis matrix: / [1 0] / [0 1]
+Fdiag column_space base | Fraction Field of Univariate Polynomial Ring in x over Rational Field
+Fdiag column_space dim | (2, 2, True)
+Fdiag column_space basis in | [True, True]
+Fdiag column_space sums in | [True, True, True, True]
+Fdiag column_space 0 | True
+Fdiag column_space q0 | True
+Fdiag column_space x0 | True
+Fdiag column_space f0 | True
+Fdiag column_space gf0 | False
+Fdiag column_space 2-1 | True
+Fdiag column_space -1x | True
+Fdiag column_space -x1 | True
+Fdiag column_space x-xx | True
+Fdiag column_space f-x1 | True
+Fdiag column_space f1/x | True
+Fdiag column_space f1/xx | True
+Fdiag column_space 12 | True
+Fdiag column_space 1/2 | True
+Fdiag column_space zx | True
+Fdiag column_space gf | False
+Fdiag column_space end | True
+Fdiag column_space endx | True
+Fdiag column_space long | False
+Fdiag column_space list | False
+Fdiag column_space zero | True
+Fdiag column_space one | False
+Fdiag rows in | [True, True, True, True]

@@ -1192,14 +1192,48 @@ def right_kernel(a, basis="echelon"):
     basis = _kernel_format(basis, _sa().SR)
     _fractions(a, "the kernel")
     if n == 0:
-        return FreeModule_(_sa().SR, 0, [])
+        return _space_of(a, 0, [], FreeModule_)
     if m == 0:
         _shape(n, n)
     rows, ctx = _entry_rows(a._rows, a.ncols())
     B = [[_norm(x) for x in r] for r in _la().kernel_basis(rows, m, n, ctx, basis, _shape)]
     if _in_a_field(a):
         return _space_over(a, B, n)
-    return (FreeModule_ if basis == "echelon" else _user_space())(_sa().SR, n, B)
+    return _space_of(a, n, B, FreeModule_ if basis == "echelon" else _user_space())
+
+
+def _space_of(a, n, rows, C):
+    """The space, of the class C, of vectors of degree n with the basis rows,
+    computed from the matrix a: over fractions of polynomials with a's ring,
+    over polynomials knowing it (FreeModule_._over_ring)."""
+    R = a._poly if a._poly is not None else a._held()
+    if a._poly is not None and R.is_field():
+        rows = [[R(x) for x in r] for r in rows]
+    V = C(_sa().SR, n, rows)
+    V._ring = R
+    return V
+
+
+def row_space(a):
+    """The span of the rows of a matrix of fractions of polynomials.
+
+    TESTS::
+
+        sage: F = QQ['x'].fraction_field(); x = F.gen(); M = matrix([[1/x, 2], [1, 2*x]]); M.row_space()
+        Vector space of degree 2 and dimension 1 over Fraction Field of Univariate Polynomial Ring in x over Rational Field
+        Basis matrix:
+        [  1 2*x]
+        sage: vector([x, 2*x^2]) in M.row_space(), vector([1, 2]) in M.row_space(), vector([1, x]) in M.column_space()
+        (True, False, True)
+        sage: matrix([[polygen(QQ), 1]]).row_space()  # sagebrush only
+        Traceback (most recent call last):
+        ...
+        NotImplementedError: the row space of a matrix over Univariate Polynomial Ring in x over Rational Field is not available in sagebrush yet
+    """
+    if a._poly is None or not a._poly.is_field():
+        raise NotImplementedError("the row space of a matrix over %s is not available in sagebrush yet" % (a.base_ring(),))
+    from _sage_free_module import FreeModule_
+    return _space_of(a, a.ncols(), [r for r in field_echelon_form(a)._rows if any(x != 0 for x in r)], FreeModule_)
 
 
 def _in_a_field(a):
@@ -1253,20 +1287,22 @@ def _user_space():
                 return self._echelon
 
             def __reduce__(self):
-                return _new_user_space, (self._degree, self._basis)
+                return _new_user_space, (self._degree, self._basis, self._ring)
         _UserSpace.__name__ = _UserSpace.__qualname__ = "FreeModule_"
     return _UserSpace
 
 
-def _new_user_space(degree, basis):
-    return _user_space()(_sa().SR, degree, basis)
+def _new_user_space(degree, basis, ring=None):
+    V = _user_space()(_sa().SR, degree, basis)
+    V._ring = ring
+    return V
 
 
 def left_kernel(a, basis="echelon"):
     """The space of the vectors v with v a = 0, over SR."""
     if a.nrows() == 0:
         from _sage_free_module import FreeModule_
-        return FreeModule_(_sa().SR, 0, [])
+        return _space_of(a, 0, [], FreeModule_)
     if a.ncols() == 0:
         _shape(a.nrows(), a.nrows())
     return right_kernel(a.transpose(), basis)

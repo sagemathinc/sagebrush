@@ -353,7 +353,11 @@ export function mountSmartPaste(editor: BlockEditor, host: HTMLElement): SmartPa
   }
 
   editor.el.addEventListener("keydown", (e) => {
-    if ((e.ctrlKey || e.metaKey) && e.shiftKey && !e.altKey && (e.code === "KeyV" || e.key.toLowerCase() === "v")) { plainUntil = Date.now() + 1000; dismiss(); return; }
+    if ((e.ctrlKey || e.metaKey) && !e.altKey && (e.code === "KeyV" || e.key.toLowerCase() === "v")) {
+      // (Ctrl+V: an ordinary paste, however soon after a plain one)
+      plainUntil = e.shiftKey ? Date.now() + 1000 : 0;
+      if (e.shiftKey) { dismiss(); return; }
+    }
     if (!cur || e.isComposing) return;
     const plain = !e.shiftKey && !e.altKey && !e.ctrlKey && !e.metaKey;
     if (e.key === "Enter" && plain) apply(cur.choices[cur.on]);
@@ -367,10 +371,10 @@ export function mountSmartPaste(editor: BlockEditor, host: HTMLElement): SmartPa
 
   editor.el.addEventListener("paste", (e) => {
     dismiss();
-    // (Ctrl+Shift+V: the editor's own paste, plain, as ever; by time, not the first paste after it, which may be the
-    //  browser's own with nothing in it)
-    if (Date.now() < plainUntil) return;
     const text = (e.clipboardData?.getData("text/plain") ?? "").replace(/\r\n?/g, "\n");
+    // (Ctrl+Shift+V: the editor's own paste, plain, as ever: the first one with something in it, as the browser's own may
+    //  have nothing)
+    if (Date.now() < plainUntil) { if (text) plainUntil = 0; return; }
     const ta = editor.field;
     if (!ta || e.target !== ta || !isBlockPaste(text)) return;
     const start = ta.selectionStart;
