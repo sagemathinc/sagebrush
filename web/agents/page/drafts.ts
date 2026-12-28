@@ -8,6 +8,7 @@ import { STORE, dictation, draftOf, editor, hostAgents, setDraftOf } from "./sta
 import { fitComposer } from "./composer-size";
 import { INDEX_KEY } from "../../workspace/agent-chat/thread-store";
 import { DRAFTS_KEY, HOST_CHAT_LISTS, HOST_EARLY, HOST_NEW, isHostChat, isNewHostChat, ownerNow } from "../../workspace/hostlink/sign-out";
+import { inserting } from "../../workspace/agent-chat/insert";
 
 // The composer's draft, by chat, in this browser (as CoCalc keeps one, #1615): kept as it is typed, back when its chat is
 // shown again (after another chat, Files or a reload), gone once sent. One localStorage record; each chat's draft is
@@ -238,6 +239,7 @@ function writeDrafts() {
  *  menu's or a button's, however little of the text it changes, nor what comes later than its event (a file read, say). */
 function typing(): boolean {
   const e = window.event;
+  if (inserting()) return false;
   if (e instanceof KeyboardEvent) return !e.ctrlKey && !e.metaKey;
   if (e instanceof CompositionEvent) return true;
   return e instanceof InputEvent && /^(insert(Text|LineBreak|Paragraph|CompositionText)|delete(?!By))/.test(e.inputType) && (e.data?.length ?? 0) < 100;
