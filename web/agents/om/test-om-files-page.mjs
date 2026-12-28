@@ -79,7 +79,9 @@ const stub = createServer((req, res) => {
     const userText = (() => { const m = msgs[lastUser]; return typeof m?.content === "string" ? m.content : (m?.content ?? []).map((c) => c.text ?? "").join(""); })();
     const tools = msgs.slice(lastUser + 1).filter((m) => m.role === "tool");
     for (const t of tools.slice(-1)) results.push(typeof t.content === "string" ? t.content : (t.content ?? []).map((c) => c.text ?? "").join(""));
-    const key = Object.keys(SCRIPTS).find((k) => userText.includes(k));
+    // (the new message alone: after a Stop it comes with the conversation before it, whose words may name another script)
+    const now = userText.slice(userText.lastIndexOf("The person's new message:\n") + 1);
+    const key = Object.keys(SCRIPTS).find((k) => now.includes(k));
     if (!tools.length) asked.push({ text: userText, system: String(msgs.find((m) => m.role === "system")?.content ?? "") });
     // (@FOLDER@: the chat's working folder, as the identity line names it)
     const folder = /Your working folder is (browser:\/Agents\/[^\n]*?\/):/.exec(asked.at(-1)?.system ?? "")?.[1] ?? "";
@@ -286,7 +288,7 @@ try {
     await say("VBLATE", did("VBLATE", 2));
     await ev(`([IDBObjectStore.prototype.put, IDBObjectStore.prototype.add] = globalThis.__idbPut, true)`);
     const late = (await kept()).filter((v) => v.nb !== one[0].nb);
-    ok("F-boardtt-late", JSON.parse(await fileText("/w.board.json")).nodes[0].text === "late" && /^Wrote [\s\S]*Note: TimeTravel didn't keep this change as its own version/.test(results.at(-1) ?? "") && late.length === 1 && late[0].step === "before", "the result's version not stored: written, the agent told, the board before kept", { r: results.at(-1), late });
+    ok("F-boardtt-late", JSON.parse(await fileText("/w.board.json")).nodes[0].text === "late" && /^Wrote [\s\S]*Note: TimeTravel didn't keep this change as its own version/.test(results.at(-1) ?? "") && late.length === 1 && late[0].step === "before" && /The change to [^\n]*w\.board\.json[^\n]* was made, but TimeTravel didn't keep a version of its result; the state before it is there\.(?! The notebook)/.test(await logText()), "the result's version not stored: written, the agent and the person told, the board before kept", { r: results.at(-1), late });
     await say("VBOPEN", did("VBOPEN", 1));
     const frame = `[...document.querySelectorAll('iframe.board-frame')].at(-1).contentDocument`, bb = (n) => `${frame}.querySelector('[data-sbb="${n}"]')`;
     await until(`/second/.test(${frame}?.body?.innerText ?? '')`);
