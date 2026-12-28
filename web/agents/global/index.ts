@@ -1,11 +1,12 @@
 // The global memory's and board's part of the page (/agents/global.js, loaded by page/global.ts): the copy, what carries it to the
 // person's hosts, and what answers the window and the agents.
+import { type Away, awayOf, notAway } from "../../workspace/hostlink/put-away";
 import { type SignKey, signKey } from "../../workspace/hostlink/sign-key";
-import { COPY_ASK, COPY_WHOSE, copyOf } from "../../workspace/hostlink/sign-out";
+import { asideAway, COPY_ASK, COPY_WHOSE, copyOf } from "../../workspace/hostlink/sign-out";
 import { check, inOrder, isSigned, type Rec } from "../../../host/src/global/records";
 import { openBoard } from "./board";
 import { openCarry, type Peer, type Reply } from "../../../host/src/global/carry";
-import { openCopy } from "./copy";
+import { openCopy, type Row } from "./copy";
 import { inBrowser, newPageId } from "./db";
 import { openGate } from "./gate";
 import { type History, openHistory } from "./history";
@@ -49,8 +50,10 @@ function beginIn(db: ReturnType<typeof storedIn>): Promise<() => void> {
 const mine = (r: { from?: string; rec: Rec }) => !r.from && r.rec.kind !== "host" && r.rec.kind !== "order";
 
 /** What it's made of: the browser's own, but for the tests. `told`: it's over for good (gate.ts), so it's to be opened anew. */
-export type PartOptions = { use: Use; newId: () => string; signer: () => Promise<SignKey>; chan: Pick<BroadcastChannel, "postMessage" | "close" | "onmessage"> | null; told?: () => void };
-export const openGlobal = (told?: () => void) => openPart({ use: inBrowser, newId: newPageId, signer: signKey, chan: typeof BroadcastChannel === "function" ? new BroadcastChannel("sagebrush-global") : null, told });
+export type PartOptions = { use: Use; newId: () => string; signer: () => Promise<SignKey>; chan: Pick<BroadcastChannel, "postMessage" | "close" | "onmessage"> | null; told?: () => void; away?: AwayHere };
+/** What was put away for an account as it was signed out here: read, and said to be back (hostlink/put-away.ts). */
+type AwayHere = { of(id: string): Promise<Away[]>; back(id: string, read: Away[]): Promise<unknown> };
+export const openGlobal = (told?: () => void) => openPart({ use: inBrowser, newId: newPageId, signer: signKey, chan: typeof BroadcastChannel === "function" ? new BroadcastChannel("sagebrush-global") : null, told, away: { of: async (id) => { await asideAway(); return awayOf(id); }, back: notAway } });
 export async function openPart(o: PartOptions) {
   // (before anything of it is read)
   const gate = openGate(o.told), db = storedIn(o.use, o.newId, gate), chan = o.chan;
@@ -115,6 +118,15 @@ export async function openPart(o: PartOptions) {
     },
     /** The person says that what was written here is theirs: also what a key this browser had before signed. */
     async keepAsMine() { for (const key of new Set([...copy.rows()].filter((r) => !r.from && isSigned(r.rec.by)).map((r) => (r.rec.by as { key: string }).key))) if (key !== copy.key) await copy.vouch(key, true); },
+    /** What was put away as the account `id` was signed out here is back: it's that account's copy, so once it's settled that
+     *  nothing in it waits for an answer. First it's kept here, then it isn't kept there. */
+    async takeBack(id: string) {
+      const l = (await o.away?.of(id)) ?? [];
+      if (!l.length) return;
+      gate.ask();
+      const here = await copy.bring(l.map((x) => x.row as Row));
+      await o.away!.back(id, l.filter((x) => here.has(x.id)));
+    },
     stop() { history?.stop(); gate.close(); clearTimeout(later); carry.stop(); copy.stop(); chan?.close(); },
   };
 }

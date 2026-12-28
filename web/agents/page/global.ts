@@ -114,6 +114,10 @@ export function globalPart(pressed = false): Promise<GlobalPart | null> {
     if (over()) return null;
     const p = await theirs(() => m.openGlobal(anewNow), over);
     if (!p || over()) { p?.stop(); return null; }
+    // (theirs from the last time they were signed in here. It couldn't be had now: it stays where it is till the next time)
+    const id = ownerNow();
+    if (id !== null && !copyWaits()) await p.takeBack(id).catch((e) => console.warn("global:", e));
+    if (over()) { p.stop(); return null; }
     if (p.over()) { p.stop(); throw new Error("another account came in as it was opened"); }
     part = p; failed = ""; again = 1500; link.down = undefined;
     link.client = { call: p.call } as unknown as HostLink["client"];

@@ -1,7 +1,7 @@
 // The Agents page (web/agents/page.ts): nobody is signed in here any more, and this browser's computers are an account's.
 // Their chats are hidden then (hostlink/sign-out.ts hostsHidden: no list, title, preview, text or search of them, in any
 // tab, and none is connected), and nothing is deleted: the same account signed in again has them all back, another one's
-// sign-in deletes them, as ever. No answer from the site hides nothing.
+// sign-in deletes them (what's only here of the notes and the board is put away then). No answer from the site hides nothing.
 // - Noticed as a computer's connection is refused for want of a sign-in, as the page is looked at again or the network is
 //   back, while the person uses it (asked every two minutes at most: never by itself, for a question is the account's
 //   activity), and at once when another tab of this browser has noticed.
@@ -124,7 +124,7 @@ async function remove(b: HTMLButtonElement) {
   const alone = !paired(), what = here === false ? "Each of them is on a computer of yours too, and stays there." : here ? "Some of them are only in this browser: none of your computers has them. They are deleted for good." : "This browser can't tell now whether your computers have all of them. Any that are only here are deleted for good.";
   if (!confirm(alone ? `Remove your notes and board posts from this browser? ${what}${unsent()}` : `Remove the copies of your computers' chats from this browser? The chats themselves stay on your computers. This browser is then no longer paired with them: to use them here again, sign in and pair it again.${notes}${unsent()}`)) return;
   b.disabled = true; b.textContent = "Removing…";
-  await forgetHosts();
+  await forgetHosts(undefined, undefined, true);
   text.set([]);
   draw();
 }

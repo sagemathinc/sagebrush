@@ -1007,7 +1007,7 @@ export class KeysUI {
   begun(): Promise<boolean> { return Promise.race([this.keys.begun().catch(() => false), new Promise<false>((r) => setTimeout(() => r(false), 2000))]); }
   /** Before a sign-out, `unsent` changes still only here: whether to, and this browser's copies of what is in Cloud deleted
    *  if so. `leave`: what the page has open let go of first, or not (then nothing is done). `more`: what else is told. */
-  async signOut(unsent: number | null, leave?: () => Promise<boolean>, more = ""): Promise<boolean> {
+  async signOut(unsent: number | null, leave?: () => Promise<boolean>, more = "", kept: Node[] = []): Promise<boolean> {
     let out = false;
     await this.flow("Sign out?", async (b) => {
       const forget = h("input", { type: "checkbox" }) as HTMLInputElement;
@@ -1017,6 +1017,7 @@ export class KeysUI {
       if ((await b.ask([...waits, p("This browser's copies of files that are in Cloud are deleted. What is only here stays."), ...(more ? [p(more)] : []),
         ...(begun ? [p("Setting up My files, begun here, may still finish. Look at your list of browsers later.")] : []),
         ...(this.has ? [h("label", { className: "mfk-tick" }, forget, h("span", { textContent: "Forget this browser too, if others use it: it has to be approved again." }))] : []),
+        ...kept,
         p("A sign-in that only runs out deletes nothing.", "mfk-small")], [{ label: "Stay" }, { label: "Sign out", primary: true }])) === "Stay") return;
       const forgets = forget.checked && (await this.forgets(b));
       b.name("Sign out?");

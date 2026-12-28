@@ -415,7 +415,7 @@ try {
   await R.go("&home");
   await sleep(2500);
   const o = await kept(R);
-  ok(o.hosts === 0 && !o.lists && o.dbs === 0 && (signs === null || o.signs !== signs) && !(await R.ev("window.__shown")) && !(await R.ev(`!!${NOTICE}`)), "another account signs in: never shown to it, and deleted", { o, signs, shown: await R.ev("window.__shown") });
+  ok(o.hosts === 0 && !o.lists && o.dbs === 0 && (signs === null || o.signs !== signs) && !(await R.ev("window.__shown")) && !(await R.ev(`!!${NOTICE}`)), "another account signs in: never shown to it, and out of the copy", { o, signs, shown: await R.ev("window.__shown") });
 
   // (a page's own first question, answered late with the first account, once the second one has signed in in another tab, or
   //  was signed in before the page asked and has been read again since: the first is neither shown nor written)
@@ -593,7 +593,7 @@ try {
   ok(await seen(N, WORDS, 10_000), "…and there again once somebody is signed in", { said, loads: N.loads - n4 });
   who = null; await N.look(); await seen(N, `document.querySelector("#side-memory").hidden`, 8000);
   who = "acct-2"; await N.go("&home"); await memory(N); await sleep(2000);
-  ok(!(await N.ev(WORDS)) && await count(N) === 0, "another account signs in: never shown to it, and deleted", [await count(N)]);
+  ok(!(await N.ev(WORDS)) && await count(N) === 0, "another account signs in: never shown to it, and out of the copy", [await count(N)]);
   // (which hosts work together is kept with them, and is no note or post)
   const plant = (kind) => N.ev(`new Promise((r) => { const q = indexedDB.open("sagebrush-global-v1"); q.onsuccess = () => { const d = q.result, t = d.transaction("records", "readwrite"); t.objectStore("records").put({ id: "planted", rec: { id: "planted", kind: ${JSON.stringify(kind)}, data: { linked: false } } }); t.oncomplete = () => { d.close(); r(true); }; t.onabort = () => { d.close(); r(false); }; }; q.onerror = () => r(false); })`);
   who = null; await N.look(); await seen(N, `document.querySelector("#side-memory").hidden`, 8000);
@@ -601,8 +601,11 @@ try {
   ok(saw.join("|") === "true,false|true,true", "signed out, and only the word that a host works with the others is kept: nothing is said of notes; with a note it is", saw);
   // (a page that stays, and another tab in which somebody else signs in, whose turn to delete what was the last one's comes
   //  seconds after it has said so: another page has the turn)
-  who = "acct-1"; await note();
-  ok(await seen(N, `/^Kept for every agent/.test(document.querySelector("dialog.win .win-said")?.innerText ?? "")`) && await count(N) > 0, "(a note of the first one's again)", said);
+  // (what the first one had is there again, so the same words would be kept already)
+  who = "acct-1"; await N.go("&home"); await seen(N, `!document.querySelector("#side-memory").hidden`, 8000); await memory(N);
+  ok(await seen(N, WORDS, 10_000), "the first account signs in again after the other one: its note is there again", said);
+  await shutMem(N); await note(true, "Feed the zebras at one");
+  ok(await seen(N, `/^Kept for every agent/.test(document.querySelector("dialog.win .win-said")?.innerText ?? "")`) && await count(N) > 0, "(another note of the first one's)", said);
   await N.ev(`(window.addEventListener("beforeunload", (e) => { e.preventDefault(); e.returnValue = ""; }), true)`);
   const n5 = N.loads;
   who = null; await P.go("&home"); await N.send("Page.bringToFront"); await seen(N, `document.querySelector("#side-memory").hidden`, 8000);

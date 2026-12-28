@@ -115,7 +115,7 @@ const yetToOpen = (): boolean => { const b = filesBound(); return !(mf?.sync || 
   // (…once it can be: My files still opening, and this browser's files its copy)
   opening: () => (yetToOpen() ? opened() : null),
   asks: () => !!(mf?.sync && ui) || yetToOpen(),
-  signOut: (unsent: number | null, leave?: () => Promise<boolean>, more?: string) => (mf?.sync && ui ? ui.signOut(unsent, leave, more) : null),
+  signOut: (unsent: number | null, leave?: () => Promise<boolean>, more?: string, kept?: Node[]) => (mf?.sync && ui ? ui.signOut(unsent, leave, more, kept) : null),
   begun: async () => (await ui?.begun()) ?? false,
   close: (why: string) => { mf?.stop(); workspace?.letGo(why); },
   others: () => !!workspace?.others,

@@ -397,6 +397,32 @@ try {
       ok("G-ranout-other", (await ev(`localStorage.getItem("sb-hosts-owner") === "acct-2" && !document.querySelector("${Q.trim()}")`)) && (await madeHere()) === 0 && onHost() === had1, "…another account signed in: it isn't asked, this browser has none of it, and neither has the host", [await madeHere(), onHost(), had1, await text(Q)]);
     }
   }
+  // (signed out with a note that no host has: it's off the page and not another account's, and there again, once and theirs, as
+  //  the same account is signed in; ticked there, it's gone)
+  const AWAY = "sagebrush-global-away-v1", away = (add = "") => ev(`new Promise((r) => { const q = indexedDB.open("${AWAY}", 1); q.onupgradeneeded = () => q.result.createObjectStore("rows", { keyPath: ["of", "id"] }); q.onsuccess = () => { const s = q.result.transaction("rows", "readwrite").objectStore("rows"); if (${JSON.stringify(!!add)}) s.put(window.__row); const c = s.getAll(); c.onsuccess = () => { ${add ? "" : "window.__row = c.result.filter((x) => x.id)[0];"} q.result.close(); r(c.result.filter((x) => x.id).map((x) => x.of)); }; }; })`);
+  const leave = async (erase) => {
+    await ev(`(document.querySelector("dialog.win")?.close(), document.querySelector(".sbacct-btn").click(), [...document.querySelectorAll(".sbacct-menu button")].find((b) => b.textContent === "Sign out").click(), true)`);
+    const box = await seen(`document.querySelector("dialog[open] .sbacct-tick input")?.checked === false`, 8000), said = await text("dialog.sbacct-ask");
+    if (erase) await ev(`(document.querySelector("dialog[open] .sbacct-tick input").click(), true)`);
+    await signIn(null);
+    await ev(`(() => { const f = window.fetch.bind(window); window.__here = 1; window.fetch = (u, ...a) => (/\\/(api\\/share\\/me|auth\\/logout)$/.test(String(u?.url ?? u)) ? Promise.resolve(new Response("{}", { status: /me$/.test(String(u?.url ?? u)) ? 401 : 200 })) : f(u, ...a)); [...document.querySelectorAll("dialog[open] .sbacct-foot button")].find((b) => b.textContent === "Sign out").click(); return true; })()`);
+    return [box && /only in this browser go off the page/.test(said), await until(`!window.__here && document.readyState === "complete" && !!document.querySelector("#editor .mb")`, 30000).then(() => true, () => false)];
+  };
+  const inMem = async (who) => { await signIn(who); await load(); await seen(`localStorage.getItem("sb-hosts-owner") === "${who}"`); await openMem(); await sleep(2000); const t = await text("dialog.win .win-body"); return [(t.match(/Releases need/g) ?? []).length, /Another browser signed/.test(t), await ev(`!!document.querySelector("${Q.trim()}")`)]; };
+  await ev(`(["sb-hosts-v1", "sb-global-whose", "sb-hosts-leaving"].forEach((k) => localStorage.removeItem(k)), localStorage.setItem("sb-hosts-owner", "acct-1"), Promise.all(["sagebrush-global-v1", "${AWAY}"].map((n) => new Promise((r) => { const q = indexedDB.deleteDatabase(n); q.onsuccess = q.onerror = () => r(true); }))))`);
+  await signIn("acct-1"); await load(); await remember();
+  const out1 = await leave(false), away1 = await away(), left1 = await count();
+  ok("G-away", out1.join() === "true,true" && away1.join() === "acct-1" && left1 <= 0 && !(await ev(`!!document.querySelector("dialog.win")`)), "signed out with a note no host has: said so, and it's off the page, put away for them", [out1, away1, left1]);
+  const two = await inMem("acct-2");
+  ok("G-away-other", two.join() === "0,false,false" && (await away()).join() === "acct-1", "…another account signed in sees nothing of it, isn't asked, and it's put away still", [two, await away()]);
+  const one = await inMem("acct-1"), n1 = await madeHere();
+  ok("G-away-back", one.join() === "1,false,false" && n1 >= 1 && !(await away()).length, "…the same account signed in again: there again, once, theirs and unasked", [one, n1, await away(), await text(D)]);
+  // (as if the page had been closed between the two steps: it's in both places)
+  await ev(`(window.__row = null, true)`); const o2 = await leave(false); await away(); await ev(`(sessionStorage.setItem("row", JSON.stringify(window.__row)), true)`);
+  await inMem("acct-1"); await ev(`(window.__row = JSON.parse(sessionStorage.getItem("row")), true)`); const both = await away("again"), once = await inMem("acct-1");
+  ok("G-away-twice", o2.join() === "true,true" && both.join() === "acct-1" && once.join() === "1,false,false" && !(await away()).length, "…and once where a page was closed in the middle of that", [o2, both, once, await away()]);
+  const out3 = await leave(true), away3 = await away(), last = await inMem("acct-1");
+  ok("G-away-erased", out3.join() === "true,true" && !away3.length && last.join() === "0,false,false", "…the box ticked: gone for good", [out3, away3, last]);
   await send("Page.removeScriptToEvaluateOnNewDocument", { identifier: asMe });
 
   // (a database that never answers: said where the notes are, instead of a list that stays empty for good)

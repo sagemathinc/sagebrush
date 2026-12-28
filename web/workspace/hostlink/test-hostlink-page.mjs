@@ -479,7 +479,7 @@ try {
     // (Sign out, and the site still says who is signed in until it has done it: what it said so late goes too)
     {
       const TOAST = `document.getElementById("toast").textContent`, wait = () => { let go; const p = new Promise((r) => { go = r; }); return [p, () => { logoutWait = logoutLate = null; go(); }]; };
-      const begin = async () => { const P = await fresh(); acct = "acct-1"; signedIn = true; await reload(P); await seen(P, `localStorage.getItem("sb-hosts-owner") === "acct-1" && !h.asking() && !!document.querySelector(".sbacct-btn")`, 10_000); return P; };
+      const begin = async (boxed = true) => { const P = await fresh(); acct = "acct-1"; signedIn = true; await reload(P); await seen(P, `localStorage.getItem("sb-hosts-owner") === "acct-1" && !h.asking() && !!document.querySelector(".sbacct-btn")`, 10_000); return P; };
       const leave = async (P) => { const n = P.loads, l = logouts; await signOut(P); await until(() => logouts === l + 1, 5000); return () => settle(P, n); };
       {
         const P = await begin(); await P.ev(`location.hash = ${JSON.stringify(H.pairing().query)}`); await seen(P, `!!${YES}`, 5000);
@@ -892,7 +892,8 @@ try {
     ok(said.join() === "1,1,2", "T-4: …a sign-out heard twice is heard once", said);
     ok((await A.ev(`Object.keys(localStorage).filter((k) => /^sb-hosts/.test(k) && k !== "sb-hosts-preview").length`)) === 0, "T-4: …which leaves nothing there", await A.ev(`Object.keys(localStorage)`));
   }
-  // ---- Sign out with a note or a post for all the person's agents that no host has (sign-out.ts, onlyHere): asked first
+  // ---- Sign out with a note or a post for all the person's agents that no host has (sign-out.ts, clear): said where
+  //  it's asked whether to sign out, and put away for that account alone, or deleted if they say so there
   {
     // (the pages the rows before left open would settle a sign-out themselves, at a moment of their own)
     for (const t of (await B.send("Target.getTargets")).targetInfos) if (t.type === "page" && t.url.startsWith(site)) await B.send("Target.closeTarget", { targetId: t.targetId });
@@ -900,29 +901,52 @@ try {
     const A = await B.tab(); await go(A, site + "/agents/"); await seen(A, `!!document.querySelector(".sbacct-btn")`, 5000);
     const dbs = () => A.ev(`indexedDB.databases().then((l) => l.some((d) => d.name === "sagebrush-global-v1"))`);
     const put = (rows) => A.ev(`new Promise((r) => { const q = indexedDB.open("sagebrush-global-v1", 1); q.onupgradeneeded = () => { q.result.createObjectStore("records", { keyPath: "id" }); q.result.createObjectStore("meta"); }; q.onsuccess = () => { const t = q.result.transaction("records", "readwrite"), s = t.objectStore("records"); s.clear(); for (const x of ${JSON.stringify(rows)}) s.put(x); t.oncomplete = () => { q.result.close(); r(true); }; }; })`);
-    const answer = (yes) => A.ev(`(window.said = [], window.confirm = (t) => { window.said.push(t); return ${yes}; }, true)`);
-    await put([{ id: "a", rec: {}, got: 1 }, { id: "b", rec: {}, got: 1, there: true }]); await answer(false);
-    const l0 = logouts, n0 = A.loads; await signOut(A); await seen(A, `window.said.length === 1`, 5000); await new Promise((r) => setTimeout(r, 300));
-    ok((await A.ev(`window.said.length`)) === 1 && /only in this browser/.test(await A.ev(`window.said[0]`)) && logouts === l0 && A.loads === n0 && await dbs(), "G-1: something no host has: the person is asked, and No leaves all as it is", await A.ev(`window.said`));
-    await answer(true); await signOut(A); await settle(A, n0);
-    ok(logouts === l0 + 1 && !(await dbs()), "G-1: …Yes signs out, and it's gone");
+    // (put away: "account id", in order)
+    const away = () => A.ev(`new Promise((r) => { const q = indexedDB.open("sagebrush-global-away-v1", 1); q.onupgradeneeded = () => q.result.createObjectStore("rows", { keyPath: ["of", "id"] }); q.onsuccess = () => { const c = q.result.transaction("rows").objectStore("rows").getAll(); c.onsuccess = () => { q.result.close(); r(c.result.filter((x) => x.id).map((x) => x.of + " " + x.id + (x.row.rec ? "" : " empty")).join()); }; }; })`);
+    const BOX = `document.querySelector("dialog[open] .sbacct-tick input")`, SAYS = `document.querySelector("dialog[open]").textContent`;
+    // (the menu's Sign out, and its dialog there)
+    const begin = async (boxed = true) => { await A.ev(`(document.querySelector(".sbacct-btn").click(), [...document.querySelectorAll(".sbacct-menu button")].find((b) => b.textContent === "Sign out").click(), true)`); return seen(A, boxed ? `!!${BOX}` : `!!document.querySelector("dialog[open].sbacct-ask")`, 8000); };
+    const press = (t) => A.ev(`([...document.querySelectorAll("dialog[open] .sbacct-foot button")].find((b) => b.textContent === ${JSON.stringify(t)}).click(), true)`);
+    const asIn = async (id) => { signedIn = true; acct = id; const m = A.loads; await A.send("Page.reload", {}); await settle(A, m); await A.until(`window.ready === true && !h.asking()`, 10_000); await seen(A, `!!document.querySelector(".sbacct-btn")`, 5000); await A.ev(`h.seen("${id}", true)`); await A.ev(`h.answered()`); await A.ev(`(window.confirm = () => { sessionStorage.setItem("asked-out", "1"); return false; }, true)`); };
+    const mine = [{ id: "a", rec: {}, got: 1 }, { id: "b", rec: {}, got: 1, there: true }];
+    await A.ev(`new Promise((r) => { const q = indexedDB.deleteDatabase("sagebrush-global-away-v1"); q.onsuccess = q.onerror = () => r(true); })`);
+    await asIn("acct-1"); await put(mine);
+    const l0 = logouts, n0 = A.loads; await begin();
+    const g1 = [await A.ev(`${BOX}?.checked`), await A.ev(SAYS)]; await press("Cancel"); await new Promise((r) => setTimeout(r, 300));
+    ok(g1[0] === false && /only in this browser go off the page until you sign in here again, but stay on this computer/.test(g1[1]) && logouts === l0 && A.loads === n0 && await dbs() && !(await away()), "G-1: something no host has: said, with a box that isn't ticked, and Cancel leaves all as it is", [g1, logouts - l0, A.loads - n0, await dbs(), await away()]);
+    await begin(); await press("Sign out"); await settle(A, n0);
+    ok(logouts === l0 + 1 && !(await dbs()) && (await away()) === "acct-1 a", "G-1: …Sign out: off the page, and what no host has is put away for that account", [logouts - l0, await dbs(), await away()]);
+    ok(!(await A.ev(`sessionStorage.getItem("asked-out")`)), "G-1: …with no question of the browser's own");
+    // (ticked in one sign-out that is cancelled: the next starts anew. Then ticked and signed out: gone, but not another account's)
+    await asIn("acct-9"); await put(mine); await begin(); await A.ev(`(${BOX}.click(), true)`); await press("Cancel"); await begin();
+    const anew = await A.ev(`${BOX}?.checked`); await A.ev(`(${BOX}.click(), true)`); const n1 = A.loads; await press("Sign out"); await settle(A, n1);
+    ok(anew === false && !(await dbs()) && (await away()) === "acct-1 a", "G-1: …ticked: deleted, and what is put away for another account isn't", [anew, await dbs(), await away()]);
+    // (what couldn't be put away stays in the copy, shut for all but its account, and is put away the next time)
+    await asIn("acct-9"); await put(mine); await A.ev(`(() => { const open = IDBFactory.prototype.open; IDBFactory.prototype.open = function (n, v) { if (n === "sagebrush-global-away-v1") throw new DOMException("no room", "QuotaExceededError"); return open.call(this, n, v); }; return true; })()`);
+    signedIn = false; await A.ev(`h.forget()`); const held = [await dbs(), await A.ev(`localStorage.getItem("sb-global-whose")`)];
+    const nx = A.loads; await A.send("Page.reload", {}); await settle(A, nx); await A.until(`window.ready === true && !h.asking()`, 10_000);
+    await A.ev(`h.seen("acct-8", true)`); const shut = await A.ev(`new Promise((r) => { const q = indexedDB.open("sagebrush-global-v1"); q.onsuccess = () => { const c = q.result.transaction("records").objectStore("records").count(); c.onsuccess = () => { q.result.close(); r(c.result); }; }; })`); await A.ev(`h.asideAway()`); const after = [await dbs(), await away()];
+    ok(held[0] && shut === 0 && after.join() === "false,acct-1 a,acct-9 a", "G-1: …no room to put it away: it stays, out of the records, and is put away, that account's, as the next one's page looks", [held, shut, after]);
+    await A.ev(`new Promise((r) => { const q = indexedDB.deleteDatabase("sagebrush-global-away-v1"); q.onsuccess = q.onerror = () => r(true); })`);
     for (const [n, rows, what] of [[2, [{ id: "b", rec: {}, got: 1, there: true }, { id: "c", rec: {}, got: 1, from: "h" }], "a host has it all"], [3, null, "nothing was ever kept"]]) {
-      signedIn = true; const m = A.loads; await A.send("Page.reload", {}); await settle(A, m); await seen(A, `!!document.querySelector(".sbacct-btn")`, 5000);
+      await asIn("acct-1");
       if (rows) await put(rows);
       await A.ev(`(window.confirm = () => { sessionStorage.setItem("asked-out", "1"); return false; }, true)`);
-      const l1 = logouts, k = A.loads; await signOut(A); const out = await until(() => logouts === l1 + 1, 5000); if (out) await settle(A, k);
-      ok(out && !(await A.ev(`sessionStorage.getItem("asked-out")`)) && !(await dbs()), `G-${n}: ${what}: not asked`);
+      const l1 = logouts, k = A.loads; await begin(false); await new Promise((r) => setTimeout(r, 500)); const box = await A.ev(`!!${BOX}`); await press("Sign out"); const out = await until(() => logouts === l1 + 1, 5000); if (out) await settle(A, k);
+      ok(out && !box && !(await A.ev(`sessionStorage.getItem("asked-out")`)) && !(await dbs()), `G-${n}: ${what}: nothing said of it`, [out, box, await A.ev(`sessionStorage.getItem("asked-out")`), await dbs()]);
     }
-    // (the browser's answer doesn't come, or it can't read what it has: it isn't known, so the person is asked, and told so)
+    // (the browser's answer doesn't come, or it can't read what it has: it isn't known, so the same is said)
     for (const [n, how] of [[5, "late"], [6, "fails"]]) {
       signedIn = true; const m = A.loads; await A.send("Page.reload", {}); await settle(A, m); await seen(A, `!!document.querySelector(".sbacct-btn")`, 5000);
-      await put([{ id: "a", rec: {}, got: 1 }]); await answer(false); await A.ev(`o.reading("${how}")`);
-      const l1 = logouts, k = A.loads; await signOut(A); await seen(A, `window.said.length > 0`, 8000); await new Promise((r) => setTimeout(r, 400));
-      ok((await A.ev(`window.said.length`)) === 1 && /can't tell/.test(await A.ev(`window.said[0]`)) && logouts === l1 && A.loads === k && await dbs(), `G-${n}: what's in the browser ${how === "late" ? "is read too late" : "can't be read"}: asked, and No leaves all as it is`, [await A.ev(`window.said`), logouts - l1, A.loads - k]);
-      await answer(true); await signOut(A); await settle(A, k);
-      ok(logouts === l1 + 1, `G-${n}: …Yes signs out`);
+      await put([{ id: "a", rec: {}, got: 1 }]); await A.ev(`o.reading("${how}")`);
+      const l1 = logouts, k = A.loads; await begin(); const box = await A.ev(`${BOX}?.checked`); await press("Cancel"); await new Promise((r) => setTimeout(r, 400));
+      ok(box === false && logouts === l1 && A.loads === k && await dbs(), `G-${n}: what's in the browser ${how === "late" ? "is read too late" : "can't be read"}: said, and Cancel leaves all as it is`, [box, logouts - l1, A.loads - k]);
+      await begin(); await press("Sign out"); await settle(A, k);
+      ok(logouts === l1 + 1, `G-${n}: …Sign out signs out`);
+      await A.until(`window.ready === true && !h.asking()`, 15_000);
+      ok((await A.ev(`o.tables()`)) !== null || /a$/.test(await away()), `G-${n}: …and it's in this browser still`, [await A.ev(`o.tables()`), await away()]);
     }
-    // (written while nobody was signed in: as the first account is seen here it's marked, and only an answer or a sign-out deletes it)
+    // (written while nobody was signed in: as the first account is seen here it's marked, and only an answer settles it)
     {
       // (a page asks by itself who is signed in: its answer read, so that it changes nothing in the middle of what follows)
       const itsOwn = () => A.until(`window.ready === true && !h.asking()`, 10_000);
@@ -933,9 +957,18 @@ try {
       ok(was === null && one[0] === "in" && first.join() === "1,true" && two[0] === "in" && two[1] === "acct-2" && then.join() === "1,true", "G-7: an account seen with none known before: what was written here till then waits for the person's word, also as another account comes", [was, one, first, two, then]);
       await A.ev(`h.answered()`); const kept = await A.ev(`h.seen("acct-2", true)`), here = [await mark(), await dbs()];
       const three = await A.ev(`h.seen("acct-3", true)`);
-      ok(kept[0] === "in" && here.join() === ",true" && three[0] === "in" && !(await dbs()), "G-7: …answered: it's that account's, and goes as another one's do", [kept, here, three]);
+      ok(kept[0] === "in" && here.join() === ",true" && three[0] === "in" && !(await dbs()) && /acct-2 a$/.test(await away()), "G-7: …answered: it's that account's, and is put away for it as another one signs in", [kept, here, three, await away()]);
       await A.ev(`h.forget()`); await put([{ id: "a", rec: {}, got: 1 }]); await A.ev(`h.seen("acct-4")`); await A.ev(`h.forget()`);
-      ok((await mark()) === null && !(await dbs()), "G-7: …a sign-out takes it, and the question with it");
+      const st = [await mark(), await dbs(), await away()], five = await A.ev(`h.seen("acct-5", true)`), st5 = [await mark(), await dbs()];
+      ok(/^,true,.*acct-2 a$/.test(st.join()) && five[0] === "in" && st5.join() === "1,true", "G-7: …signed out before they answered: it stays, nobody's, and the next one to sign in is asked", [st, five, st5]);
+      // (…and a page closed as that sign-out began, or one of notes that are theirs)
+      for (const [copy, want] of [["", "1,true,"], ["acct-5", ",false,acct-5 a"]]) {
+        await A.ev(`h.forget()`); await A.ev(`new Promise((r) => { const q = indexedDB.deleteDatabase("sagebrush-global-away-v1"); q.onsuccess = q.onerror = () => r(true); })`);
+        await A.ev(`(localStorage.setItem("sb-hosts-leaving", JSON.stringify({ at: Date.now(), of: "acct-5", copy: "${copy}" })), true)`); await put([{ id: "a", rec: {}, got: 1 }]);
+        const got = await A.ev(`h.seen("acct-6", true)`), now = [(await mark()) ?? "", await dbs(), await away()].join();
+        ok(got[0] === "in" && now === want, `G-7: …a sign-out cut off as it began, the notes ${copy ? "that account's: put away for it" : "nobody's yet: the next one is asked"}`, [got, now]);
+      }
+      await A.ev(`h.answered()`); await A.ev(`h.forget()`);
       // (no room for the mark, though there's some for the owner's id)
       const full = () => A.ev(`(() => { const set = Storage.prototype.setItem; Storage.prototype.setItem = function (k, v) { if (k === "sb-global-whose") throw new DOMException("full", "QuotaExceededError"); return set.call(this, k, v); }; return true; })()`);
       const state = async () => [await A.ev(`h.waits()`), await mark(), await A.ev(`localStorage.getItem("sb-hosts-owner")`), await dbs()].join();
@@ -1011,15 +1044,51 @@ try {
       await clean(); await A.ev(`h.forget()`);
       signedIn = true;
     }
-    // (Sign out everywhere: from its dialog, the same question)
-    signedIn = true; everywhere = []; const e0 = A.loads; await A.send("Page.reload", {}); await settle(A, e0); await seen(A, `!!document.querySelector(".sbacct-btn")`, 5000);
-    await put([{ id: "a", rec: {}, got: 1 }]); await answer(false);
+    // (the page that signs out stands still in the middle; another page sees to the rest, and something new is written: that stays)
+    for (const [who, erase] of [[null, false], ["acct-1", false], [null, true]]) {
+      await A.ev(`new Promise((r) => { const q = indexedDB.deleteDatabase("sagebrush-global-away-v1"); q.onsuccess = q.onerror = () => r(true); })`);
+      await asIn("acct-1"); await put(mine); await begin(); if (erase) await A.ev(`(${BOX}.click(), true)`);
+      await A.ev(`(() => { const p = IDBTransaction.prototype, old = Object.getOwnPropertyDescriptor(p, "oncomplete"); Object.defineProperty(p, "oncomplete", { ...old, set(f) { if (this.db.name !== "sagebrush-global-away-v1" || this.mode !== "readwrite") return old.set.call(this, f); Object.defineProperty(p, "oncomplete", old); old.set.call(this, (e) => { window.goOn = () => f.call(this, e); }); } }); return true; })()`);
+      const n = A.loads; await press("Sign out"); await seen(A, `!!window.goOn`, 10_000); await until(() => !signedIn, 5000);
+      if (who) signedIn = true;
+      const T = await B.tab(); await go(T, site + "/agents/"); await T.until(`window.ready === true && !h.asking()`, 10_000); await T.ev(`h.seen(${JSON.stringify(who)}, true)`);
+      await T.ev(`new Promise((r) => { const q = indexedDB.open("sagebrush-global-v1", 1); q.onupgradeneeded = () => { q.result.createObjectStore("records", { keyPath: "id" }); q.result.createObjectStore("meta"); }; q.onsuccess = () => { const t = q.result.transaction("records", "readwrite"); t.objectStore("records").put({ id: "new", rec: {}, got: 2 }); t.oncomplete = () => { q.result.close(); r(true); }; }; })`);
+      const has = () => T.ev(`new Promise((r) => { const q = indexedDB.open("sagebrush-global-v1"); q.onupgradeneeded = () => q.transaction.abort(); q.onerror = () => r("no copy"); q.onsuccess = () => { const c = q.result.transaction("records").objectStore("records").getAllKeys(); c.onsuccess = () => { q.result.close(); r(c.result.join()); }; }; })`);
+      const was = await has(); await A.ev(`(window.goOn?.(), true)`); await settle(A, n); const now = [await has(), await away()];
+      ok(was === "new" && now[0] === "new" && now[1] === (erase ? "" : "acct-1 a"), `G-13: written ${who ? "by the same account, signed in again," : "signed out"} as the page that signed out${erase ? ", deleting it all," : ""} still stands in the middle of that: it stays`, [was, now]);
+      await B.send("Target.closeTarget", { targetId: T.targetId ?? T.id }).catch(() => {});
+    }
+    // (…or as it was about to delete what is put away: signed in again meanwhile, and out, keeping it)
+    {
+      await asIn("acct-1"); await put(mine); await begin(); await A.ev(`(${BOX}.click(), true)`);
+      await A.ev(`(() => { const open = IDBFactory.prototype.open; IDBFactory.prototype.open = function (n, v) { const q = open.call(this, n, v); if (n !== "sagebrush-global-away-v1") return q; IDBFactory.prototype.open = open; let on; Object.defineProperty(q, "onsuccess", { set(f) { on = f; } }); q.addEventListener("success", (e) => { window.goOn = () => on.call(q, e); }); return q; }; return true; })()`);
+      const n = A.loads; await press("Sign out"); await seen(A, `!!window.goOn`, 10_000); await until(() => !signedIn, 5000);
+      const T = await B.tab(); await go(T, site + "/agents/"); await T.until(`window.ready === true && !h.asking()`, 10_000); await T.ev(`h.seen(null, true)`); signedIn = true; await T.ev(`h.seen("acct-1", true)`); await T.ev(`h.answered()`);
+      await T.ev(`new Promise((r) => { const q = indexedDB.open("sagebrush-global-v1", 1); q.onupgradeneeded = () => { q.result.createObjectStore("records", { keyPath: "id" }); q.result.createObjectStore("meta"); }; q.onsuccess = () => { const t = q.result.transaction("records", "readwrite"); t.objectStore("records").put({ id: "new", rec: {}, got: 2 }); t.oncomplete = () => { q.result.close(); r(true); }; }; })`);
+      signedIn = false; await T.ev(`h.forget()`); const was = await away(); await A.ev(`(window.goOn?.(), true)`); await settle(A, n); const now = await away();
+      ok(was === "acct-1 new" && now === was, "G-13: …signed in again meanwhile, and out again, keeping it: what that one put away stays", [was, now]);
+    }
+    // (…or as it was about to put away what it had set aside: done for it meanwhile, had back, and deleted at the next sign-out)
+    {
+      await asIn("acct-1"); await put(mine); await begin();
+      await A.ev(`(() => { const open = IDBFactory.prototype.open; IDBFactory.prototype.open = function (n, v) { const q = open.call(this, n, v); if (n !== "sagebrush-global-away-v1") return q; IDBFactory.prototype.open = open; let on; Object.defineProperty(q, "onsuccess", { set(f) { on = f; } }); q.addEventListener("success", (e) => { window.goOn = () => on.call(q, e); }); return q; }; return true; })()`);
+      const n = A.loads; await press("Sign out"); await seen(A, `!!window.goOn`, 10_000); await until(() => !signedIn, 5000);
+      const T = await B.tab(); await go(T, site + "/agents/"); await T.until(`window.ready === true && !h.asking()`, 10_000); await T.ev(`h.seen(null, true)`); await T.ev(`h.asideAway()`); const there = await away();
+      signedIn = true; await T.ev(`h.seen("acct-1", true)`); await T.ev(`h.answered()`); await T.ev(`h.eraseAway("acct-1")`);
+      signedIn = false; await T.ev(`h.forget()`); const was = await away(); await A.ev(`(window.goOn?.(), true)`); await settle(A, n); const now = await away();
+      ok(/^acct-1 a(,|$)/.test(there) && was === "" && now === "", "G-14: put away by another page meanwhile, and deleted since: a page that comes to it late doesn't bring it back", [there, was, now]);
+      await B.send("Target.closeTarget", { targetId: T.targetId ?? T.id }).catch(() => {});
+    }
+    const twice = await A.ev(`h.awayTwice()`);
+    ok(twice.join() === "1,0", "G-12: put away again by a sign-out in another tab, as this one has it back: what that one put away stays", twice);
+    // (Sign out everywhere: said in its dialog, and put away too)
+    await A.ev(`new Promise((r) => { const q = indexedDB.deleteDatabase("sagebrush-global-away-v1"); q.onsuccess = q.onerror = () => r(true); })`);
+    everywhere = []; await asIn("acct-1"); const e1 = A.loads;
+    await put([{ id: "a", rec: {}, got: 1 }]);
     await A.ev(`(() => { document.querySelector(".sbacct-btn").click(); [...document.querySelectorAll(".sbacct-menu [role=menuitem]")].find((b) => b.textContent === "Sign out everywhere…").click(); })()`);
-    const main = `[...document.querySelectorAll(".sbacct-dlg .sbacct-foot button")].find((b) => b.textContent === "Sign out everywhere" && !b.disabled)`, opened = await seen(A, `!!${main}`, 10_000), e1 = A.loads;
-    await A.ev(`(${main}?.click(), true)`); await seen(A, `window.said.length === 1`, 5000); await new Promise((r) => setTimeout(r, 300));
-    ok(opened && /only in this browser/.test(await A.ev(`window.said[0]`)) && !everywhere.length && A.loads === e1 && await dbs() && await A.ev(`!!${main}`), "G-4: Sign out everywhere: asked too, and No leaves all as it is, the dialog open", [await A.ev(`window.said`), everywhere]);
-    await answer(true); await A.ev(`(${main}?.click(), true)`); await settle(A, e1);
-    ok(everywhere.join() === "POST" && !(await dbs()), "G-4: …Yes signs out everywhere, and it's gone", everywhere);
+    const main = `[...document.querySelectorAll(".sbacct-dlg .sbacct-foot button")].find((b) => b.textContent === "Sign out everywhere" && !b.disabled)`, opened = await seen(A, `!!${main}`, 10_000), says = opened && await A.ev(SAYS);
+    await A.ev(`(${main}?.click(), true)`); await settle(A, e1);
+    ok(opened && /only in this browser: they go off the page until you sign in here again/.test(says) && everywhere.join() === "POST" && !(await dbs()) && (await away()) === "acct-1 a" && !(await A.ev(`sessionStorage.getItem("asked-out")`)), "G-4: Sign out everywhere: said in its dialog, and put away for that account", [says, everywhere, await dbs(), await away()]);
     everywhere = null;
     ok(A.errors.length === 0, "G-3: no exceptions", A.errors);
   }

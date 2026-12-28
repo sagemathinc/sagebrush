@@ -12,7 +12,7 @@ let opened = null;
 const later = (run) => { const r = {}; setTimeout(async () => { try { await run(r); } catch (e) { r.error = e; r.onerror?.(); } }); return r; };
 globalThis.indexedDB = {
   open: (name) => later(async (r) => {
-    await opened?.();
+    if (name !== "sagebrush-global-v1") await opened?.();
     const fresh = !dbs.has(name);
     if (fresh) dbs.set(name, new Map());
     const stores = dbs.get(name);

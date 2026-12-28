@@ -14,7 +14,8 @@ import { deviceKey, hostKey, resetDeviceKey } from "./device-key";
 import type { HostClient } from "./host-client";
 import { forgetHostRecord, hostRecords, keepHost, openHost, pairFromLink, type HostRecord } from "./hosts";
 import { readPairing } from "./pair-url";
-import { askOwner, copySettled, copyWaits, FORGET_MARK, forgetHosts, HOST_CHATS_DB, linkEpoch, ownerAsked } from "./sign-out";
+import { awayOf, notAway, putAway } from "./put-away";
+import { asideAway, askOwner, copySettled, copyWaits, FORGET_MARK, forgetHosts, HOST_CHATS_DB, linkEpoch, ownerAsked } from "./sign-out";
 
 const DB = "sagebrush-host-device-v1";
 // (a host's own key or the shared one: the first there)
@@ -52,6 +53,9 @@ const links: { client: HostClient; ended: { code: number; reason: string } | nul
   /** who is signed in was asked, and the page hasn't read the answer yet */
   asking: () => ownerAsked(),
   forget: () => forgetHosts(),
+  /** put away, had back by this page, and put away once more before this page says that it has it: how many are left, and after it says so again */
+  asideAway: () => asideAway(), eraseAway: (of: string) => notAway(of),
+  awayTwice: async () => { const l = [{ id: "a" }]; await putAway("acct-7", l, "1"); const read = await awayOf("acct-7"); await putAway("acct-7", l, "2"); await notAway("acct-7", read); const n = (await awayOf("acct-7")).length; await notAway("acct-7", await awayOf("acct-7")); return [n, (await awayOf("acct-7")).length]; },
   /** the person said whose the global copy is */
   answered: () => (copySettled(), true),
   /** whether it waits for that */

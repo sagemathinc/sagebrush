@@ -14,7 +14,7 @@ import { LetGo, openShares, spent, whatWent } from "../../../host/src/global/sha
 import { signedBy, type SignKey } from "../../workspace/hostlink/sign-key";
 
 /** A record as it's kept. got: when it came; since: when there was one (records.ts), if earlier; from: the host it came from, none: made in this browser. there: some host has it
- *  (one no host has goes at a sign-out: workspace/hostlink/sign-out.ts, onlyHere). whole: one host had all of its thread at
+ *  (one no host has is put away at a sign-out: workspace/hostlink/sign-out.ts, clear). whole: one host had all of its thread at
  *  once, this one too. lived: how long this copy had lived as it was stored (records.ts, Lived).
  *  was: another browser's word, which counted for the person's at some time while it was here (records.ts, stays). */
 export type Row = { id: string; rec: Rec; got: number; since?: number; from?: string; there?: true; whole?: true; lived?: number; was?: true };
@@ -397,6 +397,17 @@ export async function openCopy(o: CopyOptions) {
     mark: (ids: string[], what: "there" | "whole") => turn(async () => { const l = ids.filter((id) => rows.has(id)); await o.db.mark(l.map((id) => ({ id, [what]: true }))); for (const id of l) rows.set(id, { ...rows.get(id)!, [what]: true }); }),
     heard,
     theirs,
+    /** Rows of this copy that were put away as its account was signed out (hostlink/put-away.ts) are in it again, as they
+     *  were; one that is here already stays as it is. What a key of this browser's from before signed is the person's word:
+     *  each vouched for, unless one that is says so already. Which of them are here now. */
+    bring: (list: Row[]) => turn(async () => {
+      const add = list.filter((r) => !rows.has(r.id) && check(r.rec).ok && idOf(r.rec) === r.id), again: Again = { gone: [], letGo: [] };
+      for (const r of add) holdNew(r, again);
+      if (add.length) { await store(add, again); tell(add.map((r) => r.id)); }
+      const signed = list.flatMap((r) => (isSigned(r.rec.by) ? [{ key: r.rec.by.key, at: r.got }] : [])).sort((a, b) => b.at - a.at);
+      for (const { key: k } of signed) if (!keys.has(k)) await make("browser", k, { mine: true }, "person");
+      return new Set(list.filter((r) => rows.has(r.id)).map((r) => r.id));
+    }),
     /** The browsers this one doesn't know whose records are here, which only the person can tell. */
     strangers: read((): { key: string; code: string; count: number; last: number }[] => {
       const by = new Map<string, { count: number; last: number }>();
