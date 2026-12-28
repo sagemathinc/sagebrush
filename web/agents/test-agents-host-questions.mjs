@@ -132,8 +132,16 @@ try {
   ok("HQ-two", A !== B && /^[a-z2-7]{16}$/.test(A) && /^[a-z2-7]{16}$/.test(B), "(two chats on the host, the second shown)", { A, B });
 
   // ---- asked in the first while the second is shown
+  // (the mouse going over the list, about to press a chat: it doesn't move down under it; it shows who waits once the mouse is gone)
+  const place = `document.querySelector('#threads .thread[data-thread="${B}"]').getBoundingClientRect()`, [lx, ly] = await ev(`(() => { const r = ${place}; return [r.x + 40, r.y + r.height / 2]; })()`), y0 = await ev(`${place}.top`);
+  const over = async (n) => { for (let i = 0; i < n; i++) { await send("Input.dispatchMouseEvent", { type: "mouseMoved", x: lx + (i % 2), y: ly }); await sleep(150); } };
+  await over(2);
   const asked = await H.tools.call(A, "ask_person", { questions: [{ title: "Branch", question: "Which branch should this go to?\n\nThe release is on **Friday**.", options: [{ label: "main", description: "goes out on Friday" }, "next"] }, { question: "What should the new page be called?" }] });
   ok("HQ-asked", /q1/.test(asked.text) && /q2/.test(asked.text), "(asked: two questions)", asked);
+  for (let i = 0; i < 50 && !(await ev(`!!document.querySelector('#threads .thread[data-thread="${A}"] .twait')`)); i++) await over(1);
+  await over(4);
+  ok("HQ-still", (await ev(`${place}.top`)) === y0 && await ev(`!!document.querySelector('#threads .thread[data-thread="${A}"] .twait') && !document.querySelector("#threads .asks-row")`), "the mouse over the list: no row moves under it, nor to the top as its agent works; the chat that waits is marked", { y0, y: await ev(`${place}.top`) });
+  await send("Input.dispatchMouseEvent", { type: "mouseMoved", x: 900, y: 300 });
   ok("HQ-inbox", await seen(`document.querySelectorAll("#threads .asks-row").length === 1 && document.querySelector("#threads .asks-n").textContent === "2"`, 8000), "the list says who waits, and for how many answers", await ev(side));
   const r0 = await ev(`${row()}?.innerText ?? ""`);
   ok("HQ-inbox-row", /Branch: Which branch should this go to\?/.test(r0) && /alpha chat/.test(r0) && /lab box/.test(r0) && /just now/.test(r0) && /1 more/.test(r0), "…each with its question, chat, computer and how long ago", r0);

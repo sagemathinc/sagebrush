@@ -74,7 +74,7 @@ def geometric_slerp(start, end, t, tol=1e-7):
     if np.array_equal(a, b):
         return np.tile(a, (t.size, 1))
     for x in (a, b):
-        if abs(np.linalg.norm(x) - 1) > 1e-9:
+        if not abs(np.linalg.norm(x) - 1) <= 1e-9:  # (a NaN is not on the sphere)
             raise ValueError("start and end are not on a unit n-sphere")
     if not isinstance(tol, float):
         raise ValueError("tol must be a float")

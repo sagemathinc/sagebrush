@@ -13,6 +13,7 @@
 // page that had it open lets it go (account.ts). The account that is known here without the network counts as signed in,
 // so all of it works offline.
 import { accountHash } from "../sync-protocol/protocol";
+import { COUNT_KEY } from "./seen-at-load";
 
 export const SIGNED_IN_KEY = "sagebrush-signed-in";
 /** said in the tab that wrote it (the others have the storage's event) */
@@ -21,7 +22,7 @@ export const SIGNED_IN_EVENT = "sagebrush:signed-in";
 export const UNREAD_KEY = "sagebrush-signed-in-unread";
 /** the account whose My files copy this browser's workspace is (its hash), as the workspace says (the binding there is
  *  what counts; this is for what must know before it's open) */
-const BOUND_KEY = "sagebrush-myfiles-bound";
+const BOUND_KEY = "sagebrush-myfiles-bound", RECENT_KEY = "sagebrush-myfiles-recent";
 const TURNS_KEY = "sagebrush-signed-in-turns", MAX_TURNS = 50;
 /** when the newest answer that counted was asked for, the same account's again included (olderThanKnown) */
 const ASKED_KEY = "sagebrush-signed-in-asked";
@@ -31,13 +32,13 @@ const ASKED_KEY = "sagebrush-signed-in-asked";
 export const DOUBT_KEY = "sagebrush-signed-in-doubt";
 /** said in the tab in which that begins or ends (the others have the storage's event) */
 export const DOUBT_EVENT = "sagebrush:signed-in-doubt";
-/** "<n> <account> <m>": the account signed in here last, and a number that grows whenever another one than the last comes in (the
+/** COUNT_KEY, "<n> <account> <m>": the account signed in here last, and a number that grows whenever another one than the last comes in (the
  *  same one, signed out and in again, changes nothing). 1: the first ever; from then on the time, or one more than it was: a
  *  tab whose view of this is behind never puts back a number that has been. `m`: the number before. */
-const COUNT_KEY = "sagebrush-signed-in-count";
 /** One account's (or nobody's, "") time here: `read`, when a page read it; `from`, since when it may have been signed in
- *  (the first page that asked and had no answer yet, before `read`); `to`, when another took over (null: still). */
-type Turn = { who: string; read: number; from: number; to: number | null };
+ *  (the first page that asked and had no answer yet, before `read`); `to`, when another took over (null: still). `out`, of one
+ *  that covers what was after it too (shortened): since when nobody was in at its end, and till when it may still have been them. */
+type Turn = { who: string; read: number; from: number; to: number | null; out?: [number, number] };
 
 /** The account this page itself read last ("" none; null: it has read none): what is made on a page that never asks is
  *  nobody's by this. */
@@ -51,8 +52,9 @@ let firstHere: { who: string; before: number; with: number } | null = null;
  *  the one known here now; if it isn't, no number is its. */
 function readFirst(who: string, known = true) {
   if (!who || firstHere) return;
-  const c = known ? /^(\d+) \S+ (\d+)$/.exec(get(COUNT_KEY) ?? "") : null;
-  firstHere = { who, before: Number(c?.[2] ?? -1), with: Number(c?.[1] ?? -1) };
+  // (`who`'s own number only: another tab writes the number before the name)
+  const c = known ? /^(\d+) (\S+) (\d+)$/.exec(get(COUNT_KEY) ?? "") : null, its = c?.[2] === who;
+  firstHere = { who, before: its ? Number(c![3]) : -1, with: its ? Number(c![1]) : -1 };
 }
 
 const get = (k: string): string | null => { try { return typeof localStorage === "undefined" ? null : localStorage.getItem(k); } catch { return null; } };
@@ -85,8 +87,13 @@ export type Seen = { n: number; who: string; out?: number };
 /** Which account was in here last, and the number of that change: read afresh each time, at once, so it can be asked in a
  *  transaction. A page keeps it from before it opens what is one account's, and asks othersSince before it writes there. */
 export function accountsSeen(): Seen {
-  const m = /^(\d+) (\S+)(?: \d+)?$/.exec(get(COUNT_KEY) ?? "");
-  return m ? { n: Number(m[1]), who: m[2] } : { n: 0, who: turns().findLast((t) => t.who !== "")?.who ?? "" };
+  const kept = seenThen(get(COUNT_KEY));
+  return kept.n ? kept : { n: 0, who: turns().findLast((t) => t.who !== "")?.who ?? "" };
+}
+/** The same as a page kept it as it was loaded (seen-at-load.ts); none then: nobody had ever been in. */
+export function seenThen(kept: string | null): Seen {
+  const m = /^(\d+) (\S+)(?: \d+)?$/.exec(kept ?? "");
+  return m ? { n: Number(m[1]), who: m[2] } : { n: 0, who: "" };
 }
 /** Whether another account than `owner` was in here since `before`, whoever is in now. (Nobody had ever been, and `owner` is
  *  the first: no.) */
@@ -194,16 +201,36 @@ export function accountStill(who: string, asked: number): boolean {
 
 /** The turns, MAX_TURNS at most: none is dropped, for a copy of the files may not have looked at it yet. Two that follow each
  *  other become one that covers both and what was between: the oldest of one account's, or of one's and nobody's, which stays
- *  that account's; where there are none, the two oldest, which are nobody's own then (MIXED), so another's for each. */
+ *  that account's; where there are none, the two oldest, which are nobody's own then (MIXED), so another's for each. That nobody was in at the end of one is
+ *  kept with it: what was made then is the next one's (whoMade). */
 const MIXED = "*";
 function shortened(all: Turn[], max = MAX_TURNS): Turn[] {
-  const joined = (a: Turn, b: Turn): Turn => ({ who: a.who === b.who || !b.who ? a.who : !a.who ? b.who : MIXED, read: b.read, from: Math.min(a.from, b.from), to: b.to === null ? null : Math.max(a.to ?? 0, b.to) });
+  const joined = (a: Turn, b: Turn): Turn => {
+    const out = b.who ? b.out : (a.out ?? (a.who ? [b.from, a.to ?? b.read] : undefined));
+    return { who: a.who === b.who || !b.who ? a.who : !a.who ? b.who : MIXED, read: b.read, from: Math.min(a.from, b.from), to: b.to === null ? null : Math.max(a.to ?? 0, b.to), ...(out && { out }) };
+  };
   while (all.length > max) {
     // (never the last, the one that is now)
     const same = all.findIndex((a, i) => i < all.length - 2 && (a.who === all[i + 1].who || !a.who || !all[i + 1].who)), i = Math.max(same, 0);
     all = [...all.slice(0, i), joined(all[i], all[i + 1]), ...all.slice(i + 2)];
   }
   return all;
+}
+/** Since when it's noted who is signed in here (Infinity: it isn't). */
+export const turnsSince = (): number => turns()[0]?.from ?? Infinity;
+/** Whose what was made here at a time is, by the turns as they are now: the account that was signed in then, or the first that
+ *  was after, if nobody was; "": nobody's yet. null: it can't be told (two accounts may have been, turns that were joined, or
+ *  before there were any). `out`: it's known that nobody was signed in on the page that made it. */
+export function whoMade(): (at: number, out?: boolean) => string | null {
+  const all = turns(), one = (l: string[]) => (l.every((w) => w === l[0]) && l[0] !== MIXED ? l[0] : null);
+  return (at, out = false) => {
+    const then = all.filter((t) => at >= t.from && at <= (t.to ?? Infinity)), l = then.flatMap((t) => (t.who && !(t.out && at >= t.out[0] && at > t.out[1]) ? t.who : []));
+    // (each turn in which nobody was in then: the account's that came after that one)
+    const next = then.flatMap((t) => (!t.who || (t.out && at >= t.out[0]) ? (all.slice(all.indexOf(t) + 1).find((x) => x.who)?.who ?? "") : []));
+    if (l.length && !(out && next.length)) return one(l);
+    if (next.length) return one(next);
+    return at > 0 && out ? one([all.find((t) => t.who && t.from > at)?.who ?? ""]) : null;
+  };
 }
 const nameOf = (t: Turn): string => `${t.who} ${t.from} ${t.read} ${t.to}`;
 /** Whether another account than `who` was signed in here at `at` (null: a time not known, so at any time kept here).
@@ -224,6 +251,11 @@ export function setFilesBound(account: string | null) {
 }
 /** The account this browser's workspace is a copy of My files for (its hash), or null. */
 export const filesBound = (): string | null => get(BOUND_KEY) || null;
+/** Whether this browser holds only the recent files of that copy (my-files-room.ts): when each was used counts then. */
+export function setRecentOnly(on: boolean) {
+  if (recentOnly() !== on) put(RECENT_KEY, on ? "1" : null);
+}
+export const recentOnly = (): boolean => get(RECENT_KEY) !== null;
 /** Whose a file made on this page at this moment is, if this browser's files are `bound`'s: that account's, when it is the
  *  one signed in here, as this page has read it and no page waits for an answer; else null (not known by this). */
 export const makerHere = (bound: string | null): string | null => (bound && readHere === bound && signedInHere() === bound && unreadSince() === Infinity ? bound : null);

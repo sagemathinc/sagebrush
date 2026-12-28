@@ -207,6 +207,8 @@ or written.
 | `b = bytearray(b'ab')`, then inside `with memoryview(b):`, `del b[::2]` | `BufferError` | accepted (`b == b'b'`) |
 | `b = bytearray(b'abcdef'); m = memoryview(b); del b[2:]; m[5]` | `BufferError` at the `del` | `BufferError` at `m[5]` (and at `len(m)`, `m[3] = 65`) |
 | `b = bytearray(b'ab'); m = memoryview(b); b[0] = 120; m[0]` | `BufferError` at a re-size only; here `120` | `120` |
+| `b = bytearray(b'ab'); it = struct.iter_unpack('B', b); b.append(33); list(it)` | `BufferError` at the `append` | accepted, `[(97,), (98,)]` |
+| `b = bytearray(b'abcd'); it = struct.iter_unpack('B', b); next(it); del b[1:]; next(it)` | `BufferError` at the `del` | `BufferError` at the second `next(it)` |
 
 Ruling: December 11, 2026 (audit B1532 P1 #6).  Pinned by `test/python-deviations.test.ts`.
 
@@ -474,11 +476,13 @@ a field, the state is `(__dict__, the rest, None)`. Any other exception is reduc
 In these cases SciPy 1.18.1 is less accurate, or refuses input that has only one sensible meaning.  The exact values
 come from rational or high-precision arithmetic.
 
-| Input (`d` is `scipy.spatial.distance`, `s` is `scipy.special`) | SciPy 1.18.1 | Sagebrush | Why ours is right |
+| Input (`d` is `scipy.spatial.distance`, `s` is `scipy.special`, `quad` is `scipy.integrate.quad`) | SciPy 1.18.1 | Sagebrush | Why ours is right |
 |---|---|---|---|
 | `s.jv(.5, 22.)` | `-0.0015056923282148668` | `-0.0015056923282148616` | The true value is `-0.00150569232821486151...` |
 | `s.jv(80.5, 0.01)` | `0.0` | `9.094633182301687e-306` | The true value is `9.09463318230167...e-306`, a normal double |
 | `s.roots_gegenbauer(3, 175)[1][0]` | `0.022441663715148524` | `0.022441663715153954` | Relative error 9e-16 against 2.4e-13 |
+| `quad(lambda x: exp(-x), 1, inf, weight='cos', wvar=0)[0]` | `1.0000000000000002` | `0.3678794411714423` | The integral is `e**-1`, `0.36787944117144232...`; QUADPACK integrates from 0 instead of 1 when `wvar` is 0, without a warning.  The same for `-inf` to `b` |
+| `quad(lambda x: 1j, 1, 0, complex_func=True)[0]` | `1j` | `(-0-1j)` | From 1 to 0 the integral is `-1j`, as SciPy's own of the imaginary part alone, `quad(lambda x: 1, 1, 0)[0]`, is `-1.0`.  The same for every complex integral with `b < a`, with a weight or without, finite or to infinity; the error estimate and `full_output` don't change |
 | `d.pdist([[0]*6, [1]*6], d.hamming)` | `[0.9999999999999999]` | `[1.0]` | All 6 entries differ; SciPy's own `'hamming'` gives `[1.0]` |
 | `d.cdist([[0, 1]], [[1, 1]], d.hamming, w=[1, 1])` | `AttributeError` | `[[0.5]]` | SciPy's value for `w=np.array([1, 1])` |
 | `KDTree([[0], [1]]).query_ball_point([[0], [1]], [[0, 1]])` | `ValueError` | `[[0], [0, 1]]` | SciPy's value for the radii as an array |
@@ -523,6 +527,29 @@ Sagebrush's sum is the nearer one for these inputs, and pandas' is for some othe
 Ruling: December 22, 2026 (where the reference is less accurate, Sagebrush keeps the right answer).  Pinned by
 `test/python-deviations.test.ts`.
 
+## Small singular values of matrices with rows or columns of very different size
+
+| Input | NumPy 2.5.1 | Sagebrush | Exact value |
+|---|---|---|---|
+| `np.linalg.svdvals(D @ M)[-1]` with `D = np.diag([1e-12, 1, 1e12])`, `M = np.array([[2., 1, 1], [1, 3, 1], [1, 1, 4]])` | `0.0` | `1.468576323488312e-12` | `1.46857632348831...e-12` |
+| `np.linalg.cond([[1, 0, 1e-5], [0, 1e-50, 0], [0, 0, 1e-5], [0, 0, 0], [0, 0, 0]])` | `inf` | `1.00000000005e+50` | `1.00000000005...e+50` |
+
+LAPACK's result has an error up to $\varepsilon\sigma_1$ in each singular value, which can be all of a small one. Where the
+matrix is well conditioned once its rows and columns are scaled to one size, Sagebrush looks for the small values by Jacobi
+rotations too (`src/runtime/jacobi_svd.ts`). They are taken only where they are proved: with
+$\|A v_j - \sigma_j u_j\| \le 2^{-42} \sigma_j$ for all $j$ together (or the same of $A^T$, for a square matrix), computed with
+twice the digits, and orthonormal $u_j$ and $v_j$, each $\sigma_j$ is right to a relative $10^{-12}$ (Ostrowski's theorem). For
+any other matrix, and for every one with more than 50 rows and more than 50 columns, where this would take 10 times as long and
+more, the usual result stays (that of LAPACK's dbdsqr), so a small value can still be lost, as NumPy loses it.
+
+`svdvals`, `cond` and `matrix_rank` with a `tol` of 0 use this. `svd` with its vectors, and `pinv`, need the proof for $A$ and
+$A^T$ both, because a vector's tiny entries count there: for the first matrix above, `np.linalg.svd` still gives NumPy's `0.0`.
+
+With `hermitian=True` and a NaN in the lower triangle, the singular values are NaN where NumPy's or the iteration's would be
+finite numbers. `pinv` stays as NumPy's there.
+
+Pinned by `test/linalg-orthogonal.test.ts`.
+
 ## `sin` and `cos`: the nearest float
 
 `math.sin`, `math.cos`, `np.sin` and `np.cos` give the float nearest to the exact value. The C library that CPython
@@ -544,6 +571,9 @@ Pinned by `test/python-deviations.test.ts`, which compares with a Taylor series 
 | `np.power(-0.0, 0.5)` | `-0.0` | `0.0` | IEEE 754's `pow(-0, y)` is `+0` for $y > 0$ that isn't an odd integer. (`np.power([-0., -0.], 0.5)` is `-0.0` in both, which that rule makes wrong in both.) |
 | `s = pd.Series([1, 2]); g = s.groupby([0, 1]); s.loc[2] = 3; g.sum()` | `1, 5` | `1, 2` | The new row has no key; pandas' own `g.size()` and the groups themselves leave it out |
 | `pd.DataFrame({'a': [3.5]}).astype('float32').pow(np.array(-2, dtype='int8'))` | `0.08163265883922577`, or `0.08163265138864517` with the AVX-512 code turned off | `0.08163265138864517` | $4/49 = 0.081632653061\ldots$, and ours is the nearest float32 |
+| `np.int64(3) - np.poly1d([1, 2])` | `array([2, 1])` | `poly1d([-1,  1])` | $3 - (x + 2) = 1 - x$, which NumPy too gives for the Python integer 3; an array subtracts 3 from each coefficient |
+| `math.trunc(np.float32(1.5))`, `round(np.bool_(True))`, `np.sqrt(2**64)` | `TypeError` | `1`, `1`, `4294967296.0` | Each has a value, which NumPy gives for `np.float64(1.5)`, `np.int64(1)` and `2.0**64` |
+| `plt.hist([0, 0], bins=1, weights=[True, True])[0]` | `[1.]` | `[2.]` | A bin's height is the sum of its weights; the reference adds them as Booleans |
 | `get_facecolor()` of a flat 3 by 3 `plot_surface` with a different face color for each face, `shade=False` and `view_init(0, 90)` | faces 0, 1, 3, 4, or 1, 0, 4, 3 with that code turned off | 1, 0, 4, 3 | The depths are equal, so the sort decides their order |
 | `np.unique([1., 1., 0., -0.])[0]`, and so `np.intersect1d([1., 1., 0., -0.], ['-0.0'])` | `-0.0` and `['-0.0']`, or `0.0` and `[]` with the AVX2 code turned off | `0.0` and `[]` | $0.0$ and $-0.0$ are equal, and NumPy doesn't fix which of them `np.unique` keeps: its sort decides |
 
@@ -638,6 +668,25 @@ that cancel, and expands the moments about `loc` in powers of it; Sagebrush inte
 $(\mathrm{loc} + \mathrm{scale}\,x)^n$ itself.
 
 The reference is SciPy 1.18.1.
+
+Ruling: December 22, 2026 (where the reference is provably wrong, Sagebrush keeps the right answer).  Pinned by
+`test/python-deviations.test.ts`.
+
+## Matplotlib: categories of an axis shared after something was drawn
+
+Matplotlib gives an Axes that joins an axis with `sharex` after strings were drawn on it (or draws its first strings after
+`clear()`) a new list of categories. It moves the lines drawn before to their places in that list, but not bars, points
+and bins, whose labels are then another category's. Sagebrush does as Matplotlib where only lines were drawn; else the
+list there is stays and new categories come after it.
+
+| Input | Matplotlib 3.11.1 | Sagebrush |
+|---|---|---|
+| `a.bar(['A','B'], [1,2]); b.sharex(a); b.bar(['B','C'], [3,4])` | ticks B, C: the A bar is over "B" | ticks A, B, C, each bar over its own |
+| with `sharex=True`, `b.bar(['A','B'], [1,2]); a.clear(); a.bar(['C','D'], [1,2])` | ticks C, D on both | ticks A, B, C, D |
+| `a.plot(['A','B'], [1,2]); b.plot(['B','C'], [1,2]); b.sharex(a)` | ticks A, B: b's points over them | ticks A, B, C, b's line at B and C |
+
+Where bars or points were drawn by strings on both axes before they are joined, the places are as Matplotlib's.
+Where a line moves, automatic limits are computed again, also after a layout or a draw; limits set by hand stay.
 
 Ruling: December 22, 2026 (where the reference is provably wrong, Sagebrush keeps the right answer).  Pinned by
 `test/python-deviations.test.ts`.

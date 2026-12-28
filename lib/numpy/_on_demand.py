@@ -1196,7 +1196,8 @@ def genfromtxt(fname, dtype=float, comments="#", delimiter=None, skip_header=0, 
         if t.upper() == "FALSE":
             return False
         raise ValueError("Invalid boolean")
-    conv = str2bool if kind == "b" else int if kind in "iu" else complex if kind == "c" else float
+    # (as NumPy's: a field of a 64-bit integer dtype is an integer's text; of a narrower one any number, cut to an int)
+    conv = str2bool if kind == "b" else (int if _self.dtype(dtype).itemsize == 8 else lambda t: int(float(t))) if kind in "iu" else complex if kind == "c" else float
     convs = [conv] * width
     # (a converter's column: through usecols when given, an unselected one unused, as NumPy's)
     for c, f in (converters or {}).items():
@@ -1291,3 +1292,101 @@ def _vectorize_signature(func, dims, otypes, args):
             raise ValueError("cannot call `vectorize` with a signature including new output dimensions on size 0 inputs")
         outputs = arrays(otypes)
     return outputs[0] if nout == 1 else outputs
+
+
+# NumPy 2.5.1, lib/_histograms_impl.py (BSD-3-Clause, see NOTICE.md): the width of a bin by each named rule.
+def _hist_sturges(x, range):
+    return np.ptp(x) / (np.log2(x.size) + 1.0)
+
+
+def _hist_sqrt(x, range):
+    return np.ptp(x) / np.sqrt(x.size)
+
+
+def _hist_rice(x, range):
+    return np.ptp(x) / (2.0 * x.size ** (1.0 / 3))
+
+
+def _hist_scott(x, range):
+    return (24.0 * np.pi ** 0.5 / x.size) ** (1.0 / 3.0) * np.std(x)
+
+
+def _hist_fd(x, range):
+    q = np.percentile(x, [75, 25])
+    return 2.0 * (q[0] - q[1]) * x.size ** (-1.0 / 3.0)
+
+
+def _hist_auto(x, range):
+    return np._builtins.min(np._builtins.max(_hist_fd(x, range), _hist_sqrt(x, range) / 2), _hist_sturges(x, range))
+
+
+def _hist_doane(x, range):
+    n, sigma = x.size, np.std(x)
+    if n > 2 and sigma > 0.0:
+        g1 = np.mean(((x - np.mean(x)) / sigma) ** 3)
+        sg1 = np.sqrt(6.0 * (n - 2) / ((n + 1.0) * (n + 3)))
+        return np.ptp(x) / (1.0 + np.log2(n) + np.log2(1.0 + abs(g1) / sg1))
+    return 0.0
+
+
+def _hist_stone(x, range):
+    n, span = x.size, np.ptp(x)
+    if n <= 1 or span == 0:
+        return 0
+
+    def score(count):
+        p = np.histogram(x, bins=count, range=range)[0] / n
+        return (2 - (n + 1) * p.dot(p)) / (span / count)
+
+    most = np._builtins.max(100, int(np.sqrt(n)))
+    best = np._builtins.min(np._builtins.range(1, most + 1), key=score)
+    if best == most:
+        import warnings
+        warnings.warn("The number of bins estimated may be suboptimal.", RuntimeWarning, stacklevel=5)
+    return span / best
+
+
+_HIST_RULES = {"stone": _hist_stone, "auto": _hist_auto, "doane": _hist_doane, "fd": _hist_fd, "rice": _hist_rice,
+               "scott": _hist_scott, "sqrt": _hist_sqrt, "sturges": _hist_sturges}
+
+
+def _histogram_estimate(a, name, range, weights):
+    """np.histogram's outer edges and number of bins for a named rule."""
+    if name not in _HIST_RULES:
+        raise ValueError(f"{name!r} is not a valid estimator for `bins`")
+    if weights is not None:
+        raise TypeError("Automated estimation of the number of bins is not supported for weighted data")
+    lo, hi = np._histogram_range(a, range)
+    x = a if range is None else a[(a >= lo) & (a <= hi)]
+    if x.size == 0:
+        return lo, hi, 1
+    # (an integer type's span and differences don't fit it: 127 - (-128) in int8)
+    if x.dtype.kind in "iu":
+        x = x.astype(np.float64)
+    width = _HIST_RULES[name](x, (lo, hi))
+    if not width:
+        return lo, hi, 1
+    if a.dtype.kind in "iu" and width < 1:
+        width = 1
+    # (of integers, in the unsigned type of their size, which holds it; np.subtract: of two Python floats, a float64)
+    dt = np.result_type(lo, hi)
+    span = np.dtype("u%d" % dt.itemsize).type(int(hi) - int(lo)) if dt.kind in "iu" else np.subtract(hi, lo)
+    return lo, hi, int(np.ceil(span / width))
+
+
+def _histogram_complex(a, weights, edges):
+    """np.histogram's counts for equal bins between complex edges: the order is by the real part, then the imaginary."""
+    n = edges.size - 1
+    lo, hi = edges[0], edges[-1]
+    keep = (a >= lo) & (a <= hi)
+    a = a[keep].astype(edges.dtype)
+    k = ((a - lo) / (hi - lo) * n).astype(np.int64)
+    k[k == n] -= 1
+    k[a < edges[k]] -= 1
+    k[(a >= edges[k + 1]) & (k != n - 1)] += 1
+    if weights is None:
+        return np.bincount(k, minlength=n)
+    w = weights[keep]
+    if w.dtype.kind == "c":
+        return (np.bincount(k, w.real, n) + 1j * np.bincount(k, w.imag, n)).astype(w.dtype)
+    return np.bincount(k, w, n).astype(w.dtype)

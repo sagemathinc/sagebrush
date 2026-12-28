@@ -11,6 +11,7 @@
 //   A dot on the account's button says when to look (needsLook); nothing opens by itself for it.
 import { browserName } from "./browser-name";
 import type { MyFiles, MyFilesView } from "./my-files";
+import { ROOM, type Setting } from "./my-files-room";
 import { canSayYes, type Shown } from "./my-files-other";
 import { DriveKeys, wantsSignIn, type Device } from "./my-files-keys";
 import { download, leftWords, saveBlob } from "./place-download";
@@ -165,7 +166,7 @@ function wrong(e: unknown): string {
 }
 
 /** What the questions need of My files; a page that runs none gives a stand-in (cloud-boot.ts bootAsker). */
-export type KeysHost = Pick<MyFiles, "onChange" | "unlock" | "recheck" | "clear" | "lookOther" | "useHere"> & { readonly view: Pick<MyFilesView, "state" | "need" | "vid" | "pending" | "other"> };
+export type KeysHost = Pick<MyFiles, "onChange" | "unlock" | "recheck" | "clear" | "lookOther" | "useHere"> & Partial<Pick<MyFiles, "space" | "setSpace">> & { readonly view: Pick<MyFilesView, "state" | "need" | "vid" | "pending" | "other"> };
 
 /** Why a dialog opens: the person chose it, nobody did, or it is this tab's whatever another one asks. */
 type How = "chosen" | "auto" | "here";
@@ -699,7 +700,7 @@ export class KeysUI {
           if (input.value.replace(/\D/g, "") === code) break;
           if (tries >= 2) throw Object.assign(new Error("the digits differ"), { code: "mismatch" });
         }
-        b.say([p("They match. Now choose They match in the other browser.")], [{ label: "Cancel", run: () => b.close() }]);
+        b.say([p("They match. Now click \"They match\" in the other browser.")], [{ label: "Cancel", run: () => b.close() }]);
         await a.approve();
         try {
           await a.complete({ ...opts, onCommit: () => { sent = true; b.say([p("Adding it…")]); } });
@@ -735,6 +736,19 @@ export class KeysUI {
       if (yes === "Add it") return add(b);
       await d.dropEnrollment(x);
     }, "auto");
+  }
+
+  // ---- how much of the files this device holds (my-files-room.ts)
+  space(): Promise<void> {
+    return this.flow("Files on this device", async (b) => {
+      const s = await this.mf.space?.();
+      if (!s) return;
+      const size = (n: number) => (n >= 2 ** 30 ? `${+(n / 2 ** 30).toFixed(1)} GB` : `${Math.round(n / 2 ** 20)} MB`);
+      const all: [string, Setting][] = [[`Automatic (${size(s.auto)})`, null], ...[...new Set([...ROOM.choices, ...(typeof s.chosen === "number" ? [s.chosen] : [])])].sort((x, y) => x - y).map((n): [string, Setting] => [size(n), n]), ["Everything", "all"]];
+      const pick = h("select", { ariaLabel: "Space for files" }, ...all.map(([label, v], i) => h("option", { value: String(i), textContent: label, selected: v === s.chosen }))) as HTMLSelectElement;
+      const row = h("label", { className: "mfk-tick" }, "Space for files", pick);
+      if ((await b.ask([p("Files you haven't used for a while stay in Cloud, and come back when you open them."), row, p(`${size(s.taken)} here now.`, "mfk-small")], [{ label: "Cancel" }, { label: "Save", primary: true }])) === "Save") this.mf.setSpace?.(all[Number(pick.value)][1]);
+    });
   }
 
   // ---- the account's browsers, and its recovery code
@@ -911,15 +925,15 @@ export class KeysUI {
   /** Whether something begun here may still make this browser one of the account's (a sign-out doesn't wait long for it). */
   begun(): Promise<boolean> { return Promise.race([this.keys.begun().catch(() => false), new Promise<false>((r) => setTimeout(() => r(false), 2000))]); }
   /** Before a sign-out, `unsent` changes still only here: whether to, and this browser's copies of what is in Cloud deleted
-   *  if so. `leave`: what the page has open let go of first, or not (then nothing is done). */
-  async signOut(unsent: number | null, leave?: () => Promise<boolean>): Promise<boolean> {
+   *  if so. `leave`: what the page has open let go of first, or not (then nothing is done). `more`: what else is told. */
+  async signOut(unsent: number | null, leave?: () => Promise<boolean>, more = ""): Promise<boolean> {
     let out = false;
     await this.flow("Sign out?", async (b) => {
       const forget = h("input", { type: "checkbox" }) as HTMLInputElement;
       const begun = await this.begun();
       const waits = unsent === null ? [p("It isn't known whether all your changes in My files have reached Cloud yet. Any that haven't stay in this browser and go up the next time you're signed in here.")]
         : unsent ? [p(`${unsent} change${unsent === 1 ? "" : "s"} in My files ${unsent === 1 ? "hasn't" : "haven't"} reached Cloud yet. ${unsent === 1 ? "It stays" : "They stay"} in this browser and ${unsent === 1 ? "goes" : "go"} up the next time you're signed in here.`)] : [];
-      if ((await b.ask([...waits, p("This browser's copies of files that are in Cloud are deleted. What is only here stays."),
+      if ((await b.ask([...waits, p("This browser's copies of files that are in Cloud are deleted. What is only here stays."), ...(more ? [p(more)] : []),
         ...(begun ? [p("Setting up My files, begun here, may still finish. Look at your list of browsers later.")] : []),
         ...(this.has ? [h("label", { className: "mfk-tick" }, forget, h("span", { textContent: "Forget this browser too, if others use it: it has to be approved again." }))] : []),
         p("A sign-in that only runs out deletes nothing.", "mfk-small")], [{ label: "Stay" }, { label: "Sign out", primary: true }])) === "Stay") return;
@@ -985,7 +999,7 @@ export const sheetPage = (s: Sheet) => `<!doctype html><html lang="en"><meta cha
 <style>body { font: 16px/1.5 system-ui, sans-serif; max-width: 34em; margin: 3em auto; padding: 0 1em; } h1 { font-size: 24px; } dt { font-size: 13px; opacity: .7; } dd { margin: 0 0 1em; overflow-wrap: anywhere; } .code { font: 600 19px/1.7 ui-monospace, monospace; border: 1px solid; border-radius: 8px; padding: .5em .8em; }</style>
 <h1>Sagebrush recovery sheet</h1>
 <dl><dt>Recovery code</dt><dd class="code">${esc(s.code)}</dd>${s.account ? `<dt>Account</dt><dd>${esc(s.account)}</dd>` : ""}<dt>Site</dt><dd>${esc(s.site)}</dd><dt>Made on</dt><dd>${esc(s.date)}</dd></dl>
-<p>Lost all your browsers? Sign in at ${esc(s.site)} and choose Use my recovery code.</p>
+<p>Lost all your browsers? Sign in at ${esc(s.site)} and click &ldquo;Use my recovery code&rdquo;.</p>
 <p>Keep this sheet safe. Whoever has it and can sign in as you can open your files.</p></html>`;
 function printSheet(s: Sheet) {
   document.querySelector("iframe.mfk-print")?.remove();

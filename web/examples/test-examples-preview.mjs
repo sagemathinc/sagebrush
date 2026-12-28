@@ -252,6 +252,14 @@ try {
   check(await until(() => shown().some((u) => /^\/examples\/notebook\/[a-z0-9-]+\/$/.test(u)), 15000), "a notebook example's page shows: " + JSON.stringify(shown()));
   await sleep(1000);
   check(blocked.length === 0, "nothing a notebook example's page loads is refused: " + JSON.stringify(blocked));
+  // …and the example alone, without the site's own head and foot, light as the page around it in a dark system
+  for (const [sid, t] of sessions) if (t.type === "iframe" && /^\/examples\/notebook\//.test(local(t.url))) {
+    await send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-color-scheme", value: "dark" }] }, sid);
+    const look = await ev(`(() => { const vis = (q) => [...document.querySelectorAll(q)].some((e) => e.getClientRects().length > 0); return { dark: matchMedia("(prefers-color-scheme: dark)").matches, site: vis("header.site, footer.site"), main: vis("main"), bg: getComputedStyle(document.body).backgroundColor }; })()`, sid);
+    check(look.dark && look.main && !look.site && look.bg === "rgb(255, 255, 255)", "in the panel an example is shown alone, light where the page is: " + JSON.stringify(look));
+  }
+  const dlg = await ev(`(() => { const d = document.querySelector("dialog.sb-examples"); return [d.scrollHeight - d.clientHeight, d.querySelector(".bar h2").getBoundingClientRect().top - d.getBoundingClientRect().top]; })()`);
+  check(dlg[0] <= 0 && dlg[1] >= 0, "the panel itself doesn't scroll, its bar whole: " + JSON.stringify(dlg));
 
   const visit = async (url) => {
     fresh();

@@ -40,7 +40,7 @@ export const SPACE3D_TESTING: {
   beforeSelectionWrite: null | (() => Promise<void>);
 } = { reading: null, copying: null, beforeSelectionWrite: null };
 // (a read of the workspace: a data file's bytes capped (readUpTo), or a document (read), told to the tests' hook)
-const readCapped = async (ws: Workspace, path: string, cap: number) => {
+const readCapped = async <R>(ws: { readUpTo(path: string, max: number): Promise<R> }, path: string, cap: number) => {
   await SPACE3D_TESTING.reading?.(path, 1, { method: "readUpTo", cap });
   try { return await ws.readUpTo(path, cap); } finally { SPACE3D_TESTING.reading?.(path, -1); }
 };
@@ -255,8 +255,22 @@ export async function openIn3D(ws: Workspace, folder: string, enter?: string): P
 }
 
 /** What the Agents chat keeps of a shown space: its text to copy, and how to let it go. */
+/** The files the view reads and writes its own in: this browser's, or a place's (web/agents/page/space-view.ts). A write is
+ *  over the revision given; one that isn't the file's any more is refused ("conflict"). */
+export type SpaceFiles = {
+  /** `kept`: the place is away, and this is what this browser has of it: read only till the place is back */
+  readUpTo(path: string, max: number): Promise<{ entry: { rev?: number; fid?: string }; content: unknown; kept?: boolean }>;
+  write(path: string, text: string, o: { base: number; fid?: string }): Promise<{ rev: number; entry: { fid?: string } }>;
+  watch(path: string, changed: () => void): () => void;
+  /** absent: they can be */
+  canWrite?(): boolean;
+};
 export type SpaceHost = {
   dirty: () => boolean;
+  /** Whether a save is on its way. */
+  writing: () => boolean;
+  /** The file has another name: followed there, the view as it is, with what isn't saved in it. */
+  moved: (to: string) => void;
   /** Whether anything here isn't in the file: edits in the view, or the last selection. */
   unsaved: () => boolean;
   /** The last selection written now, not a moment later; whether everything here is then in the file. */
@@ -274,11 +288,12 @@ export type SpaceHost = {
 const PANE_CSS = `#artifacts .pane-body:has(> .space-host:not([hidden])) { display: flex; flex-direction: column; overflow: hidden; }
 #artifacts .pane-body > .space-host:not([hidden]) { flex: 1; min-height: 0; display: flex; flex-direction: column; overflow: hidden; }
 .space-frame { flex: 1; min-height: 0; width: 100%; border: 0; display: block; background: #0e1116; }`;
-export function mountSpace(ws: Workspace, path: string, el: HTMLElement): SpaceHost {
+/** `own`: the file's head as the page draws every file's, and where in it how the file is goes. */
+export function mountSpace(ws: SpaceFiles, path: string, el: HTMLElement, own?: { head: HTMLElement; status: HTMLElement } | null): SpaceHost {
   if (!document.getElementById("sb-space3d-css")) document.head.append(Object.assign(document.createElement("style"), { id: "sb-space3d-css", textContent: PANE_CSS }));
   const mk = <K extends keyof HTMLElementTagNameMap>(tag: K, cls: string, text = "") => Object.assign(document.createElement(tag), { className: cls, textContent: text });
-  const head = mk("div", "file-path", path + " "), saved = mk("span", "saved");
-  head.append(saved);
+  const head = own?.head ?? mk("div", "file-path", path + " "), saved = own?.status ?? mk("span", "saved");
+  if (!own) head.append(saved);
   const frame = frameOf("The 3D view of " + path);
   frame.className = "space-frame";
   el.replaceChildren(head, frame);
@@ -287,25 +302,31 @@ export function mountSpace(ws: Workspace, path: string, el: HTMLElement): SpaceH
   // A generation identifies the body the frame saw. Selection writes alone advance the
   // workspace revision without invalidating an edit of that body.
   let generation = 0, writing = false;
+  let kept = false; // (shown from this browser's copy, the place away)
+  let again = false; // (it was gone, or has another name: how it is said anew, the same version or not)
+  const name = path; // (the view's own for this file, whatever it is called by now)
   const say = (s: string) => { if (alive) saved.textContent = s; };
   // (the space without its selection: what the viewer is sent again only when it changes)
   const body = (s: Record<string, unknown>) => JSON.stringify({ ...s, selected: undefined });
   const send = () => {
     if (!alive || !ready || !space || body(space) === shown) return;
     shown = body(space);
-    frame.contentWindow?.postMessage({ sagebrush: "space-load", version: 1, revision: ++generation, name: path, space, selected: space.selected ?? null }, location.origin);
+    frame.contentWindow?.postMessage({ sagebrush: "space-load", version: 1, ...(kept ? {} : { revision: ++generation }), name, space, selected: space.selected ?? null }, location.origin);
   };
   // (the file as it is now, its bytes capped at what a space may be: a larger one isn't read whole, nor parsed)
   const reread = async () => {
     let r;
-    try { r = await readCapped(ws, path, LIMITS.bytes); } catch (err) {
+    const at = path; // (renamed meanwhile: read again there, and this answer is nothing)
+    try { r = await readCapped(ws, at, LIMITS.bytes); } catch (err) {
+      if (at !== path) return;
       if ((err as { code?: string }).code !== "limit") throw err;
       space = null;
       return say(`Too large to show (over ${LIMITS.bytes / 2 ** 20} MiB)`);
     }
-    const now = r.entry.rev ?? -1;
-    if (!alive || writing || (now === rev && fid === r.entry.fid)) return;
-    if (fid !== r.entry.fid) shown = "";
+    const now = r.entry.rev ?? 0; // (a file never written since it was made has none: its first, as a write's base has it)
+    if (!alive || writing || at !== path || (r.kept && space) || (now === rev && fid === r.entry.fid && !kept && !again)) return;
+    if (fid !== r.entry.fid || kept) shown = "";
+    kept = !!r.kept; again = false;
     rev = now;
     fid = r.entry.fid;
     text = decode(r.content);
@@ -313,7 +334,7 @@ export function mountSpace(ws: Workspace, path: string, el: HTMLElement): SpaceH
       const s = JSON.parse(text);
       if (!s || typeof s !== "object" || Array.isArray(s)) throw new Error("it isn't an object");
       space = s;
-      say("");
+      say(kept ? "Not connected" : "");
     } catch (e) {
       space = null;
       return say(`Not a space yet: ${(e as Error).message}`);
@@ -321,9 +342,9 @@ export function mountSpace(ws: Workspace, path: string, el: HTMLElement): SpaceH
     send();
   };
   void reread().catch((e) => say(`Couldn't read it: ${String((e as Error)?.message ?? e)}`));
-  const unwatch = ws.watch((c) => {
-    if (c.ops.some((o) => o.path === path || o.to === path)) void reread().catch(() => {});
-  });
+  const gone = (e: unknown) => { if ((e as { code?: string })?.code !== "missing") return; again = true; say("(deleted or moved)"); };
+  const follow = () => ws.watch(path, () => void reread().catch(gone));
+  let unwatch = follow();
   // (an object's id in the space shown, or null: anything else isn't written)
   const selectable = (id: unknown): id is string | null =>
     id === null || (typeof id === "string" && id.length <= SPACE_SELECT_ID && Array.isArray(space?.nodes) && (space!.nodes as unknown[]).some((n) => (n as { id?: unknown } | null)?.id === id));
@@ -343,7 +364,7 @@ export function mountSpace(ws: Workspace, path: string, el: HTMLElement): SpaceH
   /** Whether the file has `want`, written now if need be (or it is no longer one to write). */
   const writeSelection = async (tries = 2): Promise<boolean> => {
     if (!alive || writing) return false;
-    if (!space || (space.selected ?? null) === want || !selectable(want)) return true;
+    if (!space || (space.selected ?? null) === want || !selectable(want) || ws.canWrite?.() === false) return true;
     // (the text and its revision taken together: the write is on that revision, whatever was read since)
     const next = { ...space, selected: want }, base = rev, baseFid = fid;
     // Even a selection alone can put a space past the reader's limits.
@@ -417,6 +438,16 @@ export function mountSpace(ws: Workspace, path: string, el: HTMLElement): SpaceH
   addEventListener("message", onMessage);
   return {
     dirty: () => writing || viewUnsaved(),
+    writing: () => writing,
+    moved(to) {
+      unwatch();
+      path = to;
+      again = true;
+      frame.title = "The 3D view of " + path;
+      if (!own) head.firstChild!.textContent = path + " ";
+      unwatch = follow();
+      void reread().catch(gone).then(writePicked);
+    },
     unsaved: () => writing || picked || viewUnsaved(),
     async leave() {
       while (writing) await saving;

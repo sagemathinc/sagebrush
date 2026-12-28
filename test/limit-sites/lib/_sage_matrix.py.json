@@ -164,10 +164,10 @@
   "owner": "Sage kernel",
   "reason": "Sage's own TypeError for this operand of a vector (a number, a list or a string), independent of input size"
  },
- "lib/_sage_matrix.py :: SeriesVector._same :: raise TypeError(\"unsupported operand parent(s) for +: '%s' and '%s'\" % (self.parent(), other.parent())) #0": {
+ "lib/_sage_matrix.py :: SeriesVector.dot_product :: raise TypeError(\"unsupported operand parent(s) for *: '%s' and '%s'\" % (self.parent(), type(other))) #0": {
   "class": "none",
-  "owner": "Sage-mode matrices (shape and exponent checks)",
-  "reason": "two rings without a common ring here, or one that sagebrush doesn't have: an unsupported feature, not a limit"
+  "owner": "Sage-mode complex numbers (CC's double range)",
+  "reason": "Sage's TypeError for operands without a common parent: no limit on size."
  },
  "lib/_sage_matrix.py :: Vector.__mul__ :: raise TypeError(\"unsupported operand parent(s) for *: '%s' and '%s'\" % (self.parent(), other.parent())) #0": {
   "class": "none",
@@ -417,6 +417,11 @@
   "owner": "Sage kernel",
   "reason": "Krylov sequence method name or dimension check"
  },
+ "lib/_sage_matrix.py :: _maxspin :: raise TypeError(\"maxspin of a vector over %r, which is not a field, is not defined\" % (seed,)) #0": {
+  "class": "none",
+  "owner": "Sage kernel",
+  "reason": "a vector over Z/n, n not prime, has relations without a pivot to divide by; refused as Sage refuses it; not a cap"
+ },
  "lib/_sage_matrix.py :: _no_sequence :: raise TypeError(\"unsupported operand parent(s) for %s: '%s' and '%s'\" % (op, P(u), P(v))) #0": {
   "class": "none",
   "owner": "Sage-mode vectors (operands that are no vectors)",
@@ -504,16 +509,6 @@
   "class": "coverage",
   "owner": "Sage kernel",
   "reason": "An infinite family cannot supply the entries of a finite vector."
- },
- "lib/_sage_matrix.py :: block_matrix :: ....: except NotImplementedError: #0": {
-  "class": "coverage",
-  "owner": "Sage kernel",
-  "reason": "a doctest's lines for the refusal of blocks over a polynomial ring, not a cap"
- },
- "lib/_sage_matrix.py :: block_matrix :: NotImplementedError: matrices over Univariate Polynomial Ring in t over Rational Field are not available in sagebrush yet #0": {
-  "class": "coverage",
-  "owner": "Sage kernel",
-  "reason": "a doctest's lines for the refusal of blocks over a polynomial ring, not a cap"
  },
  "lib/_sage_matrix.py :: matrix :: raise NotImplementedError(\"matrix(..., %s=...) is not available in sagebrush yet\" % sorted(set(kwds) - {\"sparse\"})[0]) #0": {
   "class": "coverage",

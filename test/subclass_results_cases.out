@@ -62,3 +62,116 @@ math.sqrt(J35(4)) -> 1.8708286933869707 []
 math.floor(JF(2)) -> 7 []
 math.exp(J35(0)) -> 33.11545195869231 []
 math.log(np.int64(8)) -> 2.0794415416798357 []
+10 3 [1, 2, 3] 11 {'length': 11, 'name': 'v'} ['grow', 'length', 'name']
+11 4 True 11
+5 True 2 [('length', 5), ('name', 'v')]
+V [1, 2, 3, 4] 5 v 4
+V [1, 2, 3, 4] 5 v 4
+V [1, 2, 3, 4] 5 v 4
+called ['called', 'called', 'called']
+False {'name': 'v'}
+'V' object has no attribute 'length'
+'V' object has no attribute 'length'
+1 2 3 {'length': 1, '0': 2, 'b': 3} 1 4
+{} [1, 2, 3, 4]
+7 (1, 2) 2 {'length': 7, 'x': 1}
+3 2
+4 3
+3
+6
+property 'length' of 'X' object has no setter
+[1, 10, 1, 3, 10]
+9 2
+zero 1 {'length': 10, 'name': 'v', '0': 'zero', '12': 'x'} [1, 2] True [1, 2] [1, 2] [1, 2, 3]
+{'length': 10, 'name': 'v', '0': 'zero', '12': 'x'} []
+[(7, False, 'class fill', 'method'), (8, False, 'class fill', 'method'), (7, False, 'class fill', 'method')]
+[((8, False, 'class fill', 'method'), 3), ((7, False, 'own fill', 'own'), 'own pop'), ((None, False, 'class fill', 'method'), 4), ((7, False, 'own fill', 'own'), 'own pop')] [1, 2] {'filter': 8, 'reverse': False}
+(7, False, 'class fill', 'method') 2 [1]
+[(0, 0), (1, 1), (2, 2), (3, 3), (4, 4)] [1] []
+1 2 3 4 [1, 1, 1] {'a': 1, 'n': 2, 'im': 3, 'f': 4, 'b': 5} [97, 98]
+False {'a': 2, 'im': 6, 'f': 4, 'b': 5} 6
+0 1 {'a': 0, 'f': 1} False
+1 2 3 4 [1, 1, 1] {'a': 1, 'n': 2, 'im': 3, 'f': 4, 'b': 5} [97, 98]
+False {'a': 2, 'im': 6, 'f': 4, 'b': 5} 6
+0 1 {'a': 0, 'f': 1} False
+1 2 3 4 [1, 1, 1] {'a': 1, 'n': 2, 'im': 3, 'f': 4, 'b': 5} ((2+1j), (3+1j), 2.23606797749979)
+False {'a': 2, 'im': 6, 'f': 4, 'b': 5} 6
+0 1 {'a': 0, 'f': 1} False
+1 2 3 4 [1, 1, 1] {'a': 1, 'n': 2, 'im': 3, 'f': 4, 'b': 5} ['1', '2']
+False {'a': 2, 'im': 6, 'f': 4, 'b': 5} 6
+0 1 {'a': 0, 'f': 1} False
+(1+2j) (1+2j) 9 9
+[('class a', 3), ('class a', 1), ('class a', 3)]
+[(1, 'own'), ('class a', 1), (1, 'own')] b'xyz'
+False {'name': 'x'} x
+'function' object has no attribute 'calls'
+True 1
+cannot create weak reference to 'T' object
+('L', 1)
+('L', 3)
+('L', 0) PropL v vd {'__doc__': 'vd', 'log': None, 'seen': 'v'}
+{'__doc__': 'fdoc', 'doc': 7, 'name': 3, 'get': 4, 'fgetter': 5} 7 3 5 fdoc True
+['__doc__', 'fgetter', 'get', 'name']
+property 'fdoc' 'kdoc' None 'fdoc' 'kdoc' 'fdoc'
+property 'dd' 'dd' 'dd' 'dd' 'dd' 'dd'
+property None 'kdoc' None None 'kdoc' None
+property None 'kdoc' None None 'kdoc' None
+property '' '' '' '' '' ''
+changed fdoc kdoc
+None
+fdoc later
+True None True
+PropA 'fdoc' 'kdoc' None 'fdoc' 'kdoc' 'fdoc'
+PropA 'dd' 'kdoc' None 'fdoc' 'kdoc' 'fdoc'
+PropA None 'kdoc' None None 'kdoc' None
+PropA None 'kdoc' None None 'kdoc' None
+PropA '' 'kdoc' None 'fdoc' 'kdoc' 'fdoc'
+changed fdoc kdoc
+None
+fdoc later
+True None True
+PropOne.__init__() takes 2 positional arguments but 5 were given
+1 4 True {'made': 1, '__doc__': 'fdoc'}
+{'made': 1, '__doc__': None} True
+set __doc__ fdoc
+set __doc__ None
+dyn dyn
+bad
+bad
+7 7
+[1.0, 2.0] 5 2 2.0 ['get', 'set']
+staticmethod annd ann ann __main__ ['__doc__', '__module__', '__name__', '__qualname__'] {'a': <class 'int'>, 'return': <class 'int'>} True True False
+1 1 nn ann 2 True
+'staticmethod' object has no attribute '__name__'
+classmethod annd ann ann __main__ ['__doc__', '__module__', '__name__', '__qualname__'] {'a': <class 'int'>, 'return': <class 'int'>} True True False
+1 1 nn ann 2 True
+'classmethod' object has no attribute '__name__'
+StatA annd ann ann __main__ ['__doc__', '__module__', '__name__', '__qualname__'] {'a': <class 'int'>, 'return': <class 'int'>} True True False
+1 1 nn ann 2 True
+'StatA' object has no attribute '__name__'
+ClsA annd ann ann __main__ ['__doc__', '__module__', '__name__', '__qualname__'] {'a': <class 'int'>, 'return': <class 'int'>} True True False
+1 1 nn ann 2 True
+'ClsA' object has no attribute '__name__'
+ann annd <staticmethod(<built-in function len>)> <staticmethod(<built-in function len>)>
+2 ('k', ('Users', 3)) ('u', 3) ('k', ('Users', 3)) 4 ('m', 5) m q qd
+True len
+False
+{'m': 1} 1 True
+SlotS ann annd ['__doc__', '__module__', '__name__', '__qualname__', 'x'] 1 False False
+SlotC ann annd ['__doc__', '__module__', '__name__', '__qualname__', 'x'] 1 False False
+m False True
+1 ('SlotUser', 2)
+AttributeError: 'SlotP' object attribute '__doc__' is read-only AttributeError: 'SlotD' object attribute '__doc__' is read-only None class doc AttributeError: 'SlotP' object attribute '__doc__' is read-only
+None 1
+None AttributeError: 'Marked' object has no attribute '__doc__'
+None
+TypeError: __get__(None, None) is invalid TypeError: __get__(None, None) is invalid TypeError: cannot delete __dict__ 4 True
+TypeError: __dict__ slot disallowed: we already got one None AttributeError: 'staticmethod' object has no attribute '__name__'
+None
+TypeError: __get__(None, None) is invalid TypeError: __get__(None, None) is invalid TypeError: cannot delete __dict__ 4 True
+TypeError: __dict__ slot disallowed: we already got one None AttributeError: 'classmethod' object has no attribute '__name__'
+None
+<class 'int'> <class 'bool'> None None
+<class '__main__.Binds'> <class '__main__.Binds'>
+AttributeError
+5 6 False ann

@@ -397,6 +397,7 @@ try {
         const k5 = await K.DeviceKeys.load(acct);
         out.silent = await Promise.race([k5.epochKeys(n + 2).then(() => "keys", (e) => e?.name), new Promise((r) => setTimeout(r, 4000, "waits"))]);
         window.fetch = real;
+        K.KEY_READ.ms = was5; // (this one is to be answered, however slow the machine)
         out.answered = await soon(k5.epochKeys(n + 2));
       } finally { window.fetch = real; K.KEY_READ.ms = was5; }
       return out;

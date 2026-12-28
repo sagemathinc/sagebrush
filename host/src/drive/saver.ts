@@ -9,14 +9,23 @@ import { realpathSync } from "node:fs";
 import { setPriority } from "node:os";
 import { Pace, StoreError, VolumeStore, type Creds } from "./s3.ts";
 import { restore, type RestoreJob } from "./restore.ts";
-import { save, SaveError, type SaveJob } from "./save.ts";
-import { walk, type Rules } from "./walk.ts";
+import { look, type Look } from "./look.ts";
+import { save, SaveError, type Full, type SaveJob } from "./save.ts";
 
 /** Credentials are asked for again this long before they end. */
 const SPARE_S = 300;
 
-export type Order = { job: SaveJob; volume: string; rate: number } | { restore: RestoreJob; volume: string; rate: number } | { look: { folder: string; rules: Rules; ms: number } };
-export type Refusal = { code: string; message: string; status?: number };
+export type Order = { job: SaveJob; volume: string; rate: number } | { restore: RestoreJob; volume: string; rate: number } | { look: Look };
+export type Refusal = { code: string; message: string; status?: number; full?: Full[] };
+
+/** What went wrong, as the host is told it (words, never a path: the message can reach a log). */
+export function refusal(e: unknown): Refusal {
+  const x = e as Error & { refused?: Refusal; kind?: string; code?: string };
+  if (x.refused) return x.refused;
+  if (e instanceof SaveError) return { code: e.code, message: e.message, ...(e.full?.length ? { full: e.full.slice(0, 20) } : {}) };
+  if (e instanceof StoreError) return { code: e.code, message: e.message, status: e.status };
+  return { code: /^(ENOSPC|EDQUOT|SQLITE_FULL)$/.test(String(x.code)) ? "room" : "error", message: x.kind ? `the encrypted copy: ${x.kind}` : typeof x.code === "string" ? `the disk: ${x.code}` : x.message || "it failed" };
+}
 
 export async function runSaver(): Promise<void> {
   try { setPriority(15); } catch {}
@@ -30,11 +39,7 @@ export async function runSaver(): Promise<void> {
   const order = (await line()) as Order;
   const end = (m: unknown) => { process.stdout.write(JSON.stringify(m) + "\n", () => process.exit(0)); };
   try {
-    if ("look" in order) {
-      const l = order.look, w = await walk(realpathSync(l.folder), l.rules, { ms: l.ms });
-      const { unknown: _u, big: _b, unknownIds: _i, ...told } = w;
-      return end({ done: told });
-    }
+    if ("look" in order) return end({ done: await look(order.look) });
     // (one question at a time: an answer goes with the last {want})
     let creds: Creds | null = null, asking: Promise<Creds> | null = null;
     const ask = async (fresh: boolean): Promise<Creds> => {
@@ -53,12 +58,7 @@ export async function runSaver(): Promise<void> {
     // (stopped: not in the middle of a file, which is written and moved in one go)
     if ("restore" in order) process.once("SIGTERM", () => process.exit(143));
     end({ done: "restore" in order ? await restore(order.restore, o) : await save(order.job, o) });
-  } catch (e) {
-    const x = e as Error & { refused?: Refusal; kind?: string; code?: string };
-    end({ failed: x.refused ?? (e instanceof SaveError ? { code: e.code, message: e.message } : e instanceof StoreError ? { code: e.code, message: e.message, status: e.status }
-      // (words, never a path: the message can reach a log)
-      : { code: "error", message: x.kind ? `the encrypted copy: ${x.kind}` : typeof x.code === "string" ? `the disk: ${x.code}` : x.message || "it failed" }) });
-  }
+  } catch (e) { end({ failed: refusal(e) }); }
 }
 
 if (import.meta.main) void runSaver();

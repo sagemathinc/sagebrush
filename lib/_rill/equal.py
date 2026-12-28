@@ -36,7 +36,7 @@ import math
 
 from . import fmt, mem
 from .eval import NotSupported, RError
-from .values import NULL, RList, RVector
+from .values import NULL, RList, RVector, plain
 
 TOLERANCE = math.sqrt(2.220446049250313e-16)
 
@@ -135,7 +135,7 @@ def _options(call, args, numeric):
     tol, scale = None, None
     for what, v in got.items():
         if not (isinstance(v, RVector) and v.type in ("integer", "double") and len(v.data) == 1
-                and v.data[0] is not None and v.data[0] == v.data[0] and not v.attrs):
+                and v.data[0] is not None and v.data[0] == v.data[0] and plain(v)):
             raise NotSupported("all.equal() with this %s" % what)
         if what == "tolerance":
             tol = float(v.data[0])

@@ -19,8 +19,9 @@ import { runCommand } from "../auth/control";
 import { relaySelf } from "../../hostrelay/tokens.ts";
 import { loadKeys } from "../../../../host/src/link/keys.ts";
 import { relayLink } from "../../../../host/src/link/relaylink.ts";
-import { acceptText, b64u, idOf, registerText, signer } from "../../../../host/src/relay/wire.ts";
+import { acceptText, b64u, idOf, joinText, registerText, signer } from "../../../../host/src/relay/wire.ts";
 import { slowLine } from "../../../../host/test/slow-line.mjs";
+import { freePort } from "./free-port.ts";
 
 const dir = process.argv[2];
 if (!dir) throw new Error("usage: relay.ts <run dir>");
@@ -41,13 +42,7 @@ setTimeout(() => { console.log("FAIL the suite finished within 120 s"); process.
 writeFileSync(join(dir, "assets/index.html"), "<h1>home</h1>");
 writeFileSync(join(dir, "assets/404.html"), "<p>404</p>");
 const assets = new PortableAssets(join(dir, "assets"), await buildAssetManifest(join(dir, "assets")));
-const free = () => {
-  const l = Bun.listen({ hostname: "127.0.0.1", port: 0, socket: { data() {} } });
-  const p = l.port;
-  l.stop(true);
-  return p;
-};
-const port = free();
+const port = freePort();
 const origin = `http://site.localhost:${port}`, wsOrigin = `ws://site.localhost:${port}`, host = `site.localhost:${port}`;
 type Server = Awaited<ReturnType<typeof startSyncServer>>;
 // (a server fills the Workers' one env and freezes it, once a process; here several start in turn, each filling it anew)
@@ -86,7 +81,7 @@ function sock(path: string, headers: Record<string, string> = {}) {
 type Sock = ReturnType<typeof sock>;
 const newHost = () => signer(crypto.getRandomValues(new Uint8Array(32)));
 type Key = ReturnType<typeof newHost>;
-async function register(k: Key, token: string) {
+async function register(k: Key, token?: string) {
   const c = sock(`/relay/v1/host?host=${idOf(k.pub)}`);
   const ch = await c.json();
   c.ws.send(JSON.stringify({ t: "register", pub: b64u(k.pub), sig: k.sign(registerText(ch?.origin, ch?.nonce)), token }));
@@ -353,6 +348,27 @@ const socketsOf = async (hostId = id) => (await objects()).find((o) => o.name ==
   const was = row(listed.id), after = await cmd({ op: "relay-token", email: ann.email, label: "one more" });
   ok(was === "1,1" && after.ok && row(listed.id) === "0,0" && row("rtcli00000000000") === "1,0", "relay-token: the oldest revoked token past 50 goes, with its host's row; the 50 newest stay", { was, now: row(listed.id) });
   s.d1.db.query("DELETE FROM relay_tokens WHERE id LIKE 'rtcli%'").run();
+}
+
+// ---- the portable token commands share a table with keys, but not their quota or their list
+{
+  const owner = person("keys@example.org"), cookie = owner.signIn(), key = newHost();
+  const enroll = () => {
+    const until = Date.now() + 60_000;
+    return post("/api/relay/v1/keys", { account: owner.id, label: "agent", pub: b64u(key.pub), until, sig: key.sign(joinText(wsOrigin, until)) }, cookie);
+  };
+  const admin = (op: string, id?: string) => runCommand(s.d1.db, s.revoke, { op, email: owner.email, id }, "builtin", s.relay);
+  const enrolled = await enroll();
+  let made = 0;
+  for (let i = 0; i < 50; i++) if ((await admin("relay-token")).ok) made++;
+  const listed = await admin("relay-tokens");
+  ok(enrolled.ok && made === 50 && !(await admin("relay-token")).ok && listed.ok && listed.relay_tokens?.length === 50 && listed.relay_tokens.every(t => t.id.startsWith("rt")),
+    "admin relay-token: all 50 tokens beside a key, and only those tokens listed", { enrolled: enrolled.status, made });
+  const first = await register(key);
+  const revoked = await admin("relay-revoke", "rk" + idOf(key.pub));
+  const again = await enroll(), second = await register(key);
+  ok(first.ok && !revoked.ok && again.ok && second.ok, "admin relay-revoke accepts only tokens and leaves a key usable on re-enrollment");
+  first.c.ws.close(); second.c.ws.close();
 }
 
 // ---- a client's own token revoked, from the command line and on the site: the pipe it opened ends

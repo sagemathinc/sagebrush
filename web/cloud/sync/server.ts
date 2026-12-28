@@ -490,6 +490,26 @@ export async function handleSync(req: Request, env: Env, ctx?: Ctx): Promise<Res
       if ("error" in put && put.error.detail?.reason === "deleted") return gone();
       return answer(put, (v) => json(v, v.stored === "new" ? 201 : 200));
     }
+    // the account's own record (account-record.mjs), for its browsers: written only with the signature of one, so a session
+    // alone changes nothing; no token of a command-line device or a machine gets it
+    if (p === "/api/sync/v1/e2e/record" && (m === "GET" || m === "PUT")) {
+      const rec = stub as unknown as Pick<CloudAccount, "e2eRecord" | "e2eRecordPut">;
+      if (m === "GET") {
+        const seen = url.searchParams.get("seen");
+        if (seen !== null && !/^[A-Za-z0-9_-]{43}$/.test(seen)) return err(400, "invalid", { message: "seen" });
+        return answer(await rec.e2eRecord({ account: who.id, bind, seen }), json);
+      }
+      if (!/^application\/json\b/.test(req.headers.get("content-type") ?? "")) return err(415, "JSON only");
+      const max = 360 << 10, text = await readBounded(req, max);
+      if (text === null) return err(413, "limit", { limit: "body_bytes", max });
+      let b: Record<string, unknown>;
+      try {
+        b = fields(JSON.parse(text), ["version", "prev", "head", "epoch", "signer", "sealed", "sig"], "record");
+      } catch {
+        return err(400, "invalid", { message: "send {version, prev, head, epoch, signer, sealed, sig}" });
+      }
+      return answer(await rec.e2eRecordPut({ account: who.id, bind, body: b }), (v) => json(v, v.stored === "new" ? 201 : 200));
+    }
     // a one-time code for a command-line device to join with (cli-join.mjs; its side is cloud-cli.ts), from a session whose
     // sign-in was confirmed recently; cancelled from any of the person's sessions
     if (p === "/api/sync/v1/e2e/enroll-cli" || p.startsWith("/api/sync/v1/e2e/enroll-cli/")) {
@@ -653,6 +673,9 @@ async function recordPurge(env: Env, hash: string, r: { state: string; request_i
  * has sent its last byte commits, so this is what stays responsible for a
  * late commit, whenever it lands, even after its account is deleted or
  * turned on again: a live account keeps every key it knows.
+ *
+ * On a self-hosted server (INVENTORY) only an account whose deletion is on record loses files here: a database put back
+ * from an earlier time knows neither an account that came later nor its later files.
  */
 export async function syncScheduled(env: Env, opts: { deadlineMs?: number; prefix?: string } = {}): Promise<{ pages: number; checked: number; deleted: number; calls: number; pruned: number; stopped: boolean }> {
   const out = { pages: 0, checked: 0, deleted: 0, calls: 0, pruned: 0, stopped: false };
@@ -697,6 +720,7 @@ export async function syncScheduled(env: Env, opts: { deadlineMs?: number; prefi
       if (changed < prunePage) break;
     }
   }
+  if (env.INVENTORY?.held()) return out;
   // (a bound on the calls a run makes, LIMIT-268-1: a page is begun only if its worst case still
   // fits: the cursor read and the list, the account lookup, an account call per object, the delete
   // and the cursor write)
@@ -728,7 +752,8 @@ export async function syncScheduled(env: Env, opts: { deadlineMs?: number; prefi
         for (const k of r.v.known) known.add(k);
       }
       // one delete for the page
-      const gone = [...byPrefix.values()].flat().filter((k) => !known.has(k));
+      const purged = new Set(found.v.results.filter((a) => a.state === "purged").map((a) => a.prefix));
+      const gone = [...byPrefix].flatMap(([p, keys]) => (env.INVENTORY && !purged.has(p) ? [] : keys)).filter((k) => !known.has(k));
       if (gone.length) {
         if (!(await step(() => env.SHARE_BUCKET!.delete(gone)))) return out;
         out.deleted += gone.length;
