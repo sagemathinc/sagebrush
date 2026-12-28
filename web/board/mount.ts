@@ -1636,7 +1636,7 @@ export function mountBoard(root: HTMLElement, host: BoardHost) {
         return from?.with && !destroyed ? "again" : false;
       }
       from?.shown?.();
-      if (from?.instead) editor.forget(); else editor.took(prev, doc!, before, m.base, m.theirs ?? m.doc, !!stays);
+      if (from?.instead) editor.forget(); else editor.took(prev, doc!, before, m.base, m.theirs ?? (stays ? m.doc : doc!), !!stays);
       if (own) { try { host.store?.save(doc!); unkept = null; } catch (e: any) { unkept = e; say(`**Not kept in this browser:** ${String(e?.message ?? e)}. Download the board (File) to keep it.`); } }
       remember(prev, m.theirs);
       if (note) say(note);

@@ -401,12 +401,13 @@ export class Editor {
       this.undos = this.undos.filter((s) => s.at >= this.outsideGone);
       this.redos = this.redos.filter((s) => s.at >= this.outsideGone);
     }
-    if (this.edgeSel !== null) {
-      // Use the same identity as mount.pageAfter when a canvas becomes a page.
-      const old = !was.pages?.length && now.pages?.length ? paged({ ...was })[0] : before;
-      this.followEdge(old, this.pg(now), this.edgeSel);
-    }
+    if (this.edgeSel !== null) this.followEdge(this.edgePage(was, before), this.edgePage(now), this.edgeSel);
     if (this.selected.some((id) => !this.board.item(id))) this.select(this.selected.filter((id) => this.board.item(id)));
+  }
+  // The original canvas has the identity mount.pageAfter uses for the
+  // first page, in both directions as pages are added and removed.
+  private edgePage(d: BoardDoc, page = this.pg(d)) {
+    return d.pages?.length ? page : paged({ ...d })[0];
   }
   // A lone arrow can be renamed. For parallel arrows the match must be unique on both
   // sides: when one disappears, Delete mustn't take its neighbour too.
@@ -1096,14 +1097,14 @@ export class Editor {
     document.body.append(p);
     this.panel = p;
     // (the arrow it is of, wherever it is in the list by now: took; gone meanwhile, made again)
-    const page = d.pages?.length ? this.pg(d).id : paged({ ...d })[0].id;
+    const page = this.edgePage(d).id;
     const at = () => this.edgeSel ?? -1;
     const done = () => {
       const i = at(), label = $<HTMLInputElement>(".be-label").value.trim(), arrow = $<HTMLSelectElement>(".be-arrow").value, line = $<HTMLSelectElement>(".be-line").value;
       this.close();
       this.commit((d) => {
         const pg = this.pg(d);
-        if (d.pages?.length && pg.id !== page) return;
+        if (this.edgePage(d).id !== page) return;
         let x = pg.edges?.[i] as DocEdge | undefined;
         if (!x) { if (!find(pg, e.from) || !find(pg, e.to)) return; (pg.edges ??= []).push((x = { ...e })); }
         const set = (k: "label" | "arrow" | "line", v: string) => { if (v) (x as any)[k] = v; else delete x[k]; };

@@ -1135,7 +1135,7 @@ async function adoptWrite(w: Workspace, id: string): Promise<boolean> {
       // both kept, wsConflict)
       const last = wsLatest.get(wsEpoch);
       if (last && last !== mine && canon(cleanDoc(last)) !== canon(mine)) return null;
-      if (was) { const m = takeIn(was, mine, theirs); if (m) return { doc: m.doc, own: !m.same, ...(m.same ? {} : { theirs, base: was }) }; }
+      if (was) { const m = takeIn(was, mine, theirs); if (m) return { doc: m.doc, own: !m.same, base: was, ...(m.same ? {} : { theirs }) }; }
       // (not to be merged: only over a board with nothing of its own)
       return wsLatest.size ? null : { doc: theirs, own: false };
     },

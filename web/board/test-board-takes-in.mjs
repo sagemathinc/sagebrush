@@ -359,6 +359,19 @@ try {
   }
 
   await start();
+  await agent(`d => {
+    d.pages = [{ id: "page-1", title: "Page 1", nodes: d.nodes, edges: d.edges }, { id: "new", nodes: [] }];
+    delete d.nodes; delete d.edges;
+  }`);
+  await A.until(`${S}.doc.pages?.length === 2`);
+  await editArrow();
+  await agent('d => { d.nodes = d.pages[0].nodes; d.edges = d.pages[0].edges; delete d.pages; }');
+  await A.until(`${S}.doc.nodes?.length === 3`);
+  await doneArrow();
+  const single = (await file()).edges;
+  check(single.length === 1 && single[0].label === "mine", "an arrow edit survives returning to a single canvas", single);
+
+  await start();
   // Fail the write, then the read that would reconcile it. The following save must still reach the store.
   await A.ev(`(() => {
     const p = IDBObjectStore.prototype, put = p.put, get = p.get;
@@ -406,6 +419,15 @@ try {
   await undo();
   const undone = await file();
   check(merged.nodes[1].text === "MINE\n\nTHEIRS" && undone.nodes[1].text === "THEIRS" && undone.nodes[2].x === 777, "Undo removes the conflicting text before the previous move", [merged.nodes, undone.nodes]);
+
+  for (const change of ['d.edges = []', 'd.edges[0].label = "new"']) {
+    await start();
+    await conflict(change + '; d.nodes[2].text = "remote"', change);
+    await undo();
+    const afterBoth = await file();
+    check(afterBoth.nodes[2].text === "remote" && (change.includes("label") ? afterBoth.edges[0]?.label === "new" : !afterBoth.edges.length),
+      "Undo leaves an identical change by the other writer in place: " + change, afterBoth);
+  }
 
   const beginNote = async () => { if (!await write("b")) throw new Error("note did not open"); await press("End", 2); await type(" MINE"); };
   const finishNote = async () => { await press("Escape"); await A.until("!document.querySelector('.board-editing')"); await sleep(250); await saved(); };
