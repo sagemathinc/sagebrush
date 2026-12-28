@@ -456,7 +456,7 @@ const mdEditorResult = await Bun.build(<any>{ metafile: true, entrypoints: [join
 // The notebook as a component (web/notebook), for other pages: web/embed.
 const notebookResult = await Bun.build(<any>{ metafile: true, entrypoints: [join(here, "notebook", "index.js")], outdir: DIST, naming: "sagebrush-notebook.js", target: "browser", format: "esm", minify: true });
 // TimeTravel's history (web/notebook/history.js, with patchflow), loaded after the notebook
-const historyResult = await Bun.build(<any>{ metafile: true, entrypoints: [join(here, "notebook", "history.js")], outdir: DIST, naming: "sagebrush-history.js", target: "browser", format: "esm", minify: true });
+const historyResult = await Bun.build(<any>{ metafile: true, entrypoints: [join(here, "notebook", "history-page.ts")], outdir: DIST, naming: "sagebrush-history.js", target: "browser", format: "esm", minify: true });
 // the app self-test's COI diagnosis and the Terminal's checks (web/notebook/selftest-entry.js), imported by
 // selftest() only when the app's self-test runs; the app copies it (app/build-frontend.mjs), the CLI doesn't serve it
 const selftestResult = await Bun.build(<any>{ metafile: true, entrypoints: [join(here, "notebook", "selftest-entry.js")], outdir: DIST, naming: "sagebrush-selftest.js", target: "browser", format: "esm", minify: true });

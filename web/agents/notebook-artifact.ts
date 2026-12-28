@@ -8,6 +8,7 @@
 import { writerHandover } from "../page/handover";
 import { withCellIds } from "../notebook/nbformat.js";
 import { NB_HISTORY_HOOK, type AuthoredHistory, type Workspace } from "../workspace/api";
+import { agentWriting, takeMissed } from "../workspace/agent-history";
 import type { Author } from "../workspace/author";
 import { TRASH } from "../workspace/paths";
 import { imageFolder, saveImage } from "../workspace/image-store";
@@ -15,6 +16,7 @@ import { canonical, cellForm, preflight, type NotebookEdit } from "../workspace/
 import { ENVELOPE, showsRecord } from "../workspace/notebook-form";
 import type { Kept, PageRun } from "../workspace/run-verbs";
 import type { NotebookChrome } from "./notebook-chrome";
+import type { CloudPast, Past } from "./notebook-past";
 import { type DownloadFile, type Whole, wholeNotebook } from "./notebook-whole";
 import { analyzer, reactiveHere } from "./nb-analyzer";
 import { docTell } from "../workspace/doc-tell";
@@ -201,8 +203,10 @@ const contentOf = (doc: any) => Object.fromEntries(Object.entries(doc ?? {}).fil
 /** What a page adds around the notebook (the next UI, page landing N4): the notebook page's toolbar and its line
  *  (notebook-chrome.ts), above it, wired once it's attached; and a reactive notebook (a Run reruns what depends on it). */
 export type NotebookExtras = {
-  chrome?: (o: { art: HTMLElement; nbRoot: HTMLElement; notice: string; comp(): any; mod(): any; kernel(): any; stopKernel(): void; whole(): Promise<Whole>; flush(): Promise<void> }) => NotebookChrome;
+  chrome?: (o: { art: HTMLElement; nbRoot: HTMLElement; notice: string; comp(): any; mod(): any; kernel(): any; stopKernel(): void; whole(): Promise<Whole>; flush(): Promise<void>; past(): Promise<Past>; images(): object | null }) => NotebookChrome;
   reactive?: boolean;
+  /** the versions My files has of the notebook at `path` (null: it isn't in My files, or that isn't open) */
+  cloud?: (path: string) => CloudPast | null;
 };
 export const NOTICE = "Runs here when you click Run, with this browser workspace's full notebook access: the code can read and change any file in your workspace, not only the folders you gave the agent. An agent allowed to read this folder can read the outputs.";
 /**
@@ -234,9 +238,17 @@ export function mountNotebook(ws: Workspace, path: string, box: HTMLElement, ui:
   //  of it ("four copies of my empty notebook"))
   const onlyEdits = !!extras.reactive;
   let touched = false, unsaved = false;
-  const chrome = extras.chrome?.({ art: el, nbRoot, notice: NOTICE, comp: () => nb, mod: () => modRef, kernel: () => kernel, stopKernel: () => host.stopKernel(), whole: async () => { if (!attached || !nb) throw new Error("the notebook isn't loaded"); return whole(nb.snapshot(), { comp: nb }); }, flush: () => host.flush() }) ?? null;
+  const chrome = extras.chrome?.({ art: el, nbRoot, notice: NOTICE, comp: () => nb, mod: () => modRef, kernel: () => kernel, stopKernel: () => host.stopKernel(), whole: async () => { if (!attached || !nb) throw new Error("the notebook isn't loaded"); return whole(nb.snapshot(), { comp: nb }); }, flush: () => host.flush(), past, images: () => (docRef ? { read: pictureBytes, folder: () => imageFolder("nb", docRef!) } : null) }) ?? null;
   if (chrome) { box.insertBefore(chrome.top, el); el.after(chrome.warning); notice.remove(); }
   let cantRun: (mode: unknown) => string | null = () => null; // (the interpreter's, once it is loaded)
+  /** Its TimeTravel, to look at: under sync's journal the store's own (every save is a version), else opened for it; My files' versions with it. */
+  async function past(): Promise<Past> {
+    const main = ws.main, may = () => alive && bound && !ws.others;
+    if (!attached || !docRef || !main) throw new Error("the notebook isn't loaded yet");
+    if (!may()) throw new Error("this notebook isn't saved here now");
+    const hist = await import(new URL("sagebrush-history.js", SITE).href);
+    return hist.openPast({ ref: docRef, name: path.split("/").pop()!, main, mod: modRef, hist, missed: takeMissed, writing: agentWriting, may, own: jstore?.history, cloud: extras.cloud?.(path) });
+  }
   const refuseRun = () => {
     const why = cantRun(nb?.mode) ?? "";
     if (refusal.textContent !== why) refusal.textContent = why;
@@ -911,6 +923,9 @@ export function mountNotebook(ws: Workspace, path: string, box: HTMLElement, ui:
     }
     const inner = jstore ?? new mod.IdbStore(guarded, ref);
     stored = () => inner.loadRecord();
+    // The workspace saves the title when a notebook is renamed. Its notice can come before moved() or after it.
+    // Check before applying the record so an edit that comes with a title change still says where it came from.
+    const retitled = new WeakSet<object>();
     const plain = {
       load: () => inner.load(),
       save: (doc: unknown, o?: unknown) => {
@@ -920,7 +935,14 @@ export function mountNotebook(ws: Workspace, path: string, box: HTMLElement, ui:
         if (typeof refused === "string") return Promise.resolve(refused);
         return bound && alive ? save(doc, o) : Promise.resolve("not saved: this notebook was let go by the pane");
       },
-      subscribe: (f: (d: unknown) => void) => inner.subscribe(f),
+      subscribe: (f: (d: unknown) => void) => inner.subscribe((d: any) => {
+        const titleChanged = d.name !== comp.meta.name && (moving || d.name === path.split("/").pop()!.replace(/\.ipynb$/i, ""));
+        try {
+          // The plain wrapper has no loadRecord. Compare with the previous record's counts
+          // even here: reactive cells show positions, including [1] on a new, unrun cell.
+          if (titleChanged && showsRecord(d, comp.storeSnapshot(true))) retitled.add(d);
+        } finally { f(d); }
+      }),
     };
     // (the save of an agent's edit, the one of exactly what it made: its version is the agent's, also when that save fails
     //  and is made again; any other lets that go)
@@ -976,7 +998,8 @@ export function mountNotebook(ws: Workspace, path: string, box: HTMLElement, ui:
       // (not while closing: the close says what became of it)
       if (refused && !frozen) void check();
     });
-    comp.on("remote", () => {
+    comp.on("remote", (doc: object) => {
+      if (retitled.has(doc)) return;
       touched = false;
       last = "Saved";
       say("Updated from elsewhere");

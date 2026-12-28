@@ -292,6 +292,10 @@ try {
   const fencedText = await fieldText();
   await key("Enter", 8, "Enter", 13);
   if (!(await maybe(`!!document.querySelector('#log .user pre') && document.querySelector('#stop').hidden`, 30000))) console.log("DEBUG", JSON.stringify({ fencedText, now: await fieldText(), log: await ev(`document.querySelector('#log').innerHTML.slice(0, 1500)`) }));
+  {
+    const at = await ev(`["#log", "body"].map((q) => getComputedStyle(document.querySelector(q)).backgroundColor)`);
+    ok("CP-log-paper", at[0] === "rgb(255, 255, 255)" && at[1] !== at[0], "what is read is on white, the page around it isn't", at);
+  }
   const box = await ev(`(() => { const pre = document.querySelector('#log .user pre'), b = pre.closest('.bubble'), cs = getComputedStyle(pre); return { overflow: cs.overflowX, border: cs.borderTopStyle, inside: pre.getBoundingClientRect().right <= b.getBoundingClientRect().right + 0.5, scrolls: pre.scrollWidth > pre.clientWidth }; })()`);
   ok("UP-box", box.overflow === "auto" && box.border === "solid" && box.inside && box.scrolls, "a code block in the person's message: boxed, scrolling sideways inside the bubble", box);
   await ev(`(navigator.clipboard.writeText = (t) => { window.__copied = t; return Promise.resolve(); }, true)`);
