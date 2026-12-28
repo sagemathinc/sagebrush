@@ -74,7 +74,7 @@ export async function round(seed, count) {
   const rename = async (b, e, to) => {
     const v = drop(b, e), had = b.names.get(e.ident) ?? new Map(), n = await b.ws.rename(e.path, to), back = had.get(to);
     if (back) root(back).either = true;
-    is(b, n, version(v.text, { either: v.either || !!back }));
+    is(b, n, version(v.text, { either: v.either || !!back, from: v }));
     b.names.set(e.ident, had.set(e.path, v));
   };
   /** whether a change of `b`'s sync to what is at `p` may have been made or not, for all that this browser has written down */
@@ -206,6 +206,10 @@ export async function round(seed, count) {
         // (nor can this one, where it knew one with that text there before)
         if (w) for (const id of b.read) { const x = trees.get(id).get(c.path); if (x && root(x) !== root(w) && x.text === w.text) root(w).either = true; }
       }
+      // (renamed, and the volume still has it under the name before too: that one's removal comes later. Deleted by another person
+      //  at the one name and taken off at the other, it would be at neither, which nobody meant: it's kept)
+      const has = new Set([...tree.values()].map(root));
+      for (const v of has) for (let w = v.from; w; w = w.from) if (has.has(root(w))) v.either = true;
       const staged = await edit(from, changes, ...rest);
       log.push(`${b.name} sends ${changes.map((c) => `${c.path}${c.from !== undefined ? ` from ${c.from}` : c.bytes ? `=${dec.decode(c.bytes)} (${root(tree.get(c.path)).n})` : " gone"}`).join(", ")}`);
       trees.set(staged.snapshot, tree);
