@@ -763,6 +763,17 @@ class _SeriesPolynomial(_TowerPolynomial):
     __lt__, __le__, __gt__, __ge__ = _parents.order_methods()
 
     def subs(self, *args, **kwds):
+        """Substitute by position, dictionary or name; a keyword that is None is no value, nor is a zero beside it.
+
+        EXAMPLES::
+
+            sage: t = QQ[['x']].gen(); y = QQ[['x']]['y'].gen(); f = t*y + 1
+            sage: f.subs(2, y=None), f.subs(0, y=None, x=1), f.subs(y=None), f.subs(in_dict={y: 2}), f.subs(0, y=3)
+            (1 + 2*x, y + 1, x*y + 1, 1 + 2*x, 1 + 3*x)
+        """
+        args, kwds = _poly._subs_arguments(self._ring._name, args, kwds)
+        if args and isinstance(args[0], dict) and self._ring._name in kwds:
+            raise TypeError("unsupported mix of keyword and positional arguments")
         for d in args:
             if not isinstance(d, dict):
                 return self(d, **kwds)

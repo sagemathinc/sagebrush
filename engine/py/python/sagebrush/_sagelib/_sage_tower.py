@@ -585,8 +585,8 @@ class _TowerPolynomial:
     __lt__, __le__, __gt__, __ge__ = _parents.order_methods()
 
     def __eq__(self, other):
-        if _parents.in_no_ring(other):
-            return NotImplemented
+        if other is None or _parents.in_no_ring(other):
+            return NotImplemented  # (0*x == None is False)
         if type(other) is _TowerPolynomial and self._ring._symbolic != other._ring._symbolic:
             return self._order(other, _parents._op.eq)
         if self._ring._symbolic and _parents._is_a(other, _parents._POLYNOMIALS) and (
@@ -718,6 +718,8 @@ class _TowerPolynomial:
             sage: A = QQ['z']; z = A.gen(); t = A['t'].gen(); f = 4*z*t^3 + 5
             sage: f.subs(z=2), f.subs({t: 2}), f.subs(2, z=1), f.subs(z=t)
             (8*t^3 + 5, 32*z + 5, 37, 4*t^4 + 5)
+            sage: f(0*t), f(0*t, z=1), f(None) is f
+            (5, 5, True)
         """
         return _poly._univariate_subs(self, args, kwds, strict=True)
 
@@ -726,7 +728,7 @@ class _TowerPolynomial:
     def __call__(self, *args, **kwds):
         if len(args) > 1:
             return _poly._call_inner(self, args, kwds)
-        if args == (None,) or not self and not args and self.variable_name() not in kwds:
+        if args and args[0] is None or not self and not args and self.variable_name() not in kwds:
             return self
         symbolic = self._ring._symbolic or self._ring._field and getattr(self._ring._inner, "_symbolic", False)
         if args and self.variable_name() in kwds:
