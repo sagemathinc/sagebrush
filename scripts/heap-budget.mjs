@@ -41,7 +41,7 @@ export const COLLECT_COST = 1024;
 // _COLLECT_MAX for a used heap of `used` bytes in a heap of `heapMib` MiB, as lib/_magma.py's _collect_max
 export function collectMax(used, heapMib) {
   const limit = heapMib * MIB;
-  return Math.min(10 ** 6, Math.floor(limit / 2048), Math.floor(Math.max(0, limit - Math.ceil(used / MIB) * MIB) / COLLECT_COST));
+  return Math.floor(Math.max(0, limit - Math.ceil(used / MIB) * MIB) / COLLECT_COST);
 }
 
 export function median(xs) {
