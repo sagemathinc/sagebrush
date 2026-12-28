@@ -2317,8 +2317,8 @@ try {
     const over = async (P) => { await P.ev(`mf.lookOther().then((o) => mf.useHere(o))`); await quiet(P.until(`!!mf.sync`, 15000)); await trySend(P); await trySend(P); };
 
     const x = await newTab("mf-73x");
-    const off = await x.ev(`m.TAKE_OVER.on`);
-    ok(off === false, "73: the switch is off in this version", off);
+    const is = await x.ev(`m.TAKE_OVER.on`);
+    ok(is === true, "73: the switch is on in this version", is);
     await run(x, `await welcome(); await ws.mkdir("/t73"); await put("/t73/e", "a file"); await put("/t73/k", "k of x"); await put("/t73/x.txt", "of x"); ${ON} await boot({ device: "dev-73x" }); return true;`);
     await over(x);
     const wx = await who(x);

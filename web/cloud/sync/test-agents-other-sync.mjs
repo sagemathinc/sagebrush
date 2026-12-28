@@ -112,7 +112,7 @@ try {
     ok(await p.until(`/^Synced/.test(document.querySelector("#wssidebar .fsync")?.textContent ?? "")`, 20000), "1: …while the notebook page goes on syncing", await line());
 
     const said = await ask(g);
-    ok(/stay in this browser/.test(said) && /notebook page stops syncing/.test(said) && /Nothing on the server is deleted/.test(said) && !/another account/.test(said), "2: the button's question says what happens", said);
+    ok(/go into My files, encrypted/.test(said) && !/only here/.test(said) && /notebook page stops syncing/.test(said) && /Nothing on the server is deleted/.test(said) && !/another account/.test(said), "2: the button's question says what happens", said);
     await press(g, DLG, "Cancel");
     const no = await stays(g, SYNCED);
     await ask(g);
@@ -146,15 +146,19 @@ try {
     await g.must(`[...(${DLG}?.querySelectorAll("button") ?? [])].some((x) => x.textContent === "Use My files here")`, 15000);
 
     await yes(g);
-    const mine = await comes(g, (v) => v.bound && /stored only in this browser/.test(v.notice ?? "")), other = await comes(g2, (v) => v.bound && !/notebook page/.test((v.notice ?? "") + v.row));
-    ok(mine.bound && mine.held === 4 && mine.lease.off && mine.lease.why === "myfiles" && /^3 files are stored only in this browser/.test(mine.notice ?? ""), "4: yes: this browser is My files' copy, that sync off, its files held back until they're moved", mine);
+    const mine = await comes(g, (v) => v.bound && !v.notice), other = await comes(g2, (v) => v.bound && !/notebook page/.test((v.notice ?? "") + v.row));
+    ok(mine.bound && mine.held === 1 && mine.lease.off && mine.lease.why === "myfiles" && !mine.notice, "4: yes: this browser is My files' copy, that sync off, its files the account's, and only the untouched Welcome held back", mine);
     ok(other.bound && other.row?.includes("My files") && !/notebook page/.test(other.row), "4: …in the other tab too", other);
     const nb = await b.notebook(), why = await nb.until(`/My files/.test(document.querySelector("#wssidebar .fsync")?.textContent ?? "") || /My files/.test(document.querySelector("#wssidebar .fsync")?.title ?? "")`, 20000);
     ok(why, "4: …the notebook page's sync says that My files syncs these files", await nb.ev(`document.querySelector("#wssidebar .fsync")?.outerHTML ?? null`));
     ok(J(await allText(g)) === TEXT && deleted(b).length === 0, "4: …every file is as it was, and nothing on the server was deleted", { text: await allText(g), asked: deleted(b) });
     await g.reload();
-    const kept = await comes(g, (v) => v.bound && /stored only in this browser/.test(v.notice ?? ""));
-    ok(kept.bound && kept.lease.off && !/notebook page/.test(kept.row + kept.notice), "4: …and it stays so after a reload", kept);
+    const kept = await comes(g, (v) => v.bound && !v.notice);
+    ok(kept.bound && kept.lease.off && kept.held === 1 && !/notebook page/.test(kept.row + kept.notice), "4: …and it stays so after a reload", kept);
+    // (another browser of the account, with nothing here before)
+    const far = await browserOf(acct(1)), f = await far.agents();
+    const there = await comes(f, (v) => !!v.dialog || !!v.notice);
+    ok(!there.bound && !/notebook page/.test(there.notice ?? ""), "4: …another browser of the account is asked for its approval, and for nothing of that sync", there);
   }
 
   // ---- 5: the same sync, as an earlier version left it on
@@ -166,8 +170,8 @@ try {
     ok(on && v.ok && !v.v.lease.off, "5: an earlier version's sync on here: nothing changes as the Agents page opens", v.v);
     await ask(g);
     await yes(g);
-    const mine = await comes(g, (x) => x.bound && /stored only/.test(x.notice ?? ""));
-    ok(mine.bound && mine.held === 3 && mine.lease.off && J(await allText(g)) === TEXT && deleted(b).length === 0, "5: …yes: My files' copy, every file here, nothing deleted on the server", { mine, asked: deleted(b) });
+    const mine = await comes(g, (x) => x.bound && !x.notice);
+    ok(mine.bound && mine.held === 1 && !mine.notice && mine.lease.off && J(await allText(g)) === TEXT && deleted(b).length === 0, "5: …yes: My files' copy, every file here, nothing deleted on the server", { mine, asked: deleted(b) });
   }
 
   // ---- 6 and 7: other states, put here before anyone is signed in
