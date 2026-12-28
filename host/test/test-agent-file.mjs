@@ -8,6 +8,7 @@ import { appendFileSync, chmodSync, cpSync, existsSync, linkSync, lstatSync, mkd
 import { createHash } from "node:crypto";
 import { join } from "node:path";
 import { open } from "../../web/zip/read.ts";
+import { openImport } from "../src/agentfile/take.ts";
 import { make } from "../src/agentfile/make.ts";
 import { AgentFile } from "../src/agentfile/write.ts";
 import { ConversationLog } from "../src/chats/log.ts";
@@ -128,6 +129,19 @@ try {
   ok(evs(newest("Bare address"))[0].params.text === `See ![](<${att}/a b.png>)`, "…an address with a space in it still an address", evs(newest("Bare address"))[0].params.text);
 
   // ================= whole, or refused
+  // Another writer takes the name after finish checked it, just before it places the file.
+  {
+    const path = join(att, "arrived.txt");
+    const messages = { handleFree() { writeFileSync(path, "Here", { flag: "wx" }); return true; }, directory: () => [] };
+    const reader = openImport({ dir: join(home, "race"), work, attachments: att, chats: H.chats, messages, host: "here", log() {} });
+    const p = reader.begin({ program: "claude", source: "race", name: "away", title: "Race" });
+    mkdirSync(join(p.chat, "files"));
+    writeFileSync(join(p.chat, "files", "arrived.txt"), "There");
+    let code;
+    try { await reader.finish(p.conversation, { events: 0, messages: 0, asked: 0, files: 1, context: false }); } catch (e) { code = e.code; }
+    ok(code === "EEXIST" && readFileSync(path, "utf8") === "Here" && !existsSync(p.chat) && !H.chats.exists(p.conversation), "a file that arrived during import keeps its name and contents", code);
+  }
+
   const good = [msg("p1", "One"), msg("p2", "Two")], bad = async (what, f, re) => { const before = H.chats.list().length, x = [await cli(home, "import", f), await cli(home, "import", f, "--mine", "--copy")]; ok(x.every((r) => r.code === 1 && re.test(r.err)) && H.chats.list().length === before && list(join(dir, "incoming")).every((s) => s.startsWith("brief-")), `${what}: refused, also only to look at`, x); };
   const other = craft("Changed", good, { parts: { "transcript.md": "# The chat as it was\n" } }), bytes = readFileSync(other), zip = await unzip(other), was = JSON.parse(zip["manifest.json"]).files["transcript.md"].sha256, now = createHash("sha256").update("# The chat as it is.\n").digest("hex"), m = bytes.lastIndexOf(was);
   if (m >= 0) { bytes.write(now, m); writeFileSync(other, bytes); }

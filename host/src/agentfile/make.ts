@@ -33,7 +33,7 @@ function* logOf(chat: string): Generator<Record<string, any>> {
  *  the file leaves out instructions to retry. Give those messages waiting receipts instead, unless tried again. */
 function forFile(chat: string) {
   // (taking back a message removes it from the queue, but can't take it out of the program's session)
-  const failed = new Set<string>(), waiting = new Set<string>(), refused = new Set<string>();
+  const failed = new Map<string, "signin" | "setup">(), waiting = new Set<string>(), refused = new Set<string>();
   const seen = asSeen((function* () {
     let turn: string | undefined, ids: string[] = [], t = 0;
     for (const x of logOf(chat)) {
@@ -44,6 +44,11 @@ function forFile(chat: string) {
         if (ev?.type === "turn_started") {
           turn = p.turn_id; ids = (e?.params.messages as string[] | undefined) ?? [];
           for (const id of ids) waiting.delete(id);
+          // Personal copies keep the outcome, never an instruction to try the turn again.
+          if (turn && (ev.notTaken === "signin" || ev.notTaken === "setup")) {
+            failed.set(turn, ev.notTaken);
+            if (ev.notTaken === "signin") for (const id of ids) refused.add(id);
+          }
         } else if (turn && turn === p.turn_id) {
           // Starting a retry doesn't tell us that it took the words. Setup itself may have failed again.
           if (ev?.type === "turn_finished" && ev.outcome === "completed" && !failed.has(turn)) {
@@ -51,7 +56,7 @@ function forFile(chat: string) {
           }
           const out = ev?.type === "turn_error" && ev.code === NOT_SIGNED_IN && ev.waits === true;
           if (out || ev?.type === "model_prep" && ev.state === "failed" && ev.step !== "back") {
-            failed.add(turn);
+            if (out || !failed.has(turn)) failed.set(turn, out ? "signin" : "setup");
             for (const id of ids) { waiting.add(id); if (out) refused.add(id); }
           }
         }
@@ -84,7 +89,9 @@ export function make(j: Make): Made {
   if (!log.some((e) => e.method === "chat.message")) throw new Error("there's no message in this chat yet");
 
   // (even its title can have come from a message that stays behind)
-  const omitTitle = j.other && j.titleFrom && !kept.has(j.titleFrom);
+  // An imported title is stored as a fixed one. Remember what named it until the person renames it.
+  const titleFrom = j.titleFrom ?? seen.events.find((e) => e.method === "chat.message" && e.params.named === j.agent.title)?.params.id;
+  const omitTitle = j.other && titleFrom && !kept.has(titleFrom);
   if (omitTitle) keys = 0;
   const title = omitTitle ? "A chat" : relative(mask(line(j.agent.title))) || "A chat", f = new AgentFile(j.out), left: string[] = [];
   try {
@@ -109,17 +116,18 @@ export function make(j: Make): Made {
       return given.get(n)!;
     };
     const named = new RegExp(`([\`"'<(])(?:${j.attachments.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}|Attachments)/`, "g");
-    const closer = new Map([["`", "`"], ['"', '"'], ["'", "'"], ["<", ">"], ["(", ")"]]);
+    const closer = new Map([["`", "`"], ['"', '"'], ["'", "'"], ["<", ">"], ["(", ")"], ["[", "]"], ["“", "”"], ["‘", "’"], ["«", "»"]]);
     const refs = (text: string, attached: boolean) => {
       if (!text.includes("Attachments/")) return text;
       for (const n of there) for (const w of forms(n)) for (const at of [`${j.attachments}/${w}`, `Attachments/${w}`]) {
         if (!text.includes(at) || (!attached && !given.get(n))) continue;
         // (a longer path that only ends so is another file's)
-        const re = new RegExp(`(^|[\\s(<"'\`])${at.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?=$|[\\s)>"'\`])`, "g");
+        const re = new RegExp(`(^|[\\s(<"'\`[“‘«])${at.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`, "g");
         text = text.replace(re, (match, before, offset) => {
           // Inside quotes a space can be part of a longer, missing name. Only pack an exact match.
-          const end = closer.get(before);
-          if (end && text[offset + match.length] !== end) return match;
+          // In prose the punctuation must end the word: "a.csv." counts, "a.csv.bak" doesn't.
+          const end = closer.get(before), after = offset + match.length;
+          if (end ? text[after] !== end : !/^[,;:…，、；：>"'`\p{Pe}\p{Pf}\p{Sentence_Terminal}]*(?:\s|$)/u.test(text.slice(after))) return match;
           const to = place(n);
           return to ? `${before}${refOf(to)}` : match;
         });
@@ -137,6 +145,11 @@ export function make(j: Make): Made {
     };
     const events = log.map((e) => {
       const p = maskAll(e.params, mask) as Record<string, any>;
+      if (e.method === "chat.message") {
+        if (!j.other && p.id === titleFrom && unsent.has(p.id)) p.named = title;
+        else delete p.named;
+      }
+      if (!j.other && p.event?.type === "turn_started" && failed.has(p.turn_id)) p.event.notTaken = failed.get(p.turn_id);
       if (typeof p.text === "string") p.text = refs(p.text, p.author === "person");
       if (typeof p.event?.text === "string") p.event.text = refs(p.event.text, false);
       if (j.other && (p.event?.type === "tool_call_finished" || p.event?.type === "tool_call_started")) for (const k of ["summary", "input", "body", "body_cut", "diff"]) delete p.event[k];

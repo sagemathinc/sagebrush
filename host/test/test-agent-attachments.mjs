@@ -65,4 +65,27 @@ for (const program of ["claude", "codex"]) {
   const path = said.split("\n")[5].split("`")[1];
   ok(path === join(copy, "files", names[5]) && readFileSync(path, "utf8") === "original", program + ": the session uses the copy of the file in this chat", path);
 }
+// A summary can mention a path in prose rather than in the message's backticks.
+const fares = join(attachments, "fares.csv"), endings = [".", ",", ";", ":", ")", "]", "'", "?", "!", "…", "。", ""];
+const summary = (path) => [...endings.map((end) => "Read " + path + end), "Read “" + path + "” now.", "See ‘" + path + "’.", "See [" + path + "].", ...endings.map((end) => "Keep " + fares + end + "more")].join("\n");
+event.params.text = "See `" + fares + "`";
+writeFileSync(join(chat, "live.jsonl"), JSON.stringify(event) + "\n");
+for (const program of ["claude", "codex"]) {
+  const claude = program === "claude", transcript = claude ? "claude-transcript.jsonl" : "codex-rollout.jsonl";
+  const rows = claude ? [
+    { type: "system", subtype: "compact_boundary", uuid: crypto.randomUUID() },
+    { type: "user", uuid: crypto.randomUUID(), isCompactSummary: true, message: { role: "user", content: summary(fares) } },
+  ] : [{ type: "compacted", payload: { message: summary(fares) } }];
+  writeFileSync(join(chat, "agent", transcript), rows.map((r) => JSON.stringify(r)).join("\n") + "\n");
+  writeFileSync(fares, "Paris,20");
+  const archive = join(home, program + "-summary.zip"), copy = join(home, program + "-summary");
+  mkdirSync(copy);
+  make({ chat, out: archive, attachments, other: false, context: true, known: [], agent: { program, title: "Trips" }, from: { name: "here", id: "2".repeat(64) }, by: "test" });
+  writeFileSync(fares, "London,50");
+  await unpack(await openFile(archive), { chat: copy, files: attachments, conversation: "abcdef1234567890", session: crypto.randomUUID(), cwd: home });
+  const name = readdirSync(join(copy, "files"))[0], path = join(attachments, name);
+  const last = JSON.parse(readFileSync(join(copy, "agent", transcript), "utf8").trim().split("\n").at(-1));
+  const words = claude ? last.message.content : last.payload.message;
+  ok(path !== fares && readFileSync(join(copy, "files", name), "utf8") === "Paris,20" && words === summary(path), program + ": the summary follows the renamed copy and leaves longer names alone", words);
+}
 done();

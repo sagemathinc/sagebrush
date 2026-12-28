@@ -86,7 +86,9 @@ try {
 
   const S = H.chats.create("claude", "finder").id;
   ok(await until(async () => (await H.tools.call(S, "chat_search", { query: "numbat list" })).text.includes(C), 10_000), "it's found by a search of the chats", (await H.tools.call(S, "chat_search", { query: "numbat list" })).text);
+  const first = join(dir, "incoming", `brief-${C}.json`), pending = existsSync(first);
   await say(C, "What was in the list?");
+  ok(pending && !existsSync(first), "its introduction goes away as soon as the first turn takes it");
   const t = told(), argv = lines(LOG).filter((x) => x.argv).at(-1).argv, kept = readFileSync(join(dir, "chats", C, "agent", "claude-transcript.jsonl"), "utf8");
   ok(argv[argv.indexOf("--resume") + 1] === meta().session && t.id === meta().session, "its first message goes on in its own session", argv);
   const words = readFileSync(argv[argv.indexOf("--append-system-prompt-file") + 1], "utf8");
@@ -148,6 +150,20 @@ try {
   // The sensor's run that asked q1 was left out of a file for someone else.
   const yes = exchange(7, "Yes", "I put it in the calendar.");
   yes[0].params.answers = "q2";
+  const card = make("card.sbagent", { agent: { title: "Travel", name: undefined }, log: [
+    ...exchange(6, "Travel plans", "Two questions."),
+    turn("t6", { type: "tool_call_finished", call: "draw", picture: { path: "agentfile:files/absent.png" } }),
+    { t: T0 + 80, method: "chat.ask", params: { id: "q2", text: "Book a train?" } },
+    { t: T0 + 81, method: "chat.ask", params: { id: "q3", text: "Book a room?" } }, ...yes,
+  ] });
+  await cli(card, "--theirs");
+  const travel = H.chats.list().find((c) => c.title === "Travel").id;
+  const draw = H.chats.get(travel).after(0, 1e9).find((e) => e.params.event?.call === "draw");
+  ok(draw && !draw.params.event.picture, "a drawing with no file in the archive has no picture here");
+  await say(travel, "What did they choose?");
+  const answer = told().text;
+  ok(answer.includes("Book a room?") && /> Yes\n> .*Book a train\?/.test(answer), "an answer names the question it went with even when another was asked last", answer);
+
   const theirs = make("theirs.sbagent", { agent: { title: "Meeting", name: "planner-2" }, log: [
     ...exchange(6, "Plan a meeting", "I'll check the date."),
     { t: T0 + 80, method: "chat.ask", params: { id: "q2", text: "Is Tuesday OK?" } }, ...yes,

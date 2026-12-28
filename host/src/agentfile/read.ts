@@ -99,9 +99,21 @@ export async function unpack(o: Opened, to: Place, known: readonly string[] = []
     if (Array.isArray(params.messages)) params.messages = params.messages.map(local);
   }
   // (a Markdown address with a space or a bracket in it has to stand in <>)
-  const here = (_: string, rest: string, at: number, all: string) => { const n = names.get("files/" + plain(rest)), p = n && join(to.files, n); return !p ? `${FILE_REF}${rest}` : all[at - 1] === "(" && all[at - 2] === "]" && /[\s()]/.test(p) ? `<${p}>` : p; };
+  const here = (match: string, rest: string, at: number, all: string) => {
+    // Try the whole address first, including an older file's unescaped name. Punctuation after a
+    // refOf address belongs to the sentence (even a dot: fileName doesn't allow one at the end).
+    let end = rest.length, n = names.get("files/" + plain(rest));
+    if (!n) {
+      while (end && /[,;:…，、；：\p{Pe}\p{Pf}\p{Sentence_Terminal}]/u.test(rest[end - 1])) end--;
+      if (end < rest.length) n = names.get("files/" + plain(rest.slice(0, end)));
+    }
+    if (!n) return match;
+    const p = join(to.files, n);
+    return (all[at - 1] === "(" && all[at - 2] === "]" && /[\s()]/.test(p) ? `<${p}>` : p) + rest.slice(end);
+  };
   let seq = 0, cleared: number | undefined, chunk: string[] = [];
   const close = () => { if (chunk.length) put(join(to.chat, "chunks", `${pad(seq - chunk.length + 1)}-${pad(seq)}.jsonl`), chunk.join("\n") + "\n"); chunk = []; };
+  const questions = new Map<string, string>();
   const add = (e: Event) => {
     for (const p of [e.params, e.params.event] as { text?: unknown }[]) if (typeof p?.text === "string" && p.text.includes(FILE_REF)) p.text = p.text.replace(REFS, here);
     // (a picture it drew: only one that came with it)
@@ -109,8 +121,14 @@ export async function unpack(o: Opened, to: Place, known: readonly string[] = []
     if (ev?.picture) { const p = ev.picture.path.replace(REFS, here); if (p !== ev.picture.path && !p.startsWith(FILE_REF)) ev.picture.path = p; else delete ev.picture; }
     const x = { seq: ++seq, t: e.t, method: e.method, params: { ...e.params, conversation: to.conversation } };
     // Questions are separate events. Keep them in the quotation too, so that an answer like “yes” makes sense.
-    if (e.method === "chat.ask" && !texts.fresh.has(e.params.turn_id)) texts.texts.push({ seq, t: e.t, who: "the agent asked", text: String(e.params.text) });
-    addText(texts, x); chunk.push(JSON.stringify(x)); if (chunk.length === CHUNK) close();
+    if (e.method === "chat.cleared") questions.clear();
+    if (e.method === "chat.ask" && !texts.fresh.has(e.params.turn_id)) {
+      if (typeof e.params.id === "string") questions.set(e.params.id, String(e.params.text));
+      texts.texts.push({ seq, t: e.t, who: "the agent asked", text: String(e.params.text) });
+    }
+    const question = e.method === "chat.message" && typeof e.params.answers === "string" && questions.get(e.params.answers);
+    addText(texts, question ? { ...x, params: { ...x.params, text: `${e.params.text}\n[In reply to “${question}”]` } } : x);
+    chunk.push(JSON.stringify(x)); if (chunk.length === CHUNK) close();
   };
   // (each message says which turn it began, or the host would write that down for each one as it next starts: chats.ts open)
   const log = asSeen(all).events, began = new Set(log.map((e) => (e.method === "chat.receipt" && e.params.state === "started" ? `${e.params.id}\n${e.params.turn_id}` : ""))), own = new Map<unknown, unknown>();

@@ -49,7 +49,7 @@ const U = (k) => `aaaaaaaa-0000-4000-8000-${String(k).padStart(12, "0")}`;
 const cl = (k, type, content, more = {}) => ({ parentUuid: k > 2 ? U(k - 1) : null, isSidechain: false, type, message: { role: type, content }, uuid: U(k), timestamp: "2026-11-01T10:00:00.000Z", sessionId: U(0), version: "2.1.354", ...more });
 const session = [
   { type: "system", subtype: "compact_boundary", parentUuid: null, uuid: U(1), content: "Conversation compacted", compactMetadata: { trigger: "auto" } }, cl(2, "user", "THE SUMMARY: numbats live in Dryandra", { isCompactSummary: true }),
-  cl(3, "assistant", [{ type: "thinking", thinking: "SEALED THOUGHT", signature: KEY }]), cl(4, "assistant", [{ type: "tool_use", id: "tu1", name: "Bash", input: { command: `export T=${KEY}` } }]), cl(5, "user", [{ type: "tool_result", tool_use_id: "tu1", content: "TOOLRESULT" }]), cl(6, "assistant", [{ type: "text", text: "Further north." }]),
+  cl(3, "assistant", [{ type: "thinking", thinking: "SEALED THOUGHT", signature: KEY }]), cl(4, "assistant", [{ type: "tool_use", id: "tu1", name: "Bash", input: { command: `export T=${KEY}` } }]), cl(5, "user", [{ type: "tool_result", tool_use_id: "tu1", content: "TOOLRESULT" }]), cl(6, "assistant", [{ type: "text", text: "Further north." }, { type: "new_part", encrypted_content: "SEALED DATA" }]),
 ];
 const J = (l) => l.map((x) => JSON.stringify(x)).join("\n") + "\n";
 const craft = (name, { agent = {}, l = log, parts = { "context/claude.jsonl": J(session) } } = {}) => {
@@ -94,6 +94,7 @@ try {
   ok(/Its tool calls and thinking, messages from other agents/.test(r2.out) && /What the agent has in its context/.test(r2.out), "…which is said", r2.out);
   const withc = join(home, "withc.sbagent"), r3 = await cli("export", "@numbats", withc, "--for-other", "--context"), c3 = String((await unzip(withc))["context/claude.jsonl"]), k3 = c3.trim().split("\n").map((x) => JSON.parse(x));
   ok(r3.code === 0 && c3.includes("THE SUMMARY") && c3.includes("TOOLRESULT") && !/SEALED|kkkk/.test(c3) && k3.every((x, i) => x.parentUuid === (i ? k3[i - 1].uuid : null)), "…with its context, where the person says so: without its thinking, each line on the one before", c3);
+  ok(z["context/claude.jsonl"].includes("SEALED DATA") && !c3.includes("SEALED DATA"), "even an unfamiliar sealed part stays in the personal copy only");
   ok(!/Its tool calls and thinking/.test(r3.out) && /context.*tool calls.*results/i.test(r3.out) && /context.*tool calls.*results/i.test(JSON.parse((await unzip(withc))["manifest.json"]).left_out.join(" ")), "…the file and the command both say its context can contain tool calls and results", r3.out);
 
   // (a picture's address at the start of a message doesn't turn the words after it into picture data)
@@ -121,12 +122,20 @@ try {
     const at = join(dir, "chats", chat, "agent", "claude-transcript.jsonl"), before = readFileSync(at), withc = join(home, "waiting-context.sbagent");
     writeFileSync(at, J([cl(1, "user", evs(chat).findLast((e) => e.method === "chat.message").params.text)]));
     const requested = await cli("export", chat, withc, "--for-other", "--context");
+    H.chats.set(chat, { title: "" });
+    const copy = join(home, "roundtrip.sbagent"), reshare = join(home, "roundtrip-shared.sbagent");
+    await cli("export", chat, copy);
+    await cli("import", copy, "--mine", "--copy", "--again");
+    const restored = newest(H.chats.titleOf(chat));
+    await cli("export", restored, reshare, "--for-other", "--context");
+    const after = await unzip(reshare);
+    ok(restored !== chat && (await unzip(copy))["context/claude.jsonl"]?.includes("UNSENT WORDS") && !after["context/claude.jsonl"], "a personal copy remembers what happened to its turn");
+    ok(!/UNSENT WORDS/.test(after["manifest.json"].toString()) && !/UNSENT WORDS|private\.txt/.test(after["log.jsonl"].toString()), "the title and messages still follow the same sharing rules on the copy");
     writeFileSync(at, before);
     ok(!/UNSENT WORDS|private\.txt/.test(Object.values(await unzip(withc)).join()) && /context.*waiting for/i.test(requested.out), "even with context requested, a rejected message recorded by the program stays behind", requested.out);
     rmSync(marker); delete process.env.STUB_OUT;
-    await cli("import", theirs, "--theirs"); await say(newest("Waiting"), "Hello");
+    await cli("import", theirs, "--theirs", "--again"); await say(newest("Waiting"), "Hello");
     ok(told().includes("Hi there") && !told().includes("UNSENT WORDS"), "the new agent isn't told what the old one never received");
-    H.chats.set(chat, { title: "" });
     const named = join(home, "unnamed.sbagent");
     await cli("export", chat, named, "--for-other");
     ok(H.chats.titleOf(chat).includes("UNSENT WORDS") && !/UNSENT WORDS/.test(Object.values(await unzip(named)).join()), "the file's title also leaves out a waiting message that named the chat");
@@ -152,15 +161,26 @@ try {
 
   // (a retry that failed before the program started cannot settle the earlier refusal)
   {
-    const chat = join(home, "retry"), out = join(home, "retry.sbagent");
+    const chat = join(home, "retry");
     mkdirSync(join(chat, "chunks"), { recursive: true }); mkdirSync(join(chat, "agent"));
     writeFileSync(join(chat, "agent", "claude-transcript.jsonl"), J([cl(1, "user", "STILL WAITING")]));
-    const rows = [msg("seen", "Before"), msg("later", "STILL WAITING"),
+    const rows = [msg("seen", "Before"), msg("peer", "Agent note", { author: "agent" }), msg("wake", "Host note", { author: "host" }), msg("later", "STILL WAITING"),
       turn("t1", { type: "turn_started" }, { messages: ["later"] }), turn("t1", { type: "turn_error", code: "host_not_signed_in", waits: true }), turn("t1", { type: "turn_finished", outcome: "error" }),
       turn("t2", { type: "turn_started" }, { messages: ["later"] }), turn("t2", { type: "model_prep", state: "failed", step: "start" }), turn("t2", { type: "turn_finished", outcome: "error" })];
-    writeFileSync(join(chat, "live.jsonl"), J(rows.map((e, i) => ({ seq: i + 1, ...e }))));
-    make({ out, chat, other: true, context: true, attachments: att, known: [], agent: { program: "claude", title: "Retry" }, from: { name: "attic", id: "f".repeat(64) }, by: "test" });
-    ok(!Object.values(await unzip(out)).join().includes("STILL WAITING"), "a failed setup on retry keeps the first refused prompt out of shared context");
+    const share = async (name, extra = []) => {
+      writeFileSync(join(chat, "live.jsonl"), J([...rows, ...extra].map((e, i) => ({ seq: i + 1, ...e }))));
+      const out = join(home, name + ".sbagent");
+      make({ out, chat, other: true, context: true, attachments: att, known: [], agent: { program: "claude", title: "Retry" }, from: { name: "attic", id: "f".repeat(64) }, by: "test" });
+      return unzip(out);
+    };
+    ok(!Object.values(await share("failed")).join().includes("STILL WAITING"), "a failed setup on retry keeps the first refused prompt out of shared context");
+    rows.at(-1).params.event.outcome = "completed";
+    const failed = await share("completed");
+    ok(!Object.values(failed).join().includes("STILL WAITING"), "a failed setup on retry keeps the first refused prompt out of shared context even if the turn completed");
+    ok(!/Agent note|Host note/.test(Object.values(failed).join()), "host and agent messages without receipts are left out too");
+    ok((await share("success", [turn("t3", { type: "turn_started" }, { messages: ["later"] }), turn("t3", { type: "turn_finished", outcome: "completed" })]))["context/claude.jsonl"]?.includes("STILL WAITING"), "a successful retry lets the context go with it");
+    writeFileSync(join(chat, "agent", "claude-transcript.jsonl"), J([cl(1, "user", "New start")]));
+    ok((await share("cleared", [{ t: T0 + n++, method: "chat.cleared", params: {} }, msg("new", "New start")]))["context/claude.jsonl"]?.includes("New start"), "clearing the context lets the new one go with it");
   }
 
   // A shared picture keeps the picture, and a missing attachment keeps just the relative path.

@@ -66,7 +66,7 @@ export type Event = { t: number; method: string; params: Record<string, unknown>
 //  no turn_usage, which this host never spent)
 type Kind = "s" | "n" | "b" | "o" | "l";
 const EVENTS: Record<string, Record<string, Kind>> = {
-  "chat.message": { id: "s", author: "s", from: "s", text: "s", steer: "b", answers: "s", turn_id: "s", theirs: "b" },
+  "chat.message": { id: "s", author: "s", from: "s", text: "s", steer: "b", answers: "s", named: "s", turn_id: "s", theirs: "b" },
   "chat.receipt": { id: "s", state: "s", reason: "s", turn_id: "s" },
   "chat.notice": { text: "s" },
   "chat.cleared": {},
@@ -75,7 +75,7 @@ const EVENTS: Record<string, Record<string, Kind>> = {
   "turn.event": { turn_id: "s", agent: "s", event: "o", messages: "l" },
 };
 const TURN: Record<string, Record<string, Kind>> = {
-  turn_started: {}, turn_info: { model: "s", effort: "s" }, message_revised: { message: "s", revision: "n" }, text_delta: { message: "s", revision: "n", text: "s" }, message_truncated: { message: "s", revision: "n" },
+  turn_started: { notTaken: "s" }, turn_info: { model: "s", effort: "s" }, message_revised: { message: "s", revision: "n" }, text_delta: { message: "s", revision: "n", text: "s" }, message_truncated: { message: "s", revision: "n" },
   thinking_delta: { text: "s" }, tool_call_started: { call: "s", tool: "s", name: "s", summary: "s", input: "s" },
   tool_call_finished: { call: "s", status: "s", summary: "s", duration_ms: "n", body: "s", body_cut: "b", diff: "o", picture: "o" }, turn_meta: { subject: "s", priority: "s" },
   turn_error: { code: "s", message: "s" }, turn_finished: { outcome: "s" },
