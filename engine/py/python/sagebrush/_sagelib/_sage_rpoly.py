@@ -1395,8 +1395,6 @@ class PolynomialInexact:
             for c in reversed(cs[:-1]):
                 r = r * x + c * one
             return r
-        if s is not None and (not placed or any(_info(self._ring._base)[:2]) or s == "I" or _info(F)[1]):
-            return _by_gaps(cs, x)
         r = cs[-1]
         for c in reversed(cs[:-1]):
             r = r * x + c
@@ -2268,42 +2266,6 @@ def _reciprocal(c):
         return _sa().QQ(1) / c
     P = _inexact_parent(c)
     return ~P(c) if s[1] else P(1) / P(c)
-
-
-def _by_gaps(cs, x):
-    """The value at the number x of the polynomial with the coefficients cs by Horner's rule, where a run of
-    steps without a coefficient between them multiplies by one power of x, made by squaring: Sage's values
-    at the variable's keyword, and at any number over RDF and the complex fields.  With fewer roundings
-    (t^4 - a^4)(t=a) is 0.  Two or three steps in a row go one by one where no other run needs a power.
-
-    EXAMPLES::
-
-        sage: t = RR['t'].gen(); a = RR(11)/10; f = t^4 - a^4
-        sage: f(t=a), f.subs(t=a), f(a)
-        (0.000000000000000, 0.000000000000000, 2.22044604925031e-16)
-    """
-    at = [i for i in range(len(cs) - 1, -1, -1) if not i or _nonzero(cs[i])]
-    gaps = [i - j for i, j in zip(at, at[1:])]
-    long = [k for k in gaps if k > 1]
-    r = cs[-1]
-    if not long or len(long) == 1 and (long[0] == 2 or long[0] == 3 and len(gaps) == 1):
-        for c in reversed(cs[:-1]):
-            r = r * x + c
-        return r
-    powers = {1: x}
-    for i, k in zip(at[1:], gaps):
-        p = powers.get(k)
-        if p is None:
-            p = x
-            for bit in bin(k)[3:]:
-                p = p * p
-                if bit == "1":
-                    p = p * x
-            powers[k] = p
-        r = r * p
-        if _nonzero(cs[i]):
-            r = r + cs[i]
-    return r
 
 
 def _placed(cs, x, A, F):
