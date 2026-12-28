@@ -563,6 +563,40 @@ try {
   const large = await run(1);
   ok("NF-only-large", wrote === "wrote" && saidLarge && !(await text("/ol/large.bin")) && (await text("/ol/small.txt")) === "small\n" && large === "3000", "a file larger than this browser keeps: said, the others saved, and Python has it", [wrote, saidLarge, await text("/ol/large.bin"), await text("/ol/small.txt"), large]);
 
+  // (and under the cell, not only in the notice, which is gone by the end of a long one)
+  const under = (i) => P.ev(`${cell(i)}.querySelector(":scope > .nb-written")?.innerText.trim() ?? ""`), underIs = async (i, want, ms = 5000) => { let t; for (const end = Date.now() + ms; (t = await under(i)) !== want && Date.now() < end; ) await sleep(50); return t; };
+  const only = "It's only in Python's memory: gone when Python stops or the page is loaded again.", largeSays = `/ol/large.bin isn't saved in this browser: a file is at most 2000 bytes. ${only}`;
+  ok("NF-under", (await under(0)) === largeSays && (await under(1)) === "", "a file that wasn't saved is named under the cell that wrote it, with why; the saved one isn't; another cell's run leaves it", [await under(0), await under(1)]);
+  await P.ev(`(() => { const w = window.__pageFiles.w; w.limits = { ...w.limits, maxFileBytes: 1e8 }; return true; })()`);
+  const wrote2 = await run(0), bytes2 = (await settled("/ol/large.bin", "x".repeat(3000)))?.length;
+  ok("NF-under-gone", wrote2 === "wrote" && bytes2 === 3000 && (await underIs(0, "")) === "", "run again and saved: nothing is said of it", [wrote2, bytes2, await under(0)]);
+
+  // (while the cell runs, and once it's over: a second try that is saved, one deleted, one renamed, five more, two reasons)
+  await put("/ut/tries.ipynb", nb(`import time\nopen("again.bin", "w").write("first")\ntime.sleep(1)\nopen("again.bin", "w").write("second")\nopen("lost.bin", "w").write("one")\ntime.sleep(7)\nprint("done")`,
+    `import os\nfor n in ("a.bin", "b.bin"): open(n, "w").write(n)\nos.remove("a.bin")\nos.rename("b.bin", "c.bin")\nprint("done")`,
+    `for i in range(6): open(f"many{i}.bin", "w").write("x")\nopen("wide.txt", "w").write("x" * 3000)\nprint("done")`,
+    `open("lost.bin", "w").write("one")\nos.rename("c.bin", "d.txt")\nprint("done")`));
+  await allow("/ut/tries.ipynb", 4);
+  await P.ev(`(() => { const w = window.__pageFiles.w; let first = true; window.__refuse = (p) => /^\\/ut\\/.*\\.bin$/.test(p) && (!/again/.test(p) || first && !(first = false)); w.limits = { ...w.limits, maxFileBytes: 2000 };
+    for (const m of ["create", "write", "putFile"]) { const f = w[m]; w[m] = function (p, ...a) { return window.__refuse(p) ? Promise.reject(new DOMException("no room", "QuotaExceededError")) : f.call(this, p, ...a); }; } return true; })()`);
+  await begin(0);
+  const soon = await said("/lost\\.bin isn't saved/", 30000), during = await under(0), runs = await P.ev(`${cell(0)}.classList.contains("running")`);
+  await idle();
+  const lostSays = `/ut/lost.bin isn't saved in this browser: no room. ${only}`, lost0 = await underIs(0, lostSays);
+  ok("NF-under-long", soon && runs && during === "" && lost0 === lostSays && (await text("/ut/again.bin")) === "second", "a long cell: said under it once it's over; what a second try saved isn't named", [soon, runs, during, lost0, await text("/ut/again.bin")]);
+  await run(1);
+  const now1 = await underIs(1, `/ut/c.bin isn't saved in this browser: no room. ${only}`);
+  ok("NF-under-now", now1 === `/ut/c.bin isn't saved in this browser: no room. ${only}`, "one it deleted again isn't named, one it renamed is, by its name now", now1);
+  await run(2);
+  const wide = `/ut/many0.bin, /ut/many1.bin, /ut/many2.bin and 3 more aren't saved in this browser: no room. They're only in Python's memory: gone when Python stops or the page is loaded again.\n/ut/wide.txt isn't saved in this browser: a file is at most 2000 bytes. ${only}`, six = await underIs(2, wide);
+  ok("NF-under-many", six === wide, "more than four: how many; and each reason in its own line", six);
+  await P.ev(`(window.__refuse = () => false, true)`);
+  await run(3);
+  ok("NF-under-later", (await underIs(0, "")) === "" && (await settled("/ut/lost.bin", "one")) === "one", "saved by another cell later: not said any more", [await under(0), await under(1), await under(3), await text("/ut/lost.bin")]);
+  const saved = await P.ev(`${REG}.read("/ut/tries.ipynb").then((r) => new TextDecoder().decode(r.bytes))`);
+  ok("NF-under-file", !/isn't saved|aren't saved/.test(saved), "none of it is in the saved notebook", saved?.slice(0, 300));
+  await esc();
+
   // ---- what couldn't be saved is only in its Python: a rename of its folder takes it along, and nothing takes its place
   await go();
   await put("/uk/old.tmp/log.bin", "older\n");
@@ -574,6 +608,7 @@ try {
   await settled("/uk/new/small.txt", "small\n"); await sleep(500); await esc();
   const has0 = await run(1);
   ok("NF-only-new", kept0 === "moved" && saidBig && (await text("/uk/new/big.bin")) === null && /^only here\s+small$/.test(has0), "a new file that couldn't be saved, its folder renamed: said, and Python has it under the new name", [kept0, saidBig, has0]);
+  ok("NF-only-under", (await under(0)) === `/uk/new/big.bin isn't saved in this browser: no room. ${only}`, "…and the cell names it by that", await under(0));
   const kept2 = await run(2), saidLog = await said("/log\\.bin isn't saved in this browser/");
   await settled("/uk/old/log.bin", "older\n"); await sleep(500); await esc();
   const has2 = await run(3);

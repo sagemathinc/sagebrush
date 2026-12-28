@@ -884,6 +884,18 @@ export function mountNotebook(ws: Workspace, path: string, box: HTMLElement, ui:
     if (journal && !hdb) return fail("This browser saves notebooks through sync, which needs storage that isn't available here.");
     python = mod.pageKernel({
       site: SITE.href, files: { ws, ref }, title: () => path.split("/").pop()!, shown: () => alive && !!el.offsetParent, say: (t: string) => ui.notice(t), comp: () => (attached ? nb : null),
+      // (under the cell that wrote them, outside what is saved)
+      unsaved: (id: string, lines: string[]) => {
+        const at: HTMLElement | undefined = alive ? nb?.cells().find((c: any) => c.id === id)?.el : undefined;
+        if (!at) return;
+        at.querySelector(":scope > .nb-written")?.remove();
+        if (!lines.length) return;
+        const box = document.createElement("div");
+        box.className = "nb-written";
+        box.setAttribute("role", "status");
+        box.append(...lines.map((t) => { const d = document.createElement("div"); d.textContent = t; return d; }));
+        at.append(box);
+      },
       // (the one in view recomputes what read them, as far as Auto goes; another's cells are marked stale)
       changed: (paths: string[]) => { if (attached && !frozen) void (el.offsetParent ? nb.filesChanged(paths) : kernel.reactive?.filesChanged(paths, true)); },
     });

@@ -476,7 +476,11 @@ export function mountPlaceNotebook(o: {
     };
     // (run here, what its code writes is in this page alone (⋯, Python's files), not beside the notebook: said under the
     //  cell, outside what is saved. A file it has deleted or renamed since isn't there to name)
-    const withFiles = (at: HTMLElement | undefined, sink: any) => !at || !sink || onHost ? sink : {
+    const withFiles = (at: HTMLElement | undefined, sink: any) => !at || !sink ? sink : onHost ? {
+      ...sink,
+      // (run there, it writes there: what a run here said of its files is over)
+      start() { at.querySelector(":scope > .nb-written")?.remove(); sink.start?.(); },
+    } : {
       ...sink,
       start() { at.querySelector(":scope > .nb-written")?.remove(); sink.start?.(); },
       done(ms: number, info: any) {
