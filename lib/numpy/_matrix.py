@@ -103,7 +103,8 @@ class matrix:
         if "where" in kw:
             kw["where"] = _unmatrix(kw["where"])
         if method == "outer":
-            raise TypeError("%s.outer() was passed a numpy matrix" % uf.__name__)
+            raise TypeError("%s.outer() was passed a numpy matrix as %s argument. Special handling of matrix is removed. Convert to a "
+                            "ndarray via 'matrix.A' " % (uf.__name__, "first" if isinstance(inputs[0], matrix) else "second"))
         if out is not None and method == "__call__" and uf is not matmul:
             nd = _builtins.max([ndim(_unmatrix(x)) for x in inputs])
             for x in out:
