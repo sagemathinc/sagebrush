@@ -1018,6 +1018,8 @@ export class VolumeSync {
   private from = 0;
   /** a sync of this one came to rest: its record isn't one the browser's storage has back from before */
   private rested = false;
+  /** the HEAD this sync has asked for once more, for it may have been an older one */
+  private asked: string | null = null;
   /** the files that base had as ones this device can't take */
   private knew = new Set<string>();
   /** the conflict copies made since a sync last ended in sync: a push split or retried, or an error, forgets none; nor does
@@ -1390,6 +1392,7 @@ export class VolumeSync {
     const attempts = this.o.attempts ?? 5;
     this.full = null;
     this.fullToo = false;
+    this.asked = null;
     this.rested = false; // (until it does: a pull cut short has listed files of a later snapshot than the record's)
     try {
       for (let i = 0; i < attempts; ) {
@@ -1484,8 +1487,9 @@ export class VolumeSync {
     // meanwhile starts this again at the first change made here, or at the base kept below)
     journal.look();
     const mine = this.taken(), { back, meant } = await this.putBack(local, base, journal.did, said);
-    // (removed by a sync that saw a later HEAD than this one, which has them still: another tab's)
-    if (same) for (const p of back) if (baseFiles[p] === local.get(p)) throw new Moved();
+    // (removed by a sync that saw a later HEAD than this one, which has them still: another tab's. Asked once more; the same
+    //  again, then none is later: they were put back, and are what the volume has)
+    if (same && this.asked !== head.snapshot && [...back].some((p) => baseFiles[p] === local.get(p))) { this.asked = head.snapshot; throw new Moved(); }
     if (this.files.version) this.taking(Array.from(back, (p) => [p, this.taken().get(p) ?? ""]));
     for (const p of back) if (!mine.has(p)) mine.set(p, "");
     // (what an attempt cut short put together with a later version than the base's: that one is what both sides have of it,

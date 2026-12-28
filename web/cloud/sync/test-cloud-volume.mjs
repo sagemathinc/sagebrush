@@ -2337,6 +2337,20 @@ try {
       const s = await open().sync(), t = await sb.sync(), u = await open().sync(), here = [...ws.entries.values()].filter((e) => e.kind !== "folder").map((e) => dec.decode(e.bytes)).sort().join(), far = other.paths().map((p) => other.text(p)).sort().join(), want = other.files.has("x/y") ? "new,one" : "one";
       ok(here === want && far === want && [s, t, u].every((r) => r.state === "idle"), `put back, ${what}: ` + JSON.stringify({ here, far, states: [s.state, t.state, u.state] }));
     }
+    // (…and one put back that the volume has as it is, by a line of a tab that is closed: the sync comes to rest without another
+    //  device, what else is written here goes up, and the file is one like any other from then on)
+    for (const line of ['[null,SHA],[null]', '[SHA,null],[null]']) {
+      const client = memClient(), vid = await VolumeSync.create(client, mockCore, pass), repo = await VolumeSync.open(client, mockCore, vid, pass), ws = memWorkspace(), files = workspaceFiles(ws, ws.folder("/drive")), other = memFiles(), store = memStore();
+      const open = () => new VolumeSync(files, { vid, client, repo, device: "dev-a", store }), sb = new VolumeSync(other, { vid, client, repo, device: "dev-b", store: memStore() }), key = open().baseKey();
+      await ws.putFile("/drive/x", enc.encode("one"));
+      await open().sync(), await sb.sync();
+      store.set(key + ":pull", store.get(key + ":pull").split("\n")[0] + `\n["x",${line.replace("SHA", JSON.stringify(await sha256(enc.encode("one"))))}]\n`);
+      store.set(key + ":taking", '{"x":""}');
+      await ws.putFile("/drive/y", enc.encode("two"));
+      const says = [(await open().sync()).state, (await open().sync()).state, (await sb.sync()).state, other.names()];
+      other.del("x"), await sb.sync(), says.push((await open().sync()).state, ws.entries.has("/drive/x"));
+      ok(says.join() === "idle,idle,idle,x,y,idle,false", "put back, and in the volume as it is: the sync comes to rest: " + says);
+    }
   }
 
   // ---- a pull whose own push loses the race: a file it brought, removed by the other device before our commit, stays
