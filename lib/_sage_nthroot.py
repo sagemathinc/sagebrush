@@ -338,6 +338,13 @@ def dense_root(f, n):
 def _exact(f):
     """f of real or complex coefficients over QQ or QQ(i): each coefficient
     is the number that is stored."""
+    F, cs, back = _exact_numbers(f.list())
+    return _sa().PolynomialRing(F, f.parent().variable_name())(cs), back
+
+
+def _exact_numbers(cs):
+    """(F, the real or complex numbers cs as they are stored in F, back): F is QQ or QQ(i), and back(K, c) is c of F
+    in the real or complex field K."""
     from fractions import Fraction
     sa = _sa()
 
@@ -347,19 +354,50 @@ def _exact(f):
         a = Fraction(float(a))
         return sa.QQ(a.numerator) / a.denominator
     try:
-        cs = [(rational(c.real()), rational(c.imag())) for c in f.list()]
+        cs = [(rational(c.real()), rational(c.imag())) for c in cs]
     except (ValueError, OverflowError, ArithmeticError):
         raise ValueError("the radical of a polynomial with infinite or undefined coefficients") from None
-    name = f.parent().variable_name()
     if not any(b for _, b in cs):
-        return sa.PolynomialRing(sa.QQ, name)([a for a, _ in cs]), lambda K, c: K(c)
+        return sa.QQ, [a for a, _ in cs], lambda K, c: K(c)
     F = sa.QuadraticField(-1, "I")
     i = F.gen()
 
     def back(K, c):
         u, v = c.list()
         return K(u, v)
-    return sa.PolynomialRing(F, name)([a + b * i for a, b in cs]), back
+    return F, [a + b * i for a, b in cs], back
+
+
+def _radical_over_fractions(f):
+    """The radical of f in several variables over a field of fractions, 1 for a constant.  Over fractions of
+    polynomials with real or complex coefficients, monic and only where every coefficient of f is a number, taken as
+    it is stored: the factors that fractions have in common aren't recognized there.
+
+    EXAMPLES::
+
+        sage: from _sage_nthroot import _radical_over_fractions  # sagebrush only
+        sage: R.<x,y> = Frac(RR['s'])[]; s = R.base_ring().gen(); _radical_over_fractions((2*x + y)^2)  # sagebrush only
+        x + 0.500000000000000*y
+    """
+    from _sage_mpoly import _ring_kind
+    sa = _sa()
+    R = f.parent()
+    K = R.base_ring()
+    A = K.ring()
+    while hasattr(A, "gens") and A.ngens() and hasattr(A(1), "constant_coefficient"):
+        A = A.base_ring()
+    if _ring_kind(A) not in ("real", "complex") or f.is_constant():
+        return sa.prod([_own_part(h) for h, e in _layers(f)], sa.Integer(1))
+    d = f.dict()
+    if not all(c.numerator().is_constant() and c.denominator().is_constant() for c in d.values()):
+        raise NotImplementedError("the radical of a polynomial over %r is not available in sagebrush yet, where a coefficient isn't a number" % (K,))
+    F, cs, back = _exact_numbers([_number(c.numerator(), A) / _number(c.denominator(), A) for c in d.values()])
+    g = sa.PolynomialRing(F, R.variable_names(), order=R.term_order())(dict(zip(d, cs)))
+    r = g.parent()(1)
+    for h, _ in _layers(g):
+        r = r * h
+    r = r * F(1 / r.leading_coefficient())
+    return R({e: K(back(A, F(c))) for e, c in r.dict().items()})
 
 
 def _denominator(h):
