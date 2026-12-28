@@ -24,7 +24,8 @@ const FOUND = [
   `DELETE FROM fleet_pairing_nonces WHERE host IN (${HOSTS})`,
   `DELETE FROM lease_clock WHERE agent IN (${AGENTS})`,
   `DELETE FROM lease_pending WHERE agent IN (${AGENTS})`,
-  "DELETE FROM fleet_pairing_approvals WHERE account = ?1",
+  // (its own, and any account's of a pairing that goes now: the sweep finds those only through the pairing)
+  `DELETE FROM fleet_pairing_approvals WHERE account = ?1 OR pairing IN (SELECT p.pairing FROM fleet_pairings p WHERE ${OWN})`,
   `DELETE FROM fleet_pairings AS p WHERE ${OWN}`,
   // (another fleet's pairing stays, without this account's name)
   "UPDATE fleet_pairings SET claim = NULL, claim_account = NULL, claim_until_ms = NULL WHERE claim_account = ?1",

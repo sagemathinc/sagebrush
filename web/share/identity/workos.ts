@@ -314,8 +314,9 @@ function saysNoUser(j: unknown, subject: string): boolean {
   if (!j || typeof j !== "object" || Array.isArray(j)) return false;
   const e = j as { code?: unknown; entity_id?: unknown; message?: unknown };
   if (e.entity_id !== undefined && e.entity_id !== subject) return false;
-  // (WorkOS's ids are a kind, "_" and the rest: one in the words that isn't this user's is about something else)
-  if (typeof e.message === "string" && (e.message.match(/\w+_\w+/g) ?? []).some((x) => x !== subject)) return false;
+  // (WorkOS's ids are a kind, "_" and the rest: one in the words that isn't this user's is about something else. The code
+  //  itself may stand there too)
+  if (typeof e.message === "string" && (e.message.match(/\w+_\w+/g) ?? []).some((x) => x !== subject && x !== "entity_not_found")) return false;
   return e.code === "entity_not_found" || (typeof e.message === "string" && new RegExp(`^User not found: ['"\`]?${subject}['"\`]?\\.?$`, "i").test(e.message.trim()));
 }
 

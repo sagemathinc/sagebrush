@@ -370,7 +370,7 @@ for (const down of [503, 401, 404]) {
   for (const [what, del, get, want] of [
     ["deleted", [204], null, "gone DELETE"], ["deleted, in 200", [200, {}], null, "gone DELETE"],
     ["gone already", none, none, "gone DELETE,GET"], ["gone already, with the message only", none, [404, { message: `User not found: '${U}'.` }], "gone DELETE,GET"], ["gone already, with the code only", none, [404, { code: "entity_not_found", message: "Not found" }], "gone DELETE,GET"],
-    ["the user is still there", none, [200, { id: U }], "failed DELETE,GET"], ["no such route", route, route, "failed DELETE,GET"], ["no such route, then no answer", route, null, "failed DELETE,GET"],
+    ["gone already, with the code in the message too", none, [404, { code: "entity_not_found", entity_id: U, message: "User not found (entity_not_found)." }], "gone DELETE,GET"], ["the user is still there", none, [200, { id: U }], "failed DELETE,GET"], ["no such route", route, route, "failed DELETE,GET"], ["no such route, then no answer", route, null, "failed DELETE,GET"],
     ["a 404 that names the path", route, [404, { message: `Cannot GET /user_management/users/${U}` }], "failed DELETE,GET"], ["another user", none, [404, { message: "User not found: 'user_other'." }], "failed DELETE,GET"],
     ["something else isn't there", none, [404, { code: "entity_not_found", entity_id: "client_T", message: "x" }], "failed DELETE,GET"], ["the code, but words about another user", none, [404, { code: "entity_not_found", message: "User not found: 'user_other'." }], "failed DELETE,GET"], ["the code and this id, but words about another user", none, [404, { code: "entity_not_found", entity_id: U, message: "User not found: 'user_other'." }], "failed DELETE,GET"], ["a page", [404, "<h1>404</h1>"], [404, "<h1>404</h1>"], "failed DELETE,GET"], ["an outage", [503, "down"], none, "failed DELETE"], ["another's words with 401", none, [401, none[1]], "failed DELETE,GET"],
   ]) { const got = await gives(del, get); ok(got === want, `WorkOS, ${what}: ${want}`, got); }
@@ -450,6 +450,16 @@ for (const k of ["AUTH_ENV", "AUTH_ORIGIN", "WORKOS_CLIENT_ID", "WORKOS_ISSUER",
   await settle(); await day();
   const left = Object.entries(world.env.FLEET_DB.dump()).filter(([, l]) => l.some((r) => ofA(r) || ofB(r)));
   ok(left.length === 0, "both deleted: nothing is left of either fleet, its hosts or their pairings", left);
+}
+
+// ---- a pairing that goes with its fleet takes what another account had approved of it along, and no other approval
+{
+  make();
+  const db = world.env.FLEET_DB.db, more = db.query("INSERT INTO fleet_pairing_approvals (approval, pairing, account, at_ms) VALUES (?, ?, ?, 0)");
+  more.run(B.fid("apprx"), A.fid("pair"), B.id); more.run(A.fid("appry"), B.fid("pair"), A.id);
+  await ask(); await settle();
+  const left = db.query("SELECT approval FROM fleet_pairing_approvals").all().map((r) => r.approval);
+  ok(same(left, [B.fid("appr")]), "the approvals of the pairings that went are gone, whoever gave them; those of the other's pairing by the other stay", left);
 }
 
 // ---- an account without a fleet, that only asked for a pairing
