@@ -756,5 +756,115 @@
     "tags": [
       "structures"
     ]
+  },
+  {
+    "name": "Exponent",
+    "kind": "function",
+    "signature": "(<GrpPerm> G) -> RngIntElt",
+    "summary": "The least common multiple of the orders of the elements of a permutation group.",
+    "examples": [
+      {
+        "code": "Exponent(Sym(4)); Exponent(DihedralGroup(6));",
+        "expected": "12\n6\n"
+      }
+    ],
+    "differs": [
+      "The elements of a group that is neither abelian nor symmetric are listed: a group with more of them than a collection can hold is refused."
+    ],
+    "status": "partial",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "structures"
+    ]
+  },
+  {
+    "name": "FactoredOrder",
+    "kind": "function",
+    "signature": "(<GrpPerm> G) -> RngIntEltFact",
+    "summary": "The order of a permutation group, factored.",
+    "examples": [
+      {
+        "code": "FactoredOrder(Sym(5));",
+        "expected": "[ <2, 3>, <3, 1>, <5, 1> ]\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "structures"
+    ]
+  },
+  {
+    "name": "IsNilpotent",
+    "kind": "function",
+    "signature": "(<GrpPerm> G) -> BoolElt",
+    "summary": "Whether a permutation group is nilpotent.",
+    "examples": [
+      {
+        "code": "IsNilpotent(DihedralGroup(4)); IsNilpotent(Sym(3));",
+        "expected": "true\nfalse\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "structures"
+    ]
+  },
+  {
+    "name": "Rep",
+    "kind": "function",
+    "signature": "(<GrpPerm> G) -> GrpPermElt",
+    "summary": "An element of a permutation group: the identity.",
+    "examples": [
+      {
+        "code": "Rep(Sym(3));",
+        "expected": "Id($)\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "structures"
+    ]
+  },
+  {
+    "name": "Representative",
+    "kind": "function",
+    "signature": "(<GrpPerm> G) -> GrpPermElt",
+    "summary": "An element of a permutation group, as Rep.",
+    "examples": [
+      {
+        "code": "Representative(Sym(3));",
+        "expected": "Id($)\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "structures"
+    ]
+  },
+  {
+    "name": "Support",
+    "kind": "function",
+    "signature": "(<GrpPermElt> g) -> SetEnum",
+    "summary": "The points that a permutation, or some element of a permutation group, moves.",
+    "examples": [
+      {
+        "code": "Support(Sym(6)!(1,4,2));",
+        "expected": "{ 1, 2, 4 }\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "structures"
+    ]
   }
 ]
