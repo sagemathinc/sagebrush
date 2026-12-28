@@ -4,6 +4,7 @@
 // panel form (`side`, the prototype's): its menu opens upward.
 import { mountAccount } from "../../workspace/account";
 import { accountHash } from "../../sync-protocol/protocol";
+import { openDeleteAccount } from "./delete-account";
 import { browsersLook, myBrowsers, onMyFiles, setAccount } from "./my-files";
 import { sideRead, watchSignedOut } from "./signed-out";
 
@@ -19,7 +20,7 @@ export function mountSideAccount(beforeNavigate: () => Promise<boolean>, stayed:
   let shows: string | null | undefined;
   const read = () => {
     shows = undefined;
-    const m = (now = mountAccount(slot, { side: true, beforeNavigate, stayed, browsers: myBrowsers }));
+    const m = (now = mountAccount(slot, { side: true, beforeNavigate, stayed, browsers: myBrowsers, deleteAccount: openDeleteAccount }));
     m.look(browsersLook());
     void m.ready.then((a) => {
       signedInName = a.state === "in" ? a.name : null;
