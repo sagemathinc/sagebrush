@@ -18,11 +18,11 @@
 //     here after it, however long it takes, also where it fails; nor by an error of the site's once a yes was taken back;
 //   - a word to a running turn is said to be delivered once its agent has it, and not sent where it hasn't, also after a reload;
 //   - while Claude Code or Codex asks for its sign-in: what the person trusts with it, above the terminal, all of it in
-//     sight, on a phone's width too, in the words the real frame says it with; gone once signed in;
+//     sight, on a phone's width too, whatever is said of the other one meanwhile; gone once signed in;
 //   - the classic page neither asks nor offers.
 //   SAGEBRUSH_AGENTS=1 bun web/build.ts && CHROME=/usr/bin/chromium bun web/agents/test-agents-linux-offer.mjs
 import { spawn } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -39,7 +39,7 @@ const port = await startServe(() => (server = spawn("python3", [join(here, "..",
 const PROD = "https://sagebrush.space", DEV = "https://dev.sagebrush.space";
 // (the site: who is signed in, what the token route answers (a function: a body, or a status), and what was asked)
 // (out: how it signs out: after how long, or once `held` is over, and whether it does)
-const site = { me: null, may: () => 404, asked: [], hold: null, out: { ms: 0, ok: true, held: null }, frame: "<!doctype html><p>stand-in frame</p>" };
+const site = { others: [], me: null, may: () => 404, asked: [], hold: null, out: { ms: 0, ok: true, held: null }, frame: "<!doctype html><p>stand-in frame</p>" };
 // (a frame that answers, web/workspace/agent-frame-host.ts: each message with "frame: " and its words, but one that begins
 //  with "wait" ("wait 3000": it ends then); and "say off WHY" as the real one says that it can't be used. A turn that
 //  begins with "wait steer" takes words: each said to be given to the agent, but "no answer" and "say off WHY")
@@ -56,6 +56,7 @@ addEventListener("message", (e) => { const p = e.ports[0]; if (!p) return; p.pos
     if (asks) {
       const says = (text, short, on) => { p.postMessage({ show: { on } }); p.postMessage({ status: { text, frac: null, short } }); };
       says("Sign in to " + asks, asks + ": sign in", true);
+      fetch("/others").then((r) => r.json()).then((all) => all.forEach((short) => p.postMessage({ status: { text: short, frac: null, short } })));
       fetch("/signed").then(() => { says(asks + " is signed in", asks + " 1.0 · signed in", false); p.postMessage({ event: { turn: t.id, draft: { type: "turn_finished", outcome: "completed" } } }); });
       return p.postMessage({ event: { turn: t.id, draft: { type: "turn_started" } } });
     }
@@ -86,6 +87,7 @@ try {
     if (u.origin === "https://linux.sagebrush.space" || u.origin === "https://linux-dev.sagebrush.space") {
       site.asked.push(u.href);
       if (u.pathname === "/signed") await site.signed;
+      if (u.pathname === "/others") return give(200, "application/json", JSON.stringify(await new Promise((r) => site.others.push(r))), { "cross-origin-resource-policy": "cross-origin" });
       return give(200, "text/html", site.frame, { "cross-origin-embedder-policy": "require-corp", "cross-origin-resource-policy": "cross-origin" });
     }
     if (u.origin !== PROD && u.origin !== DEV) return send("Fetch.failRequest", { requestId, errorReason: "BlockedByClient" });
@@ -592,10 +594,9 @@ try {
     }
   }
   // ---- a sign-in: what the person trusts with it stands above the terminal, whole, on a wide page and on a phone
-  const real = readFileSync(join(here, "../cloud/linux/src/frame-client.js"), "utf8");
-  ok("LO-trust-frame", real.includes("status(agent.signIn, null, `${agent.product}: sign in`, true)") && ["Claude Code", "Codex"].every((x) => real.includes(`product: "${x}"`)), "the real frame asks for a sign-in with the words the page knows it by");
+  //      (the words the frame announces it with are the real one's: web/cloud/site/test-linux-sign-in.mjs)
   for (const [agent, product, account, to] of [["claude", "Claude Code", "Claude", "Anthropic"], ["codex", "Codex", "ChatGPT", "OpenAI"]]) {
-    site.may = () => ({ may: true }); let signed; site.signed = new Promise((r) => (signed = r));
+    site.may = () => ({ may: true }); let signed; site.signed = new Promise((r) => (signed = r)); site.others = [];
     await fresh(); await ev(`(localStorage.setItem("lp-agent", "${agent}"), true)`); await newChat();
     await say(`sign in ${product}`);
     const WORDS = `The agent can't see your computer or your other tabs, only your Sagebrush files, unless you allow more in a chat. Your ${account} sign-in is kept in this browser, apart from the rest of the site, and this page sends it only to ${to}. You're trusting this page and the agent with it.`;
@@ -611,6 +612,12 @@ try {
     ok("LO-trust-phone", shown(phone), "  ...on a phone's width too, with room for the terminal under it", phone);
     await send("Emulation.setDeviceMetricsOverride", { width: 1500, height: 900, deviceScaleFactor: 1, mobile: false }); await sleep(300);
     if (process.env.SHOTS) { const { writeFileSync } = await import("node:fs"); writeFileSync(`${process.env.SHOTS}/${agent}-wide.png`, Buffer.from((await send("Page.captureScreenshot")).data, "base64")); }
+    // (a message to the other one meanwhile, in another chat: what the frame says of it takes nothing away)
+    const other = agent === "claude" ? "Codex" : "Claude Code";
+    await ev(`(window.__trust = [], new MutationObserver(() => window.__trust.push(document.querySelector(".lp-trust").innerText)).observe(document.querySelector(".lp-trust"), { attributes: true, childList: true }), true)`);
+    site.others.forEach((f) => f([`installing ${other}`, `${other} 1.0 · signed in`, `${other}: not signed in`, "couldn't start"]));
+    await until(`/couldn't start/.test(document.getElementById("lp-term-btn").title)`, 5000);
+    ok("LO-trust-other", shown(await seen()) && await ev(`__trust.every((w) => w === ${JSON.stringify(WORDS)})`), `  ...it stays through whatever is said of ${other} meanwhile`, { now: await seen(), was: await ev("__trust") });
     signed();
     ok("LO-trust-gone", await until(`document.querySelector(".lp-trust").hidden && document.querySelector(".lp-trust").textContent === ""`, 5000), "  ...and it goes once they are signed in");
   }

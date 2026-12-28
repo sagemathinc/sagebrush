@@ -141,16 +141,21 @@ const WAYS_HELP = [
 const ON_COMPUTER: Record<AgentId, string> = { claude: "/agents/connect/#chat", codex: "/agents/" };
 const PREAMBLE_MAX = 24000;
 /** What stands above the terminal while an agent asks for its sign-in there, always in sight (William, Dec 28 2026): the
- *  frame's short status says when (web/cloud/linux/src/frame-client.js, "Claude Code: sign in"), "" otherwise. Each
+ *  frame's short status says when (web/cloud/linux/src/frame-client.js, "Claude Code: sign in"). Each
  *  word is to stay true: what an agent may read is page/may-use.ts's; the sign-in is kept on the Linux origin's disk in this
  *  browser, where the agent itself can read it, and leaves it only on the agent's own encrypted connections, which the
  *  relay passes on and can't read. */
-export function signInWords(short: string): string {
-  const whose = /^(Claude Code|Codex): sign in$/.exec(short)?.[1];
+function signInWords(whose: string): string {
   if (!whose) return "";
   const [account, to] = whose === "Codex" ? ["ChatGPT", "OpenAI"] : ["Claude", "Anthropic"];
   return `The agent can't see your computer or your other tabs, only your Sagebrush files, unless you allow more in a chat. Your ${account} sign-in is kept in this browser, apart from the rest of the site, and this page sends it only to ${to}. You're trusting this page and the agent with it.`;
 }
+
+/** Whose sign-in waits in the terminal after the frame's next short status ("": none's): it ends as that program is
+ *  signed in, or isn't asked for any more, or all of it is turned off. What the frame says meanwhile of the other one
+ *  (Codex being installed for another chat, or failing to be) ends nothing. */
+const signInAfter = (whose: string, short: string): string =>
+  /^(Claude Code|Codex): sign in$/.exec(short)?.[1] ?? (short === "turned off" || (whose && short.startsWith(whose)) ? "" : whose);
 
 /** how long an answer to the look is waited for: without one it's an older frame, shown as it is */
 const DRESS_MS = 700;
@@ -191,7 +196,8 @@ export function linuxAgents(d: LinuxFrameDeps): LinuxAgents {
     frame.setAttribute("referrerpolicy", "no-referrer");
     // (until it's drawn as the panel is, only the panel's own colour shows)
     const trust: HTMLElement = el("p", { className: "lp-trust", hidden: true }), box: HTMLElement = el("div", { className: "lp-panel waits" }, trust, frame);
-    let late: ReturnType<typeof setTimeout> | undefined;
+    let late: ReturnType<typeof setTimeout> | undefined, asking = "";
+    const signsIn = (whose: string) => { if (whose === asking) return; asking = whose; trust.textContent = signInWords(whose); trust.hidden = !whose; };
     const seen = () => {
       clearTimeout(late);
       if (!box.classList.contains("waits")) return;
@@ -213,8 +219,8 @@ export function linuxAgents(d: LinuxFrameDeps): LinuxAgents {
       win: window, frame, origin: d.origin, grant: d.grant, call: d.call, ...(d.cloud ? { cloud: d.cloud } : {}),
       look: () => look,
       dressed: () => { dressed = true; seen(); },
-      ready: (v) => { dressed = false; clearTimeout(late); late = setTimeout(seen, DRESS_MS); version.claude = v.claude; version.codex = v.codex; if (shownChat) drawOptions(shownChat); },
-      status: (s) => { trust.textContent = signInWords(s.short); trust.hidden = !trust.textContent; termBtn.title = `Linux in this tab: ${s.short || s.text}`.slice(0, 200); if (dressed) own.say(s.frac === null ? "" : s.text.slice(0, 200), s.short === "couldn't start" ? "Try again" : null); },
+      ready: (v) => { signsIn(""); dressed = false; clearTimeout(late); late = setTimeout(seen, DRESS_MS); version.claude = v.claude; version.codex = v.codex; if (shownChat) drawOptions(shownChat); },
+      status: (s) => { signsIn(signInAfter(asking, s.short)); termBtn.title = `Linux in this tab: ${s.short || s.text}`.slice(0, 200); if (dressed) own.say(s.frac === null ? "" : s.text.slice(0, 200), s.short === "couldn't start" ? "Try again" : null); },
       show,
       off: d.off,
       catalog: (m) => { codexModels = m; try { localStorage.setItem("lp-codex-models", JSON.stringify(m)); } catch {} if (shownChat) drawOptions(shownChat); },
