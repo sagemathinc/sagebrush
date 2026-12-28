@@ -98,11 +98,11 @@ A message goes to a handle on this host, or to `handle@host` on another of the p
 
 **The person's own words (`person_said`).** An agent that acts on something the person said doesn't retell it: it names their message by its address (`message:<chat>/<message>`, from `find_message`), at most three with one `send_message`. The host then shows it to the other agent itself, above the sender's text (`src/xchat/word.ts`):
 - the words, whole, with the chat, the time and the browser they came from;
-- what they answered: the question with all its options and which of them the person chose, their own words beside it apart; or else the last message of that chat's agent before it, and whether it was still at work then;
-- how many messages the person has written there since, and the addresses of the last ones. This is counted as the message is delivered, not as it's sent.
+- what they answered: the question with all its options and which of them the person chose, their own words beside it apart; or else the last message of that chat's agent before it, and whether it was at work then;
+- how many messages the person has written there since, and the addresses of the last ones. What the command-line client sent isn't among them. This is counted as the message is delivered, not as it's sent.
 
 No agent can write such a block. Each line of what anybody wrote stands after `> `, the person's own words too, and the host's own lines never do. `find_message` with an address gives the same block, so an address that came another way can be looked up.
-- **Refused, with the reason:** a message of an agent, of the host (a timer, a wake) or of the command-line client, which an agent can run too; one that was taken back; an answer whose question was closed again; one from an imported chat; one over 12,000 characters; and one in a chat that either agent may not read.
+- **Refused, with the reason:** a message of an agent, of the host (a timer, a wake) or of the command-line client, which an agent can run too; one that was taken back; an answer whose question was closed again, or answered again as its agent never had the first answer; one that came with an imported chat; one over 12,000 characters; and one in a chat that either agent may not read.
 - **The browser** is what the connection says, kept with the message (`by`), never what the call says. For a message from before this was kept, the block says that it isn't known, and that by itself it's no yes to anything.
 - **What it shows is** that this host got these words from that browser. It doesn't stop an agent that drives the browser, pairs a program of its own that says it's a browser, or changes this host's files. Whether something was pasted isn't recorded.
 - **A cleared chat** keeps its log. So the block also shows a message from before the clearing, and the agent's words before it, though `find_message` no longer finds these by words or time for that chat's own agent.
