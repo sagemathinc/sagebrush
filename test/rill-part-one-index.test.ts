@@ -79,8 +79,6 @@ test("refused in words: what belongs to other parts, a class with its own way of
     ["list(1, 2)[array(1, 1)]", no("[() of an array")],
     ["factor(c('a', 'b'))[table(1)]", no("[() of a table")],
     ["factor(c('a', 'b'))[1i]", no("a complex index")],
-    ["as.Date(1:3)[list(1)]", no("this kind of index")],
-    ["as.Date(1:3)[array(1, 1)]", no("[() of an array")],
     // (a method of the program's own isn't called yet, and its value is never replaced by another)
     ["\"[.table\" <- function(x, i) 'mine'; table(1:2)[1]", no("a method of the program's own for `[`")],
     ["f <- function() { `[.AsIs` <- function(x, i) 'mine'; I(1:3)[1] }; f()", no("a method of the program's own for `[`")],
@@ -120,7 +118,10 @@ test("refused in words: what belongs to other parts, a class with its own way of
     ["for (i in 1:2) do.call('sum', list(quote('break'())), envir = globalenv())", no("break or next in do.call()'s arguments with an envir")],
     ["x <- factor(c('a', 'b')); '['(x, 1) <- 'z'",
       'Warning message:\nIn `[<-.factor`(`*tmp*`, 1, value = "z") :\n  invalid factor level, NA generated\n'],
-    ["(as.Date(5) - as.Date(1))[table(1)]", no("[() of a table")],
+    // (dates and time differences take these subscripts since their part is rewritten)
+    ["as.Date(1:3)[list(1)]", "Error in as.Date(1:3)[list(1)] : invalid subscript type 'list'\n"],
+    ["as.Date(1:3)[array(1, 1)]", '[1] "1970-01-02"\n'],
+    ["(as.Date(5) - as.Date(1))[table(1)]", "Time difference of 4 days\n"],
     // (their headers show an operator as Rill writes it, R's "(1)", *"a" and %*%4)
     ["\"(\"(1, 2)", "Error in `(`(1, 2) : 2 arguments passed to '(' which requires 1\n"],
     ["\"*\"(\"a\")", 'Error in `*`("a") : invalid argument to unary operator\n'],

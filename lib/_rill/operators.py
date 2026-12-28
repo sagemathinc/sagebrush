@@ -42,7 +42,7 @@ def refuse_own(sess, group, name, values):
     for v in values:
         kinds = (getattr(v, "attrs", None) or {}).get("class")
         for kind in () if kinds is None or kinds is NULL else kinds.data:
-            for method in (name + "." + kind, group + "." + kind):
+            for method in (name + "." + kind, *([group + "." + kind] if group else ())):
                 own = sess._binding(method, sess.frame)[0]
                 if own is not None and not isinstance(own, (RVector, RList)) and own is not NULL:
                     raise NotSupported("%s of a value with a method of your own, %s()," % (name, method))

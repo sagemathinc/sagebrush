@@ -431,14 +431,6 @@ def is_tibble(v):
     return c is not None and "tbl_df" in c.data
 
 
-def _date_text(days):
-    from .dates import _parts
-    if days is None or days != days:
-        return None
-    d, year = _parts(days)
-    return "%04d-%02d-%02d" % (year, d.month, d.day) if 0 <= year <= 9999 else "%d-%02d-%02d" % (year, d.month, d.day)
-
-
 def type_sum(col):
     """pillar's type abbreviation of a column: dbl, int, chr, lgl, fct, ord, date, cpl, list."""
     from .values import RList, has_class
@@ -449,6 +441,8 @@ def type_sum(col):
         return "ord" if has_class(col, "ordered") else "fct"
     if has_class(col, "Date"):
         return "date"
+    if has_class(col, "difftime"):
+        return None
     return {"double": "dbl", "integer": "int", "character": "chr", "logical": "lgl", "complex": "cpl"}.get(col.type)
 
 
@@ -463,7 +457,7 @@ def _list_cell(v):
 
 def pillar_for(name, col, rows):
     """The pillar of column `col` (its first `rows` values) titled `name`."""
-    from .values import RList
+    from .values import RList, RVector
     from .factors import labels_of
     title = tick(name)
     t = type_sum(col)
@@ -483,7 +477,9 @@ def pillar_for(name, col, rows):
     if t == "lgl":
         return simple_pillar(title, t, ["NA" if v is None else ("TRUE" if v else "FALSE") for v in vals], 5)
     if t == "date":
-        return simple_pillar(title, t, [_date_text(v) or "NA" for v in vals], 10)
+        from .dates import date_texts
+        cells = [v or "NA" for v in date_texts(RVector(col.type, vals))]
+        return simple_pillar(title, t, cells, max([_extent(c) for c in cells] or [0]))
     from .eval import NotSupported
     raise NotSupported("printing a tibble column of type " + t)
 

@@ -12,7 +12,7 @@ Every result's size is reserved before it is built (§8.5).
 from . import fmt, mem
 from .access import INT_MAX
 from .eval import LazyArg, NotSupported, RError, _argument_order, _named, force_arg
-from .values import MISSING, NULL, Lang, RBuiltin, RList, RVector, Sym, cplx_of, cplx_parts, plain_days, sym
+from .values import MISSING, NULL, Lang, RBuiltin, RList, RVector, Sym, cplx_of, cplx_parts, sym, taken
 
 RANK = {"logical": 0, "integer": 1, "double": 2, "complex": 3, "character": 4}
 
@@ -108,8 +108,8 @@ def bind(sess, call, args, cols):
             raise NotSupported("cbind/rbind(deparse.level =)")
         if isinstance(v, RList):
             raise NotSupported("cbind/rbind of lists")
-        v = plain_days(v)
         if v is not NULL:
+            v = taken(v)
             _atomic(v, "cbind/rbind")
         if tag is None:
             e = call.args[i][1]
@@ -222,8 +222,6 @@ def outer(sess, call, args):
     star = isinstance(fun, RVector) and fun.type == "character" and (len(fun.data) == 1 and list(fun.data) == ["*"])
     if star and extra:
         raise RError('using ... with FUN = "*" is an error', call)
-    if star:
-        x, y = plain_days(x), plain_days(y)
     for v in (x, y):
         if v is not NULL and not isinstance(v, RVector):
             raise NotSupported("outer() of this kind of value")
@@ -234,7 +232,8 @@ def outer(sess, call, args):
     nx, ny = len(xs.data), len(ys.data)
     xn, yn = _names_of(xs), _names_of(ys)
     if star:
-        return _outer_product(sess, x, y, xs, ys, nx, ny, xn, yn)
+        # (as.vector() takes a date's or a time difference's numbers, R 4.5.3)
+        return _outer_product(sess, taken(x), taken(y), xs, ys, nx, ny, xn, yn)
     name = _match_fun(sess, fun)
     f = sess.function(name, call)
     fun_call = Lang(sym("FUN"), [(None, sym("X")), (None, sym("Y")), (None, sym("..."))])
