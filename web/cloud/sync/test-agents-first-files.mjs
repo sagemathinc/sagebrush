@@ -3,7 +3,9 @@
 // (my-files-first.ts): it's moved into the folder "Files from before you signed in, …" while the person types in it. On the
 // built Agents page, in headless Chromiums, against the real /api/cloud/v1 in Miniflare; the notebook with no delay of the
 // network, and with 400 ms: its tab goes along, it's never closed nor locked, the keyboard's place stays in it, and every word typed is in the
-// file, there on the account's other device too, and shown again after a reload.
+// file, there on the account's other device too, and shown again after a reload. And the account having another file of that very
+// name: what is typed after a pause, or in a file that was only open to read, goes on in the one that was open, in a second
+// tab too, and the account's own stays as it was.
 //   SAGEBRUSH_AGENTS=1 bun web/build.ts && CHROME=google-chrome node web/cloud/sync/test-agents-first-files.mjs
 import { checks, PASS, PLACE, rig } from "./my-files-rig.mjs";
 
@@ -67,5 +69,60 @@ async function typing(latency, code = false) {
     ok(!all(again).length, `${at}: …and it is open again after a reload, with all of them`, again);
   } catch (e) { ok(false, `${at}: the run threw: ${String(e?.stack ?? e).slice(0, 500)}`); } finally { await r.close(); }
 }
+
+/** The account has a /mine.py of its own. `read`: open only to read as it's moved, in two tabs; else typed in, then a pause. */
+async function sameName(latency, read) {
+  const at = `the account has one of that name, ${read ? "open to read" : "a pause"}, ${latency} ms`, account = `a9f1a9f1-0001-4a9f-8a9f-a9f1a9f1${read ? "d" : "e"}${String(latency).padStart(3, "0")}`, r = await rig({ account, built: true });
+  const CELL = `document.querySelector("#artifacts textarea.code-edit")`, THEIRS = "one = 1\ntwo = 2 # plan A\nthree = 3\n", MINE = "one = 1\ntwo = 2";
+  const EDIT = `[...document.querySelectorAll("#artifacts .mode-toggle")].find((x) => x.checkVisibility() && x.textContent.endsWith("Edit"))`, pane = `document.querySelector("#artifacts").innerText`;
+  try {
+    const b = await r.tab(1);
+    await b.ev(`${W}.putFile("/mine.py", new TextEncoder().encode(${J(THEIRS)})).then(() => true)`);
+    await b.until(`(${PLACE}).line === "saved"`, 30000);
+    const cookie = await r.h.signIn(account), a = await r.devices[0].tab();
+    r.origins[0].session("");
+    const go = async (t) => { await t.send("Emulation.setFocusEmulationEnabled", { enabled: true }).catch(() => {}); await t.send("Page.navigate", { url: r.origins[0].origin + "/agents/?ui=next&chat&speed=20" }); await t.until(`document.readyState === "complete" && !!window.__pageFiles?.w`, 30000); };
+    const show = async (t) => { const row = `[...document.querySelectorAll("#side-files-body .ft-row")].find((x) => x.querySelector(".ft-name")?.textContent === "mine.py")`; await t.until(`!!${row}`, 20000); await t.ev(`(${row}.click(), true)`); await t.until(`!!${EDIT}`, 20000); };
+    // (a tab whose file was still being read as it was moved has it open anew, by then as the other tab left it: edited)
+    const edit = async (t) => { await t.until(`!!(${EDIT} || ${CELL})`, 20000); await t.ev(`(${CELL} || ${EDIT}.click(), true)`); await t.until(`!!${CELL}?.checkVisibility({ visibilityProperty: true })`, 20000); await t.ev(`(() => { window.cell = ${CELL}; cell.focus(); cell.setSelectionRange(cell.value.length, cell.value.length); return true; })()`); };
+    const type = async (t, words) => { for (const k of words) { await t.send("Input.dispatchKeyEvent", { type: "keyDown", text: k, key: k, unmodifiedText: k }); await t.send("Input.dispatchKeyEvent", { type: "keyUp", key: k }); } };
+    const texts = async (t) => t.ev(TEXTS);
+    await go(a);
+    await a.ev(`${W}.putFile("/mine.py", new TextEncoder().encode(${J(MINE)})).then(() => true)`);
+    for (let i = 0; i < 12; i++) await a.ev(`${W}.putFile("/f${i}.txt", new TextEncoder().encode("f${i}")).then(() => true)`);
+    await a.ev(`(localStorage.setItem("test-my-files-key", ${J(PASS)}), true)`);
+    r.origins[0].session(cookie);
+    const tabs = [a];
+    if (read) { await go(a); tabs.push(await r.devices[0].tab()); }
+    for (const t of tabs) { await t.send("Network.enable", {}); await t.send("Network.emulateNetworkConditions", { offline: false, latency, downloadThroughput: -1, uploadThroughput: -1 }); }
+    // (both tabs have it open while it is where it was made)
+    await Promise.all(tabs.map((t) => go(t)));
+    await Promise.all(tabs.map((t) => show(t)));
+    const early = await a.ev(`${W}.read("/mine.py").then((x) => new TextDecoder().decode(x.content) === ${J(MINE)}, () => false)`);
+    if (!read) { await edit(a); await type(a, " BEFORE"); }
+    let to = "", all = {};
+    for (const t0 = Date.now(); Date.now() - t0 < 40000; await sleep(100)) { all = await texts(a); to = Object.keys(all).find((p) => /^\/Files from before you signed in, [^/]*\/mine\.py$/.test(p)) ?? ""; if (to && all["/mine.py"] === THEIRS) break; }
+    ok(early && !!to && all["/mine.py"] === THEIRS, `${at}: open from before it was moved till the account's own is there too`, { early, all });
+    await sleep(1500);
+    if (!read) ok(await a.ev(`document.activeElement === window.cell && window.cell.isConnected && window.cell.value === ${J(MINE + " BEFORE")} && window.cell.selectionStart === window.cell.value.length`), `${at}: the text stays the one that was open, the keyboard's place in it`, await a.ev(`window.cell.value`));
+    let want = MINE + (read ? "" : " BEFORE");
+    for (const [i, t] of tabs.entries()) {
+      if (read) { await t.until(`${pane}.includes(${J(want.split("\n")[1])})`, 10000).catch(() => {}); await edit(t); }
+      await type(t, ` AFTER${i}`);
+      want += ` AFTER${i}`;
+      for (const t0 = Date.now(); Date.now() - t0 < 15000 && (all = await texts(a))[to] !== want; ) await sleep(200);
+      ok(all[to] === want && all["/mine.py"] === THEIRS && Object.keys(all).length === 2, `${at}: what is typed ${i ? "in a second tab " : ""}after it goes into the file that was open, and into no other`, all);
+      const says = await t.ev(`({ pane: ${pane}, address: document.querySelector("#artifacts .place-copy")?.title })`), dir = to.slice(1, to.lastIndexOf("/"));
+      ok(says.pane.includes(dir) && !!says.address?.includes("before") && !/Not saved/.test(says.pane), `${at}: …${i ? "that tab" : "its tab"} says where it is, and so does its address`, says);
+    }
+    for (const t0 = Date.now(); Date.now() - t0 < 20000 && (all = await texts(b))[to] !== want; ) await sleep(300);
+    ok(all[to] === want && all["/mine.py"] === THEIRS, `${at}: …and so they are on the account's other device`, all);
+    await go(a);
+    const now = `(${CELL}?.value ?? "") + ${pane}`;
+    await a.until(`(${now}).includes(${J(want.split("\n")[1])})`, 20000).catch(() => {});
+    ok((await a.ev(now)).includes(want.split("\n")[1]), `${at}: …and it is what's open after a reload`, await a.ev(now));
+  } catch (e) { ok(false, `${at}: the run threw: ${String(e?.stack ?? e).slice(0, 500)}`); } finally { await r.close(); }
+}
 await Promise.all([typing(0), typing(400), typing(20, true)]);
+await Promise.all([sameName(20, false), sameName(400, false), sameName(20, true), sameName(400, true)]);
 done();

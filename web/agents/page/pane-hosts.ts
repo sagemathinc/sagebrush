@@ -258,7 +258,7 @@ export function mountHost(threadId: string, a: Artifact, h: Host) {
     const bh = browserHead(a.path);
     if (bh) { const body = Object.assign(document.createElement("div"), { className: "file-body" }); h.el.replaceChildren(bh.head, body); }
     else h.el.innerHTML = `<div class="file-path">${esc(a.path)} <span class="saved"></span></div><div class="file-body"></div>`;
-    const f = mountFile(threadId, a, $(".file-body", h.el), $(".saved", h.el));
+    const f = mountFile(threadId, a, $(".file-body", h.el), $(".saved", h.el), (from, to) => renamedElsewhere(h, from, to));
     h.leave = f.leave;
     h.unsaved = f.unsaved;
     h.copy = f.text;
@@ -266,6 +266,12 @@ export function mountHost(threadId: string, a: Artifact, h: Host) {
     h.release = f.release;
     h.dispose = f.dispose;
     h.download = f.download;
+    // (moved by the person, in Files: it's opened anew there, once what was typed is written)
+    h.moved = (to) => {
+      if (!bh || h.el.inert || !f.moved(to)) return false;
+      bh.moved(to, placeAddress(locations().find((l) => l.id === "browser")!, to));
+      return true;
+    };
     keepFocus();
     return;
   }
