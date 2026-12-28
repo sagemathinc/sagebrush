@@ -1,0 +1,216 @@
+[
+  {
+    "name": "scipy.interpolate.AAA",
+    "kind": "class",
+    "signature": "(x, y, *, rtol=None, max_terms=100, clean_up=True, clean_up_tol=1e-13)",
+    "summary": "A rational approximation of values at real or complex points, with its poles, residues and zeros.",
+    "examples": [
+      {
+        "code": "from scipy.interpolate import AAA\nx = np.linspace(-1, 1, 50)\nr = AAA(x, 1 / (x - 2))\nprint(r.poles().real.round(9), round(float(r(0.3)), 9))",
+        "expected": "[2.] -0.588235294\n"
+      }
+    ],
+    "differs": [
+      "n samples give at most (n + 1) // 2 terms; where that isn't enough, the warning that it failed to converge comes.",
+      "A pole is spurious measured against the largest value, so the clean-up can remove more doublets than SciPy's; one that costs accuracy isn't made. Poles and zeros at infinity are left out."
+    ],
+    "status": "full",
+    "upstream_version": "SciPy 1.18.1",
+    "tags": [
+      "interpolation"
+    ]
+  },
+  {
+    "name": "scipy.interpolate.BarycentricInterpolator",
+    "kind": "class",
+    "signature": "(xi, yi=None, axis=0, *, wi=None, rng=None, random_state=None)",
+    "summary": "The polynomial through given points, evaluated in a stable way; more points can be added.",
+    "examples": [
+      {
+        "code": "from scipy.interpolate import BarycentricInterpolator\np = BarycentricInterpolator([0, 1, 2], [0, 1, 8])\np.add_xi([3], [27])\nprint(round(float(p(1.5)), 9), round(float(p.derivative(1.0)), 9))",
+        "expected": "3.375 3.0\n"
+      }
+    ],
+    "differs": [
+      "add_xi gives the right values where SciPy's are wrong; a node that is there already is a ValueError.",
+      "Derivatives of order n and above are exactly 0."
+    ],
+    "status": "full",
+    "upstream_version": "SciPy 1.18.1",
+    "tags": [
+      "interpolation"
+    ]
+  },
+  {
+    "name": "scipy.interpolate.griddata",
+    "kind": "function",
+    "signature": "(points, values, xi, method='linear', fill_value=nan, rescale=False, simplex_tolerance=1.0)",
+    "summary": "The values at xi of an interpolant of scattered data in the plane or in space: 'linear', 'nearest' or 'cubic'.",
+    "doc": "'linear' and 'cubic' use the Delaunay triangulation of the points, and give fill_value outside their convex hull; 'cubic' takes points in 1 or 2 dimensions.",
+    "examples": [
+      {
+        "code": "from scipy.interpolate import griddata\npoints = [[0, 0], [2, 0], [0, 2], [2, 2.5]]\ngriddata(points, [0.0, 2.0, 4.0, 7.0], [[0.5, 0.25], [9, 9]])",
+        "expected": "array([ 1., nan])\n"
+      }
+    ],
+    "differs": [
+      "Where four or more points lie on a circle the triangulation isn't unique, and values inside can be other ones than SciPy's.",
+      "'linear' takes points in at most 3 dimensions."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1",
+    "tags": [
+      "interpolation"
+    ]
+  },
+  {
+    "name": "scipy.interpolate.interpn",
+    "kind": "function",
+    "signature": "(points, values, xi, method='linear', bounds_error=True, fill_value=nan)",
+    "summary": "The values at xi of the interpolant of values on a grid, as RegularGridInterpolator; also with method 'splinef2d'.",
+    "examples": [
+      {
+        "code": "from scipy.interpolate import interpn\nx, y = np.arange(4.0), np.arange(3.0)\ninterpn((x, y), np.add.outer(x, 10 * y), [[0.5, 1.5]])",
+        "expected": "array([15.5])\n"
+      }
+    ],
+    "differs": [
+      "'cubic' and 'quintic' go through the data; SciPy's default solver misses them by up to about 1e-4.",
+      "Values of more than double precision are a NotImplementedError."
+    ],
+    "status": "full",
+    "upstream_version": "SciPy 1.18.1",
+    "tags": [
+      "interpolation"
+    ]
+  },
+  {
+    "name": "scipy.interpolate.KroghInterpolator",
+    "kind": "class",
+    "signature": "(xi, yi, axis=0)",
+    "summary": "The polynomial with given values and derivatives: a point given twice has its value and its slope in yi.",
+    "examples": [
+      {
+        "code": "from scipy.interpolate import KroghInterpolator\np = KroghInterpolator([0, 0, 1], [1, 2, 0])  # p(0) = 1, p'(0) = 2, p(1) = 0\nprint(float(p(0.5)), p.derivatives(0.0).tolist())",
+        "expected": "1.25 [1.0, 2.0, -6.0]\n"
+      }
+    ],
+    "differs": [
+      "Nodes must be finite. Complex nodes and points are taken with real data too."
+    ],
+    "status": "full",
+    "upstream_version": "SciPy 1.18.1",
+    "tags": [
+      "interpolation"
+    ]
+  },
+  {
+    "name": "scipy.interpolate.make_smoothing_spline",
+    "kind": "function",
+    "signature": "(x, y, w=None, lam=None, *, axis=0)",
+    "summary": "The natural cubic spline that weighs closeness to the data against curvature; without lam, generalized cross-validation chooses it.",
+    "examples": [
+      {
+        "code": "from scipy.interpolate import make_smoothing_spline\nx = np.arange(6.0)\nmake_smoothing_spline(x, 2 * x + 1, lam=1.0)([0.5, 4.5]).round(9)",
+        "expected": "array([ 2., 10.])\n"
+      }
+    ],
+    "differs": [
+      "Checked against SciPy 1.18.1 by its examples and by random calls, not reviewed line by line."
+    ],
+    "status": "full",
+    "upstream_version": "SciPy 1.18.1",
+    "tags": [
+      "interpolation"
+    ]
+  },
+  {
+    "name": "scipy.interpolate.RBFInterpolator",
+    "kind": "class",
+    "signature": "(y, d, neighbors=None, smoothing=0.0, kernel='thin_plate_spline', epsilon=None, degree=None)",
+    "summary": "Interpolation or smoothing of values at scattered points in any number of dimensions, by radial basis functions.",
+    "doc": "y has a point in each row, d the values there (one or more, real or complex). Call the result with the points to evaluate at, also in rows. kernel is 'linear', 'thin_plate_spline', 'cubic', 'quintic', 'multiquadric', 'inverse_multiquadric', 'inverse_quadratic' or 'gaussian'; the last four need epsilon, their shape. smoothing above 0 lets the function miss the values. neighbors=q uses the q nearest points for each evaluation point, which is the way for more than some thousand points. LinAlgError if the equations can't be solved reliably.",
+    "examples": [
+      {
+        "code": "from scipy.interpolate import RBFInterpolator\ny = [[0, 0], [1, 0], [0, 1], [1, 1], [0.5, 0.5]]\nRBFInterpolator(y, [0, 1, 1, 2, 3])([[0.5, 0.5], [0.5, 0]]).round(4)",
+        "expected": "array([3.    , 1.2317])\n"
+      }
+    ],
+    "differs": [
+      "Equal points without smoothing raise LinAlgError (with neighbors: where both are among an evaluation point's neighbours).",
+      "LinAlgError where rounding errors might change the values at the data points by more than 1e-6 of the largest: often so for 'gaussian', 'multiquadric', 'inverse_multiquadric' and 'inverse_quadratic' with a small epsilon and many points.",
+      "A degree below the kernel's least, and -1 for a kernel that has one, is refused (NotImplementedError).",
+      "Negative smoothing, and with neighbors a d that isn't finite, is refused (ValueError).",
+      "Of points equally far away the first ones in y are the neighbours."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1",
+    "tags": [
+      "interpolation"
+    ]
+  },
+  {
+    "name": "scipy.interpolate.RectBivariateSpline",
+    "kind": "class",
+    "signature": "(x, y, z, bbox=[None, None, None, None], kx=3, ky=3, s=0, maxit=20)",
+    "summary": "A spline surface through or near values on a grid.",
+    "examples": [
+      {
+        "code": "from scipy.interpolate import RectBivariateSpline\nx, y = np.arange(5.0), np.arange(6.0)\nf = RectBivariateSpline(x, y, np.multiply.outer(x, y ** 2))\nprint(round(float(f(1.5, 2.5)[0, 0]), 9))",
+        "expected": "9.375\n"
+      }
+    ],
+    "differs": [
+      "A bad bbox, weights or eps is a ValueError where SciPy warns and returns meaningless numbers."
+    ],
+    "status": "full",
+    "upstream_version": "SciPy 1.18.1",
+    "tags": [
+      "interpolation"
+    ]
+  },
+  {
+    "name": "scipy.interpolate.RegularGridInterpolator",
+    "kind": "class",
+    "signature": "(points, values, method='linear', bounds_error=True, fill_value=nan, *, solver=None, solver_args=None)",
+    "summary": "Interpolation of values on a grid whose lines may be unevenly spaced, in any number of dimensions.",
+    "doc": "Call the result with the points to evaluate at, in rows. method is 'linear', 'nearest', 'slinear', 'cubic', 'quintic' or 'pchip'. A point outside the grid is an error, or with bounds_error=False gets fill_value (None: extrapolation).",
+    "examples": [
+      {
+        "code": "from scipy.interpolate import RegularGridInterpolator\nx, y = np.arange(4.0), np.array([0.0, 1.0, 3.0])\nf = RegularGridInterpolator((x, y), x[:, None] ** 2 + 10 * y)\nf([[1.5, 2.0], [3.0, 0.5]])",
+        "expected": "array([22.5, 14. ])\n"
+      }
+    ],
+    "differs": [
+      "'cubic' and 'quintic' solve their equations directly, so the curve goes through the data, which SciPy's default solver misses by up to 1e-4; solver and solver_args are taken and not used.",
+      "A NaN or infinite value is not read where its weight is 0; 'pchip' takes a NaN coordinate.",
+      "'cubic' and 'quintic' refuse grids too uneven for double precision, and data that aren't finite."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1",
+    "tags": [
+      "interpolation"
+    ]
+  },
+  {
+    "name": "scipy.interpolate.UnivariateSpline",
+    "kind": "class",
+    "signature": "(x, y, w=None, bbox=[None, None], k=3, s=None, ext=0, check_finite=False)",
+    "summary": "A smoothing spline through data: s bounds the sum of squared distances, 0 goes through the points.",
+    "examples": [
+      {
+        "code": "from scipy.interpolate import UnivariateSpline\nx = np.arange(8.0)\ns = UnivariateSpline(x, x ** 3, s=0)\nprint(round(float(s(2.5)), 9), round(float(s.derivative()(2.0)), 9), round(float(s.integral(0, 2)), 9))",
+        "expected": "15.625 12.0 4.0\n"
+      }
+    ],
+    "differs": [
+      "Sites that leave the spline undetermined (repeated, or with weight 0) are a ValueError where SciPy returns NaN.",
+      "roots() gives a zero at a knot once."
+    ],
+    "status": "full",
+    "upstream_version": "SciPy 1.18.1",
+    "tags": [
+      "interpolation"
+    ]
+  }
+]
