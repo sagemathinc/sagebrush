@@ -673,6 +673,9 @@ async function recordPurge(env: Env, hash: string, r: { state: string; request_i
  * has sent its last byte commits, so this is what stays responsible for a
  * late commit, whenever it lands, even after its account is deleted or
  * turned on again: a live account keeps every key it knows.
+ *
+ * On a self-hosted server (INVENTORY) only an account whose deletion is on record loses files here: a database put back
+ * from an earlier time knows neither an account that came later nor its later files.
  */
 export async function syncScheduled(env: Env, opts: { deadlineMs?: number; prefix?: string } = {}): Promise<{ pages: number; checked: number; deleted: number; calls: number; pruned: number; stopped: boolean }> {
   const out = { pages: 0, checked: 0, deleted: 0, calls: 0, pruned: 0, stopped: false };
@@ -717,6 +720,7 @@ export async function syncScheduled(env: Env, opts: { deadlineMs?: number; prefi
       if (changed < prunePage) break;
     }
   }
+  if (env.INVENTORY?.held()) return out;
   // (a bound on the calls a run makes, LIMIT-268-1: a page is begun only if its worst case still
   // fits: the cursor read and the list, the account lookup, an account call per object, the delete
   // and the cursor write)
@@ -748,7 +752,8 @@ export async function syncScheduled(env: Env, opts: { deadlineMs?: number; prefi
         for (const k of r.v.known) known.add(k);
       }
       // one delete for the page
-      const gone = [...byPrefix.values()].flat().filter((k) => !known.has(k));
+      const purged = new Set(found.v.results.filter((a) => a.state === "purged").map((a) => a.prefix));
+      const gone = [...byPrefix].flatMap(([p, keys]) => (env.INVENTORY && !purged.has(p) ? [] : keys)).filter((k) => !known.has(k));
       if (gone.length) {
         if (!(await step(() => env.SHARE_BUCKET!.delete(gone)))) return out;
         out.deleted += gone.length;
