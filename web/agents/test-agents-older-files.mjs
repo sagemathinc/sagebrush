@@ -84,6 +84,22 @@ try {
   const twice = await settled(5);
   ok("OF3-once", twice.length === 5, "the same kept text again, a second tab's: no second notebook", twice);
 
+  // ---- typed in the LaTeX editor on its own page, and not in the file yet
+  const TEX = (words) => `\\\\documentclass{article}\\n\\\\begin{document}\\n${words}\\n\\\\end{document}\\n`;
+  await P.ev(`window.__pageFiles.w.create("/paper.tex", {content: new TextEncoder().encode("${TEX("As saved.")}")}).then(async () => {
+    const e = await window.__pageFiles.w.stat("/paper.tex"), writerId = "0123456789abcdef".repeat(2);
+    localStorage.setItem("sb-tex-draft:" + e.fid + ":" + writerId, JSON.stringify({ fid: e.fid, writerId, gen: 7, path: "/paper.tex", baseRev: e.rev, text: "${TEX("Typed there.")}", t: 1700000000000 }));
+    return true;
+  })`);
+  await agents();
+  await P.until(shown("paper.tex"), 20_000);
+  await P.ev(`(() => { const x = [...document.querySelectorAll("#side-files-body .ft-name")].find((x) => x.textContent === "paper.tex"); (x.closest("[data-path], .ft-row, button") ?? x).click(); return true; })()`);
+  const ed = `document.querySelector("#artifacts iframe.tex-frame")?.contentDocument`, drafts = `Object.keys(localStorage).filter((k) => k.startsWith("sb-tex-draft:")).length`;
+  const inFile = () => P.ev(`window.__pageFiles.w.read("/paper.tex").then((r) => new TextDecoder().decode(r.content))`);
+  for (let i = 0; i < 400 && !(/Typed there/.test(await inFile()) && (await P.ev(drafts)) === 0); i++) await new Promise((r) => setTimeout(r, 100));
+  ok("OF6", /Typed there/.test(await inFile()) && (await P.ev(`${ed}?.querySelector(".tex-src")?.value.includes("Typed there")`)) && (await P.ev(drafts)) === 0, "text typed on the LaTeX editor's own page and not saved is there in the pane, saved in the file, and no longer kept apart", { file: await inFile(), drafts: await P.ev(drafts) });
+  await P.ev(`window.__pageFiles.w.remove?.("/paper.tex")`).catch(() => {});
+
   // ---- made while the files here were an account's, and it wasn't signed in
   const NB = { id: "apart1", name: "While signed out", mode: "python", rev: 1, updated: 1700000002000, cells: [{ id: "c1", code: "1 + 1" }] };
   await blank();
@@ -108,6 +124,12 @@ try {
   await agents();
   const its = await settled(5);
   ok("OF5", J(its) === J(twice) && !(await P.ev(`!!document.querySelector(".files-apart")`)), "the account in again: its own files alone", its);
+  const line = `document.querySelector("#side-files-body > .files-apart-line")`;
+  await P.until(`!!${line}`, 10_000).catch(() => {});
+  ok("OF5-line", await P.ev(`${line}?.querySelector("span").textContent === "Notebooks and boards made here while signed out are kept apart. Sign out to see them." && ${line}.getClientRects().length > 0`), "…with a line that says where those are, none of them named", await P.ev(`${line}?.outerHTML`));
+  await P.ev(`(${line}?.querySelector("button").click(), true)`);
+  await agents(); await settled(5); await new Promise((r) => setTimeout(r, 2500));
+  ok("OF5-hid", !(await P.ev(`!!${line}`)), "…hidden for good with its ✕");
   ok("OF5-kept", await ev(`const d = await db("sagebrush-signed-out"), r = await get(d, "notebooks", "apart1"); d.close(); return r?.cells[0].code === "1 + 1" && !!localStorage.getItem("sagebrush-signed-out-board:local:ba9876543210");`), "…and what was made apart is still kept");
 
   // ---- typed in the notebook page while the account was out, then this page, then the account in again

@@ -4,12 +4,19 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="referrer" content="no-referrer">
+<!-- (an address of the notebook page's, which was the site's first page: sent on to it) -->
+<script src="/agents/old-address.js"></script>
 <!-- (the chats, read from IndexedDB while the rest loads: chats-early.js, the next UI's) -->
 <script src="/agents/chats-early.js" async></script>
 <link rel="modulepreload" href="/agents/agents.js">
 <!-- (nothing is shown before the first paint is drawn, at the end of the page: half of the page, on a slow line, would move) -->
 <link rel="expect" href="#first-note" blocking="render">
-<title>Sagebrush agents</title>
+<link rel="canonical" href="https://sagebrush.space/">
+<link rel="alternate" type="text/markdown" href="/llms.txt" title="llms.txt">
+<link rel="manifest" href="/manifest.webmanifest">
+<meta name="theme-color" content="#AE472A">
+<link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
+<title>Sagebrush</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 32 32%22%3E%3Crect width=%2232%22 height=%2232%22 fill=%22%23AE472A%22/%3E%3Cpath fill=%22%23FADEB6%22 d=%22M4.4 30.8 L7.4 30.8 L10.6 30.6 L13.7 30.2 L16.7 29.6 L19.3 28.8 L21.6 27.7 L23.3 25.9 L23.9 23.4 L22.9 21.3 L21.2 20.1 L19.5 19.4 L17.7 18.9 L16.1 18.4 L14.9 18.0 L14.4 17.6 L14.2 17.1 L14.3 16.8 L14.5 16.4 L14.8 16.1 L15.4 15.6 L16.0 15.2 L16.7 14.8 L17.4 14.3 L18.0 13.7 L18.3 13.3 L18.4 12.8 L18.3 12.4 L18.1 12.0 L17.7 11.7 L17.2 11.6 L16.8 11.7 L16.4 11.9 L15.9 12.3 L15.4 12.6 L14.7 13.0 L13.9 13.5 L13.1 14.0 L12.3 14.8 L11.7 15.8 L11.4 17.3 L11.9 19.2 L13.3 20.5 L14.9 21.4 L16.6 22.0 L18.3 22.6 L19.5 23.2 L20.1 23.7 L20.1 23.8 L20.1 23.9 L19.5 24.3 L18.0 24.9 L15.8 25.4 L13.2 25.7 L10.3 25.8 L7.4 25.8 L4.6 25.6 L3.6 25.8 L2.7 26.3 L2.1 27.1 L1.9 28.1 L2.1 29.1 L2.6 30.0 L3.4 30.6 Z%22/%3E%3Cpath fill=%22%23BAC49E%22 d=%22M16.4 13.8C13.6 8.6 17.6 4.2 28.4 3C28.2 10.4 24 15 16.4 13.8Z%22/%3E%3C/svg%3E">
 <meta name="description" content="Chat with AI agents beside your notebooks, documents and files, in Sagebrush.">
 <style>
@@ -50,6 +57,7 @@
   nav.side #side-files .sec-b.locked { border-color: transparent; background: none; overflow-y: auto; }
   nav.side #side-files .sec-b.locked > .files-locked { flex: none; }
   .files-locked { margin: 4px 8px; font-size: 13.5px; color: var(--muted); } .files-locked a { color: var(--accent2); } .files-locked p { margin: 0 0 8px; } .files-apart { margin: 2px 0; padding: 0; list-style: none; overflow-wrap: anywhere; }
+  nav.side #side-files .sec-b > .files-apart-line { flex: none; display: flex; align-items: flex-start; gap: 6px; padding: 6px 8px; border-top: 1px solid var(--line); font-size: 12.5px; color: var(--muted); max-height: 40%; overflow: auto; } .files-apart-line > span { flex: 1; } .files-apart-line > button { border: 0; background: none; padding: 0; font: inherit; color: inherit; cursor: pointer; }
   nav.side #side-files .fh > b { display: none; } /* (the section is headed Files already) */
   .thread { border: 0; background: none; text-align: left; padding: 7px 9px; border-radius: 7px; cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: flex; align-items: center; gap: 6px; }
   .thread .tname { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
