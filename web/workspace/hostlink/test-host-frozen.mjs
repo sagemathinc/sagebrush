@@ -695,6 +695,19 @@ try {
         ok(said(c).filter((x) => x === "once more").length + (box === "once more" ? 1 : 0) === 1, `…opened again: it's in the chat or in the box, once (${order})`, [said(c), box, readSent()]);
         T.drop(); store2.clear();
       }
+      // (one that never went from a page, so it's in the box; sent again from another page, and lost; then both are closed)
+      for (const order of ["the one that sent it last, first", "the other first"]) {
+        const M = await page(), c = (await M.chats.create("claude")).id; M.drop(); box = "";
+        const A = await load(); await up(A, c); const call = A.client.call;
+        A.client = { ...A.client, call: async (m, p, ...a) => (m === "chat.send" ? { closed: { code: 1006, reason: "not connected" }, unsent: true } : call(m, p, ...a)) };
+        const f = await A.chats.send(c, "never went"), B = await load(); await up(B, c); loses(B);
+        const id = B.chats.idFor(c, "never went"), r = await B.chats.send(c, "never went", { id });
+        for (const x of order === "the other first" ? [A, B] : [B, A]) x.leave();
+        ok("failed" in f && id === f.id && "unsure" in r && sentHere().some((x) => x.id === id && x.doubt !== undefined), `one that never went from one page, sent again from another and lost, and both closed (${order}): it's still known as without an answer`, [f, r, readSent()]);
+        await locksGone(id); const T = await load(); await up(T, c); await until(() => said(c).length || box, 4000); await sleep(200);
+        ok(said(c).filter((x) => x === "never went").length + (box === "never went" ? 1 : 0) === 1, `…opened again: it's in the chat or in the box, once (${order})`, [said(c), box, readSent()]);
+        T.drop(); store2.clear();
+      }
       // (two pages know the first; one sends a later one; neither has an answer; the first is given back on the other page)
       for (const then of ["connected again", "loaded again"]) {
         const M = await page(), c = (await M.chats.create("claude")).id, t = Date.now(); M.drop(); box = "";

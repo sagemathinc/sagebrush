@@ -45,7 +45,7 @@ function host() {
 
 async function run(seed) {
   store.clear(); ahead = 0; locks = new Set();
-  const r = rnd(seed), one = (l) => l[Math.floor(r() * l.length)], H = host(), wrong = [], steps = [], texts = new Set(), gave = new Map(), after = new Map(), again = new Set(), order = new Map(), put = new Map();
+  const ends = rnd(seed ^ 0x5bd1e995), r = rnd(seed), one = (l) => l[Math.floor(r() * l.length)], H = host(), wrong = [], steps = [], texts = new Set(), gave = new Map(), after = new Map(), again = new Set(), order = new Map(), put = new Map();
   /** given back, and once more by a page that slept through it for longer than the record has it: twice in a box, then */
   const slept = (t) => { const g = gave.get(t) ?? []; return g.length > 1 && g.at(-1) - g[0] > 7 * DAY; };
   let kept = null, n = 0, box = "", nth = 0;
@@ -119,6 +119,18 @@ async function run(seed) {
   }
   // (all is well again)
   H.up = true; ahead += 1000;
+  // (half the time one never goes from a page and is sent again from another, where it may be lost; and then every page is
+  //  closed, one after the other)
+  if (ends() < .5) {
+    const l = [...pages].filter((P) => !P.frozen), P = l[Math.floor(ends() * l.length)], t = `words ${++n}`;
+    if (P && ends() < .5) {
+      steps.push(`the host is away; send ${t}; from another page again; all are closed`); texts.add(t);
+      H.up = false; send(P, t); await sleep(3); H.up = true;
+      const Q = await load(true); Q.loses = 1; await up(Q);
+      if (inBox().includes(t)) { out(t); again.add(t); send(Q, t, Q.chats.idFor(CHAT, t)); await sleep(3); }
+    } else steps.push("all are closed");
+    while (pages.size) { const l = [...pages]; leave(l[Math.floor(ends() * l.length)]); }
+  }
   // (what a page that was closed knew is in the record: the next one opened has it)
   await load(true);
   for (const P of pages) { P.frozen = false; P.loses = 0; }
@@ -141,8 +153,8 @@ async function run(seed) {
   for (const P of [...pages]) { P.on = false; H.ears.delete(P.ear); }
   return wrong.length ? { seed, wrong: [...new Set(wrong)], steps } : null;
 }
-// (the three last: words from a box sent again, lost on their way, with a second page that knows them as in a box)
-const bad = [], seeds = [...Array.from({ length: MANY }, (_, i) => FIRST + i), ...(process.argv.length > 2 ? [] : [300667, 810664, 920279, 61220, 63127, 43008])];
+// (the last ones: words from a box sent again, lost on their way, with a second page that knows them as in a box)
+const bad = [], seeds = [...Array.from({ length: MANY }, (_, i) => FIRST + i), ...(process.argv.length > 2 ? [] : [810664, 91521, 61220, 63127, 43008, 90102])];
 for (const s of seeds) { const x = await run(s); if (x) bad.push(x); }
 ok(!bad.length, `${seeds.length} at random: each runs once, is nowhere twice, and is never said not to have come when it had`, { of: bad.length, kinds: bad.flatMap((x) => x.wrong.map((w) => w.replace(/: words.*/, ""))).reduce((o, w) => ((o[w] = (o[w] ?? 0) + 1), o), {}), first: bad[0] });
 done();
