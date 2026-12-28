@@ -24,6 +24,10 @@ try {
   const click = (q) => P.ev(`(document.querySelector(${JSON.stringify(q)}).click(), true)`);
   await click("#home [data-home=notebook]");
   await P.until(FILE, 20_000);
+  const first = `document.querySelector("#artifacts .pane-host:not([hidden]) .file-body:not(.nb-opening) .nb-root .cell .ed textarea")`;
+  await P.until(`!!${first}`, 20_000);
+  await P.send("Input.insertText", { text: "x = 1" });
+  ok(await P.ev(`document.activeElement === ${first} && ${first}.value === "x = 1"`), "New notebook: typing goes straight into its first cell", await P.ev("document.activeElement.tagName"));
   const nb = await P.ev(`document.querySelector("#artifacts [data-tab]").dataset.tab`);
   await click("#brand");
   ok(await seen(`${START} && !(${FILE})`, 3000), "pressed with a file open on Home: Home's start, its buttons there to press", await P.ev(`location.search`));

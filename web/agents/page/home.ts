@@ -12,7 +12,7 @@ import { mergeList3 } from "../../workspace/agent-chat/thread-merge";
 import { $, toast } from "./dom";
 import { hooks } from "./hooks";
 import { artsHeld } from "./first-paint";
-import { artifactBrowser, hostKey, lastOpen, leaveHosts, leaving, mayClosePane, mayLeaveThread, moveHost, renderArtifacts } from "./pane";
+import { artifactBrowser, hostKey, lastOpen, leaveHosts, leaving, mayClosePane, mayLeaveThread, moveHost, renderArtifacts, shownHost } from "./pane";
 import { keepPlace, toPlace } from "./read-place";
 import { renderAll } from "./render";
 import { current, save, session, state } from "./session";
@@ -381,6 +381,12 @@ async function newHere(base: string, ext: string, content?: string) {
     const e = await ws.createByPerson(p, content === undefined ? {} : { content });
     await refreshSideFiles();
     await openFromSide(e, "here");
+    // Home's New notebook: ready to type in as soon as the cells show, unless the person went elsewhere meanwhile.
+    const nb = e.kind === "notebook" && hosts.get(hostKey(FILES.id, e.path))?.nb;
+    if (nb) {
+      await nb.drawn;
+      if (shownHost()?.nb === nb && document.activeElement === document.body) nb.el.querySelector<HTMLTextAreaElement>(".cell .ed textarea")?.focus();
+    }
   } catch (err) { toast(`Couldn't make it: ${String((err as Error)?.message ?? err)}`, 6000); }
 }
 /** Home's New: a notebook, a LaTeX document, a whiteboard, a whitespace (3D), an agent, or the examples gallery; and
