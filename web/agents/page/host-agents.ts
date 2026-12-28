@@ -10,6 +10,7 @@
 // - A new chat is made on the host by its first message: until then it's only here (a chat never written in leaves
 //   nothing on the host). Its agent, model and thinking level are chosen before it, or later.
 // - A file the agent wrote is the host's: it opens from the host's place in Files, never from this browser's files.
+import { movePane } from "./pane-tab";
 import type { Thread } from "../../workspace/agent-chat/events";
 import { type Artifact, installOf, newThread, runningTurn, type UserEntry } from "../../workspace/agent-chat/events";
 import type { RemoteChat } from "../../workspace/agent-chat/session";
@@ -535,7 +536,7 @@ async function letGo(l: Live, ids: string[]) {
   const sure = failed === null && live.get(l.record.id) === l ? ids.filter((c) => !l.chats.chats.some((x) => x.id === c)) : [];
   for (const c of ids) l.doubted.delete(c);
   if (!sure.length) return;
-  for (const c of sure) { dropDraft(c); forgetAnswers(c, true); cache.drop(l.record.id, c); }
+  for (const c of sure) { movePane(c); dropDraft(c); forgetAnswers(c, true); cache.drop(l.record.id, c); }
   unpin(...sure);
   const lists = readJson<Record<string, ChatSummary[]>>(LISTS, {}), k = lists[l.record.id];
   if (Array.isArray(k)) { lists[l.record.id] = k.filter((c) => !sure.includes(c?.id)); writeJson(LISTS, lists); }
@@ -676,7 +677,7 @@ function leave(to?: string) { if (to && session.chat(to)) state.current = to; el
 
 const keeping = new Map<string, ReturnType<typeof setTimeout>>();
 function keep(l: Live, id: string) {
-  if (keeping.has(id) || l.chats.work === undefined) return;
+  if (keeping.has(id) || (l.chats.work === undefined && !toKeep(l, id))) return;
   // (one after the other: each goes by what the one before it kept)
   keeping.set(id, setTimeout(() => { keeping.delete(id); inTurn(id, () => store(l, id)); }, 1000));
 }
@@ -687,7 +688,16 @@ const marksKept = new Map<string, ReaderState>();
 const setMarks = (t: Thread, r: ReaderState | undefined) => { if (r && Object.keys(r).length) t.reader = r; else delete t.reader; };
 const sameMarks = (a: ReaderState | undefined, b: ReaderState | undefined) => JSON.stringify(a ?? {}) === JSON.stringify(b ?? {});
 /** The chat as it's kept, while its host still has this browser. */
-const toKeep = (l: Live, id: string) => { const k = live.get(l.record.id) === l && !l.link.removed ? l.chats.kept(id) : null; return k?.last ? k : null; };
+const toKeep = (l: Live, id: string) => {
+  const k = live.get(l.record.id) === l && !l.link.removed ? l.chats.kept(id) : null;
+  // A chat known to be empty can already have files open. Don't save a placeholder awaiting its messages.
+  if (!k) return null;
+  // Before chat.list, paths from the host still need its working folder.
+  // Already placed files and the person's own opens needn't wait.
+  if (k.last) return l.chats.work === undefined && k.thread.artifacts.some((a) =>
+    a.turn_id && !a.location && (a.file || a.path || unplaced.has(a))) ? null : k;
+  return k.thread.artifacts.length && summaryOf(id)?.last === 0 && !k.thread.artifacts.some(a => a.turn_id) ? k : null;
+};
 /** The page goes: what came a moment ago, not kept yet, or being kept. */
 function keepNow() {
   // (asked for its host first, as keepMarks does)
@@ -817,7 +827,20 @@ const read = new Set<string>();
 async function loadIt(l: Live, id: string) {
   if (!looked.has(id)) {
     looked.add(id);
-    const k = await cache.get(l.record.id, id);
+    const waiting = l.chats.thread(id), epoch = linkEpoch();
+    const k = await cache.get(l.record.id, id, (kept) => {
+      // The host went ahead. Only restore the files of this same chat, never its old messages.
+      if (!waiting || linkEpoch() !== epoch || live.get(l.record.id) !== l || l.link.removed || l.chats.thread(id) !== waiting) return;
+      if (!kept.thread.artifacts.some(a => !a.turn_id)) return;
+      const chose = waiting.artifacts.some(a => !a.turn_id) || !!waiting.closed?.length;
+      l.chats.adoptFiles(id, kept);
+      placed(l, waiting);
+      keep(l, id);
+      if (up && id === state.current && !fileMode) {
+        if (!chose && openArtifact === null) setOpenArtifact(lastOpen(waiting));
+        renderAll();
+      }
+    });
     if (k && live.get(l.record.id) === l) {
       // (into the thread already shown, if it is; the host may have answered first: then only the files open beside it)
       const t = l.chats.thread(id);
@@ -1157,6 +1180,7 @@ async function first(d: Draft, text: string) {
     putDraft(was, "", true);
     became.set(was, made.id);
     chatMade(was, made.id);
+    movePane(was, made.id);
     drafts.delete(was);
     // (called by the message meanwhile, till its host says)
     const name = (title: string) => { const c = summaryOf(made.id); if (c) c.title = title; };
@@ -1397,13 +1421,13 @@ async function forget(l: Live, d: HTMLDialogElement) {
 }
 
 const hostAgents: import("./state").HostAgents = {
-  follow(path, f) {
-    for (const l of live.values()) for (const id of l.chats.opened()) { const t = l.chats.thread(id); if (t && f(t)) keep(l, id); }
+  follow(path, f, liveOnly) {
+    for (const l of live.values()) for (const id of l.chats.opened()) { const t = l.chats.thread(id); if (t && f(t) && !liveOnly) keep(l, id); }
     let begun = false;
     for (const d of drafts.values()) if (f(d.thread)) begun = true;
-    if (begun) keepDrafts();
+    if (begun && !liveOnly) keepDrafts();
     // (an open chat's copy too, at once: the page may be loaded again before it's kept, and it isn't while its host is away)
-    return cache.change(path, (t) => f(t, true));
+    return liveOnly ? Promise.resolve() : cache.change(path, (t) => f(t, true));
   },
   thread(id) {
     if (opening?.id === id) return opening;
@@ -1612,7 +1636,7 @@ const hostAgents: import("./state").HostAgents = {
     const d = drafts.get(id);
     if (d) {
       deleting.set(id, { host: d.host, list: listOf(d.host) });
-      drafts.delete(id); unpin(id); dropDraft(id); keepDrafts();
+      drafts.delete(id); movePane(id); unpin(id); dropDraft(id); keepDrafts();
       if (state.current === id) goOn(id); else redraw();
       deleting.delete(id);
       return;
@@ -1633,7 +1657,7 @@ const hostAgents: import("./state").HostAgents = {
       try {
         const e = await l.chats.remove(id);
         if (e) { toast(e, 4000); if (was) renderAll(); return; } // (still there: its files opened again)
-        cache.drop(l.record.id, id); takeMarks(l.record.id, id, undefined); looked.delete(id); dropDraft(id); forgetAnswers(id, true); unpin(id);
+        cache.drop(l.record.id, id); movePane(id); takeMarks(l.record.id, id, undefined); looked.delete(id); dropDraft(id); forgetAnswers(id, true); unpin(id);
         if (state.current === id) goOn(id); else redraw();
       } finally { deleting.delete(id); }
     })();
@@ -1791,8 +1815,22 @@ if (typeof window !== "undefined" && uiNext()) {
   hooks.threadRender.push((t) => { const n = document.querySelector<HTMLElement>("#note"); if (n) n.hidden = drafts.has(t.id) || !!hostOf(t.id); });
   hooks.threadRender.push(waitForPane);
   hooks.threadRender.push((t) => { if (!up) { up = true; queueMicrotask(() => { goWanted(); saySought(); }); } asks(t); });
+  // A reload can interrupt a write begun on pagehide. Start
+  // keeping the newly opened file now, after renderArtifacts reopens a closed tab.
+  hooks.fileOpened.push((t, _id, added) => {
+    if (!added) return;
+    const l = hostOf(t.id);
+    if (l && l.chats.thread(t.id) === t) inTurn(t.id, () => store(l, t.id));
+  });
   // (a file opened beside a host's chat is a tab of it, kept with it here)
-  hooks.paneShown.push(() => { if (!fileMode && drafts.has(state.current)) keepDrafts(); const l = !fileMode && openArtifact !== undefined ? hostOf(state.current) : undefined; if (l) keep(l, state.current); });
+  hooks.paneShown.push((_, liveOnly) => {
+    // The tab that moved the file updated the shared copy. This tab may
+    // have fewer files open and must not replace it just for redrawing.
+    if (liveOnly || fileMode) return;
+    if (drafts.has(state.current)) keepDrafts();
+    const l = openArtifact !== undefined ? hostOf(state.current) : undefined;
+    if (l) keep(l, state.current);
+  });
   hooks.start.push(() => {
     const ready = ourHosts() !== null, asked = new URLSearchParams(location.search).get("chat");
     if (ready) { begin(); earlyDrafts(isHere); }
