@@ -7,6 +7,7 @@
 import { type Approval, type HostChats, type Modes, type ShortApproval } from "../../workspace/hostlink/host-chats";
 import { HIDDEN } from "../../workspace/hostlink/hidden";
 import { choiceList, type HostUse } from "./plus-menu";
+import { fitLog } from "./render";
 import { state } from "./session";
 import { editor } from "./state";
 
@@ -157,7 +158,7 @@ export function syncApprovals() {
   }
   const l = its.flatMap((a) => cards.get(a.id)?.el ?? []);
   let box = document.getElementById("host-approvals");
-  if (!l.length) { if (box) { box.remove(); sizes?.disconnect(); shift(); } return; }
+  if (!l.length) { if (box) { box.remove(); sizes?.disconnect(); shift(); fitLog(); } return; }
   if (!box) { box = el("div", { id: "host-approvals", onscroll: shift }); box.setAttribute("aria-live", "polite"); document.querySelector(".composer-wrap")?.prepend(box); }
   if (box.children.length === l.length && l.every((x, i) => box!.children[i] === x)) return;
   // (the one with the keyboard on it answered: on to the next, or the message box)
@@ -168,6 +169,7 @@ export function syncApprovals() {
   sizes?.disconnect();
   for (const x of [box.parentElement, box, ...l]) if (x) sizes?.observe(x);
   shift();
+  fitLog();
 }
 
 function card(chat: string, a: Approval): HTMLElement {

@@ -674,6 +674,12 @@ class _NotOfFactorization:
         raise AttributeError("'%s' object has no attribute '%s'" % ((cls or type(F)).__name__, self._name))
 
 
+def _int_powers(pairs):
+    """The pairs (p, e) with Python ints as exponents, which Sage has there too; only what factor(n) of an integer
+    itself returns has Integers (under CPython, sagebrush/_integers.py)."""
+    return [(p, int(e) if isinstance(e, int) else e) for p, e in pairs]
+
+
 def _remake_factorization(cls, pairs, state):
     F = cls.__new__(cls)
     list.extend(F, pairs)
@@ -707,6 +713,13 @@ class FactorizationOrder:
 
     def __reduce__(self):
         return _remake_factorization, (type(self), list(self), self.__dict__)
+
+    def __copy__(self):
+        return _remake_factorization(type(self), _int_powers(self), self.__dict__)
+
+    def __deepcopy__(self, memo):
+        from copy import deepcopy
+        return _remake_factorization(type(self), deepcopy(_int_powers(self), memo), deepcopy(self.__dict__, memo))
 
     def __hash__(self):
         return hash((getattr(self, "_unit", 1), tuple(self)))
@@ -750,7 +763,7 @@ class FactorizationOrder:
         raise TypeError("factorization entries cannot be assigned")
 
     def __neg__(self):
-        return _remake_factorization(type(self), list(self), dict(self.__dict__, _unit=-self._unit))
+        return _remake_factorization(type(self), _int_powers(self), dict(self.__dict__, _unit=-self._unit))
 
     def __sub__(self, other):
         return self.value() - (other.value() if isinstance(other, FactorizationOrder) else other)
@@ -873,6 +886,7 @@ class FactorizationOrder:
 
     # rewritten from public sources: Sage 10.10 printed answers, DECISIONS-10 §§7–8
     def _set_powers(self, pairs, unit, scalar, sort=True):
+        pairs = _int_powers(pairs)
         if not scalar and pairs and not _is_a(pairs[0][0], _POLYNOMIALS):
             parent = parent_of(pairs[0][0])
             if hasattr(parent, "is_commutative"):

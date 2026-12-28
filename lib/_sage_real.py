@@ -10,6 +10,7 @@ with guard bits by Taylor series after argument reduction.  Printed as
 Sage prints them: max(2, floor((prec - 1) log10 2)) significant digits."""
 
 import math
+import operator as _operator
 import sys as _sys
 from fractions import Fraction as _F
 
@@ -3499,7 +3500,7 @@ class RealNumberMP:
         return _log_result(R, _sage_log.real_log_gamma(_log_number(self), R._prec, _LOG_MODES[R._rnd]))
 
     def __round__(self, n=None):
-        return round(float(self), n) if n is not None else int(self.round())
+        return round(float(self), n) if n is not None and _operator.index(n) else int(self.round())
 
     def _shift(self, n, op):
         """self 2^n (2^-n for >>), as Sage's: n an integer (an integral
