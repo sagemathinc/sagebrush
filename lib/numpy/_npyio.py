@@ -691,7 +691,7 @@ def load(file, mmap_mode=None, allow_pickle=False, fix_imports=True, encoding="A
                 # (what is written into the array has to reach the file)
                 raise NotImplementedError("np.load: mmap_mode=%r isn't supported, only 'r' and 'c'" % (mmap_mode,))
         import io
-        a = _npy_read(f, allow_pickle, max_header_size, own or isinstance(f, (io.FileIO, io.BufferedReader)))
+        a = _npy_read(f, allow_pickle, max_header_size, own or hasattr(f, "name") and not isinstance(f, io.BytesIO))
         if mmap_mode == "r":
             a.setflags(write=False)
         return a
@@ -767,6 +767,10 @@ class NpzFile(Mapping):
         return "NpzFile %r with keys: %s" % (name, ", ".join(self.files[:5]) + ("..." if len(self.files) > 5 else ""))
 
 
+# (the upper half of code page 437, a .zip file's own for names)
+_CP437 = "ÇüéâäàåçêëèïîìÄÅÉæÆôöòûùÿÖÜ¢£¥₧ƒáíóúñÑªº¿⌐¬½¼¡«»░▒▓│┤╡╢╖╕╣║╗╝╜╛┐└┴┬├─┼╞╟╚╔╩╦╠═╬╧╨╤╥╙╘╒╓╫╪┘┌█▄▌▐▀αßΓπΣσµτΦΘΩδ∞φε∩≡±≥≤⌠⌡÷≈°∙·√ⁿ²■\xa0"
+
+
 def _zip_places(f):
     """name -> (method, CRC-32, compressed size, size, where its local header is), from the archive's directory"""
     f.seek(0, 2)
@@ -794,7 +798,8 @@ def _zip_places(f):
             raise ValueError("Bad magic number for central directory")
         flags, method, _, crc, packed, full, n, extra, comment = struct.unpack("<HHIIIIHHH", data[k + 8:k + 34])
         place, = struct.unpack("<I", data[k + 42:k + 46])
-        name = data[k + 46:k + 46 + n].decode("utf-8" if flags & 0x800 else "cp437")
+        name = data[k + 46:k + 46 + n]
+        name = name.decode("utf-8") if flags & 0x800 else "".join(chr(c) if c < 128 else _CP437[c - 128] for c in name)
         x, stop = k + 46 + n, k + 46 + n + extra
         while x + 4 <= stop:
             tag, m = struct.unpack("<HH", data[x:x + 4])
