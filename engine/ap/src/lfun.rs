@@ -613,6 +613,10 @@ fn fadd_cauchy<T: FNum>(a: &mut FJet<T>, err: f64) {
 /// step_integral on fixed-width balls: x = n b, 1/x = binv / n, R = x/2,
 /// h/R = 2/n, e^R = ehalf^n given, and sup max(x^RHO, x^-RHO) <=
 /// max(x, 1/x) (a looser bound, no square root).
+/// Stepped with d_m = c_m h^m: as h/x = 1/n exactly,
+///   d_(m+1) = ((s - 1 - x - m) d_m - h d_(m-1)) / (n (m+1)),
+/// whose errors shrink with m.  (Those of c_m grow like x^-m, past the
+/// range of an f64 radius for a small x: a large conductor.)
 #[allow(clippy::too_many_arguments)]
 fn fstep<T: FNum>(s0: &FC<T>, x: &T, xinv: &T, h: &T, n: u64, pref: &FJet<T>, bconst_er: &T, goal: f64, inv: &[T]) -> Option<FJet<T>> {
     let len = pref.len();
@@ -623,10 +627,10 @@ fn fstep<T: FNum>(s0: &FC<T>, x: &T, xinv: &T, h: &T, n: u64, pref: &FJet<T>, bc
     let prefsup = up_mul(pref[0].upper_abs(), xm);
     let mut tail = up_mul(up_mul(up_mul(b, h.upper_abs()), 2.0), prefsup);
     let base = s0.sub(&FC::real(T::one().add(x)));
-    let mut cm1 = fzeros(len);
-    let mut c = fzeros(len);
-    c[0] = FC::one();
-    let mut hp = *h;
+    let ninv = T::one().div_i64(n as i64);
+    let mut dm1 = fzeros(len); // d_(m-1)
+    let mut d = fzeros(len); // d_m
+    d[0] = FC::one();
     let mut sum = fzeros(len);
     let mut m = 0usize;
     loop {
@@ -634,12 +638,13 @@ fn fstep<T: FNum>(s0: &FC<T>, x: &T, xinv: &T, h: &T, n: u64, pref: &FJet<T>, bc
             return None;
         }
         // (1/(m+1) from the table: a product, not a division)
-        let w = hp.mul(&inv[m + 1]);
         for j in 0..len {
-            sum[j] = sum[j].add(&c[j].scale(&w));
+            sum[j] = sum[j].add(&d[j].scale(&inv[m + 1]));
         }
         tail = up_mul(tail, ratio);
         if tail <= goal {
+            // (the sum of d_m / (m+1), times h)
+            let sum: FJet<T> = sum.iter().map(|z| z.scale(h)).collect();
             let mut out = fjmul(pref, &sum);
             fadd_cauchy(&mut out, tail);
             return Some(out);
@@ -648,18 +653,17 @@ fn fstep<T: FNum>(s0: &FC<T>, x: &T, xinv: &T, h: &T, n: u64, pref: &FJet<T>, bc
             return None;
         }
         let al = base.sub(&FC::real(T::from_i64(m as i64)));
-        let f = xinv.mul(&inv[m + 1]);
+        let f = ninv.mul(&inv[m + 1]);
         let mut nx = fzeros(len);
         for j in 0..len {
-            let mut v = al.mul(&c[j]).sub(&cm1[j]);
+            let mut v = al.mul(&d[j]).sub(&dm1[j].scale(h));
             if j > 0 {
-                v = v.add(&c[j - 1]);
+                v = v.add(&d[j - 1]);
             }
             nx[j] = v.scale(&f);
         }
-        cm1 = c;
-        c = nx;
-        hp = hp.mul(h);
+        dm1 = d;
+        d = nx;
         m += 1;
     }
 }
@@ -906,8 +910,13 @@ fn agree(a: &Jet, b: &Jet) -> bool {
     a.iter().zip(b).all(|(x, y)| x.overlaps(y))
 }
 
+/// Whether every ball is within prec bits, relative to max(1, |value|).  An
+/// infinite radius never is (its scale is infinite too).
 fn tight(v: &[CBall], prec: u64) -> bool {
     v.iter().all(|z| {
+        if !z.re.is_finite() || !z.im.is_finite() {
+            return false;
+        }
         let scale = z.upper_abs().max(Mag::pow2(0));
         let rad = z.re.rad().add(z.im.rad());
         rad <= scale.mul_2exp(-(prec as i64))
@@ -995,6 +1004,12 @@ pub fn l_values_checked(an: &[i64], n: u64, eps: Option<i32>, s0: &CBall, k: usi
         } else {
             (zeros(1), zeros(1), zeros(1), zeros(1), 0)
         };
+        // (a ball of infinite radius overlaps everything: such a comparison
+        // says nothing, so the precision rises)
+        if check && [&cp1, &cq1, &cp2, &cq2].iter().any(|j| !j[0].re.is_finite() || !j[0].im.is_finite()) {
+            wp *= 2;
+            continue;
+        }
         // (no check: the root number given or reused, nothing to compare)
         let ok = |e: i32| !check || lam(&cp1, &cq1, e)[0].overlaps(&lam(&cp2, &cq2, e)[0]);
         let e = match eps {
@@ -1272,6 +1287,42 @@ mod tests {
                 assert!(f[j].overlaps(&g[j]), "2-s, s {} j {}: {} {}", s, j, f[j], g[j]);
             }
         }
+    }
+
+    #[test]
+    fn steps_at_a_small_x_have_a_finite_radius() {
+        // (x = 4 b = 2^-8 and 2^-18: conductors near 4 10^7 and 4 10^13)
+        let wp = 160u64;
+        for sh in [10i64, 20] {
+            for s in [cb(1.0, 0.0), cb(0.75, 0.25), cb(2.5, -3.0)] {
+                let (n, len) = (4u64, 3usize);
+                let b = Ball::exact(BigInt::one(), -sh);
+                let x = b.mul_i64(n as i64, wp);
+                let xinv = x.recip(wp).unwrap();
+                let bconst = Ball::from_i64(64); // (above 2^2 e^(0.53 * 3.5))
+                let mut pref = zeros(len);
+                pref[0] = one();
+                pref[1] = CBall::real(x.log(wp).unwrap());
+                let slow = step_integral(&s, &x, &b, &pref, &bconst, wp).unwrap();
+                let inv: Vec<FBall3> = (0..=4 * wp as i64 + 64).map(|k| if k == 0 { FBall3::zero() } else { FBall3::one().div_i64(k) }).collect();
+                let f = |z: &Ball| FBall3::from_ball(z);
+                let fpref: FJet<FBall3> = pref.iter().map(FC::from_cball).collect();
+                let er = f(&bconst.mul(&x.mul_2exp(-1).exp(wp).unwrap(), wp));
+                let fast = fstep(&FC::from_cball(&s), &f(&x), &f(&xinv), &f(&b), n, &fpref, &er, p2(-(wp as i64)), &inv).unwrap();
+                for j in 0..len {
+                    let v = fast[j].to_cball();
+                    assert!(v.overlaps(&slow[j]), "b 2^-{} s {} j {}: {} {}", sh, s, j, v, slow[j]);
+                    assert!(v.re.rad_f64_approx() < 1e-40 && v.im.rad_f64_approx() < 1e-40, "b 2^-{} s {} j {}: {}", sh, s, j, v);
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn a_ball_of_infinite_radius_is_not_tight() {
+        let wide = CBall::real(Ball::zero().add_error(Mag::INF));
+        assert!(!tight(&[one(), wide], 53));
+        assert!(tight(&[one(), CBall::zero()], 53));
     }
 
     #[test]
