@@ -367,7 +367,7 @@ let later = ""; // (in the Turns view, at a turn that isn't the last: the chat's
 const furthest = (t: Thread) => { const e = t.entries.at(-1); return JSON.stringify([t.applied_seq, t.entries.length, e?.kind === "turn" ? [e.state, e.parts.length, Object.keys(e.tools).length, (e.parts.at(-1) as { text?: string } | undefined)?.text?.length] : 0]); };
 function toEnd(came = false) {
   const log = $("#log"), b = $("#to-end");
-  if (log.scrollHeight - log.scrollTop - log.clientHeight <= 0.5) endTop = { chat: renderedThread, top: log.scrollTop };
+  if (log.scrollHeight - log.scrollTop - log.clientHeight <= ROUNDED) endTop = { chat: renderedThread, top: log.scrollTop };
   const away = !!later || log.scrollHeight - log.scrollTop - log.clientHeight > 30;
   if (b.hidden === away) b.hidden = !away;
   b.classList.toggle("new", away && (came || (endOf === renderedThread && b.classList.contains("new"))));
@@ -397,11 +397,14 @@ export function mountToEnd() {
   };
 }
 
+/** What may be left under a chat that is at its very end: the browser gives both heights as whole pixels, so with a part of a
+ *  pixel in each the end is up to one away by its numbers. */
+const ROUNDED = 1.01;
 /** how tall the chat was as it was last drawn: what is under it may have grown since */
 let tall = 0;
 /** The chat is at its end: there, or what's in it has grown since it was put there. Not once the person has scrolled up,
  *  by however little: what they read stays where it is. */
-export const inEnd = (log: HTMLElement) => { const under = log.scrollHeight - log.scrollTop - Math.max(log.clientHeight, tall); return under <= 0.5 || (under < 80 && endTop.chat === renderedThread && log.scrollTop >= endTop.top); };
+export const inEnd = (log: HTMLElement) => { const under = log.scrollHeight - log.scrollTop - Math.max(log.clientHeight, tall); return under <= ROUNDED || (under < 80 && endTop.chat === renderedThread && log.scrollTop >= endTop.top); };
 /** how far it was scrolled as it was last at its end, and in which chat */
 let endTop = { chat: "", top: 0 };
 /** The room kept under the chat (its --kept), and for which chat. */
@@ -441,7 +444,12 @@ export function keepEnd() {
 }
 /** The end stays in view. The person didn't go there, so where they read in this chat stays known (read-place.ts): one
  *  just shown is at its end only till it's put where it was left. */
-function follow() { const log = $("#log"); log.scrollTop = log.scrollHeight; }
+function follow() {
+  const log = $("#log");
+  log.scrollTop = log.scrollHeight;
+  // (known at once, not only once the scroll is told: what comes meanwhile, a pixel of a row or a card, doesn't leave it)
+  if (log.clientHeight) endTop = { chat: renderedThread, top: log.scrollTop };
+}
 export function scrollToEnd(force: boolean) {
   const log = $("#log");
   if (force || log.scrollHeight - log.scrollTop - log.clientHeight < 200) log.scrollTop = log.scrollHeight;

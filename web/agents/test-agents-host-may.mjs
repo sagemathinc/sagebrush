@@ -264,6 +264,17 @@ try {
     say(A, "ask touch end"); await until(`!!document.querySelector("#host-approvals .apq")`); await sleep(300);
     const over = await ev(below); await answer("Allow once"); await idle(A); await until(`!document.querySelector("#host-approvals")`); await sleep(300);
     ok("HM-end", over < 5 && (await ev(below)) < 5, "a card in a long chat, at its end: what was said last stays in view", { over, after: await ev(below) });
+    // (what stood last goes, as "Working…" does, and a row above grows by a pixel in the same moment: still at its end, with 1 under it)
+    const pixel = await ev(`(async () => {
+      const log = document.querySelector("#log"), wrap = document.querySelector(".composer-wrap"), frame = () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+      const under = () => log.scrollHeight - log.scrollTop - log.clientHeight, part = document.createElement("div"), card = document.createElement("div");
+      part.style.cssText = "flex:none;height:60px"; log.append(part); await frame(); log.scrollTop = 1e9; await frame(); await frame();
+      log.style.overflowAnchor = "none"; part.style.height = "30px"; const none = under(); part.style.height = "31px"; await frame(); // (else Chrome's scroll anchoring may take that pixel up)
+      const at = under(); card.style.cssText = "flex:none;height:150px"; wrap.prepend(card); await frame(); await frame();
+      const now = under(); card.remove(); part.remove(); log.style.overflowAnchor = ""; await frame();
+      return { none, at, now };
+    })()`);
+    ok("HM-end-pixel", pixel.at === 1 && pixel.now < 5, "…also with a pixel left under it when the card comes", pixel);
   }
 
   // (several, and a double press: the second of it is on the next card)
