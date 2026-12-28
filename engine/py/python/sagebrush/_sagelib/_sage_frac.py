@@ -2979,12 +2979,12 @@ class QuotientElement:
         if type(self._S) is QuotientRing_ and _is_absolute_nf_element(o) and not _nf_base(self._S):
             # (Sage computes in K[X]/(f), which is not here: Q(a) or K(w) names the parent)
             return None
-        if _nowhere_in_common(self._S, o):
-            return None
+        if _nowhere_in_common(self._S, o) or type(o).__name__ == "_TowerPolynomial" and _another_variable(o, self._S._R):
+            return None  # (S(o) would read x of QQ['s']['x'] as this ring's variable)
         if type(o).__name__ == "Expression" and type(self) is QuotientElement:
             return None
-        if _parents._is_a(o, _parents._TOWER) and not _parents._is_a(self._p, _parents._TOWER) or _parents._is_a(o, _parents._OF_POLYNOMIALS) and _parents._over_symbols(o.parent()) and not _parents._over_symbols(self._p.parent()):
-            return None  # (a constant of QQ['s']['x'] or SR['x'] converts, but has no common parent with self)
+        if _parents._is_a(o, _parents._OF_POLYNOMIALS) and _parents._over_symbols(o.parent()) and not _parents._over_symbols(self._p.parent()):
+            return None  # (a constant of SR['x'] converts, but has no common parent with self)
         try:
             return self._S(o)
         except (TypeError, ValueError, ArithmeticError):

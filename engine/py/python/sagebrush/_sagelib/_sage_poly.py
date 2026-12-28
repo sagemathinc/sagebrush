@@ -235,7 +235,7 @@ class _Ring:
             x = x[0]
         if type(x) is not int and getattr(type(x), "__float__", None) is _parents._constant_float:
             if base and self._field:
-                raise NotImplementedError("QQ(x, base) for an element x of %s" % type(given).__name__)
+                raise TypeError("QQ(x, base) takes a string or a number, not %r" % type(given).__name__)
             x = _parents._constant_number(x)  # (through rings over other rings, QQ['s']['x'])
         if "base" in kw:
             # (QQ('10', base=2) and ZZ([1, 2], base=10), as Sage takes them)
