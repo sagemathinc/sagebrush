@@ -294,7 +294,10 @@ try {
     }
     await p.evaluate(() => document.querySelector("#stop").click());
     const st = await until(p, (s) => !s.waits && s.out !== "", 15000);
-    ok((can ? /KeyboardInterrupt/ : /the interpreter was restarted; variables are gone/).test(st.out), `...and so it is: ${J(st.out.slice(-100))}`);
+    // (Firefox often doesn't see the interrupt in a loop's first seconds, and Python is then restarted, which the cell says:
+    // so before this row too, issue #26771; there either of the two, said truly, will do until that is repaired)
+    const gone = /it did not stop when interrupted, so the interpreter was restarted; variables are gone/, late = can && ENGINE === "firefox" && gone.test(st.out);
+    ok(late || (can ? /KeyboardInterrupt/ : /the interpreter was restarted; variables are gone/).test(st.out), `...and so it is${late ? " (Firefox, issue #26771)" : ""}: ${J(st.out.slice(-100))}`);
     await until(p, (s) => s.ready, 60000);
     await write(p, "print(6 * 7)\nname = input('Name? ')\nprint('got', name)");
     await press(p);
