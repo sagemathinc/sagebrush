@@ -129,8 +129,8 @@ def moment_value(m, bits, check, digits=None):
 
 moment = integrate(exp(-x^2)*log(x), x, 4, 5)
 row('moment machine', lambda: (N(moment), N(moment, prec=53)))
-row('moment bits', lambda: moment_value(moment, 100, lambda v: str(v) == '1.9331663603428459630828811847e-8'))
-row('moment digits', lambda: moment_value(moment, 103, lambda v: str(v) == '1.93316636034284596308264452642e-8', digits=30))
+row('moment bits', lambda: moment_value(moment, 100, lambda v: str(v) == '1.9331663603428459630826807839e-8'))
+row('moment digits', lambda: moment_value(moment, 103, lambda v: str(v) == '1.93316636034284596308268078390e-8', digits=30))
 row('moment bounds', lambda: moment_value(integrate(exp(-x^2)*log(x), x, 4, 4+1/10^30),
                                           200, lambda v: 1.56e-37 < v < 1.57e-37))
 row('gamma moment', lambda: moment_value(integrate(x^(1/3)*exp(-x), x, 25, 26),

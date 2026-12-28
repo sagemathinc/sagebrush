@@ -2892,6 +2892,9 @@ class Expression:
         """The numerical value: an element of RR, or of CC if it is complex
         (or of RealField(prec), ComplexField(prec)).
 
+        More digits of an unevaluated integral are an estimate, not a proof: two quadratures with other nodes and at
+        another precision agree on them. If they don't, an error says so.
+
         EXAMPLES::
 
             sage: pi.n(), sqrt(2).n(), (1 + I).n(), exp(1).N()  # sagebrush only
@@ -2902,9 +2905,11 @@ class Expression:
             sage: m.n()
             1.93316631591500e-8
             sage: m.n(100)  # sagebrush only
+            1.9331663603428459630826807839e-8
+            sage: integrate(abs(x - 1/3), x, 0, 1, hold=True).n(100)  # sagebrush only
             Traceback (most recent call last):
             ...
-            NotImplementedError: cannot evaluate integrate(e^(-x^2)*log(x), x, 4, 5) at 100 bits...
+            NotImplementedError: cannot evaluate integrate(abs(x - 1/3), x, 0, 1) at 100 bits...
             sage: t = var('t'); (t + pi).n(100)  # sagebrush only
             t + 3.1415926535897932384626433833
         """
