@@ -62,6 +62,7 @@ export function swControlled() {
 // (one reference to the define, so the build writes the list once: a `typeof` guard is a second reference, and the
 // bundler writes the whole list at each; unbuilt, as the unit test imports it, the name is undefined and throws)
 let RUNNER_FETCH;
+// @ts-ignore (the build's name, no script's)
 try { RUNNER_FETCH = __SB_RUNNER_FETCH__; } catch { RUNNER_FETCH = { files: [], tzIndex: null, algosIndex: null }; }
 
 /** The zone data's index (web/tzdata-chunks.mts), read by a closed grammar: the set of its packs' paths

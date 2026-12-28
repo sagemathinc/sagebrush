@@ -116,6 +116,8 @@ export type NotebookChrome = {
   moved(): void;
   /** the kernel's own status ("loading…", "ready …", "error: …"), as WorkerKernel says it */
   kernelStatus(text: string): void;
+  /** …and where it runs, said while that's outside its frame (notebook/page-worker.js) */
+  watch(kernel: unknown): void;
   /** once the notebook is attached: the toolbar wired to it */
   wire(): void;
   /** the file has another name now (`history`: the key its TimeTravel is kept under then) */
@@ -449,7 +451,11 @@ export function notebookChrome(o: {
     const m = o.mod() ?? (await notebookModule());
     consoleP ??= consolePanel({
       parts: cparts, base: SITE.href,
-      kernel: () => new m.WorkerKernel({ createWorker: () => new Worker(new URL("sagebrush-worker.js", SITE), { type: "module", name: "sagebrush-console" }) }),
+      kernel: () => {
+        const k = new m.WorkerKernel({ createWorker: () => m.pageWorker(SITE, "sagebrush-console") });
+        m.pageWorkerLine(k, cparts.note!.parentElement!, cparts.note!.nextSibling);
+        return k;
+      },
       createNotebook: (root, opts) => m.createNotebook(root, { ...opts, assetBase: SITE.href, remotePictures: "click" }),
       mode: () => o.comp()?.mode ?? "python",
       announce: (t) => say(t, 2000),
@@ -801,6 +807,7 @@ export function notebookChrome(o: {
     mode: () => showMode(o.comp()?.mode ?? "python"),
     status: (t) => { kstatus = t; showWhere(); if (!kpop.hidden) drawPop(); },
     kernelStatus,
+    watch: (kernel) => { o.mod().pageWorkerLine(kernel, line, saved); },
     moved() {
       const here = runsIn() === "this browser";
       kready = kerror = "";

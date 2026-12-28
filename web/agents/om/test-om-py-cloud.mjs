@@ -1,4 +1,5 @@
 // ci: web-runner order=615 runner=bun
+// ci: web-runner order=615 env=FRAME=1 runner=bun
 // My files at /cloud in an open model's Python (om/py-cloud.ts, py-tools.ts, the shim's mediate() with roots, web/shims/fs.ts,
 // on the file channel, web/file-relay.ts): runPython with a worker thread that has the browser's own file shim and speaks
 // web/worker.ts's messages (its runs are JavaScript over the shim), and this thread answering as the page does, over a
@@ -19,7 +20,7 @@ const { KEPT_MAX, PyCloud, PY_READ_MAX, READ_KEPT } = await import("./py-cloud.t
 const { CLOUD_ROOT, MY_FILES_AT } = await import("../../workspace/cloud-at.ts");
 const { fileTools } = await import("./file-tools.ts");
 const { PAGE_READ_MAX } = await import("./read-format.ts");
-const { RELAY_HEADER, RELAY_STATUS } = await import("../../file-relay.ts");
+const { RELAY_HEADER, RELAY_STATUS, writeAnswer } = await import("../../file-relay.ts");
 
 let fails = 0, checks = 0;
 const ok = (c, what, detail) => { checks++; if (!c) { fails++; console.log("FAIL " + what + (detail !== undefined ? "  " + JSON.stringify(detail)?.slice(0, 900) : "")); } else console.log("ok   " + what); };
@@ -58,7 +59,17 @@ self.onmessage = async (ev) => {
 for (const ev of early.splice(0)) self.onmessage(ev);
 `);
 let worker = null, workers = 0;
-setPythonWorker(() => { workers++; return (worker = new Worker(wfile)); });
+// (FRAME=1: behind a stand-in for the runner's frame, which keeps a request's buffer and gives it the page's answer by
+// message, web/runner/index.html)
+const framed = (w) => {
+  let req = null, n = 0;
+  const f = { onmessage: null, onerror: null, terminate: () => w.terminate(), postMessage(d) { if (d?.fileAns === undefined) return w.postMessage(d); if (req?.id === d.fileAns) { const { buffer } = req; req = null; d = structuredClone(d); answered++; writeAnswer(buffer, d.status, d.bytes); } } };
+  w.onmessage = ({ data: d }) => { if (d.fileReq) { req = { id: ++n, buffer: d.buffer }; d = { ...d, buffer: null, fileId: req.id }; } f.onmessage?.({ data: d }); };
+  w.onerror = (e) => f.onerror?.(e);
+  return f;
+};
+let answered = 0;
+setPythonWorker(() => { workers++; worker = new Worker(wfile); return process.env.FRAME ? framed(worker) : worker; });
 
 // ---- a stand-in for this browser's location: files by path, writes on a sha, each change's author recorded
 function browserLoc(files = {}) {
@@ -297,6 +308,7 @@ const M = MY_FILES_AT;
   const err = "FileNotFoundError: [Errno 2] No such file or directory: 'host:/x.csv'";
   ok(hintFor(err, "browser:/Agents/c 1/", true).includes(`below ${M}/`) && !hintFor(err, "browser:/Agents/c 1/").includes(CLOUD_ROOT), "…and an error's hint too");
 }
+ok(process.env.FRAME ? answered > 100 : answered === 0, `the answers came ${process.env.FRAME ? "through the frame" : "in the requests' own buffers"}`, answered);
 setPythonWorker(null);
 worker?.terminate();
 rmSync(dir, { recursive: true, force: true });

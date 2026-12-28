@@ -1,5 +1,5 @@
 // A notebook artifact: a workspace .ipynb file shown and run in the artifact pane with the notebook component
-// (/sagebrush-notebook.js, loaded on first use; its kernel worker, /sagebrush-worker.js, only on the first Run).
+// (/sagebrush-notebook.js, loaded on first use; its interpreter, in its frame as on the notebook page, only on the first Run).
 // The artifacts plan (r2 + r2.1): only the person's Run runs code (the component is created non-reactive, the host
 // never calls applyEdits); the store is the notebook page's own IdbStore, bound to the document's ref, so a save
 // can never reach another document at the same path; under sync's journal, the page's own journal store, with its
@@ -141,7 +141,7 @@ function lazyKernel(mod: any, closing: () => boolean, cells: () => any[]) {
   // writes includes removals (also the old name of a renamed file). Only name the files left.
   const removed = new Set<string>();
   const k: any = new mod.WorkerKernel({
-    createWorker: () => new Worker(new URL("sagebrush-worker.js", SITE), { type: "module" }),
+    createWorker: () => mod.pageWorker(SITE),
     onMessage(m: any, worker: Worker) {
       if (worker !== k.worker) return;
       if (m.start) removed.clear();
@@ -926,6 +926,7 @@ export function mountNotebook(ws: Workspace, path: string, box: HTMLElement, ui:
     if (journal && !hdb) return fail("This browser saves notebooks through sync, which needs storage that isn't available here.");
     const k = (kernel = lazyKernel(mod, () => frozen || !alive, () => nb?.cells() ?? []));
     k.on?.("status", (t: string) => { chrome?.kernelStatus(String(t)); ui.kernel?.(); });
+    if (chrome) chrome.watch(k); else mod.pageWorkerLine(k, notice);
     // (images in its Markdown cells kept as workspace files, #1872: shown from the workspace, and a pasted or dropped
     //  one saved in this notebook's own folder, /Attachments/nb-<its ref>, as on the notebook page)
     const images = {

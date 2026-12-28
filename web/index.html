@@ -1267,7 +1267,7 @@ function makeKernel(owner) {
       const plain = () => (TAURI ? new NativeWorker(TAURI.core, { name, fallback: own }) : own());
       // (a sandbox this page has given up on isn't waited for again: the next interpreter, after a grant or a restart,
       // is what its fallback would have been, without first holding a run for it)
-      return LOCAL ? new RemoteWorker() : RUNNER && !runnerGaveUp ? new RunnerWorker("runner/", { name, fallback: () => ((runnerGaveUp = true), plain()) }) : plain();
+      return LOCAL ? new RemoteWorker() : RUNNER && !runnerGaveUp ? new RunnerWorker("runner/", { name, fallback: () => ((runnerGaveUp = true), plain()) }) : RUNNER ? Object.assign(plain(), { gaveUp: true }) : plain();
     },
     // the browser's files (and, in the app, the notebook's folder) for Python's open()
     // (a resumed session: the files it had, from the journal)

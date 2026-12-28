@@ -83,6 +83,13 @@ export function relayChannel(post: (m: unknown) => void, intr: Int32Array, slice
   };
 }
 
+/** The page's answer to `m`, a request `worker` posted: in its buffer, or to the runner's frame, which has the buffer. */
+export const answerTo = (m: { buffer?: SharedArrayBuffer | null; fileId?: number }, worker: { postMessage(m: unknown): void }) => (status: number, bytes: Uint8Array): void => {
+  if (m.buffer) writeAnswer(m.buffer, status, bytes);
+  // (a copy of these bytes alone: a message carries the whole buffer of a part of one)
+  else worker.postMessage({ fileAns: m.fileId, status, bytes: bytes.byteLength === bytes.buffer.byteLength ? bytes : bytes.slice() });
+};
+
 /**
  * The page's side of one answer, written into a request's buffer (the page for a plain worker, the runner's frame for
  * its own): `status` and `bytes` as above; an answer longer than the buffer's room is written as E2BIG.  True if the

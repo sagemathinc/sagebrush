@@ -1,7 +1,7 @@
 // run_python and search for the open models (the next UI's chats in this browser), ported from the prototype's
 // spike-local/tools.ts onto the production locations:
-//   - run_python runs Python on Sagebrush's own engine in this browser (sagebrush-worker.js, as a notebook runs it), in a
-//     Web Worker of its own made at the first run, Sage's functions in its namespace (one quiet run in Sage mode), the
+//   - run_python runs Python on Sagebrush's own engine in this browser, in the frame a notebook runs in
+//     (notebook/page-worker.js), its worker made at the first run, Sage's functions in its namespace (one quiet run in Sage mode), the
 //     model's code then run as plain Python (Python's / and **). At most RUN_MS a run, then interrupted (and the
 //     interpreter restarted if that doesn't stop it); Stop interrupts it too, and ends one still starting (START_MS at
 //     most) or waiting for another's. One run at a time in this page; its
@@ -18,7 +18,9 @@
 // notebook_check's code cells run here too (runCells): on a fresh interpreter of their own, in the notebook's language,
 // in a scratch folder, its files never saved.
 import { WorkerKernel } from "../../notebook/worker-kernel.js";
-import { RELAY_STATUS, writeAnswer } from "../../file-relay";
+import { pageWorker } from "../../notebook/page-worker.js";
+import { givenUp, PLAIN_LINE } from "../../notebook/runner-pill.js";
+import { answerTo, RELAY_STATUS } from "../../file-relay";
 import type { ToolOut, ToolSpec } from "./harness";
 import type { CellRun } from "./file-tools";
 import { searchFunctions } from "./search";
@@ -75,7 +77,7 @@ export type PyFolder = {
 };
 
 type Sink = { out: string; images: number; failed: { text: string; name: string; message: string } | null; wrote: Map<string, Uint8Array | null> | null };
-const defaultWorker = () => new Worker(new URL("../sagebrush-worker.js", import.meta.url), { type: "module", name: "sagebrush-agents-python" });
+const defaultWorker = () => pageWorker(new URL("../", import.meta.url), "sagebrush-agents-python") as unknown as Worker;
 let makeWorker: () => Worker = defaultWorker;
 /** A test's stand-in for the engine's worker (the same messages web/worker.ts speaks); none: the site's. */
 export function setPythonWorker(f: (() => Worker) | null) { makeWorker = f ?? defaultWorker; engine?.close(); engine = null; }
@@ -96,6 +98,8 @@ class Interp {
   /** the run's /cloud, and whether this interpreter asks for it (once it does, it does to its end) */
   cloud: PyCloud | null = null;
   asks = false;
+  /** …and it can't: it shares no memory with the page's frame (WebKit 27.2) */
+  shut = false;
   kernel() {
     if (this.k) return this.k;
     this.k = new (WorkerKernel as any)({
@@ -103,12 +107,14 @@ class Interp {
       // (every new interpreter, a restart's too: nothing of the page's files is there yet)
       onStart: () => { this.held.clear(); this.dir = ""; this.asks = false; },
       // (what Python wrote or deleted, while a run is in progress: kept for its end)
-      onMessage: (m: any) => {
+      onMessage: (m: any, w: Worker) => {
+        if (m?.liveRootsOn !== undefined) this.shut = !m.liveRootsOn;
         if (m?.liveRootsOn !== undefined || m?.fileTaken !== undefined) return true;
         // (a file below /cloud: answered whatever comes, as Python waits for it)
         if (m?.fileReq !== undefined) {
-          if (this.cloud) void this.cloud.answer(m);
-          else writeAnswer(m.buffer, RELAY_STATUS.ERROR, new TextEncoder().encode(JSON.stringify({ code: "EACCES", message: "the person's files aren't open to Python now" })));
+          const reply = answerTo(m, w);
+          if (this.cloud) void this.cloud.answer(m, reply);
+          else reply(RELAY_STATUS.ERROR, new TextEncoder().encode(JSON.stringify({ code: "EACCES", message: "the person's files aren't open to Python now" })));
           return true;
         }
         if (m?.fsChanged === undefined) return false;
@@ -149,7 +155,7 @@ class Interp {
       signal?.addEventListener("abort", onAbort);
       const q = () => {};
       k.execute(this.load === "python" || this.load === "sage" ? "pass" : "", { mode: this.load }, { start: q, out(t: string) { out += t; }, display: q, interact: q, clear: q,
-        done(_ms: number, o: { error?: boolean } = {}) { if (o.error) failed(); else end(null); }, stopped: failed, skipped: () => failed(), input: (_p: string, r: (s: null) => void) => r(null) });
+        done(_ms: number, o: { error?: boolean } = {}) { if (o.error) failed(); else end(null); }, stopped: failed, skipped: (o?: { note?: string }) => failed(o?.note), input: (_p: string, r: (s: null) => void) => r(null) });
     });
   }
   /** Runs `code`, at most `ms` once the interpreter has started (`startMs` for that): its output, figures and error. */
@@ -262,6 +268,8 @@ export function runPython(folder: PyFolder, code: string, signal?: AbortSignal, 
       saved.push(...c.saved); failed.push(...c.failed);
     }
     const text = [r.error ? hintFor(clip(r.text), folder.address, !!cloud) : clip(r.text),
+      givenUp(py.k?.worker) ? `[${PLAIN_LINE}]` : "",
+      cloud && py.shut ? `[the person's files aren't at ${CLOUD_ROOT} in this browser: use the read and write tools]` : "",
       saved.length ? `[saved: ${saved.join(", ")}]` : "",
       failed.length ? `[not saved: ${failed.join("; ")}]` : "",
       elsewhere.length ? `[not kept, outside your working folder: ${elsewhere.slice(0, 5).join(", ")}]` : "",

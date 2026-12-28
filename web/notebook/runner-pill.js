@@ -2,6 +2,8 @@
 
 /** The one line shown while an interpreter runs in a plain worker because the sandbox's page couldn't be had. */
 export const PLAIN_LINE = 'Running without the sandbox (offline)';
+/** Whether `worker` is there in the sandbox's place: a RunnerWorker's plain worker (`inner`), or one made after it (`gaveUp`). */
+export const givenUp = (worker) => !!worker && (!!worker.gaveUp || (!!worker.frame && !!worker.inner));
 
 /** That line, before `before` in `mount` (else fixed at the page's corner): out of the flow, so nothing moves for it. */
 function plainLine(mount, before) {
@@ -18,9 +20,8 @@ function plainLine(mount, before) {
 export function createRunnerPill({ mount = document.body, before = null, enabled = new URLSearchParams(location.search).get('runner-info') === '1' } = {}) {
   const show = plainLine(mount, before), pill = enabled ? createPill(mount) : null, observed = new Map();
   const refresh = () => {
-    // (a RunnerWorker's `inner` is the plain worker it was given up for)
     const plain = [...observed].filter(([kernel, sandboxed]) => kernel.ready && kernel.worker && !sandboxed(kernel.worker));
-    show(plain.some(([kernel]) => !!(kernel.worker.raw ?? kernel.worker).frame && !!(kernel.worker.raw ?? kernel.worker).inner));
+    show(plain.some(([kernel]) => givenUp(kernel.worker.raw ?? kernel.worker)));
     pill?.(plain.length > 0);
   };
   return {
