@@ -1290,11 +1290,11 @@ export const TOLD = (() => {
   return l;
 })();
 /** (`every`: each so many of the pairs; of those of a first sync, all in which a file only takes the name that another is about
- *  to come to, and fewer of the others. `only`: the stories so called) */
+ *  to come to, and fewer of the others. `only`: the stories so called, ", closed" added where its page is) */
 export const moments = async (M, every = 1, { part = 0, parts = 1, all = null, only = null, seed = 0 } = {}) => {
   let runs = 0, both = 0, at = 0;
   for (const [what, st, to, how] of TOLD) {
-    if (at++ % parts !== part || (only && !only.test(what))) continue;
+    if (at++ % parts !== part || (only && !only.test(how.closed ? what + ", closed" : what))) continue;
     const { n } = await one(M, tell(st, -1, -1, to, how)), few = every === 1 ? 1 : how.own || how.closed ? every * 100 : every;
     for (let i = 0; i < n; i++) for (let j = i; j < n + (how.closed ? 0 : 4); j++) {
       const taken = how.own && how.back && !how.closed && !to && !st.gone && j === n;
