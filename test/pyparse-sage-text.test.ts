@@ -84,7 +84,7 @@ test("the text means what lowerSage makes", () => {
     // (on purpose: f"{2^2=}" shows its text, which is Sage's here; f(x,) and f(x,y,) have var("x,") and var("x,y,"))
     if (r.options.file || r.options.do_time || r.options.numeric_literals === false || /=\}|^f\([^()]*,\s*\)/.test(r.input)) continue;
     const input = r.options.ignore_prompts ? r.input.replace(/^(sage:|>>>)\s*/, "") : r.input;
-    const want = tree(() => lowerSage(parseSage(input, "exec", { implicit: r.options.implicit })));
+    const want = tree(() => lowerSage(parseSage(input, "exec", { implicit: r.options.implicit, file: r.options.file })));
     if (want === null) continue;
     n++;
     const got = text(r.input, r.options), t = tree(() => parse(got));
@@ -129,7 +129,7 @@ test("words in any order: never refused, and always an end", () => {
     for (let j = 1 + r(12); j > 0; j--) src += words[r(words.length)] + (r(3) === 0 ? " " : "");
     const options = { implicit: [0, 0, 5, 10][r(4)], do_time: r(4) === 0, file: r(4) === 0 };
     try {
-      const got = text(src, options), want = tree(() => lowerSage(parseSage(src, "exec", { implicit: options.implicit })));
+      const got = text(src, options), want = tree(() => lowerSage(parseSage(src, "exec", { implicit: options.implicit, file: options.file })));
       if (want === null || options.do_time || options.file || /=\s*\}|,\s*\)/.test(src)) continue;
       const t = tree(() => parse(got)), d = t === null ? "no Python" : differ(want, t);
       if (d !== null) failures.push(`${show([options, src])} ${show(got)}: ${d}`);

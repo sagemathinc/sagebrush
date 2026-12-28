@@ -28,14 +28,26 @@ const utf8 = new TextEncoder();
 const RAW = /(?<!\w|(?<!\.)\.|[\d.][eE][+-])(?:0[xX][\da-fA-F_]+|0[oO][0-7_]+|0[bB][01_]+|\d[\d_]*)[rR](?!\w)/g;
 
 /** Where the raw integers of Sage source (3r, a Python int) end: line and column, as the tree has them.  The tree shows 3 for
- *  3 and for 3r.  One that stands in a string or a comment is no node of the tree, so it may be among them. */
-export function rawIntegers(source: string): Set<string> {
+ *  3 and for 3r.  One that stands in a string or a comment is no node of the tree, so it may be among them.  The integers
+ *  of a t-string's fields are Python's too. */
+export function rawIntegers(source: string, tree?: any): Set<string> {
   const ends = new Set<string>();
   let line = 1, start = source.charCodeAt(0) === 0xfeff ? 1 : 0;
   for (const m of source.matchAll(RAW)) {
     const end = m.index + m[0].length;
     for (let i; (i = source.indexOf("\n", start)) !== -1 && i < end; start = i + 1) line++;
     ends.add(`${line}:${utf8.encode(source.slice(start, end)).length}`); // (columns count bytes, as in Python's ast)
+  }
+  if (tree && /t[rR]?["']/i.test(source)) {
+    const todo: [any, boolean][] = [[tree, false]];
+    for (let next; (next = todo.pop()); ) {
+      const [n, field] = next;
+      if (Array.isArray(n)) for (const x of n) todo.push([x, field]);
+      else if (n && typeof n === "object") {
+        if (field && n._type === "Constant" && typeof n.value === "bigint") ends.add(`${n.end_lineno}:${n.end_col_offset}`);
+        for (const k of Object.keys(n)) if (typeof n[k] === "object") todo.push([n[k], field || n._type === "TemplateStr"]);
+      }
+    }
   }
   return ends;
 }
