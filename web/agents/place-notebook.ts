@@ -464,8 +464,7 @@ export function mountPlaceNotebook(o: {
       if (!code && (opts as { cell?: string })?.cell === undefined && (!k.worker || k.worker.dead || k.worker.asleep)) return sink?.done?.(0);
       const { cell, mode } = (opts ?? {}) as { cell?: string; mode?: string };
       // (a run of the page before, or one after it, that its kernel took with it: never run anew in another)
-      // An emptied cell still has an id and may have a run to take back. Only a cleanup has no cell.
-      if (resumed && cell) {
+      if (resumed && cell && code) {
         const { w, cells } = resumed;
         if ((cells.delete(cell) && !w.goesOn(cell)) || k.worker !== w || w.dead) return sink?.stopped?.(`\n${w.why || "Not run: run it again."}\n`);
       }
@@ -478,7 +477,7 @@ export function mountPlaceNotebook(o: {
         ran.delete(cell); saveRan();
         sink.done = (ms: number, info: any) => { endedHere.add(cell); if (w === k.worker) { if (info?.error) ran.delete(cell); else ran.set(cell, mark); } return done.call(sink, ms, info); };
       }
-      if (onHost && cell) {
+      if (onHost && cell && code) {
         const c = comp.cells().find((x: any) => x.id === cell);
         cellOf.set(k.nextId, cell);
         about.set(k.nextId, { text: textMark(mode ?? "", c?.ranText ?? c?.ta.value ?? code), book: pressed ? (pressedBook ||= book(mode ?? "", pressed)) : book(mode ?? "", comp.seenNow()) });
@@ -592,9 +591,8 @@ export function mountPlaceNotebook(o: {
       if (!mine.length) return;
       resumed = going;
       // (one whose text isn't what runs there: what it shows is the other text's, so it's stale once it ends)
-      const changed = () => mine.filter((r) => r.text !== textMark(comp.mode, cells.get(r.cell).ta.value)).map((r) => r.cell);
-      void comp.runCells(mine.map((r) => r.cell), { goesOn: { readers: !changed().length && mine.every((r) => r.book === now) } }).then(() => {
-        const other = changed();
+      const other = mine.filter((r) => r.text !== textMark(comp.mode, cells.get(r.cell).ta.value)).map((r) => r.cell);
+      void comp.runCells(mine.map((r) => r.cell), { goesOn: { readers: !other.length && mine.every((r) => r.book === now) } }).then(() => {
         for (const id of other) { ran.delete(id); k.ran?.delete(id); k.reactive?.staleFromElsewhere(id); }
         if (other.length) saveRan();
       }).finally(() => { if (resumed === going) resumed = null; w.only(new Set()); });

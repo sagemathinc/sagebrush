@@ -399,13 +399,13 @@ test("a change from elsewhere, held: nothing runs, what it affects is stale till
 });
 
 // (a notebook whose cells another program can write: `write`, or with `other` false the person)
-const shared = async (codes: string[], fresh?: Set<string>) => {
+const shared = async (codes: string[]) => {
   const nb = notebook(codes), theirs = new WeakSet<object>();
   nb.r.budget = Infinity;
   nb.r.host.elsewhere = (v) => theirs.has(v);
   const write = (i: number, code: string, other = true) => { const v = { text: code }; if (other) theirs.add(v); nb.r.host.cells()[i] = { ...nb.r.host.cells()[i], code, version: v }; };
   codes.forEach((c, i) => write(i, c, false));
-  await nb.r.load({ fresh });
+  await nb.r.load();
   const note = (id: string) => { const s = nb.states.get(id); return s?.state === "stale" ? s.note : undefined; };
   return { ...nb, write, note };
 };
@@ -560,52 +560,6 @@ test("runs an earlier page began, gone on with: nothing they need runs again, an
   assert.deepEqual([rep.ran, [...nb.r.stale].sort()], [["c1"], ["c0", "c2"]]);
   // (and the next Run is as any other)
   assert.deepEqual((await nb.r.run(["c2"])).ran.sort(), ["c0", "c1", "c2"]);
-});
-
-test("a file update while reattaching a running cell still delivers that run, without running its readers", async () => {
-  const nb = await shared(["a = 1", "b = a"]);
-  const attached: string[] = [];
-  nb.r.host.execute = async (id, code) => { attached.push(id + ": " + code); return { ok: true, ms: 1 }; };
-  const back = nb.r.run(["c0"], { goesOn: { readers: true } });
-  nb.write(0, "a = 9");
-  await back;
-  assert.deepEqual(attached, ["c0: a = 1"]);
-  assert.ok(nb.r.stale.has("c1"));
-});
-
-test("a reader replaced while reconnecting stays stale on a later Run of its writer", async () => {
-  const nb = await shared(["x = 1; print(x)", "print(x + 1)"]);
-  const sent: string[] = [];
-  nb.r.host.execute = async (_id, code) => { sent.push(code); return { ok: true, ms: 1 }; };
-  const back = nb.r.run(["c0"], { goesOn: { readers: true } });
-  nb.write(1, "print(88)");
-  await back;
-  assert.deepEqual(sent, ["x = 1; print(x)"]);
-  await nb.r.run(["c0"]);
-  assert.deepEqual(sent, ["x = 1; print(x)", "x = 1; print(x)"]);
-  assert.ok(nb.r.stale.has("c1"));
-  await nb.r.run(["c1"]);
-  assert.equal(sent.at(-1), "print(88)");
-});
-
-for (const ended of [false, true]) test("a definition edited while reconnecting runs on the next Run" + (ended ? " after the old kernel ended" : ""), async () => {
-  const read = ended ? "print(x)" : 'print(x if "x" in globals() else 0)';
-  const nb = await shared(["x = 1", read], new Set(["c0"]));
-  const sent: string[] = [];
-  nb.r.host.execute = async (_id, code) => {
-    sent.push(code);
-    if (ended && sent.length === 1) nb.r.restarted();
-    return { ok: true, ms: 1 };
-  };
-  const back = nb.r.run(["c1"], { goesOn: { readers: true } });
-  nb.write(0, "x = 2");
-  await back;
-  // A disconnected kernel can't answer a request to forget x before the old run is reclaimed.
-  if (ended) assert.deepEqual(nb.log, []);
-  // The page offers edits whose current text the scheduler hasn't submitted.
-  const pending = nb.r.submitted("c0") === "x = 2" ? [] : ["c0"];
-  await nb.r.run(["c1"], { pending });
-  assert.deepEqual(sent, [read, "x = 2", read]);
 });
 
 test("what a waiting Run leaves alone is decided once: no later round runs it, nothing else is touched", async () => {

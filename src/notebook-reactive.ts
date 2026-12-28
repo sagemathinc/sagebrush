@@ -1223,23 +1223,9 @@ export class Reactive {
     // (a person's consent: checked first, before anything is registered; the host keeps its state)
     this.consent = consent;
     if (consent !== undefined) this.host.consent?.("beforeRegistration", consent);
-    let cells = this.host.cells();
+    const cells = this.host.cells();
     const present = new Set(cells.map((c) => c.id));
     ids = ids.filter((id) => present.has(id));
-    // Reconnecting to a host run shows what was already running. A file update while this waited
-    // must neither cancel that connection nor start any readers on the strength of the old run.
-    if (this.goesOn && seen) {
-      const before = seen;
-      if (cells.length !== before.size || cells.some((c) => !before.has(c.id) || before.get(c.id)?.version !== c.version)) {
-        this.goesOn.readers = false;
-        // Only readers of the old run wait for their own Run. A changed definition above it
-        // must stay unsubmitted until the next Run can actually execute it.
-        const readers = this.graph.closure(ids, { inclusive: false, invalidation: false });
-        for (const c of cells) if (readers.has(c.id) && before.get(c.id)?.version !== c.version) this.waitsForRun.add(c.id);
-        cells = cells.map((c) => ids.includes(c.id) ? { ...c, ...before.get(c.id) } : c);
-      }
-      seen = undefined;
-    }
     // (never-run cells the cells run need, by their text now: submitted with them, so that they run first; so is a
     // "changed" one, whatever way they need it: a name it defines or changes in place, a file, an output)
     let waiting = [...this.byHand(cells)].filter(([, why]) => why === "changed").map(([id]) => id);
