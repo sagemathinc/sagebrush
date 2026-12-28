@@ -24,6 +24,7 @@ Sagebrush notebooks are **reactive, but they are not marimo**: in Python and Sag
 
 ## Using the page
 
+- On sagebrush.space, `/` is the home page: your files, notebooks, documents and chats with agents, open side by side. The notebook page described here, with its menus, its WebMCP tools and links that carry a notebook, is `/notebook`; `/#z=`, `/?open=` and the like lead there. Elsewhere (the command line's page) it is `/`.
 - Cells run in a Web Worker in the visitor's browser; variables persist between cells. The Console (an interactive prompt in the ⋯ menu) is a separate, fresh session: it doesn't see the notebook's variables.
 - Cells are code or Markdown (text with headings, lists, tables, links, images and LaTeX math `$...$`/`$$...$$`, rendered with KaTeX), as in Jupyter; the WebMCP tool `add_markdown` adds one.
 - The ⋯ menu's **Help** group contains Keyboard shortcuts, How cells run, Notebook tips, About Sagebrush, llms.txt (for agents) and Support.
