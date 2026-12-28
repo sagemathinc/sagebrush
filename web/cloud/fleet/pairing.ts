@@ -18,6 +18,7 @@ import { ATTEST_SKEW_S, verifyAttestation } from "./attestation.ts";
 import { ATTEST_AUD_REQUIRED, attestKeysFor } from "./attest-keys.ts";
 import { attestationSpent, attestedPairStmts, bucket, type D1 } from "./store.ts";
 import { reauthCovers, type PersonDeps, type PersonSession } from "./person.ts";
+import { freshRefusal, requireFresh, sensitiveAction } from "../auth/sensitive.ts";
 
 /** A pairing's life: the person must approve within it (the approval's own life, schemas §4). */
 export const PAIRING_LIFE_MS = 10 * 60_000;
@@ -86,7 +87,7 @@ const RESERVED_NAMES = new Set(["own", "con", "prn", "aux", "nul", ...Array.from
 const ACCOUNT = /^[A-Za-z0-9_-]{1,64}$/;
 const CODE_ALPHABET = "abcdefghijklmnopqrstuvwxyz234567";
 const STATUS: Readonly<Record<string, number>> = Object.freeze({
-  bad_form: 400, bad_audience: 401, clock_skew: 401, bad_signature: 401, unauthenticated: 401, stale_auth: 401, stale_generation: 409,
+  bad_form: 400, bad_audience: 401, clock_skew: 401, bad_signature: 401, unauthenticated: 401, stale_generation: 409,
   not_granted: 403, signer_required: 403, approval_mismatch: 403, approval_stale: 403, device_unknown: 403, device_removed: 403, device_tier: 403,
   attestation_invalid: 403, attestation_used: 409,
   not_found: 404, no_fleet: 404, replay: 409, approval_used: 409, in_progress: 409, chain_fork: 409, limit: 413, rate: 429,
@@ -102,6 +103,9 @@ const unconfigured = (env: Record<string, unknown>, names: readonly string[]): R
   return missing.length ? new Response(null, { status: 503, headers: { "cache-control": "no-store", "fleet-unconfigured": missing.join(",") } }) : null;
 };
 const utf8 = new TextEncoder(), utf8d = new TextDecoder("utf-8", { fatal: true });
+/** The approving sign-in isn't this session's own, or its grant has ended: the sensitive actions' one refusal. */
+class Stale extends Error {}
+const stale = (): never => { throw new Stale(); };
 class Refused extends Error { constructor(readonly code: string, readonly extra: Record<string, unknown> = {}) { super(code); } }
 const no = (code: string, extra?: Record<string, unknown>): never => { throw new Refused(code, extra); };
 const codeOf = (e: unknown) => { const c = (e as { code?: unknown })?.code; return typeof c === "string" ? c : null; };
@@ -146,9 +150,12 @@ export async function handlePairing(req: Request, url: URL, env: Env, getCore: (
     if (s.kind === "unavailable") return bare(503);
     if (s.kind !== "ok") return refusal("unauthenticated");
     if (!ACCOUNT.test(s.account)) return bare(500);
+    const old = requireFresh(req.method, path, s, now());
+    if (old) return old;
     if (path === LOOKUP) return await lookup(db, core, codeKey, now, s.account, (req.headers.get("cf-connecting-ip") ?? "unknown").slice(0, 64), body);
     return await approve(db, core, aud, now, hooks, s.account, s.reauthMs, s.freshUntil ?? null, body, { codeKey, issuer: env.WORKOS_ISSUER ?? null, identity: s.identity ?? null });
   } catch (e) {
+    if (e instanceof Stale) return freshRefusal(sensitiveAction("POST", APPROVE)!);
     if (e instanceof Refused) return refusal(e.code, e.extra);
     const code = codeOf(e);
     if (code && Object.hasOwn(STATUS, code)) return refusal(code, code === "clock_skew" ? { now_ms: now() } : {});
@@ -382,7 +389,7 @@ async function approve(db: D1, core: PairingCore, aud: string, now: () => number
   const a = await core.verifyApproval(approvalBytes, { aud, fleet, chain: chain!.state, now: t, checkAuthTime: false, current: null, used: (id: string) => spent.has(id), expect });
   // (the checks' own sample decides first: a sign-in outside this session's grant, or ahead of the skew, is refused here,
   //  before anything else is read; the claim below checks it again at its own fresh sample)
-  if (!reauthCovers(reauthMs, freshUntil, a.auth_time_ms, t)) no("stale_auth");
+  if (!reauthCovers(reauthMs, freshUntil, a.auth_time_ms, t)) stale();
   // (an approval names the chain it was made on: never one ahead of this fleet's head; an older one still counts, as the
   //  device must count at the head too and the approval lives at most 10 minutes; SEC, #6740)
   if (!(Number.isSafeInteger(a.chain_seq) && a.chain_seq <= chain!.head.seq)) no("approval_stale");
@@ -424,7 +431,7 @@ async function approve(db: D1, core: PairingCore, aud: string, now: () => number
   // (and its sign-in is this request session's own re-authentication, within the session's own grant (fresh_until, as
   // stored: End now ends it), as for a chain append: the approval's signed auth_time alone could claim a fresh sign-in
   // under a session that last signed in long ago, or under another session)
-  if (!reauthCovers(reauthMs, freshUntil, a.auth_time_ms, tc)) no("stale_auth");
+  if (!reauthCovers(reauthMs, freshUntil, a.auth_time_ms, tc)) stale();
   // (an attested approve's attestation is still within its life at this same fresh sample, as the approval and the
   //  sign-in are: verified at t above, it may have run out during the reads since. Nothing is written yet)
   if (attested && attested.exp_s + ATTEST_SKEW_S <= Math.floor(tc / 1000)) no("attestation_invalid", { reason: "expired" });

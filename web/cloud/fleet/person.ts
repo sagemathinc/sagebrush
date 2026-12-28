@@ -22,8 +22,8 @@
 // The write gate (signer-session-gate-d1.md §3): the chain append is the signer origin's alone. It runs only under the
 // deps shareSession makes for the site's SignerGate (a 'signer' session; PersonDeps.signedWrites); on the public path it is 403 signer_required
 // before the session, the rate or the body is read. Reads stay on both origins.
-import { FRESH_MAX_MS } from "../auth/fresh-grant.ts";
-import { appendChainEntry, applyGrant, AUTH_MAX_AGE_MS, AUTH_SKEW_MS, type WriterCore } from "./writers.ts";
+import { freshCovers, freshRefusal, requireFresh, sensitiveAction } from "../auth/sensitive.ts";
+import { appendChainEntry, applyGrant, AUTH_MAX_AGE_MS, type WriterCore } from "./writers.ts";
 import { bucket, candidatesRow, chainEntries, chainPage, hostCertBytes, type D1 } from "./store.ts";
 import { sessionResult, type Ctx, type ShareEnv } from "../share/server.ts";
 import { isSignerContext, signerOf, type SignerContext } from "../share/signer.ts";
@@ -103,7 +103,7 @@ const CANDIDATES = /^\/api\/fleet\/v1\/hosts\/([^/]+)\/candidates$/;
 const ACCOUNT = /^[A-Za-z0-9_-]{1,64}$/;
 const COUNT = /^(0|[1-9][0-9]{0,15})$/;
 const STATUS: Readonly<Record<string, number>> = Object.freeze({
-  bad_form: 400, bad_audience: 401, bad_signature: 401, unauthenticated: 401, stale_auth: 401, not_granted: 403, signer_required: 403, device_unknown: 403,
+  bad_form: 400, bad_audience: 401, bad_signature: 401, unauthenticated: 401, not_granted: 403, signer_required: 403, device_unknown: 403,
   device_removed: 403, device_tier: 403, recovery_key_mismatch: 403, not_found: 404, no_fleet: 404, chain_fork: 409, session_changed: 409, limit: 413, rate: 429,
   stale_generation: 409, host_revoked: 409, grant_expired: 400,
 });
@@ -146,6 +146,12 @@ export async function handlePerson(req: Request, url: URL, env: PersonEnv, getCo
   const core = getCore();
   if (!(await bucket(db, `fleet-read:${s.account}`, PERSON_RATE.limit, PERSON_RATE.windowMs, Date.now(), core.newId())))
     return refusal("rate", { retry_after_s: Math.ceil(PERSON_RATE.windowMs / 1000) });
+  // (a write names the session it was signed for: the account and the reauth_ms the page read from GET /session. Either
+  //  missing, or not this request's own session, is session_changed: another sign-in replaced the one the page signed
+  //  under, in this browser or by another tab. Then the gate, before the body or any fleet row is read)
+  if (write && s.reauthMs !== null && (req.headers.get("x-fleet-expect-account") !== s.account || req.headers.get("x-fleet-expect-reauth-ms") !== String(s.reauthMs))) return refusal("session_changed");
+  const stale = requireFresh(req.method, path, s, Date.now());
+  if (stale) return stale;
   if (write && !grantPost) return append(req, core, db, env.FLEET_AUD, s.account, s.reauthMs, s.freshUntil ?? null);
   // (the page's re-authentication state: Approve and every signed write need a re-authentication within fresh_ms)
   if (path === SESSION) {
@@ -186,11 +192,6 @@ async function chain(core: PersonCore, db: D1, fleet: string, url: URL): Promise
 
 /** POST /chain: one entry, appended under this account (a genesis binds the fleet to it, §1). */
 async function append(req: Request, core: PersonCore, db: D1, aud: string, account: string, reauthMs: number | null, freshUntil: number | null): Promise<Response> {
-  // (the page names the session it signed for: the account and the reauth_ms it read from GET /session. Either missing,
-  //  or not this request's own session, is session_changed before the body is read: another sign-in replaced the one
-  //  the page signed under, in this browser or by another tab)
-  if (reauthMs === null) return refusal("stale_auth");
-  if (req.headers.get("x-fleet-expect-account") !== account || req.headers.get("x-fleet-expect-reauth-ms") !== String(reauthMs)) return refusal("session_changed");
   // (the body is one device-chain entry, so it is capped at that type's maximum, not SIGNED_MAX: a key-heavy 1 MB body
   //  costs about 200 ms to parse, and no valid entry needs more than CHAIN_ENTRY_MAX)
   const max = core.CHAIN_ENTRY_MAX ?? core.SIGNED_MAX;
@@ -204,7 +205,7 @@ async function append(req: Request, core: PersonCore, db: D1, aud: string, accou
     const now = Date.now();
     // (the session's own grant, checked here, unconditionally, right before the write: the core's fixed-age check of
     //  the signed value is then off for this one path, sessionChecked)
-    if (!reauthCovers(reauthMs, freshUntil, authTime as number, now)) return refusal("stale_auth");
+    if (!reauthCovers(reauthMs, freshUntil, authTime as number, now)) return freshRefusal(sensitiveAction("POST", CHAIN)!);
     const r = await appendChainEntry(db, core, { fleet, aud, bytes: body, now, account, sessionChecked: true });
     return "ok" in r ? json(200, { seq: r.seq }) : refusal(r.refused);
   } catch (e) {
@@ -226,8 +227,6 @@ async function append(req: Request, core: PersonCore, db: D1, aud: string, accou
  * batch; the host reads it with GET /host/grant.
  */
 async function postGrant(req: Request, core: PersonCore, db: D1, aud: string, fleet: string, host: string, account: string, reauthMs: number | null, freshUntil: number | null): Promise<Response> {
-  if (reauthMs === null) return refusal("stale_auth");
-  if (req.headers.get("x-fleet-expect-account") !== account || req.headers.get("x-fleet-expect-reauth-ms") !== String(reauthMs)) return refusal("session_changed");
   if (!core.isId(host)) return refusal("not_found");
   const body = await readBody(req, GRANT_POST_MAX, APPEND_READ_MS);
   if (body === null) return bare(408);
@@ -241,7 +240,7 @@ async function postGrant(req: Request, core: PersonCore, db: D1, aud: string, fl
       || !Array.isArray(g.subscriptions) || g.subscriptions.length !== 0) return refusal("not_granted");
     if (!Number.isSafeInteger(g.auth_time_ms)) return refusal("bad_form");
     const now = Date.now();
-    if (!reauthCovers(reauthMs, freshUntil, g.auth_time_ms as number, now)) return refusal("stale_auth");
+    if (!reauthCovers(reauthMs, freshUntil, g.auth_time_ms as number, now)) return freshRefusal(sensitiveAction("POST", `${HOSTS}/${host}/grants`)!);
     // (an engine-only grant never replaces one that lists agents: it would retire them, and they come only through the
     //  app's grants with their transfers. Such a host keeps its grant; the engine is turned on by the app's next one)
     const cur = await db.prepare("SELECT bytes FROM fleet_grants WHERE fleet = ?1 AND host = ?2 ORDER BY gen DESC LIMIT 1").bind(fleet, host).first<{ bytes: string }>();
@@ -262,15 +261,14 @@ async function postGrant(req: Request, core: PersonCore, db: D1, aud: string, fl
  * The entry's signed sign-in time IS this session's own re-authentication (re-auth d2 §4; fresh-auth r1.2 §2): the
  * session has one (sessions.reauth_ms) and a grant from it (sessions.fresh_until, set by the server at the callback from
  * the sign-in's own method, never from a request), the grant hasn't ended and is at most FRESH_MAX_MS long, the sign-in
- * isn't more than AUTH_SKEW_MS ahead, and the entry's auth_time_ms is exactly it (the app signs the reauth_ms it reads from
+ * isn't more than FRESH_SKEW_MS ahead, and the entry's auth_time_ms is exactly it (the app signs the reauth_ms it reads from
  * GET /session). Exact equality binds an entry to this one sign-in: one made for another sign-in, even of the same
  * account, can't be posted under this one. This replaces the core's fixed-age check of the signed value on the service's
- * own paths (sessionChecked), and is stronger: it is this session's.
+ * own paths (sessionChecked), and is stronger: it is this session's. The router's gate (requireFresh) has already refused a
+ * session with no grant; this runs right at the write, where the signed value is known.
  */
 export function reauthCovers(reauthMs: number | null, freshUntil: number | null, authTimeMs: number, now: number): boolean {
-  if (reauthMs === null || !Number.isSafeInteger(reauthMs) || freshUntil === null || !Number.isSafeInteger(freshUntil)) return false;
-  if (freshUntil > reauthMs + FRESH_MAX_MS || !(now <= freshUntil && reauthMs <= now + AUTH_SKEW_MS)) return false;
-  return authTimeMs === reauthMs;
+  return freshCovers({ reauthMs, freshUntil }, now) && authTimeMs === reauthMs;
 }
 
 /**

@@ -88,7 +88,7 @@ try {
   const files = await call(s, "GET", `/api/cloud/v1/volumes/${made.vid}/keys`, undefined, auth);
   ok(made.status === 201 && files.status === 200 && files.keys?.length === 0, `a volume is made with no key file (${made.status} ${J(files.keys)})`);
   const db = await drive.mf.getD1Database("SHARE_DB", "sync");
-  const age = (ms) => db.prepare("UPDATE sessions SET reauth_ms = reauth_ms - ?2 WHERE token_hash = ?1").bind(createHash("sha256").update(s.split("=")[1]).digest("hex"), ms).run();
+  const age = (ms) => db.prepare("UPDATE sessions SET reauth_ms = reauth_ms - ?2, fresh_until = fresh_until - ?2 WHERE token_hash = ?1").bind(createHash("sha256").update(s.split("=")[1]).digest("hex"), ms).run();
 
   // ---- the volume's key in the chain
   const store = async (vid) => {

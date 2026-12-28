@@ -58,7 +58,7 @@ const cookieOf = (r) => (r.headers.getSetCookie?.() ?? []).map((c) => c.split(";
 async function sessionFor(m, d, account, ago = 0) {
   const r = await fetchAt(m, "/auth/dev", { method: "POST", headers: { "content-type": "application/json", origin: SITE }, body: JSON.stringify({ token: "dev-token", account_id: account }) });
   const c = cookieOf(r);
-  await d.prepare("UPDATE sessions SET reauth_ms = ?2 WHERE token_hash = ?1").bind(sha(c.slice(c.indexOf("=") + 1)), ago === null ? null : Date.now() - ago).run();
+  await d.prepare("UPDATE sessions SET reauth_ms = ?2, fresh_until = ?2 + 900000 WHERE token_hash = ?1").bind(sha(c.slice(c.indexOf("=") + 1)), ago === null ? null : Date.now() - ago).run();
   return c;
 }
 const post = (m, path, cookie, body, headers = {}) => {
@@ -122,9 +122,11 @@ const admin = await sessionFor(mf, db, ADMIN, 1000);
   const never = await sessionFor(mf, db, ADMIN, null);
   const r3 = await post(mf, "/api/admin/grants", never, g());
   const b3 = await body(r3);
-  ok(r3.status === 403 && JSON.stringify(b3) === JSON.stringify(b2), `A3 an admin's session never re-authenticated: 403, the very same answer as A2's (${r3.status})`);
+  const plain = await post(mf, "/api/admin/grants", await sessionFor(mf, db, USER, null), g());
+  ok(r3.status === 401 && b3?.error === "fresh_auth_required" && b3.action === "admin.grants" && b3.max_age_ms === 300_000, `A3 an admin's session never re-authenticated: 401 fresh_auth_required (${r3.status})`, b3);
+  ok(plain.status === 401 && JSON.stringify(await body(plain)) === JSON.stringify(b3), `A3 and an account that isn't an admin's gets the very same answer: nothing about who is one (${plain.status})`);
   const stale = await sessionFor(mf, db, ADMIN, 301_000);
-  ok((await post(mf, "/api/admin/grants", stale, g())).status === 403, "A4 an admin re-authenticated 301 s ago: 403");
+  ok((await post(mf, "/api/admin/grants", stale, g())).status === 401, "A4 an admin re-authenticated 301 s ago, inside a 15-minute grant: 401");
   const fresh = await sessionFor(mf, db, ADMIN, 295_000);
   const r5 = await post(mf, "/api/admin/grants", fresh, g());
   ok(r5.status === 201, `A4 control: 295 s ago: made (${r5.status})`);
@@ -331,7 +333,7 @@ const admin = await sessionFor(mf, db, ADMIN, 1000);
   const ADMINX = "afafafaf-afaf-4faf-8faf-afafafafafaf";
   await db.prepare("INSERT OR IGNORE INTO accounts (account_id, created, last_login) VALUES (?1, 1, 1)").bind(ADMINX).run();
   // (the session the checks saw, then deleted, as the admin's purge deletes it in its first batch)
-  const deps = { session: async () => ({ kind: "ok", id: ADMINX, session: "f".repeat(64), reauthMs: Date.now() }), now: () => Date.now(), sha256Hex: async (x) => sha(x), sameSite: () => true };
+  const deps = { session: async () => ({ kind: "ok", id: ADMINX, session: "f".repeat(64), reauthMs: Date.now(), freshUntil: Date.now() + 900_000 }), now: () => Date.now(), sha256Hex: async (x) => sha(x), sameSite: () => true };
   const call = (path, body) => G.handleGrantsAdmin(new Request(SITE + path, { method: "POST", headers: { "content-type": "application/json", "content-length": String(JSON.stringify(body).length) }, body: JSON.stringify(body) }), new URL(SITE + path), db, ADMINX, deps);
   const rid = reqId();
   const r1 = await call("/api/admin/grants", { request_id: rid, account_id: USER, storage_bytes: GiB, valid_until: until(3) });
@@ -346,7 +348,7 @@ const admin = await sessionFor(mf, db, ADMIN, 1000);
   const live = await sessionFor(mf, db, ADMINX, 1000);
   const liveHash = sha(live.slice(live.indexOf("=") + 1));
   const purgeNow = async () => { await db.prepare("DELETE FROM sessions WHERE token_hash = ?1").bind(liveHash).run(); };
-  const racing = { ...deps, session: async () => ({ kind: "ok", id: ADMINX, session: liveHash, reauthMs: Date.now() }), beforeWrite: purgeNow };
+  const racing = { ...deps, session: async () => ({ kind: "ok", id: ADMINX, session: liveHash, reauthMs: Date.now(), freshUntil: Date.now() + 900_000 }), beforeWrite: purgeNow };
   const callR = (path, b) => G.handleGrantsAdmin(new Request(SITE + path, { method: "POST", headers: { "content-type": "application/json", "content-length": String(JSON.stringify(b).length) }, body: JSON.stringify(b) }), new URL(SITE + path), db, ADMINX, racing);
   const rid3 = reqId();
   const r3 = await callR("/api/admin/grants", { request_id: rid3, account_id: USER, storage_bytes: GiB, valid_until: until(3) });
@@ -354,7 +356,7 @@ const admin = await sessionFor(mf, db, ADMIN, 1000);
   ok(r3.status === 401 && g3 === 0, `F3 the admin's session deleted between the rate write and the grant's write: 401, no grant (${r3.status})`, { g3 });
   const live2 = await sessionFor(mf, db, ADMINX, 1000);
   const liveHash2 = sha(live2.slice(live2.indexOf("=") + 1));
-  const racing2 = { ...racing, session: async () => ({ kind: "ok", id: ADMINX, session: liveHash2, reauthMs: Date.now() }), beforeWrite: async () => { await db.prepare("DELETE FROM sessions WHERE token_hash = ?1").bind(liveHash2).run(); } };
+  const racing2 = { ...racing, session: async () => ({ kind: "ok", id: ADMINX, session: liveHash2, reauthMs: Date.now(), freshUntil: Date.now() + 900_000 }), beforeWrite: async () => { await db.prepare("DELETE FROM sessions WHERE token_hash = ?1").bind(liveHash2).run(); } };
   const r4 = await G.handleGrantsAdmin(new Request(SITE + `/api/admin/grants/${target.grant.id}/revoke`, { method: "POST", headers: { "content-type": "application/json", "content-length": "16" }, body: JSON.stringify({ reason: "late" }) }), new URL(SITE + `/api/admin/grants/${target.grant.id}/revoke`), db, ADMINX, racing2);
   const after4 = await db.prepare("SELECT revoked_at FROM grants WHERE id = ?1").bind(target.grant.id).first();
   ok(r4.status === 401 && after4.revoked_at === null, `F4 the admin's session deleted just before a revocation's write: 401, the grant unrevoked (${r4.status})`, after4);
@@ -380,7 +382,7 @@ const admin = await sessionFor(mf, db, ADMIN, 1000);
   const live = await sessionFor(mf, db, ADMINR, 1000);
   const h = sha(live.slice(live.indexOf("=") + 1));
   const expire = async () => { await db.prepare("UPDATE sessions SET expires = ?2 WHERE token_hash = ?1").bind(h, nowS() - 1).run(); };
-  const deps = { session: async () => ({ kind: "ok", id: ADMINR, session: h, reauthMs: Date.now() }), now: () => Date.now(), sha256Hex: async (x) => sha(x), sameSite: () => true, beforeWrite: expire };
+  const deps = { session: async () => ({ kind: "ok", id: ADMINR, session: h, reauthMs: Date.now(), freshUntil: Date.now() + 900_000 }), now: () => Date.now(), sha256Hex: async (x) => sha(x), sameSite: () => true, beforeWrite: expire };
   const callD = (path, b, d = deps) => G.handleGrantsAdmin(new Request(SITE + path, { method: "POST", headers: { "content-type": "application/json", "content-length": String(JSON.stringify(b).length) }, body: JSON.stringify(b) }), new URL(SITE + path), db, ` ${ADMINR} `, d);
   const rid = reqId();
   const r1 = await callD("/api/admin/grants", { request_id: rid, account_id: USER, storage_bytes: GiB, valid_until: until(3) });
@@ -390,7 +392,7 @@ const admin = await sessionFor(mf, db, ADMIN, 1000);
   //  it ends just before the write; the fence reads the clock at the write itself)
   const live2 = await sessionFor(mf, db, ADMINR, 1000);
   const h2 = sha(live2.slice(live2.indexOf("=") + 1));
-  const inFlight = { ...deps, session: async () => ({ kind: "ok", id: ADMINR, session: h2, reauthMs: Date.now() }), now: () => Date.now() - 5000,
+  const inFlight = { ...deps, session: async () => ({ kind: "ok", id: ADMINR, session: h2, reauthMs: Date.now(), freshUntil: Date.now() + 900_000 }), now: () => Date.now() - 5000,
     beforeWrite: async () => { await db.prepare("UPDATE sessions SET expires = ?2 WHERE token_hash = ?1").bind(h2, nowS() - 1).run(); } };
   const rid2 = reqId();
   const r1b = await callD("/api/admin/grants", { request_id: rid2, account_id: USER, storage_bytes: GiB, valid_until: until(3) }, inFlight);
@@ -400,7 +402,7 @@ const admin = await sessionFor(mf, db, ADMIN, 1000);
   const victim = await body(await post(mf, "/api/admin/grants", t4, { request_id: reqId(), account_id: USER, storage_bytes: GiB, valid_until: until(3) }));
   const live3 = await sessionFor(mf, db, ADMINR, 1000);
   const h3 = sha(live3.slice(live3.indexOf("=") + 1));
-  const inFlightR = { ...inFlight, session: async () => ({ kind: "ok", id: ADMINR, session: h3, reauthMs: Date.now() }),
+  const inFlightR = { ...inFlight, session: async () => ({ kind: "ok", id: ADMINR, session: h3, reauthMs: Date.now(), freshUntil: Date.now() + 900_000 }),
     beforeWrite: async () => { await db.prepare("UPDATE sessions SET expires = ?2 WHERE token_hash = ?1").bind(h3, nowS() - 1).run(); } };
   const r1c = await callD(`/api/admin/grants/${victim.grant.id}/revoke`, { reason: "late" }, inFlightR);
   const v = await db.prepare("SELECT revoked_at, (SELECT COUNT(*) FROM grant_audit WHERE grant_id = ?1 AND action = 'revoke') a FROM grants WHERE id = ?1").bind(victim.grant.id).first();
@@ -412,7 +414,7 @@ const admin = await sessionFor(mf, db, ADMIN, 1000);
   // (the session ends right after the revocation's own batch, the second one: the first is the rate's)
   let batches = 0, batched = false;
   const endsAfter = { prepare: (q) => db.prepare(q), batch: async (st) => { const r = await db.batch(st); if (++batches === 2) { batched = true; await db.prepare("UPDATE sessions SET expires = ?2 WHERE token_hash = ?1").bind(h4, nowS() - 1).run(); } return r; } };
-  const depsAfter = { ...deps, beforeWrite: undefined, session: async () => ({ kind: "ok", id: ADMINR, session: h4, reauthMs: Date.now() }) };
+  const depsAfter = { ...deps, beforeWrite: undefined, session: async () => ({ kind: "ok", id: ADMINR, session: h4, reauthMs: Date.now(), freshUntil: Date.now() + 900_000 }) };
   const p2 = `/api/admin/grants/${victim2.grant.id}/revoke`;
   const r1d = await G.handleGrantsAdmin(new Request(SITE + p2, { method: "POST", headers: { "content-type": "application/json", "content-length": "16" }, body: JSON.stringify({ reason: "late" }) }), new URL(SITE + p2), endsAfter, ` ${ADMINR} `, depsAfter);
   const v2 = await db.prepare("SELECT revoked_at, (SELECT COUNT(*) FROM grant_audit WHERE grant_id = ?1 AND action = 'revoke') a FROM grants WHERE id = ?1").bind(victim2.grant.id).first();
