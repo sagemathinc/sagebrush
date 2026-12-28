@@ -72,6 +72,11 @@
   "owner": "Sage-mode polynomials (roots and radicals)",
   "reason": "an unsupported kind of ring, not a cap"
  },
+ "lib/_sage_nthroot.py :: dense_root :: raise NotImplementedError(\"whether this polynomial is a %s power is not decided over the rounded fractions of %r\" #0": {
+  "class": "coverage",
+  "owner": "Sage-mode polynomials (roots and radicals)",
+  "reason": "rounded fractions aren't reduced, so equality with a power isn't seen; not a cap"
+ },
  "lib/_sage_nthroot.py :: ideal_radical :: raise NotImplementedError(\"radical for an ideal over %r is not available in sagebrush yet\" % (R._base,)) #0": {
   "class": "coverage",
   "owner": "Sage-mode polynomials (roots and radicals)",

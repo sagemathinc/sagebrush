@@ -926,6 +926,12 @@ class _SeriesPolynomial(_TowerPolynomial):
             return type(self)(self._ring, [self._ring._base(self[0] ** n)])
         return super().__pow__(n)
 
+    def __invert__(self):
+        """1/self, the fraction: over Laurent series 1/(1 + t) keeps its denominator, which has no end."""
+        if not self:
+            raise ZeroDivisionError("division by zero")
+        return _frac.FractionFieldElement(self._ring(1), self, False)
+
     def monic(self):
         return self / self.leading_coefficient()
 

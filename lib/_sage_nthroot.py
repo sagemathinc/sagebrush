@@ -319,7 +319,14 @@ def dense_root(f, n):
         w = K(1) if c == 1 else c.nth_root(n)
         r = r * (w / next(c for c in r.list() if c))
     else:
-        r = _from_one(R, mpoly_root(_one_variable(f), n))
+        try:
+            r = _from_one(R, mpoly_root(_one_variable(f), n))
+        except ValueError:
+            if type(K).__name__ == "_FractionField" and not K.is_exact():
+                # (1/s and s/s^2 are two fractions there, so a square need not be seen)
+                raise NotImplementedError("whether this polynomial is a %s power is not decided over the rounded fractions of %r"
+                                          % (_ordinal(n), K)) from None
+            raise
         if f.degree() > 0 or _ring_kind(K) not in ("real", "complex"):
             return r
     # (over RR 2.0 has no square root: that of 1.4142135623731 is another number)

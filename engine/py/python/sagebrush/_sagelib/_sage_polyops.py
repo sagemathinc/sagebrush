@@ -27,10 +27,33 @@ def _is_unit(f):
         others.remove(c) if c else None
         return gcd(c, n) == 1 and all(pow(x, n.bit_length(), n) == 0 for x in others)
     if not f.is_constant():
-        return False
+        return _is_nested_unit(f)
     if B is _sa().ZZ:
         return c == 1 or c == -1
     return bool(c) if getattr(B, "_symbolic_ring", False) or B.is_field() else bool(c.is_unit())
+
+
+def _is_nested_unit(f):
+    """Whether f, a polynomial over polynomials that isn't constant, is a unit: over Zmod(n), n composite, as in
+    _is_unit in all variables together."""
+    import _parents
+    K = f.base_ring()
+    while type(K).__name__.startswith(("PolynomialRing", "MPolynomialRing", "_TowerRing")):
+        K = K.base_ring()
+    if type(K).__name__ != "IntegerModRing_" or K.is_field():
+        return False
+    n, todo, c, others = int(K.characteristic()), [(f, True)], 0, []
+    while todo:
+        g, constant = todo.pop()
+        if not _parents._is_a(g, _parents._POLYNOMIALS):
+            if constant:
+                c = int(g)
+            else:
+                others.append(int(g))
+            continue
+        terms = g.dict().items() if hasattr(g, "dict") else enumerate(g.list())
+        todo += [(a, constant and not any(e if isinstance(e, tuple) else (e,))) for e, a in terms]
+    return gcd(c, n) == 1 and all(pow(x, n.bit_length(), n) == 0 for x in others)
 
 
 # ---- the operands' common ring
