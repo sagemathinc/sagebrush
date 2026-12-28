@@ -1,4 +1,4 @@
-// ci: web-hosts.1 order=63 runner=bun chrome
+// ci: web-artifacts-files.1 order=19 runner=bun chrome
 // The ways to a host dying under the person's hands (page/host-way.ts, host-live.ts, hostlink/direct.ts), in headless
 // Chromium against the assembled host and a relay that is 100 ms away each way:
 //   - a message sent as the direct connection is killed, or goes silent, or the relay's is cut, time and again: the host
