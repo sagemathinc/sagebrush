@@ -203,6 +203,11 @@ test("scipy.linalg.lu of an integer matrix in Fortran order: P L U is the matrix
   assert.equal(run("import numpy as np\nfrom scipy.linalg import lu\nA = np.asfortranarray([[20, 3], [7, 25]])\np, l, u = lu(A)\nprint(abs(p @ l @ u - A).max().round(9))"), "0.0");
 });
 
+test("np.einsum of a matrix in three dimensions, and in a dtype of the other byte order", () => {
+  // (NumPy 2.5.1: [[1, 4], [9, 16]] and -939524096)
+  assert.equal(run("import numpy as np\nm = np.matrix([[1, 2], [3, 4]])\nprint(np.einsum('ij,jk->ijk', m, m, optimize=True).tolist())\nprint(np.einsum('i->', np.array([100, 100], np.int8), dtype='>i4'))"), "[[[1, 2], [6, 8]], [[3, 6], [12, 16]]]\n200");
+});
+
 test("NumPy functions that give a wrong value for a numpy.matrix: the ndarray's value", () => {
   const of = (e: string) => run(`import numpy as np\nm = np.matrix([[1, 2], [3, 4]])\nprint(np.asarray(${e}).tolist())`);
   assert.equal(of("np.median(m)"), "2.5"); // (NumPy 2.5.1: [[1.0, 2.0, 3.0, 4.0]])

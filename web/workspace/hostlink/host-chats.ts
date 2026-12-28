@@ -737,7 +737,10 @@ export class HostChats {
     if (this.client.dated) await Promise.race([read, new Promise((f) => setTimeout(f, 2000))]);
     const t = this.convs.get(p.conversation)?.thread, e = this.logged(p) && this.entry(p);
     if (!t || !e) return !t && this.chats.some((c) => c.id === p.conversation && c.running) ? "begun" : "ran";
-    const runs = runningTurn(t, "agent"), its = p.steer ? runs : t.entries.slice(t.entries.indexOf(e)).find((x) => x.kind === "turn");
+    const runs = runningTurn(t, "agent");
+    // (its host said which turn has it: guidance too, which may have waited for a later one than it was for)
+    if (e.in_turn) return runs?.turn_id === e.in_turn ? "begun" : "ran";
+    const its = p.steer ? runs : t.entries.slice(t.entries.indexOf(e)).find((x) => x.kind === "turn");
     // (none after it yet: about to be)
     return (p.steer ? runs && runs.turn_id === p.turn : !its || its === runs) ? "begun" : "ran";
   }
@@ -920,10 +923,12 @@ export class HostChats {
         if (!u || u.marker) break;
         if (p.state === "delivered") {
           u.mode = "steer"; u.receipt = "delivered"; delete u.settled;
+          if (typeof p.turn_id === "string") u.in_turn = p.turn_id;
           // (it went into the running turn: shown there, where it went in, before what the agent says after it)
           const turn = runningTurn(t);
           if (turn && !turn.parts.some((x) => x.kind === "steer" && x.id === u.id)) turn.parts.push({ kind: "steer", id: u.id });
         } else if (p.state === "queued") {
+          delete u.in_turn;
           // (its turn was over before the agent had it: it isn't in that one, and waits below it)
           for (const x of t.entries) if (x.kind === "turn" && x.parts.some((q) => q.kind === "steer" && q.id === u.id)) x.parts = x.parts.filter((q) => !(q.kind === "steer" && q.id === u.id));
           // (its host is about to update: it begins on it after)
@@ -963,6 +968,7 @@ export class HostChats {
           // (what waited for this turn runs in it: messages queued behind the last one, and steers it queued. What it doesn't
           //  name goes on waiting: a command has a turn of its own)
           const its = Array.isArray(p.messages) ? p.messages : null;
+          if (its) for (const x of t.entries) if (x.kind === "user" && its.includes(x.id)) x.in_turn = p.turn_id;
           for (const x of t.entries) if (x.kind === "user" && (!its || its.includes(x.id)) && (x.mode === "queued" || (x.mode === "steer" && x.receipt === "queued"))) { x.mode = "sent"; delete x.receipt; delete x.receipt_reason; }
         }
         // (one taken for unfinished that goes on after all)
