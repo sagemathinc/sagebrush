@@ -395,19 +395,27 @@ const STALL_GUARD = "a fetch that hangs is stopped, so that checkout tries again
     const step = (env) => spawnSync("bash", ["-e", "-c", short], { env: { PATH, RUNNER_TEMP: d, ...env }, encoding: "utf8", timeout: 20000 });
     assert.ok(step({}).status === 0 && !existsSync(join(d, "stall-guard")), "without GITHUB_PATH (ci-local) git stays as it is");
     writeFileSync(path, "");
-    assert.equal(step({ GITHUB_PATH: path }).status, 0);
-    const first = readFileSync(path, "utf8").trim(), git = (...args) => spawnSync("git", args, { env: { PATH: `${first}:${PATH}` }, encoding: "utf8", timeout: 20000 });
-    const fetch = ["-c", "protocol.version=2", "fetch", "a b"], said = "[-c][protocol.version=2][fetch][a b]\n";
-    let r = git("log", "a b", "");
-    assert.deepEqual([r.status, r.stdout], [7, "[log][a b][]\n"], "any other command: the real git's, with its arguments and its exit status");
-    r = git(...fetch);
-    assert.deepEqual([r.status, r.stdout, /no end after 150 s, stopped/.test(r.stderr)], [124, said, true], "a fetch that hangs is stopped and fails, so that checkout tries again");
-    r = git(...fetch);
-    assert.deepEqual([r.status, r.stdout, r.stderr], [128, said, ""], "a fetch that fails keeps its exit status");
-    r = git(...fetch);
-    assert.deepEqual([r.status, r.stdout], [0, said]);
-    assert.equal(readlinkSync(join(first, "git")), join(d, "bin", "git"), "after a fetch that worked, git is the real one");
-    n += 9;
+    const none = spawnSync("bash", ["-e", "-c", `PATH='${join(d, "bin")}'\n${short}`], { env: { PATH, RUNNER_TEMP: d, GITHUB_PATH: path }, encoding: "utf8", timeout: 20000 });
+    assert.ok(none.status === 0 && /git stays as it is/.test(none.stdout) && !existsSync(join(d, "stall-guard")) && readFileSync(path, "utf8") === "", "without a timeout command (macOS) git stays as it is");
+    n += 3;
+    // (the rest runs the timeout command, which a Mac may not have; GitHub's runners must)
+    const timed = spawnSync("sh", ["-c", "command -v timeout"], { env: { PATH } }).status === 0;
+    assert.ok(timed || !process.env.GITHUB_ACTIONS, "a CI runner has the timeout command");
+    if (timed) {
+      assert.equal(step({ GITHUB_PATH: path }).status, 0);
+      const first = readFileSync(path, "utf8").trim(), git = (...args) => spawnSync("git", args, { env: { PATH: `${first}:${PATH}` }, encoding: "utf8", timeout: 20000 });
+      const fetch = ["-c", "protocol.version=2", "fetch", "a b"], said = "[-c][protocol.version=2][fetch][a b]\n";
+      let r = git("log", "a b", "");
+      assert.deepEqual([r.status, r.stdout], [7, "[log][a b][]\n"], "any other command: the real git's, with its arguments and its exit status");
+      r = git(...fetch);
+      assert.deepEqual([r.status, r.stdout, /no end after 150 s, stopped/.test(r.stderr)], [124, said, true], "a fetch that hangs is stopped and fails, so that checkout tries again");
+      r = git(...fetch);
+      assert.deepEqual([r.status, r.stdout, r.stderr], [128, said, ""], "a fetch that fails keeps its exit status");
+      r = git(...fetch);
+      assert.deepEqual([r.status, r.stdout], [0, said]);
+      assert.equal(readlinkSync(join(first, "git")), join(d, "bin", "git"), "after a fetch that worked, git is the real one");
+      n += 7;
+    }
   } finally {
     rmSync(d, { recursive: true, force: true });
   }
