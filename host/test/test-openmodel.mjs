@@ -431,11 +431,30 @@ await part("steers after failure", async () => {
       const unread = events(l).filter((e) => e.state === "unread").map((e) => e.id);
       ok(unread.join() === "A,B", "the person's and the other agent's corrections return in send order", unread);
       save("completed");
-      H.stop();
       reply = async (messages, res) => {
         orders.push(messages.map((m) => textOf(m.content)).join("\n").match(/Change-\w/g)?.join() ?? "");
         res.writeHead(200, { "Content-Type": "text/event-stream" }).end(await sse({ text: "Done." }).text());
       };
+      // A later answer moves the session on. Reopening must not write new
+      // started receipts for the corrections, or act on old hosts' late ones.
+      orders.length = 0;
+      H.chats.send(id, { id: "next", text: "Change-N" });
+      await until(() => !H.chats.busy(), 15_000);
+      const starts = () => events(H.chats.get(id)).filter((e) => e.state === "started" && ["A", "B"].includes(e.id));
+      const receipts = starts();
+      H.stop();
+      H = startHost({ ...opts, dir });
+      await until(() => !H.chats.busy(), 15_000);
+      ok(receipts.length === 2 && starts().length === 2, "reopening keeps the two original started receipts", starts());
+      for (const r of receipts) H.chats.get(id).append("chat.receipt", r);
+      H.stop();
+      H = startHost({ ...opts, dir });
+      await until(() => !H.chats.busy(), 15_000);
+      H.chats.send(id, { id: "later", text: "Change-L" });
+      await until(() => !H.chats.busy(), 15_000);
+      ok(orders.join("|") === "Change-A,Change-B,Change-N|Change-A,Change-B,Change-N,Change-L",
+        "two restarts after a later answer leave the recovered corrections in their original turn", orders);
+      H.stop();
       for (const at of ["started", "turn_started", "turn_info", "request", "session", "completed"]) {
         if (!copies.has(at)) { ok(false, "copied after " + at); continue; }
         orders.length = 0;

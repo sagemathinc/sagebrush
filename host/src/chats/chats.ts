@@ -410,7 +410,7 @@ export class Chats {
               // (unsaid: its receipt wasn't written. One that ran: given again, for the program its first turn had wasn't there)
               // (another host's: that its agent is given it is a receipt of its own)
               if (x?.away) { if (!x.given && x.s !== "dropped") { x.unsaid = x.s === "waiting" || x.turn !== turn; x.s = "unsettled"; x.at = e.t; x.turn = said.get(m)!.turn = turn; turns.set(turn, [...(turns.get(turn) ?? []).filter((y) => y !== m), m]); } }
-              else if (x && (x.s === "ran" || !x.host && (x.s === "waiting" || x.s === "unsettled"))) { x.unsaid = x.s === "waiting" || x.turn !== turn; x.s = "ran"; x.at = e.t; said.get(m)!.turn = turn; }
+              else if (x && (x.s === "ran" || !x.host && (x.s === "waiting" || x.s === "unsettled"))) { x.unsaid = x.s === "waiting" || said.get(m)!.turn !== turn; x.s = "ran"; x.at = e.t; said.get(m)!.turn = turn; }
             }
           } else if (cut?.turn === turn) { if (ev?.type === "turn_finished") cut = null; else { cut.more = true; if (ev?.type === "turn_error") { cut.why = true; if (ev.code === CUT_OFF.code) halted = turn; } } }
           if (turn === starting && ev && (WORK.has(ev.type) || ev.type === "turn_error" || ev.type === "turn_finished")) starting = undefined;
@@ -467,6 +467,9 @@ export class Chats {
           if (e.params.state === "dropped" && e.params.reason === "withdrawn") this.keepOut(l.meta.id, id);
           if (!state.has(id)) continue;
           const r = state.get(id)!, st = e.params.state;
+          // A host can fill in a started receipt long after the turn finished.
+          // If the message already belongs to that turn, this isn't a new opening.
+          const previous = said.get(id)!.turn;
           if (st === "started" && typeof e.params.turn_id === "string") said.get(id)!.turn = e.params.turn_id;
           // (its turn began; that it was given is a receipt of its own, before or after this one)
           if (r.away && st === "started") { r.unsaid = false; if (r.s !== "ran" && r.s !== "dropped") { r.s = "unsettled"; r.turn = String(e.params.turn_id); turns.set(r.turn, [...(turns.get(r.turn) ?? []).filter((y) => y !== id), id]); } continue; }
@@ -479,7 +482,7 @@ export class Chats {
           if (st === "delivered" && !r.host && l.meta.agent === "open") r.front = true;
           if (st === "delivered" && l.meta.agent === "open" && said.get(id)!.p.author === "person") corrections.add(id);
           if (st === "unread" && r.front && r.unread === e.params.turn_id) r.s = "waiting";
-          if (st === "started" && r.front && typeof e.params.turn_id === "string" && e.params.turn_id !== began) {
+          if (st === "started" && r.front && typeof e.params.turn_id === "string" && e.params.turn_id !== began && e.params.turn_id !== previous) {
             if (starting !== e.params.turn_id) opening.clear();
             starting = e.params.turn_id;
             opening.set(id, opening.size);
