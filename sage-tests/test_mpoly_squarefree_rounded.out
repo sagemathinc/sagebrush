@@ -37,3 +37,7 @@ ArithmeticError factorization of 0 is not defined
 [False, False, False, False, False, False, False] [True, True, True, True]
 [False, False, True]
 ['refused', 'refused']
+[True, True, True, True, True]
+True False
+True True
+True

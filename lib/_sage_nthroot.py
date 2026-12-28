@@ -502,8 +502,10 @@ def _on_a_line(f, p, random):
                 raise ZeroDivisionError
             return a / b, r / b.abs() + u * a.abs() / b.abs() ** 2, s / b.abs() + v * a.abs() / b.abs() ** 2
         if K is innermost(K):
-            z = C(c)
-            return z, z.abs() if any(not _shows_no_rounding(q, p) for q in _exact_numbers([c])[1]) else z.abs() * 0, z.abs()
+            # (the number as it is stored: C(c) refuses a decimal literal after x + 0 or x * 1)
+            _, (q,), back = _exact_numbers([c])
+            z = back(C, q)
+            return z, z.abs() * 0 if _shows_no_rounding(q, p) else z.abs(), z.abs()
         at = layer_points.setdefault(id(K), [point() for _ in range(K.ngens())])
         total = C(0), C(0).abs(), C(0).abs()
         for e, a in c.dict().items() if type(c).__name__ == "MPolynomial" else [((i,), a) for i, a in enumerate(c.list()) if a]:

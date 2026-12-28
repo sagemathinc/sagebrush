@@ -51,3 +51,11 @@ print([value(f) for f in (s*(x + RR(2).sqrt()*y)^2, (x + y/(s + 0.7) + 1)^2*(x +
 # where the rounding of the coefficients can hide a square factor, neither is said
 x, y = RR['x,y'].gens()
 print([value(f) for f in (prod(x - i for i in range(1, 26))*(y + 1), (x + 0.3*y + 1)^20*(x - y))])
+# a constant term that is a decimal times 1 or plus 0
+R.<x,y> = RR[]
+print([(x^2 + 1.1*x*y + y^2 + c).is_squarefree() for c in (0.1*1, 0.1 + 0, sum([0.1]), RR(0.1)*1, -(0.1*1))])
+print(R({(2,0): 0.1*1, (0,1): 1.5 + 0}).is_squarefree(), ((x + 0.3*y + 0.1*1)^2).is_squarefree())
+R.<x,y> = CC[]
+print((x^2 + 1.1*x*y + y^2 + 0.1*1).is_squarefree(), (x^2 + y^2 + (0.1*1)*I).is_squarefree())
+R.<x,y> = Frac(RR['s'])[]
+print((x^2 + 1.1*x*y + y^2 + 0.1*1).is_squarefree())
