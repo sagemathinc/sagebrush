@@ -35,6 +35,7 @@ const CATALOGUE = { data: [
   { id: "tiny/agent-1b", name: "Tiny: Agent 1B", context_length: 32768, pricing: { prompt: "0.00000002", completion: "0.00000004" }, supported_parameters: ["tools", "stop"], is_open_weight: true, created: 1766000000 },
   { id: "tiny/agent-1b:batch", name: "Tiny: Agent 1B (batch)", context_length: 32768, pricing: { prompt: "0.00000001", completion: "0.00000002" }, supported_parameters: ["tools"], is_open_weight: true, created: 1766000001 },
   { id: "open/coder-7b", name: "Open: Coder 7B", context_length: 65536, pricing: { prompt: "0.0000001", completion: "0.0000002" }, supported_parameters: ["tools", "stop"], is_open_weight: true, created: 1760000000 },
+  { id: "tiny/gift-1b:free", name: "Tiny: Gift 1B (free)", context_length: 32768, pricing: { prompt: "0", completion: "0" }, supported_parameters: ["tools", "stop"], is_open_weight: true, created: 1750000000 },
 ] };
 const chunk = (delta, extra = {}) => `data: ${JSON.stringify({ id: "sb", object: "chat.completion.chunk", model: "stand-in", choices: [{ index: 0, delta, finish_reason: null }], ...extra })}\n\n`;
 const stub = createServer((req, res) => {
@@ -387,6 +388,27 @@ try {
   await ev(`(document.querySelector('.om-dlg .om-use')?.click(), true)`); await sleep(200); room.push(await ev(`!document.querySelector('.om-dlg')`)); await full(false); await mark("ada"); const r3 = await row();
   ok("OM-key-forget", r3 === "false,false,true" && !(await ev(`Object.values(localStorage).some((v) => v.includes(${JSON.stringify(OLD)}))`)) && !/left/.test(await ev(`document.querySelector('#agent-opts').innerText`)), "forgotten with a full storage: it's gone for good, and what was left of it with it", r3);
   ok("OM-key-room", /^This browser's storage is full, so the key is kept until this tab closes\.$/.test(room[0]) && /^Key kept until this tab closes/.test(room[1]) && room[2] === true, "a key to be remembered, with no room for it: said, and then used", room);
+
+  // (a key typed signed out and kept in this tab only; then somebody signs in, in another tab)
+  const popover = async () => { await click("#who"); await until(`!document.getElementById('who-info').hidden`); await click("#who-info .om-who-use, #who-info .om-who-change"); await until(`!!document.querySelector('.om-dlg .om-item')`); };
+  await open("&ui=next", `localStorage.setItem('test-me', ''); localStorage.setItem('sb-open-model-openrouter', ${JSON.stringify(`${STUB}/api/v1`)});`);
+  const TAB = "sk-fake-for-this-tab-0123456789"; await popover(); await click(".om-dlg .om-key-row input[type=checkbox]"); await fill(".om-key", TAB); await click(`.om-dlg .om-item[data-id="tiny/agent-1b"]`); await click(".om-dlg .om-use"); await until(`!document.querySelector('.om-dlg')`);
+  await say("nobody here", `/hello: nobody here/.test(document.getElementById('log').innerText) && document.querySelector('#stop').hidden`); const t0 = withKey(TAB), stored = await ev(`Object.values(localStorage).some((v) => v.includes('${TAB}'))`);
+  await other("ada"); const q = await until(ASKS, 6000).catch(notYet) ? await ev(`document.querySelector('dialog.sb-mkeys').innerText`) : ""; if (q) await press("dialog.sb-mkeys .sb-yes"); await until(`!(${ASKS})`); await sleep(300); const t1 = withKey(TAB);
+  await say("ada has it", `/ada has it/.test(document.getElementById('log').innerText) && document.querySelector('#stop').hidden`);
+  ok("OM-key-tab", t0 > 0 && !stored && /^Is this key yours\?/.test(q) && withKey(TAB) > t1 && !(await ev(`Object.values(localStorage).some((v) => v.includes('${TAB}'))`)), "a key kept in this tab only: whoever signs in is asked about it too; it's theirs then, still in this tab only", { t0, stored, q, after: withKey(TAB) - t1 });
+
+  // (leave to train on the prompts: "always", with no room to keep that; then one chat, two accounts, each its own answer)
+  const FREE = "tiny/gift-1b:free", ALWAYS = "sb-open-model-allow-always-v2", trains = () => seen.filter((x) => x.method === "POST" && x.url.endsWith("/chat/completions")).map((x) => JSON.parse(x.body).provider?.data_collection).at(-1);
+  await mark("ada"); await ev(`(() => { ${two} return true; })()`); await mark("ada"); await popover(); await click(".om-dlg .om-free-only"); await until(`!!document.querySelector('.om-dlg .om-item[data-id="${FREE}"]')`); await click(`.om-dlg .om-item[data-id="${FREE}"]`);
+  await full(true); await click(".om-dlg .om-train-model"); await sleep(200); const noRoom = [await ev(`document.querySelector('.om-dlg .om-train-full')?.innerText ?? ''`), await shows(".om-dlg .om-train-full"), await ev(`document.querySelector('.om-dlg .om-chosen')?.textContent ?? ''`), await ev(`localStorage.getItem('${ALWAYS}')`)];
+  await ev(`(document.querySelector('.om-dlg .om-use')?.click(), true)`); await until(`!document.querySelector('.om-dlg')`); await full(false);
+  ok("OM-train-room", noRoom[0] === "This browser's storage is full, so this model is allowed for this chat only." && noRoom[1] && /allowed for this chat\)$/.test(noRoom[2]) && noRoom[3] === null, "\"Always allow this model\" with no room to keep it: said, and then used, for this chat", noRoom);
+  let nth = 0; const BTN = (t) => `[...document.querySelectorAll('#log button')].find((b) => b.textContent.trim() === ${JSON.stringify(t)} && b.getClientRects().length)`;
+  const turn = async (answer) => { const words = `message ${++nth}.`, over = `document.querySelector('#stop').hidden && document.getElementById('log').innerText.includes('hello: ${words}')`; await say(words); await until(`!!(${BTN("Don't allow")}) || (${over})`); const asked = await ev(`!!(${BTN("Don't allow")})`); if (asked) await ev(`(${BTN(answer ?? "Don't allow")}.click(), true)`); await until(over); await sleep(500); return `${asked ? "asked " : ""}${trains()}`; };
+  const tick = async () => { await click("#agent-opts .om-line"); await until(`!!document.querySelector('.om-set-dlg .om-train-toggle')`); const was = await ev(`document.querySelector('.om-set-dlg .om-train-toggle').checked`); await click(".om-set-dlg .om-train-toggle"); await sleep(500); await ev(`(document.querySelector('.om-set-dlg').close(), true)`); return was; };
+  const train = [await turn()]; await mark("ben"); train.push(await turn("Don't allow")); await mark("ada"); train.push(await turn()); await mark("ben"); train.push(await turn(), await tick(), await turn()); await mark("ada"); train.push(await tick(), await turn()); await mark("ben"); train.push(await turn()); await mark("ada"); train.push(await tick(), await turn());
+  ok("OM-train-each", train.join() === "allow,asked deny,allow,deny,false,allow,true,deny,allow,false,allow", "one chat, two accounts: each says for itself whether the providers may train on its prompts, asked or in the settings, and that stays so when the other one answers", train);
   }
 
   // ---- the classic UI (the default): none of it, and nothing asked of the endpoint

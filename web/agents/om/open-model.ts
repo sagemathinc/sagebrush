@@ -43,7 +43,7 @@ import { messageKey } from "../../workspace/agent-chat/preface";
 import { UseSum, usageEvent } from "../../workspace/agent-chat/meters.mjs";
 import type { ModelUse } from "../../workspace/agent-chat/usage";
 import type { LocalTurn } from "../../workspace/agent-chat/session";
-import { allowTraining, everyKey, keepKey, mayTrain, offered, onKept, sender, takesKey, theirKey, type Sender } from "./kept-for";
+import { allowTraining, everyKey, forgetTraining, keepKey, mayTrain, offered, onKept, sender, takesKey, theirKey, toAskTraining, type Sender } from "./kept-for";
 import { onWhose, whoseNow } from "../../workspace/signed-in";
 import { drawLine, leftWords, lineOf, lineWarnings, note, row, settingsDialog, tick, type Section } from "./settings";
 
@@ -631,8 +631,8 @@ export function openModels(d: OMDeps) {
         if (e) emit({ ...e, type: "turn_usage", usage: { ...e.usage, ...(cost ? { cost_usd: cost } : {}), ...speeds() } });
       };
       try {
-        // (somebody allowed its providers to train on this chat's prompts, and it wasn't who sent this: asked)
-        if (m.provider === "openrouter" && m.allowCollection && !mayTrain(m)) {
+        // (somebody allowed its providers to train on this chat's prompts, and who sent this hasn't answered that here: asked)
+        if (m.provider === "openrouter" && toAskTraining(m)) {
           const go = await ask(`train-${++asks}`, "Its providers may train on your prompts", "This chat allowed that before. Allow it for yours too?", { buttons: "two", allow: "Allow for this chat", deny: "Don't allow", allowed: "Allowed", denied: "Not allowed" });
           if (ac.signal.aborted) return finish("interrupted");
           if (whoseNow() !== by()) return finish("error", { code: "account", message: CHANGED });
@@ -655,7 +655,7 @@ export function openModels(d: OMDeps) {
             const words = step < 0.00001 ? "<$0.00001" : `$${step >= 0.01 ? step.toFixed(3) : Number(step.toPrecision(2))}`;
             const go = await ask(`paid-${++asks}`, FREE_LIMITED(labelOf(m).split(" · ")[0]), `Its paid version, ${base}, isn't rate-limited this way: about ${words} a step, from your key. Allow: use it for this chat.`);
             if (go && !ac.signal.aborted) {
-              m.model = base; m.name = paid.name ? shortName(paid.name, base) : base; delete m.free; allowTraining(m, false); m.caps = paid.caps; m.tools = paid.tools;
+              m.model = base; m.name = paid.name ? shortName(paid.name, base) : base; delete m.free; forgetTraining(m); m.caps = paid.caps; m.tools = paid.tools;
               d.save();
               try { spec = piSpecOf(m, by); } catch (e) { return finish("error", { code: "no_model", message: errText(e) }); }
               spec.webTurn?.(); spec.onWeb = onWeb;

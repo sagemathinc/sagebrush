@@ -36,8 +36,16 @@ function mapOf<T>(v: unknown, of: (x: unknown) => T | null): Record<string, T> {
 const keysIn = (v: unknown): Keys => mapOf(v, (x) => (typeof x === "string" && x ? x : null));
 const idsIn = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : []);
 const allKeys = () => mapOf(get(KEYS), keysIn), allAlways = () => mapOf(get(ALWAYS), idsIn);
-/** kept in this tab only, by whose they are */
-const tab = new Map<string, Keys>();
+/** kept in this tab only, by whose they are. The page and the open models' chunk each have this module: the page gives the
+ *  chunk its own (page/open-models.ts load), so what is typed in the picker is what the page asks about. */
+let tab = new Map<string, Keys>();
+export const tabKeys = () => tab;
+export function shareTabKeys(of: Map<string, Keys>): void {
+  if (of === tab) return;
+  const had = tab;
+  tab = of;
+  for (const [who, k] of had) Object.assign(tabOf(who), k);
+}
 const tabOf = (who: string): Keys => { let k = tab.get(who); if (!k) tab.set(who, (k = Object.create(null) as Keys)); return k; };
 
 /** `f` is called when what may be shown or used changes: who is here, or what is kept, in this tab or another. */
@@ -100,19 +108,29 @@ export const allowedAlways = (): string[] => { const now = whoseNow(); return no
 export function allowAlways(id: string): boolean {
   const now = whoseNow(), all = allAlways();
   if (now === null) return false;
-  all[now] = [...new Set([...(all[now] ?? []), id])];
+  if (all[now]?.includes(id)) return true;
+  all[now] = [...(all[now] ?? []), id];
   return put(ALWAYS, all);
 }
-type Leave = Pick<OpenModel, "model" | "allowCollection" | "allowBy">;
+export type Leave = Pick<OpenModel, "model" | "allowCollection" | "allowBy" | "refusedBy">;
+/** Whether whoever is here now said no to it in this chat: that counts there, also for a model they always allow. */
+const refused = (m: Leave): boolean => { const now = whoseNow(); return now !== null && !!m.refusedBy?.includes(now); };
 /** Whether whoever is here now allows it in a chat with this model. */
-export const mayTrain = (m: Leave): boolean => { const now = whoseNow(); return now !== null && !!m.allowCollection && (!!m.allowBy?.includes(now) || allowedAlways().includes(m.model)); };
-/** They allow it for the chat, or it's off there. */
+export const mayTrain = (m: Leave): boolean => { const now = whoseNow(); return now !== null && !!m.allowCollection && !refused(m) && (!!m.allowBy?.includes(now) || allowedAlways().includes(m.model)); };
+/** Whether to ask them: somebody allowed it in this chat, and they have said neither yes nor no. */
+export const toAskTraining = (m: Leave): boolean => !!m.allowCollection && !mayTrain(m) && !refused(m);
+/** Whoever is here now allows it for the chat, or doesn't: nobody else's answer changes. */
 export function allowTraining(m: Leave, yes: boolean): void {
   const now = whoseNow();
-  if (yes && now === null) return;
-  m.allowCollection = yes;
-  if (yes) m.allowBy = [...new Set([...(m.allowBy ?? []), now!])]; else delete m.allowBy;
+  if (now === null) return;
+  const but = (l?: string[]) => (l ?? []).filter((x) => x !== now), by = but(m.allowBy), no = but(m.refusedBy);
+  (yes ? by : no).push(now);
+  if (yes) m.allowCollection = true;
+  if (by.length) m.allowBy = by; else delete m.allowBy;
+  if (no.length) m.refusedBy = no; else delete m.refusedBy;
 }
+/** The chat goes on with another model: nobody has said anything about that one. */
+export function forgetTraining(m: Leave): void { delete m.allowCollection; delete m.allowBy; delete m.refusedBy; }
 
 // ---- offered: what was typed or given signed out, or before it said whose it is, and whoever is here now has none of
 export function offered(): { keys: string[]; always: string[] } {
@@ -149,3 +167,23 @@ export function take(what: { keys?: string[]; always?: string[] }): boolean {
 /** Whether whoever is here now was asked about it (once, whatever they said; not known who: no question now). */
 export const askedBefore = (): boolean => { const now = whoseNow(); return now === null || idsIn(get(ASKED)).includes(now); };
 export function nowAsked(): void { const now = whoseNow(); if (now !== null && !askedBefore()) { put(ASKED, [...idsIn(get(ASKED)), now]); told(); } }
+
+/** An account is deleted (not signed out of): all of it here goes, by its hash (accountHash): its keys, also this tab's, what
+ *  it always allows, that it was asked, and its answers in the chats given (their models). What is nobody's stays. True: a
+ *  chat's model has changed, to be saved. */
+export function forgetAccount(hash: string, chats: Leave[] = []): boolean {
+  if (!hash) return false;
+  for (const [k, all] of [[KEYS, allKeys()], [ALWAYS, allAlways()]] as const) if (hash in all) { delete all[hash]; put(k, all); }
+  tab.delete(hash);
+  const asked = idsIn(get(ASKED));
+  if (asked.includes(hash)) put(ASKED, asked.filter((x) => x !== hash));
+  let changed = false;
+  for (const m of chats) for (const l of ["allowBy", "refusedBy"] as const) {
+    if (!m[l]?.includes(hash)) continue;
+    const left = m[l].filter((x) => x !== hash);
+    if (left.length) m[l] = left; else delete m[l];
+    changed = true;
+  }
+  told();
+  return changed;
+}

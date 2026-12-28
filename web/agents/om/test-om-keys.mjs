@@ -69,6 +69,8 @@ const has = () => [O.keyFor(OR), O.keyFor(AT)], offers = () => K.offered().keys.
   ok(same(no, [false, "", OR, 0, 1, true]) && same(yes, [true, KEY("old"), "", 1]), "no room: it can't be taken, that is told, and it's offered still", [no, yes]);
   room = size(); O.forgetKey(OR); const gone = [O.keyFor(OR), O.allKeys().length]; room = Infinity; ok(same([...gone, O.keyFor(OR), offers()], ["", 0, "", ""]), "…Forget forgets all the same, for good", [gone, O.keyFor(OR), offers()]);
   O.setKey(OR, KEY("was"), true); room = size(); const kept = O.setKey(OR, KEY("a-longer-one"), true), now = [O.keyFor(OR), O.keyRemembered(OR), O.allKeys().includes(KEY("was"))];
+  await afresh(); await as("ada"); K.allowAlways("tiny/a:free"); room = size(); const always = [K.allowAlways("tiny/b:free"), K.allowAlways("tiny/a:free"), K.allowedAlways()]; room = Infinity;
+  ok(same(always, [false, true, ["tiny/a:free"]]), "…\"always allow\" for one more model isn't kept, and that is told; one that is allowed already stays so", always);
   ok(kept && same(now, [KEY("a-longer-one"), false, false]), "…a longer key in place of a kept one: kept in this tab, and the one before is gone", [kept, now]);
 }
 // ---- not known who is signed in
@@ -81,6 +83,17 @@ const has = () => [O.keyFor(OR), O.keyFor(AT)], offers = () => K.offered().keys.
   await afresh(); old({ [OR]: KEY("old") }); const first = [S.whoseNow(), O.keyFor(OR), offers(), O.setKey(AT, KEY("x"), true)]; S.noAccounts(Date.now()); const site = [S.whoseNow(), O.setKey(AT, KEY("x"), true), O.keyFor(AT)];
   L.clear(); await as("ada"); unknown(); S.noAccounts(Date.now());
   ok(same(first, [null, "", "", false]) && same(site, ["", true, KEY("x")]) && S.whoseNow() === null, "…also where no account was ever in; a site that has none says so, and then nobody is", [first, site, S.whoseNow()]);
+}
+// ---- an account is deleted: all of its own goes, with a full storage too; nobody's and another's stay
+{
+  await afresh(); await as(null); O.setKey(AT, KEY("nobodys"), true); const m = { model: "tiny/a:free", allowCollection: true }, m2 = { ...m }, hash = {};
+  for (const w of ["ada", "ben"]) { await as(w); hash[w] = S.signedInHere(); O.setKey(OR, KEY(w), true); O.setKey(AT, KEY(`${w}-tab`), false); K.allowAlways("tiny/b:free"); K.nowAsked(); K.allowTraining(m, w === "ada"); K.allowTraining(m2, w === "ben"); }
+  await as("ada"); const out = [await as(null), K.theirKey(OR)], ada0 = (await as("ada"), has()); await as(null); room = size();
+  const did = [K.forgetAccount?.(hash.ada, [m, m2, { model: "x" }]), K.forgetAccount?.(hash.ada, [m, m2]), K.forgetAccount?.("", [m])]; room = Infinity;
+  const left = [...L].filter(([k]) => k.startsWith("sb-open-model")).some(([, v]) => v.includes(hash.ada)) || O.allKeys().some((k) => k.includes("ada")), nobody = O.keyFor(AT);
+  await as("ada"); const ada = [has(), K.allowedAlways().length, K.askedBefore(), K.mayTrain(m), K.mayTrain(m2), offers()]; await as("ben"); const ben = [has(), K.allowedAlways().length, K.askedBefore(), K.mayTrain(m), K.mayTrain(m2)];
+  ok(out[1] === null && same(ada0, [KEY("ada"), KEY("ada-tab")]) && same(did, [true, false, false]) && !left && nobody === KEY("nobodys") && same(ada, [["", ""], 0, false, false, false, AT]) && same(ben, [[KEY("ben"), KEY("ben-tab")], 1, true, false, true]) && same([m.allowBy, m.refusedBy, m2.allowBy, m2.refusedBy], [undefined, [hash.ben], [hash.ben], undefined]),
+    "an account is deleted: its keys, also the tab's, what it allowed and that it was asked are gone; signed out of, it has them still; nobody else's change", [ada0, did, left, nobody, ada, ben, m, m2]);
 }
 // ---- told of a change, once each
 {
@@ -142,6 +155,27 @@ const has = () => [O.keyFor(OR), O.keyFor(AT)], offers = () => K.offered().keys.
   clean(); reply = "ok"; const p3 = start(leave), c3 = await card(p3); if (c3) p3.run.answer(c3.id, true); await p3.run.done; const three = [sent(), p3.t.openModel.allowBy?.length]; clean(); reply = "ok";
   const chat = { ...p3.t.openModel }; await as("ada"); const p4 = K.mayTrain({ ...chat, model: "tiny/other:free" }); await as("ben"); const p5 = start(chat); await p5.run.done;
   ok(same([three, p4, sent(), p5.out.some((e) => e.type === "attention")], [[["allow"], 1], false, ["allow"], false]), "…allowed for the chat: from then on, for them alone", [three, p4, sent()]);
+  // (one chat, kept as it is from turn to turn: each account's answer is its own, for this chat and with "always")
+  const each = [];
+  for (const how of ["chat", "always"]) {
+    await seed(); let m = { ...leave }; if (how === "always") K.allowAlways(m.model); else K.allowTraining(m, true);
+    const turn = async (who, answer) => {
+      await as(who); O.setKey(OR, KEY(who), true); clean(); reply = "ok"; const p = start(m); let asked = null;
+      await Promise.race([p.run.done, card(p).then((c) => { asked = c ?? null; if (c) p.run.answer(c.id, answer); })]); await p.run.done;
+      m = JSON.parse(JSON.stringify(p.t.openModel)); return `${who} ${asked ? "asked " : ""}${sent()}`;
+    };
+    const tick = async (who, v) => { await as(who); K.allowTraining(m, v); };
+    const got = [await turn("ada"), await turn("ben", false), await turn("ada"), await turn("ben"), await turn("cy", true), await turn("cy")];
+    await tick("ada", false); got.push(await turn("ada"), await turn("cy"), await turn("ben")); await tick("ada", true); await tick("ben", true); got.push(await turn("ada"), await turn("ben"), await turn("dee", false), await turn("dee"));
+    unknown(); K.allowTraining(m, false); got.push(K.mayTrain(m)); got.push(await turn("ada"));
+    each.push(got);
+  }
+  ok(each.every((g) => same(g, ["ada allow", "ben asked deny", "ada allow", "ben deny", "cy asked allow", "cy allow", "ada deny", "cy allow", "ben deny", "ada allow", "ben allow", "dee asked deny", "dee deny", false, "ada allow"])), "…in one chat each account is asked once, and its answer changes nobody else's; the settings' tick is that account's too", each);
+  {
+    // (a free model that is rate-limited, and the chat goes on with its paid version: nobody has allowed that one anything)
+    const m = { ...leave }; await seed(); K.allowTraining(m, true); await as("ben"); K.allowTraining(m, false); const two = [m.allowBy?.length, m.refusedBy?.length]; K.forgetTraining?.(m);
+    ok(same([two, m], [[1, 1], { ...ROUTER, model: "tiny/a:free" }]), "…another model in its place: no answer is left", [two, m]);
+  }
 
   // ---- what is left of a key: asked with it and shown for whoever is here, and no one after them
   await seed(); const shown = []; unknown(); O.askCredit(KEY("typed-u"), (i) => shown.push(i)); await nap(50); const u = [seen.length, shown.length]; await as("ada");
