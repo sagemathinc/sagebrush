@@ -21,6 +21,7 @@ import { toolBody, type Emit, type Turn } from "../turn.ts";
 import type { ModelEntry, ModelStore } from "./models.ts";
 import { withoutCutLine } from "../../chats/endings.ts";
 import { CUT_NUDGE, EMPTY_NUDGE, LAST_REPLY, ROOM, ROOM_OWN, piOpenAI, runAgentPi, STEER_PREFIX, TEXT_CALL_NUDGE, textToolCall, TOLD_PREFIX, trimSession, type PiSpec, type Step, type Tools, type ToolSpec, type WebUse } from "./pi.ts";
+import { withoutTime } from "../../../../web/workspace/person-time.ts";
 import { identityOf, isSmall, systemFor } from "./prompt.ts";
 import { UseSum, usageEvent } from "../../../../web/workspace/agent-chat/meters.mjs";
 import { BATCH_ONLY, errText, isBatchId, scrub, WordsError } from "./words.ts";
@@ -104,8 +105,8 @@ export function handoverOf(msgs: AgentMessage[], tools: Map<string, Set<string>>
   for (let i = 0; i < list.length; i++) {
     const m = list[i];
     if (m?.role === "user") {
-      // (the host's line on the turn before it was for that moment)
-      const t = withoutCutLine(textOfMsg(m));
+      // (the host's line on the turn before it was for that moment, and so was the person's time)
+      const t = withoutCutLine(withoutTime(textOfMsg(m)).trim());
       if (t === CUT_NUDGE) { joining = lines.at(-1)?.startsWith("Agent: ") ?? false; continue; }
       if (t && t !== EMPTY_NUDGE) joining = false;
       if (!t || t === EMPTY_NUDGE || t === LAST_REPLY || t.startsWith(TEXT_CALL_NUDGE)) continue;
