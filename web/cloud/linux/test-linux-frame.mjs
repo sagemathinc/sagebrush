@@ -56,6 +56,7 @@ import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSy
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { spawn } from "node:child_process";
+import { browserCall } from "../../test-deadline.mjs";
 import worker from "./src/dev.ts";
 import production from "./src/prod.ts";
 import { DEPLOYMENTS } from "./deployments.ts";
@@ -392,7 +393,7 @@ try {
     if (m.method === "Runtime.executionContextCreated" && m.params.context.auxData?.isDefault) contexts.set(m.params.context.auxData.frameId, { contextId: m.params.context.id, sessionId: m.sessionId });
     if (m.method === "Target.attachedToTarget") { const s = m.params.sessionId; sessions.set(m.params.targetInfo.targetId, s); void send("Runtime.enable", {}, s); void send("Runtime.runIfWaitingForDebugger", {}, s); }
   };
-  const send = (method, params = {}, sessionId) => new Promise((r) => { const id = ++n; waiting.set(id, r); cdp.send(JSON.stringify({ id, method, params, ...(sessionId ? { sessionId } : {}) })); });
+  const send = (method, params = {}, sessionId) => browserCall(method, params, (r) => { const id = ++n; waiting.set(id, r); cdp.send(JSON.stringify({ id, method, params, ...(sessionId ? { sessionId } : {}) })); return () => waiting.delete(id); });
   const evalIn = async (where, expression) => {
     if (where === undefined) throw new Error("no such frame");
     const r = await send("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true, ...(where?.contextId ? { contextId: where.contextId } : {}) }, where?.sessionId);
