@@ -1,0 +1,32 @@
+{
+ "lib/_magma_curves.py :: _ordered :: return F.n == 1 or F.q == 4 or F.q > _m._FF_POWERS_MAX or not F.free and _m._ffsub.conway_ok(F.K) #0": {
+  "class": "none",
+  "owner": "Magma compatibility",
+  "reason": "whether the order of the field's elements is by the powers of its generator, which decides the order of the points; a large field's is by coefficients"
+ },
+ "lib/_magma_curves.py :: _place :: if F.q <= _m._FF_POWERS_MAX: #0": {
+  "class": "none",
+  "owner": "Magma compatibility",
+  "reason": "the order of two points with one x: by the powers of the generator, or in a large field by coefficients; refuses nothing by size"
+ },
+ "lib/_magma_curves.py :: _room :: if n > _m._COLLECT_MAX: #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "owner": "Magma compatibility",
+  "reason": "the points of a curve: the collection bound, as for any set, before a point is made"
+ },
+ "lib/_magma_curves.py :: _room :: raise MagmaError(\"a collection of more than %d elements is not supported yet\" % _m._COLLECT_MAX, \"'%s'\" % name) #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "owner": "Magma compatibility",
+  "reason": "the points of a curve: the collection bound, as for any set, before a point is made"
+ }
+}
