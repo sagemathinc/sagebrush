@@ -482,7 +482,7 @@ try {
   await until(`!!document.querySelector('.lp-panel iframe')`);
   F = await frameSession();
   await fUntil(`__f.seen.some((m) => m.turn)`);
-  const afterClear = JSON.parse(await fe(`JSON.stringify(__f.seen)`));
+  const afterClear = JSON.parse(await fe(`JSON.stringify(__f.seen)`)).filter((m) => !m.hold);
   ok("LF-clear-reload", JSON.stringify(afterClear.map((m) => Object.keys(m)[0]).slice(0, 4)) === JSON.stringify(["grant", "look", "clear", "turn"]) && afterClear[2].clear.chat === chatB && afterClear[3].turn.chat === chatB, "after two reloads: the grant and the look, the chat's clear, then its turn", afterClear.map((m) => Object.keys(m)[0]));
   const t8 = afterClear.find((m) => m.turn).turn;
   await fe(`(__f.send({ event: { turn: ${t8.id}, draft: { type: "turn_finished", outcome: "completed" } } }), true)`);
