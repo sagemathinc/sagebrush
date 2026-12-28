@@ -39,6 +39,8 @@
 //     the page told what it was asked for and what it has;
 //   - a program's file is asked for in pieces as Linux reads it, each checked for its length and none kept; a lost connection,
 //     silence, an error or a lapsed session goes on at the byte it stopped at; a refusal ends it, in words;
+//   - a new disk is kept in the browser's file storage, one already in IndexedDB opened there, IndexedDB used where there's no file
+//     storage; a disk that can't be opened just now is never replaced by an empty one, nor shown as one in a second tab;
 //   - the app origin can't see the guest's storage (a credential canary written in the frame).
 //   CHROME=/usr/bin/chromium bun web/cloud/linux/test-linux-frame.mjs
 import { createHmac, randomBytes } from "node:crypto";
@@ -173,10 +175,27 @@ const signedIn = (id) => ({ exitCode: (globalThis.__signedOut ?? []).includes(id
 //  text to send, or one of what guest() "does"), before that ("early..."), or at an error ("error: ..."))
 const WORKER = ${JSON.stringify(`(${guest})();`)};
 F.net = []; F.dials = 0;
+// (the disks as the SDK keeps them: a database in IndexedDB, or a folder in the browser's file storage)
+export async function dataDiskInfo({ name, backend }) {
+  if (backend === "idb") return { backend, exists: (await indexedDB.databases()).some((d) => d.name === "kwdisk:" + name + "-v1") };
+  try { await (await (await navigator.storage.getDirectory()).getDirectoryHandle("kwdisk")).getDirectoryHandle(name + "-v1"); return { backend, exists: true }; } catch { return { backend, exists: false }; }
+}
+export const opfsAvailable = async () => !globalThis.__noFiles;
+async function openDisk({ name, mode, backend }) {
+  if (mode !== "persistent") throw new Error("only a disk that is kept");
+  if (backend === "opfs") {
+    if (globalThis.__noWorkerFiles) throw Object.assign(new Error("OPFS is refused here"), { name: "OpfsUnavailableError" });
+    await (await (await navigator.storage.getDirectory()).getDirectoryHandle("kwdisk", { create: true })).getDirectoryHandle(name + "-v1", { create: true });
+    return null;
+  }
+  return new Promise((r) => { const q = indexedDB.open("kwdisk:" + name + "-v1", 1); q.onupgradeneeded = () => q.result.createObjectStore("blocks"); q.onsuccess = () => { const db = q.result; db.onversionchange = () => db.close(); r(db); }; });
+}
 export async function createKernel(opts) {
+  F.kernels = (F.kernels ?? 0) + 1;
   // (a start the test holds back until it says)
   if (globalThis.__holdKernel) await globalThis.__holdKernel;
   F.opts = JSON.parse(JSON.stringify(opts));
+  const db = await openDisk(opts.disks[0]);
   if (!globalThis.__noWorker) {
     const url = URL.createObjectURL(new Blob([WORKER], { type: "text/javascript" })), w = new Worker(url);
     w.onmessage = (e) => F.net.push(e.data);
@@ -217,7 +236,7 @@ export async function createKernel(opts) {
     async addCommand(name, h) { commands.set(name, h); },
     async mount(at, fs, o) { if (globalThis.__noMount && at === "/cloud") { F.refused = (F.refused ?? 0) + 1; throw new Error("no 9p"); } F.mounts.push({ at, fs, o }); return { unmount: async () => {} }; },
     async sync() { return true; },
-    close() { F.closed = true; },
+    close() { F.closed = true; db?.close(); },
   };
 }
 `;
@@ -1152,7 +1171,44 @@ try {
       r = await install(id, (a) => (a === HALF ? what() : null));
       ok(r.read?.code === "EIO" && r.took === 0 && r.pieces.filter(([a]) => a >= HALF).length === 1 && r.end.includes(`${says}.`) && r.end.includes("the download stopped at 8"), `${why}: not asked again, nothing installed, and the turn says where it stopped and why`, brief(r));
     }
-    trouble = null;
+    // (what couldn't be installed is said in the chat, with its Retry there; the terminal doesn't open over it, and its own Try
+    //  again, or opening it, installs it)
+    r = await install(117, (a) => (a === HALF ? { status: 404 } : null));
+    const covers = await ev("__h.log.filter((m) => m.show).at(-1)?.show.on");
+    trouble = null; pieces.length = 0; await ev("(__h.log.length = 0, __h.port.postMessage({ terminal: {} }), true)");
+    ok(r.took === 0 && covers === false && await until(() => ev("__h.log.some((m) => /^Codex 0\\.177\\.4 .*signed in and running|^Codex is signed in|Codex .*is signed in/.test(m.status?.text ?? ''))"), 60000) && pieces.length === Math.ceil(TGZ / PIECE), "not installed: the terminal doesn't open over the chat's Retry; Try again in its window installs it, from the start", [covers, pieces.length, await ev("JSON.stringify(__h.log.filter((m) => m.status).map((m) => m.status.text).slice(-4))")]);
+  }
+  // ---- where the disk is kept, and one Linux in a browser
+  {
+    const wipe = async (X) => evalIn(X, `(async () => { for (const d of await indexedDB.databases()) if (d.name.startsWith("kwdisk:")) await new Promise((r) => { const q = indexedDB.deleteDatabase(d.name); q.onsuccess = q.onerror = r; }); await (await navigator.storage.getDirectory()).removeEntry("kwdisk", { recursive: true }).catch(() => {}); for (const k of Object.keys(localStorage)) if (k.startsWith("lf-disk-")) localStorage.removeItem(k); return true; })()`);
+    const kept = (X) => evalIn(X, `(async () => { const inIdb = (await indexedDB.databases()).filter((d) => d.name.startsWith("kwdisk:")).length; let files = 0; try { for await (const k of (await (await navigator.storage.getDirectory()).getDirectoryHandle("kwdisk")).keys()) files++; } catch {} return JSON.stringify([__fake.opts?.disks[0].backend ?? null, __fake.opts?.disks[0].mode ?? null, inIdb, files]); })()`);
+    let N = await started(130); await until(() => finished(130) || steerOn(130)); await wipe(N.X);
+    N = await started(131); await until(() => steerOn(131));
+    ok(await kept(N.X) === '["opfs","persistent",0,1]', "a new disk: in the browser's file storage, nothing of it in IndexedDB", await kept(N.X));
+    N = await started(132); await until(() => steerOn(132));
+    ok(await kept(N.X) === '["opfs","persistent",0,1]', "  ...the next time, that one", await kept(N.X));
+    N = await started(133, "globalThis.__noFiles = true");
+    await until(() => finished(133));
+    ok(/doesn't open its private storage now/.test(JSON.stringify(await outcome(133))) && await evalIn(N.X, "__fake.kernels ?? 0") === 0, "  ...the file storage can't be opened just now: said, and no new, empty disk is made in its place", [JSON.stringify(await outcome(133)), await kept(N.X)]);
+    N = await started(134, "globalThis.__noWorkerFiles = true"); await until(() => finished(134));
+    ok(/doesn't open its private storage now/.test(JSON.stringify(await outcome(134))) && JSON.parse(await kept(N.X))[2] === 0, "  ...nor where only Linux's worker isn't let use it");
+    await wipe(N.X);
+    N = await started(135, "globalThis.__noFiles = true"); await until(() => steerOn(135));
+    ok(await kept(N.X) === '["idb","persistent",1,0]', "a browser with no file storage: IndexedDB, and not a word about it", await kept(N.X));
+    N = await started(136); await until(() => steerOn(136));
+    ok(await kept(N.X) === '["idb","persistent",1,0]', "a disk that is in IndexedDB is opened there, also where there's file storage: no second one", await kept(N.X));
+    await wipe(N.X);
+    N = await started(137, "globalThis.__noWorkerFiles = true"); await until(() => steerOn(137));
+    ok(await kept(N.X) === '["idb","persistent",1,0]', "no disk yet, and the file storage is refused to Linux's worker only: IndexedDB", await kept(N.X));
+    // (a second tab, as far as the Linux origin can tell)
+    await ev(`(() => { const o = (window.__o = { log: [] }), f = Object.assign(document.createElement("iframe"), { allow: "cross-origin-isolated", src: __h.linux + "/linux/frame?second" });
+      addEventListener("message", (e) => { if (e.source !== f.contentWindow) return; const ch = new MessageChannel(); o.port = ch.port1; ch.port1.onmessage = (m) => o.log.push(m.data); f.contentWindow.postMessage({ connect: { v: 1 } }, __h.linux, [ch.port2]); });
+      document.body.append(f); return true; })()`);
+    await until(() => ev("__o.log.some((m) => m.ready)"));
+    const Y = await frameOf("/linux/frame?second");
+    await ev(`(__o.port.postMessage({ turn: { id: 138, chat: "f2", agent: "claude", model: "", effort: "", prompt: "hello" } }), true)`);
+    await until(() => ev("__o.log.some((m) => m.event?.draft.type === 'turn_finished')"));
+    ok(await ev("__o.log.find((m) => m.event?.draft.type === 'turn_error')?.event.draft.message") === "Linux is open in another tab of this browser." && await evalIn(Y, "globalThis.__fake?.kernels ?? 0") === 0, "a second tab: it says where Linux is, and never starts one on an empty disk or a copy");
   }
   code = failures ? 1 : 0;
 } catch (e) {

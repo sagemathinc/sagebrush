@@ -119,7 +119,7 @@ class ProvidedFs {
         if (res.status !== 206) {
           why = `HTTP ${res.status}`; bad ||= Date.now();
           void res.body?.cancel().catch(() => {});
-          if (res.status === 401) await relayToken(); // (this origin's session lapsed: the site gives another)
+          if (res.status === 401) await relayToken().catch((e) => { if (ENDS.has(e?.message)) throw e; }); // (this origin's session lapsed: the site gives another)
           else if (res.status < 500 && res.status !== 408 && res.status !== 429) break;
         } else {
           const r = res.body.getReader();
@@ -229,6 +229,8 @@ ${Object.entries(CODEX_PIN).map(([arch, p]) => `    ${arch}) url='${p.url}'; sum
   rm -f ~/.cache/codex-dl/codex.tgz
   rm -rf "$d.part" && mv ~/.cache/codex-dl/package/"$dir" "$d.part" && rm -rf "$d" && mv "$d.part" "$d"
   rm -rf ~/.cache/codex-dl
+  # (on the disk before anybody signs in: a phone may end the page while they do that in another)
+  sync
 fi
 ln -sfn "$d/bin/codex" ${CODEX}
 ${CODEX} --version
@@ -359,7 +361,7 @@ const ON = {
   mount: (c) => { cloudOn = c.on; if (cloudOn && linux) void linux.then(mountCloud, () => {}); },
   filed: (r) => { const w = asked.get(r.id); if (w) { asked.delete(r.id); w(r); } },
   // (a page with a look for it shows it itself as it asks: the person may have hidden it again meanwhile)
-  terminal: () => { void may().then(bootLinux).then(() => { if (!look) show(true); }, (e) => failed(e)); },
+  terminal: () => { void may().then(bootLinux).then(() => { if (!look) show(true); if (broken) void ensureAgent(broken).catch(() => {}); }, (e) => failed(e)); },
   memory: (m) => { mib = m.mib; },
   look: (l) => {
     look = { light: l.light, colors: { ...l.colors } };
@@ -408,7 +410,8 @@ function status(text, frac, short, read = false) {
   post({ status: { text: String(text).slice(0, 2000), frac: frac === null ? null : Math.max(0, Math.min(1, frac)), short: String(short ?? "").slice(0, 80) } });
 }
 const show = (on) => post({ show: { on } });
-function failed(e) { if (over) return; status(`Couldn't start: ${e?.message ?? e}`, null, "couldn't start", true); show(true); }
+/** (`told`: it's in a chat, as its turn's error with Retry: the terminal doesn't open over that) */
+function failed(e, told = false) { if (over) return; status(`Couldn't start: ${e?.message ?? e}`, null, "couldn't start", true); show(!told); }
 
 // ---- the relay token and the asset session (as /linux/'s page): the site mints both for a signed-in, eligible account,
 // and says where the relay is
@@ -617,8 +620,9 @@ function terminalStyles() {
     document.head.append(css);
   });
 }
-// (the disk, one for each account: one tab at a time holds it, by a Web Lock kept for the page's life; another tab gets a
-//  copy in memory)
+// (the disk, one for each account: one tab at a time holds it, by a Web Lock kept for the page's life. No other tab starts a
+//  Linux: on a copy of the disk, all that was done there would be gone with that tab)
+const ELSEWHERE = "Linux is open in another tab of this browser.";
 const diskName = async () => `sb-agents-${[...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(whose)))].slice(0, 8).map((b) => b.toString(16).padStart(2, "0")).join("")}`;
 let held;
 function holdDisk(name) {
@@ -626,6 +630,20 @@ function holdDisk(name) {
     navigator.locks.request(`sagebrush-linux-disk:${name}`, { ifAvailable: true }, (lock) => { resolve(!!lock); return lock ? new Promise(() => {}) : undefined; });
   }));
 }
+
+const LOST_DISK = "This browser doesn't open its private storage now, and Linux's disk is in it. Load the page again, or start the browser anew. Nothing was removed.";
+/** Where this account's disk is kept: "opfs", the browser's file storage, for every new one (what is written to IndexedDB grows
+ *  WebKit's page by over a gigabyte while an agent is installed), and "idb" where a browser has none (a private window). One already
+ *  in IndexedDB is opened there, with the sign-ins on it. One that was made in the file storage is never passed over for a new,
+ *  empty one elsewhere because that can't be opened just now. */
+async function diskPlace(uk, name) {
+  if ((await uk.dataDiskInfo({ name, backend: "idb" })).exists) return "idb";
+  if (await uk.opfsAvailable().catch(() => false)) return "opfs";
+  if (madeInFiles(name)) throw new Error(LOST_DISK);
+  return "idb";
+}
+const FILES_KEY = (name) => `lf-disk-${name}`;
+const madeInFiles = (name) => { try { return localStorage.getItem(FILES_KEY(name)) === "opfs"; } catch { return false; } };
 
 // ---- Linux in this tab: booted once, at the first turn that needs an agent (or >_)
 let linux = null, xt = null, pty = null, watch = null;
@@ -654,6 +672,8 @@ function bootLinux() {
     T.t0 = performance.now();
     status("Getting a relay token…", 0.02, "starting");
     await relayToken();
+    const disk = await diskName();
+    if (!(await holdDisk(disk))) { held = null; throw new Error(ELSEWHERE); }
     status("Checking this browser…", 0.04, "starting");
     const uk = await import(SDK);
     const support = await uk.checkSupport();
@@ -686,16 +706,19 @@ function bootLinux() {
     xt.onData((d) => void pty?.write(d));
     xt.onResize(({ cols, rows }) => pty?.resize(cols, rows));
     status("Starting Linux…", 0.08, "starting Linux");
-    const disk = await diskName(), mine = await holdDisk(disk);
     navigator.storage?.persist?.().catch(() => {});
     let vm;
     const asked = mib;
     try {
-      vm = await withRelaySocket(() => uk.createKernel({
+      const start = (backend) => withRelaySocket(() => uk.createKernel({
         worker: true, distro: DEBIAN, memoryMiB: asked || Math.max(SIZES[0], uk.autoMemoryMiB().mib), gpu: false, gl: false,
-        disks: [{ kind: "data", template: "bundled", mode: mine ? "persistent" : "snapshot", name: disk }],
+        disks: [{ kind: "data", template: "bundled", mode: "persistent", name: disk, backend }],
         net: { kind: "net", backend: { kind: "wisp", servers: [NOWHERE] } },
       }));
+      let place = await diskPlace(uk, disk);
+      // (the file storage answers here, and yet a worker isn't let use it: as where there is none)
+      vm = await start(place).catch((e) => { if (place !== "opfs" || !/OpfsUnavailable/.test(`${e?.name} ${e?.message}`)) throw e; if (madeInFiles(disk)) throw new Error(LOST_DISK); return start(place = "idb"); });
+      if (place === "opfs") try { localStorage.setItem(FILES_KEY(disk), "opfs"); } catch {}
     } catch (err) {
       if (/DataDiskFormatError|saved data disk is/.test(`${err?.name} ${err?.message}`)) throw new Error("Your saved Linux disk is from another version of this page.");
       throw err;
@@ -715,7 +738,7 @@ function bootLinux() {
     for (const a of Object.values(AGENTS)) await vm.addCommand(a.mcp, (ctx) => mcpServe(ctx, a.actor));
     await mountCloud(vm);
     await terminal(vm, "exec bash -l", {});
-    status(`Linux is running (in ${T.boot} s).${mine ? "" : " Another tab has your Linux disk open: what changes here isn't kept."}`, null, "Linux running", !mine);
+    status(`Linux is running (in ${T.boot} s).`, null, "Linux running");
     return vm;
   })().catch((e) => { linux = null; throw e; }));
 }
@@ -793,6 +816,8 @@ let napping = new Set();
 const nap = () => new Promise((r) => { const f = () => { clearTimeout(tm); napping.delete(f); r(); }; const tm = setTimeout(f, 2000); napping.add(f); });
 const wakeSignIns = () => { for (const f of [...napping]) f(); };
 const GAVE_UP = new Error("no turn waits for this sign-in");
+/** The agent that couldn't be installed last: tried again from the terminal's window too (its Try again asks for the terminal). */
+let broken = null;
 function ensureAgent(id, t) {
   let w = waiting.get(id);
   if (!w) waiting.set(id, (w = new Set()));
@@ -806,6 +831,7 @@ function ensureAgent(id, t) {
     status(agent.installing, 0.2, `installing ${agent.product}`);
     const v = await agent.install(vm, (frac, what, label) => (label ? status(label, 0.2, label.replace(/…$/, "").toLowerCase()) : status(`${agent.installing} ${what}`, frac, `installing ${agent.product}`)));
     if (v.exitCode !== 0) throw new Error(`${agent.product} didn't install: ${(v.stderr || v.stdout).trim().slice(-300)}`);
+    if (broken === id) broken = null;
     mark(id);
     const ver = agent.versionOf(v.stdout);
     const signedIn = async () => (await vm.exec("bash", ["-c", agent.signedInTest]).catch(() => ({ exitCode: 1 }))).exitCode === 0;
@@ -821,7 +847,7 @@ function ensureAgent(id, t) {
           status(`${agent.product}: sign-in stopped (no turn waits for it); the next message to ${agent.product} shows it again.`, null, `${agent.product}: not signed in`);
           show(false);
           wakeSignIns();
-        }
+        } else if (!signing) status(`${agent.product} is installed. Its sign-in comes with the next message to it, or Retry in the chat.`, null, `${agent.product}: not signed in`);
         throw GAVE_UP;
       }
       if (!signing) { signing = { id, ask, run }; await terminal(vm, agent.terminal, agent.env); ask(); }
@@ -836,7 +862,7 @@ function ensureAgent(id, t) {
     if (id === "codex") await codexCatalog(vm);
     return vm;
   })();
-  p.catch((e) => { if (ready.get(id) === p) ready.delete(id); if (signing?.run === run) { signing = null; wakeSignIns(); } if (e !== GAVE_UP) failed(e); });
+  p.catch((e) => { if (ready.get(id) === p) ready.delete(id); if (signing?.run === run) { signing = null; wakeSignIns(); } if (e !== GAVE_UP) { broken = id; failed(e, w.size > 0); } });
   ready.set(id, p);
   return p;
 }
@@ -1168,7 +1194,7 @@ function claudeTurn({ id: tid, chat: id, model: wanted, effort: asked, prompt, p
   })().catch((e) => {
     // (its stdin broken: the process isn't kept)
     if (mine?.owner === t) { if (procs.get(id) === mine) procs.delete(id); release(mine); }
-    t.end("error", ENDS.has(e?.message) ? e.message : `Couldn't reach Claude Code: ${e?.message ?? e}`);
+    t.end("error", ENDS.has(e?.message) || e?.message === ELSEWHERE ? e.message : `Couldn't reach Claude Code: ${e?.message ?? e}`);
   });
   return {
     interrupt(outcome = "interrupted", message) { const me = mine; if (me && me.owner === t) { if (procs.get(id) === me) procs.delete(id); me.owner = null; clearTimeout(me.idle); killClaude(me); } t.end(outcome, message); },
@@ -1368,7 +1394,7 @@ function codexTurn({ id: tid, chat: id, model, effort: wanted, prompt, pictures:
     if (im || ie) { const e = { type: "turn_info", ...(im ? { model: im } : {}), ...(ie ? { effort: ie } : {}) }; told = JSON.stringify(e); t.emit(e); }
     mine.turn = hooks;
     await start(prompt + runsNote(id, ownSession(id, t), im, codexModels.find((x) => x.slug === im)?.name ?? im, ie), shown);
-  })().catch((e) => t.end("error", ENDS.has(e?.message) ? e.message : `Couldn't reach Codex: ${e?.message ?? e}`));
+  })().catch((e) => t.end("error", ENDS.has(e?.message) || e?.message === ELSEWHERE ? e.message : `Couldn't reach Codex: ${e?.message ?? e}`));
   return {
     interrupt(outcome = "interrupted", message) {
       const me = mine;
