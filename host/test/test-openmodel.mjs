@@ -269,7 +269,7 @@ const sse = (o) => {
   const chunks = [];
   const ch = (delta, finish = null, extra = {}) => `data: ${JSON.stringify({ id: "c1", object: "chat.completion.chunk", created: 1, model: "m", choices: [{ index: 0, delta, finish_reason: finish }], ...extra })}\n\n`;
   const calls = o.calls ?? (o.call ? [o.call] : null);
-  if (calls) chunks.push(ch({ role: "assistant", tool_calls: calls.map((c, i) => ({ index: i, id: `call_${seen.length}_${i}`, type: "function", function: { name: c.name, arguments: JSON.stringify(c.args) } })) }), ch({}, "tool_calls"));
+  if (calls) chunks.push(ch({ role: "assistant", ...(o.text ? { content: o.text } : {}), tool_calls: calls.map((c, i) => ({ index: i, id: o.noIds ? undefined : `call_${seen.length}_${i}`, type: "function", function: { name: c.name, arguments: JSON.stringify(c.args) } })) }), ch({}, "tool_calls"));
   else { for (const t of o.pieces ?? (o.text ? [o.text] : [])) chunks.push(ch({ role: "assistant", content: t, ...(o.annotations ? { annotations: o.annotations } : {}) })); chunks.push(ch({}, o.finish ?? "stop")); }
   chunks.push(`data: ${JSON.stringify({ id: "c1", object: "chat.completion.chunk", created: 1, model: "m", choices: [], usage: { prompt_tokens: 100, completion_tokens: 10, cost: 0.001, ...(o.searches ? { server_tool_use_details: { web_search_requests: o.searches } } : {}) } })}\n\n`, "data: [DONE]\n\n");
   // (holds: what each piece waits for before it's sent)
@@ -716,6 +716,14 @@ const newChat = (title, model = m.id) => { const c = H.chats.create("open", titl
     script = (b) => { sizes.push(b.max_tokens); return b.max_tokens > n ? { status: 400, error: { error: { message } } } : { text: "ok" }; };
     ok(await ask(c, 1) && sizes.join() === "32000," + n, "a size stated as the limit is taken at once: " + message, sizes);
   }
+  // (…also in a long conversation: all of it stays)
+  for (const [n, message] of [[1024, "Too many tokens requested for completion"]]) {
+    const c = newChat("a long one"), sizes = [];
+    script = () => ({ text: "earlier ".repeat(4000) });
+    for (let i = 1; i <= 3; i++) await ask(c, i);
+    script = (b) => { sizes.push([b.messages.length, b.max_tokens]); return b.max_tokens > n ? { status: 400, error: { error: { message } } } : { text: "ok" }; };
+    ok(await ask(c, 4) && await ask(c, 5) && sizes.at(-1)[0] === 10 && sizes.at(-1)[1] === n, "a refusal of the reply's size alone leaves nothing out of a long conversation: " + message, sizes);
+  }
   // (the size of a reply is never read from a number that is something else: the status' code, a model's name)
   for (const [code, message] of [[400, "max_tokens is too large for this model"], ["relayed", "Provider returned error"], [undefined, "max_tokens is too high for llama-3.1-405b"], [undefined, "deepseek-r1-0528: max_tokens is too large"]]) {
     const c = newChat("a number"), sizes = [];
@@ -1029,6 +1037,80 @@ const newChat = (title, model = m.id) => { const c = H.chats.create("open", titl
   ok(await until(() => finished(L).length === 1, 20_000), "(a model repeating one call)");
   ok(finished(L)[0].outcome === "completed" && events(L).some((e) => e.type === "text_delta" && /I stopped: the same ls call 5 times in a row/.test(e.text)) && events(L).filter((e) => e.type === "tool_call_finished" && e.status === "ok").length === REPEAT_STOP - 1, "the same call REPEAT_STOP times in a row ends the run, saying so (never a silent spin)", events(L).filter((e) => e.type === "text_delta").map((e) => e.text));
 }
+{
+  // Inspect both the saved Pi messages and the next request to the stand-in.
+  const ls = { name: "ls", args: { path: "." } }, bad = { name: "read", args: { path: "missing-loop.txt" } };
+  const reasonInChat = (L, reason) => events(L).some((e) => e.type === "text_delta" && e.text.includes("I stopped: " + reason));
+  const after = async (name, replies, tools, summary, check = () => true) => {
+    const { id, L } = newChat(name);
+    let i = 0;
+    script = () => replies(i++);
+    H.chats.send(id, { id: "repeat", text: "begin here" });
+    await until(() => finished(L).length === 1, 20_000);
+    const saved = JSON.parse(readFileSync(join(home, "state", "chats", id, "agent", "openmodel-session.json"), "utf8")).messages;
+    const calls = saved.flatMap((m) => m.role === "assistant" ? m.content.filter((c) => c.type === "toolCall") : []);
+    const results = saved.filter((m) => m.role === "toolResult");
+    const note = textOf(saved.at(-1).content);
+    script = () => ({ text: "new answer" });
+    H.chats.send(id, { id: "different", text: "a different task" });
+    const ended = await until(() => finished(L).length === 2);
+    const sent = seen.at(-1).body.messages, asked = sent.flatMap((m) => m.tool_calls ?? []), got = sent.filter((m) => m.role === "tool");
+    const ending = summary ? summary.test(note) && (saved.at(-1).role === "user" || !note.includes("\n"))
+      : saved.at(-1).role === "toolResult" && sent.at(-2).role === "tool";
+    ok(ended && calls.map((c) => c.name).join() === tools && calls.length === results.length && calls.every((c, j) => c.id === results[j].toolCallId)
+      && ending && textOf(saved[0].content).includes("begin here") && check(saved, results, L)
+      && asked.length === calls.length && got.length === asked.length && asked.every((c, j) => c.id === got[j].tool_call_id && textOf(got[j].content) === textOf(results[j].content))
+      && !sent.some((m, j) => m.role === "assistant" && sent[j - 1]?.role === "assistant")
+      && textOf(sent.at(-2).content) === note && sent.at(-1).role === "user" && textOf(sent.at(-1).content).endsWith("a different task"),
+      "after " + name + ", keep the matching calls and results and end with the new task", { n: calls.length, note, roles: sent.map((m) => m.role) });
+  };
+  await after("a long batch of failures", () => ({ calls: [...Array(12).fill(bad), ls] }), "read,ls", /read.*3 times.*same error.*9 more/,
+    (_, r) => r[0].isError && textOf(r[0].content).includes("missing-loop.txt") && textOf(r[1].content).includes("Not run"));
+  await after("a long batch of identical requests", () => ({ calls: Array(12).fill(ls) }), "ls", /ls.*5 times.*same result.*7 more/,
+    (_, r) => !r[0].isError && textOf(r[0].content).includes("hello.txt"));
+  await after("a sentence with every call", (i) => ({ text: "Trying again " + i, call: ls }), "ls", /ls.*5 times.*same result/,
+    (s) => s.filter((m) => textOf(m.content).includes("Trying again")).length === 1 && !s.some((m, i) => m.role === "assistant" && s[i - 1]?.role === "assistant"));
+  await after("a repeated call", (i) => ({ call: i ? ls : { name: "read", args: { path: "hello.txt" } } }), "read,ls", /ls.*5 times.*same result/,
+    (_, r, L) => textOf(r[0].content).includes("hi there") && textOf(r[1].content).includes("hello.txt") && events(L).filter((e) => e.type === "tool_call_finished" && e.status === "ok").length === REPEAT_STOP);
+  await after("three failures together", () => ({ text: "Checking one more thing.", calls: [bad, ls, bad, bad] }), "read,ls,read,read", null,
+    (s, r) => s.some((m) => textOf(m.content).includes("Checking one more thing.")) && r[0].isError && textOf(r[0].content).includes("missing-loop.txt") && !r[1].isError && r[2].isError && r[3].isError);
+  await after("text calls then native calls", (i) => i < 2 ? { text: JSON.stringify({ ls: ls.args }) } : { call: ls }, "", /ls.*5 times.*same result/,
+    (s, _, L) => reasonInChat(L, "the same ls call 5 times in a row")
+      && s.filter((m) => textOf(m.content).includes('{"ls"')).length === 1 && s.filter((m) => textOf(m.content).startsWith(TEXT_CALL_NUDGE) && textOf(m.content).includes("hello.txt")).length === 1);
+  await after("an earlier use of the same tool", (i) => i === 0 ? { calls: [ls, { name: "read", args: { path: "hello.txt" } }] } : { call: ls },
+    "ls,read,ls", /ls.*5 times.*same result/);
+  await after("a last call written as text", (i) => i === 2 ? { text: JSON.stringify({ read: bad.args }) } : { call: bad }, "read", /read.*3 times.*same error/,
+    (s, _, L) => reasonInChat(L, "read failed the same way three times") && !s.some((m) => textOf(m.content).includes('{"read"')));
+  const read = (path) => ({ name: "read", args: { path } });
+  await after("the result changed back", (i) => {
+    writeFileSync(join(work, "changing-loop.txt"), "value-" + "ABBAA"[i]);
+    return { call: read("changing-loop.txt") };
+  }, "read,read,read,read,read", null, (_, r) => r.slice(0, 4).every((m, j) => textOf(m.content).includes("value-" + "ABBA"[j])) && textOf(r[4].content).includes("Not run"));
+  await after("a success between failures", (i) => {
+    const path = join(work, "sometimes.txt");
+    if (i === 2) writeFileSync(path, "found it"); else rmSync(path, { force: true });
+    return { call: read("sometimes.txt") };
+  }, "read,read,read,read", null, (_, r) => r[0].isError && r[1].isError && textOf(r[2].content).includes("found it") && r[3].isError);
+  await after("three different failures", (i) => {
+    writeFileSync(join(work, "binary.txt"), Buffer.alloc(i + 1));
+    return { call: read("binary.txt") };
+  }, "read,read,read", null, (_, r, L) => reasonInChat(L, "read failed three times") && r.every((m, j) => textOf(m.content).includes(`${j + 1} bytes`)));
+  await after("a different last failure written as text", (i) => {
+    writeFileSync(join(work, "binary.txt"), Buffer.alloc(i === 1 ? 2 : 1));
+    return i === 2 ? { text: JSON.stringify({ read: { path: "binary.txt" } }) } : { call: read("binary.txt") };
+  }, "read,read", /Its result \(an error\):[\s\S]*1 bytes/, (s, r) => s.at(-1).role === "user" && textOf(r[1].content).includes("2 bytes"));
+  writeFileSync(join(work, "test file"), "one space");
+  writeFileSync(join(work, "test  file"), "two spaces");
+  await after("a second space in the path", (i) => i ? { text: "done" } : { calls: [...Array(4).fill(read("test file")), read("test  file")] },
+    "read,read,read,read,read", /^done$/, (_, r) => textOf(r[4].content).includes("two spaces"));
+  await after("a batch without call ids", () => ({ noIds: true, calls: [...Array(5).fill(read("hello.txt")), ls] }), "read,ls", /read.*5 times.*same result/,
+    (_, r, L) => reasonInChat(L, "the same read call 5 times") && textOf(r[0].content).includes("hi there") && r[1].isError && textOf(r[1].content) === "Operation aborted" && r[0].toolCallId && r[1].toolCallId && r[0].toolCallId !== r[1].toolCallId);
+  await after("the result changed", (i) => {
+    writeFileSync(join(work, "changing-loop.txt"), "value-" + i);
+    return { call: { name: "read", args: { path: "changing-loop.txt" } } };
+  }, "read,read,read,read,read", null, (_, r) => r.slice(0, 4).every((m, j) => textOf(m.content).includes("value-" + j)) && textOf(r[4].content).includes("Not run"));
+}
+
 {
   // (a :batch model can't be a chat's, even one kept from before)
   const { id, L } = newChat("gone", "om00000000");

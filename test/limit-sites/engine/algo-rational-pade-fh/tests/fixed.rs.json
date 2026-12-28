@@ -1,0 +1,37 @@
+{
+ "engine/algo-rational-pade-fh/tests/fixed.rs :: a_result_that_misses_says_so :: assert!(!p.fits(41) && p.residual > limit); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (s, nest, tol, max_terms, maxiter) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-rational-pade-fh/tests/fixed.rs :: a_result_that_misses_says_so :: assert_eq!(p.matched, r.iter().position(|x| *x > limit).unwrap()); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (s, nest, tol, max_terms, maxiter) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-rational-pade-fh/tests/fixed.rs :: a_result_that_misses_says_so :: let limit = 8.0 * 21.0 * 2f64.powi(-53); // above tol = 1e-14 #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (s, nest, tol, max_terms, maxiter) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-rational-pade-fh/tests/fixed.rs :: limits_and_messages :: (Error::TooLarge, \"too large\"), #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (s, nest, tol, max_terms, maxiter) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-rational-pade-fh/tests/fixed.rs :: limits_and_messages :: assert_eq!(pade_plain(&c, usize::MAX, None, &no), Err(Error::TooFewCoefficients { needed: usize::MAX, given: 4500 })); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (s, nest, tol, max_terms, maxiter) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-rational-pade-fh/tests/fixed.rs :: limits_and_messages :: assert_eq!(pade_plain(&c, usize::MAX, Some(1), &no), Err(Error::TooLarge)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (s, nest, tol, max_terms, maxiter) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-rational-pade-fh/tests/fixed.rs :: limits_and_messages :: fn limits_and_messages() { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (s, nest, tol, max_terms, maxiter) and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}

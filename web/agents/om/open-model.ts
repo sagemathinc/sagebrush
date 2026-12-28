@@ -13,8 +13,8 @@
 // What is kept where:
 //   - the chat's choice (provider, model id, endpoint URL, label, settings): on the chat (its record in this browser),
 //     as `openModel`; never a key;
-//   - keys: the PERSON's, entered in the page, kept only in this browser (localStorage, OM_KEYS, or this tab's memory
-//     if they say not to remember it), sent only to the endpoint they're for, in its Authorization header; never in a
+//   - keys: the PERSON's, entered in the page, kept only in this browser (localStorage, or this tab's memory if they say
+//     not to remember it) and for their account alone (kept-for.ts), sent only to the endpoint they're for, in its Authorization header; never in a
 //     chat, never logged, never to a host.
 import type { RawModel } from "./model-rank";
 import { capsOf, CREDIT_LIMIT, DEFAULT_CAPS, FREE_LIMITED, keyInfoOf, NO_CREDITS, NO_PROVIDER, OPENROUTER, scrubSecrets, type Caps, type KeyInfo } from "./core-backends";
@@ -43,6 +43,8 @@ import { messageKey } from "../../workspace/agent-chat/preface";
 import { UseSum, usageEvent } from "../../workspace/agent-chat/meters.mjs";
 import type { ModelUse } from "../../workspace/agent-chat/usage";
 import type { LocalTurn } from "../../workspace/agent-chat/session";
+import { allowTraining, everyKey, keepKey, mayTrain, offered, onKept, sender, takesKey, theirKey, type Sender } from "./kept-for";
+import { onWhose, whoseNow } from "../../workspace/signed-in";
 import { drawLine, leftWords, lineOf, lineWarnings, note, row, settingsDialog, tick, type Section } from "./settings";
 
 /** The step cap: a chat that never chose one gets DEFAULT_STEPS (50 since Dec 20; was 12: a chat that chose 12 or 40
@@ -81,11 +83,8 @@ export function authorFor(m: Pick<OpenModel, "name" | "model">, person: string |
 }
 
 // ---- keys: the person's, in this browser only
-const OM_KEYS = "sb-open-model-keys-v1";
-const memKeys = new Map<string, string>();
 /** A key's slot: "openrouter", or an endpoint's base URL (its origin and path, no query). */
 export const keySlot = (m: Pick<OpenModel, "provider" | "base">) => (m.provider === "openrouter" ? "openrouter" : (() => { try { const u = new URL(m.base ?? ""); return u.origin + u.pathname.replace(/\/+$/, ""); } catch { return String(m.base ?? ""); } })());
-function storedKeys(): Record<string, string> { try { const v = JSON.parse(localStorage.getItem(OM_KEYS) ?? "{}"); return v && typeof v === "object" && !Array.isArray(v) ? v : {}; } catch { return {}; } }
 /** The shortest key kept or sent: anything shorter isn't a key (and every key kept is then long enough to be found in
  *  a provider's words and scrubbed). The one exception: a server on this computer (Ollama, LM Studio, llama.cpp) often
  *  takes a placeholder ("ollama", "local"): a shorter key is taken for an endpoint at localhost, 127.0.0.1 or ::1, kept
@@ -96,31 +95,32 @@ export const NOT_A_KEY = `That's not a key: a key is at least ${KEY_MIN} charact
 export const loopbackSlot = (slot: string) => { if (slot === "openrouter") return false; try { return ["localhost", "127.0.0.1", "[::1]"].includes(new URL(slot).hostname); } catch { return false; } };
 /** Whether `key` may be kept and sent for `slot`: KEY_MIN characters or more, or (an endpoint on this computer) any. */
 export const keyAllowed = (slot: string, key: string) => key.trim().length >= KEY_MIN || (!!key.trim() && loopbackSlot(slot));
+/** The key whoever is signed in here now keeps for a slot, or "" (kept-for.ts: never another account's). */
 export function keyFor(slot: string): string {
-  const m = memKeys.get(slot);
-  if (m !== undefined) return keyAllowed(slot, m) ? m : "";
-  const k = storedKeys()[slot];
-  return typeof k === "string" && k.trim().length >= KEY_MIN ? k : "";
+  const k = theirKey(slot);
+  return k && (k.stored ? k.key.trim().length >= KEY_MIN : keyAllowed(slot, k.key)) ? k.key : "";
+}
+const CHANGED = "Who is signed in here has changed, so this turn was stopped.";
+export const UNKNOWN = "It isn't known yet who is signed in here. Check your connection, then try again.";
+/** …for a turn of whoever sent its message (`by`): once somebody else is here no key goes with it, nor another request.
+ *  Begun while that wasn't known, no key ever goes with it, and a server that takes one isn't asked. */
+export function keyForTurn(slot: string, by: Sender): () => string {
+  const none = whoseNow() === null;
+  return () => { const now = whoseNow(); if (now !== by() && !(none && now === null)) throw new Error(CHANGED); if (none && takesKey(slot)) throw new Error(UNKNOWN); return none ? "" : keyFor(slot); };
 }
 /** Keep a key: in this browser's storage (`remember`), else in this tab's memory only. An empty key forgets it; one
  *  not allowed for the slot (keyAllowed) is refused (false), and what was kept stays; a short one allowed (an endpoint
- *  on this computer) is kept for this tab only. */
+ *  on this computer) is kept for this tab only. Refused too while it isn't known who is signed in. */
 export function setKey(slot: string, key: string, remember: boolean): boolean {
   key = key.trim();
   if (key && !keyAllowed(slot, key)) return false;
-  if (key.length < KEY_MIN) remember = false;
-  const all = storedKeys();
-  memKeys.delete(slot); delete all[slot];
-  if (key && remember) all[slot] = key;
-  else if (key) memKeys.set(slot, key);
-  try { if (Object.keys(all).length) localStorage.setItem(OM_KEYS, JSON.stringify(all)); else localStorage.removeItem(OM_KEYS); } catch { if (key) memKeys.set(slot, key); }
-  return true;
+  return keepKey(slot, key, remember && key.length >= KEY_MIN);
 }
-export const keyRemembered = (slot: string) => !!storedKeys()[slot];
-/** Every key this browser keeps (in its storage, or this tab's memory): what a provider's words are scrubbed of. */
-export const allKeys = (): string[] => [...Object.values(storedKeys()).filter((k): k is string => typeof k === "string"), ...memKeys.values()]; // (any length: a short one planted in storage too)
+export const keyRemembered = (slot: string) => !!theirKey(slot)?.stored;
+/** Every key this browser keeps (in its storage, or this tab's memory), whoever's: what a provider's words are scrubbed of. */
+export const allKeys = everyKey;
 /** A key forgotten in this browser (kept or for this tab). */
-export function forgetKey(slot: string) { setKey(slot, "", false); }
+export const forgetKey = (slot: string): boolean => setKey(slot, "", false);
 
 /** An endpoint's base, as the host takes it (the same rule both sides): https, or plain http only to this computer or
  *  a private or .local address; no user, password, query or fragment. Null if not allowed. */
@@ -197,6 +197,8 @@ export type OMDeps = {
   places?(chat: string): Pick<FileToolsDeps, "locations" | "closed" | "may">;
   /** the files open beside a chat now (its context note: the shown one marked); none: no note */
   context?(chat: string): OpenItem[];
+  /** asks the site who is signed in here: done once it has answered, or can't be reached */
+  who?(): Promise<unknown>;
 };
 /** turn_meta: the agent's own words about the turn it's running (events.ts TurnMeta). */
 export const TURN_META: ToolSpec = { name: "turn_meta", args: { subject: { type: "string" }, priority: { type: "string", enum: ["high", "normal", "low"] } }, required: [], doc: `Say what this turn is about, for the person's list of turns: subject, one line saying what it did or asks (at most 120 characters; "" clears it); priority: high when it needs the person (a decision, results they asked for), normal, or low. The last call wins.` };
@@ -246,12 +248,12 @@ export function toolRow(tool: string, args: Record<string, unknown> | undefined)
 
 /** A chat's model as the loop drives it: OpenRouter's or an endpoint's, through pi-ai's OpenAI-compatible API (its
  *  OpenAI SDK; our error words and retries; OpenRouter's privacy routing and web search). */
-export function piSpecOf(m: OpenModel): PiSpec {
+export function piSpecOf(m: OpenModel, by: Sender): PiSpec {
   if (m.provider === "webllm") throw new Error("A model on this browser's GPU runs through its own backend.");
   const base = m.provider === "openrouter" ? openRouterBase() : endpointBase(String(m.base ?? ""));
   if (!base) throw new Error("This chat's endpoint URL isn't allowed (https, or http only to this computer or a private address): choose its model again.");
   const slot = keySlot(m);
-  return piOpenAI({ base, key: () => keyFor(slot), model: m.model, caps: m.caps ?? DEFAULT_CAPS, name: m.name, label: labelOf(m), context: m.context, openrouter: m.provider === "openrouter", ...(m.provider === "openrouter" ? { privacy: () => ({ allowCollection: m.allowCollection, zdr: m.zdr }), web: () => webOn(m) } : {}) });
+  return piOpenAI({ base, key: keyForTurn(slot, by), model: m.model, caps: m.caps ?? DEFAULT_CAPS, name: m.name, label: labelOf(m), context: m.context, openrouter: m.provider === "openrouter", ...(m.provider === "openrouter" ? { privacy: () => ({ allowCollection: mayTrain(m), zdr: m.zdr }), web: () => webOn(m) } : {}) });
 }
 /** The model's own transcript kept with a chat, when it's of this model since the last "Context cleared" and not empty
  *  (a trimmed-away one: the chat's plain history is given instead, so the model is never left with nothing), and it holds
@@ -313,6 +315,8 @@ export const OM_ACTOR = "Open model";
 /** How long a tool that changes something may still take to say what it did, once the person pressed Stop (ms; less than
  *  the page's own wait for a turn to stop, session.ts stopThen). */
 export const STOP_MS = 5000;
+/** How long a turn waits at most for the site to say who is signed in here (ms). */
+const WHO_MS = 25_000;
 /** Open models' chats in this page: their agents, turns and settings. */
 export function openModels(d: OMDeps) {
   const of = (chat: string): OpenModel | null => { const m = d.thread(chat)?.openModel ?? null; if (m && normalizeSaved(m)) d.save(); return m; };
@@ -328,8 +332,9 @@ export function openModels(d: OMDeps) {
     addEventListener("pageshow", () => { leaving = false; });
   }
 
-  /** A turn answering `prompt`; `opened`: the files that were open beside the chat as the person sent it (else now's). */
-  function turn(prompt: string, emit: (d: Draft) => void, chat: string, opened: OpenItem[] | undefined = d.context?.(chat)): LocalTurn & { steer(text: string, opened?: OpenItem[]): boolean } {
+  /** A turn answering `prompt`; `opened`: the files that were open beside the chat as the person sent it (else now's); `by`:
+   *  who sent it. */
+  function turn(prompt: string, emit: (d: Draft) => void, chat: string, opened: OpenItem[] | undefined = d.context?.(chat), by: Sender = sender()): LocalTurn & { steer(text: string, opened?: OpenItem[]): boolean } {
     const ac = new AbortController();
     // (what the person adds while it runs, each with the files open beside the chat as they sent it)
     const steers: { text: string; opened?: OpenItem[] }[] = [];
@@ -366,7 +371,20 @@ export function openModels(d: OMDeps) {
     void (async () => {
       if (!m || !t) return finish("error", { code: "no_agent", message: "This chat has no open model: choose one (the agent's name in the header)." });
       emit({ type: "turn_info", model: m.model.replace(/[^A-Za-z0-9._:\/@-]/g, "-").slice(0, 128) });
-      if (m.provider === "openrouter" && !keyFor(keySlot(m))) return finish("error", { code: "no_key", message: "OpenRouter needs your key: choose the model again (its name in the header) and enter it. It stays in this browser." });
+      // (whose keys may go with it: before the site has said who is signed in here, it waits for that. A model on this
+      //  browser's GPU needs none)
+      if (m.provider !== "webllm") {
+        if (whoseNow() === null) {
+          let off = () => {}, late: ReturnType<typeof setTimeout> | undefined;
+          const told = new Promise<void>((r) => { off = onWhose(() => { if (whoseNow() !== null) r(); }); late = setTimeout(r, WHO_MS); });
+          try { await orStop(Promise.race([told, d.who ? d.who().catch(() => {}) : told])); } catch { return finish("interrupted"); } finally { off(); clearTimeout(late); }
+        }
+        const now = whoseNow(), or = m.provider === "openrouter", slot = keySlot(m);
+        // (a server that takes no key is asked all the same)
+        if (now === null && (or || takesKey(slot))) return finish("error", { code: "no_key", message: UNKNOWN });
+        if (now !== null && now !== by()) return finish("error", { code: "account", message: CHANGED });
+        if (or && !keyFor(slot)) return finish("error", { code: "no_key", message: `OpenRouter needs your key: choose the model again (its name in the header) and ${offered().keys.includes(slot) ? "use the one from before, or enter another" : "enter it"}. It stays in this browser.` });
+      }
       let mid = 0;
       const tidy = (x: string) => tidyReply(x, isAddress((d.files?.locations ?? allLocations)()));
       const say = (text: string) => { const id = `m${++mid}`; emit({ type: "message_revised", message: id, revision: 1 }); emit({ type: "text_delta", message: id, revision: 1, text: tidy(text) }); };
@@ -436,7 +454,7 @@ export function openModels(d: OMDeps) {
       try {
         spec = local
           ? piOverBackend(recoveringLocal(m, prepEmit, (r) => { const u = r.usage ?? {}; if (u.prefill_tps && u.prompt_tokens) addSpeed(u.prompt_tokens, (u.prompt_tokens / u.prefill_tps) * 1000, 0, 0); if (u.decode_tps && u.completion_tokens) addSpeed(0, 0, u.completion_tokens, (u.completion_tokens / u.decode_tps) * 1000); }), m.model, { keepResults: 2, budgetChars: localBudget(ctxTokens, m.maxTokens ?? LOCAL_MAX_TOKENS) })
-          : piSpecOf(m);
+          : piSpecOf(m, by);
       } catch (e) { return finish("error", { code: "no_model", message: errText(e) }); }
       // (each request's web searches: a "Searched the web" row in the turn, its pages and cost; counted afresh a turn)
       spec.webTurn?.();
@@ -613,6 +631,13 @@ export function openModels(d: OMDeps) {
         if (e) emit({ ...e, type: "turn_usage", usage: { ...e.usage, ...(cost ? { cost_usd: cost } : {}), ...speeds() } });
       };
       try {
+        // (somebody allowed its providers to train on this chat's prompts, and it wasn't who sent this: asked)
+        if (m.provider === "openrouter" && m.allowCollection && !mayTrain(m)) {
+          const go = await ask(`train-${++asks}`, "Its providers may train on your prompts", "This chat allowed that before. Allow it for yours too?", { buttons: "two", allow: "Allow for this chat", deny: "Don't allow", allowed: "Allowed", denied: "Not allowed" });
+          if (ac.signal.aborted) return finish("interrupted");
+          if (whoseNow() !== by()) return finish("error", { code: "account", message: CHANGED });
+          allowTraining(m, go); d.save();
+        }
         let r = await run(text, own);
         // (the person's words that came after the model's last step: answered too, in this turn)
         while (r.stop === "final" && steers.length && !ac.signal.aborted) r = await run(added().join("\n\n"), r.session);
@@ -630,9 +655,9 @@ export function openModels(d: OMDeps) {
             const words = step < 0.00001 ? "<$0.00001" : `$${step >= 0.01 ? step.toFixed(3) : Number(step.toPrecision(2))}`;
             const go = await ask(`paid-${++asks}`, FREE_LIMITED(labelOf(m).split(" · ")[0]), `Its paid version, ${base}, isn't rate-limited this way: about ${words} a step, from your key. Allow: use it for this chat.`);
             if (go && !ac.signal.aborted) {
-              m.model = base; m.name = paid.name ? shortName(paid.name, base) : base; delete m.free; m.allowCollection = false; m.caps = paid.caps; m.tools = paid.tools;
+              m.model = base; m.name = paid.name ? shortName(paid.name, base) : base; delete m.free; allowTraining(m, false); m.caps = paid.caps; m.tools = paid.tools;
               d.save();
-              try { spec = piSpecOf(m); } catch (e) { return finish("error", { code: "no_model", message: errText(e) }); }
+              try { spec = piSpecOf(m, by); } catch (e) { return finish("error", { code: "no_model", message: errText(e) }); }
               spec.webTurn?.(); spec.onWeb = onWeb;
               const grown = r.session.length > (own?.length ?? 0);
               r = await run(grown ? "Go on where you stopped: the model was switched to its paid version." : text, grown ? r.session : own);
@@ -671,16 +696,17 @@ export function openModels(d: OMDeps) {
     if (!m) { box.replaceChildren(); box.hidden = true; return; }
     const or = m.provider === "openrouter";
     const ctx = m.provider === "webllm" ? [m.context ? `context ${m.context.toLocaleString()}` : "context auto"] : [];
-    const paint = (i: KeyInfo | null) => drawLine(box, { chat, label: labelOf(m), bits: [`temp ${m.temperature ?? 0}`, stepsWords(m), ...ctx, ...(webOn(m) ? ["web"] : []), leftWords(i)], warns: lineWarnings({ keyInfo: i, allowCollection: or && !!m.allowCollection }) }, () => openSettings(box, chat, change, i));
+    const paint = (i: KeyInfo | null) => drawLine(box, { chat, label: labelOf(m), bits: [`temp ${m.temperature ?? 0}`, stepsWords(m), ...ctx, ...(webOn(m) ? ["web"] : []), leftWords(i)], warns: lineWarnings({ keyInfo: i, allowCollection: or && mayTrain(m) }) }, () => openSettings(box, chat, change));
     // (what's already known of the key's limit, at once: a redraw paints the line as it was)
-    paint(or ? keyInfoKnown(keyFor("openrouter")) : null);
+    const key = or ? keyFor("openrouter") : "";
+    paint(keyInfoKnown(key));
     // (an OpenRouter key's limit: asked of OpenRouter with the key, which stays in this browser; the line repainted if
     //  it's still this chat's)
-    if (or) void keyInfoCached(keyFor("openrouter")).then((i) => { if (lineOf(box, chat) && of(chat) === m) paint(i); });
+    if (key) askCredit(key, (i) => { if (lineOf(box, chat) && of(chat) === m && keyFor("openrouter") === key) paint(i); });
   }
   /** The dialog: the model (Change…), its temperature, its step cap, web search, its key's limit and OpenRouter's
    *  privacy routing (per chat's model, off by default each); every change kept at once and the line redrawn. */
-  function openSettings(box: HTMLElement, chat: string, change: () => void, info: KeyInfo | null) {
+  function openSettings(box: HTMLElement, chat: string, change: () => void) {
     const m = of(chat);
     if (!m) return;
     const or = m.provider === "openrouter";
@@ -713,11 +739,11 @@ export function openModels(d: OMDeps) {
     if (or) {
       const kw = Object.assign(document.createElement("p"), { className: "om-set-val om-keyinfo", textContent: "Asking OpenRouter…" });
       const paintKey = (i: KeyInfo | null) => { const w = keyInfoWords(i); const lw = lineWarnings({ keyInfo: i }); kw.textContent = `${w.text || "OpenRouter didn't say."}${lw.length ? ` · ${lw.map((x) => x.replace(/^key /, "")).join(", ")}` : ""}`; kw.classList.toggle("om-warn", w.warn || lw.length > 0); };
-      if (info) paintKey(info); else void keyInfoCached(keyFor("openrouter")).then(paintKey);
+      if (whoseNow() !== null) askCredit(keyFor("openrouter"), paintKey);
       sections.push({ title: "Key", cls: "om-set-key", body: [kw, note("Your OpenRouter key is kept in this browser only. To use another, choose Change… above.")] });
       // (whether its providers may store or train on the prompts, for this chat; zero data retention, for this chat)
       sections.push({ title: "Privacy", cls: "om-set-priv", body: [
-        tick("om-train-toggle", "Allow providers that may store or train on my prompts", !!m.allowCollection, (v) => { m.allowCollection = v; kept(); }),
+        tick("om-train-toggle", "Allow providers that may store or train on my prompts", mayTrain(m), (v) => { allowTraining(m, v); kept(); }),
         note("Off: only providers that promise not to store or train on your prompts (this chat)."),
         tick("om-zdr", "Zero data retention only", !!m.zdr, (v) => { m.zdr = v; kept(); }),
         note("Only providers that keep nothing once they've answered. Fewer models qualify."),
@@ -725,6 +751,9 @@ export function openModels(d: OMDeps) {
     }
     const dlg = settingsDialog(sections, () => lineOf(box, chat));
     chg.onclick = () => { dlg.close(); change(); };
+    // (what it says of a key is of whoever was here: closed, and drawn anew for the same one)
+    const whose = whoseNow(), off = onKept(() => { off(); if (!dlg.isConnected) return; dlg.close(); if (whose === null || whoseNow() === whose) openSettings(box, chat, change); });
+    dlg.addEventListener("close", off);
   }
 
   return {
@@ -760,17 +789,20 @@ export function keyInfoWords(i: KeyInfo | null | undefined): { text: string; war
   return { text: [`key limit ${usd(i.limit)}`, ...(i.remaining !== null ? [`${usd(i.remaining)} left${i.reset ? ` (resets ${i.reset})` : ""}`] : []), ...(i.expires ? [`expires ${day(i.expires)}`] : [])].join(" · "), warn: i.remaining !== null && i.remaining <= 0 };
 }
 const keyInfos = new Map<string, Promise<KeyInfo | null>>(), keyInfosGot = new Map<string, KeyInfo | null>();
-/** A key's info, asked of OpenRouter once a while per key (10 min). */
-export function keyInfoCached(key: string): Promise<KeyInfo | null> {
-  if (!key) return Promise.resolve(null);
-  const p = keyInfos.get(key);
-  if (p) return p;
-  const q = keyInfoOf(openRouterBase(), key).catch(() => null);
-  void q.then((i) => { if (keyInfos.get(key) === q) keyInfosGot.set(key, i); });
-  keyInfos.set(key, q); setTimeout(() => { keyInfos.delete(key); keyInfosGot.delete(key); }, 600_000);
-  return q;
+/** A key's info, asked of OpenRouter once a while per key (10 min), for `show` if whoever is here now is still when it comes
+ *  (null: no key, or no answer). Not known who that is: nothing is asked. */
+export function askCredit(key: string, show: (i: KeyInfo | null) => void): void {
+  const now = whoseNow();
+  if (now === null) return;
+  let q = key ? keyInfos.get(key) : Promise.resolve(null);
+  if (!q) {
+    const asked = (q = keyInfoOf(openRouterBase(), key).catch(() => null));
+    void asked.then((i) => { if (keyInfos.get(key) === asked) keyInfosGot.set(key, i); });
+    keyInfos.set(key, asked); setTimeout(() => { keyInfos.delete(key); keyInfosGot.delete(key); }, 600_000);
+  }
+  void q.then((i) => { if (whoseNow() === now) show(i); });
 }
-/** A key's info if it has already come (keyInfoCached), else null. */
+/** A key's info if it has already come (askCredit), else null. */
 export const keyInfoKnown = (key: string): KeyInfo | null => (key ? keyInfosGot.get(key) ?? null : null);
 /** OpenRouter's catalogue (public: no key), from `base`: each model's id, name, context, prices and Caps, open weights. */
 export type CatModel = { id: string; name: string; context: number; inPerM: number; outPerM: number; caps: Caps; tools: boolean; open: boolean; hf?: string; created?: number;

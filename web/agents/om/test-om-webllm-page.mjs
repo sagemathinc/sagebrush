@@ -268,7 +268,7 @@ try {
 
   // ---- the picker opened on a chat's OpenRouter model, "This browser" chosen before OpenRouter's catalogue arrives:
   //      the catalogue's late answer never brings the OpenRouter model back (Codex's review, Dec 21: Use chose it)
-  await open("&ui=next", `localStorage.setItem('sb-open-model-openrouter', ${JSON.stringify(`${STUB}/api/v1`)}); localStorage.setItem('sb-open-model-keys-v1', JSON.stringify({ openrouter: 'sk-or-stand-in' }));`);
+  await open("&ui=next", `localStorage.setItem('sb-open-model-openrouter', ${JSON.stringify(`${STUB}/api/v1`)}); localStorage.setItem('sb-open-model-keys-v2', JSON.stringify({ '': { openrouter: 'sk-or-stand-in' } }));`);
   await ev(`(document.getElementById('who').click(), document.querySelector('#who-info .om-who-use').click(), true)`);
   await until(`!!document.querySelector('.om-dlg .om-item[data-id="tiny/agent-1b"]')`);
   await ev(`(document.querySelector('.om-dlg .om-item[data-id="tiny/agent-1b"]').click(), true)`);

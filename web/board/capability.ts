@@ -25,7 +25,7 @@ const MODES: readonly string[] = ITEM_MODES;
 /** Each item kind's fields as cleanDoc keeps them: `run`, what is executed; `shown`, what isn't. A kind, or a field,
  * not here makes the board unapprovable (held unconfined): never left out of the digest by not being known. */
 export const KINDS: Record<string, { run: readonly string[]; shown: readonly string[] }> = {
-  note: { run: ["code", "mode"], shown: ["id", "title", "image", "text", "hideCode", "detail", "ref", "color", "shape", "fit", "x", "y", "w", "h", "preview"] },
+  note: { run: ["code", "mode"], shown: ["id", "kind", "title", "image", "text", "hideCode", "detail", "ref", "color", "shape", "fit", "x", "y", "w", "h", "preview"] },
   group: { run: [], shown: ["id", "kind", "title", "text", "layout", "columns", "direction", "children", "color", "x", "y", "w", "h"] },
   ink: { run: [], shown: ["id", "kind", "x", "y", "points", "size", "color", "opacity"] },
   sticker: { run: [], shown: ["id", "kind", "emoji", "icon", "color", "x", "y", "w"] },
@@ -42,8 +42,11 @@ export function runnableOf(d: BoardDoc): unknown[] | null {
   const out: unknown[] = [];
   const visit = (nodes: any[], page: number): boolean => {
     for (const n of nodes ?? []) {
-      const kind = n?.kind ?? "note", k = KINDS[kind];
-      if (!k) return false;
+      // A note may say "note" explicitly. Before every note could have code,
+      // a note with code said "code". Both spellings are still read by cleanDoc.
+      const kind = n?.kind === "code" || n?.kind === undefined ? "note" : n.kind;
+      if (typeof kind !== "string" || !Object.hasOwn(KINDS, kind)) return false;
+      const k = KINDS[kind];
       for (const f of Object.keys(n)) if (!k.run.includes(f) && !k.shown.includes(f)) return false;
       if (kind === "ask" && (n.check !== undefined || n.checkMs !== undefined || n.hints !== undefined)) out.push([page, String(n.id), n.check ?? null, n.checkMs ?? null, n.hints ?? null]);
       if (kind === "group" && !visit(n.children ?? [], page)) return false;

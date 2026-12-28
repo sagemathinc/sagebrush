@@ -189,6 +189,9 @@ const agentOf = (model: string): ChatAgent => (claudeLine(model) || /claude|anth
 const modelOf = (meta: Pick<ChatMeta, "agent" | "model">) => (meta.agent === "claude" ? claudeModel(meta.model) : meta.model);
 const shown = ({ others: _, ...meta }: ChatMeta): ChatMeta => (meta.agent === "claude" ? { ...meta, model: modelOf(meta) } : meta);
 
+/** A new conversation's id, one that `had` says no to. */
+export function chatId(had: (id: string) => boolean): string { for (;;) { const id = b32lower(randomBytes(10)).slice(0, 16); if (!had(id)) return id; } }
+
 export class Chats {
   private logs = new Map<string, ConversationLog>();
   private seen = new Map<string, Set<string>>();
@@ -324,10 +327,11 @@ export class Chats {
     this.notes.set(chat, [...(this.notes.get(chat) ?? []), text]);
   }
 
-  private open(l: ConversationLog, made = false) {
+  /** `made`: nothing in its log is to be looked at; `askedBefore`: how many questions it has, all over. */
+  private open(l: ConversationLog, made = false, askedBefore = 0) {
     // (each event as it's written, as when it's read back: what's open is always what the log says)
     let ready = false;
-    const qs = new Questions(() => { if (ready && this.logs.get(l.meta.id) === l) this.o.onList?.(); });
+    const qs = new Questions(() => { if (ready && this.logs.get(l.meta.id) === l) this.o.onList?.(); }, askedBefore);
     const ends = new Endings();
     // (killed as it was cleared, before its log said so)
     if (!made && (l.meta.cleared ?? 0) > l.last) try { l.append("chat.cleared", {}, true); } catch (e) { this.o.log?.(`[chats] ${l.meta.id}: that it was cleared isn't in its log yet (${(e as Error).message})`); }
@@ -741,13 +745,26 @@ export class Chats {
     if (key) for (const l of this.logs.values()) if (l.meta.key === key) return this.shown(l);
     if (agent === "open" && !this.openModels) throw new Error("this host has no open models");
     if (this.logs.size >= MAX_CHATS) throw new Error(`at most ${MAX_CHATS} conversations on a host`);
-    let id: string;
-    do id = b32lower(randomBytes(10)).slice(0, 16); while (this.logs.has(id) || existsSync(join(this.o.dir, id)));
-    const now = Date.now();
+    const id = chatId((x) => this.exists(x)), now = Date.now();
     const meta: ChatMeta = { id, title: title.slice(0, 200), agent, created: now, updated: now, log: LOG_FORMAT, session: randomUUID(), started: false, ...(key ? { key } : {}) };
     this.open(new ConversationLog(join(this.o.dir, id), meta), true);
     this.o.onList?.();
     return shown(meta);
+  }
+
+  /** A conversation made elsewhere (agentfile/take.ts), in the folder `from`: moved in whole, or not at all. `asked`: how
+   *  many questions its agent asked there (the next one is numbered after them). */
+  adopt(from: string, meta: ChatMeta, asked: number): void {
+    if (this.logs.size >= MAX_CHATS) throw new Error(`at most ${MAX_CHATS} conversations on a host`);
+    if (this.exists(meta.id)) throw new Error("there's such a conversation already");
+    const to = join(this.o.dir, meta.id);
+    new ConversationLog(from, meta);
+    renameSync(from, to);
+    // (its log is whole and over: nothing in it runs, waits or asks, so it's opened as a new one's, not read through: a long
+    //  one would hold up everything else)
+    try { this.open(new ConversationLog(to), true, asked); }
+    catch (e) { this.logs.delete(meta.id); renameSync(to, from); throw e; }
+    this.o.onList?.();
   }
 
   /** What a conversation is called: its title, or, given none, what its person's first messages say it's about (title.ts;
@@ -755,12 +772,12 @@ export class Chats {
   /** `clean`: what another conversation's agent is told it through (the known keys replaced). It has the whole line, before
    *  the cut, or a key that runs over the cut would be left there in part; so has a title that is such a cut line itself
    *  (a page for an older host stored it as one). */
-  titleOf(chat: string, clean: (s: string) => string = (s) => s): string {
+  titleOf(chat: string, clean: (s: string, message?: string) => string = (s) => s): string {
     const l = this.logs.get(chat), t = l?.meta.title;
     if (!l) return "";
     const n = !t || t.length >= NAME || t.endsWith("…") ? this.named(l) : null;
     if (t && !(n && (n.first.startsWith(t) || titleFrom(n.text).title === t))) return clean(t);
-    return n ? titleFrom(clean(n.text)).title : "";
+    return n ? titleFrom(clean(n.text, n.id)).title : "";
   }
   private named(l: ConversationLog) {
     let n = this.names.get(l.meta.id);

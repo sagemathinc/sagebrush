@@ -28,12 +28,13 @@ export async function shareStatus(ms = 10_000): Promise<ShareStatus> {
   }
 }
 
-/** A return path without a quick link's cells: a fragment that holds them (z= or c=, as index.html's fromLink finds
- * them) is dropped, so they never reach the server in the sign-in's return, nor its cookie.  Any other fragment (a
- * docs anchor, say) stays. */
+/** A return path without what only this browser may see. A fragment is dropped whole where it holds a quick link's cells
+ * (z= or c=, as index.html's fromLink finds them), a host's pairing link (pair=) or an agent outside's (outside=, code=),
+ * and always on the Agents page itself, whose fragments are such links and nothing else: they never reach the server in
+ * the sign-in's return, nor its cookie. Any other (a docs anchor, Fleet's #submit) stays. */
 export const withoutQuickLink = (returnTo: string) => {
   const i = returnTo.indexOf("#");
-  return i >= 0 && /[zc]=[\w-]/.test(returnTo.slice(i)) ? returnTo.slice(0, i) : returnTo;
+  return i >= 0 && (/[zc]=[\w-]|[#&](?:outside|code|pair)=/.test(returnTo.slice(i)) || /^\/agents\/?(?:index\.html)?[?#]/.test(returnTo)) ? returnTo.slice(0, i) : returnTo;
 };
 export const signInUrl = (returnTo: string) => `/auth/login?return=${encodeURIComponent(withoutQuickLink(returnTo))}`;
 

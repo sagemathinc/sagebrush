@@ -21,7 +21,7 @@ import { render as markdown } from "../markdown";
 import { boardFilePolicy, inlineScripts, policyOrigins } from "../csp-policy.mts";
 import { FILES_RUNNER_SCRIPT } from "../notebook/files-runner.js";
 import { shownIn } from "./shown";
-import { OWN_ENGINE, checked, embeddedText, engineFiles, fetched, pack, type EngineRef } from "./engine";
+import { OWN_ENGINE, carriedFiles, checked, embeddedText, fetched, pack, type EngineRef } from "./engine";
 
 /** Where a file exported from the desktop app finds its engine: the public site, by the engine's id.  The app's own
  * page is a local server (http://127.0.0.1:<a port>/) that a downloaded file can't reach, and that goes when the app
@@ -169,7 +169,7 @@ export async function exportHtml(doc: BoardDoc, o: { python?: boolean; outputs?:
     // (every part, the Sage library too: a file's board may change its language, William)
     const parts: string[] = [];
     try {
-      for (const name of engineFiles(true, Object.keys(OWN_ENGINE.files))) parts.push(`<script type="application/octet-stream" data-sb-engine="${name}">${have.get(name) ?? (await pack(await get(name)))}</script>`);
+      for (const name of carriedFiles(true, Object.keys(OWN_ENGINE.files))) parts.push(`<script type="application/octet-stream" data-sb-engine="${name}">${have.get(name) ?? (await pack(await get(name)))}</script>`);
       engine.push(...parts);
       if (unasked) o.carried?.(far ? new URL(ref.site).host : undefined);
     } catch (e) {
