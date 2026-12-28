@@ -49,7 +49,7 @@ export class Endings {
   /** the turn that runs. waits: for its agent's program to be installed, given nothing yet; stopped: by the person */
   private now: { turn: string; agent: string; worked: boolean; waits: boolean; stopped: boolean } | null = null;
   /** the last one that ended; cut: who cut it off, if anyone did */
-  private last: { turn: string; agent: string; cut: Pick<Cut, "by" | "why"> | null } | null = null;
+  private last: { turn: string; agent: string; onlyOn: boolean; cut: Pick<Cut, "by" | "why"> | null } | null = null;
   /** what each message is: "command", "fresh" (a wake a fresh run answers), "on" (the host's, that has a turn go on; "on+": it
    *  gives the agent the person's words again), or whose */
   private kinds = new Map<string, string>();
@@ -67,12 +67,16 @@ export class Endings {
     if (e.method === "chat.message") { this.kinds.set(id, p.command === true ? "command" : p.author === "host" && isFresh(p.fresh) ? "fresh" : p.author === "host" && id.startsWith("on-") ? p.person === true ? "on+" : "on" : String(p.author)); gets(); }
     else if (e.method === "chat.receipt") {
       if (p.state === "started" || p.state === "delivered") gets();
+      // An update can drop the host's "go on" before the agent gets it. Keep it as the reason for
+      // this turn until end(): it was still only a continuation of the original cut-off turn.
+      else if (p.state === "dropped" && p.reason === "restart" && /^on/.test(this.kinds.get(id) ?? "")) return;
       // (it never ran, or was taken back: it's no turn's)
       else if (p.state === "dropped") for (const [t, m] of this.given) if (m.delete(id) && this.first.get(t) === id) { const [x] = m; if (x) this.first.set(t, x); else this.first.delete(t); }
     } else if (e.method === "chat.stop") {
       if (this.now?.turn === turn) { this.now.stopped = true; return; }
       this.cuts.set(String(p.agent), { by: "person", turn });
-      if (this.broke.get(String(p.agent)) === turn) this.broke.delete(String(p.agent));
+      // A late Stop for a continuation counts for the turn it would have resumed.
+      if (this.broke.get(String(p.agent)) === turn || this.last?.turn === turn && this.last.onlyOn) this.broke.delete(String(p.agent));
       if (this.last?.turn === turn && this.last.cut) this.last.cut = { by: "person" };
       // (what the person wrote for the turn after it, they wrote before the Stop)
       for (const m of this.given.values()) for (const x of [...m]) if (WROTE(this.kinds.get(x))) m.delete(x);
@@ -106,7 +110,7 @@ export class Endings {
       if (c && knows) { if (c.by === "person" && !this.has(t.turn, WROTE)) c.told = true; else this.cuts.delete(t.agent); }
       // (nothing but another takes the place of the person's Stop, while that stands)
       if (cut && !onlyOn && (cut.by === "person" || this.cuts.get(t.agent)?.by !== "person")) this.cuts.set(t.agent, { ...cut, turn: t.turn });
-      this.last = { turn: t.turn, agent: t.agent, cut };
+      this.last = { turn: t.turn, agent: t.agent, cut, onlyOn };
     }
     this.given.delete(t.turn); this.first.delete(t.turn);
   }

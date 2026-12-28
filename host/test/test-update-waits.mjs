@@ -270,6 +270,22 @@ for (const agent of ["claude", "codex"]) await part(`what goes on has what it ha
   const all = given().slice(n).join("\n"), shown = ["a", "b"].map((x) => all.split(`(shown: ${doc(x).path})`).length - 1);
   ok(shown.join() === "1,1" && /said_again/.test(receipts(C, out, "d1")) === more && !/dropped/.test(receipts(C, out, "d2")), `the same words with two files, signed in ${said ? "before" : "as"} the host starts: both are given, each once${more ? "; the same with the same file is said again" : ""}`, [shown, ["d1", "d2", "d3"].map((x) => receipts(C, out, x))]);
   }
+  // Codex starts the turn before waiting for its process. Interrupt there, before either handoff.
+  if (agent === "codex") {
+    const id = C.create(agent, "two updates").id, words = "read this after two updates", file = "two-updates.pdf";
+    C.send(id, { id: "twice", text: words, context: { path: file } });
+    await cutNow(id, 1);
+    C.stopAll(); C = open(dir); C.resume();
+    await cutNow(id, 2);
+    const dropped = evs(C, id).some((e) => e.method === "chat.receipt" && e.params.state === "dropped" && e.params.reason === "restart");
+    const unstopped = killed(dir), stop = C.interrupt(id);
+    C.stopAll(); C = await started(dir);
+    ok(stop && turns(C, id) === 2 && !times(words), "Stop just after that second cut still stops the original turn", [stop, turns(C, id), times(words)]);
+    const n = given().length;
+    C.stopAll(); C = await started(dir = unstopped);
+    const requests = given().slice(n).filter((t) => t.includes(words));
+    ok(dropped && turns(C, id) === 3 && requests.length === 1 && requests[0].includes(`(shown: ${file})`), "a second update before the agent got the first turn's message: it goes on with the message and its file once", [turns(C, id), requests]);
+  }
   // ---- the host dies as the turn that goes on begins, before its agent is given anything
   {
     const twice = C.create(agent, "twice").id, words = "slower twice";
