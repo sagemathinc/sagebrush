@@ -656,6 +656,63 @@
     "upstream_version": "NumPy 2.5.1"
   },
   {
+    "name": "numpy.fromstring",
+    "kind": "function",
+    "signature": "(string, dtype=float, count=-1, *, sep)",
+    "summary": "A 1-D array of the numbers written in a text, with sep between them.",
+    "examples": [
+      {
+        "code": "np.fromstring('1 2 3', dtype=int, sep=' ')",
+        "expected": "array([1, 2, 3])\n"
+      },
+      {
+        "code": "np.fromstring('1.5, 2.5', sep=',')",
+        "expected": "array([1.5, 2.5])\n"
+      }
+    ],
+    "differs": [
+      "Checked against NumPy 2.5.1 by its signature, its examples and the scripts in numpy-tests/."
+    ],
+    "status": "partial",
+    "upstream_version": "NumPy 2.5.1"
+  },
+  {
+    "name": "numpy.fromfile",
+    "kind": "function",
+    "signature": "(file, dtype=float, count=-1, sep='', offset=0)",
+    "summary": "A 1-D array of the numbers in a file, binary (sep='') or as text with sep between them.",
+    "examples": [
+      {
+        "code": "np.arange(4, dtype='int16').tofile('a.bin')\nnp.fromfile('a.bin', dtype='int16')",
+        "expected": "array([0, 1, 2, 3], dtype=int16)\n"
+      }
+    ],
+    "differs": [
+      "A file object opened in text mode is refused: give the name, or a file opened with 'rb'.",
+      "Checked against NumPy 2.5.1 by its signature, its examples and the scripts in numpy-tests/."
+    ],
+    "status": "partial",
+    "upstream_version": "NumPy 2.5.1"
+  },
+  {
+    "name": "numpy.ndarray.tofile",
+    "kind": "method",
+    "signature": "(fid, /, sep='', format='%s')",
+    "summary": "Writes the elements in C order to a file, binary (sep='') or as text with sep between them.",
+    "examples": [
+      {
+        "code": "np.array([1, 2, 3]).tofile('numbers.txt', sep=',')\nopen('numbers.txt').read()",
+        "expected": "'1,2,3'\n"
+      }
+    ],
+    "differs": [
+      "A file object opened in text mode is refused: give the name, or a file opened with 'wb'.",
+      "Checked against NumPy 2.5.1 by its signature, its examples and the scripts in numpy-tests/."
+    ],
+    "status": "partial",
+    "upstream_version": "NumPy 2.5.1"
+  },
+  {
     "name": "numpy.copy",
     "kind": "function",
     "signature": "(a)",
@@ -693,7 +750,7 @@
   {
     "name": "numpy.loadtxt",
     "kind": "function",
-    "signature": "(fname, dtype=float, delimiter=None, skiprows=0, usecols=None)",
+    "signature": "(fname, dtype=float, comments='#', delimiter=None, converters=None, skiprows=0, usecols=None, unpack=False, ndmin=0, encoding=None, max_rows=None, *, quotechar=None, like=None)",
     "summary": "An array from a text file of numbers.",
     "examples": [
       {
@@ -702,8 +759,7 @@
       }
     ],
     "differs": [
-      "Does not accept the arguments converters, encoding, max_rows, quotechar, like, which NumPy 2.5.1 has (a TypeError).",
-      "Checked against NumPy 2.5.1 by its signature and examples, not reviewed line by line."
+      "Checked against NumPy 2.5.1 by its signature, its examples and the scripts in numpy-tests/."
     ],
     "status": "partial",
     "upstream_version": "NumPy 2.5.1"
@@ -711,7 +767,7 @@
   {
     "name": "numpy.savetxt",
     "kind": "function",
-    "signature": "(fname, X, fmt='%.18e', delimiter=' ', header='')",
+    "signature": "(fname, X, fmt='%.18e', delimiter=' ', newline='\\n', header='', footer='', comments='# ', encoding=None)",
     "summary": "Writes an array to a text file.",
     "examples": [
       {
@@ -720,8 +776,7 @@
       }
     ],
     "differs": [
-      "Accepts every argument of NumPy 2.5.1's signature, but not every value: one outside what is tested may be refused (an error, never a different answer).",
-      "Checked against NumPy 2.5.1 by its signature and examples, not reviewed line by line."
+      "Checked against NumPy 2.5.1 by its signature, its examples and the scripts in numpy-tests/."
     ],
     "status": "partial",
     "upstream_version": "NumPy 2.5.1"
