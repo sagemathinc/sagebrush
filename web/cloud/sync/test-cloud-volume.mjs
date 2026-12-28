@@ -261,6 +261,7 @@ function mineIn(ws, o) {
 }
 /** A notebook with this in it, and what is in a file: of a notebook, that. */
 const bookOf = (text) => JSON.stringify({ name: "n", mode: "python", cells: [{ id: "one", type: "markdown", code: text }] });
+const ipynbOf = (text) => JSON.stringify({ cells: [{ cell_type: "markdown", id: "one", metadata: {}, source: text }], metadata: {}, nbformat: 4, nbformat_minor: 5 });
 const saysIn = (p, b) => { if (!p.endsWith(".ipynb")) return dec.decode(b); const [c] = JSON.parse(dec.decode(b)).cells; return [c.code ?? c.source].flat().join(""); };
 /** A device's folder for the race rows, by name: in memory, or through the workspace adapter; `put` and `del` are a
  *  person's, done at once. */
@@ -1010,7 +1011,7 @@ async function putBacks(seed, count, Sync = VolumeSync, Rows = RecordStore) {
     const steps = (at, names) => {
       for (const m of names) {
         const f = at[m];
-        if (f) at[m] = async (...a) => { const p = page; if (p?.closed) return never; await p?.step(m, "before"); const r = await f(...a); await p?.step(m, "after"); return r; };
+        if (f) at[m] = async (...a) => { const p = page; if (p?.closed) return never; await p?.step(m, "before", a[0]); const r = await f(...a); await p?.step(m, "after", a[0]); return r; };
       }
       return at;
     };
@@ -1042,8 +1043,8 @@ async function putBacks(seed, count, Sync = VolumeSync, Rows = RecordStore) {
     };
     const textIn = (e) => (e.bytes ? saysIn(e.path, e.bytes) : null);
     const touched = (t, sure) => { if (gone.get(t) !== "yes") gone.set(t, sure ? "yes" : "either"); };
-    /** a person or a program, at the files that are to go */
-    const act = async (when) => {
+    /** a person or a program, at the files that are to go; often at `file`, which the sync is at */
+    const act = async (when, file) => {
       const here = [...ws.entries.values()].filter((e) => gone.has(textIn(e))), tops = [...ws.removed].filter(([p, e]) => e.with === p).map(([p]) => p);
       const what = pick([...(here.length ? ["write", "write", "move", "move"] : []), ...(tops.length ? ["restore", "restore", "restore"] : [])]);
       if (!what) return;
@@ -1056,7 +1057,7 @@ async function putBacks(seed, count, Sync = VolumeSync, Rows = RecordStore) {
         ws.restore(p, to);
         return log.push(`${when}: ${p} back from Trash, at ${to}`);
       }
-      const e = pick(here), is = await noted();
+      const e = (chance(0.7) && here.find((x) => x.path === "/drive/" + file)) || pick(here), is = await noted();
       let at = e.path;
       if (what === "write") {
         if (e.kind === "notebook") { count.saved++; ws.entries.set(at, { ...e, rev: e.rev + 1 }); } else await ws.putFile(at, e.bytes);
@@ -1066,21 +1067,20 @@ async function putBacks(seed, count, Sync = VolumeSync, Rows = RecordStore) {
         if (at === "/drive") count.whole++;
         ws.move(at, "/away"), ws.move("/away", at);
       }
-      // (one that the other device has written anew isn't deleted there any more: that newer version may be written over it)
-      for (const q of here) if (q.path === at || q.path.startsWith(at + "/")) touched(textIn(q), is.includes(q.path.slice(7)) && !other.files.has(q.path.slice(7)));
+      for (const q of here) if (q.path === at || q.path.startsWith(at + "/")) touched(textIn(q), is.includes(q.path.slice(7)));
       log.push(`${when}: ${what} ${at}, written down: ${is}`);
     };
     for (let tries = upTo(4); tries > 0; tries--) {
       if (!page || page.closed || chance(0.5)) page = open(); else count.same++;
       none = chance(0.2);
       if (none) { count.full++; for (const t of anew) untold.add(t); }
-      const p = page, plan = Array.from({ length: upTo(2) }, () => ({ at: chance(0.6) ? "remove" : "", side: pick(["before", "after", "lock"]), n: chance(0.6) ? upTo(3) : upTo(40), does: pick(["act", "cut", "both"]) }));
+      const p = page, plan = Array.from({ length: upTo(2) }, () => ({ at: pick(["remove", "remove", "write", ""]), side: pick(["before", "after", "lock"]), n: chance(0.6) ? upTo(3) : upTo(40), does: pick(["act", "cut", "both"]) }));
       let cut = () => {};
       const over = new Promise((r) => { cut = r; });
-      p.step = async (m, side) => {
+      p.step = async (m, side, file) => {
         for (const x of plan) {
           if (!m.startsWith(x.at) || (x.at && x.side !== side) || --x.n !== 0) continue;
-          if (x.does !== "cut") await act(`${side} ${m}`);
+          if (x.does !== "cut") await act(`${side} ${m}`, file);
           if (x.does === "act") continue;
           count.cut++;
           log.push(`cut off ${side} ${m}`);
@@ -1102,9 +1102,9 @@ async function putBacks(seed, count, Sync = VolumeSync, Rows = RecordStore) {
         page = null;
       }
       // (…and the other device writes one of them anew, or deletes what it wrote so)
-      if (chance(0.3)) {
+      if (chance(0.5)) {
         await there.sync();
-        const p = pick(paths), text = "anew " + p, says = p.endsWith(".ipynb") ? JSON.stringify({ cells: [{ cell_type: "markdown", id: "one", metadata: {}, source: text }], metadata: {}, nbformat: 4, nbformat_minor: 5 }) : text;
+        const goes = (await noted()).filter((p) => paths.includes(p)), p = goes.length && chance(0.7) ? pick(goes) : pick(paths), text = "anew " + p, says = p.endsWith(".ipynb") ? ipynbOf(text) : text;
         if (other.files.has(p) && other.text(p) === says) { count.again++; other.del(p); gone.set(text, untold.has(text) ? "either" : "no"); log.push(p + ", written anew there, deleted there"); }
         else if (!gone.has(text) && !other.paths().some((q) => q === p || q.startsWith(p + "/") || p.startsWith(q + "/"))) { count.anew++; other.put(p, says); anew.add(text); log.push(p + " written anew there"); }
         await there.sync();
@@ -2191,6 +2191,9 @@ try {
         "…with another file of its folder, in the way of a file there, and that sync is cut short": { there: (o) => { o.del("x"); o.del("f/y"); o.del("f/x"); o.put("f", "new"); }, here: "f/x", more: "f/y", only: /My/, at: "never", late: (ws) => ws.putFile("/drive/f/y", enc.encode("two")), lost: "remove", want: "f (conflict, dev-a)/y=two,f=new" },
         "in the way of a folder there, and put back from Trash as the next sync makes that": { there: (o) => { o.del("x"); o.put("x/y", "new"); }, late: (ws) => ws.restore("/drive/x"), lateAt: "write", want: "x (conflict, dev-a)=one,x/y=new" },
         "put back from Trash as the next sync brings a newer one": { there: (o) => { o.del("x"); }, newer: (o) => o.put("x", "newer"), late: (ws) => ws.restore("/drive/x"), lateAt: "sha", want: "x (conflict, dev-a)=one,x=newer" },
+        "written by a program as the next sync writes a newer one over it": { newer: (o) => o.put("x", "newer"), at: "before", late: again, lateAt: "write", want: "x (conflict, dev-a)=one,x=newer" },
+        "a notebook, saved as it was as the next sync writes a newer one over it": { there: (o) => o.del("n.ipynb"), here: "n.ipynb", only: /My/, newer: (o) => o.put("n.ipynb", ipynbOf("newer")), at: "before", late: (ws) => { ws.entries.get("/drive/n.ipynb").rev++; }, lateAt: "write", want: "n (conflict, dev-a).ipynb=two,n.ipynb=newer,x=one" },
+        "not touched, and a newer one there": { newer: (o) => o.put("x", "newer"), at: "before", want: "x=newer" },
         "a notebook, not touched": { there: (o) => o.del("n.ipynb"), here: "n.ipynb", only: /My/, at: "before", want: "x=one" },
         "a notebook, saved as it was": { there: (o) => o.del("n.ipynb"), here: "n.ipynb", only: /My/, at: "before", then: (ws) => { ws.entries.get("/drive/n.ipynb").rev++; }, want: "n.ipynb=two,x=one" },
         "in the folder that is synced, put back with it": { only: /a folder/, at: "before", then: (ws) => { ws.move("/drive", "/away"); ws.move("/away", "/drive"); }, want: "x=one" },
@@ -2261,6 +2264,7 @@ try {
       ["…in a folder that was to go whole", "|| stayed(ps)", ""],
       ["one put back in the middle of a sync is the one it was", "for (const q of (await this.putBack(found, base, journal.did, said)).back)", "for (const q of [])"],
       ["…as a newer one is about to take its place", "if (now !== null && (meant.has(p) || !local.has(p)))", "if (false)"],
+      ["…as a newer one is written over it", "now === null ? undefined : meant.get(p)", "undefined"],
       ["one that a sync had begun to move aside is forgotten as this browser's copies go", "known(p).every((x) => x === null)", "back.has(p)"],
       ["what is put back isn't said as this browser's copies go", "local.get(p) === sha && known(p).includes(sha)", "true"],
     ]) {
@@ -4980,6 +4984,11 @@ try {
     if (wrong.length) console.log("  " + wrong[0].log.join("\n  "));
     ok(wrong.length === 0, `files put back: ${wrong.length} of ${rounds} random rounds went wrong (seeds ${wrong.slice(0, 20).map((w) => w.seed).join(", ")})`);
     ok(rounds < 100 || Object.values(count).every((n) => n > 0), "files put back: every kind of event came up: " + JSON.stringify(count));
+    // (…and one saved again just before a newer one is written over it is found missing)
+    const { VolumeSync: Sync, RecordStore: Rows } = await import("data:text/javascript," + encodeURIComponent(source.replace("now === null ? undefined : meant.get(p)", "undefined")));
+    let found = null, tried = 0;
+    while (!found && tried < 5000) found = await putBacks(26219 + tried++, count, Sync, Rows);
+    ok(found && /put back, is gone/.test(found.what), `files put back: planted, found after ${tried} rounds: ${found?.what}`);
   }
 
   // ---- two devices at random (races)

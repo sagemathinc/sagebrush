@@ -94,8 +94,8 @@ export interface Files {
   // expected: nothing changed, and they say so. Without `expect`, write and remove change whatever is there.)
   /** false if what's there isn't `expect`; "unread": these bytes can't be shown here (a document of a later format, say):
    *  nothing was written, and they stay the volume's only; "full": as little, for want of room (`fits`). A new file is made
-   *  as `ident`, where that is given */
-  write(path: string, bytes: Bytes, expect?: string | null, ident?: string): Promise<boolean | "unread" | "full">;
+   *  as `ident`, where that is given. `is`: false too if what's there isn't that very file (`version`) */
+  write(path: string, bytes: Bytes, expect?: string | null, ident?: string, is?: string): Promise<boolean | "unread" | "full">;
   /** as `write`, for bytes that aren't the volume's yet: a file changed here and there, put together, or this side's of it kept
    *  beside that. Without it: `write` */
   put?(path: string, bytes: Bytes, expect: string | null): Promise<boolean | "unread" | "full">;
@@ -2190,7 +2190,8 @@ export class VolumeSync {
             break;
           }
           const ident = now === null ? journal.identFor(p) ?? this.files.ident?.(p) : undefined;
-          const put = await journal.change(p, known(p), sha, () => this.files.write(p, bytes!, now, ident), (r) => r === true, ident !== undefined, ident);
+          // (one that was to be removed: only as it was then. Saved again since, as it was too, it is looked at anew)
+          const put = await journal.change(p, known(p), sha, () => this.files.write(p, bytes!, now, ident, now === null ? undefined : meant.get(p)), (r) => r === true, ident !== undefined, ident);
           // (no room for it here, where only some files are listed anyway)
           if (put === "full" && now === null && this.o.listOnly) { pass(p, (await this.files.full?.(EVERY)) ? "all" : "full"); break; }
           // (not taken here: only in the volume, and what this device had there is still what it agreed on)

@@ -139,11 +139,12 @@ export function workspaceFiles(ws: Workspace, folder: Pick<Entry, "path" | "fid"
       if (!e || e.kind !== "file") throw new Error(`${rel}: no such file`);
       return bytesOf(e);
     },
-    async write(rel, bytes, expect) {
+    async write(rel, bytes, expect, _ident, is) {
       const p = join(root, rel);
       if (typeof expect === "string") {
         const e = await still(rel, expect);
-        if (!e) return false;
+        // (asked after `e` was read: a save since then is another revision than the one named here)
+        if (!e || (is !== undefined && (await version(rel)) !== is)) return false;
         return ws.write(p, bytes, { base: e.rev ?? 0, expect: asRead(e) }).then(() => true, (x) => { if (changed(x)) return false; throw x; });
       }
       await here();

@@ -385,7 +385,7 @@ export function myFilesFiles(ws: Workspace, o: MyFilesOptions): Files & Copy {
       }
       return b;
     },
-    async write(rel, bytes, expect, ident) {
+    async write(rel, bytes, expect, ident, is) {
       here();
       rel = rel.normalize("NFC");
       const p = at(rel), kind = kindOf(p);
@@ -408,7 +408,8 @@ export function myFilesFiles(ws: Workspace, o: MyFilesOptions): Files & Copy {
         //  its contents, which is listed anew)
         if (e.remote || !(await mine(e))) return false;
         const was = await still(rel, e, expect);
-        if (!was) return false;
+        // (asked after `was` was read: a save since then is another revision than the one named here)
+        if (!was || (is !== undefined && (await version(rel)) !== is)) return false;
         const { rev: base, ...expected } = was;
         const w = await ws.write(p, content, { base, expect: expected, keepEmpty: true }).catch((x) => { if (changed(x)) return null; throw x; });
         if (!w) return false;
