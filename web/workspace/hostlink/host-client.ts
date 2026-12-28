@@ -44,17 +44,21 @@ export type ConnectOptions = {
   handshakeMs?: number;
   /** how long a socket to this device may take to open: the browser may hold it while it asks the person (loopback.ts) */
   askMs?: number;
+  /** called just before the socket is made (hosts.ts dial: from then on the browser may ask the person) */
+  onDial?: () => void;
   /** stops it while the way in isn't open yet: its socket is closed, and none is made after */
   signal?: AbortSignal;
 };
 /** Why a way in failed. `unopened`: its socket never opened; `silent`: and the browser closed it without an event, as
- *  WebKit does with a socket to this device from an https: page (loopback.ts). */
-export type Failed = { code: number; reason: string; unopened?: true; silent?: true };
+ *  WebKit does with a socket to this device from an https: page (loopback.ts); `unanswered`: the person closed the
+ *  browser's question about this device (hosts.ts dial). */
+export type Failed = { code: number; reason: string; unopened?: true; silent?: true; unanswered?: true };
 export const HANDSHAKE_MS = 10_000;
 export const ASK_MS = 60_000;
 /** the host's code for a call that came too late (host/src/protocol.ts ERR.LATE), and what its clocks may miss (beat.ts
  *  MARGIN_MS), with what this device's and the host's drift apart in OLD_MS (100 ms: 160 parts in a million) */
-const LATE = -32005, MARGIN_MS = 1100;
+export const LATE = -32005;
+const MARGIN_MS = 1100;
 /** a host's time older than this isn't counted on from: the host is asked first (a page in the background asks nothing for
  *  hours, and by then the clocks have drifted) */
 export const OLD_MS = 600_000;
@@ -91,7 +95,7 @@ export type HostClient = {
 
 /** Calls a host answers at once, so the time to the answer is the way there and back. (A host that doesn't know one says so
  *  as quickly.) */
-const QUICK = new Set(["ping"]);
+const QUICK = new Set(["ping", "term.input", "term.resize"]);
 /** …and how many of the last ones count: the middle one of them, so that a single slow one changes nothing. */
 const TRIPS = 7;
 
@@ -132,6 +136,7 @@ export async function connectHost(a: HostAddress, o: ConnectOptions): Promise<{ 
   if (linkEpoch() !== epoch) return { failed: { code: 1000, reason: "signed out" } };
   if (o.signal?.aborted) return { failed: { code: 4499, reason: "stopped", unopened: true } };
   const WS = o.WebSocketImpl ?? WebSocket;
+  try { o.onDial?.(); } catch {}
   // (a direct connection's is open already: direct.ts)
   const ws = "direct" in a.way ? (a.way.direct as unknown as WebSocket) : new WS(socketUrl(a));
   ws.binaryType = "arraybuffer";

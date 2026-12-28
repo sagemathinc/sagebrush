@@ -8,6 +8,7 @@ import { chmodSync, closeSync, constants, copyFileSync, existsSync, lstatSync, m
 import { join } from "node:path";
 import { Database } from "bun:sqlite";
 import { sampleRecord } from "../cli.ts";
+import { freePort } from "./free-port.ts";
 
 const root = process.argv[2];
 if (!root) throw new Error("usage: auth-cli.ts <run-dir>");
@@ -303,19 +304,9 @@ ok(resumed.status === 0 && otpOf(resumed.stdout) && JSON.parse(readFileSync(join
 }
 
 // ---- serve: the lock, the control socket
-const port = await new Promise<number>((res) => {
-  const l = Bun.listen({ hostname: "127.0.0.1", port: 0, socket: { data() {} } });
-  const n = l.port;
-  l.stop(true);
-  res(n);
-});
+const port = freePort();
 const c = JSON.parse(cfg0);
-const fport = await new Promise<number>((res) => {
-  const l = Bun.listen({ hostname: "127.0.0.1", port: 0, socket: { data() {} } });
-  const n = l.port;
-  l.stop(true);
-  res(n);
-});
+const fport = freePort();
 c.listen = `127.0.0.1:${port}`;
 c.public_url = `http://site.localhost:${port}`;
 c.listen_files = `127.0.0.1:${fport}`;
@@ -423,6 +414,20 @@ ok(/relay is off/.test(run("admin", "--data", dir, "relay-token", "user@example.
   { const q = new Database(join(half, "data", "share.sqlite")); q.run("DELETE FROM selfhost_meta WHERE k = 'bootstrapped'"); q.run("DELETE FROM selfhost_accounts"); q.close(); }
   const chk = run("check", "--data", half), srv = run("serve", "--data", half, "--share", share);
   ok(h0.status === 0 && chk.status === 1 && /^FAIL this site has no first admin/m.test(chk.stdout) && srv.status === 2 && /no first admin.*Run the same init again/.test(srv.stderr), `a site whose init was cut short before its admin: check fails and serve refuses, saying what to run (${chk.status}, ${srv.status}: ${srv.stderr.trim().slice(0, 200)})`);
+  // (check says it of the store for files too)
+  {
+    const data = join(half, "bucket", "data"), kept = existsSync(join(half, "bucket"));
+    if (!kept) {
+      mkdirSync(data, { recursive: true });
+      writeFileSync(join(data, "0".repeat(32)), "x");
+      const r = run("check", "--data", half);
+      writeFileSync(join(half, "bucket", "index.sqlite"), "");
+      const e = run("check", "--data", half);
+      ok(e.status === 1 && /^FAIL .*index\.sqlite: without its table of files.*restore/m.test(e.stdout), `and one whose index lists no files (${e.status} ${e.stdout.match(/^FAIL.*/gm)})`);
+      rmSync(join(half, "bucket"), { recursive: true });
+      ok(r.status === 1 && /^FAIL .*index\.sqlite: missing.*restore/m.test(r.stdout), `check names a file store that isn't complete (${r.status} ${r.stdout.match(/^FAIL.*/gm)})`);
+    } else ok(false, "this site has no file store yet");
+  }
   // (killed among the migrations: a database without a table, or with the first of them only; check goes on to the release's files)
   const file = join(half, "data", "share.sqlite"), whole = readFileSync(file), rel = join(root, "a-release");
   mkdirSync(join(rel, "share"), { recursive: true });

@@ -110,6 +110,72 @@ test("linprog: rows, columns and costs of very different sizes", () => {
     "2 6 -36 1", "1 1 1 1"]);
 });
 
+test("linprog: columns that nearly depend on each other, as the powers in a polynomial fit", () => {
+  // The least largest error of a polynomial of degree d at the 30 points. f must be the largest error of x's own
+  // polynomial, and the multipliers must give the same value (weak duality), which proves that no polynomial is better.
+  const out = run([
+    "o = optimoptions('linprog', 'Display', 'none'); t = linspace(0, 1, 30)'; y = round(exp(2 * t), 6);",
+    "for d = [3 5 7]",
+    "  X = t .^ (d:-1:0); A = [X -ones(30, 1); -X -ones(30, 1)]; b = [y; -y];",
+    "  [x, f, g, ~, l] = linprog([zeros(d + 1, 1); 1], A, b, [], [], [], [], o);",
+    "  fprintf('%d %d %d %.5e\\n', g, abs(max(abs(X * x(1:end-1) - y)) - f) < 1e-12, all(l.ineqlin >= 0) && abs(-b' * l.ineqlin - f) < 1e-12, f)",
+    "end",
+    // (x1 + 1e-13 x2 <= 10 and 1e-13 x1 + x2 <= 1e-13 with x >= 0: x1 is at most 1)
+    "[x, f, g] = linprog([-1; 0], [1e-13 1; 1 1e-13], [1e-13; 10], [], [], [0; 0], [20; 20], o); fprintf('%g %g %g %d\\n', x, f, g)",
+    // (a limit on the iterations counts those of every attempt)
+    "[~, ~, g, u] = linprog(1, [1e5; -1e5], [1e5; -100000.00005], [], [], 0, [], optimoptions(o, 'MaxIterations', 3)); fprintf('%d %d\\n', g, u.iterations)",
+  ]);
+  assert.deepEqual(out, ["1 1 1 1.49827e-02", "1 1 1 1.22241e-04", "1 1 1 6.98507e-07", "1 0 -1 1", "0 3"]);
+});
+
+test("linprog: constraints that nearly depend on each other, against the exact optimum", () => {
+  const fit = (m: number, k: number, y: string, d: number) =>
+    `t = 1 + (0:${m - 1})' * 2^-${k}; y = [${y}]'; X = t .^ (${d}:-1:0); e = ones(size(t)); [x, f, g, u] = linprog([zeros(${d + 1}, 1); 1], [X -e; -X -e], [y; -y], [], [], [], [], o); `;
+  const out = run([
+    "o = optimoptions('linprog', 'Display', 'none');",
+    // (the exact optimum of the first is 1/22, and no x in doubles comes near it: -9)
+    fit(6, 15, "1 2 3 5 8 13", 4) + "fprintf('%d %d %d %s\\n', g, abs(f - 1/22) < 1e-9, u.constrviolation > 0.1, u.message(1:24))",
+    fit(3, 37, "1 2 4", 1) + "fprintf('%d %.6f\\n', g, f)",
+    fit(4, 22, "1 2 4 8", 2) + "fprintf('%d %.6f\\n', g, f)",
+    "h = 2^-30; [x, f, g] = linprog([0; 1], [], [], [3 1; 3-h 1], [3000002; 3000002-1e6*h], [], [], o); fprintf('%g %g %g %d\\n', x, f, g)",
+    "h = 2^-40; [x, f, g] = linprog([0; 1], [], [], [1 1; 1 1+h], [1; 1+h], [], [], o); fprintf('%g %g %g %d\\n', x, f, g)",
+    "[x, f, g] = linprog([0; 1], [], [], [1 1; 1 1+h], [1; 1+h], [0; 0], [], o); fprintf('%g %g %g %d\\n', x, f, g)",
+    "[x, f, g] = linprog([-1-h; -1], [1 1], 1, [], [], [], [], o); fprintf('%d %d\\n', isempty(x), g)",
+    "[x, f, g] = linprog([1; 0], [0 1; 0 -1], [2; -2-1e-6], [1 0], 1, [], [], o); fprintf('%d %d\\n', isempty(x), g)",
+    // (every exchange counts as an iteration)
+    "h = 2^-36; [~, ~, g, u] = linprog([0; 1], [], [], [1 1; 1 1+h], [1; 1+h], [0; 0], [], optimoptions(o, 'MaxIterations', 5)); fprintf('%d %d\\n', g, u.iterations)",
+    // (equations that follow from each other but for the rounding of 0.1 and 0.3, and equations that contradict each other)
+    "[x, f, g] = linprog([1; 1], [], [], [0.1 0.2; 0.3 0.6], [0.3; 0.9], [0; 0], [], o); fprintf('%g %g %g %d\\n', x, f, g)",
+    "[~, ~, g] = linprog([1; 1], [], [], [0.1 0.2; 0.3 0.6], [0.3; 1], [0; 0], [], o); disp(g)",
+    // (a transport problem: supplies and demands are equal but for their rounding, and nothing is delivered to the last place)
+    "C = [1.3 8.3 6 4.4; 8.9 4.7 3 4.7; 5.3 3 4.3 5.9]; [~, f, g] = linprog(reshape(C', [], 1), [], [], [kron(eye(3), ones(1, 4)); kron(ones(1, 3), eye(4))], [0.6 0.4 0.8 0.6 0.5 0.7 0]', zeros(12, 1), [], o); fprintf('%.10g %d\\n', f, g)",
+  ]);
+  assert.deepEqual(out.map((l) => l.trim()), ["-9 1 1 Solver lost feasibility.", "1 0.250000", "1 0.125000", "1e+06 2 2 1", "0 1 1 1", "0 1 1 1", "1 -3", "1 -2",
+    "0 5", "0 1.5 1.5 1", "-2", "4.77 1"]);
+});
+
+test("linprog: equations that follow from the others but for rounding", () => {
+  // (each optimum is that of the program without the repeated equations)
+  const out = run([
+    "o = optimoptions('linprog', 'Display', 'none'); p = @(x, f, g) fprintf('%s| %.4f %d\\n', sprintf('%.4f ', x + 0), f, g);",
+    // (the same equations twice, once in other units: 1.609344 km are a mile)
+    "c = [-2 -.5 -2.2 -1.4 -.7]; A = [3.7 2.7 -1.1 0 6.3; 5.8 5.5 14.5 1.3 6.8]; b = [50.56; 188.26];",
+    "[x, f, g, ~, l] = linprog(c, [], [], [A; A*1.609344], [b; b*1.609344], zeros(1,5), 50*ones(1,5), o); p(x, f, g)",
+    "disp(max(abs(c' + [A; A*1.609344]' * l.eqlin - l.lower + l.upper)) < 1e-12)",
+    "[x, f, g] = linprog(c, [], [], A, b, zeros(1,5), 50*ones(1,5), o); p(x, f, g)",
+    // (each equation as two inequalities, the second one in other units)
+    "[x, f, g] = linprog(c, [A; -A*1.609344], [b; -b*1.609344], [], [], zeros(1,5), 50*ones(1,5), o); p(x, f, g)",
+    "A = [2.4 .6 .8 1.8; 1.1 .9 0 .7; .2 .8 2.2 2; 2.7940000000000005 2.286 0 1.7779999999999998]; b = [10; 5.28; 9.9; 13.411200000000001];",
+    "[x, f, g] = linprog([.2 1 .7 .4], [], [], A, b, zeros(1,4), 10*ones(1,4), o); p(x, f, g)",
+    // (a repeated equation whose right side is another one: no point)
+    "b(4) = 13.4113; [x, ~, g] = linprog([.2 1 .7 .4], [], [], A, b, zeros(1,4), 10*ones(1,4), o); fprintf('%d %d\\n', isempty(x), g)",
+    // (a chain of equations, each a hundred times the one before: every multiplier is -1)
+    "E = eye(10) + 100 * diag(ones(9,1), -1); [~, f, g, ~, l] = linprog(sum(E,1)', [], [], E, [zeros(7,1); 1; 1; 1], [], [], o); fprintf('%g %d %d\\n', f, g, max(abs(l.eqlin + 1)) < 1e-9)",
+  ]);
+  assert.deepEqual(out.map((l) => l.trim()), ["14.4712 0.0000 2.7122 50.0000 0.0000 | -104.9093 1", "1", "14.4712 0.0000 2.7122 50.0000 0.0000 | -104.9093 1",
+    "14.4712 0.0000 2.7122 50.0000 0.0000 | -104.9093 1", "0.5957 1.9377 0.0000 4.1153 | 3.7030 1", "1 -2", "3 1 1"]);
+});
+
 test("expm: a large independent block leaves the others' digits alone", () => {
   // (exp([1 1; 1 1]) is [e^2 + 1, e^2 - 1; e^2 - 1, e^2 + 1] / 2)
   const out = run([

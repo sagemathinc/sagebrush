@@ -7,7 +7,8 @@
 //   1. what such a page leaves (its e2e bundle here has no functions for a notebook's key; or OLD_SITE, the web/dist of
 //      a build from before the fix): the notebooks stopped, their edits waiting, nothing of them sent;
 //   2. the page loaded again, now this build's: the edits go up by themselves, with nothing typed;
-//   3. another browser of the account opens them with those edits, and then sees the next one.
+//   3. another browser of the account opens them with those edits, and then sees the next one;
+//   4. the first one has only the Agents page open: what is changed in its pane goes up, and what comes shows there.
 // And the browser that synced encrypted with a page from before goes on with this build's: the same sync state, never
 // started over, nothing asked; its files' next edits reach the other browser too. (That page's marker is put there; with
 // OLD_SITE it is what that build leaves.)
@@ -19,7 +20,9 @@ import { connect } from "node:net";
 import { dirname, extname, join, normalize } from "node:path";
 import { fileURLToPath } from "node:url";
 import { browser } from "../../agents/a14-cases.mjs";
+import { offerSync } from "../../workspace/offer-sync.mjs";
 import { startCloud } from "./test-harness.mjs";
+import { PLACE } from "./my-files-rig.mjs";
 
 const DIST = join(dirname(fileURLToPath(import.meta.url)), "../../dist"), OLD = process.env.OLD_SITE, J = JSON.stringify;
 let failures = 0;
@@ -39,7 +42,7 @@ ok((await C.enable(cookie)).status === 200, "(sync on for the account)");
 
 // ---- the site: the built page, and the server's API with the account's session (a page on plain http has no __Host- cookie),
 // its status naming this origin, as a self-hosted site's does, so that notebooks' contents sync here
-let old = true;
+let old = true, refused = null; // (`refused`: how often the code that carries notebooks was asked for, and not given)
 const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".css": "text/css", ".json": "application/json", ".wasm": "application/wasm", ".svg": "image/svg+xml", ".woff2": "font/woff2" };
 const headers = (req) => ({ ...req.headers, host: at.host, origin: at.origin, cookie });
 const site = createServer(async (req, res) => {
@@ -55,6 +58,7 @@ const site = createServer(async (req, res) => {
   }
   const dir = old && OLD ? OLD : DIST, f = join(dir, normalize(p === "/" ? "/index.html" : decodeURIComponent(p)));
   if (p === "/sw.js" || !existsSync(f) || !statSync(f).isFile()) return res.writeHead(404).end("not found");
+  if (refused !== null && /^\/agents\/notebook-sync-[0-9a-f]{16}\.js$/.test(p)) { refused++; return res.writeHead(503, { "cache-control": "no-store" }).end("busy"); }
   let body = readFileSync(f);
   if (old && !OLD && p === "/sagebrush-e2e.js") body = String(body).replace(/\bas (mintDocCek|unwrapDocCek)\b/g, "as no_$1");
   res.writeHead(200, { "content-type": TYPES[extname(f)] ?? "application/octet-stream", "cache-control": "no-store" }).end(body);
@@ -87,7 +91,7 @@ async function open() {
   P.line = () => P.ev(`document.querySelector("#wssidebar .fsync")?.textContent ?? null`);
   P.seen = async () => ({ line: await P.line(), cells: await P.ev(`[...document.querySelectorAll("#cells .cell textarea")].map((t) => t.value.slice(0, 40))`), sent: await P.ev(`sent.size`), errors: P.errors });
   /** sync turned on here, once this browser has keys */
-  P.on = async () => { await P.press("#wssidebar .fh button", "⋯"); await P.press(".sbfmenu button", "Storage…"); return (await P.press("button", "Turn on sync…")) && P.ready(`[...document.querySelectorAll("button")].some((b) => b.textContent === "Turn off sync here")`); };
+  P.on = async () => { await offerSync(P); await P.press("#wssidebar .fh button", "⋯"); await P.press(".sbfmenu button", "Storage…"); return (await P.press("button", "Turn on sync…")) && P.ready(`[...document.querySelectorAll("button")].some((b) => b.textContent === "Turn off sync here")`); };
   P.nb = async (name, text) => (await P.press("#wssidebar .frow .n", name)) && P.ready(has(text), 30_000);
   /** the open notebook's cell changed, once it takes input (read-only for a moment after a load), and saved */
   P.type = async (name, text) => (await P.ready(`(() => { const t = document.querySelector("#cells .cell:not(.markdown) textarea"); if (!t || t.readOnly || t.disabled) return false; t.focus(); t.value = ${J(text)}; t.dispatchEvent(new Event("input", { bubbles: true })); return true; })()`))
@@ -143,6 +147,22 @@ try {
   for (const n of ["m", "n"]) ok(await B.nb(`${n}.ipynb`, `${n} = 2`), `3. another browser opens notebook ${n} with the edit that waited`, await B.seen());
   ok(await B.ready(reads("t.txt", "t 2"), 30_000), "3. and a file with the edit made since", await B.seen());
   ok((await A.type("n.ipynb", "n = 3")) && (await B.ready(has("n = 3"), 30_000)), "3. and the next edit reaches it", { A: await A.seen(), B: await B.seen() });
+  // ---- 4. the first browser with the Agents page alone (web/workspace/page-sync.ts), and what carries notebooks, a file of
+  // its own, not to be had at first
+  refused = 0;
+  await A.send("Page.navigate", { url: origin + "/agents/index.html?ui=next&chat" });
+  await A.ready(`(() => { const r = [...document.querySelectorAll("#side-files-body .ft-row")].find((x) => x.querySelector(".ft-name")?.textContent === "n.ipynb"); r?.click(); return r; })()`, 30_000);
+  const pane = `[...document.querySelectorAll("#artifacts .cell textarea")]`, shows = (t) => A.ready(`${pane}.some((x) => x.value === ${J(t)} && !x.readOnly && !x.disabled)`, 30_000), panes = () => A.ev(`${pane}.map((x) => x.value)`);
+  const put = (t) => A.ev(`(() => { const x = ${pane}[0]; x.focus(); x.value = ${J(t)}; x.dispatchEvent(new Event("input", { bubbles: true })); return true; })()`);
+  ok((await shows("n = 3")) && (await put("n = 4")), "4. the Agents page alone: a notebook changed in its pane", await panes());
+  for (const end = Date.now() + 30_000; refused < 2 && Date.now() < end; ) await new Promise((r) => setTimeout(r, 50));
+  const tried = refused, before = await B.ev(has("n = 4")), line = await A.ev(`(${PLACE})?.line ?? null`);
+  refused = null;
+  await A.ev(`dispatchEvent(new Event("online"))`);
+  ok(tried >= 2 && !before && (await B.ready(has("n = 4"), 30_000)), "4. …the code that carries it refused, and asked for again: what was typed before it came reaches the other browser", { tried, before, A: await panes(), B: await B.seen() });
+  ok(line === null || /notebooks aren't syncing yet: trying again$/.test(line), "4. …said in My files' line meanwhile", line);
+  ok((await put("n = 5")) && (await B.ready(has("n = 5"), 30_000)), "4. …the next change too, as it's saved", { A: await panes(), B: await B.seen() });
+  ok((await B.type("n.ipynb", "n = 6")) && (await shows("n = 6")), "4. …and the other's change shows in the pane", { A: await panes(), B: await B.seen() });
 } catch (e) {
   ok(false, "no exception", String(e?.stack ?? e));
 } finally {

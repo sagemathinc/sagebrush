@@ -6,10 +6,13 @@
 // edits, then My files' changes; and what it counts as not in Cloud yet.
 import type { Leaving, MyFiles, MyFilesView } from "../../workspace/my-files";
 import type { KeysUI, Notice } from "../../workspace/my-files-keys-ui";
+import type { TrashItem } from "../../workspace/files-tree";
 import { confirmedIndex } from "../../workspace/sync-confirmed";
+import type { HistoryUI } from "../../workspace/files-history";
 import { SyncOwner } from "../../workspace/sync-owner";
-import { letFilesGo } from "./pane";
+import { letFilesGo, openFiles } from "./pane";
 import { hosts, workspace } from "./state";
+import { toast } from "./dom";
 import { uiNext } from "./ui-flag";
 import { filesBound, filesLocked, lockedFor, signedInHere, unreadSince } from "../../workspace/signed-in";
 import { endSignInAgain } from "../../workspace/sign-in-again";
@@ -25,7 +28,8 @@ endSignInAgain();
 let account: string | null = null, email = "";
 let mf: MyFiles | null = null;
 let ui: KeysUI | null = null;
-let view: MyFilesView | null = null;
+let chunk: { showVersions(mf: MyFiles, path: string, ui: HistoryUI): Promise<void>; showDeleted(mf: MyFiles, box: HTMLElement, draw: (t: TrashItem, into: HTMLElement) => void): Promise<void> } | null = null;
+let view: MyFilesView | null = null, told: MyFilesView | null = null; // (as My files says it; `told`: without `late`)
 let starting: Promise<void> | null = null;
 /** its code couldn't be loaded */
 let failed = false;
@@ -33,6 +37,10 @@ const subs = new Set<() => void>();
 
 /** My files' view while it's on here (null: not offered here, the tree shows This browser as before). */
 export const myFilesView = (): MyFilesView | null => view;
+/** The account's sync waits for the code that carries notebooks (workspace/page-sync.ts), or no longer: said in My files' line. */
+let late = false;
+export function notebooksLate(on: boolean) { if (late === on) return; late = on; seen(); for (const f of [...subs]) f(); }
+const seen = () => { view = told && late ? { ...told, line: `${told.line} · notebooks aren't syncing yet: trying again` } : told; };
 /** What Files calls this browser's files now. */
 export const hereName = () => (view ? "My files" : "This browser");
 /** Why this browser's file `name` can't be shown while its files are closed here. */
@@ -45,8 +53,20 @@ export const myFiles = (): MyFiles | null => mf;
 export const myFilesKeys = (): Notice | null => (view ? ui?.notice() ?? null : null);
 /** The list of the account's browsers, for the account's menu, once this one is among them (null: not). */
 export const myBrowsers = (): (() => void) | null => (view && ui?.has ? () => void ui!.browsers() : null);
+/** How much of My files this device holds, for its place's menu, where it holds the recent ones only (null: all). */
+export const mySpace = (): (() => void) | null => (view?.recent && ui ? () => void ui!.space() : null);
 /** Whether something in that list is worth a look: a dot in the account's menu, no more. */
 export const browsersLook = (): boolean => !!view && !!ui?.has && ui.needsLook();
+/** Shows the earlier versions of My files' file at `path`; null while My files isn't on here. */
+export const earlierVersions = (path: string, ui: HistoryUI): (() => void) | null => {
+  const m = mf, c = chunk;
+  return m && c && view ? () => void flushOpen().then(() => c.showVersions(m, path, ui)) : null;
+};
+/** Shows My files' deleted files that only Cloud has, in the Trash's dialog; null while My files isn't on here. */
+export const deletedFiles = (): ((box: HTMLElement, draw: (t: TrashItem, into: HTMLElement) => void) => void) | null => {
+  const m = mf, c = chunk;
+  return m && c && view ? (box, draw) => void c.showDeleted(m, box, draw) : null;
+};
 /** `f` whenever the view changes; returns the unsubscribe. */
 export function onMyFiles(f: () => void): () => void {
   subs.add(f);
@@ -62,6 +82,9 @@ async function opened(): Promise<boolean> {
   return mf ? mf.opened() : false;
 }
 
+/** Whether My files is still opening here, and this browser's files are its copy. */
+const yetToOpen = (): boolean => { const b = filesBound(); return !(mf?.sync || !uiNext() || b === null || lockedFor(b)); };
+
 // (the account control's hooks: before a sign-in or sign-out, the open files saved and My files' changes sent; then what
 //  still isn't in Cloud, counted)
 (globalThis as { __sbAccountHooks?: unknown }).__sbAccountHooks = {
@@ -70,8 +93,9 @@ async function opened(): Promise<boolean> {
   unsent: async () => { const b = filesBound(); return mf ? mf.pendingNow() : b !== null && !lockedFor(b) ? null : 0; },
   // (this browser holds My files' copies: the sign-out is asked in a dialog of its own, which deletes them)
   // (…once it can be: My files still opening, and this browser's files its copy)
-  opening: () => { const b = filesBound(); return mf?.sync || !uiNext() || b === null || lockedFor(b) ? null : opened(); },
-  signOut: (unsent: number | null, leave?: () => Promise<boolean>) => (mf?.sync && ui ? ui.signOut(unsent, leave) : null),
+  opening: () => (yetToOpen() ? opened() : null),
+  asks: () => !!(mf?.sync && ui) || yetToOpen(),
+  signOut: (unsent: number | null, leave?: () => Promise<boolean>, more?: string) => (mf?.sync && ui ? ui.signOut(unsent, leave, more) : null),
   begun: async () => (await ui?.begun()) ?? false,
   close: (why: string) => { mf?.stop(); workspace?.letGo(why); },
   others: () => !!workspace?.others,
@@ -91,14 +115,28 @@ export function workspaceOpened() {
   maybeStart();
 }
 
+// (a file changed here and on another of the person's browsers: said once, by name, where the page is seen: the tree's
+//  line has room for a few words only)
+let untold: string[] = [];
+function copied(paths: string[]) {
+  untold.push(...paths);
+  if (document.hidden) return void document.addEventListener("visibilitychange", () => { if (untold.length) copied([]); }, { once: true });
+  const all = [...new Set(untold)], name = (p: string) => p.slice(p.lastIndexOf("/") + 1);
+  untold = [];
+  if (all.length) toast(all.length === 1 ? `A file was changed here and on another device. Both versions are kept: the one from here is now ${name(all[0])}.`
+    : `${all.length} files were changed here and on another device. Both versions of each are kept: the ones from here are now ${all.slice(0, 2).map(name).join(", ")}${all.length > 2 ? ` and ${all.length - 2} more` : ""}.`, 12_000);
+}
+
 function maybeStart() {
   if (mf || starting || !account || !workspace || !uiNext()) return;
   const ws = workspace, who = account;
   const at = accountHash(who).then((h) => (h === signedInAtLoad && signedInHere() === h ? loadedAt : Date.now()), () => Date.now());
-  starting = Promise.all([import(/* @vite-ignore */ new URL("../sagebrush-cloud.js", import.meta.url).href), at]).then(([m, since]: [{ bootMyFiles(ws: unknown, o: { account: string; email: string; since?: number; nudgeWorkspaceSync?: () => void; finishRead?: ReturnType<typeof confirmedIndex>; leave?: (over: Promise<void>) => Leaving }): { mf: MyFiles; ui: KeysUI } }, number]) => {
-    ({ mf, ui } = m.bootMyFiles(ws, { account: who, email, since, nudgeWorkspaceSync: () => SyncOwner.of(ws).nudge("off"), finishRead: confirmedIndex(ws), leave: letFilesGo }));
+  starting = Promise.all([import(/* @vite-ignore */ new URL("../sagebrush-cloud.js", import.meta.url).href), at]).then(([m, since]: [NonNullable<typeof chunk> & { bootMyFiles(ws: unknown, o: { account: string; email: string; since?: number; nudgeWorkspaceSync?: () => void; finishRead?: ReturnType<typeof confirmedIndex>; leave?: (over: Promise<void>) => Leaving; open?: () => string[] }): { mf: MyFiles; ui: KeysUI } }, number]) => {
+    chunk = m;
+    ({ mf, ui } = m.bootMyFiles(ws, { account: who, email, since, nudgeWorkspaceSync: () => SyncOwner.of(ws).nudge("off"), finishRead: confirmedIndex(ws), leave: letFilesGo, open: openFiles }));
+    mf.onCopied = copied;
     const tell = () => { for (const f of [...subs]) try { f(); } catch (e) { console.warn("my files:", e); } };
-    mf.onChange((v) => { view = v.state === "unavailable" ? null : v; tell(); });
+    mf.onChange((v) => { told = v.state === "unavailable" ? null : v; seen(); tell(); });
     ui.onChange(tell);
   }).catch((e) => { failed = !mf; console.warn("my files:", e); }).finally(() => { starting = null; });
 }

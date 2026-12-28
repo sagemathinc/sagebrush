@@ -29,6 +29,27 @@ const capital = (on, h) => (on ? h.replace(/^((?:&#?\w+;|[^\p{L}<&])*)(\p{Ll})/u
 // (the title's fields: set where \maketitle prints them, in its order)
 const FIELDS = ["title", "subtitle", "author", "institute", "date"], ELS = [...FIELDS, "address", "affiliation"];   // (elsarticle prints the addresses after the authors)
 
+const NAT_STYLES = /^(?:(plain|abbrv|unsrt|alpha|cospar|esa|nature)|(?:plain|abbrv|unsrt)nat|agu|named|aa|agsm|kluwer|dcu|egu|egs|anngeo|copernicus|chicago|nlinproc)$/;   // ([1]: by number)
+// (natbib's \setcitestyle, \bibpunct and \citestyle, each [its number, its group's depth, itself: name, 1 in the document,
+//  arguments], all in order (sb:nst), and the numbers of those whose group is still open (sb:nsl): part of what they set
+//  outlives the group (natbib.mjs natSet). One given again in the same group, or after its group ended with none still open
+//  given since (which may have read what it left), counts where it is last, so the list doesn't grow with the source; an argument past 1,000 characters is cut)
+/** Machine.prototype.natSetting: nm, how many arguments it has; demo-machine.mjs's natLab and ungroup */
+export function setting(nm, n, natLab, ungroup) {
+  const o = nm === "bibpunct" ? this.readOptRaw() : null, g = nm !== "setcitestyle", a = Array.from({ length: n }, () => { const t = this.readArgShortRaw(); return g ? t : ungroup(t); }), bp = nm === "bibpunct", s = a.map((t) => { const r = bp ? this.toks2str(t) : ""; return (bp && !r.includes("@") ? r : this.toks2str(this.expanded(t))).slice(0, 1000); }), x = bp ? this.toks2str(a[3]).slice(0, 1000) : s[0];   // (expanded; \bibpunct's where it is used, natNow, unless a name has an @)
+  if (bp) s[3] = x;
+  let v, d = 0;   // (the mode it sets, undefined for none; null for a \citestyle natbib doesn't know, which changes nothing)
+  if (nm === "bibpunct") v = /^[ns]$/.test(x);
+  else if (nm === "citestyle") { const s = NAT_STYLES.exec(x) ?? (this.getS("sb:acm") && /^acm(?:(numeric)|authoryear)$/.exec(x)); v = s ? !!s[1] : null; }
+  else for (const o of x.replace(/\\[^]|[^]/g, (c) => { d += (c === "{") - (c === "}"); return c === "," && d > 0 ? ";" : c; }).split(",")) if (/^{?authoryear}?$/.test(o)) v = false; else if (/^{?(numbers|super)}?$/.test(o)) v = true;
+  if (v !== null) { if (v !== undefined) { this.setS("sb:natset", "1", g); this.setS("sb:natnum", v ? "1" : "", g); } if (this.getS("sb:indoc")) natLab(this); }
+  const op = JSON.stringify([nm, this.getS("sb:indoc") ? 1 : 0, o && this.toks2str(o).slice(0, 1000), ...s]), depth = this.groups.length;
+  const all = JSON.parse(this.getS("sb:nst") || "[]"), here = JSON.parse(this.getS("sb:nsl") || "[]"), id = 1 + (all.at(-1)?.[0] ?? 0);
+  const open = all.findLastIndex(([i]) => here.includes(i)), kept = all.filter(([i, d, x], k) => x !== op || (here.includes(i) ? d !== depth : k < open)).slice(-63);
+  this.setS("sb:nst", JSON.stringify([...kept, [id, depth, op]]), true);
+  this.setS("sb:nsl", JSON.stringify([...here.filter((i) => kept.some((k) => k[0] === i)), id]));
+}
+
 export function install(R, { esc, htmlPlain, TAG_MARK, revMode }) {
 class Natbib {
   // (what natbib's citations need of the whole document, read once: its first \bibliographystyle; whether every

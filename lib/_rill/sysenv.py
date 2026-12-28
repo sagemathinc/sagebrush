@@ -11,7 +11,7 @@ A first-use module, so it adds nothing to Rill's start. (Not named session.py: i
 _rill.session, the function run_cell calls, to the module.)"""
 from . import mem
 from .eval import NotSupported, RError
-from .values import NULL, RList, RVector, chr_
+from .values import NULL, RList, RVector, chr_, plain
 
 from .base import coerce, platform_list, r_version_list  # (the constants' data, in base.py: R.version is a start value)
 
@@ -66,7 +66,7 @@ def Sys_getenv(sess, call, args):
     keys = _strings(x, "x", call)
     unset = a.get("unset", chr_([""]))
     if not (isinstance(unset, RVector) and len(unset.data) == 1
-            and unset.type in ("character", "logical", "integer", "double") and not unset.attrs):
+            and unset.type in ("character", "logical", "integer", "double") and plain(unset)):
         raise NotSupported("Sys.getenv(unset =) of this kind")
     # (as character, R 4.5.3: unset = TRUE gives "TRUE"; unset = NA stays NA, R's missing string)
     miss = unset.data[0] if unset.type == "character" else coerce(unset, "character")[0]

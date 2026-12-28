@@ -9,8 +9,8 @@ contour through a root: 0.19736823 0.91017972
 array: 1 0.33333333 0.5 0.29 0 0 0 0
 long array: 467.19093 0 900 0
 many intervals: 1.99936e-05 0
-too few: Warning: Reached the limit on the maximum number of intervals in use. Approximate bound on error is 1.4e-01.
-too steep: Warning: integral: the integrand is so steep beside a waypoint that the rounding of x changes the integral. Approximate bound on error is 1.1e-04. Substitute x to move the waypoint to 0 1
+too few: Warning: quadgk: more than the limit of 20 subintervals would be needed. The error bound is 1.9e-01. Check that the integral exists; splitting the interval at hard points can help.
+too steep: Warning: integral: the subintervals are as short as the numbers there allow, and the tolerances are not met. The error bound is 5.7e-04. 1
 triangle: 0.2854 0 0.2854 0 0.2854 0
 polar: 0.28539816 0
 bound: 1 single
@@ -30,7 +30,7 @@ error: Not enough input arguments.
 error: mine
 error: integral2: the "tiled" method needs finite limits; use "iterated".
 error: integral2: the limits must not be NaN.
-error: Waypoints must lie strictly between the limits of integration.
+error: none
 error: quad2d: MaxFunEvals must be a positive integer.
 error: quad2d: FailurePlot is not supported in Sagebrush.
 calls: 16 10 10 5

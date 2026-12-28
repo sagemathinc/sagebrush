@@ -17,6 +17,7 @@
   "files": [
     "web/board/text-imports.d.ts",
     "web/agents/page.ts",
+    "web/timetravel/everywhere.ts",
     "web/agents/chats-early.js",
     "web/agents/first-paint.js",
     "web/agents/md-editor.ts",
@@ -25,6 +26,7 @@
     "web/agents/board/view.ts",
     "web/agents/activity/view.ts",
     "web/agents/memory/view.ts",
+    "web/agents/usage/view.ts",
     "web/agents/global/index.ts",
     "web/agents/fleet/page.ts",
     "web/agents/fleet/host-session.ts",
