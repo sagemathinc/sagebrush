@@ -206,7 +206,11 @@ export async function unname(ws: Workspace, path: string, id: string): Promise<b
   return ws.locked(async () => {
     // (a notebook's or a board's contents, come since it was looked at: more than a name)
     const at = await ws.stat(path);
-    if (at?.ref && (at.kind === "notebook" || at.kind === "board") && (await ws.contentIds())[at.kind].has(at.ref)) return false;
+    if (at?.ref && (at.kind === "notebook" || at.kind === "board")) {
+      const here = await ws.contentIds();
+      // (or, for a notebook, it can't be known)
+      if (here[at.kind].has(at.ref) || (here.unread && at.kind === "notebook")) return false;
+    }
     const gone = await inTx(ws.ws, ["entries", "meta", "fileBytes"], "readwrite", async (tx) => {
       await fenceCheck(tx, [path]);
       const st = tx.objectStore("entries"), e: Entry | undefined = await req(st.get(path));

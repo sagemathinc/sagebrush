@@ -33,7 +33,7 @@ import { EVERY, sha256 } from "./cloud-volume";
 import { asRead, changed, codeOf, dropEmpty, makeAt } from "./cloud-volume-ws";
 import { FIRST_REV, newIdent } from "./ident";
 import { tokenOf, type Mark } from "./cloud-marks";
-import { isElsewhere } from "./row-meta";
+import { isElsewhere, type ContentHere } from "./row-meta";
 import { olderHere } from "./older-here";
 import { keptAt } from "./sync-kept";
 import { MAX_PATH, kindOf, nameOf, normPath, within, TRASH } from "./paths";
@@ -198,10 +198,11 @@ export function myFilesFiles(ws: Workspace, o: MyFilesOptions): Files & Copy {
     const firsts = await firstOf(entries);
     if (!some.length) return firsts;
     ours ??= await owned(some);
-    const known = some.some((e) => e.kind !== "file") ? await ws.contentIds() : { notebook: new Set<string>(), board: new Set<string>() };
+    const known: ContentHere = some.some((e) => e.kind !== "file") ? await ws.contentIds() : { notebook: new Set<string>(), board: new Set<string>() };
     // (a data file whose newer version never came has the older one here still: more than a name)
+    // (nor is a notebook, while the synced histories here can't be read: one that nobody opened has its contents only there)
     const older = await olderHere(ws, some);
-    return new Set([...firsts, ...some.filter((e) => ours!(e) && isElsewhere(e, known) && !older.has(identOf(e)))]);
+    return new Set([...firsts, ...some.filter((e) => ours!(e) && isElsewhere(e, known) && !(known.unread && e.kind === "notebook") && !older.has(identOf(e)))]);
   };
   /** (…such a name at `rel`, or at a folder of its path, makes way for what comes; so does a folder at `rel` that holds
    *  nothing but such names, which is left empty: dropEmpty) */
