@@ -32,20 +32,23 @@ test("a solve whose answer's exponent is past 2^53 returns it exactly", () => {
 test("over RealField(p) and ComplexField(p), p > 53, eigenvalues have p bits, and numpy-only methods are refused, not computed in doubles", () => {
   const src = "R = RealField(200); A = matrix(R, 4, 4, [R(i + j + 1).sqrt() for i in range(4) for j in range(4)])\n" +
     "C = ComplexField(100); B = matrix(C, 2, 2, [1, C(0, 1), 2, 3])\n" +
-    "for M in (A, B):\n for m in ('SVD', 'singular_values', 'QR', 'norm', 'numpy'):\n" +
+    "for M in (A, B):\n for m in ('SVD', 'singular_values', 'QR', 'norm'):\n" +
     "  try:\n   getattr(M, m)(); print(m, 'computed')\n  except NotImplementedError:\n   print(m, 'refused')\n" +
     // (mpmath's eig at 400 bits gives the same numbers, rounded)
     "print(A.eigenvalues()[1], B.eigenvalues()[0])\n" +
     "print([max(abs(t) for t in (M*v - l*v)) < 2^(20 - M.base_ring().precision()) for M in (A, B) for l, vs, _ in M.eigenvectors_right() for v in vs])\n" +
     "print(A.is_symmetric(), matrix(R, [[1, R(2).sqrt()], [R(2).sqrt() + R(2)^-150, 1]]).is_symmetric())\n" +
+    // (numpy(): an array of the field's own numbers, as Sage's, nothing rounded to 53 bits)
+    "for M in (A, B): print(M.numpy().dtype, M.numpy().tolist() == [list(v) for v in M.rows()])\n" +
     // (53 bits stay on numpy, as before)
     "print(matrix(RDF, [[1, 2], [3, 4]]).det(), matrix(RR, 4, 4, [i + (i % 5 == 0) for i in range(16)]).det(), len(matrix(RDF, [[2, 1], [1, 2]]).eigenvalues()))\n";
   const lines = cli(src).trim().split("\n");
   assert.equal(lines.length, 14);
-  for (const l of lines.slice(0, 10)) assert.match(l, / refused$/, l);
-  assert.equal(lines[10], "-0.0066612201777993044087751988755349299505203539416490170514299 0.72798035048593103574757753826 - 0.78615137775742328606955858584*I");
-  assert.equal(lines[11], "[True, True, True, True, True, True]");
-  assert.equal(lines[12], "True False");
+  for (const l of lines.slice(0, 8)) assert.match(l, / refused$/, l);
+  assert.equal(lines[8], "-0.0066612201777993044087751988755349299505203539416490170514299 0.72798035048593103574757753826 - 0.78615137775742328606955858584*I");
+  assert.equal(lines[9], "[True, True, True, True, True, True]");
+  assert.equal(lines[10], "True False");
+  assert.deepEqual(lines.slice(11, 13), ["object True", "object True"]);
   assert.equal(lines[13], "-2.0 -49.0000000000000 2");
 });
 
