@@ -1,0 +1,127 @@
+# a sum that leaves an element of another ring
+(1/y, 0)
+True True False False True True
+True True False False True True
+False False True True False False
+(1/y, 0)
+True True False False True True
+True True False False True True
+False False True True False False
+(1/y, 0)
+True True False False True True
+True True False False True True
+False False True True False False
+0
+True True False False True True
+False False True True False False
+0
+True True False False True True
+False False True True False False
+# no common ring
+False False True True False False
+False False True True False False
+False False True True False False
+False False True True False False
+False False True True False False
+False False True True False False
+False False True True False False
+False False True True False False
+False False True True False False
+False False True True False False
+False False True True False False
+False False True True False False
+False False True True False False
+False False True True False False
+False False True True False False
+False False True True False False
+False False True True False False
+# the same variables, grouped otherwise
+True True False False True True
+True True False False True True
+False False True True False False
+True True False False True True
+True True False False True True
+False False True True False False
+True True False False True True
+True True False False True True
+False False True True False False
+# a number of the other ring
+False False True True False False
+True True False False True True
+True True False False True True
+((5*w + 1)/w, Fraction Field of Univariate Polynomial Ring in z over Multivariate Polynomial Ring in y, w over Rational Field)
+((5*w - 1)/w, Fraction Field of Univariate Polynomial Ring in z over Multivariate Polynomial Ring in y, w over Rational Field)
+((5*w + 1)/w, Fraction Field of Univariate Polynomial Ring in z over Multivariate Polynomial Ring in y, w over Rational Field)
+((-5*w + 1)/w, Fraction Field of Univariate Polynomial Ring in z over Multivariate Polynomial Ring in y, w over Rational Field)
+(5/w, Fraction Field of Univariate Polynomial Ring in z over Multivariate Polynomial Ring in y, w over Rational Field)
+(1/w, Fraction Field of Univariate Polynomial Ring in z over Multivariate Polynomial Ring in y, w over Rational Field)
+# where the difference is refused, == is, not False
+refused refused refused refused
+refused refused refused refused
+refused refused refused refused
+refused refused refused refused
+refused refused refused refused
+# rounded coefficients
+False False True False
+False False True False
+True True False True
+False False True False
+False False True False
+False False True False
+True True False True
+False False True False
+False False True False
+False False True False
+True True False True
+False False True False
+False False True False
+False False True False
+True True False True
+False False True False
+False False True False
+False False True False
+True True False True
+True True False True
+# intervals, p-adic numbers, coefficients in QQ(t)
+False False True False
+False False True False
+False False True False
+False False True False
+y - 1/t 1/t*y 1/t*y
+# a fraction and a polynomial, in both orders
+True True False True
+True True False True
+False False True False
+2/t True False (t + 2)/t True 1/t
+True True True True True False False
+# a variable that is there twice, in the sum or in what is taken away
+True True True True True
+True True True True True
+True True True True True
+True True True True True
+True
+True True
+False False True False
+False False True False
+False False True False
+False False True False
+False False True False
+False False True False
+# the gcd of polynomials with real coefficients
+True True True True True
+True True True True True
+True True True True True
+11.0000000000000*x + 15.0000000000000 | 11.0000000000000*x + 15.0000000000000
+True True True True True
+True
+11.0*x + 15.0 | 11.0*x + 15.0
+True True True True True
+True
+11.0000000000000*x + 15.0000000000000 | 11.0000000000000*x + 15.0000000000000
+True True True True True
+True
+# 200 products with a common factor c: how often the gcd divides both and c divides it; how often the cofactors give both back
+200
+200 200
+200 200
+200 200

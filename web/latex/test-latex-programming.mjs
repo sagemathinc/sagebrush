@@ -176,7 +176,7 @@ check("a failed fetch is said", /TeX programming .* could not be loaded \(offlin
 const again = await withChunks(new Engine({}).update(D, {}), { programming: async () => installProgramming(programmingCode) }, () => e.update(D, {}));
 check("then the same text with it", text(again) === "A" && !again.needProgramming, again.chunks);
 // (a fresh worker has this chunk before the lists', which knows what the renderer counts: asked for, then the text is right)
-for (const [pre, body, want] of [[I, "\\begin{enumerate}\\item \\ifthenelse{\\isodd{\\arabic{enumi}}}{Odd}{Even}\\end{enumerate}", "1. Odd"], [I, "\\begin{figure}[h]\\caption{c}\\end{figure}\\ifthenelse{\\equal{\\thefigure}{1}}{Y}{N}", "Figure 1: c Y"], [O, "\\begin{equation}x\\end{equation}\\ifnumodd{\\value{equation}}{Y}{N}", "x (1) Y"]]) {
+for (const [pre, body, want] of [[I, "\\begin{enumerate}\\item \\ifthenelse{\\isodd{\\arabic{enumi}}}{Odd}{Even}\\end{enumerate}", "1. Odd"], [I, "\\setcounter{page}{3}\\ifthenelse{\\isodd{\\value{page}}}{Odd}{Even}", "Odd"], [I, "\\begin{figure}[h]\\caption{c}\\end{figure}\\ifthenelse{\\equal{\\thefigure}{1}}{Y}{N}", "Figure 1: c Y"], [O, "\\begin{equation}x\\end{equation}\\ifnumodd{\\value{equation}}{Y}{N}", "x (1) Y"]]) {
   const f = new Engine({}), D = doc(pre, body), first = f.update(D, {});
   check("the lists' code is asked for: " + body, first.needLists === true, first.needLists);
   LATER.push(() => { const r = f.update(D, {}), got = text(r); check("then the text with it: " + body, bare(got) === bare(want) && !r.needLists, got); });
@@ -213,6 +213,10 @@ for (const [body, name] of [["Text\\label{a}. \\ifthenelse{\\pageref{a}>5}{far}{
 {
   const r = new Engine({}).update(doc(I, "\\edef\\q{\\arabic{page}}\\ifthenelse{\\equal{\\q}{1}}{Y}{N}"), {});
   check("a page's number kept by \\edef is said in a test", r.problems.some((p) => p.name === "value"), r.problems);
+}
+{
+  const r = new Engine({}).update(doc(I, "\\setcounter{page}{3}\\ifthenelse{\\isodd{\\value{page}}}{odd}{even} \\ifthenelse{\\value{page}>2}{y}{n}"), {}), t = text(r);
+  check("the page the document has set decides a test, and is said (#19690)", t === "odd y" && r.problems.some((p) => p.name === "value"), [t, r.problems]);
 }
 // (a command without its argument inside a test: the test's own branches stay its own, and nothing after them is lost)
 for (const b of ["\\ifnumodd{\\ifstrempty}", "\\ifnumodd{\\csuse}", "\\ifnumodd{\\ifthenelse{1=1}}", "\\ifnumcomp{\\ifstrequal{a}}{=}{1}"]) {

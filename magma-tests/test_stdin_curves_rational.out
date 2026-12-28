@@ -1,0 +1,202 @@
+
+>> E![0,0];
+    ^
+Runtime error in '!': Illegal coercion
+
+>> E![0,0,1];
+    ^
+Runtime error in '!': Illegal coercion
+(0 : 1 : 0)
+
+>> E![0,0,0];
+    ^
+Runtime error in '!': Illegal coercion
+(-1 : 1 : 1)
+(-1 : 1 : 1)
+
+>> E![1/2,3];
+    ^
+Runtime error in '!': Illegal coercion
+(0 : 1 : 0)
+
+>> E!1;
+    ^
+Runtime error in '!': Illegal coercion
+
+>> E![1];
+    ^
+Runtime error in '!': Illegal coercion
+LHS: CrvEll
+RHS: [RngIntElt]
+
+>> E![1,2,3,4];
+    ^
+Runtime error in '!': Illegal coercion
+LHS: CrvEll
+RHS: [RngIntElt]
+
+>> E!<-1,1>;
+    ^
+Runtime error in '!': Illegal coercion
+
+>> E!"a";
+    ^
+Runtime error in '!': Illegal coercion
+(-1 : 1 : 1)
+
+>> E!(D![0,0]);
+    ^
+Runtime error in '!': Illegal coercion
+false
+false
+
+>> 3 in E;
+     ^
+Runtime error in 'in': Bad argument types
+
+
+>> P+3;
+    ^
+Runtime error in '+': Bad argument types
+Argument types given: PtEll[FldRat], RngIntElt
+
+(6 : -15 : 1)
+false
+false
+-1
+
+>> P[1];P[4];
+         ^
+Runtime error in '[]': Index 1 (4) should be in the range [1 .. 3]
+
+false
+[ -1, 1, 1 ]
+[ (-1 : 1 : 1), (-1 : 1 : 1) ]
+{ (-1 : 1 : 1), (-1 : -1 : 1) }
+
+>> x := E![0,0]; print x;
+         ^
+Runtime error in '!': Illegal coercion
+
+>> x := E![0,0]; print x;
+                       ^
+User error: Identifier 'x' has not been declared or assigned
+Set of points of E with coordinates in Rational Field
+
+>> E!2.5;
+    ^
+Runtime error in '!': Illegal coercion
+
+>> E![0.5,1];
+    ^
+Runtime error in '!': Illegal coercion
+
+>> E![GF(7)!3,1];
+    ^
+Runtime error in '!': Illegal coercion
+
+>> E!(-1);
+    ^
+Runtime error in '!': Illegal coercion
+
+>> E![1..3];
+    ^
+Runtime error in '!': Illegal coercion
+[ (-1 : 1 : 1), (0 : 1 : 0) ]
+
+>> [E| [0,0]];
+   ^
+Runtime error in [ ... ]: Coerce failed for sequence element
+
+false
+
+>> 2/P;
+    ^
+Runtime error in '/': Bad argument types
+Argument types given: RngIntElt, PtEll[FldRat]
+
+
+>> P^2;
+    ^
+Runtime error in '^': Bad argument types
+Argument types given: PtEll[FldRat], RngIntElt
+
+(-1 : -1 : 1)
+false
+true
+
+>> #E;
+   ^
+Runtime error in '#': Algorithm does not work for this ring
+
+true
+
+>> P eq 0;
+     ^
+Runtime error in 'eq': Bad argument types
+Argument types given: PtEll[FldRat], RngIntElt
+
+
+>> P lt P;
+     ^
+Runtime error in 'lt': No comparison algorithm exists for given objects
+
+Set of points of E with coordinates in Rational Field
+(6 : -15 : 1)
+(11/49 : 617/343 : 1)
+(0 : 1 : 0)
+
+>> P := P + 1;
+          ^
+Runtime error in '+': Bad argument types
+Argument types given: PtEll[FldRat], RngIntElt
+
+[ (-1 : 1 : 1) ]
+Elliptic Curve defined by y^2 = x^3 + x + 3 over Rational Field
+[ (-1 : 1 : 1), (-1 : 1 : 1) ]
+3
+
+>> Append(~S, [5,5]);
+         ^
+Runtime error in 'Append': Cannot coerce element into the universe
+
+
+>> Append(~S, 3);
+         ^
+Runtime error in 'Append': Cannot coerce element into the universe
+
+2
+true
+false
+(6 : -15 : 1)
+Set of points of E with coordinates in Rational Field
+Set of points of E with coordinates in Rational Field
+[ (-1 : 1 : 1), (6 : -15 : 1) ]
+{ (-1 : 1 : 1), (-1 : -1 : 1) }
+{ (-1 : 1 : 1) }
+true
+(0 : 1 : 0)
+(6 : -15 : 1)
+(6 : -15 : 1)
+
+>> f := map<E -> E | X :-> 2*X>; f(P); f([-1,1]); f([5,5]);
+                                                   ^
+Runtime error in map application: Element is not in the domain of the map
+
+<(-1 : 1 : 1), 1>
+[ <(-1 : 1 : 1), 1> ]
+2
+false
+[ (-1 : 1 : 1), (6 : -15 : 1) ]
+{@ (-1 : 1 : 1), (-1 : -1 : 1) @}
+{* (-1 : 1 : 1)^^2 *}
+
+>> [P, 1];
+   ^
+Runtime error in [ ... ]: No valid universe containing all elements
+
+true
+(-1 : 1 : 1)
+false
+1
+(-1 : 1 : 1)
