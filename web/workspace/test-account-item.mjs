@@ -120,7 +120,25 @@ try {
   check(await load() && await until(`!!document.querySelector("#wssidebar .sbfiles")`, 15000), "the files shown");
   check(await ev(`!document.querySelector("#wssidebar .facct, #wssidebar .sbacct, #wssidebar a[href^='/auth/login']")`), "the files' foot has no account: one place for it, the bar");
 
-  // ---- the Storage panel signed out: checking first, then Sign in (not Share)
+  // ---- the Storage panel signed out, in a browser that never synced: nothing about sync, once its status is read
+  hold = true;
+  await storage();
+  check(await until(`!!document.querySelector(".sbfprev .sync") || !!document.querySelector(".sbfprev")`, 8000), "the Storage panel, never synced here");
+  for (let i = 0; i < 80 && !held.length; i++) await sleep(100);
+  const asked = held.length > 0;
+  hold = false;
+  for (const id of held.splice(0)) await answer(id, 401, { error: "sign in first" });
+  check(asked && await until(`${syncText} === ""`, 8000), "…signed out: sync isn't spoken of", await ev(syncText).catch(() => null));
+  await ev(`document.querySelector(".sbfprev .ph .x").click()`);
+  // ---- …and in one that synced before: checking first, then Sign in (not Share)
+  check(await ev(`(async () => {
+    const names = (await indexedDB.databases()).map((d) => d.name).filter((n) => /workspace/.test(n));
+    for (const name of names) {
+      const db = await new Promise((ok, no) => { const r = indexedDB.open(name); r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); });
+      if (db.objectStoreNames.contains("meta") && db.objectStoreNames.contains("entries")) { await new Promise((ok, no) => { const tx = db.transaction("meta", "readwrite"); tx.objectStore("meta").put({ ns: "a".repeat(64) + ":1:x", gen: 1, off: true }, "sync:current"); tx.oncomplete = ok; tx.onabort = () => no(tx.error); }); db.close(); return true; }
+      db.close();
+    }
+    return names; })()`) === true, "(a browser that synced before)");
   hold = true;
   await storage();
   check(await until(`${syncText} === "Sync Checking sync…"`, 8000), "the Storage panel: \"Checking sync…\" until sync's status is read", await ev(syncText).catch(() => null));

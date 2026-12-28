@@ -18,6 +18,8 @@ import { chatCache, keepOnlyHosts } from "../../workspace/hostlink/chat-cache";
 import { hostRecords, HOSTS_CHANGED, type HostRecord } from "../../workspace/hostlink/hosts";
 import { IMAGE_NAME } from "../../workspace/image-store";
 import { claim, fates, readSent, shareFate, writeSent, type KeptSent } from "../../workspace/hostlink/sent-record";
+import { mergeReader, type ReaderState } from "../../workspace/agent-chat/reader-model";
+import { dropMarks, leaveMarks, takeMarks, type LeftMarks } from "./host-reader";
 import { forgetKept, forgetSeen, HOST_CHAT_CHOICE, HOST_CHAT_LISTS, HOST_CHAT_PINS, HOST_DRAFT, HOST_MODELS, HOST_NEW, HOST_SENT, HOSTS_FORGOTTEN, hostsHidden, ownerSettled, isHostChat, isNewHostChat, linkEpoch, newHostChat } from "../../workspace/hostlink/sign-out";
 import { $, esc, toast } from "./dom";
 import { finish } from "../moves";
@@ -329,7 +331,7 @@ let out = false;
 /** A chat goes from this page (its host forgotten or paired anew, or it was removed there): what's known of it here goes,
  *  so one of that name later is read afresh; and what's typed and not saved in a file beside it is kept, in Home. */
 function gone(id: string, t: Thread | undefined) {
-  for (const m of [looked, arts, loads, came, arrived, waits, restored]) m.delete(id);
+  for (const m of [looked, arts, loads, came, arrived, waits, restored, marksKept]) m.delete(id);
   past.gone(id);
   forgetPlace(id);
   // (the chat shown: what's written for its questions, taken before the record of them goes, is seen to in settle)
@@ -632,11 +634,62 @@ const titleOf = (c: ChatSummary) => c.title || byFirst(hostOf(c.id)?.chats.first
 const byFirst = (text: string) => (text.trim() ? titleFrom(text).title : "");
 function leave(to?: string) { if (to && session.chat(to)) state.current = to; else { if (!state.threads.length) session.newThread(); state.current = state.threads.at(-1)!.id; } if (!fileMode) setOpenArtifact(lastOpen(current())); save(); if (up) renderAll(); else showDraft(); }
 
-const keeping = new Map<string, { timer: ReturnType<typeof setTimeout>; now: () => void }>();
+const keeping = new Map<string, ReturnType<typeof setTimeout>>();
 function keep(l: Live, id: string) {
   if (keeping.has(id) || l.chats.work === undefined) return;
-  const now = () => { clearTimeout(keeping.get(id)?.timer); keeping.delete(id); if (live.get(l.record.id) !== l || l.link.removed) return; const k = l.chats.kept(id); if (k?.last) cache.put(l.record.id, id, k); };
-  keeping.set(id, { timer: setTimeout(now, 1000), now });
+  // (one after the other: each goes by what the one before it kept)
+  keeping.set(id, setTimeout(() => { keeping.delete(id); inTurn(id, () => store(l, id)); }, 1000));
+}
+const storing = new Map<string, Promise<void>>();
+const inTurn = (id: string, f: () => Promise<void>) => { const p = (storing.get(id) ?? Promise.resolve()).then(f).catch(() => {}).finally(() => { if (storing.get(id) === p) storing.delete(id); }); storing.set(id, p); };
+/** Each chat's marks (its Turns view, stars, unread marks) as this tab last read or kept them. */
+const marksKept = new Map<string, ReaderState>();
+const setMarks = (t: Thread, r: ReaderState | undefined) => { if (r && Object.keys(r).length) t.reader = r; else delete t.reader; };
+const sameMarks = (a: ReaderState | undefined, b: ReaderState | undefined) => JSON.stringify(a ?? {}) === JSON.stringify(b ?? {});
+/** The chat as it's kept, while its host still has this browser. */
+const toKeep = (l: Live, id: string) => { const k = live.get(l.record.id) === l && !l.link.removed ? l.chats.kept(id) : null; return k?.last ? k : null; };
+/** The page goes: what came a moment ago, not kept yet, or being kept. */
+function keepNow() {
+  // (asked for its host first, as keepMarks does)
+  const now = new Map(hostRecords().map((r) => [r.id, r.paired]));
+  for (const id of new Set([...keeping.keys(), ...storing.keys()])) {
+    clearTimeout(keeping.get(id)); keeping.delete(id);
+    const l = hostOf(id), k = l && toKeep(l, id);
+    if (l && k && now.has(l.record.id) && now.get(l.record.id) === l.record.paired) cache.leave(l.record.id, id, k);
+  }
+}
+async function store(l: Live, id: string) {
+  const k = toKeep(l, id);
+  if (!k) return;
+  setMarks(k.thread, takeMarks(l.record.id, id, k.thread.reader));
+  const mine = k.thread.reader ?? {};
+  marked(l, id, mine, await cache.put(l.record.id, id, k, marksKept.get(id) ?? {}));
+}
+/** Marked by the person: in this browser's copy at once, or with the chat if there's none yet. */
+function mark(l: Live, id: string) {
+  inTurn(id, async () => {
+    const mine = l.chats.thread(id)?.reader ?? {}, now = await cache.mark(l.record.id, id, mine, marksKept.get(id) ?? {});
+    if (now) marked(l, id, mine, now); else keep(l, id);
+  });
+}
+function marked(l: Live, id: string, mine: ReaderState, now: ReaderState | null) {
+  const t = l.chats.thread(id);
+  if (!now || !t || live.get(l.record.id) !== l) return;
+  marksKept.set(id, now);
+  // (what another tab marked: here too)
+  const r = mergeReader(mine, t.reader ?? {}, now);
+  if (sameMarks(r, t.reader)) return;
+  setMarks(t, r);
+  if (up && id === state.current) schedule();
+}
+/** The page goes: what was marked a moment ago, not kept yet. */
+function keepMarks() {
+  const now = new Map(hostRecords().map((r) => [r.id, r.paired])), left: LeftMarks[] = [];
+  for (const [host, l] of live) if (now.has(host) && now.get(host) === l.record.paired) for (const id of l.chats.opened()) {
+    const mine = l.chats.thread(id)?.reader ?? {}, base = marksKept.get(id) ?? {};
+    if (!sameMarks(mine, base)) left.push({ host, chat: id, page, base, mine });
+  }
+  leaveMarks(left);
 }
 /** The files of a chat put where they are: a path is in the folder the agents work in, which the host names, and one in a
  *  folder chosen for the chat comes by its whole path (`file`); one outside
@@ -713,7 +766,10 @@ async function loadIt(l: Live, id: string) {
       const t = l.chats.thread(id);
       placed(l, k.thread);
       const late = !!l.chats.lastOf(id);
+      marksKept.set(id, k.thread.reader ?? {});
+      setMarks(k.thread, takeMarks(l.record.id, id, k.thread.reader));
       if (t) { l.chats.adopt(id, k); placed(l, t); } else l.chats.seed(id, k);
+      if (!sameMarks(l.chats.thread(id)?.reader, marksKept.get(id))) mark(l, id);
       if (late) keep(l, id);
       if (up && id === state.current) {
         if (openArtifact === null && !fileMode) setOpenArtifact(lastOpen(current()));
@@ -726,7 +782,9 @@ async function loadIt(l: Live, id: string) {
   read.add(id);
   if ((l.link.refused && !l.link.opening) || !(await openLink(l.record, l.link, true))) { redraw(); return; }
   await catchUp(l);
-  await l.chats.open(id);
+  const t = await l.chats.open(id);
+  // (this browser had no copy of it)
+  setMarks(t, takeMarks(l.record.id, id, t.reader));
   if (up && id === state.current) { renderAll(); if (!past.thread()) placeCame(id); }
 }
 
@@ -824,7 +882,7 @@ function submit(id: string, text: string, mode: UserEntry["mode"]): boolean {
   // (nor while it's still read what the host has since the last message without an answer: that one may be in the box; nor
   //  while the host is being told of one taken back, which may have begun; nor while others are still coming back to the
   //  box: they go together, in order)
-  // (nor to one that updates: it takes none till it's done)
+  // (nor to one that updates, while it's away; nor before that where it takes none till it's done)
   if (!l.link.client || updatesOf(l.link).holds() || (!d && (l.chats.telling(id) || l.chats.comingBack(id) || (l.chats.waitsForAnswer(id) && (l.catching || l.gen !== l.link.gen || loads.has(id)))))) { void once(l, id, text, mode); return false; }
   if (d) { void first(d, text); return true; }
   // (looked at only far back till now: it's begun to be loaded, with this in it)
@@ -1317,6 +1375,10 @@ const hostAgents: import("./state").HostAgents = {
     if (!l) return undefined;
     return { host: l.record.name, back: () => void takeBack(l, id, mid), ...(l.link.client && !l.catching ? { again: () => void sendAgain(l, id, mid) } : {}) };
   },
+  waiting(id, e) {
+    const l = e.receipt_reason === "update" ? hostOf(id) : undefined;
+    return l && { back: () => void l.chats.takeWaiting(id, e.id).then((r) => { if (r && r.was !== "back") toast(toldWords(l.record.name, r.was), 6000); }), off: !!l.link.client && !updatesOf(l.link).going && !!remote(id)?.running() };
+  },
   label(id) {
     const d = drafts.get(id), l = d ? live.get(d.host) : hostOf(id);
     if (!l) return null;
@@ -1408,6 +1470,7 @@ const hostAgents: import("./state").HostAgents = {
     if (!has()) await l.chats.refresh();
     return has();
   },
+  keep(id) { const l = hostOf(id); if (l) mark(l, id); },
   reading: (id) => loads.has(id),
   placesChanged,
   past,
@@ -1493,7 +1556,7 @@ const hostAgents: import("./state").HostAgents = {
       try {
         const e = await l.chats.remove(id);
         if (e) { toast(e, 4000); if (was) renderAll(); return; } // (still there: its files opened again)
-        cache.drop(l.record.id, id); looked.delete(id); dropDraft(id); forgetAnswers(id, true); unpin(id);
+        cache.drop(l.record.id, id); takeMarks(l.record.id, id, undefined); looked.delete(id); dropDraft(id); forgetAnswers(id, true); unpin(id);
         if (state.current === id) goOn(id); else redraw();
       } finally { deleting.delete(id); }
     })();
@@ -1695,8 +1758,8 @@ if (typeof window !== "undefined" && uiNext()) {
   });
   window.addEventListener("storage", (e) => { if (e.key === null || e.key === "sb-hosts-v1") changed(); if (e.key === HOST_NEW && begun) yielded(); });
   // (the page goes while a message is on its way: whether the host has it isn't known, so it's in its chat's box after)
-  window.addEventListener("pagehide", () => { keepDrafts(true); if (hostsHidden()) return; keepSent(); for (const k of [...keeping.values()]) k.now(); });
+  window.addEventListener("pagehide", () => { keepDrafts(true); if (hostsHidden()) return; keepSent(); keepNow(); keepMarks(); });
   // (also as it's shown again after a while in the browser's memory, where it heard nothing)
   window.addEventListener("storage", (e) => { if (e.key === HOST_SENT) hearSent(); });
-  window.addEventListener("pageshow", (e) => { if (e.persisted) hearSent(); });
+  window.addEventListener("pageshow", (e) => { if (e.persisted) { hearSent(); dropMarks(page); } });
 }

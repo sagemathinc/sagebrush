@@ -7,6 +7,9 @@
 //   node web/cloud/deploy/d1-inspect.mjs ids                  -> "share <uuid>" and "fleet <uuid>" lines (fleet only when set)
 //   node web/cloud/deploy/d1-inspect.mjs schema-sql           -> the schema SELECT
 //   node web/cloud/deploy/d1-inspect.mjs rows-sql <cf stdout> -> one "<table>\t<SELECT>" line per allowlisted table in it
+// And one count, mode count-deletions, of DEV's share database (numbers only: no account, name or id):
+//   node web/cloud/deploy/d1-inspect.mjs deletions-sql                -> the count's SELECT
+//   node web/cloud/deploy/d1-inspect.mjs deletions-check <cf stdout>  -> says the numbers, or refuses; exit 0 only if no account's deletion is open
 // And one write, mode mark-applied (fleet2's plan, the coordinator's OK, Dec 7 2026): record fleet migration files as
 // applied in cf's own migrations table, never running a file.  Only DEV's fleet database; only a prefix of the fleet
 // migration files in file order (0001 up to some N), nothing recorded before (read-only: sqlite_master and the table) and
@@ -68,6 +71,27 @@ export function migrationTables(text) {
 export function rowsSql(table) {
   if (!MIGRATION_TABLES.includes(table)) throw new Error(`${JSON.stringify(table)} isn't an allowlisted migrations table (${MIGRATION_TABLES.join(", ")}): its rows are never read`);
   return `SELECT id, name, applied_at FROM "${table}" ORDER BY id`;
+}
+
+// How many records of deletions there are (purges: web/share/migrations/0001_init.sql), and of accounts' deletions (kind
+// 'admin') how many are open, by step.  One row of counts whatever the table holds: rows_in_all tells a 0 from an empty or
+// other database (refused), and a status that isn't one of the three counts as open all the same.
+const OPEN = ["pending", "running", "files"], n = (where) => `COUNT(CASE WHEN ${where} THEN 1 END)`;
+export const DELETIONS_SQL = `SELECT COUNT(*) AS rows_in_all, ${n("kind = 'admin'")} AS admin_all, ${n("kind = 'admin' AND status <> 'done'")} AS admin_open, ${OPEN.map((s) => `${n(`kind = 'admin' AND status = '${s}'`)} AS ${s}`).join(", ")} FROM purges`;
+// text: cf's stdout for DELETIONS_SQL -> the row, else throws (fail closed: the whole of it one answer that says it
+// succeeded, with exactly one row, of exactly these numbers, that agree with each other, from a table that has rows).
+// The log is public, so what it throws never repeats anything of the text.
+export function deletionCounts(text) {
+  const only = (x, keys) => x !== null && typeof x === "object" && !Array.isArray(x) && Object.keys(x).sort().join() === [...keys].sort().join();
+  let v = null;
+  try { v = JSON.parse(text); } catch {}
+  if (!Array.isArray(v) || v.length !== 1 || !only(v[0], ["results", "success", "meta"]) || v[0].success !== true) throw new Error("cf's answer to the count isn't one answer that succeeded: refused (fail closed)");
+  const rows = v[0].results, names = ["rows_in_all", "admin_all", "admin_open", ...OPEN];
+  if (!Array.isArray(rows) || rows.length !== 1 || !only(rows[0], names) || !names.every((k) => Number.isSafeInteger(rows[0][k]) && rows[0][k] >= 0)) throw new Error("cf's answer to the count isn't one row of the six numbers asked for: refused (fail closed)");
+  const r = rows[0];
+  if (r.rows_in_all === 0) throw new Error("the table has no records at all, so its 0 says nothing: refused (fail closed)");
+  if (r.admin_all > r.rows_in_all || r.admin_open > r.admin_all || OPEN.reduce((s, k) => s + r[k], 0) > r.admin_open) throw new Error("the counts contradict each other: refused (fail closed)");
+  return r;
 }
 
 // cf's migrations table and its row, verbatim from cf 1.0.0-beta.12 (web/cloud/site's lockfile)
@@ -142,6 +166,12 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
       const m = markNames(arg);
       if (m.reason) throw new Error(m.reason);
       console.log(markSql(m.names));
+    } else if (cmd === "deletions-sql") console.log(DELETIONS_SQL);
+    else if (cmd === "deletions-check" && arg) {
+      const r = deletionCounts(readFileSync(arg, "utf8"));
+      const said = `accounts' deletions open: ${r.admin_open} (pending ${r.pending}, running ${r.running}, files ${r.files}); of accounts in all ${r.admin_all}, records in all ${r.rows_in_all}`;
+      if (r.admin_open) throw new Error(said);
+      console.log(said);
     } else if (cmd === "exists-sql") console.log(EXISTS_SQL);
     else if (cmd === "recorded-sql") console.log(RECORDED_SQL);
     else if (cmd === "table-state" && arg) console.log(tableState(readFileSync(arg, "utf8")));
@@ -158,7 +188,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
       const r = markRefusal("after", m.names, parseList(readFileSync(process.argv[5], "utf8")));
       if (r) throw new Error(`mark-applied after: ${r}`);
       console.log("mark-applied after: ok");
-    } else throw new Error("usage: d1-inspect.mjs ids | schema-sql | rows-sql <cf stdout> | mark-sql <names> | exists-sql | recorded-sql | table-state <cf stdout> | mark-check before <names> <cf stdout>|- | mark-check after <names> <cf list stdout>");
+    } else throw new Error("usage: d1-inspect.mjs ids | schema-sql | rows-sql <cf stdout> | deletions-sql | deletions-check <cf stdout> | mark-sql <names> | exists-sql | recorded-sql | table-state <cf stdout> | mark-check before <names> <cf stdout>|- | mark-check after <names> <cf list stdout>");
   } catch (e) {
     console.error(`FAILED: ${e.message}`);
     process.exit(1);

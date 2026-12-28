@@ -1,0 +1,16 @@
+1a -> x
+1b -> 1/x
+1c -> 1/x*y
+2a -> O(z^3)
+2b -> 3
+2c -> O(z^3)
+3a -> ERR TypeError
+3b -> ERR TypeError
+3c -> ERR TypeError
+4a -> (y, 0)
+4b -> True
+5 -> 1 + y*x + y^2*x^2 + y^3*x^3 + O(x^4)
+6a -> x + z
+6b -> y + x + z
+7a -> z - x
+7b -> z*x^-1
