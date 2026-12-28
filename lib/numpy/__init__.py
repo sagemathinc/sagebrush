@@ -3746,9 +3746,9 @@ class ufunc:
                 raise
         else:
             r = self._reduce(asarray(a), axis, dtype, None if out is Ellipsis else out, keepdims, initial, where)
-        if out is Ellipsis and not isinstance(r, ndarray) and (
-                self._op.__class__ is not str or (asarray(a).dtype if dtype is None else _dtype_of(dtype)).kind == "O"):
-            r = _object0(r)  # (an object, whatever it is, is the array's one element)
+        if out is Ellipsis and (self._op.__class__ is not str or (asarray(a).dtype if dtype is None else _dtype_of(dtype)).kind == "O"):
+            if not isinstance(r, ndarray) or not keepdims and len(_reduce_axes(asarray(a), axis)) == asarray(a).ndim:
+                r = _object0(r)  # (an object, whatever it is, an array too, is the array's one element)
         return _reduction_result(a, r, out)
 
     def _no_str_fold(self, a, out, method):

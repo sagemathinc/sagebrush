@@ -4682,8 +4682,9 @@ function stridedView(a: NDArray, shape: number[], strides: number[], holder: any
   if (shape.every((n) => n > 0)) {
     // (within the memory of the array that a is a view of, NumPy's check_bounds)
     const w = a.dt.itemsize, out = "Given shape and strides would access memory out of bounds. View ", root = a.base ?? a;
-    const of = memoryKey(a) === memoryKey(root) ? root : a;
-    const [lo, hi] = byteExtent(of), at = (a.data.byteOffset ?? 0) + a.offset * w;
+    const of = root.size && memoryKey(a) === memoryKey(root) ? root : a;
+    // (an array without elements spans no byte)
+    const at = (a.data.byteOffset ?? 0) + a.offset * w, [lo, hi] = of.size ? byteExtent(of) : [at, at];
     if (at + low * w < lo) raise(T.ValueError, `${out}starts ${lo - (at + low * w)} bytes before lowest address`);
     if (at + (high + 1) * w > hi) raise(T.ValueError, `${out}ends ${at + (high + 1) * w - hi} bytes after highest address`);
   }
