@@ -89,9 +89,12 @@ const has = () => [O.keyFor(OR), O.keyFor(AT)], offers = () => K.offered().keys.
 }
 // ---- the turns and the key's credit, at stand-ins
 {
-  const seen = []; let then = null, reply = null;
+  const seen = [], lists = []; let then = null, reply = null;
   const said = 'data: {"id":"x","object":"chat.completion.chunk","choices":[{"index":0,"delta":{"role":"assistant","content":"ok"},"finish_reason":null}]}\n\ndata: {"id":"x","object":"chat.completion.chunk","choices":[{"index":0,"delta":{},"finish_reason":"stop"}]}\n\ndata: [DONE]\n\n';
-  const srv = createServer((q, r) => { let b = ""; q.on("data", (c) => (b += c)); q.on("end", async () => { const auth = q.headers.authorization ?? ""; seen.push({ url: q.url, auth, body: b }); await then?.();
+  const srv = createServer((q, r) => { let b = ""; q.on("data", (c) => (b += c)); q.on("end", async () => { const auth = q.headers.authorization ?? "";
+    // (OpenRouter's public price list, asked for beside a turn: never with a key)
+    if (q.url.endsWith("/models")) { if (auth) lists.push(auth); return r.writeHead(200, { "content-type": "application/json" }).end('{"data":[]}'); }
+    seen.push({ url: q.url, auth, body: b }); await then?.();
     if (q.url.endsWith("/key")) return r.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify({ data: { limit: 2, limit_remaining: 1 } }));
     if (reply === "ok") return r.writeHead(200, { "content-type": "text/event-stream" }).end(said);
     r.writeHead(reply ? 400 : 503, { "content-type": "application/json" }).end(JSON.stringify({ error: { message: reply ?? "overloaded" } })); }); });
@@ -147,6 +150,7 @@ const has = () => [O.keyFor(OR), O.keyFor(AT)], offers = () => K.offered().keys.
   await seed(); const shown = []; unknown(); O.askCredit(KEY("typed-u"), (i) => shown.push(i)); await nap(50); const u = [seen.length, shown.length]; await as("ada");
   then = () => as("ben"); O.askCredit(KEY("typed-a"), (i) => shown.push(i)); await nap(150); const late = [seen.length, shown.length]; then = null; O.askCredit(KEY("typed-b"), (i) => shown.push(i)); await nap(150);
   ok(same(u, [0, 0]) && same(late, [1, 0]) && shown.length === 1 && shown[0]?.remaining === 1, "a key's credit: not asked for while it isn't known who is here, nor shown once somebody else is", [u, late, shown]);
+  ok(!lists.length, "the price list is asked for without a key", lists);
   srv.close();
 }
 // ---- a key kept in the browser, replaced by one for this tab
