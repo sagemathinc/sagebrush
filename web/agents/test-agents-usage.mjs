@@ -10,6 +10,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { devtoolsPort, startServe } from "../test-port.mjs";
+import { UsageBook } from "../../host/src/chats/usage-book.ts";
 import { ConversationLog } from "../../host/src/chats/log.ts";
 import { startHost } from "../../host/src/main.ts";
 import { VerbTable } from "../../host/src/verbs.ts";
@@ -35,7 +36,7 @@ const chrome = spawn(process.env.CHROME ?? "chromium", ["--headless", "--no-sand
 const home = mkdtempSync(join(tmpdir(), "sb-agents-husage-")), home2 = mkdtempSync(join(tmpdir(), "sb-agents-husage2-")), STUBS = new URL("../../host/test/stubs/", import.meta.url).pathname;
 process.env.STUB_LOG = join(home, "stub.log");
 const opts = (h, name) => ({ dir: join(h, ".sagebrush-host"), name, home: h, work: join(h, "work"), origins: [origin], site: origin, given: { claude: join(STUBS, "claude"), codex: join(STUBS, "codex") }, log: () => {} });
-const DAY = 86_400_000, realNow = Date.now, NOON = new Date().setHours(12, 0, 0, 0), START = Math.min(NOON, realNow() - 60_000);
+const DAY = 86_400_000, realNow = Date.now, NOW = Date.UTC(2026, 11, 24, 12), START = NOW - 60_000;
 const OPUS = "claude-opus-5-6", ASTRA = "gpt-6.3-astra", TITLES = ["Porting the old build scripts", "<b>Notes</b> & figures", "Reading group", "Elliptic curves", "Taxes", "Trip", "Kernel tests", "Slides", "A poem", "Sorting mail"];
 {
   const chats = join(home, ".sagebrush-host", "chats");
@@ -100,6 +101,11 @@ try {
   const pick = (v) => ev(`(() => { const s = document.querySelector("${D} .use-place"); s.value = ${J(v)}; s.dispatchEvent(new Event("change")); return true; })()`);
   const money = (s) => Number(s.replace(/[^0-9.]/g, ""));
 
+  const line = () => text(`${D} .use-line`), arrow = async (key) => { for (const type of ["keyDown", "keyUp"]) await send("Input.dispatchKeyEvent", { type, key, code: key }); };
+  // Keep the fixture and the page on one clock, independent of the test runner's time zone.
+  const clock = (at = NOW) => ev(`(Date.now = () => ${at}, true)`);
+  const zone = (timezoneId) => send("Emulation.setTimezoneOverride", { timezoneId });
+  await zone("UTC");
   // ---- this browser's own chats: one of a model here, one with a cost
   await go(`${origin}/agents/?speed=20&setup=1`);
   const own = (id, title, agent, models, more) => ({ id, title, entries: [{ kind: "user", id: `u-${id}`, text: "hello", time: START - 1000 }, { kind: "turn", turn_id: `t-${id}`, state: "completed", outcome: "completed", parts: [], tools: {}, attention: {}, started: START - 900, finished: START, agent, usage: { input_tokens: 5, output_tokens: 5 }, models, ...more }], artifacts: [], applied_seq: 0 });
@@ -114,6 +120,7 @@ try {
   exceptions = [];
   ok("US-button", await seen(`!document.querySelector("#usage-btn").hidden`), "with chats that used something: the button beside Agents");
   ok("US-lazy", !(await ev(`performance.getEntriesByType("resource").some((x) => x.name.includes("/agents/usage.js"))`)), "its file isn't fetched before it's opened");
+  await clock();
   await ev(`(document.querySelector("#usage-btn").click(), true)`);
   ok("US-own", await big("/^Cost not known$/") && !(await ev(`!!document.querySelector("${D} .use-place")`)), "no host: only this browser's, and no place to choose", await text(D));
   const models0 = await table("models");
@@ -126,12 +133,49 @@ try {
   ok("US-box", await seen(`!!document.querySelector("${D}[open] .use-big")`), "All usage, in the box a click on a message's tokens opens, opens it too");
   await press("close");
 
+  // Keep the window open as each midnight passes. The browser's only usage was Dec 24 in both zones.
+  await until(`!document.querySelector("${D}")`);
+  const midnight = Date.UTC(2026, 11, 25);
+  for (const [where, offset] of [["America/Los_Angeles", -8], ["Asia/Tokyo", 9]]) {
+    await zone(where);
+    const local = midnight - offset * 3_600_000;
+    for (const today of [true, false]) {
+      const samples = [];
+      for (const edge of [midnight, local]) {
+        await clock(edge - 300);
+        await ev(`(document.querySelector("#usage-btn").click(), true)`);
+        await until(`!!document.querySelector("${D}[open] .use-big")`);
+        await press(today ? "range today" : "range 7");
+        const read = async () => {
+          if (today) return text(`${D} .use-big`);
+          await ev(`(document.querySelector("${D} .use-plot").focus(), true)`);
+          await arrow("End"); const last = await line();
+          await arrow("ArrowLeft"); const previous = await line();
+          return [last, previous].join(" / ");
+        };
+        const before = await read();
+        await clock(edge + 300);
+        await sleep(450);
+        const after = await read();
+        samples.push({ before, after });
+        await press("close"); await until(`!document.querySelector("${D}")`);
+      }
+      const used = today ? /^Cost not known$/ : /^Dec 24: cost not known, .*tokens \/ Dec 23: nothing$/;
+      const empty = today ? /^Nothing used$/ : /^Dec 25: nothing \/ Dec 24: cost not known, .*tokens$/;
+      const utcDay = offset < 0 ? used : empty;
+      ok(today ? "US-midnight-today" : "US-midnight-arrows", utcDay.test(samples[0].before) && utcDay.test(samples[0].after) &&
+        used.test(samples[1].before) && empty.test(samples[1].after), `${where}: ${today ? "Today" : "the last two bars"} change at local midnight only`, samples);
+    }
+  }
+  await zone("UTC");
+
   // ---- with the hosts
   for (const h of [H, H2]) {
     await go(`${origin}/agents/?speed=20&p=${h === H ? 1 : 2}#${h.transport.pairing().query}`);
     await until(`!!document.querySelector('dialog[open] .sb-yes')`, 10000); await ev(`(document.querySelector("dialog[open] .sb-yes").click(), true)`);
     await until(`[...document.querySelectorAll("#threads .thost")].some((x) => /${h === H ? "lab box" : "old mac"}/i.test(x.innerText) && x.querySelector(".conn.on"))`, 15000);
   }
+  await clock();
   await ev(`(document.querySelector("#usage-btn").click(), true)`);
   ok("US-cost", await big("/^(About|At least) \\$\\d/"), "the cost through the API, over all of them", await text(D));
   await until(`document.querySelectorAll("${D} .use-table.chats tbody tr").length > 5`).catch(() => {});
@@ -150,7 +194,6 @@ try {
   ok("US-all", every.length === 12 && every.some((r) => r[0] === TITLES[1]) && Math.abs(every.reduce((s, r) => s + (/\$/.test(r[3]) ? money(r[3]) : 0), 0) - total) < 0.07 && !(await ev(`!!document.querySelector("${D} .use-table b")`)), "…all of them, a title as text; they come to the whole too", every.length);
   // (the keyboard's way through the bars)
   await ev(`(document.querySelector("${D} .use-plot").focus(), true)`);
-  const line = () => text(`${D} .use-line`), arrow = async (key) => { for (const type of ["keyDown", "keyUp"]) await send("Input.dispatchKeyEvent", { type, key, code: key }); };
   const l0 = await line(); await arrow("End"); const l1 = await line(); await arrow("ArrowLeft"); const l2 = await line();
   ok("US-arrows", l0 === "Cost per day" && /^[A-Z][a-z]{2} \d+: (at least )?\$[\d.]+, .*tokens$/.test(l1) && l2 !== l1 && /: (\$|at least|nothing)/.test(l2), "each day by the arrow keys, in words", [l0, l1, l2]);
   const top = () => ev(`(() => { const r = document.querySelector("${D} .use-plot").getBoundingClientRect(); return r.top; })()`), t0 = await top();
@@ -191,6 +234,36 @@ try {
   ok("US-file-names", named && both && its.length > 0 && its.every((r) => r.includes(TITLES[0])), "two computers of one name: the file has the chats' titles all the same", [named, both, its.slice(0, 2)]);
   await called("lab box", "old mac"); await press("range today"); await big("/\\$/"); await press("range 7"); await big("/\\$/");
 
+  // At midnight the browser has its new sum before the computer replies.
+  await press("close"); await until(`!document.querySelector("${D}")`);
+  await clock(midnight - 300);
+  await ev(`(document.querySelector("#usage-btn").click(), true)`);
+  await big("/\\$/");
+  const get = UsageBook.prototype.get;
+  let release;
+  const wait = new Promise((done) => { release = done; });
+  UsageBook.prototype.get = async function (a) { await wait; return get.call(this, a); };
+  await clock(midnight + 300);
+  await big("/^Cost not known$/", 4000);
+  const partial = await text(`${D} .use-head`);
+  UsageBook.prototype.get = get; release();
+  ok("US-partial", /Cost not known/.test(partial) && /waiting/i.test(partial) && await big("/\\$/") && !/waiting/i.test(await text(`${D} .use-head`)), "a partial total says a computer has yet to answer until it does", partial);
+
+  // A host's new totals arrive after the change of day. Keep using the arrows without refocusing the chart.
+  await press("close"); await until(`!document.querySelector("${D}")`);
+  await send("Input.dispatchMouseEvent", { type: "mouseMoved", x: 1, y: 1 });
+  await clock(midnight - 300);
+  await ev(`(document.querySelector("#usage-btn").click(), true)`);
+  await big("/\\$/"); await pick(H.transport.keys.id);
+  await ev(`(document.querySelector("${D} .use-plot").focus(), true)`);
+  await arrow("End"); const last = await line();
+  await clock(midnight + 300);
+  const rolled = await seen(`document.querySelector("${D} .use-line")?.innerText === "Dec 25: nothing"`, 4000);
+  await arrow("End"); const next = await line();
+  await arrow("ArrowLeft"); const prev = await line();
+  ok("US-midnight-host", rolled && /^Dec 24: \$/.test(last) && next === "Dec 25: nothing" && prev === last, "the chart keeps keyboard focus as the computer answers for the new day", [last, next, prev]);
+  await pick("*");
+
   // ---- a phone
   await size(390, 800, true); await sleep(300);
   await shot("usage-phone");
@@ -202,6 +275,7 @@ try {
   ok("US-open", await seen(`!document.querySelector("${D}") && [...document.querySelectorAll("#threads .on, #threads [aria-current]")].some((x) => x.innerText.includes(${J(TITLES[0])}))`), "a host's chat opens too", await text("#threads .on"));
   await H.stop();
   await seen(`![...document.querySelectorAll("#threads .thost")].some((x) => /lab box/i.test(x.innerText) && x.querySelector(".conn.on"))`, 15000);
+  await clock();
   await ev(`(document.querySelector("#usage-btn").click(), true)`);
   ok("US-away", await seen(`/lab box isn't connected/.test(document.querySelector("${D} .use-not")?.innerText ?? "")`, 30000), "one that's away: said, beside what is known", await text(`${D} .use-not`));
   await shot("usage-away");

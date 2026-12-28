@@ -1763,6 +1763,32 @@ Pinned by `sage-tests/test_inexact_poly_gcd_dev.sage` and `test_inexact_poly_fun
 
 `round(x, n)` of a number of AA is the decimal nearest to `x` itself; one exactly halfway goes where its double goes. Pinned by `sage-tests/test_qqbar_branches.sage` where the two agree.
 
+## Integers beside NumPy that the text doesn't show
+
+Sage's Integer meets a small NumPy type as an `int64` of its own: `np.uint8(250) + 10` is `260`. Python's int takes the
+array's type. On the command line and in the browser both are one type, so the program's text decides (`src/sage-invert.ts`):
+an Integer is a literal, arithmetic with one, a call such as `ZZ(1)`, or a name of the same source whose every value is one,
+so `k = 2; u*k` and `s = 0; for v in u: s = s + v` are as in Sage. Elsewhere the integer takes the array's type, as
+Python's does. With `u = np.array([0, 255], dtype='uint8')`:
+
+| Input | Sage 10.10 | Sagebrush |
+|---|---|---|
+| `f(2)` for `def f(k): return u*k`; a name from an earlier cell or line of a session, or a `global` one | `[0, 510]` | `[0, 254]` |
+| `u*L[0]`, `[u*i for i in L]` for `L = [2, 3]`; `u*max(1, 2)`, `u + sum([1, 2])` | `int64` | `uint8`; `[u*i for i in [2, 3]]` as in Sage |
+| `np.add(u, 1)`, `np.maximum(u, 300)` | `[1, 256]`, `[300, 300]` | `[1, 0]`, an `OverflowError`: the number is handed to a function |
+| `f = np.array([1.5], dtype='float32')`: `f * 2^100` | an array of objects | the same number as a `float64` array |
+| `f == 0.1`, `np.float32(16777216) < 16777217` | compared as `float64` | the number is rounded to `float32` first, as Python's |
+| `u += 1` | an error: an `int64` doesn't go into `uint8` | `[1, 0]`, NumPy's for Python's int |
+| `u + 2^54`, `5^np.array([30], dtype='int8')` | `[18014398509481984, 18014398509482239]`, `[8985370930000934825]` | an error: an `int64` array holds integers up to 2^53 |
+| `5 & u`, `5 << u` | `TypeError` | the array, as for `u & 5` |
+| `1.0 + np.float32(16777216)` | `1.6777216e+07` | `1.67772170000000e7`, the real field's sum |
+| `np.array(vector([AA(1), AA(2)]), dtype=int)` | `TypeError` | `[1, 2]`: the entries are integers |
+
+The CPython package tells an Integer from an int, so the first four rows and `u += 1` are there as in Sage. But an Integer
+before a `float32`, `float16` or `complex64` number, `2 + np.float32(1)`, gives a `float64` or `complex128` there, where Sage
+and the command line keep the smaller type. Pinned by `sage-tests/test_integers_numpy.sage`, `test_integer_names_numpy.sage`,
+`test_integers_numpy_raw.sage` and `test/sage-integer-deviations.test.ts` where they agree with Sage.
+
 ## Bounds of variables in linear programs
 
 A bound given to `set_min` or `set_max` is a real number or None, and is checked when it is set.
@@ -1912,6 +1938,55 @@ A constant whose value the certified logarithms give, such as `log(27)/log(3)`, 
 of a dictionary; in Sage they are equal with different hashes. Pinned by `sage-tests/test_element_order_*` and
 `test/sage_logforms.sage`. For factorizations with matrices as factors: `(F^2).value()` is `F.value()^2` in Sagebrush also when the unit
 doesn't commute with the factors; Sage 10.10 moves the unit to the front.
+
+## p-adic zeros keep their precision
+
+`O(p^n)` is a number of which `n` digits are known. Sage 10.10 turns it into the exact 0 in three places; here the result keeps the
+precision of what was put in. `B = Qp(3, 2)`, `x = B['x'].gen()`, `K.<t> = Qq(9, 2)`; `w` is a root of `y^2 - 3` over `Zp(3, 3)`.
+
+| Input | Sage 10.10 | Sagebrush |
+|---|---|---|
+| `(x - x)(t)`, where `x - x` prints as `O(3^2)*x` | `0` | `O(3^2)` |
+| `(x - x + 3)(t)` | `3 + O(3^3)` | `3 + O(3^2)` |
+| `B(K(0, 1))`, `B(t - t)` | `0`, `0` | `O(3)`, `O(3^2)` |
+| `(1 + w).add_bigoh(-1)` | `1 + w + O(w^6)` | `O(w^-1)` |
+| `Zp(3, 4)(Zq(9, 4, names='u')(1, -1))` | `0` | `O(3^-1)` |
+
+An element of an extension that lies in the ground field converts to it, and is a member of it, whatever its valuation: `B(K(3))` and
+`W(3) in B`, `W = B.extension(y^2 - 3)`, are a `NotImplementedError` in Sage. As in Sage `W(3) in ZZ` and `w^2 in QQ` are False, though
+`w^2 == 3`; members of ZZ and QQ are the elements of `W` that are 0 or have no positive valuation there.
+
+`K(0, 1) == B['x'](3)` is True: `K(0, 1)` is `O(3)`, and 3 is 0 to that precision, as in `K(0, 1) == B(3)`, which is True in Sage too.
+Sage says False of the polynomial, and True of `B['x'](0)`.
+
+A power series over a ramified extension keeps the coefficients that are 0 to a precision in every operation, as one over `Qp` does. Sage
+keeps them in a product with a number and drops the last ones in most others; over an unramified extension Sagebrush does the same.
+`E = Qp(5, 4).extension(y^2 - 5, names='e')`, `P = PowerSeriesRing(E, 'z')`:
+
+| Input | Sage 10.10 | Sagebrush |
+|---|---|---|
+| `P([1, E(0, 1)])^2` by `*` | `1 + O(e^8)` | `1 + O(e^8) + O(e)*z + O(e^2)*z^2` |
+| `P([1, E(0, 2)], 3) + P([1, 0, E(0, 1)], 3)` | `2 + O(e^8) + O(z^3)` | `2 + O(e^8) + O(e^2)*z + O(e)*z^2 + O(z^3)` |
+| `P([1, E(0, 1)]).integral()` | `(1 + O(e^8))*z` | `(1 + O(e^8))*z + O(e)*z^2` |
+
+Two series over different rings, and a series and a number, are equal when they have the same digits in their common ring, whichever
+stands first. With `b = PowerSeriesRing(Qp(3, 2), 's').gen()` and `k = PowerSeriesRing(Qq(9, 2), 's').gen()`:
+
+| Input | Sage 10.10 | Sagebrush |
+|---|---|---|
+| `b == k`, `k == b` | `False`, `False` | `True`, `True` |
+| `b + O(b^3) == k + O(k^3)`, and the same in Laurent series rings | `True` | `True` |
+| `Zp(3, 2)(1, -1) == Zq(9, 2, names='u')(1, -1)`, both `O(3^-1)` | `ValueError` | `True` |
+
+`k - b` is `0` in both, to the precision of its coefficients. As in Sage no series over an extension is a member of a power series
+ring over `Zp`, `Qp`, `ZZ` or `QQ`, though it can be equal to one that is; in a Laurent series ring it is a member.
+
+Of the exact power series over an extension only 0 is in `ZZ['x']`, `QQ['x']`, `Zp(3)['x']` and `Qp(3)['x']`, as in Sage. A truncated one is
+there when its coefficients are, but over an unramified extension not in `ZZ['x']`. Over `Zq(9)`, where `f in QQ['x']` is an
+`AttributeError` in Sage, the answer is the one over `Qq(9)`.
+
+Pinned by `sage-tests/test_padic_b6084.sage`, `test_padic_b6084_round2.sage`, `test_padic_b6084_round3.sage` and
+`test_padic_series_in_polynomial_rings.sage`.
 
 ## Functions of callable expressions keep the arguments
 

@@ -56,6 +56,8 @@ Object.assign(CODE, { l1: `y = [1]\n${mark("made", "y[0]")}`, l2: mark("used", "
 CODE.l1theirs = CODE.l1.replace("[1]", "[7]"); CODE.l2theirs = `${CODE.l2} # theirs`; CODE.l4theirs = `${CODE.l4} # theirs`;
 // (s1never: its whole wait inside the try, for a Stop that lands between two sleeps ended the cell)
 Object.assign(CODE, { s1: `import os, time as t5\n${mark("s", 1)}\nprint("s on", flush=True)\nwhile not os.path.exists("go"):\n    t5.sleep(0.1)\nprint("s over")`, s1never: `import os, time as t5\n${mark("s", 1)}\nprint("s on", flush=True)\nwhile not os.path.exists("go"):\n    try:\n        while not os.path.exists("go"):\n            t5.sleep(0.1)\n    except KeyboardInterrupt:\n        print("s no", flush=True)`, s1theirs: `print(123)`, s2: `print("s2 ran")` });
+CODE.e1 = `import os, time as t6\nx = 1; print(x, flush=True)\nwhile not os.path.exists("go"):\n    t6.sleep(0.1)\nprint("over")`;
+CODE.e1empty = "";
 const late = (...ids) => writeFileSync(join(home, "proj", "late.ipynb"), JSON.stringify({ ...JSON.parse(notebook), cells: ids.map((k) => ({ cell_type: "code", id: k.slice(0, 2), metadata: {}, source: CODE[k], execution_count: null, outputs: [] })) }));
 late("l1", "l2", "l3");
 // (three more, of one short cell)
@@ -115,7 +117,7 @@ try {
   const show = async (name = "run.ipynb") => { await until(`!!${row("proj")}`, 15000); if (!(await ev(`!!${row(name)}`))) await press(row("proj")); await until(`!!${row(name)}`, 10000); await press(row(name)); await opened(); };
 
   // (as a person does in the tree: F2, the new name, Enter)
-  const key = async (k, code, vk) => { for (const type of ["rawKeyDown", "keyUp"]) await send("Input.dispatchKeyEvent", { type, key: k, code, windowsVirtualKeyCode: vk }); };
+  const key = async (k, code, vk, text = "") => { for (const type of [text ? "keyDown" : "rawKeyDown", "keyUp"]) await send("Input.dispatchKeyEvent", { type, key: k, code, windowsVirtualKeyCode: vk, text: type === "keyDown" ? text : "" }); };
   const rename = async (sel, to) => {
     await until(`!!${sel}`, 15000);
     await ev(`(${sel}.focus(), true)`);
@@ -219,6 +221,24 @@ try {
   await sleep(1500);
   await run("long");
   ok("NB-reload-stop", await seen(`/KeyboardInterrupt/.test(${out("long")}) && ${idle("long")}`, 15000), "…and Stop stops it", await ev(out("long")));
+
+  // ---- Stop in the kernel's own dialog (its state clicked): its kernel on the host ends, also while a cell runs
+  await run("long");
+  await until(`${cell("long")}.classList.contains("running")`, 10000);
+  const inPop = (what) => `[...document.querySelectorAll("#artifacts .pane-host:not([hidden]) .hnb-kacts button")].find((b) => b.offsetParent && b.textContent === ${JSON.stringify(what)})`;
+  await press(`document.querySelector("#artifacts .pane-host:not([hidden]) .hnb-kstate")`);
+  await ev(`(${inPop("Stop")}.focus(), true)`);
+  await key("Enter", "Enter", 13, "\r");
+  ok("NB-dialog-stop", await seen(`/not started/.test(${word("hnb-kstate")}) && ${idle("long")} && !!${inPop("Start")}`, 5000) && await onHost(() => H.kernels.count() === 0), "Stop in the kernel's dialog ends it on the host, and says so", [H.kernels.count(), await ev(`[${word("hnb-kstate")}, ${word("hnb-kpop")}, ${cell("long")}.className]`)]);
+  const focused = await ev(`document.activeElement === ${inPop("Start")}`);
+  await key("Escape", "Escape", 27);
+  ok("NB-stop-focus", focused && await ev(`document.activeElement.matches(".hnb-kstate") && !${inPop("Start")}`), "Stop from the keyboard keeps focus on Start, then Escape closes details", [focused, await ev("document.activeElement.className")]);
+  await act();
+  ok("NB-dialog-listed", await seen(`!!document.querySelector(".win")`, 5000) && (await ev(`${books} === 0`)) && !(await seen(`${books} > 0`, 1500)), "…and Activity doesn't list it", await ev(`document.querySelector(".win")?.innerText`));
+  await shut();
+  const ended = H.kernels.count() === 0;
+  if (ended) await run("first");
+  ok("NB-dialog-again", ended && await seen(`/made x/.test(${out("first")}) && /idle/.test(${word("hnb-kstate")})`, 60000) && H.kernels.count() === 1, "…and the next run starts another", [H.kernels.count(), await ev(word("hnb-kstate"))]);
 
   // ---- the browser that had it is gone: still listed, and ended from here
   await run("long");
@@ -577,6 +597,25 @@ try {
         { "NB-on": "the page left and back while a cell runs: it goes on, the cell whose list it changes isn't run again, and what depends on it runs after it", "NB-on-reader": "…a cell that depends on it changed in the file meanwhile isn't run", "NB-on-text": "…and one whose own text was changed ends, all it wrote there, and is shown as not up to date" }[id],
         { on, over, made: [made, wrote("made")], used: [used, wrote("used")], l4: await ev(`[${cell(l4)}?.className, ${out(l4)}]`), l2: await ev(`${cell(l2)}?.className`) });
     }
+    // A single cell with its source cleared on disk still owns the output of its earlier run.
+    late("e1");
+    await written("e1");
+    rmSync(go2, { force: true });
+    await run("e1");
+    await until(`/1/.test(${out("e1")}) && ${cell("e1")}.classList.contains("running")`, 40000);
+    await away();
+    late("e1empty");
+    const send0 = H.kernels.send, executions = [];
+    H.kernels.send = (page, id, m, seq) => {
+      if (m.code !== undefined) executions.push(m.code);
+      return send0.call(H.kernels, page, id, m, seq);
+    };
+    await again("e1empty");
+    const back = await seen(`${cell("e1empty")}?.classList.contains("running")`, 15000);
+    writeFileSync(go2, "");
+    const recovered = await seen(`/1\\s+over/.test(${out("e1empty")}) && ${idle("e1empty")} && ${stale("e1empty")}`, 20000);
+    H.kernels.send = send0;
+    ok("NB-on-empty", back && recovered && !executions.length, "a cell cleared while away keeps the earlier run's output, stale, with no new execution", { back, executions, out: await ev(out("e1empty")) });
     // a page so slow that its cells come back long after its kernel has: the one that runs is never sent again, whatever
     // the file says by then; Stop before that stops it, and only it
     const was = kernels()[0].id, slowly = async (k) => { wait(); H.kernels.attach = (...a) => { asks++; return attach(...a); }; await again(k); await onHost(() => asks > 0, 20000); H.kernels.attach = attach; await sleep(3500); };

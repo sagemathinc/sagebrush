@@ -1,4 +1,4 @@
-// ci: web-sync.10 order=48
+// ci: web-sync.9 order=248
 // Files listed in a browser without their contents: random runs of two browsers, and single cases (marks-model.mjs says what
 // they do and what must hold), in memory, the same every time for a seed. The real workspace in Chromium:
 // test-cloud-marks-page.mjs.
@@ -47,7 +47,7 @@ const PLANTS = [
   ["a cleared list's record keeps the sum of all its marks", "marks.filter((m) => m.trashed || m.path !== m.mark.at)", "marks", 1],
   ["a path whose entry this sync moved counts as a loss", "this.moved(m.at, tokenOf(m), null, true);", "void 0;", 1],
   ["…or its name here for the volume's own", "tokenOf(m), null, true)", "tokenOf(m), null)", 1],
-  ["…or that the volume has it is forgotten", "files[at] = was;", "void 0;", 180002611],
+  ["…or that the volume has it is forgotten", "files[at] = was;", "void 0;", 180007869],
   ["what a file's contents fetched since are isn't known for the volume's", "states.includes(t) && !states.includes(sha) ? [...states, sha] : states", "states", 1],
   ["the marks aren't compared with the record's sum", 'sumOf(tokens.values()) === (base?.cloud ?? "")', "true", 1],
   ["a sync that begins again knows nothing of what it listed", "this.moved(p, now, sha);", "", 1],

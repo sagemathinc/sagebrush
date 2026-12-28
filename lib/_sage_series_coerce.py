@@ -1505,7 +1505,7 @@ def _with_unsaid(r, x):
 
         sage: z = PowerSeriesRing(Zq(9, 4, names='a'), 'z').gen(); f = z^2 - z^2 + O(z^5)
         sage: PowerSeriesRing(Zq(9, 4, names='a').fraction_field(), 'z')(f)[2], PowerSeriesRing(Qp(3, 4), 'z')(f)  # sagebrush only
-        (O(3^4), O(z^2))
+        (O(3^4), O(z^5))
         sage: f = 1 + z - 1 + z^2 - z^2 + O(z^4); g = LaurentSeriesRing(Qq(9, 4, names='a'), 'z')(f); g[0], g[2]  # sagebrush only
         (O(3^4), O(3^4))
     """
