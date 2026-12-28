@@ -1316,6 +1316,20 @@ class MRange:
         self.a, self.c = a, c
         self.b = a + (n - 1) * c if n > 0 else a - c
 
+    def _before(self, o):
+        """Whether the range comes before o, a sequence or a range, term by term, as Python's lists do."""
+        if isinstance(o, MRange) and (self.a, self.c) == (o.a, o.c):
+            return self.size() < o.size()
+        # (two other ranges differ within two terms)
+        return next((x < y for x, y in zip(self, o) if x != y), self.size() < (o.size() if isinstance(o, MRange) else len(o)))
+
+    # (for Max, Min and Sort of ranges among sequences)
+    def __lt__(self, o):
+        return self._before(o) if isinstance(o, (MRange, MSeq)) else NotImplemented
+
+    def __gt__(self, o):
+        return not self._before(o) and self != o if isinstance(o, (MRange, MSeq)) else NotImplemented
+
     def __len__(self):
         return self.size()
 
@@ -1820,6 +1834,14 @@ def _takes_numbers(w):
         isinstance(w, _smat.Matrix) and w.is_square() and not isinstance(w, _MModMat) and w.base_ring() in (_sa.ZZ, _sa.QQ))
 
 
+def _coeff_poly_in(w):
+    """Whether w is, or holds, a polynomial over a number field or a polynomial ring."""
+    if isinstance(w, MTuple):
+        return any(_coeff_poly_in(v) for v in w)
+    return isinstance(w, _MCoeffPoly) or isinstance(w, (MSeq, MRange, MSet)) and (
+        isinstance(getattr(w, "universe", None), _MCoeffPolyRing) or _coeff_poly_in(_witness_elt(w)))
+
+
 def _fun_constant(x):
     """The rational function x over GF(p) as the element of GF(p) that it equals, or None."""
     return _ratfun().constant(x)
@@ -2000,6 +2022,12 @@ def _into_universe(items, universe, kind, pos=None):
                 if _refuses(e):
                     raise
                 raise MagmaError("Coerce failed for sequence element" if kind == "seq" else "Cannot coerce argument %d into the universe" % (k + 1), _UNIVERSE_FAIL[kind])
+        return out
+    if isinstance(universe, _MCoeffPolyRing):
+        out = [x if x is _UNDEF else _more().coeff_poly_into(universe, x) for x in items]
+        k = next((k for k, y in enumerate(out) if y is _NOCOERCE), None)
+        if k is not None:
+            raise MagmaError("Coerce failed for sequence element" if kind == "seq" else "Cannot coerce argument %d into the universe" % (k + 1), _UNIVERSE_FAIL[kind])
         return out
     fail = lambda k: MagmaError("Coerce failed for sequence element" if kind == "seq" else "Cannot coerce argument %d into the universe" % (k + 1), _UNIVERSE_FAIL[kind])
     if (universe is _ZZ or universe is _QQ) and all(type(x) is int for x in items):
@@ -3757,6 +3785,8 @@ def _coerce_struct(x, u):
         return _member_of(u, x)
     if isinstance(u, _MFunRat):
         return _more().fun_elt_into(u, x)
+    if isinstance(u, _MCoeffPolyRing):
+        return _more().coeff_poly_into(u, x)
     if isinstance(u, _MFinField):
         y = _ff_into(u, x)
         return _NOCOERCE if y is None else y
@@ -3911,7 +3941,7 @@ def _like(c, val, refuse, depth=2, spent=None):
         u = _fixed_universe(c)
         if isinstance(u, _MMRing) and isinstance(c, MSeq):
             return MSeq(_into_universe(val, u, "seq"), u)
-        known = u is not None and (_udesc(u) is not None or isinstance(u, (_MFinField, _MPairUniverse, _MResRing, _MFFPolyRing, _MVectorSpace, _MSubspace, _MAnalyticRing, _MOrder, _MOrderField))
+        known = u is not None and (_udesc(u) is not None or isinstance(u, (_MFinField, _MPairUniverse, _MResRing, _MFFPolyRing, _MCoeffPolyRing, _MVectorSpace, _MSubspace, _MAnalyticRing, _MOrder, _MOrderField))
                                    or _is_perm_group(u) or u is c.universe and isinstance(u, (MSet, MSeq, MRange)))
         if isinstance(u, (_MVectorSpace, _MSubspace)):
             _vspace_admit(u, len(val), ":=")
@@ -6055,6 +6085,12 @@ def _div1(a, b, pos, op):
         return _fun_binary(op, a, b, pos)
     if isinstance(a, _MMPoly) or isinstance(b, _MMPoly):
         return _MMPoly.binary("/", a, b, pos)
+    if op == "/:=" and isinstance(b, _MATRICES):
+        r = _matalg().over_matrix(a, b, op, pos)
+        if r is not None:
+            return r
+        if isinstance(a, (MReal, _MComplex)):
+            raise MagmaError("a real or complex number /:= a matrix is not supported yet", "'%s'" % op, True, pos)
     if isinstance(a, _MATRICES) != isinstance(b, _MATRICES):
         r = _matalg().beside_scalar(op, a, b, pos)
         if r is not None:
@@ -7170,9 +7206,12 @@ def _in(x, s, pos=None, op="in"):
         return _ratfun().member(x, s, op, pos)
     if isinstance(x, (MTuple, MSeq, MRange, MSet)) and isinstance(s, (MSeq, MSet)):
         w = _more().ring_witness(s)
-        if w is not None and (_takes_numbers(w) or _takes_numbers(x) or _more().has_residue(x)):
+        if w is not None and (_takes_numbers(w) or _takes_numbers(x) or _more().has_residue(x)
+                              or _MCoeffPoly and (_coeff_poly_in(w) or _coeff_poly_in(x))):
             try:
                 x = _more().number_places(x, w)
+            except MagmaError as e:
+                return _more().none_equal(x, s, e)
             except _more().Elsewhere:
                 return False
             except _more().NoUniverse:
@@ -7185,6 +7224,26 @@ def _in(x, s, pos=None, op="in"):
     if isinstance(s, MSeq) and isinstance(s.universe, _MMRing):
         y = s.universe._magma_coerce(x)
         return any(z is not _UNDEF and y == z for z in s)
+    if _MCoeffPoly and isinstance(s, (MSeq, MSet)) and not isinstance(x, (MSeq, MRange, MSet, MTuple)):
+        # (among polynomials over a number field or a polynomial ring: x in their ring, y of L[y] in [x] of K[x])
+        U = s.universe if isinstance(s.universe, _MCoeffPolyRing) else getattr(_witness_elt(s), "R", None)
+        if isinstance(U, _MCoeffPolyRing):
+            try:
+                y = _more().coeff_poly_into(U, x)
+            except MagmaError as e:
+                return _more().none_equal(x, s, e)
+            if y is _NOCOERCE:
+                raise MagmaError("No valid universe containing all elements", "'%s'" % op, True, pos)
+            return any(v is not _UNDEF and y == v for v in s)
+        U, v = s.universe, _witness_elt(s)
+        if isinstance(x, _MCoeffPoly) and isinstance(x.R.base, _NFField) and (
+                U is _ZZ or U is _QQ or U is x.R.base or isinstance(U, _sp.PolynomialRing_) or _num(v) or isinstance(v, _sp.Polynomial)
+                or isinstance(v, _MNFElt) and v.parent() is x.R.base):
+            # (among numbers or polynomials over the rationals: these in x's ring)
+            return any(v is not _UNDEF and _more().coeff_poly_into(x.R, v) == x for v in s)
+    if _MCoeffPoly and isinstance(x, _MCoeffPoly) and isinstance(x.R.base, _NFField) and isinstance(s, MRange):
+        c = _rational(x.cs[0]) if len(x.cs) == 1 else None if x.cs else 0
+        return _int(c) and _in_range(c, s)
     if isinstance(s, (MSeq, MSet)) and (_int(x) or _is_ff(x) or isinstance(x, (_smat.Matrix, _MFFMat))):
         U = _fixed_universe(s)
         if U is None and not _is_ff(x):
@@ -8084,6 +8143,8 @@ def _cat(a, b, pos=None, replacing=False):
             # (elements of one's own universe are kept as they are, and not looked at)
             own = lambda s: s if s.universe is U else _groups().into(s, U)
             return MSeq(list(own(a)) + list(own(b)), U)
+        if _MCoeffPoly and (_coeff_poly_in(a) or _coeff_poly_in(b)):
+            return _more().coeff_cat(a, b, pos)
         left, right = _cat_product(a, pos), _cat_product(b, pos)
         if left is not right and (isinstance(left, _MAnalyticRing) or isinstance(right, _MAnalyticRing)):
             raise MagmaError("concatenating these series or complex sequences is not supported yet", "'cat'", True, pos)
@@ -15990,7 +16051,7 @@ def _lift(name, s, x, cannot="Cannot lift element into sequence"):
             _ffwrap(w[1].parent()) if _is_ff(w[1]) else None)
         if R is _ZZ or R is _QQ or isinstance(R, _MFinField):
             return _coordinates_into(name, s, R, x, cannot)
-    if isinstance(getattr(s, "universe", None), (_MFinField, _MFFPolyRing, _MMRing, _MResRing, _MPairUniverse, _MFunRat, _AbGroup, _MPolyQuotient)) or _is_perm_group(getattr(s, "universe", None)):
+    if isinstance(getattr(s, "universe", None), (_MFinField, _MFFPolyRing, _MMRing, _MResRing, _MPairUniverse, _MFunRat, _AbGroup, _MPolyQuotient, _MCoeffPolyRing)) or _is_perm_group(getattr(s, "universe", None)):
         # (declared, and known to _coerce_struct: Integers(5) too, so that 7
         # appended is 2, never 7, CORR-3FA-1)
         w = ("struct", s.universe)
@@ -16007,7 +16068,7 @@ def _lift(name, s, x, cannot="Cannot lift element into sequence"):
             y = _matalg()._by_value(x, w[1])
             y = y if isinstance(y, _smat.Matrix) else _NOCOERCE
         else:
-            y = _coerce_struct(x, w[1])
+            y = _more().coeff_lift(w[1], x) if isinstance(w[1], _MCoeffPolyRing) else _coerce_struct(x, w[1])
         if y is None:
             y = _into(x, ("?",), w[1])
     else:
@@ -16033,6 +16094,8 @@ def _lift(name, s, x, cannot="Cannot lift element into sequence"):
             # (the integer 0 alone goes into a module of matrices, as Magma's)
             y = _ffm_new(e.F, [[e.F.K(0)] * e.ncols() for _ in range(e.nrows())]) if type(x) is int and not x else _NOCOERCE
             y = y if y is _NOCOERCE else _ffm_like(e, y)
+        elif isinstance(e, _MCoeffPoly):
+            y = _more().coeff_lift(e.R, x)
         elif _is_ff(e) or isinstance(e, (_MOrderElt, _MOrderFraction, _MFFPoly, _MFunRatElt, _MResElt, _AbElt, _sfrac.QuotientElement, _MVector) + _FFLIN) or (_is_ff(x) and de in (("Z",), ("Q",))):
             # Coerce to the sample element's parent, as for a declared universe.
             y = _elt_into(x, e)
@@ -16382,7 +16445,8 @@ def _index_of(name, s, x):
         return next((k for k, y in enumerate(s, 1) if x is y or _same(x, y)), 0)
     if isinstance(s, (MSeq, MRange, MSet)) and _FUN_FIELDS and (_ratfun().holds_functions(x) or _ratfun().holds_functions(s)):
         return _ratfun().index(name, s, x)
-    if isinstance(x, MTuple) and isinstance(s, (MSeq, MSet)) and _takes_numbers(_witness_elt(s)):
+    if isinstance(x, MTuple) and isinstance(s, (MSeq, MSet)) and (
+            _takes_numbers(_witness_elt(s)) or _MCoeffPoly and (_coeff_poly_in(_witness_elt(s)) or _coeff_poly_in(x))):
         try:
             x = _more().number_places(x, _witness_elt(s))
         except (_more().Elsewhere, _more().NoUniverse):
