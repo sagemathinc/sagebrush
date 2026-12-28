@@ -47,6 +47,7 @@ test("parts of nested sequences, lists, tuples, records and fields grow in place
     ["r := rec<recformat<a : SeqEnum>|a := [1]>; s := r; Append(~r`a, 2); r`a cat:= [3]; r`a; s`a;", "[ 1, 2, 3 ] [ 1 ]"],
     ["T := <[1],2>; U := T; Append(~T[1], 3); T[1] cat:= [4]; T; U;", "<[ 1, 3, 4 ], 2> <[ 1 ], 2>"],
     ["L := [* [1], [* 2 *] *]; M := L; Append(~L[1], 3); Append(~L[2], \"x\"); L[1] cat:= [4]; L; M;", "[* [ 1, 3, 4 ], [* 2, x *] *] [* [ 1 ], [* 2 *] *]"],
+    ["H := [* [* 1 *], 2 *]; H[1] cat:= [* 3, [4] *]; G := H; G[1] cat:= G[1]; for x in H[1] do H[1] cat:= [* 5 *]; end for; H; G;", "[* [* 1, 3, [ 4 ], 5, 5, 5 *], 2 *] [* [* 1, 3, [ 4 ], 1, 3, [ 4 ] *], 2 *]"],
     ["T := [[1,2],[3]]; S := {}; Include(~S, T[1]); Append(~T[1], 9); S; Include(~S, T[1]); #S; T[1] in S; Index(T, [1,2,9]);", "{ [ 1, 2 ] } 2 true 1"],
     ["T := [[1],[2]]; T[1][4] := 5; Append(~T[1], 6); #T[1]; T[1] cat:= [7]; #T[1];", "5 6"],
     ["T := [{1},{2}]; Include(~T[1], 5); T; T := [[<1,2>],[<3,4>]]; Append(~T[1], <5,6>); T[2] cat:= [<7,8>]; T;", "[ { 1, 5 }, { 2 } ] [ [ <1, 2>, <5, 6> ], [ <3, 4>, <7, 8> ] ]"],
