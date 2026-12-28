@@ -16,8 +16,8 @@ function world(seed) {
   const w = {
     R, r, all, wrong, trace, n: (k) => Math.floor(R() * k), some: (p) => R() < p,
     /** (`had`: a request has it; `did`: and the agent did something after, or for a peer's where that's enough, it's there) */
-    message(peer = false) {
-      const x = { i: all.length, text: `m${w.some(0.3) ? 0 : all.length}`, peer, had: false, did: false, reads: 0 };
+    message(peer = false, own = false) {
+      const x = { i: all.length, text: `m${!own && w.some(0.3) ? 0 : all.length}`, peer, had: false, did: false, reads: 0 };
       x.read = () => { trace.push(`read ${x.i}`); if (x.reads++) wrong.push(`${x.i} read twice`); if (!w.may(x)) wrong.push(`${x.i} read too early`); };
       all.push(x); return x;
     },
@@ -57,12 +57,14 @@ function claude(seed) {
   return w;
 }
 
-/** Codex: says which message it took, before or after it answers whether it takes it (in the order they were sent, and once
- *  its turn is over it refuses all that come till the next prompt); one it refuses goes into that. Another agent's message is read as it's in the conversation, the person's once the agent does something then. */
+/** Codex: says which message it took, before or after it answers whether it takes it; one it refuses goes into the next
+ *  prompt. In half the orders it answers in any order and refuses any. In the others some have the same words, and there the
+ *  model assumes what nothing promises: that it answers in the order they were sent, and once it refuses one, refuses all
+ *  till the next prompt. (Of two with the same words, the first refused and the second taken, which it took can't be told.) Another agent's message is read as it's in the conversation, the person's once the agent does something then. */
 function codex(seed) {
   const w = world(seed), { r, trace } = w, waiting = [], followUps = [], answers = [];
   let now = [], open = true, prompt = null, over = false;
-  const names = w.some(0.8);
+  const names = w.some(0.8), any = w.some(0.5);
   const has = (x) => { x.had = true; if (x.peer) x.did = true; else now.push(x); };
   const work = () => { for (const x of now) x.did = true; now = []; trace.push("work"); r.work(); };
   const answer = (a) => { const taken = a.f(a.yes); trace.push(`answers ${a.x.i}: ${a.yes}`); if (!taken) { if (a.x.had) w.wrong.push(`${a.x.i} was had, and goes in again`); followUps.push(a.x); } else if (!a.yes && !a.x.had) w.wrong.push(`${a.x.i} refused, and taken as had`); };
@@ -70,9 +72,9 @@ function codex(seed) {
     const p = w.R();
     if (prompt) { const its = prompt; prompt = null; trace.push("its prompt is in"); for (const x of its) has(x); r.prompt(); over = false; return; }
     if (p < 0.3 && w.all.length < 6 && open) {
-      const x = w.message(w.some(0.4)), yes = !(over ||= w.some(0.15)); trace.push(`send ${x.i} (${x.text}${x.peer ? ", a peer's" : ""})`);
+      const x = w.message(w.some(0.4), any), yes = any ? w.some(0.75) : !(over ||= w.some(0.15)); trace.push(`send ${x.i} (${x.text}${x.peer ? ", a peer's" : ""})`);
       answers.push({ x, yes, f: r.sending(x.text, x.read, x.peer) }); if (yes) waiting.push(x);
-    } else if (p < 0.5 && answers.length) answer(answers.shift());
+    } else if (p < 0.5 && answers.length) answer(answers.splice(any ? w.n(answers.length) : 0, 1)[0]);
     else if (p < 0.7 && waiting.length && names) { const x = waiting.shift(); trace.push(`it says it took ${x.i}`); has(x); if (!r.took(x.text)) w.wrong.push(`${x.i} was taken, and isn't known here`); }
     // (a tool's end: its next request has all it accepted till then; one that doesn't name them says only that there are some)
     else if (p < 0.8) {
