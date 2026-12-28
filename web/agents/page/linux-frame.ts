@@ -159,18 +159,25 @@ export function linuxAgents(d: LinuxFrameDeps): LinuxAgents {
   // (Linux's memory: a line under its terminal, there when the person opened that, not while it's shown for a sign-in; and
   //  only with a frame that knows of sizes)
   let sized: FrameMemory | null = null;
-  const memory = el("div", { className: "lp-mem", hidden: true });
+  const sizes: HTMLSelectElement = el("select"), sizeSays = el("span", { role: "status" });
+  const memory = el("div", { className: "lp-mem", hidden: true }, el("label", {}, "Linux's memory ", sizes), sizeSays);
+  const mb = (n: number) => `${n.toLocaleString("en-US")} MB`;
+  let offers = "";
+  // (changed in place: this comes also as the person comes back to the tab, with the menu open or the keyboard on it)
   function drawMemory() {
     memory.hidden = !sized || !tab?.shown || unasked;
     if (!sized) return;
-    const mb = (n: number) => `${n.toLocaleString("en-US")} MB`, now = memoryChosen(), own = sized.sizes.includes(now) ? now : 0;
-    const s = el("select", {}, new Option("Right for this device", "0"), ...sized.sizes.map((n) => new Option(mb(n), String(n))));
-    s.value = String(own);
-    s.onchange = () => { try { if (s.value === "0") localStorage.removeItem(MEMORY); else localStorage.setItem(MEMORY, s.value); } catch {} host?.resize(); drawMemory(); (memory.querySelector("select") as HTMLElement).focus(); };
-    const { asked, runs } = sized;
-    const says = runs === null ? "" : own !== asked ? `Linux runs with ${mb(runs)}. To use the new size, reload this page.` : asked && runs < asked ? `Linux runs with ${mb(runs)}: this browser didn't give it more.` : `Linux runs with ${mb(runs)}.`;
-    memory.replaceChildren(el("label", {}, "Linux's memory ", s), el("span", { role: "status", textContent: says }));
+    if (offers !== (offers = sized.sizes.join())) sizes.replaceChildren(new Option("Right for this device", "0"), ...sized.sizes.map((n) => new Option(mb(n), String(n))));
+    const { asked, runs } = sized, now = memoryChosen(), own = sized.sizes.includes(now) ? now : 0;
+    if (sizes.value !== String(own)) sizes.value = String(own);
+    const says = runs === null ? "" : `Linux runs with ${mb(runs)}${own !== asked ? ". To use the new size, reload this page." : asked && runs < asked ? ": this browser didn't give it more." : "."}`;
+    if (sizeSays.textContent !== says) sizeSays.textContent = says;
   }
+  sizes.onchange = () => {
+    try { if (sizes.value === "0") localStorage.removeItem(MEMORY); else localStorage.setItem(MEMORY, sizes.value); } catch {}
+    host?.resize();
+    drawMemory();
+  };
   let shownChat: string | null = null, drawnFor = ""; // (and what its menus were drawn for)
   const saysOf = (c: Chat) => JSON.stringify([c.agent ?? "", c.model ?? "", c.effort ?? ""]);
   // (a chat's agent told to forget: at once while the frame is connected; otherwise marked in the chat's settings (the

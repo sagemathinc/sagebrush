@@ -334,7 +334,7 @@ try {
   ok("LF-terminal", await ev(`!document.querySelector('#host-term').hidden && !document.querySelector('.lp-panel').closest('[inert]') && document.getElementById('lp-term-btn').getAttribute('aria-pressed') === 'true'`) && await fe(`__f.seen.some((m) => m.terminal)`), ">_ shows the frame's panel and asks it for the terminal");
   // (the memory of that Linux: a line under its terminal, with a frame that knows of sizes)
   const memNow = () => ev(`(() => { const m = document.querySelector('.lp-mem'), s = m.querySelector('select'), f = document.querySelector('.lp-panel iframe').getBoundingClientRect(), p = document.querySelector('.lp-panel').getBoundingClientRect(); return { there: m.checkVisibility(), offers: s && [...s.options].map((o) => o.text), on: s?.value, says: m.querySelector('[role=status]')?.textContent, bar: Math.round(m.getBoundingClientRect().height), left: Math.round(p.height - f.height), kept: localStorage.getItem('lp-linux-memory') }; })()`);
-  const pickMem = async (v) => { await ev(`(() => { const s = document.querySelector('.lp-mem select'); s.value = '${v}'; s.dispatchEvent(new Event('change')); })()`); await sleep(150); };
+  const pickMem = async (v) => { await ev(`(() => { const s = document.querySelector('.lp-mem select'); s.focus(); s.value = '${v}'; s.dispatchEvent(new Event('change')); dispatchEvent(new Event('focus')); })()`); await sleep(150); };
   const memSent = () => fe(`JSON.stringify(__f.seen.filter((m) => m.memory).map((m) => m.memory.mib))`);
   let mm = await memNow();
   ok("LF-mem-older", !mm.there && mm.left === 0, "a frame that says nothing of sizes: no line about Linux's memory, the terminal has the whole panel", mm);
