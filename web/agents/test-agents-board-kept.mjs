@@ -4,7 +4,7 @@
 // so that its answers can be held back, come in another order, or be about another moment. What was read is shown at once and
 // says nothing that isn't so any more: how many have a post, one whose date has passed, a thread put right or gone; an answer
 // to an older question never counts; the place, the focus and what is typed stay; the first rows are read ahead, a few at a
-// time, and once; and the view works in a page that was opened before it.
+// time, and once; all of it goes with its host and with its thread; and the view works in a page that was opened before it.
 //   CHROME=google-chrome bun web/agents/test-agents-board-kept.mjs
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -54,6 +54,8 @@ async function inPage({ openBoards, mountBoard, openCopy, storedIn, openNotes, o
   const idOf = (c) => `${c}${(++nth).toString(16).padStart(10, "0")}`;
   const post = (text, by = agent, x = {}) => ({ id: idOf("p"), n: ++nth, at: Date.now() - 60_000 + nth, by, ...(by === agent ? { kind: "note" } : {}), text, ...x });
   let S;
+  /** a board as a page gives it that was opened before this view: it doesn't say whether its host let this browser go */
+  const olderOf = (b) => b && new Proxy(b, { get: (x, k) => (k === "removed" ? undefined : x[k]), has: (x, k) => k !== "removed" && k in x });
   /** The page anew: the host K, the page's own board G, the view. `older`: what the page gives the view is as it was before it */
   async function open({ older = false, threads = [], first = async () => {} } = {}) {
     S?.view.gone(); document.querySelector("#board-page")?.remove(); sessionStorage.clear();
@@ -70,17 +72,19 @@ async function inPage({ openBoards, mountBoard, openCopy, storedIn, openNotes, o
     on(G.link, { call: G.call }); K.on(); boards.sync();
     const root = document.createElement("div"); root.id = "board-page"; root.style.cssText = "display:flex;width:1200px;height:700px"; document.body.append(root); document.body.classList.add("board-on");
     const said = [];
-    view = mountBoard(root, { boards: older ? Object.fromEntries(["sync", "call", "load", "all", "get", "ensure", "need", "ended"].flatMap((x) => (boards[x] ? [[x, boards[x]]] : []))) : boards, drafts: "t-drafts", toast: (t) => said.push(t), untold: () => "", update() {}, markdown: (e, t) => { e.textContent = t; }, side() {}, leave() {}, at() {} });
-    S = { K, G, boards, view, said, forget: () => { list = [G.link.record]; boards.sync(); }, pair: () => { list = [G.link.record, K.link.record]; boards.sync(); } };
+    view = mountBoard(root, { boards: older ? Object.fromEntries(["sync", "call", "load", "all", "get", "ensure", "need", "ended"].flatMap((x) => (boards[x] ? [[x, x === "get" ? (id) => olderOf(boards.get(id)) : x === "all" ? () => boards.all().map(olderOf) : boards[x]]] : []))) : boards, drafts: "t-drafts", toast: (t) => said.push(t), untold: () => "", update() {}, markdown: (e, t) => { e.textContent = t; }, side() {}, leave() {}, at() {} });
+    S = { K, G, boards, view, said, forget: () => { list = [G.link.record]; boards.sync(); }, pair: () => { list = [G.link.record, K.link.record]; boards.sync(); }, unknown: () => { list = null; boards.sync(); } };
     view.open(""); view.changed(null);
     return S;
   }
   const main = () => document.querySelector("#board-page .b-main"), text = () => main().innerText, has = async (re, ms = 3000) => { for (const t = performance.now(); performance.now() - t < ms; await sleep(10)) if (re.test(text())) return true; return false; };
+  /** the pointer rests on its row */
+  const point = (h, id) => document.querySelector(`#board-page [data-key^="${h}/${id}"]`)?.dispatchEvent(new PointerEvent("pointerover", { bubbles: true }));
   const button = (words, q = "") => [...main().querySelectorAll(`${q} button`)].find((b) => b.textContent === words), hold = () => { let go; const p = new Promise((r) => (go = r)); return Object.assign(p, { go }); };
   /** open it: what is there by the next frame */
   const show = async (h, id) => { S.view.open(`${h}/${id}`); await frame(); return text(); };
   const thread = (title, posts, x = {}) => ({ id: idOf("t"), title, posts, updated: Date.now() - 1000 * (500 - nth % 500), ...x }), away = async () => { S.view.open(""); await sleep(5); };
-  return { sleep, frame, open, agent, person, post, thread, show, away, main, text, has, button, hold, get S() { return S; } };
+  return { sleep, frame, open, agent, person, post, thread, show, away, main, text, has, button, hold, point, get S() { return S; } };
 }
 
 let fails = 0, checks = 0;
@@ -186,6 +190,16 @@ try {
     return [/own text/.test(a) && /all text/.test(b) && said && S.K.asked(t.id) === 1 && S.K.asked(g.thread.id) === 1, [S.K.asked(t.id), S.K.asked(g.thread.id), a, b]];
   });
 
+  await row("KP-ahead-hover", "the pointer over more rows while four are being read ahead: still four at once", async (T) => {
+    const l = Array.from({ length: 7 }, (_, i) => T.thread(`Own ${i}`, [T.post(`own ${i}`)])), never = T.hold(), S = await T.open({ threads: l, first: async (G, K) => { K.hold = (m) => (m === "board.thread" ? never : undefined); } });
+    await T.sleep(900); const was = S.K.most; for (const t of l) { T.point("k", t.id); await T.sleep(110); } const most = S.K.most; never.go(); return [was === 4 && most === 4, [was, most]];
+  });
+  await row("KP-ahead-passed", "an instruction read ahead whose date passes before it's opened: ended, and nobody is said to get it still", async (T) => {
+    const t = T.thread("Until soon", [T.post("Only for a moment.", T.person, { until: Date.now() + 1500 })]), S = await T.open({ threads: [t] });
+    for (let i = 0; i < 200 && !S.K.asked(t.id); i++) await T.sleep(5); const n = S.K.asked(t.id); await T.sleep(Math.max(0, t.posts[0].until - Date.now()) + 20); S.K.hold = () => T.hold(); const at = await T.show("k", t.id);
+    return [n === 1 && /its date has passed/.test(at) && !/get it|agents have/.test(at), [n, at]];
+  });
+
   // ---- how much, and for how long
   const kept = async (T, S, l) => { S.K.hold = () => T.hold(); let n = 0; for (const t of l) { await T.show("k", t.id); if (T.main().querySelector("[data-post]")) n++; } return n; };
   await row("KP-size", "four million characters of them at most, with all that a post says", async (T, kept) => {
@@ -193,17 +207,58 @@ try {
     const S = await T.open({ threads: l }); for (const t of l) { await T.show("k", t.id); await T.has(new RegExp(t.title + "\\n")); await T.sleep(30); } const n = await (0, eval)(`(${kept})`)(T, S, l);
     return [n >= 10 && n * 100 * 2200 <= 4_000_000, n];
   }, String(kept));
+  await row("KP-ahead-size", "…also those just read ahead, opened at once", async (T) => {
+    const l = Array.from({ length: 8 }, (_, j) => T.thread(`Big ${j}`, Array.from({ length: 100 }, (_, i) => T.post(`${i} `.padEnd(6000, "x"))))), S = await T.open({ threads: l });
+    for (let i = 0; i < 300 && !l.every((t) => S.K.asked(t.id)); i++) await T.sleep(5); await T.sleep(100); S.K.hold = () => T.hold(); let n = 0; for (const t of l) { await T.show("k", t.id); if (T.main().querySelector("[data-post]")) n++; }
+    return [n >= 5 && n <= 6, [n, l.map((t) => S.K.asked(t.id))]];
+  });
   await row("KP-many", "eighty threads at most", async (T, kept) => {
     const l = Array.from({ length: 100 }, (_, j) => T.thread(`Small ${j}`, [T.post(`text ${j}`)])), S = await T.open({ threads: l }); for (const t of l) { await T.show("k", t.id); await T.sleep(12); } const n = await (0, eval)(`(${kept})`)(T, S, l); return [n === 80, n];
   }, String(kept));
-  await row("KP-goes", "its host forgotten, or one that let this browser go, or the person signed out: nothing of its threads is kept, nor what was on its way", async (T) => {
+  /** what is shown of three threads once `how` has happened and the host answers nothing more: one that was open before, one
+   *  whose opening was still on its way, one read ahead that nobody opened */
+  const goes = async (T, older, how) => {
+    const t = T.thread("Kept", [T.post("a secret")]), u = T.thread("On its way", [T.post("another")]), v = T.thread("Ahead", [T.post("a third")]), late = T.hold(), S = await T.open({ older, threads: [t, u, v], first: async (G, K) => { K.hold = (m, p) => (m === "board.thread" && p.thread === u.id ? late : undefined); } }), l = S.K.link;
+    await T.show("k", t.id); await T.has(/a secret/); await T.show("k", u.id); await T.away(); T.point("k", v.id); await T.sleep(500); const ahead = S.K.asked(v.id);
+    const back = () => { l.removed = false; S.K.on(); };
+    if (how === "removed") { l.removed = true; S.K.off(); }
+    else if (how === "removed, on its way") { l.removed = true; S.K.off(); late.go(); await T.sleep(20); back(); }
+    else if (how === "removed while away") { S.K.off(); l.removed = true; for (const f of [...l.tried]) f(); back(); }
+    else if (how === "taken away") { S.forget(); S.pair(); } else if (how === "another account") { S.unknown(); S.pair(); } else if (how === "signed out") S.view.gone();
+    else if (how === "away") S.K.off();
+    late.go(); await T.sleep(20); S.K.hold = () => T.hold();
+    return [[/a secret/.test(await T.show("k", t.id)), /another/.test(await T.show("k", u.id)), /a third/.test(await T.show("k", v.id))].map(Number).join(""), ahead];
+  };
+  for (const [how, msg] of [["removed", "its host let this browser go"], ["removed, on its way", "…and has it again, what was asked before that having been answered between"], ["removed while away", "…which it said only as it was dialed again, and has it again"], ["signed out", "the person signed out"], ["another account", "it isn't known whose the hosts are, as another account may be in"], ["taken away", "the host was taken away, and paired again"]])
+    for (const older of [false, true]) await row(`KP-goes-${how.replace(/\W+/g, "-")}${older ? "-older" : ""}`, `${msg}: nothing is shown of a thread that was open, one on its way and one read ahead${older ? ", in a page that was opened before this view" : ""}`, async (T, goes, older, how) => { const r = await (0, eval)(`(${goes})`)(T, older, how); return [r[0] === "000" && r[1] === (older ? 0 : 1), r]; }, String(goes), older, how);
+  await row("KP-stays", "a host that is only away: what was read stays to be read; not in a page that was opened before this view, which can't tell; and with it there, in either", async (T, goes) => { const run = (0, eval)(`(${goes})`), r = [await run(T, false, "away"), await run(T, true, "away"), await run(T, false, "none"), await run(T, true, "none")]; return [r.map((x) => x[0]).join() === "111,000,111,110", r]; }, String(goes));
+  await row("KP-older-ahead", "a page that was opened before this view: nothing is read ahead, whatever the pointer is on", async (T) => {
+    const t = T.thread("One", [T.post("one")]), S = await T.open({ older: true, threads: [t] }); await T.sleep(500); T.point("k", t.id); await T.sleep(150); document.querySelector(`#board-page [data-key^="k/${t.id}"]`).dispatchEvent(new PointerEvent("pointerdown", { bubbles: true })); await T.sleep(50);
+    return [S.K.asked(t.id) === 0, S.K.asked(t.id)];
+  });
+
+  // ---- a thread that is gone
+  await row("KP-gone-told", "a thread that is gone, as its host says of it: that is said where it's shown; one that was read ahead just now is asked for again as it's opened; and then nothing of either is kept", async (T) => {
+    const t = T.thread("Shown", [T.post("shown here")]), u = T.thread("Ahead", [T.post("read ahead")]), S = await T.open({ threads: [t, u] }); await T.show("k", t.id); await T.has(/shown here/); for (let i = 0; i < 300 && !S.K.asked(u.id); i++) await T.sleep(5);
+    const ahead = S.K.asked(u.id); for (const x of [t, u]) { S.K.threads.delete(x.id); S.K.tell(x.id); } const said = await T.has(/no such thread/), left = /shown here/.test(T.text()); await T.sleep(50); const n = S.K.asked(u.id); await T.show("k", u.id); const said1 = await T.has(/no such thread/), more = S.K.asked(u.id) - n;
+    S.K.hold = () => T.hold(); const at = await T.show("k", t.id), at1 = await T.show("k", u.id); return [ahead === 1 && said && !left && more === 1 && said1 && !/shown here|read ahead/.test(at + at1), [ahead, said, left, more, said1, at, at1]];
+  });
+  await row("KP-gone-words", "…and the person's own words for a rule, not kept yet, stay there to be read", async (T) => {
+    const t = T.thread("Rule", [T.post("Do so.", T.agent, { kind: "proposal", keeps: "Do so." })]), S = await T.open({ threads: [t] }); await T.show("k", t.id); await T.has(/Do so/); await T.sleep(50);
+    T.button("Keep in my own words…").click(); const box = T.main().querySelector(".own textarea"); box.value = "Do so, but gently."; box.dispatchEvent(new Event("input"));
+    S.K.threads.delete(t.id); await S.boards.load("k"); const said = await T.has(/no such thread/), b = T.main().querySelector(".own textarea");
+    return [said && b?.value === "Do so, but gently." && b.getClientRects().length > 0, [said, b?.value, T.text()]];
+  });
+  await row("KP-gone-earlier", "…earlier posts of it that come after that are dropped, and nothing is said of them; and asked for once it's gone, that is said, and nothing of it is kept", async (T) => {
     const out = [];
-    for (const how of ["none", "forgotten", "let go", "signed out"]) {
-      const t = T.thread("Kept", [T.post("a secret")]), u = T.thread("On its way", [T.post("another")]), S = await T.open({ threads: [t, u] }); await T.sleep(600); await T.show("k", t.id); await T.has(/a secret/); const late = T.hold(); S.K.hold = () => late; await T.show("k", u.id); await T.away();
-      if (how === "forgotten") { S.forget(); S.pair(); } else if (how === "let go") { S.K.link.removed = true; S.K.off(); } else if (how === "signed out") S.view.gone();
-      late.go(); await T.sleep(20); S.K.hold = () => T.hold(); out.push([/a secret/.test(await T.show("k", t.id)), /another/.test(await T.show("k", u.id))].join());
+    for (const late of [true, false]) {
+      const t = T.thread("Long", Array.from({ length: 101 }, (_, i) => T.post(`line ${i + 1}.`))), S = await T.open({ threads: [t] }), one = T.hold(), wrong = [], f = (e) => { wrong.push(String(e.reason ?? e.message)); }; addEventListener("unhandledrejection", f);
+      await T.show("k", t.id); await T.has(/line 101\./); await T.sleep(50); const b = T.button("Show earlier posts");
+      if (late) { S.K.hold = (m, p) => (m === "board.thread" && p.before ? one : undefined); b.click(); await T.sleep(10); S.K.threads.delete(t.id); await S.boards.load("k"); } else { S.K.threads.delete(t.id); b.click(); }
+      const said = await T.has(/no such thread/, 1000); one.go(); await T.sleep(50); removeEventListener("unhandledrejection", f);
+      const now = T.text(), box = !!T.main().querySelector(".reply textarea"); await T.away(); S.K.hold = () => T.hold(); out.push([said, !/line \d/.test(now), !box, !wrong.length, !S.said.length, !/line \d/.test(await T.show("k", t.id))]);
     }
-    return [out.join(" ") === "true,true false,false false,false false,false", out];
+    return [out.flat().every(Boolean), out];
   });
   ok("KP-errors", P.errors.length === 0, "nothing went wrong in the page", P.errors);
   code = fails ? 1 : 0;

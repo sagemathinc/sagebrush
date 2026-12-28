@@ -34,6 +34,8 @@ export type Board = {
   trouble: string | null; limit: string;
 };
 const NO_METHOD = -32601, PAGE = 200;
+/** (a host's words, and the page's own) */
+export const GONE = "there's no such thread";
 /** the board for every agent on every host: the page's own */
 export const EVERY = "global";
 
@@ -124,7 +126,9 @@ export function openBoards(o: BoardsOptions) {
     if (b?.has === undefined) late.add(id);
     if (!b?.has) return;
     const r = await call<{ thread: Head; posts: Post[] }>(id, "board.thread", { thread, max: 20 });
-    if (boards.get(id) !== b || !("ok" in r)) return;
+    if (boards.get(id) !== b) return;
+    // (it's gone: so is all that was had of it)
+    if (!("ok" in r)) { if (r.no === GONE) { b.threads.delete(thread); b.mine = b.mine.filter((x) => x.thread !== thread); b.proposals = b.proposals.filter((x) => x.thread.id !== thread); o.changed(id, thread); } return; }
     const t = r.ok.thread, new1 = r.ok.posts;
     if (t.state === "open" || t.state === "claimed") b.threads.set(t.id, t); else b.threads.delete(t.id);
     const mine = b.mine.some((x) => x.thread === thread) || isPerson(t.by) || new1.some((x) => isPerson(x.by)), rules = b.proposals.some((x) => x.thread.id === thread) || new1.some((x) => x.kind === "proposal");
@@ -157,8 +161,11 @@ export function openBoards(o: BoardsOptions) {
       // (signed out: nothing of the page's own stays)
       const state = () => { b.on = isOn(r.id, link); if (r.id === EVERY && !link.client) Object.assign(b, { loaded: false, has: undefined, more: false, threads: new Map(), mine: [], proposals: [] }); if (!link.client) b.failed = link.down; else if (link.gen !== gen) { gen = link.gen; b.failed = undefined; void load(r.id); } o.changed(r.id); };
       const notify = (m: string, p: any) => { if (m === "board.changed" && typeof p?.thread === "string") soon(r.id, p.thread); else if (m === "memory.note" && b.has && p?.note?.kind === "decision") o.changed(r.id, "memory"); };
-      link.state.add(state); link.notify.add(notify);
-      off.set(r.id, () => { link.state.delete(state); link.notify.delete(notify); });
+      // (a host that let this browser go says so as it's dialed again: no connection opened or closed then)
+      let gone = b.removed;
+      const tried = () => { if (gone !== (gone = b.removed)) o.changed(r.id); };
+      link.state.add(state); link.notify.add(notify); link.tried.add(tried);
+      off.set(r.id, () => { link.state.delete(state); link.notify.delete(notify); link.tried.delete(tried); });
       if (link.client) state();
     }
     o.changed(null);

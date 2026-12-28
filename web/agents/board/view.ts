@@ -472,7 +472,7 @@ export function mountBoard(root: HTMLElement, o: ViewOptions): View {
     if (!("ok" in r)) {
       if (r.no === GONE || !p.all.length) {
         // (nothing of a thread that is gone stays, but words typed for it)
-        const typed = [...p.posts.querySelectorAll<HTMLElement>("[data-post]")].filter((e) => p.editing.has(e.dataset.post!) && draft(`${host}/${id}/${e.dataset.post}/text`));
+        const typed = [...p.posts.querySelectorAll<HTMLElement>("[data-post]")].filter((e) => p.editing.has(e.dataset.post!) && ["text", "own"].some((k) => draft(`${host}/${id}/${e.dataset.post}/${k}`)));
         if (p.all.length) p.head.replaceChildren(back(), title());
         p.all = []; p.more = p.kept = false; p.t = undefined; cards = new Map();
         p.posts.replaceChildren(none(r.no), button("Try again", () => void drawThread(host, id), "btn"), ...typed);
@@ -521,10 +521,9 @@ export function mountBoard(root: HTMLElement, o: ViewOptions): View {
     if (p.more && !p.kept) out.push(button("Show earlier posts", async (b) => {
       b.disabled = true;
       const first = p.all[0].id, r = await read.ask(p.host, { thread: p.id, max: 100, before: first });
-      if (pane !== p) return;
-      if (!("ok" in r)) { b.disabled = false; o.toast(r.no, 4000); return; }
-      // (they were read again meanwhile, from further back)
-      if (p.all[0].id !== first) return;
+      // (they were read again meanwhile, from further back, or the thread is gone)
+      if (pane !== p || p.all[0]?.id !== first) return;
+      if (!("ok" in r)) { if (r.no === GONE) void drawThread(p.host, p.id, true); else { b.disabled = false; o.toast(r.no, 4000); } return; }
       p.all = [...r.ok.posts, ...p.all]; p.more = r.ok.more;
       const h = p.posts.scrollHeight - p.posts.scrollTop; drawPosts(p); p.posts.scrollTop = p.posts.scrollHeight - h;
       read.earlier(p.host, p.id, first, r.ok.posts, r.ok.more);
@@ -555,7 +554,7 @@ export function mountBoard(root: HTMLElement, o: ViewOptions): View {
     if (card0 && at && !at.isConnected && main.isConnected) { const c = cards.get(card0.dataset.post!)?.el; ([...(c?.querySelectorAll("button") ?? [])].find((b) => b.textContent === at.textContent) ?? p.posts).focus({ preventScroll: true }); }
   }
   /** A post as it is now: whether it holds, and how many have the version of it that is shown. */
-  const nowOf = (p: Pane, x: Post): Post => { const y = asNow(x, p.at), g = p.host === EVERY ? p.given[x.id] : undefined; return g && g.version === x.version ? { ...y, seen: { n: g.n, of: g.of } } : y; };
+  const nowOf = (p: Pane, x: Post): Post => { const y = asNow(x, p.at), g = p.host === EVERY ? p.given[x.id] : undefined; return g && y.holds && g.version === x.version ? { ...y, seen: { n: g.n, of: g.of } } : y; };
   /** A change begun earlier was opened again over the post as it was kept, and the post is another one now: drawn anew from
    *  its draft, over what it says now. (Not under the person's hands: saving it asks them.) */
   const begun = (p: Pane, c: Card, x: Post) => p.kept && !c.el.contains(document.activeElement) && !!(draft(`${p.host}/${p.id}/${x.id}/text`) || draft(`${p.host}/${p.id}/${x.id}/own`)) && (c.x.text !== x.text || c.x.version !== x.version || c.x.holds !== x.holds || !!c.x.decided !== !!x.decided);
