@@ -174,7 +174,7 @@ type Has = { all: boolean; given: Tree; made: Map<string, Made>; lacks: Set<stri
 type Queued = Did & { bytes: number; /** its Python's own number for it */ told?: number; /** which of all changes it is; `n`: the same, once begun or failed */ at: number; n?: number; /** of a rename: the files that are kept */ kept?: Set<string>; /** what its Python had been given and hadn't read yet as its code did this */ crossed?: Map<string, Sent>; has: Has; may(): boolean; from: Interp; /** whether it may read there, or below, now */ reach(path: string): boolean; refused(): void; unread(path: string, move: boolean): void; say(t: string): void };
 /** A file's contents on their way to a Python, which reads them once its code pauses; `theirs`: changed by another; `after`:
  *  the last of its code's changes heard of by then: with a later one at that path, it passes these over (web/worker.ts). */
-type Sent = { n: number; theirs: boolean; data: Uint8Array | null; after: number };
+type Sent = { n: number; theirs: boolean; data: Uint8Array | null; after: number; /** a change it crossed is kept for itself */ apart?: boolean };
 class NotAdmitted extends Error {}
 /** A file is there that the interpreter was never given, or not as it is now: not written over, nor deleted. */
 class Unread extends Error { constructor(readonly path: string, readonly move = false, why = move ? "there is a file in it that this notebook can't read" : "a file is there already that this notebook can't read") { super(why); } }
@@ -267,11 +267,15 @@ class Shared {
     if (!file) this.batches++;
     const key = `${this.batches}\0${file ? did.changes[0].path : ""}`;
     if (!file) this.batches++;
-    const before = this.queue.get(key)?.bytes ?? 0;
+    // (one that waits and that another's change crossed is kept for itself, before this one, as it would be had nothing kept it
+    //  waiting: so that is said, and what each of the two wrote is there. Once for each such change)
+    const old = this.queue.get(key), x = old?.crossed?.get(did.changes[0]?.path), apart = !!old && !!x?.theirs && !x.apart;
+    const before = apart ? 0 : old?.bytes ?? 0;
     const q: Queued = { ...did, bytes: n, at: ++this.count, told: this.heard(o.has), ...o }, unread = this.unread.get(q.has);
     if (unread?.size) q.crossed = new Map(unread);
     if (this.bytes - before + n > QUEUE_MAX) return this.failed(q, new Error("too much is waiting to be saved"));
     this.queue.delete(key);
+    if (apart) { x!.apart = true; this.queue.set(`${key}\0${old!.at}`, old!); }
     this.queue.set(key, q);
     this.bytes += n - before;
     this.draining ??= this.drain();

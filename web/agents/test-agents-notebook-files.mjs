@@ -484,6 +484,28 @@ try {
   ok("NF-runall-json", Array.isArray(inJson) && [1, 2, 3, 4, 5].every((i) => inJson.includes(i)) && !stopped, "a JSON file each of five cells reads, changes and writes, the person's change during the first: none of them stops, and it has what each added", [inJson, stopped]);
   await esc();
 
+  // ---- cells that write one file one after the other while what the first wrote still waits (another file before it takes
+  //      long): the person's change, made as the first ran or once it had ended, is said, and is an earlier version; so is
+  //      what the first wrote where Python then went on from the person's text
+  await go();
+  await P.ev(`(() => { const w = window.__pageFiles.w, slowed = new Set(); for (const m of ["create", "putFile"]) { const f = w[m]; w[m] = async function (p, ...a) { if (/slow\\.txt$/.test(p) && !slowed.has(p)) { slowed.add(p); await new Promise((r) => setTimeout(r, 4000)); } return f.call(this, p, ...a); }; } return true; })()`);
+  for (const k of ["during", "after"]) {
+    const at = `/wt/${k}/log.txt`, W = "window.__pageFiles.w";
+    await put(at, "0\n");
+    await put(`/wt/${k}.ipynb`, nb(`import time\nopen("${k}/begun.txt", "w").write("1")\ntime.sleep(${k === "during" ? 1.5 : 0})\nopen("${k}/slow.txt", "w").write("s")\nopen("${k}/log.txt", "a").write("1\\n")`, `open("${k}/log.txt", "a").write("2\\n")\nprint(open("${k}/log.txt").read().split())`));
+    await allow(`/wt/${k}.ipynb`, 2);
+    await begin(0);
+    await settled(`/wt/${k}/begun.txt`, "1", 30000);
+    if (k === "after") await idle();
+    await edit(at, "person\n");
+    await idle();
+    const py = await run(1), waited = (await text(`/wt/${k}/slow.txt`)) === null, want = k === "during" ? "0\n1\n2\n" : "person\n2\n";
+    const there = await settled(at, want, 10000), told = await said("/log\\.txt was changed while this notebook's code ran, and the code has written over that/");
+    const were = await P.ev(`(async () => { const w = ${W}, r = []; for (const v of await w.history(${J(at)})) r.push(new TextDecoder().decode(await w.versionById(${J(at)}, v.id))); return r; })()`);
+    ok(`NF-waiting-${k}`, waited && there === want && py === J(want.trim().split("\n")).replaceAll('"', "'").replaceAll(",", ", ") && told && were.includes("person\n") && were.includes("0\n1\n"), `the file changed ${k === "during" ? "as the first cell runs" : "once the first cell has ended"}, before what that wrote is saved, and the next writes it too: said, and both are earlier versions`, [waited, there, py, told, were]);
+    await esc();
+  }
+
   // ---- what couldn't be saved is only in its Python: a rename of its folder takes it along, and nothing takes its place
   await go();
   await put("/uk/old.tmp/log.bin", "older\n");
