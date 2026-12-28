@@ -394,7 +394,7 @@ Bun.plugin({ name: "entry-marker", setup(b) {
 } });
 const config = (await import(join(here, "cloudflare.config.ts"))).default;
 // (production has sharing (Oct 25), sync (Nov 1), active users' ACTIVE_LIMIT (phase 1), connected computers, the host relay, and Linux in a tab (its origin and its relay): exactly these bindings, and none of dev's, the probe's or the tests')
-const PROD_BINDINGS = ["ACTIVE_LIMIT", "ADMIN_ACCOUNTS", "ASSETS", "AUTH_ENV", "AUTH_ORIGIN", "AUTH_PROVIDER", "ENGINES", "FILES_ORIGIN", "HOST_RELAY", "HOST_RELAY_ACCOUNTS", "HOST_RELAY_ACCOUNTS_PRIVATE", "HOST_RELAY_PREAUTH", "HOST_RELAY_REG", "LINUX_ASSET_HMAC", "LINUX_ORIGIN", "REFRESH_KEYS", "RELAY_ACCOUNTS", "RELAY_HMAC", "RELAY_LIMIT", "RELAY_URL", "REMOTE_ACCOUNT", "REMOTE_ACCOUNTS", "REMOTE_CHAL_KEY", "REMOTE_PREAUTH", "REMOTE_RELAY", "SESSION_KEY", "SHARE_BUCKET", "SHARE_DB", "SIGNER_ORIGIN", "SITE_ORIGIN", "SYNC_ACCOUNT", "SYNC_ACCOUNTS", "SYNC_ACCOUNT_INGRESS", "SYNC_ADMIT", "SYNC_DOC", "SYNC_EMAILS", "SYNC_INGRESS_IP", "SYNC_PREAUTH", "SYNC_URL_KEY", "WORKOS_API_KEY", "WORKOS_CLIENT_ID", "WORKOS_ISSUER"];
+const PROD_BINDINGS = ["ACTIVE_LIMIT", "ADMIN_ACCOUNTS", "ASSETS", "AUTH_ENV", "AUTH_ORIGIN", "AUTH_PROVIDER", "ENGINES", "FILES_ORIGIN", "HOST_RELAY", "HOST_RELAY_ACCOUNTS", "HOST_RELAY_ACCOUNTS_PRIVATE", "HOST_RELAY_PREAUTH", "HOST_RELAY_REG", "LINUX_ASSET_HMAC", "LINUX_ORIGIN", "REFRESH_KEYS", "RELAY_ACCOUNTS", "RELAY_HMAC", "RELAY_LIMIT", "RELAY_URL", "REMOTE_ACCOUNT", "REMOTE_ACCOUNTS", "REMOTE_CHAL_KEY", "REMOTE_PREAUTH", "REMOTE_RELAY", "SESSION_KEY", "SHARE_BUCKET", "SHARE_DB", "SIGNER_ORIGIN", "SITE_ORIGIN", "SYNC_ACCOUNT", "SYNC_ACCOUNTS", "SYNC_ACCOUNT_INGRESS", "SYNC_ADMIT", "SYNC_DOC", "SYNC_EMAILS", "SYNC_INGRESS_IP", "SYNC_LAPSED_DELETES", "SYNC_PREAUTH", "SYNC_URL_KEY", "WORKOS_API_KEY", "WORKOS_CLIENT_ID", "WORKOS_ISSUER"];
 const FORBIDDEN = /^(SYNC_TEST_|SYNC_DOC_PROBE$|SHARE_DEV$|DEV_AUTH_TOKEN$|CF_VERSION_METADATA$|REMOTE_TIERS$|REMOTE_CHAL_DERIVE$)/;
 const DEV_NAMESPACES = ["4101", "4102", "4103", "4104", "4105", "4106", "4107", "4108", "4109", "4110", "4111", "4112", "4113"];
 const PROD_D1 = "45ab1876-8005-4aeb-a6bb-dce86856eb2f";
@@ -413,6 +413,9 @@ for (const mode of [undefined, "production"]) {
   ok(["SYNC_ACCOUNTS", "SYNC_URL_KEY", "SYNC_EMAILS"].every((k) => val(w.env?.[k]) === val(w.env?.SESSION_KEY)), "production's sync secrets (the interim plan's list too) are secret bindings, like SESSION_KEY: no value in the config");
   // (who may ask to sync: every signed-in account (sagebrush#4142); only a plan, from SYNC_EMAILS or a class, gives sync)
   ok(val(w.env?.SYNC_ADMIT).includes('"all"') && val(w.env?.SYNC_ADMIT) !== val(w.env?.SESSION_KEY), `production's SYNC_ADMIT is the reviewed text "all" (${val(w.env?.SYNC_ADMIT)})`);
+  // (nobody's synced data is deleted by a clock after a plan ends: off by a written "0", here and on DEV)
+  const off = [w, config.worker({ mode: "dev" })].map((x) => val(x.env?.SYNC_LAPSED_DELETES));
+  ok(off.every((x) => x.includes('"0"') && !x.includes('"1"')), `SYNC_LAPSED_DELETES is the text "0" on production and on DEV (${off})`);
   // (sign-in with WorkOS, production, as DEV's: its client id, issuer and API key and the refresh-token keys secrets, like
   // SESSION_KEY; nothing of CoCalc's bound: no origin, client secret, purge key or plan key)
   ok(val(w.env?.AUTH_PROVIDER).includes('"workos"') && val(w.env?.AUTH_ENV).includes('"prod"') && val(w.env?.AUTH_ORIGIN).includes('"https://sagebrush.space"') && !val(w.env?.AUTH_ORIGIN).includes("dev."), `production signs in with WorkOS, its own environment and origin (${val(w.env?.AUTH_PROVIDER)}, ${val(w.env?.AUTH_ENV)}, ${val(w.env?.AUTH_ORIGIN)})`);
