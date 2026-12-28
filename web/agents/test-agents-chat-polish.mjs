@@ -230,6 +230,16 @@ try {
   await key("Enter", 0, "Enter", 13);
   await sleep(150);
   ok("SP-enter", (await fieldText()) === "```python\n" + py + "\n```" && (await ev(`document.querySelector('.sp-bar').hidden`)), "Enter: fenced as Python, the bar gone", await fieldText());
+  // (a choice pressed is stored as it's made, not 300 ms later as typing is: the tab may be closed straight after)
+  await ev(`(() => { const ta = document.querySelector('#editor textarea'); ta.value = ''; ta.dispatchEvent(new Event('input', { bubbles: true })); return true; })()`);
+  await paste("abc\ndef");
+  await maybe(`!document.querySelector('.sp-bar').hidden`, 3000);
+  const madeCode = await ev(`(() => {
+    const texts = () => { const l = []; for (let i = 0; i < localStorage.length; i++) l.push(localStorage.getItem(localStorage.key(i))); return l.join(); }, want = '"\`\`\`\\\\nabc\\\\ndef\\\\n\`\`\`';
+    const before = texts().includes(want); document.querySelector('.sp-bar button[data-choice=code]').click();
+    return { before, after: texts().includes(want), text: document.querySelector('#editor textarea').value };
+  })()`);
+  ok("SP-stored", !madeCode.before && madeCode.after && madeCode.text === "```\nabc\ndef\n```", "Code block pressed: stored at once", madeCode);
   // (Tab moves the choice; Esc keeps it as pasted; a short line and Ctrl+Shift+V get no bar)
   await ev(`(() => { const ta = document.querySelector('#editor textarea'); ta.value = ''; ta.dispatchEvent(new Event('input', { bubbles: true })); return true; })()`);
   await paste("first line\nsecond line\nthird line");

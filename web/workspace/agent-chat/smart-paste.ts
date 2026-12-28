@@ -12,6 +12,7 @@
 // CoCalc's frontend (editors/slate/format/auto-format.ts, slate/elements/code-block/editable.tsx's markdownCandidate and
 // shouldPreferRichText, misc/detect-language.ts), by permission of the copyright owner; written afresh here.
 import { kindOf, splitBlocks, type BlockEditor } from "../../board/blocks";
+import { insertText } from "./insert";
 
 /** A pasted text's language, as fenced: `fence` is the fence's info string ("" for none). */
 export interface PasteLang { id: string; fence: string; label: string }
@@ -345,8 +346,7 @@ export function mountSmartPaste(editor: BlockEditor, host: HTMLElement): SmartPa
       ta.focus();
       ta.setSelectionRange(start, end);
       // (as typing does, so Ctrl+Z gives the paste back as it was; else set directly, and the editor told)
-      let done = false;
-      try { done = document.execCommand("insertText", false, rep) && ta.value.slice(start, start + rep.length) === rep; } catch {}
+      const done = insertText(rep) && ta.value.slice(start, start + rep.length) === rep;
       if (!done) { ta.setRangeText(rep, start, end, "end"); ta.dispatchEvent(new Event("input", { bubbles: true })); }
       ta.setSelectionRange(start + rep.length, start + rep.length);
     } finally { applying = false; }
