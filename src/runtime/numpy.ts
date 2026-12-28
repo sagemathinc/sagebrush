@@ -1630,6 +1630,9 @@ function fContig(a: NDArray | StrArray | ObjArray): boolean {
   }
   return true;
 }
+// (as_strided's views: NumPy makes them of an object that isn't an array, so their memory can't be made writeable, and
+// their own views have them as base)
+const stridedRoots = new WeakSet<object>();
 const ownsData = (a: NDArray) => a.base === null && a.bufBase === null;
 // (NumPy's NPY_ARRAY_* bits)
 const F_C = 0x1, F_F = 0x2, F_OWN = 0x4, F_ALIGNED = 0x100, F_WRITE = 0x400, F_WARN = 0x80000000;
@@ -1646,7 +1649,7 @@ function setWriteable(a: NDArray, v: boolean) {
     a.ro = true;
     return;
   }
-  if (a.fixedRO || (a.base !== null && a.base.ro)) raise(T.ValueError, "cannot set WRITEABLE flag to True of this array");
+  if (a.fixedRO || stridedRoots.has(a) || (a.base !== null && a.base.ro)) raise(T.ValueError, "cannot set WRITEABLE flag to True of this array");
   a.ro = false;
   warnOnWrite.delete(a);
 }
@@ -4672,6 +4675,31 @@ function diagView(a: NDArray, i: number, j: number): NDArray {
   return viewOf(new NDArray(a.dt, a.data, keep.map((d) => a.shape[d]).concat([a.shape[i]]), st, a.offset, a.base ?? a), a);
 }
 
+const memoryAt = new WeakMap<object, number>();
+let nextMemory = 4096;
+// (a's elements under another shape and other strides, in elements: np.lib.stride_tricks.as_strided. One that would reach
+// past the ends of the memory that a's owner holds is refused, in bytes, as NumPy's check_bounds=True)
+function stridedView(a: NDArray, shape: number[], strides: number[], holder: any): NDArray {
+  let low = 0, high = 0;
+  shape.forEach((n, d) => (strides[d] < 0 ? (low += (n - 1) * strides[d]) : (high += (n - 1) * strides[d])));
+  if (shape.every((n) => n > 0)) {
+    // (within the memory of the array that a is a view of, NumPy's check_bounds)
+    const w = a.dt.itemsize, out = "Given shape and strides would access memory out of bounds. View ", root = a.base ?? a;
+    const of = root.size && memoryKey(a) === memoryKey(root) ? root : a;
+    // (an array without elements spans no byte)
+    const at = (a.data.byteOffset ?? 0) + a.offset * w, [lo, hi] = of.size ? byteExtent(of) : [at, at];
+    if (at + low * w < lo) raise(T.ValueError, `${out}starts ${lo - (at + low * w)} bytes before lowest address`);
+    if (at + (high + 1) * w > hi) raise(T.ValueError, `${out}ends ${at + (high + 1) * w - hi} bytes after highest address`);
+  }
+  const v = viewOf(new NDArray(a.dt, a.data, shape, strides, a.offset), a);
+  v.bufBase = holder;
+  return v;
+}
+// (strings and objects, in a plain list)
+const listed = (x: any): boolean => Array.isArray(x.data);
+// (the memory an array lies in: its elements' list, or the buffer its bytes are in)
+const memoryKey = (a: NDArray): object => (listed(a) ? (a.data as any) : a.data.buffer);
+
 // ------------------------------------------------------------------ elementwise operations
 
 type Bin = (x: number, y: number) => number;
@@ -7551,7 +7579,7 @@ function extentsOverlap(x: NDArray, y: NDArray): boolean {
 }
 function byteExtent(a: NDArray): [number, number] {
   const w = a.dt.itemsize;
-  let lo = a.data.byteOffset + a.offset * w, hi = lo + w;
+  let lo = (a.data.byteOffset ?? 0) + a.offset * w, hi = lo + w;
   for (let i = 0; i < a.ndim; i++) {
     const span = a.strides[i] * w * (a.shape[i] - 1);
     if (span < 0) lo += span;
@@ -12624,7 +12652,8 @@ class FlatIter {
   index = 0;
   private readonly shape: number[];
   private origin = 0;
-  constructor(readonly base: FlatBase) {
+  // (shown: the array the iterator's base attribute gives, where the elements are those of it broadcast)
+  constructor(readonly base: FlatBase, readonly shown: any = base) {
     this.shape = base.shape;
   }
 
@@ -12756,13 +12785,29 @@ const eachPlace = (shape: number[], sts: number[][], offs: number[], f: (at: num
     }
   }
 };
+const overItself = (a: NDArray): boolean => {
+  if (a.size < 2) return false;
+  // (each axis steps past all the shorter ones: no place is met twice)
+  let past = 0;
+  if (a.shape.map((n, i) => [Math.abs(a.strides[i]), n]).filter(([, n]) => n > 1).sort((p, q) => p[0] - q[0]).every(([s, n]) => {
+    const free = s > past;
+    past += s * (n - 1);
+    return free;
+  })) return false;
+  const seen = new Set<number>();
+  let twice = false;
+  loop1(a.shape, a.strides, a.offset, (p) => (twice ||= seen.size === seen.add(p).size));
+  return twice;
+};
 const objEach = (f: (...v: any[]) => any, xs: ObjArray[], where: NDArray | null = null, out: ObjArray | null = null, order = "K"): ObjArray => {
   const arrs = [...xs.map(NO), ...(out === null ? [] : [NO(out)]), ...(where === null ? [] : [where])];
   const shape = broadcastShapes(...arrs.map((a) => a.shape)), perm = ufuncPerm(arrs, order);
   if (out !== null && (out.ndim !== shape.length || out.shape.some((n, i) => n !== shape[i]))) {
     raise(T.ValueError, `non-broadcastable output operand with shape ${shapeStr(out.shape)} doesn't match the broadcast shape ${shapeStr(shape)}`);
   }
-  const X = xs.map((x) => (out !== null && x.data === out.data && !(x.offset === out.offset && x.ndim === out.ndim && x.strides.every((s, i) => s === out.strides[i] && x.shape[i] === out.shape[i])) ? objCopy(x) : x));
+  // (an out whose own elements lie over each other: every operand in its memory is read before)
+  const over = out !== null && xs.some((x) => x.data === out.data) && overItself(NO(out));
+  const X = xs.map((x) => (out !== null && x.data === out.data && !(!over && x.offset === out.offset && x.ndim === out.ndim && x.strides.every((s, i) => s === out.strides[i] && x.shape[i] === out.shape[i])) ? objCopy(x) : x));
   const r = out ?? (perm === null ? objEmpty(shape) : new ObjArray(OBJ_DT, objEmpty(shape).data, shape.slice(), stridesInOrder(shape, perm), 0, null));
   if (out === null && where !== null) r.data.fill(null);
   const C = perm === null ? shape.map((_, i) => i) : perm.slice().reverse(), rd = r.data, m = xs.length, wd = where?.data;
@@ -12776,6 +12821,55 @@ const objEach = (f: (...v: any[]) => any, xs: ObjArray[], where: NDArray | null 
     rd[at[m]] = m === 1 ? f(D0[at[0]]) : m === 2 ? f(D0[at[0]], D1[at[1]]) : f(...X.map((x, i) => x.data[at[i]]));
   });
   return r;
+};
+// np.frompyfunc's call: f of the operands' elements, its answer (a tuple of them where many is set) put into each output,
+// one given (an object array) or null for a new one; in objEach's order, shape the one all are broadcast to
+const objCall = (f: any, xs: ObjArray[], outs: (ObjArray | null)[], many: boolean, name: string, where: NDArray | null, order: string): ObjArray[] => {
+  const given = outs.filter((o) => o !== null) as ObjArray[], arrs = [...xs, ...given].map(NO).concat(where === null ? [] : [where]);
+  const shape = broadcastShapes(...arrs.map((a) => a.shape)), perm = ufuncPerm(arrs, order), C = perm === null ? shape.map((_, i) => i) : perm.slice().reverse();
+  const X = xs.map((x) => (given.some((o) => o.data === x.data && (overItself(NO(o)) || !(x.offset === o.offset && x.ndim === o.ndim
+    && x.strides.every((s, i) => s === o.strides[i] && x.shape[i] === o.shape[i])))) ? objCopy(x) : x));
+  const R = outs.map((o) => {
+    if (o !== null) return o;
+    const r = objEmpty(shape);
+    if (perm !== null) r.strides = stridesInOrder(shape, perm);
+    r.data.fill(null);
+    return r;
+  });
+  const ops = [...X.map(NO), ...R.map(NO), ...(where === null ? [] : [where])], n = X.length, m = R.length;
+  const sts = ops.map((a) => {
+    const st = bstrides(a, shape);
+    return C.map((i) => st[i]);
+  });
+  eachPlace(C.map((i) => shape[i]), sts, ops.map((a) => a.offset), (at) => {
+    if (where !== null && !where.data[at[n + m]]) return;
+    const r = Obj.callObj(f, X.map((x, i) => x.data[at[i]]));
+    if (!many) return void (m && (R[0].data[at[n]] = r));
+    if (!m) return;
+    // (NumPy gives None in every output, the function's answer lost)
+    if (!Array.isArray(r) || !Obj.isinstance(r, T.tuple) || r.length !== m) {
+      raise(T.TypeError, `${name}: the function must return a tuple of its ${m} outputs, not ${Obj.isinstance(r, T.tuple) ? `one of ${(r as any).length}` : typeName(r)}`);
+    }
+    R.forEach((o, i) => (o.data[at[n + i]] = r[i]));
+  });
+  return R;
+};
+// (ufunc.reduceat of objects: along the last axis, each line's sections in turn, the lines in the order perm lists the
+// other axes in)
+const objSections = (f: (u: any, v: any) => any, a: ObjArray, from: number[], to: number[], lines: number[]): ObjArray => {
+  const ax = a.ndim - 1, sa = a.strides[ax], out = objEmpty([...a.shape.slice(0, ax), from.length]), so = out.strides[ax];
+  if (!from.length) return out;
+  eachPlace(lines.map((i) => a.shape[i]), [a.strides, out.strides].map((st) => lines.map((i) => st[i])), [a.offset, 0], (at) => {
+    for (let k = 0; k < from.length; k++) {
+      let v = a.data[at[0] + from[k] * sa];
+      for (let i = from[k] + 1; i < to[k]; i++) {
+        if ((i & 65535) === 65535) O.pollInterrupt();
+        v = f(v, a.data[at[0] + i * sa]);
+      }
+      out.data[at[1] + k * so] = v;
+    }
+  });
+  return out;
 };
 const objArith = (x: any, y: any, f: (x: any, y: any) => any): ObjArray => objEach(f, [objSide(x), objSide(y)]);
 // (a @ b of objects, each entry the sum of products by Python's operators; the shapes and their errors matmul's own)
@@ -13463,7 +13557,7 @@ newBuiltinModule("_numpy", (m) => {
   m.flatiter = FI;
   FI.$dict.set("__hash__", null);
   FI.$dict.set("__reversed__", null);
-  Ty.getset(FI, "base", (f: FlatIter) => f.base);
+  Ty.getset(FI, "base", (f: FlatIter) => f.shown);
   Ty.getset(FI, "index", (f: FlatIter) => intOf(f.index));
   Ty.getset(FI, "coords", (f: FlatIter) => f.coords());
   Ty.method(FI, "__len__", (f: FlatIter) => intOf(f.base.size));
@@ -13805,6 +13899,10 @@ newBuiltinModule("_numpy", (m) => {
   });
   fn("obj_reduce", (f: any, name: string, a: any, axes: any, keepdims: any, start: any = null, mask: any = null, out: any = null) =>
     objReduce(loopOf(f, 2), name, objSide(a), (axes as any[]).map(intNum), !!keepdims, start === null ? NONE : start[0], opt(mask), opt(out), !isO(a)));
+  fn("obj_call", (f: any, xs: any, outs: any, many: any, name: string, where: any, order: any) =>
+    tuple(objCall(f, (xs as any[]).map(objSide), (outs as any[]).map((o) => o ?? null), !!many, name, opt(where), String(order))));
+  fn("obj_sections", (f: any, a: any, from: any, to: any, lines: any) =>
+    objSections(loopOf(f, 2), objSide(a), (from as any[]).map(intNum), (to as any[]).map(intNum), (lines as any[]).map(intNum)));
   fn("obj_identity", (op: string) => (OBJ_IDENTITY.has(op) ? tuple([OBJ_IDENTITY.get(op)]) : null));
   fn("obj_accumulate", (f: any, a: any, axis: any) => objAccumulate(objSide(a), axis, loopOf(f, 2)));
   // (ufunc.at: a's elements at the flat positions pos, one after the other, each result cast to a's dtype at once)
@@ -14565,7 +14663,6 @@ newBuiltinModule("_numpy", (m) => {
   });
   fn("shares_memory", (a: any, b: any) => {
     // (strings and objects, in a plain list: places in the same one)
-    const listed = (x: any): x is StrArray | ObjArray => x instanceof StrArray || x instanceof ObjArray;
     if (listed(a) || listed(b)) return listed(a) && listed(b) && a.size > 0 && b.size > 0 && (a.data as any) === b.data && rangesMeet(a, 1, b, 1);
     if (!a.size || !b.size || a.data.buffer !== b.data.buffer) return false;
     const [al, ah] = byteExtent(a), [bl, bh] = byteExtent(b);
@@ -15292,6 +15389,44 @@ newBuiltinModule("_numpy", (m) => {
   });
   fn("transpose", (a: any, axes: any = null) => tr(a instanceof StrArray || a instanceof ObjArray ? a : asarray(a), axes === null ? null : permArg(axes)));
   fn("diagonal_view", (a: any, i: any, j: any) => (isS(a) ? strView(diagView(N(a), Number(i), Number(j))) : isO(a) ? objView(diagView(NO(a), Number(i), Number(j))) : diagView(asarray(a), Number(i), Number(j))));
+  // (np.broadcast's iterators: a's elements where it is broadcast to wide, a itself their base; put back to the start)
+  fn("flat_of", (wide: any, a: any) => new FlatIter(wide, a));
+  fn("flat_reset", (f: any) => {
+    f.seek(0);
+    return null;
+  });
+  // (np.lib.array_utils.byte_bounds: numbers in place of addresses, each memory having a range of its own)
+  fn("byte_bounds", (x: any) => {
+    const a = isS(x) ? N(x) : isO(x) ? NO(x) : asarray(x), its = a.dt.itemsize;
+    const typed = !listed(a), key = memoryKey(a);
+    let at = memoryAt.get(key);
+    if (at === undefined) {
+      memoryAt.set(key, (at = nextMemory));
+      nextMemory += Math.ceil((typed ? a.data.buffer.byteLength : a.data.length * its) / 4096 + 1) * 4096;
+    }
+    let low = at + (typed ? a.data.byteOffset : 0) + a.offset * its, high = low;
+    if (a.isC()) high += a.size * its;
+    else {
+      a.shape.forEach((n, d) => (a.strides[d] < 0 ? (low += (n - 1) * a.strides[d] * its) : (high += (n - 1) * a.strides[d] * its)));
+      high += its;
+    }
+    return tuple([low, high]);
+  });
+  // (as_strided: the strides in bytes, holder the object that is the view's base)
+  fn("strided", (x: any, shape: any, strides: any, holder: any) => {
+    const a = isS(x) ? N(x) : isO(x) ? NO(x) : asarray(x), dims = shapeBig(shape), w = a.dt.itemsize;
+    arrayTooBig(dims, w);
+    const sh = dims.map(Number), st = shapeBig(strides).map((s, d) => {
+      if (Number.isSafeInteger(Number(s))) return w ? Number(s) / w : 0;
+      // (no element lies a stride away: only its value counts)
+      if (sh[d] > 1 && !sh.includes(0)) raise(T.ValueError, "Given shape and strides would access memory out of bounds.");
+      return Number(s) / w;
+    });
+    const v = stridedView(a, sh, st, holder), r: any = isS(x) ? strView(v) : isO(x) ? objView(v) : v;
+    r.bufBase = holder;
+    stridedRoots.add(r);
+    return r;
+  });
   fn("ravel", (a: any) => (a instanceof StrArray ? strReshape(a, [a.size]) : a instanceof ObjArray ? objReshape(a, [a.size]) : ravel(asarray(a))));
   fn("copy", (a: any, order = "K") => anyArray(a) ? orderedCopy(a, a.dt, order) : dtypeScope(() => construct(a, null, true, order)));
   // (einsum's sums of products, NumPy's order, for float and complex dtypes: einsumSop)

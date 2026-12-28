@@ -3749,6 +3749,9 @@ class ufunc:
                 raise
         else:
             r = self._reduce(asarray(a), axis, dtype, None if out is Ellipsis else out, keepdims, initial, where)
+        if out is Ellipsis and (self._op.__class__ is not str or (asarray(a).dtype if dtype is None else _dtype_of(dtype)).kind == "O"):
+            if not isinstance(r, ndarray) or not keepdims and len(_reduce_axes(asarray(a), axis)) == asarray(a).ndim:
+                r = _object0(r)  # (an object, whatever it is, an array too, is the array's one element)
         return _reduction_result(a, r, out)
 
     def _no_str_fold(self, a, out, method):
@@ -4259,16 +4262,19 @@ class ufunc:
         A, B = asarray(A), asarray(B)
         return self(A.reshape(A.shape + (1,) * B.ndim), B, **kw)
 
-    def at(self, a, indices, b=None, /):
+    def at(self, a, indices, b=_omitted, /):
         """Unbuffered in place operation on a at indices: a repeated index
         is operated on as many times, in order (np.add.at(a, [0, 0], 1) adds
         2). The result is cast to a's dtype, as NumPy's."""
         if not isinstance(a, ndarray):
             raise TypeError("first operand must be array")
-        if self.nin == 1 and b is not None:
+        if self.nin not in (1, 2):
+            raise ValueError("Only unary and binary ufuncs supported at this time")
+        if self.nin == 1 and b is not _omitted:
             raise ValueError("second operand provided when ufunc is unary")
-        if self.nin == 2 and b is None:
+        if self.nin == 2 and b is _omitted:
             raise ValueError("second operand needed for ufunc")
+        b = None if b is _omitted else _object0(None) if b is None else b
         # (the flat positions that a[indices] selects, in its order and shape;
         # an empty list selects none)
         if isinstance(indices, list) and not indices:
@@ -4484,12 +4490,13 @@ def _outer(self, A, B, **kw):
     return _ufunc_outer(self, A, B, **kw)
 
 
-def _at(self, a, indices, b=None, /):
-    if not _np._no_override(a, indices, b):
-        r = _method_override(self, "at", (a, indices) if b is None else (a, indices, b), ())
+def _at(self, a, indices, b=_omitted, /):
+    b = () if b is _omitted else (b,)
+    if not _np._no_override(a, indices, *b):
+        r = _method_override(self, "at", (a, indices) + b, ())
         if r is not _NOOVR:
             return r
-    return _ufunc_at(self, a, indices, b)
+    return _ufunc_at(self, a, indices, *b)
 
 
 _with_override(_ufunc_outer, _outer)
@@ -4941,11 +4948,22 @@ def sinc(x):
 
 # ------------------------------------------------------------------ reductions
 
+def _axis_number(ndim):
+    # (the number of axes, an int as NumPy's C code reads it: of a float its TypeError, a NumPy integer's own type,
+    # which may hold no negative number, left behind)
+    if type(ndim) is _builtins.int:
+        return ndim
+    if isinstance(ndim, float) and (not isinstance(ndim, generic) or isinstance(ndim, float64)):
+        raise TypeError("integer argument expected, got float")
+    return _operator.index(ndim)
+
+
 def _normalize_axis_index(axis, ndim, msg_prefix=None):
     # (as NumPy's normalize_axis_index: an integer in [-ndim, ndim), else AxisError; a float (a float64 too, a float
     # subclass) refused in its C conversion's words, any other non-index (a float32) by operator.index's)
     if isinstance(axis, float) and (not isinstance(axis, generic) or isinstance(axis, float64)):
         raise TypeError("integer argument expected, got float")
+    ndim = _axis_number(ndim)
     try:
         axis = _operator.index(axis)
     except TypeError:
@@ -12112,6 +12130,7 @@ _ON_DEMAND = {
               "place", "putmask", "require", "rollaxis", "setxor1d", "trim_zeros", "typename", "unpackbits",
               "unstack", "unwrap"),
     "_more_ufuncs": ("bitwise_count", "frexp", "ldexp", "matvec", "modf", "vecdot", "vecmat"),
+    "_pyfunc": ("broadcast", "frompyfunc"),
     "_npyio": ("fromfile", "fromstring", "load", "loadtxt", "save", "savetxt", "savez", "savez_compressed"),
     "_nanfunctions": ("nan_to_num", "nanargmax", "nanargmin", "nancumprod", "nancumsum", "nanmax", "nanmean", "nanmedian",
                       "nanmin", "nanpercentile", "nanprod", "nanquantile", "nanstd", "nansum", "nanvar"),
@@ -12128,8 +12147,14 @@ def __getattr__(name):
     if name == "dtypes":
         import numpy.dtypes
         return numpy.dtypes
-    if name == "matrix":
-        return _load_matrix().matrix
+    if name in ("matrix", "bmat"):
+        return getattr(_load_matrix(), name)
+    if name == "lib":
+        import numpy.lib
+        return numpy.lib
+    if name == "emath":
+        import numpy.lib.scimath
+        return numpy.lib.scimath
     where = _unbound.get(name)
     if where:
         from importlib import import_module
@@ -12144,7 +12169,7 @@ def __getattr__(name):
 
 
 def __dir__():
-    return list(set(globals()) | {"polynomial", "dtypes", "matrix", *_unbound})
+    return list(set(globals()) | {"polynomial", "dtypes", "matrix", "bmat", "lib", "emath", *_unbound})
 
 
 # (the functions that keep NumPy's matrix subclass; the ufuncs and the reductions ask the matrix itself)
@@ -12205,9 +12230,9 @@ def _vectorize_keeps(call):
 vectorize.__call__ = _vectorize_keeps(vectorize.__call__)
 del _n
 
-# (so that `from numpy import *` gives polynomial, dtypes and matrix too, as NumPy's does: the public names, and the
+# (so that `from numpy import *` gives polynomial, dtypes, matrix, bmat, lib and emath too, as NumPy's does: the public names, and the
 # lazy ones)
-__all__ = [_n for _n in globals() if not _n.startswith("_")] + ["polynomial", "dtypes", "matrix", *_unbound]
+__all__ = [_n for _n in globals() if not _n.startswith("_")] + ["polynomial", "dtypes", "matrix", "bmat", "lib", "emath", *_unbound]
 
 
 # (C functions in NumPy, written here in Python: the scalar types' methods, ndarray's (_m_*, marked as installed above),

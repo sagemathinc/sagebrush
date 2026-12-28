@@ -758,3 +758,14 @@ Ruling: December 22, 2026 (where the reference is provably wrong, Sagebrush keep
 
 Ruling: December 22, 2026 (where the reference is provably wrong, Sagebrush keeps the right answer).  Pinned by
 `test/python-deviations.test.ts`.
+
+## NumPy: the array of a part of an `np.lib.Arrayterator`
+
+| Input | NumPy 2.5.1 | Sagebrush | Why |
+|---|---|---|---|
+| `np.asarray(np.lib.Arrayterator(np.arange(4), 2)[1:3])` | `[0, 1, 2, 3]` | `[1, 2]` | The part holds two elements: its `shape` is `(2,)`, its `flat` gives 1 and 2 and its `__array__()` is `[1, 2]` in NumPy too |
+
+NumPy finds the whole array's `__array_interface__` through the iterator before it asks the iterator for its own array.
+
+Ruling: December 22, 2026 (where the reference is provably wrong, Sagebrush keeps the right answer).  Pinned by
+`test/python-deviations.test.ts`.

@@ -5304,5 +5304,291 @@
     ],
     "status": "partial",
     "upstream_version": "NumPy 2.5.1"
+  },
+  {
+    "name": "numpy.bmat",
+    "kind": "function",
+    "signature": "(obj, ldict=None, gdict=None)",
+    "summary": "A matrix made of blocks: nested lists of matrices, or a string that names them.",
+    "examples": [
+      {
+        "code": "A = np.eye(2)\nnp.bmat([[A, 2 * A]])",
+        "expected": "matrix([[1., 0., 2., 0.],\n        [0., 1., 0., 2.]])\n"
+      }
+    ],
+    "differs": [
+      "A string is looked up in the variables of the program's own level; inside a function, give them: np.bmat('A, B', locals(), globals()).",
+      "Checked against NumPy 2.5.1 by its signature, its examples and the scripts in numpy-tests/."
+    ],
+    "status": "partial",
+    "upstream_version": "NumPy 2.5.1"
+  },
+  {
+    "name": "numpy.broadcast",
+    "kind": "function",
+    "signature": "(*args)",
+    "summary": "The arrays broadcast against each other: an iterator over the tuples of their elements, with the common shape.",
+    "examples": [
+      {
+        "code": "b = np.broadcast([[1], [2]], [10, 20])\nb.shape, [int(u + v) for u, v in b]",
+        "expected": "((2, 2), [11, 21, 12, 22])\n"
+      }
+    ],
+    "differs": [
+      "Checked against NumPy 2.5.1 by its signature, its examples and the scripts in numpy-tests/."
+    ],
+    "status": "partial",
+    "upstream_version": "NumPy 2.5.1"
+  },
+  {
+    "name": "numpy.emath",
+    "kind": "module",
+    "signature": "from numpy import emath",
+    "summary": "Square roots, logarithms, powers and inverse functions whose results are complex where the real function has none; also numpy.lib.scimath.",
+    "examples": [
+      {
+        "code": "np.emath.sqrt([-1, 4])",
+        "expected": "array([0.+1.j, 2.+0.j])\n"
+      },
+      {
+        "code": "np.emath.log(-1)",
+        "expected": "np.complex128(3.141592653589793j)\n"
+      }
+    ],
+    "differs": [
+      "Checked against NumPy 2.5.1 by its signature, its examples and the scripts in numpy-tests/."
+    ],
+    "status": "partial",
+    "upstream_version": "NumPy 2.5.1"
+  },
+  {
+    "name": "numpy.frompyfunc",
+    "kind": "function",
+    "signature": "(func, /, nin, nout, **kwargs)",
+    "summary": "A ufunc made of a Python function with nin inputs and nout outputs; its results are objects.",
+    "examples": [
+      {
+        "code": "np.frompyfunc(lambda a, b: a * b + 1, 2, 1)([1, 2, 3], 10)",
+        "expected": "array([11, 21, 31], dtype=object)\n"
+      },
+      {
+        "code": "np.frompyfunc(max, 2, 1).reduce([3, 9, 4])",
+        "expected": "9\n"
+      }
+    ],
+    "differs": [
+      "A function that doesn't return a tuple of nout results is an error; NumPy gives None for them.",
+      "Checked against NumPy 2.5.1 by its signature, its examples and the scripts in numpy-tests/."
+    ],
+    "status": "partial",
+    "upstream_version": "NumPy 2.5.1"
+  },
+  {
+    "name": "numpy.lib",
+    "kind": "module",
+    "signature": "import numpy.lib",
+    "summary": "NumPy's helpers outside its main namespace: stride_tricks, mixins, array_utils, scimath, NumpyVersion and Arrayterator.",
+    "examples": [
+      {
+        "code": "sorted(n for n in np.lib.__all__ if n in ('stride_tricks', 'mixins', 'scimath'))",
+        "expected": "['mixins', 'scimath', 'stride_tricks']\n"
+      }
+    ],
+    "differs": [
+      "format, introspect, npyio and recfunctions are missing.",
+      "Checked against NumPy 2.5.1 by its signature, its examples and the scripts in numpy-tests/."
+    ],
+    "status": "partial",
+    "upstream_version": "NumPy 2.5.1"
+  },
+  {
+    "name": "numpy.lib.Arrayterator",
+    "kind": "class",
+    "signature": "(var, buf_size=None)",
+    "summary": "An array read in blocks of at most buf_size elements.",
+    "examples": [
+      {
+        "code": "a = np.arange(6).reshape(2, 3)\n[block.tolist() for block in np.lib.Arrayterator(a, 3)]",
+        "expected": "[[[0, 1, 2]], [[3, 4, 5]]]\n"
+      }
+    ],
+    "differs": [
+      "Checked against NumPy 2.5.1 by its signature, its examples and the scripts in numpy-tests/."
+    ],
+    "status": "partial",
+    "upstream_version": "NumPy 2.5.1"
+  },
+  {
+    "name": "numpy.lib.NumpyVersion",
+    "kind": "class",
+    "signature": "(vstring)",
+    "summary": "A NumPy version number that compares as versions do.",
+    "examples": [
+      {
+        "code": "np.lib.NumpyVersion('1.10.0') > '1.9.2'",
+        "expected": "True\n"
+      }
+    ],
+    "differs": [
+      "Checked against NumPy 2.5.1 by its signature, its examples and the scripts in numpy-tests/."
+    ],
+    "status": "partial",
+    "upstream_version": "NumPy 2.5.1"
+  },
+  {
+    "name": "numpy.lib.array_utils",
+    "kind": "module",
+    "signature": "import numpy.lib.array_utils",
+    "summary": "Helpers for array functions: byte_bounds and the checks of axes.",
+    "examples": [
+      {
+        "code": "np.lib.array_utils.normalize_axis_tuple((0, -1), 3)",
+        "expected": "(0, 2)\n"
+      }
+    ],
+    "differs": [
+      "Checked against NumPy 2.5.1 by its signature, its examples and the scripts in numpy-tests/."
+    ],
+    "status": "partial",
+    "upstream_version": "NumPy 2.5.1"
+  },
+  {
+    "name": "numpy.lib.array_utils.byte_bounds",
+    "kind": "function",
+    "signature": "(a)",
+    "summary": "Two numbers: where the array's memory begins and ends.",
+    "examples": [
+      {
+        "code": "low, high = np.lib.array_utils.byte_bounds(np.zeros((2, 3)))\nhigh - low",
+        "expected": "48\n"
+      }
+    ],
+    "differs": [
+      "They are no addresses, but lie to each other as those of two arrays do.",
+      "Checked against NumPy 2.5.1 by its signature, its examples and the scripts in numpy-tests/."
+    ],
+    "status": "partial",
+    "upstream_version": "NumPy 2.5.1"
+  },
+  {
+    "name": "numpy.lib.array_utils.normalize_axis_index",
+    "kind": "function",
+    "signature": "(axis, ndim, msg_prefix=None)",
+    "summary": "An axis counted from the front, checked against the number of dimensions.",
+    "examples": [
+      {
+        "code": "np.lib.array_utils.normalize_axis_index(-1, 3)",
+        "expected": "2\n"
+      }
+    ],
+    "differs": [
+      "Checked against NumPy 2.5.1 by its signature, its examples and the scripts in numpy-tests/."
+    ],
+    "status": "partial",
+    "upstream_version": "NumPy 2.5.1"
+  },
+  {
+    "name": "numpy.lib.array_utils.normalize_axis_tuple",
+    "kind": "function",
+    "signature": "(axis, ndim, argname=None, allow_duplicate=False)",
+    "summary": "Axes counted from the front, checked and different from each other.",
+    "examples": [
+      {
+        "code": "np.lib.array_utils.normalize_axis_tuple((0, -1), 3)",
+        "expected": "(0, 2)\n"
+      }
+    ],
+    "differs": [
+      "Checked against NumPy 2.5.1 by its signature, its examples and the scripts in numpy-tests/."
+    ],
+    "status": "partial",
+    "upstream_version": "NumPy 2.5.1"
+  },
+  {
+    "name": "numpy.lib.mixins",
+    "kind": "module",
+    "signature": "import numpy.lib.mixins",
+    "summary": "NDArrayOperatorsMixin, for classes that define __array_ufunc__.",
+    "examples": [
+      {
+        "code": "np.lib.mixins.__all__",
+        "expected": "['NDArrayOperatorsMixin']\n"
+      }
+    ],
+    "differs": [
+      "Checked against NumPy 2.5.1 by its signature, its examples and the scripts in numpy-tests/."
+    ],
+    "status": "partial",
+    "upstream_version": "NumPy 2.5.1"
+  },
+  {
+    "name": "numpy.lib.mixins.NDArrayOperatorsMixin",
+    "kind": "class",
+    "signature": "()",
+    "summary": "Gives a class that defines __array_ufunc__ the arithmetic, comparison and bit operators.",
+    "examples": [
+      {
+        "code": "class Seen(np.lib.mixins.NDArrayOperatorsMixin):\n    def __array_ufunc__(self, ufunc, method, *inputs, **kwargs):\n        return ufunc.__name__\nSeen() + 1, 2 * Seen(), -Seen()",
+        "expected": "('add', 'multiply', 'negative')\n"
+      }
+    ],
+    "differs": [
+      "Checked against NumPy 2.5.1 by its signature, its examples and the scripts in numpy-tests/."
+    ],
+    "status": "partial",
+    "upstream_version": "NumPy 2.5.1"
+  },
+  {
+    "name": "numpy.lib.stride_tricks",
+    "kind": "module",
+    "signature": "import numpy.lib.stride_tricks",
+    "summary": "Views of an array with other shapes and strides: as_strided and sliding_window_view.",
+    "examples": [
+      {
+        "code": "np.lib.stride_tricks.sliding_window_view([1, 2, 3, 4], 2)",
+        "expected": "array([[1, 2],\n       [2, 3],\n       [3, 4]])\n"
+      }
+    ],
+    "differs": [
+      "Checked against NumPy 2.5.1 by its signature, its examples and the scripts in numpy-tests/."
+    ],
+    "status": "partial",
+    "upstream_version": "NumPy 2.5.1"
+  },
+  {
+    "name": "numpy.lib.stride_tricks.as_strided",
+    "kind": "function",
+    "signature": "(x, shape=None, strides=None, subok=False, writeable=True, *, check_bounds=None)",
+    "summary": "A view of the array's memory with the given shape and strides (in bytes).",
+    "examples": [
+      {
+        "code": "np.lib.stride_tricks.as_strided(np.arange(5), (3, 3), (8, 8))",
+        "expected": "array([[0, 1, 2],\n       [1, 2, 3],\n       [2, 3, 4]])\n"
+      }
+    ],
+    "differs": [
+      "A view that would leave the array's memory is an error, as with check_bounds=True; strides that aren't a multiple of the element's size, and matrices with subok=True, are refused.",
+      "Checked against NumPy 2.5.1 by its signature, its examples and the scripts in numpy-tests/."
+    ],
+    "status": "partial",
+    "upstream_version": "NumPy 2.5.1"
+  },
+  {
+    "name": "numpy.lib.stride_tricks.sliding_window_view",
+    "kind": "function",
+    "signature": "(x, window_shape, axis=None, *, subok=False, writeable=False)",
+    "summary": "Every window of the given shape, as a view.",
+    "examples": [
+      {
+        "code": "np.lib.stride_tricks.sliding_window_view(np.arange(6), 3).sum(axis=1)",
+        "expected": "array([ 3,  6,  9, 12])\n"
+      }
+    ],
+    "differs": [
+      "Matrices with subok=True are refused.",
+      "Checked against NumPy 2.5.1 by its signature, its examples and the scripts in numpy-tests/."
+    ],
+    "status": "partial",
+    "upstream_version": "NumPy 2.5.1"
   }
 ]

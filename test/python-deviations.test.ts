@@ -530,3 +530,11 @@ ValueError ValueError ValueError
 ValueError ValueError
 b'\\xef\\xbb\\xbf1\\n2\\n'`);
 });
+
+test("NumPy: the array of a part of an np.lib.Arrayterator", () => {
+  assert.equal(run(`
+import numpy as np
+a = np.lib.Arrayterator(np.arange(4), 2)[1:3]
+print(np.asarray(a), np.array(a), a.__array__(), a.shape, [int(x) for x in a.flat])
+`), "[1 2] [1 2] [1 2] (2,) [1, 2]");
+});
