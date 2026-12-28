@@ -23,7 +23,9 @@ export function factsIn(m: any, at = Date.now()): Facts {
   const sizes = [count(m?.context_length), count(m?.top_provider?.context_length)].filter((x): x is number => !!x);
   return factsFrom({
     at, context: sizes.length ? Math.min(...sizes) : undefined, reply: m?.top_provider?.max_completion_tokens,
-    thinks: Array.isArray(m?.supported_parameters) && m.supported_parameters.includes("reasoning"), must: m?.reasoning?.mandatory, efforts: m?.reasoning?.supported_efforts,
+    thinks: Array.isArray(m?.supported_parameters) && m.supported_parameters.includes("reasoning"), must: m?.reasoning?.mandatory,
+    // (null: it takes every level; left out: thinking is only on or off)
+    efforts: m?.reasoning?.supported_efforts === null ? LEVELS.filter((l) => l !== "none" || m.reasoning.mandatory !== true) : m?.reasoning?.supported_efforts,
   })!;
 }
 const get = (base: string, path: string, ms: number) => fetch(base.replace(/\/+$/, "") + path, { redirect: "error", signal: AbortSignal.timeout(ms) });

@@ -36,6 +36,7 @@ const LIST = [
   ok(thinkingOf(undefined, undefined) === null && same(thinkingOf(undefined, "low").reasoning, { effort: "low" }) && thinkingOf(undefined, "bogus") === null, "a model nothing is known of: only what was chosen");
   ok(replyRoom(F.levels, 32_000) === 65_536 && replyRoom({ ...F.levels, reply: 40_000 }, 32_000) === 40_000 && replyRoom(F.small, 32_000) === 32_000 && replyRoom(undefined, 32_000) === 32_000, "the longest reply: the model's own, up to what nearly every provider of it allows; no more than usual in a small context");
   ok(factsFrom({ at: "x" }) === null && same(factsFrom({ at: 1, context: -5, reply: "9", efforts: ["high", 3, "odd"], must: "yes" }), { at: 1, efforts: ["high"] }), "facts of another shape are left out");
+  ok(levelsOf(factsIn(model("a/all", { mandatory: false, supported_efforts: null }))).join() === "none,minimal,low,medium,high,xhigh,max" && levelsOf(factsIn(model("a/all", { mandatory: true, supported_efforts: null })))[0] === "minimal", "levels given as null: every one");
   ok(F.tight.context === 262_144, "of two contexts the catalogue gives, the smaller", F.tight);
 }
 
