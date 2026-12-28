@@ -1,0 +1,32 @@
+{
+ "engine/algo-transforms-laplace-inversion/tests/values/mod.rs ::  :: pub const DIGIT_LIMIT_8: [f64; 1] = [2.5118864315095801111e-4]; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-transforms-laplace-inversion/tests/values/mod.rs ::  :: pub const LIMIT_FINAL: [f64; 3] = [2.0000000000061272723, 2.0477462241215557993e-7, 8.0]; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-transforms-laplace-inversion/tests/values/mod.rs ::  :: pub const LIMIT_INITIAL: [f64; 3] = [2.9999999999938727277, 2.0477463015347721462e-7, 8.0]; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-transforms-laplace-inversion/tests/values/mod.rs ::  :: pub const LIMIT_MIXED: [f64; 3] = [1.0000001406776375618, 2.8072272743676068772e-7, 1.0e+1]; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-transforms-laplace-inversion/tests/values/mod.rs ::  :: pub const LIMIT_RISING: [f64; 3] = [9.9999999998161818315e-1, 6.1251561287056131473e-7, 8.0]; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-transforms-laplace-inversion/tests/values/mod.rs ::  :: pub const LIMIT_ROOT: [f64; 3] = [9.9999957098998654611e-1, 8.5802201016413372354e-7, 4.0e+1]; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}

@@ -235,8 +235,10 @@ for (const line of cfg.split("\n")) {
   pos += line.length + 1;
 }
 ok(at.length > 0 && at.every((i) => i > envDev && i < envEnd), `the config's code names SYNC_TEST_ACCOUNTS only inside the dev branch (${at.length} mention(s))`);
-// (the recorded ids, in order: the end-to-end check's, then the sync fuzz harness's two scratch accounts, plan-fuzz-F3b A4)
-const RECORDED = [ID, "623fcb7a-2eab-4172-9f29-f2a7554031dd", "3e851d8a-5efe-4dd3-82c5-7f890bc4c2f8"];
+// (the recorded ids, in order: the end-to-end check's, then the sync fuzz harness's two scratch accounts, plan-fuzz-F3b A4,
+//  then the six whose deletion is tried)
+const RECORDED = [ID, "623fcb7a-2eab-4172-9f29-f2a7554031dd", "3e851d8a-5efe-4dd3-82c5-7f890bc4c2f8",
+  "9f8f907d-dcb3-42c2-bee3-540c8eaa0304", "c6720ca2-ab5a-4424-addd-735c07ca05d2", "53ce7890-725b-465b-b046-9c809f48c5bb", "aff4d612-47bc-4a96-912d-635f885b3d8c", "8d6684b7-5180-4b3e-bcc4-4caf9fdde7f6", "c82d1759-9c8e-4e2a-a145-9546445643b4"];
 ok(cfg.includes(`SYNC_TEST_ACCOUNTS: bindings.text("${RECORDED.join(",")}")`), "DEV's binding is a text binding with exactly the recorded synthetic ids: " + RECORDED.join(","));
 // (every entry a lowercase v4 UUID: no stray case, space or partial id can widen or miss the list, auth)
 const listed = (cfg.match(/SYNC_TEST_ACCOUNTS: bindings\.text\("([^"]*)"\)/)?.[1] ?? "").split(",");

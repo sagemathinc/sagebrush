@@ -64,7 +64,7 @@ node web/cloud/prepare-site.mjs
 node web/cloud/deploy/refuse-test-build.mjs web/dist web/cloud/site/public || die "the site is refused (a test build, or no version.json): never released"
 # (every file the service worker precaches is in the site's public files: else its install fails and the math has no
 #  stylesheet, as DEV's katex/ and icons/ 404s on Dec 5 showed only after the deploy)
-node web/site-shell.mjs web/dist/sw.js web/cloud/site/public || die "the site lacks files the service worker precaches"
+node web/site-shell.mjs web/cloud/site/public/sw.js web/cloud/site/public || die "the site lacks files the service worker precaches"
 for p in atlas demo; do [ ! -e "web/cloud/site/public/$p" ] || die "the site would serve /$p/ (it serves neither the atlas nor the demos)"; done
 # (and the page has each entry of that setting, as it was given)
 for e in ${SAGEBRUSH_HOST_RELEASE//,/ }; do grep -rqF --include='*.js' "\"$e\"" web/cloud/site/public/agents || die "the built Agents page lacks the host program's address, $e"; done
