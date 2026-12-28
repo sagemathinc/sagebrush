@@ -18,8 +18,13 @@ await frozenHost(async ({ whileFrozen, otherClock, ok, sleep, origin, H, held, t
       // A new tab reads the same wall time as the one that wrote the draft.
       const call = (method, params) => new Promise((r) => { w.set(++k, r); ws.send(JSON.stringify({ id: k, method, params })); });
       const run = async (expression) => (await call("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true }))?.result?.value;
+      // (without this the script below isn't run)
+      await call("Page.enable", {});
       await call("Page.addScriptToEvaluateOnNewDocument", { source: otherClock() });
       await call("Page.navigate", { url: `${origin}/agents/?speed=20&chat=${id}` });
+      const moved = Function(`const Date = { now: () => 0 }; ${otherClock()} return Date.now();`)();
+      let off; for (let i = 0; i < 100 && !(Math.abs(off - moved) < 5000); i++) { off = (await run(`location.pathname === "/agents/" ? Date.now() : NaN`)) - Date.now(); if (!(Math.abs(off - moved) < 5000)) await sleep(50); }
+      if (!(Math.abs(off - moved) < 5000)) throw new Error(`the new tab's clock is ${off} ms ahead, not ${moved}`);
       // (`front`: the tab looked at; the others aren't drawn meanwhile)
       return { id: targetId, run, front: () => send("Target.activateTarget", { targetId }), until: async (expr, ms = 60000) => { const t0 = Date.now(); while (Date.now() - t0 < ms) { if (await run(`!!(${expr})`)) return true; await sleep(100); } return false; } };
     };
