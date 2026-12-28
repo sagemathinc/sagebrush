@@ -120,7 +120,9 @@ class matrix:
             return _as_matrix(asarray(r) if method == "reduce" else r)
         if len(out) == 1:
             return out[0]
-        return tuple(x if o is None else o for o, x in zip(out, _as_matrix(r)))
+        # (an output not given is a matrix where an operand is)
+        r = _as_matrix(r) if _builtins.any(isinstance(x, matrix) for x in inputs) else r
+        return tuple(x if o is None else o for o, x in zip(out, r))
 
     def __len__(self):
         return len(self._a)
