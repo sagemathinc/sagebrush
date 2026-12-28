@@ -1090,6 +1090,8 @@ export class Workspace {
   /** Both witnesses written: `force` for a reset's own phases and its resolution; otherwise each only if it is
    * newer than the one there (never over a prepared reset).  A write that fails is noted, not thrown. */
   private async writeWitnesses(w: Witness, force = false, which: { local?: boolean; opfs?: boolean } = { local: true, opfs: true }) {
+    // (a workspace nobody has made anything in: none, so that one that goes before that isn't said to be lost)
+    if (!force && w.generation === 1 && !w.seq && !w.entries) return;
     if (which.local) {
       try {
         const cur = readLocal(this.place);
