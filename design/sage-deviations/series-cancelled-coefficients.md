@@ -27,6 +27,8 @@ ring is named, a row holds for Zq and Qq, P and L.
 
 | Input | Sage 10.10 | Sagebrush | Why |
 |---|---|---|---|
+| `f(z)[-1]`, `f(z)[0]`, `f(z + z^2)[1]` for `f = (4/z + 1) - (4/z + 1)`, L over `Qq(4, 1, names='a')` | `0`, `0`, `0` | `O(2^3)`, `O(2)`, `O(2^3)` | `f` is $O(2^3) z^{-1} + O(2)$, and `f(z)` is `f` |
+| `(z^2 - z^2)(z)[2]` | `0` | `O(3^4)` | the same |
 | `e(3)`, L | `3 + O(3^5)` | `3 + O(3^4)` | $3^4 + z$ is one of the series meant |
 | `m(3)`, L | `3^2 + O(3^6)` | `3^2 + O(3^5)` | $3^4 z + z^2$ is one of the series meant |
 | `r(3)`, also at `int(3)` and `K(3)` | `3 + O(3^5)` | `3 + O(3^3)` | $O(3^4)/3 = O(3^3)$ |
@@ -71,11 +73,12 @@ $d=O(3)$ all that follows is $\cos d = 1 + O(3^2)$: $\cos 3 - 1$ is $-9/2$ and s
 `e.sin(4)[2]` in P is `O(3^4)`; Sage prints `O(3^3)`. There Sagebrush says more: the coefficient of $z^2$ in
 $\sin(d + z)$ is $-\sin(d)/2$, and $d = O(3^4)$.
 
-**Conversion to Qp and Zp**
+**Conversion to Qp and Zp, and from Qq to Zq**
 
 | Input | Sage 10.10 | Sagebrush | Why |
 |---|---|---|---|
 | `PowerSeriesRing(Zp(3, 3), 'z')(g - g + O(z^4))`, `g = 1 + z` in L over `Zq(9, 3, names='a')` | `0` | `O(z^4)` | the terms from $z^4$ on aren't known |
+| `PowerSeriesRing(Zq(9, 4, names='a'), 'z')(s)[1]`, `s` over Qq with the coefficients $1$, $O(3^0)$, $O(3^{-1})$ | `0` | `O(3^0)` | nothing is known of the coefficient but that it is integral |
 | `PowerSeriesRing(Qp(3, 4), 'z')(k)`, over Zq to `Zp(3, 4)` | `1 + O(3^4) + O(z^4)` | `1 + O(3^4) + O(3^4)*z + O(z^4)` | the coefficient of $z$ is $O(3^4)$, and a series over Qp or Zp writes it |
 | `PowerSeriesRing(Qp(3, 4), 'z')(r)`, `r` in L | TypeError | `(1 + O(3^4))*z` | the coefficient $O(3^4)$ of $z^{-1}$ counts as 0, see below |
 | `PowerSeriesRing(Qp(3, 4), 'z')(k, 3)`, over Zq to `Zp(3, 4)` | `1 + O(3^4) + O(z^4)` | `1 + O(3^4) + O(3^4)*z + O(z^3)` | the precision asked for is the smaller one |
@@ -85,17 +88,41 @@ Zq, as for `(z^2)^(1/2)`, `(1 + 3*z)^(1/2)` and `(1 + z + O(z^2))^(1/2)`. Otherw
 `(1 + z).nth_root(2)`, `m^(1/2)` in P. Sage answers these; where $p$ divides the root's degree it mostly refuses as well (ArithmeticError).
 Over Qq they are answered.
 
+**The digits of a root.** Over Qp, Zp, Qq and Zq the constant of a series is known to some digits only, and a root is known to as
+many digits as follow from that. If the constant is $1 + O(p^n)$ and $p^k$ is the power of $p$ that divides $d$, the constant of the
+root of degree $d$ next to 1 is $1 + O(p^{n-k})$ (for a small $n$ only $1 + O(p)$): $(1 + 3^3 c)^3$ is $1 + O(3^4)$ for every
+integral $c$. With `z` over `Qp(3, 4)`; over Qq the answers are the same, and over Zp and Zq the roots of `1 + 9*z + O(z^3)` are refused
+in both programs:
+
+| Input | Sage 10.10 | Sagebrush |
+|---|---|---|
+| `(z^6)^(1/3)`, over Zp and Zq too | `(1 + O(3^4))*z^2` | `(1 + O(3^3))*z^2` |
+| `(z^6)^(1/3)` over `Qp(3, 2)` | `(1 + O(3^2))*z^2` | `(1 + O(3))*z^2` |
+| `(1 + 9*z + O(z^3))^(1/3)`, coefficients | `1 + O(3)`, `3 + O(3^2)`, `2*3^2 + O(3^3)` | `1 + O(3^3)`, `3 + O(3^4)`, `2*3^2 + 2*3^3 + 2*3^4 + O(3^5)` |
+| `(1 + 81*z + O(z^3))^(1/9)`, the first two | ValueError | `1 + O(3^2)`, `3^2 + O(3^4)` |
+| `(1 + O(3^2) + 9*z + O(z^3))^(1/3)`, the first two | ValueError | `1 + O(3)`, `3 + O(3^2)` |
+
+In the first two rows Sage's answer claims a digit that isn't known. Where $p$ doesn't divide the degree the constant keeps its digits:
+`(1 + O(3^2) + z + O(z^3))^(1/2)` begins with `1 + O(3^2)` in both. There Sage sometimes knows a later coefficient to one digit more, as in
+`(1 + 4*z + O(z^3))^(1/3)` over Qp with $p = 2$; both answers are true. For $p = 2$ the square root meant is the one next to 1, not the one
+next to $-1$; with few digits the two can't be told apart. A constant $O(p^0)$ has no root, in Sage too.
+
+A root written without `O(z^n)` that has infinitely many coefficients $O(p^n)$ ends in `O(z^n)` with $n$ the default precision: `(1 + z - z)^(1/2)`
+over `Qq(9, 4)` is `1 + O(3^4) + O(z^20)`. Sage writes `1 + O(3^4) + O(3^4)*z` and reads 0 for all later coefficients. With
+`t = 1 + K(0).add_bigoh(2)*z^2` over `K = Qq(25, 2, names='a')` the coefficient of $z^2$ in `t^(1/3)` is `O(5^2)`; Sage reads `0`.
+
 **A leading coefficient $O(p^n)$ counts as 0** in `1/f`, `f.reverse()`, `f(g)` for the `g`, `nth_root` and powers with a
-fraction, as it does in `valuation()`; without that these have no answer. So `m^(1/2)` is `(1 + O(3^4))*z`, as in Sage (but a ValueError over Zq in P, see below). Such an
+fraction, as it does in `valuation()`; without that these have no answer. So `m^(1/2)` is `(1 + O(3^4))*z`, as in Sage (but a ValueError over Zq in P, see above). Such an
 answer holds if that leading coefficient is 0, which its digits can't show. In the same way
 a pole that cancelled, $O(3^4)/z$ in `1/z + z - 1/z`, counts as 0 at 0, at $O(3)$ and at a series without a known term such as
 `O(z^4)`, where $1/x$ isn't known at all.
 The constant coefficient of `h.log()` is `0`, as in Sage,
 though the one of `h` is known to four digits only.
 
-An inverse or root that is written as exact, such as `1/h`, has infinitely many coefficients $O(3^4)$. They are kept up to the
+An inverse that is written as exact, such as `1/h`, has infinitely many coefficients $O(3^4)$. They are kept up to the
 default precision; beyond it a coefficient still reads 0.
 
-Pinned by the examples in `lib/_sage_series.py`, by `sage-tests/test_series_unramified_roots_own` and by
+Pinned by the examples in `lib/_sage_series.py`, by `sage-tests/test_series_unramified_roots_own`,
+`sage-tests/test_series_padic_root_digits` and
 `sage-tests/test_series_cut_laurent_to_power.deviations.md`; the calls
 that agree with Sage are in `sage-tests/test_series_cancelled_unramified`.

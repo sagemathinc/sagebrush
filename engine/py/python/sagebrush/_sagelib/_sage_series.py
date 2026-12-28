@@ -2280,6 +2280,24 @@ def _hazy(c):
     return type(c).__name__ == "UnramifiedExtensionElement" and not c
 
 
+def _root_near_1(c, d):
+    """The d-th root next to 1 of a p-adic c = 1 + O(p^n), as far as c fixes it: a root r of c is 1 modulo the prime
+    element, and r^p - 1 has the valuation of p (r - 1) where that of r - 1 is more than 1/(p - 1) of p's.
+
+    EXAMPLES::
+
+        sage: K = Qp(3, 4); z = PowerSeriesRing(K, 'z').gen(); [((K(1, n) + z + O(z^2))^e)[0] for n, e in ((4, 1/3), (4, 1/9), (2, 1/9), (2, 1/2))]
+        [1 + O(3^3), 1 + O(3^2), 1 + O(3), 1 + O(3^2)]
+    """
+    B, n = c.parent(), int(c.precision_absolute())
+    p, e = int(B.prime()), int(B.absolute_e() if callable(B.absolute_e) else B.absolute_e)
+    k = n
+    while d % p == 0:
+        d //= p
+        k -= e
+    return B(1).add_bigoh(k if k == n or k * (p - 1) > e else 1)
+
+
 def _vanishes(c):
     """Whether c is 0, or a series O(s^n), which can't be told from it."""
     return not c if isinstance(c, Series) else _is_zero(c)
@@ -4377,9 +4395,10 @@ class Series:
         B, v = r._R._base, self._v
         P = PowerSeriesRing(_frac(B), self._R._name, self._R._dp)
         c0, first = P._base(self._c[0]), r._c[0]
+        # (the root of 1 + O(p^n) x has infinitely many terms O(p^n), so it is not exact where the one written is)
         n = r._prec - r._v if r._prec is not None else max(P._dp, max(self._known()) - v + 1)
         u = Series(P, 0, [x / c0 for x in self._c], None if self._prec is None else self._prec - v, {i - v: x / c0 for i, x in self._unsaid.items()})
-        terms, p = {r._v + i: P._base(first) * x for i, x in u._unit_power(e, n)._known().items()}, r._prec
+        terms, p = {r._v + i: P._base(first) * x for i, x in u._unit_power(e, n)._known().items()}, r._v + n
         if type(B).__name__ == "UnramifiedExtensionRing":
             # (what is known less than to a digit in Zq ends the root there)
             p = _minp(p, min((i for i, x in terms.items() if x.precision_absolute() < 0 or x.valuation() < 0), default=None))
@@ -4416,8 +4435,8 @@ class Series:
                 root = c0 ** _F(1, d)
             except (TypeError, ArithmeticError):
                 raise ValueError("no %d-th root of %s is known in %r" % (d, c0, R._base)) from None
-        elif c0 == 1:
-            root = R._one()
+        elif c0 == 1 and c0:
+            root = _root_near_1(c0, d) if type(c0).__name__ in _PADIC else R._one()
         else:
             try:
                 root = R._base(c0).nth_root(d)
@@ -4454,7 +4473,7 @@ class Series:
             # has a nonzero last term, so no 20-term root is raised to the 64th power.  Then both
             # sides have degree d D, admitted first, and compared)
             D, rem = divmod(int(self.degree()) * e.numerator, d)
-            if any(_inexact(c) for c in r._c[1:]) or isinstance(r._c[0], Series) and _inexact(r._c[0]):
+            if r._unsaid or any(_inexact(c) for c in r._c[1:]) or isinstance(r._c[0], Series) and _inexact(r._c[0]):
                 rem = 1  # (nor is a root known to a precision in the coefficients exact)
             if not rem and D < r._prec and r._v + len(r._c) - 1 == D:
                 _admit_slots(d * D + 1, "the exactness check of a rational power")
@@ -5813,6 +5832,8 @@ class Series:
             (O(2^2)*z + (1 + O(2^2))*z^2 + O(z^4), [0, O(2^3), O(2^2), 2^2 + O(2^3)], 2^2 + O(2^3))
             sage: z = PowerSeriesRing(Qq(9, 4, names='a'), 'z').gen(); f = z^2 - z^2; f(3), f(z + z^2)[3], f(1 + z - 1)[2]  # sagebrush only
             (O(3^6), O(3^4), O(3^4))
+            sage: w = LaurentSeriesRing(Qq(9, 4, names='a'), 'w').gen(); f = w - w; g = f(LaurentSeriesRing(Qp(3, 4), 'w').gen()); g[0], g[1]  # sagebrush only
+            (0, O(3^4))
 
         One of a negative power too, with a value in the field where it is only known below O(p^0)::
 
@@ -5831,6 +5852,16 @@ class Series:
         x = _gaussian_number(self._R, x[0])
         if self._unsaid and (not isinstance(x, Series) or _is_zero(x)):
             return self._value(x)
+        if self._unsaid and self._apart():
+            # (what is written is O(p^n) at another place: the known coefficients count, the others are for the text)
+            r = Series(self._R, 0, [], self._prec, dict(self._unsaid), self._whole)(x)
+            if not (isinstance(r, Series) and r._R._unramified):
+                return r  # (over Qp the O(p^n) are written where they are)
+            try:
+                w = self._plain()(x)
+            except (TypeError, ValueError, ArithmeticError):
+                return r
+            return _told(w, r._known(), r._prec, r._whole) if w._R is r._R else r
         if isinstance(x, Series) and _series_base(self._R._base):
             if _inner_variable(self._R, x._R):
                 return self._at_coefficient(x)
