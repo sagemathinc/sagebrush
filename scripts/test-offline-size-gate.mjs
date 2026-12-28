@@ -2,13 +2,13 @@
 // ci: checks.3 order=110
 // The offline size gate's controls (scripts/offline-size-gate.mjs): a synthetic dist exactly at every ceiling passes,
 // and each of the eight rows one unit over its ceiling, alone, is refused (the gate exits 1 naming that row).
-import { mkdtempSync, writeFileSync, readFileSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, writeFileSync, readFileSync, rmSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { gzipSync } from "node:zlib";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { spawnSync } from "node:child_process";
-import { CAPS, HASHES, METHOD, literalEnd, NORMALIZED, TOPOLOGIES, assertRuntime, gzip9, measure, normalizeSw, readCeilings } from "./offline-size-gate.mjs";
+import { CAPS, HASHES, METHOD, builds, literalEnd, NORMALIZED, TOPOLOGIES, assertRuntime, gzip9, measure, normalizeSw, readCeilings } from "./offline-size-gate.mjs";
 
 let failures = 0;
 const ok = (c, name) => (console.log((c ? "ok   " : "FAIL ") + name), c || failures++);
@@ -104,6 +104,16 @@ for (const [row, over] of cases) {
   const r = run(d);
   ok(r.status === 1 && /OVER LAZY files/.test(r.stdout), "the gate's --check exits 1 and names the row: " + r.status + " " + r.stdout.split("\n")[0]);
   rmSync(d, { recursive: true });
+}
+// without a folder it measures the site's own too, where there is one: its sw.js isn't web/dist's
+{
+  const at = mkdtempSync(join(tmpdir(), "gate-builds-"));
+  mkdirSync(join(at, "web", "dist"), { recursive: true });
+  const alone = builds(at);
+  mkdirSync(join(at, "web", "site"));
+  const both = builds(at);
+  ok(alone.join() === join(at, "web", "dist") && both.join() === [join(at, "web", "dist"), join(at, "web", "site", "public")].join(), "measured without a folder given: web/dist, and web/site/public where the site is");
+  rmSync(at, { recursive: true });
 }
 // the method is bound (the hardening review): the committed ceilings name this runtime; another node, zlib or method fails closed;
 // the same input compressed twice must agree

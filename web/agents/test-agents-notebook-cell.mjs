@@ -55,6 +55,15 @@ try {
   // ---- nothing moves, whichever editor came first
   for (const first of [true, false]) {
     const P = await open(first ? "Box.ipynb" : "Cell.ipynb", first);
+    // Browser notebooks use a different tab handler from host notebooks. Stand in for TimeTravel hiding the live editor.
+    if (first) ok("NC-hidden", await P.ev(`(() => {
+      const editor = ${CELL}.closest(".nb-artifact");
+      editor.hidden = true;
+      document.querySelector("#artifacts .tab.on").click();
+      const kept = !editor.offsetWidth && editor.hidden;
+      editor.hidden = false;
+      return kept;
+    })()`), "selecting a browser tab leaves the editor's own visibility alone");
     const a = await lay(P, ".mdout");
     await write(P);
     ok("NC-open", await until(P, `!!${CELL}.querySelector(".me .katex")`) && (await P.ev(`!!document.querySelector("#editor .me")`)) === first, `the cell is written in the new editor${first ? ", the message box's opened before it" : ", the first one in the page"}`);

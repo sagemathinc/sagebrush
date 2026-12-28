@@ -42,12 +42,14 @@ export const BAR_TEXT = {
 /** The toolbar's menus (File, and ⋯): under their button, within the window. `signal`: its listeners end with it (a
  *  toolbar that goes away with its notebook). */
 export function menuOf(btn: HTMLElement, menu: HTMLElement, signal?: AbortSignal) {
+  const available = () => [...menu.querySelectorAll<HTMLElement>("button:enabled, a[href]")].filter(x => !x.closest("[hidden]"));
+  menu.tabIndex = -1; // Escape still belongs to the menu when all its commands are disabled.
   const toggle = (open = menu.hidden) => {
     menu.hidden = !open;
     btn.setAttribute("aria-expanded", String(open));
     if (!open) return;
     place();
-    (menu.querySelector("button:not([hidden]), a") as HTMLElement | null)?.focus();
+    (available()[0] ?? menu).focus();
   };
   // (fixed, as its button is in the toolbar that stays in view: kept under it
   // as the page scrolls or the window changes, and no taller than the window
@@ -85,19 +87,22 @@ export function menuOf(btn: HTMLElement, menu: HTMLElement, signal?: AbortSignal
   btn.onclick = () => toggle();
   document.addEventListener("pointerdown", (e) => { if (!menu.hidden && !menu.contains(e.target as Node) && !btn.contains(e.target as Node)) toggle(false); }, { signal });
   menu.addEventListener("keydown", async (e) => {
-    const visible = (x: Element) => !x.closest("[hidden]");
     const active = () => document.activeElement as HTMLElement | null;
-    let items = [...menu.querySelectorAll<HTMLElement>("button:not([hidden]), a:not([hidden])")].filter(visible), i = items.indexOf(active()!);
+    const items = available(), i = items.indexOf(active()!);
     if ((e.key === "ArrowDown" || e.key === "ArrowUp") && items.length) {
       e.preventDefault();
       const next = i < 0 ? (e.key === "ArrowDown" ? 0 : items.length - 1) : (i + (e.key === "ArrowDown" ? 1 : items.length - 1)) % items.length;
       items[next].focus();
     }
+    else if (e.key === "Home" || e.key === "End") {
+      e.preventDefault();
+      items[e.key === "Home" ? 0 : items.length - 1]?.focus();
+    }
     else if (e.key === "ArrowRight" && active()?.matches("button[data-group]")) {
       e.preventDefault();
       if (active()!.getAttribute("aria-expanded") !== "true") { active()!.click(); await Promise.resolve(); }
-      items = [...menu.querySelectorAll<HTMLElement>("button:not([hidden]), a:not([hidden])")].filter(visible);
-      items[items.indexOf(active()!) + 1]?.focus();
+      const group = active()?.nextElementSibling;
+      available().find(x => group?.contains(x))?.focus();
     } else if (e.key === "ArrowLeft" && active()?.closest(".fmgroup")) {
       e.preventDefault();
       const group = active()!.closest(".fmgroup")!, button = group.previousElementSibling as HTMLElement | null;
@@ -125,7 +130,7 @@ export const budgetOf = (v: string) => (v === "always" ? Infinity : v === "never
  * each update, whether the notebook is reactive (the page's own items that follow it). Returns the update, which runs
  * by itself on the notebook's status and budget changes.
  */
-export function reactiveControls(o: { nb: any; autorun: HTMLSelectElement; runStale: HTMLButtonElement; about(): void; shown?(on: boolean): void }) {
+export function reactiveControls(o: { nb: any; readOnly?(): boolean; autorun: HTMLSelectElement; runStale: HTMLButtonElement; about(): void; shown?(on: boolean): void }) {
   const { nb, autorun: autorunEl, runStale: runStaleEl } = o;
   // (its entries just the times, "2 s", "Always", …; closed, the chosen one says "Auto 2 s" (decided Nov 12: "Auto",
   //  beside the Run buttons, with About to explain it): the prefix put on the chosen entry, and taken off as it opens)
@@ -154,7 +159,7 @@ export function reactiveControls(o: { nb: any; autorun: HTMLSelectElement; runSt
     //  none of the buttons beside it. How long it would take is in its tooltip)
     const s = r?.staleSummary(), n = s?.cells.length ?? 0;
     if (runStaleEl.hidden !== !nb.reactiveOn) runStaleEl.hidden = !nb.reactiveOn;
-    runStaleEl.disabled = !n;
+    runStaleEl.disabled = !n || !!o.readOnly?.();
     const label = n ? `Run ${n} stale` : BAR_TEXT.runstale[0];
     if (runStaleEl.textContent !== label) runStaleEl.textContent = label;
     runStaleEl.title = n ? "" : BAR_TEXT.runstale[1];

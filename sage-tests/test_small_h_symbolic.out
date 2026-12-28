@@ -1,0 +1,15 @@
+1 Integer Ring
+-4/3 Rational Field
+2.00000000000000 Real Field with 53 bits of precision
+1.0 Real Double Field
+2.5000000000000000000000000000 Real Field with 100 bits of precision
+1.00000000000000 + 2.00000000000000*I Complex Field with 53 bits of precision
+1.0000000000000000000000000000 + 2.0000000000000000000000000000*I Complex Field with 100 bits of precision
+x + 1 == 3 2*x < 6 x^2 == 4 x + y < 5
+TypeError incompatible relations
+sin(x) == 2
+<html>\[\newcommand{\Bold}[1]{\mathbf{#1}}\Bold{Z}\]</html> <html>\[\verb|a|\verb| |\verb|b|\]</html> <html>\(x 1\)</html>
+x <html>\(\displaystyle x\)</html>
+before<html>\[x\]</html>after
+<html>\[\newcommand{\Bold}[1]{\mathbb{#1}}\Bold{Z}\]</html>
+ValueError mode must be either 'display', 'inline', 'display_left' or 'plain'

@@ -12,6 +12,10 @@ crate-type = ["cdylib", "rlib"]
 # (wasm32 only: elsewhere the crate is empty)
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 algohost = { path = "../algo-host" }
+bspline = { path = "../algo-interpolate-bspline", package = "sagebrush-algos-interpolate-bspline" }
+gridded = { path = "../algo-interpolate-gridded-nd", package = "sagebrush-algos-interpolate-gridded-nd" }
+pwcubic = { path = "../algo-interpolate-piecewise-cubic", package = "sagebrush-algos-interpolate-piecewise-cubic" }
+splines = { path = "../algo-interpolate-scipy-splines", package = "sagebrush-algos-interpolate-scipy-splines" }
 
 [lints]
 workspace = true

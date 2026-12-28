@@ -317,77 +317,92 @@ impl PageCsp {
 /// other path with the notebook's index.html, so a page the app doesn't have (/board/ before the app had it,
 /// /agents/) loaded the notebook at that path, and each of its relative loads (the analyzer's worker, KaTeX) got
 /// that index.html too, until the app was restarted.  Any other path: 404, and a page asked for (a link to one of
-/// the site's own pages) a short one with a way back.  One request at a time, as the localhost plugin this replaces
-/// did; a response that can't be sent is logged, never the end of the server (the plugin's panicked its one thread),
-/// which serves until the app exits.
+/// the site's own pages) a short one with a way back.  A response that can't be sent is logged, never the end of the
+/// server, which serves until the app exits (answer_each).
 fn serve_page(app: &tauri::AppHandle, listener: std::net::TcpListener, files: std::collections::HashSet<String>) -> Result<(), Box<dyn std::error::Error>> {
-    let server = tiny_http::Server::from_listener(listener, None).map_err(|e| e.to_string())?;
     let assets = app.asset_resolver();
     let csp = PageCsp::from_json(&assets.get("/page-csp.json".into()).map(|a| a.bytes).unwrap_or_default()).with_nav_selftest_frame(selftest_persist().as_deref());
     #[cfg(any(debug_assertions, desktop))]
     let started = std::time::Instant::now();
     #[cfg(any(debug_assertions, desktop))]
     if request_log_cap() > 0 {
-        let port = server.server_addr().to_ip().map_or(0, |a| a.port());
+        let port = listener.local_addr().map_or(0, |a| a.port());
         let build = if cfg!(debug_assertions) { "debug build" } else { "release build, self-test" };
         eprintln!("[localhost] logger start port={port} cap={} ({build}; \"set:\" is what this server put on the response, not what the web view received)", request_log_cap());
     }
-    std::thread::spawn(move || {
-        for req in server.incoming_requests() {
-            let path = req.url().split(['?', '#']).next().unwrap_or("").to_string();
-            // (the approvals window's page is shown on the app protocol only: never at the page's origin, signer.rs)
-            let known = !path.starts_with("/signer/") && (path == "/" || files.contains(&path) || (path.ends_with('/') && files.contains(&format!("{path}index.html"))));
-            let Some(asset) = assets.get(path.clone()).filter(|_| known) else {
-                let page = req.headers().iter().any(|h| {
-                    (h.field.equiv("Sec-Fetch-Dest") && h.value.as_str() == "document") || (h.field.equiv("Accept") && h.value.as_str().contains("text/html"))
-                });
-                let resp = if page {
-                    tiny_http::Response::from_string(NOT_IN_APP)
-                        .with_status_code(404)
-                        .with_header(tiny_http::Header::from_bytes(&b"Content-Type"[..], &b"text/html; charset=utf-8"[..]).unwrap())
-                        .with_header(tiny_http::Header::from_bytes(&b"Content-Security-Policy"[..], csp.other().as_bytes()).unwrap())
-                } else {
-                    tiny_http::Response::from_string("").with_status_code(404)
-                };
-                let _ = req.respond(resp);
-                continue;
+    let answer = move |req: tiny_http::Request| {
+        let path = req.url().split(['?', '#']).next().unwrap_or("").to_string();
+        // (the approvals window's page is shown on the app protocol only: never at the page's origin, signer.rs)
+        let known = !path.starts_with("/signer/") && (path == "/" || files.contains(&path) || (path.ends_with('/') && files.contains(&format!("{path}index.html"))));
+        let Some(asset) = assets.get(path.clone()).filter(|_| known) else {
+            let page = req.headers().iter().any(|h| {
+                (h.field.equiv("Sec-Fetch-Dest") && h.value.as_str() == "document") || (h.field.equiv("Accept") && h.value.as_str().contains("text/html"))
+            });
+            let resp = if page {
+                tiny_http::Response::from_string(NOT_IN_APP)
+                    .with_status_code(404)
+                    .with_header(tiny_http::Header::from_bytes(&b"Content-Type"[..], &b"text/html; charset=utf-8"[..]).unwrap())
+                    .with_header(tiny_http::Header::from_bytes(&b"Content-Security-Policy"[..], csp.other().as_bytes()).unwrap())
+            } else {
+                tiny_http::Response::from_string("").with_status_code(404)
             };
-            let mime = served_type(&path, &asset.mime_type, &asset.bytes);
-            let mut headers = vec![("Content-Type", mime.clone())];
-            // (every page its policy: the site's, with Tauri's IPC and the page's own inline scripts by hash, so a
-            // script a sanitizer let slip into the page never runs; a worker's script has its own response, and policy)
-            if let Some(policy) = csp.for_response(&path, &mime) {
-                headers.push(("Content-Security-Policy", policy.to_string()));
-            }
-            headers.push(("Cache-Control", "no-cache".into()));
-            headers.push(("Cross-Origin-Opener-Policy", "same-origin".into()));
-            headers.push(("Cross-Origin-Embedder-Policy", "require-corp".into()));
-            // (File > Examples… shows an example's page in an <iframe sandbox>, an opaque origin: what that page loads from
-            // here (KaTeX's style and fonts) is cross-origin to it, so needs CORP, as the site's web/_headers gives it)
-            // (and the self-test's output frame's script, which such a frame loads: web/workspace/ipc-probe-frame.js)
-            if path.starts_with("/katex/") || path.starts_with("/examples/") || path == "/sagebrush-ipc-probe.js" {
-                headers.push(("Cross-Origin-Resource-Policy", "cross-origin".into()));
-            }
-            // (the Terminal's shell worker, with its own policy as the site serves it (no network connections, no
-            // eval, no further workers, scripts from this origin and blob: only: web/csp-policy.mts
-            // shellWorkerPolicy, checked equal by web/test-app-frontend.mjs))
-            if path == "/shell/worker-boot.js" {
-                headers.retain(|(h, _)| *h != "Content-Security-Policy");
-                headers.push(("Content-Security-Policy", SHELL_WORKER_CSP.into()));
-            }
-            #[cfg(any(debug_assertions, desktop))]
-            log_request(req.url(), started);
-            let mut resp = tiny_http::Response::from_data(asset.bytes);
-            for (h, v) in headers {
-                if let Ok(h) = tiny_http::Header::from_bytes(h.as_bytes(), v.as_bytes()) {
-                    resp.add_header(h);
-                }
-            }
-            if let Err(e) = req.respond(resp) {
-                eprintln!("[app] a page file wasn't sent in full: {path} ({e})");
+            let _ = req.respond(resp);
+            return;
+        };
+        let mime = served_type(&path, &asset.mime_type, &asset.bytes);
+        let mut headers = vec![("Content-Type", mime.clone())];
+        // (every page its policy: the site's, with Tauri's IPC and the page's own inline scripts by hash, so a
+        // script a sanitizer let slip into the page never runs; a worker's script has its own response, and policy)
+        if let Some(policy) = csp.for_response(&path, &mime) {
+            headers.push(("Content-Security-Policy", policy.to_string()));
+        }
+        headers.push(("Cache-Control", "no-cache".into()));
+        headers.push(("Cross-Origin-Opener-Policy", "same-origin".into()));
+        headers.push(("Cross-Origin-Embedder-Policy", "require-corp".into()));
+        // (File > Examples… shows an example's page in an <iframe sandbox>, an opaque origin: what that page loads from
+        // here (KaTeX's style and fonts) is cross-origin to it, so needs CORP, as the site's web/_headers gives it)
+        // (and the self-test's output frame's script, which such a frame loads: web/workspace/ipc-probe-frame.js)
+        if path.starts_with("/katex/") || path.starts_with("/examples/") || path == "/sagebrush-ipc-probe.js" {
+            headers.push(("Cross-Origin-Resource-Policy", "cross-origin".into()));
+        }
+        // (the Terminal's shell worker, with its own policy as the site serves it (no network connections, no
+        // eval, no further workers, scripts from this origin and blob: only: web/csp-policy.mts
+        // shellWorkerPolicy, checked equal by web/test-app-frontend.mjs))
+        if path == "/shell/worker-boot.js" {
+            headers.retain(|(h, _)| *h != "Content-Security-Policy");
+            headers.push(("Content-Security-Policy", SHELL_WORKER_CSP.into()));
+        }
+        #[cfg(any(debug_assertions, desktop))]
+        log_request(req.url(), started);
+        let mut resp = tiny_http::Response::from_data(asset.bytes);
+        for (h, v) in headers {
+            if let Ok(h) = tiny_http::Header::from_bytes(h.as_bytes(), v.as_bytes()) {
+                resp.add_header(h);
             }
         }
-    });
+        if let Err(e) = req.respond(resp) {
+            eprintln!("[app] a page file wasn't sent in full: {path} ({e})");
+        }
+    };
+    answer_each(listener, answer)
+}
+
+/// Serves `listener` until the app exits, each request answered by `answer` on its connection's own thread, one at a
+/// time for each connection: a web view that stops reading a response (it can, for as long as it likes) holds up that
+/// connection only, with that one response in memory.  A connection that failed is logged, never the server's end.
+fn answer_each(listener: std::net::TcpListener, answer: impl Fn(tiny_http::Request) + Send + Sync + 'static) -> Result<(), Box<dyn std::error::Error>> {
+    let failed = std::sync::atomic::AtomicUsize::new(0);
+    let server = tiny_http::Server::answering(listener, move |req| match req {
+        Ok(req) => answer(req),
+        Err(e) => {
+            if failed.fetch_add(1, std::sync::atomic::Ordering::Relaxed) < 20 {
+                eprintln!("[app] a connection to the page server failed ({e})");
+            }
+        }
+    })
+    .map_err(|e| e.to_string())?;
+    // (dropping it would end it)
+    std::mem::forget(server);
     Ok(())
 }
 
@@ -536,6 +551,14 @@ fn page_window<'a, M: Manager<tauri::Wry>>(app: &'a M, label: &str, url: tauri::
     let window = match std::env::var("SAGEBRUSH_APP_DISK_CONTROL").ok().filter(|_| std::env::var_os("SAGEBRUSH_APP_SELFTEST").is_some()).as_deref() {
         Some(c @ ("no-import" | "no-write")) => window.initialization_script(&format!("window.__SB_DISK_CONTROL__ = {c:?};")),
         _ => window,
+    };
+    // (in a self-test, how far each window's page got: a window that is never heard from didn't get its page, or got it
+    // and didn't run it)
+    #[cfg(desktop)]
+    let window = if std::env::var_os("SAGEBRUSH_APP_SELFTEST").is_some() {
+        window.on_page_load(|w, p| eprintln!("[window] {} page {}", w.label(), if matches!(p.event(), tauri::webview::PageLoadEvent::Started) { "started" } else { "finished" }))
+    } else {
+        window
     };
     window
 }
@@ -889,6 +912,69 @@ mod tests {
             server.unblock();
             thread.join().unwrap();
         }
+    }
+
+    // (whether `at` answers a new connection's request with its page, whole, in 5 s)
+    fn served(at: std::net::SocketAddr) -> bool {
+        use std::io::{Read, Write};
+        let get = || -> std::io::Result<String> {
+            let mut c = std::net::TcpStream::connect(at)?;
+            c.set_read_timeout(Some(std::time::Duration::from_secs(5)))?;
+            c.write_all(b"GET / HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: close\r\n\r\n")?;
+            let mut all = String::new();
+            c.read_to_string(&mut all)?;
+            Ok(all)
+        };
+        matches!(get(), Ok(all) if all.starts_with("HTTP/1.1 200 ") && all.ends_with("\r\n\r\nthe page"))
+    }
+
+    #[test]
+    fn a_window_that_stops_reading_holds_up_no_other_and_one_response_at_a_time_is_ready_for_it() {
+        use std::io::{Read, Write};
+        use std::sync::atomic::{AtomicUsize, Ordering};
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let at = listener.local_addr().unwrap();
+        let ready = std::sync::Arc::new(AtomicUsize::new(0));
+        let made = ready.clone();
+        // (/large: more than the system keeps for a connection nobody reads)
+        super::answer_each(listener, move |r| {
+            let body = if r.url() == "/large" { made.fetch_add(1, Ordering::SeqCst); vec![b'x'; 16 << 20] } else { b"the page".to_vec() };
+            drop(r.respond(tiny_http::Response::from_data(body)));
+        })
+        .unwrap();
+        // (four requests at once on each of six connections, as many as a web view opens)
+        let mut stopped: Vec<_> = (0..6).map(|_| std::net::TcpStream::connect(at).unwrap()).collect();
+        for c in &mut stopped {
+            c.write_all("GET /large HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n".repeat(4).as_bytes()).unwrap();
+        }
+        std::thread::sleep(std::time::Duration::from_millis(500));
+        assert_eq!(ready.load(Ordering::SeqCst), 6, "responses made ready for six connections nobody reads");
+        assert!(served(at), "a window got no page while others didn't read");
+        // (and one that reads again gets all four, whole)
+        let c = &mut stopped[0];
+        c.set_read_timeout(Some(std::time::Duration::from_secs(5))).unwrap();
+        let (mut buf, mut xs) = (vec![0u8; 1 << 16], 0);
+        while xs < 4 * (16 << 20) {
+            let n = c.read(&mut buf).expect("the rest of the four responses");
+            assert!(n > 0, "the connection ended early");
+            // (no header here has an x)
+            xs += buf[..n].iter().filter(|b| **b == b'x').count();
+        }
+        assert_eq!(ready.load(Ordering::SeqCst), 9);
+    }
+
+    #[test]
+    fn a_failed_connection_is_not_the_servers_last() {
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let at = listener.local_addr().unwrap();
+        // (a listener that doesn't wait: each accept with no connection there fails at once)
+        let same = listener.try_clone().unwrap();
+        same.set_nonblocking(true).unwrap();
+        super::answer_each(listener, |r| drop(r.respond(tiny_http::Response::from_string("the page")))).unwrap();
+        std::thread::sleep(std::time::Duration::from_millis(200));
+        same.set_nonblocking(false).unwrap();
+        std::thread::sleep(std::time::Duration::from_millis(200));
+        assert!(served(at), "no window got its page after one connection failed");
     }
 
     #[test]

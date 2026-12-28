@@ -1360,6 +1360,34 @@
    "new": "(self, level)",
    "reason": "Matplotlib 3.11.1 names the parameter level: set_zorder(level=3) is a call it documents, and set_zorder(z=3) its TypeError. A positional call is unchanged.",
    "pr": 25303
+  },
+  {
+   "name": "numpy.hsplit",
+   "old": "(ary, n)",
+   "new": "(ary, indices_or_sections)",
+   "reason": "NumPy's own name for the argument (NumPy 2.5.1): numpy.hsplit(a, indices_or_sections=2) was a TypeError, and n was never a parameter of NumPy's.",
+   "pr": 2699
+  },
+  {
+   "name": "numpy.vsplit",
+   "old": "(ary, n)",
+   "new": "(ary, indices_or_sections)",
+   "reason": "NumPy's own name for the argument (NumPy 2.5.1): numpy.vsplit(a, indices_or_sections=2) was a TypeError, and n was never a parameter of NumPy's.",
+   "pr": 2699
+  },
+  {
+   "name": "numpy.loadtxt",
+   "old": "(fname, dtype=, comments=, delimiter=, skiprows=, usecols=, unpack=, ndmin=)",
+   "new": "(fname, dtype=, comments=, delimiter=, converters=, skiprows=, usecols=, unpack=, ndmin=, encoding=, max_rows=, *, quotechar=, like=)",
+   "reason": "NumPy's own signature (NumPy 2.5.1): converters is its fifth parameter, before skiprows. A call that gave skiprows by position, as the fifth argument, was read otherwise than in NumPy.",
+   "pr": 2695
+  },
+  {
+   "name": "numpy.einsum",
+   "old": "(subscripts, *operands=, optimize=)",
+   "new": "(*operands=, out=, optimize=, **kwargs=)",
+   "reason": "NumPy's own signature (NumPy 2.5.1): the subscripts are its first operand, a string, or lists of axes after the operands; numpy.einsum(subscripts=...) is a TypeError in NumPy.",
+   "pr": 26113
   }
  ]
 }
