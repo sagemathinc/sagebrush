@@ -38,7 +38,8 @@
 #   dev-probe: one probe of DEV by a person (Environment dev; no deploy): the inputs probe and probe_run; today the cloud
 #     volumes' delete probe on real R2 (web/cloud/sync/dev-delete-probe.mjs), or volume-check, their signed-in check: a
 #     scratch account's session of five minutes, ended before the step does (web/cloud/sync/dev-volume-check.mjs), or
-#     host-relay, the relay's check from end to end in such a session (web/cloud/hostrelay/smoke.mjs, dev-session.mjs).
+#     host-relay, the relay's check from end to end in such a session (web/cloud/hostrelay/smoke.mjs, dev-session.mjs), or
+#     delete-trial, accounts made for it deleted on the page, and one beside them that must stay (web/cloud/sync/dev-delete-trial.mjs).
 # DEV's D1 migrations (web/cloud/deploy/d1-migrate.mjs --mode dev, with the DEV Worker token, every cf output scanned
 # by scan-log.mjs before a line of it is printed), after the attempt record and before cf deploy.  Nothing named
 # (migrations_applied "" or [], a scheduled deploy included): the step does nothing, no cf call and no token use ("no
@@ -89,12 +90,12 @@ on:
         type: boolean
         default: false
       probe:
-        description: "dev-probe only: what to ask DEV (cloud volumes' deletes: run, then check 70 minutes to 40 hours later, then cleanup until it passes; volume-check: a volume written and read back, signed in as a scratch account; host-relay: a host registered at the relay, paired from the page and called)"
+        description: "dev-probe only: what to ask DEV (cloud volumes' deletes: run, then check 70 minutes to 40 hours later, then cleanup until it passes; volume-check: a volume written and read back, signed in as a scratch account; host-relay: a host registered at the relay, paired from the page and called; delete-trial: accounts made for it deleted on the page, one beside them looked at)"
         type: choice
-        options: [none, delete-run, delete-check, delete-cleanup, volume-check, host-relay]
+        options: [none, delete-run, delete-check, delete-cleanup, volume-check, host-relay, delete-trial]
         default: none
       probe_run:
-        description: "dev-probe only, for delete-check and delete-cleanup: the run id delete-run printed (16 hex digits)"
+        description: "dev-probe only, for delete-check and delete-cleanup: the run id delete-run printed (16 hex digits); for delete-trial: 1 or 2, which three accounts (each once), or with watch after it: until the daily job"
         type: string
         default: ""
   # (the schedule: cloud-dev-tick.yml, on exactly while web/cloud/deploy/auto-dev.config.json is; the workflow lint holds
@@ -582,7 +583,7 @@ jobs:
     # and record are public: the probe's runner prints statuses, error codes, counts and the run id only)
     if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/master' && inputs.mode == 'dev-probe'
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    timeout-minutes: 165
     environment: dev
     permissions:
       contents: read
@@ -597,24 +598,26 @@ jobs:
           node-version: "24.21.0"
       - name: the version DEV runs, by its last deploy's record (no Cloudflare credential)
         id: dev
-        if: inputs.probe != 'delete-cleanup' && inputs.probe != 'volume-check' && inputs.probe != 'host-relay'
+        if: inputs.probe != 'delete-cleanup' && inputs.probe != 'volume-check' && inputs.probe != 'host-relay' && inputs.probe != 'delete-trial'
         env:
           GITHUB_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
         run: node web/cloud/deploy/dev-version.mjs >> "$GITHUB_OUTPUT"
       - name: the probe
-        if: inputs.probe != 'volume-check' && inputs.probe != 'host-relay'
+        if: inputs.probe != 'volume-check' && inputs.probe != 'host-relay' && inputs.probe != 'delete-trial'
         env:
           DEV_AUTH_TOKEN: ${{ secrets.DEV_AUTH_TOKEN }}
           OP: ${{ inputs.probe }}
           RUN: ${{ inputs.probe_run }}
           EXPECT_VERSION: ${{ steps.dev.outputs.version }}
           OUT_DIR: ${{ runner.temp }}/probe
+        timeout-minutes: 10
         run: node web/cloud/sync/dev-delete-probe.mjs
       - name: the cloud volumes' signed-in check
         if: inputs.probe == 'volume-check'
         env:
           DEV_AUTH_TOKEN: ${{ secrets.DEV_AUTH_TOKEN }}
+        timeout-minutes: 10
         run: node web/cloud/sync/dev-volume-check.mjs
       # (the host relay's check: only dev-session.mjs, before and after it, has DEV's sign-in token or a say in the
       # session; the check itself, which runs the host's and the page's code, gets the session's file and no secret)
@@ -623,7 +626,7 @@ jobs:
         with:
           version: "11.9.0"
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
-        if: inputs.probe == 'host-relay'
+        if: inputs.probe == 'host-relay' || inputs.probe == 'delete-trial'
         with:
           bun-version: "1.4.4"
           no-cache: true
@@ -639,12 +642,34 @@ jobs:
         if: inputs.probe == 'host-relay'
         env:
           CHROME: google-chrome
+        timeout-minutes: 10
         run: SMOKE_SESSION="$RUNNER_TEMP/relay-session" bun web/cloud/hostrelay/smoke.mjs
       - name: the host relay's check, signed out
         if: always() && inputs.probe == 'host-relay'
         run: node web/cloud/hostrelay/dev-session.mjs close "$RUNNER_TEMP/relay-session"
+      # (the trial: only dev-trial-session.mjs, before and after it, has DEV's sign-in token; the trial itself, which runs the
+      # page's code in browsers, gets the sessions' file and no secret)
+      - name: the trial of deleting an account, signed in as its three accounts
+        if: inputs.probe == 'delete-trial'
+        env:
+          DEV_AUTH_TOKEN: ${{ secrets.DEV_AUTH_TOKEN }}
+          TRIAL: ${{ inputs.probe_run }}
+        run: node web/cloud/sync/dev-trial-session.mjs open "$RUNNER_TEMP/trial-sessions"
+      - name: the trial of deleting an account
+        if: inputs.probe == 'delete-trial'
+        env:
+          CHROME: google-chrome
+        run: SESSIONS="$RUNNER_TEMP/trial-sessions" bun web/cloud/sync/dev-delete-trial.mjs
+      - name: the trial of deleting an account, no closed one signs in again
+        if: always() && inputs.probe == 'delete-trial'
+        env:
+          DEV_AUTH_TOKEN: ${{ secrets.DEV_AUTH_TOKEN }}
+        run: node web/cloud/sync/dev-trial-session.mjs refused "$RUNNER_TEMP/trial-sessions"
+      - name: the trial of deleting an account, signed out
+        if: always() && inputs.probe == 'delete-trial'
+        run: node web/cloud/sync/dev-trial-session.mjs close "$RUNNER_TEMP/trial-sessions"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
-        if: always() && inputs.probe != 'volume-check' && inputs.probe != 'host-relay'
+        if: always() && inputs.probe != 'volume-check' && inputs.probe != 'host-relay' && inputs.probe != 'delete-trial'
         with:
           name: dev-probe-${{ github.run_id }}
           path: ${{ runner.temp }}/probe
