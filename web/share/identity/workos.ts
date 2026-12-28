@@ -307,13 +307,16 @@ export async function revokeSession(c: WorkosConfig, sid: string, f: Fetch = def
 /**
  * Whether a 404's body says that WorkOS has no such user.  Its API description gives a 404 only a `message` in words
  * ("Organization not found: 'org_…'." for an organization) and names the code `entity_not_found` for what isn't there; so
- * that code, about nothing else than this user, or that message with this user's id.  Any other 404 ("Route not found", a
- * proxy's page) says nothing about the user.
+ * that code, or that message with this user's id, and neither beside the id of anything else.  Any other 404 ("Route not
+ * found", a proxy's page) says nothing about the user.
  */
 function saysNoUser(j: unknown, subject: string): boolean {
   if (!j || typeof j !== "object" || Array.isArray(j)) return false;
   const e = j as { code?: unknown; entity_id?: unknown; message?: unknown };
   if (e.entity_id !== undefined && e.entity_id !== subject) return false;
+  // (WorkOS's ids are a kind, "_" and the rest: one in the words that isn't this user's is about something else. The code
+  //  itself may stand there too)
+  if (typeof e.message === "string" && (e.message.match(/\w+_\w+/g) ?? []).some((x) => x !== subject && x !== "entity_not_found")) return false;
   return e.code === "entity_not_found" || (typeof e.message === "string" && new RegExp(`^User not found: ['"\`]?${subject}['"\`]?\\.?$`, "i").test(e.message.trim()));
 }
 
