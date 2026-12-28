@@ -727,10 +727,11 @@ if (fromParent) {
             // changes may name pictures this browser doesn't hold, fetched before they are shown)
             const p = m.pictures === "by-reference" ? (pics = new PictureChannel((x, t) => port.postMessage(x, t ?? []), { blob: (n) => host.images.blob(n), put: (b) => host.images.put(b) })) : null;
             // (whether something is being written, not an edit yet, or kept here to download: the host asks before its page is left)
-            let writing = false, keeps = false;
+            let writing = false, keeps = false, changed = false;
             const sayWriting = () => {
               const on = mountedYet ? mounted.writing() : false, kept = !!editCh && unsavedKept(editCh);
-              if (on !== writing || kept !== keeps) port.postMessage({ sagebrush: "writing", version: 1, on: (writing = on), kept: (keeps = kept) });
+              const dirty = on && mounted.noteChanged();
+              if (on !== writing || kept !== keeps || dirty !== changed) port.postMessage({ sagebrush: "writing", version: 1, on: (writing = on), kept: (keeps = kept), changed: (changed = dirty) });
             };
             const ch = (editCh = new EditChannel(m.text, revision, (x) => port.postMessage(x), {
               // (resolved once the editor shows it: the channel takes the user's actions against what they see)

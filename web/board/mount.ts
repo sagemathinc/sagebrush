@@ -2899,6 +2899,7 @@ export function mountBoard(root: HTMLElement, host: BoardHost) {
      * the host leaves the board, whichever way (the correctness review's CORR-BCD-1). */
     keepWriting: () => editor.keepAll(),
     writing: () => editor.writing,
+    noteChanged: () => editor.noteChanged,
     /** Its code's interpreters (codes.ts), and a Stop for what runs in them. */
     kernel: () => code?.kernel() ?? "",
     stop: () => code?.interrupt(),

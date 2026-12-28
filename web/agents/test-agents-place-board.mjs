@@ -282,6 +282,7 @@ try {
   })();
   await sleep(700);
   ok("PB-writing", typed && (await file()).nodes.find((x) => x.id === "b").text === "By the agent, again.", "(a note open, its words not in the file yet)");
+  ok("PB-not-saved", await until(`${shown}.querySelector(".place-head .saved").textContent === "Not saved"`, 4000), "the header says Not saved while the note has unshared words", await line());
   await shot("3-typing");
   await press(`document.querySelector('#artifacts .tab-x[data-close="loc:machine:test:/plan.board.json"]')`);
   ok("PB-close", await inFile(`/Typed now/.test(d.nodes.find((n) => n.id === "b").text)`), "the tab closed in the middle of a note: its words are in the file", (await file()).nodes);

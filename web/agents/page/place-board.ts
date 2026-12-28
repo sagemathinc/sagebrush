@@ -361,6 +361,7 @@ export interface BoardFrame {
   hasCode(): boolean;
   /** whether something is being written there that isn't an edit yet */
   writing(): boolean;
+  noteChanged(): boolean;
   /** whether the frame keeps changes that couldn't be saved, for the person to download */
   kept(): boolean;
   dispose(): void;
@@ -408,13 +409,13 @@ export function boardFrame(o: { name: string; edited: (text: string) => void; sa
   const el = Object.assign(document.createElement("div"), { className: "board-host" });
   let cover: ReturnType<typeof openingOver> | null = null;
   let frame: HTMLIFrameElement | null = null, nonce = "", port: MessagePort | null = null, board: BoardFile | null = null;
-  let text: string | null = null, can = false, why = "", alive = true, writing = false, kept = false, stale = false, ran = false, code = false, shownOnly = "";
+  let text: string | null = null, can = false, why = "", alive = true, writing = false, changed = false, kept = false, stale = false, ran = false, code = false, shownOnly = "";
   let rev = 0, last = 0, timer = 0, waiting: Change[] | null = []; // (null: the whole board is to be sent)
   const settling = new Map<string, (ok: boolean) => void>(), enginePart = engineParts();
   const post = (m: object, t: Transferable[] = []) => port?.postMessage({ version: 1, ...m }, t);
   const drop = () => {
     clearTimeout(timer); timer = 0;
-    port?.close(); port = null; board = null; waiting = []; writing = kept = stale = false;
+    port?.close(); port = null; board = null; waiting = []; writing = changed = kept = stale = false;
     for (const f of settling.values()) f(false);
     settling.clear();
   };
@@ -484,7 +485,7 @@ export function boardFrame(o: { name: string; edited: (text: string) => void; sa
     }
     // (and one that no longer can: what's kept there of its last edits)
     if (m.sagebrush === "settled") { settling.get(id)?.(m.ok === true); settling.delete(id); return; }
-    if (m.sagebrush === "writing") { writing = m.on === true; kept = m.kept === true; if (!kept && stale) load(); o.holds?.(); return; }
+    if (m.sagebrush === "writing") { writing = m.on === true; changed = writing && m.changed === true; kept = m.kept === true; if (!kept && stale) load(); o.holds?.(); return; }
     if (!board) return;
     switch (m.sagebrush) {
       case "edit": {
@@ -531,6 +532,7 @@ export function boardFrame(o: { name: string; edited: (text: string) => void; sa
   return {
     el,
     writing: () => writing,
+    noteChanged: () => changed || kept,
     kept: () => kept,
     hasCode: () => board?.hasCode() ?? code,
     show(t) {
