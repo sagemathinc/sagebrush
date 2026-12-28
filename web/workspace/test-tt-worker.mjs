@@ -126,6 +126,33 @@ await check("an offline edit between 10 and 11 keeps 18 at position 19, before a
   }
 }
 {
+  const many = Array.from({ length: 802 }, (_, i) => line(i)), snapshots = new Map();
+  for (const count of [400, 800]) {
+    const files = (await addTo(new Map(), log, many.slice(0, count))).write;
+    const reader = await Reader.open(opened(files), codec), snapshot = await reader.snapshot();
+    reader.close();
+    snapshots.set(snapshot.name, snapshot.bytes);
+  }
+  const parts = (await addTo(new Map(), log, many)).write;
+  const edits = [799.1, 799.2].map((i, index) => ({ time: id(i), ms: ms(799), index }));
+  for (const copies of [true, false]) {
+    const own = { versions: () => edits, metaOf: () => copies ? { elsewhere: true } : null,
+      docAt: (t) => copies ? "state " + (t === id(799.1) ? 797 : 799) : "own edit " + t };
+    await check(`one step back immediately shows the previous edit with two unsent ${copies ? "copies" : "edits"}`, {
+      open: async () => opened(parts, snapshots),
+    }, async (p) => {
+      await loaded(p);
+      const list = p.versions(), last = p.earlier + list.length - 1;
+      const v = p.goTo(last - 1);
+      assert.equal(v?.time, id(800));
+      assert.equal(await text(p, v.time), "state 800");
+      assert.equal(last, copies ? 801 : 803);
+      assert.equal(p.goTo(last - 2)?.time, copies ? id(799) : id(799.2));
+      assert(p.earlier > 0);
+    }, own);
+  }
+}
+{
   const many = Array.from({ length: 2600 }, (_, i) => line(i)), snapshots = new Map();
   let parts;
   for (const count of [400, 2600]) {
