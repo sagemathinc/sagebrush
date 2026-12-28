@@ -2918,6 +2918,8 @@ class Matrix(_ToNumPy):
             (True, False)
         """
         import _sage_ffmat
+        if type(other).__name__ == "PadicMatrix":
+            return NotImplemented  # (its comparison: over the p-adics)
         if _has_calls(self) or _has_calls(other):
             self, other = _plain(self), _plain(other)
         return _sage_ffmat._coerced_eq(self, other)
@@ -3486,6 +3488,8 @@ class Matrix(_ToNumPy):
         return _as_held(self, Matrix(self._base, [[-a for a in r] for r in self._rows], self.ncols()))
 
     def __mul__(self, other):
+        if type(other).__name__ == "PadicMatrix":
+            return NotImplemented  # (its product: over the p-adics)
         if _is_symbolic_function(other) and other._vec:
             return NotImplemented
         other = self._sr_number(other)
