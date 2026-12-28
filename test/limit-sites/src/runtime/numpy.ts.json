@@ -199,11 +199,6 @@
   "owner": "NumPy shim",
   "reason": "matched text that refuses nothing of a cap: the dimensions np.array's ndmax= allows, NumPy's own argument"
  },
- "src/runtime/numpy.ts :: conj :: if (!(a instanceof NDArray && b instanceof NDArray)) raise(T.NotImplementedError, \"shares_memory requires numeric arrays\"); #0": {
-  "class": "coverage",
-  "owner": "NumPy shim",
-  "reason": "Exact overlap for these inputs needs a more general stride intersection test."
- },
  "src/runtime/numpy.ts :: conj :: if (rank > MAX_DIMS) raise(T.ValueError, `ndmin must be <= ndmax (${MAX_DIMS})`); #0": {
   "class": "none",
   "owner": "NumPy shim",
@@ -468,11 +463,6 @@
   "class": "none",
   "owner": "NumPy shim",
   "reason": "matched text that refuses nothing: Number.MAX_SAFE_INTEGER (2**53 - 1) keeps a 1-D gather's fast path to axes a double counts exactly; longer ones take the general (exact BigInt) path, the same values"
- },
- "src/runtime/numpy.ts :: hits :: return raise(T.NotImplementedError, \"shares_memory with possibly interleaved strides is not supported\"); #0": {
-  "class": "coverage",
-  "owner": "NumPy shim",
-  "reason": "Exact overlap for these inputs needs a more general stride intersection test."
  },
  "src/runtime/numpy.ts :: holds :: if (depth >= MAX_DIMS) return false; #0": {
   "class": "none",
