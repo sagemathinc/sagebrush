@@ -792,6 +792,9 @@ try {
       writeSent(["a", "a2"].map((id) => ({ host: "h", chat: "c", id, text: "words a", at: Date.now(), doubt: 1 }))); say("a", "words a", 10); say("a2", "words a", 20);
       ok(put("words a", "between", 15) === "between\n\nwords a" && put("words a", "later", 30) === "words a\n\nlater", "words sent twice that are there once: one sent between the two stands before them", [put("words a", "between", 15), readSent()]);
       store2.clear();
+      writeSent(["s", "l"].map((id) => ({ host: "h", chat: "c", id, text: "x", at: Date.now(), doubt: 1 }))); say("s", "Thanks", 10); say("l", "One\n\nThanks\n\nThree", 30);
+      ok(put("One\n\nThanks\n\nThree", "Answer", 20) === "Answer\n\nOne\n\nThanks\n\nThree" && put("One\n\nThanks\n\nThree\n\nThanks", "last", 40) === "One\n\nThanks\n\nThree\n\nThanks\n\nlast", "a short one the person took out, whose words are a paragraph of a longer one: nothing is put into that", put("One\n\nThanks\n\nThree", "Answer", 20));
+      store2.clear();
     }
     if (was) Object.defineProperty(globalThis, "navigator", was); else delete globalThis.navigator;
   }
