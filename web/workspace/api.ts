@@ -49,7 +49,7 @@ import type { NoRooms } from "./sync-fetch";
 import { Given, type GivenFile } from "./given";
 import { EMPTIED, type Mark, type Marked } from "./cloud-marks";
 import { FIRST_REV, newIdent } from "./ident";
-import { VDUE, VOVER, PINS, SYNC_STORES, RELEASE_STORES, noteChange, syncView, VIEW_READ, unsentOf, pendingOf, pinOfCurrent, charge, release, collapse, scheduleClean, capNow, liveLease, pinTotal, epochOf, finishBackfillFor, afterReleases, GONE, filePage, type Pin } from "./sync-pins";
+import { VDUE, VOVER, PINS, SYNC_STORES, RELEASE_STORES, noteChange, syncView, VIEW_READ, unsentOf, pendingOf, pinOfCurrent, prunableOf, charge, release, collapse, scheduleClean, capNow, liveLease, pinTotal, epochOf, finishBackfillFor, afterReleases, GONE, filePage, type Pin } from "./sync-pins";
 
 export type Entry = {
   path: string;
@@ -91,6 +91,8 @@ export type Entry = {
   /** its identity (identOf: a data file's or folder's fid, a document's ref), the entries' index byIdent's
    * key; written with the entry, and by the migrator for one made before (design/sync-client.md §3a) */
   ident?: string;
+  /** a data file's bytes that a program wrote (a notebook's code, an agent), by their SHA-256: other bytes are nobody's of those */
+  code?: string;
   /** a data file kept the old way that the migrator won't move (its bytes larger than LEGACY_MAX): why */
   unmoved?: string;
   /** in Trash: where it was, when it was put there, and that time's own id (Undo's, CORR-989-2) */
@@ -163,11 +165,12 @@ export type OldBytes = { kind: "free" | "older" | "trash"; key: string; folder: 
 /** An earlier version of a data file (§2.5): its bytes are in versionBytes under `id`. */
 /** `pinned`: kept for sync, its bytes committed here and not yet decided (design/sync-client.md C2): exempt from
  * pruning, dropVersions and emptying Trash until its pin is released. */
+/** `code`: its bytes are what a program wrote (Entry.code): counted apart, so these never push out what a person wrote. */
 /** `author`, `step` (S6): kept around an agent's write, the state just before it ("before") and its result ("after"),
  * with who made it (author.ts); absent on every other version, and on every one kept before them. */
-export type Version = { id?: number; fid: string; t: number; size: number; sha256: string; by: string; device: string; pinned?: boolean; author?: Author; step?: Step };
+export type Version = { id?: number; fid: string; t: number; size: number; sha256: string; by: string; device: string; pinned?: boolean; author?: Author; step?: Step; code?: true };
 /** A version not kept for sync, in the store `prunable` (db.ts, version 5). */
-type Prunable = { fid: string; id: number; t: number; size: number };
+type Prunable = { fid: string; id: number; t: number; size: number; code?: true };
 /** A board's row as any write but the journal's makes it: no journal envelope (its absence explicit; every raw write
  * puts plainRow of what it is given, whatever it carries). */
 export type PlainBoardRecord = { id: string; doc: any; rev: number; updated: number; docId?: string; origin?: string; tag?: string; j?: never; hash?: never; unjournaled?: never; stampOf?: never };
@@ -218,7 +221,25 @@ export const BOARD_JOURNAL_HOOK: { beforeLock?: (ref: string, word: BoardJournal
 export type Limits = { maxFileBytes: number; maxBoardBytes: number; maxEntries: number; maxFolderEntries: number; maxVersions: number; maxVersionAgeMs: number; maxVersionBytes: number };
 /** §6.3: one upload at most 200 MB; a board's JSON at most 64 MB; the
  * workspace at most 100,000 entries, a folder at most 10,000 of its own.  §2.5: a data file's latest 20
- * versions, none older than 30 days, all of them at most 1 GB. */
+ * versions that a person wrote and its latest 20 that a program did, none older than 30 days, all of them at most 1 GB. */
+/** The ids of `fid`'s newest prunable versions past its newest `keep` that a person wrote, and past its newest `keep` that a
+ * program did; -Infinity for a kind that has no more than `keep` among those looked at (it keeps what it has): the newest
+ * 4 keep, 100 at most, or keep + 1. And how many that were. */
+function pastEach(pr: IDBObjectStore, fid: string, keep: number): Promise<{ past: [number, number]; looked: number }> {
+  return new Promise((ok, no) => {
+    const c = pr.openCursor(IDBKeyRange.bound([fid, -Infinity], [fid, Infinity]), "prev"), n = [0, 0], past: [number, number] = [-Infinity, -Infinity], most = Math.max(keep + 1, Math.min(4 * keep, 100));
+    let looked = 0;
+    c.onsuccess = () => {
+      const x = c.result?.value as Prunable | undefined;
+      if (!x || ++looked > most) return ok({ past, looked });
+      const k = x.code ? 1 : 0;
+      if (++n[k] === keep + 1) past[k] = x.id;
+      if (n[0] > keep && n[1] > keep) return ok({ past, looked });
+      c.result!.continue();
+    };
+    c.onerror = () => no(c.error);
+  });
+}
 /** The id of `fid`'s newest prunable version past its newest `keep`, or -Infinity if it has no more than `keep`:
  * two requests, a key cursor from the newest advanced over `keep` keys. */
 function newestPast(pr: IDBObjectStore, fid: string, keep: number): Promise<number> {
@@ -1816,12 +1837,12 @@ export class Workspace {
   /** New contents for a notebook, board or data file; with `base` (the
    * revision read() gave), only if nothing else wrote it since: otherwise a
    * WorkspaceError("conflict") with the current contents, nothing written. */
-  /** `tag` (a board): who wrote it, kept on the record (a page's session, so that page can tell its own writes from others'). `keepEmpty: false` (a data file): no version of empty bytes (Python's open("w") empties a file before writing it); a version of an empty file is kept otherwise. */
+  /** `tag` (a board): who wrote it, kept on the record (a page's session, so that page can tell its own writes from others'). `keepEmpty: false` (a data file): no version of empty bytes (Python's open("w") empties a file before writing it); a version of an empty file is kept otherwise. `code` (a data file): what a notebook's code writes (Entry.code). */
   /** `fid` (a data file): only if the file at `p` is still that one, its own id, not another put at its path since (a WorkspaceError("conflict")).  Checked holding the lock, before anything else is done: another file at `p`, not yet moved beside the index, isn't moved first (the correctness review R6-A3-1). */
   /** `opts.admit` (the host's, AdmitCheck): asked holding the lock, before anything is read or changed. */
   /** `opts.expect`: only that entry (its kind, fid, creation and, a document's, ref, as remove's), checked holding the
    * lock: another there now, a WorkspaceError("conflict"), nothing written. */
-  async write(p: string, content: unknown, opts: { base?: number; tag?: string; keepEmpty?: boolean; fid?: string; over?: boolean; expect?: Pick<Entry, "kind" | "fid" | "created" | "ref"> } & Collect & Admitted & Authored = {}): Promise<{ entry: Entry; rev: number; late?: string }> {
+  async write(p: string, content: unknown, opts: { base?: number; tag?: string; keepEmpty?: boolean; fid?: string; over?: boolean; code?: boolean; expect?: Pick<Entry, "kind" | "fid" | "created" | "ref"> } & Collect & Admitted & Authored = {}): Promise<{ entry: Entry; rev: number; late?: string }> {
     // (an agent's write with its author (S6): only from an agent's view (forAgent, whose host gives it), the author's
     // actor that view's; anything else refused before anything is read or written)
     if (opts.author !== undefined) {
@@ -2120,7 +2141,7 @@ export class Workspace {
     // (not confirmed: a commit already sent may still be made, so what happened isn't said, only what to do)
     throw new WorkspaceError("busy", `couldn't confirm the write of ${path(p)}: a tab of this browser has it open and didn't confirm it (read it again before trying again)`);
   }
-  private async writeLocked(p: string, content: unknown, opts: { base?: number; tag?: string; keepEmpty?: boolean; fid?: string; over?: boolean; expect?: Pick<Entry, "kind" | "fid" | "created" | "ref"> } & Collect & Admitted & Authored, guard?: SaveGuard): Promise<{ entry: Entry; rev: number }> {
+  private async writeLocked(p: string, content: unknown, opts: { base?: number; tag?: string; keepEmpty?: boolean; fid?: string; over?: boolean; code?: boolean; expect?: Pick<Entry, "kind" | "fid" | "created" | "ref"> } & Collect & Admitted & Authored, guard?: SaveGuard): Promise<{ entry: Entry; rev: number }> {
     const collect = sinkOf(opts.collect), admit = admitOf(opts.admit);
     return this.lockedFor(p, async () => {
       await this.admitAt(admit, "write", "target", path(p));
@@ -2277,7 +2298,7 @@ export class Workspace {
    * latest version is already those bytes, and its new bytes kept as a version too (its result), both with the
    * author, in the same transaction: kept with the write, or nothing is (a write whose versions can't be kept doesn't
    * happen). */
-  private async writeFile(e: Entry, content: unknown, opts: { base?: number; keepEmpty?: boolean; fid?: string; over?: boolean } & Authored, guard?: SaveGuard): Promise<{ entry: Entry; rev: number }> {
+  private async writeFile(e: Entry, content: unknown, opts: { base?: number; keepEmpty?: boolean; fid?: string; over?: boolean; code?: boolean } & Authored, guard?: SaveGuard): Promise<{ entry: Entry; rev: number }> {
     // (in Cloud, and nobody here has seen what it says: fetched first, then written)
     if (e.remote && e.cloud) throw new NotHere(e);
     const b = bytesOf(content);
@@ -2321,7 +2342,7 @@ export class Workspace {
     // (the state before an agent's change is credited, as its bytes, to whoever wrote them: set in the transaction)
     const byOld = async (tx: IDBTransaction, v: Version) => { if (author) v.by = await this.lastWriter(tx, e, v.sha256); return v; };
     const result = author && !same ? await this.versionOf({ ...e, fid }, b, sha256) : null;
-    if (result) Object.assign(result, { author, step: "after" as const });
+    if (result) Object.assign(result, { author, step: "after" as const, code: true as const });
     let entry: Entry, collapsed: { ns: string; epoch: number } | null = null;
     try {
       entry = await inTx(this.ws, withSync("entries", "ops", "fileBytes", ...(version || oldMark || pinnedVersion || result ? VERSION_STORES : []), ...RELEASE_STORES), "readwrite", async (tx) => {
@@ -2358,6 +2379,7 @@ export class Workspace {
         tx.objectStore("fileBytes").put(b, fid);
         if (oldMark) tx.objectStore("meta").put(oldMark, staleKey(where, e.ref!));
         const next: Entry = { ...cur, fid, ident: fid, migrated: true, rev, size: b.length, sha256, updated: t };
+        if (!same) { if (opts.code || author) next.code = sha256; else delete next.code; }
         delete next.missing;
         delete next.unmoved;
         // (its own bytes now: a fetch of the server's (C5) finds another revision and is discarded)
@@ -3164,7 +3186,7 @@ export class Workspace {
   }
 
   /** A data file written at `p`: made if it isn't there, else written over (its old bytes kept as a version, §2.5).  What Python's writes and the Files panel's uploads go through.  `opts.admit` (the host's, AdmitCheck): asked holding the lock by whichever verb makes the change, create's or write's, the race's write included. */
-  async putFile(p: string, bytes: unknown, opts: { keepEmpty?: boolean } & Collect & Admitted = {}): Promise<Entry> {
+  async putFile(p: string, bytes: unknown, opts: { keepEmpty?: boolean; code?: boolean } & Collect & Admitted = {}): Promise<Entry> {
     const q = path(p), admit = admitOf(opts.admit);
     const e = await this.stat(q);
     if (!e) return this.create(q, { content: bytes, collect: opts.collect, ...(admit ? { admit } : {}) }).catch(async (err) => {
@@ -3180,7 +3202,7 @@ export class Workspace {
   private async putFileGuarded(p: string, bytes: unknown, admit: (c: AdmitCheck) => void, guard: SaveGuard): Promise<Entry> {
     if (!guardOk(guard)) throw new WorkspaceError("conflict", "the condition of this save isn't complete");
     const q = path(p);
-    const over = async () => (await this.brought({}, () => this.writeLocked(q, owned(bytes, this.limits.maxFileBytes), { admit }, guard)).then((out) => { this.askToKeep(); return out; })).entry;
+    const over = async () => (await this.brought({}, () => this.writeLocked(q, owned(bytes, this.limits.maxFileBytes), { admit, code: true }, guard)).then((out) => { this.askToKeep(); return out; })).entry;
     const e = await this.stat(q);
     if (!e) return this.createAs(q, { content: bytes, admit }, "elsewhere", guard).catch(async (err) => {
       if (err instanceof WorkspaceError && err.code === "exists" && (await this.stat(q))) return over();
@@ -3661,7 +3683,7 @@ export class Workspace {
 
   /** `bytes`, what the data file `e` had, kept as its version (§2.5), and
    * the oldest versions dropped past the bounds (never this one): the
-   * file's latest maxVersions, none older than maxVersionAgeMs, all of them
+   * file's latest maxVersions, a person's and a program's each, none older than maxVersionAgeMs, all of them
    * within maxVersionBytes.  Bytes that can't be kept are an error. */
   async keepVersion(e: Entry, bytes: Uint8Array) {
     const v = await this.versionOf(e, bytes);
@@ -3697,7 +3719,7 @@ export class Workspace {
     const fid = e.fid;
     if (!fid) return null;
     if (bytes.length > this.limits.maxVersionBytes) throw new WorkspaceError("limit", `${e.path}'s present bytes are too large to keep as a version, so it isn't written over`);
-    return { fid, t: this.now(), size: bytes.length, sha256: sha256 ?? (await bytesHash(bytes)), by: this.actor, device: this.device };
+    return { fid, t: this.now(), size: bytes.length, sha256: (sha256 ??= await bytesHash(bytes)), by: this.actor, device: this.device, ...(e.code === sha256 ? { code: true as const } : {}) };
   }
   /** The file `fid`'s latest kept version, in `tx` (with "versions"), or null if it has none. */
   private async latestVersion(tx: IDBTransaction, fid: string): Promise<Version | null> {
@@ -3749,25 +3771,27 @@ export class Workspace {
     const id = (await req(vs.add(v))) as number;
     vb.put(bytes, id);
     // (one kept for sync (pinned) is exempt: no prunable record, design/sync-client.md C2)
-    if (!v.pinned) pr.put({ fid, id, t, size: v.size } satisfies Prunable);
+    if (!v.pinned) pr.put(prunableOf({ ...v, id }) satisfies Prunable);
     let total = ((await req(meta.get("versionBytes"))) as number | undefined ?? 0) + bytes.length;
     const drop = (x: Prunable) => { vs.delete(x.id); vb.delete(x.id); pr.delete([x.fid, x.id]); total -= x.size; };
     // (this file's others not kept for sync, oldest first, by the order they were kept (the ids count up; a
     // clock set back doesn't reorder them): past the count left beside the one just kept, or past the age, at
     // most PRUNE_STEP dropped a save.  One is kept a save, so without sync at most one is due past the count;
     // versions released by sync together fall due together, as ones past the age do, and the cleanup drops the
-    // rest (the file marked due).  At most room + PRUNE_STEP + 1 read, never the file's whole list: as many as
-    // that and more are past the count (the hardening review's LIMIT-E5C-2).  A file left alone keeps what it has until
+    // rest (the file marked due).  What a program wrote is counted apart from what a person did, `keep` of each.
+    // At most 2 keep + PRUNE_STEP + 1 read, never the file's whole list: as many as that and more are past the count (the hardening review's LIMIT-E5C-2).  A file left alone keeps what it has until
     // its next save or the next cleanup that has it due)
-    const room = Math.max(0, this.limits.maxVersions - 1), oldest = t - this.limits.maxVersionAgeMs, look = room + PRUNE_STEP + 1;
+    const keep = this.limits.maxVersions, oldest = t - this.limits.maxVersionAgeMs, look = 2 * keep + PRUNE_STEP + 1;
     const others = (await req(pr.getAll(IDBKeyRange.bound([fid, -Infinity], [fid, id], false, true), look))) as Prunable[];
-    let excess = others.length - room, dropped = 0, due = false;
+    const excess = [false, true].map((c) => others.filter((x) => !!x.code === c).length + (!!v.code === c ? 1 : 0) - Math.max(1, keep));
+    let dropped = 0, due = false;
     for (const x of others) {
-      if (excess <= 0 && x.t >= oldest) break;
+      const c = x.code ? 1 : 0;
+      if (excess[c] <= 0 && x.t >= oldest) continue;
       if (dropped === PRUNE_STEP) { due = true; break; }
       drop(x);
       dropped++;
-      excess--;
+      excess[c]--;
     }
     if (due) meta.put(1, VDUE + fid);
     // (everyone's not kept for sync, oldest first, past the bytes: at most BYTES_STEP here, the rest by the
@@ -3818,16 +3842,17 @@ export class Workspace {
       left -= 2;
       const fid = due.slice(VDUE.length);
       const oldest = this.now() - this.limits.maxVersionAgeMs;
-      // (the newest maxVersions stay: the id just past them found by a key cursor from the newest, advanced over
-      // them, maxVersions keys at most; never a count of the file's whole list (the hardening review's LIMIT-563-1))
-      const past = await newestPast(pr, fid, this.limits.maxVersions);
+      // (the newest maxVersions stay, a person's and a program's each: the ids just past them found by a cursor from the
+      // newest, 4 maxVersions records at most; never a count of the file's whole list (the hardening review's LIMIT-563-1))
+      const { past, looked } = await pastEach(pr, fid, this.limits.maxVersions);
+      left -= looked;
       const want = Math.min(PINS.slice.examine, Math.floor(left / 3));
       const list = (await req(pr.getAll(IDBKeyRange.bound([fid, after], [fid, Infinity], true, false), want))) as Prunable[];
       let done = list.length < want, last = after;
       for (const x of list) {
-        if (x.id > past && x.t >= oldest) { done = true; break; }
+        if (x.id > past[0] && x.id > past[1] && x.t >= oldest) { done = true; break; }
         if (left < 3) { done = false; break; }
-        drop(x);
+        if (x.id <= past[x.code ? 1 : 0] || x.t < oldest) drop(x);
         last = x.id;
       }
       if (done) meta.delete(due);

@@ -436,7 +436,7 @@ export async function unpinOrDrop(tx: IDBTransaction, v: Version, due = true, pr
   meta.put(Math.max(0, (((await req(meta.get("versionBytes"))) as number | undefined) ?? 0) - v.size), "versionBytes");
 }
 /** The prunable record of version `v`. */
-export const prunableOf = (v: Version) => ({ fid: v.fid, id: v.id!, t: v.t, size: v.size });
+export const prunableOf = (v: Version) => ({ fid: v.fid, id: v.id!, t: v.t, size: v.size, ...(v.code ? { code: true as const } : {}) });
 
 /** Bytes not uploaded, noted for the Sync panel: "some intermediate versions weren't uploaded", with the file. */
 export async function noteSkipped(meta: IDBObjectStore, path: string) {

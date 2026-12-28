@@ -905,10 +905,10 @@ async function versionScale() {
     out.push({ n, pinned, other: !!other, median: Math.round(sorted[5] * 10) / 10, ms: Math.round(Math.max(...times)), first: Math.round(times[0]), records: Math.max(...recs), calls: Math.max(...calls), longest: Math.round(longest), longestRaw: Math.round(longestRaw), tasks: tasks.length, heapKB: Math.round(heap / 1024) });
     w.close();
   }
-  // (exact counts, not times: a save reads at most maxVersions + PRUNE_STEP of its file's prunable versions (the
-  // window, 21) and makes at most 3 * PRUNE_STEP + 1 more requests to drop and mark due; versions kept for sync,
+  // (exact counts, not times: a save reads at most 2 maxVersions + PRUNE_STEP + 1 of its file's prunable versions (the
+  // window, 42) and makes at most 3 * PRUNE_STEP + 1 more requests to drop and mark due; versions kept for sync,
   // or another file's, aren't read at all.  Times are reported, not asserted)
-  const look = W.LIMITS.maxVersions + W.PRUNE_STEP, [a, b, c, d, e] = out;
+  const look = 2 * W.LIMITS.maxVersions + W.PRUNE_STEP + 1, [a, b, c, d, e] = out;
   check(b.records === a.records && c.records === a.records && b.calls === a.calls && c.calls === a.calls && d.records <= a.records + look && d.calls <= a.calls + 3 * W.PRUNE_STEP + 1 && e.records === a.records && e.calls === a.calls && out.every(W.saveTaskGate) && c.heapKB < 4096, "one file with 1,000 to 50,000 versions kept for sync, 50,000 not kept, or 50,000 of another file: a save reads the same records and makes the same requests (at most the window of 21 and 4 more requests for a backlog), its longest task inside a save under 50 ms (whole tasks reported as longestRaw; times reported): " + J(out));
 }
 
@@ -1038,7 +1038,7 @@ async function dueDrain() {
     out.push({ n, ...r, observed, longest: Math.round(longest), timerLate: Math.round(late), left: (await all(w.ws, "versions")).length, exact: await bytesExact(w) });
     w.close();
   }
-  check(out.every((x) => x.left === W.LIMITS.maxVersions && x.exact && x.observed && x.longest < 50 && x.perTx <= W.PINS.slice.requests && x.records <= W.PINS.slice.examine + W.LIMITS.maxVersions + 10) && out[2].perTx === out[0].perTx && out[2].records === out[0].records, "a due file with 1,000 to 50,000 versions: drained by the cleanup, every slice within its requests and records, the same at every size, no long task (observed; slice times and a 10 ms timer's lateness reported): " + J(out));
+  check(out.every((x) => x.left === W.LIMITS.maxVersions && x.exact && x.observed && x.longest < 50 && x.perTx <= W.PINS.slice.requests && x.records <= W.PINS.slice.examine + 4 * W.LIMITS.maxVersions + 10) && out[2].perTx === out[0].perTx && out[2].records === out[0].records, "a due file with 1,000 to 50,000 versions: drained by the cleanup, every slice within its requests and records, the same at every size, no long task (observed; slice times and a 10 ms timer's lateness reported): " + J(out));
 }
 
 async function upgradeOpen() {
