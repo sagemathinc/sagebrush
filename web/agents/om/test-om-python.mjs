@@ -337,6 +337,7 @@ const sig = () => new AbortController().signal;
   const userText = typeof user.content === "string" ? user.content : user.content.map((c) => c.text ?? "").join("");
   const sys = first.messages.find((m) => m.role === "system")?.content ?? "";
   ok(/^Draw a spiral\n\n\[Sagebrush: what the person is looking at[\s\S]*- shown \(you're looking at this\): browser:\/paper\.tex \(LaTeX document\)\]$/.test(userText), "the message ends with the context note: the file shown beside the chat, by address", userText);
+  ok(sys.includes("When you run a notebook from This browser in Home or beside a chat, its Python cannot read workspace files yet.") && sys.includes("Open ↗"), "the agent distinguishes the notebook pane from its own Python tool");
   ok(/Your working folder is browser:\/Agents\/A spiral please 7f3a9c\/: Python runs there/.test(sys) && t.omFolder === "/Agents/A spiral please 7f3a9c", "the identity line names the chat's working folder, kept with the chat", { sys: sys.slice(0, 400), folder: t.omFolder });
   ok(["run_python", "search", "turn_meta", "read", "write"].every((n) => (first.tools ?? []).some((x) => x.function?.name === n)), "the model is offered run_python, search and turn_meta with the file tools", (first.tools ?? []).map((x) => x.function?.name));
   const turn = th.entries.find((e) => e.kind === "turn");

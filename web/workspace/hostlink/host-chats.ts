@@ -35,7 +35,7 @@ import { mergeReader } from "../agent-chat/reader-model";
 import { LATE, type Reply } from "./host-client";
 import { InTurn, type Place, type Till } from "./in-turn";
 import type { Fate } from "./sent-record";
-import { zoneHere } from "../person-time";
+import { tzHere } from "../person-time";
 
 export type AgentKind = "claude" | "codex" | "open";
 /** An open question as the host's list has it (its text cut), and whole. */
@@ -164,7 +164,7 @@ export const why = (r: Reply) => r.error?.message ?? (r.closed ? `the host's con
 const noAnswer = (r: Reply): { unsure?: true } => (!r.error && !r.unsent && (r.timeout || r.closed) ? { unsure: true } : {});
 
 /** Where the person is, for the agent they write to: this browser's time zone, as it is now. */
-const inZone = () => { const tz = zoneHere(); return tz ? { tz } : {}; };
+const inZone = () => { const tz = tzHere(); return tz ? { tz } : {}; };
 
 export class HostChats {
   chats: ChatSummary[] = [];

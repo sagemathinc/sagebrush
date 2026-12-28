@@ -127,6 +127,10 @@
     "type": "text",
     "value": "1"
    },
+   "SYNC_LAPSED_DELETES": {
+    "type": "text",
+    "value": "0"
+   },
    "CLOUD_CLI": {
     "type": "text",
     "value": "1"

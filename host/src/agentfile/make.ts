@@ -73,6 +73,7 @@ export function make(j: Make): Made {
   let keys = j.keys ?? 0, others = 0, tools = 0, never = 0, bytes = 0;
   const relative = (s: string) => j.other ? s.replaceAll(j.attachments + "/", "Attachments/") : s;
   const mask = (s: string) => { const t = scrubCredentials(s, j.known); if (t !== s) keys += Math.max(1, t.split("[key]").length - s.split("[key]").length); return t; };
+  const unplaced = (s: string) => mask(withoutTime(s));
   // ---- its events, as the person sees the chat; for someone else, of the two of them only (and the pictures it drew)
   const drawn = new Set<string>(), step = (p: Record<string, any>) => `${p.turn_id}\n${p.event.call}`;
   const seen = forFile(j.chat), { unsent, fresh, failed, refused } = seen, kept = new Set<unknown>();
@@ -145,7 +146,8 @@ export function make(j: Make): Made {
       return relative(text);
     };
     const events = log.map((e) => {
-      const p = maskAll(e.params, mask) as Record<string, any>;
+      // (its agent can have repeated what it was told of the person's time; what the person wrote stays theirs)
+      const p = maskAll(e.params, j.other && e.method !== "chat.message" ? unplaced : mask) as Record<string, any>;
       if (e.method === "chat.message") {
         if (!j.other && p.id === titleFrom && unsent.has(p.id)) p.named = title;
         else delete p.named;
@@ -172,7 +174,7 @@ export function make(j: Make): Made {
     // (the program can have written down a message before it refused it)
     const withheld = j.other && j.context && refused.size > 0;
     const wanted = !j.other || j.context && !withheld, raw = wanted && existsSync(at) ? contextOf(program, readFileSync(at, "utf8"), { id: "00000000-0000-4000-8000-000000000000", cwd: "/", now: Date.now() }) : null;
-    const c = raw && contextForFile(program, raw, j.other, j.other ? (s) => mask(withoutTime(s)) : mask, (s) => refs(s, false));
+    const c = raw && contextForFile(program, raw, j.other, j.other ? unplaced : mask, (s) => refs(s, false));
     if (c) f.add(`context/${program}.jsonl`, c.text);
     if (withheld) left.push("The agent's context may contain a message that was waiting for sign-in, even one taken back since. A new agent gets the end of the chat instead");
     else if (!wanted) left.push("What the agent has in its context: a new agent gets the end of the chat, quoted");
