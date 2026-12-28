@@ -6905,16 +6905,19 @@ if (!LOCAL) void wsReady.then((w) => {
   const look = followDeleted(w, () => id() && {
     kind: "notebook", ref: id(), name: docName(),
     keep: async () => {
-      const s = nb.store, doc = nb.snapshot(), rev = s.last?.rev;
-      // (its record is made anew over the revision this page knows, so another tab's older one is merged with it, not put over it)
-      const store = async () => { if (await s.loadRecord()) return; const out = await s.save(rev === undefined ? doc : { ...doc, baseRev: rev }); if (typeof out === "string") throw new Error(out.replace(/^not saved:?\s*/, "")); };
+      const s = nb.store, { name, mode } = nb.snapshot();
+      s.gone = false;
+      // (by the notebook's own save, which knows the revision that is typed over)
+      const store = async () => { if (await s.loadRecord()) return; await nb.saveAgain(); if (!(await s.loadRecord())) throw new Error("another tab has it open, and saves it: press Keep it there"); };
       await store();
-      await wsAdoptNotebook(s.id, doc.name, doc.mode);
+      await wsAdoptNotebook(s.id, name, mode);
       await store();
     },
-  }, (text) => { statusEl.textContent = text; }, (is) => { savedEl.textContent = is ? "saved in this browser" : "not saved"; });
+    kept: async () => !!(await nb.store.loadRecord()),
+  }, (text) => { statusEl.textContent = text; }, (is) => { if (nb.store) nb.store.gone = !is; savedEl.textContent = is ? "saved in this browser" : "not saved"; });
   nb.on("attached", () => void look());
-  nb.on("saved", () => { if (document.getElementById("sb-deleted")) void look(); });
+  // (what the person writes in it after that is saved, and makes it a file again)
+  nb.on("saved", () => { if (document.getElementById("sb-deleted")) void look(true); });
   void look();
 });
 $("#installbtn").onclick = () => installPrompt?.prompt();

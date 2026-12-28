@@ -89,14 +89,23 @@ try {
   await O.ev(`${W}.emptyTrash().then(() => true)`);
   ok("DH-emptied", await P.seen(`/deleted for good/.test(${BAR}?.innerText) && !(${SAVED})`), "Trash emptied: said, and nowhere that it is saved", await P.ev(`${BAR}?.innerText`));
   await result();
+  const stored = (id) => O.ev(`${W}.mainTx("notebooks", "readonly", (st) => st.get(${J(id)})).then((r) => !!r)`);
+  ok("DH-emptied-result", (await at("notebook", ref)) === null && !(await stored(ref)) && await P.ev(`/isn't kept anywhere/.test(${BAR}?.innerText) && !(${SAVED})`), "a result after that: still said, nowhere that it is saved, and nothing of it is stored", [await at("notebook", ref), await stored(ref), await P.ev(`${BAR}?.innerText`)]);
+  // (typed, Keep it before that is saved, and typed on at once: each letter once)
   await caret(); await P.type("# x");
-  await sleep(2500);
-  ok("DH-emptied-on", (await at("notebook", ref)) === null && await P.ev(`/isn't kept anywhere/.test(${BAR}?.innerText) && !(${SAVED})`), "a result and a word after that: still said, and nowhere that it is saved", [await at("notebook", ref), await P.ev(`${BAR}?.innerText`)]);
-  await press(P);
-  const kept = await settled(async () => !!(await at("notebook", ref)), true) && await at("notebook", ref), want = code + "# x";
+  await press(P); await P.type("y");
+  await P.until(`!${BAR}`); await P.type("z");
+  const kept = await settled(async () => !!(await at("notebook", ref)), true) && await at("notebook", ref), want = code + "# xyz";
   ok("DH-keep", kept && !/^\/Trash/.test(kept) && (await settled(() => text(kept), want)) === want && await P.seen(`!${BAR} && (${SAVED})`), "Keep it: a file again, as shown, and said to be saved", [kept, kept && await text(kept), await P.ev(`document.querySelector("#saved").textContent`)]);
+  await sleep(1500);
   await caret(); await P.type("2");
-  ok("DH-goes-on", (await settled(() => text(kept), want + "2")) === want + "2", "…and what is written then is saved in it", await text(kept));
+  ok("DH-goes-on", (await settled(() => text(kept), want + "2")) === want + "2" && (await P.ev(`document.querySelectorAll("#cells .cell").length`)) === 1, "…and what is written then is saved in it, in its one cell", await text(kept));
+  // (typed after that without a button: a file again by its first save, as a board is)
+  await O.ev(`${W}.remove(${J(kept)}).then(() => ${W}.emptyTrash()).then(() => true)`);
+  await P.until(`/deleted for good/.test(${BAR}?.innerText)`);
+  await caret(); await P.type("3");
+  const again = await settled(async () => !!(await at("notebook", ref)), true) && await at("notebook", ref);
+  ok("DH-emptied-typed", again && !/^\/Trash/.test(again) && (await settled(() => text(again), want + "23")) === want + "23" && await P.seen(`!${BAR} && (${SAVED})`), "written in after it was deleted for good: a file again with all of it, and said", [again, again && await text(again), await P.ev(`${BAR}?.innerText`)]);
 
   // (open in two tabs: kept again in one and written in there; then the other, which has the older one, writes too)
   {
@@ -115,19 +124,19 @@ try {
     await end(Q, "99");
     await sleep(3000);
     const all = await O.ev(`(async () => { const r = []; for (const e of await ${W}.list("/", { recursive: true })) if (e.kind === "notebook") r.push(((await ${W}.read(e.path)).content.cells ?? []).map((c) => c.code).join("|")); return r; })()`);
-    ok("DH-two", all.join().includes("23") && all.join().includes("99"), "…and what each of them writes then is there", all);
+    ok("DH-two", all.some((c) => /^x=1(2399|9923)$/.test(c)) || (all.some((c) => c.split("|").includes("x=123")) && all.some((c) => c.split("|").includes("x=199"))), "…and what each of them writes then is there", all);
   }
 
   // (one made in this page: its file came after the page was open)
   {
     await P.go("/?new"); await P.until(`document.querySelectorAll("#cells .cell textarea").length >= 1`); await sleep(500);
     const id = () => P.ev(`window.sagebrush?.notebook?.store?.id ?? null`), before = await id();
-    await P.ev(`(document.querySelector('[data-act="new"]')?.click(), true)`); await sleep(1500);
+    await P.ev(`(document.querySelector('[data-f="new"]').click(), true)`); await P.until(`window.sagebrush?.notebook?.store?.id !== ${J(before)} && document.querySelectorAll("#cells .cell textarea").length >= 1`); await sleep(500);
     await caret(); await P.type("x=42");
     const mine = await id(), p = await settled(async () => !!(await at("notebook", mine)), true) && await at("notebook", mine);
     await settled(() => text(p), "x=42");
     await O.ev(`${W}.remove(${J(p)}).then(() => ${W}.emptyTrash()).then(() => true)`);
-    ok("DH-new", p && await P.seen(`/deleted for good/.test(${BAR}?.innerText) && !(${SAVED})`), "a new notebook deleted for good: said too", [before, mine, p, await P.ev(`${BAR}?.innerText`)]);
+    ok("DH-new", p && mine !== before && await P.seen(`/deleted for good/.test(${BAR}?.innerText) && !(${SAVED})`), "a new notebook deleted for good: said too", [before, mine, p, await P.ev(`${BAR}?.innerText`)]);
   }
 
   // ---- a board
@@ -174,6 +183,59 @@ try {
   await write(" four"); await leave();
   const bat2 = await settled(async () => !!(await at("board", ref)), true) && await at("board", ref);
   ok("DH-board-again", bat2 && (await settled(() => text(bat2), "one two! three four")) === "one two! three four" && await P.seen(`!${BAR}`), "written in after that: a file again, and no longer said to be gone", [bat2, bat2 && await text(bat2), await P.ev(`${BAR}?.innerText`)]);
+  // ---- its contents removed once more in the moment it is kept (by sync, say): stored again, so its file has them
+  {
+    const id = await make("/m.ipynb", "nb", "m=1");
+    await nb(id);
+    await O.ev(`${W}.remove("/m.ipynb").then(() => ${W}.emptyTrash()).then(() => true)`);
+    await P.until(`/deleted for good/.test(${BAR}?.innerText)`);
+    await caret(); await P.type("2");
+    await P.ev(`(() => {
+      const s = window.sagebrush.notebook.store, load = s.loadRecord.bind(s);
+      s.loadRecord = async () => {
+        const r = await load();
+        if (r && !window.__removed) {
+          window.__removed = true;
+          await new Promise((ok, no) => { const q = indexedDB.open("sagebrush"); q.onerror = () => no(q.error); q.onsuccess = () => { const t = q.result.transaction("notebooks", "readwrite"); t.objectStore("notebooks").delete(s.id); t.oncomplete = () => { q.result.close(); ok(); }; t.onerror = () => no(t.error); }; });
+        }
+        return r;
+      };
+      return true;
+    })()`);
+    await press(P);
+    await P.until(`!${BAR}`); await P.type("3");
+    const p = await settled(async () => !!(await at("notebook", id)), true) && await at("notebook", id);
+    ok("DH-removed-again", (await P.ev(`!!window.__removed`)) && !!p && (await settled(() => text(p), "m=123")) === "m=123", "its contents removed again as it is kept: they are stored again", [p, p && await text(p), await P.ev(`${BAR}?.innerText`)]);
+  }
+
+  // ---- sync's journal on (as Workspace.activateJournal leaves it), which saves in its own way: typed and kept again just the same
+  {
+    const id = await make("/j.ipynb", "nb", "x=1");
+    await P.go("/?nb=" + encodeURIComponent(id)); await P.until(`window.sagebrush?.notebook?.store?.id === ${J(id)}`); await sleep(800);
+    const on = await P.ev(`(async () => {
+      const F = "__sagebrush-workspace__", open = (n) => new Promise((ok, no) => { const r = indexedDB.open(n); r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); });
+      const db = await open("sagebrush"), f0 = await new Promise((ok) => { const r = db.transaction("notebooks").objectStore("notebooks").get(F); r.onsuccess = () => ok(r.result); });
+      if (!f0) return false;
+      const f = { ...f0, phase: "journal", journal: 1 }, { id: _id, ...fence } = f;
+      await new Promise((ok) => { const t = db.transaction("notebooks", "readwrite"); t.objectStore("notebooks").put(f); t.oncomplete = ok; }); db.close();
+      for (const n of ["sagebrush-history", "sagebrush-board-history"]) {
+        if (!(await indexedDB.databases()).some((d) => d.name === n)) continue;
+        const h = await open(n); await new Promise((ok, no) => { const t = h.transaction("history", "readwrite"); t.objectStore("history").put({ nb: F, time: "", fence }); t.oncomplete = ok; t.onerror = () => no(t.error); }); h.close();
+      }
+      return true;
+    })()`);
+    await O.go("/agents/?ui=next&chat&setup=0"); await O.until(`!!${W}`);
+    await nb(id);
+    const journaled = await P.ev(`!!window.sagebrush.notebook.store.journaled`);
+    await O.ev(`${W}.remove("/j.ipynb").then(() => ${W}.emptyTrash()).then(() => true)`);
+    await P.until(`/deleted for good/.test(${BAR}?.innerText)`);
+    await caret(); await P.type("23"); await press(P); await P.type("4");
+    await P.until(`!${BAR}`); await P.type("5");
+    const p = await settled(async () => !!(await at("notebook", id)), true) && await at("notebook", id);
+    const got = await settled(() => text(p), "x=12345"); await sleep(1500);
+    ok("DH-journal", on && journaled && got === "x=12345" && (await text(p)) === "x=12345" && (await P.ev(`[...document.querySelectorAll("#cells .cell textarea")].map((t) => t.value).join("|")`)) === "x=12345", "with sync's journal: kept again with what is typed around it, each letter once", [on, journaled, p, got, await text(p)]);
+  }
+
   ok("DH-no-errors", !errors.length, "no page exceptions", errors);
 } catch (e) { failed++; console.log("FAIL (stopped):", e?.stack ?? e); } finally { await close(); }
 console.log(failed ? `deleted-here: ${failed} FAILED of ${checks}` : `deleted-here: all ${checks} passed`);
