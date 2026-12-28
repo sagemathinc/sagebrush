@@ -10,7 +10,7 @@ import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, r
 import { join } from "node:path";
 import { buildHost, keeperProblem } from "../build.ts";
 import { FLOORS, KEEPER_VERSION } from "../src/keeper/floors.ts";
-import { aboutOf, folderOf, isAgentsCgroup, isOf } from "../src/keeper/whose.ts";
+import { aboutOf, folderOf, isAgentsCgroup, isMarked, isOf } from "../src/keeper/whose.ts";
 import { ownEntries } from "../src/release/own.ts";
 import { exeOf, platformKey, switchTo, Updater } from "../src/release/upgrade.ts";
 import { atLeast, MIN_VERSION } from "../src/agents/programs.ts";
@@ -63,6 +63,7 @@ const run = async (x, dir, args = [], more = {}) => {
   const off = await run(exe, dir); ok(off.up && !existsSync(join(dir, "versions")) && !existsSync(join(dir, "run")), "without --keepers nothing of it is written", off.out);
   let r = await run(exe, dir, ["--keepers=on"]);
   ok(r.up && existsSync(at) && readFileSync(at).equals(bytes) && (statSync(at).mode & 0o777) === 0o700, "with it, the program is beside its host's version, as it was built", r.out);
+  ok(isMarked(join(dir, "run")), "…and the folder of its agents has its mark");
   writeFileSync(at, "cut off"); r = await run(exe, dir, [], { SB_KEEPERS: "on" });
   ok(r.up && readFileSync(at).equals(bytes), "…written again where it isn't that one; the service's environment says --keepers too", r.out);
   r = await run(bare, join(home, "b"), ["--keepers=on"]);
@@ -76,6 +77,7 @@ const agent = (dir, name, about) => { const d = join(dir, "run", name); mkdirSyn
   const put = (...l) => { for (const v of l) { mkdirSync(join(dir, "versions", v), { recursive: true }); writeFileSync(exeOf(dir, v), "x", { mode: 0o755 }); } };
   put("0.1.1", "0.1.2", "0.1.3", "0.1.4", "0.1.5"); switchTo(dir, "0.1.4"); switchTo(dir, "0.1.5");
   const u = new Updater({ dir, version: "0.1.5", url: () => undefined, keys, channel: "dev", log: (l) => logs.push(l) }), about = (host) => ({ keeper: 1, program: "claude", version: null, host, mark: "e".repeat(24), cgroup: null, of: folderOf(dir) });
+  mkdirSync(join(dir, "run")); writeFileSync(join(dir, "run", ".sagebrush-keepers"), "sagebrush-host: its running agents\n");
   const two = agent(dir, "a_1-1.1", about("0.1.2")), bad = agent(dir, "b_1-1.1", "{"); agent(dir, "c_1-1.1");
   u.prune(); ok(has("0.1.1") && has("0.1.2") && has("0.1.3") && logs.some((l) => /isn't known/.test(l)), "an agent that doesn't say which version started it: none is removed, and that's said", logs);
   rmSync(bad, { recursive: true }); u.prune();
@@ -90,27 +92,45 @@ const agent = (dir, name, about) => { const d = join(dir, "run", name); mkdirSyn
 {
   const calls = join(home, "ended.log"), stand = join(home, "stand-in"), fails = join(home, "fails"); writeFileSync(stand, `#!/bin/sh\necho "$@" >> '${calls}'\n[ ! -e '${fails}' ]\n`, { mode: 0o755 });
   const dir = join(home, "l"), had = () => (existsSync(calls) ? readFileSync(calls, "utf8").trim().split("\n").sort().join("|") : ""), more = { SB_KEEPER_PROGRAM: stand };
-  const one = "1".repeat(24), two = "2".repeat(24), group = "/sys/fs/cgroup/user.slice/sagebrush-agents.slice/sagebrush-agent-a_1-1-2-111111.scope", both = `end SB_KEEPER=${one} ${group}|end SB_KEEPER=${two}`, head = '{"t":"head","head":{}}\n';
-  const leave = (d = dir) => { rmSync(calls, { force: true }); mkdirSync(d, { recursive: true }); const of = folderOf(d); agent(d, "a_1-1.2", { keeper: 1, host: "0.1.1", mark: one, cgroup: group, of }); agent(d, "b_1-7.1", { keeper: 1, host: "0.1.1", mark: two, cgroup: "/sys/fs/cgroup/user.slice/another.scope", of }); writeFileSync(join(d, "run", "a_1-1.log"), head); writeFileSync(join(d, "run", "epoch"), "3\n"); };
+  const one = "1".repeat(24), two = "2".repeat(24), group = "/sys/fs/cgroup/user.slice/sagebrush-agents.slice/sagebrush-agent-a_1-1-2-111111.scope", both = `end SB_KEEPER=${one} ${group}|end SB_KEEPER=${two}`, head = '{"t":"head","head":{"key":"a.1","n":1}}\n';
+  const answer = JSON.stringify({ n: 1, asks: "0".repeat(64) });
+  const leave = (d = dir) => { rmSync(calls, { force: true }); for (const x of ["run", "calls"]) { mkdirSync(join(d, x), { recursive: true }); writeFileSync(join(d, x, ".sagebrush-keepers"), "sagebrush-host: its running agents\n"); } const of = folderOf(d); agent(d, "a_1-1.2", { keeper: 1, host: "0.1.1", mark: one, cgroup: group, of }); agent(d, "b_1-7.1", { keeper: 1, host: "0.1.1", mark: two, cgroup: "/sys/fs/cgroup/user.slice/another.scope", of }); writeFileSync(join(d, "run", "a_1-1.log"), head); writeFileSync(join(d, "run", "epoch"), "3\n"); };
   leave(); let r = await run(bare, dir, [], more);
   ok(r.up && had() === both && !existsSync(join(dir, "run")) && /2 agents that ran on without their host were ended/.test(r.out), "a start without --keepers ends them, all of each (a cgroup that isn't an agent's own isn't named), and says so", [had(), r.out]);
   leave(); writeFileSync(fails, ""); r = await run(bare, dir, [], more);
-  ok(r.up && existsSync(join(dir, "run", "a_1-1.2")) && /couldn't all be ended/.test(r.out), "…where one can't be, that's said, and what's known of it stays", r.out); rmSync(fails);
+  ok(!r.up && existsSync(join(dir, "run", "a_1-1.2")) && /2 of the agents that ran on without their host \(--keepers\) couldn't be ended/.test(r.out), "…where one can't be, the host doesn't start (its conversation would get a second), says so, and what's known of it stays", r.out);
+  for (const n of ["a_1-1.2", "b_1-7.1"]) writeFileSync(join(dir, "run", n, "ended"), "ended 0 0 0 0 0\n"); r = await run(bare, dir, [], more);
+  ok(r.up && /what's known of them stays/.test(r.out), "…but it does where they had ended", r.out); rmSync(fails);
+  // (a program that runs with the first one's mark, and a host that has no keepers' program and finds none)
+  if (os === "linux") {
+    leave(); const p = spawnTracked("sleep", ["60"], { env: { ...process.env, SB_KEEPER: one }, stdio: "ignore" }); r = await run(bare, dir);
+    ok(r.up && p.signalCode === "SIGKILL" && !existsSync(join(dir, "run")) && /2 agents that ran on without their host were ended/.test(r.out), "a host without a keepers' program ends them itself before it takes over", [r.out, p.signalCode]);
+  }
+  // (what was never the host's)
+  {
+    const d = join(home, "never"), its = { "run/epoch": "42\n", "run/train-1.log": '{"t":"head","epoch":42}\n', "run/exp-2.log": '{"t":"head","head":{"key":"exp","n":2}}\n', "run/results.txt": "1", [`calls/${"a".repeat(16)}/${"0".repeat(16)}-${"1".repeat(16)}.json`]: answer }, same = () => Object.entries(its).every(([f, t]) => existsSync(join(d, f)) && readFileSync(join(d, f), "utf8") === t) && existsSync(join(d, "run", "exp-1.2"));
+    for (const [f, t] of Object.entries(its)) { mkdirSync(join(d, f, ".."), { recursive: true }); writeFileSync(join(d, f), t); } mkdirSync(join(d, "run", "exp-1.2"));
+    r = await run(bare, d); ok(r.up && same(), "a folder run/ of somebody's own, where no host had keepers: a start leaves all of it, also what's named as the host's would be", r.out);
+    ok(!ownEntries(d).own.some((p) => /\/(run|calls)(\/|$)/.test(p.slice(d.length))), "…and an uninstall names none of it", ownEntries(d).own);
+    r = await run(exe, d, ["--keepers=on"], more); ok(same() && /has files that aren't this host's \(.*epoch/.test(r.out), "…with --keepers too, which says so", r.out);
+  }
+  leave(); rmSync(calls, { force: true });
   // (what's the host's own in its folder)
   for (const f of ["began", "out.000000000000000", "in.3", "err.1", "ended"]) writeFileSync(join(dir, "run", "a_1-1.2", f), "");
-  mkdirSync(join(dir, "calls", "a".repeat(16)), { recursive: true }); writeFileSync(join(dir, "calls", "a".repeat(16), `${"0".repeat(16)}-${"1".repeat(16)}.json`), "{}"); mkdirSync(join(dir, "versions", "0.1.900"), { recursive: true }); writeFileSync(join(dir, "versions", "0.1.900", "sb-keeper"), "");
+  mkdirSync(join(dir, "calls", "a".repeat(16)), { recursive: true }); writeFileSync(join(dir, "calls", "a".repeat(16), `${"0".repeat(16)}-${"1".repeat(16)}.json`), answer); mkdirSync(join(dir, "versions", "0.1.900"), { recursive: true }); writeFileSync(join(dir, "versions", "0.1.900", "sb-keeper"), "");
   const all = ownEntries(dir).other; writeFileSync(join(dir, "run", "notes.txt"), "mine");
   ok(!all.length && ownEntries(dir).other.join() === join(dir, "run", "notes.txt"), "an uninstall knows these files for the host's, and no other", [all, ownEntries(dir).other]); rmSync(join(dir, "run", "notes.txt"));
   // ---- somebody's own files among them
   {
-    const d = join(home, "mine"), its = { "run/results.txt": "1", "run/train-1.log": "epoch 1", "run/exp-1.2/notes.txt": "2", "run/exp-1.2/about": "my experiment", "run/a_1-1.2/mine.txt": "3", "run/a_1-1.2/sub/x": "4", "calls/notes.txt": "5", [`calls/${"a".repeat(16)}/notes.txt`]: "6", "calls/mine/x.json": "7" };
-    const put = () => { leave(d); for (const [f, t] of Object.entries(its)) { mkdirSync(join(d, f, ".."), { recursive: true }); writeFileSync(join(d, f), t); } mkdirSync(join(d, "state"), { recursive: true }); writeFileSync(join(d, "state", "tool-keys.json"), JSON.stringify({ v: 1, data: { keys: [], socket: null } })); for (const c of ["a", "b"]) { mkdirSync(join(d, "calls", c.repeat(16)), { recursive: true }); writeFileSync(join(d, "calls", c.repeat(16), `${"0".repeat(16)}-${"1".repeat(16)}.json`), "{}"); } };
+    const d = join(home, "mine"), its = { "run/results.txt": "1", "run/train-1.log": "epoch 1", "run/train-2.log": '{"t":"head","head":{"epoch":1}}\n', "run/exp-1.2/notes.txt": "2", "run/exp-1.2/about": "my experiment", "run/a_1-1.2/mine.txt": "3", "run/a_1-1.2/sub/x": "4", "calls/notes.txt": "5", [`calls/${"a".repeat(16)}/notes.txt`]: "6", "calls/mine/x.json": "7" };
+    const put = () => { leave(d); for (const [f, t] of Object.entries(its)) { mkdirSync(join(d, f, ".."), { recursive: true }); writeFileSync(join(d, f), t); } mkdirSync(join(d, "state"), { recursive: true }); writeFileSync(join(d, "state", "tool-keys.json"), JSON.stringify({ v: 1, data: { keys: [], socket: null } })); for (const c of ["a", "b"]) { mkdirSync(join(d, "calls", c.repeat(16)), { recursive: true }); writeFileSync(join(d, "calls", c.repeat(16), `${"0".repeat(16)}-${"1".repeat(16)}.json`), answer); } };
     const left = () => ["run", "calls"].flatMap((x) => (existsSync(join(d, x)) ? readdirSync(join(d, x), { withFileTypes: true, recursive: true }).filter((e) => !e.isDirectory()).map((e) => join(e.parentPath, e.name).slice(d.length + 1)) : [])), same = () => Object.entries(its).every(([f, t]) => existsSync(join(d, f)) && readFileSync(join(d, f), "utf8") === t);
     put(); const no = ownEntries(d).own.filter((p) => Object.keys(its).some((f) => join(d, f) === p || join(d, f).startsWith(`${p}/`)));
     ok(!no.length, "an uninstall names nothing for deleting that has a file of somebody's own in it", no);
     let r = await run(bare, d, [], more); const off = left();
     ok(r.up && had() === both && same() && off.sort().join() === Object.keys(its).sort().join() && !existsSync(join(d, "run", "b_1-7.1")) && !existsSync(join(d, "calls", "b".repeat(16))), "somebody's own files in run/ and calls/: a start without --keepers leaves each, and takes away only the host's", [off, r.out]);
-    put(); r = await run(exe, d, ["--keepers=on"], more);
+    // (no journal: these agents are of a conversation this host doesn't know of, and are left)
+    put(); rmSync(join(d, "run", "a_1-1.log")); r = await run(exe, d, ["--keepers=on"], more);
     ok(r.up && same() && left().filter((f) => f.startsWith("calls/")).length === 3 && had() === "" && existsSync(join(d, "run", "a_1-1.2", "about")), "…so does one with it, which ends no agent either", [left(), had(), r.out]);
     rmSync(join(d, "run"), { recursive: true }); mkdirSync(join(d, "run", "empty"), { recursive: true }); writeFileSync(join(d, "state", "tool-keys.json"), "my list of tools"); r = await run(bare, d, [], more);
     ok(r.up && existsSync(join(d, "run", "empty")) && readFileSync(join(d, "state", "tool-keys.json"), "utf8") === "my list of tools", "…nor does a start with nothing of the host's there touch what is", r.out);

@@ -18,9 +18,10 @@ export type ToolSpec = {
   description: string;
   inputSchema: Record<string, unknown>;
   handler: (chat: string, args: Record<string, unknown>, call?: Call) => ToolResult | string | Promise<ToolResult | string>;
-  /** What a second run of the same call does, whose host was stopped in the first (calls.ts). "reads": the tool changes
-   *  nothing, so it's run again. "once": it goes by the call's id, and does nothing twice. Absent: nobody knows, so it isn't
-   *  run again, and the agent is told so. */
+  /** What a second run of the same call does, whose host was stopped in the first (calls.ts). "reads": it only looks, and
+   *  runs nothing of anybody's, so nobody can tell that it was run twice. "once": it finds what the first did, by the call's
+   *  id or as it stands now, and does only what's missing. Absent: neither is so, so it isn't run again, and the agent is
+   *  told that nobody knows. */
   again?: "reads" | "once";
   /** what the tool reaches beyond its conversation, for agents that get it only by the person's choice (an open model,
    *  agents/openmodel/tools.ts): "gh" (GitHub, as this host's sign-in), "chats" (the host's other conversations),

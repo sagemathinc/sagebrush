@@ -7,6 +7,7 @@ import { AddressError, CLOUD_PLACE, format as formatAddress, link as linkAddress
 import { applyEdit, checkRevision, EditError, REVISION_HELP, revisionOf } from "../files/edit.ts";
 import { fsError, FsError, type Place } from "../files/place.ts";
 import { createHash } from "node:crypto";
+import type { Call } from "./calls.ts";
 import type { ToolResult, ToolTable } from "./table.ts";
 
 const READ_LINES = 2000, LINE_MAX = 2000, EDIT_MAX = 16 << 20;
@@ -51,8 +52,8 @@ export function registerFileTools(t: ToolTable, o: { place: Place; placeName: ()
   }
   const text = (s: string, isError = false) => (isError ? { text: s, isError: true } : { text: s });
   /** Run a tool body: an address, revision or file refusal as the agent's plain error, never a throw. */
-  const run = (f: (a: Record<string, any>, chat: string) => string | ToolResult | Promise<string | ToolResult>) => async (chat: string, a: Record<string, any>) => {
-    try { const r = await f(a, chat); return typeof r === "string" ? text(r) : r; }
+  const run = (f: (a: Record<string, any>, chat: string, call?: Call) => string | ToolResult | Promise<string | ToolResult>) => async (chat: string, a: Record<string, any>, call?: Call) => {
+    try { const r = await f(a, chat, call); return typeof r === "string" ? text(r) : r; }
     catch (e) { if (e instanceof AddressError || e instanceof EditError) return text(e.message, true); if (e instanceof FsError || (e as any)?.code) return text(fsError(e).message, true); throw e; }
   };
   const ADDR = { type: "string", description: `an address: ${"<host>"}:~/path (under the home folder) or ${"<host>"}:/path` };

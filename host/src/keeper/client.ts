@@ -43,7 +43,7 @@ export type Options = {
   /** so much output is read at a time */
   piece?: number;
   /** tests: before and after each action */
-  at?(when: "before" | "after", a: Act): void;
+  at?(when: "before" | "after", a: Act, name: string): void;
   keeperOptions?: string[];
   /** One program and never another (run.ts): once it's over, but for one that never started, its folder goes and `done` is
    *  called, whatever wasn't given. `asked`: how an order to end it is carried out (default: all that has its mark is
@@ -59,13 +59,15 @@ const NO_ANSWER = new Set<Act["a"]>(["hello", "write", "kept", "hangup", "ask", 
 
 const ANOTHER = "it's of another host's folder, and is left alone";
 
-type Child = { gen: number; gone: boolean; why: NoStart; told: boolean };
+type Child = { gen: number; gone: boolean; why: NoStart; told: boolean; /** ends it, and its group */ end?(): void };
 
 export function keep(o: Options) {
   let s: Side = begin(o.log, o.epoch, o.floors ?? NO_FLOORS, o.cut), sock: Socket | null = null, release: (() => void) | null = null, over = false, running = false, last = "";
   for (const e of o.log) if (e.t === "over") last = e.how;
   /** the keeper this process started last: whether it's gone, and why it didn't begin */
   let child: Child | null = null;
+  /** the marks of those that never began, and were ended */
+  const late = new Set<string>();
   const queue: Event[] = [], dir = (gen: number) => join(o.root, `${o.name}.${gen}`), tell = o.tell ?? (() => {});
   const hear = (e: Event) => { queue.push(e); go(); };
   function go() {
@@ -75,7 +77,7 @@ export function keep(o: Options) {
       for (let e; !over && (e = queue.shift()); ) {
         const [next, acts] = step(s, e);
         s = next;
-        for (const a of acts) { o.at?.("before", a); try { act(a); } catch (e) { trouble(a, e as Error); } o.at?.("after", a); }
+        for (const a of acts) { o.at?.("before", a, o.name); try { act(a); } catch (e) { trouble(a, e as Error); } o.at?.("after", a, o.name); }
       }
     } finally { running = false; }
     if (o.one && !over && !s.wait && s.folder === null && (o.one.dropped() || last && !NEVER_BEGAN.has(last))) finish();
@@ -135,6 +137,7 @@ export function keep(o: Options) {
             let said = ""; try { said = readFileSync(join(d, "start"), "utf8").slice(0, 2000); } catch {}
             me.why = noProgram(o.keeper, !!cgroup, { exit: sig ?? String(code), said }); me.gone = true;
           });
+          me.end = () => { if (!me.gone && c.pid) try { process.kill(-c.pid, "SIGKILL"); } catch {} };
           c.unref();
         } catch (e) { if (!o.one) throw e; return no(noProgram(o.keeper, !!cgroup, { e })); } finally { closeSync(said); }
         return hear({ e: "spawned" });
@@ -180,6 +183,10 @@ export function keep(o: Options) {
         return;
       }
       case "remove": {
+        // (one that never began may hang where it is, and starts nothing any more: it's ended first)
+        const d = dir(a.gen), of = about(a.gen); let never = false; try { never = readFileSync(join(d, "began"), "utf8").startsWith("void"); } catch {}
+        if (never && of.mark && child?.gen === a.gen) child.end?.();
+        if (never && of.mark && !late.has(of.mark)) { late.add(of.mark); return void endLate(o.keeper, of.mark, of.cgroup).then(() => { if (!over) try { act(a); } catch (e) { trouble(a, e as Error); } }); }
         const other = takeAway(dir(a.gen), join(o.root, `left-${o.name}.${a.gen}-${randomBytes(3).toString("hex")}`));
         if (other) tell(`${o.name}: what isn't a keeper's stays, in ${other}`);
         return hear({ e: "removed" });
@@ -238,6 +245,11 @@ export function keep(o: Options) {
     leave() { over = true; sock?.destroy(); release?.(); release = null; },
   };
 }
+
+/** What was started as a keeper and never began, and all of it: by this host itself, as it may be that program that hangs.
+ *  (Where a host can't look for it, by the keeper's, if that does it in time) */
+const endLate = (keeper: string, mark: string, cgroup: string | null): Promise<unknown> => process.platform === "linux" ? endMarked(`SB_KEEPER=${mark}`, cgroup)
+  : new Promise((r) => { try { const c = run(keeper, ["end", `SB_KEEPER=${mark}`], { stdio: "ignore", timeout: 5000, killSignal: "SIGKILL" }); c.on("exit", r); c.on("error", r); } catch { r(null); } });
 
 /** An agent's folder goes, file by file, and only what's known there; with anything else in it, it's put `aside` and named. */
 function takeAway(dir: string, aside: string): string | null {

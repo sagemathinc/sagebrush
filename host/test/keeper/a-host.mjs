@@ -5,11 +5,13 @@
 // side (keeper/side.ts): before it and after.
 //   OWN=1: its Claude Code is one it installed itself, so that its version is known
 //   LATE=1: every turn waits a moment for its program, as one that's being installed does (agents/prepare.ts)
+// What has to be on the disk itself before something else is done, and isn't, goes to $DIR.early, a line each: a message's number
+// in its agent's journal, before it's sent; what the conversation's log has of the agent's output, before the keeper gives that up.
 //   BREAK=n: the keeper's program is gone from its n-th step on (moved aside: the suite puts it back); FAULT=file: while it is there, what gives an agent a unit of its own fails
-import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync, writeSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, statSync, writeFileSync, writeSync } from "node:fs";
 import { createInterface } from "node:readline";
 import { dirname, join } from "node:path";
-import { S, step } from "../fs-that-dies.mjs";
+import { S, step, whole } from "../fs-that-dies.mjs";
 
 const here = new URL("../", import.meta.url).pathname, src = join(here, "../src/"), { DIR, KEEPER, DIE, HALF, COUNT, SOFT, UNIT, BREAK, FAULT, FLOORS, KEEPER_V, LATE, OWN } = process.env;
 S.paths = new RegExp(`^${DIR}/(chats|run)/`);
@@ -24,10 +26,18 @@ if (OWN) {
   const { version, platforms } = JSON.parse(readFileSync(join(src, "agents/pins.json"), "utf8")).claude, bin = join(DIR, "agents", `claude-${version}`, platforms[`${process.platform}-${process.arch}`].bin);
   if (!existsSync(bin)) { mkdirSync(dirname(bin), { recursive: true }); writeFileSync(bin, `#!/bin/sh\nexec '${stub("claude")}' "$@"\n`, { mode: 0o755 }); }
 }
+const early = (when, a, name) => {
+  if (when === "before" && a.a === "write") { const f = join(DIR, "run", `${name}.log`), b = readFileSync(f), at = b.lastIndexOf('{"t":"send"'); if (at < 0 || b.indexOf(10, at) + 1 > (whole.get(f) ?? 0)) appendFileSync(`${DIR}.early`, `${name}: message ${a.n} is sent, and its number isn't on the disk\n`); }
+  if (when === "after" && a.a === "kept") {
+    appendFileSync(`${DIR}.kept`, `${a.to}\n`);
+    const d = join(DIR, "chats", name.replace(/(_fresh)?-\d+$/, "")), files = [join(d, "live.jsonl"), ...readdirSync(join(d, "chunks")).map((x) => join(d, "chunks", x)), join(DIR, "run", `${name}.log`)];
+    for (const f of files) if (existsSync(f) && statSync(f).size > (whole.get(f) ?? 0)) appendFileSync(`${DIR}.early`, `${name}: output up to ${a.to} is given up, and ${f.slice(DIR.length)} isn't on the disk\n`);
+  }
+};
 const H = startHost({
   dir: DIR, name: "kept", work: `${DIR}-w`, port: 0, origins: [], site: "https://sagebrush.space/", given: { ...(OWN ? {} : { claude: process.env.CLAUDE ?? stub("claude") }), codex: stub("codex") },
   log: (l) => appendFileSync(`${DIR}.log`, `${process.pid} ${new Date().toISOString().slice(11, 23)} ${l}\n`),
-  ...(KEEPER ? { keepers: { ...(FLOORS ? { floors: JSON.parse(FLOORS) } : {}), ...(KEEPER_V ? { version: Number(KEEPER_V) } : {}), program: KEEPER, unit: noUnit ?? share?.unit, share, at: () => step() } } : {}),
+  ...(KEEPER ? { keepers: { ...(FLOORS ? { floors: JSON.parse(FLOORS) } : {}), ...(KEEPER_V ? { version: Number(KEEPER_V) } : {}), program: KEEPER, unit: noUnit ?? share?.unit, share, at: (when, a, name) => { early(when, a, name); step(); } } } : {}),
 });
 if (LATE) H.chats.o.prepare = () => () => Bun.sleep(100);
 const all = (chat) => H.chats.get(chat).after(0, 1e9);

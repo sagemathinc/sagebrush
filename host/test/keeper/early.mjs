@@ -52,6 +52,7 @@ async function run(name, kills) {
   ok((await w.do("programs", { chat }))[0] === pid, "the next turn is the same program's");
   const last = await page();
   ok(w.asked().length === 3, "its agent had each message once", w.asked());
+  ok(!w.early().length, "a message's number was on the disk itself before each was sent", w.early());
   await w.leave(); endAll(KEEPER, w.dir);
   return shown(last.events);
 }
@@ -61,6 +62,21 @@ const once = await run("killed", 1); rmSync(join(home, "gate-one"), { force: tru
 const twice = await run("killed2", 2);
 ok(!differ(once, plain), "from its beginning to its end, what the page shows is what it shows without a kill", differ(once, plain));
 ok(!differ(twice, plain), "…and killed twice", differ(twice, plain));
+{
+  // a sensor's fresh run, a session of its own, is still at it: its tools' key is its conversation's, good after the host's
+  // death too, and ends with it
+  const w = world(home, "fresh", KEEPER, { STUB_HOLD: join(home, "hold") }); writeFileSync(join(home, "hold"), "disk at 91%");
+  await w.up();
+  const chat = await w.do("create", { mode: "default" }), run = join(w.dir, "run"), agents = () => readdirSync(run).filter((n) => /_fresh-\d+\.\d+$/.test(n)), keys = () => JSON.parse(readFileSync(join(w.dir, "state", "tool-keys.json"), "utf8")).data.keys.filter((k) => k.chat === chat).map((k) => k.hash);
+  await w.do("wake", { chat, id: "w1", text: "disk at 91%", fresh: { sensor: "s01234567", title: "disk", instructions: "Look at it." } });
+  await until(() => existsSync(run) && agents().length && existsSync(join(run, agents()[0], "agent")) && w.asked().length); const before = keys(), pid = readFileSync(join(run, agents()[0], "agent"), "utf8");
+  await w.kill(); await nap(200); await w.up(); await nap(300);
+  ok(before.length === 1 && keys().join() === before.join() && readFileSync(join(run, agents()[0], "agent"), "utf8") === pid, "a sensor's fresh run goes on over the host's death, and has its tools", [before, keys(), agents()]);
+  writeFileSync(join(home, "hold"), "-none-");
+  await until(async () => !(await w.do("page", { chat })).running); await until(() => !keys().length, 10_000).catch(() => {});
+  ok(!keys().length && !agents().length, "…and with it its key ends", [keys(), agents()]);
+  await w.leave(); endAll(KEEPER, w.dir);
+}
 if (bad) console.log(home); else rmSync(home, { recursive: true, force: true });
 console.log(bad ? `${bad} wrong` : "all right");
 process.exit(bad ? 1 : 0);

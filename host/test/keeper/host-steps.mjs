@@ -103,7 +103,7 @@ async function life(scene, name, die, half, gone = 0) {
   const asked = w.asked();
   await up();
   // (nothing is in there but what this start knows: a journal has its beginning, and its folder)
-  const odd = w.left().filter((f) => f.endsWith(".log") && !readFileSync(join(w.dir, "run", f), "utf8").startsWith('{"t":"head"') || /^left-/.test(f)).concat([...stray]);
+  const odd = w.left().filter((f) => f.endsWith(".log") && !readFileSync(join(w.dir, "run", f), "utf8").startsWith('{"t":"head"') || /^left-/.test(f)).concat([...stray], w.early());
   await w.leave();
   endAll(KEEPER, w.dir);
   return { shown: shown(p.events).map((x) => JSON.parse(JSON.stringify(x).replaceAll(`gate-${name}`, "GATE").replaceAll(own ?? "\0", "KEEPER").replace(/own-[0-9a-f-]{36}/g, "own").replace(/"lost-\d+"/g, '"lost"').replace(MINUTE, "THEN"))), asked: asked.map((x) => x.replaceAll(`gate-${name}`, "GATE").replace(MINUTE, "THEN")), steps, starts, odd, w };
@@ -128,7 +128,7 @@ for (const [what, scene] of Object.entries(SCENES)) {
       let why = null, w = null;
       try { const r = await life(scene, name, die, half, gone); w = r.w; const d = gone ? null : differ(r.shown, plain.shown); if (d) why = { shows: d }; else if (r.odd.length) why = { odd: r.odd }; else if (gone ? r.asked.join("\n\n") !== plain.asked.join("\n\n") : JSON.stringify(r.asked) !== JSON.stringify(plain.asked)) why = { asked: r.asked, was: plain.asked }; }
       catch (e) { why = { error: String(e.message).slice(0, 300) }; }
-      if (why) { wrong.push([name, why]); if (wrong.length <= 12) console.log(`FAIL ${name} ${JSON.stringify(why).slice(0, 900)}`); } else for (const x of [name, ...["-home", "-w", ".log", ".stub", ".stub.told", ".stub.runs", ".req", ".sb-keeper"].map((x) => name + x)]) rmSync(join(home, x), { recursive: true, force: true });
+      if (why) { wrong.push([name, why]); if (wrong.length <= 12) console.log(`FAIL ${name} ${JSON.stringify(why).slice(0, 900)}`); } else for (const x of [name, ...["-home", "-w", ".log", ".stub", ".stub.told", ".stub.runs", ".req", ".sb-keeper", ".early", ".kept"].map((x) => name + x)]) rmSync(join(home, x), { recursive: true, force: true });
     }
   }));
   bad += wrong.length;

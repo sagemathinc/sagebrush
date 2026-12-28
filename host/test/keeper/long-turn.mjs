@@ -2,7 +2,7 @@
 // turn's output (words in small pieces, a command with 20 KB of output after each 40) and is still in it as the host is
 // killed. All that is read again as the next one starts. Numbers, and that nothing is missing or there twice.
 //   KEEPER=<sb-keeper> bun host/test/keeper/long-turn.mjs [MB...]
-import { mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { endAll, nap, until, world } from "./host-kit.mjs";
@@ -51,7 +51,9 @@ try {
     await w.kill();
     const t1 = Date.now(); await w.up(env); const up = Date.now() - t1; await w.do("steps"); const answers = Date.now() - t1, upMB = most(w.pid);
     writeFileSync(gate, ""); await until(async () => !(await w.do("size", { chat })).running, 60_000);
-    const p = await w.do("page", { chat }), got = words(p), right = got.n === all && !got.wrong;
+    // (its keeper gives its copy up only once the conversation's log, and the journal, are on the disk itself)
+    const gaveUp = mb < 2 || await until(() => existsSync(`${w.dir}.kept`), 20_000).catch(() => false), early = w.early();
+    const p = await w.do("page", { chat }), got = { ...words(p), gaveUp, early }, right = got.n === all && !got.wrong && gaveUp && !early.length;
     if (!right) bad++;
     console.log(`${right ? "ok  " : "FAIL"} ${JSON.stringify({ mb, words: all, live_s: live / 1000, live_mb: liveMB, start_s: up / 1000, answers_s: answers / 1000, start_mb: upMB, chat_mb: Math.round(under(join(w.dir, "chats")) / 1e6), ...(right ? {} : got) })}`);
     await w.leave(); endAll(KEEPER, w.dir); await nap(300); rmSync(w.dir, { recursive: true, force: true });

@@ -222,6 +222,17 @@ export class ConversationLog {
     return e;
   }
 
+  /** The files whose events are on the disk itself. */
+  private safe = new Set<string>();
+  /** All its events so far are on the disk itself when this returns: what they were made from may go. */
+  sync() {
+    const put = (path: string) => { const fd = openSync(path, "r"); try { fsyncSync(fd); } finally { closeSync(fd); } }, lf = join(this.dir, "live.jsonl");
+    for (const { file } of this.chunks) if (!this.safe.has(file)) { put(file); this.safe.add(file); }
+    if (existsSync(lf)) put(lf);
+    // (some file systems refuse that for a folder)
+    for (const d of [join(this.dir, "chunks"), this.dir]) try { put(d); } catch {}
+  }
+
   /** The live events become a closed chunk (at a turn's end, and every CHUNK_EVENTS events). Once the chunk is in
    *  place its events are closed, whatever follows: emptying live.jsonl and writing the meta are tried, and a reader
    *  of the folder skips what a chunk already holds. */

@@ -41,7 +41,7 @@ async function direct() {
   const { found, openKeepers, Run } = await import("../../src/keeper/run.ts"), root = join(home, "d", "run"), heard = [];
   mkdirSync(join(home, "d", "work"), { recursive: true });
   const open = () => openKeepers({ root, keeper: KEEPER, hostVersion: "check", log: (l) => console.log(`     ${l}`) });
-  const drives = (r) => { r.drive({ env: () => ({ ...process.env }), before() {}, line: (t) => heard.push(t), input() {}, rest: () => null, over(how) { heard.push(`over ${JSON.stringify(how)}`); } }); r.start(); return r; };
+  const drives = (r) => { r.drive({ env: () => ({ ...process.env }), before() {}, line: (t) => heard.push(t), input() {}, rest: () => null, sync() {}, over(how) { heard.push(`over ${JSON.stringify(how)}`); } }); r.start(); return r; };
   const asks = async (r, id) => { r.write(`${JSON.stringify({ type: "control_request", request_id: id, request: { subtype: "get_settings" } })}\n`); return until(() => heard.find((l) => l.startsWith("over") || l.includes(`"${id}"`)), 60_000, `its answer ${id}`); };
   const good = (a) => { try { return JSON.parse(a).response.subtype === "success"; } catch { return false; } };
   const one = drives(new Run(open(), { key: "check", n: 1, program: "claude", version: null, argv: [CLAUDE, "-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose", "--include-partial-messages", "--session-id", crypto.randomUUID()], cwd: join(home, "d", "work"), data: {} }));

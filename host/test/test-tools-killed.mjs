@@ -53,10 +53,8 @@ const DOES = {
   send_message: { args: (w) => ({ to: "@two", text: w }), times: async (H, w, { b }) => new Set((await H.do("log", { chat: b })).filter((e) => e.method === "chat.message" && e.text === w).map((e) => e.id)).size, said: /@two/ },
   board_post: { args: (w) => ({ title: w, text: `what ${w} says` }), times: async (H, w) => count(await H.do("threads"), (t) => t.title === w && t.posts.length === 1), said: /^Posted as (\S+)\./ },
   board_reply: { before: (H, w, { b }) => H.do("tool", { chat: b, name: "board_post", args: { title: `about ${w}`, text: "tell me" } }).then((t) => /^Posted as (\S+)\./.exec(t)[1]), args: (w, thread) => ({ thread, text: w }), times: async (H, w) => count((await H.do("threads")).flatMap((t) => t.posts), (p) => p.text === w), said: /^Posted in \S+ as \S+\./ },
-  board_claim: { before: (H, w, { b }) => H.do("tool", { chat: b, name: "board_post", args: { title: w, text: "do this" } }).then((t) => /^Posted as (\S+)\./.exec(t)[1]), args: (w, thread) => ({ thread }), times: async (H, w, { a }) => count(await H.do("threads"), (t) => t.title === w && t.claim?.by.conversation === a), said: /^It's yours until/ },
   board_done: { before: (H, w, { a }) => H.do("tool", { chat: a, name: "board_post", args: { title: w, text: "I do this" } }).then((t) => /^Posted as (\S+)\./.exec(t)[1]), args: (w, thread) => ({ thread, result: `done: ${w}` }), times: async (H, w) => count((await H.do("threads")).filter((t) => t.done).flatMap((t) => t.posts), (p) => p.text === `done: ${w}`), said: /is done\./ },
   memory_write: { args: (w) => ({ kind: "fact", description: w, body: `the body of ${w}` }), times: async (H, w) => count(await H.do("notes"), (n) => n.description === w), said: /^Kept as c/ },
-  memory_archive: { before: (H, w, { a }) => H.do("tool", { chat: a, name: "memory_write", args: { kind: "fact", description: w, body: "x" } }).then((t) => /^Kept as (\S+) /.exec(t)[1]), args: (w, id) => ({ id }), times: async (H, w) => count(await H.do("notes"), (n) => n.description === w && n.archived), said: /^Archived / },
   ask_person: { args: (w) => ({ question: w }), times: async (H, w, { a }) => count(await H.do("log", { chat: a }), (e) => JSON.stringify(e).includes(`"${w}"`) && /ask|question/.test(e.method + (e.event?.type ?? ""))), said: /q\d+/ },
 };
 for (const tool of Object.keys(DOES)) await part(tool, async () => {
@@ -89,7 +87,8 @@ await part("what isn't known", async () => {
   const home = tempHome(), H = await hostAt(home), { a } = await twoAgents(H), A = agentWith(await H.do("key", { chat: a })), work = `${H.dir}-w`;
   mkdirSync(work, { recursive: true });
   // (a file tool, whose doing twice could undo what another did between)
-  // (its first call: a folder, that it began in two steps, and then its answer)
+  // (a call: its folder, that it began in two steps, and then its answer; the first one makes calls/ besides)
+  await A.call("write", { path: `studio:${join(work, "f.txt")}`, content: "x" });
   await H.do("die", { at: 4 });
   const r = await A.call("write", { path: `studio:${join(work, "g.txt")}`, content: "x" });
   ok(r.isError && /isn't known whether it was done/.test(r.text) && existsSync(join(work, "g.txt")) && H.kills === 1, "a tool that goes by no id, and its host was killed in it: not done again, and its agent is told to look", r);

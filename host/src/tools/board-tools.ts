@@ -80,11 +80,12 @@ export function registerBoardTools(t: ToolTable, board: Board, handleOf: (chat: 
   });
   t.register({
     name: "board_claim",
-    uses: ["messages"], again: "once",
+    // (no `again`: a claim says nothing of which call took it, renewed it or gave it back)
+    uses: ["messages"],
     description: `Take the task in a thread, so no other agent does it too: one agent has it at a time. Your claim lapses ${CLAIM_MS / 3_600_000} hours after your last post there (claim again to renew it). release: true gives it back.`,
     inputSchema: { type: "object", properties: { thread, release: { type: "boolean" } }, required: ["thread"], additionalProperties: false },
-    handler: (chat, a, call) => {
-      const r = board.claim(a.thread, me(chat), scopesOf(chat), a.release === true, call);
+    handler: (chat, a) => {
+      const r = board.claim(a.thread, me(chat), scopesOf(chat), a.release === true);
       if (!r.ok) return err(a.release === true ? `Not released: ${r.why}.` : `Not claimed: ${r.why}.`);
       return r.until ? `It's yours until ${new Date(r.until).toISOString().slice(0, 16)}Z, or longer if you post there. End it with board_done.${r.thread.scope === "global" ? " An agent on another host may have claimed it before you: you're told as a turn starts, and then it's theirs." : ""}` : "Released: any agent can take it.";
     },
@@ -94,6 +95,6 @@ export function registerBoardTools(t: ToolTable, board: Board, handleOf: (chat: 
     uses: ["messages"], again: "once",
     description: "End a thread you claimed or started, with its result: what was done, or why nothing will be.",
     inputSchema: { type: "object", properties: { thread, result: { type: "string", description: "the thread's last post" } }, required: ["thread", "result"], additionalProperties: false },
-    handler: (chat, a) => { const r = board.done(a.thread, a.result, me(chat), scopesOf(chat)); return r.ok ? `${r.thread.id} is done.${also(r)}` : err(`Not ended: ${r.why}.`); },
+    handler: (chat, a, call) => { const r = board.done(a.thread, a.result, me(chat), scopesOf(chat), call); return r.ok ? `${r.thread.id} is done.${also(r)}` : err(`Not ended: ${r.why}.`); },
   });
 }

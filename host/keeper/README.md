@@ -46,7 +46,8 @@ With nobody connected it keeps 4 GB on disk at most, then the agent waits for a 
   left whose output it could go on with.
 - **What a power cut must not lose is in the chat's log, and the host syncs it there**: a person's message before it's
   said to be sent; that message n of this agent is this one, before it goes to the keeper; an order to end it; and all
-  output before the keeper is told `kept`, as the log is the only one that has it then.
+  output before the keeper is told `kept`, as the log is the only one that has it then. On a server's disk that takes 1 ms
+  for each message, and 20 to 30 ms for each 8 MB of output (`early.mjs` and `long-turn.mjs` fail if it isn't done).
 - **So after a power cut:** the last seconds of output may be missing in the chat. The turn is cut off and says so, as
   after any end of a host without keepers, and the next one goes on in the same session (`host/src/chats/chats.ts` says which
   messages are given again). That session is the provider's file, which nobody syncs: what it lost of its last seconds, the
@@ -58,7 +59,15 @@ tries three times, 2 and 4 seconds apart, each with its reason in the host's log
 host's own end. Then the turn ends: the chat says what is wrong and what to do (`host/src/keeper/nostart.ts`), and Try again
 gives the message, which nobody had. Stop ends the tries at any moment. Without a unit of its own a keeper would end with the
 host's service, so where systemd-run fails it isn't started without one; the log says that too. Where the program is gone when
-an agent's leftovers are to be ended, a Linux host does that itself (`end.ts`); on a Mac that waits until it's back.
+an agent's leftovers are to be ended, a Linux host does that itself (`end.ts`); on a Mac that waits until it's back. What was
+started and never began is ended too, before its folder goes.
+
+## Switched off again
+A host that starts without `--keepers=on` ends the agents that run on, and takes away what was written down for them. If one
+may still run and can't be ended it says so and doesn't start: that conversation would get a second agent. It takes away only
+what is a host's by what it says itself: an agent's folder whose `about` names this host's folder; and in `run/` and `calls/`,
+only where the mark `.sagebrush-keepers` is, which a host with keepers writes there first, a file whose contents are those of
+its name (`host/src/keeper/whose.ts`). Without that mark it touches nothing else there. An uninstall does the same.
 
 ## At a release
 `host/src/keeper/floors.ts` says which keepers and which Claude Code this release lets go on. An update alone ends nothing: an

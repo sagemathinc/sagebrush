@@ -21,7 +21,7 @@
 // again from the last "rest" on, and what has a place that's written down already isn't said, or written, a second time.
 // So there is no "it was said, but not noted": however a host ends, between any two writes, the next one goes on there.
 import { spawnSync } from "node:child_process";
-import { closeSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync, writeSync } from "node:fs";
+import { closeSync, existsSync, fsyncSync, mkdirSync, openSync, readdirSync, readFileSync, renameSync, rmSync, writeSync } from "node:fs";
 import { constants } from "node:os";
 import { join } from "node:path";
 import { bootNow } from "./boot.ts";
@@ -31,7 +31,7 @@ import { CantBegin, noFolder, noStartLog, TRIES, type NoStart } from "./nostart.
 import type { AgentsShare } from "../share.ts";
 import { KEEPER_VERSION } from "./floors.ts";
 import { standing, type Entry, type Floors } from "./side.ts";
-import { aboutOf } from "./whose.ts";
+import { aboutOf, begins, isRunFile, markRun, nameFor } from "./whose.ts";
 
 /** Where in what a program's driver does: which run of the conversation's, the end of the last line it was given, how many since. */
 export type Place = [run: number, end: number, n: number];
@@ -56,15 +56,17 @@ export type Driver = {
   rest(): Record<string, unknown> | null;
   /** it's over: its exit code, or its signal, and the end of its error output; never: it couldn't be started, and so was given nothing */
   over(how: Over): void;
+  /** All that came of its lines so far is on the disk itself: the keeper gives up its own copy of them next. Throws if not. */
+  sync(): void;
   /** its journal can't be written: said once for as long as it lasts */
   trouble?(why: string): void;
 };
 
 export type Over = { code: number | null; signal: string | null; err: string; never?: NoStart };
 
-const LOG = /^(.+)-(\d+)\.log$/, plain = (key: string) => key.replace(/[^A-Za-z0-9]/g, "_"), SMALL = 4 << 20;
+const LOG = /^(.+)-(\d+)\.log$/, SMALL = 4 << 20;
 const signals = Object.fromEntries(Object.entries(constants.signals).map(([k, n]) => [String(n), k]));
-const file = (k: Keepers, h: Pick<Head, "key" | "n">) => join(k.root, `${plain(h.key)}-${h.n}.log`);
+const file = (k: Keepers, h: Pick<Head, "key" | "n">) => join(k.root, `${nameFor(h.key, h.n)}.log`);
 
 /** The runs that are written down, each conversation's in their order. */
 export function found(k: Keepers): Run[] {
@@ -77,7 +79,7 @@ export function found(k: Keepers): Run[] {
     }
     catch (e) {
       // (a beginning that was cut off: nothing was started yet. Anything else isn't a journal, and is left alone)
-      let ours = false; try { ours = '{"t":"head"'.startsWith(readFileSync(join(k.root, f), "utf8").slice(0, 11)); } catch {}
+      const ours = begins(join(k.root, f), 1) !== "" && isRunFile(f, join(k.root, f)) && !readFileSync(join(k.root, f)).includes(10);
       k.log?.(`[keepers] ${f} ${ours ? "was cut off as it began" : "isn't a journal"} (${(e as Error).message})`);
       if (ours) rmSync(join(k.root, f), { force: true });
     }
@@ -141,7 +143,7 @@ export class Run {
       this.head = { ...from, boot: bootNow(), at: Date.now() };
       this.replayed = true; this.low = null;
       this.last = [this.head.n, 0, -1];
-      try { mkdirSync(k.root, { recursive: true, mode: 0o700 }); this.put([{ t: "head", head: this.head }]); }
+      try { mkdirSync(k.root, { recursive: true, mode: 0o700 }); markRun(k.root); this.put([{ t: "head", head: this.head }]); }
       catch (e) { throw new CantBegin(noFolder(k.root, e), e); }
       return;
     }
@@ -175,7 +177,7 @@ export class Run {
   /** Whether anyone goes on with it. */
   get driven() { return this.d !== null; }
   get key() { return this.head.key; }
-  get name() { return `${plain(this.head.key)}-${this.head.n}`; }
+  get name() { return nameFor(this.head.key, this.head.n); }
   /** The computer was started anew since: nothing of it runs any more, and its last writes may be lost. */
   get old() { return this.head.boot !== bootNow(); }
   /** Whether this release lets it go on: "now", it's to end at once; "replace", once its turn is over. As it was when this
@@ -192,24 +194,39 @@ export class Run {
   get reached(): Place { return this.last; }
 
   // ---- the journal
-  private put(rows: (Row | Want)[]) {
+  private put(rows: (Row | Want)[], sync = false) {
     if (this.left) return;
     if (this.owed.length) this.pay();
-    this.write1(rows);
+    this.write1(rows, sync);
   }
   /** What the driver wrote and the journal couldn't take: nothing else goes there before it. */
   private owed: Want[] = [];
   private pay() { for (let w; (w = this.owed[0]); this.give(w)) { this.write1([w]); this.owed.shift(); } }
   private give(w: Want) { this.texts.set(w.id, w.text); this.entries.push({ t: "want", id: w.id }); this.side?.want(w.id); }
-  private write1(rows: (Row | Want)[]) {
-    const f = file(this.k, this.head), b = Buffer.from(rows.map((r) => JSON.stringify(r) + "\n").join(""));
-    const back = () => { const all = existsSync(f) ? readFileSync(f) : Buffer.alloc(0); if (all.length <= this.bytes) return; writeFileSync(`${f}.part`, all.subarray(0, this.bytes), { mode: 0o600 }); renameSync(`${f}.part`, f); };
-    if (!this.checked) { back(); this.checked = true; }
-    this.fd ??= openSync(f, "a", 0o600);
-    try { for (let at = 0; at < b.length;) at += writeSync(this.fd, b, at, b.length - at); }
+  /** its file's entry in the folder is on the disk itself */
+  private entered = false;
+  /** What's after its last whole line goes. */
+  private back() { const f = file(this.k, this.head), all = existsSync(f) ? readFileSync(f) : Buffer.alloc(0); if (all.length > this.bytes) this.replace(all.subarray(0, this.bytes)); }
+  private open(): number { if (!this.checked) { this.back(); this.checked = true; } return (this.fd ??= openSync(file(this.k, this.head), "a", 0o600)); }
+  /** All that's in it is on the disk itself, as it is now. */
+  private synced() {
+    fsyncSync(this.open());
+    // (some file systems refuse that for a folder)
+    if (!this.entered) try { const d = openSync(this.k.root, "r"); try { fsyncSync(d); } finally { closeSync(d); } } catch {}
+    this.entered = true;
+  }
+  /** Another in its place, whole on the disk before it's that. */
+  private replace(b: Uint8Array) {
+    const f = file(this.k, this.head), fd = openSync(`${f}.part`, "w", 0o600);
+    try { for (let at = 0; at < b.length;) at += writeSync(fd, b, at, b.length - at); fsyncSync(fd); } finally { closeSync(fd); }
+    renameSync(`${f}.part`, f); this.entered = false;
+  }
+  private write1(rows: (Row | Want)[], sync = false) {
+    const b = Buffer.from(rows.map((r) => JSON.stringify(r) + "\n").join("")), fd = this.open();
+    try { for (let at = 0; at < b.length;) at += writeSync(fd, b, at, b.length - at); if (sync) this.synced(); }
     catch (e) {
       // (nothing of it stays, or the next would run into it)
-      try { closeSync(this.fd); this.fd = null; this.checked = false; back(); this.checked = true; } catch {}
+      try { closeSync(fd); this.fd = null; this.checked = false; this.back(); this.checked = true; } catch {}
       throw e;
     }
     this.bytes += b.length;
@@ -305,7 +322,7 @@ export class Run {
     const f = file(this.k, this.head), rows = readRows(f).rows, from = rows.findLastIndex((r) => r.t === "rest");
     const kept = rows.filter((r, i) => i >= from || !["rest", "in", "time", "did"].includes(r.t)).map((r) => ((r as { t: string }).t === "want" && !this.texts.has((r as unknown as Want).id) ? { ...r, text: "" } : r));
     const b = Buffer.from(kept.map((r) => JSON.stringify(r) + "\n").join(""));
-    writeFileSync(`${f}.part`, b, { mode: 0o600 }); renameSync(`${f}.part`, f);
+    this.replace(b);
     if (this.fd !== null) closeSync(this.fd);
     this.fd = null; this.bytes = b.length;
   }
@@ -361,7 +378,7 @@ export class Run {
   /** Nobody goes on with it: it ends, and nothing is made of what it said. Its process is gone as this returns: what it was
    *  given is looked up in its own record next, and that's to stay as it is. */
   discard() {
-    this.d = { env: () => ({}), before() {}, line() {}, input() {}, rest: () => null, over() {} };
+    this.d = { env: () => ({}), before() {}, line() {}, input() {}, rest: () => null, over() {}, sync() {} };
     this.replayed = true; this.end = Number.MAX_SAFE_INTEGER;
     this.stop();
     if (!this.ended && !this.left && !this.others && !this.old && this.endIt(this.dir()))
@@ -379,9 +396,10 @@ export class Run {
     const { log: _, floors: _f, ...k } = this.k;
     this.side = keep({
       ...k, name: this.name, log: [...this.entries], tell: (s) => this.k.log?.(`[keepers] ${s}`),
-      append: (e) => this.append(e), sync: () => {},
+      append: (e, sync) => this.append(e, sync), sync: () => { this.synced(); this.d!.sync(); },
       program: () => { const env = this.d!.env(); return { argv: this.k.share?.program(this.head.argv, env, this.head.cwd) ?? this.head.argv, cwd: this.head.cwd, env, about: { program: this.head.program, version: this.head.version } }; },
-      message: (id) => Buffer.from(this.texts.get(id) ?? ""), line: (text) => ({ text }),
+      // (what a host before this one wrote there last may not be on the disk yet)
+      message: (id) => { if (!this.entered) this.synced(); return Buffer.from(this.texts.get(id) ?? ""); }, line: (text) => ({ text }),
       // (nothing is given to another one by itself: that's its driver's to say. One that never began had none of it)
       session: (ids) => (this.side?.state().began === "void" ? [] : ids),
       one: { failed: (why, nobody) => this.failed(why, nobody), gaveUp: () => this.gaveUp, done: () => this.done(), dropped: () => this.dropped, asked: (dir) => this.endOne(dir), floor: () => this.floor, later: () => { const x = this.over; this.over = false; return x; } },
@@ -389,7 +407,7 @@ export class Run {
     this.side.start();
     if (this.dropped) this.stop();
   }
-  private append(e: Entry) {
+  private append(e: Entry, sync: boolean) {
     if (e.t === "line") {
       const rests = this.busy;
       this.feed(e.end, e.text);
@@ -403,7 +421,7 @@ export class Run {
     }
     if (e.t === "over" && !NEVER_BEGAN.has(e.how)) this.tell(e.how);
     // (of one that never began, and can't any more, there is nothing to know: without room for this it's as if it hadn't been)
-    if (e.t !== "want") try { this.put([e]); } catch (x) { if (!(this.nobody && e.t === "over" && NEVER_BEGAN.has(e.how))) throw x; }
+    if (e.t !== "want") try { this.put([e], sync); } catch (x) { if (!(this.nobody && e.t === "over" && NEVER_BEGAN.has(e.how))) throw x; }
     this.entries.push(e);
   }
   /** Its keeper couldn't be started. Noted, so that a host that ends meanwhile doesn't begin to count anew. */
@@ -505,7 +523,7 @@ const living = (keeper: string, path: string): number => { const x = who(keeper,
 
 /** This host's keepers: their folder, and this start's number. `at a time`: so many are ended and started again at once. */
 export function openKeepers(o: { root: string; keeper: string; hostVersion: string; keeperVersion?: number; floors?: Floors; unit?: Options["unit"]; share?: AgentsShare; stop?(): void; log?(line: string): void; at?: Options["at"]; keeperOptions?: string[] }, most = 4): Keepers {
-  mkdirSync(o.root, { recursive: true, mode: 0o700 });
+  mkdirSync(o.root, { recursive: true, mode: 0o700 }); markRun(o.root);
   const file = join(o.root, "epoch"), waiting: (() => void)[] = [];
   let epoch = nextEpoch(file), used = 0;
   const free = () => { const w = waiting.shift(); if (w) w(); else used--; };

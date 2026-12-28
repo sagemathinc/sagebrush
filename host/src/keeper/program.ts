@@ -7,8 +7,9 @@
 //     asked after (whose.ts).
 import { chmodSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { aboutOf, AGENT_FOLDER, dropEmpty, isAgentFile, isAgentFolder, isOf, isRealFolder, isRunFile, takeAway } from "./whose.ts";
+import { aboutOf, AGENT_FOLDER, dropEmpty, isAgentFile, isAgentFolder, isMarked, isOf, isRealFolder, isRunFile, takeAway } from "./whose.ts";
 import { bootNow } from "./boot.ts";
+import { endMarked } from "./end.ts";
 import { exeOf } from "../release/upgrade.ts";
 import { VERSION } from "../release/version.ts";
 
@@ -50,25 +51,32 @@ export function kept(dir: string): (Kept | null)[] {
   try { names = agentFolders(dir); } catch (e) { return (e as NodeJS.ErrnoException).code === "ENOENT" || !isRealFolder(runDir(dir)) ? [] : [null]; }
   return names.flatMap((name) => {
     const at = join(runDir(dir), name), a = aboutOf(at);
-    // (one that can't be read is the host's if all that's with it is)
-    if (!a) return a === null && readdirSync(at).every((f) => isAgentFile(f, join(at, f))) ? [null] : [];
+    // (one that can't be read is the host's if run/ is and all that's with it is)
+    if (!a) return a === null && isMarked(runDir(dir)) && readdirSync(at).every((f) => isAgentFile(f, join(at, f))) ? [null] : [];
     return isOf(a.of, dir) ? [{ name, host: a.host, mark: a.mark, cgroup: a.cgroup }] : [];
   });
 }
 /** Whether an agent of this folder's from before may still run: all but those whose keeper wrote that they ended, and those
  *  of an earlier start of the computer (by their journal: run.ts). */
-export function mayRun(dir: string): boolean {
-  const old = (name: string) => { try { const h = JSON.parse(readFileSync(join(runDir(dir), `${AGENT_FOLDER.exec(name)![1]}.log`), "utf8").split("\n", 1)[0]); return h.t === "head" && typeof h.head?.boot === "string" && h.head.boot !== bootNow(); } catch { return false; } };
-  return kept(dir).some((k) => !k || !existsSync(join(runDir(dir), k.name, "ended")) && !old(k.name));
+export const mayRun = (dir: string): boolean => kept(dir).some((k) => !k || runs(dir, k));
+function runs(dir: string, { name }: Kept): boolean {
+  const old = () => { try { const h = JSON.parse(readFileSync(join(runDir(dir), `${AGENT_FOLDER.exec(name)![1]}.log`), "utf8").split("\n", 1)[0]); return h.t === "head" && typeof h.head?.boot === "string" && h.head.boot !== bootNow(); } catch { return false; } };
+  return !existsSync(join(runDir(dir), name, "ended")) && !old();
 }
 /** The host's versions that agents under keepers were started by; null: it isn't known of all. */
 export function versionsInUse(dir: string): Set<string> | null { const l = kept(dir); return l.includes(null) ? null : new Set(l.map((k) => k!.host)); }
 
 /** Ends every agent under a keeper of this folder's, and all it started, by the system alone: none is asked. (An uninstall:
- *  they aren't the service's, so they don't end with it) How many there were, and of how many something still runs. */
-export async function endKept(dir: string, program: string): Promise<{ all: number; left: number }> {
-  const l = kept(dir), r = await Promise.all(l.map((k) => !!k?.mark && Bun.spawn([program, "end", `SB_KEEPER=${k.mark}`, ...(k.cgroup ? [k.cgroup] : [])], { stdin: "ignore", stdout: "ignore", stderr: "ignore" }).exited.then((code) => code === 0, () => false)));
-  return { all: l.length, left: r.filter((x) => !x).length };
+ *  they aren't the service's, so they don't end with it) How many there were, and of how many something still runs.
+ *  `program` null, or one that can't be run: a Linux host does it itself (end.ts). */
+export async function endKept(dir: string, program: string | null): Promise<{ all: number; left: (Kept | null)[] }> {
+  const l = kept(dir), r = await Promise.all(l.map(async (k) => {
+    if (!k?.mark) return false;
+    const of = `SB_KEEPER=${k.mark}`;
+    if (program) try { return (await Bun.spawn([program, "end", of, ...(k.cgroup ? [k.cgroup] : [])], { stdin: "ignore", stdout: "ignore", stderr: "ignore" }).exited) === 0; } catch {}
+    return endMarked(of, k.cgroup);
+  }));
+  return { all: l.length, left: l.filter((_, i) => !r[i]) };
 }
 /** What's written down of the agents `which` names goes, and nothing else that's in run/. */
 function forgetAgents(dir: string, which: (name: string) => boolean, log: (s: string) => void) {
@@ -80,7 +88,7 @@ function forgetAgents(dir: string, which: (name: string) => boolean, log: (s: st
 export function dropCopied(dir: string, log: (s: string) => void) {
   const run = runDir(dir);
   // (never through a link: that may be the other's own)
-  if (!isRealFolder(run)) return;
+  if (!isRealFolder(run) || !isMarked(run)) return;
   try {
     const its = agentFolders(dir).filter((n) => { const a = aboutOf(join(run, n)); return !!a && !isOf(a.of, dir); });
     if (!its.length) return;
@@ -91,14 +99,20 @@ export function dropCopied(dir: string, log: (s: string) => void) {
   } catch (e) { log(`[keepers] ${(e as Error).message}`); }
 }
 /** A host without keepers, on a folder of one that had them: their agents are ended, as they'd have been with that host, and
- *  what was written down for them goes. */
-export async function stopKept(dir: string, log: (s: string) => void) {
-  if (!existsSync(runDir(dir))) return;
+ *  what was written down for them goes. Never a word of it on a folder that no such host was on. Why this host can't start:
+ *  one may still run that can't be ended, and its conversation would get a second; null: it can. */
+export async function stopKept(dir: string, log: (s: string) => void): Promise<string | null> {
+  if (!existsSync(runDir(dir))) return null;
   dropCopied(dir, log);
-  const k = kept(dir).length ? await keeperProgram(dir) : null, r = !k ? { all: 0, left: 0 } : "program" in k ? await endKept(dir, k.program) : null;
-  if (!r || r.left) { log(`[keepers] agents that ran on without their host (--keepers) couldn't all be ended${k && "why" in k ? `: ${k.why}` : ""}; end them yourself, or start this host with --keepers=on`); return; }
+  const k = kept(dir).length ? await keeperProgram(dir) : null, r = k ? await endKept(dir, "program" in k ? k.program : null) : { all: 0, left: [] };
+  if (r.left.length) {
+    const said = `${r.left.length} of the agents that ran on without their host (--keepers) couldn't be ended${k && "why" in k ? `: ${k.why}` : ""}`;
+    if (r.left.some((x) => x && runs(dir, x))) return `${said}. End them yourself, or start this host with --keepers=on`;
+    log(`[keepers] ${said}: what's known of them stays`); return null;
+  }
   if (r.all) log(`[keepers] ${r.all} agent${r.all === 1 ? "" : "s"} that ran on without their host ${r.all === 1 ? "was" : "were"} ended: this start has no keepers (--keepers)`);
   const why = (e: string) => log(`[keepers] ${e}`);
-  if (!isRealFolder(runDir(dir))) return;
+  if (!isRealFolder(runDir(dir))) return null;
   try { forgetAgents(dir, (n) => isAgentFolder(n, join(runDir(dir), n)) || !!aboutOf(join(runDir(dir), n)), why); takeAway(runDir(dir), isRunFile, why); } catch (e) { why((e as Error).message); }
+  return null;
 }

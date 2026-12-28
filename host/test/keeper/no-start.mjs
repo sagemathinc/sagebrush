@@ -16,7 +16,7 @@ const WHY = {
   "it may not be run": { on: (x) => chmodSync(x.keeper, 0o600), off: (x) => chmodSync(x.keeper, 0o700), log: /the keeper's program didn't start: EACCES/, chat: /this host isn't allowed to run .*sb-keeper\. Allow it to, then try again\./ },
   "it isn't a program": { on: (x) => { renameSync(x.keeper, `${x.keeper}.gone`); writeFileSync(x.keeper, "\0\0\0\0", { mode: 0o700 }); }, off: (x) => renameSync(`${x.keeper}.gone`, x.keeper), log: /the keeper's program didn't start: ENOEXEC/, chat: /this host can't run .*sb-keeper \(ENOEXEC\)\. Install the host again, then try again\./ },
   "it ends at once": { on: (x) => { renameSync(x.keeper, `${x.keeper}.gone`); writeFileSync(x.keeper, "#!/bin/sh\necho no such thing here >&2\nexit 4\n", { mode: 0o700 }); }, off: (x) => renameSync(`${x.keeper}.gone`, x.keeper), log: /the keeper's program didn't start: .*no such thing here/, chat: /no such thing here\. Try again; if it stays like this, restart the host\./ },
-  "it never begins": { on: (x) => { renameSync(x.keeper, `${x.keeper}.gone`); writeFileSync(x.keeper, "#!/bin/sh\nexec sleep 60\n", { mode: 0o700 }); }, off: (x) => renameSync(`${x.keeper}.gone`, x.keeper), log: /its keeper didn't begin in time/, chat: /it didn't begin in time\. Its computer may be very busy: try again in a little while\./, slow: true },
+  "it never begins": { on: (x) => { renameSync(x.keeper, `${x.keeper}.gone`); writeFileSync(x.keeper, `#!/bin/sh\necho $$ >> '${x.keeper}.pids'\nexec sleep 60\n`, { mode: 0o700 }); }, off: (x) => renameSync(`${x.keeper}.gone`, x.keeper), log: /its keeper didn't begin in time/, chat: /it didn't begin in time\. Its computer may be very busy: try again in a little while\./, slow: true },
   "systemd-run fails": { on: (x) => writeFileSync(x.fault, ""), off: (x) => rmSync(x.fault, { force: true }), log: /systemd-run didn't start it \(without a unit of its own it would end with the host's service, so it isn't started that way\): Failed to connect to bus/, chat: /systemd on its computer didn't start it \(Failed to connect to bus.*\)\. Try again; if it stays like this, restart that computer\./ },
   "the disk is full": { on: (x) => x.w.do("noroom", { on: true }), off: (x) => x.w.do("noroom", { on: false }), log: /its folder can't be written: ENOSPC/, chat: /this host's disk is full\. Make some room on it, then try again\./ },
 };
@@ -28,6 +28,8 @@ for (const [what, W] of Object.entries(WHY)) {
   await w.up();
   const chat = await w.do("create", {}), page = () => w.do("page", { chat }), over = async (n, ms = 60_000) => until(async () => { const p = await page(); return !p.running && p.events.filter((e) => e.params.event?.type === "turn_finished").length >= n && p; }, ms, `turn ${n}`);
   const tries = () => (w.log().match(/couldn't be started \(\d of 3\)/g) ?? []).length, clean = () => until(() => !w.left().some((f) => f !== "epoch"), 20_000, "nothing left").then(() => true, () => w.left());
+  /** what was started as a keeper, and is there still */
+  const hang = () => (existsSync(`${x.keeper}.pids`) ? readFileSync(`${x.keeper}.pids`, "utf8").trim().split("\n") : []).filter((p) => { try { process.kill(Number(p), 0); return true; } catch { return false; } });
   await W.on(x);
   const t0 = Date.now();
   await w.do("send", { chat, id: "m1", text: "hello one" });
@@ -36,6 +38,7 @@ for (const [what, W] of Object.entries(WHY)) {
   const lines = w.log().split("\n").filter((l) => /couldn't be started/.test(l));
   ok(lines.length === 3 && lines.every((l, i) => W.log.test(l) && l.includes(`(${i + 1} of 3)`)), `${what}: three tries in ${(took / 1000).toFixed(1)} s, each with its reason in the host's log`, lines);
   ok((await clean()) === true && !w.asked().length, `${what}: nothing of it is left, and its agent was given nothing`, w.left());
+  if (/never/.test(what)) ok(readFileSync(`${x.keeper}.pids`, "utf8").trim().split("\n").length === 3 && await until(() => !hang().length, 1000).catch(() => false), `${what}: none of the three that were started runs any more`, hang());
   // (a message sent now goes with the one that waits; Try again)
   await W.off(x);
   ok(await w.do("retry", { chat, turn: p.events.findLast((e) => e.params.event)?.params.turn_id }) === true, `${what}: put right, Try again takes it`);
@@ -52,6 +55,7 @@ for (const [what, W] of Object.entries(WHY)) {
     const q = await over(++n, 5000).catch(() => null), last = q?.events.map((e) => e.params.event).filter(Boolean).at(-1), took = Date.now() - t;
     await W.off(x);
     const left = await clean(), gone = Date.now() - t;
+    if (!await until(() => !hang().length, 500).catch(() => false)) wrong.push({ ms, hang: hang() });
     if (!q || runs && (last.outcome !== "interrupted" || last.ended?.by !== "person") || took > 1000 || left !== true || gone > 4000) wrong.push({ ms, runs, last, took, gone, left });
   }
   ok(!wrong.length && w.asked().length === had, `${what}: Stop at ${moments.length} moments of the tries ends it then, and nothing is left`, [wrong, w.asked().slice(had)]);

@@ -57,6 +57,7 @@ import { FLOORS } from "./keeper/floors.ts";
 import { dropCopied, keeperProgram, mayRun, runDir, stopKept } from "./keeper/program.ts";
 import { PROGRAMS, systemText } from "./system-text.ts";
 import { lockFolder } from "./lock.ts";
+import { chatOf } from "./agents/fresh.ts";
 import { noStaying, startToolEndpoint, stayingEndpoint } from "./tools/endpoint.ts";
 import { ToolTable } from "./tools/table.ts";
 import type { DirectMode } from "./link/direct-offer.ts";
@@ -401,8 +402,8 @@ export function startHost(o: HostOptions) {
       onRemove: (chat) => { chatIndex?.removed(chat); usage?.removed(chat); accounts.forget(chat); memory.forget(chat); board.forget(chat); standingSent.delete(chat); standingGiven.delete(chat); runsSaid.delete(chat); runsGiven.delete(chat); givenTo.delete(chat); clones?.forget(chat); imports?.forget(chat); messages?.forget(chat); xchat?.forget(chat); watches?.forget(chat); sensors?.forget(chat); endpoint.forget(chat); },
       log,
     });
-    // (only agents that run on while the host was away have theirs still)
-    endpoint.only(chats.claude.kept());
+    // (only agents that run on while the host was away have theirs still, a fresh run's too: it's its conversation's)
+    endpoint.only(new Set([...chats.claude.kept()].map(chatOf)));
     registerChatTools(tools, chats);
     registerChatVerbs(verbs, chats, choices, workIn(o.home ?? homedir(), work), () => chatIndex);
     registerAccountVerbs(verbs, accounts, log, (ctx) => (transport ? devicesFor(transport.sessions, ctx) : { devices: [] }));
@@ -416,7 +417,7 @@ export function startHost(o: HostOptions) {
     checks = registerCheckTools(tools, {
       place, files: fileTools, placeName, work, command: o.kernels?.command ?? (() => sagebrushCommand(o.dir, process.env, undefined, home)),
       held: heldBack,
-      show: (chat, e) => chats!.inTurn(chat, e), onProcess: running.onProcess,
+      show: (chat, e, call) => chats!.inTurn(chat, e, call), shown: (chat, call) => chats!.didBefore(chat, call), onProcess: running.onProcess,
     });
     // (the person's terminals, for their paired browsers only: no agent's tool opens one)
     terms = new Terms({ place, log, signIn: (a, id) => (AGENT_KINDS.includes(a as AgentKind) ? accounts.signIn(a as AgentKind, id) : null), signInEnded: (a, id) => void accounts.refresh(a as AgentKind, id).then((ok) => { if (ok) chats?.signedIn(a); }) });
@@ -630,7 +631,7 @@ export async function runHost(argv: string[]) {
     else { const share = agentsShare("sagebrush-agent", (s) => console.log(s)) ?? undefined; keepers = { program: k.program, unit: share?.unit, share }; }
   }
   // (agents an earlier start left to run on: this one can't take them up, and would start others in their conversations)
-  if (!keepers) await stopKept(dir, (s) => console.log(s));
+  if (!keepers) { const why = await stopKept(dir, (s) => console.log(s)); if (why) { console.error(`sagebrush-host: ${why}.`); process.exit(1); } }
   let urlSaid = false;
   // (read again at each check: an install with another --update-url needs no restart)
   const updateUrl = () => {

@@ -48,7 +48,10 @@ export function world(home, name, keeper, more = {}) {
       for (const p of pids()) try { process.kill(p, "SIGKILL"); } catch {}
       await until(() => !pids().length, 10_000, `the end of ${which}`);
     },
-    left: () => (existsSync(join(dir, "run")) ? readdirSync(join(dir, "run")) : []),
+    /** what's in run/, but for the host's mark there */
+    left: () => (existsSync(join(dir, "run")) ? readdirSync(join(dir, "run")).filter((f) => !f.startsWith(".sagebrush-keepers")) : []),
+    /** what went on before it was on the disk itself (a-host.mjs) */
+    early: () => (existsSync(`${dir}.early`) ? readFileSync(`${dir}.early`, "utf8").trim().split("\n") : []),
   };
   return w;
 }

@@ -4,7 +4,7 @@ import { existsSync, lstatSync, readdirSync, readFileSync, realpathSync, statSyn
 import { homedir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { isAccountFolder } from "../agents/accounts.ts";
-import { isAgentFolder, isFile, isRealFolder, isRunFile } from "../keeper/whose.ts";
+import { isAgentFolder, isFile, isMark, isRealFolder, isRunFile } from "../keeper/whose.ts";
 import { placeOf, TMP_FILES, TMP_RE } from "../kernels/copy.ts";
 import { CHAT_FOLDER, isCallFile } from "../tools/calls.ts";
 import { STARTER_RE } from "./starter.ts";
@@ -36,7 +36,7 @@ const FOLDERS: Record<string, (name: string, path: string) => boolean> = {
   board: (n, p) => files("told.json", "person.json")(n, p) || (/^(threads|old)$/.test(n) && isFolder(p) && every(p, (c) => THREAD_FILE.test(c) && isFile(join(p, c)))),
   xchat: files("settings.json"),
   // (what became of the running agents' last calls: tools/calls.ts)
-  calls: (n, p) => CHAT_FOLDER.test(n) && isRealFolder(p) && every(p, (c) => isCallFile(c, join(p, c))),
+  calls: (n, p) => isMark(n, p) || CHAT_FOLDER.test(n) && isRealFolder(p) && every(p, (c) => isCallFile(c, join(p, c))),
   // (the running agents under keepers: a folder for each, what was given to it, and this start's number: keeper/)
   run: (n, p) => isRunFile(n, p) || isAgentFolder(n, p),
   search: files("index.db", "index.db-wal", "index.db-shm", "index.db-journal"),

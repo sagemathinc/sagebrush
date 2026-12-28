@@ -9,7 +9,7 @@ import type { ToolTable } from "./table.ts";
 export function registerMessageTools(t: ToolTable, msgs: Messages) {
   t.register({
     name: "list_agents",
-    uses: ["messages"],
+    uses: ["messages"], again: "reads",
     description: "The person's other agents you may write to (they share a tag with you), by handle; one on another of their hosts is handle@host. You need a handle of your own to send; the person gives it.",
     inputSchema: { type: "object", properties: {}, additionalProperties: false },
     handler: async (chat) => {
@@ -34,7 +34,7 @@ export function registerMessageTools(t: ToolTable, msgs: Messages) {
       required: ["to", "text"],
       additionalProperties: false,
     },
-    // (a call with an id is one message, whatever stops in between)
-    handler: (chat, a, call) => msgs.send(chat, a.to, a.text, a.within_minutes, call ? `am-${madeBy(call, "message", 8, () => "")}` : undefined),
+    // (a call with an id is one message, whatever stops in between, and good for as long as it was when it was first asked)
+    handler: (chat, a, call) => msgs.send(chat, a.to, a.text, a.within_minutes, call ? `am-${madeBy(call, "message", 8, () => "")}` : undefined, call?.again ? call.at : undefined),
   });
 }

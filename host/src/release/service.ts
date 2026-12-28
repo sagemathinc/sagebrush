@@ -800,8 +800,8 @@ async function uninstallLocked(dir: string, got: Record<string, string | true>) 
   writeConfig(dir, cfg);
   // (agents that run on without their host don't end with its service)
   if (kept(dir).length) {
-    const k = await keeperProgram(dir), r = "program" in k ? await endKept(dir, k.program) : null;
-    if (!r || r.left) console.log(`${r ? r.left : kept(dir).length} of its agents may still be running (${"why" in k ? k.why : "they couldn't be ended"}): end them yourself${platform === "linux" ? " (systemctl --user stop sagebrush-agents.slice ends those of every host of yours)" : ""}.`);
+    const k = await keeperProgram(dir), r = await endKept(dir, "program" in k ? k.program : null);
+    if (r.left.length) console.log(`${r.left.length} of its agents may still be running (${"why" in k ? k.why : "they couldn't be ended"}): end them yourself${platform === "linux" ? " (systemctl --user stop sagebrush-agents.slice ends those of every host of yours)" : ""}.`);
     else console.log(`Ended its ${r.all} running agent${r.all === 1 ? "" : "s"}.`);
   }
   if (oldHost(dir) || (await adminCall(dir, "status"))) console.log(`A host is still running on ${dir}, not as this service: stop it before deleting its files.`);

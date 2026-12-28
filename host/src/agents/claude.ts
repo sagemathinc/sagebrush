@@ -152,6 +152,8 @@ export type ClaudeOptions = {
   dirs?: string[];
   /** the conversation's MCP config (JSON), its settings (JSON), its environment, its standing instructions */
   mcp: (chat: string) => string | { text: string; /** what its tools' key is known by, never the key (tools/keys.ts): noted with its program */ key: string };
+  /** under a keeper: what this conversation's log has so far is on the disk itself, when this returns */
+  sync?: (chat: string) => void;
   /** under a keeper: the program that had this key has ended, or never began */
   over?: (chat: string, key: string) => void;
   settings?: (chat: string) => string;
@@ -294,6 +296,7 @@ export class ClaudeDriver {
       input: (what, now) => this.came(chat, me, what, now),
       rest: () => (me.owner && !me.owner.ended ? null : this.restOf(me)),
       over: (how) => { p.exitCode = how.code; p.signalCode = how.signal; seat?.over(); this.exited(chat, me, how.err, how.never); gone(); },
+      sync: () => this.o.sync?.(chat),
       trouble: (why) => this.o.log?.(`[claude] ${chat}: what its program is told can't be written down yet: ${why}`),
     });
     return me;

@@ -107,13 +107,12 @@ export function registerMemoryTools(t: ToolTable, mem: Memory, checker?: Checker
   });
   t.register({
     name: "memory_archive",
-    uses: [], again: "once",
+    // (no `again`: the person may have brought it back since)
+    uses: [],
     description: "Archive a note this conversation wrote (it's done or wrong), or a handoff for you that's done. It stays, archived; it's never deleted.",
     inputSchema: { type: "object", properties: { id: { type: "string" } }, required: ["id"], additionalProperties: false },
-    handler: (chat, a, call) => {
+    handler: (chat, a) => {
       const r = mem.change(String(a.id), { archived: true }, { by: "agent", conversation: chat, handle: handleOf(chat) });
-      // (this call did it before its host was stopped)
-      if (!r.ok && call?.again && mem.get(String(a.id))?.archived) return `Archived ${String(a.id)}.`;
       return r.ok ? `Archived ${r.note.id}.${r.warn ? ` Note: ${r.warn}.` : ""}` : err(`memory_archive: ${r.why}`);
     },
   });

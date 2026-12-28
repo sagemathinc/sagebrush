@@ -386,7 +386,7 @@ export function openBoard(o: BoardOptions) {
   }
 
   /** Take a thread's task (or renew one's claim, or give it back): one agent at a time. */
-  function claim(id: unknown, who: Author, scopes: Set<string>, release = false, call?: Call): R<{ thread: Thread; until?: number }> {
+  function claim(id: unknown, who: Author, scopes: Set<string>, release = false): R<{ thread: Thread; until?: number }> {
     const t = seen(id, scopes);
     if (!t) return noThread(id);
     if (t.untrusted) return no(changed);
@@ -396,7 +396,7 @@ export function openBoard(o: BoardOptions) {
     if (often) return no(often);
     if (!release && named(who, t.scope)) return no(NAMED);
     if (release) {
-      if (!mine) return call?.again ? { ok: true, thread: t } : no("it isn't claimed by you");
+      if (!mine) return no("it isn't claimed by you");
       const { claim: _c, ...rest } = t;
       const kept = keep(rest, [{ kind: "claim", data: { release: true } }], who);
       if (!kept) return notKept(t);
@@ -411,7 +411,8 @@ export function openBoard(o: BoardOptions) {
   }
 
   /** End a thread, with its result as the last post: by the agent that has it, or the one that started it. */
-  function done(id: unknown, text: unknown, who: Author, scopes: Set<string>): R<{ thread: Thread; warn?: string }> {
+  /** `call`: a tool's (tools/calls.ts): its result, if it came to be there before its host was stopped, isn't posted again. */
+  function done(id: unknown, text: unknown, who: Author, scopes: Set<string>, call?: Call): R<{ thread: Thread; warn?: string }> {
     const t = seen(id, scopes);
     if (!t) return noThread(id);
     if (t.untrusted) return no(changed);
@@ -420,7 +421,8 @@ export function openBoard(o: BoardOptions) {
     if (c ? c.by.conversation !== who.conversation : t.title === NO_START || convOf(t.posts[0].by) !== who.conversation) return no(c ? `${nameOf(c.by)} has it: reply there` : "claim it first (board_claim): only the agent that has a thread, or the one that started it, ends it");
     const why = named(who, t.scope) ? NAMED : refusal(who, text);
     if (why) return no(why);
-    const result = mask(text as string), p = make(who, "note", result), next: Thread = { ...t, updated: p.at, posts: [...t.posts, p], done: { by: p.by, at: p.at } }, kept = keep(next, [{ kind: "post", data: { post: p.id, kind: "note", text: p.text } }, { kind: "done", data: {} }], who);
+    const there = call?.again ? t.posts.find((p) => p.id === newId("p", call)) : undefined;
+    const result = mask(text as string), p = there ?? make(who, "note", result, call), next: Thread = { ...t, updated: p.at, posts: there ? t.posts : [...t.posts, p], done: { by: p.by, at: p.at } }, kept = keep(next, [...(there ? [] : [{ kind: "post" as const, data: { post: p.id, kind: "note", text: p.text } }]), { kind: "done", data: {} }], who);
     if (!kept) return notKept(t);
     counted(who);
     if (!kept.done) return no("your result is there, but the thread didn't end: read it (board_read)");
