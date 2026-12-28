@@ -86,7 +86,8 @@ async function inPage({ openBoards, mountBoard, openCopy, storedIn, openNotes, o
   /** open it: what is there by the next frame */
   const show = async (h, id) => { S.view.open(`${h}/${id}`); await frame(); return text(); };
   const thread = (title, posts, x = {}) => ({ id: idOf("t"), title, posts, updated: Date.now() - 1000 * (500 - nth % 500), ...x }), away = async () => { S.view.open(""); await sleep(5); };
-  return { sleep, frame, open, agent, person, post, thread, show, away, main, text, has, button, hold, point, get S() { return S; } };
+  const wait = async (f) => { for (let i = 0; i < 200; i++) { if (f()) return true; await sleep(10); } return false; };
+  return { sleep, wait, frame, open, agent, person, post, thread, show, away, main, text, has, button, hold, point, get S() { return S; } };
 }
 
 let fails = 0, checks = 0;
@@ -103,6 +104,83 @@ try {
   for (let i = 0; i < 100 && !(await P.ev("window.ready").catch(() => false)); i++) await new Promise((r) => setTimeout(r, 50));
   /** a row: `run` in the page, which answers [whether, what was there] */
   const row = async (id, msg, run, ...args) => { let r; try { r = await P.ev(`(${run})(T, ...${JSON.stringify(args)})`); } catch (e) { r = [false, String(e).slice(0, 500)]; } ok(id, r?.[0] === true, msg, r?.[1]); };
+
+  // ---- a late answer to one question doesn't cancel another
+  await row("KP-ahead-counts", "reading a thread ahead while its change is on the way: the list counts both instructions and the reply", async (T) => {
+    let first;
+    const { G, boards } = await T.open({ first: async (g) => { first = await g.post({ title: "Plan", text: "One" }); } });
+    const thread = first.thread.id, held = T.hold(), c = G.link.client, call = c.call;
+    let notice = false, ahead = false;
+    c.call = async (m, p) => {
+      const r = await call(m, p);
+      if (m === "board.thread" && p.max === 20) { notice = true; await held; }
+      if (m === "board.thread" && notice && p.max === 100) ahead = true;
+      return r;
+    };
+    await G.post({ thread, text: "Two" });
+    await T.wait(() => ahead); held.go();
+    const b = boards.get("global"), list = () => document.querySelector("#board-page .threads").innerText;
+    const both = await T.wait(() => /1 reply/.test(list()) && /and 1 more/.test(list()));
+    return [ahead && both && b.mine.length === 2, [ahead, list(), b.mine.length]];
+  });
+  await row("KP-mine-after", "a withdrawal and another thread gone together: the list of instructions is up to date", async (T) => {
+    const t = T.thread("Plan", [T.post("One", T.person)]), u = T.thread("Other", [T.post("Two", T.person)]);
+    const { K, boards } = await T.open({ threads: [t, u] }), b = boards.get("k"), held = T.hold(), drop = T.hold();
+    const had = await T.wait(() => b.mine.length === 2);
+    document.querySelector('[data-key="show Your instructions"]').click();
+    t.posts[0].ended = { how: "withdrawn" };
+    // The answer about the withdrawal was made while the other instruction was still there.
+    const earlier = b.mine.find((p) => p.thread === u.id);
+    K.hold = (m, p, a) => {
+      if (m === "board.thread" && p.thread === u.id) return drop;
+      if (m === "board.mine") { a.result.posts.push(earlier); drop.go(); return held; }
+    };
+    K.threads.delete(u.id); K.tell(t.id); K.tell(u.id);
+    const gone = await T.wait(() => !b.threads.has(u.id)); held.go();
+    const list = () => document.querySelector("#board-page .threads").innerText;
+    const none = await T.wait(() => list().includes("You have no instructions in force."));
+    return [had && gone && none && !b.mine.length, [had, gone, list(), b.mine]];
+  });
+  await row("KP-done-away", "a host goes as Done or Show older ones is answered: both pages of the other board appear", async (T) => {
+    const out = [];
+    for (const older of [false, true]) {
+      const { G, K, boards } = await T.open({ first: async (g) => {
+        for (const title of ["First", "Older"]) {
+          const { thread } = await g.post({ title, text: title });
+          await g.call("board.done", { thread: thread.id, done: true });
+        }
+      } });
+      const c = G.link.client, call = c.call, held = T.hold();
+      await T.wait(() => boards.get("k").loaded && boards.get("global").loaded);
+      let sent = false;
+      c.call = async (m, p) => {
+        if (m !== "board.list" || p.show !== "done") return call(m, p);
+        const r = await call(m, { ...p, max: 1 });
+        if (!!p.after === older && !sent) { sent = true; await held; }
+        return r;
+      };
+      document.querySelector('[data-key="show Done"]').click();
+      if (older && await T.wait(() => document.querySelector(".b-more"))) document.querySelector(".b-more").click();
+      const asked = await T.wait(() => sent);
+      K.link.removed = true; K.off(); held.go();
+      const list = () => document.querySelector("#board-page .threads").innerText;
+      const shown = await T.wait(() => older ? list().includes("First") && list().includes("Older") : !!document.querySelector(".b-more") && /First|Older/.test(list()));
+      out.push([asked && shown, list()]);
+    }
+    return [out.every(([ok]) => ok), out];
+  });
+  await row("KP-find-away", "a host goes during a second search: it shows the new results from the other board", async (T) => {
+    const { G, K } = await T.open({ first: async (g) => { for (const word of ["orchid", "tennis"]) await g.post({ title: word, text: word }); } });
+    const c = G.link.client, call = c.call, held = T.hold(), field = document.querySelector("#board-page input[type=search]");
+    let sent = false;
+    c.call = async (m, p) => { const r = await call(m, p); if (m === "board.search" && p.query === "tennis") { sent = true; await held; } return r; };
+    const find = (q) => { field.value = q; field.dispatchEvent(new Event("input")); }, list = () => document.querySelector("#board-page .threads").innerText;
+    find("orchid"); const first = await T.wait(() => list().includes("orchid") && !list().includes("tennis"));
+    find("tennis"); const asked = await T.wait(() => sent);
+    K.link.removed = true; K.off(); held.go();
+    const shown = await T.wait(() => list().includes("tennis") && !list().includes("orchid"));
+    return [first && asked && shown && field.value === "tennis", [first, asked, field.value, list()]];
+  });
 
   // ---- what is shown at once is so
   await row("KP-older-page", "in a page that was opened before this view: a thread of a host and one for every host open, and nothing goes wrong", async (T) => {

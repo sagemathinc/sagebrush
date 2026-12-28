@@ -109,6 +109,7 @@ export function mountBoard(root: HTMLElement, o: ViewOptions): View {
     const mine = ++asking;
     if (!query) { found = null; drawList(); return; }
     const at = boards.all().filter((b) => b.on && b.has), out: NonNullable<typeof found> = { posts: [], notes: [], failed: boards.all().filter((b) => !b.on || b.has === undefined).map((b) => b.name) };
+    found = null; drawList();
     await Promise.all(at.flatMap((b) => [
       boards.call<{ hits: { thread: Head; post: Post }[] }>(b.id, "board.search", { query, max: 50 }).then((r) => { if ("ok" in r) out.posts.push(...r.ok.hits.map((h) => ({ host: b.id, ...h }))); else out.failed.push(b.name); }),
       boards.call<{ notes: Note[] }>(b.id, "memory.search", { query, max: 20 }).then((r) => { if ("ok" in r) out.notes.push(...r.ok.notes.map((note) => ({ host: b.id, note }))); else out.failed.push(`${b.name}'s memory`); }),
@@ -231,7 +232,8 @@ export function mountBoard(root: HTMLElement, o: ViewOptions): View {
       }
       was.set(b.id, l);
     }));
-    if (gen !== signed) return;
+    // If a thread or host went away during this page, read the same page of the remaining boards.
+    if (gen !== signed) { if (show === "Done") void more(what, on); return; }
     old = was; missed = not;
     drawList();
   }));

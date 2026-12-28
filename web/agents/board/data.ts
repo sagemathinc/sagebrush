@@ -75,32 +75,40 @@ export function openBoards(o: BoardsOptions) {
   // The list, an opening and a notification can all ask about the same thread. An older answer
   // cannot undo a newer one, even when it says the thread is gone. Keep numbers only while reads overlap.
   let serial = 0;
-  const reads = new Map<string, { count: number; last: number }>();
-  const versions = new WeakMap<Board, { list: number; mine: number; rules: number; changed: number }>();
+  const reads = new Map<string, { count: number; last: number; refresh: number }>();
+  const versions = new WeakMap<Board, { list: number; mine: number; rules: number; changed: number; pending: Set<Set<string>> }>();
   function gone(b: Board, thread: string) {
     const v = versions.get(b)!;
-    v.changed = v.mine = v.rules = ++serial;
+    v.changed = ++serial;
+    // Remove this thread from answers still on their way, without losing changes to the others.
+    for (const removed of v.pending) removed.add(thread);
     b.threads.delete(thread);
     b.mine = b.mine.filter((x) => x.thread !== thread);
     b.proposals = b.proposals.filter((x) => x.thread.id !== thread);
     o.changed(b.id, thread, true);
   }
-  async function call<T = any>(host: string, method: string, params: unknown = {}, ms?: number): Promise<Answer<T>> {
+  async function call<T = any>(host: string, method: string, params: unknown = {}, ms?: number, refresh = false): Promise<Answer<T>> {
     const r = o.hosts()?.find((x) => x.id === host), l = r && o.link(r);
     if (!r || !l) return { no: "That host isn't paired with this browser any more." };
     if (!l.client && !(await o.open(r))) return { no: `${r.name} isn't connected${l.down ? ` (${l.down})` : ""}.` };
     if (!l.client) return { no: `${r.name} isn't connected.` };
     const c = l.client, gen = l.gen, b = boards.get(host), thread = method === "board.thread" && (params as { thread: string }).thread;
-    const key = host + "/" + thread, mine = ++serial, q = reads.get(key) ?? { count: 0, last: 0 };
+    const key = host + "/" + thread, mine = ++serial, q = reads.get(key) ?? { count: 0, last: 0, refresh: 0 };
     if (thread) { q.count++; reads.set(key, q); }
     let a: Awaited<ReturnType<typeof c.call>>;
     try { a = await c.call(method, params, ms); }
     finally { if (thread && !--q.count) reads.delete(key); }
     if (thread && b) {
-      const listed = versions.get(b)!.list > mine && b.threads.has(thread);
-      if (boards.get(host) !== b || b.removed || l.gen !== gen || q.last > mine || (listed && a.error?.message === GONE)) return { no: "The board has changed." };
-      if (a.result || a.error?.message === GONE) q.last = mine;
-      if (a.error?.message === GONE) gone(b, thread);
+      const missing = a.error?.message === GONE, listed = versions.get(b)!.list > mine && b.threads.has(thread);
+      // Reading ahead or opening a thread doesn't refresh the list. Only another refresh or a
+      // deletion can supersede that work. A late deletion still yields to any newer reading.
+      const newer = refresh && !missing ? q.refresh : q.last;
+      if (boards.get(host) !== b || b.removed || l.gen !== gen || newer > mine || (listed && missing)) return { no: "The board has changed." };
+      if (a.result || missing) {
+        q.last = Math.max(q.last, mine);
+        if (refresh || missing) q.refresh = mine;
+      }
+      if (missing) gone(b, thread);
     }
     if (a.error) return { no: a.error.code === NO_METHOD ? `${r.name} runs an older host program, which can't do this yet.` : a.error.message };
     if (a.closed || a.timeout) return { no: `No answer from ${r.name}.`, unsure: true };
@@ -154,18 +162,23 @@ export function openBoards(o: BoardsOptions) {
     const host = o.hosts()?.find((x) => x.id === id), link = host && o.link(host), client = link?.client, nth = ++serial, v = versions.get(b)!;
     const current = () => boards.get(id) === b && client && link?.client === client && v.list < nth;
     if (!client) return;
-    const r = await call<{ thread: Head; posts: Post[] }>(id, "board.thread", { thread, max: 20 });
+    const r = await call<{ thread: Head; posts: Post[] }>(id, "board.thread", { thread, max: 20 }, undefined, true);
     if (!current() || !("ok" in r)) return;
     v.changed = Math.max(v.changed, nth);
     const t = r.ok.thread, new1 = r.ok.posts;
     if (t.state === "open" || t.state === "claimed") b.threads.set(t.id, t); else b.threads.delete(t.id);
     const mine = b.mine.some((x) => x.thread === thread) || isPerson(t.by) || new1.some((x) => isPerson(x.by)), rules = b.proposals.some((x) => x.thread.id === thread) || new1.some((x) => x.kind === "proposal");
-    const start = ++serial;
-    const [m, p] = await Promise.all([mine ? mineOf(async (p) => { const r = await call(id, "board.mine", p); return "ok" in r ? { result: r.ok } : { error: r.no }; }) : null, rules ? call(id, "board.proposals", { max: PAGE }) : null]);
-    if (!current()) return;
-    // A later deletion or a newer reading of these lists wins over a delayed answer.
-    if (m?.result && v.mine < start) { v.mine = start; b.mine = m.result.posts; b.trouble = m.result.trouble; }
-    if (p && "ok" in p && v.rules < start) { v.rules = start; b.proposals = p.ok.proposals; }
+    const start = ++serial, removed = new Set<string>();
+    v.pending.add(removed);
+    try {
+      const [m, p] = await Promise.all([
+        mine ? mineOf(async (p) => { const r = await call(id, "board.mine", p); return "ok" in r ? { result: r.ok } : { error: r.no }; }) : null,
+        rules ? call(id, "board.proposals", { max: PAGE }) : null,
+      ]);
+      if (!current()) return;
+      if (m?.result && v.mine < start) { v.mine = start; b.mine = m.result.posts.filter((x: Post) => !removed.has(x.thread!)); b.trouble = m.result.trouble; }
+      if (p && "ok" in p && v.rules < start) { v.rules = start; b.proposals = p.ok.proposals.filter((x: { thread: Head }) => !removed.has(x.thread.id)); }
+    } finally { v.pending.delete(removed); }
     o.changed(id, thread);
   }
   /** (several at once are asked for together, a moment later) */
@@ -187,7 +200,7 @@ export function openBoards(o: BoardsOptions) {
       if (was) { was.name = r.name; continue; }
       const b: Board = { id: r.id, name: r.name, on: isOn(r.id, link), get removed() { return link.removed && !link.client; }, loaded: false, threads: new Map(), more: false, mine: [], proposals: [], trouble: null, limit: "" };
       boards.set(r.id, b);
-      versions.set(b, { list: 0, mine: 0, rules: 0, changed: 0 });
+      versions.set(b, { list: 0, mine: 0, rules: 0, changed: 0, pending: new Set() });
       let gen = -1, removed = b.removed;
       const reset = () => Object.assign(b, { loaded: false, has: undefined, more: false, threads: new Map(), mine: [], proposals: [], trouble: null, limit: "" });
       // (signed out or removed: nothing of that board stays)
