@@ -652,6 +652,16 @@
   "owner": "Magma compatibility",
   "reason": "the existing ff.work budget, taken from _sage_ffsub when a collection first has a finite field coordinate; not a new cap"
  },
+ "lib/_magma.py :: _ff_nest_scan :: elif not universes and isinstance(x, MSeq) and 8 < len(x) <= _COLLECT_MAX - nodes and _ff_plain(x): #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "whether a row walked before is counted whole, or walked again up to the bound; refuses nothing"
+ },
+ "lib/_magma.py :: _ff_nest_scan :: if known is not None and known[1] <= _COLLECT_MAX - nodes: #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "whether a row walked before is counted whole, or walked again up to the bound; refuses nothing"
+ },
  "lib/_magma.py :: _ff_nest_scan :: if nodes > _COLLECT_MAX: #1": {
   "class": "2",
   "disposition": {
