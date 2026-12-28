@@ -52,5 +52,15 @@ for (const watch of [false, true]) {
   free(); await p;
   ok(ran, "…and had once that lets go");
 }
+{
+  // (every second query refused: the request made is given up all the same)
+  const L = locks(), q = L.query; let i = 0, ran = false;
+  L.query = () => (++i % 2 ? q() : Promise.reject(new Error("not now")));
+  void L.request("L", {}, () => new Promise(() => {}));
+  const p = ask(L, true, () => { ran = true; });
+  await sleep(5); L.lose();
+  await Promise.race([p, sleep(300)]);
+  ok(ran && !L.waiting(), "a query refused after the request more was made: that one doesn't stay", { ran, left: L.waiting(), n: L.n });
+}
 console.log(fails ? `FAIL: ${fails} of ${checks}` : `ok: ${checks} checks`);
 process.exit(fails ? 1 : 0);

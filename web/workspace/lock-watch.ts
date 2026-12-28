@@ -15,8 +15,7 @@ export function watchLock(locks: Locks, name: string, ms = 1500): () => void {
       if (!over && its(q.pending) && !its(q.held)) {
         const c = new AbortController(), asked = locks.request(name, { signal: c.signal }, () => {}).catch(() => {});
         // (in the queue by then: given up before that, it would never have been in it)
-        await locks.query();
-        c.abort();
+        try { await locks.query(); } finally { c.abort(); }
         await asked;
       }
     } catch {}
