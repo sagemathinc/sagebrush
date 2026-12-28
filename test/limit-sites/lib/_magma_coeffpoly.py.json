@@ -1,7 +1,22 @@
 {
- "lib/_magma_coeffpoly.py :: square_root :: engine = _m._ffp_engine(f.p, _m._sff._ENGINE_POLY_MUL_MAX, len(c)) #0": {
+ "lib/_magma_coeffpoly.py ::  :: _ENGINE_MAX = _m._sff._ENGINE_POLY_MUL_MAX #0": {
   "class": "none",
-  "owner": "Magma compatibility",
-  "reason": "an engine choice, not a refusal: past the product table the square root is computed by the Python method, which the work budget (_ffp_admit) bounds"
+  "owner": "Magma compatibility/finite fields",
+  "reason": "the engine-route eligibility (lib/_sage_ff.py routes, with their own memory admission): it refuses nothing"
+ },
+ "lib/_magma_coeffpoly.py :: _core_root :: fast = _m._ffp_engine(R.P(cs), _ENGINE_MAX, 1) #0": {
+  "class": "none",
+  "owner": "Magma compatibility/finite fields",
+  "reason": "the engine-route eligibility (lib/_sage_ff.py routes, with their own memory admission): it refuses nothing"
+ },
+ "lib/_magma_coeffpoly.py :: _field_root :: return _m._ff_sqrt(c) if F.q <= _m._FF_POWERS_MAX else c.sqrt() #0": {
+  "class": "none",
+  "owner": "Magma compatibility/finite fields",
+  "reason": "up to this size a field's square roots are chosen as Magma does; in a larger one the backend's root is taken, none refused"
+ },
+ "lib/_magma_coeffpoly.py :: _product :: size = _ENGINE_MAX #0": {
+  "class": "none",
+  "owner": "Magma compatibility/finite fields",
+  "reason": "the length of the pieces in which a product goes to the engine: a longer one is cut up, none refused"
  }
 }

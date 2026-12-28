@@ -8,7 +8,9 @@ import { scrubCredentials } from "../secrets.ts";
 
 /** `entry`, `part`: where the page shows it (its message or turn, and the message's id in that turn); none: it doesn't.
  *  `shown`: the text as it's read, every credential's shape replaced (shownOf), once it was asked for; `id`: a message's own */
-export type Text = { seq: number; t: number; who: string; text: string; entry?: string; part?: string; shown?: string; id?: string; /** of a sensor's new session (agents/fresh.ts), not of the conversation's agent */ fresh?: true };
+export type Text = { seq: number; t: number; who: string; text: string; entry?: string; part?: string; shown?: string; id?: string; /** of a sensor's new session (agents/fresh.ts), not of the conversation's agent */ fresh?: true; /** it never reached the agent */ unsent?: true };
+/** who wrote it, where the chat came from another person's file (agentfile/) */
+export const THEIRS = "someone else, who isn't your person";
 /** who a tool call's line is by */
 export const TOOL = "the agent's tool";
 /** `ours`: the last event of a turn of an agent of this computer's (Claude Code, Codex), not of an open model */
@@ -32,9 +34,14 @@ export function addText(c: Texts, e: LogEvent) {
   const say = (x: Text, text: string) => { c.chars += text.length - x.text.length; x.text = text; delete x.shown; };
   if (e.method === "chat.message" && typeof p.text === "string") {
     if (p.fresh) c.fresh.add(p.id).add(p.turn_id ?? p.id);
-    const x = push(p.author === "agent" ? `@${String(p.from ?? "an agent").slice(0, 40)}` : p.author === "host" ? "this host" : "the person", p.text, p.author === "agent" ? undefined : p.id);
+    const agent = p.from ? `@${String(p.from).slice(0, 40)}` : "an agent";
+    const who = p.author === "agent" ? (p.theirs ? agent + " there" : agent)
+      : p.author === "host" ? (p.theirs ? "the host it ran on" : "this host")
+      : p.theirs === true ? THEIRS : "the person";
+    const x = push(who, p.text, p.author === "agent" ? undefined : p.id);
     if (x && typeof p.id === "string") x.id = p.id;
   } else if (takenBack(e)) c.texts = c.texts.filter((x) => x.id !== p.id || ((c.chars -= x.text.length), false));
+  else if (e.method === "chat.receipt" && ["dropped", "started", "delivered", "possibly_delivered"].includes(p.state)) { const x = c.texts.findLast((x) => x.id === p.id && x.id !== undefined); if (x) { if (p.state === "dropped") x.unsent = true; else delete x.unsent; } }
   else if (e.method === "turn.event" && p.event && typeof p.event === "object") {
     const ev = p.event;
     if (p.agent !== "open") c.ours = e.seq;

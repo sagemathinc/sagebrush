@@ -21,6 +21,7 @@ import { loadKeys } from "../../../../host/src/link/keys.ts";
 import { relayLink } from "../../../../host/src/link/relaylink.ts";
 import { acceptText, b64u, idOf, joinText, registerText, signer } from "../../../../host/src/relay/wire.ts";
 import { slowLine } from "../../../../host/test/slow-line.mjs";
+import { freePort } from "./free-port.ts";
 
 const dir = process.argv[2];
 if (!dir) throw new Error("usage: relay.ts <run dir>");
@@ -41,13 +42,7 @@ setTimeout(() => { console.log("FAIL the suite finished within 120 s"); process.
 writeFileSync(join(dir, "assets/index.html"), "<h1>home</h1>");
 writeFileSync(join(dir, "assets/404.html"), "<p>404</p>");
 const assets = new PortableAssets(join(dir, "assets"), await buildAssetManifest(join(dir, "assets")));
-const free = () => {
-  const l = Bun.listen({ hostname: "127.0.0.1", port: 0, socket: { data() {} } });
-  const p = l.port;
-  l.stop(true);
-  return p;
-};
-const port = free();
+const port = freePort();
 const origin = `http://site.localhost:${port}`, wsOrigin = `ws://site.localhost:${port}`, host = `site.localhost:${port}`;
 type Server = Awaited<ReturnType<typeof startSyncServer>>;
 // (a server fills the Workers' one env and freezes it, once a process; here several start in turn, each filling it anew)

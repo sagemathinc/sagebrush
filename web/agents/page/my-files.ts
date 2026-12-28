@@ -7,10 +7,11 @@
 import type { Leaving, MyFiles, MyFilesView } from "../../workspace/my-files";
 import type { KeysUI, Notice } from "../../workspace/my-files-keys-ui";
 import type { TrashItem } from "../../workspace/files-tree";
+import type { CloudPast } from "../notebook-past";
 import { confirmedIndex } from "../../workspace/sync-confirmed";
 import type { HistoryUI } from "../../workspace/files-history";
 import { SyncOwner } from "../../workspace/sync-owner";
-import { letFilesGo } from "./pane";
+import { letFilesGo, openFiles } from "./pane";
 import { hosts, workspace } from "./state";
 import { toast } from "./dom";
 import { uiNext } from "./ui-flag";
@@ -53,12 +54,19 @@ export const myFiles = (): MyFiles | null => mf;
 export const myFilesKeys = (): Notice | null => (view ? ui?.notice() ?? null : null);
 /** The list of the account's browsers, for the account's menu, once this one is among them (null: not). */
 export const myBrowsers = (): (() => void) | null => (view && ui?.has ? () => void ui!.browsers() : null);
+/** How much of My files this device holds, for its place's menu, where it holds the recent ones only (null: all). */
+export const mySpace = (): (() => void) | null => (view?.recent && ui ? () => void ui!.space() : null);
 /** Whether something in that list is worth a look: a dot in the account's menu, no more. */
 export const browsersLook = (): boolean => !!view && !!ui?.has && ui.needsLook();
 /** Shows the earlier versions of My files' file at `path`; null while My files isn't on here. */
 export const earlierVersions = (path: string, ui: HistoryUI): (() => void) | null => {
   const m = mf, c = chunk;
   return m && c && view ? () => void flushOpen().then(() => c.showVersions(m, path, ui)) : null;
+};
+/** …and what they are, for a notebook's TimeTravel (../notebook-past.ts); null while My files isn't on here. */
+export const cloudVersions = (path: string): CloudPast | null => {
+  const m = mf;
+  return m && view ? { versions: async () => (await m.history()).versions(path.slice(1).normalize("NFC")), read: async (v) => (await m.history()).read(v) } : null;
 };
 /** Shows My files' deleted files that only Cloud has, in the Trash's dialog; null while My files isn't on here. */
 export const deletedFiles = (): ((box: HTMLElement, draw: (t: TrashItem, into: HTMLElement) => void) => void) | null => {
@@ -129,9 +137,9 @@ function maybeStart() {
   if (mf || starting || !account || !workspace || !uiNext()) return;
   const ws = workspace, who = account;
   const at = accountHash(who).then((h) => (h === signedInAtLoad && signedInHere() === h ? loadedAt : Date.now()), () => Date.now());
-  starting = Promise.all([import(/* @vite-ignore */ new URL("../sagebrush-cloud.js", import.meta.url).href), at]).then(([m, since]: [NonNullable<typeof chunk> & { bootMyFiles(ws: unknown, o: { account: string; email: string; since?: number; nudgeWorkspaceSync?: () => void; finishRead?: ReturnType<typeof confirmedIndex>; leave?: (over: Promise<void>) => Leaving }): { mf: MyFiles; ui: KeysUI } }, number]) => {
+  starting = Promise.all([import(/* @vite-ignore */ new URL("../sagebrush-cloud.js", import.meta.url).href), at]).then(([m, since]: [NonNullable<typeof chunk> & { bootMyFiles(ws: unknown, o: { account: string; email: string; since?: number; nudgeWorkspaceSync?: () => void; finishRead?: ReturnType<typeof confirmedIndex>; leave?: (over: Promise<void>) => Leaving; open?: () => string[] }): { mf: MyFiles; ui: KeysUI } }, number]) => {
     chunk = m;
-    ({ mf, ui } = m.bootMyFiles(ws, { account: who, email, since, nudgeWorkspaceSync: () => SyncOwner.of(ws).nudge("off"), finishRead: confirmedIndex(ws), leave: letFilesGo }));
+    ({ mf, ui } = m.bootMyFiles(ws, { account: who, email, since, nudgeWorkspaceSync: () => SyncOwner.of(ws).nudge("off"), finishRead: confirmedIndex(ws), leave: letFilesGo, open: openFiles }));
     mf.onCopied = copied;
     const tell = () => { for (const f of [...subs]) try { f(); } catch (e) { console.warn("my files:", e); } };
     mf.onChange((v) => { told = v.state === "unavailable" ? null : v; seen(); tell(); });

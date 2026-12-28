@@ -6,6 +6,7 @@
 // order), a message sent again with its own id, and removing a conversation.
 //   bun web/workspace/hostlink/test-host-chats.mjs
 import "../../own-home.mjs";
+import { rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { startHost, workIn } from "../../../host/src/main.ts";
 import { newDevice, pairedClient } from "../../../host/test/client.mjs";
@@ -13,6 +14,8 @@ import { check, tempHome, until } from "../../../host/test/kit.mjs";
 import { lastExchanges } from "../../agents/chat-clone.ts";
 import { HostChats, inShort, keptList, LIST_KEPT, wokenBy } from "./host-chats.ts";
 import { fieldsOf } from "../agent-chat/search.ts";
+import { threadMarkdown } from "../agent-chat/transcript.ts";
+import { readerItems, originLabel } from "../agent-chat/reader-model.ts";
 import { steerTag } from "../agent-chat/view.ts";
 import { modelsFrom } from "../../agents/page/runs-on.ts";
 
@@ -30,7 +33,7 @@ const { ok, done } = check("host-chats");
 }
 const home = tempHome();
 const STUBS = new URL("../../../host/test/stubs/", import.meta.url).pathname;
-process.env.STUB_LOG = join(home, "stub.log");
+process.env.STUB_LOG = join(home, "stub.log"); process.env.STUB_HOLD = join(home, "hold");
 const H = startHost({ dir: join(home, "state"), name: "test host", work: join(home, "work"), port: 0, origins: [], site: "https://sagebrush.space/", given: { claude: join(STUBS, "claude"), codex: join(STUBS, "codex") }, log: () => {} });
 const at = { url: `ws://127.0.0.1:${H.transport.loopbackPort}/sagebrush`, hostId: H.transport.keys.id, hostKey: H.transport.keys.noise.raw };
 const { client } = await pairedClient({ ...at, device: newDevice() }, { kind: "browser", code: H.pairingLink().code });
@@ -89,6 +92,55 @@ try {
   ok(["delivered", "queued"].includes(st.state) && await until(() => ["delivered", "queued"].includes(users(t).find((u) => u.text === "steer this")?.receipt ?? ""), 3000), "a steer: sent into the running turn, with the agent's receipt", st);
   ok(await until(() => text(t).includes("stub reply to: after that"), 15_000), "the queued message runs as the next turn");
   ok(users(t).find((u) => u.text === "after that")?.mode === "sent", "…and is no longer said to be waiting");
+
+  // ---- a command has a turn of its own: what waits behind it waits on as that turn begins
+  {
+    const c = (await C.create("claude", "behind")).id, u = await C.open(c), mode = (t, x) => users(t).find((e) => e.text === x)?.mode, both = (t) => [mode(t, "/compact hold two"), mode(t, "behind it")].join();
+    writeFileSync(process.env.STUB_HOLD, "hold two");
+    await C.send(c, "slow first"); await until(() => C.chats.find((x) => x.id === c)?.running, 5000);
+    await C.send(c, "/compact hold two"); const m = await C.send(c, "behind it");
+    ok(m.state === "queued" && await until(() => both(u) === "queued,queued", 3000), "a command and a message behind it wait for a turn", both(u));
+    ok(await until(() => turns(u).length === 2, 8000) && both(u) === "sent,queued" && H.chats.messageState(c, m.id)?.state === "queued", "the command's turn begins: it was sent, and the message behind it waits still", both(u));
+    const anew = new HostChats(client, {}), kept = new HostChats({ call: async () => ({ timeout: true }) }, {});
+    kept.seed(c, JSON.parse(JSON.stringify(C.kept(c))));
+    ok(both(await anew.open(c)) === "sent,queued" && both(kept.thread(c)) === "sent,queued", "…so too when the chat is read again, and in this browser's copy of it", [both(anew.thread(c)), both(kept.thread(c))]);
+    rmSync(process.env.STUB_HOLD, { force: true });
+    await until(() => turns(u).at(-1)?.outcome === "completed", 5000);
+  }
+  {
+    // (a host that names a turn's messages, and one from before that; and one without an answer, taken back once its own turn had begun)
+    const id = "a".repeat(15) + "b", log = [], w = (method, params) => log.push({ seq: log.length + 1, t: log.length + 1, method, params: { conversation: id, ...params } }), turn = (turn_id, type, more = {}) => w("turn.event", { turn_id, ...more, event: { type, ...(type === "turn_finished" ? { outcome: "completed" } : {}) } });
+    const F = () => new HostChats({ dated: true, call: async (m, p) => { if (m === "chat.send") return { timeout: true }; if (m === "chat.cancel") { came("l1", "later"); first(); turn("t2", "turn_started", { messages: ["l1"] }); return { result: { state: "started" } }; } return m === "chat.events" ? { result: { events: log.filter((x) => x.seq > p.after), last: log.length } } : { result: { chats: [] } }; } }, {});
+    const came = (x, text) => { w("chat.message", { id: x, author: "person", text }); w("chat.receipt", { id: x, state: "queued" }); }, first = () => { turn("t1", "turn_started", { messages: ["c1"] }); turn("t1", "turn_finished"); };
+    came("c1", "/compact"); const at = log.length; came("l1", "later");
+    const modes = (t) => users(t).map((x) => x.mode).join();
+    turn("t1", "turn_started");
+    ok(modes(await F().open(id)) === "sent,sent", "a log from before a turn's start named its messages: all that waited went with it", modes(await F().open(id)));
+    log.length = at;
+    const G = F(); await G.open(id); await G.send(id, "later", { id: "l1" });
+    const r = await G.takeBack(id, "l1");
+    ok(r?.was === "begun", "one taken back once its own turn had begun: it says that this one runs, not that the command's turn before it is over", r);
+    // (the same, the page loaded anew in between: what it kept of the chat says which turn has it)
+    const told = [], K2 = new HostChats({ dated: true, call: async (m, p) => (m === "chat.cancel" ? { result: { state: "started" } } : m === "chat.events" ? { result: { events: log.filter((x) => x.seq > p.after), last: log.length } } : { result: { chats: [] } }) }, { begun: (_c, text, _theirs, was) => told.push([text, was]) });
+    K2.seed(id, JSON.parse(JSON.stringify(G.kept(id)))); K2.keepTaken(id, "later", "l1"); await K2.resume(); await until(() => told.length, 3000);
+    ok(told.join() === "later,begun", "…so too after a reload", told);
+  }
+  {
+    // (guidance sent as a turn began, which ran in the next: its answer lost, taken back as that one runs, or once it has ended)
+    const id = "a".repeat(15) + "c";
+    for (const over of [false, true]) {
+      const log = [], w = (method, params) => log.push({ seq: log.length + 1, t: log.length + 1, method, params: { conversation: id, ...params } }), turn = (turn_id, type, more = {}) => w("turn.event", { turn_id, ...more, event: { type, ...(type === "turn_finished" ? { outcome: "completed" } : {}) } });
+      w("chat.message", { id: "f1", author: "person", text: "first" }); turn("t1", "turn_started", { messages: ["f1"] });
+      const G = new HostChats({ dated: true, call: async (m, p) => {
+        if (m === "chat.send") return { timeout: true };
+        if (m === "chat.cancel") { w("chat.message", { id: "g1", author: "person", text: "this way", steer: true }); w("chat.receipt", { id: "g1", state: "queued", reason: "no_steer" }); turn("t1", "turn_finished"); turn("t2", "turn_started", { messages: ["g1"] }); if (over) turn("t2", "turn_finished"); return { result: { state: "started" } }; }
+        return m === "chat.events" ? { result: { events: log.filter((x) => x.seq > p.after), last: log.length } } : { result: { chats: [] } };
+      } }, {});
+      await G.open(id); await G.send(id, "this way", { id: "g1", steer: true, turn: "t1" });
+      const r = await G.takeBack(id, "g1");
+      ok(r?.was === (over ? "ran" : "begun"), over ? "…and that it ran, once that turn has ended" : "guidance that waited for the next turn, taken back as that runs: it says that it runs", r);
+    }
+  }
 
   // ---- a steer the agent takes: shown inside its turn, where it went in
   await C.send(id, "slow steered run");
@@ -353,10 +405,73 @@ try {
   // ---- a "dropped" receipt (the host's word for a message Stop dropped): shown as not sent
   const cid = "bcdefghijklmnopq";
   const dev = (seq, method, params) => ({ seq, t: seq, method, params: { conversation: cid, ...params } });
+  // An imported conversation continued here. The host marks the previous person's words.
+  {
+    const log = [dev(1, "chat.message", { id: "old", author: "person", text: "Tuesday", theirs: true }), dev(2, "chat.message", { id: "new", author: "person", text: "Friday" })];
+    const F = new HostChats({ call: async () => ({ result: { events: log, last: log.length } }) });
+    const chat = await F.open(cid), [old, here] = users(chat);
+    ok(old.theirs === true && here.theirs === undefined, "an imported message keeps its author's distinction from the person here", users(chat));
+    const copy = threadMarkdown(chat, { agent: "Claude" }), brief = lastExchanges(chat, 2);
+    ok(copy.includes("**Someone else:**\n\nTuesday") && copy.includes("**You:**\n\nFriday"), "Copy chat names each author", copy);
+    ok(brief.includes("**Someone else:** Tuesday") && brief.includes("**Person:** Friday"), "the clone gets both authors", brief);
+    const names = readerItems(chat).map(originLabel);
+    ok(names.join() === "Someone else,You", "Turns names each author", names);
+  }
   const log5 = [dev(1, "chat.message", { id: "q1", author: "person", text: "waits" }), dev(2, "chat.receipt", { id: "q1", state: "queued" }), dev(3, "chat.receipt", { id: "q1", state: "dropped" })];
   const D = new HostChats({ call: (m, p) => Promise.resolve(m === "chat.events" ? { result: { events: log5.filter((x) => x.seq > p.after), last: 3 } } : { result: { chats: [] } }) });
   const td = await D.open(cid);
   ok(users(td)[0]?.mode === "note", "a message the host says was dropped is shown as not sent", users(td)[0]?.mode);
+
+  // ---- two messages that waited, one turn for both: each says the turn it ran in
+  {
+    const id = "defghijklmnopqrs", list = [], add = (method, params) => list.push({ seq: list.length + 1, t: list.length + 1, method, params: { conversation: id, ...params } });
+    const say = (m, turn_id) => add("chat.message", { id: m, author: "person", text: m, ...(turn_id ? { turn_id } : {}) }), turn = (turn_id, type, more = {}) => add("turn.event", { turn_id, agent: "claude", event: { type, ...more } });
+    say("A", "T1"); turn("T1", "turn_started"); say("B"); add("chat.receipt", { id: "B", state: "queued" }); say("C"); add("chat.receipt", { id: "C", state: "queued" });
+    turn("T1", "turn_finished", { outcome: "completed" }); turn("T2", "turn_started"); for (const m of ["B", "C"]) add("chat.receipt", { id: m, state: "started", turn_id: "T2" });
+    turn("T2", "turn_finished", { outcome: "completed" }); say("Z", "T3"); turn("T3", "turn_started"); turn("T3", "turn_finished", { outcome: "completed" });
+    const { readerItems, itemState } = await import("../agent-chat/reader-model.ts");
+    const H2 = new HostChats({ call: (m, p) => Promise.resolve(m === "chat.events" ? { result: { events: list.filter((x) => x.seq > p.after), last: list.length } } : { result: { chats: [] } }) });
+    const items = readerItems(await H2.open(id)), shape = items.map((it) => it.entries.map((e) => (e.kind === "user" ? e.id : e.turn_id)).join("+"));
+    ok(shape.join() === "A+T1,B+C+T2,Z+T3" && items.every((it) => itemState(it) === "done"), "two that waited and ran in one turn are both with it, the next with its own", shape);
+
+    // ---- the same chat as a page from before the turns were named kept it: they're named once its host is reached
+    {
+      const old = structuredClone(H2.kept(id)); delete old.named; for (const x of old.thread.entries) if (x.kind === "user") { delete x.ran; if (x.id === "Z") x.mode = "queued"; }
+      for (const how of ["seed", "adopt"]) {
+        let far = true; const asked = [];
+        const N = new HostChats({ call: async (m, p) => (far ? { closed: { code: 1006, reason: "" } } : m === "chat.events" ? (asked.push(p.after), { result: { events: list.filter((x) => x.seq > p.after).slice(0, 5), last: list.length } }) : { result: { chats: [] } }) });
+        if (how === "adopt") { await N.open(id); N.adopt(id, structuredClone(old)); } else N.seed(id, structuredClone(old));
+        const before = N.kept(id).named; far = false; await N.open(id);
+        await until(() => N.kept(id).named === true, 3000);
+        const its = readerItems(N.thread(id)).map((it) => it.entries.map((e) => (e.kind === "user" ? e.id : e.turn_id)).join("+")), n = asked.length;
+        await N.open(id);
+        ok(before !== true && its.join() === "A+T1,B+C+T2,Z+T3" && asked.length === n + 1, `a chat kept from before its messages said their turns (${how}): they do, its log read again once`, { its, asked });
+      }
+    }
+
+    // ---- a turn whose agent couldn't be installed, tried again: with the message, the last try last
+    {
+      const run = async (build) => { list.length = 0; build(); const N = new HostChats({ call: async (m, p) => (m === "chat.events" ? { result: { events: list.filter((x) => x.seq > p.after), last: list.length } } : { result: { chats: [] } }) }); const its = readerItems(await N.open(id)); return its.map((it) => `${it.entries.map((e) => (e.kind === "user" ? e.id : e.turn_id)).join("+")} ${itemState(it)}`).join(); };
+      const start = (m, t) => add("chat.receipt", { id: m, state: "started", turn_id: t }), failed = (t) => { turn(t, "turn_started"); turn(t, "turn_error", { code: "install", message: "no network" }); turn(t, "turn_finished", { outcome: "error" }); }, done = (t) => { turn(t, "turn_started"); turn(t, "turn_finished", { outcome: "completed" }); };
+      const one = await run(() => { say("A", "T1"); failed("T1"); start("A", "T2"); done("T2"); });
+      const two = await run(() => { say("A", "T1"); turn("T1", "turn_started"); say("B"); add("chat.receipt", { id: "B", state: "queued" }); turn("T1", "turn_finished", { outcome: "error" }); start("A", "T2"); start("B", "T2"); done("T2"); });
+      const thrice = await run(() => { say("A", "T1"); failed("T1"); start("A", "T2"); failed("T2"); start("A", "T3"); failed("T3"); });
+      const next = await run(() => { say("A", "T1"); failed("T1"); say("B", "T2"); start("A", "T2"); done("T2"); });
+      ok(one === "A+T1+T2 done" && two === "A+T1+B+T2 done" && thrice === "A+T1+T2+T3 error" && next === "A+T1+B+T2 done", "a failed install tried again: one item, as its last try went, also with a second message", { one, two, thrice, next });
+      const gone = await run(() => { say("A", "T1"); failed("T1"); add("chat.receipt", { id: "A", state: "dropped" }); });
+      ok(gone === "A+T1 error", "…and one dropped instead stays with the turn that failed", gone);
+    }
+
+    // ---- a kept chat put into the thread already shown: its Turns view, stars and unread marks too
+    const reader = { v: "turns", w: 5, u: ["u:B"], s: ["u:A"] }, kept = { ...structuredClone(H2.kept(id)) }; kept.thread.reader = reader;
+    const shown = async (now) => { const N = new HostChats({ call: async () => ({ closed: { code: 1006, reason: "" } }) }); const t = await N.open(id); if (now) t.reader = now; N.adopt(id, structuredClone(kept)); return N.thread(id).reader; };
+    ok(JSON.stringify(await shown()) === JSON.stringify(reader), "a kept chat put into the empty one shown: in Turns, starred and unread as it was", await shown());
+    const changed = await shown({ v: "log", w: 900, s: ["u:Z"] });
+    const far = new HostChats({ call: (m, p) => Promise.resolve(m === "chat.events" ? { result: { events: list.filter((x) => x.seq > p.after), last: list.length } } : { result: { chats: [] } }) }), first = await far.open(id);
+    far.adopt(id, structuredClone(kept));
+    ok(first.entries.length > 0 && JSON.stringify(first.reader) === JSON.stringify(reader), "…its host having answered first too", first.reader);
+    ok(changed.v === "log" && changed.w === 5 && changed.u.join() === "u:B" && changed.s.join() === "u:A,u:Z", "…with what the person chose there meanwhile", changed);
+  }
 
   // ---- steered into a turn that was cut off before its agent had it: below that turn, waiting, till a turn has it
   {

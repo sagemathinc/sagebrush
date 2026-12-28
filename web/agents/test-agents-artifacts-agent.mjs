@@ -469,14 +469,26 @@ await suite(async () => {
     await ev(`(${row}.click(), true)`);
     await until(`document.querySelectorAll('${PANE} .nb-root .cell').length === 2`, 20000);
     await sleep(1000);
-    const edit = async (e) => {
-      const r = await call("workspace.read", { path }), cells = r.content.json.cells;
-      return call("notebook.edit", { conversation: S.conv, path, ref: r.ref, base: r.rev, was: Object.fromEntries(cells.map((c) => [c.id, cellHash(c)])), turn_id: t, ...e(cells) }).then(() => "ok", (err) => err.message);
+    const edit = async (e, target = path) => {
+      const r = await call("workspace.read", { path: target }), cells = r.content.json.cells;
+      return call("notebook.edit", { conversation: S.conv, path: target, ref: r.ref, base: r.rev, was: Object.fromEntries(cells.map((c) => [c.id, cellHash(c)])), turn_id: t, ...e(cells) }).then(() => "ok", (err) => err.message);
     };
     const one = await edit((c) => ({ set: [{ id: c[0].id, source: "x = 2" }] })), two = await edit((c) => ({ insert: [{ source: "x + 2", after: c[0].id }] }));
     const codes = (await call("workspace.read", { path })).content.json.cells.map((c) => c.code ?? c.source), shows = await ev(`[...document.querySelectorAll('${PANE} .nb-root .cell')].map((c) => c.cell.ta.value)`);
     const want3 = JSON.stringify(["x = 2", "x + 2", "x + 1"]);
     ok(one === "ok" && two === "ok" && JSON.stringify(codes) === want3 && JSON.stringify(shows) === want3, "the new page: an agent's edits of a notebook whose cells never ran are made, shown and saved", { one, two, codes, shows });
+    // A notebook run elsewhere may have a different execution count in both the cell and its result.
+    const other = "/other-counts.ipynb", doc = docFor(other, [{ code: "6 * 7" }, { code: "print(2)" }]);
+    Object.assign(doc.json.cells[0], { n: 7, outputs: [{ output_type: "execute_result", execution_count: 7, data: { "text/plain": "42" }, metadata: {} }] });
+    await call("workspace.create", { path: other, content: doc, mode: "python" });
+    const otherRow = row.replace(path, other);
+    await until(`!!${otherRow}`, 10000);
+    await ev(`(${otherRow}.click(), true)`);
+    await until(`document.querySelector('${PANE} .nb-root .cell textarea')?.value === "6 * 7"`, 20000);
+    const result = await edit((c) => ({ set: [{ id: c[1].id, source: "print(3)" }] }), other);
+    const kept = (await call("workspace.read", { path: other })).content.json.cells;
+    ok(result === "ok" && kept[1].code === "print(3)" && kept[0].code === "6 * 7" && kept[0].outputs[0]?.data["text/plain"] === "42",
+      "an agent can edit a notebook run elsewhere without losing another cell's result", { result, kept });
     event(t, { type: "turn_finished", outcome: "completed" });
     await ev(`(localStorage.setItem("sb-ui", "classic"), true)`);
     S.FEATURES = false;

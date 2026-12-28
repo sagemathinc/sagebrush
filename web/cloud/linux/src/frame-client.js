@@ -432,33 +432,84 @@ function endLinux() {
 /**
  * Runs in the SDK's worker, before the SDK: a WebSocket for the address `nowhere` (every other one is the browser's own)
  * that gets its address and token from the page at each dial. While the relay says it is restarting (4503) before it has
- * taken the connection, it dials again, each time with a new token. Self-contained: it goes there as text.
+ * taken the connection, it dials again, each time with a new token. The relay speaks first, at once: its first
+ * packet makes this one open. For the rest it does what the browser's own does (its states, its events and their
+ * order). Self-contained: it goes there as text.
  */
 function relaySocket(name, nowhere) {
   const Real = globalThis.WebSocket, ch = new BroadcastChannel(name), asked = new Map();
   let n = 0;
   ch.onmessage = ({ data: m }) => { const f = asked.get(m.to); asked.delete(m.to); f?.(m); };
   const ask = () => new Promise((r) => { const id = `${++n}-${Math.random()}`; asked.set(id, r); ch.postMessage({ ask: id }); });
-  class RelaySocket {
-    #ws = null; #over = false; #taken = false;
-    binaryType = "arraybuffer"; onopen = null; onmessage = null; onclose = null; onerror = null;
-    constructor() { void this.#dial(0); }
-    get readyState() { return this.#over ? 3 : this.#ws?.readyState === 1 ? 1 : 0; }
+  class RelaySocket extends EventTarget {
+    #ws = null; #state = 0; #taken = false; #failed = false; #again = 0; #next = []; #tasks = new MessageChannel(); #on = {};
+    binaryType = "arraybuffer";
+    // (onopen and the others: as the browser's own, a listener from the moment it is set, in its turn among the rest)
+    static {
+      for (const t of ["open", "message", "error", "close"]) Object.defineProperty(this.prototype, `on${t}`, { enumerable: true, configurable: true,
+        get() { return this.#on[t]?.f ?? null; },
+        set(f) {
+          const h = this.#on[t];
+          if (typeof f !== "function") { if (h) this.removeEventListener(t, h.run); delete this.#on[t]; }
+          else if (h) h.f = f;
+          else { const n = (this.#on[t] = { f, run: (e) => n.f.call(this, e) }); this.addEventListener(t, n.run); }
+        } });
+    }
+    constructor() {
+      super();
+      this.#tasks.port1.onmessage = () => this.#next.shift()();
+      void this.#dial(0);
+    }
+    get readyState() { return this.#state; }
     get bufferedAmount() { return this.#ws?.bufferedAmount ?? 0; }
-    send(b) { this.#ws?.send(b); }
-    close() { if (this.#ws) this.#ws.close(); else this.#end({ code: 1000 }); }
-    #end(e, said = false) { if (this.#over) return; this.#over = true; if (!said) ch.postMessage({ down: e.code || 1006 }); this.onclose?.(e); }
+    send(b) {
+      if (!this.#state) throw new DOMException("Still in CONNECTING state.", "InvalidStateError");
+      this.#ws?.send(b);
+    }
+    close(...why) {
+      if (this.#ws) this.#ws.close(...why);
+      else {
+        // (none is made at the moment: what the browser's own refuses)
+        const [code, reason] = why, n = Math.round(Number(code));
+        if ((code !== undefined || reason !== undefined) && n !== 1000 && !(n >= 3000 && n < 5000)) throw new DOMException("The close code must be 1000, or 3000 to 4999.", "InvalidAccessError");
+        if (reason !== undefined && new TextEncoder().encode(reason).length > 123) throw new DOMException("The close reason is longer than 123 bytes.", "SyntaxError");
+      }
+      if (this.#state > 1) return;
+      const open = this.#state === 1;
+      this.#state = 2;
+      clearTimeout(this.#again);
+      if (!open) this.#none();
+    }
+    /** `f` in a task of its own, after those before it: a handler's promises go on, and its error is reported, first */
+    #then(f) { this.#next.push(f); this.#tasks.port2.postMessage(0); }
+    /** it ends without having been open */
+    #none(said) { this.#failed = true; this.#end({ code: 1006 }, said); }
+    #end({ code, reason, wasClean }, said = false) {
+      this.#then(() => {
+        if (this.#state === 3) return;
+        this.#state = 3;
+        if (!said) ch.postMessage({ down: code });
+        if (this.#failed) this.dispatchEvent(new Event("error"));
+        this.#then(() => { this.#tasks.port1.close(); this.dispatchEvent(new CloseEvent("close", { code, reason, wasClean })); });
+      });
+    }
     async #dial(tries) {
       const to = await ask();
-      if (this.#over) return;
-      if (to.no) return this.#end({ code: 1006 }, true);
+      if (this.#state) return;
+      if (to.no) return this.#none(true);
       const ws = (this.#ws = new Real(to.url, to.protocols));
       ws.binaryType = "arraybuffer";
-      ws.onopen = (e) => { if (!tries) this.onopen?.(e); };
-      ws.onmessage = (e) => { if (!this.#taken) { this.#taken = true; ch.postMessage({ up: true }); } this.onmessage?.(e); };
+      ws.onmessage = ({ data, origin }) => {
+        if (!this.#taken) {
+          this.#taken = true;
+          this.#then(() => { if (this.#state) return; this.#state = 1; ch.postMessage({ up: true }); this.dispatchEvent(new Event("open")); });
+        }
+        this.#then(() => { if (this.#state === 1) this.dispatchEvent(new MessageEvent("message", { data, origin })); });
+      };
+      ws.onerror = () => { this.#failed = true; };
       ws.onclose = (e) => {
         this.#ws = null;
-        if (e.code === 4503 && !this.#taken && !this.#over && tries < 4) setTimeout(() => { if (!this.#over) void this.#dial(tries + 1); }, 300 * 2 ** tries);
+        if (e.code === 4503 && !this.#taken && !this.#state && tries < 4) this.#again = setTimeout(() => void this.#dial(tries + 1), 300 * 2 ** tries);
         else this.#end(e);
       };
     }
@@ -1015,7 +1066,6 @@ function claudeTurn({ id: tid, chat: id, model: wanted, effort: asked, prompt, p
     if (!mine) return;
     if (!t.ended) await may();
     if (t.ended) { release(mine); return; }
-    t.steerable(true);
     const me = mine;
     query(me, { subtype: "get_settings" }, (r) => {
       const a = r?.applied;
@@ -1028,6 +1078,8 @@ function claudeTurn({ id: tid, chat: id, model: wanted, effort: asked, prompt, p
     mine.pending++;
     const level = effort || claudeLevels()[model];
     await writeLine(mine, prompt + runsNote(id, ownSession(id, t), model, claudeName(model), okArg(level) ? level : ""), pictures);
+    // (said once Claude Code has the message, not before: the page takes it as had, and with it a conversation carried)
+    t.steerable(true);
   })().catch((e) => {
     // (its stdin broken: the process isn't kept)
     if (mine?.owner === t) { if (procs.get(id) === mine) procs.delete(id); release(mine); }

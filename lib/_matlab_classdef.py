@@ -518,10 +518,6 @@ _PLAIN_BUILTINS = ("size", "numel", "length", "ndims", "isempty", "class", "isa"
 # (what reads the function, the file or the variables of the code that calls it)
 _OF_CALLER = ("nargin", "nargout", "narginchk", "nargoutchk", "mfilename", "clear", "clearvars", "exist", "load", "save", "which",
               "who", "whos")
-# (src/matlab.ts TAKES_NAME)
-_TAKES_NAME = frozenset(("feval str2func nargin nargout arrayfun structfun spfun bsxfun fzero fminbnd fminsearch integral "
-                         "integral2 integral3 quad quadl quadgk quadv quad2d dblquad triplequad ode45 ode23 ode113 ode15s "
-                         "ode23s ode23t ode23tb eigs").split())
 _BUILTIN_IN = {}
 
 
@@ -574,7 +570,7 @@ def builtin(nargout, ctx, f, args, of=None):
             if (type(a) is Obj or type(a) is ObjArr) and name in a.cls.methods:
                 raise _err("builtin('%s', ...) of an object whose class has a method %s is not supported in Sagebrush yet." % (name, name))
     names = of and of[1].get("names")
-    if names and args and _m._istext(args[0]) and name in _TAKES_NAME:
+    if names and args and _m._istext(args[0]) and name in _m._path_files().TAKES_NAME:
         # (a function's name as text is the function it is where builtin is called)
         return _m.paren_n(list(args), b, nargout, names, of[1]["own"])
     return b.call(nargout, list(args))

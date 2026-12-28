@@ -2215,84 +2215,24 @@ def _cond_b(nargout, x, p=None):
     return _FULL["cond"](nargout, *args)
 
 
+def _matrices(f, *args, **kw):
+    """f(...) of lib/_matlab_matrices.py, its refusal as an error"""
+    from _matlab_matrices import MatrixFunctionError
+    try:
+        return f(*args, **kw)
+    except MatrixFunctionError as e:
+        raise _err(str(e))
+
+
 def _normest_b(nargout, S, tol=None):
-    """[nrm, count] = normest(S, tol): the 2-norm by the power method for
-    the p-norm (Higham, "Accuracy and Stability of Numerical Algorithms",
-    2nd ed., section 15.2, with p = 2): for a unit vector x, the estimate is
-    gamma = ||S x||, and the next x is S'(S x) normalized.  The stopping
-    rule is the one MATLAB documents rather than Higham's: the iteration
-    ends when two successive estimates agree to within the relative
-    tolerance tol (1e-6), the first being compared with 0.  The start is
-    the unit vector along ones; MATLAB documents no start, so the count can
-    differ from MATLAB's.  As S may annihilate that vector, or take it to a
-    smaller singular value for good, two more starts are tried, one without
-    any pattern and the unit vector of S's largest column, and the largest
-    estimate is returned with its count"""
-    if _m.class_(S) == "single":
-        # (computed in double, the estimate then single)
-        r = _normest_b(2, _m._box(_m._farr(S)), tol)
-        r[0] = _m._finish(np.array([[r[0]]]), "single")
-        return r if nargout > 1 else r[0]
-    d = _m._dims(S)
-    if 0 in d or type(S) is Sparse and not S.pr.size:
-        return [0.0, 0.0] if nargout > 1 else 0.0
-    k = _m._extreme(_fvals(S).reshape((-1, 1)) if type(S) is Sparse else _m._farr(S))
-    if k:
-        # (values near the ends of the range: S times a power of two, exactly, and the estimate scaled back)
-        h = k // 2
-        r = _normest_b(2, _m.times(_m.times(S, 2.0 ** h), 2.0 ** (k - h)), tol)
-        r[0] = float(_m._scale2(np.array([r[0]]), -k)[0])
-        return r if nargout > 1 else r[0]
-    tol = 1e-6 if tol is None else float(_m._scalar(tol))
-    n = d[1] if len(d) == 2 else int(np.prod(d[1:]))
-    St = _m.ctranspose(S)
-
-    def mul(M, v):
-        r = np.asarray(_m._mat(_m.mtimes(M, _m._unmat(v))))
-        return r if r.dtype.kind == "c" else r.astype(np.float64)
-
-    def norm2(v):
-        a = np.abs(v)
-        top = float(np.max(a)) if a.size else 0.0
-        return 0.0 if top == 0 else top * float(np.sqrt(np.sum((a / top) ** 2)))
-
-    def power(x):
-        x = x / norm2(x)
-        previous, count = 0.0, 0
-        while True:
-            y = mul(S, x)
-            gamma = norm2(y)
-            count += 1
-            if abs(gamma - previous) <= tol * gamma or gamma == 0:
-                break
-            previous = gamma
-            # (of y's direction: S'(S x) itself may underflow or overflow, or only in some of S's columns)
-            z = mul(St, y / gamma)
-            nz = norm2(z)
-            if nz == 0:
-                break
-            x = z / nz
-            if count >= 1000:
-                _m.warning_("normest: no convergence within 1000 iterations to the tolerance %g." % tol)
-                break
-        return gamma, count
-    gamma, count = power(np.ones((n, 1)))
-    if n > 1 and gamma == gamma:
-        # (multiples of the golden ratio modulo 1, between -1 and 1: the same at every call)
-        t = np.arange(1.0, n + 1) * 0.6180339887498949
-        other = power((2 * (t - np.floor(t)) - 1).reshape((n, 1)))
-        if other[0] > gamma * (1 + tol) or gamma == 0:
-            gamma, count = other
-        # (S may annihilate both; not the unit vector of its largest column)
-        a = _m._B["abs"].call(1, [S])
-        top = float(np.max(_fvals(a) if type(a) is Sparse else _m._farr(a)))
-        a = _m.times(a, 1 / top) if top > 0 else a
-        other = np.zeros((n, 1))
-        other[int(np.argmax(mul(_m.ctranspose(_m.times(a, a)), np.ones((d[0], 1))).reshape(-1)))] = 1
-        other = power(other)
-        if other[0] > gamma * (1 + tol):
-            gamma, count = other
-    return [gamma, float(count)] if nargout > 1 else gamma
+    """[nrm, count] = normest(S, tol): an estimate of the 2-norm by power iteration (lib/_matlab_matrices.py); count is
+    that of our iteration"""
+    import _matlab_matrices as mats
+    single = _m.class_(S) == "single"
+    A = mats.Sparse(S.ir, _cols(S), S.pr, (S.m, S.n)) if type(S) is Sparse else np.transpose(_m._arr(S))
+    e, count = _matrices(mats.normest, A, 1e-6 if tol is None else _m._arr(tol))
+    e = _m._finish(np.array([[e]], dtype=np.float64), "single" if single else "double")
+    return [e, float(count)][:nargout] if nargout > 1 else e
 
 
 def _condest_b(nargout, A, *args):
@@ -2426,6 +2366,7 @@ def _norm1est(apply, apply_t, n, t):
 # ------------------------------------------------------------------ the sparse functions
 
 def _spfun_b(nargout, f, S):
+    f = _m._fn_arg(f)
     S = _as_sparse(S)
     # (the values in S's own class, as spfun's page has it: a single S gives a single result)
     single = class_(S) == "single"
@@ -2570,26 +2511,34 @@ def _rand_values(name, k):
     return _m._arr(_m._B[name].f(1, float(k), 1.0)).reshape(-1)
 
 
+class _Uniform:
+    """lib/_matlab_matrices.py's source of uniform numbers: rand's"""
+
+    @staticmethod
+    def doubles(k):
+        return _rand_values("rand", k) if k else np.zeros(0)
+
+
 def _sprand(name, args):
+    """sprand's and sprandn's places and sprand's values are lib/_matlab_matrices.py's; sprandn's values are randn's"""
+    import _matlab_matrices as mats
+    args, kind = list(args), "double"
+    if len(args) > 1 and _m._istext(args[-1]):
+        kind = _m._text(args.pop())
     if len(args) == 1:
         S = _as_sparse(args[0])
-        return make(S.m, S.n, S.ir, _cols(S), _rand_values(name, S.pr.size) if S.pr.size else np.zeros(0))
-    m, n = int(_m._scalar(args[0])), int(_m._scalar(args[1]))
-    density = _density(args[2])
-    want = int(round(m * n * density)) if m * n else 0
-    if want == 0:
-        return zeros(m, n)
-    # (places drawn with replacement, a repeated one kept once, then their
-    # values: consistent with the documented "approximately density*m*n
-    # uniformly distributed nonzero entries" and "significantly fewer ... if
-    # m*n is small or density is large", and with the published
-    # nnz(sprand(500, 1000, 0.1)) of 47663.  The exact places and values are
-    # not claimed to be MATLAB's)
-    i = _m._arr(_m._B["randi"].f(1, float(m), float(want), 1.0)).reshape(-1).astype(_I) - 1
-    j = _m._arr(_m._B["randi"].f(1, float(n), float(want), 1.0)).reshape(-1).astype(_I) - 1
-    key = np.unique(i * n + j)
-    vals = _rand_values(name, key.size)
-    return make(m, n, key // n, key % n, vals)
+        r = _matrices(mats.sprand_pattern, mats.Sparse(S.ir, _cols(S), S.pr, (S.m, S.n)), _Uniform, kind)
+    elif len(args) in (3, 4):
+        if name == "randn" and len(args) == 4:
+            raise _err("sprandn: the reciprocal condition number rc is not supported in Sagebrush.")
+        r = _matrices(mats.sprand, _m._arr(args[0]), _m._arr(args[1]), _m._arr(args[2]), _Uniform,
+                      None if len(args) == 3 else _m._arr(args[3]).reshape(-1), kind)
+    else:
+        raise _err("Not enough input arguments." if len(args) < 3 else "Too many input arguments.")
+    v = r.vals
+    if name == "randn" and v.size:
+        v = _rand_values("randn", v.size).astype(v.dtype)
+    return make(r.shape[0], r.shape[1], r.rows, r.cols, v)
 
 
 def _density(d):
@@ -3434,7 +3383,7 @@ def activate():
         return
     _active[0] = True
     for name, b in list(_m._B.items()):
-        if name in _NATIVE or name in _PASS or getattr(b.f, "_lazy_family", False):
+        if name in _NATIVE or name in _PASS or getattr(b.f, "_lazy_family", False) or getattr(b.f, "_takes_sparse", False):
             # a lazy family's stub stays as it is: its first call imports the family, whose real built-ins late()
             # wraps, so the real built-in's argument counts are checked before sparse arguments are expanded, as
             # when the family is loaded first (Codex on #17202: optimget(sparse(1e6,1e5)) must be MATLAB:minrhs)
@@ -3457,7 +3406,7 @@ def late(names):
         return
     for name in names:
         b = _m._B.get(name)
-        if b is None or name in _NATIVE or name in _PASS or getattr(b.f, "_expanding", False):
+        if b is None or name in _NATIVE or name in _PASS or getattr(b.f, "_expanding", False) or getattr(b.f, "_takes_sparse", False):
             continue
         _FULL[name] = b.f
         b.f = _expanding(name, b)
@@ -3520,3 +3469,4 @@ def _register():
 
 
 _register()
+_m._matlab_fn.overloads()

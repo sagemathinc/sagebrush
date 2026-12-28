@@ -1,0 +1,67 @@
+{
+ "engine/algo-chebyshev-barycentric/tests/limits.rs :: bad_hermite :: assert_eq!(new(&[1.0, 2.0], &[usize::MAX, 1], &[]), Error::TooLarge); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (s, nest, tol, max_terms, maxiter) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-chebyshev-barycentric/tests/limits.rs :: bad_hermite :: assert_eq!(p.add_node(1.0, usize::MAX, &[], ALL, &mut go()), Err(Error::TooLarge)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (s, nest, tol, max_terms, maxiter) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-chebyshev-barycentric/tests/limits.rs :: bad_values_and_points :: assert_eq!(new(&[1.0; 5], usize::MAX), Error::TooLarge); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (s, nest, tol, max_terms, maxiter) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-chebyshev-barycentric/tests/limits.rs :: bad_values_and_points :: assert_eq!(p.derivatives(&[0.0], usize::MAX - 1, ALL, &mut go()), Err(Error::TooLarge)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (s, nest, tol, max_terms, maxiter) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-chebyshev-barycentric/tests/limits.rs :: bad_values_and_points :: assert_eq!(p.derivatives(&[0.0], usize::MAX, ALL, &mut go()), Err(Error::TooLarge)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (s, nest, tol, max_terms, maxiter) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-chebyshev-barycentric/tests/limits.rs :: memory :: assert!(matches!(call(needed - 1, &mut go()), Err(Error::MemoryLimit { needed: again }) if again == needed), \"{name}\"); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (s, nest, tol, max_terms, maxiter) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-chebyshev-barycentric/tests/limits.rs :: memory :: assert!(needed > limit); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (s, nest, tol, max_terms, maxiter) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-chebyshev-barycentric/tests/limits.rs :: memory :: assert_eq!(limit, arrays, \"{name}\"); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (s, nest, tol, max_terms, maxiter) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-chebyshev-barycentric/tests/limits.rs :: memory :: let Error::MemoryLimit { needed } = e else { panic!(\"{name} {e}\") }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (s, nest, tol, max_terms, maxiter) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-chebyshev-barycentric/tests/limits.rs :: memory :: let mut limit = 0; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (s, nest, tol, max_terms, maxiter) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-chebyshev-barycentric/tests/limits.rs :: memory :: limit = needed; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (s, nest, tol, max_terms, maxiter) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-chebyshev-barycentric/tests/limits.rs :: memory :: while let Err(e) = call(limit, &mut go()) { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (s, nest, tol, max_terms, maxiter) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-chebyshev-barycentric/tests/limits.rs :: messages :: Error::WeightRange { smallest: -9, largest: 10 }, Error::MatrixRange { row: 11, column: 12 }, Error::MemoryLimit { needed: 13 }, Error::Allocation, Error::Cancelled, #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (s, nest, tol, max_terms, maxiter) and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}

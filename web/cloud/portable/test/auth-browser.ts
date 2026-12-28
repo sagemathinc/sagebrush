@@ -12,6 +12,7 @@ import { startSyncServer } from "../sync-server";
 import { PortableDiskBucket } from "../r2-disk";
 import { bootstrap } from "../auth/store";
 import { makeOtp, makeVerifier, normalizeOtp } from "../auth/password";
+import { freePort } from "./free-port.ts";
 
 const dir = process.argv[2];
 if (!dir) throw new Error("usage: auth-browser.ts <run dir>");
@@ -25,12 +26,7 @@ const ok = (c: unknown, what: string) => {
     console.log("FAIL", what);
   }
 };
-const port = await new Promise<number>((res) => {
-  const l = Bun.listen({ hostname: "127.0.0.1", port: 0, socket: { data() {} } });
-  const p = l.port;
-  l.stop(true);
-  res(p);
-});
+const port = freePort();
 const origin = `http://127.0.0.1:${port}`;
 const s = await startSyncServer({
   port, dataDir: join(dir, "data"), stateDir: join(dir, "state"), bucket: new PortableDiskBucket(join(dir, "bucket")),

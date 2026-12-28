@@ -22,7 +22,10 @@ export function isLazyLib(p) {
 export const LAZY_FAMILIES = {
   // (the packs' Python files, imported by the functions that use them)
   packs: ["_packs/"],
-  "magma-more": ["_magma_coeffpoly.py", "_magma_constructors.py", "_magma_ffmore.py", "_magma_matrix.py", "_magma_mpoly.py", "_magma_series.py", "_magma_try.py", "_magma_verbose.py"],
+  "magma-more": ["_magma_coeffpoly.py", "_magma_constructors.py", "_magma_ffmore.py", "_magma_inplace.py", "_magma_matrix.py", "_magma_mpoly.py", "_magma_polyfamilies.py", "_magma_polyparts.py",
+    "_magma_ratfun.py", "_magma_series.py", "_magma_try.py", "_magma_verbose.py"],
+  "magma-groups": ["_magma_groups_more.py"],
+  "magma-curves": ["_magma_curves.py"],
   "magma-universe": ["_magma_universe.py"],
   "rill-more": ["_rill/datasets.py", "_rill/graphics.py", "_rill/kernels.py", "_rill/packed.py"],
   "rill-dplyr": ["_rill/dplyr/", "_rill/tibble.py"],
@@ -46,7 +49,7 @@ export const LIB_FAMILIES = {
   "sage-more": ["_sage_*", "sage_*", "sagebrush/"],
   magma: ["_magma.py"],
   "magma-rest": ["_magma*"],
-  matlab: ["_matlab.py", "_matlab_files.py", "_matlab_numeric.py", "_matlab_special.py"],
+  matlab: ["_matlab.py", "_matlab_files.py", "_matlab_numeric.py", "_matlab_special.py", "_matlab_fn/__init__.py", "_matlab_fn/_table.py"],
   "matlab-more": ["_matlab*"],
   special: ["_special.py", "_special_ibeta.py"],
   numpy: ["numpy/"],

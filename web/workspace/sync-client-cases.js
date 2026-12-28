@@ -4914,7 +4914,7 @@ function fakeServer(status, account = "acct-x") {
   };
   return s;
 }
-const hostOf = (w, answers = {}) => ({ say: () => {}, fail: () => {}, usage: () => w.usage(), confirm: () => answers.confirm ?? true, prompt: () => answers.prompt ?? "delete" });
+const hostOf = (w, answers = {}) => ({ say: () => {}, fail: () => {}, usage: () => w.usage(), confirm: () => answers.confirm ?? true, prompt: (t) => { answers.asked = t; return answers.prompt ?? "delete"; } });
 const buttons = (el) => [...el.querySelectorAll("button")].map((b) => (b.disabled ? "[x] " : "") + b.textContent);
 const text = (el) => el.textContent;
 
@@ -4977,12 +4977,17 @@ async function s5Reasons() {
   const never = await fresh();
   check((await panel(never, { available: false, reason: "not_allowlisted", state: "off" })) === "", "reasons: not_allowlisted, this browser never synced: hidden");
   const used = await fresh();
-  await W.switchToIf(used, `${"a".repeat(64)}:1:${used.device}`);
+  await W.switchToIf(used, `${await hashOf("acct-reasons")}:1:${used.device}`);
   await W.syncOffIf(used);
   const t1 = await panel(used, { available: false, reason: "not_allowlisted", state: "off" });
   check(/Sync is off here: not available for this account/.test(t1) && /signed in as someone@example\.com/.test(t1) && !/not_allowlisted/.test(t1), "reasons: not_allowlisted, this browser synced before: said, as whom, never the code: " + J(t1));
   const t2 = await panel(used, { available: false, reason: "not_allowlisted", state: "off", message: "Sync isn't available yet" });
   check(/Sync isn't available yet \(signed in as someone@example\.com\)/.test(t2), "reasons: …with the server's own sentence when it gives one: " + J(t2));
+  const others = await fresh();
+  await W.switchToIf(others, `${await hashOf("acct-other")}:1:${others.device}`);
+  await W.syncOffIf(others);
+  const t3 = await panel(others, { available: false, reason: "not_allowlisted", state: "off" });
+  check(t3 === "", "reasons: not_allowlisted, this browser synced before for another account only: hidden: " + J(t3));
   // (a self-hosted site that syncs nobody's files any more, and a browser that had sync on there: it turns itself off, as
   //  "Turn off sync here" does, and lets go of what it kept to upload.  Any other answer, or none, leaves sync on.  The
   //  answer is about the site: it counts whoever is signed in, and with nobody signed in, as after a session's end)
@@ -5067,8 +5072,12 @@ async function s5Delete() {
   check(r.srv.deletes.length === 1 && r.srv.deletes[0].generation === 3 && typeof r.srv.deletes[0].account === "string" && r.srv.deletes[0].confirm === "delete" && /another account: nothing was deleted/.test(text(r.el)), "delete: the POST carries confirm, generation and account; 409 account_mismatch said: " + J(r.srv.deletes));
   r.s.dispose();
   // (the confirmation not typed: no POST)
-  r = await run([], "", { prompt: "nope" });
+  const no = { prompt: "nope" };
+  r = await run([], "", no);
   check(r.srv.deletes.length === 0, "delete: not typed \"delete\": nothing sent");
+  check(/deletes your synced files and notebooks, with their history, from the server, for all your browsers\./.test(no.asked) && /can't be undone/.test(no.asked) && /this browser may not have everything.*is lost.*Look in the others first/.test(no.asked) && !/\d/.test(no.asked), "delete: the question says what goes, that it's for good, and that this browser may not have everything; no amount, for the plan's counts what is shared too: " + no.asked);
+  const own = r.el.querySelector(".sync-delete");
+  check(!!own && [...own.querySelectorAll("button")].length === 1 && /Deletes your synced files and notebooks/.test(own.textContent) && !/\d|Turn on/.test(own.textContent), "delete: a part of its own, with what it deletes: " + own?.textContent);
   r.s.dispose();
   // (429: the button off for the clamped wait, then back; never a POST by itself)
   r = await run([{ status: 429, body: { retry_after: 5000 } }]);
@@ -12715,7 +12724,10 @@ async function editInReusedFolder(kitOf) {
   const inTrash = async (w, fid) => (await w.list("/Trash", { recursive: true })).find((e) => e.fid === fid);
   const tree = async (w) => J(await Promise.all((await w.list("/", { recursive: true })).concat(await w.list("/Trash", { recursive: true })).map(async (e) => [e.path, e.kind === "file" ? await contentOf(w, e.path) : 0])));
   const end = async ({ wa, wb, a }, b2, t) => {
-    check(await until(async () => (await outbox(wb)) === 0 && (await settled(wa, a)) && (await settled(wb, b2)) && a.debug().cursor === b2.debug().cursor && (await tree(wa)) === (await tree(wb)) && !(await tree(wa)).includes(",null]"), 20_000), `${t}: synced, the same on both, every file's bytes here: ` + J([b2.status, await tree(wa), await tree(wb)]));
+    // (both looked at in one reading: a copy is listed first and its text fetched after, on each device in its own time, so
+    // one of them read again can have the text while the other hasn't)
+    const same = async () => { const [p, q] = [await tree(wa), await tree(wb)]; return p === q && !p.includes(",null]"); };
+    check(await until(async () => (await outbox(wb)) === 0 && (await settled(wa, a)) && (await settled(wb, b2)) && a.debug().cursor === b2.debug().cursor && (await same()), 20_000), `${t}: synced, the same on both, every file's bytes here: ` + J([b2.status, await tree(wa), await tree(wb)]));
   };
   // (the same browser as an older copy of it left the account: a second one with its device made two changes, so this one
   // reads the log again and sends what it has as new)

@@ -1,0 +1,307 @@
+[
+  {
+    "name": "Points",
+    "aliases": [
+      "RationalPoints"
+    ],
+    "kind": "function",
+    "signature": "(<CrvEll> E) -> SetIndx",
+    "summary": "The points of an elliptic curve over a finite field, the point at infinity first.",
+    "examples": [
+      {
+        "code": "E := EllipticCurve([GF(7) | 1, 3]); Points(E);",
+        "expected": "{@ (0 : 1 : 0), (4 : 1 : 1), (4 : 6 : 1), (5 : 0 : 1), (6 : 1 : 1), (6 : 6 : 1) \n@}\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "elliptic curves"
+    ]
+  },
+  {
+    "name": "IsPoint",
+    "kind": "function",
+    "signature": "(<CrvEll> E, <RngElt> x) -> BoolElt, PtEll",
+    "summary": "Whether an elliptic curve over a finite field has a point with first coordinate x, and such a point.",
+    "examples": [
+      {
+        "code": "E := EllipticCurve([GF(7) | 1, 3]); IsPoint(E, 4); IsPoint(E, 0);",
+        "expected": "true (4 : 1 : 1)\nfalse\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "elliptic curves"
+    ]
+  },
+  {
+    "name": "IsSupersingular",
+    "kind": "function",
+    "signature": "(<CrvEll> E) -> BoolElt",
+    "summary": "Whether an elliptic curve over a finite field is supersingular: its trace is divisible by the characteristic.",
+    "examples": [
+      {
+        "code": "IsSupersingular(EllipticCurve([GF(7) | 1, 0])); IsSupersingular(EllipticCurve([GF(7) | 1, 3]));",
+        "expected": "true\nfalse\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "elliptic curves"
+    ]
+  },
+  {
+    "name": "IsOrdinary",
+    "kind": "function",
+    "signature": "(<CrvEll> E) -> BoolElt",
+    "summary": "Whether an elliptic curve over a finite field is ordinary, that is, not supersingular.",
+    "examples": [
+      {
+        "code": "IsOrdinary(EllipticCurve([GF(7) | 1, 0])); IsOrdinary(EllipticCurve([GF(7) | 1, 3]));",
+        "expected": "false\ntrue\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "elliptic curves"
+    ]
+  },
+  {
+    "name": "IsOrder",
+    "kind": "function",
+    "signature": "(<PtEll> P, <RngIntElt> m) -> BoolElt",
+    "summary": "Whether the point P on an elliptic curve has order exactly m.",
+    "examples": [
+      {
+        "code": "E := EllipticCurve([GF(7) | 1, 3]); P := E![4, 1]; Order(P); IsOrder(P, 6); IsOrder(P, 3);",
+        "expected": "6\ntrue\nfalse\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "elliptic curves"
+    ]
+  },
+  {
+    "name": "QuadraticTwist",
+    "kind": "function",
+    "signature": "(<CrvEll> E, <FldFinElt> d) -> CrvEll",
+    "summary": "The quadratic twist of an elliptic curve over a finite field by d, or by a non-square if d is not given.",
+    "examples": [
+      {
+        "code": "QuadraticTwist(EllipticCurve([GF(7) | 1, 3]), 3);",
+        "expected": "Elliptic Curve defined by y^2 = x^3 + 2*x + 4 over GF(7)\n"
+      }
+    ],
+    "differs": [
+      "Without d, Magma chooses the non-square at random; the curves are isomorphic but can have other coefficients",
+      "A curve over the rationals is refused"
+    ],
+    "status": "partial",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "elliptic curves"
+    ]
+  },
+  {
+    "name": "IsIsogenous",
+    "kind": "function",
+    "signature": "(<CrvEll> E, <CrvEll> F) -> BoolElt",
+    "summary": "Whether two elliptic curves over a finite field are isogenous: they have as many points.",
+    "examples": [
+      {
+        "code": "E := EllipticCurve([GF(11) | 1, 0]); IsIsogenous(E, EllipticCurve([GF(11) | 0, 1]));",
+        "expected": "true\n"
+      }
+    ],
+    "differs": [
+      "Curves over the rationals are refused"
+    ],
+    "status": "partial",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "elliptic curves"
+    ]
+  },
+  {
+    "name": "IsEllipticCurve",
+    "kind": "function",
+    "signature": "(<[]> S) -> BoolElt, CrvEll",
+    "summary": "Whether the coefficients in S are those of an elliptic curve, and the curve if so.",
+    "examples": [
+      {
+        "code": "IsEllipticCurve([GF(7) | 1, 3]); IsEllipticCurve([GF(7) | 0, 0]);",
+        "expected": "true Elliptic Curve defined by y^2 = x^3 + x + 3 over GF(7)\nfalse\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "elliptic curves"
+    ]
+  },
+  {
+    "name": "EllipticCurveFromjInvariant",
+    "aliases": [
+      "EllipticCurveWithjInvariant"
+    ],
+    "kind": "function",
+    "signature": "(<RngElt> j) -> CrvEll",
+    "summary": "An elliptic curve whose j-invariant is j.",
+    "examples": [
+      {
+        "code": "E := EllipticCurveFromjInvariant(GF(7)!3); jInvariant(E);",
+        "expected": "3\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "elliptic curves"
+    ]
+  },
+  {
+    "name": "bInvariants",
+    "kind": "function",
+    "signature": "(<CrvEll> E) -> [ RngElt ]",
+    "summary": "The invariants [b2, b4, b6, b8] of an elliptic curve.",
+    "examples": [
+      {
+        "code": "bInvariants(EllipticCurve([1, 3]));",
+        "expected": "[ 0, 2, 12, -1 ]\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "elliptic curves"
+    ]
+  },
+  {
+    "name": "cInvariants",
+    "kind": "function",
+    "signature": "(<CrvEll> E) -> [ RngElt ]",
+    "summary": "The invariants [c4, c6] of an elliptic curve.",
+    "examples": [
+      {
+        "code": "cInvariants(EllipticCurve([1, 3]));",
+        "expected": "[ -48, -2592 ]\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "elliptic curves"
+    ]
+  },
+  {
+    "name": "Curve",
+    "aliases": [
+      "Scheme"
+    ],
+    "kind": "function",
+    "signature": "(<PtEll> P) -> CrvEll",
+    "summary": "The elliptic curve over a finite field on which the point P lies.",
+    "examples": [
+      {
+        "code": "E := EllipticCurve([GF(7) | 1, 3]); P := E![4, 1]; Curve(P);",
+        "expected": "Elliptic Curve defined by y^2 = x^3 + x + 3 over GF(7)\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "elliptic curves"
+    ]
+  },
+  {
+    "name": "BaseChange",
+    "aliases": [
+      "BaseExtend"
+    ],
+    "kind": "function",
+    "signature": "(<CrvEll> E, <RngIntElt> n) -> CrvEll",
+    "summary": "An elliptic curve over a finite field taken to a larger field, or to the extension of degree n.",
+    "examples": [
+      {
+        "code": "E := EllipticCurve([GF(7) | 1, 3]); #BaseChange(E, 2); #BaseChange(E, GF(7^3));",
+        "expected": "60\n378\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "elliptic curves"
+    ]
+  },
+  {
+    "name": "IsId",
+    "kind": "function",
+    "signature": "(<PtEll> P) -> BoolElt",
+    "summary": "Whether the point P is the identity of its elliptic curve; the same as IsIdentity.",
+    "examples": [
+      {
+        "code": "E := EllipticCurve([GF(7) | 1, 3]); IsId(E!0); IsId(E![4, 1]);",
+        "expected": "true\nfalse\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "elliptic curves"
+    ]
+  },
+  {
+    "name": "WeilPairing",
+    "kind": "function",
+    "signature": "(<PtEll> P, <PtEll> Q, <RngIntElt> n) -> FldFinElt",
+    "summary": "The Weil pairing of two points whose orders divide n, an n-th root of unity.",
+    "examples": [
+      {
+        "code": "E := EllipticCurve([GF(7) | 0, 2]); WeilPairing(E![0, 3], E![3, 1], 3);",
+        "expected": "4\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "elliptic curves"
+    ]
+  },
+  {
+    "name": "IsIdentity",
+    "kind": "function",
+    "signature": "(<PtEll> P) -> BoolElt",
+    "summary": "Whether the point P is the identity of its elliptic curve.",
+    "examples": [
+      {
+        "code": "E := EllipticCurve([GF(7) | 1, 3]); IsIdentity(E!0); IsIdentity(E![4, 1]);",
+        "expected": "true\nfalse\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "elliptic curves"
+    ]
+  }
+]

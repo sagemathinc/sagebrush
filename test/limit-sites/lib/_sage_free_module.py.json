@@ -31,6 +31,16 @@
   "class": "coverage",
   "owner": "Sage kernel"
  },
+ "lib/_sage_free_module.py :: _is_zero_scalar :: except (TypeError, ValueError, ArithmeticError, NotImplementedError): #0": {
+  "class": "none",
+  "owner": "Sage kernel",
+  "reason": "a value that can't be compared with 0 is no zero scalar; refuses nothing"
+ },
+ "lib/_sage_free_module.py :: _member :: except (TypeError, ValueError, ArithmeticError, NotImplementedError): #0": {
+  "class": "none",
+  "owner": "Sage kernel",
+  "reason": "No refusal: an entry that ZZ does not read means that the vector is not in the module."
+ },
  "lib/_sage_free_module.py :: _space_elements :: raise NotImplementedError(\"the vectors of VectorSpace over a field of fractions are not available in sagebrush yet: use vector(field, entries)\") #0": {
   "class": "coverage",
   "owner": "Sage kernel",

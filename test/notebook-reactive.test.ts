@@ -421,13 +421,9 @@ test("a Run that waited doesn't run a text another program wrote meanwhile, nor 
   assert.deepEqual([rep.ran, rep.notRun, rep.stale], [[], ["c1"], []]); // (it ran with c0 before: still up to date)
   assert.match(nb.note("c1")!, /changed in the file after you pressed Run/);
   assert.equal(nb.r.submitted("c1"), "b = a");
-  // (pressed again, with that text shown: it runs; and so does what the person types while a Run waits)
+  // (pressed again, with that text shown: it runs)
   assert.deepEqual((await nb.r.run(["c1"])).ran, ["c1"]);
   assert.equal(nb.r.submitted("c1"), "b = a + 666");
-  p = nb.r.run(["c1"]);
-  nb.write(1, "b = a + 2", false);
-  assert.deepEqual((await p).ran, ["c1"]);
-  assert.equal(nb.r.submitted("c1"), "b = a + 2");
   // (a cell the Run doesn't cover: no matter)
   p = nb.r.run(["c1"]);
   nb.write(2, "c = 666");
@@ -492,6 +488,116 @@ test("a Run that waited doesn't run a text another program wrote meanwhile, nor 
   all.write(2, "c = 666");
   assert.deepEqual((await all.r.run(["c2"], { seen })).ran, []);
   assert.deepEqual((await all.r.run(["c2"])).ran, ["c2"]);
+});
+
+test("a Run that waited doesn't run the cell it was pressed for with what was typed there meanwhile", async () => {
+  // (in any notebook: the host says nothing of who wrote a text)
+  const nb = await shared(["a = 1", "b = 1", "print(b)", "c = 1"]);
+  delete nb.r.host.elsewhere;
+  await nb.r.runAll();
+  let first = nb.r.run(["c0"]), p = nb.r.run(["c1"]);
+  nb.log.length = 0;
+  nb.write(1, "b = ", false);
+  await first;
+  let rep = await p;
+  assert.deepEqual([nb.log, rep.ran, rep.notRun, nb.r.submitted("c1")], [["c0"], [], ["c1"], "b = 1"]);
+  assert.equal(nb.note("c1"), "not run: changed after you pressed Run");
+  // pressed again: the text shown then, and what reads it
+  nb.write(1, "b = 2", false);
+  assert.deepEqual((await nb.r.run(["c1"])).ran, ["c1", "c2"]);
+  assert.equal(nb.r.submitted("c1"), "b = 2");
+  // pressed, typed in and pressed again, all while another runs: once, the last text
+  first = nb.r.run(["c0"]);
+  p = nb.r.run(["c1"]);
+  nb.write(1, "b = 3", false);
+  const again = nb.r.run(["c1"]);
+  await first;
+  assert.deepEqual([(await p).ran, (await again).ran, nb.r.submitted("c1")], [[], ["c1", "c2"], "b = 3"]);
+  // a letter typed and taken away again: the same text, which runs
+  p = nb.r.run(["c1"]);
+  nb.write(1, "b = 34", false);
+  nb.write(1, "b = 3", false);
+  rep = await p;
+  assert.deepEqual([rep.ran.includes("c1"), rep.notRun], [true, undefined]);
+  // Run all: that cell and what needs it are left, the others run
+  p = nb.r.runAll();
+  nb.write(1, "b = 4", false);
+  rep = await p;
+  assert.deepEqual([rep.ran, rep.notRun!.sort(), nb.note("c1"), nb.note("c2")], [["c0", "c3"], ["c1", "c2"], "not run: changed after you pressed Run", "not run: a cell it needs changed after you pressed Run"]);
+  // a cell the pressed one needs isn't one it was pressed for: it runs as it is by then
+  p = nb.r.run(["c2"], { pending: ["c1"] });
+  nb.write(1, "b = 5", false);
+  assert.deepEqual([(await p).ran, nb.r.submitted("c1")], [["c1", "c2"], "b = 5"]);
+  // Run all under way: a cell still to come runs as it was when that began, never what is typed meanwhile
+  const execute = nb.r.host.execute.bind(nb.r.host);
+  nb.r.host.execute = (id, ...rest) => { if (id === "c0") nb.write(1, "b = 6 +", false); return execute(id, ...rest); };
+  rep = await nb.r.runAll();
+  assert.deepEqual([rep.ran.includes("c1"), nb.r.submitted("c1")], [true, "b = 5"]);
+});
+
+test("a Run that waited: nothing it runs gets what a cell it left alone made before", async () => {
+  const OWN = "not run: changed after you pressed Run", NEEDS = "not run: a cell it needs changed after you pressed Run";
+  // `edits`, then Run all behind another action, and cell `at` typed in while it waits
+  const go = async (codes: string[], edits: [number, string][], at: number, text: string, first: number[] = codes.map((_, i) => i)) => {
+    const nb = notebook(codes, [], true, true);
+    nb.r.budget = Infinity;
+    await nb.r.load();
+    if (first.length === codes.length) await nb.r.runAll();
+    else await nb.r.run(first.map((i) => `c${i}`));
+    for (const [i, code] of edits) nb.set(i, code);
+    const before = nb.r.run(["c0"]), p = nb.r.runAll();
+    nb.set(at, text);
+    await before;
+    nb.log.length = 0;
+    const rep = await p, note = (i: number) => { const x = nb.states.get(`c${i}`); return x?.state === "stale" ? x.note : undefined; };
+    return { ...nb, rep, note, ran: rep.ran.filter((id) => id !== "c0") };
+  };
+  // the older code of the cell left alone still defines x: print(x) would show 2, where the page as pressed and as it is has 1
+  let nb = await go(["o = 0", "x = 1", "x = 2", "print(x)"], [[2, "y = 2"]], 2, "y = 3");
+  assert.deepEqual([nb.ran, nb.rep.notRun!.sort(), nb.note(2), nb.note(3)], [["c1"], ["c2", "c3"], OWN, NEEDS]);
+  // (pressed again: as the page is)
+  assert.deepEqual([(await nb.r.runAll()).ran, nb.r.effective("c3")], [["c0", "c1", "c2", "c3"], "print(x)"]);
+  // `_` is from the cell left alone once the one between shows no value any more: known only as that one has run
+  nb = await go(["o = 0", "1", "2", "3", "print(_)", "z = _"], [[2, "4"], [3, "a = 3"]], 2, "5");
+  assert.deepEqual([nb.ran, nb.note(2), nb.note(4), nb.note(5)], [["c1", "c3"], OWN, NEEDS, NEEDS]);
+  assert.deepEqual((await nb.r.runAll()).ran.length, 6);
+  // (one that has never run is in no graph: `_` isn't the output above it)
+  nb = await go(["o = 0", "1", "2", "print(_)"], [], 2, "5", [0, 1]);
+  assert.deepEqual([nb.ran, nb.note(2), nb.note(3)], [["c1"], OWN, NEEDS]);
+  // (nor is it where the one above it isn't run only for what it needs, and showed none before)
+  nb = await go(["o = 0", "x = 1", "x = 2", "10", "print(x)", "print(_)"], [[2, "y = 2"], [4, "x"]], 2, "y = 3");
+  assert.deepEqual([nb.ran, nb.note(4), nb.note(5)], [["c1", "c3"], NEEDS, NEEDS]);
+  // (a print shows none)
+  nb = await go(["o = 0", "1", "print(2)", "print(_)"], [], 2, "print(3)");
+  assert.deepEqual([nb.ran, nb.note(2), nb.note(3)], [["c1", "c3"], OWN, undefined]);
+  // (one that shows none, before and now: no matter to `_`)
+  nb = await go(["o = 0", "1", "b = 2", "print(_)"], [[2, "b = 3"]], 2, "b = 4");
+  assert.deepEqual([nb.ran, nb.note(3)], [["c1", "c3"], undefined]);
+  // (nor when the names count to cells below it)
+  nb = await go(["o = 0", "1", "2", "3", "print(_)"], [[1, "7"]], 1, "8");
+  assert.deepEqual(nb.ran, ["c2", "c3", "c4"]);
+});
+
+test("a Run that waited: each cell not run says its own reason, the same action's once", async () => {
+  const nb = await shared(["o = 0", "x = 1", "print(x)", "y = 1", "print(y)", "print(x, y)"]), said: [string, CellState][] = [];
+  await nb.r.runAll();
+  const status = nb.r.host.status;
+  nb.r.host.status = (id, s) => { if (s.state === "stale") said.push([id, s]); status(id, s); };
+  const press = async (x: string) => {
+    const first = nb.r.run(["c0"]), p = nb.r.runAll();
+    nb.write(1, x, false);
+    nb.write(3, `y = ${x.length}${said.length}`);
+    await first;
+    return p;
+  };
+  await press("x = 2");
+  // (typed here; written by another program; and both)
+  assert.deepEqual([1, 2, 3, 4, 5].map((i) => nb.note(`c${i}`)), ["not run: changed after you pressed Run", "not run: a cell it needs changed after you pressed Run",
+    "not run: changed in the file after you pressed Run", "not run: a cell it needs changed in the file after you pressed Run", "not run: a cell it needs changed in the file after you pressed Run"]);
+  const left = () => new Set(said.map(([, s]) => (s as { left?: object }).left)), first = left();
+  assert.ok(first.size === 1 && !first.has(undefined));
+  await press("x = 3");
+  assert.equal(left().size, 2);
 });
 
 test("a Run that waited doesn't run a cell that needs one another program took away meanwhile", async () => {
@@ -2351,16 +2457,16 @@ test("a cell another program wrote while a Run waited isn't run with its older t
   assert.match(typed.note("c1")!, /changed in the file after you pressed Run/);
   assert.deepEqual((await typed.r.run(["c2"])).ran, ["c1", "c2"]);
   assert.equal(typed.r.submitted("c1"), "a = b + 20");
-  // (what's typed in the pressed cell meanwhile gives another one what it reads)
-  const reads = await shared(["a = 0", "z = 1", "print(a)"]);
+  // (what's typed meanwhile in a cell the pressed one needs gives another one what it reads)
+  const reads = await shared(["a = 0", "z = 1", "print(a)", "y = a"]);
   await reads.r.runAll();
   reads.write(0, "print(z)", false);
   await reads.r.run(["c0"]);
-  p = reads.r.run(["c0"]);
+  p = reads.r.run(["c3"], { pending: ["c0"] });
   reads.write(2, "print(a, 666)");
   reads.write(0, "a = 2", false);
   rep = await p;
-  assert.deepEqual([rep.ran, rep.notRun, reads.r.submitted("c2")], [["c0"], ["c2"], "print(a)"]);
+  assert.deepEqual([rep.ran, rep.notRun, reads.r.submitted("c2")], [["c0", "c3"], ["c2"], "print(a)"]);
   // (one object changed in more than one cell: none of them without the one that was written)
   const one = await shared(["l = []", "l.append(1)", "l.append(2)", "n = 1", "print(n)"]);
   await one.r.runAll();

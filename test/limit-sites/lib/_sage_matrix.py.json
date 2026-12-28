@@ -164,10 +164,10 @@
   "owner": "Sage kernel",
   "reason": "Sage's own TypeError for this operand of a vector (a number, a list or a string), independent of input size"
  },
- "lib/_sage_matrix.py :: SeriesVector._same :: raise TypeError(\"unsupported operand parent(s) for +: '%s' and '%s'\" % (self.parent(), other.parent())) #0": {
+ "lib/_sage_matrix.py :: SeriesVector.dot_product :: raise TypeError(\"unsupported operand parent(s) for *: '%s' and '%s'\" % (self.parent(), type(other))) #0": {
   "class": "none",
-  "owner": "Sage-mode matrices (shape and exponent checks)",
-  "reason": "two rings without a common ring here, or one that sagebrush doesn't have: an unsupported feature, not a limit"
+  "owner": "Sage-mode complex numbers (CC's double range)",
+  "reason": "Sage's TypeError for operands without a common parent: no limit on size."
  },
  "lib/_sage_matrix.py :: Vector.__mul__ :: raise TypeError(\"unsupported operand parent(s) for *: '%s' and '%s'\" % (self.parent(), other.parent())) #0": {
   "class": "none",
@@ -248,6 +248,16 @@
   },
   "owner": "linear algebra",
   "reason": "the memory guard of the tall integer Hermite transformation: a running total of its entries' bytes, updated at every pairwise step, against a quarter of the heap (_capacity.heap_figure), the typed SagebrushMemoryError past it"
+ },
+ "lib/_sage_matrix.py :: _ToNumPy.__mod__ :: TypeError: unsupported operand type(s) for %: entries of Integer Ring and 'ndarray' #0": {
+  "class": "none",
+  "owner": "Sage-mode matrices (entries and their ring)",
+  "reason": "a doctest's expected-exception line or a docstring; not a cap"
+ },
+ "lib/_sage_matrix.py :: _ToNumPy._no_operation :: raise TypeError(\"unsupported operand type(s) for %s: entries of %s and '%s'\" % (op, self.base_ring(), type(x).__name__)) #0": {
+  "class": "none",
+  "owner": "Sage-mode matrices (entries and their ring)",
+  "reason": "Sage's TypeError for operands whose rings don't meet, or a caught refusal that refuses nothing itself; not a cap"
  },
  "lib/_sage_matrix.py :: _allocation_allowance :: from _sage_ffmat import _heap_limit, _HEAP_SHARE #0": {
   "class": "2",
@@ -509,6 +519,11 @@
   "class": "coverage",
   "owner": "Sage kernel",
   "reason": "An infinite family cannot supply the entries of a finite vector."
+ },
+ "lib/_sage_matrix.py :: _with_numpy :: raise TypeError(\"unsupported operand type(s) for /: '%s' and 'numpy.bool'\" % type(m).__name__) #0": {
+  "class": "none",
+  "owner": "Sage kernel",
+  "reason": "Sage's TypeError for operands without this operator; refuses nothing"
  },
  "lib/_sage_matrix.py :: matrix :: raise NotImplementedError(\"matrix(..., %s=...) is not available in sagebrush yet\" % sorted(set(kwds) - {\"sparse\"})[0]) #0": {
   "class": "coverage",

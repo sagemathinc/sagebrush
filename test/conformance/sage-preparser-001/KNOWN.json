@@ -3,26 +3,26 @@
   "validated_base": "177d860e9153b515379ae1d466eeb804f10254e6",
   "cases": {
     "integer-14": {
-      "reason": "Evaluated observation differs from Sage 10.10; see the recorded golden.",
+      "reason": "The answer is Sage 10.10's; the text of preparse() differs, see the recorded golden.",
       "observed": {
         "id": "integer-14",
         "preparse": {
           "value": "ans = Integer(007)"
         },
         "result": {
-          "error": "SyntaxError"
+          "value": "7"
         }
       }
     },
     "integer-15": {
-      "reason": "Evaluated observation differs from Sage 10.10; see the recorded golden.",
+      "reason": "The answer is Sage 10.10's; the text of preparse() differs, see the recorded golden.",
       "observed": {
         "id": "integer-15",
         "preparse": {
           "value": "ans = Integer(00012)"
         },
         "result": {
-          "error": "SyntaxError"
+          "value": "12"
         }
       }
     },
@@ -50,42 +50,6 @@
         }
       }
     },
-    "integer-18": {
-      "reason": "Evaluated observation differs from Sage 10.10; see the recorded golden.",
-      "observed": {
-        "id": "integer-18",
-        "preparse": {
-          "value": "ans = 0xdead"
-        },
-        "result": {
-          "error": "SyntaxError"
-        }
-      }
-    },
-    "integer-19": {
-      "reason": "Evaluated observation differs from Sage 10.10; see the recorded golden.",
-      "observed": {
-        "id": "integer-19",
-        "preparse": {
-          "value": "ans = 0b101"
-        },
-        "result": {
-          "error": "SyntaxError"
-        }
-      }
-    },
-    "integer-20": {
-      "reason": "Evaluated observation differs from Sage 10.10; see the recorded golden.",
-      "observed": {
-        "id": "integer-20",
-        "preparse": {
-          "value": "ans = 0o77"
-        },
-        "result": {
-          "error": "SyntaxError"
-        }
-      }
-    },
     "integer-22": {
       "reason": "Preparse text differs; evaluated observation matches Sage.",
       "observed": {
@@ -110,30 +74,6 @@
         }
       }
     },
-    "real-08": {
-      "reason": "Evaluated observation differs from Sage 10.10; see the recorded golden.",
-      "observed": {
-        "id": "real-08",
-        "preparse": {
-          "value": "ans = RealNumber('1e400') == infinity"
-        },
-        "result": {
-          "error": "NotImplementedError"
-        }
-      }
-    },
-    "real-19": {
-      "reason": "Evaluated observation differs from Sage 10.10; see the recorded golden.",
-      "observed": {
-        "id": "real-19",
-        "preparse": {
-          "value": "ans = parent(1.5)"
-        },
-        "result": {
-          "value": "Real Field with 53 bits of precision"
-        }
-      }
-    },
     "fstring-06": {
       "reason": "Evaluated observation differs from Sage 10.10; see the recorded golden.",
       "observed": {
@@ -143,30 +83,6 @@
         },
         "result": {
           "value": "1/2=1/2"
-        }
-      }
-    },
-    "fstring-07": {
-      "reason": "Evaluated observation differs from Sage 10.10; see the recorded golden.",
-      "observed": {
-        "id": "fstring-07",
-        "preparse": {
-          "value": "ans = f\"{RealNumber('1.5'):>20}\""
-        },
-        "result": {
-          "value": "                 1.5"
-        }
-      }
-    },
-    "fstring-08": {
-      "reason": "Evaluated observation differs from Sage 10.10; see the recorded golden.",
-      "observed": {
-        "id": "fstring-08",
-        "preparse": {
-          "value": "ans = f\"{RealNumber('1e3'):>20}\""
-        },
-        "result": {
-          "value": "              1000.0"
         }
       }
     },
@@ -207,26 +123,26 @@
       }
     },
     "generator-multiline": {
-      "reason": "Evaluated observation differs from Sage 10.10; see the recorded golden.",
+      "reason": "The answer is Sage 10.10's; the text of preparse() differs, see the recorded golden.",
       "observed": {
         "id": "generator-multiline",
         "preparse": {
           "value": "R = PolynomialRing(; (t,) = R._first_ngens(1)\n QQ\n)\nans = t**Integer(2)"
         },
         "result": {
-          "error": "SyntaxError"
+          "value": "t^2"
         }
       }
     },
     "generator-continued": {
-      "reason": "Evaluated observation differs from Sage 10.10; see the recorded golden.",
+      "reason": "The answer is Sage 10.10's; the text of preparse() differs, see the recorded golden.",
       "observed": {
         "id": "generator-continued",
         "preparse": {
           "value": "R = PolynomialRing(\\; (t,) = R._first_ngens(1)\nQQ)\nans = t**Integer(2)"
         },
         "result": {
-          "error": "SyntaxError"
+          "value": "t^2"
         }
       }
     },

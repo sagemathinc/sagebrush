@@ -266,7 +266,68 @@ export function buildFiles(rootDir, latexRecipe = ownLatexRecipe) {
   Object.assign(files, examplesFiles(rootDir));
   const latex = latexFiles(rootDir, latexRecipe);
   Object.assign(files, latex.files);
-  return { files, extra: latex.extra };
+  const page = pageFiles(rootDir);
+  Object.assign(files, page.files);
+  return { files, extra: { ...latex.extra, ...page.extra } };
+}
+
+// The Agents page (web/agents, built into web/dist/agents): what its start downloads as one row (page/start: the page's
+// HTML, with the styles and small scripts the build puts into it, and every script and style sheet the HTML names) and
+// the sum of each one's gzip as another (page/start.gzip), then a row for each other script, style sheet or WebAssembly
+// file of its folder, which the page fetches later (page/lazy/<name>, so that no file's name is the start's row; the hash
+// a name ends in dropped, so a row keeps its name from build to build).
+// The page is the HTML with the agents script's own <script> tag, at the site's root or, before it moved there, at
+// /agents/: the same rows wherever it is. A page that only preloads that script, such as a redirect, isn't it.
+// Fails closed when a file it names isn't in the build, when the script is there and no page loads it, or when two files
+// would be one row.
+export const PAGE_BUNDLES = ["page/start", "page/start.gzip"];
+// the paths of the site's own files that `html`, served at the path `at`, asks for by its tags (a script put into the
+// page is no tag of the page's), each once however it is written, and which of them a <script> tag runs
+export function pageAsks(html, at = "/") {
+  const tags = html.replace(/<!--[\s\S]*?-->/g, "").replace(/(<(script|style)\b[^>]*>)[\s\S]*?<\/\2\s*>/gi, "$1"), all = new Set(), run = new Set();
+  const site = "https://site.invalid";
+  for (const [tag, kind] of tags.matchAll(/<(script|link)\b[^>]*>/gi)) {
+    const attr = (n) => new RegExp("\\s" + n + "\\s*=\\s*(?:\"([^\"]*)\"|'([^']*)'|([^\\s>]+))", "i").exec(tag)?.slice(1).find((v) => v !== undefined);
+    const script = kind.toLowerCase() === "script";
+    if (!script && !(attr("rel") ?? "").toLowerCase().split(/\s+/).some((r) => ["modulepreload", "preload", "stylesheet"].includes(r))) continue;
+    const named = attr(script ? "src" : "href");
+    if (!named) continue;
+    const url = new URL(named, site + at);
+    if (url.origin !== site) continue;
+    const path = decodeURIComponent(url.pathname);
+    all.add(path);
+    if (script) run.add(path);
+  }
+  return { all: [...all], run: [...run] };
+}
+export function pageFiles(rootDir) {
+  const dist = join(rootDir, "web", "dist"), dir = join(dist, "agents"), later = [];
+  if (existsSync(dir)) (function walk(d) {
+    for (const e of readdirSync(d, { withFileTypes: true }).sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0)))
+      if (e.isDirectory()) walk(join(d, e.name)); else if (e.isFile() && /\.(m?js|css|wasm)$/.test(e.name)) later.push(join(d, e.name));
+  })(dir);
+  const isMain = (path) => /\/agents(-[0-9a-f]{16})?\.js$/.test(path);
+  const page = [["/", join(dist, "index.html")], ["/agents/", join(dir, "index.html")]].filter(([, file]) => existsSync(file))
+    .map(([at, file]) => ({ file, html: readFileSync(file, "utf8"), at })).find((p) => pageAsks(p.html, p.at).run.some(isMain));
+  if (!page) {
+    if (later.some((f) => isMain("/" + relative(dir, f)))) throw new Error("web/dist: the agents script is built, but neither index.html nor agents/index.html loads it: the page's start can't be measured");
+    return { files: {}, extra: {} };
+  }
+  const start = [page.file, ...pageAsks(page.html, page.at).all.map((path) => {
+    const f = join(dist, path);
+    if (!existsSync(f) || !statSync(f).isFile()) throw new Error(relative(dist, page.file) + " names " + path + ", which isn't in web/dist: the page's start can't be measured");
+    return f;
+  })];
+  const files = { "page/start": start }, bytes = start.map((f) => readFileSync(f));
+  for (const f of later) {
+    // (a copy of a script of the start, agents.js beside agents-<hash>.js, or of one put into the HTML isn't a download more)
+    const b = readFileSync(f);
+    if (bytes.some((s) => s.equals(b)) || page.html.includes("<script>\n" + b.toString("utf8") + "</script>")) continue;
+    const row = "page/lazy/" + relative(dir, f).split(sep).join("/").replace(/-[0-9a-f]{16}(\.[a-z]+)$/, "$1").replace(/\.js$/, "");
+    if (Object.hasOwn(files, row)) throw new Error("web/dist: " + [files[row][0], f].map((x) => relative(dist, x)).join(" and ") + " would both be the row " + row);
+    files[row] = [f];
+  }
+  return { files, extra: { "page/start.gzip": bytes.reduce((n, b) => n + gz(b), 0) } };
 }
 
 // The LaTeX editor's group and its lazy chunks (#14607), as scripts/latex-group.mjs reads them from web/dist: the
@@ -420,6 +481,9 @@ export function evaluate({ mode = "transition", merge, base, side }) {
       const other = b.endsWith(".gzip") ? b.slice(0, -".gzip".length) : b + ".gzip";
       if (!Object.hasOwn(R.sizes, other)) problems.push(who + ": a lazy LaTeX chunk is measured incompletely (" + b + " without " + other + ")");
     }
+    // (and the Agents page's start, its bytes and their gzip)
+    const start = PAGE_BUNDLES.filter((b) => Object.hasOwn(R.sizes, b));
+    if (start.length === 1) problems.push(who + ": the Agents page's start is measured incompletely (only " + start[0] + ")");
   }
   if (problems.length) return { ok: false, problems, notes, rows };
   if (M.key.bun !== TOOLCHAIN.bun || M.key.node !== TOOLCHAIN.node)
@@ -436,6 +500,9 @@ export function evaluate({ mode = "transition", merge, base, side }) {
     // build or its measurement broke, not that the editor went.
     for (const b of LATEX_BUNDLES) if (Object.hasOwn(N.sizes, b) && !Object.hasOwn(M.sizes, b))
       problems.push(b + ": measured on the base but not on the merge (the LaTeX group is no longer measured: fix the build or the measurement; removing the editor also removes the row from LATEX_BUNDLES)");
+    // (the same for the Agents page's start; a lazy file's row may go, reported as removed)
+    for (const b of PAGE_BUNDLES) if (Object.hasOwn(N.sizes, b) && !Object.hasOwn(M.sizes, b))
+      problems.push(b + ": measured on the base but not on the merge (the Agents page's start is no longer measured: fix the build or pageFiles)");
     // Old records can contain a package count; it is not a byte measurement.
     const names = [...new Set([...N.bundles, ...M.bundles])].filter((s) => s !== "registry/packages").sort();
     for (const bundle of names) {

@@ -2,6 +2,7 @@
 # _refuse_foreign; test/rpoly-mixed.test.ts; the coordinator's #784 ruling): with a number field that has an
 # embedding Sage computes (RR[t] + w*t is 2.41421356237310*t, L33), so sagebrush refuses rather than answer,
 # except t(w): evaluation at a field element uses its real embedding, 1.41421356237309 as in Sage 10.10;
+# and (w's t + 1)(t), which is t + 1.00000000000000 in RR[t], as in Sage 10.10;
 # Zmod(1)[u] is outside the class families probed in Sage.
 def show(f):
     try:

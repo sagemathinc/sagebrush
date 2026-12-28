@@ -22,6 +22,13 @@ def simple(g):
         raise ValueError("This method is not known to work on graphs with loops.")
 
 
+def solver(name, what):
+    """solver= names Sage's own linear programming solver, GLPK, or none: the
+    answers here don't come from one, and are the same."""
+    if name not in (None, "GLPK"):
+        raise NotImplementedError("%s solver selection" % what)
+
+
 def single(g):
     if g._multiedges:
         raise ValueError("This method is not known to work on graphs with multiedges.")

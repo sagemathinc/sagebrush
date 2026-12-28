@@ -558,7 +558,7 @@ try {
     const say = P.chats.notify.bind(P.chats); P.chats.notify = () => {};
     const r = await P.chats.send(c.id, "ran unheard");
     await idle(c.id);
-    H.chats.paused = "this host is being updated";
+    H.chats.refuses = true; H.chats.paused = "this host is being updated"; // (to an older version: it takes nothing)
     P.client = { ...P.client, call: async (m, p, ms) => { const x = await real.call(m, p, ms); return deaf && m !== "chat.send" ? { timeout: true } : x; } };
     const again = await P.chats.sendAgain(c.id, r.id); await sleep(200);
     ok("unsure" in again && again.refused && /being updated/.test(again.unsure) && P.chats.inDoubt(c.id, r.id) && user(t, "ran unheard")[0]?.doubt && !P.boxed.length && !box(P), "sent again and refused: whether the host has it still isn't known, and it isn't said not to be sent", [again, P.boxed]);

@@ -46,6 +46,7 @@ check bun $P/relay.ts "$out/relay"
 check bun $P/host-drives.ts "$out/host-drives"
 check bun $P/drive-feed.ts "$out/drive-feed"
 check bun $P/daily.ts "$out/daily"
+check bun $P/store-age.ts "$out/store-age"
 check bun $P/r2-readonly.ts "$out/r2-readonly"
 check bun $P/size-packet.ts "$out/size-packet"
 check bash $P/compare-controls.sh

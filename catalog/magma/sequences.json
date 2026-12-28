@@ -43,17 +43,143 @@
     "name": "Sort",
     "kind": "function",
     "signature": "(<SeqEnum> Q) -> SeqEnum",
-    "summary": "The elements of Q in increasing order.",
+    "summary": "The elements of Q in increasing order. Q may be an indexed set, too.",
     "examples": [
       {
         "code": "Sort([3, 1, 2]); Sort([\"b\", \"a\", \"c\"]);",
         "expected": "[ 1, 2, 3 ]\n[ a, b, c ]\n"
+      },
+      {
+        "code": "Sort({@ 3, 1, 2 @});",
+        "expected": "{@ 1, 2, 3 @}\n"
+      }
+    ],
+    "differs": [
+      "Refused: elements of a finite field given by a polynomial of the program's, of GF(3^n) with more than 2^20 elements, and of GF(p^n), p > 3, with more than 2^20 where a subfield other than GF(p) has at most 2^20; elements of orders."
+    ],
+    "status": "partial",
+    "see_also": [
+      "Reverse",
+      "ParallelSort"
+    ],
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "sequences and sets"
+    ]
+  },
+  {
+    "name": "Sort",
+    "kind": "function",
+    "signature": "(<SeqEnum> Q, <UserProgram> C) -> SeqEnum, GrpPermElt",
+    "summary": "Q in the order of C, where C(a, b) is negative, 0 or positive as a comes before, with or after b, and the permutation p with Sort(Q, C)[i] = Q[i^p].",
+    "examples": [
+      {
+        "code": "Sort([5, 1, 4], func<a, b | b - a>);",
+        "expected": "[ 5, 4, 1 ]\n(2, 3)\n"
+      }
+    ],
+    "differs": [
+      "Elements equal for the comparison function keep their order; Magma may exchange them, by no rule known.",
+      "A comparison function whose answers are no order gives some order of the elements, not always Magma's."
+    ],
+    "status": "partial",
+    "see_also": [
+      "ParallelSort"
+    ],
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "sequences and sets"
+    ]
+  },
+  {
+    "name": "Sort",
+    "kind": "procedure",
+    "signature": "(<SeqEnum> ~Q, <GrpPermElt> ~p)",
+    "summary": "Puts Q in increasing order, in place, and sets p to the permutation. Also Sort(~Q), Sort(~Q, C) and Sort(~Q, C, ~p) with a comparison function C.",
+    "examples": [
+      {
+        "code": "S := [30, 10, 20]; Sort(~S, ~p); S; p;",
+        "expected": "[ 10, 20, 30 ]\n(1, 2, 3)\n"
+      }
+    ],
+    "differs": [
+      "Refused: elements of a finite field given by a polynomial of the program's, of GF(3^n) with more than 2^20 elements, and of GF(p^n), p > 3, with more than 2^20 where a subfield other than GF(p) has at most 2^20; elements of orders.",
+      "Without a comparison function, equal elements keep their order in the permutation; Magma may exchange their places."
+    ],
+    "status": "partial",
+    "see_also": [
+      "ParallelSort"
+    ],
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "sequences and sets"
+    ]
+  },
+  {
+    "name": "ParallelSort",
+    "kind": "procedure",
+    "signature": "(<SeqEnum> ~S, <SeqEnum> ~T)",
+    "summary": "Puts S in increasing order and moves the entries of T, of the same length, as those of S.",
+    "examples": [
+      {
+        "code": "S := [3, 1, 2]; T := [\"c\", \"a\", \"b\"];\nParallelSort(~S, ~T);\nS;\nT;",
+        "expected": "[ 1, 2, 3 ]\n[ a, b, c ]\n"
+      }
+    ],
+    "differs": [
+      "Refused: elements of a finite field given by a polynomial of the program's, of GF(3^n) with more than 2^20 elements, and of GF(p^n), p > 3, with more than 2^20 where a subfield other than GF(p) has at most 2^20; elements of orders.",
+      "Entries of T at equal elements of S keep their order; Magma may exchange them, by no rule known."
+    ],
+    "status": "partial",
+    "see_also": [
+      "Sort"
+    ],
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "sequences and sets"
+    ]
+  },
+  {
+    "name": "Prune",
+    "kind": "function",
+    "signature": "(<SeqEnum> Q) -> SeqEnum",
+    "summary": "Q without its last element. Q may be a list, a tuple or a string, too.",
+    "examples": [
+      {
+        "code": "Prune([1, 2, 3]);",
+        "expected": "[ 1, 2 ]\n"
+      },
+      {
+        "code": "Prune(<1, \"a\", 2>);",
+        "expected": "<1, \"a\">\n"
       }
     ],
     "differs": [],
     "status": "full",
     "see_also": [
-      "Reverse"
+      "Append",
+      "Exclude"
+    ],
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "sequences and sets"
+    ]
+  },
+  {
+    "name": "Prune",
+    "kind": "procedure",
+    "signature": "(<SeqEnum> ~Q)",
+    "summary": "Takes the last element off Q, in place.",
+    "examples": [
+      {
+        "code": "Q := [1, 2, 3]; Prune(~Q); Q;",
+        "expected": "[ 1, 2 ]\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "see_also": [
+      "Append"
     ],
     "upstream_version": "Magma 2.18",
     "tags": [

@@ -54,8 +54,10 @@ export type LibManifest = {
   packages: { registry: unknown; dirs: Record<string, string> };
   /** group -> its offline item (web/offline-inventory.mts), set by web/build.ts */
   items?: Record<string, string>;
-  /** the groups of Rill's parts that are online only (web/build.ts, ONLINE_ONLY), if there are any */
+  /** the groups that are online only (web/build.ts, ONLINE_ONLY): never kept for offline use */
   onlineOnly?: string[];
+  /** the groups the browser keeps once used, outside the offline download (web/build.ts, KEPT_ONCE) */
+  keptOnce?: string[];
   /** compiler code, only on a decorated call */
   jit?: ChunkRef;
   /** the pinned zone data's index (web/tzdata-chunks.mts), for a browser's time */
@@ -105,6 +107,17 @@ export function partGroup(folder: string): string {
   return "rill-" + folder.replace(/_/g, "-");
 }
 
+/** the group of a file of lib/_matlab_fn/, matlab-fn-<subject>, by the first word of its name.  The subjects are these
+ * few, so that a new file adds nothing to the manifest every page loads but its own name. */
+const MATLAB_SUBJECTS = ["arrays", "data", "files", "geometry", "graphics", "graphs", "interp", "language", "linalg", "numeric", "sparse", "system", "tables", "text", "time"];
+function matlabFnGroup(path: string): string {
+  const file = path.slice("_matlab_fn/".length);
+  if (file.startsWith("_")) return "matlab-more";
+  const subject = /^([a-z]+)_[a-z0-9_]+\.py$/.exec(file)?.[1];
+  if (subject === undefined || !MATLAB_SUBJECTS.includes(subject)) throw new Error(`library chunks: lib/_matlab_fn/${file}: the name must be <subject>_<area>.py, the subject one of ${MATLAB_SUBJECTS.join(", ")}`);
+  return "matlab-fn-" + subject;
+}
+
 export function groupOf(path: string, sets: Record<string, Set<string>>): string {
   if (sets.py?.has(path) || (sets.sci?.has(path) && sets.sage?.has(path))) return "core";
   const top = path.split("/")[0].replace(/\.py$/, "");
@@ -149,8 +162,10 @@ export function groupOf(path: string, sets: Record<string, Set<string>>): string
   // (MATLAB's data analysis and signal functions, imported only by those built-ins' first call: their own group;
   // one lazy group per MATLAB family, design/matlab.md)
   if (/^_matlab_(data|rescale)$/.test(top)) return "matlab-data";
-  // (MATLAB's function functions, optimization and quadrature, the same way: matlab-funfun)
+  // (MATLAB's function functions, the same way: matlab-funfun; the methods some of them import have their own)
   if (top === "_matlab_funfun") return "matlab-funfun";
+  if (top === "_matlab_quadrature") return "matlab-quadrature"; // (integral, quadgk, quad, integral2 and integral3 only)
+  if (top === "_matlab_nnls") return "matlab-nnls"; // (lsqnonneg only)
   // (and the figures and plots, the same way: matlab-plot)
   if (/^_matlab_(plot|spy|subplot)$/.test(top)) return "matlab-plot";
   // (and the text functions with the number and index conversions, the same way, and _matlab_text, which imports them)
@@ -162,16 +177,25 @@ export function groupOf(path: string, sets: Record<string, Set<string>>): string
   // (and eigs, the same way: matlab-eigs)
   if (top === "_matlab_eigs") return "matlab-eigs";
   // (and the nonstiff ODE solvers, the same way: matlab-ode)
-  if (top === "_matlab_ode") return "matlab-ode";
+  if (/^_matlab_(ode|rk)$/.test(top)) return "matlab-ode";
   // (MATLAB's matrix functions, sqrtm, logm, funm and expm's triangular case, imported only by those built-ins:
   // their own group, so that matlab-more's other users don't fetch them; one lazy group per MATLAB family,
   // design/matlab.md)
   if (top === "_matlab_matfun") return "matlab-matfun";
   // (the set functions, with the array functions: setxor is one of these; and the random numbers; and the colon's
   // elements and the scaling by powers of two, which rank, null and rescale import)
-  if (/^_matlab_(sets|random|colon|pow2)$/.test(top)) return "matlab-arrays";
+  if (/^_matlab_(sets|random|linspace|colon|pow2)$/.test(top)) return "matlab-arrays";
+  // (magic, invhilb, del2, corrcoef, sprand, normest and the few-point spline, used by several families: their own group)
+  if (top === "_matlab_matrices") return "matlab-matrices";
   if (/^_matlab_(arguments|arrays|text|fileio)$/.test(top)) return "matlab-" + top.slice("_matlab_".length);
+  if (top === "_matlab_fn") return matlabFnGroup(path);
   if (/^_matlab/.test(top)) return "matlab-more";
+  if (top === "_magma_curves") return "magma-curves";
+  if (top === "_magma_groups_more") return "magma-groups";
+  // (rational functions with the parts and families of polynomials; and Sort with the row and column operations: a
+  // group each, so that magma-more's other users don't fetch them)
+  if (/^_magma_(ratfun|polyparts|polyfamilies)$/.test(top)) return "magma-polys";
+  if (top === "_magma_inplace") return "magma-inplace";
   if (/^_magma/.test(top)) return "magma-more";
   // (scipy.special, scipy.stats, scipy.optimize, scipy.linalg, scipy.ndimage, scipy.spatial, scipy.signal and scipy.sparse (with sparse.linalg): each a group of its own,
   // mod-scipy-special, mod-scipy-stats, mod-scipy-optimize, mod-scipy-linalg, mod-scipy-ndimage, mod-scipy-spatial, mod-scipy-signal and mod-scipy-sparse, so that
@@ -195,6 +219,10 @@ export function groupOf(path: string, sets: Record<string, Set<string>>): string
   if (path === "numpy/_object_loops.py") return "mod-numpy-object-loops";
   // (numpy._random_more, numpy.random's seldom-used parts, imported by their first use: a group of its own too)
   if (path === "numpy/_random_more.py") return "mod-numpy-random-more";
+  // (numpy's seldom-used functions of arrays: those that skip NaNs, the partitions and splits)
+  if (/^numpy\/_(nanfunctions|manip)\.py$/.test(path)) return "mod-numpy-arrays";
+  // (loadtxt, savetxt, fromfile and tofile: a group of its own)
+  if (path === "numpy/_npyio.py") return "mod-numpy-io";
   // (matplotlib._colorbar, imported by a figure's first colorbar: a group of its own, mod-matplotlib-colorbar, so that a
   // plot without one doesn't fetch it with matplotlib's other lazy files (mod-matplotlib))
   if (path === "matplotlib/_colorbar.py") return "mod-matplotlib-colorbar";

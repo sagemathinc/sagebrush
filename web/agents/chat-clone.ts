@@ -9,12 +9,15 @@
 import { sinceClear, type Artifact, type Thread, type Turn, type UserEntry } from "../workspace/agent-chat/events";
 import { messageKey } from "../workspace/agent-chat/preface";
 import { focusBack } from "../workspace/focus-back";
+import { type About, headFor, whoWords } from "./dialog-head";
 import { CLOSE_MENUS } from "./page/close-menus";
 
 /** `tags`, `coordinator`: the authority the person left ticked (all of the source's, by default) */
 export type CloneOpts = { summary: number; sensors: boolean; handle?: string; title: string; tags?: string[]; coordinator?: boolean };
 type HostChat = { hostId: string; host: string };
 export type CloneDeps = {
+  /** which chat it is, as the dialog's title says it */
+  about: About;
   /** the chat's host, if it's a host's chat */
   hostOf(t: Thread): HostChat | null;
   /** what answers in the chat, in words ("Claude on lite", "Qwen3.5-9B (OpenRouter)", "Claude in your browser") */
@@ -36,13 +39,24 @@ export type CloneDeps = {
 
 function el<K extends keyof HTMLElementTagNameMap>(tag: K, props: Record<string, unknown> = {}, ...kids: (Node | string | null)[]): HTMLElementTagNameMap[K] { const e = document.createElement(tag); Object.assign(e, props); e.append(...kids.filter((k): k is Node | string => k !== null)); return e; }
 let styled = false;
-/** The dialogs' look (the clone's and the clear's). */
-export function dialogStyle() { style(); }
+/** A dialog over the page (the clone's and the clear's), its box to be put in it: the keyboard stays in it, and Escape or
+ *  a press outside the box closes it. */
+export function dialogOver(label: string, close: () => void): HTMLDialogElement {
+  style();
+  const dlg = el("dialog", { className: "cl-dlg", tabIndex: -1 });
+  dlg.setAttribute("aria-label", label);
+  dlg.onpointerdown = (e) => { if (e.target === dlg) close(); };
+  dlg.addEventListener("keydown", (e) => { if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); close(); } });
+  // (Escape with the keyboard outside the page's own parts; or closed by the page, as when the person signs out)
+  for (const type of ["cancel", "close"]) dlg.addEventListener(type, close);
+  return dlg;
+}
 function style() {
   if (styled) return; styled = true;
   document.head.append(el("style", { textContent: `
-  .cl-dlg { position: fixed; inset: 0; background: rgba(0,0,0,.35); z-index: 2100; display: flex; align-items: center; justify-content: center; font: 14px system-ui, sans-serif; }
-  .cl-box { background: var(--card, #fff); color: var(--ink, #111); border-radius: 14px; box-shadow: 0 12px 40px #0004; width: min(520px, calc(100vw - 24px)); padding: 16px 18px 12px; box-sizing: border-box; }
+  .cl-dlg { position: fixed; inset: 0; width: 100%; height: 100%; max-width: none; max-height: none; margin: 0; border: 0; padding: 0; box-sizing: border-box; outline: none; background: rgba(0,0,0,.35); z-index: 2100; display: flex; align-items: center; justify-content: center; font: 14px system-ui, sans-serif; }
+  .cl-dlg::backdrop { background: none; }
+  .cl-box { max-height: calc(100dvh - 24px); overflow: auto; background: var(--card, #fff); color: var(--ink, #111); border-radius: 14px; box-shadow: 0 12px 40px #0004; width: min(520px, calc(100vw - 24px)); padding: 16px 18px 12px; box-sizing: border-box; }
   .cl-box h2 { margin: 0 0 4px; font-size: 18px; }
   .cl-box p { margin: 0 0 10px; color: var(--muted, #666); font-size: 13px; }
   .cl-box dl { display: grid; grid-template-columns: auto 1fr; gap: 4px 12px; margin: 0 0 12px; font-size: 13px; }
@@ -71,14 +85,18 @@ const knownOf = (t: Thread) => sinceClear(t.entries).filter((e) => !(e.kind === 
 export function lastExchanges(t: Thread, n: number): string {
   // (a turn goes with the message it says it answers, one queued behind others too; one that says none, with the last. In
   //  the order they were answered: a message sent before one that waited is answered before it.
-  //  A message may stand below its first turn here, stopped before others ran and tried again after them (sinceClear))
+  //  A message may stand below its first turn here, stopped before others ran and tried again after them (sinceClear).
+  //  One steered into a turn begins an exchange of its own there, with what the agent said from then on; it's in the
+  //  exchange it came into where that can't be told apart: nothing was said yet, or a message goes on past it)
   type Ex = { said: string[]; order: number };
   const es = knownOf(t), ex: Ex[] = [], of = new Map<string, Ex>();
   const said = new Map(es.flatMap((e) => (e.kind === "user" && e.mode !== "note" && e.mode !== "queued" && e.text.trim() ? [[messageKey(e.id), e as UserEntry & { from?: { handle: string } }] as const] : [])));
+  const words1 = (e: UserEntry & { from?: { handle: string } }) => `**${e.from ? `@${e.from.handle}` : e.theirs ? "Someone else" : "Person"}:** ${e.text}`;
+  const steered = new Set(es.flatMap((e) => (e.kind === "turn" ? e.parts.flatMap((p) => (p.kind === "steer" ? [messageKey(p.id)] : [])) : [])));
   const begin = (k: string, order: number): Ex | undefined => {
     const e = said.get(k);
     if (!e || of.has(k)) return of.get(k);
-    const x: Ex = { said: [`**${e.from ? `@${e.from.handle}` : "Person"}:** ${e.text}`], order };
+    const x: Ex = { said: [words1(e)], order };
     ex.push(x);
     of.set(k, x);
     return x;
@@ -86,9 +104,30 @@ export function lastExchanges(t: Thread, n: number): string {
   let i = 0;
   for (const e of es) {
     i++;
-    if (e.kind === "user") { begin(messageKey(e.id), i); continue; }
-    const text = e.parts.filter((p): p is Extract<typeof p, { kind: "message" }> => p.kind === "message").map((p) => p.text).join("\n\n").trim();
-    if (text) { const x = begin(messageKey(e.answers ?? ""), i) ?? ex.at(-1) ?? (ex[0] = { said: [], order: i }); x.said.push(`**Agent:** ${text}`); x.order = i; }
+    if (e.kind === "user") { if (!steered.has(messageKey(e.id))) begin(messageKey(e.id), i); continue; }
+    // (a turn that ended without a word, in an error say, was its message's all the same)
+    let x = begin(messageKey(e.answers ?? ""), i);
+    // (each message's text, whole: one that went on after a steer is in two parts)
+    const words = new Map<string, string>();
+    if (x) x.order = i;
+    const put = () => {
+      const text = [...words.values()].join("\n\n").trim();
+      words.clear();
+      if (!text) return;
+      x ??= ex.at(-1) ?? (ex[0] = { said: [], order: i });
+      x.said.push(`**Agent:** ${text}`);
+      x.order = i;
+    };
+    e.parts.forEach((p, at) => {
+      if (p.kind === "message") words.set(p.id, (words.get(p.id) ?? "") + p.text);
+      if (p.kind !== "steer") return;
+      const k = messageKey(p.id), its = said.get(k), over = e.parts.slice(at + 1).some((q) => q.kind === "message" && words.has(q.id));
+      if (x && its && !of.has(k) && (over || ![...words.values()].some((w) => w.trim()))) { x.said.push(words1(its)); of.set(k, x); return; }
+      put();
+      const s = begin(k, ++i);
+      if (s) { s.order = i; x = s; }
+    });
+    put();
   }
   ex.sort((a, b) => a.order - b.order);
   const s = ex.slice(-Math.max(1, n)).map((x) => x.said.join("\n\n")).join("\n\n");
@@ -99,24 +138,22 @@ export const clonePreamble = (t: Thread, n: number) => { const x = lastExchanges
 
 /** The Clone… dialog for chat `t`: what the clone gets, its options; resolves with the new chat's id, or null. */
 export function cloneDialog(t: Thread, d: CloneDeps): Promise<string | null> {
-  style();
   return new Promise((done) => {
-    const dlg = el("div", { className: "cl-dlg" });
-    dlg.setAttribute("role", "dialog"); dlg.setAttribute("aria-label", "Clone this agent");
     const from = document.activeElement as HTMLElement | null;
     const none = () => close(null);
     const close = (v: string | null) => { removeEventListener(CLOSE_MENUS, none); dlg.remove(); focusBack(() => from, { preventScroll: true }); done(v); };
+    const dlg = dialogOver(`Clone: ${whoWords(d.about)}`, none);
     const h = d.hostOf(t), tt = t as Thread & { handle?: string; tags?: string[] };
     const files = openFilesOf(t);
     const title = el("input", { type: "text", value: `${t.title} (clone)`.slice(0, 120), className: "cl-title" });
     title.setAttribute("aria-label", "The clone's name");
     const handle = tt.handle ? el("input", { type: "text", value: d.nextHandle(tt.handle), className: "cl-handle", spellcheck: false }) : null;
-    handle?.setAttribute("aria-label", "The clone's handle");
+    handle?.setAttribute("aria-label", "The clone's name for messages");
     const rows: [string, Node | string][] = [
       ["Name", title],
       ["Agent", `${d.agentWords(t)}${d.settingsWords(t) ? ` · ${d.settingsWords(t)}` : ""}`],
       ["Where", h ? `On ${h.host} (its working folder there)` : "In this browser"],
-      ...(handle ? [["Handle", el("span", {}, "@", handle, el("small", { textContent: ` (this one is @${tt.handle}: handles are unique)` }))] as [string, Node]] : []),
+      ...(handle ? [["Name for messages", el("span", {}, "@", handle, el("small", { textContent: ` (this one is @${tt.handle}: no two have one name)` }))] as [string, Node]] : []),
       ...(files.length ? [["Open files", files.map((a) => a.title).slice(0, 6).join(", ") + (files.length > 6 ? `, and ${files.length - 6} more` : "")]] as [string, string][] : []),
     ];
     // (the same authority as the source, all of it ticked: one click clones it; unticking is possible, never needed)
@@ -144,26 +181,27 @@ export function cloneDialog(t: Thread, d: CloneDeps): Promise<string | null> {
     const ok = el("button", { type: "button", className: "primary cl-go", textContent: "Clone" }), cancel = el("button", { type: "button", textContent: "Cancel" });
     cancel.onclick = () => close(null);
     ok.onclick = async () => {
+      const last = n.valueAsNumber;
+      if (sum.checked && !(Number.isInteger(last) && last >= 1 && last <= 20)) { err.textContent = "The summary takes a whole number of exchanges, from 1 to 20."; n.focus(); return; }
       ok.disabled = true; err.textContent = "";
       const hv = handle?.value.trim().replace(/^@/, "").toLowerCase();
-      const r = await d.make(t, { summary: sum.checked ? Math.max(1, Math.min(20, Number(n.value) || 3)) : 0, sensors: !!sensRow && sens.checked, ...(hv ? { handle: hv } : {}), title: title.value.trim() || `${t.title} (clone)`, ...(au ? { tags: tagTicks.filter((c) => c.checked).map((c) => c.dataset.tag!), coordinator: !!coordTick?.checked } : {}) })
+      const r = await d.make(t, { summary: sum.checked ? last : 0, sensors: !!sensRow && sens.checked, ...(hv ? { handle: hv } : {}), title: title.value.trim() || `${t.title} (clone)`, ...(au ? { tags: tagTicks.filter((c) => c.checked).map((c) => c.dataset.tag!), coordinator: !!coordTick?.checked } : {}) })
         .catch((e) => ({ error: String((e as Error)?.message ?? e) }));
       if ("error" in r) { err.textContent = `Not cloned: ${r.error}`; ok.disabled = false; return; }
       d.toast(`Cloned: a new chat${r.handle ? ` (@${r.handle})` : ""}${r.sensors ? `, its ${r.sensors} sensor${r.sensors === 1 ? "" : "s"} waiting for your approval` : ""}`, 5000);
       close(r.id);
     };
     const box = el("div", { className: "cl-box" },
-      el("h2", { textContent: "Clone this agent" }),
+      headFor(el("h2"), "Clone", d.about),
       el("p", { textContent: "A new, empty chat with the same agent and settings." }),
       dl, sumRow, sensRow,
       err, el("div", { className: "cl-foot" }, cancel, ok));
     dlg.append(box);
-    dlg.onpointerdown = (e) => { if (e.target === dlg) close(null); };
     dlg.addEventListener("keydown", (e) => {
-      if (e.key === "Escape") { e.stopPropagation(); close(null); }
-      else if (e.key === "Enter" && !e.isComposing && !e.repeat && e.target instanceof HTMLInputElement && !ok.disabled) { e.preventDefault(); ok.click(); }
+      if (e.key === "Enter" && !e.isComposing && !e.repeat && e.target instanceof HTMLInputElement && !ok.disabled) { e.preventDefault(); ok.click(); }
     });
     document.body.append(dlg);
+    dlg.showModal();
     addEventListener(CLOSE_MENUS, none);
     ok.focus();
   });

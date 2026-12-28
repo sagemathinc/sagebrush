@@ -2,9 +2,12 @@
 //   sagebrush-host [run] [host options]       the host (main.ts)
 //   sagebrush-host install | uninstall | adopt | pair | upgrade | rollback ...   (release/service.ts)
 //   sagebrush-host browsers [remove CODE]     the browsers paired with it (release/browsers.ts)
+//   sagebrush-host agent export CHAT [FILE]   an agent of this host as a file (agentfile/cli.ts)
+//   sagebrush-host agent import FILE          an agent's file, taken in here (agentfile/cli.ts)
 //   sagebrush-host version                    its version
 //   sagebrush-host tools-server               the agents' MCP server (tools/server.ts), as each agent starts it
 //   sagebrush-host direct-link                the process of the direct connections (link/direct-run.ts), as the host starts it
+//   sagebrush-host agent-file                 one such file made or read (agentfile/worker.ts), as the host starts it
 //   sagebrush-host drive-saver                one save of the host's folder (drive/saver.ts), as the host starts it
 // `sagebrush host ...` runs this program too: the sagebrush command hands its arguments over (packages/sagebrush).
 import { browsersCli } from "./release/browsers.ts";
@@ -19,6 +22,8 @@ const HELP = `sagebrush-host ${VERSION}: the Sagebrush agent host
   sagebrush-host pair [--dir D]
   sagebrush-host browsers [--dir D]
   sagebrush-host browsers remove CODE... [--dir D]
+  sagebrush-host agent export CHAT [FILE] [--for-other [--context]] [--dir D]
+  sagebrush-host agent import FILE [--mine (--copy | --moved) | --theirs [--as-mine]] [--name NAME] [--again] [--dir D]
   sagebrush-host uninstall [--dir D] [--name N]
   sagebrush-host upgrade [--now] [--cancel] [--status] [--check] [--dir D]
   sagebrush-host rollback [--now] [--dir D]
@@ -33,12 +38,14 @@ export async function cli(argv: string[]): Promise<void> {
     case "adopt": return adopt(rest);
     case "pair": return pairCli(rest);
     case "browsers": return browsersCli(rest);
+    case "agent": { const { agentCli } = await import("./agentfile/cli.ts"); return agentCli(rest); }
     case "upgrade": return upgradeCli(rest);
     case "rollback": return upgradeCli(rest, true);
     case "version": case "--version": case "-V": console.log(VERSION); return;
     case "help": case "--help": case "-h": console.log(HELP); return;
     case "tools-server": { const { runToolServer } = await import("./tools/server.ts"); return runToolServer(); }
     case "direct-link": { const { runDirect } = await import("./link/direct-run.ts"); return runDirect(); }
+    case "agent-file": { const { runWorker } = await import("./agentfile/worker.ts"); return runWorker(); }
     // (one save of the host's folder, as the host starts it: drive/saver.ts)
     case "drive-saver": { const { runSaver } = await import("./drive/saver.ts"); return runSaver(); }
     case "run": { const { runHost } = await import("./main.ts"); await runHost(rest); return; }

@@ -9,6 +9,9 @@
 // it (localStorage's per-process copy didn't: the C-3 finding):
 //   "b"  {bd, bw, bm}  the browser's periods: written only when a signed-out ("b") answer is persisted
 //   "a"  {p, ad}       the population, and the account's next day: written by persisted answers and signedOut()
+// And "w", written in the lock before a count is sent (the store's probe): for a signed-out one {bd, bw, bm, at}, when it was
+// sent, and "b" as it will be by this browser's own clock. It counts until an answer is persisted after it: a page left before
+// that (/ for /notebook: both count) has been counted.
 // Nothing here runs before the first idle callback; nothing runs at all off MEASURE_ORIGINS (the desktop app and the
 // CLI carry the same bundle and send nothing: William, Oct 31, "Not for now").
 
@@ -33,6 +36,14 @@ type Any = { [k: string]: unknown } | null | undefined;
 const readA = (x: unknown): A => { const v = x as Any; return { p: v?.p === "a" ? "a" : "b", ad: num(v?.ad) }; };
 const readB = (x: unknown): B => { const v = x as Any; return { bd: num(v?.bd), bw: num(v?.bw), bm: num(v?.bm) }; };
 const due = (a: A, b: B | null, t: number) => (a.p === "a" ? t >= a.ad : t >= (b?.bd ?? 0));
+/** What a signed-out count at `t` says, by "b" and by the one sent before it ("w") if its answer never came, and the "w" of
+ *  this one: the next UTC day, and the next ISO week and month where they count too. Null: that day was sent. */
+const plan = (a: A, b: B, w: unknown, t: number) => {
+  const at = num((w as Any)?.at), sent = readB(at >= b.bd && at >= a.ad ? w : null);
+  if (t < sent.bd) return null;
+  const d = new Date(t), y = d.getUTCFullYear(), m = d.getUTCMonth(), day = d.getUTCDate(), bw = Math.max(b.bw, sent.bw), bm = Math.max(b.bm, sent.bm), week = t >= bw, month = t >= bm;
+  return { week, month, note: { at: t, bd: Date.UTC(y, m, day + 1), bw: week ? Date.UTC(y, m, day + 7 - ((d.getUTCDay() + 6) % 7)) : bw, bm: month ? Date.UTC(y, m + 1, 1) : bm } };
+};
 const stale = (b: B, t: number) => b.bd > 0 && t - b.bd > NOTE_TTL_MS;
 
 /** The server's answer, accepted only in its exact shape. */
@@ -61,12 +72,18 @@ async function run(): Promise<void> {
       await locks.request(LOCK, async () => {
         if (!mayMeasure()) return;
         dropLegacy();
+        let go: ReturnType<typeof plan> = { week: true, month: true, note: { at: 0, bd: 0, bw: 0, bm: 0 } };
         // (a fresh transaction after the grant: the TTL, and the probe that the store takes writes before anything is sent)
         const inl = await notesTx(db, "readwrite", IDB_MS, (s) => {
-          const ra = s.get("a"), rb = s.get("b");
-          rb.onsuccess = () => { if (stale(readB(rb.result), Date.now())) s.delete("b"); };
-          s.put(1, "w");
-          return () => [ra.result, rb.result];
+          const ra = s.get("a"), rw = s.get("w"), rb = s.get("b");
+          rb.onsuccess = () => {
+            const now = Date.now(), old = stale(readB(rb.result), now), b = readB(old ? null : rb.result), a = readA(ra.result);
+            if (old) s.delete("b");
+            const counts = a.p === "b" && now >= b.bd;
+            if (counts) go = plan(a, b, rw.result, now);
+            try { s.put((counts && go?.note) || (rw.result ?? 1), "w"); } catch { /* (the store takes nothing: this transaction has ended, and `inl` is null) */ }
+          };
+          return () => [ra.result, rb.result, rw.result];
         });
         if (!inl) return;
         const t = Date.now();
@@ -74,15 +91,20 @@ async function run(): Promise<void> {
         let bb = readB(inl.v[1]);
         if (stale(bb, t)) bb = { bd: 0, bw: 0, bm: 0 };
         if (!due(a, bb, t)) return; // (another tab counted while this one waited)
+        if (a.p === "b" && !go) return; // (sent today by a page that was left before the answer came)
         if (!mayMeasure()) return; // (after the awaited transaction, immediately before the send)
-        const body = JSON.stringify({ v: 1, day: 1, week: t >= bb.bw ? 1 : 0, month: t >= bb.bm ? 1 : 0, client: "web" });
-        let ans: ReturnType<typeof answerOf> = null;
+        const body = JSON.stringify({ v: 1, day: 1, week: (a.p === "b" ? go!.week : t >= bb.bw) ? 1 : 0, month: (a.p === "b" ? go!.month : t >= bb.bm) ? 1 : 0, client: "web" });
+        let ans: ReturnType<typeof answerOf> = null, left = false;
+        addEventListener("pagehide", () => { left = true; }, { once: true });
         try {
           const r = await send({ method: "POST", headers: { "content-type": "application/json" }, body, keepalive: true, credentials: "same-origin", referrerPolicy: "no-referrer", cache: "no-store", signal: AbortSignal.timeout(FETCH_MS) });
           if (r.status !== 200) return; // (429, 503, …: nothing written; a later load tries again)
           ans = answerOf(await r.json());
         } catch {
           return;
+        } finally {
+          // (not counted: a later load tries again. Not once the page is being left: whether it was isn't known then)
+          if (!ans && !left && mayMeasure()) await notesTx(db, "readwrite", IDB_MS, (s) => { s.put(inl.v[2] ?? 1, "w"); return () => 1; });
         }
         if (!ans) return;
         if (!mayMeasure()) return;

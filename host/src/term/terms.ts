@@ -50,7 +50,7 @@ function hides(t: Term): boolean {
 }
 
 export type TermReason = "gone" | "limit" | "busy" | "refused" | "unsupported";
-export class TermError extends Error { constructor(message: string, readonly reason: TermReason) { super(message); } }
+export class TermError extends Error { constructor(message: string, readonly reason: TermReason, /** this start of the host's (Terms.life) */ readonly life?: string) { super(message); } }
 
 /** One page's connection. */
 export type Viewer = { id: string; key: string; notify: (method: string, params: unknown) => boolean; onClose: (f: () => void) => void };
@@ -93,9 +93,11 @@ type Term = {
   /** set once it's over: how it ended */
   over?: { code: number; why?: string };
 };
-export type Joined = { id: string; run: string; total: number; cols: number; rows: number; joined: boolean; hidden: boolean; asked?: number; lost?: number; by?: string; me?: string; age?: number; cwd?: string; note?: string };
+export type Joined = { id: string; run: string; total: number; cols: number; rows: number; joined: boolean; hidden: boolean; asked?: number; lost?: number; by?: string; me?: string; age?: number; cwd?: string; note?: string; life?: string };
 
 export class Terms {
+  /** this start of the host's: a page whose shell is gone sees by it that the host was started again meanwhile */
+  readonly life = randomBytes(9).toString("base64url");
   private terms = new Map<string, Term>();
   private hooked = new Set<string>();
   private removed = new Set<string>();
@@ -156,7 +158,7 @@ export class Terms {
 
   attach(v: Viewer, id: string, have: number, run?: string): Joined {
     const t = this.terms.get(this.at(v.key, id));
-    if (!t) throw new TermError("that terminal isn't running on the host any more", "gone");
+    if (!t) throw new TermError("that terminal isn't running on the host any more", "gone", this.life);
     // (bytes counted in another run of it say nothing of this one: all that's kept is sent)
     return this.join(v, t, run === t.run ? have : null);
   }
@@ -388,7 +390,7 @@ export class Terms {
       this.pages(t);
       if (t.subs.get(v.id) === s) this.pump(t, s);
     }, 0);
-    return { id: t.id, run: t.run, total: t.total, ...t.size, joined: true, hidden: !t.over && hides(t), me: s.me, age: Math.max(0, Date.now() - t.since), ...may };
+    return { id: t.id, run: t.run, total: t.total, ...t.size, joined: true, hidden: !t.over && hides(t), me: s.me, age: Math.max(0, Date.now() - t.since), life: this.life, ...may };
   }
   /** No page shows it now: the shell goes on; another waits for its device, then ends. One that's over
    *  already is kept as long as it was going to be, for a page that comes back for the last of its output. */

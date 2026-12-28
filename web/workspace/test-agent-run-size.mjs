@@ -211,7 +211,17 @@ const LATEX_FIRST_USE = ["sagebrush-agent-run.js", "sagebrush-latex.js", "sagebr
 // master 99d26920's 188,357 / 68,890: 188,540 / 68,934 on the shipped build, + 64 each
 // Dec 27 2026, Run refuses code whose part of the preview didn't load: 188,561 / 68,964 on the shipped build, + 64 each
 // (and both together: 188,744 / 69,011 on the shipped build, + 64 each)
-const AGG_RAW = 188808, AGG_GZIP = 69075;
+// Dec 27 2026, a .tex of My files that is only listed here is fetched as it's opened (#25088): 188,749 / 69,077 measured by CI on
+// the shipped build of the merge with master, + 64 each
+// Dec 27 2026 (#26099): the LaTeX editor in a pane says whether its file has all that is typed in it ("Download everything" asks):
+// 188,799 / 69,106 on the shipped build of the merge with master, + 64 each
+// Dec 27 2026, a paired agent's .tex opens in the LaTeX page: the page module takes the kept drafts, and whether another
+// account's page is open, from the frame's host instead of from its own store alone: 188,877 / 69,137 on the shipped build of the merge with master, + 64 each
+// Dec 28 2026, a file changed elsewhere to the text shown, or back to what it was, isn't asked about, and nothing is said to be
+// saved after a refused write till the file has been read again: 189,235 / 69,252 on the shipped build of the merge with #26055, + 64 each
+// Dec 28 2026, the site's first page is the Agents page: the LaTeX page's About leads to the notebook page's own address:
+// 189,342 / 69,292 on the shipped build of the merge with master, + 64 each
+const AGG_RAW = 189406, AGG_GZIP = 69356;
 // (the reviewed inputs, relative to web/: the entry and what it imports)
 // (the review page's run line: a finished run's note in its branch, canon-doc.ts's canonical bytes and blob id, and branch-wake.ts's
 //  wake, which needs sha256-hex.ts for the branch store's name)

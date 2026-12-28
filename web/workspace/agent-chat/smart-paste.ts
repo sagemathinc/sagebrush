@@ -12,6 +12,7 @@
 // CoCalc's frontend (editors/slate/format/auto-format.ts, slate/elements/code-block/editable.tsx's markdownCandidate and
 // shouldPreferRichText, misc/detect-language.ts), by permission of the copyright owner; written afresh here.
 import { kindOf, splitBlocks, type BlockEditor } from "../../board/blocks";
+import { insertText } from "./insert";
 
 /** A pasted text's language, as fenced: `fence` is the fence's info string ("" for none). */
 export interface PasteLang { id: string; fence: string; label: string }
@@ -345,15 +346,18 @@ export function mountSmartPaste(editor: BlockEditor, host: HTMLElement): SmartPa
       ta.focus();
       ta.setSelectionRange(start, end);
       // (as typing does, so Ctrl+Z gives the paste back as it was; else set directly, and the editor told)
-      let done = false;
-      try { done = document.execCommand("insertText", false, rep) && ta.value.slice(start, start + rep.length) === rep; } catch {}
+      const done = insertText(rep) && ta.value.slice(start, start + rep.length) === rep;
       if (!done) { ta.setRangeText(rep, start, end, "end"); ta.dispatchEvent(new Event("input", { bubbles: true })); }
       ta.setSelectionRange(start + rep.length, start + rep.length);
     } finally { applying = false; }
   }
 
   editor.el.addEventListener("keydown", (e) => {
-    if ((e.ctrlKey || e.metaKey) && e.shiftKey && !e.altKey && (e.code === "KeyV" || e.key.toLowerCase() === "v")) { plainUntil = Date.now() + 1000; dismiss(); return; }
+    if ((e.ctrlKey || e.metaKey) && !e.altKey && (e.code === "KeyV" || e.key.toLowerCase() === "v")) {
+      // (Ctrl+V: an ordinary paste, however soon after a plain one)
+      plainUntil = e.shiftKey ? Date.now() + 1000 : 0;
+      if (e.shiftKey) { dismiss(); return; }
+    }
     if (!cur || e.isComposing) return;
     const plain = !e.shiftKey && !e.altKey && !e.ctrlKey && !e.metaKey;
     if (e.key === "Enter" && plain) apply(cur.choices[cur.on]);
@@ -367,10 +371,10 @@ export function mountSmartPaste(editor: BlockEditor, host: HTMLElement): SmartPa
 
   editor.el.addEventListener("paste", (e) => {
     dismiss();
-    // (Ctrl+Shift+V: the editor's own paste, plain, as ever; by time, not the first paste after it, which may be the
-    //  browser's own with nothing in it)
-    if (Date.now() < plainUntil) return;
     const text = (e.clipboardData?.getData("text/plain") ?? "").replace(/\r\n?/g, "\n");
+    // (Ctrl+Shift+V: the editor's own paste, plain, as ever: the first one with something in it, as the browser's own may
+    //  have nothing)
+    if (Date.now() < plainUntil) { if (text) plainUntil = 0; return; }
     const ta = editor.field;
     if (!ta || e.target !== ta || !isBlockPaste(text)) return;
     const start = ta.selectionStart;

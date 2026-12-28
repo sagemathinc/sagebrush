@@ -117,10 +117,7 @@ def _residue_lift(x):
     return int(x)
 
 
-def _is_expression(x):
-    """Whether x is an element of the symbolic ring (_sage_expr, loaded on demand)."""
-    m = _sys.modules.get("_sage_expr")
-    return m is not None and isinstance(x, m.Expression)
+from _parents import _is_expression  # (whether x is an element of the symbolic ring, _sage_expr, loaded on demand)
 
 
 def _is_mpolynomial(x):
@@ -319,6 +316,28 @@ def _generator_name(name, names=None):
 
 
 from _parents import ParentMethods as _ParentMethods, number_field_member as _number_field_member, _ALGEBRAIC, _FRACTIONS, _POLYNOMIALS, _is_a, _layer, _rational  # Sage's generic parent methods (defaults)
+
+
+def _affine_part(x):
+    """Write x = q + r*u with rational q, r and a normalized symbolic u.
+    Keep I in u when a product has a purely imaginary coefficient."""
+    q, r = 0, 1
+    if x._op()[0] == "add":
+        for term in x.operands():
+            if term._op()[0] == "rational":
+                q = term.pyobject()
+                x = x - q
+                break
+    if x._op()[0] == "mul":
+        for term in x.operands():
+            op = term._op()[0]
+            if op == "rational":
+                r = term.pyobject()
+            elif op == "complex" and term.real().is_trivial_zero():
+                r = term.imag().pyobject()
+    return q, r, (x / r)._s
+
+
 class NumberField_absolute(_ParentMethods):
     """K = Q[x]/(f), f irreducible over Q; the arithmetic on the integral
     monic model h of f (_monic_model), the generator a = y/d for h's root y.
@@ -471,6 +490,8 @@ class NumberField_absolute(_ParentMethods):
             sage: K.<a> = NumberField(x^2 - 2)
             sage: K(3), K([1, 2]), K(x^2 + x)
             (3, 2*a + 1, a + 2)
+            sage: QQ[1+sqrt(2)](sqrt(2)), I in QuadraticField(-1, 'j')
+            (a - 1, True)
 
         An element of a relative field converts when it lies in this field. Sage does so
         only when the top polynomial has an irrational coefficient, though L(a) == a::
@@ -625,6 +646,20 @@ class NumberField_absolute(_ParentMethods):
                     raise NameError("unknown generator")
             return self(_eval_str(x, self._name, self.gen(), _sa().QQ))
         return self._element_class(self, [_real_to_q(x)] + [_F(0)] * (self._n - 1))
+
+    def _as_expression(self, x):
+        """Evaluate power-basis coordinates at the chosen symbolic root."""
+        root = getattr(self, "_generator_expr", None)
+        if root is None:
+            if not self._emb or self._n != 2 or self._uf[1] or self._uf[2] != 1:
+                raise TypeError("no symbolic embedding of %r" % self)
+            root = _sa().sqrt(-_q(self._uf[0]))
+            if self._emb.startswith("-"):
+                root = -root
+        r = _sa().SR(0)
+        for c in reversed(x.list()):
+            r = r * root + c
+        return r
 
     def _gen_value(self):
         """The generator as a complex number, by the field's embedding."""
@@ -807,6 +842,12 @@ class NumberField_absolute(_ParentMethods):
         return hash(self._field_key())
 
     def __contains__(self, x):
+        if x is _sa().I:
+            try:
+                self(x)
+                return True
+            except (TypeError, ValueError):
+                return False
         from _sage_poly import Polynomial
         if isinstance(x, Polynomial) or _is_nf_polynomial(x):
             return x.degree() <= 0 and x[0] in self
@@ -1975,12 +2016,14 @@ def _latex_name(K):
 def _real_to_q(a):
     """a as a Fraction; a real number (a Python float, or an element of RR, RDF or a RealField)
     through QQ, as Sage converts it: the simplest rational at its precision (QQ(0.1) is 1/10),
-    not its binary value.  QQ's refusals stand (a precision past its bound), except for a decimal
+    not its binary value; a symbolic number that is rational as that.  QQ's refusals stand (a precision past its bound), except for a decimal
     literal after x + 0 or x * 1, which Sage may read as the literal or as RR: when the two readings
     agree (0.5 * 1 is 1/2 either way) that is the value, and otherwise QQ's refusal stands.
 
     (Examples: NumberField_absolute.__call__.)
     """
+    if type(a).__name__ == "Expression":
+        a = a._rational_()
     if isinstance(a, float) or (not isinstance(a, (int, _F)) and _inexact_number(a)):
         sa = _sa()
         try:
@@ -2270,13 +2313,7 @@ class NumberFieldElement(_RationalValue):
     def __hash__(self):
         if all(x == 0 for x in self._c[1:]):
             return hash(hash_key(self._c[0]))
-        if _nf_embedded(self._K) or _cyclo_order(self._K) is not None:
-            # (equal elements of QuadraticField(2), QuadraticField(8) and CyclotomicField(8) hash alike; Sage's
-            # zeta9^3 and zeta3 are equal with different hashes, audit B1356)
-            return _more()._embedded_hash(self)
-        if hasattr(self._K, "_cyclotomic_order"):
-            return hash(_cyclotomic_coordinates(self))  # (Magma mode's, compared by these)
-        return hash(tuple([hash_key(a) for a in self._c]))
+        return _more()._hash(self)
 
     def __eq__(self, other):
         if type(other).__name__ == "ndarray" or getattr(type(other), "_no_scalar", False):
@@ -2322,6 +2359,11 @@ class NumberFieldElement(_RationalValue):
             other = other[0]
         if type(other).__name__ in ("FractionFieldElement", "RealIntervalElement"):
             return NotImplemented  # (N(3) == 3*x/x in Frac(N[x]))
+        if other is _sa().I and _nf_embedded(self._K):
+            # (the built-in I is an element of its own field, not of SR: b == I is True or False)
+            from _sage_ffmat_nf import _i_of
+            i = _i_of(self._K)
+            return i is not None and self._c == i._c
         if _is_expression(other) or _inexact_number(other):
             from _sage_order import field_order, operator
             return field_order(self, other, operator.eq)
@@ -2458,7 +2500,16 @@ class NumberFieldElement(_RationalValue):
             return _more()._with_inexact(self, other, "-", True)
         return (-self) + other
 
+    def _gaussian_product(self, other):
+        if self._K._uf == (1, 0, 1) and self._K._emb == "1*I" and _sa()._real_kind(other) in ("rr", "rdf"):
+            from _sage_rpoly import _field, _info
+            double, _, p = _info(other.parent())
+            return _field(double, True, p)(*self._c) * other
+
     def __mul__(self, other):
+        z = self._gaussian_product(other)
+        if z is not None:
+            return z
         if _inexact_number(other):
             return _more()._with_inexact(self, other, "*")
         try:
@@ -2468,6 +2519,9 @@ class NumberFieldElement(_RationalValue):
         return type(self)(self._K, _reduce(_polmul(self._c, o._c), self._K._f))
 
     def __rmul__(self, other):
+        z = self._gaussian_product(other)
+        if z is not None:
+            return z
         if _inexact_number(other):
             return _more()._with_inexact(self, other, "*", True)
         return self.__mul__(other)
@@ -2575,6 +2629,11 @@ class NumberFieldElement(_RationalValue):
             if e.base_ring().characteristic():
                 return NotImplemented
             raise NotImplementedError("matrix exponents are unavailable")
+        if _is_expression(e):
+            try:
+                e = e._integer_()  # (the power is in the field, as in Sage)
+            except TypeError:
+                pass
         if isinstance(e, _F) and type(e) is not _F and e.denominator != 1 or _is_expression(e):
             r = _more()._power(self, e)
             if r is not None:

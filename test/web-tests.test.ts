@@ -359,6 +359,53 @@ test("web-tests shards partition a target exactly once, in stable plan order", (
     assert.equal(cli(dir, "plan", "web", "--shard", bad).status, 2, bad);
 });
 
+test("web-tests check: a target run in shards has each shard once, and a step's matrix part is one the job has", () => {
+  const files = { "web/test-1.mjs": suite("// ci: web"), "web/test-2.mjs": suite("// ci: web") };
+  const problems = (text: string) => {
+    const r = cli(repo({ ...files, ".github/workflows/ci.yml": text }), "check");
+    assert.equal(r.status, r.stderr ? 1 : 0, r.stderr);
+    return r.stderr;
+  };
+  assert.equal(problems(workflow("web --shard 1/2", "web --shard 2/2")), "");
+  assert.equal(problems(workflow("web --shard ${{ matrix.shard }}/2")), "");
+  // (quoted, a shard is the same shard)
+  assert.equal(problems(workflow('web --shard "1/2"', "web --shard '2/2'")), "");
+  assert.match(problems(workflow('web --shard "1/2"')), /ci\.yml: target web is run as 1\/2: want each of 1\/2, 2\/2 once/);
+  for (const bad of [["web --shard 1/2"], ["web --shard 1/2", "web --shard 1/2"], ["web --shard 1/2", "web --shard 2/3"], ["web --shard 1/2", "web --shard 2/2", "web"]])
+    assert.match(problems(workflow(...bad)), /ci\.yml: target web is run as .*: want each of 1\/2, 2\/2 once/, bad.join("; "));
+  const parts = (list: string) =>
+    `jobs:\n  web:\n    strategy:\n      matrix:\n        part: [${list}]\n    steps:\n` +
+    ["a", "b, c"].map((p, i) => `      - if: matrix.part == '${p}'\n        run: |\n          node scripts/web-tests.mjs run web --shard ${i + 1}/2\n`).join("");
+  assert.equal(problems(parts('a, "b, c"')), "");
+  assert.match(problems(parts("a, d")), /ci\.yml: a step of web runs for matrix\.part 'b, c', which its matrix doesn't have/);
+  // (a comment after the list is no part of it, and the list is still read)
+  assert.equal(problems(parts('a, "b, c"').replace("]\n", "] # (why)\n")), "");
+  assert.match(problems(parts("a, d").replace("]\n", "] # (why)\n")), /runs for matrix\.part 'b, c', which its matrix doesn't have/);
+  // (a list of one item a line, too)
+  assert.match(problems(parts("a, d").replace("[a, d]", "\n          - a\n          - d")), /runs for matrix\.part 'b, c', which its matrix doesn't have/);
+});
+
+test("web-tests check: a step's if: names only keys its job's matrix declares", () => {
+  const problems = (matrix: string, cond: string) => {
+    const text = `jobs:\n  web:\n${matrix}    steps:\n      - if: ${cond}\n        run: |\n          node scripts/web-tests.mjs run web\n`;
+    const r = cli(repo({ "web/test-1.mjs": suite("// ci: web"), ".github/workflows/ci.yml": text }), "check");
+    assert.equal(r.status, r.stderr ? 1 : 0, r.stderr);
+    return r.stderr;
+  };
+  const m = (body: string) => `    strategy:\n      matrix:\n${body}`;
+  const part = m("        part: [a, b]\n");
+  const undeclared = /ci\.yml: a step of web asks for matrix\.shard, which its matrix doesn't declare/;
+  for (const cond of ["matrix.part == 'a'", "${{ !cancelled() && matrix['part'] == 'b' }}", "github.ref == 'matrix.shard'"]) assert.equal(problems(part, cond), "", cond);
+  for (const cond of ["matrix.shard == 'a'", "matrix.shard != 'a'", "${{ !cancelled() && matrix.shard }}", "matrix['shard'] == 'a'", ">-\n          github.ref == 'x' ||\n          matrix.shard == 'a'"])
+    assert.match(problems(part, cond), undeclared, cond);
+  assert.match(problems("", "matrix.shard == 'a'"), undeclared, "no matrix at all");
+  assert.match(problems(m("        shard2: ${{ fromJSON(needs.x.outputs.y) }}\n"), "matrix.shard == 'a'"), undeclared, "the values are the run's, the key isn't there");
+  // (an include's keys count; one that is an expression declares what only the run knows)
+  assert.equal(problems(m("        include:\n          - os: x\n            shard: a\n"), "matrix.shard == 'a'"), "");
+  assert.match(problems(m("        include:\n          - os: x\n"), "matrix.shard == 'a'"), undeclared);
+  assert.equal(problems(m("        include: ${{ fromJSON(needs.x.outputs.y) }}\n"), "matrix.shard == 'a'"), "");
+});
+
 test("web-tests run: a quarantined web suite is skipped in a pull request's, a merge group's and a push's run, and runs in every other", () => {
   const dir = repo({
     "web/test-1.mjs": suite("// ci: web order=10"),
