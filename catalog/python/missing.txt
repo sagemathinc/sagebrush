@@ -246,8 +246,6 @@ numpy.logical_xor
 numpy.long
 numpy.longlong
 numpy.mintypecode
-numpy.nanargmax
-numpy.nanargmin
 numpy.nanmedian
 numpy.nanmin
 numpy.nanprod

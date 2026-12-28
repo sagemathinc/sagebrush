@@ -15,6 +15,10 @@
 
 import type { D1, R2 } from "./server.ts";
 
+/** Whether the owner of collection `c` still shows it (SQL): not while everything they have here is being deleted, which
+ * may take longer than the request that began it. */
+export const OWNER_PUBLIC = "NOT EXISTS (SELECT 1 FROM accounts a WHERE a.account_id = c.owner AND a.deleting IS NOT NULL)";
+
 export interface FilesEnv { SHARE_BUCKET?: R2; SHARE_DB?: D1 }
 
 const BASE: Record<string, string> = {
@@ -55,7 +59,7 @@ export async function handleFiles(req: Request, env: FilesEnv): Promise<Response
   if (!m || !env.SHARE_BUCKET || !env.SHARE_DB) return plain(404, "not found");
   const row = await env.SHARE_DB.prepare(
     `SELECT h.key, h.size FROM collections c JOIN versions v ON v.collection = c.id JOIN version_blobs vb ON vb.version = v.hash
-     JOIN holdings h ON h.account_id = c.owner AND h.sha256 = vb.sha256 WHERE c.id = ?1 AND vb.sha256 = ?2 LIMIT 1`,
+     JOIN holdings h ON h.account_id = c.owner AND h.sha256 = vb.sha256 WHERE c.id = ?1 AND vb.sha256 = ?2 AND ${OWNER_PUBLIC} LIMIT 1`,
   ).bind(m[1], m[2]).first<{ key: string; size: number }>();
   if (!row) return plain(404, "not found (it may have been deleted by its owner)");
   const key = row.key;
