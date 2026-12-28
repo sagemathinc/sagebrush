@@ -2202,6 +2202,13 @@ class Series:
             (O(3^4) + (1 + O(3^4))*z, 1 + O(3^4), (1 + O(3^4))*z^-1, 1 + O(3^4), (1 + O(3^4))*z^2)
             sage: f.valuation(), f.is_unit(), (1/(1 + z - z)).prec(), z + z^2 - z^2
             (1, False, +Infinity, (1 + O(3^4))*z + O(3^4)*z^2)
+            sage: g = R(0, 1)/(1 + z); g, parent(g), parent((0*z + R(0, 1))/(0*z + 3))
+            (O(3) + O(3)*z + O(3)*z^2, Power Series Ring in z over 3-adic Unramified Extension Ring in t defined by x^2 + 2*x + 2, Laurent Series Ring in z over 3-adic Unramified Extension Field in t defined by x^2 + 2*x + 2)
+            sage: R(0, 1)/(3*z), (0*z + R(0, 1))/(9*z^2), (R(0, 1)*z)/(3*z)
+            (O(3^0), (O(3^-1)), O(3^0)*z)
+            sage: try: z/R(0, 1)
+            ....: except ArithmeticError as e: print(type(e).__name__)
+            PrecisionError
         """
         if not self._c:
             return _sa().infinity if self._R._laurent else self.prec()
@@ -3284,14 +3291,19 @@ class Series:
         if o2 is None:
             return NotImplemented
         if o2._c and all(map(_hazy, o2._c)):
+            if scalar:
+                from _sage_padic import PrecisionError
+                raise PrecisionError("cannot divide by something indistinguishable from zero")
             raise (ArithmeticError if o2._R._laurent else TypeError)("%s, by which to divide, is 0 to its precision" % (o2,))
         o2 = o2._seen()
         if self._c and not scalar and all(map(_hazy, self._c)):
             # (as Sage's: the last coefficient, at its own place, times the inverse of o without its power of z)
             q = Series(self._R, self._v + len(self._c) - 1, self._c[-1:], None)
             u = Series(o2._R, 0, o2._c, None if o2._prec is None else o2._prec - o2._v)
-            if u._c:
-                return Series(self._R, q._v, (q * u.inverse())._c, None)
+            if u._c and _is_unit(u._c[0], B):
+                u = u.inverse()  # (exact, or its O(z^20) would leave 0 of O(3) + O(3)*z + ...)
+                return Series(self._R, q._v, (q * Series(u._R, u._v, u._c, None))._c, None)
+            self, o2 = q, u  # (O(3)/(3*z) over Zq is O(3)/3, O(3^0): not an exact 0)
         if self._c and _hazy(self._c[0]):
             if o2._v:
                 k = next((i for i, c in enumerate(self._c) if not _hazy(c)), len(self._c))

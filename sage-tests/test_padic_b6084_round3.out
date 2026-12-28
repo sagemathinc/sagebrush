@@ -424,9 +424,9 @@ ZK(1,-1)==Z(1,-1) => True
 Z(1,-1)==ZK(1,-1) => True
 C(1,-1)==Z(1,-1) => True
 Z(1,-1)==C(1,-1) => True
-mem([0,1],ZZ) => [True, True, True, True]
-mem([2,1],ZZ) => [True, True, True, True]
-mem([0,3],ZZ) => [True, True, False, False]
+mem([0,1],ZZ) => [False, False, True, True]
+mem([2,1],ZZ) => [False, False, True, True]
+mem([0,3],ZZ) => [False, False, False, False]
 mem([0,0],ZZ) => [True, True, True, True]
 ser(KU,[1,1/3]) in ZZ['x'] => False
 ser(KE,[1,1/3]) in ZZ['x'] => False

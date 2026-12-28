@@ -1643,6 +1643,8 @@ class PolynomialRing_padic_:
             (True, True, False, True, False, False)
             sage: O(QQ[['x']].gen()^3) in R, QQ['x,y'].gen() in R, QQ['x,y'].gen(1) in R, QQ['y,z'](1) in R
             (True, True, False, False)
+            sage: z = PowerSeriesRing(Zq(9, 2, names='a'), 'x').gen(); z in R, z + O(z^3) in R, z - z in R, 0*z in R
+            (False, True, False, True)
         """
         if x is None or isinstance(x, (str, bytes, list, tuple, dict)):
             return False
@@ -1660,6 +1662,8 @@ class PolynomialRing_padic_:
                 return False
             if type(x).__name__ == "Series" and (P._laurent or P._base.characteristic()):
                 return False
+            if type(x).__name__ == "Series" and x._prec is None and x._c and type(P._base).__name__.startswith(("Unramified", "Eisenstein")):
+                return False  # (as Sage: of the exact series over an extension only 0)
             return all(c in self._base for c in x.list())
         return x in self._base
 

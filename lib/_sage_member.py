@@ -300,6 +300,12 @@ def polynomial_member(R, x, B=None):
         (True, True, False, False)
         sage: x = SR.var('x'); x in QQ['x,y'], (x == 1) in QQ['x,y'], (x == 1) in QQ['x']['y']
         (True, False, False)
+
+    An exact power series over an extension of Zp or Qp is in none but 0; one that is cut off is where its terms are::
+
+        sage: x = PowerSeriesRing(Qq(9, 4, names='a'), 'x').gen(); f = x + O(x^3)
+        sage: x in ZZ['x'], x in QQ['x'], f in ZZ['x'], f in QQ['x'], x - x in ZZ['x'], 0*x in ZZ['x'], ZZ['x'].gen() in x.parent()
+        (False, False, False, True, False, True, True)
     """
     if B is None:
         B = R.base_ring()
@@ -311,6 +317,10 @@ def polynomial_member(R, x, B=None):
         return True
     if _over_series(x):
         return _over_series_member(R, x)
+    if _is_a(x, _SERIES) and not x._R._laurent and x._c:
+        E = type(x._R._base).__name__
+        if E.startswith("Unramified") and B is _ZZ[0] or x._prec is None and E.startswith(("Unramified", "Eisenstein")):
+            return False  # (Sage has no polynomial over ZZ for the first; of the others, it finds no exact one equal but 0)
     if _apart(R, x):
         return False
     if type(x).__name__ == "QuotientRingElement":

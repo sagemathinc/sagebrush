@@ -1933,14 +1933,15 @@ An element of an extension that lies in the ground field converts to it, and is 
 `K(0, 1) == B['x'](3)` is True: `K(0, 1)` is `O(3)`, and 3 is 0 to that precision, as in `K(0, 1) == B(3)`, which is True in Sage too.
 Sage says False of the polynomial, and True of `B['x'](0)`.
 
-A power series over an extension keeps the coefficients that are 0 to a precision in every operation, as one over `Qp` does. Sage keeps
-them in a product with a number and drops the last ones in most others. `L.<s> = Qq(25, 4)`, `P = PowerSeriesRing(L, 'z')`:
+A power series over a ramified extension keeps the coefficients that are 0 to a precision in every operation, as one over `Qp` does. Sage
+keeps them in a product with a number and drops the last ones in most others; over an unramified extension Sagebrush does the same.
+`E = Qp(5, 4).extension(y^2 - 5, names='e')`, `P = PowerSeriesRing(E, 'z')`:
 
 | Input | Sage 10.10 | Sagebrush |
 |---|---|---|
-| `P([1, L(0, 1)])^2` by `*` | `1 + O(5^4)` | `1 + O(5^4) + O(5)*z + O(5^2)*z^2` |
-| `P([1, L(0, 2)], 3) + P([1, 0, L(0, 1)], 3)` | `2 + O(5^4) + O(z^3)` | `2 + O(5^4) + O(5^2)*z + O(5)*z^2 + O(z^3)` |
-| `P([1, L(0, 1)]).integral()` | `(1 + O(5^4))*z` | `(1 + O(5^4))*z + O(5)*z^2` |
+| `P([1, E(0, 1)])^2` by `*` | `1 + O(e^8)` | `1 + O(e^8) + O(e)*z + O(e^2)*z^2` |
+| `P([1, E(0, 2)], 3) + P([1, 0, E(0, 1)], 3)` | `2 + O(e^8) + O(z^3)` | `2 + O(e^8) + O(e^2)*z + O(e)*z^2 + O(z^3)` |
+| `P([1, E(0, 1)]).integral()` | `(1 + O(e^8))*z` | `(1 + O(e^8))*z + O(e)*z^2` |
 
 Two series over different rings, and a series and a number, are equal when they have the same digits in their common ring, whichever
 stands first. With `b = PowerSeriesRing(Qp(3, 2), 's').gen()` and `k = PowerSeriesRing(Qq(9, 2), 's').gen()`:
@@ -1954,11 +1955,12 @@ stands first. With `b = PowerSeriesRing(Qp(3, 2), 's').gen()` and `k = PowerSeri
 `k - b` is `0` in both, to the precision of its coefficients. As in Sage no series over an extension is a member of a power series
 ring over `Zp`, `Qp`, `ZZ` or `QQ`, though it can be equal to one that is; in a Laurent series ring it is a member.
 
-A truncated series over an extension is in `ZZ['x']` when its coefficients are in ZZ. With `K = Qq(9, 2)`, `k = PowerSeriesRing(K, 'x').gen()`
-and `f = k + O(k^3)`, `f in ZZ['x']` is True, as are `K(1) in ZZ`, `f in QQ['x']` and `f == ZZ['x'].gen()`. Sage says True of the last three
-and False of the first; for a ramified extension it says True of all four.
+Of the exact power series over an extension only 0 is in `ZZ['x']`, `QQ['x']`, `Zp(3)['x']` and `Qp(3)['x']`, as in Sage. A truncated one is
+there when its coefficients are, but over an unramified extension not in `ZZ['x']`. Over `Zq(9)`, where `f in QQ['x']` is an
+`AttributeError` in Sage, the answer is the one over `Qq(9)`.
 
-Pinned by `sage-tests/test_padic_b6084.sage`, `test_padic_b6084_round2.sage` and `test_padic_b6084_round3.sage`.
+Pinned by `sage-tests/test_padic_b6084.sage`, `test_padic_b6084_round2.sage`, `test_padic_b6084_round3.sage` and
+`test_padic_series_in_polynomial_rings.sage`.
 
 ## Functions of callable expressions keep the arguments
 
