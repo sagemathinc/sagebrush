@@ -137,6 +137,8 @@ const latexBudgetPaths = [
   /^web\/sync-protocol\/protocol\.ts$/, /^web\/workspace\/(?:owner|seen-at-load|signed-in)\.ts$/,
   /^web\/timetravel\/(?!test-)[^/]+\.ts$/, /^web\/notebook\/(?:stores|nbformat)\.js$/, /^web\/(?:board\/idb-open|history\/tokens)\.ts$/,
   /^web\/workspace\/(?:author|db|line-ends|tt-on|review\/(?:line-diff|merge3))\.ts$/,
+  // (and where the pages' About and share links lead, the notebook page or the site's first page: page.ts)
+  /^web\/workspace\/about-url\.ts$/,
   // (and the highlighting chunk's highlighter, the notebook's)
   /^web\/notebook\/highlight\.js$/,
   // (and the editor's own page's, /tex-frame/, frame.ts: its comments' Markdown, its File menu and split, and the classes its
