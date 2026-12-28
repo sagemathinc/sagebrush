@@ -1,6 +1,6 @@
 // ci: web-runner order=185 runner=bun
 // The reader's copy (web/share-client/view.ts), its makeCopy and CopyStore (their source, transpiled, with the page's
-// own fetchChecked and folderOf), the real MemoryStore, a workspace with revision-checked writes that refuses a taken
+// own fetchChecked and folderOf), the real MemoryStore, a workspace with revision- and identity-checked writes that refuses a taken
 // path, as the real one does.
 //   - Another tab (the correctness review's B1-COPY-1): the revision a copy's later saves are based on is the one its creation wrote.
 //     Another tab's write, made while the copy's data files are fetched or between the creation and its read, is never
@@ -15,6 +15,7 @@
 //     asked about twice, and text typed back to the book's own has nothing left to save.
 //   bun web/share/test-share-copy-race.mjs
 import { readFileSync } from "node:fs";
+import * as tools from "../share-client/notebook-copy.ts";
 import { MemoryStore } from "../notebook/stores.js";
 
 let failures = 0;
@@ -30,7 +31,8 @@ const sha = async (text) => hex(await crypto.subtle.digest("SHA-256", new TextEn
 
 const doc = (text, title = "original") => ({ cells: [{ id: "c1", type: "code", code: text, outputs: [] }], mode: "python", metadata: { title } });
 // (the stored record, as the workspace keeps one: the content and its envelope, which a write sets)
-const stored = (content, rev) => ({ content: { ...structuredClone(content), id: "ref1", name: "ch", updated: Date.now(), rev }, rev });
+const entry = { kind: "notebook", ref: "ref1" };
+const stored = (content, rev) => ({ entry, content: { ...structuredClone(content), id: "ref1", name: "ch", updated: Date.now(), rev }, rev });
 const codeOf = (d) => d?.cells?.[0]?.code;
 const DATA = "x,y\n1,2\n";
 
@@ -48,7 +50,7 @@ async function run(competitor, o = {}) {
   const target = () => store.copy?.at ?? [...files.keys()].filter((k) => k.startsWith(folder + "/ch") && k.endsWith(".ipynb")).pop();
   const other = () => {
     const at = target(), row = files.get(at);
-    if (competitor === "mark") files.set(at, { content: { ...row.content, unjournaled: true, j: 0, hash: "" }, rev: row.rev });
+    if (competitor === "mark") files.set(at, { ...row, content: { ...row.content, unjournaled: true, j: 0, hash: "" }, rev: row.rev });
     else if (competitor === "meta") files.set(at, stored({ ...row.content, metadata: { title: "the other tab's" } }, row.rev + 1));
     else if (competitor === "outputs") files.set(at, stored({ ...row.content, cells: row.content.cells.map((c) => ({ ...c, outputs: [{ output_type: "stream", text: "the other tab's output" }] })) }, row.rev + 1));
     else if (competitor === "mode") files.set(at, stored({ ...row.content, mode: "sage" }, row.rev + 1));
@@ -56,19 +58,31 @@ async function run(competitor, o = {}) {
     raced = true;
   };
   const ws = {
+    async pathOf() { return competitor === "moved" ? folder + "/new.ipynb" : target(); },
     async stat(p) { return files.get(p); },
     async mkdir(p) { if (files.has(p)) throw new Error("exists"); files.set(p, { folder: true }); },
-    async create(p, x) { if (files.has(p)) throw new Error(`${p} exists: a taken path is refused`); created.push([p, x.content]); files.set(p, p.endsWith(".ipynb") ? stored({ mode: "python", ...Object.fromEntries(Object.entries(x.content).filter(([k]) => !o.drops?.includes(k))) }, 1) : { content: x.content, rev: 1 }); },
-    async read(p) { if (["read", "meta", "outputs", "mode", "mark"].includes(competitor) && !raced) other(); const row = files.get(p); return { content: structuredClone(row.content), rev: row.rev }; },
-    async write(p, content, x) { const row = files.get(p); if (x.base !== row.rev) throw Object.assign(new Error("conflict"), { code: "conflict" }); files.set(p, stored(content, row.rev + 1)); return { rev: row.rev + 1 }; },
+    async create(p, x) { if (files.has(p)) throw new Error(`${p} exists: a taken path is refused`); created.push([p, x.content]); files.set(p, p.endsWith(".ipynb") ? stored({ mode: "python", ...Object.fromEntries(Object.entries(x.content).filter(([k]) => !o.drops?.includes(k))) }, 1) : { content: x.content, rev: 1 }); return entry; },
+    async read(p) {
+      if (["read", "meta", "outputs", "mode", "mark"].includes(competitor) && !raced) other();
+      const row = files.get(p);
+      if (competitor === "replace") row.entry = { ...entry, ref: "other" };
+      return { entry: row.entry, content: structuredClone(row.content), rev: row.rev };
+    },
+    async write(p, content, x) {
+      const row = files.get(p);
+      if (competitor === "swap") row.entry = { ...entry, ref: "other" };
+      if (x.base !== row.rev || (x.expect && x.expect.ref !== row.entry.ref)) throw Object.assign(new Error("conflict"), { code: "conflict" });
+      files.set(p, stored(content, row.rev + 1));
+      return { rev: row.rev + 1 };
+    },
   };
   const c = { manifest: { title: o.title ?? "Book", files: [{ path: "ch.ipynb" }, { path: "data.csv", sha256: await sha(DATA), size: new TextEncoder().encode(DATA).length }] } };
   const served = o.served ?? DATA;
   // (the collection's file server: the data file's bytes, held until the test lets them through)
   const fetchStub = async () => { fetching(); await held; return new Response(served); };
   const remembered = [];
-  const CopyStore = new Function("MemoryStore", "workspace", "folderOf", "c", "NOTEBOOK", "fetch", "fileUrl", "hex", "remember", "yours", "textOf", "$", "keyOf", "gh", "copies", "store", code)(
-    MemoryStore, async () => ws, folderOf, c, /\.ipynb$/i, fetchStub, (f) => "https://files.example/" + f.sha256, hex,
+  const CopyStore = new Function("tools", "MemoryStore", "workspace", "folderOf", "c", "NOTEBOOK", "fetch", "fileUrl", "hex", "remember", "yours", "textOf", "$", "keyOf", "gh", "copies", "store", code)(
+    tools, MemoryStore, async () => ws, folderOf, c, /\.ipynb$/i, fetchStub, (f) => "https://files.example/" + f.sha256, hex,
     (k, at) => remembered.push([k, at]), () => {},
     (d) => JSON.stringify(d.cells.map((x) => x.code)), () => status, (f) => f.path,
     // (a shared collection's page: no GitHub repository; no copy from before; the store isn't the page's own)
@@ -83,6 +97,10 @@ async function run(competitor, o = {}) {
   await first;
   const afterFirst = status.textContent;
   status.textContent = "";
+  if (competitor === "moved") {
+    files.set(folder + "/new.ipynb", stored(doc("first edit", "changed elsewhere"), 2));
+    files.set(path, { ...stored(doc("other file"), 1), entry: { ...entry, ref: "other" } });
+  }
   await store.save(doc("next edit"));
   const at = store.copy?.at ?? path, row = files.get(at);
   return { files, created, path, at, row, final: codeOf(row?.content), title: row?.content.metadata?.title, rev: row?.rev, afterFirst, afterNext: status.textContent, copy: store.copy, remembered, data: files.get(`${folder}/data.csv`) };
@@ -95,6 +113,16 @@ const bytes = (d) => (d?.content instanceof Uint8Array ? new TextDecoder().decod
   ok(r.final === "next edit" && r.rev === 2, `no other tab: both edits are kept in the copy (${r.final}, rev ${r.rev})`);
   ok(r.copy?.rev === 2 && r.copy?.at === "/Book/ch.ipynb" && !r.afterFirst && !r.afterNext, `and nothing is said (${JSON.stringify([r.afterFirst, r.afterNext])})`);
   ok(bytes(r.data) === DATA && r.remembered.length === 1, "the data file is copied beside it, its bytes checked, and the copy remembered");
+}
+for (const when of ["replace", "swap"]) {
+  const r = await run(when);
+  ok(r.final === "first edit" && /another tab/.test(r.afterNext), `a different notebook with the same text and revision before ${when === "replace" ? "the first read" : "the write lock"} is left alone`);
+}
+{
+  const r = await run("moved");
+  const there = r.files.get("/Book/new.ipynb").content;
+  ok(r.final === "other file" && there.metadata.title === "changed elsewhere" && /another tab/.test(r.afterNext),
+    "a move and an edit to metadata alone leave both notebooks intact and report a conflict");
 }
 for (const when of ["fetch", "read"]) {
   const what = when === "fetch" ? "while the data file is fetched" : "between the creation and its read";
@@ -189,12 +217,12 @@ for (const when of ["fetch", "read"]) {
       async saved() { nb.flush(); await Promise.all(queue); },
     };
     const files = new Map();
-    const ws = { stat: (q) => p.stat(q, files), mkdir: async () => {}, create: async (q, x) => { files.set(q, { ...stored(x.content, 1), ref: "ref1" }); }, read: async (q) => files.get(q),
+    const ws = { pathOf: async () => [...files.keys()][0], stat: (q) => p.stat(q, files), mkdir: async () => {}, create: async (q, x) => { files.set(q, { ...stored(x.content, 1), ref: "ref1" }); return entry; }, read: async (q) => files.get(q),
       write: async (q, content) => { if (p.refused) throw new Error(p.refused); const rev = files.get(q).rev + 1; files.set(q, { ...stored(content, rev), ref: "ref1" }); return { rev }; } };
     const mineBtn = {}, f = { path: "ch.ipynb" };
     const workspace = async () => { await p.saves?.(); return p.refused ? null : ws; };
-    const made = new Function("MemoryStore", "workspace", "folderOf", "c", "NOTEBOOK", "remember", "yours", "textOf", "$", "keyOf", "gh", "copies", "store", "nb", "current", "confirm", "mineBtn", "location", "shut", "gone", "locked", page)(
-      MemoryStore, workspace, folderOf, { manifest: { title: "Book", files: [f] } }, /\.ipynb$/i, (k, at) => (p.copies[k] = at), () => {}, (d) => JSON.stringify(d.cells.map((x) => x.code)), () => p.status, (x) => x.path, null, () => p.copies, null, nb, f,
+    const made = new Function("tools", "MemoryStore", "workspace", "folderOf", "c", "NOTEBOOK", "remember", "yours", "textOf", "$", "keyOf", "gh", "copies", "store", "nb", "current", "confirm", "mineBtn", "location", "shut", "gone", "locked", page)(
+      tools, MemoryStore, workspace, folderOf, { manifest: { title: "Book", files: [f] } }, /\.ipynb$/i, (k, at) => (p.copies[k] = at), () => {}, (d) => JSON.stringify(d.cells.map((x) => x.code)), () => p.status, (x) => x.path, null, () => p.copies, null, nb, f,
       (says) => { p.asked.push(says); return p.answers.shift() ?? false; }, mineBtn, { set href(x) { p.went.push(x); } }, "signed out", "", true);
     p.store = new made.CopyStore(doc(p.text), f, null, true);
     made.use(p.store);
@@ -241,7 +269,7 @@ for (const when of ["fetch", "read"]) {
   }
   {
     // ("Open my copy", with something typed as the copy is looked for, which can't be saved)
-    const p = opened({ answers: [], refused: "", copies: { "ch.ipynb": "/Book/mine.ipynb" }, stat: async (q, files) => { if (q !== "/Book/mine.ipynb") return files.get(q); p.refused = "signed out"; p.text = "typed"; return { ref: "ref9" }; } });
+    const p = opened({ answers: [], refused: "", copies: { "ch.ipynb": "/Book/mine.ipynb" }, stat: async (q, files) => { if (q !== "/Book/mine.ipynb") return files.get(q); p.refused = "signed out"; p.text = "typed"; return { kind: "notebook", path: q, ref: "ref9" }; } });
     await p.mine();
     ok(!p.went.length && p.asked.length === 1, `"Open my copy", typed in as the copy is looked for: asked before it opens (${JSON.stringify([p.went, p.asked.length])})`);
   }

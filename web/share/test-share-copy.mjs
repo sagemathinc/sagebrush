@@ -232,6 +232,34 @@ try {
   const fresh = await ev(mine("/Book/ch2.ipynb"));
   ok(!!ref3 && fresh && fresh.cells.some((c) => /chapter two/.test(c)), "…and makes ch2's own copy, opened: " + ref3);
 
+  // Back after picking a chapter in the list, then a reload (even if Chrome had kept the old page alive).
+  const back = await send("Page.getNavigationHistory");
+  const source = back.entries[back.currentIndex - 1];
+  ok(source.url === link + "?f=ch2.ipynb", "Back points at the chapter the copy came from: " + source.url);
+  await send("Page.navigateToHistoryEntry", { entryId: source.id });
+  await until("!!document.querySelector('#nb .cell textarea')");
+  await send("Page.reload");
+  await until("!!document.querySelector('#nb .cell textarea') && performance.getEntriesByType('navigation')[0].type === 'reload'");
+  ok(/chapter two/.test(await code()), "Back and reload show the chapter picked in the list");
+
+  // Move the copy while it is open and put a different notebook at its former name, with the same revision.
+  const old = "/Book/ch2.ipynb", moved = "/Book/moved.ipynb";
+  await ev("window.leaving = true");
+  await send("Page.navigate", { url: link + "?f=ch2.ipynb" });
+  await until("!window.leaving && document.querySelector('#nbname')?.textContent === 'ch2.ipynb' && !!document.querySelector('#nb .cell textarea')");
+  await ev(`import("/sagebrush-share-copy.js").then(m => m.openWorkspace()).then(async w => {
+    await w.rename(${J(old)}, ${J(moved)});
+    await w.create(${J(old)}, {content: {cells: [{id: 'c1', code: "print('other')"}]}});
+  })`);
+  await edit("print('after move')");
+  await until(`Promise.all([${mine(old)}, ${mine(moved)}]).then(rs => rs.some(r => r.cells.some(c => /after move/.test(c))))`);
+  ok((await ev(mine(old))).cells.some(c => /other/.test(c)), "a save leaves the notebook now at the old name untouched");
+  ok((await ev(mine(moved))).cells.some(c => /after move/.test(c)), "the edit follows the copy to its new name");
+  ok((await pressMine()) === ref3, "Open my copy still opens the same notebook after the move");
+  await send("Page.navigate", { url: link + "?f=ch2.ipynb" });
+  await until("!!document.querySelector('#nb .cell textarea')");
+  ok((await line()).includes(moved) && /after move/.test(await code()), "the next visit shows the moved copy");
+
   // ---- 9. a language the interpreter doesn't run: no Run replaces a saved output, in the page or in the reader's copy
   await send("Page.navigate", { url: link + "?f=oct.ipynb" });
   await until("!!document.querySelector('#nb .cell') && document.querySelector('#nbname').textContent === 'oct.ipynb'", 30000);
