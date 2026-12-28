@@ -13,6 +13,7 @@
 import type { Entry, Workspace } from "./api";
 import { TRASH, nameOf, within } from "./paths";
 import { LIMITS, checkSpace, jsonSizeWithin, utf8Bytes } from "../space/src/read.ts";
+import { checkShown } from "../space/src/read.ts";
 
 // (text files whose lines are counted, and whose imports are read; others get a length from their size)
 const TEXT = /\.(py|sage|pyx|ts|mts|tsx|js|mjs|rs|m|magma|md|txt|tex|bib|json|toml|ya?ml|sh|html|css|csv|gp|g|jl|r|c|h|cc|cpp|hpp|space\.json)$/i;
@@ -480,7 +481,7 @@ export function mountSpace(ws: SpaceFiles, path: string, el: HTMLElement, own?: 
     can: () => (kept || large || again || ws.canWrite?.() === false || rev < 0 ? "This file can't be changed here right now." : viewUnsaved() ? "Save or undo your changes in the 3D view first." : true),
     async put(was) {
       while (writing) await saving;
-      const next = checkSpace(JSON.parse(was)), original = fid;
+      const next = checkShown(JSON.parse(was)), original = fid;
       clearTimeout(timer);
       const go = (async () => {
         try {

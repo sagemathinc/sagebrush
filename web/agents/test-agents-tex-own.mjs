@@ -220,6 +220,38 @@ try {
   await sleep(1500);
   ok("TO-asked-theirs", (await text("/late.tex")) === NEWER && (await P.ev(`${SRC}.value`)) === NEWER && /Draft\. /.test(await text("/late (mine).tex")), "…and with Use theirs the file's text stays, the draft beside it", [await text("/late.tex"), await P.ev(`${SRC}.value`), await text("/late (mine).tex"), await kept()]);
 
+  // ---- TimeTravel (page/text-history.ts): what another wrote is a version, whoever's text is kept; and a file's byte-order
+  //      mark and line ends are no change of its text, and stay the file's
+  const TP = (s) => `${D}?.querySelector(".tt-panel:not([hidden])")?.querySelector(${J(s)})`, info = () => P.ev(`${TP(".tt-info")}?.textContent ?? ""`);
+  const travel = async () => { await P.until(`!!${D}?.querySelector(".tex-more")`, 20_000); await P.ev(`(${D}.querySelector(".tex-more").click(), true)`); await P.until(`!!${D}.querySelector('[data-f="timetravel"]')`, 10_000); await P.ev(`(${D}.querySelector('[data-f="timetravel"]').click(), true)`); await P.until(`/^Version/.test(${TP(".tt-info")}?.textContent ?? "") && !!${TP(".tt-body pre")}`, 20_000); };
+  const older = async () => { const was = await info(); await P.ev(`(${TP('button[title="Older version"]')}.click(), true)`); await P.until(`${TP(".tt-info")}.textContent !== ${J(was)} && /^Version/.test(${TP(".tt-info")}.textContent)`, 10_000); };
+  /** the texts of its versions, the newest first; the oldest is then shown */
+  const versions = async () => { const out = []; for (;;) { out.push(await P.ev(`${TP(".tt-body pre")}.textContent`)); if (await P.ev(`${TP('button[title="Older version"]')}.disabled`)) return out; await older(); } };
+  const THEIRS = tex("Theirs. The first."), YOURS = tex("Mine. The first.");
+  await make({ "/both.tex": ONE });
+  await open("/both.tex");
+  await type("Mine. ", `const r = await w.read("/both.tex"); await w.write("/both.tex", new TextEncoder().encode(${J(THEIRS)}), { base: r.rev });`);
+  await P.until(`!!${MINE}`, 20_000);
+  await P.ev(`(${MINE}.click(), true)`);
+  const keptSaid = await seen(`/yours kept, theirs is in TimeTravel/.test(${said})`);
+  await travel();
+  const both = await versions();
+  ok("TO-keep-mine", keptSaid && (await text("/both.tex")) === YOURS && both[0] === YOURS && both.includes(THEIRS) && both.at(-1) === ONE, "Keep mine: theirs is in TimeTravel, as it says, and mine after it", [keptSaid, await text("/both.tex"), both]);
+  const bytes = (p) => P.ev(`${W}.read(${J(p)}).then((r) => [...r.content].join())`), of = (t) => [...new TextEncoder().encode(t)].join();
+  for (const [name, was, now] of [["bom", "\ufeff" + ONE, "\ufeff" + THEIRS], ["crlf", ONE.replace(/\n/g, "\r\n"), THEIRS.replace(/\n/g, "\r\n")]]) {
+    const p = `/${name}.tex`;
+    await make({ [p]: was });
+    await P.ev(`(async () => { const l = globalThis[Symbol.for("sagebrush.file-locations.v1")].registered.get("browser"), r = await l.read(${J(p)}); await l.writeIfUnchanged(${J(p)}, new TextEncoder().encode(${J(now)}), r.sha256, { author: { kind: "agent", actor: "agent:qwen-test", label: "Qwen Test", place: "this browser", person: null } }); return true; })()`);
+    await open(p); await travel();
+    const l = await versions();
+    ok(`TO-${name}`, l.length === 2 && l[0] === now.replace(/\r/g, "") && l[1] === was.replace(/\r/g, ""), "an agent's change before it was opened: two versions, the text before and after", l);
+    await P.ev(`([...${D}.querySelectorAll(".tt-panel button")].find((b) => b.textContent === "Revert to this version").click(), true)`);
+    for (const t = Date.now(); Date.now() - t < 8000 && (await bytes(p)) !== of(was); ) await sleep(200);
+    const back = await bytes(p);
+    await travel();
+    ok(`TO-${name}-back`, back === of(was) && /^Version 3 of 3/.test(await info()) && await P.ev(`[...${D}.querySelectorAll(".tt-panel button")].find((b) => b.textContent === "Revert to this version").disabled`), "…reverted: the file has its very bytes again, as one more version, which there is nothing to revert to", [back === of(was), back.slice(0, 40), await info()]);
+  }
+
   // ---- a document of several files, in a folder of its own
   await make({ "/shared.tex": "ParentContent\n", "/notes/parts/item.tex": "NestedStart\n", "/notes/parts/n.txt": "4711", "/notes/book.tex": tex("\\input{../shared} \\input{parts/item} It is \\sage{int(open('parts/n.txt').read()) + 1}.") });
   await open("/notes/book.tex");

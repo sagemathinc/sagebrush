@@ -136,7 +136,7 @@ const latexBudgetPaths = [
   // (and the TimeTravel chunk's: web/timetravel/, the notebooks' history store, and what compares and names versions)
   /^web\/sync-protocol\/protocol\.ts$/, /^web\/workspace\/(?:owner|seen-at-load|signed-in)\.ts$/,
   /^web\/timetravel\/(?!test-)[^/]+\.ts$/, /^web\/notebook\/(?:stores|nbformat)\.js$/, /^web\/(?:board\/idb-open|history\/tokens)\.ts$/,
-  /^web\/workspace\/(?:author|db|tt-on|review\/(?:line-diff|merge3))\.ts$/,
+  /^web\/workspace\/(?:author|db|line-ends|tt-on|review\/(?:line-diff|merge3))\.ts$/,
   // (and the highlighting chunk's highlighter, the notebook's)
   /^web\/notebook\/highlight\.js$/,
   // (and the editor's own page's, /tex-frame/, frame.ts: its comments' Markdown, its File menu and split, and the classes its

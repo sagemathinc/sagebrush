@@ -220,9 +220,9 @@ const LATEX_FIRST_USE = ["sagebrush-agent-run.js", "sagebrush-latex.js", "sagebr
 // Dec 28 2026, a file changed elsewhere to the text shown, or back to what it was, isn't asked about, and nothing is said to be
 // saved after a refused write till the file has been read again: 189,235 / 69,252 on the shipped build of the merge with #26055, + 64 each
 // Dec 28 2026, TimeTravel in the LaTeX editor: the page says what is typed and what came, and has its ⋯ button; what keeps
-// and shows the versions is a chunk of its own, fetched at the first change (sagebrush-latex-timetravel.js): 192,165 / 70,503
+// and shows the versions is a chunk of its own, fetched at the first change (sagebrush-latex-timetravel.js): 192,271 / 70,542
 // on the shipped build of the merge with master, + 64 each
-const AGG_RAW = 192229, AGG_GZIP = 70567;
+const AGG_RAW = 192335, AGG_GZIP = 70606;
 // (the reviewed inputs, relative to web/: the entry and what it imports)
 // (the review page's run line: a finished run's note in its branch, canon-doc.ts's canonical bytes and blob id, and branch-wake.ts's
 //  wake, which needs sha256-hex.ts for the branch store's name)

@@ -14,7 +14,7 @@ import { hostAgents, workspace } from "./state";
 
 type Source = Pick<TextHistoryOptions, "key" | "ready" | "another" | "who" | "earlier" | "saved" | "mine" | "clearCheck">;
 /** Where a file's history is, and who changed it, where that's known. `fid`: this browser's file's identity; `follows`: its view
- *  stays with that file under another name. */
+ *  stays with that file under another name (the LaTeX editor's). */
 export function historySource(loc: Pick<FileLocation, "id" | "kind">, path: string, fid?: () => string | undefined, follows = false): Source {
   if (loc.kind === "browser") {
     // (under the name it has by now)
@@ -28,7 +28,7 @@ export function historySource(loc: Pick<FileLocation, "id" | "kind">, path: stri
           throw new Error("This file has moved or changed. Open it again before clearing history.");
       };
     };
-    return { ...ownHistory(() => workspace, fid ?? (() => undefined)), clearCheck, saved: async (open) => { const show = await versions(); if (open) show?.(); return show && "Saved in Cloud: earlier versions…"; } };
+    return { ...ownHistory(() => workspace, fid ?? (() => undefined), follows), clearCheck, saved: async (open) => { const show = await versions(); if (open) show?.(); return show && "Saved in Cloud: earlier versions…"; } };
   }
   let whose = ownerNow();
   const known = historiesMoved();

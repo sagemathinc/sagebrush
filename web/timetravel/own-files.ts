@@ -9,7 +9,8 @@ import type { Earlier, TextHistoryOptions } from "./text-history";
 export const fileHistoryKey = (fid: string) => `file:${fid}:text`;
 
 type Files = Pick<Workspace, "history" | "versionById" | "pathOfFile" | "others">;
-export function ownHistory(ws: () => Files | null | undefined, fid: () => string | undefined): Pick<TextHistoryOptions, "key" | "who" | "earlier" | "mine"> {
+/** `tex`: for the LaTeX editor, whose text has the file's byte-order mark, and "\n" line ends (web/latex/save.ts). */
+export function ownHistory(ws: () => Files | null | undefined, fid: () => string | undefined, tex = false): Pick<TextHistoryOptions, "key" | "who" | "earlier" | "mine"> {
   // (the versions an agent's writes left, in the order they were kept)
   const byAgents = async (since: number) => {
     const w = ws(), id = fid(), at = w && id ? await w.pathOfFile(id) : null;
@@ -20,7 +21,7 @@ export function ownHistory(ws: () => Files | null | undefined, fid: () => string
       const author = authorOf(v.author);
       if (!author || v.t <= since) continue;
       const f = formOf(await w!.versionById(at.path, v.id!).catch(() => new Uint8Array([0xff])));
-      if (f) out.push({ text: f.text, by: { author, step: v.step === "before" ? "before" : "after", at: v.t } });
+      if (f) out.push({ text: tex && f.bom ? "\ufeff" + f.text : f.text, by: { author, step: v.step === "before" ? "before" : "after", at: v.t } });
     }
     return out;
   };

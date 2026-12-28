@@ -167,3 +167,9 @@ export function checkSpace(s) {
   }
   return s;
 }
+/** …and one the viewer has something of to show: its objects, or a folder's tree. */
+export function checkShown(s) {
+  checkSpace(s);
+  if (!s.nodes && (!s.tree || s.room)) throw new Error("it has no objects");
+  return s;
+}

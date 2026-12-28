@@ -870,6 +870,7 @@ async function load(name, data = null, again = false, opts: { room?: boolean; ed
   if (!opts.edit) stopAgent();
   growing = null;
   // (the file written again while you are inside one of its rooms: it is what you'll come back out to)
+  if (LOOK && again && !opts.room && scopes.length) again = false; // (another version, looked at from in a room: out of it, to that)
   if (again && scopes.length && !opts.room) {
     if (tour && tour.space === scopes[0].space) { refreshTour(next); renderTours(); }
     scopes[0].space = next; scopes[0].P = null;
@@ -2015,6 +2016,7 @@ function runState(nd, text, busy) {
 }
 // A person's own run lasts until they stop it. The headset's panel has no Stop, so runs there keep the 30 s limit.
 async function runNode(nd, all = false) {
+  if (LOOK) return;
   const mode = language(nd);
   const t0 = performance.now();
   const current = layers, text = String(nd.text ?? "");
@@ -3021,7 +3023,7 @@ async function past(own: Own | null) {
   its = travel(own, {
     root, button: part<HTMLButtonElement>("timetravel"), say: (t) => { ui.status.textContent = t; },
     may: () => (editing.dirty || editing.saving || editing.loading ? "Save or undo your changes in the space first." : true),
-    load: () => load(own.path, own.data, true, { write: own.write }),
+    load: () => load(own.path, own.data, true, { write: own.writer() }),
     shown: (on) => { held.clear(); if (on) releaseLook(); renderer.setAnimationLoop(on ? null : tick); },
   });
 }
@@ -3040,7 +3042,7 @@ async function start() {
     try {
       if (local) {
         const own = await readOwn(path);
-        await load(path, own.data, false, { write: own.write });
+        await load(path, own.data, false, { write: own.writer() });
         await past(own);
       } else { await load(path); await past(null); }
     } finally {

@@ -164,6 +164,8 @@ const writerModule = "data:text/javascript;base64," + btoa('export function keep
   ok("TO-earlier", e.length === 2 && e[0].by.step === "before" && e[1].by.at === 20 && e[1].text === "its\nown" && late.length === 0, "what agents here wrote before, with their names and when; nothing else, nor what is known already", e);
   ok("TO-who", (await h.who("its\nown"))?.author?.label === "Claude Code" && (await h.who("something else")) === null, "a change is an agent's only if it's the text that agent wrote");
   ok("TO-gone", (await ownHistory(() => ws, () => "f2").who("its\nown")) === null && (await ownHistory(() => null, () => "f1").earlier(0)).length === 0, "a file that's gone, or no files open: nobody's");
+  const marked = ownHistory(() => ({ ...ws, versionById: async () => enc.encode("\ufeffits\r\nown") }), () => "f1", true);
+  ok("TO-tex", (await marked.earlier(0)).every((x) => x.text === "\ufeffits\nown") && (await marked.who("\ufeffits\nown"))?.author?.label === "Claude Code", "for the LaTeX editor: with its byte-order mark, and its line ends, as that editor has them", await marked.earlier(0));
   const replaced = ownHistory(() => ({ ...ws, history: async () => kept.map((v) => ({ ...v, fid: "other" })) }), () => "f1");
   ok("TO-replaced", !(await replaced.earlier(0)).length && !(await replaced.who("its\nown")), "a replacement between path lookup and history lookup contributes no versions or author");
 }

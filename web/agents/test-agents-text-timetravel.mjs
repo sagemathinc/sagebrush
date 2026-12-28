@@ -191,6 +191,11 @@ await suite(async ({ ev, seen, until, send, press, rename, go, row, exceptions, 
   await until(`!${P(true, "button.primary")}.disabled`, 3000).catch(() => {});
   await press(P(true, "button.primary"));
   ok("TT-tex-revert", await (async () => { for (const t = Date.now(); Date.now() - t < 8000; await sleep(100)) if (has("paper.tex") === TEX) return true; return false; })() && await keptIs("host:/proj/paper.tex", 3) && await ev(`${src}.value`) === TEX, "Revert: written, and one more version", [has("paper.tex"), await kept(), await ev(`[${src}.value, ${src}.readOnly, !!${P(true)}, ${doc}.querySelector(".tex-saved, .tex-save")?.textContent, ${doc}.body.innerText.slice(0, 300)]`)]);
+  H.chats.send(A, { id: "m9", text: `tool ${join(proj, "paper.tex")}` });
+  await until(`/written by the stub/.test(${src}.value)`, 15000);
+  await travel(true);
+  ok("TT-tex-agent", await seen(`/^Version 4 of 4 · .* · changed by Claude Code on lab box$/.test(${P(true, ".tt-info")}.textContent)`, 8000), "what an agent writes in it is a version, with its name", [await info(true), await kept()]);
+  await leave(true);
 
   // ---- this browser's own files: kept by the file, not its name; gone with it for good
   const mine = `globalThis[Symbol.for('sagebrush.file-locations.v1')].registered.get('browser')`;

@@ -16,28 +16,37 @@ function files() {
 export type WriteSpace = (space: unknown) => Promise<void>;
 /** A person's file open on this page: its text as last read or written, and what it is. */
 export type Own = {
-  path: string; ws: Workspace; readonly fid: string | undefined; readonly text: string; readonly data: any; write: WriteSpace;
+  path: string; ws: Workspace; readonly fid: string | undefined; readonly rev: number | undefined; readonly text: string; readonly data: any;
+  /** What saves the view that shows this text: over it only, whatever is read of the file later. */
+  writer(): WriteSpace;
   /** Refresh the revision and report whether the text changed. null if another file has taken this name. */
   again(): Promise<boolean | null>;
-  /** this text written, over the revision that is known here */
-  put(text: string): Promise<void>;
+  /** this text written, over the revision given, or the newest known here */
+  put(text: string, base?: number): Promise<void>;
   /** told of what was written here */
   wrote?: (text: string) => void;
 };
 function own(ws: Workspace, path: string, entry: Entry, text: string): Own {
   const o: Own = {
     path, ws, wrote: undefined,
-    get fid() { return entry.fid; }, get text() { return text; }, get data() { return JSON.parse(text); },
-    async put(now) {
+    get fid() { return entry.fid; }, get rev() { return entry.rev; }, get text() { return text; }, get data() { return JSON.parse(text); },
+    async put(now, base = entry.rev) {
       if (gone) throw new Error(gone);
-      const write = ws.write(path, now, { base: entry.rev, fid: entry.fid });
+      const write = ws.write(path, now, { base, fid: entry.fid });
       saving = write.catch(() => {});
       const result = await write;
       entry = { ...result.entry, rev: result.rev };
       text = now;
       o.wrote?.(now);
     },
-    write: (space) => o.put(JSON.stringify(checkSpace(space))),
+    writer() {
+      let on = entry.rev, its = text;
+      return async (space) => {
+        // (changed and put back meanwhile: still this text)
+        await o.put(JSON.stringify(checkSpace(space)), its === text ? entry.rev : on);
+        on = entry.rev; its = text;
+      };
+    },
     async again() {
       const r = await ws.readUpTo(path, LIMITS.bytes), now = new TextDecoder().decode(r.content);
       if (r.entry.fid !== entry.fid) return null;

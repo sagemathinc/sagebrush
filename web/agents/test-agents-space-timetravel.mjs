@@ -42,7 +42,11 @@ const pretty = (s) => JSON.stringify(s, null, 1) + "\n", PLAN = pretty(space(NOD
 }
 
 const DOT = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
-put("plan.space.json", PLAN); put("math.space.json", pretty(space([{ id: "m", kind: "math", title: "Surface", code: cayley, mode: "sage" }, { id: "t", kind: "code", title: "Clouds", pattern: "julia", png: DOT }, { id: "p", kind: "code", title: "Sum", lang: "python", text: "print(6 * 7)" }], { edges: [], textures: { sky: "t" } })));
+const folder = (...more) => pretty({ format: "sagebrush-space", version: 1, title: "Folder", tree: { name: "repo", commit: null, base: "", files: [["src/a.py", 10, "file"], ["src/b.py", 5, "file"], ["c.py", 5, "file"], ...more.map((n) => [n, 5, "file"])], imports: [] } });
+// (a space with nothing to show in it: no objects)
+const NOTHING = JSON.stringify({ format: "sagebrush-space", version: 1 });
+put("tree.space.json", folder());
+put("plan.space.json", PLAN); put("math.space.json", pretty(space([{ id: "m", kind: "math", title: "Surface", code: cayley, mode: "sage" }, { id: "t", kind: "code", title: "Clouds", pattern: "julia", png: DOT }, { id: "p", kind: "code", title: "Sum", lang: "python", text: "print(6 * 7)", output: "42" }], { edges: [], textures: { sky: "t" } })));
 
 await suite(async (first) => {
   const A = on(first), B = on(await openPage(true));
@@ -53,6 +57,8 @@ await suite(async (first) => {
   const words = (P, w = LOOK) => P.ev(`${w}?.space3d?.space?.nodes.map((n) => n.text ?? n.code ?? n.kind).join("|")`), wordsAre = (P, re, w = LOOK) => wait(async () => re.test(await words(P, w)));
   const T = (s) => `${P0}?.querySelector(".tt-panel:not([hidden])")?.querySelector(${JSON.stringify(s)})`;
   const REVERT = `[...document.querySelectorAll(".tt-panel:not([hidden]) button")].find((b) => b.textContent === "Revert to this version" && b.offsetParent)`;
+  /** pressed as soon as it can be: once the version is there */
+  const revert = async () => { await wait(() => A.ev(`!!${REVERT} && !${REVERT}.disabled`)); await A.press(REVERT); };
   /** as a person: Edit, the object, Text, its new words, Apply, Save, Done */
   const edit = async (P, id, text, w = LIVE) => {
     const el = (n) => `${w}.document.querySelector('[data-c="${n}"]')`, click = (n) => P.ev(`(${el(n)}.click(), true)`);
@@ -63,6 +69,7 @@ await suite(async (first) => {
     await P.ev(`(() => { const t = ${el("draft")}.querySelector("textarea"); t.value = ${JSON.stringify(text)}; t.dispatchEvent(new Event("input", { bubbles: true })); ${el("compose")}.querySelector("form").requestSubmit(); return true; })()`);
     await click("save");
     const saved = await wait(() => P.ev(`${el("saved")}.textContent === "✓ Saved"`), 10000);
+    edit.said = await P.ev(`${el("hint")}.textContent`);
     await click("edit");
     return saved;
   };
@@ -88,7 +95,7 @@ await suite(async (first) => {
   await A.shot("space-code");
   await A.send("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 2, mobile: true }); await sleep(600); await A.shot("space-narrow");
   await A.send("Emulation.setDeviceMetricsOverride", { width: 1600, height: 900, deviceScaleFactor: 1, mobile: false });
-  await A.press(REVERT);
+  await revert();
   ok("ST-revert", await wait(() => disk().nodes[0].text === "The first words.") && disk().selected === "b" && disk().nodes[1].text === "Another note.", "put back: the file has it, and what is selected now", disk());
   ok("ST-revert-shown", await wordsAre(A, /^The first words\.\|Another note\./, LIVE) && await A.ev(`!${T(".tt-bar")} && !!${P0}.querySelector(".space-frame").offsetParent`), "…and the space shows it, to go on from");
   ok("ST-revert-version", await allAre(A, 4), "…as a new version", await A.kept());
@@ -109,20 +116,41 @@ await suite(async (first) => {
   { const el = (n) => `${LIVE}.document.querySelector('[data-c="${n}"]')`;
     await A.ev(`(${el("edit")}.click(), ${el("add")}.click(), true)`); await A.ev(`(${el("note")}.click(), true)`); await wait(() => A.ev(`${LIVE}.space3d.unsaved`));
     const was = file("plan.space.json");
-    await A.travel(); await A.older(); await wordsAre(A, /./); await A.press(REVERT); await sleep(500);
+    await A.travel(); await A.older(); await wordsAre(A, /./); await revert(); await sleep(500);
     ok("ST-unsaved", file("plan.space.json") === was && await A.ev(`${LIVE}.space3d.unsaved && /Save or undo your changes/.test(document.body.innerText)`), "with changes in the view that aren't saved, no version is put over them");
     await A.leave(); await A.ev(`(() => { for (let i = 0; i < 5; i++) ${el("undo")}.click(); if (${el("edit")}.textContent !== "Edit") ${el("edit")}.click(); return ${LIVE}.space3d.unsaved; })()`); }
+
+  // ---- a version that can't be opened: it isn't the file's again, nor half of it
+  put("plan.space.json", PLAN); await wordsAre(A, /^The first words\./, LIVE); const n0 = await A.all("/proj/plan.space.json");
+  put("plan.space.json", NOTHING); await allAre(A, n0 + 1); put("plan.space.json", PLAN); await allAre(A, n0 + 2);
+  await A.travel(); await wordsAre(A, /^The first words\./); await A.older();
+  await wait(() => A.ev(`/can't be shown/.test(${P0}.querySelector(".tt-body").innerText)`)); await revert();
+  ok("ST-refused", await A.seen(`/Not reverted/.test(document.body.innerText)`, 5000) && file("plan.space.json") === PLAN && await wordsAre(A, /^The first words\./, LIVE), "a version without objects: not reverted to, and the file is as it was", [file("plan.space.json").slice(0, 100), await words(A, LIVE)]);
+  if (await A.ev(`!!${T(".tt-bar")}`)) await A.leave();
+
+  // ---- a folder's rooms: another version, looked at from in one of them, is that version
+  await A.openFile("tree.space.json"); await wait(() => A.ev(`${LIVE}?.space3d?.space?.nodes.length === 2`), 30000); await A.all("/proj/tree.space.json");
+  put("tree.space.json", folder("d.py")); await allAre(A, 2);
+  await A.travel(); await wait(() => A.ev(`${LOOK}?.space3d?.space?.nodes.length === 3`));
+  await A.ev(`${LOOK}.space3d.enter("d:src").then(() => true)`); const inRoom = await A.ev(`${LOOK}.space3d.room`);
+  await A.older();
+  ok("ST-room", !!inRoom && await wait(() => A.ev(`${LOOK}.space3d.room === null && !${LOOK}.space3d.space.nodes.some((n) => n.path === "src/a.py")`), 8000), "from a room of the folder to the version before: that is shown, not the room", [inRoom, await A.info(), await A.ev(`[${LOOK}.space3d.room, ${LOOK}.space3d.space.nodes.map((n) => n.path)]`)]);
+  await A.leave();
 
   // ---- the viewer's own programs, which the space runs by itself as it's opened, aren't run in a version
     const at = (w) => `${w}.performance.getEntriesByType("resource").filter((r) => /sagebrush-(notebook|worker)\\.js/.test(r.name)).length`;
   await A.openFile("math.space.json"); await wait(() => A.ev(`!!${LIVE}?.space3d?.space && ${at(LIVE)} > 0`), 30000);
-  // (and what this browser keeps of it is gone by then: it's the file's)
   await wait(() => A.ev(`/Clouds · \\d+ ms/.test(${LIVE}.document.body.textContent)`), 60000);
+  await A.travel();
+  ok("ST-own-picture", await wait(() => A.ev(`/Clouds · Saved output/.test(${LOOK}.document.body.textContent)`), 8000), "a pattern drawn again since: the version has the picture it had", await A.ev(`${LOOK}.document.body.textContent.match(/Clouds · .{0,20}/)?.[0]`));
+  await A.leave();
+  // (and what this browser keeps of it is gone by then: it's the file's)
   await A.ev(`(Object.keys(localStorage).filter((k) => k.startsWith("space3d:edit:")).forEach((k) => localStorage.removeItem(k)), true)`);
   await A.travel(); await wait(() => A.ev(`!!${LOOK}?.space3d?.space`));
   // (nor by the button that isn't shown)
   await A.ev(`(() => { ${LOOK}.space3d.select("p"); ${LOOK}.document.querySelector('[data-c="overlay"] .run').click(); return true; })()`); await sleep(3000);
   ok("ST-none-run", await A.ev(`${at(LIVE)} > 0 && ${at(LOOK)} === 0 && !/running|refining|Starting/i.test(${LOOK}.document.body.innerText)`), "a pattern and a surface: the space starts the engine, a version of it doesn't", await A.ev(`[${at(LIVE)}, ${at(LOOK)}]`));
+  ok("ST-output", await A.ev(`${LOOK}.document.querySelector('[data-c="overlay"] .output').innerText.trim() === "42"`), "…and the output it had stays, whatever is pressed", await A.ev(`${LOOK}.document.querySelector('[data-c="overlay"] .output').innerText`));
   ok("ST-pattern", await A.ev(`/Clouds · Saved output/.test(${LOOK}.document.body.textContent)`), "…and a pattern is the picture it had", await A.ev(`${LOOK}.document.body.textContent.match(/Clouds.*/)?.[0]`));
   await A.leave();
 
@@ -135,7 +163,7 @@ await suite(async (first) => {
   await wordsAre(A, /^The first words\./, LIVE); await edit(A, "a", "And then.");
   await A.travel();
   ok("ST-own", await A.infoIs(/^Version 2 of 2/) && await wordsAre(A, /^And then\./), "a space of this browser's: TimeTravel in the same ⋯", [await A.info(), await words(A)]);
-  await A.older(); await wordsAre(A, /^The first words\./); await A.press(REVERT);
+  await A.older(); await wordsAre(A, /^The first words\./); await revert();
   ok("ST-own-revert", await wait(async () => (await A.ev(mine)).nodes[0].text === "The first words."), "…and put back, it's the file's");
 
   // ---- on its own page
@@ -151,7 +179,7 @@ await suite(async (first) => {
   ok("ST-page-older", await wordsAre(A, /^And then\./, LOOK2), "…stepping shows it as it was", await words(A, LOOK2));
   const pos = `JSON.stringify(space3d.camera.position.toArray())`, before = await A.ev(pos);
   await A.ev(`(document.activeElement?.blur(), true)`); await A.send("Input.dispatchKeyEvent", { type: "keyDown", key: "w", code: "KeyW" }); await sleep(400); await A.send("Input.dispatchKeyEvent", { type: "keyUp", key: "w", code: "KeyW" });
-  await A.press(REVERT);
+  await revert();
   ok("ST-page-revert", await wordsAre(A, /^And then\./, "window") && await A.ev(`!${S(".tt-bar")}`) && await A.ev(pos) === before, "put back: the space shows it, from where one stood", [await words(A, "window"), before, await A.ev(pos)]);
   ok("ST-page-edit", !!(await edit(A, "b", "On its page.", "window")), "…and can be edited and saved again");
   await A.press(`document.querySelector('[data-c="timetravel"]')`);
@@ -172,13 +200,50 @@ await suite(async (first) => {
     await A.press(S('button[title="Older version"]'));
     await wordsAre(A, /^And then\.\|Another note\./, LOOK2);
     const during = await putBack();
-    await A.press(REVERT);
+    await revert();
     ok("ST-page-during", during && await wait(async () => (await tab.ev(mine)).nodes[1].text === "Another note."), "changed and put back while TimeTravel is open: Revert still works", await words(A, "window"));
     const prior = await putBack();
     await A.press(`document.querySelector('[data-c="timetravel"]')`);
     await wait(() => info());
     await A.press(S('button[aria-label="Close TimeTravel"]'));
     ok("ST-page-before", prior && await edit(A, "b", "Saved again.", "window") && (await tab.ev(mine)).nodes[1].text === "Saved again.", "changed and put back before opening TimeTravel: an edit saves over the new revision");
+
+    // ---- the file changed elsewhere, to one this page can't show, or while its versions are looked at
+    const raw = () => tab.ev(`${REG}.read("/Own.space.json").then((r) => new TextDecoder().decode(r.bytes))`);
+    const elsewhere = (t) => tab.ev(`(async () => { const l = ${REG}, p = "/Own.space.json"; return (await l.writeIfUnchanged(p, new TextEncoder().encode(${JSON.stringify(t)}), (await l.read(p)).sha256)).ok; })()`);
+    const past = async () => { await A.press(`document.querySelector('[data-c="timetravel"]')`); await wait(async () => /^Version/.test(await info())); await wait(() => A.ev(`!!${LOOK2}?.space3d?.space || /can't be shown/.test(${S(".tt-body")}.innerText)`)); };
+    const back = () => A.press(S('button[aria-label="Close TimeTravel"]'));
+    const C = (n) => `document.querySelector('[data-c="${n}"]')`;
+    const undone = () => A.ev(`(() => { for (let i = 0; i < 5 && space3d.unsaved; i++) ${C("undo")}.click(); if (${C("edit")}.textContent !== "Edit") ${C("edit")}.click(); return space3d.unsaved; })()`);
+    /** whether these words can be read: in what is on top there */
+    const canRead = (re) => A.ev(`[...document.querySelectorAll("body *")].some((e) => { if (e.children.length || !${re}.test(e.textContent)) return false; const b = e.getBoundingClientRect(), x = document.elementFromPoint(b.x + b.width / 2, b.y + b.height / 2); return !!x && e.contains(x); })`);
+    const good = await raw();
+    await elsewhere(NOTHING); await past(); await back();
+    const over = await edit(A, "b", "Not over it.", "window");
+    ok("ST-page-theirs", !over && await raw() === NOTHING && /was changed elsewhere/.test(edit.said) && await A.ev(`space3d.unsaved`) && /Not over it\./.test(await words(A, "window")), "changed elsewhere to one that can't be shown, TimeTravel opened and closed: the space as it was isn't saved over it, and what was typed stays", [over, edit.said, (await raw()).slice(0, 200), await words(A, "window")]);
+    await undone(); await elsewhere(good);
+    await past(); for (let i = 0; i < 6 && !(await A.ev(`/can't be shown/.test(${S(".tt-body")}.innerText)`)); i++) { await A.press(S('button[title="Older version"]')); await sleep(1500); }
+    await revert();
+    ok("ST-page-refused", await wait(() => A.ev(`/Not reverted/.test(document.body.innerText)`), 8000) && await raw() === good && await wordsAre(A, /Saved again\./, "window"), "a version that can't be shown: not reverted to, and the file is as it was", [(await raw()).slice(0, 200), await words(A, "window")]);
+    if (await raw() !== good) await elsewhere(good);
+    // (not saved yet here)
+    await A.ev(`(${C("edit")}.click(), ${C("add")}.click(), true)`); await A.ev(`(${C("note")}.click(), true)`); await wait(() => A.ev(`space3d.unsaved`)); await A.ev(`(${C("edit")}.click(), true)`);
+    await past(); await A.press(S('button[title="Older version"]')); await sleep(1500); await revert();
+    ok("ST-page-unsaved", await wait(() => canRead(/Save or undo your changes/), 5000) && await raw() === good, "with changes that aren't saved: why it isn't reverted can be read", await A.ev(`${S(".tt-bar")}?.innerText`));
+    await A.shot("space-page-unsaved");
+    await back(); await undone();
+    // (cleared: the text that's kept is the file's, not the one before it)
+    await A.ev(`(window.confirm = () => true, true)`);
+    await past(); const many = await info();
+    await elsewhere(pretty({ ...JSON.parse(good), nodes: [{ ...NODES[0], text: "Three." }], edges: [] }));
+    const CLEAR = `[...document.querySelectorAll(".tt-panel:not([hidden]) button")].find((b) => /^Clear/.test(b.textContent))`;
+    await A.press(CLEAR); await wait(() => A.ev(`!${CLEAR}.disabled`)); await sleep(500);
+    const refused = await canRead(/has moved or changed/) && await info() === many;
+    await back(); await past(); const now = [await info(), await words(A, LOOK2)];
+    ok("ST-page-clear", refused && now[1] === "Three.", "the file changed elsewhere under it: its history isn't cleared to the text before that, and it says so", [many, refused, now]);
+    await A.press(CLEAR); await wait(async () => /^Version 1 of 1/.test(await info())); await back(); await past();
+    ok("ST-page-cleared", /^Version 1 of 1/.test(await info()) && await words(A, LOOK2) === "Three.", "…opened again and cleared: only the file's own is left", [await info(), await words(A, LOOK2)]);
+    await back();
   } finally { await tab.close(); }
   await A.ev(`(() => { const s = document.querySelector('[data-c="space"]'); s.value = "intro.space.json"; s.dispatchEvent(new Event("change")); return true; })()`);
   ok("ST-page-example", await wait(() => A.ev(`/space=intro/.test(location.search) && document.querySelector('[data-c="timetravel"]').hidden`)), "an example of the page's has none");

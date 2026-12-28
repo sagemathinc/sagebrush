@@ -184,7 +184,8 @@ export function textures({ extra, postMat, flat, stored, original, change, space
     try {
       const k = await cacheKey(nd, name);
       if (!valid()) return;
-      const hit = k && (memory.get(k) ?? read(k)?.url);
+      // (a version of the space has the picture it had)
+      const hit = k && !(LOOK && !nd.outputError && picture(nd)) && (memory.get(k) ?? read(k)?.url);
       if (hit) {
         try {
           await paint(nd, hit, valid);

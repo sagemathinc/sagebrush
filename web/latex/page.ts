@@ -759,7 +759,7 @@ export async function mount(root: HTMLElement, host: Host): Promise<void> {
   });
   const { src, gate, request } = E;
   // (TimeTravel: its versions here, as a notebook's, and its panel in the place of the source and the preview)
-  const ttModule = new URL("sagebrush-latex-timetravel.js", import.meta.url).href, own = (k: "key" | "who" | "earlier") => async (x?: any): Promise<any> => (await bundle(ttModule)).ownHistory(() => host.ws, () => host.fid)[k]!(x as never);
+  const ttModule = new URL("sagebrush-latex-timetravel.js", import.meta.url).href, own = (k: "key" | "who" | "earlier") => async (x?: any): Promise<any> => (await bundle(ttModule)).ownHistory(() => host.ws, () => host.fid, true)[k]!(x as never);
   const tt = textHistory({
     ...(host.history ?? { key: own("key"), who: own("who"), earlier: own("earlier"), mine: () => !host.ws?.others }), module: ttModule,
     name: nameOf(where.path), text: () => src.value, may: () => saveable && !src.readOnly && !acting,
@@ -1193,7 +1193,7 @@ export async function mount(root: HTMLElement, host: Host): Promise<void> {
   // (acting: a choice in the bar below under way, until it ends, for who waits to close: autosave.ts settle)
   let acting: Promise<void> | null = null, acted = () => {};
   let checking = false, again = false, goneSaid = false, checkTimer: any = null, docPath = where.path;
-  let conflict: { fid: string; rev: number; theirs: boolean; by: string } | null = null;
+  let conflict: { fid: string; rev: number; theirs: boolean; by: string; text?: string } | null = null;
   // (who changed it, a label only: the one actor among this file's ops since the last check, "elsewhere" once there
   //  is a second (one string, however many ops wait); this tab's own Save's ops are its own)
   let actor: string | null = null;
@@ -1290,7 +1290,7 @@ export async function mount(root: HTMLElement, host: Host): Promise<void> {
       // (it is as it was when this text was read or saved: nothing to ask, what is typed here goes over it as after any edit.
       //  Not a draft found on opening that is asked about: that stays so till it's answered)
       if (j.ok && j.o.kind === "text" && j.o.text === savedText && !saver?.asked) { docRev = rev; eol = j.o.eol; conflict = null; bar.hidden = true; saver?.settled(0); return; }
-      showBar({ fid: r.entry.fid!, rev, theirs: j.o.kind === "text", by });
+      showBar(j.o.kind === "text" ? { fid: r.entry.fid!, rev, theirs: true, by, text: j.o.text } : { fid: r.entry.fid!, rev, theirs: false, by });
     } finally { checking = false; if (again && live()) void check(); }
   };
   const barBusy = (b = true) => { keepMine.disabled = useTheirs.disabled = b; if (b) acting = new Promise((r) => (acted = r)); };
@@ -1310,10 +1310,10 @@ export async function mount(root: HTMLElement, host: Host): Promise<void> {
       const w = await host.ws.write(at.path, bytes, { fid: c.fid, base: c.rev });
       if (!live()) return;
       savedText = t; docRev = w.rev; void cm?.saved(snap);
-      if (c.text !== undefined) { tt.came(c.text); tt.typed(src.value); tt.flush(); }
+      tt.came(src.value, c.text);
       if (conflict === c) { conflict = null; bar.hidden = true; }
       saver?.settled(g);
-      say("Saved: yours kept, theirs is in TimeTravel");
+      say("Saved: yours kept" + (c.theirs ? ", theirs is in TimeTravel" : ""));
     } catch (err) {
       if (!live()) return;
       if ((err as any)?.code === "conflict") { say("Not saved: it was changed again; choose again"); again = true; }
