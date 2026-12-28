@@ -6697,7 +6697,7 @@ function wideScalarFloat(op: string, left: Weak, right: Weak, label: string): an
   const r = BIN[op].f(a, b);
   if (op === "power" && a === 0 && b < 0) scalarStatus("divide", label);
   else if (op === "power" && a !== 0 && Math.abs(r) < 2 ** -1022) scalarStatus("under", label);
-  else if (op === "remainder" && b === 0) scalarStatus("invalid", label);
+  else if ((op === "remainder" || op === "fmod") && b === 0) scalarStatus("invalid", label);
   else if ((op === "true_divide" || op === "floor_divide") && b === 0) scalarStatus(a === 0 ? "invalid" : "divide", label);
   else if (!Number.isFinite(r)) scalarStatus("over", label);
   return pyScalarOf(D.float64, r !== r ? Float64Array.of(r) : [r], 0);
@@ -6723,9 +6723,9 @@ function wideScalarBinary(op: string, a: Weak, b: Weak, operator: boolean): any 
     cLongRange(ct, value);
     if (ct.kind === "u" && value < 0n) raise(T.OverflowError, `Python integer ${value} out of bounds for uint64`);
   }
-  if (op === "floor_divide" || op === "remainder" || op === "divmod") {
+  if (op === "floor_divide" || op === "remainder" || op === "divmod" || op === "fmod") {
     if (y === 0n) scalarStatus("divide", label);
-    else if (op !== "remainder" && ct.kind === "i" && x === I64MIN && y === -1n) scalarStatus("over", label);
+    else if (op !== "remainder" && op !== "fmod" && ct.kind === "i" && x === I64MIN && y === -1n) scalarStatus("over", label);
     if (op === "divmod") {
       return tuple([pyScalarOf(ct, [wrap64(ct, bdiv(x, y))], 0), pyScalarOf(ct, [BIG_OPS.remainder(x, y)], 0)]);
     }

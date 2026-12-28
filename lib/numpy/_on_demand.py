@@ -1400,7 +1400,7 @@ class _TwoOutputs(np.ufunc):
         self.nout = 2
         self._parts = [np.ufunc(name, 2, op) for op in ops]
 
-    def __call__(self, *args, out=np._omitted, where=True, casting="same_kind", subok=True, **kw):
+    def __call__(self, *args, out=np._omitted, **kw):
         name = self.__name__
         if not 2 <= len(args) <= 4:
             raise TypeError(f"{name}() takes from 2 to 4 positional arguments but {len(args)} "
@@ -1411,55 +1411,43 @@ class _TwoOutputs(np.ufunc):
                 raise TypeError("cannot specify 'out' as both a positional and keyword argument")
             out = more + (None,) * (2 - len(more))
         scalar = out is not Ellipsis
-        if out is np._omitted or out is Ellipsis:
-            outs = (None, None)
-        elif not isinstance(out, tuple):
-            raise TypeError("'out' must be a tuple of arrays")
-        elif len(out) != 2:
-            raise ValueError("The 'out' tuple must have exactly one entry per ufunc output")
-        else:
-            outs = out
-        found = np._overriders(args + outs + (where,))
-        if found:
-            given = dict(kw)
-            if outs != (None, None):
-                given["out"] = outs
-            if where is not True:
-                given["where"] = where
-            if casting != "same_kind":
-                given["casting"] = casting
-            if subok is not True:
-                given["subok"] = subok
-            return np._dispatch(self, "__call__", args, given, found)
+        outs = self._pair(out)
+        self._keywords(name, kw)
+        r = self._ask("__call__", args, outs, kw)
+        if r is not np._NOOVR:
+            return r
         for o in outs:
             if o is Ellipsis:
                 raise TypeError("must use `...` as `out=...` and not per-operand/in a tuple")
             if o is not None and not isinstance(o, np.ndarray):
                 raise TypeError("return arrays must be of ArrayType")
             np._out_writeable(o)
-        subok = np._check_subok(subok)
-        # (each part's signature: its own output of the two)
-        if "sig" in kw:
-            kw["signature"] = kw.pop("sig")
-        given = [dict(kw, casting=casting, subok=False, out=Ellipsis) for _ in outs]
-        loop = kw.get("signature")
-        if isinstance(loop, str) and "->" in loop and len(loop.split("->")[1]) == 2:
-            left, right = loop.split("->")
-            for g, c in zip(given, right):
-                g["signature"] = left + "->" + c
-        elif isinstance(loop, tuple) and len(loop) == 4:
-            for g, c in zip(given, loop[2:]):
-                g["signature"] = loop[:2] + (c,)
+        where, casting = kw.pop("where", True), kw.pop("casting", "same_kind")
+        subok = np._check_subok(kw.pop("subok", True))
+        order = kw.get("order")
+        loop = self._loop_code(name, kw)
+        if casting not in np._CASTINGS:
+            raise ValueError(f"casting must be one of 'no', 'equiv', 'safe', 'same_kind', 'unsafe' (got {casting!r})")
         inputs, args = args, np._default_operands(args)
-        if np._builtins.any(getattr(x, "dtype", None) is not None and x.dtype.kind in "Oc" or isinstance(x, np._builtins.complex) for x in args):
-            raise TypeError(f"ufunc '{name}' not supported for the input types, and the inputs could not be safely "
-                            "coerced to any supported types according to the casting rule ''safe''")
+        if loop is None:
+            if np._builtins.any(getattr(x, "dtype", None) is not None and x.dtype.kind in "Oc" or type(x) is np._builtins.complex for x in args):
+                raise TypeError(f"ufunc '{name}' not supported for the input types, and the inputs could not be safely "
+                                "coerced to any supported types according to the casting rule ''safe''")
+        else:
+            kw["signature"] = (loop,) * 3
+            if casting == "unsafe":
+                # (objects and complex numbers too: the numbers or the real parts, converted once)
+                args = tuple(x.astype(loop) if isinstance(x, (np.ndarray, np.generic)) and x.dtype.kind in "OcU"
+                             else np.array(x).astype(loop) if type(x) is np._builtins.complex else x for x in args)
+            for k, x in enumerate(args):
+                have = np.asarray(x).dtype
+                if have.kind in "Oc":
+                    raise np._UFuncTypeError(f"Cannot cast ufunc '{name}' input {k} from {have!r} to {loop!r} with casting rule '{casting}'")
+        kw.update(casting=casting, subok=False, out=Ellipsis)
         if where is not True:
             # (a copy: the mask may be one of the outputs)
-            where = np._where_mask(None, False if where is None else where, None)
-            where = np.array(where, dtype=np.bool_)
-            for g in given:
-                g["where"] = where
+            where = np.array(np._where_mask(None, False if where is None else where, None), dtype=np.bool_)
+            kw["where"] = where
         # (NumPy's iterator: the shape of operands, mask and outputs together, no output stretched)
         shapes = [getattr(x, "shape", ()) for x in args] + [o.shape for o in outs if o is not None]
         shape = np._float_out_shape(shapes, None, None if where is True else where)
@@ -1467,14 +1455,27 @@ class _TwoOutputs(np.ufunc):
             if o is not None and o.shape != shape:
                 raise ValueError(f"non-broadcastable output operand with shape {np._shape_text(o.shape)} doesn't match "
                                  f"the broadcast shape {np._shape_text(shape)}")
-        # (both computed before either is stored: an output may be an operand; the errors of both reported once each)
-        res, held = np._np._fp_catch(lambda: [p(*args, **g) for p, g in zip(self._parts, given)])
-        dt = res[0].dtype
-        if res[1].dtype != dt:
-            raise TypeError(f"No loop matching the specified signature and casting was found for ufunc {name}")
-        for k, o in enumerate(outs):
-            if o is not None and not np._can_cast_rule(dt, o.dtype, casting):
-                raise np._UFuncTypeError(f"Cannot cast ufunc '{name}' output {2 + k} from {dt!r} to {o.dtype!r} with casting rule '{casting}'")
+
+        def compute():
+            # (both computed, and converted to the outputs' types, before either is stored: an output may be an operand,
+            # and a refused conversion leaves both as they were)
+            res = [p(*args, **kw) for p in self._parts]
+            dt = res[0].dtype
+            for k, o in enumerate(outs):
+                if o is not None and not np._can_cast_rule(dt, o.dtype, casting):
+                    raise np._UFuncTypeError(f"Cannot cast ufunc '{name}' output {2 + k} from {dt!r} to {o.dtype!r} with casting rule '{casting}'")
+            for k, o in enumerate(outs):
+                if o is not None and o.dtype != dt:
+                    r = res[k] if where is True else np._np.where3(where, res[k], np.zeros((), dt), True)
+                    res[k] = np.empty(r.shape, o.dtype)
+                    np._store(res[k], r, name)
+            return dt, res
+
+        (dt, res), held = np._np._fp_catch(compute)
+        kinds = {e[0] for e in held} if 0 not in shape else ()
+        # (an output that shares an operand's memory is a copy to NumPy, which an error leaves unread)
+        kept = [(o, o.copy()) for o in outs if kinds and o is not None and np._builtins.any(
+            isinstance(x, np.ndarray) and np._np._fp_overlaps(x, o) for x in args + (where,))]
         got = [None, None]
         # (one array given for both outputs ends with the remainder, but in a float loop of its own dtype with the quotient)
         last = dt.kind == "f" and np._builtins.all(o is None or o.dtype == dt for o in outs)
@@ -1482,18 +1483,96 @@ class _TwoOutputs(np.ufunc):
             r, o = res[k], outs[k]
             if o is None:
                 if r.shape != shape:
-                    r = np.array(np.broadcast_to(r, shape))
+                    # (in the order asked for, or that of the output given)
+                    like = order.upper() if order else "K"
+                    if like in "KA":
+                        given = outs[1 - k].flags
+                        like = "F" if given.f_contiguous and not given.c_contiguous else "C"
+                    r = np.array(np.broadcast_to(r, shape), order=like)
                 got[k] = np._ufunc_result(self, inputs, r, subok, scalar, k)
             else:
                 np._store(o, r if where is True else np._np.where3(where, r, o, True), name)
                 got[k] = o
-        kinds = {e[0] for e in held}
-        np._np._fp_say([(k, name) for k in ("divide", "over", "under", "invalid") if k in kinds])
+        try:
+            np._np._fp_say([(k, name) for k in ("divide", "over", "under", "invalid") if k in kinds])
+        except (FloatingPointError, NameError):
+            for o, old in kept:
+                o[...] = old
+            raise
         return tuple(got)
 
-    def outer(self, a, b, **kw):
+    def _pair(self, out):
+        """out= as the two outputs"""
+        if out is np._omitted or out is Ellipsis:
+            return None, None
+        if not isinstance(out, tuple):
+            raise TypeError("'out' must be a tuple of arrays")
+        if len(out) != 2:
+            raise ValueError("The 'out' tuple must have exactly one entry per ufunc output")
+        return out
+
+    def _keywords(self, name, kw):
+        """NumPy's refusals of the keywords themselves, before any operand's override is asked"""
+        for k in kw:
+            if k not in ("where", "casting", "order", "dtype", "subok", "signature", "sig"):
+                raise TypeError(f"{name}() got an unexpected keyword argument {k!r}")
+        if "sig" in kw:
+            if "signature" in kw:
+                raise TypeError("cannot specify both 'sig' and 'signature'")
+            kw["signature"] = kw.pop("sig")
+        if "signature" in kw and "dtype" in kw:
+            raise TypeError("cannot specify both 'signature' and 'dtype'")
+
+    def _ask(self, method, args, outs, kw):
+        """An operand's, output's or mask's __array_ufunc__ (NEP 13), else np._NOOVR"""
+        found = np._overriders(args + outs + ((kw["where"],) if "where" in kw else ()))
+        if not found:
+            return np._NOOVR
+        given = {} if outs[0] is None and outs[1] is None else {"out": outs}
+        return np._dispatch(self, method, args, dict(given, **kw), found)
+
+    def _loop_code(self, name, kw):
+        """The one type dtype= or signature= names for the whole loop, or None (its loops have one type throughout)"""
+        if "signature" in kw:
+            s = kw.pop("signature")
+            if isinstance(s, str):
+                left, arrow, right = s.partition("->")
+                if not arrow and len(s) == 1:
+                    raise TypeError("Use `dtype` or  fill the tuple with more than one 'None'.")
+                if not arrow or len(left) != 2 or len(right) != 2:
+                    raise ValueError(f"a type-string for {name}, 2 typecode(s) before and 2 after the -> sign")
+                s = tuple(left + right)
+            elif not isinstance(s, tuple):
+                raise TypeError("the signature object to ufunc must be a string or a tuple.")
+            elif len(s) == 1:
+                raise TypeError("Use `dtype` or  fill the tuple with more than one 'None'.")
+            elif len(s) != 4:
+                raise ValueError(f"a type-tuple must be specified of length 4 for ufunc '{name}'")
+        else:
+            s = kw.pop("dtype", None)
+            if not isinstance(s, tuple):
+                s = (s,)
+            elif len(s) != 2:
+                raise TypeError(f"Tuple must have size 2, but has size {len(s)}")
+        named = {np.dtype(c) for c in s if c is not None}
+        if not named:
+            return None
+        dt = named.pop()
+        if named or dt.kind not in "iuf":
+            raise TypeError(f"No loop matching the specified signature and casting was found for ufunc {name}")
+        return dt
+
+    def outer(self, a, b, /, *, out=np._omitted, **kw):
+        self._keywords("outer", kw)
+        r = self._ask("outer", (a, b), self._pair(out), kw)
+        if r is not np._NOOVR:
+            return r
+        for x, which in ((a, "first"), (b, "second")):
+            if isinstance(x, np.matrix):
+                raise TypeError(f"{self.__name__}.outer() was passed a numpy matrix as {which} argument. Special handling of "
+                                "matrix is removed. Convert to a ndarray via 'matrix.A' ")
         a, b = np.asarray(a), np.asarray(b)
-        return self(a.reshape(a.shape + (1,) * b.ndim), b, **kw)
+        return self(a.reshape(a.shape + (1,) * b.ndim), b, out=out, **kw)
 
     def reduce(self, *args, **kw):
         raise ValueError("reduce only supported for functions returning a single value")
