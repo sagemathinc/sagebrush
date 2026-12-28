@@ -23,11 +23,13 @@ const styles = [...readFileSync(join(here, "index.html"), "utf8").matchAll(/<sty
 const page = (entry) => `<!doctype html><html><head><meta name="viewport" content="width=device-width, initial-scale=1">${styles}</head><body><div class="top"><span class="top-actions"></span><span id="acct"></span></div><div id="side-files"><div class="sec-hrow"></div></div><div id="home"><div class="start"></div></div><div id="toast" hidden></div><script type="module" src="${entry}"></script></body></html>`;
 
 // (the site: who is signed in, whom its relay admits, and each account's tokens)
-let who = "acct-1", admits = true, silent = false, slow = null, refuse = 0, held = null, late = null, paged = 0, n = 0;
+let who = "acct-1", asks401 = false, admits = true, silent = false, slow = null, refuse = 0, held = null, late = null, paged = 0, n = 0;
 const kept = { "acct-1": [], "acct-2": [] }, made = [], posts = [];
 const server = Bun.serve({ port: 0, hostname: "127.0.0.1", fetch: async (r) => {
   const u = new URL(r.url), nostore = { headers: { "cache-control": "no-store" } }, me = who;
   if (js[u.pathname]) return new Response(js[u.pathname], { headers: { "content-type": "text/javascript" } });
+  // (asks401: a site that answers nobody, so says to nobody that it has a relay)
+  if (u.pathname === "/api/share/me" && !me && asks401) return Response.json({ error: "sign in first" }, { status: 401, ...nostore });
   if (u.pathname === "/api/share/me") return Response.json({ account_id: me, name: "Ada", email: "ada@example.com", usage: 0, limits: null, relay: "self" }, nostore);
   if (u.pathname === "/auth/logout") { who = null; return Response.json({ ok: true }); }
   if (u.pathname.startsWith("/api/relay/v1/tokens")) {
@@ -270,17 +272,22 @@ try {
   const Q = await B.tab(), KEY = "sagebrush-signed-in", asks = `${D}.querySelector(".sb-hosts-add").textContent === "Sign in to add a host. Sign in"`;
   await Q.send("Page.navigate", { url: `${site}/agents/?ui=classic&other` });
   await Q.until(`window.ready === true`, 10_000);
-  for (const [as, name, T, say] of [["acct-2", "in another tab", Q, `localStorage.setItem("${KEY}", "h2")`], ["acct-1", "as this tab learns it", P, `(localStorage.setItem("${KEY}", "h1"), dispatchEvent(new Event("sagebrush:signed-in")))`]]) {
+  const local = `!!${D}.querySelector(".sb-hosts-reach") && !${D}.querySelector(".sb-relay-row button")`, all = [];
+  for (const how of ["signed out with it open", "opened signed out"]) for (const told of [true, false]) all.push(["acct-2", how, told, "in another tab", Q, `localStorage.setItem("${KEY}", "h2")`], ["acct-1", how, told, "as this tab learns it", P, `(localStorage.setItem("${KEY}", "h1"), dispatchEvent(new Event("sagebrush:signed-in")))`]);
+  for (const [as, how, told, name, T, say] of all) {
+    asks401 = !told;
     await Q.ev(`(localStorage.setItem("${KEY}", ""), true)`);
-    who = as; await open(); await P.ev(`h.forget()`); who = null;
-    const before = await seen(asks);
+    if (how === "opened signed out") { who = null; await open(); } else { who = as; await open(); await P.ev(`h.forget()`); who = null; }
+    // (a relay the page knows of only from the account's answer: with nobody there, the line for this computer's own)
+    const before = await seen(told || how !== "opened signed out" ? `${asks} || ${local}` : local);
     await Q.ev(`(localStorage.removeItem("${KEY}"), true)`);
     await new Promise((r) => setTimeout(r, 200));
-    const still = await P.ev(asks);
+    const still = !(await P.ev(`!!${D}.querySelector(".sb-relay-row button")`));
     who = as;
     await T.ev(`(${say}, true)`);
-    ok(before && still && await seen(`!!${D}.querySelector(".sb-relay-row button") && !!${D}.querySelector(".sb-hosts-reach") && ${as === "acct-2" ? "" : "!"}[...${D}.querySelectorAll(".sb-relay-one b")].some((x) => x.textContent === "theirs")`), `signed out, then somebody signs in ${name}: the open dialog has the line and their own tokens`, [before, still, await text(".sb-hosts-add")]);
+    ok(before && still && await seen(`!!${D}.querySelector(".sb-relay-row button") && /--relay/.test(${D}.querySelector(".sb-hosts-add").textContent) && ${as === "acct-2" ? "" : "!"}[...${D}.querySelectorAll(".sb-relay-one b")].some((x) => x.textContent === "theirs")`), `${how}${told ? "" : ", at a site that says nothing of its relay to nobody"}, then somebody signs in ${name}: the open dialog has the line and their own tokens`, [before, still, await text(".sb-hosts-add")]);
   }
+  asks401 = false;
   // (…while a token of theirs is on the screen: it stays)
   await press("Make a token");
   await seen(`!!${D}.querySelector(".sb-relay-row code")`);
