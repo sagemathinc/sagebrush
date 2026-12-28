@@ -56,6 +56,8 @@ export type NotebookHost = {
   /** Whether everything shown is in the store (or was kept as a copy), its pending save made first. The notebook stays
    * as it is either way. */
   leave(): Promise<boolean>;
+  /** The same, and not where the store refused the save: whether what's typed here is in its file */
+  saved(): Promise<boolean>;
   /** Closing (ART-C2 r3): what was edited is saved (CLOSE_SAVE_MS at most), then nothing more is written from here; if
    * the latest content isn't in the store (not saved, refused, let go), it is kept as a copy first. True: closed;
    * false: neither saved nor kept, so the notebook stays, with its bar saying so (the only copy is never dropped). */
@@ -198,7 +200,7 @@ const contentOf = (doc: any) => Object.fromEntries(Object.entries(doc ?? {}).fil
 /** What a page adds around the notebook (the next UI, page landing N4): the notebook page's toolbar and its line
  *  (notebook-chrome.ts), above it, wired once it's attached; and a reactive notebook (a Run reruns what depends on it). */
 export type NotebookExtras = {
-  chrome?: (o: { art: HTMLElement; nbRoot: HTMLElement; notice: string; comp(): any; mod(): any; kernel(): any; whole(): Promise<Whole>; flush(): Promise<void>; past(): Promise<Past> }) => NotebookChrome;
+  chrome?: (o: { art: HTMLElement; nbRoot: HTMLElement; notice: string; comp(): any; mod(): any; kernel(): any; stopKernel(): void; whole(): Promise<Whole>; flush(): Promise<void>; past(): Promise<Past> }) => NotebookChrome;
   reactive?: boolean;
   /** the versions My files has of the notebook at `path` (null: it isn't in My files, or that isn't open) */
   cloud?: (path: string) => CloudPast | null;
@@ -233,7 +235,7 @@ export function mountNotebook(ws: Workspace, path: string, box: HTMLElement, ui:
   //  of it ("four copies of my empty notebook"))
   const onlyEdits = !!extras.reactive;
   let touched = false, unsaved = false;
-  const chrome = extras.chrome?.({ art: el, nbRoot, notice: NOTICE, comp: () => nb, mod: () => modRef, kernel: () => kernel, whole: async () => { if (!attached || !nb) throw new Error("the notebook isn't loaded"); return whole(nb.snapshot(), { comp: nb }); }, flush: () => host.flush(), past }) ?? null;
+  const chrome = extras.chrome?.({ art: el, nbRoot, notice: NOTICE, comp: () => nb, mod: () => modRef, kernel: () => kernel, stopKernel: () => host.stopKernel(), whole: async () => { if (!attached || !nb) throw new Error("the notebook isn't loaded"); return whole(nb.snapshot(), { comp: nb }); }, flush: () => host.flush(), past }) ?? null;
   if (chrome) { box.insertBefore(chrome.top, el); el.after(chrome.warning); notice.remove(); }
   let cantRun: (mode: unknown) => string | null = () => null; // (the interpreter's, once it is loaded)
   /** Its TimeTravel, to look at: under sync's journal the store's own (every save is a version), else opened for it; My files' versions with it. */
@@ -311,6 +313,7 @@ export function mountNotebook(ws: Workspace, path: string, box: HTMLElement, ui:
       nb.flush(); // (its pending save goes out now, the notebook still attached)
       await nb.saved(); // (and is made, or said why not)
     },
+    async saved() { return (await host.leave()) && !(bound && unsaved); },
     async leave() {
       if (releasing) await releasing;
       const comp = nb;
@@ -371,7 +374,8 @@ export function mountNotebook(ws: Workspace, path: string, box: HTMLElement, ui:
     },
     stopKernel() { if (alive && kernel?.worker) { kernel.close("\nStopped.\n"); kernel.emit("restart"); chrome?.kernelStatus("ended"); ui.kernel?.(); } },
     hidden(on) {
-      el.hidden = on;
+      // A tab owns the whole pane. Only TimeTravel switches between the live editor and a past version inside it.
+      box.hidden = on;
       // (the notebook's popups belong to the document body: a hidden notebook's are closed)
       if (on) for (const p of document.querySelectorAll<HTMLElement>(".sbnb-pop:not(dialog)")) p.hidden = true;
       else nb?.resize();
@@ -408,8 +412,15 @@ export function mountNotebook(ws: Workspace, path: string, box: HTMLElement, ui:
       };
       // (the store's record, in the notebook's form, equals what is shown: a save the store refused ("not saved: ...")
       // still resolves saved(), so it is checked here, positively; the correctness review's C2)
-      // (but for the counts: a reactive notebook counts its cells by their place, and what's stored has none till one is saved)
-      const uncounted = (c: any) => cellForm({ ...c, n: null });
+      // Reactive notebooks display the cell's position in both the prompt and its result. A different count in the
+      // file is fine. Compare the actual output and every other field as before.
+      const uncounted = (c: any) => {
+        const cell = cellForm({ ...c, n: null });
+        if (extras.reactive && Array.isArray(cell.outputs)) {
+          cell.outputs = cell.outputs.map((o) => o?.output_type === "execute_result" ? { ...o, execution_count: null } : o);
+        }
+        return cell;
+      };
       const keptAsShown = (rec: any) => !!rec && Array.isArray(rec.cells) && canonical(rec.cells.map(uncounted)) === canonical(comp.snapshot().cells.map(uncounted));
       // (1) what the person typed, saved first, and seen to be kept; then the document as stored, the form the agent
       // read it in: each named cell's hash checked against that (three-way: the cells it doesn't name aren't looked at)

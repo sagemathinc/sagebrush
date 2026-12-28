@@ -91,7 +91,9 @@ def _pair(f, y, refusal="no common canonical parent for objects with parents: '%
     T = None if A is None else _common_base(B, A)
     if T is None:
         raise TypeError(refusal % (R, _shown_parent(y)))
-    S = R if T is B or T == B else _sa().PolynomialRing(T, R.variable_name(), _internal=True)
+    S = R if T is B or T == B else _sa().PolynomialRing(T, R.variable_name(), sparse=R.is_sparse(), _internal=True)
+    if p is not None and S.is_sparse() and not y.parent().is_sparse():
+        S = y.parent() if T is A or T == A else _sa().PolynomialRing(T, R.variable_name(), _internal=True)  # (dense wins, as Sage)
     return f if S is R else S(f), S(y)
 
 
@@ -412,6 +414,8 @@ def _valuation_arg(f, p):
     from _sage_frac import PrincipalIdeal
     from _sage_poly import ZZ
     R = f.parent()
+    if hasattr(p, "_c") and callable(getattr(p, "parent", None)) and p.parent() is R:
+        return p
     q = _polynomial_base(p)
     if q is not None:
         P = p.parent()
