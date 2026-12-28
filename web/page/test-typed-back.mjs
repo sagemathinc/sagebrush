@@ -2,7 +2,7 @@
 // Text typed in a file of this browser's, and its page left with no time to save it (a link, a reload, the tab closed, right
 // after the last key), in headless Chrome on the built pages: the file's text once it's opened again, and in the file, for
 // each editor of it (beside a chat, and its own page), with nothing asked. And: never over a version of the file made since
-// (both are there, and the person is asked); another account's stays kept, out of sight; an earlier text is asked about; and
+// (both are there, and the person is asked); another account's is out of sight, and kept till the site says that another is signed in here; an earlier text is asked about; and
 // nothing is left kept once it's in the file. The keeper: web/agents/page/kept-files.ts.
 //   SAGEBRUSH_AGENTS=1 bun web/build.ts && CHROME=google-chrome bun web/page/test-typed-back.mjs
 // (REP=4 types and leaves four times in each cell; ONLY=txt, say, one editor; ONLY=rule: which text goes in by itself; ONLY=code: what is done with, on a file's own page)
@@ -65,7 +65,7 @@ try {
       const [P, f] = await left({ of: "another account", seen: { n: 1, who: "another account" } });
       await P.until(`/first/.test(${TEXT(page)})`, 15_000); await sleep(2500);
       const other = [await P.ev(TEXT(page)), await read(f), await kept(f)];
-      ok(!/typed before/.test(other[0]) && other[1] === "first" && other[2][0] === "first, typed before", `${name}: what another account typed isn't shown, isn't written, and stays kept for that account`, other);
+      ok(!/typed before/.test(other[0]) && other[1] === "first" && other[2][0] === "first, typed before", `${name}: what another account typed isn't shown, isn't written, and stays kept (till the site says that another account is signed in here)`, other);
       await P.send("Page.close").catch(() => {});
       const [Q, g] = await left({});
       const back = await until(async () => (await read(g)) === "first, typed before");
@@ -153,7 +153,7 @@ try {
       const [f, ref] = await make(), P = await B.tab();
       await A.ev(`localStorage.setItem(${J(KEPT)} + JSON.stringify(["browser", ${J(`notebook:${ref}`)}, "gone"]), JSON.stringify({ text: ${J(J({ cells: [{ id: "c1", code: "another's" }], was: [{ id: "c1", code: "first" }] }))}, base: null, as: "notebook", of: "another", at: Date.now() - 1000 }))`);
       await show(P, f, ref); await P.until(`/first/.test(${CELLS(page)}[0])`, 20_000); await sleep(3000);
-      ok(J(await P.ev(CELLS(page))) === J(["first", "second"]) && J(await cellsOf(f)) === J(["first", "second"]) && (await keptNb(ref)) === 1, `${name}: what another account typed isn't shown, isn't written, and stays kept for that account`, [await P.ev(CELLS(page)), await cellsOf(f), await keptNb(ref)]);
+      ok(J(await P.ev(CELLS(page))) === J(["first", "second"]) && J(await cellsOf(f)) === J(["first", "second"]) && (await keptNb(ref)) === 1, `${name}: what another account typed isn't shown, isn't written, and stays kept (till the site says that another account is signed in here)`, [await P.ev(CELLS(page)), await cellsOf(f), await keptNb(ref)]);
       await P.send("Page.close").catch(() => {});
     }
     // (the same cell changed elsewhere before it's opened again: both texts are in the notebook)

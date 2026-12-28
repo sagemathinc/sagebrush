@@ -24,7 +24,7 @@ import { langOf, type Lang } from "./langs";
 import { EDIT_BYTES, editableOf } from "./edit";
 import { codeUrl } from "./url";
 import { keepView, viewToRestore } from "../workspace/view-state";
-import { anyLeft, bound, fileUnkept, follow, inFile, inTab, isKept, keepFile, mayBeLeft, onUnkept, takeLeft, takeTab } from "../agents/page/kept-files";
+import { anyLeft, bare, bound, fileUnkept, follow, inFile, inTab, isKept, keepFile, mayBeLeft, onUnkept, takeLeft, takeTab } from "../agents/page/kept-files";
 import type { Kept } from "../agents/page/location-file";
 import { UNSAVED_PREFIX } from "../workspace/hostlink/sign-out";
 import { sha256Bytes as shaOf } from "../workspace/sha256-bytes";
@@ -210,17 +210,15 @@ export async function mount(root: HTMLElement, host: Host): Promise<void> {
   // (what the file hasn't yet, kept: read as it's written down, within half a second or as the page goes. `old`: it isn't the
   //  last text typed; `sent`: a write on its way, which may land once the page is gone. `dropped`: the person said to)
   let sent: Kept["sent"] = null, old = false, since = "", dropped = false; // (`since`: the earlier text put back, if `old`)
-  // (a text put back that isn't of the version the file has now: the one it is of, as long as that is asked)
-  let apart: Pick<Kept, "base" | "sent"> | null = null;
   const fileKey = () => UNSAVED_PREFIX + JSON.stringify(["browser", path]);
   let keptAt = fileKey();
   const keep = () => {
     // (renamed or moved: under its new name, and no more under the old one)
     if (keptAt !== fileKey()) { keepFile(keptAt, null); keptAt = fileKey(); }
-    keepFile(keptAt, dropped || !dirty() ? null : () => (dropped || !dirty() ? null : { text: bare(live()), ...(apart ?? { base: sha, sent: sent && { ...sent, text: bare(sent.text) } }), fid: host.fid, old: !old ? 0 : live() === since ? 1 : 2 }));
+    keepFile(keptAt, dropped || !dirty() ? null : () => (dropped || !dirty() ? null : { text: bare(live()), ...(stopped ? { base: null, sent: null } : { base: sha, sent: sent && { ...sent, text: bare(sent.text) } }), fid: host.fid, old: !old ? 0 : live() === since ? 1 : 2 }));
   };
   // (the file's byte-order mark is the text's first character here, and none of it beside a chat: it's kept without)
-  const bare = (t: string) => (saved.startsWith(BOM) && t.startsWith(BOM) ? t.slice(1) : t), whole = (t: string) => (saved.startsWith(BOM) ? BOM + t : t);
+  const whole = (t: string) => (saved.startsWith(BOM) ? BOM + t : t);
   const drop = () => { dropped = true; keep(); };
   // (the file as it was, typed while a write of something else is on its way: the file is about to have that)
   const dirty = () => live() !== saved || (!!sent && sent.text !== live());
@@ -253,7 +251,7 @@ export async function mount(root: HTMLElement, host: Host): Promise<void> {
       sent = { text: t, on: sha };
       keep(); // (undone since: that isn't in the file yet)
       const w = await ws.write(at.path, bytes, { fid: host.fid, base: rev });
-      saved = t; rev = w.rev; entry = w.entry; sha = next; sent = null; old = false; apart = null;
+      saved = t; rev = w.rev; entry = w.entry; sha = next; sent = null; old = false;
       if (at.path !== path) { path = at.path; showName(); }
       keep();
       return true;
@@ -324,6 +322,7 @@ export async function mount(root: HTMLElement, host: Host): Promise<void> {
   // (saving stopped: the bar asks; nothing is written until the person chooses)
   function stop(why: string) {
     stopped = true; clearTimeout(saveTimer);
+    keep(); // (as one that's asked about: of no version, till the person answers)
     say("Not saved");
     const reload = el("button", "", "Reload (theirs)"), copy = el("button", "", "Save mine as a copy");
     reload.onclick = () => { if (exiting) return; if (dirty() && !confirm("Reload this file? Your unsaved edits here are dropped.")) return; drop(); void mount(root, host); };
@@ -493,11 +492,10 @@ export async function mount(root: HTMLElement, host: Host): Promise<void> {
     })().finally(() => { if (!exiting) ta.readOnly = false; });
     if (!left || life.signal.aborted) return;
     // (the file has it: written as that page ended)
-    if (left.text === saved) { keepFile(at, null); return; }
+    if (bare(left.text) === bare(saved)) { keepFile(at, null); return; }
     const same = !left.old && live() === was && !dirty() && (left.base === sha || (left.sent?.text === saved && left.sent.on !== sha));
     old = !!left.old;
     since = left.old === 2 ? "\0" : left.text;
-    if (!same) apart = { base: left.base, sent: left.sent };
     mode = "edit"; text = left.text; showMode();
     keep();
     if (same) { await flush(); if (!dirty()) say("What you typed here before, and wasn't saved, is back"); }

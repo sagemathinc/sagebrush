@@ -46,7 +46,7 @@ import { drawTooLarge, mountPlaceTexFrame, mountShownFile, placeAddress, placeDo
 import { mountSpaceView, spaceFilesOf } from "./space-view";
 import { spaceOffered } from "../../workspace/space-gate";
 import { saveBlob } from "../../workspace/place-download";
-import { anyLeft, bound, cameFrom, fileUnkept, flush, follow, forgetTyped, isKept, keepFile, keepInTab, keepNow, leave, leftFor, leftUnder, mayBeLeft, moveLeft, onUnkept, ownNow, settling, signedOutOf, tabText, takeLeft, typedOn } from "./kept-files";
+import { anyLeft, bound, cameFrom, fileUnkept, flush, follow, forgetTyped, inFile, isKept, keepFile, keepInTab, keepNow, leave, leftFor, leftUnder, mayBeLeft, moveLeft, onUnkept, ownNow, settling, signedOutOf, tabText, takeLeft, typedOn } from "./kept-files";
 import { hostRecords } from "../../workspace/hostlink/hosts";
 import { HOSTS_FORGOTTEN, FILE_KEPT_PREFIX, UNSAVED_PREFIX } from "../../workspace/hostlink/sign-out";
 // (?cloud=: the word as data (the license fence, scripts/check-no-server-imports.mjs))
@@ -781,6 +781,8 @@ function mountText(threadId: string, a: Artifact, h: Host, loc: FileLocation, he
     //  being written stay, so the next key goes where the last one did)
     text: (t) => {
       queueMicrotask(lines.drawn);
+      // (what a page closed since wrote as it ended isn't there to put back any more)
+      if (!doc.unsaved() && restored) void inFile(key, t);
       if (bd) show();
       else if (mode === "edit" && !isMd) {
         if (ta.value === t) return;

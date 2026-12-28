@@ -1,10 +1,10 @@
 // ci: web-runner order=491 runner=bun chrome
 // Text typed in a file of this browser's that comes back, on the less even roads: the file renamed under the typing and
-// another made with its name, a store that is full and has room again, a byte-order mark, line ends mixed by another program,
+// another made with its name, a text that's asked about, a store that is full and has room again, a byte-order mark, line ends mixed by another program,
 // a page on plain http, a notebook's cell undone or made Markdown while its save is on its way, an earlier text dropped or
 // typed on from. In headless Chrome on the built pages, and the keeper itself with stores of its own.
 //   SAGEBRUSH_AGENTS=1 bun web/build.ts && CHROME=google-chrome bun web/page/test-typed-back-more.mjs
-// (ONLY=name,full,bom,ends,plain,cells,drop,old,units: some of them)
+// (ONLY=name,asked,full,bom,ends,plain,cells,drop,old,units: some of them)
 import { check } from "../../host/test/kit.mjs";
 import { sleep, J, B, origin, plainOrigin, W, KEPT, seen, row, FIELD, TEXT, EDIT, PANE, A, read, write, kept, until, open, typeIn2, HOW, go, end } from "./typed-back-kit.mjs";
 import { backIn, keepCells } from "./cells-kept.ts";
@@ -69,6 +69,40 @@ try {
     await close(P);
   }
 
+  // ---- a text the person is asked about is asked about till they answer: also in the page after, and with the file as it was before
+  if (on("asked")) {
+    const press = (P, re) => P.ev(`(([...document.querySelectorAll("button")].find((b) => b.getClientRects().length && ${re}.test(b.textContent)))?.click(), 1)`);
+    const f = await make(".txt", "abc"), P = await B.tab();
+    await open(P, f, false); await P.until(`/abc/.test(${TEXT(false)})`, 15_000); await edit(P, false);
+    await refuse(P, false, true); await type(P, false, "mine"); await until(async () => (await kept(f))[0] === "mine");
+    await A.ev(`${W}.remove(${J(f)}).then(() => 1)`);
+    const went = await seen(P, `/was deleted or moved/.test(document.querySelector("#artifacts").innerText)`);
+    await write(f, "abc"); await refuse(P, false, false); await sleep(700);
+    await press(P, "/^Save as new/");
+    const asks = await seen(P, `/changed elsewhere/.test(document.querySelector("#artifacts").innerText)`);
+    await sleep(900);
+    await HOW["a reload"](P); await open(P, f, false);
+    const still = await seen(P, `/changed elsewhere/.test(document.querySelector("#artifacts").innerText)`);
+    await sleep(2000);
+    const before = await read(f); await press(P, "/^Keep mine/");
+    const mine = await until(async () => (await read(f)) === "mine", 6000);
+    ok(went && asks && still && before === "abc" && mine, "a .txt beside a chat, deleted and another made with its name and text, and Save as new asking about that one: the page loaded again asks still, that one as it is till Keep mine", { went, asks, still, before, now: await read(f), bar: (await bar(P, false)).slice(0, 300) });
+    await close(P);
+  }
+  if (on("asked")) for (const page of [true, false]) {
+    const f = await make(".py", "abc"), P = await B.tab();
+    await open(P, f, page); await P.until(`/abc/.test(${TEXT(page)})`, 15_000); await edit(P, page);
+    await refuse(P, page, true); await type(P, page, "mine"); await until(async () => (await kept(f))[0] === "mine");
+    await write(f, "theirs");
+    const asks = await until(async () => /changed elsewhere/.test(await bar(P, page)));
+    await write(f, "abc"); await sleep(900); await close(P);
+    const Q = await B.tab(); await open(Q, f, page);
+    const still = await until(async () => /changed elsewhere/.test(await bar(Q, page)));
+    await sleep(2000);
+    ok(asks && still && (await read(f)) === "abc" && J(await kept(f)) === J(["mine"]), `${page ? "on its own page" : "a .py beside a chat"}: a text asked about, and the file made what it was before by another: asked still when it's opened again, nothing written`, { asks, still, file: await read(f), kept: await kept(f), bar: (await bar(Q, page)).slice(0, 200) });
+    await close(Q);
+  }
+
   // ---- beside a chat with the browser's store full, then on its own page in the same tab with room again: put back, undone and saved, it's over
   if (on("full")) {
     const f = await make(".py", "abc"), P = await B.tab(), long = "b".repeat(6000);
@@ -104,6 +138,27 @@ try {
     const good = await until(async () => J(await raw(f)) === J(bytes("\uFEFFabcd")));
     ok(had && good && (await until(async () => !(await kept(f)).length)), `a file with a byte-order mark, typed in ${page ? "on its own page, and opened beside a chat" : "beside a chat, and opened on its own page"}: the text is back, and the mark is there once`, { had, raw: await raw(f) });
     await close(Q);
+  }
+
+  // ---- a save that landed as its page went, undone in another tab: undone it stays, a byte-order mark in the file or none
+  if (on("bom")) for (const page of [true, false]) for (const mark of ["\uFEFF", ""]) {
+    const f = await make(".py", mark + "abc"), P = await B.tab(), Q = await B.tab();
+    for (const T of [Q, P]) { await T.send("Page.bringToFront"); await open(T, f, page); await T.until(`/abc/.test(${TEXT(page)})`, 15_000); await edit(T, page); }
+    await P.ev(page ? `(() => { const w = window.__sbTestWs, f = w.write.bind(w); w.write = async (...a) => { await f(...a); return new Promise(() => {}); }; return 1; })()`
+      : `(() => { const l = globalThis[Symbol.for("sagebrush.file-locations.v1")].registered.get("browser"), f = l.writeIfUnchanged; l.writeIfUnchanged = async function (...a) { await f.apply(this, a); return new Promise(() => {}); }; return 1; })()`);
+    await type(P, page, "d", true);
+    const landed = await until(async () => J(await raw(f)) === J(bytes(mark + "abcd"))), had = await until(async () => (await kept(f)).length === 1);
+    await close(P);
+    const shown = await seen(Q, `/abcd/.test(${TEXT(page)})`);
+    await sleep(2500); // (its page's end is known)
+    await Q.send("Page.bringToFront");
+    await Q.ev(`(() => { const e = ${FIELD(page)}; e.focus(); e.setSelectionRange(e.value.length, e.value.length); return 1; })()`);
+    for (const type of ["keyDown", "keyUp"]) await Q.send("Input.dispatchKeyEvent", { type, key: "Backspace", code: "Backspace", windowsVirtualKeyCode: 8 });
+    const undone = await until(async () => J(await raw(f)) === J(bytes(mark + "abc")));
+    await sleep(900); await close(Q);
+    const R = await B.tab(); await open(R, f, page); await R.until(`/abc/.test(${TEXT(page)})`, 15_000); await sleep(2500);
+    ok(landed && had && shown && undone && J(await raw(f)) === J(bytes(mark + "abc")) && !/abcd/.test(await R.ev(TEXT(page))) && !(await kept(f)).length, `${page ? "on its own page" : "a .py beside a chat"}, ${mark ? "with" : "without"} a byte-order mark: a save that landed as its tab went, undone in another tab and saved: it doesn't come back`, { landed, had, shown, undone, raw: await raw(f), kept: await kept(f) });
+    await close(R);
   }
 
   // ---- on its own page: the very text that isn't saved here, written elsewhere with its line ends mixed, which couldn't be written back so

@@ -29,6 +29,10 @@
 //   till that copy is there; if it can't be made, that editor offers the download.
 // - This browser's files are an account's My files, or nobody's, and so is what's typed in them (Whose): it is put back for
 //   that account only. What a page can't tell whose it is (another was signed in since it opened) isn't kept, and that is said.
+//   Another account's is out of sight, and there for it only till the site tells this browser that another is signed in: every
+//   text that has an account is removed then (sign-out.ts).
+// - A text the person is asked about is of no version (`base` null) from then on, whatever its file has: only their answer
+//   writes it, also in the page after this one.
 // - A sign-out wipes them, and forgetting the host wipes its own (sign-out.ts); nothing is kept for a host not paired.
 import { hostRecords } from "../../workspace/hostlink/hosts";
 import { FILE_KEPT_PREFIX, HOSTS_FORGOTTEN, UNSAVED_PREFIX } from "../../workspace/hostlink/sign-out";
@@ -386,9 +390,11 @@ export async function follow(k: string, fid: string | undefined, where: (fid: st
     }
   }
 }
+/** A text as it's kept, and compared with a file's: without the byte-order mark the file has, which isn't typed. */
+export const bare = (t: string) => (t.startsWith("\uFEFF") ? t.slice(1) : t);
 /** File `k` has this text now, by a write made elsewhere: what a page closed since left of it, if it's that, is in the file. */
 export async function inFile(k: string, text: string): Promise<void> {
-  const [place, path] = fileOf(k), its = () => usable().filter((r) => r.place === place && r.path === path && !isMine(r) && r.row.text === text);
+  const [place, path] = fileOf(k), its = () => usable().filter((r) => r.place === place && r.path === path && !isMine(r) && bare(r.row.text) === bare(text));
   let gone = await closed();
   for (const end = Date.now() + 1500; locks && Date.now() < end && its().some((r) => !gone(r)); ) { await new Promise((ok) => setTimeout(ok, 100)); gone = await closed(); }
   for (const r of its().filter(gone)) settle(r.id, r.key, r.row.at);
