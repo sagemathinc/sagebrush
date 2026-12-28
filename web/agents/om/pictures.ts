@@ -19,8 +19,8 @@ import { modelPicture, PICTURE_DATA_MAX, PICTURE_SIDE } from "../../workspace/mo
 export type Pic = { type: "image"; mimeType: string; data: string; id?: string; at?: string };
 /** The turns before this one whose pictures are sent again. */
 export const RECENT = 3;
-/** The most pictures in one request, and their base64 characters together; over either, the oldest go until it's half
- *  (as much as one message may bring: PICTURES_MAX, PICTURES_DATA_MAX, so what was just sent stays). */
+/** The most pictures in one request, and their base64 characters together; over either, the oldest go
+ *  (one message brings half of it at most, so what was just sent stays). */
 export const REQUEST_MAX = 2 * PICTURES_MAX, REQUEST_DATA = 2 * PICTURES_DATA_MAX;
 /** The most pictures one tool call gives. */
 export const CALL_MAX = 4;
@@ -62,6 +62,12 @@ export async function picturesIn(now: string, before: string[], read: ReadFile):
 export const picturesNamed = (text: string): string[] => attachmentsNamed(text).filter((x) => x.sure).map((x) => x.name.split("/").pop()!);
 /** What a model that can't see is told after a message with pictures. */
 export const blindNote = (names: string[]) => `\n\n[Sagebrush: the person's message shows ${names.length === 1 ? "a picture" : `${names.length} pictures`} (${names.slice(0, PICTURES_MAX).join(", ")}${names.length > PICTURES_MAX ? ", …" : ""}). You can't see pictures: say so to the person if it matters, and never describe or guess what ${names.length === 1 ? "it shows" : "they show"}.]`;
+/** What the person is told of those that can't be sent: the files' names by why, each reason once. */
+export function leftLine(name: string, left: MessagePictures["left"]): string {
+  const by = new Map<string, string[]>();
+  for (const x of left) by.set(x.why, [...(by.get(x.why) ?? []), `\`${x.name.split("/").pop()!.replace(/`/g, "'")}\``]);
+  return `_Not shown to ${name}: ${[...by].map(([why, n]) => `${n.slice(0, 8).join(", ")}${n.length > 8 ? ` and ${n.length - 8} more` : ""} (${why})`).join("; ")}._`;
+}
 /** A message's content for Pi: its words, then each picture after its address. */
 export const withPictures = (text: string, pics: Pic[]) => [{ type: "text" as const, text }, ...pics.flatMap((p) => [{ type: "text" as const, text: `\n[Sagebrush: the picture ${p.at}:]` }, p])];
 
@@ -106,7 +112,7 @@ const blocks = (m: AgentMessage): Block[] => { const c = (m as { content?: unkno
 const isPic = (b: Block): b is Pic => b?.type === "image";
 const swap = (m: AgentMessage, f: (p: Pic) => unknown): AgentMessage => (blocks(m).some(isPic) ? { ...m, content: blocks(m).map((b) => (isPic(b) ? f(b) : b)) } as AgentMessage : m);
 /** What stands for a picture that isn't sent again. */
-const words = (p: Pic) => ({ type: "text", text: `[Sagebrush: a picture you were shown here isn't sent again.${p.at ? ` It was ${p.at}: read it to see it again.` : ""}]` });
+const words = (p: Pic) => ({ type: "text", text: `[Sagebrush: a picture you were shown here isn't sent again.${p.at ? ` It was ${p.at}: read it, if you can reach it, to see it again.` : ""}]` });
 /** The transcript as it's kept with the chat: which picture each was, none of their bytes. */
 export const withoutPictures = (s: AgentMessage[]): AgentMessage[] => s.map((m0) => {
   const m = swap(m0, (p) => ({ ...p, data: "" })), d = (m as { details?: { images?: unknown[] } }).details;
@@ -125,16 +131,18 @@ export async function recalled(s: AgentMessage[], starts: (m: AgentMessage) => b
   }
   return s.map((m, i) => swap(m, (p) => { const h = i >= from && p.id ? held.get(p.id) : null; return h ? { ...p, ...h } : words(p); }));
 }
-/** What each request of a run is given of its transcript: its newest pictures, REQUEST_MAX at most. Once one is left out
- *  it stays out, and as many go with it as make it half: what's before them is the same from request to request, as a
- *  provider's cache needs it. */
+/** What each request of a run is given of its transcript: its newest pictures, REQUEST_MAX at most. As it begins,
+ *  no more are left out than must be; later in it a few go at once, and stay out: what's before them is the same from one
+ *  request to the next, as a provider's cache needs it. */
 export function newestPictures(): (s: AgentMessage[]) => AgentMessage[] {
   // (how many are out, counted from the start: a run's transcript only grows, and one file may be in it more than once)
-  let out = 0;
+  let out = 0, begun = false;
   return (s) => {
     const all = s.flatMap(blocks).filter(isPic);
     let n = all.length - out, data = all.slice(out).reduce((a, p) => a + p.data.length, 0);
-    if (n > REQUEST_MAX || data > REQUEST_DATA) while (n > 1 && (n > REQUEST_MAX / 2 || data > REQUEST_DATA / 2)) { data -= all[out++].data.length; n--; }
+    const most = begun ? REQUEST_MAX - CALL_MAX : REQUEST_MAX, weight = begun ? REQUEST_DATA * 0.75 : REQUEST_DATA;
+    begun = true;
+    if (n > REQUEST_MAX || data > REQUEST_DATA) while (n > 1 && (n > most || data > weight)) { data -= all[out++].data.length; n--; }
     let i = 0;
     return out ? s.map((m) => swap(m, (p) => (i++ < out ? words(p) : p))) : s;
   };

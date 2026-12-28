@@ -82,7 +82,7 @@ let chunk: Promise<{ c: Chunk; om: ReturnType<Chunk["openModels"]> }> | null = n
 /** The chunk, fetched once (a failed fetch tried again next time). */
 function load() {
   chunk ??= (import(new URL("./open-models.js", import.meta.url).href) as Promise<Chunk>).then(
-    (c) => ({ c, om: c.openModels({ thread, save: () => save(), files: fileDeps, places: (chat) => placesFor(chat), context: openFiles, who: () => knowOwner(true) }) }),
+    (c) => ({ c, om: c.openModels({ thread, save: () => { save(); drawBlind(); }, files: fileDeps, places: (chat) => placesFor(chat), context: openFiles, who: () => knowOwner(true) }) }),
     (e) => { chunk = null; throw e; },
   );
   return chunk;
@@ -222,9 +222,10 @@ function drawBlind() {
     p.style.cssText = "max-width:760px;margin:6px auto 0;font-size:13px;color:var(--muted)";
     $("#agent-opts").before(p);
   }
-  const words = `${m!.name} can't see pictures: it will be told only that one is there. `;
+  // (an endpoint's: as the person said, in its settings)
+  const own = m!.provider === "endpoint", words = `${m!.name} ${own ? "isn't set to see" : "can't see"} pictures: it will be told only that one is there. `;
   if (p.firstChild?.textContent === words) return;
-  const b = Object.assign(document.createElement("button"), { type: "button", className: "linkish", textContent: "Change the model…", onclick: () => void changeOpenModel() });
+  const b = Object.assign(document.createElement("button"), { type: "button", className: "linkish", textContent: own ? "If it sees them, say so in its settings…" : "Change the model…", onclick: () => { if (own) document.querySelector<HTMLElement>("#agent-opts .om-line")?.click(); else void changeOpenModel(); } });
   b.style.cssText = "all:unset;cursor:pointer;text-decoration:underline";
   p.replaceChildren(words, b);
 }

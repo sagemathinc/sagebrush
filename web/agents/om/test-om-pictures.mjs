@@ -137,7 +137,7 @@ ok(seesOf({ provider: "webllm" }) === false && seesOf({ provider: "endpoint" }) 
   const r3 = await c.ask("SAY after a reload");
   ok(picsOf(r3.sent[0]).join() === "101,102" && r3.turn.outcome === "completed" && /answer/.test(JSON.stringify(c.t.entries[1])), "after a reload: read again from their files, the chat's words as they were", picsOf(r3.sent[0]));
   const r4 = await c.ask("SAY fourth"), r5 = await c.ask("SAY fifth");
-  ok(picsOf(r4.sent[0]).length === 2 && picsOf(r5.sent[0]).length === 0 && /isn't sent again\. It was browser:\/Attachments\/c1\/p101\.png: read it/.test(wordsOf(r5.sent[0])), "older than the last three turns: not sent again, its address in words", [picsOf(r4.sent[0]), picsOf(r5.sent[0]), wordsOf(r5.sent[0]).slice(-900)]);
+  ok(picsOf(r4.sent[0]).length === 2 && picsOf(r5.sent[0]).length === 0 && /isn't sent again\. It was browser:\/Attachments\/c1\/p101\.png: read it, if you can reach it/.test(wordsOf(r5.sent[0])), "older than the last three turns: not sent again, its address in words", [picsOf(r4.sent[0]), picsOf(r5.sent[0]), wordsOf(r5.sent[0]).slice(-900)]);
   const r6 = await c.ask(`SAY again ${calls(["read", { path: `browser:${A}/p102.png` }])}`);
   ok(r6.sent.length === 2 && picsOf(r6.sent[1]).join() === "102", "…and it can read it to see it again", r6.sent.map(picsOf));
 }
@@ -168,7 +168,7 @@ for (const id of ["s/blind", "s/none"]) {
   const all = JSON.stringify(r.sent);
   ok(r.sent.length === 4 && r.sent.every((j) => picsOf(j).length === 0) && !/image_url|iVBOR/.test(all), `${id}: no picture in any request: not the message's, not one it reads, not its plots, not a notebook's`, r.sent.map(picsOf));
   ok(/can't see pictures/.test(r.said) && /`p131\.png`/.test(r.said) && /change to a model that sees pictures/.test(r.said) && /answer/.test(r.said), "…the turn says so to the person, once, and still answers", r.said);
-  ok(/shows a picture \(p131\.png\)\. You can't see pictures/.test(wordsHere(r.sent[0])) && !/come back to you as pictures/.test(all) && /figure 1: not kept/.test(all), "…the model is told one is there, and never that it is shown its plots", wordsHere(r.sent[0]));
+  ok(/shows a picture \(p131\.png\)\. You can't see pictures/.test(wordsHere(r.sent[0])) && !/come back to you as pictures/.test(all) && /figure 1: a display, not a file/.test(all) && !/for you to see/.test(all), "…the model is told one is there, and never that it is shown its plots", wordsHere(r.sent[0]));
   const r2 = await c.ask("SAY no picture here");
   ok(!/can't see/.test(r2.said), "…a message without one: nothing said", r2.said);
 }
@@ -187,7 +187,7 @@ for (const id of ["s/blind", "s/none"]) {
   ok(step(1).join() === "141,142" && step(2).join() === "143", "Python's plots: the ones it shows; with none shown, those it saves", [step(1), step(2)]);
   ok(step(3).join() === "144" && step(4).join() === "146", "…a plot both shown and saved: once; one cleared: not at all", [step(3), step(4)]);
   ok(step(5).length === 0 && /couldn't be shown to you: figure 1/.test(wordsOf(py.sent[5])), "…one that can't be drawn: said, the turn goes on", wordsOf(py.sent[5]).slice(-300));
-  ok(step(6).join() === "201,202,203,204" && CALL_MAX === 4 && /figure 5: not kept/.test(wordsOf(py.sent[6])), "…five: the first four", step(6));
+  ok(step(6).join() === "201,202,203,204" && CALL_MAX === 4 && /figure 5: not shown to you \(at most 4 a run\), and not kept/.test(wordsOf(py.sent[6])), "…five: the first four", step(6));
   ok(/come back to you as pictures/.test(JSON.stringify(py.sent[0].tools)) && nothing(c), "…it's told so in the tool's words; the kept chat has none of the bytes");
   const after = await c.ask("SAY of the plots?");
   ok(picsOf(after.sent[0]).join() === picsOf(py.sent[6]).join(), "…a question after it: the plots are still before it", picsOf(after.sent[0]));
@@ -207,12 +207,12 @@ for (const id of ["s/blind", "s/none"]) {
 {
   const c = chat(or("s/eye")), many = Array.from({ length: 6 }, (_, i) => ["run_python", { code: [1, 2, 3, 4].map((k) => `show(${300 + 10 * i + k})`).join("\n") }]);
   const r = await c.ask(`SAY ${calls(...many)}`), counts = r.sent.map((j) => picsOf(j).length);
-  ok(Math.max(...counts) === REQUEST_MAX && picsOf(r.sent.at(-1)).at(-1) === 354 && counts.join() === "0,4,8,12,16,8,12", "a turn of 24 plots: never more than 16 in a request, the newest", counts);
+  ok(Math.max(...counts) === REQUEST_MAX && picsOf(r.sent.at(-1)).at(-1) === 354 && counts.join() === "0,4,8,12,16,12,16", "a turn of 24 plots: never more than 16 in a request, the newest", counts);
   const fit = newestPictures(), im = (id, k) => ({ role: "user", content: [{ type: "image", id, data: "x".repeat(k), mimeType: "image/png" }] });
   const left = (s) => fit(s).flatMap((m) => m.content).filter((b) => b.type === "image").length;
   ok(left([im("a", 12 << 20), im("b", 5 << 20)]) === 1 && left([im("a", 12 << 20), im("b", 5 << 20), im("c", 1)]) === 2 && newestPictures()([im("z", 17 << 20)]).flatMap((m) => m.content)[0].type === "image", "…nor more than they may weigh together; one alone always goes");
   const heavy = (k) => Array.from({ length: 8 }, (_, i) => im(`${k}${i}`, 1 << 20)), sent = newestPictures()([...heavy("old"), im("mid", 1 << 20), ...heavy("new")]).flatMap((m) => m.content);
-  ok(sent.filter((b) => b.type === "image").map((b) => b.id).join() === heavy("new").map((m) => m.content[0].id).join(), "…a message of eight as heavy as they may be: all eight go");
+  ok(sent.filter((b) => b.type === "image").map((b) => b.id).slice(-9).join() === ["mid", ...heavy("new").map((m) => m.content[0].id)].join() && sent.filter((b) => b.type === "image").length === 16, "…a message of eight as heavy as they may be: all eight go");
 }
 
 {
@@ -220,7 +220,19 @@ for (const id of ["s/blind", "s/none"]) {
   const first = Array.from({ length: 8 }, (_, i) => 401 + i), other = first.map((w) => w + 20), c = chat(or("s/eye"), browserLoc(attached(...first, ...other)));
   await c.ask(`SAY ${first.map(shot).join(" ")}`); await c.ask(`SAY ${other.map(shot).join(" ")}`);
   const r = await c.ask(`SAY ${first.map(shot).join(" ")}`), one = await c.ask(`SAY ${shot(401)}`);
-  ok(picsOf(r.sent[0]).join() === first.join() && picsOf(one.sent[0]).at(-1) === 401, "files attached again after others: those of the message are always sent", [picsOf(r.sent[0]), picsOf(one.sent[0])]);
+  ok(picsOf(r.sent[0]).join() === [...other, ...first].join() && picsOf(one.sent[0]).at(-1) === 401, "files attached again after others: those of the message are always sent", [picsOf(r.sent[0]), picsOf(one.sent[0])]);
+}
+
+{
+  // (a notebook's four plots, then messages of eight: the eight before stay beside the eight just sent)
+  const all = Array.from({ length: 24 }, (_, i) => 501 + i), c = chat(or("s/eye"), browserLoc(attached(...all)));
+  await c.ask(`SAY ${calls(["run_python", { code: [1, 2, 3, 4].map((k) => `show(${k})`).join("\n") }])}`);
+  const r = []; for (const k of [0, 8, 16]) r.push(picsOf((await c.ask(`SAY ${all.slice(k, k + 8).map(shot).join(" ")}`)).sent[0]));
+  ok(r.map((x) => x.length).join() === "12,16,16" && r[1].join() === all.slice(0, 16).join() && r[2].join() === all.slice(8).join(), "messages of eight, one after another: the message before stays, as many as there is room for", r);
+  const many = Array.from({ length: 18 }, (_, i) => 601 + i), m = await chat(or("s/eye"), browserLoc(attached(...many))).ask(`SAY ${many.map(shot).join(" ")}`);
+  ok((m.said.match(/at most 8/g) ?? []).length === 1 && /and 2 more/.test(m.said), "eighteen in a message: why ten aren't sent, said once", m.said);
+  const k = await chat(or("s/eye")).ask(`SAY ${calls(["run_python", { code: 'show(1)\nsavefig("a.png", 2)' }])}`);
+  ok(/figure 1: for you to see; the person doesn't, and it's a display, not a file\]/.test(wordsOf(k.sent[1])) && !/To keep one/.test(wordsOf(k.sent[1])) && /saved: /.test(wordsOf(k.sent[1])), "a plot shown and saved: not told that it isn't kept", wordsOf(k.sent[1]).slice(-400));
 }
 
 // ---- added while it runs, stopped, failed, tried again
@@ -283,7 +295,7 @@ for (const id of ["s/blind", "s/none"]) {
 {
   const own = { provider: "endpoint", base: BASE, model: "mine", name: "mine", tools: true }, l0 = lists;
   const b = await chat({ ...own }, browserLoc(attached(201))).ask(`SAY ${shot(201)}`);
-  ok(picsOf(b.sent[0]).length === 0 && /say so in its settings/.test(b.said) && lists === l0, "an endpoint nobody said sees: no picture, the way to say it does, no catalogue asked", b.said);
+  ok(picsOf(b.sent[0]).length === 0 && /mine isn't set to see pictures/.test(b.said) && /tick "It sees pictures"/.test(b.said) && lists === l0, "an endpoint nobody said sees: no picture, the way to say it does, no catalogue asked", b.said);
   const c = chat({ ...own, sees: true }, browserLoc(attached(201))), r = await c.ask(`SAY ${shot(201)} ${calls(["run_python", { code: "show(202)" }])}`);
   ok(picsOf(r.sent[0]).join() === "201" && picsOf(r.sent[1]).join() === "201,202" && nothing(c), "one the person said sees: their picture and its plots", r.sent.map(picsOf));
   const plain = await chat({ ...own, sees: true, tools: false }, browserLoc(attached(203))).ask(`SAY ${shot(203)}`);

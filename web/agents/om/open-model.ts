@@ -20,7 +20,7 @@ import type { RawModel } from "./model-rank";
 import { capsOf, CREDIT_LIMIT, DEFAULT_CAPS, FREE_LIMITED, keyInfoOf, NO_CREDITS, NO_PROVIDER, OPENROUTER, scrubSecrets, levelFor, levelsOf, ROOM, ROOM_OWN, stepCostAt, type Caps, type KeyInfo } from "./core-backends";
 import { errText, type Msg, type Step } from "./harness";
 import { NEW_MESSAGE, SUMMARY_END, piOpenAI, piOverBackend, runAgentPi, trimSession, withoutThought, WEB_TURN_MAX, type PiSpec, type WebUse, startsExchange, type Added, userTextOf } from "./pi-harness";
-import { blindNote, picturesIn, picturesNamed, RECENT, recalled, withoutPictures, type Pic, type ReadFile } from "./pictures";
+import { blindNote, leftLine, picturesIn, picturesNamed, RECENT, recalled, withoutPictures, type Pic, type ReadFile } from "./pictures";
 import { leftNote } from "../../workspace/message-pictures";
 import { CONTEXTS, contextFor, ensureLocal, recoveringLocal, withEngine, type Prep } from "./webllm/engine";
 import { pinned } from "./webllm/pins";
@@ -287,7 +287,8 @@ export function blindLine(m: OpenModel, names: string[]): string {
   const one = names.length === 1, n = `${names.slice(0, 8).map((x) => `\`${x.replace(/`/g, "'")}\``).join(", ")}${names.length > 8 ? ", …" : ""}`;
   const told = `it was told only that ${one ? "a picture is" : "pictures are"} there (${n})`;
   if (seesOf(m) === null) return `_It isn't known whether ${m.name} sees pictures, so ${told}._`;
-  return `_${m.name} can't see pictures: ${told}. ${m.provider === "endpoint" ? "If it can, say so in its settings (the line under the composer), then ask again." : `To have ${one ? "it" : "them"} looked at, change to a model that sees pictures and ask again.`}_`;
+  if (m.provider === "endpoint") return `_${m.name} isn't set to see pictures, so ${told}. If it sees them, tick "It sees pictures" in its settings (the line under the composer) and ask again._`;
+  return `_${m.name} can't see pictures: ${told}. To have ${one ? "it" : "them"} looked at, change to a model that sees pictures and ask again._`;
 }
 /** The model's own transcript kept with a chat, when it's of this model since the last "Context cleared" and not empty
  *  (a trimmed-away one: the chat's plain history is given instead, so the model is never left with nothing), and it holds
@@ -470,7 +471,7 @@ export function openModels(d: OMDeps) {
           return { pictures: [], words: names.length ? `${msg}${blindNote(names)}` : msg };
         }
         const { pics, left } = await orStop(picturesIn(msg, before, readOwn));
-        if (left.length) say(`_Not shown to ${m.name}: ${left.slice(0, 8).map((x) => `\`${x.name.split("/").pop()!.replace(/`/g, "'")}\` (${x.why})`).join(", ")}${left.length > 8 ? ", …" : ""}._`);
+        if (left.length) say(leftLine(m.name, left));
         return { pictures: pics, words: `${msg}${leftNote(left)}` };
       };
       let own: AgentMessage[] | undefined, mine: Awaited<ReturnType<typeof seen>>;
