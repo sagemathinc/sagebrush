@@ -59,6 +59,11 @@
   "owner": "multivariate polynomials",
   "reason": "a doctest's expected output: Sage's own TypeError"
  },
+ "lib/_sage_mpoly.py :: MPolynomial.__truediv__ :: except NotImplementedError: #0": {
+  "class": "none",
+  "owner": "multivariate polynomials",
+  "reason": "the question where two rings meet is answered 'unknown' and the caller goes on; refuses nothing"
+ },
  "lib/_sage_mpoly.py :: MPolynomial._generic_content :: raise NotImplementedError(\"the content over %s is not available in sagebrush yet\" % (B,)) #0": {
   "class": "coverage",
   "owner": "multivariate polynomials"
@@ -278,10 +283,10 @@
   "owner": "ideals/varieties",
   "reason": "The exact algebraic point solver requires rational coefficients."
  },
- "lib/_sage_mpoly.py :: MPolynomialIdeal.variety :: raise NotImplementedError(\"variety with nonreal CDF coefficients is not implemented\") #0": {
+ "lib/_sage_mpoly.py :: MPolynomialIdeal.variety :: raise NotImplementedError(\"variety with nonreal coefficients is not implemented\") #0": {
   "class": "coverage",
   "owner": "ideals/varieties",
-  "reason": "The exact point solver requires rational input. Nonreal complex doubles cannot descend to QQ."
+  "reason": "The exact point solver requires rational input. Nonreal complex numbers cannot descend to QQ."
  },
  "lib/_sage_mpoly.py :: MPolynomialRing_.__iter__ :: raise NotImplementedError(\"object does not support iteration\") #0": {
   "class": "coverage",
@@ -369,6 +374,11 @@
   "owner": "multivariate polynomials",
   "reason": "No ring where the polynomials meet: the values go on as they are, and the operations raise their own error."
  },
+ "lib/_sage_mpoly.py :: _by_groups :: except NotImplementedError: #0": {
+  "class": "none",
+  "owner": "multivariate polynomials",
+  "reason": "the question where two rings meet is answered 'unknown' and the caller goes on; refuses nothing"
+ },
  "lib/_sage_mpoly.py :: _closed_points :: \"\"\"Maximal ideals of a finite plane scheme over QQ, by the shape lemma.\"\"\" #0": {
   "class": "none",
   "owner": "affine plane curves"
@@ -448,6 +458,11 @@
   "owner": "multivariate polynomials",
   "reason": "the question where two rings meet is answered 'unknown' and the caller goes on; refuses nothing"
  },
+ "lib/_sage_mpoly.py :: _fraction_operands :: except NotImplementedError: #2": {
+  "class": "none",
+  "owner": "multivariate polynomials",
+  "reason": "the question where two rings meet is answered 'unknown' and the caller goes on; refuses nothing"
+ },
  "lib/_sage_mpoly.py :: _lex_shape :: if not d or d > _VARIETY_MAX_POINTS: #0": {
   "class": "none",
   "owner": "ideals/varieties",
@@ -502,6 +517,11 @@
   "reason": "Sage's own TypeError where it has no divmod; refuses nothing for size"
  },
  "lib/_sage_mpoly.py :: _operands :: except NotImplementedError: #0": {
+  "class": "none",
+  "owner": "multivariate polynomials",
+  "reason": "the question where two rings meet is answered 'unknown' and the caller goes on; refuses nothing"
+ },
+ "lib/_sage_mpoly.py :: _operands :: except NotImplementedError: #1": {
   "class": "none",
   "owner": "multivariate polynomials",
   "reason": "the question where two rings meet is answered 'unknown' and the caller goes on; refuses nothing"
@@ -608,5 +628,20 @@
   "class": "none",
   "owner": "multivariate polynomials",
   "reason": "the question where two rings meet is answered 'unknown' and the caller goes on; refuses nothing"
+ },
+ "lib/_sage_mpoly.py ::  :: _NoQuotient = type(\"NotImplementedError\", (NotImplementedError,), {\"__module__\": \"builtins\"}) #0": {
+  "class": "none",
+  "owner": "multivariate polynomials",
+  "reason": "the class of that refusal; refuses nothing for size"
+ },
+ "lib/_sage_mpoly.py :: _gcd_of_short :: NotImplementedError: the gcd of polynomials with rounded coefficients over Real Field with 53 bits of precision #0": {
+  "class": "none",
+  "owner": "multivariate polynomials",
+  "reason": "an inexact gcd: rounded coefficients don't tell whether polynomials have a common factor, so gcd() says so in words; short coefficients are answered exactly; refuses nothing for size"
+ },
+ "lib/_sage_mpoly.py :: _rational :: except (TypeError, ValueError, ArithmeticError, NotImplementedError): #0": {
+  "class": "none",
+  "owner": "multivariate polynomials",
+  "reason": "an inexact gcd: rounded coefficients don't tell whether polynomials have a common factor, so gcd() says so in words; short coefficients are answered exactly; refuses nothing for size"
  }
 }

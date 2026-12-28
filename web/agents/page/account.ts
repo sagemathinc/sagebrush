@@ -5,6 +5,7 @@
 import { mountAccount } from "../../workspace/account";
 import { olderSync } from "../../workspace/page-sync";
 import { accountHash } from "../../sync-protocol/protocol";
+import { openDeleteAccount } from "./delete-account";
 import { browsersLook, myBrowsers, onMyFiles, setAccount } from "./my-files";
 import { sideRead, watchSignedOut } from "./signed-out";
 import { workspace } from "./state";
@@ -27,7 +28,7 @@ export function mountSideAccount(beforeNavigate: () => Promise<boolean>, stayed:
   let shows: string | null | undefined;
   const read = () => {
     shows = undefined;
-    const m = (now = mountAccount(slot, { side: true, beforeNavigate, stayed, browsers: myBrowsers, older: () => (workspace && olderSync(workspace) ? () => void window.open(NOTEBOOK_PAGE(), "_blank", "noopener") : null) }));
+    const m = (now = mountAccount(slot, { side: true, beforeNavigate, stayed, browsers: myBrowsers, deleteAccount: openDeleteAccount, older: () => (workspace && olderSync(workspace) ? () => void window.open(NOTEBOOK_PAGE(), "_blank", "noopener") : null) }));
     m.look(browsersLook());
     void m.ready.then((a) => {
       signedInName = a.state === "in" ? a.name : null;

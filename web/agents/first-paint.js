@@ -94,6 +94,7 @@
       if (a.o === true && e.tagName === "DETAILS") e.open = true;
       if (e.tagName === "OL" && Number.isInteger(num(a.s, 0, 1e6))) e.start = a.s;
       if (/^T[HD]$/.test(e.tagName)) for (const [k, p] of [["cs", "colSpan"], ["rs", "rowSpan"]]) if (Number.isInteger(num(a[k], 1, 100))) e[p] = a[k];
+      if (/^T[HD]$/.test(e.tagName) && ["left", "center", "right"].includes(a.al)) e.align = a.al;
       if (typeof a.i === "string" && a.i.length <= 200) e.dataset.was = a.i;
     }
     for (const k of x.slice(a ? 3 : 2)) { const n = node(k, deep + 1); if (n) e.append(n); }
