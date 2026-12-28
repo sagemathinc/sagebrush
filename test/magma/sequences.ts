@@ -155,6 +155,21 @@ test("finite field S := T cat [x] of one entry, each result saved at 96 MiB, is 
   convertedCopies(400000, 96, "T := [F|];", "S := T cat [F!i];"));
 test("finite field S := T cat [x] promoting the field, each result saved at 96 MiB, is refused in words", () =>
   convertedCopies(400, 96, "T := [F|a : j in [1..1000]];", "S := T cat [K.1];"));
+// Results that reach a list by another way than the program's own variable: a function returns them, &cat makes them, or a
+// list literal takes them as they are. Given back at the assignment, or never counted, they ended the process.
+function resultsKept(src: string) {
+  const { spawnSync } = require("node:child_process");
+  const input = `F := GF(4); T := [F|1 : j in [1..5000]]; ${src}\nprint "continued";\n`;
+  const r = spawnSync(process.execPath, ["--max-old-space-size=96", CLI, "--magma"], { input, encoding: "utf8", timeout: WALL(120000) });
+  assert.equal(r.status, 0, r.error?.message ?? r.stdout + r.stderr);
+  assert.match(r.stdout.trim().replace(/\s+/g, " "), /^>> .* Runtime error: Not enough memory for this computation\. A concatenation of \d+ finite field entries needs about .* continued$/);
+}
+test("finite field cats made and assigned in a function, 600 results kept at 96 MiB, are refused in words", () =>
+  resultsKept("function f(i) S := T cat [F!i]; return S; end function;\nH := [* f(i) : i in [1..600] *];"));
+test("finite field &cat, 1000 results kept by a comprehension at 96 MiB, is refused in words", () =>
+  resultsKept("P := [[F|1 : j in [1..2000]], [F|1 : j in [1..2000]], [F|1 : j in [1..1000]]];\nH := [* &cat P : i in [1..1000] *];"));
+test("finite field cats kept in list literals by a function at 96 MiB are refused in words", () =>
+  resultsKept("function g(i) S := T cat [F!i]; return [* S *]; end function;\nH := [* g(i) : i in [1..600] *];"));
 // A loop that keeps none of its results goes to its end, though what it dropped, uncollected, would fill the heap; also
 // beside values that stay.
 function keepsNothing(src: string, want: string) {
@@ -176,6 +191,8 @@ test("finite field S := S cat [x]; held[1] := S beside 1.4 MB: at 96 MiB, no res
   keepsNothing("H := [F|a : j in [1..9000]]; for i in [1..20] do held[i] := H; end for; S := [F|]; for i in [1..3000] do S := S cat [F!i]; held[1] := S; end for; print #S;", "3000"));
 test("finite field &cat of 5000 pairs, twice: at 96 MiB, no result kept, the loop goes to its end", () =>
   keepsNothing("S := &cat [[F|a,1] : i in [1..5000]]; T := &cat [[F|a,1] : i in [1..5000]]; print #S + #T;", "20000"));
+test("finite field S := T cat [x] in a function: at 96 MiB, no result kept, the loop goes to its end", () =>
+  keepsNothing("T := [F|1 : j in [1..5000]]; function w(n) S := T; for i in [1..n] do S := T cat [F!i]; end for; return #S; end function; print w(1000);", "5001"));
 // (&cat grows a result of its own: the sequences it is given stay as they are)
 test("&cat over a finite field leaves the sequences it joins unchanged, also after an empty first one", () => {
   const { spawnSync } = require("node:child_process");
