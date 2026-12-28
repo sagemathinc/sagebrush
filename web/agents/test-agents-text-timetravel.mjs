@@ -244,21 +244,42 @@ await suite(async ({ ev, seen, until, send, press, rename, go, row, exceptions, 
   ok("TT-replaced-same", await seen(`!${P(0)} && !${q(".file-body")}.hidden`, 5000), "even with identical text the previous file's history closes and the editor returns");
   if (await ev(`!!${P(0)}`)) await leave();
 
-  // (written twice by another as something is typed: both are versions, in order, and each text once)
-  for (const [n, later] of [["two480.py", 480], ["two500.py", 500]]) {
+  // (another writes the third line twice as something is typed in the first, each time in the text it has just read, which may
+  //  have what is typed here by then: each is a version, in order, and nothing twice. `held`: the editor's own write is on its
+  //  way till both are there, and is refused)
+  for (const [n, later, held] of [["two480.py", 480], ["two500.py", 500], ["held480.py", 480, true], ["held500.py", 500, true]]) {
     await ev(`${mine}.create("/${n}", "a\\nb\\nc\\n").then(() => true)`);
     await until(`!!${ownRow(n)}`, 10000); await press(ownRow(n)); await until(`${q(".place-name")}?.textContent === ${JSON.stringify(n)}`, 10000);
     await edit(); await until(`!!${FIELD}`, 5000); await sleep(300);
-    await ev(`(async () => {
-      const L = ${mine}, put = async (t) => { const r = await L.read("/${n}"); await L.writeIfUnchanged("/${n}", new TextEncoder().encode(t), r.sha256); }, f = ${FIELD};
+    const wrote = await ev(`(async () => {
+      const L = ${mine}, write = L.writeIfUnchanged, f = ${FIELD}, wrote = [], wait = Promise.withResolvers();
+      const put = async (z) => { for (;;) { const r = await L.read("/${n}"), l = new TextDecoder().decode(r.bytes).split("\\n"); l[2] = z; if (!(await write.call(L, "/${n}", new TextEncoder().encode(l.join("\\n")), r.sha256)).conflict) return wrote.push(l.join("")); } };
+      if (${!!held}) L.writeIfUnchanged = async function (...a) { await wait.promise; return write.apply(this, a); };
       f.focus(); f.value = "X\\nb\\nc\\n"; f.dispatchEvent(new Event("input", { bubbles: true }));
-      await new Promise((r) => setTimeout(r, 90)); await put("a\\nb\\nY\\n");
-      await new Promise((r) => setTimeout(r, ${later})); await put("a\\nb\\nZ\\n");
-      return true; })()`);
+      await new Promise((r) => setTimeout(r, 90)); await put("Y");
+      await new Promise((r) => setTimeout(r, ${later})); await put("Z");
+      L.writeIfUnchanged = write; wait.resolve();
+      return wrote; })()`);
     await until(`${FIELD}?.value === "X\\nb\\nZ\\n"`, 10000); await sleep(900); await saved(); await travel(); await look("source");
-    const two = await all(); await leave();
-    ok(`TT-${n.slice(0, -3)}`, two.join("|").replace(/\n/g, "") === "abc|Xbc|abY|abZ|XbZ", `another's writes 90 and ${later} ms after what is typed here: both are versions, and nothing twice`, two);
+    const two = (await all()).map((t) => t.replace(/\n/g, "")), want = [...new Set(["abc", "Xbc", ...wrote, "XbZ"])]; await leave();
+    // (…with what the editor had in between, if it was that)
+    ok(`TT-${n.slice(0, -3)}`, wrote[0] === "abY" && (!held || wrote[1] === "abZ") && two.filter((t) => t !== "XbY" || want.includes(t)).join() === want.join() && new Set(two).size === two.length, `another's writes 90 and ${later} ms after what is typed here${held ? ", which waits to be written till then" : ""}: both are versions, and nothing twice`, [wrote, two]);
   }
+
+  // (something typed and undone again before it is a version, another writing twice meanwhile: that one's two, in order)
+  await ev(`${mine}.create("/undo.py", "a\\nb\\nc\\n").then(() => true)`);
+  await until(`!!${ownRow("undo.py")}`, 10000); await press(ownRow("undo.py")); await until(`${q(".place-name")}?.textContent === "undo.py"`, 10000);
+  await edit(); await until(`!!${FIELD}`, 5000); await sleep(300);
+  await ev(`(async () => {
+    const L = ${mine}, f = ${FIELD}, put = async (t) => { const r = await L.read("/undo.py"); await L.writeIfUnchanged("/undo.py", new TextEncoder().encode(t), r.sha256); };
+    f.focus(); f.setSelectionRange(0, 1); document.execCommand("insertText", false, "X");
+    await new Promise((r) => setTimeout(r, 90)); await put("a\\nb\\nY\\n");
+    await new Promise((r) => setTimeout(r, 80)); await put("a\\nb\\nZ\\n");
+    await new Promise((r) => setTimeout(r, 100)); document.execCommand("undo");
+    return true; })()`);
+  await until(`${FIELD}?.value === "a\\nb\\nZ\\n"`, 10000); await sleep(900); await saved(); await travel(); await look("source");
+  const undone = (await all()).map((t) => t.replace(/\n/g, "")); await leave();
+  ok("TT-undo", undone.join("|") === "abc|abY|abZ", "typed and undone while another writes twice: the text as it was, and both of the other's", undone);
 
   await ev(`${mine}.create("/see.md", "[Read](near.py)").then(() => ${mine}.create("/near.py", "print(7)")).then(() => true)`);
   await until(`!!${ownRow("see.md")}`, 10000); await press(ownRow("see.md"));

@@ -6,7 +6,8 @@ import * as history from "../notebook/history.js";
 import { IdbPatchStore, openBoardHistoryDb, openHistoryDb } from "../notebook/stores.js";
 import { BOARD } from "../timetravel/board-form";
 import { TextLog } from "../timetravel/log";
-import { textHistory, type TextHistory } from "../timetravel/text-history";
+import { keeper } from "../timetravel/main";
+import { textHistory, type Had, type Keeper, type TextHistory } from "../timetravel/text-history";
 import { accountAsked, setSignedInHere, whoMade } from "../workspace/signed-in";
 import { askOwner, forgetHosts, ownerNow } from "../workspace/hostlink/sign-out";
 import { accountHash } from "../sync-protocol/protocol";
@@ -138,6 +139,23 @@ export async function changedElsewhere(path: string, was: string, came: string[]
   const db = (await openHistoryDb())!, log = await new TextLog(history as any, new IdbPatchStore(db, await historyNamed(historyOf(PLACE, path), who))).init();
   try { return log.versions().map((v) => log.textAt(v.time)); } finally { await log.close(); db.close(); }
 }
+/** A text the file had, told of (`came`) only once the one written over it was read too, and both were taken from what the workspace keeps. */
+export async function toldLate(path: string, again: boolean) {
+  const who = ownerNow(), t0 = Date.now(), its = (at: number) => ({ elsewhere: true as const, at });
+  // (abc, over it abZ, over that XbZ; `again`: and abZ once more)
+  const kept = [{ id: 1, t: 0, text: "abc" }], now = { t: t0, text: "abc" }, write = (text: string) => { kept.push({ id: kept.length + 1, t: Date.now(), text: now.text }); now.t = Date.now(); now.text = text; };
+  const h = textHistory({
+    module: "/agents/timetravel.js", name: path, key: () => historyNamed(historyOf(PLACE, path), who), text: () => now.text, may: () => true, revert() {}, place() {}, shown() {}, say() {},
+    had: async (after, ms) => [...kept.filter((v) => v.id > Math.max(after, 1) && v.t >= ms).map((v) => ({ ...v, by: its(v.t) })), { ...now, by: its(now.t), stays: true as const }],
+  });
+  h.opened("abc"); await sleep(5); write("abZ"); await sleep(5);
+  const asked = Date.now(); await sleep(5); write("XbZ"); h.stirred(); await sleep(300);
+  if (again) { write("abZ"); await sleep(5); }
+  h.came("XbZ", "abZ", asked); await sleep(20);
+  await h.close();
+  const db = (await openHistoryDb())!, log = await new TextLog(history as any, new IdbPatchStore(db, await historyNamed(historyOf(PLACE, path), who))).init();
+  try { return log.versions().map((v) => log.textAt(v.time)); } finally { await log.close(); db.close(); }
+}
 /** A history brought under another name just as it is, as renames were before the kinds of files were told apart. */
 export async function broughtUnder(from: string, to: string) {
   const db = (await openHistoryDb())!;
@@ -213,4 +231,38 @@ export async function asBefore() {
       tx.oncomplete = () => ok();
     });
   } finally { db.close(); }
+}
+
+// Two tabs of the same file, with a list of saved texts like the workspace's. A tab can miss all broadcasts, or
+// get a read back after the other tab cleared. Use the real keeper and history store, including the queue on close.
+let tab: Keeper, key: string, file: Had[], shown: string, openedAt: number;
+export async function beginTab(name: string, versions: Had[]) {
+  key = name; file = versions; shown = file.at(-1)!.text; openedAt = Date.now();
+  tab = keeper({
+    module: "/agents/timetravel.js", name, key: () => key, text: () => shown, may: () => true, revert() {}, place() {}, shown() {}, say() {},
+    had: async (after, since) => file.filter((e) => !e.id || (e.id > after && e.t >= since)),
+  }, Promise.resolve(), () => {}, () => false);
+  await tab.show(true, shown, openedAt, () => true);
+  await tab.show(false, null, 0, () => true);
+}
+export async function stepTab(way: string, versions: Had[], late?: { text: string; asked: number }) {
+  file = versions;
+  const now = file.at(-1)!;
+  if (way === "close") return tab.close();
+  if (way === "show") {
+    await tab.show(true, shown, openedAt, () => true);
+    return tab.show(false, null, 0, () => true);
+  }
+  const typed = way === "edit", text = late?.text ?? now.text, at = Date.now();
+  tab.take([{ base: shown, from: 0, to: shown.length, insert: text, its: true, at, baseAt: openedAt,
+    ...(!typed && { by: Promise.resolve({ elsewhere: true as const }), asked: late?.asked ?? at }) }]);
+  shown = text; openedAt = at;
+  await tab.show(false, null, 0, () => true);
+}
+export async function versionsOf(name: string, clear?: string, upTo?: number) {
+  const db = (await openHistoryDb())!, log = await new TextLog(history as any, new IdbPatchStore(db, name)).init();
+  try {
+    if (clear !== undefined) await log.clear(clear, async () => upTo);
+    return log.versions().map((v) => log.textAt(v.time));
+  } finally { await log.close(); db.close(); }
 }

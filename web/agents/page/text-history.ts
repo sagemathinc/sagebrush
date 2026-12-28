@@ -1,7 +1,7 @@
 // TimeTravel of a text file in the pane (web/timetravel/): Markdown and code, of a place (location-file.ts) or this
 // browser's (files.ts); a place's whiteboard, a space; and what the LaTeX editor's frame asks this page for its own (place-views.ts).
 import { moreButton, textHistory, type TextHistory, type TextHistoryOptions } from "../../timetravel/text-history";
-import { ownHistory } from "../../timetravel/own-files";
+import { lastKept, ownHistory } from "../../timetravel/own-files";
 import { ownerNow } from "../../workspace/signed-in";
 import type { FileLocation } from "../../workspace/locations";
 import { historiesMoved, historyLeft, historyNamed, historyOf } from "../notebook-chrome";
@@ -25,6 +25,7 @@ export function historySource(loc: Pick<FileLocation, "id" | "kind">, path: stri
         const now = await ws.stat(path);
         if (workspace !== ws || ws.others || fid?.() !== id || now?.fid !== id || now.rev !== file.rev)
           throw new Error("This file has moved or changed. Open it again before clearing history.");
+        return lastKept(ws, path, id);
       };
     };
     return { ...ownHistory(() => workspace, fid ?? (() => undefined)), clearCheck, saved: async (open) => { const show = await versions(); if (open) show?.(); return show && "Saved in Cloud: earlier versions…"; } };

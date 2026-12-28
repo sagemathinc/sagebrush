@@ -3041,13 +3041,13 @@ export class Workspace {
           // Its versions' keys are [id, patch id], a string: [id, -Infinity] up to [id, []] takes every key of its whose
           // second part is a number, a date, a string or binary (they sort in that order, below every array); no
           // array is ever written there)
-          if (hdb) released(hdb, await inTx(hdb, "history", "readwrite", async (tx) => { const st = tx.objectStore("history"); st.delete(IDBKeyRange.bound([e.ref, -Infinity], [e.ref, []])); return await dropRows(st, e.ref!); }));
+          if (hdb) released(hdb, await inTx(hdb, "history", "readwrite", async (tx) => { const st = tx.objectStore("history"); st.delete(IDBKeyRange.bound([e.ref, -Infinity], [e.ref, []])); st.delete([`clears:${e.ref}`, ""]); return await dropRows(st, e.ref!); }));
         } else if (e.kind === "board") {
           await inTx(this.ws, withBoard(), "readwrite", async (tx) => { await boardRowWrite(tx, e.ref!, null, 0); });
           // (its TimeTravel: by the board's source, "board:local:<id>", with its name in this browser after it)
           const pre = "board:local:" + e.ref;
           // (and its journal's rows, keyed by the same name, the board journal's store's id)
-          if (bdb) released(bdb, await inTx(bdb, "history", "readwrite", async (tx) => { const st = tx.objectStore("history"); st.delete(IDBKeyRange.bound([pre, -Infinity], [pre + ":\uffff", Infinity])); return await dropRows(st, pre); }));
+          if (bdb) released(bdb, await inTx(bdb, "history", "readwrite", async (tx) => { const st = tx.objectStore("history"); for (const x of [pre, `clears:${pre}`]) st.delete(IDBKeyRange.bound([x, -Infinity], [x + ":\uffff", Infinity])); return await dropRows(st, pre); }));
           // (and what the board page keeps of it in localStorage: the copy
           // from before the workspace, its mark as written here, a closed
           // page's changes; none of them bring it back, or vouch for a
@@ -3065,6 +3065,7 @@ export class Workspace {
       for (const fid of fids) {
         const key = `file:${fid}:text`;
         st.delete(IDBKeyRange.bound([key, -Infinity], [key, []]));
+        st.delete([`clears:${key}`, ""]); // (notebook/stores.js CLEARS)
       }
     }).catch((e) => console.warn("workspace: emptying Trash:", e));
     if (fids.size) {

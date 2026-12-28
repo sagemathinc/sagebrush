@@ -315,10 +315,15 @@ export class PatchHistory {
   saved(ids) { this.store.saved?.(ids); }
   /** Another tab has forgotten every version. */
   async clearedElsewhere() { await this.init(); this.emit(); }
-  /** Forget every version. */
-  async clear(check) {
+  /** Forget every version; `doc`: the history starts again from it, in the same step. */
+  async clear(check, doc = null) {
     this.nextGen();
-    await this.store.clear({ check });
+    const first = (last) => {
+      const timeMs = Math.max(Date.now(), this.seenMs() + 1, last ? decodePatchId(last).timeMs + 1 : 0);
+      this.lastMs = timeMs;
+      return { time: encodePatchId(timeMs, this.clientId), wall: Date.now(), patch: this.codec.makePatch(this.codec.fromString(""), doc), parents: [], userId: 0, version: this.version++ };
+    };
+    await this.store.clear({ check, ...(doc && { first }) });
     await this.init();
     this.emit();
   }

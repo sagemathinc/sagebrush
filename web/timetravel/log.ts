@@ -10,9 +10,13 @@ type Patches = {
   init(): Promise<unknown>; on(f: () => void): () => void; committed(): Doc | null; commit(d: Doc, meta?: object): { time: string } | null; emit(): void; metaOf(t: string): unknown;
   /** (what has a version's patch: its `wall` is when it was made) */
   holds(t: string): { getPatch(t: string): { wall?: number; meta?: unknown } } | null;
-  versions(): { time: string; ms: number; index: number }[]; valueAt(t: string): Doc; earlier(): number; back(n: number): Promise<void>; clear(check?: () => Promise<void>): Promise<void>; close(): void;
-  store: { appending?: Promise<unknown>; appended?(time: string): Promise<{ kept?: true; refused?: string }> };
+  versions(): { time: string; ms: number; index: number }[]; valueAt(t: string): Doc; earlier(): number; back(n: number): Promise<void>; clear(check?: () => Promise<number | void>, doc?: Doc | null): Promise<void>; close(): void;
+  store: { appending?: Promise<unknown>; appended?(time: string): Promise<{ kept?: true; refused?: string; cleared?: true }>; mark?: Mark; changedSince?(last?: string): Promise<boolean> };
 };
+/** The last Clear before the versions that are read (notebook/stores.js CLEARS): when, and the last version the workspace had
+ *  kept of the file by then. Another one once there was another. */
+export type Mark = { n: number; at: number; upTo?: number };
+const NEVER: Mark = { n: 0, at: 0 };
 export type HistoryModule = { PatchHistory: new (store: unknown, codec: unknown, opts?: { recent?: boolean }) => Patches; createImmerDbCodec(schema: object): unknown };
 /** How a file's text is kept as records, and had back from them. */
 export type Form = {
@@ -51,6 +55,8 @@ export class TextLog {
   private times = new Map<string, number>();
   /** `form`: none, a text */
   constructor(mod: HistoryModule, store: object, private form: Form = TEXT) {
+    // Only these histories replay a separate file log. Notebook and journal stores use their own clear protocol.
+    (store as { trackClears?(): void }).trackClears?.();
     // A clear in another tab makes PatchHistory reopen the store. Queue that reload with our
     // edits so none runs while there is no document, and close waits for the reload too.
     const ordered = new Proxy(store, { get: (target, key) => {
@@ -86,6 +92,14 @@ export class TextLog {
     }
     return p;
   }
+  /** The last Clear, as far as this log knows. */
+  get mark(): Mark { return this.h.store.mark ?? NEVER; }
+  /** …the one made here */
+  own: Mark | null = null;
+  /** (`since`: what it's made of is from after that Clear. There was another: nothing is done, and who asked for it begins again) */
+  private turn(since: Mark | undefined, f: () => void | Promise<void>) { return this.run(() => { if (!since || since === this.mark) return f(); }); }
+  /** The versions read again, if they were cleared elsewhere and this tab wasn't told. */
+  look() { return this.run(async () => { if (await this.h.store.changedSince?.(this.h.versions().at(-1)?.time)) { await this.h.init(); this.h.emit(); } }); }
   private dated<T>(at: number | undefined, f: () => T): T { this.made = at ?? null; try { return f(); } finally { this.made = null; } }
   problem = "";
   private commit(d: Doc, by?: By) {
@@ -99,7 +113,8 @@ export class TextLog {
       }
       // A transaction can abort after append accepted it. Drop the tentative patch and
       // start the next change from the stored history, even if it edits a different line.
-      this.problem = "TimeTravel couldn't keep this change in browser storage.";
+      // (cleared meanwhile: not a problem of the storage's)
+      if (!out.cleared) this.problem = "TimeTravel couldn't keep this change in browser storage.";
       await this.h.init();
       this.h.emit();
     });
@@ -112,13 +127,15 @@ export class TextLog {
     if (d) return this.commit(d, by);
   }
   /** the last text the file is known to have had, and the version it is */
-  private file: { text: string; time: string | null } | null = null;
+  private its: { text: string; time: string | null; mark: Mark } | null = null;
+  private get file() { return this.its?.mark === this.mark ? this.its : null; }
+  private set file(f: { text: string; time: string | null } | null) { this.its = f && { ...f, mark: this.mark }; }
   /** The file had this text, after the last one it's known to have had: a version, unless one since then has it (what was typed
-   *  here, and written). `at`: it has it now, as the last version says too. */
-  had(text: string, by: By, at?: number) {
-    return this.run(() => this.dated(at ?? by.at, () => {
+   *  here, and written). `at`: when; `now`: it has it now, as the last version says too. */
+  had(text: string, by: By, at?: number, since?: Mark, now = at !== undefined) {
+    return this.turn(since, () => this.dated(at ?? by.at, () => {
       const f = this.file, all = this.h.versions().slice(-BACK);
-      if (at === undefined) {
+      if (!now) {
         if (f && this.same(f.text, text)) return;
         const since = all.slice(all.findIndex((v) => v.time === f?.time) + 1).find((v) => this.same(this.textAt(v.time), text));
         if (since) return void (this.file = { text, time: since.time });
@@ -130,8 +147,8 @@ export class TextLog {
   /** Whether a text is one of the last versions. */
   has(text: string): boolean { return this.h.versions().slice(-BACK).some((v) => this.same(this.textAt(v.time), text)); }
   /** What the file had as this page opened it, a version if it isn't one: changed since the last one, or the first. */
-  begin(text: string, by: By | null, at?: number) {
-    return this.run(() => this.dated(at, () => {
+  begin(text: string, by: By | null, at?: number, since?: Mark) {
+    return this.turn(since, () => this.dated(at, () => {
       if (!this.fresh) return;
       this.fresh = false;
       const head = this.head(), is = () => { this.file = { text, time: this.h.versions().slice(-BACK).findLast((v) => this.same(this.textAt(v.time), text))?.time ?? null }; };
@@ -145,8 +162,8 @@ export class TextLog {
     }));
   }
   /** What the person made of `base`: put together with what another tab kept meanwhile. */
-  typed(text: string, base: string, at?: number) {
-    return this.run(() => this.dated(at, () => {
+  typed(text: string, base: string, at?: number, since?: Mark) {
+    return this.turn(since, () => this.dated(at, () => {
       const c = this.h.committed(), head = this.head();
       const theirs = () => { const v = this.h.versions().at(-1), by = v && this.byOf(v.time); return !this.form.joins && !!(by?.elsewhere || by?.author); };
       if (!this.problem && c && head !== null && !this.same(head, base) && !this.same(head, text) && !theirs()) {
@@ -157,8 +174,18 @@ export class TextLog {
     }));
   }
   /** The file's text as it is now, whoever changed it. */
-  came(text: string, by: By, at?: number) { return this.run(() => this.dated(at, () => this.put(text, by))); }
-  /** Every version forgotten but the text as it is now. */
-  async clear(text: string, check?: () => Promise<void>) { await this.run(async () => { await this.h.clear(check); this.fresh = false; await this.put(text); this.file = { text, time: this.h.versions().at(-1)?.time ?? null }; }); }
+  came(text: string, by: By, at?: number, since?: Mark) { return this.turn(since, () => this.dated(at, () => this.put(text, by))); }
+  /** Every version forgotten but the text as it is now. (One that is shown while the file is read may be another than the file
+   *  has: begin() still tells which, if it didn't before.) */
+  async clear(text: string, check?: () => Promise<number | void>) {
+    await this.run(async () => {
+      const c = this.h.committed();
+      await this.h.clear(check, c && this.form.put(c, text));
+      this.own = this.mark;
+      // Another edit (or Clear) may already follow the first version by the time init finishes.
+      if (!this.h.versions().length) await this.put(text);
+      if (this.head() === text) this.file = { text, time: this.h.versions().at(-1)?.time ?? null };
+    });
+  }
   async close() { await this.pending; await this.h.store.appending; this.h.close(); }
 }

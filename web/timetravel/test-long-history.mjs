@@ -137,6 +137,27 @@ async function page() {
     out.dropped = [await snaps("file:g3:text"), (await rows("file:g3:text", (st, all) => st.getAllKeys(all))).length];
     return out;
   };
+  // (forgotten while another tab hears nothing: what it held is refused, one made from none too, and a rename doesn't hide it)
+  W.deaf = async () => {
+    const name = (n) => `file:d${n}:text`, tab = (M, d, key, deaf) => { const st = new M.IdbPatchStore(d, key); if (deaf) st.onClear = st.subscribe = () => () => {}; return new M.TextLog(M, st).init(); };
+    const texts = async (key) => { const l = await tab(A, db, key), t = l.versions().map((v) => l.textAt(v.time)); await l.close(); return t; }, clears = (key) => rows(`clears:${key}`, (st, all) => st.getAll(all)).then((l) => l.map((x) => [x.n, x.upTo ?? null]));
+    const a = await tab(A, db, name(1)), b = await tab(B, dbB, name(1), true), out = {};
+    await a.came("one", {}); await a.came("two", {}); await a.clear("two", async () => 7);
+    // (b read an empty history: what it makes is a first version, on nothing)
+    const was = b.mark; await b.came("old", {}, undefined, was);
+    out.refused = [await texts(name(1)), b.head(), b.mark === was, b.mark?.n, b.mark?.upTo, b.problem];
+    await b.came("stale", {}, undefined, was); await b.came("new", {}, undefined, b.mark);
+    out.after = await texts(name(1));
+    // (under another name: the count goes along, and is no Clear to the one who renamed it)
+    const mark = a.mark; await a.h.store.renameTo(name(2)); await a.came("three", {}, undefined, mark);
+    out.renamed = [await texts(name(2)), await clears(name(1)), await clears(name(2)), a.mark === mark];
+    await a.clear("three"); const c = await tab(B, dbB, name(2), true); await a.clear("four"); await c.look?.();
+    out.looked = [c.head(), c.mark?.n, await clears(name(2))];
+    for (const l of [a, b, c]) await l.close();
+    await new A.IdbPatchStore(db, name(2)).drop(); out.dropped = [await clears(name(2)), await texts(name(2))];
+    await new A.IdbPatchStore(db, name(1)).drop();
+    return out;
+  };
   // (…gone further back while a step is read)
   W.further = async () => {
     for (const M of [A, B]) Object.assign(M.SNAPSHOTS, { every: 6, least: 3 });
@@ -208,6 +229,9 @@ try {
   ok(g.had > 2 && g.cleared === 0 && JSON.stringify([g.a, g.b]) === '[[0,["now"]],[0,["now"]]]', "all versions forgotten: no snapshot stays, in this tab or another", g);
   ok(g.renamed[0] > 2 && g.renamed[1] === 0 && g.renamed[2] === g.renamed[0] && g.renamed[3] && g.renamed[4] === 40 && g.renamed[5] === "text 39 of this", "under another name they go along", g.renamed);
   ok(JSON.stringify(g.dropped) === "[0,0]", "…and with the history dropped they are gone", g.dropped);
+  const d = await ev("W.deaf()");
+  ok(JSON.stringify([d.refused, d.after]) === '[[["two"],"two",false,1,7,""],["two","new"]]', "forgotten while a tab hears nothing: nothing it had from before is written, a first version neither, and what it makes after is", d);
+  ok(JSON.stringify([d.renamed, d.looked, d.dropped]) === '[[["two","new","three"],[],[[1,7]],true],["four",3,[[3,null]]],[[],[]]]', "…how often goes along with a new name, and goes with the history", d);
   const f = await ev("W.further()");
   ok(f[0] > 10 && f[1] === 0 && f[2] === 40 && f[3] === "text 0 of this", "gone back to the first while a step is read: read as far as that", f);
   for (const recent of [true, false]) for (const when of ["before", "after"]) {

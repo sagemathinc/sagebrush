@@ -9,14 +9,19 @@ import type { Earlier, Had, TextHistoryOptions } from "./text-history";
 export const fileHistoryKey = (fid: string) => `file:${fid}:text`;
 
 type Files = Pick<Workspace, "history" | "versionById" | "pathOfFile" | "read" | "others">;
+/** The last version the workspace has kept of a file so far (0: none). It keeps them for itself, and a Clear leaves them there:
+ *  those up to this one are no versions of TimeTravel's any more, in any tab. */
+export async function lastKept(w: Pick<Files, "history">, path: string, id: string): Promise<number> {
+  return (await w.history(path)).reduce((n, v) => (v.fid === id ? Math.max(n, v.id ?? 0) : n), 0);
+}
 export function ownHistory(ws: () => Files | null | undefined, fid: () => string | undefined): Pick<TextHistoryOptions, "key" | "who" | "earlier" | "had" | "mine"> {
   // (the versions an agent's writes left, in the order they were kept)
-  const byAgents = async (since: number) => {
+  const byAgents = async (since: number, after = 0) => {
     const w = ws(), id = fid(), at = w && id ? await w.pathOfFile(id) : null;
     if (!at?.ok) return [];
     const out: { text: string; by: Earlier["by"] }[] = [];
     for (const v of await w!.history(at.path)) {
-      if (v.fid !== id) continue; // (another file may have taken this path since pathOfFile)
+      if (v.fid !== id || (v.id ?? 0) <= after) continue; // (another file may have taken this path since pathOfFile)
       const author = authorOf(v.author);
       if (!author || v.t <= since) continue;
       const f = formOf(await w!.versionById(at.path, v.id!).catch(() => new Uint8Array([0xff])));
@@ -35,14 +40,15 @@ export function ownHistory(ws: () => Files | null | undefined, fid: () => string
       for (let i = 0; w && id && !w.others && i < 5; i++) {
         const at = await w.pathOfFile(id);
         if (!at.ok || at.entry.remote) return [];
-        const kept = (await w.history(at.path)).filter((v) => v.fid === id), now = await w.read(at.path);
-        if (now.entry.kind !== "file" || now.entry.fid !== id || now.rev !== at.entry.rev) continue;
+        const kept = (await w.history(at.path)).filter((v) => v.fid === id), now = await w.read(at.path), then = await w.pathOfFile(id);
+        // (read() has the entry and the bytes one after the other: written between the two, they aren't of one another)
+        if (now.entry.kind !== "file" || now.entry.fid !== id || now.rev !== at.entry.rev || !then.ok || then.entry.rev !== now.rev) continue;
         const out: Had[] = [];
         let from = since;
         for (const v of kept) {
           const author = authorOf(v.author), step = author ? v.step === "before" ? "before" as const : "after" as const : undefined;
           // (one that was written over at `t` is there since the one before it was)
-          const by = author ? { author, step, at: v.t } : { elsewhere: true as const, at: Math.max(from, since) };
+          const by = author ? { author, step, at: v.t } : { elsewhere: true as const, at: Math.max(from, since) || v.t };
           from = v.t;
           if (v.t < since || v.id! <= after) continue;
           const f = formOf(await w.versionById(at.path, v.id!).catch(() => new Uint8Array([0xff])));

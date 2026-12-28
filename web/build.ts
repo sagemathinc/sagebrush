@@ -1273,7 +1273,7 @@ const { agentsPagePolicy, machinePagePolicy, pagePolicy, frameOptions } = await 
 // with the notebook it opens beside a chat, and the whiteboard; and the LaTeX editor, which starts in the notebook
 // page, by its first script, with the page of its own it has in a pane.
 // (not the open models' two chunks: they are of use only with a model, gigabytes the browser keeps by itself or not)
-const AGENTS_FILES = [...readdirSync(join(DIST, "agents")).filter((f) => /^(agents|notebook-sync)-[0-9a-f]{16}\.js$|^(activity|board|global|md-editor|memory|older-files|usage)\.js$/.test(f)).sort().map((f) => "agents/" + f), "sagebrush-notebook.js"];
+const AGENTS_FILES = [...readdirSync(join(DIST, "agents")).filter((f) => /^(agents|notebook-sync)-[0-9a-f]{16}\.js$|^(activity|board|global|md-editor|memory|older-files|timetravel|usage)\.js$/.test(f)).sort().map((f) => "agents/" + f), "sagebrush-notebook.js", "sagebrush-tt.js"];
 const OTHER_PAGES: Record<string, string[]> = {
   "board/": ["board/board.js"],
   ...(existsSync(join(DIST, "sagebrush-latex.js")) ? { "sagebrush-latex.js": [...readdirSync(DIST).filter((f) => /^sagebrush-latex-[a-z-]+\.js$/.test(f)).sort(), "tex-frame/"] } : {}),

@@ -161,8 +161,9 @@ export function panel(log: TextLog, o: TextHistoryOptions, at: { key: string; wh
       const text = o.text();
       if (text === null) return;
       await log.clear(text, check && (async () => {
-        await check();
+        const kept = await check();
         if (opened !== all || clear.hidden || o.text() !== text) throw new Error("Open the file again and try once more.");
+        return kept;
       }));
       draw(true);
     } catch (e) {

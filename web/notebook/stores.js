@@ -852,6 +852,11 @@ export function onHistoryCleared(f) {
 // would delete (#22262). A mark left behind costs a look at the project, never a version.
 const UNSAVED = "unsaved:";
 const FILE = "file:";
+// How often a history was cleared: {nb: CLEARS + id, time: "", n, at, upTo}, beside its versions, counted up in the clear's own
+// transaction. Whoever has read them (IdbPatchStore.mark) adds a version only while the count is still what it was then, in one
+// transaction with that: so a tab that hears nothing (it sleeps, or was opened long ago) can't bring back what was forgotten.
+// `at`: when; `upTo`: the last version the workspace itself had kept of the file by then (deleteAllowed's check says so).
+const CLEARS = "clears:";
 /** The histories in `db` with a marked version, all their versions with them: [{id, marks: [{time, owner}], envs}]. */
 export function unsavedHistories(db) {
   return new Promise((ok, no) => {
@@ -893,6 +898,9 @@ export class IdbPatchStore {
    * is in the phase "journal" only, and each append's outcome is had from `appended(time)`. */
   constructor(db, id, opts = {}) {
     this.db = db; this.id = admitId(id); this.owned = !db || ownedByWorkspace(db.name, id);
+    // (the last Clear, as the versions were read: another object once there was one since; undefined: not read)
+    /** @type {{ n: number, at: number, upTo?: number } | undefined} */ this.mark = undefined;
+    this.countClears = false;
     this.journal = opts.journal ?? null; this.t1s = new Map();
     // (the versions not kept, their history having been cleared meanwhile; `lost`: told of each)
     this.lost = null;
@@ -1021,14 +1029,32 @@ export class IdbPatchStore {
     const row = await idb(this.db, "history", now ? "readwrite" : "readonly", (st) => (now ? st.put({ nb: FILE + this.id, time: "", file: now }) : st.get([FILE + this.id, ""])));
     return row?.file;
   }
+  // (the count of clears as the versions are read with it, or a clear counted here)
+  trackClears() { this.countClears = true; }
+  marked(row) {
+    if (!this.countClears) return;
+    const n = row?.n ?? 0;
+    if (this.mark?.n !== n) this.mark = { n, at: row?.at ?? 0, upTo: row?.upTo };
+  }
+  /** A tab asleep during a clear or another tab's edits may have missed every notice. */
+  async changedSince(last) {
+    if (!this.db || !this.mark) return false;
+    return new Promise((ok, no) => {
+      const tx = this.db.transaction("history", "readonly"), st = tx.objectStore("history");
+      const clears = st.get([CLEARS + this.id, ""]), top = st.openKeyCursor(this.range(), "prev");
+      tx.oncomplete = () => ok((clears.result?.n ?? 0) !== this.mark.n || top.result?.primaryKey[1] !== last);
+      tx.onabort = () => no(tx.error);
+    });
+  }
   async loadInitial() {
     // (the rows and the fence they belong with, in one transaction)
     const both = this.db ? await new Promise((ok, no) => {
-      const tx = this.db.transaction("history", "readonly"), st = tx.objectStore("history"), r = st.getAll(this.range()), f = st.get([FENCE, ""]);
-      tx.oncomplete = () => ok({ rows: r.result, fence: f.result?.fence });
+      const tx = this.db.transaction("history", "readonly"), st = tx.objectStore("history"), r = st.getAll(this.range()), f = st.get([FENCE, ""]), c = this.countClears ? st.get([CLEARS + this.id, ""]) : null;
+      tx.oncomplete = () => ok({ rows: r.result, fence: f.result?.fence, clears: c?.result });
       tx.onerror = () => no(tx.error);
     }) : { rows: [], fence: undefined };
     if (this.fence === undefined) this.bindFence(both.fence);
+    this.marked(both.clears);
     const rows = both.rows ?? [];
     return { patches: rows.map((r) => r.env), hasMore: false };
   }
@@ -1046,7 +1072,7 @@ export class IdbPatchStore {
     const wrap = (r) => new Promise((ok, no) => { r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); });
     const tx = this.db.transaction("history", "readonly"), st = tx.objectStore("history"), end = to ? to.at : "\uffff", bad = [];
     const rowsAfter = (at) => IDBKeyRange.bound([this.id, at], [this.id, end], at !== "");
-    const [f, keys] = await Promise.all([wrap(st.get([FENCE, ""])), wrap(st.getAllKeys(this.snapRange(this.id, to ? to.n : null)))]);
+    const [f, clears, keys] = await Promise.all([wrap(st.get([FENCE, ""])), this.countClears ? wrap(st.get([CLEARS + this.id, ""])) : null, wrap(st.getAllKeys(this.snapRange(this.id, to ? to.n : null)))]);
     if (this.fence === undefined) this.bindFence(f?.fence);
     let got = null;
     for (const k of keys.reverse()) {
@@ -1067,6 +1093,7 @@ export class IdbPatchStore {
     }
     got ??= { patches: (await wrap(st.getAll(rowsAfter("")))).map((r) => r.env), from: null };
     if (bad.length) this.dropSnaps(bad);
+    if (!to) this.marked(clears);
     return got;
   }
   /** Snapshots that are of no use any more (all of this history's), taken away. */
@@ -1131,7 +1158,7 @@ export class IdbPatchStore {
     // check before the walk stays as a defence)
     const text = writeJson(inert.snap);
     if (text.length !== inert.size) return false;
-    const time = env.time, intent = this.intent, owner = this.owner?.() ?? null;
+    const time = env.time, intent = this.intent, owner = this.owner?.() ?? null, mark = this.mark;
     env = undefined;
     let size = 0;
     if (this.owned) {
@@ -1168,12 +1195,16 @@ export class IdbPatchStore {
       const why = this.owned ? await primaryRefusal(this.db, this.fence) : null;
       if (why) { t.settle({ refused: why }); return; }
       await new Promise((ok) => {
-        const tx = this.db.transaction("history", "readwrite"), st = tx.objectStore("history"), f = st.get([FENCE, ""]);
+        const tx = this.db.transaction("history", "readwrite"), st = tx.objectStore("history"), clears = mark && st.get([CLEARS + this.id, ""]), f = st.get([FENCE, ""]);
         let out = null;
+        // (what it started again from: its first version)
+        const cleared = () => { out = { refused: "the history was cleared meanwhile", cleared: true }; st.openKeyCursor(this.range()).onsuccess = (e) => { out.at = e.target.result?.primaryKey[1]; }; };
         f.onsuccess = () => {
           if (this.fence === undefined) this.bindFence(f.result?.fence);
           const refused = this.owned ? fenceRefusal(f.result?.fence, this.fence, this.phase) : null;
           if (refused) { out = { refused }; return this.stopped(f.result?.fence); }
+          // (a version made from none too, which nothing below would stop)
+          if (clears && (clears.result?.n ?? 0) !== mark.n) return cleared();
           // (made from versions that are no longer there: the history was cleared meanwhile, in another tab. Kept, it
           //  could never be read again: its author makes it anew from what is there now, NotebookHistory clearedElsewhere)
           const put = () => {
@@ -1183,9 +1214,7 @@ export class IdbPatchStore {
               if (e.target.result === undefined && !out) {
                 const own = this.whole?.(env);
                 if (own) { env = own; return write(); }
-                out = { refused: "the history was cleared meanwhile", cleared: true };
-                // (what it started again from: its first version)
-                st.openKeyCursor(this.range()).onsuccess = (e) => { out.at = e.target.result?.primaryKey[1]; };
+                cleared();
               }
               if (!--left && !out) write();
             };
@@ -1220,7 +1249,7 @@ export class IdbPatchStore {
           if (out?.cleared) { for (const f of clearedHere) f({ id: this.id, clear: true, at: out.at }); this.lost?.(out.at); }
           ok(undefined);
           // A subscriber can immediately base its next edit on this patch.
-          if (out?.kept) getHistoryChannel()?.postMessage({ from: tabId, id: this.id, env });
+          if (out?.kept) getHistoryChannel()?.postMessage({ from: tabId, id: this.id, env, ...(mark && { clears: mark.n }) });
         };
         tx.onabort = () => { t.settle({ refused: `not kept: ${tx.error?.message ?? "the write was stopped"}` }); ok(undefined); };
         tx.onerror = () => { console.warn("history:", tx.error); };
@@ -1259,7 +1288,10 @@ export class IdbPatchStore {
     });
   }
   subscribe(f) {
-    const g = (m) => { if (m.id === this.id && m.env) f(m.env); };
+    const g = (m) => {
+      // A late broadcast from the previous history must not put that patch in the new session.
+      if (m.id === this.id && m.env && (!this.mark || (m.clears ?? 0) === this.mark.n)) f(m.env);
+    };
     getHistoryChannel();
     historySubs.add(g);
     return () => historySubs.delete(g);
@@ -1295,9 +1327,16 @@ export class IdbPatchStore {
     id = admitId(id);
     return this.queue(async () => {
       if (!this.db || this.journal || id === this.id) return;
-      let taken = false;
+      let taken = false, clears;
       await this.changed((st) => {
         const go = (over = false) => {
+          // (its clears go along, on from those of the other where both were cleared)
+          const mine = st.get([CLEARS + this.id, ""]), its = st.get([CLEARS + id, ""]);
+          its.onsuccess = () => {
+            const a = mine.result, b = its.result;
+            clears = [a?.n ?? 0, a && b ? Math.max(a.n, b.n) + 1 : (a ?? b)?.n ?? 0];
+            if (a) { st.put({ ...a, nb: CLEARS + id, n: clears[1], at: Math.max(a.at, b?.at ?? 0) }); st.delete([CLEARS + this.id, ""]); }
+          };
           // A snapshot only belongs with the history it was taken from. Keep it on a move,
           // discard both sets when the versions of two files are put together.
           st.delete(this.snapRange(id));
@@ -1321,6 +1360,8 @@ export class IdbPatchStore {
       if (taken) return;
       const was = this.id;
       this.id = id;
+      // (the same object: nothing was cleared by this. Cleared since it was read: that is still to be found)
+      if (this.mark) this.mark.n = this.mark.n === clears?.[0] ? clears[1] : NaN;
       toldAnew([was, id]);
     });
   }
@@ -1388,7 +1429,7 @@ export class IdbPatchStore {
       const why = this.owned ? await primaryRefusal(this.db, this.fence) : null;
       if (why) throw new Error(`not done: ${why}`);
       // A file may have changed names since the question was asked. Check with moves excluded.
-      if (opts.check) { await opts.check(); if (wait && wait.ctl.signal.aborted) throw new Error(BUSY_DELETE); }
+      if (opts.check) { const n = await opts.check(); if (typeof n === "number") began.upTo = n; if (wait && wait.ctl.signal.aborted) throw new Error(BUSY_DELETE); }
       return this.deleteChecked(dropping, opts.first, began);
     }, wait).catch((e) => { throw e?.busy ? new Error(`not done: ${BUSY_DELETE}`) : e; });
   }
@@ -1397,11 +1438,13 @@ export class IdbPatchStore {
     if (!this.db) return;
     let released = false;
     const why = await new Promise((ok, no) => {
-      const tx = this.db.transaction("history", "readwrite"), st = tx.objectStore("history"), f = st.get([FENCE, ""]);
-      let refused = null;
+      const tx = this.db.transaction("history", "readwrite"), st = tx.objectStore("history"), clears = st.get([CLEARS + this.id, ""]), f = st.get([FENCE, ""]);
+      let refused = null, row;
       f.onsuccess = () => {
         refused = this.owned ? fenceRefusal(f.result?.fence, this.fence, this.phase) : null;
         if (refused) return;
+        if (dropping) st.delete([CLEARS + this.id, ""]);
+        else if (this.countClears) st.put((row = { nb: CLEARS + this.id, time: "", n: (clears.result?.n ?? 0) + 1, at: Date.now(), ...(began.upTo !== undefined && { upTo: began.upTo }) }));
         const start = first && ((last) => {
           const plain = inertJson(first(last), Math.floor((HISTORY_BACKLOG.bytes - ENTRY_OVERHEAD) / 2));
           if (!plain.ok) return; // (too large for one: none, as any other version of that size)
@@ -1420,7 +1463,7 @@ export class IdbPatchStore {
           try { tx.abort(); } catch {}
         });
       };
-      tx.oncomplete = () => ok(refused);
+      tx.oncomplete = () => { if (!refused) this.marked(row); ok(refused); };
       // (stopped: nothing of it done, said (the hardening review's CORR-208, item 3))
       tx.onabort = () => ok(refused ?? `the deletion was stopped (${tx.error?.message ?? "aborted"})`);
       tx.onerror = () => {};

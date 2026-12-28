@@ -15,7 +15,7 @@ import { homeOf } from "../../workspace/address";
 import { locations, onLocations } from "../../workspace/locations";
 import { copyPath } from "../../workspace/copy-name";
 import { readOnlyWords } from "../../workspace/copied";
-import { LocationDoc, type DocState, type Sent } from "../../workspace/location-doc";
+import { LocationDoc, within, type DocState, type Sent } from "../../workspace/location-doc";
 import { joinTexts } from "../../workspace/merge-both";
 import { placesIn } from "../../workspace/text-place";
 import { drawTokens, tokensOf } from "../../code/tokens";
@@ -772,7 +772,7 @@ function mountText(threadId: string, a: Artifact, h: Host, loc: FileLocation, he
   //  shown while the file is read, is one only where the file is another by now, and once there is a history: its bundle
   //  isn't fetched to read a file)
   let copy: Earlier | null = null;
-  const withCopy = (src: ReturnType<typeof historySource>) => ({ ...src, earlier: async (ms: number) => [...((await src.earlier?.(ms)) ?? []), ...(copy ? [copy] : [])] });
+  const withCopy = (src: ReturnType<typeof historySource>) => ({ ...src, earlier: async (ms: number, after?: number) => [...((await src.earlier?.(ms, after)) ?? []), ...(copy ? [copy] : [])] });
   // (this browser's file: its history is its identity's, not its name's)
   let fid: string | undefined, rev: number | undefined;
   const startHistory = (src: ReturnType<typeof historySource>) => fileHistory(head.head, box, src, {
@@ -843,7 +843,15 @@ function mountText(threadId: string, a: Artifact, h: Host, loc: FileLocation, he
     merge: (base, mine, theirs) => bd ? mergeBoards(base, mine, theirs) : joinTexts(path, base, mine, theirs),
     composing: () => composing && box.contains(document.activeElement),
     // (what the file is about to have is a version, also where the typing goes on)
-    writing: async () => { tt.flush(); return () => {}; },
+    writing: async (text) => {
+      const written = tt.writing(text);
+      return (version) => {
+        if (version !== null) written(async () => {
+          const [v] = await within(loc.versions([path]), 5000, path);
+          return !!v && "version" in v && v.version === version;
+        });
+      };
+    },
     ...(isBoard ? { live: true as const } : {}),
     state: () => {
       if (gone) return;
