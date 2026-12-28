@@ -116,6 +116,9 @@ function rows(p, other) {
     ["relay_token_hosts", { token_id: `rt${p.tag}`, host: p.relay, account_id: p.id }],
     ["relay_usage", { account_id: p.id, day: "2026-12-01", pipes: 1, bytes_up: 1, bytes_down: 1 }],
     ["host_drives", { volume: `${p.tag}-volume`, account_id: p.id, host: p.relay, grant_hash: hash("drive"), ...common }],
+    ["billing_accounts", { account_id: p.id, customer_id: `cus_${p.tag}`, subscription_id: `sub_${p.tag}`, created_at: s0, trial_at: s0, fence: g26(p, "fence") }],
+    ["billing_checkouts", { session_id: `cs_test_${p.tag}`, account_id: p.id, created_at: s0, expires_at: s0 + 1800 }],
+    ["billing_trial_cards", { fingerprint: `card${p.tag}`, account_id: p.id, at: s0 }],
     // (a plan of theirs; a class they hold and teach; their address and their hand in a class of the other's)
     ["grants", grant("plan", { valid_from: from, valid_until: until })], ["grants", grant("class", { seats: 5, valid_from: from, valid_until: until })],
     ["grant_classes", { grant_id: g26(p, "class"), term_ends_at: until, created_at: s0 }],
@@ -239,12 +242,16 @@ function complete(what, days) {
   // (a row of the other's that names the deleted one too, as a class list with their address, changes; nothing else does)
   for (const [t, l] of Object.entries(was)) for (const row of l) if (ofB(row) && !ofA(row) && !now[t].includes(row)) lost.push([t, row]);
   // (a host's saved folder, cut off from the account: its row goes once the store, which isn't here, has emptied it)
-  const purgedOnly = ["admin_view_targets", "admin_views", "grant_audit", "grant_class_events", "grant_classes", "grant_emails", "grant_instructors", "grants", "host_drives", "purges", "sync_accounts", "tombstones"];
+  const purgedOnly = ["admin_view_targets", "admin_views", "billing_closed", "billing_trial_cards", "grant_audit", "grant_class_events", "grant_classes", "grant_emails", "grant_instructors", "grants", "host_drives", "purges", "sync_accounts", "tombstones"];
   ok(left.length === 0, `${what}: something still names the deleted person`, left);
   ok(lost.length === 0, `${what}: the other person's rows changed`, lost);
   ok([...kept].every((t) => purgedOnly.includes(t)), `${what}: rows of the deleted account are left in a table that keeps none`, [...kept]);
   // (every table of both databases, whichever they are)
   ok(![world.env.SHARE_DB, world.env.FLEET_DB].some((d) => d.db.query("SELECT name FROM sqlite_master WHERE type = 'table'").all().some(({ name }) => J(d.db.query(`SELECT * FROM "${name}"`).values()).includes(A.id))), `${what}: the account's id is in no table`);
+  // (its customer is to be deleted at Stripe, and nobody else's; its card stays known, by hash)
+  const pays = (t) => world.env.SHARE_DB.db.query(`SELECT * FROM ${t}`).all();
+  ok(same(pays("billing_closed").map((r) => r.customer_id), [`cus_${A.tag}`]) && same(pays("billing_accounts").map((r) => r.customer_id), [`cus_${B.tag}`]), `${what}: its customer at Stripe is on the list to be deleted, the other's isn't`, pays("billing_closed"));
+  ok(pays("billing_trial_cards").some((r) => r.fingerprint === `card${A.tag}` && r.account_id === A.hash), `${what}: its card had its trial`, pays("billing_trial_cards"));
   // (its visit to the admin page stays in that log, under its hash)
   const visit = world.env.SHARE_DB.db.query("SELECT at, admin_id, view, detail FROM admin_views WHERE id = 12").all();
   ok(same(visit, [{ at: s0, admin_id: A.hash, view: "denied", detail: "not-admin" }]), `${what}: the admin page's log keeps its visit, by hash`, visit);

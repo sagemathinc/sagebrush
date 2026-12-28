@@ -1,0 +1,176 @@
+// What a customer has at Stripe, read from Stripe: the subscription, its charges, and warnings of fraud about them; and one
+// thing written there, a closed account's customer deleted.
+//
+// - The key is a restricted one (rk_...), never the Stripe account's secret key, and of this site's mode; every answer's
+//   mode must be the same.
+// - Ids are checked before they go into an address.  Every request names the version of the API whose answers are read
+//   here, follows no redirect, has a deadline, and reads at most 256 KiB.
+// - Amounts are whole cents, and US dollars; anything else is refused.
+// - "unavailable" (not reached, 5xx, 429, or our key refused) is never "invalid" (an answer that isn't what was asked
+//   for), nor the reverse: after the first one asks again later, and nothing is concluded about the customer from either.
+import { CHARGE, CUSTOMER } from "./events.ts";
+
+export type Fetch = (url: string, init?: RequestInit) => Promise<Response>;
+export interface StripeConfig {
+  /** rk_test_... or rk_live_... */
+  key: string;
+  live: boolean;
+}
+export const STRIPE_VERSION = "2024-06-20";
+export const ANSWER_MAX_BYTES = 256 * 1024;
+const DEADLINE_MS = 10_000;
+
+export class StripeError extends Error {
+  constructor(readonly kind: "invalid" | "unavailable", why: string) {
+    super(why);
+  }
+}
+const invalid = (why: string) => new StripeError("invalid", why);
+const unavailable = (why: string) => new StripeError("unavailable", why);
+export const SUBSCRIPTION = /^sub_[A-Za-z0-9]{1,251}$/;
+
+const STATUSES = ["active", "trialing", "past_due", "incomplete", "incomplete_expired", "unpaid", "canceled", "paused"] as const;
+export interface Subscription {
+  id: string;
+  customer: string;
+  status: (typeof STATUSES)[number];
+  /** seconds */
+  trialEnd: number | null;
+  periodStart: number;
+  periodEnd: number;
+  /** it ends with the time already paid for, or with the trial */
+  ending: boolean;
+}
+export interface Charge {
+  id: string;
+  at: number;
+  /** cents: what was really taken, and what of it was given back */
+  captured: number;
+  refunded: number;
+  disputed: boolean;
+  /** Stripe's fingerprint of the card and the country that issued it; null for another way to pay */
+  card: { fingerprint: string; country: string | null } | null;
+}
+
+type Obj = Record<string, unknown>;
+const obj = (v: unknown, what: string): Obj => {
+  if (v === null || typeof v !== "object" || Array.isArray(v)) throw invalid(`${what} is no object`);
+  return v as Obj;
+};
+/** A whole number from 0, as JSON gives it (one past 2^53 isn't safe, and refused). */
+const whole = (v: unknown, what: string): number => {
+  if (!Number.isSafeInteger(v) || (v as number) < 0) throw invalid(`${what} is no whole number`);
+  return v as number;
+};
+const yesNo = (v: unknown, what: string): boolean => {
+  if (typeof v !== "boolean") throw invalid(`${what} is neither true nor false`);
+  return v;
+};
+const id = (v: unknown, re: RegExp, what: string): string => {
+  const s = v !== null && typeof v === "object" ? (v as Obj).id : v;
+  if (typeof s !== "string" || !re.test(s)) throw invalid(`${what} is no id of its kind`);
+  return s;
+};
+
+export class Stripe {
+  readonly #c: StripeConfig;
+  readonly #fetch: Fetch;
+  constructor(c: StripeConfig, f: Fetch = (u, i) => fetch(u, i)) {
+    if (!new RegExp(`^rk_${c.live ? "live" : "test"}_[A-Za-z0-9]{10,247}$`).test(c.key ?? "")) throw new Error(`Stripe's key must be a restricted ${c.live ? "live" : "test"} key`);
+    this.#c = c;
+    this.#fetch = f;
+  }
+
+  async #get(path: string, object: string, method = "GET"): Promise<Obj> {
+    let r: Response, text = "";
+    try {
+      r = await this.#fetch("https://api.stripe.com/v1/" + path, { method, headers: { authorization: `Bearer ${this.#c.key}`, "stripe-version": STRIPE_VERSION }, redirect: "manual", signal: AbortSignal.timeout(DEADLINE_MS) });
+    } catch {
+      throw unavailable("Stripe wasn't reached");
+    }
+    if (r.status !== 200) {
+      await r.body?.cancel().catch(() => {});
+      // (our key refused is our fault, not an answer about the customer: said in the log, since asking again won't repair it)
+      if (r.status === 401 || r.status === 403) console.log(JSON.stringify({ code: "stripe_key_refused", status: r.status }));
+      throw [401, 403, 429].includes(r.status) || r.status >= 500 ? unavailable(`Stripe answered ${r.status}`) : invalid(`Stripe answered ${r.status}`);
+    }
+    try {
+      const dec = new TextDecoder("utf-8", { fatal: true });
+      let n = 0;
+      if (r.body) for await (const b of r.body as unknown as AsyncIterable<Uint8Array>) {
+        if ((n += b.length) > ANSWER_MAX_BYTES) throw invalid("a long answer");
+        text += dec.decode(b, { stream: true });
+      }
+      text += dec.decode();
+    } catch (e) {
+      throw e instanceof StripeError ? e : unavailable("the answer was cut off");
+    }
+    let v: unknown;
+    try { v = JSON.parse(text); } catch { throw invalid("the answer isn't JSON"); }
+    const o = obj(v, "the answer");
+    if (o.object !== object) throw invalid(`the answer is no ${object}`);
+    // (a list has no mode of its own: its entries have.  Nor has a customer that is deleted)
+    if (object !== "list" && !(object === "customer" && o.deleted === true)) this.#mode(o);
+    return o;
+  }
+  #mode(o: Obj): Obj {
+    if (o.livemode !== this.#c.live) throw invalid("the answer is of the other mode");
+    return o;
+  }
+  /** Every entry of a list of `object`, which must be there in one page: a part of it is no answer. */
+  async #list(path: string, object: string): Promise<Obj[]> {
+    const l = await this.#get(path, "list");
+    if (!Array.isArray(l.data) || l.has_more !== false) throw invalid("the list isn't whole");
+    return l.data.map((x) => {
+      const o = this.#mode(obj(x, "an entry"));
+      if (o.object !== object) throw invalid(`an entry is no ${object}`);
+      return o;
+    });
+  }
+
+  async subscription(sub: string): Promise<Subscription> {
+    const s = await this.#get("subscriptions/" + id(sub, SUBSCRIPTION, "the subscription"), "subscription");
+    if (id(s.id, SUBSCRIPTION, "the answer") !== sub) throw invalid("another subscription");
+    if (!(STATUSES as readonly unknown[]).includes(s.status)) throw invalid("a status we don't know");
+    return {
+      id: sub, customer: id(s.customer, CUSTOMER, "its customer"), status: s.status as Subscription["status"],
+      trialEnd: s.trial_end === null ? null : whole(s.trial_end, "the trial's end"),
+      periodStart: whole(s.current_period_start, "the period's start"), periodEnd: whole(s.current_period_end, "the period's end"),
+      ending: yesNo(s.cancel_at_period_end, "cancel_at_period_end") || (s.cancel_at !== null && s.cancel_at !== undefined),
+    };
+  }
+
+  /** What was really taken from the customer, the oldest first; attempts that took nothing are left out. */
+  async charges(customer: string): Promise<Charge[]> {
+    const l = await this.#list(`charges?limit=100&customer=${id(customer, CUSTOMER, "the customer")}`, "charge");
+    return l.filter((c) => c.status === "succeeded" && yesNo(c.captured, "captured")).map((c) => {
+      if (id(c.customer, CUSTOMER, "a charge's customer") !== customer) throw invalid("another customer's charge");
+      if (c.currency !== "usd") throw invalid("a charge that isn't in US dollars");
+      const card = (c.payment_method_details as { card?: { fingerprint?: unknown; country?: unknown } } | null)?.card;
+      return {
+        id: id(c.id, CHARGE, "a charge"), at: whole(c.created, "a charge's time"), captured: whole(c.amount_captured, "a charge's amount"), refunded: whole(c.amount_refunded, "a refund's amount"),
+        disputed: yesNo(c.disputed, "disputed"),
+        card: typeof card?.fingerprint === "string" && /^[A-Za-z0-9]{1,100}$/.test(card.fingerprint) ? { fingerprint: card.fingerprint, country: typeof card.country === "string" ? card.country : null } : null,
+      };
+    }).sort((a, b) => a.at - b.at || (a.id < b.id ? -1 : 1));
+  }
+
+  /** Deletes the customer: Stripe ends the subscription at once and lets nothing new be paid.  It returns once that is so,
+   * and may be asked again: a deleted customer is still answered for, as deleted. */
+  async deleteCustomer(customer: string): Promise<void> {
+    const path = "customers/" + id(customer, CUSTOMER, "the customer");
+    const gone = (o: Obj) => o.id === customer && o.deleted === true;
+    try {
+      if (gone(await this.#get(path, "customer", "DELETE"))) return;
+    } catch (e) {
+      if (!(e instanceof StripeError) || e.kind !== "invalid") throw e;
+      if (gone(await this.#get(path, "customer"))) return;
+    }
+    throw invalid("the customer isn't deleted");
+  }
+
+  /** Whether the card's bank has warned that this charge is a fraud. */
+  async warned(charge: string): Promise<boolean> {
+    return (await this.#list(`radar/early_fraud_warnings?limit=100&charge=${id(charge, CHARGE, "the charge")}`, "radar.early_fraud_warning")).length > 0;
+  }
+}
