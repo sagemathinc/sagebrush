@@ -437,8 +437,13 @@ refused("expn", 2**32, 1.)
 refused("ellipj", 1, .5, None)
 refused("eval_chebyt", [1, 10**9], 1.)
 refused("jn_zeros", 1, 10**9)
-refused("roots_legendre", 10**9)
-refused("roots_hermite", 10**9)
+# (no limit on the size of a rule but memory)
+for f in (sc.roots_hermitenorm, sc.roots_hermite):
+    try:
+        f(10**9)
+    except MemoryError:
+        continue
+    raise AssertionError(f.__name__)
 print("ok")
 `);
   assert.equal(out, "ok\n");
