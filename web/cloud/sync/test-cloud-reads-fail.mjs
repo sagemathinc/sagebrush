@@ -1,4 +1,4 @@
-// ci: web-sync.10 order=48
+// ci: web-sync.8 order=248
 // My files' sync (web/workspace/cloud-volume.ts) with each of its requests failing in turn, on the pinned Wasm core and its
 // stand-in: a read that failed is never taken for "no such file" or for an empty folder. For a first save, a save, a save of
 // a part, a removal, a restore, a pull with changes on both sides and one file changed on both: every request once, and every
