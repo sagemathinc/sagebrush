@@ -171,3 +171,24 @@ for f in (lambda: matrix(RR, 1, 1).augment(matrix(SR, 1, 30)), lambda: matrix(SR
   const out = execFileSync(process.execPath, [__dirname + "/../src/cli.js", "--sage", "-c", src], { encoding: "utf8" });
   assert.equal(out, "True []\nSagebrushMemoryError 1056 1024\nSagebrushMemoryError 1056 1024\n");
 });
+
+// The zeros of a product without terms, and the entries of a matrix over another ring, are made after their size is admitted.
+test("a change of ring and a product without terms are refused before an entry is made", () => {
+  const src = `
+import _sage_ffmat as fm
+real, Q = fm._heap_limit, QQ['s'].quotient(polygen(QQ, 's')^2)
+for R in (QQ[['t']], LaurentSeriesRing(QQ, 't'), GF(5)[['t']], Q, RIF):
+    A, v, M, N = zero_matrix(ZZ, 20, 20), vector(R, []), zero_matrix(ZZ, 0, 400), matrix(R, 0, 400)
+    for f in (lambda: A.change_ring(R).dimensions(), lambda: len(v*M), lambda: len(v*N)):
+        for limit in (real, lambda: 4096):
+            fm._heap_limit = limit
+            try:
+                print(f(), end=" ")
+            except MemoryError as e:
+                print(type(e).__name__, end=" ")
+        fm._heap_limit = real
+    print()
+`;
+  const out = execFileSync(process.execPath, [__dirname + "/../src/cli.js", "--sage", "-c", src], { encoding: "utf8" });
+  assert.equal(out, "(20, 20) SagebrushMemoryError 400 SagebrushMemoryError 400 SagebrushMemoryError \n".repeat(5));
+});

@@ -1949,9 +1949,10 @@ are in `sage-tests/test_matrix_entries_meet.deviations.md`.
 | Input | Sage 10.10 | Sagebrush | Why Sagebrush's is right |
 |---|---|---|---|
 | `A = matrix(RIF, [[1, 2], [3, 4]]); A.row_space() == (2*A).row_space()` | `False` | `True` | Both are the whole plane: the determinant isn't 0. |
+| `A = matrix(RIF, [[3, 1]]); A.row_space() == A.row_space()` | `False` | `True` | The two have the same basis, `(1, 0.3333333333333334?)`. |
 | `matrix([[QQ[['t']].gen(), 1]]).row_space()` | the module of `(t, 1)` | `NotImplementedError` | Only spaces over a field are computed yet. |
 
-Pinned by `sage-tests/test_matrix_entries_meet.sage`.
+Pinned by `sage-tests/test_matrix_entries_meet.sage` and `test_matrix_entries_constants.sage`.
 
 ## Matrices beside each other are over the ring where their two rings meet
 

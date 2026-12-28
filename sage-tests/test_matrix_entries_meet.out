@@ -3785,6 +3785,7 @@ in RIF full QQb | TTTTFFF
 in RIF full Gz | FFFFFFF
 in RIF full G5t | FFFFFFF
 in RIF full G5U | FFFFFFF
+in RIF full RIF | TTTTTT
 in RIF full NF | TTTTFFFF
 in RIF full NF2 | TTTTFFFF
 in RIF full F | TTTTFFFF
@@ -3812,7 +3813,6 @@ in RIF k3 QQb | TFFFFFF
 in RIF k3 Gz | FFFFFFF
 in RIF k3 G5t | FFFFFFF
 in RIF k3 G5U | FFFFFFF
-in RIF k3 RIF | TFFFFF
 in RIF k3 NF | TFFFFFFF
 in RIF k3 NF2 | TFFFFFFF
 in RIF k3 F | TFFFFFFF

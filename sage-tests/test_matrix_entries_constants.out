@@ -1,0 +1,724 @@
+U3 SR | [1/3, 2/7] True True
+U2 RR | [2.00000000000000, -3.00000000000000, 0.000000000000000, 1.00000000000000] True True
+U2 R100 | [2.0000000000000000000000000000, -3.0000000000000000000000000000, 0.00000000000000000000000000000, 1.0000000000000000000000000000] True True
+U2 CC | [2.00000000000000, -3.00000000000000, 0.000000000000000, 1.00000000000000] True True
+U2 RIF | [2, -3, 0, 1] True True
+U2 Qxy | [2, -3, 0, 1] True True
+U3 Qxy | [1/3, 2/7] True True
+U2 Qst | [2, -3, 0, 1] True True
+U3 Qst | [1/3, 2/7] True True
+U2 Zxy | [2, -3, 0, 1] True True
+U3 Zxy | refused
+U2 Fxy | [2, -3, 0, 1] True True
+U3 Fxy | [1/3, 2/7] True True
+U2 Fx | [2, -3, 0, 1] True True
+U3 Fx | [1/3, 2/7] True True
+U2 Qx | [2, -3, 0, 1] True True
+U3 Qx | [1/3, 2/7] True True
+U2 Rx | [2.00000000000000, -3.00000000000000, 0, 1.00000000000000] True True
+U3 Rx | [0.333333333333333, 0.285714285714286] True True
+U2 Sx | [2, -3, 0, 1] True True
+U3 Sx | [1/3, 2/7] True True
+U2 QQ | refused
+U3 QQ | refused
+U2 ZZ | refused
+U3 ZZ | refused
+U2 RDF | refused
+U3 RDF | refused
+U2 AA | refused
+U3 AA | refused
+U2 GF7 | refused
+U3 GF7 | refused
+U2 K7 | refused
+U3 K7 | refused
+U2 U | [2, -3, 0, 1] True True
+U3 U | [1/3, 2/7] True True
+U2 L | [2, -3, 0, 1] True True
+U3 L | [1/3, 2/7] True True
+UZ2 RR | [2.00000000000000, -3.00000000000000, 0.000000000000000, 1.00000000000000] True True
+UZ2 R100 | [2.0000000000000000000000000000, -3.0000000000000000000000000000, 0.00000000000000000000000000000, 1.0000000000000000000000000000] True True
+UZ2 CC | [2.00000000000000, -3.00000000000000, 0.000000000000000, 1.00000000000000] True True
+UZ2 RIF | [2, -3, 0, 1] True True
+UZ2 Qxy | [2, -3, 0, 1] True True
+UZ2 Qst | [2, -3, 0, 1] True True
+UZ2 Zxy | [2, -3, 0, 1] True True
+UZ2 Fxy | [2, -3, 0, 1] True True
+UZ2 Fx | [2, -3, 0, 1] True True
+UZ2 Qx | [2, -3, 0, 1] True True
+UZ2 Rx | [2.00000000000000, -3.00000000000000, 0, 1.00000000000000] True True
+UZ2 Sx | [2, -3, 0, 1] True True
+UZ2 QQ | refused
+UZ2 ZZ | refused
+UZ2 RDF | refused
+UZ2 AA | refused
+UZ2 GF7 | refused
+UZ2 K7 | refused
+UZ2 U | [2, -3, 0, 1] True True
+UZ2 L | [2, -3, 0, 1] True True
+L2 SR | [2, -3, 0, 1] True True
+L3 SR | [1/3, 2/7] True True
+L2 RR | [2.00000000000000, -3.00000000000000, 0.000000000000000, 1.00000000000000] True True
+L2 R100 | [2.0000000000000000000000000000, -3.0000000000000000000000000000, 0.00000000000000000000000000000, 1.0000000000000000000000000000] True True
+L2 CC | [2.00000000000000, -3.00000000000000, 0.000000000000000, 1.00000000000000] True True
+L2 RIF | [2, -3, 0, 1] True True
+L2 Qxy | [2, -3, 0, 1] True True
+L3 Qxy | [1/3, 2/7] True True
+L2 Qst | [2, -3, 0, 1] True True
+L3 Qst | [1/3, 2/7] True True
+L2 Zxy | [2, -3, 0, 1] True True
+L3 Zxy | refused
+L2 Fxy | [2, -3, 0, 1] True True
+L3 Fxy | [1/3, 2/7] True True
+L2 Fx | [2, -3, 0, 1] True True
+L3 Fx | [1/3, 2/7] True True
+L2 Qx | refused
+L3 Qx | refused
+L2 Rx | [2.00000000000000, -3.00000000000000, 0, 1.00000000000000] True True
+L3 Rx | [0.333333333333333, 0.285714285714286] True True
+L2 Sx | [2, -3, 0, 1] True True
+L2 QQ | refused
+L3 QQ | refused
+L2 ZZ | refused
+L3 ZZ | refused
+L2 RDF | refused
+L3 RDF | refused
+L2 AA | refused
+L3 AA | refused
+L2 GF7 | refused
+L3 GF7 | refused
+L2 K7 | refused
+L3 K7 | refused
+L2 U | refused
+L3 U | refused
+L2 L | [2, -3, 0, 1] True True
+L3 L | [1/3, 2/7] True True
+W2 SR | [2, -3, 0, 1] True True
+W3 SR | [1/3, 2/7] True True
+W2 RR | [2.00000000000000, -3.00000000000000, 0.000000000000000, 1.00000000000000] True True
+W2 R100 | [2.0000000000000000000000000000, -3.0000000000000000000000000000, 0.00000000000000000000000000000, 1.0000000000000000000000000000] True True
+W2 CC | [2.00000000000000, -3.00000000000000, 0.000000000000000, 1.00000000000000] True True
+W2 RIF | [2, -3, 0, 1] True True
+W2 Qxy | [2, -3, 0, 1] True True
+W3 Qxy | [1/3, 2/7] True True
+W2 Qst | [2, -3, 0, 1] True True
+W3 Qst | [1/3, 2/7] True True
+W2 Zxy | [2, -3, 0, 1] True True
+W3 Zxy | refused
+W2 Fxy | [2, -3, 0, 1] True True
+W3 Fxy | [1/3, 2/7] True True
+W2 Fx | refused
+W3 Fx | refused
+W2 Qx | refused
+W3 Qx | refused
+W2 Rx | [2.00000000000000, -3.00000000000000, 0, 1.00000000000000] True True
+W3 Rx | [0.333333333333333, 0.285714285714286] True True
+W2 Sx | [2, -3, 0, 1] True True
+W2 QQ | refused
+W3 QQ | refused
+W2 ZZ | refused
+W3 ZZ | refused
+W2 RDF | refused
+W3 RDF | refused
+W2 AA | refused
+W3 AA | refused
+W3 GF7 | refused
+W2 K7 | refused
+W3 K7 | refused
+W2 U | refused
+W3 U | refused
+W2 L | refused
+W3 L | refused
+I2 SR | [2, -3, 0, 1] True True
+I3 SR | [1/3, 2/7] True True
+I2 RR | [2.00000000000000, -3.00000000000000, 0.000000000000000, 1.00000000000000] True True
+I2 R100 | [2.0000000000000000000000000000, -3.0000000000000000000000000000, 0.00000000000000000000000000000, 1.0000000000000000000000000000] True True
+I2 CC | [2.00000000000000, -3.00000000000000, 0.000000000000000, 1.00000000000000] True True
+I2 RIF | [2, -3, 0, 1] True True
+I2 Qxy | [2, -3, 0, 1] True True
+I3 Qxy | [1/3, 2/7] True True
+I2 Qst | [2, -3, 0, 1] True True
+I3 Qst | [1/3, 2/7] True True
+I2 Zxy | [2, -3, 0, 1] True True
+I3 Zxy | refused
+I2 Fxy | [2, -3, 0, 1] True True
+I3 Fxy | [1/3, 2/7] True True
+I2 Fx | refused
+I3 Fx | refused
+I2 Qx | refused
+I3 Qx | refused
+I2 Rx | [2.00000000000000, -3.00000000000000, 0, 1.00000000000000] True True
+I3 Rx | [0.333333333333333, 0.285714285714286] True True
+I2 Sx | [2, -3, 0, 1] True True
+I2 QQ | refused
+I3 QQ | refused
+I2 ZZ | refused
+I3 ZZ | refused
+I2 RDF | refused
+I3 RDF | refused
+I2 AA | refused
+I3 AA | refused
+I3 GF7 | refused
+I2 K7 | refused
+I3 K7 | refused
+I2 U | refused
+I3 U | refused
+I2 L | refused
+I3 L | refused
+J2 SR | [2, -3, 0, 1] True True
+J2 RR | [2.00000000000000, -3.00000000000000, 0.000000000000000, 1.00000000000000] True True
+J2 R100 | [2.0000000000000000000000000000, -3.0000000000000000000000000000, 0.00000000000000000000000000000, 1.0000000000000000000000000000] True True
+J2 CC | [2.00000000000000, -3.00000000000000, 0.000000000000000, 1.00000000000000] True True
+J2 RIF | [2, -3, 0, 1] True True
+J2 Qxy | [2, -3, 0, 1] True True
+J2 Qst | [2, -3, 0, 1] True True
+J2 Zxy | [2, -3, 0, 1] True True
+J2 Fxy | [2, -3, 0, 1] True True
+J2 Fx | refused
+J2 Qx | refused
+J2 Rx | [2.00000000000000, -3.00000000000000, 0, 1.00000000000000] True True
+J2 Sx | [2, -3, 0, 1] True True
+J2 QQ | refused
+J2 ZZ | refused
+J2 RDF | refused
+J2 AA | refused
+J2 K7 | refused
+J2 U | refused
+J2 L | refused
+K2 RR | refused
+K3 RR | refused
+K2 R100 | refused
+K3 R100 | refused
+K2 CC | refused
+K3 CC | refused
+K2 RIF | refused
+K3 RIF | refused
+K2 Qxy | [2, -3, 0, 1] True True
+K3 Qxy | [1/3, 2/7] True True
+K2 Qst | [2, -3, 0, 1] True True
+K3 Qst | [1/3, 2/7] True True
+K2 Zxy | [2, 15622, 0, 1] True True
+K3 Zxy | [10417, 11161] True True
+K2 Fxy | [2, -3, 0, 1] True True
+K3 Fxy | [1/3, 2/7] True True
+K2 Fx | [2, -3, 0, 1] True True
+K3 Fx | [1/3, 2/7] True True
+K2 Qx | [2, -3, 0, 1] True True
+K3 Qx | [1/3, 2/7] True True
+K2 Rx | refused
+K3 Rx | refused
+K2 Sx | refused
+K3 Sx | refused
+K2 QQ | [2, -3, 0, 1] True True
+K3 QQ | [1/3, 2/7] True True
+K2 ZZ | [2, 15622, 0, 1] True True
+K3 ZZ | [10417, 11161] True True
+K2 RDF | refused
+K3 RDF | refused
+K2 AA | refused
+K3 AA | refused
+K2 GF7 | [2, 5, 0, 1] True True
+K3 GF7 | [1, 3] True True
+K2 K7 | [2, -3, 0, 1] True True
+K3 K7 | [1/3, 2/7] True True
+K2 U | [2, -3, 0, 1] True True
+K3 U | [1/3, 2/7] True True
+K2 L | [2, -3, 0, 1] True True
+K3 L | [1/3, 2/7] True True
+Zp2 RR | refused
+Zp3 RR | refused
+Zp2 R100 | refused
+Zp3 R100 | refused
+Zp2 CC | refused
+Zp3 CC | refused
+Zp2 RIF | refused
+Zp3 RIF | refused
+Zp2 Qxy | [2, -3, 0, 1] True True
+Zp3 Qxy | [1/3, 2/7] True True
+Zp2 Qst | [2, -3, 0, 1] True True
+Zp3 Qst | [1/3, 2/7] True True
+Zp2 Zxy | [2, 15622, 0, 1] True True
+Zp3 Zxy | [10417, 11161] True True
+Zp2 Fxy | [2, -3, 0, 1] True True
+Zp3 Fxy | [1/3, 2/7] True True
+Zp2 Fx | [2, -3, 0, 1] True True
+Zp3 Fx | [1/3, 2/7] True True
+Zp2 Qx | [2, -3, 0, 1] True True
+Zp3 Qx | [1/3, 2/7] True True
+Zp2 Rx | refused
+Zp3 Rx | refused
+Zp2 Sx | refused
+Zp3 Sx | refused
+Zp2 QQ | [2, -3, 0, 1] True True
+Zp3 QQ | [1/3, 2/7] True True
+Zp2 ZZ | [2, 15622, 0, 1] True True
+Zp3 ZZ | [10417, 11161] True True
+Zp2 RDF | refused
+Zp3 RDF | refused
+Zp2 AA | refused
+Zp3 AA | refused
+Zp2 GF7 | [2, 5, 0, 1] True True
+Zp3 GF7 | [1, 3] True True
+Zp2 K7 | [2, -3, 0, 1] True True
+Zp3 K7 | [1/3, 2/7] True True
+Zp2 U | [2, -3, 0, 1] True True
+Zp3 U | [1/3, 2/7] True True
+Zp2 L | [2, -3, 0, 1] True True
+Zp3 L | [1/3, 2/7] True True
+U gen RR | refused
+U gen R100 | refused
+U gen CC | refused
+U gen RIF | refused
+U gen Qxy | refused
+U gen Zxy | refused
+U gen Fxy | refused
+U gen Fx | [x, 1] True True
+UZ gen RR | refused
+UZ gen R100 | refused
+UZ gen CC | refused
+UZ gen RIF | refused
+UZ gen Qxy | refused
+UZ gen Zxy | refused
+UZ gen Fxy | refused
+UZ gen Fx | [x, 1] True True
+L gen RR | refused
+L gen R100 | refused
+L gen CC | refused
+L gen RIF | refused
+L gen Qxy | refused
+L gen Qst | refused
+L gen Zxy | refused
+L gen Fxy | refused
+L gen Fx | [x, 1] True True
+W gen RR | refused
+W gen R100 | refused
+W gen CC | refused
+W gen RIF | refused
+W gen Qxy | refused
+W gen Qst | refused
+W gen Zxy | refused
+W gen Fxy | refused
+W gen Fx | refused
+I gen RR | refused
+I gen R100 | refused
+I gen CC | refused
+I gen RIF | refused
+I gen Qxy | refused
+I gen Qst | refused
+I gen Zxy | refused
+I gen Fxy | refused
+I gen Fx | refused
+J gen RR | refused
+J gen R100 | refused
+J gen CC | refused
+J gen RIF | refused
+J gen Qxy | refused
+J gen Qst | refused
+J gen Zxy | refused
+J gen Fxy | refused
+J gen Fx | refused
+lines RR | [1.00000000000000|2.00000000000000]/[----------------+----------------]/[3.00000000000000|4.00000000000000]
+lines R100 | [1.0000000000000000000000000000|2.0000000000000000000000000000]/[------------------------------+------------------------------]/[3.0000000000000000000000000000|4.0000000000000000000000000000]
+lines CC | [1.00000000000000|2.00000000000000]/[----------------+----------------]/[3.00000000000000|4.00000000000000]
+lines RIF | [1|2]/[-+-]/[3|4]
+lines Qxy | [1|2]/[-+-]/[3|4]
+lines Qst | [1|2]/[-+-]/[3|4]
+lines Zxy | [1|2]/[-+-]/[3|4]
+lines Fxy | [1|2]/[-+-]/[3|4]
+class A A 0 | [0] [0]
+class A A 1 | [2] [2]
+class A A 2 | [2] [2]
+class A A 3 | [h + 1] [h + 1]
+class A B 0 | [0] [0]
+class A B 1 | [2] [2]
+class A B 2 | [2] [2]
+class A B 3 | [h + 1] [h + 1]
+class A Z 0 | [0] [0]
+class A Z 1 | [2] [2]
+class A Z 2 | [2] [2]
+class A Z 3 | [h + 1] [h + 1]
+class A Q 0 | refused
+class A Q 1 | refused
+class A Q 2 | refused
+class A Q 3 | refused
+class A 7 0 | refused
+class A 7 1 | refused
+class A 7 2 | refused
+class A 7 3 | refused
+class A C 0 | [0] [0]
+class A C 1 | [2] [2]
+class A C 2 | [2] [2]
+class A C 3 | [h + 1] [h + 1]
+class A D 0 | refused
+class A D 1 | refused
+class A D 2 | refused
+class A D 3 | refused
+class B A 0 | [0] [0]
+class B A 1 | [2] [2]
+class B A 2 | [2] [2]
+class B A 3 | [h + 1] [h + 1]
+class B B 0 | [0] [0]
+class B B 1 | [2] [2]
+class B B 2 | [2] [2]
+class B B 3 | [h + 1] [h + 1]
+class B Z 0 | [0] [0]
+class B Z 1 | [2] [2]
+class B Z 2 | [2] [2]
+class B Z 3 | [h + 1] [h + 1]
+class B Q 0 | refused
+class B Q 1 | refused
+class B Q 2 | refused
+class B Q 3 | refused
+class B 7 0 | refused
+class B 7 1 | refused
+class B 7 2 | refused
+class B 7 3 | refused
+class B C 0 | [0] [0]
+class B C 1 | [2] [2]
+class B C 2 | [2] [2]
+class B C 3 | [h + 1] [h + 1]
+class B D 0 | refused
+class B D 1 | refused
+class B D 2 | refused
+class B D 3 | refused
+class Z A 0 | [0] [0]
+class Z A 1 | [2] [2]
+class Z A 2 | [2] [2]
+class Z A 3 | [h + 1] [h + 1]
+class Z B 0 | [0] [0]
+class Z B 1 | [2] [2]
+class Z B 2 | [2] [2]
+class Z B 3 | [h + 1] [h + 1]
+class Z Z 0 | [0] [0]
+class Z Z 1 | [2] [2]
+class Z Z 2 | [7] [7]
+class Z Z 3 | [h + 1] [h + 1]
+class Z Q 0 | [0] [0]
+class Z Q 1 | [2] [2]
+class Z Q 2 | [7] [7]
+class Z Q 3 | [h + 1] [h + 1]
+class Z 7 0 | [0] [0]
+class Z 7 1 | [2] [2]
+class Z 7 2 | [0] [0]
+class Z 7 3 | [h + 1] [h + 1]
+class Z C 0 | [0] [0]
+class Z C 1 | [2] [2]
+class Z C 2 | [2] [2]
+class Z C 3 | [h + 1] [h + 1]
+class Z D 0 | refused
+class Z D 1 | refused
+class Z D 2 | refused
+class Z D 3 | refused
+class Q A 0 | refused
+class Q A 1 | refused
+class Q A 2 | refused
+class Q A 3 | refused
+class Q B 0 | refused
+class Q B 1 | refused
+class Q B 2 | refused
+class Q B 3 | refused
+class Q Z 0 | [0] [0]
+class Q Z 1 | [2] [2]
+class Q Z 2 | [7] [7]
+class Q Z 3 | [h + 1] [h + 1]
+class Q Q 0 | [0] [0]
+class Q Q 1 | [2] [2]
+class Q Q 2 | [7] [7]
+class Q Q 3 | [h + 1] [h + 1]
+class Q 7 0 | refused
+class Q 7 1 | refused
+class Q 7 2 | refused
+class Q 7 3 | refused
+class Q C 0 | refused
+class Q C 1 | refused
+class Q C 2 | refused
+class Q C 3 | refused
+class Q D 0 | refused
+class Q D 1 | refused
+class Q D 2 | refused
+class Q D 3 | refused
+class 7 A 0 | refused
+class 7 A 1 | refused
+class 7 A 2 | refused
+class 7 A 3 | refused
+class 7 B 0 | refused
+class 7 B 1 | refused
+class 7 B 2 | refused
+class 7 B 3 | refused
+class 7 Z 0 | [0] [0]
+class 7 Z 1 | [2] [2]
+class 7 Z 2 | [0] [0]
+class 7 Z 3 | [h + 1] [h + 1]
+class 7 Q 0 | refused
+class 7 Q 1 | refused
+class 7 Q 2 | refused
+class 7 Q 3 | refused
+class 7 7 0 | [0] [0]
+class 7 7 1 | [2] [2]
+class 7 7 2 | [0] [0]
+class 7 7 3 | [h + 1] [h + 1]
+class 7 C 0 | refused
+class 7 C 1 | refused
+class 7 C 2 | refused
+class 7 C 3 | refused
+class 7 D 0 | refused
+class 7 D 1 | refused
+class 7 D 2 | refused
+class 7 D 3 | refused
+class C A 0 | [0] [0]
+class C A 1 | [2] [2]
+class C A 2 | [2] [2]
+class C A 3 | [h + 1] [h + 1]
+class C B 0 | [0] [0]
+class C B 1 | [2] [2]
+class C B 2 | [2] [2]
+class C B 3 | [h + 1] [h + 1]
+class C Z 0 | [0] [0]
+class C Z 1 | [2] [2]
+class C Z 2 | [2] [2]
+class C Z 3 | [h + 1] [h + 1]
+class C Q 0 | refused
+class C Q 1 | refused
+class C Q 2 | refused
+class C Q 3 | refused
+class C 7 0 | refused
+class C 7 1 | refused
+class C 7 2 | refused
+class C 7 3 | refused
+class C C 0 | [0] [0]
+class C C 1 | [2] [2]
+class C C 2 | [2] [2]
+class C C 3 | [h + 1] [h + 1]
+class C D 0 | refused
+class C D 1 | refused
+class C D 2 | refused
+class C D 3 | refused
+class D A 0 | refused
+class D A 1 | refused
+class D A 2 | refused
+class D A 3 | refused
+class D B 0 | refused
+class D B 1 | refused
+class D B 2 | refused
+class D B 3 | refused
+class D Z 0 | refused
+class D Z 1 | refused
+class D Z 2 | refused
+class D Z 3 | refused
+class D Q 0 | refused
+class D Q 1 | refused
+class D Q 2 | refused
+class D Q 3 | refused
+class D 7 0 | refused
+class D 7 1 | refused
+class D 7 2 | refused
+class D 7 3 | refused
+class D C 0 | refused
+class D C 1 | refused
+class D C 2 | refused
+class D C 3 | refused
+class D D 0 | [0] [0]
+class D D 1 | [2] [2]
+class D D 2 | [2] [2]
+class D D 3 | [h + 1] [h + 1]
+53 a kernel V==V | True
+53 a kernel basis | [True, True, True]
+53 a kernel twice | [True, True, True]
+53 a kernel sum | True
+53 a kernel zero | True
+53 a kernel off | [False, False, False]
+53 a row V==V | True
+53 a row basis | [True]
+53 a row twice | [True]
+53 a row sum | True
+53 a row zero | True
+53 a row off | [False]
+53 b kernel V==V | True
+53 b kernel basis | [True]
+53 b kernel twice | [True]
+53 b kernel sum | True
+53 b kernel zero | True
+53 b kernel off | [False]
+53 b row basis | [True, True]
+53 b row twice | [True, True]
+53 b row sum | True
+53 b row zero | True
+53 c kernel V==V | True
+53 c kernel basis | [True, True]
+53 c kernel twice | [True, True]
+53 c kernel sum | True
+53 c kernel zero | True
+53 c kernel off | [False, False]
+53 c row basis | [True]
+53 c row twice | [True]
+53 c row sum | True
+53 c row zero | True
+53 c row off | [False]
+53 d kernel V==V | True
+53 d kernel basis | [True, True]
+53 d kernel twice | [True, True]
+53 d kernel sum | True
+53 d kernel zero | True
+53 d kernel off | [False, False]
+53 d row basis | [True]
+53 d row twice | [True]
+53 d row sum | True
+53 d row zero | True
+53 d row off | [False]
+53 f kernel V==V | True
+53 f kernel basis | [True]
+53 f kernel twice | [True]
+53 f kernel sum | True
+53 f kernel zero | True
+53 f kernel off | [False]
+53 f row basis | [True, True]
+53 f row twice | [True, True]
+53 f row sum | True
+53 f row zero | True
+53 f row off | [False, False]
+53 g kernel V==V | True
+53 g kernel basis | [True, True, True]
+53 g kernel twice | [True, True, True]
+53 g kernel sum | True
+53 g kernel zero | True
+53 g kernel off | [True, True, True]
+53 g row V==V | True
+53 g row basis | []
+53 g row twice | []
+53 g row sum | refused
+53 g row zero | True
+53 g row off | []
+53 h kernel V==V | True
+53 h kernel basis | [True, True]
+53 h kernel twice | [True, True]
+53 h kernel sum | True
+53 h kernel zero | True
+53 h kernel off | [False, False]
+53 h row basis | [True, True]
+53 h row twice | [True, True]
+53 h row sum | True
+53 h row zero | True
+53 h row off | [False, False]
+53 i kernel V==V | True
+53 i kernel basis | [True]
+53 i kernel twice | [True]
+53 i kernel sum | True
+53 i kernel zero | True
+53 i kernel off | [False]
+53 i row V==V | True
+53 i row basis | [True]
+53 i row twice | [True]
+53 i row sum | True
+53 i row zero | True
+53 i row off | [False]
+53 j kernel V==V | True
+53 j kernel basis | [True]
+53 j kernel twice | [True]
+53 j kernel sum | True
+53 j kernel zero | True
+53 j kernel off | [False]
+53 j row basis | [True]
+53 j row twice | [True]
+53 j row sum | True
+53 j row zero | True
+53 j row off | [False]
+100 a kernel V==V | True
+100 a kernel basis | [True, True, True]
+100 a kernel twice | [True, True, True]
+100 a kernel sum | True
+100 a kernel zero | True
+100 a kernel off | [False, False, False]
+100 a row V==V | True
+100 a row basis | [True]
+100 a row twice | [True]
+100 a row sum | True
+100 a row zero | True
+100 a row off | [False]
+100 b kernel V==V | True
+100 b kernel basis | [True]
+100 b kernel twice | [True]
+100 b kernel sum | True
+100 b kernel zero | True
+100 b kernel off | [False]
+100 b row basis | [True, True]
+100 b row twice | [True, True]
+100 b row sum | True
+100 b row zero | True
+100 c kernel V==V | True
+100 c kernel basis | [True, True]
+100 c kernel twice | [True, True]
+100 c kernel sum | True
+100 c kernel zero | True
+100 c kernel off | [False, False]
+100 c row basis | [True]
+100 c row twice | [True]
+100 c row sum | True
+100 c row zero | True
+100 c row off | [False]
+100 d kernel V==V | True
+100 d kernel basis | [True, True]
+100 d kernel twice | [True, True]
+100 d kernel sum | True
+100 d kernel zero | True
+100 d kernel off | [False, False]
+100 d row basis | [True]
+100 d row twice | [True]
+100 d row sum | True
+100 d row zero | True
+100 d row off | [False]
+100 f kernel V==V | True
+100 f kernel basis | [True]
+100 f kernel twice | [True]
+100 f kernel sum | True
+100 f kernel zero | True
+100 f kernel off | [False]
+100 f row basis | [True, True]
+100 f row twice | [True, True]
+100 f row sum | True
+100 f row zero | True
+100 f row off | [False, False]
+100 g kernel V==V | True
+100 g kernel basis | [True, True, True]
+100 g kernel twice | [True, True, True]
+100 g kernel sum | True
+100 g kernel zero | True
+100 g kernel off | [True, True, True]
+100 g row V==V | True
+100 g row basis | []
+100 g row twice | []
+100 g row sum | refused
+100 g row zero | True
+100 g row off | []
+100 h kernel V==V | True
+100 h kernel basis | [True, True]
+100 h kernel twice | [True, True]
+100 h kernel sum | True
+100 h kernel zero | True
+100 h kernel off | [False, False]
+100 h row basis | [True, True]
+100 h row twice | [True, True]
+100 h row sum | True
+100 h row zero | True
+100 h row off | [False, False]
+100 i kernel V==V | True
+100 i kernel basis | [True]
+100 i kernel twice | [True]
+100 i kernel sum | True
+100 i kernel zero | True
+100 i kernel off | [False]
+100 i row V==V | True
+100 i row basis | [True]
+100 i row twice | [True]
+100 i row sum | True
+100 i row zero | True
+100 i row off | [False]
+100 j kernel V==V | True
+100 j kernel basis | [True]
+100 j kernel twice | [True]
+100 j kernel sum | True
+100 j kernel zero | True
+100 j kernel off | [False]
+100 j row basis | [True]
+100 j row twice | [True]
+100 j row sum | True
+100 j row zero | True
+100 j row off | [False]

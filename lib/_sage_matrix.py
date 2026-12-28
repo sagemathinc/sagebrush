@@ -1149,6 +1149,7 @@ class Vector(_FixedLength):
             if len(self) != other.nrows():
                 raise TypeError("unsupported operand parent(s) for *: '%s' and '%s'" % (self.parent(), other.parent()))
             if not len(self) and (R := _entries().empty_product_ring(self, other)) is not None:
+                _ffmat()._admit_size(R, 1, other.ncols())
                 return _sa().vector(R, [0] * other.ncols())
             held = _any_held(self, other)
             if held:
@@ -2965,11 +2966,24 @@ class Matrix:
             ([1 2], Power Series Ring in q over Finite Field of size 5)
             sage: q = GF(5)[['q']].gen(); matrix([[5, 0], [0, q]]).change_ring(ZZ[['q']]).trace()
             q
+            sage: M = matrix(QQ, [[2, -3]]).change_ring(QQ['s'].quotient(polygen(QQ, 's')^2)); M.change_ring(SR), M.change_ring(RR['x'])
+            ([ 2 -3], [ 2.00000000000000 -3.00000000000000])
+            sage: matrix(Qp(5, 6), [[2, 1/3]]).change_ring(QQ['x', 'y'])
+            [  2 1/3]
         """
         if self._base is _sa().SR and self._poly is None:
             # (the numbers of a matrix that tells no ring first go to the ring of its entries, as in a join)
             import _sage_join
             self = _sage_join.met(self)
+        if (R is _sa().SR or _ffmat()._symbolic_several(R) or type(_ffmat()._numerators(R)).__name__ in ("_RealField", "RealField_", "ComplexField_", "RealIntervalField_", "MPolynomialRing_", "PolynomialRingInexact")) and (
+                self._base is _sa().SR and type(self._held()).__name__ in ("SeriesRing_", "QuotientRing_")):
+            # (constants of series or of classes go into R as the rational numbers they are; QQ and RDF take none, as in Sage)
+            import _sage_matrix_sr
+            A = _sage_matrix_sr.over_constants(self, self._held())
+            if A is not None and A.base_ring() is _sa().QQ and all(isinstance(_sage_matrix_sr._constant(x), (int, _F)) for r in self._rows for x in r):
+                A = A.change_ring(R)
+                A._subdiv = self._subdiv
+                return A
         if getattr(R, "_is_generic_field", False) or _sa_ff_base(R):
             return matrix(R, self.nrows(), self.ncols(), [x if self._poly is None else R(_mp()._constant(x)) for r in self._rows for x in r])
         if R is _sa().SR:
@@ -2978,11 +2992,6 @@ class Matrix:
                 raise TypeError("no conversion of %r to %r" % (self._poly, R))
             return Matrix(R, _inferred_rows(R, self._rows), self.ncols())
         if _ffmat()._poly_ring(R) or type(R).__name__ in ("MPolynomialRing_", "_FractionField"):
-            if type(R).__name__ == "MPolynomialRing_" and R.base_ring() is _sa().QQ and type(self._held()).__name__ == "QuotientRing_":
-                import _sage_matrix_sr
-                A = _sage_matrix_sr.over_constants(self, self._held())
-                if A is not None:
-                    return A.change_ring(R)
             if self._base is _sa().SR and self._poly is None:
                 self = _loose_matrix([[_sr_rational(x) for x in r] for r in self._rows], self.ncols())
             return _in_ring(R, Matrix(self._base, [list(r) for r in self._rows], self.ncols()) if self._poly is R else self)
@@ -5700,6 +5709,8 @@ class SeriesVector(Vector):
             if other.nrows() != len(self):
                 raise TypeError("unsupported operand parent(s) for *: '%r' and '%r'" % (self.parent(), other.parent()))
             R = self._ring
+            if not len(self):
+                _ffmat()._admit_size(R, 1, other.ncols())
             rows = self._matrix_entries(other)
             out = []
             for j in range(other.ncols()):
@@ -6954,14 +6965,18 @@ def matrix(*args, **kwds):
     pb = _padic_base_of(rows)
     if pb is not None:
         # p-adic entries: a matrix over their ring (matrix(2, 2, [K(1), ...]));
-        # over ZZ or QQ they are refused (Sage converts them by lifting)
+        # over ZZ or QQ, or polynomials over them, the numbers that the digits give, as Sage reads them
         import _sage_padic
         if base is None:
             return _sage_padic.padic_matrix(pb, rows)
-        if base is not sa.ZZ and base is not sa.QQ:
+        N = _sage_ffmat._numerators(base)
+        if base is sa.ZZ or base is sa.QQ:
+            into = lambda x: _exact_in(base, x)
+        elif type(N).__name__ in ("PolynomialRing_", "MPolynomialRing_", "SeriesRing_") and N.base_ring() in (sa.ZZ, sa.QQ):
+            into = base
+        else:
             raise NotImplementedError("matrices over %r with p-adic entries are not available in sagebrush yet" % (base,))
-        # (the number that the digits give, as Sage reads them)
-        rows = [[_exact_in(base, x) if isinstance(x, _sage_padic.pAdicCappedRelativeElement) else x for x in r] for r in rows]
+        rows = [[into(x) if isinstance(x, _sage_padic.pAdicCappedRelativeElement) else x for x in r] for r in rows]
     if base is None:
         if _kinds(rows) & 2:
             # (each entry in the ring where all of them meet)

@@ -1910,8 +1910,13 @@ class PadicMatrix:
             return self.copy()
         if not callable(R) or not hasattr(R, "characteristic") and not hasattr(R, "is_field"):
             raise TypeError("%s is not a ring" % (R,))
+        from sage_all import QQ
+        from _sage_ffmat import _nf_ring
         from _sage_matrix import matrix
-        return matrix(R, self.nrows(), self._ncols, [x for r in self._rows for x in r]) if _is_padic_ring(R) else matrix(R, self)
+        into = QQ if _nf_ring(R) else lambda x: x
+        M = matrix(R, self.nrows(), self._ncols, [into(x) for r in self._rows for x in r])
+        M._subdiv = self._subdiv
+        return M
 
     def base_extend(self, R):
         import _sage_entries
@@ -2533,6 +2538,20 @@ class EntrySpace:
 
             sage: V = matrix(RIF, [[1, 2]]).right_kernel(); vector([2, -1]) in V, vector([2, 1]) in V, vector(GF(5), [0, 0]) in V, 0 in V
             (True, False, False, True)
+
+        A vector of the basis is in its space, though 1/3 is only an interval. One of numbers isn't certainly in it, nor
+        in Sage; one of intervals that may be is refused::
+
+            sage: V = matrix(QQ, [[3, 1]]).change_ring(RIF).right_kernel(); b = V.basis()[0]; b in V, 2*b in V, vector(RIF, [0, 1]) in V
+            (True, True, False)
+            sage: V == matrix(QQ, [[3, 1]]).change_ring(RIF).right_kernel(), vector(QQ, [0, 0]) in V
+            (True, True)
+            sage: vector([1, -3]) in V
+            False
+            sage: b/7 in V
+            Traceback (most recent call last):
+            ...
+            NotImplementedError: whether the vector is in the space can't be decided from the intervals
         """
         if isinstance(v, int):
             return v == 0
@@ -2569,13 +2588,21 @@ class EntrySpace:
             w = self.basis_matrix()._vector([entry(x) for x in v])
         except (TypeError, ValueError, ArithmeticError, AttributeError):
             return False
-        if not field or not unknown and not w == v:  # (vector(GF(5), [0, 0]) isn't in one over QQ[z]/(f), as in Sage)
+        own = type(F).__name__ == "RealIntervalField_" and F == R  # (an interval doesn't equal itself)
+        if not field or not unknown and not own and not w == v:  # (vector(GF(5), [0, 0]) isn't in one over QQ[z]/(f), as in Sage)
             return False
-        for r in self._reduced()._rows if len(self._rows) < self._degree else ():
-            j = next(j for j, x in enumerate(r) if not x == 0)
-            w = w - self.basis_matrix()._vector(r) * w[j]
-        if len(self._rows) < self._degree and not all(bool(x == 0) for x in w):
-            return False
+        if len(self._rows) < self._degree:
+            u, s = w, self.basis_matrix()._vector([F(0)] * self._degree)
+            for r in self._reduced()._rows:
+                r = self.basis_matrix()._vector(r)
+                c = w[next(j for j, x in enumerate(r) if not x == 0)]
+                w, s = w - r * c, s + r * c
+            if own and any(_same_ends([u], [b]) for b in (s, *self._rows)):
+                return True
+            if not all(bool(x == 0) for x in w):
+                if own and not all(x._lo == x._hi for x in u) and all(0 in x for x in w):
+                    raise NotImplementedError("whether the vector is in the space can't be decided from the intervals")
+                return False
         if unknown:
             raise NotImplementedError("whether a vector over %r is in a space over %r isn't known in sagebrush yet" % (R, F))
         return True
@@ -2583,9 +2610,15 @@ class EntrySpace:
     def __eq__(self, o):
         if not isinstance(o, EntrySpace) or (self._base, self._degree, len(self._rows)) != (o._base, o._degree, len(o._rows)):
             return False
-        return self._reduced() == o._reduced()
+        A, B = self._reduced(), o._reduced()
+        return A == B or type(self._base).__name__ == "RealIntervalField_" and _same_ends(A._rows, B._rows)
 
     __hash__ = None
+
+
+def _same_ends(A, B):
+    """Whether two lists of rows of intervals are the same intervals."""
+    return all(x._lo == y._lo and x._hi == y._hi for r, s in zip(A, B) for x, y in zip(r, s))
 
 
 def _is_matrix(o):

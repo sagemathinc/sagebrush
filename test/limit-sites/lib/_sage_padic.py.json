@@ -14,7 +14,17 @@
   "owner": "p-adic linear algebra",
   "row": "inv-9"
  },
+ "lib/_sage_padic.py :: EntrySpace.__contains__ :: NotImplementedError: whether the vector is in the space can't be decided from the intervals #0": {
+  "class": "none",
+  "owner": "Sage-mode matrices (entries and their ring)",
+  "reason": "a doctest's expected-exception line or a docstring; not a cap"
+ },
  "lib/_sage_padic.py :: EntrySpace.__contains__ :: raise NotImplementedError(\"whether a vector over %r is in a space over %r isn't known in sagebrush yet\" % (R, F)) #0": {
+  "class": "coverage",
+  "owner": "Sage-mode matrices (entries and their ring)",
+  "reason": "a case Sagebrush does not compute yet, or that the entries' precision doesn't decide, refused in words; not a cap"
+ },
+ "lib/_sage_padic.py :: EntrySpace.__contains__ :: raise NotImplementedError(\"whether the vector is in the space can't be decided from the intervals\") #0": {
   "class": "coverage",
   "owner": "Sage-mode matrices (entries and their ring)",
   "reason": "a case Sagebrush does not compute yet, or that the entries' precision doesn't decide, refused in words; not a cap"
