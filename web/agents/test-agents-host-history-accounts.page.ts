@@ -1,8 +1,12 @@
 // The page of test-agents-host-history-accounts.mjs: the TimeTravel of a host's notebooks as it is (notebook-chrome.ts, this
 // browser's IndexedDB, who is signed in here, the notes of moved files), over a notebook with nothing but its cells.
-import { historiesQuiet, historyOf, movedHistories, notebookChrome } from "./notebook-chrome";
+import { historiesMoved, historiesQuiet, historyLeft, historyNamed, historyOf, movedHistories, notebookChrome } from "./notebook-chrome";
 import { noted } from "./moves";
-import { IdbPatchStore, openHistoryDb } from "../notebook/stores.js";
+import * as history from "../notebook/history.js";
+import { IdbPatchStore, openBoardHistoryDb, openHistoryDb } from "../notebook/stores.js";
+import { BOARD } from "../timetravel/board-form";
+import { TextLog } from "../timetravel/log";
+import { textHistory, type TextHistory } from "../timetravel/text-history";
 import { accountAsked, setSignedInHere, whoMade } from "../workspace/signed-in";
 import { askOwner, forgetHosts, ownerNow } from "../workspace/hostlink/sign-out";
 import { accountHash } from "../sync-protocol/protocol";
@@ -90,6 +94,34 @@ export function rename(from: string, to: string) {
   for (const b of books.values()) if (b.path === from || b.path.startsWith(from + "/")) { b.path = to + b.path.slice(from.length); b.chrome.renamed(b.path, null, historyOf(PLACE, b.path)); }
   const a = { place: PLACE, path: from }, z = { place: PLACE, path: to };
   noted(a, z, () => ({ histories: movedHistories(a, z) }));
+}
+
+// ---- a text, or a whiteboard: its history as the page keeps it (page/text-history.ts), and what is in it
+const board = (path: string) => path.endsWith(".board.json"), files = new Map<string, { h: TextHistory; path: string }>();
+/** Its text with `t` in it. */
+const textOf = (path: string, t: string) => (board(path) ? JSON.stringify({ format: "sagebrush-board", version: 1, title: "Plan", nodes: [{ id: "a", kind: "note", text: t, x: 0, y: 0 }, { id: "b", kind: "note", text: "beside it", x: 300, y: 0 }], edges: [] }, null, 1) + "\n" : `# Notes\n\n${t}\n`);
+// (the file as each account left it: what another one wrote is seen in a version, or not at all)
+const left = new Map<string, string>();
+export function openText(k: string, path: string) {
+  const at = `${ownerNow()} ${path}`;
+  let now = left.get(at) ?? textOf(path, "as it was"), whose = ownerNow();
+  const h = textHistory({
+    module: "/agents/timetravel.js", name: path, key: () => historyNamed(historyOf(PLACE, path), (whose ??= ownerNow())), ready: () => historiesMoved(),
+    text: () => now, may: () => true, revert() {}, place() {}, shown() {}, say() {}, ...(board(path) ? { board: () => ({}) as any } : {}),
+  });
+  h.opened(now);
+  files.set(k, { path, h: Object.assign(h, { write: (t: string) => { now = textOf(path, t); h.typed(now); h.flush(); left.set(at, now); } }) });
+}
+export const write = (k: string, t: string) => (files.get(k)!.h as any).write(t);
+/** …typed, and nothing more: it's a version half a second later. */
+export const typeText = (k: string, t: string) => files.get(k)!.h.typed(textOf(files.get(k)!.path, t));
+export function closeText(k: string) { const p = files.get(k)!.h.close(); historyLeft(p); files.delete(k); return p; }
+/** What is in the history of whoever is in: each version's own words, the oldest first. */
+export async function lookText(path: string): Promise<string[][]> {
+  await historiesMoved();
+  const name = await historyNamed(historyOf(PLACE, path), ownerNow()), db = (await (board(path) ? openBoardHistoryDb() : openHistoryDb()))!;
+  const log = await new TextLog(history as any, new IdbPatchStore(db, name), board(path) ? BOARD : undefined).init();
+  try { return log.versions().map((v) => { const t = log.textAt(v.time); return board(path) ? JSON.parse(t).nodes.map((x: { text: string }) => x.text) : [t.replace("# Notes", "").trim()]; }); } finally { await log.close(); db.close(); }
 }
 
 /** `id` signs in here (null: signs out), as the site says it. */

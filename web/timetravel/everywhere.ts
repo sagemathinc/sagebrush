@@ -10,20 +10,22 @@ import type { Opened } from "../workspace/tt-snap";
 import { needed, once, signOf, type Listed } from "./once";
 import { filesBound } from "../workspace/signed-in";
 import type { Kind } from "../workspace/tt-store";
+import { placeOf, type Chosen } from "./chosen";
 import { serve, type FromWorker, type Theirs, type ToWorker } from "./worker";
 
 // This module doubles as the worker entry, in a browser bundle and when run directly by Bun.
 if ("DedicatedWorkerGlobalScope" in globalThis || (globalThis as { Bun?: { isMainThread: boolean } }).Bun?.isMainThread === false) serve();
 
 type Own = { time: string; ms: number; index: number };
-/** Which version the slider is on: the one it was on, whatever came before it since; the newest, if that was it. The slider goes
+/** Which version the slider is on: the one it was on, whatever came before it since, or what stands for it once it has gone
+ *  (chosen.ts); the newest, if that was it. The slider goes
  *  over all versions, those before the ones that are here too (`all.earlier`); where the person moved it to one of these it
  *  stays, and there is none until it's here. */
-export function sliderAt(slider: HTMLInputElement, vs: Shown[], was: { time: string; end: boolean } | null, all?: Everywhere<any> | null): Shown | undefined {
+export function sliderAt(slider: HTMLInputElement, vs: Shown[], was: Chosen | null, all?: Everywhere<any> | null): Shown | undefined {
   const before = all?.earlier ?? 0, last = vs.length - 1, got = all?.arrived();
   slider.max = String(Math.max(0, before + last));
   if (got === null) return undefined;
-  const to = got?.time ?? (!was || was.end ? null : was.time), i = to === null ? last : vs.findIndex((x) => isAt(x, to)), at = i < 0 ? last : i;
+  const to = got ? vs.findIndex((x) => isAt(x, got.time)) : -1, at = to < 0 ? placeOf(vs, was, (v) => all?.says(v.time)) : to;
   slider.value = String(before + Math.max(0, at));
   return vs[at];
 }
@@ -59,6 +61,7 @@ export class Everywhere<D> {
   private more = false;
   private uncounted = false;
   private wanted: number | null = null;
+  private comparison: (() => void) | null = null;
   private opened: Opened | null = null;
   private from = "";
   private list: { key: string; l: Shown[] } | null = null;
@@ -221,6 +224,11 @@ export class Everywhere<D> {
     this.onward();
     return this.found(n);
   }
+  /** Changes needs one more version without moving the slider. Cancel its fallback as soon as the view changes. */
+  compare(failed: (() => void) | null) {
+    this.comparison = failed;
+    if (failed) this.backTo();
+  }
   /** Those before the list are read too, back to number `n` (`changed` is called); none: the last of them. */
   backTo(n = this.earlier - 1) {
     if (n < 0) return;
@@ -236,7 +244,9 @@ export class Everywhere<D> {
   }
   /** (it can't be read now: the version shown stays, and it's said) */
   private stay() {
-    if (this.wanted === null || this.closed) return;
+    if (this.closed || (this.wanted === null && !this.comparison)) return;
+    this.comparison?.();
+    this.comparison = null;
     this.wanted = null;
     this.words = NOT_NOW;
     this.o.changed();
@@ -301,6 +311,12 @@ export class Everywhere<D> {
     this.want = time;
     if (this.asking === null) this.get(time);
     return undefined;
+  }
+  /** What one says, in one line of text, where it's here already. */
+  says(time: string): string | null {
+    const local = this.o.local(), d = local?.versions().some((v) => v.time === time) ? local.docAt(time) : this.docs.get(time);
+    if (d == null) return null;
+    return typeof d === "string" ? d : JSON.stringify(d);
   }
   metaOf(time: string): unknown { return this.versions().find((v) => v.time === time)?.meta ?? null; }
 }

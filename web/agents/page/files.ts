@@ -1,6 +1,7 @@
 // The Agents page (web/agents/page.ts): a workspace file in the pane, a .tex in the LaTeX editor's frame, and (the next
 // UI) the Files tree in the sidebar.
 import { BlockEditor } from "../../board/blocks";
+import { fileHistory, historySource } from "./text-history";
 import { blockLang } from "../code-color";
 import { drawTokens, tokensOf } from "../../code/tokens";
 import { langOf } from "../../code/langs";
@@ -151,12 +152,15 @@ export function mountFile(threadId: string, a: Artifact, box: HTMLElement, saved
       text = savedText = all;
       draw(all);
       drew();
+      tt?.came(all);
       return;
     }
     admit();
     // (as it was made: what somebody writes in it from then on isn't in the text here)
     const c = await keepFileCopy(path, now);
     at = c.path;
+    apart = true;
+    if (tt) { tt.more.hidden = true; void tt.show(false); }
     rev = c.rev ?? 0;
     fid = c.fid;
     savedText = now;
@@ -196,9 +200,26 @@ export function mountFile(threadId: string, a: Artifact, box: HTMLElement, saved
     }).finally(() => { writes--; asksFirst(unsaved()); });
     return inflight;
   };
+  let apart = false; // Changes now go to a copy beside the original.
+  // (its versions, TimeTravel's: what is typed, and each change that comes from elsewhere)
+  let tt: ReturnType<typeof fileHistory> | null = null;
+  // Keep the identity fixed even while a last write to the previous history is still queued.
+  const startHistory = (id: string | undefined) => {
+    void tt?.close();
+    if (!uiNext() || !saved.parentElement) return;
+    tt = fileHistory(saved.parentElement, box, historySource({ id: "browser", kind: "browser" }, path, () => id), {
+      name: path.split("/").pop()!, text: () => (rev < 0 ? null : latest()), may: () => id === fid && open && !stopped && guard === "open" && rev >= 0,
+      revert: (t) => { text = t; draw?.(t); changed(t); tt?.flush(); },
+      ...(a.kind === "markdown" ? { looks: (e: HTMLElement, t: string) => { e.className = "doc board-text"; e.innerHTML = md(t); typeset(e); fileLinks(e, () => locations().find((l) => l.id === "browser"), path); } } : {}),
+      source: (e, t) => (t.length <= FILE_COLOR_MAX ? drawTokens(e, tokensOf(t, langOf(path) ?? blockLang(t, /\.([^./]+)$/.exec(path)?.[1] ?? ""))) : (e.textContent = t)),
+    });
+    tt.opened(latest());
+    tt.more.hidden = false;
+  };
   const changed = (value: string) => {
     if (!alive) return;
     text = value;
+    if (!apart) tt?.typed(value);
     // (not over why a write failed (nothing more is written from here), nor over Closing…)
     if (!stopped && guard === "open") say("Saving…");
     clearTimeout(timer);
@@ -249,11 +270,15 @@ export function mountFile(threadId: string, a: Artifact, box: HTMLElement, saved
         const t = textOf(r.content);
         if (t === null) return;
         rev = r.rev;
+        const previous = fid;
         fid = r.entry.kind === "file" ? r.entry.fid : undefined;
-        if (t === savedText) continue;
-        text = savedText = t;
-        draw(t);
-        drew();
+        if (t !== savedText) {
+          text = savedText = t;
+          draw(t);
+          drew();
+          if (previous === fid) tt?.came(t);
+        }
+        if (previous !== fid) startHistory(fid);
       } while (again);
     })().catch(() => {}).finally(() => { looking = null; });
   };
@@ -397,6 +422,7 @@ export function mountFile(threadId: string, a: Artifact, box: HTMLElement, saved
         lines.drawn();
       }
       drew();
+      startHistory(fid);
     },
     () => {
       if (!alive) return;
@@ -411,6 +437,7 @@ export function mountFile(threadId: string, a: Artifact, box: HTMLElement, saved
     if (!alive) return;
     open = false;
     alive = false;
+    void tt?.close();
     unwatch();
     document.removeEventListener("visibilitychange", hidden);
     box.removeEventListener("compositionstart", composes);
@@ -627,6 +654,15 @@ export function renamedElsewhere(h: Host, from: string, to: string) {
   if (/\.tex$/i.test(to)) go(); else void h.settle!().then(go, () => h.stay?.());
 }
 
+// (a file shown, read only, in the Trash or among its earlier versions: Markdown drawn, a picture, else its text)
+export const previewIn = (box: HTMLElement, name: string, bytes: Uint8Array) => {
+  const ext = (/\.([A-Za-z0-9]+)$/.exec(name)?.[1] ?? "").toLowerCase(), text = () => new TextDecoder().decode(bytes.subarray(0, 2_000_000));
+  if (ext === "md" || ext === "markdown") { const d = Object.assign(document.createElement("div"), { className: "doc board-text" }); d.innerHTML = md(text()); typeset(d); box.append(d); return; }
+  const pic = ({ png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", gif: "image/gif", webp: "image/webp" } as Record<string, string>)[ext];
+  if (pic) { const img = Object.assign(document.createElement("img"), { alt: name, src: URL.createObjectURL(new Blob([bytes as BlobPart], { type: pic })) }); img.style.maxWidth = "100%"; box.append(img); return; }
+  box.append(Object.assign(document.createElement("pre"), { className: "code", textContent: bytes.subarray(0, 8192).includes(0) ? `(a binary file, ${bytes.length} bytes)` : text() }));
+};
+
 /** The Files tree in `container`, over this browser's workspace and the other registered locations. */
 export function mountFilesTree(container: HTMLElement, how: TreeOpen) {
   if (tree || !workspace) return;
@@ -634,14 +670,6 @@ export function mountFilesTree(container: HTMLElement, how: TreeOpen) {
   // (This browser as a location: the classic file browser registers it while it's mounted; here the tree does)
   if (!locations().some((l) => l.id === "browser")) registerLocation(browserLocation(ws, "This browser", () => !!myFilesView()?.recent));
   const ios = new WeakMap<FileLocation, PlaceIO>();
-  // (a file shown, read only, in the Trash or among its earlier versions: Markdown drawn, a picture, else its text)
-  const previewIn = (box: HTMLElement, name: string, bytes: Uint8Array) => {
-    const ext = (/\.([A-Za-z0-9]+)$/.exec(name)?.[1] ?? "").toLowerCase(), text = () => new TextDecoder().decode(bytes.subarray(0, 2_000_000));
-    if (ext === "md" || ext === "markdown") { const d = Object.assign(document.createElement("div"), { className: "doc board-text" }); d.innerHTML = md(text()); typeset(d); box.append(d); return; }
-    const pic = ({ png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", gif: "image/gif", webp: "image/webp" } as Record<string, string>)[ext];
-    if (pic) { const img = Object.assign(document.createElement("img"), { alt: name, src: URL.createObjectURL(new Blob([bytes as BlobPart], { type: pic })) }); img.style.maxWidth = "100%"; box.append(img); return; }
-    box.append(Object.assign(document.createElement("pre"), { className: "code", textContent: bytes.subarray(0, 8192).includes(0) ? `(a binary file, ${bytes.length} bytes)` : text() }));
-  };
   const ioOf = (loc: FileLocation) => { let io = ios.get(loc); if (!io) ios.set(loc, (io = placeIOOf(loc, loc.kind === "browser" ? { maxBytes: LIMITS.maxFileBytes } : {}))); return io; };
   // (as the person dragged them, the hosts in Agents' order: page/side-order.ts. Those never dragged: the hosts by
   //  name, as Agents has them, this browser's files last, whichever was known first: the same order after a reload)

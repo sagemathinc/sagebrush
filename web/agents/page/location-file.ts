@@ -40,7 +40,8 @@ import { hosts, openArtifact, setHeadKey, setOpenArtifact, workspace } from "./s
 import { addTab, type OpenInto, placeFor, type TabArt, type TabHow, pinTab, threadOfKey } from "./tabs";
 import { uiNext } from "./ui-flag";
 import { over } from "./left";
-import { boardFrame, mergeBoards } from "./place-board";
+import { fileHistory, historySource } from "./text-history";
+import { asWas, boardFrame, boardLook, mergeBoards } from "./place-board";
 import { drawTooLarge, mountPlaceTexFrame, mountShownFile, placeAddress, placeDownload, placeHead, tooLargeOver } from "./place-views";
 import { mountSpaceView, spaceFilesOf } from "./space-view";
 import { spaceOffered } from "../../workspace/space-gate";
@@ -745,6 +746,7 @@ function mountText(threadId: string, a: Artifact, h: Host, loc: FileLocation, he
   const edited = (t: string) => {
     if (closing) return;
     doc.edit(t);
+    tt.typed(t);
     // (drawn on a board the file isn't now: asked, never written over what's there)
     if (bd && doc.unshown() && doc.unsaved()) doc.dispute();
     keep();
@@ -761,12 +763,48 @@ function mountText(threadId: string, a: Artifact, h: Host, loc: FileLocation, he
   //  once for its place, as code first runs)
   const runsHere = `Code in this whiteboard runs in this browser, not on ${loc.label}.`, note = Object.assign(document.createElement("span"), { className: "place-note", title: runsHere });
   if (isBoard) saved.before(note);
-  const bd = isBoard ? boardFrame({ name, edited: (t) => edited(t), say: (why) => { boardSay = why; if (!gone) paintState(); }, runs: () => { if (gone || toldRuns.has(loc.id)) return; paintState(); if (note.textContent) { toldRuns.add(loc.id); toast(runsHere, 6000); } }, holds: () => guardLeave() }) : null;
+  const bd = isBoard ? boardFrame({ name, edited: (t) => edited(t), say: (why) => { boardSay = why; if (!gone) paintState(); }, runs: () => { if (gone || toldRuns.has(loc.id)) return; paintState(); if (note.textContent) { toldRuns.add(loc.id); toast(runsHere, 6000); } }, holds: () => guardLeave(), travel: () => void tt.show(true) }) : null;
+  // (its versions, TimeTravel's: what is typed, and each change that comes from elsewhere. The copy this browser keeps of it,
+  //  shown while the file is read, is none)
+  // (this browser's file: its history is its identity's, not its name's)
+  let fid: string | undefined;
+  const startHistory = (src: ReturnType<typeof historySource>) => fileHistory(head.head, box, src, {
+    name, text: () => (doc.holds() ? doc.text() : null), may: () => !closing && doc.holds() && (doc.writable() || doc.waits()),
+    revert: (t) => { edited(bd ? asWas(t, doc.text()) : t); tt.flush(); show(false); },
+    ...(bd ? { board: () => { const b = boardLook(name); return { ...b, show: (t: string) => b.show(asWas(t, doc.text())) }; }, settled: () => bd.settle() } : {}),
+    ...(isMd ? { looks: (e: HTMLElement, t: string) => { e.className = "doc board-text"; e.innerHTML = md(t, { picture: pictures.get }); typeset(e); fileLinks(e, () => following(loc), path); } } : {}),
+    source: (e, t) => paint(e, t),
+  });
+  let first: string | undefined;
+  const known = loc.kind === "browser" ? workspace?.stat(path).then((e) => { fid = first = e?.fid ?? undefined; }, () => {}) : undefined;
+  let tt = startHistory(known ? { ...historySource(loc, path, () => first), ready: () => known } : historySource(loc, path));
+  /** Another file took this one's name, moved away elsewhere: its versions are its own, from the text it has. */
+  const another = async (): Promise<boolean> => {
+    if (!known) return false;
+    await known;
+    const e = await workspace?.stat(path).catch(() => null);
+    if (gone || !fid || !e?.fid || e.fid === fid) return false;
+    const now = await workspace!.read(path).catch(() => null), id = now?.entry.kind === "file" ? now.entry.fid : undefined;
+    if (gone || !id || id === fid) return false;
+    fid = id;
+    void tt.close();
+    tt = startHistory(historySource(loc, path, () => id));
+    const c = now!.content;
+    tt.opened((c instanceof Uint8Array ? new TextDecoder().decode(c) : String(c)).replace(/^\ufeff/, "").replace(/\r\n?/g, "\n"));
+    paintState();
+    return true;
+  };
+  let read = false;
   const doc = new LocationDoc(loc, path, {
     // (the file's text, shown: only ever with nothing of the person's lost from it; the caret, the selection and the block
     //  being written stay, so the next key goes where the last one did)
     text: (t) => {
       queueMicrotask(lines.drawn);
+      if (!read) tt.opened(t);
+      else if (!known) tt.came(t);
+      // (typed in since: that version has this change too)
+      else void another().then(() => { if (!gone && doc.text() === t) tt.came(t); });
+      read ||= !doc.copied();
       if (bd) show();
       else if (mode === "edit" && !isMd) {
         if (ta.value === t) return;
@@ -814,8 +852,8 @@ function mountText(threadId: string, a: Artifact, h: Host, loc: FileLocation, he
   const off = onLocations(moved);
   onUnkept.add(paintState);
   // (its place connected, or lost: what the head says of it, though nothing of the file changed)
-  const offWay = loc.onChange(() => { if (!gone && !closing) paintState(); });
-  const letGo = () => { gone = true; ed?.destroy(); pictures.end(); off(); offWay(); onUnkept.delete(paintState); ro.disconnect(); lines.off(); clearTimeout(timer); bd?.dispose(); unsavedDocs.delete(isUnsaved); guardLeave(); };
+  const offWay = loc.onChange(() => { if (gone || closing) return; paintState(); void another(); }, ...(known ? [path] : []));
+  const letGo = () => { gone = true; void tt.close(); ed?.destroy(); pictures.end(); off(); offWay(); onUnkept.delete(paintState); ro.disconnect(); lines.off(); clearTimeout(timer); bd?.dispose(); unsavedDocs.delete(isUnsaved); guardLeave(); };
   drops.get(h)!.end = () => { letGo(); doc.dispose(); void shownAsIs?.dispose(); };
   // (`tried`: its editor was waited for: as it is now, whichever is here)
   function show(focus = true, tried = false) {
@@ -849,6 +887,7 @@ function mountText(threadId: string, a: Artifact, h: Host, loc: FileLocation, he
   ta.oninput = () => { paint(hl, ta.value + "\n"); fit(); edited(ta.value); };
   function paintState() {
     const st = doc.state();
+    tt.more.hidden = !doc.holds() || !!shownAsIs || !!(st.kind === "gone" && st.large);
     // (not text after all (a data file): shown as it is, read only)
     if (st.kind === "gone" && st.why === "not a text file" && !shownAsIs) {
       toggle.hidden = true;

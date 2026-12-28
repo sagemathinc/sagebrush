@@ -14,13 +14,13 @@ const here = new URL(".", import.meta.url).pathname, sleep = (ms) => new Promise
 let fails = 0, checks = 0;
 const ok = (id, cond, msg, detail) => { checks++; if (!cond) fails++; console.log(`${cond ? "ok  " : "FAIL"} ${id}: ${msg}${!cond && detail !== undefined ? "  " + JSON.stringify(detail).slice(0, 700) : ""}`); };
 const out = mkdtempSync(join(tmpdir(), "sb-host-history-"));
-for (const [entry, name] of [[join(here, "test-agents-host-history-accounts.page.ts"), "page.js"], [join(here, "../notebook/history.js"), "history.js"]]) {
+for (const [entry, name] of [[join(here, "test-agents-host-history-accounts.page.ts"), "page.js"], [join(here, "../notebook/history.js"), "history.js"], [join(here, "../timetravel/view.ts"), "tt.js"], [join(here, "../timetravel/main.ts"), "timetravel.js"]]) {
   const r = await Bun.build({ entrypoints: [entry], outdir: out, naming: name, target: "browser", format: "esm", define: { __SB_TEST_HOOKS__: "true", __dirname: "undefined" } });
   if (!r.success) { console.error(r.logs.join("\n")); process.exit(1); }
 }
 // (each site is a browser of its own: nothing is kept from one to the next)
 const PAGE = `<!doctype html><meta charset="utf-8"><title>host history</title><body><script type="module">import * as T from "/agents/page.js"; window.T = T;</script>`;
-const FILES = { "/": [PAGE, "text/html"], "/agents/page.js": [readFileSync(join(out, "page.js")), "text/javascript"], "/sagebrush-history.js": [readFileSync(join(out, "history.js")), "text/javascript"] };
+const FILES = { "/": [PAGE, "text/html"], "/agents/page.js": [readFileSync(join(out, "page.js")), "text/javascript"], "/sagebrush-history.js": [readFileSync(join(out, "history.js")), "text/javascript"], "/sagebrush-tt.js": [readFileSync(join(out, "tt.js")), "text/javascript"], "/agents/timetravel.js": [readFileSync(join(out, "timetravel.js")), "text/javascript"] };
 const server = Bun.serve({ port: 0, hostname: "127.0.0.1", fetch: (req) => { const f = FILES[new URL(req.url).pathname]; return f ? new Response(f[0], { headers: { "content-type": f[1] } }) : new Response("", { status: 404 }); } });
 const profile = mkdtempSync(join(tmpdir(), "sb-host-history-chrome-"));
 const chrome = spawn(process.env.CHROME ?? "chromium", ["--headless", "--no-sandbox", "--disable-gpu", "--disable-background-timer-throttling", "--disable-renderer-backgrounding", "--disable-backgrounding-occluded-windows", "--remote-debugging-port=0", `--user-data-dir=${profile}`, "about:blank"], { stdio: ["ignore", "ignore", "pipe"] });
@@ -186,9 +186,11 @@ async function cases(A, B) {
     await fresh(); await A.T.opened("m", X); await A.T.type("m", "n1"); await A.T.settled(); await A.T.account("a"); await A.T.account(null); const left = await A.T.look(X);
     ok("HA-nobody-left", Array.isArray(left) && !has(left, "n1"), "one that is open still, opened again once what it had is an account's: it begins with the notebook as it is", left);
     // (nobody, then two accounts, in a page that stays open and hears of neither: each version was made from the one before)
-    await fresh(); await A.T.opened("m", X); await A.T.type("m", "n1", "t"); await A.T.account("a"); await A.T.account(null); await A.T.type("m", "n1 and n2", "t"); await A.T.settled(); await sleep(60);
-    const nb = await looks("b", X), na = await looks("a", X);
-    ok("HA-nobody-parted", has(nb, "n1 and n2") && !has(nb, "n1") && has(na, "n1") && !has(na, "n1 and n2"), "versions made one from the other that go to two accounts: each has its own, whole", { nb, na });
+    for (const held of [false, true]) {
+      await fresh(); await A.T.opened("m", X); if (held) await A.T.hold(); await A.T.type("m", "n1", "t"); await A.T.account("a"); await A.T.account(null); if (held) await A.T.free(); await A.T.type("m", "n1 and n2", "t"); await A.T.settled(); await sleep(60);
+      const nb = await looks("b", X), na = await looks("a", X);
+      ok(`HA-nobody-parted${held ? "-held" : ""}`, has(nb, "n1 and n2") && !has(nb, "n1") && has(na, "n1") && !has(na, "n1 and n2"), "versions made one from the other that go to two accounts: each has its own, whole", { nb, na });
+    }
     // (an account's visit in between took what there was: what the page adds after is whole, for whoever looks)
     await fresh(); await B.go(url); await A.T.opened("m", X); await A.T.type("m", "n1"); await A.T.settled(); await B.T.account("a"); await B.T.look(X); await B.T.account(null); await sleep(50); await A.T.type("m", "n2"); await A.T.settled(); await sleep(60);
     const n = await B.T.look(X), va = await looks("b", X), vb = await looks("a", X);
@@ -270,6 +272,37 @@ async function cases(A, B) {
     await fresh(); await made("a", Y, "a at y"); await A.T.asBefore(); await made("a", X, "a at x"); await A.T.rename(X, Y); await A.T.settled(); await sleep(80);
     const over = await A.T.look(Y);
     ok("HA-before-renamed-over", has(over, "a at x") && !has(over, "a at y"), "…and it goes over what an earlier one of that name left, also from before", over);
+  }
+  for (const [id, P, Q] of [["text", "/n.md", "/o.md"], ["board", "/p.board.json", "/q.board.json"]]) { // ---- a text, a whiteboard
+    const wrote = async (who, path, ...texts) => { if ((await A.T.ownerNow() ?? null) !== who) await A.T.account(who); await A.T.openText("t", path); for (const t of texts) await A.T.write("t", t); await A.T.closeText("t"); };
+    const reads = async (who, path) => { if ((await A.T.ownerNow() ?? null) !== who) await A.T.account(who); return A.T.lookText(path); };
+    await fresh(); await wrote("a", P, "a1"); await A.T.openText("m", P); await A.T.write("m", "a2"); await A.T.settled(); await A.T.hold(); await A.T.write("m", "a3"); await A.T.account("b"); await A.T.write("m", "late"); await A.T.openText("n", P); await A.T.write("n", "b1"); await A.T.free(); await A.T.settled(); await A.T.closeText("m"); await A.T.closeText("n");
+    const b = await reads("b", P), a = await reads("a", P), everywhere = (await A.T.rows()).filter((r) => r[3].includes("late")).length;
+    ok(`HA-${id}-write`, has(b, "b1") && !["a1", "a2", "a3"].some((t) => has(b, t)) && ["a1", "a2", "a3"].every((t) => has(a, t)) && !has(a, "b1"), "each account has its own versions, also what waited to be written as the account changed", { b, a });
+    ok(`HA-${id}-late`, !everywhere && !has(a, "late") && !has(b, "late"), "…and what is typed in a page left open after that is in nobody's", { everywhere, a, b });
+    // (typed first of all as another one is in already, in a page that hasn't heard it)
+    await fresh(); await A.T.account("a"); await A.T.openText("m", P); await A.T.account("b"); await A.T.write("m", "late"); await A.T.closeText("m");
+    const first = [await reads("b", P), await reads("a", P)];
+    ok(`HA-${id}-late-first`, !first.some((l) => has(l, "late")), "…also the first thing typed there", first);
+    // (typed just before the account changed: a version half a second later, and the one's who typed it)
+    await fresh(); await A.T.account("a"); await A.T.openText("m", P); await A.T.write("m", "a1"); await A.T.typeText("m", "a2"); await A.T.account("b"); await sleep(600); await A.T.closeText("m");
+    const just = [await reads("b", P), await reads("a", P)];
+    ok(`HA-${id}-just-before`, !has(just[0], "a1") && !has(just[0], "a2") && has(just[1], "a2"), "what was typed just before the account changed is the one's who typed it", just);
+    await fresh(); await wrote(null, P, "n1"); await A.T.account("a"); await A.T.account(null); const nobody = await reads(null, P), nb = await reads("b", P), na = await reads("a", P);
+    ok(`HA-${id}-nobody`, !has(nobody, "n1") && !has(nb, "n1") && has(na, "n1"), "what was made with nobody signed in is the next account's", { nobody, nb, na });
+    // (one made from the other, and each another account's)
+    // (`held`: another tab is at the files all that while, so the first is written only after both were in)
+    for (const held of [false, true]) {
+      await fresh(); await A.T.openText("m", P); if (held) await A.T.hold(); await A.T.write("m", "n1"); await sleep(150); await A.T.account("a"); await A.T.account(null); if (held) await A.T.free(); await A.T.write("m", "n1 and n2"); await sleep(150); await A.T.closeText("m");
+      const pb = await reads("b", P), pa = await reads("a", P);
+      ok(`HA-${id}-parted${held ? "-held" : ""}`, J(pb.at(-1)) === J(id === "text" ? ["n1 and n2"] : ["n1 and n2", "beside it"]) && !pb.some((v) => v[0] === "n1") && has(pa, "n1") && !has(pa, "n2"), "versions made one from the other that go to two accounts: each has its own, whole, whenever they are written", { pb, pa });
+    }
+    await fresh(); await wrote("a", P, "a1", "a2"); await wrote("b", P, "b1"); await wrote("a", P, "a3"); await A.T.asBefore();
+    const mb = await reads("b", P), ma = await reads("a", P), mc = await reads("c", P);
+    ok(`HA-${id}-before-mixed`, has(mb, "b1") && !["a1", "a2", "a3"].some((t) => has(mb, t)) && ["a1", "a2", "a3"].every((t) => has(ma, t)) && !has(ma, "b1") && !mc.length, "versions of two accounts in one history from before: each has those of its own time, whole", { mb, ma, mc });
+    await fresh(); await wrote("b", P, "b at p"); await wrote("a", P, "a at p"); await wrote("a", Q, "a at q"); await A.T.hold(); await A.T.rename(P, Q); await A.T.account("b"); await A.T.free(); await A.T.settled(); await sleep(80);
+    const rq = await reads("b", Q), ra = await reads("a", Q);
+    ok(`HA-${id}-rename`, has(rq, "b at p") && !has(rq, "a at p") && has(ra, "a at p") && !has(ra, "a at q") && !has(ra, "b at p"), "renamed: each account's own goes along", { rq, ra });
   }
   await again();
 }

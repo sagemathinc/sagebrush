@@ -56,6 +56,7 @@ if (!checkOnly) {
     "sagebrush-viewer3d.js",
     "sagebrush-viewer3d-xr.js",
     "sagebrush-mdeditor.js",
+    "sagebrush-tt.js",
     "sagebrush-history.js",
     "sagebrush-analyze.js",
     "sagebrush-remote.js",

@@ -484,7 +484,7 @@ const OF = "of:";
 export const historyOfAccount = (who, id) => `${OF}${who}:${id}`;
 /** The histories here of the notebook `id` (`under`: also of those in it, a folder): {name, who (null: not known), id}.
  * @param {IDBDatabase} db @param {string} id @returns {Promise<{ name: string, who: string | null, id: string }[]>} */
-function historiesOf(db, id, under = false) {
+export function historiesOf(db, id, under = false) {
   return new Promise((ok, no) => {
     /** @type {{ name: string, who: string | null, id: string }[]} */ const out = [];
     const st = db.transaction("history", "readonly").objectStore("history");
@@ -1022,6 +1022,74 @@ export class IdbPatchStore {
     const rows = both.rows ?? [];
     return { patches: rows.map((r) => r.env), hasMore: false };
   }
+  // Snapshots of a history of many versions (patch-history.js: a text's, a board's): the document at one of them, so that
+  // a page begins there and not with the first. A row among its versions', {nb, time, snap}, `time` a number, not a text:
+  // how many versions there are up to that one, itself too. No range of texts has it, and what deletes a history whole
+  // takes it along. Only ever a shortcut: `snap` is {form: 1, at, env, doc, sum} (the version's id, what is kept of it but
+  // for its patch, the document and its sum), and it is used only while exactly so many versions are before it.
+  snapRange(id = this.id, below = null) { return below === null ? IDBKeyRange.bound([id, -Infinity], [id, ""], false, true) : IDBKeyRange.bound([id, -Infinity], [id, below], false, true); }
+  /** The versions since the last snapshot that has `least` after it and is of `most` versions at most, or all of them (`from`
+   *  null); `to`, a snapshot: those up to that one, and only a snapshot before it. All as it is at one moment.
+   *  @param {{ least?: number, most?: number, to?: { n: number, at: string } | null }} [o] */
+  async loadFrom({ least = 0, most = Infinity, to = null } = {}) {
+    if (!this.db) return { patches: [], from: null };
+    const wrap = (r) => new Promise((ok, no) => { r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); });
+    const tx = this.db.transaction("history", "readonly"), st = tx.objectStore("history"), end = to ? to.at : "\uffff", bad = [];
+    const rowsAfter = (at) => IDBKeyRange.bound([this.id, at], [this.id, end], at !== "");
+    const [f, keys] = await Promise.all([wrap(st.get([FENCE, ""])), wrap(st.getAllKeys(this.snapRange(this.id, to ? to.n : null)))]);
+    if (this.fence === undefined) this.bindFence(f?.fence);
+    let got = null;
+    for (const k of keys.reverse()) {
+      const n = k[1];
+      if (typeof n !== "number" || n > most) continue;
+      const { snap } = (await wrap(st.get(k))) ?? {};
+      if (snap?.form !== 1 || typeof snap.at !== "string" || typeof snap.doc !== "string" || snap.env?.time !== snap.at) { bad.push(k); continue; }
+      // (one was put in among those it is of, or some of them are gone)
+      if (to && snap.at >= to.at) continue;
+      const [upTo, itself, after] = await Promise.all([wrap(st.count(IDBKeyRange.bound([this.id, ""], [this.id, snap.at]))), wrap(st.getKey([this.id, snap.at])), wrap(st.count(rowsAfter(snap.at)))]);
+      if (upTo !== n || !itself) { bad.push(k); continue; }
+      if (after < least) continue;
+      const envs = (await wrap(st.getAll(rowsAfter(snap.at)))).map((r) => r.env), known = new Set([snap.at, ...envs.map((e) => e?.time)]);
+      // (one made on a version from before it)
+      if (envs.some((e) => (e?.parents ?? []).some((p) => !known.has(p)))) continue;
+      got = { patches: [{ ...snap.env, isSnapshot: true, snapshot: snap.doc }, ...envs], from: { n, at: snap.at, sum: snap.sum } };
+      break;
+    }
+    got ??= { patches: (await wrap(st.getAll(rowsAfter("")))).map((r) => r.env), from: null };
+    if (bad.length) this.dropSnaps(bad);
+    return got;
+  }
+  /** Snapshots that are of no use any more (all of this history's), taken away. */
+  dropSnaps(keys = null) {
+    if (this.db) this.queue(() => idb(this.db, "history", "readwrite", (st) => { if (!keys) return st.delete(this.snapRange()); let r; for (const k of keys) r = st.delete(k); return r; })).catch((e) => console.warn("history:", e));
+  }
+  /** One kept, if the versions up to `at` are the `n` it is of, now too, and none was since `last` (another tab's). The last
+   *  one there is then, or null.
+   *  @param {number} n @param {{ at: string, env: object, doc: string, sum: string }} snap @param {number} last
+   *  @returns {Promise<{ n: number, at: string } | null>} */
+  putSnap(n, { at, env, doc, sum }, last = 0) {
+    return this.queue(async () => {
+      if (!this.db || this.journal || (await this.allowed().then(() => false, () => true))) return null;
+      return underLock(!this.owned || lockedUpdates.has(this), async () => {
+        if (this.owned && (await primaryRefusal(this.db, this.fence))) return null;
+        return new Promise((ok) => {
+          const tx = this.db.transaction("history", "readwrite"), st = tx.objectStore("history"), f = st.get([FENCE, ""]);
+          let is = null;
+          f.onsuccess = () => {
+            if (this.owned && fenceRefusal(f.result?.fence, this.fence, this.phase)) return;
+            const c = st.count(IDBKeyRange.bound([this.id, ""], [this.id, at])), k = st.getKey([this.id, at]), other = st.openCursor(IDBKeyRange.bound([this.id, last], [this.id, ""], true, true), "prev");
+            other.onsuccess = () => {
+              const o = other.result?.value;
+              if (o?.snap?.form === 1) is = { n: o.time, at: o.snap.at };
+              else if (c.result === n && k.result) { is = { n, at }; st.put({ nb: this.id, time: n, snap: { form: 1, at, env, doc, sum } }); }
+            };
+          };
+          tx.oncomplete = () => ok(is);
+          tx.onabort = () => ok(null);
+        });
+      });
+    });
+  }
   append(env, earliest = "") {
     // (not while the page refuses saves, nor when the fence says no, checked in the write's own transaction)
     if (!this.db || (this.owned && refusal(this))) return false;
@@ -1113,9 +1181,12 @@ export class IdbPatchStore {
             };
           };
           const write = () => {
-            st.put({ nb: this.id, time: env.time, env });
-            if (owner) st.put({ nb: UNSAVED + this.id, time: env.time, owner });
-            out = { kept: true };
+            // (refused at once, too: said as any other)
+            try {
+              st.put({ nb: this.id, time: env.time, env });
+              if (owner) st.put({ nb: UNSAVED + this.id, time: env.time, owner });
+              out = { kept: true };
+            } catch (e) { console.warn("history:", e); tx.abort(); }
           };
           // The ready editor and a loader can both offer this save before
           // either hears a broadcast. Claim it inside the append transaction.
@@ -1217,6 +1288,13 @@ export class IdbPatchStore {
       let taken = false;
       await this.changed((st) => {
         const go = (over = false) => {
+          // A snapshot only belongs with the history it was taken from. Keep it on a move,
+          // discard both sets when the versions of two files are put together.
+          st.delete(this.snapRange(id));
+          if (over || where === "free") {
+            const snaps = st.openCursor(this.snapRange());
+            snaps.onsuccess = () => { const c = snaps.result; if (!c) return; st.put({ ...c.value, nb: id }); c.delete(); c.continue(); };
+          } else st.delete(this.snapRange());
           for (const mark of ["", UNSAVED]) {
             if (over) st.delete(this.range(mark + id));
             const r = st.openCursor(this.range(mark + this.id));
@@ -1299,6 +1377,8 @@ export class IdbPatchStore {
     return underLock(opts.lockHeld || !this.owned, async () => {
       const why = this.owned ? await primaryRefusal(this.db, this.fence) : null;
       if (why) throw new Error(`not done: ${why}`);
+      // A file may have changed names since the question was asked. Check with moves excluded.
+      if (opts.check) { await opts.check(); if (wait && wait.ctl.signal.aborted) throw new Error(BUSY_DELETE); }
       return this.deleteChecked(dropping, opts.first, began);
     }, wait).catch((e) => { throw e?.busy ? new Error(`not done: ${BUSY_DELETE}`) : e; });
   }
@@ -1320,7 +1400,7 @@ export class IdbPatchStore {
           if (owner) st.put({ nb: UNSAVED + this.id, time: env.time, owner });
           began.at = env.time;
         });
-        const remove = () => { st.delete(this.range()); st.delete(this.range(UNSAVED + this.id)); };
+        const remove = () => { st.delete(this.snapRange()); st.delete(this.range()); st.delete(this.range(UNSAVED + this.id)); };
         if (!start) remove();
         else st.openKeyCursor(this.range(), "prev").onsuccess = (e) => { const last = e.target.result?.primaryKey[1] ?? null; remove(); start(last); };
         // (a journal store's drop takes the document's journal rows with it, charges and all, or nothing goes; a clear
