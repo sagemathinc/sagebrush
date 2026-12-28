@@ -26,22 +26,29 @@ export function factsIn(m: any, at = Date.now()): Facts {
     thinks: Array.isArray(m?.supported_parameters) && m.supported_parameters.includes("reasoning"), must: m?.reasoning?.mandatory, efforts: m?.reasoning?.supported_efforts,
   })!;
 }
-/** The catalogue, asked now: its word on a model by its id (null: it couldn't be asked). A variant it doesn't list
- *  (":nitro") is its model. Another name of a model ("claude-sonnet-4-5" for 4.5) isn't in the list: OpenRouter is asked
- *  for that one by itself (null: that couldn't be asked). */
-export async function catalogue(base: string, ms = 20_000): Promise<((model: string) => Promise<Facts | null>) | null> {
-  const get = (path: string) => fetch(base.replace(/\/+$/, "") + path, { redirect: "error", signal: AbortSignal.timeout(ms) }), r = await get("/models");
+const get = (base: string, path: string, ms: number) => fetch(base.replace(/\/+$/, "") + path, { redirect: "error", signal: AbortSignal.timeout(ms) });
+const plainId = (model: string) => model.replace(/:[^:/]*$/, "");
+/** The catalogue, asked now: its word on a model by its id or its dated name (null: not in the list), or null: it couldn't
+ *  be asked. A variant it doesn't list (":nitro") is its model. */
+export async function catalogue(base: string, ms = 20_000): Promise<((model: string) => Facts | null) | null> {
+  const r = await get(base, "/models", ms);
   const list = r.ok ? (await r.json())?.data : null;
   if (!Array.isArray(list) || !list.length) return null;
-  const by = new Map([...list.map((x: any) => [x?.canonical_slug, x] as const), ...list.map((x: any) => [x?.id, x] as const)]), at = Date.now();
-  return async (model) => {
-    const plain = model.replace(/:[^:/]*$/, ""), has = by.get(model) ?? by.get(plain);
-    if (has || !/^[^/]+\/[^/]+$/.test(plain) || /(?:^|\/)\.{1,2}(?:\/|$)/.test(plain)) return factsIn(has, at);
-    try {
-      const one = await get(`/model/${plain}`);
-      return one.ok ? factsIn((await one.json())?.data, at) : one.status === 404 ? factsIn(null, at) : null;
-    } catch { return null; }
-  };
+  // (a dated name is also that of the model's variants, ":batch" say, which have limits of their own: the model's own holds)
+  const at = Date.now(), own = (x: any) => !/:/.test(String(x?.id)), by = new Map<unknown, any>();
+  for (const x of [...list].sort((a, b) => Number(own(a)) - Number(own(b)))) by.set(x?.canonical_slug, x);
+  for (const x of list) by.set(x?.id, x);
+  return (model) => { const has = by.get(model) ?? by.get(plainId(model)); return has ? factsIn(has, at) : null; };
+}
+/** Another name of a model ("claude-sonnet-4-5" for 4.5) isn't in the list: OpenRouter is asked for that one by itself
+ *  (null: it couldn't be). */
+export async function oneModel(base: string, model: string, ms = 20_000): Promise<Facts | null> {
+  const plain = plainId(model);
+  if (!/^[^/]+\/[^/]+$/.test(plain) || /(?:^|\/)\.{1,2}(?:\/|$)/.test(plain)) return factsIn(null);
+  try {
+    const one = await get(base, `/model/${plain}`, ms);
+    return one.ok ? factsIn((await one.json())?.data) : one.status === 404 ? factsIn(null) : null;
+  } catch { return null; }
 }
 
 /** The levels to choose from, the least first ("on" for a model that is only on or off). */

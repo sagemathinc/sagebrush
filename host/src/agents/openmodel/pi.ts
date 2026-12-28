@@ -257,6 +257,8 @@ function ourFetch(who: string, isOR: boolean, privacy: (() => Privacy) | undefin
         plain?.();
         return true;
       };
+      // (it's the thinking that has no room in the reply: a shorter one wouldn't have it either)
+      if (/max_tokens.{0,60}(?:greater|larger|more|higher) than.{0,60}(?:thinking|reasoning)/i.test(`${msg}\n${JSON.stringify(j?.error?.metadata?.raw ?? "")}`) && dropReasoning()) continue;
       if (why?.kind === "other" || why?.kind === "unknown") {
         if (dropReasoning()) continue;
         if (body && !small && attempts < MAX_ATTEMPTS && askedRoom() > 2048) { small = true; original ||= askedRoom(); setRoom(2048); continue; }

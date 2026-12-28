@@ -313,7 +313,7 @@ export class OpenModelDriver {
     if (isBatchId(m.model)) return t.end("error", "batch_only", BATCH_ONLY);
     // (what the catalogue says of it: waited for a little the first time, else asked beside the turn, for the next one)
     //  An endpoint of the person's own isn't in it
-    const said = m.provider === "openrouter" ? this.o.models.refreshFacts() : null, wait = said && !m.facts ? this.o.models.factsWait(FACTS_WAIT) : 0;
+    const said = m.provider === "openrouter" ? this.o.models.refreshFacts(m.model) : null, wait = said && !m.facts ? this.o.models.factsWait(FACTS_WAIT, m.model) : 0;
     if (said && wait) {
       await waitFor(said, wait, t.ac.signal);
       if (t.ended) return;

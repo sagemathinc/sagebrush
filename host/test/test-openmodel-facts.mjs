@@ -16,6 +16,7 @@ process.env.SB_OPENMODEL_RETRY_MS = "20";
 const model = (id, reasoning, o = {}) => ({ id, context_length: o.context ?? 1_048_576, top_provider: { context_length: o.context ?? 1_048_576, max_completion_tokens: o.reply ?? 131_072 }, supported_parameters: ["tools", ...(reasoning ? ["reasoning"] : [])], ...(reasoning ? { reasoning } : {}) });
 const LIST = [
   { ...model("a/levels", { mandatory: false, supported_efforts: ["max", "high", "low", "none"] }), canonical_slug: "a/levels-20260101" },
+  { ...model("a/levels:batch", { mandatory: true }, { reply: 16_384 }), canonical_slug: "a/levels-20260101" },
   model("a/must", { mandatory: true, supported_efforts: ["max", "high", "low"] }),
   model("a/nohigh", { mandatory: false, supported_efforts: ["xhigh", "medium", "low"] }, { context: 262_144 }),
   model("a/onoff", { mandatory: false }),
@@ -38,16 +39,17 @@ const LIST = [
   ok(F.tight.context === 262_144, "of two contexts the catalogue gives, the smaller", F.tight);
 }
 
-let up = true, lists = 0, script = () => ({}), hold = null, ones = [], after = null;
+let up = true, lists = 0, script = () => ({}), hold = null, ones = [], slow = null;
 const seen = [], auths = [], names = [];
 const server = Bun.serve({ port: 0, hostname: "127.0.0.1", async fetch(req) {
   const path = new URL(req.url).pathname;
   if (path.endsWith("/models")) { lists++; auths.push(req.headers.get("authorization")); if (hold) await hold; return up ? Response.json({ data: LIST }) : new Response("no", { status: 503 }); }
-  if (path.includes("/api/v1/model/")) { ones.push(path.split("/model/")[1]); auths.push(req.headers.get("authorization")); return path.endsWith("/a/on-off") ? Response.json({ data: { ...model("a/onoff", { mandatory: false }, { context: 1_000_000, reply: 64_000 }) } }) : path.endsWith("/a/ill") ? new Response("no", { status: 503 }) : Response.json({ error: { message: "Not Found", code: 404 } }, { status: 404 }); }
+  if (path.includes("/api/v1/model/")) { ones.push(path.split("/model/")[1]); auths.push(req.headers.get("authorization")); return path.endsWith("/a/on-off") ? Response.json({ data: { ...model("a/onoff", { mandatory: false }, { context: 1_000_000, reply: 64_000 }) } }) : path.endsWith("/a/slow") ? (await slow, new Response("no", { status: 503 })) : path.endsWith("/a/ill") ? new Response("no", { status: 503 }) : Response.json({ error: { message: "Not Found", code: 404 } }, { status: 404 }); }
   if (req.method === "GET") return Response.json({ data: {} });
   const body = await req.json(); seen.push(body); names.push(req.headers.get("x-session-id"));
   const no = script(body);
   if (no?.status) return Response.json({ error: no.error }, { status: no.status, headers: no.headers });
+  if (no?.call) return new Response(`data: ${JSON.stringify({ id: "c", object: "chat.completion.chunk", created: 1, model: "m", choices: [{ index: 0, delta: { role: "assistant", tool_calls: [{ index: 0, id: `t${seen.length}`, type: "function", function: { name: "ls", arguments: "{\"path\":\".\"}" } }] }, finish_reason: "tool_calls" }] })}\n\ndata: [DONE]\n\n`, { headers: { "content-type": "text/event-stream" } });
   const ch = (delta, finish = null) => `data: ${JSON.stringify({ id: "c", object: "chat.completion.chunk", created: 1, model: "m", choices: [{ index: 0, delta, finish_reason: finish }] })}\n\n`;
   return new Response(ch({ role: "assistant", content: "done" }) + ch({}, "stop") + "data: [DONE]\n\n", { headers: { "content-type": "text/event-stream" } });
 } });
@@ -78,9 +80,16 @@ const OR = `http://127.0.0.1:${server.port}/api/v1`, KEY = "sk-or-v1-0123456789a
   const [al, no, ill, slug] = ["a/on-off:nitro", "a/nowhere", "a/ill", "a/levels-20260101"].map(put); auths.length = 0;
   await S3.refreshFacts();
   const f3 = (id) => S3.get(id).facts;
-  ok(S3.view(S3.get(al)).levels.join() === "none,on" && f3(al).context === 1_000_000 && f3(al).reply === 64_000 && f3(slug).efforts?.length === 4 && ones.sort().join() === "a/ill,a/nowhere,a/on-off" && auths.every((a) => a === null), "another name of a model has its model's levels, context and reply, asked for without a key", [ones, f3(al), f3(slug)]);
+  ok(S3.view(S3.get(al)).levels.join() === "none,on" && f3(al).context === 1_000_000 && f3(al).reply === 64_000 && f3(slug).efforts?.length === 4 && f3(slug).reply === 131_072 && ones.sort().join() === "a/ill,a/nowhere,a/on-off" && auths.every((a) => a === null), "another name of a model has its model's levels, context and reply, asked for without a key", [ones, f3(al), f3(slug)]);
   ok(f3(no).unlisted === true && S3.view(S3.get(no)).levels === undefined && f3(ill) === undefined && thinkingOf(f3(no), "low").reasoning.effort === "low" && thinkingOf(f3(no), "none").reasoning.effort === "none" && thinkingOf(f3(no), undefined) === null, "one OpenRouter doesn't know: only what was chosen is asked; one it couldn't say anything of is left for later", [f3(no), f3(ill)]);
+  // (one that can't be asked for holds up neither the others here nor one added later)
+  let goSlow; slow = new Promise((r) => (goSlow = r)); const sl = put("a/slow"), must = put("a/must"), l0 = lists, both = S3.refreshFacts();
+  await S3.refreshFacts("a/must"); ok(f3(must)?.must === true && f3(sl) === undefined && S3.factsWait(5000, "a/must") === 0 && S3.factsWait(5000, "a/slow") > 4000, "a name that isn't answered holds up no listed model", [f3(must), S3.factsWait(5000, "a/slow")]);
+  goSlow(); await both; const nohigh = put("a/nohigh"); await S3.refreshFacts();
+  ok(f3(nohigh)?.context === 262_144 && lists === l0 + 2, "…nor, failed, one added after it", [f3(nohigh), lists - l0]);
   const n0 = ones.length; await S3.refreshFacts(); ok(ones.length === n0, "…and not at every turn");
+  const S4 = new ModelStore(join(home, "store3"), { openRouterBase: OR });
+  ok(thinkingOf(S4.get(no).facts, "low")?.reasoning.effort === "low", "that OpenRouter doesn't know one is kept over a restart: the level chosen is still asked for", S4.get(no).facts);
 }
 
 const H = startHost({ dir: join(home, "state"), name: "lab", home, work: join(home, "work"), port: 0, origins: [], site: "https://sagebrush.space/", given: {}, openModels: { openRouterBase: OR }, log: () => {} });
@@ -123,6 +132,9 @@ const chat = (m, effort) => { const c = H.chats.create("open", "t"); H.chats.set
     const c = chat(add("a/must")); bs = await turn(c);
     ok(bs.map((b) => b.max_tokens).join() === "65536,32000" && events(c).at(-1)?.outcome === "completed", `${status}, ${src}: what doesn't pay for the longest reply can pay for the usual one`, bs.map((b) => b.max_tokens));
   }
+  script = (b) => (b.max_tokens > 32_000 ? { status: 402, error: { code: 402, message: "Insufficient credits" } } : null);
+  bs = await turn(chat(add("a/must")));
+  ok(bs.map((b) => b.max_tokens).join() === "65536,32000", "402 without a word of whose limit: the same", bs.map((b) => b.max_tokens));
   script = () => ({ status: 402, error: { code: 402, message: "no", metadata: { limit_source: "openrouter_credits" } } });
   { const c = chat(add("a/must")); bs = await turn(c); ok(bs.length === 2 && /credit/i.test(events(c).find((e) => e.type === "turn_error")?.message), "…and with none left: said, after that one more try", [bs.length, events(c).find((e) => e.type === "turn_error")]); }
   script = (b) => (b.max_tokens > 40_000 ? { status: 400, error: { message: "max_tokens is too large for this model" } } : null);
@@ -131,6 +143,12 @@ const chat = (m, effort) => { const c = H.chats.create("open", "t"); H.chats.set
   script = (b) => (b.reasoning ? { status: 400, error: { message: "Reasoning not supported" } } : null);
   bs = await turn(chat(add("a/onoff")));
   ok(bs.length === 2 && bs[0].reasoning.enabled === true && !bs[1].reasoning, "a provider that refuses the setting: asked without it", bs.map((b) => b.reasoning));
+  script = (b) => (b.reasoning ? { status: 400, error: { code: 400, message: "Provider returned error", metadata: { raw: JSON.stringify({ message: "max_tokens must be greater than thinking.budget_tokens" }) } } } : null);
+  bs = await turn(chat(add("a/tight")));
+  ok(bs.length === 2 && !bs[1].reasoning && bs[1].max_tokens === bs[0].max_tokens, "…and one whose words are of the room thinking needs: the reply as long as before", bs.map((b) => [b.reasoning, b.max_tokens]));
+  script = (b) => (b.reasoning ? { status: 400, error: { message: "Reasoning not supported" } } : b.messages.some((m) => m.role === "tool") ? null : { call: true });
+  const st = chat(add("a/onoff")); bs = await turn(st);
+  ok(bs.map((b) => !!b.reasoning).join() === "true,false,false" && events(st).at(-1)?.outcome === "completed", "…and so are the turn's later steps, at once", bs.map((b) => b.reasoning));
   // (in the provider's own words, that OpenRouter has apart; and the turn doesn't say a level that didn't run)
   script = (b) => (b.reasoning ? { status: 400, error: { code: 400, message: "Provider returned error", metadata: { raw: JSON.stringify({ error: { message: "Reasoning not supported" } }), provider_name: "P" } } } : null);
   const w = chat(add("a/levels")); bs = await turn(w);
