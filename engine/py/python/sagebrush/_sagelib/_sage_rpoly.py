@@ -1294,18 +1294,6 @@ class PolynomialInexact:
         import _sage_nthroot
         return _sage_nthroot.dense_root(self, n)
 
-    def radical(self):
-        """The product of the distinct irreducible factors, with the leading
-        coefficient over a field of characteristic 0.
-
-        EXAMPLES::
-
-            sage: R.<t> = RDF[]; (2*t^2*(t + 1)).radical()
-            2.0*t^2 + 2.0*t
-        """
-        import _sage_nthroot
-        return _sage_nthroot.dense_radical(self)
-
     def monic(self):
         """self divided by its leading coefficient (times its inverse, as Sage).
 
