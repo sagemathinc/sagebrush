@@ -2,4 +2,4 @@
 // it. The worker build substitutes web/special-load.ts.
 import { late } from "../late";
 
-export const special = late(() => require("./special-chunk") as typeof import("./special-chunk"));
+export const special: () => typeof import("./special-chunk") = late(() => require("./special-chunk") as typeof import("./special-chunk"));

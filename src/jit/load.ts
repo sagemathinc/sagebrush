@@ -2,7 +2,7 @@
 // or runs with SAGEBRUSH_AUTO_JIT=1. The worker build substitutes web/jit-load.ts.
 import type * as compiler from "./compiler";
 import { late } from "../late";
-const compilerPart = late(() => require("./compiler") as typeof compiler);
+const compilerPart: () => typeof compiler = late(() => require("./compiler") as typeof compiler);
 export function loadCompiler(): typeof compiler | null {
   return compilerPart();
 }
