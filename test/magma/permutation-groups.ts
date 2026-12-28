@@ -31,3 +31,15 @@ test("the elements of a group are each listed once, and a transversal has one of
     "[ " + Array(6).fill("<true, true, true>").join(", ") + " ]");
   assert.equal(run("G := Sym(5); H := sub<G | (1,2,3),(1,2)>; T, m := Transversal(G, H); #T, #{ m(g) : g in G }, forall{g : g in G | g*m(g)^-1 in H};"), "20 20 true");
 });
+
+test("the classes of a computed cyclic subgroup are counted; their order would show its generators, Sagebrush's own, and is refused in words", () => {
+  const groups = ["Stabilizer(G, 6)", "Stabiliser(G, [6,7])", "NormalClosure(D, C5)", "CosetKernel(D, C5)", "CommutatorSubgroup(D)", "CommutatorSubgroup(D, D)", "DerivedSeries(D)[2]",
+    "LowerCentralSeries(D)[2]", "WreathProduct(Stabilizer(G, 6), Sym(1))"];
+  const first = "D := DihedralGroup(5); C5 := sub<D | D.1>; G := PermutationGroup<7 | (1,2,3,4,5), (6,7)>;";
+  assert.equal(run(first, ...groups.map((g) => `#ConjugacyClasses(${g});`)), "5 5 5 5 5 5 5 5 5"); // (Magma 2.18-5's)
+  const out = run(first, ...groups.map((g) => `C := ConjugacyClasses(${g}); C[2];`));
+  assert.equal(out.match(/the order in which Magma lists the 5 conjugacy classes of a cyclic group whose generators are Sagebrush's own choice is not supported yet/g)?.length, 9, out);
+  assert.doesNotMatch(out, /<5, 1,/);
+  // (a subgroup given by its generators has them)
+  assert.match(run(first, "ConjugacyClasses(C5)[2];"), /^<5, 1, \(1, 2, 3, 4, 5\)>$/);
+});

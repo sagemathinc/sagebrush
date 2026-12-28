@@ -48,7 +48,7 @@ def _made(G, r, *others):
     """The engine's subgroup r of G, with the engine's generators (shown, unless G's own aren't)."""
     H = MPermGroup(G._n, [tuple(y + 1 for y in x) for x in r["gens"]], int(r["order"]), up=G, computed=any(map(_private, (G,) + others)))
     H.plain = True
-    return H
+    return _m._own_gens(H)
 
 
 def _closure(G, gens):
@@ -360,12 +360,12 @@ def _stabilizer(name, args):
             raise MagmaError("Cannot compute stabilizer of this object", "'%s'" % name, True, _m._call_pos(name))
         H = G
         for y in x:
-            H = _g.stabilizer(H, y, name)
+            H = _m._own_gens(_g.stabilizer(H, y, name))
         H.up = G if H is not G else getattr(G, "up", None)
         return H
     if isinstance(x, MSet):
         raise MagmaError("%s of a set is not supported yet" % name, "'%s'" % name, True, _m._call_pos(name))
-    return _g.stabilizer(G, x, name)
+    return _m._own_gens(_g.stabilizer(G, x, name))
 
 
 def Stabilizer(*args):
@@ -521,7 +521,7 @@ def CommutatorSubgroup(*args):
     """[H, K], the normal closure in < H, K > of the commutators of the generators of the two."""
     _want("CommutatorSubgroup", args, "G", "GG", "GGG")
     if len(args) == 1:
-        return _g.derived_subgroup(args[0])
+        return _m._own_gens(_g.derived_subgroup(args[0]))
     H, K = args[-2:]
     if len(args) == 3:
         for X in (H, K):
@@ -814,7 +814,7 @@ def _action(name, args):
     _covered(name, G, H)
     c = _Cosets(G, H)
     Q = MPermGroup(c.index, [tuple(i + 1 for i in row) for row in c.moves], computed=_private(G))
-    Q.quotient, Q.coset = Q, True
+    Q.quotient, Q.coset, Q.own_gens = Q, True, getattr(G, "own_gens", False)
     f = _CosetMap(G, Q, rule=lambda x: _MPerm(Q, [c.number(_product(r, x.images)) + 1 for r in c.reps]))
     f.cosets = c
     return c, Q, f
@@ -923,7 +923,7 @@ def WreathProduct(*args):
     known = [X._order if isinstance(X, MPermGroup) else _g.order(X) for X in (G, H)]
     W = MPermGroup(n * m, gens, None if None in known else known[0] ** m * known[1], computed=_private(G) or _private(H))
     W.plain = True
-    return W
+    return _m._own_gens(W) if getattr(G, "own_gens", False) or getattr(H, "own_gens", False) else W
 
 
 def _all_orbits(G):
