@@ -1,0 +1,1 @@
+SciPy's rule for how many coefficients `mathieu_even_coef` and `mathieu_odd_coef` return (in `lib/_packs/mathieu_mathieu.py`): see the section SciPy.

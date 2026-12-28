@@ -1,0 +1,23 @@
+[package]
+name = "sagebrush-algos-airy-fresnel"
+version = "0.1.0"
+edition = "2021"
+license = "MIT OR Apache-2.0"
+description = "Fresnel integrals of complex argument, auxiliary functions f and g, modified Fresnel integrals and complex zeros, with error bounds"
+
+[lib]
+name = "spf_fresnel"
+
+[dependencies]
+sf_faddeeva = { path = "../algo-special-faddeeva", package = "sagebrush-algos-special-faddeeva" }
+sagebrush-ball = { path = "../ball" }
+sagebrush-bigint = { path = "../bigint" }
+sagebrush-interrupt = { path = "../interrupt" }
+num-traits = "0.2"
+
+[dev-dependencies]
+sagebrush-interrupt = { path = "../interrupt", features = ["test-hooks"] }
+fresnel_check = { path = "../algo-airy-fresnel-check", package = "sagebrush-algos-airy-fresnel-check" }
+
+[lints]
+workspace = true

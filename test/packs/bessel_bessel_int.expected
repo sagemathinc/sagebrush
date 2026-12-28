@@ -1,0 +1,66 @@
+69 values, off: []
+ends, off: []
+True
+True
+jv float64 float64 () 0.57672
+kn float64 float64 () 0.13987
+jv float32 float32 () 0.44005
+kve float32 float32 () 1.6362
+jv ndarray float64 (3,) 0.2403 0.49129 0.47772
+kve ndarray float64 (3,) 2.5066 1.3293 0.9648
+jv ndarray float64 (2, 3) 0.7652 0.22389 -0.26005 0.2403 0.49129 0.47772
+kve ndarray float64 (2, 3) 1.1445 0.84157 0.69776 2.5066 1.3293 0.9648
+jv ndarray float64 (3, 4) 0.7652 0.57672 0.48609 0.43017 -0.1776 -0.27668 -0.30142 -0.29113
+kve ndarray float64 (3, 4) 1.1445 1.0335 1.2355 1.6317 0.54781 0.54218 0.60815 0.73935
+jv ndarray float64 (3, 2) -0.024773 0.23431 0.24038 -0.28344 0.049497 0.41271
+kve ndarray float64 (3, 2) 0.5725 0.49032 0.96406 0.70573 8.7732 1.6884
+jv ndarray float64 (4, 3) 0.6714 -0.34217 0.10961 0.51302 -0.091015 -0.13726 0.065008 0.19813
+kve ndarray float64 (4, 3) 1.2533 0.5605 0.41777 0.88623 0.51166 0.39633 0.7236 0.47371
+jv ndarray float64 (0,)
+kn ndarray float64 (0,)
+jv ndarray float64 (0,)
+kve ndarray float64 (0,)
+jv ndarray float64 (2, 0)
+kn ndarray float64 (2, 0)
+jv ndarray float64 (2,) 0.54097 0.51302
+kve ndarray float64 (2,) 1.7725 0.88623
+jv ndarray float64 (3,) -0.16965 0.47772 0.2403
+kve ndarray float64 (3,) 0.6726 0.9648 2.5066
+jv float32 float32 () -0.00016592
+kve float32 float32 () 0.0039633
+jv ndarray float32 (2,) 0.2403 0.49129
+kve ndarray float32 (2,) 2.5066 1.3293
+jv float64 float64 () 0.57672
+kve float64 float64 () 1.0335
+jv ndarray float64 (2,) 0.55794 0.23209
+kve ndarray float64 (2,) 1.2432 2.6158
+jv ValueError: operands could not be broadcast together with shapes (2,) (3,)
+kve ValueError: operands could not be broadcast together with shapes (2,) (3,)
+jv ValueError: operands could not be broadcast together with shapes (3,) (3,4)
+kve ValueError: operands could not be broadcast together with shapes (3,) (3,4)
+jv TypeError: ufunc 'jv' not supported for the input types, and the inputs could not be safely coerced to any supported types according to the casting rule ''safe''
+kve TypeError: ufunc 'kve' not supported for the input types, and the inputs could not be safely coerced to any supported types according to the casting rule ''safe''
+jv TypeError: ufunc 'jv' not supported for the input types, and the inputs could not be safely coerced to any supported types according to the casting rule ''safe''
+kn TypeError: ufunc 'kn' not supported for the input types, and the inputs could not be safely coerced to any supported types according to the casting rule ''safe''
+jv TypeError: jv() takes from 2 to 3 positional arguments but 1 was given
+kve TypeError: kve() takes from 2 to 3 positional arguments but 1 was given
+jv TypeError: jv() takes from 2 to 3 positional arguments but 4 were given
+kve TypeError: kve() takes from 2 to 3 positional arguments but 4 were given
+yn float64 float64 () -1.6507 RuntimeWarning: floating point number truncated to an integer
+yn float64 float64 () nan
+yn float32 float32 () -0.78121
+yn float64 float64 () -0.78121
+yn ndarray float64 (2,) -0.78121 -0.61741 RuntimeWarning: floating point number truncated to an integer
+i1e float64 float64 () 0.21527
+j0 float64 float64 () 0.22389
+i1e ndarray float32 (2,) 0.20791 0.21527
+j0 ndarray float32 (2,) 0.7652 0.22389
+i1e TypeError: i1e() takes from 1 to 2 positional arguments but 3 were given
+j0 TypeError: j0() takes from 1 to 2 positional arguments but 3 were given
+i1e TypeError: ufunc 'i1e' not supported for the input types, and the inputs could not be safely coerced to any supported types according to the casting rule ''safe''
+j0 TypeError: ufunc 'j0' not supported for the input types, and the inputs could not be safely coerced to any supported types according to the casting rule ''safe''
+i1e ndarray float64 (0,)
+j0 ndarray float64 (0,)
+i1e float32 float32 () 0.21527
+j0 float32 float32 () 0.22389
+refused after the start: 0

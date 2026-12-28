@@ -1,0 +1,7 @@
+{
+ "engine/algo-airy-fresnel/tests/fixed.rs :: zeros_of_all_kinds :: assert_eq!(MAX_INDEX, 4503599627370496); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}

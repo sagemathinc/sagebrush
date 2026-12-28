@@ -12,6 +12,8 @@ crate-type = ["cdylib", "rlib"]
 # (wasm32 only: elsewhere the crate is empty)
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 algohost = { path = "../algo-host" }
+lambertw = { path = "../algo-special-lambertw", package = "sagebrush-algos-special-lambertw" }
+sf_faddeeva = { path = "../algo-special-faddeeva", package = "sagebrush-algos-special-faddeeva" }
 tails = { path = "../algo-special-tails", package = "sagebrush-algos-special-tails" }
 
 [lints]

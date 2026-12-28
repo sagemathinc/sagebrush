@@ -1,0 +1,20 @@
+[package]
+name = "sagebrush-algos-mathieu-wright"
+version = "0.1.0"
+edition = "2021"
+license = "MIT OR Apache-2.0"
+description = "Wright omega on the complex plane, the Wright Bessel function and its logarithm: doubles, and proved balls"
+
+[lib]
+name = "wright"
+
+[dependencies]
+sagebrush-ball = { path = "../ball" }
+sagebrush-bigint = { path = "../bigint" }
+lambertw = { path = "../algo-special-lambertw", package = "sagebrush-algos-special-lambertw" }
+
+[dev-dependencies]
+wright_check = { path = "../algo-mathieu-wright-check", package = "sagebrush-algos-mathieu-wright-check" }
+
+[lints]
+workspace = true

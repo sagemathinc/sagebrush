@@ -1,0 +1,12 @@
+{
+ "engine/algo-cylinder-bessel-complex-check/tests/check.rs :: beside_an_overflow :: assert!(compare(&t[1], 2, (inf, 0.0), 0.5, 57).is_ok() && compare(&t[1], 2, (f64::MAX, 0.0), 0.5, 57).is_err()); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-cylinder-bessel-complex-check/tests/check.rs :: beside_an_overflow :: for w in [(inf, v.1), (-inf, v.1), (1.0, v.1), (f64::NAN, v.1), (0.0, -v.1), (0.0, 0.0), (0.0, f64::MAX.copysign(v.1)), (0.0, f64::NAN)] { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}

@@ -474,22 +474,33 @@ def expn(n, x):
 def fresnel(arg):
     x = abs(arg)
     a = x * x
-    if math.isinf(x):
-        s = c = 0.5
-    elif not math.isfinite(a):
+    if math.isinf(a):
+        s = c = 0.5  # (from where x*x overflows on, too: SciPy has nan there)
+    elif x != x:
         return _NAN, _NAN
     elif a < 2.5625:
         t = a * a
         s = x * a * _poly(t, _SN) / _poly(t, _SD)
         c = x * _poly(t, _CN) / _poly(t, _CD)
     else:
-        f, g = 1.0, 0.0
+        t = math.pi * a
+        f, g = 1.0, 1 / t
         if x <= 36974:
-            t = math.pi * a
-            u = 1 / (t * t)
+            u = g * g
             f -= u * _poly(u, _FN) / _poly(u, _FD)
-            g = (1 / t) * _poly(u, _GN) / _poly(u, _GD)
+            g *= _poly(u, _GN) / _poly(u, _GD)
+        # x*x is a + e exactly (Dekker): the phase without e costs S and C 40 units in the last place at x = 100, and
+        # half their digits at 1e8 (SciPy's do)
+        h = 134217729.0 * x
+        h -= h - x
+        e = (h * h - a + 2 * h * (x - h)) + (x - h) * (x - h)
         sn, cs = _S._sinpi(a / 2), _S._cospi(a / 2)
+        if abs(e) < 1e-9:
+            p = math.pi / 2 * e
+            sn, cs = sn + p * cs, cs - p * sn
+        else:
+            p, q = _S._sinpi(e / 2), _S._cospi(e / 2)
+            sn, cs = sn * q + cs * p, cs * q - sn * p
         s = 0.5 - (f * cs + g * sn) / (math.pi * x)
         c = 0.5 + (f * sn - g * cs) / (math.pi * x)
     return (-s, -c) if arg < 0 else (s, c)

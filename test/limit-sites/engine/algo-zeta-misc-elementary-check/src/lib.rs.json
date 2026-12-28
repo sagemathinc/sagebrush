@@ -1,0 +1,32 @@
+{
+ "engine/algo-zeta-misc-elementary-check/src/lib.rs :: check :: let edge = Ball::from_f64_exact(f64::from_bits(f64::MAX.to_bits() - 8)).ok_or(Undecided)?; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-zeta-misc-elementary-check/src/lib.rs :: exp :: if x.cmp(&limit) == Some(Ordering::Greater) { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-zeta-misc-elementary-check/src/lib.rs :: exp :: if x.cmp(&limit.neg()) == Some(Ordering::Less) { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-zeta-misc-elementary-check/src/lib.rs :: exp :: let limit = Ball::one().mul_2exp(20); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-zeta-misc-elementary-check/src/lib.rs :: normal_upper :: if n as f64 > limit && power.upper_abs().le_pow2(-(p as i64)) { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-zeta-misc-elementary-check/src/lib.rs :: normal_upper :: let limit = 2.0 * z.to_f64_approx() + 2.0; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}

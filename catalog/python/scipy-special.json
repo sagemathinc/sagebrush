@@ -38,5 +38,2565 @@
     ],
     "status": "partial",
     "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.special.jv",
+    "kind": "function",
+    "aliases": [
+      "scipy.special.jn"
+    ],
+    "signature": "(v, z)",
+    "summary": "The Bessel function of the first kind J_v(z), of real order v and real or complex z.",
+    "doc": "v and z broadcast. A complex order is a TypeError. On the cut, z < 0, a complex z gives the value from above, whatever the sign of its zero imaginary part.",
+    "examples": [
+      {
+        "code": "from scipy.special import jv\nprint(jv([0, 1, 2.5], 3.0))",
+        "expected": "[-0.26005195  0.33905896  0.41271003]\n"
+      },
+      {
+        "code": "from scipy.special import jv\nw = jv(1, 1+2j)\nround(float(w.real), 6), round(float(w.imag), 6)",
+        "expected": "(1.291848, 1.010488)\n"
+      }
+    ],
+    "differs": [
+      "Beyond |z| = 2**51 (iv, kv: 2**31) there are values, where SciPy gives nan.",
+      "For complex z an order beyond 2**44 raises NotImplementedError.",
+      "out=, where= and dtype= are not supported.",
+      "Complex z is computed by a kernel of its own, within an ulp or so of the exact value of each part away from zeros. SciPy's can be wrong in every digit at orders near 100: hankel1e(90, 120-3j) is 0j there, and 0.0305+0.0110j here.",
+      "For real z values are within 1.5 units in the last place, next to a zero within 2**-58 of the function's size; SciPy's lose more digits at large orders."
+    ],
+    "status": "partial",
+    "see_also": [
+      "scipy.special.jve",
+      "scipy.special.yv",
+      "scipy.special.hankel1"
+    ],
+    "upstream_version": "SciPy 1.18.1",
+    "tags": [
+      "special functions"
+    ]
+  },
+  {
+    "name": "scipy.special.yv",
+    "kind": "function",
+    "signature": "(v, z)",
+    "summary": "The Bessel function of the second kind Y_v(z), of real order v and real or complex z.",
+    "doc": "v and z broadcast. A complex order is a TypeError. On the cut, z < 0, a complex z gives the value from above, whatever the sign of its zero imaginary part.",
+    "examples": [
+      {
+        "code": "from scipy.special import yv\nprint(yv([0, 1, 2.5], 3.0))",
+        "expected": "[ 0.37685001  0.32467442 -0.36904073]\n"
+      },
+      {
+        "code": "from scipy.special import yv\nw = yv(1, 1+2j)\nround(float(w.real), 6), round(float(w.imag), 6)",
+        "expected": "(-1.08947, 1.314951)\n"
+      }
+    ],
+    "differs": [
+      "Beyond |z| = 2**51 (iv, kv: 2**31) there are values, where SciPy gives nan.",
+      "Off the positive real axis a value that overflows is an infinity with its sign in each part, where SciPy gives nan.",
+      "out=, where= and dtype= are not supported.",
+      "Complex z is computed by a kernel of its own, within an ulp or so of the exact value of each part away from zeros. SciPy's can be wrong in every digit at orders near 100: hankel1e(90, 120-3j) is 0j there, and 0.0305+0.0110j here.",
+      "For real z values are within 1.5 units in the last place, next to a zero within 2**-58 of the function's size; SciPy's lose more digits at large orders.",
+      "At x = 0 the value is the limit from the right: yv(-0.5, 0) is 0, where SciPy gives -inf."
+    ],
+    "status": "partial",
+    "see_also": [
+      "scipy.special.yve",
+      "scipy.special.jv",
+      "scipy.special.hankel1",
+      "scipy.special.yn"
+    ],
+    "upstream_version": "SciPy 1.18.1",
+    "tags": [
+      "special functions"
+    ]
+  },
+  {
+    "name": "scipy.special.yn",
+    "kind": "function",
+    "signature": "(n, x)",
+    "summary": "The Bessel function of the second kind Y_n(x), for an integer order n.",
+    "examples": [
+      {
+        "code": "from scipy.special import yn\nprint(yn(2, [1.0, 3.0]))",
+        "expected": "[-1.65068261 -0.16040039]\n"
+      }
+    ],
+    "differs": [
+      "out=, where= and dtype= are not supported.",
+      "SciPy cuts n to 32 bits: yn(2**40, 1.0) is Y_0(1) there and -inf here, where Y overflows."
+    ],
+    "status": "partial",
+    "see_also": [
+      "scipy.special.yv"
+    ],
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.special.iv",
+    "kind": "function",
+    "signature": "(v, z)",
+    "summary": "The modified Bessel function of the first kind I_v(z), of real order v and real or complex z.",
+    "doc": "v and z broadcast. A complex order is a TypeError. On the cut, z < 0, a complex z gives the value from above, whatever the sign of its zero imaginary part.",
+    "examples": [
+      {
+        "code": "from scipy.special import iv\nprint(iv([0, 1, 2.5], 3.0))",
+        "expected": "[4.88079259 3.95337022 1.51533945]\n"
+      },
+      {
+        "code": "from scipy.special import iv\nw = iv(1, 1+2j)\nround(float(w.real), 6), round(float(w.imag), 6)",
+        "expected": "(-0.079933, 0.790623)\n"
+      }
+    ],
+    "differs": [
+      "Beyond |z| = 2**51 (iv, kv: 2**31) there are values, where SciPy gives nan.",
+      "out=, where= and dtype= are not supported.",
+      "Complex z is computed by a kernel of its own, within an ulp or so of the exact value of each part away from zeros. SciPy's can be wrong in every digit at orders near 100: hankel1e(90, 120-3j) is 0j there, and 0.0305+0.0110j here.",
+      "For real z values are within 1.5 units in the last place, next to a zero within 2**-58 of the function's size; SciPy's lose more digits at large orders.",
+      "At z = 0 the value is the limit: iv(-1.5, 0) is -inf, where SciPy gives inf."
+    ],
+    "status": "partial",
+    "see_also": [
+      "scipy.special.ive",
+      "scipy.special.kv"
+    ],
+    "upstream_version": "SciPy 1.18.1",
+    "tags": [
+      "special functions"
+    ]
+  },
+  {
+    "name": "scipy.special.kv",
+    "kind": "function",
+    "signature": "(v, z)",
+    "summary": "The modified Bessel function of the second kind K_v(z), of real order v and real or complex z.",
+    "doc": "v and z broadcast. A complex order is a TypeError. On the cut, z < 0, a complex z gives the value from above, whatever the sign of its zero imaginary part.",
+    "examples": [
+      {
+        "code": "from scipy.special import kv\nprint(kv([0, 1, 2.5], 3.0))",
+        "expected": "[0.0347395  0.04015643 0.08406063]\n"
+      },
+      {
+        "code": "from scipy.special import kv\nw = kv(1, 1+2j)\nround(float(w.real), 6), round(float(w.imag), 6)",
+        "expected": "(-0.300362, -0.151186)\n"
+      }
+    ],
+    "differs": [
+      "Beyond |z| = 2**51 (iv, kv: 2**31) there are values, where SciPy gives nan.",
+      "Off the positive real axis a value that overflows is an infinity with its sign in each part, where SciPy gives nan.",
+      "out=, where= and dtype= are not supported.",
+      "Complex z is computed by a kernel of its own, within an ulp or so of the exact value of each part away from zeros. SciPy's can be wrong in every digit at orders near 100: hankel1e(90, 120-3j) is 0j there, and 0.0305+0.0110j here.",
+      "Finite where SciPy's overflows or underflows too early: kv(150, 1) is 2.7e305 (SciPy: inf)."
+    ],
+    "status": "partial",
+    "see_also": [
+      "scipy.special.kve",
+      "scipy.special.iv",
+      "scipy.special.kn"
+    ],
+    "upstream_version": "SciPy 1.18.1",
+    "tags": [
+      "special functions"
+    ]
+  },
+  {
+    "name": "scipy.special.kn",
+    "kind": "function",
+    "signature": "(n, x)",
+    "summary": "The modified Bessel function of the second kind K_n(x), for an integer order n.",
+    "examples": [
+      {
+        "code": "from scipy.special import kn\nprint(kn(2, [1.0, 3.0]))",
+        "expected": "[1.6248389  0.06151046]\n"
+      }
+    ],
+    "differs": [
+      "out=, where= and dtype= are not supported."
+    ],
+    "status": "partial",
+    "see_also": [
+      "scipy.special.kv"
+    ],
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.special.jve",
+    "kind": "function",
+    "signature": "(v, z)",
+    "summary": "The scaled Bessel function of the first kind, jv(v, z) * exp(-abs(z.imag)).",
+    "doc": "v and z broadcast. A complex order is a TypeError. On the cut, z < 0, a complex z gives the value from above, whatever the sign of its zero imaginary part.",
+    "examples": [
+      {
+        "code": "from scipy.special import jve\nprint(jve(1, [0.5, 3.0]))",
+        "expected": "[0.24226846 0.33905896]\n"
+      },
+      {
+        "code": "from scipy.special import jve\nw = jve(1, 1+2j)\nround(float(w.real), 6), round(float(w.imag), 6)",
+        "expected": "(0.174833, 0.136755)\n"
+      }
+    ],
+    "differs": [
+      "Beyond |z| = 2**51 (iv, kv: 2**31) there are values, where SciPy gives nan.",
+      "For complex z an order beyond 2**44 raises NotImplementedError.",
+      "out=, where= and dtype= are not supported.",
+      "Complex z is computed by a kernel of its own, within an ulp or so of the exact value of each part away from zeros. SciPy's can be wrong in every digit at orders near 100: hankel1e(90, 120-3j) is 0j there, and 0.0305+0.0110j here.",
+      "At z = 0 it is jv's value, where SciPy has nan for negative orders that are not integers."
+    ],
+    "status": "partial",
+    "see_also": [
+      "scipy.special.jv",
+      "scipy.special.yve"
+    ],
+    "upstream_version": "SciPy 1.18.1",
+    "tags": [
+      "special functions"
+    ]
+  },
+  {
+    "name": "scipy.special.yve",
+    "kind": "function",
+    "signature": "(v, z)",
+    "summary": "The scaled Bessel function of the second kind, yv(v, z) * exp(-abs(z.imag)).",
+    "doc": "v and z broadcast. A complex order is a TypeError. On the cut, z < 0, a complex z gives the value from above, whatever the sign of its zero imaginary part.",
+    "examples": [
+      {
+        "code": "from scipy.special import yve\nprint(yve(1, [0.5, 3.0]))",
+        "expected": "[-1.47147239  0.32467442]\n"
+      },
+      {
+        "code": "from scipy.special import yve\nw = yve(1, 1+2j)\nround(float(w.real), 6), round(float(w.imag), 6)",
+        "expected": "(-0.147444, 0.177959)\n"
+      }
+    ],
+    "differs": [
+      "Beyond |z| = 2**51 (iv, kv: 2**31) there are values, where SciPy gives nan.",
+      "A value that overflows is an infinity with its sign in each part, where SciPy gives nan or, for real z, the wrong sign: yve(200, 1.0) is -inf here and inf there.",
+      "out=, where= and dtype= are not supported.",
+      "Complex z is computed by a kernel of its own, within an ulp or so of the exact value of each part away from zeros. SciPy's can be wrong in every digit at orders near 100: hankel1e(90, 120-3j) is 0j there, and 0.0305+0.0110j here.",
+      "At z = 0 it is yv's value, where SciPy has nan."
+    ],
+    "status": "partial",
+    "see_also": [
+      "scipy.special.yv",
+      "scipy.special.jve"
+    ],
+    "upstream_version": "SciPy 1.18.1",
+    "tags": [
+      "special functions"
+    ]
+  },
+  {
+    "name": "scipy.special.ive",
+    "kind": "function",
+    "signature": "(v, z)",
+    "summary": "The scaled modified Bessel function of the first kind, iv(v, z) * exp(-abs(z.real)).",
+    "doc": "v and z broadcast. A complex order is a TypeError. On the cut, z < 0, a complex z gives the value from above, whatever the sign of its zero imaginary part.",
+    "examples": [
+      {
+        "code": "from scipy.special import ive\nprint(ive(1, [0.5, 1000.0]))",
+        "expected": "[0.1564208  0.01261093]\n"
+      },
+      {
+        "code": "from scipy.special import ive\nw = ive(1, 1+2j)\nround(float(w.real), 6), round(float(w.imag), 6)",
+        "expected": "(-0.029406, 0.290854)\n"
+      }
+    ],
+    "differs": [
+      "Beyond |z| = 2**51 (iv, kv: 2**31) there are values, where SciPy gives nan.",
+      "out=, where= and dtype= are not supported.",
+      "Complex z is computed by a kernel of its own, within an ulp or so of the exact value of each part away from zeros. SciPy's can be wrong in every digit at orders near 100: hankel1e(90, 120-3j) is 0j there, and 0.0305+0.0110j here.",
+      "For real z values are within 1.5 units in the last place, next to a zero within 2**-58 of the function's size; SciPy's lose more digits at large orders."
+    ],
+    "status": "partial",
+    "see_also": [
+      "scipy.special.iv",
+      "scipy.special.kve"
+    ],
+    "upstream_version": "SciPy 1.18.1",
+    "tags": [
+      "special functions"
+    ]
+  },
+  {
+    "name": "scipy.special.kve",
+    "kind": "function",
+    "signature": "(v, z)",
+    "summary": "The scaled modified Bessel function of the second kind, kv(v, z) * exp(z).",
+    "doc": "v and z broadcast. A complex order is a TypeError. On the cut, z < 0, a complex z gives the value from above, whatever the sign of its zero imaginary part.",
+    "examples": [
+      {
+        "code": "from scipy.special import kve\nprint(kve(1, [0.5, 1000.0]))",
+        "expected": "[2.73100971 0.03964813]\n"
+      },
+      {
+        "code": "from scipy.special import kve\nw = kve(1, 1+2j)\nround(float(w.real), 6), round(float(w.imag), 6)",
+        "expected": "(0.713462, -0.571391)\n"
+      }
+    ],
+    "differs": [
+      "Beyond |z| = 2**51 (iv, kv: 2**31) there are values, where SciPy gives nan.",
+      "Off the positive real axis a value that overflows is an infinity with its sign in each part, where SciPy gives nan.",
+      "out=, where= and dtype= are not supported.",
+      "Complex z is computed by a kernel of its own, within an ulp or so of the exact value of each part away from zeros. SciPy's can be wrong in every digit at orders near 100: hankel1e(90, 120-3j) is 0j there, and 0.0305+0.0110j here."
+    ],
+    "status": "partial",
+    "see_also": [
+      "scipy.special.kv",
+      "scipy.special.ive"
+    ],
+    "upstream_version": "SciPy 1.18.1",
+    "tags": [
+      "special functions"
+    ]
+  },
+  {
+    "name": "scipy.special.j0",
+    "kind": "function",
+    "signature": "(x)",
+    "summary": "The Bessel function of the first kind of order 0.",
+    "examples": [
+      {
+        "code": "from scipy.special import j0\nprint(j0([0.5, 3.0]))",
+        "expected": "[ 0.93846981 -0.26005195]\n"
+      }
+    ],
+    "differs": [
+      "out=, where= and dtype= are not supported."
+    ],
+    "status": "partial",
+    "see_also": [
+      "scipy.special.jv"
+    ],
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.special.j1",
+    "kind": "function",
+    "signature": "(x)",
+    "summary": "The Bessel function of the first kind of order 1.",
+    "examples": [
+      {
+        "code": "from scipy.special import j1\nprint(j1([0.5, 3.0]))",
+        "expected": "[0.24226846 0.33905896]\n"
+      }
+    ],
+    "differs": [
+      "out=, where= and dtype= are not supported."
+    ],
+    "status": "partial",
+    "see_also": [
+      "scipy.special.jv"
+    ],
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.special.y0",
+    "kind": "function",
+    "signature": "(x)",
+    "summary": "The Bessel function of the second kind of order 0.",
+    "examples": [
+      {
+        "code": "from scipy.special import y0\nprint(y0([0.5, 3.0]))",
+        "expected": "[-0.44451873  0.37685001]\n"
+      }
+    ],
+    "differs": [
+      "out=, where= and dtype= are not supported."
+    ],
+    "status": "partial",
+    "see_also": [
+      "scipy.special.yv"
+    ],
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.special.y1",
+    "kind": "function",
+    "signature": "(x)",
+    "summary": "The Bessel function of the second kind of order 1.",
+    "examples": [
+      {
+        "code": "from scipy.special import y1\nprint(y1([0.5, 3.0]))",
+        "expected": "[-1.47147239  0.32467442]\n"
+      }
+    ],
+    "differs": [
+      "out=, where= and dtype= are not supported."
+    ],
+    "status": "partial",
+    "see_also": [
+      "scipy.special.yv"
+    ],
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.special.i0",
+    "kind": "function",
+    "signature": "(x)",
+    "summary": "The modified Bessel function of the first kind of order 0.",
+    "examples": [
+      {
+        "code": "from scipy.special import i0\nprint(i0([0.5, 3.0]))",
+        "expected": "[1.06348337 4.88079259]\n"
+      }
+    ],
+    "differs": [
+      "out=, where= and dtype= are not supported."
+    ],
+    "status": "partial",
+    "see_also": [
+      "scipy.special.iv"
+    ],
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.special.i1",
+    "kind": "function",
+    "signature": "(x)",
+    "summary": "The modified Bessel function of the first kind of order 1.",
+    "examples": [
+      {
+        "code": "from scipy.special import i1\nprint(i1([0.5, 3.0]))",
+        "expected": "[0.25789431 3.95337022]\n"
+      }
+    ],
+    "differs": [
+      "out=, where= and dtype= are not supported."
+    ],
+    "status": "partial",
+    "see_also": [
+      "scipy.special.iv"
+    ],
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.special.i0e",
+    "kind": "function",
+    "signature": "(x)",
+    "summary": "I_0(x) times exp(-abs(x)), which doesn't overflow.",
+    "examples": [
+      {
+        "code": "from scipy.special import i0e\nprint(i0e([0.5, 3.0]))",
+        "expected": "[0.64503527 0.24300035]\n"
+      }
+    ],
+    "differs": [
+      "out=, where= and dtype= are not supported."
+    ],
+    "status": "partial",
+    "see_also": [
+      "scipy.special.ive"
+    ],
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.special.i1e",
+    "kind": "function",
+    "signature": "(x)",
+    "summary": "I_1(x) times exp(-abs(x)), which doesn't overflow.",
+    "examples": [
+      {
+        "code": "from scipy.special import i1e\nprint(i1e([0.5, 3.0]))",
+        "expected": "[0.1564208  0.19682671]\n"
+      }
+    ],
+    "differs": [
+      "out=, where= and dtype= are not supported."
+    ],
+    "status": "partial",
+    "see_also": [
+      "scipy.special.ive"
+    ],
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.special.k0",
+    "kind": "function",
+    "signature": "(x)",
+    "summary": "The modified Bessel function of the second kind of order 0.",
+    "examples": [
+      {
+        "code": "from scipy.special import k0\nprint(k0([0.5, 3.0]))",
+        "expected": "[0.92441907 0.0347395 ]\n"
+      }
+    ],
+    "differs": [
+      "out=, where= and dtype= are not supported."
+    ],
+    "status": "partial",
+    "see_also": [
+      "scipy.special.kv"
+    ],
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.special.k1",
+    "kind": "function",
+    "signature": "(x)",
+    "summary": "The modified Bessel function of the second kind of order 1.",
+    "examples": [
+      {
+        "code": "from scipy.special import k1\nprint(k1([0.5, 3.0]))",
+        "expected": "[1.65644112 0.04015643]\n"
+      }
+    ],
+    "differs": [
+      "out=, where= and dtype= are not supported."
+    ],
+    "status": "partial",
+    "see_also": [
+      "scipy.special.kv"
+    ],
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.special.k0e",
+    "kind": "function",
+    "signature": "(x)",
+    "summary": "K_0(x) times exp(x), which doesn't underflow.",
+    "examples": [
+      {
+        "code": "from scipy.special import k0e\nprint(k0e([0.5, 3.0]))",
+        "expected": "[1.52410939 0.6977616 ]\n"
+      }
+    ],
+    "differs": [
+      "out=, where= and dtype= are not supported."
+    ],
+    "status": "partial",
+    "see_also": [
+      "scipy.special.kve"
+    ],
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.special.k1e",
+    "kind": "function",
+    "signature": "(x)",
+    "summary": "K_1(x) times exp(x), which doesn't underflow.",
+    "examples": [
+      {
+        "code": "from scipy.special import k1e\nprint(k1e([0.5, 3.0]))",
+        "expected": "[2.73100971 0.80656348]\n"
+      }
+    ],
+    "differs": [
+      "out=, where= and dtype= are not supported."
+    ],
+    "status": "partial",
+    "see_also": [
+      "scipy.special.kve"
+    ],
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.special.hankel1",
+    "kind": "function",
+    "signature": "(v, z)",
+    "summary": "The Hankel function of the first kind, jv(v, z) + 1j*yv(v, z), always complex.",
+    "doc": "v and z broadcast. A complex order is a TypeError. On the cut, z < 0, a complex z gives the value from above, whatever the sign of its zero imaginary part.",
+    "examples": [
+      {
+        "code": "from scipy.special import hankel1\nw = hankel1(1, 1+2j)\nround(float(w.real), 6), round(float(w.imag), 6)",
+        "expected": "(-0.023104, -0.078981)\n"
+      }
+    ],
+    "differs": [
+      "Beyond |z| = 2**51 (iv, kv: 2**31) there are values, where SciPy gives nan.",
+      "out=, where= and dtype= are not supported.",
+      "Complex z is computed by a kernel of its own, within an ulp or so of the exact value of each part away from zeros. SciPy's can be wrong in every digit at orders near 100: hankel1e(90, 120-3j) is 0j there, and 0.0305+0.0110j here."
+    ],
+    "status": "partial",
+    "see_also": [
+      "scipy.special.hankel1e",
+      "scipy.special.hankel2",
+      "scipy.special.jv",
+      "scipy.special.yv"
+    ],
+    "upstream_version": "SciPy 1.18.1",
+    "tags": [
+      "special functions"
+    ]
+  },
+  {
+    "name": "scipy.special.hankel1e",
+    "kind": "function",
+    "signature": "(v, z)",
+    "summary": "The scaled Hankel function of the first kind, hankel1(v, z) * exp(-1j*z).",
+    "doc": "v and z broadcast. A complex order is a TypeError. On the cut, z < 0, a complex z gives the value from above, whatever the sign of its zero imaginary part.",
+    "examples": [
+      {
+        "code": "from scipy.special import hankel1e\nw = hankel1e(1, 1+2j)\nround(float(w.real), 6), round(float(w.imag), 6)",
+        "expected": "(-0.58332, -0.171667)\n"
+      }
+    ],
+    "differs": [
+      "Beyond |z| = 2**51 (iv, kv: 2**31) there are values, where SciPy gives nan.",
+      "out=, where= and dtype= are not supported.",
+      "Complex z is computed by a kernel of its own, within an ulp or so of the exact value of each part away from zeros. SciPy's can be wrong in every digit at orders near 100: hankel1e(90, 120-3j) is 0j there, and 0.0305+0.0110j here."
+    ],
+    "status": "partial",
+    "see_also": [
+      "scipy.special.hankel1",
+      "scipy.special.hankel2e"
+    ],
+    "upstream_version": "SciPy 1.18.1",
+    "tags": [
+      "special functions"
+    ]
+  },
+  {
+    "name": "scipy.special.hankel2",
+    "kind": "function",
+    "signature": "(v, z)",
+    "summary": "The Hankel function of the second kind, jv(v, z) - 1j*yv(v, z), always complex.",
+    "doc": "v and z broadcast. A complex order is a TypeError. On the cut, z < 0, a complex z gives the value from above, whatever the sign of its zero imaginary part.",
+    "examples": [
+      {
+        "code": "from scipy.special import hankel2\nw = hankel2(1, 1+2j)\nround(float(w.real), 6), round(float(w.imag), 6)",
+        "expected": "(2.606799, 2.099958)\n"
+      }
+    ],
+    "differs": [
+      "Beyond |z| = 2**51 (iv, kv: 2**31) there are values, where SciPy gives nan.",
+      "out=, where= and dtype= are not supported.",
+      "Complex z is computed by a kernel of its own, within an ulp or so of the exact value of each part away from zeros. SciPy's can be wrong in every digit at orders near 100: hankel1e(90, 120-3j) is 0j there, and 0.0305+0.0110j here."
+    ],
+    "status": "partial",
+    "see_also": [
+      "scipy.special.hankel2e",
+      "scipy.special.hankel1",
+      "scipy.special.jv",
+      "scipy.special.yv"
+    ],
+    "upstream_version": "SciPy 1.18.1",
+    "tags": [
+      "special functions"
+    ]
+  },
+  {
+    "name": "scipy.special.hankel2e",
+    "kind": "function",
+    "signature": "(v, z)",
+    "summary": "The scaled Hankel function of the second kind, hankel2(v, z) * exp(1j*z).",
+    "doc": "v and z broadcast. A complex order is a TypeError. On the cut, z < 0, a complex z gives the value from above, whatever the sign of its zero imaginary part.",
+    "examples": [
+      {
+        "code": "from scipy.special import hankel2e\nw = hankel2e(1, 1+2j)\nround(float(w.real), 6), round(float(w.imag), 6)",
+        "expected": "(-0.04853, 0.450417)\n"
+      }
+    ],
+    "differs": [
+      "Beyond |z| = 2**51 (iv, kv: 2**31) there are values, where SciPy gives nan.",
+      "out=, where= and dtype= are not supported.",
+      "Complex z is computed by a kernel of its own, within an ulp or so of the exact value of each part away from zeros. SciPy's can be wrong in every digit at orders near 100: hankel1e(90, 120-3j) is 0j there, and 0.0305+0.0110j here."
+    ],
+    "status": "partial",
+    "see_also": [
+      "scipy.special.hankel2",
+      "scipy.special.hankel1e"
+    ],
+    "upstream_version": "SciPy 1.18.1",
+    "tags": [
+      "special functions"
+    ]
+  },
+  {
+    "name": "scipy.special.jvp",
+    "kind": "function",
+    "signature": "(v, z, n=1)",
+    "summary": "The n-th derivative in z of J_v(z), the Bessel function of the first kind.",
+    "examples": [
+      {
+        "code": "from scipy.special import jvp\nround(float(jvp(1, 2.0)), 12)",
+        "expected": "-0.064471624737\n"
+      }
+    ],
+    "differs": [
+      "Real arguments only: a complex z raises NotImplementedError.",
+      "Where no digit of the value is certain it raises NotImplementedError (jvp(200, 190.0, 300), a high derivative at a large order), and so do orders beyond 2**40 and n above 1000.",
+      "At x = 0 an infinite limit is inf or -inf where SciPy gives nan: jvp(0.5, 0, 3). An infinite order gives nan (SciPy: 0)."
+    ],
+    "status": "partial",
+    "see_also": [
+      "scipy.special.yvp",
+      "scipy.special.ivp",
+      "scipy.special.kvp"
+    ],
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.special.yvp",
+    "kind": "function",
+    "signature": "(v, z, n=1)",
+    "summary": "The n-th derivative in z of Y_v(z), the Bessel function of the second kind.",
+    "examples": [
+      {
+        "code": "from scipy.special import yvp\nround(float(yvp(1, 2.0)), 12)",
+        "expected": "0.56389188842\n"
+      }
+    ],
+    "differs": [
+      "Real arguments only: a complex z raises NotImplementedError.",
+      "Where no digit of the value is certain it raises NotImplementedError (jvp(200, 190.0, 300), a high derivative at a large order), and so do orders beyond 2**40 and n above 1000.",
+      "At x = 0 the value is the limit where SciPy gives nan: yvp(1, 0) is inf, yvp(-1.5, 0) is 0. An infinite order gives nan."
+    ],
+    "status": "partial",
+    "see_also": [
+      "scipy.special.jvp",
+      "scipy.special.ivp",
+      "scipy.special.kvp"
+    ],
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.special.ivp",
+    "kind": "function",
+    "signature": "(v, z, n=1)",
+    "summary": "The n-th derivative in z of I_v(z), the modified Bessel function of the first kind.",
+    "examples": [
+      {
+        "code": "from scipy.special import ivp\nround(float(ivp(1, 2.0)), 12)",
+        "expected": "1.484266875017\n"
+      }
+    ],
+    "differs": [
+      "Real arguments only: a complex z raises NotImplementedError.",
+      "Where no digit of the value is certain it raises NotImplementedError (jvp(200, 190.0, 300), a high derivative at a large order), and so do orders beyond 2**40 and n above 1000.",
+      "At x = 0 a negative infinite limit is -inf: ivp(-1.3, 0, 0) (SciPy: inf). Orders as near to an integer as 1e-17 give the right value. An infinite order gives nan (SciPy: 0)."
+    ],
+    "status": "partial",
+    "see_also": [
+      "scipy.special.jvp",
+      "scipy.special.yvp",
+      "scipy.special.kvp"
+    ],
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.special.kvp",
+    "kind": "function",
+    "signature": "(v, z, n=1)",
+    "summary": "The n-th derivative in z of K_v(z), the modified Bessel function of the second kind.",
+    "examples": [
+      {
+        "code": "from scipy.special import kvp\nround(float(kvp(1, 2.0)), 12)",
+        "expected": "-0.183826813658\n"
+      }
+    ],
+    "differs": [
+      "Real arguments only: a complex z raises NotImplementedError.",
+      "Where no digit of the value is certain it raises NotImplementedError (jvp(200, 190.0, 300), a high derivative at a large order), and so do orders beyond 2**40 and n above 1000.",
+      "A value as small as 3e-308 is given: kvp(0, 705, 0) (SciPy: 0). An infinite or nan order gives nan."
+    ],
+    "status": "partial",
+    "see_also": [
+      "scipy.special.jvp",
+      "scipy.special.yvp",
+      "scipy.special.ivp"
+    ],
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.special.h1vp",
+    "kind": "function",
+    "signature": "(v, z, n=1)",
+    "summary": "The n-th derivative in z of the Hankel function H1_v(z) = J_v(z) + i Y_v(z).",
+    "examples": [
+      {
+        "code": "from scipy.special import h1vp\ncomplex(np.round(h1vp(1, 2.0), 10))",
+        "expected": "(-0.0644716247+0.5638918884j)\n"
+      }
+    ],
+    "differs": [
+      "Real z only (for z < 0 the branch arg z = pi, as SciPy): a complex z raises NotImplementedError.",
+      "Where no digit of the value is certain it raises NotImplementedError (jvp(200, 190.0, 300), a high derivative at a large order), and so do orders beyond 2**40 and n above 1000.",
+      "The real part is right also where it is far below the imaginary one: h1vp(17, 0.7, 0) has 4.956e-23, SciPy 13355.7. For z near 0 it gives infinities where SciPy gives nan."
+    ],
+    "status": "partial",
+    "see_also": [
+      "scipy.special.jvp",
+      "scipy.special.yvp"
+    ],
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.special.h2vp",
+    "kind": "function",
+    "signature": "(v, z, n=1)",
+    "summary": "The n-th derivative in z of the Hankel function H2_v(z) = J_v(z) - i Y_v(z).",
+    "examples": [
+      {
+        "code": "from scipy.special import h2vp\ncomplex(np.round(h2vp(1, 2.0), 10))",
+        "expected": "(-0.0644716247-0.5638918884j)\n"
+      }
+    ],
+    "differs": [
+      "Real z only (for z < 0 the branch arg z = pi, as SciPy): a complex z raises NotImplementedError.",
+      "Where no digit of the value is certain it raises NotImplementedError (jvp(200, 190.0, 300), a high derivative at a large order), and so do orders beyond 2**40 and n above 1000.",
+      "The real part is right also where it is far below the imaginary one: h1vp(17, 0.7, 0) has 4.956e-23, SciPy 13355.7. For z near 0 it gives infinities where SciPy gives nan."
+    ],
+    "status": "partial",
+    "see_also": [
+      "scipy.special.jvp",
+      "scipy.special.yvp"
+    ],
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.special.ynp_zeros",
+    "kind": "function",
+    "signature": "(n, nt)",
+    "summary": "The first nt positive zeros of the derivative of the Bessel function Y_n.",
+    "examples": [
+      {
+        "code": "from scipy.special import ynp_zeros\nynp_zeros(0, 3).round(8)",
+        "expected": "array([2.19714133, 5.42968104, 8.59600587])\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "see_also": [
+      "scipy.special.yn_zeros",
+      "scipy.special.jnp_zeros"
+    ],
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.special.jnyn_zeros",
+    "kind": "function",
+    "signature": "(n, nt)",
+    "summary": "The first nt positive zeros of J_n, J_n', Y_n and Y_n', as four arrays.",
+    "examples": [
+      {
+        "code": "from scipy.special import jnyn_zeros\n[z.round(6).tolist() for z in jnyn_zeros(1, 2)]",
+        "expected": "[[3.831706, 7.015587], [1.841184, 5.331443], [2.197141, 5.429681], [3.683023, 6.9415]]\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "see_also": [
+      "scipy.special.jn_zeros",
+      "scipy.special.ynp_zeros"
+    ],
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.special.spherical_in",
+    "kind": "function",
+    "signature": "(n, z, derivative=False)",
+    "summary": "The modified spherical Bessel function i_n(z) of the first kind, or its derivative.",
+    "examples": [
+      {
+        "code": "from scipy.special import spherical_in\nround(float(spherical_in(1, 2.0)), 12)",
+        "expected": "0.97438274358\n"
+      }
+    ],
+    "differs": [
+      "Real arguments only: a complex z raises NotImplementedError.",
+      "Where i_n is beyond the largest double its derivative is inf, or -inf, as it is (SciPy: nan): spherical_in(1, 1e4, True)."
+    ],
+    "status": "partial",
+    "see_also": [
+      "scipy.special.spherical_kn",
+      "scipy.special.spherical_jn"
+    ],
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.special.spherical_kn",
+    "kind": "function",
+    "signature": "(n, z, derivative=False)",
+    "summary": "The modified spherical Bessel function k_n(z) of the second kind, with the factor pi/2, or its derivative.",
+    "examples": [
+      {
+        "code": "from scipy.special import spherical_kn\nround(float(spherical_kn(1, 2.0)), 12)",
+        "expected": "0.159438124345\n"
+      }
+    ],
+    "differs": [
+      "Real arguments only: a complex z raises NotImplementedError.",
+      "At z = -0.0 and z = -inf the derivative for n >= 1 is -inf and inf (SciPy: nan)."
+    ],
+    "status": "partial",
+    "see_also": [
+      "scipy.special.spherical_in",
+      "scipy.special.spherical_yn"
+    ],
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.special.riccati_jn",
+    "kind": "function",
+    "signature": "(n, x)",
+    "summary": "The Riccati-Bessel functions x j_k(x) for k = 0 to n, and their derivatives.",
+    "examples": [
+      {
+        "code": "from scipy.special import riccati_jn\n[a.round(6).tolist() for a in riccati_jn(2, 1.5)]",
+        "expected": "[[0.997495, 0.594259, 0.191024], [0.070737, 0.601322, 0.339561]]\n"
+      }
+    ],
+    "differs": [
+      "For x infinite or nan every entry is nan (SciPy leaves some of them undefined)."
+    ],
+    "status": "full",
+    "see_also": [
+      "scipy.special.riccati_yn",
+      "scipy.special.spherical_jn"
+    ],
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.special.riccati_yn",
+    "kind": "function",
+    "signature": "(n, x)",
+    "summary": "The Riccati-Bessel functions x y_k(x) for k = 0 to n, and their derivatives.",
+    "examples": [
+      {
+        "code": "from scipy.special import riccati_yn\n[a.round(6).tolist() for a in riccati_yn(2, 1.5)]",
+        "expected": "[[-0.070737, -1.044653, -2.018569], [0.997495, 0.625698, 1.646772]]\n"
+      }
+    ],
+    "differs": [
+      "For x < 0 it gives the values, and at x = 0 the infinite limits (SciPy: -1e300 and 1e300)."
+    ],
+    "status": "full",
+    "see_also": [
+      "scipy.special.riccati_jn",
+      "scipy.special.spherical_yn"
+    ],
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.special.ber",
+    "kind": "function",
+    "signature": "(x)",
+    "summary": "The Kelvin function ber, the real part of I_0(x exp(i pi/4)).",
+    "examples": [
+      {
+        "code": "from scipy.special import ber\nround(float(ber(1.5)), 10)",
+        "expected": "0.9210721835\n"
+      }
+    ],
+    "differs": [
+      "out=, where= and dtype= are not supported.",
+      "Beyond |x| = 2**40 it raises NotImplementedError (SciPy: an infinity)."
+    ],
+    "status": "partial",
+    "see_also": [
+      "scipy.special.kelvin",
+      "scipy.special.ber_zeros"
+    ],
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.special.bei",
+    "kind": "function",
+    "signature": "(x)",
+    "summary": "The Kelvin function bei, the imaginary part of I_0(x exp(i pi/4)).",
+    "examples": [
+      {
+        "code": "from scipy.special import bei\nround(float(bei(1.5)), 10)",
+        "expected": "0.5575600623\n"
+      }
+    ],
+    "differs": [
+      "out=, where= and dtype= are not supported.",
+      "Beyond |x| = 2**40 it raises NotImplementedError (SciPy: an infinity)."
+    ],
+    "status": "partial",
+    "see_also": [
+      "scipy.special.kelvin",
+      "scipy.special.bei_zeros"
+    ],
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.special.ker",
+    "kind": "function",
+    "signature": "(x)",
+    "summary": "The Kelvin function ker, the real part of K_0(x exp(i pi/4)).",
+    "examples": [
+      {
+        "code": "from scipy.special import ker\nround(float(ker(1.5)), 10)",
+        "expected": "0.0529349155\n"
+      }
+    ],
+    "differs": [
+      "out=, where= and dtype= are not supported.",
+      "At x = inf the value is the limit 0 (SciPy: nan)."
+    ],
+    "status": "partial",
+    "see_also": [
+      "scipy.special.kelvin",
+      "scipy.special.ker_zeros"
+    ],
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.special.kei",
+    "kind": "function",
+    "signature": "(x)",
+    "summary": "The Kelvin function kei, the imaginary part of K_0(x exp(i pi/4)).",
+    "examples": [
+      {
+        "code": "from scipy.special import kei\nround(float(kei(1.5)), 10)",
+        "expected": "-0.3313955623\n"
+      }
+    ],
+    "differs": [
+      "out=, where= and dtype= are not supported.",
+      "At x = inf the value is the limit 0 (SciPy: nan)."
+    ],
+    "status": "partial",
+    "see_also": [
+      "scipy.special.kelvin",
+      "scipy.special.kei_zeros"
+    ],
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.special.berp",
+    "kind": "function",
+    "signature": "(x)",
+    "summary": "The derivative of the Kelvin function ber.",
+    "examples": [
+      {
+        "code": "from scipy.special import berp\nround(float(berp(1.5)), 10)",
+        "expected": "-0.2100110173\n"
+      }
+    ],
+    "differs": [
+      "out=, where= and dtype= are not supported.",
+      "Beyond |x| = 2**40 it raises NotImplementedError (SciPy: an infinity)."
+    ],
+    "status": "partial",
+    "see_also": [
+      "scipy.special.kelvin",
+      "scipy.special.berp_zeros"
+    ],
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.special.beip",
+    "kind": "function",
+    "signature": "(x)",
+    "summary": "The derivative of the Kelvin function bei.",
+    "examples": [
+      {
+        "code": "from scipy.special import beip\nround(float(beip(1.5)), 10)",
+        "expected": "0.7302506739\n"
+      }
+    ],
+    "differs": [
+      "out=, where= and dtype= are not supported.",
+      "Beyond |x| = 2**40 it raises NotImplementedError (SciPy: an infinity)."
+    ],
+    "status": "partial",
+    "see_also": [
+      "scipy.special.kelvin",
+      "scipy.special.beip_zeros"
+    ],
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.special.kerp",
+    "kind": "function",
+    "signature": "(x)",
+    "summary": "The derivative of the Kelvin function ker.",
+    "examples": [
+      {
+        "code": "from scipy.special import kerp\nround(float(kerp(1.5)), 10)",
+        "expected": "-0.2941815969\n"
+      }
+    ],
+    "differs": [
+      "out=, where= and dtype= are not supported.",
+      "At x = inf the value is the limit 0 (SciPy: nan)."
+    ],
+    "status": "partial",
+    "see_also": [
+      "scipy.special.kelvin",
+      "scipy.special.kerp_zeros"
+    ],
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.special.keip",
+    "kind": "function",
+    "signature": "(x)",
+    "summary": "The derivative of the Kelvin function kei.",
+    "examples": [
+      {
+        "code": "from scipy.special import keip\nround(float(keip(1.5)), 10)",
+        "expected": "0.2956080873\n"
+      }
+    ],
+    "differs": [
+      "out=, where= and dtype= are not supported.",
+      "At x = inf the value is the limit 0 (SciPy: nan)."
+    ],
+    "status": "partial",
+    "see_also": [
+      "scipy.special.kelvin",
+      "scipy.special.keip_zeros"
+    ],
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.special.kelvin",
+    "kind": "function",
+    "signature": "(x)",
+    "summary": "All Kelvin functions at once: ber + i bei, ker + i kei and their two derivatives.",
+    "examples": [
+      {
+        "code": "from scipy.special import kelvin\nBe, Ke, Bep, Kep = kelvin(1.5)\n[round(float(v), 8) for v in (Be.real, Be.imag, Ke.real, Ke.imag)]",
+        "expected": "[0.92107218, 0.55756006, 0.05293492, -0.33139556]\n"
+      }
+    ],
+    "differs": [
+      "out=, where= and dtype= are not supported.",
+      "Beyond |x| = 2**40 it raises NotImplementedError (SciPy: an infinity).",
+      "At x = inf Ke and Kep are 0 (SciPy: nan)."
+    ],
+    "status": "partial",
+    "see_also": [
+      "scipy.special.ber",
+      "scipy.special.bei",
+      "scipy.special.ker",
+      "scipy.special.kei"
+    ],
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.special.ber_zeros",
+    "kind": "function",
+    "signature": "(nt)",
+    "summary": "The first nt positive zeros of the Kelvin function ber.",
+    "examples": [
+      {
+        "code": "from scipy.special import ber_zeros\nber_zeros(3).round(8).tolist()",
+        "expected": "[2.84891782, 7.23882945, 11.67396355]\n"
+      }
+    ],
+    "differs": [
+      "Any nt; SciPy's does not return for some large nt, such as 1200 for ber_zeros."
+    ],
+    "status": "full",
+    "see_also": [
+      "scipy.special.kelvin_zeros"
+    ],
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.special.bei_zeros",
+    "kind": "function",
+    "signature": "(nt)",
+    "summary": "The first nt positive zeros of the Kelvin function bei.",
+    "examples": [
+      {
+        "code": "from scipy.special import bei_zeros\nbei_zeros(3).round(8).tolist()",
+        "expected": "[5.02622395, 9.4554063, 13.89348785]\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "see_also": [
+      "scipy.special.kelvin_zeros"
+    ],
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.special.ker_zeros",
+    "kind": "function",
+    "signature": "(nt)",
+    "summary": "The first nt positive zeros of the Kelvin function ker.",
+    "examples": [
+      {
+        "code": "from scipy.special import ker_zeros\nker_zeros(3).round(8).tolist()",
+        "expected": "[1.71854296, 6.12727913, 10.56294271]\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "see_also": [
+      "scipy.special.kelvin_zeros"
+    ],
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.special.kei_zeros",
+    "kind": "function",
+    "signature": "(nt)",
+    "summary": "The first nt positive zeros of the Kelvin function kei.",
+    "examples": [
+      {
+        "code": "from scipy.special import kei_zeros\nkei_zeros(3).round(8).tolist()",
+        "expected": "[3.91466761, 8.34422506, 12.78255715]\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "see_also": [
+      "scipy.special.kelvin_zeros"
+    ],
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.special.berp_zeros",
+    "kind": "function",
+    "signature": "(nt)",
+    "summary": "The first nt positive zeros of the derivative of the Kelvin function ber.",
+    "examples": [
+      {
+        "code": "from scipy.special import berp_zeros\nberp_zeros(3).round(8).tolist()",
+        "expected": "[6.03871081, 10.51364251, 14.96844542]\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "see_also": [
+      "scipy.special.kelvin_zeros"
+    ],
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.special.beip_zeros",
+    "kind": "function",
+    "signature": "(nt)",
+    "summary": "The first nt positive zeros of the derivative of the Kelvin function bei.",
+    "examples": [
+      {
+        "code": "from scipy.special import beip_zeros\nbeip_zeros(3).round(8).tolist()",
+        "expected": "[3.7726733, 8.28098785, 12.74214752]\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "see_also": [
+      "scipy.special.kelvin_zeros"
+    ],
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.special.kerp_zeros",
+    "kind": "function",
+    "signature": "(nt)",
+    "summary": "The first nt positive zeros of the derivative of the Kelvin function ker.",
+    "examples": [
+      {
+        "code": "from scipy.special import kerp_zeros\nkerp_zeros(3).round(8).tolist()",
+        "expected": "[2.66583979, 7.17212212, 11.63218639]\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "see_also": [
+      "scipy.special.kelvin_zeros"
+    ],
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.special.keip_zeros",
+    "kind": "function",
+    "signature": "(nt)",
+    "summary": "The first nt positive zeros of the derivative of the Kelvin function kei.",
+    "examples": [
+      {
+        "code": "from scipy.special import keip_zeros\nkeip_zeros(3).round(8).tolist()",
+        "expected": "[4.93181194, 9.40405458, 13.85826916]\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "see_also": [
+      "scipy.special.kelvin_zeros"
+    ],
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.special.kelvin_zeros",
+    "kind": "function",
+    "signature": "(nt)",
+    "summary": "The first nt positive zeros of the eight Kelvin functions, a tuple of eight arrays.",
+    "examples": [
+      {
+        "code": "from scipy.special import kelvin_zeros\n[round(float(z[-1]), 8) for z in kelvin_zeros(2)]",
+        "expected": "[7.23882945, 9.4554063, 6.12727913, 8.34422506, 10.51364251, 8.28098785, 7.17212212, 9.40405458]\n"
+      }
+    ],
+    "differs": [
+      "Any nt; SciPy's does not return for some large nt, such as 1200."
+    ],
+    "status": "full",
+    "see_also": [
+      "scipy.special.ber_zeros"
+    ],
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.special.struve",
+    "kind": "function",
+    "signature": "(v, x)",
+    "summary": "The Struve function H_v(x) of real order v.",
+    "examples": [
+      {
+        "code": "from scipy.special import struve\nround(float(struve(1, 2.5)), 10)",
+        "expected": "0.8631542067\n"
+      }
+    ],
+    "differs": [
+      "out=, where= and dtype= are not supported.",
+      "At infinite x the value is the limit: struve(1, inf) is 2/pi (SciPy: inf), struve(0, inf) is 0 (SciPy: nan).",
+      "At x = 0 it is 0 for v = -1.5, -2.5, ... (SciPy: inf or nan).",
+      "Orders beyond 2**30 raise NotImplementedError.",
+      "It is slower than SciPy where the power series loses too many digits, about 24 < x < 45 for small orders: about 0.4 ms a value."
+    ],
+    "status": "partial",
+    "see_also": [
+      "scipy.special.modstruve",
+      "scipy.special.itstruve0"
+    ],
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.special.modstruve",
+    "kind": "function",
+    "signature": "(v, x)",
+    "summary": "The modified Struve function L_v(x) of real order v.",
+    "examples": [
+      {
+        "code": "from scipy.special import modstruve\nround(float(modstruve(1, 2.5)), 10)",
+        "expected": "1.9880307722\n"
+      }
+    ],
+    "differs": [
+      "out=, where= and dtype= are not supported.",
+      "At infinite x the value is the limit, also for v < 1 (SciPy: nan).",
+      "At x = 0 it is 0 for v = -1.5, -2.5, ... (SciPy: inf or nan).",
+      "Orders beyond 2**30 raise NotImplementedError."
+    ],
+    "status": "partial",
+    "see_also": [
+      "scipy.special.struve",
+      "scipy.special.itmodstruve0"
+    ],
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.special.itstruve0",
+    "kind": "function",
+    "signature": "(x)",
+    "summary": "The integral of the Struve function H_0 from 0 to x.",
+    "examples": [
+      {
+        "code": "from scipy.special import itstruve0\nround(float(itstruve0(50)), 10)",
+        "expected": "3.244522326\n"
+      }
+    ],
+    "differs": [
+      "out=, where= and dtype= are not supported.",
+      "SciPy's values are wrong for |x| > 30: 6.30 at x = 50, where the integral is 3.2445.",
+      "At infinite x it is inf (SciPy: nan).",
+      "It is slower than SciPy, at worst for 24 < x < 45: about 0.3 ms a value there."
+    ],
+    "status": "partial",
+    "see_also": [
+      "scipy.special.struve",
+      "scipy.special.it2struve0"
+    ],
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.special.it2struve0",
+    "kind": "function",
+    "signature": "(x)",
+    "summary": "The integral of H_0(t)/t from x to infinity, H_0 the Struve function.",
+    "examples": [
+      {
+        "code": "from scipy.special import it2struve0\nround(float(it2struve0(2)), 10)",
+        "expected": "0.4690929646\n"
+      }
+    ],
+    "differs": [
+      "out=, where= and dtype= are not supported.",
+      "At infinite x the value is the limit, 0 or pi (SciPy: nan).",
+      "It is slower than SciPy, at worst for 24 < x < 45: about 0.3 ms a value there."
+    ],
+    "status": "partial",
+    "see_also": [
+      "scipy.special.struve",
+      "scipy.special.itstruve0"
+    ],
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.special.itmodstruve0",
+    "kind": "function",
+    "signature": "(x)",
+    "summary": "The integral of the modified Struve function L_0 from 0 to x.",
+    "examples": [
+      {
+        "code": "from scipy.special import itmodstruve0\nround(float(itmodstruve0(2)), 10)",
+        "expected": "1.5882849953\n"
+      }
+    ],
+    "differs": [
+      "out=, where= and dtype= are not supported.",
+      "Finite up to x = 713.98 (SciPy: inf from about 712), and inf at infinite x (SciPy: nan)."
+    ],
+    "status": "partial",
+    "see_also": [
+      "scipy.special.modstruve"
+    ],
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.special.airy",
+    "kind": "function",
+    "signature": "(z)",
+    "summary": "The Airy functions Ai(z), Ai'(z), Bi(z), Bi'(z) of real or complex z.",
+    "doc": "Returns the four arrays in that order. Every real and imaginary part is right to its last digit, also next to a zero.",
+    "examples": [
+      {
+        "code": "from scipy.special import airy\n[round(float(v), 10) for v in airy(1.0)]",
+        "expected": "[0.1352924163, -0.1591474413, 1.207423595, 0.9324359334]\n"
+      }
+    ],
+    "differs": [
+      "out=, where= and dtype= are not supported.",
+      "Beyond x = 103 and |z| = 2^20 it has the values, or infinities of the right sign beyond the largest double, where SciPy gives 0 or nan.",
+      "SciPy's errors grow with |x| on the negative axis, to 2e7 units in the last place at -1e5; the digits differ there.",
+      "At real z without the kernel's files (no connection) the values are SciPy's, with its errors."
+    ],
+    "status": "partial",
+    "see_also": [
+      "scipy.special.airye",
+      "scipy.special.itairy",
+      "scipy.special.ai_zeros",
+      "scipy.special.bi_zeros"
+    ],
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.special.airye",
+    "kind": "function",
+    "signature": "(z)",
+    "summary": "The Airy functions scaled by their exponential growth.",
+    "doc": "Ai and Ai' times exp(2/3 z^(3/2)), Bi and Bi' times exp(-|Re(2/3 z^(3/2))|). For real z < 0 the first two are nan; pass a complex z for them.",
+    "examples": [
+      {
+        "code": "from scipy.special import airye\n[round(float(v), 10) for v in airye(100.0)]",
+        "expected": "[0.0891969209, -0.8921920625, 0.1784310112, 1.783863755]\n"
+      }
+    ],
+    "differs": [
+      "out=, where= and dtype= are not supported.",
+      "Beyond |z| = 2^20 it has the values where SciPy gives nan.",
+      "At real z without the kernel's files (no connection) the values are SciPy's, with its errors."
+    ],
+    "status": "partial",
+    "see_also": [
+      "scipy.special.airy"
+    ],
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.special.itairy",
+    "kind": "function",
+    "signature": "(x)",
+    "summary": "The integrals from 0 to x of Ai(t), Bi(t), Ai(-t) and Bi(-t), for real x.",
+    "examples": [
+      {
+        "code": "from scipy.special import itairy\n[round(float(v), 10) for v in itairy(1.0)]",
+        "expected": "[0.2363173419, 0.8727691167, 0.4656739835, 0.3730050096]\n"
+      }
+    ],
+    "differs": [
+      "out=, where= and dtype= are not supported.",
+      "SciPy's values have about 7 digits at x = 1, and its first one is wrong from about x = 2.6 to 9.25: itairy(9.25)[0] is 0.3333333333, SciPy gives -2.29. Here each is right to its last digit.",
+      "Between |x| = 5.5 and 100 a value takes up to a millisecond, much longer than SciPy's."
+    ],
+    "status": "partial",
+    "see_also": [
+      "scipy.special.airy"
+    ],
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.special.ai_zeros",
+    "kind": "function",
+    "signature": "(nt)",
+    "summary": "The first nt zeros a of Ai and a' of Ai', with the values Ai(a') and Ai'(a).",
+    "examples": [
+      {
+        "code": "from scipy.special import ai_zeros\nai_zeros(2)[0].round(8).tolist()",
+        "expected": "[-2.33810741, -4.08794944]\n"
+      }
+    ],
+    "differs": [
+      "Right to the last digit, where SciPy has 11 or 12 digits for the first few.",
+      "An nt that needs more memory than there is raises MemoryError, SciPy's OverflowError."
+    ],
+    "status": "full",
+    "see_also": [
+      "scipy.special.bi_zeros",
+      "scipy.special.airy"
+    ],
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.special.bi_zeros",
+    "kind": "function",
+    "signature": "(nt)",
+    "summary": "The first nt real zeros b of Bi and b' of Bi', with the values Bi(b') and Bi'(b).",
+    "examples": [
+      {
+        "code": "from scipy.special import bi_zeros\nbi_zeros(2)[0].round(8).tolist()",
+        "expected": "[-1.17371322, -3.2710933]\n"
+      }
+    ],
+    "differs": [
+      "Right to the last digit, where SciPy has 11 or 12 digits for the first few.",
+      "An nt that needs more memory than there is raises MemoryError, SciPy's OverflowError."
+    ],
+    "status": "full",
+    "see_also": [
+      "scipy.special.ai_zeros",
+      "scipy.special.airy"
+    ],
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.special.fresnel",
+    "kind": "function",
+    "signature": "(z)",
+    "summary": "The Fresnel integrals (S(z), C(z)) of a real or complex z.",
+    "examples": [
+      {
+        "code": "from scipy.special import fresnel\nS, C = fresnel([0.5, 1 + 1j])\nprint(S.round(6), C.round(6))",
+        "expected": "[ 0.064732+0.j       -2.061888+2.061888j] [0.492344+0.j       2.555794+2.555794j]\n"
+      }
+    ],
+    "differs": [
+      "out=, where= and dtype= are not supported.",
+      "Complex arguments: each real and imaginary part is within 0.51 units in the last place, where SciPy loses digits or gives nan. It is slower than SciPy: about 0.1 to 1 ms for each number.",
+      "Real arguments beyond 1.3e154 give 0.5 or -0.5, their limit, where SciPy gives nan. From about 100 on SciPy's last digits are wrong, and half of them at 1e8.",
+      "At infinity on the axes a complex argument gives the limit, where SciPy gives nan; a part that is zero may be -0."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.special.fresnel_zeros",
+    "kind": "function",
+    "signature": "(nt)",
+    "summary": "The first nt complex zeros of the Fresnel integrals: (those of S, those of C).",
+    "examples": [
+      {
+        "code": "from scipy.special import fresnel_zeros\ns, c = fresnel_zeros(2)\nprint(s.round(6), c.round(6))",
+        "expected": "[2.009257+0.288548j 2.833477+0.244285j] [1.743667+0.305735j 2.65146 +0.252904j]\n"
+      }
+    ],
+    "differs": [
+      "Every zero is found, however many are asked for; SciPy gives nan from number 332 on.",
+      "Slower than SciPy: about 5 to 15 ms for each zero."
+    ],
+    "status": "full",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.special.fresnelc_zeros",
+    "kind": "function",
+    "signature": "(nt)",
+    "summary": "The first nt complex zeros of the Fresnel integral C.",
+    "examples": [
+      {
+        "code": "from scipy.special import fresnelc_zeros\nfresnelc_zeros(2).round(6)",
+        "expected": "array([1.743667+0.305735j, 2.65146 +0.252904j])\n"
+      }
+    ],
+    "differs": [
+      "Every zero is found, however many are asked for; SciPy gives nan from number 332 on.",
+      "Slower than SciPy: about 5 to 15 ms for each zero."
+    ],
+    "status": "full",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.special.fresnels_zeros",
+    "kind": "function",
+    "signature": "(nt)",
+    "summary": "The first nt complex zeros of the Fresnel integral S.",
+    "examples": [
+      {
+        "code": "from scipy.special import fresnels_zeros\nfresnels_zeros(2).round(6)",
+        "expected": "array([2.009257+0.288548j, 2.833477+0.244285j])\n"
+      }
+    ],
+    "differs": [
+      "Every zero is found, however many are asked for; SciPy gives nan from number 332 on.",
+      "Slower than SciPy: about 5 to 15 ms for each zero."
+    ],
+    "status": "full",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.special.modfresnelm",
+    "kind": "function",
+    "signature": "(x)",
+    "summary": "The modified Fresnel integrals (F-(x), K-(x)) of a real x, the conjugates of modfresnelp's.",
+    "examples": [
+      {
+        "code": "from scipy.special import modfresnelm\nF, K = modfresnelm(1)\nprint(F.round(6), K.round(6))",
+        "expected": "(-0.277867-0.316389j) (0.207794-0.11516j)\n"
+      }
+    ],
+    "differs": [
+      "out=, where= and dtype= are not supported.",
+      "The imaginary part of F- at a negative x is right; SciPy 1.18.1's is not.",
+      "At inf and -inf the value is the limit where there is one, where SciPy gives nan.",
+      "Slower than SciPy: about 0.2 to 0.6 ms for each number."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.special.modfresnelp",
+    "kind": "function",
+    "signature": "(x)",
+    "summary": "The modified Fresnel integrals (F+(x), K+(x)) of a real x.",
+    "examples": [
+      {
+        "code": "from scipy.special import modfresnelp\nF, K = modfresnelp([-0.5, 1])\nprint(F.round(6), K.round(6))",
+        "expected": "[ 1.123541+0.668138j -0.277867+0.316389j] [0.647608-0.35287j 0.207794+0.11516j]\n"
+      }
+    ],
+    "differs": [
+      "out=, where= and dtype= are not supported.",
+      "The imaginary part of F+ at a negative x is right; SciPy 1.18.1 gives 0.1298 for 0.6681 at x = -0.5.",
+      "At inf and -inf the value is the limit where there is one, and beyond 1e154 the right number, where SciPy gives nan.",
+      "Slower than SciPy: about 0.2 to 0.6 ms for each number."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.special.pbdv",
+    "kind": "function",
+    "signature": "(v, x)",
+    "summary": "The parabolic cylinder function D_v(x) and its derivative.",
+    "examples": [
+      {
+        "code": "from scipy.special import pbdv\nd, dp = pbdv(2, 0)\nfloat(d), float(dp)",
+        "expected": "(-1.0, 0.0)\n"
+      }
+    ],
+    "differs": [
+      "Real arguments only. out=, where= and dtype= are not supported. An order beyond 1e15 raises NotImplementedError.",
+      "Values are within 0.51 units in the last place. SciPy 1.18.1 loses all digits, sign included, at many x well below 0 and gives nan at infinite x."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.special.pbvv",
+    "kind": "function",
+    "signature": "(v, x)",
+    "summary": "The parabolic cylinder function V_v(x) and its derivative.",
+    "examples": [
+      {
+        "code": "from scipy.special import pbvv\nround(float(pbvv(1.5, 2)[0]), 10)",
+        "expected": "0.2105272973\n"
+      }
+    ],
+    "differs": [
+      "Real arguments only. out=, where= and dtype= are not supported. An order beyond 1e15 raises NotImplementedError.",
+      "Values are within 0.51 units in the last place. SciPy 1.18.1 loses all digits, sign included, at many x well below 0 and gives nan at infinite x."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.special.pbwa",
+    "kind": "function",
+    "signature": "(a, x)",
+    "summary": "The parabolic cylinder function W(a, x) and its derivative.",
+    "examples": [
+      {
+        "code": "from scipy.special import pbwa\nround(float(pbwa(1, 4)[0]), 10)",
+        "expected": "-0.1082381298\n"
+      }
+    ],
+    "differs": [
+      "Real arguments only. out=, where= and dtype= are not supported. An order beyond 1e15 raises NotImplementedError.",
+      "Values are within 0.51 units in the last place, for abs(x) up to 1e150. SciPy 1.18.1 gives nan where abs(a) or abs(x) is above 5."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.special.pbdv_seq",
+    "kind": "function",
+    "signature": "(v, x)",
+    "summary": "D and its derivative at the orders v - int(v), ..., v.",
+    "examples": [
+      {
+        "code": "from scipy.special import pbdv_seq\npbdv_seq(3, 0)[0].tolist()",
+        "expected": "[1.0, 0.0, -1.0, 0.0]\n"
+      }
+    ],
+    "differs": [
+      "Values are within 0.51 units in the last place. SciPy 1.18.1 loses all digits, sign included, at many x well below 0 and gives nan at infinite x.",
+      "For v below 0 the orders go down to v, as documented. SciPy 1.18.1 gives two entries there, not of those orders. For 0 <= v < 1 the order v + 1 is there too, as in SciPy."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.special.pbvv_seq",
+    "kind": "function",
+    "signature": "(v, x)",
+    "summary": "V and its derivative at the orders v - int(v), ..., v.",
+    "examples": [
+      {
+        "code": "from scipy.special import pbvv_seq\nlen(pbvv_seq(3.5, 1)[0])",
+        "expected": "4\n"
+      }
+    ],
+    "differs": [
+      "Values are within 0.51 units in the last place. SciPy 1.18.1 loses all digits, sign included, at many x well below 0 and gives nan at infinite x.",
+      "For v below 0 the orders go down to v, as documented. SciPy 1.18.1 gives two entries there, not of those orders. For 0 <= v < 1 the order v + 1 is there too, as in SciPy."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.special.pbdn_seq",
+    "kind": "function",
+    "signature": "(n, z)",
+    "summary": "D and its derivative at the orders 0, ..., n for complex z.",
+    "examples": [
+      {
+        "code": "from scipy.special import pbdn_seq\npbdn_seq(3, 0)[0].real.tolist()",
+        "expected": "[1.0, 0.0, -1.0, 0.0]\n"
+      }
+    ],
+    "differs": [
+      "Off the real axis the values are those of D_n(z). SciPy 1.18.1 gives others there, such as 0.6065 for D_0(1+1j), which is 0.8776-0.4794j.",
+      "A negative n gives the orders 0, -1, ..., n for real z; with a complex z it raises NotImplementedError."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.special.exprel",
+    "kind": "function",
+    "signature": "(x)",
+    "summary": "(exp(x) - 1) / x, without cancellation near 0.",
+    "examples": [
+      {
+        "code": "from scipy.special import exprel\nfloat(exprel(1e-9))",
+        "expected": "1.0000000005\n"
+      }
+    ],
+    "differs": [
+      "out=, where=, dtype= and the other keyword arguments of a ufunc are refused.",
+      "The first call loads a kernel: without a connection a page raises ImportError.",
+      "Finite up to x = 716.35; SciPy gives inf from 709.79."
+    ],
+    "status": "partial",
+    "see_also": [
+      "scipy.special.powm1"
+    ],
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.special.powm1",
+    "kind": "function",
+    "signature": "(x, y)",
+    "summary": "x**y - 1, without cancellation where the power is near 1.",
+    "examples": [
+      {
+        "code": "from scipy.special import powm1\npowm1([1.5, 4], [2, 0.5])",
+        "expected": "array([1.25, 1.  ])\n"
+      }
+    ],
+    "differs": [
+      "out=, where=, dtype= and the other keyword arguments of a ufunc are refused.",
+      "The first call loads a kernel: without a connection a page raises ImportError.",
+      "Where the power overflows the value is inf or -inf; SciPy gives 0 for some of these, as powm1(0.5, -inf)."
+    ],
+    "status": "partial",
+    "see_also": [
+      "scipy.special.exprel",
+      "scipy.special.boxcox"
+    ],
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.special.cosm1",
+    "kind": "function",
+    "signature": "(x)",
+    "summary": "cos(x) - 1, without cancellation near the multiples of 2 pi.",
+    "examples": [
+      {
+        "code": "from scipy.special import cosm1\nfloat(cosm1(1e-6))",
+        "expected": "-4.999999999999583e-13\n"
+      }
+    ],
+    "differs": [
+      "out=, where=, dtype= and the other keyword arguments of a ufunc are refused.",
+      "The first call loads a kernel: without a connection a page raises ImportError.",
+      "Right to a few units in the last place also beside the nonzero multiples of 2 pi and for large x, where SciPy has few or no right digits."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.special.softplus",
+    "kind": "function",
+    "signature": "(x, **kwargs)",
+    "summary": "log(1 + exp(x)), without overflow.",
+    "doc": "`numpy.logaddexp(0, x, **kwargs)`, as in SciPy.",
+    "examples": [
+      {
+        "code": "from scipy.special import softplus\nsoftplus([-1000, 0, 1000])",
+        "expected": "array([0.00000000e+00, 6.93147181e-01, 1.00000000e+03])\n"
+      }
+    ],
+    "differs": [
+      "int8, uint8 and bool arrays, for which SciPy returns float16, are refused as numpy.logaddexp refuses them."
+    ],
+    "status": "partial",
+    "see_also": [
+      "scipy.special.logsumexp"
+    ],
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.special.boxcox",
+    "kind": "function",
+    "signature": "(x, lmbda)",
+    "summary": "The Box-Cox transform (x**lmbda - 1) / lmbda, log(x) for lmbda = 0.",
+    "doc": "nan for x < 0.",
+    "examples": [
+      {
+        "code": "from scipy.special import boxcox\nboxcox([1, 4, 9], 0.5)",
+        "expected": "array([0., 2., 4.])\n"
+      }
+    ],
+    "differs": [
+      "out=, where=, dtype= and the other keyword arguments of a ufunc are refused.",
+      "The first call loads a kernel: without a connection a page raises ImportError.",
+      "Finite where only the power overflows, and -1/lmbda at x = 0 for every lmbda > 0, also a tiny one."
+    ],
+    "status": "partial",
+    "see_also": [
+      "scipy.special.inv_boxcox",
+      "scipy.special.boxcox1p"
+    ],
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.special.boxcox1p",
+    "kind": "function",
+    "signature": "(x, lmbda)",
+    "summary": "The Box-Cox transform of 1 + x, log1p(x) for lmbda = 0.",
+    "doc": "nan for x < -1.",
+    "examples": [
+      {
+        "code": "from scipy.special import boxcox1p\nboxcox1p([0, 3, 8], 0.5)",
+        "expected": "array([0., 2., 4.])\n"
+      }
+    ],
+    "differs": [
+      "out=, where=, dtype= and the other keyword arguments of a ufunc are refused.",
+      "The first call loads a kernel: without a connection a page raises ImportError.",
+      "Finite where only the power overflows, and -1/lmbda at x = -1 for every lmbda > 0, also a tiny one."
+    ],
+    "status": "partial",
+    "see_also": [
+      "scipy.special.inv_boxcox1p",
+      "scipy.special.boxcox"
+    ],
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.special.inv_boxcox",
+    "kind": "function",
+    "signature": "(y, lmbda)",
+    "summary": "The inverse of the Box-Cox transform: (1 + lmbda y)**(1 / lmbda), exp(y) for lmbda = 0.",
+    "examples": [
+      {
+        "code": "from scipy.special import inv_boxcox\ninv_boxcox([0, 2, 4], 0.5)",
+        "expected": "array([1., 4., 9.])\n"
+      }
+    ],
+    "differs": [
+      "out=, where=, dtype= and the other keyword arguments of a ufunc are refused.",
+      "The first call loads a kernel: without a connection a page raises ImportError.",
+      "Whether lmbda*y is below -1 (nan) is decided by the exact product; SciPy rounds it first."
+    ],
+    "status": "partial",
+    "see_also": [
+      "scipy.special.boxcox"
+    ],
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.special.inv_boxcox1p",
+    "kind": "function",
+    "signature": "(y, lmbda)",
+    "summary": "The inverse of boxcox1p: (1 + lmbda y)**(1 / lmbda) - 1, expm1(y) for lmbda = 0.",
+    "examples": [
+      {
+        "code": "from scipy.special import inv_boxcox1p\ninv_boxcox1p([0, 2, 4], 0.5)",
+        "expected": "array([0., 3., 8.])\n"
+      }
+    ],
+    "differs": [
+      "out=, where=, dtype= and the other keyword arguments of a ufunc are refused.",
+      "The first call loads a kernel: without a connection a page raises ImportError.",
+      "expm1(y) for a tiny lmbda, where SciPy returns y."
+    ],
+    "status": "partial",
+    "see_also": [
+      "scipy.special.boxcox1p"
+    ],
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.special.huber",
+    "kind": "function",
+    "signature": "(delta, r)",
+    "summary": "The Huber loss: r**2 / 2 for abs(r) <= delta, else delta (abs(r) - delta / 2).",
+    "doc": "inf for delta < 0.",
+    "examples": [
+      {
+        "code": "from scipy.special import huber\nhuber(1, [0.5, 3])",
+        "expected": "array([0.125, 2.5  ])\n"
+      }
+    ],
+    "differs": [
+      "out=, where=, dtype= and the other keyword arguments of a ufunc are refused.",
+      "The first call loads a kernel: without a connection a page raises ImportError."
+    ],
+    "status": "partial",
+    "see_also": [
+      "scipy.special.pseudo_huber"
+    ],
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.special.pseudo_huber",
+    "kind": "function",
+    "signature": "(delta, r)",
+    "summary": "The pseudo-Huber loss delta**2 (sqrt(1 + (r / delta)**2) - 1).",
+    "doc": "inf for delta < 0, 0 for delta = 0.",
+    "examples": [
+      {
+        "code": "from scipy.special import pseudo_huber\nfloat(pseudo_huber(3, 4))",
+        "expected": "6.0\n"
+      }
+    ],
+    "differs": [
+      "out=, where=, dtype= and the other keyword arguments of a ufunc are refused.",
+      "The first call loads a kernel: without a connection a page raises ImportError.",
+      "No overflow on the way, and r**2 / 2 for an infinite delta; SciPy gives inf or nan for pseudo_huber(1, 1e300) and pseudo_huber(inf, 1)."
+    ],
+    "status": "partial",
+    "see_also": [
+      "scipy.special.huber"
+    ],
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.special.radian",
+    "kind": "function",
+    "signature": "(d, m, s)",
+    "summary": "The angle of d degrees, m minutes and s seconds in radians.",
+    "examples": [
+      {
+        "code": "from scipy.special import radian\nfloat(radian(90, 0, 0))",
+        "expected": "1.5707963267948966\n"
+      }
+    ],
+    "differs": [
+      "out=, where=, dtype= and the other keyword arguments of a ufunc are refused.",
+      "The first call loads a kernel: without a connection a page raises ImportError."
+    ],
+    "status": "partial",
+    "see_also": [
+      "scipy.special.sindg"
+    ],
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.special.round",
+    "kind": "function",
+    "signature": "(x)",
+    "summary": "The nearest integer, as a float; halves go to the even one.",
+    "examples": [
+      {
+        "code": "from scipy.special import round\nround([0.5, 1.5, 2.6])",
+        "expected": "array([0., 2., 3.])\n"
+      }
+    ],
+    "differs": [
+      "out=, where=, dtype= and the other keyword arguments of a ufunc are refused.",
+      "The first call loads a kernel: without a connection a page raises ImportError."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.special.gammasgn",
+    "kind": "function",
+    "signature": "(x)",
+    "summary": "The sign of the gamma function: 1 or -1, nan at the negative integers.",
+    "examples": [
+      {
+        "code": "from scipy.special import gammasgn\ngammasgn([-0.5, -1.5, 2])",
+        "expected": "array([-1.,  1.,  1.])\n"
+      }
+    ],
+    "differs": [
+      "out=, where=, dtype= and the other keyword arguments of a ufunc are refused.",
+      "The first call loads a kernel: without a connection a page raises ImportError."
+    ],
+    "status": "partial",
+    "see_also": [
+      "scipy.special.gammaln"
+    ],
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.special.sindg",
+    "kind": "function",
+    "signature": "(x)",
+    "summary": "The sine of an angle in degrees.",
+    "examples": [
+      {
+        "code": "from scipy.special import sindg\nsindg([30, 90, 360])",
+        "expected": "array([0.5, 1. , 0. ])\n"
+      }
+    ],
+    "differs": [
+      "out=, where=, dtype= and the other keyword arguments of a ufunc are refused.",
+      "The first call loads a kernel: without a connection a page raises ImportError.",
+      "The value at every size of angle; SciPy gives 0 above 1e14. sindg(30) is exactly 0.5."
+    ],
+    "status": "partial",
+    "see_also": [
+      "scipy.special.cosdg",
+      "scipy.special.tandg",
+      "scipy.special.radian"
+    ],
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.special.cosdg",
+    "kind": "function",
+    "signature": "(x)",
+    "summary": "The cosine of an angle in degrees.",
+    "examples": [
+      {
+        "code": "from scipy.special import cosdg\ncosdg([0, 60, 180])",
+        "expected": "array([ 1. ,  0.5, -1. ])\n"
+      }
+    ],
+    "differs": [
+      "out=, where=, dtype= and the other keyword arguments of a ufunc are refused.",
+      "The first call loads a kernel: without a connection a page raises ImportError.",
+      "The value at every size of angle; SciPy gives 0 above 1e14. cosdg(60) is exactly 0.5."
+    ],
+    "status": "partial",
+    "see_also": [
+      "scipy.special.sindg",
+      "scipy.special.tandg"
+    ],
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.special.tandg",
+    "kind": "function",
+    "signature": "(x)",
+    "summary": "The tangent of an angle in degrees; inf at the odd multiples of 90.",
+    "examples": [
+      {
+        "code": "from scipy.special import tandg\ntandg([0, 45, 90])",
+        "expected": "array([ 0.,  1., inf])\n"
+      }
+    ],
+    "differs": [
+      "out=, where=, dtype= and the other keyword arguments of a ufunc are refused.",
+      "The first call loads a kernel: without a connection a page raises ImportError.",
+      "The value at every size of angle (SciPy gives 0 above 1e14), and right beside the poles, where SciPy loses digits."
+    ],
+    "status": "partial",
+    "see_also": [
+      "scipy.special.cotdg",
+      "scipy.special.sindg"
+    ],
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.special.cotdg",
+    "kind": "function",
+    "signature": "(x)",
+    "summary": "The cotangent of an angle in degrees; inf at the multiples of 180.",
+    "examples": [
+      {
+        "code": "from scipy.special import cotdg\ncotdg([0, 45, 90])",
+        "expected": "array([inf,  1.,  0.])\n"
+      }
+    ],
+    "differs": [
+      "out=, where=, dtype= and the other keyword arguments of a ufunc are refused.",
+      "The first call loads a kernel: without a connection a page raises ImportError.",
+      "The value at every size of angle (SciPy gives 0 above 1e14), and right beside the poles, where SciPy loses digits."
+    ],
+    "status": "partial",
+    "see_also": [
+      "scipy.special.tandg",
+      "scipy.special.cosdg"
+    ],
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.special.sinc",
+    "kind": "function",
+    "signature": "(x)",
+    "summary": "The normalized sinc function sin(pi x)/(pi x): numpy.sinc.",
+    "examples": [
+      {
+        "code": "from scipy.special import sinc\nsinc(0.5)",
+        "expected": "np.float64(0.6366197723675814)\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.special.diric",
+    "kind": "function",
+    "signature": "(x, n)",
+    "summary": "The periodic sinc (Dirichlet) function sin(n x / 2) / (n sin(x / 2)).",
+    "doc": "nan unless n is a positive integer. Always an array, a 0-d one for two numbers.",
+    "examples": [
+      {
+        "code": "from scipy.special import diric\ndiric([0, 1, 2], 4)",
+        "expected": "array([ 1.        ,  0.47415988, -0.2248451 ])\n"
+      }
+    ],
+    "differs": [
+      "The first call loads a kernel: without a connection a page raises ImportError.",
+      "Right to a few units in the last place beside the multiples of 2 pi and for large x too, where SciPy gives 1, -1, nan or few digits."
+    ],
+    "status": "partial",
+    "see_also": [
+      "scipy.special.sinc"
+    ],
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.special.owens_t",
+    "kind": "function",
+    "signature": "(h, a)",
+    "summary": "Owen's T function: the integral of exp(-h**2 (1 + x**2) / 2) / (2 pi (1 + x**2)) from 0 to a.",
+    "examples": [
+      {
+        "code": "from scipy.special import owens_t\nfloat(owens_t(0, 1))",
+        "expected": "0.125\n"
+      }
+    ],
+    "differs": [
+      "out=, where=, dtype= and the other keyword arguments of a ufunc are refused.",
+      "The first call loads a kernel: without a connection a page raises ImportError.",
+      "Right to a few units in the last place; SciPy loses digits for h above 3."
+    ],
+    "status": "partial",
+    "see_also": [
+      "scipy.special.ndtr"
+    ],
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.special.sph_harm_y",
+    "kind": "function",
+    "signature": "(n, m, theta, phi, *, diff_n=0)",
+    "summary": "Spherical harmonics of degree n and order m at colatitude theta and longitude phi, with derivatives up to the second.",
+    "examples": [
+      {
+        "code": "from scipy.special import sph_harm_y\ncomplex(sph_harm_y(1, 0, 0.0, 0.0))",
+        "expected": "(0.48860251190291987+0j)\n"
+      }
+    ],
+    "differs": [
+      "SciPy gives nan or 0 for many functions of a degree of some hundreds and up, sph_harm_y(700, 0, 1, 0) for example; here they have their value.",
+      "A degree above 536870912 raises ValueError."
+    ],
+    "status": "full",
+    "see_also": [
+      "scipy.special.sph_harm_y_all",
+      "scipy.special.sph_legendre_p"
+    ],
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.special.sph_harm_y_all",
+    "kind": "function",
+    "signature": "(n, m, theta, phi, *, diff_n=0)",
+    "summary": "All spherical harmonics up to degree n and order m at given angles, with derivatives up to the second.",
+    "examples": [
+      {
+        "code": "from scipy.special import sph_harm_y_all\nsph_harm_y_all(3, 2, 0.5, 0.7).shape",
+        "expected": "(4, 5)\n"
+      }
+    ],
+    "differs": [
+      "SciPy gives nan or 0 for many functions of a degree of some hundreds and up, sph_harm_y(700, 0, 1, 0) for example; here they have their value."
+    ],
+    "status": "full",
+    "see_also": [
+      "scipy.special.sph_harm_y",
+      "scipy.special.sph_legendre_p_all"
+    ],
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.special.sph_legendre_p",
+    "kind": "function",
+    "signature": "(n, m, theta, *, diff_n=0)",
+    "summary": "Spherical Legendre function of degree n and order m at the angle theta, with derivatives up to the second.",
+    "examples": [
+      {
+        "code": "from scipy.special import sph_legendre_p\nfloat(sph_legendre_p(1, 0, 0.0)[0])",
+        "expected": "0.48860251190291987\n"
+      }
+    ],
+    "differs": [
+      "SciPy gives nan or 0 for many functions of a degree of some hundreds and up, sph_legendre_p(700, 0, 1) for example; here they have their value.",
+      "A degree above 536870912 raises ValueError."
+    ],
+    "status": "full",
+    "see_also": [
+      "scipy.special.sph_legendre_p_all",
+      "scipy.special.sph_harm_y"
+    ],
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.special.sph_legendre_p_all",
+    "kind": "function",
+    "signature": "(n, m, theta, *, diff_n=0)",
+    "summary": "All spherical Legendre functions up to degree n and order m at given angles, with derivatives up to the second.",
+    "examples": [
+      {
+        "code": "from scipy.special import sph_legendre_p_all\nsph_legendre_p_all(3, 2, 0.5).shape",
+        "expected": "(1, 4, 5)\n"
+      }
+    ],
+    "differs": [
+      "SciPy gives nan or 0 for many functions of a degree of some hundreds and up, sph_legendre_p(700, 0, 1) for example; here they have their value."
+    ],
+    "status": "full",
+    "see_also": [
+      "scipy.special.sph_legendre_p",
+      "scipy.special.sph_harm_y_all"
+    ],
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.special.mathieu_a",
+    "kind": "function",
+    "signature": "(m, q, out=None)",
+    "summary": "The characteristic value a_m(q) of the even Mathieu function of order m.",
+    "examples": [
+      {
+        "code": "from scipy.special import mathieu_a\nround(float(mathieu_a(5, 21)), 10)",
+        "expected": "37.462613226\n"
+      }
+    ],
+    "differs": [
+      "SciPy returns another order's value at many points: mathieu_a(5, 21) is 37.4626, SciPy gives 14.9885. For float32 arguments SciPy's functions with two results give nan.",
+      "An order above 2**26 or |q| above 2**49 raises NotImplementedError.",
+      "where=, out= and dtype= work; casting=, order= and signature= don't."
+    ],
+    "see_also": [
+      "scipy.special.mathieu_b",
+      "scipy.special.mathieu_cem"
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.special.mathieu_b",
+    "kind": "function",
+    "signature": "(m, q, out=None)",
+    "summary": "The characteristic value b_m(q) of the odd Mathieu function of order m.",
+    "examples": [
+      {
+        "code": "from scipy.special import mathieu_b\nround(float(mathieu_b(1, 0.5)), 10)",
+        "expected": "0.4706543549\n"
+      }
+    ],
+    "differs": [
+      "SciPy returns another order's value at many points: mathieu_a(5, 21) is 37.4626, SciPy gives 14.9885. For float32 arguments SciPy's functions with two results give nan.",
+      "An order above 2**26 or |q| above 2**49 raises NotImplementedError.",
+      "where=, out= and dtype= work; casting=, order= and signature= don't."
+    ],
+    "see_also": [
+      "scipy.special.mathieu_a",
+      "scipy.special.mathieu_sem"
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.special.mathieu_cem",
+    "kind": "function",
+    "signature": "(m, q, x, out=None)",
+    "summary": "The even Mathieu function ce_m(x, q), x in degrees, and its derivative by the angle in radians.",
+    "examples": [
+      {
+        "code": "from scipy.special import mathieu_cem\n[round(float(v), 10) for v in mathieu_cem(0, 1, 30)]",
+        "expected": "[0.5110227774, 0.4659975751]\n"
+      }
+    ],
+    "differs": [
+      "SciPy returns another order's value at many points: mathieu_a(5, 21) is 37.4626, SciPy gives 14.9885. For float32 arguments SciPy's functions with two results give nan.",
+      "An order above 2**26 or |q| above 2**49 raises NotImplementedError.",
+      "where=, out= and dtype= work; casting=, order= and signature= don't."
+    ],
+    "see_also": [
+      "scipy.special.mathieu_sem",
+      "scipy.special.mathieu_even_coef",
+      "scipy.special.mathieu_modcem1"
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.special.mathieu_sem",
+    "kind": "function",
+    "signature": "(m, q, x, out=None)",
+    "summary": "The odd Mathieu function se_m(x, q), x in degrees, and its derivative by the angle in radians.",
+    "examples": [
+      {
+        "code": "from scipy.special import mathieu_sem\n[round(float(v), 10) for v in mathieu_sem(1, 1, 30)]",
+        "expected": "[0.3896273999, 0.8424282238]\n"
+      }
+    ],
+    "differs": [
+      "SciPy returns another order's value at many points: mathieu_a(5, 21) is 37.4626, SciPy gives 14.9885. For float32 arguments SciPy's functions with two results give nan.",
+      "An order above 2**26 or |q| above 2**49 raises NotImplementedError.",
+      "where=, out= and dtype= work; casting=, order= and signature= don't."
+    ],
+    "see_also": [
+      "scipy.special.mathieu_cem",
+      "scipy.special.mathieu_odd_coef",
+      "scipy.special.mathieu_modsem1"
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.special.mathieu_even_coef",
+    "kind": "function",
+    "signature": "(m, q)",
+    "summary": "The Fourier coefficients of the even Mathieu function ce_m(x, q).",
+    "examples": [
+      {
+        "code": "from scipy.special import mathieu_even_coef\nmathieu_even_coef(0, 0.1)[:3].round(8)",
+        "expected": "array([ 7.066662e-01, -3.529475e-02,  2.205300e-04])\n"
+      }
+    ],
+    "differs": [
+      "Where SciPy has more than 251 coefficients it gives nan and a RuntimeWarning; here they are all those down to 2**-125 of the largest.",
+      "An order above 2**26 or |q| above 2**49 raises NotImplementedError."
+    ],
+    "see_also": [
+      "scipy.special.mathieu_odd_coef",
+      "scipy.special.mathieu_cem"
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.special.mathieu_odd_coef",
+    "kind": "function",
+    "signature": "(m, q)",
+    "summary": "The Fourier coefficients of the odd Mathieu function se_m(x, q).",
+    "examples": [
+      {
+        "code": "from scipy.special import mathieu_odd_coef\nmathieu_odd_coef(1, 0.1)[:3].round(8)",
+        "expected": "array([ 9.9992381e-01, -1.2343490e-02,  5.1220000e-05])\n"
+      }
+    ],
+    "differs": [
+      "Where SciPy has more than 251 coefficients it gives nan and a RuntimeWarning; here they are all those down to 2**-125 of the largest.",
+      "An order above 2**26 or |q| above 2**49 raises NotImplementedError."
+    ],
+    "see_also": [
+      "scipy.special.mathieu_even_coef",
+      "scipy.special.mathieu_sem"
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.special.mathieu_modcem1",
+    "kind": "function",
+    "signature": "(m, q, x, out=None)",
+    "summary": "The even modified Mathieu function of the first kind for q > 0, and its derivative by x.",
+    "examples": [
+      {
+        "code": "from scipy.special import mathieu_modcem1\n[round(float(v), 10) for v in mathieu_modcem1(1, 2, 0.5)]",
+        "expected": "[0.5210656424, -0.7166591768]\n"
+      }
+    ],
+    "differs": [
+      "A value with sqrt(q)*exp(|x|) above 1e13 raises NotImplementedError (SciPy: 0), as do an order above 2**26, q above 2**49 and a positive q below 1e-250.",
+      "SciPy's first kind loses all digits where it is small: mathieu_modsem1(10, 0.005, 2.5) is 5.954e-11, SciPy gives -8.4e-9. SciPy returns another order's value at many points: mathieu_a(5, 21) is 37.4626, SciPy gives 14.9885. For float32 arguments SciPy's functions with two results give nan.",
+      "where=, out= and dtype= work; casting=, order= and signature= don't."
+    ],
+    "see_also": [
+      "scipy.special.mathieu_modcem2",
+      "scipy.special.mathieu_cem"
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.special.mathieu_modcem2",
+    "kind": "function",
+    "signature": "(m, q, x, out=None)",
+    "summary": "The even modified Mathieu function of the second kind for q > 0, and its derivative by x.",
+    "examples": [
+      {
+        "code": "from scipy.special import mathieu_modcem2\n[round(float(v), 10) for v in mathieu_modcem2(1, 2, 0.5)]",
+        "expected": "[0.2016097875, 0.9444765264]\n"
+      }
+    ],
+    "differs": [
+      "At q = 0 it is the limit, -inf with a slope of inf (2/pi for order 0); SciPy gives -1e300 and 0.",
+      "A value with sqrt(q)*exp(|x|) above 1e13 raises NotImplementedError (SciPy: 0), as do an order above 2**26, q above 2**49 and a positive q below 1e-250.",
+      "SciPy's first kind loses all digits where it is small: mathieu_modsem1(10, 0.005, 2.5) is 5.954e-11, SciPy gives -8.4e-9. SciPy returns another order's value at many points: mathieu_a(5, 21) is 37.4626, SciPy gives 14.9885. For float32 arguments SciPy's functions with two results give nan.",
+      "where=, out= and dtype= work; casting=, order= and signature= don't."
+    ],
+    "see_also": [
+      "scipy.special.mathieu_modcem1",
+      "scipy.special.mathieu_cem"
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.special.mathieu_modsem1",
+    "kind": "function",
+    "signature": "(m, q, x, out=None)",
+    "summary": "The odd modified Mathieu function of the first kind for q > 0, and its derivative by x.",
+    "examples": [
+      {
+        "code": "from scipy.special import mathieu_modsem1\n[round(float(v), 10) for v in mathieu_modsem1(1, 2, 0.5)]",
+        "expected": "[0.4483156168, 0.3411117525]\n"
+      }
+    ],
+    "differs": [
+      "A value with sqrt(q)*exp(|x|) above 1e13 raises NotImplementedError (SciPy: 0), as do an order above 2**26, q above 2**49 and a positive q below 1e-250.",
+      "SciPy's first kind loses all digits where it is small: mathieu_modsem1(10, 0.005, 2.5) is 5.954e-11, SciPy gives -8.4e-9. SciPy returns another order's value at many points: mathieu_a(5, 21) is 37.4626, SciPy gives 14.9885. For float32 arguments SciPy's functions with two results give nan.",
+      "where=, out= and dtype= work; casting=, order= and signature= don't."
+    ],
+    "see_also": [
+      "scipy.special.mathieu_modsem2",
+      "scipy.special.mathieu_sem"
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.special.mathieu_modsem2",
+    "kind": "function",
+    "signature": "(m, q, x, out=None)",
+    "summary": "The odd modified Mathieu function of the second kind for q > 0, and its derivative by x.",
+    "examples": [
+      {
+        "code": "from scipy.special import mathieu_modsem2\n[round(float(v), 10) for v in mathieu_modsem2(1, 2, 0.5)]",
+        "expected": "[-0.1828392547, 1.2809082091]\n"
+      }
+    ],
+    "differs": [
+      "At q = 0 it is the limit, -inf with a slope of inf (2/pi for order 0); SciPy gives -1e300 and 0.",
+      "A value with sqrt(q)*exp(|x|) above 1e13 raises NotImplementedError (SciPy: 0), as do an order above 2**26, q above 2**49 and a positive q below 1e-250.",
+      "SciPy's first kind loses all digits where it is small: mathieu_modsem1(10, 0.005, 2.5) is 5.954e-11, SciPy gives -8.4e-9. SciPy returns another order's value at many points: mathieu_a(5, 21) is 37.4626, SciPy gives 14.9885. For float32 arguments SciPy's functions with two results give nan.",
+      "where=, out= and dtype= work; casting=, order= and signature= don't."
+    ],
+    "see_also": [
+      "scipy.special.mathieu_modsem1",
+      "scipy.special.mathieu_sem"
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.special.log_wright_bessel",
+    "kind": "function",
+    "signature": "(a, b, x, out=None)",
+    "summary": "The logarithm of Wright's generalized Bessel function, for real a, b, x >= 0.",
+    "examples": [
+      {
+        "code": "from scipy.special import log_wright_bessel\nround(float(log_wright_bessel(1, 1, 1e300)) / 2e150, 12)",
+        "expected": "1.0\n"
+      }
+    ],
+    "differs": [
+      "Accurate to about 1e-15, also next to a zero of the logarithm, where a value can take seconds. SciPy gives nan for many a or b above about 100, and loses digits elsewhere: log_wright_bessel(0.9395730490323976, 96.23982132069689, 41374.33359847371) is -53.058, SciPy gives 41.197.",
+      "log_wright_bessel(0, 0, inf) is -inf, as the function is 0 for a = b = 0. SciPy gives inf.",
+      "The keywords casting, order, dtype and signature are not supported."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.special.wright_bessel",
+    "kind": "function",
+    "signature": "(a, b, x, out=None)",
+    "summary": "Wright's generalized Bessel function, the sum of x**k / (k! gamma(a*k + b)) over k >= 0, for real a, b, x >= 0.",
+    "examples": [
+      {
+        "code": "from scipy.special import wright_bessel\nround(float(wright_bessel(1.5, 0.1, 2.5)), 12)",
+        "expected": "4.531446593944\n"
+      }
+    ],
+    "differs": [
+      "Accurate to about 1e-15. SciPy gives nan for many a or b above about 100, and loses digits elsewhere: up to 8 of 16 for 0 <= a <= 5, b <= 10, x <= 1e5.",
+      "wright_bessel(0, 0, inf) is 0, the value for every x. SciPy gives inf.",
+      "The keywords casting, order, dtype and signature are not supported."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.special.wrightomega",
+    "kind": "function",
+    "signature": "(z, out=None)",
+    "summary": "The Wright omega function, the solution w of w + log(w) = z, for real or complex z.",
+    "examples": [
+      {
+        "code": "from scipy.special import wrightomega\nround(float(wrightomega(0)), 12), float(wrightomega(1))",
+        "expected": "(0.56714329041, 1.0)\n"
+      }
+    ],
+    "differs": [
+      "No double is pi, so a z with imaginary part -3.141592653589793 lies above the lower cut: wrightomega(-3 - 3.141592653589793j) is -0.0525, SciPy gives -4.505.",
+      "At an infinite z the value is the limit: wrightomega(complex(-inf, 4)) has the imaginary part 4 - pi, SciPy gives 4.",
+      "The keywords casting, order, dtype and signature are not supported."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
   }
 ]
