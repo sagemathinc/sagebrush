@@ -35,7 +35,7 @@ export class RecordStore implements BaseRecord {
   private meta: Meta = { rev: 0, base: null, n: 0 };
   private files = new Map<string, string>();
   private idents = new Map<string, Ident>();
-  private texts: Record<What, string> = { ":pull": "", ":copies": "", ":joined": "", ":sought": "" };
+  private texts: Record<What, string> = { ":pull": "", ":copies": "", ":joined": "", ":sought": "", ":taking": "" };
   private loaded = false;
   /** what was said last wasn't written, another tab having written: so until it is read again */
   private lost = false;
