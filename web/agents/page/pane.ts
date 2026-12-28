@@ -1,4 +1,5 @@
 // The Agents page (web/agents/page.ts): the artifact pane, its tabs and its hosts' lives.
+import { notebookPage } from "../../notebook-page";
 import { goingToTrash, paneTab, pickTab, tabKey } from "./pane-tab";
 import type { Thread } from "../../workspace/agent-chat/events";
 import { artifactIcon, artifactIconName, artifactLabel } from "../../workspace/agent-chat/view";
@@ -671,7 +672,7 @@ export function renderArtifacts(liveOnly = false) {
         // page lives at /notebook there and at / on builds with /agents/ separate.
         const local = a.kind === "notebook";
         if (local && (e.kind !== "notebook" || !e.ref)) return;
-        const href = local && (location.pathname === "/" || location.pathname === "/index.html") ? "/notebook" + url.slice(1) : url;
+        const href = local ? notebookPage(e.ref!) : url;
         Object.assign(open, { href, hidden: false });
         open.setAttribute("aria-label", `Open ${a.title} in Sagebrush (a new tab)`);
         if (local) {
