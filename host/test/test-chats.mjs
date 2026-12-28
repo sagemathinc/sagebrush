@@ -819,12 +819,22 @@ C.stopAll();
     const said = Q2.get(c.id).after(0, 1e9).filter((e) => e.params.event?.code === "host_stopped").length;
     ok(answers(Q2.get(c.id), "still looking") === 1 && !said, "stopped while the program is looked for: the next start runs it, and nothing says that it was cut off", said);
     Q2.stopAll();
-    // (one that comes as the host stops, its chat's turn not quite over: it waits for the next start too)
+    // A send after stopAll is refused even while the last turn is ending.
     const Q3 = R3(D6); Q3.send(c.id, { id: "k2", text: "slow" }); await until(() => Q3.get(c.id).after(0, 1e9).filter((e) => e.params.event?.type === "text_delta").length > 1, 3000);
     Q3.stopAll();
-    const late = Q3.send(c.id, { id: "k3", text: "just as it stops" }); await until(() => !Q3.isRunning(c.id));
-    const Q4 = R3(D6); Q4.resume(); await until(() => answers(Q4.get(c.id), "just as it stops") === 1, 5000); await until(() => !Q4.isRunning(c.id));
-    ok(late === "queued" && answers(Q4.get(c.id), "just as it stops") === 1, "a message that comes just as the host stops: the next start runs it", [late, receipts3(Q4.get(c.id), "k3")]);
+    const late = { id: "k3", text: "just as it stops" };
+    let refused;
+    try { Q3.send(c.id, late); } catch (e) { refused = e.message; }
+    if (!await until(() => !Q3.isRunning(c.id))) throw new Error("the old host was still running at restart");
+    const Q4 = R3(D6); Q4.resume();
+    const log = Q4.get(c.id);
+    const absent = !log.after(0, 1e9).some((e) => e.params.id === late.id);
+    const resumed = await until(() => !Q4.isRunning(c.id));
+    const retry = Q4.send(c.id, late);
+    const idle = await until(() => !Q4.isRunning(c.id));
+    ok(refused === "the host is stopping" && absent && resumed && retry === "started" && idle && answers(log, late.text) === 1,
+      "a message after shutdown is refused and runs once when retried with the same id after restart",
+      { refused, absent, resumed, retry, receipts: receipts3(log, late.id) });
     // (what the person had open when they sent it goes with it, though the host stopped in between)
     Q4.send(c.id, { id: "k4", text: "slow" }); Q4.send(c.id, { id: "k5", text: "about this", context: "a.md" }); Q4.stopAll(); await until(() => !Q4.isRunning(c.id));
     const note = { contextNote: (_meta, open) => ` (open: ${open})` };
