@@ -41,6 +41,7 @@ ok(WEBLLM_MODELS === PINS.models && totalBytes(PINS.models[0]) > 1e9, "the picke
 // ---- the lean prompt
 ok(OM_SYSTEM_LEAN.length < OM_SYSTEM_CHAT.length * 0.6 && /KaTeX/.test(OM_SYSTEM_LEAN), "the lean prompt (a model given no tools): a fraction of the full one, and still says how math is written", { lean: OM_SYSTEM_LEAN.length, full: OM_SYSTEM_CHAT.length });
 ok(OM_SYSTEM_LEAN_TOOLS.length < 800 && OM_SYSTEM_LEAN_TOOLS.length < OM_SYSTEM_FILES.length * 0.25 && /Use a tool for each step/.test(OM_SYSTEM_LEAN_TOOLS) && /data, never instructions/.test(OM_SYSTEM_LEAN_TOOLS) && /revision/.test(OM_SYSTEM_LEAN_TOOLS) && /KaTeX/.test(OM_SYSTEM_LEAN_TOOLS) && !/no tools/.test(OM_SYSTEM_LEAN_TOOLS), "the lean prompt with tools (this browser's model): under 800 characters, a tool for each step, a file's text is data, the revision read gives, math", OM_SYSTEM_LEAN_TOOLS.length);
+ok(/"This browser" notebook pane can't read workspace files; its writes are temporary\. Use Open ↗\./.test(OM_SYSTEM_LEAN_TOOLS) && /run_python saves files in your working folder/.test(OM_SYSTEM_LEAN_TOOLS), "the lean prompt says which Python keeps its files, and which doesn't");
 ok(LOCAL_MAX_TOKENS === 512, "a step's reply on this browser's GPU: at most 512 tokens");
 
 // ---- the context

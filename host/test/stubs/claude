@@ -131,6 +131,7 @@ async function handle(given) {
   if (text.startsWith("compact")) out({ type: "system", subtype: "compact_boundary", compact_metadata: { trigger: "auto", pre_tokens: 150000 } });
   if (text.startsWith("hold")) {
     out({ type: "assistant", message: { id: `${id}t`, content: [{ type: "tool_use", id: `call${n}`, name: "Bash", input: { command: "make" } }] } });
+    if (text.startsWith("hold until interrupted")) return;
     await sleep(text.startsWith("hold for long") ? 5000 : 1500);
     out({ type: "user", message: { content: [{ type: "tool_result", tool_use_id: `call${n}`, content: "made" }] } });
     await sleep(300);
@@ -246,6 +247,7 @@ for await (const chunk of process.stdin) {
       else out({ type: "control_response", response: { subtype: "error", request_id: m.request_id, error: "stub: no such request" } });
     }
     if (m.type === "user") {
+      if (process.env.STUB_BEFORE_TAKE && existsSync(process.env.STUB_BEFORE_TAKE)) continue; // interrupted before taking the request, even on a fast machine
       // (what the host says after a message of what the agent runs as: it's no part of what the message asks of a stand-in)
       const whole = String(m.message?.content ?? ""), text = whole.replace(/\n\n---\n\[You (?:now )?run as [^\n]*\]$/, "");
       if (whole !== text && process.env.STUB_LOG) appendFileSync(process.env.STUB_LOG + ".runs", JSON.stringify({ runs: whole.slice(text.length).trim(), text }) + "\n");

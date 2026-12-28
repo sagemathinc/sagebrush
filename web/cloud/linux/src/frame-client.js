@@ -424,10 +424,13 @@ function endLinux() {
   const vm = machine;
   machine = null;
   if (!vm) return;
-  try { pty?.kill?.("SIGKILL"); } catch {}
+  try { pty?.kill("SIGKILL"); } catch {}
   pty = null;
   $("term").replaceChildren();
-  void Promise.resolve(vm.sync({ timeout: 10000 })).catch(() => {}).then(() => vm.close?.()).catch(() => {});
+  void vm.sync({ timeout: 10000 }).catch(() => {}).then(() => vm.stop()).catch((e) => {
+    console.warn("Linux wasn't ended:", e);
+    status("Linux in this tab couldn't be ended. Close this tab to end it.", null, "close this tab", true);
+  });
 }
 /**
  * Runs in the SDK's worker, before the SDK: a WebSocket for the address `nowhere` (every other one is the browser's own)
@@ -524,7 +527,10 @@ async function withRelaySocket(make) {
   let vm;
   try { vm = await make(); } finally { URL.createObjectURL = real; }
   // (a worker started some other way would have no network, and no word of it)
-  if (!put) { try { await vm.close?.(); } catch {} throw new Error("Linux's network couldn't be set up."); }
+  if (!put) {
+    try { await vm.stop(); } catch { throw new Error("Linux's network couldn't be set up, and that Linux couldn't be ended: close this tab."); }
+    throw new Error("Linux's network couldn't be set up.");
+  }
   return vm;
 }
 function terminalStyles() {
@@ -621,7 +627,7 @@ function bootLinux() {
     // (somebody else signed in while it started)
     if (over) { endLinux(); throw new Error(over); }
     mark("boot");
-    const save = () => vm.sync({ timeout: 10000 }).catch(() => {});
+    const save = () => { if (machine === vm) void vm.sync({ timeout: 10000 }).catch(() => {}); };
     setInterval(save, 15000);
     addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden") save(); });
     addEventListener("pagehide", save);
@@ -689,7 +695,7 @@ function mountCloud(vm) {
 }
 /** The terminal's shell: `cmd` in a new pty (the one before ended). */
 async function terminal(vm, cmd, env) {
-  try { pty?.kill?.("SIGKILL"); } catch {}
+  try { pty?.kill("SIGKILL"); } catch {}
   // (on a line of its own, not after the last shell's prompt)
   if (xt.buffer?.active.cursorX) xt.write("\r\n");
   const me = pty = await vm.spawn("bash", ["-lc", cmd], { env, cols: xt.cols, rows: xt.rows });
@@ -969,7 +975,7 @@ async function startClaude(vm, t, id, model, effort) {
     live.add(me);
     if (c.claudeStarted) query(me, { subtype: "get_usage", skip_behaviors: true }, (r) => me.meter.totals(r?.session?.model_usage));
     readLines(p.stdout, (x) => claudeLine(me, x), () => { live.delete(me); if (procs.get(id) === me) procs.delete(id); me.owner?.end("error", "Claude Code stopped."); wake(); });
-    void p.stderr?.cancel?.().catch?.(() => {});
+    void p.stderr.cancel().catch(() => {});
     if ((clears.get(id) ?? 0) === t.cleared) { procs.set(id, me); continue; }
     // (the chat was cleared since t was sent, perhaps while this started: it serves t only (release ends it, as the chat
     //  doesn't have it), and the chat's next turn starts a new session)

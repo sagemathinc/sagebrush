@@ -148,6 +148,37 @@ try {
   await until(`${row("/Primes.ipynb")}?.classList.contains('shown')`, 5000).catch(() => {});
   ok("FT-shown", await ev(`${row("/Primes.ipynb")}?.classList.contains('shown') === true`), "the file shown beside the chat is marked in the tree");
 
+  // A notebook with its interpreter started stays open through the rename, including the store's change of title.
+  const pane = `document.querySelector("#artifacts .pane-host:not([hidden])")`;
+  const saved = `${pane}?.querySelector(".hnb-saved")?.textContent`;
+  await until(`!!${pane}?.querySelector(".file-body:not(.nb-opening) .cell .ed textarea")`);
+  const kernel = `${pane}.querySelector(".hnb-kstate")`;
+  await click(kernel);
+  await click(`${pane}.querySelector(".hnb-kacts button")`);
+  await until(`${kernel}.dataset.state === "idle" && ${saved} === "Saved"`, 60000);
+  // Wait for the editor's subscription as well as the change to the file tab.
+  const title = async (name, act) => {
+    await ev(`(() => { window.__retitled = false; const ch = new BroadcastChannel("sagebrush-notebooks"); ch.onmessage = (e) => { if (e.data.doc?.name === ${JSON.stringify(name)}) { window.__retitled = true; ch.close(); } }; })()`);
+    await act();
+    await until(`window.__retitled && !!document.querySelector('#artifacts [data-tab="/${name}.ipynb"]')`);
+    return ev(saved);
+  };
+  const rename = async () => {
+    await click(`${row("/Primes.ipynb")}.querySelector(".ft-more")`);
+    await pick("Rename");
+    await typeName("Numbers");
+  };
+  const blank = await title("Numbers", rename);
+  await until(`!!document.querySelector("#toast:not([hidden]) .toast-act")`);
+  const back = await title("Primes", undo);
+  ok("FT-rename-blank", blank === "Saved" && back === "Saved", "Rename and Undo keep an untouched notebook Saved after starting its interpreter", { blank, back });
+  await ev(`(${pane}.querySelector(".cell .ed textarea").focus(), true)`);
+  await send("Input.insertText", { text: "print(41)" });
+  await click(`${pane}.querySelector(".cell .runb")`);
+  await until(`${pane}?.querySelector(".cell .out")?.innerText.trim() === "41" && ${saved} === "Saved"`, 60000);
+  await title("Numbers", rename);
+  ok("FT-rename-notebook", await ev(`${saved} === "Saved" && ${pane}.querySelector(".cell .out")?.innerText.trim() === "41"`), "Rename here: the open notebook still says Saved and keeps its output", await ev(saved));
+
   // ---- New folder
   await ev(`(${placeRow()}.click(), ${placeRow()}.click(), true)`);
   await ev(`(${placeRow()}.querySelector('.ft-plus').click(), true)`);
