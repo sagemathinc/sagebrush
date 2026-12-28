@@ -1057,6 +1057,32 @@ const CASES = {
     await b.ws.rename("/x/y", "/v"), await b.sync(), await a.sync(), await b.sync();
     return state({ x: "one", v: "two", "w/in": "three" });
   },
+  "a file comes here in a sync, and is moved to the name it had before, just as another comes there: both stay": async ({ a, b, state }) => {
+    await a.make("x", "one"), await a.sync(), await a.ws.rename("/x", "/w"), await a.make("x", "two"), await a.sync();
+    const { write } = b.files;
+    b.files.write = async (p, ...rest) => { if (p === "x" && b.ws.entries.has("/w")) { b.files.write = write; await b.ws.rename("/w", "/x"); } return write(p, ...rest); };
+    await b.sync(), await a.sync(), await b.sync(), await a.sync();
+    return b.files.write !== write ? "not moved" : state({ x: "two", "x (conflict, dev-b)": "one" });
+  },
+  "…or its folder is": async ({ a, b, state }) => {
+    await a.make("f/x", "one"), await a.sync(), await a.ws.rename("/f", "/e"), await a.make("f/x", "two"), await a.sync();
+    const { write } = b.files;
+    b.files.write = async (p, ...rest) => { if (p === "f/x" && b.ws.entries.has("/e/x")) { b.files.write = write; await b.ws.rename("/e", "/f"); } return write(p, ...rest); };
+    await b.sync(), await a.sync(), await b.sync(), await a.sync();
+    return b.files.write !== write ? "not moved" : state({ "f/x": "two", "f/x (conflict, dev-b)": "one" });
+  },
+  "…moved away and, before a sync, back to its name, which another has there by now": async ({ a, b, state }) => {
+    await a.make("x", "one"), await a.sync(), await b.sync();
+    await a.ws.rename("/x", "/y"), await a.sync(), await b.sync();
+    await a.make("x", "two"), await a.sync();
+    await b.ws.rename("/y", "/x"), await b.sync(), await a.sync(), await b.sync();
+    return state({ x: "two", "x (conflict, dev-b)": "one" });
+  },
+  "a file here that the volume had there once, and has under another name, which comes here too: the volume's later one, and nothing twice": async ({ a, b, state }) => {
+    await a.make("x", "one"), await a.sync(), await a.ws.rename("/x", "/w"), await a.make("x", "two"), await a.sync();
+    await b.make("x", "one"), await b.sync(), await a.sync(), await b.sync();
+    return state({ x: "two", w: "one" });
+  },
 };
 async function one(M, f) {
   const { VolumeSync, CloudError, CoreError, mockCore, myFilesFiles, mergeBoth } = M;

@@ -15,6 +15,8 @@ const shaOf = (b) => createHash("sha256").update(b).digest("hex");
 const load = async (code) => ({ ...(await import("data:text/javascript," + encodeURIComponent(code))), shaOf });
 const names = "VolumeSync CloudError CoreError mockCore myFilesFiles volumeFetch tokenOf mergeBoth".split(" ");
 const ROUNDS = Number(process.env.ROUNDS ?? 400), first = Number(process.env.SEED ?? Date.now() % 1e9);
+/** rounds in which a file is moved to a name it had, just as another comes there */
+const MOVED = [438540085, 1612003390];
 const run = async (M, seed, rounds, count) => {
   for (const n of names) if (!M[n]) throw new Error("no " + n);
   for (let i = 0; i < rounds; i++) {
@@ -24,7 +26,7 @@ const run = async (M, seed, rounds, count) => {
   return null;
 };
 if (!process.argv.includes("--plant")) {
-  const count = {}, M = await load(source), bad = (await cases(M)) ?? (await run(M, first, ROUNDS, count));
+  const count = {}, M = await load(source), bad = (await cases(M)) ?? (await run(M, MOVED[0], 1, {})) ?? (await run(M, MOVED[1], 1, {})) ?? (await run(M, first, ROUNDS, count));
   console.log(`seeds from ${first}: ${JSON.stringify(count)}`);
   if (bad) {
     console.log(`FAIL seed ${bad.seed} (round ${bad.rounds}): ${bad.what}\n${JSON.stringify(bad.settings)}`);
@@ -97,6 +99,7 @@ const PLANTS = [
   ["a file put back from Trash, its removal not answered, goes on standing for its old path", "!since?.has(was.mark.v)", "!since", 1],
   ["one put back, its removal not found among the last commits, is taken off the list", "c.files[p] === null)", "false)", 1],
   ["files are let go of though the record couldn't be kept a moment ago", "this.rested = false;\n    this.from", "this.from", 1],
+  ["a file moved to a name it had before is taken for an earlier version of the one there", "earlier && !await movedHere(p, now)", "earlier", 1],
 ];
 const span = Number(process.env.SPAN ?? 3000);
 let missed = 0;

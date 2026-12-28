@@ -1950,6 +1950,14 @@ export class VolumeSync {
       };
       const merged = new Map<string, string>();
       let until: number | null = null;
+      /** Whether what is at `p` here (`now`) is, or may be, a file the volume has under another name, which it had here too
+       *  till it was moved: its removal there is sent, so this is the only one left of it. */
+      const movedHere = async (p: string, now: string) => {
+        for (const q of new Set([...Object.keys(baseFiles), ...Object.keys(agreed)])) {
+          if (q !== p && (baseFiles[q] === now || agreed[q] === now || by.get(q)?.mark.sha === now) && (await this.files.sha(q)) !== now) return true;
+        }
+        return false;
+      };
       /** The file at `p`, changed here (`now`) and in the volume (`theirs`), as one, and `mine`, if that is to be kept
        *  beside it; null: not to be had. */
       const bothOf = async (p: string, now: string, theirs: Bytes, sha: string): Promise<{ bytes: Bytes; mine: Bytes | null } | "later" | null> => {
@@ -1969,7 +1977,7 @@ export class VolumeSync {
         // (asked first: a notebook that is a version from before may be the same but for its runs, and the volume's are newer)
         const earlier = was === undefined && !unsure.has(p) && (await this.earlier(headSnap, p, mine, now, (until ??= performance.now() + EARLIER.ms)));
         if (earlier === "later") return earlier;
-        const both = earlier ? { bytes: theirs } : this.o.merge(p, base, mine, theirs);
+        const both = earlier && !(await movedHere(p, now)) ? { bytes: theirs } : this.o.merge(p, base, mine, theirs);
         return both && { bytes: both.bytes, mine: both.keepCopy ? mine : null };
       };
       const readAhead = async (from: number) => {
