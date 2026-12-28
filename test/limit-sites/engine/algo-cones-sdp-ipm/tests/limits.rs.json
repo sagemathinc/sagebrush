@@ -1,0 +1,62 @@
+{
+ "engine/algo-cones-sdp-ipm/tests/limits.rs :: a_duality_gap_is_never_optimal :: assert!(matches!(s.status, Status::Stalled | Status::IllPosed | Status::IterationLimit), \"{:?}\", s.status); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-cones-sdp-ipm/tests/limits.rs :: a_duality_gap_is_never_optimal :: assert!(matches!(s.status, Status::Stalled | Status::IllPosed | Status::IterationLimit), \"{c} {a} {b}: {:?}\", s.status); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-cones-sdp-ipm/tests/limits.rs :: cancellation :: calls.get() > limit #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-cones-sdp-ipm/tests/limits.rs :: cancellation :: let run = |limit: u64| { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-cones-sdp-ipm/tests/limits.rs :: cancellation :: run(u64::MAX).unwrap(); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-cones-sdp-ipm/tests/limits.rs :: iteration_limits :: assert_eq!((s.status, s.iterations), (Status::IterationLimit, max_iterations)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-cones-sdp-ipm/tests/limits.rs :: iteration_limits :: fn iteration_limits() { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-cones-sdp-ipm/tests/limits.rs :: iteration_limits :: for max_iterations in 0..5 { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-cones-sdp-ipm/tests/limits.rs :: iteration_limits :: let s = solve(&problem(&d), &Options { max_iterations, ..Options::default() }, &|| false).unwrap(); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-cones-sdp-ipm/tests/limits.rs :: refused_input :: assert!(matches!(go(&[1.0], &two[..1], Options { memory_cap: 1000, ..Options::default() }), Err(Error::Memory { cap: 1000, .. }))); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-cones-sdp-ipm/tests/limits.rs :: refused_input :: for b in [Block::Dense(usize::MAX), Block::Diag(usize::MAX), Block::Dense(1 << 32), Block::Dense(100_000)] { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-cones-sdp-ipm/tests/limits.rs :: refused_input :: for bad in [e(2, 0, 0, 0, 1.0), e(1, 2, 0, 0, 1.0), e(1, 0, 2, 0, 1.0), e(1, 1, 0, 1, 1.0), e(usize::MAX, 0, 0, 0, 1.0)] { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}

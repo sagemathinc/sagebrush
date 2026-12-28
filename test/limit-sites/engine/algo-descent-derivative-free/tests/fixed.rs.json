@@ -1,0 +1,37 @@
+{
+ "engine/algo-descent-derivative-free/tests/fixed.rs :: compass_search_exact_points :: (PatternOptions { max_step: 1.0, ..d() }, p, PS_TOP, PS_TOP_END), #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-descent-derivative-free/tests/fixed.rs :: linear_constraints :: assert!(r.outcome.status == Status::EvalLimit && r.outcome.f < -1e6 && r.conforming); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-descent-derivative-free/tests/fixed.rs :: nelder_mead_adaptive_shrink :: let common = Common { max_iters: 1, trace: 100, ..Default::default() }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-descent-derivative-free/tests/fixed.rs :: nelder_mead_exact_points :: assert_eq!((r.status, r.iters, r.evals), (Status::IterLimit, 10, want.len())); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-descent-derivative-free/tests/fixed.rs :: nelder_mead_exact_points :: common: Common { max_iters: 10, trace: 100, ..Default::default() }, #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-descent-derivative-free/tests/fixed.rs :: traced :: Common { max_evals, trace: 5000, ..Default::default() } #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-descent-derivative-free/tests/fixed.rs :: traced :: fn traced(max_evals: usize) -> Common { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}

@@ -12,6 +12,7 @@ crate-type = ["cdylib", "rlib"]
 # (wasm32 only: elsewhere the crate is empty)
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 algohost = { path = "../algo-host" }
+calibration = { path = "../algo-metrics-calibration", package = "sagebrush-algos-metrics-calibration" }
 cluster_metrics = { path = "../algo-metrics-cluster-metrics", package = "sagebrush-algos-metrics-cluster-metrics" }
 rank_metrics = { path = "../algo-metrics-rank-metrics", package = "sagebrush-algos-metrics-rank-metrics" }
 

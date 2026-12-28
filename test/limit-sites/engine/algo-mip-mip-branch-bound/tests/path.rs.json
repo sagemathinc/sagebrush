@@ -1,0 +1,22 @@
+{
+ "engine/algo-mip-mip-branch-bound/tests/path.rs :: counts :: let s = run_with(&p, &integer, &Options { node_limit: 1500, ..o.clone() }); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-mip-mip-branch-bound/tests/path.rs :: length_of_a_dive :: assert_eq!((s.status, s.nodes), (Status::Limit(Stop::Nodes), node_limit)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-mip-mip-branch-bound/tests/path.rs :: length_of_a_dive :: let depth = |node_limit| { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-mip-mip-branch-bound/tests/path.rs :: length_of_a_dive :: let s = run_with(&p, &[true, true, false], &Options { node_limit, ..exact() }); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}

@@ -1,0 +1,22 @@
+{
+ "engine/algo-solvers-nonlinear-systems/src/krylov.rs :: newton_krylov :: eta = eta.max(need).min(c.o.eta_max); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-solvers-nonlinear-systems/src/krylov.rs :: newton_krylov :: if c.iterations >= c.o.max_iter { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-solvers-nonlinear-systems/src/krylov.rs :: newton_krylov :: let mut eta = c.o.eta0.min(c.o.eta_max); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-solvers-nonlinear-systems/src/krylov.rs :: newton_krylov :: return Ok(Status::IterationLimit); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}

@@ -1,0 +1,15 @@
+[package]
+name = "sagebrush-algos-cones-sdp-ipm"
+version = "0.1.0"
+edition = "2021"
+license = "MIT OR Apache-2.0"
+description = "Semidefinite programs by an infeasible primal-dual interior point method (HKM direction), with rigorous lower bounds"
+
+[lib]
+name = "nu_cone_sdp_ipm"
+
+[dependencies]
+sagebrush-nd = { path = "../nd", features = ["library"] }
+
+[lints]
+workspace = true

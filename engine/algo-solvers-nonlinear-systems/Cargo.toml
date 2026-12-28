@@ -1,0 +1,12 @@
+[package]
+name = "sagebrush-algos-solvers-nonlinear-systems"
+version = "0.1.0"
+edition = "2021"
+license = "MIT OR Apache-2.0"
+description = "Systems of nonlinear equations and fixed points: globalised Newton, Broyden, Newton-Krylov, Anderson acceleration"
+
+[lib]
+name = "nu_opt_nonlinear_systems"
+
+[lints]
+workspace = true

@@ -1,0 +1,29 @@
+solve {status: optimal, steps: 2, degenerate: 0, objective: 14/5, x: [8/5, 6/5], y: [2/5, 1/5], columns: [0, 0], rows: [1, 1]}
+from a singular basis {status: optimal, steps: 0, degenerate: 0, objective: 4, x: [4, 0], y: [1, 0], columns: [0, 1], rows: [1, 0]}
+optimal basis {status: optimal, objective: 14/5, x: [8/5, 6/5], y: [2/5, 1/5]}
+not optimal {status: infeasible point, outside: {at: (row, 0), side: lower, amount: (4, 1)}, multiplier: None}
+wrong multiplier {status: wrong multiplier, multiplier: {at: (column, 0), multiplier: (-2, 1)}}
+singular {status: singular, null: [-1, 1]}
+point {status: regular, x: [4, 0], y: [1, 0]}
+stopped {status: stopped, steps: 1, degenerate: 0, columns: [0, 1], rows: [0, 1]}
+pair {status: optimal, objective: 14/5}
+pair {status: infeasible point, outside: {at: (row, 0), side: lower, amount: (1, 1000000000000000000000000000000)}}
+pair {status: gap, primal: 2800000000000000000000000000001/1000000000000000000000000000000, dual: 14/5}
+pair {status: no bound, multiplier: {at: (row, 1), multiplier: (-1, 1)}}
+bounds 38/15 None {'lower': -inf, 'projected': 0, 'missing': (0, 'upper')} {'lower': 1.5999999999999999, 'projected': 1, 'missing': None}
+unbounded {status: unbounded, steps: 1, degenerate: 0, x: [1, 0], ray: [1, 1]}
+ray {status: unbounded, slope: -1}
+ray {status: leaves, at: "(row, 0)", value: 1}
+infeasible {status: infeasible, steps: 1, degenerate: 0, y: [1, -1]}
+farkas {status: infeasible, value: 1/18014398509481984}
+crossed {status: crossed bounds, steps: 0, degenerate: 0, at: "(column, 0)"}
+empty {status: optimal, steps: 0, degenerate: 0, objective: 0, x: [], y: [], columns: [], rows: []}
+small programs {'optimal': 30, 'infeasible': 18, 'unbounded': 12} -619.0547382316056
+ValueError A must have 1 numbers, not 2
+ValueError c must be finite
+TypeError c must be made of real numbers, not str
+ValueError a basis has as many basic columns and rows together as the program has rows
+TypeError 'float' object cannot be interpreted as an integer
+refused after the start: 0 of 32
+integer program 12.0 True 0 True
+without the kernel's files True

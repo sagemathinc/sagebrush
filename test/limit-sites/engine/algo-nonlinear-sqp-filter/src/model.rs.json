@@ -1,0 +1,12 @@
+{
+ "engine/algo-nonlinear-sqp-filter/src/model.rs :: doubtful :: matches!(v, qp::Verdict::Unresolved | qp::Verdict::IterationLimit { feasible: true }) #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-nonlinear-sqp-filter/src/model.rs :: kkt :: k.violation = violations(c, b.cl, b.cu).fold(0.0, f64::max); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}

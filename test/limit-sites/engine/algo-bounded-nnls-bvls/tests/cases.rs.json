@@ -1,0 +1,82 @@
+{
+ "engine/algo-bounded-nnls-bvls/tests/cases.rs :: errors :: let huge = Matrix::Dense { rows: usize::MAX, cols: 2, values: &[] }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-bounded-nnls-bvls/tests/cases.rs :: garbage :: let pick = [0.0, -0.0, 1.0, -1.0, 1e-300, 5e-324, 1e140, -1e140, 1e300, f64::MAX, INF, -INF, f64::NAN, 1e-160, 3.0]; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-bounded-nnls-bvls/tests/cases.rs :: heavy_equation_of_zero :: assert!(h > limit || (right && optimal(&s)), \"{h} {s:?}\"); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-bounded-nnls-bvls/tests/cases.rs :: heavy_equation_of_zero :: for (s, limit) in [(p.solve(), 2e14), (p.solve_gram(), 2e7)] { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-bounded-nnls-bvls/tests/cases.rs :: limit_and_cancel :: assert_eq!((s.status, s.iterations), (Status::Limit, k)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-bounded-nnls-bvls/tests/cases.rs :: limit_and_cancel :: fn limit_and_cancel() { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-bounded-nnls-bvls/tests/cases.rs :: limit_and_cancel :: let s = bvls(&p.matrix(), &p.b, &p.l, &p.u, &Options { max_changes: Some(k), ..Default::default() }).unwrap(); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-bounded-nnls-bvls/tests/cases.rs :: nasty_random :: Status::Limit => { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-bounded-nnls-bvls/tests/cases.rs :: nasty_random :: assert!(stalled + limit == 0); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-bounded-nnls-bvls/tests/cases.rs :: nasty_random :: let (mut worst, mut stalled, mut backward, mut limit) = (0.0f64, 0, 0, 0); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-bounded-nnls-bvls/tests/cases.rs :: nasty_random :: limit += 1; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-bounded-nnls-bvls/tests/cases.rs :: nasty_random :: println!(\"limit {t} {m}x{n} rank {rank}: {:.3e} {:.3e}\", s.kkt_ratio, s.kkt_ratio_backward) #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-bounded-nnls-bvls/tests/cases.rs :: nasty_random :: println!(\"nasty: {runs} runs, {backward} backward, {stalled} stalled, {limit} limit, worst backward ratio {worst:.2e}\"); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-bounded-nnls-bvls/tests/cases.rs :: storage :: let s = bvls(&matrix, &p.b, &p.l, &p.u, &Options { max_storage: Some(k * m + spare), ..Default::default() }).unwrap(); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-bounded-nnls-bvls/tests/cases.rs :: uniqueness_can_be_cancelled :: let f = || asked.replace(asked.get() + 1) == usize::MAX; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-bounded-nnls-bvls/tests/cases.rs :: uniqueness_can_be_cancelled :: let s = ask(usize::MAX).unwrap(); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}

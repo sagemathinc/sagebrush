@@ -1,0 +1,7 @@
+{
+ "engine/algo-quadprog-ipm-check/src/tests.rs :: farkas :: assert_eq!(r.infeasible(&[1.0], &[0.0, -1.0], 0.5e160, f64::MAX), Ok(())); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}

@@ -1,0 +1,97 @@
+{
+ "engine/algo-nonlinear-sqp-filter/tests/fixed.rs :: bfgs_steps :: let s = run(p, b, &[0.5, 0.5], None, &Options { max_iter: 2, ..bfgs() }); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-nonlinear-sqp-filter/tests/fixed.rs :: corrections :: let s = run(p, b, &[1.0, 0.9], None, &Options { max_iter: 2, ..bfgs() }); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-nonlinear-sqp-filter/tests/fixed.rs :: corrections :: let s = run(p, b, &[1.0, 0.9], None, &Options { max_iter: 2, second_order_correction: false, ..bfgs() }); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-nonlinear-sqp-filter/tests/fixed.rs :: corrections_by_the_quadratic_program :: assert_eq!((&s.status, s.counts.corrections, s.history.len()), (&Status::Limit(Limit::Iterations), 1, 2)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-nonlinear-sqp-filter/tests/fixed.rs :: corrections_by_the_quadratic_program :: let o = Options { delta0: Some(2.0), max_iter: 1, ..Options::default() }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-nonlinear-sqp-filter/tests/fixed.rs :: corrections_stay_in_the_trust_region :: let s = run(p, (&[0.0], &[0.0], &[-INF; 2], &[INF; 2]), &[0.0; 2], None, &Options { delta0: Some(1.0), max_iter: 1, ..Options::default() }); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-nonlinear-sqp-filter/tests/fixed.rs :: limits_and_saddles :: assert_eq!((&s.status, s.x[0], s.radius), (&Status::Limit(Limit::Iterations), -15.5, 16.0)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-nonlinear-sqp-filter/tests/fixed.rs :: limits_and_saddles :: assert_eq!(s.status, Status::Limit(Limit::Objective)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-nonlinear-sqp-filter/tests/fixed.rs :: limits_and_saddles :: fn limits_and_saddles() { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-nonlinear-sqp-filter/tests/fixed.rs :: limits_and_saddles :: let s = run(line, free, &[0.0], None, &Options { max_iter: 5, delta0: Some(0.5), ..Options::default() }); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-nonlinear-sqp-filter/tests/fixed.rs :: numbers_without_a_step :: assert_eq!((&s.status, s.residuals.violation, s.residuals.stationarity, s.history[0].h), (&Status::Limit(Limit::Iterations), 3.0, 2.0, 4.0)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-nonlinear-sqp-filter/tests/fixed.rs :: numbers_without_a_step :: let s = linear(&[2.0], &[1.0, 1.0], (&[1.0, 3.0], &[INF; 2], &[-INF], &[INF]), &[0.0], None, &Options { max_iter: 0, ..Options::default() }); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-nonlinear-sqp-filter/tests/fixed.rs :: objective_limit_and_complementarity_of_a_row :: assert_eq!((&s.status, s.history.len(), s.x[1], s.residuals.violation), (&Status::Limit(Limit::Objective), 2, 5.0, 0.0)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-nonlinear-sqp-filter/tests/fixed.rs :: objective_limit_and_complementarity_of_a_row :: fn objective_limit_and_complementarity_of_a_row() { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-nonlinear-sqp-filter/tests/fixed.rs :: radius :: run(P(f, g, |_, _| (), |_, _| (), |_, _, _, _| ()), (&[], &[], &[l], &[u]), &[x0], None, &Options { delta0: delta, max_iter: 1, ..Options::default() }) #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-nonlinear-sqp-filter/tests/fixed.rs :: restoration_keeps_what_it_can_reach :: let s = linear(&[1.0], &[-1.0, 2.0], (&[5.0, -1.0], &[INF; 2], &[-INF], &[0.1]), &[0.0], None, &Options { delta0: Some(1.0), max_iter: 2, ..Options::default() }); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-nonlinear-sqp-filter/tests/fixed.rs :: restoring_where_f_is_not_defined :: assert_eq!((&s.status, s.x[0], s.c[0], s.residuals.violation, s.counts.restorations), (&Status::Limit(Limit::Iterations), 1.0, 1.0, 4.0, 1)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-nonlinear-sqp-filter/tests/fixed.rs :: restoring_where_f_is_not_defined :: let s = run(p, (&[5.0], &[INF], &[-INF], &[INF]), &[0.0], None, &Options { delta0: Some(1.0), max_iter: 2, ..Options::default() }); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-nonlinear-sqp-filter/tests/fixed.rs :: tolerances_and_options :: assert_eq!((BETA, GAMMA, UPPER, SIGMA, SWITCH, DELTA_MIN, OBJECTIVE_LIMIT), (0.999, 1e-3, 10.0, 0.1, 1e-4, 1e-20, -1e20)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}

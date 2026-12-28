@@ -1,0 +1,32 @@
+{
+ "engine/algo-quadprog-active-set/src/report.rs :: closes :: let most = open.iter().map(|&j| s[j].abs()).fold(0.0, f64::max); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-quadprog-active-set/src/report.rs :: farkas_with :: let radius = if outside == 0.0 { f64::INFINITY } else { (margin / outside * (1.0 - slack)).min(f64::MAX) }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-quadprog-active-set/src/report.rs :: finish :: End::Limit(feasible) => Verdict::IterationLimit { feasible: feasible && ok }, #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-quadprog-active-set/src/report.rs :: measure :: let big = p.g.iter().zip(&st.s.d).map(|(g, &d)| ldexp(g.abs(), d)).fold(0.0, f64::max); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-quadprog-active-set/src/report.rs :: measure :: res.rows_rel = res.rows_rel.max(t / sz.max(f64::MIN_POSITIVE)).min(f64::MAX); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-quadprog-active-set/src/report.rs :: rounded_ray :: let size = (0..p.n).map(|j| ldexp(d[j].abs(), -s.d[j])).fold(0.0, f64::max); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}

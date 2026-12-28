@@ -29,8 +29,15 @@ members = [
     "algos-biology",
     # boundary
     "algos-boundary",
+    # bounded
+    "algos-bounded",
+    "algo-bounded-nnls-bvls",
+    "algo-bounded-nnls-bvls-check",
     # causal
     "algos-causal",
+    # certify
+    "algos-certify",
+    "algo-certify-certify",
     # charts
     "algos-charts",
     # chebyshev
@@ -51,12 +58,15 @@ members = [
     "algo-linkage-check",
     # cones
     "algos-cones",
+    "algo-cones-sdp-ipm",
+    "algo-cones-socp-ipm",
     # contour
     "algos-contour",
     # control
     "algos-control",
     # convex
     "algos-convex",
+    "algo-convex-transport",
     # counts
     "algos-counts",
     # cubature
@@ -80,6 +90,7 @@ members = [
     # descent
     "algos-descent",
     "algo-descent-curve-fit",
+    "algo-descent-derivative-free",
     "algo-descent-large-unconstrained",
     # design
     "algos-design",
@@ -118,6 +129,10 @@ members = [
     "algos-hypothesis",
     # image
     "algos-image",
+    # interior
+    "algos-interior",
+    "algo-interior-interior-filter",
+    "algo-interior-interior-filter-check",
     # interpolate
     "algos-interpolate",
     "algo-interpolate-bspline",
@@ -140,6 +155,9 @@ members = [
     "algos-linmod",
     # linprog
     "algos-linprog",
+    "algo-linprog-basis-lu",
+    "algo-linprog-dual-simplex",
+    "algo-linprog-dual-simplex-check",
     # logits
     "algos-logits",
     # loops
@@ -159,10 +177,15 @@ members = [
     "algos-mesh",
     # metrics
     "algos-metrics",
+    "algo-metrics-calibration",
+    "algo-metrics-calibration-check",
     "algo-metrics-cluster-metrics",
     "algo-metrics-rank-metrics",
     # mip
     "algos-mip",
+    "algo-mip-mip-branch-bound",
+    "algo-mip-mip-branch-bound-check",
+    "algo-mip-ranging",
     # mixed
     "algos-mixed",
     # mixtures
@@ -180,6 +203,7 @@ members = [
     "algos-neural",
     # nonlinear
     "algos-nonlinear",
+    "algo-nonlinear-sqp-filter",
     # normals
     "algos-normals",
     # ode
@@ -228,6 +252,9 @@ members = [
     "algos-power",
     # quadprog
     "algos-quadprog",
+    "algo-quadprog-active-set",
+    "algo-quadprog-ipm",
+    "algo-quadprog-ipm-check",
     # quadrature
     "algos-quadrature",
     "algo-quadrature-adaptive-gk",
@@ -284,6 +311,7 @@ members = [
     "algos-smooth",
     # solvers
     "algos-solvers",
+    "algo-solvers-nonlinear-systems",
     # sparse
     "algos-sparse",
     # spatial

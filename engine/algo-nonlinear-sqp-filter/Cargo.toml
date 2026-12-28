@@ -1,0 +1,15 @@
+[package]
+name = "sagebrush-algos-nonlinear-sqp-filter"
+version = "0.1.0"
+edition = "2021"
+license = "MIT OR Apache-2.0"
+description = "Nonlinear programming by a trust-region SQP method with a filter, a restoration phase and active-set warm starts"
+
+[lib]
+name = "nu_nlp_sqp_filter"
+
+[dependencies]
+nu_qp_active_set = { path = "../algo-quadprog-active-set", package = "sagebrush-algos-quadprog-active-set" }
+
+[lints]
+workspace = true

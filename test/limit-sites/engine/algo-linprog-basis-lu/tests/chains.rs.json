@@ -1,0 +1,57 @@
+{
+ "engine/algo-linprog-basis-lu/tests/chains.rs :: a_singular_basis_is_refused_or_flagged :: for (seed, runs, steps, max_m, w, heed) in cases { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-linprog-basis-lu/tests/chains.rs :: a_singular_basis_is_refused_or_flagged :: let n = chains(seed, runs, steps, max_m, w, heed); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-linprog-basis-lu/tests/chains.rs :: a_singular_basis_is_refused_or_flagged :: println!(\"m <= {max_m}, 10^(+-{w}), heeded {heed:?}: {n:?}\"); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-linprog-basis-lu/tests/chains.rs :: chains :: fn chains(seed: u64, runs: usize, steps: usize, max_m: usize, w: f64, heed: Heed) -> Counts { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-linprog-basis-lu/tests/chains.rs :: chains :: let m = 2 + rng.below(max_m - 1); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-linprog-basis-lu/tests/chains.rs :: dependences :: fn dependences(seed: u64, runs: usize, max_m: usize, top: usize, often: usize, big: &[f64]) -> [usize; 4] { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-linprog-basis-lu/tests/chains.rs :: dependences :: let m = 3 + rng.below(max_m - 2); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-linprog-basis-lu/tests/chains.rs :: dependences_beside_big_entries :: for (seed, runs, max_m, top, often, big, missed) in [ #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-linprog-basis-lu/tests/chains.rs :: dependences_beside_big_entries :: let n = dependences(seed, few_or_all(runs / 5, runs), max_m, top, often, big); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-linprog-basis-lu/tests/chains.rs :: dependences_beside_big_entries :: println!(\"m <= {max_m}, 1 to {top}, times {big:?}: {n:?} (singular, called nonsingular, rank below m - 1, singular repairs)\"); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-linprog-basis-lu/tests/chains.rs :: solutions_between_updates :: wrong += (error > 2.1 * w * (0..m).map(row).fold(0.0, f64::max)) as usize; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}

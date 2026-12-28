@@ -1,0 +1,12 @@
+[package]
+name = "sagebrush-algos-convex-transport"
+version = "0.1.0"
+edition = "2021"
+license = "MIT OR Apache-2.0"
+description = "Optimal transport: exact plans with certificates, one-dimensional Wasserstein distances, Sinkhorn, barycentres, partial and Gromov-Wasserstein transport"
+
+[lib]
+name = "sagebrush_opt_transport"
+
+[lints]
+workspace = true

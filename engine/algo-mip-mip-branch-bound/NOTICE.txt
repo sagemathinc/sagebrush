@@ -1,0 +1,2 @@
+`milp` and its helpers in `lib/_packs/mip_mip_branch_bound.py` follow SciPy 1.18.1's `scipy/optimize/_milp.py` (BSD 3-Clause)
+in the checks of the arguments, their messages and the fields of the result. The solver is not adapted from anything.
